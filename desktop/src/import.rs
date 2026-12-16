@@ -146,7 +146,7 @@ impl Drive {
                     // le nombre de descendants. Ne pas sonder au-delà du budget.
                     ensure!(depth < MAX_DEPTH && remaining > 0, "Parcours limité");
                     let mut children = fs::read_dir(pinned)?;
-                    self.mkdir(&parent, &name)?;
+                    self.add(&parent, &name, None, destination)?;
                     report.folders += 1;
                     let id = &self.entries.last().context("Dossier absent")?.id;
                     loop {
@@ -175,14 +175,14 @@ impl Drive {
                 } else {
                     self.add(&parent, &name, Some(File::open(pinned)?), destination)?;
                     report.files += 1;
-                    if destination.is_some() {
-                        let id = self.entries.last().context("Fichier absent")?.id.clone();
-                        if self.retry_import(&id).is_err() {
-                            if self.entries.last().is_some_and(|e| e.pending.is_some()) {
-                                report.pending += 1;
-                            } else {
-                                report.failed += 1;
-                            }
+                }
+                if destination.is_some() {
+                    let id = self.entries.last().context("Fichier absent")?.id.clone();
+                    if self.retry_import(&id).is_err() {
+                        if self.entries.last().is_some_and(|e| e.pending.is_some()) {
+                            report.pending += 1;
+                        } else {
+                            report.failed += 1;
                         }
                     }
                 }
