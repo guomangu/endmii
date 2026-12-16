@@ -27,3 +27,9 @@ Avant l’initialisation de Tauri, `main.rs` délègue les commandes à `cli.rs`
 `recovery.rs` sauvegarde le manifeste `manifest.age` protégé par phrase, l’index `index.age` et les objets locaux déjà chiffrés. Le manifeste lie l’identité de récupération aux empreintes SHA-256 des fichiers. La restauration vérifie les fichiers et l’index avant de publier le profil sans écraser un dossier existant. Les données intermédiaires sont préparées dans un dossier temporaire privé voisin de la destination.
 
 Depuis la racine du projet, lancer `bash tests/recovery.sh` pour valider la récupération isolée. Voir le [mode opératoire](../README.md#sauvegarde-hors-ligne).
+
+## Export en clair
+
+`main.rs` reçoit via `export_file` un identifiant et le choix de source. Zenity fournit le seul chemin de sortie. `Drive::export` refuse les dossiers, les destinations dans le profil et les cibles existantes. Il ouvre le lecteur local ou le lecteur S3 vérifié, sans basculer entre sources en cas d’erreur.
+
+`export.rs` ouvre chaque dossier sans suivre les liens symboliques. Il écrit le clair en mode `0600` dans un fichier temporaire, contrôle la longueur et la fin du flux avant publication sans écrasement. Le mécanisme Linux utilise `/proc/self/fd` et privilégie `O_TMPFILE`. Depuis `desktop/`, utiliser `cargo test --locked export` pour contrôler la restitution, les permissions et les refus sur données temporaires. La sélection Zenity et le téléchargement distant nécessitent une validation distincte.

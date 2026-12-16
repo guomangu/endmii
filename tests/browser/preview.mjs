@@ -9,6 +9,11 @@ try {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const button = name => page.getByRole('button', { name, exact: true });
+    const checkNoExport = async () => {
+      assert.equal(await button('Exporter').count(), 0);
+      assert.equal(await page.getByRole('dialog', { name: 'Exporter en clair' }).count(), 0);
+      assert.equal(await button('Choisir la destination').count(), 0);
+    };
     const checkWidth = async () => assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       `Débordement horizontal à ${width}px`
@@ -37,6 +42,7 @@ try {
       }
     }
     await button('Importer').waitFor();
+    await checkNoExport();
     await button('Actualiser').waitFor();
     await button('Nouveau dossier').click();
     const dialog = page.getByRole('dialog');
@@ -50,6 +56,7 @@ try {
     await button('S3').click();
     const emptyS3 = page.getByText('Aucune copie S3', {exact:true});
     await emptyS3.waitFor();
+    await checkNoExport();
     assert.equal(await button('Copier vers S3').count(), 0);
     assert.equal(await button('Importer').count(), 0);
     await search.fill('exemple');
@@ -58,10 +65,12 @@ try {
     await button('Vidéos').click();
     await button('Effacer les filtres').click();
     await emptyS3.waitFor();
+    await checkNoExport();
     assert.equal(await button('S3').getAttribute('aria-pressed'), 'true');
     await checkWidth();
     await button('Voir mes fichiers').click();
     await button('Importer').waitFor();
+    await checkNoExport();
     assert.deepEqual(errors, []);
     await page.close();
     console.log(`Aperçu web validé à ${width} × ${height}`);
