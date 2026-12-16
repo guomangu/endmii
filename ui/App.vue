@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,ref,nextTick,onBeforeUnmount} from 'vue'
 import {invoke,isTauri} from '@tauri-apps/api/core'
-import {Folder,FolderPlus,File,FileVideo,Clock3,ShieldCheck,HardDrive,Search,Upload,LockKeyhole,RefreshCw,ChevronRight,ArrowDownAZ,ArrowUpZA,X,Play,Info,Layers,FolderOpen,KeyRound,CloudOff,Cloud,CloudUpload} from '@lucide/vue'
+import {Folder,FolderPlus,File,FileVideo,Clock3,ShieldCheck,HardDrive,Search,Upload,LockKeyhole,RefreshCw,ChevronRight,ArrowDownAZ,ArrowUpZA,X,Play,Info,Layers,FolderOpen,KeyRound,CloudOff,Cloud,CloudUpload,Download} from '@lucide/vue'
 
 type Entry = {id:string,parent:string,name:string,folder:boolean,size:number,modified:number,copied:boolean}
 const native = isTauri()
@@ -12,6 +12,10 @@ const entries = ref<Entry[]>([])
 const parent = ref('')
 const recent = ref(false)
 const remote = ref(false)
+const exportDialog = ref<HTMLDialogElement>()
+const exporting = ref<{entry:Entry, remote:boolean}>()
+const exportStatus = ref('')
+const exportError = ref('')
 const copyDialog = ref<HTMLDialogElement>()
 const pending = ref<Entry>()
 const query = ref('')
@@ -55,11 +59,13 @@ function navigate(id='',latest=false,s3=false){
   query.value=''
   filter.value='Tous'
   error.value=''
+  exportStatus.value=''
 }
 async function run(command:'unlock'|'lock'|'list'|'mkdir'|'import_file'){
   if(!native || busy.value) return
   busy.value=true
   error.value=''
+  exportStatus.value=''
   try{
     if(command==='lock'){
       closePlayer()
@@ -88,16 +94,39 @@ async function run(command:'unlock'|'lock'|'list'|'mkdir'|'import_file'){
       command==='lock'?'Verrouillage impossible. Fermez l’application.':'Opération impossible. Vérifiez les accès locaux.'
   }finally{busy.value=false}
 }
+function confirmExport(entry:Entry){
+  if(!native || busy.value || locked.value || entry.folder || (remote.value && !entry.copied)) return
+  exporting.value={entry,remote:remote.value}
+  exportStatus.value=exportError.value=error.value=''
+  exportDialog.value?.showModal()
+}
+async function exportFile(){
+  const target=exporting.value
+  if(!native || busy.value || locked.value || !target || !exportDialog.value?.open) return
+  busy.value=true
+  exportError.value=''
+  try{
+    const saved=await invoke<boolean>('export_file',{id:target.entry.id, remote:target.remote})
+    exportStatus.value=saved?'Export terminé':'Export annulé'
+    exportDialog.value.close()
+  }catch{
+    exportError.value=target.remote
+      ? 'Export S3 impossible. Vérifiez la connexion, les droits et la destination. La copie locale n’a pas été utilisée.'
+      : 'Export impossible. Vérifiez la disponibilité du fichier et choisissez une destination libre et accessible.'
+  }finally{busy.value=false}
+}
 function confirmCopy(entry:Entry){
   if(!native || remote.value || locked.value || busy.value || entry.copied || entry.folder) return
   pending.value=entry
   error.value=''
+  exportStatus.value=''
   copyDialog.value?.showModal()
 }
 async function copy(){
   if(!native || busy.value || locked.value || remote.value || !pending.value || !copyDialog.value?.open) return
   busy.value=true
   error.value=''
+  exportStatus.value=''
   try{
     entries.value=await invoke<Entry[]>('copy_s3',{id:pending.value.id})
     copyDialog.value.close()
@@ -150,6 +179,7 @@ async function open(e:Entry){
   const ticket=++generation
   selected.value=e
   error.value=''
+  exportStatus.value=''
   await nextTick()
   if(ticket!==generation || locked.value) return
   player.value?.showModal()
@@ -216,6 +246,7 @@ function playbackFailed(event:Event){
 </header>
 <section :aria-busy="busy">
   <div v-if="!native" class="notice"><CloudOff/>Aperçu web · {{ preview }}</div>
+  <div v-if="exportStatus" class="notice" role="status"><Download/>{{ exportStatus }}</div>
   <div v-if="error && !copyDialog?.open && !modal?.open && !player?.open" role="alert">{{ error }}</div>
   <div v-if="!remote" class="breadcrumbs"><button @click="navigate()">Cet ordinateur</button>
     <template v-for="e in path.slice(0,-1)" :key="e.id"><ChevronRight/><button @click="navigate(e.id)">{{ e.name }}</button></template>
@@ -256,10 +287,24 @@ function playbackFailed(event:Event){
       <small v-if="e.copied" class="copied"><Cloud/>Copié sur S3</small>
       <button v-else-if="native" class="soft copy" aria-label="Copier vers S3" @click="confirmCopy(e)"><CloudUpload/>Copier vers S3</button>
     </template>
+    <button v-if="native && !e.folder" class="outline export" aria-label="Exporter" @click="confirmExport(e)"><Download/>Exporter</button>
     </div>
   </div>
 </section>
 </main>
+<dialog ref="exportDialog" aria-labelledby="export-title" aria-describedby="export-warning" @cancel="busy && $event.preventDefault()" @close="exporting=undefined;exportError=''">
+  <form @submit.prevent="exportFile">
+    <h3 id="export-title">Exporter en clair</h3>
+    <strong v-if="exporting">{{ exporting.entry.name }} · {{ bytes(exporting.entry.size) }}</strong>
+    <p id="export-warning">La copie issue de {{ exporting?.remote ? 'S3' : 'cet ordinateur' }} sera enregistrée en clair, sans la protection du coffre. Choisissez un emplacement sûr. Aucun fichier existant ne sera écrasé.</p>
+    <p v-if="busy" role="status">Export en cours…</p>
+    <div v-if="exportError" role="alert">{{ exportError }}</div>
+    <div class="actions">
+      <button type="button" class="outline" autofocus :disabled="busy" @click="exportDialog?.close()">Annuler</button>
+      <button class="primary" :disabled="busy || !native || !exporting">Choisir la destination</button>
+    </div>
+  </form>
+</dialog>
 <dialog ref="copyDialog" aria-labelledby="copy-title" @cancel="busy && $event.preventDefault()" @close="pending=undefined;error=''">
   <form @submit.prevent="copy">
     <h3 id="copy-title">Copier vers S3</h3>

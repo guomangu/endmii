@@ -11,3 +11,7 @@ Pour une vidéo de 8 Mio ou moins, `preview_video` renvoie les octets déchiffr�
 L’onglet S3 affiche à plat les fichiers marqués `copied` dans le catalogue local. Il ne parcourt pas le bucket. Dans l’application native, « Copier vers S3 » ouvre une confirmation pour un seul fichier local. Seule la confirmation déclenche `copy_s3` avec son identifiant opaque. La destination est le stockage configuré dans le cœur Rust. L’interface ne reçoit aucun identifiant de connexion, chemin ni nom de bucket. Le navigateur ne propose aucun envoi.
 
 Pour les deux modes vidéo, `remote` est vrai uniquement depuis S3. Une erreur de lecture distante ne déclenche aucun repli sur la copie locale. Depuis la racine du projet, suivre les instructions de `tests/browser` pour vérifier la navigation et les filtres dans l’aperçu vide.
+
+Dans Tauri, **Exporter** affiche la source, le nom et la taille avant toute sortie en clair. **Choisir la destination** appelle `export_file` avec l’identifiant et le booléen `remote`. Le sélecteur natif garde le chemin hors de Vue. Un export S3 exige la copie distante. Le verrouillage ultérieur du coffre ne protège pas le fichier exporté.
+
+Sur un profil de test, vérifier l’annulation du dialogue puis du sélecteur natif, le refus d’écraser une cible existante et le succès vers une nouvelle cible. Comparer les octets au fichier d’origine. Pour S3, vérifier séparément que la lecture distante indisponible provoque une erreur même si la copie locale existe.

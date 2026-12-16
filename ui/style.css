@@ -56,7 +56,8 @@ p{color:var(--muted);line-height:1.65}
 .empty p{max-width:365px;margin-bottom:9px}
 .row > button:first-child{width:100%;border-radius:0;padding:18px 10px;display:grid;grid-template-columns:25px 1fr 100px 80px 20px;text-align:left}
 .row{display:flex;align-items:center;border-bottom:1px solid var(--line)}
-.row .copy,.copied{flex:none;display:flex;align-items:center;gap:7px;font-size:12px}
+.row .export,.row .copy,.copied{flex:none;display:flex;align-items:center;gap:7px;font-size:12px}
+.row .export{margin-left:8px}
 .copied{padding:10px;color:#5434c6}
 dialog strong{overflow-wrap:anywhere}
 .list svg{color:var(--purple)}
@@ -92,7 +93,8 @@ section{padding:16px}
 }
 @media(max-width:900px){
 .row{flex-wrap:wrap}
-.row .copy,.copied{margin:0 10px 10px auto}
+.row .copy,.copied,.row .export{margin:0 0 10px auto}
+.row .copy + .export,.copied + .export{margin-left:8px}
 .actions{flex-wrap:wrap}
 }
 @media(max-width:380px){
