@@ -72,3 +72,13 @@ footer,dialog .bar{padding:10px;gap:4px;font-size:12px}
 [data-theme=dark] button:hover:not(:disabled){background:#36314f;color:#f6f3ff}
 [data-theme=dark] button[aria-pressed=true]{background:#bdafff;color:#19142e}
 [data-theme=dark] .mode{background:#153a34;color:#98ecd1}
+.meta{margin-block:12px;border-block:1px solid var(--line);padding:10px 0}
+summary{cursor:pointer;color:var(--purple);font-weight:600;overflow-wrap:anywhere}
+.rules,#criteria{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.rules input{flex:1 1 130px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;outline:revert}
+#criteria span{font-size:14px;border:1px solid var(--line);padding:3px 8px;border-radius:12px;overflow-wrap:anywhere}
+#metadata{margin:0;padding:10px 18px}
+#fields{max-height:30vh;overflow:auto;overflow-wrap:anywhere}
+#fields details{padding:9px}
+#fields dt{color:var(--muted);font-size:13px;margin-top:6px}
+#fields dd{margin:0;white-space:pre-wrap}

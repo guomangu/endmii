@@ -46,9 +46,60 @@ function size(n) {
 }
 const fold = s => s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
 const collator = new Intl.Collator('fr',{numeric:true,sensitivity:'base'})
+const filters=[]
+function* fields(value,path=''){
+  if(value!==null && typeof value==='object'){
+    const pairs=Object.entries(value)
+    if(!pairs.length) yield [path,Array.isArray(value)?'[]':'{}']
+    for(const [name,item] of pairs){
+      const key=Array.isArray(value)?path+'['+name+']':path?path+'.'+name:name
+      yield* fields(item,key)
+    }
+  }else yield [path,String(value)]
+}
+function matches(file){
+  return filters.every(([key,value])=>{
+    for(const [path,text] of fields(file.metadata||{})){
+      if(fold(path).includes(fold(key)) && fold(text).includes(fold(value)))return true
+    }
+    return false
+  })
+}
+function showFields(file){
+  const groups=Object.entries(file.metadata||{})
+  const target=$('fields')
+  target.replaceChildren()
+  $('metadata').open=false
+  if(!groups.length)target.append(element('p','Aucune métadonnée enregistrée.'))
+  for(const [name,data] of groups){
+    const group=element('details','')
+    group.append(element('summary',name))
+    group.ontoggle=()=>{
+      if(!group.open||group.querySelector('dl'))return
+      const list=element('dl','')
+      for(const [key,value] of fields(data))list.append(element('dt',key),element('dd',value))
+      group.append(list)
+    }
+    target.append(group)
+  }
+}
+function resetRules(){
+  filters.length=0
+  $('criteria').replaceChildren()
+  $('metadata-key').value=$('metadata-value').value=''
+}
+$('metadata-reset').onclick=()=>{resetRules();render()}
+$('metadata-add').onclick=()=>{
+  const key=$('metadata-key'),value=$('metadata-value')
+  if(!key.value.trim()&&!value.value.trim())return
+  filters.push([key.value.trim(),value.value.trim()])
+  $('criteria').append(element('span',[key.value,value.value].filter(Boolean).join(' · ')))
+  key.value=value.value=''
+  render()
+}
 function render() {
   const query = fold($('search').value.trim())
-  const files = entries.filter(f => (category==='Tous'||f.label===category) && fold(f.name).includes(query))
+  const files = entries.filter(f => (category==='Tous'||f.label===category) && fold(f.name).includes(query) && matches(f))
   files.sort((a,b)=>direction*collator.compare(a.name,b.name))
   $('status').textContent = files.length+' fichier'+(files.length===1?'':'s')+' · '+size(files.reduce((sum,f)=>sum+f.size,0))
   const rows = document.createDocumentFragment()
@@ -90,6 +141,7 @@ function clearPreview(){
 function closeViewer(){
   clearPreview()
   current=null
+  $('fields').replaceChildren()
   $('title').textContent=''
   if(dialog.open) dialog.close()
 }
@@ -99,6 +151,7 @@ function end(){
   libraryRequest?.abort()
   closeViewer()
   entries=[]
+  resetRules()
   $('search').value=''
   $('files').replaceChildren()
   $('library').hidden=true
@@ -142,6 +195,7 @@ async function refresh(){
 $('refresh').onclick=refresh
 function openFile(file){
   current=file
+  showFields(file)
   $('title').textContent=file.name
   dialog.showModal()
   show(file.ext==='pdf'?1:0)

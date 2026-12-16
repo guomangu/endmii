@@ -25,12 +25,19 @@
 <label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
 <input type="search" id="search" aria-label="Rechercher un fichier" placeholder="Rechercher un fichier" autocomplete="off" spellcheck="false"></label>
 <nav id="categories" aria-label="Catégories"></nav>
+<details class="meta"><summary>Filtrer les métadonnées</summary>
+<div class="rules">
+<input aria-label="Clé ou groupe" id="metadata-key" placeholder="Clé ou groupe" autocomplete="off">
+<input aria-label="Valeur" id="metadata-value" placeholder="Valeur" autocomplete="off">
+<button id="metadata-add">Ajouter</button><button id="metadata-reset">Réinitialiser</button>
+</div><div id="criteria"></div></details>
 <div class="columns"><span>Nom du fichier</span><span>Modifié le</span><button id="sort">A → Z</button></div>
 <div id="files"></div>
 </section>
 </main>
 <dialog id="viewer" aria-labelledby="title">
 <div class="bar"><h2 id="title"></h2><button id="close" autofocus>Fermer</button></div>
+<details id="metadata" class="meta"><summary>Métadonnées</summary><div id="fields"></div></details>
 <div id="content" aria-live="polite"></div>
 <footer hidden><button id="previous">Précédente</button><span id="page"></span><button id="next">Suivante</button></footer>
 </dialog>
