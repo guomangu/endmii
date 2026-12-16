@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Contrôles statiques du paquet final signé, sans installation sur appareil.
 set -euo pipefail
-export LC_ALL=C
+export LC_ALL=C.UTF-8
 
 fail() { printf 'APK GUUU : %s\n' "$*" >&2; exit 1; }
 [[ $# == 1 ]] || fail 'usage : bash android/verify.sh fichier.apk'
