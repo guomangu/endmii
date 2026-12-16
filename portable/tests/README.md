@@ -2,6 +2,8 @@
 
 Depuis la racine avec Node 22.23.4, lancer `node --test portable/tests/pure.mjs`. Le test vérifie les enveloppes de compte et de récupération, le refus des données altérées ou déplacées entre contextes, un vecteur SigV4 synthétique et la convergence du journal. Aucun fournisseur contacté.
 
+Pour le coffre V2, lancer `node --test portable/tests/vault.mjs` avec 300 Mio libres. Le test écrit sous `portable/tests/.vault-*` et supprime son dossier en fin de parcours. Il interrompt puis reprend 5 001 entrées avec un fichier de 256 Mio et 37 octets, compare les SHA-256 et contrôle le refus d’un bloc altéré ou du marqueur final absent.
+
 Pour le repère de confiance, lancer `node --test portable/tests/trust.mjs`. Le test hors réseau accepte les ajouts et refuse les retraits, substitutions, doublons authentifiés, mauvais comptes ou clés et dépassements de 100 000 événements.
 
 Pour T12, lancer `node --test portable/tests/archive.mjs`. Un corpus synthétique en mémoire traverse deux blocs chiffrés. Le test compare les SHA-256, le fichier vide et le manifeste avec ses tags, puis vérifie le refus des chemins et références invalides, des dépassements, du mauvais mot de passe, des modifications, des troncatures et des octets ajoutés.
