@@ -207,8 +207,11 @@ class Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     slots = threading.BoundedSemaphore(16)
 
+    proxy_pair = None
+
     def verify_request(self, request, client_address):
-        return ipaddress.ip_address(client_address[0]).is_loopback
+        return (ipaddress.ip_address(client_address[0]).is_loopback
+                or self.proxy_pair == (client_address[0], request.getsockname()[0]))
 
     def process_request(self, request, client_address):
         if not self.slots.acquire(False):
@@ -234,6 +237,9 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=8888)
     args = parser.parse_args()
     with Server(("0.0.0.0", args.port), Handler) as server:
+        if pair := os.getenv("GUUU_PROXY_PAIR"):
+            peer, local = pair.split(",")
+            server.proxy_pair = (str(ipaddress.IPv4Address(peer)), str(ipaddress.IPv4Address(local)))
         if not args.port:
             print(server.server_address[1], flush=True)
         server.serve_forever()
