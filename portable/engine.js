@@ -1,3 +1,4 @@
+import {profile} from './profiles.js'
 import {mediaMetadata,validMedia} from './metadata.js'
 import {thumbnailBytes,MAX_THUMB} from './thumbs.js'
 import {normalize,S3} from './s3.js'
@@ -27,6 +28,9 @@ function validate(e) {
       integer(e.modified) && e.modified <= 8640000000000000 && integer(e.size) && e.size <= MAX_FILE &&
       typeof e.type === 'string' && e.type.length <= 255 &&
       (e.folder ? e.size === 0 && e.secret === '' : validId(e.secret)))
+  } else if (e.op==='profile') {
+    check(validId(e.target))
+    if (e.value!==null) profile(e.value)
   } else if (e.op==='preference') {
     check(['theme','audio','subtitle'].includes(e.key) && typeof e.value==='string' &&
       e.value.length<=64 && !/[\x00-\x1f\x7f]/.test(e.value) &&
@@ -53,7 +57,7 @@ export function projection(events) { return project(events).entries }
 
 export function project(events) {
   const preferences={theme:'',audio:'',subtitle:''}
-  const groups=new Map(), latest=new Map()
+  const groups=new Map(), latest=new Map(), profiles=new Map()
   check(events.length <= MAX_READ)
   const entries = new Map(), ids = new Set()
   for (const e of events) {
@@ -71,6 +75,9 @@ export function project(events) {
       if (e.media) entries.get(id).media={...e.media}
     } else if (e.op==='preference') {
       preferences[e.key]=e.value
+    } else if (e.op==='profile') {
+      if (e.value===null) profiles.delete(e.target)
+      else profiles.set(e.target,{id:e.target,...profile(e.value)})
     } else {
       const entry = entries.get(e.target)
       check(entry)
@@ -92,7 +99,7 @@ export function project(events) {
   }
   const playlists=Array.from(groups,([name,members])=>({name,ids:[...members]})).filter(p=>p.ids.length)
   const history=Array.from(latest,([id,at])=>({id,at})).sort((a,b)=>b.at-a.at)
-  return {entries:[...entries.values()],preferences,playlists,history}
+  return {entries:[...entries.values()],preferences,playlists,history,profiles:[...profiles.values()]}
 }
 
 async function fileKey(secret) {
@@ -151,7 +158,7 @@ export async function open(config,password,{create=false,recover=false,onProgres
       try { key = await unlockKeys(envelope,password,prefix,recover) }
       catch { throw new Error('Identifiant, mot de passe ou clé de récupération incorrects, ou enveloppe altérée.') }
     }
-    const session = new Session(id, normalized.username, prefix, key, recovery, store, controller)
+    const session = new Session(sessionToken, id, normalized, prefix, key, recovery, store, controller)
     onProgress('Lecture du journal chiffré…')
     await session.refresh()
     return session
@@ -161,10 +168,17 @@ export async function open(config,password,{create=false,recover=false,onProgres
   }
 }
 
+const sessionToken = Symbol()
 class Session {
+  #coordinates; #id
+  get id() { return this.#id }
+  get coordinates() { return this.#coordinates }
+  get profiles() { return project([...this.#events.values()]).profiles }
   #key; #store; #controller; #prefix; #events = new Map(); #clock = 0; #queue = Promise.resolve()
-  constructor(id,label,prefix,key,recovery,store,controller) {
-    this.id=id; this.label=label; this.recovery=recovery
+  constructor(token,id,{url,region,username},prefix,key,recovery,store,controller) {
+    check(token===sessionToken)
+    this.#coordinates=Object.freeze({url,region,username})
+    this.#id=id; this.label=username; this.recovery=recovery
     this.#prefix=prefix; this.#key=key; this.#store=store; this.#controller=controller
   }
   get locked() { return this.#controller.signal.aborted }
@@ -176,6 +190,8 @@ class Session {
   lock() {
     this.#controller.abort()
     this.#events.clear()
+    this.#coordinates=null
+    this.label=''
     this.#key = this.#store = this.recovery = null
   }
   #active() { check(!this.locked,'Compte verrouillé.') }
@@ -203,6 +219,10 @@ class Session {
           const event = decode(await unseal(this.#key,bytes,this.#prefix+path))
           check(event?.id === id)
           validate(event)
+          if (event.op==='profile') {
+            check(event.target!==this.id)
+            if (event.value!==null) check(await accountId(profile(event.value))===event.target)
+          }
           next.set(id,event)
           clock = Math.max(clock,event.clock)
         }))
@@ -228,7 +248,7 @@ class Session {
     const event = {v:1,id:randomId(),clock:this.#clock+1,...fields}
     validate(event)
     if (event.op === 'add') this.#folder(event.parent)
-    else if (event.op!=='preference') check(this.#events.get(event.target)?.op==='add')
+    else if (event.op!=='preference' && event.op!=='profile') check(this.#events.get(event.target)?.op==='add')
     const path = 'journal/'+event.id
     const bytes = await seal(this.#key,encode(event),this.#prefix+path)
     this.#active()
@@ -241,6 +261,26 @@ class Session {
   }
   #dir(parent,name) {
     return this.#append({op:'add',parent,name,folder:true,size:0,type:'',modified:Date.now(),secret:''})
+  }
+  saveProfile(otherSession,label) {
+    return this.#serial(async()=>{
+      check(otherSession instanceof Session && otherSession.id!==this.id,'Ouvrez un autre compte.')
+      otherSession.#active()
+      const target=otherSession.id
+      const value=profile({...otherSession.#coordinates,label})
+      check(await accountId(value)===target,'Identité du compte incohérente.')
+      this.#active()
+      otherSession.#active()
+      check(!this.profiles.some(p=>p.id===target || p.label===value.label),
+        'Ce compte ou ce nom est déjà enregistré.')
+      return this.#append({op:'profile',target,value})
+    })
+  }
+  removeProfile(target) {
+    return this.#serial(()=>{
+      check(this.profiles.some(p=>p.id===target),'Profil introuvable.')
+      return this.#append({op:'profile',target,value:null})
+    })
   }
   mkdir(parent,name) { return this.#serial(()=>this.#dir(parent,name)) }
   favorite(target,value) { return this.#serial(()=>this.#append({op:'favorite',target,value})) }
