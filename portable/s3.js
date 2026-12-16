@@ -224,13 +224,14 @@ export class S3 {
     const prefix = this.#prefix + relative(subprefix, true)
     const query = {'list-type':'2', prefix, 'max-keys':'1000'}
     const result = new Set()
+    const limit = subprefix.startsWith('data/') ? 524288 : 100000
     const seen = new Set()
     for (let i=0; i<1000; i++) {
       const {keys, token} = page(await this.#request('/', query, undefined, 2 * 1024 ** 2), prefix)
       for (const key of keys) {
         check(key.startsWith(prefix))
         const item = relative(key.slice(this.#prefix.length))
-        check(!result.has(item) && result.size < 100000, 'Inventaire instable ou trop volumineux.')
+        check(!result.has(item) && result.size < limit, 'Inventaire instable ou trop volumineux.')
         result.add(item)
       }
       if (token === null) return Array.from(result)
