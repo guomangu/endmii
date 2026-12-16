@@ -11,14 +11,16 @@ const group=(entry:Entry)=>format(entry)?.[0]
 import Share from './Share.vue'
 import CastPanel from './CastPanel.vue'
 const castPanel=ref<InstanceType<typeof CastPanel>>()
-import {Users,Globe,Settings,Sun,Moon} from '@lucide/vue'
+import MetadataPanel from "./MetadataPanel.vue"
+import {matchesMetadata,type Criterion,type Metadata} from "./metadata"
+import {Tags,Users,Globe,Settings,Sun,Moon} from '@lucide/vue'
 const sharing=ref(false)
 function showSharing(){
   if(busy.value) return
   navigate()
   sharing.value=true
 }
-type Entry = {id:string,parent:string,name:string,folder:boolean,size:number,modified:number,copied:boolean,destination?:string,pending?:string}
+type Entry = {metadata?:Metadata,id:string,parent:string,name:string,folder:boolean,size:number,modified:number,copied:boolean,destination?:string,pending?:string}
 type ImportReport = {entries:Entry[],files:number,folders:number,renamed:number,failed:number,pending:number,cancelled:boolean}
 type Destination = {id:string,label:string,temporary:boolean}
 const settings=ref<HTMLDialogElement>()
@@ -150,19 +152,38 @@ const path = computed(()=>{
   }
   return list
 })
+const metadataEntry=ref<string>()
+const metadataTarget=computed(()=>byId.value.get(metadataEntry.value??''))
+const metadataKey=ref('')
+const metadataValue=ref('')
+const criteria=ref<Criterion[]>([])
+function addCriterion(){
+  const key=metadataKey.value.trim(), value=metadataValue.value.trim()
+  if(!key && !value) return
+  criteria.value.push({key,value})
+  metadataKey.value=metadataValue.value=''
+}
+function resetMetadata(){
+  criteria.value=[]
+  metadataKey.value=metadataValue.value=''
+}
+function updatedMetadata(items:unknown[]){
+  entries.value=items as Entry[]
+}
 const title = computed(()=>category.value?category.value:remote.value?(path.value.at(-1)?.name || 'S3'):recent.value?'Récents':path.value.at(-1)?.name || 'Mes fichiers')
 const visible = computed(()=>entries.value.filter(e=>
   (category.value ? group(e)===category.value : remote.value ? visibleRemote(e,byId.value,parent.value,query.value) : recent.value ? !e.folder : e.parent===parent.value) &&
   (!remote.value || !destinationFilter.value || (destinationFilter.value==='missing'
     ? !available(e) : destinationFilter.value==='id:'+e.destination)) &&
   (remote.value || e.name.toLowerCase().includes(query.value.trim().toLowerCase())) &&
+  matchesMetadata(e.metadata,criteria.value) &&
   (filter.value==='Tous' || (filter.value==='Dossiers' && e.folder) ||
   (filter.value==='Fichiers' && !e.folder) || (filter.value==='Vidéos uniquement' && video(e)))
 ).sort((a,b)=>recent.value ? b.modified-a.modified : Number(b.folder)-Number(a.folder) ||
   (reverse.value?-1:1)*a.name.localeCompare(b.name,'fr',{numeric:true})))
 const bytes=(n:number)=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1}).format(n<1024?n:n<1048576?n/1024:n/1048576)+(n<1024?' o':n<1048576?' Kio':' Mio')
 const total=computed(()=>bytes(entries.value.reduce((sum,e)=>sum+(e.folder?0:e.size),0)))
-const searching=computed(()=>query.value.trim() || filter.value!=='Tous' || (!parent.value && destinationFilter.value))
+const searching=computed(()=>criteria.value.length || query.value.trim() || filter.value!=='Tous' || (!parent.value && destinationFilter.value))
 function navigate(id='',latest=false,s3=false,section?:Category){
   if(busy.value) return
   importStatus.value=''
@@ -253,6 +274,8 @@ async function run(command:'unlock'|'lock'|'list'|'mkdir'){
       castPanel.value?.clear()
       forgetCompanion()
       settingsError.value=''
+      resetMetadata()
+      metadataEntry.value=undefined
       entries.value=[]
       destinations.value=[]
       configReady.value=false
@@ -612,6 +635,18 @@ function playbackFailed(event:Event){
     <button v-for="f in category ? [] : filters.filter(f=>!recent||f!=='Dossiers')" :key="f" :aria-pressed="filter===f" :disabled="locked||busy" @click="filter=f">{{ f }}</button>
     <button v-if="!recent" class="sort" :disabled="locked" @click="reverse=!reverse" :title="reverse?'Décroissant':'Croissant'"><ArrowUpZA v-if="reverse"/><ArrowDownAZ v-else/>Nom</button>
   </div>
+  <details v-if="!locked" class="metadata-filters">
+    <summary>Filtrer les métadonnées <span v-if="criteria.length">({{criteria.length}})</span></summary>
+    <form class="meta-form" @submit.prevent="addCriterion">
+      <label>Clé ou groupe<input id="metadata-key" v-model="metadataKey" placeholder="Ex. codec_name" autocomplete="off"></label>
+      <label>Valeur<input id="metadata-value" v-model="metadataValue" placeholder="Ex. opus" autocomplete="off"></label>
+      <button id="metadata-add" class="soft" :disabled="!metadataKey.trim()&&!metadataValue.trim()">Ajouter</button>
+      <button id="metadata-reset" type="button" class="outline" @click="resetMetadata">Réinitialiser</button>
+    </form>
+    <div class="meta-chips">
+      <button v-for="(c,i) in criteria" :key="i" class="soft" @click="criteria.splice(i,1)">{{c.key||'Toute clé'}} · {{c.value||'Toute valeur'}} <X/></button>
+    </div>
+  </details>
   <div v-if="busy" class="empty" role="status"><RefreshCw/>{{ importBusy || 'Opération en cours…' }}</div>
   <div v-else-if="locked" class="empty">
     <div class="art"><LockKeyhole/></div>
@@ -623,7 +658,7 @@ function playbackFailed(event:Event){
     <div class="art"><Search v-if="searching"/><component v-else-if="category" :is="categories[category]"/><Cloud v-else-if="remote"/><FolderPlus v-else/></div>
     <h3>{{ searching?'Aucun résultat':category?'Cette catégorie est vide':remote && parent?'Ce dossier est vide':remote?'Aucune copie S3':recent?'Aucun fichier récent':parent?'Ce dossier est vide':'Votre espace est vide' }}</h3>
     <p>{{ searching?'Essayez un autre nom ou retirez les filtres.':category?'Les fichiers de cette catégorie dans tous vos dossiers apparaîtront ici.':remote && parent?'Aucune copie dans ce dossier S3.':remote?'Depuis Mes fichiers, importez vers une destination S3 ou copiez un fichier local existant.':recent?'Les fichiers importés apparaîtront ici.':native?'Créez un dossier ou importez un fichier depuis cet ordinateur.':'Dans l’application de bureau, créez un dossier ou importez vos premiers fichiers.' }}</p>
-    <button v-if="searching" class="outline" @click="navigate(parent,recent,remote,category)">Effacer les filtres</button>
+    <button v-if="searching" class="outline" @click="resetMetadata();navigate(parent,recent,remote,category)">Effacer les filtres</button>
     <button v-else-if="remote && parent" class="outline" @click="browse(path.at(-2)?.id)">Remonter d’un niveau</button>
     <button v-else-if="category||recent||remote" class="outline" @click="navigate()">Voir mes fichiers</button>
     <button v-else class="soft" @click="openFolder"><FolderPlus/>Créer un dossier</button>
@@ -644,11 +679,13 @@ function playbackFailed(event:Event){
       </div>
       <button v-else-if="native && !e.folder" class="soft copy" aria-label="Copier vers S3" @click="confirmCopy(e)"><CloudUpload/>Copier vers S3</button>
     </template>
+    <button v-if="native && !e.folder" class="metadata-open" aria-label="Métadonnées" title="Métadonnées" @click="metadataEntry=e.id"><Tags/></button>
     <button v-if="native && !e.folder" class="outline export" :disabled="remote && !available(e)" aria-label="Exporter" @click="confirmExport(e)"><Download/>Exporter</button>
     </div>
   </div>
 </section>
 </main>
+<MetadataPanel v-if="native && !locked && metadataTarget" :entry="metadataTarget" :probe="group(metadataTarget)==='Vidéos'||group(metadataTarget)==='Musique'" @close="metadataEntry=undefined" @updated="updatedMetadata"/>
 <dialog ref="settings" class="settings" aria-labelledby="settings-title" @cancel="busy && $event.preventDefault()">
   <div class="heading"><h3 id="settings-title">Réglages</h3><button aria-label="Fermer" :disabled="busy" @click="settings?.close()"><X/></button></div>
   <strong>Apparence</strong>

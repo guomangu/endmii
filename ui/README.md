@@ -66,3 +66,9 @@ Seules les connexions temporaires offrent **Déconnecter**. Leur retrait interro
 Dans le bureau déverrouillé, **Diffuser** ouvre `CastPanel.vue`. Choisir un fichier du coffre et, pour les documents, une page à partir de 1. Seule la commande **Rechercher sur le réseau local** déclenche `cast_discover`. Vérifier le récepteur et le protocole. Sur un réseau de confiance, consentir explicitement à la diffusion en clair vers l’adresse IP du récepteur. Toute modification du fichier, de la page ou de la destination invalide le consentement.
 
 Une fois la diffusion lancée, rouvrir **Diffusion active** pour régler le volume de 0 à 100, demander une position en secondes, lire, suspendre ou arrêter. Le récepteur peut refuser une commande. Fermer le dialogue laisse la session active. Vérifier séparément la coupure à 30 minutes, au verrouillage et à la déconnexion S3. En aperçu web, contrôler le dialogue clair et sombre et l’inactivité de la découverte, sans lancer de recherche réseau.
+
+## Métadonnées
+
+Dans la fiche **Métadonnées** de chaque fichier, `MetadataPanel.vue` regroupe les champs enregistrés par source. Pour la musique et la vidéo, lancer l’analyse locale FFprobe. Une recherche externe exige une saisie manuelle et un clic sur **Rechercher**. Choisir ensuite **Associer ce résultat**. Le nom du fichier ne préremplit aucune requête. Les URL et balises reçues restent du texte sans chargement automatique.
+
+`metadata.ts` conserve les chemins des champs imbriqués et les indices des listes. Dans **Filtrer les métadonnées**, ajouter des fragments de clé et de valeur, sans distinction de casse. Chaque paire doit correspondre à un même champ. Toutes les paires doivent être satisfaites pour garder le fichier visible. Retirer un critère ou réinitialiser sans changer l’ordre ni les dossiers. Tester sur un profil jetable les champs répétés et inconnus, les valeurs nulles et la remise à zéro après verrouillage.
