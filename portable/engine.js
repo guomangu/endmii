@@ -159,7 +159,7 @@ export async function open(config,password,{create=false,recover=false,onProgres
       try { key = await unlockKeys(envelope,password,prefix,recover) }
       catch { throw new Error('Identifiant, mot de passe ou clé de récupération incorrects, ou enveloppe altérée.') }
     }
-    const session = new Session(sessionToken, id, normalized, prefix, key, recovery, store, controller, envelope.slice())
+    const session = new Session(sessionToken, id, normalized, prefix, key, recovery, store, controller, envelope.slice(), 'owner', normalized)
     onProgress('Lecture du journal chiffré…')
     await session.refresh()
     return session
@@ -169,14 +169,66 @@ export async function open(config,password,{create=false,recover=false,onProgres
   }
 }
 
+const inboxName = /^inbox-[0-9a-f]{64}$/
+const forbidden = 'Action non autorisée pour cette invitation.'
+
+// Le transport invité ne fournit jamais de PUT général à une session invitée.
+// Les droits effectifs côté fournisseur doivent aussi limiter les clés S3.
+function invitedStore(store,access) {
+  return {
+    list:path=>store.list(path),
+    get(path,max) {
+      check(access==='reader' || path==='account.key' || /^journal\/[a-f0-9]{64}$/.test(path),forbidden)
+      return store.get(path,max)
+    },
+    put(path,bytes) {
+      check(access==='inbox' && /^(?:(?:journal|thumb)\/[a-f0-9]{64}|data\/[a-f0-9]{64}\/[0-9]+)$/.test(path),forbidden)
+      return store.put(path,bytes)
+    }
+  }
+}
+
+export async function openInvited(config,phrase,descriptor,access) {
+  check((access==='reader' || access==='inbox') && typeof phrase==='string' && phrase.length<=4096,forbidden)
+  const {username,envelope,fingerprint}=descriptor || {}
+  check(typeof username==='string' && envelope instanceof Uint8Array && envelope.length===184 &&
+    validId(fingerprint) && inboxName.test(username)===(access==='inbox'),forbidden)
+  const wrapped=new Uint8Array(envelope)
+  const normalized=normalize({...config,username})
+  check(normalized.username===username,forbidden)
+  const id=await accountId(normalized), prefix='guuu-portable-v1/'+id+'/'
+  const controller=new AbortController()
+  const store=invitedStore(new S3(normalized,prefix,controller.signal),access)
+  try {
+    const original=await store.get('account.key',184)
+    check(original?.length===184 && await sha256(original)===fingerprint,
+      'Compte modifié ou invitation périmée.')
+    const {unlockInvitationKeys}=await import('./crypto.js')
+    const key=await unlockInvitationKeys(wrapped,phrase,prefix)
+    const session=new Session(sessionToken,id,normalized,prefix,key,undefined,store,controller,original,access)
+    await session.refresh()
+    return session
+  } catch (error) {
+    controller.abort()
+    if (error instanceof VaultError) throw error
+    throw new VaultError('Vérifiez les clés de stockage, la phrase et l’invitation.')
+  } finally { wrapped.fill(0) }
+}
+
 const sessionToken = Symbol()
 class Session {
+  #config; #access
+  get access() { return this.#access }
+  #owner() { this.#active(); check(this.#access==='owner',forbidden) }
+  #deposit() { this.#active(); check(this.#access!=='reader',forbidden) }
   #coordinates; #id; #envelope; #hashes=new Map()
   get id() { return this.#id }
   get coordinates() { return this.#coordinates }
-  get profiles() { return project([...this.#events.values()]).profiles }
+  get profiles() { return this.#access==='owner' ? project([...this.#events.values()]).profiles : [] }
   #key; #store; #controller; #prefix; #events = new Map(); #clock = 0; #queue = Promise.resolve()
-  constructor(token,id,{url,region,username},prefix,key,recovery,store,controller,envelope) {
+  constructor(token,id,{url,region,username},prefix,key,recovery,store,controller,envelope,access,config) {
+    this.#access=access
+    this.#config=config
     this.#envelope=envelope
     check(token===sessionToken)
     this.#coordinates=Object.freeze({url,region,username})
@@ -187,7 +239,11 @@ class Session {
   get locked() { return this.#controller.signal.aborted }
   get revision() { return this.#events.size }
   get entries() { return projection([...this.#events.values()]) }
-  view() { return project([...this.#events.values()]) }
+  view() {
+    const view=project([...this.#events.values()])
+    if (this.#access!=='owner') view.profiles=[]
+    return view
+  }
   get preferences() { return project([...this.#events.values()]).preferences }
   get history() { return project([...this.#events.values()]).history }
   get playlists() { return project([...this.#events.values()]).playlists }
@@ -195,7 +251,7 @@ class Session {
     this.#controller.abort()
     this.#events.clear()
     this.#hashes.clear()
-    this.#coordinates=this.#envelope=null
+    this.#config=this.#coordinates=this.#envelope=null
     this.label=''
     this.#key = this.#store = this.recovery = null
   }
@@ -260,6 +316,7 @@ class Session {
   }
   audit(mode,file,report=()=>{}) {
     return this.#serial(async()=>{
+      this.#owner()
       check(['check','export','verify'].includes(mode) &&
         (mode==='verify' ? file instanceof Blob : file==null),'Mode de contrôle invalide.')
       try {
@@ -320,7 +377,8 @@ class Session {
     }
   }
   async #append(fields) {
-    this.#active()
+    if (fields.op==='add') this.#deposit()
+    else this.#owner()
     check(this.#events.size < MAX_EVENTS,'Limite du journal atteinte.')
     const event = {v:1,id:randomId(),clock:this.#clock+1,...fields}
     validate(event)
@@ -342,15 +400,52 @@ class Session {
   #dir(parent,name) {
     return this.#append({op:'add',parent,name,folder:true,size:0,type:'',modified:Date.now(),secret:''})
   }
+  invite(role,ownerPassword,phrase) {
+    return this.#serial(async()=>{
+      this.#owner()
+      check(!inboxName.test(this.#coordinates.username) && ['reader','depositor','contributor'].includes(role),forbidden)
+      check(typeof ownerPassword==='string' && ownerPassword.length<=4096 &&
+        typeof phrase==='string' && phrase.length<=4096 && phrase!==ownerPassword,
+        'Choisissez une phrase différente du mot de passe du compte.')
+      const {invitationEnvelope}=await import('./crypto.js')
+      const wrap=async (session,password)=>{
+        await session.#checkEnvelope()
+        const fingerprint=await sha256(session.#envelope)
+        session.#owner()
+        const envelope=await invitationEnvelope(session.#envelope,password,session.#prefix,phrase)
+        session.#owner()
+        return {username:session.#coordinates.username,envelope,fingerprint}
+      }
+      let inboxSession=null, inboxPassword=null
+      try {
+        const owner=await wrap(this,ownerPassword)
+        this.#owner()
+        const {url,region}=this.#coordinates
+        const payload={role,url,region,space:role==='depositor'?null:owner,inbox:null}
+        if (role!=='reader') {
+          inboxPassword=randomId()
+          inboxSession=await open({...this.#config,username:'inbox-'+randomId()},inboxPassword,{create:true})
+          this.#owner()
+          payload.inbox=await wrap(inboxSession,inboxPassword)
+          this.#owner()
+        }
+        return {payload,inboxSession,inboxPassword}
+      } catch {
+        inboxSession?.lock()
+        throw new VaultError('Invitation impossible. Vérifiez le mot de passe, la phrase et le stockage.')
+      }
+    })
+  }
   saveProfile(otherSession,label) {
     return this.#serial(async()=>{
+      this.#owner()
       check(otherSession instanceof Session && otherSession.id!==this.id,'Ouvrez un autre compte.')
-      otherSession.#active()
+      otherSession.#owner()
       const target=otherSession.id
       const value=profile({...otherSession.#coordinates,label})
       check(await accountId(value)===target,'Identité du compte incohérente.')
       this.#active()
-      otherSession.#active()
+      otherSession.#owner()
       check(!this.profiles.some(p=>p.id===target || p.label===value.label),
         'Ce compte ou ce nom est déjà enregistré.')
       return this.#append({op:'profile',target,value})
@@ -380,6 +475,7 @@ class Session {
   upload(parent,files,onProgress=()=>{}) {
     const batch = Array.from(files)
     return this.#serial(async()=>{
+      this.#deposit()
       check(batch.length && batch.length<=10000,'Sélection vide ou supérieure à 10 000 fichiers.')
       const directories = new Map()
       for (const [index,file] of batch.entries()) {
@@ -431,7 +527,7 @@ class Session {
   }
 
   async checkBackupPassword(password) {
-    this.#active()
+    this.#owner()
     check(typeof password==='string' && Array.from(password).length>=12 && password.length<=4096,
       'Choisissez un mot de passe de sauvegarde de 12 caractères minimum.')
     const envelope=this.#envelope
@@ -533,13 +629,14 @@ class Session {
   }
 
   backupSnapshot() {
-    this.#active()
+    this.#owner()
     const result=project([...this.#events.values()])
     for (const entry of result.entries) delete entry.thumbnail
     return result
   }
   restoreVault({manifest,chunks},archiveId,report=()=>{},scope) {
     return this.#serial(async()=>{
+      this.#owner()
       try {
         const {validateVault}=await import('./vault-manifest.js')
         const data=structuredClone(manifest)
@@ -608,6 +705,7 @@ class Session {
 
   restoreArchive({manifest,files},report=()=>{}) {
     return this.#serial(async()=>{
+      this.#owner()
       const empty='La restauration exige un compte vide.'
       check(this.revision===0,empty)
       const {validateManifest}=await import('./backup.js')
@@ -673,6 +771,7 @@ class Session {
   }
   async thumbnail(id) {
     this.#active()
+    check(this.#access!=='inbox',forbidden)
     const file=this.#events.get(id)
     if (file?.op!=='add' || !file.thumbnail) return null
     return this.#thumbnail(file,false)
@@ -692,6 +791,7 @@ class Session {
   }
   async *chunks(id) {
     this.#active()
+    check(this.#access!=='inbox',forbidden)
     const file=this.#events.get(id)
     check(file?.op==='add' && !file.folder,'Fichier inconnu.')
     yield* this.#chunks(file)
@@ -714,6 +814,7 @@ class Session {
   }
   async read(id) {
     this.#active()
+    check(this.#access!=='inbox',forbidden)
     check(this.#events.get(id)?.size<=256*1024**2,'Aperçu limité à 256 Mio.')
     const blocks=[]
     for await (const chunk of this.chunks(id)) blocks.push(chunk)
