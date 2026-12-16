@@ -146,3 +146,7 @@ FFprobe 8.1.4 a analysé automatiquement le WAV, le MP4 et le WebM parmi six fic
 [FFmpeg 8.1.4](https://ffmpeg.org/ffmpeg.html) permet de sélectionner un flux par index. [audioTracks](https://developer.mozilla.org/en-US/docs/Web/API/HTMLMediaElement/audioTracks) seul ne couvre pas tous les navigateurs. GUUU utilise FFmpeg et des sous-titres [WebVTT](https://developer.mozilla.org/en-US/docs/Web/API/WebVTT_API).
 
 Test avec deux vidéos de 30 secondes, deux fréquences 440 et 880 Hz, sous-titres français et anglais et fichiers SRT et VTT. Après copie sur IDrive puis retrait des quatre chiffrés locaux, le bureau WebKitGTK et Chromium ont affiché sur WebM les sous-titres français et anglais puis le SRT externe. À cinq secondes, sélection de la deuxième piste dans Chromium, décodage de la réponse et mesure de 880 passages ascendants par seconde, position conservée. Après révocation et nettoyage des quatre objets, inventaire initial intact.
+
+## Web complet du 16 décembre 2026
+
+Chromium a créé un dossier et connecté le profil IDrive via le sélecteur GTK. Quatre imports ont produit quatre chiffrés identiques aux copies locales. Le dialogue de métadonnées et le lecteur multilingue ont été ouverts. Les deux sous-titres internes, la mesure de 880 Hz et le SRT ont été vérifiés. Origine et jeton incorrects, déverrouillage et création de session par le web ont été refusés. Révocation et nettoyage vérifiés. En réseau isolé, le navigateur pilote Rygel sur MP4 avec lecture, pause, reprise, volume à 30 %, saut à 20 s et arrêt confirmés par le récepteur.
