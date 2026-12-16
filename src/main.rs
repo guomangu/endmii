@@ -7,6 +7,10 @@ use std::time::Instant;
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let first = args.next();
+    if first.as_deref() == Some("identity-demo") {
+        ensure!(args.next().is_none(), "Usage : guuu identity-demo");
+        return identity_demo();
+    }
     let (port, size) = if first.as_deref() == Some("s3-local") {
         let port = args
             .next()
@@ -100,5 +104,62 @@ fn check(
         times[94].as_micros(),
         loads.load(Ordering::Relaxed)
     );
+    Ok(())
+}
+
+fn identity_demo() -> Result<()> {
+    use guuu::{
+        identity::Device,
+        invitation::{Invitation, Role, fingerprint},
+        vault,
+    };
+    ensure!(
+        std::env::var("GUUU_ISOLATED").as_deref() == Ok("1")
+            && std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some_and(|s| !s.is_empty()),
+        "Session isolée requise via bash tests/isolated.sh"
+    );
+    let mut nonce = [0u8; 16];
+    getrandom::fill(&mut nonce).map_err(|_| anyhow::anyhow!("Aléa indisponible"))?;
+    let profile = format!("demo-{}", hex::encode(nonce));
+    let owner = Device::generate()?;
+    let identify =
+        |device: &Device| fingerprint(&device.recipient(), &device.signing().verifying_key());
+    let expected = identify(&owner);
+    vault::store(&profile, &owner)?;
+    drop(owner);
+    let loaded = vault::load(&profile);
+    vault::clear(&profile)?;
+    let loaded = loaded?;
+    ensure!(
+        identify(&loaded) == expected,
+        "Identité du coffre inattendue"
+    );
+    let recovery = age::pq::Identity::generate();
+    let kit = loaded.backup(&recovery.to_public())?;
+    drop(loaded);
+    let restored = Device::restore(&kit, &recovery)?;
+    ensure!(
+        identify(&restored) == expected,
+        "Identité restaurée inattendue"
+    );
+    let guest = Device::generate()?;
+    let invitation = Invitation {
+        endpoint: "https://storage.example.invalid",
+        space: "cinema",
+        revision: 1,
+        role: Role::Reader,
+    };
+    let signed = invitation.sign(
+        &restored,
+        &guest.recipient(),
+        &guest.signing().verifying_key(),
+    )?;
+    invitation.verify(
+        &signed,
+        &restored.recipient(),
+        &restored.signing().verifying_key(),
+        &guest,
+    )?;
+    println!("identity-demo OK");
     Ok(())
 }
