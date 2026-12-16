@@ -23,7 +23,7 @@ Chaque entrée, y compris un dossier vide, est ajoutée au coffre avant son éve
 | Audio | WAV, MP3, OGG, OGA, Opus, FLAC, M4A, AAC | Selon les codecs disponibles |
 | Vidéo | WebM, MP4, M4V, OGV | Selon les codecs disponibles |
 
-Les catégories de l’interface incluent aussi des formats sans aperçu, par exemple HEIC, TIFF, AVI, MOV, MKV ou WMA. Pour les documents bureautiques, le script intégré `office.py` est exécuté par `/usr/bin/python3 -I -S -B` sous `prlimit`. Il extrait le texte en mémoire, sans conserver la mise en forme ni exécuter de macros. Les fichiers protégés et les archives trop complexes sont refusés.
+Les catégories de l’interface incluent aussi des formats sans aperçu, par exemple HEIC, TIFF, AVI, MOV ou WMA. Pour les documents bureautiques, le script intégré `office.py` est exécuté par `/usr/bin/python3 -I -S -B` sous `prlimit`. Il extrait le texte en mémoire, sans conserver la mise en forme ni exécuter de macros. Les fichiers protégés et les archives trop complexes sont refusés.
 
 La commande `pdf_page` délègue le rendu à `pdf.rs` avec les outils Poppler `/usr/bin/pdfinfo` et `/usr/bin/pdftoppm`. Les entrées et sorties utilisent des fichiers anonymes en mémoire (`memfd`). Le rendu PNG vise 1 600 pixels sur le grand côté, avec un plafond de 12 Mio. Chaque processus est limité à 6 secondes CPU et 512 Mio d’espace virtuel par `/usr/bin/prlimit`. Le client impose aussi 8 secondes de temps écoulé par processus. Vérifier les limites avec `cargo test --locked preview_limits_and_separation`.
 
@@ -108,3 +108,9 @@ Le pont accepte les noms d’en-tête DLNA pointés et annonce les plages d’oc
 `Drive::track_reader` ouvre la copie S3 pour toute entrée copiée. Le compagnon exige une copie distante. Le curseur initial suit les 64 octets du préfixe authentifié. Les positions absolues incluent ce préfixe.
 
 `subtitles.rs` accepte les fichiers SRT et WebVTT UTF-8 du coffre, y compris avec BOM et fins de ligne CRLF. Le normaliseur reconstruit uniquement les horaires et le texte des répliques, sans balises, réglages de placement, styles ni ressources externes. Il refuse les horaires incohérents, les fichiers sans réplique et les entrées ou sorties de plus de 2 Mio. Depuis `desktop/`, lancer `cargo test --locked subtitles::tests` et `cargo test --locked encrypted_roundtrip`.
+
+## Sélection de pistes
+
+`tracks.rs` valide les indices FFprobe et remet à FFmpeg des descripteurs anonymes limités à 256 Mio par entrée et sortie. Un seul remux intégral peut s’exécuter à la fois. `subtitles.rs` transforme les entrées UTF-8 en WebVTT passif. `window.rs` fournit à FFmpeg une liste ffconcat construite en mémoire avec l’adresse interne du pont authentifié. Le pont lit le fichier déchiffré par plages et conserve le contrôle de l’intégrité S3. Le protocole est limité à fd, HTTP et TCP pour les fenêtres et à fd pour les fichiers complets. La liste ne provient jamais du média. Le processus s’arrête après 60 secondes. Les fenêtres sont limitées à 4 Mio pour l’audio et 2 Mio pour les sous-titres.
+
+Tester avec `cargo test --locked tracks`, `cargo test --locked subtitles` et `cargo test --locked window_over_authenticated_ranges`. Le dernier essai extrait trois secondes d’un WAV synthétique à partir d’un pont temporaire de boucle locale. Ces essais n’exigent aucun bucket.

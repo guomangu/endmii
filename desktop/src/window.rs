@@ -14,7 +14,7 @@ static AUDIO: Mutex<()> = Mutex::new(());
 static CAPTIONS: Mutex<()> = Mutex::new(());
 const SECONDS: u32 = 120;
 
-fn extract(url: &str, index: u32, start: u32, subtitle: bool) -> Result<Vec<u8>> {
+pub(crate) fn extract(url: &str, index: u32, start: u32, subtitle: bool) -> Result<Vec<u8>> {
     ensure!(start < 604800 && index < 1024);
     let mut list = File::from(memfd_create("input", MemfdFlags::CLOEXEC)?);
     let mut output = File::from(memfd_create("output", MemfdFlags::CLOEXEC)?);

@@ -36,7 +36,7 @@ Installer les outils Poppler `/usr/bin/pdfinfo` et `/usr/bin/pdftoppm` ainsi que
 
 Ouvrir la photo PNG, écouter le WAV, lire le WebM et consulter les deux fichiers texte homonymes. Le balisage doit rester du texte. Dans le PDF de deux pages, tester **Suivante** puis **Précédente**. Contrôler la source affichée dans chaque catégorie, dans Mes fichiers et dans S3. Pour une entrée copiée, une panne distante doit interrompre la lecture sans utiliser le fichier local.
 
-Avec des fichiers de test DOCX, PPTX, XLSX, ODT, ODS et ODP, vérifier l’aperçu en texte seul, sans mise en forme ni exécution de macros. Contrôler le refus d’un fichier protégé ou d’une archive trop complexe. Les fichiers HEIC, TIFF, AVI, MOV, MKV et WMA doivent apparaître dans la catégorie appropriée même sans aperçu.
+Avec des fichiers de test DOCX, PPTX, XLSX, ODT, ODS et ODP, vérifier l’aperçu en texte seul, sans mise en forme ni exécution de macros. Contrôler le refus d’un fichier protégé ou d’une archive trop complexe. Les fichiers HEIC, TIFF, AVI, MOV et WMA doivent apparaître dans la catégorie appropriée même sans aperçu.
 
 ## Dépendances du bureau
 
@@ -109,3 +109,11 @@ Les recherches externes restent facultatives. MusicBrainz et iTunes recherchent 
 Une recherche accepte 160 caractères et présente jusqu’à huit candidats. Le bureau limite à une requête toutes les deux secondes par fournisseur, quatre secondes pour iTunes. Chaque service peut appliquer ses propres quotas. Le dernier résultat de chaque source est réutilisable en mémoire pendant cinq minutes. Un choix doit intervenir dans les dix minutes après la dernière recherche. Le verrouillage efface le cache et les choix en attente.
 
 Les fiches externes distinctes sont numérotées par source. Un résultat identique n’est pas ajouté deux fois. Une fiche est limitée à 512 Kio et l’index entier à 16 Mio avant chiffrement. Ces données restent dans le profil et sa sauvegarde. Le compagnon local permet la consultation et le filtrage des fiches des fichiers copiés.
+
+## Pistes du lecteur
+
+Installer FFmpeg et FFprobe avec le protocole `fd` et les encodeurs AAC, Opus et WebVTT. Les deux programmes doivent être dans `/usr/bin`. Les sélecteurs utilisent les indices globaux, les langues et les titres de FFprobe. Les pistes audio proviennent du fichier. Les sous-titres peuvent être intégrés au média ou provenir d’un fichier SRT ou WebVTT UTF-8 du coffre de 2 Mio au maximum. Les sous-titres image et le style avancé ne sont pas pris en charge.
+
+Jusqu’à 256 Mio, chaque changement audio prépare en mémoire un flux contenant la vidéo copiée et la seule piste audio choisie. Un MKV H.264 peut ainsi être ouvert en MP4, un MKV VP8 ou VP9 en WebM. Revenir à **Source originale** rend la main au lecteur natif. La lecture effective dépend de la prise en charge du codec par WebKitGTK ou le navigateur.
+
+Au-delà de 256 Mio, l’image d’origine doit pouvoir être lue directement. Des fenêtres de 120 secondes fournissent l’audio Opus et les sous-titres texte. Une recherche dans le média peut nécessiter un nouveau téléchargement. Le changement de langue n’agit ni sur la diffusion vers un autre appareil ni sur les pièces jointes de l’espace partagé.

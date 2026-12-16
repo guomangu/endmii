@@ -590,3 +590,29 @@ fn cast_renders_text_png() -> anyhow::Result<()> {
     assert_eq!((image.width(), image.height()), (1920, 1080));
     Ok(())
 }
+
+#[test]
+fn window_over_authenticated_ranges() -> anyhow::Result<()> {
+    // Une source de cinq secondes, puis extraction à partir de la troisième.
+    let mut wav = b"RIFF".to_vec();
+    wav.extend(80036_u32.to_le_bytes());
+    wav.extend(b"WAVEfmt ");
+    wav.extend(16_u32.to_le_bytes());
+    wav.extend([1, 0, 1, 0]);
+    wav.extend(8000_u32.to_le_bytes());
+    wav.extend(16000_u32.to_le_bytes());
+    wav.extend([2, 0, 16, 0]);
+    wav.extend(b"data");
+    wav.extend(80000_u32.to_le_bytes());
+    wav.resize(80044, 0);
+    let (_bridge, url) = Bridge::listen(
+        Source::Rendered(zeroize::Zeroizing::new(wav)),
+        "audio/wav",
+        80044,
+    )?;
+    let segment = crate::window::extract(&url, 0, 2, false)?;
+    assert!(segment.starts_with(b"OggS"));
+    // Trois secondes d'Opus CBR à 128 kbit/s.
+    assert!((47000..51000).contains(&segment.len()));
+    Ok(())
+}
