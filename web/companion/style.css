@@ -87,3 +87,25 @@ summary{cursor:pointer;color:var(--purple);font-weight:600;overflow-wrap:anywher
 #tracks select{font:inherit;background:transparent;color:inherit;min-width:0;flex:1;border:0;padding:6px}
 #tracks option{color:CanvasText;background:Canvas}
 #tracks p:not(:empty){flex-basis:100%;font-size:14px}
+#content>button{margin:12px auto;color:var(--purple);border:1px solid var(--line)}
+#rule-status,#theme-status,#tracks p{overflow-wrap:anywhere}
+#tracks label{max-width:100%}
+#tracks select:disabled{opacity:.75}
+dialog{overscroll-behavior:contain}
+dialog .bar{position:sticky;top:0;background:white;z-index:1}
+[data-theme=dark] dialog .bar{background:#201f30}
+[data-theme=dark] input::placeholder{color:#aaa7bd}
+summary:focus-visible,select:focus-visible{outline:3px solid #8463ee;outline-offset:2px}
+@media(max-width:620px){
+  input,#tracks select{font-size:16px}
+  button,.appearance button,summary,#sort{min-height:44px}
+  summary{padding-block:10px}
+  main>.bar{flex-wrap:wrap}
+  #content{max-height:58dvh}
+  #tracks:not(:empty){padding:10px}
+  #tracks label{padding:5px 8px;gap:4px}
+  #tracks p{margin:0}
+  footer{flex-wrap:wrap;justify-content:center}
+  dialog .bar{padding:8px 12px}
+  .rules input{min-width:0}
+}

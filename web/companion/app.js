@@ -2,7 +2,7 @@ import {attachWindow} from './windows.js'
 let token = location.hash.slice(1)
 history.replaceState(null, '', location.pathname)
 const $ = id => document.getElementById(id)
-const deadline = Date.now() + 600000
+let deadline = Date.now() + 600000
 const valid = value => /^[a-f0-9]{64}$/.test(value)
 const dialog = $('viewer')
 const footer = document.querySelector('footer')
@@ -84,14 +84,26 @@ function showFields(file){
   }
 }
 function resetRules(){
+  $('rule-status').textContent=''
   filters.length=0
   $('criteria').replaceChildren()
   $('metadata-key').value=$('metadata-value').value=''
 }
 $('metadata-reset').onclick=()=>{resetRules();render()}
-$('metadata-add').onclick=()=>{
+document.querySelector('.rules').onsubmit=event=>{
+  event.preventDefault()
   const key=$('metadata-key'),value=$('metadata-value')
-  if(!key.value.trim()&&!value.value.trim())return
+  const hint=$('rule-status')
+  if(!key.value.trim()&&!value.value.trim()){
+    hint.textContent='Saisissez une clé ou une valeur.'
+    key.focus()
+    return
+  }
+  if(filters.some(([k,v])=>fold(k)===fold(key.value.trim()) && fold(v)===fold(value.value.trim()))){
+    hint.textContent='Ce critère est déjà actif.'
+    return
+  }
+  hint.textContent=''
   filters.push([key.value.trim(),value.value.trim()])
   $('criteria').append(element('span',[key.value,value.value].filter(Boolean).join(' · ')))
   key.value=value.value=''
@@ -127,7 +139,7 @@ for (const label of ['Tous','Vidéos','Musique','Images','Documents','Autres']) 
   $('categories').append(button)
 }
 $('search').oninput=render
-$('sort').onclick=()=>{direction*=-1;$('sort').textContent=direction===1?'A → Z':'Z → A';render()}
+$('sort').onclick=()=>{direction*=-1;$('sort').setAttribute('aria-label',direction===1?'Trier par nom décroissant':'Trier par nom croissant');$('sort').textContent=direction===1?'A → Z':'Z → A';render()}
 let cleanupTracks
 function clearPreview(){
   cleanupTracks?.()
@@ -152,6 +164,8 @@ function closeViewer(){
 function end(){
   token=''
   clearInterval(timer)
+  clearInterval(heartbeat)
+  $('theme-status').textContent=''
   libraryRequest?.abort()
   closeViewer()
   entries=[]
@@ -169,15 +183,21 @@ function tick(){
   $('clock').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
 }
 const timer=setInterval(tick,1000)
-$('end').onclick=end
+$('end').onclick=()=>{
+  const revocation=request('/end',undefined,'POST')
+  end()
+  revocation.catch(()=>{
+    $('status').textContent='Vue fermée. Arrêt du serveur non confirmé. Fermez la session depuis GUUU.'
+  })
+}
 $('close').onclick=closeViewer
 dialog.oncancel=e=>{e.preventDefault();closeViewer()}
 window.addEventListener('pagehide',end)
 document.addEventListener('visibilitychange',()=>{if(token) tick()})
 async function request(path,signal,method="GET"){
   if(!valid(token)||Date.now()>=deadline){end();throw Error()}
-  const response=await fetch(path,{method,headers:{Authorization:'Bearer '+token},cache:'no-store',credentials:'omit',redirect:'error',signal})
-  if(response.status===403) end()
+  const response=await fetch(path,{method,keepalive:path==='/end',headers:{Authorization:'Bearer '+token},cache:'no-store',credentials:'omit',redirect:'error',signal})
+  if(path!=='/end' && (!token || Date.now()>=deadline || [401,403].includes(response.status))){end();throw Error()}
   if(!response.ok) throw Error()
   return response
 }
@@ -210,7 +230,13 @@ async function show(number){
   clearPreview()
   const controller=active=new AbortController()
   const f=current, out=$('content')
-  const failure=()=>{if(active===controller) out.textContent='Lecture impossible. Vérifiez le format et la connexion à GUUU.'}
+  const failure=()=>{
+    if(active!==controller)return
+    clearPreview()
+    const retry=element('button','Réessayer')
+    retry.onclick=()=>show(number)
+    out.append(element('p','Lecture impossible. Vérifiez le format et la connexion à GUUU.'),retry)
+  }
   const stream=f.kind==='video'||f.kind==='audio'
   const limit=['txt','md','csv','log','json'].includes(f.ext)?2:16
   if(!f.ext||(!stream&&f.size>limit*1048576)){
@@ -268,18 +294,41 @@ async function preference(theme){
     if(theme) appearance(theme)
     if(!token) return
     const response=theme ? await request('/theme/'+theme,undefined,'POST') : await request('/theme')
-    appearance((await response.text())==='dark'?'dark':'light')
+    const saved=await response.text()
+    if(!['light','dark'].includes(saved))throw Error()
+    if(token)appearance(saved)
   }catch{if(token) $('theme-status').textContent='Préférence de thème indisponible.'}
   finally{buttons.forEach(button=>button.disabled=false)}
 }
 for(const theme of ['light','dark']) $('theme-'+theme).onclick=()=>preference(theme)
+// Détecter la fermeture du serveur même quand le média a déjà été mis en tampon.
+let checking=false, unavailable=0
+async function checkSession(){
+  if(!token||checking)return
+  checking=true
+  const controller=new AbortController()
+  const timeout=setTimeout(()=>controller.abort(),8000)
+  try{
+    const seconds=Number((await (await request('/ping',controller.signal)).text()).trim())
+    if(!token)return
+    if(!Number.isInteger(seconds)||seconds<0||seconds>600)throw Error()
+    deadline=Math.min(deadline,Date.now()+seconds*1000)
+    tick()
+    unavailable=0
+  }catch{
+    if(token && ++unavailable>=2)end()
+  }finally{clearTimeout(timeout);checking=false}
+}
+const heartbeat=setInterval(checkSession,15000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkSession()})
 tick()
-if(token){preference();refresh()}
+if(token){void checkSession();preference();refresh()}
+else appearance('light')
 
 function trackControls(media,file,controller){
   const original=media.src, large=file.size>256*1024**2
   const get=async path=>(await request(path,controller.signal)).arrayBuffer()
-  const streams=file.metadata?.FFprobe?.streams||[]
+  const streams=Array.isArray(file.metadata?.FFprobe?.streams)?file.metadata.FFprobe.streams:[]
   const alive=()=>active===controller
   const status=element('p','')
   status.setAttribute('role','status')
@@ -305,6 +354,9 @@ function trackControls(media,file,controller){
   const audio=select('audio','Audio','Source originale','original')
   const subtitles=file.kind==='video'?select('subtitle','Sous-titres','Désactivés','off'):null
   if(subtitles)for(const e of entries)if(/\.(vtt|srt)$/i.test(e.name))subtitles.add(new Option(e.name,'external:'+e.id))
+  audio.disabled=audio.options.length===1
+  if(subtitles)subtitles.disabled=subtitles.options.length===1
+  if(!streams.length)status.textContent='Pour identifier les pistes intégrées, analysez ce fichier dans GUUU puis actualisez.'
   box.append(status)
   let caption,captionURL,source,stop,windowStart,loading=false
   const apply=()=>{
@@ -314,7 +366,10 @@ function trackControls(media,file,controller){
     }
   }
   function disable(){
-    caption?.remove()
+    if(caption){
+      caption.onerror=caption.onload=null
+      caption.remove()
+    }
     if(captionURL) URL.revokeObjectURL(captionURL)
     caption=captionURL=windowStart=undefined
     apply()
@@ -328,12 +383,20 @@ function trackControls(media,file,controller){
     if(value==='off')return
     const external=value.startsWith('external:')
     const start=Math.floor(media.currentTime)
+    status.textContent='Préparation des sous-titres…'
     const url=external?'/external/'+value.slice(9):large?'/window/subtitle/'+file.id+'/'+value+'/'+start:'/subtitle/'+file.id+'/'+value
     subtitles.disabled=loading=true
     try{
       const data=await get(url)
       if(!alive())return
-      if(large&&!external)windowStart=start
+      status.textContent=''
+      if(large&&!external){
+        if(media.currentTime<start || media.currentTime>=start+118){
+          queueMicrotask(()=>{if(alive()&&subtitles.value===value)void captions()})
+          return
+        }
+        windowStart=start
+      }
       captionURL=URL.createObjectURL(new Blob([data],{type:'text/vtt;charset=utf-8'}))
       caption=document.createElement('track')
       caption.kind='subtitles'
@@ -370,7 +433,8 @@ function trackControls(media,file,controller){
   media.onerror=()=>{
     if(!alive())return
     status.textContent='Format non décodable. Essayez une autre piste.'
-    if(source){audio.value='original';swap()}
+    if(source){chosen=audio.value='original';swap()}
+    else{stop?.();stop=undefined;void checkSession()}
   }
   let chosen='original'
   audio.onchange=async()=>{
@@ -380,7 +444,12 @@ function trackControls(media,file,controller){
     status.textContent=''
     if(value==='original'){if(source)swap();chosen=value;return}
     if(large){
-      stop=attachWindow(media,start=>get('/window/audio/'+file.id+'/'+value+'/'+start),message=>{
+      status.textContent='Préparation de la piste…'
+      stop=attachWindow(media,async start=>{
+        const bytes=await get('/window/audio/'+file.id+'/'+value+'/'+start)
+        if(alive() && audio.value===value)status.textContent=''
+        return bytes
+      },message=>{
         if(!alive())return
         stop?.()
         status.textContent=message
