@@ -6,13 +6,13 @@ Depuis ce dossier, utiliser Node.js 22.12+ et npm. Exécuter `npm ci`, puis `npm
 
 `main.ts` initialise Vue. `App.vue` appelle les commandes Tauri et filtre les entrées en mémoire. `style.css` adapte le bureau aux petites fenêtres. Dans Tauri, vérifier le déverrouillage, la création de dossiers, l’import, l’actualisation, la lecture vidéo puis le verrouillage sur un profil de test.
 
-Les vues Images, Musique, Vidéos et Documents regroupent les fichiers de tous les dossiers par extension, sans les déplacer. Le classement et les types MIME sont définis dans `formats.ts`. Les formats classés sans lecteur, dont HEIC, TIFF, AVIF, MKV, MOV, AVI, WMA, DOC et XLS, portent la mention « Sans aperçu ». Les fichiers non reconnus restent dans leur dossier, avec un message si l’aperçu est indisponible.
+Les vues Images, Musique, Vidéos et Documents regroupent les fichiers de tous les dossiers par extension, sans les déplacer. Le classement et les types MIME sont définis dans `formats.ts`. Les formats classés sans lecteur, dont HEIC, TIFF, AVIF, MOV, AVI, WMA, DOC et XLS, portent la mention « Sans aperçu ». Les fichiers non reconnus restent dans leur dossier, avec un message si l’aperçu est indisponible.
 
 - Images PNG, JPEG, GIF et WebP jusqu’à 16 Mio.
 - Documents TXT, MD, CSV, LOG et JSON jusqu’à 2 Mio, décodés en UTF-8 strict et affichés comme texte. Aucun rendu HTML ou SVG.
 - DOCX, PPTX, XLSX, ODT, ODS et ODP jusqu’à 16 Mio. Le lecteur montre uniquement le texte extrait sans reproduire la mise en forme.
 - PDF jusqu’à 16 Mio. `pdf_page` renvoie une seule page PNG précédée du nombre de pages sur quatre octets en ordre petit-boutiste. La première page porte le numéro 1.
-- Audio WAV, MP3, OGG, OGA, OPUS, FLAC, M4A et AAC. Vidéo MP4, M4V, WebM et OGV.
+- Audio WAV, MP3, OGG, OGA, OPUS, FLAC, M4A et AAC. Vidéo MP4, M4V, WebM, OGV et MKV selon les codecs. Pour un MKV H.264 de 256 Mio maximum refusé en lecture native, sélectionner une piste audio pour essayer le remux MP4.
 
 Dans **Musique**, ouvrir le WAV de cinq secondes du corpus natif. Vérifier l’absence de lecture automatique, puis utiliser Tab et Espace sur **Lecture** et **Pause**. Les flèches du curseur modifient la position. Contrôler le temps écoulé et la durée, fermer puis rouvrir le lecteur pour confirmer la remise à zéro. Le moteur reste l’élément audio de la WebView.
 
@@ -72,3 +72,9 @@ Une fois la diffusion lancée, rouvrir **Diffusion active** pour régler le volu
 Dans la fiche **Métadonnées** de chaque fichier, `MetadataPanel.vue` regroupe les champs enregistrés par source. Pour la musique et la vidéo, lancer l’analyse locale FFprobe. Une recherche externe exige une saisie manuelle et un clic sur **Rechercher**. Choisir ensuite **Associer ce résultat**. Le nom du fichier ne préremplit aucune requête. Les URL et balises reçues restent du texte sans chargement automatique.
 
 `metadata.ts` conserve les chemins des champs imbriqués et les indices des listes. Dans **Filtrer les métadonnées**, ajouter des fragments de clé et de valeur, sans distinction de casse. Chaque paire doit correspondre à un même champ. Toutes les paires doivent être satisfaites pour garder le fichier visible. Retirer un critère ou réinitialiser sans changer l’ordre ni les dossiers. Tester sur un profil jetable les champs répétés et inconnus, les valeurs nulles et la remise à zéro après verrouillage.
+
+## Pistes du lecteur
+
+Dans un média du coffre, vérifier les pistes détectées par FFprobe dans **Audio** et **Sous-titres**. Les options indiquent l’index global, la langue et le titre disponibles. **Source originale** revient au média initial. Pour une vidéo, choisir un flux intégré ou un fichier SRT/VTT du coffre puis **Désactivés** pour arrêter l’affichage. Les pièces jointes partagées ne proposent pas ces commandes.
+
+`tracks.ts` interprète les flux et les types MIME. `useTracks.ts` pilote les sources temporaires, la position et les pistes WebVTT. L’adaptateur Tauri dans `App.vue` fournit les octets via `audio_track` et `subtitle_track`. Au-delà de 256 Mio, le lecteur garde la source vidéo originale et utilise des fenêtres audio synchronisées avec `windows.ts`. Les sous-titres intégrés sont demandés par fenêtres de 120 secondes via `track_window`. Tester le changement en pause et en lecture, le retour à l’original, le maintien des sous-titres et la fermeture pendant un changement. Vérifier qu’aucune réponse tardive ne s’applique au fichier suivant.

@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import {computed,ref,nextTick,onBeforeUnmount} from 'vue'
+import {attachWindow} from './windows'
+import {useTracks} from './useTracks'
+import {trackLabel} from './tracks'
 import {remoteParent, visibleRemote} from './tree'
 import {invoke,isTauri} from '@tauri-apps/api/core'
 import {Folder,FolderPlus,File,Clock3,ShieldCheck,HardDrive,Search,Upload,LockKeyhole,RefreshCw,ChevronRight,ArrowDownAZ,ArrowUpZA,X,Play,Pause,Info,Layers,FolderOpen,KeyRound,CloudOff,Cloud,CloudUpload,Download} from '@lucide/vue'
@@ -354,6 +357,14 @@ function openFolder(){
 }
 const media=ref<HTMLMediaElement>()
 const source=ref('')
+const {updateSubtitleWindow,streams,audio,subtitle,alternate,captions,track,audioError,subtitleError,audioBusy,subtitleBusy,
+  loaded,audioFailed,subtitleFailed,applyCaptions,chooseAudio,chooseSubtitle,resetTracks}=useTracks(media,selected,{
+    audioWindow:(node,id,index,fail)=>attachWindow(node,(start:number)=>invoke<ArrayBuffer>('track_window',{id,index,start,subtitle:false}),fail),
+    subtitleWindow:(id,index,start)=>invoke<ArrayBuffer>('track_window',{id,index,start,subtitle:true}),
+    audio:(id,index)=>invoke<ArrayBuffer>('audio_track',{id,index}),
+    subtitle:(id,index,external)=>invoke<ArrayBuffer>('subtitle_track',{id,index,external})
+  })
+const externalTracks=computed(()=>entries.value.filter(e=>!e.folder && /\.(vtt|srt)$/i.test(e.name)))
 const mediaError=ref('')
 const textContent=ref<string>()
 const page=ref(0)
@@ -408,6 +419,7 @@ function seekAudio(event:Event){
 let playbackQueue=Promise.resolve()
 let bridgeRequested=false
 function detachMedia(){
+  resetTracks()
   generation++
   playing.value=false
   elapsed.value=duration.value=0
@@ -545,6 +557,12 @@ async function open(e:Entry,shared=false){
 }
 function playbackFailed(event:Event){
   if(event.target===media.value && source.value){
+    if(audioFailed()) return
+    if(!sharedPlayer.value && selected.value && /\.mkv$/i.test(selected.value.name)
+      && selected.value.size<=256*1024**2 && streams.value.some(t=>t.type==='audio')){
+      mediaError.value='Lecture MKV native indisponible. Choisissez une piste audio pour essayer la version MP4 avec vidéo H.264.'
+      return
+    }
     detachMedia()
     mediaError.value='Lecture indisponible pour ce fichier ou ce codec.'
   }
@@ -777,8 +795,8 @@ function playbackFailed(event:Event){
     <img v-else-if="source && kind==='Images'" :src="source" :alt="selected.name" @error="mediaError='Image illisible ou format non pris en charge.'"/>
     <div v-else-if="source && kind==='Musique'" class="track">
       <component :is="categories.Musique"/>
-      <audio ref="media" preload="metadata" :src="source" :aria-label="selected.name"
-        @loadedmetadata="syncAudio" @durationchange="syncAudio" @timeupdate="syncAudio"
+      <audio ref="media" preload="metadata" :src="alternate || source" :aria-label="selected.name"
+        @loadedmetadata="syncAudio($event);loaded()" @durationchange="syncAudio" @timeupdate="syncAudio"
         @play="syncAudio" @pause="syncAudio" @ended="syncAudio" @seeked="syncAudio"
         @error="playbackFailed"></audio>
       <div class="audio-controls">
@@ -796,8 +814,32 @@ function playbackFailed(event:Event){
         </div>
       </div>
     </div>
-    <video v-else-if="source" ref="media" controls :src="source" :aria-label="selected.name" @error="playbackFailed"></video>
+    <video v-else-if="source" ref="media" controls :src="alternate || source" :aria-label="selected.name" @loadedmetadata="mediaError='';loaded()" @timeupdate="updateSubtitleWindow" @seeked="updateSubtitleWindow" @error="playbackFailed">
+      <track v-if="captions" :key="captions" ref="track" kind="subtitles" srclang="und" label="Sous-titres GUUU" :src="captions" default @load="applyCaptions" @error="subtitleFailed">
+    </video>
     <p v-else-if="!mediaError" role="status">Chargement…</p>
+    <template v-if="!sharedPlayer && source && (kind==='Musique'||kind==='Vidéos')">
+      <div class="track-options">
+        <label>Audio
+          <select id="audio-track" :value="audio" @change="chooseAudio(($event.target as HTMLSelectElement).value)">
+            <option value="original">Source originale</option>
+            <option v-for="s in streams.filter(t=>t.type==='audio')" :key="s.index" :value="String(s.index)">{{trackLabel(s)}}</option>
+          </select>
+        </label>
+        <label v-if="kind==='Vidéos'">Sous-titres
+          <select id="subtitle-track" :value="subtitle" @change="chooseSubtitle(($event.target as HTMLSelectElement).value)">
+            <option value="off">Désactivés</option>
+            <option v-for="s in streams.filter(t=>t.type==='subtitle')" :key="s.index" :value="String(s.index)">{{trackLabel(s)}}</option>
+            <optgroup v-if="externalTracks.length" label="Fichiers du coffre">
+              <option v-for="s in externalTracks" :key="s.id" :value="'external:'+s.id">{{byId.get(s.parent)?.name || 'Mes fichiers'}} / {{s.name}}</option>
+            </optgroup>
+          </select>
+        </label>
+      </div>
+      <p v-if="audioBusy||subtitleBusy" role="status">Préparation des pistes…</p>
+      <p v-if="audioError" role="alert">{{audioError}}</p>
+      <p v-if="subtitleError" role="alert">{{subtitleError}}</p>
+    </template>
     <div v-if="mediaError" role="alert">{{ mediaError }}</div>
     <p>{{ bytes(selected.size) }}<template v-if="!sharedPlayer"> · {{ new Date(selected.modified*1000).toLocaleString('fr-FR') }}</template></p>
   </template>
