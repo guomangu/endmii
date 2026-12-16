@@ -54,7 +54,7 @@ Un succès correspond uniquement au binaire testé. Ce parcours ne couvre pas le
 
 ## Relais HTTPS local
 
-`GUUU_TEST_GATEWAY=1 bash tests/browser/full.sh` ajoute `gateway.mjs` au profil isolé. Un proxy TLS temporaire sur boucle locale utilise un certificat éphémère dont la clé publique est épinglée pour ce Chromium uniquement. Le navigateur résout guuu.fr vers le port local et bloque la résolution des autres noms. Vérifier la page sans lien, le consentement spécifique, le retrait du fragment, le catalogue réel et le refus après arrêt. Ne jamais journaliser les URL.
+Le test statique du site se trouve dans gateway/test_gateway.py.
 
 ## Accueil Windows
 
@@ -65,4 +65,4 @@ cargo build --locked --manifest-path windows/Cargo.toml
 node tests/browser/windows.mjs "$PWD/windows/target/debug/guuu-windows"
 ```
 
-`windows.mjs` lance le mode aperçu et vérifie les thèmes à 320, 390 et 1440 pixels. Il contrôle le consentement, la forme stricte du lien, l’effacement du champ et l’absence de stockage. La navigation synthétique est interceptée avant accès réseau et la résolution des noms externes est désactivée. Le lancement natif d’Edge reste à vérifier sous Windows.
+windows.mjs vérifie le passage au client local en trois largeurs sans sortie réseau.

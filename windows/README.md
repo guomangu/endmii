@@ -1,19 +1,6 @@
 # GUUU sur Windows x86-64
 
-Ouvrir `guuu-windows.exe` puis **Mes coffres S3 · connexion directe**. Le [client embarqué](../portable/README.md) communique avec le fournisseur S3 dans Edge ou le navigateur par défaut, sans bureau Linux. L’accueil local fournit les ressources pendant cinq minutes. Une page déjà chargée reste utilisable. Relancer le programme pour recharger la page expirée. La connexion simplifiée utilise le répertoire chiffré de guuu.fr. Conserver les clés S3 et la clé de récupération hors ligne.
-
-L’autre option permet de piloter le bureau Linux depuis un lien temporaire. La CLI `guuu.exe` est indépendante du lanceur.
-
-## Accès par lien au bureau Linux
-
-1. Sur Linux, fermer le mode web complet local s’il est actif. Autoriser puis activer l’accès distant. Garder GUUU ouvert.
-2. Sur un PC de confiance, lancer `guuu-windows.exe` sans argument. Edge ouvre une fenêtre d’application. À défaut, le navigateur par défaut ouvre la page locale. Ne jamais placer le lien dans une ligne de commande ou un raccourci.
-3. Coller le lien privé dans le champ masqué, confirmer puis se connecter. Effacer le presse-papiers et refuser tout enregistrement de mot de passe. Relancer le client si l’accueil de cinq minutes a expiré.
-4. Utiliser **Quitter** dans l’interface ou **Arrêter l’accès distant** dans le bureau. Fermer seulement la fenêtre laisse le lien utilisable jusqu’à révocation, verrouillage ou expiration après trois heures.
-
-Le lien donne accès aux contenus déchiffrés. Le navigateur, le système et le proxy de terminaison TLS doivent être de confiance. L’interface n’enregistre pas le lien mais ne contrôle pas les extensions, la synchronisation ou l’historique du navigateur.
-
-Pour vérifier la CLI sans réseau ni coffre, exécuter `guuu.exe 1048576` dans un terminal. Cette commande chiffre un corpus synthétique puis compare cent plages locales.
+Ouvrir guuu-windows.exe pour lancer le [client portable](../portable/README.md) dans Edge ou le navigateur local. La CLI guuu.exe est indépendante.
 
 ## Compilation et validation
 

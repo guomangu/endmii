@@ -98,8 +98,4 @@ Vérifier après `npm run build` le consentement, le retrait du fragment, les le
 
 Pour une piste déportée sur vidéo longue, utiliser **Couper le son de la piste** et **Volume de la piste audio**. Le lecteur vidéo natif doit rester muet pour éviter deux pistes simultanées. La fermeture libère les fenêtres préparées. Après un saut, une extraction déjà en cours peut retarder la suivante.
 
-## Accès distant
-
-L’activation distante exige sa propre autorisation. Elle exclut la session complète locale. Le bouton d’arrêt et la vérification périodique utilisent les mêmes commandes du bureau. Le service distant peut accéder au contenu déchiffré. Révoquer depuis le bureau en cas de doute.
-
-Sur la racine HTTPS exacte de guuu.fr, la passerelle retire le fragment et vérifie la session avant de charger Vue. `ipc.ts` reçoit le jeton en mémoire une seule fois. Comme en local, les médias utilisent uniquement les chemins de même origine `/media/<ticket>`. Vérifier le refus après révocation et l’absence de jeton dans le stockage du navigateur.
+La session de migration est limitée à la boucle locale. Le client portable contacte directement le S3.

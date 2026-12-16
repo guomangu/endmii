@@ -1,12 +1,6 @@
 # Client Android GUUU
 
-Android 9 ou ultérieur avec Android System WebView à jour. Toucher **Mes coffres S3 · accès direct** pour ouvrir le [client portable](../portable/README.md) intégré à l’APK. Les clés de stockage peuvent rester en mémoire ou être enregistrées chiffrées sur guuu.fr avec accord explicite. Le sélecteur Android accepte plusieurs fichiers. Pour des dossiers imbriqués privilégier le glisser-déposer sur ordinateur. Les exports Blob vers le sélecteur système sont limités à 256 Mio. Fermer les coffres avant de quitter l’application.
-
-## Accès par lien au bureau Linux
-
-Depuis le bureau déverrouillé, autoriser l’accès distant. Sur un appareil de confiance, coller le lien privé, confirmer puis choisir **Se connecter à guuu.fr**. Le clavier et le presse-papiers du système restent hors du contrôle de GUUU. Ne pas conserver le lien dans une application de synchronisation. Le proxy HTTPS peut voir les contenus déchiffrés.
-
-**Révoquer** ferme la vue et demande la fin de session au serveur. Le passage à l’arrière-plan tente aussi cette opération. En cas de panne réseau, fermeture forcée ou message de refus, vérifier l’arrêt dans le bureau ou verrouiller le coffre. Fermer la vue ne garantit pas la révocation distante. La session du bureau expire au bout de trois heures au maximum.
+Android 9 ou ultérieur avec WebView à jour. Le [client portable](../portable/README.md) s’ouvre directement. Importer le kit chiffré ou utiliser ses propres coordonnées S3.
 
 ## APK de qualification
 
@@ -17,7 +11,7 @@ bash android/build.sh "$HOME/guuu-apk"
 bash android/verify.sh "$HOME/guuu-apk/guuu-android-test.apk"
 ```
 
-`build.sh` lance les [tests hôte](tests/README.md), compile les [sources](src/README.md), réutilise l’icône du bureau et assemble le manifeste et le DEX. Une clé de test temporaire est générée hors dépôt et retirée à la fin. Chaque compilation produit une signature différente. Désinstaller la précédente version de test avant réinstallation. L’APK, son éventuelle signature v4 annexe et les sommes SHA-256 restent dans le dossier choisi. Aucun de ces fichiers ne doit être publié comme version de production.
+`build.sh` compile les [sources](src/README.md), réutilise l’icône du bureau et assemble le manifeste et le DEX. Une clé de test temporaire est générée hors dépôt et retirée à la fin. Chaque compilation produit une signature différente. Désinstaller la précédente version de test avant réinstallation. L’APK, son éventuelle signature v4 annexe et les sommes SHA-256 restent dans le dossier choisi. Aucun de ces fichiers ne doit être publié comme version de production.
 
 `verify.sh` vérifie la signature, l’alignement, l’icône, le DEX et les restrictions de `AndroidManifest.xml`. Sur appareil, vérifier le refus d’un lien synthétique, la visibilité immédiate de l’erreur en petit écran, la rotation, les thèmes et le retour au formulaire. Une session réelle reste nécessaire pour qualifier les lecteurs et la révocation de bout en bout.
 

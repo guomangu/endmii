@@ -9,7 +9,7 @@ Le premier compte connecté ne devient pas administrateur du bucket. Le proprié
 ## Premiers pas
 
 1. Choisir **Mes coffres S3 · accès direct**, puis **Créer un compte GUUU** pour un espace neuf. Saisir l’URL HTTPS du bucket, la région si nécessaire, les accès du fournisseur, un identifiant et un mot de passe distinct. Conserver la clé de récupération hors ligne.
-2. Pour retrouver le compte avec trois champs, cocher **Activer la connexion simplifiée** lors de la création ou d’une connexion directe. Le navigateur chiffre les accès avant leur enregistrement. Conserver aussi les accès directs. La fiche de connexion dépend de la disponibilité de guuu.fr.
+2. Pour un ami, ouvrir le panneau de création du kit de compte. Utiliser uniquement une identité S3 dédiée à son préfixe. Le titulaire choisit lui-même son mot de passe privé et conserve la récupération.
 3. Utiliser **+ Compte** pour ouvrir d’autres espaces, puis le sélecteur du compte actif. La validation de la sélection envoie immédiatement les fichiers au compte affiché. Verrouiller tous les comptes sur un poste partagé.
 
 Pour retrouver les coordonnées des autres comptes sur un appareil neuf, ouvrir les deux comptes puis choisir **Carnet synchronisé** dans celui qui doit retenir l’autre. Ce carnet chiffré ne contient aucun mot de passe. **Mes adresses S3** sert aux raccourcis locaux et à leur export en clair.
@@ -38,7 +38,7 @@ Le sélecteur GTK accepte des fichiers et des dossiers dans une même sélection
 
 **Pour utiliser GUUU dans le navigateur sur ce poste**, déverrouillez le bureau, cochez l’autorisation puis choisissez **Activer le web**. Le [lien privé](desktop/README.md#interface-web-complète) donne accès au coffre et aux exports en clair pendant trois heures au maximum. Ne le partagez pas. Terminez par **Quitter** dans le navigateur ou **Arrêter le web** sur le bureau.
 
-**Pour ouvrir le coffre à distance**, configurez la [passerelle privée guuu.fr](gateway/README.md) et autorisez explicitement l’accès distant dans le bureau. Le lien donne les droits du web complet pendant trois heures maximum. Le proxy HTTPS voit les données déchiffrées.
+Le [site statique](gateway/README.md) héberge le même client que les applications. Les anciennes fiches du registre ne sont plus servies. Utiliser les identifiants S3 d’origine pour retrouver un compte existant.
 
 **Pour consulter les copies S3 dans un navigateur**, activez le [compagnon local](desktop/README.md#compagnon-navigateur) dans le bureau déverrouillé. Le lien donne accès en lecture seule pendant dix minutes. Le [site de téléchargement et sa procédure de signature](web/README.md) sont indépendants du compagnon.
 

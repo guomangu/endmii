@@ -123,8 +123,4 @@ Le pont accepte les noms d’en-tête DLNA pointés et annonce les plages d’oc
 
 Tester avec `cargo test --locked tracks`, `cargo test --locked subtitles` et `cargo test --locked window_over_authenticated_ranges`. Le dernier essai extrait trois secondes d’un WAV synthétique à partir d’un pont temporaire de boucle locale. Ces essais n’exigent aucun bucket.
 
-## Relais HTTPS
-
-`start_remote` est une commande Tauri réservée au bureau. `web.rs` crée un serveur local neuf avec une autorisation de navigateur et une preuve de relais indépendantes. `route.rs` publie atomiquement le port et la preuve sous `$XDG_RUNTIME_DIR/guuu-gateway/route` (0700 pour les répertoires privés, 0600 pour le fichier). Le bureau maintient un verrou exclusif sur le fichier. La [passerelle](../../gateway/README.md) vérifie le propriétaire, le mode et le verrou avant et après connexion. L’arrêt retire la route uniquement si le fichier est toujours celui de la session.
-
-En mode distant chaque requête Rust exige la preuve, y compris les ressources et les plages média. Le serveur du mode local la refuse. Le proxy reconstruit Host et Origin internes seulement après vérification des valeurs publiques. Tester avec `cargo test --locked route` et `cargo test --locked web`.
+web.rs sert uniquement la boucle locale. Le bureau ne publie aucune route de relais.

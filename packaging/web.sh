@@ -31,7 +31,7 @@ done
 cat > "$root/README.md" <<'DOC'
 # Clients web GUUU
 
-Le dossier portable/ fonctionne seul sur une origine HTTPS de confiance. Il contacte directement les buckets compatibles CORS. Pour utiliser la connexion simplifiée, servir ce dossier depuis la passerelle guuu.fr. Ne déposez aucun identifiant dans les ressources. Le bouton de migration requiert le lien local du bureau.
+Le dossier portable/ fonctionne seul sur une origine HTTPS de confiance. Il contacte directement les buckets compatibles CORS. Le kit chiffré de connexion fonctionne sans serveur de comptes. Ne déposez aucun identifiant dans les ressources. Le bouton de migration requiert le lien local du bureau.
 
 Cette archive contient aussi les ressources compilées de l’interface complète dans
 `ui/` et celles du lecteur en consultation dans `companion/`. Aucun serveur,
