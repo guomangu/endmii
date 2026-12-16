@@ -44,6 +44,11 @@ impl Full {
 }
 
 #[tauri::command]
+pub fn web_active(state: tauri::State<'_, Full>) -> bool {
+    state.host().is_some()
+}
+
+#[tauri::command]
 pub async fn start_web(app: tauri::AppHandle) -> Reply<String> {
     crate::run(move || {
         let full = app.state::<Full>();
@@ -98,6 +103,30 @@ pub fn web_command(
     let _gate = state.gate.lock().map_err(|_| FAILURE)?;
     if state.host().as_deref() != Some(host) {
         return Err(LOCKED.into());
+    }
+    if matches!(command, "theme" | "theme_dark" | "theme_light") {
+        if args != serde_json::json!({}) {
+            return Err(FAILURE.into());
+        }
+        let dir = app.path().app_config_dir().map_err(|_| FAILURE)?;
+        let file = dir.join("full-web-theme");
+        let dark = if command == "theme" {
+            std::fs::symlink_metadata(&file).is_ok_and(|m| m.is_file() && m.len() == 4)
+                && std::fs::read(&file).is_ok_and(|d| d == b"dark")
+        } else {
+            use std::io::Write;
+            std::fs::create_dir_all(&dir).map_err(|_| FAILURE)?;
+            let mut temp = tempfile::NamedTempFile::new_in(&dir).map_err(|_| FAILURE)?;
+            let dark = command == "theme_dark";
+            temp.write_all(if dark { b"dark" } else { b"light" })
+                .map_err(|_| FAILURE)?;
+            temp.persist(file).map_err(|_| FAILURE)?;
+            dark
+        };
+        return Ok((
+            "application/json".into(),
+            serde_json::to_vec(if dark { "dark" } else { "light" }).map_err(|_| FAILURE)?,
+        ));
     }
     let stopping = command == "cast_control" && args["action"] == "stop";
     let result = tauri::async_runtime::block_on(dispatch::invoke(app.clone(), command, args))?;

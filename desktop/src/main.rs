@@ -582,6 +582,7 @@ fn main() {
             cast::cast_discover,
             cast::cast_start,
             cast::cast_control,
+            web_session::web_active,
             web_session::start_web,
             web_session::stop_web,
             start_companion,

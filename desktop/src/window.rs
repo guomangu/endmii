@@ -14,12 +14,28 @@ static AUDIO: Mutex<()> = Mutex::new(());
 static CAPTIONS: Mutex<()> = Mutex::new(());
 const SECONDS: u32 = 120;
 
+fn interval(start: u32, subtitle: bool) -> (u32, u32) {
+    if subtitle {
+        (start.saturating_sub(30), SECONDS + 30)
+    } else {
+        (start, SECONDS)
+    }
+}
+
+#[test]
+fn subtitles_include_earlier_cues() {
+    assert_eq!(interval(5, true), (0, 150));
+    assert_eq!(interval(100, true), (70, 150));
+    assert_eq!(interval(100, false), (100, 120));
+}
+
 pub(crate) fn extract(url: &str, index: u32, start: u32, subtitle: bool) -> Result<Vec<u8>> {
     ensure!(start < 604800 && index < 1024);
     let mut list = File::from(memfd_create("input", MemfdFlags::CLOEXEC)?);
     let mut output = File::from(memfd_create("output", MemfdFlags::CLOEXEC)?);
     // ffconcat n'accepte ici qu'une liste fabriquée intégralement par Rust.
-    let end = start + SECONDS;
+    let (start, length) = interval(start, subtitle);
+    let end = start + length;
     writeln!(
         list,
         "ffconcat version 1.0\nfile '{url}'\noption format_whitelist mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,ogg,wav,flac,mp3,aac\noption protocol_whitelist http,tcp\ninpoint {start}\noutpoint {end}"
@@ -59,7 +75,7 @@ pub(crate) fn extract(url: &str, index: u32, start: u32, subtitle: bool) -> Resu
             "-ss",
             "0",
             "-t",
-            "120",
+            &length.to_string(),
             "-map_metadata",
             "-1",
             "-map_chapters",
