@@ -82,6 +82,20 @@
       </form>
       <div id="backup-result" role="status"></div>
     </details>
+    <details id="audit-controls" class="backup-panel">
+      <summary>Contrôle d’intégrité</summary>
+      <p>Chaque action relit tous les objets du compte actif. Le fournisseur S3 peut facturer les requêtes et le transfert. Verrouillez le compte pour interrompre la lecture.</p>
+      <p>Gardez le dernier repère fiable hors du bucket. Sans ce repère, le contrôle seul ne détecte pas un retour à un état antérieur cohérent.</p>
+      <form id="audit-form" autocomplete="off">
+        <label><input id="audit-consent" type="checkbox">J’accepte la relecture intégrale et son coût éventuel pour cette opération.</label>
+        <button id="audit-check" disabled type="button">Contrôler le compte</button>
+        <button id="audit-export" disabled type="button">Créer un repère</button>
+        <label>Repère fiable .guuutrust<input id="audit-file" type="file" accept=".guuutrust"></label>
+        <button id="audit-verify" disabled type="button" class="primary">Comparer au repère</button>
+      </form>
+      <div id="audit-progress" role="status"></div>
+      <div id="audit-result" role="status"></div>
+    </details>
     <details id="account-profiles">
       <summary>Carnet synchronisé</summary>
       <p>Enregistrez dans le compte actif les coordonnées d’un autre compte ouvert. Aucune clé ni aucun mot de passe ne sont inclus.</p>

@@ -41,7 +41,7 @@ function progress(message='') { $('status').textContent = message }
 function error(message='') { $('error').textContent = message }
 function working(value) {
   busy = value
-  for(const id of ['verify-form','restore-form','backup-form']) $(id).inert=value
+  for(const id of ['audit-form','verify-form','restore-form','backup-form']) $(id).inert=value
   $('login').inert = $('simple-access').inert = $('back').inert = value
   document.querySelector('.workspace').inert = $('sections').inert = value
   $('account-profiles').inert=$('settings').inert=$('playlists').inert=value
@@ -204,6 +204,9 @@ function renderProfiles(){
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
 function clearDrive(){
+  $('audit-controls').open=false
+  resetAudit()
+  clearAuditResult()
   clearBackupForms()
   $('backup-controls').open=$('verify-controls').open=false
   $('backup-result').textContent=$('verify-result').textContent=''
@@ -629,9 +632,9 @@ for(const panel of document.querySelectorAll('.backup-panel')){
 function clearBackupForms(){
   for(const mode of ['backup','restore','verify']) $(mode+'-form').reset()
 }
-function saveBackup(blob){
+function saveBackup(blob,filename){
   const link=document.createElement('a')
-  link.download='GUUU-'+new Date().toISOString().slice(0,10)+'.guuu'
+  link.download=filename || 'GUUU-'+new Date().toISOString().slice(0,10)+'.guuu'
   const url=URL.createObjectURL(blob)
   backupUrls.add(url)
   link.href=url
@@ -689,5 +692,67 @@ for(const mode of ['backup','restore','verify']){
       navigate()
       return 'Restauration terminée.'
     },'',mode)
+  }
+}
+
+function auditButtons(){
+  const allowed=$('audit-consent').checked
+  $('audit-check').disabled=$('audit-export').disabled=!allowed
+  $('audit-verify').disabled=!allowed || !$('audit-file').files.length
+}
+function resetAudit(){
+  $('audit-form').reset()
+  auditButtons()
+}
+function clearAuditResult(){
+  $('audit-progress').textContent=''
+  $('audit-result').textContent=''
+  delete $('audit-result').dataset.state
+}
+$('audit-form').onsubmit=event=>event.preventDefault()
+$('audit-form').onchange=()=>{
+  clearAuditResult()
+  auditButtons()
+}
+$('audit-form').onreset=()=>queueMicrotask(auditButtons)
+for(const mode of ['check','export','verify']){
+  $('audit-'+mode).onclick=()=>{
+    if(!current || busy || !$('audit-consent').checked) return
+    const file=mode==='verify' ? $('audit-file').files[0] : null
+    if(mode==='verify' && !file) return
+    resetAudit()
+    clearAuditResult()
+    void run(async (session,report)=>{
+      const ticket=generation
+      const update=message=>{
+        if(ticket!==generation || current!==session || session.locked) throw new DOMException('Interrompu','AbortError')
+        $('audit-progress').textContent=message
+        report(message)
+      }
+      const result=$('audit-result')
+      try {
+        update('Préparation de la relecture intégrale…')
+        const {events,files,bytes,added,blob}=await session.audit(mode,file,update)
+        if(ticket!==generation || current!==session || session.locked) return
+        if(![events,files,bytes,...(mode==='verify'?[added]:[])].every(n=>Number.isSafeInteger(n) && n>=0)) throw new Error()
+        let outcome='Contrôle intégral terminé.'
+        if(mode==='export'){
+          if(!(blob instanceof Blob) || !blob.size) throw new Error()
+          const stamp=new Date().toISOString().replace(/[:.]/g,'-')
+          saveBackup(blob,'GUUU-'+stamp+'.guuutrust')
+          outcome='Téléchargement du repère demandé. Vérifiez son enregistrement hors du bucket avant de remplacer le précédent.'
+        }
+        if(mode==='verify') outcome='Repère vérifié. Événements ajoutés depuis le repère : '+added+'.'
+        result.textContent=outcome+' '+events+' événements · '+files+' fichiers · '+size(bytes)
+        result.dataset.state='complete'
+      } catch(reason) {
+        if(ticket!==generation || current!==session) return
+        const detail=reason instanceof VaultError || reason instanceof S3Error
+          ? reason.message : 'Vérifiez la connexion, les droits et le repère choisi.'
+        result.textContent='Contrôle non validé. '+detail+' Conservez votre dernier repère fiable.'
+        result.dataset.state='failed'
+        throw reason
+      }
+    })
   }
 }
