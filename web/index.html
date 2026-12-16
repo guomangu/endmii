@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Télécharger et vérifier GUUU, un coffre chiffré pour Linux avec copie vers S3.">
+  <title>GUUU · Coffre chiffré pour Linux</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 11 16 4l13 7-13 7zM3 17l13 7 13-7M3 23l13 7 13-7"/></svg>GUUU</div>
+  <a href="#verification">Vérifier la signature ↓</a>
+</header>
+<main>
+<section class="hero">
+  <div>
+    <span class="badge">Prototype Linux · x86_64</span>
+    <h1>Vos fichiers,<br><em>sous clé.</em></h1>
+    <p>GUUU chiffre vos fichiers sur votre ordinateur. Organisez vos dossiers, écoutez votre musique et choisissez où conserver vos copies sur S3.</p>
+    <a class="download" href="guuu-linux-x86_64.tar.gz" download>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Télécharger pour Linux
+    </a>
+    <small>Archive .tar.gz · Signature de test</small>
+  </div>
+  <svg class="art" viewBox="0 0 480 430" aria-hidden="true">
+    <defs>
+      <linearGradient id="top" x2="1" y2="1"><stop stop-color="#f8f6ff"/><stop offset="1" stop-color="#b2a1ff"/></linearGradient>
+      <linearGradient id="edge"><stop stop-color="#9379ff"/><stop offset=".5" stop-color="#6e52ed"/><stop offset="1" stop-color="#3d269c"/></linearGradient>
+      <linearGradient id="metal" x2=".8" y2="1"><stop stop-color="white"/><stop offset=".6" stop-color="#dbd0ff"/><stop offset="1" stop-color="#987def"/></linearGradient>
+      <g id="layer">
+        <path fill="url(#edge)" d="M49 222v26q0 11 19 21l151 75q21 10 42 0l151-75q19-10 19-21v-26z"/>
+        <path fill="url(#top)" stroke="white" stroke-width="2" d="M68 204l151-75q21-10 42 0l151 75q38 19 0 38l-151 75q-21 10-42 0L68 242q-38-19 0-38"/>
+        <path stroke="#b6ffd7" stroke-width="5" stroke-linecap="round" d="m360 282 27-14"/>
+      </g>
+    </defs>
+    <use href="#layer" y="52"/>
+    <use href="#layer" y="4"/>
+    <use href="#layer" y="-44"/>
+    <g transform="rotate(-9 238 160)">
+      <path d="M193 149V97a48 48 0 0 1 96 0v52" fill="none" stroke="#4834ac" stroke-width="28"/>
+      <path d="M187 145V91a48 48 0 0 1 96 0v54" fill="none" stroke="url(#metal)" stroke-width="21"/>
+      <rect x="163" y="120" width="172" height="132" rx="33" fill="#362188"/>
+      <rect x="150" y="114" width="172" height="132" rx="33" fill="url(#edge)" stroke="#d3c8ff" stroke-width="2"/>
+      <path fill="#fff" d="M226 182a18 18 0 1 1 20 0l4 24h-28z"/>
+    </g>
+    <path d="m86 88 6 22 22 6-22 6-6 22-6-22-22-6 22-6zM377 51l5 16 16 5-16 5-5 16-5-16-16-5 16-5z" fill="#7f63ed"/>
+  </svg>
+</section>
+<section id="verification">
+  <h2>Vérifier avant d’ouvrir</h2>
+  <p>Cette version utilise une clé de test. Réservez-la à des données de test. La signature ne garantit ni la sécurité du logiciel ni son audit indépendant.</p>
+  <ol>
+    <li><h3>Rassembler les fichiers</h3>
+      <p>Placez l’archive et ces trois fichiers dans un même dossier.</p>
+      <div class="links"><a href="SHA256SUMS" download>SHA256SUMS</a><a href="SHA256SUMS.sig" download>SHA256SUMS.sig</a><a href="guuu-ed25519.pem" download>guuu-ed25519.pem</a></div>
+    </li>
+    <li><h3>Authentifier la clé publique</h3>
+      <p>Obtenez l’empreinte SHA-256 du fichier de clé par un canal indépendant de ce site. Comparez-la au résultat de cette commande dans le dossier du téléchargement. Sans correspondance exacte, arrêtez-vous.</p>
+      <pre><code>sha256sum guuu-ed25519.pem</code></pre>
+    </li>
+    <li><h3>Contrôler la signature et l’archive</h3>
+      <p>Avec OpenSSL, vérifiez la signature de la liste des empreintes, puis l’intégrité du téléchargement. En cas d’erreur, ne lancez pas l’application.</p>
+      <pre><code>openssl pkeyutl -verify -pubin -inkey guuu-ed25519.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig &amp;&amp;
+sha256sum -c SHA256SUMS</code></pre>
+    </li>
+    <li><h3>Extraire et démarrer</h3>
+      <p>Après les deux vérifications, extrayez l’exécutable dans un dossier neuf. Le bureau Linux nécessite GTK 3, WebKitGTK 4.1, Zenity et un trousseau compatible Secret Service avec secret-tool.</p>
+      <pre><code>mkdir guuu &amp;&amp; tar -xzf guuu-linux-x86_64.tar.gz -C guuu &amp;&amp;
+./guuu/guuu-desktop</code></pre>
+    </li>
+  </ol>
+</section>
+</main>
+<footer>GUUU · Prototype Linux <a href="#top">Haut de page ↑</a></footer>
+</body>
+</html>
