@@ -22,3 +22,7 @@ Lancer `tests/isolated.sh` avec Bash, Cargo, Python 3, OpenSSL, D-Bus, GNOME Key
 ## Partage logique
 
 `cargo test --locked --test sharing` vérifie sur SQLite les espaces homonymes et la copie sans clé (T01/T14), les rôles, l’auteur, les doublons et l’époque (T09), puis l’accès avant et après révocation (T08). Le contrôle porte sur les appareils et les objets chiffrés. Le retrait des droits physiques S3 reste indépendant.
+
+## Interface
+
+Voir [les contrôles Playwright](browser/README.md) pour les parcours de l’aperçu Vue sur ordinateur et mobile.

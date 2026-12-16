@@ -73,6 +73,18 @@ Lancer `cargo test --locked --test sharing` pour vérifier la séparation des es
 
 Après publication de la révocation, l’appareil retiré ne peut plus déchiffrer les nouveaux catalogues. Il conserve les clés et copies déjà obtenues. Le retrait des droits S3 reste une opération distincte.
 
+## Construire le client Linux
+
+Installer Node.js, npm, Rust et les bibliothèques de développement GTK 3 et WebKitGTK 4.1 requises par Tauri 2. Prévoir Zenity, secret-tool et une session GNOME avec trousseau accessible pour les fonctions natives.
+
+```sh
+(cd ui && npm ci && npm run build)
+cargo build --manifest-path desktop/Cargo.toml
+./desktop/target/debug/guuu-desktop
+```
+
+Le [client Vue](ui/README.md) fournit les ressources du [binaire Tauri autonome](desktop/README.md). Pour contrôler l’aperçu sans ouvrir le coffre, suivre [les tests Playwright](tests/browser/README.md).
+
 ## Repères
 
 - [Cahier des charges](CAHIER_DES_CHARGES.md), [choix techniques](DECISION.md) et [jalons ouverts](ROADMAP.md)

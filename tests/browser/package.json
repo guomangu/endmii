@@ -1,0 +1,6 @@
+{
+  "name": "guuu-browser-tests",
+  "private": true,
+  "scripts": { "test": "node preview.mjs" },
+  "devDependencies": { "playwright": "1.66.0" }
+}
