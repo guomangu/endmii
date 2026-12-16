@@ -3,3 +3,9 @@
 Dans `lib.rs`, `fill_at` génère directement les octets demandés avec un espace auxiliaire constant. Le bloc v1 de rang n (à partir de zéro) encode n × 0x9e3779b97f4a7c15 modulo 2⁶⁴ sur huit octets en ordre big-endian. Toute plage débordante échoue avant écriture.
 
 Ce motif prévisible permet de comparer des lectures fragmentées. Il ne représente ni une vidéo ni une source d’aléa. Exécuter `cargo test --lib` pour contrôler le vecteur de référence.
+
+## Lecture chiffrée
+
+`encrypt_corpus` génère le clair par tranches de 64 Kio et finalise le flux binaire age pour un destinataire X25519. Seul le clair est reproductible. Écarter toute sortie partielle en cas d’erreur.
+
+`open_age` attend une source au début du chiffré et délègue le déchiffrement et les sauts à age. Une ouverture réussie ne valide pas les blocs encore non lus. Le module `pages.rs` contrôle les pages chiffrées en amont. Vérifier avec `cargo test --locked`.
