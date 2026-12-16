@@ -140,3 +140,9 @@ Le même scénario MP4 a réussi avec l’option trois heures sélectionnée, sa
 ## Fiches et recherche du 16 décembre 2026
 
 FFprobe 8.1.4 a analysé automatiquement le WAV, le MP4 et le WebM parmi six fichiers importés dans un profil jetable. Le MP4 inclut un titre, un artiste, un genre et une année de test. L’analyse à la demande a réussi. Le bureau Rust a cherché les six termes publics indiqués plus haut, reçu des candidats de chaque source et enregistré la première fiche de chacune sur deux fichiers synthétiques. Le redémarrage a conservé exactement les fiches, identifiants, noms et dossiers parents. Avec les critères codec_name=h264 et genre=Animation, seul le MP4 reste visible. Un genre incompatible donne zéro résultat et la réinitialisation restitue les six entrées. Kitsu exige un en-tête Accept adapté au format JSON:API.
+
+## Langues et sous-titres du 16 décembre 2026
+
+[FFmpeg 8.1.4](https://ffmpeg.org/ffmpeg.html) permet de sélectionner un flux par index. [audioTracks](https://developer.mozilla.org/en-US/docs/Web/API/HTMLMediaElement/audioTracks) seul ne couvre pas tous les navigateurs. GUUU utilise FFmpeg et des sous-titres [WebVTT](https://developer.mozilla.org/en-US/docs/Web/API/WebVTT_API).
+
+Test avec deux vidéos de 30 secondes, deux fréquences 440 et 880 Hz, sous-titres français et anglais et fichiers SRT et VTT. Après copie sur IDrive puis retrait des quatre chiffrés locaux, le bureau WebKitGTK et Chromium ont affiché sur WebM les sous-titres français et anglais puis le SRT externe. À cinq secondes, sélection de la deuxième piste dans Chromium, décodage de la réponse et mesure de 880 passages ascendants par seconde, position conservée. Après révocation et nettoyage des quatre objets, inventaire initial intact.

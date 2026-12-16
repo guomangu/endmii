@@ -8,6 +8,8 @@ Statut — Proposition à prototyper. Les contrats et seuils ci-dessous sont des
 
 Ajouter des paramètres avec connexion et sélection S3 à chaud et thèmes clair et sombre. Permettre le cast contrôlé de chaque famille depuis le bureau ou le navigateur local, en privilégiant Android TV, DLNA et Apple TV quand compatibles. Cette demande remplace l’exclusion initiale du cast. Enrichir les vidéos et la musique avec les données techniques locales et six sources gratuites sans clé. Afficher tous les tags reconnus par groupe et permettre leur filtrage sans réorganisation des dossiers ni tri automatique par tag.
 
+Le lecteur doit proposer la langue des pistes audio, sélectionner et désactiver les sous-titres, et maintenir la position de lecture. La version web doit reprendre les fonctions du bureau, en priorité le lecteur et le choix des destinations S3.
+
 ## 1. Mission et périmètre
 
 Construire un client qui réunit plusieurs espaces S3 dans une seule interface. Chaque espace a une autorité de publication et un emplacement de stockage. Le propriétaire du bucket fournit des octets et décide des accès physiques. Le propriétaire de l’espace choisit qui peut déchiffrer et publier. Ces deux personnes peuvent être différentes.
