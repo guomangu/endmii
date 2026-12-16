@@ -1,3 +1,4 @@
+import {thumbnailBytes,MAX_THUMB} from './thumbs.js'
 import {normalize,S3} from './s3.js'
 import {createKeys,unlockKeys,seal,unseal,sha256,randomId} from './crypto.js'
 
@@ -18,14 +19,24 @@ function validate(e) {
   check(e?.v === 1 && validId(e.id) && integer(e.clock) && e.clock > 0 && e.clock < 2 ** 48)
   if (e.op === 'add') {
     safeName(e.name)
+    check(e.thumbnail===undefined || (typeof e.thumbnail==='boolean' && (!e.folder || !e.thumbnail)))
     check((!e.parent && e.parent === '' || validId(e.parent)) && typeof e.folder === 'boolean' &&
       integer(e.modified) && e.modified <= 8640000000000000 && integer(e.size) && e.size <= MAX_FILE &&
       typeof e.type === 'string' && e.type.length <= 255 &&
       (e.folder ? e.size === 0 && e.secret === '' : validId(e.secret)))
+  } else if (e.op==='preference') {
+    check(['theme','audio','subtitle'].includes(e.key) && typeof e.value==='string' &&
+      e.value.length<=64 && !/[\x00-\x1f\x7f]/.test(e.value) &&
+      (e.key!=='theme' || ['light','dark',''].includes(e.value)))
   } else {
     check(validId(e.target))
     if (e.op === 'favorite') check(typeof e.value === 'boolean')
-    else if (e.op === 'resume') check(Number.isFinite(e.value) && e.value >= 0)
+    else if (e.op==='playlist') {
+      safeName(e.name)
+      check(typeof e.value==='boolean')
+    }
+    else if (e.op === 'resume') check(Number.isFinite(e.value) && e.value >= 0 &&
+      (e.at===undefined || (integer(e.at) && e.at<=8640000000000000)))
     else if (e.op === 'tags') check(Array.isArray(e.value) && e.value.length <= 32 &&
       e.value.every(t => typeof t === 'string' && t.trim() && t.length <= 64))
     else check(false)
@@ -34,7 +45,11 @@ function validate(e) {
 
 // Ordre logique puis identifiant pour les mises à jour concurrentes du même attribut.
 // Chaque création possède son propre identifiant, les homonymes restent accessibles.
-export function projection(events) {
+export function projection(events) { return project(events).entries }
+
+export function project(events) {
+  const preferences={theme:'',audio:'',subtitle:''}
+  const groups=new Map(), latest=new Map()
   check(events.length <= MAX_READ)
   const entries = new Map(), ids = new Set()
   for (const e of events) {
@@ -48,14 +63,26 @@ export function projection(events) {
       check(!parent || entries.get(parent)?.folder)
       let depth = 1
       for (let p = parent; p; p = entries.get(p).parent) check(++depth <= 64)
-      entries.set(id,{id,parent,name,folder,size,type,modified,favorite:false,resume:0,tags:[]})
+      entries.set(id,{id,parent,name,folder,size,type,modified,favorite:false,resume:0,tags:[],thumbnail:!!e.thumbnail})
+    } else if (e.op==='preference') {
+      preferences[e.key]=e.value
     } else {
       const entry = entries.get(e.target)
       check(entry)
+      if (e.op==='playlist') {
+        if (!groups.has(e.name)) groups.set(e.name,new Set())
+        const members=groups.get(e.name)
+        if (e.value) members.add(e.target)
+        else members.delete(e.target)
+        continue
+      }
+      if (e.op==='resume' && e.at!==undefined) latest.set(e.target,e.at)
       entry[e.op] = e.op === 'tags' ? [...e.value] : e.value
     }
   }
-  return [...entries.values()]
+  const playlists=Array.from(groups,([name,members])=>({name,ids:[...members]})).filter(p=>p.ids.length)
+  const history=Array.from(latest,([id,at])=>({id,at})).sort((a,b)=>b.at-a.at)
+  return {entries:[...entries.values()],preferences,playlists,history}
 }
 
 async function fileKey(secret) {
@@ -131,7 +158,11 @@ class Session {
     this.#prefix=prefix; this.#key=key; this.#store=store; this.#controller=controller
   }
   get locked() { return this.#controller.signal.aborted }
+  get revision() { return this.#events.size }
   get entries() { return projection([...this.#events.values()]) }
+  get preferences() { return project([...this.#events.values()]).preferences }
+  get history() { return project([...this.#events.values()]).history }
+  get playlists() { return project([...this.#events.values()]).playlists }
   lock() {
     this.#controller.abort()
     this.#events.clear()
@@ -187,7 +218,7 @@ class Session {
     const event = {v:1,id:randomId(),clock:this.#clock+1,...fields}
     validate(event)
     if (event.op === 'add') this.#folder(event.parent)
-    else check(this.#events.get(event.target)?.op==='add')
+    else if (event.op!=='preference') check(this.#events.get(event.target)?.op==='add')
     const path = 'journal/'+event.id
     const bytes = await seal(this.#key,encode(event),this.#prefix+path)
     this.#active()
@@ -203,7 +234,9 @@ class Session {
   }
   mkdir(parent,name) { return this.#serial(()=>this.#dir(parent,name)) }
   favorite(target,value) { return this.#serial(()=>this.#append({op:'favorite',target,value})) }
-  resume(target,value) { return this.#serial(()=>this.#append({op:'resume',target,value})) }
+  resume(target,value) { return this.#serial(()=>this.#append({op:'resume',target,value,at:Date.now()})) }
+  preference(key,value) { return this.#serial(()=>this.#append({op:'preference',key,value})) }
+  playlist(name,target,value) { return this.#serial(()=>this.#append({op:'playlist',name:name.trim().normalize('NFC'),target,value})) }
   tags(target,value) { return this.#serial(()=>this.#append({op:'tags',target,value:[...value]})) }
 
   upload(parent,files,onProgress=()=>{}) {
@@ -237,10 +270,33 @@ class Session {
           this.#active()
           await this.#store.put(chunk,bytes)
         }
-        await this.#append({id,op:'add',parent:folder,name,folder:false,size:file.size,type:file.type||'',modified:Date.now(),secret})
+        const preview=await thumbnailBytes(file)
+        if (preview) {
+          const path='thumb/'+id
+          const bytes=await seal(key,preview,this.#prefix+path)
+          preview.fill(0)
+          this.#active()
+          await this.#store.put(path,bytes)
+        }
+        await this.#append({id,thumbnail:!!preview,op:'add',parent:folder,name,folder:false,size:file.size,type:file.type||'',modified:Date.now(),secret})
         onProgress('Fichiers importés : '+(index+1)+' / '+batch.length)
       }
     })
+  }
+  async thumbnail(id) {
+    this.#active()
+    const file=this.#events.get(id)
+    if (file?.op!=='add' || !file.thumbnail) return null
+    const path='thumb/'+id
+    const data=await this.#store.get(path,MAX_THUMB+29)
+    this.#active()
+    if (!data) return null
+    const bytes=await unseal(await fileKey(file.secret),data,this.#prefix+path)
+    try {
+      this.#active()
+      check(bytes[0]===255 && bytes[1]===216)
+      return new Blob([bytes],{type:'image/jpeg'})
+    } finally { bytes.fill(0) }
   }
   async *chunks(id) {
     this.#active()
