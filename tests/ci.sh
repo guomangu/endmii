@@ -19,7 +19,7 @@ if (( online )); then
     (cd tests/browser && ./node_modules/.bin/playwright install --with-deps chromium --only-shell)
 fi
 
-node --test portable/tests/{pure,retry,archive,trust,vault}.mjs
+node --test portable/tests/{pure,retry,archive,trust,vault,iam}.mjs
 (
     root=$(mktemp -d)
     ln -s "$PWD/portable" "$root/portable"
