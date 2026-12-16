@@ -6,7 +6,15 @@ Depuis ce dossier, utiliser Node.js 22.12+ et npm. Exécuter `npm ci`, puis `npm
 
 `main.ts` initialise Vue. `App.vue` appelle les commandes Tauri et filtre les entrées en mémoire. `style.css` adapte le bureau aux petites fenêtres. Dans Tauri, vérifier le déverrouillage, la création de dossiers, l’import, l’actualisation, la lecture vidéo puis le verrouillage sur un profil de test.
 
-Pour une vidéo de 8 Mio ou moins, `preview_video` renvoie les octets déchiffrés en mémoire à la WebView. Le lecteur utilise une URL Blob temporaire. Au-delà, `open_video` reçoit un identifiant opaque et renvoie une URL temporaire de lecture par plages. L’interface vérifie l’adresse HTTP de boucle locale 127.0.0.1, le port et le chemin. Ne jamais journaliser cette URL contenant le jeton de session. La lecture dépend des codecs de la WebView. Vérifier les deux tailles puis fermer avec Échap ou le bouton Fermer pendant le chargement. La fermeture, les erreurs de lecture et le verrouillage détachent la source et révoquent l’URL Blob ou appellent `close_video`. Les commandes d’ouverture et de fermeture du serveur local sont sérialisées. Vérifier qu’une réponse tardive ne remplace ni ne coupe la vidéo suivante.
+Les vues Images, Musique, Vidéos et Documents regroupent les fichiers de tous les dossiers par extension, sans les déplacer. Le classement et les types MIME sont définis dans `formats.ts`. Les formats classés sans lecteur, dont HEIC, TIFF, AVIF, MKV, MOV, AVI, WMA, DOC et XLS, portent la mention « Sans aperçu ». Les fichiers non reconnus restent dans leur dossier, avec un message si l’aperçu est indisponible.
+
+- Images PNG, JPEG, GIF et WebP jusqu’à 16 Mio.
+- Documents TXT, MD, CSV, LOG et JSON jusqu’à 2 Mio, décodés en UTF-8 strict et affichés comme texte. Aucun rendu HTML ou SVG.
+- DOCX, PPTX, XLSX, ODT, ODS et ODP jusqu’à 16 Mio. Le lecteur montre uniquement le texte extrait sans reproduire la mise en forme.
+- PDF jusqu’à 16 Mio. `pdf_page` renvoie une seule page PNG précédée du nombre de pages sur quatre octets en ordre petit-boutiste. La première page porte le numéro 1.
+- Audio WAV, MP3, OGG, OGA, OPUS, FLAC, M4A et AAC. Vidéo MP4, M4V, WebM et OGV.
+
+Pour un fichier audio ou vidéo de 8 Mio ou moins, `preview_video` renvoie les octets déchiffrés en mémoire à la WebView. Le lecteur utilise une URL Blob temporaire. Au-delà, `open_video` reçoit un identifiant opaque et renvoie une URL temporaire de lecture par plages. L’interface vérifie l’adresse HTTP de boucle locale 127.0.0.1, le port et le chemin. Ne jamais journaliser cette URL contenant le jeton de session. La lecture dépend des codecs de la WebView. Vérifier les deux tailles puis fermer avec Échap ou le bouton Fermer pendant le chargement. La fermeture, les erreurs de lecture et le verrouillage détachent la source et révoquent l’URL Blob ou appellent `close_video`. Les commandes d’ouverture et de fermeture du serveur local sont sérialisées. Vérifier qu’une réponse tardive ne remplace ni ne coupe la vidéo suivante.
 
 Dans **Mes fichiers**, vérifier la destination avant **Importer**. La première destination est présélectionnée et reste modifiable si plusieurs existent. Un seul sélecteur natif permet de combiner fichiers et dossiers. Dès validation de la sélection, chaque fichier, y compris dans les sous-dossiers, est importé puis envoyé chiffré sans autre confirmation. Sans destination configurée, le mode local est affiché. Une erreur de configuration bloque l’import jusqu’à une actualisation réussie.
 
@@ -16,7 +24,7 @@ L’onglet S3 affiche à plat les fichiers marqués `copied` dans le catalogue l
 
 Dans S3, vérifier le libellé de chaque copie et le filtre par destination. Si la configuration associée manque, la ligne reste visible sous « Destinations indisponibles ». La lecture et l’export distants sont désactivés jusqu’au rétablissement de cette configuration et à l’actualisation. Le verrouillage efface la liste et les choix de destination.
 
-Pour les deux modes vidéo, `remote` est vrai uniquement depuis S3. Une erreur de lecture distante ne déclenche aucun repli sur la copie locale. Depuis la racine du projet, suivre les instructions de `tests/browser` pour vérifier la navigation et les filtres dans l’aperçu vide.
+Dans toutes les vues, le lecteur transmet `remote=true` pour chaque fichier marqué copié sur S3. Vérifier le libellé de source du lecteur, les deux pages PDF et les balises affichées littéralement dans le texte du corpus de `tests/native/corpus.py`. Une erreur de lecture distante ne déclenche aucun repli sur la copie locale. Depuis la racine du projet, suivre les instructions de `tests/browser` pour vérifier la navigation et les filtres dans l’aperçu vide.
 
 Dans Tauri, **Exporter** affiche la source, le nom et la taille avant toute sortie en clair. **Choisir la destination** appelle `export_file` avec l’identifiant et le booléen `remote`. Le sélecteur natif garde le chemin hors de Vue. Un export S3 exige la copie distante. Le verrouillage ultérieur du coffre ne protège pas le fichier exporté.
 
