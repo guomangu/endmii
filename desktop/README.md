@@ -6,6 +6,14 @@ Compiler d’abord l’interface dans `../ui`. Avec les dépendances natives GTK
 
 La [copie S3 et la lecture distante](src/README.md#copie-et-lecture-s3) dépendent du coffre et de l’index locaux. Conserver ces deux éléments pour rouvrir les objets. Les copies persistent sur le bucket après fermeture. Les tests unitaires ne nécessitent aucun accès S3.
 
+## Destinations S3
+
+Configurer une seule variable avant le démarrage. `GUUU_S3_CONFIG` contient un chemin absolu. Pour plusieurs fichiers privés, `GUUU_S3_CONFIGS` utilise le séparateur de la plateforme via `std::env::split_paths`, par exemple `/chemin/a.conf:/chemin/b.conf` sous Linux. Chaque chemin doit être absolu et distinct. Les noms de buckets et les libellés doivent être uniques, les libellés étant comparés sans tenir compte de la casse.
+
+Le champ facultatif `S3_LABEL` est visible dans l’interface. Utiliser un nom public de 1 à 40 caractères, dont au moins une lettre ou un chiffre. Espaces intérieurs, tirets et traits de soulignement sont acceptés. Sans libellé, la numérotation « Destination 1 », « Destination 2 » suit l’ordre des fichiers.
+
+Si plusieurs destinations sont disponibles, choisir explicitement celle de la copie dans la confirmation. Le bureau conserve un reçu par fichier. Le filtre S3 et les étiquettes distinguent les destinations. Les reçus identifient la destination par empreinte, indépendamment de l’ordre des fichiers et des libellés. Si une configuration manque, rétablir la destination correspondante pour lire ou exporter la copie distante. Aucun autre bucket ni fichier local ne sert de repli.
+
 ## Dépendances du bureau
 
 Tauri résout ses dépendances dans `desktop/Cargo.lock`, même pour le cœur partagé. Dans ce dossier, lancer `cargo audit --no-fetch` après actualisation de la base suivant le [contrôle des deux verrous](../README.md#contrôler-les-dépendances-rust). Examiner ici aussi `cargo tree --locked -i basic-toml` pour identifier la chaîne de traduction de `age`. Après mise à jour des bibliothèques cryptographiques, vérifier la lecture et la restauration de profils antérieurs sur des copies isolées.

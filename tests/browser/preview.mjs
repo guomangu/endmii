@@ -9,7 +9,15 @@ try {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const button = name => page.getByRole('button', { name, exact: true });
-    const checkNoExport = async () => {
+    const checkEmptyActions = async () => {
+      assert.equal(await button('Copier vers S3').count(), 0);
+      assert.equal(await button('Confirmer la copie').count(), 0);
+      assert.equal(await page.locator('.row .destination').count(), 0);
+      for (const selector of ['select#copy-destination', 'select#destination-filter']) {
+        const choices = page.locator(selector);
+        assert.equal(await choices.locator('option:not([value=""])').count(), 0);
+        assert.equal(await page.locator(selector + ':enabled').count(), 0);
+      }
       assert.equal(await button('Exporter').count(), 0);
       assert.equal(await page.getByRole('dialog', { name: 'Exporter en clair' }).count(), 0);
       assert.equal(await button('Choisir la destination').count(), 0);
@@ -42,7 +50,7 @@ try {
       }
     }
     await button('Importer').waitFor();
-    await checkNoExport();
+    await checkEmptyActions();
     await button('Actualiser').waitFor();
     await button('Nouveau dossier').click();
     const dialog = page.getByRole('dialog');
@@ -56,8 +64,7 @@ try {
     await button('S3').click();
     const emptyS3 = page.getByText('Aucune copie S3', {exact:true});
     await emptyS3.waitFor();
-    await checkNoExport();
-    assert.equal(await button('Copier vers S3').count(), 0);
+    await checkEmptyActions();
     assert.equal(await button('Importer').count(), 0);
     await search.fill('exemple');
     await page.getByText('Aucun résultat').waitFor();
@@ -65,12 +72,12 @@ try {
     await button('Vidéos').click();
     await button('Effacer les filtres').click();
     await emptyS3.waitFor();
-    await checkNoExport();
+    await checkEmptyActions();
     assert.equal(await button('S3').getAttribute('aria-pressed'), 'true');
     await checkWidth();
     await button('Voir mes fichiers').click();
     await button('Importer').waitFor();
-    await checkNoExport();
+    await checkEmptyActions();
     assert.deepEqual(errors, []);
     await page.close();
     console.log(`Aperçu web validé à ${width} × ${height}`);
