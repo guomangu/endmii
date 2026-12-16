@@ -9,6 +9,8 @@ import {categories, extracted, format, type Category} from './formats'
 const category=ref<Category>()
 const group=(entry:Entry)=>format(entry)?.[0]
 import Share from './Share.vue'
+import CastPanel from './CastPanel.vue'
+const castPanel=ref<InstanceType<typeof CastPanel>>()
 import {Users,Globe,Settings,Sun,Moon} from '@lucide/vue'
 const sharing=ref(false)
 function showSharing(){
@@ -79,6 +81,7 @@ async function connection(file:boolean,id?:string){
       closePlayer()
       await playbackQueue
       await invoke('disconnect_s3',{id})
+      castPanel.value?.clear()
       forgetCompanion()
       await loadDestinations()
     }else{
@@ -247,6 +250,7 @@ async function run(command:'unlock'|'lock'|'list'|'mkdir'){
       closePlayer()
       await playbackQueue
       await invoke('lock')
+      castPanel.value?.clear()
       forgetCompanion()
       settingsError.value=''
       entries.value=[]
@@ -549,6 +553,7 @@ function playbackFailed(event:Event){
 <header>
   <span v-if="sharing" class="share-heading"><Users/>Espaces partagés</span>
   <label v-else class="search"><Search/><input type="search" aria-label="Rechercher" placeholder="Rechercher" v-model="query" :disabled="locked || busy"></label>
+  <CastPanel v-if="!locked" ref="castPanel" :entries="entries" :blocked="busy"/>
   <button id="settings-open" title="Réglages" aria-label="Réglages" :disabled="busy" @click="settings?.showModal()"><Settings/></button>
   <button title="Actualiser" aria-label="Actualiser" :disabled="!native||locked||busy" @click="run('list')"><RefreshCw/></button>
   <button v-if="!locked" class="outline" :disabled="!native||busy" @click="run('lock')"><LockKeyhole/>Verrouiller</button>
