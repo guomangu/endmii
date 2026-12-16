@@ -53,3 +53,7 @@ Le 16 décembre 2026, dans un profil GNOME isolé, importer les deux mires WebM 
 Le 16 décembre 2026, répéter la mire WebM 70 fois (47,6 Mio, 489,93 secondes), confirmer la copie S3 puis écarter le fichier local après vérification de son empreinte. Déplacement à 400 s et 20 sauts répartis sur le média réussis dans WebKitGTK, p95 de 2 255 ms avec WebDriver. Le chiffré a été comparé et retiré du bucket dédié. La taille dépasse le cache de 32 Mio.
 
 Le scénario tests/recovery.sh restaure après retrait du profil et de la clé synthétiques, avec un nouveau trousseau logique. Les commandes de sauvegarde et restauration ont aussi été testées en terminal isolé. Elles dépendent de la présence des fichiers locaux à la création de la sauvegarde. Ce test ne couvre pas une migration de fournisseur.
+
+## Sortir un fichier du coffre
+
+Le 16 décembre 2026, audit du bureau sur 1495461. Un document peut être importé et copié vers S3, mais le seul usage de ses octets hors du coffre est la lecture vidéo. L’export unitaire répond au besoin de récupération (impact 10, alignement 10, effort 4, score 25). Le partage de liens publics reste hors périmètre (alignement 2). La référence [rclone copyto](https://rclone.org/commands/rclone_copyto/) v1.75.2, [licence MIT](https://rclone.org/licence/), montre l’intérêt d’une destination explicite. GUUU doit en outre vérifier les données avant publication et refuser tout écrasement, y compris si un autre processus a créé la cible entre-temps. Réutiliser les lecteurs Rust existants et le sélecteur système.
