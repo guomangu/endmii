@@ -31,3 +31,9 @@ En release sur les mêmes 100 plages du corpus de 8 Mio + 37 octets, les lecture
 IDrive e2, bucket de test dédié. Après activation de l’offre, les PUT HTTPS fonctionnent. Avec le SDK Python, GET Range des 36 derniers octets sur 1 048 605 renvoie 206 et les octets attendus. Mauvais If-Match en lecture et création répétée avec If-None-Match refusés par 412. Deux PUT concurrents avec le même ETag donnent 200 et 412. Une connexion perdue avant confirmation du nettoyage a nécessité une relecture et un DELETE conditionnel ciblé.
 
 Avec la CLI Rust en release et 100 plages par corpus, cache applicatif initialement vide, le corpus de 8 Mio + 37 octets demande 9 chargements et 8 390 956 octets chiffrés, p95 de 52 ms. Sur 128 Mio + 37 octets, 91 chargements, 94 404 894 octets lus pour 6 638 230 octets utiles, p95 de 205 ms et RSS maximal de 41 384 Kio. Préfixe de test vide après contrôle. Ces essais ne mesurent ni le décodage vidéo, ni les rôles distincts, ni le multipart.
+
+## Bureau Linux du 16 décembre 2026
+
+Sous WebKitGTK 2.54.3 et Tauri 2.13.1, WebDriver dans une session D-Bus et X11 jetable valide la création d’un dossier, l’import Zenity, le verrouillage et la réouverture. Une mire VP8 WebM 480 × 270 de sept secondes produite par FFmpeg affiche la trame à quatre secondes via Blob. Le protocole guuu-media échoue avec MediaError 4 sur la même mire répétée quinze fois (10,2 Mio). Tester le repli Range du §8 en visant la position 72 s.
+
+Avec le SDK Python sur le stockage distant de test, abandon multipart 204, pagination de deux parties une par page, finalisation conditionnelle 200, lecture exacte de six octets à la jonction (206) et refus au-delà de la fin (416). Aucun objet ni transfert résiduel. Cette validation fournisseur ne constitue pas un import multipart depuis l’interface.
