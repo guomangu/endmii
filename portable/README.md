@@ -14,6 +14,25 @@ Choisir explicitement la création. Conserver séparément la clé de récupéra
 
 `device.js` conserve au maximum 32 raccourcis contenant l’origine du bucket, la région et l’identifiant. Sur le Web et dans le client Android, le stockage local est facultatif. En boucle locale sur Linux et Windows, les ports changent et peuvent être réutilisés par d’autres programmes. Les raccourcis restent donc en mémoire pour la session. Choisir **Exporter les adresses** puis **Charger un fichier** pour les reprendre. Le JSON est en clair, sans mot de passe ni clé. Vérifier les domaines avant toute connexion. **Oublier** retire le raccourci de cet appareil sans supprimer de fiche chiffrée.
 
+## Inviter à un espace dédié
+
+1. Créer un compte réservé aux éléments à partager. La clé de lecture couvre **tout le compte**, y compris les ajouts futurs, l’historique et le carnet chiffré, même si certaines vues sont masquées. Ne pas y ranger de données privées.
+2. Dans **Inviter à ce compte**, choisir le rôle, préciser le nom réel du bucket et confirmer son mot de passe propriétaire. Choisir une phrase d’invitation forte, unique, de 12 caractères minimum. Pour chaque droit de dépôt, conserver séparément l’identifiant aléatoire et le mot de passe privé de la nouvelle boîte avant de changer de compte. Ils servent au propriétaire pour rouvrir cette boîte avec ses propres clés S3.
+3. Télécharger la politique IAM et le fichier `.guuuinvite`. Le gestionnaire du bucket doit appliquer et vérifier les droits effectifs sur une **nouvelle identité sans autres droits**. Le JSON généré par `iam.js` ne modifie aucun droit. Vérifier la prise en charge des créations conditionnelles par le fournisseur. Refuser toute clé trop permissive. Ne jamais communiquer les clés du propriétaire.
+4. Communiquer l’invitation, la phrase et les accès dédiés par des voies sûres et séparées. Faire confirmer l’origine HTTPS du bucket indépendamment. Depuis **Ouvrir une invitation**, le membre saisit cette origine et ses propres clés dédiées. Le client refuse une origine différente de celle du fichier.
+
+| Rôle | Espace de lecture | Boîte distincte |
+| --- | --- | --- |
+| Lecteur | Lecture et téléchargement, sans enregistrement de préférences, de position ou de métadonnées | Aucune |
+| Déposant | Aucune clé de cet espace | Consultation des noms, création de dossiers et envoi de fichiers |
+| Contributeur | Mêmes droits que le lecteur | Même boîte dédiée que pour un déposant, dans une seconde session |
+
+Le propriétaire ouvre sa boîte et le compte destinataire, sélectionne ce dernier puis choisit **Approuver** sur un fichier. `sharing.js` copie le contenu authentifié par blocs et le rechiffre à la racine du compte choisi. Le dépôt reste intact. Considérer tout dépôt comme non fiable. Vérifier le fichier et son coût avant approbation.
+
+`invitation.js` protège le format GUUUINV1 avec Argon2id et AES-GCM. Chaque enveloppe invitée a un contexte distinct de celui du compte. L’invitation ne contient ni clé S3 ni mot de passe propriétaire. Le client contrôle l’empreinte de l’enveloppe du stockage. La boîte possède sa propre clé. La politique de dépôt autorise techniquement la lecture des objets de cette boîte, même si l’interface de dépôt ne propose pas leur téléchargement.
+
+Révoquer la clé S3 chez le fournisseur pour couper l’accès réseau. Le client ne peut pas prouver les droits effectifs, empêcher le transfert d’une invitation ou effacer une copie déjà obtenue. Les clés de chiffrement étant symétriques, une permission S3 d’écriture trop large compromet la séparation des rôles. Pour changer la clé de lecture, transférer le contenu dans un nouveau compte et émettre de nouvelles invitations.
+
 ## Carnet synchronisé
 
 Ouvrir les deux comptes sur le même appareil. Revenir au compte qui doit conserver la fiche, choisir l’autre compte dans le carnet, donner un libellé et confirmer. Ce choix n’active ni la connexion simplifiée ni la mémorisation locale. Une fiche contient uniquement le libellé, l’origine HTTPS du bucket, la région et l’identifiant. Ne pas employer de secret comme libellé. L’origine et l’identifiant déterminent la cible de la fiche.
