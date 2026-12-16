@@ -18,3 +18,7 @@ Lancer `tests/isolated.sh` avec Bash, Cargo, Python 3, OpenSSL, D-Bus, GNOME Key
 ## Publication SQLite
 
 `cargo test --locked --test publication` utilise une base temporaire par scénario. T04 synchronise deux écrivains sur des connexions distinctes. T05 ignore la réponse puis rouvre la base et réessaie la même publication. T07 remplace directement le pointeur par un ancien état ou celui d’un autre espace et vérifie aussi le refus d’un lecteur sans droit. Ces simulations locales ne mesurent pas les garanties d’un service distant.
+
+## Partage logique
+
+`cargo test --locked --test sharing` vérifie sur SQLite les espaces homonymes et la copie sans clé (T01/T14), les rôles, l’auteur, les doublons et l’époque (T09), puis l’accès avant et après révocation (T08). Le contrôle porte sur les appareils et les objets chiffrés. Le retrait des droits physiques S3 reste indépendant.
