@@ -124,7 +124,7 @@ export async function accountId(config) {
   return sha256(new URL(config.url).origin+'\n'+config.username.trim().normalize('NFC'))
 }
 
-export async function open(config,password,{create=false,recover=false,onProgress=()=>{}}={}) {
+export async function open(config,password,{create=false,recover=false,kit=false,signal,onProgress=()=>{}}={}) {
   check(globalThis.crypto?.subtle,'WebCrypto indisponible. Utilisez une origine HTTPS.')
   check(typeof password === 'string' && password.length <= 4096 && !(create && recover),'Mode de connexion invalide.')
   const normalized = normalize(config)
@@ -132,12 +132,16 @@ export async function open(config,password,{create=false,recover=false,onProgres
   const controller = new AbortController()
   const store = new S3(normalized,prefix,controller.signal)
   const path = 'account.key'
+  const cancel=()=>controller.abort()
+  signal?.throwIfAborted()
+  signal?.addEventListener('abort',cancel,{once:true})
   try {
     onProgress('Vérification du stockage…')
     const exists = (await store.list(path)).includes(path)
     let key, recovery, envelope
     if (create) {
       check(!exists,'Ce compte existe déjà. Choisissez Se connecter.')
+      if(kit) check(!(await store.list('journal/')).length,'Journal déjà présent. Activation refusée.')
       check(Array.from(password).length >= 12,'Choisissez au moins 12 caractères.')
       onProgress('Vérification de la création conditionnelle…')
       await probe(store)
@@ -166,7 +170,7 @@ export async function open(config,password,{create=false,recover=false,onProgres
   } catch (error) {
     controller.abort()
     throw error
-  }
+  } finally { signal?.removeEventListener('abort',cancel) }
 }
 
 const inboxName = /^inbox-[0-9a-f]{64}$/

@@ -56,7 +56,6 @@ function wipe() {
   $('join-form').reset()
   clearBackupForms()
   if($('quick')) $('quick').reset()
-  if($('remember')) $('remember').checked=false
   for(const id of ['url','region','username','accessKey','secretKey','password','recovery-key']) $(id).value=''
   $('ack').checked = false
   $('continue').disabled = true
@@ -101,7 +100,7 @@ async function signIn(config,password,options,interactive) {
     if(ticket!==generation) throw new Error()
     progress()
     if(interactive && hook && !options.recover) {
-      try { await hook(config,password) }
+      try { await hook(session.coordinates) }
       catch { error('Compte ouvert. Mémorisation indisponible sur cet appareil.') }
     }
     if(ticket!==generation) throw new Error()
