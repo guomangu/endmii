@@ -126,3 +126,7 @@ Essais HTTPS du 16 décembre 2026, requêtes de référence publiques sans clé 
 - [Wikidata](https://www.wikidata.org/wiki/Help:Data_access), entités culturelles et identifiants, recherche Inception.
 
 Un point d’accès public sans clé ne garantit ni disponibilité future ni droit général de redistribution. Jikan a dépassé deux fois le délai TLS. [FFprobe](https://ffmpeg.org/ffprobe.html) fournit les caractéristiques du conteneur, des pistes et des chapitres indépendamment des services externes.
+
+## Réglages à chaud
+
+Le 16 décembre 2026, WebDriver a ouvert le bureau sans configuration, connecté un fichier S3 privé via le sélecteur GTK, vérifié la destination active, déconnecté puis reconnecté la même destination IDrive. Après verrouillage et déverrouillage, aucune connexion temporaire ne subsistait. Le thème sombre persistait au redémarrage du profil de test. Le retour au clair et les deux choix de thème dans Chromium ont fonctionné. Les essais n’ont pas saisi de secrets au clavier.
