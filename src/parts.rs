@@ -111,6 +111,36 @@ mod tests {
     }
 
     #[test]
+    fn retry_only_second_part() -> Result<()> {
+        let mut file = tempfile::tempfile()?;
+        file.set_len(PART)?;
+        file.seek(std::io::SeekFrom::Start(PART))?;
+        file.write_all(b"end")?;
+        let mut calls = Vec::new();
+        let tags = send(&mut file, PART + 3, |number, bytes| {
+            calls.push(number);
+            match number {
+                1 => {
+                    assert_eq!(bytes.len() as u64, PART);
+                    Attempt::Accepted("first".into())
+                }
+                2 => {
+                    assert_eq!(bytes, b"end");
+                    if calls.len() == 2 {
+                        Attempt::Status(503)
+                    } else {
+                        Attempt::Accepted("last".into())
+                    }
+                }
+                _ => panic!("partie inattendue"),
+            }
+        })?;
+        assert_eq!(calls, [1, 2, 2]);
+        assert_eq!(tags, ["first", "last"]);
+        Ok(())
+    }
+
+    #[test]
     fn stable_retries() -> Result<()> {
         let mut file = tempfile::tempfile()?;
         file.write_all(b"sample")?;
