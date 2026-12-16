@@ -1,15 +1,34 @@
 <script setup lang="ts">
 import {computed,ref,onMounted,watch,nextTick} from 'vue'
 import {invoke} from '@tauri-apps/api/core'
-import {Fingerprint,FolderPlus,RefreshCw,FileText,ShieldCheck} from '@lucide/vue'
+import {Fingerprint,FolderPlus,RefreshCw,FileText,ShieldCheck,Paperclip} from '@lucide/vue'
 
 type Role='owner'|'reader'|'contributor'
 type Space={id:string,destination:string}
-type View=Space & {role:Role,owner:string,sequence:number,members:{fingerprint:string,role:Role}[],files:string[]}
+type Attachment={name:string,size:number}
+type Local=Attachment & {id:string,parent:string,folder:boolean}
+type View=Space & {media:Attachment[],role:Role,owner:string,sequence:number,members:{fingerprint:string,role:Role}[],files:string[]}
 type Reply={card:string,fingerprint:string,spaces:Space[],view?:View,result?:string}
-type Action='list'|'inspect'|'create'|'join'|'view'|'invite'|'submit'|'accept'|'read'|'revoke'
-const props=defineProps<{blocked:boolean,destinations:{id:string,label:string}[]}>()
-const emit=defineEmits<{busy:[value:boolean]}>()
+type Action='list'|'inspect'|'create'|'join'|'view'|'invite'|'submit'|'accept'|'read'|'revoke'|'attach'
+const props=defineProps<{entries:Local[],blocked:boolean,destinations:{id:string,label:string}[]}>()
+const emit=defineEmits<{busy:[value:boolean],media:[id:string,file:Attachment]}>()
+const attachment=ref('')
+const sizeLabel=(size:number)=>size.toLocaleString('fr-FR')+' octets'
+const choices=computed(()=>{
+  const byId=new Map(props.entries.map(e=>[e.id,e]))
+  return props.entries.filter(e=>!e.folder).map(e=>{
+    const names=[e.name]
+    let folder=byId.get(e.parent)
+    const seen=new Set<string>()
+    while(folder && !seen.has(folder.id)){
+      names.unshift(folder.name)
+      seen.add(folder.id)
+      folder=byId.get(folder.parent)
+    }
+    return {id:e.id,path:names.join(' / '),size:e.size}
+  }).sort((a,b)=>a.path.localeCompare(b.path,'fr'))
+})
+const chosen=computed(()=>choices.value.find(e=>e.id===attachment.value))
 const labels:Record<Role,string>={owner:'Propriétaire',reader:'Lecture',contributor:'Contribution'}
 const state=ref<Reply>()
 const view=ref<View>()
@@ -39,6 +58,7 @@ const notices:Partial<Record<Action,string>>={
   create:'Espace créé.',join:'Espace rejoint.',accept:'Dépôt accepté et publié.',revoke:'Accès révoqué pour les prochaines publications.'
 }
 function reset(){
+  attachment.value=''
   guest.value=expected.value=name.value=text.value=deposit.value=''
   role.value='reader'
 }
@@ -58,10 +78,11 @@ async function run(action:Action,fields:Record<string,string>={}){
     if(action==='join') invitation.value=owner.value=''
     if(action==='invite') guest.value=expected.value=''
     if(action==='submit') text.value=name.value=''
+    if(action==='attach') attachment.value=''
     if(action==='accept') deposit.value=''
     message.value=notices[action] || ''
     if(typeof reply.result==='string'){
-      const title=action==='invite'?'Invitation à transmettre':action==='submit'?'Code à transmettre au propriétaire':action==='inspect'?'Empreinte annoncée par la carte':fields.name
+      const title=action==='invite'?'Invitation à transmettre':(action==='submit'||action==='attach')?'Code à transmettre au propriétaire':action==='inspect'?'Empreinte annoncée par la carte':fields.name
       result.value={title,value:reply.result,plain:action==='read'}
     }
   }catch{
@@ -127,6 +148,24 @@ onMounted(()=>run('list'))
         <p v-if="!view.files.length">Aucun texte publié.</p>
         <button v-for="file in view.files" :key="file" class="share-read outline" @click="run('read',{id:view.id,name:file})"><FileText/>{{file}}</button>
       </article>
+      <article>
+        <h3><Paperclip/>Fichiers partagés</h3>
+        <p v-if="!view.media?.length">Aucune pièce jointe publiée.</p>
+        <button v-for="item in view.media" :key="item.name" class="share-media outline" @click="emit('media',view.id,item)">
+          <FileText/><span>{{item.name}}</span><small>{{sizeLabel(item.size)}}</small>
+        </button>
+        <template v-if="view.role!=='reader'">
+          <label>Fichier du coffre
+            <select id="share-file" v-model="attachment" :disabled="!choices.length">
+              <option value="" disabled>{{choices.length?'Choisir un fichier':'Importez un fichier dans Mes fichiers'}}</option>
+              <option v-for="entry in choices" :key="entry.id" :value="entry.id">{{entry.path}} · {{sizeLabel(entry.size)}}</option>
+            </select>
+          </label>
+          <p v-if="chosen">{{chosen.path}} · {{sizeLabel(chosen.size)}}</p>
+          <p>Le fichier sera envoyé chiffré sur S3. Transmettez le code au propriétaire pour qu’il publie la pièce jointe auprès de tous les membres.</p>
+          <button id="share-attach" class="primary" :disabled="!chosen" @click="run('attach',{id:view.id,file:attachment})"><Paperclip/>Déposer le fichier</button>
+        </template>
+      </article>
       <div class="share-grid">
         <article v-if="view.role!=='reader'">
           <h3>Déposer un texte</h3>
@@ -138,7 +177,7 @@ onMounted(()=>run('list'))
         <article v-if="view.role==='owner'">
           <h3>Accepter un dépôt</h3>
           <label>Code du dépôt<input id="share-deposit" v-model.trim="deposit" autocomplete="off"></label>
-          <p>Après acceptation, tous les membres pourront lire ce texte.</p>
+          <p>Après acceptation, tous les membres pourront lire le texte ou le fichier.</p>
           <button id="share-accept" class="primary" :disabled="!deposit" @click="run('accept',{id:view.id,code:deposit})">Accepter et publier</button>
         </article>
       </div>
@@ -148,7 +187,7 @@ onMounted(()=>run('list'))
         <button class="soft" :disabled="!guest" @click="run('inspect',{code:guest})">Afficher l’empreinte de la carte</button>
         <label>Empreinte vérifiée par un autre canal<input id="share-expected" v-model.trim="expected" autocomplete="off"></label>
         <label>Droit accordé<select id="share-role" v-model="role"><option value="reader">Lecture</option><option value="contributor">Contribution</option></select></label>
-        <p>Le nouvel appareil pourra consulter les textes existants. L’accès physique à S3 doit être configuré séparément.</p>
+        <p>Le nouvel appareil pourra consulter les textes et les fichiers existants. L’accès physique à S3 doit être configuré séparément.</p>
         <button id="share-invite" class="primary" :disabled="!guest||!valid(expected)" @click="run('invite',{id:view.id,code:guest,expected,role})">Créer l’invitation</button>
       </article>
       <article v-if="view.members.length">

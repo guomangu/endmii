@@ -40,3 +40,9 @@ Sur un profil de test, vérifier l’annulation du dialogue puis du sélecteur n
 2. Le propriétaire choisit le rôle et saisit l’empreinte indépendante avant de créer l’invitation. Le destinataire colle l’invitation et saisit l’empreinte indépendante du propriétaire sur la même destination. La carte et l’invitation ne contiennent aucun identifiant de connexion S3.
 3. Avec le rôle Contribution, déposer du texte brut dans la limite de 64 Kio UTF-8. Transmettre le code au propriétaire pour acceptation. Actualiser l’espace et vérifier que les balises apparaissent littéralement à la lecture. Le rôle Lecture ne permet aucun dépôt.
 4. Confirmer la révocation d’un appareil de test et vérifier le refus de lecture des nouvelles publications. Les anciennes copies restent accessibles. Le retrait des droits S3 se fait séparément.
+
+### Pièces jointes
+
+Le propriétaire ou un contributeur choisit **Fichier du coffre** dans l’espace ouvert. Vérifier le chemin interne et la taille avant de déposer, en particulier si plusieurs sous-dossiers contiennent des fichiers homonymes. Le code de dépôt suit le même circuit d’acceptation que le texte. Après publication, sélectionner le fichier dans **Fichiers partagés** pour l’ouvrir depuis S3.
+
+Le lecteur partagé utilise le pont local `open_shared` pour tous les audios et vidéos de moins de 50 Gio. Cette limite applicative ne constitue pas une mesure de performance. `preview_shared` fournit les images et PDF de 16 Mio maximum ou les textes UTF-8 de 2 Mio maximum. Les formats bureautiques n’ont pas d’aperçu partagé. Tester la fermeture pendant le chargement, l’ouverture suivante et le verrouillage sur un profil isolé.

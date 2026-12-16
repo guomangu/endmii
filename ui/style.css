@@ -188,3 +188,7 @@ nav button{margin:0;padding:8px 1px;min-height:40px;justify-content:center;white
 .share article{padding:14px}
 .share-heading{font-size:12px}
 }
+.share-media{justify-content:flex-start;text-align:left;flex-wrap:wrap}
+.share-media span{flex:1 1 130px;overflow-wrap:anywhere}
+.share-media small{margin-left:auto}
+.share #share-file{text-overflow:ellipsis}

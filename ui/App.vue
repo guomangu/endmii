@@ -65,6 +65,7 @@ const filters = ['Tous','Dossiers','Fichiers','Vidéos uniquement']
 const filter = ref('Tous')
 const reverse = ref(false)
 const modal = ref<HTMLDialogElement>()
+const sharedPlayer=ref(false)
 const player = ref<HTMLDialogElement>()
 const selected = ref<Entry>()
 const name = ref('')
@@ -309,6 +310,7 @@ function releaseMedia(){
   textContent.value=undefined
   page.value=pages.value=0
   loadingPage.value=false
+  sharedPlayer.value=false
   selected.value=undefined
   mediaError.value=''
 }
@@ -327,7 +329,9 @@ async function showPage(number:number){
   loadingPage.value=true
   mediaError.value=''
   try{
-    const data=await invoke<ArrayBuffer>('pdf_page',{id:entry.id,remote:entry.copied,page:number})
+    const data=sharedPlayer.value
+      ? await invoke<ArrayBuffer>('preview_shared',{id:entry.id,name:entry.name,page:number})
+      : await invoke<ArrayBuffer>('pdf_page',{id:entry.id,remote:entry.copied,page:number})
     if(!active(ticket)) return
     const count=new DataView(data).getUint32(0,true)
     if(count<number || data.byteLength<=4) throw new Error()
@@ -343,9 +347,14 @@ async function showPage(number:number){
   }
 }
 
-async function open(e:Entry){
+function openShared(id:string,file:{name:string,size:number}){
+  if(!sharing.value || locked.value || busy.value || selected.value) return
+  return open({id,name:file.name,size:file.size,folder:false,copied:true,parent:'',modified:0},true)
+}
+async function open(e:Entry,shared=false){
   if(e.folder) return navigate(e.id)
-  const request={id:e.id,remote:e.copied}
+  sharedPlayer.value=shared
+  const request=shared?{id:e.id,name:e.name}:{id:e.id,remote:e.copied}
   const ticket=++generation
   selected.value=e
   error.value=''
@@ -353,25 +362,35 @@ async function open(e:Entry){
   await nextTick()
   if(ticket!==generation || locked.value) return
   player.value?.showModal()
-  if(e.copied && !available(e)){
+  if(!shared && e.copied && !available(e)){
     mediaError.value='Destination S3 indisponible. Rétablissez sa configuration puis actualisez.'
     return
   }
   const type=format(e)?.[1]
+  if(shared && (!type || type===extracted)){
+    mediaError.value='Ce format ne dispose pas d’un aperçu partagé.'
+    return
+  }
   if(!type){
     mediaError.value='Aperçu indisponible pour ce format. Exportez le fichier pour l’ouvrir ailleurs.'
     return
   }
   const stream=kind.value==='Musique'||kind.value==='Vidéos'
+  if(shared && stream && e.size>=50*1024**3){
+    mediaError.value='La lecture partagée exige un fichier de moins de 50 Gio.'
+    return
+  }
   const limit=type==='text/plain'?2:16
   if(!stream && e.size>limit*1024*1024){
-    mediaError.value='Cet aperçu est limité à '+limit+' Mio. Exportez le fichier pour le consulter.'
+    mediaError.value='Cet aperçu est limité à '+limit+' Mio.'+(shared?'':' Exportez le fichier pour le consulter.')
     return
   }
   if(type==='application/pdf') return showPage(1)
   try{
-    if(!stream || e.size<=8*1024*1024){
-      const bytes=await invoke<ArrayBuffer>('preview_video',request)
+    if(!stream || (!shared && e.size<=8*1024*1024)){
+      const bytes=shared
+        ? await invoke<ArrayBuffer>('preview_shared',{...request,page:0})
+        : await invoke<ArrayBuffer>('preview_video',request)
       if(!active(ticket)) return
       if(type==='text/plain' || type===extracted){
         try{
@@ -386,7 +405,7 @@ async function open(e:Entry){
       bridgeRequested=true
       playbackQueue=playbackQueue.then(async()=>{
         if(ticket!==generation) return
-        const url=await invoke<string>('open_video',request)
+        const url=await invoke<string>(shared?'open_shared':'open_video',request)
         if(ticket!==generation || !player.value?.open || locked.value) return
         if(!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/[A-Za-z0-9_./-]+$/.test(url)) throw new Error()
         const parsed=new URL(url)
@@ -442,7 +461,7 @@ function playbackFailed(event:Event){
 </header>
 <section v-if="sharing && !locked">
   <div v-if="error" role="alert">{{ error }}</div>
-  <Share v-if="native" :destinations="destinations" :blocked="busy" @busy="busy=$event"/>
+  <Share v-if="native" :entries="entries" @media="openShared" :destinations="destinations" :blocked="busy" @busy="busy=$event"/>
   <div v-else class="empty"><Users/><h1>Partage</h1><p>Aperçu web · {{ preview }}</p></div>
 </section>
 <section v-else :aria-busy="busy">
@@ -559,9 +578,9 @@ function playbackFailed(event:Event){
       <button class="primary" :disabled="!native||busy||!name.trim()">Créer</button></div>
   </form>
 </dialog>
-<dialog ref="player" class="viewer" aria-labelledby="detail-title" @cancel.prevent="closePlayer" @close="!player?.open && releaseMedia()">
+<dialog :id="sharedPlayer?'share-player':undefined" ref="player" class="viewer" aria-labelledby="detail-title" @cancel.prevent="closePlayer" @close="!player?.open && releaseMedia()">
   <template v-if="selected">
-    <div class="heading"><h3 id="detail-title">{{ selected.name }}</h3><button aria-label="Fermer" autofocus @click="closePlayer"><X/></button></div>
+    <div class="heading"><h3 id="detail-title">{{ selected.name }}</h3><button :id="sharedPlayer?'share-close':undefined" aria-label="Fermer" autofocus @click="closePlayer"><X/></button></div>
     <div class="source-label"><Cloud v-if="selected.copied"/><HardDrive v-else/>{{ selected.copied ? 'S3' : 'Local' }}</div>
     <p v-if="textContent!==undefined && format(selected)?.[1]===extracted">Texte extrait · Sans mise en forme</p>
     <pre v-if="textContent!==undefined">{{ textContent || 'Document vide' }}</pre>
@@ -598,7 +617,7 @@ function playbackFailed(event:Event){
     <video v-else-if="source" ref="media" controls :src="source" :aria-label="selected.name" @error="playbackFailed"></video>
     <p v-else-if="!mediaError" role="status">Chargement…</p>
     <div v-if="mediaError" role="alert">{{ mediaError }}</div>
-    <p>{{ bytes(selected.size) }} · {{ new Date(selected.modified*1000).toLocaleString('fr-FR') }}</p>
+    <p>{{ bytes(selected.size) }}<template v-if="!sharedPlayer"> · {{ new Date(selected.modified*1000).toLocaleString('fr-FR') }}</template></p>
   </template>
 </dialog>
 </template>
