@@ -19,9 +19,13 @@ fn tip(db: &Connection, space: &str) -> Result<Option<Hash>> {
 }
 
 fn read_object(db: &Connection, hash: Hash, kind: &str, max: usize) -> Result<Vec<u8>> {
-    let bytes:Vec<u8>=db.query_row(
-        "SELECT data FROM objects WHERE hash=?1 AND kind=?2 AND typeof(data)='blob' AND length(data) BETWEEN 1 AND ?3",
-        params![hash,kind,max], |row| row.get(0))?;
+    let bytes: Vec<u8> = db.query_row(
+        "SELECT data FROM objects
+         WHERE hash = ?1 AND kind = ?2
+           AND typeof(data)='blob' AND length(data) BETWEEN 1 AND ?3",
+        params![hash, kind, max as i64],
+        |row| row.get(0),
+    )?;
     ensure!(Hash::from(Sha256::digest(&bytes)) == hash, "objet corrompu");
     Ok(bytes)
 }
@@ -53,7 +57,7 @@ impl Store {
         read_object(&self.0, hash, "catalog", CATALOG_MAX)
     }
 
-    pub fn commit(
+    pub(crate) fn commit(
         &mut self,
         space: &str,
         expected: Option<Hash>,
@@ -74,7 +78,8 @@ impl Store {
         // Une réponse perdue peut être rejouée même après une publication plus récente.
         let prior: Option<bool> = tx
             .query_row(
-                "SELECT space=?2 AND previous IS ?3 AND catalog=?4 FROM publications WHERE hash=?1",
+                "SELECT space=?2 AND previous IS ?3 AND catalog=?4
+                 FROM publications WHERE hash=?1",
                 params![hash, space, expected, digest],
                 |r| r.get(0),
             )
@@ -93,7 +98,11 @@ impl Store {
             (digest, "catalog", catalog, CATALOG_MAX),
         ] {
             if prior.is_none() {
-                tx.execute("INSERT INTO objects(hash,kind,data) VALUES(?1,?2,?3) ON CONFLICT(hash,kind) DO NOTHING", params![key,kind,data])?;
+                tx.execute(
+                    "INSERT INTO objects(hash,kind,data) VALUES(?1,?2,?3)
+                     ON CONFLICT(hash,kind) DO NOTHING",
+                    params![key, kind, data],
+                )?;
             }
             ensure!(
                 read_object(&tx, key, kind, max)? == data,
@@ -101,7 +110,11 @@ impl Store {
             );
         }
         if prior.is_none() {
-            tx.execute("INSERT INTO tips(space,hash) VALUES(?1,?2) ON CONFLICT(space) DO UPDATE SET hash=excluded.hash",params![space,hash])?;
+            tx.execute(
+                "INSERT INTO tips(space,hash) VALUES(?1,?2)
+                 ON CONFLICT(space) DO UPDATE SET hash=excluded.hash",
+                params![space, hash],
+            )?;
         }
         tx.commit()?;
         Ok(hash)
