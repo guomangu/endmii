@@ -14,3 +14,7 @@ Dans un environnement virtuel hors dépôt, installer `python -m pip install 'mo
 ## Coffre Linux jetable
 
 Lancer `tests/isolated.sh` avec Bash, Cargo, Python 3, OpenSSL, D-Bus, GNOME Keyring et un tmpfs accessible sous `/dev/shm`. Après compilation, le script démarre un bus privé avec un profil temporaire, déverrouille le trousseau par un mot de passe aléatoire transmis par tube, puis exécute le test ignoré `isolated_vault` et `guuu identity-demo`. Les sorties de ces deux commandes restent masquées. Ne pas définir `GUUU_ISOLATED` dans une session de bureau.
+
+## Publication SQLite
+
+`cargo test --locked --test publication` utilise une base temporaire par scénario. T04 synchronise deux écrivains sur des connexions distinctes. T05 ignore la réponse puis rouvre la base et réessaie la même publication. T07 remplace directement le pointeur par un ancien état ou celui d’un autre espace et vérifie aussi le refus d’un lecteur sans droit. Ces simulations locales ne mesurent pas les garanties d’un service distant.
