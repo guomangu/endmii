@@ -34,6 +34,14 @@ try {
       assert.equal(await field('login').evaluate(form => form.checkValidity()), false)
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), String(width))
     }
+    if (width === 390) assert.ok(await page.evaluate(async () => {
+      const {createKeys, unlockKeys, randomId, seal, unseal} = await import("./crypto.js")
+      const scope = randomId(), password = randomId()
+      const {key, envelope} = await createKeys(password, scope)
+      const restored = await unlockKeys(envelope, password, scope)
+      const bytes = await seal(key, new Uint8Array([42]), scope)
+      return (await unseal(restored, bytes, scope))[0] === 42
+    }))
     assert.equal(unexpected, 0)
     await page.close()
     console.log('Formulaire OK', width)

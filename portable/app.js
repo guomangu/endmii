@@ -82,7 +82,7 @@ async function signIn(config,password,options,interactive) {
     }})
     if(ticket!==generation) throw new Error()
     pending = session
-    if(options.create) await acknowledge(session.recovery)
+    if(options.create) { await acknowledge(session.recovery); session.recovery=null }
     if(ticket!==generation) throw new Error()
     progress()
     if(interactive && hook && !options.recover) {
@@ -126,7 +126,7 @@ $('login').onsubmit = event=>{
   void signIn(config,$('password').value,{create:$('mode').value==='create',recover:$('mode').value==='recover'},true).catch(()=>{})
 }
 function clearDrive(){
-  closeViewer()
+  void closeViewer().catch(()=>{})
   for(const id of ['search','folder-name','files','folders']) $(id).value=''
   for(const id of ['entries','heading','crumbs','count','account']) $(id).replaceChildren()
   $('folder-dialog').close()

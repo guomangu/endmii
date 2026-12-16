@@ -1,7 +1,7 @@
 import {normalize,S3} from './s3.js'
 import {createKeys,unlockKeys,seal,unseal,sha256,randomId} from './crypto.js'
 
-const PART = 4 * 1024 ** 2, MAX_FILE = 50 * 1024 ** 3, MAX_EVENTS = 20000
+const PART = 4 * 1024 ** 2, MAX_FILE = 50 * 1024 ** 3, MAX_EVENTS = 20000, MAX_READ = 100000
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const decode = bytes => JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
 const validId = id => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id)
@@ -35,7 +35,7 @@ function validate(e) {
 // Ordre logique puis identifiant pour les mises à jour concurrentes du même attribut.
 // Chaque création possède son propre identifiant, les homonymes restent accessibles.
 export function projection(events) {
-  check(events.length <= MAX_EVENTS)
+  check(events.length <= MAX_READ)
   const entries = new Map(), ids = new Set()
   for (const e of events) {
     validate(e)
@@ -147,7 +147,7 @@ class Session {
     return this.#serial(async()=>{
       const keys = await this.#store.list('journal/')
       this.#active()
-      check(keys.length <= MAX_EVENTS,'Limite de 20 000 événements atteinte.')
+      check(keys.length <= MAX_READ,'Limite de lecture du journal atteinte.')
       const ids = new Set(keys.map(k=>k.slice(8)))
       check([...this.#events.keys()].every(id=>ids.has(id)),'Journal incomplet. La dernière vue saine reste disponible.')
       const next = new Map(this.#events)
@@ -213,6 +213,7 @@ class Session {
       const directories = new Map()
       for (const [index,file] of batch.entries()) {
         this.#active()
+        check(this.#events.size < MAX_EVENTS,"Limite du journal atteinte.")
         check(file.size<=MAX_FILE,'Un fichier dépasse 50 Gio.')
         const parts = (file.webkitRelativePath || file.name).split('/').map(safeName)
         check(parts.length<=64)
