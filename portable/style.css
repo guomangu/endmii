@@ -108,3 +108,4 @@ aside{position:sticky;top:16px}
   #sections #history{grid-column:span 2}
   .entry .playlist-add,.entry .playlist-remove{font-size:.84rem;padding:.5rem}
 }
+.workspace.receiving{outline:3px dashed var(--accent);outline-offset:-3px;background:var(--soft)}

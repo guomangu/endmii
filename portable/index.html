@@ -68,6 +68,7 @@
   </aside>
   <section class="workspace">
     <div class="actions"><input id="search" type="search" aria-label="Rechercher dans tout le compte" placeholder="Rechercher dans tout le compte" autocomplete="off"><button id="refresh">Actualiser</button></div>
+    <small id="sync-status" role="status"></small>
     <nav id="crumbs" aria-label="Chemin"></nav>
     <h1 id="heading"></h1>
     <div id="imports">
@@ -82,7 +83,7 @@
         <input id="files" type="file" multiple hidden>
         <input id="folders" type="file" multiple webkitdirectory hidden>
       </div>
-      <small>La sélection lance immédiatement l’envoi chiffré vers le compte actif.</small>
+      <small>Déposez ici fichiers et dossiers ensemble ou utilisez Importer. L’envoi chiffré vers le compte actif démarre immédiatement.</small>
     </div>
     <div class="actions toolbar"><span id="count"></span><select id="filter" aria-label="Filtrer par type"></select></div>
     <div id="entries"></div>

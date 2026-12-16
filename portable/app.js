@@ -128,6 +128,7 @@ $('login').onsubmit = event=>{
   void signIn(config,$('password').value,{create:$('mode').value==='create',recover:$('mode').value==='recover'},true).catch(()=>{})
 }
 function clearDrive(){
+  $('sync-status').textContent=''
   releaseImages()
   playlist=''
   resetPlaylist()
@@ -436,3 +437,19 @@ function releaseImages(){
   for(const url of imageUrls) URL.revokeObjectURL(url)
   imageUrls.clear()
 }
+
+import {installDrop,uploadDrop} from './transfers.js'
+import {synchronize} from './sync.js'
+function available() {
+  if(!current || busy || $('drive').hidden || document.querySelector('dialog[open]')) return
+  return current
+}
+installDrop(document.querySelector('.workspace'),()=>available() && !$('imports').hidden,
+  roots=>{
+    const folder=parent
+    void run((session,report)=>uploadDrop(session,folder,roots,report),'Import terminé.')
+  })
+synchronize(()=>!$('settings').open && available(),()=>{
+  applyPreferences()
+  render()
+},message=>$('sync-status').textContent=message)
