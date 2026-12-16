@@ -63,3 +63,7 @@ Le 16 décembre 2026, audit du bureau sur 1495461. Un document peut être import
 Le 16 décembre 2026, la version optimisée a exporté le même document synthétique de 305 000 octets depuis le disque et depuis S3 (chiffré local temporairement déplacé). Les deux sorties correspondent octet par octet à la source, mode 0600. Nettoyage confirmé. Le nouveau passage sur la vidéo distante de 47,6 Mio donne un p95 de 829 ms sur 20 sauts, WebDriver inclus.
 
 Une seule configuration active limite l’usage multi-bucket du cahier. Conserver une destination explicite par copie et retrouver le bon compte par empreinte de destination évite les erreurs après réorganisation (impact 9, alignement 10, effort 5, score 18). Les [destinations nommées de rclone](https://rclone.org/docs/) v1.75.2, licence MIT, fournissent un point de comparaison. Utiliser des alias locaux et conserver les secrets dans le processus natif. Aucun second fournisseur qualifié.
+
+## Destinations multiples
+
+Le 16 décembre 2026, fournir deux configurations au bureau de test. L’une utilise un domaine réservé hors ligne, l’autre le vrai bucket de développement. Sélection explicite de la seconde, confirmation de copie, verrouillage puis réouverture. Le filtre de la première masque le fichier et celui de la seconde le retrouve. L’export S3 réussit sans fichier local disponible et restitue les octets d’origine avec les droits 0600. Aucune connexion au domaine hors ligne. Cette vérification de routage ne remplace pas un essai sur deux fournisseurs réels.

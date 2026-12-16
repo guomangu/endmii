@@ -1,6 +1,42 @@
 # GUUU
 
-GUUU vise à réunir plusieurs espaces S3 chiffrés dans un client Rust. Le prototype teste les lectures aléatoires sur disque ou sur un bucket S3 dédié.
+GUUU est un prototype Linux de coffre chiffré. L’application importe des fichiers, organise des dossiers, lit des vidéos et exporte des documents. Chaque fichier peut être copié vers une destination S3 au choix. Les clés restent dans le trousseau du poste.
+
+**Pour commencer**, lancez GUUU, choisissez **Déverrouiller**, puis **Importer**. L’import conserve le fichier d’origine. Pour vérifier le résultat, choisissez **Exporter** vers un nouveau fichier. La copie distante exige une configuration S3 et une confirmation distincte.
+
+**Gardez une sauvegarde indépendante.** Un bucket seul ne permet pas de retrouver vos fichiers. L’index local contient les références et les empreintes des copies. Les invitations et le partage à plusieurs sont encore testés séparément dans le cœur Rust. Réservez ce prototype aux données de test jusqu’à l’audit indépendant.
+
+## Construire le client Linux
+
+Installer Node.js, npm, Rust et les bibliothèques de développement GTK 3 et WebKitGTK 4.1 requises par Tauri 2. Prévoir Zenity, secret-tool et une session GNOME avec trousseau accessible pour les fonctions natives.
+
+```sh
+(cd ui && npm ci && npm run build)
+cargo build --locked --manifest-path desktop/Cargo.toml
+./desktop/target/debug/guuu-desktop
+```
+
+Le [client Vue](ui/README.md) fournit les ressources du [binaire Tauri autonome](desktop/README.md). Pour contrôler l’aperçu sans ouvrir le coffre, suivre [les tests Playwright](tests/browser/README.md).
+
+### Copier depuis le bureau vers S3
+
+Avant de lancer le client, définir soit `GUUU_S3_CONFIG` pour un fichier privé, soit `GUUU_S3_CONFIGS` pour plusieurs chemins absolus séparés par `:` sous Linux. Ces variables sont exclusives. Sans elles, le mode local reste disponible. Chaque fichier suit la configuration S3 décrite plus haut et peut inclure un libellé public `S3_LABEL`. À défaut, le client affiche « Destination 1 », « Destination 2 », etc. Avec plusieurs destinations, sélectionner explicitement celle de la copie avant confirmation. Une seule copie par fichier est prise en charge. Voir les [règles de configuration](desktop/README.md#destinations-s3).
+
+1. Déverrouiller le coffre et importer un fichier de test dans **Mes fichiers**.
+2. Choisir **Copier vers S3** sur sa ligne, puis **Confirmer la copie** pour envoyer sa version chiffrée. L’original local est conservé.
+3. Ouvrir **S3** pour retrouver les copies référencées dans l’index local. La lecture vidéo depuis cet onglet utilise la copie distante, sans repli sur le fichier local.
+
+Conserver l’index local et le trousseau. Ils sont indispensables pour retrouver et déchiffrer les copies. L’onglet ne parcourt pas le bucket et ne garantit pas la disponibilité actuelle des objets. Le client de bureau ne supprime pas les copies distantes. Prévoir le coût du stockage.
+
+### Exporter un fichier en clair
+
+Dans **Mes fichiers** ou **S3**, choisir **Exporter** sur la ligne du fichier. Vérifier la source et le nom dans **Exporter en clair**, puis confirmer avec **Choisir la destination**. Dans Zenity, saisir un nom de fichier neuf dans un dossier sûr hors du profil GUUU. Un fichier existant ne sera pas remplacé.
+
+La copie en clair reste lisible par votre compte après verrouillage du coffre. Depuis S3, le client lit la copie distante sans repli local. Prévoir le coût du téléchargement. Voir les [limites de l’export](desktop/README.md#export-unitaire).
+
+### Sauvegarder le profil de bureau
+
+Utiliser [la procédure hors ligne](desktop/README.md#sauvegarde-hors-ligne) pour créer une sauvegarde indépendante du profil verrouillé avec `guuu-desktop backup`. La commande `guuu-desktop restore` exige un profil absent. Les deux commandes nécessitent un terminal et un trousseau accessible. Conserver la phrase séparément. La sauvegarde inclut les objets locaux et ne contacte pas S3.
 
 ## Vérifier 100 plages
 
@@ -25,22 +61,7 @@ cargo run --release --locked -- s3-test ../../.env 8388645
 
 Le fichier hors Git doit définir `S3_BUCKET`, `S3_ENDPOINT` (hôte DNS sans schéma ni chemin), `S3_REGION`, `S3_ACCESS_KEY` et `S3_SECRET_KEY`. Garder les secrets hors des arguments et des journaux. Le client utilise HTTPS sans redirection et place le nom du bucket dans le chemin de la requête.
 
-Le test envoie un corpus synthétique chiffré sous `guuu-tests/<nonce>/payload.age`, puis lit les plages en les comparant au manifeste local. Le compteur couvre les octets chiffrés lus, hors envoi et en-têtes HTTP. Après création, le client tente une suppression conditionnelle de cet objet même si la lecture échoue. Il affiche `T10 s3-test OK` après lecture et nettoyage réussis. Une interruption peut laisser un objet résiduel. Ne jamais purger le préfixe partagé.
-
-## Reproduire une plage
-
-Cet exemple génère neuf octets à partir de la position 7 sans lire le début du corpus.
-
-```rust
-fn main() -> std::io::Result<()> {
-    let mut plage = [0; 9];
-    guuu::fill_at(7, &mut plage)?;
-    assert_eq!(plage, [0, 0x9e, 0x37, 0x79, 0xb9, 0x7f, 0x4a, 0x7c, 0x15]);
-    Ok(())
-}
-```
-
-Le motif est prévisible. Réserver ces données aux tests et ne jamais en dériver de clés.
+Le test envoie un corpus synthétique chiffré sous `guuu-tests/<nonce>/payload.age`, puis lit les plages en les comparant au manifeste local. Le compteur couvre les octets chiffrés lus, hors envoi et en-têtes HTTP. Après création, le client tente une suppression conditionnelle de cet objet même si la lecture échoue. Il affiche `T10 s3-test OK` après lecture et nettoyage réussis. Une interruption peut laisser un objet résiduel. Ne jamais purger le préfixe partagé. IDrive e2 a accepté une suppression malgré un ETag périmé pendant les [essais du fournisseur](DECISION.md).
 
 ## Valider
 
@@ -83,38 +104,6 @@ Le [protocole local](src/README.md#publication-conditionnelle) traite le contenu
 Lancer `cargo test --locked --test sharing` pour vérifier la séparation des espaces, le refus des dépôts non autorisés, le rejeu et la révocation. Le [catalogue de partage](src/README.md#partage-local) accepte des fichiers de 64 Kio maximum, dans la limite de 1 Mio pour le corps complet du catalogue. Les fichiers chiffrés sont intégrés au catalogue dans SQLite. Le dernier état fiable reste en mémoire.
 
 Après publication de la révocation, l’appareil retiré ne peut plus déchiffrer les nouveaux catalogues. Il conserve les clés et copies déjà obtenues. Le retrait des droits S3 reste une opération distincte.
-
-## Construire le client Linux
-
-Installer Node.js, npm, Rust et les bibliothèques de développement GTK 3 et WebKitGTK 4.1 requises par Tauri 2. Prévoir Zenity, secret-tool et une session GNOME avec trousseau accessible pour les fonctions natives.
-
-```sh
-(cd ui && npm ci && npm run build)
-cargo build --manifest-path desktop/Cargo.toml
-./desktop/target/debug/guuu-desktop
-```
-
-Le [client Vue](ui/README.md) fournit les ressources du [binaire Tauri autonome](desktop/README.md). Pour contrôler l’aperçu sans ouvrir le coffre, suivre [les tests Playwright](tests/browser/README.md).
-
-### Copier depuis le bureau vers S3
-
-Avant de lancer le client, définir soit `GUUU_S3_CONFIG` pour un fichier privé, soit `GUUU_S3_CONFIGS` pour plusieurs chemins absolus séparés par `:` sous Linux. Ces variables sont exclusives. Sans elles, le mode local reste disponible. Chaque fichier suit la configuration S3 décrite plus haut et peut inclure un libellé public `S3_LABEL`. À défaut, le client affiche « Destination 1 », « Destination 2 », etc. Avec plusieurs destinations, sélectionner explicitement celle de la copie avant confirmation. Une seule copie par fichier est prise en charge. Voir les [règles de configuration](desktop/README.md#destinations-s3).
-
-1. Déverrouiller le coffre et importer un fichier de test dans **Mes fichiers**.
-2. Choisir **Copier vers S3** sur sa ligne, puis **Confirmer la copie** pour envoyer sa version chiffrée. L’original local est conservé.
-3. Ouvrir **S3** pour retrouver les copies référencées dans l’index local. La lecture vidéo depuis cet onglet utilise la copie distante, sans repli sur le fichier local.
-
-Conserver l’index local et le trousseau. Ils sont indispensables pour retrouver et déchiffrer les copies. L’onglet ne parcourt pas le bucket et ne garantit pas la disponibilité actuelle des objets. Le client de bureau ne supprime pas les copies distantes. Prévoir le coût du stockage.
-
-### Exporter un fichier en clair
-
-Dans **Mes fichiers** ou **S3**, choisir **Exporter** sur la ligne du fichier. Vérifier la source et le nom dans **Exporter en clair**, puis confirmer avec **Choisir la destination**. Dans Zenity, saisir un nom de fichier neuf dans un dossier sûr hors du profil GUUU. Un fichier existant ne sera pas remplacé.
-
-La copie en clair reste lisible par votre compte après verrouillage du coffre. Depuis S3, le client lit la copie distante sans repli local. Prévoir le coût du téléchargement. Voir les [limites de l’export](desktop/README.md#export-unitaire).
-
-### Sauvegarder le profil de bureau
-
-Utiliser [la procédure hors ligne](desktop/README.md#sauvegarde-hors-ligne) pour créer une sauvegarde indépendante du profil verrouillé avec `guuu-desktop backup`. La commande `guuu-desktop restore` exige un profil absent. Les deux commandes nécessitent un terminal et un trousseau accessible. Conserver la phrase séparément. La sauvegarde inclut les objets locaux et ne contacte pas S3.
 
 ## Repères
 
