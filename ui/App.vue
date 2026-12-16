@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,ref,nextTick,onBeforeUnmount} from 'vue'
-import {invoke,isTauri,convertFileSrc} from '@tauri-apps/api/core'
+import {invoke,isTauri} from '@tauri-apps/api/core'
 import {Folder,FolderPlus,File,FileVideo,Clock3,ShieldCheck,HardDrive,Search,Upload,LockKeyhole,RefreshCw,ChevronRight,ArrowDownAZ,ArrowUpZA,X,Play,Info,Layers,FolderOpen,KeyRound,CloudOff} from '@lucide/vue'
 
 type Entry = {id:string,parent:string,name:string,folder:boolean,size:number,modified:number}
@@ -59,6 +59,7 @@ async function run(command:'unlock'|'lock'|'list'|'mkdir'|'import_file'){
   try{
     if(command==='lock'){
       closePlayer()
+      await playbackQueue
       await invoke('lock')
       entries.value=[]
       parent.value=query.value=name.value=''
@@ -91,7 +92,10 @@ const source=ref('')
 const mediaError=ref('')
 let generation=0
 
-function releaseMedia(){
+// Tauri exposes one playback session. A pending close must precede the next open.
+let playbackQueue=Promise.resolve()
+let bridgeRequested=false
+function detachMedia(){
   generation++
   if(media.value){
     media.value.pause()
@@ -100,6 +104,15 @@ function releaseMedia(){
   }
   if(source.value.startsWith('blob:')) URL.revokeObjectURL(source.value)
   source.value=''
+  if(bridgeRequested){
+    bridgeRequested=false
+    playbackQueue=playbackQueue.then(()=>invoke<void>('close_video')).catch(()=>{
+      error.value='Fermeture de la vidéo impossible. Verrouillez votre espace.'
+    })
+  }
+}
+function releaseMedia(){
+  detachMedia()
   selected.value=undefined
   mediaError.value=''
 }
@@ -125,14 +138,32 @@ async function open(e:Entry){
       const type=/\.webm$/i.test(e.name)?'video/webm':/\.ogv$/i.test(e.name)?'video/ogg':'video/mp4'
       source.value=URL.createObjectURL(new Blob([bytes],{type}))
     }else{
-      source.value=convertFileSrc(e.id,'guuu-media')
+      bridgeRequested=true
+      playbackQueue=playbackQueue.then(async()=>{
+        if(ticket!==generation) return
+        const url=await invoke<string>('open_video',{id:e.id})
+        if(ticket!==generation || !player.value?.open || locked.value) return
+        if(!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/[A-Za-z0-9_./-]+$/.test(url)) throw new Error()
+        const parsed=new URL(url)
+        if(!parsed.port || parsed.href!==url || parsed.pathname==='/') throw new Error()
+        source.value=url
+      }).catch(()=>{
+        if(ticket===generation){
+          detachMedia()
+          mediaError.value='Impossible de charger cette vidéo.'
+        }
+      })
+      await playbackQueue
     }
   }catch{
     if(ticket===generation) mediaError.value='Impossible de charger cette vidéo.'
   }
 }
 function playbackFailed(event:Event){
-  if(event.target===media.value && source.value) mediaError.value='Lecture indisponible pour ce fichier ou ce codec.'
+  if(event.target===media.value && source.value){
+    detachMedia()
+    mediaError.value='Lecture indisponible pour ce fichier ou ce codec.'
+  }
 }
 </script>
 
