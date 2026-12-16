@@ -211,3 +211,46 @@ fn encrypted_attachment_is_bound_to_source() -> Result<()> {
     assert!(validate("x.svg", 5).is_err());
     Ok(())
 }
+
+#[test]
+fn descriptor_roundtrip_and_text_isolation() -> Result<()> {
+    use crate::{
+        exchange, identity::Device, invitation::Role, proposal, publication, sharing, store::Store,
+    };
+    let id = "ab".repeat(32);
+    let destination = "01".repeat(32);
+    let name = "son.wav";
+    let key = pq::Identity::generate();
+    let descriptor = Descriptor {
+        name: name.into(),
+        size: 3,
+        prefix: "ef".repeat(32),
+        secret: key.to_string().expose_secret().to_owned(),
+        receipt: MediaReceipt::fixture(),
+    };
+    let bytes = descriptor.encode()?;
+    let parsed =
+        parse(&bytes, name, &id, &destination)?.ok_or_else(|| anyhow!("Descripteur attendu"))?;
+    assert_eq!(parsed.size, 3);
+    ensure!(
+        parsed.encode()?.as_slice() == bytes.as_slice(),
+        "Aller-retour invalide"
+    );
+    assert!(parse(&bytes, "autre.wav", &id, &destination).is_err());
+    assert!(parse(&bytes, name, &destination, &destination).is_err());
+    assert!(parse(&bytes, name, &id, &id).is_err());
+    let owner = Device::generate()?;
+    let mut store = Store::open(std::path::Path::new(":memory:"))?;
+    let mut space = exchange::create(&mut store, &owner, &id, &destination)?;
+    let base = publication::sync(&store, &id, &owner.signing().verifying_key(), &owner, None)?;
+    let payload = proposal::submit(&id, &base, &owner, &owner.recipient(), name, &bytes)?;
+    let author = sharing::Member::new(&owner, Role::Contributor);
+    sharing::accept(&id, &base, &owner, &author, &payload)?.commit(&mut store)?;
+    assert!(space.read(&mut store, &owner, name).is_err());
+    let view = space.view(&mut store, &owner)?;
+    assert!(view.files.is_empty());
+    assert_eq!(view.media.len(), 1);
+    assert_eq!(view.media[0].name, name);
+    assert_eq!(view.media[0].size, 3);
+    Ok(())
+}

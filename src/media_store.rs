@@ -183,10 +183,8 @@ pub fn reopen_media(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn sample() -> MediaReceipt {
+impl MediaReceipt {
+    pub(crate) fn fixture() -> MediaReceipt {
         MediaReceipt {
             version: 1,
             binding: Binding {
@@ -201,10 +199,14 @@ mod tests {
             digest: [0; 32],
         }
     }
+}
 
+#[cfg(test)]
+mod tests {
+    use super::*;
     #[test]
     fn exact_namespace_and_bounds() -> Result<()> {
-        let mut r = sample();
+        let mut r = MediaReceipt::fixture();
         let space = "ab".repeat(32);
         let dest = "01".repeat(32);
         r.validate(&space, &dest)?;
@@ -228,7 +230,7 @@ mod tests {
 
     #[test]
     fn manifest_bound_to_ciphertext_and_media() -> Result<()> {
-        let mut r = sample();
+        let mut r = MediaReceipt::fixture();
         let key = age::pq::Identity::generate();
         let manifest = Manifest::scan(&mut &b"abc"[..])?;
         let mut bytes = seal(&r.binding, &manifest, &key.to_public())?;
