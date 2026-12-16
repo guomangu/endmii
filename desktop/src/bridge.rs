@@ -238,7 +238,7 @@ fn loopback_head_and_revoke() -> io::Result<()> {
     )?;
     let host = bridge.video.host.clone();
     let mut client = TcpStream::connect(&host)?;
-    client.set_read_timeout(Some(Duration::from_secs(2)))?;
+    client.set_read_timeout(Some(Duration::from_secs(5)))?;
     write!(
         client,
         "HEAD {} HTTP/1.1\r\nHost: {host}\r\n\r\n",
@@ -249,9 +249,28 @@ fn loopback_head_and_revoke() -> io::Result<()> {
     assert!(response.starts_with("HTTP/1.1 200"));
     assert!(response.contains("Content-Length: 1024\r\n"));
     assert!(response.ends_with("\r\n\r\n"));
+    let address = client.peer_addr()?;
+    assert!(address.ip().is_loopback());
+    drop(client);
+    let stream = Arc::downgrade(&bridge.video);
     drop(bridge);
-    assert!(TcpStream::connect(host).is_err());
-    Ok(())
+    // La session et son jeton doivent être libérés dès le retour de Drop.
+    assert!(stream.upgrade().is_none(), "Session vidéo encore détenue");
+    // Un fork parallèle peut conserver brièvement la socket jusqu’à exec.
+    // Ne jamais renvoyer le jeton à un port potentiellement réattribué.
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        match TcpStream::connect_timeout(&address, Duration::from_millis(100)) {
+            Err(e) if e.kind() == io::ErrorKind::ConnectionRefused => return Ok(()),
+            Err(e) => return Err(e),
+            Ok(socket) => drop(socket),
+        }
+        assert!(
+            Instant::now() < deadline,
+            "Écoute vidéo persistante après révocation"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
 }
 
 #[test]
