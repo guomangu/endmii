@@ -10,3 +10,5 @@ Le journal est relu dans les deux sens pour vérifier les listes concurrentes, l
 La détection MediaSource est vérifiée avec les codecs WebM VP8 et Opus explicites, sans téléchargement de média.
 
 Les tests Node vérifient aussi les pistes SRT et WebVTT voisines, le retrait des balises, le rejet des directives et les plafonds de taille UTF-8, de lignes et de répliques. Ils contrôlent les durées et dimensions à la création et à la mise à jour des fichiers, le refus sur dossier et la résolution des écritures concurrentes.
+
+Avec le même serveur local et FFmpeg incluant libvpx, lancer `node portable/tests/media.mjs`. Un clip WebM temporaire de trois secondes est généré sous ce dossier puis effacé. Chromium en mesure la durée et les dimensions, rejette une liste déguisée et vérifie à une seconde le texte français, le passage à l’anglais et la désactivation. Le test appelle les composants du lecteur sur un véritable élément vidéo sans ouvrir de compte.

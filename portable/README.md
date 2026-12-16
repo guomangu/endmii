@@ -21,6 +21,16 @@ Choisir explicitement la création. Conserver séparément la clé de récupéra
 - Les sélecteurs de langues s’appliquent aux pistes exposées par le navigateur. Utiliser un code comme fr, laisser vide pour le choix automatique ou saisir off pour désactiver les sous-titres. Le rendu PDF isolé et les codecs dépendent du navigateur. Diffuser utilise Remote Playback sur demande si disponible. Certains appareils refusent les médias Blob.
 - Ajouter des fichiers à une liste nommée via « + Liste ». Retirer son dernier membre masque la liste. La lecture enchaîne les médias visibles du même type. Historique affiche la dernière position enregistrée à la pause ou fermeture de chaque média, selon l’heure de l’appareil.
 
+## Médias et recherche
+
+Pour `langues.webm`, placer `langues.fr.srt` et `langues.en.vtt` dans le même dossier. Un fichier sans langue comme `langues.vtt` est également reconnu. Le lecteur propose les pistes par leur nom. Il applique la langue préférée, puis laisse la main au sélecteur. Les pistes voisines sont lues en UTF-8 et converties en texte sans balises actives. Les directives VTT et réglages de position ne sont pas pris en charge. Maximum 12 pistes, 2 Mio et 10 000 répliques par fichier, 8 Mio et 20 000 répliques en tout.
+
+`metadata.js` examine les premiers octets des fichiers locaux typés, puis demande la durée et les dimensions au navigateur avec un délai de 2,5 secondes. Les médias plus anciens ou migrés peuvent compléter leur fiche pendant la lecture. Le journal conserve ces trois valeurs si la durée est positive et ne dépasse pas sept jours, avec au plus 16 384 pixels par côté. Le débit affiché est une estimation globale d’après la taille et la durée. La classe de résolution dépend du petit côté.
+
+Étiquettes permet d’associer jusqu’à 32 valeurs de 64 caractères chacune, séparées par une virgule. Un fichier doit porter toutes les étiquettes sélectionnées pour apparaître. Réinitialiser les étiquettes conserve la recherche et le type choisi.
+
+Si la création est interrompue après envoi, tenter d’abord Se connecter avec le même mot de passe. En cas de création simultanée, seule l’enveloppe acceptée par le stockage permet d’ouvrir le compte. La clé de récupération ne peut pas être réaffichée si la confirmation initiale a été interrompue.
+
 ## Intégration
 
 À chaque activation, l’événement document `portable-active` fournit la session en mémoire dans detail. Seul un module de confiance peut employer cette capacité. Le bouton `#migrate` est masqué par défaut. `session.mkdir(parent,name)` renvoie un identifiant. `session.upload(parent,files,onProgress)` accepte des fichiers avec name, type, size et slice(start,end).arrayBuffer(). La racine vaut une chaîne vide. Vérifier session.locked et conserver la session initiale pendant chaque opération. Les anciennes données restent lisibles. Mettre à jour les clients avant d’utiliser les nouveaux événements du journal.
