@@ -107,7 +107,7 @@ export function useTracks(media:Ref<HTMLMediaElement|undefined>,entry:Ref<Item|u
     try{
       const data=await loader.audio(current.id,selected.index)
       if(ticket!==audioRequest) return
-      replaceAudio(URL.createObjectURL(new Blob([data],{type:remuxMime(current.name)})))
+      replaceAudio(URL.createObjectURL(new Blob([data],{type:new Uint8Array(data)[0]===0x1a?'video/webm':remuxMime(current.name)})))
     }catch{
       if(ticket===audioRequest){
         audio.value=previous

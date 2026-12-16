@@ -5,7 +5,7 @@ import { once } from 'node:events';
 
 export async function checkStatic(browser) {
   const assets = new Map();
-  for (const path of ['index.html', 'style.css', 'companion/index.html', 'companion/style.css', 'companion/app.js']) {
+  for (const path of ['index.html', 'style.css', 'companion/index.html', 'companion/style.css', 'companion/app.js', 'companion/windows.js']) {
     const data = await readFile(new URL('../../web/' + path, import.meta.url));
     const type = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html';
     assets.set('/' + path, { data, type });

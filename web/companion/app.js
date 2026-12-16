@@ -1,4 +1,4 @@
-'use strict'
+import {attachWindow} from './windows.js'
 let token = location.hash.slice(1)
 history.replaceState(null, '', location.pathname)
 const $ = id => document.getElementById(id)
@@ -14,7 +14,7 @@ const icons = {
   doc: 'M5 2h10l4 4v16H5z M9 11h6 M9 15h6 M14 2v5h5'
 }
 for (const [label, kind, supported, extra] of [
-  ['Vidéos','video','webm mp4 ogv m4v','avi mkv mov wmv mpeg mpg m2ts flv 3gp vob'],
+  ['Vidéos','video','webm mp4 ogv m4v mkv','avi mov wmv mpeg mpg m2ts flv 3gp vob'],
   ['Musique','audio','wav mp3 ogg oga opus flac m4a aac','wma aif aiff alac ape mid midi amr mka'],
   ['Images','image','png jpg jpeg gif webp','heic heif tif tiff avif bmp ico svg dng raw jxl'],
   ['Documents','doc','txt md json csv log pdf docx pptx xlsx odt ods odp','doc xls ppt rtf epub html htm pages numbers key']
@@ -128,7 +128,11 @@ for (const label of ['Tous','Vidéos','Musique','Images','Documents','Autres']) 
 }
 $('search').oninput=render
 $('sort').onclick=()=>{direction*=-1;$('sort').textContent=direction===1?'A → Z':'Z → A';render()}
+let cleanupTracks
 function clearPreview(){
+  cleanupTracks?.()
+  cleanupTracks=undefined
+  $('tracks').replaceChildren()
   active?.abort()
   active=null
   const media=dialog.querySelector('audio,video')
@@ -222,9 +226,9 @@ async function show(number){
       const media=document.createElement(f.kind)
       media.controls=true
       media.playsInline=true
-      media.onerror=failure
       media.src='/media/'+ticket
       out.replaceChildren(media)
+      cleanupTracks=trackControls(media,f,controller)
       return
     }
     const data=await (await request('/preview/'+f.id+'/'+number,controller.signal)).arrayBuffer()
@@ -271,3 +275,136 @@ async function preference(theme){
 for(const theme of ['light','dark']) $('theme-'+theme).onclick=()=>preference(theme)
 tick()
 if(token){preference();refresh()}
+
+function trackControls(media,file,controller){
+  const original=media.src, large=file.size>256*1024**2
+  const get=async path=>(await request(path,controller.signal)).arrayBuffer()
+  const streams=file.metadata?.FFprobe?.streams||[]
+  const alive=()=>active===controller
+  const status=element('p','')
+  status.setAttribute('role','status')
+  const box=$('tracks')
+  function select(kind,label,initial,value){
+    const wrapper=element('label',label)
+    const control=element('select','')
+    control.id=kind+'-track'
+    control.add(new Option(initial,value))
+    for(const s of streams){
+      if(s.codec_type!==kind||!Number.isInteger(s.index))continue
+      const code=s.tags?.language
+      let language=code
+      if(code&&code!=='und'){
+        try{language=new Intl.DisplayNames(['fr'],{type:'language'}).of(code)}catch{}
+      }
+      control.add(new Option(['Piste '+s.index,language&&code!=='und'?language:'Langue inconnue',s.tags?.title].filter(Boolean).join(' · '),String(s.index)))
+    }
+    wrapper.append(control)
+    box.append(wrapper)
+    return control
+  }
+  const audio=select('audio','Audio','Source originale','original')
+  const subtitles=file.kind==='video'?select('subtitle','Sous-titres','Désactivés','off'):null
+  if(subtitles)for(const e of entries)if(/\.(vtt|srt)$/i.test(e.name))subtitles.add(new Option(e.name,'external:'+e.id))
+  box.append(status)
+  let caption,captionURL,source,stop,windowStart,loading=false
+  const apply=()=>{
+    for(const text of media.textTracks){
+      const mode=text===caption?.track?'showing':'disabled'
+      if(text.mode!==mode)text.mode=mode
+    }
+  }
+  function disable(){
+    caption?.remove()
+    if(captionURL) URL.revokeObjectURL(captionURL)
+    caption=captionURL=windowStart=undefined
+    apply()
+  }
+  media.textTracks.onaddtrack=apply
+  media.textTracks.onchange=apply
+  async function captions(){
+    const value=subtitles.value
+    disable()
+    status.textContent=''
+    if(value==='off')return
+    const external=value.startsWith('external:')
+    const start=Math.floor(media.currentTime)
+    const url=external?'/external/'+value.slice(9):large?'/window/subtitle/'+file.id+'/'+value+'/'+start:'/subtitle/'+file.id+'/'+value
+    subtitles.disabled=loading=true
+    try{
+      const data=await get(url)
+      if(!alive())return
+      if(large&&!external)windowStart=start
+      captionURL=URL.createObjectURL(new Blob([data],{type:'text/vtt;charset=utf-8'}))
+      caption=document.createElement('track')
+      caption.kind='subtitles'
+      caption.srclang='und'
+      caption.label=subtitles.selectedOptions[0].text
+      caption.default=true
+      caption.src=captionURL
+      caption.onload=apply
+      caption.onerror=()=>{disable();subtitles.value='off';status.textContent='Sous-titres non décodables.'}
+      media.append(caption)
+      apply()
+    }catch{if(alive()){subtitles.value='off';status.textContent='Piste de sous-titres indisponible.'}}
+    finally{subtitles.disabled=loading=false}
+  }
+  if(subtitles){
+    subtitles.onchange=captions
+    media.ontimeupdate=media.onseeked=()=>{
+      if(!loading && windowStart!==undefined && (media.currentTime<windowStart||media.currentTime>=windowStart+118))void captions()
+    }
+  }
+  function swap(url){
+    const time=media.currentTime,playing=!media.paused
+    const previous=source
+    source=url
+    media.onloadedmetadata=()=>{
+      media.onloadedmetadata=null
+      media.currentTime=time
+      apply()
+      if(playing)media.play().catch(()=>{status.textContent='Reprenez la lecture.'})
+    }
+    media.src=url||original
+    if(previous)URL.revokeObjectURL(previous)
+  }
+  media.onerror=()=>{
+    if(!alive())return
+    status.textContent='Format non décodable. Essayez une autre piste.'
+    if(source){audio.value='original';swap()}
+  }
+  let chosen='original'
+  audio.onchange=async()=>{
+    stop?.()
+    stop=undefined
+    const value=audio.value
+    status.textContent=''
+    if(value==='original'){if(source)swap();chosen=value;return}
+    if(large){
+      stop=attachWindow(media,start=>get('/window/audio/'+file.id+'/'+value+'/'+start),message=>{
+        if(!alive())return
+        stop?.()
+        status.textContent=message
+        audio.value='original'
+      })
+      return
+    }
+    status.textContent='Préparation de la piste…'
+    audio.disabled=true
+    try{
+      const bytes=await get('/audio/'+file.id+'/'+value)
+      if(!alive())return
+      const type=file.kind==='audio'?'audio/ogg':new Uint8Array(bytes)[0]===0x1a?'video/webm':file.ext==='ogv'?'video/ogg':'video/mp4'
+      swap(URL.createObjectURL(new Blob([bytes],{type})))
+      chosen=value
+      status.textContent=''
+    }catch{if(alive()){audio.value=chosen;status.textContent='Piste audio indisponible.'}}
+    finally{audio.disabled=false}
+  }
+  return ()=>{
+    stop?.()
+    media.onloadedmetadata=media.onseeked=media.ontimeupdate=null
+    media.textTracks.onaddtrack=media.textTracks.onchange=null
+    disable()
+    if(source)URL.revokeObjectURL(source)
+  }
+}

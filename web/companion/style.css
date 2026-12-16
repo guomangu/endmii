@@ -82,3 +82,8 @@ summary{cursor:pointer;color:var(--purple);font-weight:600;overflow-wrap:anywher
 #fields details{padding:9px}
 #fields dt{color:var(--muted);font-size:13px;margin-top:6px}
 #fields dd{margin:0;white-space:pre-wrap}
+#tracks:not(:empty){display:flex;flex-wrap:wrap;gap:8px;padding:12px 18px}
+#tracks label{margin:0;padding:6px 12px;min-width:0;flex:1 1 270px;background:transparent}
+#tracks select{font:inherit;background:transparent;color:inherit;min-width:0;flex:1;border:0;padding:6px}
+#tracks option{color:CanvasText;background:Canvas}
+#tracks p:not(:empty){flex-basis:100%;font-size:14px}
