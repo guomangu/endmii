@@ -1,4 +1,5 @@
 import {open,VaultError} from './engine.js'
+import {exportBackup,restoreBackup,verifyBackup,BackupError} from './backup.js'
 import {prefillProfile} from './profiles.js'
 import {preview, download, closeViewer} from './viewer.js'
 
@@ -39,6 +40,7 @@ function progress(message='') { $('status').textContent = message }
 function error(message='') { $('error').textContent = message }
 function working(value) {
   busy = value
+  for(const id of ['verify-form','restore-form','backup-form']) $(id).inert=value
   $('login').inert = $('simple-access').inert = $('back').inert = value
   document.querySelector('.workspace').inert = $('sections').inert = value
   $('account-profiles').inert=$('settings').inert=$('playlists').inert=value
@@ -47,6 +49,7 @@ function working(value) {
   $('drive').setAttribute('aria-busy',String(value))
 }
 function wipe() {
+  clearBackupForms()
   if($('quick')) $('quick').reset()
   if($('remember')) $('remember').checked=false
   for(const id of ['url','region','username','accessKey','secretKey','password','recovery-key']) $(id).value=''
@@ -200,6 +203,11 @@ function renderProfiles(){
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
 function clearDrive(){
+  clearBackupForms()
+  $('backup-controls').open=$('verify-controls').open=false
+  $('backup-result').textContent=$('verify-result').textContent=''
+  for(const url of backupUrls) URL.revokeObjectURL(url)
+  backupUrls.clear()
   clearProfiles()
   selectedTags.clear()
   $('tag-options').replaceChildren()
@@ -270,22 +278,41 @@ $('back').onclick=()=>{error();wipe();activate(current)}
 $('add').onclick=()=>{error();progress();showLogin()}
 $('account').onchange=()=>{if(!busy){error();progress();activate(accounts.get($('account').value).session)}}
 
-async function run(action,success=''){
-  if(!current || busy) return
+async function run(action,success='',backupMode=''){
+  const offline=backupMode==='verify'
+  if((!current && !offline) || busy) return
+  const result=backupMode ? $(offline?'verify-result':'backup-result') : null
   const ticket=++generation
   working(true)
   error()
   progress('Opération en cours…')
   try {
-    await action(current,message=>{if(ticket===generation) progress(message)})
-    if(ticket===generation) progress(success)
+    const report=message=>{
+      if(ticket!==generation){
+        if(result) throw new DOMException('Interrompu','AbortError')
+        return
+      }
+      progress(message)
+      if(result) result.textContent=message
+    }
+    const completed=await action(offline?null:current,report)
+    if(ticket===generation) report(result?completed:success)
   } catch (reason) {
     if(ticket===generation) {
       progress()
-      error(reason instanceof VaultError ? reason.message : 'Opération impossible. Vérifiez les droits et la connexion, puis actualisez avant de réessayer.')
+      if(result){
+        result.textContent=reason instanceof BackupError ? reason.message : 'Opération impossible. Vérifiez la sauvegarde et le mot de passe.'
+        error(result.textContent)
+      } else error(reason instanceof VaultError ? reason.message : 'Opération impossible. Vérifiez les droits et la connexion, puis actualisez avant de réessayer.')
     }
   } finally {
-    if(ticket===generation){ working(false); renderProfiles(); render() }
+    if(ticket===generation){
+      working(false)
+      if(!offline){
+        renderProfiles()
+        render()
+      }
+    }
   }
 }
 function navigate(next=sections[0],id='',list=''){
@@ -591,3 +618,75 @@ synchronize(()=>!$('settings').open && available(),()=>{
   renderProfiles()
   render()
 },message=>$('sync-status').textContent=message)
+
+const backupUrls=new Set()
+for(const panel of document.querySelectorAll('.backup-panel')){
+  panel.ontoggle=()=>{
+    if(!panel.open) for(const form of panel.querySelectorAll('form')) form.reset()
+  }
+}
+function clearBackupForms(){
+  for(const mode of ['backup','restore','verify']) $(mode+'-form').reset()
+}
+function saveBackup(blob){
+  const link=document.createElement('a')
+  link.download='GUUU-'+new Date().toISOString().slice(0,10)+'.guuu'
+  const url=URL.createObjectURL(blob)
+  backupUrls.add(url)
+  link.href=url
+  document.body.append(link)
+  try { link.click() }
+  finally {
+    link.remove()
+    setTimeout(()=>{
+      if(backupUrls.delete(url)) URL.revokeObjectURL(url)
+    },60000)
+  }
+}
+for(const mode of ['backup','restore','verify']){
+  const form=$(mode+'-form')
+  const result=$(mode==='verify'?'verify-result':'backup-result')
+  form.oninput=()=>{result.textContent=''}
+  form.onsubmit=event=>{
+    event.preventDefault()
+    if(busy) return
+    const password=$(mode+'-password').value
+    const matches=mode!=='backup' || password===$('backup-confirm').value
+    const file=$(mode+'-file')?.files[0]
+    clearBackupForms()
+    error()
+    progress()
+    if([...password].length<12) {
+      result.textContent='Le mot de passe de sauvegarde doit contenir au moins 12 caractères.'
+      return
+    }
+    if(!matches) {
+      result.textContent='Les mots de passe diffèrent. Saisissez-les à nouveau.'
+      return
+    }
+    if(mode!=='backup' && !file) {
+      result.textContent='Choisissez un fichier de sauvegarde .guuu.'
+      return
+    }
+    result.textContent='Préparation…'
+    void run(async (session,report)=>{
+      if(mode==='backup'){
+        const blob=await exportBackup(session,password,report)
+        report('Préparation du téléchargement…')
+        saveBackup(blob)
+        return 'Téléchargement demandé. Vérifiez que le fichier .guuu a été enregistré.'
+      }
+      if(mode==='verify'){
+        const {count,size:bytes}=await verifyBackup(file,password,report)
+        return 'Sauvegarde vérifiée · '+count+' élément'+(count===1?'':'s')+' · '+size(bytes)
+      }
+      if(session.entries.length) throw new BackupError('Restauration refusée. Ouvrez un compte neuf et vide.')
+      report('Vérification avant restauration…')
+      await restoreBackup(session,file,password,report)
+      report('Actualisation…')
+      applyPreferences()
+      navigate()
+      return 'Restauration terminée.'
+    },'',mode)
+  }
+}
