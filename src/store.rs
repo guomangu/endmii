@@ -1,4 +1,4 @@
-//! Stockage local opaque. Le protocole appelant valide signatures et continuité.
+//! Stockage opaque SQLite ou S3. Le protocole appelant valide signatures et continuité.
 use anyhow::{Result, ensure};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
@@ -8,7 +8,13 @@ const HEAD_MAX: usize = 4096;
 const CATALOG_MAX: usize = 2 * 1024 * 1024;
 type Hash = [u8; 32];
 
-pub struct Store(Connection);
+const AGE_PREFIX: &[u8] = b"age-encryption.org/v1\n";
+const DEPOSIT_MAX: usize = 76 * 1024;
+enum Backend {
+    Local(Connection),
+    Remote(Box<crate::s3::S3Store>),
+}
+pub struct Store(Backend);
 
 fn tip(db: &Connection, space: &str) -> Result<Option<Hash>> {
     Ok(db
@@ -44,17 +50,65 @@ impl Store {
             CREATE TABLE IF NOT EXISTS tips(space TEXT PRIMARY KEY NOT NULL, hash BLOB NOT NULL);
         ",
         )?;
-        Ok(Self(db))
+        Ok(Self(Backend::Local(db)))
+    }
+
+    pub fn s3(config: crate::settings::Config, space: &str) -> Result<Self> {
+        Ok(Self(Backend::Remote(Box::new(crate::s3::S3Store::new(
+            config, space,
+        )?))))
     }
 
     pub fn tip(&self, space: &str) -> Result<Option<Hash>> {
-        tip(&self.0, space)
+        match &self.0 {
+            Backend::Local(db) => tip(db, space),
+            Backend::Remote(remote) => remote.tip(space),
+        }
     }
+
     pub fn history(&self, hash: Hash) -> Result<Vec<u8>> {
-        read_object(&self.0, hash, "head", HEAD_MAX)
+        match &self.0 {
+            Backend::Local(db) => read_object(db, hash, "head", HEAD_MAX),
+            Backend::Remote(remote) => remote.history(hash),
+        }
     }
+
     pub fn catalog(&self, hash: Hash) -> Result<Vec<u8>> {
-        read_object(&self.0, hash, "catalog", CATALOG_MAX)
+        match &self.0 {
+            Backend::Local(db) => read_object(db, hash, "catalog", CATALOG_MAX),
+            Backend::Remote(remote) => remote.catalog(hash),
+        }
+    }
+
+    pub fn put_deposit(&self, bytes: &[u8]) -> Result<Hash> {
+        ensure!(
+            bytes.starts_with(AGE_PREFIX) && bytes.len() > AGE_PREFIX.len(),
+            "Dépôt age binaire requis"
+        );
+        ensure!(
+            (1..=DEPOSIT_MAX).contains(&bytes.len()),
+            "Dépôt hors limites"
+        );
+        match &self.0 {
+            Backend::Local(db) => {
+                let hash = Hash::from(Sha256::digest(bytes));
+                db.execute(
+                    "INSERT INTO objects(hash,kind,data) VALUES(?1,'deposit',?2)
+                     ON CONFLICT(hash,kind) DO NOTHING",
+                    params![hash, bytes],
+                )?;
+                ensure!(self.deposit(hash)? == bytes, "Dépôt incohérent");
+                Ok(hash)
+            }
+            Backend::Remote(remote) => remote.put_deposit(bytes),
+        }
+    }
+
+    pub fn deposit(&self, hash: Hash) -> Result<Vec<u8>> {
+        match &self.0 {
+            Backend::Local(db) => read_object(db, hash, "deposit", DEPOSIT_MAX),
+            Backend::Remote(remote) => remote.deposit(hash),
+        }
     }
 
     pub(crate) fn commit(
@@ -70,53 +124,68 @@ impl Store {
                 && (1..=CATALOG_MAX).contains(&catalog.len()),
             "publication hors limites"
         );
+        let db = match &mut self.0 {
+            Backend::Remote(remote) => return remote.commit(space, expected, head, catalog),
+            Backend::Local(db) => db,
+        };
         let hash: Hash = Sha256::digest(head).into();
         let digest: Hash = Sha256::digest(catalog).into();
-        let tx = self
-            .0
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        // Une réponse perdue peut être rejouée même après une publication plus récente.
-        let prior: Option<bool> = tx
-            .query_row(
-                "SELECT space=?2 AND previous IS ?3 AND catalog=?4
-                 FROM publications WHERE hash=?1",
-                params![hash, space, expected, digest],
-                |r| r.get(0),
-            )
-            .optional()?;
-        if let Some(matches) = prior {
-            ensure!(matches, "rejeu incohérent");
-        } else {
-            ensure!(tip(&tx, space)? == expected, "conflit de publication");
-            tx.execute(
-                "INSERT INTO publications(hash,space,previous,catalog) VALUES(?1,?2,?3,?4)",
-                params![hash, space, expected, digest],
-            )?;
-        }
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        // Un rejeu n'est confirmé que par la chaîne signée dans Pending.
+        ensure!(tip(&tx, space)? == expected, "conflit de publication");
+        tx.execute(
+            "INSERT INTO publications(hash,space,previous,catalog) VALUES(?1,?2,?3,?4)",
+            params![hash, space, expected, digest],
+        )?;
         for (key, kind, data, max) in [
             (hash, "head", head, HEAD_MAX),
             (digest, "catalog", catalog, CATALOG_MAX),
         ] {
-            if prior.is_none() {
-                tx.execute(
-                    "INSERT INTO objects(hash,kind,data) VALUES(?1,?2,?3)
+            tx.execute(
+                "INSERT INTO objects(hash,kind,data) VALUES(?1,?2,?3)
                      ON CONFLICT(hash,kind) DO NOTHING",
-                    params![key, kind, data],
-                )?;
-            }
+                params![key, kind, data],
+            )?;
             ensure!(
                 read_object(&tx, key, kind, max)? == data,
                 "objet incohérent"
             );
         }
-        if prior.is_none() {
-            tx.execute(
-                "INSERT INTO tips(space,hash) VALUES(?1,?2)
+
+        tx.execute(
+            "INSERT INTO tips(space,hash) VALUES(?1,?2)
                  ON CONFLICT(space) DO UPDATE SET hash=excluded.hash",
-                params![space, hash],
-            )?;
-        }
+            params![space, hash],
+        )?;
         tx.commit()?;
         Ok(hash)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn bounded_immutable_deposit() -> Result<()> {
+        let store = Store::open(Path::new(":memory:"))?;
+        let mut data = vec![42; DEPOSIT_MAX];
+        assert!(store.put_deposit(&data).is_err());
+        data[..AGE_PREFIX.len()].copy_from_slice(AGE_PREFIX);
+        let id = store.put_deposit(&data)?;
+        assert_eq!(store.put_deposit(&data)?, id);
+        assert!(store.deposit(id)? == data);
+        assert!(store.history(id).is_err());
+        assert!(store.catalog(id).is_err());
+        assert!(store.put_deposit(&[]).is_err());
+        let mut oversized = data.clone();
+        oversized.push(1);
+        assert!(store.put_deposit(&oversized).is_err());
+        let Backend::Local(db) = &store.0 else {
+            unreachable!()
+        };
+        db.execute("UPDATE objects SET data = X'00'", [])?;
+        assert!(store.deposit(id).is_err());
+        assert!(store.put_deposit(&data).is_err());
+        Ok(())
     }
 }

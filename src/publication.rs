@@ -109,6 +109,8 @@ pub(crate) fn verify<T: DeserializeOwned + Serialize>(
 }
 
 pub struct Pending {
+    owner: VerifyingKey,
+    sequence: u64,
     space: String,
     previous: Option<Hash>,
     head: Vec<u8>,
@@ -116,7 +118,27 @@ pub struct Pending {
 }
 impl Pending {
     pub fn commit(&self, store: &mut Store) -> Result<Hash> {
-        store.commit(&self.space, self.previous, &self.head, &self.catalog)
+        match store.commit(&self.space, self.previous, &self.head, &self.catalog) {
+            Ok(id) => Ok(id),
+            Err(error) => {
+                // Aucune nouvelle écriture si le résultat de la publication est inconnu.
+                self.confirm(store).map_err(|_| error)
+            }
+        }
+    }
+
+    fn confirm(&self, store: &Store) -> Result<Hash> {
+        let id = hash(&self.head);
+        let tip = store.tip(&self.space)?.context("Espace absent")?;
+        let head = load(store, tip, &self.space, &self.owner)?;
+        let ancestor = walk(store, &self.space, &self.owner, tip, &head, self.sequence)?;
+        ensure!(
+            ancestor == id
+                && store.history(id)? == self.head
+                && store.catalog(hash(&self.catalog))? == self.catalog,
+            "Publication non confirmée"
+        );
+        Ok(id)
     }
 }
 
@@ -188,6 +210,8 @@ pub fn prepare(
         "Publication trop grande"
     );
     Ok(Pending {
+        owner: key,
+        sequence,
         space: space.into(),
         previous,
         head,
@@ -214,23 +238,18 @@ fn load(store: &Store, id: Hash, space: &str, key: &VerifyingKey) -> Result<Head
     Ok(head)
 }
 
-pub fn sync(
+fn walk(
     store: &Store,
     space: &str,
     owner: &VerifyingKey,
-    reader: &Device,
-    trusted: Option<&Snapshot>,
-) -> Result<Snapshot> {
-    if let Some(anchor) = trusted {
-        anchor.check(space, owner)?;
-    }
-    let tip = store.tip(space)?.context("Espace absent")?;
-    let head = load(store, tip, space, owner)?;
+    tip: Hash,
+    head: &Head,
+    stop: u64,
+) -> Result<Hash> {
     let mut id = tip;
     let mut seq = head.revision.sequence;
     let mut epoch = head.revision.epoch;
     let mut previous = head.revision.previous;
-    let stop = trusted.map_or(1, |s| s.sequence);
     ensure!(
         seq >= stop && seq - stop < 4096,
         "Recul ou historique trop long"
@@ -246,6 +265,29 @@ pub fn sync(
         epoch = r.epoch;
         previous = r.previous;
     }
+    Ok(id)
+}
+
+pub fn sync(
+    store: &Store,
+    space: &str,
+    owner: &VerifyingKey,
+    reader: &Device,
+    trusted: Option<&Snapshot>,
+) -> Result<Snapshot> {
+    if let Some(anchor) = trusted {
+        anchor.check(space, owner)?;
+    }
+    let tip = store.tip(space)?.context("Espace absent")?;
+    let head = load(store, tip, space, owner)?;
+    let id = walk(
+        store,
+        space,
+        owner,
+        tip,
+        &head,
+        trusted.map_or(1, |s| s.sequence),
+    )?;
     if let Some(anchor) = trusted {
         ensure!(id == anchor.hash, "Divergence historique");
     }
@@ -279,4 +321,38 @@ pub fn sync(
             body: cat.body,
         },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn orphan_or_missing_catalog_cannot_acknowledge() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("test.db");
+        let mut store = Store::open(&path)?;
+        let device = Device::generate()?;
+        let first = prepare("demo", None, 1, b"one", &device, &[])?;
+        let id = first.commit(&mut store)?;
+        let snapshot = sync(
+            &store,
+            "demo",
+            &device.signing().verifying_key(),
+            &device,
+            None,
+        )?;
+        let next = prepare("demo", Some(&snapshot), 1, b"two", &device, &[])?;
+        next.commit(&mut store)?;
+        assert_eq!(first.commit(&mut store)?, id);
+        let db = rusqlite::Connection::open(path)?;
+        db.execute(
+            "DELETE FROM objects WHERE kind='catalog' AND hash=?1",
+            [hash(&first.catalog)],
+        )?;
+        assert!(first.commit(&mut store).is_err());
+        db.execute("UPDATE tips SET hash=?1", [id])?;
+        assert!(next.commit(&mut store).is_err());
+        assert_eq!(store.tip("demo")?, Some(id));
+        Ok(())
+    }
 }
