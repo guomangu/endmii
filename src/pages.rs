@@ -17,7 +17,30 @@ pub struct Manifest {
     hashes: Arc<Vec<[u8; 32]>>,
 }
 
+impl serde::Serialize for Manifest {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        (self.len, self.hashes.as_slice()).serialize(serializer)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Manifest {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let (len, hashes) = <(u64, Vec<[u8; 32]>)>::deserialize(deserializer)?;
+        if len.div_ceil(PAGE) != hashes.len() as u64 {
+            return Err(serde::de::Error::custom("Nombre de pages incohérent"));
+        }
+        Ok(Self {
+            len,
+            hashes: Arc::new(hashes),
+        })
+    }
+}
+
 impl Manifest {
+    pub(crate) fn length(&self) -> u64 {
+        self.len
+    }
+
     /// Consomme le flux à partir de sa position courante.
     pub fn scan(source: &mut impl Read) -> io::Result<Self> {
         let mut buf = vec![0; PAGE_SIZE];
