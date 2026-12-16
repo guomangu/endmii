@@ -247,6 +247,8 @@ async function importSelection(entry?:Entry){
 }
 const webUrl=ref('')
 const webConsent=ref(false)
+const remoteConsent=ref(false)
+const distant=computed(()=>webUrl.value.startsWith('https://guuu.fr/'))
 let themeChanged=false
 let webTimer:number|undefined
 let webCheck:number|undefined
@@ -266,11 +268,11 @@ async function checkWeb(link:string){
 function forgetWeb(){
   clearTimeout(webTimer)
   clearTimeout(webCheck)
-  webConsent.value=false
+  remoteConsent.value=webConsent.value=false
   webUrl.value=''
 }
-async function toggleWeb(){
-  if(!desktop || locked.value || busy.value || (!webUrl.value && !webConsent.value)) return
+async function toggleWeb(requestRemote=false){
+  if(!desktop || locked.value || busy.value || (!webUrl.value && !(requestRemote?remoteConsent.value:webConsent.value))) return
   const stop=!!webUrl.value
   busy.value=true
   error.value=''
@@ -279,16 +281,18 @@ async function toggleWeb(){
       await invoke('stop_web')
       forgetWeb()
     }else{
-      const link=await invoke<string>('start_web')
-      if(!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/#[a-f0-9]{64}$/.test(link) || new URL(link).href!==link){
+      const link=await invoke<string>(requestRemote?'start_remote':'start_web')
+      const valid=requestRemote ? /^https:\/\/guuu\.fr\/#[a-f0-9]{64}$/.test(link)
+        : /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/#[a-f0-9]{64}$/.test(link)
+      if(!valid || new URL(link).href!==link){
         await invoke('stop_web')
         throw new Error()
       }
+      remoteConsent.value=webConsent.value=false
       webUrl.value=link
       webCheck=window.setTimeout(()=>checkWeb(link),5000)
       webTimer=window.setTimeout(()=>{
-        forgetWeb()
-        if(!busy.value && !document.querySelector('dialog[open]')) void run('list')
+        if(webUrl.value===link && !busy.value) void toggleWeb()
       },10800000)
     }
   }catch{
@@ -702,14 +706,20 @@ function playbackFailed(event:Event){
 </header>
 <div v-if="desktop && !locked" class="companion">
   <template v-if="webUrl">
-    <label for="web-url">Accès complet · 3 h maximum</label>
-    <input id="web-url" readonly autocomplete="off" spellcheck="false" :value="webUrl" @click="($event.target as HTMLInputElement).select()">
-    <button id="web-stop" class="outline" :disabled="busy" @click="toggleWeb">Arrêter le web</button>
-    <small>Collez ce lien privé dans un navigateur fiable sur cet ordinateur. Ne le partagez pas.</small>
+    <label :for="distant?'remote-url':'web-url'">{{distant?'Accès distant · guuu.fr':'Accès complet'}} · 3 h maximum</label>
+    <input :id="distant?'remote-url':'web-url'" readonly autocomplete="off" spellcheck="false" :value="webUrl" @click="($event.target as HTMLInputElement).select()">
+    <button :id="distant?'remote-stop':'web-stop'" class="outline" :disabled="busy" @click="toggleWeb()">{{distant?'Arrêter l’accès distant':'Arrêter le web'}}</button>
+    <small>{{distant?'Ouvrez ce lien privé uniquement sur un appareil fiable.':'Collez ce lien privé dans un navigateur fiable sur cet ordinateur.'}} Ne le partagez pas.</small>
   </template>
   <template v-else>
-    <label class="web-consent"><input id="web-consent" type="checkbox" v-model="webConsent" :disabled="busy">J’autorise un accès total au coffre, y compris les exports en clair, depuis ce navigateur pendant 3 h maximum.</label>
-    <button id="web-start" class="soft" :disabled="busy || !webConsent" @click="toggleWeb"><Globe/>Activer le web</button>
+    <label class="web-consent"><input id="web-consent" type="checkbox" v-model="webConsent" @change="remoteConsent=false" :disabled="busy">J’autorise un accès total au coffre, y compris les exports en clair, depuis ce navigateur pendant 3 h maximum.</label>
+    <button id="web-start" class="soft" :disabled="busy || !webConsent" @click="toggleWeb()"><Globe/>Activer le web</button>
+  </template>
+</div>
+<div v-if="desktop && !locked && !webUrl" class="companion">
+  <template v-if="!webUrl">
+    <label class="web-consent"><input id="remote-consent" type="checkbox" v-model="remoteConsent" @change="webConsent=false" :disabled="busy">J’autorise un accès distant complet via https://guuu.fr pendant 3 h maximum. Le service peut voir le contenu en clair. Toute personne ayant le lien peut consulter et exporter les fichiers.</label>
+    <button id="remote-start" class="soft" :disabled="busy || !remoteConsent" @click="toggleWeb(true)"><Globe/>Activer l’accès distant</button>
   </template>
 </div>
 <div v-if="desktop && !locked" class="companion">
