@@ -5,9 +5,12 @@ mod companion;
 mod destinations;
 mod drive;
 mod export;
+mod metadata;
 mod pdf;
 mod picker;
+mod probe;
 mod protocol;
+mod providers;
 mod recovery;
 mod settings;
 
@@ -71,6 +74,11 @@ async fn lock(app: tauri::AppHandle) -> Reply<()> {
         let state = app.state::<Session>();
         let mut session = state.lock().map_err(|_| FAILURE)?;
         *session = None;
+        app.state::<metadata::Metadata>()
+            .lock()
+            .map_err(|_| FAILURE)?
+            .clear();
+        providers::clear();
         settings::clear();
         Ok(())
     })
@@ -508,10 +516,14 @@ fn main() {
     }
     tauri::Builder::default()
         .manage(Session::default())
+        .manage(metadata::Metadata::default())
         .manage(Playback::default())
         .manage(cast::Casting::default())
         .manage(Companion::default())
         .invoke_handler(tauri::generate_handler![
+            metadata::probe_metadata,
+            metadata::search_metadata,
+            metadata::attach_metadata,
             cast::cast_discover,
             cast::cast_start,
             cast::cast_control,

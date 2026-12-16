@@ -193,7 +193,15 @@ impl Bridge {
     }
 
     fn listen(source: Source, mime: &'static str, total: u64) -> io::Result<(Self, String)> {
-        Self::bind(source, mime, total, Ipv4Addr::LOCALHOST, None, false)
+        Self::bind(
+            source,
+            mime,
+            total,
+            Ipv4Addr::LOCALHOST,
+            None,
+            false,
+            Duration::ZERO,
+        )
     }
 
     pub fn cast(
@@ -202,6 +210,7 @@ impl Bridge {
         page: u32,
         receiver: Ipv4Addr,
         google_cast: bool,
+        limit: Duration,
     ) -> Reply<(Self, String, String)> {
         let local = route(receiver).map_err(|_| "Récepteur hors réseau privé")?;
         let guard = session.lock().map_err(|_| FAILURE)?;
@@ -257,8 +266,16 @@ impl Bridge {
             let size = bytes.len() as u64;
             (Source::Rendered(zeroize::Zeroizing::new(bytes)), mime, size)
         };
-        let (bridge, url) = Self::bind(source, mime, size, local, Some(receiver), google_cast)
-            .map_err(|_| FAILURE)?;
+        let (bridge, url) = Self::bind(
+            source,
+            mime,
+            size,
+            local,
+            Some(receiver),
+            google_cast,
+            limit,
+        )
+        .map_err(|_| FAILURE)?;
         Ok((bridge, url, mime.into()))
     }
 
@@ -269,6 +286,7 @@ impl Bridge {
         local: Ipv4Addr,
         receiver: Option<Ipv4Addr>,
         google_cast: bool,
+        limit: Duration,
     ) -> io::Result<(Self, String)> {
         let listener = Arc::new(TcpListener::bind((local, 0))?);
         listener.set_nonblocking(true)?;
@@ -286,7 +304,7 @@ impl Bridge {
             stopped: AtomicBool::new(false),
             receiver,
             google_cast,
-            expires: receiver.map(|_| Instant::now() + Duration::from_secs(1800)),
+            expires: receiver.map(|_| Instant::now() + limit),
         });
         let mut bridge = Self {
             video,
@@ -532,6 +550,7 @@ fn cast_loopback_range_and_origin() -> io::Result<()> {
         Ipv4Addr::LOCALHOST,
         Some(Ipv4Addr::LOCALHOST),
         false,
+        Duration::from_secs(60),
     )?;
     let host = &bridge.video.host;
     let call = |method: &str, extra: &str| -> io::Result<String> {

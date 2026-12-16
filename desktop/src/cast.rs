@@ -14,7 +14,13 @@ use tauri::Manager;
 
 const FAILED: &str =
     "Diffusion impossible. Vérifiez le récepteur, sa compatibilité et le réseau privé.";
-const DURATION: Duration = Duration::from_secs(1800);
+fn duration(minutes: Option<u16>) -> Reply<Duration> {
+    match minutes.unwrap_or(30) {
+        30 => Ok(Duration::from_secs(1800)),
+        180 => Ok(Duration::from_secs(10800)),
+        _ => Err("Durée non autorisée.".into()),
+    }
+}
 const MAX: u64 = 128 * 1024;
 
 #[derive(Clone, Serialize)]
@@ -33,6 +39,7 @@ struct Stream {
     bridge: Bridge,
     target: Value,
     started: Instant,
+    limit: Duration,
 }
 
 #[derive(Default)]
@@ -123,10 +130,11 @@ impl Cast {
             bridge,
             target,
             started,
+            limit,
         }) = self.playing.take()
         {
             drop(bridge);
-            if started.elapsed() < DURATION {
+            if started.elapsed() < limit {
                 send(json!({"action":"stop","device":target,"value":0}))
                     .map_err(|_| "Accès coupé. Arrêt du récepteur non confirmé.")?;
             }
@@ -176,8 +184,10 @@ pub async fn cast_start(
     device: String,
     page: u32,
     consent: bool,
+    minutes: Option<u16>,
 ) -> Reply<()> {
     crate::run(move || {
+        let limit = duration(minutes)?;
         if !consent {
             return Err("Accord explicite requis.".into());
         }
@@ -200,13 +210,20 @@ pub async fn cast_start(
         let address = receiver.address;
         cast.stop()?;
         let started = Instant::now();
-        let (bridge, url, mime) =
-            Bridge::cast(session, &id, page, address, target["protocol"] == "Cast")?;
+        let (bridge, url, mime) = Bridge::cast(
+            session,
+            &id,
+            page,
+            address,
+            target["protocol"] == "Cast",
+            limit,
+        )?;
         send(json!({"action":"start","device":target,"url":url,"mime":mime}))?;
         cast.playing = Some(Stream {
             bridge,
             target,
             started,
+            limit,
         });
         Ok(())
     })
@@ -233,7 +250,7 @@ pub async fn cast_control(app: tauri::AppHandle, action: String, value: f64) -> 
         unlocked(&app.state::<Session>())?;
         let value = control(&action, value)?;
         let stream = cast.playing.as_ref().ok_or("Aucune diffusion active.")?;
-        if stream.started.elapsed() >= DURATION {
+        if stream.started.elapsed() >= stream.limit {
             cast.playing = None;
             return Err("Diffusion expirée.".into());
         }
@@ -244,6 +261,9 @@ pub async fn cast_control(app: tauri::AppHandle, action: String, value: f64) -> 
 
 #[test]
 fn cast_private_receiver_only() {
+    assert_eq!(duration(None).unwrap().as_secs(), 1800);
+    assert_eq!(duration(Some(180)).unwrap().as_secs(), 10800);
+    assert!(duration(Some(181)).is_err());
     let mut info = json!({"name":"Salon","protocol":"DLNA","ip":"192.168.11.5","private":"hidden"});
     let choice = parse(info.clone()).unwrap().public;
     let serialized = serde_json::to_string(&choice).unwrap();

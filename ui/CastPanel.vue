@@ -14,6 +14,7 @@ const receivers=ref<Device[]>([])
 const file=ref('')
 const device=ref('')
 const page=ref(1)
+const minutes=ref(30)
 const consent=ref(false)
 const sending=ref(false)
 const working=ref(false)
@@ -49,6 +50,7 @@ function clear(){
   receivers.value=[]
   position.value=volume.value=undefined
   page.value=1
+  minutes.value=30
 }
 onBeforeUnmount(clear)
 defineExpose({clear})
@@ -69,13 +71,13 @@ async function request(action:'discover'|'start'|Command,value=0){
       if(!found.length) status.value='Aucun récepteur compatible trouvé sur le réseau local.'
     }else if(action==='start'){
       if(!ready.value || sending.value) return
-      await invoke('cast_start',{id:file.value,device:device.value,page:selected.value?.document?page.value:0,consent:true})
+      await invoke('cast_start',{id:file.value,device:device.value,page:selected.value?.document?page.value:0,consent:true,minutes:minutes.value})
       if(session!==ticket) return
       sending.value=true
       timer=window.setTimeout(()=>{
         clear()
         status.value='Durée maximale atteinte. La session a expiré.'
-      },30*60*1000)
+      },minutes.value*60*1000)
     }else{
       if(!sending.value || !Number.isFinite(value) || value<0 || (action==='volume' && value>100)) return
       await invoke('cast_control',{action,value})
@@ -95,7 +97,7 @@ async function request(action:'discover'|'start'|Command,value=0){
 
 <template>
   <button id="cast-open" :class="{active:sending}" :disabled="blocked" :title="sending?'Diffusion active':'Diffuser'" :aria-label="sending?'Diffusion active':'Diffuser'" @click="dialog?.showModal()"><Cast/></button>
-  <dialog id="cast-dialog" ref="dialog" class="settings" aria-labelledby="cast-title" @close="consent=false">
+  <dialog id="cast-dialog" ref="dialog" class="settings" aria-labelledby="cast-title" @close="consent=false;if(!sending && !working) minutes=30">
     <div class="heading"><h3 id="cast-title">Diffusion locale</h3><button id="cast-close" aria-label="Fermer" @click="dialog?.close()"><X/></button></div>
     <p v-if="!native" class="notice">Aperçu web · La recherche et la diffusion nécessitent le bureau déverrouillé.</p>
     <fieldset :disabled="!native || working || blocked">
@@ -116,8 +118,13 @@ async function request(action:'discover'|'start'|Command,value=0){
           <option v-for="d in receivers" :key="d.id" :value="d.id">{{d.name}} · {{d.protocol}}</option>
         </select>
         <p>Utilisez un réseau de confiance. Vérifiez le nom du récepteur avant d’envoyer le contenu.</p>
+        <label for="cast-duration">Durée maximale</label>
+        <select id="cast-duration" v-model.number="minutes" @change="consent=false">
+          <option :value="30">30 minutes</option>
+          <option :value="180">3 heures</option>
+        </select>
         <label class="cast-check"><input id="cast-consent" type="checkbox" v-model="consent" :disabled="!receiver || !selected">
-          <span>J’autorise la diffusion en clair de <b>{{selected?.label || 'ce fichier'}}</b> sur le réseau local vers l’adresse IP de <b>{{receiver ? receiver.name+' · '+receiver.protocol : 'l’appareil sélectionné'}}</b> pendant 30 minutes maximum.</span>
+          <span>J’autorise la diffusion en clair de <b>{{selected?.label || 'ce fichier'}}</b> sur le réseau local vers l’adresse IP de <b>{{receiver ? receiver.name+' · '+receiver.protocol : 'l’appareil sélectionné'}}</b> pendant {{minutes===180?'3 heures':'30 minutes'}} maximum.</span>
         </label>
         <button id="cast-start" class="primary" :disabled="!ready" @click="request('start')"><Cast/>Diffuser</button>
       </template>
