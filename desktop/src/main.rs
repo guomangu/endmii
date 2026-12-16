@@ -72,8 +72,9 @@ async fn unlock(app: tauri::AppHandle) -> Reply<Vec<EntryView>> {
 async fn lock(app: tauri::AppHandle) -> Reply<()> {
     run(move || {
         let web = app.state::<web_session::Full>();
-        let _gate = web.gate.lock().map_err(|_| FAILURE)?;
         web.revoke();
+        let _gate = web.gate.lock().map_err(|_| FAILURE)?;
+        web.finish(&app);
         let playback = app.state::<Playback>();
         let mut current = playback.lock().map_err(|_| FAILURE)?;
         *current = None;

@@ -16,6 +16,8 @@ Le sélecteur GTK accepte des fichiers et des dossiers dans une même sélection
 
 **Gardez une sauvegarde indépendante.** Un bucket seul ne permet pas de retrouver vos fichiers. L’index local contient les références et les empreintes des copies. Le bureau permet aussi de [partager des textes et des fichiers](#partager-des-textes-et-des-fichiers) dans un espace S3 distinct de la bibliothèque de fichiers. Réservez ce prototype aux données de test jusqu’à l’audit indépendant.
 
+**Pour utiliser GUUU dans le navigateur sur ce poste**, déverrouillez le bureau, cochez l’autorisation puis choisissez **Activer le web**. Le [lien privé](desktop/README.md#interface-web-complète) donne accès au coffre et aux exports en clair pendant trois heures au maximum. Ne le partagez pas. Terminez par **Quitter** dans le navigateur ou **Arrêter le web** sur le bureau.
+
 **Pour consulter les copies S3 dans un navigateur**, activez le [compagnon local](desktop/README.md#compagnon-navigateur) dans le bureau déverrouillé. Le lien donne accès en lecture seule pendant dix minutes. Le [site de téléchargement et sa procédure de signature](web/README.md) sont indépendants du compagnon.
 
 ## Construire le client Linux

@@ -1,5 +1,7 @@
 # Distribution Linux et compagnon
 
+L’[interface web complète](../ui/README.md#interface-web-complète) utilise le même build Vue que le bureau. Elle ne fait pas partie du site de distribution.
+
 Le site public V1 tient dans `index.html` et `style.css`. Le [compagnon](companion/README.md) est une application séparée, embarquée dans le bureau. Aucun fichier du compagnon ne rejoint le site public.
 
 ## Produire le site localement

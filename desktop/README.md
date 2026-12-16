@@ -6,6 +6,12 @@ Compiler d’abord l’interface dans `../ui`. Avec les dépendances natives GTK
 
 La [copie S3 et la lecture distante](src/README.md#copie-et-lecture-s3) dépendent du coffre et de l’index locaux. Conserver ces deux éléments pour rouvrir les objets. Les copies persistent sur le bucket après fermeture. Les tests unitaires ne nécessitent aucun accès S3.
 
+## Interface web complète
+
+Après déverrouillage, accepter l’accès complet et activer le web. Coller le lien dans un navigateur de confiance sur ce poste puis effacer le presse-papiers. Les sélecteurs de fichiers et la saisie des clés S3 s’ouvrent dans des fenêtres natives sur le poste. La session ne peut ni déverrouiller le coffre ni générer d’autres liens. Le compagnon en lecture seule reste indépendant.
+
+Utiliser **Quitter** ou **Arrêter le web**. Fermer l’onglet seul laisse le lien valide jusqu’à révocation, verrouillage ou expiration après trois heures. Le navigateur vérifie la session toutes les quinze secondes. Une opération déjà engagée peut se terminer, y compris si un dialogue attend une réponse. La révocation interdit les nouvelles lectures sans effacer les octets déjà reçus ou exportés.
+
 ## Compagnon navigateur
 
 Après déverrouillage, activer le [compagnon](../web/companion/README.md) et ouvrir le lien temporaire dans un navigateur de confiance sur le même poste. Toute personne disposant du lien sur cette machine peut lire les copies S3 pendant dix minutes. Ne pas le transmettre ni le synchroniser. Arrêter le compagnon ou verrouiller le coffre coupe les futures lectures. Ces actions ne peuvent pas effacer les données déjà reçues par le navigateur.

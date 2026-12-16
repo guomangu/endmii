@@ -73,6 +73,12 @@ Après synchronisation ou mutation, le bureau remplace l’index et synchronise 
 
 `open_shared` utilise le pont de `bridge.rs` pour tous les médias audio et vidéo, y compris les petits fichiers. Le lecteur authentifié commence après le préfixe de 64 octets. `close_video` et le verrouillage ferment le pont. `preview_shared` lit exactement la taille attendue et vérifie la fin de flux avant de rendre le texte UTF-8 ou l’image (page zéro), ou une page PDF rasterisée (page positive). Tester les refus locaux avec `cargo test --locked shared_formats_and_eof`.
 
+## Interface web complète
+
+Construire d’abord `ui/dist` avec `npm run build` dans `ui`. Le script `desktop/build.rs` embarque cette même interface Vue. `web.rs` écoute sur 127.0.0.1 et un port éphémère pendant trois heures au maximum. Les POST JSON vers `/api/<commande>` exigent Host et Origin exacts et un jeton Bearer de 256 bits transmis initialement en fragment. Limite de 1 Mio par requête, CSP, no-store et aucun accès CORS. `dispatch.rs` valide les arguments et limite les commandes par liste explicite.
+
+`web_session.rs` sérialise les commandes privilégiées et révoque la session sans attendre la jonction des threads HTTP. `bridge.rs` associe un ticket opaque au lecteur de même origine. Tester avec `cargo test --locked web`, puis contrôler le refus des anciens liens et des plages de lecture après arrêt et verrouillage.
+
 ## Compagnon de lecture
 
 `companion.rs` sert les trois ressources intégrées de `web/companion` sur un port éphémère de la boucle locale. `start_companion` remplace toute session précédente. Le secret dans le fragment autorise la liste des fichiers copiés et les aperçus S3 pendant dix minutes. Le ticket de lecture désigne un seul média et remplace le précédent. Le lecteur partage avec le pont natif le contrôle des plages et les lectures S3 vérifiées. La seule écriture autorisée concerne le [thème du compagnon](../../web/companion/README.md). Aucun chemin local ni identifiant fournisseur n’est exposé.
@@ -111,6 +117,6 @@ Le pont accepte les noms d’en-tête DLNA pointés et annonce les plages d’oc
 
 ## Sélection de pistes
 
-`tracks.rs` valide les indices FFprobe et remet à FFmpeg des descripteurs anonymes limités à 256 Mio par entrée et sortie. Un seul remux intégral peut s’exécuter à la fois. `subtitles.rs` transforme les entrées UTF-8 en WebVTT passif. `window.rs` fournit à FFmpeg une liste ffconcat construite en mémoire avec l’adresse interne du pont authentifié. Le pont lit le fichier déchiffré par plages et conserve le contrôle de l’intégrité S3. Le protocole est limité à fd, HTTP et TCP pour les fenêtres et à fd pour les fichiers complets. La liste ne provient jamais du média. Le processus s’arrête après 60 secondes. Les fenêtres sont limitées à 4 Mio pour l’audio et 2 Mio pour les sous-titres.
+`tracks.rs` valide les indices FFprobe et remet à FFmpeg des descripteurs anonymes limités à 256 Mio par entrée et sortie. Un seul remux intégral peut s’exécuter à la fois. `subtitles.rs` transforme les entrées UTF-8 en WebVTT passif. `window.rs` fournit à FFmpeg une liste ffconcat construite en mémoire avec l’adresse interne du pont authentifié. Le pont lit le fichier déchiffré par plages et conserve le contrôle de l’intégrité S3. Le protocole est limité à fd, HTTP et TCP pour les fenêtres et à fd pour les fichiers complets. La liste ne provient jamais du média. Le processus s’arrête après 60 secondes. Pour couvrir les sous-titres déjà actifs, chaque fenêtre de 120 secondes reprend jusqu’à 30 secondes avant la position demandée et extrait 150 secondes. Un sous-titre commencé plus tôt peut manquer. La fenêtre audio conserve son point de départ. Les fenêtres sont limitées à 4 Mio pour l’audio et 2 Mio pour les sous-titres.
 
 Tester avec `cargo test --locked tracks`, `cargo test --locked subtitles` et `cargo test --locked window_over_authenticated_ranges`. Le dernier essai extrait trois secondes d’un WAV synthétique à partir d’un pont temporaire de boucle locale. Ces essais n’exigent aucun bucket.

@@ -35,7 +35,7 @@ impl Full {
             player.close()
         }
     }
-    fn finish(&self, app: &tauri::AppHandle) {
+    pub fn finish(&self, app: &tauri::AppHandle) {
         self.revoke();
         if self.casting.swap(false, Ordering::AcqRel) {
             cast::clear(&app.state::<cast::Casting>());
@@ -73,6 +73,7 @@ pub async fn start_web(app: tauri::AppHandle) -> Reply<String> {
 pub async fn stop_web(app: tauri::AppHandle) -> Reply<()> {
     crate::run(move || {
         let full = app.state::<Full>();
+        full.revoke();
         let _gate = full.gate.lock().map_err(|_| FAILURE)?;
         full.finish(&app);
         Ok(())
