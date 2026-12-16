@@ -102,3 +102,9 @@ Le pont accepte les noms d’en-tête DLNA pointés et annonce les plages d’oc
 `drive.rs` tente cette extraction à l’import audio et vidéo sans bloquer la conservation du fichier en cas d’échec. La relance manuelle utilise exclusivement S3 pour les fichiers copiés. Les métadonnées par fournisseur restent dans l’index chiffré, rattachées à l’identifiant du fichier et visibles via la vue publique des entrées. Tester avec `cargo test --locked keep_all_tracks` et `cargo test --locked encrypted_metadata`.
 
 `providers.rs` limite les recherches aux six origines prévues par HTTPS, sans proxy ni redirection. Délai de connexion de 8 s, délai global de 16 s et réponse limitée à 1 Mio. Les clés répétées d’un enregistrement deviennent des listes. Les champs inconnus, les tableaux et la provenance sont conservés. `metadata.rs` associe des jetons opaques aux seuls résultats de la dernière requête. Le choix manuel transmet le jeton et l’identifiant du fichier, sans accepter de fiche construite dans Vue. Les groupes distincts utilisent des suffixes numérotés. Tester hors ligne avec `cargo test --locked providers`, `cargo test --locked candidate_binding` et `cargo test --locked encrypted_metadata`.
+
+## Sous-titres
+
+`Drive::track_reader` ouvre la copie S3 pour toute entrée copiée. Le compagnon exige une copie distante. Le curseur initial suit les 64 octets du préfixe authentifié. Les positions absolues incluent ce préfixe.
+
+`subtitles.rs` accepte les fichiers SRT et WebVTT UTF-8 du coffre, y compris avec BOM et fins de ligne CRLF. Le normaliseur reconstruit uniquement les horaires et le texte des répliques, sans balises, réglages de placement, styles ni ressources externes. Il refuse les horaires incohérents, les fichiers sans réplique et les entrées ou sorties de plus de 2 Mio. Depuis `desktop/`, lancer `cargo test --locked subtitles::tests` et `cargo test --locked encrypted_roundtrip`.

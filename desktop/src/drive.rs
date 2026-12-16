@@ -105,6 +105,9 @@ impl EntryView {
     }
 }
 
+pub trait ReadSeek: Read + Seek + Send {}
+impl<T: Read + Seek + Send> ReadSeek for T {}
+
 pub struct Drive {
     receipts: BTreeMap<String, Receipt>,
     checkpoints: BTreeMap<String, Checkpoint>,
@@ -771,14 +774,26 @@ impl Drive {
             crate::shared_format(&entry.name, entry.size).is_some(),
             "Format de dépôt invalide"
         );
-        let reader: Box<dyn Read> = if entry.copied {
+        let (_, reader) = self.track_reader(id, false)?;
+        Ok((entry.clone(), reader))
+    }
+
+    /// Le lecteur est positionné après le préfixe authentifié de 64 octets.
+    pub fn track_reader(&self, id: &str, web: bool) -> Result<(u64, Box<dyn ReadSeek>)> {
+        let entry = self
+            .entries
+            .iter()
+            .find(|e| !e.folder && e.id == id)
+            .context("Fichier absent")?;
+        ensure!(!web || entry.copied, "Copie S3 requise");
+        let reader: Box<dyn ReadSeek> = if entry.copied {
             Box::new(self.remote_reader(id)?)
         } else {
             let path = self.root.join(id);
             ensure!(fs::symlink_metadata(&path)?.is_file(), "Objet invalide");
             Box::new(self.checked_reader(id, File::open(path)?)?)
         };
-        Ok((entry.clone(), reader))
+        Ok((entry.size, reader))
     }
 
     pub fn remote_range(&self, id: &str, start: u64, len: usize) -> Result<Vec<u8>> {
@@ -954,6 +969,13 @@ mod tests {
         drop(drive);
         let reopened = Drive::read_index(&root, File::open(&root)?, Device::decode(&identity)?)?;
         let id = reopened.list()[1].id.clone();
+        assert!(reopened.track_reader(&id, true).is_err());
+        let (size, mut track) = reopened.track_reader(&id, false)?;
+        assert_eq!(size, data.len() as u64);
+        assert_eq!(track.stream_position()?, 64);
+        let mut first = [0; 8];
+        track.read_exact(&mut first)?;
+        assert_eq!(first, data[..8]);
         assert_eq!(reopened.range(&id, 65530, 24)?, data[65530..65554]);
         assert_eq!(reopened.range(&id, 149999, 24)?, data[149999..]);
         assert!(reopened.range("../x", 0, 1).is_err());
