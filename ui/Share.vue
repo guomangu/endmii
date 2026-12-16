@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,ref,onMounted,watch,nextTick} from 'vue'
+import {format,extracted} from './formats'
 import {invoke} from '@tauri-apps/api/core'
 import {Fingerprint,FolderPlus,RefreshCw,FileText,ShieldCheck,Paperclip} from '@lucide/vue'
 
@@ -14,6 +15,16 @@ const props=defineProps<{entries:Local[],blocked:boolean,destinations:{id:string
 const emit=defineEmits<{busy:[value:boolean],media:[id:string,file:Attachment]}>()
 const attachment=ref('')
 const sizeLabel=(size:number)=>size.toLocaleString('fr-FR')+' octets'
+function rejection(file:Local){
+  if(file.size<1) return 'Fichier vide'
+  const type=format(file)?.[1]
+  if(!type || type===extracted) return 'Format non pris en charge'
+  if(type.startsWith('audio/') || type.startsWith('video/')){
+    return file.size>50*1024**3 ? 'Maximum 50 Gio' : ''
+  }
+  const max=type==='text/plain'?2:16
+  return file.size>max*1024**2 ? 'Maximum '+max+' Mio' : ''
+}
 const choices=computed(()=>{
   const byId=new Map(props.entries.map(e=>[e.id,e]))
   return props.entries.filter(e=>!e.folder).map(e=>{
@@ -25,10 +36,10 @@ const choices=computed(()=>{
       seen.add(folder.id)
       folder=byId.get(folder.parent)
     }
-    return {id:e.id,path:names.join(' / '),size:e.size}
+    return {id:e.id,path:names.join(' / '),size:e.size,reason:rejection(e)}
   }).sort((a,b)=>a.path.localeCompare(b.path,'fr'))
 })
-const chosen=computed(()=>choices.value.find(e=>e.id===attachment.value))
+const chosen=computed(()=>choices.value.find(e=>e.id===attachment.value && !e.reason))
 const labels:Record<Role,string>={owner:'Propriétaire',reader:'Lecture',contributor:'Contribution'}
 const state=ref<Reply>()
 const view=ref<View>()
@@ -63,7 +74,7 @@ function reset(){
   role.value='reader'
 }
 async function run(action:Action,fields:Record<string,string>={}){
-  if(waiting.value || props.blocked) return
+  if(waiting.value || props.blocked || (action==='attach' && !chosen.value)) return
   waiting.value=true
   emit('busy',true)
   warning.value=message.value=''
@@ -158,7 +169,7 @@ onMounted(()=>run('list'))
           <label>Fichier du coffre
             <select id="share-file" v-model="attachment" :disabled="!choices.length">
               <option value="" disabled>{{choices.length?'Choisir un fichier':'Importez un fichier dans Mes fichiers'}}</option>
-              <option v-for="entry in choices" :key="entry.id" :value="entry.id">{{entry.path}} · {{sizeLabel(entry.size)}}</option>
+              <option v-for="entry in choices" :key="entry.id" :value="entry.id" :disabled="!!entry.reason">{{entry.reason ? entry.reason+' · ' : ''}}{{entry.path}} · {{sizeLabel(entry.size)}}</option>
             </select>
           </label>
           <p v-if="chosen">{{chosen.path}} · {{sizeLabel(chosen.size)}}</p>
