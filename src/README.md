@@ -31,3 +31,11 @@ Dans `ranged.rs`, `Remote` déplace son curseur sans requête. Chaque lecture no
 - `invitation.rs` signe une invitation publique au format COSE_Sign1 avec Ed25519. La signature lie les empreintes des appareils (clés age PQ et Ed25519), l’origine HTTPS, l’espace, le rôle et la révision. Vérifier les clés du propriétaire et les paramètres attendus par un canal indépendant. L’invitation ne fournit aucun droit physique S3.
 
 Depuis la racine, `bash tests/isolated.sh` lance le test de restauration et la commande `identity-demo` de `main.rs` dans une session D-Bus avec trousseau jetable. Cette démonstration ne valide ni le déverrouillage après redémarrage du poste ni les permissions d’un fournisseur.
+
+## Publication conditionnelle
+
+1. Dans `guuu::publication`, appeler `prepare` avec le dernier `Snapshot` fiable, ou `None` à la création. Le corps opaque est limité à 1 Mio. Le propriétaire signe le catalogue au format COSE_Sign1 avec Ed25519 puis le chiffre avec age PQ pour lui-même et jusqu’à 64 lecteurs supplémentaires. Chaque tête signée lie la révision au catalogue chiffré et à la tête précédente.
+2. Appeler `Pending::commit` sur un `guuu::store::Store`. Dans une transaction SQLite `IMMEDIATE`, le stockage compare la tête courante à l’empreinte attendue avant de la remplacer (CAS). En cas de confirmation perdue, rejouer le même `Pending`, même si une autre révision a suivi. En cas de conflit, resynchroniser et réexaminer les modifications avant de préparer une nouvelle révision.
+3. Appeler `sync` avec la clé publique épinglée du propriétaire et le dernier état fiable. La vérification remonte l’historique signé jusqu’à cette ancre ou à la première révision, avec un écart maximal de 4 095 séquences. Conserver le nouveau `Snapshot` uniquement en cas de succès. Cette ancre reste en mémoire. Sans elle, une chaîne ancienne mais valide peut sembler actuelle.
+
+Depuis la racine, `cargo test --locked --test publication` vérifie la concurrence, le rejeu et les refus. SQLite est compilé avec le projet. Sa transaction locale couvre plusieurs écritures que S3 ne regroupe pas atomiquement.
