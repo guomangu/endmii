@@ -67,3 +67,7 @@ pub fn open_age<R: io::Read + io::Seek>(
 
 pub mod moto;
 pub mod ranged;
+
+pub mod identity;
+pub mod invitation;
+pub mod vault;
