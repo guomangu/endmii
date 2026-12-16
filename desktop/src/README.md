@@ -14,7 +14,9 @@ Depuis `desktop/`, lancer `cargo test --locked encrypted_http_stream` pour contr
 
 ## Copie et lecture S3
 
-`copy_s3` reçoit un identifiant local et renvoie la liste actualisée après copie. La commande garde le verrou de session pendant le transfert. Une copie S3 ne remplace ni l’index chiffré local contenant les reçus ni les clés du coffre. Aucune commande ne supprime la copie distante.
+Après déverrouillage, `s3_destinations` fournit les identifiants opaques et libellés de `destinations.rs`. Définir côté Rust `GUUU_S3_CONFIG` pour un chemin absolu ou `GUUU_S3_CONFIGS` pour plusieurs chemins absolus séparés par `:` sous Linux. Les deux variables sont exclusives. Les doublons de chemin, de bucket ou de libellé sans distinction de casse ni d’espaces répétés sont refusés. Sans libellé, la position détermine le numéro affiché. L’identité de la destination dépend de son hôte, de sa région et de son bucket. Tester avec `cargo test --locked destinations::tests`.
+
+`copy_s3` reçoit un identifiant local et un identifiant de destination obligatoire. La vue IPC expose la destination enregistrée dans le reçu même en l’absence de configuration. Toute lecture distante doit retrouver cette destination exacte. Une copie existante ne peut pas être redirigée. La commande renvoie la liste actualisée après copie. La commande garde le verrou de session pendant le transfert. Une copie S3 ne remplace ni l’index chiffré local contenant les reçus ni les clés du coffre. Aucune commande ne supprime la copie distante.
 
 Avec `remote=true`, `preview_video` et `open_video` exigent une entrée marquée copiée. L’aperçu utilise `remote_range`. Pour le pont, une ouverture crée un seul lecteur distant dont le cache de pages vérifiées reste partagé sous mutex entre les requêtes. Les positions claires excluent les 64 octets du préfixe authentifié. En cas d’échec, aucun repli sur le fichier local. La fermeture attend la fin des lectures en cours puis libère le lecteur et son cache.
 

@@ -1,9 +1,6 @@
 use anyhow::{Context, Result, ensure};
+use guuu::s3::{self, Receipt};
 use guuu::{identity::Device, open_age, vault};
-use guuu::{
-    s3::{self, Receipt},
-    settings::Config,
-};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::{
@@ -38,11 +35,12 @@ struct Index {
     receipts: BTreeMap<String, Receipt>,
 }
 
-fn config() -> Result<Config> {
-    let path =
-        PathBuf::from(std::env::var_os("GUUU_S3_CONFIG").context("Configuration S3 absente")?);
-    ensure!(path.is_absolute(), "Chemin S3 absolu requis");
-    Config::load(&path)
+#[derive(Serialize)]
+pub struct EntryView {
+    #[serde(flatten)]
+    entry: Entry,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    destination: Option<String>,
 }
 
 pub struct Drive {
@@ -317,6 +315,19 @@ impl Drive {
         Ok(())
     }
 
+    pub fn views(&self) -> Vec<EntryView> {
+        self.entries
+            .iter()
+            .map(|entry| EntryView {
+                entry: entry.clone(),
+                destination: self
+                    .receipts
+                    .get(&entry.id)
+                    .map(|r| hex::encode(r.destination())),
+            })
+            .collect()
+    }
+
     pub fn list(&self) -> Vec<Entry> {
         self.entries.clone()
     }
@@ -410,13 +421,18 @@ impl Drive {
         }
     }
 
-    pub fn copy_s3(&mut self, id: &str) -> Result<()> {
+    pub fn copy_s3(&mut self, id: &str, destination: &str) -> Result<()> {
         let i = self
             .entries
             .iter()
             .position(|e| e.id == id && !e.folder)
             .context("Fichier absent")?;
-        if self.receipts.contains_key(id) {
+        let config = crate::destinations::config(destination)?;
+        if let Some(receipt) = self.receipts.get(id) {
+            ensure!(
+                receipt.destination() == s3::destination(&config),
+                "Copie déjà liée à une autre destination"
+            );
             return Ok(());
         }
         let path = self.root.join(id);
@@ -424,7 +440,7 @@ impl Drive {
         let mut file = File::open(path)?;
         self.read_range(id, 0, 0, || Ok(&mut file))?;
         file.rewind()?;
-        let receipt = s3::backup(config()?, &mut file)?;
+        let receipt = s3::backup(config, &mut file)?;
         self.receipts.insert(id.to_owned(), receipt);
         self.entries[i].copied = true;
         if let Err(e) = self.save() {
@@ -451,13 +467,22 @@ impl Drive {
     /// Position initiale 64. Les sauts absolus incluent le préfixe authentifié.
     pub fn remote_reader(&self, id: &str) -> Result<impl Read + Seek + Send + use<>> {
         let receipt = self.receipts.get(id).context("Copie absente")?;
-        self.checked_reader(id, s3::reopen(config()?, receipt)?)
+        self.checked_reader(
+            id,
+            s3::reopen(
+                crate::destinations::config(&hex::encode(receipt.destination()))?,
+                receipt,
+            )?,
+        )
     }
 
     pub fn remote_range(&self, id: &str, start: u64, len: usize) -> Result<Vec<u8>> {
         self.read_range(id, start, len, || {
             let receipt = self.receipts.get(id).context("Copie absente")?;
-            s3::reopen(config()?, receipt)
+            s3::reopen(
+                crate::destinations::config(&hex::encode(receipt.destination()))?,
+                receipt,
+            )
         })
     }
 

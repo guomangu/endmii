@@ -1,11 +1,12 @@
 mod bridge;
 mod cli;
+mod destinations;
 mod drive;
 mod export;
 mod protocol;
 mod recovery;
 
-use drive::{Drive, Entry};
+use drive::{Drive, EntryView};
 use std::{
     path::PathBuf,
     process::Command,
@@ -25,7 +26,7 @@ async fn run<T: Send + 'static>(work: impl FnOnce() -> Reply<T> + Send + 'static
 }
 
 #[tauri::command]
-async fn unlock(app: tauri::AppHandle) -> Reply<Vec<Entry>> {
+async fn unlock(app: tauri::AppHandle) -> Reply<Vec<EntryView>> {
     run(move || {
         let root = app.path().app_local_data_dir().map_err(|_| FAILURE)?;
         let state = app.state::<Session>();
@@ -36,7 +37,7 @@ async fn unlock(app: tauri::AppHandle) -> Reply<Vec<Entry>> {
                     .map_err(|_| "Déverrouillage impossible. Vérifiez le trousseau système.")?,
             );
         }
-        Ok(session.as_ref().ok_or(LOCKED)?.list())
+        Ok(session.as_ref().ok_or(LOCKED)?.views())
     })
     .await
 }
@@ -54,7 +55,7 @@ async fn lock(app: tauri::AppHandle) -> Reply<()> {
 }
 
 #[tauri::command]
-async fn list(app: tauri::AppHandle) -> Reply<Vec<Entry>> {
+async fn list(app: tauri::AppHandle) -> Reply<Vec<EntryView>> {
     run(move || {
         Ok(app
             .state::<Session>()
@@ -62,13 +63,13 @@ async fn list(app: tauri::AppHandle) -> Reply<Vec<Entry>> {
             .map_err(|_| FAILURE)?
             .as_ref()
             .ok_or(LOCKED)?
-            .list())
+            .views())
     })
     .await
 }
 
 #[tauri::command]
-async fn mkdir(app: tauri::AppHandle, parent: String, name: String) -> Reply<Vec<Entry>> {
+async fn mkdir(app: tauri::AppHandle, parent: String, name: String) -> Reply<Vec<EntryView>> {
     run(move || {
         let state = app.state::<Session>();
         let mut session = state.lock().map_err(|_| FAILURE)?;
@@ -76,13 +77,13 @@ async fn mkdir(app: tauri::AppHandle, parent: String, name: String) -> Reply<Vec
         drive
             .mkdir(&parent, &name)
             .map_err(|_| "Création impossible. Vérifiez le nom et le dossier.")?;
-        Ok(drive.list())
+        Ok(drive.views())
     })
     .await
 }
 
 #[tauri::command]
-async fn import_file(app: tauri::AppHandle, parent: String) -> Reply<Vec<Entry>> {
+async fn import_file(app: tauri::AppHandle, parent: String) -> Reply<Vec<EntryView>> {
     run(move || {
         let state = app.state::<Session>();
         if state.lock().map_err(|_| FAILURE)?.is_none() {
@@ -95,7 +96,7 @@ async fn import_file(app: tauri::AppHandle, parent: String) -> Reply<Vec<Entry>>
         let mut session = state.lock().map_err(|_| FAILURE)?;
         let drive = session.as_mut().ok_or(LOCKED)?;
         if result.status.code() == Some(1) {
-            return Ok(drive.list());
+            return Ok(drive.views());
         }
         if !result.status.success() {
             return Err("Échec du sélecteur de fichiers".into());
@@ -108,7 +109,7 @@ async fn import_file(app: tauri::AppHandle, parent: String) -> Reply<Vec<Entry>>
         drive.import(&parent, &path).map_err(
             |_| "Import impossible. Vérifiez la taille, le nom et les droits de lecture.",
         )?;
-        Ok(drive.list())
+        Ok(drive.views())
     })
     .await
 }
@@ -143,13 +144,26 @@ async fn export_file(app: tauri::AppHandle, id: String, remote: bool) -> Reply<b
 }
 
 #[tauri::command]
-async fn copy_s3(app: tauri::AppHandle, id: String) -> Reply<Vec<Entry>> {
+async fn s3_destinations(app: tauri::AppHandle) -> Reply<Vec<destinations::Destination>> {
+    run(move || {
+        let state = app.state::<Session>();
+        let session = state.lock().map_err(|_| FAILURE)?;
+        session.as_ref().ok_or(LOCKED)?;
+        destinations::list().map_err(|_| "Configuration S3 invalide".to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn copy_s3(app: tauri::AppHandle, id: String, destination: String) -> Reply<Vec<EntryView>> {
     run(move || {
         let state = app.state::<Session>();
         let mut session = state.lock().map_err(|_| FAILURE)?;
         let drive = session.as_mut().ok_or(LOCKED)?;
-        drive.copy_s3(&id).map_err(|_| "Copie S3 impossible")?;
-        Ok(drive.list())
+        drive
+            .copy_s3(&id, &destination)
+            .map_err(|_| "Copie S3 impossible")?;
+        Ok(drive.views())
     })
     .await
 }
@@ -249,6 +263,7 @@ fn main() {
             mkdir,
             import_file,
             export_file,
+            s3_destinations,
             copy_s3,
             preview_video,
             open_video,
