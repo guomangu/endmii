@@ -7,8 +7,9 @@ const PART = 4 * 1024 ** 2, MAX_FILE = 50 * 1024 ** 3, MAX_EVENTS = 20000, MAX_R
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const decode = bytes => JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
 const validId = id => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id)
+export class VaultError extends Error {}
 function check(ok, message='Index chiffré incohérent. Actualisez le compte.') {
-  if (!ok) throw new Error(message)
+  if (!ok) throw new VaultError(message)
 }
 function safeName(name) {
   check(typeof name === 'string' && name.trim() && name.length <= 255 &&
@@ -136,10 +137,10 @@ export async function open(config,password,{create=false,recover=false,onProgres
       const created = await createKeys(password,prefix)
       try { await store.put(path,created.envelope) }
       catch (error) {
-        if (error.code === 'exists') throw new Error('Un autre appareil a déjà créé ce compte.')
-        throw error
+        if (error.code === 'exists') throw new VaultError('Ce compte vient d’être créé ailleurs. Utilisez Se connecter avec son mot de passe.')
+        throw new VaultError('Création non confirmée. Essayez Se connecter avec le même mot de passe avant de recommencer.')
       }
-      const saved = await store.get(path,184)
+      const saved = await store.get(path,184).catch(()=>null)
       check(saved?.length === 184 && created.envelope.every((v,i)=>v===saved[i]),'Création non confirmée. Réessayez en mode connexion.')
       key = created.key
       recovery = created.recovery

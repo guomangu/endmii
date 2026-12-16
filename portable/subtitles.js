@@ -68,12 +68,16 @@ export async function attachSubtitles(player, session, entry, current, warning) 
       const cues = parseSubtitles(new TextDecoder('utf-8',{fatal:true}).decode(data))
       check(cues.length <= remaining)
       remaining -= cues.length
-      const track = player.addTextTrack('subtitles',file.name,language)
-      track.mode = 'disabled'
-      for (const cue of cues) {
-        const safe = cue.text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
-        track.addCue(new VTTCue(cue.start,cue.end,safe))
-      }
+      addSubtitles(player,file.name,language,cues)
     } catch { if (current()) fail() }
+  }
+}
+
+export function addSubtitles(player,name,language,cues) {
+  const track = player.addTextTrack('subtitles',name,language)
+  track.mode = 'disabled'
+  for (const cue of cues) {
+    const safe = cue.text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+    track.addCue(new VTTCue(cue.start,cue.end,safe))
   }
 }

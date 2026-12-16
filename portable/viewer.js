@@ -29,7 +29,7 @@ function button(label, action) {
 }
 
 
-function tracks(player, preferences, body) {
+export function tracks(player, preferences, body) {
   for (const [list, key, title] of [[player.audioTracks,'audio','Audio'], [player.textTracks,'subtitle','Sous-titres']]) {
     if (!list) continue
     const label = element('label', title)

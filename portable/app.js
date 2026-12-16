@@ -1,4 +1,4 @@
-import {open} from './engine.js'
+import {open,VaultError} from './engine.js'
 import {preview, download, closeViewer} from './viewer.js'
 
 const $ = id => document.getElementById(id)
@@ -98,10 +98,10 @@ async function signIn(config,password,options,interactive) {
     pending = undefined
     activate(session)
     return session
-  } catch {
+  } catch (reason) {
     session?.lock()
     if(ticket===generation) progress()
-    const message = 'Ouverture impossible. Vérifiez le mode, le bucket, la région et les identifiants.'
+    const message = reason instanceof VaultError ? reason.message : 'Ouverture impossible. Vérifiez le mode, le bucket, la région et les identifiants.'
     if(ticket===generation) error(message)
     throw new Error(message)
   } finally {
@@ -204,10 +204,10 @@ async function run(action,success=''){
   try {
     await action(current,message=>{if(ticket===generation) progress(message)})
     if(ticket===generation) progress(success)
-  } catch {
+  } catch (reason) {
     if(ticket===generation) {
       progress()
-      error('Opération impossible. Vérifiez les droits et la connexion, puis actualisez avant de réessayer.')
+      error(reason instanceof VaultError ? reason.message : 'Opération impossible. Vérifiez les droits et la connexion, puis actualisez avant de réessayer.')
     }
   } finally {
     if(ticket===generation){ working(false); render() }
