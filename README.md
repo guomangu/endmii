@@ -8,6 +8,8 @@ GUUU réunit plusieurs coffres S3 chiffrés. Le [client portable](portable/READM
 2. Pour retrouver le compte avec trois champs, cocher **Activer la connexion simplifiée** lors de la création ou d’une connexion directe. Le navigateur chiffre les accès avant leur enregistrement. Conserver aussi les accès directs. La fiche de connexion dépend de la disponibilité de guuu.fr.
 3. Utiliser **+ Compte** pour ouvrir d’autres espaces, puis le sélecteur du compte actif. La validation de la sélection envoie immédiatement les fichiers au compte affiché. Verrouiller tous les comptes sur un poste partagé.
 
+Pour retrouver les coordonnées des autres comptes sur un appareil neuf, ouvrir les deux comptes puis choisir **Carnet synchronisé** dans celui qui doit retenir l’autre. Ce carnet chiffré ne contient aucun mot de passe. **Mes adresses S3** sert aux raccourcis locaux et à leur export en clair.
+
 ## Reprendre un ancien coffre Linux
 
 Le stockage portable a son propre format. Un ancien préfixe S3 ne permet pas de reconstituer le trousseau Linux. Conserver le profil et sa sauvegarde. Dans le bureau, déverrouiller le coffre, autoriser **Activer le web** local et déplier **Copier vers un coffre portable**. Ouvrir le lien privé dans le navigateur de ce poste. Ouvrir le compte de destination et choisir **Migrer**. Vérifier la copie avant d’arrêter le web local. Chaque migration crée une nouvelle arborescence et consomme du stockage supplémentaire. Aucune suppression automatique des originaux.

@@ -10,6 +10,10 @@ Choisir explicitement la création. Conserver séparément la clé de récupéra
 
 `app.js` expose `login(config,password,{create,recover})`. La configuration contient url, region, username, accessKey et secretKey. Le callback enregistré par `setLoginHook(fn)` reçoit config et password après ouverture directe interactive réussie, hors récupération. Le sélecteur conserve les comptes ouverts en mémoire. Tout verrouiller ferme simultanément les comptes ouverts. Le verrouillage annule les requêtes du compte actif et ferme les aperçus. Quitter la page verrouille tous les comptes. Les exports en clair restent sur l’appareil.
 
+## Mes adresses S3
+
+`device.js` conserve au maximum 32 raccourcis contenant l’origine du bucket, la région et l’identifiant. Sur le Web et dans le client Android, le stockage local est facultatif. En boucle locale sur Linux et Windows, les ports changent et peuvent être réutilisés par d’autres programmes. Les raccourcis restent donc en mémoire pour la session. Choisir **Exporter les adresses** puis **Charger un fichier** pour les reprendre. Le JSON est en clair, sans mot de passe ni clé. Vérifier les domaines avant toute connexion. **Oublier** retire le raccourci de cet appareil sans supprimer de fiche chiffrée.
+
 ## Carnet synchronisé
 
 Ouvrir les deux comptes sur le même appareil. Revenir au compte qui doit conserver la fiche, choisir l’autre compte dans le carnet, donner un libellé et confirmer. Ce choix n’active ni la connexion simplifiée ni la mémorisation locale. Une fiche contient uniquement le libellé, l’origine HTTPS du bucket, la région et l’identifiant. Ne pas employer de secret comme libellé. L’origine et l’identifiant déterminent la cible de la fiche.

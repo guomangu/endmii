@@ -1,6 +1,6 @@
 # Activité et client distant
 
-Portable.java fournit les ressources de l’APK sous une origine HTTPS interne. Les requêtes S3 sortent directement de WebView. Le sélecteur système fournit des URI content et la copie sortante passe par ACTION_CREATE_DOCUMENT. Vérifier le formulaire direct, le verrouillage, l’import et la copie. Le reste de ce dossier gère le mode avec lien.
+Portable.java fournit les ressources de l’APK sous une origine HTTPS interne. Les requêtes S3 sortent directement de WebView. Le stockage DOM est activé uniquement sur cette origine intégrée pour les adresses retenues sur demande. Le sélecteur système fournit des URI content et la copie sortante passe par ACTION_CREATE_DOCUMENT. Vérifier le formulaire direct, le verrouillage, l’import et la copie. Le reste de ce dossier gère le mode avec lien.
 
 `MainActivity.java` présente le formulaire et le bouton de révocation. Les insets sont appliqués après attachement de la vue. La fenêtre empêche les captures et exclut le remplissage automatique. `Login.java` masque le lien, efface le champ à chaque tentative et place les erreurs avant le formulaire.
 

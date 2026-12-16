@@ -23,3 +23,5 @@ Utiliser des identifiants de qualification aléatoires dans un bucket de test. V
 - Deux sessions simultanées du même espace ont conservé deux imports, un favori, une miniature, une liste, l’historique et le thème après actualisation. Un verrouillage pendant un envoi a interrompu la publication.
 - Le serveur local Linux a permis la copie de quatre fichiers, récupérés depuis un autre profil. Le lanceur Windows x64 sous Wine a servi son interface à Chromium pour créer deux comptes et relire une vidéo sur IDrive.
 - Les contrôles ne qualifient ni un second fournisseur, ni des permissions physiques indépendantes, ni la résistance à la suppression ou à la restauration d’un ancien état par le fournisseur.
+
+La dernière qualification IDrive a enregistré les coordonnées d’un compte dans le journal chiffré du second. Un nouveau profil navigateur a chargé la fiche sans renseigner les champs secrets. La suppression a ensuite retiré la fiche du carnet. Sur guuu.fr, un import JSON synthétique a survécu au rechargement. L’export a restitué exactement les trois champs attendus et l’oubli a persisté au rechargement suivant.

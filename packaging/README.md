@@ -18,7 +18,7 @@ La reproductibilité concerne l’emballage à versions des outils, ressources, 
 
 - `build.sh` prépare les cinq fichiers communs. L’archive Linux se décompresse sans installation. Elle dépend des bibliothèques système et des programmes indiqués dans [USAGE.md](USAGE.md).
 - `rpm.sh` et `deb.sh` ciblent Fedora 44 x86_64 et Debian 13 amd64. Les deux installent la CLI, le bureau, [le lanceur](guuu.desktop), son icône et la notice. La diffusion dépend d’un environnement Python optionnel. Le RPM signale une licence indéterminée et le DEB utilise une adresse de maintenance réservée en .invalid. Aucune autorisation de diffusion publique n’est présumée.
-- `web.sh` assemble deux racines séparées, `ui/` et `companion/`. Elles nécessitent les serveurs locaux authentifiés du bureau. Le [site statique de téléchargement](../web/README.md) et son mécanisme de signature suivent une procédure distincte.
+- `web.sh` assemble le client autonome `portable/` et deux racines liées au bureau, `ui/` et `companion/`. Elles nécessitent les serveurs locaux authentifiés du bureau. Le [site statique de téléchargement](../web/README.md) et son mécanisme de signature suivent une procédure distincte.
 
 ## Installation contrôlée le 16 décembre 2026
 
