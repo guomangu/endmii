@@ -57,3 +57,9 @@ Le scénario tests/recovery.sh restaure après retrait du profil et de la clé s
 ## Sortir un fichier du coffre
 
 Le 16 décembre 2026, audit du bureau sur 1495461. Un document peut être importé et copié vers S3, mais le seul usage de ses octets hors du coffre est la lecture vidéo. L’export unitaire répond au besoin de récupération (impact 10, alignement 10, effort 4, score 25). Le partage de liens publics reste hors périmètre (alignement 2). La référence [rclone copyto](https://rclone.org/commands/rclone_copyto/) v1.75.2, [licence MIT](https://rclone.org/licence/), montre l’intérêt d’une destination explicite. GUUU doit en outre vérifier les données avant publication et refuser tout écrasement, y compris si un autre processus a créé la cible entre-temps. Réutiliser les lecteurs Rust existants et le sélecteur système.
+
+## Export et sélection de la destination
+
+Le 16 décembre 2026, la version optimisée a exporté le même document synthétique de 305 000 octets depuis le disque et depuis S3 (chiffré local temporairement déplacé). Les deux sorties correspondent octet par octet à la source, mode 0600. Nettoyage confirmé. Le nouveau passage sur la vidéo distante de 47,6 Mio donne un p95 de 829 ms sur 20 sauts, WebDriver inclus.
+
+Une seule configuration active limite l’usage multi-bucket du cahier. Conserver une destination explicite par copie et retrouver le bon compte par empreinte de destination évite les erreurs après réorganisation (impact 9, alignement 10, effort 5, score 18). Les [destinations nommées de rclone](https://rclone.org/docs/) v1.75.2, licence MIT, fournissent un point de comparaison. Utiliser des alias locaux et conserver les secrets dans le processus natif. Aucun second fournisseur qualifié.
