@@ -45,3 +45,14 @@ Notes sur dix. Le score vaut impact × alignement / effort. L’effort inclut la
 | T15 | Vérifications ciblées du registre et des exports. Inspection exhaustive WAL, caches, mémoire et rapports sur chaque OS à faire. |
 
 Les [conditions d’écriture S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html) et [principes de reprise AWS](https://docs.aws.amazon.com/sdkref/latest/guide/feature-retry-behavior.html) ont été consultés le 16 décembre 2026 pour S3 SigV4. Les seuils de reprise relèvent du client GUUU. Essais distants sur IDrive e2 eu-west-4 uniquement, sans simulateur. Pour estimer le coût mensuel, additionner stockage moyen avec versions, trafic sortant par spectateur, opérations par classe, réplication et récupération aux tarifs du contrat. Deux heures à 40 Mbit/s représentent environ 36 Go par lecteur.
+
+## Reproduire les contrôles de la RC5
+
+Les suites de [tests portables](portable/tests/README.md) fonctionnent sans identifiants. Pour les vérifications distantes complémentaires, réserver deux comptes de test neufs et des préfixes vides. Limiter le nettoyage aux objets créés pour cet essai.
+
+1. Importer un fichier témoin. Depuis le navigateur, interrompre un GET puis masquer la réponse du premier PUT de contenu accepté par le stockage. La nouvelle tentative doit récupérer le contenu original malgré le 412. Vérifier les octets et les tags après reconnexion.
+2. Exporter une archive. Verrouiller le compte, couper le réseau en restant sur la page chargée et contrôler l’archive. Reconnecter le navigateur et restaurer sur le deuxième compte neuf. Comparer les octets. Vérifier les refus après troncature et sur compte déjà rempli.
+3. Dans un préfixe jetable dédié, importer un fichier de 4 Mio + 17 octets, exporter un repère A, ajouter un tag et exporter B. Après retrait du seul événement de tag, rouvrir le compte. A doit passer et B signaler le recul. Retirer un bloc du témoin et contrôler le refus des trois actions.
+4. Sur un compte sain, verrouiller pendant la lecture du premier bloc. La vue doit se fermer et aucun succès ne doit apparaître.
+
+Ces scénarios ont réussi sur IDrive. L’essai des boutons a couvert export, comparaison sur un nouveau profil Chromium, vérification hors réseau et restauration. Les préfixes synthétiques étaient vides après nettoyage. Les mesures ne qualifient ni les téléphones physiques ni un basculement entre deux fournisseurs.
