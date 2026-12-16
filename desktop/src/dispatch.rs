@@ -214,6 +214,7 @@ mod tests {
             "unlock",
             "start_companion",
             "stop_companion",
+            "companion_active",
             "start_web",
             "stop_web",
             "run",

@@ -552,6 +552,12 @@ async fn start_companion(app: tauri::AppHandle) -> Reply<String> {
 }
 
 #[tauri::command]
+fn companion_active(state: tauri::State<'_, Companion>) -> Reply<bool> {
+    let current = state.try_lock().map_err(|_| FAILURE)?;
+    Ok(current.as_ref().is_some_and(companion::Server::active))
+}
+
+#[tauri::command]
 async fn stop_companion(app: tauri::AppHandle) -> Reply<()> {
     run(move || {
         *app.state::<Companion>().lock().map_err(|_| FAILURE)? = None;
@@ -588,6 +594,7 @@ fn main() {
             web_session::stop_web,
             start_companion,
             stop_companion,
+            companion_active,
             unlock,
             share,
             list,

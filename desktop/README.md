@@ -14,7 +14,7 @@ Utiliser **Quitter** ou **Arrêter le web**. Fermer l’onglet seul laisse le li
 
 ## Compagnon navigateur
 
-Après déverrouillage, activer le [compagnon](../web/companion/README.md) et ouvrir le lien temporaire dans un navigateur de confiance sur le même poste. Toute personne disposant du lien sur cette machine peut lire les copies S3 pendant dix minutes. Ne pas le transmettre ni le synchroniser. Arrêter le compagnon ou verrouiller le coffre coupe les futures lectures. Ces actions ne peuvent pas effacer les données déjà reçues par le navigateur.
+Après déverrouillage, activer le [compagnon](../web/companion/README.md) et ouvrir le lien temporaire dans un navigateur de confiance sur le même poste. Toute personne disposant du lien sur cette machine peut lire les copies S3 pendant dix minutes. Ne pas le transmettre ni le synchroniser. Choisir **Quitter** dans le compagnon, arrêter le compagnon depuis le bureau ou verrouiller le coffre coupe les futures lectures. Ces actions ne peuvent pas effacer les données déjà reçues par le navigateur.
 
 ## Destinations S3
 

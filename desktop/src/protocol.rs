@@ -86,7 +86,7 @@ pub fn headers<'a>(raw: &'a [u8], host: &str, origin: &str) -> Result<Headers<'a
         return Err(403);
     }
     if post
-        && (!matches!(path, "/theme/dark" | "/theme/light")
+        && (!matches!(path, "/theme/dark" | "/theme/light" | "/end")
             || !headers.contains_key("origin")
             || headers.contains_key("range"))
     {

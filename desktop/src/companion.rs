@@ -56,6 +56,10 @@ fn token() -> io::Result<String> {
 }
 
 impl Server {
+    pub fn active(&self) -> bool {
+        self.state.active()
+    }
+
     pub fn start(session: Session, preferences: std::path::PathBuf) -> io::Result<(Self, String)> {
         let socket = Arc::new(TcpListener::bind(("127.0.0.1", 0))?);
         socket.set_nonblocking(true)?;
@@ -150,6 +154,10 @@ impl State {
             if request.head || request.authorization != Some(self.bearer.as_str()) {
                 return deny(&mut client, 403);
             }
+            if request.path == "/end" {
+                self.stopped.store(true, Ordering::Release);
+                return write!(client, "HTTP/1.1 204 No Content\r\n{HEADERS}\r\n");
+            }
             let file = self.preferences.join("companion-theme");
             let dark = if request.post {
                 std::fs::create_dir_all(&self.preferences)?;
@@ -229,6 +237,11 @@ impl State {
     fn api(&self, path: &str) -> io::Result<(&'static str, Vec<u8>)> {
         let parts: Vec<_> = path.split('/').collect();
         match parts.as_slice() {
+            ["", "ping"] => {
+                let left = self.expires.saturating_duration_since(Instant::now());
+                let seconds = left.as_secs() + u64::from(left.subsec_nanos() != 0);
+                return Ok(("application/json", seconds.to_string().into_bytes()));
+            }
             ["", "external", id] if valid_id(id) => {
                 return Ok((
                     "text/vtt",
@@ -445,6 +458,14 @@ fn companion_session_revocation() -> io::Result<()> {
     assert!(!temp.path().join("companion-theme").exists());
     assert!(theme("/theme/dark", token, origin)?.ends_with("dark"));
     assert_eq!(std::fs::read(temp.path().join("companion-theme"))?, b"dark");
+    assert!(server.active());
+    assert!(theme("/end", "invalid", origin)?.starts_with("HTTP/1.1 403"));
+    assert!(theme("/end", token, "null")?.starts_with("HTTP/1.1 403"));
+    let (_, seconds) = server.state.api("/ping")?;
+    let remaining: u64 = serde_json::from_slice(&seconds)?;
+    assert!((1..=600).contains(&remaining));
+    assert!(theme("/end", token, origin)?.starts_with("HTTP/1.1 204"));
+    assert!(!server.active());
     let state = server.state.clone();
     drop(server);
     assert!(!state.active());
