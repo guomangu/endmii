@@ -33,6 +33,8 @@ pub struct Entry {
     pub modified: u64,
     #[serde(default)]
     pub copied: bool,
+    #[serde(default)]
+    pub metadata: BTreeMap<String, serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -475,9 +477,16 @@ impl Drive {
         let id = random_id()?;
         let modified = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
         let folder = input.is_none();
-        let size = if let Some(file) = input {
+        let mut metadata = BTreeMap::new();
+        let size = if let Some(mut file) = input {
             let before = file.metadata()?;
             let (temp, size) = self.encrypt(&file, id.as_bytes())?;
+            if crate::media_type(name).is_some()
+                && file.rewind().is_ok()
+                && let Ok(data) = crate::probe::extract(&mut file, size)
+            {
+                metadata.insert("FFprobe".to_owned(), data);
+            }
             let after = file.metadata()?;
             ensure!(
                 before.len() == size
@@ -499,6 +508,7 @@ impl Drive {
             folder,
             modified,
             copied: false,
+            metadata,
             pending: pending.map(str::to_owned),
             folder_cipher: None,
         };
@@ -506,13 +516,73 @@ impl Drive {
             entry.prepare_folder(&self.device)?;
         }
         self.entries.push(entry);
-        if let Err(e) = self.save() {
+        let mut saved = self.save();
+        if saved.is_err() && self.entries.last().is_some_and(|e| !e.metadata.is_empty()) {
+            self.entries
+                .last_mut()
+                .expect("entrée ajoutée")
+                .metadata
+                .clear();
+            saved = self.save();
+        }
+        if let Err(e) = saved {
             if let Some(entry) = self.entries.pop()
                 && !entry.folder
             {
                 let _ = fs::remove_file(self.root.join(entry.id));
             }
             return Err(e);
+        }
+        self._lock.sync_all()?;
+        Ok(())
+    }
+
+    pub fn probe_metadata(&mut self, id: &str) -> Result<()> {
+        let entry = self
+            .entries
+            .iter()
+            .find(|e| e.id == id && !e.folder && crate::media_type(&e.name).is_some())
+            .context("Média absent")?;
+        let data = if entry.copied {
+            crate::probe::extract(self.remote_reader(id)?, entry.size)?
+        } else {
+            crate::probe::extract(
+                self.checked_reader(id, File::open(self.root.join(id))?)?,
+                entry.size,
+            )?
+        };
+        self.attach_metadata(id, "FFprobe", data)
+    }
+
+    pub fn attach_metadata(
+        &mut self,
+        id: &str,
+        provider: &str,
+        data: serde_json::Value,
+    ) -> Result<()> {
+        ensure!(
+            (1..=64).contains(&provider.len())
+                && provider.trim() == provider
+                && !provider.chars().any(char::is_control),
+            "Fournisseur invalide"
+        );
+        ensure!(
+            !data.is_null() && serde_json::to_vec(&data)?.len() <= 512 * 1024,
+            "Métadonnées invalides"
+        );
+        let index = self
+            .entries
+            .iter()
+            .position(|e| e.id == id && !e.folder)
+            .context("Fichier absent")?;
+        let old = self.entries[index].metadata.insert(provider.into(), data);
+        if let Err(err) = self.save() {
+            if let Some(value) = old {
+                self.entries[index].metadata.insert(provider.into(), value);
+            } else {
+                self.entries[index].metadata.remove(provider);
+            }
+            return Err(err);
         }
         self._lock.sync_all()?;
         Ok(())
@@ -737,6 +807,27 @@ impl Drive {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn encrypted_metadata_reopen() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().join("vault");
+        let mut drive = Drive::unlock_with(&root, |_| anyhow::bail!("profil neuf"), |_, _| Ok(()))?;
+        let source = dir.path().join("test.txt");
+        fs::write(&source, b"abc")?;
+        drive.import("", &source)?;
+        let id = drive.entries[0].id.clone();
+        let value = serde_json::json!({"artist":"Synthétique"});
+        drive.attach_metadata(&id, "Test", value.clone())?;
+        let device = Device::decode(&drive.device.encode())?;
+        drop(drive);
+        let reopened = Drive::read_index(&root, File::open(&root)?, device)?;
+        assert_eq!(reopened.entries[0].metadata["Test"], value);
+        assert_eq!(
+            serde_json::to_value(reopened.views())?[0]["metadata"]["Test"],
+            value
+        );
+        Ok(())
+    }
     #[test]
     fn encrypted_http_stream() -> Result<()> {
         use std::{net::TcpStream, time::Duration};
