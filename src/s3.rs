@@ -372,3 +372,7 @@ mod tests {
         Ok(())
     }
 }
+
+#[path = "s3_store.rs"]
+mod s3_store;
+pub(crate) use s3_store::S3Store;
