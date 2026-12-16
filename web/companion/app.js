@@ -117,9 +117,9 @@ $('close').onclick=closeViewer
 dialog.oncancel=e=>{e.preventDefault();closeViewer()}
 window.addEventListener('pagehide',end)
 document.addEventListener('visibilitychange',()=>{if(token) tick()})
-async function request(path,signal){
+async function request(path,signal,method="GET"){
   if(!valid(token)||Date.now()>=deadline){end();throw Error()}
-  const response=await fetch(path,{headers:{Authorization:'Bearer '+token},cache:'no-store',credentials:'omit',redirect:'error',signal})
+  const response=await fetch(path,{method,headers:{Authorization:'Bearer '+token},cache:'no-store',credentials:'omit',redirect:'error',signal})
   if(response.status===403) end()
   if(!response.ok) throw Error()
   return response
@@ -198,5 +198,22 @@ async function show(number){
     }
   }catch{failure()}
 }
+function appearance(theme){
+  document.documentElement.dataset.theme=theme
+  for(const name of ['light','dark']) $('theme-'+name).setAttribute('aria-pressed',String(theme===name))
+}
+async function preference(theme){
+  const buttons=[$('theme-dark'),$('theme-light')]
+  buttons.forEach(button=>button.disabled=true)
+  $('theme-status').textContent=''
+  try{
+    if(theme) appearance(theme)
+    if(!token) return
+    const response=theme ? await request('/theme/'+theme,undefined,'POST') : await request('/theme')
+    appearance((await response.text())==='dark'?'dark':'light')
+  }catch{if(token) $('theme-status').textContent='Préférence de thème indisponible.'}
+  finally{buttons.forEach(button=>button.disabled=false)}
+}
+for(const theme of ['light','dark']) $('theme-'+theme).onclick=()=>preference(theme)
 tick()
-if(token)refresh()
+if(token){preference();refresh()}

@@ -62,3 +62,13 @@ button{padding:10px;font-size:13px}
 footer,dialog .bar{padding:10px;gap:4px;font-size:12px}
 #content{padding:8px}
 }
+.appearance{display:inline-flex;gap:3px;margin-top:12px;padding:3px;background:white;border:1px solid var(--line);border-radius:13px}
+.appearance button{padding:5px 14px}
+#theme-status{margin-inline:8px}
+:root[data-theme=dark]{color-scheme:dark;background:#12121d;color:#f2efff;--purple:#bdafff;--line:#39374c;--muted:#c0bdd2}
+[data-theme=dark] :is(header,#end,#close,#refresh,footer button,label,.appearance,#files,dialog){background:#201f30}
+[data-theme=dark] :is(input,pre){color:#f2efff}
+[data-theme=dark] #content{background:#161523}
+[data-theme=dark] button:hover:not(:disabled){background:#36314f;color:#f6f3ff}
+[data-theme=dark] button[aria-pressed=true]{background:#bdafff;color:#19142e}
+[data-theme=dark] .mode{background:#153a34;color:#98ecd1}

@@ -35,6 +35,7 @@ fn range(value: &str, total: u64) -> Option<(u64, u64)> {
 
 pub struct Headers<'a> {
     pub path: &'a str,
+    pub post: bool,
     pub head: bool,
     pub authorization: Option<&'a str>,
     pub range: Option<&'a str>,
@@ -47,9 +48,10 @@ pub fn headers<'a>(raw: &'a [u8], host: &str, origin: &str) -> Result<Headers<'a
     let text = std::str::from_utf8(raw).map_err(|_| 400u16)?;
     let mut lines = text.strip_suffix("\r\n\r\n").ok_or(400u16)?.split("\r\n");
     let mut request = lines.next().ok_or(400u16)?.split(' ');
-    let head = match request.next() {
-        Some("GET") => false,
-        Some("HEAD") => true,
+    let (head, post) = match request.next() {
+        Some("GET") => (false, false),
+        Some("HEAD") => (true, false),
+        Some("POST") if origin.starts_with("http://127.0.0.1:") => (false, true),
         _ => return Err(405),
     };
     let path = request.next().ok_or(400u16)?;
@@ -81,7 +83,15 @@ pub fn headers<'a>(raw: &'a [u8], host: &str, origin: &str) -> Result<Headers<'a
     {
         return Err(403);
     }
+    if post
+        && (!matches!(path, "/theme/dark" | "/theme/light")
+            || !headers.contains_key("origin")
+            || headers.contains_key("range"))
+    {
+        return Err(405);
+    }
     Ok(Headers {
+        post,
         path,
         head,
         authorization: headers.get("authorization").copied(),

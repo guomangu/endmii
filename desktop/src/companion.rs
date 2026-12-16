@@ -26,6 +26,7 @@ struct Ticket {
 
 struct State {
     session: Session,
+    preferences: std::path::PathBuf,
     host: String,
     bearer: String,
     ticket: Mutex<Option<Arc<Ticket>>>,
@@ -55,7 +56,7 @@ fn token() -> io::Result<String> {
 }
 
 impl Server {
-    pub fn start(session: Session) -> io::Result<(Self, String)> {
+    pub fn start(session: Session, preferences: std::path::PathBuf) -> io::Result<(Self, String)> {
         let socket = Arc::new(TcpListener::bind(("127.0.0.1", 0))?);
         socket.set_nonblocking(true)?;
         let host = socket.local_addr()?.to_string();
@@ -64,6 +65,7 @@ impl Server {
         let mut server = Self {
             state: Arc::new(State {
                 session,
+                preferences,
                 host,
                 bearer: format!("Bearer {secret}"),
                 ticket: Mutex::default(),
@@ -144,6 +146,28 @@ impl State {
                 Ok(request) => request,
                 Err(status) => return deny(&mut client, status),
             };
+        if request.post || request.path == "/theme" {
+            if request.head || request.authorization != Some(self.bearer.as_str()) {
+                return deny(&mut client, 403);
+            }
+            let file = self.preferences.join("companion-theme");
+            let dark = if request.post {
+                std::fs::create_dir_all(&self.preferences)?;
+                let mut temp = tempfile::NamedTempFile::new_in(&self.preferences)?;
+                let dark = request.path == "/theme/dark";
+                temp.write_all(if dark { b"dark" } else { b"light" })?;
+                temp.persist(&file)?;
+                dark
+            } else {
+                std::fs::symlink_metadata(&file).is_ok_and(|m| m.is_file() && m.len() == 4)
+                    && std::fs::read(&file).is_ok_and(|bytes| bytes == b"dark")
+            };
+            return self.send(
+                &mut client,
+                "text/plain",
+                if dark { b"dark" } else { b"light" },
+            );
+        }
         if let Some(ticket) = request.path.strip_prefix("/media/") {
             let current = self.ticket.lock().map_err(|_| invalid())?.clone();
             let Some(current) = current.filter(|t| t.token == ticket) else {
@@ -332,7 +356,8 @@ fn companion_origin_and_headers() {
 
 #[test]
 fn companion_session_revocation() -> io::Result<()> {
-    let (server, url) = Server::start(Session::default())?;
+    let temp = tempfile::tempdir()?;
+    let (server, url) = Server::start(Session::default(), temp.path().to_owned())?;
     let (origin, token) = url.split_once("/#").ok_or_else(invalid)?;
     assert!(valid_id(token));
     assert!(origin.starts_with("http://127.0.0.1:"));
@@ -350,6 +375,24 @@ fn companion_session_revocation() -> io::Result<()> {
     };
     assert!(call("invalid")?.starts_with("HTTP/1.1 403"));
     assert!(call(token)?.starts_with("HTTP/1.1 422"));
+    let theme = |path: &str, auth: &str, referer: &str| -> io::Result<String> {
+        let mut client = TcpStream::connect(&server.state.host)?;
+        client.set_read_timeout(Some(Duration::from_secs(5)))?;
+        write!(
+            client,
+            "POST {path} HTTP/1.1\r\nHost: {}\r\nOrigin: {referer}\r\nAuthorization: Bearer {auth}\r\nContent-Length: 0\r\n\r\n",
+            server.state.host
+        )?;
+        let mut reply = String::new();
+        client.read_to_string(&mut reply)?;
+        Ok(reply)
+    };
+    assert!(theme("/theme/dark", "invalid", origin)?.starts_with("HTTP/1.1 403"));
+    assert!(theme("/theme/dark", token, "null")?.starts_with("HTTP/1.1 403"));
+    assert!(theme("/library", token, origin)?.starts_with("HTTP/1.1 405"));
+    assert!(!temp.path().join("companion-theme").exists());
+    assert!(theme("/theme/dark", token, origin)?.ends_with("dark"));
+    assert_eq!(std::fs::read(temp.path().join("companion-theme"))?, b"dark");
     let state = server.state.clone();
     drop(server);
     assert!(!state.active());
