@@ -101,7 +101,7 @@ export async function createKeys(password, scope) {
   return wrap(random(32), password, scope)
 }
 
-async function open(envelope, value, scope, recovery, newPassword) {
+async function open(envelope, value, scope, recovery, newPassword, newScope=scope) {
   check(typeof scope === 'string' && scope.length > 0 && typeof recovery === 'boolean')
   check(envelope instanceof Uint8Array && envelope.length === 184)
   const bytes = new Uint8Array(envelope)
@@ -110,7 +110,7 @@ async function open(envelope, value, scope, recovery, newPassword) {
   try {
     const key = await master(raw)
     await crypto.subtle.decrypt(integrity(bytes, scope), key, bytes.subarray(168))
-    return newPassword === undefined ? key : await wrap(raw, newPassword, scope)
+    return newPassword === undefined ? key : await wrap(raw, newPassword, newScope)
   } finally {
     raw.fill(0)
   }
@@ -127,6 +127,15 @@ export async function rewrapKeys(envelope, recovery, newPassword, scope) {
 
 export async function invitationEnvelope(envelope, password, scope, phrase) {
   check(typeof phrase === 'string' && phrase !== password)
-  const wrapped = await open(envelope, password, scope, false, phrase)
+  const wrapped = await open(envelope, password, scope, false, phrase, invitationScope(scope))
   return wrapped.envelope
+}
+
+function invitationScope(scope) {
+  check(typeof scope==='string' && scope.length>0)
+  return 'GUUUINV1/member/'+scope
+}
+
+export async function unlockInvitationKeys(envelope, phrase, scope) {
+  return unlockKeys(envelope,phrase,invitationScope(scope))
 }
