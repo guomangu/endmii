@@ -191,6 +191,10 @@ impl Object {
     }
 
     pub fn delete(&self) -> Result<()> {
+        ensure!(
+            valid_key(&self.key),
+            "Suppression réservée au fichier de test"
+        );
         let mut action = self
             .bucket
             .delete_object(Some(&self.credentials), &self.key);
@@ -262,7 +266,7 @@ impl Receipt {
     pub fn destination(&self) -> [u8; 32] {
         self.destination
     }
-    fn check(&self, config: &Config) -> Result<()> {
+    pub fn validate_file(&self) -> Result<()> {
         let valid_key = valid_key(&self.key);
         ensure!(
             self.version == 1
@@ -272,6 +276,10 @@ impl Receipt {
                 && self.len > 0,
             "Reçu S3 invalide"
         );
+        Ok(())
+    }
+    fn check(&self, config: &Config) -> Result<()> {
+        self.validate_file()?;
         ensure!(
             self.destination == destination(config),
             "Destination S3 différente"
@@ -391,3 +399,141 @@ mod tests {
 #[path = "s3_store.rs"]
 mod s3_store;
 pub(crate) use s3_store::S3Store;
+
+const FOLDER_LIMIT: u64 = 1 << 20;
+const AGE_HEADER: &[u8] = b"age-encryption.org/v1\n";
+
+fn folder_key(id: &str) -> Result<String> {
+    ensure!(
+        id.len() == 64
+            && id.bytes().any(|b| b != b'0')
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
+        "Identifiant de dossier invalide"
+    );
+    Ok(format!("guuu-tests/{id}/folder.age"))
+}
+
+impl Receipt {
+    /// Seuls les reçus de marqueurs portant cet identifiant sont acceptés.
+    pub fn validate_folder(&self, id: &str) -> Result<()> {
+        ensure!(
+            self.version == 2
+                && self.key == folder_key(id)?
+                && valid_etag(&self.etag)
+                && self.len == self.manifest.length()
+                && self.len > AGE_HEADER.len() as u64
+                && self.len <= FOLDER_LIMIT,
+            "Reçu de dossier invalide"
+        );
+        Ok(())
+    }
+}
+
+fn verify_folder(expected: &[u8], observed: &[u8]) -> Result<Manifest> {
+    let mut source = expected;
+    let manifest = Manifest::scan(&mut source)?;
+    ensure!(
+        expected == observed && manifest.matches_pages(0, observed),
+        "Marqueur de dossier différent"
+    );
+    Ok(manifest)
+}
+
+/// Création immuable. Un rejeu exige exactement les mêmes octets age.
+pub fn backup_folder(config: Config, id: &str, ciphertext: &[u8]) -> Result<Receipt> {
+    let key = folder_key(id)?;
+    let len = ciphertext.len() as u64;
+    ensure!(
+        ciphertext.starts_with(AGE_HEADER)
+            && ciphertext.len() > AGE_HEADER.len()
+            && len <= FOLDER_LIMIT,
+        "Marqueur de dossier invalide"
+    );
+    let destination = destination(&config);
+    let (agent, bucket, credentials) = Object::connect(config)?;
+    let mut put = bucket.put_object(Some(&credentials), &key);
+    put.headers_mut().insert("if-none-match", "*");
+    let response = agent
+        .put(put.sign(TTL).as_str())
+        .header("if-none-match", "*")
+        .send(ciphertext)
+        .map_err(|_| anyhow!("Publication du dossier non confirmée"))?;
+    ensure!(
+        matches!(response.status().as_u16(), 200 | 412),
+        "Publication du dossier HTTP {}",
+        response.status().as_u16()
+    );
+    let head = bucket.head_object(Some(&credentials), &key);
+    let response = agent
+        .head(head.sign(TTL).as_str())
+        .call()
+        .map_err(|_| anyhow!("Contrôle du dossier impossible"))?;
+    let headers = response.headers();
+    ensure!(
+        response.status() == 200
+            && headers.get_all("content-length").iter().count() == 1
+            && headers.get("content-length").and_then(|v| v.to_str().ok())
+                == Some(len.to_string().as_str())
+            && headers.get_all("etag").iter().count() == 1,
+        "Marqueur de dossier incohérent"
+    );
+    let etag = headers
+        .get("etag")
+        .and_then(|v| v.to_str().ok())
+        .filter(|v| valid_etag(v))
+        .ok_or_else(|| anyhow!("ETag de dossier invalide"))?
+        .to_owned();
+    let object = Object {
+        agent,
+        bucket,
+        credentials,
+        key,
+        etag,
+        len,
+    };
+    let mut observed = vec![0; ciphertext.len()];
+    object.get(0, &mut observed)?;
+    let manifest = verify_folder(ciphertext, &observed)?;
+    Ok(Receipt {
+        version: 2,
+        destination,
+        key: object.key,
+        etag: object.etag,
+        len,
+        manifest,
+    })
+}
+
+#[test]
+fn folder_receipt_is_not_payload() -> Result<()> {
+    let id = "ab".repeat(32);
+    let bytes = b"age-encryption.org/v1\nexample";
+    let config = Config {
+        bucket: "demo".into(),
+        endpoint: "s3.example.invalid".into(),
+        region: "local".into(),
+        access_key: String::new(),
+        secret_key: String::new(),
+    };
+    let mut receipt = Receipt {
+        version: 2,
+        destination: destination(&config),
+        key: folder_key(&id)?,
+        etag: "\"opaque\"".into(),
+        len: bytes.len() as u64,
+        manifest: verify_folder(bytes, bytes)?,
+    };
+    receipt.validate_folder(&id)?;
+    assert!(receipt.check(&config).is_err());
+    assert!(receipt.validate_folder(&"bc".repeat(32)).is_err());
+    assert!(folder_key(&"0".repeat(64)).is_err());
+    assert!(folder_key(&id.to_uppercase()).is_err());
+    assert!(folder_key("../folder").is_err());
+    assert!(verify_folder(bytes, b"age-encryption.org/v1\nExample").is_err());
+    receipt.version = 1;
+    assert!(receipt.validate_folder(&id).is_err());
+    assert!(receipt.check(&config).is_err());
+    Ok(())
+}
