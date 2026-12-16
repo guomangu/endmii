@@ -218,6 +218,7 @@ enum Preview {
     Media,
     Image,
     Text,
+    Office,
     Pdf,
 }
 
@@ -225,6 +226,7 @@ fn allowed(name: &str, size: u64, pdf: bool) -> Option<Preview> {
     let (kind, max) = match name.rsplit_once('.')?.1.to_ascii_lowercase().as_str() {
         "png" | "jpg" | "jpeg" | "gif" | "webp" => (Preview::Image, 16 << 20),
         "txt" | "md" | "csv" | "log" | "json" => (Preview::Text, 2 << 20),
+        "docx" | "pptx" | "xlsx" | "odt" | "ods" | "odp" => (Preview::Office, 16 << 20),
         "pdf" => (Preview::Pdf, 16 << 20),
         _ if media_type(name).is_some() => (Preview::Media, PREVIEW_LIMIT),
         _ => return None,
@@ -282,6 +284,15 @@ fn read_preview(state: &Session, id: &str, remote: bool, pdf: bool) -> Reply<Vec
     };
     if bytes.len() as u64 != entry.size {
         return Err(FAILURE.into());
+    }
+    if kind == Preview::Office {
+        let format = entry
+            .name
+            .rsplit_once('.')
+            .ok_or(FAILURE)?
+            .1
+            .to_ascii_lowercase();
+        return pdf::office(bytes, &format).map_err(|_| "Document illisible ou protégé".into());
     }
     if kind == Preview::Text && std::str::from_utf8(&bytes).is_err() {
         return Err("Texte UTF-8 invalide".into());
@@ -415,6 +426,11 @@ fn preview_limits_and_separation() {
     }
     for name in ["x.svg", "x.HTML", "x.txt.html", "x.pdf"] {
         assert!(allowed(name, 10, false).is_none());
+    }
+    for name in ["x.docx", "x.PPTX", "x.xlsx", "x.odt", "x.ods", "x.odp"] {
+        assert!(allowed(name, 16 << 20, false) == Some(Preview::Office));
+        assert!(allowed(name, (16 << 20) + 1, false).is_none());
+        assert!(allowed(name, 1, true).is_none());
     }
     assert!(allowed("x.PDF", 16 << 20, true) == Some(Preview::Pdf));
     assert!(allowed("x.txt", 1, true).is_none());
