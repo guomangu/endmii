@@ -25,3 +25,7 @@ Réserver les essais réseau au bucket dédié configuré hors Git. Les contrôl
 ## Cache de 32 pages
 
 En release sur les mêmes 100 plages du corpus de 8 Mio + 37 octets, les lectures de chiffré passent de 106 961 865 à 8 390 953 octets (9 chargements), le pic RSS de 3 700 à 11 732 Kio. Sur 128 Mio + 37 octets, elles passent de 117 506 776 à 94 404 979 octets, le pic RSS de 3 900 à 35 856 Kio et le p95 de 3 866 à 4 552 µs. Mesures ponctuelles avec /usr/bin/time, hors réseau. Retenir la réduction des volumes sans conclure à un gain systématique de latence.
+
+## Qualification S3 du 16 décembre 2026
+
+HTTPS sur IDrive e2 avec le bucket de test dédié. La consultation du bucket, de sa région et la liste du préfixe réussissent. La création d’un objet est refusée par HTTP 403 AccessDenied, avec la CLI Rust et le SDK Python, même sur un petit corps. Le préfixe de test est vide après ces essais. Ne pas déduire une cause du seul statut. Reprendre par la commande du README dès que le fournisseur accepte PutObject, puis qualifier les lectures partielles, le nettoyage et les écritures concurrentes. Les résultats SQLite ne qualifient pas S3.
