@@ -4,6 +4,10 @@
 
 Statut — Proposition à prototyper. Les contrats et seuils ci-dessous sont des choix de conception. Aucun résultat de performance, audit de sécurité ou test fournisseur n’est présumé acquis.
 
+## Extensions demandées le 16 décembre 2026
+
+Ajouter des paramètres avec connexion et sélection S3 à chaud et thèmes clair et sombre. Permettre le cast contrôlé de chaque famille depuis le bureau ou le navigateur local, en privilégiant Android TV, DLNA et Apple TV quand compatibles. Cette demande remplace l’exclusion initiale du cast. Enrichir les vidéos et la musique avec les données techniques locales et six sources gratuites sans clé. Afficher tous les tags reconnus par groupe et permettre leur filtrage sans réorganisation des dossiers ni tri automatique par tag.
+
 ## 1. Mission et périmètre
 
 Construire un client qui réunit plusieurs espaces S3 dans une seule interface. Chaque espace a une autorité de publication et un emplacement de stockage. Le propriétaire du bucket fournit des octets et décide des accès physiques. Le propriétaire de l’espace choisit qui peut déchiffrer et publier. Ces deux personnes peuvent être différentes.
