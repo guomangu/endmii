@@ -9,3 +9,6 @@ age = "0.13"
 sha2 = "0.10"
 tempfile = "3"
 anyhow = "1"
+
+rusty-s3 = { version = "0.12", default-features = false, features = ["rustcrypto"] }
+ureq = { version = "3", default-features = false }

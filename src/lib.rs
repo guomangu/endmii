@@ -64,3 +64,6 @@ pub fn open_age<R: io::Read + io::Seek>(
 ) -> anyhow::Result<impl io::Read + io::Seek + use<R>> {
     Ok(age::Decryptor::new(source)?.decrypt(std::iter::once(identity))?)
 }
+
+pub mod moto;
+pub mod ranged;
