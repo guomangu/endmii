@@ -3,6 +3,7 @@ mod cli;
 mod destinations;
 mod drive;
 mod export;
+mod picker;
 mod protocol;
 mod recovery;
 
@@ -82,33 +83,59 @@ async fn mkdir(app: tauri::AppHandle, parent: String, name: String) -> Reply<Vec
     .await
 }
 
+fn validate_destination(destination: Option<&str>) -> Reply<()> {
+    match destination {
+        Some(id) => {
+            destinations::config(id).map_err(|_| "Destination S3 indisponible")?;
+        }
+        None if !destinations::list()
+            .map_err(|_| "Configuration S3 invalide")?
+            .is_empty() =>
+        {
+            return Err("Choisissez une destination S3".into());
+        }
+        None => (),
+    }
+    Ok(())
+}
+
 #[tauri::command]
-async fn import_file(app: tauri::AppHandle, parent: String) -> Reply<Vec<EntryView>> {
+async fn import_file(
+    app: tauri::AppHandle,
+    parent: String,
+    destination: Option<String>,
+) -> Reply<drive::ImportReport> {
     run(move || {
         let state = app.state::<Session>();
         if state.lock().map_err(|_| FAILURE)?.is_none() {
             return Err(LOCKED.into());
         }
-        let result = Command::new("/usr/bin/zenity")
-            .args(["--file-selection", "--title=Importer dans GUUU"])
-            .output()
-            .map_err(|_| "Sélecteur de fichiers indisponible")?;
+        validate_destination(destination.as_deref())?;
+        let paths = picker::select(&app)?;
         let mut session = state.lock().map_err(|_| FAILURE)?;
         let drive = session.as_mut().ok_or(LOCKED)?;
-        if result.status.code() == Some(1) {
-            return Ok(drive.views());
+        if !paths.is_empty() {
+            validate_destination(destination.as_deref())?;
         }
-        if !result.status.success() {
-            return Err("Échec du sélecteur de fichiers".into());
-        }
-        let raw = String::from_utf8(result.stdout).map_err(|_| "Nom de fichier incompatible")?;
-        let path = PathBuf::from(raw.strip_suffix('\n').ok_or(FAILURE)?);
-        if !path.is_absolute() || !path.is_file() {
-            return Err("Fichier indisponible".into());
-        }
-        drive.import(&parent, &path).map_err(
-            |_| "Import impossible. Vérifiez la taille, le nom et les droits de lecture.",
-        )?;
+        drive
+            .import_batch(&parent, &paths, destination.as_deref())
+            .map_err(|_| {
+                "Import impossible. Vérifiez le dossier, la destination et les droits de lecture."
+                    .into()
+            })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn retry_import(app: tauri::AppHandle, id: String) -> Reply<Vec<EntryView>> {
+    run(move || {
+        let state = app.state::<Session>();
+        let mut session = state.lock().map_err(|_| FAILURE)?;
+        let drive = session.as_mut().ok_or(LOCKED)?;
+        drive
+            .retry_import(&id)
+            .map_err(|_| "Nouvel envoi impossible. Vérifiez la destination et la connexion.")?;
         Ok(drive.views())
     })
     .await
@@ -262,6 +289,7 @@ fn main() {
             lock,
             mkdir,
             import_file,
+            retry_import,
             export_file,
             s3_destinations,
             copy_s3,
