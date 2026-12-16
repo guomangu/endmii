@@ -19,3 +19,5 @@ dialog.guuu-viewer {
 .guuu-viewer video { background:black; }
 .guuu-viewer pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:60dvh; overflow:auto; line-height:1.55; }
 .guuu-viewer p:empty { display:none; }
+.guuu-viewer section label:not([hidden]) { display:inline-grid; gap:.3rem; max-width:100%; margin:.75rem .75rem 0 0; }
+.guuu-viewer section select { max-width:100%; min-height:44px; padding:.45rem; }
