@@ -53,6 +53,18 @@
     <label>Compte actif<select id="account"></select></label>
     <div class="actions"><button id="add">+ Compte</button><button id="lock">Verrouiller</button></div>
     <button id="lock-all">Tout verrouiller</button>
+    <details id="account-profiles">
+      <summary>Carnet synchronisé</summary>
+      <p>Enregistrez dans le compte actif les coordonnées d’un autre compte ouvert. Aucune clé ni aucun mot de passe ne sont inclus.</p>
+      <small id="profile-hint">Ouvrez un autre compte avec « + Compte » pour enregistrer ses coordonnées.</small>
+      <form id="profile-form" autocomplete="off" hidden>
+        <label>Autre compte ouvert<select id="profile-source" required></select></label>
+        <small id="profile-preview" aria-live="polite"></small>
+        <label>Libellé<input id="profile-label" required maxlength="80" pattern=".*\S.*" placeholder="Par exemple, Archives" spellcheck="false"></label>
+        <button id="profile-save" class="primary" disabled>Mémoriser dans le compte actif</button>
+      </form>
+      <div id="profile-list"></div>
+    </details>
     <details id="settings">
       <summary>Préférences</summary>
       <form id="preferences" autocomplete="off">

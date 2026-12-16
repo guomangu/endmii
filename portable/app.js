@@ -1,4 +1,5 @@
 import {open,VaultError} from './engine.js'
+import {prefillProfile} from './profiles.js'
 import {preview, download, closeViewer} from './viewer.js'
 
 const $ = id => document.getElementById(id)
@@ -40,12 +41,14 @@ function working(value) {
   busy = value
   $('login').inert = $('simple-access').inert = $('back').inert = value
   document.querySelector('.workspace').inert = $('sections').inert = value
-  $('settings').inert=$('playlists').inert=value
+  $('account-profiles').inert=$('settings').inert=$('playlists').inert=value
   $('theme').disabled=value
   $('add').disabled = $('account').disabled = value
   $('drive').setAttribute('aria-busy',String(value))
 }
 function wipe() {
+  if($('quick')) $('quick').reset()
+  if($('remember')) $('remember').checked=false
   for(const id of ['url','region','username','accessKey','secretKey','password','recovery-key']) $(id).value=''
   $('ack').checked = false
   $('continue').disabled = true
@@ -127,7 +130,77 @@ $('login').onsubmit = event=>{
   const config = Object.fromEntries(['url','region','username','accessKey','secretKey'].map(id=>[id,$(id).value]))
   void signIn(config,$('password').value,{create:$('mode').value==='create',recover:$('mode').value==='recover'},true).catch(()=>{})
 }
+function clearProfiles(){
+  $('account-profiles').open=false
+  $('profile-form').hidden=true
+  $('profile-form').reset()
+  $('profile-source').replaceChildren()
+  $('profile-preview').textContent=''
+  $('profile-list').replaceChildren()
+  $('profile-save').disabled=true
+}
+function coordinatesText({username,url,region}){
+  return [username,url,region].join(' · ')
+}
+function profileSources(){
+  const source=$('profile-source')
+  source.replaceChildren(new Option('Choisir un compte',''))
+  for(const [id,{session}] of accounts){
+    if(session!==current) source.add(new Option(coordinatesText(session.coordinates),id))
+  }
+  source.value=''
+  $('profile-form').hidden=source.length<2
+  $('profile-hint').hidden=source.length>=2
+}
+function updateProfileForm(){
+  const other=accounts.get($('profile-source').value)?.session
+  const allowed=other && other!==current
+  $('profile-preview').textContent=allowed?coordinatesText(other.coordinates):''
+  $('profile-save').disabled=!allowed || !$('profile-label').value.trim()
+}
+$('profile-source').onchange=updateProfileForm
+$('profile-label').oninput=updateProfileForm
+$('profile-form').onsubmit=event=>{
+  event.preventDefault()
+  const other=accounts.get($('profile-source').value)?.session
+  const label=$('profile-label').value.trim()
+  if(!other || other===current || !label || busy) return
+  void run(async session=>{
+    await session.saveProfile(other,label)
+    if(session!==current) return
+    $('profile-form').reset()
+    updateProfileForm()
+  },'Coordonnées enregistrées dans le compte actif.')
+}
+function renderProfiles(){
+  const session=current
+  const list=$('profile-list')
+  list.replaceChildren()
+  for(const {id,label,url,region,username} of session.profiles){
+    const row=text('article','','profile-item')
+    const openProfile=button('Préremplir',()=>{
+      if(busy || current!==session) return
+      progress()
+      error()
+      showLogin()
+      try { prefillProfile({label,url,region,username}) }
+      catch { error('Coordonnées invalides. Saisissez les informations manuellement.') }
+    },'profile-open')
+    const remove=button('Retirer',()=>{
+      if(busy || current!==session) return
+      void run(s=>s.removeProfile(id),'Coordonnées retirées du carnet synchronisé.')
+    },'profile-remove')
+    openProfile.setAttribute('aria-label','Préremplir la connexion · '+label)
+    remove.setAttribute('aria-label','Retirer du carnet · '+label)
+    const actions=text('div','','actions')
+    actions.append(openProfile,remove)
+    row.append(text('strong',label),text('small',coordinatesText({url,region,username})),actions)
+    list.append(row)
+  }
+  if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
+}
 function clearDrive(){
+  clearProfiles()
   selectedTags.clear()
   $('tag-options').replaceChildren()
   $('tag-filters').hidden=true
@@ -162,7 +235,9 @@ function activate(session){
   $('access').hidden=true
   for(const [id,account] of accounts) $('account').add(new Option(account.label,id))
   $('account').value=current.id
+  profileSources()
   applyPreferences()
+  renderProfiles()
   navigate()
   document.dispatchEvent(new CustomEvent('portable-active',{detail:session}))
 }
@@ -191,7 +266,7 @@ function lock(all=false){
 window.addEventListener('pagehide',()=>lock(true))
 $('lock-all').onclick=()=>lock(true)
 $('lock').onclick=()=>lock()
-$('back').onclick=()=>{error();activate(current)}
+$('back').onclick=()=>{error();wipe();activate(current)}
 $('add').onclick=()=>{error();progress();showLogin()}
 $('account').onchange=()=>{if(!busy){error();progress();activate(accounts.get($('account').value).session)}}
 
@@ -210,7 +285,7 @@ async function run(action,success=''){
       error(reason instanceof VaultError ? reason.message : 'Opération impossible. Vérifiez les droits et la connexion, puis actualisez avant de réessayer.')
     }
   } finally {
-    if(ticket===generation){ working(false); render() }
+    if(ticket===generation){ working(false); renderProfiles(); render() }
   }
 }
 function navigate(next=sections[0],id='',list=''){
@@ -513,5 +588,6 @@ installDrop(document.querySelector('.workspace'),()=>available() && !$('imports'
   })
 synchronize(()=>!$('settings').open && available(),()=>{
   applyPreferences()
+  renderProfiles()
   render()
 },message=>$('sync-status').textContent=message)
