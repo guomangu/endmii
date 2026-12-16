@@ -67,3 +67,7 @@ Une seule configuration active limite l’usage multi-bucket du cahier. Conserve
 ## Destinations multiples
 
 Le 16 décembre 2026, fournir deux configurations au bureau de test. L’une utilise un domaine réservé hors ligne, l’autre le vrai bucket de développement. Sélection explicite de la seconde, confirmation de copie, verrouillage puis réouverture. Le filtre de la première masque le fichier et celui de la seconde le retrouve. L’export S3 réussit sans fichier local disponible et restitue les octets d’origine avec les droits 0600. Aucune connexion au domaine hors ligne. Cette vérification de routage ne remplace pas un essai sur deux fournisseurs réels.
+
+## Envoyer les fichiers volumineux
+
+Le 16 décembre 2026, audit de Object::upload. Un PUT unique perd tout le transfert à la première coupure et son délai global borne la taille praticable. Le [multipart S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html) permet de réessayer une partie. Réutiliser rusty-s3 0.12.0 (BSD-2-Clause) pour les signatures, borner la mémoire et vérifier la [finalisation](https://docs.aws.amazon.com/AmazonS3/latest/API/API_CompleteMultipartUpload.html), y compris le corps d’une réponse HTTP 200. Impact 10, alignement 10, effort 5, score 20. Priorité au transfert séquentiel. Le parallélisme augmente les besoins de mémoire et attend des mesures de débit.
