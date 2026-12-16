@@ -2,7 +2,7 @@
 use crate::{FAILURE, LOCKED, Reply, Session, media_type, protocol};
 use std::{
     io::{self, Read, Seek, SeekFrom, Write},
-    net::{TcpListener, TcpStream},
+    net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -15,6 +15,7 @@ pub(crate) trait MediaReader: Read + Seek + Send {}
 impl<T: Read + Seek + Send> MediaReader for T {}
 
 enum Source {
+    Rendered(zeroize::Zeroizing<Vec<u8>>),
     Local(Session, String),
     Remote(Mutex<Box<dyn MediaReader>>),
 }
@@ -38,6 +39,8 @@ struct Stream {
     host: String,
     path: String,
     stopped: AtomicBool,
+    receiver: Option<Ipv4Addr>,
+    expires: Option<Instant>,
 }
 
 pub struct Bridge {
@@ -53,6 +56,92 @@ impl Drop for Bridge {
             let _ = worker.join();
         }
     }
+}
+
+fn route(receiver: Ipv4Addr) -> io::Result<Ipv4Addr> {
+    if !receiver.is_private() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    // UDP connecté sans envoi. Le noyau choisit l'adresse de sortie.
+    let route = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+    route.connect((receiver, 9))?;
+    match route.local_addr()?.ip() {
+        std::net::IpAddr::V4(ip) if ip.is_private() && ip != receiver => Ok(ip),
+        _ => Err(io::ErrorKind::AddrNotAvailable.into()),
+    }
+}
+
+fn image_type(name: &str) -> Option<&'static str> {
+    match name.rsplit_once('.')?.1.to_ascii_lowercase().as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "gif" => Some("image/gif"),
+        "webp" => Some("image/webp"),
+        _ => None,
+    }
+}
+
+fn text_page(text: &str, page: u32) -> Option<Vec<String>> {
+    const ROWS: usize = 30;
+    let start = usize::try_from(page.checked_sub(1)?)
+        .ok()?
+        .checked_mul(ROWS)?;
+    let mut result = Vec::new();
+    let mut index = 0;
+    for line in text.split('\n') {
+        let mut chars = line.chars();
+        loop {
+            let part: String = chars
+                .by_ref()
+                .take(90)
+                .map(|c| if c.is_control() { ' ' } else { c })
+                .collect();
+            if index >= start {
+                result.push(part)
+            }
+            index += 1;
+            if result.len() == ROWS {
+                return Some(result);
+            }
+            if chars.as_str().is_empty() {
+                break;
+            }
+        }
+    }
+    (!result.is_empty()).then_some(result)
+}
+
+fn render_text(bytes: &[u8], page: u32) -> anyhow::Result<Vec<u8>> {
+    use gtk::{
+        cairo::{Context, FontSlant, FontWeight, Format, ImageSurface},
+        gdk_pixbuf::{Colorspace, Pixbuf},
+    };
+    const WIDTH: i32 = 1920;
+    const HEIGHT: i32 = 1080;
+    let lines = text_page(std::str::from_utf8(bytes)?, page)
+        .ok_or_else(|| anyhow::anyhow!("Page absente"))?;
+    let mut surface = ImageSurface::create(Format::Rgb24, WIDTH, HEIGHT)?;
+    let context = Context::new(&surface)?;
+    context.set_source_rgb(0.06, 0.10, 0.16);
+    context.paint()?;
+    context.set_source_rgb(0.95, 0.97, 1.);
+    context.select_font_face("monospace", FontSlant::Normal, FontWeight::Normal);
+    context.set_font_size(28.);
+    for (row, line) in lines.iter().enumerate() {
+        context.move_to(72., 70. + row as f64 * 32.);
+        context.show_text(line)?;
+    }
+    drop(context);
+    let mut rgb = Vec::with_capacity((WIDTH * HEIGHT * 3) as usize);
+    let data = surface
+        .data()
+        .map_err(|_| anyhow::anyhow!("Image indisponible"))?;
+    for pixel in data.chunks_exact(4) {
+        let value = u32::from_ne_bytes([pixel[0], pixel[1], pixel[2], pixel[3]]);
+        rgb.extend_from_slice(&value.to_be_bytes()[1..]);
+    }
+    let pixbuf = Pixbuf::from_mut_slice(rgb, Colorspace::Rgb, false, 8, WIDTH, HEIGHT, WIDTH * 3);
+    Ok(pixbuf.save_to_bufferv("png", &[])?)
 }
 
 impl Bridge {
@@ -103,7 +192,82 @@ impl Bridge {
     }
 
     fn listen(source: Source, mime: &'static str, total: u64) -> io::Result<(Self, String)> {
-        let listener = Arc::new(TcpListener::bind(("127.0.0.1", 0))?);
+        Self::bind(source, mime, total, Ipv4Addr::LOCALHOST, None)
+    }
+
+    pub fn cast(
+        session: Session,
+        id: &str,
+        page: u32,
+        receiver: Ipv4Addr,
+    ) -> Reply<(Self, String, String)> {
+        let local = route(receiver).map_err(|_| "Récepteur hors réseau privé")?;
+        let guard = session.lock().map_err(|_| FAILURE)?;
+        let drive = guard.as_ref().ok_or(LOCKED)?;
+        let entry = drive
+            .list()
+            .into_iter()
+            .find(|e| !e.folder && e.id == id)
+            .ok_or("Fichier absent")?;
+        let (source, mime, size) = if let Some(mime) = media_type(&entry.name) {
+            if page != 0 || entry.size == 0 {
+                return Err("Page média invalide".into());
+            }
+            let source = if entry.copied {
+                let reader = drive
+                    .remote_reader(id)
+                    .map_err(|_| "Lecture S3 impossible")?;
+                Source::Remote(Mutex::new(Box::new(reader)))
+            } else {
+                Source::Local(session.clone(), id.into())
+            };
+            drop(guard);
+            (source, mime, entry.size)
+        } else {
+            drop(guard);
+            let pdf = entry.name.to_ascii_lowercase().ends_with(".pdf");
+            let kind =
+                crate::allowed(&entry.name, entry.size, pdf).ok_or("Format non pris en charge")?;
+            if (kind == crate::Preview::Image) != (page == 0) {
+                return Err("Numéro de page invalide".into());
+            }
+            let bytes = crate::read_preview(&session, id, entry.copied, pdf)?;
+            let (bytes, mime) = match kind {
+                crate::Preview::Image => (bytes, image_type(&entry.name).ok_or(FAILURE)?),
+                crate::Preview::Pdf => {
+                    let mut frame =
+                        crate::pdf::render(bytes, page).map_err(|_| "Page PDF indisponible")?;
+                    if frame.len() <= 4 {
+                        return Err(FAILURE.into());
+                    }
+                    frame.drain(..4);
+                    (frame, "image/png")
+                }
+                crate::Preview::Text | crate::Preview::Office => {
+                    let text = zeroize::Zeroizing::new(bytes);
+                    (
+                        render_text(&text, page).map_err(|_| "Page de texte indisponible")?,
+                        "image/png",
+                    )
+                }
+                _ => return Err(FAILURE.into()),
+            };
+            let size = bytes.len() as u64;
+            (Source::Rendered(zeroize::Zeroizing::new(bytes)), mime, size)
+        };
+        let (bridge, url) =
+            Self::bind(source, mime, size, local, Some(receiver)).map_err(|_| FAILURE)?;
+        Ok((bridge, url, mime.into()))
+    }
+
+    fn bind(
+        source: Source,
+        mime: &'static str,
+        total: u64,
+        local: Ipv4Addr,
+        receiver: Option<Ipv4Addr>,
+    ) -> io::Result<(Self, String)> {
+        let listener = Arc::new(TcpListener::bind((local, 0))?);
         listener.set_nonblocking(true)?;
         let host = listener.local_addr()?.to_string();
         let mut token = [0; 32];
@@ -117,6 +281,8 @@ impl Bridge {
             host,
             path,
             stopped: AtomicBool::new(false),
+            receiver,
+            expires: receiver.map(|_| Instant::now() + Duration::from_secs(1800)),
         });
         let mut bridge = Self {
             video,
@@ -126,9 +292,12 @@ impl Bridge {
             let socket = listener.clone();
             let video = bridge.video.clone();
             bridge.workers.push(thread::Builder::new().spawn(move || {
-                while !video.stopped.load(Ordering::Acquire) {
+                while video.active().is_ok() {
                     match socket.accept() {
-                        Ok((client, _)) => {
+                        Ok((client, peer)) => {
+                            if video.receiver.is_some_and(|expected| peer.ip() != expected) {
+                                continue;
+                            }
                             let _ = video.serve(client);
                         }
                         Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
@@ -147,7 +316,9 @@ const HEADERS: &str = "Connection: close\r\nCache-Control: no-store\r\nX-Content
 
 impl Stream {
     fn active(&self) -> io::Result<()> {
-        if self.stopped.load(Ordering::Acquire) {
+        if self.stopped.load(Ordering::Acquire)
+            || self.expires.is_some_and(|end| Instant::now() >= end)
+        {
             Err(io::ErrorKind::Interrupted.into())
         } else {
             Ok(())
@@ -176,7 +347,25 @@ impl Stream {
             }
         }
         self.active()?;
-        let request = match protocol::parse(&raw[..n], &self.host, &self.path, self.total) {
+        let (headers, parsed) = if self.receiver.is_some() {
+            let parsed = protocol::headers(&raw[..n], &self.host, &format!("http://{}", self.host))
+                .and_then(|req| {
+                    if req.path != self.path {
+                        return Err(404);
+                    }
+                    req.select(self.total)
+                });
+            (
+                "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nAccept-Ranges: bytes\r\n",
+                parsed,
+            )
+        } else {
+            (
+                HEADERS,
+                protocol::parse(&raw[..n], &self.host, &self.path, self.total),
+            )
+        };
+        let request = match parsed {
             Ok(request) => request,
             Err(status) => {
                 let range = if status == 416 {
@@ -186,7 +375,7 @@ impl Stream {
                 };
                 return write!(
                     client,
-                    "HTTP/1.1 {status} Error\r\n{HEADERS}{range}Content-Length: 0\r\n\r\n"
+                    "HTTP/1.1 {status} Error\r\n{headers}{range}Content-Length: 0\r\n\r\n"
                 );
             }
         };
@@ -203,7 +392,7 @@ impl Stream {
         };
         write!(
             client,
-            "HTTP/1.1 {status}\r\n{HEADERS}Content-Type: {}\r\nContent-Length: {}\r\n\r\n",
+            "HTTP/1.1 {status}\r\n{headers}Content-Type: {}\r\nContent-Length: {}\r\n\r\n",
             self.mime, request.len
         )?;
         if request.head {
@@ -213,6 +402,7 @@ impl Stream {
             self.active()?;
             let len = (end - offset).min(512 * 1024) as usize;
             let block = match &self.source {
+                Source::Rendered(bytes) => bytes[offset as usize..offset as usize + len].to_vec(),
                 Source::Local(session, id) => {
                     let session = session.lock().map_err(|_| io::Error::other(FAILURE))?;
                     self.active()?;
@@ -300,5 +490,47 @@ fn remote_offsets_skip_prefix_and_reject_truncation() -> io::Result<()> {
     assert_eq!(remote_block(&mut reader, 0, 3)?, b"abc");
     assert!(remote_block(&mut reader, 3, 2).is_err());
     assert!(remote_block(&mut reader, u64::MAX, 1).is_err());
+    Ok(())
+}
+
+#[test]
+fn cast_addresses_and_text() {
+    assert!(route(Ipv4Addr::LOCALHOST).is_err());
+    assert!(route(Ipv4Addr::new(192, 0, 2, 1)).is_err());
+    assert!(route(Ipv4Addr::UNSPECIFIED).is_err());
+    let text = "a".repeat(90 * 30) + "é";
+    assert!(text_page(&text, 0).is_none());
+    assert_eq!(text_page(&text, 1).unwrap().len(), 30);
+    assert_eq!(text_page(&text, 2).unwrap(), ["é"]);
+    assert!(text_page(&text, 3).is_none());
+}
+
+#[test]
+fn cast_loopback_range_and_origin() -> io::Result<()> {
+    let (bridge, _) = Bridge::bind(
+        Source::Rendered(zeroize::Zeroizing::new(b"abc".to_vec())),
+        "image/png",
+        3,
+        Ipv4Addr::LOCALHOST,
+        Some(Ipv4Addr::LOCALHOST),
+    )?;
+    let host = &bridge.video.host;
+    let call = |extra: &str| -> io::Result<String> {
+        let mut client = TcpStream::connect(host)?;
+        client.set_read_timeout(Some(Duration::from_secs(5)))?;
+        write!(
+            client,
+            "GET {} HTTP/1.1\r\nHost: {host}\r\nRange: bytes=1-\r\n{extra}\r\n",
+            bridge.video.path
+        )?;
+        let mut response = String::new();
+        client.read_to_string(&mut response)?;
+        Ok(response)
+    };
+    let reply = call("")?;
+    assert!(reply.starts_with("HTTP/1.1 206"));
+    assert!(reply.ends_with("\r\n\r\nbc"));
+    assert!(!reply.contains("Access-Control-Allow-Origin"));
+    assert!(call("Origin: https://example.invalid\r\n")?.starts_with("HTTP/1.1 403"));
     Ok(())
 }

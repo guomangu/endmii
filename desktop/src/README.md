@@ -84,3 +84,9 @@ Le verrouillage, la fermeture ou `stop_companion` interrompent le service. Les o
 `settings.rs` collecte l’alias public facultatif, l’hôte sans schéma, la région, le bucket et les deux clés masquées dans une boîte GTK. Tab passe au champ suivant et Entrée valide. Le sélecteur alternatif accepte un fichier local régulier privé (0600 ou 0400). Les chemins et clés ne transitent pas par JavaScript. Le bureau vérifie le bucket par HEAD avant l’ajout. La déconnexion ferme les lectures et le compagnon. Le verrouillage retire les connexions temporaires.
 
 Vérifier sur un profil isolé l’annulation des deux dialogues, le refus d’un fichier partagé, le refus de doublon après connexion et la purge au verrouillage.
+
+## Diffusion locale contrôlée
+
+`Bridge::cast` ouvre un port temporaire sur l’adresse IPv4 privée choisie par le routage local et filtre les connexions par adresse du récepteur. Le lien aléatoire expire après 30 minutes. Le flux HTTP reste en clair sur le réseau. Utiliser uniquement un réseau de confiance et conserver le lien privé. Le retrait du pont interrompt la lecture sans rappeler les données déjà reçues.
+
+La page 0 sert les médias et images. Les PDF et extraits de texte utilisent des pages PNG à partir de 1. Le texte extrait est réparti en 30 lignes de 90 caractères au maximum, sans conservation de la mise en page bureautique. Les polices disponibles peuvent limiter le rendu. Tester sans récepteur physique avec `cargo test --locked cast_` sur la boucle locale.
