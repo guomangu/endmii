@@ -19,6 +19,23 @@ pub struct Member {
 }
 
 impl Member {
+    pub(crate) fn key(&self) -> Result<ed25519_dalek::VerifyingKey> {
+        let key = ed25519_dalek::VerifyingKey::from_bytes(&self.signing)?;
+        ensure!(!key.is_weak(), "Clé publique invalide");
+        Ok(key)
+    }
+    pub(crate) fn fingerprint(&self) -> Result<String> {
+        let recipient = self.recipient()?;
+        ensure!(recipient.to_string() == self.recipient, "Clé non canonique");
+        Ok(crate::invitation::fingerprint(&recipient, &self.key()?))
+    }
+    pub(crate) fn role(&self) -> &'static str {
+        if self.contributor {
+            "contributor"
+        } else {
+            "reader"
+        }
+    }
     pub fn new(device: &Device, role: Role) -> Self {
         Self {
             recipient: device.recipient().to_string(),
@@ -26,10 +43,10 @@ impl Member {
             contributor: matches!(role, Role::Contributor),
         }
     }
-    fn same(&self, other: &Self) -> bool {
+    pub(crate) fn same(&self, other: &Self) -> bool {
         self.signing == other.signing && self.recipient == other.recipient
     }
-    fn recipient(&self) -> Result<pq::Recipient> {
+    pub(crate) fn recipient(&self) -> Result<pq::Recipient> {
         self.recipient
             .parse()
             .map_err(|_| anyhow!("Destinataire invalide"))
@@ -102,6 +119,33 @@ impl Catalog {
             .collect::<Result<Vec<_>>>()?;
         publication::prepare(space, base, epoch, &self.encode()?, owner, &readers)
     }
+}
+
+pub(crate) fn describe(base: &Snapshot) -> Result<(Vec<Member>, Vec<String>)> {
+    let catalog = Catalog::load(base)?;
+    Ok((
+        catalog.members,
+        catalog.entries.iter().map(|e| e.name.clone()).collect(),
+    ))
+}
+
+pub(crate) fn add(
+    space: &str,
+    base: &Snapshot,
+    owner: &Device,
+    mut member: Member,
+    role: &str,
+) -> Result<Pending> {
+    base.check(space, &owner.signing().verifying_key())?;
+    let mut catalog = Catalog::load(base)?;
+    ensure!(catalog.members.len() < 64, "Trop de membres");
+    member.contributor = match role {
+        "reader" => false,
+        "contributor" => true,
+        _ => anyhow::bail!("Rôle invalide"),
+    };
+    catalog.members.push(member);
+    catalog.publish(space, Some(base), base.epoch, owner)
 }
 
 pub fn create(space: &str, owner: &Device, members: &[Member]) -> Result<Pending> {

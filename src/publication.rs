@@ -131,7 +131,7 @@ impl Pending {
         let id = hash(&self.head);
         let tip = store.tip(&self.space)?.context("Espace absent")?;
         let head = load(store, tip, &self.space, &self.owner)?;
-        let ancestor = walk(store, &self.space, &self.owner, tip, &head, self.sequence)?;
+        let (ancestor, _) = walk(store, &self.space, &self.owner, tip, &head, self.sequence)?;
         ensure!(
             ancestor == id
                 && store.history(id)? == self.head
@@ -245,7 +245,7 @@ fn walk(
     tip: Hash,
     head: &Head,
     stop: u64,
-) -> Result<Hash> {
+) -> Result<(Hash, u64)> {
     let mut id = tip;
     let mut seq = head.revision.sequence;
     let mut epoch = head.revision.epoch;
@@ -265,7 +265,7 @@ fn walk(
         epoch = r.epoch;
         previous = r.previous;
     }
-    Ok(id)
+    Ok((id, epoch))
 }
 
 pub fn sync(
@@ -278,18 +278,37 @@ pub fn sync(
     if let Some(anchor) = trusted {
         anchor.check(space, owner)?;
     }
+    sync_at(
+        store,
+        space,
+        owner,
+        reader,
+        trusted.map(|a| (a.hash, a.sequence, a.epoch)),
+    )
+}
+
+pub(crate) fn sync_at(
+    store: &Store,
+    space: &str,
+    owner: &VerifyingKey,
+    reader: &Device,
+    trusted: Option<(Hash, u64, u64)>,
+) -> Result<Snapshot> {
     let tip = store.tip(space)?.context("Espace absent")?;
     let head = load(store, tip, space, owner)?;
-    let id = walk(
+    let (id, epoch) = walk(
         store,
         space,
         owner,
         tip,
         &head,
-        trusted.map_or(1, |s| s.sequence),
+        trusted.map_or(1, |(_, n, _)| n),
     )?;
-    if let Some(anchor) = trusted {
-        ensure!(id == anchor.hash, "Divergence historique");
+    if let Some((hash, _, expected_epoch)) = trusted {
+        ensure!(
+            id == hash && epoch == expected_epoch,
+            "Divergence historique"
+        );
     }
     let bytes = store.catalog(head.catalog)?;
     ensure!(
