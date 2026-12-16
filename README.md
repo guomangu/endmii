@@ -106,6 +106,12 @@ Avant de lancer le client, définir `GUUU_S3_CONFIG` avec le chemin absolu du fi
 
 Conserver l’index local et le trousseau. Ils sont indispensables pour retrouver et déchiffrer les copies. L’onglet ne parcourt pas le bucket et ne garantit pas la disponibilité actuelle des objets. Le client de bureau ne supprime pas les copies distantes. Prévoir le coût du stockage.
 
+### Exporter un fichier en clair
+
+Dans **Mes fichiers** ou **S3**, choisir **Exporter** sur la ligne du fichier. Vérifier la source et le nom dans **Exporter en clair**, puis confirmer avec **Choisir la destination**. Dans Zenity, saisir un nom de fichier neuf dans un dossier sûr hors du profil GUUU. Un fichier existant ne sera pas remplacé.
+
+La copie en clair reste lisible par votre compte après verrouillage du coffre. Depuis S3, le client lit la copie distante sans repli local. Prévoir le coût du téléchargement. Voir les [limites de l’export](desktop/README.md#export-unitaire).
+
 ### Sauvegarder le profil de bureau
 
 Utiliser [la procédure hors ligne](desktop/README.md#sauvegarde-hors-ligne) pour créer une sauvegarde indépendante du profil verrouillé avec `guuu-desktop backup`. La commande `guuu-desktop restore` exige un profil absent. Les deux commandes nécessitent un terminal et un trousseau accessible. Conserver la phrase séparément. La sauvegarde inclut les objets locaux et ne contacte pas S3.

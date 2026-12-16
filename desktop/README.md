@@ -27,3 +27,9 @@ guuu-desktop restore /chemin/absolu/sauvegarde
 ```
 
 Saisir la phrase d’origine puis ouvrir GUUU pour contrôler les fichiers. Ne jamais supprimer un profil existant pour forcer une restauration. Ces commandes travaillent hors ligne et ne modifient aucun objet distant. Elles ne récupèrent pas un objet local manquant depuis S3.
+
+## Export unitaire
+
+Après confirmation, seul Zenity choisit le chemin de sortie. L’export concerne un fichier à la fois et demande un dossier existant sans lien symbolique, hors du profil, avec assez d’espace pour la totalité du clair. Le mode Linux `0600` réserve la lecture et l’écriture au propriétaire. Il ne chiffre pas la copie. Si le système de fichiers ne prend pas en charge les fichiers temporaires anonymes, un arrêt brutal peut laisser un fichier temporaire privé en clair.
+
+Pour vérifier le parcours sur un profil jetable, importer un fichier synthétique, annuler dans Zenity puis exporter sous un nom neuf. Comparer les octets avec `cmp`, vérifier les droits avec `stat -c %a` et répéter vers la même cible pour constater le refus. Voir les [tests Rust](src/README.md#export-en-clair).
