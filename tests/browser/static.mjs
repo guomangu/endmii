@@ -54,6 +54,18 @@ export async function checkStatic(browser) {
         assert.ok(await page.locator('#refresh').isDisabled());
         assert.ok(await page.locator('#library').isHidden());
         assert.equal(await page.locator('#files button.file').count(), 0);
+        for (const theme of ['dark', 'light', 'dark']) {
+          const selected = page.locator('#theme-' + theme);
+          await selected.click();
+          assert.equal(await selected.getAttribute('aria-pressed'), 'true');
+          assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
+          assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0]);
+          await fits();
+        }
+        await page.reload();
+        await page.locator('#status').filter({ hasText: 'Session fermée' }).waitFor();
+        assert.equal(await page.locator('#theme-light').getAttribute('aria-pressed'), 'true');
+        assert.equal(await page.locator('#theme-dark').getAttribute('aria-pressed'), 'false');
         await fits();
       }
       assert.deepEqual(errors, []);
