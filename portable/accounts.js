@@ -79,7 +79,7 @@ function updateRemember(){
 el('mode').addEventListener('change',updateRemember)
 updateRemember()
 setLoginHook(async (config,password)=>{
-  if(!working) rememberAddress(config,'hint-direct')
+  if(!working) rememberAddress(normalize(config),'hint-direct')
   if(working || !el('remember').checked || el('mode').value==='recover') return
   el('remember').checked=false
   try {
