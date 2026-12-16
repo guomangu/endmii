@@ -1,6 +1,7 @@
 mod bridge;
 mod cli;
 mod drive;
+mod export;
 mod protocol;
 mod recovery;
 
@@ -113,6 +114,35 @@ async fn import_file(app: tauri::AppHandle, parent: String) -> Reply<Vec<Entry>>
 }
 
 #[tauri::command]
+async fn export_file(app: tauri::AppHandle, id: String, remote: bool) -> Reply<bool> {
+    run(move || {
+        let state = app.state::<Session>();
+        if state.lock().map_err(|_| FAILURE)?.is_none() {
+            return Err(LOCKED.into());
+        }
+        let result = Command::new("/usr/bin/zenity")
+            .args(["--file-selection", "--save", "--title=Exporter un fichier"])
+            .output()
+            .map_err(|_| "Sélecteur de fichiers indisponible")?;
+        let session = state.lock().map_err(|_| FAILURE)?;
+        let drive = session.as_ref().ok_or(LOCKED)?;
+        if result.status.code() == Some(1) {
+            return Ok(false);
+        }
+        if !result.status.success() {
+            return Err("Échec du sélecteur de fichiers".into());
+        }
+        let raw = String::from_utf8(result.stdout).map_err(|_| "Nom de fichier incompatible")?;
+        let target = PathBuf::from(raw.strip_suffix('\n').ok_or(FAILURE)?);
+        drive.export(&id, remote, &target).map_err(
+            |_| "Export impossible. Vérifiez la source et choisissez un nouveau fichier.",
+        )?;
+        Ok(true)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn copy_s3(app: tauri::AppHandle, id: String) -> Reply<Vec<Entry>> {
     run(move || {
         let state = app.state::<Session>();
@@ -218,6 +248,7 @@ fn main() {
             lock,
             mkdir,
             import_file,
+            export_file,
             copy_s3,
             preview_video,
             open_video,
