@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,ref,nextTick,onBeforeUnmount} from 'vue'
+import {remoteParent, visibleRemote} from './tree'
 import {invoke,isTauri} from '@tauri-apps/api/core'
 import {Folder,FolderPlus,File,Clock3,ShieldCheck,HardDrive,Search,Upload,LockKeyhole,RefreshCw,ChevronRight,ArrowDownAZ,ArrowUpZA,X,Play,Pause,Info,Layers,FolderOpen,KeyRound,CloudOff,Cloud,CloudUpload,Download} from '@lucide/vue'
 
@@ -56,7 +57,10 @@ async function loadDestinations(){
     importDestination.value=''
     error.value='Destinations S3 indisponibles. Vérifiez la configuration puis actualisez.'
   }
-  destinationFilter.value=''
+  if((destinationFilter.value==='missing' && !missing.value) ||
+     (destinationFilter.value.startsWith('id:') && !destinationLabels.value.has(destinationFilter.value.slice(3)))){
+    destinationFilter.value=''
+  }
 }
 const copyDialog = ref<HTMLDialogElement>()
 const pending = ref<Entry>()
@@ -74,30 +78,39 @@ const video = (e:Entry) => group(e)==='Vidéos'
 const kind = computed(()=>selected.value && group(selected.value))
 const icon = (e:Entry)=>categories[group(e) as Category] || File
 const folders = computed(()=>entries.value.filter(e=>e.folder && !e.parent))
+const byId=computed(()=>new Map(entries.value.map(e=>[e.id,e])))
+function browse(id=''){
+  if(!remote.value) return navigate(id)
+  if(busy.value) return
+  parent.value=id
+  filter.value='Tous'
+  query.value=''
+  error.value=exportStatus.value=''
+}
 const path = computed(()=>{
   const list:Entry[]=[]
   let id=parent.value
   while(id){
-    const folder=entries.value.find(e=>e.id===id)
+    const folder=byId.value.get(id)
     if(!folder || list.includes(folder)) break
     list.unshift(folder)
-    id=folder.parent
+    id=remote.value ? remoteParent(folder,byId.value) : folder.parent
   }
   return list
 })
-const title = computed(()=>category.value?category.value:remote.value?'S3':recent.value?'Récents':path.value.at(-1)?.name || 'Mes fichiers')
+const title = computed(()=>category.value?category.value:remote.value?(path.value.at(-1)?.name || 'S3'):recent.value?'Récents':path.value.at(-1)?.name || 'Mes fichiers')
 const visible = computed(()=>entries.value.filter(e=>
-  (category.value ? group(e)===category.value : remote.value ? e.copied && !e.folder : recent.value ? !e.folder : e.parent===parent.value) &&
+  (category.value ? group(e)===category.value : remote.value ? visibleRemote(e,byId.value,parent.value,query.value) : recent.value ? !e.folder : e.parent===parent.value) &&
   (!remote.value || !destinationFilter.value || (destinationFilter.value==='missing'
     ? !available(e) : destinationFilter.value==='id:'+e.destination)) &&
-  e.name.toLowerCase().includes(query.value.trim().toLowerCase()) &&
+  (remote.value || e.name.toLowerCase().includes(query.value.trim().toLowerCase())) &&
   (filter.value==='Tous' || (filter.value==='Dossiers' && e.folder) ||
   (filter.value==='Fichiers' && !e.folder) || (filter.value==='Vidéos uniquement' && video(e)))
 ).sort((a,b)=>recent.value ? b.modified-a.modified : Number(b.folder)-Number(a.folder) ||
   (reverse.value?-1:1)*a.name.localeCompare(b.name,'fr',{numeric:true})))
 const bytes=(n:number)=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1}).format(n<1024?n:n<1048576?n/1024:n/1048576)+(n<1024?' o':n<1048576?' Kio':' Mio')
 const total=computed(()=>bytes(entries.value.reduce((sum,e)=>sum+(e.folder?0:e.size),0)))
-const searching=computed(()=>query.value.trim() || filter.value!=='Tous' || destinationFilter.value)
+const searching=computed(()=>query.value.trim() || filter.value!=='Tous' || (!parent.value && destinationFilter.value))
 function navigate(id='',latest=false,s3=false,section?:Category){
   if(busy.value) return
   importStatus.value=''
@@ -382,7 +395,7 @@ function openShared(id:string,file:{name:string,size:number}){
   return open({id,name:file.name,size:file.size,folder:false,copied:true,parent:'',modified:0},true)
 }
 async function open(e:Entry,shared=false){
-  if(e.folder) return navigate(e.id)
+  if(e.folder) return browse(e.id)
   sharedPlayer.value=shared
   const request=shared?{id:e.id,name:e.name}:{id:e.id,remote:e.copied}
   const ticket=++generation
@@ -475,7 +488,7 @@ function playbackFailed(event:Event){
   <h2>Espaces</h2>
   <button class="space" @click="navigate()"><HardDrive/>Cet ordinateur<LockKeyhole v-if="locked"/></button>
   <div class="tree">
-    <button v-for="e in folders" :key="e.id" :class="{active:parent===e.id}" @click="navigate(e.id)"><Folder/><span>{{ e.name }}</span></button>
+    <button v-for="e in folders" :key="e.id" :class="{active:!remote&&parent===e.id}" @click="navigate(e.id)"><Folder/><span>{{ e.name }}</span></button>
   </div>
   <footer>
     <div><ShieldCheck/> {{ locked?'Espace verrouillé':native?'Chiffrement local':'Aperçu web' }}</div>
@@ -510,11 +523,11 @@ function playbackFailed(event:Event){
   <div v-if="!native" class="notice"><CloudOff/>Aperçu web · {{ preview }}</div>
   <div v-if="exportStatus" class="notice" role="status"><Download/>{{ exportStatus }}</div>
   <div v-if="error && !copyDialog?.open && !modal?.open && !player?.open" role="alert">{{ error }}</div>
-  <div v-if="!category && !remote" class="breadcrumbs"><button @click="navigate()">Cet ordinateur</button>
-    <template v-for="e in path.slice(0,-1)" :key="e.id"><ChevronRight/><button @click="navigate(e.id)">{{ e.name }}</button></template>
+  <div v-if="!category" class="breadcrumbs"><button @click="browse()">{{remote?'Racine S3':'Cet ordinateur'}}</button>
+    <template v-for="e in path.slice(0,-1)" :key="e.id"><ChevronRight/><button @click="browse(e.id)">{{ e.name }}</button></template>
   </div>
   <div class="heading"><h1>{{ title }}</h1>
-    <select v-if="remote && native && !locked" id="destination-filter" v-model="destinationFilter" aria-label="Filtrer par destination" :disabled="busy">
+    <select v-if="remote && native && !locked" id="destination-filter" v-model="destinationFilter" @change="parent=''" aria-label="Filtrer par destination" :disabled="busy">
       <option value="">Toutes les destinations</option>
       <option v-for="d in destinations" :key="d.id" :value="'id:'+d.id">{{ d.label }}</option>
       <option v-if="missing" value="missing">Destinations indisponibles</option>
@@ -536,9 +549,10 @@ function playbackFailed(event:Event){
     <small id="import-help">{{ !configReady?'Vérifiez la configuration puis actualisez.':destinations.length?'Chaque fichier sélectionné, y compris dans les sous-dossiers, sera chiffré et envoyé sans autre confirmation.':'Sélectionnez des fichiers et des dossiers. Les sous-dossiers seront inclus.' }}</small>
   </div>
   <div v-if="importStatus" class="import-summary" role="status">{{ importStatus }}<button aria-label="Masquer le bilan" @click="importStatus=''"><X/></button></div>
+  <p v-if="remote && query.trim()" class="remote-scope">Recherche dans tous les dossiers S3 de la sélection</p>
   <div class="filters">
     <small v-if="category">{{ visible.length }} élément{{ visible.length>1?'s':'' }} · Tous les dossiers</small>
-    <button v-for="f in category ? [] : filters.filter(f=>(!recent&&!remote)||f!=='Dossiers')" :key="f" :aria-pressed="filter===f" :disabled="locked||busy" @click="filter=f">{{ f }}</button>
+    <button v-for="f in category ? [] : filters.filter(f=>!recent||f!=='Dossiers')" :key="f" :aria-pressed="filter===f" :disabled="locked||busy" @click="filter=f">{{ f }}</button>
     <button v-if="!recent" class="sort" :disabled="locked" @click="reverse=!reverse" :title="reverse?'Décroissant':'Croissant'"><ArrowUpZA v-if="reverse"/><ArrowDownAZ v-else/>Nom</button>
   </div>
   <div v-if="busy" class="empty" role="status"><RefreshCw/>{{ importBusy || 'Opération en cours…' }}</div>
@@ -550,27 +564,28 @@ function playbackFailed(event:Event){
   </div>
   <div v-else-if="!visible.length" class="empty">
     <div class="art"><Search v-if="searching"/><component v-else-if="category" :is="categories[category]"/><Cloud v-else-if="remote"/><FolderPlus v-else/></div>
-    <h3>{{ searching?'Aucun résultat':category?'Cette catégorie est vide':remote?'Aucune copie S3':recent?'Aucun fichier récent':parent?'Ce dossier est vide':'Votre espace est vide' }}</h3>
-    <p>{{ searching?'Essayez un autre nom ou retirez les filtres.':category?'Les fichiers de cette catégorie dans tous vos dossiers apparaîtront ici.':remote?'Depuis Mes fichiers, importez vers une destination S3 ou copiez un fichier local existant.':recent?'Les fichiers importés apparaîtront ici.':native?'Créez un dossier ou importez un fichier depuis cet ordinateur.':'Dans l’application de bureau, créez un dossier ou importez vos premiers fichiers.' }}</p>
+    <h3>{{ searching?'Aucun résultat':category?'Cette catégorie est vide':remote && parent?'Ce dossier est vide':remote?'Aucune copie S3':recent?'Aucun fichier récent':parent?'Ce dossier est vide':'Votre espace est vide' }}</h3>
+    <p>{{ searching?'Essayez un autre nom ou retirez les filtres.':category?'Les fichiers de cette catégorie dans tous vos dossiers apparaîtront ici.':remote && parent?'Aucune copie dans ce dossier S3.':remote?'Depuis Mes fichiers, importez vers une destination S3 ou copiez un fichier local existant.':recent?'Les fichiers importés apparaîtront ici.':native?'Créez un dossier ou importez un fichier depuis cet ordinateur.':'Dans l’application de bureau, créez un dossier ou importez vos premiers fichiers.' }}</p>
     <button v-if="searching" class="outline" @click="navigate(parent,recent,remote,category)">Effacer les filtres</button>
+    <button v-else-if="remote && parent" class="outline" @click="browse(path.at(-2)?.id)">Remonter d’un niveau</button>
     <button v-else-if="category||recent||remote" class="outline" @click="navigate()">Voir mes fichiers</button>
     <button v-else class="soft" @click="openFolder"><FolderPlus/>Créer un dossier</button>
   </div>
   <div v-else class="list">
     <div class="row" v-for="e in visible" :key="e.id">
-    <button :disabled="remote && !available(e)" @click="open(e)">
+    <button :disabled="remote && !e.folder && !available(e)" @click="open(e)">
       <Folder v-if="e.folder"/><component v-else :is="icon(e)"/>
       <span>{{ e.name }}<em v-if="format(e)?.[1]===''">Sans aperçu</em></span><small>{{ new Date(e.modified*1000).toLocaleDateString('fr-FR') }}</small>
       <small>{{ e.folder?'Dossier':bytes(e.size) }}</small><Play v-if="format(e)?.[1] && (video(e)||group(e)==='Musique')"/><ChevronRight v-else-if="e.folder"/><Info v-else/>
     </button>
     <small v-if="remote" class="destination" :class="{missing:!available(e)}">{{ destinationLabels.get(e.destination ?? '') || 'Destination indisponible' }}</small>
-    <template v-if="!remote && !e.folder">
+    <template v-if="!remote">
       <small v-if="e.copied" class="copied"><Cloud/>Copié sur S3</small>
       <div v-else-if="e.pending" class="waiting">
         <small>En attente · {{ destinationLabels.get(e.pending) || 'Destination indisponible' }}</small>
         <button class="soft" aria-label="Réessayer" :disabled="busy || !destinationLabels.has(e.pending)" @click="importSelection(e)"><RefreshCw/>Réessayer</button>
       </div>
-      <button v-else-if="native" class="soft copy" aria-label="Copier vers S3" @click="confirmCopy(e)"><CloudUpload/>Copier vers S3</button>
+      <button v-else-if="native && !e.folder" class="soft copy" aria-label="Copier vers S3" @click="confirmCopy(e)"><CloudUpload/>Copier vers S3</button>
     </template>
     <button v-if="native && !e.folder" class="outline export" :disabled="remote && !available(e)" aria-label="Exporter" @click="confirmExport(e)"><Download/>Exporter</button>
     </div>
