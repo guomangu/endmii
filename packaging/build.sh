@@ -32,6 +32,15 @@ install -Dm644 packaging/USAGE.md "$stage/usr/share/doc/guuu/README.md"
 find "$stage" -exec touch -h -d "@$SOURCE_DATE_EPOCH" -- {} +
 tar --sort=name --format=gnu --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH" -C "$work" -cf - "guuu-$version" | gzip -n > "$output/guuu-$version-linux-x86_64.tar.gz"
 bash packaging/web.sh "$output" "$version"
+# Refuser la publication d’un ancien bureau avec un client web différent.
+python3 - "$stage/usr/bin/guuu-desktop" "$output/guuu-web-$version.tar.gz" <<'CHECK'
+import mmap, sys, tarfile
+with open(sys.argv[1], "rb") as binary, mmap.mmap(binary.fileno(), 0, access=mmap.ACCESS_READ) as app, tarfile.open(sys.argv[2]) as archive:
+    for asset in archive:
+        if asset.isfile() and asset.name.startswith(("guuu-web/ui/", "guuu-web/companion/")):
+            if not asset.size or app.find(archive.extractfile(asset).read()) < 0:
+                sys.exit("Ressource web absente du bureau, reconstruire le binaire après Vue.")
+CHECK
 bash packaging/rpm.sh "$stage" "$output" "$version"
 bash packaging/deb.sh "$stage" "$output" "$version"
 (cd "$output" && sha256sum -- *.rpm *.deb *.tar.gz > SHA256SUMS)
