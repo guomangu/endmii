@@ -26,3 +26,5 @@ Sur émulateur Android 15 (480 × 854), la version de qualification a ouvert la 
 La sauvegarde intégrale V2 passe par le sélecteur de dossier Android ou par S3. Elle évite le téléchargement Blob historique. Choisir le même dossier parent et le même nom lors de la reprise. Le fournisseur de documents doit accepter la création et le renommage, par exemple un disque local accessible en écriture. Les fichiers part-* interrompus peuvent rester sur le support.
 
 Le contrôle de signature utilise la locale C.UTF-8 pour accepter les chemins accentués comme Téléchargements. Chaque build local utilise une signature temporaire différente. Android peut refuser la mise à jour sur une installation signée autrement. Tester de préférence sur un profil vierge.
+
+Pour la qualification manuelle sur téléphone, installer l’APK de test sur un profil dédié. Contrôler le formulaire d’invitation et le thème avant connexion. Sur un compte de test autorisé, vérifier la sélection multiple, la lecture avec sous-titres, le verrouillage, puis un aller-retour V2 via le même dossier parent et un compte cible neuf. Relever les versions Android et WebView sans identifiants.
