@@ -301,7 +301,7 @@ async function run(action,success='',backupMode=''){
     if(ticket===generation) {
       progress()
       if(result){
-        result.textContent=reason instanceof BackupError ? reason.message : 'Opération impossible. Vérifiez la sauvegarde et le mot de passe.'
+        result.textContent=reason instanceof BackupError || reason instanceof VaultError ? reason.message : 'Opération impossible. Vérifiez la sauvegarde et le mot de passe.'
         error(result.textContent)
       } else error(reason instanceof VaultError ? reason.message : 'Opération impossible. Vérifiez les droits et la connexion, puis actualisez avant de réessayer.')
     }

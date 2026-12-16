@@ -1,3 +1,4 @@
+import {encodeArchive,decodeArchive} from './archive.js'
 import {validMedia} from './metadata.js'
 
 export class BackupError extends Error {}
@@ -80,14 +81,12 @@ export async function exportBackup(session,password,report=()=>{}) {
   })
   const manifest={entries,preferences:session.preferences,playlists:session.playlists,history:session.history}
   validateManifest(manifest)
-  const {encodeArchive}=await import('./archive.js')
   const archive=await encodeArchive(manifest,id=>session.chunks(id),password,progress)
   progress('Archive chiffrée prête.')
   return archive
 }
 async function inspect(file,password,report) {
   passwordLength(password)
-  const {decodeArchive}=await import('./archive.js')
   try {
     const decoded=await decodeArchive(file,password,report)
     validateManifest(decoded.manifest)
