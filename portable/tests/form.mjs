@@ -65,6 +65,26 @@ try {
         streamType({name:'film.webm'}) === 'video/webm' &&
         !streamType({name:'image.png'})
     }), true)
+    const prefill = await page.evaluate(async () => {
+      const { prefillProfile } = await import('./profiles.js')
+      const get = id => document.getElementById(id)
+      const secrets = ['quick-pass','password','accessKey','secretKey','recovery-key']
+      for (const id of secrets) get(id).value = crypto.randomUUID()
+      get('remember').checked = true
+      let submissions = 0
+      document.addEventListener('submit', event => { submissions++; event.preventDefault() }, true)
+      const coords = {label:'Famille', url:'https://demo.s3.eu-west-4.idrivee2.com', region:'eu-west-4', username:'élève'}
+      prefillProfile(coords)
+      return {
+        submissions, cleared:secrets.every(id => !get(id).value) && !get('remember').checked,
+        match:['url','quick-url'].every(id => get(id).value === coords.url)
+          && ['username','quick-user'].every(id => get(id).value === coords.username)
+          && get('region').value === coords.region,
+        focus:document.activeElement.id
+      }
+    })
+    assert.deepEqual(prefill, { submissions:0, cleared:true, match:true, focus:'quick-pass' })
+    assert.equal(page.url(),base)
     assert.equal(unexpected, 0)
     await page.close()
     console.log('Formulaire OK', width)
