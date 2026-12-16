@@ -1,18 +1,233 @@
-# GUUU
+# GUUU · Guide utilisateur
 
-GUUU réunit plusieurs coffres S3 chiffrés. Le [client portable](portable/README.md) est embarqué dans les applications Linux, Windows et Android. Sur le Web, ouvrir [guuu.fr/portable/](https://guuu.fr/portable/).
-[Audit de l’architecture et couverture des essais T01 à T15](AUDIT_ARCHITECTURE.md)
-Pour un coffre entier, utiliser **Sauvegarde complète · V2** dans le [client portable](portable/README.md). Les dossiers locaux et les destinations S3 acceptent une restauration reprenable par blocs. Le fichier unique .guuu reste disponible pour la compatibilité.
-Le premier compte connecté ne devient pas administrateur du bucket. Le propriétaire d’un compte GUUU peut [inviter des membres](portable/README.md) dans cet espace. Seul le gestionnaire S3 peut attribuer les droits physiques correspondants.
+GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre stockage S3. Un **bucket** est un conteneur de stockage. Un **espace GUUU** est un coffre chiffré dans ce conteneur. Plusieurs espaces peuvent partager un bucket si le fournisseur sait isoler leurs droits.
 
+[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC7](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc7) · [Fichiers sur main](releases/v0.1.0-rc7/) · [Guide technique](DEVELOPPEMENT.md)
 
-## Premiers pas
+> **RC7 est une préversion.** Commencez avec des fichiers sans importance et gardez une copie indépendante. Les droits par espace n’ont pas été validés sur le fournisseur testé. **Ne donnez jamais à un ami une clé couvrant tout le bucket.**
 
-1. Choisir **Mes coffres S3 · accès direct**, puis **Créer un compte GUUU** pour un espace neuf. Saisir l’URL HTTPS du bucket, la région si nécessaire, les accès du fournisseur, un identifiant et un mot de passe distinct. Conserver la clé de récupération hors ligne.
-2. Pour un ami, ouvrir le panneau de création du kit de compte. Utiliser uniquement une identité S3 dédiée à son préfixe. Le titulaire choisit lui-même son mot de passe privé et conserve la récupération.
-3. Utiliser **+ Compte** pour ouvrir d’autres espaces, puis le sélecteur du compte actif. La validation de la sélection envoie immédiatement les fichiers au compte affiché. Verrouiller tous les comptes sur un poste partagé.
+## Quel parcours choisir ?
 
-Pour retrouver les coordonnées des autres comptes sur un appareil neuf, ouvrir les deux comptes puis choisir **Carnet synchronisé** dans celui qui doit retenir l’autre. Ce carnet chiffré ne contient aucun mot de passe. **Mes adresses S3** sert aux raccourcis locaux et à leur export en clair.
+| Votre situation | Par où commencer |
+|---|---|
+| Je veux installer GUUU | [Téléchargements et installation](#installation) |
+| Je possède mes accès S3 | [Créer ou rouvrir mon coffre](#connexion) |
+| Je gère le bucket pour mes amis | [Préparer un compte privé](#gestionnaire) |
+| J’ai reçu un fichier .guuuaccount | [Activer mon espace personnel](#activation) |
+| J’ai reçu un fichier .guuuinvite | [Rejoindre un espace partagé](#partage) |
+| Je veux importer, regarder ou écouter | [Utiliser la bibliothèque](#bibliotheque) |
+| Je change d’appareil ou de stockage | [Sauvegarder et restaurer](#sauvegarde) |
+| Je rencontre une erreur | [Dépannage](#depannage) |
+| Je veux comprendre les protections | [Trois stratégies sans serveur central](#strategies) |
+
+<a id="installation"></a>
+## Télécharger et installer
+
+Les liens de ce tableau pointent vers les fichiers de la RC7. Vous pouvez aussi télécharger chaque fichier depuis le [dossier de distribution](releases/v0.1.0-rc7/). Il suffit de choisir le paquet adapté à votre appareil.
+
+| Plateforme | Fichier ou accès | Installation |
+|---|---|---|
+| Android 9 et plus | [APK de test](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc7/guuu-android-test.apk) | Transférez le fichier sur le téléphone. Ouvrez-le depuis Fichiers. Autorisez ponctuellement cette source si nécessaire, installez puis retirez cette autorisation. Gardez Android System WebView à jour. |
+| Windows x64 | [Archive ZIP](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc7/guuu-windows-x86_64.zip) | Extrayez tout le ZIP. Lancez **guuu-windows.exe**. Le navigateur ouvre une adresse locale. **guuu.exe** est l’outil en ligne de commande. |
+| Fedora 44 x86-64 | [RPM](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc7/guuu-0.1.0-2.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
+| Debian 13 amd64 | [DEB](releases/v0.1.0-rc7/guuu_0.1.0-2_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
+| Linux x86-64 | [Archive Linux](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc7/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
+| Navigateur | [Accès immédiat](https://guuu.fr/portable/) · [Archive Web](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc7/guuu-web-0.1.0.tar.gz) | Utilisez l’accès immédiat ou servez le dossier portable/ de l’archive sous HTTPS. Évitez l’ouverture directe en file://. |
+| Hébergement autonome | [Site statique et exemple de service](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc7/guuu-static-0.1.0.tar.gz) | Publiez uniquement les fichiers du client portable sur une origine HTTPS de confiance. Voir [l’exemple d’hébergement](gateway/README.md). |
+
+**Sur Linux**, choisissez **Mes coffres S3 · accès direct** pour suivre ce guide. Sur Android, Windows et le Web, ce client s’ouvre directement. Vous pouvez l’utiliser sans bureau Linux actif. Le site distribue les fichiers de l’interface. Les requêtes de stockage vont de votre appareil à votre fournisseur.
+
+**Mise à jour Android.** Le certificat de test change entre les builds. Si Android refuse la mise à jour, vérifiez d’abord que vous pouvez rouvrir le coffre depuis un autre appareil. Une désinstallation peut effacer les réglages locaux. Gardez vos accès, vos kits et vos clés de récupération hors du téléphone.
+
+**Vérifier le téléchargement.** Comparez l’empreinte obtenue avec la ligne correspondante de [SHA256SUMS](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc7/SHA256SUMS). Ces empreintes détectent un fichier différent. Elles ne constituent pas une signature de l’éditeur.
+
+```powershell
+Get-FileHash .\guuu-windows-x86_64.zip -Algorithm SHA256
+```
+
+```bash
+sha256sum guuu-android-test.apk
+# Depuis le répertoire contenant le paquet de votre distribution
+sudo dnf install ./guuu-0.1.0-2.fc44.x86_64.rpm
+# ou, sur Debian
+sudo apt install ./guuu_0.1.0-2_amd64.deb
+```
+
+<a id="connexion"></a>
+## Créer ou rouvrir mon coffre
+
+Préparez vos accès. Voici un exemple fictif pour distinguer les champs.
+
+| Champ | Exemple ou provenance |
+|---|---|
+| URL du bucket | `https://mes-fichiers.s3.eu-west-4.idrivee2.com` avec le nom du bucket en premier, sans chemin |
+| Région | `eu-west-4` ou la région indiquée par votre fournisseur |
+| Clé d’accès et clé secrète | Paire délivrée par le fournisseur pour cette identité S3. Limitez ses droits au seul espace voulu. |
+| Identifiant GUUU | Par exemple `alice`. Gardez exactement la même adresse et le même identifiant sur tous les appareils. |
+| Mot de passe privé | Choisi par le titulaire, unique et long, au moins 12 caractères. Ne le confiez pas au gestionnaire. |
+
+1. Ouvrez **Accès direct avec clés S3**. Pour un nouvel espace, sélectionnez **Créer un compte GUUU**. Pour un espace existant, laissez **Se connecter**.
+2. Renseignez les champs. Vérifiez le nom du bucket et la région avant de valider. Le premier compte connecté ne devient pas administrateur du bucket.
+3. À la création, notez la **clé de récupération** et conservez-la séparément de vos accès S3. Cochez la confirmation, puis **Ouvrir mon espace**.
+4. Importez un petit fichier, verrouillez le compte et reconnectez-vous. Vérifiez que vous pouvez le relire avant de transférer votre bibliothèque.
+
+**Mot de passe perdu.** Choisissez **Utiliser ma clé de récupération** avec la même URL, le même identifiant et des accès S3 encore valides. Une clé de récupération ne remplace ni les droits S3 ni les objets supprimés. Si vous perdez à la fois le mot de passe et la clé de récupération, le gestionnaire ne peut pas retrouver le contenu pour vous.
+
+**Ancienne connexion simplifiée.** La RC7 ne consulte plus le registre des anciennes versions. Utilisez les coordonnées S3 du compte existant et votre mot de passe. Ne recréez pas un compte pour chercher les fichiers d’un espace existant.
+
+<a id="gestionnaire"></a>
+## Gestionnaire du bucket · préparer un compte privé
+
+Le gestionnaire attribue du stockage. Le titulaire administre le contenu de son espace. La personne qui contrôle le bucket peut toujours bloquer l’accès, supprimer ou remplacer des objets selon ses droits. Elle ne reçoit pas automatiquement les secrets de déchiffrement.
+
+1. Convenez avec votre ami d’un identifiant neuf. Dans **Gestionnaire · Préparer un kit**, saisissez le nom du bucket, son origine HTTPS, la région et cet identifiant.
+2. Cliquez sur **Télécharger la politique IAM**. IAM désigne les règles de permissions du fournisseur. Le fichier décrit les droits demandés pour le préfixe de ce compte. Son téléchargement ne modifie aucun droit.
+3. Dans la console du fournisseur, créez une identité dédiée sans autres autorisations. Appliquez la politique si elle est prise en charge. Vérifiez les droits hérités des groupes et les règles du bucket. Si le fournisseur propose uniquement l’accès au bucket entier, **arrêtez ici**.
+4. Vérifiez avec cette identité qu’elle peut lire et créer dans son espace, qu’elle ne peut pas écraser un objet existant, supprimer un fichier, lire un autre espace ou modifier les règles du bucket. Réservez les essais aux objets de test. Le protocole automatisé pour bucket vide décrit dans [les tests de permissions](tests/permissions/README.md) ne convient pas à un bucket déjà utilisé.
+5. Dans GUUU, entrez uniquement la paire de clés dédiée. Choisissez une phrase de transport forte, indépendante du futur mot de passe. Confirmez puis cliquez sur **Générer le kit .guuuaccount**.
+6. Remettez le fichier et sa phrase par deux canaux différents. Confirmez séparément l’adresse HTTPS et l’identifiant. Le kit contient les accès S3 chiffrés. Protégez-le comme un secret.
+
+GUUU vérifie notamment que le compte semble libre, qu’une demande de liste hors de son préfixe est refusée et qu’un objet témoin ne peut pas être remplacé. Ce contrôle ponctuel ne prouve pas tous les droits. Le kit prépare une activation. Il ne réserve pas définitivement l’identifiant. Toute personne disposant des droits nécessaires pourrait tenter de l’activer avant son destinataire.
+
+<details>
+<summary>Compatibilité S3 et configuration du navigateur</summary>
+
+Le client utilise les adresses HTTPS avec nom du bucket dans le nom d’hôte, les requêtes signées SigV4, les listes d’objets et les créations conditionnelles. Le fournisseur doit respecter `If-None-Match: *` et renvoyer 412 si l’objet existe déjà. GUUU conserve un témoin de contrôle dans le compte.
+
+Configurez CORS pour autoriser l’origine exacte de l’application, GET et PUT ainsi que les en-têtes `Authorization`, `If-None-Match`, `x-amz-date` et `x-amz-content-sha256`. Le site public utilise `https://guuu.fr` et l’APK utilise `https://appassets.androidplatform.net`. Les lanceurs locaux peuvent employer un port variable. Vérifiez l’origine réellement utilisée. CORS permet au navigateur de communiquer avec S3. Seuls les contrôles d’identité du stockage déterminent les droits réels.
+
+</details>
+
+<a id="activation"></a>
+## Titulaire · activer mon espace personnel
+
+1. Dans **Ouvrir mon kit de compte**, choisissez le fichier `.guuuaccount` et saisissez sa phrase de transport.
+2. Indiquez l’URL et l’identifiant que vous avez confirmés avec le gestionnaire. N’envoyez vos accès à aucune adresse inconnue.
+3. Cochez **Première activation** une seule fois. Choisissez votre propre mot de passe, différent de la phrase de transport, puis cliquez sur **Ouvrir mon Drive**.
+4. Notez votre clé de récupération hors de l’appareil. Le gestionnaire n’a besoin ni de cette clé ni de votre mot de passe.
+5. Pour les connexions suivantes, réutilisez le kit, sa phrase, les mêmes coordonnées et votre mot de passe, sans cocher la première activation.
+
+Si le compte est déjà actif alors que vous ne l’avez jamais ouvert, interrompez la procédure et contactez le gestionnaire. S’il manque le kit ou si ses clés ont été révoquées, demandez des accès S3 de remplacement limités au même espace. Utilisez ensuite le formulaire direct.
+
+<a id="bibliotheque"></a>
+## Utiliser la bibliothèque
+
+**Avant chaque import, vérifiez le compte actif et le dossier ouvert.** La sélection déclenche immédiatement le chiffrement et l’envoi. Les fichiers d’origine restent sur votre appareil.
+
+| Je veux… | Action |
+|---|---|
+| Importer des fichiers et des dossiers | Déposez-les dans la fenêtre lorsque votre navigateur le permet. Sinon, ouvrez **Importer** puis **Des fichiers** ou **Un dossier**. Les possibilités de sélection multiple dépendent du système. |
+| Retrouver mon classement | Parcourez les dossiers ou utilisez les vues images, musique, vidéos et documents. Les catégories et filtres ne déplacent pas les originaux. |
+| Retrouver un élément | Recherchez son nom, filtrez par étiquette, consultez vos favoris ou ouvrez une liste de lecture. Réinitialisez les étiquettes si une vue paraît vide. |
+| Lire une vidéo ou un morceau | Ouvrez le fichier dans son lecteur. Dans **Préférences**, choisissez les langues, par exemple `fr` ou `en`, puis **Enregistrer**. Les pistes proposées dépendent du média et du lecteur. |
+| Afficher les sous-titres | Placez par exemple `Film.webm` et `Film.fr.srt` ou `Film.fr.vtt` dans le même dossier. Sélectionnez la piste dans le lecteur. Utilisez `off` pour désactiver la sélection automatique. |
+| Afficher une photo ou un document | Ouvrez l’aperçu. Si le format n’est pas reconnu, téléchargez une copie et ouvrez-la avec une application compatible. Une copie exportée en clair reste lisible après verrouillage. |
+| Changer de compte | Cliquez sur **+ Compte**, connectez le second espace puis choisissez le compte actif. **Verrouiller** ferme le compte actif. **Tout verrouiller** ferme toutes les sessions. |
+| Retrouver mes adresses | **Mes adresses S3** conserve les raccourcis sur cet appareil. Pour les synchroniser, ouvrez les deux comptes, revenez au premier et utilisez **Carnet synchronisé** puis **Mémoriser dans le compte actif**. Les clés et mots de passe restent à fournir. |
+
+Les fichiers volumineux sont sauvegardés par blocs. L’aperçu standard reste limité à 256 Mio et le texte à 2 Mio. La lecture progressive au-delà dépend de MediaSource et du format. Essayez un extrait avec vos appareils avant de transférer des vidéos volumineuses. Pour le diagnostic des codecs, les métadonnées et la diffusion réseau du bureau Linux, voir la section Linux plus bas.
+
+<a id="partage"></a>
+## Partager avec un ami
+
+**Un kit donne accès à son propre coffre. Une invitation donne accès à l’espace de quelqu’un d’autre.** Le fichier `.guuuaccount` sert au premier usage. Le fichier `.guuuinvite` sert au second. Une invitation ne contient pas les clés S3 du propriétaire.
+
+> Créez un compte réservé au partage, par exemple « Cinéma ». Un lecteur peut déchiffrer **tout le compte partagé**, notamment son historique et son carnet, ainsi que les ajouts futurs. Un dossier ou un filtre ne constitue pas une frontière de sécurité.
+
+| Rôle dans le client portable | Peut lire | Peut écrire |
+|---|---|---|
+| Gestionnaire du bucket | Les objets stockés selon les droits du fournisseur. Il faut les clés privées pour en lire le contenu. | Configure les identités et leurs droits physiques. |
+| Administrateur d’espace | Son espace et les dépôts auxquels il a accès. | Importe, organise, invite et approuve les dépôts dans son espace. |
+| Lecteur | Tout le compte partagé, avec possibilité de conserver une copie. | Aucune publication dans cet espace. |
+| Déposant | Sa boîte individuelle. Ses droits techniques peuvent lui permettre de relire ses propres dépôts. | Ajoute des fichiers dans sa boîte uniquement. |
+| Contributeur | L’espace partagé et sa propre boîte. | Propose des fichiers dans sa boîte. Le propriétaire décide de leur publication. |
+
+### Inviter en lecture
+
+1. Ouvrez le compte à partager. Vérifiez son nom puis ouvrez **Inviter à ce compte**.
+2. Choisissez **Lecteur**. Indiquez le nom du bucket, confirmez votre mot de passe propriétaire et définissez une nouvelle phrase dédiée à cette invitation.
+3. Choisissez **Créer l’invitation**, puis téléchargez la politique IAM et le fichier d’invitation.
+4. Si vous ne gérez pas le bucket, transmettez uniquement la politique au gestionnaire. Il doit créer et tester une identité S3 restreinte pour ce lecteur. N’envoyez pas votre mot de passe, vos clés S3 ni votre récupération.
+5. Une fois les droits vérifiés, remettez au lecteur son invitation, sa phrase et ses propres accès S3 par des canaux séparés. Confirmez l’origine HTTPS du bucket indépendamment.
+
+### Accepter une invitation
+
+À l’accueil, ouvrez **Ouvrir une invitation**. Sélectionnez le fichier, saisissez sa phrase, confirmez l’origine du bucket et indiquez vos clés S3 dédiées. Lisez la confirmation sur les droits avant de valider. Si la destination est inattendue ou si vous avez reçu des clés d’administration, arrêtez-vous.
+
+### Recevoir un dépôt et le publier
+
+Pour un déposant ou un contributeur, conservez **l’identifiant et le mot de passe privé de la boîte** avant de changer de compte. Ne transmettez jamais ce mot de passe au déposant. Celui-ci utilise son invitation et importe ses fichiers dans sa boîte. Le contributeur voit aussi une session de lecture distincte.
+
+Ouvrez la boîte en tant que propriétaire ainsi que le compte destinataire. Sélectionnez la destination et cliquez sur **Approuver** sur le fichier voulu. La copie apparaît à la racine du compte choisi. Le dépôt d’origine reste dans la boîte. Vérifiez les fichiers reçus avant de les ouvrir.
+
+### Retirer un accès
+
+Faites désactiver la clé dédiée chez le fournisseur. Vérifiez avec l’identité retirée qu’une nouvelle lecture échoue, y compris après expiration des sessions. Pour exclure une ancienne clé de lecture des publications futures, créez un nouvel espace, transférez les contenus voulus et réinvitez uniquement les personnes conservées. Les copies déjà téléchargées ne peuvent pas être rappelées.
+
+<a id="strategies"></a>
+## Trois stratégies de partage sans serveur central
+
+La RC7 chiffre les données côté client. Le chiffrement seul ne peut empêcher une clé S3 trop large de supprimer les fichiers d’autrui. Les trois stratégies suivantes conservent un seul bucket et ne nécessitent aucune passerelle GUUU.
+
+| Stratégie | Quand la choisir | Limite et état |
+|---|---|---|
+| **1. Une identité S3 par membre et des droits par préfixe** | Pour un espace vivant, mis à jour régulièrement. Chaque lecteur reçoit uniquement les lectures nécessaires. Chaque contributeur peut créer dans sa boîte. | **Cible recommandée.** GUUU prépare les politiques. Le fournisseur doit les faire respecter. Ne pas ouvrir le partage tant que les refus ne sont pas prouvés. |
+| **2. Une copie chiffrée indépendante remise directement** | Pour transmettre une collection figée dès aujourd’hui. Placez les seuls éléments partageables dans un compte dédié sans carnet privé. Exportez sa sauvegarde V2 sur support local. Remettez le dossier, son nom et sa phrase séparément. Le destinataire restaure dans son propre compte vierge sur un stockage auquel il a déjà droit. | Possible avec les outils actuels. Aucune clé S3 de la source ne circule. Le destinataire contrôle sa copie. Aucune synchronisation ni révocation rétroactive. |
+| **3. Des liens S3 temporaires émis par l’appareil du propriétaire** | Pour partager ponctuellement un fichier sans donner de clé S3 durable. Le propriétaire signerait localement les lectures des seuls objets nécessaires et remettrait séparément le secret du fichier. | **Évolution à développer.** Un lien peut être retransmis. L’expiration interrompt les nouvelles requêtes, y compris certaines lectures vidéo. Le propriétaire doit émettre de nouveaux liens. Ne jamais donner le catalogue privé pour partager un fichier isolé. |
+
+### Ce qui bloque aujourd’hui
+
+Sur le bucket de test, la demande d’installation d’une politique de préfixe a reçu **HTTP 403 AccessDenied**. Aucune politique n’a été installée. Une clé autorisée à lister un autre préfixe a été refusée par le générateur de kits. Cela ne permet pas de conclure que tous les comptes du fournisseur ont cette limitation.
+
+Les [options de clés IDrive e2](https://www.idrive.com/s3-storage-e2/faq-access-keys) portent notamment sur le choix des buckets. L’existence d’une [API de politique de bucket](https://learn.idrive.com/s3-storage-e2/s3-compatible-api) ne garantit pas les conditions nécessaires. Vérifiez les [restrictions par préfixe](https://docs.aws.amazon.com/AmazonS3/latest/userguide/amazon-s3-policy-keys.html), les [créations conditionnelles](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes-enforce.html) et la portée des [liens présignés](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html) auprès du fournisseur choisi. Références consultées le 16 décembre 2026.
+
+**Critère de mise en service.** Avec les vraies clés du lecteur, la lecture autorisée doit fonctionner et les écritures, suppressions et lectures hors espace doivent échouer directement sur S3. Avec celles du déposant, la création dans sa boîte doit réussir, le remplacement d’un objet existant et la publication dans le compte commun doivent échouer. Si le test est incomplet, gardez les espaces privés.
+
+<a id="sauvegarde"></a>
+## Sauvegarder, contrôler et restaurer
+
+Trois fichiers ou dossiers ont des usages différents.
+
+| Élément | À quoi sert-il ? |
+|---|---|
+| Clé de récupération | Rouvrir un compte existant avec des accès S3 valides quand le mot de passe est perdu. |
+| Repère `.guuutrust` | Détecter la disparition ou le remplacement d’événements connus. Il ne contient pas les fichiers. |
+| Sauvegarde V2 | Recréer le contenu du compte sur une destination neuve après perte de la source. |
+
+### Sauvegarde complète V2
+
+1. Vérifiez le compte actif. Ouvrez **Sauvegarde complète · V2** et choisissez **Exporter**. Répétez l’opération séparément pour chaque compte à protéger.
+2. Choisissez **Dossier local** sur un support indépendant ou **Bucket S3** si vous disposez d’une destination autorisée. Avec un seul bucket, préférez un disque externe. Une deuxième copie dans le même bucket disparaîtrait avec lui.
+3. Donnez un nom exact à l’archive et un mot de passe de sauvegarde robuste et distinct. Conservez ces deux informations séparément du support. Laissez le traitement aller jusqu’à la vérification finale.
+4. Choisissez **Vérifier**. Sélectionnez le même dossier parent ou la même destination et indiquez le nom et le mot de passe. Ne déplacez pas séparément les fichiers chiffrés du dossier.
+5. Pour restaurer, ouvrez un compte neuf et vide. Ne modifiez même pas ses préférences. Choisissez **Restaurer** et réutilisez les mêmes informations. GUUU contrôle les blocs avant de les transférer. Vérifiez plusieurs fichiers et leur classement avant de retirer une ancienne copie.
+
+**Interruption.** Pour reprendre un export, conservez le compte source inchangé, la même destination, le même nom et le même mot de passe. Sinon, choisissez un nouveau nom. Pour reprendre une restauration V2, relancez-la avec la même archive et le même compte cible.
+
+**Capacité.** Les contenus sont traités par blocs de 4 Mio. La V2 accepte jusqu’à 2 Tio par fichier, un manifeste de 128 Mio et un journal de restauration de 100 000 événements. Un fichier et ses étiquettes, favoris ou appartenances à des listes peuvent consommer plusieurs événements. Un transfert physique d’un téraoctet n’a pas été qualifié. Les relectures complètes peuvent entraîner des frais. Prévoyez de l’espace supplémentaire.
+
+**Ce qu’il faut conserver séparément.** Les dossiers, contenus, métadonnées, listes, historique, préférences et carnet sont sauvegardés. Gardez à part les accès S3, kits, clés de récupération et invitations. Une restauration ne reproduit pas les droits du fournisseur.
+
+**Anciennes archives.** Pour un fichier unique `.guuu`, utilisez **Ancien format · fichier unique**. Ce format est limité à 256 Mio et 5 000 éléments. À l’accueil, **Vérifier une sauvegarde hors ligne** fonctionne une fois le client chargé. En cas d’interruption après réservation d’un ancien compte cible, recommencez sur un autre compte neuf.
+
+### Vérifier qu’aucun fichier ne manque
+
+Dans **Contrôle d’intégrité**, acceptez la relecture du compte puis choisissez **Contrôler le compte**. Après un contrôle réussi, utilisez **Créer un repère** et placez le fichier hors du bucket. Après reconnexion, choisissez **Comparer au repère** avec la dernière version fiable. Les ajouts sont permis. Si un événement manque, conservez le repère précédent et vérifiez la sauvegarde indépendante. Le contrôle sans repère peut accepter un état ancien mais cohérent. Verrouillez le compte pour interrompre la lecture.
+
+<a id="depannage"></a>
+## Dépannage
+
+| Symptôme | Action conseillée |
+|---|---|
+| Compte introuvable | Vérifiez l’origine exacte, la région et l’identifiant. Pour un ancien coffre Linux, utilisez la migration ci-dessous. |
+| 403 ou kit refusé | Vérifiez les droits de l’identité dédiée. Un 403 hors espace est attendu pour le contrôle d’isolation. Un accès hors espace réussi est dangereux. Ne contournez pas ce contrôle avec une clé administrateur. |
+| Connexion bloquée dans le navigateur | Vérifiez le certificat HTTPS, CORS et l’horloge de l’appareil. Confirmez que les erreurs S3 sont aussi visibles par le navigateur. |
+| Conflit 412 | Le second envoi du témoin doit échouer ainsi. Pour une création déjà effectuée, revenez à **Se connecter**. Ne supprimez pas les objets du compte. |
+| Import interrompu | Actualisez la bibliothèque et vérifiez les fichiers déjà présents avant de relancer. La reprise V2 concerne les sauvegardes. |
+| Dossier local indisponible | Utilisez un navigateur compatible avec la sélection de dossier, comme Chromium, ou l’application Android avec un support qui accepte les renommages. |
+| Vidéo sans son ou sous-titres absents | Contrôlez les codecs, les langues et le nom du fichier de sous-titres. Essayez un fichier court avant d’importer une série entière. |
+| Archive refusée | Vérifiez nom, casse, phrase et dossier parent. Ne réutilisez pas une destination de restauration déjà remplie par un autre compte. |
+| Suspicion de fuite de clé | Révoquez la clé S3 concernée chez le fournisseur, contrôlez le coffre et renouvelez les accès. Ne publiez aucun secret, kit, lien signé ou capture contenant un identifiant. |
 
 ## Reprendre un ancien coffre Linux
 
@@ -42,25 +257,13 @@ Le [site statique](gateway/README.md) héberge le même client que les applicati
 
 **Pour consulter les copies S3 dans un navigateur**, activez le [compagnon local](desktop/README.md#compagnon-navigateur) dans le bureau déverrouillé. Le lien donne accès en lecture seule pendant dix minutes. Le [site de téléchargement et sa procédure de signature](web/README.md) sont indépendants du compagnon.
 
-## Construire le client Linux
-
-Installer Node.js, npm, Rust et les bibliothèques de développement GTK 3 et WebKitGTK 4.1 requises par Tauri 2. Pour les PDF, installer les outils Poppler `/usr/bin/pdfinfo` et `/usr/bin/pdftoppm` ainsi que `/usr/bin/prlimit` (util-linux). Les aperçus bureautiques nécessitent Python 3 dans `/usr/bin/python3` et le même outil `prlimit`. Prévoir Zenity, secret-tool et une session GNOME avec trousseau accessible pour les fonctions natives.
-
-```sh
-(cd ui && npm ci && npm run build)
-cargo build --locked --manifest-path desktop/Cargo.toml
-./desktop/target/debug/guuu-desktop
-```
-
-Le [client Vue](ui/README.md) fournit les ressources du [binaire Tauri autonome](desktop/README.md). Pour contrôler l’aperçu sans ouvrir le coffre, suivre [les tests Playwright](tests/browser/README.md).
-
 ### Copier depuis le bureau vers S3
 
 Ouvrez **Réglages** pour choisir **Clair** ou **Sombre**. Le [compagnon](web/companion/README.md) dispose de son propre choix de thème.
 
 Après déverrouillage, utilisez **Connecter S3** pour saisir les clés dans la fenêtre native ou **Depuis un fichier** pour choisir une configuration privée. Le bureau vérifie l’accès au bucket en lecture. La nouvelle connexion devient la destination des imports. **Déconnecter** ou verrouiller le coffre retire les connexions temporaires concernées sans supprimer les objets ni leurs reçus. Si la destination mémorisée est absente, reconnectez-la ou choisissez explicitement une autre destination. Sans connexion, choisissez **Import local uniquement**.
 
-Pour disposer de destinations à chaque lancement, définir soit `GUUU_S3_CONFIG` pour un fichier privé, soit `GUUU_S3_CONFIGS` pour plusieurs chemins absolus séparés par `:` sous Linux. Ces variables sont exclusives. Sans elles, le mode local reste disponible. Chaque fichier suit la [configuration S3](#vérifier-les-lectures-sur-un-bucket-s3-dédié) et peut inclure un libellé public `S3_LABEL`. À défaut, le client affiche « Destination 1 », « Destination 2 », etc. Une seule copie par fichier est prise en charge. Voir les [règles de configuration](desktop/README.md#destinations-s3).
+Pour disposer de destinations à chaque lancement, définir soit `GUUU_S3_CONFIG` pour un fichier privé, soit `GUUU_S3_CONFIGS` pour plusieurs chemins absolus séparés par `:` sous Linux. Ces variables sont exclusives. Sans elles, le mode local reste disponible. Chaque fichier suit la [configuration S3](DEVELOPPEMENT.md#vérifier-les-lectures-sur-un-bucket-s3-dédié) et peut inclure un libellé public `S3_LABEL`. À défaut, le client affiche « Destination 1 », « Destination 2 », etc. Une seule copie par fichier est prise en charge. Voir les [règles de configuration](desktop/README.md#destinations-s3).
 
 - Pour un nouvel import, vérifiez le libellé sous **Envoi S3 immédiat**. Si la configuration est invalide, corrigez-la et actualisez avant d’importer.
 - En cas d’envoi en attente, **Réessayer** cible uniquement la destination d’origine. Si elle manque, rétablissez sa configuration et actualisez.
@@ -95,80 +298,9 @@ La copie en clair reste lisible par votre compte après verrouillage du coffre. 
 
 Utiliser [la procédure hors ligne](desktop/README.md#sauvegarde-hors-ligne) pour créer une sauvegarde indépendante du profil verrouillé avec `guuu-desktop backup`. La commande `guuu-desktop restore` exige un profil absent. Les deux commandes nécessitent un terminal et un trousseau accessible. Conserver la phrase séparément. La sauvegarde inclut les objets locaux et ne contacte pas S3.
 
-## Vérifier 100 plages
+## Documentation et qualification
 
-```sh
-cargo run --release --locked
-cargo run --release --locked -- 16777216
-```
-
-La commande accepte une taille positive en octets (8 Mio + 37 par défaut). Prévoir assez de disque pour le fichier temporaire chiffré avec age. La clé reste en mémoire. La bibliothèque age 0.13 déprécie X25519 en raison de sa vulnérabilité aux attaques quantiques. Ce prototype réserve cette identité aux données synthétiques jetables. Le manifeste calculé sur place sert de référence pour cette exécution.
-
-Le contrôle T10 compare les octets déchiffrés au corpus sur 100 plages déterministes, dont le début, la fin et les frontières de 64 Kio et 1 Mio si la taille le permet. Le p95 mesure le déplacement et la lecture, hors comparaison. Le compteur chiffré inclut l’ouverture du lecteur et exclut la construction du manifeste. Ces mesures locales ne couvrent ni le réseau ni le décodage vidéo.
-
-Chaque lecteur conserve au plus 32 pages chiffrées de 1 Mio et évince la moins récemment utilisée (LRU). Les chargements réussis comptent les pages vérifiées depuis la source, y compris les rechargements après éviction. Une lecture servie par le cache ne les incrémente pas. Pour comparer deux versions, répéter la même commande en mode release sur la même machine avec une taille identique. Chaque exécution démarre avec un cache applicatif vide. Utiliser 67108864 octets pour dépasser la capacité du cache.
-
-## Vérifier les lectures sur un bucket S3 dédié
-
-Cette commande écrit sur le fournisseur réel. Utiliser uniquement un bucket de test sans données personnelles et des identifiants réservés aux essais. Depuis la racine du projet, indiquer le chemin du fichier privé puis, éventuellement, la taille du corpus en octets.
-
-```sh
-cargo run --release --locked -- s3-test ../../.env 8388645
-```
-
-Le fichier hors Git doit définir `S3_BUCKET`, `S3_ENDPOINT` (hôte DNS sans schéma ni chemin), `S3_REGION`, `S3_ACCESS_KEY` et `S3_SECRET_KEY`. Garder les secrets hors des arguments et des journaux. Le client utilise HTTPS sans redirection et place le nom du bucket dans le chemin de la requête.
-
-Le test envoie un corpus synthétique chiffré sous `guuu-tests/<nonce>/payload.age`, puis lit les plages en les comparant au manifeste local. Le compteur couvre les octets chiffrés lus, hors envoi et en-têtes HTTP. Après création, le client tente une suppression conditionnelle de cet objet même si la lecture échoue. Il affiche `T10 s3-test OK` après lecture et nettoyage réussis. Une interruption peut laisser un objet résiduel. Ne jamais purger le préfixe partagé. IDrive e2 a accepté une suppression malgré un ETag périmé pendant les [essais du fournisseur](DECISION.md).
-
-## Valider
-
-Pour reproduire la [validation Linux](tests/README.md#validation-linux) avec les caches déjà prêts, lancer `bash tests/ci.sh`. Le [workflow GitHub](.github/README.md) ajoute les audits npm en ligne. Ces contrôles ne nécessitent ni secrets ni compte S3.
-
-Depuis la racine du projet, avec Rust édition 2024, rustfmt et Clippy, exécuter les commandes suivantes.
-
-```sh
-cargo build --locked
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
-```
-
-Cargo produit les artefacts locaux dans `target/`, exclu de Git.
-
-### Contrôler les dépendances Rust
-
-Installer `cargo-audit` et actualiser la base RustSec avec `cargo audit` lors de la préparation du contrôle. Depuis la racine, comparer les deux résolutions avec la même base locale.
-
-```sh
-cargo audit --no-fetch --file Cargo.lock
-cargo audit --no-fetch --file desktop/Cargo.lock
-```
-
-Conserver la date et la révision de la base avec les résultats. `--no-fetch` dépend du contenu déjà téléchargé. Examiner séparément les vulnérabilités et les avertissements de maintenance. Pour [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html), vérifier que chaque résolution de `curve25519-dalek` utilise au moins 5.1.0, y compris les versions transitives. Voir [la portée du correctif](src/README.md#dépendances-cryptographiques). Ce contrôle ne couvre ni les dépendances JavaScript ni la conception cryptographique du projet.
-
-## Vérifier l’identité dans une session jetable
-
-Sous Linux, utiliser `bash tests/isolated.sh` avec D-Bus, GNOME Keyring et `/usr/bin/secret-tool`. La commande `guuu identity-demo` exige `GUUU_ISOLATED=1` et une adresse de bus de session. Ces variables ne garantissent pas à elles seules l’isolation. Réserver la commande au script et ne jamais la lancer sur le trousseau personnel.
-
-La démonstration crée une identité synthétique, la relit depuis un profil temporaire du coffre puis efface cette entrée. Elle restaure le kit chiffré, compare l’empreinte des deux clés publiques à la référence initiale et vérifie une invitation signée de lecture sans connexion réseau. Le kit et sa clé de récupération restent en mémoire. Ce test ne couvre ni le redémarrage du poste ni la vérification des empreintes entre deux personnes.
-
-## Vérifier la publication SQLite et S3
-
-Lancer `cargo test --locked --test publication` pour contrôler trois scénarios sur SQLite embarqué. Deux auteurs concurrents sur la même base ne peuvent faire avancer le pointeur qu’une fois (T04). Rejouer une publication après perte de sa confirmation ne duplique pas la révision et ne ramène pas le pointeur en arrière (T05). Un lecteur refuse un recul depuis son dernier état fiable, un autre espace ou un catalogue auquel il n’a pas accès (T07).
-
-Le [protocole de publication](src/README.md#publication-conditionnelle) traite le contenu du catalogue comme des octets opaques. Le cœur Rust utilise SQLite ou un espace S3 dédié. Le bureau utilise S3 pour les espaces de partage. Chaque fournisseur doit respecter les préconditions de création et de remplacement du pointeur signé. Le test distant `tests/real_space.rs`, ignoré par défaut, écrit sur un stockage réel. Le réserver à la validation coordonnée sur un espace de test neuf. Voir le [guide des tests](tests/README.md).
-
-## Vérifier le partage
-
-Lancer `cargo test --locked --test sharing` pour vérifier la séparation des espaces, le refus des dépôts non autorisés, le rejeu et la révocation. Le [catalogue de partage](src/README.md#partage) intègre les textes ou les descripteurs de pièces jointes dans la limite de 64 Kio par dépôt et 1 Mio pour le corps complet du catalogue. Les fichiers et leurs manifestes sont chiffrés et stockés séparément. Le bureau conserve la dernière révision de confiance dans l’index chiffré. Cette ancre permet de détecter un recul distant après redémarrage tant que l’index local est à jour. Restaurer une ancienne copie de cet index peut aussi ramener l’ancre en arrière.
-
-Après publication de la révocation, l’appareil retiré ne peut plus déchiffrer les nouveaux catalogues. Il conserve les clés et copies déjà obtenues. Le retrait des droits S3 reste une opération distincte.
-
-## Repères
-
-- [Cahier des charges](CAHIER_DES_CHARGES.md), [choix techniques](DECISION.md) et [jalons ouverts](ROADMAP.md)
-- [Cœur Rust et CLI dans src/](src/README.md) et [tests d’intégration](tests/README.md)
-- [Interface Vue](ui/README.md), [bureau Tauri](desktop/README.md) et [parcours navigateur](tests/browser/README.md)
-- [Paquets Linux et clients web](packaging/README.md) et [site de distribution](web/README.md)
-- [Client Windows x86-64 et CLI](windows/README.md)
-- [Client Android et APK de qualification](android/README.md)
+- [Installation depuis les sources, tests, dépendances et index des modules](DEVELOPPEMENT.md)
+- [Contrôles réalisés et limites avant production](AUDIT_ARCHITECTURE.md)
+- [Architecture initiale](GUUU_Architecture_Rust_S3_E2EE.md) · [Décisions](DECISION.md) · [Travail restant](ROADMAP.md)
+- [Guide du client portable](portable/README.md) · [Android](android/README.md) · [Windows](windows/README.md) · [Linux](desktop/README.md)

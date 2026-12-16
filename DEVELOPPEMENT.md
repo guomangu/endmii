@@ -1,0 +1,93 @@
+# GUUU · Construction et validation
+
+[Retour au guide utilisateur](README.md)
+
+## Construire le client Linux
+
+Installer Node.js, npm, Rust et les bibliothèques de développement GTK 3 et WebKitGTK 4.1 requises par Tauri 2. Pour les PDF, installer les outils Poppler `/usr/bin/pdfinfo` et `/usr/bin/pdftoppm` ainsi que `/usr/bin/prlimit` (util-linux). Les aperçus bureautiques nécessitent Python 3 dans `/usr/bin/python3` et le même outil `prlimit`. Prévoir Zenity, secret-tool et une session GNOME avec trousseau accessible pour les fonctions natives.
+
+```sh
+(cd ui && npm ci && npm run build)
+cargo build --locked --manifest-path desktop/Cargo.toml
+./desktop/target/debug/guuu-desktop
+```
+
+Le [client Vue](ui/README.md) fournit les ressources du [binaire Tauri autonome](desktop/README.md). Pour contrôler l’aperçu sans ouvrir le coffre, suivre [les tests Playwright](tests/browser/README.md).
+
+## Vérifier 100 plages
+
+```sh
+cargo run --release --locked
+cargo run --release --locked -- 16777216
+```
+
+La commande accepte une taille positive en octets (8 Mio + 37 par défaut). Prévoir assez de disque pour le fichier temporaire chiffré avec age. La clé reste en mémoire. La bibliothèque age 0.13 déprécie X25519 en raison de sa vulnérabilité aux attaques quantiques. Ce prototype réserve cette identité aux données synthétiques jetables. Le manifeste calculé sur place sert de référence pour cette exécution.
+
+Le contrôle T10 compare les octets déchiffrés au corpus sur 100 plages déterministes, dont le début, la fin et les frontières de 64 Kio et 1 Mio si la taille le permet. Le p95 mesure le déplacement et la lecture, hors comparaison. Le compteur chiffré inclut l’ouverture du lecteur et exclut la construction du manifeste. Ces mesures locales ne couvrent ni le réseau ni le décodage vidéo.
+
+Chaque lecteur conserve au plus 32 pages chiffrées de 1 Mio et évince la moins récemment utilisée (LRU). Les chargements réussis comptent les pages vérifiées depuis la source, y compris les rechargements après éviction. Une lecture servie par le cache ne les incrémente pas. Pour comparer deux versions, répéter la même commande en mode release sur la même machine avec une taille identique. Chaque exécution démarre avec un cache applicatif vide. Utiliser 67108864 octets pour dépasser la capacité du cache.
+
+## Vérifier les lectures sur un bucket S3 dédié
+
+Cette commande écrit sur le fournisseur réel. Utiliser uniquement un bucket de test sans données personnelles et des identifiants réservés aux essais. Depuis la racine du projet, indiquer le chemin du fichier privé puis, éventuellement, la taille du corpus en octets.
+
+```sh
+cargo run --release --locked -- s3-test "$HOME/.config/guuu/test.env" 8388645
+```
+
+Le fichier hors Git doit définir `S3_BUCKET`, `S3_ENDPOINT` (hôte DNS sans schéma ni chemin), `S3_REGION`, `S3_ACCESS_KEY` et `S3_SECRET_KEY`. Garder les secrets hors des arguments et des journaux. Le client utilise HTTPS sans redirection et place le nom du bucket dans le chemin de la requête.
+
+Le test envoie un corpus synthétique chiffré sous `guuu-tests/<nonce>/payload.age`, puis lit les plages en les comparant au manifeste local. Le compteur couvre les octets chiffrés lus, hors envoi et en-têtes HTTP. Après création, le client tente une suppression conditionnelle de cet objet même si la lecture échoue. Il affiche `T10 s3-test OK` après lecture et nettoyage réussis. Une interruption peut laisser un objet résiduel. Ne jamais purger le préfixe partagé. IDrive e2 a accepté une suppression malgré un ETag périmé pendant les [essais du fournisseur](DECISION.md).
+
+## Valider
+
+Pour reproduire la [validation Linux](tests/README.md#validation-linux) avec les caches déjà prêts, lancer `bash tests/ci.sh`. Le [workflow GitHub](.github/README.md) ajoute les audits npm en ligne. Ces contrôles ne nécessitent ni secrets ni compte S3.
+
+Depuis la racine du projet, avec Rust édition 2024, rustfmt et Clippy, exécuter les commandes suivantes.
+
+```sh
+cargo build --locked
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
+
+Cargo produit les artefacts locaux dans `target/`, exclu de Git.
+
+### Contrôler les dépendances Rust
+
+Installer `cargo-audit` et actualiser la base RustSec avec `cargo audit` lors de la préparation du contrôle. Depuis la racine, comparer les deux résolutions avec la même base locale.
+
+```sh
+cargo audit --no-fetch --file Cargo.lock
+cargo audit --no-fetch --file desktop/Cargo.lock
+```
+
+Conserver la date et la révision de la base avec les résultats. `--no-fetch` dépend du contenu déjà téléchargé. Examiner séparément les vulnérabilités et les avertissements de maintenance. Pour [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html), vérifier que chaque résolution de `curve25519-dalek` utilise au moins 5.1.0, y compris les versions transitives. Voir [la portée du correctif](src/README.md#dépendances-cryptographiques). Ce contrôle ne couvre ni les dépendances JavaScript ni la conception cryptographique du projet.
+
+## Vérifier l’identité dans une session jetable
+
+Sous Linux, utiliser `bash tests/isolated.sh` avec D-Bus, GNOME Keyring et `/usr/bin/secret-tool`. La commande `guuu identity-demo` exige `GUUU_ISOLATED=1` et une adresse de bus de session. Ces variables ne garantissent pas à elles seules l’isolation. Réserver la commande au script et ne jamais la lancer sur le trousseau personnel.
+
+La démonstration crée une identité synthétique, la relit depuis un profil temporaire du coffre puis efface cette entrée. Elle restaure le kit chiffré, compare l’empreinte des deux clés publiques à la référence initiale et vérifie une invitation signée de lecture sans connexion réseau. Le kit et sa clé de récupération restent en mémoire. Ce test ne couvre ni le redémarrage du poste ni la vérification des empreintes entre deux personnes.
+
+## Vérifier la publication SQLite et S3
+
+Lancer `cargo test --locked --test publication` pour contrôler trois scénarios sur SQLite embarqué. Deux auteurs concurrents sur la même base ne peuvent faire avancer le pointeur qu’une fois (T04). Rejouer une publication après perte de sa confirmation ne duplique pas la révision et ne ramène pas le pointeur en arrière (T05). Un lecteur refuse un recul depuis son dernier état fiable, un autre espace ou un catalogue auquel il n’a pas accès (T07).
+
+Le [protocole de publication](src/README.md#publication-conditionnelle) traite le contenu du catalogue comme des octets opaques. Le cœur Rust utilise SQLite ou un espace S3 dédié. Le bureau utilise S3 pour les espaces de partage. Chaque fournisseur doit respecter les préconditions de création et de remplacement du pointeur signé. Le test distant `tests/real_space.rs`, ignoré par défaut, écrit sur un stockage réel. Le réserver à la validation coordonnée sur un espace de test neuf. Voir le [guide des tests](tests/README.md).
+
+## Vérifier le partage
+
+Lancer `cargo test --locked --test sharing` pour vérifier la séparation des espaces, le refus des dépôts non autorisés, le rejeu et la révocation. Le [catalogue de partage](src/README.md#partage) intègre les textes ou les descripteurs de pièces jointes dans la limite de 64 Kio par dépôt et 1 Mio pour le corps complet du catalogue. Les fichiers et leurs manifestes sont chiffrés et stockés séparément. Le bureau conserve la dernière révision de confiance dans l’index chiffré. Cette ancre permet de détecter un recul distant après redémarrage tant que l’index local est à jour. Restaurer une ancienne copie de cet index peut aussi ramener l’ancre en arrière.
+
+Après publication de la révocation, l’appareil retiré ne peut plus déchiffrer les nouveaux catalogues. Il conserve les clés et copies déjà obtenues. Le retrait des droits S3 reste une opération distincte.
+
+## Repères
+
+- [Cahier des charges](CAHIER_DES_CHARGES.md), [choix techniques](DECISION.md) et [jalons ouverts](ROADMAP.md)
+- [Cœur Rust et CLI dans src/](src/README.md) et [tests d’intégration](tests/README.md)
+- [Interface Vue](ui/README.md), [bureau Tauri](desktop/README.md) et [parcours navigateur](tests/browser/README.md)
+- [Paquets Linux et clients web](packaging/README.md) et [site de distribution](web/README.md)
+- [Client Windows x86-64 et CLI](windows/README.md)
+- [Client Android et APK de qualification](android/README.md)

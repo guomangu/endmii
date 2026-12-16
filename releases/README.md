@@ -1,0 +1,5 @@
+# Distributions GUUU
+
+La [RC7](v0.1.0-rc7/) contient les sept livrables et leurs empreintes. Voir le [guide utilisateur](../README.md) pour l’installation. Chaque sous-dossier est une distribution figée. Les archives empaquetées sont générées et ne se modifient pas à la main.
+
+Pour préparer une version, suivre les procédures de [packaging Linux et Web](../packaging/README.md), [Windows](../windows/README.md) et [Android](../android/README.md). Vérifier les quatre paquets Linux et Web avant d’ajouter Windows, Android et le site statique. Calculer SHA256SUMS sur les sept fichiers, comparer les ressources embarquées, puis vérifier les téléchargements de la préversion publiée.
