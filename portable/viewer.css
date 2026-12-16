@@ -1,0 +1,21 @@
+dialog.guuu-viewer {
+  box-sizing:border-box; width:min(64rem,96vw); max-height:94dvh;
+  margin:auto; padding:clamp(.75rem,2vw,1.5rem); border:1px solid #8895a566;
+  border-radius:1.25rem; background:Canvas; color:CanvasText; overflow:auto;
+}
+.guuu-viewer::backdrop { background:rgb(5 12 27 / 76%); }
+.guuu-viewer > :is(header,footer) {
+  display:flex; flex-wrap:wrap; align-items:center; gap:.75rem;
+  position:static; padding:0; background:none; color:inherit;
+}
+.guuu-viewer h2 { flex:1; min-width:6rem; margin:0; font-size:1.15rem; overflow-wrap:anywhere; }
+.guuu-viewer button { min-height:44px; padding:.55rem .9rem; }
+.guuu-viewer footer button:last-child { margin-inline-start:auto; }
+.guuu-viewer section { margin:1rem 0; padding:0; }
+.guuu-viewer section > :is(video,img,iframe,audio) {
+  display:block; object-fit:contain; width:100%; max-height:62dvh; border:none; border-radius:.6rem;
+}
+.guuu-viewer iframe { height:62dvh; background:white; }
+.guuu-viewer video { background:black; }
+.guuu-viewer pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:60dvh; overflow:auto; line-height:1.55; }
+.guuu-viewer p:empty { display:none; }
