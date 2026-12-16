@@ -18,9 +18,12 @@ Chaque fichier est ajouté au coffre avant son éventuel envoi chiffré vers la 
 |---|---|---|
 | Images | PNG, JPG, JPEG, GIF, WebP | Jusqu’à 16 Mio |
 | Texte UTF-8 | TXT, MD, CSV, LOG, JSON | Jusqu’à 2 Mio, sans interpréter le balisage |
+| Office et OpenDocument | DOCX, PPTX, XLSX, ODT, ODS, ODP | Entrée jusqu’à 16 Mio, texte UTF-8 extrait jusqu’à 2 Mio |
 | Documents PDF | PDF | Jusqu’à 16 Mio, rendu page par page |
 | Audio | WAV, MP3, OGG, OGA, Opus, FLAC, M4A, AAC | Selon les codecs disponibles |
 | Vidéo | WebM, MP4, M4V, OGV | Selon les codecs disponibles |
+
+Les catégories de l’interface incluent aussi des formats sans aperçu, par exemple HEIC, TIFF, AVI, MOV, MKV ou WMA. Pour les documents bureautiques, le script intégré `office.py` est exécuté par `/usr/bin/python3 -I -S -B` sous `prlimit`. Il extrait le texte en mémoire, sans conserver la mise en forme ni exécuter de macros. Les fichiers protégés et les archives trop complexes sont refusés.
 
 La commande `pdf_page` délègue le rendu à `pdf.rs` avec les outils Poppler `/usr/bin/pdfinfo` et `/usr/bin/pdftoppm`. Les entrées et sorties utilisent des fichiers anonymes en mémoire (`memfd`). Le rendu PNG vise 1 600 pixels sur le grand côté, avec un plafond de 12 Mio. Chaque processus est limité à 6 secondes CPU et 512 Mio d’espace virtuel par `/usr/bin/prlimit`. Le client impose aussi 8 secondes de temps écoulé par processus. Vérifier les limites avec `cargo test --locked preview_limits_and_separation`.
 
