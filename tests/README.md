@@ -66,3 +66,7 @@ Avant les builds Rust, ci.sh teste également le client portable. Un serveur sta
 La CI exécute aussi le transfert V2 par blocs sur disque et le test Chromium du dossier privé, sans aucune clé de stockage.
 
 Pour les invitations, la CI vérifie aussi iam.mjs, invitation.mjs et invitation-browser.mjs hors réseau. Les refus IAM effectifs exigent des identités indépendantes chez le fournisseur.
+
+## Permissions physiques S3
+
+Les [contrôles T02 et T03](permissions/README.md) préparent un plan et trois politiques de membre sans réseau. La qualification réelle est distincte et exige quatre identités et un bucket jetable dédié.
