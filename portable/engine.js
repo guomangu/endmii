@@ -531,12 +531,18 @@ class Session {
     check(offset===event.size,'Fichier de sauvegarde incomplet.')
   }
 
-  restoreVault({manifest,chunks},archiveId,report=()=>{}) {
+  backupSnapshot() {
+    this.#active()
+    const result=project([...this.#events.values()])
+    for (const entry of result.entries) delete entry.thumbnail
+    return result
+  }
+  restoreVault({manifest,chunks},archiveId,report=()=>{},scope) {
     return this.#serial(async()=>{
       try {
         const {validateVault}=await import('./vault-manifest.js')
         const data=structuredClone(manifest)
-        check(validId(archiveId) && await sha256(encode(data))===archiveId &&
+        check(validId(archiveId) && validId(scope) && await sha256(encode([scope,data]))===archiveId &&
           typeof chunks==='function' && typeof report==='function')
         await validateVault(data)
         await this.#checkEnvelope()
