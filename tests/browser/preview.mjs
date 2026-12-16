@@ -11,7 +11,11 @@ try {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const button = name => page.getByRole('button', { name, exact: true });
+    const checkNoTracks = async () => {
+      assert.equal(await page.locator('#audio-track, #subtitle-track, .track-options').count(), 0);
+    };
     const checkEmptyActions = async (local) => {
+      await checkNoTracks();
       assert.equal(await page.locator('#companion-start').count(), 0);
       const importer = button('Importer');
       assert.equal(await importer.count(), local ? 1 : 0);
@@ -58,6 +62,7 @@ try {
       await page.locator('#settings-open').waitFor();
       assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
       assert.equal(await page.locator('dialog[open]').count(), 0);
+      await checkNoTracks();
       await page.locator('header #cast-open').click();
       const cast = page.locator('dialog#cast-dialog');
       await cast.waitFor();
@@ -148,6 +153,7 @@ try {
     for (const name of ['Images', 'Musique', 'Vidéos', 'Documents']) {
       const category = nav.getByRole('button', { name, exact: true });
       await category.click();
+      await checkNoTracks();
       await page.getByRole('heading', { name, exact: true, level: 1 }).waitFor();
       await checkWidth();
       await search.fill('exemple');
