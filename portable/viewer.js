@@ -1,3 +1,4 @@
+import { attachSubtitles } from './subtitles.js'
 const limit = 256 * 1024 ** 2
 const formats = new Map(Object.entries({
   mp3:'audio/mpeg', m4a:'audio/mp4', aac:'audio/aac', wav:'audio/wav',
@@ -33,6 +34,7 @@ function tracks(player, preferences, body) {
     if (!list) continue
     const label = element('label', title)
     const select = element('select')
+    select.dataset.track = key
     label.append(select)
     body.append(label)
     const subtitle = key === 'subtitle'
@@ -274,11 +276,34 @@ export async function preview(session, entry, visibleEntries = []) {
             if (current()) status.textContent = 'Position non enregistrée.'
           })
       }
+      const details = element('p')
+      details.className = 'media-info'
+      const warning = element('p')
+      warning.setAttribute('role','status')
+      let recorded = false
+      async function metadata() {
+        if (!current() || !view.ready) return
+        const { duration, videoWidth:width = 0, videoHeight:height = 0 } = node
+        const known = Number.isFinite(duration) && duration > 0
+        const time = Math.floor(duration)
+        const pad = n => String(n).padStart(2,'0')
+        const clock = known ? [Math.floor(time/3600), Math.floor(time/60)%60, time%60].map(pad).join(':') : 'Durée inconnue'
+        details.textContent = width && height ? clock + ' · ' + width + ' × ' + height + ' px' : clock
+        if (!entry.media && !recorded && known && session.media) {
+          recorded = true
+          try { await session.media(entry.id,{duration,width,height}) }
+          catch { if (current()) status.textContent = 'Informations du média non enregistrées.' }
+        }
+      }
+      node.ondurationchange = node.onresize = metadata
       node.onloadedmetadata = () => {
         if (!current()) return
+        body.append(details,warning)
         tracks(node,session.preferences,body)
+        if (type === 'video') void attachSubtitles(node,session,entry,current,warning)
         if (!streaming && entry.resume > 0 && entry.resume < node.duration) node.currentTime = entry.resume
         view.ready = true
+        void metadata()
         node.play().catch(() => { if (current()) status.textContent = 'Utilisez Lecture pour démarrer.' })
       }
       node.onplay = () => { status.textContent = streaming ? 'Lecture progressive sans reprise automatique.' : '' }
