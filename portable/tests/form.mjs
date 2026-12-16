@@ -68,9 +68,9 @@ try {
     const prefill = await page.evaluate(async () => {
       const { prefillProfile } = await import('./profiles.js')
       const get = id => document.getElementById(id)
-      const secrets = ['quick-pass','password','accessKey','secretKey','recovery-key']
+      const secrets = ['quick-pass','quick-phrase','quick-confirm','password','accessKey','secretKey','recovery-key']
       for (const id of secrets) get(id).value = crypto.randomUUID()
-      const choices = ['remember','hint-direct','hint-quick'].map(get).filter(Boolean)
+      const choices = ['hint-direct','hint-quick'].map(get).filter(Boolean)
       for (const checkbox of choices) checkbox.checked = true
       let submissions = 0
       document.addEventListener('submit', event => { submissions++; event.preventDefault() }, true)

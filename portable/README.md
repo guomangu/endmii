@@ -6,9 +6,20 @@ Servir les fichiers HTML, CSS et JS de ce dossier sous HTTPS à `/portable/`. Ex
 
 Dans le formulaire direct, indiquer l’origine HTTPS du bucket en hébergement virtuel, par exemple `https://bucket.s3.eu-west-4.idrivee2.com`. Indiquer la région si elle n’est pas reconnue. Limiter les droits à ListBucket, GetObject et PutObject sur le préfixe concerné. Autoriser l’origine exacte de l’application dans CORS avec GET et PUT et les en-têtes Authorization, If-None-Match, x-amz-date et x-amz-content-sha256. Le service doit respecter les créations conditionnelles. Avant création, deux écritures sur une sonde aléatoire doivent donner un succès puis HTTP 412. La sonde reste dans le compte.
 
-Choisir explicitement la création. Conserver séparément la clé de récupération et les accès S3. La récupération remplace le mot de passe pour ouvrir le compte, mais il faut toujours les clés S3. L’option de connexion simplifiée confie à guuu.fr une fiche chiffrée des accès S3 via `accounts.js`. Son retrait laisse le compte S3 intact.
+Choisir explicitement la création. Conserver séparément la clé de récupération et les accès S3. La récupération remplace le mot de passe pour ouvrir le compte, mais il faut toujours les clés S3. Le client ne consulte aucun registre de connexion. Les anciennes fiches distantes ne sont ni utilisées ni supprimées.
 
-`app.js` expose `login(config,password,{create,recover})`. La configuration contient url, region, username, accessKey et secretKey. Le callback enregistré par `setLoginHook(fn)` reçoit config et password après ouverture directe interactive réussie, hors récupération. Le sélecteur conserve les comptes ouverts en mémoire. Tout verrouiller ferme simultanément les comptes ouverts. Le verrouillage annule les requêtes du compte actif et ferme les aperçus. Quitter la page verrouille tous les comptes. Les exports en clair restent sur l’appareil.
+`app.js` expose `login(config,password,{create,recover})`. La configuration contient url, region, username, accessKey et secretKey. Le callback enregistré par `setLoginHook(fn)` reçoit uniquement url, region et username après ouverture directe interactive réussie, hors récupération. Le sélecteur conserve les comptes ouverts en mémoire. Tout verrouiller ferme simultanément les comptes ouverts. Le verrouillage annule les requêtes du compte actif et ferme les aperçus. Quitter la page verrouille tous les comptes. Les exports en clair restent sur l’appareil.
+
+## Kit de connexion privé
+
+1. Dans **Gestionnaire · Préparer un kit**, indiquer le bucket, son origine HTTPS et le nom du titulaire. Télécharger la politique IAM hors ligne et l’appliquer chez le fournisseur à une identité neuve sans autre droit. Vérifier les droits effectifs, y compris les groupes et la politique du bucket. Ne jamais saisir de clé de gestionnaire.
+2. Saisir les clés dédiées et une phrase aléatoire de transport. Transmettre le fichier `.guuuaccount` et la phrase par deux canaux différents. Cette réservation est logique. Elle ne bloque pas une activation par un autre détenteur des droits S3.
+3. Le titulaire confirme l’origine et l’identifiant obtenus indépendamment avant toute requête. Cocher **Première activation**, choisir seul un mot de passe privé différent de la phrase de transport (12 caractères utiles minimum pour chacun). Conserver la récupération hors ligne. Si le compte existe ou si un journal subsiste, l’activation est refusée. La création conditionnelle de `account.key` tranche les activations concurrentes.
+4. Pour rouvrir, utiliser les mêmes coordonnées, fichier et phrase avec le mot de passe privé sans cocher l’activation. Conserver un moyen indépendant d’obtenir les accès S3 directs pour la récupération. En cas de fuite ou de perte du kit, révoquer les clés chez le fournisseur et utiliser de nouveaux accès directs. La génération du kit est réservée aux comptes neufs.
+
+`account-codec.js` protège les coordonnées et les deux clés S3 par Argon2id et AES-GCM (GUUUACC1, 16 Kio maximum). Le kit ne contient ni clé de chiffrement du coffre ni récupération. Le gestionnaire conserve la capacité d’agir sur le stockage. Un détenteur de l’enveloppe peut tester des mots de passe hors ligne. Utiliser des secrets longs et uniques et un client de confiance.
+
+`account-kit.js` et `account-policy.js` contrôlent les listes vides de l’enveloppe et du journal, exigent un LIST extérieur aléatoire refusé par HTTP 403 avec XML AccessDenied et testent la création conditionnelle sur un témoin aléatoire de 32 octets dans `probe/`. Le témoin reste en place. Un refus illisible à cause de CORS bloque la génération. Ces contrôles ne prouvent ni l’absence de droits hérités ni le refus de GET, PUT ou DELETE hors préfixe. Cette politique limitée ne permet pas de créer une boîte au nom d’un autre compte.
 
 ## Mes adresses S3
 
@@ -35,9 +46,9 @@ Révoquer la clé S3 chez le fournisseur pour couper l’accès réseau. Le clie
 
 ## Carnet synchronisé
 
-Ouvrir les deux comptes sur le même appareil. Revenir au compte qui doit conserver la fiche, choisir l’autre compte dans le carnet, donner un libellé et confirmer. Ce choix n’active ni la connexion simplifiée ni la mémorisation locale. Une fiche contient uniquement le libellé, l’origine HTTPS du bucket, la région et l’identifiant. Ne pas employer de secret comme libellé. L’origine et l’identifiant déterminent la cible de la fiche.
+Ouvrir les deux comptes sur le même appareil. Revenir au compte qui doit conserver la fiche, choisir l’autre compte dans le carnet, donner un libellé et confirmer. Ce choix n’active pas la mémorisation locale. Une fiche contient uniquement le libellé, l’origine HTTPS du bucket, la région et l’identifiant. Ne pas employer de secret comme libellé. L’origine et l’identifiant déterminent la cible de la fiche.
 
-Sur un autre appareil, ouvrir le compte contenant le carnet puis sélectionner la fiche. Vérifier l’adresse et l’identifiant avant de saisir le mot de passe. Le formulaire direct demande aussi les clés S3. Aucun envoi ni changement de site n’est déclenché par le préremplissage. Le mode simplifié nécessite une fiche d’accès chiffrée enregistrée séparément.
+Sur un autre appareil, ouvrir le compte contenant le carnet puis sélectionner la fiche. Vérifier l’adresse et l’identifiant avant de saisir le mot de passe. Le formulaire direct demande aussi les clés S3. Aucun envoi ni changement de site n’est déclenché par le préremplissage. En mode kit, sélectionner aussi le fichier et saisir sa phrase de transport.
 
 Pour modifier une fiche, la retirer puis la recréer. Le retrait est synchronisé par un nouvel événement chiffré. Il conserve l’historique immuable, le compte cible, les accès locaux et les sessions ouvertes. Les écritures concurrentes sur une même cible suivent l’ordre logique du journal. Un appareil hors ligne doit actualiser avant de constater le retrait.
 
@@ -96,11 +107,7 @@ Si la création est interrompue après envoi, tenter d’abord Se connecter avec
 
 Voir [les contrôles hors fournisseur](tests/README.md).
 
-## Connexion simplifiée et copie Linux
-
-`accounts.js` normalise l’URL et l’identifiant. Sur demande explicite, Argon2id dérive deux valeurs indépendantes de 32 octets à partir du mot de passe et du contexte du compte. L’une permet de trouver et de supprimer la fiche, l’autre chiffre les clés du fournisseur et la région par AES-GCM. La fiche est facultative et indépendante du compte S3. Pour la retirer, renseigner les trois champs simplifiés, ouvrir **Gérer mes accès enregistrés** et choisir **Supprimer la fiche chiffrée**. La suppression ne révoque pas les clés chez le fournisseur. En cas de perte du mot de passe, il faut la clé de récupération et les accès S3 directs.
-
-Utiliser un mot de passe long, unique et aléatoire. Le répertoire et tout détenteur du fichier account.key peuvent tenter des vérifications hors ligne. Une version modifiée du site ou une extension malveillante pourrait compromettre le secret saisi. Le client intégré évite de télécharger le code depuis guuu.fr. Le mode simplifié dépend du service et de sa disponibilité. Il ne distribue pas de jetons temporaires. Une clé S3 avec des droits étendus garde tous ses droits, même si l’interface limite les opérations à un préfixe.
+## Copie Linux
 
 `migrate.js` ne s’active que via le lien de copie sur la boucle locale. Il lit l’ancien index, crée un dossier daté et copie les fichiers par blocs de 4 Mio. Le serveur historique authentifie la source et le client rechiffre chaque bloc avec la nouvelle clé. Les métadonnées historiques sont conservées dans un fichier JSON chiffré du nouveau dossier. Les autorisations de partage et l’identité de l’ancien coffre ne sont pas transférées. Un nouvel essai peut créer des doublons.
 
