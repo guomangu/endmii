@@ -12,6 +12,10 @@ trap 'rm -rf -- "$top"' EXIT
 export TMPDIR="$top/tmp" HOME="$top/home"
 mkdir -p "$TMPDIR" "$HOME" "$top"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
 deps=1
+check='%{nil}'
+if [[ -x ${RPM_CONFIGDIR:-/usr/lib/rpm}/check-buildroot ]]; then
+  check='%{_rpmconfigdir}/check-buildroot'
+fi
 for generator in elfdeps rpmdeps; do
   [[ -x ${RPM_CONFIGDIR:-/usr/lib/rpm}/$generator ]] || deps=0
 done
@@ -46,6 +50,7 @@ cp -a -- "$GUUU_STAGE/usr/." "%{buildroot}/usr/"
 %doc /usr/share/doc/guuu
 SPEC
 rpmbuild -bb --target x86_64 \
+  --define "_rpmconfigdir ${RPM_CONFIGDIR:-/usr/lib/rpm}" --define "__arch_install_post $check" \
   --define "guuu_deps $deps" --define "_topdir $top" --define "_tmppath $TMPDIR" \
   --define "guuu_version $version" --define '__os_install_post %{nil}' \
   --define '_build_id_links none' --define '_buildhost localhost' \
