@@ -11,6 +11,7 @@ Ajouter des paramètres avec connexion et sélection S3 à chaud et thèmes clai
 Le lecteur doit proposer la langue des pistes audio, sélectionner et désactiver les sous-titres, et maintenir la position de lecture. La version web doit reprendre les fonctions du bureau, en priorité le lecteur et le choix des destinations S3.
 
 Qualification demandée avant production. Contrôler les boutons et parcours de chaque interface, corriger les défauts et construire les livrables Fedora, web et plateformes supplémentaires accessibles avec les outils disponibles.
+Après qualification des distributions actuelles, porter le client sous Windows puis Android. Servir la version web sur 0.0.0.0:8888 derrière le relais HTTPS local de guuu.fr.
 
 ## 1. Mission et périmètre
 
