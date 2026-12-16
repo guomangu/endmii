@@ -188,7 +188,7 @@ fn valid_etag(value: &str) -> bool {
             .all(|b| b.is_ascii_graphic() && b != b'"')
 }
 
-fn destination(config: &Config) -> [u8; 32] {
+pub fn destination(config: &Config) -> [u8; 32] {
     let mut hash = Sha256::new();
     hash.update(b"guuu/s3/v1");
     for value in [&config.endpoint, &config.bucket, &config.region] {
@@ -211,6 +211,9 @@ pub struct Receipt {
 }
 
 impl Receipt {
+    pub fn destination(&self) -> [u8; 32] {
+        self.destination
+    }
     fn check(&self, config: &Config) -> Result<()> {
         let valid_key = self
             .key

@@ -20,7 +20,7 @@ fn label(s: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-fn value(raw: &str) -> Result<&str> {
+fn unquote(raw: &str) -> Result<&str> {
     let s = raw.trim();
     let v = if s.starts_with(['"', '\'']) {
         let q = &s[..1];
@@ -30,6 +30,11 @@ fn value(raw: &str) -> Result<&str> {
     } else {
         s
     };
+    Ok(v)
+}
+
+fn value(raw: &str) -> Result<&str> {
+    let v = unquote(raw)?;
     ensure!(
         !v.is_empty() && v.bytes().all(|b| b.is_ascii_graphic()) && !v.contains(['"', '\'']),
         "champ S3 vide ou invalide"
@@ -39,6 +44,11 @@ fn value(raw: &str) -> Result<&str> {
 
 impl Config {
     pub fn load(path: &Path) -> Result<Self> {
+        Self::load_labeled(path).map(|(config, _)| config)
+    }
+
+    /// Lit la destination et son alias public depuis la même copie du fichier.
+    pub fn load_labeled(path: &Path) -> Result<(Self, Option<String>)> {
         const MAX: u64 = 1024 * 1024;
         let mut text = Zeroizing::new(String::with_capacity(MAX as usize + 1));
         std::fs::File::open(path)
@@ -48,7 +58,7 @@ impl Config {
         Self::parse(&text)
     }
 
-    fn parse(text: &str) -> Result<Self> {
+    fn parse(text: &str) -> Result<(Self, Option<String>)> {
         let fields = [
             "S3_BUCKET",
             "S3_ENDPOINT",
@@ -57,12 +67,28 @@ impl Config {
             "S3_SECRET_KEY",
         ];
         let mut values = [None; 5];
+        let mut alias = None;
         for line in text.lines() {
             let line = line.trim();
             let line = line.strip_prefix("export ").unwrap_or(line);
             let Some((key, raw)) = line.split_once('=') else {
                 continue;
             };
+            if key.trim() == "S3_LABEL" {
+                ensure!(alias.is_none(), "champ S3 dupliqué");
+                let name = unquote(raw)?;
+                ensure!(
+                    name.trim() == name
+                        && name.chars().count() <= 40
+                        && name.chars().any(char::is_alphanumeric)
+                        && name
+                            .chars()
+                            .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_')),
+                    "alias S3 invalide"
+                );
+                alias = Some(name);
+                continue;
+            }
             let Some(i) = fields.iter().position(|&k| k == key.trim()) else {
                 continue;
             };
@@ -99,13 +125,22 @@ impl Config {
             label(region) && region.starts_with(|c: char| c.is_ascii_lowercase()),
             "région invalide"
         );
-        Ok(Self {
-            bucket: bucket.into(),
-            endpoint: host.into(),
-            region: region.into(),
-            access_key: access_key.into(),
-            secret_key: secret_key.into(),
-        })
+        if let Some(name) = alias {
+            ensure!(
+                !name.contains(access_key) && !name.contains(secret_key),
+                "alias S3 invalide"
+            );
+        }
+        Ok((
+            Self {
+                bucket: bucket.into(),
+                endpoint: host.into(),
+                region: region.into(),
+                access_key: access_key.into(),
+                secret_key: secret_key.into(),
+            },
+            alias.map(str::to_owned),
+        ))
     }
 }
 
@@ -116,7 +151,8 @@ mod tests {
 
     #[test]
     fn literal_values() -> Result<()> {
-        let c = Config::parse(SAMPLE)?;
+        let (c, alias) = Config::parse(SAMPLE)?;
+        assert!(alias.is_none());
         assert_eq!(c.endpoint, "s3.example.test");
         assert_eq!(c.bucket, "demo-bucket");
         assert_eq!(c.region, "eu-west-1");
@@ -147,5 +183,33 @@ mod tests {
                 .expect("refus attendu");
             assert!(!format!("{error:?}").contains("demo+secret"));
         }
+    }
+
+    #[test]
+    fn public_label_is_optional_and_unique() -> Result<()> {
+        let text = format!("{SAMPLE}export S3_LABEL='Cinéma_2 - 東京'");
+        let (config, label) = Config::parse(&text)?;
+        assert_eq!(label.as_deref(), Some("Cinéma_2 - 東京"));
+        assert_eq!(
+            crate::s3::destination(&config),
+            crate::s3::destination(&Config::parse(SAMPLE)?.0)
+        );
+        for label in [
+            "",
+            "___",
+            "a/b",
+            "abc\txyz",
+            "secret test-id",
+            "x\nS3_LABEL=x",
+            "'test",
+            "été#xyz",
+            &"É".repeat(41),
+        ] {
+            let error = Config::parse(&format!("{SAMPLE}S3_LABEL={label}"))
+                .err()
+                .expect("alias refusé");
+            assert!(!error.to_string().contains("test-id"));
+        }
+        Ok(())
     }
 }
