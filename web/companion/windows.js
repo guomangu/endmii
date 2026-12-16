@@ -1,47 +1,97 @@
-// La vidéo garde sa chronologie. Une seule fenêtre audio supplémentaire est préchargée.
+// Le serveur autorise une seule extraction audio. Les sélections abandonnées
+// sont ignorées avant l'envoi et dès le retour de la requête en cours.
+let extraction=Promise.resolve()
 export function attachWindow(media,fetchBytes,fail){
-  const wasMuted=media.muted
-  let muted=wasMuted, closed=false, loading=false, playing=false
-  let part, next
-  const pause=()=>part?.node.pause()
-  const release=p=>{
+  let muted=media.muted,closed=false,loading=false,part,next,cancel,failedStart
+  const controls=document.createElement('div')
+  controls.className='track-options'
+  const toggle=document.createElement('button')
+  toggle.type='button'
+  const slider=document.createElement('input')
+  slider.type='range'
+  slider.min='0'
+  slider.max='1'
+  slider.step='0.01'
+  slider.setAttribute('aria-label','Volume de la piste audio')
+  controls.append(toggle,slider)
+  media.after(controls)
+  const contains=(p,time)=>p && p.start<=time && time<p.start+120
+  function release(p){
     if(!p)return
+    p.node.onerror=p.node.onloadedmetadata=null
     p.node.pause()
     p.node.removeAttribute('src')
     p.node.load()
     URL.revokeObjectURL(p.url)
   }
-  const contains=(p,time)=>p && p.start<=time && time<p.start+120
-  const failure=()=>{if(!closed)fail('Piste audio indisponible. Retour à la source originale.')}
+  function stop(){
+    if(closed)return
+    closed=true
+    cancel?.()
+    events.forEach(name=>media.removeEventListener(name,sync))
+    media.removeEventListener('volumechange',volume)
+    controls.remove()
+    release(part)
+    release(next)
+    media.muted=muted
+  }
+  function failure(){
+    if(closed)return
+    stop()
+    fail('Piste audio indisponible. Retour à la source originale.')
+  }
   async function prepare(start){
     if(loading||closed)return
     loading=true
+    let pending
+    const relevant=()=>!closed && media.currentTime>=start-20 && media.currentTime<start+120
     try{
-      const data=await fetchBytes(start)
-      if(closed)return
-      const url=URL.createObjectURL(new Blob([data],{type:'audio/ogg'}))
+      const request=extraction.then(()=>relevant()?fetchBytes(start):undefined)
+      extraction=request.then(()=>{},()=>{})
+      const data=await request
+      if(!data||!relevant())return
       const node=new Audio()
+      const url=URL.createObjectURL(new Blob([data],{type:'audio/ogg'}))
+      pending={start,url,node}
       node.preload='auto'
-      node.src=url
       await new Promise((ok,no)=>{
-        node.onloadedmetadata=ok
-        node.onerror=no
-      }).catch(e=>{release({node,url});throw e})
-      node.onerror=node.onloadedmetadata=null
-      if(closed || media.currentTime>=start+120 || media.currentTime<start-25)release({node,url})
-      else {
-        release(next)
-        next={start,url,node}
+        const timeout=setTimeout(no,10000)
+        cancel=()=>{clearTimeout(timeout);no()}
+        node.onloadedmetadata=()=>{clearTimeout(timeout);ok()}
+        node.onerror=cancel
+        node.src=url
+      })
+      node.onloadedmetadata=null
+      if(!relevant())return
+      node.onerror=()=>{
+        if(part?.node===node)failure()
+        else if(next?.node===node){failedStart=start;release(next);next=undefined}
       }
-    }catch{failure()}
-    finally{loading=false;if(!closed)sync()}
+      release(next)
+      next=pending
+      pending=undefined
+    }catch{
+      if(!media.seeking && relevant()){
+        if(contains(part,media.currentTime))failedStart=start
+        else failure()
+      }
+    }finally{
+      cancel=undefined
+      release(pending)
+      loading=false
+      if(!closed)sync()
+    }
   }
   function sync(){
     if(closed)return
     const time=media.currentTime
-    if(!Number.isFinite(time))return
+    if(!Number.isFinite(time)||media.ended||media.seeking){
+      part?.node.pause()
+      if(media.seeking)cancel?.()
+      return
+    }
     if(!contains(part,time)){
-      pause()
+      part?.node.pause()
       if(!contains(next,time)){
         if(!loading)void prepare(Math.floor(time))
         return
@@ -49,35 +99,38 @@ export function attachWindow(media,fetchBytes,fail){
       release(part)
       part=next
       next=undefined
+      failedStart=undefined
     }
-    const node=part.node
-    node.volume=muted?0:media.volume
+    const current=part
+    const node=current.node
+    node.muted=muted
+    node.volume=media.volume
     node.playbackRate=media.playbackRate
-    if(Math.abs(time-part.start-node.currentTime)>.25)node.currentTime=Math.max(0,time-part.start)
-    if(media.paused||media.seeking||media.readyState<3)pause()
-    else if(node.paused&&!playing){
-      playing=true
-      node.play().catch(()=>{if(part?.node===node&&!media.paused&&!media.seeking)failure()}).finally(()=>{playing=false})
+    const offset=time-current.start
+    if(offset>=node.duration){node.pause();return}
+    if(Math.abs(offset-node.currentTime)>.2)node.currentTime=offset
+    if(media.paused||media.readyState<3)node.pause()
+    else if(node.paused&&!current.playing&&!node.ended){
+      current.playing=true
+      node.play().catch(error=>{
+        if(part===current&&!media.paused&&!media.seeking&&error.name!=='AbortError')failure()
+      }).finally(()=>{current.playing=false})
     }
-    const end=part.start+120
-    if(!next&&!loading&&time>end-20&&end<media.duration-.1)void prepare(end)
+    const end=current.start+120
+    if(!next&&!loading&&failedStart!==end&&time>end-20&&end<media.duration-.1)void prepare(end)
   }
-  // Ne jamais superposer le son original à la piste choisie.
-  media.muted=true
   function volume(){
-    if(!media.muted){muted=false;media.muted=true}
+    if(!media.muted){media.muted=true;muted=false}
+    toggle.textContent=muted?'Activer le son de la piste':'Couper le son de la piste'
+    slider.value=String(media.volume)
     sync()
   }
+  toggle.onclick=()=>{muted=!muted;volume()}
+  slider.oninput=()=>{media.volume=Number(slider.value);muted=false;volume()}
+  media.muted=true
   const events=['playing','timeupdate','seeked','seeking','ratechange','canplay','waiting','pause','ended']
   events.forEach(name=>media.addEventListener(name,sync))
   media.addEventListener('volumechange',volume)
-  sync()
-  return ()=>{
-    closed=true
-    events.forEach(name=>media.removeEventListener(name,sync))
-    media.removeEventListener('volumechange',volume)
-    release(part)
-    release(next)
-    media.muted=wasMuted
-  }
+  volume()
+  return stop
 }

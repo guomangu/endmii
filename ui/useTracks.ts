@@ -25,6 +25,7 @@ export function useTracks(media:Ref<HTMLMediaElement|undefined>,entry:Ref<Item|u
   const large=()=> (entry.value?.size??0)>256*1024**2
   let audioRequest=0
   let subtitleRequest=0
+  let pendingSubtitle=Promise.resolve()
   let restore:{time:number,playing:boolean}|undefined
   function applyCaptions(){
     const node=media.value
@@ -118,7 +119,7 @@ export function useTracks(media:Ref<HTMLMediaElement|undefined>,entry:Ref<Item|u
   function updateSubtitleWindow(){
     if(subtitleStart===undefined || !media.value || subtitleBusy.value) return
     const now=media.value.currentTime
-    if(now<subtitleStart || now>=subtitleStart+118) void chooseSubtitle(subtitle.value)
+    if(!media.value.ended && (now<subtitleStart || now>=subtitleStart+118)) void chooseSubtitle(subtitle.value,true)
   }
   function disableCaptions(){
     subtitleStart=undefined
@@ -132,13 +133,13 @@ export function useTracks(media:Ref<HTMLMediaElement|undefined>,entry:Ref<Item|u
     disableCaptions()
     subtitleError.value='Sous-titres WebVTT illisibles.'
   }
-  async function chooseSubtitle(value:string){
+  async function chooseSubtitle(value:string,refresh=false){
     const current=entry.value
     if(!current || !media.value) return
     const ticket=++subtitleRequest
     subtitleError.value=''
     subtitleBusy.value=false
-    disableCaptions()
+    if(!refresh) disableCaptions()
     if(value==='off') return
     const external=value.startsWith('external:')?value.slice(9):null
     const index=streams.value.find(t=>t.type==='subtitle' && String(t.index)===value)?.index??null
@@ -146,13 +147,22 @@ export function useTracks(media:Ref<HTMLMediaElement|undefined>,entry:Ref<Item|u
     subtitle.value=value
     subtitleBusy.value=true
     try{
+      await pendingSubtitle
+      if(ticket!==subtitleRequest || !media.value) return
       const start=Math.floor(media.value.currentTime)
       const windowed=index!==null && large()
-      const bytes=windowed
-        ? await loader.subtitleWindow(current.id,index,start)
-        : await loader.subtitle(current.id,index,external)
+      const request=windowed
+        ? loader.subtitleWindow(current.id,index,start)
+        : loader.subtitle(current.id,index,external)
+      pendingSubtitle=request.then(()=>{},()=>{})
+      const bytes=await request
       if(ticket!==subtitleRequest) return
-      if(windowed) subtitleStart=start
+      if(windowed){
+        subtitleStart=start
+        const now=media.value.currentTime
+        if(now<start || now>=start+118) return
+      }
+      if(captions.value) URL.revokeObjectURL(captions.value)
       captions.value=URL.createObjectURL(new Blob([bytes],{type:'text/vtt;charset=utf-8'}))
       await nextTick()
       if(ticket===subtitleRequest) applyCaptions()
@@ -161,7 +171,12 @@ export function useTracks(media:Ref<HTMLMediaElement|undefined>,entry:Ref<Item|u
         disableCaptions()
         subtitleError.value='Sous-titres indisponibles. Vérifiez le format et la source.'
       }
-    }finally{if(ticket===subtitleRequest) subtitleBusy.value=false}
+    }finally{
+      if(ticket===subtitleRequest){
+        subtitleBusy.value=false
+        updateSubtitleWindow()
+      }
+    }
   }
   function resetTracks(){
     audioRequest++
