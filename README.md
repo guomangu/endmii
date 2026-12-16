@@ -1,6 +1,20 @@
 # GUUU
 
-GUUU est un prototype Linux de coffre chiffré. Il importe des fichiers et des dossiers, regroupe les contenus par catégorie et permet de les consulter ou de les exporter. Les clés restent dans le trousseau du poste.
+GUUU réunit plusieurs coffres S3 chiffrés. Le [client portable](portable/README.md) est embarqué dans les applications Linux, Windows et Android. Sur le Web, ouvrir [guuu.fr/portable/](https://guuu.fr/portable/).
+
+## Premiers pas
+
+1. Choisir **Mes coffres S3 · accès direct**, puis **Créer un compte GUUU** pour un espace neuf. Saisir l’URL HTTPS du bucket, la région si nécessaire, les accès du fournisseur, un identifiant et un mot de passe distinct. Conserver la clé de récupération hors ligne.
+2. Pour retrouver le compte avec trois champs, cocher **Activer la connexion simplifiée** lors de la création ou d’une connexion directe. Le navigateur chiffre les accès avant leur enregistrement. Conserver aussi les accès directs. La fiche de connexion dépend de la disponibilité de guuu.fr.
+3. Utiliser **+ Compte** pour ouvrir d’autres espaces, puis le sélecteur du compte actif. La validation de la sélection envoie immédiatement les fichiers au compte affiché. Verrouiller tous les comptes sur un poste partagé.
+
+## Reprendre un ancien coffre Linux
+
+Le stockage portable a son propre format. Un ancien préfixe S3 ne permet pas de reconstituer le trousseau Linux. Conserver le profil et sa sauvegarde. Dans le bureau, déverrouiller le coffre, autoriser **Activer le web** local et déplier **Copier vers un coffre portable**. Ouvrir le lien privé dans le navigateur de ce poste. Ouvrir le compte de destination et choisir **Migrer**. Vérifier la copie avant d’arrêter le web local. Chaque migration crée une nouvelle arborescence et consomme du stockage supplémentaire. Aucune suppression automatique des originaux.
+
+## Bureau Linux et accès par lien
+
+Le coffre Linux historique conserve son trousseau, ses invitations et ses fonctions de lecture avancées. Les instructions ci-dessous concernent ce mode.
 
 **Avant d’importer**, déverrouillez le coffre et vérifiez la destination affichée dans **Mes fichiers**. Au premier lancement avec S3 configuré, la première destination est présélectionnée. Les imports suivants utilisent votre choix mémorisé. Vous pouvez la changer avant de cliquer sur **Importer**. **Valider la sélection déclenche l’envoi chiffré de chaque fichier, sous-dossiers compris, sans autre confirmation.** Sans configuration S3, l’import reste local. Les originaux sont conservés.
 
@@ -150,5 +164,5 @@ Après publication de la révocation, l’appareil retiré ne peut plus déchiff
 - [Cœur Rust et CLI dans src/](src/README.md) et [tests d’intégration](tests/README.md)
 - [Interface Vue](ui/README.md), [bureau Tauri](desktop/README.md) et [parcours navigateur](tests/browser/README.md)
 - [Paquets Linux et clients web](packaging/README.md) et [site de distribution](web/README.md)
-- [Client distant Windows x86-64 et CLI](windows/README.md)
-- [Client distant Android et APK de qualification](android/README.md)
+- [Client Windows x86-64 et CLI](windows/README.md)
+- [Client Android et APK de qualification](android/README.md)

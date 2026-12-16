@@ -1,5 +1,7 @@
 # Interface de bureau
 
+App.vue ouvre les coffres portables depuis le bureau et affiche le lien de migration uniquement pendant une session web locale. Le client autonome est construit séparément dans [portable](../portable/README.md).
+
 Depuis ce dossier, utiliser Node.js 22.12+ et npm. Exécuter `npm ci`, puis `npm run build` pour contrôler TypeScript et produire les ressources locales de Tauri. Les dossiers `node_modules/` généré par npm et `dist/` généré par Vite sont exclus de Git. La police Manrope et les icônes sont intégrées à la compilation.
 
 `npm run dev` ouvre le service Vite sur http://127.0.0.1:1420 uniquement. Dans un navigateur, vérifier la recherche, les filtres, le dialogue de création et la navigation S3. Cet aperçu ne charge ni ne simule les fichiers. Arrêter Vite après la revue.

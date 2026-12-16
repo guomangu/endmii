@@ -1,5 +1,7 @@
 # GUUU pour Linux x86_64
 
+Pour accéder directement à un bucket, choisir Mes coffres S3 puis ouvrir ou créer un compte. Pour migrer un profil existant, déverrouiller le bureau, activer le web local, ouvrir le lien de copie et confirmer la destination. Ne supprimer ni le profil ni le trousseau.
+
 Ouvrir GUUU depuis le menu des applications ou lancer `guuu-desktop`.
 Dans l’archive extraite, utiliser `./usr/bin/guuu-desktop` depuis le dossier guuu-0.1.0.
 La commande `guuu 1048576` ou `./usr/bin/guuu 1048576` teste le chiffrement

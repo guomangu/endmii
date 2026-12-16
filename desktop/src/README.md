@@ -1,5 +1,7 @@
 # Adaptateur natif
 
+open_portable réutilise le [serveur de ressources](../../windows/src/README.md) en boucle locale. web.rs et web_session.rs réservent portable_index et portable_part au mode local autorisé, par blocs de 4 Mio maximum. Vérifier que le mode distant les refuse et que verrouiller coupe la copie.
+
 `main.rs` démarre verrouillé. Les commandes asynchrones unlock, list, mkdir, import_file et lock accèdent à une seule instance de `Drive` protégée par mutex. Zenity est réservé à l’export. `drive.rs` gère les dossiers, les objets chiffrés et l’index sous le répertoire local de l’application.
 
 ## Import mixte

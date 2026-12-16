@@ -1,6 +1,8 @@
 # Client Android GUUU
 
-Le client Java ouvre la session distante du [bureau Linux](../desktop/README.md) par la [passerelle HTTPS](../gateway/README.md). Il exige Android 9 ou ultérieur et une version récente d’Android System WebView. Le formulaire de départ est natif et fonctionne sans connexion. Le coffre, ses clés et les sélecteurs de fichiers restent sur Linux.
+Android 9 ou ultérieur avec Android System WebView à jour. Toucher **Mes coffres S3 · accès direct** pour ouvrir le [client portable](../portable/README.md) intégré à l’APK. Les clés de stockage peuvent rester en mémoire ou être enregistrées chiffrées sur guuu.fr avec accord explicite. Le sélecteur Android accepte plusieurs fichiers. Pour des dossiers imbriqués privilégier le glisser-déposer sur ordinateur. Les exports Blob vers le sélecteur système sont limités à 256 Mio. Fermer les coffres avant de quitter l’application.
+
+## Accès par lien au bureau Linux
 
 Depuis le bureau déverrouillé, autoriser l’accès distant. Sur un appareil de confiance, coller le lien privé, confirmer puis choisir **Se connecter à guuu.fr**. Le clavier et le presse-papiers du système restent hors du contrôle de GUUU. Ne pas conserver le lien dans une application de synchronisation. Le proxy HTTPS peut voir les contenus déchiffrés.
 

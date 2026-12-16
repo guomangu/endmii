@@ -13,6 +13,10 @@ Le lecteur doit proposer la langue des pistes audio, sélectionner et désactive
 Qualification demandée avant production. Contrôler les boutons et parcours de chaque interface, corriger les défauts et construire les livrables Fedora, web et plateformes supplémentaires accessibles avec les outils disponibles.
 Après qualification des distributions actuelles, porter le client sous Windows puis Android. Servir la version web sur 0.0.0.0:8888 derrière le relais HTTPS local de guuu.fr.
 
+### Portabilité multicomptes
+
+Ouvrir plusieurs espaces S3 indépendants sur Linux, Windows, Android et web, sans exiger un bureau actif. Prévoir connexion directe et connexion simplifiée facultative par URL, identifiant et mot de passe. Chiffrer avant transfert les clés, les fichiers, l’index et les préférences. Préserver les données historiques pendant la migration, gérer la récupération et les écritures concurrentes. Synchroniser aussi favoris, listes, miniatures, métadonnées et positions de lecture.
+
 ## 1. Mission et périmètre
 
 Construire un client qui réunit plusieurs espaces S3 dans une seule interface. Chaque espace a une autorité de publication et un emplacement de stockage. Le propriétaire du bucket fournit des octets et décide des accès physiques. Le propriétaire de l’espace choisit qui peut déchiffrer et publier. Ces deux personnes peuvent être différentes.

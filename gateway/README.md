@@ -1,5 +1,7 @@
 # Entrée privée de guuu.fr
 
+La route /portable/ sert le [client S3](../portable/README.md). POST /portable/profile reçoit une capacité aléatoire dérivée du mot de passe et une enveloppe opaque, jamais les accès S3 en clair. Le registre SQLite privé sous ~/.local/share/guuu-gateway contient les empreintes des capacités et les enveloppes. Prévoir une sauvegarde privée indépendante. Perdre le registre laisse l’accès direct intact. Le proxy doit préserver Origin et Content-Type et ne pas consigner les corps. Les origines admises sont guuu.fr, l’origine locale Android et la boucle IPv4 des applications. Le registre accepte au maximum 4 096 fiches et 128 créations par heure. Cette limite partagée ne constitue pas un contrôle d’admission. Avant ouverture générale, limiter également le débit au niveau du frontal et surveiller la capacité.
+
 `guuu.py` utilise Python 3 standard. Il reste disponible quand le bureau est fermé. `index.html`, `gate.css` et `gate.js` composent alors la page d’accès. Sans fragment valide, aucun appel au coffre ne part. Avec un lien distant valide, le script retire le fragment, vérifie la session, charge le build Vue embarqué par le bureau et lui transmet le jeton en mémoire une seule fois.
 
 ## Configuration sur le poste du bureau
@@ -8,7 +10,11 @@ Utiliser le même compte pour l’application et le service. Depuis la racine du
 
 ```bash
 install -d -m 700 "$HOME/.local/lib/guuu-gateway" "$HOME/.config/systemd/user"
+install -d -m 700 "$HOME/.local/lib/guuu-gateway/portable"
+install -m 600 portable/{*.js,*.css,index.html,LICENSE.hash-wasm} "$HOME/.local/lib/guuu-gateway/portable/"
 install -m 600 gateway/{guuu.py,index.html,gate.css,gate.js} "$HOME/.local/lib/guuu-gateway/"
+install -d -m 700 "$HOME/.local/lib/guuu-gateway/portable"
+install -m 600 portable/{*.js,*.css,index.html,LICENSE.hash-wasm} "$HOME/.local/lib/guuu-gateway/portable/"
 install -m 600 gateway/guuu-gateway.service "$HOME/.config/systemd/user/"
 systemctl --user daemon-reload
 systemctl --user enable --now guuu-gateway.service

@@ -1,5 +1,7 @@
 # Assemblage Linux et clients web
 
+Le lot inclut portable/ dans le client web et contrôle son identité avec les ressources intégrées au bureau. Les paquets de révision 2 ajoutent xdg-utils. Le répertoire de fiches ne doit jamais entrer dans un paquet.
+
 Depuis la racine du dépôt, partir du build Vue dans `ui/dist` et des binaires Linux x86_64 optimisés dans `target/release/guuu` et `target/desktop/release/guuu-desktop`. Construire Vue avant le bureau. L’assembleur vérifie que le binaire contient les ressources exactes des deux clients. Il ne compile rien et n’installe aucun paquet.
 
 Prévoir Bash, Git, GNU tar et coreutils, gzip, binutils, Python 3, desktop-file-utils, rpmbuild, rpm2cpio, cpio et dpkg-deb. Pour un outillage RPM extrait localement, définir RPM_CONFIGDIR sur ses macros et auxiliaires. Choisir deux répertoires neufs hors Git, sous un parent existant.
