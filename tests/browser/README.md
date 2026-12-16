@@ -6,6 +6,10 @@ Avec Node.js 22.23.4, `npm test` commence par les tests purs de [tree.ts](../../
 
 `node --experimental-strip-types --test metadata.test.mjs` vérifie [metadata.ts](../../ui/metadata.ts) en mémoire. Les tests contrôlent l’ordre des groupes, les indices de tableaux, les valeurs vides et la combinaison des critères par ET. Chaque paire clé et valeur doit correspondre à une même ligne. Le chemin accepte un préfixe de groupe ou un fragment sans distinction de casse.
 
+`node --experimental-strip-types --test tracks.test.mjs` vérifie [tracks.ts](../../ui/tracks.ts). Les pistes audio et les sous-titres gardent leurs indices FFprobe globaux, leur langue et leur titre. Le test contrôle les données absentes ou invalides et le type MIME attendu après remuxage, notamment MP4 pour MKV H.264 et Ogg vidéo pour OGV. Il ne lance aucun décodeur.
+
+Dans les vues vides sur ordinateur et mobile, les sélecteurs de pistes audio et de sous-titres doivent rester absents sans lecteur.
+
 `preview.mjs` utilise Chromium à 1440 × 900 et 390 × 844. Il contrôle la largeur, la recherche, les filtres et la fermeture du dialogue de création. L’aperçu doit signaler les limites natives et empêcher la création. Dans l’onglet S3, il vérifie l’état vide, la portée globale de la recherche, le retour à Racine S3, les filtres Dossiers et Vidéos uniquement, la réinitialisation sans quitter l’onglet et le retour à Mes fichiers. Mes fichiers présente un unique bouton Importer désactivé. L’onglet S3 ne propose aucun import. Aucun des deux écrans ne doit proposer de destination d’import ni de bouton Réessayer.
 
 Dans Réglages, vérifier la sélection des thèmes sombre et clair, la fermeture par Échap puis par le bouton Fermer et la persistance du choix après rechargement. L’aperçu ne doit proposer ni connexion S3 active ni choix de fichier de configuration.
