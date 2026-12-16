@@ -31,7 +31,8 @@ AutoReqProv: no
 %endif
 Requires: gtk3, webkit2gtk4.1, zenity, python3, poppler-utils
 Requires: /usr/bin/ffmpeg, /usr/bin/ffprobe, /usr/bin/prlimit, /usr/bin/secret-tool
-Requires: gnome-keyring, dbus, ca-certificates, gstreamer1-plugins-good
+Requires: gnome-keyring, dbus, ca-certificates, gstreamer1-plugins-base, gstreamer1-plugins-good
+Recommends: gstreamer1-plugins-bad-free
 
 %description
 GUUU desktop application and command-line tools for encrypted storage.
