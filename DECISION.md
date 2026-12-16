@@ -95,3 +95,7 @@ Le 16 décembre 2026, `real_space` a réussi en 7,54 s avec trois identités GUU
 ## Partage depuis le bureau
 
 Le 16 décembre 2026, WebDriver a piloté trois profils Linux jetables sur IDrive e2 via l’interface et ses commandes Tauri. Après échange des cartes publiques, création et invitation, la proposition texte est restée en attente jusqu’à acceptation. Les contrôles ont rejeté deux empreintes différentes de celles attendues, une seconde acceptation, une écriture du lecteur et la synchronisation du contributeur retiré. Le lecteur a encore lu le texte après redémarrage, balises littérales incluses. Les douze objets identifiés ont été vérifiés puis nettoyés. Le même compte physique était configuré sur les trois profils.
+
+## Cinéma sur trois profils
+
+Le 16 décembre 2026, WebDriver a réutilisé trois profils de test et un trousseau GNOME isolé. Depuis son coffre, le contributeur a proposé un WebM de 49 887 257 octets. Le propriétaire a accepté son code de dépôt puis révoqué le contributeur. Après fermeture du profil propriétaire, le lecteur autorisé, sans copie locale, a ouvert la vidéo de 489,93 secondes et rejoint 20 positions via S3, p95 observé 2 110 ms avec WebDriver. Le contributeur retiré ne pouvait plus synchroniser. Vérification du préfixe et nettoyage de 14 objets, dont le média (49 901 204 octets) et son manifeste (5 114 octets). Aucun multipart ouvert. Ce résultat ne qualifie ni le plafond de 50 Gio ni des droits physiques distincts.
