@@ -76,7 +76,8 @@ h1{width:100%}
 aside{position:static;height:auto;flex-direction:row;align-items:center;padding:10px;border:0;justify-content:space-between}
 .brand{font-size:18px;padding:0;gap:5px;margin:0}
 .brand span{width:29px;height:29px}
-nav{display:flex}
+nav{display:flex;align-items:center;gap:10px}
+nav button{width:auto;flex:none;margin:0}
 aside button,.heading button,header button,.filters button{font-size:12px;padding:9px 7px;gap:5px}
 footer,.tree,.space,h2,.sort,nav svg,.list small:first-of-type{display:none}
 header{height:65px;gap:4px}
@@ -84,4 +85,8 @@ section{padding:16px}
 .filters{flex-wrap:wrap}
 .list button{grid-template-columns:22px 1fr 65px 18px}
 .empty{padding:25px 0}
+}
+@media(max-width:365px){
+aside{flex-wrap:wrap;gap:8px}
+nav{flex-wrap:wrap}
 }
