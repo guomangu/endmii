@@ -9,3 +9,5 @@ Portable.java fournit les ressources de l’APK sous une origine HTTPS interne. 
 `Policy.java` contrôle les URL et les méthodes admises. Garder la liste synchronisée avec la passerelle et les RPC du bureau. Lancer les [tests de navigation](../tests/README.md) et la [vérification de l’APK](../README.md#apk-de-qualification).
 
 Le module Vue est chargé par un élément script de type module après validation de son chemin. Dans la WebView Android 15, l’import dynamique depuis evaluateJavascript s’arrêtait après le chargement du CSS. Pour tester une nouvelle version, ouvrir une session de qualification sur guuu.fr, vérifier que la bibliothèque est visible puis toucher Révoquer. Le bureau doit retirer le lien sous quelques secondes.
+
+BackupDirectory.java utilise un port transmis à la page principale intégrée et le sélecteur ACTION_OPEN_DOCUMENT_TREE pour le format V2. Le port transporte les blocs chiffrés sous GUUU-<empreinte> uniquement. Les fichiers sont publiés par renommage après fermeture. Vérifier la création, le refus de remplacement et la reprise sur un support qui accepte les renommages.
