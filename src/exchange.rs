@@ -408,12 +408,12 @@ impl Space {
 
     pub fn read(&mut self, store: &mut Store, device: &Device, name: &str) -> Result<String> {
         let base = self.sync(store, device)?;
-        let data = sharing::read(&base, name)?;
+        let data = zeroize::Zeroizing::new(sharing::read(&base, name)?);
         ensure!(
             attachment::parse(&data, name, &self.id, &self.destination)?.is_none(),
             "Texte requis"
         );
-        String::from_utf8(data).map_err(|_| anyhow!("Texte UTF-8 requis"))
+        Ok(std::str::from_utf8(&data)?.to_owned())
     }
 
     pub fn revoke(&mut self, store: &mut Store, device: &Device, fingerprint: &str) -> Result<()> {
