@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>GUUU · Drive</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+  <script type="module" src="./accounts.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span>◇</span> GUUU <small>Drive</small></div>
+  <button id="theme" type="button">Thème sombre</button>
+</header>
+<div id="status" role="status"></div>
+<div id="error" role="alert"></div>
+<main id="access">
+  <section class="intro">
+    <p class="eyebrow">Accès personnel</p>
+    <h1>Votre espace <br>de fichiers</h1>
+    <p>Connectez votre stockage S3 pour retrouver vos fichiers chiffrés. Chaque compte possède sa propre clé de récupération.</p>
+    <div id="simple-access"></div>
+    <button id="back" hidden>Revenir au compte ouvert</button>
+  </section>
+  <form id="login" class="card" autocomplete="off">
+    <label>Accès<select id="mode">
+      <option value="login">Se connecter</option>
+      <option value="create">Créer un compte GUUU</option>
+      <option value="recover">Utiliser ma clé de récupération</option>
+    </select></label>
+    <fieldset><legend>Stockage S3</legend>
+      <label>URL du bucket<input type="url" required id="url" placeholder="https://mon-bucket.s3.eu-west-1.amazonaws.com" spellcheck="false" autocapitalize="off"></label>
+      <label>Région facultative<input id="region" placeholder="Déduite de l’adresse" autocapitalize="off" spellcheck="false"></label>
+      <div class="pair">
+        <label>Clé d’accès<input type="password" id="accessKey" required autocomplete="off"></label>
+        <label>Clé secrète<input type="password" id="secretKey" required autocomplete="off"></label>
+      </div>
+    </fieldset>
+    <fieldset><legend>Compte GUUU</legend>
+      <label>Identifiant<input id="username" required autocapitalize="off" spellcheck="false"></label>
+      <label><span id="credential">Mot de passe GUUU · 12 caractères minimum</span><input id="password" type="password" autocomplete="off" minlength="12" required></label>
+      <div id="remember-access"></div>
+    </fieldset>
+    <p id="creation" hidden>Vous allez créer un compte dans ce bucket. Prévoyez un emplacement sûr pour noter votre clé de récupération.</p>
+    <button id="connect" class="primary">Se connecter</button>
+  </form>
+</main>
+<main id="drive" hidden>
+  <aside>
+    <label>Compte actif<select id="account"></select></label>
+    <div class="actions"><button id="add">+ Compte</button><button id="lock">Verrouiller</button></div>
+    <nav id="sections" aria-label="Bibliothèque"></nav>
+  </aside>
+  <section class="workspace">
+    <div class="actions"><input id="search" type="search" aria-label="Rechercher dans tout le compte" placeholder="Rechercher dans tout le compte" autocomplete="off"><button id="refresh">Actualiser</button></div>
+    <nav id="crumbs" aria-label="Chemin"></nav>
+    <h1 id="heading"></h1>
+    <div id="imports">
+      <div class="actions">
+        <button id="mkdir">Nouveau dossier</button>
+        <button id="upload-files" class="primary">Importer des fichiers</button>
+        <button id="upload-folder">Importer un dossier</button>
+        <input id="files" type="file" multiple hidden>
+        <input id="folders" type="file" multiple webkitdirectory hidden>
+      </div>
+      <small>La sélection lance immédiatement l’envoi chiffré vers le compte actif.</small>
+    </div>
+    <div class="actions toolbar"><span id="count"></span><select id="filter" aria-label="Filtrer par type"></select></div>
+    <div id="entries"></div>
+  </section>
+</main>
+<dialog id="recovery" aria-labelledby="recovery-title">
+  <h2 id="recovery-title">Conservez votre clé</h2>
+  <p>Notez-la hors de cet appareil, en lieu sûr. Elle permet d’ouvrir votre compte. Ne la partagez jamais.</p>
+  <label>Clé de récupération<input id="recovery-key" readonly autocomplete="off" spellcheck="false"></label>
+  <label class="check"><input id="ack" type="checkbox" autocomplete="off">J’ai sauvegardé ma clé de récupération.</label>
+  <button class="primary" id="continue" disabled>Ouvrir mon espace</button>
+</dialog>
+<dialog id="folder-dialog" aria-labelledby="folder-title">
+  <form id="new-folder">
+    <h2 id="folder-title">Nouveau dossier</h2>
+    <label>Nom du dossier<input id="folder-name" required autofocus maxlength="255" autocomplete="off"></label>
+    <div class="actions"><button id="cancel" type="button">Annuler</button><button class="primary">Créer</button></div>
+  </form>
+</dialog>
+</body>
+</html>
