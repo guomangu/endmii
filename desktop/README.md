@@ -22,9 +22,11 @@ Sur un profil de test sans configuration S3, ouvrir **Importer** puis naviguer p
 
 ## Vérifier les catégories et les aperçus
 
-Installer les outils Poppler `/usr/bin/pdfinfo` et `/usr/bin/pdftoppm` ainsi que `/usr/bin/prlimit` (util-linux). Vérifier les [formats acceptés](src/README.md#aperçus-et-lecture) dans WebKitGTK avec les données synthétiques de [corpus.py](../tests/native/corpus.py). La disponibilité des codecs audio et vidéo dépend du poste.
+Installer les outils Poppler `/usr/bin/pdfinfo` et `/usr/bin/pdftoppm` ainsi que `/usr/bin/prlimit` (util-linux). Prévoir aussi `/usr/bin/python3` pour les documents Office et OpenDocument. Vérifier les [formats acceptés](src/README.md#aperçus-et-lecture) dans WebKitGTK avec les données synthétiques de [corpus.py](../tests/native/corpus.py). La disponibilité des codecs audio et vidéo dépend du poste.
 
 Ouvrir la photo PNG, écouter le WAV, lire le WebM et consulter les deux fichiers texte homonymes. Le balisage doit rester du texte. Dans le PDF de deux pages, tester **Suivante** puis **Précédente**. Contrôler la source affichée dans chaque catégorie, dans Mes fichiers et dans S3. Pour une entrée copiée, une panne distante doit interrompre la lecture sans utiliser le fichier local.
+
+Avec des fichiers de test DOCX, PPTX, XLSX, ODT, ODS et ODP, vérifier l’aperçu en texte seul, sans mise en forme ni exécution de macros. Contrôler le refus d’un fichier protégé ou d’une archive trop complexe. Les fichiers HEIC, TIFF, AVI, MOV, MKV et WMA doivent apparaître dans la catégorie appropriée même sans aperçu.
 
 ## Dépendances du bureau
 

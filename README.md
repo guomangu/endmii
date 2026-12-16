@@ -6,13 +6,13 @@ GUUU est un prototype Linux de coffre chiffré. Il importe des fichiers et des d
 
 Le sélecteur GTK accepte des fichiers et des dossiers dans une même sélection. Double-cliquez sur un dossier pour le parcourir. Utilisez Ctrl ou Maj avec le clic pour sélectionner plusieurs éléments. Pour importer tout le contenu visible d’un dossier, faites Ctrl+L, saisissez son chemin, appuyez sur Entrée puis sur Ctrl+A et Entrée. Les entrées cachées rencontrées dans les sous-dossiers sont exclues et comptées dans les échecs. Consultez le bilan après l’import. Si un dossier dépasse les [limites de parcours](desktop/src/README.md#import-mixte), vérifiez les fichiers déjà importés avant de sélectionner les éléments manquants par lots plus petits.
 
-**Pour consulter un fichier**, ouvrez **Images**, **Musique**, **Vidéos** ou **Documents**, recherchez son nom puis sélectionnez-le. La mention **S3** ou **Local** indique la source. Une copie S3 nécessite une connexion, même depuis **Mes fichiers**. Les pages PDF se parcourent avec **Précédente** et **Suivante**. Consultez les [formats et limites](desktop/src/README.md#aperçus-et-lecture).
+**Pour consulter un fichier**, ouvrez **Images**, **Musique**, **Vidéos** ou **Documents**, recherchez son nom puis sélectionnez-le. La mention **S3** ou **Local** indique la source. Une copie S3 nécessite une connexion, même depuis **Mes fichiers**. Les pages PDF se parcourent avec **Précédente** et **Suivante**. Les aperçus Office et OpenDocument affichent uniquement le texte extrait, sans mise en forme. Les catégories incluent aussi des fichiers sans aperçu intégré, notamment HEIC, TIFF, AVI, MOV, MKV et WMA. Consultez les [formats et limites](desktop/src/README.md#aperçus-et-lecture).
 
 **Gardez une sauvegarde indépendante.** Un bucket seul ne permet pas de retrouver vos fichiers. L’index local contient les références et les empreintes des copies. Les invitations et le partage à plusieurs sont encore testés séparément dans le cœur Rust. Réservez ce prototype aux données de test jusqu’à l’audit indépendant.
 
 ## Construire le client Linux
 
-Installer Node.js, npm, Rust et les bibliothèques de développement GTK 3 et WebKitGTK 4.1 requises par Tauri 2. Pour les PDF, installer les outils Poppler `/usr/bin/pdfinfo` et `/usr/bin/pdftoppm` ainsi que `/usr/bin/prlimit` (util-linux). Prévoir Zenity, secret-tool et une session GNOME avec trousseau accessible pour les fonctions natives.
+Installer Node.js, npm, Rust et les bibliothèques de développement GTK 3 et WebKitGTK 4.1 requises par Tauri 2. Pour les PDF, installer les outils Poppler `/usr/bin/pdfinfo` et `/usr/bin/pdftoppm` ainsi que `/usr/bin/prlimit` (util-linux). Les aperçus bureautiques nécessitent Python 3 dans `/usr/bin/python3` et le même outil `prlimit`. Prévoir Zenity, secret-tool et une session GNOME avec trousseau accessible pour les fonctions natives.
 
 ```sh
 (cd ui && npm ci && npm run build)
