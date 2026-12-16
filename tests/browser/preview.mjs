@@ -14,7 +14,7 @@ try {
       `Débordement horizontal à ${width}px`
     );
     await page.goto('http://127.0.0.1:1420/');
-    await page.getByText('Aperçu web').first().waitFor();
+    await page.getByText('Aperçu web').filter({ visible: true }).first().waitFor();
     await checkWidth();
     const search = page.getByRole('searchbox', { name: 'Rechercher' });
     await search.fill('exemple');
@@ -26,6 +26,15 @@ try {
       if (await filter.getAttribute('aria-pressed') !== null) {
         assert.equal(await filter.getAttribute('aria-pressed'), 'true');
       }
+      if (label === 'Vidéos') {
+        const empty = page.getByText('Aucun résultat');
+        await empty.waitFor();
+        await button('Effacer les filtres').click();
+        await empty.waitFor({ state: 'hidden' });
+        if (await button('Tous').getAttribute('aria-pressed') !== null) {
+          assert.equal(await button('Tous').getAttribute('aria-pressed'), 'true');
+        }
+      }
     }
     await button('Importer').waitFor();
     await button('Actualiser').waitFor();
@@ -33,7 +42,7 @@ try {
     const dialog = page.getByRole('dialog');
     await dialog.waitFor();
     await dialog.getByLabel('Nom du dossier').fill('Documents');
-    await page.getByText('Fonctions natives indisponibles').first().waitFor();
+    await page.getByText('Fonctions natives indisponibles').filter({ visible: true }).first().waitFor();
     assert.ok(await button('Créer').isDisabled());
     await checkWidth();
     await button('Annuler').click();
