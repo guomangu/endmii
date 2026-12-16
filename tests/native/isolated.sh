@@ -46,7 +46,7 @@ env -i HOME="$home" TMPDIR="$home" PATH=/usr/bin:/bin LANG=C.UTF-8 \
     XDG_RUNTIME_DIR="$home/run" XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" \
     XDG_CACHE_HOME="$home/cache" XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" \
     XAUTHORITY="$home/authority" GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 \
-    GTK_USE_PORTAL=0 GIO_USE_VFS=local NO_AT_BRIDGE=1 GUUU_ISOLATED=1 \
+    GTK_USE_PORTAL=0 GIO_USE_VFS=local NO_AT_BRIDGE=1 GUUU_ISOLATED=1 GUUU_TEST_GATEWAY="${GUUU_TEST_GATEWAY:-0}" \
     GUUU_TEST_XDO_LIBDIR="${GUUU_TEST_XDO_LIBDIR:-}" PLAYWRIGHT_BROWSERS_PATH="$browsers" \
     dbus-run-session --config-file="$home/bus.conf" -- bash -euo pipefail -c '
     cd "$HOME"
