@@ -101,6 +101,90 @@ fn read_marker(path: &Path) -> Result<Option<String>> {
 }
 
 impl Drive {
+    fn existing_lock(root: &Path) -> Result<File> {
+        ensure!(fs::symlink_metadata(root)?.is_dir(), "Répertoire invalide");
+        let lock = File::open(root)?;
+        lock.try_lock().context("Dossier déjà ouvert")?;
+        ensure!(
+            fs::symlink_metadata(root.join("index.age"))?.is_file(),
+            "Index invalide"
+        );
+        Ok(lock)
+    }
+
+    pub fn for_backup(root: &Path) -> Result<Self> {
+        let lock = Self::existing_lock(root)?;
+        let id = read_marker(&root.join("profile"))?.context("Profil absent")?;
+        let drive = Self::read_index(root, lock, vault::load(&id)?)?;
+        drive.verify_objects()?;
+        Ok(drive)
+    }
+
+    pub fn backup_device(&self) -> &Device {
+        &self.device
+    }
+
+    fn verify_objects(&self) -> Result<()> {
+        for entry in self.entries.iter().filter(|e| !e.folder) {
+            let path = self.root.join(&entry.id);
+            ensure!(fs::symlink_metadata(&path)?.is_file(), "Objet invalide");
+            let mut reader = self.checked_reader(&entry.id, File::open(path)?)?;
+            // Atteindre la fin pour authentifier aussi le dernier bloc age.
+            let size = io::copy(&mut reader, &mut io::sink())?;
+            ensure!(size == entry.size, "Taille incohérente");
+        }
+        Ok(())
+    }
+
+    fn check_staging(&self) -> Result<()> {
+        let mut expected: std::collections::HashSet<_> = self
+            .entries
+            .iter()
+            .filter(|e| !e.folder)
+            .map(|e| e.id.as_str())
+            .collect();
+        expected.insert("index.age");
+        for item in fs::read_dir(&self.root)? {
+            let item = item?;
+            let name = item.file_name();
+            ensure!(
+                item.file_type()?.is_file()
+                    && expected.remove(name.to_str().context("Nom invalide")?),
+                "Fichier inattendu"
+            );
+        }
+        ensure!(expected.is_empty(), "Restauration incomplète");
+        Ok(())
+    }
+
+    pub fn verify_restored(root: &Path, device: Device) -> Result<Self> {
+        let lock = Self::existing_lock(root)?;
+        let drive = Self::read_index(root, lock, device)?;
+        drive.check_staging()?;
+        drive.verify_objects()?;
+        Ok(drive)
+    }
+
+    pub fn register_restored(&self) -> Result<String> {
+        self.check_staging()?;
+        let id = random_id()?;
+        let mut marker = NamedTempFile::new_in(&self.root)?;
+        marker.write_all(id.as_bytes())?;
+        marker.as_file().sync_all()?;
+        vault::store(&id, &self.device)?;
+        let path = self.root.join("profile");
+        if let Err(e) = marker.persist_noclobber(&path) {
+            vault::clear(&id)?;
+            return Err(e.error.into());
+        }
+        if let Err(e) = self._lock.sync_all() {
+            let _ = fs::remove_file(path);
+            vault::clear(&id)?;
+            return Err(e.into());
+        }
+        Ok(id)
+    }
+
     pub fn unlock(root: &Path) -> Result<Self> {
         Self::unlock_with(root, vault::load, vault::store)
     }
@@ -540,6 +624,48 @@ mod tests {
         drive.save()?;
         drop(drive);
         assert_eq!(reopen()?.list()[0].id, id);
+        Ok(())
+    }
+
+    #[test]
+    fn verify_offline_restore() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().join("stage");
+        fs::create_dir(&root)?;
+        let identity = Device::generate()?.encode();
+        let device = || Device::decode(&identity);
+        let mut drive = Drive {
+            root: root.clone(),
+            _lock: File::open(&root)?,
+            device: device()?,
+            entries: vec![],
+            receipts: BTreeMap::new(),
+        };
+        let input = dir.path().join("sample.bin");
+        fs::write(&input, vec![42u8; 150000])?;
+        drive.import("", &input)?;
+        let path = root.join(&drive.entries[0].id);
+        drop(drive);
+        let verify = || Drive::verify_restored(&root, device()?);
+        let restored = verify()?;
+        assert!(verify().is_err());
+        assert!(!root.join("profile").try_exists()?);
+        drop(restored);
+        fs::write(root.join("profile"), random_id()?)?;
+        assert!(verify().is_err());
+        fs::remove_file(root.join("profile"))?;
+        let mut bytes = fs::read(&path)?;
+        fs::remove_file(&path)?;
+        assert!(verify().is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&input, &path)?;
+            assert!(verify().is_err());
+            fs::remove_file(&path)?;
+        }
+        *bytes.last_mut().unwrap() ^= 1;
+        fs::write(&path, bytes)?;
+        assert!(verify().is_err());
         Ok(())
     }
 }
