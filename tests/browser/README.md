@@ -4,11 +4,15 @@ Depuis `ui/`, lancer `npm ci && npm run build && npx vite preview --host 127.0.0
 
 Avec Node.js 22.23.4, `npm test` commence par les tests purs de [tree.ts](../../ui/tree.ts). Pour les exécuter seuls, lancer `node --experimental-strip-types --test tree.test.mjs`. Ils couvrent les dossiers vides, les copies orphelines, les parents en attente ou d’une autre destination et la recherche globale par nom. Le filtre de destination reste appliqué dans Vue.
 
+`node --experimental-strip-types --test metadata.test.mjs` vérifie [metadata.ts](../../ui/metadata.ts) en mémoire. Les tests contrôlent l’ordre des groupes, les indices de tableaux, les valeurs vides et la combinaison des critères par ET. Chaque paire clé et valeur doit correspondre à une même ligne. Le chemin accepte un préfixe de groupe ou un fragment sans distinction de casse.
+
 `preview.mjs` utilise Chromium à 1440 × 900 et 390 × 844. Il contrôle la largeur, la recherche, les filtres et la fermeture du dialogue de création. L’aperçu doit signaler les limites natives et empêcher la création. Dans l’onglet S3, il vérifie l’état vide, la portée globale de la recherche, le retour à Racine S3, les filtres Dossiers et Vidéos uniquement, la réinitialisation sans quitter l’onglet et le retour à Mes fichiers. Mes fichiers présente un unique bouton Importer désactivé. L’onglet S3 ne propose aucun import. Aucun des deux écrans ne doit proposer de destination d’import ni de bouton Réessayer.
 
 Dans Réglages, vérifier la sélection des thèmes sombre et clair, la fermeture par Échap puis par le bouton Fermer et la persistance du choix après rechargement. L’aperçu ne doit proposer ni connexion S3 active ni choix de fichier de configuration.
 
-À chaque largeur et dans chaque thème, ouvrir Diffusion locale et vérifier le message de restriction au bureau. Les sélecteurs doivent être vides, le consentement décoché et les commandes de découverte et de démarrage désactivées. Les contrôles de page et de lecture sont absents sans contenu ni session. Vérifier la largeur du dialogue et sa fermeture par le bouton puis par Échap. Le test ne lance aucune recherche réseau.
+À chaque largeur et dans chaque thème, ouvrir Diffusion locale et vérifier le message de restriction au bureau. Les sélecteurs doivent être vides, le consentement décoché et les commandes de découverte et de démarrage désactivées. Les contrôles de page et de lecture sont absents sans contenu ni session. Vérifier la largeur du dialogue et sa fermeture par le bouton puis par Échap. Vérifier la présence des durées de 30 et 180 minutes. Le test ne lance aucune recherche réseau.
+
+Aux mêmes dimensions et dans les deux thèmes, ajouter deux critères de métadonnées, en retirer un puis réinitialiser. Dans l’aperçu vide, contrôler le passage de la liste vide à Aucun résultat puis le retour à l’état initial. Aucun appel de fournisseur ni analyse de fichier ne sont nécessaires.
 
 Dans les vues vides Mes fichiers et S3, le test vérifie qu’aucun bouton Exporter, dialogue de confirmation ou choix de destination n’est accessible. Les deux vues doivent aussi exclure la copie et sa confirmation, les étiquettes de destination et toute option réelle ou sélection active, même dans un formulaire masqué. Il répète ces contrôles après réinitialisation des filtres et retour à la vue locale.
 

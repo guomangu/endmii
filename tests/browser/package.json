@@ -1,6 +1,6 @@
 {
   "name": "guuu-browser-tests",
   "private": true,
-  "scripts": { "test": "node --experimental-strip-types --test tree.test.mjs && node preview.mjs" },
+  "scripts": { "test": "node --experimental-strip-types --test tree.test.mjs metadata.test.mjs && node preview.mjs" },
   "devDependencies": { "playwright": "1.66.0" }
 }
