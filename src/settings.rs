@@ -49,10 +49,15 @@ impl Config {
 
     /// Lit la destination et son alias public depuis la même copie du fichier.
     pub fn load_labeled(path: &Path) -> Result<(Self, Option<String>)> {
+        let file = std::fs::File::open(path).map_err(|_| anyhow!("configuration S3 illisible"))?;
+        Self::read_labeled(file)
+    }
+
+    pub fn read_labeled(file: std::fs::File) -> Result<(Self, Option<String>)> {
         const MAX: u64 = 1024 * 1024;
         let mut text = Zeroizing::new(String::with_capacity(MAX as usize + 1));
-        std::fs::File::open(path)
-            .and_then(|f| f.take(MAX + 1).read_to_string(&mut text))
+        file.take(MAX + 1)
+            .read_to_string(&mut text)
             .map_err(|_| anyhow!("configuration S3 illisible"))?;
         ensure!(text.len() <= MAX as usize, "configuration trop grande");
         Self::parse(&text)
@@ -77,15 +82,6 @@ impl Config {
             if key.trim() == "S3_LABEL" {
                 ensure!(alias.is_none(), "champ S3 dupliqué");
                 let name = unquote(raw)?;
-                ensure!(
-                    name.trim() == name
-                        && name.chars().count() <= 40
-                        && name.chars().any(char::is_alphanumeric)
-                        && name
-                            .chars()
-                            .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_')),
-                    "alias S3 invalide"
-                );
                 alias = Some(name);
                 continue;
             }
@@ -105,6 +101,21 @@ impl Config {
         else {
             anyhow::bail!("configuration S3 incomplète")
         };
+        Self::from_fields(alias, endpoint, region, bucket, access_key, secret_key)
+    }
+
+    /// Même validation pour les deux modes sans interpoler le formulaire dans un fichier.
+    pub fn from_fields(
+        alias: Option<&str>,
+        endpoint: &str,
+        region: &str,
+        bucket: &str,
+        access_key: &str,
+        secret_key: &str,
+    ) -> Result<(Self, Option<String>)> {
+        for key in [access_key, secret_key] {
+            ensure!(key.len() <= 4096 && value(key)? == key, "Clé S3 invalide");
+        }
         let host = endpoint;
         ensure!(
             host.len() <= 253
@@ -126,6 +137,16 @@ impl Config {
             "région invalide"
         );
         if let Some(name) = alias {
+            ensure!(
+                name.trim() == name
+                    && name.chars().count() <= 40
+                    && name.chars().any(char::is_alphanumeric)
+                    && name
+                        .chars()
+                        .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_')),
+                "alias S3 invalide"
+            );
+
             ensure!(
                 !name.contains(access_key) && !name.contains(secret_key),
                 "alias S3 invalide"
@@ -212,4 +233,30 @@ mod tests {
         }
         Ok(())
     }
+}
+
+#[test]
+fn reject_settings_injection() {
+    for field in [
+        "invalid key",
+        "sample\nS3_ENDPOINT=other.invalid",
+        "'secret'",
+        "",
+    ] {
+        assert!(
+            Config::from_fields(None, "s3.example.test", "eu-test", "files", "access", field)
+                .is_err()
+        );
+    }
+    assert!(
+        Config::from_fields(
+            Some("Cinéma"),
+            "s3.example.test",
+            "eu-test",
+            "files",
+            "access",
+            "secret"
+        )
+        .is_ok()
+    );
 }

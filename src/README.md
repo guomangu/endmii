@@ -113,3 +113,7 @@ La proposition signée contient un descripteur CBOR à marqueur binaire, lié au
 ## Marqueurs de dossier
 
 `s3::backup_folder` publie un marqueur age binaire de 1 Mio maximum sous `guuu-tests/<id>/folder.age`. Conserver le même chiffré pour les nouvelles tentatives. Après création ou conflit 412, la lecture conditionnelle avec l’ETag du HEAD doit rendre les octets attendus et confirmer leur SHA-256. Le reçu de version 2 est lié à l’identifiant du dossier par `validate_folder`. Le lecteur de fichiers le refuse. Aucune suppression de marqueur. Tester avec `cargo test --locked folder_receipt_is_not_payload`.
+
+## Connexion pendant la session
+
+`settings::Config::from_fields` valide les six valeurs natives sans expansion ni concaténation de lignes. `Config::read_labeled` utilise le même contrôle pour un fichier ouvert par le bureau. `s3::check_bucket` effectue uniquement un HEAD signé sur HTTPS sans redirection ni proxy. Un succès ne confirme pas les droits de lecture ou d’écriture sur les objets. Test hors ligne avec `cargo test --locked reject_settings_injection`.
