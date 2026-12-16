@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-16T20:44:03+01:00_
+_Dernière mise à jour : 2026-12-16T20:47:32+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -8,5 +8,3 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Deuxième fournisseur et audit indépendant absents. Reprendre avec une seconde destination de test et un périmètre d’audit confirmé.
 - [-] **11 · Windows puis Android** (`BLOCKED` — 2026-12-16T20:38:17+01:00)
   - RC4 autonome. Lanceur x64 testé sous Wine avec Chromium et IDrive. Émulateur Android 15 validé pour le lancement et les formulaires. Reprendre sur Windows réel avec Edge et téléphone physique pour les lecteurs et les transferts.
-- [ ] **18 · Contrôle d’intégrité portable** (`IN_PROGRESS` — 2026-12-16T20:44:03+01:00)
-  - T07 repère hors bucket et contrôle complet des contenus.
