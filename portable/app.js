@@ -1,6 +1,8 @@
 import {S3Error} from './s3.js'
 import {open,VaultError} from './engine.js'
 import {exportBackup,restoreBackup,verifyBackup,BackupError} from './backup.js'
+import {transferBackup,VaultBackupError} from './vault-backup.js'
+import {pickBackupStore} from './local-backup.js'
 import {prefillProfile} from './profiles.js'
 import {preview, download, closeViewer} from './viewer.js'
 
@@ -41,7 +43,7 @@ function progress(message='') { $('status').textContent = message }
 function error(message='') { $('error').textContent = message }
 function working(value) {
   busy = value
-  for(const id of ['audit-form','verify-form','restore-form','backup-form']) $(id).inert=value
+  for(const id of ['vault-form','audit-form','verify-form','restore-form','backup-form']) $(id).inert=value
   $('login').inert = $('simple-access').inert = $('back').inert = value
   document.querySelector('.workspace').inert = $('sections').inert = value
   $('account-profiles').inert=$('settings').inert=$('playlists').inert=value
@@ -204,6 +206,8 @@ function renderProfiles(){
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
 function clearDrive(){
+  $('vault-controls').open=false
+  resetVault()
   $('audit-controls').open=false
   resetAudit()
   clearAuditResult()
@@ -624,7 +628,7 @@ synchronize(()=>!$('settings').open && available(),()=>{
 },message=>$('sync-status').textContent=message)
 
 const backupUrls=new Set()
-for(const panel of document.querySelectorAll('.backup-panel')){
+for(const panel of document.querySelectorAll('.backup-panel:not(#vault-controls)')){
   panel.ontoggle=()=>{
     if(!panel.open) for(const form of panel.querySelectorAll('form')) form.reset()
   }
@@ -757,4 +761,109 @@ for(const mode of ['check','export','verify']){
       }
     })
   }
+}
+
+const vaultModes={
+  export:['Exporter','Le premier export fige le contenu. Pour reprendre, utilisez le même emplacement, nom et mot de passe. Pour un nouvel état, changez de nom. Sur S3, privilégiez un bucket distinct du compte.'],
+  verify:['Vérifier','Choisissez la sauvegarde à relire. La vérification est possible depuis un autre compte.'],
+  restore:['Restaurer dans ce compte','Utilisez un compte neuf. Pour reprendre une restauration interrompue, gardez le même compte cible, le même emplacement, le même nom et le même mot de passe.']
+}
+function clearVaultResult(){
+  $('vault-progress').textContent=$('vault-result').textContent=''
+  delete $('vault-result').dataset.state
+}
+function clearVaultSecrets(){
+  for(const id of ['accessKey','secretKey','password','confirm']) $('vault-'+id).value=''
+}
+function configureVault(){
+  const local=$('vault-transport').value==='local'
+  const mode=$('vault-mode').value
+  $('vault-s3').disabled=$('vault-s3').hidden=local
+  $('vault-confirm').disabled=$('vault-confirm-label').hidden=mode!=='export'
+  $('vault-submit').textContent=vaultModes[mode][0]+(local?' · Choisir le dossier':' via S3')
+  $('vault-help').textContent=vaultModes[mode][1]
+}
+function resetVault(){
+  $('vault-form').reset()
+  const supported=typeof window.showDirectoryPicker==='function' || !!window.guuuDirectory
+  $('vault-transport').options[0].disabled=!supported
+  $('vault-transport').value=supported?'local':'s3'
+  $('vault-compatibility').hidden=supported
+  configureVault()
+  clearVaultResult()
+}
+resetVault()
+$('vault-controls').ontoggle=()=>{
+  if(!$('vault-controls').open) clearVaultSecrets()
+}
+$('vault-form').oninput=clearVaultResult
+$('vault-mode').onchange=$('vault-transport').onchange=()=>{
+  clearVaultSecrets()
+  configureVault()
+}
+$('vault-form').onsubmit=event=>{
+  event.preventDefault()
+  if(!current || busy || $('drive').hidden) return
+  const mode=$('vault-mode').value
+  const local=$('vault-transport').value==='local'
+  const rawName=$('vault-name').value
+  const name=rawName.trim().normalize('NFC')
+  const config={name}
+  if(!local){
+    for(const key of ['url','region','accessKey','secretKey']) config[key]=$('vault-'+key).value.trim()
+  }
+  const password=$('vault-password').value
+  const confirmed=mode!=='export' || password===$('vault-confirm').value
+  clearVaultSecrets()
+  clearVaultResult()
+  progress()
+  error()
+  const result=$('vault-result')
+  const fail=message=>{
+    result.dataset.state='failed'
+    result.textContent=message
+  }
+  if(!name || name.length>120 || name==='.' || name==='..' || /[\/\\\p{Cc}]/u.test(rawName)){
+    return fail('Utilisez un nom de 1 à 120 caractères sans barre oblique, barre inversée ni caractère de contrôle. Les noms « . » et « .. » sont interdits.')
+  }
+  if(!local){
+    if(!/^https:\/\/[a-z0-9.-]+\/?$/i.test(config.url) || !config.accessKey || !config.secretKey){
+      return fail('Renseignez l’origine HTTPS du bucket et ses deux clés.')
+    }
+  }
+  if([...password].length<12) return fail('Utilisez un mot de passe de sauvegarde de 12 caractères minimum.')
+  if(!confirmed) return fail('Les mots de passe ne correspondent pas. Recommencez.')
+  void run(async (session,report)=>{
+    const ticket=generation
+    const active=()=>ticket===generation && session===current && !session.locked
+    const update=message=>{
+      if(!active()) throw new DOMException('Interrompu','AbortError')
+      $('vault-progress').textContent=message
+      report(message)
+    }
+    try {
+      // run appelle cette action immédiatement, pendant le geste utilisateur.
+      const store=local?await pickBackupStore(mode,name,session.signal):undefined
+      if(!active()) return
+      if(local && !store) throw new DOMException('Annulé','AbortError')
+      update('Préparation de la sauvegarde…')
+      const summary=await transferBackup(mode,session,config,password,update,store)
+      if(!active()) return
+      if(mode==='restore'){
+        applyPreferences()
+        navigate()
+      }
+      result.dataset.state='complete'
+      const label={export:'Export terminé',verify:'Sauvegarde vérifiée',restore:'Restauration terminée'}[mode]
+      result.textContent=label+' · '+summary.count+' élément'+(summary.count===1?'':'s')+' · '+size(summary.size)
+    } catch(reason){
+      if(!active()) return
+      if(reason?.name==='AbortError'){
+        result.textContent='Opération annulée.'
+        return
+      }
+      const safe=reason instanceof VaultBackupError || reason instanceof VaultError || reason instanceof S3Error
+      fail(safe?reason.message:'Opération impossible. Vérifiez le nom, les accès et le mot de passe de sauvegarde.')
+    }
+  })
 }
