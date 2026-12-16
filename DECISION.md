@@ -37,3 +37,9 @@ Avec la CLI Rust en release et 100 plages par corpus, cache applicatif initialem
 Sous WebKitGTK 2.54.3 et Tauri 2.13.1, WebDriver dans une session D-Bus et X11 jetable valide la création d’un dossier, l’import Zenity, le verrouillage et la réouverture. Une mire VP8 WebM 480 × 270 de sept secondes produite par FFmpeg affiche la trame à quatre secondes via Blob. Le protocole guuu-media échoue avec MediaError 4 sur la même mire répétée quinze fois (10,2 Mio). Tester le repli Range du §8 en visant la position 72 s.
 
 Avec le SDK Python sur le stockage distant de test, abandon multipart 204, pagination de deux parties une par page, finalisation conditionnelle 200, lecture exacte de six octets à la jonction (206) et refus au-delà de la fin (416). Aucun objet ni transfert résiduel. Cette validation fournisseur ne constitue pas un import multipart depuis l’interface.
+
+## Validation du pont vidéo et limite du DELETE
+
+La lecture HTTP sur boucle locale a remplacé le protocole personnalisé au-delà de 8 Mio. Sur la même mire de 10,2 Mio, le client Tauri de développement restitue 104,985 secondes et 480 × 270 pixels. Après un saut à 72 s, 20 déplacements supplémentaires ont réussi, avec un p95 de 2 264 ms incluant le pilotage WebDriver. Verrouillage et réouverture validés. Ce test local ne qualifie pas le scénario vidéo distant de 50 Go.
+
+Sur IDrive e2, une seconde finalisation multipart avec If-None-Match a renvoyé 412 et préservé les données. En revanche DELETE avec un If-Match incorrect a renvoyé 204. Un second essai a remplacé un objet de test, envoyé DELETE avec son ancien ETag puis vérifié HEAD 404. Ne pas utiliser DELETE conditionnel comme protection contre une modification concurrente. Le nettoyage de la CLI est réservé à ses propres objets jetables à identifiant aléatoire sur bucket dédié. Ne jamais purger automatiquement les objets partagés.
