@@ -9,3 +9,5 @@ Ce motif prévisible permet de comparer des lectures fragmentées. Il ne représ
 `encrypt_corpus` génère le clair par tranches de 64 Kio et finalise le flux binaire age pour un destinataire X25519. Seul le clair est reproductible. Écarter toute sortie partielle en cas d’erreur.
 
 `open_age` attend une source au début du chiffré et délègue le déchiffrement et les sauts à age. Une ouverture réussie ne valide pas les blocs encore non lus. Le module `pages.rs` contrôle les pages chiffrées en amont. Vérifier avec `cargo test --locked`.
+
+`main.rs` lance le contrôle local des 100 plages via la CLI. `pages.rs` compare le SHA-256 de chaque page de 1 Mio (ou du dernier fragment) au manifeste avant restitution.
