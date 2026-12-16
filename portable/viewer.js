@@ -68,10 +68,14 @@ function tracks(player, preferences, body) {
   }
 }
 
-function streamType(entry) {
+export function streamType(entry) {
   if (!window.MediaSource) return
   const mime = format(entry)
-  if (['audio/mpeg','audio/aac','video/webm'].includes(mime) && MediaSource.isTypeSupported(mime)) return mime
+  // Chromium requires explicit WebM codecs. The authenticated header determines
+  // the actual SourceBuffer configuration once the first chunk arrives.
+  if (mime === 'video/webm' && ['vp8,opus','vp9,opus','vp8,vorbis','vp9,vorbis','vp8','vp9']
+    .some(codecs => MediaSource.isTypeSupported(`video/webm; codecs="${codecs}"`))) return mime
+  if (['audio/mpeg','audio/aac'].includes(mime) && MediaSource.isTypeSupported(mime)) return mime
 }
 
 async function stream(view, source, current) {
