@@ -37,7 +37,7 @@ python3 - "$stage/usr/bin/guuu-desktop" "$output/guuu-web-$version.tar.gz" <<'CH
 import mmap, sys, tarfile
 with open(sys.argv[1], "rb") as binary, mmap.mmap(binary.fileno(), 0, access=mmap.ACCESS_READ) as app, tarfile.open(sys.argv[2]) as archive:
     for asset in archive:
-        if asset.isfile() and asset.name.startswith(("guuu-web/ui/", "guuu-web/companion/")):
+        if asset.isfile() and not asset.name.endswith("LICENSE.hash-wasm") and asset.name.startswith(("guuu-web/ui/", "guuu-web/companion/", "guuu-web/portable/")):
             if not asset.size or app.find(archive.extractfile(asset).read()) < 0:
                 sys.exit("Ressource web absente du bureau, reconstruire le binaire après Vue.")
 CHECK

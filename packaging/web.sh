@@ -9,7 +9,7 @@ mkdir -p -- "$1"
 tmp=$(mktemp -d -- "$1/.web.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 root="$tmp/guuu-web"
-mkdir -p "$root/ui/assets" "$root/companion"
+mkdir -p "$root/portable" "$root/ui/assets" "$root/companion"
 copy_asset(){
   [[ -f $1 && ! -L $1 ]] || { echo 'Ressource absente ou lien symbolique' >&2; exit 1; }
   install -m 0644 -- "$1" "$2/"
@@ -22,13 +22,18 @@ for asset in ui/dist/assets/index-*.js ui/dist/assets/index-*.css ui/dist/assets
   [[ ${asset##*/} =~ ^(index-[a-zA-Z0-9_-]+\.(js|css)|manrope-[a-z-]+-[a-zA-Z0-9_-]+\.woff2)$ ]] || exit 1
   copy_asset "$asset" "$root/ui/assets"
 done
+for asset in portable/index.html portable/*.js portable/*.css portable/LICENSE.hash-wasm; do
+  copy_asset "$asset" "$root/portable"
+done
 for asset in index.html style.css app.js windows.js; do
   copy_asset "web/companion/$asset" "$root/companion"
 done
 cat > "$root/README.md" <<'DOC'
 # Clients web GUUU
 
-Cette archive contient les ressources compilées de l’interface complète dans
+Le dossier portable/ fonctionne seul sur une origine HTTPS de confiance. Il contacte directement les buckets compatibles CORS. Pour utiliser la connexion simplifiée, servir ce dossier depuis la passerelle guuu.fr. Ne déposez aucun identifiant dans les ressources. Le bouton de migration requiert le lien local du bureau.
+
+Cette archive contient aussi les ressources compilées de l’interface complète dans
 `ui/` et celles du lecteur en consultation dans `companion/`. Aucun serveur,
 coffre ou identifiant n’est inclus.
 

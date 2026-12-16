@@ -6,6 +6,11 @@ import {login,setLoginHook} from './app.js'
 import {normalize} from './s3.js'
 const encoder = new TextEncoder()
 const el = id => document.getElementById(id)
+// Only normalize a bare virtual-host address. Never accept HTTP or credentials in a URL.
+el('url').addEventListener('change',()=>{
+  const value=el('url').value.trim()
+  if(value && !value.includes('://')) el('url').value='https://'+value
+})
 const simple = el('simple-access')
 simple.innerHTML = `
 <form id="quick" class="card" autocomplete="off">
@@ -48,9 +53,19 @@ async function directory(action,id,box='') {
 
 let working=false
 const form=el('quick')
+function resetAccess(){
+  form.reset()
+  el('remember').checked=false
+  el('quick-result').textContent=''
+}
+window.addEventListener('pagehide',resetAccess)
+document.addEventListener('portable-active', resetAccess)
+el('back').addEventListener('click',resetAccess)
 const feedback=el('quick-result')
 function setBusy(state){
   working=state
+  el('login').inert=state
+  el('back').inert=state
   form.querySelectorAll('button,input').forEach(button=>button.disabled=state)
 }
 function updateRemember(){

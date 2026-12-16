@@ -7,8 +7,8 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 [[ $# == 1 && -d $1 ]] || die 'Usage : bash packaging/verify.sh OUT'
 out=$(realpath -e -- "$1")
 cd "$(dirname "$0")/.."
-rpm=guuu-0.1.0-1.fc44.x86_64.rpm
-deb=guuu_0.1.0-1_amd64.deb
+rpm=guuu-0.1.0-2.fc44.x86_64.rpm
+deb=guuu_0.1.0-2_amd64.deb
 linux=guuu-0.1.0-linux-x86_64.tar.gz
 web=guuu-web-0.1.0.tar.gz
 packages=("$rpm" "$deb" "$linux" "$web")
@@ -67,6 +67,10 @@ cmp -- ui/dist/index.html "$client/ui/index.html"
 for asset in ui/dist/assets/index-*.js ui/dist/assets/index-*.css ui/dist/assets/manrope-*.woff2; do
     cmp -- "$asset" "$client/ui/assets/${asset##*/}"
     assets+=("guuu-web/ui/assets/${asset##*/}")
+done
+for file in portable/index.html portable/*.js portable/*.css portable/LICENSE.hash-wasm; do
+    cmp -- "$file" "$client/$file"
+    assets+=("guuu-web/$file")
 done
 for file in index.html style.css app.js windows.js; do
     cmp -- "web/companion/$file" "$client/companion/$file"
