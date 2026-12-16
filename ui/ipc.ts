@@ -7,7 +7,7 @@ let bearer=local && /^#[a-f0-9]{64}$/.test(location.hash) ? location.hash.slice(
 if(local && location.hash) history.replaceState(null,'','/')
 export const web=!!bearer
 export const connected=desktop || web
-const restricted=new Set(['unlock','lock','start_web','stop_web','start_companion','stop_companion'])
+const restricted=new Set(['unlock','lock','start_web','stop_web','start_companion','stop_companion','companion_active','web_active'])
 const session=new AbortController()
 let cleanup=()=>{}
 let timer:number|undefined
@@ -27,7 +27,11 @@ function purge(){
   clearTimeout(timer)
   session.abort()
   cleanup()
-  document.body.replaceChildren()
+  const message=document.createElement('main')
+  message.className='empty'
+  message.setAttribute('role','status')
+  message.textContent='Session web terminée. Pour accéder au coffre, créez un nouveau lien dans GUUU sur cet ordinateur.'
+  document.body.replaceChildren(message)
 }
 
 export function endWeb(){
@@ -41,21 +45,29 @@ export function monitor(unmount:()=>void){
   if(!web) return
   cleanup=unmount
   window.addEventListener('pagehide',purge,{once:true})
+  let checking=false
   const ping=async()=>{
-    if(!bearer) return
+    if(!bearer || checking) return
+    checking=true
     try{
       await invoke('ping')
       if(bearer) timer=window.setTimeout(ping,15000)
-    }catch{endWeb()}
+    }catch{purge()}finally{checking=false}
   }
   timer=window.setTimeout(ping,15000)
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden && bearer){
+      clearTimeout(timer)
+      void ping()
+    }
+  },{signal:session.signal})
 }
 
 export async function invoke<T>(command:string,args?:Record<string,unknown>):Promise<T>{
   if(desktop) return tauriInvoke<T>(command,args)
   if(!bearer || restricted.has(command) || !/^[a-z0-9_]+$/.test(command)) throw new Error()
   const response=await post(command,args)
-  if(response.status===403) endWeb()
+  if(response.status===403) purge()
   if(response.status===422) throw await response.json()
   if(!response.ok) throw new Error()
   const type=response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()

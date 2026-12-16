@@ -45,8 +45,15 @@ const state=ref<Reply>()
 const view=ref<View>()
 const destination=ref('')
 const label=(id:string)=>props.destinations.find(d=>d.id===id)?.label
-watch(()=>props.destinations,ds=>{
-  if(!ds.some(d=>d.id===destination.value)) destination.value=ds.length===1 ? ds[0].id : ''
+watch(()=>props.destinations,(ds,previous)=>{
+  if(!previous && ds.length===1) destination.value=ds[0].id
+  else if(!ds.some(d=>d.id===destination.value)) destination.value=''
+  if(view.value && !ds.some(d=>d.id===view.value?.destination)){
+    view.value=undefined
+    result.value=undefined
+    reset()
+    warning.value='Destination de cet espace indisponible. Reconnectez-la dans Réglages.'
+  }
 },{immediate:true})
 const waiting=ref(false)
 const warning=ref('')
@@ -91,7 +98,7 @@ async function run(action:Action,fields:Record<string,string>={}){
     if(action==='submit') text.value=name.value=''
     if(action==='attach') attachment.value=''
     if(action==='accept') deposit.value=''
-    message.value=notices[action] || ''
+    message.value=action==='view'?'Espace actualisé.':notices[action] || ''
     if(typeof reply.result==='string'){
       const title=action==='invite'?'Invitation à transmettre':(action==='submit'||action==='attach')?'Code à transmettre au propriétaire':action==='inspect'?'Empreinte annoncée par la carte':fields.name
       result.value={title,value:reply.result,plain:action==='read'}

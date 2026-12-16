@@ -63,6 +63,7 @@ const remote = ref(false)
 const exportDialog = ref<HTMLDialogElement>()
 const exporting = ref<{entry:Entry, remote:boolean}>()
 const exportStatus = ref('')
+const feedback=ref('')
 const exportError = ref('')
 const destinations = ref<Destination[]>([])
 const importDestination = ref('')
@@ -81,9 +82,10 @@ function chooseDestination(id:string){
   importDestination.value=id
   save('guuu.destination',id)
 }
-function selectionChanged(event:Event){
-  chooseDestination((event.target as HTMLSelectElement).value)
-}
+const destinationChoice=computed({
+  get:()=>importDestination.value,
+  set:chooseDestination
+})
 async function connection(file:boolean,id?:string){
   if(!native || locked.value || busy.value) return
   if(id && !destinations.value.some(d=>d.id===id && d.temporary)) return
@@ -119,11 +121,11 @@ async function loadDestinations(){
     configReady.value=true
   }catch{
     destinations.value=[]
-    importDestination.value=''
     error.value='Destinations S3 indisponibles. Vérifiez la configuration puis actualisez.'
   }
-  if((destinationFilter.value==='missing' && !missing.value) ||
-     (destinationFilter.value.startsWith('id:') && !destinationLabels.value.has(destinationFilter.value.slice(3)))){
+  if(configReady.value && ((destinationFilter.value==='missing' && !missing.value) ||
+     (destinationFilter.value.startsWith('id:') && !destinationLabels.value.has(destinationFilter.value.slice(3))))){
+    parent.value=''
     destinationFilter.value=''
   }
 }
@@ -197,7 +199,7 @@ const total=computed(()=>bytes(entries.value.reduce((sum,e)=>sum+(e.folder?0:e.s
 const searching=computed(()=>criteria.value.length || query.value.trim() || filter.value!=='Tous' || (!parent.value && destinationFilter.value))
 function navigate(id='',latest=false,s3=false,section?:Category){
   if(busy.value) return
-  importStatus.value=''
+  feedback.value=importStatus.value=''
   sharing.value=false
   category.value=section
   parent.value=id
@@ -253,7 +255,7 @@ async function checkWeb(link:string){
   try{
     const active=await invoke<boolean>('web_active')
     if(webUrl.value!==link) return
-    if(!active && !busy.value){
+    if(!active && !busy.value && !document.querySelector('dialog[open]')){
       forgetWeb()
       await run('list')
       return
@@ -284,7 +286,10 @@ async function toggleWeb(){
       }
       webUrl.value=link
       webCheck=window.setTimeout(()=>checkWeb(link),5000)
-      webTimer=window.setTimeout(forgetWeb,10800000)
+      webTimer=window.setTimeout(()=>{
+        forgetWeb()
+        if(!busy.value && !document.querySelector('dialog[open]')) void run('list')
+      },10800000)
     }
   }catch{
     error.value=stop?'Arrêt web non confirmé. Verrouillez le coffre.':'Démarrage web impossible.'
@@ -305,7 +310,22 @@ onMounted(()=>{
 })
 const companionUrl=ref('')
 let expiry:number|undefined
+let companionCheck:number|undefined
+async function checkCompanion(link:string){
+  if(!link || companionUrl.value!==link) return
+  try{
+    const active=await invoke<boolean>('companion_active')
+    if(companionUrl.value!==link) return
+    if(!active){
+      forgetCompanion()
+      if(!busy.value && !locked.value && !document.querySelector('dialog[open]')) await run('list')
+      return
+    }
+  }catch{ /* Une erreur de contrôle ne confirme pas la révocation. */ }
+  if(companionUrl.value===link) companionCheck=window.setTimeout(()=>checkCompanion(link),5000)
+}
 function forgetCompanion(){
+  window.clearTimeout(companionCheck)
   window.clearTimeout(expiry)
   companionUrl.value=''
 }
@@ -325,6 +345,7 @@ async function toggleCompanion(){
         throw new Error()
       }
       companionUrl.value=link
+      companionCheck=window.setTimeout(()=>checkCompanion(link),5000)
       expiry=window.setTimeout(forgetCompanion,600000)
     }
   }catch{
@@ -334,6 +355,7 @@ async function toggleCompanion(){
 onBeforeUnmount(forgetCompanion)
 async function run(command:'unlock'|'lock'|'list'|'mkdir'){
   if(!native || busy.value) return
+  feedback.value=''
   busy.value=true
   error.value=''
   exportStatus.value=''
@@ -366,7 +388,10 @@ async function run(command:'unlock'|'lock'|'list'|'mkdir'){
       entries.value=await invoke<Entry[]>(command,payload)
       locked.value=false
       if(command==='unlock'||command==='list') await loadDestinations()
+      if(command==='list' && configReady.value) feedback.value='Fichiers et destinations actualisés.'
       if(command==='mkdir'){
+        feedback.value='Dossier créé.'
+        resetMetadata()
         modal.value?.close()
         query.value=''
         filter.value='Tous'
@@ -414,6 +439,7 @@ async function copy(){
   exportStatus.value=''
   try{
     entries.value=await invoke<Entry[]>('copy_s3',{id:pending.value.id,destination:copyDestination.value})
+    importStatus.value='Copie S3 terminée.'
     copyDialog.value.close()
   }catch{
     copyDialog.value.close()
@@ -647,17 +673,17 @@ function playbackFailed(event:Event){
 <aside>
   <div class="brand"><span><Layers/></span>GUUU</div>
   <nav aria-label="Bibliothèque">
-    <button :class="{active:!sharing&&!category&&!remote&&!recent&&!parent}" @click="navigate()"><FolderOpen/>Mes fichiers</button>
-    <button :class="{active:recent}" @click="navigate('',true)"><Clock3/>Récents</button>
-    <button :class="{active:remote}" :aria-pressed="remote" @click="navigate('',false,true)"><Cloud/>S3</button>
-    <button :class="{active:sharing}" :aria-pressed="sharing" @click="showSharing"><Users/>Partage</button>
+    <button :disabled="busy || locked" :class="{active:!sharing&&!category&&!remote&&!recent&&!parent}" @click="navigate()"><FolderOpen/>Mes fichiers</button>
+    <button :disabled="busy || locked" :class="{active:recent}" @click="navigate('',true)"><Clock3/>Récents</button>
+    <button :disabled="busy || locked" :class="{active:remote}" :aria-pressed="remote" @click="navigate('',false,true)"><Cloud/>S3</button>
+    <button :disabled="busy || locked" :class="{active:sharing}" :aria-pressed="sharing" @click="showSharing"><Users/>Partage</button>
     <h2>Bibliothèque</h2>
-    <button v-for="(symbol,label) in categories" :key="label" :class="{active:category===label}" :aria-pressed="category===label" @click="navigate('',false,false,label)"><component :is="symbol"/>{{ label }}</button>
+    <button :disabled="busy || locked" v-for="(symbol,label) in categories" :key="label" :class="{active:category===label}" :aria-pressed="category===label" @click="navigate('',false,false,label)"><component :is="symbol"/>{{ label }}</button>
   </nav>
   <h2>Espaces</h2>
-  <button class="space" @click="navigate()"><HardDrive/>Cet ordinateur<LockKeyhole v-if="locked"/></button>
+  <button :disabled="busy || locked" class="space" @click="navigate()"><HardDrive/>Cet ordinateur<LockKeyhole v-if="locked"/></button>
   <div class="tree">
-    <button v-for="e in folders" :key="e.id" :class="{active:!remote&&parent===e.id}" @click="navigate(e.id)"><Folder/><span>{{ e.name }}</span></button>
+    <button :disabled="busy || locked" v-for="e in folders" :key="e.id" :class="{active:!remote&&parent===e.id}" @click="navigate(e.id)"><Folder/><span>{{ e.name }}</span></button>
   </div>
   <footer>
     <div><ShieldCheck/> {{ locked?'Espace verrouillé':native?'Chiffrement local':'Aperçu web' }}</div>
@@ -698,6 +724,7 @@ function playbackFailed(event:Event){
     <button id="companion-start" class="soft" :disabled="busy" @click="toggleCompanion"><Globe/>Activer le compagnon</button>
   </template>
 </div>
+<div v-if="feedback && !busy && !error" class="feedback" role="status">{{feedback}}</div>
 <section v-if="sharing && !locked">
   <div v-if="error" role="alert">{{ error }}</div>
   <Share v-if="native" :entries="entries" @media="openShared" :destinations="destinations" :blocked="busy" @busy="busy=$event"/>
@@ -707,8 +734,8 @@ function playbackFailed(event:Event){
   <div v-if="!native" class="notice"><CloudOff/>Aperçu web · {{ preview }}</div>
   <div v-if="exportStatus" class="notice" role="status"><Download/>{{ exportStatus }}</div>
   <div v-if="error && !copyDialog?.open && !modal?.open && !player?.open" role="alert">{{ error }}</div>
-  <div v-if="!category" class="breadcrumbs"><button @click="browse()">{{remote?'Racine S3':'Cet ordinateur'}}</button>
-    <template v-for="e in path.slice(0,-1)" :key="e.id"><ChevronRight/><button @click="browse(e.id)">{{ e.name }}</button></template>
+  <div v-if="!category" class="breadcrumbs"><button :disabled="busy || locked" @click="browse()">{{remote?'Racine S3':'Cet ordinateur'}}</button>
+    <template v-for="e in path.slice(0,-1)" :key="e.id"><ChevronRight/><button :disabled="busy || locked" @click="browse(e.id)">{{ e.name }}</button></template>
   </div>
   <div class="heading"><h1>{{ title }}</h1>
     <select v-if="remote && native && !locked" id="destination-filter" v-model="destinationFilter" @change="parent=''" aria-label="Filtrer par destination" :disabled="busy">
@@ -724,8 +751,8 @@ function playbackFailed(event:Event){
   <div v-if="native && !locked && !recent && !remote && !category" class="import-bar">
     <template v-if="configReady && destinations.length">
       <label for="import-destination"><CloudUpload/>Envoi S3 immédiat</label>
-      <select id="import-destination" :value="importDestination" @change="selectionChanged" :disabled="busy || (destinations.length===1 && !unavailable)">
-        <option v-if="unavailable" :value="importDestination" disabled>Destination indisponible</option>
+      <select id="import-destination" v-model="destinationChoice" :disabled="busy || (destinations.length===1 && !unavailable)">
+        <option v-if="configReady && unavailable" :value="importDestination" disabled>Destination indisponible</option>
         <option v-for="d in destinations" :key="d.id" :value="d.id">{{ d.label }}</option>
       </select>
     </template>
@@ -738,7 +765,7 @@ function playbackFailed(event:Event){
   <div class="filters">
     <small v-if="category">{{ visible.length }} élément{{ visible.length>1?'s':'' }} · Tous les dossiers</small>
     <button v-for="f in category ? [] : filters.filter(f=>!recent||f!=='Dossiers')" :key="f" :aria-pressed="filter===f" :disabled="locked||busy" @click="filter=f">{{ f }}</button>
-    <button v-if="!recent" class="sort" :disabled="locked" @click="reverse=!reverse" :title="reverse?'Décroissant':'Croissant'"><ArrowUpZA v-if="reverse"/><ArrowDownAZ v-else/>Nom</button>
+    <button v-if="!recent" class="sort" :disabled="locked || busy" :aria-pressed="reverse" @click="reverse=!reverse" :title="reverse?'Décroissant':'Croissant'"><ArrowUpZA v-if="reverse"/><ArrowDownAZ v-else/>Nom</button>
   </div>
   <details v-if="!locked" class="metadata-filters">
     <summary>Filtrer les métadonnées <span v-if="criteria.length">({{criteria.length}})</span></summary>
@@ -773,7 +800,7 @@ function playbackFailed(event:Event){
     <button :disabled="remote && !e.folder && !available(e)" @click="open(e)">
       <Folder v-if="e.folder"/><component v-else :is="icon(e)"/>
       <span>{{ e.name }}<em v-if="format(e)?.[1]===''">Sans aperçu</em></span><small>{{ new Date(e.modified*1000).toLocaleDateString('fr-FR') }}</small>
-      <small>{{ e.folder?'Dossier':bytes(e.size) }}</small><Play v-if="format(e)?.[1] && (video(e)||group(e)==='Musique')"/><ChevronRight v-else-if="e.folder"/><Info v-else/>
+      <small class="entry-size">{{ e.folder?'Dossier':bytes(e.size) }}</small><Play v-if="format(e)?.[1] && (video(e)||group(e)==='Musique')"/><ChevronRight v-else-if="e.folder"/><Info v-else/>
     </button>
     <small v-if="remote" class="destination" :class="{missing:!available(e)}">{{ destinationLabels.get(e.destination ?? '') || 'Destination indisponible' }}</small>
     <template v-if="!remote">
@@ -808,9 +835,10 @@ function playbackFailed(event:Event){
       <button id="s3-file" class="outline" :disabled="busy" @click="connection(true)">Depuis un fichier</button>
     </div>
     <label for="settings-destination">Destination des imports</label>
-    <select id="settings-destination" :value="importDestination" @change="selectionChanged" :disabled="busy || !configReady">
-      <option v-if="unavailable" :value="importDestination" disabled>Destination indisponible</option>
-      <option v-if="!destinations.length" value="">Import local uniquement</option>
+    <select id="settings-destination" v-model="destinationChoice" :disabled="busy || !configReady">
+      <option v-if="configReady && unavailable" :value="importDestination" disabled>Destination indisponible</option>
+      <option v-if="!configReady" :value="importDestination">Configuration indisponible</option>
+      <option v-else-if="!destinations.length" value="">Import local uniquement</option>
       <option v-for="d in destinations" :key="d.id" :value="d.id">{{d.label}}</option>
     </select>
     <p v-if="unavailable">Imports suspendus. Reconnectez la destination mémorisée ou choisissez explicitement une autre option.</p>
@@ -818,7 +846,7 @@ function playbackFailed(event:Event){
       <span>{{d.label}}<small>{{d.temporary?'Temporaire':'Configurée au démarrage'}}</small></span>
       <button v-if="d.temporary" class="outline s3-disconnect" :disabled="busy" @click="connection(false,d.id)">Déconnecter</button>
     </div>
-    <p v-if="destinations.some(d=>d.temporary)">La déconnexion ferme aussi le compagnon et la lecture.</p>
+    <p v-if="destinations.some(d=>d.temporary)">La déconnexion ferme aussi le compagnon et interrompt la lecture et la diffusion.</p>
   </template>
   <div v-if="settingsError" role="alert">{{settingsError}}</div>
 </dialog>

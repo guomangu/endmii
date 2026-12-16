@@ -290,3 +290,25 @@ header #cast-open{margin-left:auto}
 .viewer video::cue{color:white;background:#101018dc}
 .web-consent{display:flex;align-items:center;gap:10px;flex:1 1 300px;cursor:pointer}
 .web-consent input[type=checkbox]{flex:none;width:18px;height:18px;margin:0;padding:0;accent-color:#6253de}
+
+.feedback{padding:10px 4.5%;color:var(--purple);background:var(--pale);font-size:13px;font-weight:700}
+dialog,.meta-summary strong,.share-output,.entry-size{overflow-wrap:anywhere}
+dialog form,.share label{grid-template-columns:minmax(0,1fr)}
+dialog .actions,.filters,.heading{flex-wrap:wrap}
+dialog .actions button,.entry-size{white-space:normal}
+dialog button,.meta-form label,.connection span{max-width:100%;min-width:0}
+.entry-size{font-variant-numeric:tabular-nums}
+.row>button:first-child{grid-template-columns:25px minmax(0,1fr) 92px 84px 20px}
+@media(max-width:1110px){
+  .row{flex-wrap:wrap}
+  .row .copy,.copied,.row .export,.metadata-open,.destination{margin-bottom:10px}
+  .row .export{margin-left:auto}
+}
+@media(max-width:700px){
+  .row>button:first-child{grid-template-columns:20px minmax(0,1fr) 72px 18px;gap:7px;padding-inline:4px}
+  .sort{display:flex}
+  .heading h3{width:auto;flex:1;min-width:0}
+  .connection span{flex-basis:130px}
+  .themes button{flex-basis:92px}
+  dialog{padding:16px}
+}

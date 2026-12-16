@@ -86,3 +86,10 @@ Sur le bureau déverrouillé, cocher l’autorisation puis activer le web pour t
 `ipc.ts` retire le fragment du lien local puis transmet le jeton en mémoire uniquement aux requêtes POST de même origine. Le navigateur conserve les préférences en mémoire et demande la persistance du thème au bureau. Quitter ferme la session. Le bureau vérifie son état toutes les cinq secondes et actualise la liste après arrêt. Le navigateur vérifie la session toutes les quinze secondes et démonte l’interface en cas de refus. Le verrouillage et la création de liens restent réservés au bureau.
 
 Vérifier après `npm run build` le consentement, le retrait du fragment, les lectures binaires et en flux, les deux thèmes, Quitter et la révocation depuis le bureau. Sans lien privé, Vite affiche l’aperçu vide.
+
+## Contrôles de régression
+
+- À 320, 390 et 1024 px, dans chaque thème, vérifier les noms longs, les tailles sur plusieurs lignes, les actions de ligne, le tri et les boutons de dialogue.
+- Vérifier les retours après actualisation, copie S3 et création de dossier. Un nom refusé doit laisser le dialogue ouvert avec une alerte.
+- Déconnecter une destination sélectionnée. L’import attend un nouveau choix explicite et le partage oublie la sélection devenue indisponible. Les liens du compagnon et de l’interface complète sont contrôlés toutes les cinq secondes sur le bureau.
+- Révoquer la session web avec un lecteur ouvert puis revenir sur l’onglet. La vérification à la reprise complète le contrôle périodique. Une session expirée affiche une consigne de reconnexion après retrait du contenu.
