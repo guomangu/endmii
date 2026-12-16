@@ -1,4 +1,4 @@
-body{margin:0;background:radial-gradient(ellipse at 75% 0,#e6defe,transparent 58%),#f7f7fc;color:#222238;font:16px/1.6 system-ui,sans-serif}
+body{margin:0;min-height:100vh;min-height:100dvh;background:radial-gradient(ellipse at 75% 0,#e6defe,transparent 58%),#f7f7fc;color:#222238;font:16px/1.6 system-ui,sans-serif}
 .gate{width:min(92%,35rem);margin:auto;padding:clamp(2rem,10vh,8rem) 0}
 .gate header{display:flex;align-items:center;gap:.65rem;font-size:1.55rem;font-weight:850;letter-spacing:-.05em}
 .gate header span{display:grid;place-items:center;width:2.5rem;height:2.5rem;color:white;background:#6141cf;border-radius:.85rem}

@@ -1,5 +1,40 @@
-# Entrée privée guuu.fr
+# Entrée privée de guuu.fr
 
-Servir ces trois fichiers à la racine HTTPS, séparément du site public de téléchargement. Charger `gate.js` avant tout autre script. Sans fragment valide, aucune API n’est appelée. La passerelle vérifie la session puis sélectionne uniquement les ressources Vite attendues dans la réponse de `/client`. Les fichiers `/assets/` doivent être accessibles sans jeton.
+`guuu.py` utilise Python 3 standard. Il reste disponible quand le bureau est fermé. `index.html`, `gate.css` et `gate.js` composent alors la page d’accès. Sans fragment valide, aucun appel au coffre ne part. Avec un lien distant valide, le script retire le fragment, vérifie la session, charge le build Vue embarqué par le bureau et lui transmet le jeton en mémoire une seule fois.
 
-Configurer la CSP sur le serveur avec les scripts et styles de même origine et les URL blob pour images et médias. Désactiver les journaux de requêtes sensibles et la mise en cache des réponses privées. Vérifier `node --check gateway/gate.js`, puis le refus d’un accès révoqué.
+## Configuration sur le poste du bureau
+
+Utiliser le même compte pour l’application et le service. Depuis la racine du dépôt, sur le poste choisi pour le déploiement uniquement, copier les ressources et l’unité puis activer le service.
+
+```bash
+install -d -m 700 "$HOME/.local/lib/guuu-gateway" "$HOME/.config/systemd/user"
+install -m 600 gateway/{guuu.py,index.html,gate.css,gate.js} "$HOME/.local/lib/guuu-gateway/"
+install -m 600 gateway/guuu-gateway.service "$HOME/.config/systemd/user/"
+systemctl --user daemon-reload
+systemctl --user enable --now guuu-gateway.service
+```
+
+Après mise à jour, redémarrer l’unité avec `systemctl --user restart guuu-gateway.service`. Pour l’arrêter durablement, utiliser `systemctl --user disable --now guuu-gateway.service`. Une unité utilisateur nécessite un gestionnaire de session actif.
+
+## Contrat du proxy HTTPS
+
+Le service écoute en IPv4 sur `0.0.0.0:8888` et ferme les connexions dont le pair ne vient pas de la boucle locale. Le proxy HTTPS doit joindre `127.0.0.1:8888` sur ce poste, valider le domaine, imposer `Host: guuu.fr` et remplacer toute indication du client par `X-Forwarded-Proto: https` après terminaison TLS. Conserver Origin, Authorization et Range. Origin doit être exactement `https://guuu.fr` pour les POST et dès qu’il est présent. Envoyer les corps JSON avec Content-Length sans encodage de transfert. Les commandes acceptent au plus 1 Mio. Le relais limite la concurrence à 16 connexions et le délai d’inactivité en amont à 120 secondes.
+
+Réserver cette origine à GUUU. Désactiver cache, compression des médias, mise en tampon prolongée, réécriture des chemins et journaux de requêtes. Le proxy termine TLS et voit les contenus en clair, les en-têtes et les tickets temporaires de lecture. Il doit être de confiance. Les API utilisent un jeton Bearer. Le lecteur utilise un ticket secret dans le chemin de même origine `/media/<ticket>`. Aucun lien de session ne doit figurer dans une requête ou un journal. Les sélecteurs et secrets GTK restent sur le poste du bureau.
+
+## Autorisation et limites
+
+Seul **Activer l’accès distant** dans le bureau déverrouillé ouvre le relais. Ce choix donne les pouvoirs du web complet, y compris les exports locaux en clair. Le mode complet local reste exclusif et son lien ne fonctionne pas sur le domaine. Le compagnon local en lecture seule reste séparé. **Quitter**, **Arrêter l’accès distant**, le verrouillage ou trois heures d’utilisation maximum révoquent la session. Fermer un onglet seul ne révoque pas le lien. Une commande déjà engagée peut se terminer.
+
+Le [routage privé](../desktop/src/README.md#relais-https) utilise un port numérique de boucle locale et un secret indépendant. Le service ne reçoit jamais une URL cible du navigateur. Les ressources publiques de la page sont distinctes du [site de téléchargement](../web/README.md). Ni les paquets Linux ni l’archive web ne déploient le service automatiquement.
+
+## Contrôles hors ligne
+
+```bash
+systemd-analyze --user verify gateway/guuu-gateway.service
+node --check gateway/gate.js
+GUUU_TEST_GATEWAY=1 bash tests/native/qualify.sh
+GUUU_TEST_GATEWAY=1 bash tests/browser/full.sh
+```
+
+Les deux derniers parcours nécessitent un bureau reconstruit après Vue et les prérequis des [tests natifs](../tests/native/README.md) et [Chromium](../tests/browser/README.md). Ils utilisent des ports éphémères, un trousseau jetable et des données synthétiques. Le certificat, le DNS et les règles réelles du proxy de production restent à qualifier sur le poste cible.

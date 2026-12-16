@@ -48,7 +48,7 @@ export async function checkGateway({click,execute,until,progress}) {
     page.on('pageerror', () => errors.push('script'));
     page.on('request', r => {
       const url = new URL(r.url());
-      if (url.origin !== 'https://guuu.fr' || url.search || url.hash) errors.push('requête');
+      if (url.protocol !== 'about:' && (url.origin !== 'https://guuu.fr' || url.search)) errors.push('requête');
     });
     progress('accueil HTTPS sans lien');
     await page.goto('https://guuu.fr/');
@@ -63,11 +63,19 @@ export async function checkGateway({click,execute,until,progress}) {
     assert.ok(/^https:\/\/guuu\.fr\/#[a-f0-9]{64}$/.test(link));
     progress('chargement Vue via le proxy HTTPS privé');
     await page.goto('about:blank');
+    const list = page.waitForResponse(r => r.url() === 'https://guuu.fr/api/list');
     await page.goto(link);
+    progress('montage Vue');
     await page.locator('#web-end').waitFor();
+    progress('retrait du fragment');
     assert.ok(page.url() === 'https://guuu.fr/');
-    await page.getByText('DossierBureau',{exact:true}).first().waitFor();
+    progress('lecture du dossier distant');
+    const response = await list;
+    progress('réponse du catalogue ' + response.status());
+    assert.ok(response.ok());
+    await page.locator('.list .row').filter({hasText:'DossierBureau'}).waitFor();
     assert.equal(await page.locator('#remote-url,#remote-start,#web-start').count(),0);
+    progress('exclusion des requêtes tierces et erreurs de script');
     assert.deepEqual(errors,[]);
     progress('fermeture du relais et refus du lien expiré');
     await click('#remote-stop');

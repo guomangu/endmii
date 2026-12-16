@@ -51,3 +51,7 @@ bash tests/browser/full.sh target/desktop/debug/guuu-desktop
 `full.mjs` réserve deux numéros de port éphémères pour WebDriver. Le scénario déverrouille le bureau, crée un dossier, vérifie le consentement avant activation et ouvre le lien réel dans Chromium. Il contrôle la disparition du fragment, les deux thèmes et la création de dossiers à 1 440 et 390 pixels, puis vérifie leur présence dans le bureau, la fermeture du service et le verrouillage. Avant verrouillage, il démarre aussi le compagnon en 390 × 844, vérifie la bibliothèque vide et les deux thèmes, puis attend la réponse HTTP 204 à Quitter et le retrait du lien côté bureau au prochain contrôle périodique de cinq secondes. Aucun fichier utilisateur ni service distant n’intervient.
 
 Un succès correspond uniquement au binaire testé. Ce parcours ne couvre pas les médias, S3 ni l’expiration de trois heures. Le diagnostic indique la phase en échec. Ne pas activer les traces, captures ou journaux de débogage contenant le lien privé.
+
+## Relais HTTPS local
+
+`GUUU_TEST_GATEWAY=1 bash tests/browser/full.sh` ajoute `gateway.mjs` au profil isolé. Un proxy TLS temporaire sur boucle locale utilise un certificat éphémère dont la clé publique est épinglée pour ce Chromium uniquement. Le navigateur résout guuu.fr vers le port local et bloque la résolution des autres noms. Vérifier la page sans lien, le consentement spécifique, le retrait du fragment, le catalogue réel et le refus après arrêt. Ne jamais journaliser les URL.

@@ -18,6 +18,8 @@ Le sélecteur GTK accepte des fichiers et des dossiers dans une même sélection
 
 **Pour utiliser GUUU dans le navigateur sur ce poste**, déverrouillez le bureau, cochez l’autorisation puis choisissez **Activer le web**. Le [lien privé](desktop/README.md#interface-web-complète) donne accès au coffre et aux exports en clair pendant trois heures au maximum. Ne le partagez pas. Terminez par **Quitter** dans le navigateur ou **Arrêter le web** sur le bureau.
 
+**Pour ouvrir le coffre à distance**, configurez la [passerelle privée guuu.fr](gateway/README.md) et autorisez explicitement l’accès distant dans le bureau. Le lien donne les droits du web complet pendant trois heures maximum. Le proxy HTTPS voit les données déchiffrées.
+
 **Pour consulter les copies S3 dans un navigateur**, activez le [compagnon local](desktop/README.md#compagnon-navigateur) dans le bureau déverrouillé. Le lien donne accès en lecture seule pendant dix minutes. Le [site de téléchargement et sa procédure de signature](web/README.md) sont indépendants du compagnon.
 
 ## Construire le client Linux
