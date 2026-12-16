@@ -167,3 +167,12 @@ aside{position:sticky;top:16px}
 #vault-controls #vault-progress{font-size:.88rem;color:var(--muted);background:transparent;padding:0 0 .45rem}
 #vault-controls #vault-result[data-state=failed]{color:var(--alert);background:var(--panel);border-inline-start:4px solid var(--alert)}
 #vault-result[data-state=complete]{border-inline-start:4px solid var(--accent)}
+#access-role{font-size:.87rem;background:var(--soft);color:var(--accent);border-radius:.7rem;padding:.65rem .85rem}
+#share-output,#share-inbox-details,#approve-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem;margin-top:.75rem}
+#share-inbox-details,#approve-controls{padding:.8rem;background:var(--panel);border-radius:1rem;border:1px solid var(--line)}
+#share-inbox-details input{font-family:monospace}
+#share-invitation,.entry .approve{background:var(--soft);color:var(--accent)}
+#join-controls label:has(input[type=checkbox]){align-items:flex-start}
+#join-consent{margin-top:.2rem}
+#share-controls button,#join-controls button{white-space:normal;overflow-wrap:anywhere}
+#share-output small,#approve-controls small{line-height:1.55}

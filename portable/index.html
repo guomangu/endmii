@@ -23,6 +23,20 @@
     <h1>Votre espace <br>de fichiers</h1>
     <p>Connectez votre stockage S3 pour retrouver vos fichiers chiffrés. Chaque compte possède sa propre clé de récupération.</p>
     <div id="simple-access"></div>
+    <details id="join-controls" class="backup-panel">
+      <summary>Ouvrir une invitation</summary>
+      <p>Vérifiez l’origine HTTPS du bucket auprès du propriétaire par un canal indépendant. N’utilisez jamais les clés du propriétaire.</p>
+      <form id="join-form" autocomplete="off" novalidate>
+        <label>Invitation GUUU<input id="join-file" type="file" accept=".guuuinvite" required></label>
+        <label>Phrase de l’invitation<input id="join-phrase" type="password" autocomplete="off" required minlength="12"></label>
+        <label>Origine HTTPS confirmée du bucket<input id="join-url" type="url" required autocapitalize="off" spellcheck="false"></label>
+        <label>Clé d’accès dédiée<input id="join-accessKey" type="password" required autocomplete="off"></label>
+        <label>Clé secrète dédiée<input id="join-secretKey" type="password" required autocomplete="off"></label>
+        <label><input id="join-consent" type="checkbox">J’ai vérifié cette origine et les restrictions de ces clés chez le fournisseur. J’accepte de les utiliser pour cette invitation.</label>
+        <button id="join-submit" class="primary">Ouvrir l’invitation</button>
+      </form>
+      <div id="join-result" role="status"></div>
+    </details>
     <details id="verify-controls" class="backup-panel">
       <summary>Vérifier une sauvegarde hors ligne</summary>
       <p>Vérifiez un fichier .guuu sur cet appareil, sans connexion au compte ni envoi de données.</p>
@@ -63,6 +77,40 @@
     <label>Compte actif<select id="account"></select></label>
     <div class="actions"><button id="add">+ Compte</button><button id="lock">Verrouiller</button></div>
     <button id="lock-all">Tout verrouiller</button>
+    <strong id="access-role"></strong>
+    <details id="share-controls" class="backup-panel">
+      <summary>Inviter à ce compte</summary>
+      <p>La lecture couvre tout le compte, y compris les ajouts futurs. Le dépôt se fait dans une boîte séparée dont les noms et dossiers sont visibles aux déposants.</p>
+      <form id="share-form" autocomplete="off" novalidate>
+        <label>Droits<select id="share-role">
+          <option value="reader">Lecture du compte</option>
+          <option value="depositor">Dépôt seul</option>
+          <option value="contributor">Lecture et dépôt</option>
+        </select></label>
+        <label>Nom réel du bucket pour la politique IAM<input id="share-bucket" required spellcheck="false" autocapitalize="off"></label>
+        <label>Mot de passe propriétaire<input id="share-password" type="password" autocomplete="off" required></label>
+        <label>Phrase dédiée à cette invitation<input id="share-phrase" type="password" autocomplete="off" minlength="12" required></label>
+        <small>Au moins 12 caractères. Communiquez cette phrase séparément de l’invitation.</small>
+        <button id="share-submit" class="primary">Créer l’invitation</button>
+      </form>
+      <div id="share-result" role="status"></div>
+      <div id="share-output" hidden>
+        <button id="share-policy">Télécharger la politique IAM</button>
+        <button id="share-invitation">Télécharger l’invitation</button>
+        <div id="share-inbox-details" hidden>
+          <strong>Accès propriétaire de la boîte</strong>
+          <label>Identifiant<input readonly id="share-inbox" autocomplete="off"></label>
+          <label>Mot de passe privé<input readonly id="share-inbox-password" autocomplete="off" spellcheck="false"></label>
+          <small>Conservez ces données séparément avant de changer de compte. Ne partagez jamais ce mot de passe. Rouvrez la boîte sur le même bucket avec vos clés propriétaire et ce mot de passe dédié.</small>
+        </div>
+      </div>
+      <p>Créez une clé dédiée chez le fournisseur et appliquez la politique IAM. Vérifiez les permissions effectives avant de transmettre la clé. Le fichier JSON seul ne limite aucun droit.</p>
+      <p>Pour révoquer l’accès, désactivez la clé chez le fournisseur. Pour renouveler les clés de chiffrement, transférez les données vers une nouvelle destination. Les copies déjà obtenues restent accessibles.</p>
+    </details>
+    <div id="approve-controls" hidden>
+      <label>Destination des dépôts<select id="approve-target"></select></label>
+      <small>Ouvrez un autre compte propriétaire. Chaque approbation copie le fichier à sa racine et conserve le dépôt.</small>
+    </div>
     <details id="vault-controls" class="backup-panel">
       <summary>Sauvegarde complète · V2</summary>
       <p>Les opérations peuvent relire tous les fichiers. Les requêtes et transferts S3 peuvent être facturés. Verrouillez le compte pour interrompre le traitement.</p>

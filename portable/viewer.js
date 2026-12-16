@@ -132,6 +132,7 @@ async function stream(view, source, current) {
 }
 
 export async function download(session, entry) {
+  if (session.access === 'inbox') return
   const controller = new AbortController()
   transfers.add(controller)
   function check() {
@@ -193,12 +194,13 @@ export async function closeViewer() {
   dialog.close()
   dialog.remove()
   if (url) URL.revokeObjectURL(url)
-  if (!session.locked && view.ready && Number.isFinite(seconds)) {
+  if (session.access === 'owner' && !session.locked && view.ready && Number.isFinite(seconds)) {
     await session.resume(entry.id, Math.floor(seconds))
   }
 }
 
 export async function preview(session, entry, visibleEntries = []) {
+  if (session.access === 'inbox') return
   const previous = closeViewer()
   const dialog = element('dialog')
   const view = active = { dialog, session, entry, cancel: new AbortController() }
@@ -271,7 +273,7 @@ export async function preview(session, entry, visibleEntries = []) {
         catch { status.textContent = 'Diffusion annulée ou indisponible pour ce média local.' }
       }))
       node.onpause = () => {
-        if (current() && view.ready && !node.ended && node.currentTime > 0)
+        if (session.access === 'owner' && current() && view.ready && !node.ended && node.currentTime > 0)
           Promise.resolve(session.resume(entry.id, Math.floor(node.currentTime))).catch(() => {
             if (current()) status.textContent = 'Position non enregistrée.'
           })
@@ -289,7 +291,7 @@ export async function preview(session, entry, visibleEntries = []) {
         const pad = n => String(n).padStart(2,'0')
         const clock = known ? [Math.floor(time/3600), Math.floor(time/60)%60, time%60].map(pad).join(':') : 'Durée inconnue'
         details.textContent = width && height ? clock + ' · ' + width + ' × ' + height + ' px' : clock
-        if (!entry.media && !recorded && known && session.media) {
+        if (session.access === 'owner' && !entry.media && !recorded && known && session.media) {
           recorded = true
           try { await session.media(entry.id,{duration,width,height}) }
           catch { if (current()) status.textContent = 'Informations du média non enregistrées.' }
