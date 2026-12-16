@@ -4,7 +4,7 @@ import {preview, download, closeViewer} from './viewer.js'
 const $ = id => document.getElementById(id)
 const accounts = new Map()
 const categories = ['Images','Musique','Vidéos','Documents','Autres']
-const sections = ['Mes fichiers','Favoris','Récents','Reprendre',...categories]
+const sections = ['Mes fichiers','Favoris','Récents','Reprendre','Historique',...categories]
 let current, pending, hook, parent = '', section = sections[0], generation = 0, busy = false
 const text = (tag, value, cls) => {
   const node = document.createElement(tag)
@@ -40,6 +40,8 @@ function working(value) {
   busy = value
   $('login').inert = $('simple-access').inert = $('back').inert = value
   document.querySelector('.workspace').inert = $('sections').inert = value
+  $('settings').inert=$('playlists').inert=value
+  $('theme').disabled=value
   $('add').disabled = $('account').disabled = value
   $('drive').setAttribute('aria-busy',String(value))
 }
@@ -126,6 +128,14 @@ $('login').onsubmit = event=>{
   void signIn(config,$('password').value,{create:$('mode').value==='create',recover:$('mode').value==='recover'},true).catch(()=>{})
 }
 function clearDrive(){
+  releaseImages()
+  playlist=''
+  resetPlaylist()
+  $('settings').open=false
+  $('preferences').reset()
+  expandImport(false)
+  $('playlists').replaceChildren()
+  $('migrate').hidden=true
   void closeViewer().catch(()=>{})
   for(const id of ['search','folder-name','files','folders']) $(id).value=''
   for(const id of ['entries','heading','crumbs','count','account']) $(id).replaceChildren()
@@ -148,7 +158,9 @@ function activate(session){
   $('access').hidden=true
   for(const [id,account] of accounts) $('account').add(new Option(account.label,id))
   $('account').value=current.id
+  applyPreferences()
   navigate()
+  document.dispatchEvent(new CustomEvent('portable-active',{detail:session}))
 }
 function lock(all=false){
   generation++
@@ -166,12 +178,14 @@ function lock(all=false){
     accounts.delete(current.id)
   }
   current=undefined
+  theme(systemTheme.matches)
   progress()
   error()
   if(accounts.size) activate(accounts.values().next().value.session)
   else showLogin()
 }
 window.addEventListener('pagehide',()=>lock(true))
+$('lock-all').onclick=()=>lock(true)
 $('lock').onclick=()=>lock()
 $('back').onclick=()=>{error();activate(current)}
 $('add').onclick=()=>{error();progress();showLogin()}
@@ -195,7 +209,9 @@ async function run(action,success=''){
     if(ticket===generation){ working(false); render() }
   }
 }
-function navigate(next=sections[0],id=''){
+function navigate(next=sections[0],id='',list=''){
+  expandImport(false)
+  playlist=list
   section=next
   parent=id
   $('search').value=''
@@ -203,6 +219,13 @@ function navigate(next=sections[0],id=''){
   render()
 }
 function render(){
+  releaseImages()
+  const lists=current.playlists || []
+  if(playlist && !lists.some(item=>item.name===playlist)){ playlist=''; section=sections[0] }
+  const activeList=lists.find(item=>item.name===playlist)
+  const order=new Map((activeList?.ids || []).map((id,i)=>[id,i]))
+  const history=new Map()
+  for(const item of current.history || []) history.set(item.id, Math.max(item.at,history.get(item.id)||0))
   const query=normalize($('search').value.trim())
   const local=!query && section===sections[0]
   const byId=new Map(current.entries.map(e=>[e.id,e]))
@@ -216,18 +239,31 @@ function render(){
     for(const e of trail.slice(0,-1)) $('crumbs').append(' / ',button(e.name,()=>navigate(undefined,e.id)))
   }
   $('heading').textContent=query?'Résultats du compte':local && parent?byId.get(parent).name:section
+  const viewingList=!query && !!activeList
+  if(viewingList) $('heading').textContent=playlist
+  $('playlists').replaceChildren(text('strong','Listes de lecture'))
+  if(!lists.length) $('playlists').append(text('small','Choisissez « + Liste » sur un fichier pour commencer.'))
+  for(const item of lists){
+    const link=button(item.name,()=>navigate('Liste','',item.name))
+    link.setAttribute('aria-pressed',String(viewingList && item.name===playlist))
+    $('playlists').append(link)
+  }
   $('imports').hidden=!local
   for(const node of $('sections').children) node.setAttribute('aria-pressed',String(!query && node.textContent===section))
   const visible=current.entries.filter(e=>{
     const kind=category(e)
     if($('filter').value && $('filter').value!==kind) return false
     if(query) return normalize([e.name,...(e.tags||[])].join(' ')).includes(query)
+    if(viewingList) return order.has(e.id)
+    if(section==='Historique') return history.has(e.id)
     if(local) return e.parent===parent
     if(section==='Favoris') return e.favorite
     if(section==='Récents') return !e.folder
     if(section==='Reprendre') return !e.folder && e.resume>0
     return kind===section
-  }).sort((a,b)=>section==='Récents'?b.modified-a.modified:Number(b.folder)-Number(a.folder)||a.name.localeCompare(b.name,'fr',{numeric:true}))
+  }).sort((a,b)=>viewingList?order.get(a.id)-order.get(b.id):
+    !query && section==='Historique'?history.get(b.id)-history.get(a.id):
+    section==='Récents'?b.modified-a.modified:Number(b.folder)-Number(a.folder)||a.name.localeCompare(b.name,'fr',{numeric:true}))
   $('count').textContent=visible.length+' élément'+(visible.length===1?'':'s')
   const rows=document.createDocumentFragment()
   for(const e of visible){
@@ -235,6 +271,8 @@ function render(){
     const openEntry=button(e.name,()=>e.folder?navigate(undefined,e.id):run(s=>preview(s,e,visible)),'open')
     openEntry.prepend(text('small',e.folder?'DOS':e.name.split('.').pop().slice(0,4).toUpperCase(),'badge'))
     const details=[e.folder?'Dossier':size(e.size),new Date(e.modified).toLocaleDateString('fr-FR')]
+    if(e.thumbnail) thumbnail(openEntry.firstElementChild,e.id)
+    if(!query && section==='Historique') details.push('Lu le '+new Date(history.get(e.id)).toLocaleString('fr-FR'))
     if(e.resume>0) details.push('Reprise à '+Math.floor(e.resume/60)+':'+String(Math.floor(e.resume%60)).padStart(2,'0'))
     if(e.tags?.length) details.push(e.tags.join(' · '))
     openEntry.append(text('small',details.join(' · ')))
@@ -242,6 +280,10 @@ function render(){
     star.setAttribute('aria-label','Favori · '+e.name)
     star.setAttribute('aria-pressed',String(!!e.favorite))
     row.append(openEntry,star)
+    if(!e.folder){
+      row.append(button('+ Liste',()=>addToPlaylist(e),'playlist-add'))
+      if(viewingList) row.append(button('Retirer de la liste',()=>run(s=>s.playlist(activeList.name,e.id,false),'Retiré de la liste.'),'playlist-remove'))
+    }
     row.append(button('Étiquettes',()=>{
       const value=prompt('Étiquettes séparées par des virgules',(e.tags||[]).join(', '))
       if(value!==null) void run(s=>s.tags(e.id,[...new Set(value.split(',').map(t=>t.trim()).filter(Boolean))]))
@@ -252,12 +294,19 @@ function render(){
   if(!visible.length) rows.append(text('p',local && !$('filter').value?'Cet espace est vide. Importez des fichiers ou créez un dossier.':'Aucun élément pour cette sélection.','empty'))
   $('entries').replaceChildren(rows)
 }
-for(const label of sections) $('sections').append(button(label,()=>navigate(label)))
+for(const label of sections) {
+  const item=button(label,()=>navigate(label))
+  if(label==='Historique') item.id='history'
+  $('sections').append(item)
+}
 $('filter').add(new Option('Tous les types',''))
 for(const kind of ['Dossiers',...categories]) $('filter').add(new Option(kind,kind))
 $('filter').onchange=render
 $('search').oninput=render
-$('refresh').onclick=()=>run(s=>s.refresh(),'Liste actualisée.')
+$('refresh').onclick=()=>run(async s=>{
+  await s.refresh()
+  if(current===s) applyPreferences()
+},'Liste actualisée.')
 $('mkdir').onclick=()=>{ $('folder-name').value=''; $('folder-dialog').showModal() }
 $('cancel').onclick=()=>$('folder-dialog').close()
 $('new-folder').onsubmit=event=>{
@@ -268,7 +317,7 @@ $('new-folder').onsubmit=event=>{
   void run(s=>s.mkdir(parent,name),'Dossier créé.')
 }
 for(const [id,trigger] of [['files','upload-files'],['folders','upload-folder']]){
-  $(trigger).onclick=()=>$(id).click()
+  $(trigger).onclick=()=>{expandImport(false);$(id).click()}
   $(id).onchange=()=>{
     const files=Array.from($(id).files)
     $(id).value=''
@@ -279,5 +328,111 @@ function theme(dark){
   document.documentElement.dataset.theme=dark?'dark':'light'
   $('theme').textContent=dark?'Thème clair':'Thème sombre'
 }
-theme(matchMedia('(prefers-color-scheme: dark)').matches)
-$('theme').onclick=()=>theme(document.documentElement.dataset.theme!=='dark')
+const systemTheme=matchMedia('(prefers-color-scheme: dark)')
+const keys=['theme','audio','subtitle']
+export function applyPreferences(){
+  const preferences=current?.preferences
+  for(const key of keys) $('pref-'+key).value=preferences?.[key] || ''
+  const mode=$('pref-theme').value
+  theme(mode ? mode==='dark' : systemTheme.matches)
+}
+systemTheme.onchange=()=>{if(!current?.preferences?.theme) theme(systemTheme.matches)}
+theme(systemTheme.matches)
+$('theme').onclick=()=>{
+  const dark=document.documentElement.dataset.theme!=='dark'
+  if(!current || $('drive').hidden) return theme(dark)
+  void run(async session=>{
+    const mode=dark?'dark':'light'
+    await session.preference('theme',mode)
+    if(current===session){
+      $('pref-theme').value=mode
+      theme(dark)
+    }
+  })
+}
+$('preferences').onsubmit=event=>{
+  event.preventDefault()
+  const values=keys.map(key=>[key,$('pref-'+key).value.trim().toLowerCase()])
+  void run(async session=>{
+    for(const [key,value] of values){
+      if(session!==current) return
+      if(value!==(session.preferences?.[key] || '')) await session.preference(key,value)
+    }
+    if(session===current) applyPreferences()
+  },'Préférences enregistrées.')
+}
+function expandImport(expand){
+  $('import-options').hidden=!expand
+  $('import-toggle').setAttribute('aria-expanded',String(expand))
+}
+$('import-toggle').onclick=()=>expandImport($('import-options').hidden)
+let playlist='', target=''
+function resetPlaylist(){
+  target=''
+  $('playlist-dialog').close()
+  $('playlist-select').replaceChildren()
+  $('playlist-name').value=''
+  $('playlist-name').setCustomValidity('')
+  $('playlist-file').textContent=''
+}
+function addToPlaylist(entry){
+  resetPlaylist()
+  target=entry.id
+  $('playlist-file').textContent=entry.name
+  const select=$('playlist-select')
+  select.add(new Option('Créer une liste',''))
+  for(const item of current.playlists || []){
+    const option=new Option(item.name,item.name)
+    option.disabled=item.ids.includes(target)
+    select.add(option)
+  }
+  select.onchange()
+  $('playlist-dialog').showModal()
+  $('playlist-name').focus()
+}
+$('playlist-select').onchange=()=>{
+  $('playlist-label').hidden=$('playlist-name').disabled=!!$('playlist-select').value
+}
+$('playlist-name').oninput=()=>$('playlist-name').setCustomValidity('')
+$('playlist-cancel').onclick=resetPlaylist
+$('playlist-form').onsubmit=event=>{
+  event.preventDefault()
+  const name=$('playlist-select').value || $('playlist-name').value.trim()
+  const id=target
+  if(!name || !id) return
+  if(!$('playlist-select').value && current.playlists.some(item=>item.name===name.normalize('NFC'))){
+    $('playlist-name').setCustomValidity('Cette liste existe déjà. Sélectionnez-la ou utilisez un autre nom.')
+    $('playlist-name').reportValidity()
+    return
+  }
+  resetPlaylist()
+  void run(s=>s.playlist(name,id,true),'Fichier ajouté à la liste.')
+}
+
+const imageUrls=new Set()
+const images=new IntersectionObserver(events=>{
+  for(const {target:badge,isIntersecting} of events){
+    if(!isIntersecting || !badge.isConnected) continue
+    images.unobserve(badge)
+    const session=current
+    void Promise.resolve().then(()=>session.thumbnail(badge.dataset.id)).then(blob=>{
+      if(!blob || current!==session || !badge.isConnected) return
+      const url=URL.createObjectURL(blob)
+      imageUrls.add(url)
+      const image=new Image()
+      image.className='thumbnail'
+      image.alt=''
+      image.onload=()=>{if(badge.isConnected && current===session) badge.replaceChildren(image)}
+      image.src=url
+    }).catch(()=>{}) // L’extension reste visible en cas d’échec de la miniature.
+  }
+},{rootMargin:'120px'})
+function thumbnail(badge,id){
+  badge.dataset.id=id
+  images.observe(badge)
+}
+function releaseImages(){
+  images.disconnect()
+  for(const url of imageUrls) URL.revokeObjectURL(url)
+  imageUrls.clear()
+}

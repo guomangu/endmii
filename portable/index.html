@@ -52,7 +52,19 @@
   <aside>
     <label>Compte actif<select id="account"></select></label>
     <div class="actions"><button id="add">+ Compte</button><button id="lock">Verrouiller</button></div>
+    <button id="lock-all">Tout verrouiller</button>
+    <details id="settings">
+      <summary>Préférences</summary>
+      <form id="preferences" autocomplete="off">
+        <label>Thème du compte<select id="pref-theme"><option value="">Système</option><option value="light">Clair</option><option value="dark">Sombre</option></select></label>
+        <label>Langue audio<input id="pref-audio" placeholder="fr" maxlength="16" spellcheck="false" autocapitalize="off"></label>
+        <label>Sous-titres<input id="pref-subtitle" placeholder="en" maxlength="16" spellcheck="false" autocapitalize="off"></label>
+        <small>Code de langue, par exemple fr ou en. Laissez vide pour le choix automatique ou indiquez off pour désactiver les sous-titres.</small>
+        <button id="save-prefs" class="primary">Enregistrer</button>
+      </form>
+    </details>
     <nav id="sections" aria-label="Bibliothèque"></nav>
+    <nav id="playlists" aria-label="Listes de lecture"></nav>
   </aside>
   <section class="workspace">
     <div class="actions"><input id="search" type="search" aria-label="Rechercher dans tout le compte" placeholder="Rechercher dans tout le compte" autocomplete="off"><button id="refresh">Actualiser</button></div>
@@ -61,8 +73,12 @@
     <div id="imports">
       <div class="actions">
         <button id="mkdir">Nouveau dossier</button>
-        <button id="upload-files" class="primary">Importer des fichiers</button>
-        <button id="upload-folder">Importer un dossier</button>
+        <button id="import-toggle" class="primary" aria-expanded="false" aria-controls="import-options">Importer</button>
+        <button id="migrate" hidden>Migrer</button>
+        <div class="actions" id="import-options" hidden>
+          <button id="upload-files">Des fichiers</button>
+          <button id="upload-folder">Un dossier</button>
+        </div>
         <input id="files" type="file" multiple hidden>
         <input id="folders" type="file" multiple webkitdirectory hidden>
       </div>
@@ -72,6 +88,15 @@
     <div id="entries"></div>
   </section>
 </main>
+<dialog id="playlist-dialog" aria-labelledby="playlist-title">
+  <form id="playlist-form" autocomplete="off">
+    <h2 id="playlist-title">Ajouter à une liste</h2>
+    <strong id="playlist-file"></strong>
+    <label>Liste de lecture<select id="playlist-select"></select></label>
+    <label id="playlist-label">Nom de la nouvelle liste<input id="playlist-name" maxlength="64" required pattern=".*\S.*"></label>
+    <div class="actions"><button type="button" id="playlist-cancel">Annuler</button><button class="primary" id="playlist-save">Ajouter</button></div>
+  </form>
+</dialog>
 <dialog id="recovery" aria-labelledby="recovery-title">
   <h2 id="recovery-title">Conservez votre clé</h2>
   <p>Notez-la hors de cet appareil, en lieu sûr. Elle permet d’ouvrir votre compte. Ne la partagez jamais.</p>
