@@ -14,10 +14,6 @@ Après déverrouillage, accepter l’accès complet et activer le web. Coller le
 
 Utiliser **Quitter** ou **Arrêter le web**. Fermer l’onglet seul laisse le lien valide jusqu’à révocation, verrouillage ou expiration après trois heures. Le navigateur vérifie la session toutes les quinze secondes. Une opération déjà engagée peut se terminer, y compris si un dialogue attend une réponse. La révocation interdit les nouvelles lectures sans effacer les octets déjà reçus ou exportés.
 
-## Accès distant facultatif
-
-La [passerelle HTTPS](../gateway/README.md) doit être configurée séparément sur le même poste. Arrêter le web local, cocher le consentement distant puis choisir **Activer l’accès distant**. Le lien privé ouvre les mêmes commandes depuis un navigateur de confiance. Les dialogues GTK continuent de demander une intervention sur le poste du bureau. Le proxy HTTPS peut voir les contenus déchiffrés. Couper la session avec **Arrêter l’accès distant**, **Quitter** ou le verrouillage.
-
 ## Compagnon navigateur
 
 Après déverrouillage, activer le [compagnon](../web/companion/README.md) et ouvrir le lien temporaire dans un navigateur de confiance sur le même poste. Toute personne disposant du lien sur cette machine peut lire les copies S3 pendant dix minutes. Ne pas le transmettre ni le synchroniser. Choisir **Quitter** dans le compagnon, arrêter le compagnon depuis le bureau ou verrouiller le coffre coupe les futures lectures. Ces actions ne peuvent pas effacer les données déjà reçues par le navigateur.

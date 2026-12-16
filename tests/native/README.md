@@ -32,6 +32,4 @@ Utiliser le client compilé dans une session de test avec trousseau et profil je
 
 Le 16 décembre 2026, le bureau 0.1.0 installé par paquet a passé deux sessions de qualification sur Debian 13 dans Podman et sur le système de fichiers Fedora 44 isolé par Bubblewrap. Les deux tests ont vérifié la hiérarchie et les lecteurs après déplacement des originaux. Dans le conteneur Podman Fedora, GTK a échoué à ouvrir le sélecteur. Le chargement direct de l’icône Adwaita par GdkPixbuf a reproduit la même erreur de montage de devpts dans la sandbox Glycin. La réexécution depuis le système de fichiers Fedora sous Bubblewrap a conservé le bac à sable des chargeurs d’images.
 
-## Relais privé sans réseau extérieur
-
-`GUUU_TEST_GATEWAY=1 bash tests/native/qualify.sh` active `gateway.py` avant la seconde ouverture. Le test démarre la passerelle sur port éphémère, vérifie le refus du jeton local et des en-têtes incorrects, puis compare les octets du WebM complet et des plages fermées, ouvertes et suffixes. Il vérifie aussi HEAD, une plage hors limites et la révocation. Le [parcours Chromium](../browser/README.md#relais-https-local) complète la vérification TLS.
+La validation des fichiers statiques est indépendante du bureau. Voir gateway/test_gateway.py.
