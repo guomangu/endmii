@@ -177,7 +177,9 @@ public final class SecureClient {
         + "document.body.replaceChildren(app);"
         + "window.addEventListener('guuu-client-ready',event=>{event.detail.take=()=>{"
         + "const value=token;token='';return value}},{once:true,signal:abort.signal});"
-        + "await import(script);if(token||!app.hasChildNodes())throw Error();"
+        + "await new Promise((ok,no)=>{const entry=document.createElement('script');"
+        + "entry.type='module';entry.src=script;entry.onload=ok;entry.onerror=no;"
+        + "document.head.append(entry)});if(token||!app.hasChildNodes())throw Error();"
         + "document.querySelector('link[href=\"/gate.css\"]').remove();document.title=doc.title;"
         + "}catch{document.body.dataset.denied='1'}finally{clearTimeout(timeout);clear()}})('";
 }
