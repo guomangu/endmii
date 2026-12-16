@@ -20,13 +20,15 @@ Le [client Vue](ui/README.md) fournit les ressources du [binaire Tauri autonome]
 
 ### Copier depuis le bureau vers S3
 
-Avant de lancer le client, définir soit `GUUU_S3_CONFIG` pour un fichier privé, soit `GUUU_S3_CONFIGS` pour plusieurs chemins absolus séparés par `:` sous Linux. Ces variables sont exclusives. Sans elles, le mode local reste disponible. Chaque fichier suit la configuration S3 décrite plus haut et peut inclure un libellé public `S3_LABEL`. À défaut, le client affiche « Destination 1 », « Destination 2 », etc. Avec plusieurs destinations, sélectionner explicitement celle de la copie avant confirmation. Une seule copie par fichier est prise en charge. Voir les [règles de configuration](desktop/README.md#destinations-s3).
+Avant de lancer le client, définir soit `GUUU_S3_CONFIG` pour un fichier privé, soit `GUUU_S3_CONFIGS` pour plusieurs chemins absolus séparés par `:` sous Linux. Ces variables sont exclusives. Sans elles, le mode local reste disponible. Chaque fichier suit la [configuration S3](#vérifier-les-lectures-sur-un-bucket-s3-dédié) et peut inclure un libellé public `S3_LABEL`. À défaut, le client affiche « Destination 1 », « Destination 2 », etc. Avec plusieurs destinations, sélectionner explicitement celle de la copie avant confirmation. Une seule copie par fichier est prise en charge. Voir les [règles de configuration](desktop/README.md#destinations-s3).
 
 1. Déverrouiller le coffre et importer un fichier de test dans **Mes fichiers**.
 2. Choisir **Copier vers S3** sur sa ligne, puis **Confirmer la copie** pour envoyer sa version chiffrée. L’original local est conservé.
 3. Ouvrir **S3** pour retrouver les copies référencées dans l’index local. La lecture vidéo depuis cet onglet utilise la copie distante, sans repli sur le fichier local.
 
 Conserver l’index local et le trousseau. Ils sont indispensables pour retrouver et déchiffrer les copies. L’onglet ne parcourt pas le bucket et ne garantit pas la disponibilité actuelle des objets. Le client de bureau ne supprime pas les copies distantes. Prévoir le coût du stockage.
+
+Au-delà de 16 Mio **après chiffrement**, GUUU envoie les données en parties successives de 16 Mio, avec une dernière partie éventuellement plus courte. Le plafond de 10 000 parties correspond à 156,25 Gio chiffrés. Le fournisseur peut imposer une limite plus basse. Après redémarrage, la copie doit recommencer depuis le début. Voir [les précautions après interruption](desktop/README.md#interruption-dune-copie-s3).
 
 ### Exporter un fichier en clair
 

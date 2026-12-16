@@ -18,6 +18,12 @@ Si plusieurs destinations sont disponibles, choisir explicitement celle de la co
 
 Tauri résout ses dépendances dans `desktop/Cargo.lock`, même pour le cœur partagé. Dans ce dossier, lancer `cargo audit --no-fetch` après actualisation de la base suivant le [contrôle des deux verrous](../README.md#contrôler-les-dépendances-rust). Examiner ici aussi `cargo tree --locked -i basic-toml` pour identifier la chaîne de traduction de `age`. Après mise à jour des bibliothèques cryptographiques, vérifier la lecture et la restauration de profils antérieurs sur des copies isolées.
 
+## Interruption d’une copie S3
+
+Laisser l’application ouverte pendant la copie. Le [transfert multipart](../src/README.md#envoi-multipart) peut réessayer une partie pendant la session. Si l’application s’arrête, elle ne reprend pas les parties au redémarrage. Vérifier l’index avant de relancer une copie complète.
+
+Une interruption peut laisser des parties facturées ou un objet finalisé sans reçu local. Inventorier séparément les transferts incomplets et les objets publiés. Pour un transfert incomplet, confirmer la clé et l’identifiant exacts avant tout abandon. Pour un objet finalisé, vérifier les références des profils et sauvegardes avant d’envisager son retrait. En cas de doute, conserver l’objet. Ne jamais purger le préfixe partagé.
+
 ## Sauvegarde hors ligne
 
 Fermer GUUU après verrouillage et garder le trousseau système accessible dans la session de bureau. Le profil de départ doit exister sous `$XDG_DATA_HOME/app.guuu.desktop` ou, par défaut, `$HOME/.local/share/app.guuu.desktop`. Utiliser un terminal interactif et des chemins absolus. Le dossier parent de chaque destination doit exister et être accessible en écriture. Choisir une destination neuve hors du profil, sur un support indépendant.
