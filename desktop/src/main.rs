@@ -108,6 +108,42 @@ async fn import_file(app: tauri::AppHandle, parent: String) -> Reply<Vec<Entry>>
     .await
 }
 
+const PREVIEW_LIMIT: u64 = 8 * 1024 * 1024;
+
+fn video_type(name: &str) -> Option<&'static str> {
+    match name.rsplit_once('.')?.1.to_ascii_lowercase().as_str() {
+        "webm" => Some("video/webm"),
+        "mp4" | "m4v" => Some("video/mp4"),
+        "ogv" => Some("video/ogg"),
+        _ => None,
+    }
+}
+
+fn preview(state: &Session, id: &str) -> Reply<Vec<u8>> {
+    let session = state.lock().map_err(|_| FAILURE)?;
+    let drive = session.as_ref().ok_or(LOCKED)?;
+    let entry = drive
+        .list()
+        .into_iter()
+        .find(|e| !e.folder && e.id == id)
+        .ok_or("Vidéo introuvable")?;
+    if video_type(&entry.name).is_none() || !(1..=PREVIEW_LIMIT).contains(&entry.size) {
+        return Err("Format ou taille incompatible avec l’aperçu".into());
+    }
+    let bytes = drive
+        .range(id, 0, entry.size as usize)
+        .map_err(|_| FAILURE)?;
+    if bytes.len() as u64 != entry.size {
+        return Err(FAILURE.into());
+    }
+    Ok(bytes)
+}
+
+#[tauri::command]
+async fn preview_video(app: tauri::AppHandle, id: String) -> Reply<tauri::ipc::Response> {
+    run(move || preview(&app.state::<Session>(), &id).map(tauri::ipc::Response::new)).await
+}
+
 const CHUNK: u64 = 2 * 1024 * 1024;
 
 fn range(header: &str, total: u64) -> Option<(u64, u64)> {
@@ -138,6 +174,11 @@ fn media(state: &Session, req: Request<Vec<u8>>) -> Response<Vec<u8>> {
         Response::builder()
             .status(code)
             .header("Cache-Control", "no-store")
+            .header("Access-Control-Allow-Origin", "tauri://localhost")
+            .header(
+                "Access-Control-Expose-Headers",
+                "Content-Range, Accept-Ranges",
+            )
             .header("X-Content-Type-Options", "nosniff")
     };
     let error = |code| reply(code).body(Vec::new()).unwrap();
@@ -172,16 +213,8 @@ fn media(state: &Session, req: Request<Vec<u8>>) -> Response<Vec<u8>> {
     let Some(entry) = drive.list().into_iter().find(|e| !e.folder && e.id == id) else {
         return error(404);
     };
-    let mime = match entry
-        .name
-        .rsplit_once('.')
-        .map(|(_, ext)| ext.to_ascii_lowercase())
-        .as_deref()
-    {
-        Some("webm") => "video/webm",
-        Some("mp4" | "m4v") => "video/mp4",
-        Some("ogv") => "video/ogg",
-        _ => return error(415),
+    let Some(mime) = video_type(&entry.name) else {
+        return error(415);
     };
     let total = entry.size;
     let invalid = || {
@@ -239,7 +272,8 @@ fn main() {
             list,
             lock,
             mkdir,
-            import_file
+            import_file,
+            preview_video
         ])
         .register_asynchronous_uri_scheme_protocol("guuu-media", move |ctx, request, responder| {
             if ctx.webview_label() != "main" {
@@ -272,4 +306,30 @@ fn single_range() {
     ] {
         assert_eq!(range(bad, 10), None);
     }
+}
+
+#[test]
+fn locked_preview_and_media() {
+    let session: Session = Arc::default();
+    let id = "e".repeat(64);
+    assert_eq!(preview(&session, &id).unwrap_err(), LOCKED);
+    for method in ["GET", "HEAD"] {
+        let req = Request::builder()
+            .method(method)
+            .uri(format!("guuu-media://localhost/{id}"))
+            .header("range", "bytes=0-1")
+            .body(Vec::new())
+            .unwrap();
+        let reply = media(&session, req);
+        assert_eq!(reply.status(), 403);
+        assert!(reply.body().is_empty());
+        assert_eq!(reply.headers()["cache-control"], "no-store");
+    }
+}
+
+#[test]
+fn video_allowlist() {
+    assert_eq!(video_type("exemple.MP4"), Some("video/mp4"));
+    assert_eq!(video_type("exemple.mp4.html"), None);
+    assert_eq!(video_type("webm"), None);
 }
