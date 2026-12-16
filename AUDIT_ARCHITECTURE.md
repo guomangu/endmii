@@ -25,7 +25,7 @@ Notes sur dix. Le score vaut impact × alignement / effort. L’effort inclut la
 |---|---:|---:|---:|---:|---|
 | Reprises réseau | 9 | 10 | 3 | 30 | Intégrées. Évite de recommencer un transfert après une coupure brève. |
 | Sauvegarde hors S3 | 10 | 10 | 5 | 20 | Intégrée pour les petits coffres. Seule copie indépendante en cas de perte du bucket. |
-| Contrôle d’intégrité | 9 | 10 | 5 | 18 | Prioritaire pour détecter les pertes silencieuses. |
+| Contrôle d’intégrité | 9 | 10 | 5 | 18 | Intégré avec un repère chiffré à conserver séparément. |
 | IAM et audit | 10 | 10 | 7 | 14,3 | Indispensables avant partage sensible. Nécessitent des identités indépendantes et un examinateur externe. |
 | Gros volumes hors ligne | 9 | 10 | 9 | 10 | Nécessite un stockage local chiffré borné et une reprise sûre sur mobile. Éviter la mise en mémoire intégrale. |
 | Lecture collective | 4 | 5 | 8 | 2,5 | Reportée. Signalisation et compatibilité récepteurs à maintenir. |
@@ -37,6 +37,7 @@ Notes sur dix. Le score vaut impact × alignement / effort. L’effort inclut la
 | T01, T14 | Chiffrement et séparation de deux comptes sur IDrive. Copie hostile et recherche exhaustive de collisions de caches non qualifiées. |
 | T02, T03 | Rôles logiques seulement. Tester les refus directs avec des clés lecteur et déposant distinctes. |
 | T04, T05 | Conflits de publication natifs et écritures concurrentes portables. Une réponse de PUT perdue a été récupérée sur IDrive. La matrice de crash autour du head reste partielle. |
+| T07 | Sur IDrive, ajout accepté puis retrait d’un événement détecté après réouverture avec le repère récent. Un bloc absent a fait échouer le contrôle, la création et la comparaison du repère. Aucun contrôle automatique en l’absence du fichier de confiance. |
 | T06, T08, T09 | Contrôles de pages, époque, signature et rejeu dans le cœur. Le retrait des droits S3 doit être contrôlé séparément. |
 | T10, T11 | Cent plages et vingt sauts sur corpus synthétique. Le film de 50 Go et le budget mémoire sur réseau étalonné restent à mesurer. |
 | T12 | Archive hors connexion, empreintes et rejets testés dans portable/tests. Restauration réelle de contenu et tags vers un autre compte du même bucket. Autre fournisseur et perte complète du site non reproduits. |

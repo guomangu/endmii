@@ -19,7 +19,7 @@ if (( online )); then
     (cd tests/browser && ./node_modules/.bin/playwright install --with-deps chromium --only-shell)
 fi
 
-node --test portable/tests/{pure,retry,archive}.mjs
+node --test portable/tests/{pure,retry,archive,trust}.mjs
 (
     root=$(mktemp -d)
     ln -s "$PWD/portable" "$root/portable"
@@ -34,7 +34,7 @@ node --test portable/tests/{pure,retry,archive}.mjs
         sleep 0.1
     done
     kill -0 "$server"
-    for suite in form media verify; do
+    for suite in form media verify trust-browser; do
         node "portable/tests/$suite.mjs"
     done
 )
