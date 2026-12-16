@@ -47,3 +47,9 @@ Sur IDrive e2, une seconde finalisation multipart avec If-None-Match a renvoyé 
 ## Lecture de bureau depuis S3
 
 Le 16 décembre 2026, dans un profil GNOME isolé, importer les deux mires WebM séparément et confirmer leur copie sur le bucket dédié. Dans chaque cas, comparaison SHA-256 du chiffré local et distant réussie. Après verrouillage et déverrouillage, déplacer le fichier chiffré local avant la lecture depuis S3. Lecture à quatre secondes réussie sur la mire de sept secondes. Sur celle de 104,985 secondes, lecture à 72 s puis 20 déplacements vérifiés, p95 de 1 802 ms incluant WebDriver sur la version de développement. Le cache de 32 Mio peut contenir cette mire entière. Aucune conclusion sur un film de 50 Go. Les deux objets synthétiques ont été retirés après identification par empreinte. Les reçus locaux et le trousseau restent nécessaires.
+
+## Dépassement du cache et récupération
+
+Le 16 décembre 2026, répéter la mire WebM 70 fois (47,6 Mio, 489,93 secondes), confirmer la copie S3 puis écarter le fichier local après vérification de son empreinte. Déplacement à 400 s et 20 sauts répartis sur le média réussis dans WebKitGTK, p95 de 2 255 ms avec WebDriver. Le chiffré a été comparé et retiré du bucket dédié. La taille dépasse le cache de 32 Mio.
+
+Le scénario tests/recovery.sh restaure après retrait du profil et de la clé synthétiques, avec un nouveau trousseau logique. Les commandes de sauvegarde et restauration ont aussi été testées en terminal isolé. Elles dépendent de la présence des fichiers locaux à la création de la sauvegarde. Ce test ne couvre pas une migration de fournisseur.
