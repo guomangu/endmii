@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, ensure};
-use guuu::s3::{self, Receipt};
+use guuu::s3::{self, Checkpoint, Receipt};
 use guuu::{identity::Device, open_age, vault};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -39,6 +39,8 @@ struct Index {
     version: u8,
     entries: Vec<Entry>,
     receipts: BTreeMap<String, Receipt>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    checkpoints: BTreeMap<String, Checkpoint>,
 }
 
 #[derive(Serialize)]
@@ -51,6 +53,7 @@ pub struct EntryView {
 
 pub struct Drive {
     receipts: BTreeMap<String, Receipt>,
+    checkpoints: BTreeMap<String, Checkpoint>,
     root: PathBuf,
     _lock: File,
     device: Device,
@@ -234,6 +237,7 @@ impl Drive {
                 device,
                 entries: vec![],
                 receipts: BTreeMap::new(),
+                checkpoints: BTreeMap::new(),
             };
             fresh.save()?;
             fresh._lock.sync_all()?;
@@ -251,18 +255,20 @@ impl Drive {
             .take(INDEX_LIMIT + 1)
             .read_to_end(&mut data)?;
         ensure!(data.len() as u64 <= INDEX_LIMIT, "Index trop grand");
-        let (entries, receipts) = if data.iter().find(|c| !c.is_ascii_whitespace()) == Some(&b'[') {
-            (
-                serde_json::from_slice::<Vec<Entry>>(&data)
-                    .context("Index historique illisible")?,
-                BTreeMap::new(),
-            )
-        } else {
-            let index: Index =
-                serde_json::from_slice(&data).map_err(|_| anyhow::anyhow!("Index illisible"))?;
-            ensure!(index.version == 1, "Version inconnue");
-            (index.entries, index.receipts)
-        };
+        let (entries, receipts, checkpoints) =
+            if data.iter().find(|c| !c.is_ascii_whitespace()) == Some(&b'[') {
+                (
+                    serde_json::from_slice::<Vec<Entry>>(&data)
+                        .context("Index historique illisible")?,
+                    BTreeMap::new(),
+                    BTreeMap::new(),
+                )
+            } else {
+                let index: Index = serde_json::from_slice(&data)
+                    .map_err(|_| anyhow::anyhow!("Index illisible"))?;
+                ensure!(index.version == 1, "Version inconnue");
+                (index.entries, index.receipts, index.checkpoints)
+            };
         let mut ids = std::collections::HashMap::new();
         let mut names = std::collections::HashSet::new();
         for e in &entries {
@@ -276,6 +282,13 @@ impl Drive {
                 "Identifiant invalide"
             );
             check(&[], "", &e.name)?;
+            if let Some(checkpoint) = checkpoints.get(&e.id) {
+                checkpoint.validate()?;
+                ensure!(
+                    e.pending.as_ref() == Some(&hex::encode(checkpoint.destination())),
+                    "Reprise hors destination"
+                );
+            }
             ensure!(
                 e.pending
                     .as_deref()
@@ -290,11 +303,13 @@ impl Drive {
         ensure!(
             receipts
                 .keys()
+                .chain(checkpoints.keys())
                 .all(|id| ids.get(id.as_str()) == Some(&false)),
-            "Reçu hors contexte"
+            "Reçu ou reprise hors contexte"
         );
         Ok(Self {
             receipts,
+            checkpoints,
             root: root.to_owned(),
             _lock: lock,
             device,
@@ -319,6 +334,7 @@ impl Drive {
             version: 1,
             entries: self.entries.clone(),
             receipts: self.receipts.clone(),
+            checkpoints: self.checkpoints.clone(),
         })?;
         ensure!(data.len() as u64 <= INDEX_LIMIT, "Index trop grand");
         let (temp, _) = self.encrypt(data.as_slice(), &[])?;
@@ -479,12 +495,46 @@ impl Drive {
         let mut file = File::open(path)?;
         self.read_range(id, 0, 0, || Ok(&mut file))?;
         file.rewind()?;
-        let receipt = s3::backup(config, &mut file)?;
+        // L'import automatique a déjà enregistré cette intention avec le fichier.
+        if self.entries[i].pending.is_none() {
+            self.entries[i].pending = Some(destination.to_owned());
+            if let Err(error) = self.save() {
+                self.entries[i].pending = None;
+                return Err(error);
+            }
+            self._lock.sync_all()?;
+        }
+        let previous = self.checkpoints.get(id).cloned();
+        let receipt = s3::backup_resumable(config, &mut file, previous, |checkpoint| {
+            checkpoint.validate()?;
+            ensure!(
+                hex::encode(checkpoint.destination()) == destination,
+                "Reprise hors destination"
+            );
+            let prior = self.checkpoints.insert(id.to_owned(), checkpoint.clone());
+            if let Err(error) = self.save() {
+                self.checkpoints.remove(id);
+                if let Some(old) = prior {
+                    self.checkpoints.insert(id.to_owned(), old);
+                }
+                return Err(error);
+            }
+            self._lock.sync_all()?;
+            Ok(())
+        })?;
+        ensure!(
+            hex::encode(receipt.destination()) == destination,
+            "Reçu hors destination"
+        );
+        let checkpoint = self.checkpoints.remove(id);
         self.receipts.insert(id.to_owned(), receipt);
         let pending = self.entries[i].pending.take();
         self.entries[i].copied = true;
         if let Err(e) = self.save() {
             self.receipts.remove(id);
+            if let Some(old) = checkpoint {
+                self.checkpoints.insert(id.to_owned(), old);
+            }
             self.entries[i].pending = pending;
             self.entries[i].copied = false;
             return Err(e);
@@ -575,6 +625,7 @@ mod tests {
             device: Device::generate()?,
             entries: vec![],
             receipts: BTreeMap::new(),
+            checkpoints: BTreeMap::new(),
         };
         let mut data = vec![0; 1_048_593];
         guuu::fill_at(0, &mut data)?;
@@ -640,6 +691,7 @@ mod tests {
             device,
             entries: vec![],
             receipts: BTreeMap::new(),
+            checkpoints: BTreeMap::new(),
         };
         drive.mkdir("", "Films")?;
         assert!(drive.mkdir("", "Films").is_err());
@@ -717,6 +769,7 @@ mod tests {
             device,
             entries: vec![],
             receipts: BTreeMap::new(),
+            checkpoints: BTreeMap::new(),
         };
         let id = random_id()?;
         let data = serde_json::to_vec(
@@ -732,7 +785,16 @@ mod tests {
         assert!(!serde_json::to_string(&drive.list())?.contains("receipts"));
         drive.save()?;
         drop(drive);
-        assert_eq!(reopen()?.list()[0].id, id);
+        let current = reopen()?;
+        assert_eq!(current.list()[0].id, id);
+        assert!(current.checkpoints.is_empty());
+        let view = serde_json::to_string(&current.views())?;
+        assert!(!view.contains("checkpoints") && !view.contains("receipts"));
+        let invalid = br#"{"version":1,"entries":[],"receipts":{},"checkpoints":{"orphan":null}}"#;
+        let (temp, _) = current.encrypt(invalid.as_slice(), &[])?;
+        temp.persist(root.join("index.age"))?;
+        drop(current);
+        assert!(reopen().is_err());
         Ok(())
     }
 
@@ -749,6 +811,7 @@ mod tests {
             device: device()?,
             entries: vec![],
             receipts: BTreeMap::new(),
+            checkpoints: BTreeMap::new(),
         };
         let input = dir.path().join("sample.bin");
         fs::write(&input, vec![42u8; 150000])?;
@@ -789,6 +852,7 @@ mod tests {
             device: Device::generate()?,
             entries: vec![],
             receipts: BTreeMap::new(),
+            checkpoints: BTreeMap::new(),
         };
         drive.mkdir("", "folder")?;
         let input = dir.path().join("sample.bin");
