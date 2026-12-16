@@ -46,3 +46,9 @@ Le test sauvegarde un objet synthétique, retire la clé et le profil d’origin
 ## Import mixte natif
 
 Le [corpus Linux](native/README.md) permet de contrôler le sélecteur GTK et l’envoi automatique vers un bucket de test réel.
+
+## Publication et partage entre trois appareils
+
+`cargo test --locked --test real_space` exécute uniquement le parcours SQLite temporaire. Deux propositions chiffrées issues du même état sont publiées en concurrence sur des connexions distinctes. Le test exige un conflit explicite, rejoue la publication gagnante avant et après révocation et vérifie que le lecteur conserve l’accès tandis que le contributeur révoqué ne peut plus déchiffrer le catalogue.
+
+Le cas ignoré `real_space` écrit sur un fournisseur réel. Le réserver à un bucket de test dédié. Le coordinateur fournit `GUUU_REAL_CONFIG` (chemin absolu du fichier privé) et `GUUU_REAL_SPACE` (32 octets aléatoires neufs encodés en 64 caractères hexadécimaux minuscules). Aucune valeur par défaut. La commande explicite est `cargo test --locked --test real_space real_space -- --ignored --exact`. Les objets sous `guuu-tests/<espace>/` persistent après le test. Le scénario ne supprime rien et ne vérifie pas le retrait des droits physiques S3.
