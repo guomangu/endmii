@@ -29,3 +29,5 @@ Utiliser des identifiants de qualification aléatoires dans un bucket de test. V
 La dernière qualification IDrive a enregistré les coordonnées d’un compte dans le journal chiffré du second. Un nouveau profil navigateur a chargé la fiche sans renseigner les champs secrets. La suppression a ensuite retiré la fiche du carnet. Sur guuu.fr, un import JSON synthétique a survécu au rechargement. L’export a restitué exactement les trois champs attendus et l’oubli a persisté au rechargement suivant.
 
 retry.mjs vérifie les délais et le classement des erreurs S3 sans réseau.
+
+Après démarrage du serveur de test, lancer `node portable/tests/verify.mjs`. Node crée une archive synthétique. Chromium se déconnecte après le chargement de la page, vérifie cette archive puis refuse un mauvais mot de passe, une troncature et une altération. Le test exige zéro requête après déconnexion, la remise à zéro des champs et l’absence d’ouverture du coffre.

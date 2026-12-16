@@ -22,6 +22,17 @@ Sur un autre appareil, ouvrir le compte contenant le carnet puis sélectionner l
 
 Pour modifier une fiche, la retirer puis la recréer. Le retrait est synchronisé par un nouvel événement chiffré. Il conserve l’historique immuable, le compte cible, les accès locaux et les sessions ouvertes. Les écritures concurrentes sur une même cible suivent l’ordre logique du journal. Un appareil hors ligne doit actualiser avant de constater le retrait.
 
+## Sauvegarde indépendante
+
+1. Dans **Sauvegarde chiffrée**, choisir une phrase de sauvegarde robuste et unique, différente du mot de passe du compte, puis exporter le fichier `.guuu`. Le ranger sur un support indépendant. Conserver la phrase séparément et garder une copie du client compatible. Sans cette phrase, l’archive est irrécupérable.
+2. Sur l’accueil, ouvrir **Vérifier une sauvegarde hors ligne**. La page doit être déjà chargée ou fournie par le client local. La vérification complète du fichier et de sa phrase fonctionne alors sans réseau et sans ouvrir de compte.
+3. Créer un compte de destination neuf sur un stockage compatible. Conserver sa clé de récupération. Ne rien écrire sur ce compte, même depuis un autre appareil. Dans **Sauvegarde chiffrée**, choisir le fichier puis **Vérifier et restaurer**. Le client authentifie toute l’archive, contrôle le plan et vérifie que le journal est vide avant son premier envoi. Il rechiffre les fichiers avec de nouvelles clés.
+4. Actualiser, rouvrir les fichiers puis contrôler leurs empreintes avant d’abandonner l’ancien stockage. Une réservation chiffrée conditionnelle `restore.claim` empêche une seconde restauration. Les opérations suivantes sont progressives et ne constituent pas une transaction. Une interruption après réservation laisse le compte réservé et éventuellement des données partielles. Garder l’archive et recommencer sur un autre compte neuf.
+
+`backup.js` exporte les dossiers, fichiers, dates, favoris, étiquettes, mesures média, préférences, listes, historique et positions. Les miniatures sont régénérées si possible. Les accès S3, profils, mots de passe et clés du compte restent exclus. Maximum 5 000 éléments, 256 Mio de contenu et 8 Mio de manifeste. Le plan de restauration doit tenir dans les 20 000 événements du journal. Les objets File déchiffrés sont gérés par le navigateur pendant le contrôle. Prévoir assez de mémoire et utiliser un appareil de confiance.
+
+`archive.js` encode GUUUARC1 avec une enveloppe GUK2 dédiée (Argon2id et AES-256-GCM), la taille du manifeste chiffré sur 32 bits petit-boutistes, puis le manifeste et les blocs de 4 Mio. Le manifeste authentifie l’en-tête. Les blocs authentifient l’empreinte du manifeste chiffré et leurs indices de fichier et de bloc. Le décodeur refuse les tailles incohérentes et les octets supplémentaires.
+
 ## Stockage et limites
 
 - `s3.js` signe les appels SigV4 directs. Sous `guuu-portable-v1/<hash>/`, le hash est le SHA-256 hexadécimal de l’origine HTTPS, un LF, puis l’identifiant UTF-8 normalisé NFC sans blancs périphériques, sensible à la casse. Un observateur peut deviner un identifiant. Les tailles, nombres et dates des objets restent visibles.
