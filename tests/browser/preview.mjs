@@ -38,13 +38,13 @@ try {
     await search.fill('exemple');
     assert.equal(await search.inputValue(), 'exemple');
     await search.clear();
-    for (const label of ['Dossiers', 'Vidéos', 'Fichiers', 'Tous']) {
+    for (const label of ['Dossiers', 'Vidéos uniquement', 'Fichiers', 'Tous']) {
       const filter = button(label);
       await filter.click();
       if (await filter.getAttribute('aria-pressed') !== null) {
         assert.equal(await filter.getAttribute('aria-pressed'), 'true');
       }
-      if (label === 'Vidéos') {
+      if (label === 'Vidéos uniquement') {
         const empty = page.getByText('Aucun résultat');
         await empty.waitFor();
         await button('Effacer les filtres').click();
@@ -66,6 +66,24 @@ try {
     await checkWidth();
     await button('Annuler').click();
     await dialog.waitFor({ state: 'hidden' });
+    const nav = page.locator('nav');
+    for (const name of ['Images', 'Musique', 'Vidéos', 'Documents']) {
+      const category = nav.getByRole('button', { name, exact: true });
+      await category.click();
+      await page.getByRole('heading', { name, exact: true, level: 1 }).waitFor();
+      await checkWidth();
+      await search.fill('exemple');
+      await page.getByText('Aucun résultat', { exact: true }).waitFor();
+      await button('Effacer les filtres').click();
+      assert.equal(await search.inputValue(), '');
+      await page.getByText('Cette catégorie est vide', { exact: true }).waitFor();
+      assert.equal(await category.getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('.list .row').count(), 0);
+      assert.equal(await page.locator('dialog[aria-labelledby="detail-title"][open]').count(), 0);
+    }
+    await nav.getByRole('button', { name: 'Mes fichiers', exact: true }).click();
+    await button('Importer').waitFor();
+    await checkEmptyActions(true);
     await button('S3').click();
     const emptyS3 = page.getByText('Aucune copie S3', {exact:true});
     await emptyS3.waitFor();
@@ -73,7 +91,7 @@ try {
     await search.fill('exemple');
     await page.getByText('Aucun résultat').waitFor();
     await search.clear();
-    await button('Vidéos').click();
+    await button('Vidéos uniquement').click();
     await button('Effacer les filtres').click();
     await emptyS3.waitFor();
     await checkEmptyActions(false);
