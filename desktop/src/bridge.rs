@@ -136,8 +136,8 @@ fn render_text(bytes: &[u8], page: u32) -> anyhow::Result<Vec<u8>> {
     let data = surface
         .data()
         .map_err(|_| anyhow::anyhow!("Image indisponible"))?;
-    for pixel in data.chunks_exact(4) {
-        let value = u32::from_ne_bytes([pixel[0], pixel[1], pixel[2], pixel[3]]);
+    for pixel in data.as_chunks::<4>().0 {
+        let value = u32::from_ne_bytes(*pixel);
         rgb.extend_from_slice(&value.to_be_bytes()[1..]);
     }
     let pixbuf = Pixbuf::from_mut_slice(rgb, Colorspace::Rgb, false, 8, WIDTH, HEIGHT, WIDTH * 3);
@@ -532,5 +532,14 @@ fn cast_loopback_range_and_origin() -> io::Result<()> {
     assert!(reply.ends_with("\r\n\r\nbc"));
     assert!(!reply.contains("Access-Control-Allow-Origin"));
     assert!(call("Origin: https://example.invalid\r\n")?.starts_with("HTTP/1.1 403"));
+    Ok(())
+}
+
+#[test]
+fn cast_renders_text_png() -> anyhow::Result<()> {
+    let png = render_text("Échantillon GUUU".as_bytes(), 1)?;
+    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+    let image = gtk::gdk_pixbuf::Pixbuf::from_read(std::io::Cursor::new(png))?;
+    assert_eq!((image.width(), image.height()), (1920, 1080));
     Ok(())
 }
