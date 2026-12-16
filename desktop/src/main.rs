@@ -1,4 +1,5 @@
 mod bridge;
+mod cast;
 mod cli;
 mod companion;
 mod destinations;
@@ -66,6 +67,7 @@ async fn lock(app: tauri::AppHandle) -> Reply<()> {
         let companion = app.state::<Companion>();
         let mut server = companion.lock().map_err(|_| FAILURE)?;
         *server = None;
+        cast::clear(&app.state::<cast::Casting>());
         let state = app.state::<Session>();
         let mut session = state.lock().map_err(|_| FAILURE)?;
         *session = None;
@@ -210,6 +212,7 @@ async fn disconnect_s3(app: tauri::AppHandle, id: String) -> Reply<()> {
         }
         *current = None;
         *server = None;
+        cast::clear(&app.state::<cast::Casting>());
         Ok(())
     })
     .await
@@ -506,8 +509,12 @@ fn main() {
     tauri::Builder::default()
         .manage(Session::default())
         .manage(Playback::default())
+        .manage(cast::Casting::default())
         .manage(Companion::default())
         .invoke_handler(tauri::generate_handler![
+            cast::cast_discover,
+            cast::cast_start,
+            cast::cast_control,
             start_companion,
             stop_companion,
             unlock,
@@ -532,6 +539,7 @@ fn main() {
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 settings::clear();
+                cast::clear(&window.state::<cast::Casting>());
                 if let Ok(mut current) = window.state::<Playback>().lock() {
                     *current = None;
                 }
