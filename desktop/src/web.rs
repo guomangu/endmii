@@ -17,6 +17,7 @@ const MAX_BODY: usize = 1 << 20;
 struct State {
     host: String,
     bearer: String,
+    relay: Option<crate::route::Relay>,
     expires: Instant,
     stopped: AtomicBool,
     sockets: Mutex<[Option<TcpStream>; WORKERS]>,
@@ -35,18 +36,34 @@ impl Web {
         &self.0.host
     }
     pub fn start(app: tauri::AppHandle) -> crate::Reply<(Web, String)> {
-        Self::listen(app).map_err(|_| crate::FAILURE.into())
+        Self::listen(app, false).map_err(|_| crate::FAILURE.into())
     }
-    fn listen(app: tauri::AppHandle) -> io::Result<(Web, String)> {
+    pub fn remote(&self) -> bool {
+        self.0.relay.is_some()
+    }
+
+    pub fn start_remote(app: tauri::AppHandle) -> crate::Reply<(Web, String)> {
+        Self::listen(app, true).map_err(|_| crate::FAILURE.into())
+    }
+
+    fn listen(app: tauri::AppHandle, remote: bool) -> io::Result<(Web, String)> {
         let listener = Arc::new(TcpListener::bind(("127.0.0.1", 0))?);
         listener.set_nonblocking(true)?;
         let host = listener.local_addr()?.to_string();
         let mut bytes = [0; 32];
         getrandom::fill(&mut bytes).map_err(|_| io::ErrorKind::Other)?;
         let token = hex::encode(bytes);
-        let url = format!("http://{host}/#{token}");
+        let (url, relay) = if remote {
+            (
+                format!("https://guuu.fr/#{token}"),
+                Some(crate::route::Relay::publish(listener.local_addr()?.port())?),
+            )
+        } else {
+            (format!("http://{host}/#{token}"), None)
+        };
         let web = Self(Arc::new(State {
             host,
+            relay,
             bearer: format!("Bearer {token}"),
             expires: Instant::now() + Duration::from_secs(3 * 3600),
             stopped: AtomicBool::new(false),
@@ -107,7 +124,12 @@ enum Route<'a> {
     Media,
     Api(&'a str, usize),
 }
-fn parse<'a>(raw: &'a [u8], host: &str, bearer: &str) -> Result<Route<'a>, u16> {
+fn parse<'a>(
+    raw: &'a [u8],
+    host: &str,
+    bearer: &str,
+    relay: Option<&str>,
+) -> Result<Route<'a>, u16> {
     let text = std::str::from_utf8(raw).map_err(|_| 400u16)?;
     let mut lines = text.strip_suffix("\r\n\r\n").ok_or(400u16)?.split("\r\n");
     let mut parts = lines.next().ok_or(400u16)?.split(' ');
@@ -135,6 +157,9 @@ fn parse<'a>(raw: &'a [u8], host: &str, bearer: &str) -> Result<Route<'a>, u16> 
         }
     }
     let get = |key: &str| headers.get(key).copied();
+    if get("x-guuu-relay") != relay {
+        return Err(403);
+    }
     let origin = format!("http://{host}");
     if get("host") != Some(host) || get("origin").is_some_and(|v| v != origin) {
         return Err(403);
@@ -220,6 +245,9 @@ impl State {
     }
     fn stop(&self) {
         self.stopped.store(true, Ordering::Release);
+        if let Some(relay) = &self.relay {
+            relay.remove();
+        }
         if let Ok(slots) = self.sockets.lock() {
             for socket in slots.iter().flatten() {
                 let _ = socket.shutdown(Shutdown::Both);
@@ -254,7 +282,12 @@ impl State {
             }
         };
         let raw = &buf[..end];
-        let route = match parse(raw, &self.host, &self.bearer) {
+        let route = match parse(
+            raw,
+            &self.host,
+            &self.bearer,
+            self.relay.as_ref().map(|r| r.secret.as_str()),
+        ) {
             Ok(route) => route,
             Err(status) => return deny(&mut client, status),
         };
@@ -331,7 +364,7 @@ mod tests {
             "POST /api/list HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\nAuthorization: {bearer}\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n"
         );
         assert!(matches!(
-            parse(raw.as_bytes(), host, bearer),
+            parse(raw.as_bytes(), host, bearer, None),
             Ok(Route::Api("list", 2))
         ));
         for (from, to) in [
@@ -346,7 +379,7 @@ mod tests {
             ("Length: 2", "Length: 2\r\nTransfer-Encoding: chunked"),
             ("/api/list", "/api/../list"),
         ] {
-            assert!(parse(raw.replace(from, to).as_bytes(), host, bearer).is_err());
+            assert!(parse(raw.replace(from, to).as_bytes(), host, bearer, None).is_err());
         }
         assert!(asset("/").is_some());
         assert!(asset("/../index.html").is_none());
@@ -358,7 +391,8 @@ mod tests {
                 parse(
                     format!("HEAD /media/{ticket} HTTP/1.1\r\nHost: local\r\n\r\n").as_bytes(),
                     "local",
-                    "Bearer secret"
+                    "Bearer secret",
+                    None
                 ),
                 Ok(Route::Media)
             )
@@ -366,5 +400,29 @@ mod tests {
         assert!(check(&"a".repeat(64)));
         assert!(!check(&"a".repeat(63)));
         assert!(!check(&"z".repeat(64)));
+    }
+
+    #[test]
+    fn relay_required_for_every_remote_route() {
+        for path in [
+            "/".to_owned(),
+            format!("/media/{}", "a".repeat(64)),
+            "/app.js".to_owned(),
+            "/api/list".to_owned(),
+        ] {
+            let request = if path.starts_with("/api/") {
+                format!(
+                    "POST {path} HTTP/1.1\r\nOrigin: http://local\r\nAuthorization: Bearer test\r\nContent-Type: application/json\r\nContent-Length: 2\r\n"
+                )
+            } else {
+                format!("GET {path} HTTP/1.1\r\n")
+            };
+            let raw = format!("{request}Host: local\r\n\r\n");
+            let marked = format!("{request}Host: local\r\nX-Guuu-Relay: private\r\n\r\n");
+            assert!(parse(raw.as_bytes(), "local", "Bearer test", Some("private")).is_err());
+            assert!(parse(marked.as_bytes(), "local", "Bearer test", None).is_err());
+            assert!(parse(marked.as_bytes(), "local", "Bearer test", Some("other")).is_err());
+            assert!(parse(marked.as_bytes(), "local", "Bearer test", Some("private")).is_ok());
+        }
     }
 }
