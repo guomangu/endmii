@@ -8,6 +8,8 @@ Le sélecteur GTK accepte des fichiers et des dossiers dans une même sélection
 
 **Pour consulter un fichier**, ouvrez **Images**, **Musique**, **Vidéos** ou **Documents**, recherchez son nom puis sélectionnez-le. La mention **S3** ou **Local** indique la source. Une copie S3 nécessite une connexion, même depuis **Mes fichiers**. Les pages PDF se parcourent avec **Précédente** et **Suivante**. Les aperçus Office et OpenDocument affichent uniquement le texte extrait, sans mise en forme. Les catégories incluent aussi des fichiers sans aperçu intégré, notamment HEIC, TIFF, AVI, MOV, MKV et WMA. Consultez les [formats et limites](desktop/src/README.md#aperçus-et-lecture).
 
+**Pour diffuser sur un récepteur du réseau local**, ouvrez **Diffuser** sur le bureau déverrouillé. Choisissez un fichier, puis une page pour un document. Lancez la recherche et vérifiez le récepteur avant d’autoriser la transmission **en clair**. Utilisez un réseau de confiance. Voir les [prérequis et limites](desktop/README.md#diffusion-locale).
+
 **Gardez une sauvegarde indépendante.** Un bucket seul ne permet pas de retrouver vos fichiers. L’index local contient les références et les empreintes des copies. Le bureau permet aussi de [partager des textes et des fichiers](#partager-des-textes-et-des-fichiers) dans un espace S3 distinct de la bibliothèque de fichiers. Réservez ce prototype aux données de test jusqu’à l’audit indépendant.
 
 **Pour consulter les copies S3 dans un navigateur**, activez le [compagnon local](desktop/README.md#compagnon-navigateur) dans le bureau déverrouillé. Le lien donne accès en lecture seule pendant dix minutes. Le [site de téléchargement et sa procédure de signature](web/README.md) sont indépendants du compagnon.

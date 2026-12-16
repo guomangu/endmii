@@ -85,3 +85,17 @@ Un contributeur peut soumettre un texte et communiquer le code de dépôt au pro
 Choisir un fichier déjà importé dans le profil et l’espace de destination. Pour un fichier déjà copié, la source est la copie S3. Transmettre le code de dépôt au propriétaire pour acceptation. Un dépôt crée une copie distincte pour l’espace. Prévoir la lecture de la source et le transfert vers la destination.
 
 Les [pièces jointes](src/README.md#pièces-jointes-partagées) acceptent les formats audio et vidéo du lecteur jusqu’à 50 Gio, les images prises en charge et les PDF jusqu’à 16 Mio, les fichiers TXT, MD, JSON, CSV et LOG UTF-8 jusqu’à 2 Mio. Ces plafonds ne garantissent pas la lecture de tous les codecs ni le débit du fournisseur. Les documents Office restent réservés aux aperçus individuels.
+
+## Diffusion locale
+
+Fonction facultative du bureau. Installer dans un environnement Python de confiance les versions vérifiées dans [DECISION.md](../DECISION.md). Définir `GUUU_CAST_PYTHON` avec le chemin absolu de son exécutable avant de lancer le bureau.
+
+```sh
+python3 -m venv "$HOME/.local/share/guuu-cast"
+export GUUU_CAST_PYTHON="$HOME/.local/share/guuu-cast/bin/python"
+"$GUUU_CAST_PYTHON" -m pip install PyChromecast==14.1.1 async-upnp-client==0.49.2 pyatv==0.18.0
+```
+
+Ouvrir **Diffuser**, puis **Rechercher sur le réseau local**. Les résultats restent valides trois minutes. Choisir un récepteur identifié sans ambiguïté et un contenu du coffre. Une copie S3 est lue à distance. Les images et médias sont servis dans leur format original. Pour PDF, texte et extraction Office, seule la page demandée est rendue en PNG. Le contenu déchiffré circule en HTTP sur le réseau privé. Le filtrage IP et le jeton ne protègent pas contre l’écoute du trafic. Ne pas utiliser sur un réseau partagé non fiable.
+
+Fermer le dialogue laisse la diffusion active. Rouvrir **Diffusion active** pour régler le volume, avancer, suspendre ou arrêter. Le pont se coupe au bout de 30 minutes, au verrouillage ou à la déconnexion S3. Un récepteur peut conserver ce qu’il a déjà reçu. Les commandes et codecs disponibles varient selon le modèle. Cibles prévues : Google Cast, DLNA MediaRenderer et anciens récepteurs AirPlay HTTP sans appairage. Le volume AirPlay est indisponible. Les appareils qui exigent un appairage, un transcodage ou des autorisations supplémentaires peuvent refuser la lecture.
