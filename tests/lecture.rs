@@ -47,6 +47,7 @@ fn t10_cli_checks_100_ranges() {
 
 #[test]
 fn age_chunk_boundaries_and_eof() -> anyhow::Result<()> {
+    #[expect(deprecated, reason = "Interop X25519 sur données de test jetables")]
     let id = age::x25519::Identity::generate();
     for size in [65535, 65536, 65537, 131072] {
         let mut bytes = Vec::new();
