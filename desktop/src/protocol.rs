@@ -62,7 +62,9 @@ pub fn headers<'a>(raw: &'a [u8], host: &str, origin: &str) -> Result<Headers<'a
     for line in lines {
         let (key, value) = line.split_once(':').ok_or(400u16)?;
         if key.is_empty()
-            || !key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+            || !key
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'.'))
             || value.bytes().any(|c| c.is_ascii_control() && c != b'\t')
         {
             return Err(400);

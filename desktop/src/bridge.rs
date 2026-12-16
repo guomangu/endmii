@@ -347,6 +347,7 @@ impl Stream {
             }
         }
         self.active()?;
+        let cast_headers;
         let (headers, parsed) = if self.receiver.is_some() {
             let parsed = protocol::headers(&raw[..n], &self.host, &format!("http://{}", self.host))
                 .and_then(|req| {
@@ -355,10 +356,15 @@ impl Stream {
                     }
                     req.select(self.total)
                 });
-            (
-                "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nAccept-Ranges: bytes\r\n",
-                parsed,
-            )
+            let mode = if self.mime.starts_with("image/") {
+                "Interactive"
+            } else {
+                "Streaming"
+            };
+            cast_headers = format!(
+                "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nAccept-Ranges: bytes\r\ncontentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0\r\ntransferMode.dlna.org: {mode}\r\n"
+            );
+            (cast_headers.as_str(), parsed)
         } else {
             (
                 HEADERS,
@@ -515,23 +521,32 @@ fn cast_loopback_range_and_origin() -> io::Result<()> {
         Some(Ipv4Addr::LOCALHOST),
     )?;
     let host = &bridge.video.host;
-    let call = |extra: &str| -> io::Result<String> {
+    let call = |method: &str, extra: &str| -> io::Result<String> {
         let mut client = TcpStream::connect(host)?;
         client.set_read_timeout(Some(Duration::from_secs(5)))?;
         write!(
             client,
-            "GET {} HTTP/1.1\r\nHost: {host}\r\nRange: bytes=1-\r\n{extra}\r\n",
+            "{method} {} HTTP/1.1\r\nHost: {host}\r\nRange: bytes=1-\r\n{extra}\r\n",
             bridge.video.path
         )?;
         let mut response = String::new();
         client.read_to_string(&mut response)?;
         Ok(response)
     };
-    let reply = call("")?;
+    let head = call(
+        "HEAD",
+        "getcontentFeatures.dlna.org: 1\r\ntransferMode.dlna.org: Interactive\r\n",
+    )?;
+    assert!(head.starts_with("HTTP/1.1 200"));
+    assert!(head.contains("Accept-Ranges: bytes\r\n"));
+    assert!(head.contains("contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0\r\n"));
+    assert!(head.contains("transferMode.dlna.org: Interactive\r\n"));
+    assert!(head.ends_with("\r\n\r\n"));
+    let reply = call("GET", "")?;
     assert!(reply.starts_with("HTTP/1.1 206"));
     assert!(reply.ends_with("\r\n\r\nbc"));
     assert!(!reply.contains("Access-Control-Allow-Origin"));
-    assert!(call("Origin: https://example.invalid\r\n")?.starts_with("HTTP/1.1 403"));
+    assert!(call("GET", "Origin: https://example.invalid\r\n")?.starts_with("HTTP/1.1 403"));
     Ok(())
 }
 
