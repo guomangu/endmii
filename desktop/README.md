@@ -12,7 +12,11 @@ Après déverrouillage, activer le [compagnon](../web/companion/README.md) et ou
 
 ## Destinations S3
 
-Configurer une seule variable avant le démarrage. `GUUU_S3_CONFIG` contient un chemin absolu. Pour plusieurs fichiers privés, `GUUU_S3_CONFIGS` utilise le séparateur de la plateforme via `std::env::split_paths`, par exemple `/chemin/a.conf:/chemin/b.conf` sous Linux. Chaque chemin doit être absolu et distinct. Les noms de buckets et les libellés doivent être uniques, les libellés étant comparés sans tenir compte de la casse.
+Dans **Réglages**, après déverrouillage, choisir **Connecter S3**. Indiquer un alias public facultatif, un hôte sans schéma, la région, le bucket et les deux clés masquées. Vérifier l’hôte avant validation. **Depuis un fichier** accepte les mêmes champs que la configuration du lanceur dans un fichier local privé (0600 ou 0400). Le test HEAD exige une autorisation de lecture du bucket. Il ne garantit pas les droits de transfert.
+
+Les clés temporaires restent dans le processus natif jusqu’à déconnexion ou verrouillage. Le poste conserve le thème et l’identifiant opaque de la destination choisie. Une déconnexion interrompt aussi la lecture et le compagnon. Les objets et reçus restent inchangés. Pour les destinations du lanceur, modifier sa configuration et relancer l’application.
+
+Pour charger les destinations au démarrage, configurer une seule variable. `GUUU_S3_CONFIG` contient un chemin absolu. Pour plusieurs fichiers privés, `GUUU_S3_CONFIGS` utilise le séparateur de la plateforme via `std::env::split_paths`, par exemple `/chemin/a.conf:/chemin/b.conf` sous Linux. Chaque chemin doit être absolu et distinct. Les noms de buckets et les libellés doivent être uniques, les libellés étant comparés sans tenir compte de la casse.
 
 Le champ facultatif `S3_LABEL` est visible dans l’interface. Utiliser un nom public de 1 à 40 caractères, dont au moins une lettre ou un chiffre. Espaces intérieurs, tirets et traits de soulignement sont acceptés. Sans libellé, la numérotation « Destination 1 », « Destination 2 » suit l’ordre des fichiers.
 

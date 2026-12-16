@@ -75,7 +75,7 @@ Après synchronisation ou mutation, le bureau remplace l’index et synchronise 
 
 ## Compagnon de lecture
 
-`companion.rs` sert les trois ressources intégrées de `web/companion` sur un port éphémère de la boucle locale. `start_companion` remplace toute session précédente. Le secret dans le fragment autorise la liste des fichiers copiés et les aperçus S3 pendant dix minutes. Le ticket de lecture désigne un seul média et remplace le précédent. Le lecteur partage avec le pont natif le contrôle des plages et les lectures S3 vérifiées. Aucune route d’écriture, aucun chemin local et aucun identifiant fournisseur ne sont exposés.
+`companion.rs` sert les trois ressources intégrées de `web/companion` sur un port éphémère de la boucle locale. `start_companion` remplace toute session précédente. Le secret dans le fragment autorise la liste des fichiers copiés et les aperçus S3 pendant dix minutes. Le ticket de lecture désigne un seul média et remplace le précédent. Le lecteur partage avec le pont natif le contrôle des plages et les lectures S3 vérifiées. La seule écriture autorisée concerne le [thème du compagnon](../../web/companion/README.md). Aucun chemin local ni identifiant fournisseur n’est exposé.
 
 Le verrouillage, la fermeture ou `stop_companion` interrompent le service. Les octets déjà transmis au navigateur ne peuvent pas être repris. Garder l’adresse privée. Tester les refus et l’arrêt via `cargo test --locked companion_`.
 

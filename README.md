@@ -2,7 +2,7 @@
 
 GUUU est un prototype Linux de coffre chiffré. Il importe des fichiers et des dossiers, regroupe les contenus par catégorie et permet de les consulter ou de les exporter. Les clés restent dans le trousseau du poste.
 
-**Avant d’importer**, déverrouillez le coffre et vérifiez la destination affichée dans **Mes fichiers**. Avec S3 configuré, la première destination est présélectionnée. Vous pouvez la changer avant de cliquer sur **Importer**. **Valider la sélection déclenche l’envoi chiffré de chaque fichier, sous-dossiers compris, sans autre confirmation.** Sans configuration S3, l’import reste local. Les originaux sont conservés.
+**Avant d’importer**, déverrouillez le coffre et vérifiez la destination affichée dans **Mes fichiers**. Au premier lancement avec S3 configuré, la première destination est présélectionnée. Les imports suivants utilisent votre choix mémorisé. Vous pouvez la changer avant de cliquer sur **Importer**. **Valider la sélection déclenche l’envoi chiffré de chaque fichier, sous-dossiers compris, sans autre confirmation.** Sans configuration S3, l’import reste local. Les originaux sont conservés.
 
 Le sélecteur GTK accepte des fichiers et des dossiers dans une même sélection. Double-cliquez sur un dossier pour le parcourir. Utilisez Ctrl ou Maj avec le clic pour sélectionner plusieurs éléments. Pour importer tout le contenu visible d’un dossier, faites Ctrl+L, saisissez son chemin, appuyez sur Entrée puis sur Ctrl+A et Entrée. Les entrées cachées rencontrées dans les sous-dossiers sont exclues et comptées dans les échecs. Consultez le bilan après l’import. Si un dossier dépasse les [limites de parcours](desktop/src/README.md#import-mixte), vérifiez les fichiers déjà importés avant de sélectionner les éléments manquants par lots plus petits.
 
@@ -26,7 +26,11 @@ Le [client Vue](ui/README.md) fournit les ressources du [binaire Tauri autonome]
 
 ### Copier depuis le bureau vers S3
 
-Avant de lancer le client, définir soit `GUUU_S3_CONFIG` pour un fichier privé, soit `GUUU_S3_CONFIGS` pour plusieurs chemins absolus séparés par `:` sous Linux. Ces variables sont exclusives. Sans elles, le mode local reste disponible. Chaque fichier suit la [configuration S3](#vérifier-les-lectures-sur-un-bucket-s3-dédié) et peut inclure un libellé public `S3_LABEL`. À défaut, le client affiche « Destination 1 », « Destination 2 », etc. Une seule copie par fichier est prise en charge. Voir les [règles de configuration](desktop/README.md#destinations-s3).
+Ouvrez **Réglages** pour choisir **Clair** ou **Sombre**. Le [compagnon](web/companion/README.md) dispose de son propre choix de thème.
+
+Après déverrouillage, utilisez **Connecter S3** pour saisir les clés dans la fenêtre native ou **Depuis un fichier** pour choisir une configuration privée. Le bureau vérifie l’accès au bucket en lecture. La nouvelle connexion devient la destination des imports. **Déconnecter** ou verrouiller le coffre retire les connexions temporaires concernées sans supprimer les objets ni leurs reçus. Si la destination mémorisée est absente, reconnectez-la ou choisissez explicitement une autre destination. Sans connexion, choisissez **Import local uniquement**.
+
+Pour disposer de destinations à chaque lancement, définir soit `GUUU_S3_CONFIG` pour un fichier privé, soit `GUUU_S3_CONFIGS` pour plusieurs chemins absolus séparés par `:` sous Linux. Ces variables sont exclusives. Sans elles, le mode local reste disponible. Chaque fichier suit la [configuration S3](#vérifier-les-lectures-sur-un-bucket-s3-dédié) et peut inclure un libellé public `S3_LABEL`. À défaut, le client affiche « Destination 1 », « Destination 2 », etc. Une seule copie par fichier est prise en charge. Voir les [règles de configuration](desktop/README.md#destinations-s3).
 
 - Pour un nouvel import, vérifiez le libellé sous **Envoi S3 immédiat**. Si la configuration est invalide, corrigez-la et actualisez avant d’importer.
 - En cas d’envoi en attente, **Réessayer** cible uniquement la destination d’origine. Si elle manque, rétablissez sa configuration et actualisez.
