@@ -185,6 +185,10 @@ def main(driver, native, binary, tool):
             phase = f"lecteurs session {run}"
             readers.check(js, click, wait)
             print(f"Session {run} · lecteurs validés", flush=True)
+            if run == 1 and os.getenv("GUUU_TEST_GATEWAY") == "1":
+                phase = "relais local"
+                import gateway
+                gateway.check(js, click, wait, source)
         if run == 1:
             phase = "déplacement du corpus"
             source.rename(home / "originaux-deplaces")
@@ -196,5 +200,5 @@ if __name__ == "__main__":
     except Exception as error:
         lines = ", ".join(f"{Path(frame.filename).name}:{frame.lineno}"
                           for frame in traceback.extract_tb(error.__traceback__)
-                          if Path(frame.filename).name in {"readers.py", "qualify.py"})
+                          if Path(frame.filename).name in {"readers.py", "qualify.py", "gateway.py"})
         sys.exit(f"Échec pendant {phase} ({type(error).__name__}, {lines})")
