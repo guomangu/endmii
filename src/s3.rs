@@ -15,6 +15,12 @@ use std::{
     time::Duration,
 };
 
+#[path = "multipart.rs"]
+mod multipart;
+#[cfg(test)]
+#[path = "multipart_tests.rs"]
+mod multipart_tests;
+
 const TTL: Duration = Duration::from_secs(60);
 
 pub struct Object {
@@ -59,6 +65,18 @@ impl Object {
         let key = format!("guuu-tests/{}/payload.age", hex::encode(nonce));
         let len = file.metadata()?.len();
         file.rewind()?;
+        if len > 16 * 1024 * 1024 {
+            let mut object = Self {
+                agent,
+                bucket,
+                credentials,
+                key,
+                etag: String::new(),
+                len,
+            };
+            object.etag = multipart::upload(&object, file)?;
+            return Ok(object);
+        }
         let mut action = bucket.put_object(Some(&credentials), &key);
         action.headers_mut().insert("if-none-match", "*");
         let response = agent
