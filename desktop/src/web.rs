@@ -17,7 +17,6 @@ const MAX_BODY: usize = 1 << 20;
 struct State {
     host: String,
     bearer: String,
-    relay: Option<crate::route::Relay>,
     expires: Instant,
     stopped: AtomicBool,
     sockets: Mutex<[Option<TcpStream>; WORKERS]>,
@@ -36,34 +35,18 @@ impl Web {
         &self.0.host
     }
     pub fn start(app: tauri::AppHandle) -> crate::Reply<(Web, String)> {
-        Self::listen(app, false).map_err(|_| crate::FAILURE.into())
+        Self::listen(app).map_err(|_| crate::FAILURE.into())
     }
-    pub fn remote(&self) -> bool {
-        self.0.relay.is_some()
-    }
-
-    pub fn start_remote(app: tauri::AppHandle) -> crate::Reply<(Web, String)> {
-        Self::listen(app, true).map_err(|_| crate::FAILURE.into())
-    }
-
-    fn listen(app: tauri::AppHandle, remote: bool) -> io::Result<(Web, String)> {
+    fn listen(app: tauri::AppHandle) -> io::Result<(Web, String)> {
         let listener = Arc::new(TcpListener::bind(("127.0.0.1", 0))?);
         listener.set_nonblocking(true)?;
         let host = listener.local_addr()?.to_string();
         let mut bytes = [0; 32];
         getrandom::fill(&mut bytes).map_err(|_| io::ErrorKind::Other)?;
         let token = hex::encode(bytes);
-        let (url, relay) = if remote {
-            (
-                format!("https://guuu.fr/#{token}"),
-                Some(crate::route::Relay::publish(listener.local_addr()?.port())?),
-            )
-        } else {
-            (format!("http://{host}/#{token}"), None)
-        };
+        let url = format!("http://{host}/#{token}");
         let web = Self(Arc::new(State {
             host,
-            relay,
             bearer: format!("Bearer {token}"),
             expires: Instant::now() + Duration::from_secs(3 * 3600),
             stopped: AtomicBool::new(false),
@@ -245,9 +228,6 @@ impl State {
     }
     fn stop(&self) {
         self.stopped.store(true, Ordering::Release);
-        if let Some(relay) = &self.relay {
-            relay.remove();
-        }
         if let Ok(slots) = self.sockets.lock() {
             for socket in slots.iter().flatten() {
                 let _ = socket.shutdown(Shutdown::Both);
@@ -286,7 +266,7 @@ impl State {
             raw,
             &self.host,
             &self.bearer,
-            self.relay.as_ref().map(|r| r.secret.as_str()),
+            None,
         ) {
             Ok(route) => route,
             Err(status) => return deny(&mut client, status),
@@ -298,7 +278,7 @@ impl State {
             return deny(&mut client, 400);
         }
         match route {
-            Route::Asset(path, _) if self.relay.is_none() && path.starts_with("/portable/") => {
+            Route::Asset(path, _) if path.starts_with("/portable/") => {
                 client.write_all(&crate::portable_server::response(raw, &self.host))
             }
             Route::Asset(path, head) => match asset(path) {
@@ -327,9 +307,6 @@ impl State {
                     return deny(&mut client, 400);
                 };
                 if !self.active() {
-                    return deny(&mut client, 403);
-                }
-                if self.relay.is_some() && command.starts_with("portable_") {
                     return deny(&mut client, 403);
                 }
                 if matches!(command, "ping" | "end") {

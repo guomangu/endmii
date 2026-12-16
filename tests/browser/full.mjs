@@ -140,11 +140,6 @@ try {
   await reopened.getByText(/Session web terminée/).waitFor();
   await until(() => execute("return !!document.querySelector('#web-start:disabled')"));
   await reopened.close();
-  if (process.env.GUUU_TEST_GATEWAY === '1') {
-    phase = 'passerelle HTTPS locale';
-    const {checkGateway} = await import('./gateway.mjs');
-    await checkGateway({click, execute, until, progress: value => { phase = value; }});
-  }
   phase = 'activation du compagnon mobile';
   await click('#companion-start');
   const companion = await until(() => execute("return document.querySelector('#companion-url')?.value || ''"));

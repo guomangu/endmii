@@ -2,12 +2,8 @@ package app.guuu.android;
 
 import android.app.Activity;
 import android.content.res.Configuration;
-import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -15,24 +11,16 @@ import android.view.WindowManager;
 import android.webkit.WebView;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.TextView;
-import java.io.IOException;
-import java.io.OutputStream;
-import java.net.URL;
-import javax.net.ssl.HttpsURLConnection;
 
-/** Client de session distante. Le bureau garde l’autorité sur le coffre. */
+/** Client autonome. */
 public final class MainActivity extends Activity {
-    private final Handler timer = new Handler(Looper.getMainLooper());
     private LinearLayout root;
-    private SecureClient client;
-    private String bearer;
-    private int generation;
+
     private boolean dark;
     private Portable portable;
 
     void openPortable() {
-        if (portable != null || client != null) return;
+        if (portable != null) return;
         root.removeAllViews();
         Button exit = new Button(this);
         exit.setText("Fermer mes coffres");
@@ -48,7 +36,7 @@ public final class MainActivity extends Activity {
         root.removeAllViews();
         portable.close();
         portable = null;
-        if (!isFinishing() && !isDestroyed()) login("");
+        finish();
     }
 
     @Override protected void onActivityResult(int request, int code, android.content.Intent data) {
@@ -101,108 +89,8 @@ public final class MainActivity extends Activity {
                 controller.setSystemBarsAppearance(dark ? 0 : appearance, appearance);
             });
         }
-        login("");
+        openPortable();
     }
 
-    private void login(String message) {
-        root.removeAllViews();
-        root.addView(new Login(this, this::connect, message).view(), -1, -1);
-    }
-
-    private void connect(String token) {
-        if (client != null || token == null || !token.matches("[a-f0-9]{64}")) return;
-        int ticket = ++generation;
-        bearer = token;
-        root.removeAllViews();
-        LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        TextView state = new TextView(this);
-        state.setTextColor(dark ? Color.WHITE : 0xff231c47);
-        state.setText("   Connexion…");
-        bar.addView(state, new LinearLayout.LayoutParams(0, -2, 1));
-        Button exit = new Button(this);
-        exit.setText("Révoquer");
-        exit.setAllCaps(false);
-        exit.setOnClickListener(v -> disconnect());
-        bar.addView(exit);
-        root.addView(bar, -1, -2);
-        try {
-            client = new SecureClient(this, token,
-                () -> {
-                    if (ticket == generation) clear("Session indisponible ou terminée. Vérifiez le bureau Linux.");
-                },
-                () -> {
-                    if (ticket == generation) state.setText("   GUUU · guuu.fr");
-                });
-            root.addView(client.view(), new LinearLayout.LayoutParams(-1, 0, 1));
-            client.start();
-            timer.postDelayed(() -> {
-                if (ticket == generation) disconnect();
-            }, 3 * 60 * 60 * 1000L);
-        } catch (RuntimeException unavailable) {
-            clear("Connexion impossible. Vérifiez Android System WebView et le bureau Linux.");
-        }
-    }
-
-    private void clear(String message) {
-        generation++;
-        bearer = null;
-        timer.removeCallbacksAndMessages(null);
-        SecureClient old = client;
-        client = null;
-        root.removeAllViews();
-        if (old != null) old.destroy();
-        if (!isFinishing() && !isDestroyed()) login(message);
-    }
-
-    private void disconnect() {
-        String token = bearer;
-        if (token == null) return;
-        clear("Vue fermée. Confirmation de la révocation en cours…");
-        int ticket = generation;
-        new Thread(() -> {
-            boolean confirmed = revoke(token);
-            runOnUiThread(() -> {
-                if (generation == ticket && !isFinishing() && !isDestroyed()) {
-                    login(confirmed ? "Session révoquée." : "Révocation non confirmée. Arrêtez l’accès distant sur le poste Linux.");
-                }
-            });
-        }, "guuu-end").start();
-    }
-
-    private static boolean revoke(String token) {
-        HttpsURLConnection http = null;
-        try {
-            http = (HttpsURLConnection) new URL("https://guuu.fr/api/end").openConnection();
-            http.setInstanceFollowRedirects(false);
-            http.setUseCaches(false);
-            http.setConnectTimeout(5000);
-            http.setReadTimeout(5000);
-            http.setRequestMethod("POST");
-            http.setRequestProperty("Origin", "https://guuu.fr");
-            http.setRequestProperty("Authorization", "Bearer " + token);
-            http.setRequestProperty("Content-Type", "application/json");
-            http.setDoOutput(true);
-            http.setFixedLengthStreamingMode(2);
-            try (OutputStream body = http.getOutputStream()) {
-                body.write(new byte[]{123, 125});
-            }
-            return http.getResponseCode() == 200;
-        } catch (IOException | RuntimeException unavailable) {
-            return false;
-        } finally {
-            if (http != null) http.disconnect();
-        }
-    }
-
-    @Override protected void onStop() {
-        disconnect();
-        super.onStop();
-    }
-
-    @Override public void onBackPressed() {
-        if (portable != null) closePortable();
-        else if (bearer != null) disconnect();
-        else super.onBackPressed();
-    }
+    @Override public void onBackPressed() { closePortable(); }
 }

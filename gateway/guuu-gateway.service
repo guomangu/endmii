@@ -1,5 +1,5 @@
 [Unit]
-Description=GUUU private HTTPS gateway for guuu.fr
+Description=GUUU static client for guuu.fr
 After=network.target
 
 [Service]
