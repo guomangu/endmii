@@ -36,3 +36,13 @@ Si la création est interrompue après envoi, tenter d’abord Se connecter avec
 À chaque activation, l’événement document `portable-active` fournit la session en mémoire dans detail. Seul un module de confiance peut employer cette capacité. Le bouton `#migrate` est masqué par défaut. `session.mkdir(parent,name)` renvoie un identifiant. `session.upload(parent,files,onProgress)` accepte des fichiers avec name, type, size et slice(start,end).arrayBuffer(). La racine vaut une chaîne vide. Vérifier session.locked et conserver la session initiale pendant chaque opération. Les anciennes données restent lisibles. Mettre à jour les clients avant d’utiliser les nouveaux événements du journal.
 
 Voir [les contrôles hors fournisseur](tests/README.md).
+
+## Connexion simplifiée et copie Linux
+
+`accounts.js` normalise l’URL et l’identifiant. Sur demande explicite, Argon2id dérive deux valeurs indépendantes de 32 octets à partir du mot de passe et du contexte du compte. L’une permet de trouver et de supprimer la fiche, l’autre chiffre les clés du fournisseur et la région par AES-GCM. La fiche est facultative et indépendante du compte S3. Pour la retirer, renseigner les trois champs simplifiés, ouvrir **Gérer mes accès enregistrés** et choisir **Supprimer la fiche chiffrée**. La suppression ne révoque pas les clés chez le fournisseur. En cas de perte du mot de passe, il faut la clé de récupération et les accès S3 directs.
+
+Utiliser un mot de passe long, unique et aléatoire. Le répertoire et tout détenteur du fichier account.key peuvent tenter des vérifications hors ligne. Une version modifiée du site ou une extension malveillante pourrait compromettre le secret saisi. Le client intégré évite de télécharger le code depuis guuu.fr. Le mode simplifié dépend du service et de sa disponibilité. Il ne distribue pas de jetons temporaires. Une clé S3 avec des droits étendus garde tous ses droits, même si l’interface limite les opérations à un préfixe.
+
+`migrate.js` ne s’active que via le lien de copie sur la boucle locale. Il lit l’ancien index, crée un dossier daté et copie les fichiers par blocs de 4 Mio. Le serveur historique authentifie la source et le client rechiffre chaque bloc avec la nouvelle clé. Les métadonnées historiques sont conservées dans un fichier JSON chiffré du nouveau dossier. Les autorisations de partage et l’identité de l’ancien coffre ne sont pas transférées. Un nouvel essai peut créer des doublons.
+
+Le fichier argon2.js reprend la distribution UMD argon2 de hash-wasm 4.13.0 avec licence MIT jointe. Pour le renouveler, contrôler la provenance et la licence du paquet, vérifier la compatibilité des paramètres et relancer les tests de déchiffrement avant de republier les clients.

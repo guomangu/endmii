@@ -46,3 +46,5 @@ GUUU_TEST_GATEWAY=1 bash tests/browser/full.sh
 ```
 
 Les deux derniers parcours nécessitent un bureau reconstruit après Vue et les prérequis des [tests natifs](../tests/native/README.md) et [Chromium](../tests/browser/README.md). Ils utilisent des ports éphémères, un trousseau jetable et des données synthétiques. Le certificat, le DNS et les règles réelles du proxy de production restent à qualifier sur le poste cible.
+
+Tester depuis la racine avec `python3 -B gateway/test_gateway.py`. Les contrôles utilisent une base éphémère, vérifient les origines, le filtrage WireGuard et l’absence de capacités en clair dans SQLite. Ils ne contactent ni le bucket ni le site public.

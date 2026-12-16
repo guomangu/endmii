@@ -12,3 +12,12 @@ La détection MediaSource est vérifiée avec les codecs WebM VP8 et Opus explic
 Les tests Node vérifient aussi les pistes SRT et WebVTT voisines, le retrait des balises, le rejet des directives et les plafonds de taille UTF-8, de lignes et de répliques. Ils contrôlent les durées et dimensions à la création et à la mise à jour des fichiers, le refus sur dossier et la résolution des écritures concurrentes.
 
 Avec le même serveur local et FFmpeg incluant libvpx, lancer `node portable/tests/media.mjs`. Un clip WebM temporaire de trois secondes est généré sous ce dossier puis effacé. Chromium en mesure la durée et les dimensions, rejette une liste déguisée et vérifie à une seconde le texte français, le passage à l’anglais et la désactivation. Le test appelle les composants du lecteur sur un véritable élément vidéo sans ouvrir de compte.
+
+## Qualification IDrive du 16 décembre 2026
+
+Utiliser des identifiants de qualification aléatoires dans un bucket de test. Vérifier que les préfixes sont absents au départ. Ne jamais journaliser les clés, les URL de session ou les adresses de lecture. Après l’essai, nettoyer exclusivement les objets produits et vérifier que les préfixes sont vides.
+
+- Sur un bucket physique IDrive, deux comptes simultanés ont présenté des bibliothèques distinctes. Un profil Chromium vierge a ouvert la fiche chiffrée via une passerelle isolée. Aucun accès S3 ni mot de passe en clair dans SQLite. Vidéo distante et sélection SRT/VTT confirmées après récupération.
+- Deux sessions simultanées du même espace ont conservé deux imports, un favori, une miniature, une liste, l’historique et le thème après actualisation. Un verrouillage pendant un envoi a interrompu la publication.
+- Le serveur local Linux a permis la copie de quatre fichiers, récupérés depuis un autre profil. Le lanceur Windows x64 sous Wine a servi son interface à Chromium pour créer deux comptes et relire une vidéo sur IDrive.
+- Les contrôles ne qualifient ni un second fournisseur, ni des permissions physiques indépendantes, ni la résistance à la suppression ou à la restauration d’un ancien état par le fournisseur.
