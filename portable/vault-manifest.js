@@ -17,7 +17,7 @@ function fields(object,names) {
 function contents(manifest,large) {
   fields(manifest,['entries','preferences','playlists','history'])
   const {entries,preferences,playlists,history}=manifest
-  check(Array.isArray(entries) && entries.length<=(large?20000:5000),large?'La sauvegarde accepte 20 000 éléments au maximum.':'La sauvegarde accepte 5 000 éléments au maximum.')
+  check(Array.isArray(entries) && entries.length<=(large?100000:5000),large?'La sauvegarde accepte 100 000 éléments au maximum.':'La sauvegarde accepte 5 000 éléments au maximum.')
   fields(preferences,['theme','audio','subtitle'])
   check(['','light','dark'].includes(preferences.theme) && text(preferences.audio,64) && text(preferences.subtitle,64))
   const files=new Set(), folders=new Map([['',0]])
@@ -39,7 +39,8 @@ function contents(manifest,large) {
       check(media===undefined || validMedia(media))
       files.add(id)
       total+=size
-      check(large?size<=50*1024**3:total<=256*1024**2,large?'Fichier de plus de 50 Gio.':'La sauvegarde accepte 256 Mio de fichiers au maximum.')
+      check(Number.isSafeInteger(total))
+      check(large?size<=2*1024**4:total<=256*1024**2,large?'Fichier de plus de 2 Tio.':'La sauvegarde accepte 256 Mio de fichiers au maximum.')
     }
   }
   check(Array.isArray(playlists) && Array.isArray(history) && history.length<=files.size)
@@ -65,7 +66,7 @@ export function validateVault(manifest) {
   fields(manifest,['entries','preferences','playlists','history','profiles'])
   const {profiles,...index}=manifest
   contents(index,true)
-  check(Array.isArray(profiles) && profiles.length<=20000)
+  check(Array.isArray(profiles) && profiles.length<=100000)
   const ids=new Set()
   for (const item of profiles) {
     fields(item,['id','label','url','username','region'])
@@ -80,5 +81,5 @@ export function validateVault(manifest) {
   for (const item of index.entries)
     count+=1+Number(!!item.tags.length)+Number(item.favorite)+Number(!!item.resume||dated.has(item.id))
   for (const list of index.playlists) count+=list.ids.length
-  check(count>0 && count<=20000,'La restauration doit produire entre 1 et 20 000 événements.')
+  check(count>0 && count<=100000,'La restauration doit produire entre 1 et 100 000 événements.')
 }

@@ -4,7 +4,7 @@ import {thumbnailBytes,MAX_THUMB} from './thumbs.js'
 import {normalize,S3} from './s3.js'
 import {createKeys,unlockKeys,seal,unseal,sha256,randomId} from './crypto.js'
 
-const PART = 4 * 1024 ** 2, MAX_FILE = 50 * 1024 ** 3, MAX_EVENTS = 20000, MAX_READ = 100000
+const PART = 4 * 1024 ** 2, MAX_FILE = 2 * 1024 ** 4, MAX_EVENTS = 100000, MAX_READ = 100000
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const decode = bytes => JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
 const validId = id => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id)
@@ -187,6 +187,7 @@ class Session {
   get locked() { return this.#controller.signal.aborted }
   get revision() { return this.#events.size }
   get entries() { return projection([...this.#events.values()]) }
+  view() { return project([...this.#events.values()]) }
   get preferences() { return project([...this.#events.values()]).preferences }
   get history() { return project([...this.#events.values()]).history }
   get playlists() { return project([...this.#events.values()]).playlists }
@@ -384,7 +385,7 @@ class Session {
       for (const [index,file] of batch.entries()) {
         this.#active()
         check(this.#events.size < MAX_EVENTS,"Limite du journal atteinte.")
-        check(file.size<=MAX_FILE,'Un fichier dépasse 50 Gio.')
+        check(file.size<=MAX_FILE,'Un fichier dépasse 2 Tio.')
         const parts = (file.webkitRelativePath || file.name).split('/').map(safeName)
         check(parts.length<=64)
         const name = parts.pop()
@@ -517,7 +518,7 @@ class Session {
         check(bytes?.length===plain.length+29)
         const opened=await unseal(key,bytes,context)
         try {
-          check(opened.every((b,i)=>b===plain[i]),'Données différentes sur la cible.')
+          check(await sha256(opened)===await sha256(plain),'Données différentes sur la cible.')
         } finally { opened.fill(0) }
       } else {
         const bytes=await seal(key,plain,context)

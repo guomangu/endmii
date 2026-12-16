@@ -19,7 +19,7 @@ function layout(manifest) {
   for (const entry of manifest.entries) {
     if (entry.folder) continue
     check(hex(entry.id) && !files.has(entry.id) && Number.isSafeInteger(entry.size) &&
-      entry.size >= 0 && entry.size <= 50 * 1024 ** 3)
+      entry.size >= 0 && entry.size <= 2 * 1024 ** 4)
     files.set(entry.id, entry.size)
   }
   return files
@@ -32,6 +32,10 @@ export function vaultCipher(key,scope) {
     encrypt: (path,plain,digest = '') => seal(key,plain,aad(path,digest)),
     decrypt: (path,bytes,digest = '') => unseal(key,bytes,aad(path,digest))
   }
+}
+
+async function matches(a,b) {
+  return a.length===b.length && (a.length<65536 ? equal(a,b) : await sha256(a)===await sha256(b))
 }
 
 async function connection(store, scope, password, writing, signal) {
@@ -72,7 +76,7 @@ async function connection(store, scope, password, writing, signal) {
         const previous = await store.get(path,plain.length+29)
         active()
         if (previous !== null) {
-          check(equal(await cipher.decrypt(path,previous,digest),plain))
+          check(await matches(await cipher.decrypt(path,previous,digest),plain))
           return
         }
       }
@@ -82,7 +86,7 @@ async function connection(store, scope, password, writing, signal) {
       catch (error) { if (error.code !== 'exists') throw error }
     }
     // A resumed writer must prove equality before skipping any existing part.
-    check(equal(await get(path,plain.length,digest),plain))
+    check(await matches(await get(path,plain.length,digest),plain))
   }
   async function pages(size) {
     const paths = []

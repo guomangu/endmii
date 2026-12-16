@@ -22,7 +22,7 @@ function container(header) {
 
 export async function mediaMetadata(file) {
   if (!(file instanceof Blob) || !/^(audio|video)\//.test(file.type) ||
-      file.size<12 || file.size>50*1024**3 || typeof document==='undefined') return null
+      file.size<12 || file.size>2*1024**4 || typeof document==='undefined') return null
   let node,url,timer
   try {
     const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500)})

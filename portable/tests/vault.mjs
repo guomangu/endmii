@@ -53,7 +53,11 @@ const manifest = { entries: [...dirs, file], profiles: [], playlists: [], histor
 
 test('Manifeste V2 et limites', () => {
   validateVault(manifest)
-  assert.throws(() => validateVault({ ...manifest, entries: [...dirs, { ...file, size: 50 * 1024 ** 3 + 1 }] }))
+  validateVault({ ...manifest, entries: [...dirs, { ...file, size: 2 * 1024 ** 4 }] })
+  const all=Array.from({length:99999},(_,i)=>({...dirs[0],id:i.toString(16).padStart(64,'0')}))
+  validateVault({...manifest,entries:all})
+  assert.throws(()=>validateVault({...manifest,entries:[...all,{...dirs[0],id:file.id}]}))
+  assert.throws(() => validateVault({ ...manifest, entries: [...dirs, { ...file, size: 2 * 1024 ** 4 + 1 }] }))
   assert.throws(() => validateVault({ ...manifest, entries: [file] }))
   assert.throws(() => validateVault({ ...manifest, profiles: [{ secretKey: 'x' }] }))
 })
