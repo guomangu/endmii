@@ -85,7 +85,13 @@
       </div>
       <small>Déposez ici fichiers et dossiers ensemble ou utilisez Importer. L’envoi chiffré vers le compte actif démarre immédiatement.</small>
     </div>
-    <div class="actions toolbar"><span id="count"></span><select id="filter" aria-label="Filtrer par type"></select></div>
+    <div class="actions toolbar"><span id="count" role="status"></span><select id="filter" aria-label="Filtrer par type"></select></div>
+    <section id="tag-filters" aria-labelledby="tag-title" hidden>
+      <div class="actions"><strong id="tag-title">Étiquettes</strong><small>Chaque étiquette choisie doit être présente.</small>
+        <button id="tag-reset" type="button">Réinitialiser les étiquettes</button>
+      </div>
+      <div id="tag-options" role="group" aria-labelledby="tag-title"></div>
+    </section>
     <div id="entries"></div>
   </section>
 </main>
