@@ -78,3 +78,9 @@ Après synchronisation ou mutation, le bureau remplace l’index et synchronise 
 `companion.rs` sert les trois ressources intégrées de `web/companion` sur un port éphémère de la boucle locale. `start_companion` remplace toute session précédente. Le secret dans le fragment autorise la liste des fichiers copiés et les aperçus S3 pendant dix minutes. Le ticket de lecture désigne un seul média et remplace le précédent. Le lecteur partage avec le pont natif le contrôle des plages et les lectures S3 vérifiées. Aucune route d’écriture, aucun chemin local et aucun identifiant fournisseur ne sont exposés.
 
 Le verrouillage, la fermeture ou `stop_companion` interrompent le service. Les octets déjà transmis au navigateur ne peuvent pas être repris. Garder l’adresse privée. Tester les refus et l’arrêt via `cargo test --locked companion_`.
+
+## Connexion S3 temporaire
+
+`settings.rs` collecte l’alias public facultatif, l’hôte sans schéma, la région, le bucket et les deux clés masquées dans une boîte GTK. Tab passe au champ suivant et Entrée valide. Le sélecteur alternatif accepte un fichier local régulier privé (0600 ou 0400). Les chemins et clés ne transitent pas par JavaScript. Le bureau vérifie le bucket par HEAD avant l’ajout. La déconnexion ferme les lectures et le compagnon. Le verrouillage retire les connexions temporaires.
+
+Vérifier sur un profil isolé l’annulation des deux dialogues, le refus d’un fichier partagé, le refus de doublon après connexion et la purge au verrouillage.

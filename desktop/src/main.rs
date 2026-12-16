@@ -8,6 +8,7 @@ mod pdf;
 mod picker;
 mod protocol;
 mod recovery;
+mod settings;
 
 use drive::{Drive, EntryView};
 use std::{
@@ -65,7 +66,10 @@ async fn lock(app: tauri::AppHandle) -> Reply<()> {
         let companion = app.state::<Companion>();
         let mut server = companion.lock().map_err(|_| FAILURE)?;
         *server = None;
-        *app.state::<Session>().lock().map_err(|_| FAILURE)? = None;
+        let state = app.state::<Session>();
+        let mut session = state.lock().map_err(|_| FAILURE)?;
+        *session = None;
+        settings::clear();
         Ok(())
     })
     .await
@@ -182,6 +186,31 @@ async fn export_file(app: tauri::AppHandle, id: String, remote: bool) -> Reply<b
             |_| "Export impossible. Vérifiez la source et choisissez un nouveau fichier.",
         )?;
         Ok(true)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn connect_s3(app: tauri::AppHandle, file: bool) -> Reply<Option<String>> {
+    run(move || settings::connect(&app, file)).await
+}
+
+#[tauri::command]
+async fn disconnect_s3(app: tauri::AppHandle, id: String) -> Reply<()> {
+    run(move || {
+        let playback = app.state::<Playback>();
+        let mut current = playback.lock().map_err(|_| FAILURE)?;
+        let companion = app.state::<Companion>();
+        let mut server = companion.lock().map_err(|_| FAILURE)?;
+        {
+            let state = app.state::<Session>();
+            let session = state.lock().map_err(|_| FAILURE)?;
+            session.as_ref().ok_or(LOCKED)?;
+            destinations::disconnect(&id).map_err(|_| "Déconnexion impossible")?;
+        }
+        *current = None;
+        *server = None;
+        Ok(())
     })
     .await
 }
@@ -447,7 +476,9 @@ async fn start_companion(app: tauri::AppHandle) -> Reply<String> {
         if session.lock().map_err(|_| FAILURE)?.is_none() {
             return Err(LOCKED.into());
         }
-        let (server, url) = companion::Server::start(session).map_err(|_| FAILURE)?;
+        let (server, url) =
+            companion::Server::start(session, app.path().app_config_dir().map_err(|_| FAILURE)?)
+                .map_err(|_| FAILURE)?;
         *current = Some(server);
         Ok(url)
     })
@@ -487,6 +518,8 @@ fn main() {
             import_file,
             retry_import,
             export_file,
+            connect_s3,
+            disconnect_s3,
             s3_destinations,
             copy_s3,
             preview_video,
@@ -497,10 +530,11 @@ fn main() {
             close_video
         ])
         .on_window_event(|window, event| {
-            if matches!(event, tauri::WindowEvent::Destroyed)
-                && let Ok(mut current) = window.state::<Playback>().lock()
-            {
-                *current = None;
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                settings::clear();
+                if let Ok(mut current) = window.state::<Playback>().lock() {
+                    *current = None;
+                }
                 if let Ok(mut server) = window.state::<Companion>().lock() {
                     *server = None;
                 }

@@ -27,6 +27,24 @@ pub use media_store::{MediaReceipt, backup_media, reopen_media};
 
 const TTL: Duration = Duration::from_secs(60);
 
+/// Vérification de la connexion uniquement. Ne crée aucun objet.
+pub fn check_bucket(config: &Config) -> Result<()> {
+    let (agent, bucket, credentials) = Object::connect(Config {
+        bucket: config.bucket.clone(),
+        endpoint: config.endpoint.clone(),
+        region: config.region.clone(),
+        access_key: config.access_key.clone(),
+        secret_key: config.secret_key.clone(),
+    })?;
+    let head = bucket.head_bucket(Some(&credentials));
+    let response = agent
+        .head(head.sign(TTL).as_str())
+        .call()
+        .map_err(|_| anyhow!("Connexion S3 impossible"))?;
+    ensure!(response.status() == 200, "Accès au bucket refusé");
+    Ok(())
+}
+
 pub struct Object {
     agent: ureq::Agent,
     bucket: Bucket,
