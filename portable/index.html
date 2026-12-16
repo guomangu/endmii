@@ -63,6 +63,38 @@
     <label>Compte actif<select id="account"></select></label>
     <div class="actions"><button id="add">+ Compte</button><button id="lock">Verrouiller</button></div>
     <button id="lock-all">Tout verrouiller</button>
+    <details id="vault-controls" class="backup-panel">
+      <summary>Sauvegarde complète · V2</summary>
+      <p>Les opérations peuvent relire tous les fichiers. Les requêtes et transferts S3 peuvent être facturés. Verrouillez le compte pour interrompre le traitement.</p>
+      <form id="vault-form" autocomplete="off" novalidate>
+        <label>Opération<select id="vault-mode">
+          <option value="export">Exporter</option>
+          <option value="verify">Vérifier</option>
+          <option value="restore">Restaurer</option>
+        </select></label>
+        <small id="vault-help"></small>
+        <label>Emplacement<select id="vault-transport">
+          <option value="local">Dossier local</option>
+          <option value="s3">Bucket S3</option>
+        </select></label>
+        <small id="vault-compatibility">Pour choisir un dossier local, utilisez un navigateur Chromium compatible. Sinon, choisissez S3.</small>
+        <label>Nom de la sauvegarde<input id="vault-name" required spellcheck="false" autocapitalize="off" placeholder="archives-2026"></label>
+        <fieldset id="vault-s3">
+          <legend>Stockage de sauvegarde</legend>
+          <strong>Une archive dans le même bucket reste exposée à sa perte.</strong>
+          <label>URL HTTPS du bucket<input id="vault-url" type="url" required spellcheck="false" autocapitalize="off"></label>
+          <label>Région facultative<input id="vault-region" spellcheck="false" autocapitalize="off"></label>
+          <label>Clé d’accès<input id="vault-accessKey" type="password" autocomplete="off" required></label>
+          <label>Clé secrète<input id="vault-secretKey" type="password" autocomplete="off" required></label>
+        </fieldset>
+        <label>Mot de passe de sauvegarde<input id="vault-password" type="password" autocomplete="off" required minlength="12"></label>
+        <small>Au moins 12 caractères. Choisissez un mot de passe distinct de celui du compte.</small>
+        <label id="vault-confirm-label">Confirmer le mot de passe<input id="vault-confirm" type="password" autocomplete="off" required minlength="12"></label>
+        <button id="vault-submit" class="primary">Exporter</button>
+      </form>
+      <div id="vault-progress" role="status"></div>
+      <div id="vault-result" role="status"></div>
+    </details>
     <details id="backup-controls" class="backup-panel">
       <summary>Sauvegarde chiffrée</summary>
       <p>Compte actif · 256 Mio au total et 5 000 éléments maximum.</p>
