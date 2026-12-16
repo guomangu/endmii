@@ -16,6 +16,13 @@ enum Backend {
 }
 pub struct Store(Backend);
 
+/// Identifiant opaque d'un nouvel espace S3, sans lien avec le nom affiché.
+pub fn random_space() -> Result<String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|_| anyhow::anyhow!("Aléa système indisponible"))?;
+    Ok(hex::encode(bytes))
+}
+
 fn tip(db: &Connection, space: &str) -> Result<Option<Hash>> {
     Ok(db
         .query_row("SELECT hash FROM tips WHERE space=?1", [space], |row| {
@@ -186,6 +193,19 @@ mod tests {
         db.execute("UPDATE objects SET data = X'00'", [])?;
         assert!(store.deposit(id).is_err());
         assert!(store.put_deposit(&data).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn random_space_is_distinct_lowercase_hex() -> Result<()> {
+        let first = random_space()?;
+        assert_eq!(first.len(), 64);
+        assert!(
+            first
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        );
+        assert_ne!(first, random_space()?);
         Ok(())
     }
 }
