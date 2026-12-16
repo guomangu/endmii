@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>GUUU · Bibliothèque S3</title>
+<link rel="stylesheet" href="./style.css">
+<script defer src="./app.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+<strong><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 10 16 4l11 6-11 6zM5 16l11 6 11-6M5 22l11 6 11-6"/></svg>GUUU</strong>
+<span class="mode">Lecture seule</span><time id="clock" aria-label="Temps restant"></time><button id="end">Quitter</button>
+</div></header>
+<main class="wrap">
+<div class="bar"><h1>Bibliothèque S3</h1><button id="refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 7"/></svg>Actualiser</button></div>
+<p id="status" role="status">Connexion à GUUU…</p>
+<section id="library" hidden>
+<label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+<input type="search" id="search" aria-label="Rechercher un fichier" placeholder="Rechercher un fichier" autocomplete="off" spellcheck="false"></label>
+<nav id="categories" aria-label="Catégories"></nav>
+<div class="columns"><span>Nom du fichier</span><span>Modifié le</span><button id="sort">A → Z</button></div>
+<div id="files"></div>
+</section>
+</main>
+<dialog id="viewer" aria-labelledby="title">
+<div class="bar"><h2 id="title"></h2><button id="close" autofocus>Fermer</button></div>
+<div id="content" aria-live="polite"></div>
+<footer hidden><button id="previous">Précédente</button><span id="page"></span><button id="next">Suivante</button></footer>
+</dialog>
+</body></html>
