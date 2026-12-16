@@ -1,4 +1,6 @@
+mod bridge;
 mod drive;
+mod protocol;
 
 use drive::{Drive, Entry};
 use std::{
@@ -6,11 +8,8 @@ use std::{
     process::Command,
     sync::{Arc, Mutex},
 };
-use tauri::{
-    Manager,
-    http::{Method, Request, Response},
-};
-
+use tauri::Manager;
+type Playback = Mutex<Option<bridge::Bridge>>;
 type Session = Arc<Mutex<Option<Drive>>>;
 type Reply<T> = Result<T, String>;
 const LOCKED: &str = "Espace verrouillé";
@@ -42,6 +41,9 @@ async fn unlock(app: tauri::AppHandle) -> Reply<Vec<Entry>> {
 #[tauri::command]
 async fn lock(app: tauri::AppHandle) -> Reply<()> {
     run(move || {
+        let playback = app.state::<Playback>();
+        let mut current = playback.lock().map_err(|_| FAILURE)?;
+        *current = None;
         *app.state::<Session>().lock().map_err(|_| FAILURE)? = None;
         Ok(())
     })
@@ -144,187 +146,59 @@ async fn preview_video(app: tauri::AppHandle, id: String) -> Reply<tauri::ipc::R
     run(move || preview(&app.state::<Session>(), &id).map(tauri::ipc::Response::new)).await
 }
 
-const CHUNK: u64 = 2 * 1024 * 1024;
-
-fn range(header: &str, total: u64) -> Option<(u64, u64)> {
-    let (a, b) = header.strip_prefix("bytes=")?.split_once('-')?;
-    if total == 0 || !a.bytes().chain(b.bytes()).all(|n| n.is_ascii_digit()) {
-        return None;
-    }
-    let (start, end) = if a.is_empty() {
-        let suffix = b.parse::<u64>().ok()?;
-        if suffix > CHUNK {
-            return None;
-        }
-        (total.saturating_sub(suffix), total - 1)
-    } else {
-        let start = a.parse::<u64>().ok()?;
-        let end = if b.is_empty() {
-            total - 1
-        } else {
-            b.parse::<u64>().ok()?.min(total - 1)
-        };
-        (start, end.min(start.saturating_add(CHUNK - 1)))
-    };
-    (start <= end).then_some((start, end))
+#[tauri::command]
+async fn open_video(app: tauri::AppHandle, id: String) -> Reply<String> {
+    run(move || {
+        let playback = app.state::<Playback>();
+        let mut current = playback.lock().map_err(|_| FAILURE)?;
+        *current = None;
+        let (bridge, url) = bridge::Bridge::open(app.state::<Session>().inner().clone(), id)?;
+        *current = Some(bridge);
+        Ok(url)
+    })
+    .await
 }
 
-fn media(state: &Session, req: Request<Vec<u8>>) -> Response<Vec<u8>> {
-    let reply = |code: u16| {
-        Response::builder()
-            .status(code)
-            .header("Cache-Control", "no-store")
-            .header("Access-Control-Allow-Origin", "tauri://localhost")
-            .header(
-                "Access-Control-Expose-Headers",
-                "Content-Range, Accept-Ranges",
-            )
-            .header("X-Content-Type-Options", "nosniff")
-    };
-    let error = |code| reply(code).body(Vec::new()).unwrap();
-    if req.uri().authority().map(|s| s.as_str()) != Some("localhost") || req.uri().query().is_some()
-    {
-        return error(403);
-    }
-    if let Some(origin) = req.headers().get("origin")
-        && origin != "tauri://localhost"
-    {
-        return error(403);
-    }
-    if req.method() != Method::HEAD && req.method() != Method::GET {
-        return error(405);
-    }
-    let Some(id) = req.uri().path().strip_prefix('/') else {
-        return error(404);
-    };
-    if id.len() != 64
-        || !id
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-    {
-        return error(404);
-    }
-    let Ok(session) = state.lock() else {
-        return error(500);
-    };
-    let Some(drive) = session.as_ref() else {
-        return error(403);
-    };
-    let Some(entry) = drive.list().into_iter().find(|e| !e.folder && e.id == id) else {
-        return error(404);
-    };
-    let Some(mime) = video_type(&entry.name) else {
-        return error(415);
-    };
-    let total = entry.size;
-    let invalid = || {
-        reply(416)
-            .header("Content-Range", format!("bytes */{total}"))
-            .body(Vec::new())
-            .unwrap()
-    };
-    let (builder, start, len) =
-        if req.method() == Method::HEAD || !req.headers().contains_key("range") {
-            if req.method() == Method::GET && total > CHUNK {
-                return invalid();
-            }
-            (reply(200), 0, total)
-        } else {
-            let mut headers = req.headers().get_all("range").iter();
-            let Some((start, end)) = headers
-                .next()
-                .and_then(|v| v.to_str().ok())
-                .and_then(|v| range(v, total))
-            else {
-                return invalid();
-            };
-            if headers.next().is_some() {
-                return invalid();
-            }
-            (
-                reply(206).header("Content-Range", format!("bytes {start}-{end}/{total}")),
-                start,
-                end - start + 1,
-            )
-        };
-    let body = if req.method() == Method::HEAD || len == 0 {
-        Vec::new()
-    } else {
-        match drive.range(id, start, len as usize) {
-            Ok(bytes) if bytes.len() == len as usize => bytes,
-            _ => return error(500),
-        }
-    };
-    builder
-        .header("Content-Type", mime)
-        .header("Accept-Ranges", "bytes")
-        .header("Content-Length", len)
-        .body(body)
-        .unwrap()
+#[tauri::command]
+async fn close_video(app: tauri::AppHandle) -> Reply<()> {
+    run(move || {
+        *app.state::<Playback>().lock().map_err(|_| FAILURE)? = None;
+        Ok(())
+    })
+    .await
 }
 
 fn main() {
-    let session: Session = Arc::default();
     tauri::Builder::default()
-        .manage(session.clone())
+        .manage(Session::default())
+        .manage(Playback::default())
         .invoke_handler(tauri::generate_handler![
             unlock,
             list,
             lock,
             mkdir,
             import_file,
-            preview_video
+            preview_video,
+            open_video,
+            close_video
         ])
-        .register_asynchronous_uri_scheme_protocol("guuu-media", move |ctx, request, responder| {
-            if ctx.webview_label() != "main" {
-                responder.respond(
-                    Response::builder()
-                        .status(403)
-                        .body(Vec::<u8>::new())
-                        .unwrap(),
-                );
-                return;
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed)
+                && let Ok(mut current) = window.state::<Playback>().lock()
+            {
+                *current = None;
             }
-            let state = session.clone();
-            tauri::async_runtime::spawn_blocking(move || responder.respond(media(&state, request)));
         })
         .run(tauri::generate_context!())
         .expect("Démarrage de GUUU impossible");
 }
 
 #[test]
-fn single_range() {
-    assert_eq!(range("bytes=7-", 10), Some((7, 9)));
-    assert_eq!(range("bytes=-3", 10), Some((7, 9)));
-    assert_eq!(range("bytes=0-", CHUNK + 100), Some((0, CHUNK - 1)));
-    for bad in [
-        "bytes=10-",
-        "bytes=1-0",
-        "bytes=-0",
-        "bytes=0-1,4-5",
-        "bytes=+-1",
-    ] {
-        assert_eq!(range(bad, 10), None);
-    }
-}
-
-#[test]
 fn locked_preview_and_media() {
-    let session: Session = Arc::default();
+    let session = Session::default();
     let id = "e".repeat(64);
     assert_eq!(preview(&session, &id).unwrap_err(), LOCKED);
-    for method in ["GET", "HEAD"] {
-        let req = Request::builder()
-            .method(method)
-            .uri(format!("guuu-media://localhost/{id}"))
-            .header("range", "bytes=0-1")
-            .body(Vec::new())
-            .unwrap();
-        let reply = media(&session, req);
-        assert_eq!(reply.status(), 403);
-        assert!(reply.body().is_empty());
-        assert_eq!(reply.headers()["cache-control"], "no-store");
-    }
+    assert!(matches!(bridge::Bridge::open(session,id),Err(message) if message==LOCKED));
 }
 
 #[test]

@@ -1,0 +1,216 @@
+//! Une ressource éphémère par lecture. Aucun chemin local dans la requête.
+use crate::{FAILURE, LOCKED, Reply, Session, protocol, video_type};
+use std::{
+    io::{self, Read, Write},
+    net::{TcpListener, TcpStream},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+
+struct Stream {
+    session: Session,
+    id: String,
+    mime: &'static str,
+    total: u64,
+    host: String,
+    path: String,
+    stopped: AtomicBool,
+}
+
+pub struct Bridge {
+    video: Arc<Stream>,
+    workers: Vec<JoinHandle<()>>,
+}
+
+impl Drop for Bridge {
+    fn drop(&mut self) {
+        self.video.stopped.store(true, Ordering::Release);
+        for worker in self.workers.drain(..) {
+            worker.thread().unpark();
+            let _ = worker.join();
+        }
+    }
+}
+
+impl Bridge {
+    pub fn open(session: Session, id: String) -> Reply<(Self, String)> {
+        let entry = session
+            .lock()
+            .map_err(|_| FAILURE)?
+            .as_ref()
+            .ok_or(LOCKED)?
+            .list()
+            .into_iter()
+            .find(|e| !e.folder && e.id == id && e.size > 0)
+            .ok_or("Vidéo introuvable")?;
+        let mime = video_type(&entry.name).ok_or("Vidéo incompatible")?;
+        Self::listen(session, id, mime, entry.size).map_err(|_| FAILURE.into())
+    }
+
+    fn listen(
+        session: Session,
+        id: String,
+        mime: &'static str,
+        total: u64,
+    ) -> io::Result<(Self, String)> {
+        let listener = Arc::new(TcpListener::bind(("127.0.0.1", 0))?);
+        listener.set_nonblocking(true)?;
+        let host = listener.local_addr()?.to_string();
+        let mut token = [0; 32];
+        getrandom::fill(&mut token).map_err(|_| io::Error::other(FAILURE))?;
+        let path = format!("/{}", hex::encode(token));
+        let url = format!("http://{host}{path}");
+        let video = Arc::new(Stream {
+            session,
+            id,
+            mime,
+            total,
+            host,
+            path,
+            stopped: AtomicBool::new(false),
+        });
+        let mut bridge = Self {
+            video,
+            workers: Vec::new(),
+        };
+        for _ in 0..3 {
+            let socket = listener.clone();
+            let video = bridge.video.clone();
+            bridge.workers.push(thread::Builder::new().spawn(move || {
+                while !video.stopped.load(Ordering::Acquire) {
+                    match socket.accept() {
+                        Ok((client, _)) => {
+                            let _ = video.serve(client);
+                        }
+                        Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                            thread::park_timeout(Duration::from_millis(15))
+                        }
+                        Err(_) => break,
+                    }
+                }
+            })?);
+        }
+        Ok((bridge, url))
+    }
+}
+
+const HEADERS: &str = "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nAccess-Control-Allow-Origin: tauri://localhost\r\nAccess-Control-Expose-Headers: Content-Range, Accept-Ranges\r\nAccept-Ranges: bytes\r\n";
+
+impl Stream {
+    fn active(&self) -> io::Result<()> {
+        if self.stopped.load(Ordering::Acquire) {
+            Err(io::ErrorKind::Interrupted.into())
+        } else {
+            Ok(())
+        }
+    }
+
+    fn serve(&self, mut client: TcpStream) -> io::Result<()> {
+        client.set_nonblocking(false)?;
+        client.set_read_timeout(Some(Duration::from_millis(800)))?;
+        client.set_write_timeout(Some(Duration::from_secs(1)))?;
+        let mut raw = [0; 16384];
+        let mut n = 0;
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            self.active()?;
+            if Instant::now() > deadline || n == raw.len() {
+                return Ok(());
+            }
+            let count = client.read(&mut raw[n..])?;
+            if count == 0 {
+                return Ok(());
+            }
+            n += count;
+            if raw[..n].windows(4).any(|s| s == b"\r\n\r\n") {
+                break;
+            }
+        }
+        self.active()?;
+        let request = match protocol::parse(&raw[..n], &self.host, &self.path, self.total) {
+            Ok(request) => request,
+            Err(status) => {
+                let range = if status == 416 {
+                    format!("Content-Range: bytes */{}\r\n", self.total)
+                } else {
+                    String::new()
+                };
+                return write!(
+                    client,
+                    "HTTP/1.1 {status} Error\r\n{HEADERS}{range}Content-Length: 0\r\n\r\n"
+                );
+            }
+        };
+        let mut offset = request.start;
+        let end = offset + request.len;
+        let status = if request.status == 206 {
+            format!(
+                "206 Partial Content\r\nContent-Range: bytes {offset}-{}/{}",
+                end - 1,
+                self.total
+            )
+        } else {
+            "200 OK".into()
+        };
+        write!(
+            client,
+            "HTTP/1.1 {status}\r\n{HEADERS}Content-Type: {}\r\nContent-Length: {}\r\n\r\n",
+            self.mime, request.len
+        )?;
+        if request.head {
+            return Ok(());
+        }
+        while offset < end {
+            self.active()?;
+            let len = (end - offset).min(512 * 1024) as usize;
+            let block = {
+                let session = self.session.lock().map_err(|_| io::Error::other(FAILURE))?;
+                self.active()?;
+                session
+                    .as_ref()
+                    .ok_or_else(|| io::Error::other(LOCKED))?
+                    .range(&self.id, offset, len)
+                    .map_err(|_| io::Error::other(FAILURE))?
+            };
+            if block.len() != len {
+                return Err(io::ErrorKind::UnexpectedEof.into());
+            }
+            let mut remaining = &block[..];
+            while !remaining.is_empty() {
+                self.active()?;
+                let count = client.write(remaining)?;
+                if count == 0 {
+                    return Err(io::ErrorKind::WriteZero.into());
+                }
+                remaining = &remaining[count..];
+            }
+            offset += len as u64;
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn loopback_head_and_revoke() -> io::Result<()> {
+    let (bridge, _) = Bridge::listen(Session::default(), String::new(), "video/webm", 1024)?;
+    let host = bridge.video.host.clone();
+    let mut client = TcpStream::connect(&host)?;
+    client.set_read_timeout(Some(Duration::from_secs(2)))?;
+    write!(
+        client,
+        "HEAD {} HTTP/1.1\r\nHost: {host}\r\n\r\n",
+        bridge.video.path
+    )?;
+    let mut response = String::new();
+    client.read_to_string(&mut response)?;
+    assert!(response.starts_with("HTTP/1.1 200"));
+    assert!(response.contains("Content-Length: 1024\r\n"));
+    assert!(response.ends_with("\r\n\r\n"));
+    drop(bridge);
+    assert!(TcpStream::connect(host).is_err());
+    Ok(())
+}
