@@ -32,3 +32,7 @@ Voir [les contrôles Playwright](browser/README.md) pour les parcours de l’ape
 Après compilation de [l’interface](../ui/README.md), lancer `tests/recovery.sh` avec les dépendances du [bureau](../desktop/README.md) et du coffre jetable ci-dessus. Le script respecte `CARGO_TARGET_DIR` et crée une session D-Bus et un trousseau temporaires sous un profil en mémoire. Le test ignoré `isolated_recovery` doit uniquement être lancé par ce script.
 
 Le test sauvegarde un objet synthétique, retire la clé et le profil d’origine, puis compare les octets restaurés sur un profil neuf. Il vérifie le refus de sauvegarder un profil ouvert ainsi que le rejet d’un lien symbolique, d’un objet tronqué ou altéré, d’une phrase incorrecte et d’un écrasement. La phrase est générée en mémoire. Prévoir le coût de scrypt en mode debug. Cette vérification locale ne couvre pas la migration entre fournisseurs.
+
+## Compatibilité des signatures
+
+`cargo test --locked --test signatures` vérifie le format historique `guuu-device-v1` avec la graine hexadécimale publique du premier vecteur [RFC 8032 §7.1](https://www.rfc-editor.org/rfc/rfc8032.html#section-7.1). Le test compare la clé publique et la signature du message vide puis vérifie le rejet des altérations du message et de la signature. L’identité age est éphémère et reste en mémoire.
