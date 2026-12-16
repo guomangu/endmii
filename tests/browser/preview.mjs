@@ -72,6 +72,9 @@ try {
         assert.equal(await choices.inputValue(), '');
         assert.equal(await choices.locator('option:not([value=""])').count(), 0);
       }
+      for (const duration of [30, 180]) {
+        assert.equal(await cast.locator(`#cast-duration option[value="${duration}"]`).count(), 1);
+      }
       assert.equal(await cast.locator('#cast-consent').isChecked(), false);
       for (const id of ['page', 'play', 'pause', 'stop', 'volume', 'seek']) {
         assert.equal(await cast.locator('#cast-' + id).count(), 0);
@@ -81,6 +84,32 @@ try {
       if (theme === 'dark') await cast.locator('#cast-close').click();
       else await page.keyboard.press('Escape');
       await cast.waitFor({ state: 'hidden' });
+      const summary = page.locator('.metadata-filters summary');
+      await summary.click();
+      const key = page.locator('#metadata-key');
+      const value = page.locator('#metadata-value');
+      const add = page.locator('#metadata-add');
+      const chips = page.locator('.meta-chips button');
+      assert.ok(await add.isDisabled());
+      await key.fill('codec_name');
+      await value.fill('Opus');
+      await add.click();
+      await page.getByText('Aucun résultat', { exact: true }).waitFor();
+      await key.fill('Notes.title');
+      await value.fill('Été');
+      await add.click();
+      assert.equal(await chips.count(), 2);
+      await checkWidth();
+      await chips.first().click();
+      assert.equal(await chips.count(), 1);
+      assert.match(await chips.first().innerText(), /Notes.title/);
+      await page.locator('#metadata-reset').click();
+      await page.getByText('Votre espace est vide', { exact: true }).waitFor();
+      assert.equal(await chips.count(), 0);
+      assert.equal(await key.inputValue(), '');
+      assert.equal(await value.inputValue(), '');
+      assert.equal(await page.locator('#metadata-search, #metadata-probe').count(), 0);
+      await summary.click();
       await checkWidth();
     }
     const search = page.getByRole('searchbox', { name: 'Rechercher' });
