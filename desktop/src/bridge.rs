@@ -401,6 +401,16 @@ impl Stream {
                 protocol::parse(&raw[..n], &self.host, &self.path, self.total),
             )
         };
+        self.respond(client, headers, parsed)
+    }
+
+    fn respond(
+        &self,
+        mut client: TcpStream,
+        headers: &str,
+        parsed: Result<protocol::Request, u16>,
+    ) -> io::Result<()> {
+        self.active()?;
         let request = match parsed {
             Ok(request) => request,
             Err(status) => {
@@ -615,4 +625,98 @@ fn window_over_authenticated_ranges() -> anyhow::Result<()> {
     // Trois secondes d'Opus CBR à 128 kbit/s.
     assert!((47000..51000).contains(&segment.len()));
     Ok(())
+}
+
+// Le lecteur de la session complète ne crée pas de deuxième port.
+#[derive(Default)]
+pub struct WebPlayer(Option<Arc<Stream>>);
+
+impl WebPlayer {
+    pub fn close(&mut self) {
+        if let Some(stream) = self.0.take() {
+            stream.stopped.store(true, Ordering::Release);
+        }
+    }
+
+    pub fn open(
+        &mut self,
+        session: Session,
+        id: String,
+        remote: bool,
+        name: Option<String>,
+        host: String,
+    ) -> Reply<String> {
+        self.close();
+        let mut guard = session.lock().map_err(|_| FAILURE)?;
+        let drive = guard.as_mut().ok_or(LOCKED)?;
+        let (source, mime, total) = if let Some(name) = name {
+            let mime = media_type(&name).ok_or("Format incompatible")?;
+            let (total, reader) = drive
+                .shared_reader(&id, &name)
+                .map_err(|_| "Lecture partagée impossible")?;
+            if crate::shared_format(&name, total) != Some(crate::Preview::Media) {
+                return Err("Taille de média invalide".into());
+            }
+            (Source::Remote(Mutex::new(Box::new(reader))), mime, total)
+        } else {
+            let entry = drive
+                .list()
+                .into_iter()
+                .find(|e| e.id == id && !e.folder && e.size > 0)
+                .ok_or("Fichier absent")?;
+            let mime = media_type(&entry.name).ok_or("Format incompatible")?;
+            let source = if remote || entry.copied {
+                if !entry.copied {
+                    return Err("Copie S3 manquante".into());
+                }
+                let reader = drive
+                    .remote_reader(&id)
+                    .map_err(|_| "Lecture S3 impossible")?;
+                Source::Remote(Mutex::new(Box::new(reader)))
+            } else {
+                Source::Local(session.clone(), id)
+            };
+            (source, mime, entry.size)
+        };
+        let mut token = [0; 32];
+        getrandom::fill(&mut token).map_err(|_| FAILURE)?;
+        let path = format!("/media/{}", hex::encode(token));
+        self.0 = Some(Arc::new(Stream {
+            source,
+            mime,
+            total,
+            host,
+            path: path.clone(),
+            stopped: AtomicBool::new(false),
+            receiver: None,
+            google_cast: false,
+            expires: None,
+        }));
+        Ok(path)
+    }
+}
+
+pub fn serve_web(
+    state: &Mutex<WebPlayer>,
+    client: TcpStream,
+    raw: &[u8],
+    host: &str,
+) -> io::Result<()> {
+    let stream = state
+        .lock()
+        .map_err(|_| io::Error::other(FAILURE))?
+        .0
+        .clone();
+    let mut client = client;
+    client.set_write_timeout(Some(Duration::from_secs(3)))?;
+    let Some(stream) = stream.filter(|s| s.host == host) else {
+        return client.write_all(b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Length: 0\r\n\r\n");
+    };
+    let parsed = protocol::headers(raw, host, &format!("http://{host}")).and_then(|headers| {
+        if headers.post || headers.path != stream.path {
+            return Err(403);
+        }
+        headers.select(stream.total)
+    });
+    stream.respond(client,"Connection: close\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'none'; frame-ancestors 'none'\r\nCross-Origin-Resource-Policy: same-origin\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nAccept-Ranges: bytes\r\n",parsed)
 }

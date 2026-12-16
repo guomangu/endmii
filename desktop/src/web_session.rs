@@ -1,0 +1,150 @@
+//! Session privilégiée distincte du compagnon. Les films ont leurs propres tickets.
+use crate::{FAILURE, LOCKED, Reply, Session, bridge, cast, dispatch, web};
+use std::{
+    io,
+    net::TcpStream,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+use tauri::Manager;
+
+#[derive(Default)]
+pub struct Full {
+    pub gate: Mutex<()>,
+    server: Mutex<Option<web::Web>>,
+    player: Mutex<bridge::WebPlayer>,
+    casting: AtomicBool,
+}
+
+impl Full {
+    fn host(&self) -> Option<String> {
+        self.server
+            .lock()
+            .ok()?
+            .as_ref()
+            .filter(|s| s.active())
+            .map(|s| s.host().to_string())
+    }
+    pub fn revoke(&self) {
+        if let Ok(mut server) = self.server.lock() {
+            *server = None
+        }
+        if let Ok(mut player) = self.player.lock() {
+            player.close()
+        }
+    }
+    fn finish(&self, app: &tauri::AppHandle) {
+        self.revoke();
+        if self.casting.swap(false, Ordering::AcqRel) {
+            cast::clear(&app.state::<cast::Casting>());
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn start_web(app: tauri::AppHandle) -> Reply<String> {
+    crate::run(move || {
+        let full = app.state::<Full>();
+        let _gate = full.gate.lock().map_err(|_| FAILURE)?;
+        if app
+            .state::<Session>()
+            .lock()
+            .map_err(|_| FAILURE)?
+            .is_none()
+        {
+            return Err(LOCKED.into());
+        }
+        full.finish(&app);
+        let (web, url) = web::Web::start(app.clone())?;
+        *full.server.lock().map_err(|_| FAILURE)? = Some(web);
+        Ok(url)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn stop_web(app: tauri::AppHandle) -> Reply<()> {
+    crate::run(move || {
+        let full = app.state::<Full>();
+        let _gate = full.gate.lock().map_err(|_| FAILURE)?;
+        full.finish(&app);
+        Ok(())
+    })
+    .await
+}
+
+pub fn web_expired(app: &tauri::AppHandle, host: &str) {
+    let full = app.state::<Full>();
+    let Ok(_gate) = full.gate.lock() else { return };
+    let same = full
+        .server
+        .lock()
+        .is_ok_and(|s| s.as_ref().is_some_and(|s| s.host() == host));
+    if same {
+        full.finish(app)
+    }
+}
+
+pub fn web_command(
+    app: tauri::AppHandle,
+    host: &str,
+    command: &str,
+    args: serde_json::Value,
+) -> Reply<(String, Vec<u8>)> {
+    let state = app.state::<Full>();
+    // Évite le passage d'une requête en attente à une nouvelle session du coffre.
+    let _gate = state.gate.lock().map_err(|_| FAILURE)?;
+    if state.host().as_deref() != Some(host) {
+        return Err(LOCKED.into());
+    }
+    let stopping = command == "cast_control" && args["action"] == "stop";
+    let result = tauri::async_runtime::block_on(dispatch::invoke(app.clone(), command, args))?;
+    if command == "cast_start" {
+        state.casting.store(true, Ordering::Release)
+    }
+    if stopping || command == "disconnect_s3" {
+        state.casting.store(false, Ordering::Release)
+    }
+    Ok(result)
+}
+
+pub async fn web_open(
+    app: tauri::AppHandle,
+    id: String,
+    remote: bool,
+    name: Option<String>,
+) -> Reply<String> {
+    crate::run(move || {
+        let state = app.state::<Full>();
+        let host = state.host().ok_or(LOCKED)?;
+        let session = app.state::<Session>().inner().clone();
+        state
+            .player
+            .lock()
+            .map_err(|_| FAILURE)?
+            .open(session, id, remote, name, host)
+    })
+    .await
+}
+pub fn web_close(app: tauri::AppHandle) -> Reply<()> {
+    app.state::<Full>()
+        .player
+        .lock()
+        .map_err(|_| FAILURE)?
+        .close();
+    Ok(())
+}
+pub fn web_media(
+    app: &tauri::AppHandle,
+    client: TcpStream,
+    raw: &[u8],
+    host: &str,
+) -> io::Result<()> {
+    let state = app.state::<Full>();
+    if state.host().as_deref() != Some(host) {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    bridge::serve_web(&state.player, client, raw, host)
+}

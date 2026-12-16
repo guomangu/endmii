@@ -3,7 +3,11 @@ mod cast;
 mod cli;
 mod companion;
 mod destinations;
+mod dispatch;
 mod drive;
+mod web;
+mod web_session;
+use web_session::{web_close, web_command, web_expired, web_media, web_open};
 mod export;
 mod metadata;
 mod pdf;
@@ -67,6 +71,9 @@ async fn unlock(app: tauri::AppHandle) -> Reply<Vec<EntryView>> {
 #[tauri::command]
 async fn lock(app: tauri::AppHandle) -> Reply<()> {
     run(move || {
+        let web = app.state::<web_session::Full>();
+        let _gate = web.gate.lock().map_err(|_| FAILURE)?;
+        web.revoke();
         let playback = app.state::<Playback>();
         let mut current = playback.lock().map_err(|_| FAILURE)?;
         *current = None;
@@ -221,6 +228,7 @@ async fn disconnect_s3(app: tauri::AppHandle, id: String) -> Reply<()> {
             session.as_ref().ok_or(LOCKED)?;
             destinations::disconnect(&id).map_err(|_| "Déconnexion impossible")?;
         }
+        web_close(app.clone())?;
         *current = None;
         *server = None;
         cast::clear(&app.state::<cast::Casting>());
@@ -562,6 +570,7 @@ fn main() {
     }
     tauri::Builder::default()
         .manage(Session::default())
+        .manage(web_session::Full::default())
         .manage(metadata::Metadata::default())
         .manage(Playback::default())
         .manage(cast::Casting::default())
@@ -573,6 +582,8 @@ fn main() {
             cast::cast_discover,
             cast::cast_start,
             cast::cast_control,
+            web_session::start_web,
+            web_session::stop_web,
             start_companion,
             stop_companion,
             unlock,
@@ -599,6 +610,7 @@ fn main() {
         ])
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
+                window.state::<web_session::Full>().revoke();
                 settings::clear();
                 cast::clear(&window.state::<cast::Casting>());
                 if let Ok(mut current) = window.state::<Playback>().lock() {
