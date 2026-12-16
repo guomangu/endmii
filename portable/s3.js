@@ -1,0 +1,192 @@
+// Transport S3 virtuel HTTPS, sans SDK, stockage local ni URL présignée.
+const MAX = 8 * 1024 ** 2
+const utf8 = new TextEncoder()
+const hex = data => Array.from(new Uint8Array(data), n => n.toString(16).padStart(2, '0')).join('')
+const sha = async bytes => hex(await crypto.subtle.digest('SHA-256', bytes))
+const escape = s => encodeURIComponent(s).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())
+const queryString = query => Object.keys(query).map(k => [escape(k), escape(query[k])])
+  .sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0).map(pair => pair.join('=')).join('&')
+
+function check(condition, message = 'Réponse S3 invalide.') {
+  if (!condition) throw new Error(message)
+}
+
+// https://developers.idrive.com/s3-storage-e2/e2-endpoint-urls
+const aliases = new Map([
+  ['or-1','us-west-1'], ['la-1','us-west-2'], ['sj-1','us-west-3'], ['or-2','us-west-4'],
+  ['ph-1','us-southwest-1'], ['ch-1','us-midwest-1'], ['da-1','us-central-1'],
+  ['va-1','us-east-1'], ['mi-1','us-southeast-1'], ['ca-1','ca-east-1'],
+  ['ir-1','eu-west-1'], ['uk-1','eu-west-2'], ['uk-2','eu-west-3'], ['par-1','eu-west-4'],
+  ['fra-1','eu-central-1'], ['fra-2','eu-central-2'], ['mil-1','eu-south-1'],
+  ['sg-1','ap-southeast-1'], ['sg-2','ap-southeast-2'], ['tyo-1','ap-northeast-1']
+])
+
+export function normalize(config) {
+  const field = name => typeof config?.[name] === 'string' ? config[name].trim() : ''
+  const url = field('url').replace(/\/$/, '').toLowerCase()
+  const message = 'Indiquez l’origine HTTPS du bucket, sans chemin.'
+  check(/^https:\/\/[a-z0-9.-]+$/.test(url), message)
+  const host = url.slice(8)
+  const labels = host.split('.')
+  check(host.length <= 253 && labels.length >= 3 && /^[a-z]{2,63}$/.test(labels.at(-1)) &&
+    labels.every(s => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(s)), message)
+  const hint = host.match(/\.s3[.-]([a-z0-9-]+)\.(?:amazonaws\.com(?:\.cn)?|idrivee2\.com)$/)?.[1]
+  const region = field('region') || (host.endsWith('.idrivee2.com') && aliases.get(hint)) ||
+    (hint && /^[a-z]{2}-[a-z-]+-\d+$/.test(hint) ? hint : '') ||
+    (host.endsWith('.s3.amazonaws.com') ? 'us-east-1' : '')
+  check(/^[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(region), 'Indiquez la région S3.')
+  const username = field('username').normalize('NFC')
+  const accessKey = field('accessKey')
+  const secretKey = field('secretKey')
+  check(username.length > 0 && username.length <= 256 && !/[\x00-\x1f\x7f]/.test(username),
+    'Nom utilisateur requis ou invalide.')
+  check(/^[a-zA-Z0-9._-]{1,256}$/.test(accessKey) && /^[!-~]{1,1024}$/.test(secretKey),
+    'Vérifiez les clés S3.')
+  return {url, region, username, accessKey, secretKey}
+}
+
+async function hmac(bytes, value) {
+  const key = await crypto.subtle.importKey('raw', bytes, {name:'HMAC', hash:'SHA-256'}, false, ['sign'])
+  return crypto.subtle.sign('HMAC', key, utf8.encode(value))
+}
+
+export async function sign(config, method, path, query, bytes, date = new Date(), create = false) {
+  const stamp = date.toISOString().replace(/[:-]|\.\d{3}/g, '')
+  const day = stamp.slice(0,8)
+  const hash = await sha(bytes)
+  const headers = {'x-amz-content-sha256':hash, 'x-amz-date':stamp}
+  if (create) headers['if-none-match'] = '*'
+  const fields = {host:new URL(config.url).host, ...headers}
+  const keys = Object.keys(fields).sort()
+  const signed = keys.join(';')
+  const canonical = [method, path.split('/').map(escape).join('/'), queryString(query),
+    keys.map(k => k + ':' + fields[k] + '\n').join(''), signed, hash].join('\n')
+  const scope = [day, config.region, 's3', 'aws4_request']
+  const string = ['AWS4-HMAC-SHA256', stamp, scope.join('/'), await sha(utf8.encode(canonical))].join('\n')
+  let key = utf8.encode('AWS4' + config.secretKey)
+  for (const component of scope) key = await hmac(key, component)
+  headers.Authorization = 'AWS4-HMAC-SHA256 Credential=' + config.accessKey + '/' + scope.join('/') +
+    ', SignedHeaders=' + signed + ', Signature=' + hex(await hmac(key, string))
+  return headers
+}
+
+function relative(key, partial = false) {
+  check(typeof key === 'string' && key.length <= 900, 'Clé S3 invalide.')
+  const segments = key.split('/')
+  if (partial && !segments.at(-1)) segments.pop()
+  check(segments.every(s => /^[a-zA-Z0-9._-]+$/.test(s) && s !== '.' && s !== '..'), 'Clé S3 invalide.')
+  return key
+}
+
+async function bounded(response, max) {
+  const limit = 'Objet S3 trop volumineux.'
+  check(Number(response.headers.get('Content-Length')) <= max, limit)
+  if (!response.body) return new Uint8Array()
+  const reader = response.body.getReader()
+  const chunks = []
+  let length = 0
+  for (;;) {
+    const {value, done} = await reader.read()
+    if (done) break
+    length += value.byteLength
+    check(length <= max, limit)
+    chunks.push(value)
+  }
+  const bytes = new Uint8Array(length)
+  let offset = 0
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length }
+  return bytes
+}
+
+function page(bytes, prefix) {
+  const text = new TextDecoder('utf-8', {fatal:true}).decode(bytes)
+  check(!/<!|<\?(?!xml\s)/i.test(text))
+  const root = new DOMParser().parseFromString(text, 'application/xml').documentElement
+  check(root.localName === 'ListBucketResult' && !root.getElementsByTagNameNS('*','parsererror').length)
+  function field(node, name) {
+    const matches = Array.from(node.children).filter(el => el.localName === name)
+    check(matches.length === 1 && !matches[0].childElementCount)
+    return matches[0].textContent
+  }
+  check(field(root,'Prefix') === prefix)
+  const truncated = field(root,'IsTruncated')
+  check(truncated === 'true' || truncated === 'false')
+  const keys = Array.from(root.children).filter(el => el.localName === 'Contents').map(el => field(el,'Key'))
+  check(keys.length <= 1000 && field(root,'KeyCount') === String(keys.length))
+  const token = truncated === 'true' ? field(root,'NextContinuationToken') : null
+  if (token !== null) check(token.length > 0 && token.length <= 4096)
+  return {keys, token}
+}
+
+export class S3 {
+  #config
+  #prefix
+  #signal
+  constructor(config, prefix, signal) {
+    check(typeof prefix === 'string' && /^guuu-portable-v1\/[a-f0-9]{64}\/$/.test(prefix), 'Espace invalide.')
+    this.#config = normalize(config)
+    this.#prefix = prefix
+    this.#signal = signal
+  }
+
+  async #request(path, query, bytes, max) {
+    const method = bytes ? 'PUT' : 'GET'
+    const headers = await sign(this.#config, method, path, query, bytes || new Uint8Array(), new Date(), !!bytes)
+    const suffix = queryString(query)
+    const control = new AbortController()
+    const abort = () => control.abort()
+    const timer = setTimeout(abort, 120000)
+    this.#signal?.addEventListener('abort', abort, {once:true})
+    try {
+      if (this.#signal?.aborted) abort()
+      let response
+      try {
+        response = await fetch(this.#config.url + path + (suffix ? '?' + suffix : ''), {
+          method, headers, body:bytes, signal:control.signal, mode:'cors', credentials:'omit',
+          redirect:'error', referrerPolicy:'no-referrer', cache:'no-store'
+        })
+      } catch {
+        throw new Error(control.signal.aborted ? 'Requête S3 interrompue.' : 'Connexion S3 impossible. Vérifiez le réseau et CORS.')
+      }
+      if (bytes && response.status === 412) throw Object.assign(new Error('Objet déjà présent.'), {code:'exists'})
+      if (!bytes && path !== '/' && response.status === 404) return null
+      check(response.status === 200 || (bytes && response.status === 204), 'Erreur S3 HTTP ' + response.status + '.')
+      return await bounded(response, max)
+    } finally {
+      clearTimeout(timer)
+      this.#signal?.removeEventListener('abort', abort)
+      abort()
+    }
+  }
+
+  async put(key, bytes) {
+    check(bytes instanceof Uint8Array && bytes.length <= MAX, 'Objet S3 invalide ou trop volumineux.')
+    await this.#request('/' + this.#prefix + relative(key), {}, bytes.slice(), 0)
+  }
+
+  async get(key, maxBytes) {
+    check(Number.isSafeInteger(maxBytes) && maxBytes >= 0 && maxBytes <= MAX, 'Limite de lecture invalide.')
+    return this.#request('/' + this.#prefix + relative(key), {}, undefined, maxBytes)
+  }
+
+  async list(subprefix = '') {
+    const prefix = this.#prefix + relative(subprefix, true)
+    const query = {'list-type':'2', prefix, 'max-keys':'1000'}
+    const result = new Set()
+    const seen = new Set()
+    for (let i=0; i<1000; i++) {
+      const {keys, token} = page(await this.#request('/', query, undefined, 2 * 1024 ** 2), prefix)
+      for (const key of keys) {
+        check(key.startsWith(prefix))
+        const item = relative(key.slice(this.#prefix.length))
+        check(!result.has(item) && result.size < 100000, 'Inventaire instable ou trop volumineux.')
+        result.add(item)
+      }
+      if (token === null) return Array.from(result)
+      check(!seen.has(token))
+      seen.add(token)
+      query['continuation-token'] = token
+    }
+    throw new Error('Trop de pages S3.')
+  }
+}
