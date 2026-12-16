@@ -11,3 +11,4 @@ body{margin:0;min-height:100vh;min-height:100dvh;background:radial-gradient(elli
 .gate li::marker{font-weight:bold;color:#6141cf}
 .gate footer,.gate #status{color:#585770}
 .gate footer{padding:0 1rem;font-size:.9rem}
+.portable{display:block;color:white;text-decoration:none;background:#6240ce;padding:14px 18px;font-weight:650;border-radius:12px;margin:16px 0}.portable:hover{background:#5032ac}

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Relais local pour le frontal HTTPS guuu.fr. Une requête par connexion."""
 import argparse
+import sqlite3
+import hashlib
 import fcntl
 import http.client
 import ipaddress
@@ -26,6 +28,58 @@ POLICY = (
     "media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; "
     "object-src 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'\r\n"
 )
+
+
+PORTABLE_POLICY = POLICY.replace(
+    "default-src 'self';", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https:;").replace(
+    "frame-src 'none'", "frame-src blob:")
+portable = Path(__file__).resolve().parent / "portable"
+if not portable.exists():
+    portable = portable.parent.parent / "portable"
+
+
+# A secret 256-bit capability in the request body, never in URLs or logs.
+# The same capability authorizes read, write and deletion.
+def dispatch(payload):
+    if not isinstance(payload, dict) or set(payload) != {"action", "id", "box"}:
+        return 400, b""
+    action, key, box = (payload[k] for k in ("action", "id", "box"))
+    if not all(isinstance(v, str) for v in (action, key, box)):
+        return 400, b""
+    if not re.fullmatch("[0-9a-f]{64}", key) or action not in ("open", "save", "forget"):
+        return 400, b""
+    if action == "save":
+        if not re.fullmatch("[a-zA-Z0-9+/]{64,8192}={0,2}", box):
+            return 400, b""
+    elif box:
+        return 400, b""
+    digest = hashlib.sha256(bytes.fromhex(key)).digest()
+    root = Path(os.environ.get("GUUU_PROFILE_DIR", Path.home()/".local/share/guuu-gateway"))
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if root.is_symlink() or root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
+        return 503, b""
+    db = sqlite3.connect(root / "profiles.sqlite3", timeout=3)
+    try:
+        db.execute("PRAGMA secure_delete=ON")
+        db.execute("CREATE TABLE IF NOT EXISTS boxes (id BLOB PRIMARY KEY, box TEXT, created INTEGER)")
+        if action == "open":
+            row = db.execute("SELECT box FROM boxes WHERE id=?", (digest,)).fetchone()
+            return (200, row[0].encode("ascii")) if row else (404, b"")
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            if action == "forget":
+                db.execute("DELETE FROM boxes WHERE id=?", (digest,))
+            elif not db.execute("UPDATE boxes SET box=? WHERE id=?", (box, digest)).rowcount:
+                now = int(time.time())
+                total, recent = db.execute("SELECT count(*),sum(created>?) FROM boxes", (now-3600,)).fetchone()
+                if total >= 4096 or (recent or 0) >= 128:
+                    return 429, b""
+                db.execute("INSERT INTO boxes VALUES (?,?,?)", (digest, box, now))
+        return 200, b""
+    except sqlite3.Error:
+        return 503, b""
+    finally:
+        db.close()
 
 
 def route():
@@ -65,11 +119,11 @@ class Handler(socketserver.StreamRequestHandler):
     timeout = 10
     started = False
 
-    def reply(self, status, size=0, mime="application/octet-stream", extra=""):
+    def reply(self, status, size=0, mime="application/octet-stream", extra="", policy=POLICY):
         self.started = True
         reason = http.client.responses.get(status, "Error")
         self.wfile.write((
-            f"HTTP/1.1 {status} {reason}\r\n{POLICY}{extra}"
+            f"HTTP/1.1 {status} {reason}\r\n{policy}{extra}"
             f"Content-Type: {mime}\r\nContent-Length: {size}\r\n\r\n"
         ).encode("ascii"))
 
@@ -109,9 +163,37 @@ class Handler(socketserver.StreamRequestHandler):
                 return self.reply(400)
             headers[key] = match[2].decode("ascii").strip()
         origin = headers.get("origin")
-        if (headers.get("host") != "guuu.fr" or headers.get("x-forwarded-proto") != "https"
-                or ((method == "POST" or origin is not None) and origin != "https://guuu.fr")):
+        if headers.get("host") != "guuu.fr" or headers.get("x-forwarded-proto") != "https":
             return self.reply(403)
+        if path == "/portable/profile" and method == "POST":
+            if origin not in ("https://guuu.fr", "https://appassets.androidplatform.net") and not re.fullmatch(
+                    r"http://127[.]0[.]0[.]1:[0-9]{1,5}", origin or ""):
+                return self.reply(403)
+            length = headers.get("content-length", "")
+            if not re.fullmatch("[0-9]{1,4}", length) or not headers.get("content-type","").startswith("text/plain"):
+                return self.reply(400)
+            data = self.rfile.read(int(length))
+            if len(data) != int(length):
+                return self.reply(400)
+            status, result = dispatch(json.loads(data.decode("utf8")))
+            self.reply(status, len(result), "text/plain", f"Access-Control-Allow-Origin: {origin}\r\nVary: Origin\r\n")
+            self.wfile.write(result)
+            return
+        if (method == "POST" or origin is not None) and origin != "https://guuu.fr":
+            return self.reply(403)
+        if path.startswith("/portable/") and method in ("GET", "HEAD"):
+            name = path[10:] or "index.html"
+            if not re.fullmatch(r"[a-zA-Z0-9_-]+[.](js|css)|index[.]html", name):
+                return self.reply(404)
+            target = portable / name
+            if target.is_symlink() or not target.is_file():
+                return self.reply(404)
+            mime = {".html":"text/html", ".js":"text/javascript", ".css":"text/css"}[target.suffix]
+            data = target.read_bytes()
+            self.reply(200, len(data), mime+"; charset=utf-8", policy=PORTABLE_POLICY)
+            if method == "GET":
+                self.wfile.write(data)
+            return
         outgoing = {}
         body = None
         length = headers.get("content-length", "0")
