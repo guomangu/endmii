@@ -22,7 +22,44 @@
     <p class="eyebrow">Accès personnel</p>
     <h1>Votre espace <br>de fichiers</h1>
     <p>Connectez votre stockage S3 pour retrouver vos fichiers chiffrés. Chaque compte possède sa propre clé de récupération.</p>
-    <div id="simple-access"></div>
+    <div id="simple-access">
+      <form id="quick" class="card" autocomplete="off" novalidate>
+        <strong>Ouvrir mon kit de compte</strong>
+        <small>Conservez le fichier .guuuaccount et sa phrase séparément. Vous en aurez besoin à chaque connexion. Confirmez l’adresse et l’identifiant auprès du gestionnaire par un autre canal.</small>
+        <label>Kit de compte<input type="file" id="quick-file" accept=".guuuaccount" required></label>
+        <label>Phrase de transport<input type="password" id="quick-phrase" required autocomplete="off"></label>
+        <label>URL confirmée du bucket<input id="quick-url" required placeholder="https://bucket.s3.eu-west-4.idrivee2.com" autocapitalize="off" spellcheck="false"></label>
+        <label>Identifiant confirmé<input id="quick-user" required autocapitalize="off" spellcheck="false"></label>
+        <label><input type="checkbox" id="quick-create">Première activation · Créer mon compte</label>
+        <label>Mot de passe GUUU privé<input id="quick-pass" type="password" minlength="12" required autocomplete="off"></label>
+        <label id="quick-confirm-label" hidden>Confirmer mon mot de passe<input id="quick-confirm" type="password" minlength="12" autocomplete="off"></label>
+        <small>Choisissez au moins 12 caractères, différents de la phrase de transport. Ne communiquez ni ce mot de passe ni votre clé de récupération au gestionnaire.</small>
+        <button class="primary" id="quick-submit">Ouvrir mon Drive</button>
+        <small role="status" id="quick-result"></small>
+      </form>
+      <details id="kit-manager" class="backup-panel">
+        <summary>Gestionnaire · Préparer un kit</summary>
+        <form id="kit-form" autocomplete="off" novalidate>
+          <strong>1. Définir les droits du titulaire</strong>
+          <label>URL du bucket<input id="kit-url" required autocapitalize="off" spellcheck="false" placeholder="https://bucket.s3.eu-west-4.idrivee2.com"></label>
+          <label>Nom réel du bucket<input id="kit-bucket" required autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+          <label>Région facultative<input id="kit-region" autocapitalize="off" spellcheck="false"></label>
+          <label>Identifiant du titulaire<input id="kit-user" required autocapitalize="off" spellcheck="false"></label>
+          <button type="button" id="kit-policy">Télécharger la politique IAM</button>
+          <strong>2. Créer un accès dédié chez le fournisseur</strong>
+          <small>Appliquez la politique à une nouvelle clé dédiée à cet identifiant. Vérifiez les permissions effectives et les refus sur les autres espaces. Les contrôles du kit sont partiels et ne prouvent pas l’isolation IAM.</small>
+          <label>Clé d’accès dédiée<input id="kit-accessKey" type="password" autocomplete="off" required></label>
+          <label>Clé secrète dédiée<input id="kit-secretKey" type="password" autocomplete="off" required></label>
+          <label><input type="checkbox" id="kit-consent">J’ai vérifié ces droits restreints. Je n’utilise aucune clé gestionnaire.</label>
+          <strong>3. Chiffrer le kit</strong>
+          <label>Phrase de transport dédiée<input id="kit-phrase" type="password" autocomplete="off" required></label>
+          <label>Confirmer la phrase<input id="kit-confirm" type="password" autocomplete="off" required></label>
+          <small>Envoyez cette phrase séparément du kit. Le titulaire choisira lui-même son mot de passe. La génération n’active aucun compte.</small>
+          <button id="kit-create" class="primary">Générer le kit .guuuaccount</button>
+          <small role="status" id="kit-result"></small>
+        </form>
+      </details>
+    </div>
     <details id="join-controls" class="backup-panel">
       <summary>Ouvrir une invitation</summary>
       <p>Vérifiez l’origine HTTPS du bucket auprès du propriétaire par un canal indépendant. N’utilisez jamais les clés du propriétaire.</p>
@@ -50,6 +87,7 @@
     <button id="back" hidden>Revenir au compte ouvert</button>
   </section>
   <form id="login" class="card" autocomplete="off">
+    <strong>Accès direct avec clés S3</strong>
     <label>Accès<select id="mode">
       <option value="login">Se connecter</option>
       <option value="create">Créer un compte GUUU</option>

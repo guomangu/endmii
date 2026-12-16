@@ -176,3 +176,16 @@ aside{position:sticky;top:16px}
 #join-consent{margin-top:.2rem}
 #share-controls button,#join-controls button{white-space:normal;overflow-wrap:anywhere}
 #share-output small,#approve-controls small{line-height:1.55}
+#access{align-items:start}
+#simple-access{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem}
+#quick,#kit-form{grid-template-columns:minmax(0,1fr)}
+#quick input[type=file]{padding:.6rem;font-size:.86rem}
+#quick input::file-selector-button{border:0;border-radius:.5rem;padding:.5rem;background:var(--soft);color:var(--accent);cursor:pointer}
+#kit-manager summary{color:var(--accent)}
+#kit-manager strong:not(:first-child){border-top:1px solid var(--line);padding-top:1rem}
+#kit-form small,#quick small{line-height:1.55}
+#kit-form button,#quick button{white-space:normal}
+#simple-access label:has(input[type=checkbox]){align-items:flex-start;font-weight:550}
+#simple-access input[type=checkbox]{margin-top:.15rem}
+#quick-result:not(:empty),#kit-result:not(:empty){padding:.75rem;border-radius:.7rem;background:var(--soft);color:var(--ink)}
+#simple-access [data-error=true]:not(:empty){color:var(--alert);background:var(--panel);border-inline-start:3px solid var(--alert)}

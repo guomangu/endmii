@@ -35,8 +35,10 @@ export function prefillProfile(value) {
     const input = get(id)
     if (input) input.value = text
   }
-  for (const id of ['quick-pass','password','secretKey','accessKey','recovery-key']) set(id, '')
-  for (const id of ['remember','hint-direct','hint-quick']) {
+  get('quick')?.reset()
+  get('kit-form')?.reset()
+  for (const id of ['quick-pass','quick-phrase','quick-confirm','quick-file','password','secretKey','accessKey','recovery-key']) set(id, '')
+  for (const id of ['hint-direct','hint-quick','kit-consent','quick-create']) {
     const optIn = get(id)
     if (optIn) optIn.checked = false
   }

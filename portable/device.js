@@ -1,6 +1,6 @@
 // Only non-secret, user-approved connection hints may cross this boundary.
 // Loopback ports change on every launch and can be reused by unrelated software.
-import {profile} from './profiles.js'
+import {profile,prefillProfile} from './profiles.js'
 const key='guuu:device:v1'
 const durable=location.protocol==='https:'
 const $=id=>document.getElementById(id)
@@ -73,18 +73,14 @@ export function deviceProfiles(){
     if(!entry) return
     $('login').reset()
     $('mode').dispatchEvent(new Event('change'))
-    $('quick').reset()
-    for(const name of ['accessKey','secretKey','password','quick-pass']) $(name).value=''
-    $('quick-url').value=$('url').value=entry.url
-    $('quick-user').value=$('username').value=entry.username
-    $('region').value=entry.region
+    prefillProfile({...entry,label:'local'})
     $('quick-result').textContent=''
     feedback.textContent='Vérifiez le domaine avant de saisir vos accès.'
   }
   $('hint-delete').onclick=()=>{
     try{
       commit(entries.filter((_,i)=>i!==list.selectedIndex))
-      feedback.textContent='Adresse retirée. Le coffre et sa fiche chiffrée restent disponibles.'
+      feedback.textContent='Adresse retirée. Le coffre et le kit restent disponibles.'
     }catch{feedback.textContent='Stockage local indisponible.'}
   }
   $('hint-export').onclick=()=>{
@@ -112,8 +108,8 @@ export function deviceProfiles(){
     }catch{feedback.textContent='Fichier invalide, stockage inaccessible ou limite de 32 adresses atteinte.'}
   }
   render()
-  return function remember(config,id){
-    if(!$(id).checked) return
+  return function remember(config,id,wanted=$(id).checked){
+    if(!wanted) return
     $(id).checked=false
     try{
       const normalized=clean(config)
