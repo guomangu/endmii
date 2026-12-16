@@ -5,3 +5,21 @@
 Compiler d’abord l’interface dans `../ui`. Avec les dépendances natives GTK et WebKitGTK installées, exécuter ici `cargo test --locked` puis `cargo build --locked`. Cargo et Tauri génèrent les répertoires exclus `target/` et `gen/`. Tester le binaire dans une session de bureau jetable avec Secret Service, secret-tool et Zenity. Les données locales sous le répertoire applicatif de l’utilisateur restent hors dépôt. Aucun paquet signé n’est produit.
 
 La [copie S3 et la lecture distante](src/README.md#copie-et-lecture-s3) dépendent du coffre et de l’index locaux. Conserver ces deux éléments pour rouvrir les objets. Les copies persistent sur le bucket après fermeture. Les tests unitaires ne nécessitent aucun accès S3.
+
+## Sauvegarde hors ligne
+
+Fermer GUUU après verrouillage et garder le trousseau système accessible dans la session de bureau. Le profil de départ doit exister sous `$XDG_DATA_HOME/app.guuu.desktop` ou, par défaut, `$HOME/.local/share/app.guuu.desktop`. Utiliser un terminal interactif et des chemins absolus. Le dossier parent de chaque destination doit exister et être accessible en écriture. Choisir une destination neuve hors du profil, sur un support indépendant.
+
+```sh
+guuu-desktop backup /chemin/absolu/dossier-neuf
+```
+
+Choisir une phrase unique et imprévisible d’au moins 20 caractères non blancs et de 1 024 octets au maximum. La saisir deux fois au terminal sans écho. La conserver séparément de la sauvegarde. Ne jamais la fournir en argument, par redirection ou dans un journal.
+
+Sur un poste de récupération avec un profil absent et un trousseau disponible, avant la première ouverture de GUUU, lancer la commande suivante avec le chemin du dossier sauvegardé.
+
+```sh
+guuu-desktop restore /chemin/absolu/sauvegarde
+```
+
+Saisir la phrase d’origine puis ouvrir GUUU pour contrôler les fichiers. Ne jamais supprimer un profil existant pour forcer une restauration. Ces commandes travaillent hors ligne et ne modifient aucun objet distant. Elles ne récupèrent pas un objet local manquant depuis S3.

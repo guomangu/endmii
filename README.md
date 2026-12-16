@@ -95,6 +95,10 @@ Avant de lancer le client, définir `GUUU_S3_CONFIG` avec le chemin absolu du fi
 
 Conserver l’index local et le trousseau. Ils sont indispensables pour retrouver et déchiffrer les copies. L’onglet ne parcourt pas le bucket et ne garantit pas la disponibilité actuelle des objets. Le client de bureau ne supprime pas les copies distantes. Prévoir le coût du stockage.
 
+### Sauvegarder le profil de bureau
+
+Utiliser [la procédure hors ligne](desktop/README.md#sauvegarde-hors-ligne) pour créer une sauvegarde indépendante du profil verrouillé avec `guuu-desktop backup`. La commande `guuu-desktop restore` exige un profil absent. Les deux commandes nécessitent un terminal et un trousseau accessible. Conserver la phrase séparément. La sauvegarde inclut les objets locaux et ne contacte pas S3.
+
 ## Repères
 
 - [Cahier des charges](CAHIER_DES_CHARGES.md), [choix techniques](DECISION.md) et [jalons ouverts](ROADMAP.md)
