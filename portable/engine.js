@@ -1,3 +1,4 @@
+import {mediaMetadata,validMedia} from './metadata.js'
 import {thumbnailBytes,MAX_THUMB} from './thumbs.js'
 import {normalize,S3} from './s3.js'
 import {createKeys,unlockKeys,seal,unseal,sha256,randomId} from './crypto.js'
@@ -19,6 +20,7 @@ function validate(e) {
   check(e?.v === 1 && validId(e.id) && integer(e.clock) && e.clock > 0 && e.clock < 2 ** 48)
   if (e.op === 'add') {
     safeName(e.name)
+    check(e.media===undefined || (!e.folder && validMedia(e.media)))
     check(e.thumbnail===undefined || (typeof e.thumbnail==='boolean' && (!e.folder || !e.thumbnail)))
     check((!e.parent && e.parent === '' || validId(e.parent)) && typeof e.folder === 'boolean' &&
       integer(e.modified) && e.modified <= 8640000000000000 && integer(e.size) && e.size <= MAX_FILE &&
@@ -30,7 +32,8 @@ function validate(e) {
       (e.key!=='theme' || ['light','dark',''].includes(e.value)))
   } else {
     check(validId(e.target))
-    if (e.op === 'favorite') check(typeof e.value === 'boolean')
+    if (e.op==='media') check(validMedia(e.value))
+    else if (e.op === 'favorite') check(typeof e.value === 'boolean')
     else if (e.op==='playlist') {
       safeName(e.name)
       check(typeof e.value==='boolean')
@@ -64,11 +67,17 @@ export function project(events) {
       let depth = 1
       for (let p = parent; p; p = entries.get(p).parent) check(++depth <= 64)
       entries.set(id,{id,parent,name,folder,size,type,modified,favorite:false,resume:0,tags:[],thumbnail:!!e.thumbnail})
+      if (e.media) entries.get(id).media={...e.media}
     } else if (e.op==='preference') {
       preferences[e.key]=e.value
     } else {
       const entry = entries.get(e.target)
       check(entry)
+      if (e.op==='media') {
+        check(!entry.folder)
+        entry.media={...e.value}
+        continue
+      }
       if (e.op==='playlist') {
         if (!groups.has(e.name)) groups.set(e.name,new Set())
         const members=groups.get(e.name)
@@ -234,6 +243,14 @@ class Session {
   }
   mkdir(parent,name) { return this.#serial(()=>this.#dir(parent,name)) }
   favorite(target,value) { return this.#serial(()=>this.#append({op:'favorite',target,value})) }
+  media(target,value) {
+    const snapshot={...value}
+    return this.#serial(()=>{
+      const entry=this.#events.get(target)
+      check(entry?.op==='add' && !entry.folder,'Fichier inconnu.')
+      return this.#append({op:'media',target,value:snapshot})
+    })
+  }
   resume(target,value) { return this.#serial(()=>this.#append({op:'resume',target,value,at:Date.now()})) }
   preference(key,value) { return this.#serial(()=>this.#append({op:'preference',key,value})) }
   playlist(name,target,value) { return this.#serial(()=>this.#append({op:'playlist',name:name.trim().normalize('NFC'),target,value})) }
@@ -278,7 +295,9 @@ class Session {
           this.#active()
           await this.#store.put(path,bytes)
         }
-        await this.#append({id,thumbnail:!!preview,op:'add',parent:folder,name,folder:false,size:file.size,type:file.type||'',modified:Date.now(),secret})
+        this.#active()
+        const media=await mediaMetadata(file)
+        await this.#append({id,media:media||undefined,thumbnail:!!preview,op:'add',parent:folder,name,folder:false,size:file.size,type:file.type||'',modified:Date.now(),secret})
         onProgress('Fichiers importés : '+(index+1)+' / '+batch.length)
       }
     })
