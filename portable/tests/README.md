@@ -7,3 +7,4 @@ Avec Playwright et Chromium installés selon `tests/browser/README.md`, servir l
 À 390 pixels, Playwright vérifie aussi la dérivation Argon2id et le déchiffrement WebCrypto dans Chromium avec une enveloppe éphémère.
 
 Le journal est relu dans les deux sens pour vérifier les listes concurrentes, les préférences et l’historique, y compris les reprises anciennes sans date. À chaque largeur, Chromium génère un PNG en mémoire puis décode sa miniature JPEG de 256 × 128 pixels. Un type incohérent et un SVG doivent rester sans miniature.
+La détection MediaSource est vérifiée avec les codecs WebM VP8 et Opus explicites, sans téléchargement de média.

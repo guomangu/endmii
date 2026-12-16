@@ -59,6 +59,12 @@ try {
         await thumbnailBytes(new File([png], 'test.gif', { type: 'image/gif' })),
         await thumbnailBytes(new File(['<svg/>'], 'test.svg', { type: 'image/svg+xml' }))]
     }), [[256, 128], 255, 216, true, null, null])
+    assert.equal(await page.evaluate(async () => {
+      const {streamType} = await import('./viewer.js')
+      return MediaSource.isTypeSupported('video/webm; codecs="vp8,opus"') &&
+        streamType({name:'film.webm'}) === 'video/webm' &&
+        !streamType({name:'image.png'})
+    }), true)
     assert.equal(unexpected, 0)
     await page.close()
     console.log('Formulaire OK', width)
