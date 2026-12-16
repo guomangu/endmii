@@ -184,7 +184,21 @@ fn entry(snapshot: &Snapshot, name: &str) -> Result<Entry> {
 }
 
 pub fn read(snapshot: &Snapshot, name: &str) -> Result<Vec<u8>> {
-    let e = entry(snapshot, name)?;
+    decrypt_entry(&entry(snapshot, name)?)
+}
+
+pub(crate) fn visit(
+    snapshot: &Snapshot,
+    mut visit: impl FnMut(&str, &[u8]) -> Result<()>,
+) -> Result<()> {
+    for item in Catalog::load(snapshot)?.entries {
+        let bytes = zeroize::Zeroizing::new(decrypt_entry(&item)?);
+        visit(&item.name, &bytes)?;
+    }
+    Ok(())
+}
+
+fn decrypt_entry(e: &Entry) -> Result<Vec<u8>> {
     let key = e
         .secret
         .parse::<pq::Identity>()
