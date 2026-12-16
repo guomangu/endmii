@@ -31,11 +31,12 @@ fn isolated_recovery() -> Result<()> {
     let mut drive = Drive::unlock(&source)?;
     drive.import("", &input)?;
     let id = drive.list()[0].id.clone();
-    drop(drive);
-    fs::remove_file(input)?;
-
     let secret = phrase()?;
     let pass = secret.expose_secret();
+    assert!(backup(&source, &archive, pass).is_err());
+    assert!(!archive.exists());
+    drop(drive);
+    fs::remove_file(input)?;
     backup(&source, &archive, pass)?;
     assert!(backup(&source, &archive, pass).is_err());
     let marker = fs::read_to_string(source.join("profile"))?;
@@ -52,6 +53,11 @@ fn isolated_recovery() -> Result<()> {
     fs::remove_file(&object)?;
     fs::rename(&external, &object)?;
     let mut bytes = fs::read(&object)?;
+    fs::write(&object, &bytes[..bytes.len() - 1])?;
+    assert!(restore(&archive, &target, pass).is_err());
+    assert!(!target.exists());
+    fs::write(&object, &bytes)?;
+
     bytes[100] ^= 1;
     fs::write(&object, &bytes)?;
     assert!(restore(&archive, &target, pass).is_err());
@@ -80,9 +86,12 @@ fn isolated_seed_cli() -> Result<()> {
     ensure!(env::var("GUUU_ISOLATED")? == "1");
     ensure!(!env::var("DBUS_SESSION_BUS_ADDRESS")?.is_empty());
     let data = std::path::PathBuf::from(env::var("XDG_DATA_HOME")?);
-    ensure!(data.is_absolute());
+    let home = fs::canonicalize(env::var("HOME")?)?;
+    ensure!(home.starts_with("/dev/shm") && home != std::path::Path::new("/dev/shm"));
+    ensure!(data == home.join("data"));
     let profile = data.join("app.guuu.desktop");
     fs::create_dir_all(&data)?;
+    ensure!(fs::canonicalize(&data)? == data);
     fs::create_dir(&profile)?;
     let temp = tempfile::tempdir_in(&data)?;
     let input = temp.path().join("exemple.bin");
