@@ -262,12 +262,7 @@ impl State {
             }
         };
         let raw = &buf[..end];
-        let route = match parse(
-            raw,
-            &self.host,
-            &self.bearer,
-            None,
-        ) {
+        let route = match parse(raw, &self.host, &self.bearer, None) {
             Ok(route) => route,
             Err(status) => return deny(&mut client, status),
         };

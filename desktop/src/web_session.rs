@@ -106,13 +106,7 @@ pub fn web_command(
         return Err(LOCKED.into());
     }
     if matches!(command, "portable_index" | "portable_part") {
-        if state
-            .server
-            .lock()
-            .map_err(|_| FAILURE)?
-            .as_ref()
-            .is_none()
-        {
+        if state.server.lock().map_err(|_| FAILURE)?.as_ref().is_none() {
             return Err(FAILURE.into());
         }
         let drive = app.state::<Session>();
