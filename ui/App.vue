@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,ref,nextTick,onBeforeUnmount} from 'vue'
 import {invoke,isTauri} from '@tauri-apps/api/core'
-import {Folder,FolderPlus,File,Clock3,ShieldCheck,HardDrive,Search,Upload,LockKeyhole,RefreshCw,ChevronRight,ArrowDownAZ,ArrowUpZA,X,Play,Info,Layers,FolderOpen,KeyRound,CloudOff,Cloud,CloudUpload,Download} from '@lucide/vue'
+import {Folder,FolderPlus,File,Clock3,ShieldCheck,HardDrive,Search,Upload,LockKeyhole,RefreshCw,ChevronRight,ArrowDownAZ,ArrowUpZA,X,Play,Pause,Info,Layers,FolderOpen,KeyRound,CloudOff,Cloud,CloudUpload,Download} from '@lucide/vue'
 
 import {categories, extracted, format, type Category} from './formats'
 
@@ -213,7 +213,8 @@ async function copy(){
     entries.value=await invoke<Entry[]>('copy_s3',{id:pending.value.id,destination:copyDestination.value})
     copyDialog.value.close()
   }catch{
-    error.value='Copie S3 non confirmée. Vérifiez la connexion et les autorisations.'
+    copyDialog.value.close()
+    importStatus.value='Copie S3 non confirmée. Cliquez sur Actualiser puis, si la copie est en attente, sur Réessayer.'
   }finally{busy.value=false}
 }
 function openFolder(){
@@ -228,12 +229,57 @@ const page=ref(0)
 const pages=ref(0)
 const loadingPage=ref(false)
 let generation=0
+const playing=ref(false)
+const elapsed=ref(0)
+const duration=ref(0)
+function clock(seconds:number){
+  const n=Math.floor(seconds)
+  const pad=(v:number)=>String(v).padStart(2,'0')
+  const hours=Math.floor(n/3600)
+  return (hours ? hours+':' : '')+pad(Math.floor(n/60)%60)+':'+pad(n%60)
+}
+function syncAudio(event:Event){
+  const node=media.value
+  if(!node || event.target!==node || !source.value) return
+  playing.value=!node.paused && !node.ended
+  elapsed.value=Number.isFinite(node.currentTime)?node.currentTime:0
+  duration.value=Number.isFinite(node.duration)?node.duration:0
+}
+async function toggleAudio(){
+  const node=media.value
+  if(!node) return
+  const ticket=generation
+  mediaError.value=''
+  if(!node.paused && !node.ended){
+    node.pause()
+    return
+  }
+  try{
+    await node.play()
+  }catch{
+    if(active(ticket) && node===media.value && node.paused)
+      mediaError.value='La lecture audio n’a pas pu démarrer. Vérifiez le format et la sortie audio.'
+  }
+}
+function seekAudio(event:Event){
+  const node=media.value
+  if(!node || !duration.value) return
+  try{
+    node.currentTime=(event.target as HTMLInputElement).valueAsNumber
+    elapsed.value=node.currentTime
+    mediaError.value=''
+  }catch{
+    mediaError.value='Impossible de rejoindre cette position.'
+  }
+}
 
 // Tauri exposes one playback session. A pending close must precede the next open.
 let playbackQueue=Promise.resolve()
 let bridgeRequested=false
 function detachMedia(){
   generation++
+  playing.value=false
+  elapsed.value=duration.value=0
   if(media.value){
     media.value.pause()
     media.value.removeAttribute('src')
@@ -513,7 +559,24 @@ function playbackFailed(event:Event){
     <img v-else-if="source && kind==='Images'" :src="source" :alt="selected.name" @error="mediaError='Image illisible ou format non pris en charge.'"/>
     <div v-else-if="source && kind==='Musique'" class="track">
       <component :is="categories.Musique"/>
-      <audio ref="media" controls :src="source" :aria-label="selected.name" @error="playbackFailed"></audio>
+      <audio ref="media" preload="metadata" :src="source" :aria-label="selected.name"
+        @loadedmetadata="syncAudio" @durationchange="syncAudio" @timeupdate="syncAudio"
+        @play="syncAudio" @pause="syncAudio" @ended="syncAudio" @seeked="syncAudio"
+        @error="playbackFailed"></audio>
+      <div class="audio-controls">
+        <button type="button" class="primary" :aria-label="playing?'Pause':'Lecture'" @click="toggleAudio">
+          <Pause v-if="playing"/><Play v-else/>{{ playing?'Pause':'Lecture' }}
+        </button>
+        <div class="audio-progress">
+          <input type="range" min="0" :max="duration || 1" step="0.1" :value="elapsed"
+            :disabled="!duration" aria-label="Position de lecture"
+            :aria-valuetext="clock(elapsed)+' sur '+clock(duration)" @input="seekAudio">
+          <div class="audio-times">
+            <span class="audio-current">Position {{ clock(elapsed) }}</span>
+            <span class="audio-duration">Durée {{ duration ? clock(duration) : '–:––' }}</span>
+          </div>
+        </div>
+      </div>
     </div>
     <video v-else-if="source" ref="media" controls :src="source" :aria-label="selected.name" @error="playbackFailed"></video>
     <p v-else-if="!mediaError" role="status">Chargement…</p>
