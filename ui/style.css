@@ -192,3 +192,9 @@ nav button{margin:0;padding:8px 1px;min-height:40px;justify-content:center;white
 .share-media span{flex:1 1 130px;overflow-wrap:anywhere}
 .share-media small{margin-left:auto}
 .share #share-file{text-overflow:ellipsis}
+
+.companion{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:12px 4.5%;border-bottom:1px solid var(--line);font-size:13px;font-weight:650}
+.companion input{flex:1 1 190px;background:#f6f6fa;font:13px monospace;border-radius:8px;padding:10px}
+.companion button{margin-left:auto}
+.companion label ~ small{width:100%}
+@media(max-width:540px){.companion button{margin:0}.companion label{width:100%}}

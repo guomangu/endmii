@@ -8,7 +8,7 @@ import {categories, extracted, format, type Category} from './formats'
 const category=ref<Category>()
 const group=(entry:Entry)=>format(entry)?.[0]
 import Share from './Share.vue'
-import {Users} from '@lucide/vue'
+import {Users,Globe} from '@lucide/vue'
 const sharing=ref(false)
 function showSharing(){
   if(busy.value) return
@@ -146,6 +146,35 @@ async function importSelection(entry?:Entry){
     importBusy.value=''
   }
 }
+const companionUrl=ref('')
+let expiry:number|undefined
+function forgetCompanion(){
+  window.clearTimeout(expiry)
+  companionUrl.value=''
+}
+async function toggleCompanion(){
+  if(!native || locked.value || busy.value) return
+  busy.value=true
+  error.value=''
+  const stopping=!!companionUrl.value
+  try{
+    if(stopping){
+      await invoke('stop_companion')
+      forgetCompanion()
+    }else{
+      const link=await invoke<string>('start_companion')
+      if(!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/#[a-f0-9]{64}$/.test(link) || new URL(link).href!==link){
+        await invoke('stop_companion')
+        throw new Error()
+      }
+      companionUrl.value=link
+      expiry=window.setTimeout(forgetCompanion,600000)
+    }
+  }catch{
+    error.value=stopping?'Arrêt non confirmé. Verrouillez le coffre.':'Démarrage du compagnon impossible.'
+  }finally{busy.value=false}
+}
+onBeforeUnmount(forgetCompanion)
 async function run(command:'unlock'|'lock'|'list'|'mkdir'){
   if(!native || busy.value) return
   busy.value=true
@@ -156,6 +185,7 @@ async function run(command:'unlock'|'lock'|'list'|'mkdir'){
       closePlayer()
       await playbackQueue
       await invoke('lock')
+      forgetCompanion()
       entries.value=[]
       destinations.value=[]
       configReady.value=false
@@ -459,6 +489,18 @@ function playbackFailed(event:Event){
   <button title="Actualiser" aria-label="Actualiser" :disabled="!native||locked||busy" @click="run('list')"><RefreshCw/></button>
   <button v-if="!locked" class="outline" :disabled="!native||busy" @click="run('lock')"><LockKeyhole/>Verrouiller</button>
 </header>
+<div v-if="native && !locked" class="companion">
+  <template v-if="companionUrl">
+    <label for="companion-url">Lien privé · 10 min maximum</label>
+    <input id="companion-url" readonly autocomplete="off" spellcheck="false" :value="companionUrl" @click="($event.target as HTMLInputElement).select()">
+    <button id="companion-stop" class="outline" :disabled="busy" @click="toggleCompanion">Arrêter</button>
+    <small>Collez ce lien dans un navigateur fiable sur cet ordinateur. Ne le partagez pas.</small>
+  </template>
+  <template v-else>
+    <small>Lecture web sur cet ordinateur pendant 10 minutes</small>
+    <button id="companion-start" class="soft" :disabled="busy" @click="toggleCompanion"><Globe/>Activer le compagnon</button>
+  </template>
+</div>
 <section v-if="sharing && !locked">
   <div v-if="error" role="alert">{{ error }}</div>
   <Share v-if="native" :entries="entries" @media="openShared" :destinations="destinations" :blocked="busy" @busy="busy=$event"/>
