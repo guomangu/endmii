@@ -81,8 +81,6 @@ h1{width:100%}
 aside{position:static;height:auto;flex-direction:row;align-items:center;padding:10px;border:0;justify-content:space-between}
 .brand{font-size:18px;padding:0;gap:5px;margin:0}
 .brand span{width:29px;height:29px}
-nav{display:flex;align-items:center;gap:10px}
-nav button{width:auto;flex:none;margin:0}
 aside button,.heading button,header button,.filters button{font-size:12px;padding:9px 7px;gap:5px}
 footer,.tree,.space,h2,.sort,nav svg,.row > button small:first-of-type{display:none}
 header{height:65px;gap:4px}
@@ -96,10 +94,6 @@ section{padding:16px}
 .row .copy,.copied,.row .export{margin:0 0 10px auto}
 .row .copy + .export,.copied + .export{margin-left:8px}
 .actions{flex-wrap:wrap}
-}
-@media(max-width:380px){
-aside{flex-wrap:wrap;gap:8px}
-nav{flex-wrap:wrap}
 }
 
 select{font:inherit;color:inherit;background:white;border:1px solid #d4d7e4;padding:10px;border-radius:10px;max-width:100%;min-width:0}
@@ -162,8 +156,8 @@ aside h2{margin-top:15px}
 }
 @media(max-width:700px){
 aside{flex-wrap:wrap;gap:8px}
-nav{flex-wrap:wrap;gap:4px;width:100%}
-nav button{flex:auto;justify-content:center}
+nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;width:100%}
+nav button{margin:0;padding:8px 1px;min-height:40px;justify-content:center;white-space:normal;overflow-wrap:anywhere;font-size:clamp(11px,3.15vw,14px)}
 .viewer{padding:16px}
 .pagination{gap:7px;font-size:12px}
 .pagination button{padding:8px}
