@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,ref} from 'vue'
+import {computed,ref,nextTick,onBeforeUnmount} from 'vue'
 import {invoke,isTauri,convertFileSrc} from '@tauri-apps/api/core'
 import {Folder,FolderPlus,File,FileVideo,Clock3,ShieldCheck,HardDrive,Search,Upload,LockKeyhole,RefreshCw,ChevronRight,ArrowDownAZ,ArrowUpZA,X,Play,Info,Layers,FolderOpen,KeyRound,CloudOff} from '@lucide/vue'
 
@@ -58,12 +58,12 @@ async function run(command:'unlock'|'lock'|'list'|'mkdir'|'import_file'){
   error.value=''
   try{
     if(command==='lock'){
+      closePlayer()
       await invoke('lock')
       entries.value=[]
       parent.value=query.value=name.value=''
       recent.value=false
       filter.value='Tous'
-      selected.value=undefined
       locked.value=true
     }else{
       const payload=command==='mkdir'?{name:name.value.trim(),parent:parent.value}:
@@ -86,13 +86,53 @@ function openFolder(){
   name.value=error.value=''
   modal.value?.showModal()
 }
-function open(e:Entry){
-  if(e.folder) navigate(e.id)
-  else{
-    selected.value=e
-    error.value=''
-    player.value?.showModal()
+const media=ref<HTMLVideoElement>()
+const source=ref('')
+const mediaError=ref('')
+let generation=0
+
+function releaseMedia(){
+  generation++
+  if(media.value){
+    media.value.pause()
+    media.value.removeAttribute('src')
+    media.value.load()
   }
+  if(source.value.startsWith('blob:')) URL.revokeObjectURL(source.value)
+  source.value=''
+  selected.value=undefined
+  mediaError.value=''
+}
+function closePlayer(){
+  releaseMedia()
+  player.value?.close()
+}
+onBeforeUnmount(releaseMedia)
+
+async function open(e:Entry){
+  if(e.folder) return navigate(e.id)
+  const ticket=++generation
+  selected.value=e
+  error.value=''
+  await nextTick()
+  if(ticket!==generation || locked.value) return
+  player.value?.showModal()
+  if(!video(e)) return
+  try{
+    if(e.size<=8*1024*1024){
+      const bytes=await invoke<ArrayBuffer>('preview_video',{id:e.id})
+      if(ticket!==generation || !player.value?.open || locked.value) return
+      const type=/\.webm$/i.test(e.name)?'video/webm':/\.ogv$/i.test(e.name)?'video/ogg':'video/mp4'
+      source.value=URL.createObjectURL(new Blob([bytes],{type}))
+    }else{
+      source.value=convertFileSrc(e.id,'guuu-media')
+    }
+  }catch{
+    if(ticket===generation) mediaError.value='Impossible de charger cette vidéo.'
+  }
+}
+function playbackFailed(event:Event){
+  if(event.target===media.value && source.value) mediaError.value='Lecture indisponible pour ce fichier ou ce codec.'
 }
 </script>
 
@@ -169,11 +209,12 @@ function open(e:Entry){
       <button class="primary" :disabled="!native||busy||!name.trim()">Créer</button></div>
   </form>
 </dialog>
-<dialog ref="player" aria-labelledby="detail-title" @close="selected=undefined;error=''">
+<dialog ref="player" aria-labelledby="detail-title" @cancel.prevent="closePlayer" @close="!player?.open && releaseMedia()">
   <template v-if="selected">
-    <div class="heading"><h3 id="detail-title">{{ selected.name }}</h3><button aria-label="Fermer" @click="player?.close()"><X/></button></div>
-    <video v-if="video(selected)" controls :src="convertFileSrc(selected.id,'guuu-media')" @error="error='Lecture indisponible pour ce fichier ou ce codec.'"></video>
-    <div v-if="error" role="alert">{{ error }}</div>
+    <div class="heading"><h3 id="detail-title">{{ selected.name }}</h3><button aria-label="Fermer" autofocus @click="closePlayer"><X/></button></div>
+    <video v-if="source" ref="media" controls :src="source" :aria-label="selected.name" @error="playbackFailed"></video>
+    <p v-else-if="video(selected) && !mediaError" role="status">Chargement de la vidéo…</p>
+    <div v-if="mediaError" role="alert">{{ mediaError }}</div>
     <p>{{ bytes(selected.size) }} · {{ new Date(selected.modified*1000).toLocaleString('fr-FR') }}</p>
   </template>
 </dialog>
