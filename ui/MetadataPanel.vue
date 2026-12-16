@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,onMounted,ref} from 'vue'
-import {invoke} from '@tauri-apps/api/core'
+import {invoke} from './ipc'
 import {X,Search} from '@lucide/vue'
 import {flatten,type Metadata,type Tag} from './metadata'
 

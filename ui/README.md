@@ -78,3 +78,11 @@ Dans la fiche **Métadonnées** de chaque fichier, `MetadataPanel.vue` regroupe 
 Dans un média du coffre, vérifier les pistes détectées par FFprobe dans **Audio** et **Sous-titres**. Les options indiquent l’index global, la langue et le titre disponibles. **Source originale** revient au média initial. Pour une vidéo, choisir un flux intégré ou un fichier SRT/VTT du coffre puis **Désactivés** pour arrêter l’affichage. Les pièces jointes partagées ne proposent pas ces commandes.
 
 `tracks.ts` interprète les flux et les types MIME. `useTracks.ts` pilote les sources temporaires, la position et les pistes WebVTT. L’adaptateur Tauri dans `App.vue` fournit les octets via `audio_track` et `subtitle_track`. Au-delà de 256 Mio, le lecteur garde la source vidéo originale et utilise des fenêtres audio synchronisées avec `windows.ts`. Les sous-titres intégrés sont demandés par fenêtres de 120 secondes via `track_window`. Tester le changement en pause et en lecture, le retour à l’original, le maintien des sous-titres et la fermeture pendant un changement. Vérifier qu’aucune réponse tardive ne s’applique au fichier suivant.
+
+## Interface web complète
+
+Sur le bureau déverrouillé, cocher l’autorisation puis activer le web pour trois heures au maximum. Coller le lien privé dans un navigateur fiable sur le même poste. Il donne accès au coffre et aux exports en clair. Les dialogues natifs restent sur le bureau. Le compagnon en lecture seule reste indépendant.
+
+`ipc.ts` retire le fragment du lien local puis transmet le jeton en mémoire uniquement aux requêtes POST de même origine. Le navigateur conserve les préférences en mémoire et demande la persistance du thème au bureau. Quitter ferme la session. Le bureau vérifie son état toutes les cinq secondes et actualise la liste après arrêt. Le navigateur vérifie la session toutes les quinze secondes et démonte l’interface en cas de refus. Le verrouillage et la création de liens restent réservés au bureau.
+
+Vérifier après `npm run build` le consentement, le retrait du fragment, les lectures binaires et en flux, les deux thèmes, Quitter et la révocation depuis le bureau. Sans lien privé, Vite affiche l’aperçu vide.
