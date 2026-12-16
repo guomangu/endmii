@@ -169,7 +169,7 @@ export class S3 {
     }
   }
 
-  async #attempt(path,query,bytes,max) {
+  async #attempt(path,query,bytes,max,expectDenied=false) {
     const method = bytes ? 'PUT' : 'GET'
     const headers = await sign(this.#config, method, path, query, bytes || new Uint8Array(), new Date(), !!bytes)
     const suffix = queryString(query)
@@ -187,6 +187,19 @@ export class S3 {
         })
       } catch {
         throw Object.assign(new S3Error(control.signal.aborted ? 'Requête S3 interrompue.' : 'Connexion S3 impossible. Vérifiez le réseau et CORS.'),{status:0})
+      }
+      if (expectDenied) {
+        // Ne pas lire le corps si le préfixe extérieur a été accepté.
+        if (response.status!==403) throw new S3Error('Refus du préfixe extérieur non confirmé.')
+        const raw=await bounded(response,16384)
+        const text=new TextDecoder('utf-8',{fatal:true}).decode(raw)
+        check(!/<!|<\?(?!xml\s)/i.test(text))
+        const root=new DOMParser().parseFromString(text,'application/xml').documentElement
+        const codes=root.getElementsByTagNameNS('*','Code')
+        check(root.localName==='Error' && !root.getElementsByTagNameNS('*','parsererror').length &&
+          codes.length===1 && codes[0].parentNode===root && !codes[0].childElementCount &&
+          codes[0].namespaceURI===root.namespaceURI && codes[0].textContent==='AccessDenied')
+        return
       }
       if (bytes && response.status === 412) throw Object.assign(new Error('Objet déjà présent.'), {code:'exists'})
       if (!bytes && path !== '/' && response.status === 404) return null
@@ -208,6 +221,14 @@ export class S3 {
       this.#signal?.removeEventListener('abort', abort)
       abort()
     }
+  }
+
+  async checkOutsideList() {
+    this.#signal?.throwIfAborted()
+    const outside='guuu-portable-v1/'+hex(crypto.getRandomValues(new Uint8Array(32)))+'/'
+    check(outside!==this.#prefix)
+    await this.#attempt('/',{'list-type':'2',prefix:outside+'account.key','max-keys':'1'},undefined,0,true)
+    this.#signal?.throwIfAborted()
   }
 
   async put(key, bytes) {
