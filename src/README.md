@@ -19,3 +19,7 @@ age 0.13 déprécie le destinataire X25519 classique, qui ne résiste pas aux at
 Chaque curseur `Verified` conserve au plus 32 pages chiffrées validées (32 Mio de données). Quand le cache est plein, il réutilise le tampon de la page la moins récemment consultée (LRU). Le manifeste occupe en plus 32 octets d’empreinte par page du fichier, hors métadonnées et surcoût d’allocation.
 
 `bytes_read()` et le compteur partagé `counter()` mesurent les octets lus à la source, y compris ceux d’une page rejetée. `load_counter()` compte les chargements validés. Une lecture servie depuis le cache ne modifie aucun des deux compteurs. Le calcul initial du manifeste par `Manifest::scan` est indépendant de ces mesures.
+
+## Simulation S3
+
+Dans `ranged.rs`, `Remote` déplace son curseur sans requête. Chaque lecture non vide avant la fin demande au plus une page à `moto.rs`. Le transport appelle `validate` pour contrôler le statut 206 et les valeurs exactes de `Content-Range` et `Content-Length` avant de lire le corps. Le contrôle SHA-256 reste dans `pages.rs`. Exécuter `cargo test --locked ranged::tests` pour tester les limites et les réponses non conformes sans serveur.
