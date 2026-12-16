@@ -280,7 +280,7 @@ impl Space {
         ensure!(text.len() <= MAX_TEXT, "Texte trop long");
         let base = self.sync(store, device)?;
         ensure!(
-            self.role(&base, device) != "reader",
+            self.role(&base, device)? != "reader",
             "Contribution interdite"
         );
         let bytes = crate::proposal::submit(
