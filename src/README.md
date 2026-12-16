@@ -61,8 +61,16 @@ Pour `create`, `accept` et `revoke`, publier le `Pending` dans SQLite puis actua
 
 ## Reçus de sauvegarde S3
 
-Dans `s3.rs`, `backup` parcourt un fichier chiffré stable puis effectue un PUT conditionnel unique sous une clé aléatoire du préfixe de test. Conserver le reçu dans un index authentifié et borné. Il contient la destination condensée, la clé objet, l’ETag, la taille et les empreintes des pages. Il ne contient aucun identifiant de connexion. Il ne prouve pas à lui seul l’authenticité des empreintes.
+Dans `s3.rs`, `backup` parcourt un fichier chiffré stable puis choisit un PUT conditionnel unique jusqu’à 16 Mio inclus ou un [envoi multipart](#envoi-multipart) au-delà, sous une clé aléatoire du préfixe de test. Conserver le reçu dans un index authentifié et borné. Il contient la destination condensée, la clé objet, l’ETag, la taille et les empreintes des pages. Il ne contient aucun identifiant de connexion. Il ne prouve pas à lui seul l’authenticité des empreintes.
 
-`reopen` vérifie la destination et la structure avant toute requête. Chaque page lue est liée à l’ETag et contrôlée par SHA-256. Aucune suppression automatique. Un PUT dont la réponse est perdue peut laisser un objet orphelin. Tester sans réseau avec `cargo test --locked reject_invalid_receipts`.
+`reopen` vérifie la destination et la structure avant toute requête. Chaque page lue est liée à l’ETag et contrôlée par SHA-256. Aucune suppression automatique. Un envoi dont la réponse finale est perdue peut laisser un objet orphelin. Tester sans réseau avec `cargo test --locked reject_invalid_receipts`.
 
 `settings::Config::load_labeled` lit en une passe la configuration et son alias public facultatif `S3_LABEL`. Un seul alias par fichier, par exemple `S3_LABEL="Cinéma 2"`. Utiliser jusqu’à 40 caractères alphanumériques Unicode, espaces simples, tirets ou traits de soulignement, dont au moins une lettre ou un chiffre. Ne jamais y placer de secret. Les clés de connexion présentes littéralement dans l’alias sont refusées. L’alias sert à l’affichage. Comparer `s3::destination(&config)` et `receipt.destination()` pour identifier la destination indépendamment de l’alias et des clés de connexion. Tester avec `cargo test --locked public_label`.
+
+## Envoi multipart
+
+`parts.rs` et `multipart.rs` découpent le chiffré stable en 10 000 parties au maximum, envoyées séquentiellement. Une partie de 16 Mio peut regrouper plusieurs pages de vérification de 1 Mio. Les nouvelles tentatives sont bornées et réutilisent les mêmes octets chiffrés de la partie en cas de réponse 429 ou d’erreur 5xx transitoire.
+
+Les requêtes sont signées avec `rusty-s3`, option `xml` activée. La finalisation utilise les ETag des parties et la précondition `If-None-Match: *`. Contrôler le corps XML, car une réponse HTTP 200 peut contenir une erreur. Vérifier l’ETag final par HEAD avant de retenir le reçu. Les empreintes SHA-256 des pages restent nécessaires pour vérifier le contenu.
+
+En cas d’échec, limiter la tentative d’abandon au transfert courant identifié par sa clé et son identifiant multipart. L’état des parties ne survit pas au redémarrage. Vérifier les bornes et les refus avec `cargo test --locked`. La compatibilité des préconditions et du nettoyage exige des essais distincts sur le fournisseur.
