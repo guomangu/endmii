@@ -3,6 +3,7 @@
 GUUU réunit plusieurs coffres S3 chiffrés. Le [client portable](portable/README.md) est embarqué dans les applications Linux, Windows et Android. Sur le Web, ouvrir [guuu.fr/portable/](https://guuu.fr/portable/).
 [Audit de l’architecture et couverture des essais T01 à T15](AUDIT_ARCHITECTURE.md)
 Pour un coffre entier, utiliser **Sauvegarde complète · V2** dans le [client portable](portable/README.md). Les dossiers locaux et les destinations S3 acceptent une restauration reprenable par blocs. Le fichier unique .guuu reste disponible pour la compatibilité.
+Le premier compte connecté ne devient pas administrateur du bucket. Le propriétaire d’un compte GUUU peut [inviter des membres](portable/README.md) dans cet espace. Seul le gestionnaire S3 peut attribuer les droits physiques correspondants.
 
 
 ## Premiers pas
