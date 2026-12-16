@@ -13,3 +13,9 @@ Ce motif prévisible permet de comparer des lectures fragmentées. Il ne représ
 `main.rs` lance le contrôle local des 100 plages via la CLI. `pages.rs` compare le SHA-256 de chaque page de 1 Mio (ou du dernier fragment) au manifeste avant restitution.
 
 age 0.13 déprécie le destinataire X25519 classique, qui ne résiste pas aux attaques quantiques. Le prototype le conserve pour l’interopérabilité prévue au cahier des charges.
+
+## Cache et mesures
+
+Chaque curseur `Verified` conserve au plus 32 pages chiffrées validées (32 Mio de données). Quand le cache est plein, il réutilise le tampon de la page la moins récemment consultée (LRU). Le manifeste occupe en plus 32 octets d’empreinte par page du fichier, hors métadonnées et surcoût d’allocation.
+
+`bytes_read()` et le compteur partagé `counter()` mesurent les octets lus à la source, y compris ceux d’une page rejetée. `load_counter()` compte les chargements validés. Une lecture servie depuis le cache ne modifie aucun des deux compteurs. Le calcul initial du manifeste par `Manifest::scan` est indépendant de ces mesures.
