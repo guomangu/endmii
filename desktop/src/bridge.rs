@@ -1,19 +1,34 @@
 //! Une ressource éphémère par lecture. Aucun chemin local dans la requête.
 use crate::{FAILURE, LOCKED, Reply, Session, protocol, video_type};
 use std::{
-    io::{self, Read, Write},
+    io::{self, Read, Seek, SeekFrom, Write},
     net::{TcpListener, TcpStream},
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 
+trait MediaReader: Read + Seek + Send {}
+impl<T: Read + Seek + Send> MediaReader for T {}
+
+enum Source {
+    Local(Session, String),
+    Remote(Mutex<Box<dyn MediaReader>>),
+}
+
+fn remote_block(reader: &mut dyn MediaReader, offset: u64, len: usize) -> io::Result<Vec<u8>> {
+    let pos = offset.checked_add(64).ok_or(io::ErrorKind::InvalidInput)?;
+    reader.seek(SeekFrom::Start(pos))?;
+    let mut block = vec![0; len];
+    reader.read_exact(&mut block)?;
+    Ok(block)
+}
+
 struct Stream {
-    session: Session,
-    id: String,
+    source: Source,
     mime: &'static str,
     total: u64,
     host: String,
@@ -38,25 +53,38 @@ impl Drop for Bridge {
 
 impl Bridge {
     pub fn open(session: Session, id: String) -> Reply<(Self, String)> {
-        let entry = session
-            .lock()
-            .map_err(|_| FAILURE)?
-            .as_ref()
-            .ok_or(LOCKED)?
+        Self::start(session, id, false)
+    }
+
+    pub fn open_remote(session: Session, id: String) -> Reply<(Self, String)> {
+        Self::start(session, id, true)
+    }
+
+    fn start(session: Session, id: String, remote: bool) -> Reply<(Self, String)> {
+        let guard = session.lock().map_err(|_| FAILURE)?;
+        let drive = guard.as_ref().ok_or(LOCKED)?;
+        let entry = drive
             .list()
             .into_iter()
             .find(|e| !e.folder && e.id == id && e.size > 0)
             .ok_or("Vidéo introuvable")?;
         let mime = video_type(&entry.name).ok_or("Vidéo incompatible")?;
-        Self::listen(session, id, mime, entry.size).map_err(|_| FAILURE.into())
+        let source = if remote {
+            if !entry.copied {
+                return Err("Copie S3 indisponible".into());
+            }
+            let reader = drive
+                .remote_reader(&id)
+                .map_err(|_| "Lecture S3 impossible")?;
+            Source::Remote(Mutex::new(Box::new(reader)))
+        } else {
+            Source::Local(session.clone(), id)
+        };
+        drop(guard);
+        Self::listen(source, mime, entry.size).map_err(|_| FAILURE.into())
     }
 
-    fn listen(
-        session: Session,
-        id: String,
-        mime: &'static str,
-        total: u64,
-    ) -> io::Result<(Self, String)> {
+    fn listen(source: Source, mime: &'static str, total: u64) -> io::Result<(Self, String)> {
         let listener = Arc::new(TcpListener::bind(("127.0.0.1", 0))?);
         listener.set_nonblocking(true)?;
         let host = listener.local_addr()?.to_string();
@@ -65,8 +93,7 @@ impl Bridge {
         let path = format!("/{}", hex::encode(token));
         let url = format!("http://{host}{path}");
         let video = Arc::new(Stream {
-            session,
-            id,
+            source,
             mime,
             total,
             host,
@@ -167,14 +194,22 @@ impl Stream {
         while offset < end {
             self.active()?;
             let len = (end - offset).min(512 * 1024) as usize;
-            let block = {
-                let session = self.session.lock().map_err(|_| io::Error::other(FAILURE))?;
-                self.active()?;
-                session
-                    .as_ref()
-                    .ok_or_else(|| io::Error::other(LOCKED))?
-                    .range(&self.id, offset, len)
-                    .map_err(|_| io::Error::other(FAILURE))?
+            let block = match &self.source {
+                Source::Local(session, id) => {
+                    let session = session.lock().map_err(|_| io::Error::other(FAILURE))?;
+                    self.active()?;
+                    session
+                        .as_ref()
+                        .ok_or_else(|| io::Error::other(LOCKED))?
+                        .range(id, offset, len)
+                        .map_err(|_| io::Error::other(FAILURE))?
+                }
+                Source::Remote(reader) => {
+                    let mut reader = reader.lock().map_err(|_| io::Error::other(FAILURE))?;
+                    self.active()?;
+                    remote_block(reader.as_mut(), offset, len)
+                        .map_err(|_| io::Error::other(FAILURE))?
+                }
             };
             if block.len() != len {
                 return Err(io::ErrorKind::UnexpectedEof.into());
@@ -196,7 +231,11 @@ impl Stream {
 
 #[test]
 fn loopback_head_and_revoke() -> io::Result<()> {
-    let (bridge, _) = Bridge::listen(Session::default(), String::new(), "video/webm", 1024)?;
+    let (bridge, _) = Bridge::listen(
+        Source::Local(Session::default(), String::new()),
+        "video/webm",
+        1024,
+    )?;
     let host = bridge.video.host.clone();
     let mut client = TcpStream::connect(&host)?;
     client.set_read_timeout(Some(Duration::from_secs(2)))?;
@@ -212,5 +251,17 @@ fn loopback_head_and_revoke() -> io::Result<()> {
     assert!(response.ends_with("\r\n\r\n"));
     drop(bridge);
     assert!(TcpStream::connect(host).is_err());
+    Ok(())
+}
+
+#[test]
+fn remote_offsets_skip_prefix_and_reject_truncation() -> io::Result<()> {
+    let mut bytes = vec![0; 64];
+    bytes.extend_from_slice(b"abcd");
+    let mut reader = io::Cursor::new(bytes);
+    assert_eq!(remote_block(&mut reader, 2, 2)?, b"cd");
+    assert_eq!(remote_block(&mut reader, 0, 3)?, b"abc");
+    assert!(remote_block(&mut reader, 3, 2).is_err());
+    assert!(remote_block(&mut reader, u64::MAX, 1).is_err());
     Ok(())
 }

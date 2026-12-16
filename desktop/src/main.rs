@@ -110,6 +110,18 @@ async fn import_file(app: tauri::AppHandle, parent: String) -> Reply<Vec<Entry>>
     .await
 }
 
+#[tauri::command]
+async fn copy_s3(app: tauri::AppHandle, id: String) -> Reply<Vec<Entry>> {
+    run(move || {
+        let state = app.state::<Session>();
+        let mut session = state.lock().map_err(|_| FAILURE)?;
+        let drive = session.as_mut().ok_or(LOCKED)?;
+        drive.copy_s3(&id).map_err(|_| "Copie S3 impossible")?;
+        Ok(drive.list())
+    })
+    .await
+}
+
 const PREVIEW_LIMIT: u64 = 8 * 1024 * 1024;
 
 fn video_type(name: &str) -> Option<&'static str> {
@@ -121,7 +133,7 @@ fn video_type(name: &str) -> Option<&'static str> {
     }
 }
 
-fn preview(state: &Session, id: &str) -> Reply<Vec<u8>> {
+fn preview(state: &Session, id: &str, remote: bool) -> Reply<Vec<u8>> {
     let session = state.lock().map_err(|_| FAILURE)?;
     let drive = session.as_ref().ok_or(LOCKED)?;
     let entry = drive
@@ -132,9 +144,18 @@ fn preview(state: &Session, id: &str) -> Reply<Vec<u8>> {
     if video_type(&entry.name).is_none() || !(1..=PREVIEW_LIMIT).contains(&entry.size) {
         return Err("Format ou taille incompatible avec l’aperçu".into());
     }
-    let bytes = drive
-        .range(id, 0, entry.size as usize)
-        .map_err(|_| FAILURE)?;
+    let bytes = if remote {
+        if !entry.copied {
+            return Err("Copie S3 indisponible".into());
+        }
+        drive
+            .remote_range(id, 0, entry.size as usize)
+            .map_err(|_| "Lecture S3 impossible")?
+    } else {
+        drive
+            .range(id, 0, entry.size as usize)
+            .map_err(|_| FAILURE)?
+    };
     if bytes.len() as u64 != entry.size {
         return Err(FAILURE.into());
     }
@@ -142,17 +163,26 @@ fn preview(state: &Session, id: &str) -> Reply<Vec<u8>> {
 }
 
 #[tauri::command]
-async fn preview_video(app: tauri::AppHandle, id: String) -> Reply<tauri::ipc::Response> {
-    run(move || preview(&app.state::<Session>(), &id).map(tauri::ipc::Response::new)).await
+async fn preview_video(
+    app: tauri::AppHandle,
+    id: String,
+    remote: bool,
+) -> Reply<tauri::ipc::Response> {
+    run(move || preview(&app.state::<Session>(), &id, remote).map(tauri::ipc::Response::new)).await
 }
 
 #[tauri::command]
-async fn open_video(app: tauri::AppHandle, id: String) -> Reply<String> {
+async fn open_video(app: tauri::AppHandle, id: String, remote: bool) -> Reply<String> {
     run(move || {
         let playback = app.state::<Playback>();
         let mut current = playback.lock().map_err(|_| FAILURE)?;
         *current = None;
-        let (bridge, url) = bridge::Bridge::open(app.state::<Session>().inner().clone(), id)?;
+        let session = app.state::<Session>().inner().clone();
+        let (bridge, url) = if remote {
+            bridge::Bridge::open_remote(session, id)?
+        } else {
+            bridge::Bridge::open(session, id)?
+        };
         *current = Some(bridge);
         Ok(url)
     })
@@ -178,6 +208,7 @@ fn main() {
             lock,
             mkdir,
             import_file,
+            copy_s3,
             preview_video,
             open_video,
             close_video
@@ -197,7 +228,11 @@ fn main() {
 fn locked_preview_and_media() {
     let session = Session::default();
     let id = "e".repeat(64);
-    assert_eq!(preview(&session, &id).unwrap_err(), LOCKED);
+    assert_eq!(preview(&session, &id, false).unwrap_err(), LOCKED);
+    assert_eq!(preview(&session, &id, true).unwrap_err(), LOCKED);
+    assert!(
+        matches!(bridge::Bridge::open_remote(session.clone(),id.clone()),Err(message) if message==LOCKED)
+    );
     assert!(matches!(bridge::Bridge::open(session,id),Err(message) if message==LOCKED));
 }
 
