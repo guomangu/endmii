@@ -85,7 +85,18 @@ cargo build --manifest-path desktop/Cargo.toml
 
 Le [client Vue](ui/README.md) fournit les ressources du [binaire Tauri autonome](desktop/README.md). Pour contrôler l’aperçu sans ouvrir le coffre, suivre [les tests Playwright](tests/browser/README.md).
 
+### Copier depuis le bureau vers S3
+
+Avant de lancer le client, définir `GUUU_S3_CONFIG` avec le chemin absolu du fichier privé décrit dans la section S3. Vérifier la destination dans ce fichier. Seul le cœur Rust lit la configuration. Le mode local reste utilisable sans cette variable.
+
+1. Déverrouiller le coffre et importer un fichier de test dans **Mes fichiers**.
+2. Choisir **Copier vers S3** sur sa ligne, puis **Confirmer la copie** pour envoyer sa version chiffrée. L’original local est conservé.
+3. Ouvrir **S3** pour retrouver les copies référencées dans l’index local. La lecture vidéo depuis cet onglet utilise la copie distante, sans repli sur le fichier local.
+
+Conserver l’index local et le trousseau. Ils sont indispensables pour retrouver et déchiffrer les copies. L’onglet ne parcourt pas le bucket et ne garantit pas la disponibilité actuelle des objets. Le client de bureau ne supprime pas les copies distantes. Prévoir le coût du stockage.
+
 ## Repères
 
 - [Cahier des charges](CAHIER_DES_CHARGES.md), [choix techniques](DECISION.md) et [jalons ouverts](ROADMAP.md)
 - [Cœur Rust et CLI dans src/](src/README.md) et [tests d’intégration](tests/README.md)
+- [Interface Vue](ui/README.md), [bureau Tauri](desktop/README.md) et [parcours navigateur](tests/browser/README.md)
