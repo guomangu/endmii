@@ -9,7 +9,7 @@ import {categories, extracted, format, type Category} from './formats'
 const category=ref<Category>()
 const group=(entry:Entry)=>format(entry)?.[0]
 import Share from './Share.vue'
-import {Users,Globe} from '@lucide/vue'
+import {Users,Globe,Settings,Sun,Moon} from '@lucide/vue'
 const sharing=ref(false)
 function showSharing(){
   if(busy.value) return
@@ -18,7 +18,25 @@ function showSharing(){
 }
 type Entry = {id:string,parent:string,name:string,folder:boolean,size:number,modified:number,copied:boolean,destination?:string,pending?:string}
 type ImportReport = {entries:Entry[],files:number,folders:number,renamed:number,failed:number,pending:number,cancelled:boolean}
-type Destination = {id:string,label:string}
+type Destination = {id:string,label:string,temporary:boolean}
+const settings=ref<HTMLDialogElement>()
+const settingsError=ref('')
+function stored(key:string){
+  try{return localStorage.getItem(key) || ''}catch{return ''}
+}
+function save(key:string,value:string){
+  try{
+    if(value) localStorage.setItem(key,value)
+    else localStorage.removeItem(key)
+  }catch{settingsError.value='Préférence appliquée uniquement pour cette session.'}
+}
+const theme=ref(stored('guuu.theme')==='dark'?'dark':'light')
+document.documentElement.dataset.theme=theme.value
+function chooseTheme(next:'dark'|'light'){
+  theme.value=next
+  document.documentElement.dataset.theme=next
+  save('guuu.theme',next)
+}
 const native = isTauri()
 const locked = ref(native)
 const busy = ref(false)
@@ -42,15 +60,46 @@ const destinationLabels = computed(()=>new Map(destinations.value.map(d=>[d.id,d
 const canCopy = computed(()=>!!copyDestination.value && destinationLabels.value.has(copyDestination.value))
 const available = (e:Entry)=>!!e.destination && destinationLabels.value.has(e.destination)
 const missing = computed(()=>entries.value.some(e=>e.copied && !available(e)))
-const canImport = computed(()=>native && !locked.value && configReady.value &&
+const unavailable=computed(()=>!!importDestination.value && !destinationLabels.value.has(importDestination.value))
+function chooseDestination(id:string){
+  if(id && !destinationLabels.value.has(id)) return
+  importDestination.value=id
+  save('guuu.destination',id)
+}
+function selectionChanged(event:Event){
+  chooseDestination((event.target as HTMLSelectElement).value)
+}
+async function connection(file:boolean,id?:string){
+  if(!native || locked.value || busy.value) return
+  if(id && !destinations.value.some(d=>d.id===id && d.temporary)) return
+  busy.value=true
+  settingsError.value=''
+  try{
+    if(id){
+      closePlayer()
+      await playbackQueue
+      await invoke('disconnect_s3',{id})
+      forgetCompanion()
+      await loadDestinations()
+    }else{
+      const connected=await invoke<string|null>('connect_s3',{file})
+      if(!connected) return
+      await loadDestinations()
+      if(!destinationLabels.value.has(connected)) throw new Error()
+      chooseDestination(connected)
+    }
+    if(!configReady.value) throw new Error()
+  }catch{
+    settingsError.value=id?'Déconnexion non confirmée. Actualisez ou verrouillez le coffre.':'Connexion impossible. Vérifiez la configuration et les autorisations S3.'
+  }finally{busy.value=false}
+}
+const canImport = computed(()=>native && !locked.value && configReady.value && !unavailable.value &&
   (!destinations.value.length || destinationLabels.value.has(importDestination.value)))
 async function loadDestinations(){
   configReady.value=false
   try{
     destinations.value=await invoke<Destination[]>('s3_destinations')
-    if(!destinationLabels.value.has(importDestination.value)){
-      importDestination.value=destinations.value[0]?.id ?? ''
-    }
+    if(!importDestination.value) importDestination.value=stored('guuu.destination') || destinations.value[0]?.id || ''
     configReady.value=true
   }catch{
     destinations.value=[]
@@ -199,6 +248,7 @@ async function run(command:'unlock'|'lock'|'list'|'mkdir'){
       await playbackQueue
       await invoke('lock')
       forgetCompanion()
+      settingsError.value=''
       entries.value=[]
       destinations.value=[]
       configReady.value=false
@@ -499,6 +549,7 @@ function playbackFailed(event:Event){
 <header>
   <span v-if="sharing" class="share-heading"><Users/>Espaces partagés</span>
   <label v-else class="search"><Search/><input type="search" aria-label="Rechercher" placeholder="Rechercher" v-model="query" :disabled="locked || busy"></label>
+  <button id="settings-open" title="Réglages" aria-label="Réglages" :disabled="busy" @click="settings?.showModal()"><Settings/></button>
   <button title="Actualiser" aria-label="Actualiser" :disabled="!native||locked||busy" @click="run('list')"><RefreshCw/></button>
   <button v-if="!locked" class="outline" :disabled="!native||busy" @click="run('lock')"><LockKeyhole/>Verrouiller</button>
 </header>
@@ -540,13 +591,14 @@ function playbackFailed(event:Event){
   <div v-if="native && !locked && !recent && !remote && !category" class="import-bar">
     <template v-if="configReady && destinations.length">
       <label for="import-destination"><CloudUpload/>Envoi S3 immédiat</label>
-      <select id="import-destination" v-model="importDestination" :disabled="busy || destinations.length===1">
+      <select id="import-destination" :value="importDestination" @change="selectionChanged" :disabled="busy || (destinations.length===1 && !unavailable)">
+        <option v-if="unavailable" :value="importDestination" disabled>Destination indisponible</option>
         <option v-for="d in destinations" :key="d.id" :value="d.id">{{ d.label }}</option>
       </select>
     </template>
-    <span v-else id="import-mode">{{ configReady?'Import local uniquement':'Configuration S3 indisponible' }}</span>
+    <span v-else id="import-mode">{{ unavailable?'Destination indisponible':configReady?'Import local uniquement':'Configuration S3 indisponible' }}</span>
     <button class="primary" :disabled="busy || !canImport" aria-describedby="import-help" @click="importSelection()"><Upload/>Importer</button>
-    <small id="import-help">{{ !configReady?'Vérifiez la configuration puis actualisez.':destinations.length?'Chaque fichier sélectionné, y compris dans les sous-dossiers, sera chiffré et envoyé sans autre confirmation.':'Sélectionnez des fichiers et des dossiers. Les sous-dossiers seront inclus.' }}</small>
+    <small id="import-help">{{ !configReady?'Vérifiez la configuration puis actualisez.':unavailable?'Rétablissez la destination ou choisissez un autre mode dans Réglages.':destinations.length?'Chaque fichier sélectionné, y compris dans les sous-dossiers, sera chiffré et envoyé sans autre confirmation.':'Sélectionnez des fichiers et des dossiers. Les sous-dossiers seront inclus.' }}</small>
   </div>
   <div v-if="importStatus" class="import-summary" role="status">{{ importStatus }}<button aria-label="Masquer le bilan" @click="importStatus=''"><X/></button></div>
   <p v-if="remote && query.trim()" class="remote-scope">Recherche dans tous les dossiers S3 de la sélection</p>
@@ -592,6 +644,37 @@ function playbackFailed(event:Event){
   </div>
 </section>
 </main>
+<dialog ref="settings" class="settings" aria-labelledby="settings-title" @cancel="busy && $event.preventDefault()">
+  <div class="heading"><h3 id="settings-title">Réglages</h3><button aria-label="Fermer" :disabled="busy" @click="settings?.close()"><X/></button></div>
+  <strong>Apparence</strong>
+  <div class="themes">
+    <button id="theme-light" :aria-pressed="theme==='light'" @click="chooseTheme('light')"><Sun/>Clair</button>
+    <button id="theme-dark" :aria-pressed="theme==='dark'" @click="chooseTheme('dark')"><Moon/>Sombre</button>
+  </div>
+  <strong>Connexions S3</strong>
+  <p v-if="!native">Les connexions sont disponibles dans l’application de bureau.</p>
+  <p v-else-if="locked">Déverrouillez le coffre pour gérer vos connexions.</p>
+  <template v-else>
+    <p>Les connexions temporaires disparaissent au verrouillage. Une nouvelle connexion devient la destination des prochains imports.</p>
+    <div class="connection-actions">
+      <button id="s3-connect" class="primary" :disabled="busy" @click="connection(false)">Connecter S3</button>
+      <button id="s3-file" class="outline" :disabled="busy" @click="connection(true)">Depuis un fichier</button>
+    </div>
+    <label for="settings-destination">Destination des imports</label>
+    <select id="settings-destination" :value="importDestination" @change="selectionChanged" :disabled="busy || !configReady">
+      <option v-if="unavailable" :value="importDestination" disabled>Destination indisponible</option>
+      <option v-if="!destinations.length" value="">Import local uniquement</option>
+      <option v-for="d in destinations" :key="d.id" :value="d.id">{{d.label}}</option>
+    </select>
+    <p v-if="unavailable">Imports suspendus. Reconnectez la destination mémorisée ou choisissez explicitement une autre option.</p>
+    <div v-for="d in destinations" :key="d.id" class="connection">
+      <span>{{d.label}}<small>{{d.temporary?'Temporaire':'Configurée au démarrage'}}</small></span>
+      <button v-if="d.temporary" class="outline s3-disconnect" :disabled="busy" @click="connection(false,d.id)">Déconnecter</button>
+    </div>
+    <p v-if="destinations.some(d=>d.temporary)">La déconnexion ferme aussi le compagnon et la lecture.</p>
+  </template>
+  <div v-if="settingsError" role="alert">{{settingsError}}</div>
+</dialog>
 <dialog ref="exportDialog" aria-labelledby="export-title" aria-describedby="export-warning" @cancel="busy && $event.preventDefault()" @close="exporting=undefined;exportError=''">
   <form @submit.prevent="exportFile">
     <h3 id="export-title">Exporter en clair</h3>
