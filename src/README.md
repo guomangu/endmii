@@ -20,9 +20,11 @@ Chaque curseur `Verified` conserve au plus 32 pages chiffrées validées (32 Mio
 
 `bytes_read()` et le compteur partagé `counter()` mesurent les octets lus à la source, y compris ceux d’une page rejetée. `load_counter()` compte les chargements validés. Une lecture servie depuis le cache ne modifie aucun des deux compteurs. Le calcul initial du manifeste par `Manifest::scan` est indépendant de ces mesures.
 
-## Simulation S3
+## Transport S3
 
-Dans `ranged.rs`, `Remote` déplace son curseur sans requête. Chaque lecture non vide avant la fin demande au plus une page à `moto.rs`. Le transport appelle `validate` pour contrôler le statut 206 et les valeurs exactes de `Content-Range` et `Content-Length` avant de lire le corps. Le contrôle SHA-256 reste dans `pages.rs`. Exécuter `cargo test --locked ranged::tests` pour tester les limites et les réponses non conformes sans serveur.
+`settings.rs` charge la configuration privée depuis le chemin explicite de la commande. `s3.rs` signe les requêtes avec rusty-s3 et utilise ureq avec rustls en HTTPS, avec le bucket dans le chemin (path-style). Chaque essai cible un objet synthétique sous `guuu-tests/<aléa>/payload.age`. Un PUT réussi sans ETag peut laisser un objet résiduel. Sans preuve de version, ne pas supprimer à l’aveugle.
+
+Dans `ranged.rs`, `Remote` déplace son curseur sans requête. Chaque lecture non vide avant la fin demande au plus une page à `s3.rs`. Le transport appelle `validate` pour contrôler le statut 206 et les valeurs exactes de `Content-Range` et `Content-Length` avant de lire le corps. Le contrôle SHA-256 reste dans `pages.rs`. Exécuter `cargo test --locked ranged::tests` pour tester les limites et les réponses non conformes sans serveur.
 
 ## Identité et invitations
 

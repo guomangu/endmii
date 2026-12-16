@@ -10,7 +10,7 @@ Le 16 décembre 2026, sur Ultramarine 44 x86_64 avec rustc 1.100.0. Le dépôt i
 
 ## Limites
 
-Aucun fournisseur de test désigné. Montage vidéo, comparaison de comptes, restauration sur poste vierge, exécution de Peergos, essais S3 et scénario invitation, double dépôt et révocation restent à vérifier. Le choix reste provisoire jusqu’aux mesures de lecture et aux tests de partage du cahier.
+Montage vidéo, comparaison de comptes, restauration sur poste vierge, exécution de Peergos, essais S3 et scénario invitation, double dépôt et révocation restent à vérifier. Le choix reste provisoire jusqu’aux mesures de lecture et aux tests de partage du cahier.
 
 ## Lecture locale du 16 décembre 2026
 
@@ -18,7 +18,9 @@ Sur Ultramarine 44 x86_64, la première version à une page a lu 106 961 949 oct
 
 Interopérabilité ponctuelle avec [age Go 1.4.0](https://github.com/FiloSottile/age). Générer une identité en mémoire avec age-keygen, transmettre le destinataire public à encrypt_corpus pour 2 097 155 octets, puis déchiffrer avec age -d en fournissant la clé par tube. Comparaison exacte au motif v1 pour X25519 classique puis pour le destinataire hybride par défaut. Réserver X25519 classique aux essais du cahier.
 
-Le serveur local rclone serve s3 1.75.2 a renvoyé 200 même avec une mauvaise précondition If-Match. Moto 5.2.7 a renvoyé 206 pour la plage 2–5 et 412 avec une mauvaise précondition sur le même objet de dix octets. Retenir Moto pour les tests locaux, sans en déduire les garanties d’un fournisseur.
+## Qualification du stockage
+
+Réserver les essais réseau au bucket dédié configuré hors Git. Les contrôles hors réseau couvrent le format des plages et les erreurs de réponse. Vérifier séparément auprès du fournisseur les préconditions de création, de lecture et de suppression. En l’absence d’ETag après un PUT, signaler un résidu possible et éviter toute suppression inconditionnelle.
 
 ## Cache de 32 pages
 
