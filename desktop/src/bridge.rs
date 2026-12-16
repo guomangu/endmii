@@ -60,6 +60,20 @@ impl Bridge {
         Self::start(session, id, true)
     }
 
+    pub fn open_shared(session: Session, id: &str, name: &str) -> Reply<(Self, String)> {
+        let mime = media_type(name).ok_or("Format incompatible")?;
+        let mut guard = session.lock().map_err(|_| FAILURE)?;
+        let drive = guard.as_mut().ok_or(LOCKED)?;
+        let (size, reader) = drive
+            .shared_reader(id, name)
+            .map_err(|_| "Lecture partagée impossible")?;
+        if crate::shared_format(name, size) != Some(crate::Preview::Media) {
+            return Err("Taille de média invalide".into());
+        }
+        let source = Source::Remote(Mutex::new(Box::new(reader)));
+        Self::listen(source, mime, size).map_err(|_| FAILURE.into())
+    }
+
     fn start(session: Session, id: String, remote: bool) -> Reply<(Self, String)> {
         let guard = session.lock().map_err(|_| FAILURE)?;
         let drive = guard.as_ref().ok_or(LOCKED)?;

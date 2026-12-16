@@ -593,6 +593,26 @@ impl Drive {
         )
     }
 
+    fn attachment_source(&self, id: &str) -> Result<(Entry, Box<dyn Read>)> {
+        let entry = self
+            .entries
+            .iter()
+            .find(|e| !e.folder && e.id == id)
+            .context("Fichier absent")?;
+        ensure!(
+            crate::shared_format(&entry.name, entry.size).is_some(),
+            "Format de dépôt invalide"
+        );
+        let reader: Box<dyn Read> = if entry.copied {
+            Box::new(self.remote_reader(id)?)
+        } else {
+            let path = self.root.join(id);
+            ensure!(fs::symlink_metadata(&path)?.is_file(), "Objet invalide");
+            Box::new(self.checked_reader(id, File::open(path)?)?)
+        };
+        Ok((entry.clone(), reader))
+    }
+
     pub fn remote_range(&self, id: &str, start: u64, len: usize) -> Result<Vec<u8>> {
         self.read_range(id, start, len, || {
             let receipt = self.receipts.get(id).context("Copie absente")?;

@@ -245,6 +245,69 @@ fn allowed(name: &str, size: u64, pdf: bool) -> Option<Preview> {
         .then_some(kind)
 }
 
+fn shared_format(name: &str, size: u64) -> Option<Preview> {
+    if media_type(name).is_some() {
+        return (1..=50_u64 << 30).contains(&size).then_some(Preview::Media);
+    }
+    allowed(name, size, false)
+        .or_else(|| allowed(name, size, true))
+        .filter(|kind| matches!(kind, Preview::Image | Preview::Text | Preview::Pdf))
+}
+
+fn shared_preview(name: &str, page: u32, size: u64, reader: impl std::io::Read) -> Reply<Vec<u8>> {
+    use std::io::Read;
+    let kind = shared_format(name, size).ok_or("Format partagé incompatible")?;
+    if kind == Preview::Media || (kind == Preview::Pdf) != (page > 0) {
+        return Err("Aperçu incompatible".into());
+    }
+    let mut bytes = Vec::with_capacity(size as usize + 1);
+    reader
+        .take(size + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| FAILURE)?;
+    if bytes.len() as u64 != size {
+        return Err(FAILURE.into());
+    }
+    match kind {
+        Preview::Pdf => pdf::render(bytes, page).map_err(|_| "Rendu PDF impossible".into()),
+        Preview::Text if std::str::from_utf8(&bytes).is_err() => Err("Texte UTF-8 invalide".into()),
+        _ => Ok(bytes),
+    }
+}
+
+#[tauri::command]
+async fn preview_shared(
+    app: tauri::AppHandle,
+    id: String,
+    name: String,
+    page: u32,
+) -> Reply<tauri::ipc::Response> {
+    run(move || {
+        let state = app.state::<Session>();
+        let mut session = state.lock().map_err(|_| FAILURE)?;
+        let drive = session.as_mut().ok_or(LOCKED)?;
+        let (size, reader) = drive
+            .shared_reader(&id, &name)
+            .map_err(|_| "Lecture partagée impossible")?;
+        shared_preview(&name, page, size, reader).map(tauri::ipc::Response::new)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn open_shared(app: tauri::AppHandle, id: String, name: String) -> Reply<String> {
+    run(move || {
+        let playback = app.state::<Playback>();
+        let mut current = playback.lock().map_err(|_| FAILURE)?;
+        *current = None;
+        let (bridge, url) =
+            bridge::Bridge::open_shared(app.state::<Session>().inner().clone(), &id, &name)?;
+        *current = Some(bridge);
+        Ok(url)
+    })
+    .await
+}
+
 fn preview(state: &Session, id: &str, remote: bool) -> Reply<Vec<u8>> {
     read_preview(state, id, remote, false)
 }
@@ -395,6 +458,8 @@ fn main() {
             preview_video,
             pdf_page,
             open_video,
+            open_shared,
+            preview_shared,
             close_video
         ])
         .on_window_event(|window, event| {
@@ -449,4 +514,25 @@ fn preview_limits_and_separation() {
     assert!(allowed("x.png", (16 << 20) + 1, false).is_none());
     assert!(allowed("x.md", 2 << 20, false) == Some(Preview::Text));
     assert!(allowed("x.csv", (2 << 20) + 1, false).is_none());
+}
+
+#[test]
+fn shared_formats_and_eof() {
+    assert!(shared_format("x.mp4", 50_u64 << 30) == Some(Preview::Media));
+    assert!(shared_format("x.wav", (50_u64 << 30) + 1).is_none());
+    assert!(shared_format("x.docx", 2).is_none());
+    assert!(shared_format("x.pdf", 16 << 20) == Some(Preview::Pdf));
+    assert!(shared_format("x.png", (16 << 20) + 1).is_none());
+    assert!(shared_format("x.txt", (2 << 20) + 1).is_none());
+    assert_eq!(shared_preview("x.txt", 0, 2, &b"ok"[..]).unwrap(), b"ok");
+    for (name, page, len) in [
+        ("x.txt", 0, 1),
+        ("x.txt", 0, 3),
+        ("x.txt", 1, 2),
+        ("x.pdf", 0, 2),
+        ("x.mp3", 0, 2),
+    ] {
+        assert!(shared_preview(name, page, len, &b"ok"[..]).is_err());
+    }
+    assert!(shared_preview("x.md", 0, 1, &[255][..]).is_err());
 }

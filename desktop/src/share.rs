@@ -16,6 +16,7 @@ pub struct ShareRequest {
     role: Option<String>,
     name: Option<String>,
     text: Option<String>,
+    file: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -73,6 +74,33 @@ impl Drive {
                 self.spaces.insert(id.clone(), space);
                 self.persist_spaces()?;
                 (Some(self.share_view(&id, &mut store)?), None)
+            }
+            "attach" => {
+                ensure!(
+                    request.name.is_none() && request.text.is_none(),
+                    "Seul un identifiant est accepté"
+                );
+                let id = required(&request.id)?;
+                let destination = self
+                    .spaces
+                    .get(id)
+                    .context("Espace absent")?
+                    .destination()
+                    .to_owned();
+                let mut store = Store::s3(crate::destinations::config(&destination)?, id)?;
+                let config = crate::destinations::config(&destination)?;
+                let (entry, reader) = self.attachment_source(required(&request.file)?)?;
+                let result = self.spaces.get_mut(id).context("Espace absent")?.attach(
+                    &mut store,
+                    &self.device,
+                    config,
+                    &entry.name,
+                    entry.size,
+                    reader,
+                );
+                self.persist_spaces()?;
+                let code = result?;
+                (self.share_view(id, &mut store).ok(), Some(code))
             }
             "view" | "invite" | "submit" | "accept" | "read" | "revoke" => {
                 let id = required(&request.id)?;
@@ -136,6 +164,19 @@ impl Drive {
             view,
             result,
         })
+    }
+
+    pub fn shared_reader(
+        &mut self,
+        id: &str,
+        name: &str,
+    ) -> Result<(u64, impl Read + Seek + Send + use<>)> {
+        let space = self.spaces.get_mut(id).context("Espace absent")?;
+        let mut store = Store::s3(crate::destinations::config(space.destination())?, id)?;
+        let config = crate::destinations::config(space.destination())?;
+        let result = space.open_media(&mut store, &self.device, config, name);
+        self.persist_spaces()?;
+        result
     }
 
     fn share_view(&mut self, id: &str, store: &mut Store) -> Result<View> {
