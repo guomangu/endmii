@@ -28,4 +28,6 @@ En release sur les mêmes 100 plages du corpus de 8 Mio + 37 octets, les lecture
 
 ## Qualification S3 du 16 décembre 2026
 
-HTTPS sur IDrive e2 avec le bucket de test dédié. La consultation du bucket, de sa région et la liste du préfixe réussissent. La création d’un objet est refusée par HTTP 403 AccessDenied, avec la CLI Rust et le SDK Python, même sur un petit corps. Le préfixe de test est vide après ces essais. Ne pas déduire une cause du seul statut. Reprendre par la commande du README dès que le fournisseur accepte PutObject, puis qualifier les lectures partielles, le nettoyage et les écritures concurrentes. Les résultats SQLite ne qualifient pas S3.
+IDrive e2, bucket de test dédié. Après activation de l’offre, les PUT HTTPS fonctionnent. Avec le SDK Python, GET Range des 36 derniers octets sur 1 048 605 renvoie 206 et les octets attendus. Mauvais If-Match en lecture et création répétée avec If-None-Match refusés par 412. Deux PUT concurrents avec le même ETag donnent 200 et 412. Une connexion perdue avant confirmation du nettoyage a nécessité une relecture et un DELETE conditionnel ciblé.
+
+Avec la CLI Rust en release et 100 plages par corpus, cache applicatif initialement vide, le corpus de 8 Mio + 37 octets demande 9 chargements et 8 390 956 octets chiffrés, p95 de 52 ms. Sur 128 Mio + 37 octets, 91 chargements, 94 404 894 octets lus pour 6 638 230 octets utiles, p95 de 205 ms et RSS maximal de 41 384 Kio. Préfixe de test vide après contrôle. Ces essais ne mesurent ni le décodage vidéo, ni les rôles distincts, ni le multipart.
