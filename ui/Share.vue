@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,ref,onMounted,watch,nextTick} from 'vue'
 import {format,extracted} from './formats'
-import {invoke} from '@tauri-apps/api/core'
+import {invoke} from './ipc'
 import {Fingerprint,FolderPlus,RefreshCw,FileText,ShieldCheck,Paperclip} from '@lucide/vue'
 
 type Role='owner'|'reader'|'contributor'

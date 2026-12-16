@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,ref,onBeforeUnmount} from 'vue'
-import {invoke,isTauri} from '@tauri-apps/api/core'
+import {invoke,connected} from './ipc'
 import {Cast,X,Play,Pause,Square,Radio} from '@lucide/vue'
 import {format} from './formats'
 
@@ -8,7 +8,7 @@ type Item={id:string,name:string,parent:string,folder:boolean}
 type Device={id:string,name:string,protocol:string}
 type Command='play'|'pause'|'stop'|'volume'|'seek'
 const props=defineProps<{entries:Item[],blocked:boolean}>()
-const native=isTauri()
+const native=connected
 const dialog=ref<HTMLDialogElement>()
 const receivers=ref<Device[]>([])
 const file=ref('')

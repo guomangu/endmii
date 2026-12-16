@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import {computed,ref,nextTick,onBeforeUnmount} from 'vue'
+import {computed,ref,nextTick,onBeforeUnmount,onMounted} from 'vue'
 import {attachWindow} from './windows'
 import {useTracks} from './useTracks'
 import {trackLabel} from './tracks'
 import {remoteParent, visibleRemote} from './tree'
-import {invoke,isTauri} from '@tauri-apps/api/core'
+import {invoke,connected,desktop,web,endWeb} from './ipc'
 import {Folder,FolderPlus,File,Clock3,ShieldCheck,HardDrive,Search,Upload,LockKeyhole,RefreshCw,ChevronRight,ArrowDownAZ,ArrowUpZA,X,Play,Pause,Info,Layers,FolderOpen,KeyRound,CloudOff,Cloud,CloudUpload,Download} from '@lucide/vue'
 
 import {categories, extracted, format, type Category} from './formats'
@@ -28,10 +28,13 @@ type ImportReport = {entries:Entry[],files:number,folders:number,renamed:number,
 type Destination = {id:string,label:string,temporary:boolean}
 const settings=ref<HTMLDialogElement>()
 const settingsError=ref('')
+const preferences=new Map<string,string>()
 function stored(key:string){
+  if(web) return preferences.get(key) || ''
   try{return localStorage.getItem(key) || ''}catch{return ''}
 }
 function save(key:string,value:string){
+  if(web){preferences.set(key,value);return}
   try{
     if(value) localStorage.setItem(key,value)
     else localStorage.removeItem(key)
@@ -40,12 +43,17 @@ function save(key:string,value:string){
 const theme=ref(stored('guuu.theme')==='dark'?'dark':'light')
 document.documentElement.dataset.theme=theme.value
 function chooseTheme(next:'dark'|'light'){
+  if(theme.value===next) return
+  if(web){
+    themeChanged=true
+    void invoke('theme_'+next).catch(()=>{settingsError.value='Thème appliqué uniquement pour cette session.'})
+  }
   theme.value=next
   document.documentElement.dataset.theme=next
   save('guuu.theme',next)
 }
-const native = isTauri()
-const locked = ref(native)
+const native = connected
+const locked = ref(desktop)
 const busy = ref(false)
 const error = ref('')
 const entries = ref<Entry[]>([])
@@ -235,6 +243,66 @@ async function importSelection(entry?:Entry){
     importBusy.value=''
   }
 }
+const webUrl=ref('')
+const webConsent=ref(false)
+let themeChanged=false
+let webTimer:number|undefined
+let webCheck:number|undefined
+async function checkWeb(link:string){
+  if(!link || webUrl.value!==link) return
+  try{
+    const active=await invoke<boolean>('web_active')
+    if(webUrl.value!==link) return
+    if(!active && !busy.value){
+      forgetWeb()
+      await run('list')
+      return
+    }
+  }catch{ /* Conserver le bouton d’arrêt si la vérification échoue. */ }
+  if(webUrl.value===link) webCheck=window.setTimeout(()=>checkWeb(link),5000)
+}
+function forgetWeb(){
+  clearTimeout(webTimer)
+  clearTimeout(webCheck)
+  webConsent.value=false
+  webUrl.value=''
+}
+async function toggleWeb(){
+  if(!desktop || locked.value || busy.value || (!webUrl.value && !webConsent.value)) return
+  const stop=!!webUrl.value
+  busy.value=true
+  error.value=''
+  try{
+    if(stop){
+      await invoke('stop_web')
+      forgetWeb()
+    }else{
+      const link=await invoke<string>('start_web')
+      if(!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/#[a-f0-9]{64}$/.test(link) || new URL(link).href!==link){
+        await invoke('stop_web')
+        throw new Error()
+      }
+      webUrl.value=link
+      webCheck=window.setTimeout(()=>checkWeb(link),5000)
+      webTimer=window.setTimeout(forgetWeb,10800000)
+    }
+  }catch{
+    error.value=stop?'Arrêt web non confirmé. Verrouillez le coffre.':'Démarrage web impossible.'
+    return
+  }finally{busy.value=false}
+  if(stop) await run('list')
+}
+onBeforeUnmount(forgetWeb)
+onMounted(()=>{
+  if(!web) return
+  void run('list')
+  void invoke<string>('theme').then(value=>{
+    if(!themeChanged && (value==='dark'||value==='light')){
+      theme.value=value
+      document.documentElement.dataset.theme=value
+    }
+  }).catch(()=>{})
+})
 const companionUrl=ref('')
 let expiry:number|undefined
 function forgetCompanion(){
@@ -274,6 +342,7 @@ async function run(command:'unlock'|'lock'|'list'|'mkdir'){
       closePlayer()
       await playbackQueue
       await invoke('lock')
+      forgetWeb()
       castPanel.value?.clear()
       forgetCompanion()
       settingsError.value=''
@@ -539,6 +608,11 @@ async function open(e:Entry,shared=false){
         if(ticket!==generation) return
         const url=await invoke<string>(shared?'open_shared':'open_video',request)
         if(ticket!==generation || !player.value?.open || locked.value) return
+        if(web){
+          if(!/^\/media\/[a-f0-9]{64}$/.test(url)) throw new Error()
+          source.value=url
+          return
+        }
         if(!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/[A-Za-z0-9_./-]+$/.test(url)) throw new Error()
         const parsed=new URL(url)
         if(!parsed.port || parsed.href!==url || parsed.pathname==='/') throw new Error()
@@ -597,9 +671,22 @@ function playbackFailed(event:Event){
   <CastPanel v-if="!locked" ref="castPanel" :entries="entries" :blocked="busy"/>
   <button id="settings-open" title="Réglages" aria-label="Réglages" :disabled="busy" @click="settings?.showModal()"><Settings/></button>
   <button title="Actualiser" aria-label="Actualiser" :disabled="!native||locked||busy" @click="run('list')"><RefreshCw/></button>
-  <button v-if="!locked" class="outline" :disabled="!native||busy" @click="run('lock')"><LockKeyhole/>Verrouiller</button>
+  <button v-if="web" id="web-end" class="outline" @click="endWeb">Quitter</button>
+  <button v-else-if="!locked" class="outline" :disabled="!native||busy" @click="run('lock')"><LockKeyhole/>Verrouiller</button>
 </header>
-<div v-if="native && !locked" class="companion">
+<div v-if="desktop && !locked" class="companion">
+  <template v-if="webUrl">
+    <label for="web-url">Accès complet · 3 h maximum</label>
+    <input id="web-url" readonly autocomplete="off" spellcheck="false" :value="webUrl" @click="($event.target as HTMLInputElement).select()">
+    <button id="web-stop" class="outline" :disabled="busy" @click="toggleWeb">Arrêter le web</button>
+    <small>Collez ce lien privé dans un navigateur fiable sur cet ordinateur. Ne le partagez pas.</small>
+  </template>
+  <template v-else>
+    <label class="web-consent"><input id="web-consent" type="checkbox" v-model="webConsent" :disabled="busy">J’autorise un accès total au coffre, y compris les exports en clair, depuis ce navigateur pendant 3 h maximum.</label>
+    <button id="web-start" class="soft" :disabled="busy || !webConsent" @click="toggleWeb"><Globe/>Activer le web</button>
+  </template>
+</div>
+<div v-if="desktop && !locked" class="companion">
   <template v-if="companionUrl">
     <label for="companion-url">Lien privé · 10 min maximum</label>
     <input id="companion-url" readonly autocomplete="off" spellcheck="false" :value="companionUrl" @click="($event.target as HTMLInputElement).select()">
