@@ -10,7 +10,7 @@ Le 16 décembre 2026, sur Ultramarine 44 x86_64 avec rustc 1.100.0. Le dépôt i
 
 ## Limites
 
-Montage vidéo, comparaison de comptes, restauration sur poste vierge, exécution de Peergos, essais S3 et scénario invitation, double dépôt et révocation restent à vérifier. Le choix reste provisoire jusqu’aux mesures de lecture et aux tests de partage du cahier.
+Les lectures S3 et la restauration locale en profil vierge sont vérifiées ci-dessous. Restent à qualifier le partage intercomptes sur S3, la restauration chez un autre fournisseur et la comparaison complète avec Peergos et rclone.
 
 ## Lecture locale du 16 décembre 2026
 
@@ -75,3 +75,9 @@ Le 16 décembre 2026, audit de Object::upload. Un PUT unique perd tout le transf
 ## Résultat multipart sur IDrive e2
 
 Le 16 décembre 2026, le client Rust optimisé a envoyé un corpus de 50 331 685 octets en quatre parties chiffrées, puis validé 100 lectures aléatoires (53 chargements, 53 502 728 octets lus, p95 de 136 ms, RSS maximal de 41 676 Kio). Durée totale CLI de 9,03 s. Sur le même fournisseur, la fenêtre Tauri installée a copié la mire de 47,6 Mio en trois parties. Le SHA-256 du chiffré distant correspondait au fichier local. Ce dernier déplacé, la lecture à 400 s et les 20 sauts ont réussi, p95 de 487 ms avec WebDriver. Ces mesures ponctuelles ne garantissent pas la latence sur une autre machine. Le contrôle final du préfixe de test ne trouve aucun objet ni multipart ouvert. La reprise après arrêt du processus reste à qualifier et à implémenter.
+
+## Parcours natif et stockage réel du 16 décembre 2026
+
+Sur Linux x86_64, Rust 1.100.1, GTK 3 et Tauri 2.13.1, le [corpus mixte](tests/native/README.md) a produit six chiffrés sur IDrive e2 avec une seule validation. Les dossiers, même vides, sont représentés par l’index local. Le choix unique s’appuie sur une liste GTK car les [actions du sélecteur GTK 3.24](https://docs.gtk.org/gtk3/enum.FileChooserAction.html) distinguent ouverture de fichier et sélection de répertoire.
+
+WebDriver dans un profil Linux jetable, après verrouillage et déverrouillage, avec les chiffrés locaux temporairement renommés, a vérifié la lecture WAV et WebM avec déplacement à 3 secondes, un PNG de 320 pixels de large, deux textes distincts dont des balises affichées littéralement et les deux pages PDF. Même protocole pour le texte DOCX, ODT et XLSX de trois documents supplémentaires. Les neuf objets ont été identifiés par empreinte du chiffré et nettoyés. Aucun contrôle de la sortie physique des haut-parleurs ni de fidélité de la mise en page Office.
