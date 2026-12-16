@@ -7,6 +7,14 @@ import {categories, extracted, format, type Category} from './formats'
 
 const category=ref<Category>()
 const group=(entry:Entry)=>format(entry)?.[0]
+import Share from './Share.vue'
+import {Users} from '@lucide/vue'
+const sharing=ref(false)
+function showSharing(){
+  if(busy.value) return
+  navigate()
+  sharing.value=true
+}
 type Entry = {id:string,parent:string,name:string,folder:boolean,size:number,modified:number,copied:boolean,destination?:string,pending?:string}
 type ImportReport = {entries:Entry[],files:number,folders:number,renamed:number,failed:number,pending:number,cancelled:boolean}
 type Destination = {id:string,label:string}
@@ -92,6 +100,7 @@ const searching=computed(()=>query.value.trim() || filter.value!=='Tous' || dest
 function navigate(id='',latest=false,s3=false,section?:Category){
   if(busy.value) return
   importStatus.value=''
+  sharing.value=false
   category.value=section
   parent.value=id
   destinationFilter.value=''
@@ -153,6 +162,7 @@ async function run(command:'unlock'|'lock'|'list'|'mkdir'){
       copyDestination.value=destinationFilter.value=''
       pending.value=exporting.value=undefined
       parent.value=query.value=name.value=''
+      sharing.value=false
       category.value=undefined
       remote.value=false
       recent.value=false
@@ -406,9 +416,10 @@ function playbackFailed(event:Event){
 <aside>
   <div class="brand"><span><Layers/></span>GUUU</div>
   <nav aria-label="Bibliothèque">
-    <button :class="{active:!category&&!remote&&!recent&&!parent}" @click="navigate()"><FolderOpen/>Mes fichiers</button>
+    <button :class="{active:!sharing&&!category&&!remote&&!recent&&!parent}" @click="navigate()"><FolderOpen/>Mes fichiers</button>
     <button :class="{active:recent}" @click="navigate('',true)"><Clock3/>Récents</button>
     <button :class="{active:remote}" :aria-pressed="remote" @click="navigate('',false,true)"><Cloud/>S3</button>
+    <button :class="{active:sharing}" :aria-pressed="sharing" @click="showSharing"><Users/>Partage</button>
     <h2>Bibliothèque</h2>
     <button v-for="(symbol,label) in categories" :key="label" :class="{active:category===label}" :aria-pressed="category===label" @click="navigate('',false,false,label)"><component :is="symbol"/>{{ label }}</button>
   </nav>
@@ -424,11 +435,17 @@ function playbackFailed(event:Event){
 </aside>
 <main>
 <header>
-  <label class="search"><Search/><input type="search" aria-label="Rechercher" placeholder="Rechercher" v-model="query" :disabled="locked || busy"></label>
+  <span v-if="sharing" class="share-heading"><Users/>Espaces partagés</span>
+  <label v-else class="search"><Search/><input type="search" aria-label="Rechercher" placeholder="Rechercher" v-model="query" :disabled="locked || busy"></label>
   <button title="Actualiser" aria-label="Actualiser" :disabled="!native||locked||busy" @click="run('list')"><RefreshCw/></button>
   <button v-if="!locked" class="outline" :disabled="!native||busy" @click="run('lock')"><LockKeyhole/>Verrouiller</button>
 </header>
-<section :aria-busy="busy">
+<section v-if="sharing && !locked">
+  <div v-if="error" role="alert">{{ error }}</div>
+  <Share v-if="native" :destinations="destinations" :blocked="busy" @busy="busy=$event"/>
+  <div v-else class="empty"><Users/><h1>Partage</h1><p>Aperçu web · {{ preview }}</p></div>
+</section>
+<section v-else :aria-busy="busy">
   <div v-if="!native" class="notice"><CloudOff/>Aperçu web · {{ preview }}</div>
   <div v-if="exportStatus" class="notice" role="status"><Download/>{{ exportStatus }}</div>
   <div v-if="error && !copyDialog?.open && !modal?.open && !player?.open" role="alert">{{ error }}</div>

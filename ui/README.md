@@ -31,3 +31,12 @@ Dans toutes les vues, le lecteur transmet `remote=true` pour chaque fichier marq
 Dans Tauri, **Exporter** affiche la source, le nom et la taille avant toute sortie en clair. **Choisir la destination** appelle `export_file` avec l’identifiant et le booléen `remote`. Le sélecteur natif garde le chemin hors de Vue. Un export S3 exige la copie distante. Le verrouillage ultérieur du coffre ne protège pas le fichier exporté.
 
 Sur un profil de test, vérifier l’annulation du dialogue puis du sélecteur natif, le refus d’écraser une cible existante et le succès vers une nouvelle cible. Comparer les octets au fichier d’origine. Pour S3, vérifier séparément que la lecture distante indisponible provoque une erreur même si la copie locale existe.
+
+## Partage
+
+`Share.vue` utilise la commande Tauri `share` après déverrouillage. La liste des espaces et la carte publique sont locales. Ouvrir un espace charge sa révision depuis S3. La vue est détruite à la sortie de l’onglet ou au verrouillage. Copier les codes utiles avant une autre opération. Le navigateur affiche uniquement les limites de l’aperçu.
+
+1. Sur deux profils de test disposant des droits S3 nécessaires, créer un espace et transmettre au propriétaire la carte publique du second appareil. Comparer les empreintes des appareils en personne ou par un autre canal de confiance.
+2. Le propriétaire choisit le rôle et saisit l’empreinte indépendante avant de créer l’invitation. Le destinataire colle l’invitation et saisit l’empreinte indépendante du propriétaire sur la même destination. La carte et l’invitation ne contiennent aucun identifiant de connexion S3.
+3. Avec le rôle Contribution, déposer du texte brut dans la limite de 64 Kio UTF-8. Transmettre le code au propriétaire pour acceptation. Actualiser l’espace et vérifier que les balises apparaissent littéralement à la lecture. Le rôle Lecture ne permet aucun dépôt.
+4. Confirmer la révocation d’un appareil de test et vérifier le refus de lecture des nouvelles publications. Les anciennes copies restent accessibles. Le retrait des droits S3 se fait séparément.

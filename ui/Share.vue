@@ -1,0 +1,170 @@
+<script setup lang="ts">
+import {computed,ref,onMounted,watch,nextTick} from 'vue'
+import {invoke} from '@tauri-apps/api/core'
+import {Fingerprint,FolderPlus,RefreshCw,FileText,ShieldCheck} from '@lucide/vue'
+
+type Role='owner'|'reader'|'contributor'
+type Space={id:string,destination:string}
+type View=Space & {role:Role,owner:string,sequence:number,members:{fingerprint:string,role:Role}[],files:string[]}
+type Reply={card:string,fingerprint:string,spaces:Space[],view?:View,result?:string}
+type Action='list'|'inspect'|'create'|'join'|'view'|'invite'|'submit'|'accept'|'read'|'revoke'
+const props=defineProps<{blocked:boolean,destinations:{id:string,label:string}[]}>()
+const emit=defineEmits<{busy:[value:boolean]}>()
+const labels:Record<Role,string>={owner:'Propriétaire',reader:'Lecture',contributor:'Contribution'}
+const state=ref<Reply>()
+const view=ref<View>()
+const destination=ref('')
+const label=(id:string)=>props.destinations.find(d=>d.id===id)?.label
+watch(()=>props.destinations,ds=>{
+  if(!ds.some(d=>d.id===destination.value)) destination.value=ds.length===1 ? ds[0].id : ''
+},{immediate:true})
+const waiting=ref(false)
+const warning=ref('')
+const message=ref('')
+const invitation=ref('')
+const owner=ref('')
+const guest=ref('')
+const expected=ref('')
+const role=ref<Role>('reader')
+const name=ref('')
+const text=ref('')
+const size=computed(()=>new TextEncoder().encode(text.value).length)
+const deposit=ref('')
+const revoke=ref('')
+const dialog=ref<HTMLDialogElement>()
+const output=ref<HTMLElement>()
+const result=ref<{title:string,value:string,plain:boolean}>()
+const valid=(value:string)=>/^[a-f0-9]{64}$/.test(value.trim())
+const notices:Partial<Record<Action,string>>={
+  create:'Espace créé.',join:'Espace rejoint.',accept:'Dépôt accepté et publié.',revoke:'Accès révoqué pour les prochaines publications.'
+}
+function reset(){
+  guest.value=expected.value=name.value=text.value=deposit.value=''
+  role.value='reader'
+}
+async function run(action:Action,fields:Record<string,string>={}){
+  if(waiting.value || props.blocked) return
+  waiting.value=true
+  emit('busy',true)
+  warning.value=message.value=''
+  result.value=undefined
+  try{
+    const reply=await invoke<Reply>('share',{request:{action,...fields}})
+    state.value={card:reply.card,fingerprint:reply.fingerprint,spaces:reply.spaces}
+    if(reply.view){
+      if(view.value?.id!==reply.view.id || view.value.role!==reply.view.role) reset()
+      view.value=reply.view
+    }
+    if(action==='join') invitation.value=owner.value=''
+    if(action==='invite') guest.value=expected.value=''
+    if(action==='submit') text.value=name.value=''
+    if(action==='accept') deposit.value=''
+    message.value=notices[action] || ''
+    if(typeof reply.result==='string'){
+      const title=action==='invite'?'Invitation à transmettre':action==='submit'?'Code à transmettre au propriétaire':action==='inspect'?'Empreinte annoncée par la carte':fields.name
+      result.value={title,value:reply.result,plain:action==='read'}
+    }
+  }catch{
+    if(action==='view') {view.value=undefined;reset()}
+    warning.value=action==='inspect'?'Carte illisible. Vérifiez le code reçu.':'Opération refusée ou indisponible. Vérifiez les empreintes, la destination et les droits, puis actualisez.'
+  }finally{
+    waiting.value=false
+    emit('busy',false)
+    await nextTick()
+    output.value?.scrollIntoView({block:'nearest'})
+  }
+}
+function askRevoke(fingerprint:string){
+  revoke.value=fingerprint
+  dialog.value?.showModal()
+}
+function confirmRevoke(){
+  if(!view.value || !revoke.value) return
+  dialog.value?.close()
+  void run('revoke',{id:view.value.id,expected:revoke.value})
+}
+onMounted(()=>run('list'))
+</script>
+<template>
+<div class="share">
+  <div class="heading"><h1>Partage</h1><button id="share-refresh" class="outline" :disabled="waiting || blocked" @click="view?run('view',{id:view.id}):run('list')"><RefreshCw/>Actualiser l’espace</button></div>
+  <fieldset :disabled="waiting || blocked">
+    <div class="share-grid">
+      <article>
+        <h3><Fingerprint/>Mon appareil</h3>
+        <label>Carte publique à transmettre<textarea id="share-card" readonly :value="state?.card" @click="($event.target as HTMLTextAreaElement).select()"></textarea></label>
+        <label>Mon empreinte<textarea id="share-fingerprint" readonly :value="state?.fingerprint"></textarea></label>
+        <p>Comparez les empreintes en personne ou par un autre canal de confiance. Ne transmettez jamais de clé privée.</p>
+      </article>
+      <article>
+        <h3><FolderPlus/>Nouvel espace</h3>
+        <label>Destination S3<select id="share-destination" v-model="destination"><option value="" disabled>Choisir une destination</option><option v-for="d in destinations" :value="d.id" :key="d.id">{{d.label}}</option></select></label>
+        <p v-if="!destinations.length">Configurez une destination S3 puis actualisez la liste.</p>
+        <button id="share-create" class="soft" :disabled="!destination" @click="run('create',{destination})">Créer un espace</button>
+        <label>Invitation reçue<textarea id="share-invitation" v-model.trim="invitation" @input="owner=''" placeholder="Coller l’invitation"></textarea></label>
+        <label>Empreinte du propriétaire vérifiée séparément<input id="share-owner" v-model.trim="owner" autocomplete="off"></label>
+        <button id="share-join" class="primary" :disabled="!destination||!invitation||!valid(owner)" @click="run('join',{destination,code:invitation,expected:owner})">Rejoindre</button>
+      </article>
+    </div>
+    <h3>Mes espaces</h3>
+    <p v-if="state&&!state.spaces.length">Créez un espace ou rejoignez celui d’un proche avec son invitation.</p>
+    <div class="share-spaces">
+      <button v-for="space in state?.spaces" :key="space.id" class="share-space" :class="{active:view?.id===space.id}" :disabled="!label(space.destination)" :title="space.id" @click="run('view',{id:space.id})">{{label(space.destination)||'Destination indisponible'}} · {{space.id.slice(0,12)}}</button>
+    </div>
+    <div v-if="waiting" role="status">Opération en cours…</div>
+    <div v-else-if="warning" ref="output" role="alert">{{warning}}</div>
+    <div v-else-if="message" ref="output" role="status" class="notice">{{message}}</div>
+    <article v-if="result" ref="output" class="share-output">
+      <h3>{{result.title}}</h3>
+      <pre v-if="result.plain" id="share-result">{{result.value}}</pre>
+      <textarea v-else id="share-result" :aria-label="result.title" readonly :value="result.value" @click="($event.target as HTMLTextAreaElement).select()"></textarea>
+    </article>
+    <template v-if="view">
+      <article>
+        <h3><ShieldCheck/>{{label(view.destination)||'Destination indisponible'}} · {{labels[view.role]}} · Révision {{view.sequence}}</h3>
+        <p>Espace {{view.id}}</p><p>Propriétaire {{view.owner}}</p>
+        <h3>Textes publiés</h3>
+        <p v-if="!view.files.length">Aucun texte publié.</p>
+        <button v-for="file in view.files" :key="file" class="share-read outline" @click="run('read',{id:view.id,name:file})"><FileText/>{{file}}</button>
+      </article>
+      <div class="share-grid">
+        <article v-if="view.role!=='reader'">
+          <h3>Déposer un texte</h3>
+          <label>Nom du document<input id="share-name" v-model.trim="name" maxlength="255"></label>
+          <label>Texte brut<textarea id="share-text" rows="5" v-model="text"></textarea></label>
+          <small>{{size}} / 65 536 octets · Le propriétaire doit accepter ce dépôt.</small>
+          <button id="share-submit" class="primary" :disabled="!name||!size||size>65536" @click="run('submit',{id:view.id,name,text})">Déposer</button>
+        </article>
+        <article v-if="view.role==='owner'">
+          <h3>Accepter un dépôt</h3>
+          <label>Code du dépôt<input id="share-deposit" v-model.trim="deposit" autocomplete="off"></label>
+          <p>Après acceptation, tous les membres pourront lire ce texte.</p>
+          <button id="share-accept" class="primary" :disabled="!deposit" @click="run('accept',{id:view.id,code:deposit})">Accepter et publier</button>
+        </article>
+      </div>
+      <article v-if="view.role==='owner'">
+        <h3>Inviter un appareil</h3>
+        <label>Carte publique reçue<textarea id="share-guest" v-model.trim="guest" @input="expected=''"></textarea></label>
+        <button class="soft" :disabled="!guest" @click="run('inspect',{code:guest})">Afficher l’empreinte de la carte</button>
+        <label>Empreinte vérifiée par un autre canal<input id="share-expected" v-model.trim="expected" autocomplete="off"></label>
+        <label>Droit accordé<select id="share-role" v-model="role"><option value="reader">Lecture</option><option value="contributor">Contribution</option></select></label>
+        <p>Le nouvel appareil pourra consulter les textes existants. L’accès physique à S3 doit être configuré séparément.</p>
+        <button id="share-invite" class="primary" :disabled="!guest||!valid(expected)" @click="run('invite',{id:view.id,code:guest,expected,role})">Créer l’invitation</button>
+      </article>
+      <article v-if="view.members.length">
+        <h3>Membres</h3>
+        <div v-for="m in view.members" :key="m.fingerprint" class="share-member">
+          <span>{{labels[m.role]}} · {{m.fingerprint}}</span>
+          <button v-if="view.role==='owner' && m.fingerprint!==view.owner" class="outline share-revoke" @click="askRevoke(m.fingerprint)">Révoquer</button>
+        </div>
+      </article>
+    </template>
+  </fieldset>
+  <dialog ref="dialog" aria-labelledby="share-revoke-title">
+    <h3 id="share-revoke-title">Révoquer cet appareil ?</h3>
+    <p>{{revoke}}</p>
+    <p>Les copies déjà obtenues restent lisibles. Retirez aussi les droits S3 auprès du fournisseur.</p>
+    <div class="actions"><button autofocus class="outline" @click="dialog?.close()">Annuler</button><button id="share-confirm" class="primary" @click="confirmRevoke">Confirmer la révocation</button></div>
+  </dialog>
+</div>
+</template>
