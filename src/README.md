@@ -41,3 +41,12 @@ Depuis la racine, `bash tests/isolated.sh` lance le test de restauration et la c
 3. Appeler `sync` avec la clé publique épinglée du propriétaire et le dernier état fiable. La vérification remonte l’historique signé jusqu’à cette ancre ou à la première révision, avec un écart maximal de 4 095 séquences. Conserver le nouveau `Snapshot` uniquement en cas de succès. Cette ancre reste en mémoire. Sans elle, une chaîne ancienne mais valide peut sembler actuelle.
 
 Depuis la racine, `cargo test --locked --test publication` vérifie la concurrence, le rejeu et les refus. SQLite est compilé avec le projet. Sa transaction locale couvre plusieurs écritures que S3 ne regroupe pas atomiquement.
+
+## Partage local
+
+- `sharing.rs` crée avec `create` un catalogue plat par espace. Tous les lecteurs du catalogue voient le registre des membres et les clés de tous les fichiers de cette révision. Réserver un espace distinct aux données privées.
+- Dans `proposal.rs`, `submit` signe le dépôt puis le chiffre pour le propriétaire. Chaque proposition lie au plus 64 Kio de données à un nom simple, un auteur, un destinataire, un espace, une époque et une révision de base.
+- `sharing::accept` vérifie le rôle publié et la proposition, refuse les noms et dépôts déjà acceptés puis rechiffre le contenu avec une nouvelle identité age PQ. Le corps du catalogue inclut les objets chiffrés et leurs clés, avec deux plafonds de 256 entrées et 1 Mio au total. `sharing::read` lit un fichier depuis le `Snapshot`.
+- `sharing::revoke` retire le membre et augmente l’époque. Les propositions de l’ancienne époque doivent être soumises à nouveau. Les anciennes clés restent valables pour les anciens objets.
+
+Pour `create`, `accept` et `revoke`, publier le `Pending` dans SQLite puis actualiser l’ancre en mémoire avec `sync` comme indiqué ci-dessus. Vérifier les parcours avec `cargo test --locked --test sharing`.
