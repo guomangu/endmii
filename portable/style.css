@@ -142,3 +142,7 @@ aside{position:sticky;top:16px}
 @media(max-width:850px){
   #profile-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
 }
+#device-profiles{margin:.75rem 0 1rem;padding:.8rem;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+#device-profiles summary{cursor:pointer;color:var(--accent);font-weight:650}
+#device-profiles .actions{margin:.65rem 0}
+#device-profiles button{font-size:.82rem;padding:.55rem .65rem}

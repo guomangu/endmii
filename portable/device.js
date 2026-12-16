@@ -1,13 +1,12 @@
 // Only non-secret, user-approved connection hints may cross this boundary.
 // Loopback ports change on every launch and can be reused by unrelated software.
-import {normalize} from './s3.js'
+import {profile} from './profiles.js'
 const key='guuu:device:v1'
 const durable=location.protocol==='https:'
 const $=id=>document.getElementById(id)
 function clean(data){
   if(!data || typeof data!=='object' || Array.isArray(data)) throw Error()
-  const {url,region,username}=normalize({url:data.url,region:data.region,username:data.username,
-    accessKey:'x',secretKey:'x'})
+  const {url,region,username}=profile({url:data.url,region:data.region,username:data.username,label:'local'})
   return {url,region,username}
 }
 function decode(text){
