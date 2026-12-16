@@ -65,8 +65,9 @@ pub fn open_age<R: io::Read + io::Seek>(
     Ok(age::Decryptor::new(source)?.decrypt(std::iter::once(identity))?)
 }
 
-pub mod moto;
 pub mod ranged;
+pub mod s3;
+pub mod settings;
 
 pub mod identity;
 pub mod invitation;
