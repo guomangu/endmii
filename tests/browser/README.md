@@ -35,3 +35,17 @@ Les tests Playwright de l’interface Vue ne contactent aucun stockage distant. 
 `npm test` lance aussi `static.mjs`, qui sert uniquement les cinq ressources HTML, CSS et JavaScript nécessaires depuis `web/`, sur un port éphémère de 127.0.0.1 libéré en fin de test. Aux deux largeurs, il contrôle le lien vers le guide, les commandes de vérification et les cibles de téléchargement. Les archives et signatures générées séparément ne sont ni téléchargées ni validées par ce parcours.
 
 Le compagnon doit refuser une session sans jeton ou avec un fragment invalide, effacer le fragment et ne déclencher aucune requête API. La bibliothèque reste masquée. Sans jeton, changer le thème reste possible sans requête API ni écriture dans les stockages local et de session du navigateur. Le rechargement rétablit le thème clair. L’aperçu Vue ne propose aucune commande de démarrage du compagnon. Le scénario avec une session autorisée relève de la validation native.
+
+## Session complète isolée sous Linux
+
+Après construction du bureau avec l’interface embarquée, installer les dépendances Playwright ci-dessus. Prévoir Xvfb, tauri-driver, WebKitWebDriver, Python 3, OpenSSL, D-Bus, GNOME Keyring et secret-tool dans le PATH. Depuis la racine du dépôt, lancer le scénario distinct de `npm test` avec le chemin du binaire à qualifier.
+
+```sh
+bash tests/browser/full.sh target/desktop/debug/guuu-desktop
+```
+
+`full.sh` crée un profil privé en mémoire sous `/dev/shm`, un bus sans activation des services du poste, un trousseau jetable et un affichage Xvfb sans accès TCP. Le script conserve les chemins des ressources système et du cache Chromium. Les variables de configuration S3 ne sont pas transmises. Aucun besoin de Vite.
+
+`full.mjs` réserve deux numéros de port éphémères pour WebDriver. Le scénario déverrouille le bureau, crée un dossier, vérifie le consentement avant activation et ouvre le lien réel dans Chromium. Il contrôle la disparition du fragment, les deux thèmes et la création de dossiers à 1 440 et 390 pixels, puis vérifie leur présence dans le bureau, la fermeture du service et le verrouillage. Avant verrouillage, il démarre aussi le compagnon en 390 × 844, vérifie la bibliothèque vide et les deux thèmes, puis attend la réponse HTTP 204 à Quitter et le retrait du lien côté bureau au prochain contrôle périodique de cinq secondes. Aucun fichier utilisateur ni service distant n’intervient.
+
+Un succès correspond uniquement au binaire testé. Ce parcours ne couvre pas les médias, S3 ni l’expiration de trois heures. Le diagnostic indique la phase en échec. Ne pas activer les traces, captures ou journaux de débogage contenant le lien privé.
