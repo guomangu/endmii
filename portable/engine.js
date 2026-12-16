@@ -171,7 +171,7 @@ export async function open(config,password,{create=false,recover=false,onProgres
 
 const sessionToken = Symbol()
 class Session {
-  #coordinates; #id; #envelope
+  #coordinates; #id; #envelope; #hashes=new Map()
   get id() { return this.#id }
   get coordinates() { return this.#coordinates }
   get profiles() { return project([...this.#events.values()]).profiles }
@@ -192,6 +192,7 @@ class Session {
   lock() {
     this.#controller.abort()
     this.#events.clear()
+    this.#hashes.clear()
     this.#coordinates=this.#envelope=null
     this.label=''
     this.#key = this.#store = this.recovery = null
@@ -204,14 +205,28 @@ class Session {
   }
   refresh() { return this.#serial(()=>this.#refresh()) }
   async #refresh() {
+    const snapshot=await this.#snapshot()
+    this.#commit(snapshot)
+    return snapshot.entries
+  }
+  #commit({next,clock,hashes}) {
+    this.#active()
+    this.#events=next
+    this.#clock=clock
+    this.#hashes=hashes
+  }
+  async #snapshot(full=false,report=()=>{}) {
       const keys = await this.#store.list('journal/')
       this.#active()
       check(keys.length <= MAX_READ,'Limite de lecture du journal atteinte.')
       const ids = new Set(keys.map(k=>k.slice(8)))
       check([...this.#events.keys()].every(id=>ids.has(id)),'Journal incomplet. La dernière vue saine reste disponible.')
-      const next = new Map(this.#events)
+      const next = full ? new Map() : new Map(this.#events)
+      const hashes = full ? new Map() : new Map(this.#hashes)
       let clock = this.#clock
       for (let i=0;i<keys.length;i+=4) {
+        if (full && i%100===0) report('Contrôle du journal · '+(i+1)+' / '+keys.length)
+        this.#active()
         await Promise.all(keys.slice(i,i+4).map(async path=>{
           const id=path.slice(8)
           check(validId(id))
@@ -225,15 +240,67 @@ class Session {
             check(event.target!==this.id)
             if (event.value!==null) check(await accountId(profile(event.value))===event.target)
           }
+          hashes.set(id,await sha256(bytes))
           next.set(id,event)
           clock = Math.max(clock,event.clock)
         }))
         this.#active()
       }
       const entries = projection([...next.values()])
-      this.#events = next
-      this.#clock = clock
-      return entries
+      return {entries,next,hashes,clock}
+  }
+  async #checkEnvelope() {
+    this.#active()
+    const bytes=await this.#store.get('account.key',184)
+    this.#active()
+    check(bytes?.length===184 && bytes.every((v,i)=>v===this.#envelope[i]),
+      'Enveloppe du compte absente ou modifiée.')
+  }
+  audit(mode,file,report=()=>{}) {
+    return this.#serial(async()=>{
+      check(['check','export','verify'].includes(mode) &&
+        (mode==='verify' ? file instanceof Blob : file==null),'Mode de contrôle invalide.')
+      try {
+        const {encodeTrust,decodeTrust,compareTrust}=await import('./trust.js')
+        this.#active()
+        const reference=mode==='verify' ? await decodeTrust(this.#key,this.id,file) : null
+        await this.#checkEnvelope()
+        const snapshot=await this.#snapshot(true,report)
+        this.#active()
+        const {next,hashes}=snapshot
+        await compareTrust(this.#hashes,hashes)
+        const added=mode==='verify' ? await compareTrust(reference,hashes) : 0
+        const media=snapshot.entries.filter(e=>!e.folder)
+        let bytes=0
+        for (const [i,entry] of media.entries()) {
+          this.#active()
+          const source=next.get(entry.id)
+          const status='Contrôle des fichiers · '+(i+1)+' / '+media.length
+          report(status)
+          let size=0
+          for await (const chunk of this.#chunks(source)) {
+            size+=chunk.length
+            chunk.fill(0)
+            if (size%(16*PART)===0) report(status+' · '+Math.floor(100*size/entry.size)+' %')
+          }
+          check(size===entry.size && Number.isSafeInteger(bytes+size))
+          bytes+=size
+          if (entry.thumbnail) check(await this.#thumbnail(source,true),'Miniature absente.')
+        }
+        this.#active()
+        const blob=mode==='export' ? await encodeTrust(this.#key,this.id,hashes) : null
+        await this.#checkEnvelope()
+        const final=await this.#store.list('journal/')
+        check(final.length===hashes.size && final.every(path=>hashes.has(path.slice(8))),
+          'Le journal a changé pendant le contrôle. Recommencez.')
+        this.#commit(snapshot)
+        return {events:hashes.size,files:media.length,bytes,added,blob}
+      } catch (error) {
+        this.#active()
+        if (error instanceof VaultError) throw error
+        throw new VaultError('Contrôle impossible. Vérifiez la référence, les données et la connexion.')
+      }
+    })
   }
   #folder(parent) {
     let path=parent, depth=1
@@ -254,10 +321,13 @@ class Session {
     const bytes = await seal(this.#key,encode(event),this.#prefix+path)
     this.#active()
     check(bytes.length<=16384)
+    const hash=await sha256(bytes)
+    this.#active()
     await this.#store.put(path,bytes)
     this.#active()
     this.#clock=event.clock
     this.#events.set(event.id,event)
+    this.#hashes.set(event.id,hash)
     return event.id
   }
   #dir(parent,name) {
@@ -435,7 +505,11 @@ class Session {
     this.#active()
     const file=this.#events.get(id)
     if (file?.op!=='add' || !file.thumbnail) return null
-    const path='thumb/'+id
+    return this.#thumbnail(file,false)
+  }
+  async #thumbnail(file,verify) {
+    this.#active()
+    const path='thumb/'+file.id
     const data=await this.#store.get(path,MAX_THUMB+29)
     this.#active()
     if (!data) return null
@@ -443,13 +517,18 @@ class Session {
     try {
       this.#active()
       check(bytes[0]===255 && bytes[1]===216)
-      return new Blob([bytes],{type:'image/jpeg'})
+      return verify || new Blob([bytes],{type:'image/jpeg'})
     } finally { bytes.fill(0) }
   }
   async *chunks(id) {
     this.#active()
     const file=this.#events.get(id)
     check(file?.op==='add' && !file.folder,'Fichier inconnu.')
+    yield* this.#chunks(file)
+  }
+  async *#chunks(file) {
+    this.#active()
+    const id=file.id
     const key=await fileKey(file.secret)
     for (let i=0;i*PART<file.size;i++) {
       this.#active()
