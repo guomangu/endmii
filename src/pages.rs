@@ -7,6 +7,7 @@ use std::sync::{
 };
 
 pub const PAGE_SIZE: usize = 1 << 20;
+const CACHE_PAGES: usize = 32;
 const PAGE: u64 = PAGE_SIZE as u64;
 
 /// Empreintes issues d'une source de confiance, 32 octets par page.
@@ -50,13 +51,13 @@ impl Manifest {
     }
 }
 
-/// Curseur indépendant avec une seule page validée en mémoire.
+/// Curseur indépendant avec un cache LRU de 32 pages validées au maximum.
 pub struct Verified<R: Read + Seek> {
     source: R,
     manifest: Manifest,
     pos: u64,
-    cached: Option<u64>,
-    buf: Vec<u8>,
+    cache: Vec<(u64, Vec<u8>)>,
+    loads: Arc<AtomicU64>,
     bytes: Arc<AtomicU64>,
 }
 
@@ -66,10 +67,15 @@ impl<R: Read + Seek> Verified<R> {
             source,
             manifest,
             pos: 0,
-            cached: None,
-            buf: Vec::with_capacity(PAGE_SIZE),
+            cache: Vec::with_capacity(CACHE_PAGES),
+            loads: Arc::default(),
             bytes: Arc::default(),
         }
+    }
+
+    /// Nombre de chargements validés depuis la source, hors accès au cache.
+    pub fn load_counter(&self) -> Arc<AtomicU64> {
+        Arc::clone(&self.loads)
     }
 
     pub fn counter(&self) -> Arc<AtomicU64> {
@@ -90,18 +96,23 @@ impl<R: Read + Seek> Verified<R> {
     }
 
     fn load(&mut self, page: u64) -> io::Result<()> {
-        if self.cached == Some(page) {
+        // La dernière entrée est la plus récente. Seuls les descripteurs bougent.
+        if let Some(i) = self.cache.iter().rposition(|(id, _)| *id == page) {
+            self.cache[i..].rotate_left(1);
             return Ok(());
         }
-        self.cached = None;
         self.check_length()?;
         let start = page * PAGE;
         self.source.seek(SeekFrom::Start(start))?;
-        self.buf
-            .resize((self.manifest.len - start).min(PAGE) as usize, 0);
+        let mut buf = if self.cache.len() == CACHE_PAGES {
+            self.cache.remove(0).1
+        } else {
+            Vec::with_capacity(PAGE_SIZE)
+        };
+        buf.resize((self.manifest.len - start).min(PAGE) as usize, 0);
         let mut done = 0;
-        while done < self.buf.len() {
-            match self.source.read(&mut self.buf[done..]) {
+        while done < buf.len() {
+            match self.source.read(&mut buf[done..]) {
                 Ok(0) => return Err(io::Error::new(ErrorKind::UnexpectedEof, "page tronquée")),
                 Ok(n) => {
                     self.bytes.fetch_add(n as u64, Ordering::Relaxed);
@@ -111,14 +122,15 @@ impl<R: Read + Seek> Verified<R> {
                 Err(e) => return Err(e),
             }
         }
-        let hash: [u8; 32] = Sha256::digest(&self.buf).into();
+        let hash: [u8; 32] = Sha256::digest(&buf).into();
         if hash != self.manifest.hashes[page as usize] {
             return Err(io::Error::new(
                 ErrorKind::InvalidData,
                 "page chiffrée invalide",
             ));
         }
-        self.cached = Some(page);
+        self.cache.push((page, buf));
+        self.loads.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
 }
@@ -134,8 +146,9 @@ impl<R: Read + Seek> Read for Verified<R> {
         }
         self.load(self.pos / PAGE)?;
         let offset = (self.pos % PAGE) as usize;
-        let n = out.len().min(self.buf.len() - offset);
-        out[..n].copy_from_slice(&self.buf[offset..offset + n]);
+        let buf = &self.cache.last().expect("page validée").1;
+        let n = out.len().min(buf.len() - offset);
+        out[..n].copy_from_slice(&buf[offset..offset + n]);
         self.pos += n as u64;
         Ok(n)
     }
