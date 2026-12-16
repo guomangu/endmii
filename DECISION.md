@@ -71,3 +71,7 @@ Le 16 décembre 2026, fournir deux configurations au bureau de test. L’une uti
 ## Envoyer les fichiers volumineux
 
 Le 16 décembre 2026, audit de Object::upload. Un PUT unique perd tout le transfert à la première coupure et son délai global borne la taille praticable. Le [multipart S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html) permet de réessayer une partie. Réutiliser rusty-s3 0.12.0 (BSD-2-Clause) pour les signatures, borner la mémoire et vérifier la [finalisation](https://docs.aws.amazon.com/AmazonS3/latest/API/API_CompleteMultipartUpload.html), y compris le corps d’une réponse HTTP 200. Impact 10, alignement 10, effort 5, score 20. Priorité au transfert séquentiel. Le parallélisme augmente les besoins de mémoire et attend des mesures de débit.
+
+## Résultat multipart sur IDrive e2
+
+Le 16 décembre 2026, le client Rust optimisé a envoyé un corpus de 50 331 685 octets en quatre parties chiffrées, puis validé 100 lectures aléatoires (53 chargements, 53 502 728 octets lus, p95 de 136 ms, RSS maximal de 41 676 Kio). Durée totale CLI de 9,03 s. Sur le même fournisseur, la fenêtre Tauri installée a copié la mire de 47,6 Mio en trois parties. Le SHA-256 du chiffré distant correspondait au fichier local. Ce dernier déplacé, la lecture à 400 s et les 20 sauts ont réussi, p95 de 487 ms avec WebDriver. Ces mesures ponctuelles ne garantissent pas la latence sur une autre machine. Le contrôle final du préfixe de test ne trouve aucun objet ni multipart ouvert. La reprise après arrêt du processus reste à qualifier et à implémenter.
