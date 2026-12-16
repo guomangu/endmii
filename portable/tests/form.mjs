@@ -70,13 +70,14 @@ try {
       const get = id => document.getElementById(id)
       const secrets = ['quick-pass','password','accessKey','secretKey','recovery-key']
       for (const id of secrets) get(id).value = crypto.randomUUID()
-      get('remember').checked = true
+      const choices = ['remember','hint-direct','hint-quick'].map(get).filter(Boolean)
+      for (const checkbox of choices) checkbox.checked = true
       let submissions = 0
       document.addEventListener('submit', event => { submissions++; event.preventDefault() }, true)
       const coords = {label:'Famille', url:'https://demo.s3.eu-west-4.idrivee2.com', region:'eu-west-4', username:'élève'}
       prefillProfile(coords)
       return {
-        submissions, cleared:secrets.every(id => !get(id).value) && !get('remember').checked,
+        submissions, cleared:secrets.every(id => !get(id).value) && choices.every(checkbox => !checkbox.checked),
         match:['url','quick-url'].every(id => get(id).value === coords.url)
           && ['username','quick-user'].every(id => get(id).value === coords.username)
           && get('region').value === coords.region,

@@ -4,7 +4,7 @@ Depuis la racine avec Node 22.23.4, lancer `node --test portable/tests/pure.mjs`
 Les tests de profils contrôlent les quatre champs publics, refusent les secrets et les accesseurs, puis vérifient la convergence des suppressions et réajouts entre deux comptes synthétiques.
 
 
-Avec Playwright et Chromium installés selon `tests/browser/README.md`, servir les fichiers statiques de `portable/` sous `http://127.0.0.1:1420/portable/`. Exécuter `node portable/tests/form.mjs`. Le test vérifie les trois modes du formulaire à 320, 390 et 1440 pixels. Il bloque les requêtes autres que les ressources locales du client et ne soumet aucun identifiant.
+Avec Playwright et Chromium installés selon `tests/browser/README.md`, servir les fichiers statiques de `portable/` sous `http://127.0.0.1:1420/portable/`. Exécuter `node portable/tests/form.mjs`. Le test vérifie les trois modes du formulaire à 320, 390 et 1440 pixels. Il bloque les requêtes autres que les ressources locales du client et ne soumet aucun identifiant. Le préremplissage des deux formulaires doit vider les champs secrets, réinitialiser les choix de mémorisation et laisser le navigateur sur la même page sans soumission.
 
 À 390 pixels, Playwright vérifie aussi la dérivation Argon2id et le déchiffrement WebCrypto dans Chromium avec une enveloppe éphémère.
 

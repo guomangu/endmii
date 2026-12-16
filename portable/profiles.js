@@ -36,8 +36,10 @@ export function prefillProfile(value) {
     if (input) input.value = text
   }
   for (const id of ['quick-pass','password','secretKey','accessKey','recovery-key']) set(id, '')
-  const remember = get('remember')
-  if (remember) remember.checked = false
+  for (const id of ['remember','hint-direct','hint-quick']) {
+    const optIn = get(id)
+    if (optIn) optIn.checked = false
+  }
   for (const id of ['url','quick-url']) set(id, clean.url)
   for (const id of ['username','quick-user']) set(id, clean.username)
   set('region', clean.region)
