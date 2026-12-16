@@ -63,9 +63,9 @@ Seules les connexions temporaires offrent **Déconnecter**. Leur retrait interro
 
 ## Diffusion locale
 
-Dans le bureau déverrouillé, **Diffuser** ouvre `CastPanel.vue`. Choisir un fichier du coffre et, pour les documents, une page à partir de 1. Seule la commande **Rechercher sur le réseau local** déclenche `cast_discover`. Vérifier le récepteur et le protocole. Sur un réseau de confiance, consentir explicitement à la diffusion en clair vers l’adresse IP du récepteur. Toute modification du fichier, de la page ou de la destination invalide le consentement.
+Dans le bureau déverrouillé, **Diffuser** ouvre `CastPanel.vue`. Choisir un fichier du coffre et, pour les documents, une page à partir de 1. Seule la commande **Rechercher sur le réseau local** déclenche `cast_discover`. Vérifier le récepteur et le protocole. Sur un réseau de confiance, consentir explicitement à la diffusion en clair vers l’adresse IP du récepteur. Toute modification de la durée, du fichier, de la page ou de la destination invalide le consentement.
 
-Une fois la diffusion lancée, rouvrir **Diffusion active** pour régler le volume de 0 à 100, demander une position en secondes, lire, suspendre ou arrêter. Le récepteur peut refuser une commande. Fermer le dialogue laisse la session active. Vérifier séparément la coupure à 30 minutes, au verrouillage et à la déconnexion S3. En aperçu web, contrôler le dialogue clair et sombre et l’inactivité de la découverte, sans lancer de recherche réseau.
+Une fois la diffusion lancée, rouvrir **Diffusion active** pour régler le volume de 0 à 100, demander une position en secondes, lire, suspendre ou arrêter. Le récepteur peut refuser une commande. Fermer le dialogue laisse la session active. Vérifier séparément la coupure à 30 minutes ou à 3 heures selon la durée autorisée, au verrouillage et à la déconnexion S3. En aperçu web, contrôler le dialogue clair et sombre et l’inactivité de la découverte, sans lancer de recherche réseau.
 
 ## Métadonnées
 
