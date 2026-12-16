@@ -24,6 +24,58 @@ const groups=computed(()=>{
   }
   return Array.from(grouped)
 })
+const searchErrors=new Set([
+  'Réponse de métadonnées invalide','Service de métadonnées indisponible',
+  'Saisir une recherche de 1 à 160 caractères','Source inconnue','Recherche déjà en cours',
+  'Attendez quelques secondes avant une nouvelle recherche','Quota du fournisseur atteint',
+  'Recherche annulée.'
+])
+const labels=new Map(Object.entries({
+  title:'Titre',artist:'Artiste',album:'Album',album_artist:'Artiste de l’album',date:'Date',
+  track:'Numéro de piste',genre:'Genre',composer:'Compositeur',language:'Langue',encoder:'Encodeur',
+  comment:'Commentaire',copyright:'Droits',creation_time:'Création',handler_name:'Gestionnaire',
+  disc:'Disque',description:'Description',publisher:'Éditeur',lyrics:'Paroles'
+}))
+function duration(value?:string){
+  const seconds=Math.round(Number(value))
+  if(!Number.isFinite(seconds)||seconds<0) return ''
+  return [Math.floor(seconds/3600), Math.floor(seconds/60)%60,seconds%60]
+    .map(n=>String(n).padStart(2,'0')).join(':')
+}
+const details=computed(()=>{
+  const rows=groups.value.find(([source])=>source==='FFprobe')?.[1]??[]
+  const tracks=new Map<string,Map<string,string>>()
+  const tags:{origin:string,label:string,value:string}[]=[]
+  for(const row of rows){
+    const stream=/^streams\[(\d+)\]\.(.+)$/.exec(row.key)
+    if(stream){
+      const fields=tracks.get(stream[1])??new Map<string,string>()
+      fields.set(stream[2],row.value)
+      tracks.set(stream[1],fields)
+    }
+    const key=/\.tags\.(.+)$/i.exec(row.key)?.[1]
+    if(key) tags.push({origin:stream?'Piste '+(Number(stream[1])+1):'Fichier',label:labels.get(key.toLowerCase())??key,value:row.value})
+  }
+  const lines=Array.from(tracks,([index,fields])=>{
+    const get=(key:string)=>fields.get(key)
+    const type=get('codec_type')
+    const name=type==='video'?'Vidéo':type==='audio'?'Audio':type==='subtitle'?'Sous-titres':type
+    const resolution=get('width') && get('height') ? get('width')+' × '+get('height') : ''
+    const hz=get('sample_rate') ? get('sample_rate')+' Hz' : ''
+    const rate=Number(get('bit_rate'))>0 ? Math.round(Number(get('bit_rate'))/1000)+' kbit/s' : ''
+    const layout=get('channel_layout') || (get('channels') ? get('channels')+' canaux' : '')
+    return {index:Number(index)+1,name,codec:get('codec_name'),quality:[resolution,hz,layout,rate].filter(Boolean).join(' · ')}
+  })
+  const artists=groups.value.flatMap(([,tags])=>tags.filter(t=>/(^|\.)(artist|artistName|album_artist|artist-credit\[\d+\]\.name)$/i.test(t.key)).map(t=>t.value))
+  const unique=(values:(string|undefined)[])=>Array.from(new Set(values.filter(Boolean))).join(' · ')
+  const summary=[
+    ['Durée',duration(rows.find(t=>t.key==='format.duration')?.value??rows.find(t=>t.key.endsWith('.duration'))?.value)],
+    ['Qualité',unique(lines.map(l=>l.quality))],
+    ['Codecs',unique(lines.map(l=>l.codec))],
+    ['Artistes',unique(artists)]
+  ].filter(([,value])=>value)
+  return {summary,lines,tags}
+})
 function clearResults(){
   hits.value=[]
   status.value=error.value=''
@@ -47,9 +99,10 @@ async function request(action:'probe'|'search'|'attach',hit?:Hit){
       clearResults()
       status.value=action==='probe'?'Analyse terminée.':'Résultat associé à ce fichier.'
     }
-  }catch{
+  }catch(reason){
     error.value=action==='probe'?'Analyse locale impossible. Vérifiez le format et la disponibilité de FFprobe.':
-      action==='search'?'Recherche impossible. Vérifiez le fournisseur et la connexion.':
+      action==='search'?(typeof reason==='string' && searchErrors.has(reason)
+        ? reason : 'Recherche indisponible. Vérifiez la connexion puis réessayez plus tard.'):
       'Association impossible. Relancez la recherche pour obtenir un nouveau résultat.'
   }finally{busy.value=false}
 }
@@ -61,6 +114,25 @@ onMounted(()=>dialog.value?.showModal())
     <div class="heading"><h3 id="metadata-title">Métadonnées</h3><button id="metadata-close" :disabled="busy" aria-label="Fermer" @click="dialog?.close()"><X/></button></div>
     <strong>{{ entry.name }}</strong>
     <button v-if="probe" id="metadata-probe" class="soft" :disabled="busy" @click="request('probe')">Analyser avec FFprobe</button>
+    <template v-if="details.summary.length">
+      <h3>Résumé</h3>
+      <div class="meta-summary">
+        <div v-for="[label,value] in details.summary" :key="label"><small>{{label}}</small><strong>{{value}}</strong></div>
+      </div>
+    </template>
+    <template v-if="details.lines.length">
+      <h3>Pistes</h3>
+      <dl><template v-for="line in details.lines" :key="line.index">
+        <dt>{{line.index}} · {{line.name || 'Autre'}}</dt><dd>{{[line.codec,line.quality].filter(Boolean).join(' · ') || 'Non renseigné'}}</dd>
+      </template></dl>
+    </template>
+    <details v-if="details.tags.length" class="meta-group" open>
+      <summary>Tags intégrés · {{details.tags.length}}</summary>
+      <dl><template v-for="(tag,i) in details.tags" :key="i">
+        <dt>{{tag.label}} <small>{{tag.origin}}</small></dt><dd>{{tag.value}}</dd>
+      </template></dl>
+    </details>
+    <h3>Enrichir la fiche</h3>
     <form class="meta-form" @submit.prevent="request('search')">
       <label>Source<select id="metadata-provider" v-model="provider" :disabled="busy" @change="clearResults">
         <option v-for="source in providers" :key="source">{{source}}</option>
@@ -68,6 +140,7 @@ onMounted(()=>dialog.value?.showModal())
       <label>Recherche externe<input id="metadata-query" type="search" v-model="query" :disabled="busy" @input="clearResults" placeholder="Titre, artiste ou sujet" autocomplete="off" spellcheck="false"></label>
       <button id="metadata-search" class="primary" :disabled="busy||!query.trim()"><Search/>Rechercher</button>
     </form>
+    <p>Les résultats distincts d’une même source sont conservés dans des groupes numérotés. Les doublons sont ignorés.</p>
     <p>Seul le texte saisi sera envoyé à {{provider}} lorsque vous lancerez la recherche.</p>
     <p v-if="provider==='TVmaze' || groups.some(([g])=>g.toLowerCase().includes('tvmaze'))">Source TVmaze · www.tvmaze.com · Licence CC BY-SA</p>
     <p v-if="busy" role="status">Opération en cours…</p>
@@ -82,9 +155,9 @@ onMounted(()=>dialog.value?.showModal())
       </details>
       <button class="outline metadata-attach" :disabled="busy" @click="request('attach',hit)">Associer ce résultat</button>
     </article>
-    <h3>Champs enregistrés</h3>
+    <h3>Tous les champs par source</h3>
     <p v-if="!groups.length">Aucune métadonnée enregistrée.</p>
-    <details v-for="[group,tags] in groups" :key="group" class="meta-group" open>
+    <details v-for="[group,tags] in groups" :key="group" class="meta-group">
       <summary>{{group}} · {{tags.length}}</summary>
       <dl><template v-for="(row,i) in tags" :key="i"><dt>{{row.key||row.group}}</dt><dd>{{row.value}}</dd></template></dl>
     </details>

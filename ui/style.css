@@ -278,3 +278,8 @@ header #cast-open{margin-left:auto}
 #metadata-dialog dl{display:block}
 #metadata-dialog dd{border-top:0;padding-top:0}
 }
+
+.meta-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(218px,100%),1fr));gap:10px}
+.meta-summary div{display:grid;gap:4px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--pale)}
+.meta-summary strong{font-size:15px;font-variant-numeric:tabular-nums}
+.meta-group dt small{display:block;font-weight:500}
