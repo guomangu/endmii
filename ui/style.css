@@ -54,7 +54,11 @@ h3{font-size:21px}
 .art svg{z-index:1;transform:translateY(11px) rotate(5deg);color:#513ab9;width:32px;height:32px}
 p{color:var(--muted);line-height:1.65}
 .empty p{max-width:365px;margin-bottom:9px}
-.list button{width:100%;border-radius:0;border-bottom:1px solid var(--line);padding:18px 10px;display:grid;grid-template-columns:25px 1fr 100px 80px 20px;text-align:left}
+.row > button:first-child{width:100%;border-radius:0;padding:18px 10px;display:grid;grid-template-columns:25px 1fr 100px 80px 20px;text-align:left}
+.row{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.row .copy,.copied{flex:none;display:flex;align-items:center;gap:7px;font-size:12px}
+.copied{padding:10px;color:#5434c6}
+dialog strong{overflow-wrap:anywhere}
 .list svg{color:var(--purple)}
 dialog{padding:28px;border:none;border-radius:19px;color:inherit;width:min(425px,94vw);box-shadow:0 20px 90px #22135225}
 dialog::backdrop{background:#21183a60}
@@ -79,14 +83,19 @@ aside{position:static;height:auto;flex-direction:row;align-items:center;padding:
 nav{display:flex;align-items:center;gap:10px}
 nav button{width:auto;flex:none;margin:0}
 aside button,.heading button,header button,.filters button{font-size:12px;padding:9px 7px;gap:5px}
-footer,.tree,.space,h2,.sort,nav svg,.list small:first-of-type{display:none}
+footer,.tree,.space,h2,.sort,nav svg,.row > button small:first-of-type{display:none}
 header{height:65px;gap:4px}
 section{padding:16px}
 .filters{flex-wrap:wrap}
-.list button{grid-template-columns:22px 1fr 65px 18px}
+.row > button:first-child{grid-template-columns:22px 1fr 65px 18px}
 .empty{padding:25px 0}
 }
-@media(max-width:365px){
+@media(max-width:900px){
+.row{flex-wrap:wrap}
+.row .copy,.copied{margin:0 10px 10px auto}
+.actions{flex-wrap:wrap}
+}
+@media(max-width:380px){
 aside{flex-wrap:wrap;gap:8px}
 nav{flex-wrap:wrap}
 }
