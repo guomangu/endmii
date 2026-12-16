@@ -10,6 +10,14 @@ Choisir explicitement la création. Conserver séparément la clé de récupéra
 
 `app.js` expose `login(config,password,{create,recover})`. La configuration contient url, region, username, accessKey et secretKey. Le callback enregistré par `setLoginHook(fn)` reçoit config et password après ouverture directe interactive réussie, hors récupération. Le sélecteur conserve les comptes ouverts en mémoire. Tout verrouiller ferme simultanément les comptes ouverts. Le verrouillage annule les requêtes du compte actif et ferme les aperçus. Quitter la page verrouille tous les comptes. Les exports en clair restent sur l’appareil.
 
+## Carnet synchronisé
+
+Ouvrir les deux comptes sur le même appareil. Revenir au compte qui doit conserver la fiche, choisir l’autre compte dans le carnet, donner un libellé et confirmer. Ce choix n’active ni la connexion simplifiée ni la mémorisation locale. Une fiche contient uniquement le libellé, l’origine HTTPS du bucket, la région et l’identifiant. Ne pas employer de secret comme libellé. L’origine et l’identifiant déterminent la cible de la fiche.
+
+Sur un autre appareil, ouvrir le compte contenant le carnet puis sélectionner la fiche. Vérifier l’adresse et l’identifiant avant de saisir le mot de passe. Le formulaire direct demande aussi les clés S3. Aucun envoi ni changement de site n’est déclenché par le préremplissage. Le mode simplifié nécessite une fiche d’accès chiffrée enregistrée séparément.
+
+Pour modifier une fiche, la retirer puis la recréer. Le retrait est synchronisé par un nouvel événement chiffré. Il conserve l’historique immuable, le compte cible, les accès locaux et les sessions ouvertes. Les écritures concurrentes sur une même cible suivent l’ordre logique du journal. Un appareil hors ligne doit actualiser avant de constater le retrait.
+
 ## Stockage et limites
 
 - `s3.js` signe les appels SigV4 directs. Sous `guuu-portable-v1/<hash>/`, le hash est le SHA-256 hexadécimal de l’origine HTTPS, un LF, puis l’identifiant UTF-8 normalisé NFC sans blancs périphériques, sensible à la casse. Un observateur peut deviner un identifiant. Les tailles, nombres et dates des objets restent visibles.
