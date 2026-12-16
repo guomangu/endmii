@@ -35,6 +35,46 @@ pub struct Entry {
     pub copied: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    folder_cipher: Option<String>,
+}
+
+impl Entry {
+    fn public_entry(&self) -> Self {
+        let mut entry = self.clone();
+        entry.folder_cipher = None;
+        entry
+    }
+
+    fn folder_metadata(&self) -> Result<Vec<u8>> {
+        ensure!(self.folder && self.size == 0, "Dossier invalide");
+        Ok(serde_json::to_vec(
+            &serde_json::json!({"version":1,"id":self.id,"parent":self.parent,"name":self.name}),
+        )?)
+    }
+
+    fn prepare_folder(&mut self, device: &Device) -> Result<()> {
+        let recipient = device.recipient();
+        let enc =
+            age::Encryptor::with_recipients(std::iter::once(&recipient as &dyn age::Recipient))?;
+        let mut writer = enc.wrap_output(Vec::new())?;
+        writer.write_all(&self.folder_metadata()?)?;
+        self.folder_cipher = Some(hex::encode(writer.finish()?));
+        Ok(())
+    }
+
+    fn checked_folder(&self, device: &Device) -> Result<Vec<u8>> {
+        let encoded = self.folder_cipher.as_ref().context("Dossier incomplet")?;
+        ensure!(encoded.len() <= 2 << 20, "Enveloppe trop grande");
+        let bytes = hex::decode(encoded)?;
+        let expected = self.folder_metadata()?;
+        let mut actual = Vec::new();
+        open_age(io::Cursor::new(&bytes), device.encryption())?
+            .take(expected.len() as u64 + 1)
+            .read_to_end(&mut actual)?;
+        ensure!(actual == expected, "Dossier substitué");
+        Ok(bytes)
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -312,6 +352,21 @@ impl Drive {
                 "Identifiant invalide"
             );
             check(&[], "", &e.name)?;
+            ensure!(
+                e.folder_cipher.is_some() == (e.folder && e.pending.is_some()),
+                "Reprise de dossier incohérente"
+            );
+            if e.folder {
+                ensure!(e.size == 0, "Taille de dossier invalide");
+                if e.pending.is_some() {
+                    e.checked_folder(&device)?;
+                }
+                if let Some(receipt) = receipts.get(&e.id) {
+                    receipt.validate_folder(&e.id)?;
+                }
+            } else if let Some(receipt) = receipts.get(&e.id) {
+                receipt.validate_file()?;
+            }
             if let Some(checkpoint) = checkpoints.get(&e.id) {
                 checkpoint.validate()?;
                 ensure!(
@@ -322,7 +377,7 @@ impl Drive {
             ensure!(
                 e.pending
                     .as_deref()
-                    .is_none_or(|d| !e.folder && !e.copied && valid_id(d)),
+                    .is_none_or(|d| !e.copied && valid_id(d)),
                 "Destination en attente invalide"
             );
             ensure!(
@@ -331,10 +386,10 @@ impl Drive {
             );
         }
         ensure!(
-            receipts
-                .keys()
-                .chain(checkpoints.keys())
-                .all(|id| ids.get(id.as_str()) == Some(&false)),
+            receipts.keys().all(|id| ids.contains_key(id.as_str()))
+                && checkpoints
+                    .keys()
+                    .all(|id| ids.get(id.as_str()) == Some(&false)),
             "Reçu ou reprise hors contexte"
         );
         Ok(Self {
@@ -379,7 +434,7 @@ impl Drive {
         self.entries
             .iter()
             .map(|entry| EntryView {
-                entry: entry.clone(),
+                entry: entry.public_entry(),
                 destination: self
                     .receipts
                     .get(&entry.id)
@@ -389,7 +444,7 @@ impl Drive {
     }
 
     pub fn list(&self) -> Vec<Entry> {
-        self.entries.clone()
+        self.entries.iter().map(Entry::public_entry).collect()
     }
 
     pub fn mkdir(&mut self, parent: &str, name: &str) -> Result<()> {
@@ -436,7 +491,7 @@ impl Drive {
         } else {
             0
         };
-        self.entries.push(Entry {
+        let mut entry = Entry {
             id,
             parent: parent.into(),
             name: name.into(),
@@ -445,7 +500,12 @@ impl Drive {
             modified,
             copied: false,
             pending: pending.map(str::to_owned),
-        });
+            folder_cipher: None,
+        };
+        if folder && pending.is_some() {
+            entry.prepare_folder(&self.device)?;
+        }
+        self.entries.push(entry);
         if let Err(e) = self.save() {
             if let Some(entry) = self.entries.pop()
                 && !entry.folder
@@ -505,7 +565,7 @@ impl Drive {
         let i = self
             .entries
             .iter()
-            .position(|e| e.id == id && !e.folder)
+            .position(|e| e.id == id)
             .context("Fichier absent")?;
         ensure!(
             self.entries[i]
@@ -522,44 +582,56 @@ impl Drive {
             );
             return Ok(());
         }
-        let path = self.root.join(id);
-        ensure!(fs::symlink_metadata(&path)?.is_file(), "Objet invalide");
-        let mut file = File::open(path)?;
-        self.read_range(id, 0, 0, || Ok(&mut file))?;
-        file.rewind()?;
         // L'import automatique a déjà enregistré cette intention avec le fichier.
         if self.entries[i].pending.is_none() {
+            if self.entries[i].folder {
+                self.entries[i].prepare_folder(&self.device)?;
+            }
             self.entries[i].pending = Some(destination.to_owned());
             if let Err(error) = self.save() {
                 self.entries[i].pending = None;
+                self.entries[i].folder_cipher = None;
                 return Err(error);
             }
             self._lock.sync_all()?;
         }
-        let previous = self.checkpoints.get(id).cloned();
-        let receipt = s3::backup_resumable(config, &mut file, previous, |checkpoint| {
-            checkpoint.validate()?;
-            ensure!(
-                hex::encode(checkpoint.destination()) == destination,
-                "Reprise hors destination"
-            );
-            let prior = self.checkpoints.insert(id.to_owned(), checkpoint.clone());
-            if let Err(error) = self.save() {
-                self.checkpoints.remove(id);
-                if let Some(old) = prior {
-                    self.checkpoints.insert(id.to_owned(), old);
+        let receipt = if self.entries[i].folder {
+            let bytes = self.entries[i].checked_folder(&self.device)?;
+            let receipt = s3::backup_folder(config, id, &bytes)?;
+            receipt.validate_folder(id)?;
+            receipt
+        } else {
+            let path = self.root.join(id);
+            ensure!(fs::symlink_metadata(&path)?.is_file(), "Objet invalide");
+            let mut file = File::open(path)?;
+            self.read_range(id, 0, 0, || Ok(&mut file))?;
+            file.rewind()?;
+            let previous = self.checkpoints.get(id).cloned();
+            s3::backup_resumable(config, &mut file, previous, |checkpoint| {
+                checkpoint.validate()?;
+                ensure!(
+                    hex::encode(checkpoint.destination()) == destination,
+                    "Reprise hors destination"
+                );
+                let prior = self.checkpoints.insert(id.to_owned(), checkpoint.clone());
+                if let Err(error) = self.save() {
+                    self.checkpoints.remove(id);
+                    if let Some(old) = prior {
+                        self.checkpoints.insert(id.to_owned(), old);
+                    }
+                    return Err(error);
                 }
-                return Err(error);
-            }
-            self._lock.sync_all()?;
-            Ok(())
-        })?;
+                self._lock.sync_all()?;
+                Ok(())
+            })?
+        };
         ensure!(
             hex::encode(receipt.destination()) == destination,
             "Reçu hors destination"
         );
         let checkpoint = self.checkpoints.remove(id);
         self.receipts.insert(id.to_owned(), receipt);
+        let cipher = self.entries[i].folder_cipher.take();
         let pending = self.entries[i].pending.take();
         self.entries[i].copied = true;
         if let Err(e) = self.save() {
@@ -567,6 +639,7 @@ impl Drive {
             if let Some(old) = checkpoint {
                 self.checkpoints.insert(id.to_owned(), old);
             }
+            self.entries[i].folder_cipher = cipher;
             self.entries[i].pending = pending;
             self.entries[i].copied = false;
             return Err(e);
@@ -951,6 +1024,36 @@ mod tests {
             assert!(drive.export(id, false, &target).is_err());
             assert!(fs::read_dir(&output)?.next().is_none());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn encrypted_folder_resume() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let root = tmp.path();
+        let device = Device::generate()?;
+        let identity = device.encode();
+        let mut drive = Drive {
+            root: root.to_owned(),
+            _lock: File::open(root)?,
+            device,
+            entries: vec![],
+            receipts: BTreeMap::new(),
+            checkpoints: BTreeMap::new(),
+            spaces: BTreeMap::new(),
+        };
+        let destination = random_id()?;
+        drive.add("", "Empty", None, Some(&destination))?;
+        let first = drive.entries[0].checked_folder(&drive.device)?;
+        assert!(!serde_json::to_string(&drive.views())?.contains("folder_cipher"));
+        drop(drive);
+        let mut reopened = Drive::verify_restored(root, Device::decode(&identity)?)?;
+        assert!(first == reopened.entries[0].checked_folder(&reopened.device)?);
+        assert!(reopened.range(&reopened.entries[0].id, 0, 1).is_err());
+        reopened.entries[0].name = "Other".to_owned();
+        reopened.save()?;
+        drop(reopened);
+        assert!(Drive::verify_restored(root, Device::decode(&identity)?).is_err());
         Ok(())
     }
 }

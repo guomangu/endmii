@@ -8,7 +8,7 @@
 
 Un lot examine jusqu’à 10 000 entrées. Le parcours limite la pile à 1 024 éléments, la profondeur à 64 niveaux et les chemins absolus à 4 095 octets. Un dossier dont le parcours est interrompu par un plafond compte pour un échec. Le bilan ne dénombre donc pas tous les fichiers non visités.
 
-Chaque fichier est ajouté au coffre avant son éventuel envoi chiffré vers la destination affichée. Le bilan distingue les échecs et les copies en attente. La reprise utilise la destination inscrite lors de l’import. Vérifier le traitement local avec `cargo test --locked mixed_selection` depuis `desktop/`. La navigation GTK demande une validation séparée.
+Chaque entrée, y compris un dossier vide, est ajoutée au coffre avant son éventuel envoi chiffré vers la destination affichée. Pour un dossier, `drive.rs` chiffre avec age PQ la version, l’identifiant, le parent et le nom. L’index conserve cette enveloppe à l’identique jusqu’à l’enregistrement du reçu. Elle reste hors IPC. Les reçus des dossiers et des fichiers sont validés séparément. La sauvegarde du profil inclut les reprises dans l’index. Vérifier la réouverture et le refus d’une substitution avec `cargo test --locked encrypted_folder_resume`. Le bilan distingue les échecs et les copies en attente. La reprise utilise la destination inscrite lors de l’import. Vérifier le traitement local avec `cargo test --locked mixed_selection` depuis `desktop/`. La navigation GTK demande une validation séparée.
 
 ## Aperçus et lecture
 
