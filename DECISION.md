@@ -109,3 +109,20 @@ Sur six fichiers de test avec les chiffrés locaux inaccessibles, le binaire Tau
 ## Dossiers distants
 
 Le 16 décembre 2026, reprise du corpus mixte après intégration des dossiers. L’import en une seule sélection a produit six fichiers vérifiés par SHA-256 et quatre objets folder.age, sans nom de dossier en clair. Le client a ouvert Notes puis Vide depuis S3 après reverrouillage. Chromium a retrouvé les six fichiers, y compris les éléments imbriqués. Le banc a vérifié la suppression ciblée des dix objets. Les clés préexistantes sont restées en place et aucun multipart n’était ouvert. La migration de l’index et le rattachement des anciennes copies à la racine reposent sur des tests automatisés avec profils synthétiques.
+
+## Composants de diffusion évalués le 16 décembre 2026
+
+Sur Linux, imports vérifiés sous Python 3.14.10 pour [PyChromecast 14.1.1](https://github.com/home-assistant-libs/pychromecast) (MIT), [async-upnp-client 0.49.2](https://github.com/StevenLooman/async_upnp_client/blob/development/async_upnp_client/profiles/dlna.py) (Apache-2.0) et [pyatv 0.18.0](https://pyatv.dev/development/stream/) (MIT). Ils couvrent respectivement les récepteurs Google Cast dont certaines TV Android, le profil MediaRenderer DLNA et AirPlay. Les [formats Cast](https://developers.google.com/cast/docs/media) et les [fonctions Apple TV](https://pyatv.dev/documentation/supported_features/) varient selon le matériel et l’appairage. La sortie d’un document doit rester passive. Ne transmettre au récepteur que le contenu choisi, aucune clé S3.
+
+## Enrichissement des médias
+
+Essais HTTPS du 16 décembre 2026, requêtes de référence publiques sans clé ni donnée utilisateur, réponse JSON 200 pour ces six services.
+
+- [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API), enregistrements et artistes, recherche Imagine. Identifier le client et espacer les appels.
+- [Open Opus](https://github.com/openopus-org/openopus_api/blob/master/USAGE.md), compositeurs classiques, recherche Mozart.
+- [iTunes Search](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/), morceaux et films, recherche Imagine. Limiter l’intégration aux métadonnées, exclure extraits et visuels promotionnels.
+- [TVmaze](https://www.tvmaze.com/api), séries, recherche Friends. Préserver attribution et conditions CC BY-SA.
+- [Kitsu](https://github.com/hummingbird-me/api-docs), animation, recherche Akira.
+- [Wikidata](https://www.wikidata.org/wiki/Help:Data_access), entités culturelles et identifiants, recherche Inception.
+
+Un point d’accès public sans clé ne garantit ni disponibilité future ni droit général de redistribution. Jikan a dépassé deux fois le délai TLS. [FFprobe](https://ffmpeg.org/ffprobe.html) fournit les caractéristiques du conteneur, des pistes et des chapitres indépendamment des services externes.
