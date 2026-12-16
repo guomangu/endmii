@@ -65,3 +65,40 @@ test('Projection indépendante de l’ordre, homonymes et égalité des horloges
     assert.ok(entries.every(e => !('secret' in e)))
   }
 })
+
+test('Convergence des listes, préférences et reprises datées ou anciennes', async () => {
+  const { project } = await import('../engine.js')
+  const events = []
+  function emit(clock, op, fields) {
+    const id = (events.length + 1).toString(16).padStart(64, '0')
+    events.push({ v: 1, id, clock, op, ...fields })
+    return id
+  }
+  const file = { parent: '', folder: false, modified: 123, size: 12, type: 'video/webm', secret: randomId() }
+  const a = emit(1, 'add', { ...file, name: 'a', thumbnail: true })
+  const b = emit(1, 'add', { ...file, name: 'b' })
+  const c = emit(1, 'add', { ...file, name: 'c' })
+  emit(2, 'playlist', { name: 'Films', target: a, value: true })
+  emit(2, 'playlist', { name: 'Films', target: b, value: true })
+  emit(2, 'playlist', { name: 'Films', target: a, value: false })
+  emit(2, 'playlist', { name: 'Vide', target: b, value: true })
+  emit(3, 'playlist', { name: 'Vide', target: b, value: false })
+  emit(2, 'preference', { key: 'theme', value: 'light' })
+  emit(2, 'preference', { key: 'theme', value: 'dark' })
+  emit(3, 'preference', { key: 'audio', value: 'fr' })
+  emit(3, 'preference', { key: 'subtitle', value: 'en' })
+  emit(2, 'resume', { target: a, value: 8, at: 100 })
+  emit(3, 'resume', { target: a, value: 2.5, at: 200 })
+  emit(2, 'resume', { target: b, value: 1, at: 300 })
+  emit(2, 'resume', { target: c, value: 5 })
+  const state = project(events)
+  assert.deepEqual(project([...events].reverse()), state)
+  assert.deepEqual(state.playlists, [{ name: 'Films', ids: [b] }])
+  assert.deepEqual(state.preferences, { theme: 'dark', audio: 'fr', subtitle: 'en' })
+  assert.deepEqual(state.history, [{ id: b, at: 300 }, { id: a, at: 200 }])
+  assert.deepEqual(state.entries.map(e => [e.thumbnail, e.resume]), [[true, 2.5], [false, 1], [false, 5]])
+  for (const bad of [{ at: -1 }, { op: 'preference', key: 'theme', value: 'red' },
+    { op: 'playlist', name: '..', value: true }]) {
+    assert.throws(() => project([...events.slice(0, -1), { ...events.at(-1), ...bad }]))
+  }
+})
