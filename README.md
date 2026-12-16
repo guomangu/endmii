@@ -67,6 +67,12 @@ Lancer `cargo test --locked --test publication` pour contrôler trois scénarios
 
 Le [protocole local](src/README.md#publication-conditionnelle) traite le contenu du catalogue comme des octets opaques. Le schéma métier des dossiers, fichiers et preuves reste à implémenter. Les tests ne valident ni la persistance du dernier état fiable après redémarrage ni les écritures conditionnelles S3.
 
+## Vérifier le partage local
+
+Lancer `cargo test --locked --test sharing` pour vérifier la séparation des espaces, le refus des dépôts non autorisés, le rejeu et la révocation. Le [catalogue de partage](src/README.md#partage-local) accepte des fichiers de 64 Kio maximum, dans la limite de 1 Mio pour le corps complet du catalogue. Les fichiers chiffrés sont intégrés au catalogue dans SQLite. Le dernier état fiable reste en mémoire.
+
+Après publication de la révocation, l’appareil retiré ne peut plus déchiffrer les nouveaux catalogues. Il conserve les clés et copies déjà obtenues. Le retrait des droits S3 reste une opération distincte.
+
 ## Repères
 
 - [Cahier des charges](CAHIER_DES_CHARGES.md), [choix techniques](DECISION.md) et [jalons ouverts](ROADMAP.md)
