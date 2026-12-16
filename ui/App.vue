@@ -3,7 +3,8 @@ import {computed,ref,nextTick,onBeforeUnmount} from 'vue'
 import {invoke,isTauri} from '@tauri-apps/api/core'
 import {Folder,FolderPlus,File,FileVideo,Clock3,ShieldCheck,HardDrive,Search,Upload,LockKeyhole,RefreshCw,ChevronRight,ArrowDownAZ,ArrowUpZA,X,Play,Info,Layers,FolderOpen,KeyRound,CloudOff,Cloud,CloudUpload,Download} from '@lucide/vue'
 
-type Entry = {id:string,parent:string,name:string,folder:boolean,size:number,modified:number,copied:boolean,destination?:string}
+type Entry = {id:string,parent:string,name:string,folder:boolean,size:number,modified:number,copied:boolean,destination?:string,pending?:string}
+type ImportReport = {entries:Entry[],files:number,folders:number,renamed:number,failed:number,pending:number,cancelled:boolean}
 type Destination = {id:string,label:string}
 const native = isTauri()
 const locked = ref(native)
@@ -18,17 +19,29 @@ const exporting = ref<{entry:Entry, remote:boolean}>()
 const exportStatus = ref('')
 const exportError = ref('')
 const destinations = ref<Destination[]>([])
+const importDestination = ref('')
+const configReady = ref(false)
+const importStatus = ref('')
+const importBusy = ref('')
 const copyDestination = ref('')
 const destinationFilter = ref('')
 const destinationLabels = computed(()=>new Map(destinations.value.map(d=>[d.id,d.label])))
 const canCopy = computed(()=>!!copyDestination.value && destinationLabels.value.has(copyDestination.value))
 const available = (e:Entry)=>!!e.destination && destinationLabels.value.has(e.destination)
 const missing = computed(()=>entries.value.some(e=>e.copied && !available(e)))
+const canImport = computed(()=>native && !locked.value && configReady.value &&
+  (!destinations.value.length || destinationLabels.value.has(importDestination.value)))
 async function loadDestinations(){
+  configReady.value=false
   try{
     destinations.value=await invoke<Destination[]>('s3_destinations')
+    if(!destinationLabels.value.has(importDestination.value)){
+      importDestination.value=destinations.value[0]?.id ?? ''
+    }
+    configReady.value=true
   }catch{
     destinations.value=[]
+    importDestination.value=''
     error.value='Destinations S3 indisponibles. Vérifiez la configuration puis actualisez.'
   }
   destinationFilter.value=''
@@ -72,6 +85,7 @@ const total=computed(()=>bytes(entries.value.reduce((sum,e)=>sum+(e.folder?0:e.s
 const searching=computed(()=>query.value.trim() || filter.value!=='Tous' || destinationFilter.value)
 function navigate(id='',latest=false,s3=false){
   if(busy.value) return
+  importStatus.value=''
   parent.value=id
   destinationFilter.value=''
   remote.value=s3
@@ -81,7 +95,41 @@ function navigate(id='',latest=false,s3=false){
   error.value=''
   exportStatus.value=''
 }
-async function run(command:'unlock'|'lock'|'list'|'mkdir'|'import_file'){
+async function importSelection(entry?:Entry){
+  if(!native || busy.value || locked.value || remote.value) return
+  if(entry ? !entry.pending || !destinationLabels.value.has(entry.pending) : !canImport.value || recent.value) return
+  busy.value=true
+  error.value=importStatus.value=exportStatus.value=''
+  const destination=importDestination.value || null
+  importBusy.value=entry?'Nouvel envoi vers S3…':destination?'Sélection, import et envoi vers S3…':'Sélection et import local…'
+  try{
+    if(entry){
+      entries.value=await invoke<Entry[]>('retry_import',{id:entry.id})
+      importStatus.value=entries.value.some(e=>e.id===entry.id && e.copied)?'Copie S3 terminée.':'Copie S3 en attente.'
+      return
+    }
+    const report=await invoke<ImportReport>('import_file',{parent:parent.value,destination})
+    entries.value=report.entries
+    if(report.cancelled){
+      importStatus.value='Import annulé.'
+      return
+    }
+    query.value=''
+    filter.value='Tous'
+    const counts=['Fichiers : '+report.files,'Dossiers : '+report.folders]
+    if(report.renamed) counts.push('Renommés : '+report.renamed)
+    if(report.failed) counts.push('Échecs : '+report.failed)
+    if(report.pending) counts.push('En attente sur S3 : '+report.pending)
+    importStatus.value=(report.failed || report.pending?'Import partiel · ':'Import terminé · ')+counts.join(' · ')
+  }catch{
+    error.value=entry?'Envoi non confirmé. Vérifiez la connexion et actualisez avant de réessayer.':
+      'Import interrompu. Actualisez pour vérifier les éléments déjà enregistrés.'
+  }finally{
+    busy.value=false
+    importBusy.value=''
+  }
+}
+async function run(command:'unlock'|'lock'|'list'|'mkdir'){
   if(!native || busy.value) return
   busy.value=true
   error.value=''
@@ -93,6 +141,8 @@ async function run(command:'unlock'|'lock'|'list'|'mkdir'|'import_file'){
       await invoke('lock')
       entries.value=[]
       destinations.value=[]
+      configReady.value=false
+      importDestination.value=importStatus.value=''
       copyDestination.value=destinationFilter.value=''
       pending.value=exporting.value=undefined
       parent.value=query.value=name.value=''
@@ -101,13 +151,12 @@ async function run(command:'unlock'|'lock'|'list'|'mkdir'|'import_file'){
       filter.value='Tous'
       locked.value=true
     }else{
-      const payload=command==='mkdir'?{name:name.value.trim(),parent:parent.value}:
-        command==='import_file'?{parent:parent.value}:undefined
+      const payload=command==='mkdir'?{name:name.value.trim(),parent:parent.value}:undefined
       entries.value=await invoke<Entry[]>(command,payload)
       locked.value=false
       if(command==='unlock'||command==='list') await loadDestinations()
-      if(command==='mkdir') modal.value?.close()
-      if(command==='mkdir'||command==='import_file'){
+      if(command==='mkdir'){
+        modal.value?.close()
         query.value=''
         filter.value='Tous'
       }
@@ -140,7 +189,7 @@ async function exportFile(){
   }finally{busy.value=false}
 }
 function confirmCopy(entry:Entry){
-  if(!native || remote.value || locked.value || busy.value || entry.copied || entry.folder) return
+  if(!native || remote.value || locked.value || busy.value || entry.copied || entry.pending || entry.folder) return
   copyDestination.value=destinations.value.length===1 ? destinations.value[0].id : ''
   pending.value=entry
   error.value=''
@@ -285,14 +334,26 @@ function playbackFailed(event:Event){
     </select>
     <template v-if="!recent && !remote">
       <button class="outline" :disabled="locked||busy" @click="openFolder"><FolderPlus/>Nouveau dossier</button>
-      <button class="primary" :disabled="locked||busy||!native" @click="run('import_file')"><Upload/>Importer</button>
+      <button v-if="locked||!native" class="primary" disabled><Upload/>Importer</button>
     </template>
   </div>
+  <div v-if="native && !locked && !recent && !remote" class="import-bar">
+    <template v-if="configReady && destinations.length">
+      <label for="import-destination"><CloudUpload/>Envoi S3 immédiat</label>
+      <select id="import-destination" v-model="importDestination" :disabled="busy || destinations.length===1">
+        <option v-for="d in destinations" :key="d.id" :value="d.id">{{ d.label }}</option>
+      </select>
+    </template>
+    <span v-else id="import-mode">{{ configReady?'Import local uniquement':'Configuration S3 indisponible' }}</span>
+    <button class="primary" :disabled="busy || !canImport" aria-describedby="import-help" @click="importSelection()"><Upload/>Importer</button>
+    <small id="import-help">{{ !configReady?'Vérifiez la configuration puis actualisez.':destinations.length?'Chaque fichier sélectionné, y compris dans les sous-dossiers, sera chiffré et envoyé sans autre confirmation.':'Sélectionnez des fichiers et des dossiers. Les sous-dossiers seront inclus.' }}</small>
+  </div>
+  <div v-if="importStatus" class="import-summary" role="status">{{ importStatus }}<button aria-label="Masquer le bilan" @click="importStatus=''"><X/></button></div>
   <div class="filters">
     <button v-for="f in filters.filter(f=>(!recent&&!remote)||f!=='Dossiers')" :key="f" :aria-pressed="filter===f" :disabled="locked||busy" @click="filter=f">{{ f }}</button>
     <button v-if="!recent" class="sort" :disabled="locked" @click="reverse=!reverse" :title="reverse?'Décroissant':'Croissant'"><ArrowUpZA v-if="reverse"/><ArrowDownAZ v-else/>Nom</button>
   </div>
-  <div v-if="busy" class="empty" role="status"><RefreshCw/>Opération en cours…</div>
+  <div v-if="busy" class="empty" role="status"><RefreshCw/>{{ importBusy || 'Opération en cours…' }}</div>
   <div v-else-if="locked" class="empty">
     <div class="art"><LockKeyhole/></div>
     <h3>Votre espace est verrouillé</h3>
@@ -302,7 +363,7 @@ function playbackFailed(event:Event){
   <div v-else-if="!visible.length" class="empty">
     <div class="art"><Search v-if="searching"/><Cloud v-else-if="remote"/><FolderPlus v-else/></div>
     <h3>{{ searching?'Aucun résultat':remote?'Aucune copie S3':recent?'Aucun fichier récent':parent?'Ce dossier est vide':'Votre espace est vide' }}</h3>
-    <p>{{ searching?'Essayez un autre nom ou retirez les filtres.':remote?'Depuis Mes fichiers, choisissez « Copier vers S3 » sur un fichier local puis confirmez l’envoi.':recent?'Les fichiers importés apparaîtront ici.':native?'Créez un dossier ou importez un fichier depuis cet ordinateur.':'Dans l’application de bureau, créez un dossier ou importez vos premiers fichiers.' }}</p>
+    <p>{{ searching?'Essayez un autre nom ou retirez les filtres.':remote?'Depuis Mes fichiers, importez vers une destination S3 ou copiez un fichier local existant.':recent?'Les fichiers importés apparaîtront ici.':native?'Créez un dossier ou importez un fichier depuis cet ordinateur.':'Dans l’application de bureau, créez un dossier ou importez vos premiers fichiers.' }}</p>
     <button v-if="searching" class="outline" @click="navigate(parent,recent,remote)">Effacer les filtres</button>
     <button v-else-if="recent||remote" class="outline" @click="navigate()">Voir mes fichiers</button>
     <button v-else class="soft" @click="openFolder"><FolderPlus/>Créer un dossier</button>
@@ -317,6 +378,10 @@ function playbackFailed(event:Event){
     <small v-if="remote" class="destination" :class="{missing:!available(e)}">{{ destinationLabels.get(e.destination ?? '') || 'Destination indisponible' }}</small>
     <template v-if="!remote && !e.folder">
       <small v-if="e.copied" class="copied"><Cloud/>Copié sur S3</small>
+      <div v-else-if="e.pending" class="waiting">
+        <small>En attente · {{ destinationLabels.get(e.pending) || 'Destination indisponible' }}</small>
+        <button class="soft" aria-label="Réessayer" :disabled="busy || !destinationLabels.has(e.pending)" @click="importSelection(e)"><RefreshCw/>Réessayer</button>
+      </div>
       <button v-else-if="native" class="soft copy" aria-label="Copier vers S3" @click="confirmCopy(e)"><CloudUpload/>Copier vers S3</button>
     </template>
     <button v-if="native && !e.folder" class="outline export" :disabled="remote && !available(e)" aria-label="Exporter" @click="confirmExport(e)"><Download/>Exporter</button>

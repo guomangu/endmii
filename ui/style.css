@@ -111,3 +111,22 @@ form label{min-width:0}
 @media(max-width:900px){
 .destination{max-width:calc(100% - 125px);margin-bottom:10px}
 }
+
+.import-bar,.import-summary{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;background:#f7f7fc;padding:14px 16px;border-radius:12px;margin-bottom:16px}
+.import-bar label{display:flex;align-items:center;gap:8px;font-weight:700}
+.import-bar label svg{color:var(--purple)}
+.import-bar select{flex:1 1 155px;max-width:330px}
+.import-bar button,.import-summary button{margin-left:auto}
+.import-bar small{width:100%;line-height:1.55}
+.import-summary{font-size:13px;background:#f4f2ff;color:#56449b}
+.import-summary button{padding:5px}
+.waiting{flex:none;display:grid;gap:4px;padding-block:6px;max-width:160px}
+.waiting small{overflow-wrap:anywhere;color:#81510c}
+.waiting button{font-size:12px;padding:7px}
+@media(max-width:900px){
+.waiting{margin:0 10px 8px auto;max-width:calc(100% - 122px)}
+.waiting + .export{margin-left:0}
+}
+@media(max-width:520px){
+.import-bar select,.import-bar button{max-width:none;flex-basis:100%}
+}
