@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# APK local signé par une clé de qualification. Ne jamais utiliser pour une publication.
+set -euo pipefail
+umask 077
+[[ $# == 1 && -n $1 && ! -e $1 && ! -L $1 ]] || { echo 'Usage : bash android/build.sh DOSSIER_NEUF' >&2; exit 2; }
+out=$(realpath -m -- "$1")
+parent=$(dirname -- "$out")
+[[ -d $parent ]] && ! git -C "$parent" rev-parse --git-dir >/dev/null 2>&1 || {
+    echo 'Choisir un parent existant hors dépôt Git.' >&2; exit 2;
+}
+cd "$(dirname -- "$(realpath -- "$0")")"
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-"$HOME/Android/Sdk"}}
+tools="$sdk/build-tools/36.0.0"
+platform="$sdk/platforms/android-36/android.jar"
+work=$(mktemp -d "$parent/.guuu-apk.XXXXXXXX")
+trap 'find "$work" -depth -delete' EXIT
+mkdir -p "$work"/{classes,checks,dex,output,res/drawable-nodpi}
+cp ../desktop/icon.png "$work/res/drawable-nodpi/guuu.png"
+javac=(java -Xmx160m -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8)
+"${javac[@]}" -d "$work/checks" src/Policy.java tests/PolicyTest.java
+java -Xmx64m -ea -cp "$work/checks" app.guuu.android.PolicyTest
+"${javac[@]}" -source 8 -target 8 -Xlint:-options -bootclasspath "$platform" -d "$work/classes" src/*.java
+"$tools/aapt2" compile --dir "$work/res" -o "$work/res.zip"
+"$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml -o "$work/base.apk" "$work/res.zip"
+"$tools/d8" -JXmx256M --release --min-api 28 --lib "$platform" --output "$work/dex" "$work"/classes/app/guuu/android/*.class
+(cd "$work/dex" && zip -q -0 ../base.apk classes.dex)
+"$tools/zipalign" -f -p 4 "$work/base.apk" "$work/aligned.apk"
+# Le mot de passe de cette clé à usage unique ne figure pas dans les arguments.
+GUUU_SIGN_ONCE=$(openssl rand -hex 32)
+export GUUU_SIGN_ONCE
+keytool -J-Xmx96m -genkeypair -keystore "$work/test.p12" -storetype PKCS12 \
+  -alias qualification -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=GUUU Local Test' \
+  -storepass:env GUUU_SIGN_ONCE -keypass:env GUUU_SIGN_ONCE -noprompt
+apk=guuu-android-test.apk
+"$tools/apksigner" -JXmx128M sign --ks "$work/test.p12" --ks-pass env:GUUU_SIGN_ONCE \
+  --ks-key-alias qualification --out "$work/output/$apk" "$work/aligned.apk"
+unset GUUU_SIGN_ONCE
+"$tools/apksigner" -JXmx128M verify --verbose "$work/output/$apk"
+(cd "$work/output" && sha256sum "$apk" > SHA256SUMS)
+mv -nT "$work/output" "$out"
+[[ ! -d $work/output ]]
+printf 'APK : %s/%s\n' "$out" "$apk"
