@@ -8,6 +8,8 @@ Avec Node.js 22.23.4, `npm test` commence par les tests purs de [tree.ts](../../
 
 Dans Réglages, vérifier la sélection des thèmes sombre et clair, la fermeture par Échap puis par le bouton Fermer et la persistance du choix après rechargement. L’aperçu ne doit proposer ni connexion S3 active ni choix de fichier de configuration.
 
+À chaque largeur et dans chaque thème, ouvrir Diffusion locale et vérifier le message de restriction au bureau. Les sélecteurs doivent être vides, le consentement décoché et les commandes de découverte et de démarrage désactivées. Les contrôles de page et de lecture sont absents sans contenu ni session. Vérifier la largeur du dialogue et sa fermeture par le bouton puis par Échap. Le test ne lance aucune recherche réseau.
+
 Dans les vues vides Mes fichiers et S3, le test vérifie qu’aucun bouton Exporter, dialogue de confirmation ou choix de destination n’est accessible. Les deux vues doivent aussi exclure la copie et sa confirmation, les étiquettes de destination et toute option réelle ou sélection active, même dans un formulaire masqué. Il répète ces contrôles après réinitialisation des filtres et retour à la vue locale.
 
 Le parcours visite Images, Musique, Vidéos et Documents. Dans chaque catégorie, il vérifie le titre, la recherche et sa remise à zéro, puis l’absence de ligne et de dialogue de détail ouvert. Il revient à Mes fichiers avant de passer à S3.

@@ -58,6 +58,29 @@ try {
       await page.locator('#settings-open').waitFor();
       assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
       assert.equal(await page.locator('dialog[open]').count(), 0);
+      await page.locator('header #cast-open').click();
+      const cast = page.locator('dialog#cast-dialog');
+      await cast.waitFor();
+      await cast.getByText('La recherche et la diffusion nécessitent le bureau déverrouillé.').waitFor();
+      for (const id of ['file', 'discover', 'device', 'consent', 'start']) {
+        const control = cast.locator('#cast-' + id);
+        await control.waitFor();
+        assert.ok(await control.isDisabled(), 'Commande active dans l’aperçu : ' + id);
+      }
+      for (const id of ['file', 'device']) {
+        const choices = cast.locator('#cast-' + id);
+        assert.equal(await choices.inputValue(), '');
+        assert.equal(await choices.locator('option:not([value=""])').count(), 0);
+      }
+      assert.equal(await cast.locator('#cast-consent').isChecked(), false);
+      for (const id of ['page', 'play', 'pause', 'stop', 'volume', 'seek']) {
+        assert.equal(await cast.locator('#cast-' + id).count(), 0);
+      }
+      assert.ok(await cast.evaluate(el => el.scrollWidth <= el.clientWidth));
+      await checkWidth();
+      if (theme === 'dark') await cast.locator('#cast-close').click();
+      else await page.keyboard.press('Escape');
+      await cast.waitFor({ state: 'hidden' });
       await checkWidth();
     }
     const search = page.getByRole('searchbox', { name: 'Rechercher' });
