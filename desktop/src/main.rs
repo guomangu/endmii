@@ -13,6 +13,9 @@ mod protocol;
 mod providers;
 mod recovery;
 mod settings;
+mod subtitles;
+mod tracks;
+mod window;
 
 use drive::{Drive, EntryView};
 use std::{
@@ -261,6 +264,7 @@ fn media_type(name: &str) -> Option<&'static str> {
         "flac" => Some("audio/flac"),
         "m4a" => Some("audio/mp4"),
         "aac" => Some("audio/aac"),
+        "mkv" => Some("video/x-matroska"),
         "webm" => Some("video/webm"),
         "mp4" | "m4v" => Some("video/mp4"),
         "ogv" => Some("video/ogg"),
@@ -442,6 +446,48 @@ async fn pdf_page(
 }
 
 #[tauri::command]
+async fn audio_track(app: tauri::AppHandle, id: String, index: u32) -> Reply<tauri::ipc::Response> {
+    run(move || {
+        tracks::audio(&app.state::<Session>(), &id, index, false).map(tauri::ipc::Response::new)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn subtitle_track(
+    app: tauri::AppHandle,
+    id: String,
+    index: Option<u32>,
+    external: Option<String>,
+) -> Reply<tauri::ipc::Response> {
+    run(move || {
+        let session = app.state::<Session>();
+        let bytes = match (index, external) {
+            (Some(i), None) => subtitles::normalize(&tracks::subtitle(&session, &id, i, false)?)?,
+            (None, Some(file)) => subtitles::external(&session, &file, false)?,
+            _ => return Err("Choix de piste invalide.".into()),
+        };
+        Ok(tauri::ipc::Response::new(bytes))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn track_window(
+    app: tauri::AppHandle,
+    id: String,
+    index: u32,
+    start: u32,
+    subtitle: bool,
+) -> Reply<tauri::ipc::Response> {
+    run(move || {
+        window::read(&app.state::<Session>(), id, index, start, subtitle, false)
+            .map(tauri::ipc::Response::new)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn preview_video(
     app: tauri::AppHandle,
     id: String,
@@ -541,6 +587,9 @@ fn main() {
             disconnect_s3,
             s3_destinations,
             copy_s3,
+            audio_track,
+            subtitle_track,
+            track_window,
             preview_video,
             pdf_page,
             open_video,

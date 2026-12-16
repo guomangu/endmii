@@ -183,6 +183,10 @@ impl State {
                 "text/html; charset=utf-8",
                 include_str!("../../web/companion/index.html").as_bytes(),
             ),
+            "/windows.js" => (
+                "text/javascript; charset=utf-8",
+                include_str!("../../web/companion/windows.js").as_bytes(),
+            ),
             "/style.css" => (
                 "text/css; charset=utf-8",
                 include_str!("../../web/companion/style.css").as_bytes(),
@@ -223,6 +227,54 @@ impl State {
     }
 
     fn api(&self, path: &str) -> io::Result<(&'static str, Vec<u8>)> {
+        let parts: Vec<_> = path.split('/').collect();
+        match parts.as_slice() {
+            ["", "external", id] if valid_id(id) => {
+                return Ok((
+                    "text/vtt",
+                    crate::subtitles::external(&self.session, id, true).map_err(|_| invalid())?,
+                ));
+            }
+            ["", kind @ ("audio" | "subtitle"), id, index] if valid_id(id) => {
+                let index = index.parse().map_err(|_| invalid())?;
+                if *kind == "audio" {
+                    return Ok((
+                        "application/octet-stream",
+                        crate::tracks::audio(&self.session, id, index, true)
+                            .map_err(|_| invalid())?,
+                    ));
+                }
+                let vtt = crate::tracks::subtitle(&self.session, id, index, true)
+                    .map_err(|_| invalid())?;
+                return Ok((
+                    "text/vtt",
+                    crate::subtitles::normalize(&vtt).map_err(|_| invalid())?,
+                ));
+            }
+            [
+                "",
+                "window",
+                kind @ ("audio" | "subtitle"),
+                id,
+                index,
+                start,
+            ] if valid_id(id) => {
+                let index = index.parse().map_err(|_| invalid())?;
+                let start = start.parse().map_err(|_| invalid())?;
+                let subtitle = *kind == "subtitle";
+                let data = crate::window::read(
+                    &self.session,
+                    id.to_string(),
+                    index,
+                    start,
+                    subtitle,
+                    true,
+                )
+                .map_err(|_| invalid())?;
+                return Ok((if subtitle { "text/vtt" } else { "audio/ogg" }, data));
+            }
+            _ => {}
+        }
         if let Some(rest) = path.strip_prefix("/preview/") {
             let (id, page) = rest.split_once('/').ok_or_else(invalid)?;
             if !valid_id(id) || !page.bytes().all(|b| b.is_ascii_digit()) {
