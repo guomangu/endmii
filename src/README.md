@@ -1,4 +1,4 @@
-# Corpus de test
+# Cœur Rust et CLI
 
 Dans `lib.rs`, `fill_at` génère directement les octets demandés avec un espace auxiliaire constant. Le bloc v1 de rang n (à partir de zéro) encode n × 0x9e3779b97f4a7c15 modulo 2⁶⁴ sur huit octets en ordre big-endian. Toute plage débordante échoue avant écriture.
 
@@ -23,3 +23,11 @@ Chaque curseur `Verified` conserve au plus 32 pages chiffrées validées (32 Mio
 ## Simulation S3
 
 Dans `ranged.rs`, `Remote` déplace son curseur sans requête. Chaque lecture non vide avant la fin demande au plus une page à `moto.rs`. Le transport appelle `validate` pour contrôler le statut 206 et les valeurs exactes de `Content-Range` et `Content-Length` avant de lire le corps. Le contrôle SHA-256 reste dans `pages.rs`. Exécuter `cargo test --locked ranged::tests` pour tester les limites et les réponses non conformes sans serveur.
+
+## Identité et invitations
+
+- `identity.rs` génère une identité age PQ et une clé de signature Ed25519 par appareil. La sauvegarde chiffrée exige une clé de récupération distincte pour la restauration.
+- `vault.rs` accède au coffre Linux par `/usr/bin/secret-tool`. Les secrets transitent par les flux du processus. Un coffre indisponible provoque un échec sans repli sur un fichier en clair.
+- `invitation.rs` signe une invitation publique au format COSE_Sign1 avec Ed25519. La signature lie les empreintes des appareils (clés age PQ et Ed25519), l’origine HTTPS, l’espace, le rôle et la révision. Vérifier les clés du propriétaire et les paramètres attendus par un canal indépendant. L’invitation ne fournit aucun droit physique S3.
+
+Depuis la racine, `bash tests/isolated.sh` lance le test de restauration et la commande `identity-demo` de `main.rs` dans une session D-Bus avec trousseau jetable. Cette démonstration ne valide ni le déverrouillage après redémarrage du poste ni les permissions d’un fournisseur.
