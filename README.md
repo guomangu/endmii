@@ -56,6 +56,12 @@ cargo test --locked
 
 Cargo produit les artefacts locaux dans `target/`, exclu de Git.
 
+## Vérifier l’identité dans une session jetable
+
+Sous Linux, utiliser `bash tests/isolated.sh` avec D-Bus, GNOME Keyring et `/usr/bin/secret-tool`. La commande `guuu identity-demo` exige `GUUU_ISOLATED=1` et une adresse de bus de session. Ces variables ne garantissent pas à elles seules l’isolation. Réserver la commande au script et ne jamais la lancer sur le trousseau personnel.
+
+La démonstration crée une identité synthétique, la relit depuis un profil temporaire du coffre puis efface cette entrée. Elle restaure le kit chiffré, compare l’empreinte des deux clés publiques à la référence initiale et vérifie une invitation signée de lecture sans connexion réseau. Le kit et sa clé de récupération restent en mémoire. Ce test ne couvre ni le redémarrage du poste ni la vérification des empreintes entre deux personnes.
+
 ## Repères
 
 - [Cahier des charges](CAHIER_DES_CHARGES.md), [choix techniques](DECISION.md) et [jalons ouverts](ROADMAP.md)
