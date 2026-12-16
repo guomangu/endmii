@@ -29,6 +29,42 @@ public final class MainActivity extends Activity {
     private String bearer;
     private int generation;
     private boolean dark;
+    private Portable portable;
+
+    void openPortable() {
+        if (portable != null || client != null) return;
+        root.removeAllViews();
+        Button exit = new Button(this);
+        exit.setText("Fermer mes coffres");
+        exit.setAllCaps(false);
+        exit.setOnClickListener(v -> closePortable());
+        root.addView(exit, -1, -2);
+        portable = new Portable(this);
+        root.addView(portable.view, new LinearLayout.LayoutParams(-1, 0, 1));
+    }
+
+    void closePortable() {
+        if (portable == null) return;
+        root.removeAllViews();
+        portable.close();
+        portable = null;
+        if (!isFinishing() && !isDestroyed()) login("");
+    }
+
+    @Override protected void onActivityResult(int request, int code, android.content.Intent data) {
+        super.onActivityResult(request,code,data);
+        if (portable != null) portable.result(request,code,data);
+    }
+
+    @Override public void onDestroy() {
+        if (portable != null) {
+            root.removeAllViews();
+            portable.close();
+            portable = null;
+        }
+        super.onDestroy();
+    }
+
 
     @Override public void onCreate(Bundle ignored) {
         super.onCreate(null);
@@ -165,7 +201,8 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (bearer != null) disconnect();
+        if (portable != null) closePortable();
+        else if (bearer != null) disconnect();
         else super.onBackPressed();
     }
 }

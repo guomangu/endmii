@@ -65,6 +65,15 @@ public final class Login {
         TextView title = text(brand, "GUUU", 24, ink, 0, true);
         title.setPadding(dp(12), 0, 0, 0);
 
+        Button portable = new Button(activity);
+        portable.setText("Mes coffres S3 · accès direct");
+        portable.setAllCaps(false);
+        portable.setTextColor(0xffffffff);
+        portable.setBackgroundTintList(ColorStateList.valueOf(0xff6141cf));
+        portable.setMinHeight(dp(56));
+        portable.setOnClickListener(v -> ((MainActivity) activity).openPortable());
+        append(page, portable, 14);
+
         TextView error = text(page, message, 15, dark ? 0xffffadc3 : 0xffa02344, 12, false);
         error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         if (message == null || message.isEmpty()) error.setVisibility(View.GONE);
@@ -128,7 +137,7 @@ public final class Login {
         connect.setBackgroundTintList(ColorStateList.valueOf(0xff6141cf));
         connect.setMinHeight(dp(56));
         append(card, connect, 16);
-        text(page, "Aucun coffre natif sur Android. Les fenêtres d’import et d’export s’ouvrent sur le poste Linux. Verrouillez ce poste pour couper l’accès.", 14, muted, 18, false);
+        text(page, "En mode bureau uniquement. Les fenêtres d’import et d’export s’ouvrent sur le poste Linux. Verrouillez ce poste pour couper l’accès.", 14, muted, 18, false);
 
         connect.setOnClickListener(v -> {
             String input = link.getText().toString();
