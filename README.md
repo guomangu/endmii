@@ -62,7 +62,13 @@ Sous Linux, utiliser `bash tests/isolated.sh` avec D-Bus, GNOME Keyring et `/usr
 
 La démonstration crée une identité synthétique, la relit depuis un profil temporaire du coffre puis efface cette entrée. Elle restaure le kit chiffré, compare l’empreinte des deux clés publiques à la référence initiale et vérifie une invitation signée de lecture sans connexion réseau. Le kit et sa clé de récupération restent en mémoire. Ce test ne couvre ni le redémarrage du poste ni la vérification des empreintes entre deux personnes.
 
+## Vérifier la publication locale
+
+Lancer `cargo test --locked --test publication` pour contrôler trois scénarios sur SQLite embarqué. Deux auteurs concurrents sur la même base ne peuvent faire avancer le pointeur qu’une fois (T04). Rejouer une publication après perte de sa confirmation ne duplique pas la révision et ne ramène pas le pointeur en arrière (T05). Un lecteur refuse un recul depuis son dernier état fiable, un autre espace ou un catalogue auquel il n’a pas accès (T07).
+
+Le [protocole local](src/README.md#publication-conditionnelle) traite le contenu du catalogue comme des octets opaques. Le schéma métier des dossiers, fichiers et preuves reste à implémenter. Les tests ne valident ni la persistance du dernier état fiable après redémarrage ni les écritures conditionnelles S3.
+
 ## Repères
 
 - [Cahier des charges](CAHIER_DES_CHARGES.md), [choix techniques](DECISION.md) et [jalons ouverts](ROADMAP.md)
-- [Générateur dans src/](src/README.md) et [tests d’intégration](tests/README.md)
+- [Cœur Rust et CLI dans src/](src/README.md) et [tests d’intégration](tests/README.md)
