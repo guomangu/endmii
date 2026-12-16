@@ -1,6 +1,6 @@
 # GUUU
 
-GUUU vise à réunir plusieurs espaces S3 chiffrés dans un client Rust. Le prototype teste les lectures aléatoires locales sans compte S3.
+GUUU vise à réunir plusieurs espaces S3 chiffrés dans un client Rust. Le prototype teste les lectures aléatoires sur disque ou sur un bucket S3 dédié.
 
 ## Vérifier 100 plages
 
@@ -15,18 +15,17 @@ Le contrôle T10 compare les octets déchiffrés au corpus sur 100 plages déter
 
 Chaque lecteur conserve au plus 32 pages chiffrées de 1 Mio et évince la moins récemment utilisée (LRU). Les chargements réussis comptent les pages vérifiées depuis la source, y compris les rechargements après éviction. Une lecture servie par le cache ne les incrémente pas. Pour comparer deux versions, répéter la même commande en mode release sur la même machine avec une taille identique. Chaque exécution démarre avec un cache applicatif vide. Utiliser 67108864 octets pour dépasser la capacité du cache.
 
-## Simuler S3 sur la boucle locale
+## Vérifier les lectures sur un bucket S3 dédié
 
-Dans un environnement Python avec `moto[server]==5.2.7`, lancer le scénario isolé.
+Cette commande écrit sur le fournisseur réel. Utiliser uniquement un bucket de test sans données personnelles et des identifiants réservés aux essais. Depuis la racine du projet, indiquer le chemin du fichier privé puis, éventuellement, la taille du corpus en octets.
 
 ```sh
-cargo build --locked
-python tests/moto_local.py target/debug/guuu
+cargo run --release --locked -- s3-test ../../.env 8388645
 ```
 
-La commande `guuu s3-local PORT [octets]` cible exclusivement un simulateur Moto jetable. Elle génère le chiffré et son manifeste localement, envoie le chiffré puis rejoue T10 avec des lectures HTTP par plages. Elle tente de supprimer l’objet même si la lecture échoue. Vérifier le code de sortie en plus du message `T10 s3-local OK`.
+Le fichier hors Git doit définir `S3_BUCKET`, `S3_ENDPOINT` (hôte DNS sans schéma ni chemin), `S3_REGION`, `S3_ACCESS_KEY` et `S3_SECRET_KEY`. Garder les secrets hors des arguments et des journaux. Le client utilise HTTPS sans redirection et place le nom du bucket dans le chemin de la requête.
 
-Le prototype utilise rusty-s3 0.12 pour la signature et ureq 3 pour le transport HTTP sans TLS sur boucle locale. Le compteur mesure les octets chiffrés lus, hors envoi et en-têtes HTTP. Cet essai ne valide ni le SDK AWS, ni les identifiants réels, ni la compatibilité avec un fournisseur distant.
+Le test envoie un corpus synthétique chiffré sous `guuu-tests/<nonce>/payload.age`, puis lit les plages en les comparant au manifeste local. Le compteur couvre les octets chiffrés lus, hors envoi et en-têtes HTTP. Après création, le client tente une suppression conditionnelle de cet objet même si la lecture échoue. Il affiche `T10 s3-test OK` après lecture et nettoyage réussis. Une interruption peut laisser un objet résiduel. Ne jamais purger le préfixe partagé.
 
 ## Reproduire une plage
 

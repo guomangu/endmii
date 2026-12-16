@@ -1,5 +1,5 @@
 //! Curseur sur l'objet de test et validation stricte des réponses partielles.
-use crate::{moto::Object, pages::PAGE_SIZE};
+use crate::{pages::PAGE_SIZE, s3::Object};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom};
 
 /// Vérifie les en-têtes avant toute lecture du corps par le transport.
