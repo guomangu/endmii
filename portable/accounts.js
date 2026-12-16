@@ -1,4 +1,5 @@
 import './migrate.js'
+import {deviceProfiles} from './device.js'
 // Optional encrypted credential directory. Neither lookup nor decryption keys
 // depend on provider credentials. Never include a capability in a URL.
 import './argon2.js'
@@ -51,10 +52,12 @@ async function directory(action,id,box='') {
   return response.text()
 }
 
+const rememberAddress=deviceProfiles()
 let working=false
 const form=el('quick')
 function resetAccess(){
   form.reset()
+  el('hint-direct').checked=false
   el('remember').checked=false
   el('quick-result').textContent=''
 }
@@ -76,6 +79,7 @@ function updateRemember(){
 el('mode').addEventListener('change',updateRemember)
 updateRemember()
 setLoginHook(async (config,password)=>{
+  if(!working) rememberAddress(config,'hint-direct')
   if(working || !el('remember').checked || el('mode').value==='recover') return
   el('remember').checked=false
   try {
@@ -116,7 +120,10 @@ form.addEventListener('submit',async event=>{
       await directory('forget',id)
       feedback.textContent='Fiche supprimée. Vos fichiers restent sur S3.'
     } else {
+      const wanted=el('hint-quick').checked
       await login(config,password)
+      el('hint-quick').checked=wanted
+      rememberAddress(config,'hint-quick')
       form.reset()
       feedback.textContent=''
     }
