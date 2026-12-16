@@ -65,6 +65,17 @@ public final class Login {
         TextView title = text(brand, "GUUU", 24, ink, 0, true);
         title.setPadding(dp(12), 0, 0, 0);
 
+        TextView error = text(page, message, 15, dark ? 0xffffadc3 : 0xffa02344, 12, false);
+        error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        if (message == null || message.isEmpty()) error.setVisibility(View.GONE);
+        if (error.getVisibility() == View.VISIBLE) {
+            root.post(() -> {
+                page.requestFocus();
+                root.scrollTo(0, 0);
+                error.announceForAccessibility(error.getText());
+            });
+        }
+
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(20), dp(24), dp(20), dp(24));
@@ -110,9 +121,6 @@ public final class Login {
         consent.setText("J’autorise l’accès complet à mon coffre via guuu.fr sur cet appareil de confiance. Le service peut voir mes fichiers en clair.");
         append(card, consent, 14);
 
-        TextView error = text(card, message, 14, dark ? 0xffffadc3 : 0xffa02344, 12, false);
-        error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        if (message == null || message.isEmpty()) error.setVisibility(View.GONE);
         Button connect = new Button(activity);
         connect.setAllCaps(false);
         connect.setText("Se connecter à guuu.fr");
@@ -131,8 +139,11 @@ public final class Login {
                 error.setText(token == null
                         ? "Lien invalide. Copiez le lien complet depuis GUUU, sans espace."
                         : "Confirmez votre accord puis collez à nouveau le lien privé.");
-                if (token == null) link.requestFocus();
-                else consent.requestFocus();
+                page.requestFocus();
+                android.view.inputmethod.InputMethodManager keyboard =
+                        activity.getSystemService(android.view.inputmethod.InputMethodManager.class);
+                if (keyboard != null) keyboard.hideSoftInputFromWindow(link.getWindowToken(), 0);
+                root.post(() -> root.scrollTo(0, 0));
                 return;
             }
             consent.setChecked(false);

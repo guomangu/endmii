@@ -10,6 +10,7 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.WebView;
 import android.widget.Button;
@@ -51,9 +52,19 @@ public final class MainActivity extends Activity {
                 view.setPadding(edges.left, edges.top, edges.right, edges.bottom);
                 return WindowInsets.CONSUMED;
             });
-            getWindow().getInsetsController().setSystemBarsAppearance(dark ? 0 : 24, 24);
+
         }
         setContentView(root);
+        if (Build.VERSION.SDK_INT >= 30) {
+            root.post(() -> {
+                if (!root.isAttachedToWindow()) return;
+                WindowInsetsController controller = root.getWindowInsetsController();
+                if (controller == null) return;
+                int appearance = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(dark ? 0 : appearance, appearance);
+            });
+        }
         login("");
     }
 

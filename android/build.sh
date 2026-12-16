@@ -19,7 +19,7 @@ cp ../desktop/icon.png "$work/res/drawable-nodpi/guuu.png"
 javac=(java -Xmx160m -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8)
 "${javac[@]}" -d "$work/checks" src/Policy.java tests/PolicyTest.java
 java -Xmx64m -ea -cp "$work/checks" app.guuu.android.PolicyTest
-"${javac[@]}" -source 8 -target 8 -Xlint:-options -bootclasspath "$platform" -d "$work/classes" src/*.java
+"${javac[@]}" -source 8 -target 8 -Xlint:-options -bootclasspath "$tools/core-lambda-stubs.jar:$platform" -d "$work/classes" src/*.java
 "$tools/aapt2" compile --dir "$work/res" -o "$work/res.zip"
 "$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml -o "$work/base.apk" "$work/res.zip"
 "$tools/d8" -JXmx256M --release --min-api 28 --lib "$platform" --output "$work/dex" "$work"/classes/app/guuu/android/*.class
