@@ -36,9 +36,32 @@ struct Item {
     name: String,
 }
 
-fn entries(root: &Path) -> std::io::Result<Vec<Item>> {
+fn entries(path: &Path) -> std::io::Result<(&Path, Vec<Item>)> {
+    use std::io::ErrorKind;
+    if !path.is_absolute()
+        || path
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+    {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let mut prefix = PathBuf::new();
+    for part in path.components() {
+        prefix.push(part);
+        if fs::symlink_metadata(&prefix)?.is_symlink() {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+    }
+    let root = if path.is_file() {
+        path.parent().unwrap_or(path)
+    } else {
+        path
+    };
     let mut items = Vec::new();
-    for entry in fs::read_dir(root)? {
+    for (i, entry) in fs::read_dir(root)?.enumerate() {
+        if i >= 10_000 {
+            return Err(ErrorKind::FileTooLarge.into());
+        }
         let entry = entry?;
         let kind = entry.file_type()?;
         if !(kind.is_dir() || kind.is_file()) {
@@ -47,7 +70,7 @@ fn entries(root: &Path) -> std::io::Result<Vec<Item>> {
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        if name.chars().any(char::is_control) {
+        if (name.starts_with('.') && entry.path() != path) || name.chars().any(char::is_control) {
             continue;
         }
         items.push(Item {
@@ -57,7 +80,7 @@ fn entries(root: &Path) -> std::io::Result<Vec<Item>> {
         });
     }
     items.sort_by_cached_key(|item| (!item.folder, item.name.to_lowercase()));
-    Ok(items)
+    Ok((root, items))
 }
 
 fn pick(parent: &gtk::ApplicationWindow) -> Vec<PathBuf> {
@@ -143,14 +166,16 @@ fn pick(parent: &gtk::ApplicationWindow) -> Vec<PathBuf> {
             dialog.set_response_sensitive(ResponseType::Accept, false);
             store.clear();
             items.borrow_mut().clear();
-            let folder = if path.is_file() {
-                path.parent().unwrap_or(path)
-            } else {
-                path
-            };
-            let Ok(rows) = entries(folder) else {
-                status.set_text("Dossier inaccessible. Vérifiez le chemin ou les autorisations.");
-                return;
+            let (folder, rows) = match entries(path) {
+                Ok(result) => result,
+                Err(err) => {
+                    status.set_text(if err.kind() == std::io::ErrorKind::FileTooLarge {
+                        "Ce dossier dépasse 10 000 éléments. Ouvrez un sous-dossier avec Ctrl+L."
+                    } else {
+                        "Dossier inaccessible. Vérifiez le chemin, les liens ou les autorisations."
+                    });
+                    return;
+                }
             };
             current.replace(folder.to_path_buf());
             location.set_text(&folder.to_string_lossy());
@@ -254,7 +279,15 @@ fn folders_and_files_in_one_listing() -> std::io::Result<()> {
     fs::create_dir(root.path().join("Z"))?;
     fs::write(root.path().join("a"), b"")?;
     std::os::unix::fs::symlink("a", root.path().join("link"))?;
-    let items = entries(root.path())?;
+    fs::write(root.path().join(".masqué"), b"")?;
+    fs::create_dir(root.path().join(".ssh"))?;
+    std::os::unix::fs::symlink("Z", root.path().join("alias"))?;
+    assert!(entries(&root.path().join("alias")).is_err());
+    assert!(entries(&root.path().join("link")).is_err());
+    let (_, visible) = entries(&root.path().join(".masqué"))?;
+    assert!(visible.iter().any(|item| item.name == ".masqué"));
+    assert!(!visible.iter().any(|item| item.name == ".ssh"));
+    let (_, items) = entries(root.path())?;
     assert_eq!(items.len(), 2);
     assert!(items[0].folder);
     assert!(!items[1].folder);
