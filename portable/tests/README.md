@@ -33,3 +33,5 @@ La dernière qualification IDrive a enregistré les coordonnées d’un compte d
 retry.mjs vérifie les délais et le classement des erreurs S3 sans réseau.
 
 Après démarrage du serveur de test, lancer `node portable/tests/verify.mjs`. Node crée une archive synthétique. Chromium se déconnecte après le chargement de la page, vérifie cette archive puis refuse un mauvais mot de passe, une troncature et une altération. Le test exige zéro requête après déconnexion, la remise à zéro des champs et l’absence d’ouverture du coffre.
+
+Pour T07 dans Chromium, exécuter `node portable/tests/trust-browser.mjs` avec le serveur local. WebCrypto produit un événement et un repère. Après rechargement, la même enveloppe permet de lire le repère. Le test vérifie l’acceptation d’un ajout et le refus d’un retrait, d’une substitution ou d’un autre compte. Les lectures intégrales et interruptions sur stockage réel doivent être qualifiées séparément.
