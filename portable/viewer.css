@@ -21,3 +21,5 @@ dialog.guuu-viewer {
 .guuu-viewer p:empty { display:none; }
 .guuu-viewer section label:not([hidden]) { display:inline-grid; gap:.3rem; max-width:100%; margin:.75rem .75rem 0 0; }
 .guuu-viewer section select { max-width:100%; min-height:44px; padding:.45rem; }
+.guuu-viewer .media-info { font-variant-numeric:tabular-nums; margin:.6rem 0 0; font-size:.95rem; }
+.guuu-viewer section label { min-width:0; overflow-wrap:anywhere; }
