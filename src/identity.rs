@@ -15,7 +15,7 @@ pub struct Device {
 }
 
 impl Device {
-    pub(crate) fn encryption(&self) -> &pq::Identity {
+    pub fn encryption(&self) -> &pq::Identity {
         &self.encryption
     }
     pub fn generate() -> Result<Self> {
