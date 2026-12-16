@@ -99,3 +99,9 @@ Le 16 décembre 2026, WebDriver a piloté trois profils Linux jetables sur IDriv
 ## Cinéma sur trois profils
 
 Le 16 décembre 2026, WebDriver a réutilisé trois profils de test et un trousseau GNOME isolé. Depuis son coffre, le contributeur a proposé un WebM de 49 887 257 octets. Le propriétaire a accepté son code de dépôt puis révoqué le contributeur. Après fermeture du profil propriétaire, le lecteur autorisé, sans copie locale, a ouvert la vidéo de 489,93 secondes et rejoint 20 positions via S3, p95 observé 2 110 ms avec WebDriver. Le contributeur retiré ne pouvait plus synchroniser. Vérification du préfixe et nettoyage de 14 objets, dont le média (49 901 204 octets) et son manifeste (5 114 octets). Aucun multipart ouvert. Ce résultat ne qualifie ni le plafond de 50 Gio ni des droits physiques distincts.
+
+## Consultation web locale
+
+Le 16 décembre 2026, IDrive e2 ne renvoyait aucune règle CORS pour le bucket de test. Aucune identité S3 temporaire renouvelable n’était fournie. Compte tenu du [modèle CORS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/cors.html) et du cahier §9, conserver la distribution statique et offrir une consultation facultative sur le poste déverrouillé. Le navigateur n’obtient aucun identifiant S3. Utiliser uniquement un navigateur et un profil de confiance. La révocation ne peut pas effacer des octets déjà consultés ou enregistrés.
+
+Sur six fichiers de test avec les chiffrés locaux inaccessibles, le binaire Tauri et Chromium piloté par Playwright ont vérifié WAV, WebM avec saut à quatre secondes, PNG et PDF. Largeurs 1 280 et 390 px, aucune requête du navigateur vers un hôte externe. Le serveur a refusé les demandes sans jeton, avec un jeton erroné ou avec une origine et un hôte non autorisés. Arrêt explicite et verrouillage ont tous deux coupé l’accès au catalogue. Nettoyage des six objets vérifié.
