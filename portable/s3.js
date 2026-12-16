@@ -118,6 +118,27 @@ function page(bytes, prefix) {
   return {keys, token}
 }
 
+export class S3Error extends Error {}
+
+export function retryDelay(status, attempt, hint=null) {
+  if (attempt >= 3 || ![0,408,429,500,502,503,504].includes(status)) return null
+  const wait = hint === null ? 0 : /^\d+$/.test(hint) ? Number(hint)*1000 : Date.parse(hint)-Date.now()
+  if (wait > 15000) return null
+  return Math.max(wait || 0, Math.floor(Math.random()*500*2**attempt))
+}
+
+function pause(ms, signal) {
+  return new Promise((resolve,reject)=>{
+    signal?.throwIfAborted()
+    const abort = () => { clearTimeout(timer); reject(signal.reason) }
+    const timer = setTimeout(()=>{
+      signal?.removeEventListener('abort',abort)
+      resolve()
+    },ms)
+    signal?.addEventListener('abort',abort,{once:true})
+  })
+}
+
 export class S3 {
   #config
   #prefix
@@ -130,6 +151,25 @@ export class S3 {
   }
 
   async #request(path, query, bytes, max) {
+    for (let attempt=0;;attempt++) {
+      this.#signal?.throwIfAborted()
+      try {
+        return await this.#attempt(path,query,bytes,max)
+      } catch (error) {
+        this.#signal?.throwIfAborted()
+        // Une réponse perdue peut cacher un PUT déjà accepté.
+        if (attempt && bytes && error.code==='exists') {
+          const saved=await this.#request(path,{},undefined,bytes.length)
+          if (saved?.length===bytes.length && bytes.every((b,i)=>saved[i]===b)) return
+        }
+        const delay=retryDelay(error.status,attempt,error.hint)
+        if (delay===null) throw error
+        await pause(delay,this.#signal)
+      }
+    }
+  }
+
+  async #attempt(path,query,bytes,max) {
     const method = bytes ? 'PUT' : 'GET'
     const headers = await sign(this.#config, method, path, query, bytes || new Uint8Array(), new Date(), !!bytes)
     const suffix = queryString(query)
@@ -146,12 +186,23 @@ export class S3 {
           redirect:'error', referrerPolicy:'no-referrer', cache:'no-store'
         })
       } catch {
-        throw new Error(control.signal.aborted ? 'Requête S3 interrompue.' : 'Connexion S3 impossible. Vérifiez le réseau et CORS.')
+        throw Object.assign(new S3Error(control.signal.aborted ? 'Requête S3 interrompue.' : 'Connexion S3 impossible. Vérifiez le réseau et CORS.'),{status:0})
       }
       if (bytes && response.status === 412) throw Object.assign(new Error('Objet déjà présent.'), {code:'exists'})
       if (!bytes && path !== '/' && response.status === 404) return null
-      check(response.status === 200 || (bytes && response.status === 204), 'Erreur S3 HTTP ' + response.status + '.')
-      return await bounded(response, max)
+      const status=response.status
+      if (status!==200 && !(bytes && status===204)) {
+        const message=({401:'Identifiants S3 refusés.',403:'Accès S3 refusé. Vérifiez les droits et la signature.',
+          409:'Conflit S3. Actualisez le coffre.',507:'Espace S3 insuffisant.'})[status]
+        throw Object.assign(new S3Error(message || 'Erreur S3 HTTP '+status+'.'),
+          {status,hint:response.headers.get('Retry-After')})
+      }
+      try { return await bounded(response, max) }
+      catch (error) {
+        if (error instanceof TypeError || control.signal.aborted)
+          throw Object.assign(new S3Error('Lecture S3 interrompue.'),{status:0})
+        throw error
+      }
     } finally {
       clearTimeout(timer)
       this.#signal?.removeEventListener('abort', abort)
