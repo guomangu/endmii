@@ -216,6 +216,7 @@ mod tests {
             "stop_companion",
             "companion_active",
             "start_web",
+            "start_remote",
             "stop_web",
             "run",
             "unknown",

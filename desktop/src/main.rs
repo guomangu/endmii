@@ -5,6 +5,7 @@ mod companion;
 mod destinations;
 mod dispatch;
 mod drive;
+mod route;
 mod web;
 mod web_session;
 use web_session::{web_close, web_command, web_expired, web_media, web_open};
@@ -591,6 +592,7 @@ fn main() {
             cast::cast_control,
             web_session::web_active,
             web_session::start_web,
+            web_session::start_remote,
             web_session::stop_web,
             start_companion,
             stop_companion,

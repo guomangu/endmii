@@ -1,0 +1,19 @@
+[Unit]
+Description=GUUU private HTTPS gateway for guuu.fr
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I -B %h/.local/lib/guuu-gateway/guuu.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+LimitCORE=0
+TasksMax=32
+MemoryMax=384M
+StandardOutput=null
+StandardError=null
+
+[Install]
+WantedBy=default.target

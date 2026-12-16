@@ -50,6 +50,15 @@ pub fn web_active(state: tauri::State<'_, Full>) -> bool {
 
 #[tauri::command]
 pub async fn start_web(app: tauri::AppHandle) -> Reply<String> {
+    start(app, false).await
+}
+
+#[tauri::command]
+pub async fn start_remote(app: tauri::AppHandle) -> Reply<String> {
+    start(app, true).await
+}
+
+async fn start(app: tauri::AppHandle, remote: bool) -> Reply<String> {
     crate::run(move || {
         let full = app.state::<Full>();
         let _gate = full.gate.lock().map_err(|_| FAILURE)?;
@@ -61,8 +70,22 @@ pub async fn start_web(app: tauri::AppHandle) -> Reply<String> {
         {
             return Err(LOCKED.into());
         }
+        // Un changement de canal exige un arrêt depuis le bureau.
+        if full
+            .server
+            .lock()
+            .map_err(|_| FAILURE)?
+            .as_ref()
+            .is_some_and(|s| s.active() && s.remote() != remote)
+        {
+            return Err("Arrêtez la session web en cours.".into());
+        }
         full.finish(&app);
-        let (web, url) = web::Web::start(app.clone())?;
+        let (web, url) = if remote {
+            web::Web::start_remote(app.clone())?
+        } else {
+            web::Web::start(app.clone())?
+        };
         *full.server.lock().map_err(|_| FAILURE)? = Some(web);
         Ok(url)
     })
