@@ -130,3 +130,13 @@ Un point d’accès public sans clé ne garantit ni disponibilité future ni dro
 ## Réglages à chaud
 
 Le 16 décembre 2026, WebDriver a ouvert le bureau sans configuration, connecté un fichier S3 privé via le sélecteur GTK, vérifié la destination active, déconnecté puis reconnecté la même destination IDrive. Après verrouillage et déverrouillage, aucune connexion temporaire ne subsistait. Le thème sombre persistait au redémarrage du profil de test. Le retour au clair et les deux choix de thème dans Chromium ont fonctionné. Les essais n’ont pas saisi de secrets au clavier.
+
+## Réception DLNA vérifiée le 16 décembre 2026
+
+Deux espaces réseau Linux reliés par une paire veth, sans route externe, séparent le bureau Tauri de Rygel Playbin 45.2. La découverte SSDP trouve le seul récepteur de test. L'absence de consentement bloque le démarrage. Sur WAV, Rygel confirme lecture, pause, reprise, volume à 30 %, saut à 25 s et arrêt. Sur MP4 H.264, WebDriver commande ces mêmes opérations depuis le dialogue avec saut à 20 s. Le récepteur indique la position demandée puis STOPPED. La photo PNG, la page 2 d'un PDF et la première page d'un texte passent en lecture. Le WebM de test est refusé sur cette configuration. Le pont accepte l'en-tête getContentFeatures.dlna.org du récepteur. Ces essais utilisent un coffre local jetable. La lecture depuis IDrive a été testée séparément. Google Cast et AirPlay restent à qualifier sur matériel réel.
+
+Le même scénario MP4 a réussi avec l’option trois heures sélectionnée, sans essai d’endurance de trois heures.
+
+## Fiches et recherche du 16 décembre 2026
+
+FFprobe 8.1.4 a analysé automatiquement le WAV, le MP4 et le WebM parmi six fichiers importés dans un profil jetable. Le MP4 inclut un titre, un artiste, un genre et une année de test. L’analyse à la demande a réussi. Le bureau Rust a cherché les six termes publics indiqués plus haut, reçu des candidats de chaque source et enregistré la première fiche de chacune sur deux fichiers synthétiques. Le redémarrage a conservé exactement les fiches, identifiants, noms et dossiers parents. Avec les critères codec_name=h264 et genre=Animation, seul le MP4 reste visible. Un genre incompatible donne zéro résultat et la réinitialisation restitue les six entrées. Kitsu exige un en-tête Accept adapté au format JSON:API.
