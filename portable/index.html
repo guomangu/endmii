@@ -80,7 +80,7 @@
     <strong id="access-role"></strong>
     <details id="share-controls" class="backup-panel">
       <summary>Inviter à ce compte</summary>
-      <p>La lecture couvre tout le compte, y compris les ajouts futurs. Le dépôt se fait dans une boîte séparée dont les noms et dossiers sont visibles aux déposants.</p>
+      <p>Utilisez un compte dédié. La lecture couvre tout le compte, y compris son carnet, son historique et ses ajouts futurs. Le dépôt se fait dans une boîte séparée. Son titulaire peut techniquement en relire le contenu avec ses clés. Ne la réutilisez pas comme espace privé.</p>
       <form id="share-form" autocomplete="off" novalidate>
         <label>Droits<select id="share-role">
           <option value="reader">Lecture du compte</option>
@@ -100,7 +100,8 @@
         <div id="share-inbox-details" hidden>
           <strong>Accès propriétaire de la boîte</strong>
           <label>Identifiant<input readonly id="share-inbox" autocomplete="off"></label>
-          <label>Mot de passe privé<input readonly id="share-inbox-password" autocomplete="off" spellcheck="false"></label>
+          <label>Mot de passe privé<input readonly type="password" id="share-inbox-password" autocomplete="off" spellcheck="false"></label>
+          <button type="button" id="show-inbox-password">Afficher le mot de passe privé</button>
           <small>Conservez ces données séparément avant de changer de compte. Ne partagez jamais ce mot de passe. Rouvrez la boîte sur le même bucket avec vos clés propriétaire et ce mot de passe dédié.</small>
         </div>
       </div>

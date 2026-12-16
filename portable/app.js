@@ -915,7 +915,7 @@ $('vault-form').onsubmit=event=>{
 
 const accessLabels={owner:'Propriétaire',reader:'Lecture seule',inbox:'Dépôt seul'}
 function isOwnerInbox(){
-  return current?.access==='owner' && current.label.startsWith('inbox-')
+  return current?.access==='owner' && /^inbox-[a-f0-9]{64}$/.test(current.label)
 }
 function configureAccess(){
   const owner=current.access==='owner'
@@ -927,7 +927,7 @@ function configureAccess(){
     const target=$('approve-target')
     target.add(new Option('Choisir un compte',''))
     for(const [id,{session,label}] of accounts){
-      if(session!==current && session.access==='owner' && !session.label.startsWith('inbox-')) target.add(new Option(label,id))
+      if(session!==current && session.access==='owner' && !/^inbox-[a-f0-9]{64}$/.test(session.label)) target.add(new Option(label,id))
     }
   }
 }
@@ -944,7 +944,19 @@ function registerGuest(session,url){
   accounts.set(session.id,{session,label})
   $('account').add(new Option(label,session.id))
 }
+function maskInboxPassword(mask){
+  $('share-inbox-password').type=mask?'password':'text'
+  $('show-inbox-password').textContent=mask?'Afficher le mot de passe privé':'Masquer le mot de passe privé'
+}
+$('show-inbox-password').onclick=()=>maskInboxPassword($('share-inbox-password').type==='text')
+$('share-controls').ontoggle=()=>{
+  if(!$('share-controls').open){
+    maskInboxPassword(true)
+    $('share-password').value=$('share-phrase').value=''
+  }
+}
 function resetSharing(){
+  maskInboxPassword(true)
   $('share-form').reset()
   $('share-result').textContent=''
   $('share-output').hidden=$('share-inbox-details').hidden=true
