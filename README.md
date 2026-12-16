@@ -102,15 +102,15 @@ Sous Linux, utiliser `bash tests/isolated.sh` avec D-Bus, GNOME Keyring et `/usr
 
 La démonstration crée une identité synthétique, la relit depuis un profil temporaire du coffre puis efface cette entrée. Elle restaure le kit chiffré, compare l’empreinte des deux clés publiques à la référence initiale et vérifie une invitation signée de lecture sans connexion réseau. Le kit et sa clé de récupération restent en mémoire. Ce test ne couvre ni le redémarrage du poste ni la vérification des empreintes entre deux personnes.
 
-## Vérifier la publication locale
+## Vérifier la publication SQLite et S3
 
 Lancer `cargo test --locked --test publication` pour contrôler trois scénarios sur SQLite embarqué. Deux auteurs concurrents sur la même base ne peuvent faire avancer le pointeur qu’une fois (T04). Rejouer une publication après perte de sa confirmation ne duplique pas la révision et ne ramène pas le pointeur en arrière (T05). Un lecteur refuse un recul depuis son dernier état fiable, un autre espace ou un catalogue auquel il n’a pas accès (T07).
 
-Le [protocole local](src/README.md#publication-conditionnelle) traite le contenu du catalogue comme des octets opaques. Le schéma métier des dossiers, fichiers et preuves reste à implémenter. Les tests ne valident ni la persistance du dernier état fiable après redémarrage ni les écritures conditionnelles S3.
+Le [protocole de publication](src/README.md#publication-conditionnelle) traite le contenu du catalogue comme des octets opaques. Le cœur Rust utilise SQLite ou un espace S3 dédié. Le bureau ne présente pas encore ces espaces partagés. Chaque fournisseur doit respecter les préconditions de création et de remplacement du pointeur signé. Le test distant `tests/real_space.rs`, ignoré par défaut, écrit sur un stockage réel. Le réserver à la validation coordonnée sur un espace de test neuf. Voir le [guide des tests](tests/README.md).
 
-## Vérifier le partage local
+## Vérifier le partage
 
-Lancer `cargo test --locked --test sharing` pour vérifier la séparation des espaces, le refus des dépôts non autorisés, le rejeu et la révocation. Le [catalogue de partage](src/README.md#partage-local) accepte des fichiers de 64 Kio maximum, dans la limite de 1 Mio pour le corps complet du catalogue. Les fichiers chiffrés sont intégrés au catalogue dans SQLite. Le dernier état fiable reste en mémoire.
+Lancer `cargo test --locked --test sharing` pour vérifier la séparation des espaces, le refus des dépôts non autorisés, le rejeu et la révocation. Le [catalogue de partage](src/README.md#partage) accepte des fichiers de 64 Kio maximum, dans la limite de 1 Mio pour le corps complet du catalogue. Ce catalogue plat intègre les fichiers chiffrés. Le dernier état fiable reste en mémoire. Après redémarrage, la détection d’un ancien catalogue valide nécessite une ancre de confiance indépendante.
 
 Après publication de la révocation, l’appareil retiré ne peut plus déchiffrer les nouveaux catalogues. Il conserve les clés et copies déjà obtenues. Le retrait des droits S3 reste une opération distincte.
 

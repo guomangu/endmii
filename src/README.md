@@ -50,14 +50,31 @@ Depuis la racine, `bash tests/isolated.sh` lance le test de restauration et la c
 
 Depuis la racine, `cargo test --locked --test publication` vérifie la concurrence, le rejeu et les refus. SQLite est compilé avec le projet. Sa transaction locale couvre plusieurs écritures que S3 ne regroupe pas atomiquement.
 
-## Partage local
+### Stockage distant
+
+`store.rs` expose `Store::open(path)` pour SQLite. Pour un nouvel espace distant, générer `space` avec `guuu::store::random_space()?` puis ouvrir `Store::s3(config, &space)?`. Conserver cet identifiant opaque de 64 caractères hexadécimaux minuscules issus de 32 octets aléatoires. Le réutiliser pour les prochaines synchronisations. Il ne confère aucun droit d’accès.
+
+Sous `guuu-tests/<space>/`, les clés suivent ce contrat.
+
+| Clé | Rôle |
+|---|---|
+| `head` | Seul pointeur mutable, tête signée de la révision courante |
+| `history/<sha256>` | Tête signée immuable |
+| `catalogs/<sha256>.age` | Catalogue signé et chiffré |
+| `inbox/<sha256>.age` | Proposition signée et chiffrée pour le propriétaire |
+
+Après écriture des objets immuables, créer `head` avec `If-None-Match: *` ou le remplacer avec `If-Match` sur l’ETag lu. Le fournisseur doit appliquer ces deux préconditions. L’ETag sert au contrôle de concurrence. Pour confirmer une publication après perte de réponse, rejouer le même `Pending` et vérifier la présence de la révision dans la chaîne signée ainsi que son catalogue. Un objet isolé ne confirme aucune publication. Les conflits peuvent laisser des objets orphelins. Le stockage partagé ne supprime aucun objet.
+
+## Partage
 
 - `sharing.rs` crée avec `create` un catalogue plat par espace. Tous les lecteurs du catalogue voient le registre des membres et les clés de tous les fichiers de cette révision. Réserver un espace distinct aux données privées.
 - Dans `proposal.rs`, `submit` signe le dépôt puis le chiffre pour le propriétaire. Chaque proposition lie au plus 64 Kio de données à un nom simple, un auteur, un destinataire, un espace, une époque et une révision de base.
 - `sharing::accept` vérifie le rôle publié et la proposition, refuse les noms et dépôts déjà acceptés puis rechiffre le contenu avec une nouvelle identité age PQ. Le corps du catalogue inclut les objets chiffrés et leurs clés, avec deux plafonds de 256 entrées et 1 Mio au total. `sharing::read` lit un fichier depuis le `Snapshot`.
 - `sharing::revoke` retire le membre et augmente l’époque. Les propositions de l’ancienne époque doivent être soumises à nouveau. Les anciennes clés restent valables pour les anciens objets.
 
-Pour `create`, `accept` et `revoke`, publier le `Pending` dans SQLite puis actualiser l’ancre en mémoire avec `sync` comme indiqué ci-dessus. Vérifier les parcours avec `cargo test --locked --test sharing`.
+Pour transmettre un dépôt, appeler `store.put_deposit(&enveloppe)?` sur les octets issus de `submit`. Communiquer l’empreinte obtenue au propriétaire, qui récupère `store.deposit(hash)?` avant `accept`. La révocation protège les publications futures. Les anciennes copies et les droits physiques S3 restent à traiter séparément.
+
+Pour `create`, `accept` et `revoke`, publier le `Pending` dans SQLite ou S3 puis actualiser l’ancre en mémoire avec `sync` comme indiqué ci-dessus. Vérifier les parcours avec `cargo test --locked --test sharing`.
 
 ## Reçus de sauvegarde S3
 
