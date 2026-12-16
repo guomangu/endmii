@@ -50,3 +50,9 @@ Depuis la racine, `cargo test --locked --test publication` vérifie la concurren
 - `sharing::revoke` retire le membre et augmente l’époque. Les propositions de l’ancienne époque doivent être soumises à nouveau. Les anciennes clés restent valables pour les anciens objets.
 
 Pour `create`, `accept` et `revoke`, publier le `Pending` dans SQLite puis actualiser l’ancre en mémoire avec `sync` comme indiqué ci-dessus. Vérifier les parcours avec `cargo test --locked --test sharing`.
+
+## Reçus de sauvegarde S3
+
+Dans `s3.rs`, `backup` parcourt un fichier chiffré stable puis effectue un PUT conditionnel unique sous une clé aléatoire du préfixe de test. Conserver le reçu dans un index authentifié et borné. Il contient la destination condensée, la clé objet, l’ETag, la taille et les empreintes des pages. Il ne contient aucun identifiant de connexion. Il ne prouve pas à lui seul l’authenticité des empreintes.
+
+`reopen` vérifie la destination et la structure avant toute requête. Chaque page lue est liée à l’ETag et contrôlée par SHA-256. Aucune suppression automatique. Un PUT dont la réponse est perdue peut laisser un objet orphelin. Tester sans réseau avec `cargo test --locked reject_invalid_receipts`.
