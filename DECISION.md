@@ -78,7 +78,7 @@ Le 16 décembre 2026, le client Rust optimisé a envoyé un corpus de 50 331 685
 
 ## Parcours natif et stockage réel du 16 décembre 2026
 
-Sur Linux x86_64, Rust 1.100.1, GTK 3 et Tauri 2.13.1, le [corpus mixte](tests/native/README.md) a produit six chiffrés sur IDrive e2 avec une seule validation. Les dossiers, même vides, sont représentés par l’index local. Le choix unique s’appuie sur une liste GTK car les [actions du sélecteur GTK 3.24](https://docs.gtk.org/gtk3/enum.FileChooserAction.html) distinguent ouverture de fichier et sélection de répertoire.
+Sur Linux x86_64, Rust 1.100.1, GTK 3 et Tauri 2.13.1, le [corpus mixte](tests/native/README.md) a produit six chiffrés sur IDrive e2 avec une seule validation. La représentation initialement locale des dossiers est complétée par les marqueurs chiffrés ci-dessous. Le choix unique s’appuie sur une liste GTK car les [actions du sélecteur GTK 3.24](https://docs.gtk.org/gtk3/enum.FileChooserAction.html) distinguent ouverture de fichier et sélection de répertoire.
 
 WebDriver dans un profil Linux jetable, après verrouillage et déverrouillage, avec les chiffrés locaux temporairement renommés, a vérifié la lecture WAV et WebM avec déplacement à 3 secondes, un PNG de 320 pixels de large, deux textes distincts dont des balises affichées littéralement et les deux pages PDF. Même protocole pour le texte DOCX, ODT et XLSX de trois documents supplémentaires. Les neuf objets ont été identifiés par empreinte du chiffré et nettoyés. Aucun contrôle de la sortie physique des haut-parleurs ni de fidélité de la mise en page Office.
 
@@ -105,3 +105,7 @@ Le 16 décembre 2026, WebDriver a réutilisé trois profils de test et un trouss
 Le 16 décembre 2026, IDrive e2 ne renvoyait aucune règle CORS pour le bucket de test. Aucune identité S3 temporaire renouvelable n’était fournie. Compte tenu du [modèle CORS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/cors.html) et du cahier §9, conserver la distribution statique et offrir une consultation facultative sur le poste déverrouillé. Le navigateur n’obtient aucun identifiant S3. Utiliser uniquement un navigateur et un profil de confiance. La révocation ne peut pas effacer des octets déjà consultés ou enregistrés.
 
 Sur six fichiers de test avec les chiffrés locaux inaccessibles, le binaire Tauri et Chromium piloté par Playwright ont vérifié WAV, WebM avec saut à quatre secondes, PNG et PDF. Largeurs 1 280 et 390 px, aucune requête du navigateur vers un hôte externe. Le serveur a refusé les demandes sans jeton, avec un jeton erroné ou avec une origine et un hôte non autorisés. Arrêt explicite et verrouillage ont tous deux coupé l’accès au catalogue. Nettoyage des six objets vérifié.
+
+## Dossiers distants
+
+Le 16 décembre 2026, reprise du corpus mixte après intégration des dossiers. L’import en une seule sélection a produit six fichiers vérifiés par SHA-256 et quatre objets folder.age, sans nom de dossier en clair. Le client a ouvert Notes puis Vide depuis S3 après reverrouillage. Chromium a retrouvé les six fichiers, y compris les éléments imbriqués. Le banc a vérifié la suppression ciblée des dix objets. Les clés préexistantes sont restées en place et aucun multipart n’était ouvert. La migration de l’index et le rattachement des anciennes copies à la racine reposent sur des tests automatisés avec profils synthétiques.
