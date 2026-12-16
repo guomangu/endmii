@@ -26,3 +26,9 @@ Lancer `tests/isolated.sh` avec Bash, Cargo, Python 3, OpenSSL, D-Bus, GNOME Key
 ## Interface
 
 Voir [les contrôles Playwright](browser/README.md) pour les parcours de l’aperçu Vue sur ordinateur et mobile.
+
+## Restauration du bureau
+
+Après compilation de [l’interface](../ui/README.md), lancer `tests/recovery.sh` avec les dépendances du [bureau](../desktop/README.md) et du coffre jetable ci-dessus. Le script respecte `CARGO_TARGET_DIR` et crée une session D-Bus et un trousseau temporaires sous un profil en mémoire. Le test ignoré `isolated_recovery` doit uniquement être lancé par ce script.
+
+Le test sauvegarde un objet synthétique, retire la clé et le profil d’origine, puis compare les octets restaurés sur un profil neuf. Il vérifie le refus d’un lien symbolique, d’une altération, d’une phrase incorrecte et d’un écrasement. La phrase est générée en mémoire. Prévoir le coût de scrypt en mode debug. Cette vérification locale ne couvre pas la migration entre fournisseurs.
