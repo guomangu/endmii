@@ -376,8 +376,8 @@ async function open(e:Entry,shared=false){
     return
   }
   const stream=kind.value==='Musique'||kind.value==='Vidéos'
-  if(shared && stream && e.size>=50*1024**3){
-    mediaError.value='La lecture partagée exige un fichier de moins de 50 Gio.'
+  if(shared && stream && e.size>50*1024**3){
+    mediaError.value='La lecture partagée est limitée à 50 Gio.'
     return
   }
   const limit=type==='text/plain'?2:16
