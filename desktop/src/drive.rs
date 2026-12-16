@@ -262,6 +262,70 @@ impl Drive {
 mod tests {
     use super::*;
     #[test]
+    fn encrypted_http_stream() -> Result<()> {
+        use std::{net::TcpStream, time::Duration};
+
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().join("drive");
+        fs::create_dir(&root)?;
+        let mut drive = Drive {
+            _lock: File::open(&root)?,
+            root,
+            device: Device::generate()?,
+            entries: vec![],
+        };
+        let mut data = vec![0; 1_048_593];
+        guuu::fill_at(0, &mut data)?;
+        let path = temp.path().join("synthetic.webm");
+        fs::write(&path, &data)?;
+        drive.import("", &path)?;
+        fs::remove_file(path)?;
+        let id = drive.list()[0].id.clone();
+        let session = crate::Session::new(std::sync::Mutex::new(Some(drive)));
+        let (_bridge, url) = crate::bridge::Bridge::open(session, id)
+            .map_err(|_| anyhow::anyhow!("Ouverture impossible"))?;
+        let (host, token) = url
+            .strip_prefix("http://")
+            .and_then(|s| s.split_once('/'))
+            .context("Adresse invalide")?;
+        ensure!(host.starts_with("127.0.0.1:"));
+        let check = |key: &str, range: &str, status: u16, expected: &[u8]| -> Result<()> {
+            let mut socket = TcpStream::connect(host)?;
+            socket.set_read_timeout(Some(Duration::from_secs(10)))?;
+            write!(
+                socket,
+                "GET /{key} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n{range}\r\n"
+            )?;
+            let mut response = Vec::new();
+            socket.read_to_end(&mut response)?;
+            let split = response
+                .windows(4)
+                .position(|w| w == b"\r\n\r\n")
+                .context("Réponse incomplète")?;
+            let headers = std::str::from_utf8(&response[..split])?.to_ascii_lowercase();
+            assert!(headers.starts_with(&format!("http/1.1 {status} ")));
+            let length = format!("content-length: {}", expected.len());
+            assert!(headers.lines().any(|h| h == length));
+            if status == 416 {
+                assert!(headers.contains("content-range: bytes */1048593"));
+            }
+            assert!(response[split + 4..] == *expected);
+            Ok(())
+        };
+        check(token, "", 200, &data)?;
+        check(
+            token,
+            "Range: bytes=524287-524300\r\n",
+            206,
+            &data[524287..524301],
+        )?;
+        check(token, "Range: bytes=1048576-\r\n", 206, &data[1048576..])?;
+        check(token, "Range: bytes=-8\r\n", 206, &data[data.len() - 8..])?;
+        check(token, "Range: bytes=1048593-\r\n", 416, &[])?;
+        check("invalid", "", 404, &[])
+    }
+
+    #[test]
     fn encrypted_roundtrip() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let root = temp.path().join("drive");
