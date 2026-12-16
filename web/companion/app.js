@@ -15,7 +15,7 @@ const icons = {
 }
 for (const [label, kind, supported, extra] of [
   ['Vidéos','video','webm mp4 ogv m4v','avi mkv mov wmv mpeg mpg m2ts flv 3gp vob'],
-  ['Audio','audio','wav mp3 ogg oga opus flac m4a aac','wma aif aiff alac ape mid midi amr mka'],
+  ['Musique','audio','wav mp3 ogg oga opus flac m4a aac','wma aif aiff alac ape mid midi amr mka'],
   ['Images','image','png jpg jpeg gif webp','heic heif tif tiff avif bmp ico svg dng raw jxl'],
   ['Documents','doc','txt md json csv log pdf docx pptx xlsx odt ods odp','doc xls ppt rtf epub html htm pages numbers key']
 ]) {
@@ -65,7 +65,7 @@ function render() {
   if (!files.length) rows.append(element('p',entries.length?'Aucun résultat. Essayez un autre nom ou une autre catégorie.':'Aucun fichier copié sur S3.'))
   $('files').replaceChildren(rows)
 }
-for (const label of ['Tous','Vidéos','Audio','Images','Documents','Autres']) {
+for (const label of ['Tous','Vidéos','Musique','Images','Documents','Autres']) {
   const button=element('button',label)
   button.setAttribute('aria-pressed',String(label===category))
   button.onclick=()=>{
