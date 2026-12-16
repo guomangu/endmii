@@ -93,3 +93,5 @@ Vérifier après `npm run build` le consentement, le retrait du fragment, les le
 - Vérifier les retours après actualisation, copie S3 et création de dossier. Un nom refusé doit laisser le dialogue ouvert avec une alerte.
 - Déconnecter une destination sélectionnée. L’import attend un nouveau choix explicite et le partage oublie la sélection devenue indisponible. Les liens du compagnon et de l’interface complète sont contrôlés toutes les cinq secondes sur le bureau.
 - Révoquer la session web avec un lecteur ouvert puis revenir sur l’onglet. La vérification à la reprise complète le contrôle périodique. Une session expirée affiche une consigne de reconnexion après retrait du contenu.
+
+Pour une piste déportée sur vidéo longue, utiliser **Couper le son de la piste** et **Volume de la piste audio**. Le lecteur vidéo natif doit rester muet pour éviter deux pistes simultanées. La fermeture libère les fenêtres préparées. Après un saut, une extraction déjà en cours peut retarder la suivante.

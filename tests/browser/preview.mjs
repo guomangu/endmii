@@ -133,6 +133,13 @@ try {
       await summary.click();
       await checkWidth();
     }
+    await button('Récents').click();
+    await page.getByText('Aucun fichier récent', { exact: true }).waitFor();
+    await button('Voir mes fichiers').click();
+    for (const pressed of ['true','false']) {
+      await page.locator('.sort').click();
+      assert.equal(await page.locator('.sort').getAttribute('aria-pressed'),pressed);
+    }
     const search = page.getByRole('searchbox', { name: 'Rechercher' });
     await search.fill('exemple');
     assert.equal(await search.inputValue(), 'exemple');

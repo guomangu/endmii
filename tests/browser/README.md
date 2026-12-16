@@ -1,5 +1,7 @@
 # Aperçu web
 
+Voir la [matrice des actions](ACTIONS.md) pour distinguer aperçu, profil isolé et vérifications manuelles.
+
 Depuis `ui/`, lancer `npm ci && npm run build && npx vite preview --host 127.0.0.1 --port 1420 --strictPort`. Dans un autre terminal sous `tests/browser/`, lancer `npm ci`, puis `npx playwright install chromium --only-shell` si Chromium manque, et `npm test`. npm génère `node_modules/`, ignoré par Git.
 
 Avec Node.js 22.23.4, `npm test` commence par les tests purs de [tree.ts](../../ui/tree.ts). Pour les exécuter seuls, lancer `node --experimental-strip-types --test tree.test.mjs`. Ils couvrent les dossiers vides, les copies orphelines, les parents en attente ou d’une autre destination et la recherche globale par nom. Le filtre de destination reste appliqué dans Vue.
@@ -10,7 +12,7 @@ Avec Node.js 22.23.4, `npm test` commence par les tests purs de [tree.ts](../../
 
 Dans les vues vides sur ordinateur et mobile, les sélecteurs de pistes audio et de sous-titres doivent rester absents sans lecteur.
 
-`preview.mjs` utilise Chromium à 1440 × 900 et 390 × 844. Il contrôle la largeur, la recherche, les filtres et la fermeture du dialogue de création. L’aperçu doit signaler les limites natives et empêcher la création. Dans l’onglet S3, il vérifie l’état vide, la portée globale de la recherche, le retour à Racine S3, les filtres Dossiers et Vidéos uniquement, la réinitialisation sans quitter l’onglet et le retour à Mes fichiers. Mes fichiers présente un unique bouton Importer désactivé. L’onglet S3 ne propose aucun import. Aucun des deux écrans ne doit proposer de destination d’import ni de bouton Réessayer.
+`preview.mjs` utilise Chromium à 1440 × 900, 1024 × 768, 390 × 844 et 320 × 640. Il contrôle la largeur, la recherche, les filtres et la fermeture du dialogue de création. L’aperçu doit signaler les limites natives et empêcher la création. Dans l’onglet S3, il vérifie l’état vide, la portée globale de la recherche, le retour à Racine S3, les filtres Dossiers et Vidéos uniquement, la réinitialisation sans quitter l’onglet et le retour à Mes fichiers. Mes fichiers présente un unique bouton Importer désactivé. L’onglet S3 ne propose aucun import. Aucun des deux écrans ne doit proposer de destination d’import ni de bouton Réessayer.
 
 L’aperçu Vue démarre deux fois par largeur, avec un fragment invalide puis sans fragment. Le fragment invalide doit disparaître de l’adresse. La bibliothèque doit rester vide, les actions Actualiser et Verrouiller désactivées et les commandes de session web absentes. Le test observe les requêtes vers `/api/` pendant tout le parcours et échoue au premier appel constaté. Il n’utilise aucun jeton valide et ne remplace aucune réponse.
 
@@ -24,15 +26,15 @@ Dans les vues vides Mes fichiers et S3, le test vérifie qu’aucun bouton Expor
 
 Le parcours visite Images, Musique, Vidéos et Documents. Dans chaque catégorie, il vérifie le titre, la recherche et sa remise à zéro, puis l’absence de ligne et de dialogue de détail ouvert. Il revient à Mes fichiers avant de passer à S3.
 
-Aux deux largeurs, ouvrir Partage depuis les catégories puis depuis Mes fichiers. Vérifier la navigation active, le message d’indisponibilité native et l’absence de formulaires, de carte, de membres, d’espaces et de commandes pour les pièces jointes. Contrôler le retour à Mes fichiers puis à S3. Les invitations et les droits des appareils nécessitent un [parcours natif distinct](../README.md#partage-sur-le-bureau).
+Aux quatre largeurs, ouvrir Partage depuis les catégories puis depuis Mes fichiers. Vérifier la navigation active, le message d’indisponibilité native et l’absence de formulaires, de carte, de membres, d’espaces et de commandes pour les pièces jointes. Contrôler le retour à Mes fichiers puis à S3. Les invitations et les droits des appareils nécessitent un [parcours natif distinct](../README.md#partage-sur-le-bureau).
 
 Pour le contrôle natif séparé, ouvrir une ligne par `.list .row > button:first-child`. Dans `dialog[aria-labelledby="detail-title"]`, vérifier `.source-label` et le contenu adapté (`video`, `audio`, `img`, `pre` ou `.pdf-page img`). Vérifier Précédente et Suivante sur un PDF de plusieurs pages.
 
-Les tests Playwright de l’interface Vue ne contactent aucun stockage distant. Aucun fichier ni appel Tauri n’est simulé. Le stockage, l’import et le coffre exigent une validation native séparée.
+Les tests de l’aperçu Vue ne contactent aucun stockage distant. Aucun fichier ni appel Tauri n’est simulé. Le parcours isolé ci-dessous utilise le vrai coffre.
 
 ## Guide et compagnon web
 
-`npm test` lance aussi `static.mjs`, qui sert uniquement les cinq ressources HTML, CSS et JavaScript nécessaires depuis `web/`, sur un port éphémère de 127.0.0.1 libéré en fin de test. Aux deux largeurs, il contrôle le lien vers le guide, les commandes de vérification et les cibles de téléchargement. Les archives et signatures générées séparément ne sont ni téléchargées ni validées par ce parcours.
+`npm test` lance aussi `static.mjs`, qui sert uniquement les six ressources HTML, CSS et JavaScript nécessaires depuis `web/`, sur un port éphémère de 127.0.0.1 libéré en fin de test. Aux deux largeurs, il contrôle le lien vers le guide, les commandes de vérification et les cibles de téléchargement. Les archives et signatures générées séparément ne sont ni téléchargées ni validées par ce parcours.
 
 Le compagnon doit refuser une session sans jeton ou avec un fragment invalide, effacer le fragment et ne déclencher aucune requête API. La bibliothèque reste masquée. Sans jeton, changer le thème reste possible sans requête API ni écriture dans les stockages local et de session du navigateur. Le rechargement rétablit le thème clair. L’aperçu Vue ne propose aucune commande de démarrage du compagnon. Le scénario avec une session autorisée relève de la validation native.
 

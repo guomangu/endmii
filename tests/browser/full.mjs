@@ -107,6 +107,9 @@ try {
     phase = `création web à ${width}px`;
     const name = 'DossierWeb' + width;
     await page.getByRole('button', { name: 'Nouveau dossier' }).click();
+    await page.getByLabel('Nom du dossier').fill('invalide/ici');
+    await page.getByRole('button', { name: 'Créer', exact: true }).click();
+    await page.locator('dialog[open] [role=alert]').waitFor();
     await page.getByLabel('Nom du dossier').fill(name);
     await page.getByRole('button', { name: 'Créer', exact: true }).click();
     await page.locator('.list .row').filter({ hasText: name }).waitFor();
@@ -122,7 +125,21 @@ try {
     redirect: 'error', signal: AbortSignal.timeout(3000)
   }).then(r => !r.ok, e => e.cause?.code === 'ECONNREFUSED');
   assert.ok(refused);
+  phase = 'expiration après arrêt et retrait des données';
+  await page.getByText(/Session web terminée/).waitFor({ timeout: 30000 });
+  assert.equal(await page.locator('.list .row').count(), 0);
   await page.close();
+  phase = 'fermeture depuis le navigateur';
+  await click('#web-consent');
+  await click('#web-start');
+  const second = await until(() => execute("return document.querySelector('#web-url')?.value || ''"));
+  assert.ok(link !== second);
+  const reopened = await browser.newPage();
+  await reopened.goto(second);
+  await reopened.locator('#web-end').click();
+  await reopened.getByText(/Session web terminée/).waitFor();
+  await until(() => execute("return !!document.querySelector('#web-start:disabled')"));
+  await reopened.close();
   phase = 'activation du compagnon mobile';
   await click('#companion-start');
   const companion = await until(() => execute("return document.querySelector('#companion-url')?.value || ''"));
@@ -146,6 +163,19 @@ try {
     assert.equal(await mobile.locator('html').getAttribute('data-theme'), theme);
     assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
+  phase = 'recherche et filtres du compagnon';
+  await mobile.locator('#refresh').click();
+  await mobile.locator('#search').fill('essai');
+  for (const label of ['Images','Musique','Vidéos','Documents','Tous']) {
+    await mobile.getByRole('button', {name:label, exact:true}).click();
+  }
+  await mobile.locator('#sort').click();
+  await mobile.locator('details:has(#metadata-key) summary').click();
+  await mobile.locator('#metadata-key').fill('artiste');
+  await mobile.locator('#metadata-add').click();
+  await mobile.locator('#criteria span').waitFor();
+  await mobile.locator('#metadata-reset').click();
+  assert.equal(await mobile.locator('#criteria span').count(), 0);
   phase = 'révocation du compagnon';
   const [ended] = await Promise.all([
     mobile.waitForResponse(r => r.url().endsWith('/end') && r.request().method() === 'POST'),

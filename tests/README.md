@@ -31,7 +31,7 @@ Lancer `tests/isolated.sh` avec Bash, Cargo, Python 3, OpenSSL, D-Bus, GNOME Key
 
 ## Interface
 
-Voir [les contrôles Playwright](browser/README.md) pour les parcours de l’aperçu Vue sur ordinateur et mobile.
+Voir [les contrôles Playwright](browser/README.md) pour l’aperçu, les sessions réelles en profil isolé et la [matrice des actions](browser/ACTIONS.md).
 
 ## Restauration du bureau
 
@@ -55,7 +55,7 @@ Le cas ignoré `real_space` écrit sur un fournisseur réel. Le réserver à un 
 
 ## Partage sur le bureau
 
-Le [parcours Playwright](browser/README.md) couvre uniquement la navigation en aperçu vide. Pour qualifier le [partage natif](../README.md#partager-des-textes-et-des-fichiers), réserver trois profils jetables et une destination S3 de test explicitement autorisée. Ces opérations créent des objets distants. Ne pas journaliser les cartes, les invitations ou les codes.
+Pour Partage, le [parcours Playwright](browser/README.md) couvre uniquement la navigation en aperçu vide. Pour qualifier le [partage natif](../README.md#partager-des-textes-et-des-fichiers), réserver trois profils jetables et une destination S3 de test explicitement autorisée. Ces opérations créent des objets distants. Ne pas journaliser les cartes, les invitations ou les codes.
 
 Vérifier sur les profils propriétaire, contributeur et lecteur le refus d’une empreinte incohérente, l’absence de dépôt pour le lecteur, la limite de 65 536 octets UTF-8 et l’absence du texte avant approbation. Après publication, actualiser et comparer le texte sur les trois profils. Vérifier le refus d’un second traitement du même dépôt. Fermer puis rouvrir le coffre et contrôler le maintien de la dernière révision. Révoquer un appareil, publier un autre texte et contrôler que seul l’appareil conservé y accède avec le propriétaire. Tester les droits physiques séparément avec des identités S3 distinctes.
 
