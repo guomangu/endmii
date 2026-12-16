@@ -63,37 +63,71 @@ fn check(entries: &[Entry], parent: &str, name: &str) -> Result<()> {
     Ok(())
 }
 
+fn read_marker(path: &Path) -> Result<Option<String>> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => ensure!(
+            meta.is_file() && meta.len() == ID_LEN as u64,
+            "Profil invalide"
+        ),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.into()),
+    }
+    let id = fs::read_to_string(path)?;
+    ensure!(valid_id(&id), "Profil invalide");
+    Ok(Some(id))
+}
+
 impl Drive {
     pub fn unlock(root: &Path) -> Result<Self> {
+        Self::unlock_with(root, vault::load, vault::store)
+    }
+
+    fn unlock_with(
+        root: &Path,
+        load: impl FnOnce(&str) -> Result<Device>,
+        store: impl FnOnce(&str, &Device) -> Result<()>,
+    ) -> Result<Self> {
         fs::create_dir_all(root)?;
         let lock = File::open(root)?;
         lock.try_lock().context("Dossier déjà ouvert")?;
         let profile = root.join("profile");
-        if profile.try_exists()? {
-            ensure!(
-                fs::symlink_metadata(&profile)?.is_file()
-                    && fs::metadata(&profile)?.len() == ID_LEN as u64,
-                "Profil invalide"
-            );
-            let id = fs::read_to_string(profile)?;
-            ensure!(valid_id(&id), "Profil invalide");
-            return Self::read_index(root, lock, vault::load(&id)?);
+        let pending = root.join("profile.pending");
+        if let Some(id) = read_marker(&profile)? {
+            // Un profil finalisé ne peut jamais provoquer une réinitialisation.
+            return Self::read_index(root, lock, load(&id)?);
         }
-        ensure!(!root.join("index.age").try_exists()?, "Profil manquant");
-        let device = Device::generate()?;
-        let id = random_id()?;
-        let mut marker = NamedTempFile::new_in(root)?;
-        marker.write_all(id.as_bytes())?;
-        marker.as_file().sync_all()?;
-        vault::store(&id, &device)?;
-        let drive = Self {
-            root: root.to_owned(),
-            _lock: lock,
-            device,
-            entries: vec![],
+        let has_index = root.join("index.age").try_exists()?;
+        let device = if let Some(id) = read_marker(&pending)? {
+            load(&id)?
+        } else {
+            ensure!(!has_index, "Profil manquant");
+            let id = random_id()?;
+            let device = Device::generate()?;
+            let mut marker = NamedTempFile::new_in(root)?;
+            marker.write_all(id.as_bytes())?;
+            marker.as_file().sync_all()?;
+            // Le marqueur ne désigne qu'une clé déjà enregistrée.
+            store(&id, &device)?;
+            marker.persist_noclobber(&pending).map_err(|e| e.error)?;
+            lock.sync_all()?;
+            device
         };
-        drive.save()?;
-        marker.persist_noclobber(profile).map_err(|e| e.error)?;
+        let drive = if has_index {
+            let existing = Self::read_index(root, lock, device)?;
+            ensure!(existing.entries.is_empty(), "Initialisation incohérente");
+            existing
+        } else {
+            let fresh = Self {
+                root: root.to_owned(),
+                _lock: lock,
+                device,
+                entries: vec![],
+            };
+            fresh.save()?;
+            fresh._lock.sync_all()?;
+            fresh
+        };
+        fs::rename(pending, profile)?;
         drive._lock.sync_all()?;
         Ok(drive)
     }
@@ -249,6 +283,9 @@ mod tests {
         fs::write(&path, &data)?;
         drive.import(&parent, &path)?;
         assert!(drive.import(&parent, &path).is_err());
+        let other = temp.path().join("other.bin");
+        fs::copy(&path, &other)?;
+        drive.import(&parent, &other)?;
         drop(drive);
         let reopened = Drive::read_index(&root, File::open(&root)?, Device::decode(&identity)?)?;
         let id = reopened.list()[1].id.clone();
@@ -256,7 +293,48 @@ mod tests {
         assert_eq!(reopened.range(&id, 149999, 24)?, data[149999..]);
         assert!(reopened.range("../x", 0, 1).is_err());
         assert!(reopened.range(&id, u64::MAX, 1).is_err());
+        fs::copy(root.join(&reopened.list()[2].id), root.join(&id))?;
+        assert!(reopened.range(&id, 0, 1).is_err());
         assert!(!root.join("sample.bin").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn pending_recovery_and_lock() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let identity = Device::generate()?.encode();
+        let load = |_: &str| Device::decode(&identity);
+        let never_store = |_: &str, _: &Device| -> Result<()> { panic!("écriture inattendue") };
+        let pending = root.join("profile.pending");
+        let profile = root.join("profile");
+        fs::write(&pending, random_id()?)?;
+        let first = Drive::unlock_with(root, load, never_store)?;
+        assert!(Drive::unlock_with(root, load, never_store).is_err());
+        drop(first);
+        fs::rename(&profile, &pending)?;
+        drop(Drive::unlock_with(root, load, never_store)?);
+        assert!(profile.exists() && !pending.exists());
+        fs::remove_file(root.join("index.age"))?;
+        assert!(Drive::unlock_with(root, load, never_store).is_err());
+        assert!(!root.join("index.age").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn reject_invalid_marker() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        for invalid in ["short".to_string(), "A".repeat(ID_LEN), "/".repeat(ID_LEN)] {
+            fs::write(dir.path().join("profile"), invalid)?;
+            assert!(
+                Drive::unlock_with(
+                    dir.path(),
+                    |_| panic!("lecture inattendue"),
+                    |_, _| panic!("écriture inattendue")
+                )
+                .is_err()
+            );
+        }
         Ok(())
     }
 }
