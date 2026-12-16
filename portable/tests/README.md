@@ -5,3 +5,5 @@ Depuis la racine avec Node 22.23.4, lancer `node --test portable/tests/pure.mjs`
 Avec Playwright et Chromium installés selon `tests/browser/README.md`, servir les fichiers statiques de `portable/` sous `http://127.0.0.1:1420/portable/`. Exécuter `node portable/tests/form.mjs`. Le test vérifie les trois modes du formulaire à 320, 390 et 1440 pixels. Il bloque les requêtes autres que les ressources locales du client et ne soumet aucun identifiant.
 
 À 390 pixels, Playwright vérifie aussi la dérivation Argon2id et le déchiffrement WebCrypto dans Chromium avec une enveloppe éphémère.
+
+Le journal est relu dans les deux sens pour vérifier les listes concurrentes, les préférences et l’historique, y compris les reprises anciennes sans date. À chaque largeur, Chromium génère un PNG en mémoire puis décode sa miniature JPEG de 256 × 128 pixels. Un type incohérent et un SVG doivent rester sans miniature.
