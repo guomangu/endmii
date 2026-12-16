@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 const browser = await chromium.launch();
 try {
   await checkStatic(browser);
-  for (const [width, height] of [[1440, 900], [390, 844]]) {
+  for (const [width, height] of [[1440, 900], [1024, 768], [390, 844], [320, 640]]) {
     const page = await browser.newPage({ viewport: { width, height }, locale: 'fr-FR' });
     page.setDefaultTimeout(5000);
     const errors = [];

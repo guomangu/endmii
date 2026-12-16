@@ -36,9 +36,14 @@ function purge(){
 
 export function endWeb(){
   if(!bearer) return
-  void post('end').catch(()=>{})
+  const revocation=post('end')
   purge()
-  location.reload()
+  void revocation.then(response=>{
+    if(!response.ok) throw new Error()
+  }).catch(()=>{
+    const message=document.querySelector('main[role="status"]')
+    if(message) message.textContent='Vue fermée. Arrêt non confirmé. Arrêtez le web dans GUUU ou verrouillez le coffre.'
+  })
 }
 
 export function monitor(unmount:()=>void){
