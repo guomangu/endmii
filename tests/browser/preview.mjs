@@ -10,13 +10,18 @@ try {
     page.setDefaultTimeout(5000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    const apiCalls = [];
+    page.on('request', request => {
+      if (new URL(request.url()).pathname.startsWith('/api/')) apiCalls.push(request.method());
+    });
     const button = name => page.getByRole('button', { name, exact: true });
     const checkNoTracks = async () => {
       assert.equal(await page.locator('#audio-track, #subtitle-track, .track-options').count(), 0);
     };
     const checkEmptyActions = async (local) => {
       await checkNoTracks();
-      assert.equal(await page.locator('#companion-start').count(), 0);
+      assert.equal(await page.locator('#companion-start, #companion-url, #companion-stop').count(), 0);
+      assert.equal(await page.locator('#web-start, #web-url, #web-end, #web-stop, #web-consent').count(), 0);
       const importer = button('Importer');
       assert.equal(await importer.count(), local ? 1 : 0);
       if (local) assert.ok(await importer.isDisabled());
@@ -38,9 +43,20 @@ try {
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       `Débordement horizontal à ${width}px`
     );
-    await page.goto('http://127.0.0.1:1420/');
-    await page.getByText('Aperçu web').filter({ visible: true }).first().waitFor();
-    await checkWidth();
+    for (const fragment of ['#invalide', '']) {
+      // Changer de document pour réexécuter le démarrage de l’application.
+      await page.goto('about:blank');
+      await page.goto('http://127.0.0.1:1420/' + fragment);
+      assert.equal(new URL(page.url()).hash, '');
+      await page.getByText('Aperçu web').filter({ visible: true }).first().waitFor();
+      await page.getByText('Votre espace est vide', { exact: true }).waitFor();
+      assert.equal(await page.locator('.list .row').count(), 0);
+      assert.ok(await button('Actualiser').isDisabled());
+      assert.ok(await button('Verrouiller').isDisabled());
+      await checkEmptyActions(true);
+      await checkWidth();
+      assert.deepEqual(apiCalls, []);
+    }
     const settings = page.getByRole('dialog', { name: 'Réglages' });
     for (const theme of ['dark', 'light']) {
       await page.locator('#settings-open').click();
@@ -214,6 +230,7 @@ try {
     await button('Voir mes fichiers').click();
     await button('Importer').waitFor();
     await checkEmptyActions(true);
+    assert.deepEqual(apiCalls, []);
     assert.deepEqual(errors, []);
     await page.close();
     console.log(`Aperçu web validé à ${width} × ${height}`);
