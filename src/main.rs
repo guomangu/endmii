@@ -11,13 +11,12 @@ fn main() -> Result<()> {
         ensure!(args.next().is_none(), "Usage : guuu identity-demo");
         return identity_demo();
     }
-    let (port, size) = if first.as_deref() == Some("s3-local") {
-        let port = args
+    let (config, size) = if first.as_deref() == Some("s3-test") {
+        let path = args
             .next()
-            .ok_or_else(|| anyhow::anyhow!("Port Moto requis"))?
-            .parse::<u16>()?;
-        ensure!(port != 0, "Port Moto invalide");
-        (Some(port), args.next())
+            .ok_or_else(|| anyhow::anyhow!("Fichier de configuration S3 requis"))?;
+        let config = guuu::settings::Config::load(std::path::Path::new(&path))?;
+        (Some(config), args.next())
     } else {
         (None, first)
     };
@@ -27,7 +26,7 @@ fn main() -> Result<()> {
         .unwrap_or((8 << 20) + 37);
     ensure!(
         args.next().is_none() && len > 0,
-        "Usage : guuu [s3-local PORT] [taille positive en octets]"
+        "Usage : guuu [s3-test FICHIER] [taille positive en octets]"
     );
     #[expect(
         deprecated,
@@ -39,10 +38,10 @@ fn main() -> Result<()> {
     file.rewind()?;
     let manifest = Manifest::scan(&mut file)?;
     file.rewind()?;
-    if let Some(port) = port {
-        let object = guuu::moto::Object::upload(port, &mut file)?;
+    let report = if let Some(config) = config {
+        let object = guuu::s3::Object::upload(config, &mut file)?;
         let result = check(
-            "s3-local",
+            "s3-test",
             len,
             guuu::ranged::Remote::new(&object),
             manifest,
@@ -50,12 +49,15 @@ fn main() -> Result<()> {
         );
         let cleanup = object.delete();
         if result.is_err() && cleanup.is_err() {
-            eprintln!("Échec de suppression de l’objet Moto après erreur de lecture");
+            eprintln!("Échec de suppression de l’objet S3 après erreur de lecture");
         }
-        result.and(cleanup)
+        cleanup?;
+        result?
     } else {
-        check("local", len, file, manifest, &identity)
-    }
+        check("local", len, file, manifest, &identity)?
+    };
+    println!("{report}");
+    Ok(())
 }
 
 fn check(
@@ -64,7 +66,7 @@ fn check(
     input: impl Read + Seek,
     manifest: Manifest,
     identity: &dyn age::Identity,
-) -> Result<()> {
+) -> Result<String> {
     let source = Verified::new(input, manifest);
     let counter = source.counter();
     let loads = source.load_counter();
@@ -98,13 +100,12 @@ fn check(
         total += size;
     }
     times.sort_unstable();
-    println!(
+    Ok(format!(
         "T10 {mode} OK | 100 plages | corpus {len} octets | clair vérifié {total} octets | chiffré lu {} octets | p95 {} µs | chargements réussis {}",
         counter.load(Ordering::Relaxed),
         times[94].as_micros(),
         loads.load(Ordering::Relaxed)
-    );
-    Ok(())
+    ))
 }
 
 fn identity_demo() -> Result<()> {
