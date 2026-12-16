@@ -10,9 +10,21 @@ Un lot examine jusqu’à 10 000 entrées. Le parcours limite la pile à 1 024 �
 
 Chaque fichier est ajouté au coffre avant son éventuel envoi chiffré vers la destination affichée. Le bilan distingue les échecs et les copies en attente. La reprise utilise la destination inscrite lors de l’import. Vérifier le traitement local avec `cargo test --locked mixed_selection` depuis `desktop/`. La navigation GTK demande une validation séparée.
 
-## Lecture vidéo
+## Aperçus et lecture
 
-Pour une vidéo de 8 Mio ou moins, `preview_video` transmet le contenu déchiffré par IPC binaire. [L’interface](../../ui/README.md) révoque l’URL Blob temporaire à la fermeture, en cas d’erreur ou au verrouillage.
+`main.rs` sélectionne le lecteur selon l’extension et la taille claire. Les limites sont inclusives. Seuls les textes acceptent une taille nulle.
+
+| Contenu | Extensions | Lecture |
+|---|---|---|
+| Images | PNG, JPG, JPEG, GIF, WebP | Jusqu’à 16 Mio |
+| Texte UTF-8 | TXT, MD, CSV, LOG, JSON | Jusqu’à 2 Mio, sans interpréter le balisage |
+| Documents PDF | PDF | Jusqu’à 16 Mio, rendu page par page |
+| Audio | WAV, MP3, OGG, OGA, Opus, FLAC, M4A, AAC | Selon les codecs disponibles |
+| Vidéo | WebM, MP4, M4V, OGV | Selon les codecs disponibles |
+
+La commande `pdf_page` délègue le rendu à `pdf.rs` avec les outils Poppler `/usr/bin/pdfinfo` et `/usr/bin/pdftoppm`. Les entrées et sorties utilisent des fichiers anonymes en mémoire (`memfd`). Le rendu PNG vise 1 600 pixels sur le grand côté, avec un plafond de 12 Mio. Chaque processus est limité à 6 secondes CPU et 512 Mio d’espace virtuel par `/usr/bin/prlimit`. Le client impose aussi 8 secondes de temps écoulé par processus. Vérifier les limites avec `cargo test --locked preview_limits_and_separation`.
+
+Pour un fichier audio ou vidéo de 8 Mio ou moins, `preview_video` transmet le contenu déchiffré par IPC binaire. [L’interface](../../ui/README.md) révoque l’URL Blob temporaire à la fermeture, en cas d’erreur ou au verrouillage.
 
 Au-delà de 8 Mio, les commandes `open_video` et `close_video` pilotent le pont HTTP de `bridge.rs` sur 127.0.0.1 avec port éphémère. Le chemin contient un jeton de session à garder hors des journaux. Chaque GET complet ou partiel lit le fichier chiffré par blocs de 512 Kio maximum. Fermer le pont révoque l’accès futur sans effacer les octets déjà livrés.
 
@@ -26,7 +38,7 @@ Après déverrouillage, `s3_destinations` fournit les identifiants opaques et li
 
 `copy_s3` reçoit un identifiant local et un identifiant de destination obligatoire. La vue IPC expose la destination enregistrée dans le reçu même en l’absence de configuration. Toute lecture distante doit retrouver cette destination exacte. Une copie existante ne peut pas être redirigée. La commande renvoie la liste actualisée après copie. La commande garde le verrou de session pendant le transfert. Une copie S3 ne remplace ni l’index chiffré local contenant les reçus ni les clés du coffre. Aucune commande ne supprime la copie distante.
 
-Avec `remote=true`, `preview_video` et `open_video` exigent une entrée marquée copiée. L’aperçu utilise `remote_range`. Pour le pont, une ouverture crée un seul lecteur distant dont le cache de pages vérifiées reste partagé sous mutex entre les requêtes. Les positions claires excluent les 64 octets du préfixe authentifié. En cas d’échec, aucun repli sur le fichier local. La fermeture attend la fin des lectures en cours puis libère le lecteur et son cache.
+Les aperçus et le lecteur utilisent S3 pour toute entrée copiée, quelle que soit la vue. Une demande distante sur une entrée locale seule est refusée. Pour le pont, une ouverture crée un seul lecteur distant dont le cache de pages vérifiées reste partagé sous mutex entre les requêtes. Les positions claires excluent les 64 octets du préfixe authentifié. En cas d’échec, aucun repli sur le fichier local. La fermeture attend la fin des lectures en cours puis libère le lecteur et son cache.
 
 `cargo test --locked remote_offsets` contrôle les sauts et les lectures tronquées en mémoire. Ce test ne qualifie ni le réseau ni la lecture WebKitGTK.
 

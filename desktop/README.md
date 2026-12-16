@@ -20,6 +20,12 @@ En cas d’échec, consulter le bilan. Les éléments déjà importés restent d
 
 Sur un profil de test sans configuration S3, ouvrir **Importer** puis naviguer par double clic. Sélectionner des fichiers et dossiers ensemble avec Ctrl ou Maj. Vérifier également Ctrl+L, chemin du dossier, Entrée puis Ctrl+A et Entrée. Contrôler les sous-dossiers, le renommage en cas de doublon et le bilan des entrées cachées refusées lors du parcours. Zenity intervient uniquement pour l’export.
 
+## Vérifier les catégories et les aperçus
+
+Installer les outils Poppler `/usr/bin/pdfinfo` et `/usr/bin/pdftoppm` ainsi que `/usr/bin/prlimit` (util-linux). Vérifier les [formats acceptés](src/README.md#aperçus-et-lecture) dans WebKitGTK avec les données synthétiques de [corpus.py](../tests/native/corpus.py). La disponibilité des codecs audio et vidéo dépend du poste.
+
+Ouvrir la photo PNG, écouter le WAV, lire le WebM et consulter les deux fichiers texte homonymes. Le balisage doit rester du texte. Dans le PDF de deux pages, tester **Suivante** puis **Précédente**. Contrôler la source affichée dans chaque catégorie, dans Mes fichiers et dans S3. Pour une entrée copiée, une panne distante doit interrompre la lecture sans utiliser le fichier local.
+
 ## Dépendances du bureau
 
 Tauri résout ses dépendances dans `desktop/Cargo.lock`, même pour le cœur partagé. Dans ce dossier, lancer `cargo audit --no-fetch` après actualisation de la base suivant le [contrôle des deux verrous](../README.md#contrôler-les-dépendances-rust). Examiner ici aussi `cargo tree --locked -i basic-toml` pour identifier la chaîne de traduction de `age`. Après mise à jour des bibliothèques cryptographiques, vérifier la lecture et la restauration de profils antérieurs sur des copies isolées.

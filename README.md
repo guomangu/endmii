@@ -1,16 +1,18 @@
 # GUUU
 
-GUUU est un prototype Linux de coffre chiffré. Il importe des fichiers et des dossiers, lit des vidéos et exporte des documents. Les clés restent dans le trousseau du poste.
+GUUU est un prototype Linux de coffre chiffré. Il importe des fichiers et des dossiers, regroupe les contenus par catégorie et permet de les consulter ou de les exporter. Les clés restent dans le trousseau du poste.
 
 **Avant d’importer**, déverrouillez le coffre et vérifiez la destination affichée dans **Mes fichiers**. Avec S3 configuré, la première destination est présélectionnée. Vous pouvez la changer avant de cliquer sur **Importer**. **Valider la sélection déclenche l’envoi chiffré de chaque fichier, sous-dossiers compris, sans autre confirmation.** Sans configuration S3, l’import reste local. Les originaux sont conservés.
 
 Le sélecteur GTK accepte des fichiers et des dossiers dans une même sélection. Double-cliquez sur un dossier pour le parcourir. Utilisez Ctrl ou Maj avec le clic pour sélectionner plusieurs éléments. Pour importer tout le contenu visible d’un dossier, faites Ctrl+L, saisissez son chemin, appuyez sur Entrée puis sur Ctrl+A et Entrée. Les entrées cachées rencontrées dans les sous-dossiers sont exclues et comptées dans les échecs. Consultez le bilan après l’import. Si un dossier dépasse les [limites de parcours](desktop/src/README.md#import-mixte), vérifiez les fichiers déjà importés avant de sélectionner les éléments manquants par lots plus petits.
 
+**Pour consulter un fichier**, ouvrez **Images**, **Musique**, **Vidéos** ou **Documents**, recherchez son nom puis sélectionnez-le. La mention **S3** ou **Local** indique la source. Une copie S3 nécessite une connexion, même depuis **Mes fichiers**. Les pages PDF se parcourent avec **Précédente** et **Suivante**. Consultez les [formats et limites](desktop/src/README.md#aperçus-et-lecture).
+
 **Gardez une sauvegarde indépendante.** Un bucket seul ne permet pas de retrouver vos fichiers. L’index local contient les références et les empreintes des copies. Les invitations et le partage à plusieurs sont encore testés séparément dans le cœur Rust. Réservez ce prototype aux données de test jusqu’à l’audit indépendant.
 
 ## Construire le client Linux
 
-Installer Node.js, npm, Rust et les bibliothèques de développement GTK 3 et WebKitGTK 4.1 requises par Tauri 2. Prévoir Zenity, secret-tool et une session GNOME avec trousseau accessible pour les fonctions natives.
+Installer Node.js, npm, Rust et les bibliothèques de développement GTK 3 et WebKitGTK 4.1 requises par Tauri 2. Pour les PDF, installer les outils Poppler `/usr/bin/pdfinfo` et `/usr/bin/pdftoppm` ainsi que `/usr/bin/prlimit` (util-linux). Prévoir Zenity, secret-tool et une session GNOME avec trousseau accessible pour les fonctions natives.
 
 ```sh
 (cd ui && npm ci && npm run build)
@@ -27,7 +29,7 @@ Avant de lancer le client, définir soit `GUUU_S3_CONFIG` pour un fichier privé
 - Pour un nouvel import, vérifiez le libellé sous **Envoi S3 immédiat**. Si la configuration est invalide, corrigez-la et actualisez avant d’importer.
 - En cas d’envoi en attente, **Réessayer** cible uniquement la destination d’origine. Si elle manque, rétablissez sa configuration et actualisez.
 - Pour un fichier local existant sans copie ni envoi en attente, choisissez **Copier vers S3**, sélectionnez la destination puis **Confirmer la copie**.
-- Ouvrez **S3** pour retrouver les copies référencées dans l’index local. La lecture vidéo depuis cet onglet utilise la copie distante, sans repli sur le fichier local.
+- Ouvrez **S3** pour retrouver les copies référencées dans l’index local. La lecture de tout fichier marqué copié utilise S3 dans toutes les vues, sans repli local.
 
 Conserver l’index local et le trousseau. Ils sont indispensables pour retrouver et déchiffrer les copies. L’onglet ne parcourt pas le bucket et ne garantit pas la disponibilité actuelle des objets. Le client de bureau ne supprime pas les copies distantes. Prévoir le coût du stockage.
 
