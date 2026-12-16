@@ -7,6 +7,12 @@ Depuis la racine du projet, lancer `cargo test --locked --test corpus`.
 
 `cargo test --locked --test cache` contrôle la promotion et l’éviction LRU à la 33e page de 1 Mio, puis la relecture systématique des pages invalides sans restitution.
 
+## Validation Linux
+
+Depuis la racine, `bash tests/ci.sh` utilise par défaut les caches locaux Cargo et npm, Chromium déjà installé pour Playwright et la base locale RustSec. Le script réinstalle les dépendances npm verrouillées, construit Vue, vérifie le formatage, compile, lance Clippy et les tests Rust des deux projets, puis contrôle l’aperçu sur le port local 1420 et audite les deux verrous Rust. Laisser ce port libre. Les tests ignorés restent exclus.
+
+La [CI](../.github/workflows/README.md) utilise Node.js 22.23.4, Rust 1.100.1 avec rustfmt et Clippy, cargo-audit 0.23.0 et les paquets natifs listés dans le workflow. Sur une machine Ubuntu de préparation, `bash tests/ci.sh --online` peut télécharger les dépendances, installer Chromium et ses bibliothèques système, actualiser RustSec et interroger le registre npm pour auditer les deux arbres JavaScript. L’audit npm est omis hors ligne. Les deux modes excluent les essais S3 et les profils natifs.
+
 ## Contrôles hors réseau
 
 `cargo test --locked --test cli` vérifie le refus des arguments incomplets ou invalides sans configuration ni connexion. Les tests de `ranged.rs` contrôlent les réponses partielles en mémoire. Seul un essai explicite sur un bucket de test dédié permet de qualifier le fournisseur.
