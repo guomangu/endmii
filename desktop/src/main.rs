@@ -3,6 +3,7 @@ mod cli;
 mod destinations;
 mod drive;
 mod export;
+mod pdf;
 mod picker;
 mod protocol;
 mod recovery;
@@ -197,8 +198,14 @@ async fn copy_s3(app: tauri::AppHandle, id: String, destination: String) -> Repl
 
 const PREVIEW_LIMIT: u64 = 8 * 1024 * 1024;
 
-fn video_type(name: &str) -> Option<&'static str> {
+fn media_type(name: &str) -> Option<&'static str> {
     match name.rsplit_once('.')?.1.to_ascii_lowercase().as_str() {
+        "wav" => Some("audio/wav"),
+        "mp3" => Some("audio/mpeg"),
+        "ogg" | "oga" | "opus" => Some("audio/ogg"),
+        "flac" => Some("audio/flac"),
+        "m4a" => Some("audio/mp4"),
+        "aac" => Some("audio/aac"),
         "webm" => Some("video/webm"),
         "mp4" | "m4v" => Some("video/mp4"),
         "ogv" => Some("video/ogg"),
@@ -206,33 +213,103 @@ fn video_type(name: &str) -> Option<&'static str> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Preview {
+    Media,
+    Image,
+    Text,
+    Pdf,
+}
+
+fn allowed(name: &str, size: u64, pdf: bool) -> Option<Preview> {
+    let (kind, max) = match name.rsplit_once('.')?.1.to_ascii_lowercase().as_str() {
+        "png" | "jpg" | "jpeg" | "gif" | "webp" => (Preview::Image, 16 << 20),
+        "txt" | "md" | "csv" | "log" | "json" => (Preview::Text, 2 << 20),
+        "pdf" => (Preview::Pdf, 16 << 20),
+        _ if media_type(name).is_some() => (Preview::Media, PREVIEW_LIMIT),
+        _ => return None,
+    };
+    (size <= max && (size > 0 || kind == Preview::Text) && (kind == Preview::Pdf) == pdf)
+        .then_some(kind)
+}
+
 fn preview(state: &Session, id: &str, remote: bool) -> Reply<Vec<u8>> {
+    read_preview(state, id, remote, false)
+}
+
+fn read_preview(state: &Session, id: &str, remote: bool, pdf: bool) -> Reply<Vec<u8>> {
     let session = state.lock().map_err(|_| FAILURE)?;
     let drive = session.as_ref().ok_or(LOCKED)?;
     let entry = drive
         .list()
         .into_iter()
         .find(|e| !e.folder && e.id == id)
-        .ok_or("Vidéo introuvable")?;
-    if video_type(&entry.name).is_none() || !(1..=PREVIEW_LIMIT).contains(&entry.size) {
-        return Err("Format ou taille incompatible avec l’aperçu".into());
+        .ok_or("Fichier introuvable")?;
+    let kind = allowed(&entry.name, entry.size, pdf)
+        .ok_or("Format ou taille incompatible avec l’aperçu")?;
+    if remote && !entry.copied {
+        return Err("Copie S3 indisponible".into());
     }
-    let bytes = if remote {
-        if !entry.copied {
-            return Err("Copie S3 indisponible".into());
+    let bytes = if entry.copied {
+        if entry.size <= PREVIEW_LIMIT {
+            drive
+                .remote_range(id, 0, entry.size as usize)
+                .map_err(|_| "Lecture S3 impossible")?
+        } else {
+            use std::io::Read;
+            let reader = drive
+                .remote_reader(id)
+                .map_err(|_| "Lecture S3 impossible")?;
+            let mut data = Vec::with_capacity(entry.size as usize + 1);
+            reader
+                .take(entry.size + 1)
+                .read_to_end(&mut data)
+                .map_err(|_| "Lecture S3 impossible")?;
+            data
         }
-        drive
-            .remote_range(id, 0, entry.size as usize)
-            .map_err(|_| "Lecture S3 impossible")?
     } else {
-        drive
-            .range(id, 0, entry.size as usize)
-            .map_err(|_| FAILURE)?
+        let mut data = drive
+            .range(id, 0, entry.size.min(PREVIEW_LIMIT) as usize)
+            .map_err(|_| FAILURE)?;
+        if entry.size > PREVIEW_LIMIT {
+            data.extend(
+                drive
+                    .range(id, PREVIEW_LIMIT, (entry.size - PREVIEW_LIMIT) as usize)
+                    .map_err(|_| FAILURE)?,
+            );
+        }
+        data
     };
     if bytes.len() as u64 != entry.size {
         return Err(FAILURE.into());
     }
+    if kind == Preview::Text && std::str::from_utf8(&bytes).is_err() {
+        return Err("Texte UTF-8 invalide".into());
+    }
     Ok(bytes)
+}
+
+#[tauri::command]
+async fn pdf_page(
+    app: tauri::AppHandle,
+    id: String,
+    remote: bool,
+    page: u32,
+) -> Reply<tauri::ipc::Response> {
+    run(move || {
+        let bytes = read_preview(&app.state::<Session>(), &id, remote, true)?;
+        let rendered = pdf::render(bytes, page).map_err(|_| "Rendu PDF impossible")?;
+        if app
+            .state::<Session>()
+            .lock()
+            .map_err(|_| FAILURE)?
+            .is_none()
+        {
+            return Err(LOCKED.into());
+        }
+        Ok(tauri::ipc::Response::new(rendered))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -294,6 +371,7 @@ fn main() {
             s3_destinations,
             copy_s3,
             preview_video,
+            pdf_page,
             open_video,
             close_video
         ])
@@ -322,7 +400,26 @@ fn locked_preview_and_media() {
 
 #[test]
 fn video_allowlist() {
-    assert_eq!(video_type("exemple.MP4"), Some("video/mp4"));
-    assert_eq!(video_type("exemple.mp4.html"), None);
-    assert_eq!(video_type("webm"), None);
+    assert_eq!(media_type("exemple.MP4"), Some("video/mp4"));
+    assert_eq!(media_type("exemple.mp4.html"), None);
+    assert_eq!(media_type("webm"), None);
+}
+
+#[test]
+fn preview_limits_and_separation() {
+    for name in [
+        "x.wav", "x.mp3", "x.ogg", "x.oga", "x.opus", "x.flac", "x.m4a", "x.aac", "x.WEBM",
+    ] {
+        assert!(allowed(name, 8 << 20, false) == Some(Preview::Media));
+        assert!(allowed(name, (8 << 20) + 1, false).is_none());
+    }
+    for name in ["x.svg", "x.HTML", "x.txt.html", "x.pdf"] {
+        assert!(allowed(name, 10, false).is_none());
+    }
+    assert!(allowed("x.PDF", 16 << 20, true) == Some(Preview::Pdf));
+    assert!(allowed("x.txt", 1, true).is_none());
+    assert!(allowed("x.JPG", 16 << 20, false) == Some(Preview::Image));
+    assert!(allowed("x.png", (16 << 20) + 1, false).is_none());
+    assert!(allowed("x.md", 2 << 20, false) == Some(Preview::Text));
+    assert!(allowed("x.csv", (2 << 20) + 1, false).is_none());
 }

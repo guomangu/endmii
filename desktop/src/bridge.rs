@@ -1,5 +1,5 @@
 //! Une ressource éphémère par lecture. Aucun chemin local dans la requête.
-use crate::{FAILURE, LOCKED, Reply, Session, protocol, video_type};
+use crate::{FAILURE, LOCKED, Reply, Session, media_type, protocol};
 use std::{
     io::{self, Read, Seek, SeekFrom, Write},
     net::{TcpListener, TcpStream},
@@ -67,9 +67,9 @@ impl Bridge {
             .list()
             .into_iter()
             .find(|e| !e.folder && e.id == id && e.size > 0)
-            .ok_or("Vidéo introuvable")?;
-        let mime = video_type(&entry.name).ok_or("Vidéo incompatible")?;
-        let source = if remote {
+            .ok_or("Média introuvable")?;
+        let mime = media_type(&entry.name).ok_or("Média incompatible")?;
+        let source = if remote || entry.copied {
             if !entry.copied {
                 return Err("Copie S3 indisponible".into());
             }
