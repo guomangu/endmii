@@ -1,133 +1,162 @@
 import './migrate.js'
 import {deviceProfiles} from './device.js'
-// Optional encrypted credential directory. Neither lookup nor decryption keys
-// depend on provider credentials. Never include a capability in a URL.
-import './argon2.js'
-import {login,setLoginHook} from './app.js'
-import {normalize} from './s3.js'
-const encoder = new TextEncoder()
-const el = id => document.getElementById(id)
-// Only normalize a bare virtual-host address. Never accept HTTP or credentials in a URL.
-el('url').addEventListener('change',()=>{
-  const value=el('url').value.trim()
-  if(value && !value.includes('://')) el('url').value='https://'+value
-})
-const simple = el('simple-access')
-simple.innerHTML = `
-<form id="quick" class="card" autocomplete="off">
-  <strong>Connexion simplifiée</strong>
-  <label>URL du bucket<input id="quick-url" required placeholder="bucket.s3.eu-west-4.idrivee2.com" autocapitalize="off" spellcheck="false"></label>
-  <label>Identifiant<input id="quick-user" required autocapitalize="off" spellcheck="false"></label>
-  <label>Mot de passe GUUU<input id="quick-pass" type="password" minlength="12" required autocomplete="off"></label>
-  <button class="primary">Ouvrir mon Drive</button>
-  <details><summary>Gérer mes accès enregistrés</summary>
-    <p>La suppression de la fiche ne touche pas aux fichiers S3. Conservez vos clés fournisseur.</p>
-    <button value="forget">Supprimer la fiche chiffrée</button>
-  </details>
-  <small role="status" id="quick-result"></small>
-</form>
-<p>Première connexion ou utilisation sans guuu.fr ? Utilisez les clés S3 dans le formulaire d’accès direct.</p>`
-el('remember-access').innerHTML = `
-<label><input id="remember" type="checkbox"> Activer la connexion simplifiée</label>
-<small>Envoyer à guuu.fr une copie de ces clés S3 chiffrée sur cet appareil avec votre mot de passe GUUU. Préférez des clés limitées à ce coffre. La clé de récupération ne remplace pas vos accès S3.</small>`
+import {setLoginHook} from './app.js'
+import {makePolicy,prepareKit,useKit,KitError} from './account-kit.js'
 
-const hex = arr => Array.from(arr,b=>b.toString(16).padStart(2,'0')).join('')
-async function derive(url,username,password) {
-  const additionalData=encoder.encode(JSON.stringify(['guuu-directory-v1',url,username]))
-  const salt=new Uint8Array(await crypto.subtle.digest('SHA-256',additionalData))
-  const raw=await globalThis.hashwasm.argon2id({password,salt,iterations:3,memorySize:65536,
-    parallelism:1,hashLength:64,outputType:'binary'})
-  try {
-    const key=await crypto.subtle.importKey('raw',raw.subarray(32),'AES-GCM',false,['encrypt','decrypt'])
-    return {key,id:hex(raw.subarray(0,32)),additionalData}
-  } finally { raw.fill(0) }
-}
-
-async function directory(action,id,box='') {
-  const response=await fetch('https://guuu.fr/portable/profile',{
-    method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
-    headers:{'Content-Type':'text/plain'},body:JSON.stringify({action,id,box}),
-    signal:AbortSignal.timeout(15000)})
-  if(!response.ok) throw Error()
-  return response.text()
-}
-
+const el=id=>document.getElementById(id)
 const rememberAddress=deviceProfiles()
-let working=false
-const form=el('quick')
-function resetAccess(){
-  form.reset()
-  el('hint-direct').checked=false
-  el('remember').checked=false
-  el('quick-result').textContent=''
+const downloads=new Set()
+let operation
+const address=id=>{
+  const raw=el(id).value.trim()
+  return raw && !raw.includes('://')?'https://'+raw:raw
 }
-window.addEventListener('pagehide',resetAccess)
-document.addEventListener('portable-active', resetAccess)
-el('back').addEventListener('click',resetAccess)
-const feedback=el('quick-result')
-function setBusy(state){
-  working=state
-  el('login').inert=state
-  el('back').inert=state
-  form.querySelectorAll('button,input').forEach(button=>button.disabled=state)
+for(const id of ['url','quick-url','kit-url']){
+  el(id).addEventListener('change',()=>{el(id).value=address(id)})
 }
-function updateRemember(){
-  const recover=el('mode').value==='recover'
-  el('remember-access').hidden=recover
-  if(recover) el('remember').checked=false
-}
-el('mode').addEventListener('change',updateRemember)
-updateRemember()
-setLoginHook(async (config,password)=>{
-  if(!working) rememberAddress(normalize(config),'hint-direct')
-  if(working || !el('remember').checked || el('mode').value==='recover') return
-  el('remember').checked=false
-  try {
-    const {url,username,region,accessKey,secretKey}=normalize(config)
-    const {id,key,additionalData}=await derive(url,username,password)
-    const iv=crypto.getRandomValues(new Uint8Array(12))
-    const data=encoder.encode(JSON.stringify({region,accessKey,secretKey}))
-    const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData},key,data)
-    data.fill(0)
-    await directory('save',id,btoa(String.fromCharCode(...iv,...new Uint8Array(cipher))))
-    el('status').textContent='Connexion simplifiée activée.'
-  } catch {
-    el('error').textContent='Enregistrement de la fiche impossible. Gardez vos clés S3 pour la prochaine connexion.'
+setLoginHook(({url,region,username})=>{
+  if(!operation && el('mode').value!=='recover'){
+    rememberAddress({url,region,username},'hint-direct')
   }
 })
-
-form.addEventListener('submit',async event=>{
-  event.preventDefault()
-  if(working) return
-  const forget=event.submitter?.value==='forget'
-  if(forget && !confirm('Retirer les clés chiffrées de guuu.fr ? La connexion directe restera disponible.')) return
-  const password=el('quick-pass').value
-  el('quick-pass').value=''
-  feedback.textContent='Vérification…'
-  setBusy(true)
-  try {
-    const raw=el('quick-url').value.trim().toLowerCase()
-    const {url,username}=normalize({url:raw.includes('://')?raw:'https://'+raw,username:el('quick-user').value,
-      region:'eu-west-1',accessKey:'x',secretKey:'x'})
-    const {id,key,additionalData}=await derive(url,username,password)
-    const box=await directory('open',id)
-    if(box.length>8200) throw Error()
-    const bytes=Uint8Array.from(atob(box),c=>c.charCodeAt(0))
-    const clear=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData},key,bytes.slice(12)))
-    const config=normalize({...JSON.parse(new TextDecoder().decode(clear)),url,username})
-    clear.fill(0)
-    if(forget){
-      await directory('forget',id)
-      feedback.textContent='Fiche supprimée. Vos fichiers restent sur S3.'
-    } else {
-      const wanted=el('hint-quick').checked
-      await login(config,password)
-      el('hint-quick').checked=wanted
-      rememberAddress(config,'hint-quick')
-      form.reset()
-      feedback.textContent=''
-    }
-  } catch {
-    feedback.textContent='Connexion impossible. Vérifiez le compte, le mot de passe et la disponibilité de la fiche ou utilisez les clés S3.'
-  } finally { setBusy(false) }
+el('mode').addEventListener('change',()=>{
+  if(el('mode').value==='recover') el('hint-direct').checked=false
 })
+
+function feedback(id,message='',failed=false){
+  el(id).textContent=message
+  el(id).dataset.error=String(failed)
+}
+function busy(value){
+  for(const id of ['login','simple-access','join-controls','verify-controls','back']) el(id).inert=value
+  el('access').setAttribute('aria-busy',String(value))
+}
+function wipeManager(){
+  for(const id of ['kit-accessKey','kit-secretKey','kit-phrase','kit-confirm']) el(id).value=''
+  el('kit-consent').checked=false
+}
+function resetAccess(){
+  el('quick').reset()
+  el('kit-form').reset()
+  el('kit-manager').open=false
+  el('hint-direct').checked=false
+  feedback('quick-result')
+  feedback('kit-result')
+  for(const url of downloads) URL.revokeObjectURL(url)
+  downloads.clear()
+}
+function cancel(){
+  operation?.abort()
+  operation=undefined
+  busy(false)
+  resetAccess()
+}
+window.addEventListener('pagehide',cancel)
+document.addEventListener('portable-active',resetAccess)
+for(const id of ['back','lock','lock-all']) el(id).addEventListener('click',cancel)
+el('kit-manager').addEventListener('toggle',()=>{
+  if(!el('kit-manager').open) wipeManager()
+})
+function download(blob,name){
+  const link=document.createElement('a')
+  link.download=name
+  link.href=URL.createObjectURL(blob)
+  downloads.add(link.href)
+  document.body.append(link)
+  try { link.click() }
+  finally {
+    link.remove()
+    setTimeout(()=>{
+      if(downloads.delete(link.href)) URL.revokeObjectURL(link.href)
+    },60000)
+  }
+}
+async function run(result,action){
+  if(operation || el('simple-access').inert || el('access').hidden) return
+  const controller=new AbortController()
+  operation=controller
+  busy(true)
+  feedback(result,'Vérification en cours…')
+  try {
+    await action(controller.signal)
+  } catch(reason){
+    if(!controller.signal.aborted){
+      feedback(result,reason instanceof KitError ? reason.message :
+        'Opération impossible. Vérifiez le kit, les informations saisies et les droits S3.',true)
+    }
+  } finally {
+    if(operation===controller){
+      operation=undefined
+      busy(false)
+    }
+  }
+}
+
+function activation(){
+  const create=el('quick-create').checked
+  el('quick-confirm-label').hidden=el('quick-confirm').disabled=!create
+  el('quick-confirm').value=''
+  el('quick-submit').textContent=create?'Activer mon compte':'Ouvrir mon Drive'
+}
+el('quick-create').onchange=activation
+el('quick').onreset=()=>queueMicrotask(activation)
+activation()
+el('quick').onsubmit=event=>{
+  event.preventDefault()
+  void run('quick-result',async signal=>{
+    const file=el('quick-file').files[0]
+    const phrase=el('quick-phrase').value
+    const password=el('quick-pass').value
+    const create=el('quick-create').checked
+    const confirmed=!create || password===el('quick-confirm').value
+    const wanted=el('hint-quick').checked
+    const url=address('quick-url')
+    const username=el('quick-user').value.trim()
+    for(const id of ['quick-pass','quick-confirm','quick-phrase','quick-file']) el(id).value=''
+    el('hint-quick').checked=false
+    if(!file || !phrase || !username || !/^https:\/\/[a-zA-Z0-9.-]+\/?$/.test(url)){
+      return feedback('quick-result','Choisissez un kit et indiquez sa phrase, l’origine HTTPS et l’identifiant confirmés.',true)
+    }
+    if([...password].length<12 || password===phrase || !confirmed){
+      return feedback('quick-result','Vérifiez votre mot de passe privé et sa confirmation. Utilisez au moins 12 caractères et un secret différent de la phrase de transport.',true)
+    }
+    const coords=await useKit(file,phrase,url,username,password,create,signal)
+    if(signal.aborted) return
+    rememberAddress({url:coords.url,region:coords.region,username:coords.username},'hint-quick',wanted)
+    feedback('quick-result')
+  })
+}
+
+function manager(policyOnly){
+  void run('kit-result',async signal=>{
+    const config={url:address('kit-url'),region:el('kit-region').value.trim(),username:el('kit-user').value.trim()}
+    const bucket=el('kit-bucket').value.trim()
+    const accessKey=el('kit-accessKey').value.trim()
+    const secretKey=el('kit-secretKey').value.trim()
+    const phrase=el('kit-phrase').value
+    const confirmed=phrase===el('kit-confirm').value
+    const consent=el('kit-consent').checked
+    wipeManager()
+    const policy=await makePolicy(bucket,config)
+    if(signal.aborted) return
+    if(policyOnly){
+      download(policy,'GUUU-titulaire-IAM.json')
+      return feedback('kit-result','Téléchargement de la politique demandé. Appliquez-la chez le fournisseur avant de générer le kit.')
+    }
+    if(!accessKey || !secretKey || !consent){
+      return feedback('kit-result','Fournissez les deux clés dédiées et confirmez la vérification des droits.',true)
+    }
+    if(!phrase || !confirmed){
+      return feedback('kit-result','Saisissez et confirmez la phrase de transport.',true)
+    }
+    const kit=await prepareKit({...config,accessKey,secretKey},phrase,signal)
+    if(signal.aborted) return
+    download(kit,'GUUU.guuuaccount')
+    feedback('kit-result','Téléchargement du kit demandé. Aucun compte activé. Transmettez la phrase par un canal séparé.')
+  })
+}
+el('kit-policy').onclick=()=>manager(true)
+el('kit-form').onsubmit=event=>{
+  event.preventDefault()
+  manager(false)
+}
