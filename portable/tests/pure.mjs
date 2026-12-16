@@ -156,3 +156,46 @@ test('Mesures audio et vidéo validées avant projection du journal', async () =
     assert.throws(() => projection([add, { ...update, value }]))
   }
 })
+
+const coordinates = { label: 'Cinéma', url: 'https://films.example.invalid', region: 'eu-west-1', username: 'Été' }
+
+test('Profil strict sans champs secrets, accesseurs ou caractères de contrôle', async () => {
+  const { profile } = await import('../profiles.js')
+  const raw = { label: ' Cine\u0301ma ', url: 'HTTPS://FILMS.EXAMPLE.INVALID/', region: ' EU-WEST-1 ', username: ' E\u0301te\u0301 ' }
+  assert.deepEqual(profile(raw), coordinates)
+  assert.deepEqual(profile(Object.assign(Object.create(null), raw)), coordinates)
+  let accessed = false
+  const accessor = { ...raw, get label() { accessed = true; return 'x' } }
+  for (const bad of [null, [], accessor, Object.create(raw), Object.assign(Object.create({ extra: 1 }), raw),
+    Object.defineProperty({ ...raw }, 'label', { enumerable: false }), { ...raw, [Symbol()]: 1 }]) {
+    assert.throws(() => profile(bad))
+  }
+  assert.equal(accessed, false)
+  for (const key of ['accessKey', 'secretKey', 'password', 'recovery', 'id']) {
+    assert.throws(() => profile({ ...raw, [key]: 'x' }))
+  }
+  for (const patch of [{ label: ' ' }, { label: 'x'.repeat(81) }, { label: 'a\u202eb' },
+    { username: 'x'.repeat(257) }, { username: '\nnom' }, { username: 1 }, { username: '\ud800' },
+    { region: '' }, { region: 'a b' }, { region: 'a'.repeat(64) }, { url: 'http://a.b.invalid' },
+    { url: 'https://a.b.invalid/p' }, { url: 'https://u@a.b.invalid' }, { url: 'https://a.b.invalid?q' }]) {
+    assert.throws(() => profile({ ...raw, ...patch }))
+  }
+})
+
+test('Profils du journal par compte, suppression et réajout convergents', async () => {
+  const { accountId, project } = await import('../engine.js')
+  const second = { ...coordinates, username: 'Autre', label: 'Archives' }
+  const a = await accountId(coordinates), b = await accountId(second)
+  assert.notEqual(a, b)
+  const event = (id, clock, target, value) => ({ v: 1, id: id.repeat(64), clock, op: 'profile', target, value })
+  const events = [event('1', 1, a, coordinates), event('2', 1, b, second),
+    event('3', 2, a, { ...coordinates, label: 'Renommé' }), event('4', 2, a, null)]
+  for (const order of [events, [...events].reverse()]) {
+    assert.deepEqual(project(order).profiles, [{ id: b, ...second }])
+    const restored = event('0', 3, a, coordinates)
+    assert.deepEqual(project([restored, ...order]).profiles, [{ id: b, ...second }, { id: a, ...coordinates }])
+  }
+  for (const bad of [event('5', 3, 'x', null), event('6', 3, a, { ...coordinates, password: 'x' })]) {
+    assert.throws(() => project([...events, bad]))
+  }
+})
