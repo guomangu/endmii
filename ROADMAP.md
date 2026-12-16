@@ -1,14 +1,10 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-16T15:54:29+01:00_
+_Dernière mise à jour : 2026-12-16T15:55:01+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
-- [ ] **4 · Partage** (`IN_PROGRESS` — 2026-12-16T15:50:40+01:00)
-  - Dépôt, acceptation, révocation, confidentialité et rejeu. Droits S3 à qualifier séparément.
-- [ ] **5 · Bureau** (`PENDING` — 2026-12-16T15:26:09+01:00)
-  - Voir plan et critères du §10 du cahier GUUU.
+- [ ] **5 · Bureau** (`IN_PROGRESS` — 2026-12-16T15:55:01+01:00)
+  - Tauri Vue, interface native et opérations locales chiffrées, QA WebView.
 - [ ] **6 · Fiabilité** (`PENDING` — 2026-12-16T15:26:09+01:00)
   - Voir plan et critères du §10 du cahier GUUU.
-- [ ] **1c · Qualification fournisseur** (`IN_PROGRESS` — 2026-12-16T15:54:29+01:00)
-  - Reprise après confirmation du forfait dédié. PUT autorisé, contrôle de bout en bout.
