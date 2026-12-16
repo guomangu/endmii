@@ -233,3 +233,20 @@ header .search,header .share-heading{min-width:0;flex:1;padding-inline:5px}
 header .search input{padding:0}
 .settings{padding:18px}
 }
+
+#cast-dialog fieldset{margin:0;border:0;padding:0;min-width:0}
+#cast-dialog p,#cast-dialog label{overflow-wrap:anywhere}
+#cast-dialog .cast-check{display:flex;align-items:flex-start;gap:12px;margin:16px 0;font-size:13px;font-weight:500;line-height:1.55}
+#cast-consent{flex:none;width:18px;height:18px;accent-color:var(--purple)}
+#cast-dialog input[type=number]{border:1px solid var(--line);border-radius:8px;padding:10px;width:100%}
+#cast-dialog form{grid-template-columns:1fr auto;gap:8px}
+#cast-dialog form label{grid-column:1/-1}
+#cast-dialog .actions{justify-content:flex-start;flex-wrap:wrap}
+#cast-discover,#cast-start{margin:16px 0;width:100%;white-space:normal}
+#cast-dialog select{display:block;text-overflow:ellipsis}
+@media(max-width:420px){
+header{flex-wrap:wrap;height:auto;padding-block:10px}
+header .search,header .share-heading{flex:1 0 100%;width:100%;max-width:none}
+header #cast-open{margin-left:auto}
+#cast-dialog form{grid-template-columns:1fr}
+}
