@@ -27,6 +27,104 @@ function button(label, action) {
   return node
 }
 
+
+function tracks(player, preferences, body) {
+  for (const [list, key, title] of [[player.audioTracks,'audio','Audio'], [player.textTracks,'subtitle','Sous-titres']]) {
+    if (!list) continue
+    const label = element('label', title)
+    const select = element('select')
+    label.append(select)
+    body.append(label)
+    const subtitle = key === 'subtitle'
+    const language = value => String(value || '').toLowerCase().split(/[-_]/)[0]
+    let manual = false
+    const items = () => Array.from(list).filter(t => !subtitle || ['subtitles','captions'].includes(t.kind))
+    function choose(index) {
+      items().forEach((t,i) => {
+        if (subtitle) t.mode = i === index ? 'showing' : 'disabled'
+        else t.enabled = i === index
+      })
+    }
+    function sync() {
+      select.value = String(items().findIndex(t => subtitle ? t.mode === 'showing' : t.enabled))
+    }
+    function update() {
+      const entries = items()
+      label.hidden = !entries.length
+      select.replaceChildren()
+      if (subtitle) select.add(new Option('Désactivés','-1'))
+      entries.forEach((t,i) => select.add(new Option(t.label || t.language || 'Piste ' + (i+1), String(i))))
+      const wanted = language(preferences?.[key])
+      const index = entries.findIndex(t => wanted && language(t.language) === wanted)
+      if (!manual && subtitle && wanted === "off") choose(-1)
+      else if (!manual && index >= 0) choose(index)
+      sync()
+    }
+    select.onchange = () => { manual = true; choose(Number(select.value)) }
+    list.addEventListener('addtrack',update)
+    list.addEventListener('removetrack',update)
+    list.addEventListener('change',sync)
+    update()
+  }
+}
+
+function streamType(entry) {
+  if (!window.MediaSource) return
+  const mime = format(entry)
+  if (['audio/mpeg','audio/aac','video/webm'].includes(mime) && MediaSource.isTypeSupported(mime)) return mime
+}
+
+async function stream(view, source, current) {
+  const { entry, session, player, cancel } = view
+  const signal = cancel.signal
+  let buffer, size = 0
+  function write(operation) {
+    return new Promise((resolve,reject) => {
+      function done(event) {
+        buffer.removeEventListener('updateend',done)
+        buffer.removeEventListener('error',done)
+        signal.removeEventListener('abort',done)
+        if (event.type === 'updateend') resolve()
+        else reject(new Error())
+      }
+      buffer.addEventListener('updateend',done)
+      buffer.addEventListener('error',done)
+      signal.addEventListener('abort',done)
+      operation()
+    })
+  }
+  for await (const chunk of session.chunks(entry.id)) {
+    if (!current() || signal.aborted) return
+    if (!buffer) {
+      let mime = streamType(entry)
+      if (mime === 'video/webm') {
+        const header = new TextDecoder().decode(chunk.subarray(0,65536))
+        const codecs = []
+        if (header.includes('V_VP9')) codecs.push('vp9')
+        else if (header.includes('V_VP8')) codecs.push('vp8')
+        else throw new Error()
+        if (header.includes('A_OPUS')) codecs.push('opus')
+        else if (header.includes('A_VORBIS')) codecs.push('vorbis')
+        mime += '; codecs="' + codecs.join(',') + '"'
+      }
+      buffer = source.addSourceBuffer(mime)
+    }
+    size += chunk.length
+    if (size > entry.size) throw new Error()
+    while (current() && !signal.aborted && buffer.buffered.length &&
+      buffer.buffered.end(buffer.buffered.length-1) > player.currentTime + 60) {
+      await new Promise(resolve => setTimeout(resolve,500))
+    }
+    if (!current() || signal.aborted) return
+    if (buffer.buffered.length && player.currentTime - buffer.buffered.start(0) > 40)
+      await write(() => buffer.remove(0,player.currentTime-20))
+    await write(() => buffer.appendBuffer(chunk))
+  }
+  if (!current() || signal.aborted) return
+  if (size !== entry.size) throw new Error()
+  source.endOfStream()
+}
+
 export async function download(session, entry) {
   const controller = new AbortController()
   transfers.add(controller)
@@ -62,7 +160,9 @@ export async function download(session, entry) {
       link.download = name
       const url = URL.createObjectURL(file.slice(0, file.size, 'application/octet-stream'))
       link.href = url
+      document.body.append(link)
       link.click()
+      link.remove()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     }
   } finally {
@@ -76,6 +176,7 @@ export async function closeViewer() {
   const view = active
   if (!view) return
   active = undefined
+  view.cancel.abort()
   const { player, session, entry, dialog, url } = view
   const seconds = player?.ended ? 0 : player?.currentTime
   if (player) {
@@ -94,7 +195,7 @@ export async function closeViewer() {
 export async function preview(session, entry, visibleEntries = []) {
   const previous = closeViewer()
   const dialog = element('dialog')
-  const view = active = { dialog, session, entry }
+  const view = active = { dialog, session, entry, cancel: new AbortController() }
   const current = () => active === view && !session.locked
   dialog.className = 'guuu-viewer'
   dialog.setAttribute('aria-labelledby', 'guuu-view-title')
@@ -116,7 +217,7 @@ export async function preview(session, entry, visibleEntries = []) {
       status.textContent = 'Téléchargement transmis au navigateur.'
     } catch (error) {
       status.textContent = error.name === 'AbortError' ? 'Téléchargement annulé.' :
-        entry.size > limit && !window.showSaveFilePicker ? error.message : 'Échec du téléchargement. Vérifiez la connexion et les droits d’écriture.'
+        (entry.size > limit && !window.showSaveFilePicker) ? error.message : 'Échec du téléchargement. Vérifiez la connexion et les droits d’écriture.'
     } finally { save.disabled = false }
   })
   actions.append(save)
@@ -137,15 +238,16 @@ export async function preview(session, entry, visibleEntries = []) {
       element('span', (index + 1) + ' / ' + playlist.length),
       button('Suivant', () => go((index + 1) % playlist.length)))
   }
-  if (!type || entry.size > (type === 'text' ? 2 * 1024 ** 2 : limit)) {
+  const streaming = entry.size > limit && streamType(entry)
+  if (!type || !streaming && entry.size > (type === 'text' ? 2 * 1024 ** 2 : limit)) {
     status.textContent = !type ? 'Format sans aperçu. Téléchargez le fichier pour l’ouvrir.' :
       'Aperçu limité à ' + (type === 'text' ? 2 : 256) + ' Mio. Téléchargez le fichier pour l’ouvrir.'
     return
   }
   try {
-    const file = await session.read(entry.id)
+    const file = streaming ? null : await session.read(entry.id)
     if (!current()) return
-    if (file.size !== entry.size) throw new Error()
+    if (file && file.size !== entry.size) throw new Error()
     status.textContent = ''
     if (type === 'text') {
       const text = await file.text()
@@ -153,18 +255,29 @@ export async function preview(session, entry, visibleEntries = []) {
       return
     }
     const node = element(media(entry) ? type : type === 'image' ? 'img' : 'iframe')
-    node.onerror = () => { if (current()) status.textContent = 'Lecture impossible dans ce navigateur. Essayez le téléchargement.' }
+    node.onerror = () => { view.cancel.abort(); if (current()) status.textContent = 'Lecture impossible dans ce navigateur. Essayez le téléchargement.' }
     if (media(entry)) {
       view.player = node
       node.controls = true
       node.playsInline = true
+      if (node.remote?.prompt) actions.append(button('Diffuser', async () => {
+        try { await node.remote.prompt() }
+        catch { status.textContent = 'Diffusion annulée ou indisponible pour ce média local.' }
+      }))
+      node.onpause = () => {
+        if (current() && view.ready && !node.ended && node.currentTime > 0)
+          Promise.resolve(session.resume(entry.id, Math.floor(node.currentTime))).catch(() => {
+            if (current()) status.textContent = 'Position non enregistrée.'
+          })
+      }
       node.onloadedmetadata = () => {
         if (!current()) return
-        if (entry.resume > 0 && entry.resume < node.duration) node.currentTime = entry.resume
+        tracks(node,session.preferences,body)
+        if (!streaming && entry.resume > 0 && entry.resume < node.duration) node.currentTime = entry.resume
         view.ready = true
         node.play().catch(() => { if (current()) status.textContent = 'Utilisez Lecture pour démarrer.' })
       }
-      node.onplay = () => { status.textContent = '' }
+      node.onplay = () => { status.textContent = streaming ? 'Lecture progressive sans reprise automatique.' : '' }
       if (index >= 0 && index + 1 < playlist.length) node.onended = () => go(index + 1)
     } else if (type === 'image') {
       node.alt = entry.name
@@ -173,7 +286,18 @@ export async function preview(session, entry, visibleEntries = []) {
       node.setAttribute('sandbox','')
       status.textContent = 'Si le navigateur bloque le PDF isolé, utilisez Télécharger.'
     }
-    view.url = URL.createObjectURL(file.slice(0, file.size, format(entry)))
+    if (streaming) {
+      const source = new MediaSource()
+      source.addEventListener('sourceopen', () => {
+        if (current()) stream(view,source,current).catch(() => {
+          if (!current()) return
+          node.pause()
+          status.textContent = 'Flux interrompu. Vérifiez le format, la connexion et l’intégrité du fichier.'
+        })
+      }, { once:true })
+      view.url = URL.createObjectURL(source)
+      status.textContent = 'Ouverture du flux chiffré…'
+    } else view.url = URL.createObjectURL(file.slice(0, file.size, format(entry)))
     node.src = view.url
     body.append(node)
   } catch {
