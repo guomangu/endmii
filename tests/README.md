@@ -36,3 +36,7 @@ Le test sauvegarde un objet synthétique, retire la clé et le profil d’origin
 ## Compatibilité des signatures
 
 `cargo test --locked --test signatures` vérifie le format historique `guuu-device-v1` avec la graine hexadécimale publique du premier vecteur [RFC 8032 §7.1](https://www.rfc-editor.org/rfc/rfc8032.html#section-7.1). Le test compare la clé publique et la signature du message vide puis vérifie le rejet des altérations du message et de la signature. L’identité age est éphémère et reste en mémoire.
+
+## Import mixte natif
+
+Le [corpus Linux](native/README.md) permet de contrôler le sélecteur GTK et l’envoi automatique vers un bucket de test réel.
