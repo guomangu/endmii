@@ -744,12 +744,14 @@ for(const mode of ['check','export','verify']){
         }
         if(mode==='verify') outcome='Repère vérifié. Événements ajoutés depuis le repère : '+added+'.'
         result.textContent=outcome+' '+events+' événements · '+files+' fichiers · '+size(bytes)
+        $('audit-progress').textContent=''
         result.dataset.state='complete'
       } catch(reason) {
         if(ticket!==generation || current!==session) return
         const detail=reason instanceof VaultError || reason instanceof S3Error
           ? reason.message : 'Vérifiez la connexion, les droits et le repère choisi.'
         result.textContent='Contrôle non validé. '+detail+' Conservez votre dernier repère fiable.'
+        $('audit-progress').textContent=''
         result.dataset.state='failed'
         throw reason
       }

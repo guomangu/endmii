@@ -263,13 +263,20 @@ class Session {
       try {
         const {encodeTrust,decodeTrust,compareTrust}=await import('./trust.js')
         this.#active()
-        const reference=mode==='verify' ? await decodeTrust(this.#key,this.id,file) : null
+        let reference
+        if (mode==='verify') {
+          try { reference=await decodeTrust(this.#key,this.id,file) }
+          catch { throw new VaultError('Repère illisible, altéré ou lié à un autre compte.') }
+        }
         await this.#checkEnvelope()
         const snapshot=await this.#snapshot(true,report)
         this.#active()
         const {next,hashes}=snapshot
-        await compareTrust(this.#hashes,hashes)
-        const added=mode==='verify' ? await compareTrust(reference,hashes) : 0
+        let added=0
+        try {
+          compareTrust(this.#hashes,hashes)
+          if (mode==='verify') added=compareTrust(reference,hashes)
+        } catch { throw new VaultError('Un événement connu manque ou a été remplacé. Recul possible du journal.') }
         const media=snapshot.entries.filter(e=>!e.folder)
         let bytes=0
         for (const [i,entry] of media.entries()) {
