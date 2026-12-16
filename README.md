@@ -1,6 +1,8 @@
 # GUUU
 
 GUUU réunit plusieurs coffres S3 chiffrés. Le [client portable](portable/README.md) est embarqué dans les applications Linux, Windows et Android. Sur le Web, ouvrir [guuu.fr/portable/](https://guuu.fr/portable/).
+[Audit de l’architecture et couverture des essais T01 à T15](AUDIT_ARCHITECTURE.md)
+
 
 ## Premiers pas
 

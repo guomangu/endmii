@@ -19,6 +19,26 @@ if (( online )); then
     (cd tests/browser && ./node_modules/.bin/playwright install --with-deps chromium --only-shell)
 fi
 
+node --test portable/tests/{pure,retry,archive}.mjs
+(
+    root=$(mktemp -d)
+    ln -s "$PWD/portable" "$root/portable"
+    python3 -m http.server 1420 --bind 127.0.0.1 --directory "$root" &
+    server=$!
+    trap 'kill "$server" 2>/dev/null || true; wait "$server" || true; unlink "$root/portable"; rmdir "$root"' EXIT
+    for _ in {1..100}; do
+        kill -0 "$server"
+        if curl --noproxy '*' -fs http://127.0.0.1:1420/portable/ >/dev/null; then
+            break
+        fi
+        sleep 0.1
+    done
+    kill -0 "$server"
+    for suite in form media verify; do
+        node "portable/tests/$suite.mjs"
+    done
+)
+
 for manifest in Cargo.toml desktop/Cargo.toml; do
     cargo fmt --manifest-path "$manifest" --all -- --check
     cargo build --manifest-path "$manifest" --locked -j2
