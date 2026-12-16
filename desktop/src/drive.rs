@@ -11,6 +11,10 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
+#[path = "import.rs"]
+mod import;
+pub use import::ImportReport;
+
 const INDEX_LIMIT: u64 = 16 * 1024 * 1024;
 const ID_LEN: usize = 64;
 
@@ -25,6 +29,8 @@ pub struct Entry {
     pub modified: u64,
     #[serde(default)]
     pub copied: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -271,6 +277,12 @@ impl Drive {
             );
             check(&[], "", &e.name)?;
             ensure!(
+                e.pending
+                    .as_deref()
+                    .is_none_or(|d| !e.folder && !e.copied && valid_id(d)),
+                "Destination en attente invalide"
+            );
+            ensure!(
                 e.copied == receipts.contains_key(&e.id),
                 "État de copie incohérent"
             );
@@ -333,9 +345,10 @@ impl Drive {
     }
 
     pub fn mkdir(&mut self, parent: &str, name: &str) -> Result<()> {
-        self.add(parent, name, None)
+        self.add(parent, name, None, None)
     }
 
+    #[cfg(test)]
     pub fn import(&mut self, parent: &str, path: &Path) -> Result<()> {
         ensure!(
             fs::symlink_metadata(path)?.is_file(),
@@ -345,16 +358,30 @@ impl Drive {
             .file_name()
             .and_then(|s| s.to_str())
             .context("Nom invalide")?;
-        self.add(parent, name, Some(File::open(path)?))
+        self.add(parent, name, Some(File::open(path)?), None)
     }
 
-    fn add(&mut self, parent: &str, name: &str, input: Option<File>) -> Result<()> {
+    fn add(
+        &mut self,
+        parent: &str,
+        name: &str,
+        input: Option<File>,
+        pending: Option<&str>,
+    ) -> Result<()> {
         check(&self.entries, parent, name)?;
         let id = random_id()?;
         let modified = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
         let folder = input.is_none();
         let size = if let Some(file) = input {
-            let (temp, size) = self.encrypt(file, id.as_bytes())?;
+            let before = file.metadata()?;
+            let (temp, size) = self.encrypt(&file, id.as_bytes())?;
+            let after = file.metadata()?;
+            ensure!(
+                before.len() == size
+                    && after.len() == size
+                    && before.modified()? == after.modified()?,
+                "Source modifiée"
+            );
             temp.persist_noclobber(self.root.join(&id))
                 .map_err(|e| e.error)?;
             size
@@ -369,9 +396,14 @@ impl Drive {
             folder,
             modified,
             copied: false,
+            pending: pending.map(str::to_owned),
         });
         if let Err(e) = self.save() {
-            self.entries.pop();
+            if let Some(entry) = self.entries.pop()
+                && !entry.folder
+            {
+                let _ = fs::remove_file(self.root.join(entry.id));
+            }
             return Err(e);
         }
         self._lock.sync_all()?;
@@ -427,6 +459,13 @@ impl Drive {
             .iter()
             .position(|e| e.id == id && !e.folder)
             .context("Fichier absent")?;
+        ensure!(
+            self.entries[i]
+                .pending
+                .as_deref()
+                .is_none_or(|d| d == destination),
+            "Destination différente"
+        );
         let config = crate::destinations::config(destination)?;
         if let Some(receipt) = self.receipts.get(id) {
             ensure!(
@@ -442,9 +481,11 @@ impl Drive {
         file.rewind()?;
         let receipt = s3::backup(config, &mut file)?;
         self.receipts.insert(id.to_owned(), receipt);
+        let pending = self.entries[i].pending.take();
         self.entries[i].copied = true;
         if let Err(e) = self.save() {
             self.receipts.remove(id);
+            self.entries[i].pending = pending;
             self.entries[i].copied = false;
             return Err(e);
         }

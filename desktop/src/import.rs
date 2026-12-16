@@ -1,0 +1,234 @@
+//! Parcours itératif. Chaque entrée est publiée avant de passer à la suivante.
+use super::*;
+use rustix::fs::{Mode, OFlags, openat};
+use std::os::{fd::AsRawFd, unix::fs::MetadataExt};
+use std::path::Component;
+
+#[derive(Serialize, Default)]
+pub struct ImportReport {
+    pub entries: Vec<EntryView>,
+    pub files: usize,
+    pub folders: usize,
+    pub renamed: usize,
+    pub failed: usize,
+    pub pending: usize,
+    pub cancelled: bool,
+}
+
+// O_PATH évite d'ouvrir périphériques et tubes avant d'avoir vérifié leur type.
+fn pin(path: &Path, profile: &fs::Metadata) -> Result<File> {
+    ensure!(path.is_absolute(), "Chemin absolu requis");
+    let mut node = File::open("/")?;
+    for component in path.components() {
+        let name = match component {
+            Component::RootDir => continue,
+            Component::Normal(name) => name,
+            _ => anyhow::bail!("Chemin ambigu"),
+        };
+        node = File::from(openat(
+            &node,
+            name,
+            OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        )?);
+        let meta = node.metadata()?;
+        ensure!(meta.is_file() || meta.is_dir(), "Type interdit");
+        ensure!(
+            (meta.dev(), meta.ino()) != (profile.dev(), profile.ino()),
+            "Profil exclu"
+        );
+    }
+    Ok(node)
+}
+
+fn available(entries: &[Entry], parent: &str, name: &str, folder: bool) -> Result<String> {
+    check(&[], "", name)?;
+    let names: std::collections::HashSet<_> = entries
+        .iter()
+        .filter(|e| e.parent == parent)
+        .map(|e| e.name.as_str())
+        .collect();
+    if !names.contains(name) {
+        return Ok(name.to_owned());
+    }
+    let split = if folder {
+        None
+    } else {
+        name.rfind('.').filter(|&i| i > 0 && name.len() - i <= 128)
+    };
+    let (stem, ext) = name.split_at(split.unwrap_or(name.len()));
+    for n in 2..=names.len() + 2 {
+        let suffix = format!(" ({n}){ext}");
+        let mut end = stem.len().min(255 - suffix.len());
+        while !stem.is_char_boundary(end) {
+            end -= 1;
+        }
+        let candidate = format!("{}{}", &stem[..end], suffix);
+        if !names.contains(candidate.as_str()) {
+            return Ok(candidate);
+        }
+    }
+    anyhow::bail!("Nom indisponible")
+}
+
+impl Drive {
+    pub fn retry_import(&mut self, id: &str) -> Result<()> {
+        let destination = self
+            .entries
+            .iter()
+            .find(|e| e.id == id)
+            .and_then(|e| e.pending.clone())
+            .context("Aucune copie en attente")?;
+        self.copy_s3(id, &destination)
+    }
+
+    pub fn import_batch(
+        &mut self,
+        parent: &str,
+        paths: &[PathBuf],
+        destination: Option<&str>,
+    ) -> Result<ImportReport> {
+        ensure!(
+            parent.is_empty() || self.entries.iter().any(|e| e.id == parent && e.folder),
+            "Dossier absent"
+        );
+        ensure!(destination.is_none_or(valid_id), "Destination invalide");
+        let mut report = ImportReport {
+            cancelled: paths.is_empty(),
+            ..Default::default()
+        };
+        let mut stack: Vec<_> = paths
+            .iter()
+            .rev()
+            .map(|p| (parent.to_owned(), p.clone()))
+            .collect();
+        let profile = self._lock.metadata()?;
+        while let Some((parent, path)) = stack.pop() {
+            let result = (|| -> Result<()> {
+                let original = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .context("Nom invalide")?;
+                let node = pin(&path, &profile)?;
+                let pinned = Path::new("/proc/self/fd").join(node.as_raw_fd().to_string());
+                let folder = node.metadata()?.is_dir();
+                let name = available(&self.entries, &parent, original, folder)?;
+                if folder {
+                    let children = fs::read_dir(pinned)?;
+                    self.mkdir(&parent, &name)?;
+                    report.folders += 1;
+                    let id = &self.entries.last().context("Dossier absent")?.id;
+                    for child in children {
+                        match child {
+                            // Les entrées cachées nécessitent une sélection explicite.
+                            Ok(item) if item.file_name().as_encoded_bytes().starts_with(b".") => {
+                                report.failed += 1
+                            }
+                            Ok(item) => stack.push((id.clone(), path.join(item.file_name()))),
+                            Err(_) => report.failed += 1,
+                        }
+                    }
+                } else {
+                    self.add(&parent, &name, Some(File::open(pinned)?), destination)?;
+                    report.files += 1;
+                    if destination.is_some() {
+                        let id = self.entries.last().context("Fichier absent")?.id.clone();
+                        if self.retry_import(&id).is_err() {
+                            if self.entries.last().is_some_and(|e| e.pending.is_some()) {
+                                report.pending += 1;
+                            } else {
+                                report.failed += 1;
+                            }
+                        }
+                    }
+                }
+                report.renamed += usize::from(name != original);
+                Ok(())
+            })();
+            if result.is_err() {
+                report.failed += 1;
+            }
+        }
+        report.entries = self.views();
+        Ok(report)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn mixed_selection() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().join("drive");
+        fs::create_dir(&root)?;
+        let mut drive = Drive {
+            root: root.clone(),
+            _lock: File::open(&root)?,
+            device: Device::generate()?,
+            entries: vec![],
+            receipts: BTreeMap::new(),
+        };
+        assert!(drive.import_batch("", &[], None)?.cancelled);
+        let tree = dir.path().join("tree");
+        fs::create_dir_all(tree.join("empty"))?;
+        let path = dir.path().join("a.txt");
+        fs::write(&path, b"hello")?;
+        fs::write(tree.join("b.txt"), b"nested")?;
+        fs::write(tree.join(".private"), b"hidden")?;
+        let alias = dir.path().join("link");
+        std::os::unix::fs::symlink(&tree, &alias)?;
+        std::os::unix::fs::symlink(&path, tree.join("link"))?;
+        let socket = dir.path().join("socket");
+        let _listener = std::os::unix::net::UnixListener::bind(&socket)?;
+        let r = drive.import_batch(
+            "",
+            &[
+                tree,
+                path.clone(),
+                path.clone(),
+                root.clone(),
+                alias.join("b.txt"),
+                socket,
+            ],
+            None,
+        )?;
+        assert_eq!(
+            (r.files, r.folders, r.renamed, r.failed, r.pending),
+            (3, 2, 1, 5, 0)
+        );
+        let folder = drive.entries.iter().find(|e| e.name == "tree").unwrap();
+        assert_eq!(
+            drive
+                .entries
+                .iter()
+                .filter(|e| e.parent == folder.id)
+                .count(),
+            2
+        );
+        let second = drive
+            .entries
+            .iter()
+            .find(|e| e.name == "a (2).txt")
+            .unwrap();
+        assert_eq!(drive.range(&second.id, 0, 5)?, b"hello");
+        assert!(drive.import_batch("", &[path], Some("bad")).is_err());
+        let target = random_id()?;
+        drive.add(
+            "",
+            "pending",
+            Some(File::open(dir.path().join("a.txt"))?),
+            Some(&target),
+        )?;
+        let id = drive.entries.last().unwrap().id.clone();
+        assert!(drive.copy_s3(&id, &random_id()?).is_err());
+        let key = drive.device.encode();
+        drop(drive);
+        let loaded = Drive::read_index(&root, File::open(&root)?, Device::decode(&key)?)?;
+        assert_eq!(
+            loaded.entries.last().unwrap().pending.as_ref(),
+            Some(&target)
+        );
+        Ok(())
+    }
+}
