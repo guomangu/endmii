@@ -1,0 +1,7 @@
+# Compagnon de lecture GUUU
+
+Le serveur Rust embarque directement `index.html`, `app.js` et `style.css`. Le navigateur reçoit une liste à plat des fichiers copiés sur S3 et les données de lecture depuis le bureau. Aucun accès direct au fournisseur. Les contrôles natifs audio et vidéo dépendent des codecs du navigateur.
+
+Utiliser le lien temporaire fourni par le bureau. Le script retire immédiatement le fragment de l’adresse et conserve le jeton en mémoire. Les requêtes de bibliothèque, d’aperçu et de ticket utilisent un en-tête Bearer. Le média utilise un ticket propre au fichier. Ne pas journaliser ni partager ces URL. Le client ne crée aucun stockage persistant. **Quitter** efface la vue locale. Pour couper l’accès côté serveur, fermer la session depuis le bureau. Un rechargement exige un nouveau lien. La limite locale est de dix minutes après ouverture, la session du serveur peut se terminer plus tôt.
+
+Depuis ce dossier, vérifier la syntaxe avec `node --check app.js`. Sur une session de test dédiée, contrôler la recherche sans accents, les catégories et le tri sur écran étroit. Ouvrir un texte contenant du balisage littéral, un document bureautique en texte seul, une image et un PDF de deux pages. Tester le saut dans un média puis Échap et la fermeture. Vérifier la suppression du fragment, l’expiration et le refus après verrouillage du bureau. Ne conserver ni captures ni journaux contenant de jeton ou de ticket.
