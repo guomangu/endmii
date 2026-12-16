@@ -21,6 +21,10 @@ mod multipart;
 #[path = "multipart_tests.rs"]
 mod multipart_tests;
 
+#[path = "media_store.rs"]
+mod media_store;
+pub use media_store::{MediaReceipt, backup_media, reopen_media};
+
 const TTL: Duration = Duration::from_secs(60);
 
 pub struct Object {
@@ -59,9 +63,20 @@ impl Object {
     }
 
     pub fn upload(config: Config, file: &mut File) -> Result<Self> {
-        let (agent, bucket, credentials) = Self::connect(config)?;
-        let key = random_key()?;
+        Self::upload_at(Self::connect(config)?, random_key()?, file, None)
+    }
+
+    fn upload_at(
+        (agent, bucket, credentials): (ureq::Agent, Bucket, Credentials),
+        key: String,
+        file: &mut File,
+        expected: Option<u64>,
+    ) -> Result<Self> {
         let len = file.metadata()?.len();
+        ensure!(
+            expected.is_none_or(|n| n == len),
+            "Longueur de source modifiée"
+        );
         file.rewind()?;
         if len > 16 * 1024 * 1024 {
             let mut object = Self {
