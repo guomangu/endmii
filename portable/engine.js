@@ -1,0 +1,269 @@
+import {normalize,S3} from './s3.js'
+import {createKeys,unlockKeys,seal,unseal,sha256,randomId} from './crypto.js'
+
+const PART = 4 * 1024 ** 2, MAX_FILE = 50 * 1024 ** 3, MAX_EVENTS = 20000
+const encode = value => new TextEncoder().encode(JSON.stringify(value))
+const decode = bytes => JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
+const validId = id => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id)
+function check(ok, message='Index chiffré incohérent. Actualisez le compte.') {
+  if (!ok) throw new Error(message)
+}
+function safeName(name) {
+  check(typeof name === 'string' && name.trim() && name.length <= 255 &&
+    !/[\\/\x00-\x1f\x7f]/.test(name) && name !== '.' && name !== '..', 'Nom de fichier ou de dossier invalide.')
+  return name
+}
+const integer = n => Number.isSafeInteger(n) && n >= 0
+function validate(e) {
+  check(e?.v === 1 && validId(e.id) && integer(e.clock) && e.clock > 0 && e.clock < 2 ** 48)
+  if (e.op === 'add') {
+    safeName(e.name)
+    check((!e.parent && e.parent === '' || validId(e.parent)) && typeof e.folder === 'boolean' &&
+      integer(e.modified) && e.modified <= 8640000000000000 && integer(e.size) && e.size <= MAX_FILE &&
+      typeof e.type === 'string' && e.type.length <= 255 &&
+      (e.folder ? e.size === 0 && e.secret === '' : validId(e.secret)))
+  } else {
+    check(validId(e.target))
+    if (e.op === 'favorite') check(typeof e.value === 'boolean')
+    else if (e.op === 'resume') check(Number.isFinite(e.value) && e.value >= 0)
+    else if (e.op === 'tags') check(Array.isArray(e.value) && e.value.length <= 32 &&
+      e.value.every(t => typeof t === 'string' && t.trim() && t.length <= 64))
+    else check(false)
+  }
+}
+
+// Ordre logique puis identifiant pour les mises à jour concurrentes du même attribut.
+// Chaque création possède son propre identifiant, les homonymes restent accessibles.
+export function projection(events) {
+  check(events.length <= MAX_EVENTS)
+  const entries = new Map(), ids = new Set()
+  for (const e of events) {
+    validate(e)
+    check(!ids.has(e.id))
+    ids.add(e.id)
+  }
+  for (const e of [...events].sort((a,b) => a.clock-b.clock || (a.id < b.id ? -1 : 1))) {
+    if (e.op === 'add') {
+      const {id,parent,name,folder,size,type,modified} = e
+      check(!parent || entries.get(parent)?.folder)
+      let depth = 1
+      for (let p = parent; p; p = entries.get(p).parent) check(++depth <= 64)
+      entries.set(id,{id,parent,name,folder,size,type,modified,favorite:false,resume:0,tags:[]})
+    } else {
+      const entry = entries.get(e.target)
+      check(entry)
+      entry[e.op] = e.op === 'tags' ? [...e.value] : e.value
+    }
+  }
+  return [...entries.values()]
+}
+
+async function fileKey(secret) {
+  const raw = Uint8Array.from(secret.match(/../g), pair => parseInt(pair,16))
+  try { return await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']) }
+  finally { raw.fill(0) }
+}
+
+async function probe(store) {
+  const path = 'probe/'+randomId()
+  const original = crypto.getRandomValues(new Uint8Array(32))
+  await store.put(path,original)
+  let refused = false
+  try { await store.put(path,original.map(v=>v^255)) }
+  catch (error) { if (error.code !== 'exists') throw error; refused = true }
+  check(refused, 'Le stockage ne protège pas la création conditionnelle. Compte non créé.')
+  const read = await store.get(path,32)
+  check(read?.length === 32 && original.every((v,i)=>v===read[i]),'Échec du contrôle de non-écrasement.')
+}
+
+export async function accountId(config) {
+  return sha256(new URL(config.url).origin+'\n'+config.username.trim().normalize('NFC'))
+}
+
+export async function open(config,password,{create=false,recover=false,onProgress=()=>{}}={}) {
+  check(globalThis.crypto?.subtle,'WebCrypto indisponible. Utilisez une origine HTTPS.')
+  check(typeof password === 'string' && password.length <= 4096 && !(create && recover),'Mode de connexion invalide.')
+  const normalized = normalize(config)
+  const id = await accountId(normalized), prefix = 'guuu-portable-v1/'+id+'/'
+  const controller = new AbortController()
+  const store = new S3(normalized,prefix,controller.signal)
+  const path = 'account.key'
+  try {
+    onProgress('Vérification du stockage…')
+    const exists = (await store.list(path)).includes(path)
+    let key, recovery
+    if (create) {
+      check(!exists,'Ce compte existe déjà. Choisissez Se connecter.')
+      check(Array.from(password).length >= 12,'Choisissez au moins 12 caractères.')
+      onProgress('Vérification de la création conditionnelle…')
+      await probe(store)
+      const created = await createKeys(password,prefix)
+      try { await store.put(path,created.envelope) }
+      catch (error) {
+        if (error.code === 'exists') throw new Error('Un autre appareil a déjà créé ce compte.')
+        throw error
+      }
+      const saved = await store.get(path,184)
+      check(saved?.length === 184 && created.envelope.every((v,i)=>v===saved[i]),'Création non confirmée. Réessayez en mode connexion.')
+      key = created.key
+      recovery = created.recovery
+    } else {
+      check(exists,'Compte introuvable. Vérifiez le bucket et l’identifiant.')
+      const envelope = await store.get(path,184)
+      check(envelope,'Enveloppe du compte absente.')
+      try { key = await unlockKeys(envelope,password,prefix,recover) }
+      catch { throw new Error('Identifiant, mot de passe ou clé de récupération incorrects, ou enveloppe altérée.') }
+    }
+    const session = new Session(id, normalized.username, prefix, key, recovery, store, controller)
+    onProgress('Lecture du journal chiffré…')
+    await session.refresh()
+    return session
+  } catch (error) {
+    controller.abort()
+    throw error
+  }
+}
+
+class Session {
+  #key; #store; #controller; #prefix; #events = new Map(); #clock = 0; #queue = Promise.resolve()
+  constructor(id,label,prefix,key,recovery,store,controller) {
+    this.id=id; this.label=label; this.recovery=recovery
+    this.#prefix=prefix; this.#key=key; this.#store=store; this.#controller=controller
+  }
+  get locked() { return this.#controller.signal.aborted }
+  get entries() { return projection([...this.#events.values()]) }
+  lock() {
+    this.#controller.abort()
+    this.#events.clear()
+    this.#key = this.#store = this.recovery = null
+  }
+  #active() { check(!this.locked,'Compte verrouillé.') }
+  #serial(task) {
+    const run = this.#queue.then(async()=>{this.#active();return task()})
+    this.#queue = run.catch(()=>{})
+    return run
+  }
+  refresh() {
+    return this.#serial(async()=>{
+      const keys = await this.#store.list('journal/')
+      this.#active()
+      check(keys.length <= MAX_EVENTS,'Limite de 20 000 événements atteinte.')
+      const ids = new Set(keys.map(k=>k.slice(8)))
+      check([...this.#events.keys()].every(id=>ids.has(id)),'Journal incomplet. La dernière vue saine reste disponible.')
+      const next = new Map(this.#events)
+      let clock = this.#clock
+      for (let i=0;i<keys.length;i+=4) {
+        await Promise.all(keys.slice(i,i+4).map(async path=>{
+          const id=path.slice(8)
+          check(validId(id))
+          if (next.has(id)) return
+          const bytes = await this.#store.get(path,16384)
+          this.#active()
+          const event = decode(await unseal(this.#key,bytes,this.#prefix+path))
+          check(event?.id === id)
+          validate(event)
+          next.set(id,event)
+          clock = Math.max(clock,event.clock)
+        }))
+        this.#active()
+      }
+      const entries = projection([...next.values()])
+      this.#events = next
+      this.#clock = clock
+      return entries
+    })
+  }
+  #folder(parent) {
+    let path=parent, depth=1
+    while (path !== '') {
+      const entry = this.#events.get(path)
+      check(entry?.folder && ++depth<=64,'Dossier invalide ou profondeur maximale atteinte.')
+      path=entry.parent
+    }
+  }
+  async #append(fields) {
+    this.#active()
+    check(this.#events.size < MAX_EVENTS,'Limite du journal atteinte.')
+    const event = {v:1,id:randomId(),clock:this.#clock+1,...fields}
+    validate(event)
+    if (event.op === 'add') this.#folder(event.parent)
+    else check(this.#events.get(event.target)?.op==='add')
+    const path = 'journal/'+event.id
+    const bytes = await seal(this.#key,encode(event),this.#prefix+path)
+    this.#active()
+    check(bytes.length<=16384)
+    await this.#store.put(path,bytes)
+    this.#active()
+    this.#clock=event.clock
+    this.#events.set(event.id,event)
+    return event.id
+  }
+  #dir(parent,name) {
+    return this.#append({op:'add',parent,name,folder:true,size:0,type:'',modified:Date.now(),secret:''})
+  }
+  mkdir(parent,name) { return this.#serial(()=>this.#dir(parent,name)) }
+  favorite(target,value) { return this.#serial(()=>this.#append({op:'favorite',target,value})) }
+  resume(target,value) { return this.#serial(()=>this.#append({op:'resume',target,value})) }
+  tags(target,value) { return this.#serial(()=>this.#append({op:'tags',target,value:[...value]})) }
+
+  upload(parent,files,onProgress=()=>{}) {
+    const batch = Array.from(files)
+    return this.#serial(async()=>{
+      check(batch.length && batch.length<=10000,'Sélection vide ou supérieure à 10 000 fichiers.')
+      const directories = new Map()
+      for (const [index,file] of batch.entries()) {
+        this.#active()
+        check(file.size<=MAX_FILE,'Un fichier dépasse 50 Gio.')
+        const parts = (file.webkitRelativePath || file.name).split('/').map(safeName)
+        check(parts.length<=64)
+        const name = parts.pop()
+        let folder=parent, path=''
+        for (const part of parts) {
+          path += '/'+part
+          if (!directories.has(path)) directories.set(path,await this.#dir(folder,part))
+          folder=directories.get(path)
+        }
+        this.#folder(folder)
+        const id=randomId(), secret=randomId(), key=await fileKey(secret)
+        for(let i=0;i*PART<file.size;i++) {
+          this.#active()
+          onProgress('Fichier '+(index+1)+' / '+batch.length+' · '+Math.floor(100*i*PART/file.size)+' %')
+          const offset=i*PART, chunk='data/'+id+'/'+i
+          const plain=new Uint8Array(await file.slice(offset,offset+PART).arrayBuffer())
+          check(plain.length===Math.min(PART,file.size-offset))
+          const bytes=await seal(key,plain,this.#prefix+chunk)
+          plain.fill(0)
+          this.#active()
+          await this.#store.put(chunk,bytes)
+        }
+        await this.#append({id,op:'add',parent:folder,name,folder:false,size:file.size,type:file.type||'',modified:Date.now(),secret})
+        onProgress('Fichiers importés : '+(index+1)+' / '+batch.length)
+      }
+    })
+  }
+  async *chunks(id) {
+    this.#active()
+    const file=this.#events.get(id)
+    check(file?.op==='add' && !file.folder,'Fichier inconnu.')
+    const key=await fileKey(file.secret)
+    for (let i=0;i*PART<file.size;i++) {
+      this.#active()
+      const path='data/'+id+'/'+i, size=Math.min(PART,file.size-i*PART)
+      const bytes=await this.#store.get(path,size+29)
+      this.#active()
+      check(bytes?.length===size+29,'Fichier incomplet.')
+      const plain=await unseal(key,bytes,this.#prefix+path)
+      this.#active()
+      check(plain.length===size)
+      yield plain
+    }
+  }
+  async read(id) {
+    this.#active()
+    check(this.#events.get(id)?.size<=256*1024**2,'Aperçu limité à 256 Mio.')
+    const blocks=[]
+    for await (const chunk of this.chunks(id)) blocks.push(chunk)
+    this.#active()
+    return new Blob(blocks,{type:'application/octet-stream'})
+  }
+}
