@@ -150,3 +150,4 @@ Après publication de la révocation, l’appareil retiré ne peut plus déchiff
 - [Cœur Rust et CLI dans src/](src/README.md) et [tests d’intégration](tests/README.md)
 - [Interface Vue](ui/README.md), [bureau Tauri](desktop/README.md) et [parcours navigateur](tests/browser/README.md)
 - [Paquets Linux et clients web](packaging/README.md) et [site de distribution](web/README.md)
+- [Client distant Windows x86-64 et CLI](windows/README.md)
