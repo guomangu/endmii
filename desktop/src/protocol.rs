@@ -33,7 +33,14 @@ fn range(value: &str, total: u64) -> Option<(u64, u64)> {
     Some((start, end.checked_sub(start)? + 1))
 }
 
-pub fn parse(raw: &[u8], host: &str, path: &str, total: u64) -> Result<Request, u16> {
+pub struct Headers<'a> {
+    pub path: &'a str,
+    pub head: bool,
+    pub authorization: Option<&'a str>,
+    pub range: Option<&'a str>,
+}
+
+pub fn headers<'a>(raw: &'a [u8], host: &str, origin: &str) -> Result<Headers<'a>, u16> {
     if raw.len() > 16384 {
         return Err(431);
     }
@@ -45,9 +52,7 @@ pub fn parse(raw: &[u8], host: &str, path: &str, total: u64) -> Result<Request, 
         Some("HEAD") => true,
         _ => return Err(405),
     };
-    if request.next() != Some(path) {
-        return Err(404);
-    }
+    let path = request.next().ok_or(400u16)?;
     if request.next() != Some("HTTP/1.1") || request.next().is_some() {
         return Err(400);
     }
@@ -72,27 +77,45 @@ pub fn parse(raw: &[u8], host: &str, path: &str, total: u64) -> Result<Request, 
         }
     }
     if headers.get("host").copied() != Some(host)
-        || headers
-            .get("origin")
-            .is_some_and(|o| *o != "tauri://localhost")
+        || headers.get("origin").is_some_and(|o| *o != origin)
     {
         return Err(403);
     }
-    if !head && let Some(value) = headers.get("range") {
-        let (start, len) = range(value, total).ok_or(416u16)?;
-        return Ok(Request {
-            status: 206,
-            head,
-            start,
-            len,
-        });
-    }
-    Ok(Request {
-        status: 200,
+    Ok(Headers {
+        path,
         head,
-        start: 0,
-        len: total,
+        authorization: headers.get("authorization").copied(),
+        range: headers.get("range").copied(),
     })
+}
+
+pub fn parse(raw: &[u8], host: &str, path: &str, total: u64) -> Result<Request, u16> {
+    let request = headers(raw, host, "tauri://localhost")?;
+    if request.path != path {
+        return Err(404);
+    }
+    request.select(total)
+}
+
+impl Headers<'_> {
+    pub fn select(&self, total: u64) -> Result<Request, u16> {
+        let head = self.head;
+        if !head && let Some(value) = self.range {
+            let (start, len) = range(value, total).ok_or(416u16)?;
+            return Ok(Request {
+                status: 206,
+                head,
+                start,
+                len,
+            });
+        }
+        Ok(Request {
+            status: 200,
+            head,
+            start: 0,
+            len: total,
+        })
+    }
 }
 
 #[cfg(test)]

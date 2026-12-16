@@ -72,3 +72,9 @@ Après synchronisation ou mutation, le bureau remplace l’index et synchronise 
 `share` accepte pour `attach` un espace et un identifiant de fichier du profil. `drive.rs` détermine le nom et ouvre le flux chiffré local ou, si un reçu existe, exclusivement sa copie S3. Après dépôt, le propriétaire doit accepter le code. `share.rs` enregistre l’ancre avant de rendre la vue.
 
 `open_shared` utilise le pont de `bridge.rs` pour tous les médias audio et vidéo, y compris les petits fichiers. Le lecteur authentifié commence après le préfixe de 64 octets. `close_video` et le verrouillage ferment le pont. `preview_shared` lit exactement la taille attendue et vérifie la fin de flux avant de rendre le texte UTF-8 ou l’image (page zéro), ou une page PDF rasterisée (page positive). Tester les refus locaux avec `cargo test --locked shared_formats_and_eof`.
+
+## Compagnon de lecture
+
+`companion.rs` sert les trois ressources intégrées de `web/companion` sur un port éphémère de la boucle locale. `start_companion` remplace toute session précédente. Le secret dans le fragment autorise la liste des fichiers copiés et les aperçus S3 pendant dix minutes. Le ticket de lecture désigne un seul média et remplace le précédent. Le lecteur partage avec le pont natif le contrôle des plages et les lectures S3 vérifiées. Aucune route d’écriture, aucun chemin local et aucun identifiant fournisseur ne sont exposés.
+
+Le verrouillage, la fermeture ou `stop_companion` interrompent le service. Les octets déjà transmis au navigateur ne peuvent pas être repris. Garder l’adresse privée. Tester les refus et l’arrêt via `cargo test --locked companion_`.
