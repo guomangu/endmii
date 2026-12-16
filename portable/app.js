@@ -128,6 +128,9 @@ $('login').onsubmit = event=>{
   void signIn(config,$('password').value,{create:$('mode').value==='create',recover:$('mode').value==='recover'},true).catch(()=>{})
 }
 function clearDrive(){
+  selectedTags.clear()
+  $('tag-options').replaceChildren()
+  $('tag-filters').hidden=true
   $('sync-status').textContent=''
   releaseImages()
   playlist=''
@@ -213,11 +216,68 @@ async function run(action,success=''){
 function navigate(next=sections[0],id='',list=''){
   expandImport(false)
   playlist=list
+  selectedTags.clear()
   section=next
   parent=id
   $('search').value=''
   $('filter').value=''
   render()
+}
+const selectedTags=new Set()
+$('tag-reset').onclick=()=>{
+  selectedTags.clear()
+  render()
+  $('tag-options').querySelector('button')?.focus()
+}
+function renderTags(entries){
+  const available=new Set()
+  for(const entry of entries) for(const tag of entry.tags||[]) available.add(tag)
+  for(const tag of selectedTags) if(!available.has(tag)) selectedTags.delete(tag)
+  $('tag-filters').hidden=!available.size
+  $('tag-reset').disabled=!selectedTags.size
+  const options=$('tag-options')
+  const tags=[...available].sort((a,b)=>a.localeCompare(b,'fr',{numeric:true}))
+  // Keep the focused button and scroll position across searches and syncs.
+  if(options.children.length!==tags.length || tags.some((tag,i)=>options.children[i].textContent!==tag)){
+    const choices=document.createDocumentFragment()
+    for(const tag of tags) choices.append(button(tag,()=>{
+      if(selectedTags.has(tag)) selectedTags.delete(tag)
+      else selectedTags.add(tag)
+      render()
+    },'tag-filter'))
+    options.replaceChildren(choices)
+  }
+  for(const item of options.children) item.setAttribute('aria-pressed',String(selectedTags.has(item.textContent)))
+}
+function durationLabel(value){
+  const seconds=Math.floor(value)
+  const pad=n=>String(n).padStart(2,'0')
+  const minutes=Math.floor(seconds/60)
+  return (minutes>=60?Math.floor(minutes/60)+':'+pad(minutes%60):minutes)+':'+pad(seconds%60)
+}
+function describeMedia(node,entry){
+  const {duration,width,height}=entry.media || {}
+  const info=text('small','','media-info')
+  const timed=Number.isFinite(duration) && duration>0
+  if(timed) info.append(text('span','Durée '+durationLabel(duration),'media-duration'))
+  if(Number.isInteger(width) && width>0 && Number.isInteger(height) && height>0){
+    const short=Math.min(width,height)
+    const quality=short>=2160?'UHD':short>=1440?'QHD':short>=1080?'Full HD':short>=720?'HD':'SD'
+    info.append(text('span',quality+' · '+width+' × '+height+' px','media-resolution'))
+  }
+  if(timed && entry.size>0){
+    const kbps=entry.size*8/duration/1000
+    const rate=kbps>=1000?(kbps/1000).toLocaleString('fr-FR',{maximumFractionDigits:2})+' Mbit/s':
+      kbps.toLocaleString('fr-FR',{maximumFractionDigits:1})+' kbit/s'
+    info.append(text('span','Débit moyen estimé '+rate,'media-bitrate'))
+  }
+  if(entry.resume>0) info.append(text('span','Reprise à '+durationLabel(entry.resume),'resume-position'))
+  if(info.childElementCount) node.append(info)
+  if(entry.tags?.length){
+    const chips=text('small','','tag-chips')
+    for(const tag of new Set(entry.tags)) chips.append(text('span',tag,'tag-chip'))
+    node.append(chips)
+  }
 }
 function render(){
   releaseImages()
@@ -229,7 +289,9 @@ function render(){
   for(const item of current.history || []) history.set(item.id, Math.max(item.at,history.get(item.id)||0))
   const query=normalize($('search').value.trim())
   const local=!query && section===sections[0]
-  const byId=new Map(current.entries.map(e=>[e.id,e]))
+  const entries=current.entries
+  renderTags(entries)
+  const byId=new Map(entries.map(e=>[e.id,e]))
   if(!byId.has(parent)) parent=''
   const trail=[]
   let folder=byId.get(parent)
@@ -251,7 +313,8 @@ function render(){
   }
   $('imports').hidden=!local
   for(const node of $('sections').children) node.setAttribute('aria-pressed',String(!query && node.textContent===section))
-  const visible=current.entries.filter(e=>{
+  const visible=entries.filter(e=>{
+    for(const tag of selectedTags) if(!e.tags?.includes(tag)) return false
     const kind=category(e)
     if($('filter').value && $('filter').value!==kind) return false
     if(query) return normalize([e.name,...(e.tags||[])].join(' ')).includes(query)
@@ -274,9 +337,8 @@ function render(){
     const details=[e.folder?'Dossier':size(e.size),new Date(e.modified).toLocaleDateString('fr-FR')]
     if(e.thumbnail) thumbnail(openEntry.firstElementChild,e.id)
     if(!query && section==='Historique') details.push('Lu le '+new Date(history.get(e.id)).toLocaleString('fr-FR'))
-    if(e.resume>0) details.push('Reprise à '+Math.floor(e.resume/60)+':'+String(Math.floor(e.resume%60)).padStart(2,'0'))
-    if(e.tags?.length) details.push(e.tags.join(' · '))
     openEntry.append(text('small',details.join(' · ')))
+    describeMedia(openEntry,e)
     const star=button(e.favorite?'★':'☆',()=>run(s=>s.favorite(e.id,!e.favorite)),'favorite')
     star.setAttribute('aria-label','Favori · '+e.name)
     star.setAttribute('aria-pressed',String(!!e.favorite))
@@ -292,7 +354,7 @@ function render(){
     if(!e.folder) row.append(button('Télécharger',()=>run(s=>download(s,e)),'download'))
     rows.append(row)
   }
-  if(!visible.length) rows.append(text('p',local && !$('filter').value?'Cet espace est vide. Importez des fichiers ou créez un dossier.':'Aucun élément pour cette sélection.','empty'))
+  if(!visible.length) rows.append(text('p',local && !selectedTags.size && !$('filter').value?'Cet espace est vide. Importez des fichiers ou créez un dossier.':'Aucun élément pour cette sélection.','empty'))
   $('entries').replaceChildren(rows)
 }
 for(const label of sections) {
