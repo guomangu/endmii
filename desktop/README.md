@@ -69,3 +69,9 @@ Pour vérifier le parcours sur un profil jetable, importer un fichier synthétiq
 Créer un espace sur la destination prévue. Chaque participant doit déjà disposer des accès S3 adaptés sur cette destination. Échanger les cartes publiques, vérifier les empreintes par un canal indépendant puis choisir le rôle de lecteur ou de contributeur. Avant de rejoindre un espace, vérifier aussi l’empreinte du propriétaire. Ne jamais transmettre de clé privée ni d’identifiants S3 avec une invitation.
 
 Un contributeur peut soumettre un texte et communiquer le code de dépôt au propriétaire pour acceptation. Les fichiers importés dans le bureau restent séparés de ces dépôts. La révocation logique ne retire ni les copies déjà obtenues ni les droits physiques S3. Conserver une sauvegarde récente du profil pour préserver les [ancres de confiance](src/README.md#espaces-partagés). Restaurer une sauvegarde ancienne replace les contrôles de continuité au dernier état connu de cette sauvegarde.
+
+### Partager un fichier
+
+Choisir un fichier déjà importé dans le profil et l’espace de destination. Pour un fichier déjà copié, la source est la copie S3. Transmettre le code de dépôt au propriétaire pour acceptation. Un dépôt crée une copie distincte pour l’espace. Prévoir la lecture de la source et le transfert vers la destination.
+
+Les [pièces jointes](src/README.md#pièces-jointes-partagées) acceptent les formats audio et vidéo du lecteur jusqu’à 50 Gio, les images prises en charge et les PDF jusqu’à 16 Mio, les fichiers TXT, MD, JSON, CSV et LOG UTF-8 jusqu’à 2 Mio. Ces plafonds ne garantissent pas la lecture de tous les codecs ni le débit du fournisseur. Les documents Office restent réservés aux aperçus individuels.

@@ -66,3 +66,9 @@ Depuis la racine du projet, lancer `bash tests/recovery.sh` pour valider la réc
 La commande Tauri `share` dans `main.rs` exige une session déverrouillée. `share.rs` traite localement la liste et l’inspection des cartes et invitations. Les autres actions utilisent la destination liée à l’espace. L’IPC expose les identifiants, les empreintes publiques, la vue et le résultat demandé. Les ancres de confiance du module `exchange` restent dans l’index chiffré.
 
 Après synchronisation ou mutation, le bureau remplace l’index et synchronise son dossier. Une invitation pour un espace déjà connu est refusée avant connexion. Si la relecture échoue après création d’une invitation ou d’un dépôt, la réponse conserve le code et omet la vue. Une erreur de persistance locale peut suivre une publication distante réussie. Actualiser avant toute nouvelle tentative. Depuis `desktop/`, lancer `cargo test --locked offline_card_and_inspect` et `cargo test --locked migrate_legacy_index`. Ces contrôles ne qualifient pas les politiques S3.
+
+### Pièces jointes partagées
+
+`share` accepte pour `attach` un espace et un identifiant de fichier du profil. `drive.rs` détermine le nom et ouvre le flux chiffré local ou, si un reçu existe, exclusivement sa copie S3. Après dépôt, le propriétaire doit accepter le code. `share.rs` enregistre l’ancre avant de rendre la vue.
+
+`open_shared` utilise le pont de `bridge.rs` pour tous les médias audio et vidéo, y compris les petits fichiers. Le lecteur authentifié commence après le préfixe de 64 octets. `close_video` et le verrouillage ferment le pont. `preview_shared` lit exactement la taille attendue et vérifie la fin de flux avant de rendre le texte UTF-8 ou l’image (page zéro), ou une page PDF rasterisée (page positive). Tester les refus locaux avec `cargo test --locked shared_formats_and_eof`.
