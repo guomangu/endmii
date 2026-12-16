@@ -15,6 +15,10 @@ fn main() -> Result<()> {
         args.next().is_none() && len > 0,
         "Usage : guuu [taille positive en octets]"
     );
+    #[expect(
+        deprecated,
+        reason = "Prototype X25519 imposé par le cahier, données jetables"
+    )]
     let identity = age::x25519::Identity::generate();
     let mut file = tempfile::tempfile()?;
     guuu::encrypt_corpus(&mut file, len, &identity.to_public())?;
