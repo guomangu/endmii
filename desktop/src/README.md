@@ -1,6 +1,14 @@
 # Adaptateur natif
 
-`main.rs` démarre verrouillé. Les commandes asynchrones unlock, list, mkdir, import_file et lock accèdent à une seule instance de `Drive` protégée par mutex. Seul Zenity fournit le chemin d’import. `drive.rs` gère les dossiers, les objets chiffrés et l’index sous le répertoire local de l’application.
+`main.rs` démarre verrouillé. Les commandes asynchrones unlock, list, mkdir, import_file et lock accèdent à une seule instance de `Drive` protégée par mutex. Zenity est réservé à l’export. `drive.rs` gère les dossiers, les objets chiffrés et l’index sous le répertoire local de l’application.
+
+## Import mixte
+
+`picker.rs` ouvre le sélecteur GTK sur le fil principal. Les chemins restent côté Rust. `import.rs` parcourt la sélection de manière itérative, recrée les dossiers et ajoute un suffixe en cas de collision. Les liens symboliques, les fichiers spéciaux et le profil du coffre sont refusés. Les entrées cachées rencontrées pendant la descente sont comptées comme échecs.
+
+Un lot examine jusqu’à 10 000 entrées. Le parcours limite la pile à 1 024 éléments, la profondeur à 64 niveaux et les chemins absolus à 4 095 octets. Un dossier dont le parcours est interrompu par un plafond compte pour un échec. Le bilan ne dénombre donc pas tous les fichiers non visités.
+
+Chaque fichier est ajouté au coffre avant son éventuel envoi chiffré vers la destination affichée. Le bilan distingue les échecs et les copies en attente. La reprise utilise la destination inscrite lors de l’import. Vérifier le traitement local avec `cargo test --locked mixed_selection` depuis `desktop/`. La navigation GTK demande une validation séparée.
 
 ## Lecture vidéo
 

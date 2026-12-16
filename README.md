@@ -1,8 +1,10 @@
 # GUUU
 
-GUUU est un prototype Linux de coffre chiffré. L’application importe des fichiers, organise des dossiers, lit des vidéos et exporte des documents. Chaque fichier peut être copié vers une destination S3 au choix. Les clés restent dans le trousseau du poste.
+GUUU est un prototype Linux de coffre chiffré. Il importe des fichiers et des dossiers, lit des vidéos et exporte des documents. Les clés restent dans le trousseau du poste.
 
-**Pour commencer**, lancez GUUU, choisissez **Déverrouiller**, puis **Importer**. L’import conserve le fichier d’origine. Pour vérifier le résultat, choisissez **Exporter** vers un nouveau fichier. La copie distante exige une configuration S3 et une confirmation distincte.
+**Avant d’importer**, déverrouillez le coffre et vérifiez la destination affichée dans **Mes fichiers**. Avec S3 configuré, la première destination est présélectionnée. Vous pouvez la changer avant de cliquer sur **Importer**. **Valider la sélection déclenche l’envoi chiffré de chaque fichier, sous-dossiers compris, sans autre confirmation.** Sans configuration S3, l’import reste local. Les originaux sont conservés.
+
+Le sélecteur GTK accepte des fichiers et des dossiers dans une même sélection. Double-cliquez sur un dossier pour le parcourir. Utilisez Ctrl ou Maj avec le clic pour sélectionner plusieurs éléments. Pour importer tout le contenu visible d’un dossier, faites Ctrl+L, saisissez son chemin, appuyez sur Entrée puis sur Ctrl+A et Entrée. Les entrées cachées rencontrées dans les sous-dossiers sont exclues et comptées dans les échecs. Consultez le bilan après l’import. Si un dossier dépasse les [limites de parcours](desktop/src/README.md#import-mixte), vérifiez les fichiers déjà importés avant de sélectionner les éléments manquants par lots plus petits.
 
 **Gardez une sauvegarde indépendante.** Un bucket seul ne permet pas de retrouver vos fichiers. L’index local contient les références et les empreintes des copies. Les invitations et le partage à plusieurs sont encore testés séparément dans le cœur Rust. Réservez ce prototype aux données de test jusqu’à l’audit indépendant.
 
@@ -20,11 +22,12 @@ Le [client Vue](ui/README.md) fournit les ressources du [binaire Tauri autonome]
 
 ### Copier depuis le bureau vers S3
 
-Avant de lancer le client, définir soit `GUUU_S3_CONFIG` pour un fichier privé, soit `GUUU_S3_CONFIGS` pour plusieurs chemins absolus séparés par `:` sous Linux. Ces variables sont exclusives. Sans elles, le mode local reste disponible. Chaque fichier suit la [configuration S3](#vérifier-les-lectures-sur-un-bucket-s3-dédié) et peut inclure un libellé public `S3_LABEL`. À défaut, le client affiche « Destination 1 », « Destination 2 », etc. Avec plusieurs destinations, sélectionner explicitement celle de la copie avant confirmation. Une seule copie par fichier est prise en charge. Voir les [règles de configuration](desktop/README.md#destinations-s3).
+Avant de lancer le client, définir soit `GUUU_S3_CONFIG` pour un fichier privé, soit `GUUU_S3_CONFIGS` pour plusieurs chemins absolus séparés par `:` sous Linux. Ces variables sont exclusives. Sans elles, le mode local reste disponible. Chaque fichier suit la [configuration S3](#vérifier-les-lectures-sur-un-bucket-s3-dédié) et peut inclure un libellé public `S3_LABEL`. À défaut, le client affiche « Destination 1 », « Destination 2 », etc. Une seule copie par fichier est prise en charge. Voir les [règles de configuration](desktop/README.md#destinations-s3).
 
-1. Déverrouiller le coffre et importer un fichier de test dans **Mes fichiers**.
-2. Choisir **Copier vers S3** sur sa ligne, puis **Confirmer la copie** pour envoyer sa version chiffrée. L’original local est conservé.
-3. Ouvrir **S3** pour retrouver les copies référencées dans l’index local. La lecture vidéo depuis cet onglet utilise la copie distante, sans repli sur le fichier local.
+- Pour un nouvel import, vérifiez le libellé sous **Envoi S3 immédiat**. Si la configuration est invalide, corrigez-la et actualisez avant d’importer.
+- En cas d’envoi en attente, **Réessayer** cible uniquement la destination d’origine. Si elle manque, rétablissez sa configuration et actualisez.
+- Pour un fichier local existant sans copie ni envoi en attente, choisissez **Copier vers S3**, sélectionnez la destination puis **Confirmer la copie**.
+- Ouvrez **S3** pour retrouver les copies référencées dans l’index local. La lecture vidéo depuis cet onglet utilise la copie distante, sans repli sur le fichier local.
 
 Conserver l’index local et le trousseau. Ils sont indispensables pour retrouver et déchiffrer les copies. L’onglet ne parcourt pas le bucket et ne garantit pas la disponibilité actuelle des objets. Le client de bureau ne supprime pas les copies distantes. Prévoir le coût du stockage.
 

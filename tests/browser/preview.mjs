@@ -9,7 +9,12 @@ try {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const button = name => page.getByRole('button', { name, exact: true });
-    const checkEmptyActions = async () => {
+    const checkEmptyActions = async (local) => {
+      const importer = button('Importer');
+      assert.equal(await importer.count(), local ? 1 : 0);
+      if (local) assert.ok(await importer.isDisabled());
+      assert.equal(await button('Réessayer').count(), 0);
+      assert.equal(await page.locator('#import-destination').count(), 0);
       assert.equal(await button('Copier vers S3').count(), 0);
       assert.equal(await button('Confirmer la copie').count(), 0);
       assert.equal(await page.locator('.row .destination').count(), 0);
@@ -50,7 +55,7 @@ try {
       }
     }
     await button('Importer').waitFor();
-    await checkEmptyActions();
+    await checkEmptyActions(true);
     await button('Actualiser').waitFor();
     await button('Nouveau dossier').click();
     const dialog = page.getByRole('dialog');
@@ -64,20 +69,19 @@ try {
     await button('S3').click();
     const emptyS3 = page.getByText('Aucune copie S3', {exact:true});
     await emptyS3.waitFor();
-    await checkEmptyActions();
-    assert.equal(await button('Importer').count(), 0);
+    await checkEmptyActions(false);
     await search.fill('exemple');
     await page.getByText('Aucun résultat').waitFor();
     await search.clear();
     await button('Vidéos').click();
     await button('Effacer les filtres').click();
     await emptyS3.waitFor();
-    await checkEmptyActions();
+    await checkEmptyActions(false);
     assert.equal(await button('S3').getAttribute('aria-pressed'), 'true');
     await checkWidth();
     await button('Voir mes fichiers').click();
     await button('Importer').waitFor();
-    await checkEmptyActions();
+    await checkEmptyActions(true);
     assert.deepEqual(errors, []);
     await page.close();
     console.log(`Aperçu web validé à ${width} × ${height}`);
