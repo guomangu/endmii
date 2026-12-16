@@ -15,6 +15,9 @@ pub struct Device {
 }
 
 impl Device {
+    pub(crate) fn encryption(&self) -> &pq::Identity {
+        &self.encryption
+    }
     pub fn generate() -> Result<Self> {
         let mut seed = Zeroizing::new([0u8; 32]);
         getrandom::fill(&mut seed[..]).map_err(|_| anyhow!("Aléa système indisponible"))?;

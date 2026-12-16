@@ -71,3 +71,6 @@ pub mod ranged;
 pub mod identity;
 pub mod invitation;
 pub mod vault;
+
+pub mod publication;
+pub mod store;
