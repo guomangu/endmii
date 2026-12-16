@@ -18,7 +18,7 @@ Dans **Musique**, ouvrir le WAV de cinq secondes du corpus natif. Vérifier l’
 
 Pour un fichier audio ou vidéo de 8 Mio ou moins, `preview_video` renvoie les octets déchiffrés en mémoire à la WebView. Le lecteur utilise une URL Blob temporaire. Au-delà, `open_video` reçoit un identifiant opaque et renvoie une URL temporaire de lecture par plages. L’interface vérifie l’adresse HTTP de boucle locale 127.0.0.1, le port et le chemin. Ne jamais journaliser cette URL contenant le jeton de session. La lecture dépend des codecs de la WebView. Vérifier les deux tailles puis fermer avec Échap ou le bouton Fermer pendant le chargement. La fermeture, les erreurs de lecture et le verrouillage détachent la source et révoquent l’URL Blob ou appellent `close_video`. Les commandes d’ouverture et de fermeture du serveur local sont sérialisées. Vérifier qu’une réponse tardive ne remplace ni ne coupe la vidéo suivante.
 
-Dans **Mes fichiers**, vérifier la destination avant **Importer**. La première destination est présélectionnée et reste modifiable si plusieurs existent. Un seul sélecteur natif permet de combiner fichiers et dossiers. Dès validation de la sélection, chaque fichier, y compris dans les sous-dossiers, est importé puis envoyé chiffré sans autre confirmation. Sans destination configurée, le mode local est affiché. Une erreur de configuration bloque l’import jusqu’à une actualisation réussie.
+Dans **Mes fichiers**, vérifier la destination avant **Importer**. Sans préférence, la première destination est présélectionnée. Un seul sélecteur natif permet de combiner fichiers et dossiers. Dès validation de la sélection, chaque fichier, y compris dans les sous-dossiers, est importé puis envoyé chiffré sans autre confirmation. Sans destination configurée, le mode local est affiché. Une erreur de configuration bloque l’import jusqu’à une actualisation réussie.
 
 Sur un profil de test, vérifier l’annulation, les doublons, les fichiers inaccessibles et le bilan des échecs. Une copie en attente propose **Réessayer** uniquement sur sa destination d’origine. Si elle manque, rétablir sa configuration et actualiser. La copie manuelle reste disponible pour les fichiers locaux sans envoi en attente. Après un échec manuel, choisir **Actualiser** puis **Réessayer** si une copie en attente est enregistrée.
 
@@ -26,7 +26,7 @@ Avec les fonctions pures de `tree.ts`, l’onglet S3 reconstruit les dossiers et
 
 Dans l’application native, « Copier vers S3 » ouvre une confirmation pour un seul fichier local. Après déverrouillage ou actualisation, `s3_destinations` fournit les identifiants opaques et les libellés des destinations. Une seule destination est présélectionnée si elle est la seule disponible. Si plusieurs existent, choisir explicitement celle de la copie. Seule la confirmation déclenche `copy_s3` avec les identifiants du fichier et de la destination. L’interface ne reçoit aucun identifiant de connexion, chemin ni nom de bucket. Le navigateur ne propose aucun envoi.
 
-Dans S3, vérifier le libellé de chaque copie et le filtre par destination. Si la configuration associée manque, la ligne reste visible sous « Destinations indisponibles ». La lecture et l’export distants sont désactivés jusqu’au rétablissement de cette configuration et à l’actualisation. Le verrouillage efface la liste et les choix de destination.
+Dans S3, vérifier le libellé de chaque copie et le filtre par destination. Si la configuration associée manque, la ligne reste visible sous « Destinations indisponibles ». La lecture et l’export distants sont désactivés jusqu’au rétablissement de cette configuration et à l’actualisation. Le verrouillage efface la liste et les filtres de session.
 
 Dans toutes les vues, le lecteur transmet `remote=true` pour chaque fichier marqué copié sur S3. Vérifier le libellé de source du lecteur, les deux pages PDF et les balises affichées littéralement dans le texte du corpus de `tests/native/corpus.py`. Une erreur de lecture distante ne déclenche aucun repli sur la copie locale. Depuis la racine du projet, suivre les instructions de `tests/browser` pour vérifier la navigation et les filtres dans l’aperçu vide.
 
@@ -52,3 +52,11 @@ Le lecteur partagé utilise le pont local `open_shared` pour tous les audios et 
 ## Compagnon web temporaire
 
 Après déverrouillage dans le bureau, **Activer le compagnon** lance explicitement `start_companion`. Copier l’URL privée dans un navigateur de confiance sur le même poste. Son fragment contient un jeton temporaire. Ne jamais le partager, le journaliser ni le laisser dans une capture. L’interface efface le lien au bout de dix minutes ou au verrouillage. **Arrêter** appelle `stop_companion`. Sur profil jetable, vérifier la coupure de la session lors de l’arrêt, du verrouillage et de l’expiration. Le site de distribution reste indépendant du compagnon.
+
+## Réglages
+
+Choisir **Clair** ou **Sombre** dans **Réglages**, puis recharger pour vérifier la persistance dans le bureau ou l’aperçu. Le stockage local conserve le thème et, pour les imports, uniquement l’identifiant opaque de la destination choisie. Aucun secret ni chemin de connexion ne transite par ce formulaire Vue.
+
+Sur un profil de bureau de test déverrouillé, **Connecter S3** ouvre le dialogue natif et **Depuis un fichier** ouvre le sélecteur. Une annulation laisse la destination intacte. Une connexion réussie la sélectionne immédiatement pour les prochains imports. Vérifier également le choix manuel depuis **Réglages** et **Mes fichiers**.
+
+Seules les connexions temporaires offrent **Déconnecter**. Leur retrait interrompt le compagnon et la lecture. Le verrouillage retire toutes les connexions temporaires. Si la destination mémorisée manque, les imports restent suspendus jusqu’au rétablissement ou au choix explicite d’une autre destination. Sans connexion disponible, sélectionner **Import local uniquement** pour abandonner la préférence manquante.
