@@ -1,8 +1,10 @@
 // GUUU portable v1. Fixed offsets bound parsing and KDF cost before authentication.
 // Header: magic(4), two salts(16 each), three IVs(12 each). Two wrapped
 // secrets(48 each), followed by an authentication tag over both slots(16).
+import * as mod from './argon2.js'
+
 const utf8 = new TextEncoder()
-const magic = utf8.encode('GUK1')
+const magic = utf8.encode('GUK2')
 const random = n => crypto.getRandomValues(new Uint8Array(n))
 const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
 const aad = (...fields) => utf8.encode(JSON.stringify(['GUUU-portable-v1', ...fields]))
@@ -42,6 +44,19 @@ async function wrappingKey(value, recovery, salt) {
   else check(Array.from(value).length >= 12 && !/[\uD800-\uDFFF]/u.test(value))
   const input = recovery ? Uint8Array.from(value.match(/../g), pair => parseInt(pair, 16)) : utf8.encode(value)
   try {
+    if (!recovery) {
+      const library = globalThis.hashwasm || mod.default
+      if (typeof library?.argon2id !== 'function') throw new Error('Argon2id indisponible')
+      const derived = await library.argon2id({
+        password: input, salt, memorySize: 65536, iterations: 3, parallelism: 1,
+        hashLength: 32, outputType: 'binary'
+      })
+      try {
+        return await master(derived)
+      } finally {
+        derived.fill(0)
+      }
+    }
     const source = await crypto.subtle.importKey('raw', input, 'PBKDF2', false, ['deriveKey'])
     return await crypto.subtle.deriveKey(
       { name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt }, source,
