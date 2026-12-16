@@ -3,7 +3,8 @@ import {computed,ref,nextTick,onBeforeUnmount} from 'vue'
 import {invoke,isTauri} from '@tauri-apps/api/core'
 import {Folder,FolderPlus,File,FileVideo,Clock3,ShieldCheck,HardDrive,Search,Upload,LockKeyhole,RefreshCw,ChevronRight,ArrowDownAZ,ArrowUpZA,X,Play,Info,Layers,FolderOpen,KeyRound,CloudOff,Cloud,CloudUpload,Download} from '@lucide/vue'
 
-type Entry = {id:string,parent:string,name:string,folder:boolean,size:number,modified:number,copied:boolean}
+type Entry = {id:string,parent:string,name:string,folder:boolean,size:number,modified:number,copied:boolean,destination?:string}
+type Destination = {id:string,label:string}
 const native = isTauri()
 const locked = ref(native)
 const busy = ref(false)
@@ -16,6 +17,22 @@ const exportDialog = ref<HTMLDialogElement>()
 const exporting = ref<{entry:Entry, remote:boolean}>()
 const exportStatus = ref('')
 const exportError = ref('')
+const destinations = ref<Destination[]>([])
+const copyDestination = ref('')
+const destinationFilter = ref('')
+const destinationLabels = computed(()=>new Map(destinations.value.map(d=>[d.id,d.label])))
+const canCopy = computed(()=>!!copyDestination.value && destinationLabels.value.has(copyDestination.value))
+const available = (e:Entry)=>!!e.destination && destinationLabels.value.has(e.destination)
+const missing = computed(()=>entries.value.some(e=>e.copied && !available(e)))
+async function loadDestinations(){
+  try{
+    destinations.value=await invoke<Destination[]>('s3_destinations')
+  }catch{
+    destinations.value=[]
+    error.value='Destinations S3 indisponibles. Vérifiez la configuration puis actualisez.'
+  }
+  destinationFilter.value=''
+}
 const copyDialog = ref<HTMLDialogElement>()
 const pending = ref<Entry>()
 const query = ref('')
@@ -43,6 +60,8 @@ const path = computed(()=>{
 const title = computed(()=>remote.value?'S3':recent.value?'Récents':path.value.at(-1)?.name || 'Mes fichiers')
 const visible = computed(()=>entries.value.filter(e=>
   (remote.value ? e.copied && !e.folder : recent.value ? !e.folder : e.parent===parent.value) &&
+  (!remote.value || !destinationFilter.value || (destinationFilter.value==='missing'
+    ? !available(e) : destinationFilter.value==='id:'+e.destination)) &&
   e.name.toLowerCase().includes(query.value.trim().toLowerCase()) &&
   (filter.value==='Tous' || (filter.value==='Dossiers' && e.folder) ||
   (filter.value==='Fichiers' && !e.folder) || (filter.value==='Vidéos' && video(e)))
@@ -50,10 +69,11 @@ const visible = computed(()=>entries.value.filter(e=>
   (reverse.value?-1:1)*a.name.localeCompare(b.name,'fr',{numeric:true})))
 const bytes=(n:number)=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1}).format(n<1024?n:n<1048576?n/1024:n/1048576)+(n<1024?' o':n<1048576?' Kio':' Mio')
 const total=computed(()=>bytes(entries.value.reduce((sum,e)=>sum+(e.folder?0:e.size),0)))
-const searching=computed(()=>query.value.trim() || filter.value!=='Tous')
+const searching=computed(()=>query.value.trim() || filter.value!=='Tous' || destinationFilter.value)
 function navigate(id='',latest=false,s3=false){
   if(busy.value) return
   parent.value=id
+  destinationFilter.value=''
   remote.value=s3
   recent.value=latest
   query.value=''
@@ -72,6 +92,9 @@ async function run(command:'unlock'|'lock'|'list'|'mkdir'|'import_file'){
       await playbackQueue
       await invoke('lock')
       entries.value=[]
+      destinations.value=[]
+      copyDestination.value=destinationFilter.value=''
+      pending.value=exporting.value=undefined
       parent.value=query.value=name.value=''
       remote.value=false
       recent.value=false
@@ -82,6 +105,7 @@ async function run(command:'unlock'|'lock'|'list'|'mkdir'|'import_file'){
         command==='import_file'?{parent:parent.value}:undefined
       entries.value=await invoke<Entry[]>(command,payload)
       locked.value=false
+      if(command==='unlock'||command==='list') await loadDestinations()
       if(command==='mkdir') modal.value?.close()
       if(command==='mkdir'||command==='import_file'){
         query.value=''
@@ -95,7 +119,7 @@ async function run(command:'unlock'|'lock'|'list'|'mkdir'|'import_file'){
   }finally{busy.value=false}
 }
 function confirmExport(entry:Entry){
-  if(!native || busy.value || locked.value || entry.folder || (remote.value && !entry.copied)) return
+  if(!native || busy.value || locked.value || entry.folder || (remote.value && (!entry.copied || !available(entry)))) return
   exporting.value={entry,remote:remote.value}
   exportStatus.value=exportError.value=error.value=''
   exportDialog.value?.showModal()
@@ -117,18 +141,19 @@ async function exportFile(){
 }
 function confirmCopy(entry:Entry){
   if(!native || remote.value || locked.value || busy.value || entry.copied || entry.folder) return
+  copyDestination.value=destinations.value.length===1 ? destinations.value[0].id : ''
   pending.value=entry
   error.value=''
   exportStatus.value=''
   copyDialog.value?.showModal()
 }
 async function copy(){
-  if(!native || busy.value || locked.value || remote.value || !pending.value || !copyDialog.value?.open) return
+  if(!native || busy.value || locked.value || remote.value || !pending.value || !canCopy.value || !copyDialog.value?.open) return
   busy.value=true
   error.value=''
   exportStatus.value=''
   try{
-    entries.value=await invoke<Entry[]>('copy_s3',{id:pending.value.id})
+    entries.value=await invoke<Entry[]>('copy_s3',{id:pending.value.id,destination:copyDestination.value})
     copyDialog.value.close()
   }catch{
     error.value='Copie S3 non confirmée. Vérifiez la connexion et les autorisations.'
@@ -174,6 +199,7 @@ function closePlayer(){
 onBeforeUnmount(releaseMedia)
 
 async function open(e:Entry){
+  if(remote.value && !available(e)) return
   if(e.folder) return navigate(e.id)
   const request={id:e.id,remote:remote.value}
   const ticket=++generation
@@ -252,6 +278,11 @@ function playbackFailed(event:Event){
     <template v-for="e in path.slice(0,-1)" :key="e.id"><ChevronRight/><button @click="navigate(e.id)">{{ e.name }}</button></template>
   </div>
   <div class="heading"><h1>{{ title }}</h1>
+    <select v-if="remote && native && !locked" id="destination-filter" v-model="destinationFilter" aria-label="Filtrer par destination" :disabled="busy">
+      <option value="">Toutes les destinations</option>
+      <option v-for="d in destinations" :key="d.id" :value="'id:'+d.id">{{ d.label }}</option>
+      <option v-if="missing" value="missing">Destinations indisponibles</option>
+    </select>
     <template v-if="!recent && !remote">
       <button class="outline" :disabled="locked||busy" @click="openFolder"><FolderPlus/>Nouveau dossier</button>
       <button class="primary" :disabled="locked||busy||!native" @click="run('import_file')"><Upload/>Importer</button>
@@ -278,16 +309,17 @@ function playbackFailed(event:Event){
   </div>
   <div v-else class="list">
     <div class="row" v-for="e in visible" :key="e.id">
-    <button @click="open(e)">
+    <button :disabled="remote && !available(e)" @click="open(e)">
       <Folder v-if="e.folder"/><FileVideo v-else-if="video(e)"/><File v-else/>
       <span>{{ e.name }}</span><small>{{ new Date(e.modified*1000).toLocaleDateString('fr-FR') }}</small>
       <small>{{ e.folder?'Dossier':bytes(e.size) }}</small><Play v-if="video(e)"/><ChevronRight v-else-if="e.folder"/><Info v-else/>
     </button>
+    <small v-if="remote" class="destination" :class="{missing:!available(e)}">{{ destinationLabels.get(e.destination ?? '') || 'Destination indisponible' }}</small>
     <template v-if="!remote && !e.folder">
       <small v-if="e.copied" class="copied"><Cloud/>Copié sur S3</small>
       <button v-else-if="native" class="soft copy" aria-label="Copier vers S3" @click="confirmCopy(e)"><CloudUpload/>Copier vers S3</button>
     </template>
-    <button v-if="native && !e.folder" class="outline export" aria-label="Exporter" @click="confirmExport(e)"><Download/>Exporter</button>
+    <button v-if="native && !e.folder" class="outline export" :disabled="remote && !available(e)" aria-label="Exporter" @click="confirmExport(e)"><Download/>Exporter</button>
     </div>
   </div>
 </section>
@@ -305,16 +337,23 @@ function playbackFailed(event:Event){
     </div>
   </form>
 </dialog>
-<dialog ref="copyDialog" aria-labelledby="copy-title" @cancel="busy && $event.preventDefault()" @close="pending=undefined;error=''">
+<dialog ref="copyDialog" aria-labelledby="copy-title" @cancel="busy && $event.preventDefault()" @close="pending=undefined;copyDestination='';error=''">
   <form @submit.prevent="copy">
     <h3 id="copy-title">Copier vers S3</h3>
     <strong v-if="pending">{{ pending.name }} · {{ bytes(pending.size) }}</strong>
-    <p>Une copie chiffrée sera envoyée au stockage S3 configuré sur cet ordinateur. Le fichier local sera conservé. Le transfert et le stockage peuvent être facturés.</p>
+    <label for="copy-destination">Destination S3
+      <select id="copy-destination" v-model="copyDestination" required :disabled="busy || !destinations.length">
+        <option value="" disabled>Choisir une destination</option>
+        <option v-for="d in destinations" :key="d.id" :value="d.id">{{ d.label }}</option>
+      </select>
+    </label>
+    <p v-if="!destinations.length" role="alert">Aucune destination disponible. Vérifiez la configuration S3 puis actualisez.</p>
+    <p v-else>Une copie chiffrée sera envoyée à la destination sélectionnée. Le fichier local sera conservé. Le transfert et le stockage peuvent être facturés.</p>
     <p v-if="busy" role="status">Envoi en cours…</p>
     <div v-if="error" role="alert">{{ error }}</div>
     <div class="actions">
       <button type="button" class="outline" autofocus :disabled="busy" @click="copyDialog?.close()">Annuler</button>
-      <button class="primary" :disabled="busy || !native || !pending">Confirmer la copie</button>
+      <button class="primary" :disabled="busy || !native || !pending || !canCopy">Confirmer la copie</button>
     </div>
   </form>
 </dialog>
