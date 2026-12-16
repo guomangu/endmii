@@ -27,6 +27,7 @@ fn main() -> Result<()> {
     file.rewind()?;
     let source = Verified::new(file, manifest);
     let counter = source.counter();
+    let loads = source.load_counter();
     let mut reader = guuu::open_age(source, &identity)?;
     let mut times = Vec::with_capacity(100);
     let mut state = 42u64;
@@ -58,9 +59,10 @@ fn main() -> Result<()> {
     }
     times.sort_unstable();
     println!(
-        "T10 local OK | 100 plages | corpus {len} octets | clair vérifié {total} octets | chiffré lu {} octets | p95 {} µs",
+        "T10 local OK | 100 plages | corpus {len} octets | clair vérifié {total} octets | chiffré lu {} octets | p95 {} µs | chargements réussis {}",
         counter.load(Ordering::Relaxed),
-        times[94].as_micros()
+        times[94].as_micros(),
+        loads.load(Ordering::Relaxed)
     );
     Ok(())
 }
