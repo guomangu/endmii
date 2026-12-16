@@ -24,3 +24,17 @@ Les [commandes de validation](README.md) distinguent trois niveaux. **Isolé** s
 | Lecteurs · ouvrir, fermer, lecture, pause, position, page précédente et suivante, pistes, volume et sourdine | Revue | Tests unitaires de sélection et extraction séparés. Vérifier le son réel, les sauts et les jonctions de fenêtres sur média long |
 
 Le parcours force une coupure, sans attendre dix minutes ou trois heures. Les largeurs Chromium ne constituent pas une qualification tactile sur appareil physique. Les essais réels du fournisseur et de la diffusion sont documentés séparément dans [DECISION.md](../../DECISION.md).
+
+## Essais complémentaires du 16 décembre 2026
+
+Ces contrôles s’ajoutent aux niveaux de la matrice. Ils utilisent des profils jetables et des fichiers synthétiques sur le vrai stockage de développement. Aucun secret n’est nécessaire aux tests de CI.
+
+| Surface | Parcours constaté |
+|---|---|
+| Web complet, Chromium | Dossier, réglages sombres, connexion par fichier GTK, sélection de la nouvelle destination, import de quatre fichiers, tri inversé, recherche, filtres dossiers, fichiers, vidéos et codec VP8. Ouverture des métadonnées et du dialogue de diffusion. |
+| Lecteur web | WebM sur S3, position à cinq secondes, sélection des pistes françaises et anglaises, mesure de 880 Hz sur la seconde piste, SRT externe, désactivation et reprise. Annulation de l’export puis export comparé octet par octet. Déconnexion et révocation. |
+| Compagnon | Avec six chiffrés locaux indisponibles, contrôle du dossier vide dans le bureau, analyse FFprobe sur S3, contrôles des thèmes et filtres du compagnon, tags WAV, lecture audio et vidéo, saut, image, PDF et affichage mobile. Inventaire S3 initial rétabli, aucun multipart en attente. |
+| Bureau optimisé | MP4 synthétique de 30 s porté à 257 Mio par ajout de remplissage MP4 pour forcer le traitement par fenêtres. Répliques française et anglaise déjà commencées récupérées à cinq secondes. Piste 2, sourdine, réactivation, volume à 37 % puis lecture au clic, position passée de 5 à 7,1 s. Ce test ne mesure pas la dérive sur un film entier. |
+| DLNA | Rygel Playbin isolé, piloté depuis le navigateur et depuis le bureau. Commandes et limites détaillées dans [DECISION.md](../../DECISION.md). |
+
+Absence de validation exhaustive sur les téléviseurs physiques, la saisie manuelle de véritables secrets, les pannes de chaque fournisseur, le partage depuis chaque client et les téléphones physiques. Les essais ne remplacent pas un audit de sécurité.

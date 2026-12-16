@@ -17,3 +17,9 @@ La reproductibilité concerne l’emballage à versions des outils, ressources, 
 - `build.sh` prépare les cinq fichiers communs. L’archive Linux se décompresse sans installation. Elle dépend des bibliothèques système et des programmes indiqués dans [USAGE.md](USAGE.md).
 - `rpm.sh` et `deb.sh` ciblent Fedora 44 x86_64 et Debian 13 amd64. Les deux installent la CLI, le bureau, [le lanceur](guuu.desktop), son icône et la notice. La diffusion dépend d’un environnement Python optionnel. Le RPM signale une licence indéterminée et le DEB utilise une adresse de maintenance réservée en .invalid. Aucune autorisation de diffusion publique n’est présumée.
 - `web.sh` assemble deux racines séparées, `ui/` et `companion/`. Elles nécessitent les serveurs locaux authentifiés du bureau. Le [site statique de téléchargement](../web/README.md) et son mécanisme de signature suivent une procédure distincte.
+
+## Installation contrôlée le 16 décembre 2026
+
+Paquets locaux de test x86_64 construits avec [rpmbuild 6.0.2](https://rpm.org/docs/6.0.x/man/rpmbuild.1) et [dpkg-deb 1.23.11](https://manpages.debian.org/trixie/dpkg/dpkg-deb.1.en.html). Installation par RPM sur Fedora 44 et dpkg sur Debian 13 dans deux conteneurs distincts. Aucune bibliothèque directe manquante. Les deux binaires installés ont les mêmes empreintes que les exécutables optimisés. CLI validée sur 100 plages synthétiques par système. Lancement graphique comme utilisateur ordinaire sous Xvfb avec D-Bus et GNOME Keyring, déverrouillage, réglages, activation du thème sombre et création de dossier confirmée dans la liste et la barre latérale sur les deux distributions.
+
+Sous Debian minimal, installer aussi `at-spi2-core` pour activer le bus d’accessibilité GTK. L’ajout de ce paquet a supprimé l’avertissement de service indisponible. Les lecteurs d’écran n’ont pas été qualifiés. Les autres parcours sont détaillés dans la [matrice des actions](../tests/browser/ACTIONS.md).
