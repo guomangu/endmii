@@ -5,9 +5,15 @@ const local=!desktop && location.protocol==='http:' && location.hostname==='127.
   !!location.port && location.pathname==='/' && !location.search
 let bearer=local && /^#[a-f0-9]{64}$/.test(location.hash) ? location.hash.slice(1) : ''
 if(local && location.hash) history.replaceState(null,'','/')
+if(!desktop && location.href==='https://guuu.fr/'){
+  const handoff=new CustomEvent<{take?:()=>string}>('guuu-client-ready',{detail:{}})
+  window.dispatchEvent(handoff)
+  const value=handoff.detail.take?.()
+  if(value && /^[a-f0-9]{64}$/.test(value)) bearer=value
+}
 export const web=!!bearer
 export const connected=desktop || web
-const restricted=new Set(['unlock','lock','start_web','stop_web','start_companion','stop_companion','companion_active','web_active'])
+const restricted=new Set(['unlock','lock','start_web','start_remote','stop_web','start_companion','stop_companion','companion_active','web_active'])
 const session=new AbortController()
 let cleanup=()=>{}
 let timer:number|undefined
@@ -30,7 +36,7 @@ function purge(){
   const message=document.createElement('main')
   message.className='empty'
   message.setAttribute('role','status')
-  message.textContent='Session web terminée. Pour accéder au coffre, créez un nouveau lien dans GUUU sur cet ordinateur.'
+  message.textContent='Session web terminée. Pour accéder au coffre, créez un nouveau lien dans GUUU sur le poste déverrouillé.'
   document.body.replaceChildren(message)
 }
 

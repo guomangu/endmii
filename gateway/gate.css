@@ -1,0 +1,13 @@
+body{margin:0;background:radial-gradient(ellipse at 75% 0,#e6defe,transparent 58%),#f7f7fc;color:#222238;font:16px/1.6 system-ui,sans-serif}
+.gate{width:min(92%,35rem);margin:auto;padding:clamp(2rem,10vh,8rem) 0}
+.gate header{display:flex;align-items:center;gap:.65rem;font-size:1.55rem;font-weight:850;letter-spacing:-.05em}
+.gate header span{display:grid;place-items:center;width:2.5rem;height:2.5rem;color:white;background:#6141cf;border-radius:.85rem}
+.gate section{margin:2rem 0 1.4rem;background:white;border:1px solid #e6e3f4;box-shadow:0 18px 50px #4122860d;border-radius:1.6rem;padding:clamp(1.25rem,5vw,2.5rem)}
+.gate .badge{margin:0;color:#6240ce;font-weight:750;letter-spacing:.1em;text-transform:uppercase;font-size:.78rem}
+.gate h1{font-size:clamp(1.8rem,6vw,2.6rem);line-height:1.1;letter-spacing:-.045em;margin:.55rem 0}
+.gate ol{padding:1.3rem 0 0 1.55rem;border-top:1px solid #e6e3f4;margin:1.5rem 0 0}
+.gate li{padding-left:.5rem}
+.gate li+li{margin-top:1rem}
+.gate li::marker{font-weight:bold;color:#6141cf}
+.gate footer,.gate #status{color:#585770}
+.gate footer{padding:0 1rem;font-size:.9rem}
