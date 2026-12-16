@@ -1,8 +1,10 @@
+import { checkStatic } from './static.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
 const browser = await chromium.launch();
 try {
+  await checkStatic(browser);
   for (const [width, height] of [[1440, 900], [390, 844]]) {
     const page = await browser.newPage({ viewport: { width, height }, locale: 'fr-FR' });
     page.setDefaultTimeout(5000);
@@ -10,6 +12,7 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     const button = name => page.getByRole('button', { name, exact: true });
     const checkEmptyActions = async (local) => {
+      assert.equal(await page.locator('#companion-start').count(), 0);
       const importer = button('Importer');
       assert.equal(await importer.count(), local ? 1 : 0);
       if (local) assert.ok(await importer.isDisabled());
