@@ -575,12 +575,31 @@ impl Drive {
             .iter()
             .position(|e| e.id == id && !e.folder)
             .context("Fichier absent")?;
-        let old = self.entries[index].metadata.insert(provider.into(), data);
+        let metadata = &mut self.entries[index].metadata;
+        let mut key = provider.to_owned();
+        if provider != "FFprobe" {
+            let prefix = format!("{provider} · ");
+            if metadata.iter().any(|(name, item)| {
+                (name == provider
+                    || name
+                        .strip_prefix(&prefix)
+                        .is_some_and(|suffix| suffix.parse::<usize>().is_ok()))
+                    && item == &data
+            }) {
+                return Ok(());
+            }
+            let mut n = 2;
+            while metadata.contains_key(&key) {
+                key = format!("{prefix}{n}");
+                n += 1;
+            }
+        }
+        let old = metadata.insert(key.clone(), data);
         if let Err(err) = self.save() {
             if let Some(value) = old {
-                self.entries[index].metadata.insert(provider.into(), value);
+                self.entries[index].metadata.insert(key, value);
             } else {
-                self.entries[index].metadata.remove(provider);
+                self.entries[index].metadata.remove(&key);
             }
             return Err(err);
         }
@@ -818,10 +837,19 @@ mod tests {
         let id = drive.entries[0].id.clone();
         let value = serde_json::json!({"artist":"Synthétique"});
         drive.attach_metadata(&id, "Test", value.clone())?;
+        let second = serde_json::json!({"artist":"Autre"});
+        drive.attach_metadata(&id, "Test", second.clone())?;
+        drive.attach_metadata(&id, "Test", second.clone())?;
+        drive.attach_metadata(&id, "Test", value.clone())?;
+        drive.attach_metadata(&id, "FFprobe", value.clone())?;
+        drive.attach_metadata(&id, "FFprobe", second.clone())?;
         let device = Device::decode(&drive.device.encode())?;
         drop(drive);
         let reopened = Drive::read_index(&root, File::open(&root)?, device)?;
         assert_eq!(reopened.entries[0].metadata["Test"], value);
+        assert_eq!(reopened.entries[0].metadata["Test · 2"], second);
+        assert_eq!(reopened.entries[0].metadata["FFprobe"], second);
+        assert_eq!(reopened.entries[0].metadata.len(), 3);
         assert_eq!(
             serde_json::to_value(reopened.views())?[0]["metadata"]["Test"],
             value
