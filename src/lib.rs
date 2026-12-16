@@ -76,5 +76,6 @@ pub mod vault;
 pub mod publication;
 pub mod store;
 
+pub mod exchange;
 pub mod proposal;
 pub mod sharing;

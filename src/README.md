@@ -93,3 +93,11 @@ Les requêtes sont signées avec `rusty-s3`, option `xml` activée. La finalisat
 La CLI et `backup` tentent d’abandonner leur propre multipart en erreur. Pour une reprise après fermeture, appeler `backup_resumable` avec un chiffré stable et un callback qui inscrit durablement le `Checkpoint` dans un index chiffré authentifié à la création puis après chaque partie. Conserver ce point jusqu’à l’enregistrement du reçu. Le SHA-256 de la longueur et des empreintes ordonnées lie la reprise au chiffré complet. Une nouvelle lecture valide ce lien avant tout saut. Les parties restantes sont vérifiées avant envoi.
 
 Si tous les ETags sont enregistrés, une reprise recherche le résultat avec HEAD et contrôle toutes ses pages avant de le reconnaître. En cas d’absence, seule la finalisation conditionnelle est retentée. Un transfert expiré nécessite une vérification manuelle et une nouvelle opération distincte. Un échec avant le premier enregistrement peut laisser un transfert orphelin. Aucun objet final n’est supprimé. Vérifier sans réseau avec `cargo test --locked persisted_resume`.
+
+## Échange manuel entre appareils
+
+`exchange.rs` utilise une carte publique et une invitation COSE signée. Comparer les empreintes des appareils par un canal indépendant avant d’inviter ou de rejoindre. `inspect` lit l’empreinte déclarée, sans établir la confiance. Le rôle, les deux appareils, la destination opaque, l’espace et l’ancre sont liés par signature. Les codes CBOR hexadécimaux sont limités à 16 384 caractères. Aucun droit physique S3 n’est accordé par ce protocole.
+
+Conserver `Space` dans un index local authentifié et enregistrer son nouvel état après chaque opération. Seul `View` convient à l’interface. La synchronisation contrôle le SHA-256 du head épinglé, la séquence et l’époque sur la chaîne signée. Restaurer un ancien index réduit la protection contre le rejeu. Les dépôts texte UTF-8 de 64 Kio au maximum exigent une acceptation sur la même révision. Une révocation ne retire pas les copies existantes.
+
+Vérifier sur SQLite avec `cargo test --locked three_devices_and_persisted_anchor`.
