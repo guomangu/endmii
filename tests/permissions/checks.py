@@ -65,6 +65,7 @@ def _attempt(client, bucket, prefix, row, prepare, record):
             response = client.delete_object(Bucket=bucket, Key=key)
         else:
             condition = {} if operation == "overwrite" else {"IfNoneMatch": "*"}
+            record(zone, path, body, pending=True)
             response = client.put_object(Bucket=bucket, Key=key, Body=body, **condition)
     except Exception as error:
         failure = getattr(error, "response", {})
