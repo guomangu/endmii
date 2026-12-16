@@ -183,6 +183,7 @@ class Session {
     this.#id=id; this.label=username; this.recovery=recovery
     this.#prefix=prefix; this.#key=key; this.#store=store; this.#controller=controller
   }
+  get signal() { return this.#controller.signal }
   get locked() { return this.#controller.signal.aborted }
   get revision() { return this.#events.size }
   get entries() { return projection([...this.#events.values()]) }
@@ -441,6 +442,161 @@ class Session {
       throw new VaultError('Vérification du mot de passe impossible.')
     }
     throw new VaultError('Choisissez un mot de passe différent de celui du compte.')
+  }
+
+  async #vaultPlan(data,archiveId,seed) {
+    // Une graine privée par destination. Séparer les identifiants publics des clés.
+    const raw=encode(seed)
+    let key
+    try {
+      key=await crypto.subtle.importKey('raw',raw,{name:'HMAC',hash:'SHA-256'},false,['sign'])
+    } finally { raw.fill(0) }
+    const derive=async(kind,index)=>{
+      this.#active()
+      const context=encode(['restore-v1',this.id,archiveId,kind,index])
+      const bytes=new Uint8Array(await crypto.subtle.sign('HMAC',key,context))
+      try { return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('') }
+      finally { bytes.fill(0) }
+    }
+    const plan=[], sources=new Map(), mapping=new Map([['','']])
+    const history=new Map(data.history.map(h=>[h.id,h.at]))
+    const add=async fields=>{
+      check(plan.length<MAX_EVENTS,'Sauvegarde trop volumineuse pour le journal.')
+      const clock=plan.length+1
+      const event={v:1,id:await derive('event',clock),clock,...fields}
+      validate(event)
+      check(encode(event).length+29<=16384)
+      plan.push(event)
+      return event.id
+    }
+    for (const item of data.entries) {
+      const {id,name,size,type,folder,modified,tags,favorite,resume,media}=item
+      check(!mapping.has(id) && mapping.has(item.parent))
+      const target=await add({op:'add',parent:mapping.get(item.parent),name,size,type,folder,
+        modified,media,secret:folder?'':await derive('file',id)})
+      mapping.set(id,target)
+      if (!folder) sources.set(target,id)
+      if (tags.length) await add({op:'tags',target,value:tags})
+      if (favorite) await add({op:'favorite',target,value:true})
+      if (resume || history.has(id)) await add({op:'resume',target,value:resume,at:history.get(id)})
+    }
+    for (const [key,value] of Object.entries(data.preferences)) {
+      if (value) await add({op:'preference',key,value})
+    }
+    for (const {name,ids} of data.playlists) {
+      for (const id of ids) await add({op:'playlist',name,target:mapping.get(id),value:true})
+    }
+    for (const {id,...fields} of data.profiles) {
+      const value=profile(fields)
+      check(await accountId(value)===id)
+      if (id!==this.id) await add({op:'profile',target:id,value})
+    }
+    projection(plan)
+    check(plan.length>0,'La sauvegarde est vide.')
+    return {plan,sources}
+  }
+
+  async #restoreBlocks(event,stream,committed,resuming,progress) {
+    const key=await fileKey(event.secret)
+    const base='data/'+event.id+'/'
+    this.#active()
+    const previous=new Set(resuming ? await this.#store.list(base) : [])
+    const count=Math.ceil(event.size/PART)
+    check(previous.size<=count)
+    for (let i=0;i<previous.size;i++) check(previous.has(base+i))
+    if (committed) check(previous.size===count,'Fichier déjà restauré incomplet.')
+    let offset=0
+    for await (const plain of stream) {
+      this.#active()
+      check(plain instanceof Uint8Array && offset<event.size &&
+        plain.length===Math.min(PART,event.size-offset),'Bloc de sauvegarde invalide.')
+      const path=base+(offset/PART)
+      const context=this.#prefix+path
+      if (previous.has(path)) {
+        const bytes=await this.#store.get(path,plain.length+29)
+        check(bytes?.length===plain.length+29)
+        const opened=await unseal(key,bytes,context)
+        try {
+          check(opened.every((b,i)=>b===plain[i]),'Données différentes sur la cible.')
+        } finally { opened.fill(0) }
+      } else {
+        const bytes=await seal(key,plain,context)
+        this.#active()
+        await this.#store.put(path,bytes)
+      }
+      this.#active()
+      offset+=plain.length
+      progress(Math.floor(100*offset/event.size))
+    }
+    check(offset===event.size,'Fichier de sauvegarde incomplet.')
+  }
+
+  restoreVault({manifest,chunks},archiveId,report=()=>{}) {
+    return this.#serial(async()=>{
+      try {
+        const {validateVault}=await import('./vault-manifest.js')
+        const data=structuredClone(manifest)
+        check(validId(archiveId) && await sha256(encode(data))===archiveId &&
+          typeof chunks==='function' && typeof report==='function')
+        await validateVault(data)
+        await this.#checkEnvelope()
+        const marker='restore.claim', context=this.#prefix+marker
+        const resuming=(await this.#store.list(marker)).includes(marker)
+        this.#active()
+        const conflict='Ce compte contient déjà des données ou une autre restauration.'
+        let seed
+        if (resuming) {
+          const bytes=await this.#store.get(marker,1024)
+          this.#active()
+          const claim=decode(await unseal(this.#key,bytes,context))
+          check(claim?.v===1 && claim.archiveId===archiveId && validId(claim.seed),conflict)
+          seed=claim.seed
+        } else {
+          check(this.revision===0 && !(await this.#store.list('journal/')).length,conflict)
+          seed=randomId()
+        }
+        const {plan,sources}=await this.#vaultPlan(data,archiveId,seed)
+        this.#active()
+        if (!resuming) {
+          const bytes=await seal(this.#key,encode({v:1,archiveId,seed}),context)
+          this.#active()
+          await this.#store.put(marker,bytes)
+        }
+        const verify=async()=>{
+          this.#active()
+          const snapshot=await this.#snapshot(true)
+          const {next,hashes}=snapshot
+          check(next.size<=plan.length,conflict)
+          for (const [id,hash] of this.#hashes) check(hashes.get(id)===hash,conflict)
+          for (let i=0;i<next.size;i++) {
+            const event=plan[i]
+            check(JSON.stringify(next.get(event.id))===JSON.stringify(event),conflict)
+          }
+          this.#commit(snapshot)
+        }
+        await verify()
+        const done=this.revision
+        check(resuming || !done,conflict)
+        for (const event of plan) {
+          this.#active()
+          const committed=event.clock<=done
+          const message=(committed?'Contrôle ':'Restauration ')+event.clock+' / '+plan.length
+          report(message)
+          if (sources.has(event.id)) {
+            await this.#restoreBlocks(event,chunks(sources.get(event.id)),committed,resuming,
+              percent=>report(message+' · '+percent+' %'))
+          }
+          if (!committed) await this.#append(event)
+        }
+        await this.#checkEnvelope()
+        await verify()
+        check(this.revision===plan.length,conflict)
+      } catch (error) {
+        this.#active()
+        if (error instanceof VaultError) throw error
+        throw new VaultError('Restauration interrompue. Vérifiez le compte et reprenez avec la même archive.')
+      }
+    })
   }
 
   restoreArchive({manifest,files},report=()=>{}) {
