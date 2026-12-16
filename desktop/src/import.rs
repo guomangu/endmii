@@ -4,6 +4,11 @@ use rustix::fs::{Mode, OFlags, openat};
 use std::os::{fd::AsRawFd, unix::fs::MetadataExt};
 use std::path::Component;
 
+const MAX_VISITS: usize = 10_000;
+const MAX_PENDING: usize = 1_024;
+const MAX_DEPTH: usize = 64;
+const MAX_PATH: usize = 4_095;
+
 #[derive(Serialize, Default)]
 pub struct ImportReport {
     pub entries: Vec<EntryView>,
@@ -88,6 +93,16 @@ impl Drive {
         paths: &[PathBuf],
         destination: Option<&str>,
     ) -> Result<ImportReport> {
+        self.import_limited(parent, paths, destination, MAX_VISITS)
+    }
+
+    fn import_limited(
+        &mut self,
+        parent: &str,
+        paths: &[PathBuf],
+        destination: Option<&str>,
+        mut remaining: usize,
+    ) -> Result<ImportReport> {
         ensure!(
             parent.is_empty() || self.entries.iter().any(|e| e.id == parent && e.folder),
             "Dossier absent"
@@ -97,13 +112,26 @@ impl Drive {
             cancelled: paths.is_empty(),
             ..Default::default()
         };
-        let mut stack: Vec<_> = paths
-            .iter()
-            .rev()
-            .map(|p| (parent.to_owned(), p.clone()))
-            .collect();
         let profile = self._lock.metadata()?;
-        while let Some((parent, path)) = stack.pop() {
+        ensure!(profile.is_dir(), "Verrou de profil invalide");
+        let mut roots = paths.iter();
+        let mut stack: Vec<(String, PathBuf, usize)> = Vec::new();
+        loop {
+            let (parent, path, depth) = if let Some(entry) = stack.pop() {
+                entry
+            } else {
+                if remaining == 0 {
+                    report.failed += roots.len();
+                    break;
+                }
+                let Some(path) = roots.next() else { break };
+                remaining -= 1;
+                if path.as_os_str().len() > MAX_PATH {
+                    report.failed += 1;
+                    continue;
+                }
+                (parent.to_owned(), path.clone(), 1)
+            };
             let result = (|| -> Result<()> {
                 let original = path
                     .file_name()
@@ -114,17 +142,33 @@ impl Drive {
                 let folder = node.metadata()?.is_dir();
                 let name = available(&self.entries, &parent, original, folder)?;
                 if folder {
-                    let children = fs::read_dir(pinned)?;
+                    // Un dossier non parcouru compte pour un refus, sans estimer
+                    // le nombre de descendants. Ne pas sonder au-delà du budget.
+                    ensure!(depth < MAX_DEPTH && remaining > 0, "Parcours limité");
+                    let mut children = fs::read_dir(pinned)?;
                     self.mkdir(&parent, &name)?;
                     report.folders += 1;
                     let id = &self.entries.last().context("Dossier absent")?.id;
-                    for child in children {
+                    loop {
+                        if remaining == 0 || stack.len() == MAX_PENDING {
+                            report.failed += 1;
+                            break;
+                        }
+                        let Some(child) = children.next() else { break };
+                        remaining -= 1;
                         match child {
                             // Les entrées cachées nécessitent une sélection explicite.
                             Ok(item) if item.file_name().as_encoded_bytes().starts_with(b".") => {
                                 report.failed += 1
                             }
-                            Ok(item) => stack.push((id.clone(), path.join(item.file_name()))),
+                            Ok(item) => {
+                                let child = path.join(item.file_name());
+                                if child.as_os_str().len() > MAX_PATH {
+                                    report.failed += 1;
+                                } else {
+                                    stack.push((id.clone(), child, depth + 1));
+                                }
+                            }
                             Err(_) => report.failed += 1,
                         }
                     }
@@ -229,6 +273,32 @@ mod tests {
             loaded.entries.last().unwrap().pending.as_ref(),
             Some(&target)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn hidden_entries_exhaust_budget_before_descent() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().join("drive");
+        fs::create_dir(&root)?;
+        let mut drive = Drive {
+            root: root.clone(),
+            _lock: File::open(&root)?,
+            device: Device::generate()?,
+            entries: vec![],
+            receipts: BTreeMap::new(),
+        };
+        let tree = dir.path().join("folder");
+        fs::create_dir(&tree)?;
+        fs::write(tree.join(".first"), b"1")?;
+        fs::write(tree.join(".second"), b"2")?;
+        let extra = dir.path().join("extra");
+        fs::write(&extra, b"x")?;
+        let r = drive.import_limited("", &[tree, extra], None, 2)?;
+        // Un caché, le dossier interrompu et la racine non examinée.
+        assert_eq!((r.files, r.folders, r.failed), (0, 1, 3));
+        let long = PathBuf::from("a".repeat(MAX_PATH + 1));
+        assert_eq!(drive.import_batch("", &[long], None)?.failed, 1);
         Ok(())
     }
 }
