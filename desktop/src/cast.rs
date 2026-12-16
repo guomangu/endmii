@@ -200,7 +200,8 @@ pub async fn cast_start(
         let address = receiver.address;
         cast.stop()?;
         let started = Instant::now();
-        let (bridge, url, mime) = Bridge::cast(session, &id, page, address)?;
+        let (bridge, url, mime) =
+            Bridge::cast(session, &id, page, address, target["protocol"] == "Cast")?;
         send(json!({"action":"start","device":target,"url":url,"mime":mime}))?;
         cast.playing = Some(Stream {
             bridge,

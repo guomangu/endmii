@@ -40,6 +40,7 @@ struct Stream {
     path: String,
     stopped: AtomicBool,
     receiver: Option<Ipv4Addr>,
+    google_cast: bool,
     expires: Option<Instant>,
 }
 
@@ -192,7 +193,7 @@ impl Bridge {
     }
 
     fn listen(source: Source, mime: &'static str, total: u64) -> io::Result<(Self, String)> {
-        Self::bind(source, mime, total, Ipv4Addr::LOCALHOST, None)
+        Self::bind(source, mime, total, Ipv4Addr::LOCALHOST, None, false)
     }
 
     pub fn cast(
@@ -200,6 +201,7 @@ impl Bridge {
         id: &str,
         page: u32,
         receiver: Ipv4Addr,
+        google_cast: bool,
     ) -> Reply<(Self, String, String)> {
         let local = route(receiver).map_err(|_| "Récepteur hors réseau privé")?;
         let guard = session.lock().map_err(|_| FAILURE)?;
@@ -255,8 +257,8 @@ impl Bridge {
             let size = bytes.len() as u64;
             (Source::Rendered(zeroize::Zeroizing::new(bytes)), mime, size)
         };
-        let (bridge, url) =
-            Self::bind(source, mime, size, local, Some(receiver)).map_err(|_| FAILURE)?;
+        let (bridge, url) = Self::bind(source, mime, size, local, Some(receiver), google_cast)
+            .map_err(|_| FAILURE)?;
         Ok((bridge, url, mime.into()))
     }
 
@@ -266,6 +268,7 @@ impl Bridge {
         total: u64,
         local: Ipv4Addr,
         receiver: Option<Ipv4Addr>,
+        google_cast: bool,
     ) -> io::Result<(Self, String)> {
         let listener = Arc::new(TcpListener::bind((local, 0))?);
         listener.set_nonblocking(true)?;
@@ -282,6 +285,7 @@ impl Bridge {
             path,
             stopped: AtomicBool::new(false),
             receiver,
+            google_cast,
             expires: receiver.map(|_| Instant::now() + Duration::from_secs(1800)),
         });
         let mut bridge = Self {
@@ -349,21 +353,29 @@ impl Stream {
         self.active()?;
         let cast_headers;
         let (headers, parsed) = if self.receiver.is_some() {
-            let parsed = protocol::headers(&raw[..n], &self.host, &format!("http://{}", self.host))
-                .and_then(|req| {
-                    if req.path != self.path {
-                        return Err(404);
-                    }
-                    req.select(self.total)
-                });
+            let origin = if self.google_cast {
+                "https://www.gstatic.com".to_owned()
+            } else {
+                format!("http://{}", self.host)
+            };
+            let parsed = protocol::headers(&raw[..n], &self.host, &origin).and_then(|req| {
+                if req.path != self.path {
+                    return Err(404);
+                }
+                req.select(self.total)
+            });
             let mode = if self.mime.starts_with("image/") {
                 "Interactive"
             } else {
                 "Streaming"
             };
-            cast_headers = format!(
-                "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nAccept-Ranges: bytes\r\ncontentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0\r\ntransferMode.dlna.org: {mode}\r\n"
-            );
+            cast_headers = if self.google_cast {
+                "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: https://www.gstatic.com\r\nAccess-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\r\n".to_owned()
+            } else {
+                format!(
+                    "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nAccept-Ranges: bytes\r\ncontentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0\r\ntransferMode.dlna.org: {mode}\r\n"
+                )
+            };
             (cast_headers.as_str(), parsed)
         } else {
             (
@@ -519,6 +531,7 @@ fn cast_loopback_range_and_origin() -> io::Result<()> {
         3,
         Ipv4Addr::LOCALHOST,
         Some(Ipv4Addr::LOCALHOST),
+        false,
     )?;
     let host = &bridge.video.host;
     let call = |method: &str, extra: &str| -> io::Result<String> {
