@@ -1,0 +1,151 @@
+//! Configuration explicite. Aucune expansion ni lecture de l'environnement du processus.
+use anyhow::{Result, anyhow, ensure};
+use std::io::Read;
+use std::path::Path;
+use zeroize::Zeroizing;
+
+pub struct Config {
+    pub bucket: String,
+    pub endpoint: String,
+    pub region: String,
+    pub access_key: String,
+    pub secret_key: String,
+}
+
+fn label(s: &str) -> bool {
+    (1..=63).contains(&s.len())
+        && !s.starts_with('-')
+        && !s.ends_with('-')
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+fn value(raw: &str) -> Result<&str> {
+    let s = raw.trim();
+    let v = if s.starts_with(['"', '\'']) {
+        let q = &s[..1];
+        s[1..]
+            .strip_suffix(q)
+            .ok_or_else(|| anyhow!("guillemets invalides"))?
+    } else {
+        s
+    };
+    ensure!(
+        !v.is_empty() && v.bytes().all(|b| b.is_ascii_graphic()) && !v.contains(['"', '\'']),
+        "champ S3 vide ou invalide"
+    );
+    Ok(v)
+}
+
+impl Config {
+    pub fn load(path: &Path) -> Result<Self> {
+        const MAX: u64 = 1024 * 1024;
+        let mut text = Zeroizing::new(String::with_capacity(MAX as usize + 1));
+        std::fs::File::open(path)
+            .and_then(|f| f.take(MAX + 1).read_to_string(&mut text))
+            .map_err(|_| anyhow!("configuration S3 illisible"))?;
+        ensure!(text.len() <= MAX as usize, "configuration trop grande");
+        Self::parse(&text)
+    }
+
+    fn parse(text: &str) -> Result<Self> {
+        let fields = [
+            "S3_BUCKET",
+            "S3_ENDPOINT",
+            "S3_REGION",
+            "S3_ACCESS_KEY",
+            "S3_SECRET_KEY",
+        ];
+        let mut values = [None; 5];
+        for line in text.lines() {
+            let line = line.trim();
+            let line = line.strip_prefix("export ").unwrap_or(line);
+            let Some((key, raw)) = line.split_once('=') else {
+                continue;
+            };
+            let Some(i) = fields.iter().position(|&k| k == key.trim()) else {
+                continue;
+            };
+            ensure!(values[i].is_none(), "champ S3 dupliqué");
+            values[i] = Some(value(raw)?);
+        }
+        let [
+            Some(bucket),
+            Some(endpoint),
+            Some(region),
+            Some(access_key),
+            Some(secret_key),
+        ] = values
+        else {
+            anyhow::bail!("configuration S3 incomplète")
+        };
+        let host = endpoint;
+        ensure!(
+            host.len() <= 253
+                && host.contains('.')
+                && host.split('.').all(label)
+                && host.rsplit('.').next().is_some_and(
+                    |tld| tld.len() >= 2 && tld.bytes().all(|b| b.is_ascii_lowercase())
+                ),
+            "hôte S3 invalide"
+        );
+        ensure!(
+            (3..=63).contains(&bucket.len())
+                && bucket.split('.').all(label)
+                && bucket.parse::<std::net::Ipv4Addr>().is_err(),
+            "bucket invalide"
+        );
+        ensure!(
+            label(region) && region.starts_with(|c: char| c.is_ascii_lowercase()),
+            "région invalide"
+        );
+        Ok(Self {
+            bucket: bucket.into(),
+            endpoint: host.into(),
+            region: region.into(),
+            access_key: access_key.into(),
+            secret_key: secret_key.into(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const SAMPLE: &str = "OTHER=ignored\nS3_BUCKET='demo-bucket'\nS3_ENDPOINT=s3.example.test\nS3_REGION=eu-west-1\nS3_ACCESS_KEY=\"test-id\"\nS3_SECRET_KEY=demo+secret/=\n";
+
+    #[test]
+    fn literal_values() -> Result<()> {
+        let c = Config::parse(SAMPLE)?;
+        assert_eq!(c.endpoint, "s3.example.test");
+        assert_eq!(c.bucket, "demo-bucket");
+        assert_eq!(c.region, "eu-west-1");
+        assert_eq!(c.access_key, "test-id");
+        assert_eq!(c.secret_key, "demo+secret/=");
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_config_never_echoes_values() {
+        for (old, new) in [
+            ("s3.example.test", "http://s3.example.test"),
+            ("s3.example.test", "https://s3.example.test"),
+            ("s3.example.test", "user@evil.test"),
+            ("s3.example.test", "127.0.0.1"),
+            ("s3.example.test", "-bad.test"),
+            ("s3.example.test", "evil.test/path"),
+            ("s3.example.test", "host.test:1234"),
+            ("eu-west-1", "bad/region"),
+            ("demo-bucket", "a..b"),
+            ("test-id", ""),
+            ("S3_REGION", "UNKNOWN"),
+            ("demo+secret/=", "'demo+secret/="),
+            ("OTHER", "S3_ACCESS_KEY"),
+        ] {
+            let error = Config::parse(&SAMPLE.replace(old, new))
+                .err()
+                .expect("refus attendu");
+            assert!(!format!("{error:?}").contains("demo+secret"));
+        }
+    }
+}
