@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import {computed,ref,nextTick,onBeforeUnmount} from 'vue'
 import {invoke,isTauri} from '@tauri-apps/api/core'
-import {Folder,FolderPlus,File,FileVideo,Clock3,ShieldCheck,HardDrive,Search,Upload,LockKeyhole,RefreshCw,ChevronRight,ArrowDownAZ,ArrowUpZA,X,Play,Info,Layers,FolderOpen,KeyRound,CloudOff,Cloud,CloudUpload,Download} from '@lucide/vue'
+import {Folder,FolderPlus,File,Clock3,ShieldCheck,HardDrive,Search,Upload,LockKeyhole,RefreshCw,ChevronRight,ArrowDownAZ,ArrowUpZA,X,Play,Info,Layers,FolderOpen,KeyRound,CloudOff,Cloud,CloudUpload,Download} from '@lucide/vue'
 
+import {categories, extracted, format, type Category} from './formats'
+
+const category=ref<Category>()
+const group=(entry:Entry)=>format(entry)?.[0]
 type Entry = {id:string,parent:string,name:string,folder:boolean,size:number,modified:number,copied:boolean,destination?:string,pending?:string}
 type ImportReport = {entries:Entry[],files:number,folders:number,renamed:number,failed:number,pending:number,cancelled:boolean}
 type Destination = {id:string,label:string}
@@ -49,7 +53,7 @@ async function loadDestinations(){
 const copyDialog = ref<HTMLDialogElement>()
 const pending = ref<Entry>()
 const query = ref('')
-const filters = ['Tous','Dossiers','Fichiers','Vidéos']
+const filters = ['Tous','Dossiers','Fichiers','Vidéos uniquement']
 const filter = ref('Tous')
 const reverse = ref(false)
 const modal = ref<HTMLDialogElement>()
@@ -57,7 +61,9 @@ const player = ref<HTMLDialogElement>()
 const selected = ref<Entry>()
 const name = ref('')
 const preview = 'Fonctions natives indisponibles. Ouvrez GUUU sur votre ordinateur.'
-const video = (e:Entry) => !e.folder && /\.(mp4|webm|ogv|m4v)$/i.test(e.name)
+const video = (e:Entry) => group(e)==='Vidéos'
+const kind = computed(()=>selected.value && group(selected.value))
+const icon = (e:Entry)=>categories[group(e) as Category] || File
 const folders = computed(()=>entries.value.filter(e=>e.folder && !e.parent))
 const path = computed(()=>{
   const list:Entry[]=[]
@@ -70,22 +76,23 @@ const path = computed(()=>{
   }
   return list
 })
-const title = computed(()=>remote.value?'S3':recent.value?'Récents':path.value.at(-1)?.name || 'Mes fichiers')
+const title = computed(()=>category.value?category.value:remote.value?'S3':recent.value?'Récents':path.value.at(-1)?.name || 'Mes fichiers')
 const visible = computed(()=>entries.value.filter(e=>
-  (remote.value ? e.copied && !e.folder : recent.value ? !e.folder : e.parent===parent.value) &&
+  (category.value ? group(e)===category.value : remote.value ? e.copied && !e.folder : recent.value ? !e.folder : e.parent===parent.value) &&
   (!remote.value || !destinationFilter.value || (destinationFilter.value==='missing'
     ? !available(e) : destinationFilter.value==='id:'+e.destination)) &&
   e.name.toLowerCase().includes(query.value.trim().toLowerCase()) &&
   (filter.value==='Tous' || (filter.value==='Dossiers' && e.folder) ||
-  (filter.value==='Fichiers' && !e.folder) || (filter.value==='Vidéos' && video(e)))
+  (filter.value==='Fichiers' && !e.folder) || (filter.value==='Vidéos uniquement' && video(e)))
 ).sort((a,b)=>recent.value ? b.modified-a.modified : Number(b.folder)-Number(a.folder) ||
   (reverse.value?-1:1)*a.name.localeCompare(b.name,'fr',{numeric:true})))
 const bytes=(n:number)=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1}).format(n<1024?n:n<1048576?n/1024:n/1048576)+(n<1024?' o':n<1048576?' Kio':' Mio')
 const total=computed(()=>bytes(entries.value.reduce((sum,e)=>sum+(e.folder?0:e.size),0)))
 const searching=computed(()=>query.value.trim() || filter.value!=='Tous' || destinationFilter.value)
-function navigate(id='',latest=false,s3=false){
+function navigate(id='',latest=false,s3=false,section?:Category){
   if(busy.value) return
   importStatus.value=''
+  category.value=section
   parent.value=id
   destinationFilter.value=''
   remote.value=s3
@@ -146,6 +153,7 @@ async function run(command:'unlock'|'lock'|'list'|'mkdir'){
       copyDestination.value=destinationFilter.value=''
       pending.value=exporting.value=undefined
       parent.value=query.value=name.value=''
+      category.value=undefined
       remote.value=false
       recent.value=false
       filter.value='Tous'
@@ -212,9 +220,13 @@ function openFolder(){
   name.value=error.value=''
   modal.value?.showModal()
 }
-const media=ref<HTMLVideoElement>()
+const media=ref<HTMLMediaElement>()
 const source=ref('')
 const mediaError=ref('')
+const textContent=ref<string>()
+const page=ref(0)
+const pages=ref(0)
+const loadingPage=ref(false)
 let generation=0
 
 // Tauri exposes one playback session. A pending close must precede the next open.
@@ -232,12 +244,15 @@ function detachMedia(){
   if(bridgeRequested){
     bridgeRequested=false
     playbackQueue=playbackQueue.then(()=>invoke<void>('close_video')).catch(()=>{
-      error.value='Fermeture de la vidéo impossible. Verrouillez votre espace.'
+      error.value='Fermeture du lecteur impossible. Verrouillez votre espace.'
     })
   }
 }
 function releaseMedia(){
   detachMedia()
+  textContent.value=undefined
+  page.value=pages.value=0
+  loadingPage.value=false
   selected.value=undefined
   mediaError.value=''
 }
@@ -247,10 +262,34 @@ function closePlayer(){
 }
 onBeforeUnmount(releaseMedia)
 
+const active=(ticket:number)=>ticket===generation && player.value?.open && !locked.value
+
+async function showPage(number:number){
+  const entry=selected.value
+  if(!entry || loadingPage.value || number<1 || (pages.value && number>pages.value)) return
+  const ticket=generation
+  loadingPage.value=true
+  mediaError.value=''
+  try{
+    const data=await invoke<ArrayBuffer>('pdf_page',{id:entry.id,remote:entry.copied,page:number})
+    if(!active(ticket)) return
+    const count=new DataView(data).getUint32(0,true)
+    if(count<number || data.byteLength<=4) throw new Error()
+    const url=URL.createObjectURL(new Blob([new Uint8Array(data,4)],{type:'image/png'}))
+    if(source.value) URL.revokeObjectURL(source.value)
+    source.value=url
+    page.value=number
+    pages.value=count
+  }catch{
+    if(active(ticket)) mediaError.value='Impossible de charger cette page PDF.'
+  }finally{
+    if(active(ticket)) loadingPage.value=false
+  }
+}
+
 async function open(e:Entry){
-  if(remote.value && !available(e)) return
   if(e.folder) return navigate(e.id)
-  const request={id:e.id,remote:remote.value}
+  const request={id:e.id,remote:e.copied}
   const ticket=++generation
   selected.value=e
   error.value=''
@@ -258,12 +297,34 @@ async function open(e:Entry){
   await nextTick()
   if(ticket!==generation || locked.value) return
   player.value?.showModal()
-  if(!video(e)) return
+  if(e.copied && !available(e)){
+    mediaError.value='Destination S3 indisponible. Rétablissez sa configuration puis actualisez.'
+    return
+  }
+  const type=format(e)?.[1]
+  if(!type){
+    mediaError.value='Aperçu indisponible pour ce format. Exportez le fichier pour l’ouvrir ailleurs.'
+    return
+  }
+  const stream=kind.value==='Musique'||kind.value==='Vidéos'
+  const limit=type==='text/plain'?2:16
+  if(!stream && e.size>limit*1024*1024){
+    mediaError.value='Cet aperçu est limité à '+limit+' Mio. Exportez le fichier pour le consulter.'
+    return
+  }
+  if(type==='application/pdf') return showPage(1)
   try{
-    if(e.size<=8*1024*1024){
+    if(!stream || e.size<=8*1024*1024){
       const bytes=await invoke<ArrayBuffer>('preview_video',request)
-      if(ticket!==generation || !player.value?.open || locked.value) return
-      const type=/\.webm$/i.test(e.name)?'video/webm':/\.ogv$/i.test(e.name)?'video/ogg':'video/mp4'
+      if(!active(ticket)) return
+      if(type==='text/plain' || type===extracted){
+        try{
+          textContent.value=new TextDecoder('utf-8',{fatal:true}).decode(bytes)
+        }catch{
+          mediaError.value='Le texte doit être encodé en UTF-8.'
+        }
+        return
+      }
       source.value=URL.createObjectURL(new Blob([bytes],{type}))
     }else{
       bridgeRequested=true
@@ -278,13 +339,13 @@ async function open(e:Entry){
       }).catch(()=>{
         if(ticket===generation){
           detachMedia()
-          mediaError.value='Impossible de charger cette vidéo.'
+          mediaError.value='Impossible de charger ce fichier.'
         }
       })
       await playbackQueue
     }
   }catch{
-    if(ticket===generation) mediaError.value='Impossible de charger cette vidéo.'
+    if(ticket===generation) mediaError.value='Impossible de charger ce fichier.'
   }
 }
 function playbackFailed(event:Event){
@@ -299,9 +360,11 @@ function playbackFailed(event:Event){
 <aside>
   <div class="brand"><span><Layers/></span>GUUU</div>
   <nav aria-label="Bibliothèque">
-    <button :class="{active:!remote&&!recent&&!parent}" @click="navigate()"><FolderOpen/>Mes fichiers</button>
+    <button :class="{active:!category&&!remote&&!recent&&!parent}" @click="navigate()"><FolderOpen/>Mes fichiers</button>
     <button :class="{active:recent}" @click="navigate('',true)"><Clock3/>Récents</button>
     <button :class="{active:remote}" :aria-pressed="remote" @click="navigate('',false,true)"><Cloud/>S3</button>
+    <h2>Bibliothèque</h2>
+    <button v-for="(symbol,label) in categories" :key="label" :class="{active:category===label}" :aria-pressed="category===label" @click="navigate('',false,false,label)"><component :is="symbol"/>{{ label }}</button>
   </nav>
   <h2>Espaces</h2>
   <button class="space" @click="navigate()"><HardDrive/>Cet ordinateur<LockKeyhole v-if="locked"/></button>
@@ -323,7 +386,7 @@ function playbackFailed(event:Event){
   <div v-if="!native" class="notice"><CloudOff/>Aperçu web · {{ preview }}</div>
   <div v-if="exportStatus" class="notice" role="status"><Download/>{{ exportStatus }}</div>
   <div v-if="error && !copyDialog?.open && !modal?.open && !player?.open" role="alert">{{ error }}</div>
-  <div v-if="!remote" class="breadcrumbs"><button @click="navigate()">Cet ordinateur</button>
+  <div v-if="!category && !remote" class="breadcrumbs"><button @click="navigate()">Cet ordinateur</button>
     <template v-for="e in path.slice(0,-1)" :key="e.id"><ChevronRight/><button @click="navigate(e.id)">{{ e.name }}</button></template>
   </div>
   <div class="heading"><h1>{{ title }}</h1>
@@ -332,12 +395,12 @@ function playbackFailed(event:Event){
       <option v-for="d in destinations" :key="d.id" :value="'id:'+d.id">{{ d.label }}</option>
       <option v-if="missing" value="missing">Destinations indisponibles</option>
     </select>
-    <template v-if="!recent && !remote">
+    <template v-if="!recent && !remote && !category">
       <button class="outline" :disabled="locked||busy" @click="openFolder"><FolderPlus/>Nouveau dossier</button>
       <button v-if="locked||!native" class="primary" disabled><Upload/>Importer</button>
     </template>
   </div>
-  <div v-if="native && !locked && !recent && !remote" class="import-bar">
+  <div v-if="native && !locked && !recent && !remote && !category" class="import-bar">
     <template v-if="configReady && destinations.length">
       <label for="import-destination"><CloudUpload/>Envoi S3 immédiat</label>
       <select id="import-destination" v-model="importDestination" :disabled="busy || destinations.length===1">
@@ -350,7 +413,8 @@ function playbackFailed(event:Event){
   </div>
   <div v-if="importStatus" class="import-summary" role="status">{{ importStatus }}<button aria-label="Masquer le bilan" @click="importStatus=''"><X/></button></div>
   <div class="filters">
-    <button v-for="f in filters.filter(f=>(!recent&&!remote)||f!=='Dossiers')" :key="f" :aria-pressed="filter===f" :disabled="locked||busy" @click="filter=f">{{ f }}</button>
+    <small v-if="category">{{ visible.length }} élément{{ visible.length>1?'s':'' }} · Tous les dossiers</small>
+    <button v-for="f in category ? [] : filters.filter(f=>(!recent&&!remote)||f!=='Dossiers')" :key="f" :aria-pressed="filter===f" :disabled="locked||busy" @click="filter=f">{{ f }}</button>
     <button v-if="!recent" class="sort" :disabled="locked" @click="reverse=!reverse" :title="reverse?'Décroissant':'Croissant'"><ArrowUpZA v-if="reverse"/><ArrowDownAZ v-else/>Nom</button>
   </div>
   <div v-if="busy" class="empty" role="status"><RefreshCw/>{{ importBusy || 'Opération en cours…' }}</div>
@@ -361,19 +425,19 @@ function playbackFailed(event:Event){
     <button class="primary" @click="run('unlock')"><KeyRound/>Déverrouiller</button>
   </div>
   <div v-else-if="!visible.length" class="empty">
-    <div class="art"><Search v-if="searching"/><Cloud v-else-if="remote"/><FolderPlus v-else/></div>
-    <h3>{{ searching?'Aucun résultat':remote?'Aucune copie S3':recent?'Aucun fichier récent':parent?'Ce dossier est vide':'Votre espace est vide' }}</h3>
-    <p>{{ searching?'Essayez un autre nom ou retirez les filtres.':remote?'Depuis Mes fichiers, importez vers une destination S3 ou copiez un fichier local existant.':recent?'Les fichiers importés apparaîtront ici.':native?'Créez un dossier ou importez un fichier depuis cet ordinateur.':'Dans l’application de bureau, créez un dossier ou importez vos premiers fichiers.' }}</p>
-    <button v-if="searching" class="outline" @click="navigate(parent,recent,remote)">Effacer les filtres</button>
-    <button v-else-if="recent||remote" class="outline" @click="navigate()">Voir mes fichiers</button>
+    <div class="art"><Search v-if="searching"/><component v-else-if="category" :is="categories[category]"/><Cloud v-else-if="remote"/><FolderPlus v-else/></div>
+    <h3>{{ searching?'Aucun résultat':category?'Cette catégorie est vide':remote?'Aucune copie S3':recent?'Aucun fichier récent':parent?'Ce dossier est vide':'Votre espace est vide' }}</h3>
+    <p>{{ searching?'Essayez un autre nom ou retirez les filtres.':category?'Les fichiers de cette catégorie dans tous vos dossiers apparaîtront ici.':remote?'Depuis Mes fichiers, importez vers une destination S3 ou copiez un fichier local existant.':recent?'Les fichiers importés apparaîtront ici.':native?'Créez un dossier ou importez un fichier depuis cet ordinateur.':'Dans l’application de bureau, créez un dossier ou importez vos premiers fichiers.' }}</p>
+    <button v-if="searching" class="outline" @click="navigate(parent,recent,remote,category)">Effacer les filtres</button>
+    <button v-else-if="category||recent||remote" class="outline" @click="navigate()">Voir mes fichiers</button>
     <button v-else class="soft" @click="openFolder"><FolderPlus/>Créer un dossier</button>
   </div>
   <div v-else class="list">
     <div class="row" v-for="e in visible" :key="e.id">
     <button :disabled="remote && !available(e)" @click="open(e)">
-      <Folder v-if="e.folder"/><FileVideo v-else-if="video(e)"/><File v-else/>
-      <span>{{ e.name }}</span><small>{{ new Date(e.modified*1000).toLocaleDateString('fr-FR') }}</small>
-      <small>{{ e.folder?'Dossier':bytes(e.size) }}</small><Play v-if="video(e)"/><ChevronRight v-else-if="e.folder"/><Info v-else/>
+      <Folder v-if="e.folder"/><component v-else :is="icon(e)"/>
+      <span>{{ e.name }}<em v-if="format(e)?.[1]===''">Sans aperçu</em></span><small>{{ new Date(e.modified*1000).toLocaleDateString('fr-FR') }}</small>
+      <small>{{ e.folder?'Dossier':bytes(e.size) }}</small><Play v-if="format(e)?.[1] && (video(e)||group(e)==='Musique')"/><ChevronRight v-else-if="e.folder"/><Info v-else/>
     </button>
     <small v-if="remote" class="destination" :class="{missing:!available(e)}">{{ destinationLabels.get(e.destination ?? '') || 'Destination indisponible' }}</small>
     <template v-if="!remote && !e.folder">
@@ -432,11 +496,27 @@ function playbackFailed(event:Event){
       <button class="primary" :disabled="!native||busy||!name.trim()">Créer</button></div>
   </form>
 </dialog>
-<dialog ref="player" aria-labelledby="detail-title" @cancel.prevent="closePlayer" @close="!player?.open && releaseMedia()">
+<dialog ref="player" class="viewer" aria-labelledby="detail-title" @cancel.prevent="closePlayer" @close="!player?.open && releaseMedia()">
   <template v-if="selected">
     <div class="heading"><h3 id="detail-title">{{ selected.name }}</h3><button aria-label="Fermer" autofocus @click="closePlayer"><X/></button></div>
-    <video v-if="source" ref="media" controls :src="source" :aria-label="selected.name" @error="playbackFailed"></video>
-    <p v-else-if="video(selected) && !mediaError" role="status">Chargement de la vidéo…</p>
+    <div class="source-label"><Cloud v-if="selected.copied"/><HardDrive v-else/>{{ selected.copied ? 'S3' : 'Local' }}</div>
+    <p v-if="textContent!==undefined && format(selected)?.[1]===extracted">Texte extrait · Sans mise en forme</p>
+    <pre v-if="textContent!==undefined">{{ textContent || 'Document vide' }}</pre>
+    <div v-else-if="pages" class="pdf-page">
+      <img :key="page" :src="source" :alt="'Page '+page" @error="mediaError='Aperçu PDF illisible.'"/>
+      <div class="pagination">
+        <button class="outline" :disabled="loadingPage || page===1" @click="showPage(page-1)">Précédente</button>
+        <span role="status">{{ loadingPage?'Chargement…':page+' / '+pages }}</span>
+        <button class="outline" :disabled="loadingPage || page===pages" @click="showPage(page+1)">Suivante</button>
+      </div>
+    </div>
+    <img v-else-if="source && kind==='Images'" :src="source" :alt="selected.name" @error="mediaError='Image illisible ou format non pris en charge.'"/>
+    <div v-else-if="source && kind==='Musique'" class="track">
+      <component :is="categories.Musique"/>
+      <audio ref="media" controls :src="source" :aria-label="selected.name" @error="playbackFailed"></audio>
+    </div>
+    <video v-else-if="source" ref="media" controls :src="source" :aria-label="selected.name" @error="playbackFailed"></video>
+    <p v-else-if="!mediaError" role="status">Chargement…</p>
     <div v-if="mediaError" role="alert">{{ mediaError }}</div>
     <p>{{ bytes(selected.size) }} · {{ new Date(selected.modified*1000).toLocaleString('fr-FR') }}</p>
   </template>
