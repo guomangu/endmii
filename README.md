@@ -31,7 +31,7 @@ Avant de lancer le client, définir soit `GUUU_S3_CONFIG` pour un fichier privé
 - Pour un nouvel import, vérifiez le libellé sous **Envoi S3 immédiat**. Si la configuration est invalide, corrigez-la et actualisez avant d’importer.
 - En cas d’envoi en attente, **Réessayer** cible uniquement la destination d’origine. Si elle manque, rétablissez sa configuration et actualisez.
 - Pour un fichier local existant sans copie ni envoi en attente, choisissez **Copier vers S3**, sélectionnez la destination puis **Confirmer la copie**.
-- Ouvrez **S3** pour retrouver les copies référencées dans l’index local. La lecture de tout fichier marqué copié utilise S3 dans toutes les vues, sans repli local.
+- Ouvrez **S3** pour parcourir les copies par destination. Les dossiers importés, même vides, ont leur propre copie chiffrée. Les copies sans dossier parent sur cette destination, notamment les anciennes, restent accessibles à la racine. La recherche porte sur toute la destination. La lecture de tout fichier marqué copié utilise S3 dans toutes les vues, sans repli local.
 
 Conserver l’index local et le trousseau. Ils sont indispensables pour retrouver et déchiffrer les copies. L’onglet ne parcourt pas le bucket et ne garantit pas la disponibilité actuelle des objets. Le client de bureau ne supprime pas les copies distantes. Prévoir le coût du stockage.
 

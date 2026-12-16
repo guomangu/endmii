@@ -16,13 +16,15 @@ Configurer une seule variable avant le démarrage. `GUUU_S3_CONFIG` contient un 
 
 Le champ facultatif `S3_LABEL` est visible dans l’interface. Utiliser un nom public de 1 à 40 caractères, dont au moins une lettre ou un chiffre. Espaces intérieurs, tirets et traits de soulignement sont acceptés. Sans libellé, la numérotation « Destination 1 », « Destination 2 » suit l’ordre des fichiers.
 
-Avant l’import, contrôler la destination affichée. La première configuration est sélectionnée par défaut. Valider le sélecteur GTK déclenche une copie chiffrée immédiate de chaque fichier sans nouvelle confirmation. Sans configuration, les imports restent locaux. Une configuration invalide bloque l’import. Pour les fichiers déjà locaux sans envoi en attente, la copie manuelle conserve son étape de confirmation.
+Avant l’import, contrôler la destination affichée. La première configuration est sélectionnée par défaut. Valider le sélecteur GTK déclenche une copie chiffrée immédiate de chaque fichier et des métadonnées de chaque dossier importé, même vide, sans nouvelle confirmation. Sans configuration, les imports restent locaux. Une configuration invalide bloque l’import. Pour les fichiers déjà locaux sans envoi en attente, la copie manuelle conserve son étape de confirmation.
 
-En cas d’échec, consulter le bilan. Les éléments déjà importés restent disponibles. **Réessayer** conserve la destination initiale même si l’ordre des configurations change. Le bureau conserve un reçu par fichier. Le filtre S3 et les étiquettes distinguent les destinations. Les reçus identifient la destination par empreinte, indépendamment de l’ordre des fichiers et des libellés. Si une configuration manque, rétablir la destination correspondante pour lire ou exporter la copie distante. Aucun autre bucket ni fichier local ne sert de repli.
+En cas d’échec, consulter le bilan. Les éléments déjà importés restent disponibles. **Réessayer** conserve la destination initiale même si l’ordre des configurations change. Le bureau conserve un reçu par fichier ou dossier. Le filtre S3 et les étiquettes distinguent les destinations. Les reçus identifient la destination par empreinte, indépendamment de l’ordre des fichiers et des libellés. Si une configuration manque, rétablir la destination correspondante pour lire ou exporter la copie distante. Aucun autre bucket ni fichier local ne sert de repli.
 
 ## Vérifier la sélection mixte
 
 Sur un profil de test sans configuration S3, ouvrir **Importer** puis naviguer par double clic. Sélectionner des fichiers et dossiers ensemble avec Ctrl ou Maj. Vérifier également Ctrl+L, chemin du dossier, Entrée puis Ctrl+A et Entrée. Contrôler les sous-dossiers, le renommage en cas de doublon et le bilan des entrées cachées refusées lors du parcours. Zenity intervient uniquement pour l’export.
+
+Dans **S3**, choisir une destination puis ouvrir un dossier. Le fil d’Ariane permet de remonter à la racine. Une copie sans parent sur la même destination apparaît à la racine, y compris si l’envoi du parent a échoué. Une fois le parent transféré, l’index replace les enfants dans ce dossier. Le compagnon affiche toujours uniquement les fichiers. Les dossiers créés localement hors import ne sont pas envoyés automatiquement.
 
 ## Vérifier les catégories et les aperçus
 
