@@ -32,3 +32,36 @@ fn corpus_v1() {
     fill_at(7, &mut buf).unwrap();
     assert_eq!(buf, [0, 0x9e, 0x37, 0x79, 0xb9, 0x7f, 0x4a, 0x7c, 0x15]);
 }
+
+pub mod pages;
+
+/// Chiffre le corpus sans écrire de copie en clair.
+pub fn encrypt_corpus(
+    out: impl io::Write,
+    len: u64,
+    recipient: &age::x25519::Recipient,
+) -> anyhow::Result<()> {
+    use io::Write;
+    let encryptor =
+        age::Encryptor::with_recipients(std::iter::once(recipient as &dyn age::Recipient))?;
+    let mut writer = encryptor.wrap_output(out)?;
+    let mut buf = vec![0; 65536];
+    let mut offset = 0;
+    while offset < len {
+        let n = (len - offset).min(buf.len() as u64) as usize;
+        fill_at(offset, &mut buf[..n])?;
+        writer.write_all(&buf[..n])?;
+        offset += n as u64;
+    }
+    writer.finish()?.flush()?;
+    Ok(())
+}
+
+/// Ouvre un flux age binaire positionné au début de son en-tête.
+/// Les offsets de lecture portent sur le clair.
+pub fn open_age<R: io::Read + io::Seek>(
+    source: R,
+    identity: &age::x25519::Identity,
+) -> anyhow::Result<impl io::Read + io::Seek + use<R>> {
+    Ok(age::Decryptor::new(source)?.decrypt(std::iter::once(identity as &dyn age::Identity))?)
+}

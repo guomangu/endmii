@@ -3,3 +3,9 @@ name = "guuu"
 version = "0.1.0"
 edition = "2024"
 publish = false
+
+[dependencies]
+age = "0.13"
+sha2 = "0.10"
+tempfile = "3"
+anyhow = "1"
