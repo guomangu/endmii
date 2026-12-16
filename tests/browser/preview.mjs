@@ -37,6 +37,29 @@ try {
     await page.goto('http://127.0.0.1:1420/');
     await page.getByText('Aperçu web').filter({ visible: true }).first().waitFor();
     await checkWidth();
+    const settings = page.getByRole('dialog', { name: 'Réglages' });
+    for (const theme of ['dark', 'light']) {
+      await page.locator('#settings-open').click();
+      await settings.waitFor();
+      await settings.getByText('Les connexions sont disponibles dans l’application de bureau.').waitFor();
+      assert.equal(await page.locator('#s3-connect:visible:enabled, #s3-file:visible:enabled').count(), 0);
+      assert.equal(await settings.locator('.connection, #settings-destination').count(), 0);
+      const selected = settings.locator('#theme-' + theme);
+      await selected.click();
+      assert.equal(await selected.getAttribute('aria-pressed'), 'true');
+      assert.equal(await settings.locator('.themes [aria-pressed="true"]').count(), 1);
+      assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
+      await checkWidth();
+      assert.ok(await settings.evaluate(el => el.scrollWidth <= el.clientWidth));
+      if (theme === 'dark') await page.keyboard.press('Escape');
+      else await settings.getByRole('button', { name: 'Fermer' }).click();
+      await settings.waitFor({ state: 'hidden' });
+      await page.reload();
+      await page.locator('#settings-open').waitFor();
+      assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
+      assert.equal(await page.locator('dialog[open]').count(), 0);
+      await checkWidth();
+    }
     const search = page.getByRole('searchbox', { name: 'Rechercher' });
     await search.fill('exemple');
     assert.equal(await search.inputValue(), 'exemple');

@@ -6,6 +6,8 @@ Avec Node.js 22.23.4, `npm test` commence par les tests purs de [tree.ts](../../
 
 `preview.mjs` utilise Chromium à 1440 × 900 et 390 × 844. Il contrôle la largeur, la recherche, les filtres et la fermeture du dialogue de création. L’aperçu doit signaler les limites natives et empêcher la création. Dans l’onglet S3, il vérifie l’état vide, la portée globale de la recherche, le retour à Racine S3, les filtres Dossiers et Vidéos uniquement, la réinitialisation sans quitter l’onglet et le retour à Mes fichiers. Mes fichiers présente un unique bouton Importer désactivé. L’onglet S3 ne propose aucun import. Aucun des deux écrans ne doit proposer de destination d’import ni de bouton Réessayer.
 
+Dans Réglages, vérifier la sélection des thèmes sombre et clair, la fermeture par Échap puis par le bouton Fermer et la persistance du choix après rechargement. L’aperçu ne doit proposer ni connexion S3 active ni choix de fichier de configuration.
+
 Dans les vues vides Mes fichiers et S3, le test vérifie qu’aucun bouton Exporter, dialogue de confirmation ou choix de destination n’est accessible. Les deux vues doivent aussi exclure la copie et sa confirmation, les étiquettes de destination et toute option réelle ou sélection active, même dans un formulaire masqué. Il répète ces contrôles après réinitialisation des filtres et retour à la vue locale.
 
 Le parcours visite Images, Musique, Vidéos et Documents. Dans chaque catégorie, il vérifie le titre, la recherche et sa remise à zéro, puis l’absence de ligne et de dialogue de détail ouvert. Il revient à Mes fichiers avant de passer à S3.
@@ -20,4 +22,4 @@ Les tests Playwright de l’interface Vue ne contactent aucun stockage distant. 
 
 `npm test` lance aussi `static.mjs`, qui sert uniquement les cinq ressources HTML, CSS et JavaScript nécessaires depuis `web/`, sur un port éphémère de 127.0.0.1 libéré en fin de test. Aux deux largeurs, il contrôle le lien vers le guide, les commandes de vérification et les cibles de téléchargement. Les archives et signatures générées séparément ne sont ni téléchargées ni validées par ce parcours.
 
-Le compagnon doit refuser une session sans jeton ou avec un fragment invalide, effacer le fragment et ne déclencher aucune requête API. La bibliothèque reste masquée. L’aperçu Vue ne propose aucune commande de démarrage du compagnon. Le scénario avec une session autorisée relève de la validation native.
+Le compagnon doit refuser une session sans jeton ou avec un fragment invalide, effacer le fragment et ne déclencher aucune requête API. La bibliothèque reste masquée. Sans jeton, changer le thème reste possible sans requête API ni écriture dans les stockages local et de session du navigateur. Le rechargement rétablit le thème clair. L’aperçu Vue ne propose aucune commande de démarrage du compagnon. Le scénario avec une session autorisée relève de la validation native.
