@@ -8,7 +8,7 @@ Dans les vues vides Mes fichiers et S3, le test vérifie qu’aucun bouton Expor
 
 Le parcours visite Images, Musique, Vidéos et Documents. Dans chaque catégorie, il vérifie le titre, la recherche et sa remise à zéro, puis l’absence de ligne et de dialogue de détail ouvert. Il revient à Mes fichiers avant de passer à S3.
 
-Aux deux largeurs, ouvrir Partage depuis les catégories puis depuis Mes fichiers. Vérifier la navigation active, le message d’indisponibilité native et l’absence de formulaires, de carte, de membres et d’espaces. Contrôler le retour à Mes fichiers puis à S3. Les invitations et les droits des appareils nécessitent un [parcours natif distinct](../README.md#partage-sur-le-bureau).
+Aux deux largeurs, ouvrir Partage depuis les catégories puis depuis Mes fichiers. Vérifier la navigation active, le message d’indisponibilité native et l’absence de formulaires, de carte, de membres, d’espaces et de commandes pour les pièces jointes. Contrôler le retour à Mes fichiers puis à S3. Les invitations et les droits des appareils nécessitent un [parcours natif distinct](../README.md#partage-sur-le-bureau).
 
 Pour le contrôle natif séparé, ouvrir une ligne par `.list .row > button:first-child`. Dans `dialog[aria-labelledby="detail-title"]`, vérifier `.source-label` et le contenu adapté (`video`, `audio`, `img`, `pre` ou `.pdf-page img`). Vérifier Précédente et Suivante sur un PDF de plusieurs pages.
 

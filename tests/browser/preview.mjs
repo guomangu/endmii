@@ -90,6 +90,7 @@ try {
       assert.equal(await sharing.getAttribute('aria-pressed'), 'true');
       assert.equal(await section.locator('button, input, textarea, select, .share, .share-space, .share-member').count(), 0);
       assert.equal(await search.count(), 0);
+      assert.equal(await page.locator('#share-file, #share-attach, .share-media, #share-player').count(), 0);
       await checkWidth();
     };
     await checkSharing();
