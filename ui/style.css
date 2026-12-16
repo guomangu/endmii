@@ -198,3 +198,6 @@ nav button{margin:0;padding:8px 1px;min-height:40px;justify-content:center;white
 .companion button{margin-left:auto}
 .companion label ~ small{width:100%}
 @media(max-width:540px){.companion button{margin:0}.companion label{width:100%}}
+
+.remote-scope{font-size:13px;margin:0 0 12px;color:var(--muted)}
+.breadcrumbs button{min-width:0;max-width:min(210px,100%)}
