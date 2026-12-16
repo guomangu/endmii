@@ -17,3 +17,7 @@ age = "0.13"
 getrandom = "0.3"
 hex = "0.4"
 tempfile = "3"
+sha2 = "0.10"
+zeroize = "1"
+rustix = { version = "1", features = ["fs"] }
+rpassword = "7"

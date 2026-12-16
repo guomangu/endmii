@@ -1,6 +1,8 @@
 mod bridge;
+mod cli;
 mod drive;
 mod protocol;
+mod recovery;
 
 use drive::{Drive, Entry};
 use std::{
@@ -199,6 +201,14 @@ async fn close_video(app: tauri::AppHandle) -> Reply<()> {
 }
 
 fn main() {
+    let mut args = std::env::args_os().skip(1).peekable();
+    if args.peek().is_some() {
+        if let Err(message) = cli::dispatch(args) {
+            eprintln!("{message}");
+            std::process::exit(1);
+        }
+        return;
+    }
     tauri::Builder::default()
         .manage(Session::default())
         .manage(Playback::default())

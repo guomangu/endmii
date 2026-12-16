@@ -19,3 +19,11 @@ Depuis `desktop/`, lancer `cargo test --locked encrypted_http_stream` pour contr
 Avec `remote=true`, `preview_video` et `open_video` exigent une entrée marquée copiée. L’aperçu utilise `remote_range`. Pour le pont, une ouverture crée un seul lecteur distant dont le cache de pages vérifiées reste partagé sous mutex entre les requêtes. Les positions claires excluent les 64 octets du préfixe authentifié. En cas d’échec, aucun repli sur le fichier local. La fermeture attend la fin des lectures en cours puis libère le lecteur et son cache.
 
 `cargo test --locked remote_offsets` contrôle les sauts et les lectures tronquées en mémoire. Ce test ne qualifie ni le réseau ni la lecture WebKitGTK.
+
+## Récupération du profil
+
+Avant l’initialisation de Tauri, `main.rs` délègue les commandes à `cli.rs`. Le terminal fournit la phrase masquée via rpassword. Les chaînes de saisie sont effacées à leur libération avec Zeroizing. Les erreurs affichées excluent les données de l’archive et les secrets.
+
+`recovery.rs` sauvegarde le manifeste `manifest.age` protégé par phrase, l’index `index.age` et les objets locaux déjà chiffrés. Le manifeste lie l’identité de récupération aux empreintes SHA-256 des fichiers. La restauration vérifie les fichiers et l’index avant de publier le profil sans écraser un dossier existant. Les données intermédiaires sont préparées dans un dossier temporaire privé voisin de la destination.
+
+Depuis la racine du projet, lancer `bash tests/recovery.sh` pour valider la récupération isolée. Voir le [mode opératoire](../README.md#sauvegarde-hors-ligne).
