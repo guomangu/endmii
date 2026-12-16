@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GUUU · Accès depuis Windows</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main>
+    <header><span class="mark" aria-hidden="true">◇</span> GUUU <small>Windows</small></header>
+    <article>
+      <p class="badge">Accès distant</p>
+      <h1>Ouvrir mon coffre</h1>
+      <p>Sur le poste Linux, déverrouillez GUUU et choisissez <strong>Activer l’accès distant</strong>. Gardez le bureau ouvert.</p>
+      <form autocomplete="off" novalidate>
+        <label for="link">Lien privé du bureau Linux</label>
+        <input id="link" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="hint error" placeholder="Collez votre lien privé" required>
+        <small id="hint">Uniquement un lien HTTPS de guuu.fr. Ne le partagez jamais.</small>
+        <label class="choice"><input id="consent" type="checkbox" required>J’autorise l’accès complet à mon coffre via guuu.fr sur cet appareil de confiance. Le service peut voir mes fichiers en clair.</label>
+        <p id="error" role="alert"></p>
+        <button id="connect" type="submit">Se connecter à guuu.fr <span aria-hidden="true">→</span></button>
+      </form>
+      <noscript>Activez JavaScript puis relancez GUUU.</noscript>
+    </article>
+    <footer>Aucun coffre natif sur Windows. Les dialogues d’import et d’export s’ouvrent sur le poste Linux. Cet écran de connexion expire après cinq minutes.</footer>
+  </main>
+</body>
+</html>
