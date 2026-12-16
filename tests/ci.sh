@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+unset GUUU_S3_CONFIG GUUU_S3_CONFIGS GUUU_ISOLATED
+export npm_config_fund=false
+case "${1:---offline}" in
+    --offline)
+        export CARGO_NET_OFFLINE=true npm_config_offline=true
+        online=0 ;;
+    --online) online=1 ;;
+    *) echo "Usage: tests/ci.sh [--offline|--online]" >&2; exit 2 ;;
+esac
+
+for dir in ui tests/browser; do
+    (cd "$dir" && npm ci --no-audit)
+done
+(cd ui && npm run build)
+if (( online )); then
+    (cd tests/browser && ./node_modules/.bin/playwright install --with-deps chromium --only-shell)
+fi
+
+for manifest in Cargo.toml desktop/Cargo.toml; do
+    cargo fmt --manifest-path "$manifest" --all -- --check
+    cargo build --manifest-path "$manifest" --locked -j2
+    cargo clippy --manifest-path "$manifest" --locked --all-targets -j2 -- -D warnings
+    cargo test --manifest-path "$manifest" --locked -j2
+done
+
+(
+    cd ui
+    ./node_modules/.bin/vite preview --host 127.0.0.1 --port 1420 --strictPort &
+    server=$!
+    trap 'kill "$server" 2>/dev/null || true; wait "$server" || true' EXIT
+    for _ in {1..100}; do
+        kill -0 "$server"
+        if curl --noproxy '*' -fs http://127.0.0.1:1420/ >/dev/null; then
+            break
+        fi
+        sleep 0.1
+    done
+    kill -0 "$server"
+    curl --noproxy '*' -fsS http://127.0.0.1:1420/ >/dev/null
+    cd ../tests/browser
+    npm test
+)
+
+if (( online )); then
+    cargo audit --file Cargo.lock
+    for dir in ui tests/browser; do
+        (cd "$dir" && npm audit --audit-level=low)
+    done
+else
+    cargo audit --no-fetch --file Cargo.lock
+    echo "Hors ligne, audit npm non exécuté."
+fi
+cargo audit --no-fetch --file desktop/Cargo.lock

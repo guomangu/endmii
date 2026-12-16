@@ -33,7 +33,7 @@ Avant de lancer le client, définir soit `GUUU_S3_CONFIG` pour un fichier privé
 
 Conserver l’index local et le trousseau. Ils sont indispensables pour retrouver et déchiffrer les copies. L’onglet ne parcourt pas le bucket et ne garantit pas la disponibilité actuelle des objets. Le client de bureau ne supprime pas les copies distantes. Prévoir le coût du stockage.
 
-Au-delà de 16 Mio **après chiffrement**, GUUU envoie les données en parties successives de 16 Mio, avec une dernière partie éventuellement plus courte. Le plafond de 10 000 parties correspond à 156,25 Gio chiffrés. Le fournisseur peut imposer une limite plus basse. Après redémarrage, la copie doit recommencer depuis le début. Voir [les précautions après interruption](desktop/README.md#interruption-dune-copie-s3).
+Au-delà de 16 Mio **après chiffrement**, GUUU envoie les données en parties successives de 16 Mio, avec une dernière partie éventuellement plus courte. Le plafond de 10 000 parties correspond à 156,25 Gio chiffrés. Le fournisseur peut imposer une limite plus basse. Après réouverture du bureau, choisir **Réessayer** pour reprendre à partir des parties acquittées et enregistrées. Si le transfert a expiré, le client ne le réinitialise pas automatiquement. La CLI ne reprend pas les transferts interrompus. Voir [les précautions après interruption](desktop/README.md#interruption-dune-copie-s3).
 
 ### Exporter un fichier en clair
 
@@ -71,6 +71,8 @@ Le fichier hors Git doit définir `S3_BUCKET`, `S3_ENDPOINT` (hôte DNS sans sch
 Le test envoie un corpus synthétique chiffré sous `guuu-tests/<nonce>/payload.age`, puis lit les plages en les comparant au manifeste local. Le compteur couvre les octets chiffrés lus, hors envoi et en-têtes HTTP. Après création, le client tente une suppression conditionnelle de cet objet même si la lecture échoue. Il affiche `T10 s3-test OK` après lecture et nettoyage réussis. Une interruption peut laisser un objet résiduel. Ne jamais purger le préfixe partagé. IDrive e2 a accepté une suppression malgré un ETag périmé pendant les [essais du fournisseur](DECISION.md).
 
 ## Valider
+
+Pour reproduire la [validation Linux](tests/README.md#validation-linux) avec les caches déjà prêts, lancer `bash tests/ci.sh`. Le [workflow GitHub](.github/README.md) ajoute les audits npm en ligne. Ces contrôles ne nécessitent ni secrets ni compte S3.
 
 Depuis la racine du projet, avec Rust édition 2024, rustfmt et Clippy, exécuter les commandes suivantes.
 
