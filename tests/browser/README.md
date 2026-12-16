@@ -13,3 +13,9 @@ Aux deux largeurs, ouvrir Partage depuis les catégories puis depuis Mes fichier
 Pour le contrôle natif séparé, ouvrir une ligne par `.list .row > button:first-child`. Dans `dialog[aria-labelledby="detail-title"]`, vérifier `.source-label` et le contenu adapté (`video`, `audio`, `img`, `pre` ou `.pdf-page img`). Vérifier Précédente et Suivante sur un PDF de plusieurs pages.
 
 Les tests Playwright de l’interface Vue ne contactent aucun stockage distant. Aucun fichier ni appel Tauri n’est simulé. Le stockage, l’import et le coffre exigent une validation native séparée.
+
+## Guide et compagnon web
+
+`npm test` lance aussi `static.mjs`, qui sert uniquement les cinq ressources HTML, CSS et JavaScript nécessaires depuis `web/`, sur un port éphémère de 127.0.0.1 libéré en fin de test. Aux deux largeurs, il contrôle le lien vers le guide, les commandes de vérification et les cibles de téléchargement. Les archives et signatures générées séparément ne sont ni téléchargées ni validées par ce parcours.
+
+Le compagnon doit refuser une session sans jeton ou avec un fragment invalide, effacer le fragment et ne déclencher aucune requête API. La bibliothèque reste masquée. L’aperçu Vue ne propose aucune commande de démarrage du compagnon. Le scénario avec une session autorisée relève de la validation native.
