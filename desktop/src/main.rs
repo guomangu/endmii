@@ -28,6 +28,16 @@ async fn run<T: Send + 'static>(work: impl FnOnce() -> Reply<T> + Send + 'static
 }
 
 #[tauri::command]
+async fn share(app: tauri::AppHandle, request: drive::ShareRequest) -> Reply<drive::ShareReply> {
+    run(move ||{
+        let state=app.state::<Session>();
+        let mut session=state.lock().map_err(|_|FAILURE)?;
+        session.as_mut().ok_or(LOCKED)?.share(request)
+            .map_err(|_|"Partage non confirmé. Vérifiez la destination, les droits et les empreintes puis actualisez l’espace.".to_owned())
+    }).await
+}
+
+#[tauri::command]
 async fn unlock(app: tauri::AppHandle) -> Reply<Vec<EntryView>> {
     run(move || {
         let root = app.path().app_local_data_dir().map_err(|_| FAILURE)?;
@@ -373,6 +383,7 @@ fn main() {
         .manage(Playback::default())
         .invoke_handler(tauri::generate_handler![
             unlock,
+            share,
             list,
             lock,
             mkdir,

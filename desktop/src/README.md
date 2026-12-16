@@ -60,3 +60,9 @@ Depuis la racine du projet, lancer `bash tests/recovery.sh` pour valider la réc
 `main.rs` reçoit via `export_file` un identifiant et le choix de source. Zenity fournit le seul chemin de sortie. `Drive::export` refuse les dossiers, les destinations dans le profil et les cibles existantes. Il ouvre le lecteur local ou le lecteur S3 vérifié, sans basculer entre sources en cas d’erreur.
 
 `export.rs` ouvre chaque dossier sans suivre les liens symboliques. Il écrit le clair en mode `0600` dans un fichier temporaire, contrôle la longueur et la fin du flux avant publication sans écrasement. Le mécanisme Linux utilise `/proc/self/fd` et privilégie `O_TMPFILE`. Depuis `desktop/`, utiliser `cargo test --locked export` pour contrôler la restitution, les permissions et les refus sur données temporaires. La sélection Zenity et le téléchargement distant nécessitent une validation distincte.
+
+## Espaces partagés
+
+La commande Tauri `share` dans `main.rs` exige une session déverrouillée. `share.rs` traite localement la liste et l’inspection des cartes et invitations. Les autres actions utilisent la destination liée à l’espace. L’IPC expose les identifiants, les empreintes publiques, la vue et le résultat demandé. Les ancres de confiance du module `exchange` restent dans l’index chiffré.
+
+Après synchronisation ou mutation, le bureau remplace l’index et synchronise son dossier. Une invitation pour un espace déjà connu est refusée avant connexion. Si la relecture échoue après création d’une invitation ou d’un dépôt, la réponse conserve le code et omet la vue. Une erreur de persistance locale peut suivre une publication distante réussie. Actualiser avant toute nouvelle tentative. Depuis `desktop/`, lancer `cargo test --locked offline_card_and_inspect` et `cargo test --locked migrate_legacy_index`. Ces contrôles ne qualifient pas les politiques S3.

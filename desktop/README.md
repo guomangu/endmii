@@ -63,3 +63,9 @@ Saisir la phrase d’origine puis ouvrir GUUU pour contrôler les fichiers. Ne j
 Après confirmation, seul Zenity choisit le chemin de sortie. L’export concerne un fichier à la fois et demande un dossier existant sans lien symbolique, hors du profil, avec assez d’espace pour la totalité du clair. Le mode Linux `0600` réserve la lecture et l’écriture au propriétaire. Il ne chiffre pas la copie. Si le système de fichiers ne prend pas en charge les fichiers temporaires anonymes, un arrêt brutal peut laisser un fichier temporaire privé en clair.
 
 Pour vérifier le parcours sur un profil jetable, importer un fichier synthétique, annuler dans Zenity puis exporter sous un nom neuf. Comparer les octets avec `cmp`, vérifier les droits avec `stat -c %a` et répéter vers la même cible pour constater le refus. Voir les [tests Rust](src/README.md#export-en-clair).
+
+## Espaces partagés
+
+Créer un espace sur la destination prévue. Chaque participant doit déjà disposer des accès S3 adaptés sur cette destination. Échanger les cartes publiques, vérifier les empreintes par un canal indépendant puis choisir le rôle de lecteur ou de contributeur. Avant de rejoindre un espace, vérifier aussi l’empreinte du propriétaire. Ne jamais transmettre de clé privée ni d’identifiants S3 avec une invitation.
+
+Un contributeur peut soumettre un texte et communiquer le code de dépôt au propriétaire pour acceptation. Les fichiers importés dans le bureau restent séparés de ces dépôts. La révocation logique ne retire ni les copies déjà obtenues ni les droits physiques S3. Conserver une sauvegarde récente du profil pour préserver les [ancres de confiance](src/README.md#espaces-partagés). Restaurer une sauvegarde ancienne replace les contrôles de continuité au dernier état connu de cette sauvegarde.
