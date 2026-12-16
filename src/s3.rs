@@ -60,9 +60,7 @@ impl Object {
 
     pub fn upload(config: Config, file: &mut File) -> Result<Self> {
         let (agent, bucket, credentials) = Self::connect(config)?;
-        let mut nonce = [0; 16];
-        getrandom::fill(&mut nonce).map_err(|_| anyhow!("Aléa indisponible"))?;
-        let key = format!("guuu-tests/{}/payload.age", hex::encode(nonce));
+        let key = random_key()?;
         let len = file.metadata()?.len();
         file.rewind()?;
         if len > 16 * 1024 * 1024 {
@@ -197,6 +195,23 @@ impl Object {
     }
 }
 
+fn random_key() -> Result<String> {
+    let mut nonce = [0; 16];
+    getrandom::fill(&mut nonce).map_err(|_| anyhow!("Aléa indisponible"))?;
+    Ok(format!("guuu-tests/{}/payload.age", hex::encode(nonce)))
+}
+fn valid_key(key: &str) -> bool {
+    key.strip_prefix("guuu-tests/")
+        .and_then(|s| s.strip_suffix("/payload.age"))
+        .is_some_and(|s| {
+            s.len() == 32
+                && s.bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        })
+}
+
+pub use multipart::{Checkpoint, backup_resumable};
+
 fn valid_etag(value: &str) -> bool {
     (3..=256).contains(&value.len())
         && value.starts_with('"')
@@ -233,15 +248,7 @@ impl Receipt {
         self.destination
     }
     fn check(&self, config: &Config) -> Result<()> {
-        let valid_key = self
-            .key
-            .strip_prefix("guuu-tests/")
-            .and_then(|s| s.strip_suffix("/payload.age"))
-            .is_some_and(|s| {
-                s.len() == 32
-                    && s.bytes()
-                        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-            });
+        let valid_key = valid_key(&self.key);
         ensure!(
             self.version == 1
                 && valid_key

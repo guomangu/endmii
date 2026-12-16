@@ -37,6 +37,24 @@ impl<'de> serde::Deserialize<'de> for Manifest {
 }
 
 impl Manifest {
+    pub(crate) fn fingerprint(&self) -> [u8; 32] {
+        let mut digest = Sha256::new();
+        digest.update(b"guuu/pages/v1");
+        digest.update(self.len.to_be_bytes());
+        for hash in self.hashes.iter() {
+            digest.update(hash)
+        }
+        digest.finalize().into()
+    }
+
+    pub(crate) fn matches_pages(&self, start: u64, bytes: &[u8]) -> bool {
+        start.is_multiple_of(PAGE)
+            && bytes.chunks(PAGE_SIZE).enumerate().all(|(i, chunk)| {
+                self.hashes.get((start / PAGE) as usize + i)
+                    == Some(&<[u8; 32]>::from(Sha256::digest(chunk)))
+            })
+    }
+
     pub(crate) fn length(&self) -> u64 {
         self.len
     }

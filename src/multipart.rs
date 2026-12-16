@@ -1,10 +1,14 @@
 //! Multipart séquentiel. Le seul DELETE autorisé ici cible un upload en cours.
-use super::{Object, TTL, valid_etag};
+use super::{
+    Config, Manifest, Object, Receipt, TTL, destination, random_key, valid_etag, valid_key,
+};
 use anyhow::{Result, anyhow, ensure};
 use rusty_s3::{
     S3Action,
     actions::{CompleteMultipartUploadResponse, CreateMultipartUpload},
 };
+use serde::{Deserialize, Serialize};
+use std::io::Seek;
 use std::{fs::File, io::Read};
 
 #[path = "parts.rs"]
@@ -107,6 +111,10 @@ fn send_part(obj: &Object, id: &str, number: u16, bytes: &[u8]) -> parts::Attemp
 
 fn finish(obj: &Object, file: &mut File, id: &str) -> Result<String> {
     let tags = parts::send(file, obj.len, |n, bytes| send_part(obj, id, n, bytes))?;
+    complete(obj, id, &tags)
+}
+
+fn complete(obj: &Object, id: &str, tags: &[String]) -> Result<String> {
     let mut action = obj.bucket.complete_multipart_upload(
         Some(&obj.credentials),
         &obj.key,
@@ -140,7 +148,7 @@ fn finish(obj: &Object, file: &mut File, id: &str) -> Result<String> {
     Ok(etag)
 }
 
-pub(super) fn upload(obj: &Object, file: &mut File) -> Result<String> {
+fn begin(obj: &Object) -> Result<String> {
     parts::validate(obj.len)?;
     let create = obj
         .bucket
@@ -150,7 +158,11 @@ pub(super) fn upload(obj: &Object, file: &mut File) -> Result<String> {
         .post(create.sign(TTL).as_str())
         .send_empty()
         .map_err(|_| anyhow!("Échec initialisation multipart"))?;
-    let id = initiation(&body(response)?)?;
+    initiation(&body(response)?)
+}
+
+pub(super) fn upload(obj: &Object, file: &mut File) -> Result<String> {
+    let id = begin(obj)?;
     let result = finish(obj, file, &id);
     if result.is_err() {
         let abort = obj
@@ -164,4 +176,215 @@ pub(super) fn upload(obj: &Object, file: &mut File) -> Result<String> {
         ensure!(stopped, "Échec multipart et abandon non confirmé");
     }
     result
+}
+
+/// À conserver dans l'index authentifié jusqu'à la publication durable du reçu.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Checkpoint {
+    version: u8,
+    destination: [u8; 32],
+    fingerprint: [u8; 32],
+    len: u64,
+    key: String,
+    upload_id: String,
+    tags: Vec<String>,
+}
+
+impl Checkpoint {
+    pub fn destination(&self) -> [u8; 32] {
+        self.destination
+    }
+    pub fn validate(&self) -> Result<()> {
+        parts::validate(self.len)?;
+        ensure!(
+            self.version == 1
+                && self.len > parts::PART
+                && valid_key(&self.key)
+                && (1..=1024).contains(&self.upload_id.len())
+                && self.upload_id.bytes().all(|b| b.is_ascii_graphic())
+                && self.tags.len() as u64 <= self.len.div_ceil(parts::PART)
+                && self.tags.iter().all(|tag| valid_etag(tag)),
+            "Point de reprise invalide"
+        );
+        Ok(())
+    }
+    fn check(&self, target: [u8; 32], manifest: &Manifest) -> Result<()> {
+        self.validate()?;
+        ensure!(
+            self.destination == target
+                && self.len == manifest.length()
+                && self.fingerprint == manifest.fingerprint(),
+            "Destination ou chiffré différent"
+        );
+        Ok(())
+    }
+}
+
+// Une réponse finale perdue ne permet pas de déduire le succès du seul ETag.
+fn reconcile(obj: &mut Object, manifest: &Manifest) -> Result<Option<String>> {
+    let action = obj.bucket.head_object(Some(&obj.credentials), &obj.key);
+    let response = obj
+        .agent
+        .head(action.sign(TTL).as_str())
+        .call()
+        .map_err(|_| anyhow!("État distant inconnu"))?;
+    if response.status() == 404 {
+        return Ok(None);
+    }
+    ensure!(
+        response.status() == 200
+            && header(&response, "content-length") == Some(obj.len.to_string().as_str()),
+        "Objet distant non confirmé"
+    );
+    obj.etag = header(&response, "etag")
+        .filter(|s| valid_etag(s))
+        .ok_or_else(|| anyhow!("ETag absent"))?
+        .to_owned();
+    let mut remote = crate::ranged::Remote::new(obj);
+    let found = Manifest::scan(&mut remote)?;
+    ensure!(
+        found.fingerprint() == manifest.fingerprint(),
+        "Objet distant différent"
+    );
+    Ok(Some(obj.etag.clone()))
+}
+
+pub fn backup_resumable(
+    config: Config,
+    file: &mut File,
+    previous: Option<Checkpoint>,
+    mut persist: impl FnMut(&Checkpoint) -> Result<()>,
+) -> Result<Receipt> {
+    let len = file.metadata()?.len();
+    if len <= parts::PART {
+        ensure!(previous.is_none(), "Chiffré tronqué");
+        return super::backup(config, file);
+    }
+    parts::validate(len)?;
+    file.rewind()?;
+    let manifest = Manifest::scan(file)?;
+    ensure!(manifest.length() == len, "Chiffré modifié");
+    let target = destination(&config);
+    let key = if let Some(cp) = &previous {
+        cp.check(target, &manifest)?;
+        cp.key.clone()
+    } else {
+        random_key()?
+    };
+    let (agent, bucket, credentials) = Object::connect(config)?;
+    let mut obj = Object {
+        agent,
+        bucket,
+        credentials,
+        key,
+        etag: String::new(),
+        len,
+    };
+    let mut cp = if let Some(cp) = previous {
+        cp
+    } else {
+        let cp = Checkpoint {
+            version: 1,
+            destination: target,
+            fingerprint: manifest.fingerprint(),
+            len,
+            key: obj.key.clone(),
+            upload_id: begin(&obj)?,
+            tags: vec![],
+        };
+        if let Err(error) = persist(&cp) {
+            let abort =
+                obj.bucket
+                    .abort_multipart_upload(Some(&obj.credentials), &obj.key, &cp.upload_id);
+            let _ = obj.agent.delete(abort.sign(TTL).as_str()).call();
+            return Err(error);
+        }
+        cp
+    };
+    let confirmed = if cp.tags.len() as u64 == len.div_ceil(parts::PART) {
+        reconcile(&mut obj, &manifest)?
+    } else {
+        None
+    };
+    let etag = if let Some(etag) = confirmed {
+        etag
+    } else {
+        let id = cp.upload_id.clone();
+        let tags = parts::resume(
+            file,
+            len,
+            cp.tags.clone(),
+            |number, bytes| {
+                if !manifest.matches_pages(u64::from(number - 1) * parts::PART, bytes) {
+                    return parts::Attempt::Failed;
+                }
+                send_part(&obj, &id, number, bytes)
+            },
+            |tags| {
+                cp.tags.push(tags.last().expect("partie acquittée").clone());
+                persist(&cp)
+            },
+        )?;
+        complete(&obj, &id, &tags)?
+    };
+    Ok(Receipt {
+        version: 1,
+        destination: target,
+        key: obj.key,
+        etag,
+        len,
+        manifest,
+    })
+}
+
+#[test]
+fn persisted_resume_skips_only_matching_parts() -> Result<()> {
+    use std::io::Write;
+    let mut file = tempfile::tempfile()?;
+    file.set_len(parts::PART)?;
+    file.seek(std::io::SeekFrom::End(0))?;
+    file.write_all(b"end")?;
+    file.rewind()?;
+    let manifest = Manifest::scan(&mut file)?;
+    let cp = Checkpoint {
+        version: 1,
+        destination: [1; 32],
+        fingerprint: manifest.fingerprint(),
+        len: manifest.length(),
+        key: random_key()?,
+        upload_id: "example".into(),
+        tags: vec!["\"first\"".into()],
+    };
+    let mut bytes = Vec::new();
+    ciborium::into_writer(&cp, &mut bytes)?;
+    let cp: Checkpoint = ciborium::from_reader(bytes.as_slice())?;
+    cp.check([1; 32], &manifest)?;
+    assert!(cp.check([2; 32], &manifest).is_err());
+    let mut saves = 0;
+    let tags = parts::resume(
+        &mut file,
+        cp.len,
+        cp.tags.clone(),
+        |n, data| {
+            assert_eq!(n, 2);
+            assert_eq!(data, b"end");
+            parts::Attempt::Accepted("\"last\"".into())
+        },
+        |tags| {
+            assert_eq!(tags.len(), 2);
+            saves += 1;
+            Ok(())
+        },
+    )?;
+    assert_eq!(tags.len(), 2);
+    assert_eq!(saves, 1);
+    file.rewind()?;
+    file.write_all(b"x")?;
+    file.rewind()?;
+    assert!(cp.check([1; 32], &Manifest::scan(&mut file)?).is_err());
+    file.set_len(1)?;
+    file.rewind()?;
+    assert!(cp.check([1; 32], &Manifest::scan(&mut file)?).is_err());
+    Ok(())
 }

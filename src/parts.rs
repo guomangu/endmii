@@ -4,7 +4,7 @@ use std::fs::{File, Metadata};
 use std::io::{Read, Seek};
 use std::time::Duration;
 
-const PART: u64 = 16 * 1024 * 1024;
+pub(super) const PART: u64 = 16 * 1024 * 1024;
 const MAX_PARTS: u16 = 10_000;
 const ATTEMPTS: u32 = 3;
 
@@ -42,7 +42,17 @@ fn unchanged(before: &Metadata, after: &Metadata) -> Result<()> {
 pub(super) fn send(
     file: &mut File,
     len: u64,
+    put: impl FnMut(u16, &[u8]) -> Attempt,
+) -> Result<Vec<String>> {
+    resume(file, len, Vec::new(), put, |_| Ok(()))
+}
+
+pub(super) fn resume(
+    file: &mut File,
+    len: u64,
+    mut tags: Vec<String>,
     mut put: impl FnMut(u16, &[u8]) -> Attempt,
+    mut save: impl FnMut(&[String]) -> Result<()>,
 ) -> Result<Vec<String>> {
     validate(len)?;
     let before = file.metadata()?;
@@ -50,12 +60,14 @@ pub(super) fn send(
         before.is_file() && before.len() == len,
         "Source multipart incohérente"
     );
-    file.rewind()?;
+
     let count = len.div_ceil(PART) as u16;
-    let mut tags = Vec::with_capacity(usize::from(count));
+    ensure!(tags.len() <= usize::from(count), "Trop de parties validées");
+    let offset = (tags.len() as u64 * PART).min(len);
+    file.seek(std::io::SeekFrom::Start(offset))?;
     let mut buffer = vec![0; len.min(PART) as usize];
-    let mut remaining = len;
-    for number in 1..=count {
+    let mut remaining = len - offset;
+    for number in tags.len() as u16 + 1..=count {
         let bytes = &mut buffer[..remaining.min(PART) as usize];
         file.read_exact(bytes)?;
         remaining -= bytes.len() as u64;
@@ -63,12 +75,14 @@ pub(super) fn send(
             match put(number, bytes) {
                 Attempt::Accepted(tag) => {
                     tags.push(tag);
+                    save(&tags)?;
                     break;
                 }
                 Attempt::Transient | Attempt::Status(429 | 500..=599) => {
                     ensure!(attempt < ATTEMPTS, "Échecs multipart répétés");
                     std::thread::sleep(Duration::from_millis(100 << (attempt - 1)));
                 }
+                Attempt::Status(404) => bail!("Envoi multipart absent ou expiré"),
                 Attempt::Failed | Attempt::Status(_) => bail!("Partie multipart refusée"),
             }
         }
