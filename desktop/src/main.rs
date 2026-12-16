@@ -1,5 +1,3 @@
-#[path = "../../windows/src/server.rs"]
-mod portable_server;
 mod bridge;
 mod cast;
 mod cli;
@@ -7,6 +5,8 @@ mod companion;
 mod destinations;
 mod dispatch;
 mod drive;
+#[path = "../../windows/src/server.rs"]
+mod portable_server;
 mod route;
 mod web;
 mod web_session;
@@ -575,8 +575,10 @@ fn open_portable() -> Result<(), String> {
     let addr = listener.local_addr().map_err(|_| "Adresse indisponible")?;
     let mut child = std::process::Command::new("/usr/bin/xdg-open")
         .arg(format!("http://{addr}/portable/"))
-        .env_remove("GUUU_S3_CONFIG").env_remove("GUUU_S3_CONFIGS")
-        .spawn().map_err(|_| "Navigateur indisponible")?;
+        .env_remove("GUUU_S3_CONFIG")
+        .env_remove("GUUU_S3_CONFIGS")
+        .spawn()
+        .map_err(|_| "Navigateur indisponible")?;
     std::thread::spawn(move || {
         let _ = portable_server::serve(listener);
         let _ = child.wait();

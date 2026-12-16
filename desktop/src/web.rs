@@ -298,6 +298,9 @@ impl State {
             return deny(&mut client, 400);
         }
         match route {
+            Route::Asset(path, _) if self.relay.is_none() && path.starts_with("/portable/") => {
+                client.write_all(&crate::portable_server::response(raw, &self.host))
+            }
             Route::Asset(path, head) => match asset(path) {
                 Some((mime, bytes)) => send(&mut client, 200, mime, bytes, head),
                 None => deny(&mut client, 404),
@@ -324,6 +327,9 @@ impl State {
                     return deny(&mut client, 400);
                 };
                 if !self.active() {
+                    return deny(&mut client, 403);
+                }
+                if self.relay.is_some() && command.starts_with("portable_") {
                     return deny(&mut client, 403);
                 }
                 if matches!(command, "ping" | "end") {

@@ -98,7 +98,7 @@ fn parse(raw: &[u8], host: &str) -> Result<Resource, u16> {
     })
 }
 
-fn response(raw: &[u8], host: &str) -> Vec<u8> {
+pub(crate) fn response(raw: &[u8], host: &str) -> Vec<u8> {
     let (status, mime, body, head, security) = match parse(raw, host) {
         Ok(r) => (
             "200 OK".to_owned(),

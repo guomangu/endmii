@@ -128,6 +128,57 @@ pub fn web_command(
     if state.host().as_deref() != Some(host) {
         return Err(LOCKED.into());
     }
+    if matches!(command, "portable_index" | "portable_part") {
+        if state
+            .server
+            .lock()
+            .map_err(|_| FAILURE)?
+            .as_ref()
+            .is_none_or(|s| s.remote())
+        {
+            return Err(FAILURE.into());
+        }
+        let drive = app.state::<Session>();
+        let locked = drive.lock().map_err(|_| FAILURE)?;
+        let drive = locked.as_ref().ok_or(LOCKED)?;
+        if command == "portable_index" {
+            return Ok((
+                "application/json".into(),
+                serde_json::to_vec(&drive.list()).map_err(|_| FAILURE)?,
+            ));
+        }
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Part {
+            id: String,
+            start: u64,
+            len: usize,
+        }
+        let Part { id, start, len } = serde_json::from_value(args).map_err(|_| FAILURE)?;
+        if !(1..=4 * 1024 * 1024).contains(&len) {
+            return Err(FAILURE.into());
+        }
+        let entry = drive
+            .list()
+            .into_iter()
+            .find(|e| e.id == id && !e.folder)
+            .ok_or(FAILURE)?;
+        if start
+            .checked_add(len as u64)
+            .is_none_or(|end| end > entry.size)
+        {
+            return Err(FAILURE.into());
+        }
+        let bytes = if entry.copied {
+            drive.remote_range(&id, start, len)
+        } else {
+            drive.range(&id, start, len)
+        };
+        return Ok((
+            "application/octet-stream".into(),
+            bytes.map_err(|_| FAILURE)?,
+        ));
+    }
     if matches!(command, "theme" | "theme_dark" | "theme_light") {
         if args != serde_json::json!({}) {
             return Err(FAILURE.into());

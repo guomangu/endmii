@@ -713,6 +713,10 @@ function playbackFailed(event:Event){
     <label :for="distant?'remote-url':'web-url'">{{distant?'Accès distant · guuu.fr':'Accès complet'}} · 3 h maximum</label>
     <input :id="distant?'remote-url':'web-url'" readonly autocomplete="off" spellcheck="false" :value="webUrl" @click="($event.target as HTMLInputElement).select()">
     <button :id="distant?'remote-stop':'web-stop'" class="outline" :disabled="busy" @click="toggleWeb()">{{distant?'Arrêter l’accès distant':'Arrêter le web'}}</button>
+    <details v-if="!distant"><summary>Copier vers un coffre portable</summary>
+      <p>Ouvrez ce lien privé sur cet ordinateur, connectez le compte de destination puis choisissez la migration Linux. Les originaux seront conservés.</p>
+      <input id="migration-url" readonly autocomplete="off" spellcheck="false" :value="webUrl.replace('/#','/portable/#')" @click="($event.target as HTMLInputElement).select()">
+    </details>
     <small>{{distant?'Ouvrez ce lien privé uniquement sur un appareil fiable.':'Collez ce lien privé dans un navigateur fiable sur cet ordinateur.'}} Ne le partagez pas.</small>
   </template>
   <template v-else>

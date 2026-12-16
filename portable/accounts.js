@@ -1,3 +1,4 @@
+import './migrate.js'
 // Optional encrypted credential directory. Neither lookup nor decryption keys
 // depend on provider credentials. Never include a capability in a URL.
 import './argon2.js'
