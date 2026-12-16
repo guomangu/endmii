@@ -55,6 +55,17 @@ cargo test --locked
 
 Cargo produit les artefacts locaux dans `target/`, exclu de Git.
 
+### Contrôler les dépendances Rust
+
+Installer `cargo-audit` et actualiser la base RustSec avec `cargo audit` lors de la préparation du contrôle. Depuis la racine, comparer les deux résolutions avec la même base locale.
+
+```sh
+cargo audit --no-fetch --file Cargo.lock
+cargo audit --no-fetch --file desktop/Cargo.lock
+```
+
+Conserver la date et la révision de la base avec les résultats. `--no-fetch` dépend du contenu déjà téléchargé. Examiner séparément les vulnérabilités et les avertissements de maintenance. Pour [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html), vérifier que chaque résolution de `curve25519-dalek` utilise au moins 5.1.0, y compris les versions transitives. Voir [la portée du correctif](src/README.md#dépendances-cryptographiques). Ce contrôle ne couvre ni les dépendances JavaScript ni la conception cryptographique du projet.
+
 ## Vérifier l’identité dans une session jetable
 
 Sous Linux, utiliser `bash tests/isolated.sh` avec D-Bus, GNOME Keyring et `/usr/bin/secret-tool`. La commande `guuu identity-demo` exige `GUUU_ISOLATED=1` et une adresse de bus de session. Ces variables ne garantissent pas à elles seules l’isolation. Réserver la commande au script et ne jamais la lancer sur le trousseau personnel.

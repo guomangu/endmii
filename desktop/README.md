@@ -6,6 +6,10 @@ Compiler d’abord l’interface dans `../ui`. Avec les dépendances natives GTK
 
 La [copie S3 et la lecture distante](src/README.md#copie-et-lecture-s3) dépendent du coffre et de l’index locaux. Conserver ces deux éléments pour rouvrir les objets. Les copies persistent sur le bucket après fermeture. Les tests unitaires ne nécessitent aucun accès S3.
 
+## Dépendances du bureau
+
+Tauri résout ses dépendances dans `desktop/Cargo.lock`, même pour le cœur partagé. Dans ce dossier, lancer `cargo audit --no-fetch` après actualisation de la base suivant le [contrôle des deux verrous](../README.md#contrôler-les-dépendances-rust). Examiner ici aussi `cargo tree --locked -i basic-toml` pour identifier la chaîne de traduction de `age`. Après mise à jour des bibliothèques cryptographiques, vérifier la lecture et la restauration de profils antérieurs sur des copies isolées.
+
 ## Sauvegarde hors ligne
 
 Fermer GUUU après verrouillage et garder le trousseau système accessible dans la session de bureau. Le profil de départ doit exister sous `$XDG_DATA_HOME/app.guuu.desktop` ou, par défaut, `$HOME/.local/share/app.guuu.desktop`. Utiliser un terminal interactif et des chemins absolus. Le dossier parent de chaque destination doit exister et être accessible en écriture. Choisir une destination neuve hors du profil, sur un support indépendant.

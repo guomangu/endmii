@@ -26,6 +26,14 @@ Chaque curseur `Verified` conserve au plus 32 pages chiffrées validées (32 Mio
 
 Dans `ranged.rs`, `Remote` déplace son curseur sans requête. Chaque lecture non vide avant la fin demande au plus une page à `s3.rs`. Le transport appelle `validate` pour contrôler le statut 206 et les valeurs exactes de `Content-Range` et `Content-Length` avant de lire le corps. Le contrôle SHA-256 reste dans `pages.rs`. Exécuter `cargo test --locked ranged::tests` pour tester les limites et les réponses non conformes sans serveur.
 
+## Dépendances cryptographiques
+
+L’[avis RustSec du 29 novembre 2026](https://rustsec.org/advisories/RUSTSEC-2026-0620.html) décrit un défaut de multiplication scalaire sur certains points Edwards ou Ristretto dans le backend AVX-512 x86_64. La version 5.1.0 de `curve25519-dalek` apporte le correctif. Pour la version 4.1.3, ce backend exigeait une compilation nightly et un processeur compatible. La seule présence de cette version dans un verrou ne démontre donc pas une exposition effective. La multiplication X25519 sur la seule coordonnée x est hors du périmètre de cet avis.
+
+Depuis la racine, examiner `cargo tree --locked -i curve25519-dalek`. Si plusieurs versions coexistent, interroger chacune avec le suffixe `@version`. Après mise à niveau, tester aussi les signatures et les données chiffrées créées avant le changement.
+
+L’[avis RUSTSEC-2026-0374](https://rustsec.org/advisories/RUSTSEC-2026-0374.html) signale l’arrêt de la maintenance de `basic-toml`. La chaîne passe par les macros de traduction de `age` 0.13 et `i18n-config`. Suivre leur évolution avec `cargo tree --locked -i basic-toml` et conserver l’avertissement visible tant que cette dépendance subsiste.
+
 ## Identité et invitations
 
 - `identity.rs` génère une identité age PQ et une clé de signature Ed25519 par appareil. La sauvegarde chiffrée exige une clé de récupération distincte pour la restauration.
