@@ -62,7 +62,7 @@ impl std::ops::Deref for Snapshot {
     }
 }
 impl Snapshot {
-    fn check(&self, space: &str, key: &VerifyingKey) -> Result<()> {
+    pub(crate) fn check(&self, space: &str, key: &VerifyingKey) -> Result<()> {
         ensure!(
             self.space == space && self.signer == hash(key.as_bytes()),
             "Ancre hors contexte"
@@ -81,7 +81,7 @@ fn encode(value: &impl Serialize) -> Result<Vec<u8>> {
     ciborium::into_writer(value, &mut buf)?;
     Ok(buf)
 }
-fn sign(domain: &[u8], value: &impl Serialize, owner: &Device) -> Result<Vec<u8>> {
+pub(crate) fn sign(domain: &[u8], value: &impl Serialize, owner: &Device) -> Result<Vec<u8>> {
     Ok(CoseSign1Builder::new()
         .protected(header())
         .payload(encode(value)?)
@@ -89,7 +89,7 @@ fn sign(domain: &[u8], value: &impl Serialize, owner: &Device) -> Result<Vec<u8>
         .build()
         .to_vec()?)
 }
-fn verify<T: DeserializeOwned + Serialize>(
+pub(crate) fn verify<T: DeserializeOwned + Serialize>(
     domain: &[u8],
     bytes: &[u8],
     key: &VerifyingKey,
