@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-trait MediaReader: Read + Seek + Send {}
+pub(crate) trait MediaReader: Read + Seek + Send {}
 impl<T: Read + Seek + Send> MediaReader for T {}
 
 enum Source {
@@ -19,7 +19,11 @@ enum Source {
     Remote(Mutex<Box<dyn MediaReader>>),
 }
 
-fn remote_block(reader: &mut dyn MediaReader, offset: u64, len: usize) -> io::Result<Vec<u8>> {
+pub(crate) fn remote_block(
+    reader: &mut dyn MediaReader,
+    offset: u64,
+    len: usize,
+) -> io::Result<Vec<u8>> {
     let pos = offset.checked_add(64).ok_or(io::ErrorKind::InvalidInput)?;
     reader.seek(SeekFrom::Start(pos))?;
     let mut block = vec![0; len];

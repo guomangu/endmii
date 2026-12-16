@@ -1,5 +1,6 @@
 mod bridge;
 mod cli;
+mod companion;
 mod destinations;
 mod drive;
 mod export;
@@ -15,6 +16,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 use tauri::Manager;
+type Companion = Mutex<Option<companion::Server>>;
 type Playback = Mutex<Option<bridge::Bridge>>;
 type Session = Arc<Mutex<Option<Drive>>>;
 type Reply<T> = Result<T, String>;
@@ -60,6 +62,9 @@ async fn lock(app: tauri::AppHandle) -> Reply<()> {
         let playback = app.state::<Playback>();
         let mut current = playback.lock().map_err(|_| FAILURE)?;
         *current = None;
+        let companion = app.state::<Companion>();
+        let mut server = companion.lock().map_err(|_| FAILURE)?;
+        *server = None;
         *app.state::<Session>().lock().map_err(|_| FAILURE)? = None;
         Ok(())
     })
@@ -432,6 +437,32 @@ async fn close_video(app: tauri::AppHandle) -> Reply<()> {
     .await
 }
 
+#[tauri::command]
+async fn start_companion(app: tauri::AppHandle) -> Reply<String> {
+    run(move || {
+        let state = app.state::<Companion>();
+        let mut current = state.lock().map_err(|_| FAILURE)?;
+        *current = None;
+        let session = app.state::<Session>().inner().clone();
+        if session.lock().map_err(|_| FAILURE)?.is_none() {
+            return Err(LOCKED.into());
+        }
+        let (server, url) = companion::Server::start(session).map_err(|_| FAILURE)?;
+        *current = Some(server);
+        Ok(url)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn stop_companion(app: tauri::AppHandle) -> Reply<()> {
+    run(move || {
+        *app.state::<Companion>().lock().map_err(|_| FAILURE)? = None;
+        Ok(())
+    })
+    .await
+}
+
 fn main() {
     let mut args = std::env::args_os().skip(1).peekable();
     if args.peek().is_some() {
@@ -444,7 +475,10 @@ fn main() {
     tauri::Builder::default()
         .manage(Session::default())
         .manage(Playback::default())
+        .manage(Companion::default())
         .invoke_handler(tauri::generate_handler![
+            start_companion,
+            stop_companion,
             unlock,
             share,
             list,
@@ -467,6 +501,9 @@ fn main() {
                 && let Ok(mut current) = window.state::<Playback>().lock()
             {
                 *current = None;
+                if let Ok(mut server) = window.state::<Companion>().lock() {
+                    *server = None;
+                }
             }
         })
         .run(tauri::generate_context!())

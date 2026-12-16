@@ -57,6 +57,12 @@ pub struct EntryView {
     destination: Option<String>,
 }
 
+impl EntryView {
+    pub(crate) fn is_remote_file(&self) -> bool {
+        !self.entry.folder && self.entry.copied && self.destination.is_some()
+    }
+}
+
 pub struct Drive {
     receipts: BTreeMap<String, Receipt>,
     checkpoints: BTreeMap<String, Checkpoint>,
