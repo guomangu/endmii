@@ -15,6 +15,19 @@ Le contrôle T10 compare les octets déchiffrés au corpus sur 100 plages déter
 
 Chaque lecteur conserve au plus 32 pages chiffrées de 1 Mio et évince la moins récemment utilisée (LRU). Les chargements réussis comptent les pages vérifiées depuis la source, y compris les rechargements après éviction. Une lecture servie par le cache ne les incrémente pas. Pour comparer deux versions, répéter la même commande en mode release sur la même machine avec une taille identique. Chaque exécution démarre avec un cache applicatif vide. Utiliser 67108864 octets pour dépasser la capacité du cache.
 
+## Simuler S3 sur la boucle locale
+
+Dans un environnement Python avec `moto[server]==5.2.7`, lancer le scénario isolé.
+
+```sh
+cargo build --locked
+python tests/moto_local.py target/debug/guuu
+```
+
+La commande `guuu s3-local PORT [octets]` cible exclusivement un simulateur Moto jetable. Elle génère le chiffré et son manifeste localement, envoie le chiffré puis rejoue T10 avec des lectures HTTP par plages. Elle tente de supprimer l’objet même si la lecture échoue. Vérifier le code de sortie en plus du message `T10 s3-local OK`.
+
+Le prototype utilise rusty-s3 0.12 pour la signature et ureq 3 pour le transport HTTP sans TLS sur boucle locale. Le compteur mesure les octets chiffrés lus, hors envoi et en-têtes HTTP. Cet essai ne valide ni le SDK AWS, ni les identifiants réels, ni la compatibilité avec un fournisseur distant.
+
 ## Reproduire une plage
 
 Cet exemple génère neuf octets à partir de la position 7 sans lire le début du corpus.

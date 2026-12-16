@@ -6,14 +6,24 @@ use std::time::Instant;
 
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
-    let len = args
-        .next()
+    let first = args.next();
+    let (port, size) = if first.as_deref() == Some("s3-local") {
+        let port = args
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("Port Moto requis"))?
+            .parse::<u16>()?;
+        ensure!(port != 0, "Port Moto invalide");
+        (Some(port), args.next())
+    } else {
+        (None, first)
+    };
+    let len = size
         .map(|arg| arg.parse::<u64>())
         .transpose()?
         .unwrap_or((8 << 20) + 37);
     ensure!(
         args.next().is_none() && len > 0,
-        "Usage : guuu [taille positive en octets]"
+        "Usage : guuu [s3-local PORT] [taille positive en octets]"
     );
     #[expect(
         deprecated,
@@ -25,10 +35,36 @@ fn main() -> Result<()> {
     file.rewind()?;
     let manifest = Manifest::scan(&mut file)?;
     file.rewind()?;
-    let source = Verified::new(file, manifest);
+    if let Some(port) = port {
+        let object = guuu::moto::Object::upload(port, &mut file)?;
+        let result = check(
+            "s3-local",
+            len,
+            guuu::ranged::Remote::new(&object),
+            manifest,
+            &identity,
+        );
+        let cleanup = object.delete();
+        if result.is_err() && cleanup.is_err() {
+            eprintln!("Échec de suppression de l’objet Moto après erreur de lecture");
+        }
+        result.and(cleanup)
+    } else {
+        check("local", len, file, manifest, &identity)
+    }
+}
+
+fn check(
+    mode: &str,
+    len: u64,
+    input: impl Read + Seek,
+    manifest: Manifest,
+    identity: &dyn age::Identity,
+) -> Result<()> {
+    let source = Verified::new(input, manifest);
     let counter = source.counter();
     let loads = source.load_counter();
-    let mut reader = guuu::open_age(source, &identity)?;
+    let mut reader = guuu::open_age(source, identity)?;
     let mut times = Vec::with_capacity(100);
     let mut state = 42u64;
     let mut total = 0;
@@ -59,7 +95,7 @@ fn main() -> Result<()> {
     }
     times.sort_unstable();
     println!(
-        "T10 local OK | 100 plages | corpus {len} octets | clair vérifié {total} octets | chiffré lu {} octets | p95 {} µs | chargements réussis {}",
+        "T10 {mode} OK | 100 plages | corpus {len} octets | clair vérifié {total} octets | chiffré lu {} octets | p95 {} µs | chargements réussis {}",
         counter.load(Ordering::Relaxed),
         times[94].as_micros(),
         loads.load(Ordering::Relaxed)
