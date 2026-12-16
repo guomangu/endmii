@@ -1,3 +1,4 @@
+import {issue,join,approve,ShareError} from './sharing.js'
 import {S3Error} from './s3.js'
 import {open,VaultError} from './engine.js'
 import {exportBackup,restoreBackup,verifyBackup,BackupError} from './backup.js'
@@ -43,7 +44,7 @@ function progress(message='') { $('status').textContent = message }
 function error(message='') { $('error').textContent = message }
 function working(value) {
   busy = value
-  for(const id of ['vault-form','audit-form','verify-form','restore-form','backup-form']) $(id).inert=value
+  for(const id of ['join-form','share-form','share-output','approve-controls','vault-form','audit-form','verify-form','restore-form','backup-form']) $(id).inert=value
   $('login').inert = $('simple-access').inert = $('back').inert = value
   document.querySelector('.workspace').inert = $('sections').inert = value
   $('account-profiles').inert=$('settings').inert=$('playlists').inert=value
@@ -52,6 +53,7 @@ function working(value) {
   $('drive').setAttribute('aria-busy',String(value))
 }
 function wipe() {
+  $('join-form').reset()
   clearBackupForms()
   if($('quick')) $('quick').reset()
   if($('remember')) $('remember').checked=false
@@ -93,6 +95,8 @@ async function signIn(config,password,options,interactive) {
     }})
     if(ticket!==generation) throw new Error()
     pending = session
+    const previous=accounts.get(session.id)
+    if(previous && previous.session.access!=='owner') throw new VaultError('Verrouillez d’abord l’accès invité à ce compte.')
     if(options.create) { await acknowledge(session.recovery); session.recovery=null }
     if(ticket!==generation) throw new Error()
     progress()
@@ -101,7 +105,6 @@ async function signIn(config,password,options,interactive) {
       catch { error('Compte ouvert. Mémorisation indisponible sur cet appareil.') }
     }
     if(ticket!==generation) throw new Error()
-    const previous = accounts.get(session.id)
     if(previous && previous.session!==session) previous.session.lock()
     accounts.set(session.id,{session,label:session.label+' · '+new URL(config.url).hostname})
     pending = undefined
@@ -152,7 +155,7 @@ function profileSources(){
   const source=$('profile-source')
   source.replaceChildren(new Option('Choisir un compte',''))
   for(const [id,{session}] of accounts){
-    if(session!==current) source.add(new Option(coordinatesText(session.coordinates),id))
+    if(session!==current && session.access==='owner') source.add(new Option(coordinatesText(session.coordinates),id))
   }
   source.value=''
   $('profile-form').hidden=source.length<2
@@ -182,6 +185,7 @@ function renderProfiles(){
   const session=current
   const list=$('profile-list')
   list.replaceChildren()
+  if(session.access!=='owner') return
   for(const {id,label,url,region,username} of session.profiles){
     const row=text('article','','profile-item')
     const openProfile=button('Préremplir',()=>{
@@ -206,6 +210,12 @@ function renderProfiles(){
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
 function clearDrive(){
+  resetSharing()
+  $('join-form').reset()
+  $('join-controls').open=$('share-controls').open=false
+  $('join-result').textContent=$('access-role').textContent=''
+  $('approve-target').replaceChildren()
+  $('approve-controls').hidden=true
   pageKey=''
   pageOffset=0
   $('vault-controls').open=false
@@ -253,11 +263,14 @@ function activate(session){
   $('access').hidden=true
   for(const [id,account] of accounts) $('account').add(new Option(account.label,id))
   $('account').value=current.id
-  profileSources()
+  configureAccess()
+  if(session.access==='owner') profileSources()
   applyPreferences()
   renderProfiles()
   navigate()
   document.dispatchEvent(new CustomEvent('portable-active',{detail:session}))
+  $('migrate').disabled=session.access!=='owner'
+  if(session.access!=='owner') $('migrate').hidden=true
 }
 function lock(all=false){
   generation++
@@ -313,7 +326,7 @@ async function run(action,success='',backupMode=''){
       if(result){
         result.textContent=reason instanceof BackupError || (reason instanceof VaultError || reason instanceof S3Error) ? reason.message : 'Opération impossible. Vérifiez la sauvegarde et le mot de passe.'
         error(result.textContent)
-      } else error((reason instanceof VaultError || reason instanceof S3Error) ? reason.message : 'Opération impossible. Vérifiez les droits et la connexion, puis actualisez avant de réessayer.')
+      } else error((reason instanceof ShareError || reason instanceof VaultError || reason instanceof S3Error) ? reason.message : 'Opération impossible. Vérifiez les droits et la connexion, puis actualisez avant de réessayer.')
     }
   } finally {
     if(ticket===generation){
@@ -424,7 +437,7 @@ function render(){
     link.setAttribute('aria-pressed',String(viewingList && item.name===playlist))
     $('playlists').append(link)
   }
-  $('imports').hidden=!local
+  $('imports').hidden=!local || current.access==='reader'
   for(const node of $('sections').children) node.setAttribute('aria-pressed',String(!query && node.textContent===section))
   const visible=entries.filter(e=>{
     for(const tag of selectedTags) if(!e.tags?.includes(tag)) return false
@@ -455,26 +468,35 @@ function render(){
       const openEntry=button(e.name,()=>e.folder?navigate(undefined,e.id):run(s=>preview(s,e,visible)),'open')
       openEntry.prepend(text('small',e.folder?'DOS':e.name.split('.').pop().slice(0,4).toUpperCase(),'badge'))
       const details=[e.folder?'Dossier':size(e.size),new Date(e.modified).toLocaleDateString('fr-FR')]
-      if(e.thumbnail) thumbnail(openEntry.firstElementChild,e.id)
+      if(e.thumbnail && current.access!=='inbox') thumbnail(openEntry.firstElementChild,e.id)
       if(!query && section==='Historique') details.push('Lu le '+new Date(history.get(e.id)).toLocaleString('fr-FR'))
       openEntry.append(text('small',details.join(' · ')))
       describeMedia(openEntry,e)
-      const star=button(e.favorite?'★':'☆',()=>run(s=>s.favorite(e.id,!e.favorite)),'favorite')
-      star.setAttribute('aria-label','Favori · '+e.name)
-      star.setAttribute('aria-pressed',String(!!e.favorite))
-      row.append(openEntry,star)
-      if(!e.folder){
-        row.append(button('+ Liste',()=>addToPlaylist(e),'playlist-add'))
-        if(viewingList) row.append(button('Retirer de la liste',()=>run(s=>s.playlist(activeList.name,e.id,false),'Retiré de la liste.'),'playlist-remove'))
+      if(!e.folder && current.access==='inbox') openEntry.disabled=true
+      row.append(openEntry)
+      if(current.access==='owner'){
+        const star=button(e.favorite?'★':'☆',()=>run(s=>s.favorite(e.id,!e.favorite)),'favorite')
+        star.setAttribute('aria-label','Favori · '+e.name)
+        star.setAttribute('aria-pressed',String(!!e.favorite))
+        row.append(star)
+        if(!e.folder){
+          row.append(button('+ Liste',()=>addToPlaylist(e),'playlist-add'))
+          if(viewingList) row.append(button('Retirer de la liste',()=>run(s=>s.playlist(activeList.name,e.id,false),'Retiré de la liste.'),'playlist-remove'))
+        }
+        row.append(button('Étiquettes',()=>{
+          const value=prompt('Étiquettes séparées par des virgules',(e.tags||[]).join(', '))
+          if(value!==null) void run(s=>s.tags(e.id,[...new Set(value.split(',').map(t=>t.trim()).filter(Boolean))]))
+        },'tags'))
+        if(!e.folder && isOwnerInbox()) {
+          const accept=button('Approuver',()=>approveFile(e.id),'approve')
+          accept.disabled=!$('approve-target').value
+          row.append(accept)
+        }
       }
-      row.append(button('Étiquettes',()=>{
-        const value=prompt('Étiquettes séparées par des virgules',(e.tags||[]).join(', '))
-        if(value!==null) void run(s=>s.tags(e.id,[...new Set(value.split(',').map(t=>t.trim()).filter(Boolean))]))
-      },'tags'))
-      if(!e.folder) row.append(button('Télécharger',()=>run(s=>download(s,e)),'download'))
+      if(!e.folder && current.access!=='inbox') row.append(button('Télécharger',()=>run(s=>download(s,e)),'download'))
       rows.append(row)
     }
-    if(!visible.length) rows.append(text('p',local && !selectedTags.size && !$('filter').value?'Cet espace est vide. Importez des fichiers ou créez un dossier.':'Aucun élément pour cette sélection.','empty'))
+    if(!visible.length) rows.append(text('p',local && current.access==='reader' && !selectedTags.size && !$('filter').value?'Aucun fichier partagé ici.':local && !selectedTags.size && !$('filter').value?'Cet espace est vide. Importez des fichiers ou créez un dossier.':'Aucun élément pour cette sélection.','empty'))
     if(visible.length>limit){
       const navigation=text('nav','','actions')
       navigation.setAttribute('aria-label','Pages de fichiers')
@@ -508,7 +530,7 @@ $('cancel').onclick=()=>$('folder-dialog').close()
 $('new-folder').onsubmit=event=>{
   event.preventDefault()
   const name=$('folder-name').value.trim()
-  if(!name) return
+  if(!name || current?.access==='reader') return
   $('folder-dialog').close()
   void run(s=>s.mkdir(parent,name),'Dossier créé.')
 }
@@ -517,7 +539,7 @@ for(const [id,trigger] of [['files','upload-files'],['folders','upload-folder']]
   $(id).onchange=()=>{
     const files=Array.from($(id).files)
     $(id).value=''
-    if(files.length) void run((s,report)=>s.upload(parent,files,report),'Import terminé.')
+    if(files.length && current?.access!=='reader') void run((s,report)=>s.upload(parent,files,report),'Import terminé.')
   }
 }
 function theme(dark){
@@ -536,7 +558,7 @@ systemTheme.onchange=()=>{if(!current?.preferences?.theme) theme(systemTheme.mat
 theme(systemTheme.matches)
 $('theme').onclick=()=>{
   const dark=document.documentElement.dataset.theme!=='dark'
-  if(!current || $('drive').hidden) return theme(dark)
+  if(current?.access!=='owner' || $('drive').hidden) return theme(dark)
   void run(async session=>{
     const mode=dark?'dark':'light'
     await session.preference('theme',mode)
@@ -826,7 +848,7 @@ $('vault-mode').onchange=$('vault-transport').onchange=()=>{
 }
 $('vault-form').onsubmit=event=>{
   event.preventDefault()
-  if(!current || busy || $('drive').hidden) return
+  if(current?.access!=='owner' || busy || $('drive').hidden) return
   const mode=$('vault-mode').value
   const local=$('vault-transport').value==='local'
   const rawName=$('vault-name').value
@@ -889,4 +911,127 @@ $('vault-form').onsubmit=event=>{
       fail(safe?reason.message:'Opération impossible. Vérifiez le nom, les accès et le mot de passe de sauvegarde.')
     }
   })
+}
+
+const accessLabels={owner:'Propriétaire',reader:'Lecture seule',inbox:'Dépôt seul'}
+function isOwnerInbox(){
+  return current?.access==='owner' && current.label.startsWith('inbox-')
+}
+function configureAccess(){
+  const owner=current.access==='owner'
+  $('access-role').textContent=accessLabels[current.access]
+  for(const id of ['share-controls','settings','account-profiles','vault-controls','backup-controls','audit-controls']) $(id).hidden=!owner
+  if(isOwnerInbox()) $('share-controls').hidden=true
+  $('approve-controls').hidden=!isOwnerInbox()
+  if(isOwnerInbox()){
+    const target=$('approve-target')
+    target.add(new Option('Choisir un compte',''))
+    for(const [id,{session,label}] of accounts){
+      if(session!==current && session.access==='owner' && !session.label.startsWith('inbox-')) target.add(new Option(label,id))
+    }
+  }
+}
+$('approve-target').onchange=()=>{
+  for(const node of document.querySelectorAll('.approve')) node.disabled=!$('approve-target').value
+}
+function approveFile(id){
+  const destination=accounts.get($('approve-target').value)?.session
+  if(!isOwnerInbox() || destination?.access!=='owner' || destination===current) return
+  void run((source,report)=>approve(source,destination,id,report),'Dépôt copié à la racine du compte choisi.')
+}
+function registerGuest(session,url){
+  const label=session.label+' · '+new URL(url).hostname+' · '+accessLabels[session.access]
+  accounts.set(session.id,{session,label})
+  $('account').add(new Option(label,session.id))
+}
+function resetSharing(){
+  $('share-form').reset()
+  $('share-result').textContent=''
+  $('share-output').hidden=$('share-inbox-details').hidden=true
+  $('share-inbox-password').value=$('share-inbox').value=''
+  $('share-policy').onclick=$('share-invitation').onclick=null
+}
+$('share-form').onsubmit=event=>{
+  event.preventDefault()
+  if(busy || current?.access!=='owner' || isOwnerInbox()) return
+  const role=$('share-role').value
+  const bucket=$('share-bucket').value.trim()
+  const password=$('share-password').value
+  const phrase=$('share-phrase').value
+  $('share-password').value=$('share-phrase').value=''
+  const result=$('share-result')
+  if(!bucket || !password || [...phrase].length<12 || phrase===password){
+    result.textContent='Précisez le bucket, le mot de passe propriétaire et une phrase distincte de 12 caractères minimum.'
+    return
+  }
+  if(!$('share-output').hidden && !confirm('Avez-vous conservé les fichiers et les accès de la précédente invitation ?')) return
+  resetSharing()
+  result.textContent='Création en cours…'
+  void run(async session=>{
+    const ticket=generation
+    try {
+      const {invitation,policy,inboxSession,inboxPassword}=await issue(session,role,bucket,password,phrase)
+      if(ticket!==generation || current!==session){inboxSession?.lock();return}
+      if(inboxSession){
+        $('share-inbox').value=inboxSession.label
+        $('share-inbox-password').value=inboxPassword
+        $('share-inbox-details').hidden=false
+        if(accounts.has(inboxSession.id)) inboxSession.lock()
+        else registerGuest(inboxSession,session.coordinates.url)
+      }
+      $('share-policy').onclick=()=>saveBackup(policy,'GUUU-IAM.json')
+      $('share-invitation').onclick=()=>saveBackup(invitation,'GUUU.guuuinvite')
+      $('share-output').hidden=false
+      result.textContent='Invitation créée. Téléchargez les deux fichiers séparément avant de changer de compte.'
+    } catch(reason){
+      if(ticket===generation) result.textContent=sharingFailure(reason)
+    }
+  })
+}
+function sharingFailure(reason){
+  return reason instanceof ShareError || reason instanceof VaultError || reason instanceof S3Error
+    ? reason.message : 'Partage impossible. Vérifiez les informations, les clés dédiées et les permissions.'
+}
+$('join-form').onsubmit=async event=>{
+  event.preventDefault()
+  if(busy || $('access').hidden) return
+  const file=$('join-file').files[0]
+  const phrase=$('join-phrase').value
+  const url=$('join-url').value
+  const accessKey=$('join-accessKey').value.trim()
+  const secretKey=$('join-secretKey').value.trim()
+  const consent=$('join-consent').checked
+  $('join-form').reset()
+  const result=$('join-result')
+  if(!consent || !file || [...phrase].length<12 || !accessKey || !secretKey || !/^https:\/\/[a-zA-Z0-9.-]+\/?$/.test(url)){
+    result.textContent='Vérifiez le fichier, la phrase, les clés dédiées, l’origine HTTPS sans chemin et votre accord.'
+    return
+  }
+  const ticket=++generation
+  working(true)
+  result.textContent='Vérification de l’invitation…'
+  error()
+  progress()
+  let sessions=[]
+  try {
+    sessions=await join(file,phrase,{url,accessKey,secretKey})
+    if(ticket!==generation) return
+    const ids=new Set(sessions.map(session=>session.id))
+    if(!sessions.length || ids.size!==sessions.length || sessions.some(session=>accounts.has(session.id))){
+      result.textContent='Un compte est déjà ouvert. Verrouillez-le avant de rejoindre cette invitation.'
+      return
+    }
+    for(const session of sessions) registerGuest(session,url)
+    wipe()
+    activate(sessions[0])
+    sessions=[]
+  } catch(reason){
+    if(ticket===generation) result.textContent=sharingFailure(reason)
+  } finally {
+    for(const session of sessions){
+      if(accounts.get(session.id)?.session===session) accounts.delete(session.id)
+      session.lock()
+    }
+    if(ticket===generation) working(false)
+  }
 }
