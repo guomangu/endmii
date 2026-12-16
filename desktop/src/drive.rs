@@ -1,6 +1,11 @@
 use anyhow::{Context, Result, ensure};
 use guuu::{identity::Device, open_age, vault};
+use guuu::{
+    s3::{self, Receipt},
+    settings::Config,
+};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::{
     fs::{self, File},
     io::{self, Read, Seek, SeekFrom, Write},
@@ -21,9 +26,27 @@ pub struct Entry {
     pub folder: bool,
     pub size: u64,
     pub modified: u64,
+    #[serde(default)]
+    pub copied: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Index {
+    version: u8,
+    entries: Vec<Entry>,
+    receipts: BTreeMap<String, Receipt>,
+}
+
+fn config() -> Result<Config> {
+    let path =
+        PathBuf::from(std::env::var_os("GUUU_S3_CONFIG").context("Configuration S3 absente")?);
+    ensure!(path.is_absolute(), "Chemin S3 absolu requis");
+    Config::load(&path)
 }
 
 pub struct Drive {
+    receipts: BTreeMap<String, Receipt>,
     root: PathBuf,
     _lock: File,
     device: Device,
@@ -122,6 +145,7 @@ impl Drive {
                 _lock: lock,
                 device,
                 entries: vec![],
+                receipts: BTreeMap::new(),
             };
             fresh.save()?;
             fresh._lock.sync_all()?;
@@ -139,8 +163,18 @@ impl Drive {
             .take(INDEX_LIMIT + 1)
             .read_to_end(&mut data)?;
         ensure!(data.len() as u64 <= INDEX_LIMIT, "Index trop grand");
-        let entries: Vec<Entry> =
-            serde_json::from_slice(&data).map_err(|_| anyhow::anyhow!("Index illisible"))?;
+        let (entries, receipts) = if data.iter().find(|c| !c.is_ascii_whitespace()) == Some(&b'[') {
+            (
+                serde_json::from_slice::<Vec<Entry>>(&data)
+                    .context("Index historique illisible")?,
+                BTreeMap::new(),
+            )
+        } else {
+            let index: Index =
+                serde_json::from_slice(&data).map_err(|_| anyhow::anyhow!("Index illisible"))?;
+            ensure!(index.version == 1, "Version inconnue");
+            (index.entries, index.receipts)
+        };
         let mut ids = std::collections::HashMap::new();
         let mut names = std::collections::HashSet::new();
         for e in &entries {
@@ -154,8 +188,19 @@ impl Drive {
                 "Identifiant invalide"
             );
             check(&[], "", &e.name)?;
+            ensure!(
+                e.copied == receipts.contains_key(&e.id),
+                "État de copie incohérent"
+            );
         }
+        ensure!(
+            receipts
+                .keys()
+                .all(|id| ids.get(id.as_str()) == Some(&false)),
+            "Reçu hors contexte"
+        );
         Ok(Self {
+            receipts,
             root: root.to_owned(),
             _lock: lock,
             device,
@@ -176,7 +221,11 @@ impl Drive {
     }
 
     fn save(&self) -> Result<()> {
-        let data = serde_json::to_vec(&self.entries)?;
+        let data = serde_json::to_vec(&Index {
+            version: 1,
+            entries: self.entries.clone(),
+            receipts: self.receipts.clone(),
+        })?;
         ensure!(data.len() as u64 <= INDEX_LIMIT, "Index trop grand");
         let (temp, _) = self.encrypt(data.as_slice(), &[])?;
         temp.persist(self.root.join("index.age"))
@@ -224,6 +273,7 @@ impl Drive {
             size,
             folder,
             modified,
+            copied: false,
         });
         if let Err(e) = self.save() {
             self.entries.pop();
@@ -233,7 +283,68 @@ impl Drive {
         Ok(())
     }
 
+    pub fn copy_s3(&mut self, id: &str) -> Result<()> {
+        let i = self
+            .entries
+            .iter()
+            .position(|e| e.id == id && !e.folder)
+            .context("Fichier absent")?;
+        if self.receipts.contains_key(id) {
+            return Ok(());
+        }
+        let path = self.root.join(id);
+        ensure!(fs::symlink_metadata(&path)?.is_file(), "Objet invalide");
+        let mut file = File::open(path)?;
+        self.read_range(id, 0, 0, || Ok(&mut file))?;
+        file.rewind()?;
+        let receipt = s3::backup(config()?, &mut file)?;
+        self.receipts.insert(id.to_owned(), receipt);
+        self.entries[i].copied = true;
+        if let Err(e) = self.save() {
+            self.receipts.remove(id);
+            self.entries[i].copied = false;
+            return Err(e);
+        }
+        self._lock.sync_all()?;
+        Ok(())
+    }
+
+    fn checked_reader<R: Read + Seek>(
+        &self,
+        id: &str,
+        source: R,
+    ) -> Result<impl Read + Seek + use<R>> {
+        let mut reader = open_age(source, self.device.encryption())?;
+        let mut prefix = [0u8; ID_LEN];
+        reader.read_exact(&mut prefix)?;
+        ensure!(id.as_bytes() == prefix, "Objet inattendu");
+        Ok(reader)
+    }
+
+    /// Position initiale 64. Les sauts absolus incluent le préfixe authentifié.
+    pub fn remote_reader(&self, id: &str) -> Result<impl Read + Seek + Send + use<>> {
+        let receipt = self.receipts.get(id).context("Copie absente")?;
+        self.checked_reader(id, s3::reopen(config()?, receipt)?)
+    }
+
+    pub fn remote_range(&self, id: &str, start: u64, len: usize) -> Result<Vec<u8>> {
+        self.read_range(id, start, len, || {
+            let receipt = self.receipts.get(id).context("Copie absente")?;
+            s3::reopen(config()?, receipt)
+        })
+    }
+
     pub fn range(&self, id: &str, start: u64, len: usize) -> Result<Vec<u8>> {
+        self.read_range(id, start, len, || Ok(File::open(self.root.join(id))?))
+    }
+
+    fn read_range<R: Read + Seek>(
+        &self,
+        id: &str,
+        start: u64,
+        len: usize,
+        source: impl FnOnce() -> Result<R>,
+    ) -> Result<Vec<u8>> {
         let entry = self
             .entries
             .iter()
@@ -243,10 +354,7 @@ impl Drive {
             start <= entry.size && len <= 8 * 1024 * 1024,
             "Plage invalide"
         );
-        let mut reader = open_age(File::open(self.root.join(id))?, self.device.encryption())?;
-        let mut prefix = [0u8; ID_LEN];
-        reader.read_exact(&mut prefix)?;
-        ensure!(id.as_bytes() == prefix, "Objet inattendu");
+        let mut reader = self.checked_reader(id, source()?)?;
         reader.seek(SeekFrom::Start(
             start
                 .checked_add(ID_LEN as u64)
@@ -273,6 +381,7 @@ mod tests {
             root,
             device: Device::generate()?,
             entries: vec![],
+            receipts: BTreeMap::new(),
         };
         let mut data = vec![0; 1_048_593];
         guuu::fill_at(0, &mut data)?;
@@ -337,6 +446,7 @@ mod tests {
             _lock: File::open(&root)?,
             device,
             entries: vec![],
+            receipts: BTreeMap::new(),
         };
         drive.mkdir("", "Films")?;
         assert!(drive.mkdir("", "Films").is_err());
@@ -399,6 +509,37 @@ mod tests {
                 .is_err()
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn migrate_legacy_index() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let device = Device::generate()?;
+        let identity = device.encode();
+        let drive = Drive {
+            root: root.to_owned(),
+            _lock: File::open(root)?,
+            device,
+            entries: vec![],
+            receipts: BTreeMap::new(),
+        };
+        let id = random_id()?;
+        let data = serde_json::to_vec(
+            &serde_json::json!([{"id":id,"name":"old","parent":"","folder":false,"size":12,"modified":1}]),
+        )?;
+        let (file, _) = drive.encrypt(data.as_slice(), &[])?;
+        file.persist(root.join("index.age"))?;
+        drop(drive);
+        let reopen = || Drive::read_index(root, File::open(root)?, Device::decode(&identity)?);
+        let drive = reopen()?;
+        assert!(!drive.list()[0].copied);
+        assert!(drive.remote_range(&id, 0, 1).is_err());
+        assert!(!serde_json::to_string(&drive.list())?.contains("receipts"));
+        drive.save()?;
+        drop(drive);
+        assert_eq!(reopen()?.list()[0].id, id);
         Ok(())
     }
 }
