@@ -1,0 +1,70 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { encodeKit, decodeKit } from '../account-codec.js'
+
+const random = () => randomBytes(24).toString('hex')
+const phrase = random()
+const config = {
+  url: 'https://bucket.example.invalid', region: 'eu-west-1',
+  username: 'Compte éphémère', accessKey: random(), secretKey: random()
+}
+const unsafe = ['http://bucket.example.invalid', 'https://user@bucket.example.invalid',
+  config.url + ':443', config.url + '/path', config.url + '?query', config.url + '#fragment']
+
+test('Kit strict, sans secret supplémentaire ni réutilisation des clés', async () => {
+  let accessed = false
+  for (const invalid of [null, Object.create(config), { ...config, password: random() },
+    { ...config, recovery: random() }, { ...config, [Symbol()]: 'extra' },
+    { ...config, username: 'a\u202eb' }, { ...config, secretKey: '' },
+    { ...config, get accessKey() { accessed = true; return config.accessKey } },
+    Object.defineProperty({ ...config }, 'region', { enumerable: false })]) {
+    await assert.rejects(encodeKit(invalid, phrase))
+  }
+  assert.equal(accessed, false)
+  for (const bad of ['court', config.accessKey, config.secretKey, ' ' + config.secretKey]) {
+    await assert.rejects(encodeKit(config, bad))
+  }
+  for (const url of unsafe) await assert.rejects(encodeKit({ ...config, url }, phrase))
+})
+
+test('Réouverture du kit, origine confirmée et authentification intégrale', async () => {
+  const blob = await encodeKit(config, phrase)
+  const bytes = Buffer.from(await blob.arrayBuffer())
+  for (const value of [...Object.values(config), phrase]) assert.ok(!bytes.includes(value))
+  for (const url of [config.url, config.url.toUpperCase() + '/']) {
+    const restored = await decodeKit(new Blob([bytes]), phrase, url)
+    assert.deepEqual(Object.keys(restored).sort(), Object.keys(config).sort())
+    for (const key of Object.keys(config)) assert.ok(restored[key] === config[key], key)
+  }
+  for (const url of [...unsafe, undefined]) await assert.rejects(decodeKit(blob, phrase, url))
+  await assert.rejects(decodeKit(blob, phrase, 'https://other.example.invalid'), /origine confirmée/)
+  await assert.rejects(decodeKit(blob, random(), config.url))
+  for (const offset of [0, 60, 211, bytes.length - 1]) {
+    const changed = Buffer.from(bytes)
+    changed[offset] ^= 1
+    await assert.rejects(decodeKit(new Blob([changed]), phrase, config.url))
+  }
+  for (const invalid of [blob.slice(0, -1), new Blob([blob, 'x']), new Blob([new Uint8Array(16385)])]) {
+    await assert.rejects(decodeKit(invalid, phrase, config.url))
+  }
+})
+
+test('Politique limitée au compte et création conditionnelle', async () => {
+  const { accountPolicy } = await import('../account-policy.js')
+  const id = 'a'.repeat(64)
+  const bucket = 'test-bucket'
+  const arn = 'arn:aws:s3:::' + bucket
+  const prefix = 'guuu-portable-v1/' + id + '/'
+  const statements = accountPolicy(bucket, id).Statement
+  assert.deepEqual(statements.map(s => s.Action), ['s3:ListBucket', 's3:GetObject', 's3:PutObject'])
+  const [list, read, create] = statements
+  assert.equal(list.Resource, arn)
+  const paths = ['account.key', 'journal/*', 'restore.claim', 'data/*']
+  assert.deepEqual(list.Condition.StringLike['s3:prefix'], paths.map(path => prefix + path))
+  assert.deepEqual(read.Resource, [...paths, 'probe/*', 'thumb/*'].map(path => arn + '/' + prefix + path))
+  assert.deepEqual(create.Resource, read.Resource)
+  assert.deepEqual(create.Condition, { StringEquals: { 's3:if-none-match': '*' } })
+  for (const bad of ['test/*', '127.0.0.1', 'a..b']) assert.throws(() => accountPolicy(bad, id))
+  for (const bad of ['*', id.slice(1), id.toUpperCase()]) assert.throws(() => accountPolicy(bucket, bad))
+})
