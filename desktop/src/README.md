@@ -4,7 +4,9 @@
 
 ## Lecture vidéo
 
-Les commandes `open_video` et `close_video` pilotent le pont HTTP de `bridge.rs` sur 127.0.0.1 avec port éphémère. Le chemin contient un jeton de session à garder hors des journaux. Chaque GET complet ou partiel lit le fichier chiffré par blocs de 512 Kio maximum. Fermer le pont révoque l’accès futur sans effacer les octets déjà livrés.
+Pour une vidéo de 8 Mio ou moins, `preview_video` transmet le contenu déchiffré par IPC binaire. [L’interface](../../ui/README.md) révoque l’URL Blob temporaire à la fermeture, en cas d’erreur ou au verrouillage.
+
+Au-delà de 8 Mio, les commandes `open_video` et `close_video` pilotent le pont HTTP de `bridge.rs` sur 127.0.0.1 avec port éphémère. Le chemin contient un jeton de session à garder hors des journaux. Chaque GET complet ou partiel lit le fichier chiffré par blocs de 512 Kio maximum. Fermer le pont révoque l’accès futur sans effacer les octets déjà livrés.
 
 `protocol.rs` contrôle la requête, le chemin, Host et l’origine. HEAD annonce la longueur. GET accepte une plage simple fermée, ouverte ou suffixe. Les plages multiples ou impossibles entraînent un refus 416.
 
