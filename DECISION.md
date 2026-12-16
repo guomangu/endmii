@@ -19,3 +19,7 @@ Sur Ultramarine 44 x86_64, la première version à une page a lu 106 961 949 oct
 Interopérabilité ponctuelle avec [age Go 1.4.0](https://github.com/FiloSottile/age). Générer une identité en mémoire avec age-keygen, transmettre le destinataire public à encrypt_corpus pour 2 097 155 octets, puis déchiffrer avec age -d en fournissant la clé par tube. Comparaison exacte au motif v1 pour X25519 classique puis pour le destinataire hybride par défaut. Réserver X25519 classique aux essais du cahier.
 
 Le serveur local rclone serve s3 1.75.2 a renvoyé 200 même avec une mauvaise précondition If-Match. Moto 5.2.7 a renvoyé 206 pour la plage 2–5 et 412 avec une mauvaise précondition sur le même objet de dix octets. Retenir Moto pour les tests locaux, sans en déduire les garanties d’un fournisseur.
+
+## Cache de 32 pages
+
+En release sur les mêmes 100 plages du corpus de 8 Mio + 37 octets, les lectures de chiffré passent de 106 961 865 à 8 390 953 octets (9 chargements), le pic RSS de 3 700 à 11 732 Kio. Sur 128 Mio + 37 octets, elles passent de 117 506 776 à 94 404 979 octets, le pic RSS de 3 900 à 35 856 Kio et le p95 de 3 866 à 4 552 µs. Mesures ponctuelles avec /usr/bin/time, hors réseau. Retenir la réduction des volumes sans conclure à un gain systématique de latence.
