@@ -367,6 +367,49 @@ impl Drive {
         Ok(())
     }
 
+    pub fn export(&self, id: &str, remote: bool, target: &Path) -> Result<()> {
+        let entry = self
+            .entries
+            .iter()
+            .find(|e| e.id == id && !e.folder)
+            .context("Fichier absent")?;
+        ensure!(
+            valid_id(id) && target.is_absolute() && target.file_name().is_some(),
+            "Destination invalide"
+        );
+        let parent = target.parent().context("Dossier absent")?;
+        let mut current = PathBuf::new();
+        for part in parent.components() {
+            ensure!(
+                !matches!(part, std::path::Component::ParentDir),
+                "Chemin ambigu"
+            );
+            current.push(part);
+            ensure!(fs::symlink_metadata(&current)?.is_dir(), "Dossier invalide");
+        }
+        ensure!(
+            !parent
+                .canonicalize()?
+                .starts_with(self.root.canonicalize()?),
+            "Destination dans le profil"
+        );
+        ensure!(
+            matches!(fs::symlink_metadata(target),Err(e) if e.kind()==io::ErrorKind::NotFound),
+            "Destination indisponible"
+        );
+        if remote {
+            crate::export::publish(target, self.remote_reader(id)?, entry.size)
+        } else {
+            let path = self.root.join(id);
+            ensure!(fs::symlink_metadata(&path)?.is_file(), "Objet invalide");
+            crate::export::publish(
+                target,
+                self.checked_reader(id, File::open(path)?)?,
+                entry.size,
+            )
+        }
+    }
+
     pub fn copy_s3(&mut self, id: &str) -> Result<()> {
         let i = self
             .entries
@@ -666,6 +709,61 @@ mod tests {
         *bytes.last_mut().unwrap() ^= 1;
         fs::write(&path, bytes)?;
         assert!(verify().is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn export_complete_or_absent() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().join("drive");
+        fs::create_dir(&root)?;
+        let mut drive = Drive {
+            root: root.clone(),
+            _lock: File::open(&root)?,
+            device: Device::generate()?,
+            entries: vec![],
+            receipts: BTreeMap::new(),
+        };
+        drive.mkdir("", "folder")?;
+        let input = dir.path().join("sample.bin");
+        let data = vec![42u8; 150000];
+        fs::write(&input, &data)?;
+        drive.import("", &input)?;
+        let other = dir.path().join("other.bin");
+        fs::copy(&input, &other)?;
+        drive.import("", &other)?;
+        let id = &drive.entries[1].id;
+        let output = dir.path().join("out");
+        fs::create_dir(&output)?;
+        let target = output.join("clear.bin");
+        assert!(drive.export(&drive.entries[0].id, false, &target).is_err());
+        assert!(drive.export("../x", false, &target).is_err());
+        assert!(drive.export(id, true, &target).is_err());
+        assert!(drive.export(id, false, &root.join("clear.bin")).is_err());
+        #[cfg(unix)]
+        {
+            let alias = dir.path().join("alias");
+            std::os::unix::fs::symlink(&output, &alias)?;
+            assert!(drive.export(id, false, &alias.join("clear.bin")).is_err());
+        }
+        drive.export(id, false, &target)?;
+        assert_eq!(fs::read(&target)?, data);
+        fs::write(&target, b"keep")?;
+        assert!(drive.export(id, false, &target).is_err());
+        assert_eq!(fs::read(&target)?, b"keep");
+        fs::remove_file(&target)?;
+        let path = root.join(id);
+        let mut bytes = fs::read(&path)?;
+        *bytes.last_mut().unwrap() ^= 1;
+        for invalid in [
+            bytes[..bytes.len() - 1].to_vec(),
+            bytes,
+            fs::read(root.join(&drive.entries[2].id))?,
+        ] {
+            fs::write(&path, invalid)?;
+            assert!(drive.export(id, false, &target).is_err());
+            assert!(fs::read_dir(&output)?.next().is_none());
+        }
         Ok(())
     }
 }
