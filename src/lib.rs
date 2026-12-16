@@ -60,7 +60,7 @@ pub fn encrypt_corpus(
 /// Les offsets de lecture portent sur le clair.
 pub fn open_age<R: io::Read + io::Seek>(
     source: R,
-    identity: &age::x25519::Identity,
+    identity: &dyn age::Identity,
 ) -> anyhow::Result<impl io::Read + io::Seek + use<R>> {
-    Ok(age::Decryptor::new(source)?.decrypt(std::iter::once(identity as &dyn age::Identity))?)
+    Ok(age::Decryptor::new(source)?.decrypt(std::iter::once(identity))?)
 }
