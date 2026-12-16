@@ -2,6 +2,7 @@
 
 GUUU réunit plusieurs coffres S3 chiffrés. Le [client portable](portable/README.md) est embarqué dans les applications Linux, Windows et Android. Sur le Web, ouvrir [guuu.fr/portable/](https://guuu.fr/portable/).
 [Audit de l’architecture et couverture des essais T01 à T15](AUDIT_ARCHITECTURE.md)
+Pour un coffre entier, utiliser **Sauvegarde complète · V2** dans le [client portable](portable/README.md). Les dossiers locaux et les destinations S3 acceptent une restauration reprenable par blocs. Le fichier unique .guuu reste disponible pour la compatibilité.
 
 
 ## Premiers pas
@@ -81,7 +82,7 @@ Dans l’application de bureau déverrouillée, ouvrez **Partage**. Chaque appar
 
 **Pour un fichier du coffre**, le contributeur sélectionne le fichier dans l’espace de partage, puis transmet le code de dépôt au propriétaire. L’application rechiffre le contenu avec une nouvelle clé avant de l’envoyer. Prévoyez de la place pour cette copie chiffrée temporaire et les coûts du transfert. Une fois le dépôt accepté, chaque lecteur autorisé peut ouvrir le média directement depuis S3, même lorsque le propriétaire est hors ligne. Les fichiers d’origine restent dans leur bibliothèque.
 
-Le plafond de 50 Gio pour les médias est une limite logicielle. La taille effectivement testée dépend du fournisseur et de la machine. Un envoi interrompu ou un dépôt non approuvé peut laisser des objets facturables. Aucune suppression automatique des pièces jointes n’est prévue.
+Sur le moteur historique, le plafond de 50 Gio pour les médias est une limite logicielle. La taille effectivement testée dépend du fournisseur et de la machine. Un envoi interrompu ou un dépôt non approuvé peut laisser des objets facturables. Aucune suppression automatique des pièces jointes n’est prévue.
 
 ### Exporter un fichier en clair
 

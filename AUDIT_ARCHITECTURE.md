@@ -13,7 +13,7 @@ Revue du code, des essais et des livrables. Une capacité du moteur Rust ne prou
 | 3–4 | Cœur Rust, trousseau, SQLite, Tauri, lecteur par plages. Client autonome avec Argon2id, WebCrypto et requêtes S3 signées. | Le client portable ne repose pas sur le même moteur Rust. Isolation en worker, identifiants temporaires généralisés et vecteurs croisés entre les deux formats manquent. Un appareil ou du JavaScript compromis peut lire les données ouvertes. Le fournisseur observe volumes et horaires. |
 | 5, 7A–D | Le cœur natif traite identités, invitations, propositions, décisions et changements d’époque. Voir src/{identity,invitation,proposal,sharing,exchange}.rs. | Pas de garantie IAM entre amis avec une clé partagée. Révocation physique, rôles bruts, notifications et imputation des coûts à qualifier. Pas de délégation équivalente ni de transfert complet du rôle de publication dans le client portable. Changer le mot de passe ne révoque pas une clé déjà copiée. |
 | 6, 7E | Publication conditionnelle native et journal chiffré portable à objets immuables. Kit de récupération et archive indépendante. | Un kit seul ne recrée pas les objets supprimés. Pas de file hors ligne portable persistante ni de fusion universelle des modifications concurrentes. |
-| 8 | Pages authentifiées, plages et reprise multipart natives. Sur le client portable, envoi par blocs chiffrés de 4 Mio et reprise de requête. | Pas de reprise portable durable après fermeture. Au-delà de 256 Mio, lecture portable limitée aux formats compatibles avec le flux séquentiel. Les sauts natifs ne prouvent pas les performances mobiles. |
+| 8 | Pages authentifiées, plages et reprise multipart natives. Sur le client portable, envoi par blocs chiffrés de 4 Mio et reprise de requête. | Reprise V2 des sauvegardes. Import ordinaire sans reprise durable après fermeture. Au-delà de 256 Mio, lecture portable limitée aux formats compatibles avec le flux séquentiel. Les sauts natifs ne prouvent pas les performances mobiles. |
 | 9 | Interface Web directe ou pilotée, paquets Linux, lanceur Windows et APK de test. | Signature de production et mise à jour vérifiée à finaliser. Extensions tierces et visionnage collectif reportés, davantage de surface de confiance pour un gain secondaire. |
 | 10–12 | Tests, CI et verrous de dépendances dans le dépôt. Références et séquence de démarrage utilisées pour contrôler les choix. | Restent la qualification fournisseur, les coûts réels, la vérification exhaustive des licences et des vecteurs indépendants, les mesures à froid et à chaud et la revue cryptographique externe. |
 
@@ -24,7 +24,7 @@ Notes sur dix. Le score vaut impact × alignement / effort. L’effort inclut la
 | Fonction | I | A | E | Score | Décision |
 |---|---:|---:|---:|---:|---|
 | Reprises réseau | 9 | 10 | 3 | 30 | Intégrées. Évite de recommencer un transfert après une coupure brève. |
-| Sauvegarde hors S3 | 10 | 10 | 5 | 20 | Intégrée pour les petits coffres. Seule copie indépendante en cas de perte du bucket. |
+| Sauvegarde hors S3 | 10 | 10 | 5 | 20 | Intégrée en V2 par blocs sur disque ou sur S3. Seule copie indépendante en cas de perte du bucket. |
 | Contrôle d’intégrité | 9 | 10 | 5 | 18 | Intégré avec un repère chiffré à conserver séparément. |
 | IAM et audit | 10 | 10 | 7 | 14,3 | Indispensables avant partage sensible. Nécessitent des identités indépendantes et un examinateur externe. |
 | Gros volumes hors ligne | 9 | 10 | 9 | 10 | Nécessite un stockage local chiffré borné et une reprise sûre sur mobile. Éviter la mise en mémoire intégrale. |

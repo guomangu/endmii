@@ -39,3 +39,5 @@ Après démarrage du serveur de test, lancer `node portable/tests/verify.mjs`. N
 Pour T07 dans Chromium, exécuter `node portable/tests/trust-browser.mjs` avec le serveur local. WebCrypto produit un événement et un repère. Après rechargement, la même enveloppe permet de lire le repère. Le test vérifie l’acceptation d’un ajout et le refus d’un retrait, d’une substitution ou d’un autre compte. Les lectures intégrales et interruptions sur stockage réel doivent être qualifiées séparément.
 
 Les bornes de 2 Tio par fichier et de 100 000 événements sont validées sur la structure du manifeste. Le transfert physique de qualification utilise 256 Mio et 37 octets.
+
+directory.mjs utilise le disque privé du profil Chromium jetable et contrôle les accès en lecture seule, les refus de remplacement et de traversée, ainsi que l’annulation. Le bloc 262144 teste le chemin à 1 Tio sans écrire un téraoctet.
