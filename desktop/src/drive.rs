@@ -1,0 +1,262 @@
+use anyhow::{Context, Result, ensure};
+use guuu::{identity::Device, open_age, vault};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs::{self, File},
+    io::{self, Read, Seek, SeekFrom, Write},
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+use tempfile::NamedTempFile;
+
+const INDEX_LIMIT: u64 = 16 * 1024 * 1024;
+const ID_LEN: usize = 64;
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Entry {
+    pub id: String,
+    pub parent: String,
+    pub name: String,
+    pub folder: bool,
+    pub size: u64,
+    pub modified: u64,
+}
+
+pub struct Drive {
+    root: PathBuf,
+    _lock: File,
+    device: Device,
+    entries: Vec<Entry>,
+}
+
+fn random_id() -> Result<String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|_| anyhow::anyhow!("Aléa indisponible"))?;
+    Ok(hex::encode(bytes))
+}
+
+fn valid_id(id: &str) -> bool {
+    id.len() == ID_LEN
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+fn check(entries: &[Entry], parent: &str, name: &str) -> Result<()> {
+    ensure!(
+        parent.is_empty() || entries.iter().any(|e| e.folder && e.id == parent),
+        "Dossier absent"
+    );
+    ensure!(
+        (1..=255).contains(&name.len())
+            && name.trim() == name
+            && !name.ends_with('.')
+            && !name.contains(['/', '\\', ':'])
+            && !name.chars().any(char::is_control),
+        "Nom invalide"
+    );
+    ensure!(
+        !entries.iter().any(|e| e.parent == parent && e.name == name),
+        "Nom déjà utilisé"
+    );
+    Ok(())
+}
+
+impl Drive {
+    pub fn unlock(root: &Path) -> Result<Self> {
+        fs::create_dir_all(root)?;
+        let lock = File::open(root)?;
+        lock.try_lock().context("Dossier déjà ouvert")?;
+        let profile = root.join("profile");
+        if profile.try_exists()? {
+            ensure!(
+                fs::symlink_metadata(&profile)?.is_file()
+                    && fs::metadata(&profile)?.len() == ID_LEN as u64,
+                "Profil invalide"
+            );
+            let id = fs::read_to_string(profile)?;
+            ensure!(valid_id(&id), "Profil invalide");
+            return Self::read_index(root, lock, vault::load(&id)?);
+        }
+        ensure!(!root.join("index.age").try_exists()?, "Profil manquant");
+        let device = Device::generate()?;
+        let id = random_id()?;
+        let mut marker = NamedTempFile::new_in(root)?;
+        marker.write_all(id.as_bytes())?;
+        marker.as_file().sync_all()?;
+        vault::store(&id, &device)?;
+        let drive = Self {
+            root: root.to_owned(),
+            _lock: lock,
+            device,
+            entries: vec![],
+        };
+        drive.save()?;
+        marker.persist_noclobber(profile).map_err(|e| e.error)?;
+        drive._lock.sync_all()?;
+        Ok(drive)
+    }
+
+    fn read_index(root: &Path, lock: File, device: Device) -> Result<Self> {
+        let file = File::open(root.join("index.age"))?;
+        let mut data = Vec::new();
+        open_age(file, device.encryption())?
+            .take(INDEX_LIMIT + 1)
+            .read_to_end(&mut data)?;
+        ensure!(data.len() as u64 <= INDEX_LIMIT, "Index trop grand");
+        let entries: Vec<Entry> =
+            serde_json::from_slice(&data).map_err(|_| anyhow::anyhow!("Index illisible"))?;
+        let mut ids = std::collections::HashMap::new();
+        let mut names = std::collections::HashSet::new();
+        for e in &entries {
+            ensure!(
+                e.parent.is_empty() || ids.get(e.parent.as_str()) == Some(&true),
+                "Parent invalide"
+            );
+            ensure!(names.insert((&e.parent, &e.name)), "Nom déjà utilisé");
+            ensure!(
+                valid_id(&e.id) && ids.insert(e.id.as_str(), e.folder).is_none(),
+                "Identifiant invalide"
+            );
+            check(&[], "", &e.name)?;
+        }
+        Ok(Self {
+            root: root.to_owned(),
+            _lock: lock,
+            device,
+            entries,
+        })
+    }
+
+    fn encrypt(&self, mut input: impl Read, prefix: &[u8]) -> Result<(NamedTempFile, u64)> {
+        let mut temp = NamedTempFile::new_in(&self.root)?;
+        let recipient = self.device.recipient();
+        let enc =
+            age::Encryptor::with_recipients(std::iter::once(&recipient as &dyn age::Recipient))?;
+        let mut writer = enc.wrap_output(temp.as_file_mut())?;
+        writer.write_all(prefix)?;
+        let size = io::copy(&mut input, &mut writer)?;
+        writer.finish()?.sync_all()?;
+        Ok((temp, size))
+    }
+
+    fn save(&self) -> Result<()> {
+        let data = serde_json::to_vec(&self.entries)?;
+        ensure!(data.len() as u64 <= INDEX_LIMIT, "Index trop grand");
+        let (temp, _) = self.encrypt(data.as_slice(), &[])?;
+        temp.persist(self.root.join("index.age"))
+            .map_err(|e| e.error)?;
+        Ok(())
+    }
+
+    pub fn list(&self) -> Vec<Entry> {
+        self.entries.clone()
+    }
+
+    pub fn mkdir(&mut self, parent: &str, name: &str) -> Result<()> {
+        self.add(parent, name, None)
+    }
+
+    pub fn import(&mut self, parent: &str, path: &Path) -> Result<()> {
+        ensure!(
+            fs::symlink_metadata(path)?.is_file(),
+            "Fichier ordinaire requis"
+        );
+        let name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .context("Nom invalide")?;
+        self.add(parent, name, Some(File::open(path)?))
+    }
+
+    fn add(&mut self, parent: &str, name: &str, input: Option<File>) -> Result<()> {
+        check(&self.entries, parent, name)?;
+        let id = random_id()?;
+        let modified = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+        let folder = input.is_none();
+        let size = if let Some(file) = input {
+            let (temp, size) = self.encrypt(file, id.as_bytes())?;
+            temp.persist_noclobber(self.root.join(&id))
+                .map_err(|e| e.error)?;
+            size
+        } else {
+            0
+        };
+        self.entries.push(Entry {
+            id,
+            parent: parent.into(),
+            name: name.into(),
+            size,
+            folder,
+            modified,
+        });
+        if let Err(e) = self.save() {
+            self.entries.pop();
+            return Err(e);
+        }
+        self._lock.sync_all()?;
+        Ok(())
+    }
+
+    pub fn range(&self, id: &str, start: u64, len: usize) -> Result<Vec<u8>> {
+        let entry = self
+            .entries
+            .iter()
+            .find(|e| e.id == id && !e.folder)
+            .context("Fichier absent")?;
+        ensure!(
+            start <= entry.size && len <= 8 * 1024 * 1024,
+            "Plage invalide"
+        );
+        let mut reader = open_age(File::open(self.root.join(id))?, self.device.encryption())?;
+        let mut prefix = [0u8; ID_LEN];
+        reader.read_exact(&mut prefix)?;
+        ensure!(id.as_bytes() == prefix, "Objet inattendu");
+        reader.seek(SeekFrom::Start(
+            start
+                .checked_add(ID_LEN as u64)
+                .context("Position invalide")?,
+        ))?;
+        let mut out = vec![0; (entry.size - start).min(len as u64) as usize];
+        reader.read_exact(&mut out)?;
+        Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn encrypted_roundtrip() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().join("drive");
+        fs::create_dir(&root)?;
+        let device = Device::generate()?;
+        let identity = device.encode();
+        let mut drive = Drive {
+            root: root.clone(),
+            _lock: File::open(&root)?,
+            device,
+            entries: vec![],
+        };
+        drive.mkdir("", "Films")?;
+        assert!(drive.mkdir("", "Films").is_err());
+        assert!(drive.mkdir("", "../x").is_err());
+        let parent = drive.list()[0].id.clone();
+        let path = temp.path().join("sample.bin");
+        let data: Vec<_> = (0..150000).map(|i| i as u8).collect();
+        fs::write(&path, &data)?;
+        drive.import(&parent, &path)?;
+        assert!(drive.import(&parent, &path).is_err());
+        drop(drive);
+        let reopened = Drive::read_index(&root, File::open(&root)?, Device::decode(&identity)?)?;
+        let id = reopened.list()[1].id.clone();
+        assert_eq!(reopened.range(&id, 65530, 24)?, data[65530..65554]);
+        assert_eq!(reopened.range(&id, 149999, 24)?, data[149999..]);
+        assert!(reopened.range("../x", 0, 1).is_err());
+        assert!(reopened.range(&id, u64::MAX, 1).is_err());
+        assert!(!root.join("sample.bin").exists());
+        Ok(())
+    }
+}
