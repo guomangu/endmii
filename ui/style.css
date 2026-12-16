@@ -101,3 +101,13 @@ section{padding:16px}
 aside{flex-wrap:wrap;gap:8px}
 nav{flex-wrap:wrap}
 }
+
+select{font:inherit;color:inherit;background:white;border:1px solid #d4d7e4;padding:10px;border-radius:10px;max-width:100%;min-width:0}
+form label{min-width:0}
+#copy-destination{display:block;width:100%;margin-top:8px}
+#destination-filter{width:min(270px,100%)}
+.destination{flex:none;max-width:28%;padding:5px 10px;border-radius:9px;color:#5434c6;background:var(--pale);overflow-wrap:anywhere}
+.destination.missing{color:#922844;background:#fff0f3}
+@media(max-width:900px){
+.destination{max-width:calc(100% - 125px);margin-bottom:10px}
+}
