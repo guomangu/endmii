@@ -45,7 +45,7 @@ Le test sauvegarde un objet synthétique, retire la clé et le profil d’origin
 
 ## Import mixte natif
 
-Le [corpus Linux](native/README.md) permet de contrôler le sélecteur GTK et l’envoi automatique vers un bucket de test réel.
+Le [parcours Linux](native/README.md) contrôle automatiquement l’import GTK et les lecteurs après relance sur profil local isolé. Le contrôle S3 manuel reste distinct.
 
 ## Publication et partage entre trois appareils
 

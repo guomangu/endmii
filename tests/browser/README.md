@@ -46,7 +46,7 @@ Après construction du bureau avec l’interface embarquée, installer les dépe
 bash tests/browser/full.sh target/desktop/debug/guuu-desktop
 ```
 
-`full.sh` crée un profil privé en mémoire sous `/dev/shm`, un bus sans activation des services du poste, un trousseau jetable et un affichage Xvfb sans accès TCP. Le script conserve les chemins des ressources système et du cache Chromium. Les variables de configuration S3 ne sont pas transmises. Aucun besoin de Vite.
+`full.sh` utilise le [lanceur isolé commun](../native/README.md) pour créer un profil privé en mémoire sous `/dev/shm`, un bus sans activation des services du poste, un trousseau jetable et un affichage Xvfb sans accès TCP. Le script conserve les chemins des ressources système et du cache Chromium. Les variables de configuration S3 ne sont pas transmises. Aucun besoin de Vite.
 
 `full.mjs` réserve deux numéros de port éphémères pour WebDriver. Le scénario déverrouille le bureau, crée un dossier, vérifie le consentement avant activation et ouvre le lien réel dans Chromium. Il contrôle la disparition du fragment, les deux thèmes et la création de dossiers à 1 440 et 390 pixels, puis vérifie leur présence dans le bureau, la fermeture du service et le verrouillage. Avant verrouillage, il démarre aussi le compagnon en 390 × 844, vérifie la bibliothèque vide et les deux thèmes, puis attend la réponse HTTP 204 à Quitter et le retrait du lien côté bureau au prochain contrôle périodique de cinq secondes. Aucun fichier utilisateur ni service distant n’intervient.
 

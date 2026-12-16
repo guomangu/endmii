@@ -1,5 +1,22 @@
 # Import mixte sur Linux
 
+## Qualification locale isolée
+
+Depuis la racine du dépôt, qualifier un binaire Linux x86_64 compilé ou installé. Sans argument, le script prend `target/desktop/debug/guuu-desktop`.
+
+```bash
+bash tests/native/qualify.sh target/desktop/release/guuu-desktop
+bash tests/native/qualify.sh /usr/bin/guuu-desktop
+```
+
+Utiliser un utilisateur ordinaire avec un tmpfs accessible en écriture sous `/dev/shm`. Prévoir les [dépendances du paquet](../../packaging/README.md), Python 3 avec Pycairo, Xvfb et ses utilitaires XKB, xdotool, tauri-driver, WebKitWebDriver, OpenSSL, D-Bus, GNOME Keyring et secret-tool. Placer leurs exécutables dans le PATH. Si xdotool provient d’un paquet extrait, `GUUU_TEST_XDO_LIBDIR` désigne le répertoire de libxdo pour cet outil uniquement. La génération du corpus exige FFmpeg avec les encodeurs libvpx, pcm_s16le et png. Le test vérifie le protocole fd dans FFmpeg et FFprobe.
+
+`isolated.sh`, partagé avec le [test Chromium](../browser/README.md), crée un profil privé, un affichage Xvfb et un bus de session sans activation extérieure. La configuration S3 ne se transmet pas. Ce parcours local ne lance ni Node ni navigateur externe. Le profil est supprimé à la fin.
+
+`qualify.py` pilote le sélecteur GTK au clavier via xdotool et vérifie le bilan, les six fichiers et quatre dossiers dont un vide. `readers.py` contrôle les fiches FFprobe automatiques, les codecs VP8 et PCM, la durée et le saut à deux secondes du WebM et du WAV, les dimensions vidéo et PNG, les deux pages PDF et les textes homonymes dont le balisage reste visible. Une seconde session WebDriver répète les contrôles après déplacement du corpus source. Le test ne mesure ni la sortie sonore ni la lecture continue. En cas d’échec, relever la phase et la ligne indiquées.
+
+## Corpus et contrôle S3 manuel distinct
+
 `corpus.py` produit six fichiers synthétiques avec Python 3, Pycairo et FFmpeg doté de libvpx. Le dossier cible doit être absent. Le script ne lit aucun fichier utilisateur et ne contacte aucun serveur.
 
 ```sh
