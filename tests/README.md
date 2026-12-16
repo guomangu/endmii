@@ -64,3 +64,5 @@ Pour qualifier une pièce jointe, importer une vidéo WebM synthétique dans le 
 Avant les builds Rust, ci.sh teste également le client portable. Un serveur statique temporaire limité au client sur 127.0.0.1:1420 sert les parcours Chromium de formulaire, lecture, repères et vérification hors connexion. Aucun accès S3 requis.
 
 La CI exécute aussi le transfert V2 par blocs sur disque et le test Chromium du dossier privé, sans aucune clé de stockage.
+
+Pour les invitations, la CI vérifie aussi iam.mjs, invitation.mjs et invitation-browser.mjs hors réseau. Les refus IAM effectifs exigent des identités indépendantes chez le fournisseur.

@@ -45,3 +45,5 @@ Les bornes de 2 Tio par fichier et de 100 000 événements sont validées sur la
 directory.mjs utilise le disque privé du profil Chromium jetable et contrôle les accès en lecture seule, les refus de remplacement et de traversée, ainsi que l’annulation. Le bloc 262144 teste le chemin à 1 Tio sans écrire un téraoctet.
 
 Exécuter `node --test portable/tests/iam.mjs` pour contrôler les préfixes et actions proposés par rôle. Avec le serveur local, `node portable/tests/invitation-browser.mjs` vérifie dans Chromium à 320 pixels qu’un accord absent, une origine différente ou une mauvaise phrase provoquent un refus sans requête externe. Le formulaire doit effacer les secrets. Aucun test local ne prouve l’application effective de la politique IAM chez le fournisseur.
+
+iam.mjs contrôle les ressources, les préfixes de liste, la condition de création exclusive et les entrées malformées. Aucun test local ne remplace la vérification des droits effectifs S3.
