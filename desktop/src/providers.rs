@@ -247,13 +247,20 @@ pub fn search(provider: &str, query: &str) -> Result<Vec<Candidate>, String> {
         .max_redirects(0)
         .http_status_as_error(false)
         .user_agent("GUUU/0.1.0 (https://github.com/guomangu/endmii)")
-        .timeout_connect(Some(Duration::from_secs(4)))
-        .timeout_global(Some(Duration::from_secs(10)))
+        .timeout_connect(Some(Duration::from_secs(8)))
+        .timeout_global(Some(Duration::from_secs(16)))
         .build()
         .into();
     let mut response = agent
         .get(source.url.as_str())
-        .header("Accept", "application/json")
+        .header(
+            "Accept",
+            if provider == "Kitsu" {
+                "application/vnd.api+json"
+            } else {
+                "application/json"
+            },
+        )
         .call()
         .map_err(|_| OFFLINE)?;
     if response.status().as_u16() == 429 {
@@ -289,7 +296,7 @@ mod tests {
             let s = source(name, "A/B é&x=1#test").unwrap();
             assert_eq!(s.url.scheme(), "https");
             assert!(s.url.fragment().is_none());
-            assert!(!s.url.as_str().contains("&x="));
+            assert!(!s.url.query_pairs().any(|(key, _)| key == "x"));
             assert!(s.url.as_str().contains("%2F"));
         }
         assert!(source("unknown", "test").is_err());
