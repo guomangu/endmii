@@ -8,7 +8,7 @@ Le sélecteur GTK accepte des fichiers et des dossiers dans une même sélection
 
 **Pour consulter un fichier**, ouvrez **Images**, **Musique**, **Vidéos** ou **Documents**, recherchez son nom puis sélectionnez-le. La mention **S3** ou **Local** indique la source. Une copie S3 nécessite une connexion, même depuis **Mes fichiers**. Les pages PDF se parcourent avec **Précédente** et **Suivante**. Les aperçus Office et OpenDocument affichent uniquement le texte extrait, sans mise en forme. Les catégories incluent aussi des fichiers sans aperçu intégré, notamment HEIC, TIFF, AVI, MOV, MKV et WMA. Consultez les [formats et limites](desktop/src/README.md#aperçus-et-lecture).
 
-**Gardez une sauvegarde indépendante.** Un bucket seul ne permet pas de retrouver vos fichiers. L’index local contient les références et les empreintes des copies. Les invitations et le partage à plusieurs sont encore testés séparément dans le cœur Rust. Réservez ce prototype aux données de test jusqu’à l’audit indépendant.
+**Gardez une sauvegarde indépendante.** Un bucket seul ne permet pas de retrouver vos fichiers. L’index local contient les références et les empreintes des copies. Le bureau permet aussi de [partager de petits textes](#partager-un-texte) dans un espace S3 distinct de la bibliothèque de fichiers. Réservez ce prototype aux données de test jusqu’à l’audit indépendant.
 
 ## Construire le client Linux
 
@@ -34,6 +34,16 @@ Avant de lancer le client, définir soit `GUUU_S3_CONFIG` pour un fichier privé
 Conserver l’index local et le trousseau. Ils sont indispensables pour retrouver et déchiffrer les copies. L’onglet ne parcourt pas le bucket et ne garantit pas la disponibilité actuelle des objets. Le client de bureau ne supprime pas les copies distantes. Prévoir le coût du stockage.
 
 Au-delà de 16 Mio **après chiffrement**, GUUU envoie les données en parties successives de 16 Mio, avec une dernière partie éventuellement plus courte. Le plafond de 10 000 parties correspond à 156,25 Gio chiffrés. Le fournisseur peut imposer une limite plus basse. Après réouverture du bureau, choisir **Réessayer** pour reprendre à partir des parties acquittées et enregistrées. Si le transfert a expiré, le client ne le réinitialise pas automatiquement. La CLI ne reprend pas les transferts interrompus. Voir [les précautions après interruption](desktop/README.md#interruption-dune-copie-s3).
+
+### Partager un texte
+
+Dans l’application de bureau déverrouillée, ouvrez **Partage**. Chaque appareil doit disposer de sa propre identité et d’un accès au même stockage. Configurez les autorisations S3 séparément auprès du fournisseur. Une invitation GUUU ne les accorde pas.
+
+1. **Créer.** Le propriétaire sélectionne la destination S3 et choisit **Créer un espace**.
+2. **Inviter.** L’invité transmet sa carte publique depuis **Mon appareil**. Le propriétaire la colle dans **Inviter un appareil**, affiche son empreinte et la compare avec celle de l’invité en personne ou par un autre canal de confiance. En cas de différence, interrompez la procédure. Choisissez **Lecture** ou **Contribution**, puis **Créer l’invitation**. Les nouveaux membres pourront lire les textes déjà publiés.
+3. **Rejoindre.** L’invité sélectionne la même destination, colle l’invitation et saisit l’empreinte du propriétaire vérifiée séparément avant de choisir **Rejoindre**. Ne transmettez jamais de clé privée.
+4. **Déposer et approuver.** Le contributeur saisit un nom et un texte brut de 1 à 65 536 octets UTF-8. Il choisit **Déposer** et transmet le code au propriétaire. Celui-ci vérifie la provenance du code, le saisit dans **Accepter un dépôt**, puis choisit **Accepter et publier**.
+5. **Lire ou révoquer.** Ouvrez l’espace, actualisez-le et sélectionnez un nom dans **Textes publiés**. Pour retirer un appareil, le propriétaire vérifie son empreinte dans **Membres** et confirme **Révoquer**. Retirez aussi les droits S3. Les copies déjà obtenues restent lisibles.
 
 ### Exporter un fichier en clair
 
@@ -106,11 +116,11 @@ La démonstration crée une identité synthétique, la relit depuis un profil te
 
 Lancer `cargo test --locked --test publication` pour contrôler trois scénarios sur SQLite embarqué. Deux auteurs concurrents sur la même base ne peuvent faire avancer le pointeur qu’une fois (T04). Rejouer une publication après perte de sa confirmation ne duplique pas la révision et ne ramène pas le pointeur en arrière (T05). Un lecteur refuse un recul depuis son dernier état fiable, un autre espace ou un catalogue auquel il n’a pas accès (T07).
 
-Le [protocole de publication](src/README.md#publication-conditionnelle) traite le contenu du catalogue comme des octets opaques. Le cœur Rust utilise SQLite ou un espace S3 dédié. Le bureau ne présente pas encore ces espaces partagés. Chaque fournisseur doit respecter les préconditions de création et de remplacement du pointeur signé. Le test distant `tests/real_space.rs`, ignoré par défaut, écrit sur un stockage réel. Le réserver à la validation coordonnée sur un espace de test neuf. Voir le [guide des tests](tests/README.md).
+Le [protocole de publication](src/README.md#publication-conditionnelle) traite le contenu du catalogue comme des octets opaques. Le cœur Rust utilise SQLite ou un espace S3 dédié. Le bureau utilise S3 pour les espaces de partage. Chaque fournisseur doit respecter les préconditions de création et de remplacement du pointeur signé. Le test distant `tests/real_space.rs`, ignoré par défaut, écrit sur un stockage réel. Le réserver à la validation coordonnée sur un espace de test neuf. Voir le [guide des tests](tests/README.md).
 
 ## Vérifier le partage
 
-Lancer `cargo test --locked --test sharing` pour vérifier la séparation des espaces, le refus des dépôts non autorisés, le rejeu et la révocation. Le [catalogue de partage](src/README.md#partage) accepte des fichiers de 64 Kio maximum, dans la limite de 1 Mio pour le corps complet du catalogue. Ce catalogue plat intègre les fichiers chiffrés. Le dernier état fiable reste en mémoire. Après redémarrage, la détection d’un ancien catalogue valide nécessite une ancre de confiance indépendante.
+Lancer `cargo test --locked --test sharing` pour vérifier la séparation des espaces, le refus des dépôts non autorisés, le rejeu et la révocation. Le [catalogue de partage](src/README.md#partage) accepte des fichiers de 64 Kio maximum, dans la limite de 1 Mio pour le corps complet du catalogue. Ce catalogue plat intègre les fichiers chiffrés. Le bureau conserve la dernière révision de confiance dans l’index chiffré. Cette ancre permet de détecter un recul distant après redémarrage tant que l’index local est à jour. Restaurer une ancienne copie de cet index peut aussi ramener l’ancre en arrière.
 
 Après publication de la révocation, l’appareil retiré ne peut plus déchiffrer les nouveaux catalogues. Il conserve les clés et copies déjà obtenues. Le retrait des droits S3 reste une opération distincte.
 

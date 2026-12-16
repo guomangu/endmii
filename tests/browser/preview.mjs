@@ -81,10 +81,25 @@ try {
       assert.equal(await page.locator('.list .row').count(), 0);
       assert.equal(await page.locator('dialog[aria-labelledby="detail-title"][open]').count(), 0);
     }
+    const sharing = nav.getByRole('button', { name: 'Partage', exact: true });
+    const checkSharing = async () => {
+      await sharing.click();
+      const section = page.locator('main section');
+      await section.getByRole('heading', { name: 'Partage', level: 1 }).waitFor();
+      await section.getByText('Aperçu web · Fonctions natives indisponibles').waitFor();
+      assert.equal(await sharing.getAttribute('aria-pressed'), 'true');
+      assert.equal(await section.locator('button, input, textarea, select, .share, .share-space, .share-member').count(), 0);
+      assert.equal(await search.count(), 0);
+      await checkWidth();
+    };
+    await checkSharing();
     await nav.getByRole('button', { name: 'Mes fichiers', exact: true }).click();
+    assert.equal(await sharing.getAttribute('aria-pressed'), 'false');
     await button('Importer').waitFor();
     await checkEmptyActions(true);
+    await checkSharing();
     await button('S3').click();
+    assert.equal(await sharing.getAttribute('aria-pressed'), 'false');
     const emptyS3 = page.getByText('Aucune copie S3', {exact:true});
     await emptyS3.waitFor();
     await checkEmptyActions(false);
