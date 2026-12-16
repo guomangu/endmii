@@ -146,3 +146,12 @@ aside{position:sticky;top:16px}
 #device-profiles summary{cursor:pointer;color:var(--accent);font-weight:650}
 #device-profiles .actions{margin:.65rem 0}
 #device-profiles button{font-size:.82rem;padding:.55rem .65rem}
+.backup-panel{border-top:1px solid var(--line);padding-top:.6rem}
+.backup-panel summary{cursor:pointer;font-weight:650;padding:.6rem 0}
+.backup-panel p{font-size:.92rem;margin:.5rem 0}
+.backup-panel form{display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem;margin:1rem 0}
+.backup-panel input[type=file]{font-size:.87rem;padding:.6rem}
+.backup-panel input::file-selector-button{border:0;border-radius:.5rem;padding:.5rem;background:var(--soft);color:var(--accent);cursor:pointer}
+#restore-form{border-top:1px solid var(--line);padding-top:1rem}
+#verify-controls{margin-top:1rem}
+.backup-panel [role=status]:not(:empty){padding:.75rem;color:var(--ink);background:var(--soft);border-radius:.7rem;font-size:.92rem}

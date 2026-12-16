@@ -23,6 +23,16 @@
     <h1>Votre espace <br>de fichiers</h1>
     <p>Connectez votre stockage S3 pour retrouver vos fichiers chiffrés. Chaque compte possède sa propre clé de récupération.</p>
     <div id="simple-access"></div>
+    <details id="verify-controls" class="backup-panel">
+      <summary>Vérifier une sauvegarde hors ligne</summary>
+      <p>Vérifiez un fichier .guuu sur cet appareil, sans connexion au compte ni envoi de données.</p>
+      <form id="verify-form" autocomplete="off" novalidate>
+        <label>Sauvegarde .guuu<input id="verify-file" type="file" accept=".guuu" required></label>
+        <label>Mot de passe de sauvegarde<input id="verify-password" type="password" minlength="12" required autocomplete="off"></label>
+        <button id="verify-submit" class="primary">Vérifier hors ligne</button>
+      </form>
+      <div id="verify-result" role="status"></div>
+    </details>
     <button id="back" hidden>Revenir au compte ouvert</button>
   </section>
   <form id="login" class="card" autocomplete="off">
@@ -53,6 +63,25 @@
     <label>Compte actif<select id="account"></select></label>
     <div class="actions"><button id="add">+ Compte</button><button id="lock">Verrouiller</button></div>
     <button id="lock-all">Tout verrouiller</button>
+    <details id="backup-controls" class="backup-panel">
+      <summary>Sauvegarde chiffrée</summary>
+      <p>Compte actif · 256 Mio au total et 5 000 éléments maximum.</p>
+      <form id="backup-form" autocomplete="off" novalidate>
+        <strong>Exporter une sauvegarde</strong>
+        <small>Choisissez au moins 12 caractères et un mot de passe différent de celui du compte. Conservez-le séparément.</small>
+        <label>Mot de passe de sauvegarde<input id="backup-password" type="password" autocomplete="off" minlength="12" required></label>
+        <label>Confirmer le mot de passe<input id="backup-confirm" type="password" autocomplete="off" minlength="12" required></label>
+        <button id="backup-export" class="primary">Exporter en .guuu</button>
+      </form>
+      <form id="restore-form" autocomplete="off" novalidate>
+        <strong>Restaurer dans ce compte</strong>
+        <small>Utilisez un compte neuf et vide. La restauration vérifie la sauvegarde avant d’envoyer les fichiers au stockage du compte actif.</small>
+        <label>Sauvegarde .guuu<input id="restore-file" type="file" accept=".guuu" required></label>
+        <label>Mot de passe de sauvegarde<input id="restore-password" type="password" autocomplete="off" minlength="12" required></label>
+        <button id="restore-submit">Vérifier et restaurer</button>
+      </form>
+      <div id="backup-result" role="status"></div>
+    </details>
     <details id="account-profiles">
       <summary>Carnet synchronisé</summary>
       <p>Enregistrez dans le compte actif les coordonnées d’un autre compte ouvert. Aucune clé ni aucun mot de passe ne sont inclus.</p>
