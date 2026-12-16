@@ -1,3 +1,5 @@
+#[path = "../../windows/src/server.rs"]
+mod portable_server;
 mod bridge;
 mod cast;
 mod cli;
@@ -567,6 +569,21 @@ async fn stop_companion(app: tauri::AppHandle) -> Reply<()> {
     .await
 }
 
+#[tauri::command]
+fn open_portable() -> Result<(), String> {
+    let listener = portable_server::listen().map_err(|_| "Ouverture impossible")?;
+    let addr = listener.local_addr().map_err(|_| "Adresse indisponible")?;
+    let mut child = std::process::Command::new("/usr/bin/xdg-open")
+        .arg(format!("http://{addr}/portable/"))
+        .env_remove("GUUU_S3_CONFIG").env_remove("GUUU_S3_CONFIGS")
+        .spawn().map_err(|_| "Navigateur indisponible")?;
+    std::thread::spawn(move || {
+        let _ = portable_server::serve(listener);
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
 fn main() {
     let mut args = std::env::args_os().skip(1).peekable();
     if args.peek().is_some() {
@@ -584,6 +601,7 @@ fn main() {
         .manage(cast::Casting::default())
         .manage(Companion::default())
         .invoke_handler(tauri::generate_handler![
+            open_portable,
             metadata::probe_metadata,
             metadata::search_metadata,
             metadata::attach_metadata,

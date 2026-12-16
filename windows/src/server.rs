@@ -16,6 +16,14 @@ const SECURITY: &str = concat!(
     "frame-ancestors 'none'; form-action 'none'\r\n\r\n"
 );
 
+const PORTABLE: &str = concat!(
+    "Connection: close\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n",
+    "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n",
+    "Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; ",
+    "img-src 'self' blob: data:; connect-src 'self' https:; media-src blob:; frame-src blob:; ",
+    "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'\r\n\r\n"
+);
+
 pub fn listen() -> io::Result<TcpListener> {
     TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
 }
@@ -24,6 +32,7 @@ struct Resource {
     mime: &'static str,
     bytes: &'static [u8],
     head: bool,
+    portable: bool,
 }
 
 fn parse(raw: &[u8], host: &str) -> Result<Resource, u16> {
@@ -79,18 +88,35 @@ fn parse(raw: &[u8], host: &str) -> Result<Resource, u16> {
             "text/javascript; charset=utf-8",
             include_bytes!("../ui/app.js"),
         ),
-        _ => return Err(404),
+        _ => include!(concat!(env!("OUT_DIR"), "/embedded.rs")),
     };
-    Ok(Resource { mime, bytes, head })
+    Ok(Resource {
+        mime,
+        bytes,
+        head,
+        portable: path.starts_with("/portable/"),
+    })
 }
 
 fn response(raw: &[u8], host: &str) -> Vec<u8> {
-    let (status, mime, body, head) = match parse(raw, host) {
-        Ok(r) => ("200 OK".to_owned(), r.mime, r.bytes, r.head),
-        Err(code) => (format!("{code} Error"), "text/plain", &[][..], true),
+    let (status, mime, body, head, security) = match parse(raw, host) {
+        Ok(r) => (
+            "200 OK".to_owned(),
+            r.mime,
+            r.bytes,
+            r.head,
+            if r.portable { PORTABLE } else { SECURITY },
+        ),
+        Err(code) => (
+            format!("{code} Error"),
+            "text/plain",
+            &[][..],
+            true,
+            SECURITY,
+        ),
     };
     let mut bytes = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\n{SECURITY}",
+        "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\n{security}",
         body.len()
     )
     .into_bytes();

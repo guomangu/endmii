@@ -1,5 +1,8 @@
+#[path = "../windows/embed.rs"]
+mod embed;
 use std::{env, fs, path::PathBuf, process::Command};
 fn main() {
+    embed::embed();
     println!("cargo:rerun-if-changed=../desktop/icon.png");
     println!("cargo:rerun-if-env-changed=WINDRES");
     if env::var("TARGET").unwrap() != "x86_64-pc-windows-gnu" {

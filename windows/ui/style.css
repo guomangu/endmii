@@ -29,3 +29,5 @@ button:disabled{opacity:.6;cursor:not-allowed}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 footer{padding:0 .6rem}
 #link::-ms-reveal{display:none}
+
+.direct{display:block;color:white;text-decoration:none;background:#6240ce;padding:14px 18px;font-weight:650;border-radius:12px;margin:12px 0}

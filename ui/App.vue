@@ -9,6 +9,10 @@ import {Folder,FolderPlus,File,Clock3,ShieldCheck,HardDrive,Search,Upload,LockKe
 
 import {categories, extracted, format, type Category} from './formats'
 
+async function openPortable(){
+  try { await invoke('open_portable') }
+  catch { window.alert('Impossible d’ouvrir le navigateur. Vérifiez xdg-open.') }
+}
 const category=ref<Category>()
 const group=(entry:Entry)=>format(entry)?.[0]
 import Share from './Share.vue'
@@ -793,6 +797,7 @@ function playbackFailed(event:Event){
   <div v-else-if="locked" class="empty">
     <div class="art"><LockKeyhole/></div>
     <h3>Votre espace est verrouillé</h3>
+    <button v-if="desktop" class="soft" @click="openPortable"><Globe/>Mes coffres S3 · accès direct</button>
     <p>Déverrouillez le trousseau local pour accéder à vos fichiers.</p>
     <button class="primary" @click="run('unlock')"><KeyRound/>Déverrouiller</button>
   </div>
@@ -836,6 +841,7 @@ function playbackFailed(event:Event){
     <button id="theme-dark" :aria-pressed="theme==='dark'" @click="chooseTheme('dark')"><Moon/>Sombre</button>
   </div>
   <strong>Connexions S3</strong>
+    <button v-if="desktop" class="soft" @click="openPortable"><Globe/>Mes coffres S3 · accès direct</button>
   <p v-if="!native">Les connexions sont disponibles dans l’application de bureau.</p>
   <p v-else-if="locked">Déverrouillez le coffre pour gérer vos connexions.</p>
   <template v-else>
