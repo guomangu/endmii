@@ -34,7 +34,9 @@ Tauri résout ses dépendances dans `desktop/Cargo.lock`, même pour le cœur pa
 
 ## Interruption d’une copie S3
 
-Laisser l’application ouverte pendant la copie. Le [transfert multipart](../src/README.md#envoi-multipart) peut réessayer une partie pendant la session. Si l’application s’arrête, elle ne reprend pas les parties au redémarrage. Vérifier l’index avant de relancer une copie complète.
+Après réouverture du profil, choisir **Réessayer** pour la copie en attente. L’import et la copie manuelle conservent la destination initiale. Au-delà de 16 Mio de données chiffrées, le [transfert multipart](../src/README.md#envoi-multipart) enregistre sa progression dans l’index chiffré. La reprise dépend de la disponibilité du même objet local et du transfert chez le fournisseur. Les petits fichiers sont renvoyés intégralement.
+
+Une sauvegarde capture la progression connue à sa création. Après restauration, reprendre sur un seul profil à la fois. Ne pas lancer deux reprises concurrentes depuis des copies du même profil.
 
 Une interruption peut laisser des parties facturées ou un objet finalisé sans reçu local. Inventorier séparément les transferts incomplets et les objets publiés. Pour un transfert incomplet, confirmer la clé et l’identifiant exacts avant tout abandon. Pour un objet finalisé, vérifier les références des profils et sauvegardes avant d’envisager son retrait. En cas de doute, conserver l’objet. Ne jamais purger le préfixe partagé.
 

@@ -212,6 +212,7 @@ mod tests {
             device: Device::generate()?,
             entries: vec![],
             receipts: BTreeMap::new(),
+            checkpoints: BTreeMap::new(),
         };
         assert!(drive.import_batch("", &[], None)?.cancelled);
         let tree = dir.path().join("tree");
@@ -287,6 +288,7 @@ mod tests {
             device: Device::generate()?,
             entries: vec![],
             receipts: BTreeMap::new(),
+            checkpoints: BTreeMap::new(),
         };
         let tree = dir.path().join("folder");
         fs::create_dir(&tree)?;
