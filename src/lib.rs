@@ -39,11 +39,10 @@ pub mod pages;
 pub fn encrypt_corpus(
     out: impl io::Write,
     len: u64,
-    recipient: &age::x25519::Recipient,
+    recipient: &dyn age::Recipient,
 ) -> anyhow::Result<()> {
     use io::Write;
-    let encryptor =
-        age::Encryptor::with_recipients(std::iter::once(recipient as &dyn age::Recipient))?;
+    let encryptor = age::Encryptor::with_recipients(std::iter::once(recipient))?;
     let mut writer = encryptor.wrap_output(out)?;
     let mut buf = vec![0; 65536];
     let mut offset = 0;
