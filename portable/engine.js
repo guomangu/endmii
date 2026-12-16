@@ -135,7 +135,7 @@ export async function open(config,password,{create=false,recover=false,onProgres
   try {
     onProgress('Vérification du stockage…')
     const exists = (await store.list(path)).includes(path)
-    let key, recovery
+    let key, recovery, envelope
     if (create) {
       check(!exists,'Ce compte existe déjà. Choisissez Se connecter.')
       check(Array.from(password).length >= 12,'Choisissez au moins 12 caractères.')
@@ -149,16 +149,17 @@ export async function open(config,password,{create=false,recover=false,onProgres
       }
       const saved = await store.get(path,184).catch(()=>null)
       check(saved?.length === 184 && created.envelope.every((v,i)=>v===saved[i]),'Création non confirmée. Réessayez en mode connexion.')
+      envelope = saved
       key = created.key
       recovery = created.recovery
     } else {
       check(exists,'Compte introuvable. Vérifiez le bucket et l’identifiant.')
-      const envelope = await store.get(path,184)
+      envelope = await store.get(path,184)
       check(envelope,'Enveloppe du compte absente.')
       try { key = await unlockKeys(envelope,password,prefix,recover) }
       catch { throw new Error('Identifiant, mot de passe ou clé de récupération incorrects, ou enveloppe altérée.') }
     }
-    const session = new Session(sessionToken, id, normalized, prefix, key, recovery, store, controller)
+    const session = new Session(sessionToken, id, normalized, prefix, key, recovery, store, controller, envelope.slice())
     onProgress('Lecture du journal chiffré…')
     await session.refresh()
     return session
@@ -170,12 +171,13 @@ export async function open(config,password,{create=false,recover=false,onProgres
 
 const sessionToken = Symbol()
 class Session {
-  #coordinates; #id
+  #coordinates; #id; #envelope
   get id() { return this.#id }
   get coordinates() { return this.#coordinates }
   get profiles() { return project([...this.#events.values()]).profiles }
   #key; #store; #controller; #prefix; #events = new Map(); #clock = 0; #queue = Promise.resolve()
-  constructor(token,id,{url,region,username},prefix,key,recovery,store,controller) {
+  constructor(token,id,{url,region,username},prefix,key,recovery,store,controller,envelope) {
+    this.#envelope=envelope
     check(token===sessionToken)
     this.#coordinates=Object.freeze({url,region,username})
     this.#id=id; this.label=username; this.recovery=recovery
@@ -190,7 +192,7 @@ class Session {
   lock() {
     this.#controller.abort()
     this.#events.clear()
-    this.#coordinates=null
+    this.#coordinates=this.#envelope=null
     this.label=''
     this.#key = this.#store = this.recovery = null
   }
@@ -200,8 +202,8 @@ class Session {
     this.#queue = run.catch(()=>{})
     return run
   }
-  refresh() {
-    return this.#serial(async()=>{
+  refresh() { return this.#serial(()=>this.#refresh()) }
+  async #refresh() {
       const keys = await this.#store.list('journal/')
       this.#active()
       check(keys.length <= MAX_READ,'Limite de lecture du journal atteinte.')
@@ -232,7 +234,6 @@ class Session {
       this.#events = next
       this.#clock = clock
       return entries
-    })
   }
   #folder(parent) {
     let path=parent, depth=1
@@ -316,30 +317,117 @@ class Session {
           folder=directories.get(path)
         }
         this.#folder(folder)
-        const id=randomId(), secret=randomId(), key=await fileKey(secret)
-        for(let i=0;i*PART<file.size;i++) {
-          this.#active()
-          onProgress('Fichier '+(index+1)+' / '+batch.length+' · '+Math.floor(100*i*PART/file.size)+' %')
-          const offset=i*PART, chunk='data/'+id+'/'+i
-          const plain=new Uint8Array(await file.slice(offset,offset+PART).arrayBuffer())
-          check(plain.length===Math.min(PART,file.size-offset))
-          const bytes=await seal(key,plain,this.#prefix+chunk)
-          plain.fill(0)
-          this.#active()
-          await this.#store.put(chunk,bytes)
-        }
-        const preview=await thumbnailBytes(file)
-        if (preview) {
-          const path='thumb/'+id
-          const bytes=await seal(key,preview,this.#prefix+path)
-          preview.fill(0)
-          this.#active()
-          await this.#store.put(path,bytes)
-        }
-        this.#active()
-        const media=await mediaMetadata(file)
-        await this.#append({id,media:media||undefined,thumbnail:!!preview,op:'add',parent:folder,name,folder:false,size:file.size,type:file.type||'',modified:Date.now(),secret})
+        await this.#uploadFile(file,{id:randomId(),secret:randomId(),op:'add',parent:folder,name,
+          folder:false,size:file.size,type:file.type||'',modified:Date.now()},
+          percent=>onProgress('Fichier '+(index+1)+' / '+batch.length+' · '+percent+' %'))
         onProgress('Fichiers importés : '+(index+1)+' / '+batch.length)
+      }
+    })
+  }
+  async #uploadFile(file,event,progress,restoring=false) {
+    const {id,secret}=event
+    const key=await fileKey(secret)
+    for(let i=0;i*PART<file.size;i++) {
+      this.#active()
+      progress(Math.floor(100*i*PART/file.size))
+      const offset=i*PART, chunk='data/'+id+'/'+i
+      const plain=new Uint8Array(await file.slice(offset,offset+PART).arrayBuffer())
+      check(plain.length===Math.min(PART,file.size-offset))
+      const bytes=await seal(key,plain,this.#prefix+chunk)
+      plain.fill(0)
+      this.#active()
+      await this.#store.put(chunk,bytes)
+    }
+    const preview=await thumbnailBytes(file)
+    if (preview) {
+      const path='thumb/'+id
+      const bytes=await seal(key,preview,this.#prefix+path)
+      preview.fill(0)
+      this.#active()
+      await this.#store.put(path,bytes)
+    }
+    this.#active()
+    const media=restoring ? event.media : await mediaMetadata(file)
+    return this.#append({...event,media:media||undefined,thumbnail:!!preview})
+  }
+
+  async checkBackupPassword(password) {
+    this.#active()
+    check(typeof password==='string' && Array.from(password).length>=12 && password.length<=4096,
+      'Choisissez un mot de passe de sauvegarde de 12 caractères minimum.')
+    const envelope=this.#envelope
+    try {
+      await unlockKeys(envelope,password,this.#prefix)
+    } catch (error) {
+      this.#active()
+      if (error instanceof DOMException && error.name==='OperationError') return
+      throw new VaultError('Vérification du mot de passe impossible.')
+    }
+    throw new VaultError('Choisissez un mot de passe différent de celui du compte.')
+  }
+
+  restoreArchive({manifest,files},report=()=>{}) {
+    return this.#serial(async()=>{
+      const empty='La restauration exige un compte vide.'
+      check(this.revision===0,empty)
+      const {validateManifest}=await import('./backup.js')
+      const data=structuredClone(manifest)
+      await validateManifest(data)
+      check(files instanceof Map && typeof report==='function')
+      const plan=[], sources=new Map(), mapping=new Map([['','']])
+      const history=new Map(data.history.map(h=>[h.id,h.at]))
+      const add=fields=>{
+        check(plan.length<MAX_EVENTS,'Sauvegarde trop volumineuse pour le journal.')
+        const event={v:1,id:randomId(),clock:plan.length+1,...fields}
+        validate(event)
+        check(encode({...event,thumbnail:false}).length+29<=16384)
+        plan.push(event)
+      }
+      for (const item of data.entries) {
+        const {id,name,size,type,folder,modified,tags,favorite,resume,media}=item
+        check(!mapping.has(id) && mapping.has(item.parent))
+        const target=randomId()
+        mapping.set(id,target)
+        if (!folder) {
+          const file=files.get(id)
+          check(file instanceof File && file.size===size && file.name===name &&
+            file.type===type,'Fichier absent ou incohérent dans la sauvegarde.')
+          sources.set(target,file)
+        }
+        add({op:'add',id:target,parent:mapping.get(item.parent),name,size,type,folder,modified,
+          media,secret:folder?'':randomId()})
+        if (tags.length) add({op:'tags',target,value:tags})
+        if (favorite) add({op:'favorite',target,value:true})
+        if (resume || history.has(id)) add({op:'resume',target,value:resume,at:history.get(id)})
+      }
+      check(files.size===sources.size)
+      for (const [key,value] of Object.entries(data.preferences)) {
+        if (value) add({op:'preference',key,value})
+      }
+      for (const {name,ids} of data.playlists) {
+        for (const id of ids) add({op:'playlist',name,target:mapping.get(id),value:true})
+      }
+      projection(plan)
+      check(plan.length>0,'La sauvegarde est vide.')
+      await this.#refresh()
+      check(this.revision===0,empty)
+      const marker='restore.claim'
+      const claim=await seal(this.#key,crypto.getRandomValues(new Uint8Array(32)),this.#prefix+marker)
+      this.#active()
+      try { await this.#store.put(marker,claim) }
+      catch (error) {
+        if (error.code==='exists') throw new VaultError('Une restauration a déjà commencé sur ce compte.')
+        throw error
+      }
+      await this.#refresh()
+      check(this.revision===0,empty)
+      for (const [index,event] of plan.entries()) {
+        this.#active()
+        const message='Restauration '+(index+1)+' / '+plan.length
+        report(message)
+        if (sources.has(event.id)) {
+          await this.#uploadFile(sources.get(event.id),event,p=>report(message+' · '+p+' %'),true)
+        } else await this.#append(event)
       }
     })
   }
