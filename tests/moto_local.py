@@ -2,12 +2,15 @@
 
 import logging
 import os
+import re
 import subprocess
 import sys
 from threading import Thread
 
 logging.disable(logging.CRITICAL)
 os.environ.clear()
+os.environ.update(AWS_CONFIG_FILE=os.devnull, AWS_SHARED_CREDENTIALS_FILE=os.devnull,
+                  BOTO_CONFIG=os.devnull)
 os.environ.update(AWS_ACCESS_KEY_ID="test", AWS_SECRET_ACCESS_KEY="test",
                   AWS_DEFAULT_REGION="us-east-1", AWS_EC2_METADATA_DISABLED="true",
                   NO_PROXY="*")
@@ -53,12 +56,22 @@ def run(server):
         check(not s3.list_objects_v2(Bucket=BUCKET)["KeyCount"], "Objet résiduel")
         check(requests and all(r.startswith("bytes=") and tag and tag != "*"
                                for r, tag, _ in requests), "Range ou If-Match absent")
+        output = (result.stdout + result.stderr).lower()
+        check(b"x-amz-" not in output and b"://" not in output, "Sortie sensible détectée")
         marker = b"T10 s3-local OK" in result.stdout
         if inject:
             check(any(x[2] for x in requests), "Injection manquée")
             check(result.returncode > 0 and not marker, "HTTP 200 accepté")
         else:
             check(result.returncode == 0 and marker, "T10 non validé")
+            metrics = re.search(
+                r"^T10 s3-local OK \| 100 plages \| corpus 2097155 octets \| "
+                r"clair vérifié [0-9]+ octets \| chiffré lu [0-9]+ octets \| "
+                r"p95 [0-9]+ µs \| chargements réussis [0-9]+$",
+                result.stdout.decode(errors="replace"), re.MULTILINE,
+            )
+            check(metrics, "Métriques T10 inattendues")
+            print(metrics.group())
         print(f"Moto OK, injection 200={inject}, GET={len(requests)}, bucket vide")
 
 
