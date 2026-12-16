@@ -91,3 +91,7 @@ Avec le chiffré local renommé, 20 sauts ont réussi dans la vidéo distante de
 ## Catalogue partagé sur IDrive e2
 
 Le 16 décembre 2026, `real_space` a réussi en 7,54 s avec trois identités GUUU, des connexions distinctes et un seul compte physique. Deux propositions, une publication gagnante, un conflit, une répétition idempotente et une révocation ont été contrôlés. Le lecteur restant ouvre la nouvelle révision. Le contributeur retiré reçoit NoMatchingKeys. Les onze objets du préfixe aléatoire neuf (47 523 octets au total) ont été supprimés par le banc de test après contrôle. Les permissions entre comptes, les gros dépôts partagés et une révocation physique restent à tester.
+
+## Partage depuis le bureau
+
+Le 16 décembre 2026, WebDriver a piloté trois profils Linux jetables sur IDrive e2 via l’interface et ses commandes Tauri. Après échange des cartes publiques, création et invitation, la proposition texte est restée en attente jusqu’à acceptation. Les contrôles ont rejeté deux empreintes différentes de celles attendues, une seconde acceptation, une écriture du lecteur et la synchronisation du contributeur retiré. Le lecteur a encore lu le texte après redémarrage, balises littérales incluses. Les douze objets identifiés ont été vérifiés puis nettoyés. Le même compte physique était configuré sur les trois profils.
