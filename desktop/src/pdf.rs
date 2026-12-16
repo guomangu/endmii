@@ -1,4 +1,4 @@
-//! Aperçu raster uniquement. Aucun chemin de document ni script côté WebView.
+//! Aperçus raster PDF et texte bureautique. Aucun chemin de document ni script côté WebView.
 use anyhow::{Context, Result, bail, ensure};
 use rustix::fs::{MemfdFlags, memfd_create};
 use std::{
@@ -37,23 +37,44 @@ fn run(input: &mut File, tool: &str, args: &[&str], limit: u64) -> Result<Vec<u8
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
-                ensure!(status.success(), "PDF refusé");
+                ensure!(status.success(), "Document refusé");
                 break;
             }
             Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                bail!("Rendu PDF interrompu");
+                bail!("Rendu interrompu");
             }
         }
     }
     let size = output.metadata()?.len();
-    ensure!(size > 0 && size < limit, "Sortie PDF invalide");
+    ensure!(size > 0 && size < limit, "Sortie invalide");
     output.rewind()?;
     let mut bytes = vec![0; size as usize];
     output.read_exact(&mut bytes)?;
     Ok(bytes)
+}
+
+pub fn office(bytes: Vec<u8>, format: &str) -> Result<Vec<u8>> {
+    let bytes = Zeroizing::new(bytes);
+    ensure!(
+        matches!(format, "docx" | "pptx" | "xlsx" | "odt" | "ods" | "odp")
+            && bytes.len() <= PDF_MAX
+            && bytes.starts_with(b"PK\x03\x04"),
+        "Document invalide"
+    );
+    let mut input = memory_file()?;
+    input.write_all(&bytes)?;
+    drop(bytes);
+    let output = run(
+        &mut input,
+        "/usr/bin/python3",
+        &["-I", "-S", "-B", "-c", include_str!("office.py"), format],
+        (2 << 20) + 1,
+    )?;
+    std::str::from_utf8(&output)?;
+    Ok(output)
 }
 
 fn page_count(info: &str) -> Result<u32> {
@@ -164,5 +185,41 @@ mod tests {
         ] {
             assert!(page_count(info).is_err());
         }
+    }
+
+    #[test]
+    fn office_text_only() -> Result<()> {
+        let mut input = memory_file()?;
+        let zip = run(
+            &mut input,
+            "/usr/bin/python3",
+            &[
+                "-I",
+                "-S",
+                "-B",
+                "-c",
+                r#"
+import sys,zipfile,io
+out=io.BytesIO()
+with zipfile.ZipFile(out,"w") as z:
+ z.writestr("word/document.xml","<p><t>Hello</t></p>")
+ z.writestr("ppt/slides/slide10.xml","<p><t>B</t></p>")
+ z.writestr("ppt/slides/slide2.xml","<p><t>A</t></p>")
+ z.writestr("xl/sharedStrings.xml","<sst><si><t>Hello</t></si></sst>")
+ z.writestr("xl/worksheets/sheet1.xml",'<row><c t="s"><v>0</v></c><c><f>SECRET</f><v>42</v></c></row>')
+ z.writestr("content.xml",'<!DOCTYPE p [<!ENTITY x "deny">]><p>&x;</p>')
+sys.stdout.buffer.write(out.getvalue())
+"#,
+            ],
+            65536,
+        )?;
+        assert_eq!(office(zip.clone(), "docx")?, b"Hello\n");
+        assert_eq!(
+            office(zip.clone(), "pptx")?,
+            b"Diapositive 1\nA\nDiapositive 2\nB\n"
+        );
+        assert_eq!(office(zip.clone(), "xlsx")?, b"Feuille 1\nHello\t42\n");
+        assert!(office(zip, "odt").is_err());
+        Ok(())
     }
 }
