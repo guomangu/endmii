@@ -169,3 +169,28 @@ nav button{flex:auto;justify-content:center}
 .pagination button{padding:8px}
 .track{grid-template-columns:minmax(0,1fr)}
 }
+
+.share-heading{display:flex;align-items:center;gap:8px;margin-right:auto;font-weight:700;color:var(--purple)}
+.share fieldset,.share article,.share-grid{display:grid;min-width:0;gap:16px}
+.share fieldset{margin:0;border:0;padding:0;grid-template-columns:minmax(0,1fr)}
+.share-grid{grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));align-items:start}
+.share article{padding:20px;border:1px solid var(--line);border-radius:16px;gap:12px;grid-template-columns:minmax(0,1fr)}
+.share h3{display:flex;gap:9px;align-items:center;font-size:18px}
+.share h3 svg{color:var(--purple)}
+.share p,.share label{font-size:13px;overflow-wrap:anywhere}
+.share label{display:grid;gap:6px;min-width:0;font-weight:700}
+.share input,.share textarea,.share select{display:block;width:100%;min-width:0;padding:11px;color:inherit;background:#fcfcff;border:1px solid #d4d7e4;border-radius:9px;font:inherit;font-weight:500}
+.share textarea,.share pre{font:13px/1.6 monospace;overflow-wrap:anywhere;white-space:pre-wrap;resize:vertical;max-height:50vh;overflow:auto}
+.share textarea[readonly]{background:#f6f4ff}
+.share button{white-space:normal;overflow-wrap:anywhere}
+.share-spaces,.share-member{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.share-space{background:#f6f6fb}
+.share-space.active{background:var(--pale)}
+.share-member span{font-size:13px;flex:1 1 200px;overflow-wrap:anywhere}
+.share-output{background:#faf9ff;scroll-margin:20px}
+.share dialog p{margin:14px 0}
+.share .share-revoke{color:#952e45}
+@media(max-width:700px){
+.share article{padding:14px}
+.share-heading{font-size:12px}
+}
