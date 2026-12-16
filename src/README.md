@@ -101,3 +101,9 @@ Si tous les ETags sont enregistrés, une reprise recherche le résultat avec HEA
 Conserver `Space` dans un index local authentifié et enregistrer son nouvel état après chaque opération. Seul `View` convient à l’interface. La synchronisation contrôle le SHA-256 du head épinglé, la séquence et l’époque sur la chaîne signée. Restaurer un ancien index réduit la protection contre le rejeu. Les dépôts texte UTF-8 de 64 Kio au maximum exigent une acceptation sur la même révision. Une révocation ne retire pas les copies existantes.
 
 Vérifier sur SQLite avec `cargo test --locked three_devices_and_persisted_anchor`.
+
+## Pièces jointes partagées
+
+`Space::attach` réserve aux contributeurs et au propriétaire un dépôt par fichier de 1 octet à 50 Gio. `attachment.rs` ajoute un préfixe aléatoire de 64 octets et chiffre le flux avec une nouvelle clé age dans un fichier temporaire anonyme. Prévoir l’espace disque pour le chiffré complet. Une taille différente ou une erreur en fin de lecture interdit l’envoi.
+
+La proposition signée contient un descripteur CBOR à marqueur binaire, lié au nom, à la destination et à l’espace. L’acceptation vérifie le descripteur. Seule l’ouverture vérifie l’objet distant, le préfixe et la taille, puis les pages lues. `View.media` expose le nom et la taille. `Space::read` reste réservé au texte et `Space::open_media` fournit un lecteur dont les positions absolues incluent les 64 octets. Un dépôt rejeté ou périmé peut laisser des objets orphelins. Tester hors ligne avec `cargo test --locked encrypted_attachment`.

@@ -1,8 +1,10 @@
 //! Codes publics. Comparer les empreintes par un canal indépendant avant admission.
 use crate::{
+    attachment,
     identity::Device,
     invitation::{self, Role},
     publication::{self, Pending, Snapshot},
+    settings::Config,
     sharing::{self, Member},
     store::Store,
 };
@@ -34,6 +36,13 @@ pub struct View {
     pub sequence: u64,
     pub members: Vec<MemberView>,
     pub files: Vec<String>,
+    pub media: Vec<MediaView>,
+}
+
+#[derive(Serialize)]
+pub struct MediaView {
+    pub name: String,
+    pub size: u64,
 }
 
 #[derive(Serialize)]
@@ -222,7 +231,20 @@ impl Space {
 
     pub fn view(&mut self, store: &mut Store, device: &Device) -> Result<View> {
         let base = self.sync(store, device)?;
-        let (members, files) = sharing::describe(&base)?;
+        let (members, _) = sharing::describe(&base)?;
+        let mut files = Vec::new();
+        let mut media = Vec::new();
+        sharing::visit(&base, |name, data| {
+            if let Some(desc) = attachment::parse(data, name, &self.id, &self.destination)? {
+                media.push(MediaView {
+                    name: name.into(),
+                    size: desc.size,
+                });
+            } else {
+                files.push(name.into());
+            }
+            Ok(())
+        })?;
         let members = members
             .iter()
             .map(|m| {
@@ -240,6 +262,7 @@ impl Space {
             sequence: self.sequence,
             members,
             files,
+            media,
         })
     }
 
@@ -283,14 +306,64 @@ impl Space {
             self.role(&base, device)? != "reader",
             "Contribution interdite"
         );
-        let bytes = crate::proposal::submit(
-            &self.id,
-            &base,
-            device,
-            &self.owner.recipient()?,
-            name,
-            text.as_bytes(),
-        )?;
+        self.deposit(store, device, &base, name, text.as_bytes())
+    }
+
+    pub fn attach(
+        &mut self,
+        store: &mut Store,
+        device: &Device,
+        config: Config,
+        name: &str,
+        size: u64,
+        input: impl std::io::Read,
+    ) -> Result<String> {
+        ensure!(
+            hex::encode(crate::s3::destination(&config)) == self.destination,
+            "Destination différente"
+        );
+        let base = self.sync(store, device)?;
+        ensure!(
+            self.role(&base, device)? != "reader",
+            "Contribution interdite"
+        );
+        let names = sharing::describe(&base)?.1;
+        ensure!(
+            names.len() < 256 && !names.iter().any(|existing| existing == name),
+            "Nom pris ou catalogue complet"
+        );
+        let bytes = attachment::upload(config, &self.id, name, size, input)?;
+        self.deposit(store, device, &base, name, &bytes)
+    }
+
+    pub fn open_media(
+        &mut self,
+        store: &mut Store,
+        device: &Device,
+        config: Config,
+        name: &str,
+    ) -> Result<(u64, impl std::io::Read + std::io::Seek + Send + use<>)> {
+        ensure!(
+            hex::encode(crate::s3::destination(&config)) == self.destination,
+            "Destination différente"
+        );
+        let base = self.sync(store, device)?;
+        let bytes = zeroize::Zeroizing::new(sharing::read(&base, name)?);
+        let desc = attachment::parse(&bytes, name, &self.id, &self.destination)?
+            .context("Pièce jointe requise")?;
+        Ok((desc.size, desc.open(config, &self.id)?))
+    }
+
+    fn deposit(
+        &self,
+        store: &Store,
+        device: &Device,
+        base: &Snapshot,
+        name: &str,
+        data: &[u8],
+    ) -> Result<String> {
+        let bytes =
+            crate::proposal::submit(&self.id, base, device, &self.owner.recipient()?, name, data)?;
         let hash = store.put_deposit(&bytes)?;
         Ok(encode(&Code::Deposit {
             space: self.id.clone(),
@@ -327,10 +400,8 @@ impl Space {
             &sender.key()?,
             &bytes,
         )?;
-        ensure!(
-            std::str::from_utf8(&opened.data).is_ok(),
-            "Texte UTF-8 requis"
-        );
+        let data = zeroize::Zeroizing::new(opened.data);
+        attachment::parse(&data, &opened.name, &self.id, &self.destination)?;
         let pending = sharing::accept(&self.id, &base, device, &sender, &bytes)?;
         self.commit(store, pending, base.epoch)
     }
@@ -338,7 +409,10 @@ impl Space {
     pub fn read(&mut self, store: &mut Store, device: &Device, name: &str) -> Result<String> {
         let base = self.sync(store, device)?;
         let data = sharing::read(&base, name)?;
-        ensure!(data.len() <= MAX_TEXT, "Texte trop long");
+        ensure!(
+            attachment::parse(&data, name, &self.id, &self.destination)?.is_none(),
+            "Texte requis"
+        );
         String::from_utf8(data).map_err(|_| anyhow!("Texte UTF-8 requis"))
     }
 
@@ -407,5 +481,24 @@ fn three_devices_and_persisted_anchor() -> Result<()> {
     db.execute("UPDATE tips SET hash=?1", [first])?;
     assert!(restored.view(&mut store, &reader).is_err());
     assert_eq!(restored.hash, latest);
+    Ok(())
+}
+
+#[test]
+fn sqlite_rejects_descriptor_confusion_and_replay() -> Result<()> {
+    let mut store = Store::open(std::path::Path::new(":memory:"))?;
+    let owner = Device::generate()?;
+    let id = crate::store::random_space()?;
+    let mut space = create(&mut store, &owner, &id, &"aa".repeat(32))?;
+    let base = space.sync(&store, &owner)?;
+    let bogus = space.deposit(&store, &owner, &base, "x.webm", b"\xffGUUU/media/1\0bad")?;
+    assert!(space.accept(&mut store, &owner, &bogus).is_err());
+    assert_eq!(store.tip(&id)?, Some(base.hash));
+    let code = space.submit(&mut store, &owner, "x.webm", "GUUU/media/1")?;
+    space.accept(&mut store, &owner, &code)?;
+    assert!(space.accept(&mut store, &owner, &code).is_err());
+    let view = space.view(&mut store, &owner)?;
+    assert_eq!(view.files, ["x.webm"]);
+    assert!(view.media.is_empty());
     Ok(())
 }
