@@ -124,3 +124,9 @@ export async function rewrapKeys(envelope, recovery, newPassword, scope) {
   check(typeof newPassword === 'string')
   return open(envelope, recovery, scope, true, newPassword)
 }
+
+export async function invitationEnvelope(envelope, password, scope, phrase) {
+  check(typeof phrase === 'string' && phrase !== password)
+  const wrapped = await open(envelope, password, scope, false, phrase)
+  return wrapped.envelope
+}
