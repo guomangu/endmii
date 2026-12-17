@@ -33,6 +33,8 @@ Dans **Sélectionner**, cocher les fichiers ou dossiers, choisir **Télécharger
 
 ## Activité en arrière-plan
 
+Pendant la lecture vidéo, GUUU garde l’écran allumé en mode normal et en plein écran. Vérifier avec un délai de veille court que la pause, le retour à l’accueil Android et la lecture audio seule rétablissent la veille habituelle. [Documentation Android, cible 36](https://developer.android.com/develop/background-work/background-tasks/awake/screen-on), consultée le 17 décembre 2026.
+
 La lecture démarrée dans GUUU utilise un service privé avec MediaSession. Les transferts lancés depuis la fenêtre visible utilisent JobScheduler en mode UIDT à partir d’Android 14 et un service dataSync sur Android 9 à 13. Autoriser les notifications sous Android 13 ou ultérieur pour accéder aux commandes dans le volet. **Tout arrêter** interrompt la lecture et les transferts. Revenir avec la notification pour retrouver le coffre. Fermer le coffre termine le travail. Aucune permission générale de stockage n’est demandée.
 
 La WebView reste propriétaire du flux. TransferJob.java enregistre seulement un identifiant aléatoire temporaire dans JobScheduler. Le système gère la notification et le maintien du processeur pendant la tâche. Une perte de réseau autorise la replanification tant que la même session est active. Un arrêt système définitif ou quatre minutes sans signal de la page interrompent le transfert indépendamment de la lecture. La fermeture du processus exige de sélectionner à nouveau le même lot pour reprendre. Si Android refuse la planification, garder GUUU visible.
