@@ -97,8 +97,33 @@ async function checkClipboard(page,row,desktop) {
     await clipboard.waitFor()
     await folder.click()
     assert.match(await page.textContent('#clipboard-status'),/Archives/)
+    // Block the first synthetic write to check continuity while paste is in flight.
+    await page.evaluate(()=>{
+      const fetch=window.fetch
+      let release
+      const wait=new Promise(resolve=>{release=resolve})
+      window.resumePaste=release
+      window.fetch=async(...args)=>{
+        if(args[1]?.method==='PUT'){
+          window.fetch=fetch
+          document.body.dataset.pasting='true'
+          await wait
+        }
+        return fetch(...args)
+      }
+    })
     await page.keyboard.press('Control+v')
+    await page.waitForSelector('body[data-pasting=true]')
+    await page.locator('#clipboard-progress').waitFor()
+    await page.evaluate(()=>document.getElementById('add').click())
+    assert.ok(await page.isVisible('#drive'))
+    assert.ok(await page.isVisible('#account-wait'))
+    await page.evaluate(()=>window.resumePaste())
     await result.filter({hasText:'Copie terminée'}).waitFor()
+    assert.ok(await page.isHidden('#clipboard-progress'))
+    await page.getByRole('button',{name:'Actualiser la vue'}).click()
+    await page.locator('#status').filter({hasText:'Liste actualisée'}).waitFor()
+    assert.equal(await page.textContent('#heading'),'Archives')
     await row.waitFor()
     await fits()
     await page.click('#select-files')
