@@ -111,7 +111,7 @@ function control(action:'pause'|'resume'|'cancel'){
           <option value="export">Télécharger mon Drive</option>
         </select>
       </label>
-      <small class="wide">{{mode==='import'?'Le dossier et son contenu seront importés à la racine du Drive.':'Les fichiers seront déchiffrés sur cet ordinateur. Choisissez un dossier vide réservé à cet export ou resélectionnez le même dossier pour reprendre après interruption.'}}</small>
+      <small class="wide">{{mode==='import'?'Les fichiers sont importés à la racine du Drive sous le nom du dossier choisi, avec leur arborescence. Dossiers vides ignorés. 10 000 fichiers maximum. Ne modifiez pas le dossier pendant le transfert.':'Les fichiers seront déchiffrés sur cet ordinateur. Choisissez un dossier vide réservé à cet export ou resélectionnez le même dossier pour reprendre après interruption.'}}</small>
       <label class="wide">URL HTTPS du bucket S3
         <input name="url" type="url" required pattern="https://.+" spellcheck="false" autocapitalize="off" placeholder="https://bucket.s3.eu-west-1.amazonaws.com">
       </label>
