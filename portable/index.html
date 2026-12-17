@@ -117,11 +117,12 @@
 <main id="drive" hidden>
   <aside>
     <nav id="sections" aria-label="Bibliothèque"></nav>
-    <details class="lists"><summary>Listes de lecture</summary><nav id="playlists" aria-label="Listes de lecture"></nav></details>
     <label>Compte actif<select id="account"></select></label>
-    <div class="actions"><button id="add">+ Compte</button><button id="lock">Verrouiller</button></div>
-    <strong id="access-role"></strong>
+    <button id="lock">Verrouiller</button>
+    <details class="lists"><summary>Listes de lecture</summary><nav id="playlists" aria-label="Listes de lecture"></nav></details>
     <details id="account-tools"><summary>Gérer le compte</summary><div class="tools">
+    <strong id="access-role"></strong>
+    <button id="add">+ Compte</button>
     <button id="lock-all">Tout verrouiller</button>
     <details id="share-controls" class="backup-panel">
       <summary>Inviter à ce compte</summary>
@@ -264,7 +265,7 @@
         <input id="files" type="file" multiple hidden>
         <input id="folders" type="file" multiple webkitdirectory hidden>
       </div>
-      <small>Glissez ici vos fichiers et dossiers. L’envoi chiffré démarre immédiatement.</small>
+      <small><span>Glissez ici vos fichiers et dossiers. </span>Envoi chiffré immédiat.</small>
     </div>
     <div class="actions toolbar"><span id="count" role="status"></span><select id="filter" aria-label="Filtrer par type"></select></div>
     <section id="tag-filters" aria-labelledby="tag-title" hidden>

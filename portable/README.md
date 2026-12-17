@@ -2,7 +2,7 @@
 
 Servir les fichiers HTML, CSS et JS de ce dossier sous HTTPS à `/portable/`. Exclure les tests du déploiement. Le client nécessite WebCrypto, WebAssembly (Argon2id local, licence dans `LICENSE.hash-wasm`) et l’accès HTTPS aux buckets. Autoriser les URL Blob pour les médias, images et cadres. Chaque compte portable utilise son propre format, indépendant du coffre Tauri.
 
-La connexion S3 précède les autres accès dans le parcours clavier. Déplier **Utiliser un kit de compte** pour ouvrir un kit. Dans **Mon Drive**, **Nouveau** propose la création de dossier et les imports. **Gérer le compte** regroupe partage, sauvegardes, contrôle, carnet et préférences. Sur petit écran, faire défiler la bibliothèque horizontalement. Contrôler le focus et la largeur du formulaire à 320, 390 et 1440 px avec `tests/form.mjs`.
+La connexion S3 précède les autres accès dans le parcours clavier. Déplier **Utiliser un kit de compte** pour ouvrir un kit. Dans **Mon Drive**, **Nouveau** propose la création de dossier et les imports. **Gérer le compte** regroupe partage, sauvegardes, contrôle, carnet et préférences. Sur petit écran, faire défiler la bibliothèque horizontalement et ouvrir ⋯ pour les actions du fichier. Contrôler le focus et la largeur du formulaire à 320, 390 et 1440 px avec `tests/form.mjs`.
 
 ## Connexion
 
