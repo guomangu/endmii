@@ -141,7 +141,7 @@ Ouvrez **Transferts** pour consulter les octets traités, suspendre, reprendre o
 | Téléchargement interrompu | Choisissez le même lot et le même dossier. Laissez les fichiers partiels et leurs marqueurs de reprise en place. Ne modifiez pas le dossier avec un autre programme. Une fermeture brutale peut perdre les blocs en cours d’écriture. |
 | Conflit de noms ou contenu modifié | Conservez la première copie. Choisissez une destination vide ou corrigez les noms avant de réessayer. |
 
-Les limites restent de 2 Tio par fichier, 10 000 fichiers par sélection et 100 000 événements de journal par compte. Un lot peut dépasser 2 Tio. La reprise d’import nécessite un compte propriétaire et un stockage local disponible. Sur le Web, gardez l’onglet ouvert. Les navigateurs peuvent suspendre les pages inactives. Le téléchargement groupé exige un sélecteur de dossiers compatible.
+Les limites restent de 2 Tio par fichier, 10 000 fichiers par sélection et 100 000 événements de journal par compte. Un lot peut dépasser 2 Tio. La reprise d’import nécessite un compte propriétaire et un stockage local disponible. Sur le Web, gardez l’onglet ouvert. Les navigateurs peuvent suspendre les pages inactives. Le téléchargement groupé exige un sélecteur de dossiers compatible. [Sur Android](android/README.md#téléchargement-groupé), privilégiez un dossier local dédié. Lancez le transfert avec GUUU visible puis revenez à l’accueil du téléphone. Gardez l’application dans les tâches récentes. Le système peut interrompre son processus.
 
 ### Lire et parcourir les fichiers
 

@@ -25,6 +25,10 @@ Pour la qualification manuelle sur téléphone, installer l’APK de test sur un
 
 En lecture, Retour quitte d’abord le plein écran, puis ferme le lecteur pour retrouver la liste. En dehors du lecteur, Retour ferme les coffres. Voir [le parcours de validation Android](src/README.md).
 
+## Téléchargement groupé
+
+Dans **Sélectionner**, cocher les fichiers ou dossiers, choisir **Télécharger** puis un dossier réservé via le sélecteur système. Le [pont de dossiers](src/README.md) n’obtient aucun accès général au stockage. Le fournisseur doit prendre en charge les écritures en ajout, la synchronisation sur disque et des tailles et dates fiables. Prévoir de la place pour les fichiers en clair et jusqu’à 64 Mio temporaires par transaction. Pour reprendre, garder les données de l’application et sélectionner le même dossier et le même compte. Si la dernière écriture physique est restée incomplète ou si un fichier a changé, conserver la copie et choisir une nouvelle destination.
+
 ## Activité en arrière-plan
 
 La lecture démarrée dans GUUU utilise un service privé avec MediaSession. Les transferts lancés depuis la fenêtre visible utilisent JobScheduler en mode UIDT à partir d’Android 14 et un service dataSync sur Android 9 à 13. Autoriser les notifications sous Android 13 ou ultérieur pour accéder aux commandes dans le volet. **Tout arrêter** interrompt la lecture et les transferts. Revenir avec la notification pour retrouver le coffre. Fermer le coffre termine le travail. Aucune permission générale de stockage n’est demandée.
