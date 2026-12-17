@@ -22,25 +22,27 @@ const aliases = new Map([
 ])
 
 export function normalize(config) {
+  // Only fixed, local diagnostics cross the sign-in boundary.
+  const validate=(ok,message)=>{if(!ok) throw new S3Error(message)}
   const field = name => typeof config?.[name] === 'string' ? config[name].trim() : ''
   const url = field('url').replace(/\/$/, '').toLowerCase()
-  const message = 'Indiquez l’origine HTTPS du bucket, sans chemin.'
-  check(/^https:\/\/[a-z0-9.-]+$/.test(url), message)
+  const message = 'Indiquez l’origine HTTPS du bucket, sans chemin, paramètre ni port.'
+  validate(/^https:\/\/[a-z0-9.-]+$/.test(url), message)
   const host = url.slice(8)
   const labels = host.split('.')
-  check(host.length <= 253 && labels.length >= 3 && /^[a-z]{2,63}$/.test(labels.at(-1)) &&
+  validate(host.length <= 253 && labels.length >= 3 && /^[a-z]{2,63}$/.test(labels.at(-1)) &&
     labels.every(s => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(s)), message)
   const hint = host.match(/\.s3[.-]([a-z0-9-]+)\.(?:amazonaws\.com(?:\.cn)?|idrivee2\.com)$/)?.[1]
   const region = field('region') || (host.endsWith('.idrivee2.com') && aliases.get(hint)) ||
     (hint && /^[a-z]{2}-[a-z-]+-\d+$/.test(hint) ? hint : '') ||
     (host.endsWith('.s3.amazonaws.com') ? 'us-east-1' : '')
-  check(/^[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(region), 'Indiquez la région S3.')
+  validate(/^[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(region), 'Indiquez la région S3 utilisée pour la signature.')
   const username = field('username').normalize('NFC')
   const accessKey = field('accessKey')
   const secretKey = field('secretKey')
-  check(username.length > 0 && username.length <= 256 && !/[\x00-\x1f\x7f]/.test(username),
+  validate(username.length > 0 && username.length <= 256 && !/[\x00-\x1f\x7f]/.test(username),
     'Nom utilisateur requis ou invalide.')
-  check(/^[a-zA-Z0-9._-]{1,256}$/.test(accessKey) && /^[!-~]{1,1024}$/.test(secretKey),
+  validate(/^[a-zA-Z0-9._-]{1,256}$/.test(accessKey) && /^[!-~]{1,1024}$/.test(secretKey),
     'Vérifiez les clés S3.')
   return {url, region, username, accessKey, secretKey}
 }
@@ -252,7 +254,8 @@ export class S3 {
       if (!bytes && path !== '/' && response.status === 404) return null
       const status=response.status
       if (status!==200 && !(bytes && status===204)) {
-        const message=({401:'Identifiants S3 refusés.',403:'Accès S3 refusé. Vérifiez les droits et la signature.',
+        const message=({401:'Identifiants S3 refusés.',403:'Accès S3 refusé. Vérifiez les clés, les droits et la région de signature.',
+          404:'Bucket S3 introuvable. Vérifiez son nom et son adresse.',
           409:'Conflit S3. Actualisez le coffre.',507:'Espace S3 insuffisant.'})[status]
         throw Object.assign(new S3Error(message || 'Erreur S3 HTTP '+status+'.'),
           {status,hint:response.headers.get('Retry-After')})
@@ -288,7 +291,7 @@ export class S3 {
     return this.#request('/' + this.#prefix + relative(key), {}, undefined, maxBytes)
   }
 
-  async list(subprefix = '', visit) {
+  async list(subprefix = '', visit, onPage) {
     const prefix = this.#prefix + relative(subprefix, true)
     const query = {'list-type':'2', prefix, 'max-keys':'1000'}
     const result = new Set()
@@ -304,6 +307,8 @@ export class S3 {
         if(visit) visit(item,sizes[index])
         else result.add(item)
       }
+      onPage?.(count)
+      this.#signal?.throwIfAborted()
       if (token === null) return Array.from(result)
       check(!seen.has(token))
       seen.add(token)

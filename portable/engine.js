@@ -145,7 +145,10 @@ export async function open(config,password,{create=false,recover=false,kit=false
       check(Array.from(password).length >= 12,'Choisissez au moins 12 caractères.')
       onProgress('Vérification de la création conditionnelle…')
       await probe(store)
+      onProgress('Création des clés de chiffrement…')
+      controller.signal.throwIfAborted()
       const created = await createKeys(password,prefix)
+      controller.signal.throwIfAborted()
       try { await store.put(path,created.envelope) }
       catch (error) {
         if (error.code === 'exists') throw new VaultError('Ce compte vient d’être créé ailleurs. Utilisez Se connecter avec son mot de passe.')
@@ -160,15 +163,22 @@ export async function open(config,password,{create=false,recover=false,kit=false
       check(exists,'Compte introuvable. Vérifiez le bucket et l’identifiant.')
       envelope = await store.get(path,184)
       check(envelope,'Enveloppe du compte absente.')
+      onProgress('Déverrouillage du coffre sur cet appareil…')
+      controller.signal.throwIfAborted()
       try { key = await unlockKeys(envelope,password,prefix,recover) }
-      catch { throw new Error('Identifiant, mot de passe ou clé de récupération incorrects, ou enveloppe altérée.') }
+      catch { throw new VaultError(recover
+          ? 'Clé de récupération incorrecte ou enveloppe du compte altérée.'
+          : 'Mot de passe incorrect ou enveloppe du compte altérée.') }
+      controller.signal.throwIfAborted()
     }
     const session = new Session(sessionToken, id, normalized, prefix, key, recovery, store, controller, envelope.slice(), 'owner', normalized)
-    onProgress('Lecture du journal chiffré…')
-    await session.refresh()
+    onProgress('Inventaire du journal chiffré…')
+    await session.refresh(onProgress)
+    controller.signal.throwIfAborted()
     return session
   } catch (error) {
     controller.abort()
+    signal?.throwIfAborted()
     throw error
   } finally { signal?.removeEventListener('abort',cancel) }
 }
@@ -266,9 +276,9 @@ class Session {
     this.#queue = run.catch(()=>{})
     return run
   }
-  refresh() { return this.#serial(()=>this.#refresh()) }
-  async #refresh() {
-    const snapshot=await this.#snapshot()
+  refresh(progress) { return this.#serial(()=>this.#refresh(progress)) }
+  async #refresh(progress) {
+    const snapshot=await this.#snapshot(false,undefined,progress)
     this.#commit(snapshot)
     return snapshot.entries
   }
@@ -278,8 +288,12 @@ class Session {
     this.#clock=clock
     this.#hashes=hashes
   }
-  async #snapshot(full=false,report=()=>{}) {
-      const keys = await this.#store.list('journal/')
+  async #snapshot(full=false,report=()=>{},progress) {
+      const opening=!full && this.#access==='owner' && typeof progress==='function'
+      const keys = await this.#store.list('journal/',undefined,opening ? count=>{
+        this.#active()
+        progress('Inventaire du journal · '+count+(count===1?' événement':' événements'))
+      } : undefined)
       this.#active()
       check(keys.length <= MAX_READ,'Limite de lecture du journal atteinte.')
       const ids = new Set(keys.map(k=>k.slice(8)))
@@ -287,10 +301,7 @@ class Session {
       const next = full ? new Map() : new Map(this.#events)
       const hashes = full ? new Map() : new Map(this.#hashes)
       let clock = this.#clock
-      for (let i=0;i<keys.length;i+=4) {
-        if (full && i%100===0) report('Contrôle du journal · '+(i+1)+' / '+keys.length)
-        this.#active()
-        await Promise.all(keys.slice(i,i+4).map(async path=>{
+      const read=async path=>{
           const id=path.slice(8)
           check(validId(id))
           if (next.has(id)) return
@@ -306,8 +317,41 @@ class Session {
           hashes.set(id,await sha256(bytes))
           next.set(id,event)
           clock = Math.max(clock,event.clock)
-        }))
+      }
+      if(opening){
+        // ListBucket does not imply GetObject. Recheck access for every event,
+        // keeping a fixed number of reads in flight even when one GET is slow.
+        let cursor=0, done=0, last=Date.now(), failed=false
+        const update=()=>progress('Lecture du journal chiffré · '+done+' / '+keys.length)
+        update()
+        const worker=async()=>{
+          try {
+            while(!failed && cursor<keys.length){
+              this.#active()
+              await read(keys[cursor++])
+              if(failed) return
+              this.#active()
+              done++
+              const now=Date.now()
+              if(done===1 || done===keys.length || done%20===0 || now-last>=500){
+                last=now
+                update()
+              }
+            }
+          } catch(error) {
+            failed=true
+            throw error
+          }
+        }
+        await Promise.all(Array.from({length:Math.min(8,keys.length)},worker))
         this.#active()
+      }else{
+        for(let i=0;i<keys.length;i+=4){
+          if(full && i%100===0) report('Contrôle du journal · '+(i+1)+' / '+keys.length)
+          this.#active()
+          await Promise.all(keys.slice(i,i+4).map(read))
+          this.#active()
+        }
       }
       const entries = projection([...next.values()])
       return {entries,next,hashes,clock}
