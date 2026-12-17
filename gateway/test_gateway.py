@@ -1,5 +1,7 @@
 """Vérification locale du site et du dépôt de liens opaques."""
 import http.client
+import os
+from types import SimpleNamespace
 from io import BytesIO
 import threading
 import unittest
@@ -11,12 +13,20 @@ import time
 from unittest.mock import patch
 from guuu import Server, Handler, Links, LINK, READ, REVOKE, PAIR, POLL, ANSWER, ACCEPT, DELIVER, CANCEL
 
-class Static(unittest.TestCase):
+class GatewayCase(unittest.TestCase):
+    def setUp(self):
+        env = patch.dict(os.environ, GUUU_PUBLIC_ORIGIN="https://guuu.fr", GUUU_ALLOWED_ORIGINS="")
+        env.start()
+        self.addCleanup(env.stop)
+
+
+class Static(GatewayCase):
     def test_worker(self):
         def headers(path, worker=False):
             marker = "Service-Worker: script\r\n" if worker else ""
             request = f"HEAD {path} HTTP/1.1\r\nHost: guuu.fr\r\nX-Forwarded-Proto: https\r\n{marker}\r\n"
             h = Handler.__new__(Handler)
+            h.server = SimpleNamespace(public_host="guuu.fr")
             h.rfile, h.wfile = BytesIO(request.encode()), BytesIO()
             h.request_once()
             return h.wfile.getvalue().decode("ascii")
@@ -56,8 +66,12 @@ class Static(unittest.TestCase):
                 task.join()
 
 
-class LinkAPI(unittest.TestCase):
+class LinkAPI(GatewayCase):
     def setUp(self):
+        super().setUp()
+        self.start_server()
+
+    def start_server(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         server = self.server = Server(("127.0.0.1", 0), Handler)
@@ -90,6 +104,44 @@ class LinkAPI(unittest.TestCase):
         for key in item.values():
             self.assertRegex(key, "^[0-9a-f]{64}$")
         return {"id": item["id"], "readKey": item["readKey"]}, {"id": item["id"], "token": item["token"]}
+
+    def test_custom_domain(self):
+        custom = "https://links.example.org"
+        host = "links.example.org"
+        payload = {"box": "YWJj", "ttl": 120, "once": False}
+        with patch.dict(os.environ, GUUU_PUBLIC_ORIGIN="https://Links.Example.org/"):
+            self.start_server()
+        self.assertEqual(self.call(LINK, payload, custom)[0], 403)
+        self.assertEqual(self.call(LINK, payload, Host=host)[0], 403)
+        for origin in [custom, "https://appassets.androidplatform.net", "http://127.0.0.1:1234"]:
+            status, _, headers = self.call(LINK, payload, origin, Host=host)
+            self.assertEqual(status, 200)
+            self.assertEqual(headers["Access-Control-Allow-Origin"], origin)
+        self.assertEqual(self.call("/s/", method="GET", Host=host)[2]["Location"], "/portable/")
+        self.assertEqual(self.call("/portable/", method="HEAD")[0], 403)
+        self.assertEqual(self.call("/portable/", method="HEAD", Host=host)[0], 200)
+        with patch.dict(os.environ, GUUU_PUBLIC_ORIGIN=custom,
+                        GUUU_ALLOWED_ORIGINS="https://guuu.fr, https://client.example.org"):
+            self.start_server()
+        for origin in ("https://guuu.fr", "https://client.example.org", custom):
+            status, _, headers = self.call(LINK, origin=origin, Host=host, method="OPTIONS", **{
+                "Access-Control-Request-Method": "POST"})
+            self.assertEqual(status, 204)
+            self.assertEqual(headers["Access-Control-Allow-Origin"], origin)
+        self.assertEqual(self.call(LINK, payload, "https://other.example.org", Host=host)[0], 403)
+        self.assertEqual(self.call(LINK, payload, custom, Host="client.example.org")[0], 403)
+
+    def test_invalid_configuration(self):
+        for value in ["*", "http://example.org", "https://a.example.org:443", "https://a.example.org//",
+                      "https://appassets.androidplatform.net", "https://sub.appassets.androidplatform.net",
+                      "https://demo.local", "https://localhost", "https://127.0.0.1", "https://[::1]",
+                      "https://a.lan", "https://a.onion", "https://a.example.org#x", "https://a.example.org?x",
+                      "https://a.example.org/path", "https://login@example.org", "https://é.example.org",
+                      "https://-demo.example.org", "https://a..org", "https://a.example.org."]:
+            for name in ("GUUU_PUBLIC_ORIGIN", "GUUU_ALLOWED_ORIGINS"):
+                with self.subTest(value=value, variable=name), patch.dict(os.environ, {name: value}):
+                    with self.assertRaises(ValueError):
+                        Server(("127.0.0.1", 0), Handler, bind_and_activate=False)
 
     def test_origins_and_redirect(self):
         for origin in ["https://guuu.fr", "http://127.0.0.1:49152", "https://appassets.androidplatform.net"]:

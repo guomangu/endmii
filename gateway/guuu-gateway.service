@@ -1,5 +1,5 @@
 [Unit]
-Description=GUUU client and encrypted links for guuu.fr
+Description=GUUU client and encrypted links
 After=network.target
 
 [Service]
