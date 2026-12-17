@@ -5,7 +5,7 @@ import {useTracks} from './useTracks'
 import {trackLabel} from './tracks'
 import {remoteParent, visibleRemote} from './tree'
 import {invoke,connected,desktop,web,endWeb} from './ipc'
-import {Folder,FolderPlus,File,Clock3,ShieldCheck,HardDrive,Search,Upload,LockKeyhole,RefreshCw,ChevronRight,ArrowDownAZ,ArrowUpZA,X,Play,Pause,Info,FolderOpen,KeyRound,CloudOff,Cloud,CloudUpload,Download} from '@lucide/vue'
+import {SkipBack,SkipForward,ZoomIn,ZoomOut,Maximize,Folder,FolderPlus,File,Clock3,ShieldCheck,HardDrive,Search,Upload,LockKeyhole,RefreshCw,ChevronRight,ArrowDownAZ,ArrowUpZA,X,Play,Pause,Info,FolderOpen,KeyRound,CloudOff,Cloud,CloudUpload,Download} from '@lucide/vue'
 
 import {categories, extracted, format, type Category} from './formats'
 
@@ -478,6 +478,47 @@ let generation=0
 const playing=ref(false)
 const elapsed=ref(0)
 const duration=ref(0)
+const zoom=ref(100)
+const speed=ref(1)
+const queue=computed(()=>sharedPlayer.value || !selected.value ? [] :
+  visible.value.filter(item=>!item.folder && group(item)===kind.value && format(item)?.[1]))
+const currentIndex=computed(()=>queue.value.findIndex(item=>item.id===selected.value?.id))
+function moveTo(index:number){
+  const next=queue.value[index]
+  if(!next || locked.value || busy.value || sharedPlayer.value || index===currentIndex.value) return
+  releaseMedia()
+  void open(next)
+}
+function jump(delta:number){
+  const node=media.value
+  if(!node || !Number.isFinite(node.duration)) return
+  try{node.currentTime=Math.max(0,Math.min(node.duration,node.currentTime+delta))}
+  catch{mediaError.value='Impossible de rejoindre cette position.'}
+}
+function shortcut(event:KeyboardEvent){
+  if(event.ctrlKey || event.metaKey || event.altKey || event.isComposing ||
+     (event.target instanceof Element && event.target.closest('input,select,textarea'))) return
+  const key=event.key.toLowerCase()
+  if(media.value && ['j','k','l'].includes(key)){
+    event.preventDefault()
+    if(key==='k'){if(!event.repeat) void toggleAudio()}
+    else jump(key==='j'?-10:10)
+  }
+}
+function setSpeed(rate:number){
+  const node=media.value
+  if(!node) return
+  try{
+    node.playbackRate=rate
+    speed.value=node.playbackRate
+  }catch{mediaError.value='Vitesse indisponible sur cet appareil.'}
+}
+const fullscreenAvailable=document.fullscreenEnabled
+async function fullscreen(){
+  const ticket=generation
+  try{await media.value?.requestFullscreen()}
+  catch{if(active(ticket)) mediaError.value='Plein écran indisponible sur cet appareil.'}
+}
 function clock(seconds:number){
   const n=Math.floor(seconds)
   const pad=(v:number)=>String(v).padStart(2,'0')
@@ -504,7 +545,7 @@ async function toggleAudio(){
     await node.play()
   }catch{
     if(active(ticket) && node===media.value && node.paused)
-      mediaError.value='La lecture audio n’a pas pu démarrer. Vérifiez le format et la sortie audio.'
+      mediaError.value='La lecture n’a pas pu démarrer. Vérifiez le format et la sortie audio.'
   }
 }
 function seekAudio(event:Event){
@@ -542,6 +583,8 @@ function detachMedia(){
   }
 }
 function releaseMedia(){
+  zoom.value=100
+  speed.value=1
   detachMedia()
   textContent.value=undefined
   page.value=pages.value=0
@@ -597,7 +640,7 @@ async function open(e:Entry,shared=false){
   exportStatus.value=''
   await nextTick()
   if(ticket!==generation || locked.value) return
-  player.value?.showModal()
+  if(!player.value?.open) player.value?.showModal()
   if(!shared && e.copied && !available(e)){
     mediaError.value='Destination S3 indisponible. Rétablissez sa configuration puis actualisez.'
     return
@@ -929,25 +972,38 @@ function playbackFailed(event:Event){
       <button class="primary" :disabled="!native||busy||!name.trim()">Créer</button></div>
   </form>
 </dialog>
-<dialog :id="sharedPlayer?'share-player':undefined" ref="player" class="viewer" aria-labelledby="detail-title" @cancel.prevent="closePlayer" @close="!player?.open && releaseMedia()">
+<dialog :id="sharedPlayer?'share-player':undefined" ref="player" class="viewer" @keydown="shortcut" aria-labelledby="detail-title" @cancel.prevent="closePlayer" @close="!player?.open && releaseMedia()">
   <template v-if="selected">
     <div class="heading"><h3 id="detail-title">{{ selected.name }}</h3><button :id="sharedPlayer?'share-close':undefined" aria-label="Fermer" autofocus @click="closePlayer"><X/></button></div>
     <div class="source-label"><Cloud v-if="selected.copied"/><HardDrive v-else/>{{ selected.copied ? 'S3' : 'Local' }}</div>
+    <div v-if="currentIndex>=0 && queue.length>1" class="transport">
+      <button aria-label="Fichier précédent" :disabled="currentIndex===0" @click="moveTo(currentIndex-1)"><SkipBack/></button>
+      <select aria-label="File de lecture" :value="currentIndex" @change="moveTo(Number(($event.target as HTMLSelectElement).value))">
+        <option v-for="(item,index) in queue" :key="item.id" :value="index">{{index+1}} · {{item.name}}</option>
+      </select>
+      <button aria-label="Fichier suivant" :disabled="currentIndex===queue.length-1" @click="moveTo(currentIndex+1)"><SkipForward/></button>
+    </div>
+    <div v-if="textContent!==undefined || pages || (source && kind==='Images')" class="transport">
+      <button aria-label="Zoom arrière" :disabled="zoom<=50" @click="zoom-=25"><ZoomOut/></button>
+      <span role="status">{{zoom}} %</span>
+      <button aria-label="Zoom avant" :disabled="zoom>=300" @click="zoom+=25"><ZoomIn/></button>
+      <button @click="zoom=100">Ajuster</button>
+    </div>
     <p v-if="textContent!==undefined && format(selected)?.[1]===extracted">Texte extrait · Sans mise en forme</p>
-    <pre v-if="textContent!==undefined">{{ textContent || 'Document vide' }}</pre>
+    <pre v-if="textContent!==undefined" :style="{fontSize:16*zoom/100+'px'}">{{ textContent || 'Document vide' }}</pre>
     <div v-else-if="pages" class="pdf-page">
-      <img :key="page" :src="source" :alt="'Page '+page" @error="mediaError='Aperçu PDF illisible.'"/>
+      <div class="canvas" :key="page"><img :style="{width:zoom+'%',height:zoom+'%',maxHeight:'none'}" :src="source" :alt="'Page '+page" @error="mediaError='Aperçu PDF illisible.'"/></div>
       <div class="pagination">
         <button class="outline" :disabled="loadingPage || page===1" @click="showPage(page-1)">Précédente</button>
         <span role="status">{{ loadingPage?'Chargement…':page+' / '+pages }}</span>
         <button class="outline" :disabled="loadingPage || page===pages" @click="showPage(page+1)">Suivante</button>
       </div>
     </div>
-    <img v-else-if="source && kind==='Images'" :src="source" :alt="selected.name" @error="mediaError='Image illisible ou format non pris en charge.'"/>
+    <div v-else-if="source && kind==='Images'" class="canvas"><img :style="{width:zoom+'%',height:zoom+'%',maxHeight:'none'}" :src="source" :alt="selected.name" @error="mediaError='Image illisible ou format non pris en charge.'"/></div>
     <div v-else-if="source && kind==='Musique'" class="track">
-      <component :is="categories.Musique"/>
+      <div class="record"><component :is="categories.Musique"/></div>
       <audio ref="media" preload="metadata" :src="alternate || source" :aria-label="selected.name"
-        @loadedmetadata="syncAudio($event);loaded()" @durationchange="syncAudio" @timeupdate="syncAudio"
+        @loadedmetadata="syncAudio($event);setSpeed(speed);loaded()" @durationchange="syncAudio" @timeupdate="syncAudio"
         @play="syncAudio" @pause="syncAudio" @ended="syncAudio" @seeked="syncAudio"
         @error="playbackFailed"></audio>
       <div class="audio-controls">
@@ -965,10 +1021,19 @@ function playbackFailed(event:Event){
         </div>
       </div>
     </div>
-    <video v-else-if="source" ref="media" controls :src="alternate || source" :aria-label="selected.name" @loadedmetadata="mediaError='';loaded()" @timeupdate="updateSubtitleWindow" @seeked="updateSubtitleWindow" @error="playbackFailed">
+    <video v-else-if="source" ref="media" controls :src="alternate || source" :aria-label="selected.name" @loadedmetadata="mediaError='';setSpeed(speed);loaded()" @ratechange="speed=media?.playbackRate||1" @timeupdate="updateSubtitleWindow" @seeked="updateSubtitleWindow" @error="playbackFailed">
       <track v-if="captions" :key="captions" ref="track" kind="subtitles" srclang="und" label="Sous-titres GUUU" :src="captions" default @load="applyCaptions" @error="subtitleFailed">
     </video>
     <p v-else-if="!mediaError" role="status">Chargement…</p>
+    <div v-if="source && (kind==='Musique'||kind==='Vidéos')" class="transport">
+      <button aria-label="Reculer de 10 secondes" title="Reculer (J)" @click="jump(-10)">−10 s</button>
+      <button aria-label="Avancer de 10 secondes" title="Avancer (L)" @click="jump(10)">+10 s</button>
+      <select aria-label="Vitesse de lecture" :value="speed" @change="setSpeed(Number(($event.target as HTMLSelectElement).value))">
+        <option v-for="rate in [0.5,0.75,1,1.25,1.5,1.75,2]" :key="rate" :value="rate">{{rate}}×</option>
+      </select>
+      <button v-if="kind==='Vidéos' && fullscreenAvailable" aria-label="Plein écran" @click="fullscreen"><Maximize/></button>
+      <small>J / K / L · Reculer, lecture ou pause, avancer</small>
+    </div>
     <template v-if="!sharedPlayer && source && (kind==='Musique'||kind==='Vidéos')">
       <div class="track-options">
         <label>Audio

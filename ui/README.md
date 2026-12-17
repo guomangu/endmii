@@ -99,3 +99,9 @@ Vérifier après `npm run build` le consentement, le retrait du fragment, les le
 Pour une piste déportée sur vidéo longue, utiliser **Couper le son de la piste** et **Volume de la piste audio**. Le lecteur vidéo natif doit rester muet pour éviter deux pistes simultanées. La fermeture libère les fenêtres préparées. Après un saut, une extraction déjà en cours peut retarder la suivante.
 
 La session de migration est limitée à la boucle locale. Le client portable contacte directement le S3.
+
+## Lecteur immersif
+
+Dans une vue filtrée, ouvrir un fichier puis parcourir les éléments prévisualisables du même type via la file et les commandes précédente et suivante. La navigation est manuelle et exclut les pièces jointes partagées. Vérifier aussi la fermeture pendant le chargement, le retour au dossier et le verrouillage.
+
+Pour la musique et la vidéo, tester J et L (±10 secondes), K (lecture ou pause) hors des champs de saisie, le changement de vitesse et les pistes. La vidéo conserve ses commandes natives et propose le plein écran si le navigateur l’autorise. Sur image, PDF et texte, vérifier le zoom de 50 à 300 %, le défilement et **Ajuster**. Le PDF garde ses propres commandes de page.
