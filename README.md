@@ -129,6 +129,20 @@ Sur téléphone, faites défiler les vues horizontalement et touchez **⋯** sur
 | Changer de compte | Dans **Gérer le compte**, cliquez sur **+ Compte**, connectez le second espace puis choisissez le compte actif. **Verrouiller** ferme le compte actif. **Tout verrouiller** ferme toutes les sessions. |
 | Retrouver mes adresses | **Mes adresses S3** conserve les raccourcis sur cet appareil. Pour les synchroniser, ouvrez les deux comptes, revenez au premier et utilisez **Carnet synchronisé** puis **Mémoriser dans le compte actif**. Les clés et mots de passe restent à fournir. |
 
+### Transférer un lot volumineux
+
+Dans la version de développement, choisissez **Nouveau** pour importer. Pour exporter en clair, choisissez **Sélectionner**, cochez les éléments puis utilisez **Télécharger** et désignez un dossier réservé au lot. Un dossier sélectionné comprend ses sous-dossiers. Vérifiez l’espace disponible avant de commencer.
+
+Ouvrez **Transferts** pour consulter les octets traités, suspendre, reprendre ou annuler un lot. Vous pouvez parcourir le Drive pendant un transfert. La pause prend effet entre deux blocs. Annuler laisse les éléments terminés et peut conserver une copie partielle en clair. Verrouiller le compte interrompt ses travaux.
+
+| Situation | Comment reprendre |
+|---|---|
+| Import interrompu sur votre compte | Reconnectez-vous sur le même appareil et la même origine. Sélectionnez les mêmes fichiers, inchangés et dans le même ordre, dans le même dossier du Drive. Le logiciel vérifie le contenu déjà envoyé. Si le navigateur a perdu le repère local, vérifiez les fichiers déjà publiés avant de relancer. |
+| Téléchargement interrompu | Choisissez le même lot et le même dossier. Laissez les fichiers partiels et leurs marqueurs de reprise en place. Ne modifiez pas le dossier avec un autre programme. Une fermeture brutale peut perdre les blocs en cours d’écriture. |
+| Conflit de noms ou contenu modifié | Conservez la première copie. Choisissez une destination vide ou corrigez les noms avant de réessayer. |
+
+Les limites restent de 2 Tio par fichier, 10 000 fichiers par sélection et 100 000 événements de journal par compte. Un lot peut dépasser 2 Tio. La reprise d’import nécessite un compte propriétaire et un stockage local disponible. Sur le Web, gardez l’onglet ouvert. Les navigateurs peuvent suspendre les pages inactives. Le téléchargement groupé exige un sélecteur de dossiers compatible.
+
 ### Lire et parcourir les fichiers
 
 Dans le Drive de la version de développement, ouvrez un fichier par son nom. **Fermer** ou **Échap** vous ramène à la liste. Sur Android, **Retour** quitte d’abord la vidéo plein écran, puis le lecteur. Depuis la bibliothèque, Retour ferme les coffres.
@@ -238,7 +252,7 @@ Dans **Contrôle d’intégrité**, acceptez la relecture du compte puis choisis
 | 403 ou kit refusé | Vérifiez les droits de l’identité dédiée. Un 403 hors espace est attendu pour le contrôle d’isolation. Un accès hors espace réussi est dangereux. Ne contournez pas ce contrôle avec une clé administrateur. |
 | Connexion bloquée dans le navigateur | Vérifiez le certificat HTTPS, CORS et l’horloge de l’appareil. Confirmez que les erreurs S3 sont aussi visibles par le navigateur. |
 | Conflit 412 | Le second envoi du témoin doit échouer ainsi. Pour une création déjà effectuée, revenez à **Se connecter**. Ne supprimez pas les objets du compte. |
-| Import interrompu | Actualisez la bibliothèque et vérifiez les fichiers déjà présents avant de relancer. La reprise V2 concerne les sauvegardes. |
+| Import interrompu | Vérifiez les fichiers publiés et suivez la procédure de reprise du lot. Les sauvegardes V2 ont leur propre mécanisme de reprise. |
 | Dossier local indisponible | Utilisez un navigateur compatible avec la sélection de dossier, comme Chromium, ou l’application Android avec un support qui accepte les renommages. |
 | Vidéo sans son ou sous-titres absents | Contrôlez les codecs, les langues et le nom du fichier de sous-titres. Essayez un fichier court avant d’importer une série entière. |
 | Archive refusée | Vérifiez nom, casse, phrase et dossier parent. Ne réutilisez pas une destination de restauration déjà remplie par un autre compte. |
