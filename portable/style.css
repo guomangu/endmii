@@ -443,3 +443,7 @@ aside,.tools{gap:.6rem}
   #guest-files li>span,#guest-files li .guest-folder{flex:1 1 calc(100% - 52px)}
   #guest-library button{overflow-wrap:anywhere}
 }
+#handoff-service:empty{display:none}
+#handoff-service:not(:empty){background:var(--search);padding:10px;border-radius:10px}
+#handoff-service,#pair-origin,#handoff-status,#link-origin-current,#link-origin-default{overflow-wrap:anywhere;unicode-bidi:isolate}
+#handoff-qr{width:min(320px,100%);padding:0}
