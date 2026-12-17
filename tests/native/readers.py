@@ -89,4 +89,4 @@ def check(js, click, wait):
         close()
     if documents != {"Lecture GUUU <b>texte</b>", "Autre document"}:
         raise AssertionError("Les deux documents homonymes ne sont pas restitués fidèlement")
-    category("Mes fichiers")
+    category("Mon Drive")

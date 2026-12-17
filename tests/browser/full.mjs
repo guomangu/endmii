@@ -59,7 +59,7 @@ try {
   } });
   session = '/session/' + result.sessionId;
   phase = 'déverrouillage du profil temporaire';
-  await click('main .empty button.primary');
+  await click('.welcome .local-access button.outline');
   await until(() => execute("return document.querySelector('#web-start')?.disabled"));
   assert.equal(await execute("return document.querySelector('#web-consent').checked"), false);
   phase = 'création du dossier depuis le bureau';
