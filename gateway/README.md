@@ -12,6 +12,19 @@ Pour la PWA, copier aussi `portable/manifest.webmanifest`, `guuu-192.png` et `gu
 
 Préserver les CSP, le type JavaScript et le chemin de `/portable/media-sw.js`. Ce service worker ne se connecte pas au réseau. Le serveur ne résout jamais les URL temporaires `/portable/__media/`.
 
+## Taille des segments TCP sous Linux
+
+Sans `GUUU_TCP_MAXSEG`, la passerelle conserve le réglage TCP du système. Si le diagnostic révèle un problème de taille de segments sur le trajet entre le proxy et la passerelle, cette variable permet de fixer `TCP_MAXSEG` en octets sur la socket d’écoute avant `bind`. Elle ne modifie ni la liaison entre le navigateur et le proxy ni les échanges directs avec S3. Une erreur `ERR_FAILED` ne suffit pas à justifier ce réglage.
+
+La valeur doit être un entier décimal de 88 à 32767 inclus, écrit en chiffres ASCII, sans signe, espaces ni zéro initial. Une valeur vide est invalide. Pour essayer 1200 octets, ajouter uniquement à la surcharge systemd utilisateur de `guuu-gateway.service` la configuration suivante.
+
+```ini
+[Service]
+Environment=GUUU_TCP_MAXSEG=1200
+```
+
+Recharger la configuration systemd utilisateur et redémarrer cette seule unité. Comparer les requêtes sur le même trajet avant et après le changement. Pour revenir au comportement par défaut, retirer la ligne de la surcharge, puis répéter le rechargement et le redémarrage.
+
 ## Domaine personnalisé
 
 À défaut de configuration, le service accepte le nom public `guuu.fr`. Pour héberger vos liens sur votre domaine, créez son enregistrement DNS, configurez le certificat TLS et dirigez les routes du client et de l’API vers la même instance. Dans une surcharge de l’unité utilisateur, adaptez cet exemple à votre domaine.
