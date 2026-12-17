@@ -13,7 +13,7 @@ const format = entry => formats.get(/\.([a-z0-9]+)$/i.exec(entry.name)?.[1].toLo
 const kind = entry => format(entry)?.split('/')[0]
 const media = entry => ['audio','video'].includes(kind(entry))
 let active
-const transfers = new Set()
+const viewerTransfers = new Set()
 
 function element(tag, text) {
   const node = document.createElement(tag)
@@ -131,12 +131,16 @@ async function stream(view, source, current) {
   source.endOfStream()
 }
 
-export async function download(session, entry) {
+export async function download(session, entry, signal) {
   if (session.access === 'inbox') return
-  const controller = new AbortController()
-  transfers.add(controller)
+  // Downloads started in the file list belong to its account, not the dialog.
+  const controller = signal ? null : new AbortController()
+  if (controller) {
+    viewerTransfers.add(controller)
+    signal = controller.signal
+  }
   function check() {
-    if (session.locked || controller.signal.aborted) throw new DOMException('Téléchargement interrompu', 'AbortError')
+    if (session.locked || signal.aborted) throw new DOMException('Téléchargement interrompu', 'AbortError')
   }
   let writer
   try {
@@ -149,7 +153,7 @@ export async function download(session, entry) {
       writer = await handle.createWritable()
       check()
       let size = 0
-      for await (const chunk of session.chunks(entry.id)) {
+      for await (const chunk of session.chunks(entry.id,0,{signal})) {
         check()
         size += chunk.length
         if (size > entry.size) throw new Error('Taille incorrecte')
@@ -160,7 +164,17 @@ export async function download(session, entry) {
       await writer.close()
       writer = null
     } else {
-      const file = await session.read(entry.id)
+      let file
+      if (controller) file = await session.read(entry.id)
+      else {
+        const blocks = []
+        for await (const chunk of session.chunks(entry.id,0,{signal})) {
+          check()
+          blocks.push(chunk)
+        }
+        check()
+        file = new Blob(blocks)
+      }
       check()
       if (file.size !== entry.size) throw new Error('Fichier incomplet')
       const link = element('a')
@@ -173,13 +187,13 @@ export async function download(session, entry) {
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     }
   } finally {
-    transfers.delete(controller)
+    if (controller) viewerTransfers.delete(controller)
     if (writer) await writer.abort().catch(() => {})
   }
 }
 
 export async function closeViewer() {
-  for (const transfer of transfers) transfer.abort()
+  for (const transfer of viewerTransfers) transfer.abort()
   const view = active
   if (!view) return
   active = undefined
