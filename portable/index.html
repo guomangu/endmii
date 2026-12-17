@@ -268,6 +268,12 @@
     <small id="sync-status" role="status"></small>
     <nav id="crumbs" aria-label="Chemin"></nav>
     <h1 id="heading"></h1>
+    <div id="clipboard" class="actions" hidden>
+      <span id="clipboard-status" role="status"></span>
+      <button id="paste-here" class="primary" aria-keyshortcuts="Control+V Meta+V">Coller ici</button>
+      <button id="cancel-paste">Annuler</button>
+    </div>
+    <div id="clipboard-result" role="status"></div>
     <div id="imports">
       <div class="actions">
         <button id="import-toggle" class="primary" aria-expanded="false" aria-controls="import-options"><span aria-hidden="true">＋</span> Nouveau</button>
@@ -288,6 +294,8 @@
       <strong id="selection-count" role="status"></strong>
       <button id="clear-selection" disabled>Tout désélectionner</button>
       <div class="actions">
+        <button id="copy-selection" aria-keyshortcuts="Control+C Meta+C" hidden disabled>Copier</button>
+        <button id="cut-selection" aria-keyshortcuts="Control+X Meta+X" hidden disabled>Couper</button>
         <button id="play-selection" class="primary" disabled>Lire la sélection</button>
         <button id="playlist-selection" disabled>Ajouter à une liste</button>
         <button id="export-files" disabled>Télécharger</button>

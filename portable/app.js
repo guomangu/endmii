@@ -254,6 +254,7 @@ function renderProfiles(){
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
 function clearDrive(){
+  clearClipboard()
   singleDownload?.abort()
   singleDownload=null
   downloadStatus.textContent=''
@@ -493,6 +494,7 @@ function render(){
     $('playlists').append(link)
   }
   $('imports').hidden=!local || current.access==='reader'
+  renderClipboard()
   for(const node of $('sections').children) node.setAttribute('aria-pressed',String(!query && node.textContent===section))
   const visible=entries.filter(e=>{
     for(const tag of selectedTags) if(!e.tags?.includes(tag)) return false
@@ -549,6 +551,11 @@ function render(){
         star.setAttribute('aria-label','Favori · '+e.name)
         star.setAttribute('aria-pressed',String(!!e.favorite))
         row.append(star)
+        for(const [mode,label,cls] of [['copy','Copier','copy-entry'],['move','Couper','cut-entry']]){
+          const action=button(label,()=>preparePaste(mode,[e.id]),cls)
+          action.disabled=!!clipboard?.controller
+          row.append(action)
+        }
         if(!e.folder){
           row.append(button('+ Liste',()=>addToPlaylist(e),'playlist-add'))
           if(viewingList) row.append(button('Retirer de la liste',()=>run(s=>s.playlist(activeList.name,e.id,false),'Retiré de la liste.'),'playlist-remove'))
@@ -1261,6 +1268,107 @@ function showQueue(session,expand=false) {
 
 let selecting=false, pickerGeneration=0
 const selection=new Set()
+// Keep only item identifiers and session identity. Never access the OS clipboard.
+let clipboard
+function clearClipboard(message='') {
+  const operation=clipboard
+  clipboard=undefined
+  if(operation?.controller){
+    operation.controller.abort()
+    notifyTransfer(operation,"cancelled")
+  }
+  $('clipboard').hidden=true
+  $('clipboard-status').textContent=''
+  $('clipboard-result').textContent=message
+}
+function pasteDestination(){
+  return current?.access==='owner' && section===sections[0] && !$('search').value.trim()
+}
+function renderClipboard(){
+  if(!clipboard) return
+  const {ids,mode,session,controller}=clipboard
+  if(session!==current || session.locked || current.access!=='owner') return clearClipboard()
+  $('clipboard').hidden=false
+  $('paste-here').disabled=!!controller || !pasteDestination()
+  $('cancel-paste').disabled=!!controller?.signal.aborted
+  if(controller) return
+  const count=ids.length+(ids.length===1?' élément':' éléments')
+  $('clipboard-status').textContent=count+(mode==='copy'?' à copier':' à déplacer')+
+    (pasteDestination()?' · '+$('heading').textContent:' · Ouvrez un dossier dans Mon Drive.')
+}
+function preparePaste(mode,ids){
+  const session=available()
+  if(session?.access!=='owner' || !ids.length || clipboard?.controller) return
+  clearClipboard()
+  clipboard={session,mode,ids}
+  resetSelection()
+  render()
+  $('clipboard').scrollIntoView({block:'nearest'})
+  $($('paste-here').disabled?'cancel-paste':'paste-here').focus({preventScroll:true})
+}
+function cancelPaste(){
+  if(!clipboard?.controller) return clearClipboard()
+  clipboard.controller.abort()
+  $('clipboard-status').textContent='Annulation en cours…'
+  $('cancel-paste').disabled=true
+}
+async function pasteHere(){
+  const job=clipboard
+  if(!job || job.controller || available()!==job.session || !pasteDestination()) return
+  const destination=parent
+  const title=$('heading').textContent
+  const controller=job.controller=new AbortController()
+  job.cancel=()=>{if(clipboard===job) cancelPaste()}
+  notifyTransfer(job,'running')
+  $('clipboard-result').textContent=''
+  $('clipboard-status').textContent='Préparation du collage…'
+  render()
+  let message=''
+  try{
+    const result=await job.session.paste(job.mode,job.ids,destination,({done,total})=>{
+      if(clipboard!==job || controller.signal.aborted) return
+      notifyTransfer(job,'running')
+      $('clipboard-status').textContent=(job.mode==='copy'?'Copie':'Déplacement')+
+        ' vers '+title+' · '+done+' / '+total
+    },{signal:controller.signal})
+    message=result.total===0?'Les éléments sont déjà dans ce dossier.':
+      (job.mode==='copy'?'Copie terminée':'Déplacement terminé')+' · '+result.done+' / '+result.total+' · '+title
+  }catch(reason){
+    const interrupted=controller.signal.aborted || reason?.name==='AbortError'
+    const detail=reason instanceof VaultError || reason instanceof S3Error ? reason.message :
+      'Vérifiez la destination et la connexion, puis actualisez.'
+    message=interrupted?'Collage annulé.':'Collage impossible. '+detail
+    if(reason?.done>0) message+=' Résultat partiel · '+reason.done+' / '+reason.total+' dans '+title+'. Actualisez avant de réessayer.'
+    else if(!interrupted) job.retry=true
+  }finally{
+    notifyTransfer(job,'complete')
+    if(clipboard===job){
+      job.controller=undefined
+      if(job.retry) {
+        job.retry=false
+        $('clipboard-result').textContent=message
+      } else clearClipboard(message)
+      render()
+    }
+  }
+}
+$('copy-selection').onclick=()=>preparePaste('copy',[...selection])
+$('cut-selection').onclick=()=>preparePaste('move',[...selection])
+$('paste-here').onclick=pasteHere
+$('cancel-paste').onclick=cancelPaste
+document.addEventListener('keydown',event=>{
+  if(!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.defaultPrevented ||
+    event.repeat || event.isComposing || available()?.access!=='owner' || clipboard?.controller) return
+  if(event.target.isContentEditable || event.target.closest?.('dialog,textarea,select,input:not([type=checkbox])')) return
+  const key=event.key.toLowerCase()
+  if(key==='v' && clipboard && pasteDestination()){
+    event.preventDefault()
+    void pasteHere()
+  } else if((key==='c'||key==='x') && selection.size && !window.getSelection()?.toString()){
+    event.preventDefault()
+    preparePaste(key==='c'?'copy':'move',[...selection])
+  }
+})
 function resetSelection() {
   selection.clear()
   selecting=false
@@ -1286,6 +1394,10 @@ function selectionStatus(visible) {
   $('select-all').disabled=!visible.length
   $('select-all').checked=!!matches && matches===visible.length
   $('select-all').indeterminate=matches>0 && matches<visible.length
+  for(const id of ['copy-selection','cut-selection']) {
+    $(id).hidden=current.access!=='owner'
+    $(id).disabled=!selection.size || !!clipboard?.controller
+  }
   for(const id of ['play-selection','playlist-selection','clear-selection','export-files'])
     $(id).disabled=!selection.size
   $('selection-count').textContent=selection.size+(selection.size===1?' élément sélectionné':' éléments sélectionnés')+
