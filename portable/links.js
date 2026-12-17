@@ -103,24 +103,31 @@ async function parseLink(fragment,kind,origin){
 }
 function plan(entries,ids,secret){
   check(Array.isArray(ids) && ids.length>0 && ids.length<=100000)
-  const byId=new Map(),children=new Map(),seen=new Set(),files=[]
+  const byId=new Map(),children=new Map(),seen=new Set(),files=[],folders=[]
   for(const entry of entries){
+    check(hex(entry.id) && !byId.has(entry.id))
     byId.set(entry.id,entry)
     if(!children.has(entry.parent)) children.set(entry.parent,[])
     children.get(entry.parent).push(entry.id)
   }
   let cost=0,total=0
-  function visit(id,prefix){
+  function visit(id,prefix,parent,depth){
+    check(depth<=64 && files.length+folders.length<10000,large)
     if(seen.has(id)) return
     seen.add(id)
     const entry=byId.get(id)
     check(entry)
     const {name,size,type,modified}=entry,path=prefix+name
     if(entry.folder){
-      for(const child of children.get(id)||[]) visit(child,path+'/')
+      const folder={id,parent,name,path,modified:modified??0}
+      validateFolder(folder)
+      cost+=utf8.encode(JSON.stringify(folder)).length
+      check(cost<=MAX*3/4,large)
+      folders.push(folder)
+      for(const child of children.get(id)||[]) visit(child,path+'/',id,depth+1)
       return
     }
-    const file={id,name,path,size,type,modified,secret:secret(id),signatures:[]}
+    const file={id,name,path,size,type,modified,secret:secret(id),signatures:[],parent}
     validateFile(file,'Nom, chemin ou type de fichier incompatible. Renommez le fichier ou le dossier, ou retirez-le de la sélection.')
     const blocks=Math.ceil(size/PART)
     total+=blocks
@@ -130,12 +137,15 @@ function plan(entries,ids,secret){
   }
   const selected=new Set(ids),roots=[]
   for(const id of selected){
-    let parent=byId.get(id)?.parent
-    while(parent && !selected.has(parent)) parent=byId.get(parent).parent
-    if(!parent){roots.push(id);visit(id,'')}
+    let parent=byId.get(id)?.parent,depth=0
+    while(parent && !selected.has(parent)){
+      check(++depth<64 && byId.get(parent)?.folder)
+      parent=byId.get(parent).parent
+    }
+    if(!parent){roots.push(id);visit(id,'','',1)}
   }
-  check(files.length,'Aucun fichier à partager.')
-  return {files,total,roots}
+  check(roots.length)
+  return {files,folders,total,roots}
 }
 export async function createLink(config,account,entries,ids,secret,{ttl,phrase='',signal,onProgress=()=>{},origin:renewal,ownerKey}){
   try{
@@ -161,16 +171,74 @@ function validateFile({id,path,name,size,type,modified,secret},message){
   check(hex(id)&&hex(secret)&&Number.isSafeInteger(size)&&size>=0&&size<=2*1024**4 &&
     Number.isSafeInteger(modified)&&modified>=0&&modified<=8640000000000000 &&
     typeof type==='string' && type.length<=255 && !/[\x00-\x1f\x7f]/.test(type),message)
+  validatePath(path,name,message)
+}
+function validatePath(path,name,message){
   check(typeof path==='string' && path.length<=16384,message)
   const parts=path.split('/')
   check(parts.length<=64 && parts.at(-1)===name && parts.every(p=>p.trim() && p!=='.' && p!=='..' &&
     p.length<=255 && !/[\\\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(p)),message)
 }
-function publicEntry(file){
+function validateFolder({id,path,name,modified}){
+  check(hex(id) && Number.isSafeInteger(modified) && modified>=0 && modified<=8640000000000000)
+  validatePath(path,name)
+}
+function folderEntry({id,parent,path,name,modified}){
+  return Object.freeze({id,parent,path,name,modified,folder:true,size:0,type:'',resume:0,tags:[],favorite:false})
+}
+function publicEntry(file,parent){
   validateFile(file)
   const {id,path,name,size,type,modified,signatures}=file
   check(Array.isArray(signatures)&&signatures.length===Math.ceil(size/PART)&&signatures.every(hex))
-  return Object.freeze({id,path,name,size,type,modified,parent:'',folder:false,resume:0,tags:[],favorite:false})
+  return Object.freeze({id,path,name,size,type,modified,parent,folder:false,resume:0,tags:[],favorite:false})
+}
+function sharedEntries({v,files,folders}){
+  check(Array.isArray(files) && files.length<=10000)
+  const ids=new Set(files.map(file=>file.id))
+  check(ids.size===files.length)
+  const entries=[]
+  if(v===1){
+    // Legacy files carry paths only. Identical ancestor paths are indistinguishable.
+    check(files.length && folders===undefined)
+    const parents=new Map()
+    let sequence=0
+    for(const file of files){
+      validateFile(file)
+      let path='',parent=''
+      for(const name of file.path.split('/').slice(0,-1)){
+        path=path?path+'/'+name:name
+        if(!parents.has(path)){
+          check(parents.size+files.length<100000,large)
+          let id
+          do{id=(++sequence).toString(16).padStart(64,'0')}while(ids.has(id))
+          parents.set(path,id)
+          entries.push(folderEntry({id,parent,name,path,modified:0}))
+        }
+        parent=parents.get(path)
+      }
+      entries.push(publicEntry(file,parent))
+    }
+    return entries
+  }
+  check(v===2 && Array.isArray(folders) && folders.length+files.length>0 && folders.length+files.length<=10000)
+  // Parent-first encoding prevents cycles and dangling or file-valued parents.
+  const paths=new Map([['','']])
+  function verify({parent,path,name}){
+    check(paths.has(parent) && path===paths.get(parent)+name)
+  }
+  for(const folder of folders){
+    validateFolder(folder)
+    check(!ids.has(folder.id) && Object.keys(folder).length===5)
+    verify(folder)
+    ids.add(folder.id)
+    paths.set(folder.id,folder.path+'/')
+    entries.push(folderEntry(folder))
+  }
+  for(const file of files){
+    verify(file)
+    entries.push(publicEntry(file,file.parent))
+  }
+  return entries
 }
 function guest(common,files,entries,expires){
   const controller=new AbortController(),signal=controller.signal
@@ -250,11 +318,10 @@ export async function openLink(fragment,phrase='',signal,confirmOrigin,incoming)
     let manifest
     try{manifest=json(plain)}finally{plain.fill(0)}
     const {v,common,files}=manifest
-    check(v===1 && Array.isArray(files) && files.length>0 && files.length<=10000)
+    check(v===1 || v===2)
     const normalized=normalize({...common,username:'guest',secretKey:'unused'})
     check(['url','region','accessKey'].every(k=>common[k]===normalized[k]))
-    const entries=files.map(publicEntry)
-    check(new Set(entries.map(e=>e.id)).size===files.length)
+    const entries=sharedEntries(manifest)
     blockRequest(common,entries[0].id,0)
     const expires=common.issued+common.ttl*1000
     check(common.issued<=Date.now()+60000)
@@ -334,7 +401,7 @@ export async function openAccessLink(fragment,{confirm,signal,incoming}={}){
 async function proofContext(origin,seed,roots,manifest){
   return 'GUUU-owner-link-v1/'+await sha256(JSON.stringify([origin,seed,roots,manifest]))
 }
-async function buildBox(config,account,ttl,{files,total,roots},{origin,seed,key,flag,ownerKey,version,signal,onProgress}){
+async function buildBox(config,account,ttl,{files,folders,total,roots},{origin,seed,key,flag,ownerKey,version,signal,onProgress}){
     const {common,sign}=await blockSigner(config,account,ttl??604800)
     const accessUntil=common.issued+common.ttl*1000
     const expires=ttl===null?PERMANENT:accessUntil
@@ -348,7 +415,7 @@ async function buildBox(config,account,ttl,{files,total,roots},{origin,seed,key,
       }
     }
     signal?.throwIfAborted()
-    const manifest={v:1,common,files,version,...(ttl===null?{permanent:true}:{})}
+    const manifest={v:folders?2:1,common,files,...(folders?{folders}:{}),version,...(ttl===null?{permanent:true}:{})}
     if(ownerKey){
       const context=await proofContext(origin,seed,roots,manifest)
       manifest.proof=encode(await seal(ownerKey,new Uint8Array(),context))
@@ -389,7 +456,7 @@ export async function updateLink(config,account,entries,item,secret,
     try{value=json(plain)}finally{plain.fill(0)}
     const {proof,...manifest}=value
     const {common}=manifest
-    check(proof && manifest.v===1 && manifest.version===version && common.account===account &&
+    check(proof && (manifest.v===1 || manifest.v===2) && manifest.version===version && common.account===account &&
       common.url===config.url && common.region===config.region &&
       (permanent ? manifest.permanent===true : !manifest.permanent && common.issued+common.ttl*1000===expires),legacy)
     const context=await proofContext(origin,seed,ids,manifest)
@@ -404,10 +471,20 @@ export async function updateLink(config,account,entries,item,secret,
     if(automatic){
       // Never publish new content without an explicit review. Check secrets,
       // paths and metadata too, irrespective of traversal order.
+      const changed='Sélection modifiée. Actualisez le partage manuellement.'
+      if(manifest.v===1){
+        // Keep the original file-only format on unattended legacy renewals.
+        delete selection.folders
+        for(const file of selection.files) delete file.parent
+      }else{
+        const priorFolders=new Map(manifest.folders.map(folder=>[folder.id,folder]))
+        check(priorFolders.size===selection.folders.length && selection.folders.every(folder=>
+          JSON.stringify(folder)===JSON.stringify(priorFolders.get(folder.id))),changed)
+      }
       const prior=new Map(manifest.files.map(({signatures,...file})=>[file.id,file]))
       check(prior.size===selection.files.length && selection.files.every(({signatures,...file})=>
         JSON.stringify(file)===JSON.stringify(prior.get(file.id))),'Sélection modifiée. Actualisez le partage manuellement.')
-    }else check(await confirm({files,origin,version,expires})===true,'Actualisation annulée.')
+    }else check(await confirm({files,folders:structuredClone(selection.folders),origin,version,expires})===true,'Actualisation annulée.')
     signal.throwIfAborted()
     unchanged()
     const ttl=permanent?null:expires/1000-Math.floor(Date.now()/1000)
