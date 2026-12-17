@@ -1,5 +1,7 @@
 # Tests d’intégration
 
+`ci.sh` inclut les tests Node de prélecture et de sélection MP4. Avec le serveur de test et Chromium, `portable/tests/mp4-browser.mjs` vérifie le changement de fréquence réelle en mémoire et par plages. Voir [les parcours du client](../portable/tests/README.md) et [l’installation Web](../DEVELOPPEMENT.md#installation-et-débit).
+
 Depuis la racine, `bash tests/app-link.sh` teste le filtre Android des liens sans SDK ni réseau (JDK 11+). La CI saute ce contrôle si le module `jdk.compiler` manque. Le test croise 256 premiers octets d’IV et 256 derniers octets pour chaque forme de lien, puis vérifie les anciens formats, les domaines, les drapeaux et les versions refusées. Les classes temporaires sont supprimées à la sortie.
 
 Depuis la racine du projet, lancer `cargo test --locked --test corpus`.

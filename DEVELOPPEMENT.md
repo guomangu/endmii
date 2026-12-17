@@ -14,6 +14,16 @@ Pour un déploiement, vérifier les ressources publiques contre les fichiers de 
 
 ## Vérifier le Drive commun
 
+### Installation et débit
+
+Dans un profil Chrome vierge, ouvrir l’instance HTTPS sous `/portable/`. Vérifier le manifeste dans Application, confirmer **Installer GUUU** et ouvrir l’application. Vérifier `matchMedia('(display-mode: standalone)').matches`, le départ sans fragment, puis couper le réseau, recharger, rétablir le réseau et choisir **Réessayer**. Tester aussi sur un appareil déjà équipé du client natif. Le test Chromium sur guuu.fr le 17 décembre 2026 a validé le mode autonome, la page hors ligne et le retour au formulaire. Références consultées le même jour [critères Chrome](https://web.dev/articles/install-criteria) et [événement d’installation](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeinstallprompt_event).
+
+Pour isoler les coûts, mesurer séparément l’inventaire, les GET et PUT de données, la validation du journal, le chiffrement et les écritures disque. Avec le double S3 de `portable/tests/transfers.mjs`, un fichier binaire de 32 Mio sans miniature a nécessité huit lectures de données et huit écritures de données pour une copie. Le déplacement a écrit un seul événement de 401 octets dans ce cas. Ces volumes excluent les en-têtes et le coût de LIST. Ils ne mesurent pas le débit IDrive.
+
+Sur un espace de test dédié, comparer un fichier de 1 Gio à 1 024 fichiers de 1 Mio sur le même trajet réseau. Relever débit utile, latence p50/p95, CPU, mémoire et réponses 429/503. Tester une file bornée de deux puis quatre blocs concurrents en conservant la validation ordonnée des repères de reprise. Mesurer aussi la superposition du téléchargement N+1 et de l’envoi N pendant une copie. Le contexte de chiffrement dépend du chemin, une copie S3 brute ne permet pas de relire la destination. Voir les [recommandations de performance S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance-guidelines.html) consultées le 17 décembre 2026.
+
+### Contrôles communs
+
 Les [ressources portables](portable/README.md) sont embarquées par le [lanceur Linux](desktop/README.md), [Android](android/README.md) et [Windows](windows/README.md). Recompiler chaque paquet après modification. Sur le Web, revalider ensemble HTML, CSS et modules JS pour éviter de mélanger deux versions en cache. Les lecteurs [Vue](ui/README.md) et [compagnon](web/companion/README.md) utilisent le même vocabulaire avec des sources de données différentes.
 
 Repères consultés le 17 décembre 2026 pour la navigation, les commandes et l’accessibilité — [Drive](https://support.google.com/drive/answer/2424384?hl=fr), [raccourcis vidéo](https://support.google.com/youtube/answer/7631406?hl=fr), [WCAG 2.2](https://www.w3.org/TR/2024/REC-WCAG22-20241212/). Le formulaire direct précède les kits pour réduire le défilement. Les actions secondaires se replient sur téléphone afin de garder les fichiers visibles. Le fond sombre est réservé à la lecture immersive ou au thème choisi.
