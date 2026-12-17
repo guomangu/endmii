@@ -1,5 +1,6 @@
 # GUUU portable
 
+Le lecteur vidéo utilise `screen-wake.js` pour garder l’écran actif pendant la lecture locale visible si le navigateur le permet. Le canal Android de `background.js` relaie aussi cet état. Vérifier la libération en pause, à la fermeture, en diffusion distante et en arrière-plan.
 Le menu **Trier par** classe les éléments par nom, taille, extension, modification ou dernière lecture. Chaque rubrique conserve son choix pendant la session. Les fichiers jamais lus suivent les lectures horodatées. Les listes personnalisées conservent leur ordre.
 Servir les fichiers HTML, CSS et JS de ce dossier sous HTTPS à `/portable/`. Exclure les tests du déploiement. Le client nécessite WebCrypto, WebAssembly (Argon2id local, licence dans `LICENSE.hash-wasm`) et l’accès HTTPS aux buckets. Autoriser les URL Blob pour les médias, images et cadres. Chaque compte portable utilise son propre format, indépendant du coffre Tauri.
 

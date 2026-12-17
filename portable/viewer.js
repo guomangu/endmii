@@ -1,4 +1,5 @@
-import {notifyTransfer,notifyMedia,nativeApp,pulse} from './background.js'
+import {notifyVideo,notifyTransfer,notifyMedia,nativeApp,pulse} from './background.js'
+import {keepVideoAwake} from './screen-wake.js'
 import {openRemux} from './remux.js'
 import {inspectMp4} from './mp4.js'
 import {openRange} from './media-range.js'
@@ -809,7 +810,9 @@ async function play(session,entry,state,mini,reuse) {
       node.controls = true
       node.playsInline = true
       remoteControl(node,actions,status)
-      view.cleanup=systemControls(node,status,back,next,finish)
+      const stopControls=systemControls(node,status,back,next,finish)
+      const stopWake=keepVideoAwake(node,notifyVideo)
+      view.cleanup=()=>{stopWake();stopControls()}
       node.onpause = () => {
         if (session.access === 'owner' && current() && view.ready && !node.ended && node.currentTime > 0)
           Promise.resolve(session.resume(entry.id, Math.floor(node.currentTime))).catch(() => {

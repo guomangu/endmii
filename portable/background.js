@@ -1,7 +1,7 @@
 // The native channel carries only activity flags. No titles, paths or account data.
 let port, heartbeat, commands, watchdog
 export const nativeApp=globalThis.location?.href==='https://appassets.androidplatform.net/portable/' && window===window.top
-let media='off', lastSent=0
+let media='off', lastSent=0, video=false
 const transfers=new Map()
 function active() {
   for(const running of transfers.values()) if(running) return true
@@ -11,7 +11,7 @@ function snapshot() {
   if(!port) return
   lastSent=performance.now()
   const transfer=active()
-  port.postMessage(JSON.stringify({media,transfer}))
+  port.postMessage(JSON.stringify(video && media==='playing' && !document.hidden ? {media,transfer,video} : {media,transfer}))
   if(media==='playing' || transfer) {
     heartbeat ??= setInterval(snapshot,30000)
   } else {
@@ -33,6 +33,10 @@ export function notifyTransfer(task, state) {
   // Avoid stopping a native service between the two jobs.
   if(running) snapshot()
   else queueMicrotask(snapshot)
+}
+export function notifyVideo(active) {
+  video=active
+  snapshot()
 }
 export function notifyMedia(state,handlers) {
   media=state

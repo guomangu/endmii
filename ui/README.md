@@ -1,5 +1,6 @@
 # Interface de bureau
 
+Le lecteur de `App.vue` partage `../portable/screen-wake.js` avec le client portable. Sur les moteurs compatibles, vérifier le maintien de l’écran en lecture vidéo visible et sa libération à la pause. Valider avec `npm run build`.
 Voir les [décodeurs WebAssembly](codecs/README.md) pour la compilation locale de FFmpeg.
 À l’ouverture du bureau, App.vue propose « Se connecter à S3 » dans une fenêtre WebKitGTK dédiée sous Linux, conserve « Déverrouiller » pour le coffre local et affiche le lien de migration uniquement pendant une session web locale. La vue « Mon Drive » représente le coffre local. En session web locale, Réglages ouvre aussi /portable/ dans un nouvel onglet sans transmettre le jeton. Le client autonome est construit séparément dans [portable](../portable/README.md).
 
