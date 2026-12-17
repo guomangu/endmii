@@ -1,3 +1,4 @@
+import {linkOrigin} from './link-origin.js'
 import {normalize} from './s3.js'
 import {createAccessLink,openAccessLink,revokeLink,LinkError} from './links.js'
 import {receivePairing} from './pairing.js'
@@ -83,7 +84,7 @@ function show(task,link){
   el('handoff-revoke').hidden=!link.token
   if(link.token) el('handoff-revoke').onclick=async()=>{
     try{
-      await revokeLink(link.id,link.token)
+      await revokeLink(link.id,link.token,link.origin)
       if(active===task) begin('Lien révoqué','Le fichier déjà retiré reste utilisable.')
     }catch{
       if(active===task) el('handoff-feedback').textContent='Révocation non confirmée. Réessayez.'
@@ -94,15 +95,23 @@ export function discardOffer(id){
   el(id).hidden=true
   el(id).onclick=null
 }
+function ready(){
+  try{linkOrigin();return true}
+  catch{
+    el(el('access').hidden?'link-origin-drive':'link-origin-access').click()
+    return false
+  }
+}
 export function offerAccess(id,blob,config,role){
   const {url,region,username}=normalize({...config,accessKey:'-',secretKey:'-'})
   const kind=role==='kit'?'kit':'invitation'
   el(id).hidden=false
   el(id).onclick=async()=>{
+    if(!ready()) return
     const task=begin('Lien à usage unique','Création du lien…')
     try{
       const link=await createAccessLink(blob,{kind,url,region,username,role,ttl:3600,signal:task.controller.signal})
-      if(task!==active){await revokeLink(link.id,link.token);return}
+      if(task!==active){await revokeLink(link.id,link.token,link.origin);return}
       status('Envoyez la phrase séparément. Le lien permet un seul retrait. Vous pouvez le révoquer avant de fermer cette fenêtre.')
       show(task,link)
     }catch(error){failed(task,error)}
@@ -175,6 +184,7 @@ function compare(task,code,action){
   }
 }
 export async function startPair(session){
+  if(!ready()) return
   const task=begin('Associer mon autre appareil','Préparation du lien…')
   el('pair-origin').textContent=coordinates(session.coordinates)
   try{
