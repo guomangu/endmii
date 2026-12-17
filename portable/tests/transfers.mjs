@@ -279,7 +279,10 @@ test('Ouverture : lectures authentifiées pendant la pagination, refus de la der
     page(paths.length,paths.slice(1))
   })
   for(let i=0;i<15;i++) await session.mkdir('','dossier '+i)
-  const reopened=await open(config,password)
+  const visible=[]
+  const reopened=await open(config,password,{onFolder:f=>visible.push(f)})
+  assert.equal(visible.length,15)
+  assert.deepEqual(Object.keys(visible[0]).sort(),['id','name','parent'])
   assert.deepEqual(reopened.entries,session.entries)
   reopened.lock()
   fail=true

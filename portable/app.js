@@ -67,6 +67,58 @@ function working(value) {
   $('drive').setAttribute('aria-busy',String(value))
 }
 let connection
+// During initial verification, expose only authenticated folder names. Never
+// expose files, operations or a Session until the entire journal is consistent.
+function folderPreview(signal){
+  const panel=$('folder-preview'), list=$('early-folders'), title=$('early-title')
+  const children=new Map(), path=[]
+  let timer,limit=60,closed=false
+  const up=$('early-up'),more=$('early-more')
+  function render(){
+    timer=undefined
+    if(closed || !children.has('')) return
+    const here=path.at(-1),entries=children.get(here?.id||'')||[]
+    panel.hidden=false
+    title.textContent=here?.name||'Mon Drive'
+    up.hidden=!here
+    more.hidden=limit>=entries.length
+    const rows=[]
+    for(const entry of entries.slice(0,limit)){
+      const row=button(entry.name,()=>{
+        if(closed || path.length>=64) return
+        path.push(entry)
+        limit=60
+        render()
+        title.focus()
+      })
+      const count=children.get(entry.id)?.length
+      if(count) row.append(text('small',' · '+count+(count===1?' sous-dossier':' sous-dossiers')))
+      rows.push(row)
+    }
+    const selected=list.contains(document.activeElement)?[...list.children].indexOf(document.activeElement):-1
+    list.replaceChildren(...rows)
+    if(selected>=0) list.children[selected]?.focus({preventScroll:true})
+  }
+  up.onclick=()=>{path.pop();limit=60;render();title.focus()}
+  more.onclick=()=>{limit+=60;render()}
+  function close(){
+    closed=true
+    clearTimeout(timer)
+    signal.removeEventListener('abort',close)
+    children.clear()
+    panel.hidden=true
+    title.textContent=''
+    list.replaceChildren()
+    up.onclick=more.onclick=null
+  }
+  signal.addEventListener('abort',close,{once:true})
+  return {close,get target(){return path.at(-1)?.id},receive(entry){
+    if(closed) return
+    if(!children.has(entry.parent)) children.set(entry.parent,[])
+    children.get(entry.parent).push(entry)
+    if(timer===undefined) timer=setTimeout(render,300)
+  }}
+}
 function wipe(keepDraft=false) {
   resetLogin(keepDraft)
   $('join-form').reset()
@@ -108,10 +160,11 @@ async function signIn(config,password,options,interactive) {
     $('cancel-login').hidden=false
   }
   if(interactive) $('login-progress').scrollIntoView({block:'start'})
+  const preview=interactive && !options.create && !options.recover ? folderPreview(options.signal) : null
   let session
   try {
     if(!options.recover && password.length < 12) throw new VaultError('Le mot de passe GUUU doit contenir au moins 12 caractères.')
-    session = await open(config,password,{...options,onProgress:message=>{
+    session = await open(config,password,{...options,onFolder:preview?.receive,onProgress:message=>{
       if(ticket===generation) progress(message)
     }})
     if(ticket!==generation) throw new Error()
@@ -133,7 +186,7 @@ async function signIn(config,password,options,interactive) {
     accounts.set(session.id,{session,label:session.label+' · '+new URL(config.url).hostname})
     pending = undefined
     wipe()
-    activate(session)
+    activate(session,preview?.target)
     return session
   } catch (reason) {
     session?.lock()
@@ -143,6 +196,7 @@ async function signIn(config,password,options,interactive) {
     if(ticket===generation) error(message)
     throw new Error(message)
   } finally {
+    preview?.close()
     if(ticket===generation) {
       pending = undefined
       $('cancel-login').hidden=true
@@ -328,7 +382,7 @@ function showLogin(keepDraft=false){
   $('access').hidden=false
   $('back').hidden=!current
 }
-function activate(session){
+function activate(session,folderId){
   clearDrive()
   current=session
   updateLinks()
@@ -341,7 +395,7 @@ function activate(session){
   if(session.access==='owner') profileSources()
   applyPreferences()
   renderProfiles()
-  navigate()
+  navigate(undefined,folderId)
   document.dispatchEvent(new CustomEvent('portable-active',{detail:session}))
   $('migrate').disabled=session.access!=='owner'
   if(session.access!=='owner') $('migrate').hidden=true

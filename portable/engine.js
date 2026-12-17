@@ -141,7 +141,7 @@ export async function accountId(config) {
   return sha256(new URL(config.url).origin+'\n'+config.username.trim().normalize('NFC'))
 }
 
-export async function open(config,password,{create=false,recover=false,kit=false,signal,onProgress=()=>{}}={}) {
+export async function open(config,password,{create=false,recover=false,kit=false,signal,onFolder,onProgress=()=>{}}={}) {
   check(globalThis.crypto?.subtle,'WebCrypto indisponible. Utilisez une origine HTTPS.')
   check(typeof password === 'string' && password.length <= 4096 && !(create && recover),'Mode de connexion invalide.')
   const normalized = normalize(config)
@@ -190,7 +190,7 @@ export async function open(config,password,{create=false,recover=false,kit=false
     }
     const session = new Session(sessionToken, id, normalized, prefix, key, recovery, store, controller, envelope.slice(), 'owner', normalized)
     onProgress('Inventaire du journal chiffré…')
-    await session.initializeJournal(onProgress)
+    await session.initializeJournal(onProgress,onFolder)
     controller.signal.throwIfAborted()
     return session
   } catch (error) {
@@ -350,10 +350,10 @@ class Session {
     this.#queue = run.catch(()=>{})
     return run
   }
-  initializeJournal(progress) { return this.#serial(async()=>{ await this.#refresh(progress) }) }
+  initializeJournal(progress,onFolder) { return this.#serial(async()=>{ await this.#refresh(progress,onFolder) }) }
   refresh(progress) { return this.#serial(async()=>structuredClone(await this.#refresh(progress))) }
-  async #refresh(progress) {
-    const snapshot=await this.#snapshot(false,undefined,progress)
+  async #refresh(progress,onFolder) {
+    const snapshot=await this.#snapshot(false,undefined,progress,onFolder)
     this.#commit(snapshot)
     return snapshot.entries
   }
@@ -369,7 +369,7 @@ class Session {
     this.#clock=clock
     this.#hashes=hashes
   }
-  async #snapshot(full=false,report=()=>{},progress) {
+  async #snapshot(full=false,report=()=>{},progress,onFolder) {
       const opening=!full && this.#access==='owner' && typeof progress==='function'
       const next = full ? new Map() : new Map(this.#events)
       const hashes = full ? new Map() : new Map(this.#hashes)
@@ -389,6 +389,10 @@ class Session {
           }
           hashes.set(id,await sha256(bytes))
           next.set(id,event)
+          if(opening && onFolder && event.op==='add' && event.folder){
+            this.#active()
+            onFolder({id,parent:event.parent,name:event.name})
+          }
           clock = Math.max(clock,event.clock)
       }
       let keys

@@ -382,3 +382,8 @@ aside,.tools{gap:.6rem}
   #refresh[aria-busy=true] svg{animation:refresh-view 1s linear infinite}
 }
 @keyframes refresh-view{to{transform:rotate(360deg)}}
+
+#folder-preview{margin:1rem auto;width:min(92%,1050px)}
+#early-folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:.5rem;max-height:38vh;overflow:auto;padding:5px}
+#early-folders button{text-align:left;overflow-wrap:anywhere}
+#early-title{font-size:1.15rem}

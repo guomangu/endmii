@@ -24,6 +24,12 @@
   <div id="status" role="status"></div>
   <button id="cancel-login" type="button" hidden>Annuler la connexion</button>
 </div>
+<section id="folder-preview" class="card" hidden aria-label="Dossiers en cours de chargement">
+  <small>Aperçu partiel · Les emplacements sont en cours de vérification. Choisissez le dossier à ouvrir.</small>
+  <div class="actions"><button type="button" id="early-up">Dossier parent</button><h2 tabindex="-1" id="early-title"></h2></div>
+  <div id="early-folders"></div>
+  <button type="button" id="early-more">Afficher plus</button>
+</section>
 <div id="error" role="alert"></div>
 <main id="guest" class="card" hidden>
   <div class="actions"><h1>Fichiers partagés</h1><button id="guest-close">Fermer le partage</button></div>
