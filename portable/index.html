@@ -12,17 +12,44 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span>◇</span> GUUU <small>Drive</small></div>
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 11 16 4l13 7-13 7zM3 17l13 7 13-7M3 23l13 7 13-7"/></svg> GUUU</div>
   <button id="theme" type="button">Thème sombre</button>
 </header>
 <div id="status" role="status"></div>
 <div id="error" role="alert"></div>
 <main id="access">
   <section class="intro">
-    <p class="eyebrow">Accès personnel</p>
-    <h1>Votre espace <br>de fichiers</h1>
-    <p>Connectez votre stockage S3 pour retrouver vos fichiers chiffrés. Chaque compte possède sa propre clé de récupération.</p>
+    <button id="back" hidden>Revenir au compte ouvert</button>
+    <h1>Ouvrir mon Drive</h1>
+    <p>Connectez votre stockage S3. Vos identifiants GUUU déverrouillent vos fichiers chiffrés sur cet appareil.</p>
+  </section>
+  <form id="login" class="card" autocomplete="off">
+    <h2>Connexion S3</h2>
+    <label>Accès<select id="mode">
+      <option value="login">Se connecter</option>
+      <option value="create">Créer un compte GUUU</option>
+      <option value="recover">Utiliser ma clé de récupération</option>
+    </select></label>
+    <fieldset><legend>Stockage S3</legend>
+      <label>URL du bucket<input type="url" required id="url" placeholder="https://mon-bucket.s3.eu-west-1.amazonaws.com" spellcheck="false" autocapitalize="off"></label>
+      <label>Région facultative<input id="region" placeholder="Déduite de l’adresse" autocapitalize="off" spellcheck="false"></label>
+      <div class="pair">
+        <label>Clé d’accès<input type="password" id="accessKey" required autocomplete="off"></label>
+        <label>Clé secrète<input type="password" id="secretKey" required autocomplete="off"></label>
+      </div>
+    </fieldset>
+    <fieldset><legend>Compte GUUU</legend>
+      <label>Identifiant<input id="username" required autocapitalize="off" spellcheck="false"></label>
+      <label><span id="credential">Mot de passe GUUU · 12 caractères minimum</span><input id="password" type="password" autocomplete="off" minlength="12" required></label>
+      <div id="remember-access"></div>
+    </fieldset>
+    <p id="creation" hidden>Vous allez créer un compte dans ce bucket. Prévoyez un emplacement sûr pour noter votre clé de récupération.</p>
+    <button id="connect" class="primary">Se connecter</button>
+  </form>
+  <section class="alternatives" aria-label="Autres accès">
     <div id="simple-access">
+      <details id="kit-access" class="backup-panel">
+        <summary>Utiliser un kit de compte</summary>
       <form id="quick" class="card" autocomplete="off" novalidate>
         <strong>Ouvrir mon kit de compte</strong>
         <small>Conservez le fichier .guuuaccount et sa phrase séparément. Vous en aurez besoin à chaque connexion. Confirmez l’adresse et l’identifiant auprès du gestionnaire par un autre canal.</small>
@@ -37,6 +64,7 @@
         <button class="primary" id="quick-submit">Ouvrir mon Drive</button>
         <small role="status" id="quick-result"></small>
       </form>
+      </details>
       <details id="kit-manager" class="backup-panel">
         <summary>Gestionnaire · Préparer un kit</summary>
         <form id="kit-form" autocomplete="off" novalidate>
@@ -84,38 +112,17 @@
       </form>
       <div id="verify-result" role="status"></div>
     </details>
-    <button id="back" hidden>Revenir au compte ouvert</button>
   </section>
-  <form id="login" class="card" autocomplete="off">
-    <strong>Accès direct avec clés S3</strong>
-    <label>Accès<select id="mode">
-      <option value="login">Se connecter</option>
-      <option value="create">Créer un compte GUUU</option>
-      <option value="recover">Utiliser ma clé de récupération</option>
-    </select></label>
-    <fieldset><legend>Stockage S3</legend>
-      <label>URL du bucket<input type="url" required id="url" placeholder="https://mon-bucket.s3.eu-west-1.amazonaws.com" spellcheck="false" autocapitalize="off"></label>
-      <label>Région facultative<input id="region" placeholder="Déduite de l’adresse" autocapitalize="off" spellcheck="false"></label>
-      <div class="pair">
-        <label>Clé d’accès<input type="password" id="accessKey" required autocomplete="off"></label>
-        <label>Clé secrète<input type="password" id="secretKey" required autocomplete="off"></label>
-      </div>
-    </fieldset>
-    <fieldset><legend>Compte GUUU</legend>
-      <label>Identifiant<input id="username" required autocapitalize="off" spellcheck="false"></label>
-      <label><span id="credential">Mot de passe GUUU · 12 caractères minimum</span><input id="password" type="password" autocomplete="off" minlength="12" required></label>
-      <div id="remember-access"></div>
-    </fieldset>
-    <p id="creation" hidden>Vous allez créer un compte dans ce bucket. Prévoyez un emplacement sûr pour noter votre clé de récupération.</p>
-    <button id="connect" class="primary">Se connecter</button>
-  </form>
 </main>
 <main id="drive" hidden>
   <aside>
+    <nav id="sections" aria-label="Bibliothèque"></nav>
+    <details class="lists"><summary>Listes de lecture</summary><nav id="playlists" aria-label="Listes de lecture"></nav></details>
     <label>Compte actif<select id="account"></select></label>
     <div class="actions"><button id="add">+ Compte</button><button id="lock">Verrouiller</button></div>
-    <button id="lock-all">Tout verrouiller</button>
     <strong id="access-role"></strong>
+    <details id="account-tools"><summary>Gérer le compte</summary><div class="tools">
+    <button id="lock-all">Tout verrouiller</button>
     <details id="share-controls" class="backup-panel">
       <summary>Inviter à ce compte</summary>
       <p>Utilisez un compte dédié. La lecture couvre tout le compte, y compris son carnet, son historique et ses ajouts futurs. Le dépôt se fait dans une boîte séparée. Son titulaire peut techniquement en relire le contenu avec ses clés. Ne la réutilisez pas comme espace privé.</p>
@@ -237,27 +244,27 @@
         <button id="save-prefs" class="primary">Enregistrer</button>
       </form>
     </details>
-    <nav id="sections" aria-label="Bibliothèque"></nav>
-    <nav id="playlists" aria-label="Listes de lecture"></nav>
+
+    </div></details>
   </aside>
   <section class="workspace">
-    <div class="actions"><input id="search" type="search" aria-label="Rechercher dans tout le compte" placeholder="Rechercher dans tout le compte" autocomplete="off"><button id="refresh">Actualiser</button></div>
+    <div class="actions"><input id="search" type="search" aria-label="Rechercher dans tout le compte" placeholder="Rechercher dans Drive" autocomplete="off"><button id="refresh">Actualiser</button></div>
     <small id="sync-status" role="status"></small>
     <nav id="crumbs" aria-label="Chemin"></nav>
     <h1 id="heading"></h1>
     <div id="imports">
       <div class="actions">
-        <button id="mkdir">Nouveau dossier</button>
-        <button id="import-toggle" class="primary" aria-expanded="false" aria-controls="import-options">Importer</button>
+        <button id="import-toggle" class="primary" aria-expanded="false" aria-controls="import-options"><span aria-hidden="true">＋</span> Nouveau</button>
         <button id="migrate" hidden>Migrer</button>
         <div class="actions" id="import-options" hidden>
-          <button id="upload-files">Des fichiers</button>
-          <button id="upload-folder">Un dossier</button>
+          <button id="mkdir">Nouveau dossier</button>
+          <button id="upload-files">Importer des fichiers</button>
+          <button id="upload-folder">Importer un dossier</button>
         </div>
         <input id="files" type="file" multiple hidden>
         <input id="folders" type="file" multiple webkitdirectory hidden>
       </div>
-      <small>Déposez ici fichiers et dossiers ensemble ou utilisez Importer. L’envoi chiffré vers le compte actif démarre immédiatement.</small>
+      <small>Glissez ici vos fichiers et dossiers. L’envoi chiffré démarre immédiatement.</small>
     </div>
     <div class="actions toolbar"><span id="count" role="status"></span><select id="filter" aria-label="Filtrer par type"></select></div>
     <section id="tag-filters" aria-labelledby="tag-title" hidden>

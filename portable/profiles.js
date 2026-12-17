@@ -46,7 +46,7 @@ export function prefillProfile(value) {
   for (const id of ['username','quick-user']) set(id, clean.username)
   set('region', clean.region)
   const quick = get('quick-pass')
-  const target = quick && !quick.disabled && !quick.closest('[hidden]') ? quick : get('password')
+  const target = quick && get('kit-access')?.open && !quick.disabled && !quick.closest('[hidden]') ? quick : get('accessKey')
   target?.focus()
   return clean
 }

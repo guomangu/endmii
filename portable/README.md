@@ -2,6 +2,8 @@
 
 Servir les fichiers HTML, CSS et JS de ce dossier sous HTTPS à `/portable/`. Exclure les tests du déploiement. Le client nécessite WebCrypto, WebAssembly (Argon2id local, licence dans `LICENSE.hash-wasm`) et l’accès HTTPS aux buckets. Autoriser les URL Blob pour les médias, images et cadres. Chaque compte portable utilise son propre format, indépendant du coffre Tauri.
 
+La connexion S3 précède les autres accès dans le parcours clavier. Déplier **Utiliser un kit de compte** pour ouvrir un kit. Dans **Mon Drive**, **Nouveau** propose la création de dossier et les imports. **Gérer le compte** regroupe partage, sauvegardes, contrôle, carnet et préférences. Sur petit écran, faire défiler la bibliothèque horizontalement. Contrôler le focus et la largeur du formulaire à 320, 390 et 1440 px avec `tests/form.mjs`.
+
 ## Connexion
 
 Dans le formulaire direct, indiquer l’origine HTTPS du bucket en hébergement virtuel, par exemple `https://bucket.s3.eu-west-4.idrivee2.com`. Indiquer la région si elle n’est pas reconnue. Limiter les droits à ListBucket, GetObject et PutObject sur le préfixe concerné. Autoriser l’origine exacte de l’application dans CORS avec GET et PUT et les en-têtes Authorization, If-None-Match, x-amz-date et x-amz-content-sha256. Le service doit respecter les créations conditionnelles. Avant création, deux écritures sur une sonde aléatoire doivent donner un succès puis HTTP 412. La sonde reste dans le compte.

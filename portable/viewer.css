@@ -1,7 +1,7 @@
 dialog.guuu-viewer {
   box-sizing:border-box; width:min(64rem,96vw); max-height:94dvh;
-  margin:auto; padding:clamp(.75rem,2vw,1.5rem); border:1px solid #8895a566;
-  border-radius:1.25rem; background:Canvas; color:CanvasText; overflow:auto;
+  margin:auto; padding:clamp(.75rem,2vw,1.5rem); border:1px solid var(--line);
+  border-radius:1.25rem; background:var(--panel); color:var(--ink); overflow:auto;
 }
 .guuu-viewer::backdrop { background:rgb(5 12 27 / 76%); }
 .guuu-viewer > :is(header,footer) {
