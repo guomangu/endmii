@@ -1,0 +1,147 @@
+import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
+import {readFile} from 'node:fs/promises'
+import {randomId} from '../crypto.js'
+import assert from 'node:assert/strict'
+
+// Both HTTPS origins are intercepted. No server, DNS or external credentials.
+const site='https://guuu.fr',base=site+'/portable/',bucket='https://demo.s3.eu-west-4.idrivee2.com'
+const phrase='phrase de test uniquement',filename='sélection.txt',content='Document de démonstration'
+const objects=new Map()
+const keys={id:randomId(),token:randomId(),readKey:randomId()}
+const csp="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' "+bucket+"; img-src 'self' blob: data:; worker-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+let box,unexpected=0,reads=0,phase='préparation'
+async function intercept(route,guest){
+  const req=route.request(),url=new URL(req.url()),method=req.method()
+  const reply=(status,body='')=>route.fulfill({status,body,headers:{'access-control-allow-origin':site}})
+  if(url.origin===site && method==='GET'){
+    if(url.pathname==='/portable/' || /^\/portable\/[a-z0-9-]+\.(js|css)$/.test(url.pathname)){
+      const file=url.pathname.split('/').pop()||'index.html'
+      const body=await readFile(new URL('../'+file,import.meta.url))
+      const contentType=file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'
+      return route.fulfill({status:200,body,contentType,headers:{'content-security-policy':csp}})
+    }
+  }
+  if(url.origin===site && method==='POST'){
+    const data=req.postDataJSON()
+    if(!guest && url.pathname==='/portable/links' && data.ttl===3600 && data.once===false){
+      box=data.box
+      return reply(200,JSON.stringify(keys))
+    }
+    if(!guest && url.pathname==='/portable/links/revoke' && data.id===keys.id && data.token===keys.token){
+      box=null
+      return reply(200,'{"ok":true}')
+    }
+    if(guest && url.pathname==='/portable/links/read' && data.id===keys.id && data.readKey===keys.readKey)
+      return box?reply(200,JSON.stringify({box})):reply(404)
+  }
+  if(url.origin===bucket){
+    const key=url.pathname.slice(1),prefix=url.searchParams.get('prefix')
+    if(!guest && prefix!==null && method==='GET'){
+      const paths=[...objects.keys()].filter(k=>k.startsWith(prefix))
+      return reply(200,'<ListBucketResult><Prefix>'+prefix+'</Prefix><IsTruncated>false</IsTruncated>'+
+        '<KeyCount>'+paths.length+'</KeyCount>'+paths.map(k=>'<Contents><Key>'+k+'</Key></Contents>').join('')+'</ListBucketResult>')
+    }
+    if(!guest && method==='PUT'){
+      if(objects.has(key)) return reply(412)
+      objects.set(key,req.postDataBuffer())
+      return reply(200)
+    }
+    if(method==='GET' && (!guest || (key.includes('/data/') && url.searchParams.has('X-Amz-Signature')
+      && !req.headers().authorization && !req.headers().referer))){
+      if(guest) reads++
+      return objects.has(key)?reply(200,objects.get(key)):reply(404)
+    }
+  }
+  unexpected++
+  return route.abort()
+}
+
+const browser=await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND']})
+async function profile(guest){
+  const context=await browser.newContext({viewport:{width:guest?320:1440,height:800},serviceWorkers:'block'})
+  await context.route('**/*',route=>intercept(route,guest).catch(()=>{unexpected++;return route.abort()}))
+  const page=await context.newPage()
+  page.on('pageerror',()=>unexpected++)
+  page.setDefaultTimeout(10000)
+  return page
+}
+try{
+  const owner=await profile(false)
+  phase='création'
+  await owner.goto(base)
+  await owner.selectOption('#mode','create')
+  for(const [id,value] of Object.entries({url:bucket,region:'eu-west-4',username:'demo',
+    accessKey:'example',secretKey:'example',password:'compte fictif local'})) await owner.fill('#'+id,value)
+  await owner.click('#connect')
+  await owner.check('#ack')
+  await owner.click('#continue')
+  phase='import'
+  await owner.click('#import-toggle')
+  const chooser=owner.waitForEvent('filechooser')
+  await owner.click('#upload-files')
+  await (await chooser).setFiles({name:filename,mimeType:'text/plain',buffer:Buffer.from(content)})
+  await owner.locator('.entry').filter({hasText:filename}).waitFor()
+  phase='partage'
+  await owner.click('#select-files')
+  await owner.check('.select-entry')
+  await owner.click('#share-selection')
+  await owner.selectOption('#link-ttl','3600')
+  await owner.fill('#link-phrase',phrase)
+  await owner.click('#link-create')
+  await owner.locator('#link-url').waitFor()
+  const link=await owner.inputValue('#link-url')
+  assert.ok(link.startsWith(site+'/s/#link=') && !!box && !link.includes(keys.token))
+  assert.ok(!await owner.inputValue('#link-phrase'))
+  await owner.click('#link-close')
+  const guest=await profile(true)
+  phase='ouverture invitée'
+  await guest.goto(base+new URL(link).hash)
+  await guest.locator('#guest-phrase').waitFor()
+  assert.ok(guest.url()===base)
+  assert.ok(await guest.isHidden('#drive') && await guest.isHidden('#access'))
+  await guest.fill('#guest-phrase','autre phrase incorrecte')
+  await guest.click('#guest-open')
+  await guest.locator('#guest-status').filter({hasText:/incorrecte/}).waitFor()
+  assert.equal(reads,0)
+  assert.ok(!await guest.inputValue('#guest-phrase'))
+  phase='lecture invitée'
+  await guest.fill('#guest-phrase',phrase)
+  await guest.click('#guest-open')
+  await guest.locator('#guest-files li').waitFor()
+  assert.equal(await guest.locator('#guest-files li').count(),1)
+  assert.ok(await guest.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  await guest.click('#guest-play')
+  await guest.locator('dialog.guuu-viewer pre').waitFor()
+  assert.ok(await guest.textContent('dialog.guuu-viewer pre')===content)
+  assert.equal(reads,1)
+  await guest.click('#viewer-close')
+  await guest.click('#guest-close')
+  await guest.locator('#access').waitFor()
+  assert.equal(await guest.locator('#guest-files li').count(),0)
+  assert.ok(await guest.evaluate(()=>!localStorage.length && !sessionStorage.length))
+  await guest.goto('about:blank')
+  await guest.goto(base+new URL(link).hash)
+  await guest.fill('#guest-phrase',phrase)
+  await guest.click('#guest-open')
+  await guest.locator('#guest-files li').waitFor()
+  await guest.click('#guest-close')
+  phase='révocation'
+  await owner.click('#account-tools > summary')
+  await owner.click('#manage-links')
+  owner.once('dialog',dialog=>dialog.accept())
+  await owner.click('#link-revoke')
+  await owner.locator('#link-status').filter({hasText:/révoqué/}).waitFor()
+  assert.ok(!box)
+  await guest.goto('about:blank')
+  await guest.goto(base+new URL(link).hash)
+  await guest.fill('#guest-phrase',phrase)
+  await guest.click('#guest-open')
+  await guest.locator('#guest-status').filter({hasText:/indisponible/}).waitFor()
+  assert.equal(await guest.locator('#guest-files li').count(),0)
+  assert.equal(reads,1)
+  assert.equal(unexpected,0)
+  console.log('Partage simulé bureau et invité mobile isolé, lecture et révocation OK')
+}catch{
+  // Browser errors can contain the address of the private invitation.
+  throw new Error('Échec du partage simulé pendant la phase '+phase)
+}finally{await browser.close()}

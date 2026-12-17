@@ -1,0 +1,114 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {createHash,createHmac} from 'node:crypto'
+import {createLink,openLink,revokeLink,LinkError} from '../links.js'
+import {randomId,seal,unseal} from '../crypto.js'
+
+const origin='https://demo.s3.eu-west-1.amazonaws.com'
+const cfg={url:origin,region:'eu-west-1',username:'demo',accessKey:'sample-key',secretKey:'private-example'}
+const account=randomId(),secret=randomId(),id=randomId()
+const dir={id:randomId(),parent:'',name:'Dossier',folder:true}
+const nested={id:randomId(),parent:dir.id,name:'Archives',folder:true}
+const file={id,name:'texte.txt',parent:nested.id,size:4,type:'text/plain',modified:1}
+const entries=[dir,nested,file,{...file,parent:'',id:randomId(),name:'absent.txt'}]
+const aes=key=>crypto.subtle.importKey('raw',Buffer.from(key,'hex'),'AES-GCM',false,['encrypt','decrypt'])
+const create=(ttl,phrase)=>createLink(cfg,account,entries,[file.id,dir.id,nested.id],()=>secret,{ttl,phrase})
+
+// Independent SigV4 calculation from the exact request received by the fixture.
+function signed(url){
+  const [query,signature]=url.search.slice(1).split('&X-Amz-Signature=')
+  const date=url.searchParams.get('X-Amz-Date')
+  const scope=[date.slice(0,8),cfg.region,'s3','aws4_request']
+  const hmac=(key,text)=>createHmac('sha256',key).update(text).digest()
+  const key=scope.reduce(hmac,'AWS4'+cfg.secretKey)
+  const canonical=['GET',url.pathname,query,'host:'+url.host+'\n','host','UNSIGNED-PAYLOAD'].join('\n')
+  const digest=createHash('sha256').update(canonical).digest('hex')
+  return hmac(key,['AWS4-HMAC-SHA256',date,scope.join('/'),digest].join('\n')).toString('hex')===signature
+}
+
+async function relay(t){
+  const path='guuu-portable-v1/'+account+'/data/'+id+'/0'
+  const state={data:await seal(await aes(secret),Buffer.from('test'),path),reads:0,violations:0}
+  const keys={id:randomId(),readKey:randomId(),token:randomId()}
+  t.mock.method(globalThis,'fetch',async(address,options)=>{
+    const url=new URL(address)
+    if(options.credentials==='omit' && options.cache==='no-store' && options.redirect==='error' &&
+       options.referrerPolicy==='no-referrer'){
+      if(url.origin===origin && url.pathname==='/'+path && options.method==='GET' && signed(url)){
+        state.reads++
+        return new Response(state.data)
+      }
+      if(url.origin==='https://guuu.fr' && options.method==='POST' && !url.search){
+        const body=JSON.parse(options.body)
+        if(url.pathname==='/portable/links' && Object.keys(body).sort().join()==='box,once,ttl' && !body.once){
+          state.box=body.box
+          return Response.json(keys)
+        }
+        if(body.id===keys.id && url.pathname==='/portable/links/read' && body.readKey===keys.readKey)
+          return state.box?Response.json({box:state.box}):new Response('',{status:404})
+        if(body.id===keys.id && url.pathname==='/portable/links/revoke' && body.token===keys.token){
+          state.box=null
+          return Response.json({ok:true})
+        }
+      }
+    }
+    state.violations++
+    return new Response('',{status:403})
+  })
+  return state
+}
+
+test('Lien protégé, sélection récursive dédoublonnée, blocs signés et révocation',async t=>{
+  const state=await relay(t)
+  const phrase='Phrase de démonstration'
+  const link=await create(604800,phrase)
+  const fragment=new URL(link.url).hash
+  assert.ok(!fragment.includes(link.token))
+  for(const text of [phrase,secret,cfg.secretKey,cfg.accessKey,file.name])
+    assert.ok(!Buffer.from(state.box,'base64url').includes(text))
+  await assert.rejects(openLink(fragment),{code:'phrase'})
+  await assert.rejects(openLink(fragment,'Autre phrase fictive'),{code:'phrase'})
+  const guest=await openLink(fragment,phrase)
+  t.after(()=>guest.lock())
+  assert.equal(guest.access,'reader')
+  assert.deepEqual(guest.entries.map(e=>e.path),['Dossier/Archives/texte.txt'])
+  assert.ok(!('secret' in guest.entries[0]) && !('signatures' in guest.entries[0]))
+  await assert.rejects(guest.read(entries[3].id))
+  assert.equal(state.reads,0)
+  assert.equal(await (await guest.read(id)).text(),'test')
+  state.data[14]^=1
+  await assert.rejects(guest.read(id),LinkError)
+  await revokeLink(link.id,link.token)
+  await assert.rejects(openLink(fragment,phrase),LinkError)
+  assert.equal(state.violations,0)
+})
+
+test('Expiration, manifeste corrompu et origines non autorisées',async t=>{
+  const state=await relay(t)
+  for(const ttl of [0,-1,604801,1.5]) await assert.rejects(create(ttl),LinkError)
+  await assert.rejects(create(60,'court'),LinkError)
+  const link=await create(60)
+  const fragment=new URL(link.url).hash
+  const key=await aes(fragment.split('.')[2])
+  const box=state.box
+  const manifest=JSON.parse(Buffer.from(await unseal(key,Buffer.from(box,'base64url'),'GUUU-link-v1/0')))
+  assert.ok(!JSON.stringify(manifest).includes(cfg.secretKey))
+  state.box=(box[0]==='a'?'b':'a')+box.slice(1)
+  await assert.rejects(openLink(fragment),LinkError)
+  for(const url of ['http://127.0.0.1','https://127.0.0.1','https://s3.bucket.local',
+    'https://evil@demo.s3.amazonaws.com','https://demo.s3.amazonaws.com/path','https://bucket.s3.other.org']){
+    manifest.common.url=url
+    state.box=Buffer.from(await seal(key,Buffer.from(JSON.stringify(manifest)),'GUUU-link-v1/0')).toString('base64url')
+    let prompts=0
+    await assert.rejects(openLink(fragment,'',undefined,async()=>{prompts++;return false}),LinkError)
+    assert.equal(prompts,url.endsWith('.org')?1:0)
+  }
+  state.box=box
+  const guest=await openLink(fragment)
+  t.after(()=>guest.lock())
+  t.mock.method(Date,'now',()=>link.expires)
+  await assert.rejects(guest.read(id),LinkError)
+  assert.ok(guest.locked)
+  await assert.rejects(openLink(fragment),LinkError)
+  assert.equal(state.reads+state.violations,0)
+})
