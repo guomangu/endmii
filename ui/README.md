@@ -117,3 +117,9 @@ Pour la musique et la vidéo, tester J et L (±10 secondes), K (lecture ou pause
 Depuis l’accueil verrouillé de Tauri, ouvrir **Transferts en arrière-plan**. `BackgroundTransfers.vue` consulte alors la tâche, puis son état toutes les 1,5 s tant que le panneau reste ouvert et que la tâche est active. Utiliser un compte portable existant. Le sélecteur natif choisit le dossier source ou la destination en clair. Fermer puis rouvrir GUUU dans la même session Linux pour retrouver le transfert et vérifier Pause, Reprendre et Annuler. Annuler le sélecteur de dossier ou corriger une erreur de connexion conserve les champs dans le formulaire ouvert. Vérifier leur effacement après connexion, fermeture ou **Tout effacer**. Les secrets ne sont pas enregistrés. Cette commande est absente du client HTTP.
 
 Le moteur [transfer](transfer/README.md) requiert Node.js 22 ou supérieur dans `/usr/bin/node` à l’exécution. Avant de compiler le bureau, lancer `npm run build` dans `ui/` pour préparer également `../target/transfer/runner.cjs`. Ce fichier généré est exclu de Git et de la distribution web.
+
+## QR locaux du client portable
+
+`qr.mjs` dessine le lien sur un canvas en noir et blanc, avec quatre modules de marge et correction M. La saisie accepte les URL ASCII visibles jusqu’à 2 000 caractères. Vider le canvas à la fermeture du dialogue. Aucun appel réseau, stockage local ou CDN ne participe à la génération.
+
+Pour reproduire [portable/qr.js](../portable/qr.js), exécuter `npm ci`, `npm run build:qr` puis `git diff --exit-code -- ../portable/qr.js`. Le script `build-qr.mjs` utilise le cœur de qrcode 1.5.4 et dijkstrajs 1.0.3. Les licences MIT sont intégrées au module généré. La construction refuse les imports externes et les modules tiers inattendus. Vérifier le décodage avec un lien fictif avant toute mise à jour des dépendances.
