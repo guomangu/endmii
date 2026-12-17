@@ -502,7 +502,12 @@ const duration=ref(0)
 const zoom=ref(100)
 const speed=ref(1)
 const queue=computed(()=>sharedPlayer.value || !selected.value ? [] :
-  visible.value.filter(item=>!item.folder && group(item)===kind.value && format(item)?.[1]))
+  visible.value.filter(item=>{
+    const type=format(item)?.[1]
+    if(!type || (item.copied && !available(item))) return false
+    return type.startsWith('audio/') || type.startsWith('video/') ||
+      item.size <= (type==='text/plain'?2:16)*1024**2
+  }))
 const currentIndex=computed(()=>queue.value.findIndex(item=>item.id===selected.value?.id))
 function moveTo(index:number){
   const next=queue.value[index]
@@ -1054,8 +1059,6 @@ function playbackFailed(event:Event){
     </video>
     <p v-else-if="!mediaError" role="status">Chargement…</p>
     <div v-if="source && (kind==='Musique'||kind==='Vidéos')" class="transport">
-      <button aria-label="Reculer de 10 secondes" title="Reculer (J)" @click="jump(-10)">−10 s</button>
-      <button aria-label="Avancer de 10 secondes" title="Avancer (L)" @click="jump(10)">+10 s</button>
       <select aria-label="Vitesse de lecture" :value="speed" @change="setSpeed(Number(($event.target as HTMLSelectElement).value))">
         <option v-for="rate in [0.5,0.75,1,1.25,1.5,1.75,2]" :key="rate" :value="rate">{{rate}}×</option>
       </select>
