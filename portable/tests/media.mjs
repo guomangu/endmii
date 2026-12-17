@@ -55,6 +55,7 @@ try {
   await select.selectOption('-1')
   await active(null)
   await checkViewer(page,directory)
+  await checkAndroidPort(browser)
   assert.equal(unexpected,0)
   console.log('WebM 3 secondes 320×180, SRT français, VTT anglais et désactivation OK')
 } finally {
@@ -75,6 +76,17 @@ async function checkViewer(page,dir) {
   page.setDefaultTimeout(5000)
   await page.evaluate(async ({video,audio,pdf})=>{
     const {preview}=await import('./viewer.js')
+    // Track registration while retaining the browser's real Media Session.
+    const system=navigator.mediaSession
+    const register=system.setActionHandler.bind(system)
+    const actions=new Map()
+    system.setActionHandler=(name,handler)=>{
+      register(name,handler)
+      if(handler) actions.set(name,handler)
+      else actions.delete(name)
+    }
+    window.actionNames=()=>[...actions.keys()]
+    window.command=name=>actions.get(name)({})
     const blob=data=>new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))])
     const image=await new Promise(resolve=>document.createElement('canvas').toBlob(resolve))
     const files={'film.webm':blob(video),'son.wav':blob(audio),'suite.wav':blob(audio),
@@ -97,6 +109,23 @@ async function checkViewer(page,dir) {
       await player.evaluate(el=>el.pause())
       await click('Lecture')
       await dialog.getByRole('button',{name:'Pause',exact:true}).waitFor()
+      const original=await player.elementHandle()
+      await click('Réduire le lecteur')
+      await page.locator('dialog.guuu-viewer.mini[open]:not(:modal)').waitFor()
+      await fits()
+      await page.locator('#url').fill('https://demo.example.invalid')
+      assert.ok(await original.evaluate(el=>el.isConnected && !el.paused))
+      assert.deepEqual(await page.evaluate(()=>{
+        const {title,artist,album,artwork}=navigator.mediaSession.metadata
+        return [title,artist,album,artwork.length]
+      }),['GUUU','','',0])
+      await page.evaluate(()=>window.command('pause'))
+      await dialog.getByRole('button',{name:'Lecture',exact:true}).waitFor()
+      await page.evaluate(()=>window.command('play'))
+      await dialog.getByRole('button',{name:'Pause',exact:true}).waitFor()
+      await click('Restaurer le lecteur')
+      await page.locator('dialog.guuu-viewer:modal:not(.mini)').waitFor()
+      assert.ok(await original.evaluate(el=>el.isConnected && !el.paused))
       await page.keyboard.press('k')
       await dialog.getByRole('button',{name:'Lecture',exact:true}).waitFor()
       const start=await player.evaluate(el=>el.currentTime)
@@ -119,14 +148,25 @@ async function checkViewer(page,dir) {
         await dialog.locator('.queue button:enabled').click()
         assert.equal(await dialog.locator('h2').textContent(),'suite.wav')
       }
+      await click('Réduire le lecteur')
+      if(name==='son.wav'){
+        await page.evaluate(()=>window.command('nexttrack'))
+        await page.locator('dialog.mini audio').waitFor()
+        assert.equal(await dialog.locator('h2').textContent(),'son.wav')
+      }
       const node=await player.elementHandle()
-      await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')))
+      if(width===320) await page.evaluate(()=>document.getElementById('lock-all').click())
+      else await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')))
       assert.equal(await dialog.count(),0)
+      assert.deepEqual(await page.evaluate(()=>[
+        navigator.mediaSession.metadata,navigator.mediaSession.playbackState,window.actionNames()
+      ]),[null,'none',[]])
       assert.ok(await node.evaluate(el=>el.paused && !el.hasAttribute('src')))
     }
     for(const name of ['photo.png','notes.txt']){
       await open(name)
       await fits()
+      assert.equal(await dialog.getByRole('button',{name:'Réduire le lecteur'}).count(),0)
       await click('Agrandir')
       assert.equal(await dialog.locator('output').textContent(),'125 %')
       await click('Ajuster')
@@ -141,4 +181,45 @@ async function checkViewer(page,dir) {
     }
     console.log('Lecteur multimédia et documents OK',width)
   }
+}
+
+// Simulate only the WebView message port, never the Android service.
+async function checkAndroidPort(browser) {
+  const page=await browser.newPage({serviceWorkers:'block'})
+  page.setDefaultTimeout(5000)
+  const origin='https://appassets.androidplatform.net/portable/'
+  const script=await (await page.request.get(base+'background.js')).text()
+  await page.route('**/*',route=>{
+    const url=route.request().url()
+    if(url===origin) return route.fulfill({contentType:'text/html',body:'<p id="error"></p>'})
+    if(url===origin+'background.js') return route.fulfill({contentType:'text/javascript',body:script})
+    return route.abort()
+  })
+  await page.goto(origin)
+  await page.evaluate(async()=>{
+    const api=await import('./background.js')
+    const {port1,port2}=new MessageChannel()
+    window.events=[]
+    window.send=data=>port1.postMessage(data)
+    port1.onmessage=event=>events.push(JSON.parse(event.data))
+    const connect=origin=>window.dispatchEvent(new MessageEvent('message',{
+      data:'guuu-background',ports:[port2],origin
+    }))
+    connect('https://other.invalid')
+    connect(location.origin)
+    const actions={
+      pause:()=>api.notifyMedia('paused',actions),
+      stop:()=>api.notifyMedia('off')
+    }
+    api.notifyMedia('playing',actions)
+  })
+  await page.waitForFunction(()=>events.at(-1)?.media==='playing')
+  await page.evaluate(()=>send('pause'))
+  await page.waitForFunction(()=>events.at(-1)?.media==='paused')
+  await page.evaluate(()=>send('stop'))
+  await page.waitForFunction(()=>events.at(-1)?.media==='off')
+  assert.deepEqual(await page.evaluate(()=>events),
+    ['off','playing','paused','off'].map(media=>({media,transfer:false})))
+  await page.close()
+  console.log('Port WebView simulé, commandes et confidentialité OK')
 }
