@@ -1,5 +1,5 @@
 // Relay stores only encrypted manifests. Revocation cannot recall a fetched box.
-import {defaultOrigin,linkOrigin,validateOrigin} from './link-origin.js'
+import {incomingOrigin,linkOrigin,validateOrigin} from './link-origin.js'
 import {randomId,seal,unseal,sha256} from './crypto.js'
 import {normalize,blockSigner,blockRequest,bounded} from './s3.js'
 const PART=4*1024**2, MAX=4194304
@@ -135,10 +135,10 @@ function plan(entries,ids,secret){
   check(files.length,'Aucun fichier à partager.')
   return {files,total}
 }
-export async function createLink(config,account,entries,ids,secret,{ttl,phrase='',signal,onProgress=()=>{}}){
+export async function createLink(config,account,entries,ids,secret,{ttl,phrase='',signal,onProgress=()=>{},origin:renewal}){
   try{
     signal?.throwIfAborted()
-    const origin=linkOrigin()
+    const origin=renewal===undefined ? linkOrigin() : validateOrigin(renewal)
     supported(config.url)
     check(Number.isInteger(ttl)&&ttl>=1&&ttl<=604800 && typeof phrase==='string')
     check(!phrase || ![config.accessKey,config.secretKey].includes(phrase.trim()),
@@ -248,10 +248,10 @@ function guest(common,files,entries,expires){
   })
 }
 
-export async function openLink(fragment,phrase='',signal,confirmOrigin){
+export async function openLink(fragment,phrase='',signal,confirmOrigin,incoming){
   try{
     signal?.throwIfAborted()
-    const origin=defaultOrigin()
+    const origin=incomingOrigin(incoming)
     const [id,readKey,seed,flag]=await parseLink(fragment,'link',origin)
     check(flag==='0'||phrase,phraseError,'phrase')
     const {box}=await request(origin,'/read',{id,readKey},signal)
@@ -323,11 +323,11 @@ export async function createAccessLink(blob,options){
     return {url,origin,id,token,expires}
   }catch(error){fail(error,signal)}
 }
-export async function openAccessLink(fragment,{confirm,signal}={}){
+export async function openAccessLink(fragment,{confirm,signal,incoming}={}){
   try{
     signal?.throwIfAborted()
     check(confirm===true,'Confirmez l’ouverture du lien à usage unique.')
-    const origin=defaultOrigin()
+    const origin=incomingOrigin(incoming)
     const [id,readKey,seed]=await parseLink(fragment,'access',origin)
     const {box}=await request(origin,'/read',{id,readKey,confirm:true},signal)
     check(typeof box==='string' && box.length<=65536)

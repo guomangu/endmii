@@ -1,6 +1,6 @@
 // The fragment authenticates the offer and answer to one another. Only the
 // two ephemeral P-256 private keys and the fragment permit key confirmation.
-import {defaultOrigin,linkOrigin} from './link-origin.js'
+import {incomingOrigin,linkOrigin} from './link-origin.js'
 import {pairTransport,LinkError} from './links.js'
 import {normalize} from './s3.js'
 import {randomId,seal,unseal,sha256} from './crypto.js'
@@ -149,10 +149,10 @@ export async function sendPairing(config,signal){
   }catch(error){fail(error,signal)}
 }
 
-export async function receivePairing(fragment,signal){
+export async function receivePairing(fragment,signal,incoming){
   try{
     signal?.throwIfAborted()
-    const origin=defaultOrigin()
+    const origin=incomingOrigin(incoming)
     const [id,receiver,seed]=await parseLink(fragment,'pair',origin)
     const {offer}=await request(origin,'/poll',{id,key:receiver},signal)
     const initial=await aes(seed)

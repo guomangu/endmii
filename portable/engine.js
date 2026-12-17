@@ -1,4 +1,5 @@
 import {sendPairing} from './pairing.js'
+import {parseLink} from './link-origin.js'
 import {createLink} from './links.js'
 import {profile} from './profiles.js'
 import {ClipboardError,planPaste,projectMoves} from './clipboard.js'
@@ -246,6 +247,28 @@ export async function openInvited(config,phrase,descriptor,access) {
 }
 
 const sessionToken = Symbol()
+// Only ciphertext survives locking. Temporary desktop HTTP origins must
+// never leave capabilities on a port that a different process could reuse.
+const linkMemory=new Map()
+const stableOrigin=()=>globalThis.location?.origin?.startsWith('https://')===true
+const linkLimit=1024**2
+function linkHistory(items){
+  const message='Historique de liens invalide ou trop volumineux.'
+  check(Array.isArray(items) && items.length<=50,message)
+  const seen=new Set()
+  let total=0
+  return items.map(({id,token,url,origin,expires,ids,label,revoked})=>{
+    const parsed=parseLink(url)
+    check(validId(id) && !seen.has(id) && validId(token) && parsed.origin===origin &&
+      parsed.fragment.startsWith('#link='+id+'.') && integer(expires) && expires<=8640000000000000 &&
+      typeof label==='string' && label.length<=256 && Array.isArray(ids) && ids.length>0 &&
+      ids.length<=10000 && (total+=ids.length)<=16000 && ids.every(validId) &&
+      (revoked===undefined || typeof revoked==='boolean'),message)
+    seen.add(id)
+    return {id,token,url,origin,expires,ids:[...ids],label,...(revoked===undefined?{}:{revoked})}
+  })
+}
+
 class Session {
   #config; #access
   get access() { return this.#access }
@@ -1208,6 +1231,52 @@ class Session {
       check(bytes[0]===255 && bytes[1]===216)
       return verify || new Blob([bytes],{type:'image/jpeg'})
     } finally { bytes.fill(0) }
+  }
+  #linkStore(){
+    this.#owner()
+    check(!inboxName.test(this.#coordinates.username),forbidden)
+    return {key:'guuu:links:v1:'+this.id,context:this.#prefix+'local-share-history-v1'}
+  }
+  async loadLinks(){
+    const {key,context}=this.#linkStore()
+    let text=linkMemory.get(key)
+    if(text===undefined && stableOrigin()){
+      try{text=localStorage.getItem(key)}catch{}
+    }
+    if(text==null) return []
+    try{
+      check(typeof text==='string' && text.length<=1398140)
+      const bytes=Uint8Array.from(atob(text),c=>c.charCodeAt(0))
+      const raw=await unseal(this.#key,bytes,context)
+      try{this.#owner();return linkHistory(decode(raw))}finally{raw.fill(0)}
+    }catch{throw new VaultError('Historique des liens illisible sur cet appareil.')}
+  }
+  async saveLinks(items){
+    const {key,context}=this.#linkStore()
+    const clean=linkHistory(items)
+    return this.#serial(async()=>{
+      this.#owner()
+      const raw=encode(clean)
+      try{
+        check(raw.length<=linkLimit,'Historique trop volumineux. Retirez des liens.')
+        const bytes=await seal(this.#key,raw,context)
+        this.#owner()
+        let binary=''
+        for(let i=0;i<bytes.length;i+=8192) binary+=String.fromCharCode(...bytes.subarray(i,i+8192))
+        const text=btoa(binary)
+        if(stableOrigin()){
+          try{
+            if(clean.length) localStorage.setItem(key,text)
+            else localStorage.removeItem(key)
+            linkMemory.delete(key)
+            return true
+          }catch{}
+        }
+        if(!linkMemory.has(key) && linkMemory.size>=32) linkMemory.delete(linkMemory.keys().next().value)
+        linkMemory.set(key,text)
+        return false
+      }finally{raw.fill(0)}
+    })
   }
   async startPairing(signal) {
     this.#owner()
