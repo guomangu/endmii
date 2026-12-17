@@ -45,6 +45,10 @@ export async function join(file,phrase,credentials) {
   try { payload=await decodeInvitation(file,phrase) }
   catch { throw new ShareError('Invitation illisible ou phrase incorrecte.') }
   const {url,region,space,inbox}=payload
+  const {expected}=credentials
+  if(expected!==undefined) check(expected?.role===payload.role && expected.url===url &&
+    expected.region===region && expected.username===(space||inbox).username,
+    'Les informations du lien ne correspondent pas à cette invitation.')
   // La destination du transport est imposée par la personne qui fournit les clés.
   const confirmed=credentials.url.trim().toLowerCase().replace(/\/$/,'')
   check(confirmed===url,'L’origine confirmée ne correspond pas à cette invitation.')

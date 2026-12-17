@@ -43,7 +43,7 @@ async function request(path,data,signal){
     check(!response.redirected)
     check(response.status!==429,'Trop de demandes. Réessayez plus tard.')
     check(response.status===200)
-    const value=json(await bounded(response,path==='/read'?MAX+1024:1024))
+    const value=json(await bounded(response,path==='/read'?MAX+1024:path==='/pair/poll'?33792:1024))
     signal?.throwIfAborted()
     check(value && typeof value==='object')
     return value
@@ -244,5 +244,65 @@ export async function openLink(fragment,phrase='',signal,confirmOrigin){
     signal?.throwIfAborted()
     check(expires>Date.now(),expired)
     return guest(common,files,entries,expires)
+  }catch(error){fail(error,signal)}
+}
+
+// Shared transport for short-lived capabilities. No arbitrary URL or headers.
+export const pairTransport=Object.freeze({encode,decode,hex,raw,aes,json,check,fail,supported,
+  request:(op,data,signal)=>request('/pair'+op,data,signal)})
+
+function accessMetadata({kind,url,region,username,role}){
+  check(kind==='kit' ? role==='kit' :
+    kind==='invitation' && ['reader','depositor','contributor'].includes(role))
+  const clean=normalize({url,region,username,accessKey:'-',secretKey:'-'})
+  check(clean.url===url && clean.region===region && clean.username===username &&
+    !/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(username))
+  check(/^inbox-[a-f0-9]{64}$/.test(username)===(role==='depositor'))
+  supported(url)
+  return {kind,url,region,username,role}
+}
+function accessBytes(bytes,kind){
+  check(bytes.length>221 && bytes.length<=16384)
+  const magic=kind==='kit'?'GUUUACC1':'GUUUINV1'
+  check(new TextDecoder().decode(bytes.subarray(0,12))===magic+'GUK2' && bytes[192]===1)
+}
+export async function createAccessLink(blob,options){
+  const {ttl,signal}=options
+  try{
+    signal?.throwIfAborted()
+    const metadata=accessMetadata(options)
+    check(blob instanceof Blob && blob.size<=16384 && Number.isInteger(ttl) && ttl>=1 && ttl<=604800)
+    const bytes=new Uint8Array(await blob.arrayBuffer())
+    accessBytes(bytes,metadata.kind)
+    const seed=randomId(),expires=Date.now()+ttl*1000
+    const plain=utf8.encode(JSON.stringify({v:1,...metadata,expires,file:encode(bytes)}))
+    let box
+    try{box=encode(await seal(await aes(seed),plain,'GUUU-access-v1'))}finally{plain.fill(0)}
+    const {id,token,readKey}=await request('',{box,ttl,once:true},signal)
+    check(hex(id)&&hex(token)&&hex(readKey)&&new Set([id,token,readKey]).size===3)
+    check(Date.now()<expires,expired)
+    return {url:'https://guuu.fr/s/#access='+[id,readKey,seed].join('.'),id,token,expires}
+  }catch(error){fail(error,signal)}
+}
+export async function openAccessLink(fragment,{confirm,signal}={}){
+  try{
+    signal?.throwIfAborted()
+    check(confirm===true,'Confirmez l’ouverture du lien à usage unique.')
+    check(typeof fragment==='string' && fragment.startsWith('#access=') && fragment.length<=256)
+    const fields=fragment.slice(8).split('.')
+    check(fields.length===3 && fields.every(hex))
+    const [id,readKey,seed]=fields
+    const {box}=await request('/read',{id,readKey,confirm:true},signal)
+    check(typeof box==='string' && box.length<=65536)
+    const plain=await unseal(await aes(seed),decode(box),'GUUU-access-v1')
+    let value
+    try{value=json(plain)}finally{plain.fill(0)}
+    check(value.v===1 && Number.isSafeInteger(value.expires) &&
+      value.expires>Date.now() && value.expires<=Date.now()+604860000,expired)
+    const metadata=accessMetadata(value)
+    const bytes=decode(value.file)
+    accessBytes(bytes,metadata.kind)
+    signal?.throwIfAborted()
+    return {...metadata,blob:new Blob([bytes],{type:'application/octet-stream'})}
   }catch(error){fail(error,signal)}
 }
