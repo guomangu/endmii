@@ -105,12 +105,27 @@ class LinkAPI(GatewayCase):
             self.assertRegex(key, "^[0-9a-f]{64}$")
         return {"id": item["id"], "readKey": item["readKey"]}, {"id": item["id"], "token": item["token"]}
 
+    def test_android_association(self):
+        path = "/.well-known/assetlinks.json"
+        status, statements, headers = self.call(path, method="GET", origin=None)
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "application/json")
+        self.assertEqual(statements, [{
+            "relation": ["delegate_permission/common.handle_all_urls"],
+            "target": {"namespace": "android_app", "package_name": "app.guuu.android",
+                       "sha256_cert_fingerprints": ["DB:FD:BE:46:07:2F:7B:C4:85:30:C2:E1:D1:D7:B8:12:8E:8E:AB:5B:C0:B2:03:52:BA:8A:A2:9F:7B:43:BD:7B"]},
+        }])
+        self.assertEqual(self.call(path, method="HEAD"), (200, {}, headers))
+        self.assertEqual(self.call(path)[0], 405)
+        self.assertEqual(self.call(path + "?x", method="GET")[0], 404)
+
     def test_custom_domain(self):
         custom = "https://links.example.org"
         host = "links.example.org"
         payload = {"box": "YWJj", "ttl": 120, "once": False}
         with patch.dict(os.environ, GUUU_PUBLIC_ORIGIN="https://Links.Example.org/"):
             self.start_server()
+        self.assertEqual(self.call("/.well-known/assetlinks.json", method="GET", Host=host)[0], 404)
         self.assertEqual(self.call(LINK, payload, custom)[0], 403)
         self.assertEqual(self.call(LINK, payload, Host=host)[0], 403)
         for origin in [custom, "https://appassets.androidplatform.net", "http://127.0.0.1:1234"]:

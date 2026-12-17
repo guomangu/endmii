@@ -20,6 +20,15 @@ permissions=$("$tools/aapt" dump permissions "$apk")
 manifest=$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)
 files=$("$tools/aapt" list "$apk")
 grep -Eq "^package: name='app[.]guuu[.]android'( |$)" <<<"$badging" || fail 'identifiant inattendu'
+grep -Fq "versionCode='9' versionName='0.1.0-rc9'" <<<"$badging" || fail 'version inattendue'
+[[ $(grep -Ec 'E: data ' <<<"$manifest") == 1 ]] || fail 'association ambiguë'
+grep -Eq 'android:autoVerify[(][^)]*[)]=[(]type 0x12[)]0xffffffff' <<<"$manifest" || fail 'autoVerify absent'
+for name in android.intent.action.VIEW android.intent.category.DEFAULT android.intent.category.BROWSABLE; do
+    grep -Fq "=\"$name\"" <<<"$manifest" || fail "intention absente : $name"
+done
+for pair in scheme=https host=guuu.fr path=/s/; do
+    grep -E "android:${pair%%=*}[(]" <<<"$manifest" | grep -Fq "=\"${pair#*=}\"" || fail "association invalide : $pair"
+done
 grep -Fxq "sdkVersion:'28'" <<<"$badging" || fail 'API minimale différente de 28'
 grep -Fxq "targetSdkVersion:'36'" <<<"$badging" || fail 'API cible différente de 36'
 grep -Eq "^application(-icon-[0-9]+:|: .*icon=)'res/drawable(-[^/]+)?/guuu[.](png|webp|xml)'" <<<"$badging" ||

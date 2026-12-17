@@ -40,3 +40,9 @@ La WebView reste propriétaire du flux. TransferJob.java enregistre seulement un
 Vérifier sur appareil les notifications acceptées et refusées, les commandes multimédias, la veille, le retour, le verrouillage, la suppression de la tâche et la reconnexion. Tester Android 13 et Android 14 ou ultérieur. Contrôler que la tâche 703 disparaît après arrêt et qu’une ancienne notification ne commande pas un nouveau transfert.
 
 Références Android consultées le 17 décembre 2026 pour la cible 36 : [UIDT depuis Android 14](https://developer.android.com/develop/background-work/background-tasks/uidt), [cycle JobService](https://developer.android.com/reference/android/app/job/JobService) et [exigence d’accès à l’état du réseau](https://developer.android.com/reference/android/app/job/JobInfo.Builder#setRequiredNetworkType(int)).
+
+## Signature stable et liens Android
+
+La version 0.1.0-rc9 porte le code 9. Pour produire `guuu-android.apk`, fournir ensemble `GUUU_ANDROID_KEYSTORE` (chemin absolu vers un fichier .p12 privé hors dépôt, alias guuu) et `GUUU_STORE_PASS` par environnement protégé. Ne jamais saisir le secret dans les arguments. Sans ces variables le script conserve la signature de qualification.
+
+Seul `https://guuu.fr/s/` est déclaré en vérification automatique. Comparer le SHA-256 du certificat affiché par `verify.sh` à celui de la [passerelle](../gateway/README.md). Après publication HTTPS de l’association et installation d’un APK signé par ce certificat, contrôler le domaine avec `adb shell pm get-app-links app.guuu.android` sur Android 12 ou ultérieur. Sans association vérifiée, le navigateur reste le repli. Utiliser uniquement des liens fictifs pour les diagnostics.
