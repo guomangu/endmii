@@ -210,6 +210,12 @@ Sur le Web, utilisez HTTPS et autorisez les service workers de ce site. En leur 
 <a id="partage"></a>
 ## Partager avec un ami
 
+### Ouvrir un lien reçu
+
+Sur Android, la version signée de GUUU peut ouvrir les liens `https://guuu.fr/s/` directement si le système a validé le domaine et si les paramètres de l’appareil l’autorisent. Les autres domaines restent accessibles sur le Web. Si une session est ouverte, terminez vos opérations avant de verrouiller et de rouvrir le lien.
+
+Sur ordinateur, vous pouvez poursuivre dans la page Web ou choisir **Copier et ouvrir GUUU**. Confirmez la copie du lien privé, puis collez-le dans **Ouvrir un lien GUUU** à l’accueil. La commande de lancement contient uniquement `guuu://open`. Un gestionnaire de presse-papiers peut conserver le lien. Sur Windows, [enregistrez le protocole](windows/README.md#association-facultative) pour activer le lancement. L’ouverture Web reste disponible si l’application est absente.
+
 ### Choisir le domaine des liens
 
 À l’accueil ou dans **Préférences**, ouvrez **Adresse publique des liens**. Pour votre instance, indiquez une adresse telle que `https://drive.example.org`, sans chemin. Choisissez **Enregistrer cette adresse**. Le réglage s’applique à tous les nouveaux liens et QR codes de l’appareil. Les profils éphémères le gardent pour la session. Le client Web utilise par défaut le site HTTPS ouvert. Les applications utilisent par défaut `https://guuu.fr`.
@@ -224,6 +230,12 @@ Il faut [configurer la passerelle sur ce domaine](gateway/README.md#domaine-pers
 4. Utilisez **Révoquer** pour empêcher de nouvelles ouvertures. Les personnes qui ont déjà récupéré le partage peuvent conserver les données et utiliser les autorisations de lecture déjà reçues jusqu’à leur expiration.
 
 Le lien contient un secret après `#`. GUUU publie un inventaire chiffré de la sélection, avec des autorisations temporaires de lecture des seuls blocs choisis. Le contenu reste sur S3. L’identifiant public de la clé de signature et le nom du stockage sont visibles du destinataire. La clé secrète S3 et le journal du compte ne lui sont pas communiqués. Les gros lots peuvent dépasser la taille maximale de l’inventaire. Dans ce cas, répartissez les fichiers sur plusieurs liens.
+
+### Retrouver mes liens de lecture
+
+Ouvrez **Mes liens de partage** dans le compte qui les a créés. Le client conserve un historique local chiffré sur les origines HTTPS stables. Sur le bureau à port temporaire, il disparaît à la fermeture de la fenêtre. Un autre appareil ou un navigateur dont vous avez effacé les données ne retrouve pas cet historique. Révoquez les liens encore actifs avant d’effacer les données du client.
+
+**Renouveler** crée une nouvelle adresse sur le domaine d’origine. Vérifiez le contenu actuel des dossiers avant publication. Révoquez l’adresse précédente si elle ne doit plus servir.
 
 ### Donner accès à un espace entier
 
