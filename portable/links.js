@@ -1,0 +1,243 @@
+// Relay stores only encrypted manifests. Revocation cannot recall a fetched box.
+import {randomId,seal,unseal} from './crypto.js'
+import {normalize,blockSigner,blockRequest,bounded} from './s3.js'
+const API='https://guuu.fr/portable/links', PART=4*1024**2, MAX=4194304
+const invalid='Lien invalide ou indisponible.', large='Sélection trop volumineuse. Créez plusieurs liens.'
+const expired='Ce lien a expiré.', phraseError='Phrase de partage requise ou incorrecte.'
+const utf8=new TextEncoder()
+const json=bytes=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
+const hex=x=>typeof x==='string' && /^[a-f0-9]{64}$/.test(x)
+const raw=x=>Uint8Array.from(x.match(/../g),v=>parseInt(v,16))
+const secure={credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'}
+
+export class LinkError extends Error {
+  constructor(message=invalid,code='invalid'){super(message);this.code=code}
+}
+function check(ok,message,code){if(!ok) throw new LinkError(message,code)}
+function fail(error,signal){
+  signal?.throwIfAborted()
+  throw error instanceof LinkError ? error : new LinkError()
+}
+function supported(url) {
+  check(!/\.(localhost|local|internal|home|lan|corp|private|intranet|localdomain|arpa|onion|alt|test|invalid|example)$/.test(url),
+    'Le partage nécessite une origine S3 publique.')
+  return /\.s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com(?:\.cn)?$|\.s3[.-][a-z0-9-]+\.idrivee2\.com$/.test(url)
+}
+function encode(bytes){
+  let s=''
+  for(let i=0;i<bytes.length;i+=16384) s+=String.fromCharCode(...bytes.subarray(i,i+16384))
+  return btoa(s).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+}
+function decode(s){
+  check(typeof s==='string' && s.length<=MAX && /^[a-zA-Z0-9_-]+$/.test(s))
+  const bytes=Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))
+  check(encode(bytes)===s)
+  return bytes
+}
+async function request(path,data,signal){
+  try{
+    signal?.throwIfAborted()
+    const timeout=AbortSignal.timeout(60000)
+    const response=await fetch(API+path,{...secure,method:'POST',headers:{'Content-Type':'application/json'},
+      signal:signal ? AbortSignal.any([signal,timeout]) : timeout,body:JSON.stringify(data)})
+    check(!response.redirected)
+    check(response.status!==429,'Trop de demandes. Réessayez plus tard.')
+    check(response.status===200)
+    const value=json(await bounded(response,path==='/read'?MAX+1024:1024))
+    signal?.throwIfAborted()
+    check(value && typeof value==='object')
+    return value
+  }catch(error){fail(error,signal)}
+}
+export async function revokeLink(id,token){
+  check(hex(id)&&hex(token))
+  check((await request('/revoke',{id,token})).ok===true)
+}
+async function aes(secret,phrase=''){
+  const bytes=raw(secret)
+  try {
+    if(!phrase) return await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['encrypt','decrypt'])
+    check(typeof phrase==='string' && phrase.length<=512 && Array.from(phrase.trim()).length>=12 &&
+      Array.from(phrase).length<=256 && !/[\ud800-\udfff]/u.test(phrase),phraseError,'phrase')
+    const password=utf8.encode(phrase)
+    try{
+      const k=await crypto.subtle.importKey('raw',password,'PBKDF2',false,['deriveKey'])
+      return await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt:bytes},
+        k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+    }finally{password.fill(0)}
+  }finally{bytes.fill(0)}
+}
+function plan(entries,ids,secret){
+  check(Array.isArray(ids) && ids.length>0 && ids.length<=100000)
+  const byId=new Map(),children=new Map(),seen=new Set(),files=[]
+  for(const entry of entries){
+    byId.set(entry.id,entry)
+    if(!children.has(entry.parent)) children.set(entry.parent,[])
+    children.get(entry.parent).push(entry.id)
+  }
+  let cost=0,total=0
+  function visit(id,prefix){
+    if(seen.has(id)) return
+    seen.add(id)
+    const entry=byId.get(id)
+    check(entry)
+    const {name,size,type,modified}=entry,path=prefix+name
+    if(entry.folder){
+      for(const child of children.get(id)||[]) visit(child,path+'/')
+      return
+    }
+    const file={id,name,path,size,type,modified,secret:secret(id),signatures:[]}
+    const blocks=Math.ceil(size/PART)
+    total+=blocks
+    cost+=utf8.encode(JSON.stringify(file)).length+blocks*67
+    check(files.length<10000 && cost<=MAX*3/4,large)
+    files.push(file)
+  }
+  const selected=new Set(ids)
+  for(const id of selected){
+    let parent=byId.get(id)?.parent
+    while(parent && !selected.has(parent)) parent=byId.get(parent).parent
+    if(!parent) visit(id,'')
+  }
+  check(files.length,'Aucun fichier à partager.')
+  return {files,total}
+}
+export async function createLink(config,account,entries,ids,secret,{ttl,phrase='',signal,onProgress=()=>{}}){
+  try{
+    signal?.throwIfAborted()
+    supported(config.url)
+    check(Number.isInteger(ttl)&&ttl>=1&&ttl<=604800 && typeof phrase==='string')
+    check(!phrase || ![config.accessKey,config.secretKey].includes(phrase.trim()),
+      'Utilisez une phrase distincte des clés S3.')
+    const {files,total}=plan(entries,ids,secret)
+    const seed=randomId(),flag=phrase?'1':'0',key=await aes(seed,phrase)
+    const {common,sign}=await blockSigner(config,account,ttl)
+    const expires=common.issued+ttl*1000
+    let done=0
+    onProgress({done,total})
+    for(const file of files){
+      for(let index=0;index*PART<file.size;index++){
+        signal?.throwIfAborted()
+        file.signatures.push(await sign(file.id,index))
+        if(++done%16===0 || done===total) onProgress({done,total})
+      }
+    }
+    signal?.throwIfAborted()
+    const plain=utf8.encode(JSON.stringify({v:1,common,files}))
+    let box
+    try{box=encode(await seal(key,plain,'GUUU-link-v1/'+flag))}finally{plain.fill(0)}
+    check(box.length<=MAX,large)
+    check(Date.now()<expires,expired)
+    const {id,token,readKey}=await request('',{box,ttl,once:false},signal)
+    check(hex(id)&&hex(token)&&hex(readKey)&&new Set([id,token,readKey]).size===3)
+    check(Date.now()<expires,expired)
+    return {url:'https://guuu.fr/s/#link='+[id,readKey,seed,flag].join('.'),id,token,expires}
+  }catch(error){fail(error,signal)}
+}
+
+function publicEntry({id,path,name,size,type,modified,secret,signatures}){
+  check(hex(id)&&hex(secret)&&Number.isSafeInteger(size)&&size>=0&&size<=2*1024**4 &&
+    Number.isSafeInteger(modified)&&modified>=0&&modified<=8640000000000000 &&
+    typeof type==='string' && type.length<=255 && !/[\x00-\x1f\x7f]/.test(type) &&
+    Array.isArray(signatures)&&signatures.length===Math.ceil(size/PART)&&signatures.every(hex))
+  check(typeof path==='string' && path.length<=16384)
+  const parts=path.split('/')
+  check(parts.length<=64 && parts.at(-1)===name && parts.every(p=>p.trim() && p!=='.' && p!=='..' &&
+    p.length<=255 && !/[\\\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(p)))
+  return Object.freeze({id,path,name,size,type,modified,parent:'',folder:false,resume:0,tags:[],favorite:false})
+}
+function guest(common,files,entries,expires){
+  const controller=new AbortController(),signal=controller.signal
+  const byId=new Map(files.map(file=>[file.id,file]))
+  const timer=setTimeout(lock,expires-Date.now())
+  timer.unref?.()
+  function lock(){
+    clearTimeout(timer)
+    byId.clear()
+    common=null
+    entries=[]
+    controller.abort()
+  }
+  function active(){
+    if(Date.now()>=expires){lock();throw new LinkError(expired)}
+    signal.throwIfAborted()
+  }
+  async function* chunks(id,startBlock=0,control={}){
+    active()
+    const file=byId.get(id)
+    check(file && Number.isInteger(startBlock) && startBlock>=0 && startBlock<=file.signatures.length)
+    const stop=control.signal ? AbortSignal.any([signal,control.signal]) : signal
+    const key=await aes(file.secret)
+    for(let i=startBlock;i<file.signatures.length;i++){
+      await control.wait?.()
+      active()
+      stop.throwIfAborted()
+      const size=Math.min(PART,file.size-i*PART)
+      const request=blockRequest(common,id,i)
+      let plain
+      try{
+        const response=await fetch(request.url+file.signatures[i],{...secure,method:'GET',
+          signal:AbortSignal.any([stop,AbortSignal.timeout(60000)])})
+        check(response.status===200 && !response.redirected)
+        const bytes=await bounded(response,size+29)
+        check(bytes.length===size+29)
+        plain=await unseal(key,bytes,request.path.slice(1))
+        active()
+        stop.throwIfAborted()
+      }catch{
+        plain?.fill(0)
+        stop.throwIfAborted()
+        throw new LinkError('Bloc indisponible ou corrompu. Vérifiez la connexion et la validité du lien.')
+      }
+      yield plain
+    }
+  }
+  return Object.freeze({access:'reader',expires,signal,lock,chunks,
+    preferences:Object.freeze({theme:'',audio:'',subtitle:''}),
+    get locked(){return signal.aborted || Date.now()>=expires},
+    get entries(){return entries.slice()},
+    view(){return {entries:entries.slice(),preferences:this.preferences,history:[],playlists:[],profiles:[]}},
+    async read(id){
+      active()
+      check(byId.get(id)?.size<=256*1024**2,'Aperçu limité à 256 Mio.')
+      const blocks=[]
+      for await(const chunk of chunks(id)) blocks.push(chunk)
+      active()
+      return new Blob(blocks,{type:'application/octet-stream'})
+    }
+  })
+}
+
+export async function openLink(fragment,phrase='',signal,confirmOrigin){
+  try{
+    signal?.throwIfAborted()
+    check(typeof fragment==='string' && fragment.length<=256 && fragment.startsWith('#link='))
+    const fields=fragment.slice(6).split('.')
+    const [id,readKey,seed,flag]=fields
+    check(fields.length===4 && hex(id) && hex(readKey) && hex(seed) && ['0','1'].includes(flag))
+    check(flag==='0'||phrase,phraseError,'phrase')
+    const {box}=await request('/read',{id,readKey},signal)
+    const key=await aes(seed,flag==='1'?phrase:'')
+    const bytes=decode(box)
+    const plain=await unseal(key,bytes,'GUUU-link-v1/'+flag).catch(()=>{
+      if(flag==='1') throw new LinkError(phraseError,'phrase')
+      throw new LinkError()
+    })
+    let manifest
+    try{manifest=json(plain)}finally{plain.fill(0)}
+    const {v,common,files}=manifest
+    check(v===1 && Array.isArray(files) && files.length>0 && files.length<=10000)
+    const normalized=normalize({...common,username:'guest',secretKey:'unused'})
+    check(['url','region','accessKey'].every(k=>common[k]===normalized[k]))
+    const entries=files.map(publicEntry)
+    check(new Set(entries.map(e=>e.id)).size===files.length)
+    blockRequest(common,entries[0].id,0)
+    const expires=common.issued+common.ttl*1000
+    check(common.issued<=Date.now()+60000 && expires>Date.now(),expired)
+    signal?.throwIfAborted()
+    if(!supported(common.url)) check(await confirmOrigin?.(common.url)===true,'Ouverture annulée.')
+    signal?.throwIfAborted()
+    check(expires>Date.now(),expired)
+    return guest(common,files,entries,expires)
+  }catch(error){fail(error,signal)}
+}

@@ -1,4 +1,4 @@
-// Transport S3 virtuel HTTPS, sans SDK, stockage local ni URL présignée.
+// Transport S3 virtuel HTTPS, sans SDK, stockage local ni persistance. Les liens ne présignent que des GET de blocs.
 const MAX = 8 * 1024 ** 2
 const utf8 = new TextEncoder()
 const hex = data => Array.from(new Uint8Array(data), n => n.toString(16).padStart(2, '0')).join('')
@@ -72,6 +72,37 @@ export async function sign(config, method, path, query, bytes, date = new Date()
   return headers
 }
 
+// Only data blocks have a presigning API. The common query is reconstructed
+// by the guest, so a manifest cannot supply arbitrary URLs, paths or headers.
+export function blockRequest({url,region,accessKey,account,issued,ttl},id,index) {
+  check([account,id].every(x=>typeof x==='string' && /^[a-f0-9]{64}$/.test(x)) &&
+    Number.isSafeInteger(index) && index>=0 && index<524288 &&
+    Number.isSafeInteger(issued) && issued>0 && issued%1000===0 &&
+    Number.isInteger(ttl) && ttl>=1 && ttl<=604800)
+  const stamp=new Date(issued).toISOString().replace(/[:-]|\.\d{3}/g,'')
+  const scope=[stamp.slice(0,8),region,'s3','aws4_request']
+  const path='/guuu-portable-v1/'+account+'/data/'+id+'/'+index
+  const algorithm='AWS4-HMAC-SHA256'
+  const query=queryString({'X-Amz-Algorithm':algorithm,'X-Amz-Credential':accessKey+'/'+scope.join('/'),
+    'X-Amz-Date':stamp,'X-Amz-Expires':String(ttl),'X-Amz-SignedHeaders':'host'})
+  return {url:url+path+'?'+query+'&X-Amz-Signature=',path,query,scope,stamp,algorithm}
+}
+
+export async function blockSigner(config,account,ttl) {
+  const {url,region,accessKey,secretKey}=normalize(config)
+  const common={url,region,accessKey,account,ttl,issued:Math.floor(Date.now()/1000)*1000}
+  const {scope,stamp,algorithm}=blockRequest(common,account,0)
+  let key=utf8.encode('AWS4'+secretKey)
+  for(const component of scope) key=await hmac(key,component)
+  const host=new URL(url).host
+  return {common,async sign(id,index) {
+    const {path,query}=blockRequest(common,id,index)
+    const canonical=['GET',path,query,'host:'+host+'\n','host','UNSIGNED-PAYLOAD'].join('\n')
+    const string=[algorithm,stamp,scope.join('/'),await sha(utf8.encode(canonical))].join('\n')
+    return hex(await hmac(key,string))
+  }}
+}
+
 function relative(key, partial = false) {
   check(typeof key === 'string' && key.length <= 900, 'Clé S3 invalide.')
   const segments = key.split('/')
@@ -80,7 +111,7 @@ function relative(key, partial = false) {
   return key
 }
 
-async function bounded(response, max) {
+export async function bounded(response, max) {
   const limit = 'Objet S3 trop volumineux.'
   check(Number(response.headers.get('Content-Length')) <= max, limit)
   if (!response.body) return new Uint8Array()

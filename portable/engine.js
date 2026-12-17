@@ -1,3 +1,4 @@
+import {createLink} from './links.js'
 import {profile} from './profiles.js'
 import {ClipboardError,planPaste,projectMoves} from './clipboard.js'
 import {mediaMetadata,validMedia} from './metadata.js'
@@ -1206,6 +1207,11 @@ class Session {
       check(bytes[0]===255 && bytes[1]===216)
       return verify || new Blob([bytes],{type:'image/jpeg'})
     } finally { bytes.fill(0) }
+  }
+  async shareLink(ids,options={}) {
+    this.#owner()
+    return createLink(this.#config,this.id,this.entries,ids,id=>this.#events.get(id).secret,
+      {...options,signal:options.signal ? AbortSignal.any([this.signal,options.signal]) : this.signal})
   }
   async *chunks(id,startBlock=0,control) {
     this.#active()
