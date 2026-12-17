@@ -10,7 +10,7 @@ import {preview, download, closeViewer} from './viewer.js'
 const $ = id => document.getElementById(id)
 const accounts = new Map()
 const categories = ['Images','Musique','Vidéos','Documents','Autres']
-const sections = ['Mes fichiers','Favoris','Récents','Reprendre','Historique',...categories]
+const sections = ['Mon Drive','Favoris','Récents','Reprendre','Historique',...categories]
 let current, pending, hook, parent = '', section = sections[0], generation = 0, busy = false
 const text = (tag, value, cls) => {
   const node = document.createElement(tag)
@@ -423,13 +423,13 @@ function render(){
   while(folder && !trail.includes(folder)){ trail.unshift(folder);folder=byId.get(folder.parent) }
   $('crumbs').replaceChildren()
   if(local && parent) {
-    $('crumbs').append(button('Mes fichiers',()=>navigate()))
+    $('crumbs').append(button('Mon Drive',()=>navigate()))
     for(const e of trail.slice(0,-1)) $('crumbs').append(' / ',button(e.name,()=>navigate(undefined,e.id)))
   }
   $('heading').textContent=query?'Résultats du compte':local && parent?byId.get(parent).name:section
   const viewingList=!query && !!activeList
   if(viewingList) $('heading').textContent=playlist
-  $('playlists').replaceChildren(text('strong','Listes de lecture'))
+  $('playlists').replaceChildren()
   if(!lists.length) $('playlists').append(text('small','Choisissez « + Liste » sur un fichier pour commencer.'))
   for(const item of lists){
     const link=button(item.name,()=>navigate('Liste','',item.name))
@@ -465,7 +465,8 @@ function render(){
     for(const e of visible.slice(offset,offset+limit)){
       const row=text('article','','entry')
       const openEntry=button(e.name,()=>e.folder?navigate(undefined,e.id):run(s=>preview(s,e,visible)),'open')
-      openEntry.prepend(text('small',e.folder?'DOS':e.name.split('.').pop().slice(0,4).toUpperCase(),'badge'))
+      openEntry.prepend(text('small',e.folder?'':e.name.split('.').pop().slice(0,4).toUpperCase(),'badge'))
+      if(e.folder) openEntry.firstElementChild.classList.add('folder')
       const details=[e.folder?'Dossier':size(e.size),new Date(e.modified).toLocaleDateString('fr-FR')]
       if(e.thumbnail && current.access!=='inbox') thumbnail(openEntry.firstElementChild,e.id)
       if(!query && section==='Historique') details.push('Lu le '+new Date(history.get(e.id)).toLocaleString('fr-FR'))
@@ -511,8 +512,28 @@ function render(){
   }
   showPage(pageOffset)
 }
-for(const label of sections) {
+// Icons are decorative. Keep the section name as the accessible button label.
+const paths=[
+  'M3 5h7l3 3h8v12H3Z',
+  'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z',
+  'M12 3a9 9 0 1 0 .1 0 M12 7v5l4 2',
+  'M5 4v16l12-8Z M20 4v16',
+  'M3 5v5h5 M3 10a9 9 0 1 1 2 8 M12 7v5l3 2',
+  'M3 4h18v16H3Z M3 17l6-6 4 4 3-3 5 5 M15 8h1',
+  'M9 17V6l11-3v12 M9 17a3 3 0 1 1-3-3h3 M20 15a3 3 0 1 1-3-3h3',
+  'M3 6h12v12H3Z M15 10l6-4v12l-6-4',
+  'M5 3h9l5 5v13H5Z M14 3v6h5 M9 13h6 M9 17h4',
+  'M4 4h6v6H4Z M14 4h6v6h-6Z M4 14h6v6H4Z M14 14h6v6h-6Z'
+]
+for(const [index,label] of sections.entries()) {
   const item=button(label,()=>navigate(label))
+  const icon=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  const path=document.createElementNS(icon.namespaceURI,'path')
+  path.setAttribute('d',paths[index])
+  icon.setAttribute('viewBox','0 0 24 24')
+  icon.setAttribute('aria-hidden','true')
+  icon.append(path)
+  item.prepend(icon)
   if(label==='Historique') item.id='history'
   $('sections').append(item)
 }
@@ -524,7 +545,7 @@ $('refresh').onclick=()=>run(async s=>{
   await s.refresh()
   if(current===s) applyPreferences()
 },'Liste actualisée.')
-$('mkdir').onclick=()=>{ $('folder-name').value=''; $('folder-dialog').showModal() }
+$('mkdir').onclick=()=>{ expandImport(false); $('folder-name').value=''; $('folder-dialog').showModal() }
 $('cancel').onclick=()=>$('folder-dialog').close()
 $('new-folder').onsubmit=event=>{
   event.preventDefault()
