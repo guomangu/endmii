@@ -1,3 +1,5 @@
+import {setProfileBridge,listProfiles,prepareProfile,saveProfile,unlockProfile,forgetProfile,setAuto,touchProfile} from './local-profiles.js'
+import {androidProfiles} from './android-profiles.js'
 import {defaultSort,compareEntries,normalizeSearch as normalize} from './sort.js'
 import {parseLink,defaultOrigin,linkOrigin,setLinkOrigin,resetLinkOrigin,validateOrigin,linkOriginPersistent} from './link-origin.js'
 import {desktopAction,offerAccess,discardOffer,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
@@ -29,15 +31,22 @@ function closeViewer(){
 }
 
 // The private Linux WebKit window hands off a single-use native bridge.
-const keyring=window===window.top && location.protocol==='http:' && location.hostname==='127.0.0.1' &&
+const nativeKeyring=window===window.top && location.protocol==='http:' && location.hostname==='127.0.0.1' &&
   location.href===location.origin+'/portable/' && typeof window.takeGuuuKeyring==='function'
   ? window.takeGuuuKeyring() : null
+// The private bridge accepts one outstanding request.
+let bridgeTail=Promise.resolve()
+const keyring=nativeKeyring && ((operation,data)=>{
+  const result=bridgeTail.then(()=>nativeKeyring(operation,data))
+  bridgeTail=result.catch(()=>{})
+  return result
+})
 // The Windows loopback server exits after five minutes. Warm optional modules
 // after page load, while it is still available, even if the user hasn't signed in.
 if(location.hostname==='127.0.0.1' && !keyring) window.addEventListener('load',()=>{
   void Promise.allSettled([prepareViewer(),import('./vault-backup.js'),import('./zip-export.js')])
 },{once:true})
-let rememberedId,rememberChoice
+if(keyring || androidProfiles) setProfileBridge(keyring || androidProfiles)
 function takeLink(){
   if(!/^#(link|access|pair)=/.test(location.hash)) return ''
   const fragment=location.hash
@@ -84,6 +93,7 @@ function progress(message='') {
 function error(message='') { $('error').textContent = message }
 function working(value) {
   busy = value
+  $('local-login').inert=$('auto-setting').inert=value
   for(const id of ['join-form','share-form','share-output','approve-controls','vault-form','index-form','audit-form','verify-form','restore-form','backup-form']) $(id).inert=value
   $('login').inert = $('simple-access').inert = $('back').inert = value
   document.querySelector('.workspace').inert = $('sections').inert = value
@@ -173,6 +183,8 @@ function folderPreview(signal){
   }}
 }
 function wipe(keepDraft=false) {
+  $('local-password').value=''
+  changing=legacy=undefined
   resetLogin(keepDraft)
   $('join-form').reset()
   clearBackupForms()
@@ -204,18 +216,23 @@ export async function login(config,password,options={}) {
 async function signIn(config,password,options,interactive) {
   if(busy) throw new Error('Une opération est déjà en cours.')
   const ticket = ++generation
-  const save=keyring && interactive && !options.recover && !options.resuming && rememberChoice.checked
+  const kind=options.kit?'quick':'direct'
+  const edit=interactive && !options.local && !options.create && !options.recover && changing
+  const save=(interactive || options.kit) && !options.local && !options.recover &&
+    $('remember-'+kind).checked && !/^inbox-[a-f0-9]{64}$/.test(config.username.trim())
+  const auto=!!(save && keyring && automaticAvailable && $('auto-'+kind).checked)
+  const convert=save && interactive && legacy && Object.keys(legacy).every(k=>legacy[k]===config[k])
   working(true)
   error()
   progress('Ouverture du compte…')
   if(interactive && !options.create){
     connection=new AbortController()
     options.signal=connection.signal
-    if(!options.recover && $('skip-index').checked) options.skipIndex=true
+    if(!options.local && !options.recover && $('skip-index').checked) options.skipIndex=true
     $('cancel-login').hidden=false
   }
   if(interactive) $('login-progress').scrollIntoView({block:'start'})
-  const preview=interactive && !options.create && !options.recover ? folderPreview(options.signal) : null
+  const preview=interactive && !options.local && !edit && !options.create && !options.recover ? folderPreview(options.signal) : null
   let session
   try {
     if(!options.recover && password.length < 12) throw new VaultError('Le mot de passe GUUU doit contenir au moins 12 caractères.')
@@ -231,35 +248,74 @@ async function signIn(config,password,options,interactive) {
     options.signal?.throwIfAborted()
     connection=undefined
     $('cancel-login').hidden=true
+    if(options.local || edit){
+      const fingerprint=await session.localFingerprint()
+      if(session.access!=='owner' || fingerprint!==(options.local?config.fingerprint:edit.fingerprint))
+        throw new VaultError('Ce coffre ne correspond pas au profil enregistré.')
+      if(ticket!==generation) throw new Error()
+    }
     pending = session
     const previous=accounts.get(session.id)
     if(previous && previous.session.access!=='owner') throw new VaultError('Verrouillez d’abord l’accès invité à ce compte.')
     if(options.create) { await acknowledge(session.recovery); session.recovery=null }
     if(ticket!==generation) throw new Error()
     progress()
-    if(interactive && hook && !options.recover) {
+    if(interactive && !options.local && hook && !options.recover) {
       try { await hook(session.coordinates) }
       catch { error('Compte ouvert. Mémorisation indisponible sur cet appareil.') }
     }
     if(ticket!==generation) throw new Error()
-    let storeFailed=false
-    if(save){
-      progress('Enregistrement dans le trousseau Linux…')
+    let notice=''
+    if(save && session.access==='owner'){
+      progress('Protection du profil local…')
       try{
-        await keyring('store',{...normalizeStorage(config),password})
-        rememberedId=session.id
-      }catch{storeFailed=true}
+        const prepared=await prepareProfile(config,password,{auto,id:edit?.id,fingerprint:await session.localFingerprint(),signal:session.signal})
+        if(ticket!==generation) throw new Error()
+        const profile=await saveProfile(prepared)
+        localSessions.set(session,profile)
+        notice='Identifiants sauvegardés.'
+        if(auto){
+          try{
+            if(ticket!==generation) throw new Error()
+            await keyring('savePassword',{...passwordRef(profile),password})
+          }catch{
+            notice='Identifiants sauvegardés. Mot de passe non confirmé, vérifiez le trousseau.'
+            await disableAuto(profile)
+          }
+        }
+        if(edit?.auto){
+          try{await keyring('deletePassword',passwordRef(edit))}
+          catch{notice='Ancien mot de passe à supprimer dans le trousseau Linux.'}
+        }
+        if(convert){
+          try{await clearLegacy()}
+          catch{notice='Ancienne entrée encore possible. Réessayez sa suppression dans le trousseau.'}
+        }
+      }catch{notice='Coffre ouvert, identifiants non sauvegardés. Vérifiez le stockage et réessayez à la prochaine connexion.'}
       if(ticket!==generation) throw new Error()
       progress()
     }
-    if(options.resuming) rememberedId=session.id
+    if(options.local){
+      const profile=options.local
+      localSessions.set(session,profile)
+      if(!options.automatic){
+        try{
+          await touchProfile(profile.id)
+          if(profile.auto && profile.suspended && ticket===generation){
+            await setAuto(profile.id,true,false)
+            profile.suspended=false
+          }
+        }catch{notice='La reprise locale n’a pas pu être confirmée.'}
+      }
+    }
+    if(ticket!==generation) throw new Error()
     if(previous && previous.session!==session) lockSession(previous.session)
     accounts.set(session.id,{session,label:session.label+' · '+new URL(config.url).hostname})
     pending = undefined
     wipe()
     activate(session,preview?.target)
     if(onDiagnostics) console.info('GUUU · ouverture avec rendu DOM (ms)',Math.round(performance.now()-start))
-    if(storeFailed) error('Compte ouvert. Enregistrement non confirmé. Vérifiez le trousseau Linux et secret-tool.')
+    if(notice) progress(notice)
     return session
   } catch (reason) {
     session?.lock()
@@ -275,6 +331,7 @@ async function signIn(config,password,options,interactive) {
       $('cancel-login').hidden=true
       connection=undefined
       maskPassword()
+      if(interactive) $('password').value=''
       working(false)
 
     }
@@ -282,6 +339,9 @@ async function signIn(config,password,options,interactive) {
 }
 $('mode').onchange = ()=>{
   const recover = $('mode').value==='recover'
+  changing=legacy=undefined
+  $('remember-direct').checked=false
+  $('remember-direct').onchange()
   $('credential').textContent = recover?'Clé de récupération':'Mot de passe GUUU · 12 caractères minimum'
   maskPassword()
   $('password').autocomplete=recover?'off':$('mode').value==='create'?'new-password':'current-password'
@@ -305,62 +365,161 @@ $('login').onsubmit = event=>{
   }
   void signIn(config,$('password').value,{create:$('mode').value==='create',recover:$('mode').value==='recover'},true).catch(()=>{})
 }
-async function forgetLinux(){
-  const ticket=generation
-  working(true)
-  error()
-  progress('Suppression dans le trousseau Linux…')
-  try{
-    await keyring('clear')
-    rememberedId=undefined
-    if(ticket===generation) progress('Connexion oubliée.')
-  }catch{
-    if(ticket===generation){
-      progress()
-      error('Suppression non confirmée. Ouvrez le trousseau Linux et vérifiez ou supprimez l’entrée GUUU Drive.')
-    }
-  }finally{if(ticket===generation) working(false)}
-}
-async function resumeLinux(){
-  if(busy || $('mode').value!=='login') return
-  const ticket=generation
-  working(true)
-  error()
-  progress('Ouverture du trousseau Linux…')
-  let config,password
-  try{
-    const saved=await keyring('lookup')
-    if(ticket!==generation) return
-    config=normalizeStorage(saved)
-    password=saved.password
-    if(config.url!==saved.url || typeof password!=='string' || password.length<12 || password.length>4096) throw new Error()
-  }catch{
-    if(ticket===generation) error('Aucune connexion disponible. Vérifiez le trousseau Linux et secret-tool.')
-    return
-  }finally{
-    if(ticket===generation){progress();working(false)}
+const localSessions=new WeakMap()
+let catalog=[], changing, legacy, automaticAvailable=false
+const controls=['direct','quick']
+for(const kind of controls){
+  const area=$(kind+'-consent')
+  area.innerHTML='<label><input type="checkbox" autocomplete="off" id="remember-'+kind+'">Sauvegarder les identifiants sur cet appareil</label>'+
+    '<label><input type="checkbox" autocomplete="off" disabled id="auto-'+kind+'">Sauvegarder le mot de passe</label><small></small><small></small>'
+  const remember=$('remember-'+kind), auto=$('auto-'+kind)
+  function sync(){
+    auto.disabled=!remember.checked || !automaticAvailable
+    if(auto.disabled) auto.checked=false
+    area.querySelector('small').textContent=auto.checked
+      ? 'Ouvrir automatiquement ce coffre au lancement de GUUU. Toute personne ayant accès à votre session déverrouillée pourra ouvrir vos fichiers. Réservez cette option à votre ordinateur personnel sécurisé.'
+      : 'Seul votre mot de passe sera demandé à la prochaine ouverture. À utiliser sur un appareil personnel.'
+    area.lastElementChild.textContent=keyring
+      ? automaticAvailable?'':'Ouverture automatique indisponible. Vérifiez le trousseau Linux.'
+      : 'Mot de passe non enregistré sur cet appareil. En navigation privée, après effacement ou changement de site, ressaisissez vos accès.'
   }
-  if(confirm('Reprendre le compte '+config.username+' sur '+config.url+' avec les clés du trousseau Linux ?')){
-    await signIn(config,password,{resuming:true},true).catch(()=>{})
-  }
+  remember.onchange=auto.onchange=sync
+  remember.form.addEventListener('reset',()=>queueMicrotask(sync))
+  sync()
 }
 if(keyring){
-  rememberChoice=document.createElement('input')
-  rememberChoice.type='checkbox'
-  rememberChoice.id='fedora-remember'
-  rememberChoice.autocomplete='off'
-  const label=document.createElement('label')
-  label.append(rememberChoice,'Mémoriser ce compte, ses clés S3 et son mot de passe dans le trousseau Linux jusqu’au verrouillage. Remplace la connexion précédente.')
-  const resume=button('Reprendre le dernier compte',resumeLinux)
-  resume.id='fedora-resume'
-  const forget=button('Oublier la connexion',()=>{if(!busy) void forgetLinux()})
-  forget.id='fedora-forget'
-  $('remember-access').append(label,resume,forget)
-  $('mode').addEventListener('change',()=>{
-    rememberChoice.checked=false
-    resume.hidden=$('mode').value!=='login'
-  })
-  $('login').addEventListener('reset',()=>{resume.hidden=false})
+  $('legacy-tools').hidden=false
+  keyring('available').then(ok=>{
+    automaticAvailable=ok===true
+    for(const kind of controls) $('remember-'+kind).onchange()
+  }).catch(()=>{})
+}
+function localView(show){
+  $('local-password').value=''
+  $('local-login').hidden=!show
+  if(show) $('local-password').focus()
+}
+async function refreshLocal(start=false){
+  const ticket=generation
+  try{
+    const rows=await listProfiles()
+    if(ticket!==generation || current || busy || $('access').hidden || document.querySelector('dialog[open]')) return
+    catalog=rows
+    const select=$('local-select')
+    select.replaceChildren(...rows.map(row=>new Option('Coffre '+row.id.slice(0,8),row.id)))
+    select.parentElement.hidden=rows.length<2
+    $('saved-vaults').hidden=!rows.length
+    if(!rows.length){localView(false);return}
+    if(start && (document.activeElement?.closest('#access') || $('access').getAttribute('aria-busy')==='true')) return
+    localView(true)
+    if(start && keyring && rows[0].auto && !rows[0].suspended) await unlockLocal('auto')
+  }catch{
+    error('Profils locaux indisponibles. Vérifiez le stockage de cet appareil ou connectez-vous manuellement.')
+  }
+}
+function selected(){return catalog.find(p=>p.id===$('local-select').value)}
+function manual(){
+  localView(false)
+  wipe()
+  error()
+  $('url').focus()
+}
+$('saved-vaults').onclick=()=>void refreshLocal()
+$('local-select').onchange=()=>{error();localView(true)}
+$('other-vault').onclick=manual
+$('recover-local').onclick=()=>{
+  manual()
+  $('mode').value='recover'
+  $('mode').onchange()
+}
+function passwordRef({id,generation}){return {id,generation}}
+async function disableAuto(profile){
+  await setAuto(profile.id,false,true)
+  profile.auto=false
+  profile.suspended=true
+  await keyring('deletePassword',passwordRef(profile))
+}
+$('forget-local').onclick=async()=>{
+  const profile=selected()
+  if(!profile || busy || !confirm('Oublier ce profil local et ses secrets ? Vérifiez vos reprises de transfert en attente avant de continuer. Les fichiers S3 sont conservés.')) return
+  working(true)
+  try{
+    if(keyring && (profile.auto || profile.suspended)) await disableAuto(profile)
+    await forgetProfile(profile.id)
+    error()
+  }catch{error('Oubli incomplet. Un secret peut subsister. Vérifiez votre trousseau et réessayez.')}
+  finally{working(false)}
+  await refreshLocal()
+}
+async function unlockLocal(action){
+  const profile=selected(), ticket=generation
+  if(!profile || busy) return
+  if(action==='edit' && !$('local-password').reportValidity()) return
+  let password=$('local-password').value
+  $('local-password').value=''
+  working(true)
+  progress('Déverrouillage local…')
+  error()
+  let config
+  try{
+    if(action==='auto') password=await keyring('loadPassword',passwordRef(profile))
+    config=await unlockProfile(profile.id,password,profile.generation)
+    if(ticket!==generation) return
+    if(action==='edit'){
+      manual()
+      changing={...profile,fingerprint:config.fingerprint}
+      for(const field of ['url','region','username']) $(field).value=config[field]
+      $('url').dispatchEvent(new Event('input'))
+      $('remember-direct').checked=true
+      $('remember-direct').onchange()
+      $('accessKey').focus()
+      return
+    }
+  }catch{
+    if(ticket===generation) error(action==='auto'?'Ouverture automatique indisponible. Saisissez votre mot de passe.':'Mot de passe incorrect ou profil local indisponible.')
+    return
+  }finally{if(ticket===generation){progress();working(false)}}
+  await signIn(config,password,{local:profile,automatic:action==='auto'},true).catch(()=>{})
+}
+$('local-login').onsubmit=e=>{e.preventDefault();void unlockLocal('manual')}
+$('edit-local').onclick=()=>void unlockLocal('edit')
+async function clearLegacy(){
+  await keyring('clear')
+  legacy=undefined
+}
+$('legacy-clear').onclick=async()=>{
+  if(!confirm('Supprimer l’ancienne connexion Linux du trousseau ?')) return
+  try{await clearLegacy();wipe();progress('Ancienne connexion supprimée.')}
+  catch{error('Suppression non confirmée. Vérifiez votre trousseau.')}
+}
+$('legacy-load').onclick=async()=>{
+  if(!confirm('Convertir les accès Linux après une nouvelle connexion réussie et supprimer l’ancienne entrée contenant le mot de passe ?')) return
+  const ticket=generation
+  working(true)
+  try{
+    const config=normalizeStorage(await keyring('lookup'))
+    if(ticket!==generation) return
+    manual()
+    legacy=config
+    for(const field of ['url','region','username','accessKey','secretKey']) $(field).value=config[field]
+    $('url').dispatchEvent(new Event('input'))
+    $('remember-direct').checked=true
+    $('remember-direct').onchange()
+  }catch{error('Ancienne connexion indisponible. Vérifiez le trousseau.')}
+  finally{if(ticket===generation) working(false)}
+}
+$('auto-enabled').onchange=async()=>{
+  const profile=localSessions.get(current)
+  if(!profile || busy) return
+  working(true)
+  try{
+    await disableAuto(profile)
+    $('auto-setting').hidden=true
+    error()
+  }catch{
+    $('auto-enabled').checked=true
+    error('Suppression non confirmée. Vérifiez votre trousseau et réessayez.')
+  }finally{working(false)}
 }
 setupLogin()
 $('connect').disabled=false
@@ -516,10 +675,14 @@ function showLogin(keepDraft=false){
   $('refresh').hidden=$('drive').hidden=true
   $('access').hidden=false
   $('back').hidden=!current
+  localView(false)
 }
 function activate(session,folderId){
   clearDrive()
   current=session
+  localView(false)
+  $('auto-setting').hidden=!localSessions.get(session)?.auto
+  $('auto-enabled').checked=!$('auto-setting').hidden
   updateLinks()
   showQueue(session)
   $('refresh').hidden=$('drive').hidden=false
@@ -561,10 +724,25 @@ function lock(all=false,keepDraft=false){
   else showLogin(keepDraft)
 }
 window.addEventListener('pagehide',()=>lock(true,true))
-function explicitLock(all){
-  const forget=rememberedId && (all || current?.id===rememberedId)
+async function explicitLock(all){
+  const profile=localSessions.get(current)
+  let failed=false
+  if(keyring){
+    $('drive').hidden=true
+    working(true)
+    try{
+      const rows=await listProfiles()
+      for(const row of rows){
+        if(row.auto && (all || row.id===profile?.id || row===rows[0])){
+          try{await setAuto(row.id,true,true)}
+          catch{await keyring('deletePassword',passwordRef(row));failed=true}
+        }
+      }
+    }catch{failed=true}
+  }
   lock(all)
-  if(forget) void forgetLinux()
+  if(!current) await refreshLocal()
+  if(failed) error('Suspension non confirmée. Supprimez le secret dans le trousseau avant de relancer GUUU.')
 }
 $('lock-all').onclick=()=>explicitLock(true)
 $('lock').onclick=()=>explicitLock(false)
@@ -2328,6 +2506,7 @@ function closePasteLink(){
   $('paste-link-status').textContent=''
 }
 function dispatchLink(fragment,incoming){
+  localView(false)
   if(fragment.startsWith('#link=')){
     if(!incoming) desktopAction('guest',fragment)
     void openGuest(fragment,'',incoming)
@@ -2385,7 +2564,7 @@ window.addEventListener('hashchange',()=>{
 if(initialLink){
   dispatchLink(initialLink)
   initialLink=''
-}
+}else if(!location.hash && !location.search) void refreshLocal(true)
 
 // Ce choix local ne fait partie ni des profils ni des préférences synchronisées.
 function closeOrigin(){
