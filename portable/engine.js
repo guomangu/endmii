@@ -1,4 +1,4 @@
-import {legacyId,identityV1,parseReference} from './vault-identity.js'
+import {legacyId,identityV1,identityV2,parseReference} from './vault-identity.js'
 import {inventory,unchanged,usable,readIndex,publishIndex} from './journal-index.js'
 import {matchesSearch} from './sort.js'
 import {sendPairing} from './pairing.js'
@@ -152,7 +152,31 @@ function connection(config,prefix,access) {
   return sha256(encode(['GUUU-connection-v1',config.url,config.region,prefix,access,config.accessKey]))
 }
 
-export async function open(config,password,{reference=config?.reference,create=false,recover=false,kit=false,skipIndex=false,signal,onFolder,onDiagnostics,onProgress=()=>{}}={}) {
+// Exact bytes reject duplicate keys, alternate encodings and unknown versions.
+function descriptor(prefix) {
+  const {version,id}=parseReference(prefix)
+  return version===2 ? JSON.stringify({version,id}) : null
+}
+function keyScope(prefix) {
+  const json=descriptor(prefix)
+  return json ? prefix+'account.key\n'+json : prefix
+}
+async function readDescriptor(store,prefix,allowMissing=false) {
+  const json=descriptor(prefix)
+  if(!json) return true
+  const expected=new TextEncoder().encode(json)
+  const raw=await store.get('vault.json',expected.length)
+  if(raw==null && allowMissing) return false
+  check(raw?.length===expected.length && expected.every((v,i)=>raw[i]===v),'Descripteur du coffre absent ou incohérent.')
+  return true
+}
+async function publishDescriptor(store,prefix) {
+  try { await store.put('vault.json',new TextEncoder().encode(descriptor(prefix))) }
+  catch(error) { if(error.code!=='exists') throw error }
+  await readDescriptor(store,prefix)
+}
+
+export async function open(config,password,{reference=config?.reference,create=false,version,onRecovery,onReference,repairDescriptor=false,recover=false,kit=false,skipIndex=false,signal,onFolder,onDiagnostics,onProgress=()=>{}}={}) {
   check(globalThis.crypto?.subtle,'WebCrypto indisponible. Utilisez une origine HTTPS.')
   check(typeof password === 'string' && password.length <= 4096 && !(create && recover),'Mode de connexion invalide.')
   const metrics=typeof onDiagnostics==='function' ? {pages:0,gets:0,bytes:0,peak:0} : null
@@ -162,8 +186,12 @@ export async function open(config,password,{reference=config?.reference,create=f
   check(reference===undefined || !create,'Une référence désigne un coffre existant.')
   const explicit=reference===undefined ? null : parseReference(reference)
   const normalized=normalize(explicit && !config?.username ? {...config,username:'Coffre'} : config)
-  const {id,prefix}=explicit ?? identityV1(await accountId(normalized))
-  const moved=explicit && await accountId(normalized)!==id
+  const format=version ?? explicit?.version ?? 1
+  check((format===1 || format===2) && (explicit ? explicit.version===format : create || format===1),'Version de coffre incompatible.')
+  check(!repairDescriptor || (!create && format===2 && !kit),'Réparation incompatible.')
+  check(format!==2 || (!kit && (!create || globalThis.guuuCreateV2!==false)),'Création v2 indisponible.')
+  const {id,prefix}=explicit ?? (format===2 ? identityV2(randomId()) : identityV1(await accountId(normalized)))
+  const moved=format===2 || (explicit && await accountId(normalized)!==id)
   const coordinates=moved ? {...normalized,reference:prefix} : normalized
   const controller = new AbortController()
   const store = new S3(normalized,prefix,controller.signal)
@@ -174,20 +202,32 @@ export async function open(config,password,{reference=config?.reference,create=f
   try {
     onProgress('Vérification du stockage…')
     // Both IAM checks must succeed before decryption. Keep creation strictly sequential.
-    const [listed,existing] = await Promise.all([store.list(path),create ? null : store.get(path,184)])
+    const [listed,existing,complete] = await Promise.all([
+      store.list(create && format===2 ? '' : path),
+      create ? null : store.get(path,184),
+      create ? true : readDescriptor(store,prefix,true)
+    ])
     mark('accountMs')
     const exists = listed.includes(path)
     let key, recovery, envelope
     if (create) {
       check(!exists,'Ce compte existe déjà. Choisissez Se connecter.')
+      if(format===2){
+        check(listed.length===0,'Préfixe de coffre déjà utilisé.')
+        await onReference?.(prefix)
+      }
       if(kit) check(!(await store.list('journal/')).length,'Journal déjà présent. Activation refusée.')
       check(Array.from(password).length >= 12,'Choisissez au moins 12 caractères.')
       onProgress('Vérification de la création conditionnelle…')
-      await probe(store)
+      if(format===1) await probe(store)
       onProgress('Création des clés de chiffrement…')
       controller.signal.throwIfAborted()
-      const created = await createKeys(password,prefix)
+      const created = await createKeys(password,keyScope(prefix))
+      if(format===2 && onRecovery){
+        check(await onRecovery(created.recovery,prefix)===true,'Création annulée avant publication des clés.')
+      }
       controller.signal.throwIfAborted()
+      if(format===2) await probe(store)
       try { await store.put(path,created.envelope) }
       catch (error) {
         if (error.code === 'exists') throw new VaultError('Ce compte vient d’être créé ailleurs. Utilisez Se connecter avec son mot de passe.')
@@ -197,18 +237,23 @@ export async function open(config,password,{reference=config?.reference,create=f
       check(saved?.length === 184 && created.envelope.every((v,i)=>v===saved[i]),'Création non confirmée. Réessayez en mode connexion.')
       envelope = saved
       key = created.key
-      recovery = created.recovery
+      recovery = format===2 && onRecovery ? undefined : created.recovery
+      if(format===2) await publishDescriptor(store,prefix)
     } else {
       check(exists,'Compte introuvable. Vérifiez le bucket et l’identifiant.')
       envelope = existing
       check(envelope,'Enveloppe du compte absente.')
       onProgress('Déverrouillage du coffre sur cet appareil…')
       controller.signal.throwIfAborted()
-      try { key = await unlockKeys(envelope,password,prefix,recover) }
+      try { key = await unlockKeys(envelope,password,keyScope(prefix),recover) }
       catch { throw new VaultError(recover
           ? 'Clé de récupération incorrecte ou enveloppe du compte altérée.'
           : 'Mot de passe incorrect ou enveloppe du compte altérée.') }
       controller.signal.throwIfAborted()
+    }
+    if(!complete){
+      if(!repairDescriptor) throw Object.assign(new VaultError('Création v2 incomplète. Confirmez la publication du descripteur manquant.'),{code:'missing_descriptor'})
+      await publishDescriptor(store,prefix)
     }
     const session = new Session(sessionToken, id, coordinates, prefix, key, recovery, store, controller, envelope.slice(), 'owner', coordinates, await connection(normalized,prefix,'owner'))
     onProgress('Inventaire du journal chiffré…')
@@ -241,7 +286,7 @@ function invitedStore(store,access) {
   return {
     list:path=>store.list(path),
     get(path,max) {
-      check(access==='reader' || path==='account.key' || /^journal\/[a-f0-9]{64}$/.test(path),forbidden)
+      check(access==='reader' || path==='account.key' || path==='vault.json' || /^journal\/[a-f0-9]{64}$/.test(path),forbidden)
       return store.get(path,max)
     },
     put(path,bytes) {
@@ -264,11 +309,11 @@ export async function openInvited(config,phrase,descriptor,access) {
   const controller=new AbortController()
   const store=invitedStore(new S3(normalized,prefix,controller.signal),access)
   try {
-    const original=await store.get('account.key',184)
+    const [original]=await Promise.all([store.get('account.key',184),readDescriptor(store,prefix)])
     check(original?.length===184 && await sha256(original)===fingerprint,
       'Compte modifié ou invitation périmée.')
     const {unlockInvitationKeys}=await import('./crypto.js')
-    const key=await unlockInvitationKeys(wrapped,phrase,prefix)
+    const key=await unlockInvitationKeys(wrapped,phrase,keyScope(prefix))
     const session=new Session(sessionToken,id,coordinates,prefix,key,undefined,store,controller,original,access,undefined,await connection(normalized,prefix,access))
     await session.initializeJournal()
     return session
@@ -328,6 +373,7 @@ class Session {
   #connectionId
   get connectionId() { return this.#connectionId }
   get reference() { return this.#prefix }
+  get version() { return parseReference(this.#prefix).version }
   get id() { return this.#id }
   async localFingerprint(){ return sha256(this.#envelope) }
   get coordinates() { return this.#coordinates }
@@ -667,7 +713,7 @@ class Session {
   }
   async #checkEnvelope() {
     this.#active()
-    const bytes=await this.#store.get('account.key',184)
+    const [bytes]=await Promise.all([this.#store.get('account.key',184),readDescriptor(this.#store,this.#prefix)])
     this.#active()
     check(bytes?.length===184 && bytes.every((v,i)=>v===this.#envelope[i]),
       'Enveloppe du compte absente ou modifiée.')
@@ -780,7 +826,7 @@ class Session {
         await session.#checkEnvelope()
         const fingerprint=await sha256(session.#envelope)
         session.#owner()
-        const envelope=await invitationEnvelope(session.#envelope,password,session.#prefix,phrase)
+        const envelope=await invitationEnvelope(session.#envelope,password,keyScope(session.#prefix),phrase)
         session.#owner()
         const {username,reference}=session.#coordinates
         return {username,envelope,fingerprint,...(reference ? {reference} : {})}
@@ -793,7 +839,7 @@ class Session {
         const payload={role,url,region,space:role==='depositor'?null:owner,inbox:null}
         if (role!=='reader') {
           inboxPassword=randomId()
-          inboxSession=await open({...this.#config,reference:undefined,username:'inbox-'+randomId()},inboxPassword,{create:true})
+          inboxSession=await open({...this.#config,reference:undefined,username:'inbox-'+randomId()},inboxPassword,{create:true,version:this.version})
           this.#owner()
           payload.inbox=await wrap(inboxSession,inboxPassword)
           this.#owner()
@@ -1251,7 +1297,7 @@ class Session {
       'Choisissez un mot de passe de sauvegarde de 12 caractères minimum.')
     const envelope=this.#envelope
     try {
-      await unlockKeys(envelope,password,this.#prefix)
+      await unlockKeys(envelope,password,keyScope(this.#prefix))
     } catch (error) {
       this.#active()
       if (error instanceof DOMException && error.name==='OperationError') return
@@ -1561,7 +1607,7 @@ class Session {
   }
   async shareLink(ids,options={}) {
     this.#owner()
-    return createLink(this.#config,this.id,this.entries,ids,id=>this.#events.get(id).secret,
+    return createLink(this.#config,this.version===2?this.reference:this.id,this.entries,ids,id=>this.#events.get(id).secret,
       {...options,ownerKey:this.#key,signal:options.signal ? AbortSignal.any([this.signal,options.signal]) : this.signal})
   }
   async updateLink(link,options={}){
@@ -1574,7 +1620,7 @@ class Session {
       this.#owner()
       check(revision===this.#treeRevision,'Le contenu du Drive a changé. Vérifiez à nouveau la sélection.')
     }
-    return updateLink(this.#config,this.id,this.entries,item,id=>this.#events.get(id).secret,
+    return updateLink(this.#config,this.version===2?this.reference:this.id,this.entries,item,id=>this.#events.get(id).secret,
       {...options,ownerKey:this.#key,unchanged,refresh:()=>this.refresh(),
         signal:options.signal ? AbortSignal.any([this.signal,options.signal]) : this.signal})
   }

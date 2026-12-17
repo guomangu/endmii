@@ -4,6 +4,7 @@ function requireValid(value) {
   if(!value) throw new Error('Vérifiez le nom du bucket, le rôle et les identifiants des espaces.')
 }
 function prefix(id) {
+  if(typeof id==='string' && /^guuu\/v2\/[a-f0-9]{64}\/$/.test(id)) return id
   requireValid(typeof id==='string' && /^[a-f0-9]{64}$/.test(id))
   return 'guuu-portable-v1/'+id+'/'
 }
@@ -23,7 +24,7 @@ export function memberPolicy(bucket,role,spaceId,inboxId) {
     {Sid:'ListMemberPrefixes',Effect:'Allow',Action:'s3:ListBucket',Resource:arn,
       Condition:{StringLike:{'s3:prefix':roots.flatMap(root=>[root+'account.key',root+'journal/*'])}}},
     {Sid:'ReadMemberObjects',Effect:'Allow',Action:'s3:GetObject',
-      Resource:roots.flatMap(root=>paths.map(path=>arn+'/'+root+path))}
+      Resource:roots.flatMap(root=>(root.startsWith('guuu/v2/') ? [...paths,'vault.json'] : paths).map(path=>arn+'/'+root+path))}
   ]
   if(role!=='reader'){
     const inbox=prefix(inboxId)
