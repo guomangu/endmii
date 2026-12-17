@@ -47,6 +47,10 @@ for manifest in Cargo.toml desktop/Cargo.toml; do
     cargo test --manifest-path "$manifest" --locked -j2
 done
 
+if [[ $(uname -s) == Linux ]] && command -v dbus-run-session >/dev/null; then
+    dbus-run-session -- env GUUU_ISOLATED_MPRIS=1 cargo test --manifest-path desktop/Cargo.toml --locked -j2 mpris::tests::isolated_bus -- --ignored --exact
+fi
+
 (
     cd ui
     ./node_modules/.bin/vite preview --host 127.0.0.1 --port 1420 --strictPort &

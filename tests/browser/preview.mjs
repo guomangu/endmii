@@ -1,3 +1,4 @@
+import { checkCast } from './cast.mjs';
 import { checkStatic } from './static.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -71,6 +72,8 @@ try {
     await state('cancelled');
     assert.ok(await desktop.locator('#background-form input').evaluateAll(fields =>
       fields.length === 6 && fields.every(field => !field.value)));
+    await desktop.click('#background-close');
+    await checkCast(desktop, width);
     assert.deepEqual(http, []);
     await desktop.close();
   }
@@ -163,6 +166,7 @@ try {
         assert.equal(await choices.inputValue(), '');
         assert.equal(await choices.locator('option:not([value=""])').count(), 0);
       }
+      assert.equal(await cast.locator('#cast-duration option[value="720"]').count(), 0);
       for (const duration of [30, 180]) {
         assert.equal(await cast.locator(`#cast-duration option[value="${duration}"]`).count(), 1);
       }

@@ -10,6 +10,7 @@ Les [commandes de validation](README.md) distinguent trois niveaux. **Isolé** s
 | Bureau · activer le compagnon, retirer le lien | Isolé | Activation et retrait après arrêt demandé par le compagnon. Bouton Arrêter du bureau en revue uniquement |
 | Compagnon · actualiser, rechercher, catégories, tri, ajouter et réinitialiser les critères | Isolé | Interactions sur bibliothèque vide, aucune assertion sur le classement de vrais fichiers |
 | Compagnon · thèmes et Quitter | Isolé | Vue mobile, thème clair et sombre, réponse 204 et bibliothèque masquée |
+| Diffusion locale · 30 min, 3 h, 12 h | Tauri simulé | Consentement, commandes rapides, pause système et expiration simulées à 320 et 1440 pixels. |
 | Vue · Réglages, clair, sombre, fermer, Échap | Aperçu et isolé | Persistance en aperçu et réponses Rust du web complet, absence de débordement horizontal de la page |
 | Vue · Mon Drive, Récents, S3, catégories, Partage, retours, Racine S3 | Aperçu | États vides et navigation. Ouverture d’une ligne, fil des sous-dossiers et navigation entre copies distantes en revue |
 | Vue · tri par nom, recherche, type, effacer, ajouter, retirer et réinitialiser les critères | Aperçu | Bascule du tri, puces cumulées, liste vide. Le tri d’un corpus réel reste à vérifier |
