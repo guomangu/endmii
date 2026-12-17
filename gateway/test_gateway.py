@@ -449,6 +449,58 @@ class LinkAPI(GatewayCase):
             self.assertNotIn(value.encode(), contents)
         return tuple({"id": pair["id"], "key": pair[role]} for role in ("sender", "receiver"))
 
+    def test_pair_custom_domain_and_return_to_default(self):
+        host = "links.example.org"
+        custom = "https://" + host
+        web = "https://client.example.org"
+        android = "https://appassets.androidplatform.net"
+        desktop = "http://127.0.0.1:49152"
+        with patch.dict(os.environ, GUUU_PUBLIC_ORIGIN=custom, GUUU_ALLOWED_ORIGINS=web):
+            self.start_server()
+
+        def post(path, body, origin):
+            code, result, headers = self.call(path, body, origin, Host=host)
+            self.assertEqual(headers.get("Access-Control-Allow-Origin"), origin)
+            self.assertEqual(headers.get("Vary"), "Origin")
+            self.assertNotIn("Access-Control-Allow-Credentials", headers)
+            self.assertEqual(code, 200)
+            return result
+
+        for origin in [custom, web, desktop, android]:
+            for path in [PAIR, POLL, ANSWER, ACCEPT, DELIVER, CANCEL]:
+                code, _, headers = self.call(path, origin=origin, method="OPTIONS", Host=host, **{
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "content-type"})
+                self.assertEqual(code, 204)
+                self.assertEqual(headers["Access-Control-Allow-Origin"], origin)
+                self.assertEqual(headers["Access-Control-Allow-Methods"], "POST")
+
+        for origin in ["https://guuu.fr", "https://client.example.org.evil.org", "null"]:
+            code, _, headers = self.call(PAIR, {"offer": "YWJj"}, origin, Host=host)
+            self.assertEqual(code, 403)
+            self.assertNotIn("Access-Control-Allow-Origin", headers)
+        self.assertEqual(self.call(PAIR, {"offer": "YWJj"}, custom)[0], 403)
+        self.assertEqual(self.call("/s/", method="GET", Host=host)[2]["Location"], "/portable/")
+        policy = self.call("/portable/", method="HEAD", Host=host)[2]["Content-Security-Policy"]
+        self.assertIn("connect-src 'self' https:;", policy)
+
+        for source, target in [(web, custom), (desktop, android), (android, desktop)]:
+            pair = post(PAIR, {"offer": "YWJj"}, source)
+            sender = {"id": pair["id"], "key": pair["sender"]}
+            receiver = {"id": pair["id"], "key": pair["receiver"]}
+            self.assertEqual(post(POLL, receiver, target), {"offer": "YWJj"})
+            post(ANSWER, {**receiver, "box": "ZGVm"}, target)
+            post(ACCEPT, {**receiver, "box": "Z2hp"}, target)
+            self.assertEqual(post(POLL, sender, source), {"answer": "ZGVm", "accept": "Z2hp"})
+            post(DELIVER, {**sender, "box": "MTIz"}, source)
+            self.assertEqual(post(POLL, receiver, target), {"box": "MTIz"})
+            self.assertEqual(self.call(POLL, receiver, target, Host=host)[0], 404)
+
+        self.start_server()
+        self.assertEqual(self.call(PAIR, {"offer": "YWJj"}, custom)[0], 403)
+        self.assertEqual(self.call(PAIR, {"offer": "YWJj"}, custom, Host=host)[0], 403)
+        self.pairing()
+
     def test_pair_roles_and_replay(self):
         sender, receiver = self.pairing()
         a, b = {**sender, "box": "ZGVm"}, {**receiver, "box": "Z2hp"}
