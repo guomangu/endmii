@@ -69,3 +69,7 @@ node tests/browser/windows.mjs "$PWD/windows/target/debug/guuu-windows"
 ```
 
 windows.mjs vérifie le passage au client local en trois largeurs sans sortie réseau.
+
+## Ouverture à froid via HTTPS
+
+Lancer `node tests/browser/cold-https.mjs` après installation de Playwright et Chromium, avec OpenSSL disponible. Deux serveurs temporaires sur la boucle locale séparent le client et le stockage simulé. Le test ajoute 100 ms à chaque OPTIONS et GET en HTTP/1.1. Le navigateur limite lui-même le nombre de connexions. Les 500 fiches de films de 4 Go et les 20 dossiers sont chiffrés avant le chronométrage. La mesure commence à la connexion et s’arrête au premier affichage des dossiers. La rubrique Vidéos doit ensuite contenir les 500 fichiers. Aucune vidéo réelle et aucun accès S3 externe. Le serveur ne vérifie pas les signatures.

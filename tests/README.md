@@ -1,5 +1,6 @@
 # Tests d’intégration
 
+Le [test HTTPS à froid](browser/README.md#ouverture-à-froid-via-https) mesure aussi le coût des requêtes CORS.
 Le [test WebKitGTK](native/README.md#vidéo-du-drive-sous-webkitgtk) vérifie le flux MKV dans le moteur du bureau Linux.
 `ci.sh` inclut les tests Node de sous-titres PGS, de tri, de prélecture et de sélection MP4. Avec le serveur de test et Chromium, `portable/tests/mp4-browser.mjs` vérifie le changement de fréquence réelle en mémoire et par plages. Le test `portable/tests/remux-browser.mjs` génère un MKV avec espace réservé de 2 Gio et un AVI, puis mesure la fréquence des pistes après déplacement. Voir [les parcours du client](../portable/tests/README.md) et [l’installation Web](../DEVELOPPEMENT.md#installation-et-débit).
 
