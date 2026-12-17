@@ -58,8 +58,22 @@ public final class MainActivity extends Activity {
     }
 
     boolean visible;
-    @Override protected void onStart() { super.onStart(); visible=true; }
-    @Override protected void onStop() { visible=false; super.onStop(); }
+    private boolean videoPlaying;
+    void keepVideoAwake(boolean playing) {
+        videoPlaying=playing;
+        // The stage contains both the inline WebView and its fullscreen custom view.
+        stage.setKeepScreenOn(visible && videoPlaying);
+    }
+    @Override protected void onStart() {
+        super.onStart();
+        visible=true;
+        keepVideoAwake(videoPlaying);
+    }
+    @Override protected void onStop() {
+        visible=false;
+        stage.setKeepScreenOn(false);
+        super.onStop();
+    }
 
     private boolean dark;
     private Portable portable;

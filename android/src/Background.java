@@ -40,9 +40,12 @@ final class Background {
                 if (raw == null || raw.length()>128) return;
                 try {
                     JSONObject state = new JSONObject(raw);
-                    if (state.length()!=2 || !(state.opt("transfer") instanceof Boolean)) return;
+                    if (!(state.opt("transfer") instanceof Boolean)) return;
+                    if (state.has("video") ? state.length()!=3 || !(state.opt("video") instanceof Boolean)
+                                           : state.length()!=2) return;
                     String mode = state.getString("media");
                     if (!mode.matches("off|paused|playing")) return;
+                    owner.keepVideoAwake("playing".equals(mode) && state.optBoolean("video"));
                     update(mode,state.getBoolean("transfer"));
                 } catch (org.json.JSONException ignored) {}
             }
@@ -88,6 +91,7 @@ final class Background {
     }
 
     void expireMedia() {
+        owner.keepVideoAwake(false);
         boolean wasPlaying=playing;
         blockedMedia=wasPlaying;
         stopMedia();
@@ -124,6 +128,7 @@ final class Background {
     }
     void command(String action) {
         if ("stop".equals(action)) {
+            owner.keepVideoAwake(false);
             blockedMedia=media;
             blockedTransfer=transfer;
             if (media) stopMedia();
@@ -141,6 +146,7 @@ final class Background {
         }
     }
     void close() {
+        owner.keepVideoAwake(false);
         if (current()==this) current.clear();
         if (port!=null) {
             try { port.postMessage(new WebMessage("detached")); }
