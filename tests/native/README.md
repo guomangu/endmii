@@ -1,4 +1,4 @@
-# Import mixte sur Linux
+# Fenêtre Drive et import mixte sur Linux
 
 ## Qualification locale isolée
 
@@ -14,6 +14,12 @@ Utiliser un utilisateur ordinaire avec un tmpfs accessible en écriture sous `/d
 `isolated.sh`, partagé avec le [test Chromium](../browser/README.md), crée un profil privé, un affichage Xvfb et un bus de session sans activation extérieure. La configuration S3 ne se transmet pas. Ce parcours local ne lance ni Node ni navigateur externe. Le profil est supprimé à la fin.
 
 `qualify.py` pilote le sélecteur GTK au clavier via xdotool et vérifie le bilan, les six fichiers et quatre dossiers dont un vide. `readers.py` contrôle les fiches FFprobe automatiques, les codecs VP8 et PCM, la durée et le saut à deux secondes du WebM et du WAV, les dimensions vidéo et PNG, les deux pages PDF et les textes homonymes dont le balisage reste visible. Une seconde session WebDriver répète les contrôles après déplacement du corpus source. Le test ne mesure ni la sortie sonore ni la lecture continue. En cas d’échec, relever la phase et la ligne indiquées.
+
+## Fenêtre Mon Drive
+
+Depuis la racine, lancer `bash tests/native/isolated.sh drive target/desktop/debug/guuu-desktop`. Le profil jetable reste verrouillé. `drive_window.py` pilote « Se connecter à S3 » via WebDriver et identifie la fenêtre GTK distincte par titre et processus sous Xvfb. Le contrôle utilise `/proc` pour identifier uniquement le nouveau port de boucle locale appartenant à ce processus. Il vérifie le formulaire et le script, le refus des routes racine et API, la réutilisation de la fenêtre, puis sa fermeture par Ctrl+W et la disparition du serveur. Deux cycles vérifient la réouverture.
+
+Si WebDriver expose le second contexte, le test inspecte les objets IPC depuis la fenêtre. Un contexte privé invisible au pilote est signalé comme non observable. Le refus HTTP seul ne démontre pas l’absence d’IPC JavaScript. Aucun identifiant ni fournisseur S3 requis.
 
 ## Corpus et contrôle S3 manuel distinct
 
