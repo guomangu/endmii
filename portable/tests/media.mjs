@@ -133,24 +133,23 @@ async function checkViewer(page,dir) {
         await page.keyboard.press(key)
         assert.ok(Math.abs(await player.evaluate(el=>el.currentTime)-start-delta)<0.2)
       }
-      await click('+10 s')
-      assert.ok(Math.abs(await player.evaluate(el=>el.currentTime)-start-10)<0.2)
-      await click('−10 s')
-      assert.ok(Math.abs(await player.evaluate(el=>el.currentTime)-start)<0.2)
+      assert.equal(await dialog.getByRole('button',{name:/10 s/}).count(),0)
       await dialog.getByLabel('Vitesse').selectOption('1.5')
       assert.equal(await player.evaluate(el=>el.playbackRate),1.5)
       if(name==='film.webm' && await player.evaluate(el=>document.fullscreenEnabled && !!el.requestFullscreen)){
         await click('Plein écran')
-        await page.waitForFunction(()=>document.fullscreenElement?.tagName==='VIDEO')
+        await page.waitForFunction(()=>document.fullscreenElement?.classList.contains('viewer-stage'))
         await page.evaluate(()=>document.exitFullscreen())
       }
       if(name==='son.wav'){
+        await dialog.locator('#queue-filter').selectOption('Musique')
         await dialog.locator('.queue button:enabled').click()
+        assert.ok(await dialog.locator('#viewer-next').isDisabled())
         assert.equal(await dialog.locator('h2').textContent(),'suite.wav')
       }
       await click('Réduire le lecteur')
       if(name==='son.wav'){
-        await page.evaluate(()=>window.command('nexttrack'))
+        await page.evaluate(()=>window.command('previoustrack'))
         await page.locator('dialog.mini audio').waitFor()
         assert.equal(await dialog.locator('h2').textContent(),'son.wav')
       }
@@ -179,6 +178,37 @@ async function checkViewer(page,dir) {
       assert.equal(await dialog.locator('h2').textContent(),name)
       await click('Fermer')
     }
+    await open('film.webm')
+    await dialog.locator('.media-info').waitFor()
+    await dialog.locator('#queue-toggle').click()
+    assert.ok(await dialog.locator('#queue-filter').isHidden())
+    await dialog.locator('#queue-toggle').click()
+    await dialog.locator('#queue-filter').selectOption('Images')
+    assert.ok(await dialog.locator('#viewer-prev').isDisabled())
+    await dialog.locator('#viewer-next').click()
+    assert.equal(await dialog.locator('h2').textContent(),'photo.png')
+    await dialog.locator('#queue-filter').selectOption('Documents')
+    await dialog.locator('#viewer-next').click()
+    assert.equal(await dialog.locator('h2').textContent(),'notes.txt')
+    await dialog.locator('#queue-filter').selectOption('Musique')
+    await dialog.locator('#viewer-next').click()
+    assert.equal(await dialog.locator('h2').textContent(),'son.wav')
+    await fits()
+    await click('Fermer')
+    await open('son.wav')
+    await dialog.locator('.media-info').waitFor()
+    await dialog.locator('#queue-filter').selectOption('Musique')
+    const finish=()=>dialog.locator('audio').evaluate(async el=>{
+      el.currentTime=el.duration-0.2
+      await el.play()
+    })
+    await finish()
+    await dialog.locator('h2').filter({hasText:'suite.wav'}).waitFor()
+    await dialog.locator('.media-info').waitFor()
+    await finish()
+    await page.waitForFunction(()=>document.querySelector('.guuu-viewer audio')?.ended)
+    assert.equal(await dialog.locator('h2').textContent(),'suite.wav')
+    await click('Fermer')
     console.log('Lecteur multimédia et documents OK',width)
   }
 }
