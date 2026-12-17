@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-17T23:42:08+01:00_
+_Dernière mise à jour : 2026-12-17T23:48:41+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -12,10 +12,8 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Après retour du téléphone Android, reprendre avec Windows x64 et Edge. Poste actuel Linux uniquement.
 - [-] **71 · Lecture MKV et AVI, ouverture du Drive et qualification multiplateforme** (`BLOCKED` — 2026-12-17T18:04:05+01:00)
   - Les nouveaux décodeurs sont en place. Qualification du film réel et de Debian, Windows, Android en attente de matériel et de médias représentatifs. Reprendre en cas de retour de test.
-- [ ] **78 · A/B — Identité et réouverture protégée** (`IN_PROGRESS` — 2026-12-17T23:42:08+01:00)
-  - Séparer identité et emplacement, protéger la reprise avec consentements distincts.
-- [ ] **79 · C — Coffres v1 déplacés** (`PENDING` — 2026-12-17T23:42:08+01:00)
-  - Ouvrir par référence sans réécriture, tester les droits.
+- [ ] **79 · C — Coffres v1 déplacés** (`IN_PROGRESS` — 2026-12-17T23:48:41+01:00)
+  - Référence stricte, découverte paginée, lecture déplacée et isolation.
 - [ ] **80 · D — Identité v2** (`PENDING` — 2026-12-17T23:42:08+01:00)
   - Valider le lecteur puis la création conditionnelle désactivable.
 - [ ] **81 · E — Copie vérifiée et secours** (`PENDING` — 2026-12-17T23:42:08+01:00)
