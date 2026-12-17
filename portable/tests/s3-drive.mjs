@@ -37,7 +37,7 @@ const browser = await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFO
 const filename = 'Rapport annuel.txt'
 const buffer = Buffer.from('Une note confidentielle de démonstration')
 try {
-  for (const width of [1366, 360]) {
+  for (const width of [1366, 320]) {
     const page = await browser.newPage({viewport:{width,height:768},serviceWorkers:'block'})
     page.on('pageerror', error => unexpected.push(error.message))
     await page.route('**/*', storage)
@@ -67,6 +67,7 @@ try {
       assert.equal(download.suggestedFilename(),filename)
       assert.deepEqual(await readFile(await download.path()),buffer)
     }
+    await checkClipboard(page,row,create)
     await page.context().close()
   }
   assert.deepEqual(unexpected,[])
@@ -74,3 +75,61 @@ try {
   for (const object of objects.values()) assert.ok(!object.includes(buffer) && !object.includes(filename))
   console.log('S3 simulé · création et import sur ordinateur, réouverture et téléchargement sur mobile')
 } finally { await browser.close() }
+
+async function checkClipboard(page,row,desktop) {
+  const folder=page.locator('.entry .open').filter({hasText:'Archives'})
+  const result=page.locator('#clipboard-result')
+  const clipboard=page.locator('#clipboard')
+  const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  if(desktop){
+    if(!await page.isVisible('#mkdir')) await page.click('#import-toggle')
+    await page.click('#mkdir')
+    await page.fill('#folder-name','Archives')
+    await page.click('#new-folder .primary')
+    await folder.waitFor()
+    await page.click('#select-files')
+    await row.locator('.select-entry').check()
+    await page.focus('#search')
+    await page.keyboard.press('Control+c')
+    assert.ok(await clipboard.isHidden())
+    await page.focus('#copy-selection')
+    await page.keyboard.press('Control+c')
+    await clipboard.waitFor()
+    await folder.click()
+    assert.match(await page.textContent('#clipboard-status'),/Archives/)
+    await page.keyboard.press('Control+v')
+    await result.filter({hasText:'Copie terminée'}).waitFor()
+    await row.waitFor()
+    await fits()
+    await page.click('#select-files')
+    await row.locator('.select-entry').check()
+    await page.focus('#cut-selection')
+    await page.keyboard.press('Control+x')
+    await clipboard.waitFor()
+    await page.click('#cancel-paste')
+    assert.ok(await clipboard.isHidden())
+  }else{
+    await folder.click()
+    await row.locator('.more').click()
+    await row.locator('.copy-entry').click()
+    await fits()
+    await page.click('#cancel-paste')
+    await row.locator('.more').click()
+    await row.locator('.cut-entry').click()
+    await page.click('#crumbs button')
+    await fits()
+    await page.click('#paste-here')
+    await result.filter({hasText:'Déplacement terminé'}).waitFor()
+    await page.locator('.entry .open').filter({hasText:'Rapport annuel (2).txt'}).waitFor()
+    await row.waitFor()
+    await page.click('#select-files')
+    await page.check('#select-all')
+    await page.click('#copy-selection')
+    assert.match(await page.textContent('#clipboard-status'),/^3 éléments/)
+    await fits()
+    assert.ok(await page.evaluate(()=>![localStorage,sessionStorage].some(s=>JSON.stringify(s).includes('Rapport annuel'))))
+    await page.evaluate(()=>document.getElementById('lock-all').click())
+    await page.locator('#access').waitFor()
+    assert.equal(await page.textContent('#clipboard-status'),'')
+  }
+}

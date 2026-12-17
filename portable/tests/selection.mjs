@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {expandQueue,filterQueue} from '../play-queue.js'
+import {ClipboardError,planPaste,projectMoves} from '../clipboard.js'
 import {exportZip} from '../zip-export.js'
 
 const data=[
@@ -62,4 +63,36 @@ test('Refus avant lecture des archives trop grandes et noms incompatibles',async
     ['invalid',[{...item,name:'../notes'}]],
     ['exists',[item,{...item,id:'2',name:'NOTE.TXT'}]]
   ]) await assert.rejects(exportZip({view:()=>({entries})},entries),{code})
+})
+
+test('Collage : racines imbriquées, collisions normalisées, cycles et profondeur',()=>{
+  const copied=planPaste(data,'copy',['song','root','nested','root'],'')
+  assert.deepEqual(copied.map(p=>p.entry.id),['root','nested','song','other','photo'])
+  assert.equal(copied[0].name,'Été (2)')
+  assert.deepEqual(planPaste(data,'move',['root','song'],''),[])
+  const collision={id:'copy',name:'NOTE.TXT',parent:'root'}
+  assert.equal(planPaste([...data,collision],'copy',['text'],'root')[0].name,'note (2).txt')
+  for(const mode of ['copy','move']){
+    for(const [ids,destination] of [[['root'],'nested'],[['unknown'],''],[['text'],'absent'],[['text'],'photo']])
+      assert.throws(()=>planPaste(data,mode,ids,destination),ClipboardError)
+    const deep=Array.from({length:64},(_,i)=>({id:String(i),parent:i?String(i-1):'',folder:true,name:'d'}))
+    assert.throws(()=>planPaste([...data,...deep],mode,['text'],'63'),ClipboardError)
+  }
+})
+
+test('Déplacements concurrents : dernier choix valide, parent avant enfants, aucun cycle',()=>{
+  const entries=[...data,{id:'dest',name:'Cible',folder:true,parent:''}]
+  const result=projectMoves(entries,[
+    {id:'root',parent:'dest',name:'Été'},
+    {id:'dest',parent:'nested',name:'Cible'},
+    {id:'text',parent:'root',name:'note.txt'},
+    {id:'text',parent:'nested',name:'air.mp3'},
+    {id:'text',parent:'gone',name:'invalide'}
+  ])
+  const find=id=>result.find(e=>e.id===id)
+  assert.equal(find('text').name,'air (2).mp3')
+  assert.equal(find('text').parent,'nested')
+  assert.equal(find('dest').parent,'')
+  assert.equal(find('root').parent,'dest')
+  for(const entry of result) if(entry.parent) assert.ok(result.indexOf(find(entry.parent))<result.indexOf(entry))
 })
