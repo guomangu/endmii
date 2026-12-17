@@ -1,5 +1,6 @@
 import {chromium} from 'playwright'
 import https from 'node:https'
+import http2 from 'node:http2'
 import fs from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {tmpdir} from 'node:os'
@@ -35,7 +36,8 @@ await new Promise(r=>site.listen(0,'127.0.0.1',r))
 const origin='http://127.0.0.1:'+site.address().port
 const base=origin+'/portable/'
 let data,get=0,pre=0,missing=0,peak=0,active=0
-const server=https.createServer({key,cert},(req,res)=>{
+const listen=process.argv.includes("--http2")?http2.createSecureServer:https.createServer
+const server=listen({key,cert},(req,res)=>{
   const url=new URL(req.url,'https://'+host)
   const filter=url.searchParams.get('prefix')
   res.setHeader('Access-Control-Allow-Origin',origin)
@@ -103,7 +105,7 @@ try{
   await page.click('#connect')
   await page.waitForFunction(()=>document.querySelector('#entries .open')||document.querySelector('#error').textContent,null,{timeout:65000})
   const elapsed=Date.now()-start
-  console.log({elapsed,pre,get,missing,peak,err:await page.textContent('#error')})
+  console.log({protocol:process.argv.includes("--http2")?"h2":"http1",elapsed,pre,get,missing,peak,err:await page.textContent('#error')})
   assert.equal(await page.locator('#entries .open').count(),20)
   await page.locator('#sections button').filter({hasText:'Vidéos'}).click()
   console.log(await page.textContent('#count'))
