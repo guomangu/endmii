@@ -17,6 +17,10 @@ Depuis la racine du projet, lancer `cargo test --locked --test corpus`.
 
 Après `(cd ui && npm run build)`, exécuter `node --test tests/background.mjs` depuis la racine avec 300 Mio libres. Le test démarre `target/transfer/runner.cjs` avec `mock-transfer.cjs` préchargé, sans réseau. Il crée un coffre factice, teste pause, annulation et reprise depuis un second processus, puis contrôle la confidentialité de l’état, le refus des liens et la protection des destinations existantes. Un second scénario interrompt une écriture à 174 616 576 octets, vérifie le refus d’un suffixe altéré et compare le fichier repris bloc par bloc. Les dossiers jetables sont créés sous `target/` puis supprimés.
 
+## Réouverture et portabilité
+
+`tests/ci.sh` contrôle la syntaxe et les tests unitaires du pont Linux (`desktop/src/keyring.test.mjs`) puis exécute les [tests portables](../portable/tests/README.md) Node et Chromium. Le serveur local éphémère ne sert que le client portable. Les essais utilisent des doubles S3 et un trousseau simulé, y compris pour les refus, la reprise après troncature et la restauration. Les contrôles système natifs et les essais sur fournisseur réel restent distincts.
+
 ## Validation Linux
 
 Depuis la racine, `bash tests/ci.sh` utilise par défaut les caches locaux Cargo et npm, Chromium déjà installé pour Playwright et la base locale RustSec. Le script réinstalle les dépendances npm verrouillées, construit Vue, vérifie le formatage, compile, lance Clippy et les tests Rust des deux projets, puis contrôle l’aperçu sur le port local 1420 et audite les deux verrous Rust. Laisser ce port libre. Sous Linux, si `dbus-run-session` est installé, le script ajoute le test MPRIS normalement ignoré sur un bus privé. Il ne faut jamais le lancer sur le bus de session de l’utilisateur. Pour le reproduire isolément, exécuter `dbus-run-session -- env GUUU_ISOLATED_MPRIS=1 cargo test --manifest-path desktop/Cargo.toml --locked -j2 mpris::tests::isolated_bus -- --ignored --exact`. Les autres tests ignorés restent exclus.

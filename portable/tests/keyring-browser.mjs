@@ -8,7 +8,7 @@ const inject=(await readFile(new URL('../../desktop/src/keyring.js',import.meta.
   .replace('__ROOT__',base).replace('__CAP__','test-capability')
 const fields={url:origin,region:'eu-west-4',username:'demo-owner',accessKey:'demo-access',
   secretKey:'demo-secret',password:'fictional-secret'}
-let profiles=[],secret,loads=0,blocked=false
+let profiles=[],secret,loads=0,blocked=false,denyRead=false,denyDelete=false
 function native({cap,op,data}){
   assert.equal(cap,'test-capability')
   if(op==='available') return true
@@ -23,6 +23,7 @@ function native({cap,op,data}){
   assert.equal(data.id,row.id)
   assert.equal(data.generation,row.generation)
   if(op==='deletePassword'){
+    if(denyDelete) return null
     secret=undefined
     return true
   }
@@ -37,11 +38,11 @@ function native({cap,op,data}){
   assert.equal(op,'loadPassword')
   assert.ok(!blocked && !row.suspended)
   loads++
-  return secret??null
+  return denyRead?null:secret??null
 }
 const browser=await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1']})
 let page
-async function start(url=base){
+async function start(url=base,auto=true){
   await page?.close()
   page=await browser.newPage({serviceWorkers:'block'})
   page.setDefaultTimeout(15000)
@@ -51,6 +52,7 @@ async function start(url=base){
     try{return native(message)}catch(error){unexpected.push(error.message);return null}
   })
   await page.addInitScript({content:`
+    globalThis.guuuAutoUnlock=${auto}
     window.webkit={messageHandlers:{guuuKeyring:{postMessage:async raw=>{
       const msg=JSON.parse(raw)
       window.guuuKeyringReturn(msg.id,await window.nativeTest(msg))
@@ -73,6 +75,7 @@ try{
   for(const [id,value] of Object.entries(fields)) await page.fill('#'+id,value)
   await page.click('#connect')
   await page.check('#ack')
+  const recovery=await page.inputValue('#recovery-key')
   assert.deepEqual(profiles,[])
   assert.equal(secret,undefined)
   await page.click('#continue')
@@ -82,6 +85,8 @@ try{
   await start(base+'?external=1')
   await page.waitForSelector('#remember-direct')
   assert.ok(!await page.evaluate(()=>!!window.guuuKeyringReturn))
+  await start(base,false)
+  await page.waitForSelector('#local-login')
   assert.equal(loads,0)
   await start()
   await page.waitForSelector('#drive')
@@ -100,6 +105,12 @@ try{
   await page.waitForSelector('#drive')
   assert.equal(loads,2)
   await page.click('#account-tools summary')
+  denyDelete=true
+  await page.uncheck('#auto-enabled')
+  await page.locator('#error').filter({hasText:'Suppression non confirmée'}).waitFor()
+  assert.equal(profiles[0].auto,false)
+  assert.equal(secret,fields.password)
+  denyDelete=false
   await page.uncheck('#auto-enabled')
   await page.waitForSelector('#auto-setting',{state:'hidden'})
   assert.equal(secret,undefined)
@@ -111,6 +122,26 @@ try{
   await page.click('#forget-local')
   await page.waitForSelector('#url')
   assert.deepEqual(profiles,[])
+  // A transient keyring failure leaves recovery available for the selected profile.
+  for(const [id,value] of Object.entries(fields)) await page.fill('#'+id,value)
+  await page.check('#remember-direct')
+  await page.check('#auto-direct')
+  await page.click('#connect')
+  await page.waitForSelector('#drive')
+  assert.equal(secret,fields.password)
+  denyRead=true
+  await start()
+  await page.locator('#error').filter({hasText:'Ouverture automatique indisponible'}).waitFor()
+  assert.equal(loads,3)
+  assert.equal(secret,fields.password)
+  denyRead=false
+  await page.click('#recover-local')
+  for(const [id,value] of Object.entries({...fields,password:recovery})) await page.fill('#'+id,value)
+  await page.click('#connect')
+  await page.waitForSelector('#drive')
+  assert.equal(secret,undefined)
+  assert.equal(profiles.length,1)
+  assert.equal(profiles[0].auto,false)
   assert.deepEqual(unexpected,[])
   console.log('Pont Linux simulé OK : consentement, URL exacte, reprise, suspension, retrait du secret et oubli')
 }finally{await browser.close()}
