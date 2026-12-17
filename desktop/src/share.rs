@@ -204,7 +204,7 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let mut drive = Drive {
             root: dir.path().to_owned(),
-            _lock: File::open(dir.path())?,
+            _lock: DirectoryLock::acquire(dir.path())?,
             device: Device::generate()?,
             entries: vec![],
             receipts: BTreeMap::new(),

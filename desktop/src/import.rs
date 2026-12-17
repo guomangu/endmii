@@ -208,7 +208,7 @@ mod tests {
         fs::create_dir(&root)?;
         let mut drive = Drive {
             root: root.clone(),
-            _lock: File::open(&root)?,
+            _lock: DirectoryLock::acquire(&root)?,
             device: Device::generate()?,
             entries: vec![],
             receipts: BTreeMap::new(),
@@ -270,7 +270,8 @@ mod tests {
         assert!(drive.copy_s3(&id, &random_id()?).is_err());
         let key = drive.device.encode();
         drop(drive);
-        let loaded = Drive::read_index(&root, File::open(&root)?, Device::decode(&key)?)?;
+        let loaded =
+            Drive::read_index(&root, DirectoryLock::acquire(&root)?, Device::decode(&key)?)?;
         assert_eq!(
             loaded.entries.last().unwrap().pending.as_ref(),
             Some(&target)
@@ -285,7 +286,7 @@ mod tests {
         fs::create_dir(&root)?;
         let mut drive = Drive {
             root: root.clone(),
-            _lock: File::open(&root)?,
+            _lock: DirectoryLock::acquire(&root)?,
             device: Device::generate()?,
             entries: vec![],
             receipts: BTreeMap::new(),
