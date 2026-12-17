@@ -84,7 +84,7 @@ function progress(message='') {
 function error(message='') { $('error').textContent = message }
 function working(value) {
   busy = value
-  for(const id of ['join-form','share-form','share-output','approve-controls','vault-form','audit-form','verify-form','restore-form','backup-form']) $(id).inert=value
+  for(const id of ['join-form','share-form','share-output','approve-controls','vault-form','index-form','audit-form','verify-form','restore-form','backup-form']) $(id).inert=value
   $('login').inert = $('simple-access').inert = $('back').inert = value
   document.querySelector('.workspace').inert = $('sections').inert = value
   $('account-profiles').inert=$('settings').inert=$('playlists').inert=value
@@ -211,6 +211,7 @@ async function signIn(config,password,options,interactive) {
   if(interactive && !options.create){
     connection=new AbortController()
     options.signal=connection.signal
+    if(!options.recover && $('skip-index').checked) options.skipIndex=true
     $('cancel-login').hidden=false
   }
   if(interactive) $('login-progress').scrollIntoView({block:'start'})
@@ -286,6 +287,8 @@ $('mode').onchange = ()=>{
   $('password').autocomplete=recover?'off':$('mode').value==='create'?'new-password':'current-password'
   $('password').minLength = recover?1:12
   $('password').value=''
+  $('skip-index-label').hidden=$('mode').value!=='login'
+  $('skip-index').checked=false
   $('creation').hidden = $('mode').value!=='create'
   $('remember-access').hidden = recover
   $('connect').textContent = ['Se connecter','Créer mon compte','Récupérer mon compte'][$('mode').selectedIndex]
@@ -477,6 +480,9 @@ function clearDrive(){
   pageOffset=0
   $('vault-controls').open=false
   resetVault()
+  $('index-controls').open=false
+  resetIndexConsent()
+  $('index-usage').textContent=$('index-result').textContent=''
   $('audit-controls').open=false
   resetAudit()
   clearAuditResult()
@@ -1139,6 +1145,32 @@ for(const mode of ['backup','restore','verify']){
   }
 }
 
+function resetIndexConsent(){
+  $('index-consent').checked=false
+  $('index-build').disabled=true
+}
+$('index-consent').onchange=()=>{
+  $('index-build').disabled=!$('index-consent').checked
+}
+$('index-form').onsubmit=event=>{
+  event.preventDefault()
+  if(busy || current?.access!=='owner' || !$('index-consent').checked) return
+  resetIndexConsent()
+  void run(async session=>{
+    const ticket=generation
+    const update=message=>{
+      if(ticket===generation && session===current && !session.locked) $('index-result').textContent=message
+    }
+    update('Préparation de l’index…')
+    try {
+      const {events,parts}=await session.buildJournalIndex(update)
+      update('Index créé pour '+events+' événement'+(events===1?'':'s')+' en '+parts+' partie'+(parts===1?'':'s')+'.')
+    } catch {
+      update('Création de l’index impossible. Vérifiez la connexion et les droits S3. Vous pouvez choisir la lecture intégrale à la connexion.')
+    }
+  })
+}
+
 function auditButtons(){
   const allowed=$('audit-consent').checked
   $('audit-check').disabled=$('audit-export').disabled=!allowed
@@ -1318,7 +1350,10 @@ function isOwnerInbox(){
 function configureAccess(){
   const owner=current.access==='owner'
   $('access-role').textContent=accessLabels[current.access]
-  for(const id of ['share-controls','settings','account-profiles','vault-controls','backup-controls','audit-controls']) $(id).hidden=!owner
+  for(const id of ['share-controls','settings','account-profiles','vault-controls','backup-controls','index-controls','audit-controls']) $(id).hidden=!owner
+  if(owner) $('index-usage').textContent=current.indexedEvents
+    ? 'Événements réutilisés depuis l’index à cette ouverture · '+current.indexedEvents
+    : 'Aucun événement réutilisé depuis l’index à cette ouverture.'
   if(isOwnerInbox()) $('share-controls').hidden=true
   $('approve-controls').hidden=!isOwnerInbox()
   if(isOwnerInbox()){

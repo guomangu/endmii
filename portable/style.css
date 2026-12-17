@@ -153,9 +153,9 @@ aside{position:sticky;top:16px}
 #restore-form{border-top:1px solid var(--line);padding-top:1rem}
 #verify-controls{margin-top:1rem}
 .backup-panel [role=status]:not(:empty){padding:.75rem;color:var(--ink);background:var(--soft);border-radius:.7rem;font-size:.92rem}
-#audit-form label:has(input[type=checkbox]){align-items:flex-start;font-size:.9rem}
-#audit-consent{margin-top:.15rem}
-#audit-form button:disabled{cursor:not-allowed}
+#index-form label:has(input[type=checkbox]),#audit-form label:has(input[type=checkbox]){align-items:flex-start;font-size:.9rem}
+#index-consent,#audit-consent{margin-top:.15rem}
+#index-form button:disabled,#audit-form button:disabled{cursor:not-allowed}
 #audit-form label[for],#audit-form label:has(input[type=file]){border-top:1px solid var(--line);padding-top:.8rem}
 #audit-controls #audit-progress{font-size:.87rem;background:transparent;color:var(--muted);padding:0 0 .45rem}
 #audit-result[data-state=complete]{border-inline-start:4px solid var(--accent)}
