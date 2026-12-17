@@ -35,7 +35,7 @@ node --test portable/tests/{pure,retry,archive,trust,vault,iam,invitation,accoun
         sleep 0.1
     done
     kill -0 "$server"
-    for suite in account-browser form media verify trust-browser directory android-files invitation-browser s3-drive; do
+    for suite in account-browser form media media-range verify trust-browser directory android-files invitation-browser s3-drive; do
         node "portable/tests/$suite.mjs"
     done
 )
