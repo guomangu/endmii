@@ -165,3 +165,64 @@ test('Export de 4 Tio planifié sans allocation et rejet des noms dangereux',asy
     await assert.rejects(exportFiles(session,entries,directory()),{code:name==='B'?'exists':'invalid'})
   }
 })
+
+test('Collage chiffré : copie indépendante, déplacement, annulation et réouverture',async t=>{
+  const {session,objects,writes}=await setup(t)
+  const source=new File([new Uint8Array(part+37).fill(42)],'note.bin',{lastModified:1})
+  Object.defineProperty(source,'webkitRelativePath',{value:'Dossier/Sous-dossier/note.bin'})
+  await session.upload('',[source])
+  await session.mkdir('','Destination')
+  const [folder,child,file,dest]=session.entries
+  const initial=writes.length
+  await assert.rejects(session.paste('move',[folder.id],child.id),{done:0})
+  assert.equal(writes.length,initial)
+  const progress=[]
+  const result=await session.paste('copy',[child.id,folder.id,file.id],dest.id,p=>progress.push(p))
+  assert.deepEqual(result,{done:3,total:3})
+  assert.deepEqual(progress.map(p=>p.done),[0,1,2,3])
+  const [copy,sub,duplicate]=session.entries.slice(4)
+  assert.equal(copy.parent,dest.id)
+  assert.equal(sub.parent,copy.id)
+  assert.equal(duplicate.parent,sub.id)
+  assert.notEqual(duplicate.id,file.id)
+  const path=item=>'data/'+item.id+'/0'
+  assert.notDeepEqual(objects.get(path(file)),objects.get(path(duplicate)))
+  objects.get(path(file))[0]^=1
+  await assert.rejects(session.read(file.id))
+  assert.deepEqual(await (await session.read(duplicate.id)).arrayBuffer(),await source.arrayBuffer())
+  objects.get(path(file))[0]^=1
+  const before=writes.length
+  assert.deepEqual(await session.paste('move',[folder.id,child.id],dest.id),{done:1,total:1})
+  assert.equal(writes.length,before+1)
+  assert.match(writes.at(-1),/^journal\//)
+  const stop=new AbortController()
+  await assert.rejects(session.paste('copy',[folder.id],'',({done})=>{
+    if(done===1) stop.abort()
+  },{signal:stop.signal}),{name:'AbortError',done:1,total:3})
+  const snapshot=session.entries
+  session.lock()
+  await assert.rejects(session.paste('copy',[file.id],''),{done:0})
+  const reopened=await open(config,password)
+  assert.deepEqual(reopened.entries,snapshot)
+  assert.equal(reopened.entries.find(e=>e.id===folder.id).parent,dest.id)
+  assert.equal(reopened.entries.find(e=>e.id===folder.id).name,'Dossier (2)')
+  assert.deepEqual(await (await reopened.read(file.id)).arrayBuffer(),await source.arrayBuffer())
+  reopened.lock()
+})
+
+test('Une reprise de lecture ou un favori concurrent ne bloque pas la copie',async t=>{
+  const {session}=await setup(t)
+  await session.upload('',[new File(['abc'],'a.txt'),new File(['def'],'b.txt')])
+  const [a,b]=session.entries
+  const concurrent=[]
+  const result=await session.paste('copy',[a.id,b.id],'',({done})=>{
+    if(done===0) concurrent.push(session.favorite(a.id,true))
+    if(done===1) concurrent.push(session.resume(b.id,12))
+  })
+  await Promise.all(concurrent)
+  assert.deepEqual(result,{done:2,total:2})
+  assert.equal(session.entries.length,4)
+  assert.ok(session.entries.find(e=>e.id===a.id).favorite)
+  assert.equal(session.entries.find(e=>e.id===b.id).resume,12)
+  session.lock()
+})
