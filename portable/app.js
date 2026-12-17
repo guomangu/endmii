@@ -16,6 +16,7 @@ import {loginConfig,maskPassword,resetLogin,setupLogin,referenceMode,clearDiscov
 import {prefillProfile} from './profiles.js'
 import {notifyTransfer} from './background.js'
 import {openLink,revokeLink,LinkError,PERMANENT} from './links.js'
+import {guestSelection,guestCategory as category} from './guest-selection.js'
 import {expandQueue,filterQueue} from './play-queue.js'
 // Keep media clicks synchronous once a session is displayed. A failed optional
 // module must never prevent access to the account or its recovery tools.
@@ -83,17 +84,6 @@ const button = (label, action, cls) => {
   node.type = 'button'
   node.onclick = action
   return node
-}
-const types = [
-  /\.(png|jpe?g|gif|webp|heic|avif|bmp|tiff?|svg)$/i,
-  /\.(mp3|wav|ogg|oga|opus|flac|m4a|aac|wma)$/i,
-  /\.(webm|mp4|mov|m4v|mkv|avi|ogv)$/i,
-  /\.(pdf|txt|md|docx?|pptx?|xlsx?|od[tsp]|json|csv|log|srt|vtt)$/i
-]
-function category(entry) {
-  if(entry.folder) return 'Dossiers'
-  const index = ['image/','audio/','video/'].findIndex(prefix=>entry.type?.startsWith(prefix))
-  return categories[index >= 0 ? index : types.findIndex(re=>re.test(entry.name))] || 'Autres'
 }
 function size(bytes) {
   const n = Math.min(5,Math.floor(Math.log(Math.max(1,bytes))/Math.log(1024)))
@@ -2441,7 +2431,8 @@ function resetLinkUpdate(){
   $('link-update-consent').onchange=$('link-update-form').onsubmit=null
   for(const id of ['confirm','cancel','next','prev']) $('link-update-'+id).onclick=null
 }
-function reviewFiles(files){
+function reviewFiles(items,folders){
+  const files=[...folders.map(folder=>({path:folder.path,folder:true})),...items]
   const list=$('link-update-files'), pageSize=50
   const prev=$('link-update-prev'), next=$('link-update-next')
   $('link-update-pages').hidden=files.length<=pageSize
@@ -2450,11 +2441,12 @@ function reviewFiles(files){
     list.start=start+1
     list.replaceChildren(...files.slice(start,end).map(file=>{
       const row=document.createElement('li')
-      row.append(text('bdi',file.path),text('small',' · '+size(file.size)))
+      row.append(text('bdi',file.path),text('small',file.folder?' · Dossier':' · '+size(file.size)))
       return row
     }))
     list.scrollTop=0
-    $('link-update-count').textContent=files.length+(files.length===1?' fichier':' fichiers')+
+    $('link-update-count').textContent=items.length+(items.length===1?' fichier':' fichiers')+
+      (folders.length?' · '+folders.length+(folders.length===1?' dossier':' dossiers'):'')+
       (files.length>pageSize?' · '+(start+1)+' à '+end:'')
     prev.disabled=!start
     next.disabled=end===files.length
@@ -2493,11 +2485,11 @@ $('link-update').onclick=()=>{
   }
   if(link.expires!==PERMANENT) linkTimer=setTimeout(()=>finish('Ce lien a expiré.'),Math.max(1,link.expires-Date.now()))
   $('link-update-cancel').onclick=()=>finish('Actualisation annulée.')
-  async function review({files,origin,expires,version}){
-    if(signal.aborted || current!==session || origin!==link.origin || expires!==link.expires || version!==link.version || !files.length) return false
+  async function review({files,folders=[],origin,expires,version}){
+    if(signal.aborted || current!==session || origin!==link.origin || expires!==link.expires || version!==link.version || !(files.length || folders.length)) return false
     status.textContent=''
     $('link-update-preview').hidden=false
-    reviewFiles(files)
+    reviewFiles(files,folders)
     const consent=$('link-update-consent'), publish=$('link-update-confirm')
     consent.onchange=()=>{publish.disabled=!consent.checked}
     return new Promise(resolve=>{
@@ -2665,6 +2657,10 @@ function clearGuest(){
   desktopAction('guest')
   clearTimeout(guestExpiry)
   const session=guestSession
+  if(session){
+    for(const url of backupUrls) URL.revokeObjectURL(url)
+    backupUrls.clear()
+  }
   guestSession=null
   guestRequest?.abort()
   guestDownload?.abort()
@@ -2674,7 +2670,11 @@ function clearGuest(){
   $('guest-form').reset()
   $('guest-form').onsubmit=$('guest-play').onclick=null
   $('guest-info').textContent=$('guest-status').textContent=''
-  $('guest-files').replaceChildren()
+  $('guest-library').hidden=$('guest-cancel').hidden=true
+  $('guest-search').value=''
+  for(const id of ['guest-files','guest-sections','guest-filter','guest-sort','guest-crumbs','guest-pages','guest-count']) $(id).replaceChildren()
+  for(const id of ['guest-up','guest-all','guest-clear','guest-zip','guest-cancel']) $(id).onclick=null
+  $('guest-search').oninput=$('guest-filter').onchange=$('guest-sort').onchange=null
 }
 $('guest-close').onclick=()=>lock(true)
 async function openGuest(fragment,phrase='',incoming){
@@ -2706,7 +2706,8 @@ async function openGuest(fragment,phrase='',incoming){
     if(session.signal.aborted || session.expires<=Date.now()) return expire()
     session.signal.addEventListener('abort',expire,{once:true})
     guestExpiry=setTimeout(expire,session.expires-Date.now())
-    renderGuest(session)
+    try{renderGuest(session)}
+    catch{clearGuest();$('guest').hidden=false;$('guest-status').textContent='Structure du partage invalide.'}
   }catch(reason){
     if(request.signal.aborted) return
     guestRequest=null
@@ -2723,59 +2724,153 @@ async function openGuest(fragment,phrase='',incoming){
   }
 }
 function renderGuest(session){
-  const entries=session.entries, queue=filterQueue(entries)
-  $('guest-status').textContent=''
-  $('guest-info').textContent=entries.length+(entries.length===1?' fichier · ':' fichiers · ')+expiry(session)
-  const play=entry=>{
-    if(guestSession!==session) return
-    void preview(session,entry,entries).catch(()=>{
-      if(guestSession===session) $('guest-status').textContent='Lecture impossible. Essayez le téléchargement.'
+  const tree=guestSelection(session), entries=session.entries
+  const files=entries.filter(item=>!item.folder).length, folders=entries.length-files
+  const status=$('guest-status'), search=$('guest-search'), sort=$('guest-sort'), filter=$('guest-filter')
+  const sections=['Dossiers','Musique','Vidéos','Images','Documents','Autres']
+  let section='Dossiers', parent='', selected=new Set(), visible=[], queue=[]
+  const alive=()=>guestSession===session && !session.signal.aborted && Date.now()<session.expires
+  const pageSize=100
+  status.textContent=''
+  $('guest-library').hidden=false
+  $('guest-info').textContent=files+(files===1?' fichier':' fichiers')+
+    (folders?' · '+folders+(folders===1?' dossier':' dossiers'):'')+' · '+expiry(session)
+  for(const option of $('sort').options){
+    if(!option.value.startsWith('played-')) sort.add(new Option(option.text,option.value))
+  }
+  filter.add(new Option('Tous les types',''))
+  for(const name of sections){
+    filter.add(new Option(name,name))
+    $('guest-sections').append(button(name,()=>navigateGuest(name)))
+  }
+  function navigateGuest(name,folder=''){
+    if(!alive()) return
+    section=name
+    parent=folder
+    search.value=filter.value=''
+    refresh()
+  }
+  function play(entry,list){
+    if(!alive() || !entry || !list.some(item=>item.id===entry.id)) return
+    void preview(session,entry,list).catch(()=>{
+      if(alive()) status.textContent='Lecture impossible. Essayez le téléchargement.'
     })
   }
-  $('guest-play').textContent=entries.length===1?'Ouvrir':'Lire la liste'
-  $('guest-play').hidden=!queue.length
-  $('guest-play').onclick=()=>play(queue[0])
-  const supported=new Set(queue)
+  async function transfer(entry){
+    if(!alive() || guestDownload || (entry && selected.size && !selected.has(entry.id))) return
+    if(entry && entry.size>256*1024**2 && !window.showSaveFilePicker){
+      status.textContent='Au-delà de 256 Mio, utilisez un navigateur permettant d’enregistrer directement sur le disque.'
+      return
+    }
+    const task=guestDownload=new AbortController()
+    $('guest-cancel').hidden=false
+    status.textContent='Téléchargement en cours…'
+    actions()
+    try{
+      if(entry) await download(session,entry,task)
+      else{
+        const {signal}=task
+        const archive=await tree.zip([...selected],{signal,progress:(done,total)=>{
+          if(alive()) status.textContent='Archive ZIP · '+size(done)+' / '+size(total)
+        }})
+        signal.throwIfAborted()
+        if(alive()) saveBackup(archive,'GUUU-partage.zip')
+      }
+      if(alive()) status.textContent=''
+    }catch(reason){
+      if(alive()) status.textContent=task.signal.aborted || reason.name==='AbortError'?'Téléchargement annulé.':
+        reason instanceof ExportError?reason.message:'Téléchargement impossible. Vérifiez la connexion et la validité du lien.'
+    }finally{
+      if(guestDownload===task){
+        guestDownload=null
+        $('guest-cancel').hidden=true
+        if(alive()) actions()
+      }
+    }
+  }
+  function actions(){
+    const ids=selected.size?selected:tree.selectAll(visible)
+    const expanded=tree.files(ids)
+    queue=filterQueue(expanded)
+    $('guest-play').hidden=!queue.length
+    $('guest-play').textContent=selected.size?'Lire la sélection':queue.length===1?'Ouvrir':'Lire la liste'
+    $('guest-all').disabled=!visible.length || selected.size===visible.length
+    $('guest-clear').disabled=!selected.size
+    $('guest-zip').disabled=!selected.size || !!guestDownload
+    $('guest-count').textContent=selected.size?selected.size+(selected.size===1?' sélection':' sélections')+' · '+expanded.length+(expanded.length===1?' fichier':' fichiers'):
+      visible.length?visible.length+(visible.length===1?' élément':' éléments'):search.value || filter.value || section!=='Dossiers'?'Aucun résultat':'Ce dossier est vide.'
+    for(const row of $('guest-files').children){
+      const checked=selected.has(row.dataset.id)
+      row.querySelector('input').checked=checked
+      row.classList.toggle('guest-selected',checked)
+      const downloadButton=row.querySelector('.guest-download')
+      if(downloadButton) downloadButton.disabled=!!guestDownload || (!!selected.size && !checked)
+      const open=row.querySelector('.guest-open')
+      if(open) open.disabled=!!selected.size && !checked
+    }
+  }
   function guestRow(entry){
     const row=document.createElement('li')
-    const name=text('span',entry.path || entry.name)
-    name.append(text('small',size(entry.size)))
-    row.append(name)
-    if(entries.length>1 && supported.has(entry)) row.append(button('Ouvrir',()=>play(entry)))
-    row.append(button('Télécharger',async()=>{
-      if(guestSession!==session) return
-      if(guestDownload){
-        $('guest-status').textContent='Attendez la fin du téléchargement en cours.'
-        return
-      }
-      if(entry.size>256*1024**2 && !window.showSaveFilePicker){
-        $('guest-status').textContent='Au-delà de 256 Mio, ouvrez ce lien sur un ordinateur avec un navigateur permettant d’enregistrer directement sur le disque.'
-        return
-      }
-      const task=guestDownload=new AbortController()
-      $('guest-status').textContent='Téléchargement en cours…'
-      try{
-        await download(session,entry,task)
-        if(guestDownload===task) $('guest-status').textContent=''
-      }catch(reason){
-        if(guestDownload===task) $('guest-status').textContent=reason.name==='AbortError'?'Téléchargement annulé.':'Téléchargement impossible. Vérifiez la connexion et la validité du lien.'
-      }finally{
-        if(guestDownload===task) guestDownload=null
-      }
-    }))
+    row.dataset.id=entry.id
+    const label=text('label','','guest-check'), checkbox=document.createElement('input')
+    checkbox.type='checkbox'
+    checkbox.setAttribute('aria-label','Sélectionner '+(entry.path || entry.name))
+    checkbox.onchange=()=>{
+      if(!alive()) return
+      if(checkbox.checked) selected.add(entry.id)
+      else selected.delete(entry.id)
+      actions()
+    }
+    label.append(checkbox)
+    row.append(label)
+    const title=section==='Dossiers' && !search.value.trim()?entry.name:entry.path || entry.name
+    if(entry.folder){
+      row.append(button(title,()=>navigateGuest('Dossiers',entry.id),'guest-folder'))
+    }else{
+      const name=text('span',title)
+      name.append(text('small',size(entry.size)))
+      row.append(name)
+      if(files>1 && filterQueue([entry]).length) row.append(button('Ouvrir',()=>play(entry,queue),'guest-open'))
+      row.append(button('Télécharger',()=>void transfer(entry),'guest-download'))
+    }
     return row
   }
-  function page(start){
-    const files=$('guest-files')
-    files.replaceChildren(...entries.slice(start,start+100).map(guestRow))
-    if(entries.length<=100) return
-    const nav=text('li',(start+1)+' – '+Math.min(start+100,entries.length)+' sur '+entries.length)
-    if(start) nav.append(button('Précédents',()=>page(start-100)))
-    if(start+100<entries.length) nav.append(button('Suivants',()=>page(start+100)))
-    files.append(nav)
-    files.querySelector('button').focus()
+  function page(offset){
+    if(!alive()) return
+    const start=offset, end=Math.min(start+pageSize,visible.length)
+    $('guest-files').replaceChildren(...visible.slice(start,end).map(guestRow))
+    const pages=$('guest-pages')
+    pages.replaceChildren()
+    if(visible.length>pageSize){
+      if(start) pages.append(button('Précédents',()=>page(start-pageSize)))
+      pages.append(text('span',(start+1)+' – '+end+' sur '+visible.length))
+      if(end<visible.length) pages.append(button('Suivants',()=>page(end)))
+    }
+    actions()
   }
-  page(0)
+  function refresh(keep=false){
+    if(!alive()) return
+    if(!keep) selected.clear()
+    visible=tree.list({section,parent,query:search.value,sort:sort.value,filter:filter.value})
+    for(const tab of $('guest-sections').children) tab.setAttribute('aria-pressed',String(tab.textContent===section))
+    const path=tree.breadcrumbs(parent)
+    const crumbs=$('guest-crumbs')
+    $('guest-path').hidden=section!=='Dossiers'
+    crumbs.replaceChildren(button('Racine',()=>navigateGuest('Dossiers')))
+    for(const item of path) crumbs.append(button(item.name,()=>navigateGuest('Dossiers',item.id)))
+    crumbs.lastElementChild.setAttribute('aria-current','page')
+    $('guest-up').disabled=!parent && !search.value && !filter.value
+    $('guest-up').onclick=()=>navigateGuest('Dossiers',search.value || filter.value?parent:path.at(-1)?.parent || '')
+    page(0)
+  }
+  search.oninput=filter.onchange=()=>refresh()
+  sort.onchange=()=>refresh(true)
+  $('guest-play').onclick=()=>play(queue[0],queue)
+  $('guest-all').onclick=()=>{if(alive()){selected=tree.selectAll(visible);actions()}}
+  $('guest-clear').onclick=()=>{if(alive()){selected.clear();actions()}}
+  $('guest-zip').onclick=()=>{if(selected.size) void transfer()}
+  $('guest-cancel').onclick=()=>guestDownload?.abort()
+  refresh()
 }
 function closePasteLink(){
   $('paste-link-dialog').close()
