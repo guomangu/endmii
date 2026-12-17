@@ -42,6 +42,11 @@ with open(sys.argv[1], "rb") as binary, mmap.mmap(binary.fileno(), 0, access=mma
     if not runner or app.find(runner) < 0:
         sys.exit("Moteur de transfert absent ou périmé, reconstruire le bureau après npm run build.")
     for asset in archive:
+        # Only web origins expose OS installation. verify.sh compares their
+        # exact manifest and icon bytes with the packaged Web archive.
+        if asset.name in {"guuu-web/portable/"+name for name in
+                          ("manifest.webmanifest","guuu-192.png","guuu-512.png")}:
+            continue
         if asset.isfile() and not asset.name.endswith("LICENSE.hash-wasm") and asset.name.startswith(("guuu-web/ui/", "guuu-web/companion/", "guuu-web/portable/")):
             if not asset.size or app.find(archive.extractfile(asset).read()) < 0:
                 sys.exit("Ressource web absente du bureau, reconstruire le binaire après Vue.")
