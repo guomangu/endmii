@@ -10,6 +10,10 @@ La priorité est la réouverture propriétaire des coffres existants après arr�
 
 Une copie v1 doit rester lisible sous son préfixe exact sans connaître l’ancien hébergeur. Pour v2, utiliser une identité aléatoire permanente indépendante du transport. Séparer les copies, les droits et les reprises. Vérifier la copie intégralement avant tout changement de destination, préserver la source et séparer le kit propriétaire des secrets. Tester les échecs et le retour arrière sur données synthétiques avant toute diffusion.
 
+## Navigation invitée par lien · 18 décembre 2026
+
+À l’ouverture d’un lien, présenter les dossiers partagés par défaut et permettre de parcourir leurs niveaux. Proposer les vues Musique, Vidéos, Images et Documents, le tri, la recherche, les filtres et la sélection multiple sur les clients compatibles. Conserver les anciens liens en exploitant leurs chemins, sans exposer de dossiers parents ni d’éléments hors sélection. Un lien de lecture ne donne aucun droit d’écriture.
+
 ## GUUU Links · 17 décembre 2026
 
 Un lien HTTPS guuu.fr doit permettre de consulter une sélection isolée sans compte, recevoir une invitation ou connecter un appareil. Proposer le client installé quand la plateforme le permet et conserver un accès Web. Permettre le partage d’un dossier, de fichiers et de listes multimédias, la création d’espaces indépendants avec droits S3 dédiés, le dépôt et la gestion des liens. Garder les contenus chiffrés et les transferts directs entre S3 et les terminaux. Ne jamais utiliser un simple filtre comme frontière de sécurité ni distribuer les accès du propriétaire à un invité. Préciser les limites des droits, de la révocation et de l’expiration. Tester le frontal de guuu.fr avant de publier sur main et en préversion GitHub.

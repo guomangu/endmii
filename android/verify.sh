@@ -19,7 +19,7 @@ badging=$("$tools/aapt" dump badging "$apk")
 permissions=$("$tools/aapt" dump permissions "$apk")
 manifest=$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)
 files=$("$tools/aapt" list "$apk")
-grep -Fq "versionCode='13' versionName='0.1.0-rc13'" <<<"$badging" || fail 'version inattendue'
+grep -Fq "versionCode='14' versionName='0.1.0-rc14'" <<<"$badging" || fail 'version inattendue'
 component_prefix=''
 if [[ ${GUUU_ISOLATED_TEST:-0} == 1 ]]; then
     component_prefix=app.guuu.android
