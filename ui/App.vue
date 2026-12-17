@@ -5,11 +5,12 @@ import {useTracks} from './useTracks'
 import {trackLabel} from './tracks'
 import {remoteParent, visibleRemote} from './tree'
 import {invoke,connected,desktop,web,endWeb} from './ipc'
-import {Folder,FolderPlus,File,Clock3,ShieldCheck,HardDrive,Search,Upload,LockKeyhole,RefreshCw,ChevronRight,ArrowDownAZ,ArrowUpZA,X,Play,Pause,Info,Layers,FolderOpen,KeyRound,CloudOff,Cloud,CloudUpload,Download} from '@lucide/vue'
+import {Folder,FolderPlus,File,Clock3,ShieldCheck,HardDrive,Search,Upload,LockKeyhole,RefreshCw,ChevronRight,ArrowDownAZ,ArrowUpZA,X,Play,Pause,Info,FolderOpen,KeyRound,CloudOff,Cloud,CloudUpload,Download} from '@lucide/vue'
 
 import {categories, extracted, format, type Category} from './formats'
 
 async function openPortable(){
+  if(!desktop) return
   try { await invoke('open_portable') }
   catch { window.alert('Impossible d’ouvrir le navigateur. Vérifiez xdg-open.') }
 }
@@ -187,7 +188,7 @@ function resetMetadata(){
 function updatedMetadata(items:unknown[]){
   entries.value=items as Entry[]
 }
-const title = computed(()=>category.value?category.value:remote.value?(path.value.at(-1)?.name || 'S3'):recent.value?'Récents':path.value.at(-1)?.name || 'Mes fichiers')
+const title = computed(()=>category.value?category.value:remote.value?(path.value.at(-1)?.name || 'S3'):recent.value?'Récents':path.value.at(-1)?.name || 'Mon Drive')
 const visible = computed(()=>entries.value.filter(e=>
   (category.value ? group(e)===category.value : remote.value ? visibleRemote(e,byId.value,parent.value,query.value) : recent.value ? !e.folder : e.parent===parent.value) &&
   (!remote.value || !destinationFilter.value || (destinationFilter.value==='missing'
@@ -678,14 +679,14 @@ function playbackFailed(event:Event){
 </script>
 
 <template>
-<main v-if="locked" class="welcome">
+<main v-if="desktop && locked" class="welcome">
   <header>
-    <div class="brand"><span><Layers/></span>GUUU</div>
+    <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 11 16 4l13 7-13 7zM3 17l13 7 13-7M3 23l13 7 13-7"/></svg> GUUU</div>
     <button id="settings-open" aria-label="Réglages" title="Réglages" :disabled="busy" @click="settings?.showModal()"><Settings/></button>
   </header>
   <section :aria-busy="busy">
     <Cloud class="welcome-icon"/>
-    <h1>Mon Drive</h1>
+    <h1>Ouvrir mon Drive</h1>
     <p>Connectez votre stockage S3 dans le navigateur pour retrouver vos fichiers chiffrés sur tous vos appareils.</p>
     <button class="primary" :disabled="busy" @click="openPortable"><Globe/>Se connecter à S3</button>
     <div class="local-access">
@@ -699,9 +700,9 @@ function playbackFailed(event:Event){
 </main>
 <template v-else>
 <aside>
-  <div class="brand"><span><Layers/></span>GUUU</div>
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 11 16 4l13 7-13 7zM3 17l13 7 13-7M3 23l13 7 13-7"/></svg> GUUU</div>
   <nav aria-label="Bibliothèque">
-    <button :disabled="busy || locked" :class="{active:!sharing&&!category&&!remote&&!recent&&!parent}" @click="navigate()"><FolderOpen/>Mes fichiers</button>
+    <button :disabled="busy || locked" :class="{active:!sharing&&!category&&!remote&&!recent&&!parent}" @click="navigate()"><FolderOpen/>Mon Drive</button>
     <button :disabled="busy || locked" :class="{active:recent}" @click="navigate('',true)"><Clock3/>Récents</button>
     <button :disabled="busy || locked" :class="{active:remote}" :aria-pressed="remote" @click="navigate('',false,true)"><Cloud/>S3</button>
     <button :disabled="busy || locked" :class="{active:sharing}" :aria-pressed="sharing" @click="showSharing"><Users/>Partage</button>
@@ -821,7 +822,7 @@ function playbackFailed(event:Event){
   <div v-else-if="!visible.length" class="empty">
     <div class="art"><Search v-if="searching"/><component v-else-if="category" :is="categories[category]"/><Cloud v-else-if="remote"/><FolderPlus v-else/></div>
     <h3>{{ searching?'Aucun résultat':category?'Cette catégorie est vide':remote && parent?'Ce dossier est vide':remote?'Aucune copie S3':recent?'Aucun fichier récent':parent?'Ce dossier est vide':'Votre espace est vide' }}</h3>
-    <p>{{ searching?'Essayez un autre nom ou retirez les filtres.':category?'Les fichiers de cette catégorie dans tous vos dossiers apparaîtront ici.':remote && parent?'Aucune copie dans ce dossier S3.':remote?'Depuis Mes fichiers, importez vers une destination S3 ou copiez un fichier local existant.':recent?'Les fichiers importés apparaîtront ici.':native?'Créez un dossier ou importez un fichier depuis cet ordinateur.':'Dans l’application de bureau, créez un dossier ou importez vos premiers fichiers.' }}</p>
+    <p>{{ searching?'Essayez un autre nom ou retirez les filtres.':category?'Les fichiers de cette catégorie dans tous vos dossiers apparaîtront ici.':remote && parent?'Aucune copie dans ce dossier S3.':remote?'Depuis Mon Drive, importez vers une destination S3 ou copiez un fichier local existant.':recent?'Les fichiers importés apparaîtront ici.':native?'Créez un dossier ou importez un fichier depuis cet ordinateur.':'Dans l’application de bureau, créez un dossier ou importez vos premiers fichiers.' }}</p>
     <button v-if="searching" class="outline" @click="resetMetadata();navigate(parent,recent,remote,category)">Effacer les filtres</button>
     <button v-else-if="remote && parent" class="outline" @click="browse(path.at(-2)?.id)">Remonter d’un niveau</button>
     <button v-else-if="category||recent||remote" class="outline" @click="navigate()">Voir mes fichiers</button>
@@ -860,6 +861,7 @@ function playbackFailed(event:Event){
   </div>
   <strong>Connexions S3</strong>
     <button v-if="desktop" class="soft" @click="openPortable"><Globe/>Se connecter à S3</button>
+    <a v-else-if="web" href="/portable/" target="_blank" rel="noopener noreferrer">Se connecter à S3 dans un nouvel onglet</a>
   <p v-if="!native">Les connexions sont disponibles dans l’application de bureau.</p>
   <p v-else-if="locked">Déverrouillez le coffre pour gérer vos connexions.</p>
   <template v-else>
@@ -980,7 +982,7 @@ function playbackFailed(event:Event){
             <option value="off">Désactivés</option>
             <option v-for="s in streams.filter(t=>t.type==='subtitle')" :key="s.index" :value="String(s.index)">{{trackLabel(s)}}</option>
             <optgroup v-if="externalTracks.length" label="Fichiers du coffre">
-              <option v-for="s in externalTracks" :key="s.id" :value="'external:'+s.id">{{byId.get(s.parent)?.name || 'Mes fichiers'}} / {{s.name}}</option>
+              <option v-for="s in externalTracks" :key="s.id" :value="'external:'+s.id">{{byId.get(s.parent)?.name || 'Mon Drive'}} / {{s.name}}</option>
             </optgroup>
           </select>
         </label>
