@@ -1675,6 +1675,7 @@ dependencies = [
  "gtk",
  "guuu",
  "hex",
+ "javascriptcore-rs",
  "rpassword",
  "rustix",
  "serde",

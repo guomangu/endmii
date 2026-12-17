@@ -136,3 +136,7 @@ Après construction de l’interface et du moteur, exécuter `cargo test --locke
 Pendant la diffusion, `cast.rs` reçoit les commandes système de `mpris.rs` sur une file bornée propre au flux. Le retrait du pont libère les commandes et la demande temporaire à systemd-inhibit. Les commandes de l’ancienne diffusion sont ignorées. Seul Tauri interroge `cast_status`. Le dispatch HTTP reste limité aux durées de 30 et 180 minutes. Vérifier `cargo test --locked cast` et les tests de `dispatch` sans récepteur réel.
 
 Le module [launch.rs](launch.rs) accepte exactement `--drive`, `--drive guuu://open` ou `guuu://open` pour lancer `portable_window::standalone` avant Tauri. La boucle GTK se termine avec la fenêtre et n’accède à aucun profil historique. Vérifier le refus des variantes avec chemin, fragment ou argument supplémentaire ainsi que la conservation des commandes backup et restore.
+
+`keyring.rs` injecte `keyring.js` dans le document principal du Drive uniquement. Le script exige l’URL complète de la fenêtre privée et remet une seule fois la fonction de requête à `portable/app.js`. Le code natif vérifie la capacité et l’URL, puis contrôle de nouveau l’URL au retour. Le secret passe sur l’entrée standard du processus à chemin fixe, sans argument confidentiel ni repli dans le profil. Le délai natif est de 30 secondes.
+
+Depuis desktop, exécuter `node --test src/keyring.test.mjs` et `cargo test --locked keyring::tests`. Les tests emploient un script temporaire simulant le trousseau. Le pont compilé en mode test ne contacte jamais le trousseau de l’utilisateur.
