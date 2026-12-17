@@ -214,6 +214,7 @@ function clearDrive(){
   singleDownload=null
   downloadStatus.textContent=''
 
+  pickerGeneration++
   resetSelection()
   $('transfers').hidden=true
   $('transfer-list').replaceChildren()
@@ -719,6 +720,7 @@ function releaseImages(){
 }
 
 import {installDrop,uploadDrop,TransferQueue} from './transfers.js'
+import './android-files.js'
 import {exportFiles,ExportError} from './export-files.js'
 import {synchronize} from './sync.js'
 function available() {
@@ -1151,7 +1153,7 @@ function updateJob(job) {
     job.row=text('article','','transfer')
     job.hint=job.label.startsWith('Import') ?
       (current.access==='owner'?'Pour reprendre, sélectionnez le même lot dans le même ordre et le même dossier.':'Dépôt invité sans reprise après rechargement. Vérifiez les fichiers déjà déposés.') :
-      'Pour reprendre, sélectionnez le même lot dans le même ordre et le même dossier local. Conservez les fichiers .guuu-*.resume.'
+      'Pour reprendre, sélectionnez le même lot dans le même ordre et le même dossier local. Conservez les marqueurs de reprise.'
     job.stateText=text('span','','state')
     job.stateText.setAttribute('role','status')
     job.bar=document.createElement('progress')
@@ -1204,7 +1206,7 @@ function showQueue(session,expand=false) {
   if(expand) $('transfers').open=true
 }
 
-let selecting=false
+let selecting=false, pickerGeneration=0
 const selection=new Set()
 function resetSelection() {
   selection.clear()
@@ -1248,10 +1250,11 @@ function configureSelection(visible) {
     }
     error()
     try {
+      const ticket=pickerGeneration
       const root=await picker.call(window,{mode:'readwrite'})
-      if(!root || current!==session || session.locked || $('drive').hidden) return
+      if(!root || ticket!==pickerGeneration || current!==session || session.locked || $('drive').hidden) return root?.release?.()
       queueFor(session).enqueue(batchLabel('Téléchargement',entries),
-        control=>exportFiles(session,entries,root,control))
+        control=>exportFiles(session,entries,root,control), root.release)
       resetSelection()
       render()
     } catch(reason) {

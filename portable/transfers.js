@@ -106,8 +106,8 @@ export class TransferQueue {
   #closed = false
   constructor(update) { this.update=update }
   get jobs() { return Array.from(this.#jobs) }
-  enqueue(label, execute) {
-    if(this.#closed) return
+  enqueue(label, execute, release) {
+    if(this.#closed) return release?.()
     const controller=new AbortController()
     const {signal}=controller
     let wake
@@ -116,7 +116,7 @@ export class TransferQueue {
       this.update(job)
     }
     const job={
-      label,execute,done:0,total:0,report:'',
+      label,execute,release,done:0,total:0,report:'',
       toggle:()=>{
         if(job.state==='paused') {
           change(job.started?'running':'queued')
@@ -128,7 +128,11 @@ export class TransferQueue {
         if(!job.execute || signal.aborted) return
         controller.abort()
         wake?.()
-        if(!job.started) job.execute=null
+        if(!job.started) {
+          job.execute=null
+          job.release?.()
+          job.release=null
+        }
         change(job.started?'cancelling':'cancelled')
         this.#pump()
       },
@@ -181,6 +185,8 @@ export class TransferQueue {
           if(job.state==='failed') job.error=error
         }
         job.execute=null
+        job.release?.()
+        job.release=null
         if(!this.#closed) this.update(job)
       }
     } finally { this.#running=false }

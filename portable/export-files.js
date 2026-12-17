@@ -92,6 +92,21 @@ async function markerFor(session, dir, item) {
   } catch (error) {
     if (error.name !== 'NotFoundError') throw error
   }
+  let value
+  if(previous) {
+    try {
+      value = await session.unsealExport(item.id, previous)
+      check(value.name === item.name && value.size === item.size)
+      for (const step of [value,value.prior].filter(Boolean)) {
+        check(Array.isArray(step.hash) && step.hash.length === 32 &&
+          step.hash.every(n=>Number.isInteger(n) && n>=0 && n<=255))
+        check(Number.isSafeInteger(step.offset) && step.offset>=0 && step.offset<=item.size &&
+          (step.complete ? step.offset===item.size : step.offset%PART===0))
+      }
+      check(!value.prior || value.prior.offset <= value.offset)
+      await dir.authorize?.(item.name,name,value.offset,value.prior?.offset ?? 0)
+    } catch { throw new ExportError('exists') }
+  }
   async function unchanged() {
     const file = await marker.getFile()
     check(file.size <= 65536 && await file.text() === previous, 'exists')
@@ -100,8 +115,6 @@ async function markerFor(session, dir, item) {
     async read(handle) {
       if (!previous) return null
       try {
-        const value = await session.unsealExport(item.id, previous)
-        check(value.name === item.name && value.size === item.size && value.hash.length === 32)
         // Le marqueur contient les deux états possibles pendant le close
         // atomique. Un arrêt brutal laisse soit l'ancien, soit le nouveau.
         const match = value.prior && (await handle.getFile()).size !== value.offset ? value.prior : value
@@ -130,7 +143,8 @@ async function markerFor(session, dir, item) {
     },
     async remove() {
       await unchanged()
-      await dir.removeEntry(name)
+      if (dir.removeMarker) await dir.removeMarker(name,item.name)
+      else await dir.removeEntry(name)
     }
   }
 }
@@ -169,7 +183,7 @@ async function run(session, entries, root, control) {
     }
     if (record) state = { ...record, handle }
     check(state && (handle === state.handle || await handle.isSameEntry?.(state.handle)), 'exists')
-    const file = await handle.getFile()
+    let file = await handle.getFile()
     check(file.size === state.offset && file.size <= size, 'exists')
     if (!state.complete && !file.size) check(file.lastModified === state.reserved, 'exists')
     let hash = new Uint8Array(32)
@@ -188,7 +202,8 @@ async function run(session, entries, root, control) {
       check(latest.size === file.size && latest.lastModified === file.lastModified, 'exists')
     }
     await unchanged()
-    const writer = await handle.createWritable({ keepExistingData: offset > 0, mode: 'exclusive' })
+    const begin = () => handle.createWritable({ keepExistingData: offset > 0, mode: 'exclusive' })
+    let writer = await begin()
     async function publish(complete) {
       const next = { offset, hash, complete }
       try {
@@ -219,6 +234,19 @@ async function run(session, entries, root, control) {
         offset += bytes.length
         done += bytes.length
         report()
+        if (offset < size && handle.checkpointBytes && offset-state.offset >= handle.checkpointBytes) {
+          // SAF append never copies the published prefix. Browser writable streams
+          // retain one transaction to avoid rewriting that prefix every 64 MiB.
+          writing = true
+          await publish(false)
+          writer = null
+          await wait()
+          file = await handle.getFile()
+          check(file.size === offset, 'exists')
+          writer = await begin()
+          await writer.seek(offset)
+          writing = false
+        }
         if (offset < size) await wait()
       }
       check(offset === size)
@@ -227,7 +255,7 @@ async function run(session, entries, root, control) {
       // conserve le dernier fichier fermé, jamais une écriture incertaine.
       if (!writing && offset > state.offset && offset < size) {
         await publish(false)
-      } else await writer.abort().catch(() => {})
+      } else await writer?.abort().catch(() => {})
       throw error
     }
     await publish(true)
@@ -267,6 +295,6 @@ export async function exportFiles(session, entries, root, control = {}) {
   } catch (error) {
     control.signal?.throwIfAborted()
     if (error instanceof ExportError || error.name === 'AbortError') throw error
-    throw new ExportError(error.name === 'TypeMismatchError' ? 'exists' : 'io')
+    throw new ExportError(['TypeMismatchError','InvalidModificationError'].includes(error.name) ? 'exists' : 'io')
   }
 }
