@@ -70,7 +70,7 @@ export function project(events) {
   const preferences={theme:'',audio:'',subtitle:''}
   const groups=new Map(), latest=new Map(), profiles=new Map()
   check(events.length <= MAX_READ)
-  const entries = new Map(), ids = new Set(), moves=[]
+  const entries = new Map(), ids = new Set(), moves=[], depths=new Map([['',0]])
   for (const e of events) {
     validate(e)
     check(!ids.has(e.id))
@@ -79,9 +79,10 @@ export function project(events) {
   for (const e of [...events].sort((a,b) => a.clock-b.clock || (a.id < b.id ? -1 : 1))) {
     if (e.op === 'add') {
       const {id,parent,name,folder,size,type,modified} = e
-      check(!parent || entries.get(parent)?.folder)
-      let depth = 1
-      for (let p = parent; p; p = entries.get(p).parent) check(++depth <= 64)
+      // Only previously validated folders can be parents.
+      const depth=depths.get(parent)+1
+      check(depth<=64)
+      if(folder) depths.set(id,depth)
       entries.set(id,{id,parent,name,folder,size,type,modified,favorite:false,resume:0,tags:[],thumbnail:!!e.thumbnail})
       if (e.media) entries.get(id).media={...e.media}
     } else if (e.op==='preference') {
@@ -273,6 +274,21 @@ function linkHistory(items){
   })
 }
 
+function folderIndex(entries,parents){
+  const folders=new Map(), children=new Map(), tags=new Set()
+  for(const entry of entries){
+    if(entry.folder){
+      folders.set(entry.id,entry)
+      parents?.set(entry.id,entry.parent)
+    }
+    let siblings=children.get(entry.parent)
+    if(!siblings) children.set(entry.parent,siblings=[])
+    siblings.push(entry)
+    for(const tag of entry.tags) tags.add(tag)
+  }
+  return {folders,children,tags:[...tags]}
+}
+
 class Session {
   #config; #access
   get access() { return this.#access }
@@ -313,16 +329,7 @@ class Session {
   folderView(parent='') {
     this.#active()
     const {entries,playlists,history}=this.#projection()
-    if(!this.#index){
-      const folders=new Map(), children=new Map(), tags=new Set()
-      for(const entry of entries){
-        if(entry.folder) folders.set(entry.id,entry)
-        if(!children.has(entry.parent)) children.set(entry.parent,[])
-        children.get(entry.parent).push(entry)
-        for(const tag of entry.tags) tags.add(tag)
-      }
-      this.#index={folders,children,tags:[...tags]}
-    }
+    this.#index ??= folderIndex(entries)
     const {folders,children,tags}=this.#index
     if(!folders.has(parent)) parent=''
     const trail=[]
@@ -364,8 +371,11 @@ class Session {
     for(const [id,event] of next){
       if(!this.#events.has(id) && (event.op==='add' || event.move)) this.#treeRevision++
     }
-    this.#parents=new Map(entries.filter(e=>e.folder).map(e=>[e.id,e.parent]))
-    if(view!==this.#cached) this.#index=undefined
+    if(view!==this.#cached || !this.#index){
+      const parents=new Map()
+      this.#index=folderIndex(entries,parents)
+      this.#parents=parents
+    }
     this.#cached=view
     this.#events=next
     this.#clock=clock
@@ -431,23 +441,34 @@ class Session {
           update()
           notify()
         }
-        const worker=async()=>{
+        // Each desktop lane may split once on a large, latency-bound inventory.
+        // On sustained delays stop starting extra reads, without cancelling in-flight GETs.
+        let congested=false
+        const worker=async(extra=false,canSplit=false)=>{
+          let first=true
           while(!failed){
             if(cursor>=queue.length){
               if(finished) return
               await ready
               continue
             }
+            if(extra && congested) return
             this.#active()
+            const started=Date.now()
             await read(queue[cursor++])
             if(failed) return
             this.#active()
             done++
-            const now=Date.now()
+            const now=Date.now(),elapsed=now-started
+            if(elapsed>600) congested=true
             if(done===1 || done===queue.length || done%20===0 || now-last>=500){
               last=now
               update()
             }
+            if(first && canSplit && !congested && elapsed>=40 && queue.length-cursor>=96){
+              return Promise.all([worker(),worker(true)])
+            }
+            first=false
           }
         }
         try {
@@ -456,7 +477,7 @@ class Session {
           const desktop=globalThis.matchMedia?.('(min-width: 900px) and (pointer: fine)').matches
           const length=desktop && !network?.saveData &&
             (!network?.effectiveType || network.effectiveType==='4g') ? 16 : 8
-          await Promise.all([inventory(),...Array.from({length},worker)])
+          await Promise.all([inventory(),...Array.from({length},()=>worker(false,length===16 && !this.#events.size))])
         } finally {
           failed=true
           notify()
@@ -474,8 +495,10 @@ class Session {
       }
       this.#active()
       check(keys.length <= MAX_READ,'Limite de lecture du journal atteinte.')
-      const ids = new Set(keys.map(k=>k.slice(8)))
-      check([...this.#events.keys()].every(id=>ids.has(id)),'Journal incomplet. La dernière vue saine reste disponible.')
+      if(this.#events.size){
+        const ids = new Set(keys.map(k=>k.slice(8)))
+        for(const id of this.#events.keys()) check(ids.has(id),'Journal incomplet. La dernière vue saine reste disponible.')
+      }
       const view=!full && next.size===this.#events.size ? this.#projection() : project([...next.values()])
       return {view,entries:view.entries,next,hashes,clock}
   }

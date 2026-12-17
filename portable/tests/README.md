@@ -4,7 +4,9 @@ Le test [WebKitGTK](../../tests/native/README.md#vidéo-du-drive-sous-webkitgtk)
 `node --test portable/tests/sort.mjs` contrôle les deux sens du tri et les lectures du même jour à la seconde près.
 Depuis la racine avec Node 22.23.4, lancer `node --test portable/tests/pure.mjs`. Le test vérifie les enveloppes de compte et de récupération, le refus des données altérées ou déplacées entre contextes, un vecteur SigV4 synthétique et la convergence du journal. Aucun fournisseur contacté.
 
-Pour l’ouverture, `node --test portable/tests/{pure,transfers}.mjs` simule les refus LIST et GET, vérifie la lecture de tous les événements et les plafonds de concurrence (16 sur grand écran à pointeur fin avec réseau compatible, 8 sinon). Une synchronisation tardive doit conserver la date de lecture la plus récente, même si la position a changé.
+Pour l’ouverture, `node --test portable/tests/{pure,transfers}.mjs` simule les refus LIST et GET, vérifie la lecture de tous les événements et les plafonds de concurrence (16 initialement sur grand écran à pointeur fin avec réseau compatible, 8 sinon). Une synchronisation tardive doit conserver la date de lecture la plus récente, même si la position a changé.
+
+Pour simuler une ouverture à froid sur bureau, lancer `node --test portable/tests/opening.mjs` avec Node 22. Le test crée un journal chiffré de 500 films de 4 Go répartis dans dix dossiers et ajoute 100 ms par requête simulée. Il mesure le délai de connexion jusqu’à la première vue, contrôle le plafond adaptatif de 32 lectures, les 511 GET et les deux LIST. Il ne crée ni ne lit les deux téraoctets de données vidéo. Les délais réels dépendent du fournisseur et du navigateur.
 
 Pour la navigation, `node --test portable/tests/transfers.mjs` vérifie que les premières lectures du journal démarrent pendant la pagination sans publier de session si une page échoue. Il contrôle également la vue locale, les comptes d’enfants, la séparation des copies, les changements après actualisation et déplacement, ainsi que l’invalidation au verrouillage.
 
