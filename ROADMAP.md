@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-17T14:51:48+01:00_
+_Dernière mise à jour : 2026-12-17T14:55:34+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -12,5 +12,3 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Après retour du téléphone Android, reprendre avec Windows x64 et Edge. Poste actuel Linux uniquement.
 - [ ] **62 · Qualification, installation web et publication RC9** (`IN_PROGRESS` — 2026-12-17T14:46:23+01:00)
   - Vérifications de diffusion, déploiement Web, paquets et préversion publique.
-- [ ] **65 · Réception Android de toutes les enveloppes valides** (`IN_PROGRESS` — 2026-12-17T14:51:48+01:00)
-  - Corriger la validation base64url du 2e caractère des fragments, vérifier tout le domaine des octets et les liens générés avant diffusion.
