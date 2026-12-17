@@ -19,3 +19,5 @@ Les fragments de 128 Kio passent par un fichier privé retiré du répertoire d�
 Valider sur un dossier jetable la création imbriquée, les collisions, les fichiers vides, la reprise après 64 Mio et le refus après modification externe. Vérifier également l’annulation du sélecteur et la libération du dossier après transfert et la fermeture du port à la sortie.
 
 [TransferJob.java](TransferJob.java) gère les transferts lancés par l’utilisateur (UIDT 703) à partir de l’API 34. Les API 28 à 33 utilisent dataSync. Voir les [conditions et limites Android](../README.md).
+
+Portable.java installe le client ServiceWorkerController avant la première WebView. Il ne conserve que les ressources de l’APK. Seul GET /portable/media-sw.js est servi au worker sur l’origine HTTPS interne. Les accès fichier, contenu et toute autre requête du worker sont refusés. Les échanges S3 restent dans la page. Les URL /portable/__media/ sont virtuelles et ne correspondent à aucun fichier. Vérifier sur l’appareil cible la prise de contrôle du service worker, les requêtes Range, la recherche temporelle et la révocation. Ces fonctions dépendent de la version de WebView.

@@ -2,6 +2,7 @@ package app.guuu.android;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.AssetManager;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -12,7 +13,6 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -22,8 +22,45 @@ final class Portable {
     private static final String ROOT = ORIGIN + "/portable/";
     private static final int PICK = 603, SAVE = 604;
     private static final String POLICY = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; "
-        + "connect-src 'self' https: blob:; media-src blob:; img-src 'self' blob: data:; "
+        + "connect-src 'self' https: blob:; worker-src 'self'; media-src 'self' blob:; img-src 'self' blob: data:; "
         + "frame-src blob:; object-src 'none'; form-action 'none'; base-uri 'none'";
+    private static final String WORKER = "media-sw.js";
+    private static final String WORKER_POLICY =
+        "default-src 'none'; script-src 'none'; connect-src 'none'; worker-src 'none'";
+    private static WebResourceResponse denied() {
+        return new WebResourceResponse("text/plain","UTF-8",403,"Forbidden",null,
+            new ByteArrayInputStream(new byte[0]));
+    }
+
+    private static WebResourceResponse asset(AssetManager assets,String file) {
+        try {
+            String mime=file.endsWith(".js") ? "text/javascript" :
+                file.endsWith(".css") ? "text/css" : "text/html";
+            java.util.Map<String,String> headers=new java.util.HashMap<>();
+            headers.put("Content-Security-Policy",WORKER.equals(file) ? WORKER_POLICY : POLICY);
+            headers.put("Cache-Control","no-store");
+            headers.put("X-Content-Type-Options","nosniff");
+            return new WebResourceResponse(mime,"UTF-8",200,"OK",headers,assets.open(file));
+        } catch (java.io.IOException missing) { return denied(); }
+    }
+
+    // Global to the process. Capture APK assets only, never a WebView or Activity.
+    private static void installWorker(AssetManager assets) {
+        ServiceWorkerController controller=ServiceWorkerController.getInstance();
+        ServiceWorkerWebSettings settings=controller.getServiceWorkerWebSettings();
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        controller.setServiceWorkerClient(new ServiceWorkerClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) {
+                if ("GET".equals(request.getMethod()) && (ROOT+WORKER).equals(request.getUrl().toString()))
+                    return asset(assets,WORKER);
+                // Returning null would let WebView issue a real network request.
+                return denied();
+            }
+        });
+    }
+
     private final MainActivity owner;
     final WebView view;
     private ValueCallback<Uri[]> picker;
@@ -40,6 +77,7 @@ final class Portable {
         directory=new BackupDirectory(owner,io);
         background=new Background(owner);
         exports=new ExportDirectory(owner,io);
+        installWorker(owner.getApplicationContext().getAssets());
         view = new WebView(owner);
         view.setSaveEnabled(false);
         CookieManager.getInstance().setAcceptCookie(false);
@@ -60,17 +98,14 @@ final class Portable {
                     String file = url.substring(ROOT.length());
                     if (file.isEmpty()) file = "index.html";
                     if (file.matches("index[.]html|[a-zA-Z0-9_-]+[.](js|css)")) {
-                        try {
-                            InputStream input = owner.getAssets().open(file);
-                            String mime = file.endsWith(".js") ? "text/javascript" :
-                                file.endsWith(".css") ? "text/css" : "text/html";
-                            return new WebResourceResponse(mime,"UTF-8",200,"OK",
-                                Collections.singletonMap("Content-Security-Policy", POLICY),input);
-                        } catch (java.io.IOException ignored) {}
+                        for (String name : r.getRequestHeaders().keySet()) {
+                            if ("Service-Worker".equalsIgnoreCase(name) && !WORKER.equals(file)) return denied();
+                        }
+                        return asset(owner.getAssets(),file);
                     }
                 }
                 if (!r.isForMainFrame() && !url.startsWith(ORIGIN) && url.startsWith("https://")) return null;
-                return new WebResourceResponse("text/plain","UTF-8",403,"Forbidden",null,new ByteArrayInputStream(new byte[0]));
+                return denied();
             }
             @Override public void onPageStarted(WebView w,String url,android.graphics.Bitmap icon) {
                 background.close(); exports.close();
