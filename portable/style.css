@@ -400,3 +400,8 @@ aside,.tools{gap:.6rem}
 #recovery-reference{font-family:monospace}
 #recovery label+label,#creation small{display:block;margin-top:.7rem}
 #recovery .check{display:flex}
+#migration-fields,#migration-review,#owner-export,#kit-restore-tools[open],#kit-restore-actions{display:grid;min-width:0;gap:.7rem;margin-block:.6rem}
+#migration-fields{border:0;padding:0}
+#migration-controls,#owner-tools,#kit-restore-tools{overflow-wrap:anywhere;min-width:0}
+#migration-controls input,#owner-tools input,#kit-restore-tools input,#reference-file{max-width:100%;min-width:0}
+#migration-switch,#migration-cancel{margin-top:.7rem}
