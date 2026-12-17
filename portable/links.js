@@ -192,14 +192,14 @@ function publicEntry(file,parent){
   check(Array.isArray(signatures)&&signatures.length===Math.ceil(size/PART)&&signatures.every(hex))
   return Object.freeze({id,path,name,size,type,modified,parent,folder:false,resume:0,tags:[],favorite:false})
 }
-function sharedEntries({v,files,folders}){
+function sharedEntries({v,files,folders,treeVersion}){
   check(Array.isArray(files) && files.length<=10000)
   const ids=new Set(files.map(file=>file.id))
   check(ids.size===files.length)
   const entries=[]
-  if(v===1){
+  if(v===1 && treeVersion===undefined){
     // Legacy files carry paths only. Identical ancestor paths are indistinguishable.
-    check(files.length && folders===undefined)
+    check(files.length && folders===undefined && files.every(file=>!Object.hasOwn(file,'parent')))
     const parents=new Map()
     let sequence=0
     for(const file of files){
@@ -220,7 +220,7 @@ function sharedEntries({v,files,folders}){
     }
     return entries
   }
-  check(v===2 && Array.isArray(folders) && folders.length+files.length>0 && folders.length+files.length<=10000)
+  check(v===1 && treeVersion===1 && Array.isArray(folders) && folders.length+files.length>0 && folders.length+files.length<=10000)
   // Parent-first encoding prevents cycles and dangling or file-valued parents.
   const paths=new Map([['','']])
   function verify({parent,path,name}){
@@ -318,7 +318,7 @@ export async function openLink(fragment,phrase='',signal,confirmOrigin,incoming)
     let manifest
     try{manifest=json(plain)}finally{plain.fill(0)}
     const {v,common,files}=manifest
-    check(v===1 || v===2)
+    check(v===1)
     const normalized=normalize({...common,username:'guest',secretKey:'unused'})
     check(['url','region','accessKey'].every(k=>common[k]===normalized[k]))
     const entries=sharedEntries(manifest)
@@ -415,7 +415,7 @@ async function buildBox(config,account,ttl,{files,folders,total,roots},{origin,s
       }
     }
     signal?.throwIfAborted()
-    const manifest={v:folders?2:1,common,files,...(folders?{folders}:{}),version,...(ttl===null?{permanent:true}:{})}
+    const manifest={v:1,common,files,...(folders?{treeVersion:1,folders}:{}),version,...(ttl===null?{permanent:true}:{})}
     if(ownerKey){
       const context=await proofContext(origin,seed,roots,manifest)
       manifest.proof=encode(await seal(ownerKey,new Uint8Array(),context))
@@ -456,11 +456,12 @@ export async function updateLink(config,account,entries,item,secret,
     try{value=json(plain)}finally{plain.fill(0)}
     const {proof,...manifest}=value
     const {common}=manifest
-    check(proof && (manifest.v===1 || manifest.v===2) && manifest.version===version && common.account===account &&
+    check(proof && manifest.v===1 && manifest.version===version && common.account===account &&
       common.url===config.url && common.region===config.region &&
       (permanent ? manifest.permanent===true : !manifest.permanent && common.issued+common.ttl*1000===expires),legacy)
     const context=await proofContext(origin,seed,ids,manifest)
     await unseal(ownerKey,decode(proof),context)
+    sharedEntries(manifest)
     if(automatic && common.issued+common.ttl*1000>Date.now()+3*86400000) return
     const selection=plan(entries,ids,secret)
     // Previously independent roots remain explicit even if now nested.
@@ -472,7 +473,7 @@ export async function updateLink(config,account,entries,item,secret,
       // Never publish new content without an explicit review. Check secrets,
       // paths and metadata too, irrespective of traversal order.
       const changed='Sélection modifiée. Actualisez le partage manuellement.'
-      if(manifest.v===1){
+      if(manifest.treeVersion===undefined){
         // Keep the original file-only format on unattended legacy renewals.
         delete selection.folders
         for(const file of selection.files) delete file.parent
