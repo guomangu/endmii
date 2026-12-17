@@ -1577,6 +1577,7 @@ function updateLinks(){
 }
 function closeLink(){
   clearTimeout(linkTimer)
+  resetLinkUpdate()
   $('link-storage').textContent=''
   $('link-renew-options').hidden=true
   linkTask?.abort()
@@ -1619,9 +1620,11 @@ function selectLink(){
   $('link-url').value=expired?'':link.url
   $('link-url').parentElement.hidden=expired
   qr('link-qr',expired?'':link.url)
-  $('link-expiry').textContent=(expired?'Expiré · ':'')+expiry(link)+' · '+link.origin
+  $('link-expiry').textContent=(expired?'Expiré · ':'')+expiry(link)+' · '+link.origin+(link.version?' · Version '+link.version:'')
   $('link-status').textContent=''
   $('link-copy').disabled=expired
+  $('link-update').disabled=expired || !link.version
+  $('link-update-help').textContent=link.version?'Actualiser publie la sélection actuelle sur ce même lien. Renouveler crée un nouveau lien.':'Ancien lien · Renouvelez-le pour pouvoir l’actualiser.'
   $('link-revoke').textContent=expired?'Retirer':'Révoquer'
   if(!expired) linkTimer=setTimeout(selectLink,Math.max(1,link.expires-Date.now()))
 }
@@ -1633,6 +1636,114 @@ $('manage-links').onclick=async()=>{
   if(session!==current || $('drive').hidden) return
   showLinks()
   $('link-dialog').showModal()
+}
+function resetLinkUpdate(){
+  $('link-update-panel').hidden=$('link-update-preview').hidden=$('link-update-form').hidden=true
+  $('link-update-form').reset()
+  $('link-update-files').replaceChildren()
+  $('link-update-info').textContent=$('link-update-status').textContent=$('link-update-count').textContent=''
+  $('link-update-consent').checked=false
+  $('link-update-confirm').disabled=true
+  $('link-update-cancel').disabled=false
+  $('link-update-consent').onchange=$('link-update-form').onsubmit=null
+  for(const id of ['confirm','cancel','next','prev']) $('link-update-'+id).onclick=null
+}
+function reviewFiles(files){
+  const list=$('link-update-files'), pageSize=50
+  const prev=$('link-update-prev'), next=$('link-update-next')
+  $('link-update-pages').hidden=files.length<=pageSize
+  function page(start){
+    const end=Math.min(start+pageSize,files.length)
+    list.start=start+1
+    list.replaceChildren(...files.slice(start,end).map(file=>{
+      const row=document.createElement('li')
+      row.append(text('bdi',file.path),text('small',' · '+size(file.size)))
+      return row
+    }))
+    list.scrollTop=0
+    $('link-update-count').textContent=files.length+(files.length===1?' fichier':' fichiers')+
+      (files.length>pageSize?' · '+(start+1)+' à '+end:'')
+    prev.disabled=!start
+    next.disabled=end===files.length
+    prev.onclick=()=>page(start-pageSize)
+    next.onclick=()=>page(end)
+    list.focus()
+  }
+  page(0)
+}
+$('link-update').onclick=()=>{
+  const session=current, links=sharedLinks.get(session)
+  const link=links?.get($('link-list').value)
+  if(!canShare() || !link || linkTask || $('link-revoke').disabled) return
+  if(link.expires<=Date.now()) return selectLink()
+  const task=linkTask=new AbortController()
+  const {signal}=task
+  clearTimeout(linkTimer)
+  qr('link-qr')
+  $('link-url').value=''
+  $('link-result').hidden=true
+  $('link-title').textContent='Actualiser le partage'
+  $('link-status').textContent=''
+  $('link-update-panel').hidden=false
+  $('link-update-info').textContent=link.label+' · '+link.origin+' · '+expiry(link)
+  const status=$('link-update-status')
+  function finish(message){
+    if(linkTask!==task) return
+    task.abort()
+    linkTask=null
+    resetLinkUpdate()
+    $('link-result').hidden=false
+    $('link-title').textContent='Mes liens de partage'
+    selectLink()
+    $('link-status').textContent=message
+    $('link-status').scrollIntoView({block:'nearest'})
+  }
+  linkTimer=setTimeout(()=>finish('Ce lien a expiré.'),Math.max(1,link.expires-Date.now()))
+  $('link-update-cancel').onclick=()=>finish('Actualisation annulée.')
+  async function review({files,origin,expires,version}){
+    if(signal.aborted || current!==session || origin!==link.origin || expires!==link.expires || version!==link.version || !files.length) return false
+    status.textContent=''
+    $('link-update-preview').hidden=false
+    reviewFiles(files)
+    const consent=$('link-update-consent'), publish=$('link-update-confirm')
+    consent.onchange=()=>{publish.disabled=!consent.checked}
+    return new Promise(resolve=>{
+      const cancel=()=>resolve(false)
+      signal.addEventListener('abort',cancel,{once:true})
+      publish.onclick=()=>{
+        if(signal.aborted || !consent.checked || session!==current || Date.now()>=expires) return
+        signal.removeEventListener('abort',cancel)
+        $('link-update-preview').hidden=true
+        $('link-update-cancel').disabled=true
+        status.textContent='Publication en cours…'
+        resolve(true)
+      }
+    })
+  }
+  async function update(){
+    const phrase=$('link-update-phrase').value
+    $('link-update-phrase').value=''
+    $('link-update-form').hidden=true
+    status.textContent='Vérification du partage…'
+    try{
+      const result=await session.updateLink(link,{signal,phrase,confirm:review,onProgress:({done,total})=>{
+        if(linkTask===task) status.textContent='Préparation · '+done+' / '+total
+      }})
+      if(!session.locked && links.has(link.id)){
+        links.set(link.id,{...link,version:result.version})
+        void saveHistory(session)
+      }
+      finish('Partage actualisé. Demandez aux destinataires de rouvrir le même lien.')
+    }catch(error){
+      finish(error instanceof LinkError || error instanceof VaultError ? error.message :
+        'Actualisation non confirmée. Vérifiez le lien et votre connexion.')
+    }
+  }
+  if(/[.]1(?:[.][a-f0-9]{32})?$/.test(link.url)){
+    $('link-update-form').hidden=false
+    $('link-update-form').onsubmit=event=>{event.preventDefault();void update()}
+    $('link-update-phrase').focus()
+  }else void update()
 }
 $('link-renew').onclick=()=>{
   const link=sharedLinks.get(current)?.get($('link-list').value)
@@ -1722,7 +1833,7 @@ function shareSelection(ids,label='',previous){
       }
       if(!sharedLinks.has(session)) sharedLinks.set(session,new Map())
       const links=sharedLinks.get(session)
-      links.set(link.id,{...link,label:summary,ids})
+      links.set(link.id,{...link,label:summary,ids:link.ids??ids})
       void saveHistory(session)
       let message=''
       if(replace){
