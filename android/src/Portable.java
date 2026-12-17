@@ -30,6 +30,7 @@ final class Portable {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final BackupDirectory directory;
     private final Background background;
+    private final ExportDirectory exports;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private OutputStream output;
     private boolean closed, saving;
@@ -38,6 +39,7 @@ final class Portable {
         this.owner = owner;
         directory=new BackupDirectory(owner,io);
         background=new Background(owner);
+        exports=new ExportDirectory(owner,io);
         view = new WebView(owner);
         view.setSaveEnabled(false);
         CookieManager.getInstance().setAcceptCookie(false);
@@ -71,11 +73,11 @@ final class Portable {
                 return new WebResourceResponse("text/plain","UTF-8",403,"Forbidden",null,new ByteArrayInputStream(new byte[0]));
             }
             @Override public void onPageStarted(WebView w,String url,android.graphics.Bitmap icon) {
-                background.close();
+                background.close(); exports.close();
             }
             @Override public void onPageFinished(WebView w, String url) {
                 if (!ROOT.equals(url)) return;
-                w.evaluateJavascript("window.addEventListener('message',e=>{if(e.data==='guuu-directory'&&e.ports.length===1){window.guuuDirectory=e.ports[0];const s=document.getElementById('vault-transport');if(s)s.options[0].disabled=false}},{once:true})",v->{if(!closed&&ROOT.equals(w.getUrl())){directory.attach(w,ORIGIN);background.attach(w,ORIGIN);}});
+                w.evaluateJavascript("window.addEventListener('message',e=>{if(e.data==='guuu-directory'&&e.ports.length===1){window.guuuDirectory=e.ports[0];const s=document.getElementById('vault-transport');if(s)s.options[0].disabled=false}},{once:true})",v->{if(!closed&&ROOT.equals(w.getUrl())){directory.attach(w,ORIGIN);background.attach(w,ORIGIN);exports.attach(w,ORIGIN);}});
                 w.evaluateJavascript("document.addEventListener('click',e=>{const a=e.target.closest('a[download]');"
                   +"if(a&&a.href.startsWith('blob:')){window.guuuName=a.download;window.guuuFile=fetch(a.href).then(r=>r.blob())}},true)",null);
             }
@@ -125,6 +127,7 @@ final class Portable {
     void result(int request, int code, Intent intent) {
         if (closed) return;
         if (code != Activity.RESULT_OK) intent=null;
+        if(request==ExportDirectory.PICK){exports.result(intent==null?null:intent.getData());return;}
         if(request==BackupDirectory.PICK){directory.result(intent==null?null:intent.getData());return;}
         if (request==PICK && picker!=null) {
             ArrayList<Uri> uris = new ArrayList<>();
@@ -203,7 +206,7 @@ final class Portable {
 
     void close() {
         closed=true;
-        background.close();
+        background.close(); exports.close();
         directory.close();
         if (picker!=null) picker.onReceiveValue(null);
         io.execute(()->{try { if (output!=null) output.close(); } catch(Exception ignored) {}});

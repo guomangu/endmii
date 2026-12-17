@@ -9,3 +9,13 @@ La vidéo plein écran reste dans la fenêtre sécurisée de MainActivity. Retou
 Background.java transmet le port guuu-background uniquement à la page intégrée, indépendamment de guuu-directory. Le message JSON contient media (playing, paused ou off) et transfer (booléen). Aucune donnée de compte ni aucun nom de fichier ne passe dans les notifications. Le port répond par ready, detached, denied, notifications-denied, play, pause, previous, next, stop ou timeout.
 
 WorkService.java sépare mediaPlayback avec MediaSession et dataSync avec arrêt sur onTimeout. Un signal toutes les 30 secondes renouvelle le verrou CPU de quatre minutes pendant le travail actif. La pause libère immédiatement ce verrou. Tester l’expiration de la session média en pause pendant un transfert et l’expiration du transfert pendant une lecture. Les deux opérations doivent rester indépendantes, sauf pour la commande globale Tout arrêter.
+
+## Export de dossiers Android
+
+`ExportDirectory.java` fournit le port `guuu-files` à la page intégrée, uniquement pour l’export. Le sélecteur système fournit une autorisation temporaire de dossier. Le protocole JSON accepte pick, mkdir, touch, stat, authorize, read, begin, write, close, abort, remove et release. Les chemins sont des tableaux de segments. Aucune commande ne liste le contenu ni ne supprime un document SAF. Seuls les préfixes des fichiers réservés par cette installation peuvent être relus après validation du marqueur par le client.
+
+Les fragments de 128 Kio passent par un fichier privé retiré du répertoire dès son ouverture, avec 64 Mio maximum par transaction. Seul close publie les données en mode ajout. Les fournisseurs doivent offrir des fichiers locaux avec taille et date fiables, accès aléatoire, ajout et synchronisation. Les marqueurs chiffrés sont virtuels, conservés dans le stockage privé de cette installation sous des empreintes. Pour reprendre, choisir le même compte et le même dossier. Un changement de taille, date ou identité, notamment un arrêt pendant la publication physique, entraîne un refus prudent. Réessayer dans un dossier vide en conservant la copie partielle.
+
+Valider sur un dossier jetable la création imbriquée, les collisions, les fichiers vides, la reprise après 64 Mio et le refus après modification externe. Vérifier également l’annulation du sélecteur et la libération du dossier après transfert et la fermeture du port à la sortie.
+
+[TransferJob.java](TransferJob.java) gère les transferts lancés par l’utilisateur (UIDT 703) à partir de l’API 34. Les API 28 à 33 utilisent dataSync. Voir les [conditions et limites Android](../README.md).
