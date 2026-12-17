@@ -1,4 +1,4 @@
-//! A single explicitly saved direct connection, separate from the Tauri profile.
+//! Encrypted profile catalogue and independently consented passwords, separate from the Tauri profile.
 use gtk::{gio, glib, prelude::*};
 use javascriptcore::ValueExt;
 use serde::Deserialize;
@@ -53,7 +53,7 @@ fn valid(value: &serde_json::Value) -> bool {
 }
 
 fn parse(input: &str, cap: &str) -> Option<Request> {
-    if input.len() > 65536 {
+    if input.len() > 1120000 {
         return None;
     }
     let req: Request = serde_json::from_str(input).ok()?;
@@ -61,34 +61,155 @@ fn parse(input: &str, cap: &str) -> Option<Request> {
         return None;
     }
     match (req.op.as_str(), &req.data) {
-        ("lookup" | "clear", None) => Some(req),
-        ("store", Some(v)) if valid(v) => Some(req),
+        ("lookup" | "clear" | "available" | "readProfiles", None) => Some(req),
+        ("writeProfiles", Some(v)) if catalogue(&v["previous"]) && catalogue(&v["next"]) => {
+            Some(req)
+        }
+        ("loadPassword" | "deletePassword", Some(v)) if binding(v, 2) => Some(req),
+        ("savePassword", Some(v)) if binding(v, 3) && password(v) => Some(req),
         _ => None,
     }
 }
 
-fn execute(tool: &str, req: Request) -> Option<serde_json::Value> {
+use serde_json::Value;
+
+fn hex_field(v: &Value, key: &str, len: usize) -> bool {
+    v[key]
+        .as_str()
+        .is_some_and(|s| s.len() == len && s.bytes().all(|b| matches!(b,b'0'..=b'9'|b'a'..=b'f')))
+}
+fn binding(v: &Value, n: usize) -> bool {
+    v.as_object().is_some_and(|m| m.len() == n)
+        && hex_field(v, "id", 64)
+        && hex_field(v, "generation", 64)
+}
+fn password(v: &Value) -> bool {
+    v["password"]
+        .as_str()
+        .is_some_and(|s| !s.is_empty() && s.len() <= 4096 && !s.contains('\0'))
+}
+fn catalogue(v: &Value) -> bool {
+    v.as_array().is_some_and(|a| {
+        a.len() <= 32
+            && a.iter().enumerate().all(|(i, p)| {
+                binding(p, 7)
+                    && p["version"] == 1
+                    && p["auto"].is_boolean()
+                    && p["suspended"].is_boolean()
+                    && hex_field(p, "salt", 32)
+                    && p["ciphertext"].as_str().is_some_and(|s| {
+                        (60..=16384).contains(&s.len())
+                            && s.len() % 2 == 0
+                            && hex_field(p, "ciphertext", s.len())
+                    })
+                    && !a[..i].iter().any(|q| q["id"] == p["id"])
+            })
+    })
+}
+
+const PROFILES: &str = "portable-profiles-v2";
+const LEGACY: &str = "portable-direct-v1";
+fn profiles(tool: &str) -> Option<Value> {
+    let value = secret(tool, "lookup", PROFILES, None)?;
+    catalogue(&value).then_some(value)
+}
+fn persistent_default() -> Option<()> {
+    let bus = dbus::blocking::Connection::new_session().ok()?;
+    let service = bus.with_proxy(
+        "org.freedesktop.secrets",
+        "/org/freedesktop/secrets",
+        Duration::from_secs(3),
+    );
+    let alias = |name: &str| -> Option<String> {
+        let (path,): (dbus::Path<'static>,) = service
+            .method_call("org.freedesktop.Secret.Service", "ReadAlias", (name,))
+            .ok()?;
+        Some(path.to_string())
+    };
+    let default = alias("default")?;
+    (default != "/" && default != alias("session")? && !default.ends_with("/session")).then_some(())
+}
+
+fn execute(tool: &str, req: Request) -> Option<Value> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK.lock().ok()?;
+    if !cfg!(test)
+        && matches!(
+            req.op.as_str(),
+            "available" | "savePassword" | "loadPassword"
+        )
+    {
+        persistent_default()?;
+    }
+    match req.op.as_str() {
+        "available" => profiles(tool).map(|_| true.into()),
+        "readProfiles" => profiles(tool),
+        "writeProfiles" => {
+            let data = req.data?;
+            if data["previous"] != profiles(tool)? {
+                return None;
+            }
+            secret(tool, "store", PROFILES, Some(data["next"].clone()))
+        }
+        "lookup" => {
+            let mut v = secret(tool, "lookup", LEGACY, None)?;
+            if !valid(&v) {
+                return None;
+            }
+            v.as_object_mut()?.remove("password");
+            Some(v)
+        }
+        "clear" => secret(tool, "clear", LEGACY, None),
+        "savePassword" | "loadPassword" | "deletePassword" => {
+            let v = req.data?;
+            let purpose = format!(
+                "portable-password-v2-{}-{}",
+                v["id"].as_str()?,
+                v["generation"].as_str()?
+            );
+            if req.op == "deletePassword" {
+                return secret(tool, "clear", &purpose, None);
+            }
+            let all = profiles(tool)?;
+            let p = all.get(0)?;
+            if p["id"] != v["id"] || p["generation"] != v["generation"] || p["auto"] != true {
+                return None;
+            }
+            if req.op == "savePassword" {
+                secret(tool, "store", &purpose, Some(v.clone()))?;
+                return (secret(tool, "lookup", &purpose, None)? == v).then_some(true.into());
+            }
+            if p["suspended"] != false {
+                return None;
+            }
+            let saved = secret(tool, "lookup", &purpose, None)?;
+            (binding(&saved, 3)
+                && password(&saved)
+                && saved["id"] == v["id"]
+                && saved["generation"] == v["generation"])
+                .then(|| saved["password"].clone())
+        }
+        _ => None,
+    }
+}
+
+fn secret(tool: &str, op: &str, purpose: &str, data: Option<Value>) -> Option<Value> {
     let mut cmd = Command::new(tool);
-    cmd.arg(&req.op);
-    if req.op == "store" {
+    cmd.arg(op);
+    if op == "store" {
         cmd.arg("--label=GUUU Drive");
     }
     let mut child = cmd
-        .args([
-            "application",
-            "app.guuu.desktop",
-            "purpose",
-            "portable-direct-v1",
-        ])
+        .args(["application", "app.guuu.desktop", "purpose", purpose])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
         .ok()?;
     let mut input = child.stdin.take()?;
     let output = child.stdout.take()?;
     let writer = thread::spawn(move || {
-        if let Some(value) = req.data {
+        if let Some(value) = data {
             let bytes = Zeroizing::new(serde_json::to_vec(&value).ok()?);
             input.write_all(&bytes).ok()?;
         }
@@ -97,14 +218,26 @@ fn execute(tool: &str, req: Request) -> Option<serde_json::Value> {
     });
     let reader = thread::spawn(move || {
         let mut bytes = Zeroizing::new(Vec::new());
-        output.take(65537).read_to_end(&mut bytes).ok()?;
-        (bytes.len() <= 65536).then_some(bytes)
+        output.take(560001).read_to_end(&mut bytes).ok()?;
+        (bytes.len() <= 560000).then_some(bytes)
     });
     let start = Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(status)) if status.success() => break,
-            Ok(Some(_)) => return None,
+            Ok(Some(status)) => {
+                // libsecret returns 1 without diagnostics for a missing item.
+                let mut byte = [0];
+                if status.code() == Some(1) && child.stderr.take()?.read(&mut byte).ok()? == 0 {
+                    if op == "lookup" && purpose == PROFILES {
+                        return Some(serde_json::json!([]));
+                    }
+                    if op == "clear" {
+                        return Some(true.into());
+                    }
+                }
+                return None;
+            }
             Ok(None) if start.elapsed() < Duration::from_secs(30) => {
                 thread::sleep(Duration::from_millis(40))
             }
@@ -117,11 +250,10 @@ fn execute(tool: &str, req: Request) -> Option<serde_json::Value> {
     }
     writer.join().ok()??;
     let bytes = reader.join().ok()??;
-    if req.op != "lookup" {
+    if op != "lookup" {
         return Some(true.into());
     }
-    let value = serde_json::from_slice(&bytes).ok()?;
-    valid(&value).then_some(value)
+    serde_json::from_slice(&bytes).ok()
 }
 
 pub fn attach(view: &WebView, root: &str) {
@@ -212,9 +344,9 @@ mod tests {
 set -eu
 case "$*" in *fake-password*|*fake-key*) exit 7;; esac
 case "$1" in
-store) cat > "$0.fixture";;
-lookup) cat "$0.fixture";;
-clear) : > "$0.fixture";;
+store) cat > "$0.$6";;
+lookup) test -f "$0.$5" || exit 1; cat "$0.$5";;
+clear) rm -f "$0.$5";;
 *) exit 8;;
 esac
 "#,
@@ -229,9 +361,40 @@ esac
                 parse(&request(op, data), "fake").unwrap(),
             )
         };
-        assert_eq!(run("store", data.clone()), Some(true.into()));
+        assert!(parse(&request("store", data.clone()), "fake").is_none());
+        assert_eq!(
+            secret(tool.to_str().unwrap(), "store", LEGACY, Some(data.clone())),
+            Some(true.into())
+        );
+        let mut data = data;
+        data.as_object_mut().unwrap().remove("password");
         assert_eq!(run("lookup", serde_json::Value::Null), Some(data));
         assert_eq!(run("clear", serde_json::Value::Null), Some(true.into()));
         assert!(run("lookup", serde_json::Value::Null).is_none());
+        let target = serde_json::json!({"id":"a".repeat(64),"generation":"b".repeat(64)});
+        let mut profile = target.clone();
+        let mut save = target.clone();
+        save["password"] = "fake-password".into();
+        profile["salt"] = "c".repeat(32).into();
+        profile["ciphertext"] = "d".repeat(128).into();
+        profile["version"] = 1.into();
+        profile["auto"] = true.into();
+        profile["suspended"] = true.into();
+        assert_eq!(
+            run("readProfiles", Value::Null),
+            Some(serde_json::json!([]))
+        );
+        assert!(run("savePassword", save.clone()).is_none());
+        assert!(run("writeProfiles", serde_json::json!({"previous":run("readProfiles",Value::Null).unwrap(),"next":[profile]})).is_some());
+        assert!(run("savePassword", save).is_some());
+        assert!(run("loadPassword", target.clone()).is_none());
+        profile["suspended"] = false.into();
+        assert!(run("writeProfiles", serde_json::json!({"previous":run("readProfiles",Value::Null).unwrap(),"next":[profile]})).is_some());
+        assert_eq!(
+            run("loadPassword", target.clone()),
+            Some("fake-password".into())
+        );
+        assert!(run("deletePassword", target.clone()).is_some());
+        assert!(run("loadPassword", target).is_none());
     }
 }

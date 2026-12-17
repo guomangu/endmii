@@ -42,3 +42,17 @@ test('No implicit request and no delivery after navigation',async()=>{
   await assert.rejects(send('clear'))
   assert.equal(messages.length,1)
 })
+
+test('Catalogue read and write are serialized with a private snapshot',async()=>{
+  const {window,messages}=frame()
+  const send=window.takeGuuuKeyring()
+  const read=send('readProfiles'), write=send('writeProfiles',[])
+  assert.equal(messages.length,1)
+  window.guuuKeyringReturn(messages[0].id,[{auto:false}])
+  const rows=await read
+  rows[0].auto=true
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual(messages[1].data,{previous:[{auto:false}],next:[]})
+  window.guuuKeyringReturn(messages[1].id,true)
+  assert.equal(await write,true)
+})

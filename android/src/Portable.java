@@ -67,6 +67,7 @@ final class Portable {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final BackupDirectory directory;
     private final Background background;
+    private final Profiles profiles = new Profiles();
     private final Journal journal = new Journal();
     private final ExportDirectory exports;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -150,13 +151,13 @@ final class Portable {
             }
             @Override public void onPageStarted(WebView w,String url,android.graphics.Bitmap icon) {
                 ready = false;
-                background.close(); exports.close(); journal.close();
+                background.close(); exports.close(); journal.close(); profiles.close();
             }
             @Override public void onPageFinished(WebView w, String url) {
                 if (closed || !ROOT.equals(url) || !ROOT.equals(w.getUrl())) return;
                 ready = true;
                 deliver();
-                w.evaluateJavascript("window.addEventListener('message',e=>{if(e.data==='guuu-directory'&&e.ports.length===1){window.guuuDirectory=e.ports[0];const s=document.getElementById('vault-transport');if(s)s.options[0].disabled=false}},{once:true})",v->{if(!closed&&ROOT.equals(w.getUrl())){directory.attach(w,ORIGIN);background.attach(w,ORIGIN);exports.attach(w,ORIGIN);journal.attach(w,ORIGIN);}});
+                w.evaluateJavascript("window.addEventListener('message',e=>{if(e.data==='guuu-directory'&&e.ports.length===1){window.guuuDirectory=e.ports[0];const s=document.getElementById('vault-transport');if(s)s.options[0].disabled=false}},{once:true})",v->{if(!closed&&ROOT.equals(w.getUrl())){directory.attach(w,ORIGIN);background.attach(w,ORIGIN);exports.attach(w,ORIGIN);journal.attach(w,ORIGIN);profiles.attach(w,ORIGIN);}});
                 w.evaluateJavascript("document.addEventListener('click',e=>{const a=e.target.closest('a[download]');"
                   +"if(a&&a.href.startsWith('blob:')){window.guuuName=a.download;window.guuuFile=fetch(a.href).then(r=>r.blob())}},true)",null);
             }
@@ -286,7 +287,7 @@ final class Portable {
     void close() {
         closed=true;
         pendingLink = null;
-        background.close(); exports.close(); journal.close();
+        background.close(); exports.close(); journal.close(); profiles.close();
         directory.close();
         if (picker!=null) picker.onReceiveValue(null);
         io.execute(()->{try { if (output!=null) output.close(); } catch(Exception ignored) {}});
