@@ -199,6 +199,123 @@ export async function closeViewer() {
   }
 }
 
+function keyboard(dialog, commands) {
+  dialog.onkeydown = event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.target.matches('select,input,textarea')) return
+    const action = commands[event.key.toLowerCase()]
+    if (!action) return
+    event.preventDefault()
+    action()
+  }
+}
+
+function transport(dialog, player, panel, status) {
+  const change = () => {
+    if (!player.paused) return player.pause()
+    player.play().catch(() => { status.textContent = 'Lecture impossible. Essayez les commandes du navigateur.' })
+  }
+  function skip(delta) {
+    if (!player.readyState) return
+    const end = Number.isFinite(player.duration) ? player.duration : player.buffered.length
+      ? player.buffered.end(player.buffered.length - 1) : player.currentTime
+    player.currentTime = Math.max(0, Math.min(end, player.currentTime + delta))
+  }
+  const commands = { j:() => skip(-10), k:change, l:() => skip(10) }
+  keyboard(dialog, commands)
+  const controls = element('div')
+  controls.className = 'transport'
+  for (const [label,key] of [['−10 s','j'],['Lecture','k'],['+10 s','l']]) {
+    const control = button(label,commands[key])
+    control.setAttribute('aria-keyshortcuts',key)
+    control.title = label + ' (' + key.toUpperCase() + ')'
+    if (key === 'k') {
+      control.className = 'toggle-play'
+      const sync = () => {
+        control.textContent = player.paused ? 'Lecture' : 'Pause'
+        control.title = control.textContent + ' (K)'
+      }
+      player.addEventListener('play',sync)
+      player.addEventListener('pause',sync)
+    }
+    controls.append(control)
+  }
+  const speed = element('select')
+  speed.setAttribute('aria-label','Vitesse')
+  for (const rate of [.5,.75,1,1.25,1.5,1.75,2]) {
+    speed.add(new Option(rate.toLocaleString('fr-FR') + ' ×',String(rate)))
+  }
+  speed.value = '1'
+  speed.onchange = () => { player.playbackRate = Number(speed.value) }
+  player.onratechange = () => { speed.value = String(player.playbackRate) }
+  controls.append(speed)
+  if (player.tagName === 'VIDEO' && document.fullscreenEnabled && player.requestFullscreen) {
+    controls.append(button('Plein écran',async () => {
+      try { await player.requestFullscreen() }
+      catch { status.textContent = 'Plein écran indisponible sur cet appareil.' }
+    }))
+  }
+  panel.append(controls)
+}
+
+function audioStage(panel, body, entries, index, go) {
+  const art = element('div')
+  art.className = 'record'
+  art.setAttribute('aria-hidden','true')
+  panel.append(art)
+  if (index < 0) return
+  const queue = element('nav')
+  queue.className = 'queue'
+  queue.setAttribute('aria-label','File de lecture')
+  queue.append(element('h3','File de lecture · ' + entries.length))
+  // Keep the surrounding tracks in view without rendering an entire large library.
+  const start = Math.max(0, Math.min(index - 3, entries.length - 12))
+  for (let i = start; i < Math.min(start + 12, entries.length); i++) {
+    const track = button(entries[i].name, () => go(i))
+    track.prepend(element('span',String(i+1)))
+    if (i === index) {
+      track.setAttribute('aria-current','true')
+      track.disabled = true
+    }
+    queue.append(track)
+  }
+  body.append(queue)
+}
+
+function documentStage(dialog, body, node, previous, next) {
+  const stage = element('div')
+  stage.className = 'page'
+  stage.tabIndex = 0
+  stage.setAttribute('role','region')
+  stage.setAttribute('aria-label','Aperçu')
+  stage.append(node)
+  const controls = element('div')
+  controls.className = 'transport'
+  const value = element('output')
+  let zoom = 100
+  const minus = button('−',() => scale(zoom - 25))
+  const plus = button('+',() => scale(zoom + 25))
+  minus.setAttribute('aria-label','Réduire')
+  plus.setAttribute('aria-label','Agrandir')
+  const fit = button('Ajuster',() => scale(100))
+  function scale(level) {
+    zoom = Math.max(50, Math.min(300, level))
+    value.textContent = zoom + ' %'
+    minus.disabled = zoom === 50
+    plus.disabled = zoom === 300
+    if (node.tagName === 'PRE') node.style.fontSize = zoom + '%'
+    else if (node.tagName === 'IFRAME') node.style.transform = 'scale(' + zoom/100 + ')'
+    else node.style.width = node.style.height = zoom + '%'
+    if (zoom === 100) stage.scrollTo(0,0)
+  }
+  controls.append(minus,value,plus,fit)
+  scale(100)
+  body.append(controls,stage)
+  keyboard(dialog, {
+    '+':plus.onclick, '-':minus.onclick, '0':fit.onclick,
+    arrowleft:previous, arrowright:next
+  })
+}
+
 export async function preview(session, entry, visibleEntries = []) {
   if (session.access === 'inbox') return
   const previous = closeViewer()
@@ -237,14 +354,18 @@ export async function preview(session, entry, visibleEntries = []) {
   }
   if (!current()) return
   const type = kind(entry)
+  dialog.dataset.kind = type || 'unknown'
   const playlist = (visibleEntries.length ? visibleEntries : session.entries)
-    .filter(item => !item.folder && media(item) && kind(item) === type)
+    .filter(item => !item.folder && type && (kind(item) === type ||
+      (['text','application'].includes(type) && ['text','application'].includes(kind(item)))))
   const index = playlist.findIndex(item => item.id === entry.id)
   const go = i => { if (current()) preview(session, playlist[i], playlist) }
-  if (media(entry) && index >= 0 && playlist.length > 1) {
-    actions.prepend(button('Précédent', () => go((index + playlist.length - 1) % playlist.length)),
-      element('span', (index + 1) + ' / ' + playlist.length),
-      button('Suivant', () => go((index + 1) % playlist.length)))
+  let back, next
+  if (index >= 0 && playlist.length > 1) {
+    back = () => go((index + playlist.length - 1) % playlist.length)
+    next = () => go((index + 1) % playlist.length)
+    actions.prepend(button('Précédent',back),
+      element('span', (index + 1) + ' / ' + playlist.length),button('Suivant',next))
   }
   const streaming = entry.size > limit && streamType(entry)
   if (!type || !streaming && entry.size > (type === 'text' ? 2 * 1024 ** 2 : limit)) {
@@ -259,12 +380,18 @@ export async function preview(session, entry, visibleEntries = []) {
     status.textContent = ''
     if (type === 'text') {
       const text = await file.text()
-      if (current()) body.append(element('pre',text))
+      if (current()) documentStage(dialog,body,element('pre',text),back,next)
       return
     }
     const node = element(media(entry) ? type : type === 'image' ? 'img' : 'iframe')
     node.onerror = () => { view.cancel.abort(); if (current()) status.textContent = 'Lecture impossible dans ce navigateur. Essayez le téléchargement.' }
     if (media(entry)) {
+      const panel = element('div')
+      panel.className = 'player-panel'
+      body.append(panel)
+      if (type === 'audio') audioStage(panel,body,playlist,index,go)
+      panel.append(node)
+      transport(dialog,node,panel,status)
       view.player = node
       node.controls = true
       node.playsInline = true
@@ -300,8 +427,8 @@ export async function preview(session, entry, visibleEntries = []) {
       node.ondurationchange = node.onresize = metadata
       node.onloadedmetadata = () => {
         if (!current()) return
-        body.append(details,warning)
-        tracks(node,session.preferences,body)
+        panel.append(details,warning)
+        tracks(node,session.preferences,panel)
         if (type === 'video') void attachSubtitles(node,session,entry,current,warning)
         if (!streaming && entry.resume > 0 && entry.resume < node.duration) node.currentTime = entry.resume
         view.ready = true
@@ -330,7 +457,7 @@ export async function preview(session, entry, visibleEntries = []) {
       status.textContent = 'Ouverture du flux chiffré…'
     } else view.url = URL.createObjectURL(file.slice(0, file.size, format(entry)))
     node.src = view.url
-    body.append(node)
+    if (!media(entry)) documentStage(dialog,body,node,back,next)
   } catch {
     if (current()) status.textContent = 'Aperçu impossible. Vérifiez la connexion et l’intégrité du fichier.'
   }
