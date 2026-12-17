@@ -1,5 +1,5 @@
-import {defaultOrigin,linkOrigin,setLinkOrigin,resetLinkOrigin,validateOrigin,linkOriginPersistent} from './link-origin.js'
-import {offerAccess,discardOffer,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
+import {parseLink,defaultOrigin,linkOrigin,setLinkOrigin,resetLinkOrigin,validateOrigin,linkOriginPersistent} from './link-origin.js'
+import {desktopAction,offerAccess,discardOffer,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
 import {issue,join,approve,ShareError} from './sharing.js'
 import {S3Error} from './s3.js'
 import {open,VaultError} from './engine.js'
@@ -264,6 +264,7 @@ function renderProfiles(){
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
 function clearDrive(){
+  closePasteLink()
   closeOrigin()
   stopHandoff()
   $('pair-start').hidden=true
@@ -1533,18 +1534,51 @@ async function downloadOne(entry) {
   }
 }
 
-// Les jetons de révocation appartiennent à la session propriétaire, jamais au profil.
+// L’historique est déchiffré uniquement pendant la session du propriétaire.
 const sharedLinks=new WeakMap()
-let linkTask
+const linkLoads=new WeakMap(), historyWarnings=new WeakMap(), unreadableHistory=new WeakSet()
+let linkTask, linkTimer
+function loadHistory(session){
+  if(!linkLoads.has(session)){
+    const loading=(async()=>{
+      try{
+        const items=await session.loadLinks()
+        if(!session.locked) sharedLinks.set(session,new Map(items.map(item=>[item.id,item])))
+      }catch{
+        unreadableHistory.add(session)
+        historyWarnings.set(session,'Historique illisible. Les nouveaux liens resteront disponibles uniquement pendant cette session.')
+      }
+    })()
+    linkLoads.set(session,loading)
+  }
+  return linkLoads.get(session)
+}
+async function saveHistory(session){
+  if(!session.locked && sharedLinks.has(session) && !unreadableHistory.has(session)){
+    let warning=''
+    try{
+      const durable=await session.saveLinks([...sharedLinks.get(session).values()])
+      if(!durable) warning='Historique temporaire. Les changements seront perdus en quittant cette page.'
+    }catch{
+      warning='Historique non enregistré. Révoquez ou retirez des liens avant de verrouiller ce compte.'
+    }
+    historyWarnings.set(session,warning)
+  }
+  if(current===session && $('link-dialog').open) $('link-storage').textContent=historyWarnings.get(session)||''
+}
 function canShare(){
   return current?.access==='owner' && !isOwnerInbox()
 }
 $('pair-start').onclick=()=>{if(canShare() && !busy) startPair(current)}
 function updateLinks(){
   $('pair-start').hidden=!canShare()
-  $('manage-links').hidden=!canShare() || !sharedLinks.get(current)?.size
+  $('manage-links').hidden=!canShare()
+  if(canShare()) void loadHistory(current)
 }
 function closeLink(){
+  clearTimeout(linkTimer)
+  $('link-storage').textContent=''
+  $('link-renew-options').hidden=true
   linkTask?.abort()
   linkTask=null
   $('link-dialog').close()
@@ -1562,7 +1596,10 @@ function showLinks(){
   const links=sharedLinks.get(current)
   $('link-form').hidden=true
   $('link-result').hidden=!links?.size
-  $('link-history').hidden=links?.size<=1
+  $('link-history').hidden=!links?.size
+  $('link-storage').textContent=historyWarnings.get(current)||''
+  $('link-title').textContent='Mes liens de partage'
+  $('link-status').textContent=links?.size?'':'Aucun partage enregistré sur cet appareil.'
   $('link-list').replaceChildren()
   let index=0
   for(const [id,link] of links || []){
@@ -1577,21 +1614,39 @@ function expiry(link){
 function selectLink(){
   const link=sharedLinks.get(current)?.get($('link-list').value)
   if(!link) return
-  $('link-url').value=link.url
-  qr('link-qr',link.url)
-  $('link-expiry').textContent=expiry(link)
+  clearTimeout(linkTimer)
+  const expired=link.expires<=Date.now()
+  $('link-url').value=expired?'':link.url
+  $('link-url').parentElement.hidden=expired
+  qr('link-qr',expired?'':link.url)
+  $('link-expiry').textContent=(expired?'Expiré · ':'')+expiry(link)+' · '+link.origin
   $('link-status').textContent=''
-  $('link-copy').disabled=link.expires<=Date.now()
+  $('link-copy').disabled=expired
+  $('link-revoke').textContent=expired?'Retirer':'Révoquer'
+  if(!expired) linkTimer=setTimeout(selectLink,Math.max(1,link.expires-Date.now()))
 }
 $('link-list').onchange=selectLink
-$('manage-links').onclick=()=>{
+$('manage-links').onclick=async()=>{
   if(!canShare() || busy) return
+  const session=current
+  await loadHistory(session)
+  if(session!==current || $('drive').hidden) return
   showLinks()
   $('link-dialog').showModal()
 }
+$('link-renew').onclick=()=>{
+  const link=sharedLinks.get(current)?.get($('link-list').value)
+  if(!link || $('link-revoke').disabled) return
+  clearTimeout(linkTimer)
+  qr('link-qr')
+  $('link-url').value=''
+  shareSelection(link.ids,link.label,link)
+}
 $('link-copy').onclick=async()=>{
   const url=$('link-url').value
-  if(!url) return
+  const link=sharedLinks.get(current)?.get($('link-list').value)
+  if(!link || !url) return
+  if(link.expires<=Date.now()) return selectLink()
   try{
     await navigator.clipboard.writeText(url)
     if($('link-url').value===url) $('link-status').textContent='Lien copié.'
@@ -1604,17 +1659,20 @@ $('link-copy').onclick=async()=>{
 $('link-revoke').onclick=async()=>{
   const session=current, links=sharedLinks.get(session)
   const id=$('link-list').value, link=links?.get(id)
-  if(!link || !confirm('Révoquer ce lien pour tous ses destinataires ?')) return
+  if(!link) return
+  const expired=link.expires<=Date.now()
+  if(!confirm(expired?'Retirer ce lien expiré de votre historique ?':'Révoquer ce lien pour tous ses destinataires ?')) return
   $('link-revoke').disabled=$('link-list').disabled=true
   $('link-status').textContent='Révocation en cours…'
   try{
-    await revokeLink(id,link.token,link.origin)
+    if(!expired) await revokeLink(id,link.token,link.origin)
     links.delete(id)
+    void saveHistory(session)
     if(current!==session) return
     updateLinks()
     if($('link-list').value!==id) return
     showLinks()
-    $('link-status').textContent='Lien révoqué.'+(links.size?' Un autre lien est affiché.':'')
+    $('link-status').textContent=(expired?'Lien retiré.':'Lien révoqué.')+(links.size?' Un autre lien est affiché.':'')
   }catch{
     if($('link-list').value===id) $('link-status').textContent='Révocation non confirmée. Réessayez avant de verrouiller ce compte.'
   }finally{
@@ -1622,15 +1680,23 @@ $('link-revoke').onclick=async()=>{
   }
 }
 $('share-selection').onclick=()=>shareSelection([...selection])
-function shareSelection(ids,label=''){
+function shareSelection(ids,label='',previous){
   if(!canShare() || busy || !ids.length) return
   const session=current
-  const summary=(label?label+' · ':'')+ids.length+(ids.length===1?' élément':' éléments')
-  try{ $('link-summary').textContent=summary+' · '+linkOrigin() }
+  const name=label || session.entries.find(entry=>entry.id===ids[0])?.name || ''
+  const summary=previous?.label || ((name?name.slice(0,200)+' · ':'')+ids.length+(ids.length===1?' élément':' éléments'))
+  $('link-title').textContent=previous?'Renouveler le partage':'Partager par lien'
+  $('link-status').textContent=''
+  $('link-renew-options').hidden=!previous
+  $('link-replace').parentElement.hidden=previous?.expires<=Date.now()
+  $('link-replace').checked=false
+  const protectedLink=previous && /[.]1(?:[.][a-f0-9]{32})?$/.test(previous.url)
+  let origin
+  try{ origin=previous?.origin || linkOrigin();$('link-summary').textContent=summary+' · '+origin }
   catch{ openOrigin();return }
   $('link-result').hidden=true
   $('link-form').hidden=$('link-create').disabled=false
-  let protectedAttempt=false
+  let protectedAttempt=!!protectedLink
   $('link-form').onsubmit=async event=>{
     event.preventDefault()
     if(linkTask || current!==session) return
@@ -1642,8 +1708,11 @@ function shareSelection(ids,label=''){
     $('link-phrase').value=''
     $('link-create').disabled=true
     $('link-status').textContent='Création du lien…'
+    const replace=previous && $('link-replace').checked
     try{
-      const link=await session.shareLink(ids,{ttl:Number($('link-ttl').value),phrase,signal:task.signal,
+      await loadHistory(session)
+      task.signal.throwIfAborted()
+      const link=await session.shareLink(ids,{origin,ttl:Number($('link-ttl').value),phrase,signal:task.signal,
         onProgress:({done,total})=>{
           if(linkTask===task) $('link-status').textContent='Préparation · '+done+' / '+total
         }})
@@ -1652,11 +1721,24 @@ function shareSelection(ids,label=''){
         return
       }
       if(!sharedLinks.has(session)) sharedLinks.set(session,new Map())
-      sharedLinks.get(session).set(link.id,{...link,label:summary})
+      const links=sharedLinks.get(session)
+      links.set(link.id,{...link,label:summary,ids})
+      void saveHistory(session)
+      let message=''
+      if(replace){
+        try{
+          await revokeLink(previous.id,previous.token,previous.origin)
+          links.delete(previous.id)
+          void saveHistory(session)
+          message='Ancien lien révoqué.'
+        }catch{message='Nouveau lien créé. La révocation de l’ancien lien reste à confirmer.'}
+      }
+      if(task.signal.aborted || current!==session) return
       updateLinks()
       showLinks()
       $('link-list').value=link.id
       selectLink()
+      $('link-status').textContent=message
       $('link-copy').focus()
     }catch(reason){
       if(linkTask===task) $('link-status').textContent=reason instanceof LinkError?reason.message:'Création impossible. Vérifiez la connexion et les fichiers sélectionnés.'
@@ -1668,12 +1750,14 @@ function shareSelection(ids,label=''){
       }
     }
   }
-  $('link-dialog').showModal()
+  if(!$('link-dialog').open) $('link-dialog').showModal()
+  $('link-ttl').focus()
 }
 
 // Un partage reçu ne passe jamais par activate(), les profils ou le journal du Drive.
 let guestRequest, guestSession, guestDownload, guestExpiry
 function clearGuest(){
+  desktopAction('guest')
   clearTimeout(guestExpiry)
   const session=guestSession
   guestSession=null
@@ -1688,7 +1772,7 @@ function clearGuest(){
   $('guest-files').replaceChildren()
 }
 $('guest-close').onclick=()=>lock(true)
-async function openGuest(fragment,phrase=''){
+async function openGuest(fragment,phrase='',incoming){
   if(guestRequest) return
   $('access').hidden=true
   $('guest').hidden=false
@@ -1701,7 +1785,7 @@ async function openGuest(fragment,phrase=''){
     const session=await openLink(fragment,phrase,request.signal,async url=>{
       if(request.signal.aborted) return false
       return confirm('Ce partage utilise un stockage tiers. La lecture ou le téléchargement révélera votre adresse IP à '+new URL(url).origin+'. Autoriser cette connexion ?')
-    })
+    },incoming)
     if(request.signal.aborted){ session.lock();return }
     fragment=phrase=''
     guestSession=session
@@ -1725,7 +1809,7 @@ async function openGuest(fragment,phrase=''){
       $('guest-form').hidden=false
       $('guest-form').onsubmit=event=>{
         event.preventDefault()
-        void openGuest(fragment,$('guest-phrase').value)
+        void openGuest(fragment,$('guest-phrase').value,incoming)
       }
       $('guest-phrase').focus()
     }
@@ -1741,6 +1825,7 @@ function renderGuest(session){
       if(guestSession===session) $('guest-status').textContent='Lecture impossible. Essayez le téléchargement.'
     })
   }
+  $('guest-play').textContent=entries.length===1?'Ouvrir':'Lire la liste'
   $('guest-play').hidden=!queue.length
   $('guest-play').onclick=()=>play(queue[0])
   const supported=new Set(queue)
@@ -1749,7 +1834,7 @@ function renderGuest(session){
     const name=text('span',entry.path || entry.name)
     name.append(text('small',size(entry.size)))
     row.append(name)
-    if(supported.has(entry)) row.append(button('Ouvrir',()=>play(entry)))
+    if(entries.length>1 && supported.has(entry)) row.append(button('Ouvrir',()=>play(entry)))
     row.append(button('Télécharger',async()=>{
       if(guestSession!==session) return
       if(guestDownload){
@@ -1785,9 +1870,68 @@ function renderGuest(session){
   }
   page(0)
 }
+function closePasteLink(){
+  $('paste-link-dialog').close()
+  $('paste-link-form').reset()
+  $('paste-link-status').textContent=''
+}
+function dispatchLink(fragment,incoming){
+  if(fragment.startsWith('#link=')){
+    if(!incoming) desktopAction('guest',fragment)
+    void openGuest(fragment,'',incoming)
+  }else receiveAccess(fragment,login,incoming)
+}
+function availableForLink(){
+  return !current && !pending && !accounts.size && !busy && !$('access').hidden &&
+    !$('login').inert && $('access').getAttribute('aria-busy')!=='true' &&
+    !document.querySelector('dialog[open]:not(#paste-link-dialog)')
+}
+$('open-link-access').onclick=()=>$('paste-link-dialog').showModal()
+$('paste-link-close').onclick=closePasteLink
+$('paste-link-dialog').oncancel=e=>{e.preventDefault();closePasteLink()}
+$('paste-link-form').onsubmit=event=>{
+  event.preventDefault()
+  const status=$('paste-link-status')
+  if(!availableForLink()){
+    status.textContent='Terminez l’opération et verrouillez les comptes ouverts avant de continuer.'
+    return
+  }
+  let link
+  try{link=parseLink($('paste-link-url').value.trim())}
+  catch{
+    $('paste-link-url').value=''
+    status.textContent='Lien GUUU invalide. Copiez le lien HTTPS complet.'
+    return
+  }
+  const {origin,fragment}=link
+  if(origin!=='https://guuu.fr' && !confirm('Contacter le service de liens de '+origin+' ? Continuez uniquement si vous lui faites confiance.')) return
+  closePasteLink()
+  dispatchLink(fragment,{origin,confirmed:true})
+}
+window.guuuReceiveLink=url=>{
+  if(location.origin!=='https://appassets.androidplatform.net' || window!==window.top) return false
+  if(!availableForLink() || $('paste-link-dialog').open || [...document.querySelectorAll('#access input[type=password]')].some(field=>field.value)){
+    error('Lien non ouvert. Terminez l’opération et verrouillez vos comptes avant de rouvrir le lien.')
+    return false
+  }
+  try{
+    const {origin,fragment}=parseLink(url)
+    if(origin!=='https://guuu.fr') return false
+    dispatchLink(fragment,{origin})
+    return true
+  }catch{error('Lien GUUU invalide.');return false}
+}
+window.addEventListener('hashchange',()=>{
+  const fragment=takeLink()
+  if(!fragment) return
+  if(!availableForLink() || document.querySelector('dialog[open]')){
+    error('Lien non ouvert. Terminez votre opération et verrouillez les comptes ouverts avant de réessayer.')
+    return
+  }
+  dispatchLink(fragment)
+})
 if(initialLink){
-  if(initialLink.startsWith('#link=')) void openGuest(initialLink)
-  else receiveAccess(initialLink,login)
+  dispatchLink(initialLink)
   initialLink=''
 }
 

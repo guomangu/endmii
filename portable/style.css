@@ -360,3 +360,10 @@ aside,.tools{gap:.6rem}
 #link-origin-status:empty{display:none}
 #link-origin-form:has([aria-invalid=true]) #link-origin-status{color:var(--alert)}
 #link-origin[aria-invalid=true]{border-color:var(--alert)}
+
+#paste-link-form,#link-renew-options{display:grid;gap:12px}
+#open-link-access{margin-top:12px}
+#paste-link-status:not(:empty){color:var(--alert)}
+#link-storage:not(:empty){display:block;color:var(--alert);margin-top:10px}
+#guest .desktop-open{margin-bottom:12px}
+#link-result .actions button{flex:1 1 112px}
