@@ -138,12 +138,21 @@ try{
     },sample)
     const video=page.locator('dialog video')
     const hear=hz=>page.waitForFunction(hz=>Math.abs(window.tone()-hz)<20,hz)
-    async function seek(seconds){
-      await video.evaluate((v,target)=>{v.currentTime=target},seconds)
+    async function seek(seconds,via){
+      await video.evaluate((v,{target,via})=>{
+        if(via===undefined){
+          v.currentTime=target
+          return
+        }
+        // Interrupt the first seek in the browser, without a Playwright round trip.
+        v.addEventListener('seeking',()=>{v.dataset.interrupted='yes';v.currentTime=target},{once:true})
+        v.currentTime=via
+      },{target:seconds,via})
       await page.waitForFunction(target=>{
         const v=document.querySelector('dialog video')
         return !v.seeking && v.currentTime>target && v.currentTime<target+4 && v.readyState>=2
       },seconds)
+      if(via!==undefined) assert.equal(await video.getAttribute('data-interrupted'),'yes')
       await hear(440)
     }
     await hear(440)
@@ -162,7 +171,7 @@ try{
       await subtitle.selectOption('-1')
       await page.locator('dialog canvas.guuu-pgs').waitFor({state:'detached'})
     }
-    await seek(14)
+    await seek(14,extra && !avi ? 8 : undefined)
     if(!avi){
       const audio=page.locator('select[data-track=audio]')
       assert.equal(await audio.locator('option').count(),extra?3:2)
