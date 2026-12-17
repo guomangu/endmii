@@ -28,7 +28,7 @@ grep -Eq '^res/drawable(-[^/]+)?/guuu[.](png|webp|xml)$' <<<"$files" || fail 're
 grep -Fxq 'classes.dex' <<<"$files" || fail 'classes.dex absent'
 
 # Vérifier aussi les variantes uses-permission-sdk-* dans le manifeste compilé.
-allowed=(INTERNET FOREGROUND_SERVICE FOREGROUND_SERVICE_MEDIA_PLAYBACK FOREGROUND_SERVICE_DATA_SYNC WAKE_LOCK POST_NOTIFICATIONS)
+allowed=(INTERNET FOREGROUND_SERVICE FOREGROUND_SERVICE_MEDIA_PLAYBACK FOREGROUND_SERVICE_DATA_SYNC WAKE_LOCK POST_NOTIFICATIONS ACCESS_NETWORK_STATE RUN_USER_INITIATED_JOBS)
 [[ $(grep -Ec '^[[:space:]]*E: uses-permission([[:space:]]|-)' <<<"$manifest") == ${#allowed[@]} ]] ||
     fail 'liste de permissions inattendue'
 for name in "${allowed[@]}"; do
@@ -36,18 +36,27 @@ for name in "${allowed[@]}"; do
         fail "permission absente ou restreinte : $name"
 done
 
-# Deux services internes, types distincts. Aucune exposition ni relance hors tâche.
-[[ $(grep -Ec '^[[:space:]]*E: service ' <<<"$manifest") == 2 ]] || fail 'services inattendus'
-for type in 1 2; do
-    name='.WorkService'
-    if [[ $type == 1 ]]; then name+='$Transfer'; fi
-    service=$(awk -v name="\"$name\"" '
-        /E: service / {inside=1; next}
-        /E: / {inside=0; found=0}
+# Deux services au premier plan, un JobService et son récepteur interne.
+[[ $(grep -Ec '^[[:space:]]*E: service ' <<<"$manifest") == 3 ]] || fail 'services inattendus'
+[[ $(grep -Ec '^[[:space:]]*E: receiver ' <<<"$manifest") == 1 ]] || fail 'récepteurs inattendus'
+private_component() {
+    local component
+    component=$(awk -v element="$1" -v name="\"$2\"" '
+        $1=="E:" {inside=($2==element); found=0}
         inside && /A: android:name[(]/ && index($0,name) {found=1}
         inside && found {print}
     ' <<<"$manifest")
-    grep -Eq 'android:exported[(][^)]*[)]=[(]type 0x12[)]0x0+$' <<<"$service" || fail "service exposé : $name"
+    grep -Eq 'android:exported[(][^)]*[)]=[(]type 0x12[)]0x0+$' <<<"$component" || fail "composant absent ou exposé : $2"
+    printf '%s\n' "$component"
+}
+private_component receiver '.TransferJob$Stop' >/dev/null
+job=$(private_component service '.TransferJob')
+grep -Eq 'android:permission[(][^)]*[)]="android[.]permission[.]BIND_JOB_SERVICE"' <<<"$job" ||
+    fail 'permission BIND_JOB_SERVICE absente'
+for type in 1 2; do
+    name='.WorkService'
+    if [[ $type == 1 ]]; then name+='$Transfer'; fi
+    service=$(private_component service "$name")
     grep -Eq 'android:stopWithTask[(][^)]*[)]=[(]type 0x12[)]0xffffffff$' <<<"$service" || fail "service persistant : $name"
     grep -Eq "android:foregroundServiceType[(][^)]*[)]=[(]type 0x11[)]0x$type$" <<<"$service" || fail "type inattendu : $name"
 done
@@ -62,4 +71,4 @@ for flag in allowBackup usesCleartextTraffic debuggable; do
     grep -Eq "^[[:space:]]*A: android:$flag[(]0x[[:xdigit:]]+[)]=[(]type 0x12[)]0x0+$" <<<"$application" ||
         fail "android:$flag doit être explicitement désactivé"
 done
-printf 'GUUU Android vérifié : API 28 à cible 36, six permissions autorisées et deux services privés, manifeste, ressources, alignement et signature valides.\n'
+printf 'GUUU Android vérifié : API 28 à cible 36, huit permissions autorisées, trois services et un récepteur privés, manifeste, ressources, alignement et signature valides.\n'
