@@ -34,7 +34,7 @@ En cas d’échec, consulter le bilan. Les éléments déjà importés restent d
 
 ## Vérifier la sélection mixte
 
-Sur un profil de test sans configuration S3, ouvrir **Importer** puis naviguer par double clic. Sélectionner des fichiers et dossiers ensemble avec Ctrl ou Maj. Vérifier également Ctrl+L, chemin du dossier, Entrée puis Ctrl+A et Entrée. Contrôler les sous-dossiers, le renommage en cas de doublon et le bilan des entrées cachées refusées lors du parcours. Zenity intervient uniquement pour l’export.
+Sur un profil de test sans configuration S3, ouvrir **Importer** puis naviguer par double clic. Sélectionner des fichiers et dossiers ensemble avec Ctrl ou Maj. Vérifier également Ctrl+L, chemin du dossier, Entrée puis Ctrl+A et Entrée. Contrôler les sous-dossiers, le renommage en cas de doublon et le bilan des entrées cachées refusées lors du parcours. Pour le profil historique, Zenity intervient uniquement pour l’export.
 
 Dans **S3**, choisir une destination puis ouvrir un dossier. Le fil d’Ariane permet de remonter à la racine. Une copie sans parent sur la même destination apparaît à la racine, y compris si l’envoi du parent a échoué. Une fois le parent transféré, l’index replace les enfants dans ce dossier. Le compagnon affiche toujours uniquement les fichiers. Les dossiers créés localement hors import ne sont pas envoyés automatiquement.
 
@@ -125,3 +125,9 @@ Installer FFmpeg et FFprobe avec le protocole `fd` et les encodeurs AAC, Opus et
 Jusqu’à 256 Mio, chaque changement audio prépare en mémoire un flux contenant la vidéo copiée et la seule piste audio choisie. Un MKV H.264 peut ainsi être ouvert en MP4, un MKV VP8 ou VP9 en WebM. Revenir à **Source originale** rend la main au lecteur natif. La lecture effective dépend de la prise en charge du codec par WebKitGTK ou le navigateur.
 
 Au-delà de 256 Mio, l’image d’origine doit pouvoir être lue directement. Des fenêtres de 120 secondes fournissent l’audio Opus et les sous-titres texte. Une recherche dans le média peut nécessiter un nouveau téléchargement. Le changement de langue n’agit ni sur la diffusion vers un autre appareil ni sur les pièces jointes de l’espace partagé.
+
+## Transfert autonome du coffre portable
+
+Depuis l’accueil Linux, utiliser **Transferts en arrière-plan** avec un compte portable et choisir le dossier dans Zenity. Une seule tâche est autorisée par session Linux. Fermer la fenêtre laisse le traitement actif. Rouvrir GUUU pour suspendre, reprendre ou annuler. La fermeture de session et le redémarrage du système peuvent interrompre le traitement. Relancer alors le même lot avec les mêmes accès. Les fichiers exportés sont en clair.
+
+Installer Node.js 22 ou ultérieur dans `/usr/bin/node` et Zenity dans `/usr/bin/zenity`. La construction de l’interface produit aussi `../target/transfer/runner.cjs` que le binaire Rust incorpore. Les contrôles et ce script sont recréés dans `$XDG_RUNTIME_DIR/guuu-transfer`. Les marqueurs de reprise chiffrés résident dans `$XDG_STATE_HOME/guuu-transfer` ou `~/.local/state/guuu-transfer`. Ces données privées restent hors dépôt.
