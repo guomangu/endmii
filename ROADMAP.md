@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-17T14:17:15+01:00_
+_Dernière mise à jour : 2026-12-17T14:25:30+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -16,3 +16,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Liens universels Android et bureau, QR et centre de gestion.
 - [ ] **62 · Qualification, installation web et publication RC9** (`PENDING` — 2026-12-17T14:09:06+01:00)
   - Tests de distribution, déploiement guuu.fr et préversion GitHub.
+- [ ] **63 · Domaine de partage configurable et compte unique** (`PENDING` — 2026-12-17T14:25:30+01:00)
+  - Adresse publique HTTPS configurable dans les paramètres et la passerelle, isolation par origine et un compte fixe par invitation.
