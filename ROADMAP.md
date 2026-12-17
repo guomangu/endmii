@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-17T10:49:29+01:00_
+_Dernière mise à jour : 2026-12-17T10:57:45+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -16,3 +16,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Lecture réduite, Media Session, contrôle et service Android pour transferts et lecture.
 - [ ] **51 · Exécution indépendante sur ordinateur** (`PENDING` — 2026-12-17T10:49:29+01:00)
   - Travaux de longue durée indépendants de la fenêtre, reprise, qualification et paquets.
+- [ ] **50b · Dossiers Android et reprise SAF** (`PENDING` — 2026-12-17T10:57:45+01:00)
+  - Sélecteur Android dédié, export groupé par blocs avec reprise, limitation du périmètre et des permissions.
