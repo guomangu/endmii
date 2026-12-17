@@ -84,7 +84,7 @@ public final class MainActivity extends Activity {
         Button exit = new Button(this);
         exit.setText("Fermer mes coffres");
         exit.setAllCaps(false);
-        exit.setOnClickListener(v -> closePortable());
+        exit.setOnClickListener(v -> { if (portable != null) portable.requestClose(); });
         root.addView(exit, -1, -2);
         portable = new Portable(this);
         root.addView(portable.view, new LinearLayout.LayoutParams(-1, 0, 1));

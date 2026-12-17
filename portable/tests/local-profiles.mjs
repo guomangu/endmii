@@ -79,6 +79,7 @@ test('repère de journal chiffré, générations, écriture concurrente et satur
   await profiles.watchProfile(owner,session)
   latest={version:1,count:2,clock:2,digest:'f'.repeat(64)}
   notify()
+  assert.equal(await profiles.flushProfiles(),true)
   await profiles.flushProfile(session)
   assert.deepEqual((await profiles.unlockProfile(id,password,generation)).journalAnchor,latest)
   await assert.rejects(profiles.updateAnchor(sibling,session))
@@ -99,4 +100,35 @@ test('repère de journal chiffré, générations, écriture concurrente et satur
   await assert.rejects(profiles.updateAnchor(owner,session))
   assert.deepEqual(rows,[])
   controller.abort()
+})
+
+test('canal Android limité au cadre intégré, fermeture et remplacement du port',async t=>{
+  const root='https://appassets.androidplatform.net/portable/'
+  let receive
+  globalThis.window={addEventListener:(name,fn)=>{if(name==='message') receive=fn}}
+  window.top=window
+  globalThis.location=new URL(root)
+  t.after(()=>{delete globalThis.window;delete globalThis.location})
+  const {androidProfiles}=await import('../android-profiles.js?test')
+  const sent=[]
+  const port=()=>({postMessage:value=>sent.push(value),close(){this.closed=true}})
+  const old=port(),next=port()
+  const event={data:'guuu-profiles',isTrusted:true,source:null,origin:location.origin,ports:[old]}
+  receive({...event,isTrusted:false})
+  receive({...event,origin:'https://demo.example.org'})
+  receive({...event,source:window})
+  assert.equal(old.onmessage,undefined)
+  receive(event)
+  const pending=androidProfiles('readProfiles')
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(JSON.parse(sent.pop()).op,'readProfiles')
+  receive({...event,ports:[next]})
+  await assert.rejects(pending)
+  assert.ok(old.closed)
+  await old.onmessage({data:'flush'})
+  assert.deepEqual(sent,[])
+  await next.onmessage({data:'flush'})
+  assert.deepEqual(sent,['flushed'])
+  globalThis.location=new URL(root+'other')
+  await assert.rejects(androidProfiles('readProfiles'))
 })

@@ -284,6 +284,24 @@ final class Portable {
             });
     }
 
+    private boolean closing;
+    void requestClose() {
+        if (closed || closing) return;
+        closing=true;
+        view.setAlpha(0f);
+        view.setEnabled(false);
+        // A navigation or renderer failure may close the port before its reply.
+        ui.postDelayed(() -> finishClose(false),2500);
+        profiles.flush(this::finishClose);
+    }
+
+    private void finishClose(boolean confirmed) {
+        if (closed) return;
+        if (!confirmed) Toast.makeText(owner,
+            "Dernier repère du journal non confirmé.", Toast.LENGTH_SHORT).show();
+        owner.closePortable();
+    }
+
     void close() {
         closed=true;
         pendingLink = null;
