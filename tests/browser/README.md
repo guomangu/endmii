@@ -75,3 +75,9 @@ windows.mjs vérifie le passage au client local en trois largeurs sans sortie r�
 Lancer `node tests/browser/cold-https.mjs --delay=50` avec Chromium Playwright et OpenSSL. Ajouter `--http2` pour comparer HTTP/2 à HTTP/1.1. Le délai par OPTIONS et GET est réglable de 0 à 1 000 ms (50 par défaut). Deux serveurs temporaires sur la boucle locale séparent le client du stockage simulé. Le serveur ne vérifie pas les signatures.
 
 Les 1 405 événements chiffrés avant mesure représentent 25 dossiers et 1 380 films fictifs de 4 Go, sans blocs vidéo. Depuis le clic de connexion, mesurer le premier dossier visible dans l’aperçu puis la navigation après validation. Contrôler les deux pages de 1 000 et 405 événements, les 1 409 GET, les OPTIONS, le pic simultané et le total de la rubrique Vidéos. Ces durées dépendent du poste et ne prédisent pas le débit du fournisseur.
+
+## Index chiffré sur stockage HTTPS simulé
+
+Lancer `node tests/browser/index-https.mjs --delay=50` et ajouter `--http2` pour HTTP/2. Le module partagé `synthetic-https.mjs` fournit le même jeu de données que le test à froid. Pour ce scénario, chaque objet possède une taille et un ETag. Seules les créations conditionnelles des fragments et des têtes de l’index sont acceptées en mémoire.
+
+Comparer les temps moteur et les compteurs réseau de la première ouverture, de la construction explicite, puis d’une ouverture dans un contexte Chromium neuf. Le test exige la même projection complète, 1 405 événements réutilisés et moins de GET, tout en autorisant des lectures témoins. Les ouvertures ne doivent rien écrire. Ces mesures excluent le rendu et ne qualifient aucun fournisseur réel.
