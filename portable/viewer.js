@@ -1,4 +1,5 @@
 import {notifyTransfer,notifyMedia,nativeApp,pulse} from './background.js'
+import {inspectMp4} from './mp4.js'
 import {openRange} from './media-range.js'
 import { attachSubtitles } from './subtitles.js'
 const limit = 256 * 1024 ** 2
@@ -20,6 +21,22 @@ function button(label, action) {
 }
 
 
+const language=value=>String(value || '').toLowerCase().replaceAll('_','-')
+function preferred(entries,code){
+  const wanted=language(code)
+  if(!wanted) return -1
+  const exact=entries.findIndex(t=>language(t.language)===wanted)
+  if(exact>=0) return exact
+  return entries.findIndex(t=>language(t.language).split('-')[0]===wanted.split('-')[0])
+}
+function trackOption(track,index){
+  const code=language(track.language)
+  let name=code
+  try{if(code) name=new Intl.DisplayNames(['fr'],{type:'language'}).of(code)||code}catch{}
+  const title=[track.label,name].filter(Boolean).join(' · ') || 'Piste '+(index+1)
+  return new Option(title,String(index))
+}
+
 export function tracks(player, preferences, body) {
   for (const [list, key, title] of [[player.audioTracks,'audio','Audio'], [player.textTracks,'subtitle','Sous-titres']]) {
     if (!list) continue
@@ -29,7 +46,6 @@ export function tracks(player, preferences, body) {
     label.append(select)
     body.append(label)
     const subtitle = key === 'subtitle'
-    const language = value => String(value || '').toLowerCase().split(/[-_]/)[0]
     let manual = false
     const items = () => Array.from(list).filter(t => !subtitle || ['subtitles','captions'].includes(t.kind))
     function choose(index) {
@@ -46,16 +62,9 @@ export function tracks(player, preferences, body) {
       label.hidden = !entries.length
       select.replaceChildren()
       if (subtitle) select.add(new Option('Désactivés','-1'))
-      entries.forEach((t,i)=>{
-        const code=t.language || ''
-        let name=code
-        try{if(code) name=new Intl.DisplayNames(['fr'],{type:'language'}).of(code)||code}catch{}
-        const title=[t.label,name].filter(Boolean).join(' · ') || 'Piste '+(i+1)
-        select.add(new Option(title,String(i)))
-      })
-      const wanted = language(preferences?.[key])
-      const exact=entries.findIndex(t=>wanted && t.language?.toLowerCase()===preferences[key].toLowerCase())
-      const index=exact>=0 ? exact : entries.findIndex(t=>wanted && language(t.language)===wanted)
+      entries.forEach((t,i)=>select.add(trackOption(t,i)))
+      const wanted=language(preferences?.[key])
+      const index=preferred(entries,wanted)
       if (!manual && subtitle && wanted === "off") choose(-1)
       else if (!manual && index >= 0) choose(index)
       sync()
@@ -636,6 +645,57 @@ async function play(session,entry,state,mini,reuse) {
       return
     }
     const node = element(media(entry) ? type : type === 'image' ? 'img' : 'iframe')
+    let mp4, selected, audioSelect, switching, initialized=false
+    if(!node.audioTracks && ['audio/mp4','video/mp4'].includes(format(entry))){
+      try{mp4=await inspectMp4(session,entry,file,view.cancel.signal,prefix)}
+      catch{ /* An unrecognized container still gets native playback. */ }
+      if(!current()) return
+      if(mp4?.audio.length>1){
+        selected=preferred(mp4.audio,session.preferences?.audio)
+        if(selected<0) selected=Math.max(0,mp4.audio.findIndex(track=>track.enabled))
+      }
+    }
+    // A new immutable source per choice. Keep the player, queue, native
+    // controls and subtitle tracks installed on the same DOM element.
+    async function source(index){
+      const mime=format(entry)
+      if(largeMedia){
+        const patch=index===undefined?undefined:(bytes,offset)=>mp4.patch(index,bytes,offset)
+        const range=await openRange(session,entry,mime,view.cancel.signal,prefix,patch)
+        if(!range) throw new Error()
+        return {url:range.url,range}
+      }
+      const blob=index===undefined?file:mp4.blob(index)
+      return {url:URL.createObjectURL(blob.slice(0,blob.size,mime))}
+    }
+    function install(next){
+      if(!current() || view.cancel.signal.aborted){
+        if(next.range) next.range.close()
+        else URL.revokeObjectURL(next.url)
+        return false
+      }
+      releaseRange(view)
+      if(view.url) URL.revokeObjectURL(view.url)
+      view.url=next.range?undefined:next.url
+      view.range=next.range
+      node.src=next.url
+      return true
+    }
+    async function switchAudio(index){
+      if(!view.ready || !current() || index===selected || audioSelect.disabled) return
+      audioSelect.disabled=true
+      try{
+        const next=await source(index)
+        switching={time:node.currentTime,playing:!node.paused,rate:node.playbackRate,previous:selected}
+        view.ready=false
+        if(install(next)) selected=index
+      }catch{
+        if(!current()) return
+        audioSelect.disabled=false
+        audioSelect.value=String(selected)
+        status.textContent='Piste indisponible. La piste précédente reste sélectionnée.'
+      }
+    }
     function failed() {
       if (!current()) return
       releaseRange(view)
@@ -669,7 +729,15 @@ async function play(session,entry,state,mini,reuse) {
     node.onerror = () => {
       // Only switch transports before metadata. Later errors must not restart
       // the title, discard the playhead or duplicate tracks and system hooks.
-      if (view.range && !view.ready) fallback()
+      if(!current()) return
+      if(!view.ready && selected!==undefined && (!initialized || switching?.previous!==undefined)){
+        // One rollback only. Never retry a failing track indefinitely.
+        selected=switching?.previous
+        if(switching) delete switching.previous
+        if(audioSelect) audioSelect.value=String(selected)
+        status.textContent='Piste indisponible. Retour à la piste précédente ou par défaut.'
+        void source(selected).then(install).catch(failed)
+      }else if (view.range && !view.ready) fallback()
       else failed()
     }
     if (media(entry)) {
@@ -717,13 +785,32 @@ async function play(session,entry,state,mini,reuse) {
       node.ondurationchange = node.onresize = metadata
       node.onloadedmetadata = () => {
         if (!current()) return
-        panel.append(details,warning)
-        tracks(node,session.preferences,panel)
-        if (type === 'video') void attachSubtitles(node,session,entry,current,warning)
-        if (!progressive && entry.resume > 0 && entry.resume < node.duration) node.currentTime = entry.resume
+        if(view.ready) return
+        if(!initialized){
+          initialized=true
+          panel.append(details,warning)
+          if(selected!==undefined){
+            const label=element('label','Audio')
+            audioSelect=element('select')
+            audioSelect.dataset.track='audio'
+            mp4.audio.forEach((track,i)=>audioSelect.add(trackOption(track,i)))
+            audioSelect.value=String(selected)
+            audioSelect.onchange=()=>void switchAudio(Number(audioSelect.value))
+            label.append(audioSelect)
+            panel.append(label)
+          }
+          tracks(node,session.preferences,panel)
+          if (type === 'video') void attachSubtitles(node,session,entry,current,warning)
+        }
+        const position=switching?.time ?? entry.resume
+        const autoplay=switching?.playing ?? true
+        if(switching) node.playbackRate=switching.rate
+        if (!progressive && position > 0 && position < node.duration) node.currentTime = position
+        if(audioSelect) audioSelect.disabled=false
+        switching=null
         view.ready = true
         void metadata()
-        startPlayback(node,status,startupHint)
+        if(autoplay) startPlayback(node,status,startupHint)
       }
       node.onplaying = () => {
         warm()
@@ -739,22 +826,16 @@ async function play(session,entry,state,mini,reuse) {
       node.setAttribute('sandbox','')
       status.textContent = 'Si le navigateur bloque le PDF isolé, utilisez Télécharger.'
     }
-    if (largeMedia) {
-      status.textContent = openingStream
-      let range
-      try { range = await openRange(session,entry,format(entry),view.cancel.signal,prefix) }
-      catch { /* The browser may deny service workers. Try sequential playback. */ }
-      if (!current()) {
-        range?.close()
-        return
-      }
-      if (!range) return fallback()
-      view.range = range
-      node.src = range.url
-      return
+    if(largeMedia) status.textContent=openingStream
+    try{
+      if(!install(await source(selected))) return
+    }catch{
+      if(!current()) return
+      if(largeMedia) return fallback()
+      if(selected===undefined) throw new Error()
+      selected=undefined
+      if(!install(await source())) return
     }
-    view.url = URL.createObjectURL(file.slice(0, file.size, format(entry)))
-    node.src = view.url
     if (!media(entry)) documentStage(dialog,body,node,back,next)
   } catch {
     if (current()) status.textContent = 'Aperçu impossible. Vérifiez la connexion et l’intégrité du fichier.'
