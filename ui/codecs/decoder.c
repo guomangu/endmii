@@ -12,7 +12,7 @@ static uint8_t *out;
 static unsigned capacity;
 static int channels;
 
-int setup(int index, uint8_t *extra, int length) {
+int setup(int index, uint8_t *extra, int length, int w, int h) {
     static const enum AVCodecID ids[] = { AV_CODEC_ID_MPEG4, AV_CODEC_ID_MSMPEG4V3,
         AV_CODEC_ID_DTS, AV_CODEC_ID_AC3, AV_CODEC_ID_EAC3, AV_CODEC_ID_MP3 };
     av_log_set_level(AV_LOG_QUIET);
@@ -20,6 +20,7 @@ int setup(int index, uint8_t *extra, int length) {
     const AVCodec *codec=avcodec_find_decoder(ids[index]);
     if (!codec || !(ctx=avcodec_alloc_context3(codec)) || !(frame=av_frame_alloc())) return -1;
     ctx->max_pixels=4096*2304;
+    if (w>0 && h>0 && (int64_t)w*h<=ctx->max_pixels) {ctx->width=w;ctx->height=h;}
     ctx->max_samples=1048576;
     if (length) {
         ctx->extradata=av_mallocz(length+AV_INPUT_BUFFER_PADDING_SIZE);

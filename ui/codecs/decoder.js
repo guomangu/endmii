@@ -2,7 +2,7 @@
 const codecs=['mpeg4','msmpeg4v3','dca','ac3','eac3','mp3']
 let compiled
 function check(value){if(!value)throw Error('Paquet multimédia non décodable')}
-export async function decoder(codec,extra=new Uint8Array()){
+export async function decoder(codec,extra=new Uint8Array(),width=0,height=0){
   const index=codecs.indexOf(codec)
   check(index>=0)
   compiled??=WebAssembly.compile(Uint8Array.from(atob(binary),c=>c.charCodeAt(0)))
@@ -21,7 +21,7 @@ export async function decoder(codec,extra=new Uint8Array()){
       check(fn(p,bytes.length)>=0)
     }finally{api.free(p)}
   }
-  input(extra,(p,n)=>api.setup(index,p,n))
+  input(extra,(p,n)=>api.setup(index,p,n,width,height))
   return {
     close(){api=null},
     decode(bytes,time=0){

@@ -42,6 +42,7 @@ function inspect(b){
               ['XVID','DIVX','DX50','FMP4','MP4V','M4S2'].includes(codec)?'mpeg4':null
             const width=word(b,k+4),height=word(b,k+8)
             check(!video && track.codec && width && height && width*height<=8294400 && len<=65576)
+            track.width=width;track.height=height
             track.extra=b.slice(k+40,k+len)
             video=track
           }else if(track.kind==='auds'){
@@ -203,7 +204,7 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
     }
     try{
       await output.start()
-      if(video.codec!=='jpeg') videoDecoder=await decoder(video.codec,video.extra)
+      if(video.codec!=='jpeg') videoDecoder=await decoder(video.codec,video.extra,video.width,video.height)
       abort.throwIfAborted()
       if(track?.mp3) audioDecoder=await decoder('mp3')
       let packets=0
