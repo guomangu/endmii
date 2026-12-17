@@ -1,3 +1,4 @@
+import {parseReference} from './vault-identity.js'
 // The fragment authenticates the offer and answer to one another. Only the
 // two ephemeral P-256 private keys and the fragment permit key confirmation.
 import {incomingOrigin,linkOrigin} from './link-origin.js'
@@ -12,12 +13,12 @@ const timeout='Appairage expiré. Créez un nouveau lien.'
 const mismatch='Appairage invalide. Vérifiez le lien et les deux appareils.'
 const bytes=value=>utf8.encode(JSON.stringify(value))
 
-function identity({url,region,username}){
+function identity({url,region,username,reference}){
   const clean=normalize({url,region,username,accessKey:'-',secretKey:'-'})
   check(clean.url===url && clean.region===region && clean.username===username &&
     !/^inbox-[a-f0-9]{64}$/.test(username) && !/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(username))
   supported(url)
-  return {url,region,username}
+  return {url,region,username,...(reference===undefined?{}:{reference:parseReference(reference).prefix})}
 }
 async function encrypt(key,value,label){
   const plain=bytes(value)
@@ -175,7 +176,10 @@ export async function receivePairing(fragment,signal,incoming){
           return link.guard(async()=>{
             await link.post('/accept',await encrypt(session.key,true,'accept'))
             const {box}=await link.poll('box')
-            const config=normalize(await decrypt(session.key,box,'deliver'))
+            const raw=await decrypt(session.key,box,'deliver')
+            const config=normalize(raw)
+            check(raw.reference===meta.reference,mismatch)
+            if(meta.reference) config.reference=meta.reference
             check(config.url===meta.url && config.region===meta.region && config.username===meta.username,mismatch)
             link.active()
             link.finish()

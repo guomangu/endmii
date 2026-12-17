@@ -1,6 +1,6 @@
 import {normalize,S3,S3Error} from './s3.js'
 import {sha256} from './crypto.js'
-import {VaultError,accountId} from './engine.js'
+import {VaultError,resolvedId} from './engine.js'
 import {BackupError,validateVault} from './vault-manifest.js'
 import {writeVault,readVault} from './vault-codec.js'
 
@@ -18,7 +18,7 @@ export async function backupId(name) {
 async function validateProfiles(manifest,signal) {
   for(const entry of manifest.profiles) {
     signal.throwIfAborted()
-    check(await accountId(entry)===entry.id,'Identité incohérente dans le carnet de la sauvegarde.')
+    check(await resolvedId(entry)===entry.id,'Identité incohérente dans le carnet de la sauvegarde.')
   }
 }
 

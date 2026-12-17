@@ -1,3 +1,4 @@
+import {parseReference} from './vault-identity.js'
 import { createKeys, unlockKeys, seal, unseal, sha256 } from './crypto.js'
 import { normalize } from './s3.js'
 
@@ -39,7 +40,8 @@ function validate(payload, fromWire) {
       check(value === null)
       return null
     }
-    exact(value,['username','envelope','fingerprint'])
+    const moved=!!value && Object.hasOwn(value,'reference')
+    exact(value,['username','envelope','fingerprint',...(moved?['reference']:[])])
     const {username,fingerprint} = value
     text(username,256)
     check(typeof fingerprint === 'string' && /^[a-f0-9]{64}$/.test(fingerprint))
@@ -51,7 +53,7 @@ function validate(payload, fromWire) {
     check(envelope instanceof Uint8Array && envelope.length === 184)
     envelope = new Uint8Array(envelope)
     check(hex(envelope.subarray(0,4)) === '47554b32')
-    return {username:username.trim().normalize('NFC'),envelope,fingerprint}
+    return {username:username.trim().normalize('NFC'),envelope,fingerprint,...(moved ? {reference:parseReference(value.reference).prefix} : {})}
   }
   const space = descriptor(payload.space, role !== 'depositor')
   const inbox = descriptor(payload.inbox, role !== 'reader')

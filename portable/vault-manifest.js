@@ -69,7 +69,7 @@ export function validateVault(manifest) {
   check(Array.isArray(profiles) && profiles.length<=100000)
   const ids=new Set()
   for (const item of profiles) {
-    fields(item,['id','label','url','username','region'])
+    fields(item,['id','label','url','username','region',...(Object.hasOwn(item,'reference')?['reference']:[])])
     const {id,...value}=item
     check(identifier(id) && !ids.has(id))
     const normalized=profile(value)
