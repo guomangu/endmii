@@ -2,7 +2,7 @@
 
 open_portable réutilise le [serveur de ressources](../../windows/src/README.md) en boucle locale. web.rs et web_session.rs réservent portable_index et portable_part au mode local autorisé, par blocs de 4 Mio maximum. Vérifier que le mode distant les refuse et que verrouiller coupe la copie.
 
-`main.rs` démarre verrouillé. Les commandes asynchrones unlock, list, mkdir, import_file et lock accèdent à une seule instance de `Drive` protégée par mutex. Zenity est réservé à l’export. `drive.rs` gère les dossiers, les objets chiffrés et l’index sous le répertoire local de l’application.
+`main.rs` démarre verrouillé. Les commandes asynchrones unlock, list, mkdir, import_file et lock accèdent à une seule instance de `Drive` protégée par mutex. Zenity choisit les destinations d’export et les dossiers des transferts autonomes. `drive.rs` gère les dossiers, les objets chiffrés et l’index sous le répertoire local de l’application.
 
 ## Import mixte
 
@@ -124,3 +124,9 @@ Le pont accepte les noms d’en-tête DLNA pointés et annonce les plages d’oc
 Tester avec `cargo test --locked tracks`, `cargo test --locked subtitles` et `cargo test --locked window_over_authenticated_ranges`. Le dernier essai extrait trois secondes d’un WAV synthétique à partir d’un pont temporaire de boucle locale. Ces essais n’exigent aucun bucket.
 
 web.rs sert uniquement la boucle locale. Le bureau ne publie aucune route de relais.
+
+## Transfert portable autonome Linux
+
+`background.rs` expose uniquement par Tauri les commandes background_start, background_status et background_control. Le lanceur détache Node avec setsid et transmet le compte par une entrée standard privée. Le descripteur verrouillé suit la vie du moteur. La disparition du moteur rend le lot relançable sans utiliser de PID. Le statut ne contient que le type de transfert, les octets et des libellés autorisés. Le choix du dossier reste natif.
+
+Après construction de l’interface et du moteur, exécuter `cargo test --locked background` avec Node installé. Vérifier les liens refusés, le contrôle d’annulation prioritaire, le verrou détenu par le processus Node factice et l’état interrompu après sa sortie. Sur un profil isolé, vérifier aussi l’annulation du sélecteur et la réouverture de la fenêtre.

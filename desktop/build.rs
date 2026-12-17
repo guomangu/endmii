@@ -4,6 +4,7 @@ use std::{env, fs, path::PathBuf};
 
 fn main() {
     embed::embed();
+    println!("cargo:rerun-if-changed=../target/transfer/runner.cjs");
     println!("cargo:rerun-if-changed=../ui/dist");
     let root = PathBuf::from("../ui/dist")
         .canonicalize()

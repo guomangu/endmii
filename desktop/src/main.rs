@@ -1,3 +1,4 @@
+mod background;
 mod bridge;
 mod cast;
 mod cli;
@@ -603,6 +604,9 @@ fn main() {
         .manage(Companion::default())
         .invoke_handler(tauri::generate_handler![
             open_portable,
+            background::background_start,
+            background::background_control,
+            background::background_status,
             metadata::probe_metadata,
             metadata::search_metadata,
             metadata::attach_metadata,
