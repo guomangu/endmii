@@ -386,7 +386,7 @@ async function signIn(config,password,options,interactive) {
         $('vault-reference').value=plannedReference
         $('vault-reference').dispatchEvent(new Event('input'))
         error(message+' Création non confirmée. Vérifiez le préfixe proposé avant toute nouvelle création.')
-      }else if(reason?.code==='missing_descriptor' && config.reference && interactive && !options.local && creationV2Available()){
+      }else if(reason?.code==='missing_descriptor' && config.reference && interactive && !options.local){
         $('repair-option').hidden=false
         $('repair-descriptor').checked=false
         error('Descripteur v2 absent. Si la création a été interrompue, cochez la réparation et authentifiez-vous de nouveau.')
@@ -456,7 +456,7 @@ $('login').onsubmit = event=>{
   const expected=config.reference && imported?.prefix===config.reference?imported.fingerprint:undefined
   const version=create && $('create-v2').checked?2:1
   const repairDescriptor=!!(config.reference && !$('repair-option').hidden && $('repair-descriptor').checked)
-  if((version===2 || repairDescriptor) && !creationV2Available()){
+  if(version===2 && !creationV2Available()){
     error('La création de coffres v2 est désactivée.')
     return
   }
