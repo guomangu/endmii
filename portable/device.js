@@ -71,9 +71,11 @@ export function deviceProfiles(){
   $('hint-fill').onclick=()=>{
     const entry=entries[list.selectedIndex]
     if(!entry) return
+    document.dispatchEvent(new CustomEvent('portable-clear',{detail:'profile'}))
     $('login').reset()
     $('mode').dispatchEvent(new Event('change'))
     prefillProfile({...entry,label:'local'})
+    $('url').dispatchEvent(new Event('input',{bubbles:true}))
     $('quick-result').textContent=''
     feedback.textContent='Vérifiez le domaine avant de saisir vos accès.'
   }
