@@ -1,0 +1,333 @@
+// Local, packet-only transmuxing. Never expose a bucket URL to a decoder.
+const PART=4*1024**2
+function check(value){if(!value) throw new Error('Format non pris en charge.')}
+export async function openRemux(session,entry,player,signal,options={}){
+  if(/\.avi$/i.test(entry.name)) return (await import('./avi.js')).openAvi(session,entry,player,signal,options)
+  check(/\.mkv$/i.test(entry.name) && globalThis.MediaSource && Number.isSafeInteger(entry.size) && entry.size>0)
+  const {prefix=new Map(),onError=()=>{}}=options
+  const {CustomSource,Input,MATROSKA,EncodedPacketSink,EncodedVideoPacketSource,EncodedAudioPacketSource,
+    Output,Mp4OutputFormat,NullTarget}=await import('./bunny.js')
+  const life=new AbortController(),cache=new Map()
+  let input,run,url,duration,captionsReader
+  const active=()=>{life.signal.throwIfAborted();signal?.throwIfAborted();check(!session.locked)}
+  async function block(i){
+    active()
+    if(cache.has(i)) return cache.get(i)
+    const result=(async()=>{
+      let data=prefix.get(i)
+      if(data) prefix.delete(i)
+      else for await(const bytes of session.chunks(entry.id,i,{signal:life.signal})){data=bytes;break}
+      active()
+      check(data instanceof Uint8Array && data.length===Math.min(PART,entry.size-i*PART))
+      captionsReader?.scan(data,i)
+      return data
+    })()
+    cache.set(i,result)
+    if(cache.size>3) cache.delete(cache.keys().next().value)
+    return result
+  }
+  async function read(start,end){
+    active()
+    check(Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&start>=0&&end<=entry.size&&
+      start<end&&end-start<=4*PART)
+    const data=new Uint8Array(end-start)
+    for(let n=start;n<end;){
+      const offset=n%PART
+      const bytes=await block(Math.floor(n/PART))
+      const length=Math.min(bytes.length-offset,end-n)
+      data.set(bytes.subarray(offset,offset+length),n-start)
+      n+=length
+    }
+    return data
+  }
+  function stop(){
+    run?.abort()
+    run=null
+    if(url) URL.revokeObjectURL(url)
+    url=null
+  }
+  function close(){
+    if(life.signal.aborted) return
+    life.abort()
+    stop()
+    captionsReader?.close()
+    input?.dispose()
+    cache.clear()
+    session.signal?.removeEventListener('abort',close)
+    signal?.removeEventListener('abort',close)
+  }
+  signal?.addEventListener('abort',close,{once:true})
+  session.signal?.addEventListener('abort',close,{once:true})
+  async function describe(track,kind){
+    const codec=await track.getCodec()
+    const parameter=await track.getCodecParameterString()
+    const mime=kind+'/mp4; codecs="'+parameter+'"'
+    const format=new Mp4OutputFormat()
+    if(!codec || !format.getSupportedCodecs().includes(codec) || !MediaSource.isTypeSupported(mime)) return null
+    const decoderConfig=await track.getDecoderConfig()
+    if(!decoderConfig) return null
+    return {track,kind,codec,mime,decoderConfig}
+  }
+  try{
+    active()
+    input=new Input({formats:[MATROSKA],source:new CustomSource({
+      getSize:()=>entry.size,read,maxCacheSize:2*PART,prefetchProfile:'fileSystem'
+    })})
+    const [videoTrack]=await input.getVideoTracks()
+    check(videoTrack)
+    const video=await describe(videoTrack,'video')
+    check(video)
+    duration=await input.getDurationFromMetadata()
+    check(Number.isFinite(duration)&&duration>0)
+    const tracks=[],audio=[]
+    const candidates=await input.getAudioTracks()
+    check(candidates.length<=64)
+    for(const track of candidates){
+      const info=await describe(track,'audio').catch(()=>null)
+      if(!info) continue
+      tracks.push(info)
+      const lang=language(await track.getLanguageCode())
+      audio.push({language:lang,label:await track.getName()||'Piste '+tracks.length,enabled:(await track.getDisposition()).default})
+    }
+    check(!candidates.length||tracks.length)
+    active()
+    async function pump(info,buffer,time,cancel){
+      const {track,kind,codec,decoderConfig}=info
+      const sink=new EncodedPacketSink(track)
+      const first=time>0 ? await sink.getKeyPacket(time) : null
+      cancel.throwIfAborted()
+      let pending=[],size=0
+      const push=bytes=>{size+=bytes.length;check(size<=8*PART);pending.push(bytes)}
+      const format=new Mp4OutputFormat({fastStart:'fragmented',minimumFragmentDuration:1,
+        onFtyp:push,onMoov:push,onMoof:push,onMdat:push})
+      const output=new Output({format,target:new NullTarget()})
+      const source=kind==='video'?new EncodedVideoPacketSource(codec):new EncodedAudioPacketSource(codec)
+      if(kind==='video') output.addVideoTrack(source)
+      else output.addAudioTrack(source)
+      await output.start()
+      const append=async()=>{
+        if(!size) return
+        const data=new Uint8Array(size)
+        let offset=0
+        for(const bytes of pending){data.set(bytes,offset);offset+=bytes.length}
+        pending=[];size=0
+        cancel.throwIfAborted()
+        if(player.currentTime>45 && buffer.buffered.length && buffer.buffered.start(0)<player.currentTime-45)
+          await change(buffer,cancel,()=>buffer.remove(0,player.currentTime-30))
+        await change(buffer,cancel,()=>buffer.appendBuffer(data))
+      }
+      let initial=true,complete=false
+      try{
+        for await(const packet of sink.packets(first||undefined)){
+          cancel.throwIfAborted()
+          while(packet.timestamp>Math.max(time,player.currentTime)+25){
+            await new Promise(resolve=>setTimeout(resolve,200))
+            cancel.throwIfAborted()
+          }
+          await source.add(packet,initial?{decoderConfig}:undefined)
+          initial=false
+          await append()
+        }
+        check(!initial)
+        await output.finalize()
+        complete=true
+        await append()
+      }finally{if(!complete) await output.cancel().catch(()=>{})}
+    }
+    async function start(index=0,subtitle=-1,time=0){
+      active()
+      check(!tracks.length || !!tracks[index])
+      check(Number.isFinite(time)&&time>=0)
+      stop()
+      const controller=run=new AbortController()
+      const media=new MediaSource()
+      url=URL.createObjectURL(media)
+      const local=controller.signal
+      const fail=()=>{
+        if(!local.aborted){controller.abort();onError(new Error('Lecture MKV impossible.'))}
+      }
+      media.addEventListener('sourceopen',()=>{
+        if(local.aborted) return
+        try{
+          media.duration=duration
+          const streams=[video,tracks[index]].filter(Boolean).map(info=>({info,buffer:media.addSourceBuffer(info.mime)}))
+          let generation
+          function feed(position){
+            generation?.abort()
+            generation=new AbortController()
+            const cancel=AbortSignal.any([local,generation.signal])
+            for(const {buffer} of streams) if(buffer.updating) buffer.abort()
+            Promise.all(streams.map(({info,buffer})=>pump(info,buffer,position,cancel))).then(()=>{
+              if(!cancel.aborted && media.readyState==='open') media.endOfStream()
+            }).catch(()=>{if(!cancel.aborted) fail()})
+          }
+          const target=time<duration ? time : 0
+          if(target) player.currentTime=target
+          let last=target
+          player.addEventListener('seeking',()=>{
+            if(local.aborted || player.currentTime>=duration) return
+            const t=player.currentTime
+            if(Math.abs(last-t)<0.05){last=-1;return}
+            last=-1
+            try{feed(t)}catch{fail()}
+          },{signal:local})
+          feed(target)
+        }catch{fail()}
+      },{once:true,signal:local})
+      player.src=url
+    }
+    captionsReader=captions(player,duration)
+    const subtitles=captionsReader.init(await block(0))
+    for(const [index,data] of cache) captionsReader.scan(await data,index)
+    active()
+    return {audio,subtitles,duration,start,close}
+  }catch(error){close();throw error}
+}
+
+function change(buffer,signal,apply){
+  return new Promise((resolve,reject)=>{
+    signal.throwIfAborted()
+    const done=event=>{
+      buffer.removeEventListener('updateend',done)
+      buffer.removeEventListener('error',done)
+      signal.removeEventListener('abort',done)
+      if(event.type==='updateend') resolve()
+      else reject(new Error('Lecture interrompue.'))
+    }
+    buffer.addEventListener('updateend',done)
+    buffer.addEventListener('error',done)
+    signal.addEventListener('abort',done)
+    try{apply()}catch{done({type:'error'})}
+  })
+}
+
+function language(code){
+  const value=String(code||'').toLowerCase()
+  if(!/^[a-z]{2,3}(-[a-z0-9]+)*$/.test(value) || value==='und') return ''
+  try{return new Intl.Locale(value).toString()}catch{return value}
+}
+
+// Passive Matroska text extraction: only inspect blocks the playback reader
+// has already authenticated. Never fetch an attachment or execute styling.
+function captions(player,duration){
+  const tracks=new Map(),seen=new Set()
+  let scale=0.001,total=0,previous,previousIndex=-1
+  function vint(bytes,p,id=false){
+    const first=bytes[p]
+    check(first)
+    const length=8-Math.floor(Math.log2(first))
+    check(length<=(id?4:8) && p+length<=bytes.length)
+    let n=id?first:first & (255>>length)
+    for(let i=1;i<length;i++) n=n*256+bytes[p+i]
+    return [n,p+length]
+  }
+  function* children(bytes,start=0,end=bytes.length){
+    let count=0
+    for(let p=start;p<end && p<bytes.length && ++count<=30000;){
+      const [id,q]=vint(bytes,p,true),[size,r]=vint(bytes,q)
+      check(r+size<=end)
+      if(r+size>bytes.length) break
+      yield [id,bytes.subarray(r,r+size)]
+      p=r+size
+    }
+  }
+  const uint=bytes=>{
+    check(bytes?.length>0 && bytes.length<=6)
+    return bytes.reduce((v,b)=>v*256+b,0)
+  }
+  const text=bytes=>new TextDecoder().decode(bytes?.subarray(0,4096)||new Uint8Array())
+  function init(bytes){
+    for(const [id,body] of children(bytes,0,Infinity)){
+      if(id===0x1549a966){
+        const clock=new Map(children(body)).get(0x2ad7b1)
+        if(clock) scale=uint(clock)/1e9
+      }
+      if(id!==0x1654ae6b) continue
+      for(const [key,data] of children(body)){
+        if(key!==0xae || tracks.size>=16) continue
+        const fields=new Map(children(data))
+        const codec=text(fields.get(0x86))
+        if(!['S_TEXT/UTF8','S_TEXT/ASS','S_TEXT/SSA'].includes(codec) || fields.has(0x6d80)) continue
+        const number=uint(fields.get(0xd7))
+        const lang=language(text(fields.get(0x22b59d)||fields.get(0x22b59c)))
+        const label=text(fields.get(0x536e)).slice(0,100)||'Sous-titres '+(tracks.size+1)
+        const track=player.addTextTrack('subtitles',label,lang)
+        tracks.set(number,{track,lang,label,codec,cues:[]})
+      }
+      break
+    }
+  }
+  function scan(bytes){
+    if(!tracks.size || total>=2*1024**2) return
+    let clusters=0
+    for(let p=0;p<bytes.length-5 && clusters<128;){
+      p=bytes.indexOf(31,p)
+      if(p<0) break
+      if(bytes[p+1]!==67 || bytes[p+2]!==182 || bytes[p+3]!==117){p++;continue}
+      clusters++
+      try{
+        const [size,body]=vint(bytes,p+4)
+        let base
+        for(const [id,data] of children(bytes,body,body+size)){
+          if(id===0xe7) base=uint(data)
+          if(id!==0xa0 || base===undefined || data.length>65536) continue
+          const group=new Map(children(data)),block=group.get(0xa1)
+          if(!block || !group.has(0x9b)) continue
+          const [number,start]=vint(block,0),item=tracks.get(number)
+          if(!item || start+3>=block.length || (block[start+2]&6)) continue
+          const offset=(block[start]<<24>>16)|block[start+1]
+          const time=(base+offset)*scale, end=time+uint(group.get(0x9b))*scale
+          const key=number+':'+time
+          if(time<0 || time>=duration || end<=time || seen.has(key)) continue
+          let value=text(block.subarray(start+3))
+          if(item.codec!=='S_TEXT/UTF8') value=value.split(',').slice(8).join(',').replace(/\{[^}]*\}/g,'').replace(/\\N/g,'\n')
+          value=value.replace(/<[^>]*>/g,'').trim()
+          if(!value) continue
+          const cue=new VTTCue(time,Math.min(end,duration),value)
+          item.track.addCue(cue)
+          item.cues.push(cue)
+          seen.add(key)
+          total+=value.length
+          if(seen.size>=20000 || total>=2*1024**2){total=Infinity;return}
+        }
+        p=body+size
+      }catch{p++}
+    }
+  }
+  return {
+    init(bytes){
+      try{
+        for(const [id,data] of children(bytes,0,Infinity)){
+          if(id===0x1a45dfa3){
+            const [,after]=vint(bytes,4)
+            const segment=after+data.length
+            const [type,q]=vint(bytes,segment,true)
+            if(type===0x18538067) init(bytes.subarray(vint(bytes,q)[1]))
+            break
+          }
+        }
+      }catch{}
+      return [...tracks.values()].map(({label,lang})=>({label,language:lang}))
+    },
+    scan(bytes,index){
+      if(!tracks.size || total>=2*1024**2) return
+      if(previous && previousIndex+1===index){
+        // Revisit a cluster split across two consecutive authenticated blocks.
+        const window=new Uint8Array(previous.length+bytes.length)
+        window.set(previous)
+        window.set(bytes,previous.length)
+        scan(window)
+      }else scan(bytes)
+      previous=bytes
+      previousIndex=index
+    },
+    close(){
+      previous=null
+      for(const {track,cues} of tracks.values()){
+        track.mode='disabled'
+        for(const cue of cues) if(cue.track===track) track.removeCue(cue)
+      }
+      tracks.clear()
+    }
+  }
+}
