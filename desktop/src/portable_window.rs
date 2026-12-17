@@ -239,6 +239,7 @@ pub fn open() -> Reply<()> {
     settings.set_enable_fullscreen(true);
     settings.set_media_playback_requires_user_gesture(false);
     navigate(&view, start.clone(), blobs.clone());
+    crate::journal::attach(&view, &start);
     crate::keyring::attach(&view, &start);
     downloads(&context, &window, blobs);
     window.add(&view);
@@ -291,6 +292,7 @@ mod tests {
         let view = WebView::with_context(&context);
         let blobs = format!("blob:{}", start.strip_suffix("portable/").unwrap());
         navigate(&view, start.clone(), blobs.clone());
+        crate::journal::attach(&view, &start);
         let downloaded = std::rc::Rc::new(Cell::new(false));
         let flag = downloaded.clone();
         context.connect_download_started(move |_, download| {
@@ -314,9 +316,13 @@ mod tests {
                 if (!isSecureContext || !document.querySelector('#login #url') ||
                     ['__TAURI_INTERNALS__','__TAURI__','ipc'].some(k=>k in window))
                     throw Error('isolation');
-                const a=document.createElement('a');
-                a.href=URL.createObjectURL(new Blob(['test']));
-                a.download='test.txt'; document.body.append(a); a.click();
+                import(new URL('./native-journal.js',location.href).href).then(({nativeAvailable})=>{
+                    if(!nativeAvailable('https://abc.s3.us-east-1.idrivee2.com') || window.takeGuuuJournal)
+                        throw Error('journal');
+                    const a=document.createElement('a');
+                    a.href=URL.createObjectURL(new Blob(['test']));
+                    a.download='test.txt'; document.body.append(a); a.click();
+                });
                 true
             "#,
                 None,
