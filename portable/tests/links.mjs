@@ -41,7 +41,7 @@ async function relay(t,site='https://guuu.fr'){
       if(url.origin===site && options.method==='POST' && !url.search){
         const body=JSON.parse(options.body)
         if(url.pathname==='/portable/links' && Object.keys(body).sort().join()==='box,once,ttl' && !body.once){
-          state.expires=Date.now()+body.ttl*1000
+          state.expires=body.ttl===null?8640000000000000:Date.now()+body.ttl*1000
           state.version=1
           state.box=body.box
           return Response.json(keys)
@@ -239,4 +239,28 @@ test('Actualisation à URL fixe : déplacement, preuve propriétaire, consenteme
   const next={...link,...result}
   await assert.rejects(update({confirm:async()=>true,refresh:()=>revokeLink(link.id,link.token,link.origin)},next),LinkError)
   assert.ok(!state.box && state.version===2 && !state.violations)
+})
+
+test('Adresse permanente, reprise après sept jours et sélection immuable en automatique',async t=>{
+  const state=await relay(t),ownerKey=await aes(randomId())
+  const link=await createLink(cfg,account,entries,[dir.id],()=>secret,{ttl:null,ownerKey})
+  const fragment=new URL(link.url).hash
+  const options={signal:new AbortController().signal,ownerKey,automatic:true,unchanged(){},refresh:async()=>{}}
+  const rotate=(list,overrides={})=>updateLink(cfg,account,list,link,()=>secret,{...options,...overrides})
+  assert.equal(link.expires,8640000000000000)
+  assert.equal(await rotate(entries),undefined)
+  const now=Date.now()
+  t.mock.method(Date,'now',()=>now+8*86400000)
+  await assert.rejects(openLink(fragment),/renouveler/)
+  await assert.rejects(rotate([...entries,{...file,id:randomId()}]),/modifiée/)
+  await assert.rejects(rotate(entries,{ownerKey:await aes(randomId())}),LinkError)
+  assert.equal(state.version,1)
+  const renewed=await rotate(entries)
+  assert.equal(renewed.version,2)
+  assert.ok(renewed.accessUntil>Date.now() && renewed.accessUntil<=Date.now()+604800000)
+  const reader=await openLink(fragment)
+  t.after(()=>reader.lock())
+  assert.equal(await (await reader.read(id)).text(),'test')
+  await revokeLink(link.id,link.token)
+  await assert.rejects(openLink(fragment),LinkError)
 })

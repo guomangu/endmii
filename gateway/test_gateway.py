@@ -262,6 +262,24 @@ class LinkAPI(GatewayCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             self.assertEqual(sorted(pool.map(consume, range(2))), [200, 404])
 
+    def test_permanent(self):
+        payload = {"box": "YWJj", "ttl": None, "once": False}
+        self.assertEqual(self.call(LINK, {**payload, "once": True})[0], 400)
+        status, item, _ = self.call(LINK, payload)
+        self.assertEqual(status, 200)
+        read = {"id": item["id"], "readKey": item["readKey"]}
+        owner = {"id": item["id"], "token": item["token"]}
+        with patch("guuu.PERMANENT_ROWS", 1):
+            self.assertEqual(self.call(LINK, payload)[0], 429)
+            self.assertEqual(self.call(LINK, {**payload, "ttl": 1})[0], 200)
+        with patch("guuu.PERMANENT_BYTES", 3):
+            self.assertEqual(self.call(UPDATE, {**owner, "version": 1, "box": "YWJj"})[0], 429)
+        with patch("guuu.time.time", return_value=time.time()+365*86400):
+            self.assertEqual(self.call(READ, read)[1]["expires"], 8640000000000000)
+            self.assertEqual(self.call(UPDATE, {**owner, "version": 1, "box": "YQ"})[0], 200)
+            self.assertEqual(self.call(REVOKE, owner)[0], 200)
+            self.assertEqual(self.call(READ, read)[0], 404)
+
     def test_expiry_and_limits(self):
         valid = {"box": "YWJj", "ttl": 60, "once": False}
         for change in [{"ttl": True}, {"ttl": 0}, {"ttl": 604801}, {"once": 0}, {"box": "a"},
