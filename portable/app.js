@@ -60,7 +60,10 @@ function size(bytes) {
   const n = Math.min(5,Math.floor(Math.log(Math.max(1,bytes))/Math.log(1024)))
   return (bytes/1024**n).toLocaleString('fr-FR',{maximumFractionDigits:1})+' '+['o','Kio','Mio','Gio','Tio','Pio'][n]
 }
-function progress(message='') { $('status').textContent = message }
+function progress(message='') {
+  const status=$('status')
+  if(status.textContent!==message) status.textContent=message
+}
 function error(message='') { $('error').textContent = message }
 function working(value) {
   busy = value
@@ -77,19 +80,30 @@ let connection
 // expose files, operations or a Session until the entire journal is consistent.
 function folderPreview(signal){
   const panel=$('folder-preview'), list=$('early-folders'), title=$('early-title')
-  const children=new Map(), path=[]
-  let timer,limit=60,closed=false
+  const children=new Map(), path=[], visible=new Map(), dirty=new Set()
+  let timer,limit=60,closed=false,shown
   const up=$('early-up'),more=$('early-more')
   function render(){
+    clearTimeout(timer)
     timer=undefined
     if(closed || !children.has('')) return
-    const here=path.at(-1),entries=children.get(here?.id||'')||[]
-    panel.hidden=false
-    title.textContent=here?.name||'Mon Drive'
-    up.hidden=!here
-    more.hidden=limit>=entries.length
-    const rows=[]
-    for(const entry of entries.slice(0,limit)){
+    const here=path.at(-1),id=here?.id||'',entries=children.get(id)||[]
+    // During verification each folder arrives once. Keep existing buttons
+    // mounted so focus and scroll survive new siblings and child counts.
+    if(shown!==id){
+      shown=id
+      visible.clear()
+      dirty.clear()
+      list.replaceChildren()
+      panel.hidden=false
+      title.textContent=here?.name||'Mon Drive'
+      up.hidden=!here
+    }
+    const hideMore=limit>=entries.length
+    if(more.hidden!==hideMore) more.hidden=hideMore
+    const rows=document.createDocumentFragment()
+    for(let i=visible.size;i<Math.min(limit,entries.length);i++){
+      const entry=entries[i]
       const row=button(entry.name,()=>{
         if(closed || path.length>=64) return
         path.push(entry)
@@ -97,21 +111,34 @@ function folderPreview(signal){
         render()
         title.focus()
       })
-      const count=children.get(entry.id)?.length
-      if(count) row.append(text('small',' · '+count+(count===1?' sous-dossier':' sous-dossiers')))
-      rows.push(row)
+      visible.set(entry.id,row)
+      rows.append(row)
+      if(children.has(entry.id)) dirty.add(entry.id)
     }
-    const selected=list.contains(document.activeElement)?[...list.children].indexOf(document.activeElement):-1
-    list.replaceChildren(...rows)
-    if(selected>=0) list.children[selected]?.focus({preventScroll:true})
+    for(const parent of dirty){
+      const row=visible.get(parent)
+      const count=children.get(parent).length
+      if(!row.lastElementChild) row.append(text('small',''))
+      row.lastElementChild.textContent=' · '+count+(count===1?' sous-dossier':' sous-dossiers')
+    }
+    dirty.clear()
+    if(rows.childElementCount) list.append(rows)
   }
   up.onclick=()=>{path.pop();limit=60;render();title.focus()}
-  more.onclick=()=>{limit+=60;render()}
+  more.onclick=()=>{
+    const first=list.childElementCount
+    limit+=60
+    render()
+    list.children[first]?.focus()
+  }
   function close(){
     closed=true
     clearTimeout(timer)
     signal.removeEventListener('abort',close)
     children.clear()
+    visible.clear()
+    dirty.clear()
+    path.length=0
     panel.hidden=true
     title.textContent=''
     list.replaceChildren()
@@ -121,8 +148,11 @@ function folderPreview(signal){
   return {close,get target(){return path.at(-1)?.id},receive(entry){
     if(closed) return
     if(!children.has(entry.parent)) children.set(entry.parent,[])
-    children.get(entry.parent).push(entry)
-    if(timer===undefined) timer=setTimeout(render,300)
+    const siblings=children.get(entry.parent)
+    siblings.push(entry)
+    if(visible.has(entry.parent)) dirty.add(entry.parent)
+    else if(entry.parent!==(shown??'') || (siblings.length>limit && !more.hidden)) return
+    if(timer===undefined) timer=setTimeout(render,shown===undefined?0:150)
   }}
 }
 function wipe(keepDraft=false) {
