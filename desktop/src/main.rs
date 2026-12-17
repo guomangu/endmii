@@ -16,6 +16,7 @@ mod metadata;
 mod mpris;
 mod pdf;
 mod picker;
+mod portable_window;
 mod probe;
 mod protocol;
 mod providers;
@@ -571,20 +572,14 @@ async fn stop_companion(app: tauri::AppHandle) -> Reply<()> {
 }
 
 #[tauri::command]
-fn open_portable() -> Result<(), String> {
-    let listener = portable_server::listen().map_err(|_| "Ouverture impossible")?;
-    let addr = listener.local_addr().map_err(|_| "Adresse indisponible")?;
-    let mut child = std::process::Command::new("/usr/bin/xdg-open")
-        .arg(format!("http://{addr}/portable/"))
-        .env_remove("GUUU_S3_CONFIG")
-        .env_remove("GUUU_S3_CONFIGS")
-        .spawn()
-        .map_err(|_| "Navigateur indisponible")?;
-    std::thread::spawn(move || {
-        let _ = portable_server::serve(listener);
-        let _ = child.wait();
-    });
-    Ok(())
+async fn open_portable(app: tauri::AppHandle) -> Reply<()> {
+    run(move || {
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let _ = tx.send(portable_window::open());
+        }).map_err(|_| FAILURE)?;
+        rx.recv().map_err(|_| FAILURE)?
+    }).await
 }
 
 fn main() {
