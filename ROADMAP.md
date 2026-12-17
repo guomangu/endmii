@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-17T11:05:59+01:00_
+_Dernière mise à jour : 2026-12-17T11:07:24+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -14,3 +14,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Travaux de longue durée indépendants de la fenêtre, reprise, qualification et paquets.
 - [ ] **50b · Dossiers Android et reprise SAF** (`IN_PROGRESS` — 2026-12-17T11:05:59+01:00)
   - Sélecteur et flux SAF. UIDT pour les transferts de longue durée Android 14+.
+- [ ] **52 · Contrôle système et diffusion longue durée** (`PENDING` — 2026-12-17T11:07:24+01:00)
+  - Assurer pause, reprise et arrêt du cast sans rouvrir le lecteur, durée longue explicite et bornée, révocation sans fuite de données.
