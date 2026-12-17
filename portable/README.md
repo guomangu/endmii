@@ -69,6 +69,20 @@ Conserver la référence et la clé de secours hors ligne avant confirmation. Ap
 
 Le rôle invité reçoit GET sur `vault.json`, jamais PUT. Les chemins de lecture signés et les dépôts reprennent la version du coffre. Après changement de fournisseur, renouveler les autorisations et réémettre les invitations et les liens. Les kits de création historiques restent v1. Sur Linux et Android, les lectures du journal v2 passent par le transport Web. L’accélération native reste limitée à la racine v1. Le réglage `globalThis.guuuCreateV2=false` ou la valeur `disabled` de la balise meta `guuu-create-v2` bloque les nouvelles créations v2 sans retirer les lecteurs.
 
+## Référence et kit de secours du propriétaire
+
+`owner-kit.js` exporte la référence publique `GUUU-reference-v1` (version, id, préfixe et empreinte SHA-256 de `account.key`). Comparer cette empreinte avec une copie conservée indépendamment. Elle ne prouve pas la fraîcheur du journal. Le kit `GUUU-owner-kit-v1` protège cette référence et l’enveloppe par AES-GCM, avec une enveloppe GUK2 indépendante sous un mot de passe distinct. Garder la clé de récupération du coffre à part.
+
+La restauration exige la confirmation de la référence et l’authentification de l’enveloppe avant toute écriture. Elle refuse une clé existante. Sur v2, elle reconstitue aussi le descripteur canonique absent. Utiliser uniquement un fournisseur respectant `If-None-Match: *`. Contrôler ensuite le journal et les fichiers. Le kit ne les reconstitue pas. Une ancienne enveloppe peut rendre un ancien secret utilisable. Renouveler les kits et, si la clé maîtresse a pu être compromise, rechiffrer les données dans un nouveau coffre.
+
+## Copier sans modifier la source
+
+`migration.js` compare l’inventaire sélectionné sous le préfixe exact, puis copie les objets manquants sans suppression. Avant de confirmer, vérifier sur une zone de test dédiée les droits de liste, de lecture et de création conditionnelle, les quotas, le chiffrement du fournisseur et le coût de plusieurs lectures intégrales. Suspendre les écritures sur tous les clients. Chaque inventaire est limité à 600 000 objets, 72 Mio de chemins ASCII et 8 Mio par objet.
+
+Un repère local chiffré conserve le nombre d’objets traités. Après interruption, comparer de nouveau les inventaires. Chaque objet déjà présent est relu et comparé octet par octet avant la reprise. Un ETag ne remplace jamais cette comparaison. Après copie, le moteur relit tous les objets, ouvre la destination sans index, vérifie le journal et les fichiers et compare les projections. Une modification détectée interrompt le contrôle. Aucun mécanisme de verrouillage distribué ne remplace l’arrêt des écritures.
+
+Basculer volontairement après vérification. Pour revenir à la source après une écriture sur la destination, arrêter les clients et réconcilier d’abord les changements. Pour retirer l’assistant, configurer la balise meta `guuu-migration` à `disabled`. Voir les [tests simulés](tests/README.md).
+
 ## Profils de déverrouillage
 
 `vault-identity.js` distingue l’identité historique v1 (SHA-256 de l’origine, saut de ligne et nom normalisé NFC) de l’identifiant aléatoire du profil sur cet appareil. Le préfixe du coffre reste inchangé. Le profil de `local-profiles.js` contient les coordonnées et clés S3 du propriétaire, son identité et l’empreinte SHA-256 de l’enveloppe distante. Aucun export d’adresses ne permet de restaurer ce profil.
