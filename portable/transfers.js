@@ -7,55 +7,76 @@ export function capture(transfer) {
 
 // Enumerate first so a mixed drop has one byte total. Files remain lazy handles.
 export async function uploadDrop(session, parent, roots, report, control={}) {
-  let count=0, total=0, done=0
-  async function check() {
-    await control.wait?.()
+  let count=0, total=0
+  const files=[], empty=[]
+  function active() {
     if (session.locked || control.signal?.aborted) throw new DOMException('Compte fermé','AbortError')
   }
-  async function visit(entries, tree, depth) {
+  async function check() {
+    active()
+    await control.wait?.()
+    active()
+  }
+  async function visit(entries, path) {
     await check()
-    if(depth>64 || (count+=entries.length)>10000) throw new RangeError('Sélection trop volumineuse.')
+    if(path.length>=64 || (count+=entries.length)>10000) throw new RangeError('Sélection trop volumineuse.')
     for(const entry of entries) {
       await check()
       if(entry?.isDirectory) {
-        const child={name:entry.name,files:[],folders:[]}
-        tree.folders.push(child)
+        const child=[...path,entry.name]
         const reader=entry.createReader()
+        let found=false
         while(true) {
           await check()
           const batch=await new Promise((ok,fail)=>reader.readEntries(ok,fail))
           if(!batch.length) break
-          await visit(batch,child,depth+1)
+          found=true
+          await visit(batch,child)
         }
+        if(!found) empty.push(child)
       } else {
         const file=entry instanceof File ? entry : entry?.isFile ?
           await new Promise((ok,fail)=>entry.file(ok,fail)) : null
         if (!file) throw new Error('Élément inaccessible.')
         if (file.size>2*1024**4) throw new RangeError('Un fichier dépasse 2 Tio.')
-        tree.files.push(file)
         total+=file.size
+        if(!Number.isSafeInteger(total)) throw new RangeError('Réduisez la taille du lot.')
+        if(path.length) {
+          const wrapped=new File([file],file.name,{type:file.type,lastModified:file.lastModified})
+          Object.defineProperty(wrapped,'webkitRelativePath',{value:[...path,file.name].join('/')})
+          files.push(wrapped)
+        } else files.push(file)
       }
     }
   }
-  async function send(tree, folder) {
-    for(const child of tree.folders) {
-      await check()
-      await send(child,await session.mkdir(folder,child.name))
-    }
+  try {
+    if(!roots.length) throw new Error('La sélection est vide.')
+    await visit(roots,[])
     await check()
-    if(tree.files.length) {
-      await session.upload(folder,tree.files,report,{
-        ...control,progress:value=>control.progress?.(done+value,total)
-      })
-      done+=tree.files.reduce((sum,file)=>sum+file.size,0)
-      control.progress?.(done,total)
+    control.progress?.(0,total)
+    // Keep a single batch identity, even when directory readers split their results.
+    if(files.length) await session.upload(parent,files,report,control)
+    await check()
+    if(!empty.length) return
+    // Empty leaves have no File. Reuse ancestors materialized by the upload.
+    const folders=new Map()
+    for(const item of session.entries) {
+      if(item.folder) folders.set(item.parent+'/'+item.name,item.id)
     }
+    for(const path of empty) {
+      let folder=parent
+      for(const name of path) {
+        await check()
+        const key=folder+'/'+name
+        if(!folders.has(key)) folders.set(key,await session.mkdir(folder,name))
+        folder=folders.get(key)
+      }
+    }
+    active()
+  } catch(error) {
+    active()
+    throw error
   }
-  if(!roots.length) throw new Error('La sélection est vide.')
-  const tree={files:[],folders:[]}
-  await visit(roots,tree,1)
-  control.progress?.(0,total)
-  await send(tree,parent)
 }
 
 export function installDrop(zone, enabled, submit) {
