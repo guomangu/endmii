@@ -1,3 +1,4 @@
+import {notifyTransfer,notifyMedia,nativeApp,pulse} from './background.js'
 import { attachSubtitles } from './subtitles.js'
 const limit = 256 * 1024 ** 2
 const formats = new Map(Object.entries({
@@ -131,15 +132,18 @@ async function stream(view, source, current) {
   source.endOfStream()
 }
 
-export async function download(session, entry, signal) {
+export async function download(session, entry, outside) {
   if (session.access === 'inbox') return
   // Downloads started in the file list belong to its account, not the dialog.
-  const controller = signal ? null : new AbortController()
-  if (controller) {
-    viewerTransfers.add(controller)
-    signal = controller.signal
-  }
+  const controller = outside || new AbortController()
+  const {signal} = controller
+  if (!outside) viewerTransfers.add(controller)
+  const task = {cancel:()=>controller.abort()}
+  const release = () => notifyTransfer(task,'complete')
+  signal.addEventListener('abort',release,{once:true})
+  notifyTransfer(task,'running')
   function check() {
+    pulse()
     if (session.locked || signal.aborted) throw new DOMException('Téléchargement interrompu', 'AbortError')
   }
   let writer
@@ -165,7 +169,7 @@ export async function download(session, entry, signal) {
       writer = null
     } else {
       let file
-      if (controller) file = await session.read(entry.id)
+      if (!outside) file = await session.read(entry.id)
       else {
         const blocks = []
         for await (const chunk of session.chunks(entry.id,0,{signal})) {
@@ -187,16 +191,21 @@ export async function download(session, entry, signal) {
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     }
   } finally {
-    if (controller) viewerTransfers.delete(controller)
+    signal.removeEventListener('abort',release)
+    release()
+    viewerTransfers.delete(controller)
     if (writer) await writer.abort().catch(() => {})
   }
 }
 
-export async function closeViewer() {
+export async function closeViewer(handoff=false) {
   for (const transfer of viewerTransfers) transfer.abort()
   const view = active
   if (!view) return
   active = undefined
+  clearTimeout(view.transition)
+  view.cleanup?.()
+  if(!handoff) notifyMedia('off')
   view.cancel.abort()
   const { player, session, entry, dialog, url } = view
   const seconds = player?.ended ? 0 : player?.currentTime
@@ -346,9 +355,79 @@ function documentStage(dialog, body, node, previous, next) {
   })
 }
 
-export async function preview(session, entry, visibleEntries = []) {
+function systemControls(player, status, previous, next, finish) {
+  const system=nativeApp ? null : navigator.mediaSession
+  const play=()=>startPlayback(player,status,playbackHint)
+  const pause=()=>player.pause()
+  const commands={play,pause,next,previous,stop:finish}
+  let closed=false
+  const seek=position=>{
+    if(Number.isFinite(position) && Number.isFinite(player.duration))
+      player.currentTime=Math.max(0,Math.min(player.duration,position))
+  }
+  const handlers={
+    play,pause,stop:finish,nexttrack:next,previoustrack:previous,
+    seekbackward:({seekOffset=10})=>seek(player.currentTime-seekOffset),
+    seekforward:({seekOffset=10})=>seek(player.currentTime+seekOffset),
+    seekto:({seekTime})=>seek(seekTime)
+  }
+  function position() {
+    if(closed || !system?.setPositionState || !Number.isFinite(player.duration) || !player.duration) return
+    try {
+      system.setPositionState({duration:player.duration,position:player.currentTime,playbackRate:player.playbackRate})
+    } catch { /* Some engines expose the API without support for this media. */ }
+  }
+  function sync() {
+    if(closed || player.error) return
+    const state=player.paused || player.ended?'paused':'playing'
+    notifyMedia(state,commands)
+    if(system) system.playbackState=state
+    position()
+  }
+  function register(enable) {
+    if(!system) return
+    for(const [name,handler] of Object.entries(handlers)) {
+      try { system.setActionHandler(name,enable && handler ? args=>{if(!closed) handler(args)} : null) }
+      catch { /* Each action is optional. */ }
+    }
+  }
+  if(system && window.MediaMetadata) system.metadata=new MediaMetadata({title:'GUUU'})
+  register(true)
+  for(const event of ['playing','pause','ended','error']) player.addEventListener(event,sync)
+  for(const event of ['seeked','ratechange','durationchange']) player.addEventListener(event,position)
+  player.addEventListener('timeupdate',pulse)
+  sync()
+  return ()=>{
+    closed=true
+    player.removeEventListener('timeupdate',pulse)
+    register(false)
+    if(system) {
+      system.metadata=null
+      system.playbackState='none'
+      try { system.setPositionState?.() } catch { /* optional */ }
+    }
+  }
+}
+
+function remoteControl(player,actions,status) {
+  if(!player.remote?.prompt) return
+  const cast=button('Diffuser',async()=>{
+    try { await player.remote.prompt() }
+    catch { status.textContent='Diffusion annulée ou indisponible pour ce média local.' }
+  })
+  const sync=()=>{
+    cast.textContent=player.remote.state==='connected'?'Gérer la diffusion':
+      player.remote.state==='connecting'?'Connexion…':'Diffuser'
+  }
+  for(const event of ['connecting','connect','disconnect']) player.remote.addEventListener(event,sync)
+  sync()
+  actions.append(cast)
+}
+
+export async function preview(session, entry, visibleEntries = [], mini=false) {
   if (session.access === 'inbox') return
-  const previous = closeViewer()
+  const handoff=nativeApp && active?.session===session && !!active.player && media(entry)
+  const previous = closeViewer(handoff)
   const dialog = element('dialog')
   const view = active = { dialog, session, entry, cancel: new AbortController() }
   const current = () => active === view && !session.locked
@@ -361,9 +440,37 @@ export async function preview(session, entry, visibleEntries = []) {
   status.setAttribute('role','status')
   const body = element('section')
   const actions = element('footer')
-  const finish = () => closeViewer().catch(() => window.alert('Position de lecture non enregistrée.'))
+  const finish = () => {
+    if(current()) return closeViewer().catch(() => window.alert('Position de lecture non enregistrée.'))
+  }
+  if(nativeApp && media(entry) && !handoff) notifyMedia('off',{stop:finish})
+  if(handoff) {
+    // Android cannot restart the foreground service from a hidden WebView.
+    // Keep it paused only while opening the next track in this session.
+    notifyMedia('paused',{stop:finish})
+    view.transition=setTimeout(()=>{
+      if(current() && (!view.player || view.player.paused)) notifyMedia('off')
+    },30000)
+  }
   dialog.oncancel = event => { event.preventDefault(); finish() }
-  head.append(title, button('Fermer', finish))
+  const close=button('Fermer',finish)
+  close.id='viewer-close'
+  close.setAttribute('aria-label','Fermer')
+  head.append(title,close)
+  const present=compact=>{
+    const focus=document.activeElement
+    if(dialog.open) dialog.close()
+    dialog.classList.toggle('mini',compact)
+    resize.textContent=compact?'Restaurer le lecteur':'Réduire le lecteur'
+    resize.setAttribute('aria-label',resize.textContent)
+    if(compact) {
+      dialog.show()
+      if(focus && !dialog.contains(focus)) focus.focus({preventScroll:true})
+    } else dialog.showModal()
+  }
+  const resize=button('',()=>present(!dialog.classList.contains('mini')))
+  resize.className='viewer-resize'
+  if(media(entry)) head.append(resize)
   const save = button('Télécharger', async () => {
     save.disabled = true
     status.textContent = 'Téléchargement en cours…'
@@ -378,7 +485,7 @@ export async function preview(session, entry, visibleEntries = []) {
   actions.append(save)
   dialog.append(head,body,status,actions)
   document.body.append(dialog)
-  dialog.showModal()
+  present(mini)
   try { await previous } catch {
     if (current()) window.alert('Position précédente non enregistrée.')
   }
@@ -389,7 +496,7 @@ export async function preview(session, entry, visibleEntries = []) {
     .filter(item => !item.folder && type && (kind(item) === type ||
       (['text','application'].includes(type) && ['text','application'].includes(kind(item)))))
   const index = playlist.findIndex(item => item.id === entry.id)
-  const go = i => { if (current()) preview(session, playlist[i], playlist) }
+  const go = i => { if (current()) preview(session, playlist[i], playlist,dialog.classList.contains('mini')) }
   let back, next
   if (index >= 0 && playlist.length > 1) {
     back = () => go((index + playlist.length - 1) % playlist.length)
@@ -414,7 +521,13 @@ export async function preview(session, entry, visibleEntries = []) {
       return
     }
     const node = element(media(entry) ? type : type === 'image' ? 'img' : 'iframe')
-    node.onerror = () => { view.cancel.abort(); if (current()) status.textContent = 'Lecture impossible dans ce navigateur. Essayez le téléchargement.' }
+    node.onerror = () => {
+      view.cancel.abort()
+      if (current()) {
+        status.textContent = 'Lecture impossible dans ce navigateur. Essayez le téléchargement.'
+        if(media(entry)) notifyMedia('off')
+      }
+    }
     if (media(entry)) {
       const panel = element('div')
       panel.className = 'player-panel'
@@ -425,10 +538,8 @@ export async function preview(session, entry, visibleEntries = []) {
       view.player = node
       node.controls = true
       node.playsInline = true
-      if (node.remote?.prompt) actions.append(button('Diffuser', async () => {
-        try { await node.remote.prompt() }
-        catch { status.textContent = 'Diffusion annulée ou indisponible pour ce média local.' }
-      }))
+      remoteControl(node,actions,status)
+      view.cleanup=systemControls(node,status,back,next,finish)
       node.onpause = () => {
         if (session.access === 'owner' && current() && view.ready && !node.ended && node.currentTime > 0)
           Promise.resolve(session.resume(entry.id, Math.floor(node.currentTime))).catch(() => {
@@ -466,6 +577,7 @@ export async function preview(session, entry, visibleEntries = []) {
         startPlayback(node,status,startupHint)
       }
       node.onplaying = () => {
+        clearTimeout(view.transition)
         if (current() && playbackStatus(status)) status.textContent = streaming ? streamingHint : ''
       }
       if (index >= 0 && index + 1 < playlist.length) node.onended = () => go(index + 1)
