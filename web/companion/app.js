@@ -335,7 +335,7 @@ function setupMedia(media,file,signal){
   $('play').textContent='Lire'
   $('play').onclick=()=>{
     if(!media.paused)return media.pause()
-    media.play().catch(()=>{if(!signal.aborted)$('play').textContent='Réessayer'})
+    media.play().catch(error=>{if(!signal.aborted && error.name!=='AbortError')$('play').textContent='Réessayer'})
   }
   listen('play',()=>{$('play').textContent='Pause'})
   listen('pause',()=>{$('play').textContent='Lire'})

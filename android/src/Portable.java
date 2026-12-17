@@ -80,6 +80,11 @@ final class Portable {
             }
         });
         view.setWebChromeClient(new WebChromeClient() {
+            @Override public void onShowCustomView(android.view.View custom, CustomViewCallback callback) {
+                if (closed || !ROOT.equals(view.getUrl())) callback.onCustomViewHidden();
+                else owner.showVideo(custom, callback);
+            }
+            @Override public void onHideCustomView() { owner.hideVideo(); }
             @Override public boolean onConsoleMessage(ConsoleMessage m) { return true; }
             @Override public void onPermissionRequest(PermissionRequest r) { r.deny(); }
             @Override public boolean onShowFileChooser(WebView w, ValueCallback<Uri[]> callback, FileChooserParams params) {
@@ -174,6 +179,23 @@ final class Portable {
             ui.post(()->{saving=false; if (!closed) Toast.makeText(owner,message,Toast.LENGTH_SHORT).show();});
         });
     }
+    private boolean backPending;
+
+    void back() {
+        if (closed || backPending) return;
+        if (!ROOT.equals(view.getUrl())) {
+            owner.closePortable();
+            return;
+        }
+        backPending = true;
+        view.evaluateJavascript("(()=>{if(document.fullscreenElement){document.exitFullscreen();return true}"
+            + "const button=document.querySelector('dialog.guuu-viewer[open] > header > button');"
+            + "if(!button)return false;button.click();return true})()", result -> {
+                backPending = false;
+                if (!closed && !"true".equals(result)) owner.closePortable();
+            });
+    }
+
     void close() {
         closed=true;
         directory.close();
