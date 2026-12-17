@@ -26,7 +26,7 @@ function signed(url){
   return hmac(key,['AWS4-HMAC-SHA256',date,scope.join('/'),digest].join('\n')).toString('hex')===signature
 }
 
-async function relay(t){
+async function relay(t,site='https://guuu.fr'){
   const path='guuu-portable-v1/'+account+'/data/'+id+'/0'
   const state={data:await seal(await aes(secret),Buffer.from('test'),path),reads:0,violations:0}
   const keys={id:randomId(),readKey:randomId(),token:randomId()}
@@ -38,7 +38,7 @@ async function relay(t){
         state.reads++
         return new Response(state.data)
       }
-      if(url.origin==='https://guuu.fr' && options.method==='POST' && !url.search){
+      if(url.origin===site && options.method==='POST' && !url.search){
         const body=JSON.parse(options.body)
         if(url.pathname==='/portable/links' && Object.keys(body).sort().join()==='box,once,ttl' && !body.once){
           state.box=body.box
@@ -111,4 +111,33 @@ test('Expiration, manifeste corrompu et origines non autorisées',async t=>{
   assert.ok(guest.locked)
   await assert.rejects(openLink(fragment),LinkError)
   assert.equal(state.reads+state.violations,0)
+})
+
+test('Le domaine de réception et la révocation restent liés au domaine de création',async t=>{
+  const {setLinkOrigin,resetLinkOrigin,linkOrigin,validateOrigin}=await import('../link-origin.js')
+  const site='https://links.example.org'
+  const state=await relay(t,site)
+  const previous=globalThis.location
+  t.after(()=>{globalThis.location=previous;resetLinkOrigin()})
+  for(const bad of ['http://links.example.org',site+':443',site+'/s/',site+'?a',site+'#b',
+    site+'@evil.org','https://localhost','https://169.254.169.254','https://storage.local'])
+    assert.throws(()=>validateOrigin(bad))
+  setLinkOrigin(site.toUpperCase()+'/')
+  assert.equal(linkOrigin(),site)
+  const pending=create(60)
+  resetLinkOrigin()
+  const link=await pending
+  assert.ok(link.origin===site && new URL(link.url).origin===site)
+  const fragment=new URL(link.url).hash
+  globalThis.location={origin:'https://evil.example.org'}
+  await assert.rejects(openLink(fragment),LinkError)
+  const forged=fragment.slice(0,-32)+createHash('sha256').update(location.origin).digest('hex').slice(0,32)
+  await assert.rejects(openLink(forged),LinkError)
+  globalThis.location={origin:site}
+  setLinkOrigin('https://guuu.fr')
+  const guest=await openLink(fragment)
+  guest.lock()
+  await revokeLink(link.id,link.token,link.origin)
+  assert.ok(!state.box)
+  assert.equal(state.violations,0)
 })
