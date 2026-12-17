@@ -139,3 +139,14 @@ Sous Chromium, dix exécutions instrumentées de `portable/tests/benchmark-login
 Sur 2d92ca9, Chromium a chargé les modules du dépôt par interception locale, avec un contexte vierge et uniquement des requêtes GET et de prévalidation vers le stockage de test autorisé. Aucun déploiement. La première ouverture v1 a pris 4 324 ms. Les premier et dernier blocs d’un même fichier ont été authentifiés et déchiffrés. Les 396 réponses S3 observées étaient des HTTP 200.
 
 Lors du second essai, la découverte par délimiteur a retrouvé la référence. Après verrouillage, la réouverture avec un profil chiffré temporaire en mémoire a pris 3 711 ms dont 223 ms de déverrouillage local. La référence, l’empreinte de l’enveloppe et le repère du journal concordaient. Le catalogue a été vidé. Les 798 réponses observées étaient des HTTP 200. Le journal avait évolué entre les deux essais indépendants. Ces observations ponctuelles ne qualifient ni les écritures conditionnelles, ni les permissions par préfixe, ni une migration à chaud.
+
+## RC13 · contrôle des archives du 18 décembre 2026
+
+Les deux archives statiques ont été extraites hors dépôt. Pour chaque version, le même `portable/tests/benchmark-login.mjs` de 89be0f9 a été lancé trois fois dans Chromium, puis trois fois avec `--native`. Les fichiers applicatifs proviennent de chaque archive. Le double S3 simule 100 ms par requête et 500 films de 4 Go dans 50 dossiers. Le chronomètre part de la soumission et s’arrête à l’affichage des 50 dossiers. La recherche doit ensuite retrouver les 500 fichiers.
+
+| Transport | RC12 médiane | RC13 médiane | RC13 min–max |
+|---|---:|---:|---:|
+| Web | 2 566 ms | 2 540 ms | 2 453–2 598 ms |
+| Pont de journal simulé | 3 083 ms | 3 065 ms | 3 038–3 077 ms |
+
+En RC13 chaque ouverture exige deux LIST, la lecture de l’enveloppe et 550 événements, sans lecture de blocs vidéo. Pics de 32 lectures Web et 24 via le pont. Ces séries courtes, réalisées pendant les compilations, montrent des temps proches. Elles ne prouvent pas un gain mesurable, ne comparent pas deux appareils physiques et ne mesurent pas la lecture continue d’un film.
