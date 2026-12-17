@@ -11,6 +11,7 @@ case "${1:---offline}" in
     *) echo "Usage: tests/ci.sh [--offline|--online]" >&2; exit 2 ;;
 esac
 
+bash tests/app-link.sh
 for dir in ui tests/browser; do
     (cd "$dir" && npm ci --no-audit)
 done
