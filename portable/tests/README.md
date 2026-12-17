@@ -1,5 +1,7 @@
 # Vérification du client portable
 
+Avec le serveur 1420, `node portable/tests/v2-browser.mjs` vérifie l’annulation par Échap sans écriture, le consentement avant publication, le descripteur canonique, sa réparation explicite sur une copie simulée, puis la modification, la reprise et la récupération après désactivation des créations. `node --test portable/tests/descriptor-v2.mjs` contrôle également les interruptions, la liaison cryptographique et les invitations. La découverte couvre les deux racines, y compris si une seule est autorisée.
+
 Avec le serveur local sur 127.0.0.1:1420, exécuter `node portable/tests/discovery.mjs` (pagination, validation, refus LIST), puis `node portable/tests/moved-browser.mjs` (copie v1 intacte, autre origine, région et accès, choix explicite, profil, téléchargement et récupération). Le second scénario refuse toute écriture et toute requête vers la source après la copie. `node --test portable/tests/moved-invitation.mjs` couvre les invitations déplacées sans serveur. Les trois parcours utilisent des données fictives.
 
 Avec le serveur local ci-dessous, lancer `node portable/tests/local-browser.mjs` depuis la racine pour vérifier la création, le redémarrage réel de Chromium (profil temporaire), le refus local sans requête S3, la reprise, le verrouillage et l’oubli. `mock-s3.mjs` isole les accès réseau de ce scénario et de `s3-drive.mjs`. Exécuter également `node --test portable/tests/local-profiles.mjs` pour le format local et les contrôles cryptographiques.

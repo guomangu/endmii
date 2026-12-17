@@ -46,6 +46,10 @@ try{
       return route.abort()
     }
     const prefix=url.searchParams.get('prefix')
+    if(prefix==='guuu/v2/' && url.searchParams.get('delimiter')==='/'){
+      discoveries++
+      return route.fulfill({status:403,headers:{'access-control-allow-origin':'*'}})
+    }
     if(prefix===root && url.searchParams.get('delimiter')==='/'){
       discoveries++
       return route.fulfill({status:200,headers:{'access-control-allow-origin':'*'},
@@ -106,7 +110,7 @@ try{
   await page.click('#connect')
   await row.waitFor()
   assert.equal((await profiles()).length,1)
-  assert.equal(discoveries,1)
+  assert.equal(discoveries,2)
   assert.deepEqual(unexpected,[])
   assert.deepEqual(copy,objects)
   console.log('Copie v1 OK · choix explicite, échec isolé, reprise locale, téléchargement et récupération sans écriture')
