@@ -1,4 +1,4 @@
-import {setProfileBridge,listProfiles,prepareProfile,saveProfile,unlockProfile,forgetProfile,setAuto,touchProfile} from './local-profiles.js'
+import {setProfileBridge,listProfiles,prepareProfile,saveProfile,unlockProfile,forgetProfile,setAuto,touchProfile,watchProfile,flushProfile} from './local-profiles.js'
 import {androidProfiles} from './android-profiles.js'
 import {defaultSort,compareEntries,normalizeSearch as normalize} from './sort.js'
 import {parseLink,defaultOrigin,linkOrigin,setLinkOrigin,resetLinkOrigin,validateOrigin,linkOriginPersistent} from './link-origin.js'
@@ -238,9 +238,9 @@ async function signIn(config,password,options,interactive) {
   const kind=options.kit?'quick':'direct'
   const recovering=interactive && options.recover && recoveryTarget
   const edit=interactive && !options.local && !options.create && !options.recover && changing
-  const save=(interactive || options.kit) && !options.local && !options.recover &&
+  const save=rememberEnabled() && (interactive || options.kit) && !options.local && !options.recover &&
     $('remember-'+kind).checked && !/^inbox-[a-f0-9]{64}$/.test(config.username.trim())
-  const auto=!!(save && keyring && automaticAvailable && $('auto-'+kind).checked)
+  const auto=!!(save && autoEnabled() && keyring && automaticAvailable && $('auto-'+kind).checked)
   const convert=save && interactive && legacy && Object.keys(legacy).every(k=>legacy[k]===config[k])
   working(true)
   error()
@@ -273,7 +273,7 @@ async function signIn(config,password,options,interactive) {
     const onDiagnostics=globalThis.guuuDiagnostics===true
       ? stats=>console.info('GUUU · ouverture',stats) : undefined
     const ready=prepareViewer()
-    session = await open(config,password,{...options,reference:config.reference,onDiagnostics,onFolder:preview?.receive,onProgress:message=>{
+    session = await open(config,password,{...options,journalAnchor:edit?.journalAnchor ?? config.journalAnchor,reference:config.reference,onDiagnostics,onFolder:preview?.receive,onProgress:message=>{
       if(ticket===generation) progress(message)
     }})
     await ready
@@ -302,10 +302,10 @@ async function signIn(config,password,options,interactive) {
     if(keyring && recovering?.auto && session.access==='owner'){
       notice=await invalidateRecovered(recovering,session)
     }
-    if(save && session.access==='owner'){
+    if(save && rememberEnabled() && session.access==='owner'){
       progress('Protection du profil local…')
       try{
-        const prepared=await prepareProfile(config,password,{auto,reference:session.reference,id:edit?.id,fingerprint:await session.localFingerprint(),signal:session.signal})
+        const prepared=await prepareProfile(config,password,{auto,reference:session.reference,id:edit?.id,generation:edit?.generation,journalAnchor:await session.journalAnchor(),fingerprint:await session.localFingerprint(),signal:session.signal})
         if(ticket!==generation) throw new Error()
         const profile=await saveProfile(prepared)
         localSessions.set(session,profile)
@@ -336,23 +336,37 @@ async function signIn(config,password,options,interactive) {
       localSessions.set(session,profile)
       if(!options.automatic){
         try{
-          await touchProfile(profile.id)
-          if(keyring && profile.auto && profile.suspended && ticket===generation){
+          if(rememberEnabled()) await touchProfile(profile.id,profile.generation)
+          if(keyring && rememberEnabled() && autoEnabled() && profile.auto && profile.suspended && ticket===generation){
             await keyring('savePassword',{...passwordRef(profile),password})
             if(ticket!==generation) throw new Error()
-            await setAuto(profile.id,true,false)
+            await setAuto(profile.id,true,false,profile.generation)
             profile.suspended=false
           }
         }catch{notice='La reprise locale n’a pas pu être confirmée.'}
       }
     }
     if(ticket!==generation) throw new Error()
+    if(options.local && rememberEnabled()){
+      try{await monitorJournal(session)}
+      catch{throw new VaultError('Le repère local du journal ne peut pas être confirmé. Vérifiez le stockage ou reconnectez-vous manuellement.')}
+      if(ticket!==generation) throw new Error()
+    }
+    if(options.local || edit){
+      const profile=localSessions.get(session) || options.local || edit
+      const rows=await listProfiles()
+      const valid=rows.find(p=>p.id===profile.id && p.generation===profile.generation)
+      if(!valid || (options.automatic && (!autoEnabled() || !valid.auto || valid.suspended || valid!==rows[0])))
+        throw new VaultError('Le profil local a changé. Rechargez la page pour vérifier le coffre sélectionné.')
+      if(ticket!==generation) throw new Error()
+    }
     if(previous && previous.session!==session) lockSession(previous.session)
     const label=session.label+' · '+new URL(config.url).hostname+(session.coordinates.reference?' · '+session.id.slice(0,8):'')
     accounts.set(session.connectionId,{session,label})
     pending = undefined
     wipe()
     activate(session,preview?.target)
+    if(!options.local) void monitorJournal(session).catch(()=>anchorWarning(session))
     if(onDiagnostics) console.info('GUUU · ouverture avec rendu DOM (ms)',Math.round(performance.now()-start))
     if(notice) progress(notice)
     return session
@@ -450,6 +464,18 @@ $('login').onsubmit = event=>{
   void signIn(config,$('password').value,{create,expected,...(create?{version}:{}),repairDescriptor,recover:$('mode').value==='recover'},true).catch(()=>{})
 }
 const localSessions=new WeakMap()
+const rememberEnabled=()=>globalThis.guuuRemember!==false &&
+  document.querySelector('meta[name="guuu-remember"]')?.content==='enabled'
+const autoEnabled=()=>globalThis.guuuAutoUnlock!==false &&
+  document.querySelector('meta[name="guuu-auto-unlock"]')?.content==='enabled'
+function anchorWarning(session){
+  if(current===session && !session.locked) error('Coffre ouvert. Le repère local du journal n’a pas pu être actualisé.')
+}
+async function monitorJournal(session){
+  const profile=localSessions.get(session)
+  if(!profile || !rememberEnabled()) return
+  return watchProfile(profile,session,()=>anchorWarning(session))
+}
 let catalog=[], changing, legacy, recoveryTarget, automaticAvailable=false, linkReceived=false
 const controls=['direct','quick']
 for(const kind of controls){
@@ -458,12 +484,15 @@ for(const kind of controls){
     '<label><input type="checkbox" autocomplete="off" disabled id="auto-'+kind+'">Sauvegarder le mot de passe</label><small></small><small></small>'
   const remember=$('remember-'+kind), auto=$('auto-'+kind)
   function sync(){
-    auto.disabled=!remember.checked || !automaticAvailable
+    remember.disabled=!rememberEnabled()
+    if(remember.disabled) remember.checked=false
+    auto.disabled=!remember.checked || !autoEnabled() || !automaticAvailable
     if(auto.disabled) auto.checked=false
-    area.querySelector('small').textContent=auto.checked
+    area.querySelector('small').textContent=remember.disabled?'':auto.checked
       ? 'Ouvrir automatiquement ce coffre au lancement de GUUU. Toute personne ayant accès à votre session déverrouillée pourra ouvrir vos fichiers. Réservez cette option à votre ordinateur personnel sécurisé.'
       : 'Seul votre mot de passe sera demandé à la prochaine ouverture. À utiliser sur un appareil personnel.'
-    area.lastElementChild.textContent=keyring
+    area.lastElementChild.textContent=remember.disabled?'Enregistrement de nouveaux identifiants désactivé.':
+      !autoEnabled()?'Ouverture automatique désactivée.':keyring
       ? automaticAvailable?'':'Ouverture automatique indisponible. Vérifiez le trousseau Linux.'
       : 'Mot de passe non enregistré sur cet appareil. En navigation privée, après effacement ou changement de site, ressaisissez vos accès.'
   }
@@ -473,6 +502,7 @@ for(const kind of controls){
 }
 if(keyring){
   $('legacy-tools').hidden=false
+  $('legacy-load').disabled=!rememberEnabled()
   keyring('available').then(ok=>{
     automaticAvailable=ok===true
     for(const kind of controls) $('remember-'+kind).onchange()
@@ -496,7 +526,7 @@ async function refreshLocal(start=false){
     if(!rows.length){localView(false);return}
     if(start && (linkReceived || location.hash || document.activeElement?.closest('#access') || $('access').getAttribute('aria-busy')==='true')) return
     localView(true)
-    if(start && keyring && rows[0].auto && !rows[0].suspended) await unlockLocal('auto')
+    if(start && autoEnabled() && keyring && rows[0].auto && !rows[0].suspended) await unlockLocal('auto')
   }catch{
     error('Profils locaux indisponibles. Vérifiez le stockage de cet appareil ou connectez-vous manuellement.')
   }
@@ -522,26 +552,32 @@ async function invalidateRecovered(profile,session){
   // Never send the recovery phrase to it, or remove an unrelated secret.
   let verified=false
   try{
+    if(!autoEnabled() || profile.suspended) throw new Error()
     const secret=await keyring('loadPassword',passwordRef(profile))
     const local=await unlockProfile(profile.id,secret,profile.generation)
-    verified=local.fingerprint===await session.localFingerprint()
+    const reference=local.reference ?? identityV1(await legacyId(local)).prefix
+    verified=reference===session.reference && local.url===session.coordinates.url &&
+      local.fingerprint===await session.localFingerprint()
   }catch{ /* Ambiguous ownership: suspend and retain the entry for explicit removal. */ }
   try{
     await keyring('suspendPassword',passwordRef(profile))
     if(!(await listProfiles()).some(p=>p.id===profile.id && p.generation===profile.generation)) throw new Error()
-    await setAuto(profile.id,false,true)
+    await setAuto(profile.id,false,true,profile.generation)
     if(!verified) return 'Ouverture automatique suspendue. Correspondance non confirmée, vérifiez l’ancien secret dans le trousseau.'
     await keyring('deletePassword',passwordRef(profile))
+    await setAuto(profile.id,false,false,profile.generation)
     return 'Ancien mot de passe supprimé. Pour le sauvegarder de nouveau, reconnectez-vous avec les deux cases cochées.'
   }catch{return 'Suppression non confirmée. Vérifiez le secret du profil dans le trousseau avant de relancer GUUU.'}
 }
 function passwordRef({id,generation}){return {id,generation}}
 async function disableAuto(profile){
   await keyring('suspendPassword',passwordRef(profile))
-  await setAuto(profile.id,false,true)
+  await setAuto(profile.id,false,true,profile.generation)
   profile.auto=false
   profile.suspended=true
   await keyring('deletePassword',passwordRef(profile))
+  await setAuto(profile.id,false,false,profile.generation)
+  profile.suspended=false
 }
 $('forget-local').onclick=async()=>{
   const profile=selected()
@@ -549,15 +585,16 @@ $('forget-local').onclick=async()=>{
   working(true)
   try{
     if(keyring && (profile.auto || profile.suspended)) await disableAuto(profile)
-    await forgetProfile(profile.id)
+    await forgetProfile(profile.id,profile.generation)
     error()
   }catch{error('Oubli incomplet. Un secret peut subsister. Vérifiez votre trousseau et réessayez.')}
   finally{working(false)}
   await refreshLocal()
 }
 async function unlockLocal(action){
-  const profile=selected(), ticket=generation
-  if(!profile || busy) return
+  const row=selected(), ticket=generation
+  if(!row || busy || (action==='auto' && !autoEnabled())) return
+  const profile={...row}
   if((action==='edit' || action==='move') && !$('local-password').reportValidity()) return
   let password=$('local-password').value
   $('local-password').value=''
@@ -567,13 +604,13 @@ async function unlockLocal(action){
   let config
   try{
     if(action==='auto') password=await keyring('loadPassword',passwordRef(profile))
-    config=await unlockProfile(profile.id,password,profile.generation)
+    config=await unlockProfile(profile.id,password,profile.generation,profile)
     if(ticket!==generation) return
     if(action==='edit' || action==='move'){
       config.reference??=identityV1(await legacyId(config)).prefix
       if(ticket!==generation) return
       manual()
-      changing={...profile,fingerprint:config.fingerprint,url:config.url,region:config.region,reference:config.reference,move:action==='move'}
+      changing={...profile,journalAnchor:config.journalAnchor,fingerprint:config.fingerprint,url:config.url,region:config.region,reference:config.reference,move:action==='move'}
       if(config.reference){
         $('vault-reference').value=config.reference
         $('vault-reference').dispatchEvent(new Event('input'))
@@ -878,10 +915,12 @@ function lock(all=false,keepDraft=false){
 window.addEventListener('pagehide',()=>lock(true,true))
 async function explicitLock(all){
   const profile=localSessions.get(current)
-  let failed=false
+  let failed=false, stale=false
+  const sessions=all?[...accounts.values()].map(account=>account.session):[current]
+  $('drive').hidden=true
+  working(true)
+  const flush=Promise.allSettled(sessions.filter(s=>s && localSessions.has(s)).map(s=>flushProfile(s)))
   if(keyring){
-    $('drive').hidden=true
-    working(true)
     const blocked=new Set()
     async function suspend(row){
       if(!row?.auto || blocked.has(row.generation)) return
@@ -898,14 +937,16 @@ async function explicitLock(all){
       for(const row of rows){
         if(row.auto && (all || row.id===profile?.id || row===rows[0])){
           try{await suspend(row)}catch{failed=true}
-          try{await setAuto(row.id,true,true)}
+          try{await setAuto(row.id,true,true,row.generation)}
           catch{failed=true}
         }
       }
     }catch{failed=true}
   }
+  stale=(await flush).some(result=>result.status==='rejected')
   lock(all)
   if(!current) await refreshLocal()
+  if(stale) error('Verrouillé. Le dernier repère du journal n’a pas pu être enregistré.')
   if(failed) error('Suspension non confirmée. Vérifiez le secret dans le trousseau avant de relancer GUUU.')
 }
 $('lock-all').onclick=()=>explicitLock(true)
@@ -2941,7 +2982,7 @@ function resetReview(){
   $('migration-review').hidden=true
   $('migration-password').value=''
   $('migration-confirm').checked=$('migration-save').checked=$('migration-recover').checked=false
-  $('migration-save').disabled=false
+  $('migration-save').disabled=!rememberEnabled()
 }
 function clearOwnerTools(){
   migrationTask?.abort()
@@ -2959,7 +3000,7 @@ function clearOwnerTools(){
 $('migration-fields').oninput=()=>{resetReview();$('migration-status').textContent=''}
 $('migration-recover').onchange=()=>{
   $('migration-save').checked=false
-  $('migration-save').disabled=$('migration-recover').checked
+  $('migration-save').disabled=!rememberEnabled() || $('migration-recover').checked
 }
 function cancelMigration(){
   migrationTask?.abort()
@@ -3006,7 +3047,7 @@ async function migrationAction(copy){
   $('migration-cancel').hidden=false
   const report=message=>{if(ticket===generation) status.textContent=message}
   const plan=migrationPlan, password=$('migration-password').value
-  const recover=$('migration-recover').checked, save=!recover && $('migration-save').checked
+  const recover=$('migration-recover').checked, save=rememberEnabled() && !recover && $('migration-save').checked
   resetReview()
   let destination
   try{
@@ -3025,7 +3066,7 @@ async function migrationAction(copy){
     destination=await migrate(source,route,password,{plan,recover,signal,conditionalVerified:true,onProgress:report})
     signal.throwIfAborted()
     if(accounts.has(destination.connectionId)) throw new MigrationError('La destination est déjà ouverte. Verrouillez-la avant de recommencer.')
-    const prepared=save?await prepareProfile(route,password,{reference:destination.reference,fingerprint:await destination.localFingerprint(),signal}):undefined
+    const prepared=save?await prepareProfile(route,password,{reference:destination.reference,journalAnchor:await destination.journalAnchor(),fingerprint:await destination.localFingerprint(),signal}):undefined
     signal.throwIfAborted()
     verifiedCopy={destination,source,prepared}
     destination=undefined
@@ -3057,7 +3098,7 @@ $('migration-switch').onclick=async()=>{
     const previous=localSessions.get(source)
     if(previous?.auto){
       await keyring('suspendPassword',passwordRef(previous))
-      await setAuto(previous.id,true,true)
+      await setAuto(previous.id,true,true,previous.generation)
     }
     if(ticket!==generation) throw new Error()
     if(prepared) localSessions.set(destination,await saveProfile(prepared,{signal:source.signal}))
@@ -3066,6 +3107,7 @@ $('migration-switch').onclick=async()=>{
     lockSession(source)
     accounts.set(destination.connectionId,{session:destination,label:destination.label+' · '+new URL(destination.coordinates.url).hostname+' · '+destination.id.slice(0,8)})
     activate(destination)
+    void monitorJournal(destination).catch(()=>anchorWarning(destination))
     progress('Destination ouverte. Source conservée.'+(prepared?' Profil de destination enregistré.':' Conservez votre préfixe et les accès de destination.'))
   }catch{
     destination.lock()
