@@ -284,6 +284,7 @@ export class S3 {
     this.#signal = signal
   }
 
+  get origin(){ return this.#config.url }
   get nativeJournal(){ return this.#prefix.startsWith('guuu-portable-v1/') && nativeAvailable(this.#config.url) }
 
   async #request(path, query, bytes, max, journal=false) {
@@ -393,14 +394,14 @@ export class S3 {
     return this.#request('/' + this.#prefix + relative(key), {}, undefined, maxBytes,opening===true && maxBytes===16384)
   }
 
-  async list(subprefix = '', visit, onPage) {
+  async list(subprefix = '', visit, onPage, migration=false) {
     const prefix = this.#prefix + relative(subprefix, true)
     const query = {'list-type':'2', prefix, 'max-keys':'1000'}
     const result = new Set()
-    const limit = subprefix.startsWith('data/') ? 524288 : 100000
+    const limit = migration && subprefix==='' ? 600000 : subprefix.startsWith('data/') ? 524288 : 100000
     const seen = new Set()
     let count=0
-    for (let i=0; i<1000; i++) {
+    for (let i=0; i<(migration?6000:1000); i++) {
       const {keys, sizes, etags, token} = page(await this.#request('/', query, undefined, 2 * 1024 ** 2), prefix)
       for (const [index,key] of keys.entries()) {
         check(key.startsWith(prefix))
