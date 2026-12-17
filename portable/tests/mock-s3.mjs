@@ -4,7 +4,8 @@ export const objects = new Map()
 export const unexpected = []
 
 // Only the subset of S3 used by the direct connection. No credentials or external I/O.
-export async function storage(route) {
+export function storage(route) { return bucket(route,origin,objects) }
+export async function bucket(route,origin,objects) {
   const request = route.request()
   const url = new URL(request.url())
   if (request.url().startsWith(base) && request.method() === 'GET') return route.continue()

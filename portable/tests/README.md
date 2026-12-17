@@ -1,5 +1,7 @@
 # Vérification du client portable
 
+Avec le serveur local sur 127.0.0.1:1420, exécuter `node portable/tests/discovery.mjs` (pagination, validation, refus LIST), puis `node portable/tests/moved-browser.mjs` (copie v1 intacte, autre origine, région et accès, choix explicite, profil, téléchargement et récupération). Le second scénario refuse toute écriture et toute requête vers la source après la copie. `node --test portable/tests/moved-invitation.mjs` couvre les invitations déplacées sans serveur. Les trois parcours utilisent des données fictives.
+
 Avec le serveur local ci-dessous, lancer `node portable/tests/local-browser.mjs` depuis la racine pour vérifier la création, le redémarrage réel de Chromium (profil temporaire), le refus local sans requête S3, la reprise, le verrouillage et l’oubli. `mock-s3.mjs` isole les accès réseau de ce scénario et de `s3-drive.mjs`. Exécuter également `node --test portable/tests/local-profiles.mjs` pour le format local et les contrôles cryptographiques.
 
 `node portable/tests/keyring-browser.mjs` injecte le véritable script `desktop/src/keyring.js` dans Chromium à chaque ouverture et simule le gestionnaire WebKit en mémoire. Le test vérifie l’URL exacte, les deux consentements, la confirmation du secours, la suspension, le retrait du mot de passe seul puis l’oubli. Il ne valide ni WebKitGTK ni le trousseau système.
