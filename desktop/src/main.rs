@@ -12,6 +12,7 @@ mod web;
 mod web_session;
 use web_session::{web_close, web_command, web_expired, web_media, web_open};
 mod export;
+mod journal;
 mod keyring;
 mod launch;
 mod metadata;
