@@ -202,15 +202,24 @@ function acknowledge(key,reference,beforeCreate=false) {
   $('ack').checked = false
   $('continue').disabled = true
   $('ack').onchange = ()=>{ $('continue').disabled = !$('ack').checked }
-  $('recovery').oncancel = event=>event.preventDefault()
+  const cancel=$('cancel-create-v2'), dialog=$('recovery')
+  cancel.hidden=!beforeCreate
   return new Promise(resolve=>{
-    $('continue').onclick = ()=>{
-      if(!$('ack').checked) return
+    const finish=accepted=>{
       $('recovery-key').value=$('recovery-reference').value=''
-      $('recovery').close()
-      resolve(true)
+      $('ack').checked=false
+      $('continue').disabled=true
+      cancel.onclick=dialog.oncancel=$('continue').onclick=null
+      dialog.close()
+      resolve(accepted)
     }
-    $('recovery').showModal()
+    dialog.oncancel=event=>{
+      event.preventDefault()
+      if(beforeCreate) finish(false)
+    }
+    if(beforeCreate) cancel.onclick=()=>finish(false)
+    $('continue').onclick=()=>{if($('ack').checked) finish(true)}
+    dialog.showModal()
   })
 }
 export function setLoginHook(fn) { hook = fn }
@@ -243,7 +252,11 @@ async function signIn(config,password,options,interactive) {
     options.onRecovery=async(key,reference)=>{
       if(ticket!==generation || plannedReference!==reference) throw new Error()
       const accepted=await acknowledge(key,reference,true)
-      return accepted && ticket===generation
+      if(!accepted){
+        plannedReference=undefined
+        throw new VaultError('Création annulée. Aucun coffre n’a été créé.')
+      }
+      return ticket===generation
     }
   }
   const preview=interactive && !options.local && !edit && !options.create && !options.recover ? folderPreview(options.signal) : null
@@ -1691,7 +1704,7 @@ function resetSharing(){
   $('share-form').reset()
   $('share-result').textContent=''
   $('share-output').hidden=$('share-inbox-details').hidden=true
-  $('share-inbox-password').value=$('share-inbox').value=''
+  $('share-inbox-password').value=$('share-inbox').value=$('share-inbox-reference').value=''
   $('share-policy').onclick=$('share-invitation').onclick=null
 }
 $('share-form').onsubmit=event=>{
@@ -1718,6 +1731,7 @@ $('share-form').onsubmit=event=>{
       offerAccess('invitation-link',invitation,role==='depositor'?inboxSession.coordinates:session.coordinates,role)
       if(inboxSession){
         $('share-inbox').value=inboxSession.label
+        $('share-inbox-reference').value=inboxSession.reference
         $('share-inbox-password').value=inboxPassword
         $('share-inbox-details').hidden=false
         if(accounts.has(inboxSession.connectionId)) inboxSession.lock()
