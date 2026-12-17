@@ -1,6 +1,6 @@
 # Interface de bureau
 
-App.vue ouvre les coffres portables depuis le bureau et affiche le lien de migration uniquement pendant une session web locale. Le client autonome est construit séparément dans [portable](../portable/README.md).
+À l’ouverture du bureau, App.vue propose « Se connecter à S3 » dans le navigateur système, conserve « Déverrouiller » pour le coffre local et affiche le lien de migration uniquement pendant une session web locale. Le client autonome est construit séparément dans [portable](../portable/README.md).
 
 Depuis ce dossier, utiliser Node.js 22.12+ et npm. Exécuter `npm ci`, puis `npm run build` pour contrôler TypeScript et produire les ressources locales de Tauri. Les dossiers `node_modules/` généré par npm et `dist/` généré par Vite sont exclus de Git. La police Manrope et les icônes sont intégrées à la compilation.
 
