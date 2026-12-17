@@ -72,7 +72,13 @@ sudo apt install ./guuu_0.1.0-7_amd64.deb
 <a id="connexion"></a>
 ## Créer ou rouvrir mon coffre
 
-**Version en développement sur Fedora et Debian.** Dans la fenêtre intégrée, cochez la mémorisation uniquement sur votre ordinateur personnel. Le trousseau Linux conserve les clés S3 et le mot de passe GUUU du dernier compte enregistré. Après fermeture, cliquez sur **Reprendre le dernier compte** et vérifiez le bucket. **Verrouiller** demande la suppression du compte mémorisé pendant la session. **Oublier la connexion** permet aussi de le retirer depuis le formulaire. Voir les [prérequis du trousseau](desktop/README.md).
+**Version en développement · appareil personnel uniquement**
+
+- Pour une connexion ponctuelle, laissez les deux cases décochées.
+- Avec **Sauvegarder les identifiants sur cet appareil**, GUUU protège les paramètres S3 avec votre mot de passe. À la prochaine ouverture, sélectionnez le coffre si nécessaire, saisissez son mot de passe puis choisissez **Déverrouiller**. Le stockage doit rester accessible.
+- Sur le bureau Linux avec un [trousseau disponible](desktop/README.md), **Sauvegarder le mot de passe** autorise aussi l’ouverture automatique. Toute personne ayant accès à votre session déverrouillée peut alors lire vos fichiers. Fermer la fenêtre conserve ce choix. Utilisez **Verrouiller** pour imposer une saisie manuelle avant une nouvelle reprise.
+
+**Oublier cet appareil** retire le profil choisi localement. Gardez vos coordonnées et vos accès S3 séparément. Effacer les données du site, changer de navigateur ou quitter une session privée peut imposer de tout ressaisir. La protection locale ne protège pas contre un script malveillant actif pendant la connexion. Un ancien indice d’adresse ne contient pas les clés nécessaires à la reprise.
 
 Dans la RC12, **Connexion S3** apparaît dès l’ouverture. Sur chaque appareil, utilisez les mêmes coordonnées et le même identifiant GUUU. Les clés S3 donnent accès au stockage. Votre mot de passe GUUU déchiffre le coffre sur cet appareil. Seuls les fichiers importés dans cet espace GUUU apparaissent dans **Mon Drive**.
 
