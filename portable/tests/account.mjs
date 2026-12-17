@@ -68,3 +68,38 @@ test('Politique limitée au compte et création conditionnelle', async () => {
   for (const bad of ['test/*', '127.0.0.1', 'a..b']) assert.throws(() => accountPolicy(bad, id))
   for (const bad of ['*', id.slice(1), id.toUpperCase()]) assert.throws(() => accountPolicy(bucket, bad))
 })
+
+test('Deux copies du kit en concurrence ne créent qu’un compte sans réactivation',async t=>{
+  const {S3}=await import('../s3.js')
+  const {open}=await import('../engine.js')
+  const {useKit}=await import('../account-kit.js')
+  const files=new Map()
+  let attempts=0
+  t.mock.method(S3.prototype,'list',async prefix=>[...files.keys()].filter(k=>k.startsWith(prefix)))
+  t.mock.method(S3.prototype,'get',async path=>files.get(path)?.slice())
+  t.mock.method(S3.prototype,'put',async(path,data)=>{
+    if(path==='account.key') attempts++
+    if(files.has(path)) throw Object.assign(new Error(),{code:'exists'})
+    files.set(path,data.slice())
+  })
+  const blob=await encodeKit(config,phrase)
+  const copy=new Blob([blob])
+  await assert.rejects(useKit(copy,phrase,config.url,'autre',random(),true),/non confirmé/)
+  const configs=await Promise.all([blob,copy].map(file=>decodeKit(file,phrase,config.url)))
+  const passwords=[random(),random()]
+  const activate=i=>open(configs[i],passwords[i],{kit:true,create:true})
+  const results=await Promise.allSettled([activate(0),activate(1)])
+  assert.equal(attempts,2)
+  const winner=results.findIndex(r=>r.status==='fulfilled')
+  assert.ok(winner>=0 && results[1-winner].status==='rejected')
+  results[winner].value.lock()
+  const saved=files.get('account.key').slice()
+  await assert.rejects(activate(1-winner),/existe déjà/)
+  assert.ok(saved.every((v,i)=>files.get('account.key')[i]===v))
+  const reopened=await open(configs[1-winner],passwords[winner],{kit:true})
+  reopened.lock()
+  files.delete('account.key')
+  files.set('journal/'+random(),new Uint8Array())
+  await assert.rejects(activate(winner),/Journal déjà présent/)
+  assert.equal(attempts,2)
+})

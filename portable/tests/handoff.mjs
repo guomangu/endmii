@@ -99,7 +99,7 @@ test('ECDH : mauvais fragment, second destinataire, double consentement et rejeu
   const [delivered]=await Promise.all([receiver.accept(true),sender.deliver(true)])
   assert.ok(Object.keys(delivered).sort().join()===Object.keys(config).sort().join())
   for(const key of Object.keys(config)) assert.ok(delivered[key]===config[key])
-  for(const value of [password,config.accessKey,config.secretKey,receiver.code,fragment.split('.').at(-1)])
+  for(const value of [password,config.accessKey,config.secretKey,receiver.code,fragment.split('.')[2]])
     assert.ok(!events.join('').includes(value))
   await assert.rejects(sender.deliver(true),LinkError)
   await assert.rejects(receiver.accept(true),LinkError)

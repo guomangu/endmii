@@ -80,12 +80,41 @@ try{
   const owner=await profile(false)
   phase='création'
   await owner.goto(base)
+  phase='adresse publique'
+  const custom='https://links.example.org'
+  await owner.click('#link-origin-access')
+  await owner.fill('#link-origin',custom+'/s/')
+  await owner.click('#link-origin-save')
+  await owner.locator('#link-origin-status').filter({hasText:/invalide/}).waitFor()
+  await owner.fill('#link-origin',custom.toUpperCase()+'/')
+  owner.once('dialog',dialog=>dialog.dismiss())
+  await owner.click('#link-origin-save')
+  await owner.locator('#link-origin-status').filter({hasText:/annulée/}).waitFor()
+  owner.once('dialog',dialog=>dialog.message().includes(custom)?dialog.accept():dialog.dismiss())
+  await owner.click('#link-origin-save')
+  await owner.locator('#link-origin-status').filter({hasText:/enregistrée/}).waitFor()
+  await owner.reload()
+  await owner.click('#link-origin-access')
+  assert.equal(await owner.inputValue('#link-origin'),custom)
+  await owner.click('#link-origin-close')
+  phase='création'
   await owner.selectOption('#mode','create')
   for(const [id,value] of Object.entries({url:bucket,region:'eu-west-4',username:'demo',
     accessKey:'example',secretKey:'example',password:'compte fictif local'})) await owner.fill('#'+id,value)
   await owner.click('#connect')
   await owner.check('#ack')
   await owner.click('#continue')
+  phase='retour au domaine initial'
+  await owner.click('#account-tools > summary')
+  await owner.click('#settings > summary')
+  await owner.click('#link-origin-drive')
+  assert.equal(await owner.inputValue('#link-origin'),custom)
+  owner.once('dialog',dialog=>dialog.accept())
+  await owner.click('#link-origin-reset')
+  assert.equal(await owner.inputValue('#link-origin'),site)
+  await owner.click('#link-origin-close')
+  await owner.click('#settings > summary')
+  await owner.click('#account-tools > summary')
   phase='import'
   await owner.click('#import-toggle')
   const chooser=owner.waitForEvent('filechooser')
