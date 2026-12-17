@@ -1,0 +1,127 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {createAccessLink,openAccessLink,LinkError} from '../links.js'
+import {sendPairing,receivePairing} from '../pairing.js'
+import {createKeys,invitationEnvelope,randomId,sha256} from '../crypto.js'
+import {encodeKit} from '../account-codec.js'
+import {encodeInvitation} from '../invitation.js'
+import {accountId} from '../engine.js'
+
+const api='https://guuu.fr/portable/links'
+const coords={url:'https://demo.s3.eu-west-4.idrivee2.com',region:'eu-west-4',username:'demo'}
+const config={...coords,accessKey:randomId(),secretKey:randomId()}
+const phrase=randomId(),password=randomId()
+const hash=link=>new URL(link.url).hash
+
+test('Kit et invitation scellés : confirmation préalable, retrait unique et rôle limité',async t=>{
+  const scope='guuu-portable-v1/'+await accountId(coords)+'/'
+  const {envelope}=await createKeys(password,scope)
+  const kit=await encodeKit(config,phrase)
+  const invitation=await encodeInvitation({
+    role:'reader',url:coords.url,region:coords.region,inbox:null,
+    space:{username:coords.username,envelope:await invitationEnvelope(envelope,password,scope,phrase),
+      fingerprint:await sha256(envelope)}
+  },phrase)
+  let box,keys,reads=0,unexpected=0
+  t.mock.method(globalThis,'fetch',async(url,{body})=>{
+    const data=JSON.parse(body)
+    if(url===api && data.once===true && data.ttl===3600){
+      keys={id:randomId(),readKey:randomId(),token:randomId()}
+      box=data.box
+      return Response.json(keys)
+    }
+    if(url===api+'/read' && data.confirm===true && data.id===keys.id && data.readKey===keys.readKey){
+      if(!box) return new Response('',{status:404})
+      const response=Response.json({box})
+      box=null
+      reads++
+      return response
+    }
+    unexpected++
+    return new Response('',{status:403})
+  })
+  for(const [blob,kind,role] of [[kit,'kit','kit'],[invitation,'invitation','reader']]){
+    const options={...coords,kind,role,ttl:3600}
+    await assert.rejects(createAccessLink(blob,{...options,role:'owner'}),LinkError)
+    await assert.rejects(createAccessLink(blob,{...options,kind:kind==='kit'?'invitation':'kit'}),LinkError)
+    const link=await createAccessLink(blob,options)
+    const fragment=hash(link)
+    const before=reads
+    await assert.rejects(openAccessLink(fragment),LinkError)
+    assert.equal(reads,before)
+    const result=await openAccessLink(fragment,{confirm:true})
+    assert.equal(result.kind,kind)
+    assert.equal(result.role,role)
+    assert.ok(result.url===coords.url && result.username===coords.username)
+    assert.ok(Buffer.from(await result.blob.arrayBuffer()).equals(Buffer.from(await blob.arrayBuffer())))
+    await assert.rejects(openAccessLink(fragment,{confirm:true}),LinkError)
+  }
+  assert.equal(reads,2)
+  assert.equal(unexpected,0)
+})
+
+function relay(t){
+  const events=[],state={},auth={id:randomId(),sender:randomId(),receiver:randomId()}
+  t.mock.method(globalThis,'fetch',async(url,{body})=>{
+    events.push(body)
+    const {id,key,offer,box}=JSON.parse(body)
+    if(url===api+'/pair'){
+      state.offer=offer
+      return Response.json(auth)
+    }
+    if(id===auth.id && [auth.receiver,auth.sender].includes(key) && !state.closed){
+      const sender=key===auth.sender
+      if(url===api+'/pair/poll') return Response.json(sender?
+        {answer:state.answer,accept:state.accept}:{offer:state.offer,box:state.box})
+      if(url===api+'/pair/answer' && !sender && !state.answer) state.answer=box
+      else if(url===api+'/pair/accept' && !sender && !state.accept) state.accept=box
+      else if(url===api+'/pair/deliver' && sender && state.accept) state.box=box
+      else if(url===api+'/pair/cancel') state.closed=true
+      else return new Response('',{status:409})
+      return Response.json({ok:true})
+    }
+    return new Response('',{status:403})
+  })
+  return {state,events}
+}
+
+test('ECDH : mauvais fragment, second destinataire, double consentement et rejeu',async t=>{
+  const {state,events}=relay(t)
+  const sender=await sendPairing({...config,password,recovery:randomId()})
+  const fragment=hash(sender)
+  await assert.rejects(receivePairing(fragment.slice(0,-64)+randomId()),LinkError)
+  const receiver=await receivePairing(fragment)
+  await assert.rejects(receivePairing(fragment),LinkError)
+  assert.ok(receiver.code===await sender.waitCode() && /^\d{4} \d{4} \d{4}$/.test(receiver.code))
+  await assert.rejects(sender.deliver(false),LinkError)
+  await assert.rejects(receiver.accept(false),LinkError)
+  assert.ok(!state.box && !state.accept)
+  const [delivered]=await Promise.all([receiver.accept(true),sender.deliver(true)])
+  assert.ok(Object.keys(delivered).sort().join()===Object.keys(config).sort().join())
+  for(const key of Object.keys(config)) assert.ok(delivered[key]===config[key])
+  for(const value of [password,config.accessKey,config.secretKey,receiver.code,fragment.split('.').at(-1)])
+    assert.ok(!events.join('').includes(value))
+  await assert.rejects(sender.deliver(true),LinkError)
+  await assert.rejects(receiver.accept(true),LinkError)
+})
+
+test('Un faux accord du relais ne déclenche pas la remise des clés',async t=>{
+  const {state}=relay(t)
+  const sender=await sendPairing(config)
+  const receiver=await receivePairing(hash(sender))
+  await sender.waitCode()
+  state.accept=state.answer
+  await assert.rejects(sender.deliver(true),LinkError)
+  assert.ok(!state.box)
+  await receiver.cancel()
+})
+
+test('Appairage expiré après deux minutes',async t=>{
+  const {state}=relay(t)
+  const sender=await sendPairing(config)
+  t.mock.method(Date,'now',()=>sender.expires)
+  await assert.rejects(receivePairing(hash(sender)),/expiré/)
+  await assert.rejects(sender.waitCode(),/expiré/)
+  assert.ok(!state.answer && !state.box)
+  await sender.cancel()
+})
