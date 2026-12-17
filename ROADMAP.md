@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-17T14:25:37+01:00_
+_Dernière mise à jour : 2026-12-17T14:31:04+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -10,9 +10,7 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - APK signée et vérifiée remise à l’utilisateur pour essai manuel. Reprendre au retour du test sur téléphone.
 - [-] **23 · Qualification Windows native** (`BLOCKED` — 2026-12-16T21:47:34+01:00)
   - Après retour du téléphone Android, reprendre avec Windows x64 et Edge. Poste actuel Linux uniquement.
-- [ ] **61 · Ouverture native et gestion des liens** (`PENDING` — 2026-12-17T14:09:06+01:00)
-  - Liens universels Android et bureau, QR et centre de gestion.
+- [ ] **61 · Ouverture native et gestion des liens** (`IN_PROGRESS` — 2026-12-17T14:31:04+01:00)
+  - Association Android stable, protocoles bureau sans transmission de secrets en clair, centre de gestion des liens.
 - [ ] **62 · Qualification, installation web et publication RC9** (`PENDING` — 2026-12-17T14:09:06+01:00)
   - Tests de distribution, déploiement guuu.fr et préversion GitHub.
-- [ ] **63 · Domaine de partage configurable et compte unique** (`IN_PROGRESS` — 2026-12-17T14:25:37+01:00)
-  - Adresse publique du service configurable, non-transmission entre domaines, un compte associé au kit et unique activation.
