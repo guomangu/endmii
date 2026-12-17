@@ -24,7 +24,7 @@ node --check desktop/src/keyring.js
 node --test desktop/src/keyring.test.mjs
 node --test tests/background.mjs
 node --test portable/tests/{pure,retry,archive,trust,vault,iam,invitation,account,transfers,sort,pgs,signing,opening,selection,preload,mp4,links,handoff}.mjs
-node --test --test-concurrency=2 portable/tests/{local-profiles,moved-invitation,descriptor-v2,owner-kit,migration-engine,journal-anchor,journal-index,native-journal,navigation,screen-wake}.mjs
+node --test --test-concurrency=2 portable/tests/{guest-selection,local-profiles,moved-invitation,descriptor-v2,owner-kit,migration-engine,journal-anchor,journal-index,native-journal,navigation,screen-wake}.mjs
 (
     root=$(mktemp -d)
     ln -s "$PWD/portable" "$root/portable"

@@ -1,4 +1,5 @@
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
+import {execFileSync} from 'node:child_process'
 import {readFile} from 'node:fs/promises'
 import {randomId} from '../crypto.js'
 import assert from 'node:assert/strict'
@@ -227,6 +228,11 @@ try{
   await owner.reload()
   await connect(owner)
   await upload('nouveau.txt')
+  if(!await owner.isVisible('#mkdir')) await owner.click('#import-toggle')
+  await owner.click('#mkdir')
+  await owner.fill('#folder-name','Vide')
+  await owner.click('#new-folder .primary')
+  await owner.locator('.entry .open').filter({hasText:'Vide'}).waitFor()
   await owner.click('#account-tools > summary')
   await owner.click('#manage-links')
   await owner.locator('#link-url').waitFor()
@@ -262,9 +268,22 @@ try{
   await guest.goto(base+new URL(link).hash)
   await guest.fill('#guest-phrase',phrase)
   await guest.click('#guest-open')
-  await guest.locator('#guest-files li').filter({hasText:'nouveau.txt'}).waitFor()
-  assert.equal(await guest.locator('#guest-files li').count(),2)
+  const folder=name=>guest.locator('#guest-files button.guest-folder').filter({hasText:name})
+  const rows=guest.locator('#guest-files li')
+  await folder('Archives').click()
+  await rows.filter({hasText:'nouveau.txt'}).waitFor()
+  assert.equal(await rows.count(),3)
+  phase='dossier vide mobile'
+  await folder('Vide').click()
+  assert.match(await guest.innerText('#guest-count'),/dossier est vide/)
+  assert.ok(await guest.isDisabled('#guest-all'))
+  assert.ok(await guest.isHidden('#guest-play'))
+  assert.equal(await guest.locator('#guest-crumbs button').count(),3)
+  await guest.click('#guest-up')
+  assert.equal(await rows.count(),3)
+  assert.ok(await guest.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   await guest.click('#guest-close')
+  assert.equal(await rows.count(),0)
   phase='renouvellement'
   await owner.click('#link-renew')
   await owner.check('#link-replace')
@@ -275,13 +294,65 @@ try{
   const renewed=await owner.inputValue('#link-url')
   assert.ok(renewed!==link && !oldKeys)
   await guest.goto('about:blank')
+  await guest.setViewportSize({width:390,height:844})
+  await guest.clock.install()
   await guest.goto(base+new URL(renewed).hash)
   await guest.fill('#guest-phrase',phrase)
   await guest.click('#guest-open')
-  await guest.locator('#guest-files li').filter({hasText:'nouveau.txt'}).waitFor()
-  assert.equal(await guest.locator('#guest-files li').count(),2)
+  phase='navigation et recherche'
+  await folder('Archives').click()
+  await rows.filter({hasText:'nouveau.txt'}).waitFor()
+  assert.equal(await rows.count(),3)
+  await guest.selectOption('#guest-filter','Documents')
+  assert.equal(await rows.count(),2)
+  await guest.click('#guest-all')
+  assert.equal(await guest.locator('#guest-files input:checked').count(),2)
+  await guest.selectOption('#guest-sort','name-desc')
+  assert.match(await rows.first().innerText(),/sélection.txt/)
+  assert.equal(await guest.locator('#guest-files input:checked').count(),2)
+  await guest.fill('#guest-search','selection')
+  assert.equal(await rows.count(),1)
+  assert.ok(await guest.isHidden('#guest-zip') || await guest.isDisabled('#guest-zip'))
+  await guest.locator('#guest-files input').check()
+  assert.equal(await guest.innerText('#guest-play'),'Lire la sélection')
+  await guest.click('#guest-play')
+  await guest.locator('dialog.guuu-viewer pre').waitFor()
+  assert.equal(await guest.textContent('dialog.guuu-viewer pre'),content)
+  await guest.click('#viewer-close')
+  await guest.click('#guest-clear')
+  assert.ok(await guest.isHidden('#guest-zip') || await guest.isDisabled('#guest-zip'))
+  assert.ok(await guest.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  phase='rubriques et archive bureau'
+  await guest.setViewportSize({width:1440,height:900})
+  const section=name=>guest.locator('#guest-sections button').filter({hasText:name})
+  await section('Vidéos').click()
+  assert.equal(await rows.count(),0)
+  await section('Documents').click()
+  assert.equal(await rows.count(),2)
+  await section('Dossiers').click()
+  await guest.click('#guest-all')
+  assert.match(await guest.innerText('#guest-count'),/2 fichiers/)
+  const zip=guest.waitForEvent('download')
+  await guest.click('#guest-zip')
+  const archive=await zip
+  assert.equal(archive.suggestedFilename(),'GUUU-partage.zip')
+  execFileSync('python3',['-c',`import sys,zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    assert z.testzip() is None
+    assert sorted(z.namelist())==['Archives/','Archives/Vide/','Archives/nouveau.txt','Archives/sélection.txt']
+    for name in z.namelist():
+        if not name.endswith('/'): assert z.read(name)==sys.argv[2].encode()
+`,await archive.path(),content])
+  assert.equal(reads,4)
+  phase='expiration en cours de consultation'
+  await guest.clock.fastForward(3700000)
+  await guest.locator('#guest-status').filter({hasText:/expiré/}).waitFor()
+  assert.ok(await guest.isHidden('#guest-library'))
+  assert.equal(await rows.count(),0)
   await guest.click('#guest-close')
+  await guest.setViewportSize({width:320,height:800})
   phase='révocation'
+  await guest.clock.setSystemTime(new Date())
   owner.once('dialog',dialog=>dialog.accept())
   await owner.click('#link-revoke')
   await owner.locator('#link-status').filter({hasText:/révoqué/}).waitFor()
@@ -292,7 +363,7 @@ try{
   await guest.click('#guest-open')
   await guest.locator('#guest-status').filter({hasText:/indisponible/}).waitFor()
   assert.equal(await guest.locator('#guest-files li').count(),0)
-  assert.equal(reads,1)
+  assert.equal(reads,4)
   for(const kind of ['kit','invitation']){
     phase='transmission '+kind
     const fragment=await owner.evaluate(async({kind,bucket,phrase})=>{
@@ -340,7 +411,7 @@ try{
       await guest.click('#join-submit')
       await guest.locator('#join-result').filter({hasText:/ne correspondent pas/}).waitFor()
     }
-    assert.equal(reads,1)
+    assert.equal(reads,4)
   }
   assert.equal(unexpected,0)
   console.log('Partage simulé bureau et invité mobile isolé, lecture, collage, Android simulé, actualisation, renouvellement, révocation, kit et invitation OK')
