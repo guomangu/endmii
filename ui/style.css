@@ -5,9 +5,10 @@ body,h1,h2,h3,p{margin:0}
 aside{background:#f8fafd;border-right:1px solid var(--line);display:flex;flex-direction:column;padding:23px 16px;position:sticky;top:0;height:100vh}
 .brand,.heading,.filters,button,.search,header,.notice,.actions,footer div,.breadcrumbs{display:flex;align-items:center;gap:10px}
 .brand{font-size:23px;font-weight:850;letter-spacing:-1.3px;padding-left:10px;margin-bottom:42px}
-.brand span{background:#0b57d0;color:white;display:grid;place-items:center;width:35px;height:35px;border-radius:12px}
 svg{width:18px;height:18px;flex-shrink:0;stroke-width:1.9}
-.brand svg{width:24px;height:24px}
+.brand svg{width:38px;height:38px}
+.brand small{color:var(--muted);font-size:15px;letter-spacing:0;font-weight:500}
+.settings a{color:var(--purple)}
 button,input{font:inherit;color:inherit;background:none;border:0;min-width:0}
 button{border-radius:10px;padding:10px 13px;font-weight:700;cursor:pointer;white-space:nowrap;justify-content:center}
 button:hover:not(:disabled){background:#e9eef6}
@@ -80,7 +81,6 @@ h1{width:100%}
 #app{display:block}
 aside{position:static;height:auto;flex-direction:row;align-items:center;padding:10px;border:0;justify-content:space-between}
 .brand{font-size:18px;padding:0;gap:5px;margin:0}
-.brand span{width:29px;height:29px}
 aside button,.heading button,header button,.filters button{font-size:12px;padding:9px 7px;gap:5px}
 footer,.tree,.space,h2,.sort,nav svg,.row > button small:first-of-type{display:none}
 header{height:65px;gap:4px}
