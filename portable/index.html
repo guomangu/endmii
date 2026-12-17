@@ -71,6 +71,7 @@
       <label><span id="credential">Mot de passe GUUU · 12 caractères minimum</span><input id="password" type="password" autocomplete="current-password" minlength="12" required></label>
       <button id="toggle-password" type="button" aria-controls="password" aria-pressed="false">Afficher le mot de passe</button>
       <div id="remember-access"></div>
+      <label id="skip-index-label"><input type="checkbox" id="skip-index" autocomplete="off">Lecture intégrale du journal sans index pour cette connexion</label>
     </fieldset>
     <p id="creation" hidden>Vous allez créer un compte dans ce bucket. Prévoyez un emplacement sûr pour noter votre clé de récupération.</p>
     <small id="draft-note">Cet onglet garde l’adresse, la région et l’identifiant jusqu’à la connexion ou à l’effacement.</small>
@@ -266,6 +267,17 @@
         <button id="restore-submit">Vérifier et restaurer</button>
       </form>
       <div id="backup-result" role="status"></div>
+    </details>
+    <details id="index-controls" class="backup-panel" hidden>
+      <summary>Accélérer l’ouverture du compte</summary>
+      <p id="index-usage"></p>
+      <p>Pour réduire les requêtes à la prochaine connexion avec la même clé d’accès S3, GUUU peut créer un index sur S3. Cette copie chiffrée indépendante du journal entraîne des frais possibles de lecture, d’écriture et de stockage. Les anciennes versions restent compatibles et ignorent l’index.</p>
+      <p id="index-warning"><strong>Les droits de lecture doivent être uniformes sur tout le journal et l’index.</strong> Révoquer l’accès à un événement individuel ne suffit plus. Sa copie reste accessible dans l’index. Si vous gérez les droits par événement, ne créez pas cet index.</p>
+      <form id="index-form" autocomplete="off">
+        <label><input id="index-consent" type="checkbox" required aria-describedby="index-warning">Je confirme que les droits sont uniformes et j’autorise cette copie sur S3.</label>
+        <button id="index-build" type="submit" disabled>Créer ou reconstruire l’index</button>
+      </form>
+      <div id="index-result" role="status"></div>
     </details>
     <details id="audit-controls" class="backup-panel">
       <summary>Contrôle d’intégrité</summary>
