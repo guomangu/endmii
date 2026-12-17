@@ -165,7 +165,9 @@ export async function createLink(config,account,entries,ids,secret,{ttl,phrase='
     const {id,token,readKey}=await request(origin,'',{box,ttl,once:false},signal)
     check(hex(id)&&hex(token)&&hex(readKey)&&new Set([id,token,readKey]).size===3)
     check(Date.now()<expires,expired)
-    return {url:await linkUrl(origin,'link',id,readKey,seed,flag),origin,id,token,expires}
+    const url=await linkUrl(origin,'link',id,readKey,seed,flag)
+    signal?.throwIfAborted()
+    return {url,origin,id,token,expires}
   }catch(error){fail(error,signal)}
 }
 
@@ -316,7 +318,9 @@ export async function createAccessLink(blob,options){
     const {id,token,readKey}=await request(origin,'',{box,ttl,once:true},signal)
     check(hex(id)&&hex(token)&&hex(readKey)&&new Set([id,token,readKey]).size===3)
     check(Date.now()<expires,expired)
-    return {url:await linkUrl(origin,'access',id,readKey,seed),origin,id,token,expires}
+    const url=await linkUrl(origin,'access',id,readKey,seed)
+    signal?.throwIfAborted()
+    return {url,origin,id,token,expires}
   }catch(error){fail(error,signal)}
 }
 export async function openAccessLink(fragment,{confirm,signal}={}){

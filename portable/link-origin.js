@@ -20,9 +20,9 @@ export function validateOrigin(text){
 }
 export function defaultOrigin(){
   const origin=globalThis.location?.origin
-  if(!origin || !origin.startsWith('https://')) return fallback
+  if(!origin) return fallback
   const host=new URL(origin).hostname
-  if(host===android || host==='localhost' || host==='[::1]' || host.startsWith('127.') && /^[\d.]+$/.test(host))
+  if(origin==='https://'+android || host==='localhost' || host==='[::1]' || /^127\.[\d.]+$/.test(host))
     return fallback
   return validateOrigin(origin)
 }
