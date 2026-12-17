@@ -6,11 +6,11 @@ dialog.guuu-viewer {
   overflow:auto; overscroll-behavior:contain;
 }
 .guuu-viewer::backdrop { background:#060709ee }
-.guuu-viewer > :is(header,footer),.guuu-viewer .transport {
+.viewer-stage > :is(header,footer),.guuu-viewer .transport {
   display:flex; align-items:center; flex-wrap:wrap; gap:.5rem;
   padding:.65rem clamp(.65rem,2vw,2rem);
 }
-.guuu-viewer > header {
+.viewer-stage > header {
   position:sticky; top:0; z-index:1; background:var(--panel); border-bottom:1px solid var(--line);
 }
 .guuu-viewer h2 {
@@ -24,7 +24,7 @@ dialog.guuu-viewer {
 .guuu-viewer button:hover:not(:disabled) { background:#353941; color:white }
 .guuu-viewer footer { border-top:1px solid var(--line); color:var(--muted) }
 .guuu-viewer footer button:last-child { margin-left:auto }
-.guuu-viewer > p { margin:.6rem 1rem; text-align:center }
+.viewer-stage > p { margin:.6rem 1rem; text-align:center }
 .guuu-viewer p:empty { display:none }
 .guuu-viewer .transport { justify-content:center; padding-inline:0 }
 .guuu-viewer .transport button { min-width:44px }
@@ -35,8 +35,8 @@ dialog.guuu-viewer {
 .guuu-viewer video:fullscreen { height:100%; width:100% }
 .guuu-viewer .media-info { justify-content:center; margin:0; font-size:.95rem }
 .guuu-viewer label:not([hidden]) { display:inline-grid; gap:.3rem; max-width:90%; margin:.75rem .4rem 0 }
-.guuu-viewer[data-kind=audio] section {
-  display:grid; grid-template-columns:3fr 2fr; align-items:center; gap:1rem; padding:2vw;
+.guuu-viewer section {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(260px,30%); align-items:start; gap:1rem; padding:1.2vw;
 }
 .guuu-viewer audio { display:block; margin:auto; width:min(100%,36rem) }
 .guuu-viewer .record {
@@ -47,7 +47,7 @@ dialog.guuu-viewer {
     repeating-conic-gradient(#101114 0deg,#47516a 32deg,#191a1f 65deg,#111214 180deg);
   box-shadow:0 10px 24px #0008;
 }
-.guuu-viewer .queue { max-height:63dvh; overflow:auto; background:#18191d; border-radius:1rem; padding:.6rem }
+.guuu-viewer .queue { position:relative; max-height:52dvh; overflow:auto; background:#18191d; border-radius:1rem; padding:.6rem }
 .guuu-viewer h3 { margin:.7rem; font-weight:550 }
 .guuu-viewer .queue button {
   display:flex; width:100%; gap:.75rem; align-items:center; text-align:left;
@@ -55,7 +55,7 @@ dialog.guuu-viewer {
 }
 .guuu-viewer .queue span { flex:none; color:var(--muted); font-variant-numeric:tabular-nums }
 .guuu-viewer .queue [aria-current] { color:var(--accent); background:var(--soft); opacity:1; cursor:default }
-.guuu-viewer .page { height:calc(100dvh - 16rem); min-height:12rem; overflow:auto; background:#060709 }
+.guuu-viewer .page { height:calc(100dvh - 20rem); min-height:12rem; overflow:auto; background:#060709 }
 .guuu-viewer .page:focus-visible { outline-offset:-3px }
 .guuu-viewer .page img { display:block; margin:auto; object-fit:contain; max-width:none }
 .guuu-viewer iframe { width:100%; height:100%; display:block; transform-origin:0 0; border:none; background:white }
@@ -65,7 +65,7 @@ dialog.guuu-viewer {
 }
 @media(max-width:760px) {
   dialog.guuu-viewer { border-radius:0 }
-  .guuu-viewer[data-kind=audio] section { grid-template-columns:1fr; gap:0; padding:12px }
+  .guuu-viewer section { grid-template-columns:1fr; gap:0; padding:12px }
   .guuu-viewer .record { width:min(55vw,25dvh); margin:.5rem auto 1.2rem }
   .guuu-viewer .queue { max-height:35dvh }
   .guuu-viewer :is(button,select) { padding:.5rem .7rem }
@@ -87,13 +87,13 @@ dialog.guuu-viewer.mini {
 .guuu-viewer.mini header button { font-size:0; width:44px; padding:0 }
 .guuu-viewer.mini header button::before { content:'×'; font-size:1.55rem }
 .guuu-viewer.mini .viewer-resize::before { content:'↗' }
-.guuu-viewer.mini[data-kind=audio] section { display:block; padding:0 }
-.guuu-viewer.mini :is(.record,.queue,.media-info,label,select),.guuu-viewer.mini footer,
+.guuu-viewer.mini section { display:block; padding:0 }
+.guuu-viewer.mini :is(.record,.playlist-panel,.media-info,label,select,#viewer-fullscreen),.guuu-viewer.mini footer,
 .guuu-viewer.mini .transport button:nth-of-type(n+4) { display:none }
 .guuu-viewer.mini video { height:clamp(90px,22dvh,200px) }
 .guuu-viewer.mini video:fullscreen { height:100% }
 .guuu-viewer.mini audio { height:44px }
-.guuu-viewer.mini .transport { padding:4px; gap:6px }
+.guuu-viewer.mini .transport { padding:4px; gap:3px }
 .guuu-viewer.mini .player-panel { padding:4px }
 .guuu-viewer.mini p { font-size:.88rem; margin:.4rem }
 body:has(.guuu-viewer.mini[open]) { padding-bottom:min(400px,52dvh) }
@@ -101,4 +101,23 @@ body:has(.guuu-viewer.mini[open]) { padding-bottom:min(400px,52dvh) }
   .guuu-viewer:not(.mini) header h2 { flex-basis:100% }
   .guuu-viewer:not(.mini) #viewer-close { margin-left:auto }
   dialog.guuu-viewer.mini { right:6px; width:calc(100vw - 12px); bottom:max(6px,env(safe-area-inset-bottom)) }
+}
+
+.viewer-stage:fullscreen { background:var(--panel);color:var(--ink);overflow:auto }
+.viewer-stage:fullscreen section { min-height:calc(100dvh - 10rem);align-items:center }
+.viewer-stage:fullscreen video { height:calc(100dvh - 16rem);min-height:180px }
+.guuu-viewer section:has(.playlist-panel[hidden]) { grid-template-columns:minmax(0,1fr) }
+.guuu-viewer .playlist-panel { display:grid;gap:10px;align-content:start }
+.guuu-viewer .queue-pages { display:flex;gap:4px;align-items:center;justify-content:space-between;font-size:.86rem }
+.guuu-viewer .queue-pages button { border-radius:12px;padding:4px 8px;white-space:normal }
+.guuu-viewer .queue-controls button { min-width:44px }
+.guuu-viewer button:disabled { cursor:default }
+.guuu-viewer #viewer-fullscreen { order:-1 }
+.guuu-viewer .queue p { text-align:center }
+.guuu-viewer.mini .queue-controls button { padding:4px 8px }
+@media(max-width:540px){
+  .guuu-viewer:not(.mini) header button { font-size:.85rem;padding:4px 7px }
+  .guuu-viewer:not(.mini) header { gap:3px;padding:6px 8px }
+  .guuu-viewer .queue-controls button { padding:4px 6px;font-size:.87rem }
+  .guuu-viewer .queue-controls { gap:4px }
 }
