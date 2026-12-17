@@ -4,6 +4,12 @@
 
 Statut — Proposition à prototyper. Les contrats et seuils ci-dessous sont des choix de conception. Aucun résultat de performance, audit de sécurité ou test fournisseur n’est présumé acquis.
 
+## Portabilité et réouverture · 17 décembre 2026
+
+La priorité est la réouverture propriétaire des coffres existants après arrêt complet. Les accès S3 sont mémorisés sous protection locale sur consentement. Seul le bureau équipé d’un trousseau protégé peut conserver séparément le mot de passe sur second consentement. Le verrouillage suspend la reprise, l’oubli reste local. Une invitation ou une récupération ne vaut jamais consentement.
+
+Une copie v1 doit rester lisible sous son préfixe exact sans connaître l’ancien hébergeur. Pour v2, utiliser une identité aléatoire permanente indépendante du transport. Séparer les copies, les droits et les reprises. Vérifier la copie intégralement avant tout changement de destination, préserver la source et séparer le kit propriétaire des secrets. Tester les échecs et le retour arrière sur données synthétiques avant toute diffusion.
+
 ## GUUU Links · 17 décembre 2026
 
 Un lien HTTPS guuu.fr doit permettre de consulter une sélection isolée sans compte, recevoir une invitation ou connecter un appareil. Proposer le client installé quand la plateforme le permet et conserver un accès Web. Permettre le partage d’un dossier, de fichiers et de listes multimédias, la création d’espaces indépendants avec droits S3 dédiés, le dépôt et la gestion des liens. Garder les contenus chiffrés et les transferts directs entre S3 et les terminaux. Ne jamais utiliser un simple filtre comme frontière de sécurité ni distribuer les accès du propriétaire à un invité. Préciser les limites des droits, de la révocation et de l’expiration. Tester le frontal de guuu.fr avant de publier sur main et en préversion GitHub.
