@@ -329,3 +329,20 @@ aside,.tools{gap:.6rem}
   #clipboard-status{flex-basis:100%}
   #clipboard button{flex:1 1 105px;padding:8px}
 }
+
+#guest{margin:clamp(8px,4vw,48px) auto;width:min(94%,900px)}
+#guest h1{flex:auto;margin:0;font-size:clamp(1.35rem,4vw,2rem)}
+#guest-form,#link-form,#link-result{display:grid;gap:12px}
+#guest-form{max-width:400px}
+#guest-files{list-style:none;padding:0;margin:16px 0 0}
+#guest-files li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 0;border-top:1px solid var(--line)}
+#guest-files li>span{flex:1 1 270px;overflow-wrap:anywhere}
+#guest-files small{display:block}
+#guest-status:not(:empty),#link-status:not(:empty){border-radius:12px;background:var(--search);padding:12px;margin:12px 0}
+#link-dialog p{font-size:.92rem}
+#link-close{width:100%}
+#link-expiry{font-size:.92rem;color:var(--accent)}
+@media(max-width:480px){
+  #guest-files li button,#link-result button{flex:1 1 auto}
+  #link-dialog{padding:16px}
+}

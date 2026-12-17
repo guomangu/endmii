@@ -20,6 +20,17 @@
   <button id="cancel-login" type="button" hidden>Annuler la connexion</button>
 </div>
 <div id="error" role="alert"></div>
+<main id="guest" class="card" hidden>
+  <div class="actions"><h1>Fichiers partagés</h1><button id="guest-close">Fermer le partage</button></div>
+  <p>Lecture seule · Sans connexion à un compte</p>
+  <form id="guest-form" autocomplete="off" hidden>
+    <label>Phrase de partage<input id="guest-phrase" type="password" required minlength="12" maxlength="256" autocomplete="off"></label>
+    <button id="guest-open" class="primary">Ouvrir le partage</button>
+  </form>
+  <div id="guest-status" role="status"></div>
+  <div class="actions"><button id="guest-play" class="primary" hidden>Lire la liste</button><span id="guest-info"></span></div>
+  <ul id="guest-files"></ul>
+</main>
 <main id="access">
   <section class="intro">
     <button id="back" hidden>Revenir au compte ouvert</button>
@@ -138,6 +149,7 @@
     <details id="account-tools"><summary>Gérer le compte</summary><div class="tools">
     <strong id="access-role"></strong>
     <button id="add">+ Compte</button>
+    <button id="manage-links" hidden>Mes liens de partage</button>
     <button id="lock-all">Tout verrouiller</button>
     <details id="share-controls" class="backup-panel">
       <summary>Inviter à ce compte</summary>
@@ -268,6 +280,7 @@
     <small id="sync-status" role="status"></small>
     <nav id="crumbs" aria-label="Chemin"></nav>
     <h1 id="heading"></h1>
+    <button id="share-playlist" hidden>Partager la liste</button>
     <div id="clipboard" class="actions" hidden>
       <span id="clipboard-status" role="status"></span>
       <button id="paste-here" class="primary" aria-keyshortcuts="Control+V Meta+V">Coller ici</button>
@@ -294,6 +307,7 @@
       <strong id="selection-count" role="status"></strong>
       <button id="clear-selection" disabled>Tout désélectionner</button>
       <div class="actions">
+        <button id="share-selection" hidden disabled>Partager</button>
         <button id="copy-selection" aria-keyshortcuts="Control+C Meta+C" hidden disabled>Copier</button>
         <button id="cut-selection" aria-keyshortcuts="Control+X Meta+X" hidden disabled>Couper</button>
         <button id="play-selection" class="primary" disabled>Lire la sélection</button>
@@ -311,6 +325,26 @@
     <div id="entries"></div>
   </section>
 </main>
+<dialog id="link-dialog" aria-labelledby="link-title">
+  <h2 id="link-title">Partager par lien</h2>
+  <form id="link-form" autocomplete="off">
+    <strong id="link-summary"></strong>
+    <label>Durée de validité<select id="link-ttl"><option value="3600">1 heure</option><option value="86400">24 heures</option><option value="604800">7 jours</option></select></label>
+    <label>Phrase facultative<input id="link-phrase" type="password" minlength="12" maxlength="256" autocomplete="new-password" aria-describedby="link-tip"></label>
+    <small id="link-tip">Pour protéger le lien, choisissez une phrase unique de 12 à 256 caractères et transmettez-la séparément.</small>
+    <button class="primary" id="link-create">Créer le lien</button>
+  </form>
+  <div id="link-result" hidden>
+    <label id="link-history">Liens de cette session<select id="link-list"></select></label>
+    <label>Lien privé<input id="link-url" readonly autocomplete="off" spellcheck="false"></label>
+    <strong id="link-expiry"></strong>
+    <div class="actions"><button id="link-copy" class="primary">Copier le lien</button><button id="link-revoke">Révoquer</button></div>
+  </div>
+  <div id="link-status" role="status"></div>
+  <p>Les personnes disposant du lien et de sa phrase éventuelle peuvent lire et télécharger les fichiers, sous-dossiers inclus.</p>
+  <p>Vous pouvez révoquer le lien dans « Gérer le compte » jusqu’au verrouillage. La révocation bloque les prochains retraits du partage. Les URL S3 déjà émises restent valides jusqu’à expiration et les copies téléchargées restent accessibles.</p>
+  <button id="link-close">Fermer</button>
+</dialog>
 <dialog id="playlist-dialog" aria-labelledby="playlist-title">
   <form id="playlist-form" autocomplete="off">
     <h2 id="playlist-title">Ajouter à une liste</h2>
