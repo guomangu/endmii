@@ -67,7 +67,7 @@ export async function openRange(session,entry,mime,signal) {
       signal?.aborted || session.locked || !(await available()) ||
       signal?.aborted || session.signal?.aborted || session.locked) return null
   const token = Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('')
-  const cache = new Map(), streams = new Set()
+  const cache = new Map(), streams = new Set(), waiting = new Set()
   let closed = false
 
   function evict(index) {
@@ -121,20 +121,30 @@ export async function openRange(session,entry,mime,signal) {
     let busy = false
     const reading = new AbortController()
     function cancel() {
-      if (!streams.delete(cancel)) return
+      if (reading.signal.aborted) return
+      streams.delete(cancel)
+      waiting.delete(cancel)
       reading.abort()
       port.postMessage(null)
       port.close()
     }
-    // A media element may use two parallel byte ranges while seeking.
-    if (streams.size>=2) streams.values().next().value()
-    streams.add(cancel)
+    // HEAD and rejected HTTP ranges never evict a live media request.
+    // The slot is acquired only on the first downstream pull.
+    if (waiting.size>=4) waiting.values().next().value()
+    waiting.add(cancel)
+    let attached=false
     port.onmessageerror = cancel
     port.onmessage = async event => {
       const {offset,length}=event.data || {}
       if (busy || closed || !Number.isSafeInteger(offset) || offset<0 ||
           !Number.isInteger(length) || length<=0 || length>256*1024 ||
           offset+length>size || offset%PART+length>PART) return cancel()
+      if (!attached) {
+        if (streams.size>=2) streams.values().next().value()
+        waiting.delete(cancel)
+        streams.add(cancel)
+        attached=true
+      }
       busy = true
       try {
         const bytes=await block(Math.floor(offset/PART),reading.signal)
@@ -153,12 +163,13 @@ export async function openRange(session,entry,mime,signal) {
     if (closed) return
     closed=true
     routes.delete(token)
+    for (const cancel of waiting) cancel()
     for (const cancel of streams) cancel()
     for (const index of cache.keys()) evict(index)
     signal?.removeEventListener('abort',close)
     session.signal?.removeEventListener('abort',close)
     window.removeEventListener('pagehide',close)
-    if (!routes.size) navigator.serviceWorker.removeEventListener('message',incoming)
+    // Keep the stateless reject handler for stale URLs after lock.
   }
   routes.set(token,attach)
   navigator.serviceWorker.addEventListener('message',incoming)
