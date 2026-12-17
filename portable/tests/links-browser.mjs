@@ -6,14 +6,16 @@ import assert from 'node:assert/strict'
 // Both HTTPS origins are intercepted. No server, DNS or external credentials.
 const site='https://guuu.fr',base=site+'/portable/',bucket='https://demo.s3.eu-west-4.idrivee2.com'
 const phrase='phrase de test uniquement',filename='sélection.txt',content='Document de démonstration'
+const android='https://appassets.androidplatform.net'
 const objects=new Map()
-const keys={id:randomId(),token:randomId(),readKey:randomId()}
+let oldKeys
+let keys={id:randomId(),token:randomId(),readKey:randomId()}
 const csp="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' "+bucket+"; img-src 'self' blob: data:; worker-src 'self'; base-uri 'none'; frame-ancestors 'none'"
 let onceBox,accessReads=0,box,unexpected=0,reads=0,phase='préparation'
 async function intercept(route,guest){
   const req=route.request(),url=new URL(req.url()),method=req.method()
-  const reply=(status,body='')=>route.fulfill({status,body,headers:{'access-control-allow-origin':site}})
-  if(url.origin===site && method==='GET'){
+  const reply=(status,body='')=>route.fulfill({status,body,headers:{'access-control-allow-origin':req.headers().origin||site}})
+  if([site,android].includes(url.origin) && method==='GET'){
     if(url.pathname==='/portable/' || /^\/portable\/[a-z0-9-]+\.(js|css)$/.test(url.pathname)){
       const file=url.pathname.split('/').pop()||'index.html'
       const body=await readFile(new URL('../'+file,import.meta.url))
@@ -35,8 +37,16 @@ async function intercept(route,guest){
       return reply(200,JSON.stringify({box:saved}))
     }
     if(!guest && url.pathname==='/portable/links' && data.ttl===3600 && data.once===false){
+      if(box){
+        oldKeys=keys
+        keys={id:randomId(),token:randomId(),readKey:randomId()}
+      }
       box=data.box
       return reply(200,JSON.stringify(keys))
+    }
+    if(!guest && url.pathname==='/portable/links/revoke' && oldKeys && data.id===oldKeys.id && data.token===oldKeys.token){
+      oldKeys=null
+      return reply(200,'{"ok":true}')
     }
     if(!guest && url.pathname==='/portable/links/revoke' && data.id===keys.id && data.token===keys.token){
       box=null
@@ -98,10 +108,13 @@ try{
   assert.equal(await owner.inputValue('#link-origin'),custom)
   await owner.click('#link-origin-close')
   phase='création'
-  await owner.selectOption('#mode','create')
-  for(const [id,value] of Object.entries({url:bucket,region:'eu-west-4',username:'demo',
-    accessKey:'example',secretKey:'example',password:'compte fictif local'})) await owner.fill('#'+id,value)
-  await owner.click('#connect')
+  async function connect(owner,mode='login'){
+    await owner.selectOption('#mode',mode)
+    for(const [id,value] of Object.entries({url:bucket,region:'eu-west-4',username:'demo',
+      accessKey:'example',secretKey:'example',password:'compte fictif local'})) await owner.fill('#'+id,value)
+    await owner.click('#connect')
+  }
+  await connect(owner,'create')
   await owner.check('#ack')
   await owner.click('#continue')
   phase='retour au domaine initial'
@@ -117,10 +130,21 @@ try{
   await owner.click('#account-tools > summary')
   phase='import'
   await owner.click('#import-toggle')
-  const chooser=owner.waitForEvent('filechooser')
-  await owner.click('#upload-files')
-  await (await chooser).setFiles({name:filename,mimeType:'text/plain',buffer:Buffer.from(content)})
-  await owner.locator('.entry').filter({hasText:filename}).waitFor()
+  await owner.click('#mkdir')
+  await owner.fill('#folder-name','Archives')
+  await owner.click('#new-folder .primary')
+  async function upload(filename){
+    await owner.locator('.entry .open').filter({hasText:'Archives'}).click()
+    if(!await owner.isVisible('#upload-files')) await owner.click('#import-toggle')
+    const chooser=owner.waitForEvent('filechooser')
+    await owner.click('#upload-files')
+    await (await chooser).setFiles({name:filename,mimeType:'text/plain',buffer:Buffer.from(content)})
+    await owner.locator('.entry').filter({hasText:filename}).waitFor()
+  }
+  await upload(filename)
+  await owner.reload()
+  await connect(owner)
+  await owner.locator('.entry .open').filter({hasText:'Archives'}).waitFor()
   phase='partage'
   await owner.click('#select-files')
   await owner.check('.select-entry')
@@ -134,12 +158,18 @@ try{
   assert.ok(link.startsWith(site+'/s/#link=') && !!box && !link.includes(keys.token))
   assert.ok(!await owner.inputValue('#link-phrase'))
   await owner.click('#link-close')
+  phase='stockage local'
+  await owner.waitForFunction(()=>Object.keys(localStorage).some(k=>k.startsWith('guuu:links:v1:')))
+  assert.ok(await owner.evaluate(secrets=>secrets.every(s=>!JSON.stringify(localStorage).includes(s)),
+    [link,keys.token,keys.readKey,phrase,'Archives']))
   const guest=await profile(true)
   phase='ouverture invitée'
   await guest.goto(base+new URL(link).hash)
   await guest.locator('#guest-phrase').waitFor()
   assert.ok(guest.url()===base)
   assert.ok(await guest.isHidden('#drive') && await guest.isHidden('#access'))
+  await guest.locator('#guest .desktop-open').waitFor()
+  assert.ok(await guest.evaluate(()=>document.querySelector('#guest .desktop-open').onclick.toString().includes("'guuu://open'")))
   await guest.fill('#guest-phrase','autre phrase incorrecte')
   await guest.click('#guest-open')
   await guest.locator('#guest-status').filter({hasText:/incorrecte/}).waitFor()
@@ -151,6 +181,8 @@ try{
   await guest.locator('#guest-files li').waitFor()
   assert.equal(await guest.locator('#guest-files li').count(),1)
   assert.ok(await guest.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  assert.equal(await guest.innerText('#guest-play'),'Ouvrir')
+  assert.equal(await guest.getByRole('button',{name:'Ouvrir',exact:true}).count(),1)
   await guest.click('#guest-play')
   await guest.locator('dialog.guuu-viewer pre').waitFor()
   assert.ok(await guest.textContent('dialog.guuu-viewer pre')===content)
@@ -160,21 +192,70 @@ try{
   await guest.locator('#access').waitFor()
   assert.equal(await guest.locator('#guest-files li').count(),0)
   assert.ok(await guest.evaluate(()=>!localStorage.length && !sessionStorage.length))
-  await guest.goto('about:blank')
-  await guest.goto(base+new URL(link).hash)
+  phase='collage'
+  await guest.click('#open-link-access')
+  await guest.fill('#paste-link-url',link.replace('https://','https://user@'))
+  await guest.click('#paste-link-open')
+  await guest.locator('#paste-link-status').filter({hasText:/invalide/}).waitFor()
+  assert.ok(!await guest.inputValue('#paste-link-url'))
+  await guest.fill('#paste-link-url',link)
+  await guest.click('#paste-link-open')
   await guest.fill('#guest-phrase',phrase)
   await guest.click('#guest-open')
   await guest.locator('#guest-files li').waitFor()
   await guest.click('#guest-close')
-  phase='révocation'
+  phase='réception Android'
+  const mobile=await profile(false)
+  await mobile.goto(android+'/portable/')
+  await mobile.waitForFunction(()=>typeof window.guuuReceiveLink==='function')
+  assert.ok(await mobile.evaluate(url=>window.guuuReceiveLink(url),link))
+  await mobile.locator('#guest-phrase').waitFor()
+  await mobile.click('#guest-close')
+  await connect(mobile)
+  await mobile.locator('.entry .open').waitFor()
+  assert.ok(!await mobile.evaluate(url=>window.guuuReceiveLink(url),link))
+  assert.ok(await mobile.isVisible('#drive'))
+  await mobile.context().close()
+  phase='reconnexion et renouvellement'
+  await owner.reload()
+  await connect(owner)
+  await upload('nouveau.txt')
   await owner.click('#account-tools > summary')
   await owner.click('#manage-links')
+  await owner.locator('#link-url').waitFor()
+  assert.ok(await owner.inputValue('#link-url')===link)
+  await owner.evaluate(()=>{
+    const now=Date.now
+    try{
+      Date.now=()=>now()+7200000
+      document.querySelector('#link-list').dispatchEvent(new Event('change'))
+    }finally{Date.now=now}
+  })
+  assert.ok(await owner.isDisabled('#link-copy') && !await owner.inputValue('#link-url'))
+  assert.match(await owner.innerText('#link-expiry'),/Expiré/)
+  await owner.dispatchEvent('#link-list','change')
+  await owner.click('#link-renew')
+  await owner.check('#link-replace')
+  await owner.selectOption('#link-ttl','3600')
+  await owner.fill('#link-phrase',phrase)
+  await owner.click('#link-create')
+  await owner.locator('#link-status').filter({hasText:/Ancien lien révoqué/}).waitFor()
+  const renewed=await owner.inputValue('#link-url')
+  assert.ok(renewed!==link && !oldKeys)
+  await guest.goto('about:blank')
+  await guest.goto(base+new URL(renewed).hash)
+  await guest.fill('#guest-phrase',phrase)
+  await guest.click('#guest-open')
+  await guest.locator('#guest-files li').filter({hasText:'nouveau.txt'}).waitFor()
+  assert.equal(await guest.locator('#guest-files li').count(),2)
+  await guest.click('#guest-close')
+  phase='révocation'
   owner.once('dialog',dialog=>dialog.accept())
   await owner.click('#link-revoke')
   await owner.locator('#link-status').filter({hasText:/révoqué/}).waitFor()
   assert.ok(!box)
   await guest.goto('about:blank')
-  await guest.goto(base+new URL(link).hash)
+  await guest.goto(base+new URL(renewed).hash)
   await guest.fill('#guest-phrase',phrase)
   await guest.click('#guest-open')
   await guest.locator('#guest-status').filter({hasText:/indisponible/}).waitFor()
@@ -230,7 +311,7 @@ try{
     assert.equal(reads,1)
   }
   assert.equal(unexpected,0)
-  console.log('Partage simulé bureau et invité mobile isolé, lecture, révocation, kit et invitation OK')
+  console.log('Partage simulé bureau et invité mobile isolé, lecture, collage, Android simulé, renouvellement, révocation, kit et invitation OK')
 }catch{
   // Browser errors can contain the address of the private invitation.
   throw new Error('Échec du partage simulé pendant la phase '+phase)

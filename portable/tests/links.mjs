@@ -141,3 +141,41 @@ test('Le domaine de réception et la révocation restent liés au domaine de cr�
   assert.ok(!state.box)
   assert.equal(state.violations,0)
 })
+
+test('Historique chiffré local : isolation des comptes, corruption et verrouillage',async t=>{
+  const {open}=await import('../engine.js')
+  const {S3}=await import('../s3.js')
+  const stores=new WeakMap(),local=new Map()
+  const previous={location:globalThis.location,localStorage:globalThis.localStorage}
+  t.after(()=>Object.assign(globalThis,previous))
+  globalThis.location={origin:'https://guuu.fr'}
+  globalThis.localStorage={getItem:k=>local.get(k),setItem:(k,v)=>local.set(k,v),removeItem:k=>local.delete(k)}
+  t.mock.method(S3.prototype,'list',async()=>[])
+  t.mock.method(S3.prototype,'put',async function(path,bytes){
+    if(!stores.has(this)) stores.set(this,new Map())
+    if(stores.get(this).has(path)) throw Object.assign(new Error(),{code:'exists'})
+    stores.get(this).set(path,bytes.slice())
+  })
+  t.mock.method(S3.prototype,'get',async function(path){return stores.get(this).get(path)?.slice()})
+  await relay(t)
+  const owner=await open(cfg,randomId(),{create:true})
+  const other=await open({...cfg,username:'other'},randomId(),{create:true})
+  t.after(()=>other.lock())
+  const item={...await create(3600),ids:[id],label:'Sélection privée'}
+  assert.equal(await owner.saveLinks([item]),true)
+  const [[key,cipher]]=local
+  for(const secret of [item.url,item.token,item.label,id]) assert.ok(!Buffer.from(cipher,'base64').includes(secret))
+  assert.ok((await owner.loadLinks())[0].url===item.url)
+  assert.equal((await other.loadLinks()).length,0)
+  await other.saveLinks([item])
+  const otherKey=[...local.keys()].find(k=>k!==key)
+  local.set(otherKey,cipher)
+  await assert.rejects(other.loadLinks(),/illisible/)
+  await assert.rejects(owner.saveLinks([item,item]))
+  await assert.rejects(owner.saveLinks([{...item,ids:Array(10001).fill(id)}]))
+  local.set(key,(cipher[0]==='a'?'b':'a')+cipher.slice(1))
+  await assert.rejects(owner.loadLinks(),/illisible/)
+  owner.lock()
+  await assert.rejects(owner.saveLinks([]))
+  await assert.rejects(owner.loadLinks())
+})
