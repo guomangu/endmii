@@ -188,6 +188,17 @@ Sur le Web, utilisez HTTPS et autorisez les service workers de ce site. En leur 
 <a id="partage"></a>
 ## Partager avec un ami
 
+### Envoyer seulement les fichiers choisis
+
+1. Dans **Mon Drive**, choisissez **Sélectionner** et cochez des fichiers ou des dossiers. Pour une liste existante, utilisez **Partager la liste**.
+2. Choisissez **Partager** puis une durée de 1 heure, 24 heures ou 7 jours. Pour les contenus privés, ajoutez une phrase distincte et transmettez-la séparément.
+3. Choisissez **Créer le lien**, puis **Copier le lien**. Le destinataire peut consulter les fichiers et les télécharger sans compte. Toute personne possédant le lien complet et, si nécessaire, sa phrase, a le même accès. Évitez les raccourcisseurs de liens.
+4. Utilisez **Révoquer** pour empêcher de nouvelles ouvertures. Les personnes qui ont déjà récupéré le partage peuvent conserver les données et utiliser les autorisations de lecture déjà reçues jusqu’à leur expiration.
+
+Le lien contient un secret après `#`. GUUU publie un inventaire chiffré de la sélection, avec des autorisations temporaires de lecture des seuls blocs choisis. Le contenu reste sur S3. L’identifiant public de la clé de signature et le nom du stockage sont visibles du destinataire. La clé secrète S3 et le journal du compte ne lui sont pas communiqués. Les gros lots peuvent dépasser la taille maximale de l’inventaire. Dans ce cas, répartissez les fichiers sur plusieurs liens.
+
+### Donner accès à un espace entier
+
 **Un kit donne accès à son propre coffre. Une invitation donne accès à l’espace de quelqu’un d’autre.** Le fichier `.guuuaccount` sert au premier usage. Le fichier `.guuuinvite` sert au second. Une invitation ne contient pas les clés S3 du propriétaire.
 
 > Créez un compte réservé au partage, par exemple « Cinéma ». Un lecteur peut déchiffrer **tout le compte partagé**, notamment son historique et son carnet, ainsi que les ajouts futurs. Un dossier ou un filtre ne constitue pas une frontière de sécurité.

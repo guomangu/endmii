@@ -2,6 +2,12 @@
 
 [Retour au guide utilisateur](README.md)
 
+## Vérifier GUUU Links
+
+Voir le [contrat de la passerelle](gateway/README.md), les [parcours du client](portable/README.md) et les [tests](portable/tests/README.md). Utiliser un profil invité sans session. Confirmer le retrait du fragment, l’absence du fichier non sélectionné, le refus après révocation et la consommation unique sous concurrence. Isoler les données de test du stockage réel.
+
+Les signatures GET du client ont été comparées à Botocore 1.45.2 avec des identifiants fictifs aux indices 0, 1, 1280 et 524287. Contrôler la même date UTC et le même chemin canonique pour les deux implémentations. Le mécanisme suit la [signature AWS SigV4](https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-query-string-auth.html) et les [URL présignées E2](https://www.idrive.com/s3-storage-e2/guides/pre_signed_url) consultées le 17 décembre 2026. Vérifier séparément les droits sur le fournisseur avant toute mise à disposition de clés dédiées.
+
 ## Vérifier le Drive commun
 
 Les [ressources portables](portable/README.md) sont embarquées par le [lanceur Linux](desktop/README.md), [Android](android/README.md) et [Windows](windows/README.md). Recompiler chaque paquet après modification. Sur le Web, revalider ensemble HTML, CSS et modules JS pour éviter de mélanger deux versions en cache. Les lecteurs [Vue](ui/README.md) et [compagnon](web/companion/README.md) utilisent le même vocabulaire avec des sources de données différentes.
