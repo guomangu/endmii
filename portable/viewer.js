@@ -1,4 +1,5 @@
 import {notifyTransfer,notifyMedia,nativeApp,pulse} from './background.js'
+import {openRange} from './media-range.js'
 import { attachSubtitles } from './subtitles.js'
 const limit = 256 * 1024 ** 2
 const formats = new Map(Object.entries({
@@ -100,7 +101,7 @@ async function stream(view, source, current) {
       operation()
     })
   }
-  for await (const chunk of session.chunks(entry.id)) {
+  for await (const chunk of session.chunks(entry.id,0,{signal})) {
     if (!current() || signal.aborted) return
     if (!buffer) {
       let mime = streamType(entry)
@@ -198,6 +199,12 @@ export async function download(session, entry, outside) {
   }
 }
 
+function releaseRange(view) {
+  const range = view.range
+  view.range = null
+  range?.close()
+}
+
 export async function closeViewer(handoff=false) {
   for (const transfer of viewerTransfers) transfer.abort()
   const view = active
@@ -206,6 +213,7 @@ export async function closeViewer(handoff=false) {
   clearTimeout(view.transition)
   view.cleanup?.()
   if(!handoff) notifyMedia('off')
+  releaseRange(view)
   view.cancel.abort()
   const { player, session, entry, dialog, url } = view
   const seconds = player?.ended ? 0 : player?.currentTime
@@ -504,14 +512,15 @@ export async function preview(session, entry, visibleEntries = [], mini=false) {
     actions.prepend(button('Précédent',back),
       element('span', (index + 1) + ' / ' + playlist.length),button('Suivant',next))
   }
-  const streaming = entry.size > limit && streamType(entry)
-  if (!type || !streaming && entry.size > (type === 'text' ? 2 * 1024 ** 2 : limit)) {
+  const largeMedia = entry.size > limit && media(entry)
+  let progressive = false
+  if (!type || !largeMedia && entry.size > (type === 'text' ? 2 * 1024 ** 2 : limit)) {
     status.textContent = !type ? 'Format sans aperçu. Téléchargez le fichier pour l’ouvrir.' :
       'Aperçu limité à ' + (type === 'text' ? 2 : 256) + ' Mio. Téléchargez le fichier pour l’ouvrir.'
     return
   }
   try {
-    const file = streaming ? null : await session.read(entry.id)
+    const file = largeMedia ? null : await session.read(entry.id)
     if (!current()) return
     if (file && file.size !== entry.size) throw new Error()
     status.textContent = ''
@@ -521,12 +530,39 @@ export async function preview(session, entry, visibleEntries = [], mini=false) {
       return
     }
     const node = element(media(entry) ? type : type === 'image' ? 'img' : 'iframe')
-    node.onerror = () => {
+    function failed() {
+      if (!current()) return
+      releaseRange(view)
       view.cancel.abort()
-      if (current()) {
-        status.textContent = 'Lecture impossible dans ce navigateur. Essayez le téléchargement.'
-        if(media(entry)) notifyMedia('off')
-      }
+      status.textContent = media(entry) ?
+        'Lecture impossible. Vérifiez la connexion et la prise en charge du codec par ce navigateur, ou téléchargez le fichier.' :
+        'Aperçu impossible dans ce navigateur. Essayez le téléchargement.'
+      if (media(entry)) notifyMedia('off')
+    }
+    function fallback() {
+      if (!current()) return
+      releaseRange(view)
+      if (!streamType(entry)) return failed()
+      progressive = true
+      try {
+        const source = new MediaSource()
+        source.addEventListener('sourceopen', () => {
+          if (current()) stream(view,source,current).catch(() => {
+            if (!current() || view.cancel.signal.aborted) return
+            node.pause()
+            failed()
+          })
+        }, { once:true })
+        view.url = URL.createObjectURL(source)
+        status.textContent = openingStream
+        node.src = view.url
+      } catch { failed() }
+    }
+    node.onerror = () => {
+      // Only switch transports before metadata. Later errors must not restart
+      // the title, discard the playhead or duplicate tracks and system hooks.
+      if (view.range && !view.ready) fallback()
+      else failed()
     }
     if (media(entry)) {
       const panel = element('div')
@@ -571,14 +607,14 @@ export async function preview(session, entry, visibleEntries = [], mini=false) {
         panel.append(details,warning)
         tracks(node,session.preferences,panel)
         if (type === 'video') void attachSubtitles(node,session,entry,current,warning)
-        if (!streaming && entry.resume > 0 && entry.resume < node.duration) node.currentTime = entry.resume
+        if (!progressive && entry.resume > 0 && entry.resume < node.duration) node.currentTime = entry.resume
         view.ready = true
         void metadata()
         startPlayback(node,status,startupHint)
       }
       node.onplaying = () => {
         clearTimeout(view.transition)
-        if (current() && playbackStatus(status)) status.textContent = streaming ? streamingHint : ''
+        if (current() && playbackStatus(status)) status.textContent = progressive ? streamingHint : ''
       }
       if (index >= 0 && index + 1 < playlist.length) node.onended = () => go(index + 1)
     } else if (type === 'image') {
@@ -588,18 +624,21 @@ export async function preview(session, entry, visibleEntries = [], mini=false) {
       node.setAttribute('sandbox','')
       status.textContent = 'Si le navigateur bloque le PDF isolé, utilisez Télécharger.'
     }
-    if (streaming) {
-      const source = new MediaSource()
-      source.addEventListener('sourceopen', () => {
-        if (current()) stream(view,source,current).catch(() => {
-          if (!current()) return
-          node.pause()
-          status.textContent = 'Flux interrompu. Vérifiez le format, la connexion et l’intégrité du fichier.'
-        })
-      }, { once:true })
-      view.url = URL.createObjectURL(source)
+    if (largeMedia) {
       status.textContent = openingStream
-    } else view.url = URL.createObjectURL(file.slice(0, file.size, format(entry)))
+      let range
+      try { range = await openRange(session,entry,format(entry),view.cancel.signal) }
+      catch { /* The browser may deny service workers. Try sequential playback. */ }
+      if (!current()) {
+        range?.close()
+        return
+      }
+      if (!range) return fallback()
+      view.range = range
+      node.src = range.url
+      return
+    }
+    view.url = URL.createObjectURL(file.slice(0, file.size, format(entry)))
     node.src = view.url
     if (!media(entry)) documentStage(dialog,body,node,back,next)
   } catch {
