@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; form-action 'none'; object-src 'none'; worker-src 'self' blob:">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
+  <meta name="guuu-migration" content="enabled">
   <meta name="guuu-create-v2" content="enabled">
   <meta name="theme-color" content="#0b57d0">
   <title>GUUU · Drive</title>
@@ -54,10 +55,11 @@
     <div class="actions">
       <button type="button" id="other-vault">Autre coffre</button>
       <button type="button" id="edit-local">Modifier les accès S3</button>
+      <button type="button" id="move-local">Modifier l’emplacement</button>
       <button type="button" id="recover-local">Clé de récupération</button>
       <button type="button" id="forget-local">Oublier cet appareil</button>
     </div>
-    <small>Pour modifier les accès, saisissez d’abord le mot de passe du coffre. La récupération exige les accès S3.</small>
+    <small>Pour modifier les accès ou l’emplacement, saisissez d’abord le mot de passe du coffre. La récupération exige les accès S3.</small>
   </form>
   <section class="intro">
     <button id="back" hidden>Revenir au compte ouvert</button>
@@ -90,6 +92,20 @@
         <small id="vault-discovery" role="status"></small>
         <label hidden>Choisir un coffre<select id="vault-results" autocomplete="off"></select></label>
         <label>Préfixe exact du coffre<input id="vault-reference" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="guuu-portable-v1/…/ ou guuu/v2/…/"></label>
+        <label>Importer une référence propriétaire<input id="reference-file" type="file" accept=".json,application/json"></label>
+        <small id="reference-status" role="status"></small>
+        <details id="kit-restore-tools">
+          <summary>Restaurer une enveloppe manquante</summary>
+          <p>Uniquement si account.key manque. Indiquez les accès S3 et le mot de passe du coffre ou la clé de récupération dans le formulaire principal. Une ancienne enveloppe peut réactiver un ancien secret.</p>
+          <label>Kit de secours propriétaire<input type="file" id="kit-restore-file" accept=".json,application/json"></label>
+          <label>Mot de passe du kit<input type="password" id="kit-restore-password" autocomplete="off"></label>
+          <button type="button" id="kit-inspect">Vérifier le kit</button>
+          <small id="kit-status" role="status"></small>
+          <div id="kit-restore-actions" hidden>
+            <label><input id="kit-restore-confirm" type="checkbox" autocomplete="off">Je confirme le préfixe et le risque lié aux anciens secrets.</label>
+            <button type="button" id="kit-restore">Restaurer sans écraser</button>
+          </div>
+        </details>
         <label hidden id="repair-option"><input id="repair-descriptor" type="checkbox" autocomplete="off">Après authentification, recréer uniquement le descripteur v2 manquant, sans écraser d’objet.</label>
         <small>Si le fournisseur refuse la liste, saisissez directement le préfixe. Refermez cette section pour vous connecter par identifiant.</small>
       </details>
@@ -220,6 +236,45 @@
     <button id="pair-start" hidden>Associer mon autre appareil</button>
     <button id="manage-links" hidden>Mes liens de partage</button>
     <button id="lock-all">Tout verrouiller</button>
+    <details id="owner-tools" class="backup-panel" hidden>
+      <summary>Secours du propriétaire</summary>
+      <label>Préfixe exact<input readonly id="owner-reference"></label>
+      <button type="button" id="export-reference">Télécharger la référence</button>
+      <small>La référence permet de vérifier l’enveloppe. Elle ne prouve pas que cette copie est la plus récente.</small>
+      <form id="owner-export" autocomplete="off">
+        <label>Mot de passe distinct pour le kit de secours<input type="password" id="owner-kit-password" minlength="12" maxlength="4096" required autocomplete="new-password"></label>
+        <button id="export-owner-kit">Sauvegarder l’enveloppe chiffrée</button>
+      </form>
+      <small>Gardez votre clé de récupération à part. Ce kit ne remplace ni les fichiers ni le journal. Renouvelez-le après un changement de secret. Une ancienne enveloppe peut encore donner accès aux données avec l’ancien secret. En cas de compromission, transférez les données dans un nouveau coffre avec de nouvelles clés.</small>
+      <small id="owner-status" role="status"></small>
+    </details>
+    <details id="migration-controls" class="backup-panel" hidden>
+      <summary>Copier vers un autre fournisseur</summary>
+      <p id="migration-source"></p>
+      <form id="migration-form" autocomplete="off">
+        <fieldset id="migration-fields">
+          <legend>Destination S3</legend>
+          <small>Limites par inventaire · 600 000 objets et 72 Mio de chemins cumulés. Taille maximale de chaque objet · 8 Mio.</small>
+          <label>Adresse HTTPS<input id="migration-url" type="url" required autocomplete="off"></label>
+          <label>Région<input id="migration-region" autocomplete="off"></label>
+          <label>Clé d’accès<input id="migration-accessKey" type="password" autocomplete="off" required></label>
+          <label>Clé secrète<input id="migration-secretKey" type="password" autocomplete="off" required></label>
+          <button id="migration-inspect">Comparer les inventaires</button>
+        </fieldset>
+        <div id="migration-review" hidden>
+          <p id="migration-plan"></p>
+          <small>Vérifiez les quotas, la capacité et les contraintes de chiffrement du fournisseur. Arrêtez toutes les écritures, y compris les transferts de fond. La copie conserve la source. Pour reprendre après interruption, comparez de nouveau les inventaires.</small>
+          <label><input id="migration-confirm" type="checkbox" autocomplete="off">J’ai arrêté les écritures, contrôlé la destination, les frais et la capacité disponible. J’ai vérifié sur un espace de test que le fournisseur refuse l’écrasement avec If-None-Match: * (HTTP 412).</label>
+          <label><input id="migration-recover" type="checkbox" autocomplete="off">Utiliser la clé de récupération</label>
+          <label>Secret du coffre<input id="migration-password" type="password" autocomplete="off"></label>
+          <label><input id="migration-save" type="checkbox" autocomplete="off">Sauvegarder les identifiants de destination dans un profil distinct sur cet appareil personnel</label>
+          <button type="button" id="migration-copy">Copier et vérifier</button>
+        </div>
+      </form>
+      <small role="status" id="migration-status"></small>
+      <button type="button" id="migration-switch" hidden>Basculer vers la destination</button>
+      <button type="button" id="migration-cancel" hidden>Annuler</button>
+    </details>
     <details id="share-controls" class="backup-panel">
       <summary>Inviter à ce compte</summary>
       <p>Utilisez un compte dédié. La lecture couvre tout le compte, y compris son carnet, son historique et ses ajouts futurs. Le dépôt se fait dans une boîte séparée. Son titulaire peut techniquement en relire le contenu avec ses clés. Ne la réutilisez pas comme espace privé.</p>

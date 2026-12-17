@@ -5,6 +5,9 @@ import {parseLink,defaultOrigin,linkOrigin,setLinkOrigin,resetLinkOrigin,validat
 import {desktopAction,offerAccess,discardOffer,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
 import {issue,join,approve,ShareError} from './sharing.js'
 import {S3Error,normalize as normalizeStorage,discoverVaults} from './s3.js'
+import {legacyId,identityV1} from './vault-identity.js'
+import {readReference,exportReference,exportOwnerKit,inspectOwnerKit,restoreOwnerKit} from './owner-kit.js'
+import {inspectMigration,migrate,MigrationError} from './migration.js'
 import {open,VaultError} from './engine.js'
 import {exportBackup,restoreBackup,verifyBackup,BackupError} from './backup.js'
 import {pickBackupStore} from './local-backup.js'
@@ -53,6 +56,7 @@ function takeLink(){
   history.replaceState(null,'',location.pathname+location.search)
   return fragment
 }
+let imported, inspectedKit, migrationPlan, migrationTask, verifiedCopy
 let initialLink=takeLink()
 const $ = id => document.getElementById(id)
 const accounts = new Map()
@@ -93,6 +97,7 @@ function progress(message='') {
 function error(message='') { $('error').textContent = message }
 function working(value) {
   busy = value
+  $('owner-tools').inert=$('migration-form').inert=value
   $('local-login').inert=$('auto-setting').inert=value
   for(const id of ['join-form','share-form','share-output','approve-controls','vault-form','index-form','audit-form','verify-form','restore-form','backup-form']) $(id).inert=value
   $('login').inert = $('simple-access').inert = $('back').inert = value
@@ -185,6 +190,7 @@ function folderPreview(signal){
 function wipe(keepDraft=false) {
   $('local-password').value=''
   changing=legacy=recoveryTarget=undefined
+  clearImported()
   resetLogin(keepDraft)
   $('join-form').reset()
   clearBackupForms()
@@ -259,7 +265,7 @@ async function signIn(config,password,options,interactive) {
       return ticket===generation
     }
   }
-  const preview=interactive && !options.local && !edit && !options.create && !options.recover ? folderPreview(options.signal) : null
+  const preview=interactive && !options.expected && !options.local && !edit && !options.create && !options.recover ? folderPreview(options.signal) : null
   let session
   try {
     if(!options.recover && password.length < 12) throw new VaultError('Le mot de passe GUUU doit contenir au moins 12 caractères.')
@@ -275,9 +281,9 @@ async function signIn(config,password,options,interactive) {
     options.signal?.throwIfAborted()
     connection=undefined
     $('cancel-login').hidden=true
-    if(options.local || edit){
+    if(options.local || edit || options.expected){
       const fingerprint=await session.localFingerprint()
-      if(session.access!=='owner' || fingerprint!==(options.local?config.fingerprint:edit.fingerprint))
+      if(session.access!=='owner' || (options.local && fingerprint!==config.fingerprint) || (edit && fingerprint!==edit.fingerprint) || (options.expected && fingerprint!==options.expected))
         throw new VaultError('Ce coffre ne correspond pas au profil enregistré.')
       if(ticket!==generation) throw new Error()
     }
@@ -356,7 +362,11 @@ async function signIn(config,password,options,interactive) {
     const message = options.signal?.aborted ? 'Connexion annulée. Vous pouvez corriger les champs et réessayer.' :
       (reason instanceof VaultError || reason instanceof S3Error) ? reason.message : 'Ouverture impossible. Vérifiez le mode, le bucket, la région et les identifiants.'
     if(ticket===generation){
-      if(plannedReference){
+      if(options.local && reason instanceof S3Error && [401,403].includes(reason.status)){
+        error(message+' Utilisez Modifier les accès S3 pour renouveler la paire.')
+      }else if(options.local && reason instanceof S3Error && reason.status===0){
+        error(message+' Vérifiez le réseau ou choisissez Modifier l’emplacement.')
+      }else if(plannedReference){
         $('mode').value='login'
         $('mode').onchange()
         $('vault-reference').value=plannedReference
@@ -412,6 +422,24 @@ $('login').onsubmit = event=>{
     return
   }
   const create=$('mode').value==='create'
+  if(changing && !create){
+    if(config.reference!==changing.reference){
+      error('Conservez le préfixe de ce profil ou choisissez une nouvelle connexion.')
+      return
+    }
+    const moved=config.url!==changing.url || config.region!==changing.region
+    if(moved && !changing.move){
+      error('Choisissez Modifier l’emplacement pour changer de destination.')
+      return
+    }
+    if(!confirm((moved?'Utiliser la copie sur '+config.url+' ? Sans audit, sa fraîcheur reste inconnue. Aucune fusion ne sera effectuée.':'Tester la nouvelle paire S3 sur '+config.url+' ?')+
+      ($('remember-direct').checked?' Le profil local sera remplacé après vérification.':' Les accès ne seront pas enregistrés.')+' Les anciennes clés S3 ne seront pas révoquées.')) return
+  }
+  if(imported && config.reference && config.reference!==imported.prefix){
+    error('Le préfixe diffère de la référence importée. Vérifiez la copie choisie.')
+    return
+  }
+  const expected=config.reference && imported?.prefix===config.reference?imported.fingerprint:undefined
   const version=create && $('create-v2').checked?2:1
   const repairDescriptor=!!(config.reference && !$('repair-option').hidden && $('repair-descriptor').checked)
   if((version===2 || repairDescriptor) && !creationV2Available()){
@@ -419,7 +447,7 @@ $('login').onsubmit = event=>{
     return
   }
   clearRepair()
-  void signIn(config,$('password').value,{create,...(create?{version}:{}),repairDescriptor,recover:$('mode').value==='recover'},true).catch(()=>{})
+  void signIn(config,$('password').value,{create,expected,...(create?{version}:{}),repairDescriptor,recover:$('mode').value==='recover'},true).catch(()=>{})
 }
 const localSessions=new WeakMap()
 let catalog=[], changing, legacy, recoveryTarget, automaticAvailable=false, linkReceived=false
@@ -530,7 +558,7 @@ $('forget-local').onclick=async()=>{
 async function unlockLocal(action){
   const profile=selected(), ticket=generation
   if(!profile || busy) return
-  if(action==='edit' && !$('local-password').reportValidity()) return
+  if((action==='edit' || action==='move') && !$('local-password').reportValidity()) return
   let password=$('local-password').value
   $('local-password').value=''
   working(true)
@@ -541,9 +569,11 @@ async function unlockLocal(action){
     if(action==='auto') password=await keyring('loadPassword',passwordRef(profile))
     config=await unlockProfile(profile.id,password,profile.generation)
     if(ticket!==generation) return
-    if(action==='edit'){
+    if(action==='edit' || action==='move'){
+      config.reference??=identityV1(await legacyId(config)).prefix
+      if(ticket!==generation) return
       manual()
-      changing={...profile,fingerprint:config.fingerprint}
+      changing={...profile,fingerprint:config.fingerprint,url:config.url,region:config.region,reference:config.reference,move:action==='move'}
       if(config.reference){
         $('vault-reference').value=config.reference
         $('vault-reference').dispatchEvent(new Event('input'))
@@ -552,7 +582,7 @@ async function unlockLocal(action){
       $('url').dispatchEvent(new Event('input'))
       $('remember-direct').checked=true
       $('remember-direct').onchange()
-      $('accessKey').focus()
+      $(action==='move'?'url':'accessKey').focus()
       return
     }
   }catch{
@@ -562,6 +592,7 @@ async function unlockLocal(action){
   await signIn(config,password,{local:profile,automatic:action==='auto'},true).catch(()=>{})
 }
 $('local-login').onsubmit=e=>{e.preventDefault();void unlockLocal('manual')}
+$('move-local').onclick=()=>void unlockLocal('move')
 $('edit-local').onclick=()=>void unlockLocal('edit')
 async function clearLegacy(){
   await keyring('clear')
@@ -729,6 +760,7 @@ function renderProfiles(){
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
 function clearDrive(){
+  clearOwnerTools()
   $('account-wait').textContent=''
   $('refresh').removeAttribute('aria-busy')
   closePasteLink()
@@ -1384,7 +1416,7 @@ synchronize(()=>!$('settings').open && available(),()=>{
 },message=>$('sync-status').textContent=message)
 
 const backupUrls=new Set()
-for(const panel of document.querySelectorAll('.backup-panel:not(#vault-controls)')){
+for(const panel of document.querySelectorAll('.backup-panel:not(#vault-controls):not(#migration-controls)')){
   panel.ontoggle=()=>{
     if(!panel.open) for(const form of panel.querySelectorAll('form')) form.reset()
   }
@@ -1659,6 +1691,10 @@ function isOwnerInbox(){
 }
 function configureAccess(){
   const owner=current.access==='owner'
+  $('owner-tools').hidden=!owner || isOwnerInbox()
+  $('owner-reference').value=owner?current.reference:''
+  $('migration-controls').hidden=!owner || isOwnerInbox() || !migrationEnabled()
+  $('migration-source').textContent=owner && current.coordinates?'Source · '+current.coordinates.url+' · '+current.reference:''
   $('access-role').textContent=accessLabels[current.access]
   for(const id of ['share-controls','settings','account-profiles','vault-controls','backup-controls','index-controls','audit-controls']) $(id).hidden=!owner
   if(owner) $('index-usage').textContent=current.indexedEvents
@@ -2781,4 +2817,258 @@ if(location.protocol==='https:' && location.hostname!=='appassets.androidplatfor
   manifest.href='/portable/manifest.webmanifest'
   document.head.append(manifest)
   void registerWebPlayer()
+}
+
+// A portable reference pins the envelope, never a transport or a password.
+function clearImported(){
+  imported=inspectedKit=undefined
+  $('kit-restore-actions').hidden=true
+  $('kit-restore-confirm').checked=false
+  $('kit-restore-tools').open=false
+  for(const id of ['kit-restore-file','kit-restore-password','reference-file']) $(id).value=''
+  $('kit-status').textContent=$('reference-status').textContent=''
+}
+function applyReference(identity){
+  $('vault-reference').value=identity.prefix
+  $('vault-reference').dispatchEvent(new Event('input'))
+  imported=identity
+  $('reference-status').textContent='Empreinte à vérifier à l’ouverture · '+identity.fingerprint
+}
+async function ownerFile(id){
+  const file=$(id).files[0]
+  if(!file || file.size>8192) throw new Error()
+  return file.text()
+}
+$('vault-reference').addEventListener('input',()=>{
+  imported=inspectedKit=undefined
+  $('kit-restore-actions').hidden=true
+  $('reference-status').textContent=''
+})
+$('existing-vault').addEventListener('toggle',()=>{if(!$('existing-vault').open) clearImported()})
+$('kit-restore-file').onchange=()=>{
+  inspectedKit=undefined
+  $('kit-restore-actions').hidden=true
+  $('kit-status').textContent=''
+}
+$('kit-restore-tools').addEventListener('toggle',()=>{
+  if(!$('kit-restore-tools').open) $('kit-restore-password').value=''
+})
+$('kit-restore-password').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();$('kit-inspect').click()}}
+async function readOwnerFile(kit){
+  if(busy) return
+  const ticket=generation, status=$(kit?'kit-status':'reference-status')
+  inspectedKit=undefined
+  $('kit-restore-actions').hidden=true
+  if(!kit){
+    imported=undefined
+    $('vault-reference').value=''
+  }
+  working(true)
+  status.textContent='Vérification…'
+  try{
+    const file=await ownerFile(kit?'kit-restore-file':'reference-file')
+    const identity=kit?await inspectOwnerKit(file,$('kit-restore-password').value):await readReference(file)
+    if(ticket!==generation) return
+    applyReference(identity)
+    if(kit){
+      inspectedKit=file
+      $('kit-restore-confirm').checked=false
+      $('kit-restore-actions').hidden=false
+      status.textContent='Enveloppe vérifiée · '+identity.prefix
+    }
+  }catch{
+    if(ticket===generation && kit) $('kit-restore-password').value=''
+    if(ticket===generation) status.textContent='Fichier ou mot de passe invalide. Vérifiez le format propriétaire et la taille (8 Kio maximum).'
+  }finally{if(ticket===generation) working(false)}
+}
+$('reference-file').onchange=()=>void readOwnerFile(false)
+$('kit-inspect').onclick=()=>void readOwnerFile(true)
+$('kit-restore').onclick=async()=>{
+  if(busy || !inspectedKit || !$('kit-restore-confirm').checked || !$('password').reportValidity()) return
+  const status=$('kit-status')
+  let config
+  try{config=loginConfig()}catch(reason){status.textContent=reason.message;return}
+  if(!config.reference || config.reference!==imported?.prefix) return
+  if(!confirm('Restaurer uniquement les métadonnées manquantes sur '+config.url+' sous '+config.reference+' ? Vérifiez que le fournisseur empêche les écrasements conditionnels.')) return
+  const ticket=++generation
+  working(true)
+  connection=new AbortController()
+  $('cancel-login').hidden=false
+  status.textContent='Restauration et vérification…'
+  try{
+    await restoreOwnerKit(config,inspectedKit,$('kit-restore-password').value,$('password').value,
+      {signal:connection.signal,recover:$('mode').value==='recover',confirm:true})
+    if(ticket===generation){
+      inspectedKit=undefined
+      $('kit-restore-actions').hidden=true
+      $('kit-restore-file').value=''
+      status.textContent='Enveloppe restaurée. Saisissez de nouveau votre secret pour vérifier le journal.'
+    }
+  }catch(reason){
+    if(ticket===generation) status.textContent=reason instanceof S3Error?reason.message:'Restauration non confirmée. Vérifiez les secrets et la présence d’une enveloppe avant de réessayer.'
+  }finally{
+    if(ticket===generation){
+      $('kit-restore-password').value=$('password').value=''
+      $('kit-restore-confirm').checked=false
+      $('cancel-login').hidden=true
+      connection=undefined
+      working(false)
+    }
+  }
+}
+
+function downloadOwner(kit){
+  if(busy || current?.access!=='owner' || isOwnerInbox()) return
+  const password=$('owner-kit-password').value
+  $('owner-kit-password').value=''
+  void run(async session=>{
+    const data=kit?await exportOwnerKit(session,password):await exportReference(session)
+    if(current===session && !session.locked){
+      saveBackup(new Blob([data],{type:'application/json'}),kit?'guuu-secours.json':'guuu-reference.json')
+      $('owner-status').textContent='Téléchargement demandé. Vérifiez votre copie avant de quitter.'
+    }
+  })
+}
+$('owner-reference').onclick=()=>$('owner-reference').select()
+$('export-reference').onclick=()=>downloadOwner(false)
+$('owner-export').onsubmit=event=>{event.preventDefault();downloadOwner(true)}
+
+const migrationEnabled=()=>globalThis.guuuMigration!==false &&
+  document.querySelector('meta[name="guuu-migration"]')?.content==='enabled'
+function resetReview(){
+  migrationPlan=undefined
+  $('migration-plan').textContent=''
+  $('migration-review').hidden=true
+  $('migration-password').value=''
+  $('migration-confirm').checked=$('migration-save').checked=$('migration-recover').checked=false
+  $('migration-save').disabled=false
+}
+function clearOwnerTools(){
+  migrationTask?.abort()
+  migrationTask=undefined
+  verifiedCopy?.destination.lock()
+  verifiedCopy=undefined
+  resetReview()
+  $('owner-tools').open=$('migration-controls').open=false
+  $('owner-export').reset()
+  $('migration-form').reset()
+  $('owner-reference').value=''
+  $('owner-status').textContent=$('migration-source').textContent=$('migration-status').textContent=''
+  $('migration-switch').hidden=$('migration-cancel').hidden=true
+}
+$('migration-fields').oninput=()=>{resetReview();$('migration-status').textContent=''}
+$('migration-recover').onchange=()=>{
+  $('migration-save').checked=false
+  $('migration-save').disabled=$('migration-recover').checked
+}
+function cancelMigration(){
+  migrationTask?.abort()
+  if(verifiedCopy){
+    verifiedCopy.destination.lock()
+    verifiedCopy=undefined
+    $('migration-switch').hidden=$('migration-cancel').hidden=true
+    $('migration-status').textContent='Source conservée. Aucune copie distante supprimée.'
+    working(false)
+  }
+}
+$('migration-cancel').onclick=cancelMigration
+function migrationActive(){return !!(migrationTask || verifiedCopy || switchingCopy)}
+let switchingCopy=false
+for(const panel of [$('migration-controls'),$('account-tools')]){
+  panel.querySelector('summary').addEventListener('click',event=>{
+    if(panel.open && migrationActive()) event.preventDefault()
+  })
+  panel.addEventListener('toggle',()=>{
+    if(panel.open) return
+    if(migrationActive()){panel.open=true;return}
+    if(panel===$('migration-controls')){
+      $('migration-form').reset()
+      resetReview()
+      $('migration-status').textContent=''
+    }
+  })
+}
+async function migrationAction(copy){
+  const source=current, status=$('migration-status')
+  if(busy || !migrationEnabled() || source?.access!=='owner' || isOwnerInbox()) return
+  if(renewingAccess || !canLeaveDrive() || [...accounts.values()].some(({session})=>queues.get(session)?.jobs.some(job=>job.execute))){
+    status.textContent='Attendez la fin des transferts et des renouvellements avant de poursuivre.'
+    return
+  }
+  if(copy && (!migrationPlan || !$('migration-confirm').checked || !$('migration-password').value)){
+    status.textContent='Confirmez les vérifications et saisissez le secret du coffre.'
+    return
+  }
+  const task=migrationTask=new AbortController(), {signal}=task
+  const ticket=++generation
+  working(true)
+  error()
+  $('migration-cancel').hidden=false
+  const report=message=>{if(ticket===generation) status.textContent=message}
+  const plan=migrationPlan, password=$('migration-password').value
+  const recover=$('migration-recover').checked, save=!recover && $('migration-save').checked
+  resetReview()
+  let destination
+  try{
+    const route=normalizeStorage({username:source.coordinates.username,...Object.fromEntries(
+      ['url','region','accessKey','secretKey'].map(field=>[field,$('migration-'+field).value]))})
+    if(!copy){
+      const result=await inspectMigration(source,route,{signal,onProgress:report})
+      signal.throwIfAborted()
+      migrationPlan=result
+      $('migration-plan').textContent=result.source+' → '+result.target+' · '+result.count+' objets, '+size(result.bytes)+
+        ' dont '+result.existing+' objets déjà présents. Copie et vérification intégrale, trafic estimé jusqu’à environ '+size(result.bytes*6)+' hors frais de requêtes.'
+      $('migration-review').hidden=false
+      report(result.resumed?'Reprise détectée. Les objets existants seront relus.':result.persistent?'Relevé de reprise chiffré sur cet appareil.':'Relevé local indisponible. Reprenez par comparaison des inventaires.')
+      return
+    }
+    destination=await migrate(source,route,password,{plan,recover,signal,conditionalVerified:true,onProgress:report})
+    signal.throwIfAborted()
+    if(accounts.has(destination.connectionId)) throw new MigrationError('La destination est déjà ouverte. Verrouillez-la avant de recommencer.')
+    const prepared=save?await prepareProfile(route,password,{reference:destination.reference,fingerprint:await destination.localFingerprint(),signal}):undefined
+    signal.throwIfAborted()
+    verifiedCopy={destination,source,prepared}
+    destination=undefined
+    $('migration-form').reset()
+    $('migration-switch').hidden=false
+    report('Copie intégralement vérifiée sur '+plan.target+'. Pour basculer, gardez les autres clients arrêtés. Après toute nouvelle écriture, réconciliez les changements avant un retour à la source. Réémettez les autorisations et liens nécessaires.')
+  }catch(reason){
+    destination?.lock()
+    if(ticket===generation) $('migration-form').reset()
+    report(signal.aborted?'Opération annulée. Les objets déjà copiés sont conservés.':
+      reason instanceof MigrationError || reason instanceof S3Error || reason instanceof VaultError?reason.message:'Vérification non confirmée. Conservez la source et comparez à nouveau les inventaires.')
+  }finally{
+    if(ticket===generation){
+      migrationTask=undefined
+      if(!verifiedCopy){$('migration-cancel').hidden=true;working(false)}
+    }
+  }
+}
+$('migration-form').onsubmit=event=>{event.preventDefault();void migrationAction(false)}
+$('migration-copy').onclick=()=>void migrationAction(true)
+$('migration-switch').onclick=async()=>{
+  if(!migrationEnabled() || !verifiedCopy || verifiedCopy.source!==current) return
+  const {source,destination,prepared}=verifiedCopy
+  switchingCopy=true
+  verifiedCopy=undefined
+  const ticket=generation
+  $('migration-switch').hidden=$('migration-cancel').hidden=true
+  try{
+    const previous=localSessions.get(source)
+    if(previous?.auto){
+      await keyring('suspendPassword',passwordRef(previous))
+      await setAuto(previous.id,true,true)
+    }
+    if(ticket!==generation) throw new Error()
+    if(prepared) localSessions.set(destination,await saveProfile(prepared,{signal:source.signal}))
+    if(ticket!==generation) throw new Error()
+    accounts.delete(source.connectionId)
+    lockSession(source)
+    accounts.set(destination.connectionId,{session:destination,label:destination.label+' · '+new URL(destination.coordinates.url).hostname+' · '+destination.id.slice(0,8)})
+    activate(destination)
+    progress('Destination ouverte. Source conservée.'+(prepared?' Profil de destination enregistré.':' Conservez votre préfixe et les accès de destination.'))
+  }catch{
+    destination.lock()
+    if(ticket===generation) error('Bascule non confirmée. Vérifiez les profils locaux avant de réessayer.')
+  }finally{switchingCopy=false;if(ticket===generation) working(false)}
 }
