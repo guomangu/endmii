@@ -338,7 +338,7 @@ export class S3 {
         if(visit) visit(item,sizes[index])
         else result.add(item)
       }
-      onPage?.(count)
+      onPage?.(count,keys.map(key=>key.slice(this.#prefix.length)))
       this.#signal?.throwIfAborted()
       if (token === null) return Array.from(result)
       check(!seen.has(token))
