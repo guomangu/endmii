@@ -31,6 +31,7 @@ try {
   assert.ok(JSON.stringify(policy).includes(await accountId({url,username})))
   assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true)
   await page.click('#kit-manager summary')
+  await page.click('#kit-access > summary')
   await page.check('#quick-create')
   for(const [origin,user,pass,expected] of [
     [url,username,phrase,/différent/],

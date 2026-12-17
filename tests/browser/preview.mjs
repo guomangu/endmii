@@ -5,6 +5,23 @@ import { chromium } from 'playwright';
 const browser = await chromium.launch();
 try {
   await checkStatic(browser);
+  // Only test routing to the native command, never actually open a browser.
+  for (const width of [320, 1440]) {
+    const desktop = await browser.newPage({ viewport: { width, height: 800 } });
+    desktop.setDefaultTimeout(5000);
+    await desktop.addInitScript(() => {
+      window.isTauri = true;
+      window.commands = [];
+      window.__TAURI_INTERNALS__ = { invoke: async command => { window.commands.push(command); } };
+    });
+    await desktop.goto('http://127.0.0.1:1420/');
+    await desktop.getByRole('heading', { name: 'Ouvrir mon Drive' }).waitFor();
+    assert.ok(await desktop.getByRole('button', { name: 'Déverrouiller' }).isEnabled());
+    assert.ok(await desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await desktop.getByRole('button', { name: 'Se connecter à S3' }).click();
+    assert.deepEqual(await desktop.evaluate(() => window.commands), ['open_portable']);
+    await desktop.close();
+  }
   for (const [width, height] of [[1440, 900], [1024, 768], [390, 844], [320, 640]]) {
     const page = await browser.newPage({ viewport: { width, height }, locale: 'fr-FR' });
     page.setDefaultTimeout(5000);
@@ -201,7 +218,7 @@ try {
       await checkWidth();
     };
     await checkSharing();
-    await nav.getByRole('button', { name: 'Mes fichiers', exact: true }).click();
+    await nav.getByRole('button', { name: 'Mon Drive', exact: true }).click();
     assert.equal(await sharing.getAttribute('aria-pressed'), 'false');
     await button('Importer').waitFor();
     await checkEmptyActions(true);

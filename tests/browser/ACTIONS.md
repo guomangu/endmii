@@ -11,7 +11,7 @@ Les [commandes de validation](README.md) distinguent trois niveaux. **Isolé** s
 | Compagnon · actualiser, rechercher, catégories, tri, ajouter et réinitialiser les critères | Isolé | Interactions sur bibliothèque vide, aucune assertion sur le classement de vrais fichiers |
 | Compagnon · thèmes et Quitter | Isolé | Vue mobile, thème clair et sombre, réponse 204 et bibliothèque masquée |
 | Vue · Réglages, clair, sombre, fermer, Échap | Aperçu et isolé | Persistance en aperçu et réponses Rust du web complet, absence de débordement horizontal de la page |
-| Vue · Mes fichiers, Récents, S3, catégories, Partage, retours, Racine S3 | Aperçu | États vides et navigation. Ouverture d’une ligne, fil des sous-dossiers et navigation entre copies distantes en revue |
+| Vue · Mon Drive, Récents, S3, catégories, Partage, retours, Racine S3 | Aperçu | États vides et navigation. Ouverture d’une ligne, fil des sous-dossiers et navigation entre copies distantes en revue |
 | Vue · tri par nom, recherche, type, effacer, ajouter, retirer et réinitialiser les critères | Aperçu | Bascule du tri, puces cumulées, liste vide. Le tri d’un corpus réel reste à vérifier |
 | Vue · nouveau dossier, annuler, créer | Aperçu et isolé | Annulation, création dans les deux sens et erreur visible sur un nom invalide dans le web complet |
 | Vue · connexion manuelle, fichier de connexion, sélectionner, déconnecter | Revue | Vérifier le formulaire natif, la destination manquante et la reconnexion avec deux configurations autorisées |
