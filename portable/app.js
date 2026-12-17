@@ -104,7 +104,7 @@ async function signIn(config,password,options,interactive) {
       catch { error('Compte ouvert. Mémorisation indisponible sur cet appareil.') }
     }
     if(ticket!==generation) throw new Error()
-    if(previous && previous.session!==session) previous.session.lock()
+    if(previous && previous.session!==session) lockSession(previous.session)
     accounts.set(session.id,{session,label:session.label+' · '+new URL(config.url).hostname})
     pending = undefined
     activate(session)
@@ -209,6 +209,10 @@ function renderProfiles(){
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
 function clearDrive(){
+  resetSelection()
+  $('transfers').hidden=true
+  $('transfer-list').replaceChildren()
+  fileTarget=null
   resetSharing()
   $('join-form').reset()
   $('join-controls').open=$('share-controls').open=false
@@ -258,6 +262,7 @@ function showLogin(){
 function activate(session){
   clearDrive()
   current=session
+  showQueue(session)
   $('drive').hidden=false
   $('access').hidden=true
   for(const [id,account] of accounts) $('account').add(new Option(account.label,id))
@@ -280,10 +285,10 @@ function lock(all=false){
   $('recovery').close()
   wipe()
   if(all) {
-    for(const {session} of accounts.values()) session.lock()
+    for(const {session} of accounts.values()) lockSession(session)
     accounts.clear()
   } else if(current) {
-    current.lock()
+    lockSession(current)
     accounts.delete(current.id)
   }
   current=undefined
@@ -456,6 +461,8 @@ function render(){
   $('count').textContent=visible.length+' élément'+(visible.length===1?'':'s')
   const limit=150
   const key=JSON.stringify([current.id,parent,section,playlist,query,$('filter').value,[...selectedTags]])
+  if(key!==pageKey) resetSelection()
+  configureSelection(visible)
   if(key!==pageKey || pageOffset>=visible.length) pageOffset=0
   pageKey=key
   function showPage(offset){
@@ -464,6 +471,19 @@ function render(){
     const rows=document.createDocumentFragment()
     for(const e of visible.slice(offset,offset+limit)){
       const row=text('article','','entry')
+      if(selecting) {
+        const input=document.createElement('input')
+        input.type='checkbox'
+        input.className='select-entry'
+        input.setAttribute('aria-label','Sélectionner '+e.name)
+        input.checked=selection.has(e.id)
+        input.onchange=()=>{
+          if(input.checked) selection.add(e.id)
+          else selection.delete(e.id)
+          selectionStatus(visible)
+        }
+        row.append(input)
+      }
       const openEntry=button(e.name,()=>e.folder?navigate(undefined,e.id):run(s=>preview(s,e,visible)),'open')
       openEntry.prepend(text('small',e.folder?'':e.name.split('.').pop().slice(0,4).toUpperCase(),'badge'))
       if(e.folder) openEntry.firstElementChild.classList.add('folder')
@@ -474,7 +494,7 @@ function render(){
       describeMedia(openEntry,e)
       if(!e.folder && current.access==='inbox') openEntry.disabled=true
       row.append(openEntry)
-      if(current.access==='owner'){
+      if(!selecting && current.access==='owner'){
         const star=button(e.favorite?'★':'☆',()=>run(s=>s.favorite(e.id,!e.favorite)),'favorite')
         star.setAttribute('aria-label','Favori · '+e.name)
         star.setAttribute('aria-pressed',String(!!e.favorite))
@@ -493,7 +513,7 @@ function render(){
           row.append(accept)
         }
       }
-      if(!e.folder && current.access!=='inbox') row.append(button('Télécharger',()=>run(s=>download(s,e)),'download'))
+      if(!selecting && !e.folder && current.access!=='inbox') row.append(button('Télécharger',()=>downloadOne(e),'download'))
       const secondary=row.querySelector('button:not(.open,.favorite,.approve)')
       if(secondary){
         const more=button('⋯',()=>{
@@ -564,11 +584,20 @@ $('new-folder').onsubmit=event=>{
   void run(s=>s.mkdir(parent,name),'Dossier créé.')
 }
 for(const [id,trigger] of [['files','upload-files'],['folders','upload-folder']]){
-  $(trigger).onclick=()=>{expandImport(false);$(id).click()}
+  $(trigger).onclick=()=>{
+    fileTarget={session:current,folder:parent}
+    expandImport(false)
+    $(id).click()
+  }
   $(id).onchange=()=>{
     const files=Array.from($(id).files)
     $(id).value=''
-    if(files.length && current?.access!=='reader') void run((s,report)=>s.upload(parent,files,report),'Import terminé.')
+    const {session,folder}=fileTarget || {session:current,folder:parent}
+    fileTarget=null
+    if(files.length && session && session===current && session.access!=='reader') {
+      queueFor(session).enqueue(batchLabel('Import',files),
+        (control,report)=>session.upload(folder,files,report,control))
+    }
   }
 }
 function theme(dark){
@@ -684,7 +713,8 @@ function releaseImages(){
   imageUrls.clear()
 }
 
-import {installDrop,uploadDrop} from './transfers.js'
+import {installDrop,uploadDrop,TransferQueue} from './transfers.js'
+import {exportFiles,ExportError} from './export-files.js'
 import {synchronize} from './sync.js'
 function available() {
   if(!current || busy || $('drive').hidden || document.querySelector('dialog[open]')) return
@@ -693,7 +723,9 @@ function available() {
 installDrop(document.querySelector('.workspace'),()=>available() && !$('imports').hidden,
   roots=>{
     const folder=parent
-    void run((session,report)=>uploadDrop(session,folder,roots,report),'Import terminé.')
+    const session=current
+    queueFor(session).enqueue(batchLabel('Import',roots),
+      (control,report)=>uploadDrop(session,folder,roots,report,control))
   })
 synchronize(()=>!$('settings').open && available(),()=>{
   applyPreferences()
@@ -1071,8 +1103,156 @@ $('join-form').onsubmit=async event=>{
   } finally {
     for(const session of sessions){
       if(accounts.get(session.id)?.session===session) accounts.delete(session.id)
-      session.lock()
+      lockSession(session)
     }
     if(ticket===generation) working(false)
+  }
+}
+
+// Keep file handles and selections scoped to the session that opened the picker.
+const queues=new WeakMap()
+const transferStates={
+  queued:'En attente',running:'En cours',paused:'En pause',cancelling:'Annulation…',
+  complete:'Terminé',failed:'Échec',cancelled:'Annulé'
+}
+let fileTarget
+function lockSession(session) {
+  const queue=queues.get(session)
+  queues.delete(session)
+  queue?.close()
+  session.lock()
+}
+function batchLabel(direction,entries) {
+  return direction+' · '+(entries[0]?.name||'Sélection')+(entries.length>1?' + '+(entries.length-1):'')
+}
+function queueFor(session) {
+  if(!queues.has(session)) {
+    const queue=new TransferQueue(job=>{
+      if(!queues.has(session) || current!==session || $('drive').hidden) return
+      const changed=job.row?.dataset.state!==job.state
+      if(job.state==='removed') job.row.remove()
+      else updateJob(job)
+      if(!changed) return
+      showQueue(session,job.state==='queued' || job.state==='failed')
+      if(!job.execute && job.state!=='removed' && !busy) render()
+    })
+    queues.set(session,queue)
+  }
+  return queues.get(session)
+}
+function updateJob(job) {
+  if(!job.row) {
+    job.row=text('article','','transfer')
+    job.hint=job.label.startsWith('Import') ?
+      (current.access==='owner'?'Pour reprendre, sélectionnez le même lot dans le même ordre et le même dossier.':'Dépôt invité sans reprise après rechargement. Vérifiez les fichiers déjà déposés.') :
+      'Pour reprendre, sélectionnez le même lot dans le même ordre et le même dossier local avant de verrouiller ce compte.'
+    job.stateText=text('span','','state')
+    job.stateText.setAttribute('role','status')
+    job.bar=document.createElement('progress')
+    job.bar.setAttribute('aria-label',job.label)
+    job.detail=text('small','')
+    job.pause=button('Pause',job.toggle,'pause')
+    job.cancelButton=button('Annuler',job.cancel,'cancel')
+    job.close=button('Retirer',job.dismiss,'dismiss')
+    const actions=text('div','','actions')
+    actions.append(job.pause,job.cancelButton,job.close)
+    job.row.append(text('strong',job.label),job.stateText,job.bar,job.detail,actions)
+  }
+  if(job.row.dataset.state!==job.state) {
+    job.row.dataset.state=job.state
+    job.stateText.textContent=transferStates[job.state]
+    job.pause.textContent=job.state==='paused'?'Reprendre':'Pause'
+    const focused=job.row.contains(document.activeElement)
+    job.pause.hidden=job.cancelButton.hidden=!job.execute || job.state==='cancelling'
+    job.close.hidden=!!job.execute
+    if(focused && !job.execute) job.close.focus({preventScroll:true})
+  }
+  if(job.total>0) {
+    job.bar.max=job.total
+    job.bar.value=job.done
+  }
+  job.bar.hidden=!job.execute && !job.total
+  const reason=job.error
+  const failure=reason instanceof VaultError || reason instanceof S3Error || reason instanceof ExportError ?
+    reason.message : 'Vérifiez les droits, la connexion et les limites de taille, puis sélectionnez à nouveau les fichiers.'
+  const bytes=job.total?size(job.done)+' / '+size(job.total):''
+  const hint=['cancelled','failed'].includes(job.state)?job.hint:''
+  job.detail.textContent=[bytes,job.state==='failed'?failure:job.execute?job.report:'',job.warning,hint].filter(Boolean).join(' · ')
+}
+function showQueue(session,expand=false) {
+  const jobs=queues.get(session)?.jobs || []
+  const list=$('transfer-list')
+  for(const job of jobs) {
+    updateJob(job)
+    if(job.row.parentNode!==list) list.append(job.row)
+  }
+  const pending=jobs.filter(job=>job.execute).length
+  const failures=jobs.filter(job=>job.state==='failed').length
+  $('transfer-summary').textContent='Transferts · '+pending+' en cours ou en attente'+(failures?' · '+failures+' en échec':'')
+  $('transfers').hidden=!jobs.length
+  if(expand) $('transfers').open=true
+}
+
+let selecting=false
+const selection=new Set()
+function resetSelection() {
+  selection.clear()
+  selecting=false
+  $('selection').hidden=true
+  $('select-files').setAttribute('aria-pressed','false')
+  $('select-all').onchange=$('export-files').onclick=null
+}
+$('select-files').onclick=()=>{
+  if(selecting) resetSelection()
+  else selecting=true
+  render()
+}
+function selectionStatus(visible) {
+  $('select-all').checked=selection.size===visible.length && !!visible.length
+  $('select-all').indeterminate=selection.size>0 && selection.size<visible.length
+  $('export-files').disabled=!selection.size
+  $('export-files').textContent='Télécharger ('+selection.size+')'
+}
+function configureSelection(visible) {
+  $('select-files').hidden=current.access==='inbox' || !visible.length
+  $('select-files').setAttribute('aria-pressed',String(selecting))
+  $('selection').hidden=!selecting
+  if(!selecting) return
+  const ids=new Set(visible.map(e=>e.id))
+  for(const id of selection) if(!ids.has(id)) selection.delete(id)
+  selectionStatus(visible)
+  $('select-all').onchange=()=>{
+    selection.clear()
+    if($('select-all').checked) for(const entry of visible) selection.add(entry.id)
+    render()
+  }
+  $('export-files').onclick=async()=>{
+    const session=current
+    const entries=visible.filter(e=>selection.has(e.id))
+    if(!entries.length || session.access==='inbox') return
+    const picker=window.guuuDirectoryPicker || window.showDirectoryPicker
+    if(!picker) {
+      error('Le téléchargement groupé nécessite un navigateur autorisant le choix d’un dossier. Téléchargez les fichiers un par un sur cet appareil.')
+      return
+    }
+    error()
+    try {
+      const root=await picker.call(window,{mode:'readwrite'})
+      if(!root || current!==session || session.locked || $('drive').hidden) return
+      queueFor(session).enqueue(batchLabel('Téléchargement',entries),
+        control=>exportFiles(session,entries,root,control))
+      resetSelection()
+      render()
+    } catch(reason) {
+      if(reason.name!=='AbortError' && current===session) error('Dossier inaccessible. Autorisez l’écriture dans un dossier local.')
+    }
+  }
+}
+async function downloadOne(entry) {
+  const session=current
+  error()
+  try { await download(session,entry) }
+  catch(reason) {
+    if(current===session && reason.name!=='AbortError') error('Téléchargement impossible. Vérifiez la connexion et les droits d’écriture du navigateur.')
   }
 }
