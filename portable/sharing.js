@@ -15,6 +15,9 @@ function validatePhrase(phrase) {
   check(typeof phrase==='string' && phrase.length<=4096 && [...phrase].length>=12 &&
     !/[\uD800-\uDFFF]/u.test(phrase),'Choisissez une phrase dédiée de 12 caractères minimum.')
 }
+function policyIdentity(session){
+  return session.version===2 ? session.reference : session.id
+}
 export async function issue(session,role,bucket,ownerPassword,phrase) {
   active(session)
   validatePhrase(phrase)
@@ -23,14 +26,14 @@ export async function issue(session,role,bucket,ownerPassword,phrase) {
   check(typeof bucket==='string' && hostname.startsWith(bucket+'.'),
     'Le nom du bucket doit correspondre à l’origine du compte.')
   try {
-    memberPolicy(bucket,role,role==='depositor'?null:session.id,role==='reader'?null:'0'.repeat(64))
+    memberPolicy(bucket,role,role==='depositor'?null:policyIdentity(session),role==='reader'?null:'0'.repeat(64))
   } catch { throw new ShareError('Vérifiez le nom du bucket et les droits sélectionnés.') }
   const {payload,inboxSession,inboxPassword}=await session.invite(role,ownerPassword,phrase)
   try {
     active(session)
     const invitation=await encodeInvitation(payload,phrase)
     active(session)
-    const iam=memberPolicy(bucket,role,payload.space?session.id:null,inboxSession?.id??null)
+    const iam=memberPolicy(bucket,role,payload.space?policyIdentity(session):null,inboxSession?policyIdentity(inboxSession):null)
     const policy=new Blob([JSON.stringify(iam,null,2)],{type:'application/json'})
     return {invitation,policy,inboxSession,inboxPassword}
   } catch(error) {
