@@ -678,6 +678,26 @@ function playbackFailed(event:Event){
 </script>
 
 <template>
+<main v-if="locked" class="welcome">
+  <header>
+    <div class="brand"><span><Layers/></span>GUUU</div>
+    <button id="settings-open" aria-label="Réglages" title="Réglages" :disabled="busy" @click="settings?.showModal()"><Settings/></button>
+  </header>
+  <section :aria-busy="busy">
+    <Cloud class="welcome-icon"/>
+    <h1>Mon Drive</h1>
+    <p>Connectez votre stockage S3 dans le navigateur pour retrouver vos fichiers chiffrés sur tous vos appareils.</p>
+    <button class="primary" :disabled="busy" @click="openPortable"><Globe/>Se connecter à S3</button>
+    <div class="local-access">
+      <strong>Coffre de cet ordinateur</strong>
+      <p>Votre ancien coffre reste accessible avec le trousseau local.</p>
+      <button class="outline" :disabled="busy" @click="run('unlock')"><KeyRound/>Déverrouiller</button>
+    </div>
+    <p v-if="busy" role="status">Ouverture en cours…</p>
+    <p v-if="error" role="alert">{{error}}</p>
+  </section>
+</main>
+<template v-else>
 <aside>
   <div class="brand"><span><Layers/></span>GUUU</div>
   <nav aria-label="Bibliothèque">
@@ -701,7 +721,7 @@ function playbackFailed(event:Event){
 <main>
 <header>
   <span v-if="sharing" class="share-heading"><Users/>Espaces partagés</span>
-  <label v-else class="search"><Search/><input type="search" aria-label="Rechercher" placeholder="Rechercher" v-model="query" :disabled="locked || busy"></label>
+  <label v-else class="search"><Search/><input type="search" aria-label="Rechercher" placeholder="Rechercher dans ce dossier ou cette vue" v-model="query" :disabled="locked || busy"></label>
   <CastPanel v-if="!locked" ref="castPanel" :entries="entries" :blocked="busy"/>
   <button id="settings-open" title="Réglages" aria-label="Réglages" :disabled="busy" @click="settings?.showModal()"><Settings/></button>
   <button title="Actualiser" aria-label="Actualiser" :disabled="!native||locked||busy" @click="run('list')"><RefreshCw/></button>
@@ -798,13 +818,6 @@ function playbackFailed(event:Event){
     </div>
   </details>
   <div v-if="busy" class="empty" role="status"><RefreshCw/>{{ importBusy || 'Opération en cours…' }}</div>
-  <div v-else-if="locked" class="empty">
-    <div class="art"><LockKeyhole/></div>
-    <h3>Votre espace est verrouillé</h3>
-    <button v-if="desktop" class="soft" @click="openPortable"><Globe/>Mes coffres S3 · accès direct</button>
-    <p>Déverrouillez le trousseau local pour accéder à vos fichiers.</p>
-    <button class="primary" @click="run('unlock')"><KeyRound/>Déverrouiller</button>
-  </div>
   <div v-else-if="!visible.length" class="empty">
     <div class="art"><Search v-if="searching"/><component v-else-if="category" :is="categories[category]"/><Cloud v-else-if="remote"/><FolderPlus v-else/></div>
     <h3>{{ searching?'Aucun résultat':category?'Cette catégorie est vide':remote && parent?'Ce dossier est vide':remote?'Aucune copie S3':recent?'Aucun fichier récent':parent?'Ce dossier est vide':'Votre espace est vide' }}</h3>
@@ -836,6 +849,7 @@ function playbackFailed(event:Event){
   </div>
 </section>
 </main>
+</template>
 <MetadataPanel v-if="native && !locked && metadataTarget" :entry="metadataTarget" :probe="group(metadataTarget)==='Vidéos'||group(metadataTarget)==='Musique'" @close="metadataEntry=undefined" @updated="updatedMetadata"/>
 <dialog ref="settings" class="settings" aria-labelledby="settings-title" @cancel="busy && $event.preventDefault()">
   <div class="heading"><h3 id="settings-title">Réglages</h3><button aria-label="Fermer" :disabled="busy" @click="settings?.close()"><X/></button></div>
@@ -845,7 +859,7 @@ function playbackFailed(event:Event){
     <button id="theme-dark" :aria-pressed="theme==='dark'" @click="chooseTheme('dark')"><Moon/>Sombre</button>
   </div>
   <strong>Connexions S3</strong>
-    <button v-if="desktop" class="soft" @click="openPortable"><Globe/>Mes coffres S3 · accès direct</button>
+    <button v-if="desktop" class="soft" @click="openPortable"><Globe/>Se connecter à S3</button>
   <p v-if="!native">Les connexions sont disponibles dans l’application de bureau.</p>
   <p v-else-if="locked">Déverrouillez le coffre pour gérer vos connexions.</p>
   <template v-else>
