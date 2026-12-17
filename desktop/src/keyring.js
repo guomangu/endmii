@@ -14,7 +14,7 @@
   }})
   Object.defineProperty(window,'takeGuuuKeyring',{configurable:true,value:()=>{
     delete window.takeGuuuKeyring
-    return (op,data=null)=>new Promise((resolve,reject)=>{
+    const send=(op,data)=>new Promise((resolve,reject)=>{
       if(!allowed() || pending) return reject(new Error())
       const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
       pending={id,resolve,reject}
@@ -22,7 +22,19 @@
       catch {pending=undefined;reject(new Error())}
       setTimeout(()=>{
         if(pending?.id===id){pending=undefined;reject(new Error())}
-      },35000)
+      },95000)
     })
+    let tail,previous
+    return (op,data=null)=>{
+      const run=async()=>{
+        if(op==='writeProfiles') data={previous,next:data}
+        const result=await send(op,data)
+        if(op==='readProfiles') previous=JSON.parse(JSON.stringify(result))
+        return result
+      }
+      const result=tail ? tail.then(run) : run()
+      tail=result.catch(()=>{})
+      return result
+    }
   }})
 })()

@@ -62,3 +62,5 @@ mkdir -p target/journal-test
 javac -d target/journal-test android/src/JournalPolicy.java android/JournalPolicyTest.java
 java -cp target/journal-test app.guuu.android.JournalPolicyTest
 ```
+
+Les profils locaux utilisent le [pont Profiles](src/README.md) et Android Keystore. Tester une fermeture complète, une réouverture et l’oubli sur un appareil dédié. Le mot de passe reste requis.
