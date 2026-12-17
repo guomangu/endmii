@@ -1,4 +1,4 @@
-import {attachWindow} from './windows.js'
+import {attachWindow,systemPlayback,canRoute,routeMedia} from './windows.js'
 let token = location.hash.slice(1)
 history.replaceState(null, '', location.pathname)
 const $ = id => document.getElementById(id)
@@ -143,9 +143,20 @@ for (const label of ['Tous','Vidéos','Musique','Images','Documents','Autres']) 
 }
 $('search').oninput=render
 $('sort').onclick=()=>{direction*=-1;$('sort').setAttribute('aria-label',direction===1?'Trier par nom décroissant':'Trier par nom croissant');$('sort').textContent=direction===1?'A → Z':'Z → A';render()}
+function compact(mini){
+  if(dialog.open)dialog.close()
+  dialog.classList.toggle('mini',mini)
+  $('mini').setAttribute('aria-label',mini?'Restaurer le lecteur':'Réduire le lecteur')
+  $('mini').textContent=mini?'↗':'↘'
+  if(mini)dialog.show()
+  else dialog.showModal()
+  dialog.scrollTop=0
+  $('mini').focus({preventScroll:true})
+}
+$('mini').onclick=()=>compact(!dialog.classList.contains('mini'))
 let cleanupTracks
 function clearPreview(){
-  $('controls').hidden=$('zoom').hidden=true
+  $('mini').hidden=$('controls').hidden=$('zoom').hidden=true
   $('controls').querySelectorAll('button,select').forEach(el=>{el.onclick=el.onchange=null})
   cleanupTracks?.()
   cleanupTracks=undefined
@@ -167,6 +178,9 @@ function closeViewer(){
   $('fields').replaceChildren()
   $('title').textContent=''
   if(dialog.open) dialog.close()
+  dialog.classList.remove('mini')
+  $('mini').setAttribute('aria-label','Réduire le lecteur')
+  $('mini').textContent='↘'
 }
 function end(){
   token=''
@@ -226,6 +240,7 @@ async function refresh(){
 }
 $('refresh').onclick=refresh
 function openFile(file){
+  if(dialog.classList.contains('mini'))compact(false)
   const group=displayed.filter(item=>item.kind===file.kind)
   const index=group.indexOf(file)
   const queue=$('queue')
@@ -325,7 +340,13 @@ $('zoom-in').onclick=()=>zoom(scale+25)
 $('zoom-out').onclick=()=>zoom(scale-25)
 $('fit').onclick=()=>zoom(100)
 function setupMedia(media,file,signal){
-  $('controls').hidden=false
+  $('mini').hidden=$('controls').hidden=false
+  signal.addEventListener('abort',systemPlayback(media,closeViewer),{once:true})
+  $('route').hidden=!canRoute(media)
+  $('route').onclick=async()=>{
+    if(!await routeMedia(media)&&!signal.aborted)$('route').textContent='Diffusion indisponible'
+  }
+  $('route').textContent='Diffuser'
   const listen=(name,action)=>media.addEventListener(name,action,{signal})
   const seek=delta=>{
     if(Number.isFinite(media.duration))media.currentTime=Math.max(0,Math.min(media.duration,media.currentTime+delta))

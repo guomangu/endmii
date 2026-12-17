@@ -36,7 +36,7 @@
 </section>
 </main>
 <dialog id="viewer" aria-labelledby="title">
-<div class="bar"><h2 id="title"></h2><button id="close" autofocus>Fermer</button></div>
+<div class="bar"><h2 id="title"></h2><button id="mini" hidden aria-label="Réduire le lecteur">↘</button><button id="close" autofocus>Fermer</button></div>
 <details id="metadata" class="meta"><summary>Métadonnées</summary><div id="fields"></div></details>
 <div class="transport">
 <button id="file-prev" aria-label="Fichier précédent">‹</button>
@@ -51,7 +51,7 @@
 <select id="speed" aria-label="Vitesse de lecture">
 <option value=".5">0,5×</option><option value=".75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option>
 </select>
-<button id="fullscreen">Plein écran</button>
+<button id="route" hidden>Diffuser</button><button id="fullscreen">Plein écran</button>
 </div>
 <div id="zoom" hidden>
 <button id="zoom-out" aria-label="Zoom arrière">−</button>

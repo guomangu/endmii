@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import {computed,ref,nextTick,onBeforeUnmount,onMounted} from 'vue'
+import {computed,watch,ref,nextTick,onBeforeUnmount,onMounted} from 'vue'
 import {attachWindow} from './windows'
+import {systemPlayback,canRoute,routeMedia} from '../web/companion/windows.js'
 import {useTracks} from './useTracks'
 import {trackLabel} from './tracks'
 import {remoteParent, visibleRemote} from './tree'
@@ -460,6 +461,24 @@ function openFolder(){
   modal.value?.showModal()
 }
 const media=ref<HTMLMediaElement>()
+const mini=ref(false)
+watch(media,(node,_,cleanup)=>{
+  if(node)cleanup(systemPlayback(node,closePlayer))
+},{flush:'sync'})
+function compact(){
+  const dialog=player.value
+  if(!dialog?.open || !media.value)return
+  dialog.close()
+  mini.value=!mini.value
+  if(mini.value)dialog.show()
+  else dialog.showModal()
+  dialog.scrollTop=0
+  dialog.querySelector<HTMLButtonElement>('.compact')?.focus({preventScroll:true})
+}
+async function route(){
+  const node=media.value
+  if(node && !await routeMedia(node) && node===media.value)mediaError.value='Diffusion indisponible sur cet appareil.'
+}
 const source=ref('')
 const {updateSubtitleWindow,streams,audio,subtitle,alternate,captions,track,audioError,subtitleError,audioBusy,subtitleBusy,
   loaded,audioFailed,subtitleFailed,applyCaptions,chooseAudio,chooseSubtitle,resetTracks}=useTracks(media,selected,{
@@ -585,6 +604,7 @@ function detachMedia(){
   }
 }
 function releaseMedia(){
+  mini.value=false
   zoom.value=100
   speed.value=1
   detachMedia()
@@ -629,11 +649,12 @@ async function showPage(number:number){
 }
 
 function openShared(id:string,file:{name:string,size:number}){
-  if(!sharing.value || locked.value || busy.value || selected.value) return
+  if(!sharing.value || locked.value || busy.value || (selected.value && !mini.value)) return
   return open({id,name:file.name,size:file.size,folder:false,copied:true,parent:'',modified:0},true)
 }
 async function open(e:Entry,shared=false){
   if(e.folder) return browse(e.id)
+  if(mini.value) closePlayer()
   sharedPlayer.value=shared
   const request=shared?{id:e.id,name:e.name}:{id:e.id,remote:e.copied}
   const ticket=++generation
@@ -974,9 +995,11 @@ function playbackFailed(event:Event){
       <button class="primary" :disabled="!native||busy||!name.trim()">Créer</button></div>
   </form>
 </dialog>
-<dialog :id="sharedPlayer?'share-player':undefined" ref="player" class="viewer" @keydown="shortcut" aria-labelledby="detail-title" @cancel.prevent="closePlayer" @close="!player?.open && releaseMedia()">
+<dialog :id="sharedPlayer?'share-player':undefined" ref="player" class="viewer" :class="{mini}" @keydown="shortcut" aria-labelledby="detail-title" @cancel.prevent="closePlayer" @close="!player?.open && releaseMedia()">
   <template v-if="selected">
-    <div class="heading"><h3 id="detail-title">{{ selected.name }}</h3><button :id="sharedPlayer?'share-close':undefined" aria-label="Fermer" autofocus @click="closePlayer"><X/></button></div>
+    <div class="heading"><h3 id="detail-title">{{ selected.name }}</h3>
+      <button v-if="media" class="compact" :aria-label="mini?'Restaurer le lecteur':'Réduire le lecteur'" @click="compact">{{mini?'↗':'↘'}}</button>
+      <button :id="sharedPlayer?'share-close':undefined" aria-label="Fermer" autofocus @click="closePlayer"><X/></button></div>
     <div class="source-label"><Cloud v-if="selected.copied"/><HardDrive v-else/>{{ selected.copied ? 'S3' : 'Local' }}</div>
     <div v-if="currentIndex>=0 && queue.length>1" class="transport">
       <button aria-label="Fichier précédent" :disabled="currentIndex===0" @click="moveTo(currentIndex-1)"><SkipBack/></button>
@@ -1033,6 +1056,7 @@ function playbackFailed(event:Event){
       <select aria-label="Vitesse de lecture" :value="speed" @change="setSpeed(Number(($event.target as HTMLSelectElement).value))">
         <option v-for="rate in [0.5,0.75,1,1.25,1.5,1.75,2]" :key="rate" :value="rate">{{rate}}×</option>
       </select>
+      <button v-if="canRoute(media)" @click="route">Diffuser</button>
       <button v-if="kind==='Vidéos' && fullscreenAvailable" aria-label="Plein écran" @click="fullscreen"><Maximize/></button>
       <small>J / K / L · Reculer, lecture ou pause, avancer</small>
     </div>

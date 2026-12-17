@@ -134,3 +134,50 @@ export function attachWindow(media,fetchBytes,fail){
   volume()
   return stop
 }
+
+// Les deux lecteurs ne publient ni URL, ni pochette, ni nom de fichier.
+// Chaque démontage retire aussi les handlers installés sur le navigateur.
+export function systemPlayback(media, close) {
+  const session=navigator.mediaSession
+  if(!session)return ()=>{}
+  const installed=[]
+  function bind(action,handler){
+    try{session.setActionHandler(action,handler);installed.push(action)}catch{/* action facultative */}
+  }
+  function seek(seconds){
+    if(Number.isFinite(media.duration))media.currentTime=Math.max(0,Math.min(media.duration,seconds))
+  }
+  function update(){
+    session.playbackState=media.paused||media.ended?'paused':'playing'
+  }
+  try{session.metadata=new MediaMetadata({title:'GUUU'})}catch{/* WebView partiel */}
+  bind('play',()=>media.play().catch(()=>{}))
+  bind('pause',()=>media.pause())
+  bind('stop',close)
+  bind('seekbackward',e=>seek(media.currentTime-(e.seekOffset||10)))
+  bind('seekforward',e=>seek(media.currentTime+(e.seekOffset||10)))
+  bind('seekto',e=>seek(e.seekTime))
+  const events=['play','pause','ended']
+  for(const name of events)media.addEventListener(name,update)
+  update()
+  return ()=>{
+    for(const name of events)media.removeEventListener(name,update)
+    for(const action of installed)session.setActionHandler(action,null)
+    session.metadata=null
+    session.playbackState='none'
+  }
+}
+
+export function canRoute(media){
+  return !!media && !media.disableRemotePlayback &&
+    !!(media.remote?.prompt || media.webkitShowPlaybackTargetPicker)
+}
+
+// Le choix du récepteur et le transport restent entièrement natifs.
+export async function routeMedia(media){
+  try{
+    if(media.remote?.prompt)await media.remote.prompt()
+    else media.webkitShowPlaybackTargetPicker()
+    return true
+  }catch(error){return error.name==='NotAllowedError'||error.name==='AbortError'}
+}
