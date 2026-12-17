@@ -80,6 +80,8 @@ sudo apt install ./guuu_0.1.0-7_amd64.deb
 
 **Oublier cet appareil** retire le profil choisi localement. Gardez vos coordonnées et vos accès S3 séparément. Effacer les données du site, changer de navigateur ou quitter une session privée peut imposer de tout ressaisir. La protection locale ne protège pas contre un script malveillant actif pendant la connexion. Un ancien indice d’adresse ne contient pas les clés nécessaires à la reprise.
 
+Si GUUU signale un journal différent du repère enregistré, interrompez les écritures. Un retour à une ancienne copie ou des ajouts concurrents peuvent provoquer cette alerte. Vérifiez le bon emplacement, comparez le journal à une référence indépendante et contrôlez les derniers fichiers avant de recréer un profil. Conservez l’ancien repère durant ce contrôle.
+
 Dans la RC12, **Connexion S3** apparaît dès l’ouverture. Sur chaque appareil, utilisez les mêmes coordonnées et le même identifiant GUUU. Les clés S3 donnent accès au stockage. Votre mot de passe GUUU déchiffre le coffre sur cet appareil. Seuls les fichiers importés dans cet espace GUUU apparaissent dans **Mon Drive**.
 
 Collez l’adresse complète du bucket ou le point de terminaison IDrive e2, par exemple `s3.eu-west-4.idrivee2.com`. Dans le second cas, indiquez aussi le nom du bucket. Vérifiez la destination affichée avant de vous connecter. Sur un grand Drive, le compteur indique combien d’entrées du journal chiffré ont été traitées. Vous pouvez annuler la connexion puis corriger un champ.
