@@ -28,6 +28,7 @@ work=$(mktemp -d "$PWD/target/verify.XXXXXXXX")
 trap 'find "$work" -depth -delete' EXIT
 mkdir "$work"/{rpm,deb,linux,web}
 rpm2cpio "$out/$rpm" | (cd "$work/rpm" && cpio -idm --quiet --no-absolute-filenames)
+[[ $(dpkg-deb -f "$out/$deb" Suggests) == "python3-venv, nodejs (>= 22)" ]]
 dpkg-deb -x "$out/$deb" "$work/deb"
 tar --no-same-owner -xzf "$out/$linux" -C "$work/linux"
 tar --no-same-owner -xzf "$out/$web" -C "$work/web"

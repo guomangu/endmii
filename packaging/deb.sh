@@ -37,10 +37,9 @@ Architecture: amd64
 Section: utils
 Priority: optional
 Maintainer: GUUU <guuu@localhost.invalid>
-Suggests: nodejs (>= 22)
 Depends: xdg-utils, libc6 (>= 2.41), libgcc-s1, libgtk-3-0t64, libwebkit2gtk-4.1-0, libjavascriptcoregtk-4.1-0, libsoup-3.0-0, libglib2.0-0t64, libsecret-tools, zenity, ffmpeg (>= 7:7.1), util-linux, poppler-utils, python3, ca-certificates, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
 Recommends: gnome-keyring, gstreamer1.0-libav, gstreamer1.0-plugins-bad
-Suggests: python3-venv
+Suggests: python3-venv, nodejs (>= 22)
 Description: GUUU encrypted desktop library for S3 storage
  Browse encrypted files, play media and manage S3 copies from a Linux desktop.
  A Secret Service session is required to unlock the local profile.
