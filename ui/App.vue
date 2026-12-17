@@ -536,16 +536,18 @@ async function toggleAudio(){
   const node=media.value
   if(!node) return
   const ticket=generation
-  mediaError.value=''
   if(!node.paused && !node.ended){
     node.pause()
     return
   }
+  const failure='La lecture n’a pas pu démarrer. Vérifiez le format et la sortie audio.'
+  if(mediaError.value===failure) mediaError.value=''
   try{
     await node.play()
-  }catch{
-    if(active(ticket) && node===media.value && node.paused)
-      mediaError.value='La lecture n’a pas pu démarrer. Vérifiez le format et la sortie audio.'
+  }catch(reason){
+    if(reason instanceof DOMException && reason.name==='AbortError') return
+    if(active(ticket) && node===media.value && node.paused && !mediaError.value)
+      mediaError.value=failure
   }
 }
 function seekAudio(event:Event){
