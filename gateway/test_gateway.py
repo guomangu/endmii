@@ -1,5 +1,7 @@
 """Vérification locale du site et du dépôt de liens opaques."""
 import http.client
+import sqlite3
+from contextlib import closing
 import os
 from types import SimpleNamespace
 from io import BytesIO
@@ -11,7 +13,7 @@ from pathlib import Path
 import tempfile
 import time
 from unittest.mock import patch
-from guuu import Server, Handler, Links, LINK, READ, REVOKE, PAIR, POLL, ANSWER, ACCEPT, DELIVER, CANCEL
+from guuu import Server, Handler, Links, digest, LINK, READ, UPDATE, REVOKE, PAIR, POLL, ANSWER, ACCEPT, DELIVER, CANCEL
 
 class GatewayCase(unittest.TestCase):
     def setUp(self):
@@ -180,10 +182,73 @@ class LinkAPI(GatewayCase):
         self.assertEqual(self.call(READ, {**read, "readKey": revoke["token"]})[0], 404)
         self.assertEqual(self.call(REVOKE, {**revoke, "token": read["readKey"]})[0], 404)
         for _ in range(2):
-            self.assertEqual(self.call(READ, read)[:2], (200, {"box": "YWJj"}))
+            status, item, _ = self.call(READ, read)
+            self.assertEqual((status, item["box"], item["version"]), (200, "YWJj", 1))
+            self.assertGreater(item["expires"], time.time()*1000)
         self.assertEqual(self.call(REVOKE, revoke)[:2], (200, {"ok": True}))
         self.assertEqual(self.call(READ, read)[0], 404)
         self.assertEqual(self.call(REVOKE, revoke)[0], 404)
+
+    def test_migrate_active_links(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "links.sqlite3"
+            path.touch(mode=0o600)
+            expiry = int(time.time()) + 120
+            with closing(sqlite3.connect(path)) as db:
+                db.execute("CREATE TABLE links(id TEXT PRIMARY KEY, read_hash BLOB NOT NULL, "
+                           "revoke_hash BLOB NOT NULL, expires REAL NOT NULL, once_only INTEGER NOT NULL, "
+                           "box BLOB NOT NULL)")
+                db.execute("INSERT INTO links VALUES (?,?,?,?,?,?)",
+                           ("1"*64, digest("2"*64), digest("3"*64), expiry, 0, b"YWJj"))
+                db.commit()
+            read = {"id": "1"*64, "readKey": "2"*64}
+            links = Links(root)
+            self.assertEqual(links.execute(READ, read), (200, {"box": "YWJj", "version": 1, "expires": expiry*1000}))
+            self.assertEqual(links.execute(UPDATE, {"id": "1"*64, "token": "3"*64, "box": "YQ", "version": 1}),
+                             (200, {"ok": True, "version": 2, "expires": expiry*1000}))
+            self.assertEqual(Links(root).execute(READ, read), (200, {"box": "YQ", "version": 2, "expires": expiry*1000}))
+
+    def test_update_compare_and_swap(self):
+        read, revoke = self.create()
+        expiry = self.call(READ, read)[1]["expires"]
+        barrier = threading.Barrier(2)
+        def publish(box):
+            barrier.wait(timeout=2)
+            return self.call(UPDATE, {**revoke, "box": box, "version": 1})[:2]
+        boxes = ("YQ", "Yg")
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(publish, boxes))
+        self.assertCountEqual(outcomes, [(409, {}), (200, {"ok": True, "version": 2, "expires": expiry})])
+        winner = boxes[outcomes.index((409, {})) ^ 1]
+        self.assertEqual(self.call(READ, read)[1], {"box": winner, "version": 2, "expires": expiry})
+        update = {**revoke, "box": "Yw", "version": 2}
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            task = pool.submit(self.call, UPDATE, update)
+            self.assertEqual(self.call(REVOKE, revoke)[0], 200)
+            self.assertIn(task.result()[0], (200, 404))
+        self.assertEqual(self.call(UPDATE, update)[0], 404)
+        self.assertEqual(self.call(READ, read)[0], 404)
+
+    def test_update_guards(self):
+        once, token = self.create(True)
+        self.assertEqual(self.call(UPDATE, {**token, "box": "YQ", "version": 1})[0], 409)
+        self.assertEqual(self.call(READ, {**once, "confirm": True})[1]["box"], "YWJj")
+        read, revoke = self.create()
+        update = {**revoke, "box": "YQ", "version": 1}
+        for change in [{"version": v} for v in (0, True, 1.0, "1", 2**53)] + [{"box": "a"}, {"ttl": 1}]:
+            self.assertEqual(self.call(UPDATE, {**update, **change})[0], 400)
+        self.assertEqual(self.call(UPDATE, update, origin="https://other.example.org")[0], 403)
+        self.assertEqual(self.call(UPDATE, {**update, "token": read["readKey"]})[0], 404)
+        with patch("guuu.time.time", return_value=time.time()+604801):
+            self.assertEqual(self.call(UPDATE, update)[0], 404)
+        self.create()
+        with patch("guuu.MAX_BYTES", 6):
+            self.assertEqual(self.call(UPDATE, {**update, "box": "YWJj"})[0], 429)
+            self.assertEqual(self.call(UPDATE, update)[0], 200)
+        for _ in range(60):
+            self.server.links.allow(True)
+        self.assertEqual(self.call(UPDATE, {**update, "version": 2})[0], 429)
+        self.assertEqual(self.call(READ, read)[1]["version"], 2)
 
     def test_confirm_once(self):
         read, _ = self.create(True)
