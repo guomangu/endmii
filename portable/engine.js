@@ -1,3 +1,4 @@
+import {inventory,unchanged,usable,readIndex,publishIndex} from './journal-index.js'
 import {matchesSearch} from './sort.js'
 import {sendPairing} from './pairing.js'
 import {parseLink} from './link-origin.js'
@@ -143,7 +144,7 @@ export async function accountId(config) {
   return sha256(new URL(config.url).origin+'\n'+config.username.trim().normalize('NFC'))
 }
 
-export async function open(config,password,{create=false,recover=false,kit=false,signal,onFolder,onDiagnostics,onProgress=()=>{}}={}) {
+export async function open(config,password,{create=false,recover=false,kit=false,skipIndex=false,signal,onFolder,onDiagnostics,onProgress=()=>{}}={}) {
   check(globalThis.crypto?.subtle,'WebCrypto indisponible. Utilisez une origine HTTPS.')
   check(typeof password === 'string' && password.length <= 4096 && !(create && recover),'Mode de connexion invalide.')
   const metrics=typeof onDiagnostics==='function' ? {pages:0,gets:0,bytes:0,peak:0} : null
@@ -199,7 +200,7 @@ export async function open(config,password,{create=false,recover=false,kit=false
     const session = new Session(sessionToken, id, normalized, prefix, key, recovery, store, controller, envelope.slice(), 'owner', normalized)
     onProgress('Inventaire du journal chiffré…')
     mark('keyReadyMs')
-    await session.initializeJournal(onProgress,onFolder,metrics)
+    await session.initializeJournal(onProgress,onFolder,metrics,skipIndex || create || recover || kit)
     mark('indexedMs')
     controller.signal.throwIfAborted()
     return session
@@ -329,7 +330,8 @@ class Session {
   get locked() { return this.#controller.signal.aborted }
   get revision() { return this.#events.size }
   // Private to this unlocked session. Never return references to the projected journal.
-  #cached; #index
+  #cached; #index; #indexedEvents=0
+  get indexedEvents(){ return this.locked ? 0 : this.#indexedEvents }
   #projection() {
     return this.#cached ??= project([...this.#events.values()])
   }
@@ -383,8 +385,49 @@ class Session {
     this.#queue = run.catch(()=>{})
     return run
   }
-  initializeJournal(progress,onFolder,metrics) { return this.#serial(async()=>{ await this.#refresh(progress,onFolder,metrics) }) }
-  refresh(progress) { return this.#serial(async()=>structuredClone(await this.#refresh(progress))) }
+  initializeJournal(progress,onFolder,metrics,skipIndex=false) {
+    return this.#serial(async()=>{
+      const snapshot=await this.#snapshot(false,undefined,progress,onFolder,metrics,{skipIndex})
+      this.#commit(snapshot)
+      this.#indexedEvents=snapshot.indexed
+      if(metrics) metrics.indexed=this.#indexedEvents
+    })
+  }
+  #indexOptions(){
+    this.#owner()
+    return {config:this.#config,key:this.#key,prefix:this.#prefix,store:this.#store,signal:this.signal}
+  }
+  buildJournalIndex(report=()=>{}){
+    return this.#serial(async()=>{
+      const options=this.#indexOptions()
+      await this.#checkEnvelope()
+      const records=await inventory(options.store)
+      let total=0
+      for(const row of records.values()) total+=row.size
+      check(records.size && total<=64*1024**2,'Journal vide ou trop volumineux pour cet index.')
+      const snapshot=await this.#snapshot(true,report,undefined,undefined,undefined,{capture:records})
+      this.#active()
+      for(const [id,hash] of this.#hashes)
+        check(snapshot.hashes.get(id)===hash,'Un événement connu manque ou a été remplacé.')
+      return publishIndex(options,records,report,async()=>{
+        await this.#checkEnvelope()
+        check(unchanged(records,await inventory(options.store)),'Journal modifié. Recommencez.')
+        this.#active()
+      })
+    })
+  }
+  refresh(progress,verifyIndexed=false) {
+    return this.#serial(async()=>{
+      if(!verifyIndexed || !this.#indexedEvents) return structuredClone(await this.#refresh(progress))
+      // A backup must still be readable from the source even with a valid index.
+      await this.#checkEnvelope()
+      const snapshot=await this.#snapshot(true,progress)
+      for(const [id,hash] of this.#hashes)
+        check(snapshot.hashes.get(id)===hash,'Un événement connu manque ou a été remplacé.')
+      this.#commit(snapshot)
+      return structuredClone(snapshot.entries)
+    })
+  }
   async #refresh(progress,onFolder,metrics) {
     const snapshot=await this.#snapshot(false,undefined,progress,onFolder,metrics)
     this.#commit(snapshot)
@@ -405,27 +448,43 @@ class Session {
     this.#clock=clock
     this.#hashes=hashes
   }
-  async #snapshot(full=false,report=()=>{},progress,onFolder,metrics) {
+  async #snapshot(full=false,report=()=>{},progress,onFolder,metrics,{skipIndex=true,capture}={}) {
       const opening=!full && this.#access==='owner' && typeof progress==='function'
       const next = full ? new Map() : new Map(this.#events)
       const hashes = full ? new Map() : new Map(this.#hashes)
       let clock = this.#clock
       const start=metrics && performance.now()
-      let active=0
+      let active=0,indexed=0,indexPromise
+      const versions=new Map(),witnesses=new Set()
       const read=async path=>{
           const id=path.slice(8)
-          check(validId(id))
+          check(validId(id) && path==='journal/'+id)
           if (next.has(id)) return
-          if(metrics){
-            metrics.gets++
-            metrics.peak=Math.max(metrics.peak,++active)
+          const copy=indexPromise && (await indexPromise)?.get(path)
+          const version=versions.get(path)
+          const reuse=copy && version?.tag===copy.tag && version.size===copy.size
+          let bytes
+          if(!reuse || witnesses.has(path)){
+            if(metrics){
+              metrics.gets++
+              metrics.peak=Math.max(metrics.peak,++active)
+            }
+            bytes=await this.#store.get(path,16384,opening)
+            this.#active()
+            if(metrics){
+              active--
+              metrics.bytes+=bytes?.length || 0
+              metrics.lastGetMs=Math.round(performance.now()-start)
+            }
+            if(copy) check(bytes?.length===copy.size && bytes.every((v,i)=>copy.bytes[i]===v),
+              'Un événement indexé a été remplacé. Contrôlez le journal.')
+            if(capture){
+              const row=capture.get(path)
+              check(bytes?.length===row.size)
+              row.bytes=bytes
+            }
           }
-          const bytes = await this.#store.get(path,16384,opening)
-          if(metrics){
-            active--
-            metrics.bytes+=bytes?.length || 0
-            metrics.lastGetMs=Math.round(performance.now()-start)
-          }
+          if(reuse){ bytes=copy.bytes; indexed++ }
           this.#active()
           const [plain,hash]=await Promise.all([unseal(this.#key,bytes,this.#prefix+path),sha256(bytes)])
           const event = decode(plain)
@@ -458,7 +517,7 @@ class Session {
         }
         const update=()=>progress('Lecture du journal chiffré · '+done+' / '+queue.length)
         const inventory=async()=>{
-          keys=await this.#store.list('journal/',undefined,(count,page,sizes)=>{
+          keys=await this.#store.list('journal/',undefined,(count,page,sizes,tags)=>{
             if(failed) throw new VaultError('Lecture interrompue.')
             this.#active()
             check(count<=MAX_READ)
@@ -468,6 +527,15 @@ class Session {
               metrics.pages++
             }
             if(page){
+              if(!skipIndex && tags && page.length){
+                for(const [i,path] of page.entries()) versions.set(path,{size:sizes?.[i],tag:tags[i]})
+                // A direct read per page detects blanket denials. Individual rights
+                // still require the explicit, independent grant on the published copy.
+                witnesses.add(page[0])
+                if(!indexPromise && usable(sizes?.[0],tags[0])){
+                  indexPromise=readIndex(this.#indexOptions()).catch(()=>null)
+                }
+              }
               for(const path of page) inventoryOrder.push(path)
               // Root folder events usually omit both a parent ID and a file key.
               // Size only influences scheduling. Every object is still verified.
@@ -534,17 +602,18 @@ class Session {
           notify()
         }
       }else{
-        keys=await this.#store.list('journal/')
+        keys=capture ? [...capture.keys()] : await this.#store.list('journal/')
         this.#active()
         check(keys.length<=MAX_READ)
         // Avoid empty Promise batches for cached events. Still compare the complete
         // inventory below and always re-read every object during a full audit.
         const pending=full || !this.#events.size ? keys :
           keys.filter(path=>!this.#events.has(path.slice(8)))
-        for(let i=0;i<pending.length;i+=4){
-          if(full && i%100===0) report('Contrôle du journal · '+(i+1)+' / '+keys.length)
+        const width=capture ? 16 : 4
+        for(let i=0;i<pending.length;i+=width){
+          if(full && i%(capture?80:100)===0) report('Contrôle du journal · '+(i+1)+' / '+keys.length)
           this.#active()
-          await Promise.all(pending.slice(i,i+4).map(read))
+          await Promise.all(pending.slice(i,i+width).map(read))
           this.#active()
         }
       }
@@ -554,13 +623,28 @@ class Session {
         const ids = new Set(keys.map(k=>k.slice(8)))
         for(const id of this.#events.keys()) check(ids.has(id),'Journal incomplet. La dernière vue saine reste disponible.')
       }
+      const copy=indexPromise && await indexPromise
+      if(copy){
+        for(const path of copy.keys()) check(next.has(path.slice(8)),
+          'Journal incomplet. Un événement indexé est absent.')
+        if(indexed){
+          // A second inventory catches mutations across page boundaries.
+          // When a provider omits validators on just one page, retry once
+          // from authoritative sources. Never silently accept a changed list.
+          if(versions.size!==keys.length || [...versions.values()].some(row=>!usable(row.size,row.tag)))
+            return this.#snapshot(false,report,progress,undefined,metrics,{skipIndex:true})
+          const stable=await inventory(this.#store)
+          this.#active()
+          check(unchanged(versions,stable),'Le journal a changé. Recommencez la connexion.')
+        }
+      }
       const projectStart=metrics && performance.now()
       const view=!full && next.size===this.#events.size ? this.#projection() : project([...next.values()])
       if(metrics){
         metrics.events=keys.length
         metrics.projectMs=Math.round(performance.now()-projectStart)
       }
-      return {view,entries:view.entries,next,hashes,clock}
+      return {view,entries:view.entries,next,hashes,clock,indexed}
   }
   async #checkEnvelope() {
     this.#active()

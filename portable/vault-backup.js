@@ -42,7 +42,7 @@ export async function transferBackup(mode,session,config,password,report=()=>{},
       progress('Contrôle du mot de passe indépendant…')
       await session.checkBackupPassword(password)
       progress('Actualisation du compte…')
-      await session.refresh()
+      await session.refresh(progress,true)
       manifest=session.backupSnapshot()
       validateVault(manifest)
       await validateProfiles(manifest,signal)

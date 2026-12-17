@@ -36,7 +36,7 @@ await withStore(async ({newPage,config,stats,protocol,delayMs})=>{
   assert.deepEqual(build.entries,cold.entries)
   await first.close()
   const warm=await measure(await newPage(),'fresh')
-  assert.deepEqual(warm.pages,[1000,405])
+  assert.deepEqual(warm.pages,[1000,405,1000,405])
   assert.deepEqual(warm.entries,cold.entries)
   assert.equal(warm.indexedEvents,1405)
   assert.equal(warm.put,0)

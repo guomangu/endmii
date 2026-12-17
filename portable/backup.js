@@ -20,7 +20,7 @@ export async function exportBackup(session,password,report=()=>{}) {
   progress('Contrôle du mot de passe de sauvegarde…')
   await session.checkBackupPassword(password)
   progress('Actualisation du compte…')
-  await session.refresh()
+  await session.refresh(progress,true)
   const entries=session.entries.map(({id,name,size,type,folder,parent,modified,tags,favorite,resume,media})=>{
     const item={id,name,size,type,folder,parent,modified,tags,favorite,resume}
     if(media) item.media=media
