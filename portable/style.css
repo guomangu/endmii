@@ -319,3 +319,13 @@ aside,.tools{gap:.6rem}
   #selection button{width:auto;flex:1 1 124px;padding:8px}
   #selection-count{flex:1 1 120px}
 }
+
+#clipboard{position:sticky;top:6px;z-index:1;background:var(--search);padding:10px;border-radius:16px;margin:10px 0}
+#clipboard-status{max-height:6em;overflow:auto;flex:1 1 190px;font-weight:600;overflow-wrap:anywhere}
+#clipboard-result:not(:empty){margin:.7rem 0;padding:.6rem 1rem;border-inline-start:3px solid var(--accent);overflow-wrap:anywhere}
+.entry :is(.copy-entry,.cut-entry){color:var(--muted)}
+@media(max-width:580px){
+  #clipboard{gap:6px}
+  #clipboard-status{flex-basis:100%}
+  #clipboard button{flex:1 1 105px;padding:8px}
+}
