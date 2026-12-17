@@ -65,6 +65,10 @@
   </form>
   <section class="intro">
     <button id="back" hidden>Revenir au compte ouvert</button>
+    <div id="windows-import" hidden>
+      <label>Importer mon profil chiffré<input type="file" id="import-windows-profile" accept=".json,application/json" autocomplete="off"></label>
+      <small>Utilisez uniquement votre propre fichier GUUU. Vérifiez sa provenance avant de saisir votre mot de passe.</small>
+    </div>
     <button type="button" id="saved-vaults" hidden>Coffres enregistrés</button>
     <h1>Ouvrir mon Drive</h1>
     <p>Connectez votre stockage S3. Vos identifiants GUUU déverrouillent vos fichiers chiffrés sur cet appareil.</p>
@@ -233,6 +237,10 @@
     <details class="lists"><summary>Listes de lecture</summary><nav id="playlists" aria-label="Listes de lecture"></nav></details>
     <details id="account-tools"><summary>Gérer le compte</summary><div class="tools">
     <strong id="access-role"></strong>
+    <div id="windows-export" hidden>
+      <button type="button" id="download-windows-profile">Télécharger mon profil</button>
+      <small>Le fichier chiffré contient vos accès S3. Gardez-le en lieu sûr et téléchargez une nouvelle copie après modification. Un ancien fichier peut contenir des accès encore valides et un repère de journal périmé.</small>
+    </div>
     <label id="auto-setting" hidden><input type="checkbox" id="auto-enabled" autocomplete="off">Sauvegarder le mot de passe</label>
     <button id="add">+ Compte</button>
     <button id="pair-start" hidden>Associer mon autre appareil</button>

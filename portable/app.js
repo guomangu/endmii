@@ -1,3 +1,4 @@
+import {createWindowsProfiles,maxProfileBytes} from './windows-profiles.js'
 import {setProfileBridge,listProfiles,prepareProfile,saveProfile,unlockProfile,forgetProfile,setAuto,touchProfile,watchProfile,flushProfile} from './local-profiles.js'
 import {androidProfiles} from './android-profiles.js'
 import {defaultSort,compareEntries,normalizeSearch as normalize} from './sort.js'
@@ -33,8 +34,13 @@ function closeViewer(){
   return viewer?.closeViewer() ?? Promise.resolve()
 }
 
+// The Windows launcher alone marks its HTML. Its transient loopback origin
+// may be reused by an unrelated process, so never open a profile store there.
+const windowsLauncher=!!document.querySelector('meta[name="guuu-launcher"][content="windows"]')
+const windowsProfiles=windowsLauncher?createWindowsProfiles():null
+const windowsNotice='Le lanceur Windows utilise une adresse locale temporaire. Le profil reste en mémoire. Pour le conserver, téléchargez-le depuis Gérer le compte, puis importez ce fichier à la prochaine ouverture.'
 // The private Linux WebKit window hands off a single-use native bridge.
-const nativeKeyring=window===window.top && location.protocol==='http:' && location.hostname==='127.0.0.1' &&
+const nativeKeyring=!windowsLauncher && window===window.top && location.protocol==='http:' && location.hostname==='127.0.0.1' &&
   location.href===location.origin+'/portable/' && typeof window.takeGuuuKeyring==='function'
   ? window.takeGuuuKeyring() : null
 // The private bridge accepts one outstanding request.
@@ -44,12 +50,15 @@ const keyring=nativeKeyring && ((operation,data)=>{
   bridgeTail=result.catch(()=>{})
   return result
 })
-// The Windows loopback server exits after five minutes. Warm optional modules
-// after page load, while it is still available, even if the user hasn't signed in.
+// The Windows launcher renews the server lease while the page is alive.
+// Preload optional code in case a long sleep interrupts that lease.
 if(location.hostname==='127.0.0.1' && !keyring) window.addEventListener('load',()=>{
-  void Promise.allSettled([prepareViewer(),import('./vault-backup.js'),import('./zip-export.js')])
+  const modules=[prepareViewer(),import('./vault-backup.js'),import('./zip-export.js')]
+  if(windowsLauncher) modules.push(import('./trust.js'),import('./avi.js'),import('./bunny.js'),import('./decoders.js'),import('./pgs.js'))
+  void Promise.allSettled(modules)
 },{once:true})
-if(keyring || androidProfiles) setProfileBridge(keyring || androidProfiles)
+if(windowsLauncher) setProfileBridge(windowsProfiles.bridge)
+else if(keyring || androidProfiles) setProfileBridge(keyring || androidProfiles)
 function takeLink(){
   if(!/^#(link|access|pair)=/.test(location.hash)) return ''
   const fragment=location.hash
@@ -98,6 +107,7 @@ function error(message='') { $('error').textContent = message }
 function working(value) {
   busy = value
   $('owner-tools').inert=$('migration-form').inert=value
+  $('windows-import').inert=$('windows-export').inert=value
   $('local-login').inert=$('auto-setting').inert=value
   for(const id of ['join-form','share-form','share-output','approve-controls','vault-form','index-form','audit-form','verify-form','restore-form','backup-form']) $(id).inert=value
   $('login').inert = $('simple-access').inert = $('back').inert = value
@@ -188,6 +198,7 @@ function folderPreview(signal){
   }}
 }
 function wipe(keepDraft=false) {
+  $('import-windows-profile').value=''
   $('local-password').value=''
   changing=legacy=recoveryTarget=undefined
   clearImported()
@@ -199,6 +210,7 @@ function wipe(keepDraft=false) {
   $('ack').checked = false
   $('continue').disabled = true
 }
+let closeAcknowledgement
 function acknowledge(key,reference,beforeCreate=false) {
   if(!key || !reference) throw new Error()
   $('recovery-reference').value=reference
@@ -212,6 +224,7 @@ function acknowledge(key,reference,beforeCreate=false) {
   cancel.hidden=!beforeCreate
   return new Promise(resolve=>{
     const finish=accepted=>{
+      closeAcknowledgement=undefined
       $('recovery-key').value=$('recovery-reference').value=''
       $('ack').checked=false
       $('continue').disabled=true
@@ -219,6 +232,7 @@ function acknowledge(key,reference,beforeCreate=false) {
       dialog.close()
       resolve(accepted)
     }
+    closeAcknowledgement=()=>finish(false)
     dialog.oncancel=event=>{
       event.preventDefault()
       if(beforeCreate) finish(false)
@@ -309,7 +323,7 @@ async function signIn(config,password,options,interactive) {
         if(ticket!==generation) throw new Error()
         const profile=await saveProfile(prepared)
         localSessions.set(session,profile)
-        notice='Identifiants sauvegardés.'
+        notice=windowsLauncher?'Profil prêt en mémoire. Choisissez Gérer le compte puis Télécharger mon profil pour le conserver.':'Identifiants sauvegardés.'
         if(auto){
           try{
             if(ticket!==generation) throw new Error()
@@ -466,7 +480,7 @@ $('login').onsubmit = event=>{
 const localSessions=new WeakMap()
 const rememberEnabled=()=>globalThis.guuuRemember!==false &&
   document.querySelector('meta[name="guuu-remember"]')?.content==='enabled'
-const autoEnabled=()=>globalThis.guuuAutoUnlock!==false &&
+const autoEnabled=()=>!windowsLauncher && globalThis.guuuAutoUnlock!==false &&
   document.querySelector('meta[name="guuu-auto-unlock"]')?.content==='enabled'
 function anchorWarning(session){
   if(current===session && !session.locked) error('Coffre ouvert. Le repère local du journal n’a pas pu être actualisé.')
@@ -488,10 +502,11 @@ for(const kind of controls){
     if(remember.disabled) remember.checked=false
     auto.disabled=!remember.checked || !autoEnabled() || !automaticAvailable
     if(auto.disabled) auto.checked=false
-    area.querySelector('small').textContent=remember.disabled?'':auto.checked
+    if(windowsLauncher) remember.parentElement.lastChild.textContent='Préparer un profil chiffré à télécharger'
+    area.querySelector('small').textContent=remember.disabled || windowsLauncher?'':auto.checked
       ? 'Ouvrir automatiquement ce coffre au lancement de GUUU. Toute personne ayant accès à votre session déverrouillée pourra ouvrir vos fichiers. Réservez cette option à votre ordinateur personnel sécurisé.'
       : 'Seul votre mot de passe sera demandé à la prochaine ouverture. À utiliser sur un appareil personnel.'
-    area.lastElementChild.textContent=remember.disabled?'Enregistrement de nouveaux identifiants désactivé.':
+    area.lastElementChild.textContent=remember.disabled?'Enregistrement de nouveaux identifiants désactivé.':windowsLauncher?windowsNotice:
       !autoEnabled()?'Ouverture automatique désactivée.':keyring
       ? automaticAvailable?'':'Ouverture automatique indisponible. Vérifiez le trousseau Linux.'
       : 'Mot de passe non enregistré sur cet appareil. En navigation privée, après effacement ou changement de site, ressaisissez vos accès.'
@@ -507,6 +522,42 @@ if(keyring){
     automaticAvailable=ok===true
     for(const kind of controls) $('remember-'+kind).onchange()
   }).catch(()=>{})
+}
+if(windowsProfiles){
+  $('windows-import').hidden=false
+  $('migration-save').parentElement.lastChild.textContent='Préparer un profil chiffré de destination à télécharger'
+  $('import-windows-profile').onchange=async event=>{
+    const file=event.target.files[0],ticket=generation
+    event.target.value=''
+    if(!file || current || busy) return
+    working(true)
+    error()
+    try{
+      if(file.size>maxProfileBytes) throw new Error()
+      const text=await file.text()
+      if(ticket!==generation) return
+      windowsProfiles.importProfile(text)
+      wipe()
+    }catch{
+      if(ticket===generation) error('Profil incompatible ou différent de la copie en mémoire. Vérifiez votre fichier Windows avant de réessayer.')
+      return
+    }finally{if(ticket===generation) working(false)}
+    await refreshLocal()
+  }
+  $('download-windows-profile').onclick=async()=>{
+    const session=current, profile=localSessions.get(session), ticket=generation
+    if(busy || !profile || session.access!=='owner') return
+    working(true)
+    error()
+    try{
+      await flushProfile(session)
+      if(ticket!==generation || current!==session || session.locked) return
+      const data=windowsProfiles.exportProfile(profile)
+      saveBackup(new Blob([data],{type:'application/json'}),'guuu-profil-'+profile.id.slice(0,8)+'.json')
+      progress('Téléchargement demandé. Vérifiez votre fichier avant de fermer GUUU.')
+    }catch{if(ticket===generation) error('Profil non exporté. Vérifiez le coffre ouvert puis réessayez.')}
+    finally{if(ticket===generation) working(false)}
+  }
 }
 function localView(show){
   $('local-password').value=''
@@ -581,7 +632,7 @@ async function disableAuto(profile){
 }
 $('forget-local').onclick=async()=>{
   const profile=selected()
-  if(!profile || busy || !confirm('Oublier ce profil local et ses secrets ? Vérifiez vos reprises de transfert en attente avant de continuer. Les fichiers S3 sont conservés.')) return
+  if(!profile || busy || !confirm('Oublier ce profil local et ses secrets ? Vérifiez vos reprises de transfert en attente avant de continuer. Les fichiers S3 sont conservés.'+(windowsLauncher?' Supprimez vous-même le fichier téléchargé et ses copies.':''))) return
   working(true)
   try{
     if(keyring && (profile.auto || profile.suspended)) await disableAuto(profile)
@@ -798,6 +849,7 @@ function renderProfiles(){
 }
 function clearDrive(){
   clearOwnerTools()
+  $('windows-export').hidden=true
   $('account-wait').textContent=''
   $('refresh').removeAttribute('aria-busy')
   closePasteLink()
@@ -864,12 +916,14 @@ function showLogin(keepDraft=false){
   $('refresh').hidden=$('drive').hidden=true
   $('access').hidden=false
   $('back').hidden=!current
+  $('windows-import').hidden=!windowsLauncher || !!current
   localView(false)
 }
 function activate(session,folderId){
   clearDrive()
   current=session
   localView(false)
+  $('windows-export').hidden=!windowsLauncher || !localSessions.has(session)
   $('auto-setting').hidden=!localSessions.get(session)?.auto
   $('auto-enabled').checked=!$('auto-setting').hidden
   updateLinks()
@@ -896,6 +950,7 @@ function lock(all=false,keepDraft=false){
   clearDrive()
   pending?.lock()
   pending=undefined
+  closeAcknowledgement?.()
   $('recovery').close()
   wipe(keepDraft)
   if(all) {
@@ -912,7 +967,19 @@ function lock(all=false,keepDraft=false){
   if(accounts.size) activate(accounts.values().next().value.session)
   else showLogin(keepDraft)
 }
-window.addEventListener('pagehide',()=>lock(true,true))
+window.addEventListener('pagehide',()=>{
+  lock(true,!windowsLauncher)
+  windowsProfiles?.clear()
+  // Browsers may freeze the live document in the back/forward cache.
+  $('kit-form').reset()
+  for(const field of document.querySelectorAll('input[type=password]')) field.value=''
+})
+window.addEventListener('pageshow',event=>{
+  if(event.persisted && !current && !busy && !linkReceived && !location.hash && !location.search){
+    // A history traversal is never a new, automatic unlock.
+    void refreshLocal(false)
+  }
+})
 async function explicitLock(all){
   const profile=localSessions.get(current)
   let failed=false, stale=false
@@ -3108,7 +3175,7 @@ $('migration-switch').onclick=async()=>{
     accounts.set(destination.connectionId,{session:destination,label:destination.label+' · '+new URL(destination.coordinates.url).hostname+' · '+destination.id.slice(0,8)})
     activate(destination)
     void monitorJournal(destination).catch(()=>anchorWarning(destination))
-    progress('Destination ouverte. Source conservée.'+(prepared?' Profil de destination enregistré.':' Conservez votre préfixe et les accès de destination.'))
+    progress('Destination ouverte. Source conservée.'+(prepared?(windowsLauncher?' Téléchargez le profil de destination pour le conserver.':' Profil de destination enregistré.'):' Conservez votre préfixe et les accès de destination.'))
   }catch{
     destination.lock()
     if(ticket===generation) error('Bascule non confirmée. Vérifiez les profils locaux avant de réessayer.')
