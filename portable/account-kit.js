@@ -42,13 +42,16 @@ export async function prepareKit(config,phrase,signal){
   }
 }
 
-export async function useKit(file,phrase,url,username,password,create,signal){
+export async function useKit(file,phrase,url,username,password,create,signal,expected){
   signal?.throwIfAborted()
   const privateValue=secret(password)
   if(privateValue===secret(phrase)) throw new KitError('Choisissez un mot de passe privé différent de la phrase de transport.')
   let config
   try {
     config=await decodeKit(file,phrase,url)
+    if(expected!==undefined && (expected?.role!=='kit' || expected.url!==config.url ||
+      expected.region!==config.region || expected.username!==config.username ||
+      /^inbox-[a-f0-9]{64}$/.test(config.username))) throw new Error()
     if(config.username!==username.trim().normalize('NFC') || typeof create!=='boolean') throw new Error()
   } catch { throw new KitError('Kit non confirmé. Vérifiez le fichier, la phrase, l’origine HTTPS et l’identifiant.') }
   if([config.accessKey,config.secretKey].includes(privateValue)) throw new KitError('Choisissez un autre mot de passe privé.')

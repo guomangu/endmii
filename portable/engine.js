@@ -1,3 +1,4 @@
+import {sendPairing} from './pairing.js'
 import {createLink} from './links.js'
 import {profile} from './profiles.js'
 import {ClipboardError,planPaste,projectMoves} from './clipboard.js'
@@ -1207,6 +1208,11 @@ class Session {
       check(bytes[0]===255 && bytes[1]===216)
       return verify || new Blob([bytes],{type:'image/jpeg'})
     } finally { bytes.fill(0) }
+  }
+  async startPairing(signal) {
+    this.#owner()
+    check(!inboxName.test(this.#coordinates.username),forbidden)
+    return sendPairing(this.#config,signal ? AbortSignal.any([this.signal,signal]) : this.signal)
   }
   async shareLink(ids,options={}) {
     this.#owner()
