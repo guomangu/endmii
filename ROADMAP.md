@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-17T13:47:41+01:00_
+_Dernière mise à jour : 2026-12-17T13:53:50+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -10,7 +10,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - APK signée et vérifiée remise à l’utilisateur pour essai manuel. Reprendre au retour du test sur téléphone.
 - [-] **23 · Qualification Windows native** (`BLOCKED` — 2026-12-16T21:47:34+01:00)
   - Après retour du téléphone Android, reprendre avec Windows x64 et Edge. Poste actuel Linux uniquement.
-- [ ] **57 · Drive intégré au bureau Linux** (`PENDING` — 2026-12-17T13:25:18+01:00)
-  - Fenêtre Linux indépendante du navigateur externe avec isolation des privilèges.
-- [ ] **58 · Copier, couper et coller une sélection** (`IN_PROGRESS` — 2026-12-17T13:47:41+01:00)
-  - Presse-papiers interne multi-dossiers, copie indépendante, déplacement sans suppression, relecture RC8.
+- [ ] **57 · Drive intégré au bureau Linux** (`IN_PROGRESS` — 2026-12-17T13:53:50+01:00)
+  - Intégrer le Drive dans une fenêtre Linux isolée et vérifier le cycle de vie, les téléchargements et le conditionnement.
