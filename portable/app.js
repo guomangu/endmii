@@ -240,7 +240,7 @@ function renderProfiles(){
   for(const {id,label,url,region,username} of session.profiles){
     const row=text('article','','profile-item')
     const openProfile=button('Préremplir',()=>{
-      if(busy || current!==session) return
+      if(busy || current!==session || !canLeaveDrive()) return
       progress()
       error()
       showLogin()
@@ -264,6 +264,8 @@ function renderProfiles(){
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
 function clearDrive(){
+  $('account-wait').textContent=''
+  $('refresh').removeAttribute('aria-busy')
   closePasteLink()
   closeOrigin()
   stopHandoff()
@@ -373,8 +375,36 @@ window.addEventListener('pagehide',()=>lock(true,true))
 $('lock-all').onclick=()=>lock(true)
 $('lock').onclick=()=>lock()
 $('back').onclick=()=>{error();wipe();activate(current)}
-$('add').onclick=()=>{error();progress();showLogin()}
-$('account').onchange=()=>{if(!busy){error();progress();activate(accounts.get($('account').value).session)}}
+// Folder transfers stay attached to their own account. The other actions below
+// depend on controls that clearDrive would tear down during an account change.
+function canLeaveDrive(){
+  const wait=$('account-wait')
+  if(clipboard?.controller || singleDownload || queues.get(current)?.jobs.some(job=>job.execute && job.label.startsWith('Archive ZIP'))){
+    wait.textContent='Attendez la fin de l’opération ou annulez-la avant de changer de compte.'
+  }else if(document.querySelector('dialog.guuu-viewer.mini[open]')){
+    wait.textContent='Fermez le mini-lecteur avant de changer de compte.'
+  }else{
+    wait.textContent=''
+    return true
+  }
+  wait.scrollIntoView({block:'nearest'})
+  return false
+}
+$('add').onclick=()=>{
+  if(busy || !canLeaveDrive()) return
+  error()
+  progress()
+  showLogin()
+}
+$('account').onchange=()=>{
+  if(busy || !canLeaveDrive()){
+    $('account').value=current.id
+    return
+  }
+  error()
+  progress()
+  activate(accounts.get($('account').value).session)
+}
 
 async function run(action,success='',backupMode=''){
   const offline=backupMode==='verify'
@@ -429,9 +459,9 @@ $('tag-reset').onclick=()=>{
   render()
   $('tag-options').querySelector('button')?.focus()
 }
-function renderTags(entries){
-  const available=new Set()
-  for(const entry of entries) for(const tag of entry.tags||[]) available.add(tag)
+function renderTags(entries,tagsIndex){
+  const available=new Set(tagsIndex)
+  if(!tagsIndex) for(const entry of entries) for(const tag of entry.tags||[]) available.add(tag)
   for(const tag of selectedTags) if(!available.has(tag)) selectedTags.delete(tag)
   $('tag-filters').hidden=!available.size
   $('tag-reset').disabled=!selectedTags.size
@@ -483,26 +513,31 @@ let pageKey='',pageOffset=0
 const byName=new Intl.Collator('fr',{numeric:true})
 function render(){
   releaseImages()
-  const {playlists:lists,history:played,entries}=current.view()
+  const query=normalize($('search').value.trim())
+  // Selection can span folders and needs all descendants for playback/export.
+  const folderView=!query && !selecting && section===sections[0] && current.folderView?.(parent)
+  const {playlists:lists,history:played,entries}=folderView || current.view()
   if(playlist && !lists.some(item=>item.name===playlist)){ playlist=''; section=sections[0] }
   const activeList=lists.find(item=>item.name===playlist)
   const order=new Map((activeList?.ids || []).map((id,i)=>[id,i]))
   const history=new Map()
   for(const item of played) history.set(item.id, Math.max(item.at,history.get(item.id)||0))
-  const query=normalize($('search').value.trim())
   const local=!query && section===sections[0]
-  renderTags(entries)
+  renderTags(entries,folderView?.tags)
   const byId=new Map(entries.map(e=>[e.id,e]))
-  if(!byId.has(parent)) parent=''
-  const trail=[]
-  let folder=byId.get(parent)
-  while(folder && !trail.includes(folder)){ trail.unshift(folder);folder=byId.get(folder.parent) }
+  const trail=folderView?.trail || []
+  if(folderView) parent=folderView.parent
+  else{
+    if(!byId.has(parent)) parent=''
+    let folder=byId.get(parent)
+    while(folder && !trail.includes(folder)){ trail.unshift(folder);folder=byId.get(folder.parent) }
+  }
   $('crumbs').replaceChildren()
   if(local && parent) {
     $('crumbs').append(button('Mon Drive',()=>navigate()))
     for(const e of trail.slice(0,-1)) $('crumbs').append(' / ',button(e.name,()=>navigate(undefined,e.id)))
   }
-  $('heading').textContent=query?'Résultats du compte':local && parent?byId.get(parent).name:section
+  $('heading').textContent=query?'Résultats du compte':local && parent?trail.at(-1).name:section
   const viewingList=!query && !!activeList
   $('share-playlist').hidden=!viewingList || !canShare() || !order.size
   $('share-playlist').onclick=()=>shareSelection([...order.keys()].filter(id=>byId.has(id)),playlist)
@@ -561,6 +596,8 @@ function render(){
       openEntry.prepend(text('small',e.folder?'':e.name.split('.').pop().slice(0,4).toUpperCase(),'badge'))
       if(e.folder) openEntry.firstElementChild.classList.add('folder')
       const details=[e.folder?'Dossier':size(e.size),new Date(e.modified).toLocaleDateString('fr-FR')]
+      const children=e.folder?folderView?.childCounts?.get(e.id):undefined
+      if(children!==undefined) details[0]=children+' élément'+(children===1?'':'s')
       if(e.thumbnail && current.access!=='inbox') thumbnail(openEntry.firstElementChild,e.id)
       if(!query && section==='Historique') details.push('Lu le '+new Date(history.get(e.id)).toLocaleString('fr-FR'))
       openEntry.append(text('small',details.join(' · ')))
@@ -648,9 +685,17 @@ $('filter').add(new Option('Tous les types',''))
 for(const kind of ['Dossiers',...categories]) $('filter').add(new Option(kind,kind))
 $('filter').onchange=render
 $('search').oninput=render
-$('refresh').onclick=()=>run(async s=>{
-  await s.refresh()
-  if(current===s) applyPreferences()
+$('refresh').onclick=()=>run(async (s,report)=>{
+  $('refresh').setAttribute('aria-busy','true')
+  try{
+    await s.refresh(report)
+    if(current===s){
+      $('sync-status').textContent=''
+      applyPreferences()
+    }
+  }finally{
+    if(current===s) $('refresh').removeAttribute('aria-busy')
+  }
 },'Liste actualisée.')
 $('mkdir').onclick=()=>{ expandImport(false); $('folder-name').value=''; $('folder-dialog').showModal() }
 $('cancel').onclick=()=>$('folder-dialog').close()
@@ -1229,6 +1274,7 @@ function queueFor(session) {
       if(job.state==='removed') job.row.remove()
       else updateJob(job)
       if(!changed) return
+      if(!job.execute && job.label.startsWith('Archive ZIP')) $('account-wait').textContent=''
       showQueue(session,job.state==='queued' || job.state==='failed')
       if(!job.execute && job.state!=='removed' && !busy) render()
     })
@@ -1306,6 +1352,7 @@ function clearClipboard(message='') {
     operation.controller.abort()
     notifyTransfer(operation,"cancelled")
   }
+  $('clipboard-progress').hidden=true
   $('clipboard').hidden=true
   $('clipboard-status').textContent=''
   $('clipboard-result').textContent=message
@@ -1350,6 +1397,9 @@ async function pasteHere(){
   job.cancel=()=>{if(clipboard===job) cancelPaste()}
   notifyTransfer(job,'running')
   $('clipboard-result').textContent=''
+  const bar=$('clipboard-progress')
+  bar.removeAttribute('value')
+  bar.hidden=false
   $('clipboard-status').textContent='Préparation du collage…'
   render()
   let message=''
@@ -1357,6 +1407,10 @@ async function pasteHere(){
     const result=await job.session.paste(job.mode,job.ids,destination,({done,total})=>{
       if(clipboard!==job || controller.signal.aborted) return
       notifyTransfer(job,'running')
+      if(total>0){
+        bar.max=total
+        bar.value=done
+      }
       $('clipboard-status').textContent=(job.mode==='copy'?'Copie':'Déplacement')+
         ' vers '+title+' · '+done+' / '+total
     },{signal:controller.signal})
@@ -1372,6 +1426,8 @@ async function pasteHere(){
   }finally{
     notifyTransfer(job,'complete')
     if(clipboard===job){
+      bar.hidden=true
+      $('account-wait').textContent=''
       job.controller=undefined
       if(job.retry) {
         job.retry=false
@@ -1529,6 +1585,7 @@ async function downloadOne(entry) {
   } finally {
     if(singleDownload===controller) {
       singleDownload=null
+      $('account-wait').textContent=''
       downloadStatus.textContent=''
     }
   }

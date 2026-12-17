@@ -161,6 +161,7 @@
   <aside>
     <nav id="sections" aria-label="Bibliothèque"></nav>
     <label>Compte actif<select id="account"></select></label>
+    <small id="account-wait" role="status"></small>
     <button id="lock">Verrouiller</button>
     <details class="lists"><summary>Listes de lecture</summary><nav id="playlists" aria-label="Listes de lecture"></nav></details>
     <details id="account-tools"><summary>Gérer le compte</summary><div class="tools">
@@ -296,13 +297,14 @@
     </div></details>
   </aside>
   <section class="workspace">
-    <div class="actions"><input id="search" type="search" aria-label="Rechercher dans tout le compte" placeholder="Rechercher dans Drive" autocomplete="off"><button id="refresh">Actualiser</button></div>
+    <div class="actions"><input id="search" type="search" aria-label="Rechercher dans tout le compte" placeholder="Rechercher dans Drive" autocomplete="off"><button id="refresh" type="button" aria-label="Actualiser la vue" title="Actualiser la vue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 6"/></svg></button></div>
     <small id="sync-status" role="status"></small>
     <nav id="crumbs" aria-label="Chemin"></nav>
     <h1 id="heading"></h1>
     <button id="share-playlist" hidden>Partager la liste</button>
     <div id="clipboard" class="actions" hidden>
       <span id="clipboard-status" role="status"></span>
+      <progress id="clipboard-progress" aria-labelledby="clipboard-status" hidden></progress>
       <button id="paste-here" class="primary" aria-keyshortcuts="Control+V Meta+V">Coller ici</button>
       <button id="cancel-paste">Annuler</button>
     </div>
