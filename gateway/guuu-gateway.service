@@ -1,9 +1,10 @@
 [Unit]
-Description=GUUU static client for guuu.fr
+Description=GUUU client and encrypted links for guuu.fr
 After=network.target
 
 [Service]
 Type=simple
+Environment=GUUU_LINKS_DIR=%h/.local/state/guuu-links
 ExecStart=/usr/bin/python3 -I -B %h/.local/lib/guuu-gateway/guuu.py
 Restart=on-failure
 RestartSec=5

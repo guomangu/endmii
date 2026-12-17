@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""Fichiers statiques du client autonome sur guuu.fr. Une requête par connexion."""
+"""Client GUUU et dépôt facultatif de liens opaques. Une requête par connexion."""
+from collections import deque
+from contextlib import closing
+import base64
+import hashlib
+import json
+import secrets
+import sqlite3
+import stat
 import argparse
 import http.client
 import ipaddress
@@ -32,6 +40,160 @@ if not portable.exists():
     portable = portable.parent.parent / "portable"
 
 
+LINK = "/portable/links"
+READ = LINK + "/read"
+REVOKE = LINK + "/revoke"
+MAX_BOX = 4_194_304
+MAX_BYTES = 256 * 1024**2
+MAX_ROWS = 10_000
+KEY = re.compile(r"[0-9a-f]{64}")
+
+
+def allowed_origin(origin):
+    if origin in ("https://guuu.fr", "https://appassets.androidplatform.net"):
+        return True
+    match = re.fullmatch(r"http://127[.]0[.]0[.]1:([1-9][0-9]{0,4})", origin)
+    return bool(match and int(match[1]) <= 65535)
+
+
+def digest(key):
+    return hashlib.sha256(key.encode("ascii")).digest()
+
+
+def unique_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError()
+    return result
+
+
+def decode_request(path, data):
+    # These three flat messages never require nested objects or arrays.
+    if data.count(b"{") != 1 or b"[" in data or data.count(b'"') > 16:
+        raise ValueError()
+    fields = json.loads(data.decode("utf-8"), object_pairs_hook=unique_fields)
+    if not isinstance(fields, dict):
+        raise ValueError()
+    if path == LINK:
+        if set(fields) != {"box", "ttl", "once"}:
+            raise ValueError()
+        box, ttl = fields["box"], fields["ttl"]
+        if (type(ttl) is not int or not 1 <= ttl <= 604800 or type(fields["once"]) is not bool
+                or not isinstance(box, str) or not 1 <= len(box) <= MAX_BOX
+                or not re.fullmatch("[a-zA-Z0-9_-]+", box)):
+            raise ValueError()
+        raw = base64.urlsafe_b64decode(box + "=" * (-len(box) % 4))
+        if base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii") != box:
+            raise ValueError()
+    else:
+        required = {"id", "readKey" if path == READ else "token"}
+        if path == READ and "confirm" in fields:
+            if type(fields["confirm"]) is not bool:
+                raise ValueError()
+            required.add("confirm")
+        if set(fields) != required or any(
+                not isinstance(fields[key], str) or not KEY.fullmatch(fields[key])
+                for key in required - {"confirm"}):
+            raise ValueError()
+    return fields
+
+
+class Links:
+    def __init__(self, directory):
+        root = Path(directory)
+        if not root.is_absolute() or root.resolve() != root:
+            raise ValueError("Invalid links directory")
+        root.mkdir(parents=True, mode=0o700, exist_ok=True)
+        info = root.lstat()
+        if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
+            raise ValueError("Invalid links directory permissions")
+        self.path = root / "links.sqlite3"
+        fd = os.open(self.path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+        try:
+            info = os.fstat(fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                    or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600):
+                raise ValueError("Invalid links database")
+        finally:
+            os.close(fd)
+        self.lock = threading.Lock()
+        self.slots = threading.BoundedSemaphore(4)
+        self.requests = deque()
+        self.creations = deque()
+        self.next_cleanup = 0
+        with closing(self.connect()) as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS links (
+                    id TEXT PRIMARY KEY, read_hash BLOB NOT NULL, revoke_hash BLOB NOT NULL,
+                    expires REAL NOT NULL, once_only INTEGER NOT NULL, box BLOB NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS links_expiry ON links(expires);
+            """)
+        self.cleanup()
+
+    def connect(self):
+        db = sqlite3.connect(self.path, timeout=5, isolation_level=None)
+        db.execute("PRAGMA secure_delete=ON")
+        return db
+
+    def cleanup(self):
+        if time.monotonic() >= self.next_cleanup:
+            self.next_cleanup = time.monotonic() + 60
+            with closing(self.connect()) as db:
+                db.execute("DELETE FROM links WHERE expires<=?", (time.time(),))
+
+    def allow(self, creating):
+        with self.lock:
+            now = time.monotonic()
+            for queue in (self.requests, self.creations):
+                while queue and queue[0] <= now - 60:
+                    queue.popleft()
+            if len(self.requests) >= 240:
+                return False
+            self.requests.append(now)
+            if creating:
+                if len(self.creations) >= 60:
+                    return False
+                self.creations.append(now)
+            return True
+
+    def execute(self, path, fields):
+        with closing(self.connect()) as db:
+            # Take the writer lock before checking expiry and one-time use.
+            db.execute("BEGIN IMMEDIATE")
+            now = time.time()
+            if path == LINK:
+                db.execute("DELETE FROM links WHERE expires<=?", (now,))
+                count, used = db.execute(
+                    "SELECT count(*), coalesce(sum(length(box)),0) FROM links").fetchone()
+                box = fields["box"].encode("ascii")
+                if count >= MAX_ROWS or used + len(box) > MAX_BYTES:
+                    return 429, {}
+                result = {key: secrets.token_hex(32) for key in ("id", "token", "readKey")}
+                db.execute("INSERT INTO links VALUES (?,?,?,?,?,?)", (
+                    result["id"], digest(result["readKey"]), digest(result["token"]),
+                    now + fields["ttl"], fields["once"], box))
+            else:
+                identifier = fields["id"]
+                row = db.execute(
+                    "SELECT read_hash,revoke_hash,once_only FROM links WHERE id=? AND expires>?",
+                    (identifier, now)).fetchone()
+                key = "readKey" if path == READ else "token"
+                if not row or not secrets.compare_digest(row[0 if path == READ else 1], digest(fields[key])):
+                    return 404, {}
+                if path == READ:
+                    if row[2] and not fields.get("confirm"):
+                        return 409, {}
+                    box, = db.execute("SELECT box FROM links WHERE id=?", (identifier,)).fetchone()
+                    result = {"box": box.decode("ascii")}
+                else:
+                    result = {"ok": True}
+                if path == REVOKE or row[2]:
+                    db.execute("DELETE FROM links WHERE id=?", (identifier,))
+            db.commit()
+            return 200, result
+
+
 class Handler(socketserver.StreamRequestHandler):
     timeout = 10
     started = False
@@ -54,10 +216,54 @@ class Handler(socketserver.StreamRequestHandler):
             if not self.started:
                 self.reply(502)
 
+    def links_request(self, method, path, headers, deadline):
+        origin = headers.get("origin", "")
+        if not allowed_origin(origin):
+            return self.reply(403)
+        cors = f"Access-Control-Allow-Origin: {origin}\r\nVary: Origin\r\n"
+        links = self.server.links
+        if not links.allow(method == "POST" and path == LINK):
+            return self.reply(429, extra=cors)
+        if method == "OPTIONS":
+            if (headers.get("access-control-request-method") != "POST"
+                    or headers.get("access-control-request-headers", "").lower() not in ("", "content-type")):
+                return self.reply(403)
+            return self.reply(204, extra=cors + "Access-Control-Allow-Methods: POST\r\n"
+                              "Access-Control-Allow-Headers: Content-Type\r\nAccess-Control-Max-Age: 300\r\n")
+        if not re.fullmatch(r"application/json(?:; *charset=utf-8)?", headers.get("content-type", "").lower()):
+            return self.reply(415, extra=cors)
+        raw_size = headers.get("content-length", "")
+        if not re.fullmatch("[0-9]{1,10}", raw_size):
+            return self.reply(411, extra=cors)
+        size = int(raw_size)
+        if size > (MAX_BOX + 1024 if path == LINK else 1024):
+            return self.reply(413, extra=cors)
+        if not links.slots.acquire(False):
+            return self.reply(429, extra=cors)
+        try:
+            data = bytearray()
+            while len(data) < size:
+                part = self.rfile.read1(min(size - len(data), 65536))
+                if not part or time.monotonic() > deadline:
+                    return self.reply(400, extra=cors)
+                data.extend(part)
+            status, result = links.execute(path, decode_request(path, data))
+            body = json.dumps(result, separators=(",", ":")).encode("ascii")
+            self.reply(status, len(body), "application/json", cors)
+            self.wfile.write(body)
+        except (ValueError, OverflowError, RecursionError):
+            if not self.started:
+                self.reply(400, extra=cors)
+        except sqlite3.Error:
+            if not self.started:
+                self.reply(503, extra=cors)
+        finally:
+            links.slots.release()
+
     def request_once(self):
         deadline = time.monotonic() + 15
         line = self.rfile.readline(2049)
-        match = re.fullmatch(rb"(GET|HEAD|POST) (/[!-~]*) HTTP/1\.[01]\r\n", line)
+        match = re.fullmatch(rb"(GET|HEAD|POST|OPTIONS) (/[!-~]*) HTTP/1\.[01]\r\n", line)
         if not match:
             return self.reply(405)
         method, path = (v.decode("ascii") for v in match.groups())
@@ -81,11 +287,13 @@ class Handler(socketserver.StreamRequestHandler):
             headers[key] = match[2].decode("ascii").strip()
         if headers.get("host") != "guuu.fr" or headers.get("x-forwarded-proto") != "https":
             return self.reply(403)
-        if method not in ("GET","HEAD"):
-            return self.reply(405)
         if "service-worker" in headers and path != MEDIA_SW:
             return self.reply(403)
-        if path in ("/", "/portable"):
+        if method not in ("GET", "HEAD"):
+            if path in (LINK, READ, REVOKE) and self.server.links is not None:
+                return self.links_request(method, path, headers, deadline)
+            return self.reply(405)
+        if path in ("/", "/portable", "/s/"):
             return self.reply(302, extra="Location: /portable/\r\n")
         if path.startswith("/portable/") and method in ("GET", "HEAD"):
             name = path[10:] or "index.html"
@@ -109,6 +317,14 @@ class Server(socketserver.ThreadingTCPServer):
     slots = threading.BoundedSemaphore(16)
 
     proxy_pair = None
+    links = None
+
+    def service_actions(self):
+        if self.links is not None:
+            try:
+                self.links.cleanup()
+            except sqlite3.Error:
+                pass  # The transactional expiry check still applies to every read.
 
     def verify_request(self, request, client_address):
         return (ipaddress.ip_address(client_address[0]).is_loopback
@@ -138,6 +354,8 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=8888)
     args = parser.parse_args()
     with Server(("0.0.0.0", args.port), Handler) as server:
+        if directory := os.getenv("GUUU_LINKS_DIR"):
+            server.links = Links(directory)
         if pair := os.getenv("GUUU_PROXY_PAIR"):
             peer, local = pair.split(",")
             server.proxy_pair = (str(ipaddress.IPv4Address(peer)), str(ipaddress.IPv4Address(local)))
