@@ -47,12 +47,24 @@ export function normalize(config) {
   return {url, region, username, accessKey, secretKey}
 }
 
-async function hmac(bytes, value) {
-  const key = await crypto.subtle.importKey('raw', bytes, {name:'HMAC', hash:'SHA-256'}, false, ['sign'])
-  return crypto.subtle.sign('HMAC', key, utf8.encode(value))
+const hmac=(key,value)=>crypto.subtle.sign('HMAC',key,utf8.encode(value))
+
+async function signingKey(secret,scope){
+  async function importRaw(bytes){
+    try{
+      return await crypto.subtle.importKey('raw',bytes,{name:'HMAC',hash:'SHA-256'},false,['sign'])
+    }finally{bytes.fill(0)}
+  }
+  let key=await importRaw(utf8.encode('AWS4'+secret))
+  for(const component of scope) key=await importRaw(new Uint8Array(await hmac(key,component)))
+  return key
 }
 
 export async function sign(config, method, path, query, bytes, date = new Date(), create = false) {
+  return signedHeaders(config,method,path,query,bytes,date,create,scope=>signingKey(config.secretKey,scope))
+}
+
+async function signedHeaders(config,method,path,query,bytes,date,create,keyFor){
   const stamp = date.toISOString().replace(/[:-]|\.\d{3}/g, '')
   const day = stamp.slice(0,8)
   const hash = await sha(bytes)
@@ -65,8 +77,7 @@ export async function sign(config, method, path, query, bytes, date = new Date()
     keys.map(k => k + ':' + fields[k] + '\n').join(''), signed, hash].join('\n')
   const scope = [day, config.region, 's3', 'aws4_request']
   const string = ['AWS4-HMAC-SHA256', stamp, scope.join('/'), await sha(utf8.encode(canonical))].join('\n')
-  let key = utf8.encode('AWS4' + config.secretKey)
-  for (const component of scope) key = await hmac(key, component)
+  const key=await keyFor(scope)
   headers.Authorization = 'AWS4-HMAC-SHA256 Credential=' + config.accessKey + '/' + scope.join('/') +
     ', SignedHeaders=' + signed + ', Signature=' + hex(await hmac(key, string))
   return headers
@@ -92,8 +103,7 @@ export async function blockSigner(config,account,ttl) {
   const {url,region,accessKey,secretKey}=normalize(config)
   const common={url,region,accessKey,account,ttl,issued:Math.floor(Date.now()/1000)*1000}
   const {scope,stamp,algorithm}=blockRequest(common,account,0)
-  let key=utf8.encode('AWS4'+secretKey)
-  for(const component of scope) key=await hmac(key,component)
+  const key=await signingKey(secretKey,scope)
   const host=new URL(url).host
   return {common,async sign(id,index) {
     const {path,query}=blockRequest(common,id,index)
@@ -223,6 +233,7 @@ export class S3 {
   #config
   #prefix
   #signal
+  #daily
   constructor(config, prefix, signal) {
     check(typeof prefix === 'string' && /^guuu-portable-v1\/[a-f0-9]{64}\/$/.test(prefix), 'Espace invalide.')
     this.#config = normalize(config)
@@ -249,9 +260,23 @@ export class S3 {
     }
   }
 
+  // Region and credentials are fixed for the lifetime of this instance.
+  // Concurrent journal readers share the in-flight derivation, never a global key.
+  #keyFor(scope){
+    this.#signal?.throwIfAborted()
+    const day=scope[0]
+    if(this.#daily?.day!==day){
+      const pending=signingKey(this.#config.secretKey,scope)
+      this.#daily={day,pending}
+      pending.catch(()=>{if(this.#daily?.pending===pending) this.#daily=undefined})
+    }
+    return this.#daily.pending
+  }
+
   async #attempt(path,query,bytes,max,expectDenied=false) {
     const method = bytes ? 'PUT' : 'GET'
-    const headers = await sign(this.#config, method, path, query, bytes || new Uint8Array(), new Date(), !!bytes)
+    const headers = await signedHeaders(this.#config,method,path,query,bytes || new Uint8Array(),
+      new Date(),!!bytes,scope=>this.#keyFor(scope))
     const suffix = queryString(query)
     const control = new AbortController()
     const abort = () => control.abort()
