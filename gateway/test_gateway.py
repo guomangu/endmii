@@ -9,7 +9,7 @@ from pathlib import Path
 import tempfile
 import time
 from unittest.mock import patch
-from guuu import Server, Handler, Links, LINK, READ, REVOKE
+from guuu import Server, Handler, Links, LINK, READ, REVOKE, PAIR, POLL, ANSWER, ACCEPT, DELIVER, CANCEL
 
 class Static(unittest.TestCase):
     def test_worker(self):
@@ -167,3 +167,69 @@ class LinkAPI(unittest.TestCase):
             directory.chmod(0o755)
             with self.assertRaises(ValueError):
                 Links(directory)
+
+    def pairing(self):
+        status, pair, _ = self.call(PAIR, {"offer": "YWJj"})
+        self.assertEqual(status, 200)
+        self.assertEqual(set(pair), {"id", "sender", "receiver"})
+        self.assertEqual(len(set(pair.values())), 3)
+        contents = self.server.links.path.read_bytes()
+        for value in pair.values():
+            self.assertRegex(value, "^[0-9a-f]{64}$")
+            self.assertNotIn(value.encode(), contents)
+        return tuple({"id": pair["id"], "key": pair[role]} for role in ("sender", "receiver"))
+
+    def test_pair_roles_and_replay(self):
+        sender, receiver = self.pairing()
+        a, b = {**sender, "box": "ZGVm"}, {**receiver, "box": "Z2hp"}
+        self.assertEqual(self.call(POLL, sender)[:2], (200, {}))
+        self.assertEqual(self.call(POLL, receiver)[:2], (200, {"offer": "YWJj"}))
+        self.assertEqual(self.call(POLL, {**sender, "key": "0"*64})[0], 404)
+        for route, fields in [(ANSWER, a), (ACCEPT, b), (DELIVER, a)]:
+            self.assertEqual(self.call(route, fields)[0], 409)
+        self.assertEqual(self.call(ANSWER, b)[:2], (200, {"ok": True}))
+        self.assertEqual(self.call(ANSWER, b)[0], 409)
+        self.assertEqual(self.call(POLL, sender)[1], {"answer": "Z2hp"})
+        self.assertEqual(self.call(ACCEPT, a)[0], 409)
+        self.assertEqual(self.call(DELIVER, a)[0], 409)
+        self.assertEqual(self.call(ACCEPT, {**receiver, "box": "MTIz"})[0], 200)
+        self.assertEqual(self.call(ACCEPT, b)[0], 409)
+        self.assertEqual(self.call(POLL, sender)[1], {"answer": "Z2hp", "accept": "MTIz"})
+        self.assertEqual(self.call(DELIVER, b)[0], 409)
+        self.assertEqual(self.call(DELIVER, a)[0], 200)
+        self.assertEqual(self.call(DELIVER, a)[0], 409)
+        barrier = threading.Barrier(2)
+        def consume(_):
+            barrier.wait(timeout=2)
+            return self.call(POLL, receiver)[:2]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sorted(pool.map(consume, range(2))), [(200, {"box": "ZGVm"}), (404, {})])
+        self.assertEqual(self.call(POLL, sender)[0], 404)
+
+    def test_pair_cancel_expiry_quotas(self):
+        for role in (0, 1):
+            pair = self.pairing()
+            self.assertEqual(self.call(CANCEL, pair[role])[:2], (200, {"ok": True}))
+            self.assertEqual(self.call(POLL, pair[1-role])[0], 404)
+            self.assertEqual(self.call(CANCEL, pair[role])[0], 404)
+        sender, receiver = self.pairing()
+        with patch("guuu.PAIR_ROWS", 1):
+            self.assertEqual(self.call(PAIR, {"offer": "YWJj"})[0], 429)
+        with patch("guuu.time.time", return_value=time.time()+120):
+            self.assertEqual(self.call(POLL, receiver)[0], 404)
+            self.assertEqual(self.call(CANCEL, sender)[0], 404)
+            self.server.links.next_cleanup = 0
+            self.server.links.cleanup()
+        self.assertEqual(self.call(POLL, sender)[0], 404)
+        self.assertEqual(self.call(PAIR, {"offer": "A"*16384})[0], 200)
+        self.assertEqual(self.call(PAIR, {"offer": "A"*16388})[0], 400)
+        self.assertEqual(self.call(PAIR, {"offer": "AA", "ttl": 123})[0], 400)
+        sender, receiver = self.pairing()
+        for _ in range(150):
+            self.assertEqual(self.server.links.execute(POLL, sender)[0], 200)
+        self.assertEqual(self.call(POLL, sender)[0], 429)
+        self.assertEqual(self.call(POLL, receiver)[0], 200)
+        for _ in range(2400):
+            self.server.links.allow_poll()
+        self.assertEqual(self.call(POLL, receiver)[0], 429)
+        self.assertEqual(self.call(CANCEL, receiver)[0], 200)

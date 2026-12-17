@@ -43,6 +43,15 @@ if not portable.exists():
 LINK = "/portable/links"
 READ = LINK + "/read"
 REVOKE = LINK + "/revoke"
+PAIR = LINK + "/pair"
+POLL = PAIR + "/poll"
+ANSWER = PAIR + "/answer"
+ACCEPT = PAIR + "/accept"
+DELIVER = PAIR + "/deliver"
+CANCEL = PAIR + "/cancel"
+PAIR_ROUTES = {PAIR, POLL, ANSWER, ACCEPT, DELIVER, CANCEL}
+PAIR_LIMIT = 16384
+PAIR_ROWS = 128
 MAX_BOX = 4_194_304
 MAX_BYTES = 256 * 1024**2
 MAX_ROWS = 10_000
@@ -67,8 +76,17 @@ def unique_fields(pairs):
     return result
 
 
+def validate_box(box, limit):
+    if (not isinstance(box, str) or not 1 <= len(box) <= limit
+            or not re.fullmatch("[a-zA-Z0-9_-]+", box)):
+        raise ValueError()
+    raw = base64.urlsafe_b64decode(box + "=" * (-len(box) % 4))
+    if base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii") != box:
+        raise ValueError()
+
+
 def decode_request(path, data):
-    # These three flat messages never require nested objects or arrays.
+    # These flat messages never require nested objects or arrays.
     if data.count(b"{") != 1 or b"[" in data or data.count(b'"') > 16:
         raise ValueError()
     fields = json.loads(data.decode("utf-8"), object_pairs_hook=unique_fields)
@@ -78,13 +96,21 @@ def decode_request(path, data):
         if set(fields) != {"box", "ttl", "once"}:
             raise ValueError()
         box, ttl = fields["box"], fields["ttl"]
-        if (type(ttl) is not int or not 1 <= ttl <= 604800 or type(fields["once"]) is not bool
-                or not isinstance(box, str) or not 1 <= len(box) <= MAX_BOX
-                or not re.fullmatch("[a-zA-Z0-9_-]+", box)):
+        if type(ttl) is not int or not 1 <= ttl <= 604800 or type(fields["once"]) is not bool:
             raise ValueError()
-        raw = base64.urlsafe_b64decode(box + "=" * (-len(box) % 4))
-        if base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii") != box:
+        validate_box(box, MAX_BOX)
+    elif path == PAIR:
+        if set(fields) != {"offer"}:
             raise ValueError()
+        validate_box(fields["offer"], PAIR_LIMIT)
+    elif path in PAIR_ROUTES:
+        required = {"id", "key"} if path in (POLL, CANCEL) else {"id", "key", "box"}
+        if set(fields) != required or any(
+                not isinstance(fields[key], str) or not KEY.fullmatch(fields[key])
+                for key in ("id", "key")):
+            raise ValueError()
+        if "box" in required:
+            validate_box(fields["box"], PAIR_LIMIT)
     else:
         required = {"id", "readKey" if path == READ else "token"}
         if path == READ and "confirm" in fields:
@@ -120,6 +146,8 @@ class Links:
         self.slots = threading.BoundedSemaphore(4)
         self.requests = deque()
         self.creations = deque()
+        self.polls = deque()
+        self.poll_keys = {}
         self.next_cleanup = 0
         with closing(self.connect()) as db:
             db.executescript("""
@@ -128,6 +156,11 @@ class Links:
                     expires REAL NOT NULL, once_only INTEGER NOT NULL, box BLOB NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS links_expiry ON links(expires);
+                CREATE TABLE IF NOT EXISTS pairs (
+                    id_hash BLOB PRIMARY KEY, sender_hash BLOB NOT NULL,
+                    receiver_hash BLOB NOT NULL, expires REAL NOT NULL,
+                    offer TEXT NOT NULL, answer TEXT, acceptance TEXT, delivery TEXT
+                );
             """)
         self.cleanup()
 
@@ -140,7 +173,9 @@ class Links:
         if time.monotonic() >= self.next_cleanup:
             self.next_cleanup = time.monotonic() + 60
             with closing(self.connect()) as db:
-                db.execute("DELETE FROM links WHERE expires<=?", (time.time(),))
+                now = time.time()
+                db.execute("DELETE FROM links WHERE expires<=?", (now,))
+                db.execute("DELETE FROM pairs WHERE expires<=?", (now,))
 
     def allow(self, creating):
         with self.lock:
@@ -157,11 +192,92 @@ class Links:
                 self.creations.append(now)
             return True
 
+    def allow_poll(self):
+        # Bound unauthenticated traffic separately from publication and reading.
+        with self.lock:
+            now = time.monotonic()
+            while self.polls and self.polls[0] <= now - 60:
+                self.polls.popleft()
+            if len(self.polls) >= 2400:
+                return False
+            self.polls.append(now)
+            return True
+
+    def allow_poll_key(self, fingerprint):
+        with self.lock:
+            now = time.monotonic()
+            while self.poll_keys:
+                first = next(iter(self.poll_keys))
+                if self.poll_keys[first][-1] > now - 60:
+                    break
+                del self.poll_keys[first]
+            calls = self.poll_keys.pop(fingerprint, deque())
+            while calls and calls[0] <= now - 60:
+                calls.popleft()
+            self.poll_keys[fingerprint] = calls
+            if len(calls) >= 150:
+                return False
+            calls.append(now)
+            return True
+
+    def pair(self, db, path, fields, now):
+        if path == PAIR:
+            db.execute("DELETE FROM pairs WHERE expires<=?", (now,))
+            if db.execute("SELECT count(*) FROM pairs").fetchone()[0] >= PAIR_ROWS:
+                return 429, {}
+            result = {key: secrets.token_hex(32) for key in ("id", "sender", "receiver")}
+            db.execute("INSERT INTO pairs(id_hash,sender_hash,receiver_hash,expires,offer) VALUES (?,?,?,?,?)",
+                       (digest(result["id"]), digest(result["sender"]), digest(result["receiver"]),
+                        now + 120, fields["offer"]))
+            return 200, result
+
+        identifier, key = digest(fields["id"]), digest(fields["key"])
+        row = db.execute(
+            "SELECT sender_hash,receiver_hash,offer,answer,acceptance,delivery "
+            "FROM pairs WHERE id_hash=? AND expires>?", (identifier, now)).fetchone()
+        if not row:
+            return 404, {}
+        sender = secrets.compare_digest(key, row[0])
+        receiver = secrets.compare_digest(key, row[1])
+        if not (sender or receiver):
+            return 404, {}
+        offer, answer, acceptance, delivery = row[2:]
+        if path == POLL:
+            if not self.allow_poll_key(key):
+                return 429, {}
+            if sender:
+                reply = {}
+                if answer:
+                    reply["answer"] = answer
+                if acceptance:
+                    reply["accept"] = acceptance
+                return 200, reply
+            if not delivery:
+                return 200, {"offer": offer}
+            # Delete and commit before sending any bytes to the receiving device.
+            db.execute("DELETE FROM pairs WHERE id_hash=?", (identifier,))
+            return 200, {"box": delivery}
+        if path == CANCEL:
+            db.execute("DELETE FROM pairs WHERE id_hash=?", (identifier,))
+        elif path == ANSWER and receiver and not answer:
+            db.execute("UPDATE pairs SET answer=? WHERE id_hash=?", (fields["box"], identifier))
+        elif path == ACCEPT and receiver and answer and not acceptance:
+            db.execute("UPDATE pairs SET acceptance=? WHERE id_hash=?", (fields["box"], identifier))
+        elif path == DELIVER and sender and acceptance and not delivery:
+            db.execute("UPDATE pairs SET delivery=? WHERE id_hash=?", (fields["box"], identifier))
+        else:
+            return 409, {}
+        return 200, {"ok": True}
+
     def execute(self, path, fields):
         with closing(self.connect()) as db:
             # Take the writer lock before checking expiry and one-time use.
             db.execute("BEGIN IMMEDIATE")
             now = time.time()
+            if path in PAIR_ROUTES:
+                status, result = self.pair(db, path, fields, now)
+                db.commit()
+                return status, result
             if path == LINK:
                 db.execute("DELETE FROM links WHERE expires<=?", (now,))
                 count, used = db.execute(
@@ -222,7 +338,8 @@ class Handler(socketserver.StreamRequestHandler):
             return self.reply(403)
         cors = f"Access-Control-Allow-Origin: {origin}\r\nVary: Origin\r\n"
         links = self.server.links
-        if not links.allow(method == "POST" and path == LINK):
+        allowed = links.allow_poll() if path == POLL else links.allow(method == "POST" and path in (LINK, PAIR))
+        if not allowed:
             return self.reply(429, extra=cors)
         if method == "OPTIONS":
             if (headers.get("access-control-request-method") != "POST"
@@ -236,7 +353,8 @@ class Handler(socketserver.StreamRequestHandler):
         if not re.fullmatch("[0-9]{1,10}", raw_size):
             return self.reply(411, extra=cors)
         size = int(raw_size)
-        if size > (MAX_BOX + 1024 if path == LINK else 1024):
+        limit = MAX_BOX if path == LINK else PAIR_LIMIT if path in (PAIR, ANSWER, ACCEPT, DELIVER) else 0
+        if size > limit + 1024:
             return self.reply(413, extra=cors)
         if not links.slots.acquire(False):
             return self.reply(429, extra=cors)
@@ -290,7 +408,7 @@ class Handler(socketserver.StreamRequestHandler):
         if "service-worker" in headers and path != MEDIA_SW:
             return self.reply(403)
         if method not in ("GET", "HEAD"):
-            if path in (LINK, READ, REVOKE) and self.server.links is not None:
+            if (path in (LINK, READ, REVOKE) or path in PAIR_ROUTES) and self.server.links is not None:
                 return self.links_request(method, path, headers, deadline)
             return self.reply(405)
         if path in ("/", "/portable", "/s/"):
