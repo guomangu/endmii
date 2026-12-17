@@ -19,3 +19,5 @@ Le compagnon vérifie la disponibilité du bureau par une lecture authentifiée 
 Vérifier sur une session jetable les bascules de thème, le tri, la soumission par Entrée des filtres, la réinitialisation, les erreurs de lecture avec **Réessayer** et la navigation PDF sur petit écran. Après un saut pendant le chargement des sous-titres internes longs, le compagnon écarte la fenêtre devenue obsolète et demande la position courante. Une latence reste possible pendant cette nouvelle demande. La disponibilité des pistes internes dépend de l’analyse FFprobe du bureau. Les sous-titres externes restent proposés sans analyse.
 
 Pour les pistes audio par fenêtres, la vidéo originale reste muette. Utiliser **Couper le son de la piste** et **Volume de la piste audio** sous la vidéo. Un saut peut imposer d’attendre la fin de l’extraction précédente.
+
+Dans **Mon Drive**, les catégories sont placées à gauche dès 900 px et passent au-dessus de la liste sur les écrans étroits. Vérifier la visibilité de **Lecture seule** et du temps restant à chaque largeur.
