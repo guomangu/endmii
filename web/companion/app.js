@@ -239,18 +239,25 @@ async function refresh(){
   finally{$('refresh').disabled=!token}
 }
 $('refresh').onclick=refresh
-function openFile(file){
+function canPreview(file){
+  return file.ext && (file.kind==='audio'||file.kind==='video'||
+    file.size<=previewLimit(file)*1048576)
+}
+function previewLimit(file){
+  return ['txt','md','csv','log','json'].includes(file.ext)?2:16
+}
+function openFile(file,group=displayed.filter(canPreview)){
   if(dialog.classList.contains('mini'))compact(false)
-  const group=displayed.filter(item=>item.kind===file.kind)
   const index=group.indexOf(file)
   const queue=$('queue')
   queue.replaceChildren(...group.map((item,i)=>new Option((i+1)+' · '+item.name,i)))
   queue.selectedIndex=index
-  queue.onchange=()=>openFile(group[queue.selectedIndex])
+  queue.parentElement.hidden=index<0 || group.length<2
+  queue.onchange=()=>openFile(group[queue.selectedIndex],group)
   $('file-prev').disabled=index<=0
   $('file-next').disabled=index>=group.length-1
-  $('file-prev').onclick=()=>openFile(group[index-1])
-  $('file-next').onclick=()=>openFile(group[index+1])
+  $('file-prev').onclick=()=>openFile(group[index-1],group)
+  $('file-next').onclick=()=>openFile(group[index+1],group)
   $('metadata').open=false
   dialog.dataset.kind=file.kind
   current=file
@@ -275,7 +282,7 @@ async function show(number){
     out.append(element('p','Lecture impossible. Vérifiez le format et la connexion à GUUU.'),retry)
   }
   const stream=f.kind==='video'||f.kind==='audio'
-  const limit=['txt','md','csv','log','json'].includes(f.ext)?2:16
+  const limit=previewLimit(f)
   if(!f.ext||(!stream&&f.size>limit*1048576)){
     out.textContent=!f.ext?'Ce format ne dispose pas d’un aperçu.':'Aperçu limité à '+limit+' Mio.'
     return
@@ -348,11 +355,6 @@ function setupMedia(media,file,signal){
   }
   $('route').textContent='Diffuser'
   const listen=(name,action)=>media.addEventListener(name,action,{signal})
-  const seek=delta=>{
-    if(Number.isFinite(media.duration))media.currentTime=Math.max(0,Math.min(media.duration,media.currentTime+delta))
-  }
-  $('back10').onclick=()=>seek(-10)
-  $('forward10').onclick=()=>seek(10)
   $('play').textContent='Lire'
   $('play').onclick=()=>{
     if(!media.paused)return media.pause()
@@ -375,7 +377,15 @@ function setupMedia(media,file,signal){
 dialog.addEventListener('keydown',event=>{
   if(event.ctrlKey||event.altKey||event.metaKey||event.target.matches('input,select,textarea'))return
   const key=event.key.toLowerCase()
-  const action=$('controls').hidden?{'+':'zoom-in','-':'zoom-out','0':'fit'}[key]:{j:'back10',k:'play',l:'forward10'}[key]
+  if(!$('controls').hidden && (key==='j'||key==='l')){
+    const media=$('content').querySelector('audio,video')
+    if(media && Number.isFinite(media.duration)){
+      event.preventDefault()
+      media.currentTime=Math.max(0,Math.min(media.duration,media.currentTime+(key==='j'?-10:10)))
+    }
+    return
+  }
+  const action=$('controls').hidden?{'+':'zoom-in','-':'zoom-out','0':'fit'}[key]:key==='k'?'play':null
   if(action&&!$(action).closest('[hidden]')){
     event.preventDefault()
     if(!event.repeat||key!=='k')$(action).click()

@@ -104,7 +104,7 @@ La session de migration est limitée à la boucle locale. Le client portable con
 
 ## Lecteur immersif
 
-Dans une vue filtrée, ouvrir un fichier puis parcourir les éléments prévisualisables du même type via la file et les commandes précédente et suivante. La navigation est manuelle et exclut les pièces jointes partagées. Vérifier aussi la fermeture pendant le chargement, le retour au dossier et le verrouillage.
+Dans une vue filtrée, ouvrir un fichier puis parcourir les éléments prévisualisables de tous les formats de la vue avec la file et les boutons **Fichier précédent** et **Fichier suivant**. La navigation est manuelle et exclut les pièces jointes partagées. Vérifier aussi la fermeture pendant le chargement, le retour au dossier et le verrouillage.
 
 Pour la musique et la vidéo, tester J et L (±10 secondes), K (lecture ou pause) hors des champs de saisie, le changement de vitesse et les pistes. La vidéo conserve ses commandes natives et propose le plein écran si le navigateur l’autorise. Sur image, PDF et texte, vérifier le zoom de 50 à 300 %, le défilement et **Ajuster**. Le PDF garde ses propres commandes de page.
 
