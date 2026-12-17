@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=GUUU
+Comment=Gérer un coffre chiffré et consulter ses fichiers
+Exec=guuu-desktop %u
+MimeType=x-scheme-handler/guuu;
+Icon=guuu
+Terminal=false
+Categories=Utility;FileTools;
+StartupNotify=true

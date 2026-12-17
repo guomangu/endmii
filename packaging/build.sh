@@ -25,10 +25,10 @@ for bin in target/release/guuu target/desktop/release/guuu-desktop; do
     readelf -h "$bin" | grep -q 'Machine:.*X86-64' || fail 'Architecture incompatible.'
     install -Dm755 "$bin" "$stage/usr/bin/${bin##*/}"
 done
-desktop-file-validate packaging/guuu.desktop
-install -Dm644 packaging/guuu.desktop "$stage/usr/share/applications/guuu.desktop"
+desktop-file-validate packaging/guuu.desktop packaging/guuu-portable.desktop
+install -Dm644 packaging/guuu-portable.desktop "$stage/usr/share/applications/guuu.desktop"
 install -Dm644 desktop/icon.png "$stage/usr/share/icons/hicolor/256x256/apps/guuu.png"
-install -Dm644 packaging/USAGE.md "$stage/usr/share/doc/guuu/README.md"
+install -Dm644 packaging/USAGE-portable.md "$stage/usr/share/doc/guuu/README.md"
 install -Dm644 ui/transfer/LICENSE.xmldom "$stage/usr/share/doc/guuu/LICENSE.xmldom"
 find "$stage" -exec touch -h -d "@$SOURCE_DATE_EPOCH" -- {} +
 tar --sort=name --format=gnu --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH" -C "$work" -cf - "guuu-$version" | gzip -n > "$output/guuu-$version-linux-x86_64.tar.gz"
@@ -46,6 +46,10 @@ with open(sys.argv[1], "rb") as binary, mmap.mmap(binary.fileno(), 0, access=mma
             if not asset.size or app.find(archive.extractfile(asset).read()) < 0:
                 sys.exit("Ressource web absente du bureau, reconstruire le binaire après Vue.")
 CHECK
+# Seuls les paquets système peuvent imposer un exécutable sous /usr/bin.
+install -Dm644 packaging/guuu.desktop "$stage/usr/share/applications/guuu.desktop"
+install -Dm644 packaging/USAGE.md "$stage/usr/share/doc/guuu/README.md"
+find "$stage" -exec touch -h -d "@$SOURCE_DATE_EPOCH" -- {} +
 bash packaging/rpm.sh "$stage" "$output" "$version"
 bash packaging/deb.sh "$stage" "$output" "$version"
 (cd "$output" && sha256sum -- *.rpm *.deb *.tar.gz > SHA256SUMS)

@@ -1,12 +1,11 @@
 # GUUU pour Linux x86_64
 
-Choisir **Se connecter à S3** pour ouvrir **GUUU · Mon Drive** dans une fenêtre dédiée. Indiquer les coordonnées du bucket puis ouvrir ou créer un compte portable. Un second clic réactive la fenêtre existante. Réduire la fenêtre pour conserver la session pendant la lecture. La fermer termine la session du Drive intégré.
+Le menu des applications ouvre **GUUU · Mon Drive** directement avec `/usr/bin/guuu-desktop --drive`. Indiquer les coordonnées du bucket puis ouvrir ou créer un compte portable. Réduire la fenêtre pour conserver la session pendant la lecture. La fermer termine la session du Drive intégré.
 
-Le coffre historique reste accessible depuis **Déverrouiller**. Pour migrer un profil existant, déverrouiller le bureau, activer le web local, ouvrir le lien de copie et confirmer la destination. Ne supprimer ni le profil ni le trousseau.
+Pour le coffre historique ou les transferts autonomes, choisir **Bureau complet** dans le menu contextuel de GUUU ou lancer `/usr/bin/guuu-desktop`. Choisir ensuite **Déverrouiller** pour ouvrir le coffre. Pour migrer un profil existant, déverrouiller le bureau, activer le web local, ouvrir le lien de copie et confirmer la destination. Ne supprimer ni le profil ni le trousseau.
 
 Pour transférer un dossier ou télécharger tout le Drive après fermeture de la fenêtre, choisir **Transferts en arrière-plan** à l’accueil. Installer au préalable Node.js 22 ou plus récent sous /usr/bin/node. Garder la session Linux ouverte et le disque connecté. Rouvrir le même panneau pour suspendre ou arrêter le lot. Un export écrit en clair dans le dossier sélectionné.
 
-Ouvrir GUUU depuis le menu des applications ou lancer `guuu-desktop`.
 Dans l’archive extraite, utiliser `./usr/bin/guuu-desktop` depuis le dossier guuu-0.1.0.
 La commande `guuu 1048576` ou `./usr/bin/guuu 1048576` teste le chiffrement
 et la lecture d’un corpus local synthétique.
