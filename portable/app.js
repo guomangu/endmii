@@ -5,20 +5,38 @@ import {issue,join,approve,ShareError} from './sharing.js'
 import {S3Error,normalize as normalizeStorage} from './s3.js'
 import {open,VaultError} from './engine.js'
 import {exportBackup,restoreBackup,verifyBackup,BackupError} from './backup.js'
-import {transferBackup,VaultBackupError} from './vault-backup.js'
 import {pickBackupStore} from './local-backup.js'
 import {loginConfig,maskPassword,resetLogin,setupLogin} from './login-form.js'
 import {prefillProfile} from './profiles.js'
 import {notifyTransfer} from './background.js'
 import {openLink,revokeLink,LinkError,PERMANENT} from './links.js'
 import {expandQueue,filterQueue} from './play-queue.js'
-import {exportZip} from './zip-export.js'
-import {preview, download, closeViewer} from './viewer.js'
+// Keep media clicks synchronous once a session is displayed. A failed optional
+// module must never prevent access to the account or its recovery tools.
+let viewer
+async function prepareViewer(){
+  try { viewer=await import('./viewer.js') }
+  catch { /* Report only when a media action is requested. */ }
+}
+function preview(...args){
+  return viewer ? viewer.preview(...args) : Promise.reject(new VaultError('Lecteur indisponible. Rechargez GUUU.'))
+}
+function download(...args){
+  return viewer ? viewer.download(...args) : Promise.reject(new VaultError('Téléchargement indisponible. Rechargez GUUU.'))
+}
+function closeViewer(){
+  return viewer?.closeViewer() ?? Promise.resolve()
+}
 
 // The private Linux WebKit window hands off a single-use native bridge.
 const keyring=window===window.top && location.protocol==='http:' && location.hostname==='127.0.0.1' &&
   location.href===location.origin+'/portable/' && typeof window.takeGuuuKeyring==='function'
   ? window.takeGuuuKeyring() : null
+// The Windows loopback server exits after five minutes. Warm optional modules
+// after page load, while it is still available, even if the user hasn't signed in.
+if(location.hostname==='127.0.0.1' && !keyring) window.addEventListener('load',()=>{
+  void Promise.allSettled([prepareViewer(),import('./vault-backup.js'),import('./zip-export.js')])
+},{once:true})
 let rememberedId,rememberChoice
 function takeLink(){
   if(!/^#(link|access|pair)=/.test(location.hash)) return ''
@@ -203,9 +221,11 @@ async function signIn(config,password,options,interactive) {
     const start=performance.now()
     const onDiagnostics=globalThis.guuuDiagnostics===true
       ? stats=>console.info('GUUU · ouverture',stats) : undefined
+    const ready=prepareViewer()
     session = await open(config,password,{...options,onDiagnostics,onFolder:preview?.receive,onProgress:message=>{
       if(ticket===generation) progress(message)
     }})
+    await ready
     if(ticket!==generation) throw new Error()
     options.signal?.throwIfAborted()
     connection=undefined
@@ -1261,13 +1281,16 @@ $('vault-form').onsubmit=event=>{
       $('vault-progress').textContent=message
       report(message)
     }
+    let vault
     try {
       // run appelle cette action immédiatement, pendant le geste utilisateur.
       const store=local?await pickBackupStore(mode,name,session.signal):undefined
       if(!active()) return
       if(local && !store) throw new DOMException('Annulé','AbortError')
       update('Préparation de la sauvegarde…')
-      const summary=await transferBackup(mode,session,config,password,update,store)
+      vault=await import('./vault-backup.js')
+      if(!active()) return
+      const summary=await vault.transferBackup(mode,session,config,password,update,store)
       if(!active()) return
       if(mode==='restore'){
         applyPreferences()
@@ -1282,7 +1305,7 @@ $('vault-form').onsubmit=event=>{
         result.textContent='Opération annulée.'
         return
       }
-      const safe=reason instanceof VaultBackupError || reason instanceof VaultError || reason instanceof S3Error
+      const safe=(vault && reason instanceof vault.VaultBackupError) || reason instanceof VaultError || reason instanceof S3Error
       fail(safe?reason.message:'Opération impossible. Vérifiez le nom, les accès et le mot de passe de sauvegarde.')
     }
   })
@@ -1408,7 +1431,9 @@ $('join-form').onsubmit=async event=>{
   progress()
   let sessions=[]
   try {
+    const ready=prepareViewer()
     sessions=await join(file,phrase,{url,accessKey,secretKey,expected})
+    await ready
     if(ticket!==generation) return
     const ids=new Set(sessions.map(session=>session.id))
     if(!sessions.length || ids.size!==sessions.length || sessions.some(session=>accounts.has(session.id))){
@@ -1719,6 +1744,8 @@ function configureSelection(visible,byId) {
       if(!pick){
         if(android) return error('Sélecteur Android indisponible. Rouvrez GUUU puis réessayez.')
         queueFor(session).enqueue(batchLabel('Archive ZIP',entries),async control=>{
+          const {exportZip}=await import('./zip-export.js')
+          await control.wait()
           const blob=await exportZip(session,entries,control)
           await control.wait()
           if(ticket!==pickerGeneration || current!==session || session.locked || $('drive').hidden)
@@ -2170,10 +2197,12 @@ async function openGuest(fragment,phrase='',incoming){
   $('guest-status').textContent='Ouverture du partage…'
   const request=guestRequest=new AbortController()
   try{
+    const ready=prepareViewer()
     const session=await openLink(fragment,phrase,request.signal,async url=>{
       if(request.signal.aborted) return false
       return confirm('Ce partage utilise un stockage tiers. La lecture ou le téléchargement révélera votre adresse IP à '+new URL(url).origin+'. Autoriser cette connexion ?')
     },incoming)
+    await ready
     if(request.signal.aborted){ session.lock();return }
     fragment=phrase=''
     guestSession=session
