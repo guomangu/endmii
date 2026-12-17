@@ -4,6 +4,10 @@
 
 Statut — Proposition à prototyper. Les contrats et seuils ci-dessous sont des choix de conception. Aucun résultat de performance, audit de sécurité ou test fournisseur n’est présumé acquis.
 
+## Interface commune · 17 décembre 2026
+
+Sur Web, Fedora et Android, ouvrir le même Drive depuis les coordonnées S3 de l’utilisateur. Conserver le déchiffrement local, les kits, la récupération et les anciens coffres. Adopter les repères familiers de Google Drive avec une identité GUUU, une recherche visible, la navigation Mon Drive, Favoris et Récents, une commande Nouveau et des actions par fichier. Adapter la densité au tactile et au clavier. Vérifier qu’un fichier chiffré sur ordinateur se retrouve sur mobile après une nouvelle connexion.
+
 ## Extensions demandées le 16 décembre 2026
 
 Ajouter des paramètres avec connexion et sélection S3 à chaud et thèmes clair et sombre. Permettre le cast contrôlé de chaque famille depuis le bureau ou le navigateur local, en privilégiant Android TV, DLNA et Apple TV quand compatibles. Cette demande remplace l’exclusion initiale du cast. Enrichir les vidéos et la musique avec les données techniques locales et six sources gratuites sans clé. Afficher tous les tags reconnus par groupe et permettre leur filtrage sans réorganisation des dossiers ni tri automatique par tag.
