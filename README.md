@@ -102,6 +102,21 @@ Conservez le préfixe `guuu/v2/<identifiant>/` et mettez la clé de récupérati
 
 Si la création est interrompue, vérifiez d’abord ce préfixe. Si seule l’enveloppe `account.key` a été enregistrée, choisissez la réparation du descripteur manquant après authentification. Si le descripteur est présent mais invalide, conservez la copie intacte et contrôlez votre sauvegarde. Ne remplacez jamais l’enveloppe à l’aveugle.
 
+### Préparer le secours du propriétaire
+
+Depuis le coffre ouvert, choisissez **Secours du propriétaire**. Téléchargez la référence, puis sauvegardez l’enveloppe chiffrée avec un mot de passe distinct. Gardez la clé de récupération séparément. La référence permet de comparer l’empreinte de l’enveloppe, sans garantir que la copie est la plus récente.
+
+Le kit ne contient ni le journal ni les fichiers. Si `account.key` manque, indiquez les coordonnées S3 et le secret du coffre, puis ouvrez **Ouvrir un coffre existant → Restaurer une enveloppe manquante**. Vérifiez le kit et le préfixe avant de confirmer. Contrôlez ensuite le journal et les fichiers. Une ancienne enveloppe peut rendre un ancien mot de passe utilisable. Renouvelez le kit après changement de secret. Si la clé maîtresse est compromise, rechiffrez les données dans un nouveau coffre.
+
+### Copier vers un autre fournisseur
+
+1. Vérifiez le quota, les frais de transfert, le chiffrement côté fournisseur et les droits sur un espace de test. Vérifiez qu’une création conditionnelle refuse réellement d’écraser un objet. Gardez une sauvegarde indépendante.
+2. Sur le coffre source, choisissez **Copier vers un autre fournisseur**, entrez les nouveaux accès puis **Comparer les inventaires**. Contrôlez les deux adresses et le volume. Prévoyez plusieurs lectures complètes.
+3. Arrêtez les écritures sur tous les appareils. Confirmez puis choisissez **Copier et vérifier**. En cas d’interruption, relancez la comparaison avec les mêmes accès. Les objets présents sont contrôlés de nouveau. En cas de divergence, conservez les deux copies et examinez le conflit.
+4. Après vérification, choisissez **Basculer vers la destination**. Contrôlez les dossiers, les tags, les positions de lecture et un téléchargement. Renouvelez les liens et droits nécessaires. Gardez la source intacte. Si vous avez écrit sur la destination, réconciliez les changements avant tout retour à la source.
+
+Pour renouveler uniquement les clés du même emplacement, choisissez **Modifier les accès S3** depuis le profil verrouillé. Vérifiez la connexion avec la nouvelle paire avant de révoquer vous-même les anciens accès.
+
 ### Coordonnées de connexion
 
 Préparez vos accès avec ces exemples fictifs.
