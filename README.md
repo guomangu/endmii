@@ -143,6 +143,15 @@ Ouvrez **Transferts** pour consulter les octets traités, suspendre, reprendre o
 
 Les limites restent de 2 Tio par fichier, 10 000 fichiers par sélection et 100 000 événements de journal par compte. Un lot peut dépasser 2 Tio. La reprise d’import nécessite un compte propriétaire et un stockage local disponible. Sur le Web, gardez l’onglet ouvert. Les navigateurs peuvent suspendre les pages inactives. Le téléchargement groupé exige un sélecteur de dossiers compatible. [Sur Android](android/README.md#téléchargement-groupé), privilégiez un dossier local dédié. Lancez le transfert avec GUUU visible puis revenez à l’accueil du téléphone. Gardez l’application dans les tâches récentes. Le système peut interrompre son processus.
 
+### Fermer la fenêtre pendant un transfert sur Linux
+
+Dans la version de développement, utilisez **Transferts en arrière-plan** à l’accueil du bureau Linux. Ce mode nécessite Node.js 22 ou plus récent dans `/usr/bin/node` et un compte GUUU portable existant. Un lot lancé dans le navigateur reste attaché à son onglet.
+
+1. Choisissez **Importer un dossier** vers la racine du Drive ou **Télécharger mon Drive** vers un dossier local réservé. Le téléchargement crée des fichiers en clair.
+2. Saisissez les accès du compte et choisissez le dossier dans la fenêtre système. Attendez la confirmation du démarrage avant de fermer le bureau.
+3. Gardez la session Linux ouverte, le disque connecté et le réseau disponible. Rouvrez **Transferts en arrière-plan** pour consulter la progression, mettre en pause, reprendre ou annuler. Un seul lot détaché fonctionne à la fois.
+4. Après un arrêt du processus ou un redémarrage, renseignez à nouveau les accès et sélectionnez le même dossier inchangé. Le programme conserve des repères chiffrés. Il ne mémorise ni votre mot de passe ni vos clés S3.
+
 ### Lire et parcourir les fichiers
 
 Dans le Drive de la version de développement, ouvrez un fichier par son nom. **Fermer** ou **Échap** vous ramène à la liste. Sur Android, **Retour** quitte d’abord la vidéo plein écran, puis le lecteur. Depuis la bibliothèque, Retour ferme les coffres.

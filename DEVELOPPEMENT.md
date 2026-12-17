@@ -10,6 +10,14 @@ Repères consultés le 17 décembre 2026 pour la navigation, les commandes et l�
 
 Contrôler le formulaire et le lecteur au clavier et sur écran étroit avec les [tests portables](portable/tests/README.md). Sur Chromium à 360 × 768, le premier champ URL passe de 1 531 à 428 px du haut du document entre la RC7 et la refonte. Comparer à zoom initial avec `document.querySelector('#url').getBoundingClientRect().top` avant tout défilement. La mesure porte sur le client Web, hors barre système Android.
 
+## Qualifier les gros lots
+
+Sur un compte de test isolé, comparer les SHA-256 de la source et de la sortie après une coupure, un changement de fenêtre puis une reprise. Vérifier que le dossier de destination préexistant est protégé. Relever les octets réellement lus et écrits, la mémoire résidente, les requêtes et les erreurs. Une simulation des compteurs à 4 Tio ne mesure ni le débit ni le coût réseau. À 4 Mio par bloc plein, 1 Tio représente déjà 262 144 objets de données.
+
+Le 17 décembre 2026, le moteur portable sous Node 22.23.4 a traité un fichier de 2 Gio + 11 octets sur stockage simulé sur disque avec interruption à 1 Gio. Une relecture distante de données à la reprise, empreintes finales identiques, pic résident de 204 Mio. Sous Android 15 émulé, le sélecteur système a permis un export de 20 Mio et 72 octets répartis sur deux fichiers depuis une application passée en arrière-plan, avec contrôle des empreintes et refus de réécriture.
+
+Repères consultés le 17 décembre 2026 — [fichiers Node 22](https://nodejs.org/docs/latest-v22.x/api/fs.html), [tâches Android 14+](https://developer.android.com/develop/background-work/background-tasks/uidt), [cycle des pages Chromium](https://developer.chrome.com/docs/web-platform/page-lifecycle-api), [commandes multimédias Web](https://developer.mozilla.org/en-US/docs/Web/API/Media_Session_API).
+
 ## Construire le client Linux
 
 Installer Node.js, npm, Rust et les bibliothèques de développement GTK 3 et WebKitGTK 4.1 requises par Tauri 2. Pour les PDF, installer les outils Poppler `/usr/bin/pdfinfo` et `/usr/bin/pdftoppm` ainsi que `/usr/bin/prlimit` (util-linux). Les aperçus bureautiques nécessitent Python 3 dans `/usr/bin/python3` et le même outil `prlimit`. Prévoir Zenity, secret-tool et une session GNOME avec trousseau accessible pour les fonctions natives.
