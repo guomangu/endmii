@@ -235,6 +235,8 @@ Le lien contient un secret après `#`. GUUU publie un inventaire chiffré de la 
 
 Ouvrez **Mes liens de partage** dans le compte qui les a créés. Le client conserve un historique local chiffré sur les origines HTTPS stables. Sur le bureau à port temporaire, il disparaît à la fermeture de la fenêtre. Un autre appareil ou un navigateur dont vous avez effacé les données ne retrouve pas cet historique. Révoquez les liens encore actifs avant d’effacer les données du client.
 
+**Actualiser** conserve le lien et son échéance. Ouvrez l’aperçu, vérifiez tous les fichiers, y compris les ajouts dans les sous-dossiers, puis cochez la confirmation et choisissez **Actualiser le même lien**. Un lien protégé demande sa phrase. Rien de nouveau n’est publié sans votre accord. Le destinataire doit rouvrir le lien pour voir les changements. Les fichiers déjà récupérés restent chez le destinataire.
+
 **Renouveler** crée une nouvelle adresse sur le domaine d’origine. Vérifiez le contenu actuel des dossiers avant publication. Révoquez l’adresse précédente si elle ne doit plus servir.
 
 ### Donner accès à un espace entier
