@@ -424,7 +424,22 @@ aside,.tools{gap:.6rem}
   #guest-library .guest-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
   #guest-library .guest-tools label:first-child{grid-column:1/-1}
   #guest-library .guest-tools select{padding-inline:6px}
-  #guest-sections button{flex:1 1 90px}
+  #guest{padding:12px}
+  #guest h1{font-size:clamp(1rem,5.1vw,1.35rem)}
+  #guest-close span,#guest-library .guest-tools label:first-child span{display:none}
+  #guest-close,#guest-library button{padding-inline:8px}
+  #guest-mode{font-size:.87rem;margin:.25rem 0}
+  #guest-library{gap:8px;margin-top:4px}
+  #guest-library .guest-tools{gap:6px}
+  #guest-library .guest-tools label{font-size:.87rem;gap:3px}
+  #guest-library .guest-tools input{padding-inline:8px}
+  #guest-sections{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  #guest-sections button{white-space:nowrap;font-size:.85rem;padding-inline:2px}
+  #guest-actions{gap:6px}
+  #guest-actions button{font-size:.85rem}
+  #guest-crumbs{flex:1 1 155px}
+  #guest-files li{padding-block:7px}
+  #guest-pages:empty{display:none}
   #guest-files li>span,#guest-files li .guest-folder{flex:1 1 calc(100% - 52px)}
   #guest-library button{overflow-wrap:anywhere}
 }

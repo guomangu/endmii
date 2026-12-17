@@ -2725,6 +2725,23 @@ async function openGuest(fragment,phrase='',incoming){
 }
 function renderGuest(session){
   const tree=guestSelection(session), entries=session.entries
+  // Distinguish shared siblings and their descendants without changing paths or ZIP names.
+  const groups=new Map(), labels=new Map()
+  for(const entry of entries){
+    const key=JSON.stringify([entry.parent,entry.name.normalize('NFC').toLowerCase()])
+    if(!groups.has(key)) groups.set(key,[])
+    groups.get(key).push(entry)
+  }
+  for(const siblings of groups.values()){
+    siblings.sort((a,b)=>a.id.localeCompare(b.id))
+    siblings.forEach((entry,index)=>labels.set(entry.id,entry.name+(siblings.length>1?' · '+(index+1)+'/'+siblings.length:'')))
+  }
+  const globalView=()=>!!(search.value.trim() || filter.value)
+  function displayName(entry){
+    const name=labels.get(entry.id)
+    if(!entry.parent || (section==='Dossiers' && !globalView())) return name
+    return [...tree.breadcrumbs(entry.parent).map(item=>labels.get(item.id)),name].join(' / ')
+  }
   const files=entries.filter(item=>!item.folder).length, folders=entries.length-files
   const status=$('guest-status'), search=$('guest-search'), sort=$('guest-sort'), filter=$('guest-filter')
   const sections=['Dossiers','Musique','Vidéos','Images','Documents','Autres']
@@ -2738,7 +2755,7 @@ function renderGuest(session){
   for(const option of $('sort').options){
     if(!option.value.startsWith('played-')) sort.add(new Option(option.text,option.value))
   }
-  filter.add(new Option('Tous les types',''))
+  filter.add(new Option('Tous',''))
   for(const name of sections){
     filter.add(new Option(name,name))
     $('guest-sections').append(button(name,()=>navigateGuest(name)))
@@ -2795,6 +2812,7 @@ function renderGuest(session){
     $('guest-play').hidden=!queue.length
     $('guest-play').textContent=selected.size?'Lire la sélection':queue.length===1?'Ouvrir':'Lire la liste'
     $('guest-all').disabled=!visible.length || selected.size===visible.length
+    $('guest-clear').hidden=$('guest-zip').hidden=!selected.size
     $('guest-clear').disabled=!selected.size
     $('guest-zip').disabled=!selected.size || !!guestDownload
     $('guest-count').textContent=selected.size?selected.size+(selected.size===1?' sélection':' sélections')+' · '+expanded.length+(expanded.length===1?' fichier':' fichiers'):
@@ -2814,7 +2832,8 @@ function renderGuest(session){
     row.dataset.id=entry.id
     const label=text('label','','guest-check'), checkbox=document.createElement('input')
     checkbox.type='checkbox'
-    checkbox.setAttribute('aria-label','Sélectionner '+(entry.path || entry.name))
+    const title=displayName(entry)
+    checkbox.setAttribute('aria-label','Sélectionner '+title)
     checkbox.onchange=()=>{
       if(!alive()) return
       if(checkbox.checked) selected.add(entry.id)
@@ -2823,7 +2842,6 @@ function renderGuest(session){
     }
     label.append(checkbox)
     row.append(label)
-    const title=section==='Dossiers' && !search.value.trim()?entry.name:entry.path || entry.name
     if(entry.folder){
       row.append(button(title,()=>navigateGuest('Dossiers',entry.id),'guest-folder'))
     }else{
@@ -2851,16 +2869,18 @@ function renderGuest(session){
   function refresh(keep=false){
     if(!alive()) return
     if(!keep) selected.clear()
-    visible=tree.list({section,parent,query:search.value,sort:sort.value,filter:filter.value})
-    for(const tab of $('guest-sections').children) tab.setAttribute('aria-pressed',String(tab.textContent===section))
+    const global=globalView()
+    visible=tree.list({section:global?'Dossiers':section,global,parent,query:search.value,sort:sort.value,filter:filter.value})
+    for(const tab of $('guest-sections').children) tab.setAttribute('aria-pressed',String(!global && tab.textContent===section))
     const path=tree.breadcrumbs(parent)
     const crumbs=$('guest-crumbs')
-    $('guest-path').hidden=section!=='Dossiers'
+    $('guest-path').hidden=!global && (section!=='Dossiers' || !parent)
     crumbs.replaceChildren(button('Racine',()=>navigateGuest('Dossiers')))
-    for(const item of path) crumbs.append(button(item.name,()=>navigateGuest('Dossiers',item.id)))
+    if(!global) for(const item of path) crumbs.append(button(labels.get(item.id),()=>navigateGuest('Dossiers',item.id)))
+    else crumbs.append(text('span','Tout le partage'))
     crumbs.lastElementChild.setAttribute('aria-current','page')
     $('guest-up').disabled=!parent && !search.value && !filter.value
-    $('guest-up').onclick=()=>navigateGuest('Dossiers',search.value || filter.value?parent:path.at(-1)?.parent || '')
+    $('guest-up').onclick=()=>global?navigateGuest(section,parent):navigateGuest('Dossiers',path.at(-1)?.parent || '')
     page(0)
   }
   search.oninput=filter.onchange=()=>refresh()
