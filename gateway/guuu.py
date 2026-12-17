@@ -22,7 +22,11 @@ POLICY = (
 
 PORTABLE_POLICY = POLICY.replace(
     "default-src 'self';", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https:;").replace(
-    "frame-src 'none'", "frame-src blob:")
+    "frame-src 'none'", "frame-src blob:").replace("worker-src 'none'", "worker-src 'self'")
+MEDIA_SW = "/portable/media-sw.js"
+WORKER_POLICY = POLICY.split("Content-Security-Policy:")[0] + (
+    "Content-Security-Policy: default-src 'none'; script-src 'none'; connect-src 'none'; worker-src 'none'\r\n"
+)
 portable = Path(__file__).resolve().parent / "portable"
 if not portable.exists():
     portable = portable.parent.parent / "portable"
@@ -79,6 +83,8 @@ class Handler(socketserver.StreamRequestHandler):
             return self.reply(403)
         if method not in ("GET","HEAD"):
             return self.reply(405)
+        if "service-worker" in headers and path != MEDIA_SW:
+            return self.reply(403)
         if path in ("/", "/portable"):
             return self.reply(302, extra="Location: /portable/\r\n")
         if path.startswith("/portable/") and method in ("GET", "HEAD"):
@@ -90,7 +96,7 @@ class Handler(socketserver.StreamRequestHandler):
                 return self.reply(404)
             mime = {".html":"text/html", ".js":"text/javascript", ".css":"text/css"}[target.suffix]
             data = target.read_bytes()
-            self.reply(200, len(data), mime+"; charset=utf-8", policy=PORTABLE_POLICY)
+            self.reply(200, len(data), mime+"; charset=utf-8", policy=WORKER_POLICY if path == MEDIA_SW else PORTABLE_POLICY)
             if method == "GET":
                 self.wfile.write(data)
             return

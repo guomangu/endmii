@@ -7,3 +7,5 @@ Le module partagé server.rs sert aussi les fichiers du [client S3 autonome](../
 `launch.rs` recherche Edge dans les dossiers système du poste, puis utilise ShellExecuteW si nécessaire. Seule la racine locale sans paramètre ni fragment peut être transmise au navigateur. `server.rs` sert les trois fichiers embarqués par GET et HEAD pendant cinq minutes, vérifie Host et borne à seize les requêtes simultanées. Il ne reçoit aucun formulaire.
 
 Depuis `windows/`, lancer `cargo test --locked` et `cargo clippy --locked --all-targets -- -D warnings`. Pour compiler les appels Win32 et leurs tests, utiliser la [cible Windows](../README.md#compilation-et-validation).
+
+Le client portable autorise les workers de même origine et les médias locaux ou Blob. La route /portable/media-sw.js fournit le script classique avec une politique interdisant ses connexions réseau. Le serveur ne fournit aucun flux /portable/__media/. Le worker traite ces URL dans le navigateur. Exécuter `cargo test --locked portable_worker` depuis windows après une modification de la politique ou des ressources.
