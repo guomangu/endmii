@@ -47,4 +47,8 @@ test('référence explicite protégée indépendante de la nouvelle origine',asy
   await profiles.saveProfile(row)
   assert.ok(!JSON.stringify(rows).includes(reference))
   assert.deepEqual(await profiles.unlockProfile(row.id,password),{...config,fingerprint,reference})
+  const v2='guuu/v2/'+'c'.repeat(64)+'/'
+  const modern=await profiles.prepareProfile(config,password,{fingerprint,reference:v2})
+  await profiles.saveProfile(modern)
+  assert.deepEqual(await profiles.unlockProfile(modern.id,password),{...config,fingerprint,reference:v2})
 })

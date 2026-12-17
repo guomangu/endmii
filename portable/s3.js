@@ -87,13 +87,15 @@ async function signedHeaders(config,method,path,query,bytes,date,create,keyFor){
 // Only data blocks have a presigning API. The common query is reconstructed
 // by the guest, so a manifest cannot supply arbitrary URLs, paths or headers.
 export function blockRequest({url,region,accessKey,account,issued,ttl},id,index) {
-  check([account,id].every(x=>typeof x==='string' && /^[a-f0-9]{64}$/.test(x)) &&
+  const v2=typeof account==='string' && /^guuu\/v2\/[a-f0-9]{64}\/$/.test(account)
+  check(typeof account==='string' && (v2 || /^[a-f0-9]{64}$/.test(account)) &&
+    typeof id==='string' && /^[a-f0-9]{64}$/.test(id) &&
     Number.isSafeInteger(index) && index>=0 && index<524288 &&
     Number.isSafeInteger(issued) && issued>0 && issued%1000===0 &&
     Number.isInteger(ttl) && ttl>=1 && ttl<=604800)
   const stamp=new Date(issued).toISOString().replace(/[:-]|\.\d{3}/g,'')
   const scope=[stamp.slice(0,8),region,'s3','aws4_request']
-  const path='/guuu-portable-v1/'+account+'/data/'+id+'/'+index
+  const path='/'+(v2 ? account : 'guuu-portable-v1/'+account+'/')+'data/'+id+'/'+index
   const algorithm='AWS4-HMAC-SHA256'
   const query=queryString({'X-Amz-Algorithm':algorithm,'X-Amz-Credential':accessKey+'/'+scope.join('/'),
     'X-Amz-Date':stamp,'X-Amz-Expires':String(ttl),'X-Amz-SignedHeaders':'host'})
@@ -103,7 +105,7 @@ export function blockRequest({url,region,accessKey,account,issued,ttl},id,index)
 export async function blockSigner(config,account,ttl) {
   const {url,region,accessKey,secretKey}=normalize(config)
   const common={url,region,accessKey,account,ttl,issued:Math.floor(Date.now()/1000)*1000}
-  const {scope,stamp,algorithm}=blockRequest(common,account,0)
+  const {scope,stamp,algorithm}=blockRequest(common,'0'.repeat(64),0)
   const key=await signingKey(secretKey,scope)
   const host=new URL(url).host
   return {common,async sign(id,index) {
@@ -241,13 +243,26 @@ const discovery=Symbol()
 export class S3 {
   static async discoverVaults(config,{signal}={}){
     const store=new S3({...config,username:'discovery'},discovery,signal)
-    const prefix='guuu-portable-v1/'
+    const result=[]
+    let denied,accessible=false
+    for(const prefix of ['guuu-portable-v1/','guuu/v2/']){
+      try { result.push(...await store.#discoverRoot(prefix,signal)); accessible=true }
+      catch(error){
+        if(error.status!==403) throw error
+        denied=error
+      }
+    }
+    if(!accessible && denied) throw denied
+    return result
+  }
+
+  async #discoverRoot(prefix,signal){
     const query={'list-type':'2',prefix,delimiter:'/','max-keys':'1000'}
     const seen=new Set(),result=new Set()
     for(let i=0;i<100;i++){
-      const {prefixes,token}=page(await store.#request('/',query,undefined,2*1024**2),prefix,true)
+      const {prefixes,token}=page(await this.#request('/',query,undefined,2*1024**2),prefix,true)
       for(const value of prefixes){
-        if(/^guuu-portable-v1\/[0-9a-f]{64}\/$/.test(value)) result.add(value)
+        if(/^(?:guuu-portable-v1|guuu\/v2)\/[0-9a-f]{64}\/$/.test(value)) result.add(value)
       }
       signal?.throwIfAborted()
       if(token===null) return [...result]
@@ -263,13 +278,13 @@ export class S3 {
   #signal
   #daily
   constructor(config, prefix, signal) {
-    if(prefix!==discovery) check(typeof prefix === 'string' && /^guuu-portable-v1\/[a-f0-9]{64}\/$/.test(prefix), 'Espace invalide.')
+    if(prefix!==discovery) check(typeof prefix === 'string' && /^(?:guuu-portable-v1|guuu\/v2)\/[a-f0-9]{64}\/$/.test(prefix), 'Espace invalide.')
     this.#config = normalize(config)
     this.#prefix = prefix
     this.#signal = signal
   }
 
-  get nativeJournal(){ return nativeAvailable(this.#config.url) }
+  get nativeJournal(){ return this.#prefix.startsWith('guuu-portable-v1/') && nativeAvailable(this.#config.url) }
 
   async #request(path, query, bytes, max, journal=false) {
     for (let attempt=0;;attempt++) {
@@ -362,7 +377,7 @@ export class S3 {
 
   async checkOutsideList() {
     this.#signal?.throwIfAborted()
-    const outside='guuu-portable-v1/'+hex(crypto.getRandomValues(new Uint8Array(32)))+'/'
+    const outside=this.#prefix.slice(0,-65)+hex(crypto.getRandomValues(new Uint8Array(32)))+'/'
     check(outside!==this.#prefix)
     await this.#attempt('/',{'list-type':'2',prefix:outside+'account.key','max-keys':'1'},undefined,0,true)
     this.#signal?.throwIfAborted()
