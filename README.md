@@ -98,7 +98,7 @@ Préparez vos accès avec ces exemples fictifs.
 <a id="lien-unique"></a>
 ### Recevoir un compte ou une invitation par lien
 
-Après avoir généré un kit ou une invitation, l’expéditeur peut choisir **Créer un lien à usage unique** puis copier le lien ou montrer son QR code. Il transmet la phrase de transport séparément. Le lien reste disponible une heure au maximum. Le QR code est produit sur l’appareil.
+Après avoir généré un kit ou une invitation, l’expéditeur peut choisir **Créer un lien à usage unique** puis copier le lien ou montrer son QR code. Il transmet la phrase de transport séparément. Le lien reste disponible une heure au maximum. **Un kit correspond à un seul identifiant et à un seul compte.** Créez un kit et un lien distincts pour chaque nouveau titulaire. Le QR code est produit sur l’appareil.
 
 Sur l’appareil destinataire, ouvrez le lien, puis **Continuer** lorsque vous êtes prêt. Cette confirmation consomme le lien, même si la connexion se coupe pendant la réception. Conservez le fichier reçu pour pouvoir réessayer après fermeture. Vérifiez l’origine du stockage et le compte auprès de l’expéditeur par un autre canal avant de poursuivre.
 
@@ -209,6 +209,12 @@ Sur le Web, utilisez HTTPS et autorisez les service workers de ce site. En leur 
 
 <a id="partage"></a>
 ## Partager avec un ami
+
+### Choisir le domaine des liens
+
+À l’accueil ou dans **Préférences**, ouvrez **Adresse publique des liens**. Pour votre instance, indiquez une adresse telle que `https://drive.example.org`, sans chemin. Choisissez **Enregistrer cette adresse**. Le réglage s’applique à tous les nouveaux liens et QR codes de l’appareil. Les profils éphémères le gardent pour la session. Le client Web utilise par défaut le site HTTPS ouvert. Les applications utilisent par défaut `https://guuu.fr`.
+
+Il faut [configurer la passerelle sur ce domaine](gateway/README.md#domaine-personnalisé), notamment `GUUU_PUBLIC_ORIGIN` et les origines clientes autorisées. Le réglage ne déplace ni le stockage S3 ni les liens existants. Pour changer de domaine, gardez l’ancienne instance accessible jusqu’à expiration ou recréez vos liens. Ne modifiez jamais un lien reçu à la main. Vérifiez le nom du site avant d’y saisir un secret.
 
 ### Envoyer seulement les fichiers choisis
 
