@@ -52,7 +52,22 @@ function parse(bytes,base){
     const handler=one(media,'hdlr')
     check(handler.end-handler.body>=24)
     const kind=code(data,handler.body+8)
-    if(kind!=='soun') continue
+    if(!['soun','vide'].includes(kind)) continue
+    const minf=children(data,one(media,'minf'))
+    const ref=one(children(data,one(minf,'dinf')),'dref')
+    check(ref.end-ref.body>=20 && data.getUint32(ref.body+4)===1)
+    const source=box(data,ref.body+8,ref.end)
+    check(source.type==='url ' && source.end===ref.end && source.end-source.body===4 &&
+      data.getUint32(source.body)===1)
+    const table=children(data,one(minf,'stbl'))
+    const desc=one(table,'stsd')
+    check(desc.end-desc.body>=16 && data.getUint32(desc.body+4)===1)
+    const sample=box(data,desc.body+8,desc.end)
+    check(sample.end===desc.end && sample.end-sample.body>=8 && data.getUint16(sample.body+6)===1)
+    if(kind==='vide'){
+      check(['avc1','avc3','hvc1','hev1','vp09','av01','mp4v'].includes(sample.type))
+      continue
+    }
     const md=one(media,'mdhd'),v=data.getUint8(md.body)
     check(v<=1 && md.end-md.body>=(v?36:24))
     const scale=data.getUint32(md.body+(v?20:12))
@@ -61,12 +76,7 @@ function parse(bytes,base){
     const packed=data.getUint16(md.body+(v?32:20))
     const iso=String.fromCharCode(...[10,5,0].map(n=>96+((packed>>n)&31)))
     const language=/^[a-z]{3}$/.test(iso) && iso!=='und' ? languages[iso]||iso : ''
-    const minf=children(data,one(media,'minf'))
-    const table=children(data,one(minf,'stbl'))
-    const desc=one(table,'stsd')
-    check(desc.end-desc.body>=16 && data.getUint32(desc.body+4)===1)
-    const sample=box(data,desc.body+8,desc.end)
-    check(sample.end===desc.end && ['mp4a','alac','ac-3','ec-3','Opus','fLaC'].includes(sample.type))
+    check(['mp4a','alac','ac-3','ec-3','Opus','fLaC'].includes(sample.type))
     const text=bytes.subarray(handler.body+24,Math.min(handler.end,handler.body+152))
     const name=new TextDecoder().decode(text).split('\0')[0].trim()
     const label=name && !/^(?:SoundHandler|AudioHandler)$/i.test(name) && !/[\p{Cc}\p{Cf}]/u.test(name)
@@ -82,10 +92,10 @@ function parse(bytes,base){
 export async function inspectMp4(session,entry,file,signal,prefix=new Map()){
   const {size,id}=entry
   if(!Number.isSafeInteger(size) || size<32 || size>2*1024**4 || !/\.(mp4|m4a|m4v)$/i.test(entry.name)) return null
-  let cached,index=-1,reads=0,owned=false
+  let cached,index=-1,reads=0
   const stop=signal||new AbortController().signal
   function active(){stop.throwIfAborted();check(!session.locked)}
-  function drop(){if(owned) cached.fill(0);owned=false;cached=null}
+  function drop(){cached=null}
   async function read(offset,length){
     active()
     check(length>=0 && length<=maxMovie && offset+length<=size)
@@ -106,7 +116,6 @@ export async function inspectMp4(session,entry,file,signal,prefix=new Map()){
         if(!cached){
           for await(const block of session.chunks(id,i,{signal:stop})){
             cached=block
-            owned=true
             break
           }
         }
