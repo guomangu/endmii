@@ -68,6 +68,10 @@ Lancer `python3 -B -m unittest discover -s gateway -v` depuis la racine du proje
 
 ## Appairage éphémère
 
+En cas de blocage après changement de domaine, vérifier sur une instance de test que `OPTIONS /portable/links/pair` avec `Origin` du client Web, `Access-Control-Request-Method: POST` et `Access-Control-Request-Headers: content-type` renvoie 204 et cette origine exacte. Une réponse 501 peut signaler un frontal qui ne traite pas OPTIONS. En cas de 403, contrôler le Host transmis, le protocole HTTPS et la liste des origines autorisées. Ne pas ajouter de joker. Le QR et le lien doivent conserver le même domaine et le fragment privé. Les domaines personnalisés s’ouvrent dans le navigateur ou par collage dans GUUU. Seul guuu.fr bénéficie de l’association Android vérifiée de cette distribution.
+
+Depuis `gateway/`, `python3 -m unittest test_gateway.LinkAPI.test_pair_custom_domain_and_return_to_default` vérifie les requêtes préalables, les échanges sur domaine personnalisé, les refus et le retour à l’origine par défaut. Les origines des clients sont simulées, sans frontal TLS ni appareil réel.
+
 `POST /portable/links/pair` reçoit `{offer}` et retourne trois valeurs aléatoires de 256 bits, `id`, `sender` et `receiver`. La base conserve leurs empreintes et les enveloppes opaques pendant 120 secondes au maximum d’accès, sans renouvellement. Les enregistrements expirés sont ensuite purgés au nettoyage périodique. Les enveloppes utilisent le base64url canonique sans remplissage et sont limitées chacune à 16 384 caractères. Le client vérifie les preuves cryptographiques et le consentement des deux personnes avant tout transfert.
 
 Les sous-routes reçoivent `{id,key}`, où key désigne le secret du rôle. Pour `answer`, `accept` et `deliver`, fournir aussi `box`. Le destinataire lit offer par `poll`, puis envoie answer et accept dans cet ordre. L’émetteur lit ces valeurs par `poll`, puis transmet deliver. La première lecture finale par le destinataire consomme le message avant la réponse. Les deux rôles peuvent utiliser `cancel`. Un rejeu ou une transition invalide renvoie 409, une référence inconnue ou expirée renvoie 404.
