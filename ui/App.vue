@@ -17,6 +17,8 @@ async function openPortable(){
 }
 const category=ref<Category>()
 const group=(entry:Entry)=>format(entry)?.[0]
+import BackgroundTransfers from './BackgroundTransfers.vue'
+const linuxDesktop=desktop && /Linux/i.test(navigator.platform) && !/Android/i.test(navigator.userAgent)
 import Share from './Share.vue'
 import CastPanel from './CastPanel.vue'
 const castPanel=ref<InstanceType<typeof CastPanel>>()
@@ -755,6 +757,7 @@ function playbackFailed(event:Event){
     <h1>Ouvrir mon Drive</h1>
     <p>Connectez votre stockage S3 dans le navigateur pour retrouver vos fichiers chiffrés sur tous vos appareils.</p>
     <button class="primary" :disabled="busy" @click="openPortable"><Globe/>Se connecter à S3</button>
+    <BackgroundTransfers v-if="linuxDesktop" :disabled="busy"/>
     <div class="local-access">
       <strong>Coffre de cet ordinateur</strong>
       <p>Votre ancien coffre reste accessible avec le trousseau local.</p>

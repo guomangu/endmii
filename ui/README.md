@@ -107,3 +107,9 @@ Dans une vue filtrée, ouvrir un fichier puis parcourir les éléments prévisua
 Pour la musique et la vidéo, tester J et L (±10 secondes), K (lecture ou pause) hors des champs de saisie, le changement de vitesse et les pistes. La vidéo conserve ses commandes natives et propose le plein écran si le navigateur l’autorise. Sur image, PDF et texte, vérifier le zoom de 50 à 300 %, le défilement et **Ajuster**. Le PDF garde ses propres commandes de page.
 
 **Réduire le lecteur** conserve le média actif pendant la navigation. Vérifier la recherche, la restauration, le changement de fichier et le verrouillage à 320 px et sur bureau. Les commandes système utilisent le [module partagé](../web/companion/README.md) et un titre générique. **Diffuser** appelle le sélecteur natif uniquement sur les moteurs compatibles. Le panneau de diffusion du bureau reste distinct. La réduction ne garantit pas la lecture après suspension du processus.
+
+## Transferts autonomes sous Linux
+
+Depuis l’accueil verrouillé de Tauri, ouvrir **Transferts en arrière-plan**. `BackgroundTransfers.vue` consulte alors la tâche, puis son état toutes les 1,5 s tant que le panneau reste ouvert et que la tâche est active. Utiliser un compte portable existant. Le sélecteur natif choisit le dossier source ou la destination en clair. Fermer puis rouvrir GUUU dans la même session Linux pour retrouver le transfert et vérifier Pause, Reprendre et Annuler. Les secrets ne sont pas enregistrés. Cette commande est absente du client HTTP.
+
+Le moteur [transfer](transfer/README.md) requiert Node.js 22 ou supérieur dans `/usr/bin/node` à l’exécution. Avant de compiler le bureau, lancer `npm run build` dans `ui/` pour préparer également `../target/transfer/runner.cjs`. Ce fichier généré est exclu de Git et de la distribution web.

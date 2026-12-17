@@ -2,7 +2,7 @@
 
 Le lot inclut portable/ dans le client web et contrôle son identité avec les ressources intégrées au bureau. Les paquets de révision 2 ajoutent xdg-utils. Le répertoire de fiches ne doit jamais entrer dans un paquet.
 
-Depuis la racine du dépôt, partir du build Vue dans `ui/dist` et des binaires Linux x86_64 optimisés dans `target/release/guuu` et `target/desktop/release/guuu-desktop`. Construire Vue avant le bureau. L’assembleur vérifie que le binaire contient les ressources exactes des deux clients. Il ne compile rien et n’installe aucun paquet.
+Depuis la racine du dépôt, partir du build Vue dans `ui/dist` et des binaires Linux x86_64 optimisés dans `target/release/guuu` et `target/desktop/release/guuu-desktop`. Lancer `npm run build` dans `ui/` avant de compiler le bureau. Le moteur `target/transfer/runner.cjs` est intégré au binaire et contrôlé à l’assemblage puis à la vérification des paquets. Seuls les transferts autonomes exigent Node.js 22 ou supérieur dans `/usr/bin/node`. Les métadonnées RPM et DEB proposent `nodejs` via `Suggests`. L’assembleur vérifie que le binaire contient les ressources exactes des deux clients. Il ne compile rien et n’installe aucun paquet.
 
 Prévoir Bash, Git, GNU tar et coreutils, gzip, binutils, Python 3, desktop-file-utils, rpmbuild, rpm2cpio, cpio et dpkg-deb. Pour un outillage RPM extrait localement, définir RPM_CONFIGDIR sur ses macros et auxiliaires. Choisir deux répertoires neufs hors Git, sous un parent existant.
 
@@ -16,7 +16,7 @@ cmp ../guuu-lot-{a,b}/SHA256SUMS
 
 La reproductibilité concerne l’emballage à versions des outils, ressources, binaires et date identiques. Les sommes SHA-256 ne sont pas signées. Ne contrôler avec `verify.sh` que ses propres paquets locaux. Ce contrôle extrait les fichiers sous `target/`, vérifie l’inventaire et compare les octets aux entrées sans les exécuter. Il ne valide pas les dépendances sur les systèmes cibles.
 
-- `build.sh` prépare les cinq fichiers communs. L’archive Linux se décompresse sans installation. Elle dépend des bibliothèques système et des programmes indiqués dans [USAGE.md](USAGE.md).
+- `build.sh` prépare les six fichiers communs, dont la licence `ui/transfer/LICENSE.xmldom` installée sous `/usr/share/doc/guuu/`. L’archive Linux se décompresse sans installation. Elle dépend des bibliothèques système et des programmes indiqués dans [USAGE.md](USAGE.md).
 - `rpm.sh` et `deb.sh` ciblent Fedora 44 x86_64 et Debian 13 amd64. Les deux installent la CLI, le bureau, [le lanceur](guuu.desktop), son icône et la notice. La diffusion dépend d’un environnement Python optionnel. Le RPM signale une licence indéterminée et le DEB utilise une adresse de maintenance réservée en .invalid. Aucune autorisation de diffusion publique n’est présumée.
 - `web.sh` assemble le client autonome `portable/` et deux racines liées au bureau, `ui/` et `companion/`. Elles nécessitent les serveurs locaux authentifiés du bureau. Le [site statique de téléchargement](../web/README.md) et son mécanisme de signature suivent une procédure distincte.
 
