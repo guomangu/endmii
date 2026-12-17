@@ -2,36 +2,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
 
-const base = 'http://127.0.0.1:1420/portable/'
-const origin = 'https://demo.s3.eu-west-4.example.invalid'
-const objects = new Map()
-const unexpected = []
-
-// Only the subset of S3 used by the direct connection. No credentials or external I/O.
-async function storage(route) {
-  const request = route.request()
-  const url = new URL(request.url())
-  if (request.url().startsWith(base) && request.method() === 'GET') return route.continue()
-  if (url.origin !== origin || !['GET','PUT'].includes(request.method())) {
-    unexpected.push(request.method())
-    return route.abort()
-  }
-  const reply = (status, body = '') => route.fulfill({status, body, headers:{'access-control-allow-origin':'*'}})
-  const prefix = url.searchParams.get('prefix')
-  if (prefix !== null) {
-    const keys = [...objects.keys()].filter(key => key.startsWith(prefix))
-    return reply(200, '<ListBucketResult><Prefix>'+prefix+'</Prefix><IsTruncated>false</IsTruncated>'+
-      '<KeyCount>'+keys.length+'</KeyCount>'+keys.map(key => '<Contents><Key>'+key+'</Key></Contents>').join('')+
-      '</ListBucketResult>')
-  }
-  const key = url.pathname.slice(1)
-  if (request.method() === 'PUT') {
-    if (objects.has(key)) return reply(412)
-    objects.set(key, request.postDataBuffer())
-    return reply(200)
-  }
-  return objects.has(key) ? reply(200, objects.get(key)) : reply(404)
-}
+import {base,origin,storage,objects,unexpected} from './mock-s3.mjs'
 
 const browser = await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1']})
 const filename = 'Rapport annuel.txt'
