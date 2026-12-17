@@ -2,7 +2,7 @@ import {defaultSort,compareEntries} from './sort.js'
 import {parseLink,defaultOrigin,linkOrigin,setLinkOrigin,resetLinkOrigin,validateOrigin,linkOriginPersistent} from './link-origin.js'
 import {desktopAction,offerAccess,discardOffer,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
 import {issue,join,approve,ShareError} from './sharing.js'
-import {S3Error} from './s3.js'
+import {S3Error,normalize as normalizeStorage} from './s3.js'
 import {open,VaultError} from './engine.js'
 import {exportBackup,restoreBackup,verifyBackup,BackupError} from './backup.js'
 import {transferBackup,VaultBackupError} from './vault-backup.js'
@@ -15,6 +15,11 @@ import {expandQueue,filterQueue} from './play-queue.js'
 import {exportZip} from './zip-export.js'
 import {preview, download, closeViewer} from './viewer.js'
 
+// The private Linux WebKit window hands off a single-use native bridge.
+const keyring=window===window.top && location.protocol==='http:' && location.hostname==='127.0.0.1' &&
+  location.href===location.origin+'/portable/' && typeof window.takeGuuuKeyring==='function'
+  ? window.takeGuuuKeyring() : null
+let rememberedId,rememberChoice
 function takeLink(){
   if(!/^#(link|access|pair)=/.test(location.hash)) return ''
   const fragment=location.hash
@@ -152,6 +157,7 @@ export async function login(config,password,options={}) {
 async function signIn(config,password,options,interactive) {
   if(busy) throw new Error('Une opération est déjà en cours.')
   const ticket = ++generation
+  const save=keyring && interactive && !options.recover && !options.resuming && rememberChoice.checked
   working(true)
   error()
   progress('Ouverture du compte…')
@@ -183,11 +189,23 @@ async function signIn(config,password,options,interactive) {
       catch { error('Compte ouvert. Mémorisation indisponible sur cet appareil.') }
     }
     if(ticket!==generation) throw new Error()
+    let storeFailed=false
+    if(save){
+      progress('Enregistrement dans le trousseau Linux…')
+      try{
+        await keyring('store',{...normalizeStorage(config),password})
+        rememberedId=session.id
+      }catch{storeFailed=true}
+      if(ticket!==generation) throw new Error()
+      progress()
+    }
+    if(options.resuming) rememberedId=session.id
     if(previous && previous.session!==session) lockSession(previous.session)
     accounts.set(session.id,{session,label:session.label+' · '+new URL(config.url).hostname})
     pending = undefined
     wipe()
     activate(session,preview?.target)
+    if(storeFailed) error('Compte ouvert. Enregistrement non confirmé. Vérifiez le trousseau Linux et secret-tool.')
     return session
   } catch (reason) {
     session?.lock()
@@ -230,6 +248,63 @@ $('login').onsubmit = event=>{
     return
   }
   void signIn(config,$('password').value,{create:$('mode').value==='create',recover:$('mode').value==='recover'},true).catch(()=>{})
+}
+async function forgetLinux(){
+  const ticket=generation
+  working(true)
+  error()
+  progress('Suppression dans le trousseau Linux…')
+  try{
+    await keyring('clear')
+    rememberedId=undefined
+    if(ticket===generation) progress('Connexion oubliée.')
+  }catch{
+    if(ticket===generation){
+      progress()
+      error('Suppression non confirmée. Ouvrez le trousseau Linux et vérifiez ou supprimez l’entrée GUUU Drive.')
+    }
+  }finally{if(ticket===generation) working(false)}
+}
+async function resumeLinux(){
+  if(busy || $('mode').value!=='login') return
+  const ticket=generation
+  working(true)
+  error()
+  progress('Ouverture du trousseau Linux…')
+  let config,password
+  try{
+    const saved=await keyring('lookup')
+    if(ticket!==generation) return
+    config=normalizeStorage(saved)
+    password=saved.password
+    if(config.url!==saved.url || typeof password!=='string' || password.length<12 || password.length>4096) throw new Error()
+  }catch{
+    if(ticket===generation) error('Aucune connexion disponible. Vérifiez le trousseau Linux et secret-tool.')
+    return
+  }finally{
+    if(ticket===generation){progress();working(false)}
+  }
+  if(confirm('Reprendre le compte '+config.username+' sur '+config.url+' avec les clés du trousseau Linux ?')){
+    await signIn(config,password,{resuming:true},true).catch(()=>{})
+  }
+}
+if(keyring){
+  rememberChoice=document.createElement('input')
+  rememberChoice.type='checkbox'
+  rememberChoice.id='fedora-remember'
+  rememberChoice.autocomplete='off'
+  const label=document.createElement('label')
+  label.append(rememberChoice,'Mémoriser ce compte, ses clés S3 et son mot de passe dans le trousseau Linux jusqu’au verrouillage. Remplace la connexion précédente.')
+  const resume=button('Reprendre le dernier compte',resumeLinux)
+  resume.id='fedora-resume'
+  const forget=button('Oublier la connexion',()=>{if(!busy) void forgetLinux()})
+  forget.id='fedora-forget'
+  $('remember-access').append(label,resume,forget)
+  $('mode').addEventListener('change',()=>{
+    rememberChoice.checked=false
+    resume.hidden=$('mode').value!=='login'
+  })
+  $('login').addEventListener('reset',()=>{resume.hidden=false})
 }
 setupLogin()
 $('connect').disabled=false
@@ -427,8 +502,13 @@ function lock(all=false,keepDraft=false){
   else showLogin(keepDraft)
 }
 window.addEventListener('pagehide',()=>lock(true,true))
-$('lock-all').onclick=()=>lock(true)
-$('lock').onclick=()=>lock()
+function explicitLock(all){
+  const forget=rememberedId && (all || current?.id===rememberedId)
+  lock(all)
+  if(forget) void forgetLinux()
+}
+$('lock-all').onclick=()=>explicitLock(true)
+$('lock').onclick=()=>explicitLock(false)
 $('back').onclick=()=>{error();wipe();activate(current)}
 // Folder transfers stay attached to their own account. The other actions below
 // depend on controls that clearDrive would tear down during an account change.

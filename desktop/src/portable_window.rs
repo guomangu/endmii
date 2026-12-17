@@ -239,6 +239,7 @@ pub fn open() -> Reply<()> {
     settings.set_enable_fullscreen(true);
     settings.set_media_playback_requires_user_gesture(false);
     navigate(&view, start.clone(), blobs.clone());
+    crate::keyring::attach(&view, &start);
     downloads(&context, &window, blobs);
     window.add(&view);
     window.connect_destroy(|_| {

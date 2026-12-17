@@ -139,3 +139,9 @@ Depuis l’accueil Linux, utiliser **Transferts en arrière-plan** avec un compt
 Installer Node.js 22 ou ultérieur dans `/usr/bin/node` et Zenity dans `/usr/bin/zenity`. La construction de l’interface produit aussi `../target/transfer/runner.cjs` que le binaire Rust incorpore. Les contrôles et ce script sont recréés dans `$XDG_RUNTIME_DIR/guuu-transfer`. Les marqueurs de reprise chiffrés résident dans `$XDG_STATE_HOME/guuu-transfer` ou `~/.local/state/guuu-transfer`. Ces données privées restent hors dépôt.
 
 L’association [Linux](../packaging/README.md) ouvre une fenêtre privée indépendante avec la commande fixe `/usr/bin/guuu-desktop --drive guuu://open`. Le lanceur du paquet ouvre le Drive sans URI. L’action **Bureau complet** ou `/usr/bin/guuu-desktop` sans argument ouvre l’accueil historique. Coller le lien dans le Drive. Les autres fenêtres restent intactes.
+
+## Trousseau Linux facultatif
+
+Dans la fenêtre privée du Drive, la case de mémorisation est décochée au départ. Après une connexion S3 directe réussie, elle conserve dans le trousseau du bureau une seule connexion, comprenant l’adresse, la région, les deux clés S3, l’identifiant et le mot de passe GUUU. Chaque enregistrement remplace le précédent. Les kits, liens et clés de récupération sont exclus.
+
+Installer `libsecret` sous Fedora ou `libsecret-tools` sous Debian et utiliser un service Secret Service déverrouillable. Seul `/usr/bin/secret-tool` est appelé. **Reprendre le dernier compte** lit le trousseau sur demande. Vérifier le compte et l’adresse du bucket avant de confirmer. La fermeture de la fenêtre conserve la connexion. Verrouiller le compte enregistré ou repris dans cette fenêtre demande sa suppression. **Oublier la connexion** la retire aussi depuis le formulaire. En cas d’échec, vérifier l’entrée **GUUU Drive** dans le trousseau système. Toute application autorisée à lire ce trousseau peut accéder à ces identifiants.
