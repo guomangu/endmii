@@ -11,6 +11,8 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 | Votre situation | Par où commencer |
 |---|---|
 | Je veux installer GUUU | [Téléchargements et installation](#installation) |
+| Je suis déjà connecté sur un autre appareil | [Associer mes appareils](#appairage) |
+| J’ai reçu un lien à usage unique | [Recevoir mon accès](#lien-unique) |
 | Je possède mes accès S3 | [Créer ou rouvrir mon coffre](#connexion) |
 | Je gère le bucket pour mes amis | [Préparer un compte privé](#gestionnaire) |
 | J’ai reçu un fichier .guuuaccount | [Activer mon espace personnel](#activation) |
@@ -82,6 +84,26 @@ Préparez vos accès avec ces exemples fictifs.
 **Mot de passe perdu.** Choisissez **Utiliser ma clé de récupération** avec la même URL, le même identifiant et des accès S3 encore valides. Une clé de récupération ne remplace ni les droits S3 ni les objets supprimés. Si vous perdez à la fois le mot de passe et la clé de récupération, le gestionnaire ne peut pas retrouver le contenu pour vous.
 
 **Ancienne connexion simplifiée.** La RC8 ne consulte plus le registre des anciennes versions. Utilisez les coordonnées S3 du compte existant et votre mot de passe. Ne recréez pas un compte pour chercher les fichiers d’un espace existant.
+
+<a id="appairage"></a>
+### Connecter un autre appareil personnel
+
+1. Sur l’appareil connecté, ouvrez **Gérer le compte** puis **Associer mon autre appareil**.
+2. Sur votre deuxième appareil, scannez le QR code ou ouvrez le lien privé dans les deux minutes. Choisissez **Continuer**.
+3. Vérifiez le compte, le stockage et les trois groupes de chiffres **sur les deux écrans**. S’ils diffèrent ou si vous n’avez pas demandé cette opération, fermez la fenêtre. Si tout correspond, acceptez sur chaque appareil.
+4. Saisissez votre mot de passe GUUU sur le nouvel appareil. Si la saisie échoue, réessayez dans le même formulaire.
+
+**Réservez cette opération à vos appareils de confiance.** L’appairage transmet les clés S3 et tous leurs droits au deuxième appareil. Le mot de passe GUUU et la clé de récupération restent séparés. En cas de perte du matériel, révoquez les clés S3 concernées chez le fournisseur. Les autres appareils qui utilisent ces clés devront également les remplacer.
+
+<a id="lien-unique"></a>
+### Recevoir un compte ou une invitation par lien
+
+Après avoir généré un kit ou une invitation, l’expéditeur peut choisir **Créer un lien à usage unique** puis copier le lien ou montrer son QR code. Il transmet la phrase de transport séparément. Le lien reste disponible une heure au maximum. Le QR code est produit sur l’appareil.
+
+Sur l’appareil destinataire, ouvrez le lien, puis **Continuer** lorsque vous êtes prêt. Cette confirmation consomme le lien, même si la connexion se coupe pendant la réception. Conservez le fichier reçu pour pouvoir réessayer après fermeture. Vérifiez l’origine du stockage et le compte auprès de l’expéditeur par un autre canal avant de poursuivre.
+
+- Un **kit de compte** permet de choisir votre mot de passe personnel et d’activer un espace préparé pour vous. Le gestionnaire doit déjà avoir configuré vos droits S3. GUUU ne crée pas d’abonnement E2 et n’impose pas de quota fournisseur.
+- Une **invitation** donne accès à un espace existant ou à une boîte de dépôt selon le rôle attribué. L’invitation demande toujours vos propres clés S3 dédiées.
 
 <a id="gestionnaire"></a>
 ## Gestionnaire du bucket · préparer un compte privé
