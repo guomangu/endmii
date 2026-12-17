@@ -1,6 +1,6 @@
 # GUUU sur Windows x86-64
 
-Ouvrir guuu-windows.exe pour lancer le [client portable](../portable/README.md) dans Edge ou le navigateur local. La CLI guuu.exe est indépendante.
+Ouvrir guuu-windows.exe pour lancer le [client portable](../portable/README.md) dans Edge ou le navigateur local. La CLI guuu.exe est indépendante. Le [serveur de ressources partagé](src/README.md) conserve le délai de cinq minutes du lanceur Windows. Sous Linux, la fenêtre intégrée gère son propre serveur.
 
 ## Compilation et validation
 

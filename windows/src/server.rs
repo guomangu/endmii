@@ -41,7 +41,7 @@ struct Resource {
     security: &'static str,
 }
 
-fn parse(raw: &[u8], host: &str) -> Result<Resource, u16> {
+fn parse(raw: &[u8], host: &str, portable_only: bool) -> Result<Resource, u16> {
     if raw.len() > LIMIT {
         return Err(431);
     }
@@ -85,6 +85,9 @@ fn parse(raw: &[u8], host: &str) -> Result<Resource, u16> {
     if !seen_host {
         return Err(403);
     }
+    if portable_only && !path.starts_with("/portable/") {
+        return Err(404);
+    }
     let (mime, bytes): (&str, &[u8]) = match path {
         "/" => (
             "text/html; charset=utf-8",
@@ -112,7 +115,11 @@ fn parse(raw: &[u8], host: &str) -> Result<Resource, u16> {
 }
 
 pub(crate) fn response(raw: &[u8], host: &str) -> Vec<u8> {
-    let (status, mime, body, head, security) = match parse(raw, host) {
+    respond(raw, host, false)
+}
+
+fn respond(raw: &[u8], host: &str, portable_only: bool) -> Vec<u8> {
+    let (status, mime, body, head, security) = match parse(raw, host, portable_only) {
         Ok(r) => ("200 OK".to_owned(), r.mime, r.bytes, r.head, r.security),
         Err(code) => (
             format!("{code} Error"),
@@ -144,7 +151,7 @@ struct Client {
 }
 
 impl Client {
-    fn pending(&mut self, host: &str) -> bool {
+    fn pending(&mut self, host: &str, portable_only: bool) -> bool {
         if Instant::now() >= self.until {
             return false;
         }
@@ -160,7 +167,11 @@ impl Client {
                     {
                         return true;
                     }
-                    self.output = response(&self.input, host);
+                    self.output = if portable_only {
+                        respond(&self.input, host, true)
+                    } else {
+                        response(&self.input, host)
+                    };
                 }
                 Err(e) => return e.kind() == io::ErrorKind::WouldBlock,
             }
@@ -176,8 +187,66 @@ impl Client {
     }
 }
 
+// Shared source is compiled into both the launcher and the desktop binary.
+#[allow(
+    dead_code,
+    reason = "Windows launcher entry point, unused by the Linux desktop"
+)]
 pub fn serve(listener: TcpListener) -> io::Result<()> {
     let end = Instant::now() + Duration::from_secs(300);
+    run(listener, false, || Instant::now() >= end)
+}
+
+/// Owned by the private desktop WebView. No account data or IPC is served.
+#[cfg(target_os = "linux")]
+#[allow(dead_code, reason = "Only the desktop and tests use this on Linux")]
+pub struct DesktopServer {
+    url: String,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    worker: Option<thread::JoinHandle<()>>,
+}
+
+#[cfg(target_os = "linux")]
+#[allow(dead_code, reason = "Not needed for the Windows launcher host preview")]
+impl DesktopServer {
+    pub fn start() -> io::Result<Self> {
+        let listener = listen()?;
+        listener.set_nonblocking(true)?;
+        let url = format!("http://{}/portable/", listener.local_addr()?);
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let closed = stop.clone();
+        let worker = thread::Builder::new()
+            .name("guuu-drive-assets".into())
+            .spawn(move || {
+                let _ = run(listener, true, || {
+                    closed.load(std::sync::atomic::Ordering::Acquire)
+                });
+            })?;
+        Ok(Self {
+            url,
+            stop,
+            worker: Some(worker),
+        })
+    }
+
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Drop for DesktopServer {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Release);
+        if let Some(worker) = self.worker.take() {
+            worker.thread().unpark();
+            // The thread performs only bounded, non-blocking socket operations.
+            let _ = worker.join();
+        }
+    }
+}
+
+fn run(listener: TcpListener, portable_only: bool, stopped: impl Fn() -> bool) -> io::Result<()> {
     let address = listener.local_addr()?;
     if address.ip() != Ipv4Addr::LOCALHOST {
         return Err(io::ErrorKind::InvalidInput.into());
@@ -185,7 +254,7 @@ pub fn serve(listener: TcpListener) -> io::Result<()> {
     let host = address.to_string();
     listener.set_nonblocking(true)?;
     let mut clients = Vec::new();
-    while Instant::now() < end {
+    while !stopped() {
         if clients.len() < 16 {
             match listener.accept() {
                 Ok((socket, peer))
@@ -211,8 +280,8 @@ pub fn serve(listener: TcpListener) -> io::Result<()> {
                 Err(e) => return Err(e),
             }
         }
-        clients.retain_mut(|client| Instant::now() < end && client.pending(&host));
-        thread::sleep(Duration::from_millis(10).min(end.saturating_duration_since(Instant::now())));
+        clients.retain_mut(|client| !stopped() && client.pending(&host, portable_only));
+        thread::park_timeout(Duration::from_millis(10));
     }
     Ok(())
 }
@@ -221,6 +290,47 @@ pub fn serve(listener: TcpListener) -> io::Result<()> {
 mod tests {
     use super::*;
     const HOST: &str = "127.0.0.1:2345";
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn desktop_window_owns_private_listener() {
+        for _ in 0..2 {
+            let server = DesktopServer::start().unwrap();
+            let host = server
+                .url()
+                .strip_prefix("http://")
+                .unwrap()
+                .strip_suffix("/portable/")
+                .unwrap();
+            let addr = host.parse::<std::net::SocketAddr>().unwrap();
+            assert_eq!(addr.ip(), Ipv4Addr::LOCALHOST);
+            // Keep a speculative connection idle while probing the real client.
+            let mut idle = TcpStream::connect(addr).unwrap();
+            idle.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            for (route, status) in [
+                ("/portable/", 200),
+                ("/portable/media-sw.js", 200),
+                ("/portable/clipboard.js", 200),
+                ("/", 404),
+                ("/app.js", 404),
+                ("/portable/../app.js", 404),
+                ("/api/list", 404),
+                ("/portable/__media/example", 404),
+            ] {
+                let mut stream = TcpStream::connect(addr).unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(2)))
+                    .unwrap();
+                write!(stream, "GET {route} HTTP/1.1\r\nHost: {host}\r\n\r\n").unwrap();
+                let mut response = String::new();
+                stream.read_to_string(&mut response).unwrap();
+                assert!(response.starts_with(&format!("HTTP/1.1 {status} ")));
+            }
+            drop(server);
+            assert!(TcpStream::connect(addr).is_err());
+            assert_eq!(idle.read(&mut [0u8; 1]).unwrap(), 0);
+        }
+    }
+
     #[test]
     fn embedded_only() {
         for path in ["/", "/style.css", "/app.js"] {
@@ -271,7 +381,7 @@ mod tests {
             format!("{get}x"),
             "x".repeat(LIMIT + 1),
         ] {
-            assert!(parse(bad.as_bytes(), HOST).is_err());
+            assert!(parse(bad.as_bytes(), HOST, false).is_err());
         }
     }
 }
