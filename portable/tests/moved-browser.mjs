@@ -88,6 +88,18 @@ try{
   await page.click('#connect')
   await row.waitFor()
   assert.equal((await profiles()).length,1)
+  // The missing event would otherwise look like a valid empty vault.
+  const event=[...copy.keys()].find(key=>key.includes('/journal/'))
+  assert.ok(event)
+  const encrypted=copy.get(event)
+  copy.delete(event)
+  await page.reload()
+  await page.fill('#local-password',password)
+  await page.click('#unlock')
+  await page.locator('#error').filter({hasText:'Journal différent'}).waitFor()
+  assert.ok(await page.isHidden('#drive'))
+  assert.equal((await profiles()).length,1)
+  copy.set(event,encrypted)
   const before=reads
   await page.reload()
   await page.fill('#local-password',password)
