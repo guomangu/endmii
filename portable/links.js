@@ -87,6 +87,7 @@ function plan(entries,ids,secret){
       return
     }
     const file={id,name,path,size,type,modified,secret:secret(id),signatures:[]}
+    validateFile(file,'Nom, chemin ou type de fichier incompatible. Renommez le fichier ou le dossier, ou retirez-le de la sélection.')
     const blocks=Math.ceil(size/PART)
     total+=blocks
     cost+=utf8.encode(JSON.stringify(file)).length+blocks*67
@@ -135,15 +136,19 @@ export async function createLink(config,account,entries,ids,secret,{ttl,phrase='
   }catch(error){fail(error,signal)}
 }
 
-function publicEntry({id,path,name,size,type,modified,secret,signatures}){
+function validateFile({id,path,name,size,type,modified,secret},message){
   check(hex(id)&&hex(secret)&&Number.isSafeInteger(size)&&size>=0&&size<=2*1024**4 &&
     Number.isSafeInteger(modified)&&modified>=0&&modified<=8640000000000000 &&
-    typeof type==='string' && type.length<=255 && !/[\x00-\x1f\x7f]/.test(type) &&
-    Array.isArray(signatures)&&signatures.length===Math.ceil(size/PART)&&signatures.every(hex))
-  check(typeof path==='string' && path.length<=16384)
+    typeof type==='string' && type.length<=255 && !/[\x00-\x1f\x7f]/.test(type),message)
+  check(typeof path==='string' && path.length<=16384,message)
   const parts=path.split('/')
   check(parts.length<=64 && parts.at(-1)===name && parts.every(p=>p.trim() && p!=='.' && p!=='..' &&
-    p.length<=255 && !/[\\\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(p)))
+    p.length<=255 && !/[\\\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(p)),message)
+}
+function publicEntry(file){
+  validateFile(file)
+  const {id,path,name,size,type,modified,signatures}=file
+  check(Array.isArray(signatures)&&signatures.length===Math.ceil(size/PART)&&signatures.every(hex))
   return Object.freeze({id,path,name,size,type,modified,parent:'',folder:false,resume:0,tags:[],favorite:false})
 }
 function guest(common,files,entries,expires){
