@@ -150,6 +150,8 @@ Préparez vos accès avec ces exemples fictifs.
 3. Vérifiez le compte, le stockage et les trois groupes de chiffres **sur les deux écrans**. S’ils diffèrent ou si vous n’avez pas demandé cette opération, fermez la fenêtre. Si tout correspond, acceptez sur chaque appareil.
 4. Saisissez votre mot de passe GUUU sur le nouvel appareil. Si la saisie échoue, réessayez dans le même formulaire.
 
+Si le QR ne s’affiche pas, choisissez **Vérifier l’adresse publique**. L’adresse désigne le service qui crée le lien. Elle peut différer du site depuis lequel vous utilisez le Drive. Dans ce cas, la [passerelle](gateway/README.md#domaine-personnalisé) doit autoriser précisément l’origine HTTPS de ce site. Un hébergement statique seul ne suffit pas. Après correction, choisissez **Réessayer l’association** si la fenêtre est ouverte, sinon relancez-la depuis le compte. Sur le deuxième appareil, utilisez le lien complet sans remplacer son domaine.
+
 **Réservez cette opération à vos appareils de confiance.** L’appairage transmet les clés S3 et tous leurs droits au deuxième appareil. Le mot de passe GUUU et la clé de récupération restent séparés. En cas de perte du matériel, révoquez les clés S3 concernées chez le fournisseur. Les autres appareils qui utilisent ces clés devront également les remplacer.
 
 <a id="lien-unique"></a>

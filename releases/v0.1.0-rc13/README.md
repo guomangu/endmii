@@ -1,6 +1,6 @@
-# GUUU 0.1.0 RC13
+# GUUU 0.1.0 RC13 · version intermédiaire sur main
 
-[Installation](https://github.com/guomangu/endmii/blob/v0.1.0-rc13/README.md) · [Mesures](https://github.com/guomangu/endmii/blob/v0.1.0-rc13/PERFORMANCE_DRIVE.md) · [Empreintes SHA-256](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc13/SHA256SUMS)
+[Installation](../../README.md) · [Mesures](../../PERFORMANCE_DRIVE.md) · [Empreintes SHA-256](SHA256SUMS)
 
 **Préversion.** Gardez une copie indépendante de vos données. Le site public peut servir une autre version. Cette publication ne modifie aucun coffre existant.
 
