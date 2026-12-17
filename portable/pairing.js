@@ -113,8 +113,10 @@ export async function sendPairing(config,signal){
     check([id,sender,receiver].every(hex)&&new Set([id,sender,receiver]).size===3)
     const link=channel(origin,id,sender,expires,signal)
     link.signal.addEventListener('abort',()=>{own=session=config=null},{once:true})
+    const url=await linkUrl(origin,'pair',id,receiver,seed)
+    link.active()
     return Object.freeze({
-      url:await linkUrl(origin,'pair',id,receiver,seed),origin,expires,cancel:link.cancel,
+      url,origin,expires,cancel:link.cancel,
       async waitCode(){
         link.active()
         check(!reading,mismatch)

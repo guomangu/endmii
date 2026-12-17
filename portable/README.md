@@ -16,7 +16,17 @@ Choisir explicitement la création. Conserver séparément la clé de récupéra
 
 `app.js` expose `login(config,password,{create,recover})`. La configuration contient url, region, username, accessKey et secretKey. Le callback enregistré par `setLoginHook(fn)` reçoit uniquement url, region et username après ouverture directe interactive réussie, hors récupération. Le sélecteur conserve les comptes ouverts en mémoire. Tout verrouiller ferme simultanément les comptes ouverts. Le verrouillage annule les requêtes du compte actif et ferme les aperçus. Quitter la page verrouille tous les comptes. Les exports en clair restent sur l’appareil.
 
+## Adresse publique des liens
+
+Le réglage **Adresse publique des liens** concerne les nouvelles créations, QR et appairages. Par défaut, le client utilise le site HTTPS courant et les applications locales utilisent `https://guuu.fr`. Pour héberger vos liens, déployer [la passerelle](../gateway/README.md) et le client sur un domaine de confiance, configurer son origine publique et autoriser explicitement les origines clientes nécessaires. Changer cette adresse ne déploie aucun service et ne migre pas les liens déjà distribués. Conserver leur domaine jusqu’à expiration. Cette adresse est indépendante du bucket S3.
+
+`link-origin.js` accepte les noms DNS ASCII publics sous HTTPS sans port explicite, identifiants, chemin, requête ni fragment. Une barre oblique finale est supprimée. Les adresses IP, les suffixes locaux connus et l’hôte interne Android sont refusés. Cette vérification syntaxique ne garantit ni la résolution DNS ni la fiabilité du serveur. Le réglage conserve uniquement l’origine publique dans le stockage local des pages HTTPS si disponible. Sur les ports temporaires de bureau ou si le navigateur bloque ce stockage, le choix vaut pour la page ouverte.
+
+`links.js` fige l’origine à la création. Lecture, révocation et appairage ne suivent aucune redirection de l’API. L’ouverture vérifie le domaine du site indépendamment du réglage de création. Chaque nouveau fragment inclut une empreinte de 128 bits du domaine et chiffre la capacité de retrait avec le domaine, le type et l’identifiant en contexte authentifié. Les anciens formats sont acceptés uniquement sur `guuu.fr` ou son client local. Ces contrôles évitent une transmission accidentelle entre passerelles. Le site qui reçoit le fragment peut toujours lire son contenu. Vérifier le domaine avant d’ouvrir un lien.
+
 ## Kit de connexion privé
+
+**Un kit correspond à un seul compte.** L’origine et le nom du titulaire sont scellés dans le fichier. Copier le kit ne donne pas une seconde activation. Préparer un nouveau kit et une nouvelle identité IAM limitée pour chaque autre compte. L’usage unique du lien limite le retrait du fichier. Seuls les droits effectifs du fournisseur restreignent l’usage direct des clés S3.
 
 1. Dans **Gestionnaire · Préparer un kit**, indiquer le bucket, son origine HTTPS et le nom du titulaire. Télécharger la politique IAM hors ligne et l’appliquer chez le fournisseur à une identité neuve sans autre droit. Vérifier les droits effectifs, y compris les groupes et la politique du bucket. Ne jamais saisir de clé de gestionnaire.
 2. Saisir les clés dédiées et une phrase aléatoire de transport. Transmettre le fichier `.guuuaccount` et la phrase par deux canaux différents. Cette réservation est logique. Elle ne bloque pas une activation par un autre détenteur des droits S3.
