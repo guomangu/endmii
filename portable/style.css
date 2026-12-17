@@ -407,3 +407,24 @@ aside,.tools{gap:.6rem}
 #migration-switch,#migration-cancel{margin-top:.7rem}
 #windows-import,#windows-export{display:grid;min-width:0;gap:.6rem;margin-block:.6rem}
 #import-windows-profile{max-width:100%;min-width:0}
+
+#guest-library{display:grid;gap:14px;margin-top:1rem}
+#guest-library .guest-tools{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}
+#guest-library .guest-tools :is(input,select){width:100%}
+#guest-crumbs{flex:1 1 200px;gap:4px}
+#guest-crumbs button,#guest-files .guest-folder{overflow-wrap:anywhere;text-align:start;color:var(--accent)}
+#guest-crumbs button[aria-current]{background:var(--search);color:var(--ink)}
+#guest-files{margin:0}
+#guest-files .guest-check{display:flex;align-items:center;justify-content:center;min-width:40px;min-height:44px}
+#guest-files .guest-folder{flex:1 1 180px;border-color:transparent;background:var(--search)}
+#guest-files .guest-folder:before{content:'▸ ';font-weight:bold}
+#guest-files .guest-selected{background:var(--search)}
+#guest-count{font-size:.92rem;color:var(--muted)}
+@media(max-width:650px){
+  #guest-library .guest-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #guest-library .guest-tools label:first-child{grid-column:1/-1}
+  #guest-library .guest-tools select{padding-inline:6px}
+  #guest-sections button{flex:1 1 90px}
+  #guest-files li>span,#guest-files li .guest-folder{flex:1 1 calc(100% - 52px)}
+  #guest-library button{overflow-wrap:anywhere}
+}
