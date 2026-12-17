@@ -249,7 +249,10 @@ export async function openLink(fragment,phrase='',signal,confirmOrigin){
 
 // Shared transport for short-lived capabilities. No arbitrary URL or headers.
 export const pairTransport=Object.freeze({encode,decode,hex,raw,aes,json,check,fail,supported,
-  request:(op,data,signal)=>request('/pair'+op,data,signal)})
+  request(op,data,signal){
+    check(['','/poll','/answer','/accept','/deliver','/cancel'].includes(op))
+    return request('/pair'+op,data,signal)
+  }})
 
 function accessMetadata({kind,url,region,username,role}){
   check(kind==='kit' ? role==='kit' :
