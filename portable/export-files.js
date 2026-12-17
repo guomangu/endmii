@@ -104,7 +104,7 @@ async function markerFor(session, dir, item) {
           (step.complete ? step.offset===item.size : step.offset%PART===0))
       }
       check(!value.prior || value.prior.offset <= value.offset)
-      await dir.authorize?.(item.name,name,value.offset,value.prior?.offset ?? 0)
+      await dir.authorize?.(item.name,name,value.offset,value.prior?.offset ?? 0,value.prior?.reserved)
     } catch { throw new ExportError('exists') }
   }
   async function unchanged() {
