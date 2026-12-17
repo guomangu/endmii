@@ -134,9 +134,9 @@ export async function unlockProfile(id,password,generation){
   try {
     const {identity,reference,location,access,fingerprint}=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data))
     const config=normalize(location)
-    check(access==='owner' && valid(fingerprint) && identity.version===1 &&
-      identity.prefix===identityV1(identity.id).prefix &&
-      (reference===undefined ? identity.id===await legacyId(config) : parseReference(reference).id===identity.id))
+    const expected=reference===undefined ? identityV1(await legacyId(config)) : parseReference(reference)
+    check(access==='owner' && valid(fingerprint) && identity.version===expected.version &&
+      identity.prefix===expected.prefix && identity.id===expected.id)
     check((await listProfiles()).some(r=>r.id===id && r.generation===row.generation))
     return reference===undefined ? {...config,fingerprint} : {...config,fingerprint,reference}
   } finally {data.fill(0)}
