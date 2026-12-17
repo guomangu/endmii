@@ -74,6 +74,12 @@
       <form id="quick" class="card" autocomplete="off" novalidate>
         <strong>Ouvrir mon kit de compte</strong>
         <small>Conservez le fichier .guuuaccount et sa phrase séparément. Vous en aurez besoin à chaque connexion. Confirmez l’adresse et l’identifiant auprès du gestionnaire par un autre canal.</small>
+        <div hidden id="quick-received">
+          <strong id="quick-source"></strong>
+          <label><input type="checkbox" id="quick-verified">J’ai confirmé l’origine et le compte par un autre canal.</label>
+          <button type="button" id="quick-save">Conserver le fichier chiffré</button>
+          <small>Ce lien est à usage unique. Enregistrez le fichier avant de quitter ce formulaire.</small>
+        </div>
         <label>Kit de compte<input type="file" id="quick-file" accept=".guuuaccount" required></label>
         <label>Phrase de transport<input type="password" id="quick-phrase" required autocomplete="off"></label>
         <label>URL confirmée du bucket<input id="quick-url" required placeholder="https://bucket.s3.eu-west-4.idrivee2.com" autocapitalize="off" spellcheck="false"></label>
@@ -105,6 +111,7 @@
           <label>Confirmer la phrase<input id="kit-confirm" type="password" autocomplete="off" required></label>
           <small>Envoyez cette phrase séparément du kit. Le titulaire choisira lui-même son mot de passe. La génération n’active aucun compte.</small>
           <button id="kit-create" class="primary">Générer le kit .guuuaccount</button>
+          <button type="button" id="kit-link" hidden>Créer un lien à usage unique</button>
           <small role="status" id="kit-result"></small>
         </form>
       </details>
@@ -113,6 +120,12 @@
       <summary>Ouvrir une invitation</summary>
       <p>Vérifiez l’origine HTTPS du bucket auprès du propriétaire par un canal indépendant. N’utilisez jamais les clés du propriétaire.</p>
       <form id="join-form" autocomplete="off" novalidate>
+        <div hidden id="join-received">
+          <strong id="join-source"></strong>
+          <label><input type="checkbox" id="join-verified">J’ai confirmé l’origine et le compte par un autre canal.</label>
+          <button type="button" id="join-save">Conserver le fichier chiffré</button>
+          <small>Ce lien est à usage unique. Enregistrez le fichier avant de quitter ce formulaire.</small>
+        </div>
         <label>Invitation GUUU<input id="join-file" type="file" accept=".guuuinvite" required></label>
         <label>Phrase de l’invitation<input id="join-phrase" type="password" autocomplete="off" required minlength="12"></label>
         <label>Origine HTTPS confirmée du bucket<input id="join-url" type="url" required autocapitalize="off" spellcheck="false"></label>
@@ -149,6 +162,7 @@
     <details id="account-tools"><summary>Gérer le compte</summary><div class="tools">
     <strong id="access-role"></strong>
     <button id="add">+ Compte</button>
+    <button id="pair-start" hidden>Associer mon autre appareil</button>
     <button id="manage-links" hidden>Mes liens de partage</button>
     <button id="lock-all">Tout verrouiller</button>
     <details id="share-controls" class="backup-panel">
@@ -169,6 +183,7 @@
       <div id="share-result" role="status"></div>
       <div id="share-output" hidden>
         <button id="share-policy">Télécharger la politique IAM</button>
+        <button id="invitation-link" hidden>Créer un lien à usage unique</button>
         <button id="share-invitation">Télécharger l’invitation</button>
         <div id="share-inbox-details" hidden>
           <strong>Accès propriétaire de la boîte</strong>
@@ -325,6 +340,26 @@
     <div id="entries"></div>
   </section>
 </main>
+<dialog id="handoff-dialog" aria-labelledby="handoff-title">
+  <h2 id="handoff-title"></h2>
+  <div id="handoff-status" role="status"></div>
+  <button class="primary" id="handoff-open" hidden>Continuer</button>
+  <div id="handoff-result" hidden>
+    <canvas id="handoff-qr" aria-label="Code QR à usage unique" hidden></canvas>
+    <label>Lien privé<input id="handoff-url" readonly autocomplete="off" spellcheck="false"></label>
+    <small id="handoff-expiry"></small>
+    <div class="actions"><button id="handoff-copy" class="primary">Copier le lien</button><button id="handoff-revoke">Révoquer</button></div>
+    <small role="status" id="handoff-feedback"></small>
+  </div>
+  <strong id="pair-origin" dir="ltr"></strong>
+  <strong id="pair-code"></strong>
+  <button id="pair-approve" class="primary" hidden>Le code correspond, j’accepte</button>
+  <form id="pair-form" autocomplete="off" hidden>
+    <label>Mot de passe GUUU<input type="password" id="pair-password" minlength="12" required autocomplete="off"></label>
+    <button id="pair-login" class="primary">Ouvrir mon Drive</button>
+  </form>
+  <button id="handoff-close">Fermer</button>
+</dialog>
 <dialog id="link-dialog" aria-labelledby="link-title">
   <h2 id="link-title">Partager par lien</h2>
   <form id="link-form" autocomplete="off">
@@ -337,6 +372,7 @@
   <div id="link-result" hidden>
     <label id="link-history">Liens de cette session<select id="link-list"></select></label>
     <label>Lien privé<input id="link-url" readonly autocomplete="off" spellcheck="false"></label>
+    <canvas id="link-qr" aria-label="Code QR du lien de partage" hidden></canvas>
     <strong id="link-expiry"></strong>
     <div class="actions"><button id="link-copy" class="primary">Copier le lien</button><button id="link-revoke">Révoquer</button></div>
   </div>

@@ -1,3 +1,4 @@
+import {offerAccess,discardOffer,receivedAccess} from './handoff.js'
 import './migrate.js'
 import {deviceProfiles} from './device.js'
 import {setLoginHook} from './app.js'
@@ -120,7 +121,9 @@ activation()
 el('quick').onsubmit=event=>{
   event.preventDefault()
   void run('quick-result',async signal=>{
-    const file=el('quick-file').files[0]
+    const expected=receivedAccess('quick')
+    if(expected && !el('quick-verified').checked) return feedback('quick-result','Confirmez cette origine et ce compte.',true)
+    const file=expected?.blob || el('quick-file').files[0]
     const phrase=el('quick-phrase').value
     const password=el('quick-pass').value
     const create=el('quick-create').checked
@@ -135,7 +138,7 @@ el('quick').onsubmit=event=>{
     if([...password].length<12 || password===phrase || !confirmed){
       return feedback('quick-result','Vérifiez votre mot de passe privé et sa confirmation. Utilisez au moins 12 caractères et un secret différent de la phrase de transport.',true)
     }
-    const coords=await useKit(file,phrase,url,username,password,create,signal)
+    const coords=await useKit(file,phrase,url,username,password,create,signal,expected)
     if(signal.aborted) return
     el('quick').reset()
     rememberAddress({url:coords.url,region:coords.region,username:coords.username},'hint-quick',wanted)
@@ -144,6 +147,7 @@ el('quick').onsubmit=event=>{
 }
 
 function manager(policyOnly){
+  discardOffer('kit-link')
   void run('kit-result',async signal=>{
     const config={url:address('kit-url'),region:el('kit-region').value.trim(),username:el('kit-user').value.trim()}
     const bucket=el('kit-bucket').value.trim()
@@ -168,6 +172,7 @@ function manager(policyOnly){
     }
     const kit=await prepareKit({...config,accessKey,secretKey},phrase,signal)
     if(signal.aborted) return
+    offerAccess('kit-link',kit,config,'kit')
     download(kit,'GUUU.guuuaccount')
     el('kit-form').reset()
     feedback('kit-result','Téléchargement du kit demandé. Aucun compte activé. Transmettez la phrase par un canal séparé.')
