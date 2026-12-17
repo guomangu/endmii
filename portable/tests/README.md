@@ -26,7 +26,7 @@ La détection MediaSource est vérifiée avec les codecs WebM VP8 et Opus explic
 
 Les tests Node vérifient aussi les pistes SRT et WebVTT voisines, le retrait des balises, le rejet des directives et les plafonds de taille UTF-8, de lignes et de répliques. Ils contrôlent les durées et dimensions à la création et à la mise à jour des fichiers, le refus sur dossier et la résolution des écritures concurrentes.
 
-Avec le même serveur local et FFmpeg incluant libvpx, lancer `node portable/tests/media.mjs`. Un clip WebM temporaire de trois secondes est généré sous ce dossier puis effacé. Chromium en mesure la durée et les dimensions, rejette une liste déguisée et vérifie à une seconde le texte français, le passage à l’anglais et la désactivation. Le test appelle les composants du lecteur sur un véritable élément vidéo sans ouvrir de compte.
+Avec le même serveur local et FFmpeg incluant libvpx, lancer `node portable/tests/media.mjs`. Un clip WebM temporaire de trois secondes est généré sous ce dossier puis effacé. Chromium en mesure la durée et les dimensions, rejette une liste déguisée et vérifie à une seconde le texte français, le passage à l’anglais et la désactivation. À 320 et 1440 pixels, des fichiers locaux synthétiques exercent la lecture audio et vidéo, J K L, les sauts, la vitesse, le plein écran si disponible, la file de lecture, la fermeture sur pagehide, le zoom et la navigation entre images ou documents. Pour le PDF, le test vérifie l’isolation du cadre, sans présumer de la disponibilité du moteur de rendu. Aucun compte requis.
 
 ## Qualification IDrive du 16 décembre 2026
 

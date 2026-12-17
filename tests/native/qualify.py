@@ -83,7 +83,7 @@ def desktop(driver, native, binary):
         options = {"tauri:options": {"application": binary}}
         session = "/session/" + request("/session", {"capabilities": {"alwaysMatch": options}})["sessionId"]
         phase = "déverrouillage local"
-        click("main .empty button.primary")
+        click(".welcome .local-access button.outline")
         wait(lambda: js("return document.querySelector('#import-mode')?.textContent === 'Import local uniquement'"))
         wait(lambda: js("return !!document.querySelector('.import-bar button.primary:enabled')"))
         yield js, click

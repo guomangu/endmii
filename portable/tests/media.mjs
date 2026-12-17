@@ -54,9 +54,91 @@ try {
   await active('Hello')
   await select.selectOption('-1')
   await active(null)
+  await checkViewer(page,directory)
   assert.equal(unexpected,0)
   console.log('WebM 3 secondes 320×180, SRT français, VTT anglais et désactivation OK')
 } finally {
   await browser?.close()
   rmSync(directory,{recursive:true})
+}
+
+async function checkViewer(page,dir) {
+  function generate(input,options,name) {
+    const path=dir+'/'+name
+    execFileSync('ffmpeg',['-v','error','-f','lavfi','-i',input,...options,'-threads','1',path])
+    return readFileSync(path).toString('base64')
+  }
+  const video=generate('color=green:s=320x180:r=10:d=30',['-c:v','libvpx'],'film.webm')
+  const audio=generate('anullsrc=r=8000:cl=mono:d=30',[],'son.wav')
+  const pdf=(await page.pdf()).toString('base64')
+  await page.reload()
+  page.setDefaultTimeout(5000)
+  await page.evaluate(async ({video,audio,pdf})=>{
+    const {preview}=await import('./viewer.js')
+    const blob=data=>new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))])
+    const image=await new Promise(resolve=>document.createElement('canvas').toBlob(resolve))
+    const files={'film.webm':blob(video),'son.wav':blob(audio),'suite.wav':blob(audio),
+      'photo.png':image,'autre.png':image,'notes.txt':new Blob(['<em>texte</em>']),'page.pdf':blob(pdf)}
+    const entries=Object.entries(files).map(([name,file])=>({name,id:name,size:file.size}))
+    const session={entries,preferences:{},access:'reader',read:id=>files[id]}
+    window.openFixture=name=>preview(session,entries.find(e=>e.name===name))
+  },{video,audio,pdf})
+  const dialog=page.locator('dialog.guuu-viewer')
+  const open=name=>page.evaluate(name=>window.openFixture(name),name)
+  const click=name=>dialog.getByRole('button',{name,exact:true}).click()
+  const fits=async()=>assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth && el.offsetWidth<=innerWidth))
+  for(const width of [320,1440]){
+    await page.setViewportSize({width,height:width===320?640:900})
+    for(const name of ['film.webm','son.wav']){
+      await open(name)
+      const player=dialog.locator('video,audio')
+      await dialog.locator('.media-info').waitFor()
+      await fits()
+      await player.evaluate(el=>el.pause())
+      await click('Lecture')
+      await dialog.getByRole('button',{name:'Pause',exact:true}).waitFor()
+      await page.keyboard.press('k')
+      await dialog.getByRole('button',{name:'Lecture',exact:true}).waitFor()
+      const start=await player.evaluate(el=>el.currentTime)
+      for(const [key,delta] of [['l',10],['j',0]]){
+        await page.keyboard.press(key)
+        assert.ok(Math.abs(await player.evaluate(el=>el.currentTime)-start-delta)<0.2)
+      }
+      await click('+10 s')
+      assert.ok(Math.abs(await player.evaluate(el=>el.currentTime)-start-10)<0.2)
+      await click('−10 s')
+      assert.ok(Math.abs(await player.evaluate(el=>el.currentTime)-start)<0.2)
+      await dialog.getByLabel('Vitesse').selectOption('1.5')
+      assert.equal(await player.evaluate(el=>el.playbackRate),1.5)
+      if(name==='film.webm' && await player.evaluate(el=>document.fullscreenEnabled && !!el.requestFullscreen)){
+        await click('Plein écran')
+        await page.waitForFunction(()=>document.fullscreenElement?.tagName==='VIDEO')
+        await page.evaluate(()=>document.exitFullscreen())
+      }
+      if(name==='son.wav'){
+        await dialog.locator('.queue button:enabled').click()
+        assert.equal(await dialog.locator('h2').textContent(),'suite.wav')
+      }
+      const node=await player.elementHandle()
+      await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')))
+      assert.equal(await dialog.count(),0)
+      assert.ok(await node.evaluate(el=>el.paused && !el.hasAttribute('src')))
+    }
+    for(const name of ['photo.png','notes.txt']){
+      await open(name)
+      await fits()
+      await click('Agrandir')
+      assert.equal(await dialog.locator('output').textContent(),'125 %')
+      await click('Ajuster')
+      assert.equal(await dialog.locator('output').textContent(),'100 %')
+      if(name==='notes.txt') assert.equal(await dialog.locator('pre').textContent(),'<em>texte</em>')
+      await page.keyboard.press('ArrowRight')
+      assert.equal(await dialog.locator('h2').textContent(),name==='photo.png'?'autre.png':'page.pdf')
+      if(name==='notes.txt') assert.equal(await dialog.locator('iframe').getAttribute('sandbox'),'')
+      await click('Précédent')
+      assert.equal(await dialog.locator('h2').textContent(),name)
+      await click('Fermer')
+    }
+    console.log('Lecteur multimédia et documents OK',width)
+  }
 }
