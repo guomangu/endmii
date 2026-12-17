@@ -1,5 +1,8 @@
 """Vérification locale du site et du dépôt de liens opaques."""
 import http.client
+import socket
+import socketserver
+import sys
 import sqlite3
 from contextlib import closing
 import os
@@ -19,7 +22,46 @@ class GatewayCase(unittest.TestCase):
     def setUp(self):
         env = patch.dict(os.environ, GUUU_PUBLIC_ORIGIN="https://guuu.fr", GUUU_ALLOWED_ORIGINS="")
         env.start()
+        os.environ.pop("GUUU_TCP_MAXSEG", None)
         self.addCleanup(env.stop)
+
+
+class TcpMaxSeg(GatewayCase):
+    def bind_events(self, value, events):
+        if value is not None:
+            os.environ["GUUU_TCP_MAXSEG"] = value
+        server = Server.__new__(Server)
+        server.socket = SimpleNamespace(setsockopt=lambda *args: events.append(args))
+        with patch.object(socketserver.TCPServer, "server_bind", lambda self: events.append("bind")):
+            server.server_bind()
+
+    def test_default(self):
+        events = []
+        self.bind_events(None, events)
+        self.assertEqual(events, ["bind"])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux TCP_MAXSEG")
+    def test_bounds_and_order(self):
+        for value in (88, 1200, 32767):
+            with self.subTest(value=value):
+                events = []
+                self.bind_events(str(value), events)
+                self.assertEqual(events, [(socket.IPPROTO_TCP, socket.TCP_MAXSEG, value), "bind"])
+
+    def test_invalid_before_bind(self):
+        for value in ("", " ", "0", "87", "32768", "01200", "088", "+1200", "-1200",
+                      "1200 ", " 1200", "1200\n", "1_200", "12.0", "１２３４", "١٢٠٠", "9"*5000):
+            with self.subTest(value=value[:32]):
+                events = []
+                with self.assertRaisesRegex(ValueError, "GUUU_TCP_MAXSEG"):
+                    self.bind_events(value, events)
+                self.assertFalse(events)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux TCP_MAXSEG")
+    def test_loopback_listener(self):
+        os.environ["GUUU_TCP_MAXSEG"] = "1200"
+        with Server(("127.0.0.1", 0), Handler) as server:
+            self.assertEqual(server.socket.getsockopt(socket.IPPROTO_TCP, socket.TCP_MAXSEG), 1200)
 
 
 class Static(GatewayCase):
