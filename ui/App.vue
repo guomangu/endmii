@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {keepVideoAwake} from '../portable/screen-wake.js'
 import {computed,watch,ref,nextTick,onBeforeUnmount,onMounted} from 'vue'
 import {attachWindow} from './windows'
 import {systemPlayback,canRoute,routeMedia} from '../web/companion/windows.js'
@@ -470,7 +471,10 @@ function openFolder(){
 const media=ref<HTMLMediaElement>()
 const mini=ref(false)
 watch(media,(node,_,cleanup)=>{
-  if(node)cleanup(systemPlayback(node,closePlayer))
+  if(!node)return
+  const stopPlayback=systemPlayback(node,closePlayer)
+  const stopWake=keepVideoAwake(node)
+  cleanup(()=>{stopWake();stopPlayback()})
 },{flush:'sync'})
 function compact(){
   const dialog=player.value
