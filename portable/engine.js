@@ -153,11 +153,11 @@ function connection(config,prefix,access) {
 }
 
 // Exact bytes reject duplicate keys, alternate encodings and unknown versions.
-function descriptor(prefix) {
+export function descriptor(prefix) {
   const {version,id}=parseReference(prefix)
   return version===2 ? JSON.stringify({version,id}) : null
 }
-function keyScope(prefix) {
+export function keyScope(prefix) {
   const json=descriptor(prefix)
   return json ? prefix+'account.key\n'+json : prefix
 }
@@ -710,6 +710,31 @@ class Session {
         metrics.projectMs=Math.round(performance.now()-projectStart)
       }
       return {view,entries:view.entries,next,hashes,clock,indexed}
+  }
+  async ownerEnvelope(){
+    this.#owner()
+    await this.#checkEnvelope()
+    this.#owner()
+    return this.#envelope.slice()
+  }
+  migrationStep(operation,config,password,options){
+    return this.#serial(async()=>{
+      this.#owner()
+      check(globalThis.guuuMigration!==false && !inboxName.test(this.label),forbidden)
+      const {runMigration}=await import('./migration.js')
+      const signal=options.signal ? AbortSignal.any([this.signal,options.signal]) : this.signal
+      signal.throwIfAborted()
+      await this.#checkEnvelope()
+      const source=new S3(this.#config,this.#prefix,signal)
+      const verify=async()=>{
+        const snapshot=await this.#snapshot(true)
+        for(const [id,hash] of this.#hashes)
+          check(snapshot.hashes.get(id)===hash,'Un événement connu manque ou a été remplacé.')
+        this.#commit(snapshot)
+        await this.#checkEnvelope()
+      }
+      return runMigration(operation,this,config,password,{...options,signal},source,verify)
+    })
   }
   async #checkEnvelope() {
     this.#active()
