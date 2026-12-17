@@ -1,4 +1,4 @@
-import {linkOrigin} from './link-origin.js'
+import {linkOrigin,incomingOrigin,parseLink} from './link-origin.js'
 import {normalize} from './s3.js'
 import {createAccessLink,openAccessLink,revokeLink,LinkError} from './links.js'
 import {receivePairing} from './pairing.js'
@@ -30,32 +30,43 @@ export function desktopAction(panel,fragment){
   const button=document.querySelector('#'+panel+' .desktop-open')
   button.hidden=true
   button.onclick=null
-  if(!fragment || location.origin!=='https://guuu.fr') return
+  if(!fragment) return
+  const official=location.origin==='https://guuu.fr'
+  const url=location.origin+'/s/'+fragment
+  if(!official){
+    try{parseLink(url)}catch{return}
+  }
   button.hidden=false
-  button.textContent='Copier et ouvrir GUUU'
+  button.textContent=official?'Copier et ouvrir GUUU':'Copier le lien pour GUUU'
   button.onclick=async()=>{
-    if(!confirm('Le lien privé sera copié dans le presse-papiers. Collez-le dans « Ouvrir un lien GUUU » sur votre ordinateur. Si l’application est absente, continuez ici sur le Web.')) return
+    if(!confirm('Copier le lien privé de '+location.origin+' dans le presse-papiers ? Collez-le uniquement dans « Ouvrir un lien GUUU » sur votre appareil.')) return
     const action=button.onclick
     try{
-      await navigator.clipboard.writeText('https://guuu.fr/s/'+fragment)
+      await navigator.clipboard.writeText(url)
       if(button.onclick!==action) return
       button.textContent='Lien copié · Continuer ici ou coller dans GUUU'
-      location.href='guuu://open'
+      if(official) location.href='guuu://open'
     }catch{
       if(button.onclick===action) button.textContent='Ouverture impossible · Réessayer ou continuer ici'
     }
   }
 }
-export function stopHandoff(){
+function service(task,origin){
+  task.origin=origin
+  el('handoff-service').textContent=origin?'Service GUUU · '+origin:''
+}
+export function stopHandoff(){resetHandoff(true)}
+function resetHandoff(close){
   desktopAction('handoff-dialog')
   const task=active
   active=null
   clearTimeout(task?.timer)
   task?.controller.abort()
   task?.pair?.cancel().catch(()=>{})
-  dialog.close()
+  if(close) dialog.close()
+  el('handoff-service').textContent=''
   eraseURL()
-  for(const id of ['handoff-open','pair-approve']){
+  for(const id of ['handoff-open','pair-approve','handoff-retry','handoff-settings']){
     el(id).onclick=null
     el(id).hidden=true
   }
@@ -70,17 +81,36 @@ el('handoff-close').onclick=stopHandoff
 dialog.oncancel=e=>{e.preventDefault();stopHandoff()}
 dialog.onclose=()=>{if(!dialog.open && active) stopHandoff()}
 function begin(title,message){
-  stopHandoff()
+  resetHandoff(false)
   active={controller:new AbortController()}
   el('handoff-title').textContent=title
   status(message)
-  dialog.showModal()
+  if(!dialog.open) dialog.showModal()
+  dialog.scrollTop=0
   return active
 }
 function failed(task,error){
   if(active!==task) return
-  const title=el('handoff-title').textContent
-  begin(title,error instanceof LinkError?error.message:'Opération interrompue. Vérifiez le lien et la connexion.')
+  const {origin,owner}=task
+  let message=error instanceof LinkError?error.message:'Opération interrompue. Vérifiez le lien et la connexion.'
+  if(owner && !task.pair && !(error instanceof LinkError && error.code==='relay')){
+    message+=' Aucun lien d’association confirmé. Vérifiez la connexion, la passerelle GUUU et les origines autorisées.'
+  }
+  // Release the channel and private URL without closing the modal on failure.
+  resetHandoff(false)
+  status(message)
+  dialog.scrollTop=0
+  if(origin) el('handoff-service').textContent='Service GUUU · '+origin
+  if(owner && !owner.locked){
+    const settings=el('handoff-settings'), retry=el('handoff-retry')
+    retry.hidden=settings.hidden=false
+    retry.onclick=()=>{if(!owner.locked) void startPair(owner)}
+    settings.onclick=()=>{
+      stopHandoff()
+      el('link-origin-drive').click()
+    }
+    retry.focus({preventScroll:true})
+  }
 }
 function deadline(task,expires){
   task.timer=setTimeout(()=>failed(task,new LinkError('Lien expiré. Créez un nouveau lien.')),Math.max(0,expires-Date.now()))
@@ -102,6 +132,7 @@ function show(task,link){
   el('handoff-url').value=link.url
   el('handoff-expiry').textContent='Expiration le '+new Date(link.expires).toLocaleString('fr-FR')
   qr('handoff-qr',link.url)
+  if(el('handoff-qr').hidden) el('handoff-feedback').textContent='Affichage du QR indisponible. Copiez le lien privé sur votre autre appareil.'
   el('handoff-revoke').hidden=!link.token
   if(link.token) el('handoff-revoke').onclick=async()=>{
     try{
@@ -208,13 +239,16 @@ function compare(task,code,action){
 export async function startPair(session){
   if(!ready()) return
   const task=begin('Associer mon autre appareil','Préparation du lien…')
-  el('pair-origin').textContent=coordinates(session.coordinates)
+  task.owner=session
+  service(task,linkOrigin())
+  el('pair-origin').textContent='Stockage S3 · '+coordinates(session.coordinates)
   try{
     const pair=await session.startPairing(task.controller.signal)
     if(task!==active){await pair.cancel();return}
     task.pair=pair
-    status('Scannez ce code sur votre autre appareil dans les deux minutes. Ne partagez ce lien avec personne. Fermer annule l’association.')
+    service(task,pair.origin)
     show(task,pair)
+    status((el('handoff-qr').hidden?'Copiez ce lien':'Scannez ce code ou copiez le lien')+' sur votre autre appareil dans les deux minutes. Ne partagez ce lien avec personne. Fermer annule l’association.')
     const code=await pair.waitCode()
     if(active!==task) return
     status('Vérifiez que les codes sont identiques sur vos deux appareils. En acceptant, vous transmettez vos clés S3 à cet appareil, sans le mot de passe GUUU. Refusez en fermant si vous avez un doute.')
@@ -252,6 +286,8 @@ export function receiveAccess(fragment,login,incoming){
   const pairing=fragment.startsWith('#pair=')
   const task=pairing?begin('Associer cet appareil','Continuez uniquement si vous avez demandé cette association depuis votre propre appareil. Vérifiez ensuite le compte, le stockage et le code sur les deux appareils.'):
     begin('Recevoir un accès','Ce lien est à usage unique. Continuer retire le fichier chiffré. Préparez la phrase reçue séparément.')
+  try{service(task,incomingOrigin(incoming))}
+  catch{failed(task,new LinkError('Domaine non confirmé. Ouvrez le lien complet sur son domaine d’origine.'));return}
   if(!incoming) desktopAction('handoff-dialog',fragment)
   el('handoff-open').hidden=false
   el('handoff-open').onclick=async()=>{
@@ -272,7 +308,7 @@ export function receiveAccess(fragment,login,incoming){
       if(active!==task){await pair.cancel();return}
       task.pair=pair
       deadline(task,pair.expires)
-      el('pair-origin').textContent=coordinates(pair)
+      el('pair-origin').textContent='Stockage S3 · '+coordinates(pair)
       status('Confirmez cette origine et ce compte. Acceptez les clés S3 uniquement si ce code correspond à celui affiché sur votre autre appareil.')
       compare(task,pair.code,async()=>{
         const config=await pair.accept(true)

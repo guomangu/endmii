@@ -2317,7 +2317,12 @@ async function saveHistory(session){
 function canShare(){
   return current?.access==='owner' && !isOwnerInbox()
 }
-$('pair-start').onclick=()=>{if(canShare() && !busy) startPair(current)}
+$('pair-start').onclick=()=>{
+  if(!canShare()) return
+  if(busy){$('account-wait').textContent='Attendez la fin de l’opération avant d’associer un appareil.';return}
+  $('account-wait').textContent=''
+  void startPair(current)
+}
 function updateLinks(){
   $('pair-start').hidden=!canShare()
   $('manage-links').hidden=!canShare()
@@ -3000,7 +3005,7 @@ function saveOrigin(reset){
   else setLinkOrigin(origin)
   displayOrigin()
   result.textContent=(reset?'Adresse par défaut rétablie.':'Adresse enregistrée.')+
-    (linkOriginPersistent()?'':' Stockage local indisponible. Ce choix vaut uniquement pour cette page.')
+    (linkOriginPersistent()?'':' Ce choix vaut uniquement pour cette page.')+' La disponibilité du service n’a pas été vérifiée.'
 }
 $('link-origin-access').onclick=$('link-origin-drive').onclick=openOrigin
 $('link-origin-form').onsubmit=event=>{event.preventDefault();saveOrigin(false)}
