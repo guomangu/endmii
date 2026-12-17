@@ -176,9 +176,32 @@ async function publishDescriptor(store,prefix) {
   await readDescriptor(store,prefix)
 }
 
-export async function open(config,password,{reference=config?.reference,create=false,version,onRecovery,onReference,repairDescriptor=false,recover=false,kit=false,skipIndex=false,signal,onFolder,onDiagnostics,onProgress=()=>{}}={}) {
+// Include every known event, not just a sample. Older concurrent branches
+// cannot be distinguished from substitutions without the full trust export.
+async function journalCommitment(prefix,events,hashes,clock){
+  const ids=[]
+  for(const [id,event] of events) if(event.clock<=clock) ids.push(id)
+  ids.sort()
+  const records=ids.map(id=>{
+    const hash=hashes.get(id)
+    check(validId(hash))
+    return id+hash
+  })
+  const digest=await sha256(encode(['GUUU-journal-anchor-v1',prefix,clock,records]))
+  return Object.freeze({version:1,count:ids.length,clock,digest})
+}
+function changedJournal(){
+  return Object.assign(new VaultError('Journal différent du repère enregistré. Vérifiez les ajouts concurrents ou un éventuel recul par un audit manuel.'),{code:'journal_changed'})
+}
+
+export async function open(config,password,{journalAnchor=config?.journalAnchor,reference=config?.reference,create=false,version,onRecovery,onReference,repairDescriptor=false,recover=false,kit=false,skipIndex=false,signal,onFolder,onDiagnostics,onProgress=()=>{}}={}) {
   check(globalThis.crypto?.subtle,'WebCrypto indisponible. Utilisez une origine HTTPS.')
   check(typeof password === 'string' && password.length <= 4096 && !(create && recover),'Mode de connexion invalide.')
+  const anchor=journalAnchor===undefined ? undefined : {...journalAnchor}
+  if(anchor && (create || repairDescriptor || Object.keys(anchor).length!==4 ||
+    anchor.version!==1 || !integer(anchor.clock) || anchor.clock>=2**48 ||
+    !integer(anchor.count) || anchor.count>MAX_EVENTS || (anchor.count===0)!==(anchor.clock===0) ||
+    !validId(anchor.digest))) throw changedJournal()
   const metrics=typeof onDiagnostics==='function' ? {pages:0,gets:0,bytes:0,peak:0} : null
   const started=metrics && performance.now()
   const mark=phase=>{ if(metrics) metrics[phase]=Math.round(performance.now()-started) }
@@ -258,7 +281,7 @@ export async function open(config,password,{reference=config?.reference,create=f
     const session = new Session(sessionToken, id, coordinates, prefix, key, recovery, store, controller, envelope.slice(), 'owner', coordinates, await connection(normalized,prefix,'owner'))
     onProgress('Inventaire du journal chiffré…')
     mark('keyReadyMs')
-    await session.initializeJournal(onProgress,onFolder,metrics,skipIndex || create || recover || kit)
+    await session.initializeJournal(onProgress,anchor ? undefined : onFolder,metrics,skipIndex || create || recover || kit,anchor)
     mark('indexedMs')
     controller.signal.throwIfAborted()
     return session
@@ -375,6 +398,26 @@ class Session {
   get reference() { return this.#prefix }
   get version() { return parseReference(this.#prefix).version }
   get id() { return this.#id }
+  #observers=new Set()
+  onJournalChange(fn){
+    this.#owner()
+    check(typeof fn==='function')
+    this.#observers.add(fn)
+    return ()=>this.#observers.delete(fn)
+  }
+  #notifyJournal(){
+    for(const fn of this.#observers) queueMicrotask(()=>{
+      if(!this.locked && this.#observers.has(fn)){
+        try{Promise.resolve(fn()).catch(()=>{})}catch{}
+      }
+    })
+  }
+  async journalAnchor(){
+    this.#owner()
+    const result=await journalCommitment(this.#prefix,this.#events,this.#hashes,this.#clock)
+    this.#owner()
+    return result
+  }
   async localFingerprint(){ return sha256(this.#envelope) }
   get coordinates() { return this.#coordinates }
   get profiles() { return this.#access==='owner' ? structuredClone(this.#projection().profiles) : [] }
@@ -440,6 +483,7 @@ class Session {
     this.#parents.clear()
     this.#temporary.clear()
     this.#hashes.clear()
+    this.#observers.clear()
     this.#config=this.#coordinates=this.#envelope=null
     this.label=''
     this.#key = this.#store = this.recovery = null
@@ -450,9 +494,13 @@ class Session {
     this.#queue = run.catch(()=>{})
     return run
   }
-  initializeJournal(progress,onFolder,metrics,skipIndex=false) {
+  initializeJournal(progress,onFolder,metrics,skipIndex=false,anchor) {
     return this.#serial(async()=>{
       const snapshot=await this.#snapshot(false,undefined,progress,onFolder,metrics,{skipIndex})
+      if(anchor){
+        const known=await journalCommitment(this.#prefix,snapshot.next,snapshot.hashes,anchor.clock)
+        if(known.count!==anchor.count || known.digest!==anchor.digest) throw changedJournal()
+      }
       this.#commit(snapshot)
       this.#indexedEvents=snapshot.indexed
       if(metrics) metrics.indexed=this.#indexedEvents
@@ -509,9 +557,11 @@ class Session {
       this.#parents=parents
     }
     this.#cached=view
+    const changed=this.#events.size!==next.size
     this.#events=next
     this.#clock=clock
     this.#hashes=hashes
+    if(changed) this.#notifyJournal()
   }
   async #snapshot(full=false,report=()=>{},progress,onFolder,metrics,{skipIndex=true,capture}={}) {
       const opening=!full && this.#access==='owner' && typeof progress==='function'
@@ -834,6 +884,7 @@ class Session {
     if(event.folder) this.#parents.set(event.id,event.parent)
     if(event.move && this.#parents.has(event.move.id)) this.#parents.set(event.move.id,event.move.parent)
     this.#hashes.set(event.id,hash)
+    this.#notifyJournal()
     return event.id
   }
   #dir(parent,name) {
