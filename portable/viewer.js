@@ -2,18 +2,7 @@ import {notifyTransfer,notifyMedia,nativeApp,pulse} from './background.js'
 import {openRange} from './media-range.js'
 import { attachSubtitles } from './subtitles.js'
 const limit = 256 * 1024 ** 2
-const formats = new Map(Object.entries({
-  mp3:'audio/mpeg', m4a:'audio/mp4', aac:'audio/aac', wav:'audio/wav',
-  ogg:'audio/ogg', oga:'audio/ogg', opus:'audio/ogg', flac:'audio/flac',
-  mp4:'video/mp4', m4v:'video/mp4', mov:'video/quicktime', webm:'video/webm',
-  mkv:'video/x-matroska', ogv:'video/ogg', avi:'video/x-msvideo',
-  jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', gif:'image/gif',
-  avif:'image/avif', webp:'image/webp', bmp:'image/bmp', pdf:'application/pdf',
-  txt:'text/plain', md:'text/plain', json:'text/plain', csv:'text/plain', log:'text/plain'
-}))
-const format = entry => formats.get(/\.([a-z0-9]+)$/i.exec(entry.name)?.[1].toLowerCase())
-const kind = entry => format(entry)?.split('/')[0]
-const media = entry => ['audio','video'].includes(kind(entry))
+import {format,kind,media,filterQueue} from './play-queue.js'
 let active
 const viewerTransfers = new Set()
 
@@ -152,7 +141,9 @@ export async function download(session, entry, outside) {
     check()
     const name = entry.name.replace(/[\\/\x00-\x1f]/g, '_')
     if (entry.size > limit) {
-      if (!window.showSaveFilePicker) throw new Error('Au-delà de 256 Mio, utilisez un navigateur avec accès aux fichiers, comme Chrome sur ordinateur.')
+      if (!window.showSaveFilePicker) throw new Error(window.guuuDirectoryPicker || window.showDirectoryPicker ?
+        'Au-delà de 256 Mio, utilisez Sélectionner puis Télécharger dans un dossier depuis le Drive.' :
+        'Au-delà de 256 Mio, utilisez un navigateur avec accès aux fichiers, comme Chrome sur ordinateur.')
       const handle = await window.showSaveFilePicker({ suggestedName: name })
       check()
       writer = await handle.createWritable()
@@ -205,7 +196,7 @@ function releaseRange(view) {
   range?.close()
 }
 
-export async function closeViewer(handoff=false) {
+export async function closeViewer(handoff=false,keepStage=false) {
   for (const transfer of viewerTransfers) transfer.abort()
   const view = active
   if (!view) return
@@ -222,8 +213,10 @@ export async function closeViewer(handoff=false) {
     player.removeAttribute('src')
     player.load()
   }
-  dialog.close()
-  dialog.remove()
+  if(!keepStage) {
+    dialog.close()
+    dialog.remove()
+  } else dialog.onkeydown=null
   if (url) URL.revokeObjectURL(url)
   if (session.access === 'owner' && !session.locked && view.ready && Number.isFinite(seconds)) {
     await session.resume(entry.id, Math.floor(seconds))
@@ -256,7 +249,7 @@ function playbackStatus(status) {
   return ['', startupHint, playbackHint, openingStream, streamingHint].includes(status.textContent)
 }
 
-function transport(dialog, player, panel, status) {
+function transport(dialog, player, panel, status, controls) {
   const change = () => {
     if (!player.paused) return player.pause()
     startPlayback(player,status,playbackHint)
@@ -269,23 +262,16 @@ function transport(dialog, player, panel, status) {
   }
   const commands = { j:() => skip(-10), k:change, l:() => skip(10) }
   keyboard(dialog, commands)
-  const controls = element('div')
-  controls.className = 'transport'
-  for (const [label,key] of [['−10 s','j'],['Lecture','k'],['+10 s','l']]) {
-    const control = button(label,commands[key])
-    control.setAttribute('aria-keyshortcuts',key)
-    control.title = label + ' (' + key.toUpperCase() + ')'
-    if (key === 'k') {
-      control.className = 'toggle-play'
-      const sync = () => {
-        control.textContent = player.paused ? 'Lecture' : 'Pause'
-        control.title = control.textContent + ' (K)'
-      }
-      player.addEventListener('play',sync)
-      player.addEventListener('pause',sync)
-    }
-    controls.append(control)
+  const control = button('Lecture',change)
+  control.setAttribute('aria-keyshortcuts','k')
+  control.className = 'toggle-play'
+  const sync = () => {
+    control.textContent = player.paused ? 'Lecture' : 'Pause'
+    control.title = control.textContent + ' (K)'
   }
+  player.addEventListener('play',sync)
+  player.addEventListener('pause',sync)
+  controls.insertBefore(control,controls.lastChild)
   const speed = element('select')
   speed.setAttribute('aria-label','Vitesse')
   for (const rate of [.5,.75,1,1.25,1.5,1.75,2]) {
@@ -295,37 +281,77 @@ function transport(dialog, player, panel, status) {
   speed.onchange = () => { player.playbackRate = Number(speed.value) }
   player.onratechange = () => { speed.value = String(player.playbackRate) }
   controls.append(speed)
-  if (player.tagName === 'VIDEO' && document.fullscreenEnabled && player.requestFullscreen) {
-    controls.append(button('Plein écran',async () => {
-      try { await player.requestFullscreen() }
-      catch { status.textContent = 'Plein écran indisponible sur cet appareil.' }
-    }))
-  }
   panel.append(controls)
 }
 
-function audioStage(panel, body, entries, index, go) {
-  const art = element('div')
-  art.className = 'record'
-  art.setAttribute('aria-hidden','true')
-  panel.append(art)
-  if (index < 0) return
-  const queue = element('nav')
-  queue.className = 'queue'
-  queue.setAttribute('aria-label','File de lecture')
-  queue.append(element('h3','File de lecture · ' + entries.length))
-  // Keep the surrounding tracks in view without rendering an entire large library.
-  const start = Math.max(0, Math.min(index - 3, entries.length - 12))
-  for (let i = start; i < Math.min(start + 12, entries.length); i++) {
-    const track = button(entries[i].name, () => go(i))
-    track.prepend(element('span',String(i+1)))
-    if (i === index) {
-      track.setAttribute('aria-current','true')
-      track.disabled = true
-    }
-    queue.append(track)
+// The selected set never changes when filtering. Only one page enters the DOM.
+function queuePanel(state,entry,open) {
+  const panel=element('div')
+  panel.className='playlist-panel'
+  const list=element('nav')
+  list.className='queue'
+  list.setAttribute('aria-label','File de lecture')
+  const filter=element('select')
+  filter.id='queue-filter'
+  filter.setAttribute('aria-label','Filtrer la file de lecture')
+  for(const name of ['Tous','Musique','Vidéos','Images','Documents']) filter.add(new Option(name,name))
+  filter.value=state.filter
+  const heading=element('strong')
+  const pager=element('div')
+  pager.className='queue-pages'
+  const count=element('span')
+  const pageSize=24
+  let entries,index,page
+  const move=delta=>{
+    const item=entries[index+delta]
+    if(item) open(item)
   }
-  body.append(queue)
+  const back=button('Précédent',()=>move(-1))
+  const next=button('Suivant',()=>move(1))
+  back.id='viewer-prev'
+  next.id='viewer-next'
+  const controls=element('div')
+  controls.className='transport queue-controls'
+  controls.append(back,next)
+  const before=button('Page précédente',()=>show(page-1))
+  const after=button('Page suivante',()=>show(page+1))
+  pager.append(before,count,after)
+  function show(n){
+    page=n
+    const start=page*pageSize
+    list.replaceChildren()
+    const pages=Math.ceil(entries.length/pageSize)
+    pager.hidden=pages<=1
+    count.textContent=(page+1)+' / '+pages
+    before.disabled=page===0
+    after.disabled=page+1>=pages
+    if(!entries.length) list.append(element('p','Aucun élément pour ce filtre.'))
+    entries.slice(start,start+pageSize).forEach((item,i)=>{
+      const row=button(item.name,()=>open(item))
+      row.prepend(element('span',String(start+i+1)))
+      if(item.id===entry.id){
+        row.setAttribute('aria-current','true')
+        row.disabled=true
+      }
+      list.append(row)
+    })
+    const current=list.querySelector('[aria-current]')
+    list.scrollTop=current?Math.max(0,current.offsetTop-list.clientHeight/2):0
+  }
+  function apply(){
+    state.filter=filter.value
+    entries=filterQueue(state.entries,state.filter)
+    index=entries.findIndex(item=>item.id===entry.id)
+    back.disabled=index<=0
+    next.disabled=index+1>=entries.length
+    heading.textContent='File de lecture · '+(index>=0?(index+1)+' / ':'')+entries.length
+    show(Math.max(0,Math.floor(index/pageSize)))
+  }
+  filter.onchange=apply
+  panel.append(heading,filter,list,pager)
+  if(state.skipped) panel.append(element('small',state.skipped+' élément(s) sans aperçu ignoré(s).'))
+  apply()
+  return {panel,controls,back:()=>move(-1),next:()=>move(1),align:()=>show(page)}
 }
 
 function documentStage(dialog, body, node, previous, next) {
@@ -432,21 +458,33 @@ function remoteControl(player,actions,status) {
   actions.append(cast)
 }
 
-export async function preview(session, entry, visibleEntries = [], mini=false) {
+export async function preview(session, entry, visibleEntries = [], mini=false, skipped=0) {
+  const source=visibleEntries.length ? visibleEntries : session.entries
+  const files=source.filter(item=>!item.folder)
+  const entries=filterQueue(files,'Tous')
+  return play(session,entry,{entries,filter:'Tous',expanded:true,skipped:skipped+files.length-entries.length},mini)
+}
+
+async function play(session,entry,state,mini,reuse) {
   if (session.access === 'inbox') return
   const handoff=nativeApp && active?.session===session && !!active.player && media(entry)
-  const previous = closeViewer(handoff)
-  const dialog = element('dialog')
+  const previous = closeViewer(handoff,!!reuse)
+  const dialog = reuse || element('dialog')
+  const stage = dialog.querySelector('.viewer-stage') || element('div')
+  stage.className='viewer-stage'
+  mini=mini && media(entry)
   const view = active = { dialog, session, entry, cancel: new AbortController() }
   const current = () => active === view && !session.locked
-  dialog.className = 'guuu-viewer'
+  dialog.classList.add('guuu-viewer')
   dialog.setAttribute('aria-labelledby', 'guuu-view-title')
   const title = element('h2', entry.name)
   title.id = 'guuu-view-title'
   const head = element('header')
   const status = element('p', 'Déchiffrement en cours…')
   status.setAttribute('role','status')
-  const body = element('section')
+  const layout=element('section')
+  const body=element('div')
+  body.className='viewer-body'
   const actions = element('footer')
   const finish = () => {
     if(current()) return closeViewer().catch(() => window.alert('Position de lecture non enregistrée.'))
@@ -476,7 +514,10 @@ export async function preview(session, entry, visibleEntries = [], mini=false) {
       if(focus && !dialog.contains(focus)) focus.focus({preventScroll:true})
     } else dialog.showModal()
   }
-  const resize=button('',()=>present(!dialog.classList.contains('mini')))
+  const resize=button('',async()=>{
+    if(document.fullscreenElement===stage) await document.exitFullscreen()
+    if(current()) present(!dialog.classList.contains('mini'))
+  })
   resize.className='viewer-resize'
   if(media(entry)) head.append(resize)
   const save = button('Télécharger', async () => {
@@ -491,27 +532,57 @@ export async function preview(session, entry, visibleEntries = [], mini=false) {
     } finally { save.disabled = false }
   })
   actions.append(save)
-  dialog.append(head,body,status,actions)
-  document.body.append(dialog)
-  present(mini)
+  const type=kind(entry)
+  dialog.dataset.kind=type || 'unknown'
+  const queue=queuePanel(state,entry,item=>{
+    if(current()) void play(session,item,state,dialog.classList.contains('mini'),dialog)
+  })
+  const {back,next}=queue
+  const toggle=button('',()=>{
+    state.expanded=!state.expanded
+    showQueue()
+  })
+  toggle.id='queue-toggle'
+  function showQueue(){
+    queue.panel.hidden=!state.expanded
+    toggle.setAttribute('aria-expanded',String(state.expanded))
+    toggle.textContent=state.expanded?'Masquer la file':'Afficher la file'
+    if(state.expanded) queue.align()
+  }
+  actions.prepend(toggle)
+  if(document.fullscreenEnabled && stage.requestFullscreen){
+    const full=button('',async()=>{
+      try{
+        if(document.fullscreenElement===stage) await document.exitFullscreen()
+        else await stage.requestFullscreen()
+      }catch{status.textContent='Plein écran indisponible sur cet appareil.'}
+    })
+    full.id='viewer-fullscreen'
+    stage.onfullscreenchange=()=>{
+      full.textContent=document.fullscreenElement===stage?'Quitter le plein écran':'Plein écran'
+    }
+    stage.onfullscreenchange()
+    head.append(full)
+  }
+  layout.append(body,queue.panel)
+  body.append(queue.controls)
+  stage.replaceChildren(head,layout,status,actions)
+  if(!reuse) {
+    dialog.append(stage)
+    document.body.append(dialog)
+  }
+  if(!reuse || mini!==dialog.classList.contains('mini')) present(mini)
+  else {
+    resize.textContent=mini?'Restaurer le lecteur':'Réduire le lecteur'
+    resize.setAttribute('aria-label',resize.textContent)
+    if(!mini) close.focus({preventScroll:true})
+  }
+  showQueue()
+  stage.scrollTop=dialog.scrollTop=0
   try { await previous } catch {
     if (current()) window.alert('Position précédente non enregistrée.')
   }
   if (!current()) return
-  const type = kind(entry)
-  dialog.dataset.kind = type || 'unknown'
-  const playlist = (visibleEntries.length ? visibleEntries : session.entries)
-    .filter(item => !item.folder && type && (kind(item) === type ||
-      (['text','application'].includes(type) && ['text','application'].includes(kind(item)))))
-  const index = playlist.findIndex(item => item.id === entry.id)
-  const go = i => { if (current()) preview(session, playlist[i], playlist,dialog.classList.contains('mini')) }
-  let back, next
-  if (index >= 0 && playlist.length > 1) {
-    back = () => go((index + playlist.length - 1) % playlist.length)
-    next = () => go((index + 1) % playlist.length)
-    actions.prepend(button('Précédent',back),
-      element('span', (index + 1) + ' / ' + playlist.length),button('Suivant',next))
-  }
   const largeMedia = entry.size > limit && media(entry)
   let progressive = false
   if (!type || !largeMedia && entry.size > (type === 'text' ? 2 * 1024 ** 2 : limit)) {
@@ -568,9 +639,14 @@ export async function preview(session, entry, visibleEntries = [], mini=false) {
       const panel = element('div')
       panel.className = 'player-panel'
       body.append(panel)
-      if (type === 'audio') audioStage(panel,body,playlist,index,go)
+      if(type==='audio'){
+        const art=element('div')
+        art.className='record'
+        art.setAttribute('aria-hidden','true')
+        panel.append(art)
+      }
       panel.append(node)
-      transport(dialog,node,panel,status)
+      transport(dialog,node,panel,status,queue.controls)
       view.player = node
       node.controls = true
       node.playsInline = true
@@ -616,7 +692,7 @@ export async function preview(session, entry, visibleEntries = [], mini=false) {
         clearTimeout(view.transition)
         if (current() && playbackStatus(status)) status.textContent = progressive ? streamingHint : ''
       }
-      if (index >= 0 && index + 1 < playlist.length) node.onended = () => go(index + 1)
+      node.onended=next
     } else if (type === 'image') {
       node.alt = entry.name
     } else {
