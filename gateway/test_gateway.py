@@ -46,6 +46,29 @@ class Static(GatewayCase):
         self.assertIn("403 Forbidden", headers("/portable/app.js", True))
         self.assertIn("404 Not Found", headers("/portable/__media/" + "a"*64))
 
+    def test_web_install(self):
+        def get(name):
+            h = Handler.__new__(Handler)
+            h.server = SimpleNamespace(public_host="guuu.fr")
+            h.rfile = BytesIO(f"GET /portable/{name} HTTP/1.1\r\nHost: guuu.fr\r\nX-Forwarded-Proto: https\r\n\r\n".encode())
+            h.wfile = BytesIO()
+            h.request_once()
+            return h.wfile.getvalue().split(b"\r\n\r\n", 1)
+
+        headers, body = get("manifest.webmanifest")
+        self.assertIn(b"Content-Type: application/manifest+json", headers)
+        manifest = json.loads(body)
+        for key in ("id", "scope", "start_url"):
+            self.assertEqual(manifest[key], "./")
+        self.assertEqual(manifest["display"], "standalone")
+        self.assertEqual({i["sizes"] for i in manifest["icons"]}, {"192x192", "512x512"})
+        for icon in manifest["icons"]:
+            headers, data = get(icon["src"].removeprefix("./"))
+            self.assertIn(b"Content-Type: image/png", headers)
+            self.assertTrue(data.startswith(b"\x89PNG"))
+            self.assertEqual(icon["sizes"], "x".join(str(int.from_bytes(data[i:i+4],"big")) for i in (16,20)))
+        self.assertIn(b"404 Not Found", get("guuu-999.png")[0])
+
     def test_routes(self):
         with Server(('127.0.0.1',0),Handler) as server:
             task=threading.Thread(target=server.serve_forever,daemon=True)
