@@ -48,3 +48,13 @@ Références Android consultées le 17 décembre 2026 pour la cible 36 : [UIDT d
 La version 0.1.0-rc11 porte le code 11. Pour produire `guuu-android.apk`, fournir ensemble `GUUU_ANDROID_KEYSTORE` (chemin absolu vers un fichier .p12 privé hors dépôt, alias guuu) et `GUUU_STORE_PASS` par environnement protégé. Ne jamais saisir le secret dans les arguments. Sans ces variables le script conserve la signature de qualification.
 
 Seul `https://guuu.fr/s/` est déclaré en vérification automatique. Comparer le SHA-256 du certificat affiché par `verify.sh` à celui de la [passerelle](../gateway/README.md). Après publication HTTPS de l’association et installation d’un APK signé par ce certificat, contrôler le domaine avec `adb shell pm get-app-links app.guuu.android` sur Android 12 ou ultérieur. Sans association vérifiée, le navigateur reste le repli. Utiliser uniquement des liens fictifs pour les diagnostics.
+
+## Lecture du journal iDrive e2
+
+Le port privé `guuu-journal` accepte uniquement les lectures HTTPS signées des événements individuels. Il ne reçoit aucune clé secrète. Vérifier les refus hors ligne depuis la racine avec un JDK 17 ou supérieur.
+
+```sh
+mkdir -p target/journal-test
+javac -d target/journal-test android/src/JournalPolicy.java android/JournalPolicyTest.java
+java -cp target/journal-test app.guuu.android.JournalPolicyTest
+```
