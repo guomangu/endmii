@@ -307,3 +307,15 @@ aside,.tools{gap:.6rem}
 #bucket-origin:empty{display:none}
 #toggle-password{justify-self:start;color:var(--accent);border:0;padding:6px 0}
 #login>.actions button{flex:1 1 130px}
+#selection>div,#selection-help{flex-basis:100%}
+#selection-count{font-size:.92rem;font-weight:600;overflow-wrap:anywhere}
+#selection>label{cursor:pointer;min-height:44px}
+#selection button{white-space:normal;overflow-wrap:anywhere;min-height:44px}
+#select-files[aria-pressed=true]{color:var(--accent);background:var(--search)}
+.entry .select-entry{width:20px;height:20px;outline-offset:3px}
+@media(max-width:580px){
+  #selection{gap:6px}
+  #selection .actions{gap:4px}
+  #selection button{width:auto;flex:1 1 124px;padding:8px}
+  #selection-count{flex:1 1 120px}
+}
