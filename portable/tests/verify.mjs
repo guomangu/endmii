@@ -22,6 +22,10 @@ try {
     return route.abort()
   })
   await page.goto(base)
+  // app.js starts these local module graphs on load without awaiting them.
+  await page.evaluate(async()=>{
+    await Promise.all([import('./viewer.js'),import('./vault-backup.js'),import('./zip-export.js')])
+  })
   await page.context().setOffline(true)
   page.on('request',()=>unexpected++)
   await page.locator('#verify-controls summary').click()
