@@ -156,6 +156,20 @@ public final class MainActivity extends Activity {
             });
         }
         openPortable();
+        receive(getIntent());
+    }
+
+    @Override protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        receive(intent);
+    }
+
+    private void receive(android.content.Intent intent) {
+        setIntent(new android.content.Intent(android.content.Intent.ACTION_MAIN));
+        if (intent == null || !android.content.Intent.ACTION_VIEW.equals(intent.getAction())) return;
+        String link = intent.getDataString();
+        intent.setData(null);
+        if (portable != null && !isFinishing()) portable.receive(link);
     }
 
     private void back() {

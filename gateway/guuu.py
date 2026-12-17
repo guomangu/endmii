@@ -431,6 +431,19 @@ class Handler(socketserver.StreamRequestHandler):
             if (path in (LINK, READ, REVOKE) or path in PAIR_ROUTES) and self.server.links is not None:
                 return self.links_request(method, path, headers, deadline)
             return self.reply(405)
+        if path == "/.well-known/assetlinks.json" and self.server.public_host == "guuu.fr":
+            body = json.dumps([{
+                "relation": ["delegate_permission/common.handle_all_urls"],
+                "target": {
+                    "namespace": "android_app",
+                    "package_name": "app.guuu.android",
+                    "sha256_cert_fingerprints": ["DB:FD:BE:46:07:2F:7B:C4:85:30:C2:E1:D1:D7:B8:12:8E:8E:AB:5B:C0:B2:03:52:BA:8A:A2:9F:7B:43:BD:7B"],
+                },
+            }]).encode("ascii")
+            self.reply(200, len(body), "application/json")
+            if method == "GET":
+                self.wfile.write(body)
+            return
         if path in ("/", "/portable", "/s/"):
             return self.reply(302, extra="Location: /portable/\r\n")
         if path.startswith("/portable/") and method in ("GET", "HEAD"):

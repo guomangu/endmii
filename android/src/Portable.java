@@ -72,6 +72,38 @@ final class Portable {
     private OutputStream output;
     private boolean closed, saving;
 
+    private String pendingLink;
+    private boolean ready, delivering;
+
+    void receive(String link) {
+        if (!AppLink.accepts(link) || pendingLink != null || delivering || closed) {
+            refused();
+            return;
+        }
+        pendingLink = link;
+        deliver();
+    }
+
+    private void refused() {
+        Toast.makeText(owner, "Lien refusé. Vérifiez le lien et revenez à l’accueil.", Toast.LENGTH_LONG).show();
+    }
+
+    private void deliver() {
+        if (!ready || pendingLink == null || closed) return;
+        String link = pendingLink;
+        pendingLink = null;
+        if (!ROOT.equals(view.getUrl())) {
+            refused();
+            return;
+        }
+        delivering = true;
+        view.evaluateJavascript("typeof window.guuuReceiveLink==='function' && window.guuuReceiveLink("
+                + org.json.JSONObject.quote(link) + ")", result -> {
+            delivering = false;
+            if (!closed && !"true".equals(result)) refused();
+        });
+    }
+
     Portable(MainActivity owner) {
         this.owner = owner;
         directory=new BackupDirectory(owner,io);
@@ -108,10 +140,13 @@ final class Portable {
                 return denied();
             }
             @Override public void onPageStarted(WebView w,String url,android.graphics.Bitmap icon) {
+                ready = false;
                 background.close(); exports.close();
             }
             @Override public void onPageFinished(WebView w, String url) {
-                if (!ROOT.equals(url)) return;
+                if (closed || !ROOT.equals(url) || !ROOT.equals(w.getUrl())) return;
+                ready = true;
+                deliver();
                 w.evaluateJavascript("window.addEventListener('message',e=>{if(e.data==='guuu-directory'&&e.ports.length===1){window.guuuDirectory=e.ports[0];const s=document.getElementById('vault-transport');if(s)s.options[0].disabled=false}},{once:true})",v->{if(!closed&&ROOT.equals(w.getUrl())){directory.attach(w,ORIGIN);background.attach(w,ORIGIN);exports.attach(w,ORIGIN);}});
                 w.evaluateJavascript("document.addEventListener('click',e=>{const a=e.target.closest('a[download]');"
                   +"if(a&&a.href.startsWith('blob:')){window.guuuName=a.download;window.guuuFile=fetch(a.href).then(r=>r.blob())}},true)",null);
@@ -241,6 +276,7 @@ final class Portable {
 
     void close() {
         closed=true;
+        pendingLink = null;
         background.close(); exports.close();
         directory.close();
         if (picker!=null) picker.onReceiveValue(null);

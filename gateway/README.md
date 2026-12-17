@@ -49,3 +49,7 @@ Lancer `python3 -B -m unittest discover -s gateway -v` depuis la racine du proje
 Les sous-routes reçoivent `{id,key}`, où key désigne le secret du rôle. Pour `answer`, `accept` et `deliver`, fournir aussi `box`. Le destinataire lit offer par `poll`, puis envoie answer et accept dans cet ordre. L’émetteur lit ces valeurs par `poll`, puis transmet deliver. La première lecture finale par le destinataire consomme le message avant la réponse. Les deux rôles peuvent utiliser `cancel`. Un rejeu ou une transition invalide renvoie 409, une référence inconnue ou expirée renvoie 404.
 
 La table SQLite accepte 128 appairages simultanés. Les créations utilisent le quota commun des liens. Les requêtes poll disposent d’un quota distinct de 2 400 par minute glissante et de 150 par secret authentifié. Interroger à intervalles d’une seconde. Les tests de concurrence utilisent exclusivement une base temporaire.
+
+## Association Android
+
+Sur guuu.fr uniquement, le frontal HTTPS doit transmettre aussi `/.well-known/assetlinks.json` à cette passerelle sans redirection. Vérifier la réponse JSON 200 et comparer l’empreinte publique SHA-256 du certificat de l’APK signé avec celle du document. La clé de qualification éphémère ne permet pas l’association. Lors d’une rotation, coordonner le renouvellement des certificats avec le [client Android](../android/README.md) et le test d’association.
