@@ -218,6 +218,8 @@ S3 ne fournit pas ici de transaction globale. Les objets non référencés peuve
 
 ## 8. Streaming et gros transferts
 
+**Bibliothèque multimédia.** Priorité aux films de 5 Go sans chargement intégral, avec accès par plages et positionnement. Permettre de sélectionner fichiers et dossiers pour télécharger le lot ou lire une file mixte filtrable, avec précédent, suivant et plein écran pour tous les aperçus. Fiabiliser la connexion Android et conserver les saisies lors des corrections sans persister les secrets. Proposer le Drive dans la fenêtre Linux quand l’intégration peut rester isolée du profil local.
+
 **Usage en arrière-plan.** Pouvoir travailler dans une autre application pendant un envoi ou un téléchargement de plusieurs téraoctets, écouter un média et commander une diffusion sans conserver le lecteur à l’écran. Rendre visibles la progression, les interruptions et les limites de chaque plateforme. Préserver la reprise après coupure sans stocker les identifiants en clair ni écraser un fichier existant. Pour le Drive portable, conserver le format par objets chiffrés indépendants. Les propositions multipart ci-dessous concernent les flux monolithiques.
 
 **Démonstrateur prioritaire.** Utiliser un MP4 avec index en tête et codecs décodables sur la machine. Ajouter un fichier dont l’index est en fin, un autre non supporté et un média de 50 Go. Documenter codec, débit de pointe, matériel, latence, WebView et réseau. Un succès sur MP4 ne valide pas MKV, pistes multiples, HDR ou HEVC.

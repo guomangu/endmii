@@ -10,6 +10,12 @@ Repères consultés le 17 décembre 2026 pour la navigation, les commandes et l�
 
 Contrôler le formulaire et le lecteur au clavier et sur écran étroit avec les [tests portables](portable/tests/README.md). Sur Chromium à 360 × 768, le premier champ URL passe de 1 531 à 428 px du haut du document entre la RC7 et la refonte. Comparer à zoom initial avec `document.querySelector('#url').getBoundingClientRect().top` avant tout défilement. La mesure porte sur le client Web, hors barre système Android.
 
+## Vérifier la lecture par plages
+
+Exécuter le [scénario Chromium](portable/tests/README.md) et contrôler sur Android le démarrage, le saut et la révocation de l’URL. Un MP4 de test H.264/AAC à index final et offsets 64 bits, de 5 369 572 819 octets logiques, a atteint 20,5 s après un saut à 18 s sous Android 15 émulé, WebView 124. Une requête après fermeture a renvoyé 404. La zone vide entre deux séquences permet de tester les adresses au-delà de 4 Gio. Cet essai ne mesure pas deux heures de lecture sur un réseau mobile.
+
+Références consultées le 17 décembre 2026 — [requêtes HTTP par plages](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests), [enregistrement par portée](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerContainer/register) et [ServiceWorkerController Android, API 24+](https://developer.android.com/reference/android/webkit/ServiceWorkerController).
+
 ## Qualifier les gros lots
 
 Sur un compte de test isolé, comparer les SHA-256 de la source et de la sortie après une coupure, un changement de fenêtre puis une reprise. Vérifier que le dossier de destination préexistant est protégé. Relever les octets réellement lus et écrits, la mémoire résidente, les requêtes et les erreurs. Une simulation des compteurs à 4 Tio ne mesure ni le débit ni le coût réseau. À 4 Mio par bloc plein, 1 Tio représente déjà 262 144 objets de données.

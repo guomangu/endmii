@@ -167,7 +167,9 @@ Dans le Drive de la RC8, ouvrez un fichier par son nom. **Fermer** ou **Échap**
 
 La diffusion nécessite un récepteur compatible. Sur le Web, gardez la page ouverte. Sur Android, laissez GUUU dans les applications récentes. Fermer explicitement le coffre coupe la session. Une fermeture forcée du navigateur ou de l’application peut également interrompre la lecture et la diffusion.
 
-Les fichiers volumineux sont sauvegardés par blocs. L’aperçu standard reste limité à 256 Mio et le texte à 2 Mio. La lecture progressive au-delà dépend de MediaSource et du format. Essayez un extrait avec vos appareils avant de transférer des vidéos volumineuses. Pour le diagnostic des codecs, les métadonnées et la diffusion réseau du bureau Linux, voir la section Linux plus bas.
+**Films de plusieurs gigaoctets.** Dans la version de développement, ouvrez la vidéo comme un autre fichier. Au-delà de 256 Mio, le lecteur peut demander uniquement les parties nécessaires au démarrage ou à un saut. Gardez le coffre ouvert pendant la lecture. La prise en charge du conteneur et des codecs dépend de l’appareil. Essayez un extrait avant de transférer toute votre collection.
+
+Sur le Web, utilisez HTTPS et autorisez les service workers de ce site. En leur absence, certains formats se lisent uniquement dans l’ordre et d’autres nécessitent un téléchargement. Les aperçus des images et PDF restent limités à 256 Mio, le texte à 2 Mio. Pour le diagnostic des codecs, les métadonnées et la diffusion réseau du bureau Linux, voir la section Linux plus bas.
 
 <a id="partage"></a>
 ## Partager avec un ami
