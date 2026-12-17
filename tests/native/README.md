@@ -39,3 +39,7 @@ Utiliser le client compilé dans une session de test avec trousseau et profil je
 Le 16 décembre 2026, le bureau 0.1.0 installé par paquet a passé deux sessions de qualification sur Debian 13 dans Podman et sur le système de fichiers Fedora 44 isolé par Bubblewrap. Les deux tests ont vérifié la hiérarchie et les lecteurs après déplacement des originaux. Dans le conteneur Podman Fedora, GTK a échoué à ouvrir le sélecteur. Le chargement direct de l’icône Adwaita par GdkPixbuf a reproduit la même erreur de montage de devpts dans la sandbox Glycin. La réexécution depuis le système de fichiers Fedora sous Bubblewrap a conservé le bac à sable des chargeurs d’images.
 
 La validation des fichiers statiques est indépendante du bureau. Voir gateway/test_gateway.py.
+
+## Vidéo du Drive sous WebKitGTK
+
+Depuis la racine, lancer `dbus-run-session -- xvfb-run -a /usr/bin/python3 tests/native/webkit_media.py` avec PyGObject, WebKit2 4.1, GStreamer H.264/AAC, FFmpeg avec libx264 et les dépendances des tests navigateur. Le serveur local éphémère dessert le client portable dans un profil privé. Le test vérifie l’image, le saut à 14 s et la sélection de la deuxième piste avec les sous-titres présents. La taille logique est obtenue par un élément Void de 2 Gio. Ce test ne mesure ni le débit S3 ni la lecture d’un film complet.

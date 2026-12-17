@@ -37,6 +37,10 @@ function fixture(avi,h264){
   return {name,data:bytes.toString('base64'),size:bytes.length+(avi?0:gap),avi}
 }
 
+if(process.argv.includes('--webkit-sample')){
+  try{process.stdout.write(JSON.stringify(fixture(false,true)))}
+  finally{rmSync(dir,{recursive:true})}
+}else{
 let browser
 try{
   browser=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required',
@@ -132,4 +136,5 @@ try{
 }finally{
   await browser?.close()
   rmSync(dir,{recursive:true})
+}
 }

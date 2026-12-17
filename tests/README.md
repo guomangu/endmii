@@ -1,5 +1,6 @@
 # Tests d’intégration
 
+Le [test WebKitGTK](native/README.md#vidéo-du-drive-sous-webkitgtk) vérifie le flux MKV dans le moteur du bureau Linux.
 `ci.sh` inclut les tests Node de tri, de prélecture et de sélection MP4. Avec le serveur de test et Chromium, `portable/tests/mp4-browser.mjs` vérifie le changement de fréquence réelle en mémoire et par plages. Le test `portable/tests/remux-browser.mjs` génère un MKV avec espace réservé de 2 Gio et un AVI, puis mesure la fréquence des pistes après déplacement. Voir [les parcours du client](../portable/tests/README.md) et [l’installation Web](../DEVELOPPEMENT.md#installation-et-débit).
 
 Depuis la racine, `bash tests/app-link.sh` teste le filtre Android des liens sans SDK ni réseau (JDK 11+). La CI saute ce contrôle si le module `jdk.compiler` manque. Le test croise 256 premiers octets d’IV et 256 derniers octets pour chaque forme de lien, puis vérifie les anciens formats, les domaines, les drapeaux et les versions refusées. Les classes temporaires sont supprimées à la sortie.
