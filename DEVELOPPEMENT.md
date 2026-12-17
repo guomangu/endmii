@@ -2,6 +2,14 @@
 
 [Retour au guide utilisateur](README.md)
 
+## Vérifier le Drive commun
+
+Les [ressources portables](portable/README.md) sont embarquées par le [lanceur Linux](desktop/README.md), [Android](android/README.md) et [Windows](windows/README.md). Recompiler chaque paquet après modification. Sur le Web, revalider ensemble HTML, CSS et modules JS pour éviter de mélanger deux versions en cache. Les lecteurs [Vue](ui/README.md) et [compagnon](web/companion/README.md) utilisent le même vocabulaire avec des sources de données différentes.
+
+Repères consultés le 17 décembre 2026 pour la navigation, les commandes et l’accessibilité — [Drive](https://support.google.com/drive/answer/2424384?hl=fr), [raccourcis vidéo](https://support.google.com/youtube/answer/7631406?hl=fr), [WCAG 2.2](https://www.w3.org/TR/2024/REC-WCAG22-20241212/). Le formulaire direct précède les kits pour réduire le défilement. Les actions secondaires se replient sur téléphone afin de garder les fichiers visibles. Le fond sombre est réservé à la lecture immersive ou au thème choisi.
+
+Contrôler le formulaire et le lecteur au clavier et sur écran étroit avec les [tests portables](portable/tests/README.md). Sur Chromium à 360 × 768, le premier champ URL passe de 1 531 à 428 px du haut du document entre la RC7 et la refonte. Comparer à zoom initial avec `document.querySelector('#url').getBoundingClientRect().top` avant tout défilement. La mesure porte sur le client Web, hors barre système Android.
+
 ## Construire le client Linux
 
 Installer Node.js, npm, Rust et les bibliothèques de développement GTK 3 et WebKitGTK 4.1 requises par Tauri 2. Pour les PDF, installer les outils Poppler `/usr/bin/pdfinfo` et `/usr/bin/pdftoppm` ainsi que `/usr/bin/prlimit` (util-linux). Les aperçus bureautiques nécessitent Python 3 dans `/usr/bin/python3` et le même outil `prlimit`. Prévoir Zenity, secret-tool et une session GNOME avec trousseau accessible pour les fonctions natives.

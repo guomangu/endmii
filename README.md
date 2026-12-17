@@ -129,6 +129,17 @@ Sur téléphone, faites défiler les vues horizontalement et touchez **⋯** sur
 | Changer de compte | Dans **Gérer le compte**, cliquez sur **+ Compte**, connectez le second espace puis choisissez le compte actif. **Verrouiller** ferme le compte actif. **Tout verrouiller** ferme toutes les sessions. |
 | Retrouver mes adresses | **Mes adresses S3** conserve les raccourcis sur cet appareil. Pour les synchroniser, ouvrez les deux comptes, revenez au premier et utilisez **Carnet synchronisé** puis **Mémoriser dans le compte actif**. Les clés et mots de passe restent à fournir. |
 
+### Lire et parcourir les fichiers
+
+Dans le Drive de la version de développement, ouvrez un fichier par son nom. **Fermer** ou **Échap** vous ramène à la liste. Sur Android, **Retour** quitte d’abord la vidéo plein écran, puis le lecteur. Depuis la bibliothèque, Retour ferme les coffres.
+
+| Contenu | Commandes utiles |
+|---|---|
+| Musique | Choisissez un titre dans la file ou passez au suivant. La file affiche jusqu’à douze titres autour du morceau en cours. |
+| Vidéo et musique | **K** alterne lecture et pause. **J** recule de dix secondes, **L** avance d’autant. Sur écran tactile, utilisez les boutons sous le média. Réglez la vitesse dans le menu **1 ×**. |
+| Vidéo | Choisissez le plein écran si disponible. Les pistes audio et les sous-titres dépendent du format et de l’appareil. |
+| Photos et documents | Utilisez **+** et **−** pour le zoom, **Ajuster** pour revenir à la vue initiale. Les flèches gauche et droite changent de fichier. Si le navigateur bloque le PDF isolé, utilisez **Télécharger**. |
+
 Les fichiers volumineux sont sauvegardés par blocs. L’aperçu standard reste limité à 256 Mio et le texte à 2 Mio. La lecture progressive au-delà dépend de MediaSource et du format. Essayez un extrait avec vos appareils avant de transférer des vidéos volumineuses. Pour le diagnostic des codecs, les métadonnées et la diffusion réseau du bureau Linux, voir la section Linux plus bas.
 
 <a id="partage"></a>
