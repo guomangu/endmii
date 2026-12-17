@@ -2,6 +2,8 @@
 
 [Retour au guide utilisateur](README.md)
 
+[Diagnostic du premier démarrage du Drive](PERFORMANCE_DRIVE.md)
+
 ## Vérifier GUUU Links
 
 Voir le [contrat de la passerelle](gateway/README.md), les [parcours du client](portable/README.md) et les [tests](portable/tests/README.md). Utiliser un profil invité sans session. Confirmer le retrait du fragment, l’absence du fichier non sélectionné, le refus après révocation et la consommation unique sous concurrence. Isoler les données de test du stockage réel.
