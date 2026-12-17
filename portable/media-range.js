@@ -1,5 +1,6 @@
 // The key, account and encrypted storage client never leave this document.
 // One short-lived channel per HTTP request. No persistent token registry.
+import {bufferedChunks} from './play-queue.js'
 const PART = 4 * 1024 ** 2
 const scope = '/portable/'
 const routes = new Map()
@@ -60,7 +61,7 @@ async function available() {
   return connecting
 }
 
-export async function openRange(session,entry,mime,signal) {
+export async function openRange(session,entry,mime,signal,prefix=new Map()) {
   const {size,id}=entry
   if (!Number.isSafeInteger(size) || size<=0 || size>2*1024**4 ||
       !/^(?:audio|video)\/[a-z0-9.+-]+$/i.test(mime) ||
@@ -89,7 +90,7 @@ export async function openRange(session,entry,mime,signal) {
       const abort = new AbortController()
       slot = {abort,readers:new Set()}
       slot.ready = (async()=>{
-        for await (const bytes of session.chunks(id,index,{signal:abort.signal})) {
+        for await (const bytes of bufferedChunks(session,id,index,{signal:abort.signal},prefix,size)) {
           if (abort.signal.aborted || !(bytes instanceof Uint8Array) ||
               bytes.length!==Math.min(PART,size-index*PART)) throw new Error('Invalid block')
           slot.bytes = bytes

@@ -76,6 +76,13 @@ public final class MainActivity extends Activity {
         root.addView(portable.view, new LinearLayout.LayoutParams(-1, 0, 1));
     }
 
+    void restoreWebVisibility() {
+        if (portable == null) return;
+        WebView view = portable.view;
+        if (view.isAttachedToWindow() && view.getWindowVisibility() != View.VISIBLE)
+            view.dispatchWindowVisibilityChanged(view.getWindowVisibility());
+    }
+
     void closePortable() {
         if (portable == null) return;
         hideVideo();

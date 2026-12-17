@@ -25,7 +25,7 @@ Le contrôle de signature utilise la locale C.UTF-8 pour accepter les chemins ac
 
 Pour la qualification manuelle sur téléphone, installer l’APK de test sur un profil dédié. Contrôler le formulaire d’invitation et le thème avant connexion. Sur un compte de test autorisé, vérifier la sélection multiple, la lecture avec sous-titres, le verrouillage, puis un aller-retour V2 via le même dossier parent et un compte cible neuf. Relever les versions Android et WebView sans identifiants.
 
-En lecture, Retour quitte d’abord le plein écran, puis ferme le lecteur pour retrouver la liste. En dehors du lecteur, Retour ferme les coffres. Voir [le parcours de validation Android](src/README.md).
+En lecture, Retour quitte d’abord le plein écran, puis ferme le lecteur pour retrouver la liste. En dehors du lecteur, Retour place GUUU en arrière-plan. Revenir depuis les applications récentes. **Fermer mes coffres** termine explicitement la session. Le contenu reste protégé par FLAG_SECURE. La session en mémoire est perdue si Android détruit le processus. Voir [le parcours de validation Android](src/README.md).
 
 ## Téléchargement groupé
 
