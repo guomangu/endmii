@@ -20,6 +20,10 @@ final class Background {
     private boolean asked, blockedMedia, blockedTransfer;
     boolean playing, media, transfer;
     WorkService playback, sync;
+    String jobToken;
+    TransferJob job;
+    private final android.os.Handler timer=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable expiry=()->{ if (jobToken!=null) command("timeout"); };
 
     Background(MainActivity owner) { this.owner = owner; }
 
@@ -64,11 +68,18 @@ final class Background {
             if (!media) { playing=false;blockedMedia=true;send("denied"); }
         } else if (media && "off".equals(mode)) stopMedia();
         if (uploading && !transfer && !blockedTransfer) {
-            transfer=start(WorkService.Transfer.class);
+            if (Build.VERSION.SDK_INT>=34) {
+                jobToken=owner.visible ? TransferJob.schedule(owner) : null;
+                transfer=jobToken!=null;
+            } else transfer=start(WorkService.Transfer.class);
             if (!transfer) { blockedTransfer=true;send("denied"); }
         } else if (!uploading && transfer) stopTransfer();
         if (playback!=null && media) playback.refresh(playing);
         if (sync!=null && transfer) sync.refresh(true);
+        if (jobToken!=null) {
+            timer.removeCallbacks(expiry);
+            timer.postDelayed(expiry,240000);
+        }
         if (Build.VERSION.SDK_INT>=33 && !asked && owner.visible && (media||transfer)
             && owner.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
             asked=true;
@@ -92,9 +103,23 @@ final class Background {
         media=playing=false;
         owner.stopService(new Intent(owner,WorkService.class));
     }
+    void jobStopped(String reason) {
+        timer.removeCallbacks(expiry);
+        transfer=false;
+        jobToken=null;
+        job=null;
+        blockedTransfer=true;
+        send(reason);
+    }
     private void stopTransfer() {
         transfer=false;
-        owner.stopService(new Intent(owner,WorkService.Transfer.class));
+        if (jobToken!=null) {
+            timer.removeCallbacks(expiry);
+            jobToken=null;
+            if (job!=null) job.finish();
+            else TransferJob.cancel(owner);
+            job=null;
+        } else if (Build.VERSION.SDK_INT<34) owner.stopService(new Intent(owner,WorkService.Transfer.class));
     }
     void command(String action) {
         if ("stop".equals(action)) {
