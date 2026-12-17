@@ -113,7 +113,7 @@ async function checkDrive(page) {
       window.showDirectoryPicker=undefined
       const demo={entries:demoEntries,read:async()=>new Blob([new Uint8Array(1024)]),
         async *chunks(){yield new Uint8Array(1024)},id:'demo',label:'Exemple',access:'owner',profiles:[],lock(){},
-        view:()=>({entries:demoEntries,playlists:[],history:[]})}
+        view:()=>({entries:demoEntries,playlists:[],history:[{id:'pdf',at:1000},{id:'text',at:2000}]})}
       accounts.set(demo.id,{session:demo,label:demo.label})
       activate(demo)
     `
@@ -123,6 +123,15 @@ async function checkDrive(page) {
   const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   await page.locator('#drive').waitFor()
   await fits()
+  for(const label of ['Historique','Documents']){
+    await page.getByRole('button',{name:label,exact:true}).first().click()
+    const first=page.locator('#entries .open').first()
+    assert.match(await first.textContent(),/note.txt/)
+    await page.selectOption('#sort','played-asc')
+    assert.match(await first.textContent(),/Contrat.pdf/)
+    await fits()
+  }
+  await page.getByRole('button',{name:'Mon Drive',exact:true}).first().click()
   await page.click('#import-toggle')
   await page.click('#mkdir')
   await page.locator('#folder-dialog').waitFor()
