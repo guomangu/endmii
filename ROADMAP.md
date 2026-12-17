@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-17T17:48:47+01:00_
+_Dernière mise à jour : 2026-12-17T17:51:29+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -12,3 +12,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Après retour du téléphone Android, reprendre avec Windows x64 et Edge. Poste actuel Linux uniquement.
 - [-] **71 · Lecture MKV et AVI, ouverture du Drive et qualification multiplateforme** (`BLOCKED` — 2026-12-17T17:48:47+01:00)
   - Code intégré. 65 tests Node réussis, WebKitGTK et Chromium autonome OK sur MKV synthétique. Qualification complète en attente d’un film réel et d’un stockage représentatif, de Windows et Debian natifs et d’un Android stable (émulateur bloqué). Couverture DivX/Xvid, DTS et sous-titres graphiques encore dépendante du moteur.
+- [ ] **72 · Décodeurs locaux, déploiement Fedora et Web, ouverture froide de 500 films** (`IN_PROGRESS` — 2026-12-17T17:51:29+01:00)
+  - Finaliser DivX/Xvid, DTS et sous-titres graphiques, installer sur Fedora et guuu.fr puis optimiser et mesurer 500 films.
