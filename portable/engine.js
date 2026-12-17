@@ -1,3 +1,4 @@
+import {matchesSearch} from './sort.js'
 import {sendPairing} from './pairing.js'
 import {parseLink} from './link-origin.js'
 import {createLink,updateLink} from './links.js'
@@ -326,6 +327,15 @@ class Session {
   get preferences() { return structuredClone(this.#projection().preferences) }
   get history() { return structuredClone(this.#projection().history) }
   get playlists() { return structuredClone(this.#projection().playlists) }
+  searchView(query,parent='') {
+    this.#active()
+    const {entries,playlists,history}=this.#projection()
+    this.#index ??= folderIndex(entries)
+    const {folders,tags}=this.#index
+    // Keep the original folder when the query hides its name.
+    return structuredClone({entries:entries.filter(e=>matchesSearch(e,query)),
+      parent:folders.has(parent)?parent:'',tags,playlists,history})
+  }
   folderView(parent='') {
     this.#active()
     const {entries,playlists,history}=this.#projection()
@@ -687,7 +697,7 @@ class Session {
       }finally{plain.fill(0)}
     }
     let i=0
-    for await(const plain of this.#chunks(file,0,undefined,store)){
+    for await(const plain of this.#chunks(file,0,undefined,store,true)){
       await put('data/'+id+'/'+i++,plain)
       signal?.throwIfAborted()
       onBlock(plain.byteLength)
@@ -1422,21 +1432,31 @@ class Session {
     check(integer(startBlock) && startBlock<=Math.ceil(file.size/PART))
     yield* this.#chunks(file,startBlock,control)
   }
-  async *#chunks(file,startBlock=0,control,store=this.#store) {
+  async *#chunks(file,startBlock=0,control,store=this.#store,copyAhead=false) {
     const transfer=control && this.#transfer(control)
     this.#active()
     const id=file.id
     const key=await fileKey(file.secret)
+    let pending
     for (let i=startBlock;i*PART<file.size;i++) {
       this.#active()
       const path='data/'+id+'/'+i, size=Math.min(PART,file.size-i*PART)
-      const bytes=transfer ? await transfer.retry(()=>transfer.store.get(path,size+29))
+      const bytes=pending ? await pending.then(result=>{
+        if('error' in result) throw result.error
+        return result.bytes
+      }) : transfer ? await transfer.retry(()=>transfer.store.get(path,size+29))
         : await store.get(path,size+29)
       this.#active()
       check(bytes?.length===size+29,'Fichier incomplet.')
       const plain=await unseal(key,bytes,this.#prefix+path)
       this.#active()
       check(plain.length===size)
+      // Copy only. Overlap the destination PUT with one encrypted source GET.
+      // Observe rejection even if the consumer fails before requesting next().
+      if(copyAhead && (i+1)*PART<file.size){
+        const nextSize=Math.min(PART,file.size-(i+1)*PART)
+        pending=store.get('data/'+id+'/'+(i+1),nextSize+29).then(bytes=>({bytes}),error=>({error}))
+      }
       yield plain
     }
   }

@@ -24,3 +24,15 @@ export function compareEntries(sort,history) {
     return sign*difference||names.compare(a.name,b.name)||a.id.localeCompare(b.id)
   }
 }
+
+// Projection objects are replaced on journal changes and discarded on lock.
+const searchText=new WeakMap()
+export const normalizeSearch=value=>String(value).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
+export function matchesSearch(entry,query){
+  let text=searchText.get(entry)
+  if(text===undefined){
+    text=normalizeSearch([entry.name,...(entry.tags||[])].join(' '))
+    searchText.set(entry,text)
+  }
+  return text.includes(query)
+}

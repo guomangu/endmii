@@ -50,3 +50,61 @@ export async function thumbnailBytes(file) {
   }
   return null
 }
+
+// Share authenticated JPEGs only within one unlocked session.
+export function thumbnailQueue(session,limit=4){
+  const cache=new Map(), pending=new Map(), queue=[]
+  let running=0, bytes=0
+  function pump(){
+    while(running<limit && queue.length){
+      const job=queue.shift()
+      if(session.locked || !job.visible.some(test=>test())){
+        pending.delete(job.id)
+        job.resolve(null)
+        continue
+      }
+      running++
+      void Promise.resolve().then(()=>session.locked?null:session.thumbnail(job.id)).then(blob=>{
+        if(!blob || session.locked) return null
+        cache.set(job.id,blob)
+        bytes+=blob.size
+        while(bytes>4*1024**2 || cache.size>128){
+          const oldest=cache.keys().next().value
+          bytes-=cache.get(oldest).size
+          cache.delete(oldest)
+        }
+        return blob
+      }).catch(()=>null).then(job.resolve).finally(()=>{
+        running--
+        pending.delete(job.id)
+        pump()
+      })
+    }
+  }
+  session.signal?.addEventListener('abort',()=>{
+    cache.clear()
+    bytes=0
+    for(const job of queue.splice(0)) job.resolve(null)
+    pending.clear()
+  },{once:true})
+  return (id,visible)=>{
+    if(session.locked) return Promise.resolve(null)
+    const hit=cache.get(id)
+    if(hit){
+      cache.delete(id)
+      cache.set(id,hit)
+      return Promise.resolve(hit)
+    }
+    let job=pending.get(id)
+    if(job){
+      job.visible.push(visible)
+      return job.promise
+    }
+    job={id,visible:[visible]}
+    job.promise=new Promise(resolve=>{job.resolve=resolve})
+    pending.set(id,job)
+    queue.push(job)
+    pump()
+    return job.promise
+  }
+}

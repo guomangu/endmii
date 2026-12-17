@@ -1,4 +1,4 @@
-import {defaultSort,compareEntries} from './sort.js'
+import {defaultSort,compareEntries,normalizeSearch as normalize} from './sort.js'
 import {parseLink,defaultOrigin,linkOrigin,setLinkOrigin,resetLinkOrigin,validateOrigin,linkOriginPersistent} from './link-origin.js'
 import {desktopAction,offerAccess,discardOffer,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
 import {issue,join,approve,ShareError} from './sharing.js'
@@ -44,7 +44,6 @@ const button = (label, action, cls) => {
   node.onclick = action
   return node
 }
-const normalize = value => String(value).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
 const types = [
   /\.(png|jpe?g|gif|webp|heic|avif|bmp|tiff?|svg)$/i,
   /\.(mp3|wav|ogg|oga|opus|flac|m4a|aac|wma)$/i,
@@ -201,7 +200,10 @@ async function signIn(config,password,options,interactive) {
   let session
   try {
     if(!options.recover && password.length < 12) throw new VaultError('Le mot de passe GUUU doit contenir au moins 12 caractères.')
-    session = await open(config,password,{...options,onFolder:preview?.receive,onProgress:message=>{
+    const start=performance.now()
+    const onDiagnostics=globalThis.guuuDiagnostics===true
+      ? stats=>console.info('GUUU · ouverture',stats) : undefined
+    session = await open(config,password,{...options,onDiagnostics,onFolder:preview?.receive,onProgress:message=>{
       if(ticket===generation) progress(message)
     }})
     if(ticket!==generation) throw new Error()
@@ -235,6 +237,7 @@ async function signIn(config,password,options,interactive) {
     pending = undefined
     wipe()
     activate(session,preview?.target)
+    if(onDiagnostics) console.info('GUUU · ouverture avec rendu DOM (ms)',Math.round(performance.now()-start))
     if(storeFailed) error('Compte ouvert. Enregistrement non confirmé. Vérifiez le trousseau Linux et secret-tool.')
     return session
   } catch (reason) {
@@ -682,17 +685,19 @@ function render(){
   const query=normalize($('search').value.trim())
   // Selection can span folders and needs all descendants for playback/export.
   const folderView=!query && !selecting && section===sections[0] && current.folderView?.(parent)
-  const {playlists:lists,history:played,entries}=folderView || current.view()
+  const results=query && !selecting && current.searchView?.(query,parent)
+  const {playlists:lists,history:played,entries}=folderView || results || current.view()
   if(playlist && !lists.some(item=>item.name===playlist)){ playlist=''; section=sections[0] }
   const activeList=lists.find(item=>item.name===playlist)
   const order=new Map((activeList?.ids || []).map((id,i)=>[id,i]))
   const history=new Map()
   for(const item of played) history.set(item.id, Math.max(item.at,history.get(item.id)||0))
   const local=!query && section===sections[0]
-  renderTags(entries,folderView?.tags)
+  renderTags(entries,folderView?.tags || results?.tags)
   const byId=new Map(entries.map(e=>[e.id,e]))
   const trail=folderView?.trail || []
-  if(folderView) parent=folderView.parent
+  if(results) parent=results.parent
+  else if(folderView) parent=folderView.parent
   else{
     if(!byId.has(parent)) parent=''
     let folder=byId.get(parent)
@@ -727,6 +732,7 @@ function render(){
     for(const tag of selectedTags) if(!e.tags?.includes(tag)) return false
     const kind=category(e)
     if($('filter').value && $('filter').value!==kind) return false
+    if(results) return true
     if(query) return normalize([e.name,...(e.tags||[])].join(' ')).includes(query)
     if(viewingList) return order.has(e.id)
     if(section==='Historique') return history.has(e.id)
@@ -985,13 +991,16 @@ $('playlist-form').onsubmit=event=>{
   },ids.length===1?'Fichier ajouté à la liste.':ids.length+' fichiers ajoutés à la liste.')
 }
 
+import {thumbnailQueue} from './thumbs.js'
+const thumbnails=new WeakMap()
 const imageUrls=new Set()
 const images=new IntersectionObserver(events=>{
   for(const {target:badge,isIntersecting} of events){
     if(!isIntersecting || !badge.isConnected) continue
     images.unobserve(badge)
     const session=current
-    void Promise.resolve().then(()=>session.thumbnail(badge.dataset.id)).then(blob=>{
+    if(!thumbnails.has(session)) thumbnails.set(session,thumbnailQueue(session))
+    void thumbnails.get(session)(badge.dataset.id,()=>badge.isConnected && current===session).then(blob=>{
       if(!blob || current!==session || !badge.isConnected) return
       const url=URL.createObjectURL(blob)
       imageUrls.add(url)
