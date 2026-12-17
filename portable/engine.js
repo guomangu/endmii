@@ -1,3 +1,4 @@
+import {legacyId,identityV1} from './vault-identity.js'
 import {inventory,unchanged,usable,readIndex,publishIndex} from './journal-index.js'
 import {matchesSearch} from './sort.js'
 import {sendPairing} from './pairing.js'
@@ -140,9 +141,7 @@ async function probe(store) {
   check(read?.length === 32 && original.every((v,i)=>v===read[i]),'Échec du contrôle de non-écrasement.')
 }
 
-export async function accountId(config) {
-  return sha256(new URL(config.url).origin+'\n'+config.username.trim().normalize('NFC'))
-}
+export const accountId = legacyId
 
 export async function open(config,password,{create=false,recover=false,kit=false,skipIndex=false,signal,onFolder,onDiagnostics,onProgress=()=>{}}={}) {
   check(globalThis.crypto?.subtle,'WebCrypto indisponible. Utilisez une origine HTTPS.')
@@ -151,7 +150,7 @@ export async function open(config,password,{create=false,recover=false,kit=false
   const started=metrics && performance.now()
   const mark=phase=>{ if(metrics) metrics[phase]=Math.round(performance.now()-started) }
   const normalized = normalize(config)
-  const id = await accountId(normalized), prefix = 'guuu-portable-v1/'+id+'/'
+  const id = await accountId(normalized), prefix = identityV1(id).prefix
   const controller = new AbortController()
   const store = new S3(normalized,prefix,controller.signal)
   const path = 'account.key'
@@ -312,6 +311,7 @@ class Session {
   #deposit() { this.#active(); check(this.#access!=='reader',forbidden) }
   #coordinates; #id; #envelope; #hashes=new Map()
   get id() { return this.#id }
+  async localFingerprint(){ return sha256(this.#envelope) }
   get coordinates() { return this.#coordinates }
   get profiles() { return this.#access==='owner' ? structuredClone(this.#projection().profiles) : [] }
   #parents=new Map()
