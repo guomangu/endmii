@@ -1,6 +1,6 @@
 import * as wasm from './argon2.js'
 import {randomId,seal,unseal} from './crypto.js'
-import {legacyId,identityV1} from './vault-identity.js'
+import {legacyId,identityV1,parseReference} from './vault-identity.js'
 import {normalize} from './s3.js'
 
 const encoder=new TextEncoder()
@@ -96,16 +96,16 @@ async function derive(password,salt){
 }
 
 const pending=new WeakMap()
-export async function prepareProfile(config,password,{auto=false,id=randomId(),fingerprint,signal}={}){
+export async function prepareProfile(config,password,{auto=false,id=randomId(),fingerprint,signal,reference=config.reference}={}){
   check(valid(id) && valid(fingerprint) && typeof auto==='boolean' && !config.sessionToken)
   const previous=(await transact(undefined,signal)).find(r=>r.id===id)
   const location=normalize(config)
-  const identity=identityV1(await legacyId(location))
+  const identity=reference!==undefined ? parseReference(reference) : identityV1(await legacyId(location))
   const row={version:1,id,generation:randomId(),salt:randomId().slice(0,32),auto,suspended:false}
   signal?.throwIfAborted()
   const key=await derive(password,row.salt)
   signal?.throwIfAborted()
-  const data=encoder.encode(JSON.stringify({identity,location,access:'owner',fingerprint}))
+  const data=encoder.encode(JSON.stringify({identity,reference,location,access:'owner',fingerprint}))
   try {row.ciphertext=hex(await seal(key,data,context(row)))}
   finally {data.fill(0)}
   validate([row])
@@ -132,12 +132,13 @@ export async function unlockProfile(id,password,generation){
   const key=await derive(password,row.salt)
   const data=await unseal(key,bytes(row.ciphertext),context(row))
   try {
-    const {identity,location,access,fingerprint}=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data))
+    const {identity,reference,location,access,fingerprint}=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data))
     const config=normalize(location)
     check(access==='owner' && valid(fingerprint) && identity.version===1 &&
-      identity.id===await legacyId(config) && identity.prefix===identityV1(identity.id).prefix)
+      identity.prefix===identityV1(identity.id).prefix &&
+      (reference===undefined ? identity.id===await legacyId(config) : parseReference(reference).id===identity.id))
     check((await listProfiles()).some(r=>r.id===id && r.generation===row.generation))
-    return {...config,fingerprint}
+    return reference===undefined ? {...config,fingerprint} : {...config,fingerprint,reference}
   } finally {data.fill(0)}
 }
 export async function forgetProfile(id){

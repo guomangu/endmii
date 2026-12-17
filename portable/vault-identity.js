@@ -9,3 +9,9 @@ export function identityV1(id) {
   if(typeof id!=='string' || !/^[0-9a-f]{64}$/.test(id)) throw new Error('Identité de coffre invalide.')
   return Object.freeze({version:1,id,prefix:'guuu-portable-v1/'+id+'/'})
 }
+
+export function parseReference(prefix) {
+  const match=typeof prefix==='string' && /^guuu-portable-v1\/([0-9a-f]{64})\/$/.exec(prefix)
+  if(!match) throw new Error('Référence de coffre invalide.')
+  return identityV1(match[1])
+}
