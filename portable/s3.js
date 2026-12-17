@@ -146,6 +146,46 @@ function pause(ms, signal) {
   })
 }
 
+// Enveloppe réservée aux transferts de masse. Les contrôles IAM et les
+// requêtes interactives conservent exclusivement les trois essais courts.
+export async function transferRetry(task,control={}) {
+  const {signal}=control
+  const deadline=Date.now()+30*60*1000
+  const expired=()=>new S3Error('Connexion S3 indisponible après 30 min. Vérifiez le réseau puis relancez le même transfert.')
+  for(let attempt=0;;attempt++){
+    signal?.throwIfAborted()
+    if(attempt && Date.now()>=deadline) throw expired()
+    let result
+    try { result=await task() }
+    catch(error){
+      signal?.throwIfAborted()
+      if(![0,408,429,500,502,503,504].includes(error.status)) throw error
+      const now=Date.now(), remaining=deadline-now
+      if(remaining<=0) throw expired()
+      const hint=/^\d+$/.test(error.hint) ? Number(error.hint)*1000 : Date.parse(error.hint)-now
+      const delay=Math.min(remaining,Math.max(hint||0,Math.min(60000,5000*2**attempt)))
+      control.warning?.('Connexion S3 interrompue. Nouvelle tentative dans '+Math.ceil(delay/1000)+' s.')
+      await pause(delay,signal)
+      if(control.wait){
+        let abort
+        try {
+          const pending=control.wait()
+          if(!signal) await pending
+          else await Promise.race([pending,new Promise((_,reject)=>{
+            abort=()=>reject(signal.reason)
+            signal.throwIfAborted()
+            signal.addEventListener('abort',abort,{once:true})
+          })])
+        }finally{if(abort) signal.removeEventListener('abort',abort)}
+      }
+      continue
+    }
+    signal?.throwIfAborted()
+    if(attempt) control.warning?.('Connexion S3 rétablie.')
+    return result
+  }
+}
+
 export class S3 {
   #config
   #prefix

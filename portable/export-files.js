@@ -207,7 +207,7 @@ async function run(session, entries, root, control) {
     try {
       await unchanged()
       if (offset) await writer.seek(offset)
-      for await (const bytes of session.chunks(id, offset / PART)) {
+      for await (const bytes of session.chunks(id, offset / PART, control)) {
         await wait()
         check(bytes instanceof Uint8Array && bytes.length > 0 &&
           bytes.length === Math.min(PART, size - offset))
