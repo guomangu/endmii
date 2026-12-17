@@ -108,7 +108,7 @@ export function project(events) {
         else members.delete(e.target)
         continue
       }
-      if (e.op==='resume' && e.at!==undefined) latest.set(e.target,e.at)
+      if (e.op==='resume' && e.at!==undefined) latest.set(e.target,Math.max(latest.get(e.target)??0,e.at))
       entry[e.op] = e.op === 'tags' ? [...e.value] : e.value
     }
   }
@@ -154,7 +154,9 @@ export async function open(config,password,{create=false,recover=false,kit=false
   signal?.addEventListener('abort',cancel,{once:true})
   try {
     onProgress('Vérification du stockage…')
-    const exists = (await store.list(path)).includes(path)
+    // Both IAM checks must succeed before decryption. Keep creation strictly sequential.
+    const [listed,existing] = await Promise.all([store.list(path),create ? null : store.get(path,184)])
+    const exists = listed.includes(path)
     let key, recovery, envelope
     if (create) {
       check(!exists,'Ce compte existe déjà. Choisissez Se connecter.')
@@ -178,7 +180,7 @@ export async function open(config,password,{create=false,recover=false,kit=false
       recovery = created.recovery
     } else {
       check(exists,'Compte introuvable. Vérifiez le bucket et l’identifiant.')
-      envelope = await store.get(path,184)
+      envelope = existing
       check(envelope,'Enveloppe du compte absente.')
       onProgress('Déverrouillage du coffre sur cet appareil…')
       controller.signal.throwIfAborted()
@@ -380,14 +382,15 @@ class Session {
           if (next.has(id)) return
           const bytes = await this.#store.get(path,16384)
           this.#active()
-          const event = decode(await unseal(this.#key,bytes,this.#prefix+path))
+          const [plain,hash]=await Promise.all([unseal(this.#key,bytes,this.#prefix+path),sha256(bytes)])
+          const event = decode(plain)
           check(event?.id === id)
           validate(event)
           if (event.op==='profile') {
             check(event.target!==this.id)
             if (event.value!==null) check(await accountId(profile(event.value))===event.target)
           }
-          hashes.set(id,await sha256(bytes))
+          hashes.set(id,hash)
           next.set(id,event)
           if(opening && onFolder && event.op==='add' && event.folder){
             this.#active()
@@ -448,7 +451,12 @@ class Session {
           }
         }
         try {
-          await Promise.all([inventory(),...Array.from({length:8},worker)])
+          // Keep the mobile budget on small screens, slow or metered connections.
+          const network=globalThis.navigator?.connection
+          const desktop=globalThis.matchMedia?.('(min-width: 900px) and (pointer: fine)').matches
+          const length=desktop && !network?.saveData &&
+            (!network?.effectiveType || network.effectiveType==='4g') ? 16 : 8
+          await Promise.all([inventory(),...Array.from({length},worker)])
         } finally {
           failed=true
           notify()

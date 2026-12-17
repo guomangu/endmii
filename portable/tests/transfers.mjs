@@ -289,3 +289,45 @@ test('Ouverture : lectures authentifiées pendant la pagination, refus de la der
   await assert.rejects(open(config,password),/page refusée/)
   session.lock()
 })
+
+test('Ouverture : LIST et GET requis, concurrence bornée sur bureau et mobile',async t=>{
+  const {session,objects}=await setup(t)
+  for(let i=0;i<36;i++) await session.mkdir('','dossier '+i)
+  session.lock()
+  let desktop=true,active=0,peak=0,denied=''
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'matchMedia')
+  Object.defineProperty(globalThis,'matchMedia',{configurable:true,value:()=>({matches:desktop})})
+  t.after(()=>{
+    if(previous) Object.defineProperty(globalThis,'matchMedia',previous)
+    else delete globalThis.matchMedia
+  })
+  const paths=[...objects.keys()].filter(k=>k.startsWith('journal/'))
+  const seen=new Set()
+  S3.prototype.get.mock.mockImplementation(async path=>{
+    if(path===denied) throw new Error('GET refusé')
+    if(path.startsWith('journal/')){
+      seen.add(path)
+      peak=Math.max(peak,++active)
+      await new Promise(resolve=>setTimeout(resolve,10))
+      active--
+    }
+    return objects.get(path)?.slice()
+  })
+  for(const wide of [true,false]){
+    desktop=wide
+    peak=0
+    seen.clear()
+    const opened=await open(config,password)
+    assert.equal(opened.entries.length,36)
+    assert.deepEqual(seen,new Set(paths))
+    assert.ok(peak>1 && peak<=(wide?16:8))
+    opened.lock()
+  }
+  denied=paths[0]
+  await assert.rejects(open(config,password),/GET refusé/)
+  denied='account.key'
+  await assert.rejects(open(config,password),/GET refusé/)
+  denied=''
+  S3.prototype.list.mock.mockImplementation(async()=>{throw new Error('LIST refusé')})
+  await assert.rejects(open(config,password),/LIST refusé/)
+})

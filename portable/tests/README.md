@@ -2,6 +2,8 @@
 
 Depuis la racine avec Node 22.23.4, lancer `node --test portable/tests/pure.mjs`. Le test vérifie les enveloppes de compte et de récupération, le refus des données altérées ou déplacées entre contextes, un vecteur SigV4 synthétique et la convergence du journal. Aucun fournisseur contacté.
 
+Pour l’ouverture, `node --test portable/tests/{pure,transfers}.mjs` simule les refus LIST et GET, vérifie la lecture de tous les événements et les plafonds de concurrence (16 sur grand écran à pointeur fin avec réseau compatible, 8 sinon). Une synchronisation tardive doit conserver la date de lecture la plus récente, même si la position a changé.
+
 Pour la navigation, `node --test portable/tests/transfers.mjs` vérifie que les premières lectures du journal démarrent pendant la pagination sans publier de session si une page échoue. Il contrôle également la vue locale, les comptes d’enfants, la séparation des copies, les changements après actualisation et déplacement, ainsi que l’invalidation au verrouillage.
 
 Pour le presse-papiers, `node --test portable/tests/{selection,transfers}.mjs` vérifie les racines imbriquées, les collisions de noms, les cycles, les déplacements concurrents, le rechiffrement des copies par blocs, l’annulation partielle, la réouverture et les mises à jour concurrentes des favoris ou de la position de lecture.
