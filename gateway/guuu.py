@@ -42,6 +42,7 @@ if not portable.exists():
 
 LINK = "/portable/links"
 READ = LINK + "/read"
+UPDATE = LINK + "/update"
 REVOKE = LINK + "/revoke"
 PAIR = LINK + "/pair"
 POLL = PAIR + "/poll"
@@ -133,13 +134,19 @@ def decode_request(path, data):
             validate_box(fields["box"], PAIR_LIMIT)
     else:
         required = {"id", "readKey" if path == READ else "token"}
+        if path == UPDATE:
+            version = fields.get("version")
+            if type(version) is not int or not 1 <= version < 2**53 - 1:
+                raise ValueError()
+            validate_box(fields.get("box"), MAX_BOX)
+            required.update(("version", "box"))
         if path == READ and "confirm" in fields:
             if type(fields["confirm"]) is not bool:
                 raise ValueError()
             required.add("confirm")
         if set(fields) != required or any(
                 not isinstance(fields[key], str) or not KEY.fullmatch(fields[key])
-                for key in required - {"confirm"}):
+                for key in required - {"confirm", "box", "version"}):
             raise ValueError()
     return fields
 
@@ -171,6 +178,7 @@ class Links:
         self.next_cleanup = 0
         with closing(self.connect()) as db:
             db.executescript("""
+                BEGIN IMMEDIATE;
                 CREATE TABLE IF NOT EXISTS links (
                     id TEXT PRIMARY KEY, read_hash BLOB NOT NULL, revoke_hash BLOB NOT NULL,
                     expires REAL NOT NULL, once_only INTEGER NOT NULL, box BLOB NOT NULL
@@ -182,6 +190,10 @@ class Links:
                     offer TEXT NOT NULL, answer TEXT, acceptance TEXT, delivery TEXT
                 );
             """)
+            # Shared by fresh installations and existing databases, including active links.
+            if not any(row[1] == "version" for row in db.execute("PRAGMA table_info(links)")):
+                db.execute("ALTER TABLE links ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
+            db.commit()
         self.cleanup()
 
     def connect(self):
@@ -306,13 +318,13 @@ class Links:
                 if count >= MAX_ROWS or used + len(box) > MAX_BYTES:
                     return 429, {}
                 result = {key: secrets.token_hex(32) for key in ("id", "token", "readKey")}
-                db.execute("INSERT INTO links VALUES (?,?,?,?,?,?)", (
+                db.execute("INSERT INTO links(id,read_hash,revoke_hash,expires,once_only,box) VALUES (?,?,?,?,?,?)", (
                     result["id"], digest(result["readKey"]), digest(result["token"]),
                     now + fields["ttl"], fields["once"], box))
             else:
                 identifier = fields["id"]
                 row = db.execute(
-                    "SELECT read_hash,revoke_hash,once_only FROM links WHERE id=? AND expires>?",
+                    "SELECT read_hash,revoke_hash,once_only,version,expires FROM links WHERE id=? AND expires>?",
                     (identifier, now)).fetchone()
                 key = "readKey" if path == READ else "token"
                 if not row or not secrets.compare_digest(row[0 if path == READ else 1], digest(fields[key])):
@@ -321,7 +333,24 @@ class Links:
                     if row[2] and not fields.get("confirm"):
                         return 409, {}
                     box, = db.execute("SELECT box FROM links WHERE id=?", (identifier,)).fetchone()
-                    result = {"box": box.decode("ascii")}
+                    result = {"box": box.decode("ascii"), "version": row[3], "expires": int(row[4]*1000)}
+                elif path == UPDATE:
+                    if row[2] or row[3] != fields["version"]:
+                        return 409, {}
+                    box = fields["box"].encode("ascii")
+                    db.execute("DELETE FROM links WHERE expires<=?", (now,))
+                    used, = db.execute(
+                        "SELECT coalesce(sum(length(box)),0) FROM links WHERE id<>?",
+                        (identifier,)).fetchone()
+                    if used + len(box) > MAX_BYTES:
+                        return 429, {}
+                    # No other writer can change the version under BEGIN IMMEDIATE.
+                    changed = db.execute(
+                        "UPDATE links SET box=?,version=version+1 WHERE id=? AND version=? AND expires>?",
+                        (box, identifier, fields["version"], time.time()))
+                    if not changed.rowcount:
+                        return 404, {}
+                    result = {"ok": True, "version": row[3]+1, "expires": int(row[4]*1000)}
                 else:
                     result = {"ok": True}
                 if path == REVOKE or row[2]:
@@ -358,7 +387,7 @@ class Handler(socketserver.StreamRequestHandler):
             return self.reply(403)
         cors = f"Access-Control-Allow-Origin: {origin}\r\nVary: Origin\r\n"
         links = self.server.links
-        allowed = links.allow_poll() if path == POLL else links.allow(method == "POST" and path in (LINK, PAIR))
+        allowed = links.allow_poll() if path == POLL else links.allow(method == "POST" and path in (LINK, UPDATE, PAIR))
         if not allowed:
             return self.reply(429, extra=cors)
         if method == "OPTIONS":
@@ -373,7 +402,7 @@ class Handler(socketserver.StreamRequestHandler):
         if not re.fullmatch("[0-9]{1,10}", raw_size):
             return self.reply(411, extra=cors)
         size = int(raw_size)
-        limit = MAX_BOX if path == LINK else PAIR_LIMIT if path in (PAIR, ANSWER, ACCEPT, DELIVER) else 0
+        limit = MAX_BOX if path in (LINK, UPDATE) else PAIR_LIMIT if path in (PAIR, ANSWER, ACCEPT, DELIVER) else 0
         if size > limit + 1024:
             return self.reply(413, extra=cors)
         if not links.slots.acquire(False):
@@ -428,7 +457,7 @@ class Handler(socketserver.StreamRequestHandler):
         if "service-worker" in headers and path != MEDIA_SW:
             return self.reply(403)
         if method not in ("GET", "HEAD"):
-            if (path in (LINK, READ, REVOKE) or path in PAIR_ROUTES) and self.server.links is not None:
+            if (path in (LINK, READ, UPDATE, REVOKE) or path in PAIR_ROUTES) and self.server.links is not None:
                 return self.links_request(method, path, headers, deadline)
             return self.reply(405)
         if path == "/.well-known/assetlinks.json" and self.server.public_host == "guuu.fr":
