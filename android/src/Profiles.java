@@ -43,7 +43,7 @@ final class Profiles {
             @Override public void onMessage(WebMessagePort channel, WebMessage message) {
                 String raw = message.getData();
                 if (channel != port || busy || !root.equals(view.getUrl()) ||
-                    raw == null || raw.length() > 560000) return;
+                    raw == null || raw.length() > 1120000) return;
                 busy = true;
                 IO.execute(() -> {
                     JSONObject reply = new JSONObject();
@@ -88,7 +88,11 @@ final class Profiles {
             return new JSONArray(new String(cipher.doFinal(input,12,input.length-12),UTF_8));
         }
         if (!"writeProfiles".equals(op)) throw new IllegalArgumentException();
-        JSONArray rows = request.getJSONArray("data");
+        JSONObject change = request.getJSONObject("data");
+        JSONArray current = (JSONArray)process(file,new JSONObject().put("op","readProfiles"));
+        if (!current.toString().equals(change.getJSONArray("previous").toString()))
+            throw new IllegalStateException();
+        JSONArray rows = change.getJSONArray("next");
         if (rows.length() > 32) throw new IllegalArgumentException();
         for (int i=0;i<rows.length();i++) {
             JSONObject row = rows.getJSONObject(i);

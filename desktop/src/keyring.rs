@@ -65,7 +65,9 @@ fn parse(input: &str, cap: &str) -> Option<Request> {
         ("writeProfiles", Some(v)) if catalogue(&v["previous"]) && catalogue(&v["next"]) => {
             Some(req)
         }
-        ("loadPassword" | "deletePassword", Some(v)) if binding(v, 2) => Some(req),
+        ("loadPassword" | "deletePassword" | "suspendPassword", Some(v)) if binding(v, 2) => {
+            Some(req)
+        }
         ("savePassword", Some(v)) if binding(v, 3) && password(v) => Some(req),
         _ => None,
     }
@@ -130,9 +132,64 @@ fn persistent_default() -> Option<()> {
     (default != "/" && default != alias("session")? && !default.ends_with("/session")).then_some(())
 }
 
+fn gate() -> Option<std::fs::File> {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    let root = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
+    let meta = root.symlink_metadata().ok()?;
+    if !root.is_absolute()
+        || !meta.is_dir()
+        || meta.mode() & 0o077 != 0
+        || meta.uid() != rustix::process::geteuid().as_raw()
+    {
+        return None;
+    }
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+        .open(root.join("guuu-profiles.lock"))
+        .ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    file.try_lock().ok()?;
+    Some(file)
+}
+
+fn clear_verified(tool: &str, purpose: &str) -> Option<Value> {
+    secret(tool, "clear", purpose, None)?;
+    secret(tool, "verify-absent", purpose, None)
+}
+
+// A missing marker always denies automatic access, even if Secret Service
+// was unavailable at explicit lock time. No secret is written here.
+fn permission_dir(tool: &str) -> Option<std::path::PathBuf> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    let root = if cfg!(test) {
+        std::path::PathBuf::from(tool).parent()?.to_owned()
+    } else {
+        std::path::PathBuf::from(std::env::var_os("HOME")?).join(".local/state")
+    };
+    if !root.is_absolute() {
+        return None;
+    }
+    let path = root.join("guuu-auto");
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&path)
+        .ok()?;
+    let meta = path.symlink_metadata().ok()?;
+    (meta.is_dir() && meta.uid() == rustix::process::geteuid().as_raw() && meta.mode() & 0o077 == 0)
+        .then_some(path)
+}
+
 fn execute(tool: &str, req: Request) -> Option<Value> {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = LOCK.lock().ok()?;
+    let _gate = if cfg!(test) { None } else { Some(gate()?) };
     if !cfg!(test)
         && matches!(
             req.op.as_str(),
@@ -159,16 +216,28 @@ fn execute(tool: &str, req: Request) -> Option<Value> {
             v.as_object_mut()?.remove("password");
             Some(v)
         }
-        "clear" => secret(tool, "clear", LEGACY, None),
-        "savePassword" | "loadPassword" | "deletePassword" => {
+        "clear" => clear_verified(tool, LEGACY),
+        "savePassword" | "loadPassword" | "deletePassword" | "suspendPassword" => {
             let v = req.data?;
             let purpose = format!(
                 "portable-password-v2-{}-{}",
                 v["id"].as_str()?,
                 v["generation"].as_str()?
             );
+            let dir = permission_dir(tool)?;
+            let marker = dir.join(&purpose);
+            if req.op != "loadPassword" {
+                match std::fs::remove_file(&marker) {
+                    Ok(()) => std::fs::File::open(&dir).ok()?.sync_all().ok()?,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(_) => return None,
+                }
+            }
+            if req.op == "suspendPassword" {
+                return Some(true.into());
+            }
             if req.op == "deletePassword" {
-                return secret(tool, "clear", &purpose, None);
+                return clear_verified(tool, &purpose);
             }
             let all = profiles(tool)?;
             let p = all.get(0)?;
@@ -177,9 +246,20 @@ fn execute(tool: &str, req: Request) -> Option<Value> {
             }
             if req.op == "savePassword" {
                 secret(tool, "store", &purpose, Some(v.clone()))?;
-                return (secret(tool, "lookup", &purpose, None)? == v).then_some(true.into());
+                if secret(tool, "lookup", &purpose, None)? != v {
+                    return None;
+                }
+                let mut file = tempfile::NamedTempFile::new_in(&dir).ok()?;
+                file.write_all(b"allowed-v1").ok()?;
+                file.as_file().sync_all().ok()?;
+                file.persist_noclobber(&marker).ok()?;
+                std::fs::File::open(&dir).ok()?.sync_all().ok()?;
+                return Some(true.into());
             }
-            if p["suspended"] != false {
+            if p["suspended"] != false
+                || !marker.symlink_metadata().ok()?.is_file()
+                || std::fs::read(marker).ok()? != b"allowed-v1"
+            {
                 return None;
             }
             let saved = secret(tool, "lookup", &purpose, None)?;
@@ -195,7 +275,7 @@ fn execute(tool: &str, req: Request) -> Option<Value> {
 
 fn secret(tool: &str, op: &str, purpose: &str, data: Option<Value>) -> Option<Value> {
     let mut cmd = Command::new(tool);
-    cmd.arg(op);
+    cmd.arg(if op == "verify-absent" { "lookup" } else { op });
     if op == "store" {
         cmd.arg("--label=GUUU Drive");
     }
@@ -232,7 +312,7 @@ fn secret(tool: &str, op: &str, purpose: &str, data: Option<Value>) -> Option<Va
                     if op == "lookup" && purpose == PROFILES {
                         return Some(serde_json::json!([]));
                     }
-                    if op == "clear" {
+                    if op == "clear" || op == "verify-absent" {
                         return Some(true.into());
                     }
                 }
@@ -250,6 +330,9 @@ fn secret(tool: &str, op: &str, purpose: &str, data: Option<Value>) -> Option<Va
     }
     writer.join().ok()??;
     let bytes = reader.join().ok()??;
+    if op == "verify-absent" {
+        return None;
+    }
     if op != "lookup" {
         return Some(true.into());
     }
@@ -346,7 +429,7 @@ case "$*" in *fake-password*|*fake-key*) exit 7;; esac
 case "$1" in
 store) cat > "$0.$6";;
 lookup) test -f "$0.$5" || exit 1; cat "$0.$5";;
-clear) rm -f "$0.$5";;
+clear) test -f "$0.keep" || rm -f "$0.$5";;
 *) exit 8;;
 esac
 "#,
@@ -369,7 +452,10 @@ esac
         let mut data = data;
         data.as_object_mut().unwrap().remove("password");
         assert_eq!(run("lookup", serde_json::Value::Null), Some(data));
-        assert_eq!(run("clear", serde_json::Value::Null), Some(true.into()));
+        fs::write(tool.with_extension("keep"), b"").unwrap();
+        assert!(run("clear", Value::Null).is_none());
+        fs::remove_file(tool.with_extension("keep")).unwrap();
+        assert_eq!(run("clear", Value::Null), Some(true.into()));
         assert!(run("lookup", serde_json::Value::Null).is_none());
         let target = serde_json::json!({"id":"a".repeat(64),"generation":"b".repeat(64)});
         let mut profile = target.clone();
@@ -386,7 +472,14 @@ esac
         );
         assert!(run("savePassword", save.clone()).is_none());
         assert!(run("writeProfiles", serde_json::json!({"previous":run("readProfiles",Value::Null).unwrap(),"next":[profile]})).is_some());
-        assert!(run("savePassword", save).is_some());
+        assert!(
+            run(
+                "writeProfiles",
+                serde_json::json!({"previous":[],"next":[]})
+            )
+            .is_none()
+        );
+        assert!(run("savePassword", save.clone()).is_some());
         assert!(run("loadPassword", target.clone()).is_none());
         profile["suspended"] = false.into();
         assert!(run("writeProfiles", serde_json::json!({"previous":run("readProfiles",Value::Null).unwrap(),"next":[profile]})).is_some());
@@ -394,6 +487,9 @@ esac
             run("loadPassword", target.clone()),
             Some("fake-password".into())
         );
+        assert!(run("suspendPassword", target.clone()).is_some());
+        assert!(run("loadPassword", target.clone()).is_none());
+        assert!(run("savePassword", save).is_some());
         assert!(run("deletePassword", target.clone()).is_some());
         assert!(run("loadPassword", target).is_none());
     }
