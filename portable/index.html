@@ -114,6 +114,11 @@
     </details>
   </section>
 </main>
+<details id="transfers" hidden>
+  <summary id="transfer-summary">Transferts</summary>
+  <small>Gardez la page ouverte. La pause prend effet entre deux blocs. Les fichiers déjà enregistrés sont conservés.</small>
+  <div id="transfer-list"></div>
+</details>
 <main id="drive" hidden>
   <aside>
     <nav id="sections" aria-label="Bibliothèque"></nav>
@@ -267,7 +272,12 @@
       </div>
       <small><span>Glissez ici vos fichiers et dossiers. </span>Envoi chiffré immédiat.</small>
     </div>
-    <div class="actions toolbar"><span id="count" role="status"></span><select id="filter" aria-label="Filtrer par type"></select></div>
+    <div class="actions toolbar"><span id="count" role="status"></span><button id="select-files" aria-pressed="false">Sélectionner</button><select id="filter" aria-label="Filtrer par type"></select></div>
+    <div id="selection" class="actions" hidden>
+      <label><input id="select-all" type="checkbox">Tous les résultats</label>
+      <button id="export-files" class="primary" disabled>Télécharger</button>
+      <small id="selection-help">Dossiers inclus. Choisissez un dossier local de destination.</small>
+    </div>
     <section id="tag-filters" aria-labelledby="tag-title" hidden>
       <div class="actions"><strong id="tag-title">Étiquettes</strong><small>Chaque étiquette choisie doit être présente.</small>
         <button id="tag-reset" type="button">Réinitialiser les étiquettes</button>

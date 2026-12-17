@@ -276,3 +276,23 @@ aside,.tools{gap:.6rem}
   .entry .more[aria-expanded=false]~button:not(.approve){display:none}
 }
 @media(prefers-reduced-motion:reduce){button{transition:none}}
+
+/* Per-account transfers stay reachable while another operation uses the workspace. */
+#transfers{margin:0 16px 12px;padding:0 14px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
+#transfer-summary{font-weight:550;color:var(--accent)}
+#transfer-list{max-height:34dvh;overflow:auto;padding:5px}
+.transfer{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 12px;border-top:1px solid var(--line);padding:10px 0}
+.transfer strong,.transfer small{overflow-wrap:anywhere}
+.transfer progress{width:100%;accent-color:var(--accent);grid-column:1/-1}
+.transfer .state{color:var(--accent)}
+.transfer[data-state=failed] :is(.state,small),.transfer .cancel{color:var(--alert)}
+#selection{margin-bottom:12px;background:var(--search);padding:12px;border-radius:16px}
+.entry:has(.select-entry:checked){background:var(--search)}
+.entry .select-entry{margin:12px;cursor:pointer}
+.entry:has(.select-entry) .open{flex:1}
+@media(max-width:580px){
+  #transfers{margin-inline:8px;padding:0 9px}
+  .transfer small,.transfer .actions{grid-column:1/-1}
+  .transfer .actions button{flex:1;padding-inline:5px}
+  #selection button{width:100%}
+}
