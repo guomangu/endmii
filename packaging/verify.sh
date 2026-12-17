@@ -42,9 +42,9 @@ check_inventory() {
 }
 
 files=(usr/bin/guuu-desktop usr/bin/guuu usr/share/icons/hicolor/256x256/apps/guuu.png
-       usr/share/applications/guuu.desktop usr/share/doc/guuu/README.md)
+       usr/share/applications/guuu.desktop usr/share/doc/guuu/README.md usr/share/doc/guuu/LICENSE.xmldom)
 sources=(target/desktop/release/guuu-desktop target/release/guuu desktop/icon.png
-         packaging/guuu.desktop packaging/USAGE.md)
+         packaging/guuu.desktop packaging/USAGE.md ui/transfer/LICENSE.xmldom)
 for format in rpm deb linux; do
     root=$work/$format
     prefix=''
@@ -57,8 +57,16 @@ for format in rpm deb linux; do
             [[ -x $item ]] || die "Exécutable sans permission : $item"
         fi
     done
-    printf '%s validé, cinq fichiers identiques aux sources.\n' "$format"
+    printf '%s validé, six fichiers identiques aux sources.\n' "$format"
 done
+
+python3 - "$work/deb/usr/bin/guuu-desktop" <<'CHECK'
+import mmap, pathlib, sys
+runner = pathlib.Path("target/transfer/runner.cjs").read_bytes()
+with open(sys.argv[1], "rb") as binary, mmap.mmap(binary.fileno(), 0, access=mmap.ACCESS_READ) as app:
+    if not runner or app.find(runner) < 0:
+        sys.exit("Moteur de transfert absent ou périmé dans le bureau empaqueté.")
+CHECK
 
 client=$work/web/guuu-web
 assets=(guuu-web/README.md guuu-web/ui/index.html)

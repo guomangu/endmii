@@ -23,7 +23,7 @@ export TMPDIR="$work"
 root=$work/root
 install -d -m 0755 "$root/DEBIAN"
 for item in bin/guuu bin/guuu-desktop share/applications/guuu.desktop \
-    share/icons/hicolor/256x256/apps/guuu.png share/doc/guuu/README.md; do
+    share/icons/hicolor/256x256/apps/guuu.png share/doc/guuu/README.md share/doc/guuu/LICENSE.xmldom; do
     [[ -f $stage/$item && $(realpath -e -- "$stage/$item") == "$stage/$item" ]] ||
         die "Entrée manquante ou indirecte : $item"
     mode=0644
@@ -37,6 +37,7 @@ Architecture: amd64
 Section: utils
 Priority: optional
 Maintainer: GUUU <guuu@localhost.invalid>
+Suggests: nodejs (>= 22)
 Depends: xdg-utils, libc6 (>= 2.41), libgcc-s1, libgtk-3-0t64, libwebkit2gtk-4.1-0, libjavascriptcoregtk-4.1-0, libsoup-3.0-0, libglib2.0-0t64, libsecret-tools, zenity, ffmpeg (>= 7:7.1), util-linux, poppler-utils, python3, ca-certificates, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
 Recommends: gnome-keyring, gstreamer1.0-libav, gstreamer1.0-plugins-bad
 Suggests: python3-venv

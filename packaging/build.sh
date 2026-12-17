@@ -29,6 +29,7 @@ desktop-file-validate packaging/guuu.desktop
 install -Dm644 packaging/guuu.desktop "$stage/usr/share/applications/guuu.desktop"
 install -Dm644 desktop/icon.png "$stage/usr/share/icons/hicolor/256x256/apps/guuu.png"
 install -Dm644 packaging/USAGE.md "$stage/usr/share/doc/guuu/README.md"
+install -Dm644 ui/transfer/LICENSE.xmldom "$stage/usr/share/doc/guuu/LICENSE.xmldom"
 find "$stage" -exec touch -h -d "@$SOURCE_DATE_EPOCH" -- {} +
 tar --sort=name --format=gnu --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH" -C "$work" -cf - "guuu-$version" | gzip -n > "$output/guuu-$version-linux-x86_64.tar.gz"
 bash packaging/web.sh "$output" "$version"
@@ -36,6 +37,10 @@ bash packaging/web.sh "$output" "$version"
 python3 - "$stage/usr/bin/guuu-desktop" "$output/guuu-web-$version.tar.gz" <<'CHECK'
 import mmap, sys, tarfile
 with open(sys.argv[1], "rb") as binary, mmap.mmap(binary.fileno(), 0, access=mmap.ACCESS_READ) as app, tarfile.open(sys.argv[2]) as archive:
+    with open("target/transfer/runner.cjs", "rb") as source:
+        runner = source.read()
+    if not runner or app.find(runner) < 0:
+        sys.exit("Moteur de transfert absent ou périmé, reconstruire le bureau après npm run build.")
     for asset in archive:
         if asset.isfile() and not asset.name.endswith("LICENSE.hash-wasm") and asset.name.startswith(("guuu-web/ui/", "guuu-web/companion/", "guuu-web/portable/")):
             if not asset.size or app.find(archive.extractfile(asset).read()) < 0:
