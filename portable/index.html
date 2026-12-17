@@ -27,6 +27,7 @@
     <label>Phrase de partage<input id="guest-phrase" type="password" required minlength="12" maxlength="256" autocomplete="off"></label>
     <button id="guest-open" class="primary">Ouvrir le partage</button>
   </form>
+  <button class="desktop-open" type="button" hidden>Copier et ouvrir GUUU</button>
   <div id="guest-status" role="status"></div>
   <div class="actions"><button id="guest-play" class="primary" hidden>Lire la liste</button><span id="guest-info"></span></div>
   <ul id="guest-files"></ul>
@@ -116,6 +117,7 @@
           <small role="status" id="kit-result"></small>
         </form>
       </details>
+      <button type="button" id="open-link-access">Ouvrir un lien GUUU</button>
       <button id="link-origin-access" type="button">Adresse publique des liens</button>
     </div>
     <details id="join-controls" class="backup-panel">
@@ -343,6 +345,15 @@
     <div id="entries"></div>
   </section>
 </main>
+<dialog id="paste-link-dialog" aria-labelledby="paste-link-title">
+  <h2 id="paste-link-title">Ouvrir un lien GUUU</h2>
+  <form id="paste-link-form" autocomplete="off">
+    <label>Lien privé<input type="password" id="paste-link-url" required maxlength="1024" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+    <small>Collez le lien HTTPS complet reçu. L’ouverture ne modifie pas votre adresse publique.</small>
+    <div id="paste-link-status" role="alert"></div>
+    <div class="actions"><button type="button" id="paste-link-close">Annuler</button><button class="primary" id="paste-link-open">Ouvrir</button></div>
+  </form>
+</dialog>
 <dialog id="link-origin-dialog" aria-labelledby="link-origin-title">
   <h2 id="link-origin-title">Adresse publique des liens</h2>
   <form id="link-origin-form" autocomplete="off" novalidate>
@@ -360,6 +371,7 @@
 <dialog id="handoff-dialog" aria-labelledby="handoff-title">
   <h2 id="handoff-title"></h2>
   <div id="handoff-status" role="status"></div>
+  <button class="desktop-open" type="button" hidden>Copier et ouvrir GUUU</button>
   <button class="primary" id="handoff-open" hidden>Continuer</button>
   <div id="handoff-result" hidden>
     <canvas id="handoff-qr" aria-label="Code QR à usage unique" hidden></canvas>
@@ -384,18 +396,23 @@
     <label>Durée de validité<select id="link-ttl"><option value="3600">1 heure</option><option value="86400">24 heures</option><option value="604800">7 jours</option></select></label>
     <label>Phrase facultative<input id="link-phrase" type="password" minlength="12" maxlength="256" autocomplete="new-password" aria-describedby="link-tip"></label>
     <small id="link-tip">Pour protéger le lien, choisissez une phrase unique de 12 à 256 caractères et transmettez-la séparément.</small>
+    <div id="link-renew-options" hidden>
+      <small>Un nouveau lien inclura le contenu actuel des dossiers, y compris les ajouts depuis le dernier partage. Transmettez ce nouveau lien aux destinataires.</small>
+      <label><input id="link-replace" type="checkbox">Révoquer l’ancien lien après création</label>
+    </div>
     <button class="primary" id="link-create">Créer le lien</button>
   </form>
   <div id="link-result" hidden>
-    <label id="link-history">Liens de cette session<select id="link-list"></select></label>
+    <label id="link-history">Mes partages sur cet appareil<select id="link-list"></select></label>
     <label>Lien privé<input id="link-url" readonly autocomplete="off" spellcheck="false"></label>
     <canvas id="link-qr" aria-label="Code QR du lien de partage" hidden></canvas>
     <strong id="link-expiry"></strong>
-    <div class="actions"><button id="link-copy" class="primary">Copier le lien</button><button id="link-revoke">Révoquer</button></div>
+    <div class="actions"><button id="link-copy" class="primary">Copier le lien</button><button id="link-renew">Renouveler</button><button id="link-revoke">Révoquer</button></div>
   </div>
+  <small id="link-storage" role="status"></small>
   <div id="link-status" role="status"></div>
   <p>Les personnes disposant du lien et de sa phrase éventuelle peuvent lire et télécharger les fichiers, sous-dossiers inclus.</p>
-  <p>Vous pouvez révoquer le lien dans « Gérer le compte » jusqu’au verrouillage. La révocation bloque les prochains retraits du partage. Les URL S3 déjà émises restent valides jusqu’à expiration et les copies téléchargées restent accessibles.</p>
+  <p>Retrouvez vos liens dans « Gérer le compte » sur cet appareil si le stockage local est disponible. L’historique est chiffré par compte. La révocation bloque les prochains retraits du partage. Les URL S3 déjà émises restent valides jusqu’à expiration et les copies téléchargées restent accessibles.</p>
   <button id="link-close">Fermer</button>
 </dialog>
 <dialog id="playlist-dialog" aria-labelledby="playlist-title">

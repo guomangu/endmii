@@ -26,7 +26,28 @@ function eraseURL(){
   el('handoff-feedback').textContent=el('handoff-expiry').textContent=''
   el('handoff-revoke').onclick=null
 }
+export function desktopAction(panel,fragment){
+  const button=document.querySelector('#'+panel+' .desktop-open')
+  button.hidden=true
+  button.onclick=null
+  if(!fragment || location.origin!=='https://guuu.fr') return
+  button.hidden=false
+  button.textContent='Copier et ouvrir GUUU'
+  button.onclick=async()=>{
+    if(!confirm('Le lien privé sera copié dans le presse-papiers. Collez-le dans « Ouvrir un lien GUUU » sur votre ordinateur. Si l’application est absente, continuez ici sur le Web.')) return
+    const action=button.onclick
+    try{
+      await navigator.clipboard.writeText('https://guuu.fr/s/'+fragment)
+      if(button.onclick!==action) return
+      button.textContent='Lien copié · Continuer ici ou coller dans GUUU'
+      location.href='guuu://open'
+    }catch{
+      if(button.onclick===action) button.textContent='Ouverture impossible · Réessayer ou continuer ici'
+    }
+  }
+}
 export function stopHandoff(){
+  desktopAction('handoff-dialog')
   const task=active
   active=null
   clearTimeout(task?.timer)
@@ -151,6 +172,7 @@ document.addEventListener('portable-active',reset)
 function fill(data){
   const kit=data.kind==='kit', id=kit?'quick':'join'
   const panel=el(kit?'kit-access':'join-controls')
+  el(kit?'quick':'join-form').reset()
   received.set(id,data)
   el(id+'-received').hidden=false
   el(id+'-file').parentElement.hidden=true
@@ -226,25 +248,27 @@ function password(task,config,login){
     }
   }
 }
-export function receiveAccess(fragment,login){
+export function receiveAccess(fragment,login,incoming){
   const pairing=fragment.startsWith('#pair=')
   const task=pairing?begin('Associer cet appareil','Continuez uniquement si vous avez demandé cette association depuis votre propre appareil. Vérifiez ensuite le compte, le stockage et le code sur les deux appareils.'):
     begin('Recevoir un accès','Ce lien est à usage unique. Continuer retire le fichier chiffré. Préparez la phrase reçue séparément.')
+  if(!incoming) desktopAction('handoff-dialog',fragment)
   el('handoff-open').hidden=false
   el('handoff-open').onclick=async()=>{
+    desktopAction('handoff-dialog')
     el('handoff-open').hidden=true
     el('handoff-open').onclick=null
     const signal=task.controller.signal
     status('Ouverture du lien…')
     try{
       if(!pairing){
-        const access=await openAccessLink(fragment,{signal,confirm:true})
+        const access=await openAccessLink(fragment,{signal,confirm:true,incoming})
         if(active!==task) return
         stopHandoff()
         fill(access)
         return
       }
-      const pair=await receivePairing(fragment,signal)
+      const pair=await receivePairing(fragment,signal,incoming)
       if(active!==task){await pair.cancel();return}
       task.pair=pair
       deadline(task,pair.expires)
