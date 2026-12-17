@@ -1,12 +1,39 @@
-# GUUU · Pourquoi la première ouverture dépasse 30 secondes
+# GUUU · Ouverture du Drive avec l’index chiffré
 
-**Rapport du 17 décembre 2026** · [Guide technique](DEVELOPPEMENT.md) · [Banc de test](tests/browser/README.md)
+**17 décembre 2026** · [Guide technique](DEVELOPPEMENT.md) · [Banc de test](tests/browser/README.md)
 
-Sur le Drive testé, le premier affichage complet a demandé **41,56 s sur le profil mobile et 43,44 s sur le profil bureau** après soumission. Le chargement préalable du formulaire public prend environ deux secondes. L’essentiel de l’attente se situe entre le navigateur et le stockage S3.
+La révision applicative `762b35c` est déployée sur [guuu.fr](https://guuu.fr/portable/). Le compte de test a reçu un fragment et un manifeste chiffrés. Aucun événement original ni fichier n’a été supprimé ou remplacé.
 
-La version locale affiche les premiers dossiers en environ 1,5 s. L’utilisateur peut parcourir les dossiers déjà authentifiés pendant la suite des contrôles. **L’accès complet aux fichiers reste autour de 40 à 43 s dans le navigateur.** Les changements ne sont pas publiés sur guuu.fr.
+## Résultat sur le Drive de test
 
-## Ce qui a été mesuré
+Mesures depuis la soumission du formulaire jusqu’à l’apparition des lignes de la liste principale. Les trois essais de chaque profil ont utilisé des navigateurs Chromium vierges sur le même poste Linux. Les 46 ressources utilisées lors de chaque essai public ont été comparées aux fichiers locaux avant exécution. Le profil mobile 390 × 844 simule un écran tactile. Il ne mesure pas un téléphone physique.
+
+| Profil | Ancien code sans index¹ | Trois essais sur guuu.fr avec index | Médiane avec index |
+|---|---:|---|---:|
+| Bureau | 43,44 s | 3,357 · 3,432 · 2,480 s | **3,357 s** |
+| Mobile | 41,56 s | 2,454 · 2,572 · 2,244 s | **2,454 s** |
+
+¹ Référence précédente rejouée localement contre S3 réel. Les conditions réseau et le mode de chargement des scripts diffèrent. Comparer les ordres de grandeur et les compteurs, sans déduire une garantie de latence.
+
+À chaque ouverture, 11 GET et 11 OPTIONS ont suffi au lieu de 1 409 GET et 1 409 OPTIONS. Les GET comprennent le contrôle et la lecture de l’enveloppe, deux inventaires du journal de deux pages chacun, un inventaire des manifestes, un manifeste, un fragment et deux événements témoins. Les 1 405 événements sont authentifiés, déchiffrés et rejoués. Aucun PUT pendant la connexion.
+
+Sur le même stockage, la lecture intégrale du moteur local a pris 44,98 s et la construction explicite 54,20 s supplémentaires, dont une relecture complète des sources. Les ouvertures suivantes ont donné une vue identique à la référence par comparaison d’empreintes en mémoire. La construction est payée une fois par génération, sans installation locale d’un cache sur les appareils suivants.
+
+## Utilisation et limites
+
+- Le propriétaire publie explicitement une copie sous **Gérer le compte → Accélérer l’ouverture du compte**. Elle ne sert qu’avec les mêmes clés S3 et le même compte. Le stockage doit autoriser LIST, GET et créations conditionnelles sur l’espace de l’index.
+- Utiliser cette copie uniquement avec droits uniformes. Les ETag et les lectures témoins ne prouvent pas les droits de chaque objet. Pour révoquer un accès, retirer également l’accès aux copies. Ne pas créer d’index pour un journal à droits variables.
+- Les ajouts non indexés sont lus directement. Après beaucoup d’ajouts, reconstruire l’index pour retrouver le bénéfice maximal. Les anciennes générations restent sur S3. Le format v1 limite les sources à 64 Mio par génération.
+- **Lecture intégrale** contourne l’index pour une connexion. Si une copie manque ou ne s’authentifie pas, le moteur relit les originaux. Une disparition connue ou un remplacement détecté pendant la réconciliation interrompt l’ouverture. Aucun nettoyage automatique.
+- Les clients historiques ignorent le nouvel espace. Les clients portables récents partagent le même moteur. L’APK et les exécutables de test Linux et Windows contiennent les mêmes fichiers applicatifs. Le démarrage de WebKitGTK est testé. Les durées sur téléphone et Windows natif restent à mesurer.
+
+## Reproduction du test de l’index
+
+Avec Chromium et Playwright installés, lancer `node tests/browser/index-https.mjs --delay=50`. Sur HTTP/1.1 simulé, l’ouverture est passée de 25,15 s à 1,53 s pour le même contenu. Construction en 29,48 s, deux PUT. Les tests de cohérence et de repli sont décrits dans le [catalogue portable](portable/tests/README.md).
+
+## Diagnostic de référence avant déploiement
+
+### Mesures de la version précédente
 
 Les trois visites à froid de [guuu.fr](https://guuu.fr/portable/) ont chargé 46 ressources identiques octet pour octet à la révision `96d8351`. Sept fichiers chargés différaient de la branche locale au début de l’audit. Le site servait 541 061 octets de corps de réponse sans compression, en HTTP/2 avec `Cache-Control: no-store`. Le formulaire était prêt en 2,11 s, 1,94 s et 2,22 s, dont 0,39 à 0,53 s avant le premier octet du document.
 
@@ -64,10 +91,10 @@ Même scénario synthétique de 1 405 événements, deux pages, 50 ms de délai 
 
 Le chargement différé et gzip réduisent le coût avant la saisie et déplacent certains téléchargements au moment de leur utilisation. Le corps d’une réponse S3 ne transite pas par la passerelle. La compression ne réduit donc pas le nombre de lectures du journal.
 
-## Décisions pour la suite
+## Pistes évaluées avant la publication
 
 1. **Priorité au trajet navigateur–S3.** Vérifier avec le fournisseur si une origine compatible HTTP/2 est disponible pour le même stockage, avec la bonne région de signature, TLS et CORS. Comparer à données identiques avant de changer une configuration. Le fournisseur et les données restent inchangés.
-2. **Si HTTP/1.1 reste imposé**, étudier sur un espace synthétique un index distant chiffré par lots. Un premier appareil n’en bénéficie que si un autre client a déjà publié un index valide. Avant activation, démontrer que l’index ne donne accès à aucun objet refusé, détecte remplacements et suppressions et reste compatible avec les anciens clients. Rejeter le lot au moindre doute. Aucun regroupement distant n’est activé.
+2. **Si HTTP/1.1 reste imposé**, étudier sur un espace synthétique un index distant chiffré par lots. Un premier appareil n’en bénéficie que si un autre client a déjà publié un index valide. Avant activation, démontrer que l’index ne donne accès à aucun objet refusé, détecte remplacements et suppressions et reste compatible avec les anciens clients. Rejeter le lot au moindre doute. La version publiée depuis propose cette copie uniquement dans le modèle de droits uniformes décrit plus haut.
 3. **Pour les reconnexions**, un cache local chiffré pourrait accélérer l’aperçu sur appareil de confiance. Il ne garantit ni l’autorisation actuelle ni l’identité du contenu. Ne pas ouvrir les fichiers ou les écritures à partir de cette seule vue. Ce cache n’aide pas un navigateur vierge.
 4. **Écarter les raccourcis sans preuve.** Les URL présignées temporaires testées précédemment ont réduit les OPTIONS à quatre sans gain global démontré. Ne pas augmenter arbitrairement la concurrence, contourner les permissions, supprimer des événements ni transférer les clés au serveur GUUU.
 

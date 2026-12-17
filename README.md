@@ -28,6 +28,12 @@ L’application Web nécessite une connexion pour accéder à S3. En cas de coup
 | Je rencontre une erreur | [Dépannage](#depannage) |
 | Je veux comprendre les protections | [Trois stratégies sans serveur central](#strategies) |
 
+## Accélérer les prochaines ouvertures du Drive
+
+Sur [guuu.fr](https://guuu.fr/portable/), ouvrez **Gérer le compte → Accélérer l’ouverture du compte**. Si les mêmes droits s’appliquent à tout le journal et à sa copie, confirmez et cliquez sur **Créer ou reconstruire l’index**. GUUU vérifie le journal puis dépose une copie chiffrée sur S3. Elle sera utilisable sur un nouvel appareil avec les mêmes identifiants. Les ajouts ultérieurs restent visibles. Après un gros import, reconstruisez l’index pour accélérer aussi ces ajouts.
+
+Une révocation par fichier ne retire pas les événements déjà copiés. Si vos droits varient selon les événements, conservez la lecture directe. La case **Lecture intégrale du journal sans index** contourne l’index pour une connexion. Les paquets RC11 déjà publiés gardent l’ancien parcours. [Mesures et limites](PERFORMANCE_DRIVE.md).
+
 <a id="installation"></a>
 ## Télécharger et installer
 
