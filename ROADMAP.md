@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-17T13:39:40+01:00_
+_Dernière mise à jour : 2026-12-17T13:41:55+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -14,3 +14,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - File filtrable et commandes communes, lecture et export de la sélection récursive.
 - [ ] **57 · Drive intégré au bureau Linux** (`PENDING` — 2026-12-17T13:25:18+01:00)
   - Fenêtre Linux indépendante du navigateur externe avec isolation des privilèges.
+- [ ] **58 · Copier, couper et coller une sélection** (`PENDING` — 2026-12-17T13:41:55+01:00)
+  - Presse-papiers interne par compte, opérations récursives multi-dossiers, conservation des originaux et des positions, garde-fous contre les cycles et conflits.
