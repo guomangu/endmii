@@ -18,7 +18,7 @@ export async function bucket(route,origin,objects) {
   if (prefix !== null) {
     const keys = [...objects.keys()].filter(key => key.startsWith(prefix))
     return reply(200, '<ListBucketResult><Prefix>'+prefix+'</Prefix><IsTruncated>false</IsTruncated>'+
-      '<KeyCount>'+keys.length+'</KeyCount>'+keys.map(key => '<Contents><Key>'+key+'</Key></Contents>').join('')+
+      '<KeyCount>'+keys.length+'</KeyCount>'+keys.map(key => '<Contents><Key>'+key+'</Key><Size>'+objects.get(key).length+'</Size></Contents>').join('')+
       '</ListBucketResult>')
   }
   const key = url.pathname.slice(1)
