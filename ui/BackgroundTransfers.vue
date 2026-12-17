@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,onBeforeUnmount,ref} from 'vue'
+import {computed,onBeforeUnmount,onMounted,ref} from 'vue'
 import {invoke} from './ipc'
 import {ArrowDownUp,Pause,Play,X} from '@lucide/vue'
 
@@ -30,16 +30,23 @@ function size(value:number){
   return (value/1024**unit).toLocaleString('fr-FR',{maximumFractionDigits:1})+
     ' '+['o','Kio','Mio','Gio','Tio','Pio'][unit]
 }
+function clearForm(){
+  form.value?.reset()
+  mode.value='import'
+  error.value=''
+}
 function reset(){
   version++
   clearTimeout(timer)
-  form.value?.reset()
+  clearForm()
   status.value=undefined
-  mode.value='import'
-  error.value=''
   pending.value=false
 }
-onBeforeUnmount(reset)
+onMounted(()=>window.addEventListener('pagehide',reset))
+onBeforeUnmount(()=>{
+  window.removeEventListener('pagehide',reset)
+  reset()
+})
 
 async function command(name:'background_status'|'background_start'|'background_control',args?:Record<string,unknown>){
   if(!dialog.value?.open||pending.value) return
@@ -50,6 +57,11 @@ async function command(name:'background_status'|'background_start'|'background_c
   try{
     const result=await invoke<Status>(name,args)
     if(ticket!==version) return
+    // Zenity returns the previous status on cancel. Keep the existing DOM
+    // through the initial handshake so an invalid password can be corrected.
+    if((result.state==='running' && result.message!=='Connexion au coffre…') ||
+       result.state==='paused' ||
+       (active.value && (result.state==='complete'||result.state==='cancelled'))) clearForm()
     status.value=result
     if(active.value) timer=window.setTimeout(()=>command('background_status'),1500)
   }catch{
@@ -68,9 +80,9 @@ function open(){
 function start(){
   if(!form.value||pending.value||active.value||!status.value) return
   const request=Object.fromEntries(new FormData(form.value))
-  // No reactive state, diagnostic text or storage contains the credentials.
-  form.value.reset()
-  mode.value='import'
+  for(const name of ['url','region','username','accessKey','secretKey']){
+    request[name]=String(request[name]).trim()
+  }
   void command('background_start',{request})
 }
 function control(action:'pause'|'resume'|'cancel'){
@@ -104,7 +116,7 @@ function control(action:'pause'|'resume'|'cancel'){
       <p role="alert">{{error}}</p>
       <button class="outline" :disabled="pending" @click="command('background_status')">Actualiser l’état</button>
     </div>
-    <form v-if="status&&!active&&!error" id="background-form" ref="form" autocomplete="off" @submit.prevent="start">
+    <form v-if="status" v-show="!active" :inert="pending||active" id="background-form" ref="form" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" @submit.prevent="start">
       <label class="wide">Opération
         <select name="mode" v-model="mode">
           <option value="import">Importer un dossier</option>
@@ -121,6 +133,7 @@ function control(action:'pause'|'resume'|'cancel'){
       <label>Clé secrète S3<input type="password" name="secretKey" required autocomplete="off"></label>
       <label class="wide">Mot de passe GUUU<input type="password" name="password" required autocomplete="off"></label>
       <small class="wide">Compte portable existant uniquement. Connexion directe à S3 sans serveur intermédiaire. Les clés et le mot de passe ne sont pas enregistrés.</small>
+      <button type="button" class="outline wide" id="background-clear" @click="clearForm">Tout effacer</button>
       <button id="background-start" class="primary wide" :disabled="pending">{{pending?'Ouverture…':'Choisir le dossier et démarrer'}}</button>
     </form>
   </dialog>
