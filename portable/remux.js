@@ -1,4 +1,4 @@
-// Local, packet-only transmuxing. Never expose a bucket URL to a decoder.
+// Local transmuxing with optional audio conversion. Never expose a bucket URL to a decoder.
 const PART=4*1024**2
 function check(value){if(!value) throw new Error('Format non pris en charge.')}
 export async function openRemux(session,entry,player,signal,options={}){
@@ -6,7 +6,7 @@ export async function openRemux(session,entry,player,signal,options={}){
   check(/\.mkv$/i.test(entry.name) && globalThis.MediaSource && Number.isSafeInteger(entry.size) && entry.size>0)
   const {prefix=new Map(),onError=()=>{}}=options
   const {CustomSource,Input,MATROSKA,EncodedPacketSink,EncodedVideoPacketSource,EncodedAudioPacketSource,
-    Output,Mp4OutputFormat,NullTarget}=await import('./bunny.js')
+    Output,Mp4OutputFormat,NullTarget,AudioSample,AudioSampleSource}=await import('./bunny.js')
   const life=new AbortController(),cache=new Map()
   let input,run,url,duration,captionsReader
   const active=()=>{life.signal.throwIfAborted();signal?.throwIfAborted();check(!session.locked)}
@@ -60,6 +60,17 @@ export async function openRemux(session,entry,player,signal,options={}){
   session.signal?.addEventListener('abort',close,{once:true})
   async function describe(track,kind){
     const codec=await track.getCodec()
+    // Decode unsupported cinema audio locally. Probe the actual encoder
+    // and MSE combination before exposing a selectable language.
+    if(kind==='audio' && ['dts','ac3','eac3','mp3'].includes(codec) && globalThis.AudioEncoder){
+      for(const [target,parameter] of [['opus','opus'],['aac','mp4a.40.2']]){
+        const mime='audio/mp4; codecs="'+parameter+'"'
+        if(!MediaSource.isTypeSupported(mime)) continue
+        const options={codec:parameter,numberOfChannels:2,sampleRate:48000,bitrate:128000}
+        const support=await AudioEncoder.isConfigSupported(options).catch(()=>null)
+        if(support?.supported) return {track,kind,mime,codec:target,convert:codec==='dts'?'dca':codec}
+      }
+    }
     const parameter=await track.getCodecParameterString()
     const mime=kind+'/mp4; codecs="'+parameter+'"'
     const format=new Mp4OutputFormat()
@@ -92,7 +103,7 @@ export async function openRemux(session,entry,player,signal,options={}){
     check(!candidates.length||tracks.length)
     active()
     async function pump(info,buffer,time,cancel){
-      const {track,kind,codec,decoderConfig}=info
+      const {track,kind,codec,decoderConfig,convert}=info
       const sink=new EncodedPacketSink(track)
       const first=time>0 ? await sink.getKeyPacket(time) : null
       cancel.throwIfAborted()
@@ -101,7 +112,9 @@ export async function openRemux(session,entry,player,signal,options={}){
       const format=new Mp4OutputFormat({fastStart:'fragmented',minimumFragmentDuration:1,
         onFtyp:push,onMoov:push,onMoof:push,onMdat:push})
       const output=new Output({format,target:new NullTarget()})
-      const source=kind==='video'?new EncodedVideoPacketSource(codec):new EncodedAudioPacketSource(codec)
+      const source=kind==='video'?new EncodedVideoPacketSource(codec):
+        convert?new AudioSampleSource({codec,bitrate:128000,transform:{sampleRate:48000,numberOfChannels:2}})
+          :new EncodedAudioPacketSource(codec)
       if(kind==='video') output.addVideoTrack(source)
       else output.addAudioTrack(source)
       await output.start()
@@ -116,23 +129,45 @@ export async function openRemux(session,entry,player,signal,options={}){
           await change(buffer,cancel,()=>buffer.remove(0,player.currentTime-30))
         await change(buffer,cancel,()=>buffer.appendBuffer(data))
       }
-      let initial=true,complete=false
+      let initial=true,complete=false,decoder,emitted=false
       try{
+        if(convert){
+          const module=await import('./decoders.js')
+          cancel.throwIfAborted()
+          decoder=await module.decoder(convert)
+          cancel.throwIfAborted()
+        }
         for await(const packet of sink.packets(first||undefined)){
           cancel.throwIfAborted()
           while(packet.timestamp>Math.max(time,player.currentTime)+25){
             await new Promise(resolve=>setTimeout(resolve,200))
             cancel.throwIfAborted()
           }
-          await source.add(packet,initial?{decoderConfig}:undefined)
+          if(convert){
+            check(packet.data.byteLength<=1024**2)
+            const frames=decoder.decode(packet.data,packet.timestamp)
+            check(Array.isArray(frames)&&frames.length<=64)
+            for(const {time,channels,rate,pcm} of frames){
+              cancel.throwIfAborted()
+              check(pcm instanceof Float32Array && pcm.length>0 && pcm.length<=1024**2 &&
+                Number.isInteger(channels) && channels>0 && channels<=8 && pcm.length%channels===0 &&
+                Number.isInteger(rate) && rate>=8000 && rate<=192000 && Number.isFinite(time))
+              const sample=new AudioSample({format:'f32',numberOfChannels:channels,sampleRate:rate,
+                data:pcm,timestamp:time})
+              try{await source.add(sample);emitted=true}finally{sample.close()}
+            }
+          }else await source.add(packet,initial?{decoderConfig}:undefined)
           initial=false
           await append()
         }
-        check(!initial)
+        check(!initial && (!convert || emitted))
         await output.finalize()
         complete=true
         await append()
-      }finally{if(!complete) await output.cancel().catch(()=>{})}
+      }finally{
+        decoder?.close()
+        if(!complete) await output.cancel().catch(()=>{})
+      }
     }
     async function start(index=0,subtitle=-1,time=0){
       active()
@@ -176,7 +211,9 @@ export async function openRemux(session,entry,player,signal,options={}){
       },{once:true,signal:local})
       player.src=url
     }
-    captionsReader=captions(player,duration)
+    const {createPgs}=await import('./pgs.js')
+    active()
+    captionsReader=captions(player,duration,createPgs,life.signal)
     const subtitles=captionsReader.init(await block(0))
     for(const [index,data] of cache) captionsReader.scan(await data,index)
     active()
@@ -209,7 +246,8 @@ function language(code){
 
 // Passive Matroska text extraction: only inspect blocks the playback reader
 // has already authenticated. Never fetch an attachment or execute styling.
-function captions(player,duration){
+function captions(player,duration,createPgs,signal){
+  let graphics=0
   const tracks=new Map(),seen=new Set()
   let scale=0.001,total=0,previous,previousIndex=-1
   function vint(bytes,p,id=false){
@@ -247,12 +285,14 @@ function captions(player,duration){
         if(key!==0xae || tracks.size>=16) continue
         const fields=new Map(children(data))
         const codec=text(fields.get(0x86))
-        if(!['S_TEXT/UTF8','S_TEXT/ASS','S_TEXT/SSA'].includes(codec) || fields.has(0x6d80)) continue
+        const pgs=codec==='S_HDMV/PGS'
+        if(fields.has(0x6d80) || (pgs ? ++graphics>4 : !['S_TEXT/UTF8','S_TEXT/ASS','S_TEXT/SSA'].includes(codec))) continue
         const number=uint(fields.get(0xd7))
         const lang=language(text(fields.get(0x22b59d)||fields.get(0x22b59c)))
         const label=text(fields.get(0x536e)).slice(0,100)||'Sous-titres '+(tracks.size+1)
         const track=player.addTextTrack('subtitles',label,lang)
-        tracks.set(number,{track,lang,label,codec,cues:[]})
+        const renderer=pgs?createPgs(player,player.parentElement,signal,track):null
+        tracks.set(number,{track,lang,label,codec,cues:[],renderer})
       }
       break
     }
@@ -270,13 +310,21 @@ function captions(player,duration){
         let base
         for(const [id,data] of children(bytes,body,body+size)){
           if(id===0xe7) base=uint(data)
-          if(id!==0xa0 || base===undefined || data.length>65536) continue
-          const group=new Map(children(data)),block=group.get(0xa1)
-          if(!block || !group.has(0x9b)) continue
+          if((id!==0xa0 && id!==0xa3) || base===undefined || data.length>2*1024**2) continue
+          const group=id===0xa0?new Map(children(data)):null
+          const block=group?group.get(0xa1):data
+          if(!block?.length) continue
           const [number,start]=vint(block,0),item=tracks.get(number)
           if(!item || start+3>=block.length || (block[start+2]&6)) continue
           const offset=(block[start]<<24>>16)|block[start+1]
-          const time=(base+offset)*scale, end=time+uint(group.get(0x9b))*scale
+          const time=(base+offset)*scale
+          if(time<0 || time>=duration) continue
+          const end=group?.has(0x9b)?time+uint(group.get(0x9b))*scale:undefined
+          if(item.renderer){
+            item.renderer.push(block.subarray(start+3),time,end)
+            continue
+          }
+          if(end===undefined || data.length>65536) continue
           const key=number+':'+time
           if(time<0 || time>=duration || end<=time || seen.has(key)) continue
           let value=text(block.subarray(start+3))
@@ -323,7 +371,8 @@ function captions(player,duration){
     },
     close(){
       previous=null
-      for(const {track,cues} of tracks.values()){
+      for(const {track,cues,renderer} of tracks.values()){
+        renderer?.close()
         track.mode='disabled'
         for(const cue of cues) if(cue.track===track) track.removeCue(cue)
       }
