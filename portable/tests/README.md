@@ -1,5 +1,6 @@
 # Vérification du client portable
 
+Avec le serveur local ci-dessous, lancer `node portable/tests/local-browser.mjs` depuis la racine pour vérifier la création, le redémarrage réel de Chromium (profil temporaire), le refus local sans requête S3, la reprise, le verrouillage et l’oubli. `mock-s3.mjs` isole les accès réseau de ce scénario et de `s3-drive.mjs`. Exécuter également `node --test portable/tests/local-profiles.mjs` pour le format local et les contrôles cryptographiques.
 `node portable/tests/form.mjs` vérifie également les modules chargés avant connexion. Servir la racine sur 127.0.0.1:1420.
 Le test [WebKitGTK](../../tests/native/README.md#vidéo-du-drive-sous-webkitgtk) réutilise le MKV de `remux-browser.mjs --webkit-sample`.
 `node --test portable/tests/sort.mjs` contrôle les deux sens du tri et les lectures du même jour à la seconde près.
