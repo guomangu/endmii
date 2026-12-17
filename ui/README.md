@@ -123,3 +123,7 @@ Le moteur [transfer](transfer/README.md) requiert Node.js 22 ou supérieur dans 
 `qr.mjs` dessine le lien sur un canvas en noir et blanc, avec quatre modules de marge et correction M. La saisie accepte les URL ASCII visibles jusqu’à 2 000 caractères. Vider le canvas à la fermeture du dialogue. Aucun appel réseau, stockage local ou CDN ne participe à la génération.
 
 Pour reproduire [portable/qr.js](../portable/qr.js), exécuter `npm ci`, `npm run build:qr` puis `git diff --exit-code -- ../portable/qr.js`. Le script `build-qr.mjs` utilise le cœur de qrcode 1.5.4 et dijkstrajs 1.0.3. Les licences MIT sont intégrées au module généré. La construction refuse les imports externes et les modules tiers inattendus. Vérifier le décodage avec un lien fictif avant toute mise à jour des dépendances.
+
+## Lecteur portable
+
+Pour reproduire [portable/bunny.js](../portable/bunny.js), exécuter `npm ci`, `npm run build:bunny` puis `git diff --exit-code -- ../portable/bunny.js`. Le point d’entrée `bunny.mjs` sélectionne les exports de [Mediabunny 1.66.8](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz). `build-bunny.mjs` génère un module ES autonome depuis le paquet non modifié. La licence MPL-2.0 et le lien vers les sources sont inclus dans le fichier distribué. Le lecteur ne contacte aucun CDN. Conserver ces notices et l’accès aux sources lors des mises à jour.
