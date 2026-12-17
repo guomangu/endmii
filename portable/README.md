@@ -49,6 +49,14 @@ L’appairage est réservé aux appareils du propriétaire connecté, hors boît
 
 `device.js` conserve au maximum 32 raccourcis contenant l’origine du bucket, la région et l’identifiant. Sur le Web et dans le client Android, le stockage local est facultatif. En boucle locale sur Linux et Windows, les ports changent et peuvent être réutilisés par d’autres programmes. Les raccourcis restent donc en mémoire pour la session. Choisir **Exporter les adresses** puis **Charger un fichier** pour les reprendre. Le JSON est en clair, sans mot de passe ni clé. Vérifier les domaines avant toute connexion. **Oublier** retire le raccourci de cet appareil sans supprimer de fiche chiffrée.
 
+## Centre de partage et réception
+
+Le propriétaire retrouve ses liens de lecture dans le client qui les a créés. `engine.js` chiffre l’historique local par compte avec AES-GCM, un contexte propre et la clé du coffre. Il conserve le lien, le jeton de révocation, l’origine, la date d’expiration, le libellé et les identifiants sélectionnés. La phrase supplémentaire ne figure pas dans cet historique. Limites de 50 liens, 10 000 identifiants par sélection et 1 Mio au total avant chiffrement. Sur les origines HTTPS avec stockage disponible, le coffre rouvert peut relire ces données. Sans stockage persistant, les données chiffrées restent en mémoire sur la page, pour 32 comptes au maximum. Un échec de mise à jour du stockage peut laisser la version précédente sur disque. Un autre appareil ou une autre origine ne récupère pas cet historique.
+
+Renouveler produit un **nouveau lien** à partir de la sélection enregistrée sur le domaine d’origine. Un dossier est développé à nouveau avec son contenu actuel. Les identifiants d’une liste restent ceux de la sélection enregistrée. Un lien antérieur reste indépendant jusqu’à sa révocation ou son expiration. Oublier un lien localement ne supprime pas sa publication.
+
+Pour ouvrir dans GUUU, coller l’URL complète au format HTTPS avec le chemin exact `/s/` et son fragment. `link-origin.js` refuse les autres chemins et paramètres. Confirmer tout domaine tiers après vérification indépendante. Le client vérifie l’empreinte et la capacité chiffrée avant le premier appel. Coller un lien ne change pas la préférence de création. Le lien complet donne accès à son contenu selon les protections choisies. Éviter les presse-papiers synchronisés sur des appareils non autorisés.
+
 ## Liens de lecture
 
 Le propriétaire partage un instantané de fichiers, de dossiers récursifs ou d’une liste. Les doublons sont éliminés par identifiant. Les dossiers vides et les ajouts futurs sont exclus. Limites de 10 000 fichiers et 4 194 304 caractères base64url par manifeste chiffré. Scinder le partage si nécessaire. Pour un lien protégé, transmettre séparément une phrase unique de 12 à 256 caractères.

@@ -53,3 +53,29 @@ function save(value,reset){
 export function linkOriginPersistent(){return persistent}
 export function setLinkOrigin(value){return save(validateOrigin(value),false)}
 export function resetLinkOrigin(){return save(defaultOrigin(),true)}
+
+// A pasted URL must use the exact public route. Do not normalize paths or
+// turn a pasted host into a durable preference.
+export function parseLink(text){
+  const invalid=()=>{throw new Error('Lien GUUU incomplet ou invalide.')}
+  if(typeof text!=='string'||text.length>530) invalid()
+  const match=/^(https:\/\/[a-z0-9.-]+)\/s\/(#(link|access|pair)=([A-Za-z0-9._-]+))$/.exec(text)
+  if(!match) invalid()
+  const [,origin,fragment,kind,data]=match
+  validateOrigin(origin)
+  const fields=data.split('.'), count=kind==='link'?4:3
+  const hex=x=>typeof x==='string' && /^[a-f0-9]{64}$/.test(x)
+  if(!hex(fields[0]) || !hex(fields[2]) || (kind==='link' && !['0','1'].includes(fields[3]))) invalid()
+  if(fields.length===count){
+    if(origin!==fallback || !hex(fields[1])) invalid()
+  }else if(fields.length!==count+1 || !/^[a-f0-9]{32}$/.test(fields[count]) ||
+    !/^[A-Za-z0-9_-]{81}[AQgw]$/.test(fields[1])) invalid()
+  return {fragment,origin}
+}
+
+export function incomingOrigin(incoming){
+  if(incoming===undefined) return defaultOrigin()
+  const origin=validateOrigin(incoming.origin)
+  requireOrigin(origin===incoming.origin && (origin===fallback || incoming.confirmed===true))
+  return origin
+}
