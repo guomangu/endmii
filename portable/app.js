@@ -1145,18 +1145,20 @@ function updateJob(job) {
     job.row=text('article','','transfer')
     job.hint=job.label.startsWith('Import') ?
       (current.access==='owner'?'Pour reprendre, sélectionnez le même lot dans le même ordre et le même dossier.':'Dépôt invité sans reprise après rechargement. Vérifiez les fichiers déjà déposés.') :
-      'Pour reprendre, sélectionnez le même lot dans le même ordre et le même dossier local avant de verrouiller ce compte.'
+      'Pour reprendre, sélectionnez le même lot dans le même ordre et le même dossier local. Conservez les fichiers .guuu-*.resume.'
     job.stateText=text('span','','state')
     job.stateText.setAttribute('role','status')
     job.bar=document.createElement('progress')
     job.bar.setAttribute('aria-label',job.label)
     job.detail=text('small','')
+    job.warningText=text('small','')
+    job.warningText.setAttribute('role','status')
     job.pause=button('Pause',job.toggle,'pause')
     job.cancelButton=button('Annuler',job.cancel,'cancel')
     job.close=button('Retirer',job.dismiss,'dismiss')
     const actions=text('div','','actions')
     actions.append(job.pause,job.cancelButton,job.close)
-    job.row.append(text('strong',job.label),job.stateText,job.bar,job.detail,actions)
+    job.row.append(text('strong',job.label),job.stateText,job.bar,job.detail,actions,job.warningText)
   }
   if(job.row.dataset.state!==job.state) {
     job.row.dataset.state=job.state
@@ -1177,7 +1179,10 @@ function updateJob(job) {
     reason.message : 'Vérifiez les droits, la connexion et les limites de taille, puis sélectionnez à nouveau les fichiers.'
   const bytes=job.total?size(job.done)+' / '+size(job.total):''
   const hint=['cancelled','failed'].includes(job.state)?job.hint:''
-  job.detail.textContent=[bytes,job.state==='failed'?failure:job.execute?job.report:'',job.warning,hint].filter(Boolean).join(' · ')
+  const warning=job.execute ? job.warning || '' : ''
+  if(job.warningText.textContent!==warning) job.warningText.textContent=warning
+  job.warningText.hidden=!warning
+  job.detail.textContent=[bytes,job.state==='failed'?failure:job.execute?job.report:'',hint].filter(Boolean).join(' · ')
 }
 function showQueue(session,expand=false) {
   const jobs=queues.get(session)?.jobs || []
