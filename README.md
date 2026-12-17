@@ -35,7 +35,7 @@ Les liens de ce tableau pointent vers les fichiers de la RC7. Vous pouvez aussi 
 | Navigateur | [Accès immédiat](https://guuu.fr/portable/) · [Archive Web](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc7/guuu-web-0.1.0.tar.gz) | Utilisez l’accès immédiat ou servez le dossier portable/ de l’archive sous HTTPS. Évitez l’ouverture directe en file://. |
 | Hébergement autonome | [Site statique et exemple de service](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc7/guuu-static-0.1.0.tar.gz) | Publiez uniquement les fichiers du client portable sur une origine HTTPS de confiance. Voir [l’exemple d’hébergement](gateway/README.md). |
 
-**Sur Linux**, choisissez **Mes coffres S3 · accès direct** pour suivre ce guide. Sur Android, Windows et le Web, ce client s’ouvre directement. Vous pouvez l’utiliser sans bureau Linux actif. Le site distribue les fichiers de l’interface. Les requêtes de stockage vont de votre appareil à votre fournisseur.
+**Sur Fedora et Debian**, choisissez **Se connecter à S3** dans le bureau pour ouvrir le même Drive dans le navigateur. Dans la RC7 publiée, le bouton s’appelle **Mes coffres S3 · accès direct**. Réservez **Déverrouiller** au coffre local historique. Sur Android, Windows et le Web, ce client s’ouvre directement. Vous pouvez l’utiliser sans bureau Linux actif. Le site distribue les fichiers de l’interface. Les requêtes de stockage vont de votre appareil à votre fournisseur.
 
 **Mise à jour Android.** Le certificat de test change entre les builds. Si Android refuse la mise à jour, vérifiez d’abord que vous pouvez rouvrir le coffre depuis un autre appareil. Une désinstallation peut effacer les réglages locaux. Gardez vos accès, vos kits et vos clés de récupération hors du téléphone.
 
@@ -56,7 +56,9 @@ sudo apt install ./guuu_0.1.0-2_amd64.deb
 <a id="connexion"></a>
 ## Créer ou rouvrir mon coffre
 
-Préparez vos accès. Voici un exemple fictif pour distinguer les champs.
+Dans la version de développement, **Connexion S3** apparaît dès l’ouverture. Sur chaque appareil, utilisez les mêmes coordonnées et le même identifiant GUUU. Les clés S3 donnent accès au stockage. Votre mot de passe GUUU déchiffre le coffre sur cet appareil. Seuls les fichiers importés dans cet espace GUUU apparaissent dans **Mon Drive**.
+
+Préparez vos accès avec ces exemples fictifs.
 
 | Champ | Exemple ou provenance |
 |---|---|
@@ -66,7 +68,7 @@ Préparez vos accès. Voici un exemple fictif pour distinguer les champs.
 | Identifiant GUUU | Par exemple `alice`. Gardez exactement la même adresse et le même identifiant sur tous les appareils. |
 | Mot de passe privé | Choisi par le titulaire, unique et long, au moins 12 caractères. Ne le confiez pas au gestionnaire. |
 
-1. Ouvrez **Accès direct avec clés S3**. Pour un nouvel espace, sélectionnez **Créer un compte GUUU**. Pour un espace existant, laissez **Se connecter**.
+1. Utilisez **Connexion S3** (**Accès direct avec clés S3** dans la RC7). Pour un nouvel espace, sélectionnez **Créer un compte GUUU**. Pour un espace existant, laissez **Se connecter**.
 2. Renseignez les champs. Vérifiez le nom du bucket et la région avant de valider. Le premier compte connecté ne devient pas administrateur du bucket.
 3. À la création, notez la **clé de récupération** et conservez-la séparément de vos accès S3. Cochez la confirmation, puis **Ouvrir mon espace**.
 4. Importez un petit fichier, verrouillez le compte et reconnectez-vous. Vérifiez que vous pouvez le relire avant de transférer votre bibliothèque.
@@ -101,7 +103,7 @@ Configurez CORS pour autoriser l’origine exacte de l’application, GET et PUT
 <a id="activation"></a>
 ## Titulaire · activer mon espace personnel
 
-1. Dans **Ouvrir mon kit de compte**, choisissez le fichier `.guuuaccount` et saisissez sa phrase de transport.
+1. Dépliez **Utiliser un kit de compte**. Dans **Ouvrir mon kit de compte**, choisissez le fichier `.guuuaccount` et saisissez sa phrase de transport.
 2. Indiquez l’URL et l’identifiant que vous avez confirmés avec le gestionnaire. N’envoyez vos accès à aucune adresse inconnue.
 3. Cochez **Première activation** une seule fois. Choisissez votre propre mot de passe, différent de la phrase de transport, puis cliquez sur **Ouvrir mon Drive**.
 4. Notez votre clé de récupération hors de l’appareil. Le gestionnaire n’a besoin ni de cette clé ni de votre mot de passe.
@@ -112,17 +114,19 @@ Si le compte est déjà actif alors que vous ne l’avez jamais ouvert, interrom
 <a id="bibliotheque"></a>
 ## Utiliser la bibliothèque
 
+Sur téléphone, faites défiler les vues horizontalement et touchez **⋯** sur la ligne d’un fichier pour accéder à ses actions. Ouvrez **Gérer le compte** pour les préférences, le partage et les sauvegardes.
+
 **Avant chaque import, vérifiez le compte actif et le dossier ouvert.** La sélection déclenche immédiatement le chiffrement et l’envoi. Les fichiers d’origine restent sur votre appareil.
 
 | Je veux… | Action |
 |---|---|
-| Importer des fichiers et des dossiers | Déposez-les dans la fenêtre lorsque votre navigateur le permet. Sinon, ouvrez **Importer** puis **Des fichiers** ou **Un dossier**. Les possibilités de sélection multiple dépendent du système. |
+| Importer des fichiers et des dossiers | Déposez-les dans la fenêtre lorsque votre navigateur le permet. Sinon, ouvrez **Nouveau** puis **Importer des fichiers** ou **Importer un dossier**. Dans la RC7, ouvrez **Importer**. Les possibilités de sélection multiple dépendent du système. |
 | Retrouver mon classement | Parcourez les dossiers ou utilisez les vues images, musique, vidéos et documents. Les catégories et filtres ne déplacent pas les originaux. |
 | Retrouver un élément | Recherchez son nom, filtrez par étiquette, consultez vos favoris ou ouvrez une liste de lecture. Réinitialisez les étiquettes si une vue paraît vide. |
 | Lire une vidéo ou un morceau | Ouvrez le fichier dans son lecteur. Dans **Préférences**, choisissez les langues, par exemple `fr` ou `en`, puis **Enregistrer**. Les pistes proposées dépendent du média et du lecteur. |
 | Afficher les sous-titres | Placez par exemple `Film.webm` et `Film.fr.srt` ou `Film.fr.vtt` dans le même dossier. Sélectionnez la piste dans le lecteur. Utilisez `off` pour désactiver la sélection automatique. |
 | Afficher une photo ou un document | Ouvrez l’aperçu. Si le format n’est pas reconnu, téléchargez une copie et ouvrez-la avec une application compatible. Une copie exportée en clair reste lisible après verrouillage. |
-| Changer de compte | Cliquez sur **+ Compte**, connectez le second espace puis choisissez le compte actif. **Verrouiller** ferme le compte actif. **Tout verrouiller** ferme toutes les sessions. |
+| Changer de compte | Dans **Gérer le compte**, cliquez sur **+ Compte**, connectez le second espace puis choisissez le compte actif. **Verrouiller** ferme le compte actif. **Tout verrouiller** ferme toutes les sessions. |
 | Retrouver mes adresses | **Mes adresses S3** conserve les raccourcis sur cet appareil. Pour les synchroniser, ouvrez les deux comptes, revenez au premier et utilisez **Carnet synchronisé** puis **Mémoriser dans le compte actif**. Les clés et mots de passe restent à fournir. |
 
 Les fichiers volumineux sont sauvegardés par blocs. L’aperçu standard reste limité à 256 Mio et le texte à 2 Mio. La lecture progressive au-delà dépend de MediaSource et du format. Essayez un extrait avec vos appareils avant de transférer des vidéos volumineuses. Pour le diagnostic des codecs, les métadonnées et la diffusion réseau du bureau Linux, voir la section Linux plus bas.
@@ -237,11 +241,11 @@ Le stockage portable a son propre format. Un ancien préfixe S3 ne permet pas de
 
 Le coffre Linux historique conserve son trousseau, ses invitations et ses fonctions de lecture avancées. Les instructions ci-dessous concernent ce mode.
 
-**Avant d’importer**, déverrouillez le coffre et vérifiez la destination affichée dans **Mes fichiers**. Au premier lancement avec S3 configuré, la première destination est présélectionnée. Les imports suivants utilisent votre choix mémorisé. Vous pouvez la changer avant de cliquer sur **Importer**. **Valider la sélection déclenche l’envoi chiffré de chaque fichier, sous-dossiers compris, sans autre confirmation.** Sans configuration S3, l’import reste local. Les originaux sont conservés.
+**Avant d’importer**, déverrouillez le coffre et vérifiez la destination affichée dans **Mon Drive**. Au premier lancement avec S3 configuré, la première destination est présélectionnée. Les imports suivants utilisent votre choix mémorisé. Vous pouvez la changer avant de cliquer sur **Importer**. **Valider la sélection déclenche l’envoi chiffré de chaque fichier, sous-dossiers compris, sans autre confirmation.** Sans configuration S3, l’import reste local. Les originaux sont conservés.
 
 Le sélecteur GTK accepte des fichiers et des dossiers dans une même sélection. Double-cliquez sur un dossier pour le parcourir. Utilisez Ctrl ou Maj avec le clic pour sélectionner plusieurs éléments. Pour importer tout le contenu visible d’un dossier, faites Ctrl+L, saisissez son chemin, appuyez sur Entrée puis sur Ctrl+A et Entrée. Les entrées cachées rencontrées dans les sous-dossiers sont exclues et comptées dans les échecs. Consultez le bilan après l’import. Si un dossier dépasse les [limites de parcours](desktop/src/README.md#import-mixte), vérifiez les fichiers déjà importés avant de sélectionner les éléments manquants par lots plus petits.
 
-**Pour consulter un fichier**, ouvrez **Images**, **Musique**, **Vidéos** ou **Documents**, recherchez son nom puis sélectionnez-le. La mention **S3** ou **Local** indique la source. Une copie S3 nécessite une connexion, même depuis **Mes fichiers**. Les pages PDF se parcourent avec **Précédente** et **Suivante**. Les aperçus Office et OpenDocument affichent uniquement le texte extrait, sans mise en forme. Les catégories incluent aussi des fichiers sans aperçu intégré, notamment HEIC, TIFF, AVI, MOV et WMA. Consultez les [formats et limites](desktop/src/README.md#aperçus-et-lecture).
+**Pour consulter un fichier**, ouvrez **Images**, **Musique**, **Vidéos** ou **Documents**, recherchez son nom puis sélectionnez-le. La mention **S3** ou **Local** indique la source. Une copie S3 nécessite une connexion, même depuis **Mon Drive**. Les pages PDF se parcourent avec **Précédente** et **Suivante**. Les aperçus Office et OpenDocument affichent uniquement le texte extrait, sans mise en forme. Les catégories incluent aussi des fichiers sans aperçu intégré, notamment HEIC, TIFF, AVI, MOV et WMA. Consultez les [formats et limites](desktop/src/README.md#aperçus-et-lecture).
 
 **Pour choisir la langue**, ouvrez le lecteur du bureau ou du compagnon, puis choisissez **Audio** ou **Sous-titres**. Importez les fichiers SRT ou VTT dans le coffre pour les retrouver parmi les pistes externes. Le compagnon affiche uniquement les copies S3. Si une piste manque sur un ancien fichier, lancez l’analyse FFprobe depuis le bureau. Consultez les [formats et limites](desktop/README.md#pistes-du-lecteur).
 
@@ -290,7 +294,7 @@ Sur le moteur historique, le plafond de 50 Gio pour les médias est une limite l
 
 ### Exporter un fichier en clair
 
-Dans **Mes fichiers** ou **S3**, choisir **Exporter** sur la ligne du fichier. Vérifier la source et le nom dans **Exporter en clair**, puis confirmer avec **Choisir la destination**. Dans Zenity, saisir un nom de fichier neuf dans un dossier sûr hors du profil GUUU. Un fichier existant ne sera pas remplacé.
+Dans **Mon Drive** ou **S3**, choisir **Exporter** sur la ligne du fichier. Vérifier la source et le nom dans **Exporter en clair**, puis confirmer avec **Choisir la destination**. Dans Zenity, saisir un nom de fichier neuf dans un dossier sûr hors du profil GUUU. Un fichier existant ne sera pas remplacé.
 
 La copie en clair reste lisible par votre compte après verrouillage du coffre. Depuis S3, le client lit la copie distante sans repli local. Prévoir le coût du téléchargement. Voir les [limites de l’export](desktop/README.md#export-unitaire).
 

@@ -2,6 +2,8 @@
 
 Depuis la racine avec Node 22.23.4, lancer `node --test portable/tests/pure.mjs`. Le test vérifie les enveloppes de compte et de récupération, le refus des données altérées ou déplacées entre contextes, un vecteur SigV4 synthétique et la convergence du journal. Aucun fournisseur contacté.
 
+Avec le client servi sur `http://127.0.0.1:1420/portable/`, lancer `node portable/tests/s3-drive.mjs`. Deux contextes Chromium indépendants partagent un stockage simulé en mémoire. Le premier crée le coffre et importe un texte. Le second se reconnecte en largeur mobile et vérifie le téléchargement octet par octet. Le test bloque les sorties réseau et ne qualifie ni CORS ni IAM.
+
 Pour le kit de connexion, lancer `node --test portable/tests/account.mjs`. Des clés synthétiques éphémères servent à vérifier hors réseau la réouverture, l’absence des valeurs en clair, la confirmation de l’origine et le refus des champs inattendus, phrases incorrectes et données altérées. Le contrôle de la politique IAM porte sur le préfixe et la création conditionnelle, sans appel au fournisseur.
 
 Pour les invitations, lancer `node --test portable/tests/invitation.mjs`. Deux clés éphémères distinctes permettent de vérifier hors réseau les rôles lecteur, déposant et contributeur. Les tests contrôlent la séparation entre enveloppes de compte et de membre et le refus des données altérées ou des champs secrets supplémentaires.
