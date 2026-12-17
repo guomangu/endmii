@@ -1670,6 +1670,7 @@ version = "0.1.0"
 dependencies = [
  "age",
  "anyhow",
+ "dbus",
  "getrandom 0.3.4",
  "gtk",
  "guuu",
