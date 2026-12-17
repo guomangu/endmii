@@ -1,5 +1,6 @@
 # Vérification du client portable
 
+`node portable/tests/form.mjs` vérifie également les modules chargés avant connexion. Servir la racine sur 127.0.0.1:1420.
 Le test [WebKitGTK](../../tests/native/README.md#vidéo-du-drive-sous-webkitgtk) réutilise le MKV de `remux-browser.mjs --webkit-sample`.
 `node --test portable/tests/sort.mjs` contrôle les deux sens du tri et les lectures du même jour à la seconde près.
 Depuis la racine avec Node 22.23.4, lancer `node --test portable/tests/pure.mjs`. Le test vérifie les enveloppes de compte et de récupération, le refus des données altérées ou déplacées entre contextes, un vecteur SigV4 synthétique et la convergence du journal. Aucun fournisseur contacté.

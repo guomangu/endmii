@@ -19,6 +19,9 @@ try {
       return route.abort()
     })
     await page.goto(base)
+    const scripts=await page.evaluate(()=>performance.getEntriesByType('resource').filter(e=>e.startTime<performance.getEntriesByType('navigation')[0].loadEventStart).map(e=>new URL(e.name).pathname.split('/').pop()))
+    for(const name of ['viewer.js','remux.js','vault-backup.js','vault-codec.js','zip-export.js']) assert.ok(!scripts.includes(name),name)
+    for(const name of ['backup.js','archive.js','background.js','android-files.js']) assert.ok(scripts.includes(name),name)
     const field = id => page.locator('#' + id)
     for (const id of ['login', 'mode', 'url', 'region', 'username', 'password', 'accessKey', 'secretKey', 'connect']) {
       assert.ok(await field(id).isVisible(), id)
