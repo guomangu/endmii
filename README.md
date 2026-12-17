@@ -94,6 +94,14 @@ La recherche exige le droit de lister les préfixes. La saisie directe exige tou
 
 **Avant toute écriture**, vérifiez la destination et la date des dernières opérations. Sur un nouvel appareil, une ancienne copie valide peut sembler à jour. Conservez la source, évitez les écritures concurrentes et renouvelez les autorisations, invitations et liens rattachés à l’ancien fournisseur. Les anciens clients peuvent continuer à pointer sur la source.
 
+### Créer un coffre portable v2
+
+Dans la version en développement, cochez **Créer un coffre portable v2** uniquement si vos appareils disposent du lecteur compatible. Sans cette option, la création reste en v1. Un coffre existant garde son format. La version d’une archive de sauvegarde est indépendante de celle du coffre.
+
+Conservez le préfixe `guuu/v2/<identifiant>/` et mettez la clé de récupération à l’abri séparément avant de confirmer. L’identifiant est aléatoire. Le nom et le fournisseur ne permettent pas de le recalculer. Pour rouvrir le coffre, utilisez **Ouvrir un coffre existant** avec le préfixe ou la recherche.
+
+Si la création est interrompue, vérifiez d’abord ce préfixe. Si seule l’enveloppe `account.key` a été enregistrée, choisissez la réparation du descripteur manquant après authentification. Si le descripteur est présent mais invalide, conservez la copie intacte et contrôlez votre sauvegarde. Ne remplacez jamais l’enveloppe à l’aveugle.
+
 ### Coordonnées de connexion
 
 Préparez vos accès avec ces exemples fictifs.
