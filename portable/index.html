@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; form-action 'none'; object-src 'none'; worker-src 'self' blob:">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
+  <meta name="guuu-create-v2" content="enabled">
   <meta name="theme-color" content="#0b57d0">
   <title>GUUU · Drive</title>
   <link rel="stylesheet" href="./style.css">
@@ -88,7 +89,8 @@
         <button type="button" id="discover-vaults">Rechercher les coffres</button>
         <small id="vault-discovery" role="status"></small>
         <label hidden>Choisir un coffre<select id="vault-results" autocomplete="off"></select></label>
-        <label>Préfixe exact du coffre<input id="vault-reference" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="guuu-portable-v1/…/"></label>
+        <label>Préfixe exact du coffre<input id="vault-reference" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="guuu-portable-v1/…/ ou guuu/v2/…/"></label>
+        <label hidden id="repair-option"><input id="repair-descriptor" type="checkbox" autocomplete="off">Après authentification, recréer uniquement le descripteur v2 manquant, sans écraser d’objet.</label>
         <small>Si le fournisseur refuse la liste, saisissez directement le préfixe. Refermez cette section pour vous connecter par identifiant.</small>
       </details>
       <label><span id="username-label">Identifiant</span><input id="username" autocomplete="username" required autocapitalize="off" spellcheck="false"></label>
@@ -101,7 +103,13 @@
       </div>
       <label id="skip-index-label"><input type="checkbox" id="skip-index" autocomplete="off">Lecture intégrale du journal sans index pour cette connexion</label>
     </fieldset>
-    <p id="creation" hidden>Vous allez créer un compte dans ce bucket. Prévoyez un emplacement sûr pour noter votre clé de récupération.</p>
+    <section id="creation" hidden>
+      <p>Prévoyez un emplacement sûr pour noter votre clé de récupération et le préfixe du coffre.</p>
+      <div id="v2-option" hidden>
+        <label><input id="create-v2" type="checkbox" autocomplete="off">Créer un coffre portable v2</label>
+        <small>Option expérimentale. Le préfixe aléatoire reste valable après une copie. Conservez-le pour rouvrir le coffre. Les anciens clients ne lisent pas ce format. Sans cette option, GUUU crée un coffre v1.</small>
+      </div>
+    </section>
     <small id="draft-note">Cet onglet garde l’adresse, la région et l’identifiant jusqu’à la connexion ou à l’effacement.</small>
     <div class="actions">
       <button id="connect" class="primary" disabled>Se connecter</button>
@@ -512,8 +520,10 @@
 <dialog id="recovery" aria-labelledby="recovery-title">
   <h2 id="recovery-title">Conservez votre clé</h2>
   <p>Notez-la hors de cet appareil, en lieu sûr. Elle permet d’ouvrir votre compte. Ne la partagez jamais.</p>
+  <label>Préfixe du coffre<input id="recovery-reference" readonly autocomplete="off" spellcheck="false"></label>
+  <p id="before-create" hidden>Le coffre v2 sera créé après confirmation. En cas d’interruption, vérifiez ce préfixe avant de recommencer.</p>
   <label>Clé de récupération<input id="recovery-key" readonly autocomplete="off" spellcheck="false"></label>
-  <label class="check"><input id="ack" type="checkbox" autocomplete="off">J’ai sauvegardé ma clé de récupération.</label>
+  <label class="check"><input id="ack" type="checkbox" autocomplete="off">J’ai sauvegardé ma clé de récupération et le préfixe du coffre.</label>
   <button class="primary" id="continue" disabled>Ouvrir mon espace</button>
 </dialog>
 <dialog id="folder-dialog" aria-labelledby="folder-title">

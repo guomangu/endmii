@@ -8,7 +8,7 @@ import {S3Error,normalize as normalizeStorage,discoverVaults} from './s3.js'
 import {open,VaultError} from './engine.js'
 import {exportBackup,restoreBackup,verifyBackup,BackupError} from './backup.js'
 import {pickBackupStore} from './local-backup.js'
-import {loginConfig,maskPassword,resetLogin,setupLogin,referenceMode,clearDiscovery} from './login-form.js'
+import {loginConfig,maskPassword,resetLogin,setupLogin,referenceMode,clearDiscovery,clearRepair,creationV2Available} from './login-form.js'
 import {prefillProfile} from './profiles.js'
 import {notifyTransfer} from './background.js'
 import {openLink,revokeLink,LinkError,PERMANENT} from './links.js'
@@ -189,12 +189,15 @@ function wipe(keepDraft=false) {
   $('join-form').reset()
   clearBackupForms()
   if($('quick')) $('quick').reset()
-  $('recovery-key').value=''
+  $('recovery-key').value=$('recovery-reference').value=''
   $('ack').checked = false
   $('continue').disabled = true
 }
-function acknowledge(key) {
-  if(!key) throw new Error()
+function acknowledge(key,reference,beforeCreate=false) {
+  if(!key || !reference) throw new Error()
+  $('recovery-reference').value=reference
+  $('before-create').hidden=!beforeCreate
+  $('continue').textContent=beforeCreate?'Créer le coffre v2':'Ouvrir mon espace'
   $('recovery-key').value = key
   $('ack').checked = false
   $('continue').disabled = true
@@ -203,8 +206,9 @@ function acknowledge(key) {
   return new Promise(resolve=>{
     $('continue').onclick = ()=>{
       if(!$('ack').checked) return
+      $('recovery-key').value=$('recovery-reference').value=''
       $('recovery').close()
-      resolve()
+      resolve(true)
     }
     $('recovery').showModal()
   })
@@ -233,6 +237,15 @@ async function signIn(config,password,options,interactive) {
     $('cancel-login').hidden=false
   }
   if(interactive) $('login-progress').scrollIntoView({block:'start'})
+  let plannedReference
+  if(interactive && options.create && options.version===2){
+    options.onReference=prefix=>{plannedReference=prefix}
+    options.onRecovery=async(key,reference)=>{
+      if(ticket!==generation || plannedReference!==reference) throw new Error()
+      const accepted=await acknowledge(key,reference,true)
+      return accepted && ticket===generation
+    }
+  }
   const preview=interactive && !options.local && !edit && !options.create && !options.recover ? folderPreview(options.signal) : null
   let session
   try {
@@ -258,7 +271,7 @@ async function signIn(config,password,options,interactive) {
     pending = session
     const previous=accounts.get(session.connectionId)
     if(previous && previous.session.access!=='owner') throw new VaultError('Verrouillez d’abord l’accès invité à ce compte.')
-    if(options.create) { await acknowledge(session.recovery); session.recovery=null }
+    if(options.create && options.version!==2) { await acknowledge(session.recovery,session.reference); session.recovery=null }
     if(ticket!==generation) throw new Error()
     progress()
     if(interactive && !options.local && hook && !options.recover) {
@@ -329,7 +342,19 @@ async function signIn(config,password,options,interactive) {
     if(ticket===generation) progress()
     const message = options.signal?.aborted ? 'Connexion annulée. Vous pouvez corriger les champs et réessayer.' :
       (reason instanceof VaultError || reason instanceof S3Error) ? reason.message : 'Ouverture impossible. Vérifiez le mode, le bucket, la région et les identifiants.'
-    if(ticket===generation) error(message)
+    if(ticket===generation){
+      if(plannedReference){
+        $('mode').value='login'
+        $('mode').onchange()
+        $('vault-reference').value=plannedReference
+        $('vault-reference').dispatchEvent(new Event('input'))
+        error(message+' Création non confirmée. Vérifiez le préfixe proposé avant toute nouvelle création.')
+      }else if(reason?.code==='missing_descriptor' && config.reference && interactive && !options.local && creationV2Available()){
+        $('repair-option').hidden=false
+        $('repair-descriptor').checked=false
+        error('Descripteur v2 absent. Si la création a été interrompue, cochez la réparation et authentifiez-vous de nouveau.')
+      }else error(message)
+    }
     throw new Error(message)
   } finally {
     preview?.close()
@@ -345,6 +370,8 @@ async function signIn(config,password,options,interactive) {
   }
 }
 $('mode').onchange = ()=>{
+  $('create-v2').checked=false
+  clearRepair()
   referenceMode()
   const recover = $('mode').value==='recover'
   changing=legacy=recoveryTarget=undefined
@@ -371,7 +398,15 @@ $('login').onsubmit = event=>{
     $('error').scrollIntoView({block:'start'})
     return
   }
-  void signIn(config,$('password').value,{create:$('mode').value==='create',recover:$('mode').value==='recover'},true).catch(()=>{})
+  const create=$('mode').value==='create'
+  const version=create && $('create-v2').checked?2:1
+  const repairDescriptor=!!(config.reference && !$('repair-option').hidden && $('repair-descriptor').checked)
+  if((version===2 || repairDescriptor) && !creationV2Available()){
+    error('La création de coffres v2 est désactivée.')
+    return
+  }
+  clearRepair()
+  void signIn(config,$('password').value,{create,...(create?{version}:{}),repairDescriptor,recover:$('mode').value==='recover'},true).catch(()=>{})
 }
 const localSessions=new WeakMap()
 let catalog=[], changing, legacy, recoveryTarget, automaticAvailable=false, linkReceived=false
@@ -554,6 +589,7 @@ $('auto-enabled').onchange=async()=>{
   }finally{working(false)}
 }
 setupLogin()
+for(const field of ['recovery-reference','recovery-key']) $(field).onclick=()=>$(field).select()
 $('discover-vaults').onclick=async()=>{
   if(busy || !$('existing-vault').open || $('mode').value==='create') return
   const result=$('vault-discovery'), select=$('vault-results')
