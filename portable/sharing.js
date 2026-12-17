@@ -1,6 +1,6 @@
 import {memberPolicy} from './iam.js'
 import {decodeInvitation,encodeInvitation} from './invitation.js'
-import {accountId,openInvited} from './engine.js'
+import {resolvedId,openInvited} from './engine.js'
 import {normalize} from './s3.js'
 
 export class ShareError extends Error {}
@@ -58,7 +58,7 @@ export async function join(file,phrase,credentials) {
     for(const [descriptor,access] of [[space,'reader'],[inbox,'inbox']]) {
       if(!descriptor) continue
       const origin=normalize({...config,username:descriptor.username})
-      const id=await accountId(origin)
+      const id=await resolvedId({...origin,reference:descriptor.reference})
       check(!sessions.some(s=>s.id===id),'Espaces de l’invitation incompatibles.')
       sessions.push(await openInvited(config,phrase,descriptor,access))
     }

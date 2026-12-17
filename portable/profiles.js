@@ -1,3 +1,4 @@
+import {parseReference} from './vault-identity.js'
 import { normalize } from './s3.js'
 
 function check(condition) {
@@ -7,7 +8,7 @@ function check(condition) {
 export function profile(value) {
   check(value !== null && typeof value === 'object' &&
     [Object.prototype, null].includes(Object.getPrototypeOf(value)) &&
-    Reflect.ownKeys(value).length === 4)
+    Reflect.ownKeys(value).length === (Object.hasOwn(value,'reference') ? 5 : 4))
   function field(name, max) {
     const descriptor = Object.getOwnPropertyDescriptor(value, name)
     const raw = descriptor?.value
@@ -25,6 +26,11 @@ export function profile(value) {
     url: origin, region: field('region', 63).toLowerCase(), username: field('username', 256),
     accessKey: '-', secretKey: '-'
   })
+  if(Object.hasOwn(value,'reference')){
+    const descriptor=Object.getOwnPropertyDescriptor(value,'reference')
+    check(descriptor.enumerable && Object.hasOwn(descriptor,'value'))
+    return {label,url,region,username,reference:parseReference(descriptor.value).prefix}
+  }
   return {label,url,region,username}
 }
 
@@ -45,6 +51,12 @@ export function prefillProfile(value) {
   for (const id of ['url','quick-url']) set(id, clean.url)
   for (const id of ['username','quick-user']) set(id, clean.username)
   set('region', clean.region)
+  const ref=get('vault-reference')
+  if(ref){
+    ref.value=clean.reference || ''
+    if(clean.reference && get('existing-vault')) get('existing-vault').open=true
+    ref.dispatchEvent(new Event('input'))
+  }
   const quick = get('quick-pass')
   const target = quick && get('kit-access')?.open && !quick.disabled && !quick.closest('[hidden]') ? quick : get('accessKey')
   target?.focus()

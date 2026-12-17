@@ -1,4 +1,4 @@
-import {legacyId,identityV1} from './vault-identity.js'
+import {legacyId,identityV1,parseReference} from './vault-identity.js'
 import {inventory,unchanged,usable,readIndex,publishIndex} from './journal-index.js'
 import {matchesSearch} from './sort.js'
 import {sendPairing} from './pairing.js'
@@ -143,14 +143,28 @@ async function probe(store) {
 
 export const accountId = legacyId
 
-export async function open(config,password,{create=false,recover=false,kit=false,skipIndex=false,signal,onFolder,onDiagnostics,onProgress=()=>{}}={}) {
+export async function resolvedId(config) {
+  return config.reference===undefined ? accountId(config) : parseReference(config.reference).id
+}
+
+// The portable identity is shared by intact copies, but local authority is not.
+function connection(config,prefix,access) {
+  return sha256(encode(['GUUU-connection-v1',config.url,config.region,prefix,access,config.accessKey]))
+}
+
+export async function open(config,password,{reference=config?.reference,create=false,recover=false,kit=false,skipIndex=false,signal,onFolder,onDiagnostics,onProgress=()=>{}}={}) {
   check(globalThis.crypto?.subtle,'WebCrypto indisponible. Utilisez une origine HTTPS.')
   check(typeof password === 'string' && password.length <= 4096 && !(create && recover),'Mode de connexion invalide.')
   const metrics=typeof onDiagnostics==='function' ? {pages:0,gets:0,bytes:0,peak:0} : null
   const started=metrics && performance.now()
   const mark=phase=>{ if(metrics) metrics[phase]=Math.round(performance.now()-started) }
-  const normalized = normalize(config)
-  const id = await accountId(normalized), prefix = identityV1(id).prefix
+  check(config?.reference===undefined || config.reference===reference,'Références incompatibles.')
+  check(reference===undefined || !create,'Une référence désigne un coffre existant.')
+  const explicit=reference===undefined ? null : parseReference(reference)
+  const normalized=normalize(explicit && !config?.username ? {...config,username:'Coffre'} : config)
+  const {id,prefix}=explicit ?? identityV1(await accountId(normalized))
+  const moved=explicit && await accountId(normalized)!==id
+  const coordinates=moved ? {...normalized,reference:prefix} : normalized
   const controller = new AbortController()
   const store = new S3(normalized,prefix,controller.signal)
   const path = 'account.key'
@@ -196,7 +210,7 @@ export async function open(config,password,{create=false,recover=false,kit=false
           : 'Mot de passe incorrect ou enveloppe du compte altérée.') }
       controller.signal.throwIfAborted()
     }
-    const session = new Session(sessionToken, id, normalized, prefix, key, recovery, store, controller, envelope.slice(), 'owner', normalized)
+    const session = new Session(sessionToken, id, coordinates, prefix, key, recovery, store, controller, envelope.slice(), 'owner', coordinates, await connection(normalized,prefix,'owner'))
     onProgress('Inventaire du journal chiffré…')
     mark('keyReadyMs')
     await session.initializeJournal(onProgress,onFolder,metrics,skipIndex || create || recover || kit)
@@ -245,7 +259,8 @@ export async function openInvited(config,phrase,descriptor,access) {
   const wrapped=new Uint8Array(envelope)
   const normalized=normalize({...config,username})
   check(normalized.username===username,forbidden)
-  const id=await accountId(normalized), prefix='guuu-portable-v1/'+id+'/'
+  const {id,prefix}=descriptor.reference===undefined ? identityV1(await accountId(normalized)) : parseReference(descriptor.reference)
+  const coordinates=descriptor.reference===undefined ? normalized : {...normalized,reference:prefix}
   const controller=new AbortController()
   const store=invitedStore(new S3(normalized,prefix,controller.signal),access)
   try {
@@ -254,7 +269,7 @@ export async function openInvited(config,phrase,descriptor,access) {
       'Compte modifié ou invitation périmée.')
     const {unlockInvitationKeys}=await import('./crypto.js')
     const key=await unlockInvitationKeys(wrapped,phrase,prefix)
-    const session=new Session(sessionToken,id,normalized,prefix,key,undefined,store,controller,original,access)
+    const session=new Session(sessionToken,id,coordinates,prefix,key,undefined,store,controller,original,access,undefined,await connection(normalized,prefix,access))
     await session.initializeJournal()
     return session
   } catch (error) {
@@ -310,6 +325,9 @@ class Session {
   #owner() { this.#active(); check(this.#access==='owner',forbidden) }
   #deposit() { this.#active(); check(this.#access!=='reader',forbidden) }
   #coordinates; #id; #envelope; #hashes=new Map()
+  #connectionId
+  get connectionId() { return this.#connectionId }
+  get reference() { return this.#prefix }
   get id() { return this.#id }
   async localFingerprint(){ return sha256(this.#envelope) }
   get coordinates() { return this.#coordinates }
@@ -317,12 +335,13 @@ class Session {
   #parents=new Map()
   #treeRevision=0
   #key; #store; #controller; #prefix; #events = new Map(); #clock = 0; #queue = Promise.resolve()
-  constructor(token,id,{url,region,username},prefix,key,recovery,store,controller,envelope,access,config) {
+  constructor(token,id,{url,region,username,reference},prefix,key,recovery,store,controller,envelope,access,config,connectionId) {
+    this.#connectionId=connectionId
     this.#access=access
     this.#config=config
     this.#envelope=envelope
     check(token===sessionToken)
-    this.#coordinates=Object.freeze({url,region,username})
+    this.#coordinates=Object.freeze({url,region,username,...(reference ? {reference} : {})})
     this.#id=id; this.label=username; this.recovery=recovery
     this.#prefix=prefix; this.#key=key; this.#store=store; this.#controller=controller
   }
@@ -492,7 +511,7 @@ class Session {
           validate(event)
           if (event.op==='profile') {
             check(event.target!==this.id)
-            if (event.value!==null) check(await accountId(profile(event.value))===event.target)
+            if (event.value!==null) check(await resolvedId(profile(event.value))===event.target)
           }
           hashes.set(id,hash)
           next.set(id,event)
@@ -763,7 +782,8 @@ class Session {
         session.#owner()
         const envelope=await invitationEnvelope(session.#envelope,password,session.#prefix,phrase)
         session.#owner()
-        return {username:session.#coordinates.username,envelope,fingerprint}
+        const {username,reference}=session.#coordinates
+        return {username,envelope,fingerprint,...(reference ? {reference} : {})}
       }
       let inboxSession=null, inboxPassword=null
       try {
@@ -773,7 +793,7 @@ class Session {
         const payload={role,url,region,space:role==='depositor'?null:owner,inbox:null}
         if (role!=='reader') {
           inboxPassword=randomId()
-          inboxSession=await open({...this.#config,username:'inbox-'+randomId()},inboxPassword,{create:true})
+          inboxSession=await open({...this.#config,reference:undefined,username:'inbox-'+randomId()},inboxPassword,{create:true})
           this.#owner()
           payload.inbox=await wrap(inboxSession,inboxPassword)
           this.#owner()
@@ -792,7 +812,7 @@ class Session {
       otherSession.#owner()
       const target=otherSession.id
       const value=profile({...otherSession.#coordinates,label})
-      check(await accountId(value)===target,'Identité du compte incohérente.')
+      check(await resolvedId(value)===target,'Identité du compte incohérente.')
       this.#active()
       otherSession.#owner()
       check(!this.profiles.some(p=>p.id===target || p.label===value.label),
@@ -935,7 +955,7 @@ class Session {
     const raw=encode(value)
     try{
       check(raw.length<=65536)
-      const bytes=await seal(this.#key,raw,this.#prefix+'local-export-v1/'+id)
+      const bytes=await seal(this.#key,raw,this.#prefix+'local-export-v1/'+this.connectionId+'/'+id)
       this.#active()
       let text=''
       for(let i=0;i<bytes.length;i+=4096) text+=String.fromCharCode(...bytes.subarray(i,i+4096))
@@ -947,7 +967,7 @@ class Session {
     check(this.#access!=='inbox' && validId(id),forbidden)
     check(typeof text==='string' && text.length<=87420)
     const bytes=Uint8Array.from(atob(text),c=>c.charCodeAt(0))
-    const raw=await unseal(this.#key,bytes,this.#prefix+'local-export-v1/'+id)
+    const raw=await unseal(this.#key,bytes,this.#prefix+'local-export-v1/'+this.connectionId+'/'+id)
     try{this.#active();return decode(raw)}finally{raw.fill(0)}
   }
 
@@ -1021,7 +1041,7 @@ class Session {
       check(parts.length<=64)
       return parts
     })
-    const key='guuu.upload.v1.'+this.id+'.'+await sha256(encode([parent,
+    const key='guuu.upload.v1.'+this.connectionId+'.'+await sha256(encode([parent,
       paths.map((path,i)=>[path,batch[i].size])]))
     this.#active()
     const conflict='Ce lot est déjà en cours d’import.'
@@ -1284,7 +1304,7 @@ class Session {
     }
     for (const {id,...fields} of data.profiles) {
       const value=profile(fields)
-      check(await accountId(value)===id)
+      check(await resolvedId(value)===id)
       if (id!==this.id) await add({op:'profile',target:id,value})
     }
     projection(plan)
@@ -1491,7 +1511,7 @@ class Session {
   #linkStore(){
     this.#owner()
     check(!inboxName.test(this.#coordinates.username),forbidden)
-    return {key:'guuu:links:v1:'+this.id,context:this.#prefix+'local-share-history-v1'}
+    return {key:'guuu:links:v1:'+this.connectionId,context:this.#prefix+'local-share-history-v1/'+this.connectionId}
   }
   async loadLinks(){
     const {key,context}=this.#linkStore()
