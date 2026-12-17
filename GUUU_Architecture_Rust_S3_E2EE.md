@@ -4,6 +4,10 @@
 
 Statut — Proposition à prototyper. Les contrats et seuils ci-dessous sont des choix de conception. Aucun résultat de performance, audit de sécurité ou test fournisseur n’est présumé acquis.
 
+## GUUU Links · 17 décembre 2026
+
+Un lien HTTPS guuu.fr doit permettre de consulter une sélection isolée sans compte, recevoir une invitation ou connecter un appareil. Proposer le client installé quand la plateforme le permet et conserver un accès Web. Permettre le partage d’un dossier, de fichiers et de listes multimédias, la création d’espaces indépendants avec droits S3 dédiés, le dépôt et la gestion des liens. Garder les contenus chiffrés et les transferts directs entre S3 et les terminaux. Ne jamais utiliser un simple filtre comme frontière de sécurité ni distribuer les accès du propriétaire à un invité. Préciser les limites des droits, de la révocation et de l’expiration. Tester le frontal de guuu.fr avant de publier sur main et en préversion GitHub.
+
 ## Interface commune · 17 décembre 2026
 
 Sur Web, Fedora et Android, ouvrir le même Drive depuis les coordonnées S3 de l’utilisateur. Conserver le déchiffrement local, les kits, la récupération et les anciens coffres. Adopter les repères familiers de Google Drive avec une identité GUUU, une recherche visible, la navigation Mon Drive, Favoris et Récents, une commande Nouveau et des actions par fichier. Adapter la densité au tactile et au clavier. Vérifier qu’un fichier chiffré sur ordinateur se retrouve sur mobile après une nouvelle connexion.
