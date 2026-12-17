@@ -1,6 +1,10 @@
 # Hébergement GUUU et liens chiffrés
 
-`guuu.py` sert les fichiers du [client portable](../portable/README.md) et redirige `/` vers le document explicite `/portable/index.html`. Les routes `/portable` et `/s/` conservent leur destination `/portable/`. Les deux adresses servent le même client. Le fragment du lien reste côté navigateur. Le service ne détient aucun accès S3 et ne propose aucune API de compte. Le stockage facultatif de liens ne reçoit que des enveloppes déjà chiffrées et des paramètres de durée ou d’usage.
+`guuu.py` sert les fichiers du [client portable](../portable/README.md) et répond à `/` avec une page HTML de démarrage (HTTP 200). Elle ouvre le document `/portable/index.html` par navigation réelle sur la même origine afin de garder la portée du service worker, en préservant le fragment local. Un lien direct reste disponible sans JavaScript. Les routes `/portable` et `/s/` conservent leur destination `/portable/`. Le fragment du lien reste côté navigateur. Le service ne détient aucun accès S3 et ne propose aucune API de compte. Le stockage facultatif de liens ne reçoit que des enveloppes déjà chiffrées et des paramètres de durée ou d’usage.
+
+## Diagnostic
+
+Si le profil habituel échoue alors que la navigation privée fonctionne, ouvrir `/portable/diagnostic.html`. Cette page vérifie les deux chemins par HEAD et indique si un service worker couvre la racine. Le bouton facultatif envoie une demande de suppression du seul cache HTTP du site après contrôle de l’origine. Il ne supprime ni les cookies ni le stockage local et ne désinscrit aucun service worker. Ne pas mettre en cache ces réponses sur le frontal.
 
 ## Déploiement
 

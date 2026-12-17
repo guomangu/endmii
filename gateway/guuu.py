@@ -382,6 +382,69 @@ class Links:
             return 200, result
 
 
+LANDING_HTML = """<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GUUU · Mon Drive</title>
+<script src="/portable/entry.js"></script>
+<link rel="stylesheet" href="/portable/style.css"></head>
+<body><main id="access"><div class="intro"><h1>GUUU</h1>
+<p><a href="/portable/index.html">Ouvrir mon Drive</a></p>
+<a href="/portable/diagnostic.html">Diagnostic de connexion</a></div></main></body></html>""".encode()
+
+# A real document navigation is needed for the /portable/ worker to control
+# media requests. Never forward a fragment to another origin.
+ENTRY_JS = b"""if (location.pathname === '/') {
+  location.replace('/portable/index.html' + location.hash)
+}"""
+
+DIAGNOSTIC_HTML = """<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GUUU · Diagnostic de connexion</title>
+<link rel="stylesheet" href="/portable/style.css">
+<script defer src="/portable/diagnostic.js"></script></head>
+<body><main id="access"><div class="intro"><h1>Diagnostic GUUU</h1>
+<p>Ce test ne demande aucun identifiant et ne contacte pas votre stockage S3.</p>
+<a href="/portable/index.html">Ouvrir directement mon Drive</a></div>
+<section class="card"><h2>Accès au site</h2>
+<p id="network" role="status">Vérification en cours…</p>
+<p id="worker"></p>
+<p>Si l’accueil reste inaccessible, demandez au navigateur de vider uniquement le cache HTTP de ce site. Vos comptes, vos cookies et votre historique GUUU sont conservés.</p>
+<button type="button" class="primary" id="clear">Vider le cache HTTP</button>
+<p id="result" role="status"></p><a href="/">Réessayer l’accueil</a></section></main></body></html>""".encode()
+
+DIAGNOSTIC_JS = """const el = id => document.getElementById(id)
+async function probe(url){
+  try{
+    const response = await fetch(url, {method:'HEAD', cache:'no-store', redirect:'manual',
+      signal:AbortSignal.timeout(12000)})
+    return response.type==='opaqueredirect' ? 'redirection' : 'HTTP '+response.status
+  }catch{return 'échec réseau'}
+}
+Promise.all([probe('/'),probe('/portable/index.html')]).then(([home,drive])=>{
+  el('network').textContent='Accueil · '+home+' — Drive · '+drive
+})
+if(navigator.serviceWorker){
+  navigator.serviceWorker.getRegistration('/').then(registration=>{
+    el('worker').textContent=registration ?
+      'Un service web est enregistré à la racine. Le service GUUU actuel utilise uniquement /portable/.' :
+      'Aucun service web enregistré à la racine.'
+  }).catch(()=>{el('worker').textContent='État des services web indisponible.'})
+}
+el('clear').onclick=async()=>{
+  el('clear').disabled=true
+  try{
+    const response=await fetch('/portable/diagnostic/cache',{method:'POST',
+      body:'{}',headers:{'X-GUUU-Action':'clear-cache','Content-Type':'application/json'},cache:'no-store',redirect:'error',
+      signal:AbortSignal.timeout(12000)})
+    if(!response.ok) throw Error()
+    el('result').textContent='Demande envoyée au navigateur. Fermez les anciens onglets GUUU puis réessayez l’accueil.'
+  }catch{el('result').textContent='Demande impossible. Utilisez le lien direct.'}
+  finally{el('clear').disabled=false}
+}""".encode()
+
+
 class Handler(socketserver.StreamRequestHandler):
     timeout = 10
     started = False
@@ -479,6 +542,12 @@ class Handler(socketserver.StreamRequestHandler):
             return self.reply(403)
         if "service-worker" in headers and path != MEDIA_SW:
             return self.reply(403)
+        if path == "/portable/diagnostic/cache" and method == "POST":
+            if (headers.get("origin") != "https://" + self.server.public_host
+                    or headers.get("x-guuu-action") != "clear-cache"
+                    or headers.get("content-length") != "2" or self.rfile.read(2) != b"{}"):
+                return self.reply(403)
+            return self.reply(200, mime="text/plain", extra='Clear-Site-Data: "cache"\r\n')
         if method not in ("GET", "HEAD"):
             if (path in (LINK, READ, UPDATE, REVOKE) or path in PAIR_ROUTES) and self.server.links is not None:
                 return self.links_request(method, path, headers, deadline)
@@ -496,10 +565,21 @@ class Handler(socketserver.StreamRequestHandler):
             if method == "GET":
                 self.wfile.write(body)
             return
-        if path in ("/", "/portable", "/s/"):
-            landing = "/portable/index.html" if path == "/" else "/portable/"
-            return self.reply(302, mime="text/html; charset=utf-8", extra=f"Location: {landing}\r\n")
-        if path.startswith("/portable/") and method in ("GET", "HEAD"):
+        if path in ("/portable", "/s/"):
+            return self.reply(302, mime="text/html; charset=utf-8", extra="Location: /portable/\r\n")
+        helper = {
+            "/": (LANDING_HTML, "text/html"),
+            "/portable/entry.js": (ENTRY_JS, "text/javascript"),
+            "/portable/diagnostic.html": (DIAGNOSTIC_HTML, "text/html"),
+            "/portable/diagnostic.js": (DIAGNOSTIC_JS, "text/javascript"),
+        }.get(path)
+        if helper:
+            data, mime = helper
+            self.reply(200, len(data), mime+"; charset=utf-8", policy=POLICY if path == "/" else PORTABLE_POLICY)
+            if method == "GET":
+                self.wfile.write(data)
+            return
+        if path.startswith("/portable/"):
             name = path[10:] or "index.html"
             if not re.fullmatch(r"[a-zA-Z0-9_-]+[.](js|css)|index[.]html|manifest[.]webmanifest|guuu-(192|512)[.]png", name):
                 return self.reply(404)

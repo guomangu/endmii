@@ -111,13 +111,38 @@ class Static(GatewayCase):
             self.assertEqual(icon["sizes"], "x".join(str(int.from_bytes(data[i:i+4],"big")) for i in (16,20)))
         self.assertIn(b"404 Not Found", get("guuu-999.png")[0])
 
+    def test_landing(self):
+        def request(path, method="GET", extra=""):
+            h = Handler.__new__(Handler)
+            h.server = SimpleNamespace(public_host="guuu.fr")
+            h.rfile = BytesIO(f"{method} {path} HTTP/1.1\r\nHost: guuu.fr\r\nX-Forwarded-Proto: https\r\n{extra}\r\n".encode() + (b"{}" if method=="POST" else b""))
+            h.wfile = BytesIO()
+            h.request_once()
+            return h.wfile.getvalue()
+        root = request("/")
+        self.assertNotIn(b"Location:", root)
+        self.assertNotIn(b"Clear-Site-Data", root)
+        self.assertIn(b'href="/portable/index.html"', root)
+        self.assertIn(b'href="/portable/style.css"', root)
+        self.assertEqual(root.count(b"/portable/entry.js"), 1)
+        self.assertIn(b"location.replace('/portable/index.html' + location.hash)", request("/portable/entry.js"))
+        self.assertNotIn(b"entry.js", request("/portable/index.html"))
+        self.assertIn(b"diagnostic.js", request("/portable/diagnostic.html"))
+        self.assertNotIn(b"Clear-Site-Data", request("/portable/diagnostic.js"))
+        url = "/portable/diagnostic/cache"
+        hdr = "X-GUUU-Action: clear-cache\r\nContent-Length: 2\r\n"
+        self.assertNotIn(b"Clear-Site-Data", request(url))
+        self.assertIn(b"403 Forbidden", request(url, "POST", hdr))
+        self.assertIn(b"403 Forbidden", request(url, "POST", hdr+"Origin: https://example.org\r\n"))
+        self.assertIn(b'Clear-Site-Data: "cache"\r\n', request(url, "POST", hdr+"Origin: https://guuu.fr\r\n"))
+
     def test_routes(self):
         with Server(('127.0.0.1',0),Handler) as server:
             task=threading.Thread(target=server.serve_forever,daemon=True)
             task.start()
             try:
                 for method,path,status in [
-                    ('GET','/',302),('HEAD','/',302),('GET','/portable/index.html',200),
+                    ('GET','/',200),('HEAD','/',200),('GET','/portable/index.html',200),
                     ('GET','/portable',302),('GET','/s/',302),('GET','/portable/',200),('HEAD','/portable/app.js',200),
                     ('GET','/portable/../guuu.py',404),('GET','/api/ping',404),
                     ('POST','/portable/profile',405),('POST','/api/end',405)]:
@@ -127,7 +152,7 @@ class Static(GatewayCase):
                         r=c.getresponse()
                         self.assertEqual(r.status,status)
                         if status==302:
-                            self.assertEqual(r.getheader('Location'),'/portable/index.html' if path=='/' else '/portable/')
+                            self.assertEqual(r.getheader('Location'),'/portable/')
                             self.assertEqual(r.getheader('Cache-Control'),'no-store')
                             self.assertIn('text/html',r.getheader('Content-Type'))
                         r.read()
