@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-17T13:32:03+01:00_
+_Dernière mise à jour : 2026-12-17T13:39:40+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -10,9 +10,7 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - APK signée et vérifiée remise à l’utilisateur pour essai manuel. Reprendre au retour du test sur téléphone.
 - [-] **23 · Qualification Windows native** (`BLOCKED` — 2026-12-16T21:47:34+01:00)
   - Après retour du téléphone Android, reprendre avec Windows x64 et Edge. Poste actuel Linux uniquement.
-- [ ] **55 · Connexion Android et reprise des formulaires** (`IN_PROGRESS` — 2026-12-17T13:32:03+01:00)
-  - Rendre visible le chargement du journal, améliorer les reprises de saisie et le diagnostic Android.
-- [ ] **56 · Sélection, file mixte et plein écran** (`PENDING` — 2026-12-17T13:25:18+01:00)
-  - Lecture et téléchargement récursifs, file tous formats filtrable, commandes communes.
+- [ ] **56 · Sélection, file mixte et plein écran** (`IN_PROGRESS` — 2026-12-17T13:39:40+01:00)
+  - File filtrable et commandes communes, lecture et export de la sélection récursive.
 - [ ] **57 · Drive intégré au bureau Linux** (`PENDING` — 2026-12-17T13:25:18+01:00)
   - Fenêtre Linux indépendante du navigateur externe avec isolation des privilèges.
