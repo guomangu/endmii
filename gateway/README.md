@@ -6,13 +6,31 @@
 
 Installer `guuu.py` et le dossier `portable/` à côté, avec Python 3 et SQLite. Sans `GUUU_LINKS_DIR`, le serveur reste statique. L’unité utilisateur `guuu-gateway.service` active les liens dans `~/.local/state/guuu-links`. Le dossier appartient à l’utilisateur du service, en mode 0700, et la base `links.sqlite3` en mode 0600. Aucun lien symbolique. Les anciennes bases restent séparées.
 
-Le frontal HTTPS transmet le trafic sur le port 8888 depuis la boucle locale ou le couple réseau `GUUU_PROXY_PAIR`. Conserver Host guuu.fr, X-Forwarded-Proto https, Origin, Content-Type et Content-Length. Accepter POST et OPTIONS avec des corps jusqu’à 4 195 328 octets, sans compression ni transfert segmenté vers le processus Python. Ne pas enregistrer les corps ou identifiants. Vérifier les règles du frontal avant activation.
+Le frontal HTTPS transmet le trafic sur le port 8888 depuis la boucle locale ou le couple réseau `GUUU_PROXY_PAIR`. Transmettre le nom public exact dans Host, sans port, avec X-Forwarded-Proto https, Origin, Content-Type et Content-Length. Accepter POST et OPTIONS avec des corps jusqu’à 4 195 328 octets, sans compression ni transfert segmenté vers le processus Python. Ne pas enregistrer les corps ou identifiants. Vérifier les règles du frontal avant activation.
 
 Préserver les CSP, le type JavaScript et le chemin de `/portable/media-sw.js`. Ce service worker ne se connecte pas au réseau. Le serveur ne résout jamais les URL temporaires `/portable/__media/`.
 
+## Domaine personnalisé
+
+À défaut de configuration, le service accepte le nom public `guuu.fr`. Pour héberger vos liens sur votre domaine, créez son enregistrement DNS, configurez le certificat TLS et dirigez les routes du client et de l’API vers la même instance. Dans une surcharge de l’unité utilisateur, adaptez cet exemple à votre domaine.
+
+```ini
+[Service]
+Environment=GUUU_PUBLIC_ORIGIN=https://links.example.org
+Environment=GUUU_ALLOWED_ORIGINS=https://client.example.org,https://guuu.fr
+```
+
+La première variable fixe le seul hôte accepté par le frontal applicatif. La seconde permet aux sites indiqués de créer ou consulter des liens sur ce serveur depuis leur navigateur. Elle n’ajoute aucun hôte HTTP. Omettez-la pour un hébergement autonome sans accès implicite depuis guuu.fr. Seuls le site configuré et les clients locaux intégrés restent alors autorisés.
+
+Chaque origine doit être une adresse HTTPS avec un nom DNS public ASCII. Le serveur convertit les majuscules et retire une éventuelle barre finale. Il refuse les jokers, IP, ports explicites, identifiants, chemins, paramètres, fragments, suffixes locaux ou réservés et le domaine virtuel Android. Une mauvaise configuration interrompt le démarrage. La vérification est syntaxique, sans résolution DNS.
+
+Après modification, recharger la configuration systemd utilisateur et redémarrer l’instance concernée. Vérifier avec des liens fictifs que `/s/` redirige vers `/portable/` sur le même hôte et que les requêtes OPTIONS et POST fonctionnent depuis chaque origine autorisée. Configurer ensuite **Adresse publique des liens** dans les clients qui doivent créer des liens sur ce service.
+
+En migration, conserver l’ancien domaine, son certificat et sa base jusqu’à expiration ou révocation des liens émis. Servir le nouveau domaine avec une autre instance, un port local distinct et son propre `GUUU_LINKS_DIR`. Ne pas rediriger les liens d’un domaine vers l’autre. Le navigateur pourrait transmettre le fragment à la nouvelle page. Un ancien lien ne change pas d’origine lorsque le paramètre du client est modifié.
+
 ## Contrat des liens
 
-Les routes acceptent du JSON par POST uniquement. Les origines admises sont `https://guuu.fr`, `https://appassets.androidplatform.net` et `http://127.0.0.1:port`. CORS limite les navigateurs mais ne constitue pas une authentification des clients.
+Les routes acceptent du JSON par POST uniquement. Les origines admises sont le site public configuré, les origines supplémentaires explicites, `https://appassets.androidplatform.net` et `http://127.0.0.1:port`. CORS limite les navigateurs mais ne constitue pas une authentification des clients.
 
 - `/portable/links` reçoit box (base64url canonique sans remplissage, au plus 4 194 304 caractères), ttl (1 à 604 800 secondes) et once (booléen). La réponse contient id, readKey et token, indépendants et aléatoires sur 256 bits. Seules les empreintes des secrets de lecture et révocation sont conservées.
 - `/portable/links/read` exige id et readKey. Pour une lecture unique, la première demande renvoie 409. Après confirmation explicite avec `confirm: true`, la consommation est validée en transaction avant l’envoi de box. Une perte de connexion après validation peut donc consommer le lien.

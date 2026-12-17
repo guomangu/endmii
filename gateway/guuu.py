@@ -58,8 +58,28 @@ MAX_ROWS = 10_000
 KEY = re.compile(r"[0-9a-f]{64}")
 
 
-def allowed_origin(origin):
-    if origin in ("https://guuu.fr", "https://appassets.androidplatform.net"):
+DEFAULT_ORIGIN = "https://guuu.fr"
+ANDROID_HOST = "appassets.androidplatform.net"
+RESERVED = frozenset("localhost local internal home lan corp private intranet localdomain "
+                     "arpa onion alt test invalid example".split())
+DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+
+
+def public_origin(value):
+    # Configuration only. Never infer the public endpoint from request headers.
+    if not value.isascii() or not value.lower().startswith("https://"):
+        raise ValueError("Invalid public HTTPS origin")
+    host = value.lower()[8:].removesuffix("/")
+    labels = host.split(".")
+    if (len(host) > 253 or len(labels) < 2 or not all(DNS_LABEL.fullmatch(s) for s in labels)
+            or not re.fullmatch("[a-z]{2,63}", labels[-1]) or labels[-1] in RESERVED
+            or host == ANDROID_HOST or host.endswith("." + ANDROID_HOST)):
+        raise ValueError("Invalid public hostname")
+    return "https://" + host
+
+
+def allowed_origin(origin, origins):
+    if origin in origins or origin == "https://" + ANDROID_HOST:
         return True
     match = re.fullmatch(r"http://127[.]0[.]0[.]1:([1-9][0-9]{0,4})", origin)
     return bool(match and int(match[1]) <= 65535)
@@ -334,7 +354,7 @@ class Handler(socketserver.StreamRequestHandler):
 
     def links_request(self, method, path, headers, deadline):
         origin = headers.get("origin", "")
-        if not allowed_origin(origin):
+        if not allowed_origin(origin, self.server.origins):
             return self.reply(403)
         cors = f"Access-Control-Allow-Origin: {origin}\r\nVary: Origin\r\n"
         links = self.server.links
@@ -403,7 +423,7 @@ class Handler(socketserver.StreamRequestHandler):
             }:
                 return self.reply(400)
             headers[key] = match[2].decode("ascii").strip()
-        if headers.get("host") != "guuu.fr" or headers.get("x-forwarded-proto") != "https":
+        if headers.get("host") != self.server.public_host or headers.get("x-forwarded-proto") != "https":
             return self.reply(403)
         if "service-worker" in headers and path != MEDIA_SW:
             return self.reply(403)
@@ -436,6 +456,15 @@ class Server(socketserver.ThreadingTCPServer):
 
     proxy_pair = None
     links = None
+
+    def __init__(self, *args, **kwargs):
+        public = public_origin(os.getenv("GUUU_PUBLIC_ORIGIN", DEFAULT_ORIGIN))
+        self.public_host = public[8:]
+        extra = os.getenv("GUUU_ALLOWED_ORIGINS", "")
+        self.origins = frozenset([public] + [
+            public_origin(value.strip()) for value in extra.split(",") if extra
+        ])
+        super().__init__(*args, **kwargs)
 
     def service_actions(self):
         if self.links is not None:
