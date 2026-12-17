@@ -7,8 +7,8 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 [[ $# == 1 && -d $1 ]] || die 'Usage : bash packaging/verify.sh OUT'
 out=$(realpath -e -- "$1")
 cd "$(dirname "$0")/.."
-rpm=guuu-0.1.0-4.fc44.x86_64.rpm
-deb=guuu_0.1.0-4_amd64.deb
+rpm=guuu-0.1.0-5.fc44.x86_64.rpm
+deb=guuu_0.1.0-5_amd64.deb
 linux=guuu-0.1.0-linux-x86_64.tar.gz
 web=guuu-web-0.1.0.tar.gz
 packages=("$rpm" "$deb" "$linux" "$web")
@@ -50,6 +50,17 @@ for format in rpm deb linux; do
     root=$work/$format
     prefix=''
     if [[ $format == linux ]]; then prefix=guuu-0.1.0/; fi
+    launcher="$root/${prefix}usr/share/applications/guuu.desktop"
+    desktop-file-validate "$launcher"
+    if [[ $format == linux ]]; then
+        sources[3]=packaging/guuu-portable.desktop
+        sources[4]=packaging/USAGE-portable.md
+        [[ $(grep '^Exec=' "$launcher") == 'Exec=guuu-desktop %u' ]]
+    else
+        grep -Fxq 'Actions=Desktop;' "$launcher"
+        grep -Fxq '[Desktop Action Desktop]' "$launcher"
+        [[ $(grep '^Exec=' "$launcher") == $'Exec=/usr/bin/guuu-desktop --drive %u\nExec=/usr/bin/guuu-desktop' ]]
+    fi
     check_inventory "$root" "${files[@]/#/$prefix}"
     for i in "${!files[@]}"; do
         item=$root/$prefix${files[i]}

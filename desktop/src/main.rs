@@ -12,6 +12,7 @@ mod web;
 mod web_session;
 use web_session::{web_close, web_command, web_expired, web_media, web_open};
 mod export;
+mod launch;
 mod metadata;
 mod mpris;
 mod pdf;
@@ -585,16 +586,16 @@ async fn open_portable(app: tauri::AppHandle) -> Reply<()> {
 }
 
 fn main() {
-    let mut args = std::env::args_os().skip(1).peekable();
-    if args.peek().is_some_and(|arg| arg == "guuu://open") {
-        if args.nth(1).is_some() || portable_window::standalone().is_err() {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if launch::drive(&args) {
+        if portable_window::standalone().is_err() {
             eprintln!("Ouverture de GUUU impossible.");
             std::process::exit(1);
         }
         return;
     }
-    if args.peek().is_some() {
-        if let Err(message) = cli::dispatch(args) {
+    if !args.is_empty() {
+        if let Err(message) = cli::dispatch(args.into_iter()) {
             eprintln!("{message}");
             std::process::exit(1);
         }
