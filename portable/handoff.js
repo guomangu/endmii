@@ -1,0 +1,249 @@
+import {normalize} from './s3.js'
+import {createAccessLink,openAccessLink,revokeLink,LinkError} from './links.js'
+import {receivePairing} from './pairing.js'
+import {drawQR} from './qr.js'
+
+const el=id=>document.getElementById(id)
+const dialog=el('handoff-dialog')
+const status=message=>{el('handoff-status').textContent=message}
+const roles={reader:'Lecture',depositor:'Dépôt',contributor:'Lecture et dépôt',kit:'Kit personnel'}
+const coordinates=({url,region,username})=>url+' · '+region+' · '+username
+let active
+export function qr(id,url){
+  const canvas=el(id)
+  canvas.hidden=true
+  canvas.width=1
+  if(url){
+    try{drawQR(canvas,url);canvas.hidden=false}
+    catch{canvas.width=1} // Le lien reste copiable sans dessin.
+  }
+}
+function eraseURL(){
+  qr('handoff-qr')
+  el('handoff-result').hidden=true
+  el('handoff-url').value=''
+  el('handoff-feedback').textContent=el('handoff-expiry').textContent=''
+  el('handoff-revoke').onclick=null
+}
+export function stopHandoff(){
+  const task=active
+  active=null
+  clearTimeout(task?.timer)
+  task?.controller.abort()
+  task?.pair?.cancel().catch(()=>{})
+  dialog.close()
+  eraseURL()
+  for(const id of ['handoff-open','pair-approve']){
+    el(id).onclick=null
+    el(id).hidden=true
+  }
+  el('pair-code').textContent=el('pair-origin').textContent=''
+  el('pair-form').hidden=true
+  el('pair-form').onsubmit=null
+  el('pair-form').reset()
+  el('pair-login').disabled=false
+  status('')
+}
+el('handoff-close').onclick=stopHandoff
+dialog.oncancel=e=>{e.preventDefault();stopHandoff()}
+dialog.onclose=()=>{if(!dialog.open && active) stopHandoff()}
+function begin(title,message){
+  stopHandoff()
+  active={controller:new AbortController()}
+  el('handoff-title').textContent=title
+  status(message)
+  dialog.showModal()
+  return active
+}
+function failed(task,error){
+  if(active!==task) return
+  const title=el('handoff-title').textContent
+  begin(title,error instanceof LinkError?error.message:'Opération interrompue. Vérifiez le lien et la connexion.')
+}
+function deadline(task,expires){
+  task.timer=setTimeout(()=>failed(task,new LinkError('Lien expiré. Créez un nouveau lien.')),Math.max(0,expires-Date.now()))
+}
+el('handoff-copy').onclick=async()=>{
+  const url=el('handoff-url').value
+  try{
+    await navigator.clipboard.writeText(url)
+    if(el('handoff-url').value===url) el('handoff-feedback').textContent='Lien copié.'
+  }catch{
+    if(el('handoff-url').value!==url) return
+    el('handoff-url').select()
+    el('handoff-feedback').textContent='Copiez le lien sélectionné manuellement.'
+  }
+}
+function show(task,link){
+  deadline(task,link.expires)
+  el('handoff-result').hidden=false
+  el('handoff-url').value=link.url
+  el('handoff-expiry').textContent='Expiration le '+new Date(link.expires).toLocaleString('fr-FR')
+  qr('handoff-qr',link.url)
+  el('handoff-revoke').hidden=!link.token
+  if(link.token) el('handoff-revoke').onclick=async()=>{
+    try{
+      await revokeLink(link.id,link.token)
+      if(active===task) begin('Lien révoqué','Le fichier déjà retiré reste utilisable.')
+    }catch{
+      if(active===task) el('handoff-feedback').textContent='Révocation non confirmée. Réessayez.'
+    }
+  }
+}
+export function discardOffer(id){
+  el(id).hidden=true
+  el(id).onclick=null
+}
+export function offerAccess(id,blob,config,role){
+  const {url,region,username}=normalize({...config,accessKey:'-',secretKey:'-'})
+  const kind=role==='kit'?'kit':'invitation'
+  el(id).hidden=false
+  el(id).onclick=async()=>{
+    const task=begin('Lien à usage unique','Création du lien…')
+    try{
+      const link=await createAccessLink(blob,{kind,url,region,username,role,ttl:3600,signal:task.controller.signal})
+      if(task!==active){await revokeLink(link.id,link.token);return}
+      status('Envoyez la phrase séparément. Le lien permet un seul retrait. Vous pouvez le révoquer avant de fermer cette fenêtre.')
+      show(task,link)
+    }catch(error){failed(task,error)}
+  }
+}
+const received=new Map()
+export const receivedAccess=id=>received.get(id)
+function clearReceived(id){
+  received.delete(id)
+  el(id+'-received').hidden=true
+  el(id+'-source').textContent=''
+  el(id+'-save').onclick=null
+  el(id+'-verified').checked=false
+  el(id+'-file').parentElement.hidden=false
+  el(id+'-url').readOnly=false
+  if(id==='quick') el('quick-user').readOnly=false
+}
+for(const [id,panel] of [['quick','kit-access'],['join','join-controls']]){
+  el(id==='quick'?'quick':'join-form').addEventListener('reset',()=>clearReceived(id))
+  el(panel).addEventListener('toggle',()=>{
+    if(!el(panel).open && id==='join') el('join-form').reset()
+  })
+}
+el('kit-manager').addEventListener('toggle',()=>{
+  if(!el('kit-manager').open) discardOffer('kit-link')
+})
+function reset(){
+  stopHandoff()
+  discardOffer('kit-link')
+  discardOffer('invitation-link')
+  clearReceived('quick')
+  clearReceived('join')
+}
+window.addEventListener('pagehide',reset)
+document.addEventListener('portable-clear',reset)
+document.addEventListener('portable-active',reset)
+function fill(data){
+  const kit=data.kind==='kit', id=kit?'quick':'join'
+  const panel=el(kit?'kit-access':'join-controls')
+  received.set(id,data)
+  el(id+'-received').hidden=false
+  el(id+'-file').parentElement.hidden=true
+  el(id+'-source').textContent=roles[data.role]+' · '+coordinates(data)
+  el(id+'-url').value=data.url
+  el(id+'-url').readOnly=true
+  if(kit){
+    el('quick-user').value=data.username
+    el('quick-user').readOnly=true
+  }
+  el(id+'-save').onclick=()=>{
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(data.blob)
+    a.download=kit?'GUUU.guuuaccount':'GUUU.guuuinvite'
+    a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+  }
+  panel.open=true
+  panel.scrollIntoView({block:'start'})
+  el(id+'-verified').focus()
+}
+function compare(task,code,action){
+  eraseURL()
+  el('pair-code').textContent=code
+  el('pair-approve').hidden=false
+  el('pair-approve').onclick=async()=>{
+    el('pair-approve').hidden=true
+    el('pair-approve').onclick=null
+    status('En attente de l’autre appareil…')
+    try{await action()}catch(error){failed(task,error)}
+  }
+}
+export async function startPair(session){
+  const task=begin('Associer mon autre appareil','Préparation du lien…')
+  el('pair-origin').textContent=coordinates(session.coordinates)
+  try{
+    const pair=await session.startPairing(task.controller.signal)
+    if(task!==active){await pair.cancel();return}
+    task.pair=pair
+    status('Scannez ce code sur votre autre appareil dans les deux minutes. Ne partagez ce lien avec personne. Fermer annule l’association.')
+    show(task,pair)
+    const code=await pair.waitCode()
+    if(active!==task) return
+    status('Vérifiez que les codes sont identiques sur vos deux appareils. En acceptant, vous transmettez vos clés S3 à cet appareil, sans le mot de passe GUUU. Refusez en fermant si vous avez un doute.')
+    compare(task,code,async()=>{
+      await pair.deliver(true)
+      if(active!==task) return
+      task.pair=null
+      begin('Coordonnées envoyées','Saisissez votre mot de passe GUUU sur votre autre appareil.')
+    })
+  }catch(error){failed(task,error)}
+}
+function password(task,config,login){
+  clearTimeout(task.timer)
+  task.pair=null
+  el('pair-code').textContent=''
+  el('pair-form').hidden=false
+  status('Coordonnées reçues. Confirmez le compte et l’origine ci-dessous avant de vous connecter au stockage S3.')
+  el('pair-password').focus()
+  el('pair-form').onsubmit=async event=>{
+    event.preventDefault()
+    const pass=el('pair-password').value
+    el('pair-password').value=''
+    el('pair-login').disabled=true
+    status('Connexion au compte…')
+    try{await login(config,pass,{signal:task.controller.signal})}
+    catch{
+      if(active!==task) return
+      el('pair-login').disabled=false
+      status('Connexion impossible. Vérifiez le mot de passe et la connexion, puis réessayez.')
+      el('pair-password').focus()
+    }
+  }
+}
+export function receiveAccess(fragment,login){
+  const pairing=fragment.startsWith('#pair=')
+  const task=pairing?begin('Associer cet appareil','Continuez uniquement si vous avez demandé cette association depuis votre propre appareil. Vérifiez ensuite le compte, le stockage et le code sur les deux appareils.'):
+    begin('Recevoir un accès','Ce lien est à usage unique. Continuer retire le fichier chiffré. Préparez la phrase reçue séparément.')
+  el('handoff-open').hidden=false
+  el('handoff-open').onclick=async()=>{
+    el('handoff-open').hidden=true
+    el('handoff-open').onclick=null
+    const signal=task.controller.signal
+    status('Ouverture du lien…')
+    try{
+      if(!pairing){
+        const access=await openAccessLink(fragment,{signal,confirm:true})
+        if(active!==task) return
+        stopHandoff()
+        fill(access)
+        return
+      }
+      const pair=await receivePairing(fragment,signal)
+      if(active!==task){await pair.cancel();return}
+      task.pair=pair
+      deadline(task,pair.expires)
+      el('pair-origin').textContent=coordinates(pair)
+      status('Confirmez cette origine et ce compte. Acceptez les clés S3 uniquement si ce code correspond à celui affiché sur votre autre appareil.')
+      compare(task,pair.code,async()=>{
+        const config=await pair.accept(true)
+        if(active===task) password(task,config,login)
+      })
+    }catch(error){failed(task,error)}
+  }
+}

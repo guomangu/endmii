@@ -1,3 +1,4 @@
+import {offerAccess,discardOffer,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
 import {issue,join,approve,ShareError} from './sharing.js'
 import {S3Error} from './s3.js'
 import {open,VaultError} from './engine.js'
@@ -13,7 +14,7 @@ import {exportZip} from './zip-export.js'
 import {preview, download, closeViewer} from './viewer.js'
 
 function takeLink(){
-  if(!location.hash.startsWith('#link=')) return ''
+  if(!/^#(link|access|pair)=/.test(location.hash)) return ''
   const fragment=location.hash
   history.replaceState(null,'',location.pathname+location.search)
   return fragment
@@ -262,6 +263,8 @@ function renderProfiles(){
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
 function clearDrive(){
+  stopHandoff()
+  $('pair-start').hidden=true
   closeLink()
   clearGuest()
   $('manage-links').hidden=$('share-playlist').hidden=true
@@ -1098,6 +1101,7 @@ $('share-controls').ontoggle=()=>{
   }
 }
 function resetSharing(){
+  discardOffer('invitation-link')
   maskInboxPassword(true)
   $('share-form').reset()
   $('share-result').textContent=''
@@ -1126,6 +1130,7 @@ $('share-form').onsubmit=event=>{
     try {
       const {invitation,policy,inboxSession,inboxPassword}=await issue(session,role,bucket,password,phrase)
       if(ticket!==generation || current!==session){inboxSession?.lock();return}
+      offerAccess('invitation-link',invitation,role==='depositor'?inboxSession.coordinates:session.coordinates,role)
       if(inboxSession){
         $('share-inbox').value=inboxSession.label
         $('share-inbox-password').value=inboxPassword
@@ -1149,7 +1154,12 @@ function sharingFailure(reason){
 $('join-form').onsubmit=async event=>{
   event.preventDefault()
   if(busy || $('access').hidden) return
-  const file=$('join-file').files[0]
+  const expected=receivedAccess('join')
+  if(expected && !$('join-verified').checked){
+    $('join-result').textContent='Confirmez cette origine et ce compte.'
+    return
+  }
+  const file=expected?.blob || $('join-file').files[0]
   const phrase=$('join-phrase').value
   const url=$('join-url').value.trim()
   const accessKey=$('join-accessKey').value.trim()
@@ -1168,7 +1178,7 @@ $('join-form').onsubmit=async event=>{
   progress()
   let sessions=[]
   try {
-    sessions=await join(file,phrase,{url,accessKey,secretKey})
+    sessions=await join(file,phrase,{url,accessKey,secretKey,expected})
     if(ticket!==generation) return
     const ids=new Set(sessions.map(session=>session.id))
     if(!sessions.length || ids.size!==sessions.length || sessions.some(session=>accounts.has(session.id))){
@@ -1527,7 +1537,9 @@ let linkTask
 function canShare(){
   return current?.access==='owner' && !isOwnerInbox()
 }
+$('pair-start').onclick=()=>{if(canShare() && !busy) startPair(current)}
 function updateLinks(){
+  $('pair-start').hidden=!canShare()
   $('manage-links').hidden=!canShare() || !sharedLinks.get(current)?.size
 }
 function closeLink(){
@@ -1539,6 +1551,7 @@ function closeLink(){
   $('link-form').onsubmit=null
   $('link-list').replaceChildren()
   $('link-status').textContent=$('link-summary').textContent=$('link-expiry').textContent=''
+  qr('link-qr')
   $('link-url').value=''
 }
 $('link-close').onclick=closeLink
@@ -1554,7 +1567,7 @@ function showLinks(){
     $('link-list').add(new Option(++index+' · '+link.label+' · '+expiry(link),id))
   }
   if(links?.size) selectLink()
-  else $('link-url').value=$('link-expiry').textContent=''
+  else { qr('link-qr'); $('link-url').value=$('link-expiry').textContent='' }
 }
 function expiry(link){
   return 'Expiration le '+new Date(link.expires).toLocaleString('fr-FR')
@@ -1563,6 +1576,7 @@ function selectLink(){
   const link=sharedLinks.get(current)?.get($('link-list').value)
   if(!link) return
   $('link-url').value=link.url
+  qr('link-qr',link.url)
   $('link-expiry').textContent=expiry(link)
   $('link-status').textContent=''
   $('link-copy').disabled=link.expires<=Date.now()
@@ -1769,6 +1783,7 @@ function renderGuest(session){
   page(0)
 }
 if(initialLink){
-  void openGuest(initialLink)
+  if(initialLink.startsWith('#link=')) void openGuest(initialLink)
+  else receiveAccess(initialLink,login)
   initialLink=''
 }
