@@ -1,7 +1,7 @@
 // The packaged top frame receives a native channel after onPageFinished.
 const root='https://appassets.androidplatform.net/portable/'
 function connect(){
-  let port, pending, ready
+  let port, pending, ready, previous
   const attached=new Promise(resolve=>{ready=resolve})
   window.addEventListener('message',e=>{
     if(!e.isTrusted || e.source || e.data!=='guuu-profiles' || e.ports.length!==1 ||
@@ -12,7 +12,10 @@ function connect(){
       if(!pending || location.href!==root) return
       try{
         const {id,value}=JSON.parse(data)
-        if(id===pending.id) pending.finish(value)
+        if(id===pending.id){
+          if(Array.isArray(value)) previous=JSON.parse(JSON.stringify(value))
+          pending.finish(value)
+        }
       }catch{pending.finish(null)}
     }
     ready()
@@ -34,6 +37,7 @@ function connect(){
       }
       pending={id,finish}
       timer=setTimeout(()=>finish(null),15000)
+      if(op==='writeProfiles') data={previous,next:data}
       try{port.postMessage(JSON.stringify({id,op,data}))}catch{finish(null)}
     })
   }
