@@ -8,20 +8,53 @@ const base='http://127.0.0.1:1420/portable/'
 const dir=mkdtempSync(fileURLToPath(new URL('./fixture-',import.meta.url)))
 const source=input=>['-f','lavfi','-i',input]
 const gap=2**31
-function fixture(avi,h264){
-  const name=avi?'film.avi':'film.mkv'
+// Two white rectangles at 1–8 and 10–17 s. PGS timing uses a 90 kHz clock.
+function graphics(path){
+  execFileSync('python3',['-c',`
+from struct import pack
+import sys
+with open(sys.argv[1],"wb") as out:
+    def seg(time,kind,data=b''):
+        out.write(b'PG'+pack('>IIBH',time*90000,0,kind,len(data))+data)
+    for i,t in enumerate((1,10)):
+        seg(t,22,pack('>HHBHBBBBHBBHH',320,180,0x10,2*i,128,0,0,1,0,0,0,110,120))
+        seg(t,23,pack('>BBHHHH',1,0,110,120,100,24))
+        seg(t,20,bytes([0,0,1,235,128,128,255]))
+        data=bytes([0,0xc0,100,1,0,0])*24
+        seg(t,21,bytes([0,0,0,192])+(len(data)+4).to_bytes(3,'big')+pack('>HH',100,24)+data)
+        seg(t,128)
+        seg(t+7,22,pack('>HHBHBBBB',320,180,0x10,2*i+1,0,0,0,0))
+        seg(t+7,128)
+`,path])
+}
+function fixture(avi,h264,extra=false){
+  const name=(extra?'codecs':'film')+(avi?'.avi':'.mkv')
   const path=dir+'/'+name
   const subtitle=dir+'/film.srt'
   writeFileSync(subtitle,'1\n00:00:00,100 --> 00:00:12,000\nBonjour\n\n2\n00:00:12,000 --> 00:00:23,800\nBonsoir\n')
   const codec=h264?['-c:v','libx264','-preset','ultrafast','-profile:v','baseline','-c:a','aac']:
     ['-c:v','libvpx-vp9','-deadline','realtime','-c:a','libopus']
+  const sup=dir+'/test.sup'
+  if(extra && !avi) graphics(sup)
+  const advanced=avi?['-c:v','libxvid','-vtag','XVID','-bf','0','-g','10','-c:a','libmp3lame']:[
+    ...source('sine=f=880:r=48000:d=24'),...source('sine=f=660:r=48000:d=24'),'-i',sup,
+    '-map','0:v','-map','1:a','-map','2:a','-map','3:a','-map','4:s',
+    '-metadata:s:a:0','language=eng','-metadata:s:a:1','language=fra','-metadata:s:a:2','language=spa',
+    '-metadata:s:s:0','language=fra','-disposition:a:0','default','-disposition:a:1','0','-disposition:a:2','0',
+    ...codec.slice(0,-2),'-g','10','-strict','-2','-c:a:0','dca','-b:a:0','384k','-c:a:1','ac3','-b:a:1','96k',
+    '-c:a:2','eac3','-b:a:2','96k','-c:s','copy']
   execFileSync('ffmpeg',['-v','error',...source('color=blue:s=320x180:r=10:d=24'),
     ...source('sine=f=440:r=48000:d=24'),
-    ...(avi?['-c:v','mjpeg','-c:a','pcm_s16le']:[
+    ...(extra?advanced:avi?['-c:v','mjpeg','-c:a','pcm_s16le']:[
       ...source('sine=f=880:r=48000:d=24'),'-i',subtitle,'-map','0:v','-map','1:a','-map','2:a','-map','3:s',
       '-metadata:s:a:0','language=eng','-metadata:s:a:1','language=fra','-metadata:s:s:0','language=fra',
       '-disposition:a:0','default','-disposition:a:1','0',...codec,'-c:s','srt','-g','10']),
     '-threads','1',path])
+  if(extra){
+    const {streams}=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','stream=codec_name','-of','json',path]))
+    assert.deepEqual(streams.map(s=>s.codec_name),avi?['mpeg4','mp3']:
+      [h264?'h264':'vp9','dts','ac3','eac3','hdmv_pgs_subtitle'])
+  }
   let bytes=readFileSync(path)
   if(!avi){
     // A trailing EBML Void preserves the original cluster and cue offsets.
@@ -45,13 +78,13 @@ let browser
 try{
   browser=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required',
     '--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1']})
-  for(const avi of [false,true]){
+  for(const extra of [false,true]) for(const avi of [false,true]){
     const page=await browser.newPage({viewport:{width:avi?1440:320,height:800}})
     page.setDefaultTimeout(20000)
     const errors=[]
     page.on('pageerror',error=>errors.push(error.message))
     const h264=await page.evaluate(()=>MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E, mp4a.40.2"'))
-    const sample=fixture(avi,h264)
+    const sample=fixture(avi,h264,extra)
     if(process.argv.includes('--fixtures')){
       console.log(sample.name,sample.size)
       await page.close()
@@ -107,6 +140,19 @@ try{
     const hear=hz=>page.waitForFunction(hz=>Math.abs(window.tone()-hz)<20,hz)
     await hear(440)
     assert.equal(await video.evaluate(v=>v.videoWidth),320)
+    const subtitle=page.locator('select[data-track=subtitle]')
+    if(extra && !avi){
+      await subtitle.selectOption('0')
+      await video.evaluate(v=>{v.currentTime=3})
+      await page.waitForFunction(()=>{
+        const canvas=document.querySelector('dialog canvas.guuu-pgs')
+        if(!canvas || !canvas.offsetWidth || !canvas.offsetHeight) return false
+        const pixel=canvas.getContext('2d').getImageData(50,12,1,1).data
+        return pixel.every(value=>value>220)
+      })
+      await subtitle.selectOption('-1')
+      await page.locator('dialog canvas.guuu-pgs').waitFor({state:'detached'})
+    }
     await video.evaluate(v=>{v.currentTime=14})
     await page.waitForFunction(()=>{
       const v=document.querySelector('dialog video')
@@ -115,22 +161,28 @@ try{
     await hear(440)
     if(!avi){
       const audio=page.locator('select[data-track=audio]')
-      assert.equal(await audio.locator('option').count(),2)
+      assert.equal(await audio.locator('option').count(),extra?3:2)
       const position=await video.evaluate(v=>v.currentTime)
       await audio.selectOption({index:1})
       await hear(880)
       assert.ok(Math.abs(await video.evaluate(v=>v.currentTime)-position)<4)
-      const subtitle=page.locator('select[data-track=subtitle]')
-      await subtitle.selectOption('0')
-      await page.waitForFunction(()=>[...document.querySelector('dialog video').textTracks]
-        .some(t=>t.mode==='showing' && [...(t.activeCues||[])].some(c=>c.text==='Bonsoir')))
-      await subtitle.selectOption('-1')
-      assert.ok(await video.evaluate(v=>[...v.textTracks].every(t=>t.mode!=='showing')))
+      if(extra){
+        await audio.selectOption({index:2})
+        await hear(660)
+      }else{
+        await subtitle.selectOption('0')
+        await page.waitForFunction(()=>[...document.querySelector('dialog video').textTracks]
+          .some(t=>t.mode==='showing' && [...(t.activeCues||[])].some(c=>c.text==='Bonsoir')))
+        await subtitle.selectOption('-1')
+        assert.ok(await video.evaluate(v=>[...v.textTracks].every(t=>t.mode!=='showing')))
+      }
     }
     const {reads,whole}=await page.evaluate(()=>window.finish())
     if(!avi) assert.ok(!whole && reads>0 && reads<=48)
     assert.deepEqual(errors,[])
-    console.log(avi?'AVI MJPEG PCM':'MKV 2 Gio '+(h264?'H264 AAC':'VP9 Opus')+' et SRT','· lecture et déplacement OK')
+    const sound=extra?'DTS AC3 EAC3 PGS':h264?'AAC SRT':'Opus SRT'
+    const label=avi?(extra?'AVI Xvid MP3':'AVI MJPEG PCM'):'MKV 2 Gio '+(h264?'H264 ':'VP9 ')+sound
+    console.log(label,'· lecture et déplacement OK')
     await page.close()
   }
 }finally{
