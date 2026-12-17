@@ -45,8 +45,14 @@ try {
     await page.click('#quick-submit')
     await page.waitForSelector('#quick-result[data-error=true]')
     assert.match(await page.textContent('#quick-result'),expected)
-    for(const key of ['pass','phrase','confirm','file']) assert.equal(await page.inputValue('#quick-'+key),'')
+    for(const [key,value] of Object.entries({pass,phrase,confirm:pass}))
+      assert.equal(await page.inputValue('#quick-'+key),value)
+    assert.equal(await page.locator('#quick-file').evaluate(el=>el.files.length),1)
+    assert.equal(await page.isChecked('#kit-consent'),false)
   }
+  await page.click('#kit-access > summary')
+  await page.waitForFunction(()=>!document.querySelector('#quick-pass').value)
+  for(const key of ['pass','phrase','confirm','file']) assert.equal(await page.inputValue('#quick-'+key),'')
   assert.equal(unexpected,0)
   console.log('Politique téléchargée et refus du kit avant toute requête distante OK')
 } finally { await browser.close() }

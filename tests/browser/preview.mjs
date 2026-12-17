@@ -27,6 +27,10 @@ try {
       window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
         window.commands.push(command);
         if (command === 'background_start') {
+          if (!window.submission) {
+            window.submission = args;
+            return { ...status }; // Annulation du sélecteur natif
+          }
           window.submission = args;
           Object.assign(status, { state: 'running', mode: args.request.mode, total: 2 * 1024 ** 4 });
         }
@@ -50,12 +54,19 @@ try {
       region: 'eu-west-1', username: 'test', accessKey: 'sample-key',
       secretKey: 'sample-secret', password: 'mot-de-passe-de-test'
     };
+    const form = desktop.locator('#background-form');
+    await form.locator('[name=password]').fill('essai');
+    await desktop.click('#background-clear');
+    assert.equal(await form.locator('[name=password]').inputValue(), '');
     for (const [name, value] of Object.entries(request)) {
       const field = desktop.locator('#background-form [name="' + name + '"]');
       if (name === 'mode') await field.selectOption(value);
       else await field.fill(value);
     }
     assert.ok(await desktop.locator('#background-dialog').evaluate(el => el.scrollWidth <= el.clientWidth));
+    await desktop.click('#background-start');
+    await desktop.waitForFunction(() => !!window.submission);
+    assert.deepEqual(await form.evaluate(el => Object.fromEntries(new FormData(el))), request);
     await desktop.click('#background-start');
     await state('running');
     assert.deepEqual(await desktop.evaluate(() => window.submission), { request });
