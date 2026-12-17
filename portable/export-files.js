@@ -7,6 +7,7 @@ const pending = new WeakMap()
 export class ExportError extends Error {
   constructor(code) {
     super({
+      limit: 'Archive trop volumineuse. Limitez la sélection à 128 Mio et 10 000 éléments ou choisissez un dossier local.',
       invalid: 'Nom, arborescence ou taille incompatible avec cet export.',
       exists: 'Un fichier existe déjà ou a changé. Choisissez un autre dossier.',
       io: 'Export interrompu. Vérifiez la connexion, les droits et l’espace libre.'
@@ -20,7 +21,7 @@ function check(ok, code = 'invalid') {
   if (!ok) throw new ExportError(code)
 }
 
-function plan(entries, selection) {
+export function plan(entries, selection) {
   const byId = new Map(), children = new Map(), selected = new Set()
   for (const item of entries) {
     check(item.id && !byId.has(item.id))
