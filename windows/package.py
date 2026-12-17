@@ -29,6 +29,7 @@ def package(source, output):
     ).returncode == 0:
         raise SystemExit("Choisir un répertoire existant hors Git")
     files = {name: executable(source / name) for name in ("guuu-windows.exe", "guuu.exe")}
+    files["protocol.ps1"] = Path(__file__).with_name("protocol.ps1").read_bytes()
     usage = Path(__file__).with_name("README.md").read_text(encoding="utf-8").split("## Compilation")[0]
     usage = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", usage)
     files["LISEZ-MOI.txt"] = (usage + "Archive de test non signée. Licence de distribution non précisée.\n").encode()

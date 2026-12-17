@@ -137,3 +137,5 @@ Au-delà de 256 Mio, l’image d’origine doit pouvoir être lue directement. D
 Depuis l’accueil Linux, utiliser **Transferts en arrière-plan** avec un compte portable et choisir le dossier dans Zenity. Une seule tâche est autorisée par session Linux. Fermer la fenêtre laisse le traitement actif. Rouvrir GUUU pour suspendre, reprendre ou annuler. La fermeture de session et le redémarrage du système peuvent interrompre le traitement. Relancer alors le même lot avec les mêmes accès. Les fichiers exportés sont en clair.
 
 Installer Node.js 22 ou ultérieur dans `/usr/bin/node` et Zenity dans `/usr/bin/zenity`. La construction de l’interface produit aussi `../target/transfer/runner.cjs` que le binaire Rust incorpore. Les contrôles et ce script sont recréés dans `$XDG_RUNTIME_DIR/guuu-transfer`. Les marqueurs de reprise chiffrés résident dans `$XDG_STATE_HOME/guuu-transfer` ou `~/.local/state/guuu-transfer`. Ces données privées restent hors dépôt.
+
+L’association [Linux](../packaging/README.md) ouvre une fenêtre privée indépendante avec la commande fixe `guuu-desktop guuu://open`. Coller le lien dans le Drive. Les autres fenêtres restent intactes.

@@ -1,4 +1,4 @@
-//! Lance uniquement la racine du serveur HTTP lié à la boucle locale.
+//! Lance uniquement les deux entrées fixes du serveur sur boucle locale.
 use std::{
     ffi::{OsString, c_void},
     io,
@@ -39,7 +39,7 @@ fn wide(text: &str) -> Vec<u16> {
 fn valid(url: &str) -> bool {
     let Some(port) = url
         .strip_prefix("http://127.0.0.1:")
-        .and_then(|s| s.strip_suffix('/'))
+        .and_then(|s| s.strip_suffix("/portable/").or_else(|| s.strip_suffix('/')))
     else {
         return false;
     };
@@ -122,7 +122,9 @@ mod tests {
     #[test]
     fn only_canonical_loopback_root() {
         assert!(valid("http://127.0.0.1:49152/"));
+        assert!(valid("http://127.0.0.1:49152/portable/"));
         for url in [
+            "http://127.0.0.1:49152/portable/#secret",
             "http://localhost:49152/",
             "http://127.0.0.1:0/",
             "http://127.0.0.1:65536/",

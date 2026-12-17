@@ -586,6 +586,13 @@ async fn open_portable(app: tauri::AppHandle) -> Reply<()> {
 
 fn main() {
     let mut args = std::env::args_os().skip(1).peekable();
+    if args.peek().is_some_and(|arg| arg == "guuu://open") {
+        if args.nth(1).is_some() || portable_window::standalone().is_err() {
+            eprintln!("Ouverture de GUUU impossible.");
+            std::process::exit(1);
+        }
+        return;
+    }
     if args.peek().is_some() {
         if let Err(message) = cli::dispatch(args) {
             eprintln!("{message}");

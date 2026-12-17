@@ -32,7 +32,16 @@ fn run() -> io::Result<()> {
     let addr = listener.local_addr()?;
     let mut args = std::env::args_os().skip(1);
     // Aucun paramètre utilisateur ne transite vers le navigateur.
-    match (args.next(), args.next()) {
+    let first = args.next();
+    let second = args.next();
+    if args.next().is_some() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    match (first, second) {
+        #[cfg(windows)]
+        (Some(flag), Some(uri)) if flag == "--open-link" && uri == "guuu://open" => {
+            launch::open(&format!("http://{addr}/portable/"))?;
+        }
         (Some(flag), None) if flag == "--self-test" => {
             std::thread::spawn(move || server::serve(listener));
             return check(addr);
