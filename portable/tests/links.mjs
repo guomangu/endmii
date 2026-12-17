@@ -80,8 +80,8 @@ test('Lien protégé, sélection récursive dédoublonnée, blocs signés et ré
   const guest=await openLink(fragment,phrase)
   t.after(()=>guest.lock())
   assert.equal(guest.access,'reader')
-  assert.deepEqual(guest.entries.map(e=>e.path),['Dossier/Archives/texte.txt'])
-  assert.ok(!('secret' in guest.entries[0]) && !('signatures' in guest.entries[0]))
+  assert.deepEqual(guest.entries.map(e=>e.path),['Dossier','Dossier/Archives','Dossier/Archives/texte.txt'])
+  assert.ok(guest.entries.every(e=>!('secret' in e) && !('signatures' in e)))
   await assert.rejects(guest.read(entries[3].id))
   assert.equal(state.reads,0)
   assert.equal(await (await guest.read(id)).text(),'test')
@@ -213,7 +213,11 @@ test('Actualisation à URL fixe : déplacement, preuve propriétaire, consenteme
   await assert.rejects(update({ownerKey:await aes(randomId())}),LinkError)
   await assert.rejects(update({},{...link,ids:[entries[3].id]}),LinkError)
   await assert.rejects(update({},{...link,origin:'https://other.example.org'}),LinkError)
-  await assert.rejects(update({},link,[dir]),LinkError)
+  await assert.rejects(update({confirm:async({files,folders})=>{
+    assert.equal(files.length,0)
+    assert.deepEqual(folders.map(f=>f.id),[dir.id])
+    return false
+  }},link,[dir]),/annulée/)
   await assert.rejects(update({},link,[added]),LinkError)
   assert.equal(approvals,0)
   await assert.rejects(update({confirm:async()=>false}),/annulée/)
@@ -235,7 +239,7 @@ test('Actualisation à URL fixe : déplacement, preuve propriétaire, consenteme
   await assert.rejects(openLink(fragment,'autre phrase incorrecte'),{code:'phrase'})
   const guest=await openLink(fragment,phrase)
   t.after(()=>guest.lock())
-  assert.deepEqual(guest.entries.map(e=>e.id),[added.id])
+  assert.deepEqual(guest.entries.map(e=>e.id),[dir.id,nested.id,added.id])
   const next={...link,...result}
   await assert.rejects(update({confirm:async()=>true,refresh:()=>revokeLink(link.id,link.token,link.origin)},next),LinkError)
   assert.ok(!state.box && state.version===2 && !state.violations)
@@ -253,6 +257,7 @@ test('Adresse permanente, reprise après sept jours et sélection immuable en au
   t.mock.method(Date,'now',()=>now+8*86400000)
   await assert.rejects(openLink(fragment),/renouveler/)
   await assert.rejects(rotate([...entries,{...file,id:randomId()}]),/modifiée/)
+  await assert.rejects(rotate([...entries,{...nested,id:randomId()}]),/modifiée/)
   await assert.rejects(rotate(entries,{ownerKey:await aes(randomId())}),LinkError)
   assert.equal(state.version,1)
   const renewed=await rotate(entries)
@@ -263,4 +268,56 @@ test('Adresse permanente, reprise après sept jours et sélection immuable en au
   assert.equal(await (await reader.read(id)).text(),'test')
   await revokeLink(link.id,link.token)
   await assert.rejects(openLink(fragment),LinkError)
+})
+
+test('Dossiers vides homonymes, racines isolées et absence de droits sur les dossiers',async t=>{
+  const state=await relay(t)
+  const other={...nested,id:randomId()}
+  const child={...other,id:randomId(),parent:other.id,name:'Vide'}
+  const link=await createLink(cfg,account,[dir,nested,other,child],[nested.id,other.id],
+    ()=>assert.fail('Pas de clé fichier'),{ttl:300})
+  const fragment=new URL(link.url).hash
+  const guest=await openLink(fragment)
+  t.after(()=>guest.lock())
+  assert.deepEqual(guest.entries.map(e=>[e.name,e.parent]),[['Archives',''],['Archives',''],['Vide',other.id]])
+  assert.ok(guest.entries.every(e=>e.folder))
+  await assert.rejects(guest.read(other.id),LinkError)
+  await assert.rejects(guest.chunks(child.id).next(),LinkError)
+  const key=await aes(fragment.split('.')[2])
+  const text=Buffer.from(await unseal(key,Buffer.from(state.box,'base64url'),'GUUU-link-v1/0')).toString()
+  assert.ok(!text.includes(dir.id) && !text.includes(dir.name))
+  assert.equal(state.reads+state.violations,0)
+})
+
+test('Ancien manifeste par chemin, rejet des parents et chemins incohérents',async t=>{
+  const state=await relay(t)
+  const link=await create(300),fragment=new URL(link.url).hash
+  const key=await aes(fragment.split('.')[2])
+  const manifest=JSON.parse(Buffer.from(await unseal(key,Buffer.from(state.box,'base64url'),'GUUU-link-v1/0')))
+  const replace=async value=>{
+    state.box=Buffer.from(await seal(key,Buffer.from(JSON.stringify(value)),'GUUU-link-v1/0')).toString('base64url')
+  }
+  for(const mutate of [
+    m=>m.folders[0].parent=nested.id,
+    m=>m.files[0].parent=dir.id,
+    m=>m.folders[0].id=file.id,
+    m=>m.folders[1].path='Autre/Archives',
+    m=>m.files[0].parent=randomId()
+  ]){
+    const changed=structuredClone(manifest)
+    mutate(changed)
+    await replace(changed)
+    await assert.rejects(openLink(fragment),LinkError)
+  }
+  manifest.v=1
+  delete manifest.folders
+  delete manifest.files[0].parent
+  await replace(manifest)
+  const guest=await openLink(fragment)
+  t.after(()=>guest.lock())
+  const [first,second,last]=guest.entries
+  assert.ok(first.folder && second.folder && !last.folder)
+  assert.equal(second.parent,first.id)
+  assert.equal(last.parent,second.id)
+  assert.equal(await (await guest.read(last.id)).text(),'test')
 })
