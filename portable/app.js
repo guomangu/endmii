@@ -1,3 +1,4 @@
+import {defaultOrigin,linkOrigin,setLinkOrigin,resetLinkOrigin,validateOrigin,linkOriginPersistent} from './link-origin.js'
 import {offerAccess,discardOffer,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
 import {issue,join,approve,ShareError} from './sharing.js'
 import {S3Error} from './s3.js'
@@ -263,6 +264,7 @@ function renderProfiles(){
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
 function clearDrive(){
+  closeOrigin()
   stopHandoff()
   $('pair-start').hidden=true
   closeLink()
@@ -1606,7 +1608,7 @@ $('link-revoke').onclick=async()=>{
   $('link-revoke').disabled=$('link-list').disabled=true
   $('link-status').textContent='Révocation en cours…'
   try{
-    await revokeLink(id,link.token)
+    await revokeLink(id,link.token,link.origin)
     links.delete(id)
     if(current!==session) return
     updateLinks()
@@ -1624,7 +1626,8 @@ function shareSelection(ids,label=''){
   if(!canShare() || busy || !ids.length) return
   const session=current
   const summary=(label?label+' · ':'')+ids.length+(ids.length===1?' élément':' éléments')
-  $('link-summary').textContent=summary
+  try{ $('link-summary').textContent=summary+' · '+linkOrigin() }
+  catch{ openOrigin();return }
   $('link-result').hidden=true
   $('link-form').hidden=$('link-create').disabled=false
   let protectedAttempt=false
@@ -1645,7 +1648,7 @@ function shareSelection(ids,label=''){
           if(linkTask===task) $('link-status').textContent='Préparation · '+done+' / '+total
         }})
       if(task.signal.aborted || session.locked){
-        await revokeLink(link.id,link.token)
+        await revokeLink(link.id,link.token,link.origin)
         return
       }
       if(!sharedLinks.has(session)) sharedLinks.set(session,new Map())
@@ -1787,3 +1790,52 @@ if(initialLink){
   else receiveAccess(initialLink,login)
   initialLink=''
 }
+
+// Ce choix local ne fait partie ni des profils ni des préférences synchronisées.
+function closeOrigin(){
+  $('link-origin-dialog').close()
+  $('link-origin-form').reset()
+  $('link-origin-status').textContent=''
+  $('link-origin').removeAttribute('aria-invalid')
+}
+function displayOrigin(){
+  let origin='', fallback=''
+  try{origin=linkOrigin()}catch{}
+  try{fallback=defaultOrigin()}catch{}
+  $('link-origin').value=origin
+  $('link-origin-current').textContent=origin?'Adresse active · '+origin:'Configurez une adresse publique pour créer des liens.'
+  $('link-origin-default').textContent=fallback?'Par défaut · '+fallback:'Ce site ne fournit pas d’adresse publique compatible.'
+  $('link-origin-reset').disabled=!fallback
+}
+function openOrigin(){
+  displayOrigin()
+  $('link-origin-dialog').showModal()
+}
+function saveOrigin(reset){
+  const field=$('link-origin')
+  const result=$('link-origin-status')
+  let origin
+  try{
+    origin=reset?defaultOrigin():validateOrigin(field.value.trim())
+  }catch{
+    field.setAttribute('aria-invalid','true')
+    field.focus()
+    result.textContent='Adresse invalide. Saisissez un domaine public en HTTPS sans identifiants, port, chemin, paramètres ni fragment.'
+    return
+  }
+  field.removeAttribute('aria-invalid')
+  if(!confirm('Utiliser '+origin+' pour tous les nouveaux liens de cet appareil ? Ce service hébergera les partages chiffrés et les échanges d’appairage. Confirmez uniquement si vous lui faites confiance.')){
+    result.textContent='Modification annulée.'
+    return
+  }
+  if(reset) resetLinkOrigin()
+  else setLinkOrigin(origin)
+  displayOrigin()
+  result.textContent=(reset?'Adresse par défaut rétablie.':'Adresse enregistrée.')+
+    (linkOriginPersistent()?'':' Stockage local indisponible. Ce choix vaut uniquement pour cette page.')
+}
+$('link-origin-access').onclick=$('link-origin-drive').onclick=openOrigin
+$('link-origin-form').onsubmit=event=>{event.preventDefault();saveOrigin(false)}
+$('link-origin-reset').onclick=()=>saveOrigin(true)
+$('link-origin-close').onclick=closeOrigin
+$('link-origin-dialog').oncancel=event=>{event.preventDefault();closeOrigin()}

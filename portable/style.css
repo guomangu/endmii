@@ -353,3 +353,10 @@ aside,.tools{gap:.6rem}
 #pair-code:empty,#pair-origin:empty,#handoff-feedback:empty{display:none}
 #link-qr,#handoff-qr{background:white;padding:10px;width:min(224px,100%);height:auto;justify-self:center;image-rendering:pixelated}
 #quick-received,#join-received{padding:12px;background:var(--search);border-radius:14px}
+
+#link-origin-form{display:grid;gap:12px}
+#link-origin-access,#link-origin-drive{margin:8px 0;width:100%}
+#link-origin-current,#link-origin-status:not(:empty){border-radius:12px;background:var(--search);padding:12px}
+#link-origin-status:empty{display:none}
+#link-origin-form:has([aria-invalid=true]) #link-origin-status{color:var(--alert)}
+#link-origin[aria-invalid=true]{border-color:var(--alert)}
