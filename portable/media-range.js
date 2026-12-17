@@ -1,0 +1,169 @@
+// The key, account and encrypted storage client never leave this document.
+// One short-lived channel per HTTP request. No persistent token registry.
+const PART = 4 * 1024 ** 2
+const scope = '/portable/'
+const routes = new Map()
+const script = new URL('./media-sw.js', import.meta.url).href
+let connecting
+
+function incoming(event) {
+  if (event.source?.scriptURL !== script || event.data?.type !== 'guuu-range-v1' ||
+      event.ports.length !== 1) return
+  const port = event.ports[0]
+  const attach = routes.get(event.data.token)
+  if (attach) attach(port)
+  else {
+    port.postMessage(null)
+    port.close()
+  }
+}
+
+async function connect() {
+  const workers = navigator.serviceWorker
+  // Leave other applications' registrations untouched.
+  if (!workers || !isSecureContext || !location.pathname.startsWith(scope) ||
+      new URL(script).pathname !== scope + 'media-sw.js') return false
+  if (workers.controller && workers.controller.scriptURL !== script) return false
+  const current = await workers.getRegistration(scope)
+  if (current && [current.active,current.waiting,current.installing].some(w=>w && w.scriptURL!==script)) return false
+  await workers.register(script, {scope,updateViaCache:'none'})
+  return new Promise(resolve => {
+    const {port1,port2} = new MessageChannel()
+    let sent = false
+    const finish = ok => {
+      clearTimeout(timer)
+      workers.removeEventListener('controllerchange', probe)
+      port1.close()
+      resolve(ok)
+    }
+    const timer = setTimeout(()=>finish(false),3000)
+    function probe() {
+      if (sent || !workers.controller) return
+      if (workers.controller.scriptURL !== script) return finish(false)
+      sent = true
+      port1.onmessage = event => finish(event.data === 'guuu-ready-v1')
+      try { workers.controller.postMessage('guuu-ping-v1',[port2]) }
+      catch { finish(false) }
+    }
+    workers.addEventListener('controllerchange',probe)
+    probe()
+  })
+}
+
+async function available() {
+  if (!connecting) {
+    connecting = new Promise(resolve=>{
+      const timer=setTimeout(()=>resolve(false),5000)
+      connect().then(resolve,()=>resolve(false)).finally(()=>clearTimeout(timer))
+    }).finally(()=>{ connecting=undefined })
+  }
+  return connecting
+}
+
+export async function openRange(session,entry,mime,signal) {
+  const {size,id}=entry
+  if (!Number.isSafeInteger(size) || size<=0 || size>2*1024**4 ||
+      !/^(?:audio|video)\/[a-z0-9.+-]+$/i.test(mime) ||
+      signal?.aborted || session.locked || !(await available()) ||
+      signal?.aborted || session.signal?.aborted || session.locked) return null
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('')
+  const cache = new Map(), streams = new Set()
+  let closed = false
+
+  function evict(index) {
+    const slot = cache.get(index)
+    if (!slot) return
+    cache.delete(index)
+    slot.abort.abort()
+    slot.bytes?.fill(0)
+  }
+
+  async function block(index,reader) {
+    let slot = cache.get(index)
+    if (!slot) {
+      if (cache.size===2) {
+        const idle = [...cache].find(([,candidate])=>!candidate.readers.size)
+        if (!idle) throw new Error('Busy')
+        evict(idle[0])
+      }
+      const abort = new AbortController()
+      slot = {abort,readers:new Set()}
+      slot.ready = (async()=>{
+        for await (const bytes of session.chunks(id,index,{signal:abort.signal})) {
+          if (abort.signal.aborted || !(bytes instanceof Uint8Array) ||
+              bytes.length!==Math.min(PART,size-index*PART)) throw new Error('Invalid block')
+          slot.bytes = bytes
+          return
+        }
+        throw new Error('Missing block')
+      })()
+    }
+    cache.delete(index)
+    cache.set(index,slot)
+    slot.readers.add(reader)
+    const release = () => {
+      slot.readers.delete(reader)
+      if (!slot.readers.size && !slot.bytes && cache.get(index)===slot) evict(index)
+    }
+    reader.addEventListener('abort',release,{once:true})
+    try {
+      await slot.ready
+      reader.throwIfAborted()
+      slot.abort.signal.throwIfAborted()
+      return slot.bytes
+    } finally {
+      reader.removeEventListener('abort',release)
+      release()
+    }
+  }
+
+  function attach(port) {
+    let busy = false
+    const reading = new AbortController()
+    function cancel() {
+      if (!streams.delete(cancel)) return
+      reading.abort()
+      port.postMessage(null)
+      port.close()
+    }
+    // A media element may use two parallel byte ranges while seeking.
+    if (streams.size>=2) streams.values().next().value()
+    streams.add(cancel)
+    port.onmessageerror = cancel
+    port.onmessage = async event => {
+      const {offset,length}=event.data || {}
+      if (busy || closed || !Number.isSafeInteger(offset) || offset<0 ||
+          !Number.isInteger(length) || length<=0 || length>256*1024 ||
+          offset+length>size || offset%PART+length>PART) return cancel()
+      busy = true
+      try {
+        const bytes=await block(Math.floor(offset/PART),reading.signal)
+        if (!reading.signal.aborted && !closed) {
+          const start=offset%PART
+          const data=new Uint8Array(bytes.subarray(start,start+length))
+          port.postMessage(data,[data.buffer])
+        }
+      } catch { cancel() }
+      finally { busy=false }
+    }
+    port.postMessage({size,mime})
+  }
+
+  function close() {
+    if (closed) return
+    closed=true
+    routes.delete(token)
+    for (const cancel of streams) cancel()
+    for (const index of cache.keys()) evict(index)
+    signal?.removeEventListener('abort',close)
+    session.signal?.removeEventListener('abort',close)
+    window.removeEventListener('pagehide',close)
+    if (!routes.size) navigator.serviceWorker.removeEventListener('message',incoming)
+  }
+  routes.set(token,attach)
+  navigator.serviceWorker.addEventListener('message',incoming)
+  signal?.addEventListener('abort',close,{once:true})
+  session.signal?.addEventListener('abort',close,{once:true})
+  window.addEventListener('pagehide',close,{once:true})
+  return {url:location.origin+scope+'__media/'+token,close}
+}
