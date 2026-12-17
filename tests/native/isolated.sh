@@ -14,11 +14,12 @@ case "$1" in
         [[ -d ../browser/node_modules/playwright ]]
         command=("$(command -v node)" "$PWD/../browser/full.mjs" "$driver" "$native" "$binary")
         ;;
-    local)
+    local|drive)
         xdo=$(command -v xdotool)
         python=$(command -v python3)
         "$python" -I -c 'import cairo'
         command=("$python" -B -s "$PWD/qualify.py" "$driver" "$native" "$binary" "$xdo")
+        if [[ $1 == drive ]]; then command+=(--drive); fi
         ;;
     *) exit 2 ;;
 esac

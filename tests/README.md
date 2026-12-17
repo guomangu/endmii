@@ -49,7 +49,7 @@ Le test sauvegarde un objet synthétique, retire la clé et le profil d’origin
 
 ## Import mixte natif
 
-Le [parcours Linux](native/README.md) contrôle automatiquement l’import GTK et les lecteurs après relance sur profil local isolé. Le contrôle S3 manuel reste distinct.
+Le [test de fenêtre Mon Drive](native/README.md#fenêtre-mon-drive) vérifie séparément le cycle de vie du client portable. Le [parcours Linux](native/README.md) contrôle automatiquement l’import GTK et les lecteurs après relance sur profil local isolé. Le contrôle S3 manuel reste distinct.
 
 ## Publication et partage entre trois appareils
 

@@ -36,7 +36,7 @@ def ports():
 
 
 @contextlib.contextmanager
-def desktop(driver, native, binary):
+def desktop(driver, native, binary, drive=False):
     global phase
     phase = "WebDriver"
     port, backend = ports()
@@ -82,6 +82,10 @@ def desktop(driver, native, binary):
         phase = "ouverture du bureau"
         options = {"tauri:options": {"application": binary}}
         session = "/session/" + request("/session", {"capabilities": {"alwaysMatch": options}})["sessionId"]
+        if drive:
+            phase = "fenêtre Mon Drive"
+            yield js, click, lambda route, data=None: request(session + route, data)
+            return
         phase = "déverrouillage local"
         click(".welcome .local-access button.outline")
         wait(lambda: js("return document.querySelector('#import-mode')?.textContent === 'Import local uniquement'"))
@@ -165,7 +169,7 @@ def hierarchy(js, click):
     check(tree)
 
 
-def main(driver, native, binary, tool):
+def main(driver, native, binary, tool, mode=None):
     global phase
     home = Path.home().resolve()
     if (os.getenv("GUUU_ISOLATED") != "1" or not os.getenv("DBUS_SESSION_BUS_ADDRESS")
@@ -173,6 +177,11 @@ def main(driver, native, binary, tool):
             or any(key.startswith("GUUU_S3_") for key in os.environ)
             or not all(Path(arg).is_absolute() for arg in (driver, native, binary, tool))):
         raise RuntimeError()
+    if mode == "--drive":
+        import drive_window
+        with desktop(driver, native, binary, drive=True) as controls:
+            drive_window.check(*controls, wait, tool)
+        return
     phase = "corpus"
     source = home / "corpus"
     corpus.create(source)
@@ -196,5 +205,5 @@ if __name__ == "__main__":
     except Exception as error:
         lines = ", ".join(f"{Path(frame.filename).name}:{frame.lineno}"
                           for frame in traceback.extract_tb(error.__traceback__)
-                          if Path(frame.filename).name in {"readers.py", "qualify.py"})
+                          if Path(frame.filename).name in {"readers.py", "qualify.py", "drive_window.py"})
         sys.exit(f"Échec pendant {phase} ({type(error).__name__}, {lines})")
