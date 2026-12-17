@@ -494,6 +494,15 @@ function render(){
         }
       }
       if(!e.folder && current.access!=='inbox') row.append(button('Télécharger',()=>run(s=>download(s,e)),'download'))
+      const secondary=row.querySelector('button:not(.open,.favorite,.approve)')
+      if(secondary){
+        const more=button('⋯',()=>{
+          more.setAttribute('aria-expanded',String(more.getAttribute('aria-expanded')!=='true'))
+        },'more')
+        more.setAttribute('aria-label','Actions · '+e.name)
+        more.setAttribute('aria-expanded','false')
+        row.insertBefore(more,secondary)
+      }
       rows.append(row)
     }
     if(!visible.length) rows.append(text('p',local && current.access==='reader' && !selectedTags.size && !$('filter').value?'Aucun fichier partagé ici.':local && !selectedTags.size && !$('filter').value?'Cet espace est vide. Importez des fichiers ou créez un dossier.':'Aucun élément pour cette sélection.','empty'))

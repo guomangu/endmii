@@ -240,15 +240,14 @@ aside,.tools{gap:.6rem}
 .empty{margin:30px auto;max-width:46ch;font-size:1.05rem}
 .empty::before{content:"";display:block;width:74px;height:52px;margin:0 auto 22px;background:var(--soft);border-radius:7px;clip-path:polygon(0 0,40% 0,53% 18%,100% 18%,100% 100%,0 100%)}
 @media(max-width:850px){
-  #drive{grid-template-columns:minmax(0,1fr);padding:0 10px 12px;gap:10px}
-  aside{grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;padding:0 4px;gap:6px 12px}
+  #drive{grid-template-columns:minmax(0,1fr);padding:0 10px 12px;gap:0}
+  aside{grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;padding:0 4px;gap:0 6px}
   #sections{display:flex;flex-wrap:nowrap;overflow-x:auto;padding:6px;grid-column:1/-1}
   #sections button{flex:none;padding-inline:12px;gap:8px}
-  aside>.actions{justify-content:flex-end;gap:4px}
-  aside>.actions button{padding:6px;font-size:.84rem}
-  aside>label{font-size:.8rem;gap:2px}
+  #lock{justify-self:end}
+  aside>label{font-size:0;gap:0}
   aside select{padding-inline:6px}
-  #access-role{grid-column:1//-1;padding:3px 8px}
+  #access-role{padding:3px 8px}
   .lists,#account-tools{grid-row:auto;border:0;font-size:.9rem}
   .lists[open],#account-tools[open]{grid-column:1/-1;grid-row:auto}
   .workspace{min-height:60dvh;padding:14px}
@@ -257,11 +256,23 @@ aside,.tools{gap:.6rem}
   #heading{margin:14px 0}
   .toolbar{margin:.85rem 0}
 }
-@media(max-width:359px){
-  aside>.actions{flex-direction:column;align-items:stretch}
-  aside>.actions button{padding:3px}
+@media(pointer:coarse),(max-width:580px){
+  #imports small span{display:none}
+}
+.more{display:none}
+@media(max-width:580px){
+  .top{padding:6px 14px}
+  #heading{font-size:1.35rem;margin:10px 0}
+  #search{flex:1 1 110px;min-height:44px}
+  #imports .actions{gap:4px}
+  #import-toggle{min-height:44px;padding-block:6px}
+  #imports small{margin-top:4px}
+  .toolbar{margin:6px 0}
+  .entry{padding:3px 0}
   .entry button{padding:6px 8px}
-  #search{flex-basis:100%}
-  #refresh{margin-left:auto}
+  .entry .open,.entry .open:has(.media-info,.tag-chips){flex:1 1 calc(100% - 102px);gap:2px 6px;padding-inline:0}
+  .open .badge,.thumbnail{width:32px;height:32px}
+  .entry .more,.entry .favorite{display:block;width:44px;font-size:1.25rem}
+  .entry .more[aria-expanded=false]~button:not(.approve){display:none}
 }
 @media(prefers-reduced-motion:reduce){button{transition:none}}
