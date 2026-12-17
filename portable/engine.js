@@ -143,9 +143,12 @@ export async function accountId(config) {
   return sha256(new URL(config.url).origin+'\n'+config.username.trim().normalize('NFC'))
 }
 
-export async function open(config,password,{create=false,recover=false,kit=false,signal,onFolder,onProgress=()=>{}}={}) {
+export async function open(config,password,{create=false,recover=false,kit=false,signal,onFolder,onDiagnostics,onProgress=()=>{}}={}) {
   check(globalThis.crypto?.subtle,'WebCrypto indisponible. Utilisez une origine HTTPS.')
   check(typeof password === 'string' && password.length <= 4096 && !(create && recover),'Mode de connexion invalide.')
+  const metrics=typeof onDiagnostics==='function' ? {pages:0,gets:0,bytes:0,peak:0} : null
+  const started=metrics && performance.now()
+  const mark=phase=>{ if(metrics) metrics[phase]=Math.round(performance.now()-started) }
   const normalized = normalize(config)
   const id = await accountId(normalized), prefix = 'guuu-portable-v1/'+id+'/'
   const controller = new AbortController()
@@ -158,6 +161,7 @@ export async function open(config,password,{create=false,recover=false,kit=false
     onProgress('Vérification du stockage…')
     // Both IAM checks must succeed before decryption. Keep creation strictly sequential.
     const [listed,existing] = await Promise.all([store.list(path),create ? null : store.get(path,184)])
+    mark('accountMs')
     const exists = listed.includes(path)
     let key, recovery, envelope
     if (create) {
@@ -194,14 +198,24 @@ export async function open(config,password,{create=false,recover=false,kit=false
     }
     const session = new Session(sessionToken, id, normalized, prefix, key, recovery, store, controller, envelope.slice(), 'owner', normalized)
     onProgress('Inventaire du journal chiffré…')
-    await session.initializeJournal(onProgress,onFolder)
+    mark('keyReadyMs')
+    await session.initializeJournal(onProgress,onFolder,metrics)
+    mark('indexedMs')
     controller.signal.throwIfAborted()
     return session
   } catch (error) {
     controller.abort()
     signal?.throwIfAborted()
     throw error
-  } finally { signal?.removeEventListener('abort',cancel) }
+  } finally {
+    signal?.removeEventListener('abort',cancel)
+    if(metrics){
+      mark('totalMs')
+      metrics.outcome=signal?.aborted?'cancelled':controller.signal.aborted?'failed':'ready'
+      // Observers must never change connection semantics.
+      try { Promise.resolve(onDiagnostics({...metrics})).catch(()=>{}) } catch {}
+    }
+  }
 }
 
 const inboxName = /^inbox-[0-9a-f]{64}$/
@@ -369,10 +383,10 @@ class Session {
     this.#queue = run.catch(()=>{})
     return run
   }
-  initializeJournal(progress,onFolder) { return this.#serial(async()=>{ await this.#refresh(progress,onFolder) }) }
+  initializeJournal(progress,onFolder,metrics) { return this.#serial(async()=>{ await this.#refresh(progress,onFolder,metrics) }) }
   refresh(progress) { return this.#serial(async()=>structuredClone(await this.#refresh(progress))) }
-  async #refresh(progress,onFolder) {
-    const snapshot=await this.#snapshot(false,undefined,progress,onFolder)
+  async #refresh(progress,onFolder,metrics) {
+    const snapshot=await this.#snapshot(false,undefined,progress,onFolder,metrics)
     this.#commit(snapshot)
     return snapshot.entries
   }
@@ -391,16 +405,27 @@ class Session {
     this.#clock=clock
     this.#hashes=hashes
   }
-  async #snapshot(full=false,report=()=>{},progress,onFolder) {
+  async #snapshot(full=false,report=()=>{},progress,onFolder,metrics) {
       const opening=!full && this.#access==='owner' && typeof progress==='function'
       const next = full ? new Map() : new Map(this.#events)
       const hashes = full ? new Map() : new Map(this.#hashes)
       let clock = this.#clock
+      const start=metrics && performance.now()
+      let active=0
       const read=async path=>{
           const id=path.slice(8)
           check(validId(id))
           if (next.has(id)) return
+          if(metrics){
+            metrics.gets++
+            metrics.peak=Math.max(metrics.peak,++active)
+          }
           const bytes = await this.#store.get(path,16384)
+          if(metrics){
+            active--
+            metrics.bytes+=bytes?.length || 0
+            metrics.lastGetMs=Math.round(performance.now()-start)
+          }
           this.#active()
           const [plain,hash]=await Promise.all([unseal(this.#key,bytes,this.#prefix+path),sha256(bytes)])
           const event = decode(plain)
@@ -436,6 +461,10 @@ class Session {
             this.#active()
             check(count<=MAX_READ)
             progress('Inventaire du journal · '+count+(count===1?' événement':' événements'))
+            if(metrics){
+              metrics.firstPageMs ??= Math.round(performance.now()-start)
+              metrics.pages++
+            }
             if(page){
               for(const path of page) queue.push(path)
               notify()
@@ -445,6 +474,7 @@ class Session {
           this.#active()
           check(keys.length<=MAX_READ)
           // Stores without paginated notifications still return the complete inventory.
+          if(metrics) metrics.listMs=Math.round(performance.now()-start)
           if(!queue.length) for(const path of keys) queue.push(path)
           check(keys.length===queue.length && keys.every((path,i)=>path===queue[i]))
           finished=true
@@ -496,10 +526,14 @@ class Session {
         keys=await this.#store.list('journal/')
         this.#active()
         check(keys.length<=MAX_READ)
-        for(let i=0;i<keys.length;i+=4){
+        // Avoid empty Promise batches for cached events. Still compare the complete
+        // inventory below and always re-read every object during a full audit.
+        const pending=full || !this.#events.size ? keys :
+          keys.filter(path=>!this.#events.has(path.slice(8)))
+        for(let i=0;i<pending.length;i+=4){
           if(full && i%100===0) report('Contrôle du journal · '+(i+1)+' / '+keys.length)
           this.#active()
-          await Promise.all(keys.slice(i,i+4).map(read))
+          await Promise.all(pending.slice(i,i+4).map(read))
           this.#active()
         }
       }
@@ -509,7 +543,12 @@ class Session {
         const ids = new Set(keys.map(k=>k.slice(8)))
         for(const id of this.#events.keys()) check(ids.has(id),'Journal incomplet. La dernière vue saine reste disponible.')
       }
+      const projectStart=metrics && performance.now()
       const view=!full && next.size===this.#events.size ? this.#projection() : project([...next.values()])
+      if(metrics){
+        metrics.events=keys.length
+        metrics.projectMs=Math.round(performance.now()-projectStart)
+      }
       return {view,entries:view.entries,next,hashes,clock}
   }
   async #checkEnvelope() {

@@ -35,7 +35,13 @@ test('Ouverture froide simulée · 500 films de 4 Go dans 10 dossiers',async t=>
   t.mock.method(S3.prototype,'list',async prefix=>{
     lists++
     await delay()
-    return [...objects.keys()].filter(k=>k.startsWith(prefix))
+    const keys=[...objects.keys()].filter(k=>k.startsWith(prefix))
+    // Simulate sparse additions across the lexicographically sorted inventory.
+    if(keys.length===518){
+      const fresh=keys.splice(510)
+      fresh.forEach((key,i)=>keys.splice(i*64,0,key))
+    }
+    return keys
   })
   t.mock.method(S3.prototype,'get',async path=>{
     assert.ok(objects.has(path) && !seen.has(path))
@@ -45,18 +51,32 @@ test('Ouverture froide simulée · 500 films de 4 Go dans 10 dossiers',async t=>
     active--
     return objects.get(path).slice()
   })
-  let journal
+  let journal,stats
   const start=performance.now()
-  const session=await open(config,password,{onProgress:m=>{if(m.startsWith('Inventaire')) journal=performance.now()}})
+  const session=await open(config,password,{onDiagnostics:value=>{stats=value;throw Error('Observer')},onProgress:m=>{if(m.startsWith('Inventaire')) journal=performance.now()}})
   const root=session.folderView()
   const end=performance.now()
   assert.equal(root.entries.length,10)
   assert.ok(root.entries.every(e=>root.childCounts.get(e.id)===50))
   assert.equal(session.entries.reduce((n,e)=>n+e.size,0),2_000_000_000_000)
   assert.ok(peak>16 && peak<=32)
+  assert.equal(stats.outcome,'ready')
+  assert.equal(stats.events,510)
+  assert.equal(stats.gets,510)
+  assert.equal(stats.peak,peak)
+  assert.ok(stats.totalMs>=stats.indexedMs && stats.indexedMs>=stats.keyReadyMs)
+  assert.ok(Object.values(stats).every(value=>value==='ready'||Number.isFinite(value)))
   assert.equal(lists,2)
   assert.equal(seen.size,511)
   t.diagnostic('Durée '+Math.round(end-start)+' ms, journal '+Math.round(end-journal)+' ms, pic '+peak+' GET')
+  for(let i=0;i<8;i++) await add('','Nouveau '+i,true)
+  peak=0
+  const refreshStart=performance.now()
+  await session.refresh()
+  t.diagnostic('Actualisation dispersée '+Math.round(performance.now()-refreshStart)+' ms, pic '+peak+' GET')
+  assert.equal(peak,4)
+  assert.equal(seen.size,519)
+  assert.equal(session.folderView().entries.length,18)
   session.lock()
 })
 
