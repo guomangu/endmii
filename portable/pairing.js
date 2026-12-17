@@ -85,9 +85,12 @@ function channel(id,key,expires,external){
       await new Promise(resolve=>setTimeout(resolve,1000))
     }
   }
-  async function guard(fn){
+  async function guard(fn,cancelOnError=true){
     try{return await fn()}catch(error){
-      void cancel()
+      // A repeated scan may lose the race for the first answer. It must
+      // not cancel an already established pair on the first device.
+      if(cancelOnError) void cancel()
+      else finish()
       if(Date.now()>=expires) throw new LinkError(timeout)
       fail(error,external)
     }
@@ -178,6 +181,6 @@ export async function receivePairing(fragment,signal){
           })
         }
       })
-    })
+    },false)
   }catch(error){fail(error,signal)}
 }
