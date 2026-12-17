@@ -22,3 +22,5 @@ La sauvegarde intégrale V2 passe par le sélecteur de dossier Android ou par S3
 Le contrôle de signature utilise la locale C.UTF-8 pour accepter les chemins accentués comme Téléchargements. Chaque build local utilise une signature temporaire différente. Android peut refuser la mise à jour sur une installation signée autrement. Tester de préférence sur un profil vierge.
 
 Pour la qualification manuelle sur téléphone, installer l’APK de test sur un profil dédié. Contrôler le formulaire d’invitation et le thème avant connexion. Sur un compte de test autorisé, vérifier la sélection multiple, la lecture avec sous-titres, le verrouillage, puis un aller-retour V2 via le même dossier parent et un compte cible neuf. Relever les versions Android et WebView sans identifiants.
+
+En lecture, Retour quitte d’abord le plein écran, puis ferme le lecteur pour retrouver la liste. En dehors du lecteur, Retour ferme les coffres. Voir [le parcours de validation Android](src/README.md).

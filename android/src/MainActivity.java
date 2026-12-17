@@ -10,11 +10,52 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.WebView;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.webkit.WebChromeClient.CustomViewCallback;
 import android.widget.LinearLayout;
 
 /** Client autonome. */
 public final class MainActivity extends Activity {
     private LinearLayout root;
+
+    private FrameLayout stage;
+    private View video;
+    private CustomViewCallback onHidden;
+    private Runnable unregisterBack;
+
+    void showVideo(View custom, CustomViewCallback callback) {
+        if (video != null || isFinishing() || custom.getParent() != null) {
+            callback.onCustomViewHidden();
+            return;
+        }
+        video = custom;
+        onHidden = callback;
+        stage.addView(video, -1, -1);
+        root.setVisibility(View.INVISIBLE);
+        video.requestFocus();
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController bars = stage.getWindowInsetsController();
+            if (bars != null) bars.hide(WindowInsets.Type.systemBars());
+        } else {
+            stage.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        }
+    }
+
+    void hideVideo() {
+        if (video == null) return;
+        CustomViewCallback callback = onHidden;
+        View old = video;
+        video = null;
+        onHidden = null;
+        stage.removeView(old);
+        root.setVisibility(View.VISIBLE);
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController bars = stage.getWindowInsetsController();
+            if (bars != null) bars.show(WindowInsets.Type.systemBars());
+        } else stage.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+        callback.onCustomViewHidden();
+    }
 
     private boolean dark;
     private Portable portable;
@@ -33,6 +74,7 @@ public final class MainActivity extends Activity {
 
     void closePortable() {
         if (portable == null) return;
+        hideVideo();
         root.removeAllViews();
         portable.close();
         portable = null;
@@ -45,6 +87,8 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onDestroy() {
+        if (unregisterBack != null) unregisterBack.run();
+        hideVideo();
         if (portable != null) {
             root.removeAllViews();
             portable.close();
@@ -78,7 +122,16 @@ public final class MainActivity extends Activity {
             });
 
         }
-        setContentView(root);
+        stage = new FrameLayout(this);
+        stage.setBackgroundColor(0xff101114);
+        stage.setSaveFromParentEnabled(false);
+        stage.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        if (Build.VERSION.SDK_INT >= 29) {
+            stage.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
+        }
+        stage.addView(root, -1, -1);
+        setContentView(stage);
+        if (Build.VERSION.SDK_INT >= 33) unregisterBack = BackApi33.register(this);
         if (Build.VERSION.SDK_INT >= 30) {
             root.post(() -> {
                 if (!root.isAttachedToWindow()) return;
@@ -92,5 +145,20 @@ public final class MainActivity extends Activity {
         openPortable();
     }
 
-    @Override public void onBackPressed() { closePortable(); }
+    private void back() {
+        if (video != null) hideVideo();
+        else if (portable != null) portable.back();
+    }
+
+    @Override public void onBackPressed() { back(); }
+
+    private static final class BackApi33 {
+        static Runnable register(MainActivity activity) {
+            android.window.OnBackInvokedDispatcher dispatcher = activity.getOnBackInvokedDispatcher();
+            android.window.OnBackInvokedCallback callback = activity::back;
+            dispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+            return () -> dispatcher.unregisterOnBackInvokedCallback(callback);
+        }
+    }
 }
