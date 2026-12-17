@@ -1,6 +1,8 @@
 # GUUU pour Linux x86_64
 
-Pour accéder directement à un bucket, choisir **Se connecter à S3** puis ouvrir ou créer un compte. Pour migrer un profil existant, déverrouiller le bureau, activer le web local, ouvrir le lien de copie et confirmer la destination. Ne supprimer ni le profil ni le trousseau.
+Choisir **Se connecter à S3** pour ouvrir **GUUU · Mon Drive** dans une fenêtre dédiée. Indiquer les coordonnées du bucket puis ouvrir ou créer un compte portable. Un second clic réactive la fenêtre existante. Réduire la fenêtre pour conserver la session pendant la lecture. La fermer termine la session du Drive intégré.
+
+Le coffre historique reste accessible depuis **Déverrouiller**. Pour migrer un profil existant, déverrouiller le bureau, activer le web local, ouvrir le lien de copie et confirmer la destination. Ne supprimer ni le profil ni le trousseau.
 
 Pour transférer un dossier ou télécharger tout le Drive après fermeture de la fenêtre, choisir **Transferts en arrière-plan** à l’accueil. Installer au préalable Node.js 22 ou plus récent sous /usr/bin/node. Garder la session Linux ouverte et le disque connecté. Rouvrir le même panneau pour suspendre ou arrêter le lot. Un export écrit en clair dans le dossier sélectionné.
 

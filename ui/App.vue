@@ -10,10 +10,15 @@ import {SkipBack,SkipForward,ZoomIn,ZoomOut,Maximize,Folder,FolderPlus,File,Cloc
 
 import {categories, extracted, format, type Category} from './formats'
 
+const openingDrive=ref(false)
 async function openPortable(){
-  if(!desktop) return
+  if(!desktop || openingDrive.value) return
+  const feedback=settings.value?.open ? settingsError : error
+  feedback.value=''
+  openingDrive.value=true
   try { await invoke('open_portable') }
-  catch { window.alert('Impossible d’ouvrir le navigateur. Vérifiez xdg-open.') }
+  catch { feedback.value='Impossible d’ouvrir Mon Drive. Vérifiez l’installation de WebKitGTK 4.1 et réessayez.' }
+  finally { openingDrive.value=false }
 }
 const category=ref<Category>()
 const group=(entry:Entry)=>format(entry)?.[0]
@@ -760,8 +765,9 @@ function playbackFailed(event:Event){
   <section :aria-busy="busy">
     <Cloud class="welcome-icon"/>
     <h1>Ouvrir mon Drive</h1>
-    <p>Connectez votre stockage S3 dans le navigateur pour retrouver vos fichiers chiffrés sur tous vos appareils.</p>
-    <button class="primary" :disabled="busy" @click="openPortable"><Globe/>Se connecter à S3</button>
+    <p>Connectez votre stockage S3 dans une fenêtre GUUU dédiée pour retrouver vos fichiers chiffrés sur tous vos appareils.</p>
+    <button class="primary" :disabled="busy || openingDrive" @click="openPortable"><FolderOpen/>Se connecter à S3</button>
+    <p v-if="openingDrive" role="status">Ouverture de Mon Drive…</p>
     <BackgroundTransfers v-if="linuxDesktop" :disabled="busy"/>
     <div class="local-access">
       <strong>Coffre de cet ordinateur</strong>
@@ -934,7 +940,7 @@ function playbackFailed(event:Event){
     <button id="theme-dark" :aria-pressed="theme==='dark'" @click="chooseTheme('dark')"><Moon/>Sombre</button>
   </div>
   <strong>Connexions S3</strong>
-    <button v-if="desktop" class="soft" @click="openPortable"><Globe/>Se connecter à S3</button>
+    <button v-if="desktop" class="soft" :disabled="openingDrive" @click="openPortable"><FolderOpen/>Se connecter à S3</button>
     <a v-else-if="web" href="/portable/" target="_blank" rel="noopener noreferrer">Se connecter à S3 dans un nouvel onglet</a>
   <p v-if="!native">Les connexions sont disponibles dans l’application de bureau.</p>
   <p v-else-if="locked">Déverrouillez le coffre pour gérer vos connexions.</p>

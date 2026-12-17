@@ -32,12 +32,12 @@ for item in bin/guuu bin/guuu-desktop share/applications/guuu.desktop \
 done
 cat >"$root/DEBIAN/control" <<CONTROL
 Package: guuu
-Version: $version-3
+Version: $version-4
 Architecture: amd64
 Section: utils
 Priority: optional
 Maintainer: GUUU <guuu@localhost.invalid>
-Depends: xdg-utils, libc6 (>= 2.41), libgcc-s1, libgtk-3-0t64, libwebkit2gtk-4.1-0, libjavascriptcoregtk-4.1-0, libsoup-3.0-0, libglib2.0-0t64, libsecret-tools, zenity, ffmpeg (>= 7:7.1), util-linux, poppler-utils, python3, ca-certificates, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
+Depends: libc6 (>= 2.41), libgcc-s1, libgtk-3-0t64, libwebkit2gtk-4.1-0, libjavascriptcoregtk-4.1-0, libsoup-3.0-0, libglib2.0-0t64, libsecret-tools, zenity, ffmpeg (>= 7:7.1), util-linux, poppler-utils, python3, ca-certificates, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
 Recommends: gnome-keyring, gstreamer1.0-libav, gstreamer1.0-plugins-bad
 Suggests: python3-venv, nodejs (>= 22)
 Description: GUUU encrypted desktop library for S3 storage
@@ -46,6 +46,6 @@ Description: GUUU encrypted desktop library for S3 storage
 CONTROL
 chmod 0644 "$root/DEBIAN/control"
 find "$root" -exec touch -h -d "@$SOURCE_DATE_EPOCH" -- {} +
-name="guuu_${version}-3_amd64.deb"
+name="guuu_${version}-4_amd64.deb"
 dpkg-deb --root-owner-group --threads-max=1 -Zxz -z6 --build "$root" "$work/$name"
 mv -T -- "$work/$name" "$out/$name"
