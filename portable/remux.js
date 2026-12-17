@@ -186,8 +186,22 @@ export async function openRemux(session,entry,player,signal,options={}){
         try{
           media.duration=duration
           const streams=[video,tracks[index]].filter(Boolean).map(info=>({info,buffer:media.addSourceBuffer(info.mime)}))
-          let generation
+          let generation, feedStart
+          function covered(t){
+            // After a restart, other islands may belong to a previous feed.
+            // Reuse only a continuous range anchored at this feed's position.
+            if(t<feedStart) return false
+            return streams.every(({buffer})=>{
+              const ranges=buffer.buffered
+              for(let i=0;i<ranges.length;i++){
+                if(ranges.start(i)<=Math.min(t,feedStart+0.1) &&
+                  ranges.end(i)>=Math.min(duration,t+1)) return true
+              }
+              return false
+            })
+          }
           function feed(position){
+            feedStart=position
             generation?.abort()
             generation=new AbortController()
             const cancel=AbortSignal.any([local,generation.signal])
@@ -204,7 +218,7 @@ export async function openRemux(session,entry,player,signal,options={}){
             const t=player.currentTime
             if(Math.abs(last-t)<0.05){last=-1;return}
             last=-1
-            try{feed(t)}catch{fail()}
+            try{if(!covered(t)) feed(t)}catch{fail()}
           },{signal:local})
           feed(target)
         }catch{fail()}
@@ -225,6 +239,8 @@ function change(buffer,signal,apply){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
     const done=event=>{
+      // abort() queues updateend, which may arrive during the next append.
+      if(event.type==='updateend' && buffer.updating) return
       buffer.removeEventListener('updateend',done)
       buffer.removeEventListener('error',done)
       signal.removeEventListener('abort',done)
