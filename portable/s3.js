@@ -147,8 +147,9 @@ function page(bytes, prefix) {
   check(!/<!|<\?(?!xml\s)/i.test(text))
   const root = new DOMParser().parseFromString(text, 'application/xml').documentElement
   check(root.localName === 'ListBucketResult' && !root.getElementsByTagNameNS('*','parsererror').length)
-  function field(node, name) {
+  function field(node, name, optional=false) {
     const matches = Array.from(node.children).filter(el => el.localName === name)
+    if (optional && !matches.length) return null
     check(matches.length === 1 && !matches[0].childElementCount)
     return matches[0].textContent
   }
@@ -157,16 +158,17 @@ function page(bytes, prefix) {
   check(truncated === 'true' || truncated === 'false')
   const items = Array.from(root.children).filter(el => el.localName === 'Contents')
   const keys = items.map(el => field(el,'Key'))
+  const etags = items.map(el => field(el,'ETag',true))
   const sizes = items.map(el => {
-    if(!Array.from(el.children).some(child=>child.localName==='Size')) return undefined
-    const text=field(el,'Size')
+    const text=field(el,'Size',true)
+    if(text===null) return undefined
     check(/^\d+$/.test(text) && Number.isSafeInteger(Number(text)))
     return Number(text)
   })
   check(keys.length <= 1000 && field(root,'KeyCount') === String(keys.length))
   const token = truncated === 'true' ? field(root,'NextContinuationToken') : null
   if (token !== null) check(token.length > 0 && token.length <= 4096)
-  return {keys, sizes, token}
+  return {keys, sizes, etags, token}
 }
 
 export class S3Error extends Error {}
@@ -359,17 +361,17 @@ export class S3 {
     const seen = new Set()
     let count=0
     for (let i=0; i<1000; i++) {
-      const {keys, sizes, token} = page(await this.#request('/', query, undefined, 2 * 1024 ** 2), prefix)
+      const {keys, sizes, etags, token} = page(await this.#request('/', query, undefined, 2 * 1024 ** 2), prefix)
       for (const [index,key] of keys.entries()) {
         check(key.startsWith(prefix))
         const item = relative(key.slice(this.#prefix.length))
         check(!result.has(item) && ++count <= limit, 'Inventaire instable ou trop volumineux.')
-        if(visit) visit(item,sizes[index])
-        else result.add(item)
+        result.add(item)
+        if(visit) visit(item,sizes[index],etags[index])
       }
-      onPage?.(count,keys.map(key=>key.slice(this.#prefix.length)),sizes)
+      onPage?.(count,keys.map(key=>key.slice(this.#prefix.length)),sizes,etags)
       this.#signal?.throwIfAborted()
-      if (token === null) return Array.from(result)
+      if (token === null) return visit ? [] : Array.from(result)
       check(!seen.has(token))
       seen.add(token)
       query['continuation-token'] = token
