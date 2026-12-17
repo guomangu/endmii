@@ -126,17 +126,23 @@ Dans **Sauvegarde complète · V2**, choisir Exporter, puis le dossier local ou 
 
 `archive.js` encode GUUUARC1 avec une enveloppe GUK2 dédiée (Argon2id et AES-256-GCM), la taille du manifeste chiffré sur 32 bits petit-boutistes, puis le manifeste et les blocs de 4 Mio. Le manifeste authentifie l’en-tête. Les blocs authentifient l’empreinte du manifeste chiffré et leurs indices de fichier et de bloc. Le décodeur refuse les tailles incohérentes et les octets supplémentaires.
 
+## Installation Web
+
+Sur HTTPS sous `/portable/`, hors hôte Android, `app.js` associe `manifest.webmanifest`, présente **Installer GUUU** lorsque le navigateur fournit son événement d’installation et réutilise le worker des plages. L’icône et le lancement autonome utilisent le même domaine et un départ fixe sans fragment. Ne pas ajouter de second worker à cette portée. Hors ligne, la navigation racine présente un message si le navigateur signale la coupure. Aucune réponse réseau n’est mise dans CacheStorage. Le stockage chiffré existant et les préférences locales suivent leurs règles habituelles.
+
 ## Navigation dans le Drive
 
 À chaque ouverture à froid, le client lit et déchiffre tout le journal du compte. Pendant la session, `engine.js` réutilise en mémoire la vue calculée et son index. Dans **Mon Drive**, hors recherche et sélection, `session.folderView(parent)` fournit les entrées du dossier courant, le fil d’Ariane et le nombre d’enfants directs de chaque sous-dossier. Naviguer entre ces deux niveaux ne nécessite aucune nouvelle lecture du journal. Les miniatures peuvent déclencher leurs propres lectures. La recherche et les sélections entre dossiers utilisent la vue complète.
 
-L’icône **Actualiser la vue** à côté de la recherche relit l’inventaire et conserve le dossier courant s’il existe encore. Verrouiller le compte libère son index.
+Pendant le déverrouillage interactif, `onFolder` fournit uniquement le nom et les identifiants des dossiers dont l’ajout est déjà authentifié. L’aperçu partiel conserve les parents d’origine et reste sans accès aux fichiers. Le choix du dossier est résolu après application des déplacements. L’annulation et les erreurs purgent cet aperçu.
+
+L’icône **Actualiser la vue** à côté du thème relit l’inventaire et conserve le dossier courant s’il existe encore. Verrouiller le compte libère son index.
 
 ## Copier et déplacer
 
 Dans le compte propriétaire, utiliser **Copier** ou **Couper** sur une ligne ou sur la sélection. Rejoindre la destination dans **Mon Drive**, hors recherche, puis choisir **Coller ici**. Les raccourcis Ctrl ou Cmd avec C, X et V fonctionnent hors saisie et dialogue. La barre de progression compte les éléments traités après préparation du lot. Le presse-papiers reste en mémoire et se vide au changement de compte ou au verrouillage. **Annuler** retire la préparation ou interrompt les prochaines écritures. Les éléments déjà publiés restent acquis. Après une erreur, actualiser avant de relancer.
 
-`engine.js` expose `session.paste(mode, ids, parent, onProgress, control)` au propriétaire. Les modes sont `copy` et `move`. La progression et le résultat indiquent `done` et `total` en éléments. Un signal d’annulation interrompt le travail. La copie parcourt les dossiers parents avant les enfants, attribue de nouveaux identifiants et rechiffre chaque fichier et sa miniature avec une clé indépendante par blocs de 4 Mio maximum. Les dates et métadonnées média sont reprises. Les favoris, étiquettes, listes et positions restent associés aux originaux. Une interruption avant la publication peut laisser des blocs orphelins.
+`engine.js` expose `session.paste(mode, ids, parent, onProgress, control)` au propriétaire. Les modes sont `copy` et `move`. La progression et le résultat indiquent `done` et `total` en éléments. `control.onBlock` fournit bytes, units et work pour chaque bloc écrit, sans déclarer le fichier terminé avant sa validation. Un signal d’annulation interrompt le travail. La copie parcourt les dossiers parents avant les enfants, attribue de nouveaux identifiants et rechiffre chaque fichier et sa miniature avec une clé indépendante par blocs de 4 Mio maximum. Les dates et métadonnées média sont reprises. Les favoris, étiquettes, listes et positions restent associés aux originaux. Une interruption avant la publication peut laisser des blocs orphelins.
 
 Un déplacement conserve les identifiants, les attributs et tous les objets d’origine. Un événement de journal chiffré `profile` de valeur nulle cible son propre identifiant neuf, distinct des profils connus. L’extension `move` décrit la nouvelle position. RC8 ouvre le compte avec les positions historiques sans retirer de profil. Pour préserver cette compatibilité, les ajouts doivent respecter la profondeur maximale de 64 dans les deux arborescences. `clipboard.js` résout les homonymes et les racines imbriquées. Un déplacement devenu cyclique ou trop profond après une modification concurrente est ignoré lors du rejeu. Les sauvegardes lisent la vue effective, parents avant descendants.
 

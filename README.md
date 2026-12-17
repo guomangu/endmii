@@ -6,6 +6,12 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 > **RC9 est une préversion.** Commencez avec des fichiers sans importance et gardez une copie indépendante. Les droits par espace n’ont pas été validés sur le fournisseur testé. **Ne donnez jamais à un ami une clé couvrant tout le bucket.**
 
+## Installer GUUU comme application Web
+
+Ouvrez [guuu.fr/portable/](https://guuu.fr/portable/) ou le chemin `/portable/` de votre instance HTTPS dans Chrome. Utilisez **Installer GUUU** en haut de page quand Chrome le propose, puis confirmez. Vous pouvez aussi passer par le menu d’installation du navigateur. Sur l’appareil, lancez ensuite **GUUU** depuis le menu des applications ou l’écran d’accueil. Le raccourci ouvre une fenêtre dédiée sans reprendre de lien privé.
+
+L’application Web nécessite une connexion pour accéder à S3. En cas de coupure, rétablissez le réseau puis choisissez **Réessayer**. Évitez de fermer la fenêtre pendant un transfert. L’installation ne confère pas les services de fond natifs de Fedora ou d’Android.
+
 ## Quel parcours choisir ?
 
 | Votre situation | Par où commencer |
@@ -190,14 +196,14 @@ Dans le Drive de la RC9, ouvrez un fichier par son nom. **Fermer** ou **Échap**
 |---|---|
 | Tous les formats | **Précédent** et **Suivant** parcourent la file. Ouvrez-la pour filtrer par type. **Tous** retrouve les autres fichiers. Utilisez **Plein écran** si disponible. |
 | Vidéo et musique | **K** alterne lecture et pause. **J** recule de dix secondes, **L** avance d’autant. Sur écran tactile, utilisez les boutons sous le média. Réglez la vitesse dans le menu **1 ×**. |
-| Vidéo | Choisissez le plein écran si disponible. Les pistes audio et les sous-titres dépendent du format et de l’appareil. |
+| Vidéo | Choisissez le plein écran si disponible. Les pistes audio et les sous-titres dépendent du format et de l’appareil. Après la RC9, le menu **Audio** gère aussi les pistes de MP4, M4A et M4V classiques non fragmentés sous Chromium. Pour des sous-titres non détectés, utilisez un fichier SRT ou VTT associé. |
 | Photos et documents | Utilisez **+** et **−** pour le zoom, **Ajuster** pour revenir à la vue initiale. Les flèches gauche et droite changent de fichier. Si le navigateur bloque le PDF isolé, utilisez **Télécharger**. |
 
 Cliquez sur **Sélectionner** et cochez des fichiers ou des dossiers. Ouvrez un autre dossier par son nom pour compléter votre sélection. **Tous les résultats** inclut toutes les pages de la vue. Choisissez **Lire la sélection** pour parcourir les fichiers compatibles, sous-dossiers compris, ou **Ajouter à une liste** pour les retrouver plus tard. Un fichier coché en même temps que son dossier apparaît une seule fois. Sans sélection, ouvrir un fichier utilise la vue courante.
 
 **Pour ranger vos fichiers**, cochez les éléments puis choisissez **Copier** ou **Couper**. Ouvrez le dossier de destination dans **Mon Drive** et choisissez **Coller ici**. Les raccourcis Ctrl+C, Ctrl+X et Ctrl+V fonctionnent aussi avec la touche ⌘. Ce presse-papiers appartient au compte propriétaire ouvert et disparaît au verrouillage. **Couper** laisse les originaux en place jusqu’au collage.
 
-**Depuis les sources après RC9**, la barre de copie avance à chaque bloc de 4 Mio et à chaque validation de métadonnées. **+ Compte** attend la fin ou l’annulation du collage, de l’export simple ou de l’archive. Les transferts de dossiers restent attachés à leur compte. L’icône **Actualiser** près du thème relit le journal pour mettre à jour le Drive. Elle ne republie aucun partage. La navigation prépare les sous-dossiers de la vue courante. La première ouverture vérifie encore le journal complet, sans télécharger le contenu de tous les fichiers.
+**Depuis les sources après RC9**, la barre de copie avance à chaque bloc de 4 Mio et à chaque validation de métadonnées. **+ Compte** attend la fin ou l’annulation du collage, de l’export simple ou de l’archive. Les transferts de dossiers restent attachés à leur compte. L’icône **Actualiser** près du thème relit le journal pour mettre à jour le Drive. Elle ne republie aucun partage. Pendant une ouverture lente, choisissez un dossier dans l’aperçu partiel. Le Drive s’ouvre sur son emplacement vérifié à la fin de la synchronisation. La navigation prépare les sous-dossiers de la vue courante. La première ouverture vérifie encore le journal complet, sans télécharger le contenu de tous les fichiers.
 
 Un nom déjà pris reçoit un numéro, par exemple `Film (2).mp4`. Une copie télécharge, déchiffre puis rechiffre les données par blocs pour les renvoyer au stockage. Elle consomme de la bande passante et de l’espace supplémentaire. Un déplacement change le classement sans renvoyer le contenu. Après interruption, actualisez la destination et vérifiez les éléments déjà traités avant de relancer. Utilisez la nouvelle version sur chaque appareil pour voir les déplacements. La RC8 affiche encore les anciens emplacements.
 

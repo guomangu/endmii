@@ -35,3 +35,5 @@ Dépendances examinées le 16 décembre 2026 pour Fedora 44 ([base](https://pack
 Les paquets utilisent [guuu.desktop](guuu.desktop) et [USAGE.md](USAGE.md). Le chemin absolu `/usr/bin/guuu-desktop --drive %u` évite de lancer une version personnelle trouvée dans le PATH. L’action **Bureau complet** ouvre le même exécutable sans argument. L’archive conserve [son lanceur relatif](guuu-portable.desktop) et [sa notice](USAGE-portable.md).
 
 Le fichier guuu.desktop déclare `x-scheme-handler/guuu` et un seul argument URL facultatif. Contrôler avec `desktop-file-validate packaging/*.desktop`, puis tester `/usr/bin/guuu-desktop --drive guuu://open` dans une session de qualification. Cette commande démarre la fenêtre GTK indépendante. Ne jamais transmettre de lien de partage comme argument.
+
+`web.sh` inclut les deux icônes PNG et le manifeste dans le client Web. Ces trois ressources d’installation sont spécifiques au Web. `verify.sh` les compare aux sources, tandis que `build.sh` vérifie les ressources partagées dans le binaire.

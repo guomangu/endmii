@@ -8,6 +8,8 @@ Installer `guuu.py` et le dossier `portable/` à côté, avec Python 3 et SQLite
 
 Le frontal HTTPS transmet le trafic sur le port 8888 depuis la boucle locale ou le couple réseau `GUUU_PROXY_PAIR`. Transmettre le nom public exact dans Host, sans port, avec X-Forwarded-Proto https, Origin, Content-Type et Content-Length. Accepter POST et OPTIONS avec des corps jusqu’à 4 195 328 octets, sans compression ni transfert segmenté vers le processus Python. Ne pas enregistrer les corps ou identifiants. Vérifier les règles du frontal avant activation.
 
+Pour la PWA, copier aussi `portable/manifest.webmanifest`, `guuu-192.png` et `guuu-512.png` avec le client. Servir en HTTPS au chemin `/portable/`. Le manifeste doit conserver le type `application/manifest+json`. Tester le lancement après installation dans un profil Chrome vierge, puis la coupure et la reprise réseau. L’identité de l’application est liée au domaine.
+
 Préserver les CSP, le type JavaScript et le chemin de `/portable/media-sw.js`. Ce service worker ne se connecte pas au réseau. Le serveur ne résout jamais les URL temporaires `/portable/__media/`.
 
 ## Domaine personnalisé
