@@ -2,6 +2,8 @@
 
 Depuis la racine avec Node 22.23.4, lancer `node --test portable/tests/pure.mjs`. Le test vérifie les enveloppes de compte et de récupération, le refus des données altérées ou déplacées entre contextes, un vecteur SigV4 synthétique et la convergence du journal. Aucun fournisseur contacté.
 
+Pour les transferts, lancer `node --test portable/tests/transfers.mjs`. Deux fichiers virtuels de 2 Tio contrôlent le total, la lecture bornée à un bloc de 4 Mio, la pause et le verrouillage. Un fichier de 4 Mio et 37 octets traverse les reprises en import et en export, avec vérification des altérations et des collisions. Les doubles en mémoire remplacent S3, le stockage local et les handles de fichiers. Ces tests ne mesurent ni le débit ni la capacité réelle du disque.
+
 Avec le client servi sur `http://127.0.0.1:1420/portable/`, lancer `node portable/tests/s3-drive.mjs`. Deux contextes Chromium indépendants partagent un stockage simulé en mémoire. Le premier crée le coffre et importe un texte. Le second se reconnecte en largeur mobile et vérifie le téléchargement octet par octet. Le test bloque les sorties réseau et ne qualifie ni CORS ni IAM.
 
 Pour le kit de connexion, lancer `node --test portable/tests/account.mjs`. Des clés synthétiques éphémères servent à vérifier hors réseau la réouverture, l’absence des valeurs en clair, la confirmation de l’origine et le refus des champs inattendus, phrases incorrectes et données altérées. Le contrôle de la politique IAM porte sur le préfixe et la création conditionnelle, sans appel au fournisseur.
@@ -39,7 +41,7 @@ Utiliser des identifiants de qualification aléatoires dans un bucket de test. V
 
 La dernière qualification IDrive a enregistré les coordonnées d’un compte dans le journal chiffré du second. Un nouveau profil navigateur a chargé la fiche sans renseigner les champs secrets. La suppression a ensuite retiré la fiche du carnet. Sur guuu.fr, un import JSON synthétique a survécu au rechargement. L’export a restitué exactement les trois champs attendus et l’oubli a persisté au rechargement suivant.
 
-retry.mjs vérifie les délais et le classement des erreurs S3 sans réseau.
+`retry.mjs` vérifie hors réseau les délais des requêtes S3, le budget de 30 minutes des relances par bloc avec horloge simulée, les refus définitifs et l’annulation pendant l’attente.
 
 Après démarrage du serveur de test, lancer `node portable/tests/verify.mjs`. Node crée une archive synthétique. Chromium se déconnecte après le chargement de la page, vérifie cette archive puis refuse un mauvais mot de passe, une troncature et une altération. Le test exige zéro requête après déconnexion, la remise à zéro des champs et l’absence d’ouverture du coffre.
 
