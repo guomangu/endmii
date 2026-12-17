@@ -6,6 +6,8 @@ Pour les transferts, lancer `node --test portable/tests/transfers.mjs`. Deux fic
 
 Avec le client servi sur `http://127.0.0.1:1420/portable/`, lancer `node portable/tests/s3-drive.mjs`. Deux contextes Chromium indépendants partagent un stockage simulé en mémoire. Le premier crée le coffre et importe un texte. Le second se reconnecte en largeur mobile et vérifie le téléchargement octet par octet. Le test bloque les sorties réseau et ne qualifie ni CORS ni IAM.
 
+Avec le même serveur local, `node portable/tests/login-mobile.mjs` utilise Chromium à 320 pixels et un journal chiffré synthétique de 1 001 événements. Le test vérifie les attributs de saisie automatique, la construction de l’adresse IDrive, les espaces significatifs du mot de passe, le brouillon de session sans secrets, la correction après erreur, l’annulation, la progression et le plafond de huit lectures simultanées. Le navigateur bloque les sorties réseau. Le remplissage par le gestionnaire de mots de passe Android reste à vérifier sur appareil.
+
 Pour le kit de connexion, lancer `node --test portable/tests/account.mjs`. Des clés synthétiques éphémères servent à vérifier hors réseau la réouverture, l’absence des valeurs en clair, la confirmation de l’origine et le refus des champs inattendus, phrases incorrectes et données altérées. Le contrôle de la politique IAM porte sur le préfixe et la création conditionnelle, sans appel au fournisseur.
 
 Pour les invitations, lancer `node --test portable/tests/invitation.mjs`. Deux clés éphémères distinctes permettent de vérifier hors réseau les rôles lecteur, déposant et contributeur. Les tests contrôlent la séparation entre enveloppes de compte et de membre et le refus des données altérées ou des champs secrets supplémentaires.
@@ -55,6 +57,6 @@ Avec le serveur local, `node portable/tests/android-files.mjs` simule le port de
 
 directory.mjs utilise le disque privé du profil Chromium jetable et contrôle les accès en lecture seule, les refus de remplacement et de traversée, ainsi que l’annulation. Le bloc 262144 teste le chemin à 1 Tio sans écrire un téraoctet.
 
-Exécuter `node --test portable/tests/iam.mjs` pour contrôler les préfixes et actions proposés par rôle. Avec le serveur local, `node portable/tests/invitation-browser.mjs` vérifie dans Chromium à 320 pixels qu’un accord absent, une origine différente ou une mauvaise phrase provoquent un refus sans requête externe. Le formulaire doit effacer les secrets. Aucun test local ne prouve l’application effective de la politique IAM chez le fournisseur.
+Exécuter `node --test portable/tests/iam.mjs` pour contrôler les préfixes et actions proposés par rôle. Avec le serveur local, `node portable/tests/invitation-browser.mjs` vérifie dans Chromium à 320 pixels qu’un accord absent, une origine différente ou une mauvaise phrase provoquent un refus sans requête externe. Après refus, les champs restent corrigibles et le consentement est retiré. La fermeture efface les secrets de l’invitation et du kit, également testé par `node portable/tests/account-browser.mjs`. Aucun test local ne prouve l’application effective de la politique IAM chez le fournisseur.
 
 iam.mjs contrôle les ressources, les préfixes de liste, la condition de création exclusive et les entrées malformées. Aucun test local ne remplace la vérification des droits effectifs S3.

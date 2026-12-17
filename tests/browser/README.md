@@ -1,7 +1,7 @@
 # Aperçu web
 
 Voir la [matrice des actions](ACTIONS.md) pour distinguer aperçu, profil isolé et vérifications manuelles.
-À 320 et 1440 pixels, `preview.mjs` injecte uniquement un pont Tauri de test pour vérifier l’accueil verrouillé, le maintien du déverrouillage local et l’appel à `open_portable`. Le dialogue Linux démarre un import et un export fictifs sans accès HTTP. Le test vérifie la pause, la réouverture, la reprise, l’annulation et l’effacement des champs. Il ne lance pas le navigateur système.
+À 320 et 1440 pixels, `preview.mjs` injecte uniquement un pont Tauri de test pour vérifier l’accueil verrouillé, le maintien du déverrouillage local et l’appel à `open_portable`. Le dialogue Linux démarre un import et un export fictifs sans accès HTTP. Le test vérifie la conservation des champs après annulation du sélecteur, leur effacement explicite, puis la pause, la réouverture, la reprise et l’annulation du transfert. Il ne lance pas le navigateur système.
 
 Depuis `ui/`, lancer `npm ci && npm run build && npx vite preview --host 127.0.0.1 --port 1420 --strictPort`. Dans un autre terminal sous `tests/browser/`, lancer `npm ci`, puis `npx playwright install chromium --only-shell` si Chromium manque, et `npm test`. npm génère `node_modules/`, ignoré par Git.
 
