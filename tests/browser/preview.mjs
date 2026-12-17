@@ -9,10 +9,31 @@ try {
   for (const width of [320, 1440]) {
     const desktop = await browser.newPage({ viewport: { width, height: 800 } });
     desktop.setDefaultTimeout(5000);
+    const http = [];
+    await desktop.route('**/*', route => {
+      const req = route.request();
+      if (['fetch', 'xhr'].includes(req.resourceType()) || new URL(req.url()).origin !== 'http://127.0.0.1:1420') {
+        http.push(req.method());
+        return route.abort();
+      }
+      return route.continue();
+    });
     await desktop.addInitScript(() => {
+      Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64' });
       window.isTauri = true;
       window.commands = [];
-      window.__TAURI_INTERNALS__ = { invoke: async command => { window.commands.push(command); } };
+      const status = { state: 'idle', mode: '', done: 0, total: 0, message: '' };
+      window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
+        window.commands.push(command);
+        if (command === 'background_start') {
+          window.submission = args;
+          Object.assign(status, { state: 'running', mode: args.request.mode, total: 2 * 1024 ** 4 });
+        }
+        if (command === 'background_control') {
+          status.state = { pause: 'paused', resume: 'running', cancel: 'cancelled' }[args.action];
+        }
+        return { ...status };
+      } };
     });
     await desktop.goto('http://127.0.0.1:1420/');
     await desktop.getByRole('heading', { name: 'Ouvrir mon Drive' }).waitFor();
@@ -20,6 +41,37 @@ try {
     assert.ok(await desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await desktop.getByRole('button', { name: 'Se connecter à S3' }).click();
     assert.deepEqual(await desktop.evaluate(() => window.commands), ['open_portable']);
+    const state = value => desktop.locator('#background-status[data-state="' + value + '"]').waitFor();
+    await desktop.click('#background-open');
+    await desktop.locator('#background-form').waitFor();
+    const request = {
+      mode: width === 320 ? 'import' : 'export', url: 'https://bucket.s3.example.invalid',
+      region: 'eu-west-1', username: 'test', accessKey: 'sample-key',
+      secretKey: 'sample-secret', password: 'mot-de-passe-de-test'
+    };
+    for (const [name, value] of Object.entries(request)) {
+      const field = desktop.locator('#background-form [name="' + name + '"]');
+      if (name === 'mode') await field.selectOption(value);
+      else await field.fill(value);
+    }
+    assert.ok(await desktop.locator('#background-dialog').evaluate(el => el.scrollWidth <= el.clientWidth));
+    await desktop.click('#background-start');
+    await state('running');
+    assert.deepEqual(await desktop.evaluate(() => window.submission), { request });
+    await desktop.click('#background-pause');
+    await state('paused');
+    await desktop.click('#background-close');
+    await desktop.locator('#background-dialog').waitFor({ state: 'hidden' });
+    await desktop.click('#background-open');
+    await state('paused');
+    await desktop.click('#background-resume');
+    await state('running');
+    desktop.once('dialog', dialog => dialog.accept());
+    await desktop.click('#background-cancel');
+    await state('cancelled');
+    assert.ok(await desktop.locator('#background-form input').evaluateAll(fields =>
+      fields.length === 6 && fields.every(field => !field.value)));
+    assert.deepEqual(http, []);
     await desktop.close();
   }
   for (const [width, height] of [[1440, 900], [1024, 768], [390, 844], [320, 640]]) {
@@ -67,6 +119,7 @@ try {
       assert.equal(new URL(page.url()).hash, '');
       await page.getByText('Aperçu web').filter({ visible: true }).first().waitFor();
       await page.getByText('Votre espace est vide', { exact: true }).waitFor();
+      assert.equal(await page.locator('#background-open, #background-dialog').count(), 0);
       assert.equal(await page.locator('.list .row').count(), 0);
       assert.ok(await button('Actualiser').isDisabled());
       assert.ok(await button('Verrouiller').isDisabled());
