@@ -19,6 +19,7 @@ if (( online )); then
     (cd tests/browser && ./node_modules/.bin/playwright install --with-deps chromium --only-shell)
 fi
 
+node --test tests/background.mjs
 node --test portable/tests/{pure,retry,archive,trust,vault,iam,invitation,account,transfers}.mjs
 (
     root=$(mktemp -d)

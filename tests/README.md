@@ -7,6 +7,10 @@ Depuis la racine du projet, lancer `cargo test --locked --test corpus`.
 
 `cargo test --locked --test cache` contrôle la promotion et l’éviction LRU à la 33e page de 1 Mio, puis la relecture systématique des pages invalides sans restitution.
 
+## Transfert autonome Linux
+
+Après `(cd ui && npm run build)`, exécuter `node --test tests/background.mjs` depuis la racine avec 300 Mio libres. Le test démarre `target/transfer/runner.cjs` avec `mock-transfer.cjs` préchargé, sans réseau. Il crée un coffre factice, teste pause, annulation et reprise depuis un second processus, puis contrôle la confidentialité de l’état, le refus des liens et la protection des destinations existantes. Un second scénario interrompt une écriture à 174 616 576 octets, vérifie le refus d’un suffixe altéré et compare le fichier repris bloc par bloc. Les dossiers jetables sont créés sous `target/` puis supprimés.
+
 ## Validation Linux
 
 Depuis la racine, `bash tests/ci.sh` utilise par défaut les caches locaux Cargo et npm, Chromium déjà installé pour Playwright et la base locale RustSec. Le script réinstalle les dépendances npm verrouillées, construit Vue, vérifie le formatage, compile, lance Clippy et les tests Rust des deux projets, puis contrôle l’aperçu sur le port local 1420 et audite les deux verrous Rust. Laisser ce port libre. Les tests ignorés restent exclus.
