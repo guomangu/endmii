@@ -254,6 +254,7 @@ class Session {
   lock() {
     this.#controller.abort()
     this.#events.clear()
+    this.#temporary.clear()
     this.#hashes.clear()
     this.#config=this.#coordinates=this.#envelope=null
     this.label=''
@@ -476,32 +477,251 @@ class Session {
   playlist(name,target,value) { return this.#serial(()=>this.#append({op:'playlist',name:name.trim().normalize('NFC'),target,value})) }
   tags(target,value) { return this.#serial(()=>this.#append({op:'tags',target,value:[...value]})) }
 
-  upload(parent,files,onProgress=()=>{}) {
-    const batch = Array.from(files)
-    return this.#serial(async()=>{
-      this.#deposit()
-      check(batch.length && batch.length<=10000,'Sélection vide ou supérieure à 10 000 fichiers.')
-      const directories = new Map()
-      for (const [index,file] of batch.entries()) {
-        this.#active()
-        check(this.#events.size < MAX_EVENTS,"Limite du journal atteinte.")
-        check(file.size<=MAX_FILE,'Un fichier dépasse 2 Tio.')
-        const parts = (file.webkitRelativePath || file.name).split('/').map(safeName)
-        check(parts.length<=64)
-        const name = parts.pop()
-        let folder=parent, path=''
-        for (const part of parts) {
-          path += '/'+part
-          if (!directories.has(path)) directories.set(path,await this.#dir(folder,part))
-          folder=directories.get(path)
-        }
-        this.#folder(folder)
-        await this.#uploadFile(file,{id:randomId(),secret:randomId(),op:'add',parent:folder,name,
-          folder:false,size:file.size,type:file.type||'',modified:Date.now()},
-          percent=>onProgress('Fichier '+(index+1)+' / '+batch.length+' · '+percent+' %'))
-        onProgress('Fichiers importés : '+(index+1)+' / '+batch.length)
-      }
+  // Le contexte dédié évite de réutiliser ces marqueurs comme objets du coffre.
+  async sealExport(id,value) {
+    this.#active()
+    check(this.#access!=='inbox' && validId(id),forbidden)
+    const raw=encode(value)
+    try{
+      check(raw.length<=65536)
+      const bytes=await seal(this.#key,raw,this.#prefix+'local-export-v1/'+id)
+      this.#active()
+      let text=''
+      for(let i=0;i<bytes.length;i+=4096) text+=String.fromCharCode(...bytes.subarray(i,i+4096))
+      return btoa(text)
+    }finally{raw.fill(0)}
+  }
+  async unsealExport(id,text) {
+    this.#active()
+    check(this.#access!=='inbox' && validId(id),forbidden)
+    check(typeof text==='string' && text.length<=87420)
+    const bytes=Uint8Array.from(atob(text),c=>c.charCodeAt(0))
+    const raw=await unseal(this.#key,bytes,this.#prefix+'local-export-v1/'+id)
+    try{this.#active();return decode(raw)}finally{raw.fill(0)}
+  }
+
+  // LIST contrôle la présence et les tailles annoncées, dans tout ordre.
+  // Une modification de même taille hors dernier bloc sera détectée par GCM
+  // à la lecture. La reprise évite ainsi de télécharger plusieurs Tio.
+  async #inventory(store,id,size,required) {
+    const prefix='data/'+id+'/', count=Math.ceil(size/PART)
+    const bits=new Uint8Array(Math.ceil(count/8)) // 64 Kio au maximum
+    const visit=(path,length)=>{
+      check(path.startsWith(prefix))
+      const suffix=path.slice(prefix.length), i=Number(suffix)
+      check(integer(i) && i<count && String(i)===suffix)
+      const bit=1<<(i%8)
+      check(!(bits[i>>3]&bit),'Bloc de reprise en double.')
+      bits[i>>3]|=bit
+      check(length===undefined || length===Math.min(PART,size-i*PART)+29,'Bloc de reprise incomplet.')
+    }
+    const keys=await store.list(prefix,visit)
+    for(const path of keys) visit(path)
+    for(let i=0;i<required;i++) check(bits[i>>3]&(1<<(i%8)),'Bloc de reprise absent.')
+  }
+  #uploads=new Set()
+  #temporary=new Map()
+  // Un seul curseur chiffré par lot. La graine secrète rend les chemins stables
+  // même après un PUT confirmé côté S3 mais dont la réponse a été perdue.
+  async upload(parent,files,onProgress=()=>{},control={}) {
+    this.#deposit()
+    this.#folder(parent)
+    const batch=Array.from(files)
+    check(batch.length && batch.length<=10000,'Sélection vide ou supérieure à 10 000 fichiers.')
+    let total=0
+    const paths=batch.map(file=>{
+      check(integer(file.size) && file.size<=MAX_FILE,'Un fichier dépasse 2 Tio.')
+      total+=file.size
+      check(integer(total),'Réduisez la taille du lot.')
+      const parts=(file.webkitRelativePath || file.name).split('/').map(safeName)
+      check(parts.length<=64)
+      return parts
     })
+    const key='guuu.upload.v1.'+this.id+'.'+await sha256(encode([parent,
+      paths.map((path,i)=>[path,batch[i].size])]))
+    this.#active()
+    const conflict='Ce lot est déjà en cours d’import.'
+    check(!this.#uploads.has(key),conflict)
+    this.#uploads.add(key)
+    const run=()=>this.#importBatch({parent,batch,paths,total,key,onProgress,control})
+    try {
+      if(globalThis.navigator?.locks && this.#access==='owner')
+        return await navigator.locks.request(key,{ifAvailable:true},lock=>{check(lock,conflict);return run()})
+      return await run()
+    } finally { this.#uploads.delete(key) }
+  }
+  async #importBatch({parent,batch,paths,total,key,onProgress,control}) {
+    const active=()=>{this.#active();control.signal?.throwIfAborted()}
+    active()
+    const wait=async()=>{
+      active()
+      if(control.wait){
+        // Une pause ne doit retenir ni la session verrouillée ni le verrou du lot.
+        await new Promise((resolve,reject)=>{
+          const abort=()=>reject(control.signal?.reason || this.signal.reason)
+          const clear=()=>{
+            this.signal.removeEventListener('abort',abort)
+            control.signal?.removeEventListener('abort',abort)
+          }
+          this.signal.addEventListener('abort',abort,{once:true})
+          control.signal?.addEventListener('abort',abort,{once:true})
+          Promise.resolve().then(()=>control.wait()).then(resolve,reject).finally(clear)
+        })
+      }
+      active()
+    }
+    const owner=this.#access==='owner'
+    let storage, saved=this.#temporary.get(key)
+    const warning=()=> (control.warning || onProgress)('Stockage local indisponible. Reprise limitée à cette session.')
+    if(owner){
+      try{
+        storage=globalThis.localStorage
+        saved??=storage?.getItem(key)
+      }catch{storage=undefined}
+      if(!storage) warning()
+    }
+    const context=this.#prefix+key
+    const dates=await sha256(encode(batch.map(f=>f.lastModified??null)))
+    active()
+    let chain=await sha256(context)
+    let state={seed:randomId(),dates,index:0,block:0,chain}
+    const mismatch='La source a changé. Sélectionnez les fichiers d’origine ou renommez la nouvelle sélection.'
+    if(saved){
+      try{
+        check(saved.length<4096)
+        const bytes=Uint8Array.from(atob(saved),c=>c.charCodeAt(0))
+        state=decode(await unseal(this.#key,bytes,context))
+        check(validId(state.seed) && validId(state.chain) && integer(state.index) && state.index<batch.length &&
+          integer(state.block) && state.block<=Math.ceil(batch[state.index].size/PART))
+      }catch{throw new VaultError('Point de reprise illisible. Vérifiez le compte et la sélection.')}
+      active()
+      check(state.dates===dates,mismatch)
+      onProgress('Reprise · vérification des fichiers déjà envoyés…')
+      await this.refresh()
+    }
+    const save=async(index,block)=>{
+      if(!owner) return
+      active()
+      const bytes=await seal(this.#key,encode({...state,index,block,chain}),context)
+      active()
+      const text=btoa(String.fromCharCode(...bytes))
+      if(storage){
+        try {
+          storage.setItem(key,text)
+          this.#temporary.delete(key)
+          return
+        } catch { storage=undefined;warning() }
+      }
+      this.#temporary.set(key,text)
+    }
+    if(!saved) await save(0,0)
+    const seed=await crypto.subtle.importKey('raw',encode(state.seed),{name:'HMAC',hash:'SHA-256'},false,['sign'])
+    const derive=async(kind,index)=>{
+      const bytes=await crypto.subtle.sign('HMAC',seed,encode([context,kind,index]))
+      return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
+    }
+    const store=owner && control.signal && AbortSignal.any
+      ? new S3(this.#config,this.#prefix,AbortSignal.any([this.signal,control.signal])) : this.#store
+    let done=0
+    const directories=new Map()
+    for(const [index,file] of batch.entries()){
+      await wait()
+      const parts=paths[index], name=parts.at(-1)
+      let folder=parent
+      for(const part of parts.slice(0,-1)){
+        const path=folder+'/'+part
+        if(!directories.has(path)){
+          const id=await derive('dir',path)
+          await this.#serial(()=>{
+            active()
+            const existing=this.#events.get(id)
+            if(existing) check(existing.folder && existing.name===part && existing.parent===folder)
+            else return this.#append({id,op:'add',parent:folder,name:part,folder:true,size:0,type:'',modified:Date.now(),secret:''})
+          })
+          directories.set(path,id)
+        }
+        folder=directories.get(path)
+      }
+      const id=await derive('file',index), secret=await derive('secret',index)
+      active()
+      const existing=this.#events.get(id)
+      if(existing) check(!existing.folder && existing.parent===folder && existing.name===name &&
+        existing.secret===secret && existing.size===file.size)
+      else check(index>=state.index && this.#events.size<MAX_EVENTS,'Journal incomplet ou saturé.')
+      const cipher=await fileKey(secret)
+      const acknowledged=existing ? Math.ceil(file.size/PART) : index===state.index ? state.block : 0
+      if(index===state.index && state.block===0) check(chain===state.chain,mismatch)
+      if(acknowledged) await this.#inventory(store,id,file.size,acknowledged)
+      if(index>state.index) await save(index,0)
+      for(let i=0;i*PART<file.size;i++){
+        await wait()
+        const offset=i*PART, path='data/'+id+'/'+i
+        const plain=new Uint8Array(await file.slice(offset,Math.min(file.size,offset+PART)).arrayBuffer())
+        try{
+          active()
+          check(plain.length===Math.min(PART,file.size-offset),mismatch)
+          // Après un arrêt brutal, le dernier bloc peut précéder le curseur local.
+          // PUT conditionnel uniquement ; un conflit exige une relecture authentifiée.
+          const digest=await sha256(plain)
+          chain=await sha256(encode([chain,index,i,digest]))
+          if(index===state.index && i+1===state.block) check(chain===state.chain,mismatch)
+          let verify=i===acknowledged-1 || (existing && index===state.index && i>=state.block)
+          if(i>=acknowledged){
+            const bytes=await seal(cipher,plain,this.#prefix+path)
+            active()
+            try { await store.put(path,bytes) }
+            catch(error){
+              if(!owner || error.code!=='exists') throw error
+              verify=true
+            }
+          }
+          if(verify){
+            const bytes=await store.get(path,plain.length+29)
+            active()
+            check(bytes?.length===plain.length+29,'Bloc de reprise absent ou incomplet.')
+            const opened=await unseal(cipher,bytes,this.#prefix+path)
+            try { check(await sha256(opened)===digest,mismatch) }
+            finally { opened.fill(0) }
+          }
+          active()
+          if(!existing && i>=acknowledged) await save(index,i+1)
+          done+=plain.length
+        } finally { plain.fill(0) }
+        control.progress?.(done,total)
+        onProgress('Fichier '+(index+1)+' / '+batch.length+' · '+Math.floor(100*Math.min(offset+PART,file.size)/file.size)+' %')
+      }
+      await wait()
+      if(!existing){
+        const preview=await thumbnailBytes(file)
+        if(preview){
+          const path='thumb/'+id
+          try{
+            const bytes=await seal(cipher,preview,this.#prefix+path)
+            active()
+            try { await store.put(path,bytes) }
+            catch(error){
+              if(!owner || error.code!=='exists') throw error
+              const prior=await unseal(cipher,await store.get(path,MAX_THUMB+29),this.#prefix+path)
+              prior.fill(0)
+            }
+          }finally{preview.fill(0)}
+        }
+        active()
+        const media=await mediaMetadata(file)
+        await this.#serial(()=>{
+          active()
+          return this.#append({id,secret,op:'add',parent:folder,name,folder:false,size:file.size,
+            type:file.type||'',modified:Date.now(),media:media||undefined,thumbnail:!!preview})
+        })
+      }
+      this.#active()
+      if(!file.size) control.progress?.(done,total)
+      onProgress('Fichiers importés : '+(index+1)+' / '+batch.length)
+    }
+    if(owner){
+      try{ globalThis.localStorage?.removeItem(key) }catch{warning()}
+      this.#temporary.delete(key)
+    }
   }
   async #uploadFile(file,event,progress,restoring=false) {
     const {id,secret}=event
@@ -793,18 +1013,19 @@ class Session {
       return verify || new Blob([bytes],{type:'image/jpeg'})
     } finally { bytes.fill(0) }
   }
-  async *chunks(id) {
+  async *chunks(id,startBlock=0) {
     this.#active()
     check(this.#access!=='inbox',forbidden)
     const file=this.#events.get(id)
     check(file?.op==='add' && !file.folder,'Fichier inconnu.')
-    yield* this.#chunks(file)
+    check(integer(startBlock) && startBlock<=Math.ceil(file.size/PART))
+    yield* this.#chunks(file,startBlock)
   }
-  async *#chunks(file) {
+  async *#chunks(file,startBlock=0) {
     this.#active()
     const id=file.id
     const key=await fileKey(file.secret)
-    for (let i=0;i*PART<file.size;i++) {
+    for (let i=startBlock;i*PART<file.size;i++) {
       this.#active()
       const path='data/'+id+'/'+i, size=Math.min(PART,file.size-i*PART)
       const bytes=await this.#store.get(path,size+29)
