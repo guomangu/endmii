@@ -154,6 +154,10 @@ Dans le Drive de la version de développement, ouvrez un fichier par son nom. **
 | Vidéo | Choisissez le plein écran si disponible. Les pistes audio et les sous-titres dépendent du format et de l’appareil. |
 | Photos et documents | Utilisez **+** et **−** pour le zoom, **Ajuster** pour revenir à la vue initiale. Les flèches gauche et droite changent de fichier. Si le navigateur bloque le PDF isolé, utilisez **Télécharger**. |
 
+**Pour continuer à écouter en travaillant**, choisissez **Réduire le lecteur**. Vous pouvez parcourir les dossiers et consulter les transferts. **Restaurer le lecteur** redonne accès à la file et aux commandes de diffusion. Les commandes système dépendent de l’appareil. Sur Android, autorisez les notifications si vous souhaitez contrôler l’activité depuis le volet. **Tout arrêter** interrompt la lecture et les transferts.
+
+La diffusion nécessite un récepteur compatible. Sur le Web, gardez la page ouverte. Sur Android, laissez GUUU dans les applications récentes. Fermer explicitement le coffre coupe la session. Une fermeture forcée du navigateur ou de l’application peut également interrompre la lecture et la diffusion.
+
 Les fichiers volumineux sont sauvegardés par blocs. L’aperçu standard reste limité à 256 Mio et le texte à 2 Mio. La lecture progressive au-delà dépend de MediaSource et du format. Essayez un extrait avec vos appareils avant de transférer des vidéos volumineuses. Pour le diagnostic des codecs, les métadonnées et la diffusion réseau du bureau Linux, voir la section Linux plus bas.
 
 <a id="partage"></a>
