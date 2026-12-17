@@ -1,3 +1,4 @@
+import {nativeAvailable,journalRead} from './native-journal.js'
 // Transport S3 virtuel HTTPS, sans SDK, stockage local ni persistance. Les liens ne présignent que des GET de blocs.
 const MAX = 8 * 1024 ** 2
 const utf8 = new TextEncoder()
@@ -241,11 +242,13 @@ export class S3 {
     this.#signal = signal
   }
 
-  async #request(path, query, bytes, max) {
+  get nativeJournal(){ return nativeAvailable(this.#config.url) }
+
+  async #request(path, query, bytes, max, journal=false) {
     for (let attempt=0;;attempt++) {
       this.#signal?.throwIfAborted()
       try {
-        return await this.#attempt(path,query,bytes,max)
+        return await this.#attempt(path,query,bytes,max,false,journal)
       } catch (error) {
         this.#signal?.throwIfAborted()
         // Une réponse perdue peut cacher un PUT déjà accepté.
@@ -273,7 +276,7 @@ export class S3 {
     return this.#daily.pending
   }
 
-  async #attempt(path,query,bytes,max,expectDenied=false) {
+  async #attempt(path,query,bytes,max,expectDenied=false,journal=false) {
     const method = bytes ? 'PUT' : 'GET'
     const headers = await signedHeaders(this.#config,method,path,query,bytes || new Uint8Array(),
       new Date(),!!bytes,scope=>this.#keyFor(scope))
@@ -286,7 +289,8 @@ export class S3 {
       if (this.#signal?.aborted) abort()
       let response
       try {
-        response = await fetch(this.#config.url + path + (suffix ? '?' + suffix : ''), {
+        if(journal) response=await journalRead(this.#config.url,path,headers,control.signal)
+        if(!response) response = await fetch(this.#config.url + path + (suffix ? '?' + suffix : ''), {
           method, headers, body:bytes, signal:control.signal, mode:'cors', credentials:'omit',
           redirect:'error', referrerPolicy:'no-referrer', cache:'no-store'
         })
@@ -342,9 +346,9 @@ export class S3 {
     await this.#request('/' + this.#prefix + relative(key), {}, bytes.slice(), 0)
   }
 
-  async get(key, maxBytes) {
+  async get(key, maxBytes, opening=false) {
     check(Number.isSafeInteger(maxBytes) && maxBytes >= 0 && maxBytes <= MAX, 'Limite de lecture invalide.')
-    return this.#request('/' + this.#prefix + relative(key), {}, undefined, maxBytes)
+    return this.#request('/' + this.#prefix + relative(key), {}, undefined, maxBytes,opening===true && maxBytes===16384)
   }
 
   async list(subprefix = '', visit, onPage) {
@@ -363,7 +367,7 @@ export class S3 {
         if(visit) visit(item,sizes[index])
         else result.add(item)
       }
-      onPage?.(count,keys.map(key=>key.slice(this.#prefix.length)))
+      onPage?.(count,keys.map(key=>key.slice(this.#prefix.length)),sizes)
       this.#signal?.throwIfAborted()
       if (token === null) return Array.from(result)
       check(!seen.has(token))

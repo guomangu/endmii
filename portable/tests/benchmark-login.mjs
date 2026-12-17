@@ -22,7 +22,8 @@ for(let i=0;i<folders;i++){
   const parent=await add('','Collection '+i,true)
   for(let j=0;j<films/folders;j++) await add(parent,'Film '+i+'-'+j+'.mp4',false)
 }
-const base='https://guuu.fr/portable/'
+const native=process.argv.includes('--native')
+const base=native?'http://127.0.0.1:1420/portable/':'https://guuu.fr/portable/'
 const browser=await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND']})
 try{
   const page=await browser.newPage({serviceWorkers:'block',viewport:{width:1440,height:900}})
@@ -39,12 +40,33 @@ try{
     errors++
     return route.abort()
   })
+  if(native) await page.addInitScript(()=>{
+    window.takeGuuuJournal=()=>({
+      postMessage(raw){
+        const {id,url,authorization}=JSON.parse(raw)
+        window.fakeJournal(id,url,authorization,this)
+      }
+    })
+  })
   await page.goto(base)
   await page.evaluate(({origin,objects,delay,prefix})=>{
     const bucket=new Map(objects.map(([path,b64])=>[path,Uint8Array.from(atob(b64),c=>c.charCodeAt(0))]))
     const seen=new Set()
     const stats=window.stats={list:0,get:0,journal:0,blocks:0,peak:0,invalid:0}
     let active=0
+    const encoded=new Map(objects)
+    stats.native=0
+    window.fakeJournal=async(id,url,auth,port)=>{
+      const name=new URL(url).pathname.slice(1)
+      if(!url.startsWith(origin+'/'+prefix+'journal/') || !encoded.has(name) ||
+         !auth?.startsWith('AWS4-HMAC-SHA256 ')) stats.invalid++
+      stats.peak=Math.max(stats.peak,++active)
+      await new Promise(resolve=>setTimeout(resolve,delay))
+      active--
+      stats.native++
+      stats.journal=seen.add(name).size
+      port.onmessage({data:JSON.stringify({id,status:200,body:encoded.get(name)})})
+    }
     window.fetch=async(path,{method,signal,headers})=>{
       const url=new URL(path),name=url.pathname.slice(1)
       if(name.includes('/data/')) stats.blocks++
@@ -61,7 +83,7 @@ try{
         stats.list++
         const rows=[...bucket.keys()].filter(k=>k.startsWith(filter)).sort()
         return new Response('<ListBucketResult><Prefix>'+filter+'</Prefix><IsTruncated>false</IsTruncated>'+
-          '<KeyCount>'+rows.length+'</KeyCount>'+rows.map(k=>'<Contents><Key>'+k+'</Key></Contents>').join('')+'</ListBucketResult>')
+          '<KeyCount>'+rows.length+'</KeyCount>'+rows.map(k=>'<Contents><Key>'+k+'</Key><Size>'+bucket.get(k).length+'</Size></Contents>').join('')+'</ListBucketResult>')
       }
       stats.get++
       if(!bucket.has(name)) return new Response('',{status:404})
@@ -80,5 +102,7 @@ try{
   console.log(JSON.stringify({films,folders,bytesPerFilm:4_000_000_000,delayMs:delay,...stats}))
   assert.equal(errors+stats.invalid+stats.blocks,0)
   assert.equal(stats.journal,films+folders)
+  assert.equal(stats.native,native?films+folders:0)
+  if(native) assert.ok(stats.peak<=24)
   assert.ok(stats.elapsedMs>0 && stats.elapsedMs<60000)
 }finally{await browser.close()}

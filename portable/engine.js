@@ -420,7 +420,7 @@ class Session {
             metrics.gets++
             metrics.peak=Math.max(metrics.peak,++active)
           }
-          const bytes = await this.#store.get(path,16384)
+          const bytes = await this.#store.get(path,16384,opening)
           if(metrics){
             active--
             metrics.bytes+=bytes?.length || 0
@@ -437,6 +437,8 @@ class Session {
           }
           hashes.set(id,hash)
           next.set(id,event)
+          if(metrics && event.op==='add' && event.folder && !event.parent)
+            metrics.firstRootMs ??= Math.round(performance.now()-start)
           if(opening && onFolder && event.op==='add' && event.folder){
             this.#active()
             onFolder({id,parent:event.parent,name:event.name})
@@ -447,7 +449,7 @@ class Session {
       if(opening){
         // LIST does not confer GetObject. Start authenticated reads as pages arrive,
         // keeping a single pool across pages and publishing only the complete snapshot.
-        const queue=[]
+        const queue=[],inventoryOrder=[]
         let cursor=0, done=0, last=Date.now(), finished=false, failed=false
         let wake, ready=new Promise(resolve=>{wake=resolve})
         const notify=()=>{
@@ -456,7 +458,7 @@ class Session {
         }
         const update=()=>progress('Lecture du journal chiffré · '+done+' / '+queue.length)
         const inventory=async()=>{
-          keys=await this.#store.list('journal/',undefined,(count,page)=>{
+          keys=await this.#store.list('journal/',undefined,(count,page,sizes)=>{
             if(failed) throw new VaultError('Lecture interrompue.')
             this.#active()
             check(count<=MAX_READ)
@@ -466,7 +468,14 @@ class Session {
               metrics.pages++
             }
             if(page){
-              for(const path of page) queue.push(path)
+              for(const path of page) inventoryOrder.push(path)
+              // Root folder events usually omit both a parent ID and a file key.
+              // Size only influences scheduling. Every object is still verified.
+              if(onFolder && sizes?.length===page.length){
+                const ordered=page.map((path,i)=>({path,size:sizes[i]??Infinity}))
+                ordered.sort((a,b)=>a.size-b.size)
+                for(const item of ordered) queue.push(item.path)
+              }else for(const path of page) queue.push(path)
               notify()
             }
           })
@@ -476,7 +485,7 @@ class Session {
           // Stores without paginated notifications still return the complete inventory.
           if(metrics) metrics.listMs=Math.round(performance.now()-start)
           if(!queue.length) for(const path of keys) queue.push(path)
-          check(keys.length===queue.length && keys.every((path,i)=>path===queue[i]))
+          else check(keys.length===inventoryOrder.length && keys.every((path,i)=>path===inventoryOrder[i]))
           finished=true
           update()
           notify()
@@ -515,8 +524,10 @@ class Session {
           // Keep the mobile budget on small screens, slow or metered connections.
           const network=globalThis.navigator?.connection
           const desktop=globalThis.matchMedia?.('(min-width: 900px) and (pointer: fine)').matches
-          const length=desktop && !network?.saveData &&
-            (!network?.effectiveType || network.effectiveType==='4g') ? 16 : 8
+          const unrestricted=!network?.saveData && (!network?.effectiveType || network.effectiveType==='4g')
+          const native=this.#store.nativeJournal && unrestricted
+          const length=native ? (desktop?24:20) : desktop && unrestricted ? 16 : 8
+          if(metrics) metrics.nativeJournal=Number(!!native)
           await Promise.all([inventory(),...Array.from({length},()=>worker(false,length===16 && !this.#events.size))])
         } finally {
           failed=true
