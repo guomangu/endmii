@@ -1,7 +1,7 @@
 import {profile} from './profiles.js'
 import {mediaMetadata,validMedia} from './metadata.js'
 import {thumbnailBytes,MAX_THUMB} from './thumbs.js'
-import {normalize,S3} from './s3.js'
+import {normalize,S3,transferRetry} from './s3.js'
 import {createKeys,unlockKeys,seal,unseal,sha256,randomId} from './crypto.js'
 
 const PART = 4 * 1024 ** 2, MAX_FILE = 2 * 1024 ** 4, MAX_EVENTS = 100000, MAX_READ = 100000
@@ -519,6 +519,39 @@ class Session {
     for(const path of keys) visit(path)
     for(let i=0;i<required;i++) check(bits[i>>3]&(1<<(i%8)),'Bloc de reprise absent.')
   }
+  #transfer(control,report) {
+    const signal=control.signal && AbortSignal.any
+      ? AbortSignal.any([this.signal,control.signal]) : this.signal
+    const store=this.#access==='owner' && signal!==this.signal
+      ? new S3(this.#config,this.#prefix,signal) : this.#store
+    const assertActive=()=>{
+      this.#active()
+      control.signal?.throwIfAborted()
+    }
+    const retry=task=>transferRetry(()=>{
+      assertActive()
+      return task(assertActive)
+    },{signal,wait:control.wait && (()=>control.wait()),warning:text=>control.warning?control.warning(text):report?.(text)})
+    return {store,retry}
+  }
+  // La relance attend hors du verrou du journal. Un PUT perdu peut avoir
+  // réussi : le même ID est relu et contrôlé avant toute nouvelle publication.
+  #publish(fields,retry) {
+    let uncertain=false
+    return retry(assertActive=>this.#serial(async()=>{
+      assertActive()
+      if(uncertain) await this.#refresh()
+      assertActive()
+      const existing=this.#events.get(fields.id)
+      if(existing){
+        check(existing.op==='add' && existing.folder===fields.folder && existing.name===fields.name &&
+          existing.parent===fields.parent && existing.secret===fields.secret && existing.size===fields.size)
+        return existing.id
+      }
+      uncertain=true
+      return this.#append(fields)
+    }))
+  }
   #uploads=new Set()
   #temporary=new Map()
   // Un seul curseur chiffré par lot. La graine secrète rend les chemins stables
@@ -570,6 +603,7 @@ class Session {
       }
       active()
     }
+    const {store,retry}=this.#transfer(control,onProgress)
     const owner=this.#access==='owner'
     let storage, saved=this.#temporary.get(key)
     const warning=()=> (control.warning || onProgress)('Stockage local indisponible. Reprise limitée à cette session.')
@@ -597,7 +631,7 @@ class Session {
       active()
       check(state.dates===dates,mismatch)
       onProgress('Reprise · vérification des fichiers déjà envoyés…')
-      await this.refresh()
+      await retry(()=>this.refresh())
     }
     const save=async(index,block)=>{
       if(!owner) return
@@ -620,8 +654,6 @@ class Session {
       const bytes=await crypto.subtle.sign('HMAC',seed,encode([context,kind,index]))
       return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
     }
-    const store=owner && control.signal && AbortSignal.any
-      ? new S3(this.#config,this.#prefix,AbortSignal.any([this.signal,control.signal])) : this.#store
     let done=0
     const directories=new Map()
     for(const [index,file] of batch.entries()){
@@ -632,12 +664,7 @@ class Session {
         const path=folder+'/'+part
         if(!directories.has(path)){
           const id=await derive('dir',path)
-          await this.#serial(()=>{
-            active()
-            const existing=this.#events.get(id)
-            if(existing) check(existing.folder && existing.name===part && existing.parent===folder)
-            else return this.#append({id,op:'add',parent:folder,name:part,folder:true,size:0,type:'',modified:Date.now(),secret:''})
-          })
+          await this.#publish({id,op:'add',parent:folder,name:part,folder:true,size:0,type:'',modified:Date.now(),secret:''},retry)
           directories.set(path,id)
         }
         folder=directories.get(path)
@@ -651,7 +678,7 @@ class Session {
       const cipher=await fileKey(secret)
       const acknowledged=existing ? Math.ceil(file.size/PART) : index===state.index ? state.block : 0
       if(index===state.index && state.block===0) check(chain===state.chain,mismatch)
-      if(acknowledged) await this.#inventory(store,id,file.size,acknowledged)
+      if(acknowledged) await retry(()=>this.#inventory(store,id,file.size,acknowledged))
       if(index>state.index) await save(index,0)
       for(let i=0;i*PART<file.size;i++){
         await wait()
@@ -669,14 +696,14 @@ class Session {
           if(i>=acknowledged){
             const bytes=await seal(cipher,plain,this.#prefix+path)
             active()
-            try { await store.put(path,bytes) }
+            try { await retry(()=>store.put(path,bytes)) }
             catch(error){
               if(!owner || error.code!=='exists') throw error
               verify=true
             }
           }
           if(verify){
-            const bytes=await store.get(path,plain.length+29)
+            const bytes=await retry(()=>store.get(path,plain.length+29))
             active()
             check(bytes?.length===plain.length+29,'Bloc de reprise absent ou incomplet.')
             const opened=await unseal(cipher,bytes,this.#prefix+path)
@@ -698,21 +725,18 @@ class Session {
           try{
             const bytes=await seal(cipher,preview,this.#prefix+path)
             active()
-            try { await store.put(path,bytes) }
+            try { await retry(()=>store.put(path,bytes)) }
             catch(error){
               if(!owner || error.code!=='exists') throw error
-              const prior=await unseal(cipher,await store.get(path,MAX_THUMB+29),this.#prefix+path)
+              const prior=await unseal(cipher,await retry(()=>store.get(path,MAX_THUMB+29)),this.#prefix+path)
               prior.fill(0)
             }
           }finally{preview.fill(0)}
         }
         active()
         const media=await mediaMetadata(file)
-        await this.#serial(()=>{
-          active()
-          return this.#append({id,secret,op:'add',parent:folder,name,folder:false,size:file.size,
-            type:file.type||'',modified:Date.now(),media:media||undefined,thumbnail:!!preview})
-        })
+        await this.#publish({id,secret,op:'add',parent:folder,name,folder:false,size:file.size,
+          type:file.type||'',modified:Date.now(),media:media||undefined,thumbnail:!!preview},retry)
       }
       this.#active()
       if(!file.size) control.progress?.(done,total)
@@ -1013,22 +1037,24 @@ class Session {
       return verify || new Blob([bytes],{type:'image/jpeg'})
     } finally { bytes.fill(0) }
   }
-  async *chunks(id,startBlock=0) {
+  async *chunks(id,startBlock=0,control) {
     this.#active()
     check(this.#access!=='inbox',forbidden)
     const file=this.#events.get(id)
     check(file?.op==='add' && !file.folder,'Fichier inconnu.')
     check(integer(startBlock) && startBlock<=Math.ceil(file.size/PART))
-    yield* this.#chunks(file,startBlock)
+    yield* this.#chunks(file,startBlock,control)
   }
-  async *#chunks(file,startBlock=0) {
+  async *#chunks(file,startBlock=0,control) {
+    const transfer=control && this.#transfer(control)
     this.#active()
     const id=file.id
     const key=await fileKey(file.secret)
     for (let i=startBlock;i*PART<file.size;i++) {
       this.#active()
       const path='data/'+id+'/'+i, size=Math.min(PART,file.size-i*PART)
-      const bytes=await this.#store.get(path,size+29)
+      const bytes=transfer ? await transfer.retry(()=>transfer.store.get(path,size+29))
+        : await this.#store.get(path,size+29)
       this.#active()
       check(bytes?.length===size+29,'Fichier incomplet.')
       const plain=await unseal(key,bytes,this.#prefix+path)
