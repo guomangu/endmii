@@ -388,7 +388,7 @@ body:has(.viewer.mini[open]) main{padding-bottom:40dvh}
 #background-open{margin-top:12px}
 #background-dialog{width:min(560px,94vw);max-height:92dvh;background:var(--surface);overflow:auto;overflow-wrap:anywhere}
 #background-dialog .heading{display:flex;flex-wrap:nowrap;justify-content:space-between}
-#background-dialog h2{font-size:1.35rem}
+#background-dialog h2{display:block;min-width:0;color:inherit;font-size:1.35rem}
 #background-dialog #background-close{padding:10px;min-width:44px}
 #background-dialog small{font-size:.92rem;line-height:1.5;color:var(--muted)}
 #background-form{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
