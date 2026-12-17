@@ -74,11 +74,11 @@ export function guestSelection(session){
     children.clear()
   },{once:true})
 
-  function list({section='Dossiers',parent='',query='',sort='name-asc',filter=''}={}){
+  function list({section='Dossiers',parent='',query='',sort='name-asc',filter='',global=false}={}){
     active()
     const search=normalizeSearch(query.trim())
     compare=compareEntries(sort,new Map())
-    const local=section==='Dossiers' && !search
+    const local=section==='Dossiers' && !search && !global
     const source=local ? children.get(parent)||[] : entries
     return source.filter(entry=>{
       const kind=guestCategory(entry)

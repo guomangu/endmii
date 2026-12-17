@@ -24,6 +24,7 @@ test('dossiers, catégories, filtre, recherche, tri et sélection de tous les r�
   const {view}=setup()
   assert.deepEqual(ids(view.list()),['a','d','5','6'])
   assert.deepEqual(ids(view.list({parent:'a',filter:'Dossiers'})),['b','c'])
+  assert.deepEqual(ids(view.list({parent:'a',global:true,filter:'Dossiers'})).sort(),['a','b','c','d'])
   assert.deepEqual(ids(view.breadcrumbs('b')),['a','b'])
   assert.deepEqual(ids(view.list({query:' CAFE '})),['a','d'])
   assert.deepEqual(ids(view.list({section:'Images'})),['6'])
