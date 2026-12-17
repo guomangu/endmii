@@ -37,7 +37,9 @@ Les liens de ce tableau pointent vers les fichiers de la RC9. Vous pouvez aussi 
 | Navigateur | [Accès immédiat](https://guuu.fr/portable/) · [Archive Web](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc9/guuu-web-0.1.0.tar.gz) | Utilisez l’accès immédiat ou servez le dossier portable/ de l’archive sous HTTPS. Évitez l’ouverture directe en file://. |
 | Hébergement autonome | [Client et service de liens](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc9/guuu-static-0.1.0.tar.gz) | Le service de liens requiert la passerelle Python et SQLite derrière HTTPS. Le client seul permet l’accès S3 direct. Voir [l’exemple d’hébergement](gateway/README.md). |
 
-**Sur Fedora et Debian**, choisissez **Se connecter à S3**. Les paquets en révision 4 ouvrent **GUUU · Mon Drive** dans une fenêtre dédiée. Un second clic la ramène au premier plan. Réduisez-la pour continuer la lecture. Sa fermeture termine la session.
+**Depuis les sources, révision 5**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Sur la révision 4, `/usr/bin/guuu-desktop guuu://open` ouvre aussi directement la fenêtre S3.
+
+**Sur Fedora et Debian avec la RC9 publiée**, choisissez **Se connecter à S3**. Les paquets en révision 4 ouvrent **GUUU · Mon Drive** dans une fenêtre dédiée. Un second clic la ramène au premier plan. Réduisez-la pour continuer la lecture. Sa fermeture termine la session.
 
 Réservez **Déverrouiller** au coffre local historique. Sur Android, Windows et le Web, ce client s’ouvre directement. Vous pouvez l’utiliser sans bureau Linux actif. Le site distribue les fichiers de l’interface. Les requêtes de stockage vont de votre appareil à votre fournisseur.
 
@@ -195,11 +197,15 @@ Cliquez sur **Sélectionner** et cochez des fichiers ou des dossiers. Ouvrez un 
 
 **Pour ranger vos fichiers**, cochez les éléments puis choisissez **Copier** ou **Couper**. Ouvrez le dossier de destination dans **Mon Drive** et choisissez **Coller ici**. Les raccourcis Ctrl+C, Ctrl+X et Ctrl+V fonctionnent aussi avec la touche ⌘. Ce presse-papiers appartient au compte propriétaire ouvert et disparaît au verrouillage. **Couper** laisse les originaux en place jusqu’au collage.
 
+**Depuis les sources après RC9**, la barre de copie avance à chaque bloc de 4 Mio et à chaque validation de métadonnées. **+ Compte** attend la fin ou l’annulation du collage, de l’export simple ou de l’archive. Les transferts de dossiers restent attachés à leur compte. L’icône **Actualiser** près du thème relit le journal pour mettre à jour le Drive. Elle ne republie aucun partage. La navigation prépare les sous-dossiers de la vue courante. La première ouverture vérifie encore le journal complet, sans télécharger le contenu de tous les fichiers.
+
 Un nom déjà pris reçoit un numéro, par exemple `Film (2).mp4`. Une copie télécharge, déchiffre puis rechiffre les données par blocs pour les renvoyer au stockage. Elle consomme de la bande passante et de l’espace supplémentaire. Un déplacement change le classement sans renvoyer le contenu. Après interruption, actualisez la destination et vérifiez les éléments déjà traités avant de relancer. Utilisez la nouvelle version sur chaque appareil pour voir les déplacements. La RC8 affiche encore les anciens emplacements.
 
 **Télécharger** exporte la sélection en clair. Sans sélecteur de dossier, seule une archive ZIP de 128 Mio et 10 000 entrées au maximum est disponible, sans reprise. Pour un gros lot, choisissez un appareil avec accès à un dossier de destination.
 
 **Pour continuer à écouter en travaillant**, choisissez **Réduire le lecteur**. Vous pouvez parcourir les dossiers et consulter les transferts. **Restaurer le lecteur** redonne accès à la file et aux commandes de diffusion. Les commandes système dépendent de l’appareil. Sur Android, autorisez les notifications si vous souhaitez contrôler l’activité depuis le volet. **Tout arrêter** interrompt la lecture et les transferts.
+
+Dans la version de développement, la prélecture prépare jusqu’à 12 blocs de 4 Mio du titre suivant, dans un budget partagé de 48 Mio. L’économie de données signalée par le navigateur désactive cette lecture anticipée. Sur Android, Retour à la racine met GUUU en arrière-plan. **Fermer mes coffres** verrouille explicitement la session. Si Android supprime le processus, il faut rouvrir le coffre.
 
 La diffusion nécessite un récepteur compatible. Sur le Web, gardez la page ouverte. Sur Android, laissez GUUU dans les applications récentes. Fermer explicitement le coffre coupe la session. Une fermeture forcée du navigateur ou de l’application peut également interrompre la lecture et la diffusion.
 
@@ -230,6 +236,12 @@ Il faut [configurer la passerelle sur ce domaine](gateway/README.md#domaine-pers
 4. Utilisez **Révoquer** pour empêcher de nouvelles ouvertures. Les personnes qui ont déjà récupéré le partage peuvent conserver les données et utiliser les autorisations de lecture déjà reçues jusqu’à leur expiration.
 
 Le lien contient un secret après `#`. GUUU publie un inventaire chiffré de la sélection, avec des autorisations temporaires de lecture des seuls blocs choisis. Le contenu reste sur S3. L’identifiant public de la clé de signature et le nom du stockage sont visibles du destinataire. La clé secrète S3 et le journal du compte ne lui sont pas communiqués. Les gros lots peuvent dépasser la taille maximale de l’inventaire. Dans ce cas, répartissez les fichiers sur plusieurs liens.
+
+### Adresse sans expiration (après RC9)
+
+Avec le client et la passerelle mis à jour, sélectionnez **Sans expiration** après **7 jours**. Conservez l’historique sur cet appareil. Sur le bureau éphémère, préférez le client Web HTTPS pour garder la gestion après fermeture.
+
+L’adresse reste révocable. Les [autorisations S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html) durent sept jours. GUUU tente de les renouveler dans les trois derniers jours quand le compte propriétaire est ouvert au premier plan sur cet appareil. Une phrase de protection ou une sélection modifiée impose une actualisation manuelle. Si le propriétaire reste absent trop longtemps, la lecture est suspendue. **Actualiser** dans **Mes liens de partage** rétablit l’accès sur la même adresse. Cette option ne concerne jamais les invitations ni les kits.
 
 ### Retrouver mes liens de lecture
 
