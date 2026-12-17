@@ -1,4 +1,5 @@
 import {test} from 'node:test'
+import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 import {createHash,createHmac} from 'node:crypto'
 import {createLink,updateLink,openLink,revokeLink,LinkError} from '../links.js'
@@ -298,6 +299,9 @@ test('Ancien manifeste par chemin, rejet des parents et chemins incohérents',as
     state.box=Buffer.from(await seal(key,Buffer.from(JSON.stringify(value)),'GUUU-link-v1/0')).toString('base64url')
   }
   for(const mutate of [
+    m=>m.treeVersion=2,
+    m=>delete m.treeVersion,
+    m=>delete m.folders,
     m=>m.folders[0].parent=nested.id,
     m=>m.files[0].parent=dir.id,
     m=>m.folders[0].id=file.id,
@@ -310,6 +314,7 @@ test('Ancien manifeste par chemin, rejet des parents et chemins incohérents',as
     await assert.rejects(openLink(fragment),LinkError)
   }
   manifest.v=1
+  delete manifest.treeVersion
   delete manifest.folders
   delete manifest.files[0].parent
   await replace(manifest)
@@ -320,4 +325,27 @@ test('Ancien manifeste par chemin, rejet des parents et chemins incohérents',as
   assert.equal(second.parent,first.id)
   assert.equal(last.parent,second.id)
   assert.equal(await (await guest.read(last.id)).text(),'test')
+})
+
+test('Le lecteur 5377685 ouvre les fichiers du nouveau partage sans exposer de dossier ou de clé',async t=>{
+  const revision='53776855f331cf27a57ea0de857ad937ea17ae7604c3f5d882e4f58ccc656fc3'
+  const git=(...args)=>execFileSync('git',args,{cwd:new URL('../../',import.meta.url),encoding:'utf8',stdio:['ignore','pipe','pipe']})
+  try{git('cat-file','-e',revision+'^{commit}')}
+  catch{return t.skip('Historique 5377685 absent de cette distribution')}
+  const source=git('show',revision+':portable/links.js')
+    .replaceAll("from './","from '"+new URL('../',import.meta.url).href)
+  const legacy=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
+  const state=await relay(t)
+  const empty={...nested,id:randomId(),name:'Vide'}
+  const link=await createLink(cfg,account,[...entries,empty],[dir.id],()=>secret,{ttl:300})
+  const fragment=new URL(link.url).hash
+  const reader=await legacy.openLink(fragment)
+  t.after(()=>reader.lock())
+  assert.deepEqual(reader.entries.map(e=>e.path),['Dossier/Archives/texte.txt'])
+  assert.ok(reader.entries.every(e=>!('secret' in e) && !('signatures' in e)))
+  await assert.rejects(reader.read(empty.id))
+  await assert.rejects(reader.read(entries[3].id))
+  assert.equal(await (await reader.read(id)).text(),'test')
+  assert.equal(state.reads,1)
+  assert.equal(state.violations,0)
 })
