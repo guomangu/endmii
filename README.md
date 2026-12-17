@@ -86,6 +86,16 @@ Collez l’adresse complète du bucket ou le point de terminaison IDrive e2, par
 
 Après un refus, la page garde les valeurs saisies pour réessayer. **Tout effacer** les retire. Si vous rechargez la page, seuls l’adresse valide, l’identifiant et la région saisie peuvent revenir dans cet onglet. GUUU ne place ni mot de passe ni clés S3 dans ce brouillon. Le gestionnaire de mots de passe de l’appareil a ses propres réglages.
 
+### Ouvrir une copie v1 dans un autre bucket
+
+Dans la version en développement, renseignez l’adresse, la région et les clés du **nouveau** stockage. Dépliez **Ouvrir un coffre existant** et choisissez **Rechercher les coffres**. Si vous connaissez le préfixe, collez-le directement, y compris le dernier `/`. Une référence v1 commence par `guuu-portable-v1/` et contient 64 caractères hexadécimaux minuscules. L’alias est facultatif. Utilisez votre mot de passe habituel ou le parcours de récupération.
+
+La recherche exige le droit de lister les préfixes. La saisie directe exige toujours les droits sur les objets et le journal du coffre. Si le préfixe a été renommé, retrouvez la référence originale avant de poursuivre. Ne créez pas de coffre pour contourner une erreur d’ouverture.
+
+**Avant toute écriture**, vérifiez la destination et la date des dernières opérations. Sur un nouvel appareil, une ancienne copie valide peut sembler à jour. Conservez la source, évitez les écritures concurrentes et renouvelez les autorisations, invitations et liens rattachés à l’ancien fournisseur. Les anciens clients peuvent continuer à pointer sur la source.
+
+### Coordonnées de connexion
+
 Préparez vos accès avec ces exemples fictifs.
 
 | Champ | Exemple ou provenance |
