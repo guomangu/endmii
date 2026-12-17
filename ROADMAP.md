@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-17T14:31:04+01:00_
+_Dernière mise à jour : 2026-12-17T14:32:55+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -14,3 +14,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Association Android stable, protocoles bureau sans transmission de secrets en clair, centre de gestion des liens.
 - [ ] **62 · Qualification, installation web et publication RC9** (`PENDING` — 2026-12-17T14:09:06+01:00)
   - Tests de distribution, déploiement guuu.fr et préversion GitHub.
+- [ ] **64 · Actualisation de dossiers et continuité des accès** (`PENDING` — 2026-12-17T14:32:55+01:00)
+  - Actualiser une sélection autorisée en conservant le lien et son échéance. Contrôle de version, consentement et continuité de gestion par le propriétaire.
