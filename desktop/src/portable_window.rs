@@ -1,0 +1,175 @@
+//! Fenêtre GTK sans pont Tauri, contexte WebKit éphémère par ouverture.
+use crate::{Reply, portable_server::DesktopServer};
+use gtk::{gio, prelude::*};
+use std::{cell::{Cell,RefCell}, fs, os::unix::fs::PermissionsExt, path::Path};
+use webkit2gtk::{
+    AuthenticationRequestExt, DownloadExt, NavigationPolicyDecision, NavigationPolicyDecisionExt,
+    PermissionRequestExt, PolicyDecisionExt, PolicyDecisionType, ResponsePolicyDecision,
+    ResponsePolicyDecisionExt, SettingsExt, URIRequestExt, URIResponseExt, WebContext,
+    WebContextExt, WebView, WebViewExt,
+};
+
+thread_local! {
+    static DRIVE: RefCell<Option<(gtk::Window,DesktopServer)>> = const { RefCell::new(None) };
+}
+
+fn own_blob(url:&str,prefix:&str)->bool {
+    let Some(id)=url.strip_prefix(prefix) else{return false};
+    id.len()==36 && id.bytes().enumerate().all(|(i,b)| {
+        if matches!(i,8|13|18|23) { b==b'-' } else { b.is_ascii_hexdigit() }
+    })
+}
+
+fn navigate(view:&WebView,start:String,blobs:String) {
+    view.connect_create(|_,_|None);
+    view.connect_permission_request(|_,request|{request.deny();true});
+    view.connect_authenticate(|_,request|{request.cancel();true});
+    view.connect_decide_policy(move |_,decision,kind|{
+        let allow=match kind {
+            PolicyDecisionType::NavigationAction=> decision.downcast_ref::<NavigationPolicyDecision>()
+                .and_then(|d|d.navigation_action()).and_then(|a|a.request())
+                .and_then(|r|r.uri()).is_some_and(|url|url.as_str()==start || own_blob(&url,&blobs)),
+            PolicyDecisionType::Response=>{
+                let Some(response)=decision.downcast_ref::<ResponsePolicyDecision>() else {
+                    decision.ignore();return true
+                };
+                response.request().and_then(|request|request.uri()).is_some_and(|url|{
+                    url.as_str()==start || (!response.is_main_frame_main_resource() && own_blob(&url,&blobs)
+                        && response.response().and_then(|r|r.mime_type()).as_deref()==Some("application/pdf"))
+                })
+            }
+            _=>false,
+        };
+        if !allow {decision.ignore();}
+        !allow
+    });
+}
+
+fn safe_name(name:&str)->&str {
+    if name.trim().is_empty() || name.starts_with('.') || name.contains(['/', '\\']) ||
+        name.chars().any(|c|c.is_control() || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')) {
+        "Téléchargement GUUU"
+    }else{name}
+}
+
+fn new_target(path:&Path)->bool{
+    path.is_absolute() && path.file_name().and_then(|n|n.to_str()).is_some_and(|name|safe_name(name)==name)
+        && path.parent().is_some_and(|p|p.is_dir() && p.canonicalize().is_ok_and(|dir|dir==p))
+        && !path.is_symlink() && path.try_exists().is_ok_and(|exists|!exists)
+}
+
+fn warn(parent:&gtk::Window){
+    let dialog=gtk::MessageDialog::new(Some(parent),gtk::DialogFlags::MODAL|gtk::DialogFlags::DESTROY_WITH_PARENT,
+        gtk::MessageType::Error,gtk::ButtonsType::Close,
+        "Enregistrement impossible. Choisissez un nom disponible dans un dossier local accessible.");
+    dialog.connect_response(|d,_|d.close());
+    dialog.show();
+}
+
+fn downloads(context:&WebContext,window:&gtk::Window,blobs:String){
+    let owner=window.downgrade();
+    context.connect_download_started(move |_,download|{
+        if !download.request().and_then(|r|r.uri()).is_some_and(|url|own_blob(&url,&blobs)){
+            download.cancel();
+            return
+        }
+        let owner=owner.clone();
+        download.connect_decide_destination(move |download,suggested|{
+            let Some(parent)=owner.upgrade() else{download.cancel();return true};
+            let picker=gtk::FileChooserNative::new(Some("Enregistrer une copie en clair"),Some(&parent),
+                gtk::FileChooserAction::Save,Some("Enregistrer"),Some("Annuler"));
+            picker.set_local_only(true);
+            picker.set_current_name(safe_name(suggested));
+            if picker.run()!=gtk::ResponseType::Accept || !parent.is_visible() {
+                download.cancel();
+                return true
+            }
+            let Some(target)=picker.filename().filter(|p|new_target(p)) else{
+                download.cancel();
+                warn(&parent);
+                return true
+            };
+            // WebKit écrit uniquement dans un répertoire temporaire privé.
+            // Le lien final est atomique et échoue si une cible est apparue.
+            let Ok(tmp)=tempfile::Builder::new().permissions(fs::Permissions::from_mode(0o700)).prefix(".guuu-").tempdir_in(target.parent().unwrap()) else{
+                download.cancel();warn(&parent);return true
+            };
+            let path=tmp.path().join("content");
+            let destination=gio::File::for_path(&path).uri();
+            let failed=std::rc::Rc::new(Cell::new(false));
+            let flag=failed.clone();
+            download.connect_failed(move |_,_|flag.set(true));
+            let owner=owner.clone();
+            download.connect_finished(move |_|{
+                if let Some(parent)=owner.upgrade().filter(|p|p.is_visible()) &&
+                    (failed.get() || !new_target(&target) || fs::set_permissions(&path,fs::Permissions::from_mode(0o600)).is_err() || fs::hard_link(&path,&target).is_err()){
+                    warn(&parent);
+                }
+                let _=&tmp;
+            });
+            download.set_allow_overwrite(false);
+            download.set_destination(&destination);
+            true
+        });
+    });
+}
+
+pub fn open()->Reply<()>{
+    if let Some(window)=DRIVE.with(|state|state.borrow().as_ref().map(|(window,_)|window.clone())){
+        window.present();return Ok(())
+    }
+    let server=DesktopServer::start().map_err(|_|"Ouverture du Drive impossible.")?;
+    let start=server.url().to_owned();
+    let blobs=format!("blob:{}",start.strip_suffix("portable/").ok_or("Adresse locale incorrecte.")?);
+    let window=gtk::Window::new(gtk::WindowType::Toplevel);
+    window.set_title("GUUU · Mon Drive");
+    window.set_default_size(1120,760);
+    window.connect_key_press_event(|window,event|{
+        if event.state().contains(gtk::gdk::ModifierType::CONTROL_MASK) && event.keyval()==gtk::gdk::keys::constants::w {
+            window.close();
+            gtk::glib::Propagation::Stop
+        } else {gtk::glib::Propagation::Proceed}
+    });
+    let context=WebContext::new_ephemeral();
+    let view=WebView::with_context(&context);
+    let settings=WebViewExt::settings(&view).ok_or("WebKitGTK indisponible.")?;
+    settings.set_enable_developer_extras(false);
+    settings.set_javascript_can_open_windows_automatically(false);
+    settings.set_allow_file_access_from_file_urls(false);
+    settings.set_allow_universal_access_from_file_urls(false);
+    settings.set_enable_fullscreen(true);
+    settings.set_media_playback_requires_user_gesture(false);
+    navigate(&view,start.clone(),blobs.clone());
+    downloads(&context,&window,blobs);
+    window.add(&view);
+    window.connect_destroy(|_|DRIVE.with(|state|{state.borrow_mut().take();}));
+    DRIVE.with(|state|*state.borrow_mut()=Some((window.clone(),server)));
+    window.show_all();
+    view.load_uri(&start);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn exact_blob_origin_and_no_path_in_suggestion() {
+        let prefix="blob:http://127.0.0.1:1234/";
+        let id="e943cc10-2ae8-45e8-b93e-88039dafabf4";
+        assert!(own_blob(&format!("{prefix}{id}"),prefix));
+        assert!(!own_blob(&format!("blob:https://example.invalid/{id}"),prefix));
+        assert!(!own_blob(&format!("{prefix}{id}#fragment"),prefix));
+        for unsafe_name in ["../secret",".profile","x/y","x\\y","a\nb"] {assert_ne!(safe_name(unsafe_name),unsafe_name);}
+        assert_eq!(safe_name("Été.pdf"),"Été.pdf");
+    }
+    #[test]
+    fn rejects_existing_targets_and_directory_links() {
+        let root=tempfile::tempdir().unwrap();
+        let path=root.path().join("test");
+        assert!(new_target(&path));
+        fs::write(&path,"keep").unwrap();
+        assert!(!new_target(&path));
+        std::os::unix::fs::symlink(root.path(),root.path().join("link")).unwrap();
+        assert!(!new_target(&root.path().join("link/new")));
+    }
+}

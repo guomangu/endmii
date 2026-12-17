@@ -1685,6 +1685,7 @@ dependencies = [
  "tempfile",
  "ureq",
  "url",
+ "webkit2gtk",
  "zeroize",
 ]
 
