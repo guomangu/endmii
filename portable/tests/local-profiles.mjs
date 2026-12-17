@@ -25,11 +25,11 @@ test('profil chiffré, concurrence, corruption et oubli',async()=>{
   for(const secret of [config.url,config.secretKey,password]) assert.ok(!JSON.stringify(rows).includes(secret))
   await assert.rejects(profiles.unlockProfile(id,password+'x'))
   assert.deepEqual(await profiles.unlockProfile(id,password),{...config,fingerprint})
-  await profiles.setAuto(id,true,true)
-  const late=await profiles.prepareProfile(config,password,{fingerprint,id})
+  await profiles.setAuto(id,false,true,prepared.generation)
+  const late=await profiles.prepareProfile(config,password,{fingerprint,id,generation:prepared.generation})
   rows[0].generation='0'.repeat(64)
   await assert.rejects(profiles.unlockProfile(id,password))
-  await profiles.forgetProfile(id)
+  await profiles.forgetProfile(id,rows[0].generation)
   await assert.rejects(profiles.saveProfile(late))
   assert.deepEqual(await profiles.listProfiles(),[])
 })
@@ -51,4 +51,52 @@ test('référence explicite protégée indépendante de la nouvelle origine',asy
   const modern=await profiles.prepareProfile(config,password,{fingerprint,reference:v2})
   await profiles.saveProfile(modern)
   assert.deepEqual(await profiles.unlockProfile(modern.id,password),{...config,fingerprint,reference:v2})
+})
+
+test('repère de journal chiffré, générations, écriture concurrente et saturation',async()=>{
+  let rows=[],full=false
+  profiles.setProfileBridge(async(op,value)=>{
+    if(op==='readProfiles') return structuredClone(rows)
+    if(full) throw new DOMException('Quota','QuotaExceededError')
+    rows=structuredClone(value)
+    return true
+  })
+  const reference=identityV1('c'.repeat(64)).prefix
+  const journalAnchor={version:1,count:1,clock:1,digest:'e'.repeat(64)}
+  const options={reference,fingerprint,journalAnchor}
+  const owner=await profiles.saveProfile(await profiles.prepareProfile(config,password,options))
+  const {id,generation}=owner
+  const sibling={...owner}
+  const local=await profiles.unlockProfile(id,password,generation,sibling)
+  assert.deepEqual(local.journalAnchor,journalAnchor)
+  assert.ok(!JSON.stringify(rows).includes(journalAnchor.digest))
+  for(const stale of [profiles.touchProfile(id,'old'),profiles.forgetProfile(id,'old'),
+    profiles.setAuto(id,false,true,'old')]) await assert.rejects(stale)
+  const controller=new AbortController()
+  let notify,latest=journalAnchor
+  const session={access:'owner',reference,coordinates:config,localFingerprint:async()=>fingerprint,
+    journalAnchor:async()=>latest,signal:controller.signal,onJournalChange:fn=>{notify=fn;return ()=>{}}}
+  await profiles.watchProfile(owner,session)
+  latest={version:1,count:2,clock:2,digest:'f'.repeat(64)}
+  notify()
+  await profiles.flushProfile(session)
+  assert.deepEqual((await profiles.unlockProfile(id,password,generation)).journalAnchor,latest)
+  await assert.rejects(profiles.updateAnchor(sibling,session))
+  const confirmed=structuredClone(rows)
+  full=true
+  latest={version:1,count:3,clock:3,digest:'b'.repeat(64)}
+  await assert.rejects(profiles.updateAnchor(owner,session),{name:'QuotaExceededError'})
+  assert.deepEqual(rows,confirmed)
+  full=false
+  latest=journalAnchor
+  await assert.rejects(profiles.updateAnchor(owner,session))
+  rows[0].ciphertext=rows[0].ciphertext.slice(0,-2)+(rows[0].ciphertext.endsWith('00')?'01':'00')
+  await assert.rejects(profiles.unlockProfile(id,password,generation))
+  rows=confirmed
+  await profiles.forgetProfile(id,generation)
+  await assert.rejects(profiles.prepareProfile(config,password,{...options,id,generation}))
+  latest={version:1,count:3,clock:3,digest:'b'.repeat(64)}
+  await assert.rejects(profiles.updateAnchor(owner,session))
+  assert.deepEqual(rows,[])
+  controller.abort()
 })

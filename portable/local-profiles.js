@@ -95,21 +95,38 @@ async function derive(password,salt){
   } finally {input.fill(0);raw?.fill(0)}
 }
 
+function anchor(value){
+  if(value===undefined) return
+  const {version,count,clock,digest}=value
+  check(version===1 && Object.keys(value).length===4 && valid(digest) &&
+    [count,clock].every(n=>Number.isSafeInteger(n) && n>=0))
+  return {version,count,clock,digest}
+}
 const pending=new WeakMap()
-export async function prepareProfile(config,password,{auto=false,id=randomId(),fingerprint,signal,reference=config.reference}={}){
+const opened=new WeakMap()
+function current(rows,id,generation){
+  const row=rows.find(r=>r.id===id)
+  check(row && row.generation===generation)
+  return row
+}
+export async function prepareProfile(config,password,{auto=false,id,generation,journalAnchor,fingerprint,signal,reference=config.reference}={}){
+  const replacing=id!==undefined
+  if(!replacing) id=randomId()
+  journalAnchor=anchor(journalAnchor)
   check(valid(id) && valid(fingerprint) && typeof auto==='boolean' && !config.sessionToken)
   const previous=(await transact(undefined,signal)).find(r=>r.id===id)
+  check(replacing ? previous && previous.generation===generation : !previous && generation===undefined)
   const location=normalize(config)
   const identity=reference!==undefined ? parseReference(reference) : identityV1(await legacyId(location))
   const row={version:1,id,generation:randomId(),salt:randomId().slice(0,32),auto,suspended:false}
   signal?.throwIfAborted()
   const key=await derive(password,row.salt)
   signal?.throwIfAborted()
-  const data=encoder.encode(JSON.stringify({identity,reference,location,access:'owner',fingerprint}))
+  const data=encoder.encode(JSON.stringify({identity,reference,location,access:'owner',fingerprint,journalAnchor}))
   try {row.ciphertext=hex(await seal(key,data,context(row)))}
   finally {data.fill(0)}
   validate([row])
-  pending.set(row,{previous,signal})
+  pending.set(row,{previous,signal,key})
   return Object.freeze(row)
 }
 export async function saveProfile(row,{signal}={}){
@@ -120,43 +137,119 @@ export async function saveProfile(row,{signal}={}){
     state.signal?.throwIfAborted()
     const current=rows.find(r=>r.id===row.id)
     check(current?.generation===state.previous?.generation && current?.suspended===state.previous?.suspended &&
-      current?.auto===state.previous?.auto)
+      current?.auto===state.previous?.auto && current?.ciphertext===state.previous?.ciphertext)
     return [row,...rows.filter(r=>r!==current)]
   },signal??state.signal)
   if(!bridge) navigator.storage?.persist?.().catch(()=>{})
-  return header(row)
+  const profile=header(row)
+  opened.set(profile,{row,key:state.key})
+  return profile
 }
-export async function unlockProfile(id,password,generation){
+export async function unlockProfile(id,password,generation,profile){
   const row=(await transact()).find(r=>r.id===id)
-  check(row && (!generation || generation===row.generation))
+  check(row && (generation===undefined || generation===row.generation))
   const key=await derive(password,row.salt)
   const data=await unseal(key,bytes(row.ciphertext),context(row))
   try {
-    const {identity,reference,location,access,fingerprint}=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data))
+    const {identity,reference,location,access,fingerprint,journalAnchor}=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data))
     const config=normalize(location)
     const expected=reference===undefined ? identityV1(await legacyId(config)) : parseReference(reference)
     check(access==='owner' && valid(fingerprint) && identity.version===expected.version &&
       identity.prefix===expected.prefix && identity.id===expected.id)
-    check((await listProfiles()).some(r=>r.id===id && r.generation===row.generation))
+    const latest=current(await transact(),id,row.generation)
+    check(latest.ciphertext===row.ciphertext && latest.auto===row.auto && latest.suspended===row.suspended)
+    if(journalAnchor!==undefined) config.journalAnchor=anchor(journalAnchor)
+    if(profile){
+      check(profile.id===id && profile.generation===row.generation)
+      opened.set(profile,{row,key})
+    }
     return reference===undefined ? {...config,fingerprint} : {...config,fingerprint,reference}
   } finally {data.fill(0)}
 }
-export async function forgetProfile(id){
-  check(valid(id))
-  await transact(rows=>rows.filter(r=>r.id!==id))
-}
-export async function setAuto(id,auto,suspended=false){
+export async function forgetProfile(id,generation){
   await transact(rows=>{
-    const row=rows.find(r=>r.id===id)
-    check(row)
+    const row=current(rows,id,generation)
+    return rows.filter(r=>r!==row)
+  })
+}
+export async function setAuto(id,auto,suspended=false,generation){
+  await transact(rows=>{
+    const row=current(rows,id,generation)
+    check(!auto || row.auto)
     Object.assign(row,{auto,suspended})
     return rows
   })
 }
-export async function touchProfile(id){
+export async function touchProfile(id,generation){
   await transact(rows=>{
-    const row=rows.find(r=>r.id===id)
-    check(row)
+    const row=current(rows,id,generation)
     return [row,...rows.filter(r=>r!==row)]
   })
+}
+
+// Never retain the password or an unencrypted profile. The AES key lives
+// only while the matching owner session is active, outside the catalogue.
+export async function updateAnchor(profile,session){
+  const state=opened.get(profile)
+  check(state && session.access==='owner' && !session.locked)
+  const {row,key}=state
+  const next=anchor(await session.journalAnchor())
+  check(next)
+  const data=await unseal(key,bytes(row.ciphertext),context(row))
+  let value
+  try {value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data))}
+  finally {data.fill(0)}
+  check(value.identity.prefix===session.reference && value.location.url===session.coordinates.url &&
+    value.fingerprint===await session.localFingerprint())
+  const previous=anchor(value.journalAnchor)
+  let ciphertext=row.ciphertext
+  if(!previous || next.count!==previous.count){
+    check(!previous || (next.count>previous.count && next.clock>=previous.clock))
+    const plain=encoder.encode(JSON.stringify({...value,journalAnchor:next}))
+    try {ciphertext=hex(await seal(key,plain,context(row)))}
+    finally {plain.fill(0)}
+  }else check(previous.digest===next.digest && previous.clock===next.clock)
+  session.signal.throwIfAborted()
+  const verify=rows=>{
+    const latest=current(rows,row.id,row.generation)
+    check(latest.ciphertext===row.ciphertext)
+    return latest
+  }
+  if(ciphertext===row.ciphertext) return void verify(await transact(undefined,session.signal))
+  await transact(rows=>{
+    verify(rows).ciphertext=ciphertext
+    return rows
+  },session.signal)
+  state.row={...row,ciphertext}
+}
+
+const flushers=new WeakMap()
+export async function flushProfile(session){
+  await flushers.get(session)?.()
+}
+export function watchProfile(profile,session,onError=()=>{}){
+  session.signal.throwIfAborted()
+  let timer,work=updateAnchor(profile,session)
+  function flush(){
+    if(timer!==undefined){
+      clearTimeout(timer)
+      timer=undefined
+      work=work.catch(()=>{}).then(()=>updateAnchor(profile,session))
+    }
+    return work
+  }
+  flushers.set(session,flush)
+  const unsubscribe=session.onJournalChange(()=>{
+    if(timer!==undefined) return
+    timer=setTimeout(()=>flush().catch(()=>{
+      if(!session.locked) onError()
+    }),2000)
+  })
+  session.signal.addEventListener('abort',()=>{
+    clearTimeout(timer)
+    flushers.delete(session)
+    opened.delete(profile)
+    unsubscribe()
+  },{once:true})
+  return work
 }
