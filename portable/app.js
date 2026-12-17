@@ -7,6 +7,8 @@ import {pickBackupStore} from './local-backup.js'
 import {loginConfig,maskPassword,resetLogin,setupLogin} from './login-form.js'
 import {prefillProfile} from './profiles.js'
 import {notifyTransfer} from './background.js'
+import {expandQueue} from './play-queue.js'
+import {exportZip} from './zip-export.js'
 import {preview, download, closeViewer} from './viewer.js'
 
 const $ = id => document.getElementById(id)
@@ -510,8 +512,7 @@ function render(){
   $('count').textContent=visible.length+' élément'+(visible.length===1?'':'s')
   const limit=150
   const key=JSON.stringify([current.id,parent,section,playlist,query,$('filter').value,[...selectedTags]])
-  if(key!==pageKey) resetSelection()
-  configureSelection(visible)
+  configureSelection(visible,byId)
   if(key!==pageKey || pageOffset>=visible.length) pageOffset=0
   pageKey=key
   function showPage(offset){
@@ -691,24 +692,26 @@ function expandImport(expand){
   $('import-toggle').setAttribute('aria-expanded',String(expand))
 }
 $('import-toggle').onclick=()=>expandImport($('import-options').hidden)
-let playlist='', target=''
+let playlist='', targets=[]
 function resetPlaylist(){
-  target=''
+  targets=[]
   $('playlist-dialog').close()
   $('playlist-select').replaceChildren()
   $('playlist-name').value=''
   $('playlist-name').setCustomValidity('')
   $('playlist-file').textContent=''
 }
-function addToPlaylist(entry){
+function addToPlaylist(entry,items=[entry],skipped=0){
   resetPlaylist()
-  target=entry.id
-  $('playlist-file').textContent=entry.name
+  targets=items.map(e=>e.id)
+  $('playlist-file').textContent=(items.length===1 ? entry.name : items.length+' fichiers')+
+    (skipped?' · Formats ignorés : '+skipped:'')
   const select=$('playlist-select')
   select.add(new Option('Créer une liste',''))
   for(const item of current.playlists || []){
     const option=new Option(item.name,item.name)
-    option.disabled=item.ids.includes(target)
+    const existing=new Set(item.ids)
+    option.disabled=targets.every(id=>existing.has(id))
     select.add(option)
   }
   select.onchange()
@@ -723,15 +726,21 @@ $('playlist-cancel').onclick=resetPlaylist
 $('playlist-form').onsubmit=event=>{
   event.preventDefault()
   const name=$('playlist-select').value || $('playlist-name').value.trim()
-  const id=target
-  if(!name || !id) return
+  if(!name || !targets.length) return
+  const existing=new Set(current.playlists.find(item=>item.name===name)?.ids)
+  const ids=targets.filter(id=>!existing.has(id))
   if(!$('playlist-select').value && current.playlists.some(item=>item.name===name.normalize('NFC'))){
     $('playlist-name').setCustomValidity('Cette liste existe déjà. Sélectionnez-la ou utilisez un autre nom.')
     $('playlist-name').reportValidity()
     return
   }
   resetPlaylist()
-  void run(s=>s.playlist(name,id,true),'Fichier ajouté à la liste.')
+  void run(async(s,report)=>{
+    for(const [index,id] of ids.entries()){
+      if(ids.length>1) report('Ajout à la liste · '+(index+1)+' / '+ids.length)
+      await s.playlist(name,id,true)
+    }
+  },ids.length===1?'Fichier ajouté à la liste.':ids.length+' fichiers ajoutés à la liste.')
 }
 
 const imageUrls=new Set()
@@ -1194,7 +1203,8 @@ function queueFor(session) {
 function updateJob(job) {
   if(!job.row) {
     job.row=text('article','','transfer')
-    job.hint=job.label.startsWith('Import') ?
+    job.hint=job.label.startsWith('Archive ZIP') ? 'Le ZIP doit être téléchargé en une fois. Réessayez avec moins de fichiers.' :
+      job.label.startsWith('Import') ?
       (current.access==='owner'?'Pour reprendre, sélectionnez le même lot dans le même ordre et le même dossier.':'Dépôt invité sans reprise après rechargement. Vérifiez les fichiers déjà déposés.') :
       'Pour reprendre, sélectionnez le même lot dans le même ordre et le même dossier local. Conservez les marqueurs de reprise.'
     job.stateText=text('span','','state')
@@ -1255,49 +1265,90 @@ function resetSelection() {
   selection.clear()
   selecting=false
   $('selection').hidden=true
+  $('selection-count').textContent=''
   $('select-files').setAttribute('aria-pressed','false')
-  $('select-all').onchange=$('export-files').onclick=null
+  $('select-all').onchange=null
+  for(const id of ['play-selection','playlist-selection','export-files']) $(id).onclick=null
 }
 $('select-files').onclick=()=>{
   if(selecting) resetSelection()
   else selecting=true
   render()
 }
-function selectionStatus(visible) {
-  $('select-all').checked=selection.size===visible.length && !!visible.length
-  $('select-all').indeterminate=selection.size>0 && selection.size<visible.length
-  $('export-files').disabled=!selection.size
-  $('export-files').textContent='Télécharger ('+selection.size+')'
+$('clear-selection').onclick=()=>{
+  selection.clear()
+  render()
+  $('select-files').focus()
 }
-function configureSelection(visible) {
-  $('select-files').hidden=current.access==='inbox' || !visible.length
+function selectionStatus(visible) {
+  let matches=0
+  for(const entry of visible) if(selection.has(entry.id)) matches++
+  $('select-all').disabled=!visible.length
+  $('select-all').checked=!!matches && matches===visible.length
+  $('select-all').indeterminate=matches>0 && matches<visible.length
+  for(const id of ['play-selection','playlist-selection','clear-selection','export-files'])
+    $(id).disabled=!selection.size
+  $('selection-count').textContent=selection.size+(selection.size===1?' élément sélectionné':' éléments sélectionnés')+
+    (selection.size>matches?' · '+(selection.size-matches)+' hors de cette vue':'')
+}
+function configureSelection(visible,byId) {
+  $('select-files').hidden=current.access==='inbox' || (!selecting && !visible.length)
+  $('select-files').textContent=selecting?'Terminer':'Sélectionner'
   $('select-files').setAttribute('aria-pressed',String(selecting))
   $('selection').hidden=!selecting
   if(!selecting) return
-  const ids=new Set(visible.map(e=>e.id))
-  for(const id of selection) if(!ids.has(id)) selection.delete(id)
+  const session=current
+  const picker=()=>window.guuuDirectoryPicker || window.showDirectoryPicker
+  const android=location.origin==='https://appassets.androidplatform.net'
+  $('selection-help').textContent='Sous-dossiers inclus. '+(picker() || android ?
+    'Téléchargement dans le dossier local de votre choix.' : 'Téléchargement en ZIP · 128 Mio et 10 000 éléments maximum.')
+  $('playlist-selection').hidden=session.access!=='owner'
+  for(const id of selection) if(!byId.has(id)) selection.delete(id)
+  const chosen=()=>Array.from(selection,id=>byId.get(id))
   selectionStatus(visible)
   $('select-all').onchange=()=>{
-    selection.clear()
-    if($('select-all').checked) for(const entry of visible) selection.add(entry.id)
+    const checked=$('select-all').checked
+    for(const entry of visible) {
+      if(checked) selection.add(entry.id)
+      else selection.delete(entry.id)
+    }
     render()
   }
+  function play(asList) {
+    if(!selection.size || current!==session || session.access==='inbox') return
+    error()
+    try {
+      const {entries,skipped}=expandQueue([...byId.values()],chosen())
+      if(!entries.length) return error('Aucun fichier compatible dans la sélection. Essayez de la télécharger.')
+      if(asList) {
+        if(session.access==='owner') addToPlaylist(entries[0],entries,skipped)
+      } else void run(s=>preview(s,entries[0],entries,false,skipped))
+    } catch { error('Sélection indisponible. Actualisez le compte puis réessayez.') }
+  }
+  $('play-selection').onclick=()=>play(false)
+  $('playlist-selection').onclick=()=>play(true)
   $('export-files').onclick=async()=>{
-    const session=current
-    const entries=visible.filter(e=>selection.has(e.id))
-    if(!entries.length || session.access==='inbox') return
-    const picker=window.guuuDirectoryPicker || window.showDirectoryPicker
-    if(!picker) {
-      error('Le téléchargement groupé nécessite un navigateur autorisant le choix d’un dossier. Téléchargez les fichiers un par un sur cet appareil.')
-      return
-    }
+    const entries=chosen()
+    if(!entries.length || current!==session || session.access==='inbox') return
     error()
     try {
       const ticket=pickerGeneration
-      const root=await picker.call(window,{mode:'readwrite'})
-      if(!root || ticket!==pickerGeneration || current!==session || session.locked || $('drive').hidden) return root?.release?.()
-      queueFor(session).enqueue(batchLabel('Téléchargement',entries),
-        control=>exportFiles(session,entries,root,control), root.release)
+      const pick=picker()
+      if(!pick){
+        if(android) return error('Sélecteur Android indisponible. Rouvrez GUUU puis réessayez.')
+        queueFor(session).enqueue(batchLabel('Archive ZIP',entries),async control=>{
+          const blob=await exportZip(session,entries,control)
+          await control.wait()
+          if(ticket!==pickerGeneration || current!==session || session.locked || $('drive').hidden)
+            throw new VaultError('Compte changé. Relancez le téléchargement ZIP depuis le compte initial.')
+          saveBackup(blob,'GUUU-sélection.zip')
+        })
+      }else{
+        const root=await pick.call(window,{mode:'readwrite'})
+        if(!root || ticket!==pickerGeneration || current!==session || session.locked || $('drive').hidden) return root?.release?.()
+        queueFor(session).enqueue(batchLabel('Téléchargement',entries),
+          control=>exportFiles(session,entries,root,control), root.release)
+      }
       resetSelection()
       render()
     } catch(reason) {
@@ -1310,6 +1361,16 @@ const downloadStatus=text('div','')
 downloadStatus.setAttribute('role','status')
 $('status').after(downloadStatus)
 async function downloadOne(entry) {
+  if(entry.size>256*1024**2 && !window.showSaveFilePicker){
+    if(window.guuuDirectoryPicker || window.showDirectoryPicker){
+      selecting=true
+      selection.add(entry.id)
+      render()
+      $('export-files').focus()
+      progress('Au-delà de 256 Mio, choisissez Télécharger pour enregistrer la sélection dans un dossier.')
+    }else error('Au-delà de 256 Mio, utilisez un appareil autorisant l’écriture dans un dossier local.')
+    return
+  }
   if(singleDownload) {
     downloadStatus.textContent='Téléchargement individuel déjà en cours. Attendez la fin ou utilisez Sélectionner pour un lot.'
     return
