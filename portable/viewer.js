@@ -209,10 +209,26 @@ function keyboard(dialog, commands) {
   }
 }
 
+const startupHint = 'Utilisez Lecture pour démarrer.'
+const playbackHint = 'Lecture impossible. Essayez les commandes du navigateur.'
+const openingStream = 'Ouverture du flux chiffré…'
+const streamingHint = 'Lecture progressive sans reprise automatique.'
+
+function startPlayback(player, status, hint) {
+  player.play().catch(error => {
+    if (error.name === 'AbortError' || !player.isConnected) return
+    if (playbackStatus(status)) status.textContent = hint
+  })
+}
+
+function playbackStatus(status) {
+  return ['', startupHint, playbackHint, openingStream, streamingHint].includes(status.textContent)
+}
+
 function transport(dialog, player, panel, status) {
   const change = () => {
     if (!player.paused) return player.pause()
-    player.play().catch(() => { status.textContent = 'Lecture impossible. Essayez les commandes du navigateur.' })
+    startPlayback(player,status,playbackHint)
   }
   function skip(delta) {
     if (!player.readyState) return
@@ -433,9 +449,11 @@ export async function preview(session, entry, visibleEntries = []) {
         if (!streaming && entry.resume > 0 && entry.resume < node.duration) node.currentTime = entry.resume
         view.ready = true
         void metadata()
-        node.play().catch(() => { if (current()) status.textContent = 'Utilisez Lecture pour démarrer.' })
+        startPlayback(node,status,startupHint)
       }
-      node.onplay = () => { status.textContent = streaming ? 'Lecture progressive sans reprise automatique.' : '' }
+      node.onplaying = () => {
+        if (current() && playbackStatus(status)) status.textContent = streaming ? streamingHint : ''
+      }
       if (index >= 0 && index + 1 < playlist.length) node.onended = () => go(index + 1)
     } else if (type === 'image') {
       node.alt = entry.name
@@ -454,7 +472,7 @@ export async function preview(session, entry, visibleEntries = []) {
         })
       }, { once:true })
       view.url = URL.createObjectURL(source)
-      status.textContent = 'Ouverture du flux chiffré…'
+      status.textContent = openingStream
     } else view.url = URL.createObjectURL(file.slice(0, file.size, format(entry)))
     node.src = view.url
     if (!media(entry)) documentStage(dialog,body,node,back,next)
