@@ -26,6 +26,8 @@ try {
     for (const id of ['simple-access', 'remember-access']) assert.equal(await field(id).count(), 1)
     for (const id of ['password', 'accessKey', 'secretKey']) assert.equal(await field(id).getAttribute('type'), 'password')
     assert.equal(await field('mode').inputValue(), 'login')
+    assert.equal(await field('kit-access').evaluate(el => el.open), false)
+    assert.equal(await field('quick-pass').isVisible(), false)
     for (const mode of ['create', 'recover', 'login']) {
       await field('mode').selectOption(mode)
       assert.equal(await field('creation').isVisible(), mode === 'create')
@@ -84,12 +86,49 @@ try {
         focus:document.activeElement.id
       }
     })
-    assert.deepEqual(prefill, { submissions:0, cleared:true, match:true, focus:'quick-pass' })
+    assert.deepEqual(prefill, { submissions:0, cleared:true, match:true, focus:'accessKey' })
     assert.equal(page.url(),base)
+    await checkDrive(page)
     assert.equal(unexpected, 0)
     await page.close()
     console.log('Formulaire OK', width)
   }
 } finally {
   await browser.close()
+}
+
+// Instrument only the disposable page. No test hooks in the distributed client.
+async function checkDrive(page) {
+  await page.route(base+'app.js',async route=>{
+    const response=await route.fetch()
+    const body=await response.text()+`
+      const demoEntries=[
+        {id:'folder',name:'Documents',parent:'',folder:true},
+        {id:'pdf',name:'Contrat.pdf',type:'application/pdf',parent:'folder',favorite:true},
+        {id:'image',name:'Photo.jpg',type:'image/jpeg',parent:''}
+      ].map(e=>({modified:1,size:1024,tags:[],...e}))
+      const demo={id:'demo',label:'Exemple',access:'owner',profiles:[],lock(){},
+        view:()=>({entries:demoEntries,playlists:[],history:[]})}
+      accounts.set(demo.id,{session:demo,label:demo.label})
+      activate(demo)
+    `
+    await route.fulfill({response,body})
+  })
+  await page.reload()
+  const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  await page.locator('#drive').waitFor()
+  await fits()
+  await page.click('#import-toggle')
+  await page.click('#mkdir')
+  await page.locator('#folder-dialog').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('#entries .open').filter({hasText:'Documents'}).click()
+  assert.equal(await page.textContent('#heading'),'Documents')
+  await page.fill('#search','photo')
+  await page.locator('#entries .open').filter({hasText:'Photo.jpg'}).waitFor()
+  await page.locator('#sections button').filter({hasText:'Favoris'}).click()
+  assert.equal(await page.inputValue('#search'),'')
+  assert.equal(await page.locator('#entries .open').count(),1)
+  assert.match(await page.textContent('#entries'),/Contrat.pdf/)
+  await fits()
 }

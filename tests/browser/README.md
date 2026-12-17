@@ -1,6 +1,7 @@
 # Aperçu web
 
 Voir la [matrice des actions](ACTIONS.md) pour distinguer aperçu, profil isolé et vérifications manuelles.
+À 320 et 1440 pixels, `preview.mjs` injecte uniquement un pont Tauri de test pour vérifier l’accueil verrouillé, le maintien du déverrouillage local et l’appel à `open_portable`. Il ne lance pas le navigateur système.
 
 Depuis `ui/`, lancer `npm ci && npm run build && npx vite preview --host 127.0.0.1 --port 1420 --strictPort`. Dans un autre terminal sous `tests/browser/`, lancer `npm ci`, puis `npx playwright install chromium --only-shell` si Chromium manque, et `npm test`. npm génère `node_modules/`, ignoré par Git.
 
@@ -12,7 +13,7 @@ Avec Node.js 22.23.4, `npm test` commence par les tests purs de [tree.ts](../../
 
 Dans les vues vides sur ordinateur et mobile, les sélecteurs de pistes audio et de sous-titres doivent rester absents sans lecteur.
 
-`preview.mjs` utilise Chromium à 1440 × 900, 1024 × 768, 390 × 844 et 320 × 640. Il contrôle la largeur, la recherche, les filtres et la fermeture du dialogue de création. L’aperçu doit signaler les limites natives et empêcher la création. Dans l’onglet S3, il vérifie l’état vide, la portée globale de la recherche, le retour à Racine S3, les filtres Dossiers et Vidéos uniquement, la réinitialisation sans quitter l’onglet et le retour à Mes fichiers. Mes fichiers présente un unique bouton Importer désactivé. L’onglet S3 ne propose aucun import. Aucun des deux écrans ne doit proposer de destination d’import ni de bouton Réessayer.
+`preview.mjs` utilise Chromium à 1440 × 900, 1024 × 768, 390 × 844 et 320 × 640. Il contrôle la largeur, la recherche, les filtres et la fermeture du dialogue de création. L’aperçu doit signaler les limites natives et empêcher la création. Dans l’onglet S3, il vérifie l’état vide, la portée globale de la recherche, le retour à Racine S3, les filtres Dossiers et Vidéos uniquement, la réinitialisation sans quitter l’onglet et le retour à Mon Drive. Mon Drive présente un unique bouton Importer désactivé. L’onglet S3 ne propose aucun import. Aucun des deux écrans ne doit proposer de destination d’import ni de bouton Réessayer.
 
 L’aperçu Vue démarre deux fois par largeur, avec un fragment invalide puis sans fragment. Le fragment invalide doit disparaître de l’adresse. La bibliothèque doit rester vide, les actions Actualiser et Verrouiller désactivées et les commandes de session web absentes. Le test observe les requêtes vers `/api/` pendant tout le parcours et échoue au premier appel constaté. Il n’utilise aucun jeton valide et ne remplace aucune réponse.
 
@@ -22,11 +23,11 @@ Dans Réglages, vérifier la sélection des thèmes sombre et clair, la fermetur
 
 Aux mêmes dimensions et dans les deux thèmes, ajouter deux critères de métadonnées, en retirer un puis réinitialiser. Dans l’aperçu vide, contrôler le passage de la liste vide à Aucun résultat puis le retour à l’état initial. Aucun appel de fournisseur ni analyse de fichier ne sont nécessaires.
 
-Dans les vues vides Mes fichiers et S3, le test vérifie qu’aucun bouton Exporter, dialogue de confirmation ou choix de destination n’est accessible. Les deux vues doivent aussi exclure la copie et sa confirmation, les étiquettes de destination et toute option réelle ou sélection active, même dans un formulaire masqué. Il répète ces contrôles après réinitialisation des filtres et retour à la vue locale.
+Dans les vues vides Mon Drive et S3, le test vérifie qu’aucun bouton Exporter, dialogue de confirmation ou choix de destination n’est accessible. Les deux vues doivent aussi exclure la copie et sa confirmation, les étiquettes de destination et toute option réelle ou sélection active, même dans un formulaire masqué. Il répète ces contrôles après réinitialisation des filtres et retour à la vue locale.
 
-Le parcours visite Images, Musique, Vidéos et Documents. Dans chaque catégorie, il vérifie le titre, la recherche et sa remise à zéro, puis l’absence de ligne et de dialogue de détail ouvert. Il revient à Mes fichiers avant de passer à S3.
+Le parcours visite Images, Musique, Vidéos et Documents. Dans chaque catégorie, il vérifie le titre, la recherche et sa remise à zéro, puis l’absence de ligne et de dialogue de détail ouvert. Il revient à Mon Drive avant de passer à S3.
 
-Aux quatre largeurs, ouvrir Partage depuis les catégories puis depuis Mes fichiers. Vérifier la navigation active, le message d’indisponibilité native et l’absence de formulaires, de carte, de membres, d’espaces et de commandes pour les pièces jointes. Contrôler le retour à Mes fichiers puis à S3. Les invitations et les droits des appareils nécessitent un [parcours natif distinct](../README.md#partage-sur-le-bureau).
+Aux quatre largeurs, ouvrir Partage depuis les catégories puis depuis Mon Drive. Vérifier la navigation active, le message d’indisponibilité native et l’absence de formulaires, de carte, de membres, d’espaces et de commandes pour les pièces jointes. Contrôler le retour à Mon Drive puis à S3. Les invitations et les droits des appareils nécessitent un [parcours natif distinct](../README.md#partage-sur-le-bureau).
 
 Pour le contrôle natif séparé, ouvrir une ligne par `.list .row > button:first-child`. Dans `dialog[aria-labelledby="detail-title"]`, vérifier `.source-label` et le contenu adapté (`video`, `audio`, `img`, `pre` ou `.pdf-page img`). Vérifier Précédente et Suivante sur un PDF de plusieurs pages.
 
