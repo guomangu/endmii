@@ -184,7 +184,7 @@ function folderPreview(signal){
 }
 function wipe(keepDraft=false) {
   $('local-password').value=''
-  changing=legacy=undefined
+  changing=legacy=recoveryTarget=undefined
   resetLogin(keepDraft)
   $('join-form').reset()
   clearBackupForms()
@@ -217,6 +217,7 @@ async function signIn(config,password,options,interactive) {
   if(busy) throw new Error('Une opération est déjà en cours.')
   const ticket = ++generation
   const kind=options.kit?'quick':'direct'
+  const recovering=interactive && options.recover && recoveryTarget
   const edit=interactive && !options.local && !options.create && !options.recover && changing
   const save=(interactive || options.kit) && !options.local && !options.recover &&
     $('remember-'+kind).checked && !/^inbox-[a-f0-9]{64}$/.test(config.username.trim())
@@ -266,6 +267,9 @@ async function signIn(config,password,options,interactive) {
     }
     if(ticket!==generation) throw new Error()
     let notice=''
+    if(keyring && recovering?.auto && session.access==='owner'){
+      notice=await invalidateRecovered(recovering,session)
+    }
     if(save && session.access==='owner'){
       progress('Protection du profil local…')
       try{
@@ -301,7 +305,9 @@ async function signIn(config,password,options,interactive) {
       if(!options.automatic){
         try{
           await touchProfile(profile.id)
-          if(profile.auto && profile.suspended && ticket===generation){
+          if(keyring && profile.auto && profile.suspended && ticket===generation){
+            await keyring('savePassword',{...passwordRef(profile),password})
+            if(ticket!==generation) throw new Error()
             await setAuto(profile.id,true,false)
             profile.suspended=false
           }
@@ -339,7 +345,7 @@ async function signIn(config,password,options,interactive) {
 }
 $('mode').onchange = ()=>{
   const recover = $('mode').value==='recover'
-  changing=legacy=undefined
+  changing=legacy=recoveryTarget=undefined
   $('remember-direct').checked=false
   $('remember-direct').onchange()
   $('credential').textContent = recover?'Clé de récupération':'Mot de passe GUUU · 12 caractères minimum'
@@ -366,7 +372,7 @@ $('login').onsubmit = event=>{
   void signIn(config,$('password').value,{create:$('mode').value==='create',recover:$('mode').value==='recover'},true).catch(()=>{})
 }
 const localSessions=new WeakMap()
-let catalog=[], changing, legacy, automaticAvailable=false
+let catalog=[], changing, legacy, recoveryTarget, automaticAvailable=false, linkReceived=false
 const controls=['direct','quick']
 for(const kind of controls){
   const area=$(kind+'-consent')
@@ -410,7 +416,7 @@ async function refreshLocal(start=false){
     select.parentElement.hidden=rows.length<2
     $('saved-vaults').hidden=!rows.length
     if(!rows.length){localView(false);return}
-    if(start && (document.activeElement?.closest('#access') || $('access').getAttribute('aria-busy')==='true')) return
+    if(start && (linkReceived || location.hash || document.activeElement?.closest('#access') || $('access').getAttribute('aria-busy')==='true')) return
     localView(true)
     if(start && keyring && rows[0].auto && !rows[0].suspended) await unlockLocal('auto')
   }catch{
@@ -431,9 +437,29 @@ $('recover-local').onclick=()=>{
   manual()
   $('mode').value='recover'
   $('mode').onchange()
+  recoveryTarget=selected()
+}
+async function invalidateRecovered(profile,session){
+  // The keyring only releases the designated, unsuspended generation.
+  // Never send the recovery phrase to it, or remove an unrelated secret.
+  let verified=false
+  try{
+    const secret=await keyring('loadPassword',passwordRef(profile))
+    const local=await unlockProfile(profile.id,secret,profile.generation)
+    verified=local.fingerprint===await session.localFingerprint()
+  }catch{ /* Ambiguous ownership: suspend and retain the entry for explicit removal. */ }
+  try{
+    await keyring('suspendPassword',passwordRef(profile))
+    if(!(await listProfiles()).some(p=>p.id===profile.id && p.generation===profile.generation)) throw new Error()
+    await setAuto(profile.id,false,true)
+    if(!verified) return 'Ouverture automatique suspendue. Correspondance non confirmée, vérifiez l’ancien secret dans le trousseau.'
+    await keyring('deletePassword',passwordRef(profile))
+    return 'Ancien mot de passe supprimé. Pour le sauvegarder de nouveau, reconnectez-vous avec les deux cases cochées.'
+  }catch{return 'Suppression non confirmée. Vérifiez le secret du profil dans le trousseau avant de relancer GUUU.'}
 }
 function passwordRef({id,generation}){return {id,generation}}
 async function disableAuto(profile){
+  await keyring('suspendPassword',passwordRef(profile))
   await setAuto(profile.id,false,true)
   profile.auto=false
   profile.suspended=true
@@ -730,19 +756,31 @@ async function explicitLock(all){
   if(keyring){
     $('drive').hidden=true
     working(true)
+    const blocked=new Set()
+    async function suspend(row){
+      if(!row?.auto || blocked.has(row.generation)) return
+      await keyring('suspendPassword',passwordRef(row))
+      blocked.add(row.generation)
+    }
+    // Revoke the native authorization before touching the possibly locked keyring.
+    for(const row of [profile,...catalog]){
+      if(!all && row!==profile && row!==catalog[0]) continue
+      try{await suspend(row)}catch{failed=true}
+    }
     try{
       const rows=await listProfiles()
       for(const row of rows){
         if(row.auto && (all || row.id===profile?.id || row===rows[0])){
+          try{await suspend(row)}catch{failed=true}
           try{await setAuto(row.id,true,true)}
-          catch{await keyring('deletePassword',passwordRef(row));failed=true}
+          catch{failed=true}
         }
       }
     }catch{failed=true}
   }
   lock(all)
   if(!current) await refreshLocal()
-  if(failed) error('Suspension non confirmée. Supprimez le secret dans le trousseau avant de relancer GUUU.')
+  if(failed) error('Suspension non confirmée. Vérifiez le secret dans le trousseau avant de relancer GUUU.')
 }
 $('lock-all').onclick=()=>explicitLock(true)
 $('lock').onclick=()=>explicitLock(false)
@@ -2506,6 +2544,7 @@ function closePasteLink(){
   $('paste-link-status').textContent=''
 }
 function dispatchLink(fragment,incoming){
+  linkReceived=true
   localView(false)
   if(fragment.startsWith('#link=')){
     if(!incoming) desktopAction('guest',fragment)
