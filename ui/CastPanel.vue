@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,ref,onBeforeUnmount} from 'vue'
-import {invoke,connected} from './ipc'
+import {invoke,connected,desktop} from './ipc'
 import {Cast,X,Play,Pause,Square,Radio} from '@lucide/vue'
 import {format} from './formats'
 
@@ -15,6 +15,11 @@ const file=ref('')
 const device=ref('')
 const page=ref(1)
 const minutes=ref(30)
+const duration=computed(()=>minutes.value===720?'12 heures':minutes.value===180?'3 heures':'30 minutes')
+const paused=ref(false)
+const system=ref(false)
+const uncertain=ref(false)
+type CastStatus={state:'playing'|'paused'|'stopped'|'expired',system:boolean}
 const consent=ref(false)
 const sending=ref(false)
 const working=ref(false)
@@ -38,12 +43,38 @@ const choices=computed(()=>{
 })
 const selected=computed(()=>choices.value.find(e=>e.id===file.value))
 const receiver=computed(()=>receivers.value.find(d=>d.id===device.value))
-const ready=computed(()=>native && selected.value && receiver.value && consent.value &&
+const ready=computed(()=>native && (minutes.value===30||minutes.value===180||(desktop&&minutes.value===720)) &&
+  selected.value && receiver.value && consent.value &&
   (!selected.value.document || (Number.isSafeInteger(page.value) && page.value>=1)))
 let timer:number|undefined
+let poll:number|undefined
 let session=0
+let revision=0
+function finish(expired:boolean){
+  clear()
+  status.value=expired?'Durée maximale atteinte. La session a expiré.':'Diffusion arrêtée.'
+}
+async function synchronize(){
+  if(!desktop || !sending.value || working.value) return
+  const ticket=++revision
+  try{
+    const result=await invoke<CastStatus>('cast_status')
+    if(ticket!==revision || !sending.value) return
+    if(result.state==='stopped'||result.state==='expired') return finish(result.state==='expired')
+    paused.value=result.state==='paused'
+    system.value=result.system
+    uncertain.value=false
+  }catch{
+    if(ticket===revision) uncertain.value=true
+  }finally{
+    if(ticket===revision && sending.value) poll=window.setTimeout(synchronize,1500)
+  }
+}
 function clear(){
   session++
+  revision++
+  window.clearTimeout(poll)
+  paused.value=system.value=uncertain.value=false
   window.clearTimeout(timer)
   sending.value=consent.value=false
   device.value=file.value=failure.value=status.value=''
@@ -58,6 +89,8 @@ defineExpose({clear})
 async function request(action:'discover'|'start'|Command,value=0){
   if(!native || working.value || props.blocked) return
   const ticket=session
+  revision++
+  window.clearTimeout(poll)
   working.value=true
   failure.value=status.value=''
   try{
@@ -74,15 +107,14 @@ async function request(action:'discover'|'start'|Command,value=0){
       await invoke('cast_start',{id:file.value,device:device.value,page:selected.value?.document?page.value:0,consent:true,minutes:minutes.value})
       if(session!==ticket) return
       sending.value=true
-      timer=window.setTimeout(()=>{
-        clear()
-        status.value='Durée maximale atteinte. La session a expiré.'
-      },minutes.value*60*1000)
+      consent.value=false
+      timer=window.setTimeout(()=>finish(true),minutes.value*60*1000)
     }else{
       if(!sending.value || !Number.isFinite(value) || value<0 || (action==='volume' && value>100)) return
       await invoke('cast_control',{action,value})
       if(ticket!==session) return
       if(action==='stop') clear()
+      if(action==='pause'||action==='play') paused.value=action==='pause'
       status.value=action==='stop'?'Diffusion arrêtée.':'Commande envoyée.'
     }
   }catch{
@@ -91,12 +123,23 @@ async function request(action:'discover'|'start'|Command,value=0){
         action==='stop'?'Arrêt non confirmé. Verrouillez le coffre.':
         'Commande refusée ou indisponible. Vérifiez la compatibilité du récepteur et du format.'
     }
-  }finally{working.value=false}
+  }finally{
+    working.value=false
+    if(sending.value) void synchronize()
+  }
 }
 </script>
 
 <template>
   <button id="cast-open" :class="{active:sending}" :disabled="blocked" :title="sending?'Diffusion active':'Diffuser'" :aria-label="sending?'Diffusion active':'Diffuser'" @click="dialog?.showModal()"><Cast/></button>
+  <div v-if="sending" id="cast-controls" :data-state="paused?'paused':'playing'" role="group" aria-label="Diffusion locale">
+    <span role="status">{{uncertain?'État à vérifier':paused?'Diffusion en pause':'Diffusion en cours'}}</span>
+    <button id="cast-toggle" :disabled="working||blocked" @click="request(paused?'play':'pause')">
+      <Play v-if="paused"/><Pause v-else/>{{paused?'Reprendre':'Pause'}}
+    </button>
+    <button id="cast-stop-quick" :disabled="working||blocked" @click="request('stop')"><Square/>Arrêter</button>
+    <small v-if="failure" role="alert">{{failure}}</small>
+  </div>
   <dialog id="cast-dialog" ref="dialog" class="settings" aria-labelledby="cast-title" @close="consent=false;if(!sending && !working) minutes=30">
     <div class="heading"><h3 id="cast-title">Diffusion locale</h3><button id="cast-close" aria-label="Fermer" @click="dialog?.close()"><X/></button></div>
     <p v-if="!native" class="notice">Aperçu web · La recherche et la diffusion nécessitent le bureau déverrouillé.</p>
@@ -122,15 +165,22 @@ async function request(action:'discover'|'start'|Command,value=0){
         <select id="cast-duration" v-model.number="minutes" @change="consent=false">
           <option :value="30">30 minutes</option>
           <option :value="180">3 heures</option>
+          <option v-if="desktop" :value="720">12 heures</option>
         </select>
         <label class="cast-check"><input id="cast-consent" type="checkbox" v-model="consent" :disabled="!receiver || !selected">
-          <span>J’autorise la diffusion en clair de <b>{{selected?.label || 'ce fichier'}}</b> sur le réseau local vers l’adresse IP de <b>{{receiver ? receiver.name+' · '+receiver.protocol : 'l’appareil sélectionné'}}</b> pendant {{minutes===180?'3 heures':'30 minutes'}} maximum.</span>
+          <span>J’autorise la diffusion en clair de <b>{{selected?.label || 'ce fichier'}}</b> sur le réseau local vers l’adresse IP de <b>{{receiver ? receiver.name+' · '+receiver.protocol : 'l’appareil sélectionné'}}</b> pendant {{duration}} maximum.</span>
         </label>
         <button id="cast-start" class="primary" :disabled="!ready" @click="request('start')"><Cast/>Diffuser</button>
       </template>
       <template v-else>
         <strong>{{selected?.label}}</strong>
-        <p>Vers {{receiver?.name}} · {{receiver?.protocol}}<br>Fermer cette fenêtre laisse la diffusion active.</p>
+        <p>Vers {{receiver?.name}} · {{receiver?.protocol}}<br>Durée maximale de {{duration}}.</p>
+        <p id="cast-system" role="status">{{paused?'Diffusion en pause.':'Diffusion en cours.'}}
+          <template v-if="desktop">Vous pouvez réduire GUUU.
+            {{uncertain?'État du système indisponible.':system?'Les commandes multimédias du système sont disponibles.':'Les commandes restent accessibles dans GUUU.'}}
+          </template>
+          Fermer ce panneau laisse la diffusion active.
+        </p>
         <div class="actions">
           <button id="cast-play" class="outline" @click="request('play')"><Play/>Lecture</button>
           <button id="cast-pause" class="outline" @click="request('pause')"><Pause/>Pause</button>

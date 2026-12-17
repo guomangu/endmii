@@ -7,7 +7,7 @@ let bearer=local && /^#[a-f0-9]{64}$/.test(location.hash) ? location.hash.slice(
 if(local && location.hash) history.replaceState(null,'','/')
 export const web=!!bearer
 export const connected=desktop || web
-const restricted=new Set(['background_start','background_status','background_control','unlock','lock','start_web','start_remote','stop_web','start_companion','stop_companion','companion_active','web_active'])
+const restricted=new Set(['cast_status','background_start','background_status','background_control','unlock','lock','start_web','start_remote','stop_web','start_companion','stop_companion','companion_active','web_active'])
 const session=new AbortController()
 let cleanup=()=>{}
 let timer:number|undefined
