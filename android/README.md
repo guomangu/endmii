@@ -49,7 +49,7 @@ Références Android consultées le 17 décembre 2026 pour la cible 36 : [UIDT d
 
 ## Signature stable et liens Android
 
-La version 0.1.0-rc12 porte le code 12. Pour produire `guuu-android.apk`, fournir ensemble `GUUU_ANDROID_KEYSTORE` (chemin absolu vers un fichier .p12 privé hors dépôt, alias guuu) et `GUUU_STORE_PASS` par environnement protégé. Ne jamais saisir le secret dans les arguments. Sans ces variables le script conserve la signature de qualification.
+La version 0.1.0-rc13 porte le code 13. Pour produire `guuu-android.apk`, fournir ensemble `GUUU_ANDROID_KEYSTORE` (chemin absolu vers un fichier .p12 privé hors dépôt, alias guuu) et `GUUU_STORE_PASS` par environnement protégé. Ne jamais saisir le secret dans les arguments. Sans ces variables le script conserve la signature de qualification.
 
 Seul `https://guuu.fr/s/` est déclaré en vérification automatique. Comparer le SHA-256 du certificat affiché par `verify.sh` à celui de la [passerelle](../gateway/README.md). Après publication HTTPS de l’association et installation d’un APK signé par ce certificat, contrôler le domaine avec `adb shell pm get-app-links app.guuu.android` sur Android 12 ou ultérieur. Sans association vérifiée, le navigateur reste le repli. Utiliser uniquement des liens fictifs pour les diagnostics.
 
