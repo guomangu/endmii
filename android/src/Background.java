@@ -1,0 +1,129 @@
+package app.guuu.android;
+
+import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.webkit.WebMessage;
+import android.webkit.WebMessagePort;
+import android.webkit.WebView;
+import java.lang.ref.WeakReference;
+import org.json.JSONObject;
+
+/** Main-thread channel. No file names, URLs, credentials or arbitrary native commands. */
+final class Background {
+    private static WeakReference<Background> current = new WeakReference<>(null);
+    static Background current() { return current.get(); }
+    private final MainActivity owner;
+    private WebMessagePort port;
+    private boolean asked, blockedMedia, blockedTransfer;
+    boolean playing, media, transfer;
+    WorkService playback, sync;
+
+    Background(MainActivity owner) { this.owner = owner; }
+
+    void attach(WebView view, String origin) {
+        close();
+        current = new WeakReference<>(this);
+        WebMessagePort[] pair = view.createWebMessageChannel();
+        port = pair[0];
+        port.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
+            @Override public void onMessage(WebMessagePort channel, WebMessage message) {
+                if (channel != port || current() != Background.this ||
+                    !(origin+"/portable/").equals(view.getUrl())) return;
+                String raw = message.getData();
+                if (raw == null || raw.length()>128) return;
+                try {
+                    JSONObject state = new JSONObject(raw);
+                    if (state.length()!=2 || !(state.opt("transfer") instanceof Boolean)) return;
+                    String mode = state.getString("media");
+                    if (!mode.matches("off|paused|playing")) return;
+                    update(mode,state.getBoolean("transfer"));
+                } catch (org.json.JSONException ignored) {}
+            }
+        });
+        view.postWebMessage(new WebMessage("guuu-background",new WebMessagePort[]{pair[1]}),Uri.parse(origin));
+        send("ready");
+    }
+
+    private boolean start(Class<?> type) {
+        if (!owner.visible) return false;
+        try {
+            owner.startForegroundService(new Intent(owner,type));
+            return true;
+        } catch (RuntimeException denied) { return false; }
+    }
+
+    private void update(String mode, boolean uploading) {
+        if (!"playing".equals(mode)) blockedMedia=false;
+        if (!uploading) blockedTransfer=false;
+        playing = "playing".equals(mode) && !blockedMedia;
+        if (playing && !media) {
+            media=start(WorkService.class);
+            if (!media) { playing=false;blockedMedia=true;send("denied"); }
+        } else if (media && "off".equals(mode)) stopMedia();
+        if (uploading && !transfer && !blockedTransfer) {
+            transfer=start(WorkService.Transfer.class);
+            if (!transfer) { blockedTransfer=true;send("denied"); }
+        } else if (!uploading && transfer) stopTransfer();
+        if (playback!=null && media) playback.refresh(playing);
+        if (sync!=null && transfer) sync.refresh(true);
+        if (Build.VERSION.SDK_INT>=33 && !asked && owner.visible && (media||transfer)
+            && owner.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
+            asked=true;
+            owner.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},605);
+        }
+    }
+
+    void expireMedia() {
+        boolean wasPlaying=playing;
+        blockedMedia=wasPlaying;
+        stopMedia();
+        if (wasPlaying) send("pause");
+    }
+    void denied(boolean syncOnly) {
+        if (syncOnly) { blockedTransfer=true;stopTransfer(); }
+        else { blockedMedia=true;stopMedia(); }
+        send("denied");
+    }
+    void notificationsDenied() { send("notifications-denied"); }
+    private void stopMedia() {
+        media=playing=false;
+        owner.stopService(new Intent(owner,WorkService.class));
+    }
+    private void stopTransfer() {
+        transfer=false;
+        owner.stopService(new Intent(owner,WorkService.Transfer.class));
+    }
+    void command(String action) {
+        if ("stop".equals(action)) {
+            blockedMedia=media;
+            blockedTransfer=transfer;
+            if (media) stopMedia();
+            if (transfer) stopTransfer();
+        } else if ("timeout".equals(action)) {
+            blockedTransfer=true;
+            if (transfer) stopTransfer();
+        }
+        send(action);
+    }
+    private void send(String value) {
+        if (port!=null) {
+            try { port.postMessage(new WebMessage(value)); }
+            catch (IllegalStateException gone) { close(); }
+        }
+    }
+    void close() {
+        if (current()==this) current.clear();
+        if (port!=null) {
+            try { port.postMessage(new WebMessage("detached")); }
+            catch (IllegalStateException gone) {}
+            port.close();
+            port=null;
+        }
+        if (media) stopMedia();
+        if (transfer) stopTransfer();
+        blockedTransfer=blockedMedia=false;
+    }
+}

@@ -28,10 +28,29 @@ grep -Eq '^res/drawable(-[^/]+)?/guuu[.](png|webp|xml)$' <<<"$files" || fail 're
 grep -Fxq 'classes.dex' <<<"$files" || fail 'classes.dex absent'
 
 # Vérifier aussi les variantes uses-permission-sdk-* dans le manifeste compilé.
-[[ $(grep -Ec '^[[:space:]]*E: uses-permission([[:space:]]|-)' <<<"$manifest") == 1 ]] ||
-    fail 'une seule permission autorisée'
-grep -Eq "^uses-permission: (name='android[.]permission[.]INTERNET'|android[.]permission[.]INTERNET)$" <<<"$permissions" ||
-    fail 'permission INTERNET absente ou restreinte'
+allowed=(INTERNET FOREGROUND_SERVICE FOREGROUND_SERVICE_MEDIA_PLAYBACK FOREGROUND_SERVICE_DATA_SYNC WAKE_LOCK POST_NOTIFICATIONS)
+[[ $(grep -Ec '^[[:space:]]*E: uses-permission([[:space:]]|-)' <<<"$manifest") == ${#allowed[@]} ]] ||
+    fail 'liste de permissions inattendue'
+for name in "${allowed[@]}"; do
+    grep -Fxq "uses-permission: name='android.permission.$name'" <<<"$permissions" ||
+        fail "permission absente ou restreinte : $name"
+done
+
+# Deux services internes, types distincts. Aucune exposition ni relance hors tâche.
+[[ $(grep -Ec '^[[:space:]]*E: service ' <<<"$manifest") == 2 ]] || fail 'services inattendus'
+for type in 1 2; do
+    name='.WorkService'
+    if [[ $type == 1 ]]; then name+='$Transfer'; fi
+    service=$(awk -v name="\"$name\"" '
+        /E: service / {inside=1; next}
+        /E: / {inside=0; found=0}
+        inside && /A: android:name[(]/ && index($0,name) {found=1}
+        inside && found {print}
+    ' <<<"$manifest")
+    grep -Eq 'android:exported[(][^)]*[)]=[(]type 0x12[)]0x0+$' <<<"$service" || fail "service exposé : $name"
+    grep -Eq 'android:stopWithTask[(][^)]*[)]=[(]type 0x12[)]0xffffffff$' <<<"$service" || fail "service persistant : $name"
+    grep -Eq "android:foregroundServiceType[(][^)]*[)]=[(]type 0x11[)]0x$type$" <<<"$service" || fail "type inattendu : $name"
+done
 
 # Seuls les attributs de l’application comptent, jamais ceux de ses enfants.
 application=$(awk '
@@ -43,4 +62,4 @@ for flag in allowBackup usesCleartextTraffic debuggable; do
     grep -Eq "^[[:space:]]*A: android:$flag[(]0x[[:xdigit:]]+[)]=[(]type 0x12[)]0x0+$" <<<"$application" ||
         fail "android:$flag doit être explicitement désactivé"
 done
-printf 'GUUU Android vérifié : API 28 à cible 36, INTERNET uniquement, manifeste, ressources, alignement et signature valides.\n'
+printf 'GUUU Android vérifié : API 28 à cible 36, six permissions autorisées et deux services privés, manifeste, ressources, alignement et signature valides.\n'
