@@ -1,5 +1,8 @@
 //! Seul Rust associe la sélection publique aux paramètres réseau du récepteur.
-use crate::{FAILURE, LOCKED, Reply, Session, bridge::Bridge};
+use crate::{
+    FAILURE, LOCKED, Reply, Session,
+    bridge::{Bridge, Deadline},
+};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
@@ -7,7 +10,7 @@ use std::{
     net::Ipv4Addr,
     path::PathBuf,
     process::{Command, Stdio},
-    sync::Mutex,
+    sync::{Arc, Mutex, mpsc},
     time::{Duration, Instant},
 };
 use tauri::Manager;
@@ -18,6 +21,7 @@ fn duration(minutes: Option<u16>) -> Reply<Duration> {
     match minutes.unwrap_or(30) {
         30 => Ok(Duration::from_secs(1800)),
         180 => Ok(Duration::from_secs(10800)),
+        720 => Ok(Duration::from_secs(43200)),
         _ => Err("Durée non autorisée.".into()),
     }
 }
@@ -36,10 +40,14 @@ struct Device {
     private: Value,
 }
 struct Stream {
-    bridge: Bridge,
     target: Value,
-    started: Instant,
-    limit: Duration,
+    deadline: Deadline,
+    generation: Arc<()>,
+    paused: bool,
+    player: crate::mpris::Player,
+    _keep_timer: mpsc::SyncSender<String>,
+    inhibitor: Option<std::process::ChildStdin>,
+    bridge: Bridge,
 }
 
 #[derive(Default)]
@@ -47,8 +55,9 @@ pub struct Cast {
     devices: Vec<Device>,
     discovered: Option<Instant>,
     playing: Option<Stream>,
+    expired: bool,
 }
-pub type Casting = Mutex<Cast>;
+pub type Casting = Arc<Mutex<Cast>>;
 
 fn invoke(input: Value) -> anyhow::Result<Value> {
     use rustix::fs::{MemfdFlags, memfd_create};
@@ -124,23 +133,158 @@ fn send(command: Value) -> Reply<()> {
     }
 }
 
+#[derive(Serialize)]
+pub struct Status {
+    state: &'static str,
+    system: bool,
+}
+
+// Le tube fermé à la pause ou au retrait libère l’inhibition. Un refus de
+// logind ne doit ni couper la lecture ni afficher le nom du fichier.
+fn inhibit() -> Option<std::process::ChildStdin> {
+    if cfg!(test) {
+        return None;
+    }
+    let mut child = Command::new("/usr/bin/systemd-inhibit")
+        .env_clear()
+        .args([
+            "--what=sleep",
+            "--mode=block",
+            "--who=GUUU",
+            "--why=Diffusion active",
+            "/usr/bin/cat",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let input = child.stdin.take();
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    input
+}
+
 impl Cast {
+    fn expire(&mut self) {
+        if self.playing.as_ref().is_some_and(|s| s.deadline.expired()) {
+            self.expired = true;
+            self.playing = None;
+        }
+    }
+    fn status(&mut self) -> Status {
+        self.expire();
+        match self.playing.as_ref() {
+            Some(s) => Status {
+                state: if s.paused { "paused" } else { "playing" },
+                system: s.player.available(),
+            },
+            None => Status {
+                state: if self.expired { "expired" } else { "stopped" },
+                system: false,
+            },
+        }
+    }
     fn stop(&mut self) -> Reply<()> {
-        if let Some(Stream {
-            bridge,
-            target,
-            started,
-            limit,
-        }) = self.playing.take()
-        {
+        self.expire();
+        self.expired = false;
+        if let Some(stream) = self.playing.take() {
+            let Stream {
+                target,
+                deadline,
+                bridge,
+                player,
+                inhibitor,
+                ..
+            } = stream;
+            drop(player);
+            drop(inhibitor);
             drop(bridge);
-            if started.elapsed() < limit {
+            if !deadline.expired() {
                 send(json!({"action":"stop","device":target,"value":0}))
                     .map_err(|_| "Accès coupé. Arrêt du récepteur non confirmé.")?;
             }
         }
         Ok(())
     }
+    fn apply(
+        &mut self,
+        action: &str,
+        value: f64,
+        dispatch: impl FnOnce(Value) -> Reply<()>,
+    ) -> Reply<()> {
+        self.expire();
+        if self.expired {
+            return Err("Diffusion expirée.".into());
+        }
+        let stream = self.playing.as_mut().ok_or("Aucune diffusion active.")?;
+        let value = control(action, value)?;
+        dispatch(json!({"action":action,"value":value,"device":stream.target}))?;
+        if matches!(action, "pause" | "play") && stream.paused != (action == "pause") {
+            stream.paused = action == "pause";
+            stream.player.set_paused(stream.paused);
+            stream.inhibitor = if stream.paused { None } else { inhibit() };
+        }
+        self.expire();
+        Ok(())
+    }
+    fn system(&mut self, generation: &Arc<()>, action: &str) {
+        self.expire();
+        let Some(stream) = self.playing.as_ref() else {
+            return;
+        };
+        if !Arc::ptr_eq(generation, &stream.generation) {
+            return;
+        }
+        let name = match action {
+            "toggle" if stream.paused => "play",
+            "toggle" => "pause",
+            "play" | "pause" => action,
+            "stop" => {
+                let _ = self.stop();
+                return;
+            }
+            _ => return,
+        };
+        let _ = self.apply(name, 0., send);
+    }
+}
+
+// Le callback D-Bus n’attend jamais le réseau ni le mutex du récepteur.
+// Le dernier émetteur est détruit avec le flux, même sans bus de session.
+fn controls(
+    state: &Casting,
+    deadline: Deadline,
+    generation: Arc<()>,
+) -> Reply<mpsc::SyncSender<String>> {
+    let (tx, rx) = mpsc::sync_channel::<String>(8);
+    let weak = Arc::downgrade(state);
+    std::thread::Builder::new()
+        .spawn(move || {
+            loop {
+                let result = rx.recv_timeout(deadline.wait());
+                let Some(state) = weak.upgrade() else { break };
+                let Ok(mut cast) = state.lock() else { break };
+                if cast
+                    .playing
+                    .as_ref()
+                    .is_none_or(|s| !Arc::ptr_eq(&s.generation, &generation))
+                {
+                    break;
+                }
+                match result {
+                    Ok(name) => cast.system(&generation, &name),
+                    Err(mpsc::RecvTimeoutError::Timeout) if !deadline.expired() => continue,
+                    Err(_) => {
+                        cast.expire();
+                        break;
+                    }
+                }
+            }
+        })
+        .map_err(|_| FAILURE)?;
+    Ok(tx)
 }
 
 pub fn clear(state: &Casting) {
@@ -209,21 +353,34 @@ pub async fn cast_start(
         let target = receiver.private.clone();
         let address = receiver.address;
         cast.stop()?;
-        let started = Instant::now();
+        let deadline = Deadline::new(limit);
         let (bridge, url, mime) = Bridge::cast(
             session,
             &id,
             page,
             address,
             target["protocol"] == "Cast",
-            limit,
+            deadline,
         )?;
+        let generation = Arc::new(());
+        let tx = controls(state.inner(), deadline, generation.clone())?;
+        if deadline.expired() {
+            return Err("Diffusion expirée.".into());
+        }
         send(json!({"action":"start","device":target,"url":url,"mime":mime}))?;
+        let actions = tx.clone();
+        let player = crate::mpris::Player::start(move |name| {
+            let _ = actions.try_send(name.to_owned());
+        });
         cast.playing = Some(Stream {
             bridge,
             target,
-            started,
-            limit,
+            deadline,
+            paused: false,
+            generation,
+            player,
+            _keep_timer: tx,
+            inhibitor: inhibit(),
         });
         Ok(())
     })
@@ -248,13 +405,17 @@ pub async fn cast_control(app: tauri::AppHandle, action: String, value: f64) -> 
             return cast.stop();
         }
         unlocked(&app.state::<Session>())?;
-        let value = control(&action, value)?;
-        let stream = cast.playing.as_ref().ok_or("Aucune diffusion active.")?;
-        if stream.started.elapsed() >= stream.limit {
-            cast.playing = None;
-            return Err("Diffusion expirée.".into());
-        }
-        send(json!({"action":action,"value":value,"device":stream.target}))
+        cast.apply(&action, value, send)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn cast_status(app: tauri::AppHandle) -> Reply<Status> {
+    crate::run(move || {
+        let state = app.state::<Casting>();
+        let mut cast = state.lock().map_err(|_| FAILURE)?;
+        Ok(cast.status())
     })
     .await
 }
@@ -263,7 +424,10 @@ pub async fn cast_control(app: tauri::AppHandle, action: String, value: f64) -> 
 fn cast_private_receiver_only() {
     assert_eq!(duration(None).unwrap().as_secs(), 1800);
     assert_eq!(duration(Some(180)).unwrap().as_secs(), 10800);
-    assert!(duration(Some(181)).is_err());
+    assert_eq!(duration(Some(720)).unwrap().as_secs(), 43200);
+    for invalid in [0, 1, 29, 31, 179, 181, 719, 721, u16::MAX] {
+        assert!(duration(Some(invalid)).is_err());
+    }
     let mut info = json!({"name":"Salon","protocol":"DLNA","ip":"192.168.11.5","private":"hidden"});
     let choice = parse(info.clone()).unwrap().public;
     let serialized = serde_json::to_string(&choice).unwrap();
@@ -282,4 +446,41 @@ fn cast_private_receiver_only() {
     assert!(control("volume", 101.).is_err());
     assert!(control("seek", -1.).is_err());
     assert!(control("start", 0.).is_err());
+}
+
+#[test]
+fn cast_commands_follow_only_the_current_stream() {
+    let deadline = Deadline::new(Duration::from_secs(30));
+    let state = Casting::default();
+    let mut cast = state.lock().unwrap();
+    let token = Arc::new(());
+    cast.playing = Some(Stream {
+        target: json!({"private":"secret"}),
+        generation: token.clone(),
+        deadline,
+        paused: false,
+        player: crate::mpris::Player::start(|_| {}),
+        _keep_timer: controls(&state, deadline, token).unwrap(),
+        inhibitor: None,
+        bridge: Bridge::fake_cast(deadline),
+    });
+    let public = serde_json::to_value(cast.status()).unwrap();
+    assert_eq!(public, json!({"state":"playing","system":false}));
+    cast.system(&Arc::new(()), "stop");
+    assert_eq!(cast.status().state, "playing");
+    cast.apply("pause", 0., |args| {
+        assert_eq!(args["action"], "pause");
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(cast.status().state, "paused");
+    assert!(cast.apply("play", 0., |_| Err("refus".into())).is_err());
+    assert_eq!(cast.status().state, "paused");
+    cast.apply("play", 0., |_| Ok(())).unwrap();
+    assert_eq!(cast.status().state, "playing");
+    cast.playing.as_mut().unwrap().deadline = Deadline::new(Duration::ZERO);
+    assert_eq!(cast.status().state, "expired");
+    assert!(!cast.status().system);
+    cast.stop().unwrap();
+    assert_eq!(cast.status().state, "stopped");
 }

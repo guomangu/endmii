@@ -111,6 +111,14 @@ fn decode(command: &str, args: Value) -> Reply<Command> {
     let mut envelope = serde_json::Map::new();
     envelope.insert(command.into(), args);
     let parsed = serde_json::from_value(Value::Object(envelope)).map_err(|_| invalid)?;
+    if let Command::CastStart {
+        minutes: Some(minutes),
+        ..
+    } = &parsed
+        && !matches!(*minutes, 30 | 180)
+    {
+        return Err(invalid.into());
+    }
     if let Command::SubtitleTrack {
         index, external, ..
     } = &parsed
@@ -210,6 +218,7 @@ mod tests {
     #[test]
     fn rejects_privileged_commands_and_ambiguous_types() {
         for name in [
+            "cast_status",
             "lock",
             "unlock",
             "start_companion",
@@ -236,6 +245,10 @@ mod tests {
             ("preview_video", json!({"id":"x"})),
         ] {
             assert!(decode(command, args).is_err());
+        }
+        for (minutes, allowed) in [(30, true), (180, true), (720, false), (721, false)] {
+            let args = json!({"id":"a","device":"b","page":0,"consent":true,"minutes":minutes});
+            assert_eq!(decode("cast_start", args).is_ok(), allowed);
         }
         assert!(decode("s3_destinations", json!({})).is_ok());
         assert!(decode("connect_s3", json!({"file":false})).is_ok());
