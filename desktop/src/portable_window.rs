@@ -188,16 +188,17 @@ fn downloads(context: &WebContext, window: &gtk::Window, blobs: String) {
 pub fn standalone() -> Reply<()> {
     gtk::init().map_err(|_| "Affichage indisponible.")?;
     open()?;
-    DRIVE.with(|state| {
-        if let Some((window, _)) = state.borrow().as_ref() {
-            window.connect_destroy(|_| gtk::main_quit());
-            true
-        } else {
-            false
-        }
-    })
-    .then(gtk::main)
-    .ok_or_else(|| "Fenêtre indisponible.".into())
+    DRIVE
+        .with(|state| {
+            if let Some((window, _)) = state.borrow().as_ref() {
+                window.connect_destroy(|_| gtk::main_quit());
+                true
+            } else {
+                false
+            }
+        })
+        .then(gtk::main)
+        .ok_or_else(|| "Fenêtre indisponible.".into())
 }
 
 pub fn open() -> Reply<()> {
