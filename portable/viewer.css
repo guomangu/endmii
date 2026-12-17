@@ -73,3 +73,32 @@ dialog.guuu-viewer {
   .guuu-viewer footer { justify-content:center }
   .guuu-viewer footer button:last-child { margin:0 }
 }
+
+/* The same media element stays mounted when the dialog becomes non-modal. */
+.guuu-viewer .viewer-resize { order:-1 }
+.guuu-viewer header h2 { order:-2 }
+dialog.guuu-viewer.mini {
+  position:fixed; z-index:4; inset:auto 14px max(14px,env(safe-area-inset-bottom)) auto;
+  width:min(390px,calc(100vw - 28px)); max-height:50dvh; margin:0;
+  border:1px solid var(--line); border-radius:18px; box-shadow:0 6px 26px #0005;
+}
+.guuu-viewer.mini header { padding:4px 8px 4px 14px; gap:4px }
+.guuu-viewer.mini h2 { text-overflow:ellipsis; white-space:nowrap; overflow:hidden; font-size:1rem }
+.guuu-viewer.mini header button { font-size:0; width:44px; padding:0 }
+.guuu-viewer.mini header button::before { content:'×'; font-size:1.55rem }
+.guuu-viewer.mini .viewer-resize::before { content:'↗' }
+.guuu-viewer.mini[data-kind=audio] section { display:block; padding:0 }
+.guuu-viewer.mini :is(.record,.queue,.media-info,label,select),.guuu-viewer.mini footer,
+.guuu-viewer.mini .transport button:nth-of-type(n+4) { display:none }
+.guuu-viewer.mini video { height:clamp(90px,22dvh,200px) }
+.guuu-viewer.mini video:fullscreen { height:100% }
+.guuu-viewer.mini audio { height:44px }
+.guuu-viewer.mini .transport { padding:4px; gap:6px }
+.guuu-viewer.mini .player-panel { padding:4px }
+.guuu-viewer.mini p { font-size:.88rem; margin:.4rem }
+body:has(.guuu-viewer.mini[open]) { padding-bottom:min(400px,52dvh) }
+@media(max-width:540px) {
+  .guuu-viewer:not(.mini) header h2 { flex-basis:100% }
+  .guuu-viewer:not(.mini) #viewer-close { margin-left:auto }
+  dialog.guuu-viewer.mini { right:6px; width:calc(100vw - 12px); bottom:max(6px,env(safe-area-inset-bottom)) }
+}

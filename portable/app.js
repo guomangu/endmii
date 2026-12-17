@@ -5,6 +5,7 @@ import {exportBackup,restoreBackup,verifyBackup,BackupError} from './backup.js'
 import {transferBackup,VaultBackupError} from './vault-backup.js'
 import {pickBackupStore} from './local-backup.js'
 import {prefillProfile} from './profiles.js'
+import {notifyTransfer} from './background.js'
 import {preview, download, closeViewer} from './viewer.js'
 
 const $ = id => document.getElementById(id)
@@ -721,7 +722,7 @@ import {installDrop,uploadDrop,TransferQueue} from './transfers.js'
 import {exportFiles,ExportError} from './export-files.js'
 import {synchronize} from './sync.js'
 function available() {
-  if(!current || busy || $('drive').hidden || document.querySelector('dialog[open]')) return
+  if(!current || busy || $('drive').hidden || document.querySelector('dialog[open]:not(.mini)')) return
   return current
 }
 installDrop(document.querySelector('.workspace'),()=>available() && !$('imports').hidden,
@@ -1132,6 +1133,7 @@ function batchLabel(direction,entries) {
 function queueFor(session) {
   if(!queues.has(session)) {
     const queue=new TransferQueue(job=>{
+      notifyTransfer(job,job.state)
       if(!queues.has(session) || current!==session || $('drive').hidden) return
       const changed=job.row?.dataset.state!==job.state
       if(job.state==='removed') job.row.remove()
@@ -1271,7 +1273,7 @@ async function downloadOne(entry) {
   error()
   downloadStatus.textContent='Téléchargement en cours · '+entry.name
   try {
-    await download(session,entry,controller.signal)
+    await download(session,entry,controller)
   } catch(reason) {
     if(!controller.signal.aborted && current===session && reason.name!=='AbortError')
       error('Téléchargement impossible. Vérifiez la connexion et les droits d’écriture du navigateur.')
