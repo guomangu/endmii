@@ -1,4 +1,4 @@
-// Interleaved RIFF AVI. Decode JPEG frames locally and feed short WebM clusters
+// Interleaved RIFF AVI. Decode frames locally and feed short WebM clusters
 // to the same seekable <video> element as the other Drive formats.
 import {bufferedChunks} from './play-queue.js'
 
@@ -37,12 +37,18 @@ function inspect(b){
         }
         if(four(b,j)==='strf' && len>=16){
           if(track.kind==='vids' && len>=20){
-            check(!video&&four(b,k+16)==='MJPG'&&word(b,k+4)*word(b,k+8)<=8294400)
+            const codec=four(b,k+16).toUpperCase()
+            track.codec=codec==='MJPG'?'jpeg':['DIV3','MP43'].includes(codec)?'msmpeg4v3':
+              ['XVID','DIVX','DX50','FMP4','MP4V','M4S2'].includes(codec)?'mpeg4':null
+            const width=word(b,k+4),height=word(b,k+8)
+            check(!video && track.codec && width && height && width*height<=8294400 && len<=65576)
+            track.extra=b.slice(k+40,k+len)
             video=track
           }else if(track.kind==='auds'){
             track.channels=word(b,k)>>>16
             track.hz=word(b,k+4)
-            check((word(b,k)&65535)===1 && (word(b,k+12)>>>16)===16 &&
+            track.mp3=(word(b,k)&65535)===85
+            check((track.mp3 || (word(b,k)&65535)===1 && (word(b,k+12)>>>16)===16) &&
               [1,2].includes(track.channels)&&[8000,12000,16000,24000,44100,48000].includes(track.hz))
             audio.push({...track,label:'Audio '+(audio.length+1),language:'',enabled:!audio.length})
           }
@@ -53,11 +59,22 @@ function inspect(b){
   }
   walk(12,b.length,0)
   const fps=video?.rate/video?.scale
-  check(start && fps>0 && fps<=120 && video.count && audio.length<=16)
+  check(start && video.count/fps<=604800 && fps>0 && fps<=120 && video.count && audio.length<=16)
   return {start,end,video,audio,fps,duration:video.count/fps}
 }
 
+// MPEG layer III chunks can contain several frames or split a frame in two.
+function mp3Size(b,i,hz){
+  const version=(b[i+1]>>3)&3,rate=(b[i+2]>>2)&3
+  check(b[i]===255 && (b[i+1]&230)===226 && version!==1 && rate!==3)
+  const bitrate=(version===3?[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320]:
+    [0,8,16,24,32,40,48,56,64,80,96,112,128,144,160])[b[i+2]>>4]
+  check(bitrate && hz===[44100,48000,32000][rate]/(version===3?1:version===2?2:4))
+  return Math.floor((version===3?144000:72000)*bitrate/hz)+((b[i+2]>>1)&1)
+}
+
 function event(target,name,signal){
+  signal.throwIfAborted()
   return new Promise((resolve,reject)=>{
     const done=e=>{
       target.removeEventListener(name,done)
@@ -99,6 +116,34 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
   const mime='video/webm; codecs="vp8'+(audio.length?',opus':'')+'"'
   if(!MediaSource.isTypeSupported(mime))return null
   const {WebMOutputFormat,VideoSampleSource,AudioSampleSource,VideoSample,AudioSample,Output,NullTarget}=await import('./bunny.js')
+  const needsDecoder=video.codec!=='jpeg'||audio.some(track=>track.mp3)
+  const decoder=needsDecoder?(await import('./decoders.js')).decoder:null
+  // Use only verified idx1 chunk addresses. Unindexed files restart at movi.
+  async function checkpoint(time,track,abort){
+    const zero={pos:start,frame:0,samples:0}
+    const at=end+end%2
+    if(time<4 || at+8>entry.size) return zero
+    const head=await bytes(at,8,abort),size=word(head,4)
+    if(four(head,0)!=='idx1'||!size||size%16||size>4*part||at+8+size>entry.size)return zero
+    if(track?.mp3 && (!track.scale || !track.rate || track.scale/track.rate>0.15))return zero
+    const items=await bytes(at+8,size,abort)
+    let frame=0,samples=0,result=zero
+    const base=word(items,8)===4?start-4:0
+    for(let i=0;i<size && frame/fps<time-2;i+=16){
+      const id=four(items,i),stream=Number(id.slice(0,2)),n=word(items,i+12)
+      if(stream===video.index && /^\d\dd[bc]$/.test(id)){
+        const pos=base+word(items,i+8)
+        if((word(items,i+4)&16) && n && pos>=start && pos+n+8<=end)
+          result={pos,frame,samples,id,n}
+        frame++
+      }else if(stream===track?.index && id.endsWith('wb')){
+        samples+=track.mp3?Math.round(track.scale/track.rate*track.hz):n/(2*track.channels)
+      }
+    }
+    if(!result.id || track && Math.abs(result.samples/track.hz-result.frame/fps)>1)return zero
+    const h=await bytes(result.pos,8,abort)
+    return four(h,0)===result.id && word(h,4)===result.n?result:zero
+  }
   function stop(){
     run?.abort()
     if(url)URL.revokeObjectURL(url)
@@ -110,9 +155,9 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
   }
   signal.throwIfAborted()
   signal.addEventListener('abort',close,{once:true})
-  async function pump(source,track,abort){
-    const buffer=source.addSourceBuffer(mime)
-    source.duration=duration
+  async function pump(source,buffer,track,abort,time){
+    const point=await checkpoint(time,track,abort)
+    abort.throwIfAborted()
     const queue=[]
     let pending=0
     const push=data=>{
@@ -126,7 +171,27 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
     const sound=track && new AudioSampleSource({codec:'opus',bitrate:96000})
     output.addVideoTrack(frames,{frameRate:fps})
     if(sound)output.addAudioTrack(sound)
-    let frame=0,samples=0
+    let frame=point.frame,samples=point.samples,decoded=point.frame
+    let videoDecoder,audioDecoder,tail=new Uint8Array()
+    async function emitVideo(images){
+      for(const {width,height,rgba} of images){
+        abort.throwIfAborted()
+        check(width*height<=8294400 && rgba.length===width*height*4)
+        const sample=new VideoSample(rgba,{format:'RGBA',codedWidth:width,codedHeight:height,
+          timestamp:decoded++/fps,duration:1/fps})
+        try{await frames.add(sample)}finally{sample.close()}
+      }
+    }
+    async function emitAudio(packets){
+      for(const {channels,rate,pcm} of packets){
+        abort.throwIfAborted()
+        check(channels===track.channels && rate===track.hz && pcm.length%channels===0)
+        const sample=new AudioSample({format:'f32',sampleRate:rate,numberOfChannels:channels,
+          timestamp:samples/rate,data:pcm})
+        try{await sound.add(sample)}finally{sample.close()}
+        samples+=pcm.length/channels
+      }
+    }
     async function flush(){
       while(queue.length){
         abort.throwIfAborted()
@@ -138,7 +203,12 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
     }
     try{
       await output.start()
-      for(let pos=start;pos+8<=end;){
+      if(video.codec!=='jpeg') videoDecoder=await decoder(video.codec,video.extra)
+      abort.throwIfAborted()
+      if(track?.mp3) audioDecoder=await decoder('mp3')
+      let packets=0
+      for(let pos=point.pos;pos+8<=end;){
+        check(++packets<=4000000)
         abort.throwIfAborted()
         const h=await bytes(pos,8,abort),id=four(h,0),n=word(h,4),i=Number(id.slice(0,2))
         check(pos+8+n<=end)
@@ -149,7 +219,11 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
             abort.throwIfAborted()
           }
           if(sound) check(frame/fps<samples/track.hz+15)
-          if(n){
+          if(n && videoDecoder){
+            const data=await bytes(pos+8,n,abort)
+            abort.throwIfAborted()
+            await emitVideo(videoDecoder.decode(data,frame/fps))
+          }else if(n){
             const image=await createImageBitmap(new Blob([await bytes(pos+8,n,abort)],{type:'image/jpeg'}))
             try{
               check(image.width*image.height<=8294400)
@@ -157,7 +231,22 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
               try{await frames.add(sample)}finally{sample.close()}
             }finally{image.close()}
           }
+          if(!n) decoded++
           frame++
+        }else if(audioDecoder && i===track.index && id.endsWith('wb') && n){
+          check(n<=part && samples/track.hz<frame/fps+15)
+          const data=new Uint8Array(tail.length+n)
+          data.set(tail)
+          data.set(await bytes(pos+8,n,abort),tail.length)
+          let offset=0
+          while(data.length-offset>=4){
+            abort.throwIfAborted()
+            const length=mp3Size(data,offset,track.hz)
+            if(offset+length>data.length)break
+            await emitAudio(audioDecoder.decode(data.subarray(offset,offset+length),samples/track.hz))
+            offset+=length
+          }
+          tail=data.slice(offset)
         }else if(sound && i===track.index && id.endsWith('wb') && n){
           check(n%(2*track.channels)===0 && samples/track.hz<frame/fps+15)
           const sample=new AudioSample({format:'s16',sampleRate:track.hz,numberOfChannels:track.channels,
@@ -172,12 +261,17 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
           await event(buffer,'updateend',abort)
         }
       }
-      check(frame>0)
+      check(frame>point.frame && !tail.length)
+      abort.throwIfAborted()
+      if(videoDecoder)await emitVideo(videoDecoder.decode(new Uint8Array(),frame/fps))
+      if(audioDecoder)await emitAudio(audioDecoder.decode(new Uint8Array(),samples/track.hz))
       await output.finalize()
       await flush()
       abort.throwIfAborted()
       source.endOfStream()
     }finally{
+      videoDecoder?.close()
+      audioDecoder?.close()
       if(output.state!=='finalized')await output.cancel()
     }
   }
@@ -190,7 +284,29 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
     const ready=event(source,'sourceopen',abort)
     player.src=url
     await ready
-    if(time>0)player.currentTime=Math.min(duration,time)
-    pump(source,audio[choice],abort).catch(err=>{if(!abort.aborted)onError?.(err)})
+    abort.throwIfAborted()
+    const buffer=source.addSourceBuffer(mime)
+    source.duration=duration
+    let generation
+    const feed=position=>{
+      generation?.abort()
+      generation=new AbortController()
+      const local=AbortSignal.any([abort,generation.signal])
+      if(buffer.updating) buffer.abort()
+      pump(source,buffer,audio[choice],local,position).catch(err=>{if(!local.aborted)onError?.(err)})
+    }
+    const target=time>0 && time<duration?time:0
+    if(target)player.currentTime=target
+    let last=target
+    player.addEventListener('seeking',()=>{
+      const t=player.currentTime
+      if(abort.aborted || t>=duration)return
+      if(Math.abs(last-t)<0.05){last=-1;return}
+      last=-1
+      for(let i=0;i<buffer.buffered.length;i++)
+        if(t>=buffer.buffered.start(i)&&t<buffer.buffered.end(i))return
+      try{feed(t)}catch(error){onError?.(error)}
+    },{signal:abort})
+    feed(target)
   }}
 }
