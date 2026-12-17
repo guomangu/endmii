@@ -153,3 +153,11 @@ Après publication de la révocation, l’appareil retiré ne peut plus déchiff
 - [Paquets Linux et clients web](packaging/README.md) et [site de distribution](web/README.md)
 - [Client Windows x86-64 et CLI](windows/README.md)
 - [Client Android et APK de qualification](android/README.md)
+
+## Qualification de la reprise propriétaire
+
+Le 17 décembre 2026, sur la base de 16b5ef0, une APK de qualification à signature éphémère a exécuté un scénario instrumenté sous Android 15 (API 35, WebView 124.0.6367.219). Le test crée un profil avec `prepareProfile` puis `saveProfile`, en conservant uniquement une enveloppe distante synthétique dans le double S3. Après `am force-stop` puis après redémarrage de l’émulateur, le formulaire présente un seul champ. Le mauvais mot de passe est effacé sans appel au double. Le bon mot de passe affiche le Drive. Le pont et Android Keystore sont réels dans l’émulateur. La saisie initiale, le téléphone physique et le réseau réel ne sont pas couverts par cette instrumentation.
+
+Sur Linux, un programme temporaire a repris la partie Rust de `desktop/src/keyring.rs` de eae039a jusqu’à la fonction précédant `attach`. Trois sessions D-Bus privées successives avec GNOME Keyring, un même HOME jetable et des secrets fictifs ont vérifié l’enregistrement puis la lecture après relance, la suspension puis le refus de lecture après relance et enfin la suppression vérifiée. Le pont graphique est testé séparément. Ne jamais utiliser un trousseau personnel pour cette qualification. Le test ne couvre pas un redémarrage physique Linux.
+
+Références consultées le 17 décembre 2026 pour les contrôles de conception. [Android Keystore](https://developer.android.com/privacy-and-security/keystore) décrit la protection des clés. [Tink AEAD](https://developers.google.com/tink/aead) précise le rôle des données associées. [OWASP HTML5](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html) explique les limites du stockage côté navigateur. Pour S3, vérifier [ListObjectsV2](https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListObjectsV2.html) avec délimiteur et les [écritures conditionnelles](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html) sur chaque fournisseur avant utilisation réelle.
