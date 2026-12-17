@@ -81,13 +81,19 @@ export function thumbnailQueue(session,limit=4){
       })
     }
   }
+  function cancelQueued(){
+    for(const job of queue.splice(0)){
+      pending.delete(job.id)
+      job.resolve(null)
+    }
+  }
   session.signal?.addEventListener('abort',()=>{
     cache.clear()
     bytes=0
-    for(const job of queue.splice(0)) job.resolve(null)
+    cancelQueued()
     pending.clear()
   },{once:true})
-  return (id,visible)=>{
+  function load(id,visible){
     if(session.locked) return Promise.resolve(null)
     const hit=cache.get(id)
     if(hit){
@@ -107,4 +113,6 @@ export function thumbnailQueue(session,limit=4){
     pump()
     return job.promise
   }
+  load.cancelQueued=cancelQueued
+  return load
 }

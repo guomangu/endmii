@@ -993,6 +993,7 @@ $('playlist-form').onsubmit=event=>{
 
 import {thumbnailQueue} from './thumbs.js'
 const thumbnails=new WeakMap()
+let pageThumbnails
 const imageUrls=new Set()
 const images=new IntersectionObserver(events=>{
   for(const {target:badge,isIntersecting} of events){
@@ -1000,7 +1001,8 @@ const images=new IntersectionObserver(events=>{
     images.unobserve(badge)
     const session=current
     if(!thumbnails.has(session)) thumbnails.set(session,thumbnailQueue(session))
-    void thumbnails.get(session)(badge.dataset.id,()=>badge.isConnected && current===session).then(blob=>{
+    pageThumbnails=thumbnails.get(session)
+    void pageThumbnails(badge.dataset.id,()=>badge.isConnected && current===session).then(blob=>{
       if(!blob || current!==session || !badge.isConnected) return
       const url=URL.createObjectURL(blob)
       imageUrls.add(url)
@@ -1018,6 +1020,8 @@ function thumbnail(badge,id){
 }
 function releaseImages(){
   images.disconnect()
+  pageThumbnails?.cancelQueued()
+  pageThumbnails=undefined
   for(const url of imageUrls) URL.revokeObjectURL(url)
   imageUrls.clear()
 }

@@ -331,3 +331,47 @@ test('Ouverture : LIST et GET requis, concurrence bornée sur bureau et mobile',
   S3.prototype.list.mock.mockImplementation(async()=>{throw new Error('LIST refusé')})
   await assert.rejects(open(config,password),/LIST refusé/)
 })
+
+test('Recherche en session · projection, tags, isolation et verrouillage',async t=>{
+  const {session}=await setup(t)
+  await session.mkdir('','Été')
+  const [folder]=session.entries
+  await session.mkdir(folder.id,'Autre')
+  assert.equal(session.searchView('foret').entries.length,0)
+  await session.tags(folder.id,['Forêt'])
+  const result=session.searchView('foret')
+  assert.equal(result.entries[0].id,folder.id)
+  assert.equal('profiles' in result,false)
+  assert.equal('secret' in result.entries[0],false)
+  result.entries[0].tags.length=0
+  assert.deepEqual(session.searchView('ete').entries[0].tags,['Forêt'])
+  assert.equal(session.searchView('autre',folder.id).parent,folder.id)
+  await session.tags(folder.id,[])
+  assert.equal(session.searchView('foret').entries.length,0)
+  session.lock()
+  assert.throws(()=>session.searchView('ete'))
+})
+
+test('Copie · un GET anticipé, échec différé sans publication',async t=>{
+  const {session,writes}=await setup(t)
+  await session.upload('',[new File([new Uint8Array(2*part+5)],'source.bin')])
+  const [file]=session.entries
+  const get=S3.prototype.get,put=S3.prototype.put,events=[]
+  t.mock.method(S3.prototype,'get',async function(path,...args){
+    if(path.startsWith('data/')){
+      events.push('GET '+path.split('/').pop())
+      if(path.endsWith('/1')) throw Error('Lecture interrompue')
+    }
+    return get.call(this,path,...args)
+  })
+  t.mock.method(S3.prototype,'put',async function(path,...args){
+    if(path.startsWith('data/')) events.push('PUT '+path.split('/').pop())
+    return put.call(this,path,...args)
+  })
+  const before=writes.length
+  await assert.rejects(session.paste('copy',[file.id],''),{done:0})
+  assert.deepEqual(events,['GET 0','GET 1','PUT 0'])
+  assert.equal(writes.slice(before).some(path=>path.startsWith('journal/')),false)
+  assert.deepEqual(session.entries,[file])
+  session.lock()
+})

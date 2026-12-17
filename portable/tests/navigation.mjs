@@ -44,3 +44,21 @@ test('JPEG · concurrence, dédoublonnage, disparition, échec et verrouillage',
   assert.equal(await pending,null)
   assert.equal(await get(2),null)
 })
+
+test('JPEG · abandon immédiat de la file au changement de page et éviction',async()=>{
+  let calls=0
+  const queue=thumbnailQueue({async thumbnail(){
+    calls++
+    return new Blob([new Uint8Array(128*1024)])
+  }},1)
+  const get=id=>queue(id,()=>true)
+  const first=get(0)
+  const stale=get(1)
+  queue.cancelQueued()
+  assert.equal(await stale,null)
+  await first
+  assert.equal(calls,1)
+  for(let id=1;id<=32;id++) await get(id)
+  await get(0)
+  assert.equal(calls,34)
+})
