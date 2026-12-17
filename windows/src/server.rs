@@ -7,6 +7,7 @@ use std::{
 };
 
 const LIMIT: usize = 16384;
+const LEASE: Duration = Duration::from_secs(600);
 const SECURITY: &str = concat!(
     "Connection: close\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n",
     "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n",
@@ -19,14 +20,16 @@ const SECURITY: &str = concat!(
 const PORTABLE: &str = concat!(
     "Connection: close\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n",
     "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n",
+    "Cross-Origin-Resource-Policy: same-origin\r\n",
     "Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; ",
-    "img-src 'self' blob: data:; connect-src 'self' https:; media-src 'self' blob:; worker-src 'self'; frame-src blob:; ",
+    "img-src 'self' blob: data:; connect-src 'self' https:; media-src 'self' blob:; worker-src 'self' blob:; frame-src blob:; ",
     "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'\r\n\r\n"
 );
 
 const MEDIA_SW: &str = "/portable/media-sw.js";
 const WORKER: &str = concat!(
     "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n",
+    "Cross-Origin-Resource-Policy: same-origin\r\n",
     "Content-Security-Policy: default-src 'none'; script-src 'none'; connect-src 'none'; worker-src 'none'\r\n\r\n"
 );
 
@@ -58,6 +61,7 @@ fn parse(raw: &[u8], host: &str, portable_only: bool) -> Result<Resource, u16> {
         return Err(400);
     }
     let mut seen_host = false;
+    let mut same_origin = false;
     for line in lines {
         let (name, value) = line.split_once(':').ok_or(400u16)?;
         if name.is_empty()
@@ -74,6 +78,11 @@ fn parse(raw: &[u8], host: &str, portable_only: bool) -> Result<Resource, u16> {
                 }
                 seen_host = true;
             }
+            "sec-fetch-site" => match value {
+                "same-origin" => same_origin = true,
+                "none" => {}
+                _ => return Err(403),
+            },
             "service-worker" if path != MEDIA_SW => return Err(403),
             "origin" if value != format!("http://{host}") => return Err(403),
             "content-length" | "transfer-encoding" | "upgrade" | "expect" | "trailer" => {
@@ -92,6 +101,10 @@ fn parse(raw: &[u8], host: &str, portable_only: bool) -> Result<Resource, u16> {
         "/" => (
             "text/html; charset=utf-8",
             include_bytes!("../ui/index.html"),
+        ),
+        "/lease.js" if !head || same_origin => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../ui/lease.js"),
         ),
         "/style.css" => ("text/css; charset=utf-8", include_bytes!("../ui/style.css")),
         "/app.js" => (
@@ -151,7 +164,7 @@ struct Client {
 }
 
 impl Client {
-    fn pending(&mut self, host: &str, portable_only: bool) -> bool {
+    fn pending(&mut self, host: &str, portable_only: bool, expires: &mut Instant) -> bool {
         if Instant::now() >= self.until {
             return false;
         }
@@ -170,7 +183,13 @@ impl Client {
                     self.output = if portable_only {
                         respond(&self.input, host, true)
                     } else {
-                        response(&self.input, host)
+                        let output = response(&self.input, host);
+                        if self.input.starts_with(b"HEAD /lease.js HTTP/1.1\r\n")
+                            && output.starts_with(b"HTTP/1.1 200 ")
+                        {
+                            *expires = Instant::now() + LEASE;
+                        }
+                        output
                     };
                 }
                 Err(e) => return e.kind() == io::ErrorKind::WouldBlock,
@@ -193,8 +212,7 @@ impl Client {
     reason = "Windows launcher entry point, unused by the Linux desktop"
 )]
 pub fn serve(listener: TcpListener) -> io::Result<()> {
-    let end = Instant::now() + Duration::from_secs(300);
-    run(listener, false, || Instant::now() >= end)
+    run(listener, false, || false)
 }
 
 /// Owned by the private desktop WebView. No account data or IPC is served.
@@ -254,7 +272,8 @@ fn run(listener: TcpListener, portable_only: bool, stopped: impl Fn() -> bool) -
     let host = address.to_string();
     listener.set_nonblocking(true)?;
     let mut clients = Vec::new();
-    while !stopped() {
+    let mut expires = Instant::now() + LEASE;
+    while !stopped() && (portable_only || Instant::now() < expires) {
         if clients.len() < 16 {
             match listener.accept() {
                 Ok((socket, peer))
@@ -280,7 +299,8 @@ fn run(listener: TcpListener, portable_only: bool, stopped: impl Fn() -> bool) -
                 Err(e) => return Err(e),
             }
         }
-        clients.retain_mut(|client| !stopped() && client.pending(&host, portable_only));
+        clients
+            .retain_mut(|client| !stopped() && client.pending(&host, portable_only, &mut expires));
         thread::park_timeout(Duration::from_millis(10));
     }
     Ok(())
@@ -364,6 +384,45 @@ mod tests {
         assert!(SECURITY.contains("worker-src 'none'"));
         let path = format!("/portable/__media/{}", "a".repeat(64));
         assert!(request(&path, "").starts_with(b"HTTP/1.1 404"));
+    }
+
+    #[test]
+    fn windows_marker_and_lease_are_not_linux_routes() {
+        let request = |route: &str, linux| {
+            let input = format!("GET {route} HTTP/1.1\r\nHost: {HOST}\r\n\r\n");
+            respond(input.as_bytes(), HOST, linux)
+        };
+        let html = String::from_utf8(request("/portable/", false)).unwrap();
+        assert!(html.contains(r#"name="guuu-launcher" content="windows""#));
+        assert!(html.contains(r#"src="/lease.js""#));
+        let linux = String::from_utf8(request("/portable/", true)).unwrap();
+        assert!(!linux.contains("guuu-launcher"));
+        assert!(!linux.contains("/lease.js"));
+        assert!(request("/lease.js", true).starts_with(b"HTTP/1.1 404"));
+        let head = format!(
+            "HEAD /lease.js HTTP/1.1\r\nHost: {HOST}\r\nSec-Fetch-Site: same-origin\r\n\r\n"
+        );
+        assert!(response(head.as_bytes(), HOST).starts_with(b"HTTP/1.1 200"));
+        for site in ["cross-site", "same-site", "none"] {
+            assert!(
+                !response(head.replace("same-origin", site).as_bytes(), HOST)
+                    .starts_with(b"HTTP/1.1 200")
+            );
+        }
+        for linux in [true, false] {
+            for file in [
+                "decoders.js",
+                "bunny.js",
+                "remux.js",
+                "migration.js",
+                "owner-kit.js",
+                "local-profiles.js",
+            ] {
+                assert!(request(&format!("/portable/{file}"), linux).starts_with(b"HTTP/1.1 200"));
+            }
+        }
+        assert!(PORTABLE.contains("worker-src 'self' blob:"));
+        assert!(!PORTABLE.contains(";;"));
     }
 
     #[test]
