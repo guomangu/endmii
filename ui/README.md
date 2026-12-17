@@ -1,5 +1,6 @@
 # Interface de bureau
 
+Voir les [décodeurs WebAssembly](codecs/README.md) pour la compilation locale de FFmpeg.
 À l’ouverture du bureau, App.vue propose « Se connecter à S3 » dans une fenêtre WebKitGTK dédiée sous Linux, conserve « Déverrouiller » pour le coffre local et affiche le lien de migration uniquement pendant une session web locale. La vue « Mon Drive » représente le coffre local. En session web locale, Réglages ouvre aussi /portable/ dans un nouvel onglet sans transmettre le jeton. Le client autonome est construit séparément dans [portable](../portable/README.md).
 
 Sur Linux, la commande Tauri `open_portable` ouvre ou réactive **GUUU · Mon Drive**. Le client portable utilise un contexte privé distinct de l’interface historique. Vérifier depuis l’accueil et les réglages la réactivation, puis la fermeture et la réouverture de la fenêtre sans identifiants. Le parcours du client web local conserve son lien vers un nouvel onglet.
