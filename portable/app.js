@@ -4,11 +4,11 @@ import {defaultSort,compareEntries,normalizeSearch as normalize} from './sort.js
 import {parseLink,defaultOrigin,linkOrigin,setLinkOrigin,resetLinkOrigin,validateOrigin,linkOriginPersistent} from './link-origin.js'
 import {desktopAction,offerAccess,discardOffer,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
 import {issue,join,approve,ShareError} from './sharing.js'
-import {S3Error,normalize as normalizeStorage} from './s3.js'
+import {S3Error,normalize as normalizeStorage,discoverVaults} from './s3.js'
 import {open,VaultError} from './engine.js'
 import {exportBackup,restoreBackup,verifyBackup,BackupError} from './backup.js'
 import {pickBackupStore} from './local-backup.js'
-import {loginConfig,maskPassword,resetLogin,setupLogin} from './login-form.js'
+import {loginConfig,maskPassword,resetLogin,setupLogin,referenceMode,clearDiscovery} from './login-form.js'
 import {prefillProfile} from './profiles.js'
 import {notifyTransfer} from './background.js'
 import {openLink,revokeLink,LinkError,PERMANENT} from './links.js'
@@ -241,7 +241,7 @@ async function signIn(config,password,options,interactive) {
     const onDiagnostics=globalThis.guuuDiagnostics===true
       ? stats=>console.info('GUUU · ouverture',stats) : undefined
     const ready=prepareViewer()
-    session = await open(config,password,{...options,onDiagnostics,onFolder:preview?.receive,onProgress:message=>{
+    session = await open(config,password,{...options,reference:config.reference,onDiagnostics,onFolder:preview?.receive,onProgress:message=>{
       if(ticket===generation) progress(message)
     }})
     await ready
@@ -256,7 +256,7 @@ async function signIn(config,password,options,interactive) {
       if(ticket!==generation) throw new Error()
     }
     pending = session
-    const previous=accounts.get(session.id)
+    const previous=accounts.get(session.connectionId)
     if(previous && previous.session.access!=='owner') throw new VaultError('Verrouillez d’abord l’accès invité à ce compte.')
     if(options.create) { await acknowledge(session.recovery); session.recovery=null }
     if(ticket!==generation) throw new Error()
@@ -273,7 +273,7 @@ async function signIn(config,password,options,interactive) {
     if(save && session.access==='owner'){
       progress('Protection du profil local…')
       try{
-        const prepared=await prepareProfile(config,password,{auto,id:edit?.id,fingerprint:await session.localFingerprint(),signal:session.signal})
+        const prepared=await prepareProfile(config,password,{auto,reference:session.reference,id:edit?.id,fingerprint:await session.localFingerprint(),signal:session.signal})
         if(ticket!==generation) throw new Error()
         const profile=await saveProfile(prepared)
         localSessions.set(session,profile)
@@ -316,7 +316,8 @@ async function signIn(config,password,options,interactive) {
     }
     if(ticket!==generation) throw new Error()
     if(previous && previous.session!==session) lockSession(previous.session)
-    accounts.set(session.id,{session,label:session.label+' · '+new URL(config.url).hostname})
+    const label=session.label+' · '+new URL(config.url).hostname+(session.coordinates.reference?' · '+session.id.slice(0,8):'')
+    accounts.set(session.connectionId,{session,label})
     pending = undefined
     wipe()
     activate(session,preview?.target)
@@ -344,6 +345,7 @@ async function signIn(config,password,options,interactive) {
   }
 }
 $('mode').onchange = ()=>{
+  referenceMode()
   const recover = $('mode').value==='recover'
   changing=legacy=recoveryTarget=undefined
   $('remember-direct').checked=false
@@ -494,6 +496,10 @@ async function unlockLocal(action){
     if(action==='edit'){
       manual()
       changing={...profile,fingerprint:config.fingerprint}
+      if(config.reference){
+        $('vault-reference').value=config.reference
+        $('vault-reference').dispatchEvent(new Event('input'))
+      }
       for(const field of ['url','region','username']) $(field).value=config[field]
       $('url').dispatchEvent(new Event('input'))
       $('remember-direct').checked=true
@@ -548,6 +554,44 @@ $('auto-enabled').onchange=async()=>{
   }finally{working(false)}
 }
 setupLogin()
+$('discover-vaults').onclick=async()=>{
+  if(busy || !$('existing-vault').open || $('mode').value==='create') return
+  const result=$('vault-discovery'), select=$('vault-results')
+  const ticket=++generation
+  let config
+  try{config=loginConfig({discover:true})}
+  catch(reason){result.textContent=reason.message;return}
+  connection=new AbortController()
+  const {signal}=connection
+  clearDiscovery()
+  working(true)
+  error()
+  $('cancel-login').hidden=false
+  result.textContent='Recherche des préfixes…'
+  try{
+    const prefixes=await discoverVaults(config,{signal})
+    if(ticket!==generation || signal.aborted) return
+    if(!prefixes.length){
+      result.textContent='Aucun coffre reconnu. Vérifiez le bucket ou indiquez le préfixe exact.'
+      return
+    }
+    const unique=prefixes.length===1
+    if(!unique) select.add(new Option('Choisissez un coffre',''))
+    for(const prefix of prefixes) select.add(new Option(prefix,prefix))
+    select.parentElement.hidden=unique
+    $('vault-reference').value=unique?prefixes[0]:''
+    result.textContent=unique?'Un coffre trouvé. Vérifiez le préfixe.':prefixes.length+' coffres trouvés. Choisissez le vôtre.'
+  }catch{
+    if(ticket===generation) result.textContent='Liste indisponible. Vérifiez vos accès ou saisissez le préfixe exact.'
+  }finally{
+    if(ticket===generation){
+      if(signal.aborted) result.textContent='Recherche annulée.'
+      connection=undefined
+      $('cancel-login').hidden=true
+      working(false)
+    }
+  }
+}
 $('connect').disabled=false
 $('login').addEventListener('invalid',()=>maskPassword(),true)
 $('cancel-login').onclick=()=>connection?.abort()
@@ -570,8 +614,8 @@ function clearProfiles(){
   $('profile-list').replaceChildren()
   $('profile-save').disabled=true
 }
-function coordinatesText({username,url,region}){
-  return [username,url,region].join(' · ')
+function coordinatesText({username,url,region,reference}){
+  return [username,url,region,reference].filter(Boolean).join(' · ')
 }
 function profileSources(){
   const source=$('profile-source')
@@ -608,7 +652,8 @@ function renderProfiles(){
   const list=$('profile-list')
   list.replaceChildren()
   if(session.access!=='owner') return
-  for(const {id,label,url,region,username} of session.profiles){
+  for(const {id,...value} of session.profiles){
+    const {label}=value
     const row=text('article','','profile-item')
     const openProfile=button('Préremplir',()=>{
       if(busy || current!==session || !canLeaveDrive()) return
@@ -616,7 +661,7 @@ function renderProfiles(){
       error()
       showLogin()
       try {
-        prefillProfile({label,url,region,username})
+        prefillProfile(value)
         $('url').dispatchEvent(new Event('input'))
       }
       catch { error('Coordonnées invalides. Saisissez les informations manuellement.') }
@@ -629,7 +674,7 @@ function renderProfiles(){
     remove.setAttribute('aria-label','Retirer du carnet · '+label)
     const actions=text('div','','actions')
     actions.append(openProfile,remove)
-    row.append(text('strong',label),text('small',coordinatesText({url,region,username})),actions)
+    row.append(text('strong',label),text('small',coordinatesText(value)),actions)
     list.append(row)
   }
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
@@ -714,7 +759,7 @@ function activate(session,folderId){
   $('refresh').hidden=$('drive').hidden=false
   $('access').hidden=true
   for(const [id,account] of accounts) $('account').add(new Option(account.label,id))
-  $('account').value=current.id
+  $('account').value=current.connectionId
   configureAccess()
   if(session.access==='owner') profileSources()
   applyPreferences()
@@ -740,7 +785,7 @@ function lock(all=false,keepDraft=false){
     accounts.clear()
   } else if(current) {
     lockSession(current)
-    accounts.delete(current.id)
+    accounts.delete(current.connectionId)
   }
   current=undefined
   theme(systemTheme.matches)
@@ -808,7 +853,7 @@ $('add').onclick=()=>{
 }
 $('account').onchange=()=>{
   if(busy || !canLeaveDrive()){
-    $('account').value=current.id
+    $('account').value=current.connectionId
     return
   }
   error()
@@ -986,7 +1031,7 @@ function render(){
   }).sort(viewingList?(a,b)=>order.get(a.id)-order.get(b.id):compareEntries(sort.value,history))
   $('count').textContent=visible.length+' élément'+(visible.length===1?'':'s')
   const limit=150
-  const key=JSON.stringify([current.id,parent,section,playlist,query,sort.value,$('filter').value,[...selectedTags]])
+  const key=JSON.stringify([current.connectionId,parent,section,playlist,query,sort.value,$('filter').value,[...selectedTags]])
   configureSelection(visible,byId)
   if(key!==pageKey || pageOffset>=visible.length) pageOffset=0
   pageKey=key
@@ -1590,8 +1635,8 @@ function approveFile(id){
 }
 function registerGuest(session,url){
   const label=session.label+' · '+new URL(url).hostname+' · '+accessLabels[session.access]
-  accounts.set(session.id,{session,label})
-  $('account').add(new Option(label,session.id))
+  accounts.set(session.connectionId,{session,label})
+  $('account').add(new Option(label,session.connectionId))
 }
 function maskInboxPassword(mask){
   $('share-inbox-password').type=mask?'password':'text'
@@ -1639,7 +1684,7 @@ $('share-form').onsubmit=event=>{
         $('share-inbox').value=inboxSession.label
         $('share-inbox-password').value=inboxPassword
         $('share-inbox-details').hidden=false
-        if(accounts.has(inboxSession.id)) inboxSession.lock()
+        if(accounts.has(inboxSession.connectionId)) inboxSession.lock()
         else registerGuest(inboxSession,session.coordinates.url)
       }
       $('share-policy').onclick=()=>saveBackup(policy,'GUUU-IAM.json')
@@ -1686,8 +1731,8 @@ $('join-form').onsubmit=async event=>{
     sessions=await join(file,phrase,{url,accessKey,secretKey,expected})
     await ready
     if(ticket!==generation) return
-    const ids=new Set(sessions.map(session=>session.id))
-    if(!sessions.length || ids.size!==sessions.length || sessions.some(session=>accounts.has(session.id))){
+    const ids=new Set(sessions.map(session=>session.connectionId))
+    if(!sessions.length || ids.size!==sessions.length || sessions.some(session=>accounts.has(session.connectionId))){
       result.textContent='Un compte est déjà ouvert. Verrouillez-le avant de rejoindre cette invitation.'
       return
     }
@@ -1699,7 +1744,7 @@ $('join-form').onsubmit=async event=>{
     if(ticket===generation) result.textContent=sharingFailure(reason)
   } finally {
     for(const session of sessions){
-      if(accounts.get(session.id)?.session===session) accounts.delete(session.id)
+      if(accounts.get(session.connectionId)?.session===session) accounts.delete(session.connectionId)
       lockSession(session)
     }
     if(ticket===generation) working(false)

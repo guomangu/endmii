@@ -82,7 +82,16 @@
       </div>
     </fieldset>
     <fieldset><legend>Compte GUUU</legend>
-      <label>Identifiant<input id="username" autocomplete="username" required autocapitalize="off" spellcheck="false"></label>
+      <details id="existing-vault" class="backup-panel">
+        <summary>Ouvrir un coffre existant</summary>
+        <p>Après une copie, gardez le préfixe d’origine. Saisissez les nouveaux accès S3 ci-dessus, puis recherchez le coffre ou collez son préfixe exact.</p>
+        <button type="button" id="discover-vaults">Rechercher les coffres</button>
+        <small id="vault-discovery" role="status"></small>
+        <label hidden>Choisir un coffre<select id="vault-results" autocomplete="off"></select></label>
+        <label>Préfixe exact du coffre<input id="vault-reference" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="guuu-portable-v1/…/"></label>
+        <small>Si le fournisseur refuse la liste, saisissez directement le préfixe. Refermez cette section pour vous connecter par identifiant.</small>
+      </details>
+      <label><span id="username-label">Identifiant</span><input id="username" autocomplete="username" required autocapitalize="off" spellcheck="false"></label>
       <label><span id="credential">Mot de passe GUUU · 12 caractères minimum</span><input id="password" type="password" autocomplete="current-password" minlength="12" required></label>
       <button id="toggle-password" type="button" aria-controls="password" aria-pressed="false">Afficher le mot de passe</button>
       <div id="remember-access"><div id="direct-consent"></div></div>

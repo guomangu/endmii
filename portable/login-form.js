@@ -1,4 +1,5 @@
 import {normalize} from './s3.js'
+import {parseReference} from './vault-identity.js'
 
 const $=id=>document.getElementById(id)
 const key='guuu.login.draft.v1'
@@ -50,12 +51,37 @@ function update() {
   }
   store(draft)
 }
-export function loginConfig() {
+export function referenceMode(){
+  const panel=$('existing-vault')
+  panel.hidden=$('mode').value==='create'
+  if(panel.hidden) panel.open=false
+  const active=panel.open
+  $('username').required=!active
+  $('username-label').textContent=active?'Alias facultatif':'Identifiant'
+  $('vault-reference').required=active
+  if(!active) clearDiscovery()
+}
+export function clearDiscovery(){
+  $('vault-results').replaceChildren()
+  $('vault-results').parentElement.hidden=true
+  $('vault-reference').value=''
+  $('vault-discovery').textContent=''
+}
+export function loginConfig({discover=false}={}) {
   update()
-  return normalize({
-    url:origin(),region:$('region').value,username:$('username').value,
+  const explicit=$('existing-vault').open && $('mode').value!=='create'
+  const config=normalize({
+    url:origin(),region:$('region').value,
+    username:$('username').value.trim() || (explicit || discover?'Coffre':''),
     accessKey:$('accessKey').value,secretKey:$('secretKey').value
   })
+  if(explicit && !discover){
+    const reference=$('vault-reference').value
+    try{parseReference(reference)}
+    catch{throw new Error('Préfixe de coffre invalide. Copiez le chemin complet, barre finale comprise.')}
+    config.reference=reference
+  }
+  return config
 }
 export function maskPassword(show=false) {
   const recovery=$('mode').value==='recover'
@@ -65,6 +91,7 @@ export function maskPassword(show=false) {
 }
 export function resetLogin(keepDraft=false) {
   $('login').reset()
+  $('existing-vault').open=false
   $('bucket-label').hidden=$('bucket').disabled=true
   $('bucket').required=false
   $('bucket-origin').textContent=''
@@ -73,6 +100,20 @@ export function resetLogin(keepDraft=false) {
   if(!keepDraft) store(null)
 }
 export function setupLogin() {
+  $('existing-vault').ontoggle=referenceMode
+  $('vault-reference').oninput=()=>{
+    if($('vault-reference').value) $('existing-vault').open=true
+    referenceMode()
+    $('vault-results').value=$('vault-reference').value
+  }
+  $('vault-results').onchange=()=>{
+    $('vault-reference').value=$('vault-results').value
+  }
+  for(const field of ['url','region','bucket','accessKey','secretKey']){
+    $(field).addEventListener('input',()=>{
+      if($('vault-results').options.length) clearDiscovery()
+    })
+  }
   for(const field of document.querySelectorAll('input:not([type=checkbox],[type=file])')) {
     if(!field.closest('#access') && !field.id.startsWith('vault-')) continue
     field.autocapitalize='off'
