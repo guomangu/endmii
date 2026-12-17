@@ -190,7 +190,7 @@ export async function open(config,password,{create=false,recover=false,kit=false
     }
     const session = new Session(sessionToken, id, normalized, prefix, key, recovery, store, controller, envelope.slice(), 'owner', normalized)
     onProgress('Inventaire du journal chiffré…')
-    await session.refresh(onProgress)
+    await session.initializeJournal(onProgress)
     controller.signal.throwIfAborted()
     return session
   } catch (error) {
@@ -237,7 +237,7 @@ export async function openInvited(config,phrase,descriptor,access) {
     const {unlockInvitationKeys}=await import('./crypto.js')
     const key=await unlockInvitationKeys(wrapped,phrase,prefix)
     const session=new Session(sessionToken,id,normalized,prefix,key,undefined,store,controller,original,access)
-    await session.refresh()
+    await session.initializeJournal()
     return session
   } catch (error) {
     controller.abort()
@@ -278,7 +278,7 @@ class Session {
   #coordinates; #id; #envelope; #hashes=new Map()
   get id() { return this.#id }
   get coordinates() { return this.#coordinates }
-  get profiles() { return this.#access==='owner' ? project([...this.#events.values()]).profiles : [] }
+  get profiles() { return this.#access==='owner' ? structuredClone(this.#projection().profiles) : [] }
   #parents=new Map()
   #treeRevision=0
   #key; #store; #controller; #prefix; #events = new Map(); #clock = 0; #queue = Promise.resolve()
@@ -294,16 +294,46 @@ class Session {
   get signal() { return this.#controller.signal }
   get locked() { return this.#controller.signal.aborted }
   get revision() { return this.#events.size }
-  get entries() { return projection([...this.#events.values()]) }
-  view() {
-    const view=project([...this.#events.values()])
-    if (this.#access!=='owner') view.profiles=[]
-    return view
+  // Private to this unlocked session. Never return references to the projected journal.
+  #cached; #index
+  #projection() {
+    return this.#cached ??= project([...this.#events.values()])
   }
-  get preferences() { return project([...this.#events.values()]).preferences }
-  get history() { return project([...this.#events.values()]).history }
-  get playlists() { return project([...this.#events.values()]).playlists }
+  get entries() { return structuredClone(this.#projection().entries) }
+  view() {
+    const view=this.#projection()
+    return structuredClone(this.#access==='owner' ? view : {...view,profiles:[]})
+  }
+  get preferences() { return structuredClone(this.#projection().preferences) }
+  get history() { return structuredClone(this.#projection().history) }
+  get playlists() { return structuredClone(this.#projection().playlists) }
+  folderView(parent='') {
+    this.#active()
+    const {entries,playlists,history}=this.#projection()
+    if(!this.#index){
+      const folders=new Map(), children=new Map(), tags=new Set()
+      for(const entry of entries){
+        if(entry.folder) folders.set(entry.id,entry)
+        if(!children.has(entry.parent)) children.set(entry.parent,[])
+        children.get(entry.parent).push(entry)
+        for(const tag of entry.tags) tags.add(tag)
+      }
+      this.#index={folders,children,tags:[...tags]}
+    }
+    const {folders,children,tags}=this.#index
+    if(!folders.has(parent)) parent=''
+    const trail=[]
+    for(let id=parent;id;id=folders.get(id).parent) trail.unshift(folders.get(id))
+    // Materialize only direct entries. The next level needs just an indexed count.
+    const direct=children.get(parent) || []
+    const childCounts=new Map()
+    for(const entry of direct){
+      if(entry.folder) childCounts.set(entry.id,children.get(entry.id)?.length || 0)
+    }
+    return structuredClone({entries:direct,parent,trail,childCounts,tags,playlists,history})
+  }
   lock() {
+    this.#cached=this.#index=undefined
     this.#controller.abort()
     this.#events.clear()
     this.#parents.clear()
@@ -319,18 +349,21 @@ class Session {
     this.#queue = run.catch(()=>{})
     return run
   }
-  refresh(progress) { return this.#serial(()=>this.#refresh(progress)) }
+  initializeJournal(progress) { return this.#serial(async()=>{ await this.#refresh(progress) }) }
+  refresh(progress) { return this.#serial(async()=>structuredClone(await this.#refresh(progress))) }
   async #refresh(progress) {
     const snapshot=await this.#snapshot(false,undefined,progress)
     this.#commit(snapshot)
     return snapshot.entries
   }
-  #commit({next,clock,hashes,entries}) {
+  #commit({next,clock,hashes,entries,view}) {
     this.#active()
     for(const [id,event] of next){
       if(!this.#events.has(id) && (event.op==='add' || event.move)) this.#treeRevision++
     }
     this.#parents=new Map(entries.filter(e=>e.folder).map(e=>[e.id,e.parent]))
+    if(view!==this.#cached) this.#index=undefined
+    this.#cached=view
     this.#events=next
     this.#clock=clock
     this.#hashes=hashes
@@ -400,8 +433,8 @@ class Session {
           this.#active()
         }
       }
-      const entries = projection([...next.values()])
-      return {entries,next,hashes,clock}
+      const view=!full && next.size===this.#events.size ? this.#projection() : project([...next.values()])
+      return {view,entries:view.entries,next,hashes,clock}
   }
   async #checkEnvelope() {
     this.#active()
@@ -496,6 +529,7 @@ class Session {
     this.#active()
     this.#clock=event.clock
     this.#events.set(event.id,event)
+    this.#cached=this.#index=undefined
     if(event.op==='add' || event.move) this.#treeRevision++
     if(event.folder) this.#parents.set(event.id,event.parent)
     if(event.move && this.#parents.has(event.move.id)) this.#parents.set(event.move.id,event.move.parent)
