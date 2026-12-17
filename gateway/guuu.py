@@ -14,7 +14,9 @@ import ipaddress
 import os
 from pathlib import Path
 import re
+import socket
 import socketserver
+import sys
 import threading
 import time
 
@@ -529,6 +531,16 @@ class Server(socketserver.ThreadingTCPServer):
             public_origin(value.strip()) for value in extra.split(",") if extra
         ])
         super().__init__(*args, **kwargs)
+
+    def server_bind(self):
+        value = os.getenv("GUUU_TCP_MAXSEG")
+        if value is not None:
+            if not re.fullmatch(r"[1-9][0-9]{1,4}", value) or not 88 <= int(value) <= 32767:
+                raise ValueError("GUUU_TCP_MAXSEG doit être un entier ASCII de 88 à 32767 sans zéro initial.")
+            if sys.platform != "linux" or not hasattr(socket, "TCP_MAXSEG"):
+                raise RuntimeError("GUUU_TCP_MAXSEG nécessite Linux et TCP_MAXSEG.")
+            self.socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_MAXSEG, int(value))
+        super().server_bind()
 
     def service_actions(self):
         if self.links is not None:
