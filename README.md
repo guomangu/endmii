@@ -35,7 +35,9 @@ Les liens de ce tableau pointent vers les fichiers de la RC8. Vous pouvez aussi 
 | Navigateur | [Accès immédiat](https://guuu.fr/portable/) · [Archive Web](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc8/guuu-web-0.1.0.tar.gz) | Utilisez l’accès immédiat ou servez le dossier portable/ de l’archive sous HTTPS. Évitez l’ouverture directe en file://. |
 | Hébergement autonome | [Site statique et exemple de service](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc8/guuu-static-0.1.0.tar.gz) | Publiez uniquement les fichiers du client portable sur une origine HTTPS de confiance. Voir [l’exemple d’hébergement](gateway/README.md). |
 
-**Sur Fedora et Debian**, choisissez **Se connecter à S3** dans le bureau pour ouvrir le même Drive dans le navigateur. Réservez **Déverrouiller** au coffre local historique. Sur Android, Windows et le Web, ce client s’ouvre directement. Vous pouvez l’utiliser sans bureau Linux actif. Le site distribue les fichiers de l’interface. Les requêtes de stockage vont de votre appareil à votre fournisseur.
+**Sur Fedora et Debian**, choisissez **Se connecter à S3**. Les paquets de développement en révision 4 ouvrent **GUUU · Mon Drive** dans une fenêtre dédiée. Un second clic la ramène au premier plan. Réduisez-la pour continuer la lecture. Sa fermeture termine la session. La RC8 proposée ci-dessus ouvre encore le navigateur.
+
+Réservez **Déverrouiller** au coffre local historique. Sur Android, Windows et le Web, ce client s’ouvre directement. Vous pouvez l’utiliser sans bureau Linux actif. Le site distribue les fichiers de l’interface. Les requêtes de stockage vont de votre appareil à votre fournisseur.
 
 **Mise à jour Android.** Le certificat de test change entre les builds. Si Android refuse la mise à jour, vérifiez d’abord que vous pouvez rouvrir le coffre depuis un autre appareil. Une désinstallation peut effacer les réglages locaux. Gardez vos accès, vos kits et vos clés de récupération hors du téléphone.
 
