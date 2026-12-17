@@ -387,3 +387,9 @@ aside,.tools{gap:.6rem}
 #early-folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:.5rem;max-height:38vh;overflow:auto;padding:5px}
 #early-folders button{text-align:left;overflow-wrap:anywhere}
 #early-title{font-size:1.15rem}
+
+#local-login{grid-column:1/-1;width:min(100%,32rem);margin:2rem auto;display:grid;gap:1rem}
+#local-login h1{margin:0;font-size:1.55rem}
+#local-login .actions button{flex:1 1 11rem}
+#direct-consent,#quick-consent{display:grid;gap:.45rem;margin-block:.6rem}
+#access:has(#local-login:not([hidden]))>:not(#local-login){display:none}

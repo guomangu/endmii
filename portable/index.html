@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; form-action 'none'; object-src 'none'; worker-src 'self' blob:">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#0b57d0">
@@ -44,8 +45,22 @@
   <ul id="guest-files"></ul>
 </main>
 <main id="access">
+  <form id="local-login" class="card" hidden autocomplete="off">
+    <h1>Coffre verrouillé</h1>
+    <label hidden>Profil local<select id="local-select"></select></label>
+    <label>Mot de passe du coffre<input type="password" id="local-password" required minlength="12" maxlength="4096" autocomplete="off"></label>
+    <button id="unlock" class="primary">Déverrouiller</button>
+    <div class="actions">
+      <button type="button" id="other-vault">Autre coffre</button>
+      <button type="button" id="edit-local">Modifier les accès S3</button>
+      <button type="button" id="recover-local">Clé de récupération</button>
+      <button type="button" id="forget-local">Oublier cet appareil</button>
+    </div>
+    <small>Pour modifier les accès, saisissez d’abord le mot de passe du coffre. La récupération exige les accès S3.</small>
+  </form>
   <section class="intro">
     <button id="back" hidden>Revenir au compte ouvert</button>
+    <button type="button" id="saved-vaults" hidden>Coffres enregistrés</button>
     <h1>Ouvrir mon Drive</h1>
     <p>Connectez votre stockage S3. Vos identifiants GUUU déverrouillent vos fichiers chiffrés sur cet appareil.</p>
   </section>
@@ -70,7 +85,11 @@
       <label>Identifiant<input id="username" autocomplete="username" required autocapitalize="off" spellcheck="false"></label>
       <label><span id="credential">Mot de passe GUUU · 12 caractères minimum</span><input id="password" type="password" autocomplete="current-password" minlength="12" required></label>
       <button id="toggle-password" type="button" aria-controls="password" aria-pressed="false">Afficher le mot de passe</button>
-      <div id="remember-access"></div>
+      <div id="remember-access"><div id="direct-consent"></div></div>
+      <div id="legacy-tools" hidden>
+        <button type="button" id="legacy-load">Convertir l’ancien profil Linux</button>
+        <button type="button" id="legacy-clear">Supprimer l’ancien profil Linux</button>
+      </div>
       <label id="skip-index-label"><input type="checkbox" id="skip-index" autocomplete="off">Lecture intégrale du journal sans index pour cette connexion</label>
     </fieldset>
     <p id="creation" hidden>Vous allez créer un compte dans ce bucket. Prévoyez un emplacement sûr pour noter votre clé de récupération.</p>
@@ -101,6 +120,7 @@
         <label>Mot de passe GUUU privé<input id="quick-pass" type="password" minlength="12" required autocomplete="current-password"></label>
         <label id="quick-confirm-label" hidden>Confirmer mon mot de passe<input id="quick-confirm" type="password" minlength="12" autocomplete="off"></label>
         <small>Choisissez au moins 12 caractères, différents de la phrase de transport. Ne communiquez ni ce mot de passe ni votre clé de récupération au gestionnaire.</small>
+        <div id="quick-consent"></div>
         <button class="primary" id="quick-submit">Ouvrir mon Drive</button>
         <small role="status" id="quick-result"></small>
       </form>
@@ -178,6 +198,7 @@
     <details class="lists"><summary>Listes de lecture</summary><nav id="playlists" aria-label="Listes de lecture"></nav></details>
     <details id="account-tools"><summary>Gérer le compte</summary><div class="tools">
     <strong id="access-role"></strong>
+    <label id="auto-setting" hidden><input type="checkbox" id="auto-enabled" autocomplete="off">Sauvegarder le mot de passe</label>
     <button id="add">+ Compte</button>
     <button id="pair-start" hidden>Associer mon autre appareil</button>
     <button id="manage-links" hidden>Mes liens de partage</button>
