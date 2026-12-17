@@ -296,3 +296,14 @@ aside,.tools{gap:.6rem}
   .transfer .actions button{flex:1;padding-inline:5px}
   #selection button{width:100%}
 }
+
+#login-progress:has(#status:not(:empty)){
+  position:sticky;top:0;z-index:3;background:var(--soft);display:flex;
+  align-items:center;justify-content:space-between;flex-wrap:wrap
+}
+#login-progress #status{position:static;background:none}
+#cancel-login{margin:6px 4vw}
+#bucket-origin{overflow-wrap:anywhere}
+#bucket-origin:empty{display:none}
+#toggle-password{justify-self:start;color:var(--accent);border:0;padding:6px 0}
+#login>.actions button{flex:1 1 130px}
