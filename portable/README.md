@@ -31,6 +31,16 @@ Choisir explicitement la création. Conserver séparément la clé de récupéra
 
 `device.js` conserve au maximum 32 raccourcis contenant l’origine du bucket, la région et l’identifiant. Sur le Web et dans le client Android, le stockage local est facultatif. En boucle locale sur Linux et Windows, les ports changent et peuvent être réutilisés par d’autres programmes. Les raccourcis restent donc en mémoire pour la session. Choisir **Exporter les adresses** puis **Charger un fichier** pour les reprendre. Le JSON est en clair, sans mot de passe ni clé. Vérifier les domaines avant toute connexion. **Oublier** retire le raccourci de cet appareil sans supprimer de fiche chiffrée.
 
+## Liens de lecture
+
+Le propriétaire partage un instantané de fichiers, de dossiers récursifs ou d’une liste. Les doublons sont éliminés par identifiant. Les dossiers vides et les ajouts futurs sont exclus. Limites de 10 000 fichiers et 4 194 304 caractères base64url par manifeste chiffré. Scinder le partage si nécessaire. Pour un lien protégé, transmettre séparément une phrase unique de 12 à 256 caractères.
+
+`engine.js` réserve `shareLink` au propriétaire. `links.js` utilise une clé aléatoire de 256 bits placée dans le fragment du lien. Avec une phrase, cette valeur sert de sel à PBKDF2-SHA256 (600 000 tours). Le relais HTTPS reçoit le manifeste AES-GCM et la durée, au plus sept jours. La capacité de lecture et la clé sont dans le fragment, le jeton de révocation reste distinct. Quiconque possède le lien et sa phrase éventuelle peut le retransmettre et conserver les fichiers. Le détenteur du lien peut essayer des phrases hors ligne.
+
+Le manifeste contient les chemins sélectionnés, les clés individuelles des fichiers, le bucket, le préfixe de compte haché et les éléments publics des [signatures GET S3](https://docs.aws.amazon.com/AmazonS3/latest/developerguide/sigv4-query-string-auth.html), dont l’identifiant public de clé. Il exclut la clé secrète S3, la clé du compte et son journal. `s3.js` reconstruit uniquement les adresses des blocs signés de 4 Mio. Le lecteur les authentifie avant restitution. Les requêtes HTTPS excluent identifiants du navigateur, référent et redirections. Hors AWS S3 et IDrive e2 reconnus, vérifier le domaine avant de confirmer l’accès. Les IP littérales et suffixes locaux connus sont refusés. Le navigateur ne permet pas de vérifier les adresses résolues par DNS.
+
+Révoquer coupe les futures lectures du manifeste sur le relais. Les signatures déjà reçues restent valides jusqu’à expiration ou désactivation des accès S3 correspondants. Une copie déjà déchiffrée reste utilisable. Vérifier la compatibilité des signatures et de CORS chez le fournisseur.
+
 ## Inviter à un espace dédié
 
 1. Créer un compte réservé aux éléments à partager. La clé de lecture couvre **tout le compte**, y compris les ajouts futurs, l’historique et le carnet chiffré, même si certaines vues sont masquées. Ne pas y ranger de données privées.
