@@ -100,7 +100,7 @@ export function resetLogin(keepDraft=false) {
   if(!keepDraft) store(null)
 }
 export function setupLogin() {
-  $('existing-vault').ontoggle=referenceMode
+  $('existing-vault').addEventListener('toggle',referenceMode)
   $('vault-reference').oninput=()=>{
     if($('vault-reference').value) $('existing-vault').open=true
     referenceMode()
