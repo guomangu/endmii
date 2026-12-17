@@ -40,7 +40,7 @@ node --test --test-concurrency=2 portable/tests/{local-profiles,moved-invitation
     done
     kill -0 "$server"
     for suite in account-browser form media media-range mp4-browser remux-browser verify trust-browser directory android-files invitation-browser login-mobile s3-drive links-browser \
-        local-browser keyring-browser discovery moved-browser v2-browser migration-browser list-etags; do
+        local-browser keyring-browser windows-browser discovery moved-browser v2-browser migration-browser list-etags; do
         node "portable/tests/$suite.mjs"
     done
 )

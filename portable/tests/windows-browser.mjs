@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
+import {base,origin,storage,objects,unexpected} from './mock-s3.mjs'
+
+// Simulate two launcher ports by routing both to the same loopback fixture.
+const fields={url:origin,region:'eu-west-4',username:'demo-owner',accessKey:'demo-access',
+  secretKey:'demo-secret',password:'fictional-secret'}
+let browser,requests=0
+async function start(port){
+  await browser?.close()
+  browser=await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1']})
+  const page=await browser.newPage({serviceWorkers:'block'})
+  const site='http://127.0.0.1:'+port+'/portable/'
+  page.setDefaultTimeout(15000)
+  page.on('pageerror',error=>unexpected.push(error.name))
+  await page.addInitScript(()=>{
+    window.databaseOpens=0
+    const open=IDBFactory.prototype.open
+    IDBFactory.prototype.open=function(...args){
+      window.databaseOpens++
+      return open.apply(this,args)
+    }
+  })
+  await page.route('**/*',async route=>{
+    const req=route.request(),url=req.url()
+    if(url.startsWith(site) && req.method()==='GET'){
+      const response=await route.fetch({url:url.replace(site,base),maxRedirects:0})
+      if(url===site){
+        const body=(await response.text()).replace('<head>','<head><meta name="guuu-launcher" content="windows">')
+        return route.fulfill({response,body})
+      }
+      return route.fulfill({response})
+    }
+    if(!url.startsWith(origin+'/')){
+      unexpected.push('requête imprévue')
+      return route.abort()
+    }
+    requests++
+    return storage(route)
+  })
+  await page.goto(site)
+  await page.waitForSelector('#import-windows-profile')
+  assert.ok(await page.isHidden('#local-login'))
+  return page
+}
+async function checkStorage(page){
+  assert.equal(await page.evaluate(()=>window.databaseOpens),0)
+  assert.deepEqual(await page.evaluate(()=>indexedDB.databases()),[])
+  const data=await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]))
+  for(const secret of [fields.password,fields.accessKey,fields.secretKey]) assert.ok(!data.includes(secret))
+}
+try{
+  let page=await start(31621)
+  await page.selectOption('#mode','create')
+  assert.ok(!await page.isChecked('#remember-direct'))
+  await page.check('#remember-direct')
+  assert.ok(await page.isDisabled('#auto-direct'))
+  for(const [id,value] of Object.entries(fields)) await page.fill('#'+id,value)
+  await page.click('#connect')
+  await page.check('#ack')
+  await page.click('#continue')
+  await page.click('#account-tools > summary')
+  const download=page.waitForEvent('download')
+  await page.click('#download-windows-profile')
+  const file=await download
+  const buffer=await readFile(await file.path())
+  const profile=JSON.parse(buffer)
+  assert.deepEqual(Object.keys(profile),['type','version','id','generation','salt','ciphertext'])
+  assert.equal(profile.type,'GUUU-windows-profile-v1')
+  for(const value of Object.values(fields)) assert.ok(!buffer.includes(value))
+  await checkStorage(page)
+  const before=requests,saved=new Map(objects)
+  page=await start(31622)
+  const load=data=>page.setInputFiles('#import-windows-profile',{name:'profile.json',mimeType:'application/json',buffer:data})
+  await load(Buffer.from(JSON.stringify({...profile,auto:true})))
+  await page.locator('#error').filter({hasText:'Profil incompatible'}).waitFor()
+  assert.ok(await page.isHidden('#local-login'))
+  await load(buffer)
+  await page.waitForSelector('#local-login')
+  assert.equal(await page.locator('#access input:visible').count(),1)
+  await page.fill('#local-password','wrong-password')
+  await page.click('#unlock')
+  await page.locator('#error').filter({hasText:'Mot de passe incorrect'}).waitFor()
+  assert.equal(requests,before)
+  await page.fill('#local-password',fields.password)
+  await page.click('#unlock')
+  await page.waitForSelector('#drive')
+  assert.ok(requests>before)
+  const opened=requests
+  // Synthetic persisted events exercise the handlers even with BFCache disabled.
+  await page.evaluate(()=>{
+    for(const name of ['pagehide','pageshow']) window.dispatchEvent(new PageTransitionEvent(name,{persisted:true}))
+  })
+  await page.waitForSelector('#import-windows-profile')
+  assert.ok(await page.isHidden('#drive'))
+  const list=()=>page.evaluate(async()=> (await import('./local-profiles.js')).listProfiles())
+  assert.deepEqual(await list(),[])
+  await load(buffer)
+  await page.waitForSelector('#local-login')
+  page.once('dialog',dialog=>dialog.accept())
+  await page.click('#forget-local')
+  await page.waitForSelector('#import-windows-profile')
+  assert.deepEqual(await list(),[])
+  await checkStorage(page)
+  assert.equal(requests,opened)
+  assert.deepEqual(objects,saved)
+  assert.deepEqual(unexpected,[])
+  console.log('Windows simulé OK · export, redémarrage, changement de port, import, retour historique et oubli')
+}finally{await browser?.close()}

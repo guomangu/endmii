@@ -91,6 +91,17 @@ try{
   await start()
   await page.waitForSelector('#drive')
   assert.equal(loads,1)
+  // History restoration requires manual authentication despite automatic startup.
+  await page.evaluate(()=>{
+    for(const name of ['pagehide','pageshow']) window.dispatchEvent(new PageTransitionEvent(name,{persisted:true}))
+  })
+  await page.waitForSelector('#local-login')
+  assert.ok(await page.isHidden('#drive'))
+  assert.equal(profiles[0].suspended,false)
+  await page.fill('#local-password',fields.password)
+  await page.click('#unlock')
+  await page.waitForSelector('#drive')
+  assert.equal(loads,1)
   await page.click('#lock')
   await page.waitForSelector('#local-login')
   assert.equal(profiles[0].suspended,true)
