@@ -4,6 +4,7 @@ import {open,VaultError} from './engine.js'
 import {exportBackup,restoreBackup,verifyBackup,BackupError} from './backup.js'
 import {transferBackup,VaultBackupError} from './vault-backup.js'
 import {pickBackupStore} from './local-backup.js'
+import {loginConfig,maskPassword,resetLogin,setupLogin} from './login-form.js'
 import {prefillProfile} from './profiles.js'
 import {notifyTransfer} from './background.js'
 import {preview, download, closeViewer} from './viewer.js'
@@ -53,11 +54,13 @@ function working(value) {
   $('add').disabled = $('account').disabled = value
   $('drive').setAttribute('aria-busy',String(value))
 }
-function wipe() {
+let connection
+function wipe(keepDraft=false) {
+  resetLogin(keepDraft)
   $('join-form').reset()
   clearBackupForms()
   if($('quick')) $('quick').reset()
-  for(const id of ['url','region','username','accessKey','secretKey','password','recovery-key']) $(id).value=''
+  $('recovery-key').value=''
   $('ack').checked = false
   $('continue').disabled = true
 }
@@ -87,13 +90,22 @@ async function signIn(config,password,options,interactive) {
   working(true)
   error()
   progress('Ouverture du compte…')
+  if(interactive && !options.create){
+    connection=new AbortController()
+    options.signal=connection.signal
+    $('cancel-login').hidden=false
+  }
+  if(interactive) $('login-progress').scrollIntoView({block:'start'})
   let session
   try {
-    if(!options.recover && password.length < 12) throw new Error()
+    if(!options.recover && password.length < 12) throw new VaultError('Le mot de passe GUUU doit contenir au moins 12 caractères.')
     session = await open(config,password,{...options,onProgress:message=>{
       if(ticket===generation) progress(message)
     }})
     if(ticket!==generation) throw new Error()
+    options.signal?.throwIfAborted()
+    connection=undefined
+    $('cancel-login').hidden=true
     pending = session
     const previous=accounts.get(session.id)
     if(previous && previous.session.access!=='owner') throw new VaultError('Verrouillez d’abord l’accès invité à ce compte.')
@@ -108,18 +120,22 @@ async function signIn(config,password,options,interactive) {
     if(previous && previous.session!==session) lockSession(previous.session)
     accounts.set(session.id,{session,label:session.label+' · '+new URL(config.url).hostname})
     pending = undefined
+    wipe()
     activate(session)
     return session
   } catch (reason) {
     session?.lock()
     if(ticket===generation) progress()
-    const message = (reason instanceof VaultError || reason instanceof S3Error) ? reason.message : 'Ouverture impossible. Vérifiez le mode, le bucket, la région et les identifiants.'
+    const message = options.signal?.aborted ? 'Connexion annulée. Vous pouvez corriger les champs et réessayer.' :
+      (reason instanceof VaultError || reason instanceof S3Error) ? reason.message : 'Ouverture impossible. Vérifiez le mode, le bucket, la région et les identifiants.'
     if(ticket===generation) error(message)
     throw new Error(message)
   } finally {
     if(ticket===generation) {
       pending = undefined
-      wipe()
+      $('cancel-login').hidden=true
+      connection=undefined
+      maskPassword()
       working(false)
 
     }
@@ -128,6 +144,8 @@ async function signIn(config,password,options,interactive) {
 $('mode').onchange = ()=>{
   const recover = $('mode').value==='recover'
   $('credential').textContent = recover?'Clé de récupération':'Mot de passe GUUU · 12 caractères minimum'
+  maskPassword()
+  $('password').autocomplete=recover?'off':$('mode').value==='create'?'new-password':'current-password'
   $('password').minLength = recover?1:12
   $('password').value=''
   $('creation').hidden = $('mode').value!=='create'
@@ -136,8 +154,29 @@ $('mode').onchange = ()=>{
 }
 $('login').onsubmit = event=>{
   event.preventDefault()
-  const config = Object.fromEntries(['url','region','username','accessKey','secretKey'].map(id=>[id,$(id).value]))
+  let config
+  try { config=loginConfig() }
+  catch(reason) {
+    maskPassword()
+    error(reason.message)
+    $('error').scrollIntoView({block:'start'})
+    return
+  }
   void signIn(config,$('password').value,{create:$('mode').value==='create',recover:$('mode').value==='recover'},true).catch(()=>{})
+}
+setupLogin()
+$('connect').disabled=false
+$('login').addEventListener('invalid',()=>maskPassword(),true)
+$('cancel-login').onclick=()=>connection?.abort()
+document.addEventListener('portable-clear',()=>{
+  wipe()
+  error()
+  progress()
+  $('join-result').textContent=$('verify-result').textContent=''
+})
+$('clear-access').onclick=()=>{
+  document.dispatchEvent(new Event('portable-clear'))
+  $('url').focus()
 }
 function clearProfiles(){
   $('account-profiles').open=false
@@ -193,7 +232,10 @@ function renderProfiles(){
       progress()
       error()
       showLogin()
-      try { prefillProfile({label,url,region,username}) }
+      try {
+        prefillProfile({label,url,region,username})
+        $('url').dispatchEvent(new Event('input'))
+      }
       catch { error('Coordonnées invalides. Saisissez les informations manuellement.') }
     },'profile-open')
     const remove=button('Retirer',()=>{
@@ -256,11 +298,9 @@ function clearDrive(){
   $('folder-dialog').close()
   parent=''
 }
-function showLogin(){
+function showLogin(keepDraft=false){
   clearDrive()
-  wipe()
-  $('mode').value='login'
-  $('mode').onchange()
+  wipe(keepDraft)
   $('drive').hidden=true
   $('access').hidden=false
   $('back').hidden=!current
@@ -282,14 +322,17 @@ function activate(session){
   $('migrate').disabled=session.access!=='owner'
   if(session.access!=='owner') $('migrate').hidden=true
 }
-function lock(all=false){
+function lock(all=false,keepDraft=false){
   generation++
+  connection?.abort()
+  connection=undefined
+  $('cancel-login').hidden=true
   working(false)
   clearDrive()
   pending?.lock()
   pending=undefined
   $('recovery').close()
-  wipe()
+  wipe(keepDraft)
   if(all) {
     for(const {session} of accounts.values()) lockSession(session)
     accounts.clear()
@@ -302,9 +345,9 @@ function lock(all=false){
   progress()
   error()
   if(accounts.size) activate(accounts.values().next().value.session)
-  else showLogin()
+  else showLogin(keepDraft)
 }
-window.addEventListener('pagehide',()=>lock(true))
+window.addEventListener('pagehide',()=>lock(true,true))
 $('lock-all').onclick=()=>lock(true)
 $('lock').onclick=()=>lock()
 $('back').onclick=()=>{error();wipe();activate(current)}
@@ -1077,11 +1120,11 @@ $('join-form').onsubmit=async event=>{
   if(busy || $('access').hidden) return
   const file=$('join-file').files[0]
   const phrase=$('join-phrase').value
-  const url=$('join-url').value
+  const url=$('join-url').value.trim()
   const accessKey=$('join-accessKey').value.trim()
   const secretKey=$('join-secretKey').value.trim()
   const consent=$('join-consent').checked
-  $('join-form').reset()
+  $('join-consent').checked=false
   const result=$('join-result')
   if(!consent || !file || [...phrase].length<12 || !accessKey || !secretKey || !/^https:\/\/[a-zA-Z0-9.-]+\/?$/.test(url)){
     result.textContent='Vérifiez le fichier, la phrase, les clés dédiées, l’origine HTTPS sans chemin et votre accord.'

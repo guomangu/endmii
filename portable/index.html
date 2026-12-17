@@ -15,7 +15,10 @@
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 11 16 4l13 7-13 7zM3 17l13 7 13-7M3 23l13 7 13-7"/></svg> GUUU</div>
   <button id="theme" type="button">Thème sombre</button>
 </header>
-<div id="status" role="status"></div>
+<div id="login-progress">
+  <div id="status" role="status"></div>
+  <button id="cancel-login" type="button" hidden>Annuler la connexion</button>
+</div>
 <div id="error" role="alert"></div>
 <main id="access">
   <section class="intro">
@@ -23,7 +26,7 @@
     <h1>Ouvrir mon Drive</h1>
     <p>Connectez votre stockage S3. Vos identifiants GUUU déverrouillent vos fichiers chiffrés sur cet appareil.</p>
   </section>
-  <form id="login" class="card" autocomplete="off">
+  <form id="login" class="card" method="dialog" autocomplete="on">
     <h2>Connexion S3</h2>
     <label>Accès<select id="mode">
       <option value="login">Se connecter</option>
@@ -31,20 +34,27 @@
       <option value="recover">Utiliser ma clé de récupération</option>
     </select></label>
     <fieldset><legend>Stockage S3</legend>
-      <label>URL du bucket<input type="url" required id="url" placeholder="https://mon-bucket.s3.eu-west-1.amazonaws.com" spellcheck="false" autocapitalize="off"></label>
-      <label>Région facultative<input id="region" placeholder="Déduite de l’adresse" autocapitalize="off" spellcheck="false"></label>
+      <label>Adresse du bucket ou point de terminaison IDrive<input type="text" inputmode="url" autocomplete="off" required id="url" placeholder="https://mon-bucket.s3.eu-west-1.amazonaws.com" spellcheck="false" autocapitalize="off"></label>
+      <label id="bucket-label" hidden>Nom du bucket IDrive<input id="bucket" autocomplete="off" disabled></label>
+      <small id="bucket-origin" role="status"></small>
+      <label>Région facultative<input id="region" autocomplete="off" placeholder="Déduite de l’adresse" autocapitalize="off" spellcheck="false"></label>
       <div class="pair">
         <label>Clé d’accès<input type="password" id="accessKey" required autocomplete="off"></label>
         <label>Clé secrète<input type="password" id="secretKey" required autocomplete="off"></label>
       </div>
     </fieldset>
     <fieldset><legend>Compte GUUU</legend>
-      <label>Identifiant<input id="username" required autocapitalize="off" spellcheck="false"></label>
-      <label><span id="credential">Mot de passe GUUU · 12 caractères minimum</span><input id="password" type="password" autocomplete="off" minlength="12" required></label>
+      <label>Identifiant<input id="username" autocomplete="username" required autocapitalize="off" spellcheck="false"></label>
+      <label><span id="credential">Mot de passe GUUU · 12 caractères minimum</span><input id="password" type="password" autocomplete="current-password" minlength="12" required></label>
+      <button id="toggle-password" type="button" aria-controls="password" aria-pressed="false">Afficher le mot de passe</button>
       <div id="remember-access"></div>
     </fieldset>
     <p id="creation" hidden>Vous allez créer un compte dans ce bucket. Prévoyez un emplacement sûr pour noter votre clé de récupération.</p>
-    <button id="connect" class="primary">Se connecter</button>
+    <small id="draft-note">Cet onglet garde l’adresse, la région et l’identifiant jusqu’à la connexion ou à l’effacement.</small>
+    <div class="actions">
+      <button id="connect" class="primary" disabled>Se connecter</button>
+      <button id="clear-access" type="button">Tout effacer</button>
+    </div>
   </form>
   <section class="alternatives" aria-label="Autres accès">
     <div id="simple-access">
@@ -56,9 +66,9 @@
         <label>Kit de compte<input type="file" id="quick-file" accept=".guuuaccount" required></label>
         <label>Phrase de transport<input type="password" id="quick-phrase" required autocomplete="off"></label>
         <label>URL confirmée du bucket<input id="quick-url" required placeholder="https://bucket.s3.eu-west-4.idrivee2.com" autocapitalize="off" spellcheck="false"></label>
-        <label>Identifiant confirmé<input id="quick-user" required autocapitalize="off" spellcheck="false"></label>
+        <label>Identifiant confirmé<input id="quick-user" autocomplete="username" required autocapitalize="off" spellcheck="false"></label>
         <label><input type="checkbox" id="quick-create">Première activation · Créer mon compte</label>
-        <label>Mot de passe GUUU privé<input id="quick-pass" type="password" minlength="12" required autocomplete="off"></label>
+        <label>Mot de passe GUUU privé<input id="quick-pass" type="password" minlength="12" required autocomplete="current-password"></label>
         <label id="quick-confirm-label" hidden>Confirmer mon mot de passe<input id="quick-confirm" type="password" minlength="12" autocomplete="off"></label>
         <small>Choisissez au moins 12 caractères, différents de la phrase de transport. Ne communiquez ni ce mot de passe ni votre clé de récupération au gestionnaire.</small>
         <button class="primary" id="quick-submit">Ouvrir mon Drive</button>
