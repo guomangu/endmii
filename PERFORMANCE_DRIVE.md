@@ -120,3 +120,16 @@ Le 17 décembre 2026, sur Linux avec Node 22.23.4, dix exécutions indépendante
 À 99be527, vingt appels successifs à `unlockProfile` sur un profil synthétique déjà sauvegardé donnent 347 ms au p50 et 458 ms au p95. Le pont de test clone le catalogue en mémoire. Ce coût inclut la dérivation locale et la validation du profil. Il exclut le trousseau réel, le réseau et la seconde dérivation pour ouvrir le coffre distant.
 
 Le binaire Linux installé au début des mesures (SHA-256 `4ca0eb10fc1e59d0afe2e223b8267c58e09742384251e34e0ed32829af70e893`) contient les octets de app.js de ba8dac3, engine.js de c87d17b et index.html de 914b024. Les fichiers accounts.js et device.js correspondent à 536f852. Ces correspondances partielles ne suffisent pas à établir une version de distribution. Les mesures portent sur les sources.
+
+### Comparaison alternée après intégration du lecteur v2
+
+Dix paires de mesures Node, en alternant les sources extraites de 536f852 et la branche à aeeb5c8, sur le même scénario v1 de dix dossiers sans profil local. La série alternée limite le biais de charge de la première série. Le pic reste de 32 GET simultanés.
+
+| Version | p50 | p95 |
+|---|---:|---:|
+| 536f852 | 2 146 ms | 2 234 ms |
+| aeeb5c8 | 2 136 ms | 2 320 ms |
+
+L’écart de 86 ms au p95 correspond à un seul essai extrême. Répéter sur matériel dédié avant de conclure.
+
+Sous Chromium, dix exécutions instrumentées de `portable/tests/benchmark-login.mjs` à aeeb5c8 ont utilisé un profil v1 enregistré dans IndexedDB, le rechargement de la page, puis la saisie dans le champ local. Les 500 films sont répartis dans **50 dossiers**. Le double S3 impose 100 ms par requête. Le champ est visible à 144/229 ms (p50/p95 depuis la navigation). À compter de la soumission, le premier appel S3 se produit à 294/351 ms et les 50 dossiers sont affichés à 2 621/2 734 ms. Chaque essai compte deux LIST, 551 GET dont 550 pour le journal, zéro bloc média et un pic de 32 GET. Ces chiffres ne mesurent ni un débit 4K ni un temps sur fournisseur réel.
