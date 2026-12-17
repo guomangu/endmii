@@ -10,6 +10,8 @@ Sur Web, Fedora et Android, ouvrir le même Drive depuis les coordonnées S3 de 
 
 S’inspirer de YouTube et YouTube Music pour les lecteurs. Garder le contenu au centre, regrouper navigation et commandes de lecture, adapter le zoom et la consultation aux images et documents. Conserver les protections des aperçus et les fonctions propres à chaque appareil.
 
+Lire en priorité les films de 5 Go par accès aléatoire sans charger le fichier entier. Unifier la file de lecture, les commandes précédent et suivant, le filtre par type et le plein écran. Permettre une sélection multiple de dossiers et fichiers pour lire, télécharger, copier ou déplacer la sélection. Préserver les données existantes en cas de conflit. Faciliter le préremplissage et les nouvelles tentatives de connexion Android. Sur Fedora et Debian, privilégier une fenêtre intégrée.
+
 ## Exécution en arrière-plan · 17 décembre 2026
 
 Traiter plusieurs téraoctets par lot en import et en téléchargement. Borner la mémoire, rendre les opérations observables, interruptibles et récupérables sans exposer de secrets ni écraser une destination. Permettre l’usage simultané du Drive et de l’appareil, la lecture audio et vidéo sans interface au premier plan et le contrôle de la diffusion. Documenter séparément les garanties en fenêtre réduite, après fermeture et après redémarrage, par plateforme.

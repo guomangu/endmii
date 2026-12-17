@@ -162,10 +162,14 @@ Dans le Drive de la RC8, ouvrez un fichier par son nom. **Fermer** ou **Échap**
 
 | Contenu | Commandes utiles |
 |---|---|
-| Musique | Choisissez un titre dans la file ou passez au suivant. La file affiche jusqu’à douze titres autour du morceau en cours. |
+| Tous les formats | **Précédent** et **Suivant** parcourent la file. Ouvrez-la pour filtrer par type. **Tous** retrouve les autres fichiers. Utilisez **Plein écran** si disponible. |
 | Vidéo et musique | **K** alterne lecture et pause. **J** recule de dix secondes, **L** avance d’autant. Sur écran tactile, utilisez les boutons sous le média. Réglez la vitesse dans le menu **1 ×**. |
 | Vidéo | Choisissez le plein écran si disponible. Les pistes audio et les sous-titres dépendent du format et de l’appareil. |
 | Photos et documents | Utilisez **+** et **−** pour le zoom, **Ajuster** pour revenir à la vue initiale. Les flèches gauche et droite changent de fichier. Si le navigateur bloque le PDF isolé, utilisez **Télécharger**. |
+
+**Dans la version de développement**, cliquez sur **Sélectionner** et cochez des fichiers ou des dossiers. Ouvrez un autre dossier par son nom pour compléter votre sélection. **Tous les résultats** inclut toutes les pages de la vue. Choisissez **Lire la sélection** pour parcourir les fichiers compatibles, sous-dossiers compris, ou **Ajouter à une liste** pour les retrouver plus tard. Un fichier coché en même temps que son dossier apparaît une seule fois. Sans sélection, ouvrir un fichier utilise la vue courante.
+
+**Télécharger** exporte la sélection en clair. Sans sélecteur de dossier, seule une archive ZIP de 128 Mio et 10 000 entrées au maximum est disponible, sans reprise. Pour un gros lot, choisissez un appareil avec accès à un dossier de destination.
 
 **Pour continuer à écouter en travaillant**, choisissez **Réduire le lecteur**. Vous pouvez parcourir les dossiers et consulter les transferts. **Restaurer le lecteur** redonne accès à la file et aux commandes de diffusion. Les commandes système dépendent de l’appareil. Sur Android, autorisez les notifications si vous souhaitez contrôler l’activité depuis le volet. **Tout arrêter** interrompt la lecture et les transferts.
 
