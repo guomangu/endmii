@@ -1,10 +1,11 @@
 // The fragment authenticates the offer and answer to one another. Only the
 // two ephemeral P-256 private keys and the fragment permit key confirmation.
+import {defaultOrigin,linkOrigin} from './link-origin.js'
 import {pairTransport,LinkError} from './links.js'
 import {normalize} from './s3.js'
 import {randomId,seal,unseal,sha256} from './crypto.js'
 
-const {encode,decode,hex,raw,aes,json,check,fail,supported,request}=pairTransport
+const {encode,decode,hex,raw,aes,json,check,fail,supported,request,linkUrl,parseLink}=pairTransport
 const utf8=new TextEncoder(),curve={name:'ECDH',namedCurve:'P-256'}
 const prefix='GUUU-pair-v1/',duration=120000
 const timeout='Appairage expiré. Créez un nouveau lien.'
@@ -49,7 +50,7 @@ async function keys(own,peer,seed,id,offer,answer){
     }finally{material.fill(0)}
   }finally{shared.fill(0)}
 }
-function channel(id,key,expires,external){
+function channel(origin,id,key,expires,external){
   check(hex(id)&&hex(key)&&Number.isSafeInteger(expires)&&
     expires>Date.now()&&expires<=Date.now()+duration+5000,timeout)
   const controller=new AbortController(),signal=controller.signal
@@ -63,7 +64,7 @@ function channel(id,key,expires,external){
   async function cancel(){
     if(signal.aborted) return
     finish()
-    try{await request('/cancel',{id,key},AbortSignal.timeout(5000))}catch{}
+    try{await request(origin,'/cancel',{id,key},AbortSignal.timeout(5000))}catch{}
   }
   function active(){
     external?.throwIfAborted()
@@ -73,7 +74,7 @@ function channel(id,key,expires,external){
   active()
   async function post(op,box){
     active()
-    const result=await request(op,{id,key,box},signal)
+    const result=await request(origin,op,{id,key,box},signal)
     active()
     if(op!=='/poll') check(result.ok===true)
     return result
@@ -103,16 +104,17 @@ function channel(id,key,expires,external){
 export async function sendPairing(config,signal){
   try{
     signal?.throwIfAborted()
+    const origin=linkOrigin()
     const meta=identity(config)
     let own=await ephemeral(),session=null,reading=false,sending=false
     const seed=randomId(),expires=Date.now()+duration
     const offer=await encrypt(await aes(seed),{...meta,point:own.point,expires},'offer')
-    const {id,sender,receiver}=await request('',{offer},signal)
+    const {id,sender,receiver}=await request(origin,'',{offer},signal)
     check([id,sender,receiver].every(hex)&&new Set([id,sender,receiver]).size===3)
-    const link=channel(id,sender,expires,signal)
+    const link=channel(origin,id,sender,expires,signal)
     link.signal.addEventListener('abort',()=>{own=session=config=null},{once:true})
     return Object.freeze({
-      url:'https://guuu.fr/s/#pair='+[id,receiver,seed].join('.'),expires,cancel:link.cancel,
+      url:await linkUrl(origin,'pair',id,receiver,seed),origin,expires,cancel:link.cancel,
       async waitCode(){
         link.active()
         check(!reading,mismatch)
@@ -148,16 +150,14 @@ export async function sendPairing(config,signal){
 export async function receivePairing(fragment,signal){
   try{
     signal?.throwIfAborted()
-    check(typeof fragment==='string' && fragment.startsWith('#pair=') && fragment.length<=256)
-    const fields=fragment.slice(6).split('.')
-    check(fields.length===3 && fields.every(hex))
-    const [id,receiver,seed]=fields
-    const {offer}=await request('/poll',{id,key:receiver},signal)
+    const origin=defaultOrigin()
+    const [id,receiver,seed]=await parseLink(fragment,'pair',origin)
+    const {offer}=await request(origin,'/poll',{id,key:receiver},signal)
     const initial=await aes(seed)
     const value=await decrypt(initial,offer,'offer')
     const meta=identity(value)
     const {expires}=value
-    const link=channel(id,receiver,expires,signal)
+    const link=channel(origin,id,receiver,expires,signal)
     return await link.guard(async()=>{
       const own=await ephemeral()
       const answer=await encrypt(initial,{point:own.point},'answer/'+id+'/'+await sha256(offer))

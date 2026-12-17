@@ -1,7 +1,8 @@
 // Relay stores only encrypted manifests. Revocation cannot recall a fetched box.
-import {randomId,seal,unseal} from './crypto.js'
+import {defaultOrigin,linkOrigin,validateOrigin} from './link-origin.js'
+import {randomId,seal,unseal,sha256} from './crypto.js'
 import {normalize,blockSigner,blockRequest,bounded} from './s3.js'
-const API='https://guuu.fr/portable/links', PART=4*1024**2, MAX=4194304
+const PART=4*1024**2, MAX=4194304
 const invalid='Lien invalide ou indisponible.', large='Sélection trop volumineuse. Créez plusieurs liens.'
 const expired='Ce lien a expiré.', phraseError='Phrase de partage requise ou incorrecte.'
 const utf8=new TextEncoder()
@@ -34,11 +35,11 @@ function decode(s){
   check(encode(bytes)===s)
   return bytes
 }
-async function request(path,data,signal){
+async function request(origin,path,data,signal){
   try{
     signal?.throwIfAborted()
     const timeout=AbortSignal.timeout(60000)
-    const response=await fetch(API+path,{...secure,method:'POST',headers:{'Content-Type':'application/json'},
+    const response=await fetch(validateOrigin(origin)+'/portable/links'+path,{...secure,method:'POST',headers:{'Content-Type':'application/json'},
       signal:signal ? AbortSignal.any([signal,timeout]) : timeout,body:JSON.stringify(data)})
     check(!response.redirected)
     check(response.status!==429,'Trop de demandes. Réessayez plus tard.')
@@ -49,9 +50,9 @@ async function request(path,data,signal){
     return value
   }catch(error){fail(error,signal)}
 }
-export async function revokeLink(id,token){
+export async function revokeLink(id,token,origin='https://guuu.fr'){
   check(hex(id)&&hex(token))
-  check((await request('/revoke',{id,token})).ok===true)
+  check((await request(origin,'/revoke',{id,token})).ok===true)
 }
 async function aes(secret,phrase=''){
   const bytes=raw(secret)
@@ -66,6 +67,37 @@ async function aes(secret,phrase=''){
         k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
     }finally{password.fill(0)}
   }finally{bytes.fill(0)}
+}
+// The public fingerprint rejects domain changes before network access.
+// Authenticated wrapping also prevents a stripped tag from turning a new
+// capability into a legacy guuu.fr read key.
+async function linkUrl(origin,kind,id,capability,seed,flag){
+  const tag=(await sha256(origin)).slice(0,32)
+  const context=JSON.stringify(['GUUU-cap-v1',origin,kind,id,flag])
+  const encrypted=encode(await seal(await aes(seed),raw(capability),context))
+  const fields=[id,encrypted,seed]
+  if(kind==='link') fields.push(flag)
+  return origin+'/s/#'+kind+'='+[...fields,tag].join('.')
+}
+async function parseLink(fragment,kind,origin){
+  const prefix='#'+kind+'='
+  check(typeof fragment==='string' && fragment.length<=256 && fragment.startsWith(prefix))
+  const fields=fragment.slice(prefix.length).split('.')
+  const count=kind==='link'?4:3
+  const [id,encrypted,seed]=fields,flag=kind==='link'?fields[3]:undefined
+  check(hex(id)&&hex(seed)&&(kind!=='link'||['0','1'].includes(flag)))
+  const wrongDomain='Ouvrez ce lien sur son domaine d’origine.'
+  if(fields.length===count){
+    check(origin==='https://guuu.fr' && hex(encrypted),wrongDomain)
+    return fields
+  }
+  check(fields.length===count+1 && fields[count]===(await sha256(origin)).slice(0,32),wrongDomain)
+  const context=JSON.stringify(['GUUU-cap-v1',origin,kind,id,flag])
+  const decrypted=await unseal(await aes(seed),decode(encrypted),context)
+  check(decrypted.length===32)
+  const capability=Array.from(decrypted,b=>b.toString(16).padStart(2,'0')).join('')
+  decrypted.fill(0)
+  return [id,capability,seed,flag]
 }
 function plan(entries,ids,secret){
   check(Array.isArray(ids) && ids.length>0 && ids.length<=100000)
@@ -106,6 +138,7 @@ function plan(entries,ids,secret){
 export async function createLink(config,account,entries,ids,secret,{ttl,phrase='',signal,onProgress=()=>{}}){
   try{
     signal?.throwIfAborted()
+    const origin=linkOrigin()
     supported(config.url)
     check(Number.isInteger(ttl)&&ttl>=1&&ttl<=604800 && typeof phrase==='string')
     check(!phrase || ![config.accessKey,config.secretKey].includes(phrase.trim()),
@@ -129,10 +162,10 @@ export async function createLink(config,account,entries,ids,secret,{ttl,phrase='
     try{box=encode(await seal(key,plain,'GUUU-link-v1/'+flag))}finally{plain.fill(0)}
     check(box.length<=MAX,large)
     check(Date.now()<expires,expired)
-    const {id,token,readKey}=await request('',{box,ttl,once:false},signal)
+    const {id,token,readKey}=await request(origin,'',{box,ttl,once:false},signal)
     check(hex(id)&&hex(token)&&hex(readKey)&&new Set([id,token,readKey]).size===3)
     check(Date.now()<expires,expired)
-    return {url:'https://guuu.fr/s/#link='+[id,readKey,seed,flag].join('.'),id,token,expires}
+    return {url:await linkUrl(origin,'link',id,readKey,seed,flag),origin,id,token,expires}
   }catch(error){fail(error,signal)}
 }
 
@@ -216,12 +249,10 @@ function guest(common,files,entries,expires){
 export async function openLink(fragment,phrase='',signal,confirmOrigin){
   try{
     signal?.throwIfAborted()
-    check(typeof fragment==='string' && fragment.length<=256 && fragment.startsWith('#link='))
-    const fields=fragment.slice(6).split('.')
-    const [id,readKey,seed,flag]=fields
-    check(fields.length===4 && hex(id) && hex(readKey) && hex(seed) && ['0','1'].includes(flag))
+    const origin=defaultOrigin()
+    const [id,readKey,seed,flag]=await parseLink(fragment,'link',origin)
     check(flag==='0'||phrase,phraseError,'phrase')
-    const {box}=await request('/read',{id,readKey},signal)
+    const {box}=await request(origin,'/read',{id,readKey},signal)
     const key=await aes(seed,flag==='1'?phrase:'')
     const bytes=decode(box)
     const plain=await unseal(key,bytes,'GUUU-link-v1/'+flag).catch(()=>{
@@ -248,10 +279,10 @@ export async function openLink(fragment,phrase='',signal,confirmOrigin){
 }
 
 // Shared transport for short-lived capabilities. No arbitrary URL or headers.
-export const pairTransport=Object.freeze({encode,decode,hex,raw,aes,json,check,fail,supported,
-  request(op,data,signal){
+export const pairTransport=Object.freeze({encode,decode,hex,raw,aes,json,check,fail,supported,linkUrl,parseLink,
+  request(origin,op,data,signal){
     check(['','/poll','/answer','/accept','/deliver','/cancel'].includes(op))
-    return request('/pair'+op,data,signal)
+    return request(origin,'/pair'+op,data,signal)
   }})
 
 function accessMetadata({kind,url,region,username,role}){
@@ -273,6 +304,7 @@ export async function createAccessLink(blob,options){
   const {ttl,signal}=options
   try{
     signal?.throwIfAborted()
+    const origin=linkOrigin()
     const metadata=accessMetadata(options)
     check(blob instanceof Blob && blob.size<=16384 && Number.isInteger(ttl) && ttl>=1 && ttl<=604800)
     const bytes=new Uint8Array(await blob.arrayBuffer())
@@ -281,21 +313,19 @@ export async function createAccessLink(blob,options){
     const plain=utf8.encode(JSON.stringify({v:1,...metadata,expires,file:encode(bytes)}))
     let box
     try{box=encode(await seal(await aes(seed),plain,'GUUU-access-v1'))}finally{plain.fill(0)}
-    const {id,token,readKey}=await request('',{box,ttl,once:true},signal)
+    const {id,token,readKey}=await request(origin,'',{box,ttl,once:true},signal)
     check(hex(id)&&hex(token)&&hex(readKey)&&new Set([id,token,readKey]).size===3)
     check(Date.now()<expires,expired)
-    return {url:'https://guuu.fr/s/#access='+[id,readKey,seed].join('.'),id,token,expires}
+    return {url:await linkUrl(origin,'access',id,readKey,seed),origin,id,token,expires}
   }catch(error){fail(error,signal)}
 }
 export async function openAccessLink(fragment,{confirm,signal}={}){
   try{
     signal?.throwIfAborted()
     check(confirm===true,'Confirmez l’ouverture du lien à usage unique.')
-    check(typeof fragment==='string' && fragment.startsWith('#access=') && fragment.length<=256)
-    const fields=fragment.slice(8).split('.')
-    check(fields.length===3 && fields.every(hex))
-    const [id,readKey,seed]=fields
-    const {box}=await request('/read',{id,readKey,confirm:true},signal)
+    const origin=defaultOrigin()
+    const [id,readKey,seed]=await parseLink(fragment,'access',origin)
+    const {box}=await request(origin,'/read',{id,readKey,confirm:true},signal)
     check(typeof box==='string' && box.length<=65536)
     const plain=await unseal(await aes(seed),decode(box),'GUUU-access-v1')
     let value
