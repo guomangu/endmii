@@ -2,6 +2,12 @@
 
 Ouvrir guuu-windows.exe pour lancer le [client portable](../portable/README.md) dans Edge ou le navigateur local. La CLI guuu.exe est indépendante. Le [serveur de ressources partagé](src/README.md) conserve le délai de cinq minutes du lanceur Windows. Sous Linux, la fenêtre intégrée gère son propre serveur.
 
+## Association facultative
+
+Depuis un dossier local de confiance et après vérification de l’archive, ouvrir PowerShell dans ce dossier. Exécuter `./protocol.ps1 Install` pour enregistrer le protocole GUUU dans le compte courant. Exécuter `./protocol.ps1 Remove` avant tout déplacement ou retrait. Le script refuse une association existante à l’installation ou modifiée au retrait. Si la politique du système interdit les scripts, garder l’ouverture manuelle.
+
+Le site peut ensuite demander l’ouverture de `guuu://open`. Coller le lien de partage dans l’application après avoir vérifié sa destination. Seule la constante de lancement doit circuler dans le protocole. Le presse-papiers peut conserver ou synchroniser le lien, à effacer après usage.
+
 ## Compilation et validation
 
 Depuis la racine du projet, prévoir Rust avec la cible x86_64-pc-windows-gnu et MinGW-w64. La construction du lanceur exige windres pour l’icône, configurable par la variable WINDRES. La CLI utilise aussi les dépendances natives de son arbre Cargo.
@@ -24,4 +30,4 @@ Avec un CARGO_TARGET_DIR commun aux deux compilations, choisir une destination n
 python3 windows/package.py "$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/debug" "$HOME/guuu-windows-x86_64.zip"
 ```
 
-Le script requiert Python 3 et Git. Il vérifie le format PE32+ x86-64 et assemble exclusivement les deux exécutables, la notice utilisateur et leurs empreintes SHA-256. Il relit le ZIP et imprime son empreinte. Les dates, l’ordre et les attributs sont fixes. Les mêmes entrées et versions Python et zlib produisent les mêmes octets. L’archive de test reste non signée.
+Le script requiert Python 3 et Git. Il vérifie le format PE32+ x86-64 et assemble exclusivement les deux exécutables, le script facultatif, la notice utilisateur et leurs empreintes SHA-256. Il relit le ZIP et imprime son empreinte. Les dates, l’ordre et les attributs sont fixes. Les mêmes entrées et versions Python et zlib produisent les mêmes octets. L’archive de test reste non signée.

@@ -134,3 +134,5 @@ web.rs sert uniquement la boucle locale. Le bureau ne publie aucune route de rel
 Après construction de l’interface et du moteur, exécuter `cargo test --locked background` avec Node installé. Vérifier les liens refusés, le contrôle d’annulation prioritaire, le verrou détenu par le processus Node factice et l’état interrompu après sa sortie. Sur un profil isolé, vérifier aussi l’annulation du sélecteur et la réouverture de la fenêtre.
 
 Pendant la diffusion, `cast.rs` reçoit les commandes système de `mpris.rs` sur une file bornée propre au flux. Le retrait du pont libère les commandes et la demande temporaire à systemd-inhibit. Les commandes de l’ancienne diffusion sont ignorées. Seul Tauri interroge `cast_status`. Le dispatch HTTP reste limité aux durées de 30 et 180 minutes. Vérifier `cargo test --locked cast` et les tests de `dispatch` sans récepteur réel.
+
+Le seul argument `guuu://open` lance `portable_window::standalone` avant Tauri. La boucle GTK se termine avec la fenêtre et n’accède à aucun profil historique. Vérifier le refus des variantes avec chemin, fragment ou argument supplémentaire ainsi que la conservation des commandes backup et restore.
