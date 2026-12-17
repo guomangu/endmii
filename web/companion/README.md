@@ -21,3 +21,9 @@ Vérifier sur une session jetable les bascules de thème, le tri, la soumission 
 Pour les pistes audio par fenêtres, la vidéo originale reste muette. Utiliser **Couper le son de la piste** et **Volume de la piste audio** sous la vidéo. Un saut peut imposer d’attendre la fin de l’extraction précédente.
 
 Dans **Mon Drive**, les catégories sont placées à gauche dès 900 px et passent au-dessus de la liste sur les écrans étroits. Vérifier la visibilité de **Lecture seule** et du temps restant à chaque largeur.
+
+## Lecteur
+
+La file parcourt la famille du fichier ouvert dans les résultats filtrés et triés. Les flèches autour de la liste changent de fichier. Les boutons sous un PDF changent de page. Les images, pages PDF et textes acceptent les touches `+`, `-` et `0` pour zoomer ou ajuster.
+
+Sur un média, tester `J` et `L` pour reculer ou avancer de dix secondes, `K` pour lire ou suspendre, puis la vitesse et le plein écran vidéo si disponible. Ces raccourcis laissent la priorité aux sélecteurs. La position des médias reste en mémoire pour la session et disparaît à la fin de la piste ou de la session. À 320 px et sur bureau, vérifier la file, la reprise après fermeture, puis l’effacement après verrouillage.

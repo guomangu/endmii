@@ -109,9 +109,12 @@ document.querySelector('.rules').onsubmit=event=>{
   key.value=value.value=''
   render()
 }
+let displayed=[]
+const positions=new Map()
 function render() {
   const query = fold($('search').value.trim())
   const files = entries.filter(f => (category==='Tous'||f.label===category) && fold(f.name).includes(query) && matches(f))
+  displayed=files
   files.sort((a,b)=>direction*collator.compare(a.name,b.name))
   $('status').textContent = files.length+' fichier'+(files.length===1?'':'s')+' · '+size(files.reduce((sum,f)=>sum+f.size,0))
   const rows = document.createDocumentFragment()
@@ -142,6 +145,8 @@ $('search').oninput=render
 $('sort').onclick=()=>{direction*=-1;$('sort').setAttribute('aria-label',direction===1?'Trier par nom décroissant':'Trier par nom croissant');$('sort').textContent=direction===1?'A → Z':'Z → A';render()}
 let cleanupTracks
 function clearPreview(){
+  $('controls').hidden=$('zoom').hidden=true
+  $('controls').querySelectorAll('button,select').forEach(el=>{el.onclick=el.onchange=null})
   cleanupTracks?.()
   cleanupTracks=undefined
   $('tracks').replaceChildren()
@@ -156,6 +161,8 @@ function clearPreview(){
 }
 function closeViewer(){
   clearPreview()
+  $('queue').replaceChildren()
+  $('queue').onchange=$('file-prev').onclick=$('file-next').onclick=null
   current=null
   $('fields').replaceChildren()
   $('title').textContent=''
@@ -168,7 +175,8 @@ function end(){
   $('theme-status').textContent=''
   libraryRequest?.abort()
   closeViewer()
-  entries=[]
+  entries=displayed=[]
+  positions.clear()
   resetRules()
   $('search').value=''
   $('files').replaceChildren()
@@ -218,10 +226,23 @@ async function refresh(){
 }
 $('refresh').onclick=refresh
 function openFile(file){
+  const group=displayed.filter(item=>item.kind===file.kind)
+  const index=group.indexOf(file)
+  const queue=$('queue')
+  queue.replaceChildren(...group.map((item,i)=>new Option((i+1)+' · '+item.name,i)))
+  queue.selectedIndex=index
+  queue.onchange=()=>openFile(group[queue.selectedIndex])
+  $('file-prev').disabled=index<=0
+  $('file-next').disabled=index>=group.length-1
+  $('file-prev').onclick=()=>openFile(group[index-1])
+  $('file-next').onclick=()=>openFile(group[index+1])
+  $('metadata').open=false
+  dialog.dataset.kind=file.kind
   current=file
   showFields(file)
   $('title').textContent=file.name
-  dialog.showModal()
+  if(!dialog.open)dialog.showModal()
+  dialog.scrollTop=0
   show(file.ext==='pdf'?1:0)
 }
 $('previous').onclick=()=>show(page-1)
@@ -230,6 +251,7 @@ async function show(number){
   clearPreview()
   const controller=active=new AbortController()
   const f=current, out=$('content')
+  out.scrollTop=out.scrollLeft=0
   const failure=()=>{
     if(active!==controller)return
     clearPreview()
@@ -255,6 +277,7 @@ async function show(number){
       media.src='/media/'+ticket
       out.replaceChildren(media)
       cleanupTracks=trackControls(media,f,controller)
+      setupMedia(media,f,controller.signal)
       return
     }
     const data=await (await request('/preview/'+f.id+'/'+number,controller.signal)).arrayBuffer()
@@ -280,8 +303,63 @@ async function show(number){
     }else{
       out.replaceChildren(element('pre',new TextDecoder('utf-8',{fatal:true}).decode(data)))
     }
+    zoom(100)
+    $('zoom').hidden=false
   }catch{failure()}
 }
+let scale=100
+function zoom(value){
+  scale=Math.max(50,Math.min(300,value))
+  const item=$('content').firstElementChild
+  if(item.tagName==="IMG"){
+    item.style.maxWidth=scale+"%"
+    item.style.maxHeight=scale*0.6+"dvh"
+    item.style.width=scale===100?"auto":scale+"%"
+  }
+  else item.style.fontSize=scale+'%'
+  $('fit').textContent=scale===100?'Ajuster':scale+' % · Ajuster'
+  $('zoom-out').disabled=scale===50
+  $('zoom-in').disabled=scale===300
+}
+$('zoom-in').onclick=()=>zoom(scale+25)
+$('zoom-out').onclick=()=>zoom(scale-25)
+$('fit').onclick=()=>zoom(100)
+function setupMedia(media,file,signal){
+  $('controls').hidden=false
+  const listen=(name,action)=>media.addEventListener(name,action,{signal})
+  const seek=delta=>{
+    if(Number.isFinite(media.duration))media.currentTime=Math.max(0,Math.min(media.duration,media.currentTime+delta))
+  }
+  $('back10').onclick=()=>seek(-10)
+  $('forward10').onclick=()=>seek(10)
+  $('play').textContent='Lire'
+  $('play').onclick=()=>{
+    if(!media.paused)return media.pause()
+    media.play().catch(()=>{if(!signal.aborted)$('play').textContent='Réessayer'})
+  }
+  listen('play',()=>{$('play').textContent='Pause'})
+  listen('pause',()=>{$('play').textContent='Lire'})
+  listen('loadedmetadata',()=>{
+    const saved=positions.get(file.id)
+    if(saved && saved<media.duration-1)media.currentTime=saved
+  })
+  listen('timeupdate',()=>{if(media.currentTime>0&&!media.ended)positions.set(file.id,media.currentTime)})
+  listen('ended',()=>positions.delete(file.id))
+  $('speed').value='1'
+  $('speed').onchange=()=>{media.defaultPlaybackRate=media.playbackRate=Number($('speed').value)}
+  listen('ratechange',()=>{$('speed').value=String(media.playbackRate)})
+  $('fullscreen').hidden=file.kind!=='video'||!document.fullscreenEnabled||!media.requestFullscreen
+  $('fullscreen').onclick=()=>media.requestFullscreen().catch(()=>{$('fullscreen').hidden=true})
+}
+dialog.addEventListener('keydown',event=>{
+  if(event.ctrlKey||event.altKey||event.metaKey||event.target.matches('input,select,textarea'))return
+  const key=event.key.toLowerCase()
+  const action=$('controls').hidden?{'+':'zoom-in','-':'zoom-out','0':'fit'}[key]:{j:'back10',k:'play',l:'forward10'}[key]
+  if(action&&!$(action).closest('[hidden]')){
+    event.preventDefault()
+    if(!event.repeat||key!=='k')$(action).click()
+  }
+})
 function appearance(theme){
   document.documentElement.dataset.theme=theme
   for(const name of ['light','dark']) $('theme-'+name).setAttribute('aria-pressed',String(theme===name))
