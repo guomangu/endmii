@@ -8,8 +8,51 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread::{self, JoinHandle},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
+
+// Instant résiste aux corrections de l’heure. L’échéance civile inclut
+// la veille sous Linux. Une seule limite dépassée retire l’accès.
+#[derive(Clone, Copy)]
+pub(crate) struct Deadline {
+    monotonic: Instant,
+    wall: SystemTime,
+}
+impl Deadline {
+    pub(crate) fn new(limit: Duration) -> Self {
+        Self {
+            monotonic: Instant::now() + limit,
+            wall: SystemTime::now() + limit,
+        }
+    }
+    pub(crate) fn expired(self) -> bool {
+        Instant::now() >= self.monotonic || SystemTime::now() >= self.wall
+    }
+    pub(crate) fn wait(self) -> Duration {
+        self.monotonic
+            .saturating_duration_since(Instant::now())
+            .min(Duration::from_secs(1))
+    }
+}
+#[test]
+fn cast_expires_on_either_clock() {
+    let future = Deadline::new(Duration::from_secs(120));
+    assert!(!future.expired());
+    assert!(
+        Deadline {
+            wall: SystemTime::now(),
+            ..future
+        }
+        .expired()
+    );
+    assert!(
+        Deadline {
+            monotonic: Instant::now(),
+            ..future
+        }
+        .expired()
+    );
+}
 
 pub(crate) trait MediaReader: Read + Seek + Send {}
 impl<T: Read + Seek + Send> MediaReader for T {}
@@ -41,7 +84,7 @@ struct Stream {
     stopped: AtomicBool,
     receiver: Option<Ipv4Addr>,
     google_cast: bool,
-    expires: Option<Instant>,
+    expires: Option<Deadline>,
 }
 
 pub struct Bridge {
@@ -200,8 +243,23 @@ impl Bridge {
             Ipv4Addr::LOCALHOST,
             None,
             false,
-            Duration::ZERO,
+            Deadline::new(Duration::ZERO),
         )
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fake_cast(deadline: Deadline) -> Self {
+        Self::bind(
+            Source::Rendered(zeroize::Zeroizing::new(vec![0])),
+            "image/png",
+            1,
+            Ipv4Addr::LOCALHOST,
+            Some(Ipv4Addr::LOCALHOST),
+            false,
+            deadline,
+        )
+        .unwrap()
+        .0
     }
 
     pub fn cast(
@@ -210,7 +268,7 @@ impl Bridge {
         page: u32,
         receiver: Ipv4Addr,
         google_cast: bool,
-        limit: Duration,
+        deadline: Deadline,
     ) -> Reply<(Self, String, String)> {
         let local = route(receiver).map_err(|_| "Récepteur hors réseau privé")?;
         let guard = session.lock().map_err(|_| FAILURE)?;
@@ -273,7 +331,7 @@ impl Bridge {
             local,
             Some(receiver),
             google_cast,
-            limit,
+            deadline,
         )
         .map_err(|_| FAILURE)?;
         Ok((bridge, url, mime.into()))
@@ -286,7 +344,7 @@ impl Bridge {
         local: Ipv4Addr,
         receiver: Option<Ipv4Addr>,
         google_cast: bool,
-        limit: Duration,
+        deadline: Deadline,
     ) -> io::Result<(Self, String)> {
         let listener = Arc::new(TcpListener::bind((local, 0))?);
         listener.set_nonblocking(true)?;
@@ -304,7 +362,7 @@ impl Bridge {
             stopped: AtomicBool::new(false),
             receiver,
             google_cast,
-            expires: receiver.map(|_| Instant::now() + limit),
+            expires: receiver.map(|_| deadline),
         });
         let mut bridge = Self {
             video,
@@ -338,9 +396,7 @@ const HEADERS: &str = "Connection: close\r\nCache-Control: no-store\r\nX-Content
 
 impl Stream {
     fn active(&self) -> io::Result<()> {
-        if self.stopped.load(Ordering::Acquire)
-            || self.expires.is_some_and(|end| Instant::now() >= end)
-        {
+        if self.stopped.load(Ordering::Acquire) || self.expires.is_some_and(Deadline::expired) {
             Err(io::ErrorKind::Interrupted.into())
         } else {
             Ok(())
@@ -560,7 +616,7 @@ fn cast_loopback_range_and_origin() -> io::Result<()> {
         Ipv4Addr::LOCALHOST,
         Some(Ipv4Addr::LOCALHOST),
         false,
-        Duration::from_secs(60),
+        Deadline::new(Duration::from_secs(60)),
     )?;
     let host = &bridge.video.host;
     let call = |method: &str, extra: &str| -> io::Result<String> {

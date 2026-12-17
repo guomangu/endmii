@@ -13,6 +13,7 @@ mod web_session;
 use web_session::{web_close, web_command, web_expired, web_media, web_open};
 mod export;
 mod metadata;
+mod mpris;
 mod pdf;
 mod picker;
 mod probe;
@@ -613,6 +614,7 @@ fn main() {
             cast::cast_discover,
             cast::cast_start,
             cast::cast_control,
+            cast::cast_status,
             web_session::web_active,
             web_session::start_web,
             web_session::stop_web,
@@ -645,7 +647,8 @@ fn main() {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 window.state::<web_session::Full>().revoke();
                 settings::clear();
-                cast::clear(&window.state::<cast::Casting>());
+                let casting = window.state::<cast::Casting>().inner().clone();
+                std::thread::spawn(move || cast::clear(&casting));
                 if let Ok(mut current) = window.state::<Playback>().lock() {
                     *current = None;
                 }

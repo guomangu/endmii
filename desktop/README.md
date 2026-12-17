@@ -106,7 +106,11 @@ export GUUU_CAST_PYTHON="$HOME/.local/share/guuu-cast/bin/python"
 
 Ouvrir **Diffuser**, puis **Rechercher sur le réseau local**. Les résultats restent valides trois minutes. Choisir un récepteur identifié sans ambiguïté et un contenu du coffre. Une copie S3 est lue à distance. Les images et médias sont servis dans leur format original. Pour PDF, texte et extraction Office, seule la page demandée est rendue en PNG. Le contenu déchiffré circule en HTTP sur le réseau privé. Le filtrage IP et le jeton ne protègent pas contre l’écoute du trafic. Ne pas utiliser sur un réseau partagé non fiable.
 
-Fermer le dialogue laisse la diffusion active. Rouvrir **Diffusion active** pour régler le volume, avancer, suspendre ou arrêter. Le pont se coupe au bout de 30 minutes par défaut ou de 3 heures sur choix explicite, au verrouillage ou à la déconnexion S3. Un récepteur peut conserver ce qu’il a déjà reçu. Les commandes et codecs disponibles varient selon le modèle. Cibles prévues : Google Cast, DLNA MediaRenderer et anciens récepteurs AirPlay HTTP sans appairage. Le volume AirPlay est indisponible. Les appareils qui exigent un appairage, un transcodage ou des autorisations supplémentaires peuvent refuser la lecture.
+Fermer le dialogue laisse la diffusion active. Rouvrir **Diffusion active** pour régler le volume, avancer, suspendre ou arrêter. Le pont se coupe au bout de 30 minutes par défaut, de 3 heures sur choix explicite ou de 12 heures sur choix explicite dans l’application Fedora. Verrouiller le coffre ou déconnecter S3 coupe également le pont. La durée continue de s’écouler en pause.
+
+Réduire la fenêtre permet de continuer à diffuser. Si le bureau prend en charge MPRIS, les commandes système proposent la lecture, la pause et l’arrêt sans afficher le nom du fichier. Sans bus de session, utiliser les commandes GUUU. Pendant la lecture, GUUU demande à systemd-inhibit de retarder la veille automatique si le système l’autorise. Cette demande prend fin à la pause ou au retrait du flux. Une veille forcée ou une perte du réseau peut interrompre la diffusion.
+
+Un récepteur peut conserver ce qu’il a déjà reçu. Les commandes et codecs disponibles varient selon le modèle. Cibles prévues : Google Cast, DLNA MediaRenderer et anciens récepteurs AirPlay HTTP sans appairage. Le volume AirPlay est indisponible. Les appareils qui exigent un appairage, un transcodage ou des autorisations supplémentaires peuvent refuser la lecture.
 
 ## Métadonnées et recherches
 
