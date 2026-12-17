@@ -48,6 +48,10 @@ cargo build --locked --manifest-path desktop/Cargo.toml
 
 Le [client Vue](ui/README.md) fournit les ressources du [binaire Tauri autonome](desktop/README.md). Pour contrôler l’aperçu sans ouvrir le coffre, suivre [les tests Playwright](tests/browser/README.md).
 
+Pour le Drive S3, utiliser le [scénario natif isolé](tests/native/README.md) et le [test WebKitGTK](desktop/src/README.md). Ouvrir la fenêtre deux fois, vérifier qu’elle reste unique puis la fermer et contrôler que le port local n’écoute plus. Refaire le parcours après réouverture. Pour les téléchargements, choisir un nom libre sur un volume acceptant les liens physiques, vérifier les octets puis contrôler le refus d’une cible existante. Le contexte privé est recréé à chaque ouverture. Utiliser **Transferts en arrière-plan** à l’accueil pour les gros lots qui doivent survivre à la fermeture de cette fenêtre.
+
+Références WebKitGTK 4.1 consultées le 17 décembre 2026 — [contexte WebKit](https://webkitgtk.org/reference/webkit2gtk/stable/class.WebContext.html) et [choix de la destination](https://webkitgtk.org/reference/webkit2gtk/stable/signal.Download.decide-destination.html).
+
 ## Vérifier 100 plages
 
 ```sh
