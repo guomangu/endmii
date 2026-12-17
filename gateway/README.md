@@ -23,3 +23,11 @@ La passerelle limite les liens à 10 000 lignes et 256 Mio de boîtes encodées,
 ## Validation
 
 Lancer `python3 -B -m unittest discover -s gateway -v` depuis la racine du projet. Les tests emploient des dossiers temporaires, des enveloppes factices et la boucle locale. Contrôler notamment la concurrence sur un lien à usage unique, la révocation, l’expiration, les permissions et le refus des anciennes routes de compte.
+
+## Appairage éphémère
+
+`POST /portable/links/pair` reçoit `{offer}` et retourne trois valeurs aléatoires de 256 bits, `id`, `sender` et `receiver`. La base conserve leurs empreintes et les enveloppes opaques pendant 120 secondes au maximum d’accès, sans renouvellement. Les enregistrements expirés sont ensuite purgés au nettoyage périodique. Les enveloppes utilisent le base64url canonique sans remplissage et sont limitées chacune à 16 384 caractères. Le client vérifie les preuves cryptographiques et le consentement des deux personnes avant tout transfert.
+
+Les sous-routes reçoivent `{id,key}`, où key désigne le secret du rôle. Pour `answer`, `accept` et `deliver`, fournir aussi `box`. Le destinataire lit offer par `poll`, puis envoie answer et accept dans cet ordre. L’émetteur lit ces valeurs par `poll`, puis transmet deliver. La première lecture finale par le destinataire consomme le message avant la réponse. Les deux rôles peuvent utiliser `cancel`. Un rejeu ou une transition invalide renvoie 409, une référence inconnue ou expirée renvoie 404.
+
+La table SQLite accepte 128 appairages simultanés. Les créations utilisent le quota commun des liens. Les requêtes poll disposent d’un quota distinct de 2 400 par minute glissante et de 150 par secret authentifié. Interroger à intervalles d’une seconde. Les tests de concurrence utilisent exclusivement une base temporaire.
