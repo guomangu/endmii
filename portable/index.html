@@ -407,8 +407,30 @@
     <label>Lien privé<input id="link-url" readonly autocomplete="off" spellcheck="false"></label>
     <canvas id="link-qr" aria-label="Code QR du lien de partage" hidden></canvas>
     <strong id="link-expiry"></strong>
-    <div class="actions"><button id="link-copy" class="primary">Copier le lien</button><button id="link-renew">Renouveler</button><button id="link-revoke">Révoquer</button></div>
+    <small id="link-update-help"></small>
+    <div class="actions"><button id="link-copy" class="primary">Copier le lien</button><button id="link-update">Actualiser</button><button id="link-renew">Renouveler</button><button id="link-revoke">Révoquer</button></div>
   </div>
+  <section id="link-update-panel" hidden>
+    <strong id="link-update-info"></strong>
+    <small>Le lien et sa date d’expiration restent inchangés. Chaque actualisation exige votre accord.</small>
+    <form id="link-update-form" autocomplete="off" hidden>
+      <label>Phrase actuelle du lien<input id="link-update-phrase" type="password" minlength="12" maxlength="256" required autocomplete="off"></label>
+      <button id="link-update-verify" class="primary">Vérifier et afficher les fichiers</button>
+    </form>
+    <div id="link-update-status" role="status"></div>
+    <div id="link-update-preview" hidden>
+      <strong id="link-update-count"></strong>
+      <ol id="link-update-files" tabindex="0" aria-labelledby="link-update-count"></ol>
+      <div id="link-update-pages" class="actions" hidden>
+        <button id="link-update-prev">Précédents</button>
+        <button id="link-update-next">Suivants</button>
+      </div>
+      <small>Les destinataires devront rouvrir le lien. Les accès déjà reçus restent valables jusqu’à leur expiration, même pour les fichiers retirés. Les copies téléchargées restent accessibles.</small>
+      <label><input id="link-update-consent" type="checkbox">Je confirme le partage de ces fichiers, y compris les ajouts dans les sous-dossiers, avec tous les détenteurs du lien.</label>
+      <button id="link-update-confirm" class="primary" disabled>Actualiser le même lien</button>
+    </div>
+    <button id="link-update-cancel">Annuler</button>
+  </section>
   <small id="link-storage" role="status"></small>
   <div id="link-status" role="status"></div>
   <p>Les personnes disposant du lien et de sa phrase éventuelle peuvent lire et télécharger les fichiers, sous-dossiers inclus.</p>

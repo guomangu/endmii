@@ -367,3 +367,10 @@ aside,.tools{gap:.6rem}
 #link-storage:not(:empty){display:block;color:var(--alert);margin-top:10px}
 #guest .desktop-open{margin-bottom:12px}
 #link-result .actions button{flex:1 1 112px}
+
+#link-update-panel,#link-update-form,#link-update-preview{display:grid;gap:12px}
+#link-update-files{margin:0;padding:8px 12px 8px 3rem;background:var(--search);border-radius:14px;max-height:clamp(110px,25vh,260px);overflow:auto}
+#link-update-files li{padding:5px 0;overflow-wrap:anywhere}
+#link-update-pages button{flex:1}
+#link-update-status:empty{display:none}
+#link-dialog:has(#link-update-panel:not([hidden]))>p{display:none}
