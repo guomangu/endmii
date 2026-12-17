@@ -10,6 +10,12 @@ Repères consultés le 17 décembre 2026 pour la navigation, les commandes et l�
 
 Contrôler le formulaire et le lecteur au clavier et sur écran étroit avec les [tests portables](portable/tests/README.md). Sur Chromium à 360 × 768, le premier champ URL passe de 1 531 à 428 px du haut du document entre la RC7 et la refonte. Comparer à zoom initial avec `document.querySelector('#url').getBoundingClientRect().top` avant tout défilement. La mesure porte sur le client Web, hors barre système Android.
 
+### Essai de classement sur compte jetable
+
+Avec un stockage en mémoire et deux moteurs isolés, créer deux dossiers et déplacer un fichier du premier vers le second. Copier le second dossier dans le premier. Ouvrir le journal avec la RC8 (`df769bc`) et ajouter un autre fichier. Rouvrir avec le moteur actuel. Les deux clients doivent lire le compte et voir le nouvel ajout. La RC8 voit le fichier déplacé à son emplacement initial. Ce contrôle a réussi avec les deux versions du moteur et le même jeu de blocs chiffrés.
+
+Dans la WebView d’Android 15 émulé, sélectionner un dossier avec trois fichiers et une vidéo séparée. Vérifier la navigation audio → image → texte → vidéo → texte, puis le filtre Vidéos et le plein écran. Copier la sélection dans un nouveau dossier et déplacer les trois fichiers copiés à la racine. Vérifier que le sous-dossier copié est vide et que la source est intacte. Parcours contrôlé avec des réponses S3 simulées et une APK instrumentée réservée au test. Les [tests automatisés](portable/tests/README.md) couvrent aussi le navigateur et les cas d’erreur.
+
 ## Vérifier la lecture par plages
 
 Exécuter le [scénario Chromium](portable/tests/README.md) et contrôler sur Android le démarrage, le saut et la révocation de l’URL. Un MP4 de test H.264/AAC à index final et offsets 64 bits, de 5 369 572 819 octets logiques, a atteint 20,5 s après un saut à 18 s sous Android 15 émulé, WebView 124. Une requête après fermeture a renvoyé 404. La zone vide entre deux séquences permet de tester les adresses au-delà de 4 Gio. Cet essai ne mesure pas deux heures de lecture sur un réseau mobile.
