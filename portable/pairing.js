@@ -106,6 +106,7 @@ export async function sendPairing(config,signal){
   try{
     signal?.throwIfAborted()
     const origin=linkOrigin()
+    config={...config}
     const meta=identity(config)
     let own=await ephemeral(),session=null,reading=false,sending=false
     const seed=randomId(),expires=Date.now()+duration
@@ -168,7 +169,7 @@ export async function receivePairing(fragment,signal,incoming){
       link.signal.addEventListener('abort',()=>{session=null},{once:true})
       await link.post('/answer',answer)
       return Object.freeze({
-        ...meta,code:session.code,expires,cancel:link.cancel,
+        ...meta,origin,code:session.code,expires,cancel:link.cancel,
         async accept(confirm){
           link.active()
           check(confirm===true && !accepted,mismatch)

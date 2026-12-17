@@ -60,7 +60,7 @@ test('Kit et invitation scellés : confirmation préalable, retrait unique et r�
   assert.equal(unexpected,0)
 })
 
-function relay(t){
+function relay(t,api='https://guuu.fr/portable/links'){
   const events=[],state={},auth={id:randomId(),sender:randomId(),receiver:randomId()}
   t.mock.method(globalThis,'fetch',async(url,{body})=>{
     events.push(body)
@@ -82,7 +82,7 @@ function relay(t){
     }
     return new Response('',{status:403})
   })
-  return {state,events}
+  return {state,events,auth}
 }
 
 test('ECDH : mauvais fragment, second destinataire, double consentement et rejeu',async t=>{
@@ -123,5 +123,70 @@ test('Appairage expiré après deux minutes',async t=>{
   await assert.rejects(receivePairing(hash(sender)),/expiré/)
   await assert.rejects(sender.waitCode(),/expiré/)
   assert.ok(!state.answer && !state.box)
+  await sender.cancel()
+})
+
+test('Association sur origine choisie, domaine figé et aucun repli sur le domaine suivant',async t=>{
+  const {setLinkOrigin,resetLinkOrigin,parseLink}=await import('../link-origin.js')
+  const site='https://liens.example.org'
+  const {events}=relay(t,site+'/portable/links')
+  t.after(resetLinkOrigin)
+  setLinkOrigin(site)
+  const input={...config,reference:'guuu/v2/'+randomId()+'/'}
+  const pending=sendPairing(input)
+  input.secretKey=randomId()
+  setLinkOrigin('https://autre.example.org')
+  const sender=await pending
+  assert.equal(sender.origin,site)
+  const {fragment,origin}=parseLink(sender.url)
+  assert.equal(origin,site)
+  await assert.rejects(receivePairing(fragment,undefined,{origin}),LinkError)
+  await assert.rejects(receivePairing(fragment,undefined,{origin:'https://autre.example.org',confirmed:true}),{code:'domain'})
+  assert.equal(events.length,1)
+  const receiver=await receivePairing(fragment,undefined,{origin,confirmed:true})
+  assert.equal(receiver.origin,site)
+  resetLinkOrigin()
+  assert.equal(await sender.waitCode(),receiver.code)
+  const [delivered]=await Promise.all([receiver.accept(true),sender.deliver(true)])
+  assert.deepEqual(delivered,{...config,reference:input.reference})
+})
+
+test('Un échec de passerelle ou de CORS ne transmet rien à un autre domaine',async t=>{
+  const {setLinkOrigin,resetLinkOrigin}=await import('../link-origin.js')
+  const origin='https://liens.example.org'
+  setLinkOrigin(origin)
+  t.after(resetLinkOrigin)
+  const seen=[]
+  const failures=[()=>{throw new TypeError(config.secretKey)},()=>new Response('',{status:403}),
+    ()=>new Response('',{status:501}),()=>new Response('<html>')]
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    seen.push([url,options.redirect,options.credentials])
+    return failures.shift()()
+  })
+  for(let i=0;i<4;i++){
+    await assert.rejects(sendPairing(config),error=>error.code==='relay' && error.message.includes(origin) &&
+      !error.message.includes(config.secretKey))
+  }
+  assert.deepEqual(seen,Array(4).fill([origin+'/portable/links/pair','error','omit']))
+})
+
+test('Ancienne association sans empreinte uniquement sur guuu.fr',async t=>{
+  const {auth,events}=relay(t)
+  const sender=await sendPairing(config)
+  const seed=hash(sender).split('.')[2]
+  const fragment='#pair='+[auth.id,auth.receiver,seed].join('.')
+  await assert.rejects(receivePairing(fragment,undefined,{origin:'https://liens.example.org',confirmed:true}),{code:'domain'})
+  assert.equal(events.length,1)
+  const receiver=await receivePairing(fragment)
+  assert.equal(receiver.code,await sender.waitCode())
+  await receiver.cancel()
+  await sender.cancel()
+})
+
+test('Une association 404 à la consultation ne signifie pas une panne du service',async t=>{
+  const auth={id:randomId(),sender:randomId(),receiver:randomId()}
+  t.mock.method(globalThis,'fetch',async(url)=>url===api+'/pair'?Response.json(auth):new Response('',{status:404}))
+  const sender=await sendPairing(config)
+  await assert.rejects(receivePairing(hash(sender)),{code:'pair_missing'})
   await sender.cancel()
 })
