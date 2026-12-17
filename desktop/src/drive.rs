@@ -108,12 +108,37 @@ impl EntryView {
 pub trait ReadSeek: Read + Seek + Send {}
 impl<T: Read + Seek + Send> ReadSeek for T {}
 
+// A concurrent fork may keep a duplicate open until exec. Explicitly
+// release the flock on the shared open file description, even on early errors.
+struct DirectoryLock(File);
+
+impl DirectoryLock {
+    fn acquire(root: &Path) -> Result<Self> {
+        let file = File::open(root)?;
+        file.try_lock().context("Dossier déjà ouvert")?;
+        Ok(Self(file))
+    }
+}
+
+impl std::ops::Deref for DirectoryLock {
+    type Target = File;
+    fn deref(&self) -> &File {
+        &self.0
+    }
+}
+
+impl Drop for DirectoryLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 pub struct Drive {
     receipts: BTreeMap<String, Receipt>,
     checkpoints: BTreeMap<String, Checkpoint>,
     spaces: BTreeMap<String, Space>,
     root: PathBuf,
-    _lock: File,
+    _lock: DirectoryLock,
     device: Device,
     entries: Vec<Entry>,
 }
@@ -166,10 +191,9 @@ fn read_marker(path: &Path) -> Result<Option<String>> {
 }
 
 impl Drive {
-    fn existing_lock(root: &Path) -> Result<File> {
+    fn existing_lock(root: &Path) -> Result<DirectoryLock> {
         ensure!(fs::symlink_metadata(root)?.is_dir(), "Répertoire invalide");
-        let lock = File::open(root)?;
-        lock.try_lock().context("Dossier déjà ouvert")?;
+        let lock = DirectoryLock::acquire(root)?;
         ensure!(
             fs::symlink_metadata(root.join("index.age"))?.is_file(),
             "Index invalide"
@@ -260,8 +284,7 @@ impl Drive {
         store: impl FnOnce(&str, &Device) -> Result<()>,
     ) -> Result<Self> {
         fs::create_dir_all(root)?;
-        let lock = File::open(root)?;
-        lock.try_lock().context("Dossier déjà ouvert")?;
+        let lock = DirectoryLock::acquire(root)?;
         let profile = root.join("profile");
         let pending = root.join("profile.pending");
         if let Some(id) = read_marker(&profile)? {
@@ -310,7 +333,7 @@ impl Drive {
         Ok(drive)
     }
 
-    fn read_index(root: &Path, lock: File, device: Device) -> Result<Self> {
+    fn read_index(root: &Path, lock: DirectoryLock, device: Device) -> Result<Self> {
         let file = File::open(root.join("index.age"))?;
         let mut data = Vec::new();
         open_age(file, device.encryption())?
@@ -860,7 +883,7 @@ mod tests {
         drive.attach_metadata(&id, "FFprobe", second.clone())?;
         let device = Device::decode(&drive.device.encode())?;
         drop(drive);
-        let reopened = Drive::read_index(&root, File::open(&root)?, device)?;
+        let reopened = Drive::read_index(&root, DirectoryLock::acquire(&root)?, device)?;
         assert_eq!(reopened.entries[0].metadata["Test"], value);
         assert_eq!(reopened.entries[0].metadata["Test · 2"], second);
         assert_eq!(reopened.entries[0].metadata["FFprobe"], second);
@@ -879,7 +902,7 @@ mod tests {
         let root = temp.path().join("drive");
         fs::create_dir(&root)?;
         let mut drive = Drive {
-            _lock: File::open(&root)?,
+            _lock: DirectoryLock::acquire(&root)?,
             root,
             device: Device::generate()?,
             entries: vec![],
@@ -947,7 +970,7 @@ mod tests {
         let identity = device.encode();
         let mut drive = Drive {
             root: root.clone(),
-            _lock: File::open(&root)?,
+            _lock: DirectoryLock::acquire(&root)?,
             device,
             entries: vec![],
             receipts: BTreeMap::new(),
@@ -967,7 +990,11 @@ mod tests {
         fs::copy(&path, &other)?;
         drive.import(&parent, &other)?;
         drop(drive);
-        let reopened = Drive::read_index(&root, File::open(&root)?, Device::decode(&identity)?)?;
+        let reopened = Drive::read_index(
+            &root,
+            DirectoryLock::acquire(&root)?,
+            Device::decode(&identity)?,
+        )?;
         let id = reopened.list()[1].id.clone();
         assert!(reopened.track_reader(&id, true).is_err());
         let (size, mut track) = reopened.track_reader(&id, false)?;
@@ -983,6 +1010,24 @@ mod tests {
         fs::copy(root.join(&reopened.list()[2].id), root.join(&id))?;
         assert!(reopened.range(&id, 0, 1).is_err());
         assert!(!root.join("sample.bin").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn directory_lock_releases_with_inherited_descriptor() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let held = DirectoryLock::acquire(root)?;
+        let inherited = held.try_clone()?;
+        assert!(DirectoryLock::acquire(root).is_err());
+        assert!(DirectoryLock::acquire(root).is_err());
+        drop(held);
+        let reopened = DirectoryLock::acquire(root)?;
+        drop(inherited);
+        assert!(DirectoryLock::acquire(root).is_err());
+        drop(reopened);
+        assert!(Drive::existing_lock(root).is_err()); // missing index
+        let _after_error = DirectoryLock::acquire(root)?;
         Ok(())
     }
 
@@ -1033,7 +1078,7 @@ mod tests {
         let identity = device.encode();
         let drive = Drive {
             root: root.to_owned(),
-            _lock: File::open(root)?,
+            _lock: DirectoryLock::acquire(root)?,
             device,
             entries: vec![],
             receipts: BTreeMap::new(),
@@ -1047,7 +1092,13 @@ mod tests {
         let (file, _) = drive.encrypt(data.as_slice(), &[])?;
         file.persist(root.join("index.age"))?;
         drop(drive);
-        let reopen = || Drive::read_index(root, File::open(root)?, Device::decode(&identity)?);
+        let reopen = || {
+            Drive::read_index(
+                root,
+                DirectoryLock::acquire(root)?,
+                Device::decode(&identity)?,
+            )
+        };
         let drive = reopen()?;
         assert!(!drive.list()[0].copied);
         assert!(drive.remote_range(&id, 0, 1).is_err());
@@ -1076,7 +1127,7 @@ mod tests {
         let device = || Device::decode(&identity);
         let mut drive = Drive {
             root: root.clone(),
-            _lock: File::open(&root)?,
+            _lock: DirectoryLock::acquire(&root)?,
             device: device()?,
             entries: vec![],
             receipts: BTreeMap::new(),
@@ -1118,7 +1169,7 @@ mod tests {
         fs::create_dir(&root)?;
         let mut drive = Drive {
             root: root.clone(),
-            _lock: File::open(&root)?,
+            _lock: DirectoryLock::acquire(&root)?,
             device: Device::generate()?,
             entries: vec![],
             receipts: BTreeMap::new(),
@@ -1176,7 +1227,7 @@ mod tests {
         let identity = device.encode();
         let mut drive = Drive {
             root: root.to_owned(),
-            _lock: File::open(root)?,
+            _lock: DirectoryLock::acquire(root)?,
             device,
             entries: vec![],
             receipts: BTreeMap::new(),

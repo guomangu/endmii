@@ -6,6 +6,8 @@ La commande `open_portable` rejoint le thread GTK. `portable_window.rs` conserve
 
 `main.rs` démarre verrouillé. Les commandes asynchrones unlock, list, mkdir, import_file et lock accèdent à une seule instance de `Drive` protégée par mutex. Zenity choisit les destinations d’export et les dossiers des transferts autonomes. `drive.rs` gère les dossiers, les objets chiffrés et l’index sous le répertoire local de l’application.
 
+Les deux chemins d’ouverture de `Drive` prennent le verrou exclusif via `DirectoryLock`. La garde libère explicitement le verrou à sa destruction, y compris si la lecture du profil ou de l’index échoue. Un descripteur hérité par un processus entre fork et exec ne prolonge ainsi pas l’exclusion. Vérifier depuis `desktop/` avec `cargo test --locked drive::tests`, en particulier `directory_lock_releases_with_inherited_descriptor` et `pending_recovery_and_lock`.
+
 ## Import mixte
 
 `picker.rs` ouvre le sélecteur GTK sur le fil principal. Les chemins restent côté Rust. `import.rs` parcourt la sélection de manière itérative, recrée les dossiers et ajoute un suffixe en cas de collision. Les liens symboliques, les fichiers spéciaux et le profil du coffre sont refusés. Les entrées cachées rencontrées pendant la descente sont comptées comme échecs.
