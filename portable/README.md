@@ -93,6 +93,16 @@ Sur [Android](../android/src/README.md), `android-profiles.js` dialogue avec le 
 
 Tester avec `node --test portable/tests/local-profiles.mjs`, puis contrôler le formulaire avec les [scénarios navigateur](tests/README.md). Utiliser un stockage simulé. Un mot de passe erroné doit échouer avant tout accès au bucket. Après une saisie correcte, l’ouverture reste soumise aux contrôles distants.
 
+### Contrôle du journal à la reprise
+
+Le profil chiffré peut contenir un repère `{version:1,count,clock,digest}`. Le moteur trie par identifiant les événements dont l’horloge logique est au plus égale à la borne connue. Il compare le nombre d’événements et le SHA-256 du tableau JSON UTF-8 `["GUUU-journal-anchor-v1",prefix,clock,[id+hash,…]]`. Chaque paire concatène les 64 chiffres hexadécimaux de l’identifiant et les 64 de l’empreinte du contenu chiffré. La vérification précède l’affichage du Drive.
+
+Les ajouts plus récents restent lisibles. Un ajout concurrent à une horloge antérieure peut déclencher la même alerte qu’une suppression ou une substitution. Dans ce cas, ouvrir manuellement en lecture intégrale et vérifier un repère de confiance indépendant avant de remplacer le profil. Ne pas écrire tant que l’écart reste inexpliqué. Le contrôle ne couvre pas les événements postérieurs au dernier repère enregistré, un profil local lui-même restauré à une ancienne version ou un nouvel appareil. Un audit intégral reste nécessaire pour contrôler les fichiers et les événements sans dépendre de l’index.
+
+### Retrait des options
+
+Dans `index.html`, régler séparément le contenu des balises meta `guuu-remember`, `guuu-auto-unlock`, `guuu-create-v2` et `guuu-migration` à `disabled`. Elles commandent respectivement les nouvelles mémorisations, la reprise automatique, la création v2 et l’assistant de copie. Un changement de configuration ne supprime pas les secrets du trousseau. Pour les retirer, utiliser les réglages du profil ou **Oublier cet appareil**. Vérifier la connexion manuelle et l’oubli après tout changement.
+
 ## Mes adresses S3
 
 `device.js` conserve au maximum 32 raccourcis contenant l’origine du bucket, la région et l’identifiant. Sur le Web et dans le client Android, le stockage local est facultatif. En boucle locale sur Linux et Windows, les ports changent et peuvent être réutilisés par d’autres programmes. Les raccourcis restent donc en mémoire pour la session. Choisir **Exporter les adresses** puis **Charger un fichier** pour les reprendre. Le JSON est en clair, sans mot de passe ni clé. Vérifier les domaines avant toute connexion. **Oublier** retire le raccourci de cet appareil sans supprimer de fiche chiffrée.
