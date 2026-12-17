@@ -37,8 +37,8 @@
 </section>
 <div id="error" role="alert"></div>
 <main id="guest" class="card" hidden>
-  <div class="actions"><h1>Fichiers partagés</h1><button id="guest-close">Fermer le partage</button></div>
-  <p>Lecture seule · Sans connexion à un compte</p>
+  <div class="actions"><h1>Fichiers partagés</h1><button id="guest-close" aria-label="Fermer le partage">Fermer<span> le partage</span></button></div>
+  <p id="guest-mode">Lecture seule · Sans compte</p>
   <form id="guest-form" autocomplete="off" hidden>
     <label>Phrase de partage<input id="guest-phrase" type="password" required minlength="12" maxlength="256" autocomplete="off"></label>
     <button id="guest-open" class="primary">Ouvrir le partage</button>
@@ -49,7 +49,7 @@
     <small id="guest-info"></small>
     <nav id="guest-sections" class="actions" aria-label="Rubriques du partage"></nav>
     <div class="guest-tools">
-      <label>Rechercher<input id="guest-search" type="search" autocomplete="off" placeholder="Nom du fichier ou dossier"></label>
+      <label><span>Rechercher</span><input id="guest-search" type="search" autocomplete="off" placeholder="Rechercher dans tout le partage" aria-label="Rechercher dans tout le partage"></label>
       <label>Filtrer par type<select id="guest-filter"></select></label>
       <label>Trier par<select id="guest-sort"></select></label>
     </div>
@@ -57,17 +57,15 @@
       <button id="guest-up">Retour</button>
       <nav id="guest-crumbs" class="actions" aria-label="Chemin dans le partage"></nav>
     </div>
-    <div class="actions">
+    <div id="guest-actions" class="actions">
       <button id="guest-all">Tout sélectionner</button>
-      <button id="guest-clear">Tout désélectionner</button>
+      <button id="guest-clear" hidden>Tout désélectionner</button>
+      <button id="guest-play" class="primary" hidden>Lire la liste</button>
+      <button id="guest-zip" hidden>Télécharger la sélection en ZIP</button>
+      <button id="guest-cancel" hidden>Annuler le téléchargement</button>
       <span id="guest-count" role="status"></span>
     </div>
-    <div class="actions">
-      <button id="guest-play" class="primary" hidden>Lire la liste</button>
-      <button id="guest-zip">Télécharger la sélection en ZIP</button>
-      <button id="guest-cancel" hidden>Annuler le téléchargement</button>
-    </div>
-    <small id="guest-help">La sélection d’un dossier inclut son contenu. Changer de dossier, de rubrique ou de filtre efface la sélection.</small>
+    <small id="guest-help">Dossier sélectionné = tout son contenu, même hors filtre.</small>
     <ul id="guest-files" aria-describedby="guest-help"></ul>
     <div id="guest-pages" class="actions"></div>
   </section>
