@@ -30,10 +30,9 @@ function durable(){return globalThis.location?.origin?.startsWith('https://')===
 export function linkOrigin(){
   if(memory!==undefined) return memory
   if(durable()){
-    try{
-      const value=localStorage.getItem(preference)
-      if(value) return validateOrigin(value)
-    }catch{}
+    // A corrupted preference must never silently select another relay.
+    const value=globalThis.localStorage?.getItem(preference)
+    if(value!=null) return validateOrigin(value)
   }
   return defaultOrigin()
 }
@@ -44,8 +43,9 @@ function save(value,reset){
     try{
       if(reset) localStorage.removeItem(preference)
       else localStorage.setItem(preference,value)
-      persistent=true
-      memory=undefined
+      const saved=localStorage.getItem(preference)
+      persistent=reset ? saved==null : saved===value
+      if(persistent) memory=undefined
     }catch{}
   }
   return value

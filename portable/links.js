@@ -40,15 +40,29 @@ async function request(origin,path,data,signal){
   try{
     signal?.throwIfAborted()
     const timeout=AbortSignal.timeout(60000)
-    const response=await fetch(validateOrigin(origin)+'/portable/links'+path,{...secure,method:'POST',headers:{'Content-Type':'application/json'},
-      signal:signal ? AbortSignal.any([signal,timeout]) : timeout,body:JSON.stringify(data)})
-    check(!response.redirected)
+    const site=validateOrigin(origin)
+    const unavailable='Service de liens inaccessible sur '+site+'. Vérifiez le réseau, la passerelle GUUU et les autorisations d’origine (CORS).'
+    let response
+    try{
+      response=await fetch(site+'/portable/links'+path,{...secure,method:'POST',headers:{'Content-Type':'application/json'},
+        signal:signal ? AbortSignal.any([signal,timeout]) : timeout,body:JSON.stringify(data)})
+    }catch{
+      signal?.throwIfAborted()
+      throw new LinkError(unavailable,'relay')
+    }
+    check(!response.redirected && response.status!==403 && response.status!==405 &&
+      response.status<500 && !(path==='/pair' && response.status===404),unavailable,'relay')
+    if(path==='/pair/poll' && response.status===404)
+      throw new LinkError('Association expirée, déjà utilisée ou introuvable. Créez un nouveau lien.','pair_missing')
     check(response.status!==429,'Trop de demandes. Réessayez plus tard.')
     if(path==='/update') check(response.status!==409,'Lien modifié ailleurs. Vérifiez sa version.')
     check(response.status===200)
-    const value=json(await bounded(response,path==='/read'?MAX+1024:path==='/pair/poll'?33792:1024))
+    const incompatible='Réponse incompatible sur '+site+'. Vérifiez que la passerelle GUUU est installée et que les routes de liens sont accessibles.'
+    let value
+    try{value=json(await bounded(response,path==='/read'?MAX+1024:path==='/pair/poll'?33792:1024))}
+    catch{throw new LinkError(incompatible,'relay')}
     signal?.throwIfAborted()
-    check(value && typeof value==='object')
+    check(value && typeof value==='object' && !Array.isArray(value),incompatible,'relay')
     return value
   }catch(error){fail(error,signal)}
 }
@@ -90,10 +104,10 @@ async function parseLink(fragment,kind,origin){
   check(hex(id)&&hex(seed)&&(kind!=='link'||['0','1'].includes(flag)))
   const wrongDomain='Ouvrez ce lien sur son domaine d’origine.'
   if(fields.length===count){
-    check(origin==='https://guuu.fr' && hex(encrypted),wrongDomain)
+    check(origin==='https://guuu.fr' && hex(encrypted),wrongDomain,'domain')
     return fields
   }
-  check(fields.length===count+1 && fields[count]===(await sha256(origin)).slice(0,32),wrongDomain)
+  check(fields.length===count+1 && fields[count]===(await sha256(origin)).slice(0,32),wrongDomain,'domain')
   const context=JSON.stringify(['GUUU-cap-v1',origin,kind,id,flag])
   const decrypted=await unseal(await aes(seed),decode(encrypted),context)
   check(decrypted.length===32)
