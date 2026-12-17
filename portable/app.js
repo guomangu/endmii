@@ -209,6 +209,10 @@ function renderProfiles(){
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
 function clearDrive(){
+  singleDownload?.abort()
+  singleDownload=null
+  downloadStatus.textContent=''
+
   resetSelection()
   $('transfers').hidden=true
   $('transfer-list').replaceChildren()
@@ -1253,11 +1257,28 @@ function configureSelection(visible) {
     }
   }
 }
+let singleDownload
+const downloadStatus=text('div','')
+downloadStatus.setAttribute('role','status')
+$('status').after(downloadStatus)
 async function downloadOne(entry) {
+  if(singleDownload) {
+    downloadStatus.textContent='Téléchargement individuel déjà en cours. Attendez la fin ou utilisez Sélectionner pour un lot.'
+    return
+  }
   const session=current
+  const controller=singleDownload=new AbortController()
   error()
-  try { await download(session,entry) }
-  catch(reason) {
-    if(current===session && reason.name!=='AbortError') error('Téléchargement impossible. Vérifiez la connexion et les droits d’écriture du navigateur.')
+  downloadStatus.textContent='Téléchargement en cours · '+entry.name
+  try {
+    await download(session,entry,controller.signal)
+  } catch(reason) {
+    if(!controller.signal.aborted && current===session && reason.name!=='AbortError')
+      error('Téléchargement impossible. Vérifiez la connexion et les droits d’écriture du navigateur.')
+  } finally {
+    if(singleDownload===controller) {
+      singleDownload=null
+      downloadStatus.textContent=''
+    }
   }
 }
