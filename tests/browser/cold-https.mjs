@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import http from 'node:http'
 import assert from 'node:assert/strict'
-// Real browser OPTIONS + GET over HTTPS/1.1. The certificate is temporary
+// Real browser OPTIONS + GET over HTTPS. The certificate is temporary
 // and only its generated public key is trusted in this isolated browser.
 function certificate(){
   const cwd=fs.mkdtempSync(join(tmpdir(),'guuu-test-'))
@@ -21,6 +21,9 @@ function certificate(){
       cert:fs.readFileSync(join(cwd,'cert.pem')),key:fs.readFileSync(join(cwd,'key.pem'))}
   }finally{fs.rmSync(cwd,{recursive:true})}
 }
+const delayMs=Number(process.argv.find(arg=>arg.startsWith('--delay='))?.slice(8) ?? 50)
+assert.ok(Number.isInteger(delayMs) && delayMs>=0 && delayMs<=1000)
+const pages=[]
 const {cert,key,pin}=certificate()
 const host='demo.s3.eu-west-4.example.invalid'
 const site=http.createServer((req,res)=>{
@@ -50,14 +53,19 @@ const server=listen({key,cert},(req,res)=>{
     if(req.method==='OPTIONS'){ pre++;res.writeHead(204);res.end();return }
     get++
     if(filter){
-      const rows=Object.keys(data).filter(k=>k.startsWith(filter)).sort()
-      return res.end('<ListBucketResult><Prefix>'+filter+'</Prefix><IsTruncated>false</IsTruncated><KeyCount>'+rows.length+'</KeyCount>'+
-        rows.map(k=>'<Contents><Key>'+k+'</Key></Contents>').join('')+'</ListBucketResult>')
+      const keys=Object.keys(data).filter(k=>k.startsWith(filter)).sort()
+      const offset=url.searchParams.get('continuation-token')==='next' ? 1000 : 0
+      const rows=keys.slice(offset,offset+1000)
+      const more=keys.length>offset+rows.length
+      if(filter.endsWith('/journal/'))pages.push(rows.length)
+      return res.end('<ListBucketResult><Prefix>'+filter+'</Prefix><IsTruncated>'+more+'</IsTruncated>'+
+        (more?'<NextContinuationToken>next</NextContinuationToken>':'')+'<KeyCount>'+rows.length+'</KeyCount>'+
+        rows.map(k=>'<Contents><Key>'+k+'</Key><Size>'+Buffer.byteLength(data[k],'base64')+'</Size></Contents>').join('')+'</ListBucketResult>')
     }
     const val=data[url.pathname.slice(1)]
     if(!val){missing++;res.writeHead(403);return res.end()}
     res.end(Buffer.from(val,'base64'))
-  },100)
+  },delayMs)
 })
 await new Promise(r=>server.listen(0,'127.0.0.1',r))
 let browser
@@ -81,9 +89,9 @@ try{
       out[path]=b64(await seal(key,new TextEncoder().encode(JSON.stringify(event)),path))
       return id
     }
-    for(let i=0;i<20;i++){
+    for(let i=0;i<25;i++){
       const folder=await add('Films '+i,'',true)
-      for(let j=0;j<25;j++)await add('Film '+i+'-'+j+'.mkv',folder,false)
+      for(let j=0;j<55+(i<5?1:0);j++)await add('Film '+i+'-'+j+'.mkv',folder,false)
     }
     return out
   },config)
@@ -101,17 +109,33 @@ try{
   },{host,port:server.address().port})
   await page.goto(base)
   for(const [id,value] of Object.entries(config))await page.fill('#'+id,value)
-  const start=Date.now()
+  const timeout=30000+600*delayMs
+  await page.evaluate(()=>{
+    document.querySelector('#connect').addEventListener('click',()=>{
+      const start=performance.now()
+      const timer=new MutationObserver(()=>{
+        const elapsed=Math.round(performance.now()-start)
+        if(document.querySelector('#early-folders button')?.getClientRects().length)
+          window.firstFolderMs ??= elapsed
+        if(document.querySelector('#entries .open')?.getClientRects().length){
+          window.navigationMs=elapsed
+          timer.disconnect()
+        }
+      })
+      timer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']})
+    },{once:true,capture:true})
+  })
   await page.click('#connect')
-  await page.waitForFunction(()=>document.querySelector('#entries .open')||document.querySelector('#error').textContent,null,{timeout:65000})
-  const elapsed=Date.now()-start
-  console.log({protocol:process.argv.includes("--http2")?"h2":"http1",elapsed,pre,get,missing,peak,err:await page.textContent('#error')})
-  assert.equal(await page.locator('#entries .open').count(),20)
+  await page.waitForFunction(()=>window.navigationMs!==undefined||document.querySelector('#error').textContent,null,{timeout})
+  const {firstFolderMs,navigationMs}=await page.evaluate(()=>({firstFolderMs:window.firstFolderMs,navigationMs:window.navigationMs}))
+  console.log({protocol:process.argv.includes("--http2")?"h2":"http1",delayMs,firstFolderMs,navigationMs,pages,pre,get,missing,peak,err:await page.textContent('#error')})
+  assert.equal(await page.locator('#entries .open').count(),25)
   await page.locator('#sections button').filter({hasText:'Vidéos'}).click()
   console.log(await page.textContent('#count'))
-  assert.match(await page.textContent('#count'),/500/)
-  assert.equal(get,523)
+  assert.match(await page.textContent('#count'),/^1380 /)
+  assert.deepEqual(pages,[1000,405])
+  assert.equal(get,1409)
   assert.ok(pre>0)
   assert.equal(missing,0)
-  assert.ok(elapsed<60000)
+  assert.ok(firstFolderMs<navigationMs && navigationMs<timeout)
 }finally{await browser?.close();server.close();site.close()}
