@@ -58,6 +58,10 @@ sudo apt install ./guuu_0.1.0-3_amd64.deb
 
 Dans la RC8, **Connexion S3** apparaît dès l’ouverture. Sur chaque appareil, utilisez les mêmes coordonnées et le même identifiant GUUU. Les clés S3 donnent accès au stockage. Votre mot de passe GUUU déchiffre le coffre sur cet appareil. Seuls les fichiers importés dans cet espace GUUU apparaissent dans **Mon Drive**.
 
+**Dans la version de développement**, collez l’adresse complète du bucket ou le point de terminaison IDrive e2, par exemple `s3.eu-west-4.idrivee2.com`. Dans le second cas, indiquez aussi le nom du bucket. Vérifiez la destination affichée avant de vous connecter. Sur un grand Drive, le compteur indique combien d’entrées du journal chiffré ont été traitées. Vous pouvez annuler la connexion puis corriger un champ.
+
+Après un refus, la page garde les valeurs saisies pour réessayer. **Tout effacer** les retire. Si vous rechargez la page, seuls l’adresse valide, l’identifiant et la région saisie peuvent revenir dans cet onglet. GUUU ne place ni mot de passe ni clés S3 dans ce brouillon. Le gestionnaire de mots de passe de l’appareil a ses propres réglages.
+
 Préparez vos accès avec ces exemples fictifs.
 
 | Champ | Exemple ou provenance |
@@ -265,6 +269,7 @@ Dans **Contrôle d’intégrité**, acceptez la relecture du compte puis choisis
 |---|---|
 | Compte introuvable | Vérifiez l’origine exacte, la région et l’identifiant. Pour un ancien coffre Linux, utilisez la migration ci-dessous. |
 | 403 ou kit refusé | Vérifiez les droits de l’identité dédiée. Un 403 hors espace est attendu pour le contrôle d’isolation. Un accès hors espace réussi est dangereux. Ne contournez pas ce contrôle avec une clé administrateur. |
+| Connexion Android | Comparez la destination affichée et l’identifiant avec ceux du bureau. Utilisez **Se connecter** pour un compte existant. Vérifiez l’heure automatique et la version de WebView. Si le compteur avance, laissez la lecture du journal se terminer. En cas d’échec, relevez uniquement le message et l’étape, sans joindre vos clés. |
 | Connexion bloquée dans le navigateur | Vérifiez le certificat HTTPS, CORS et l’horloge de l’appareil. Confirmez que les erreurs S3 sont aussi visibles par le navigateur. |
 | Conflit 412 | Le second envoi du témoin doit échouer ainsi. Pour une création déjà effectuée, revenez à **Se connecter**. Ne supprimez pas les objets du compte. |
 | Import interrompu | Vérifiez les fichiers publiés et suivez la procédure de reprise du lot. Les sauvegardes V2 ont leur propre mécanisme de reprise. |
