@@ -577,9 +577,11 @@ async fn open_portable(app: tauri::AppHandle) -> Reply<()> {
         let (tx, rx) = std::sync::mpsc::channel();
         app.run_on_main_thread(move || {
             let _ = tx.send(portable_window::open());
-        }).map_err(|_| FAILURE)?;
+        })
+        .map_err(|_| FAILURE)?;
         rx.recv().map_err(|_| FAILURE)?
-    }).await
+    })
+    .await
 }
 
 fn main() {
