@@ -24,3 +24,11 @@ Le contrôle de signature utilise la locale C.UTF-8 pour accepter les chemins ac
 Pour la qualification manuelle sur téléphone, installer l’APK de test sur un profil dédié. Contrôler le formulaire d’invitation et le thème avant connexion. Sur un compte de test autorisé, vérifier la sélection multiple, la lecture avec sous-titres, le verrouillage, puis un aller-retour V2 via le même dossier parent et un compte cible neuf. Relever les versions Android et WebView sans identifiants.
 
 En lecture, Retour quitte d’abord le plein écran, puis ferme le lecteur pour retrouver la liste. En dehors du lecteur, Retour ferme les coffres. Voir [le parcours de validation Android](src/README.md).
+
+## Activité en arrière-plan
+
+La lecture et les transferts démarrés depuis l’écran GUUU visible utilisent deux services privés distincts. Autoriser les notifications sous Android 13 ou ultérieur pour disposer des commandes dans le volet. **Tout arrêter** interrompt la lecture et les transferts. Revenir avec la notification pour retrouver le coffre. Fermer le coffre termine les deux services. Aucune permission générale de stockage n’est demandée.
+
+Le traitement dépend de la WebView. Un verrou CPU temporaire laisse l’écran s’éteindre et ne garantit ni le réseau ni la survie du processus en veille. Après une interruption, sélectionner le même lot pour reprendre. Sous Android 15 et versions suivantes, le budget de fond de dataSync est de six heures cumulées sur 24 heures pour cette cible, réinitialisé au retour au premier plan. Le dépassement arrête le transfert indépendamment de la lecture.
+
+Vérifier sur appareil la permission acceptée puis refusée, les commandes multimédias, la veille, le retour, le verrouillage, la suppression de la tâche et le délai dataSync. Les [types de service](https://developer.android.com/develop/background-work/services/fgs/service-types) et les [délais Android 15](https://developer.android.com/develop/background-work/services/fgs/timeout) ont été consultés le 17 décembre 2026 pour la cible 36.

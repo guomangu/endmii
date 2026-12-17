@@ -57,6 +57,10 @@ public final class MainActivity extends Activity {
         callback.onCustomViewHidden();
     }
 
+    boolean visible;
+    @Override protected void onStart() { super.onStart(); visible=true; }
+    @Override protected void onStop() { visible=false; super.onStop(); }
+
     private boolean dark;
     private Portable portable;
 
@@ -84,6 +88,15 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int request, int code, android.content.Intent data) {
         super.onActivityResult(request,code,data);
         if (portable != null) portable.result(request,code,data);
+    }
+
+    @Override public void onRequestPermissionsResult(int code,String[] names,int[] results) {
+        super.onRequestPermissionsResult(code,names,results);
+        Background client=Background.current();
+        if (code==605 && client!=null &&
+            (results.length==0 || results[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+            client.notificationsDenied();
+        }
     }
 
     @Override public void onDestroy() {
