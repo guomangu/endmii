@@ -1,5 +1,6 @@
 # Vérification du client portable
 
+`node --test portable/tests/sort.mjs` contrôle les deux sens du tri et les lectures du même jour à la seconde près.
 Depuis la racine avec Node 22.23.4, lancer `node --test portable/tests/pure.mjs`. Le test vérifie les enveloppes de compte et de récupération, le refus des données altérées ou déplacées entre contextes, un vecteur SigV4 synthétique et la convergence du journal. Aucun fournisseur contacté.
 
 Pour la navigation, `node --test portable/tests/transfers.mjs` vérifie que les premières lectures du journal démarrent pendant la pagination sans publier de session si une page échoue. Il contrôle également la vue locale, les comptes d’enfants, la séparation des copies, les changements après actualisation et déplacement, ainsi que l’invalidation au verrouillage.

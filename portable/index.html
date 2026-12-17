@@ -334,7 +334,14 @@
       </div>
       <small><span>Glissez ici vos fichiers et dossiers. </span>Envoi chiffré immédiat.</small>
     </div>
-    <div class="actions toolbar"><span id="count" role="status"></span><button id="select-files" aria-pressed="false">Sélectionner</button><select id="filter" aria-label="Filtrer par type"></select></div>
+    <div class="actions toolbar"><span id="count" role="status"></span><button id="select-files" aria-pressed="false">Sélectionner</button><select id="filter" aria-label="Filtrer par type"></select>
+      <select id="sort" aria-label="Trier par">
+        <option value="played-desc">Derniers lus</option><option value="played-asc">Premiers lus</option>
+        <option value="name-asc">Nom · A → Z</option><option value="name-desc">Nom · Z → A</option>
+        <option value="modified-desc">Modifiés récemment</option><option value="modified-asc">Modifiés il y a longtemps</option>
+        <option value="size-desc">Plus volumineux</option><option value="size-asc">Moins volumineux</option>
+        <option value="type-asc">Type · A → Z</option><option value="type-desc">Type · Z → A</option>
+      </select></div>
     <div id="selection" class="actions" hidden>
       <label><input id="select-all" type="checkbox">Tous les résultats</label>
       <strong id="selection-count" role="status"></strong>

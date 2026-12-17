@@ -1,3 +1,4 @@
+import {defaultSort,compareEntries} from './sort.js'
 import {parseLink,defaultOrigin,linkOrigin,setLinkOrigin,resetLinkOrigin,validateOrigin,linkOriginPersistent} from './link-origin.js'
 import {desktopAction,offerAccess,discardOffer,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
 import {issue,join,approve,ShareError} from './sharing.js'
@@ -563,6 +564,7 @@ function describeMedia(node,entry){
     node.append(chips)
   }
 }
+const sorts=new Map()
 let pageKey='',pageOffset=0
 const byName=new Intl.Collator('fr',{numeric:true})
 function render(){
@@ -593,6 +595,11 @@ function render(){
   }
   $('heading').textContent=query?'Résultats du compte':local && parent?trail.at(-1).name:section
   const viewingList=!query && !!activeList
+  const sort=$('sort')
+  sort.hidden=viewingList
+  const scope=query?'search':section
+  sort.value=sorts.get(scope) || defaultSort(scope)
+  sort.onchange=()=>{sorts.set(scope,sort.value);render()}
   $('share-playlist').hidden=!viewingList || !canShare() || !order.size
   $('share-playlist').onclick=()=>shareSelection([...order.keys()].filter(id=>byId.has(id)),playlist)
   if(viewingList) $('heading').textContent=playlist
@@ -618,12 +625,10 @@ function render(){
     if(section==='Récents') return !e.folder
     if(section==='Reprendre') return !e.folder && e.resume>0
     return kind===section
-  }).sort((a,b)=>viewingList?order.get(a.id)-order.get(b.id):
-    !query && section==='Historique'?history.get(b.id)-history.get(a.id):
-    section==='Récents'?b.modified-a.modified:Number(b.folder)-Number(a.folder)||byName.compare(a.name,b.name))
+  }).sort(viewingList?(a,b)=>order.get(a.id)-order.get(b.id):compareEntries(sort.value,history))
   $('count').textContent=visible.length+' élément'+(visible.length===1?'':'s')
   const limit=150
-  const key=JSON.stringify([current.id,parent,section,playlist,query,$('filter').value,[...selectedTags]])
+  const key=JSON.stringify([current.id,parent,section,playlist,query,sort.value,$('filter').value,[...selectedTags]])
   configureSelection(visible,byId)
   if(key!==pageKey || pageOffset>=visible.length) pageOffset=0
   pageKey=key
@@ -649,11 +654,11 @@ function render(){
       const openEntry=button(e.name,()=>e.folder?navigate(undefined,e.id):run(s=>preview(s,e,visible)),'open')
       openEntry.prepend(text('small',e.folder?'':e.name.split('.').pop().slice(0,4).toUpperCase(),'badge'))
       if(e.folder) openEntry.firstElementChild.classList.add('folder')
-      const details=[e.folder?'Dossier':size(e.size),new Date(e.modified).toLocaleDateString('fr-FR')]
+      const details=[e.folder?'Dossier':size(e.size),new Date(e.modified).toLocaleString('fr-FR')]
       const children=e.folder?folderView?.childCounts?.get(e.id):undefined
       if(children!==undefined) details[0]=children+' élément'+(children===1?'':'s')
       if(e.thumbnail && current.access!=='inbox') thumbnail(openEntry.firstElementChild,e.id)
-      if(!query && section==='Historique') details.push('Lu le '+new Date(history.get(e.id)).toLocaleString('fr-FR'))
+      if(!viewingList && history.has(e.id) && (section==='Historique'||sort.value.startsWith('played'))) details.push('Lu le '+new Date(history.get(e.id)).toLocaleString('fr-FR'))
       openEntry.append(text('small',details.join(' · ')))
       describeMedia(openEntry,e)
       if(!e.folder && current.access==='inbox') openEntry.disabled=true
