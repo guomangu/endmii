@@ -1,6 +1,8 @@
 # Adaptateur natif
 
-open_portable réutilise le [serveur de ressources](../../windows/src/README.md) en boucle locale. web.rs et web_session.rs réservent portable_index et portable_part au mode local autorisé, par blocs de 4 Mio maximum. Vérifier que le mode distant les refuse et que verrouiller coupe la copie.
+La commande `open_portable` rejoint le thread GTK. `portable_window.rs` conserve une fenêtre unique et son [serveur de ressources](../../windows/src/README.md) en boucle locale jusqu’à sa destruction. Le contexte WebKitGTK éphémère ne reçoit aucun script Tauri. La navigation est limitée à la page d’entrée et aux PDF locaux en sous-cadre. Les téléchargements exigent un blob de même origine et un sélecteur natif. La publication par lien physique échoue si le nom a été pris entre-temps. Vérifier sous Linux avec `dbus-run-session -- xvfb-run -a cargo test private_webkit_login -- --ignored` depuis desktop après préparation des ressources.
+
+`web.rs` et `web_session.rs` réservent portable_index et portable_part au mode local autorisé, par blocs de 4 Mio maximum. Vérifier que le mode distant les refuse et que verrouiller coupe la copie.
 
 `main.rs` démarre verrouillé. Les commandes asynchrones unlock, list, mkdir, import_file et lock accèdent à une seule instance de `Drive` protégée par mutex. Zenity choisit les destinations d’export et les dossiers des transferts autonomes. `drive.rs` gère les dossiers, les objets chiffrés et l’index sous le répertoire local de l’application.
 
