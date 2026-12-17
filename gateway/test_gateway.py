@@ -117,7 +117,8 @@ class Static(GatewayCase):
             task.start()
             try:
                 for method,path,status in [
-                    ('GET','/',302),('GET','/portable/',200),('HEAD','/portable/app.js',200),
+                    ('GET','/',302),('HEAD','/',302),('GET','/portable/index.html',200),
+                    ('GET','/portable',302),('GET','/s/',302),('GET','/portable/',200),('HEAD','/portable/app.js',200),
                     ('GET','/portable/../guuu.py',404),('GET','/api/ping',404),
                     ('POST','/portable/profile',405),('POST','/api/end',405)]:
                     with self.subTest(path=path):
@@ -125,7 +126,10 @@ class Static(GatewayCase):
                         c.request(method,path,headers={'Host':'guuu.fr','X-Forwarded-Proto':'https'})
                         r=c.getresponse()
                         self.assertEqual(r.status,status)
-                        if status==302:self.assertEqual(r.getheader('Location'),'/portable/')
+                        if status==302:
+                            self.assertEqual(r.getheader('Location'),'/portable/index.html' if path=='/' else '/portable/')
+                            self.assertEqual(r.getheader('Cache-Control'),'no-store')
+                            self.assertIn('text/html',r.getheader('Content-Type'))
                         r.read()
                         c.close()
             finally:

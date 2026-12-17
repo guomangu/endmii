@@ -497,7 +497,8 @@ class Handler(socketserver.StreamRequestHandler):
                 self.wfile.write(body)
             return
         if path in ("/", "/portable", "/s/"):
-            return self.reply(302, extra="Location: /portable/\r\n")
+            landing = "/portable/index.html" if path == "/" else "/portable/"
+            return self.reply(302, mime="text/html; charset=utf-8", extra=f"Location: {landing}\r\n")
         if path.startswith("/portable/") and method in ("GET", "HEAD"):
             name = path[10:] or "index.html"
             if not re.fullmatch(r"[a-zA-Z0-9_-]+[.](js|css)|index[.]html|manifest[.]webmanifest|guuu-(192|512)[.]png", name):

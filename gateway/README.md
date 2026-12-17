@@ -1,6 +1,6 @@
 # Hébergement GUUU et liens chiffrés
 
-`guuu.py` sert les fichiers du [client portable](../portable/README.md) et redirige `/`, `/portable` et `/s/` vers `/portable/`. Le fragment du lien reste côté navigateur. Le service ne détient aucun accès S3 et ne propose aucune API de compte. Le stockage facultatif de liens ne reçoit que des enveloppes déjà chiffrées et des paramètres de durée ou d’usage.
+`guuu.py` sert les fichiers du [client portable](../portable/README.md) et redirige `/` vers le document explicite `/portable/index.html`. Les routes `/portable` et `/s/` conservent leur destination `/portable/`. Les deux adresses servent le même client. Le fragment du lien reste côté navigateur. Le service ne détient aucun accès S3 et ne propose aucune API de compte. Le stockage facultatif de liens ne reçoit que des enveloppes déjà chiffrées et des paramètres de durée ou d’usage.
 
 ## Déploiement
 
