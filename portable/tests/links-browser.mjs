@@ -9,7 +9,7 @@ const phrase='phrase de test uniquement',filename='sélection.txt',content='Docu
 const objects=new Map()
 const keys={id:randomId(),token:randomId(),readKey:randomId()}
 const csp="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' "+bucket+"; img-src 'self' blob: data:; worker-src 'self'; base-uri 'none'; frame-ancestors 'none'"
-let box,unexpected=0,reads=0,phase='préparation'
+let onceBox,accessReads=0,box,unexpected=0,reads=0,phase='préparation'
 async function intercept(route,guest){
   const req=route.request(),url=new URL(req.url()),method=req.method()
   const reply=(status,body='')=>route.fulfill({status,body,headers:{'access-control-allow-origin':site}})
@@ -23,6 +23,17 @@ async function intercept(route,guest){
   }
   if(url.origin===site && method==='POST'){
     const data=req.postDataJSON()
+    if(!guest && url.pathname==='/portable/links' && data.once===true){
+      onceBox=data.box
+      return reply(200,JSON.stringify(keys))
+    }
+    if(guest && url.pathname==='/portable/links/read' && data.id===keys.id && data.readKey===keys.readKey && data.confirm===true){
+      if(!onceBox) return reply(404)
+      const saved=onceBox
+      onceBox=null
+      accessReads++
+      return reply(200,JSON.stringify({box:saved}))
+    }
     if(!guest && url.pathname==='/portable/links' && data.ttl===3600 && data.once===false){
       box=data.box
       return reply(200,JSON.stringify(keys))
@@ -89,6 +100,7 @@ try{
   await owner.fill('#link-phrase',phrase)
   await owner.click('#link-create')
   await owner.locator('#link-url').waitFor()
+  await owner.locator('#link-qr').waitFor()
   const link=await owner.inputValue('#link-url')
   assert.ok(link.startsWith(site+'/s/#link=') && !!box && !link.includes(keys.token))
   assert.ok(!await owner.inputValue('#link-phrase'))
@@ -139,8 +151,57 @@ try{
   await guest.locator('#guest-status').filter({hasText:/indisponible/}).waitFor()
   assert.equal(await guest.locator('#guest-files li').count(),0)
   assert.equal(reads,1)
+  for(const kind of ['kit','invitation']){
+    phase='transmission '+kind
+    const fragment=await owner.evaluate(async({kind,bucket,phrase})=>{
+      const {createAccessLink}=await import('./links.js')
+      const {encodeKit}=await import('./account-codec.js')
+      const {encodeInvitation}=await import('./invitation.js')
+      const {createKeys,invitationEnvelope,randomId,sha256}=await import('./crypto.js')
+      const {accountId}=await import('./engine.js')
+      const coords={url:bucket,region:'eu-west-4',username:'demo'}
+      const scope='guuu-portable-v1/'+await accountId(coords)+'/'
+      const password=randomId()
+      const {envelope}=await createKeys(password,scope)
+      const blob=kind==='kit'?await encodeKit({...coords,accessKey:randomId(),secretKey:randomId()},phrase):
+        await encodeInvitation({role:'reader',url:bucket,region:coords.region,inbox:null,
+          space:{username:coords.username,envelope:await invitationEnvelope(envelope,password,scope,phrase),
+            fingerprint:await sha256(envelope)}},phrase)
+      // Deliberately advertise a different role than the encrypted invitation.
+      const link=await createAccessLink(blob,{...coords,kind,role:kind==='kit'?'kit':'contributor',ttl:3600})
+      return new URL(link.url).hash
+    },{kind,bucket,phrase})
+    const before=accessReads,id=kind==='kit'?'#quick':'#join'
+    await guest.goto('about:blank')
+    await guest.goto(base+fragment)
+    await guest.locator('#handoff-open').waitFor()
+    assert.ok(guest.url()===base && !!onceBox && accessReads===before)
+    await guest.click('#handoff-open')
+    await guest.locator(id+'-verified').waitFor()
+    assert.ok(!onceBox && accessReads===before+1)
+    const source=await guest.innerText(id+'-source')
+    assert.ok(source.includes(bucket) && source.includes(kind==='kit'?'Kit personnel':'Lecture et dépôt'))
+    assert.ok(!await guest.isEditable(id+'-url'))
+    assert.ok(await guest.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    await guest.fill(id+'-phrase',phrase)
+    if(kind==='kit') await guest.fill('#quick-pass',randomId())
+    else{
+      await guest.fill('#join-accessKey',randomId())
+      await guest.fill('#join-secretKey',randomId())
+      await guest.check('#join-consent')
+    }
+    await guest.click(id+'-submit')
+    await guest.locator(id+'-result').filter({hasText:/Confirmez cette origine/}).waitFor()
+    if(kind==='invitation'){
+      await guest.check('#join-verified')
+      await guest.check('#join-consent')
+      await guest.click('#join-submit')
+      await guest.locator('#join-result').filter({hasText:/ne correspondent pas/}).waitFor()
+    }
+    assert.equal(reads,1)
+  }
   assert.equal(unexpected,0)
-  console.log('Partage simulé bureau et invité mobile isolé, lecture et révocation OK')
+  console.log('Partage simulé bureau et invité mobile isolé, lecture, révocation, kit et invitation OK')
 }catch{
   // Browser errors can contain the address of the private invitation.
   throw new Error('Échec du partage simulé pendant la phase '+phase)

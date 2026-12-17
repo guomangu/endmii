@@ -20,7 +20,7 @@ if (( online )); then
 fi
 
 node --test tests/background.mjs
-node --test portable/tests/{pure,retry,archive,trust,vault,iam,invitation,account,transfers,selection,links}.mjs
+node --test portable/tests/{pure,retry,archive,trust,vault,iam,invitation,account,transfers,selection,links,handoff}.mjs
 (
     root=$(mktemp -d)
     ln -s "$PWD/portable" "$root/portable"
