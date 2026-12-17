@@ -1404,16 +1404,18 @@ async function pasteHere(){
   render()
   let message=''
   try{
-    const result=await job.session.paste(job.mode,job.ids,destination,({done,total})=>{
+    const showProgress=({done,total,units,work,bytes})=>{
       if(clipboard!==job || controller.signal.aborted) return
       notifyTransfer(job,'running')
       if(total>0){
-        bar.max=total
-        bar.value=done
+        bar.max=work
+        bar.value=units
       }
       $('clipboard-status').textContent=(job.mode==='copy'?'Copie':'Déplacement')+
-        ' vers '+title+' · '+done+' / '+total
-    },{signal:controller.signal})
+        ' vers '+title+' · '+done+' / '+total+(bytes?' · '+size(bytes)+' · '+Math.floor(100*units/work)+' %':'')
+    }
+    const result=await job.session.paste(job.mode,job.ids,destination,showProgress,
+      {signal:controller.signal,onBlock:showProgress})
     message=result.total===0?'Les éléments sont déjà dans ce dossier.':
       (job.mode==='copy'?'Copie terminée':'Déplacement terminé')+' · '+result.done+' / '+result.total+' · '+title
   }catch(reason){

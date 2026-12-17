@@ -177,8 +177,10 @@ test('Collage chiffré : copie indépendante, déplacement, annulation et réouv
   const initial=writes.length
   await assert.rejects(session.paste('move',[folder.id],child.id),{done:0})
   assert.equal(writes.length,initial)
-  const progress=[]
-  const result=await session.paste('copy',[child.id,folder.id,file.id],dest.id,p=>progress.push(p))
+  const progress=[],blocks=[]
+  const result=await session.paste('copy',[child.id,folder.id,file.id],dest.id,p=>progress.push(p),{onBlock:p=>blocks.push(p)})
+  assert.deepEqual(blocks.map(p=>[p.bytes,p.units,p.work]),[[part,3,5],[part+37,4,5]])
+  assert.equal(progress.at(-1).units,5)
   assert.deepEqual(result,{done:3,total:3})
   assert.deepEqual(progress.map(p=>p.done),[0,1,2,3])
   const [copy,sub,duplicate]=session.entries.slice(4)

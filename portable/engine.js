@@ -637,7 +637,7 @@ class Session {
       if(item.entry.folder) depths.set(item.entry.id,depth)
     }
   }
-  async #copyData(file,id,secret,signal) {
+  async #copyData(file,id,secret,signal,onBlock) {
     const key=await fileKey(secret)
     const store=signal && AbortSignal.any
       ? new S3(this.#config,this.#prefix,AbortSignal.any([this.signal,signal])) : this.#store
@@ -655,6 +655,7 @@ class Session {
     for await(const plain of this.#chunks(file,0,undefined,store)){
       await put('data/'+id+'/'+i++,plain)
       signal?.throwIfAborted()
+      onBlock(plain.byteLength)
     }
     if(file.thumbnail){
       const blob=await this.#thumbnail(file,false)
@@ -686,7 +687,17 @@ class Session {
         return {plan,profiles,revision:this.#treeRevision}
       })
       total=plan.length
-      onProgress({done,total})
+      // Count authenticated block writes and metadata commits separately.
+      const blocks=mode==='copy'?plan.reduce((n,{entry})=>n+(entry.folder?0:Math.ceil(entry.size/PART)),0):0
+      let written=0,bytes=0
+      const progress=()=>onProgress({done,total,units:written+done,work:blocks+total,bytes})
+      const block=size=>{
+        written++
+        bytes+=size
+        control.onBlock?.({done,total,units:written+done,work:blocks+total,bytes})
+        active()
+      }
+      progress()
       const mapped=new Map()
       for(const {entry,parent:sourceParent,name} of plan){
         active()
@@ -703,7 +714,7 @@ class Session {
           validate({v:1,clock:1,...event})
           check(encode({v:1,clock:2**48-1,...event}).length+29<=16384,'Métadonnées trop volumineuses.')
           if(folder) mapped.set(entry.id,id)
-          else await this.#copyData(this.#events.get(entry.id),id,secret,signal)
+          else await this.#copyData(this.#events.get(entry.id),id,secret,signal,block)
         }
         // Do not block unrelated operations while reading multi-GiB files.
         await this.#serial(()=>{
@@ -712,7 +723,7 @@ class Session {
           return this.#append(event)
         })
         done++
-        onProgress({done,total})
+        progress()
       }
       return {done,total}
     }catch(reason){
