@@ -51,6 +51,14 @@ L’appairage est réservé aux appareils du propriétaire connecté, hors boît
 
 `pairing.js` authentifie l’offre et la réponse avec le secret de 256 bits du fragment. Les clés P-256 éphémères produisent un secret ECDH. [HKDF-SHA256](https://www.rfc-editor.org/rfc/rfc5869.html) utilise le secret du fragment comme sel et l’empreinte de la transaction liée aux deux clés comme contexte. Deux segments distincts fournissent la clé AES-GCM et le code comparé. Les confirmations du destinataire et la livraison utilisent des contextes authentifiés distincts. Le relais délivre une seule fois le message final. L’annulation demande la suppression au relais et arrête le traitement local. Elle ne retire pas les accès déjà transmis. En cas de doute, révoquer les clés chez le fournisseur.
 
+## Profils de déverrouillage
+
+`vault-identity.js` distingue l’identité historique v1 (SHA-256 de l’origine, saut de ligne et nom normalisé NFC) de l’identifiant aléatoire du profil sur cet appareil. Le préfixe du coffre reste inchangé. Le profil de `local-profiles.js` contient les coordonnées et clés S3 du propriétaire, son identité et l’empreinte SHA-256 de l’enveloppe distante. Aucun export d’adresses ne permet de restaurer ce profil.
+
+Le format local 1 utilise Argon2id (64 Mio, 3 passes, parallélisme 1, sel aléatoire de 16 octets) puis AES-256-GCM. Le contexte authentifie notamment la version, le profil et sa génération. Sur le Web, IndexedDB conserve les enveloppes et leur ordre local. Effacer les données du site ou changer d’origine impose de ressaisir les accès. Un script malveillant actif à la connexion pourrait lire les secrets saisis. Ne servir que les scripts de confiance du client.
+
+Tester avec `node --test portable/tests/local-profiles.mjs`, puis contrôler le formulaire avec les [scénarios navigateur](tests/README.md). Utiliser un stockage simulé. Un mot de passe erroné doit échouer avant tout accès au bucket. Après une saisie correcte, l’ouverture reste soumise aux contrôles distants.
+
 ## Mes adresses S3
 
 `device.js` conserve au maximum 32 raccourcis contenant l’origine du bucket, la région et l’identifiant. Sur le Web et dans le client Android, le stockage local est facultatif. En boucle locale sur Linux et Windows, les ports changent et peuvent être réutilisés par d’autres programmes. Les raccourcis restent donc en mémoire pour la session. Choisir **Exporter les adresses** puis **Charger un fichier** pour les reprendre. Le JSON est en clair, sans mot de passe ni clé. Vérifier les domaines avant toute connexion. **Oublier** retire le raccourci de cet appareil sans supprimer de fiche chiffrée.
