@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-17T11:37:55+01:00_
+_Dernière mise à jour : 2026-12-17T11:40:21+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -10,3 +10,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - APK signée et vérifiée remise à l’utilisateur pour essai manuel. Reprendre au retour du test sur téléphone.
 - [-] **23 · Qualification Windows native** (`BLOCKED` — 2026-12-16T21:47:34+01:00)
   - Après retour du téléphone Android, reprendre avec Windows x64 et Edge. Poste actuel Linux uniquement.
+- [ ] **53 · Installation Fedora et publication RC8** (`IN_PROGRESS` — 2026-12-17T11:40:21+01:00)
+  - Vérifier et installer le bureau utilisateur, publier main et les sept livrables RC8 sans modifier RC7.
