@@ -133,3 +133,9 @@ Dix paires de mesures Node, en alternant les sources extraites de 536f852 et la 
 L’écart de 86 ms au p95 correspond à un seul essai extrême. Répéter sur matériel dédié avant de conclure.
 
 Sous Chromium, dix exécutions instrumentées de `portable/tests/benchmark-login.mjs` à aeeb5c8 ont utilisé un profil v1 enregistré dans IndexedDB, le rechargement de la page, puis la saisie dans le champ local. Les 500 films sont répartis dans **50 dossiers**. Le double S3 impose 100 ms par requête. Le champ est visible à 144/229 ms (p50/p95 depuis la navigation). À compter de la soumission, le premier appel S3 se produit à 294/351 ms et les 50 dossiers sont affichés à 2 621/2 734 ms. Chaque essai compte deux LIST, 551 GET dont 550 pour le journal, zéro bloc média et un pic de 32 GET. Ces chiffres ne mesurent ni un débit 4K ni un temps sur fournisseur réel.
+
+### Contrôle fournisseur en lecture seule · 18 décembre 2026
+
+Sur 2d92ca9, Chromium a chargé les modules du dépôt par interception locale, avec un contexte vierge et uniquement des requêtes GET et de prévalidation vers le stockage de test autorisé. Aucun déploiement. La première ouverture v1 a pris 4 324 ms. Les premier et dernier blocs d’un même fichier ont été authentifiés et déchiffrés. Les 396 réponses S3 observées étaient des HTTP 200.
+
+Lors du second essai, la découverte par délimiteur a retrouvé la référence. Après verrouillage, la réouverture avec un profil chiffré temporaire en mémoire a pris 3 711 ms dont 223 ms de déverrouillage local. La référence, l’empreinte de l’enveloppe et le repère du journal concordaient. Le catalogue a été vidé. Les 798 réponses observées étaient des HTTP 200. Le journal avait évolué entre les deux essais indépendants. Ces observations ponctuelles ne qualifient ni les écritures conditionnelles, ni les permissions par préfixe, ni une migration à chaud.
