@@ -138,12 +138,21 @@ try{
     },sample)
     const video=page.locator('dialog video')
     const hear=hz=>page.waitForFunction(hz=>Math.abs(window.tone()-hz)<20,hz)
+    async function seek(seconds){
+      await video.evaluate((v,target)=>{v.currentTime=target},seconds)
+      await page.waitForFunction(target=>{
+        const v=document.querySelector('dialog video')
+        return !v.seeking && v.currentTime>target && v.currentTime<target+4 && v.readyState>=2
+      },seconds)
+      await hear(440)
+    }
     await hear(440)
     assert.equal(await video.evaluate(v=>v.videoWidth),320)
     const subtitle=page.locator('select[data-track=subtitle]')
     if(extra && !avi){
       await subtitle.selectOption('0')
-      await video.evaluate(v=>{v.currentTime=3})
+      // PGS can draw immediately on seeking, before the new audio stream is ready.
+      await seek(3)
       await page.waitForFunction(()=>{
         const canvas=document.querySelector('dialog canvas.guuu-pgs')
         if(!canvas || !canvas.offsetWidth || !canvas.offsetHeight) return false
@@ -153,12 +162,7 @@ try{
       await subtitle.selectOption('-1')
       await page.locator('dialog canvas.guuu-pgs').waitFor({state:'detached'})
     }
-    await video.evaluate(v=>{v.currentTime=14})
-    await page.waitForFunction(()=>{
-      const v=document.querySelector('dialog video')
-      return !v.seeking && v.currentTime>14 && v.currentTime<18 && v.readyState>=2
-    })
-    await hear(440)
+    await seek(14)
     if(!avi){
       const audio=page.locator('select[data-track=audio]')
       assert.equal(await audio.locator('option').count(),extra?3:2)
