@@ -40,7 +40,7 @@ function directory(){
   }
 }
 
-async function setup(t){
+async function setup(t,paginate){
   const objects=new Map(),storage=new Map(),reads=[],writes=[]
   const old=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
@@ -51,8 +51,9 @@ async function setup(t){
     else delete globalThis.localStorage
   })
   t.mock.method(globalThis,'fetch',async()=>assert.fail('Réseau interdit'))
-  t.mock.method(S3.prototype,'list',async(prefix,visit)=>{
+  t.mock.method(S3.prototype,'list',async(prefix,visit,onPage)=>{
     const paths=[...objects.keys()].filter(k=>k.startsWith(prefix))
+    if(paginate && onPage && paths.length) await paginate(paths,onPage,reads)
     if(!visit) return paths
     for(const k of paths.reverse()) visit(k,objects.get(k).length)
     return []
@@ -263,4 +264,23 @@ test('Navigation par dossier, index global isolé et invalidation',async t=>{
   session.lock()
   assert.throws(()=>session.folderView())
   assert.deepEqual(session.entries,[])
+})
+
+test('Ouverture : lectures authentifiées pendant la pagination, refus de la dernière page',async t=>{
+  let fail=false
+  const {session}=await setup(t,async(paths,page,reads)=>{
+    const start=reads.length
+    page(1,paths.slice(0,1))
+    await new Promise(resolve=>setImmediate(resolve))
+    assert.ok(reads.slice(start).includes(paths[0]))
+    if(fail) throw new Error('page refusée')
+    page(paths.length,paths.slice(1))
+  })
+  for(let i=0;i<15;i++) await session.mkdir('','dossier '+i)
+  const reopened=await open(config,password)
+  assert.deepEqual(reopened.entries,session.entries)
+  reopened.lock()
+  fail=true
+  await assert.rejects(open(config,password),/page refusée/)
+  session.lock()
 })

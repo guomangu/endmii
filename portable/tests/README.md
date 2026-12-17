@@ -2,6 +2,8 @@
 
 Depuis la racine avec Node 22.23.4, lancer `node --test portable/tests/pure.mjs`. Le test vérifie les enveloppes de compte et de récupération, le refus des données altérées ou déplacées entre contextes, un vecteur SigV4 synthétique et la convergence du journal. Aucun fournisseur contacté.
 
+Pour la navigation, `node --test portable/tests/transfers.mjs` vérifie que les premières lectures du journal démarrent pendant la pagination sans publier de session si une page échoue. Il contrôle également la vue locale, les comptes d’enfants, la séparation des copies, les changements après actualisation et déplacement, ainsi que l’invalidation au verrouillage.
+
 Pour le presse-papiers, `node --test portable/tests/{selection,transfers}.mjs` vérifie les racines imbriquées, les collisions de noms, les cycles, les déplacements concurrents, le rechiffrement des copies par blocs, l’annulation partielle, la réouverture et les mises à jour concurrentes des favoris ou de la position de lecture.
 
 Pour la sélection, lancer `node --test portable/tests/selection.mjs`. La file conserve l’ordre et exclut les doublons, les fichiers incompatibles et les cycles. Python 3 relit le ZIP UTF-8 et vérifie chemins, CRC et contenu. Les tests exercent également les plafonds de 128 Mio et de 10 000 entrées, les collisions et l’annulation.

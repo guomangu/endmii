@@ -370,14 +370,6 @@ class Session {
   }
   async #snapshot(full=false,report=()=>{},progress) {
       const opening=!full && this.#access==='owner' && typeof progress==='function'
-      const keys = await this.#store.list('journal/',undefined,opening ? count=>{
-        this.#active()
-        progress('Inventaire du journal · '+count+(count===1?' événement':' événements'))
-      } : undefined)
-      this.#active()
-      check(keys.length <= MAX_READ,'Limite de lecture du journal atteinte.')
-      const ids = new Set(keys.map(k=>k.slice(8)))
-      check([...this.#events.keys()].every(id=>ids.has(id)),'Journal incomplet. La dernière vue saine reste disponible.')
       const next = full ? new Map() : new Map(this.#events)
       const hashes = full ? new Map() : new Map(this.#hashes)
       let clock = this.#clock
@@ -398,34 +390,68 @@ class Session {
           next.set(id,event)
           clock = Math.max(clock,event.clock)
       }
+      let keys
       if(opening){
-        // ListBucket does not imply GetObject. Recheck access for every event,
-        // keeping a fixed number of reads in flight even when one GET is slow.
-        let cursor=0, done=0, last=Date.now(), failed=false
-        const update=()=>progress('Lecture du journal chiffré · '+done+' / '+keys.length)
-        update()
-        const worker=async()=>{
-          try {
-            while(!failed && cursor<keys.length){
-              this.#active()
-              await read(keys[cursor++])
-              if(failed) return
-              this.#active()
-              done++
-              const now=Date.now()
-              if(done===1 || done===keys.length || done%20===0 || now-last>=500){
-                last=now
-                update()
-              }
+        // LIST does not confer GetObject. Start authenticated reads as pages arrive,
+        // keeping a single pool across pages and publishing only the complete snapshot.
+        const queue=[]
+        let cursor=0, done=0, last=Date.now(), finished=false, failed=false
+        let wake, ready=new Promise(resolve=>{wake=resolve})
+        const notify=()=>{
+          wake()
+          if(!finished && !failed) ready=new Promise(resolve=>{wake=resolve})
+        }
+        const update=()=>progress('Lecture du journal chiffré · '+done+' / '+queue.length)
+        const inventory=async()=>{
+          keys=await this.#store.list('journal/',undefined,(count,page)=>{
+            if(failed) throw new VaultError('Lecture interrompue.')
+            this.#active()
+            check(count<=MAX_READ)
+            progress('Inventaire du journal · '+count+(count===1?' événement':' événements'))
+            if(page){
+              for(const path of page) queue.push(path)
+              notify()
             }
-          } catch(error) {
-            failed=true
-            throw error
+          })
+          if(failed) return
+          this.#active()
+          check(keys.length<=MAX_READ)
+          // Stores without paginated notifications still return the complete inventory.
+          if(!queue.length) for(const path of keys) queue.push(path)
+          check(keys.length===queue.length && keys.every((path,i)=>path===queue[i]))
+          finished=true
+          update()
+          notify()
+        }
+        const worker=async()=>{
+          while(!failed){
+            if(cursor>=queue.length){
+              if(finished) return
+              await ready
+              continue
+            }
+            this.#active()
+            await read(queue[cursor++])
+            if(failed) return
+            this.#active()
+            done++
+            const now=Date.now()
+            if(done===1 || done===queue.length || done%20===0 || now-last>=500){
+              last=now
+              update()
+            }
           }
         }
-        await Promise.all(Array.from({length:Math.min(8,keys.length)},worker))
-        this.#active()
+        try {
+          await Promise.all([inventory(),...Array.from({length:8},worker)])
+        } finally {
+          failed=true
+          notify()
+        }
       }else{
+        keys=await this.#store.list('journal/')
+        this.#active()
+        check(keys.length<=MAX_READ)
         for(let i=0;i<keys.length;i+=4){
           if(full && i%100===0) report('Contrôle du journal · '+(i+1)+' / '+keys.length)
           this.#active()
@@ -433,6 +459,10 @@ class Session {
           this.#active()
         }
       }
+      this.#active()
+      check(keys.length <= MAX_READ,'Limite de lecture du journal atteinte.')
+      const ids = new Set(keys.map(k=>k.slice(8)))
+      check([...this.#events.keys()].every(id=>ids.has(id)),'Journal incomplet. La dernière vue saine reste disponible.')
       const view=!full && next.size===this.#events.size ? this.#projection() : project([...next.values()])
       return {view,entries:view.entries,next,hashes,clock}
   }
