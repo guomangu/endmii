@@ -88,7 +88,7 @@ for asset in ui/dist/assets/index-*.js ui/dist/assets/index-*.css ui/dist/assets
     cmp -- "$asset" "$client/ui/assets/${asset##*/}"
     assets+=("guuu-web/ui/assets/${asset##*/}")
 done
-for file in portable/index.html portable/*.js portable/*.css portable/LICENSE.hash-wasm; do
+for file in portable/index.html portable/manifest.webmanifest portable/guuu-{192,512}.png portable/*.js portable/*.css portable/LICENSE.hash-wasm; do
     cmp -- "$file" "$client/$file"
     assets+=("guuu-web/$file")
 done

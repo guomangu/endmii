@@ -100,6 +100,18 @@ async function respond(event,token) {
 
 self.addEventListener('fetch',event=>{
   const url=new URL(event.request.url)
+  if (url.origin===self.location.origin && event.request.mode==='navigate' &&
+      ['/portable/','/portable/index.html'].includes(url.pathname) && !self.navigator.onLine) {
+    // No CacheStorage and no network capability in this worker.
+    event.respondWith(new Response(`<!doctype html><html lang="fr"><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      <title>GUUU · Hors connexion</title><main><h1>GUUU · Hors connexion</h1>
+      <p>Reconnectez votre appareil pour ouvrir le Drive.</p>
+      <a href="/portable/">Réessayer</a></main></html>`,{headers:{
+        'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}}))
+    return
+  }
   if (url.origin!==self.location.origin || !url.pathname.startsWith('/portable/__media/')) return
   const token=!url.search && /^\/portable\/__media\/([0-9a-f]{64})$/.exec(url.pathname)?.[1]
   event.respondWith(respond(event,token).catch(()=>failure(404)))

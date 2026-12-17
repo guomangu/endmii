@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0b57d0">
   <title>GUUU · Drive</title>
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./viewer.css">
@@ -13,7 +14,11 @@
 <body>
 <header class="top">
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 11 16 4l13 7-13 7zM3 17l13 7 13-7M3 23l13 7 13-7"/></svg> GUUU</div>
-  <button id="theme" type="button">Thème sombre</button>
+  <div class="actions">
+    <button id="install-drive" type="button" class="primary" hidden>Installer GUUU</button>
+    <button id="refresh" hidden type="button" aria-label="Actualiser la vue" title="Actualiser la vue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 6"/></svg></button>
+    <button id="theme" type="button">Thème sombre</button>
+  </div>
 </header>
 <div id="login-progress">
   <div id="status" role="status"></div>
@@ -297,7 +302,7 @@
     </div></details>
   </aside>
   <section class="workspace">
-    <div class="actions"><input id="search" type="search" aria-label="Rechercher dans tout le compte" placeholder="Rechercher dans Drive" autocomplete="off"><button id="refresh" type="button" aria-label="Actualiser la vue" title="Actualiser la vue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 6"/></svg></button></div>
+    <div class="actions"><input id="search" type="search" aria-label="Rechercher dans tout le compte" placeholder="Rechercher dans Drive" autocomplete="off"></div>
     <small id="sync-status" role="status"></small>
     <nav id="crumbs" aria-label="Chemin"></nav>
     <h1 id="heading"></h1>

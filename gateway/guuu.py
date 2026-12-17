@@ -498,14 +498,15 @@ class Handler(socketserver.StreamRequestHandler):
             return self.reply(302, extra="Location: /portable/\r\n")
         if path.startswith("/portable/") and method in ("GET", "HEAD"):
             name = path[10:] or "index.html"
-            if not re.fullmatch(r"[a-zA-Z0-9_-]+[.](js|css)|index[.]html", name):
+            if not re.fullmatch(r"[a-zA-Z0-9_-]+[.](js|css)|index[.]html|manifest[.]webmanifest|guuu-(192|512)[.]png", name):
                 return self.reply(404)
             target = portable / name
             if target.is_symlink() or not target.is_file():
                 return self.reply(404)
-            mime = {".html":"text/html", ".js":"text/javascript", ".css":"text/css"}[target.suffix]
+            mime = {".html":"text/html", ".js":"text/javascript", ".css":"text/css",
+                    ".webmanifest":"application/manifest+json", ".png":"image/png"}[target.suffix]
             data = target.read_bytes()
-            self.reply(200, len(data), mime+"; charset=utf-8", policy=WORKER_POLICY if path == MEDIA_SW else PORTABLE_POLICY)
+            self.reply(200, len(data), (mime if target.suffix==".png" else mime+"; charset=utf-8"), policy=WORKER_POLICY if path == MEDIA_SW else PORTABLE_POLICY)
             if method == "GET":
                 self.wfile.write(data)
             return

@@ -324,7 +324,7 @@ function clearDrive(){
 function showLogin(keepDraft=false){
   clearDrive()
   wipe(keepDraft)
-  $('drive').hidden=true
+  $('refresh').hidden=$('drive').hidden=true
   $('access').hidden=false
   $('back').hidden=!current
 }
@@ -333,7 +333,7 @@ function activate(session){
   current=session
   updateLinks()
   showQueue(session)
-  $('drive').hidden=false
+  $('refresh').hidden=$('drive').hidden=false
   $('access').hidden=true
   for(const [id,account] of accounts) $('account').add(new Option(account.label,id))
   $('account').value=current.id
@@ -2189,3 +2189,37 @@ $('link-origin-form').onsubmit=event=>{event.preventDefault();saveOrigin(false)}
 $('link-origin-reset').onclick=()=>saveOrigin(true)
 $('link-origin-close').onclick=closeOrigin
 $('link-origin-dialog').oncancel=event=>{event.preventDefault();closeOrigin()}
+
+
+// Only the HTTPS Web client offers installation. Never persist an incoming
+// fragment, a bucket or a temporary desktop server in an OS launcher.
+import {available as registerWebPlayer} from './media-range.js'
+if(location.protocol==='https:' && location.hostname!=='appassets.androidplatform.net' &&
+   location.pathname.startsWith('/portable/') && window.top===window){
+  const button=$('install-drive'), standalone=matchMedia('(display-mode: standalone)')
+  let prompt
+  function reset(){
+    button.hidden=true
+    prompt=undefined
+  }
+  window.addEventListener('beforeinstallprompt',event=>{
+    if(standalone.matches || !event.isTrusted) return
+    event.preventDefault()
+    prompt=event
+    button.hidden=false
+  })
+  window.addEventListener('appinstalled',reset)
+  standalone.addEventListener('change',()=>{if(standalone.matches) reset()})
+  button.onclick=async()=>{
+    const choice=prompt
+    reset()
+    if(!choice) return
+    try{await choice.prompt()}
+    catch{error('Installation indisponible. Utilisez le menu de votre navigateur.')}
+  }
+  const manifest=document.createElement('link')
+  manifest.rel='manifest'
+  manifest.href='/portable/manifest.webmanifest'
+  document.head.append(manifest)
+  void registerWebPlayer()
+}

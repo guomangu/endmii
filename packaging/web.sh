@@ -22,7 +22,7 @@ for asset in ui/dist/assets/index-*.js ui/dist/assets/index-*.css ui/dist/assets
   [[ ${asset##*/} =~ ^(index-[a-zA-Z0-9_-]+\.(js|css)|manrope-[a-z-]+-[a-zA-Z0-9_-]+\.woff2)$ ]] || exit 1
   copy_asset "$asset" "$root/ui/assets"
 done
-for asset in portable/index.html portable/*.js portable/*.css portable/LICENSE.hash-wasm; do
+for asset in portable/index.html portable/manifest.webmanifest portable/guuu-{192,512}.png portable/*.js portable/*.css portable/LICENSE.hash-wasm; do
   copy_asset "$asset" "$root/portable"
 done
 for asset in index.html style.css app.js windows.js; do

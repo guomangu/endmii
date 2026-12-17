@@ -51,7 +51,7 @@ async function connect() {
   })
 }
 
-async function available() {
+export async function available() {
   if (!connecting) {
     connecting = new Promise(resolve=>{
       const timer=setTimeout(()=>resolve(false),5000)
