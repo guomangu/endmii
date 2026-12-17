@@ -90,13 +90,15 @@ test('Convergence des listes, préférences et reprises datées ou anciennes', a
   emit(2, 'resume', { target: a, value: 8, at: 100 })
   emit(3, 'resume', { target: a, value: 2.5, at: 200 })
   emit(2, 'resume', { target: b, value: 1, at: 300 })
+  // A delayed sync changes the resume position but cannot backdate the last reading.
+  emit(4, 'resume', { target: b, value: 0, at: 120 })
   emit(2, 'resume', { target: c, value: 5 })
   const state = project(events)
   assert.deepEqual(project([...events].reverse()), state)
   assert.deepEqual(state.playlists, [{ name: 'Films', ids: [b] }])
   assert.deepEqual(state.preferences, { theme: 'dark', audio: 'fr', subtitle: 'en' })
   assert.deepEqual(state.history, [{ id: b, at: 300 }, { id: a, at: 200 }])
-  assert.deepEqual(state.entries.map(e => [e.thumbnail, e.resume]), [[true, 2.5], [false, 1], [false, 5]])
+  assert.deepEqual(state.entries.map(e => [e.thumbnail, e.resume]), [[true, 2.5], [false, 0], [false, 5]])
   for (const bad of [{ at: -1 }, { op: 'preference', key: 'theme', value: 'red' },
     { op: 'playlist', name: '..', value: true }]) {
     assert.throws(() => project([...events.slice(0, -1), { ...events.at(-1), ...bad }]))
