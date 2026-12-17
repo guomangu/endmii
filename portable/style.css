@@ -397,3 +397,6 @@ aside,.tools{gap:.6rem}
 #existing-vault[open]>:not(summary){margin-top:.65rem}
 #existing-vault label,#vault-results,#vault-reference{min-width:0;max-width:100%}
 #vault-reference{font-family:monospace}
+#recovery-reference{font-family:monospace}
+#recovery label+label,#creation small{display:block;margin-top:.7rem}
+#recovery .check{display:flex}

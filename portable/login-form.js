@@ -51,17 +51,26 @@ function update() {
   }
   store(draft)
 }
+export function creationV2Available(){
+  return globalThis.guuuCreateV2!==false && document.querySelector('meta[name="guuu-create-v2"]')?.content==='enabled'
+}
+export function clearRepair(){
+  $('repair-option').hidden=true
+  $('repair-descriptor').checked=false
+}
 export function referenceMode(){
   const panel=$('existing-vault')
   panel.hidden=$('mode').value==='create'
   if(panel.hidden) panel.open=false
   const active=panel.open
-  $('username').required=!active
-  $('username-label').textContent=active?'Alias facultatif':'Identifiant'
+  const alias=active || (panel.hidden && creationV2Available() && $('create-v2').checked)
+  $('username').required=!alias
+  $('username-label').textContent=alias?'Alias facultatif':'Identifiant'
   $('vault-reference').required=active
   if(!active) clearDiscovery()
 }
 export function clearDiscovery(){
+  clearRepair()
   $('vault-results').replaceChildren()
   $('vault-results').parentElement.hidden=true
   $('vault-reference').value=''
@@ -72,7 +81,7 @@ export function loginConfig({discover=false}={}) {
   const explicit=$('existing-vault').open && $('mode').value!=='create'
   const config=normalize({
     url:origin(),region:$('region').value,
-    username:$('username').value.trim() || (explicit || discover?'Coffre':''),
+    username:$('username').value.trim() || (explicit || discover || ($('mode').value==='create' && creationV2Available() && $('create-v2').checked)?'Coffre':''),
     accessKey:$('accessKey').value,secretKey:$('secretKey').value
   })
   if(explicit && !discover){
@@ -100,17 +109,22 @@ export function resetLogin(keepDraft=false) {
   if(!keepDraft) store(null)
 }
 export function setupLogin() {
+  $('v2-option').hidden=!creationV2Available()
+  $('create-v2').onchange=referenceMode
   $('existing-vault').addEventListener('toggle',referenceMode)
   $('vault-reference').oninput=()=>{
+    clearRepair()
     if($('vault-reference').value) $('existing-vault').open=true
     referenceMode()
     $('vault-results').value=$('vault-reference').value
   }
   $('vault-results').onchange=()=>{
+    clearRepair()
     $('vault-reference').value=$('vault-results').value
   }
   for(const field of ['url','region','bucket','accessKey','secretKey']){
     $(field).addEventListener('input',()=>{
+      clearRepair()
       if($('vault-results').options.length) clearDiscovery()
     })
   }
