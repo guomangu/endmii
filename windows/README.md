@@ -1,6 +1,12 @@
 # GUUU sur Windows x86-64
 
-Ouvrir guuu-windows.exe pour lancer le [client portable](../portable/README.md) dans Edge ou le navigateur local. La CLI guuu.exe est indépendante. Le [serveur de ressources partagé](src/README.md) conserve le délai de cinq minutes du lanceur Windows. Sous Linux, la fenêtre intégrée gère son propre serveur.
+Ouvrir guuu-windows.exe pour lancer le [client portable](../portable/README.md) dans Edge ou le navigateur local. La CLI guuu.exe est indépendante. Le [serveur de ressources partagé](src/README.md) reste disponible tant que la page renouvelle son accès. Il s’arrête après dix minutes sans signal. Une longue mise en veille ou une suspension de l’onglet peut interrompre ce renouvellement. Terminer les transferts en cours puis relancer GUUU si le serveur est devenu indisponible. Le port change à chaque lancement, ne pas utiliser une ancienne URL en favori. Sous Linux, la fenêtre intégrée gère son propre serveur.
+
+## Réouverture sur un port temporaire
+
+La connexion manuelle reste disponible. Le lanceur ne recherche aucun profil dans le stockage associé au port du navigateur. Pour réutiliser les identifiants, choisir leur sauvegarde puis **Télécharger mon profil**. Conserver ce fichier chiffré dans un emplacement privé. Au lancement suivant, sélectionner **Importer mon profil chiffré** puis saisir le mot de passe du coffre. Le fichier contient les accès S3 chiffrés. Il ne contient pas le mot de passe et ne permet pas une ouverture automatique.
+
+Après un changement d’accès ou une mise à jour du journal, exporter à nouveau le profil pour actualiser la copie sur disque. Un ancien fichier ne contient pas les repères plus récents. Oublier le profil dans la page ne supprime pas les fichiers téléchargés. Supprimer séparément les exemplaires devenus inutiles.
 
 ## Association facultative
 
