@@ -66,6 +66,8 @@ sudo apt install ./guuu_0.1.0-5_amd64.deb
 <a id="connexion"></a>
 ## Créer ou rouvrir mon coffre
 
+**Version en développement sur Fedora et Debian.** Dans la fenêtre intégrée, cochez la mémorisation uniquement sur votre ordinateur personnel. Le trousseau Linux conserve les clés S3 et le mot de passe GUUU du dernier compte enregistré. Après fermeture, cliquez sur **Reprendre le dernier compte** et vérifiez le bucket. **Verrouiller** demande la suppression du compte mémorisé pendant la session. **Oublier la connexion** permet aussi de le retirer depuis le formulaire. Voir les [prérequis du trousseau](desktop/README.md).
+
 Dans la RC10, **Connexion S3** apparaît dès l’ouverture. Sur chaque appareil, utilisez les mêmes coordonnées et le même identifiant GUUU. Les clés S3 donnent accès au stockage. Votre mot de passe GUUU déchiffre le coffre sur cet appareil. Seuls les fichiers importés dans cet espace GUUU apparaissent dans **Mon Drive**.
 
 Collez l’adresse complète du bucket ou le point de terminaison IDrive e2, par exemple `s3.eu-west-4.idrivee2.com`. Dans le second cas, indiquez aussi le nom du bucket. Vérifiez la destination affichée avant de vous connecter. Sur un grand Drive, le compteur indique combien d’entrées du journal chiffré ont été traitées. Vous pouvez annuler la connexion puis corriger un champ.
@@ -212,6 +214,10 @@ Un nom déjà pris reçoit un numéro, par exemple `Film (2).mp4`. Une copie té
 Dans la RC10, la prélecture prépare jusqu’à 12 blocs de 4 Mio du titre suivant, dans un budget partagé de 48 Mio. L’économie de données signalée par le navigateur désactive cette lecture anticipée. Sur Android, Retour à la racine met GUUU en arrière-plan. **Fermer mes coffres** verrouille explicitement la session. Si Android supprime le processus, il faut rouvrir le coffre.
 
 La diffusion nécessite un récepteur compatible. Sur le Web, gardez la page ouverte. Sur Android, laissez GUUU dans les applications récentes. Fermer explicitement le coffre coupe la session. Une fermeture forcée du navigateur ou de l’application peut également interrompre la lecture et la diffusion.
+
+**Tri dans la version en développement.** L’historique, les vidéos, les images, la musique, les documents et les autres fichiers affichent les dernières lectures en premier, à la seconde près. Les fichiers jamais ouverts viennent ensuite. Ouvrez **Trier par** pour inverser l’ordre ou choisir le nom, la taille, le type ou la date de modification. **Récents** conserve par défaut la date de modification. Une liste personnalisée garde son ordre de lecture.
+
+**MKV et AVI dans la version en développement.** Essayez **Audio** et **Sous-titres** pour changer de langue. Le lecteur prépare localement les MKV compatibles, dont H.264/AAC et VP9/Opus selon le moteur. Il lit les sous-titres texte intégrés et les fichiers SRT ou VTT associés. Les AVI MJPEG avec audio PCM 16 bits disposent d’une conversion locale sur les moteurs équipés de WebCodecs. Un fichier AVI DivX ou Xvid, une piste DTS ou des sous-titres graphiques peuvent encore nécessiter un lecteur externe. Voir les [limites du lecteur](portable/README.md#lecteur-intégré).
 
 **Films de plusieurs gigaoctets.** Ouvrez la vidéo comme un autre fichier. Au-delà de 256 Mio, le lecteur peut demander uniquement les parties nécessaires au démarrage ou à un saut. Gardez le coffre ouvert pendant la lecture. La prise en charge du conteneur et des codecs dépend de l’appareil. Essayez un extrait avant de transférer toute votre collection.
 
