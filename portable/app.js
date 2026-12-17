@@ -7,10 +7,18 @@ import {pickBackupStore} from './local-backup.js'
 import {loginConfig,maskPassword,resetLogin,setupLogin} from './login-form.js'
 import {prefillProfile} from './profiles.js'
 import {notifyTransfer} from './background.js'
-import {expandQueue} from './play-queue.js'
+import {openLink,revokeLink,LinkError} from './links.js'
+import {expandQueue,filterQueue} from './play-queue.js'
 import {exportZip} from './zip-export.js'
 import {preview, download, closeViewer} from './viewer.js'
 
+function takeLink(){
+  if(!location.hash.startsWith('#link=')) return ''
+  const fragment=location.hash
+  history.replaceState(null,'',location.pathname+location.search)
+  return fragment
+}
+let initialLink=takeLink()
 const $ = id => document.getElementById(id)
 const accounts = new Map()
 const categories = ['Images','Musique','Vidéos','Documents','Autres']
@@ -254,6 +262,10 @@ function renderProfiles(){
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
 function clearDrive(){
+  closeLink()
+  clearGuest()
+  $('manage-links').hidden=$('share-playlist').hidden=true
+  $('share-playlist').onclick=null
   clearClipboard()
   singleDownload?.abort()
   singleDownload=null
@@ -311,6 +323,7 @@ function showLogin(keepDraft=false){
 function activate(session){
   clearDrive()
   current=session
+  updateLinks()
   showQueue(session)
   $('drive').hidden=false
   $('access').hidden=true
@@ -485,6 +498,8 @@ function render(){
   }
   $('heading').textContent=query?'Résultats du compte':local && parent?byId.get(parent).name:section
   const viewingList=!query && !!activeList
+  $('share-playlist').hidden=!viewingList || !canShare() || !order.size
+  $('share-playlist').onclick=()=>shareSelection([...order.keys()].filter(id=>byId.has(id)),playlist)
   if(viewingList) $('heading').textContent=playlist
   $('playlists').replaceChildren()
   if(!lists.length) $('playlists').append(text('small','Choisissez « + Liste » sur un fichier pour commencer.'))
@@ -1183,6 +1198,7 @@ const transferStates={
 }
 let fileTarget
 function lockSession(session) {
+  sharedLinks.delete(session)
   const queue=queues.get(session)
   queues.delete(session)
   queue?.close()
@@ -1398,7 +1414,8 @@ function selectionStatus(visible) {
     $(id).hidden=current.access!=='owner'
     $(id).disabled=!selection.size || !!clipboard?.controller
   }
-  for(const id of ['play-selection','playlist-selection','clear-selection','export-files'])
+  $('share-selection').hidden=!canShare()
+  for(const id of ['share-selection','play-selection','playlist-selection','clear-selection','export-files'])
     $(id).disabled=!selection.size
   $('selection-count').textContent=selection.size+(selection.size===1?' élément sélectionné':' éléments sélectionnés')+
     (selection.size>matches?' · '+(selection.size-matches)+' hors de cette vue':'')
@@ -1502,4 +1519,256 @@ async function downloadOne(entry) {
       downloadStatus.textContent=''
     }
   }
+}
+
+// Les jetons de révocation appartiennent à la session propriétaire, jamais au profil.
+const sharedLinks=new WeakMap()
+let linkTask
+function canShare(){
+  return current?.access==='owner' && !isOwnerInbox()
+}
+function updateLinks(){
+  $('manage-links').hidden=!canShare() || !sharedLinks.get(current)?.size
+}
+function closeLink(){
+  linkTask?.abort()
+  linkTask=null
+  $('link-dialog').close()
+  $('link-form').reset()
+  $('link-form').inert=false
+  $('link-form').onsubmit=null
+  $('link-list').replaceChildren()
+  $('link-status').textContent=$('link-summary').textContent=$('link-expiry').textContent=''
+  $('link-url').value=''
+}
+$('link-close').onclick=closeLink
+$('link-dialog').oncancel=event=>{event.preventDefault();closeLink()}
+function showLinks(){
+  const links=sharedLinks.get(current)
+  $('link-form').hidden=true
+  $('link-result').hidden=!links?.size
+  $('link-history').hidden=links?.size<=1
+  $('link-list').replaceChildren()
+  let index=0
+  for(const [id,link] of links || []){
+    $('link-list').add(new Option(++index+' · '+link.label+' · '+expiry(link),id))
+  }
+  if(links?.size) selectLink()
+  else $('link-url').value=$('link-expiry').textContent=''
+}
+function expiry(link){
+  return 'Expiration le '+new Date(link.expires).toLocaleString('fr-FR')
+}
+function selectLink(){
+  const link=sharedLinks.get(current)?.get($('link-list').value)
+  if(!link) return
+  $('link-url').value=link.url
+  $('link-expiry').textContent=expiry(link)
+  $('link-status').textContent=''
+  $('link-copy').disabled=link.expires<=Date.now()
+}
+$('link-list').onchange=selectLink
+$('manage-links').onclick=()=>{
+  if(!canShare() || busy) return
+  showLinks()
+  $('link-dialog').showModal()
+}
+$('link-copy').onclick=async()=>{
+  const url=$('link-url').value
+  if(!url) return
+  try{
+    await navigator.clipboard.writeText(url)
+    if($('link-url').value===url) $('link-status').textContent='Lien copié.'
+  }catch{
+    if($('link-url').value!==url) return
+    $('link-url').select()
+    $('link-status').textContent='Copiez le lien sélectionné manuellement.'
+  }
+}
+$('link-revoke').onclick=async()=>{
+  const session=current, links=sharedLinks.get(session)
+  const id=$('link-list').value, link=links?.get(id)
+  if(!link || !confirm('Révoquer ce lien pour tous ses destinataires ?')) return
+  $('link-revoke').disabled=$('link-list').disabled=true
+  $('link-status').textContent='Révocation en cours…'
+  try{
+    await revokeLink(id,link.token)
+    links.delete(id)
+    if(current!==session) return
+    updateLinks()
+    if($('link-list').value!==id) return
+    showLinks()
+    $('link-status').textContent='Lien révoqué.'+(links.size?' Un autre lien est affiché.':'')
+  }catch{
+    if($('link-list').value===id) $('link-status').textContent='Révocation non confirmée. Réessayez avant de verrouiller ce compte.'
+  }finally{
+    $('link-revoke').disabled=$('link-list').disabled=false
+  }
+}
+$('share-selection').onclick=()=>shareSelection([...selection])
+function shareSelection(ids,label=''){
+  if(!canShare() || busy || !ids.length) return
+  const session=current
+  const summary=(label?label+' · ':'')+ids.length+(ids.length===1?' élément':' éléments')
+  $('link-summary').textContent=summary
+  $('link-result').hidden=true
+  $('link-form').hidden=$('link-create').disabled=false
+  let protectedAttempt=false
+  $('link-form').onsubmit=async event=>{
+    event.preventDefault()
+    if(linkTask || current!==session) return
+    const phrase=$('link-phrase').value
+    if(protectedAttempt && !phrase && !confirm('Créer ce lien sans phrase de protection ?')) return
+    protectedAttempt=!!phrase
+    const task=linkTask=new AbortController()
+    $('link-form').inert=true
+    $('link-phrase').value=''
+    $('link-create').disabled=true
+    $('link-status').textContent='Création du lien…'
+    try{
+      const link=await session.shareLink(ids,{ttl:Number($('link-ttl').value),phrase,signal:task.signal,
+        onProgress:({done,total})=>{
+          if(linkTask===task) $('link-status').textContent='Préparation · '+done+' / '+total
+        }})
+      if(task.signal.aborted || session.locked){
+        await revokeLink(link.id,link.token)
+        return
+      }
+      if(!sharedLinks.has(session)) sharedLinks.set(session,new Map())
+      sharedLinks.get(session).set(link.id,{...link,label:summary})
+      updateLinks()
+      showLinks()
+      $('link-list').value=link.id
+      selectLink()
+      $('link-copy').focus()
+    }catch(reason){
+      if(linkTask===task) $('link-status').textContent=reason instanceof LinkError?reason.message:'Création impossible. Vérifiez la connexion et les fichiers sélectionnés.'
+    }finally{
+      if(linkTask===task){
+        linkTask=null
+        $('link-form').inert=false
+        $('link-create').disabled=false
+      }
+    }
+  }
+  $('link-dialog').showModal()
+}
+
+// Un partage reçu ne passe jamais par activate(), les profils ou le journal du Drive.
+let guestRequest, guestSession, guestDownload, guestExpiry
+function clearGuest(){
+  clearTimeout(guestExpiry)
+  const session=guestSession
+  guestSession=null
+  guestRequest?.abort()
+  guestDownload?.abort()
+  guestRequest=guestDownload=null
+  session?.lock()
+  $('guest').hidden=$('guest-form').hidden=$('guest-play').hidden=true
+  $('guest-form').reset()
+  $('guest-form').onsubmit=$('guest-play').onclick=null
+  $('guest-info').textContent=$('guest-status').textContent=''
+  $('guest-files').replaceChildren()
+}
+$('guest-close').onclick=()=>lock(true)
+async function openGuest(fragment,phrase=''){
+  if(guestRequest) return
+  $('access').hidden=true
+  $('guest').hidden=false
+  $('guest-form').hidden=true
+  $('guest-form').onsubmit=null
+  $('guest-phrase').value=''
+  $('guest-status').textContent='Ouverture du partage…'
+  const request=guestRequest=new AbortController()
+  try{
+    const session=await openLink(fragment,phrase,request.signal,async url=>{
+      if(request.signal.aborted) return false
+      return confirm('Ce partage utilise un stockage tiers. La lecture ou le téléchargement révélera votre adresse IP à '+new URL(url).origin+'. Autoriser cette connexion ?')
+    })
+    if(request.signal.aborted){ session.lock();return }
+    fragment=phrase=''
+    guestSession=session
+    const expire=()=>{
+      if(guestSession!==session) return
+      clearGuest()
+      void closeViewer().catch(()=>{})
+      $('guest').hidden=false
+      $('guest-status').textContent='Partage expiré ou fermé.'
+    }
+    if(session.signal.aborted || session.expires<=Date.now()) return expire()
+    session.signal.addEventListener('abort',expire,{once:true})
+    guestExpiry=setTimeout(expire,session.expires-Date.now())
+    renderGuest(session)
+  }catch(reason){
+    if(request.signal.aborted) return
+    guestRequest=null
+    $('guest-status').textContent=reason instanceof LinkError?reason.message:'Impossible d’ouvrir ce partage. Vérifiez le lien et sa validité.'
+    if(reason.code==='phrase'){
+      $('guest-status').textContent=phrase?'Phrase incorrecte ou lien invalide.':'Saisissez la phrase transmise par la personne qui partage ces fichiers.'
+      $('guest-form').hidden=false
+      $('guest-form').onsubmit=event=>{
+        event.preventDefault()
+        void openGuest(fragment,$('guest-phrase').value)
+      }
+      $('guest-phrase').focus()
+    }
+  }
+}
+function renderGuest(session){
+  const entries=session.entries, queue=filterQueue(entries)
+  $('guest-status').textContent=''
+  $('guest-info').textContent=entries.length+(entries.length===1?' fichier · ':' fichiers · ')+expiry(session)
+  const play=entry=>{
+    if(guestSession!==session) return
+    void preview(session,entry,entries).catch(()=>{
+      if(guestSession===session) $('guest-status').textContent='Lecture impossible. Essayez le téléchargement.'
+    })
+  }
+  $('guest-play').hidden=!queue.length
+  $('guest-play').onclick=()=>play(queue[0])
+  const supported=new Set(queue)
+  function guestRow(entry){
+    const row=document.createElement('li')
+    const name=text('span',entry.path || entry.name)
+    name.append(text('small',size(entry.size)))
+    row.append(name)
+    if(supported.has(entry)) row.append(button('Ouvrir',()=>play(entry)))
+    row.append(button('Télécharger',async()=>{
+      if(guestSession!==session) return
+      if(guestDownload){
+        $('guest-status').textContent='Attendez la fin du téléchargement en cours.'
+        return
+      }
+      if(entry.size>256*1024**2 && !window.showSaveFilePicker){
+        $('guest-status').textContent='Au-delà de 256 Mio, ouvrez ce lien sur un ordinateur avec un navigateur permettant d’enregistrer directement sur le disque.'
+        return
+      }
+      const task=guestDownload=new AbortController()
+      $('guest-status').textContent='Téléchargement en cours…'
+      try{
+        await download(session,entry,task)
+        if(guestDownload===task) $('guest-status').textContent=''
+      }catch(reason){
+        if(guestDownload===task) $('guest-status').textContent=reason.name==='AbortError'?'Téléchargement annulé.':'Téléchargement impossible. Vérifiez la connexion et la validité du lien.'
+      }finally{
+        if(guestDownload===task) guestDownload=null
+      }
+    }))
+    return row
+  }
+  function page(start){
+    const files=$('guest-files')
+    files.replaceChildren(...entries.slice(start,start+100).map(guestRow))
+    if(entries.length<=100) return
+    const nav=text('li',(start+1)+' – '+Math.min(start+100,entries.length)+' sur '+entries.length)
+    if(start) nav.append(button('Précédents',()=>page(start-100)))
+    if(start+100<entries.length) nav.append(button('Suivants',()=>page(start+100)))
+    files.append(nav)
+    files.querySelector('button').focus()
+  }
+  page(0)
+}
+if(initialLink){
+  void openGuest(initialLink)
+  initialLink=''
 }
