@@ -104,10 +104,15 @@ async function checkDrive(page) {
     const body=await response.text()+`
       const demoEntries=[
         {id:'folder',name:'Documents',parent:'',folder:true},
+        {id:'nested',name:'Archives',parent:'folder',folder:true},
+        {id:'text',name:'note.txt',type:'text/plain',parent:'nested'},
         {id:'pdf',name:'Contrat.pdf',type:'application/pdf',parent:'folder',favorite:true},
+        {id:'excluded',name:'Hors sélection.mp4',type:'video/mp4',parent:''},
         {id:'image',name:'Photo.jpg',type:'image/jpeg',parent:''}
       ].map(e=>({modified:1,size:1024,tags:[],...e}))
-      const demo={id:'demo',label:'Exemple',access:'owner',profiles:[],lock(){},
+      window.showDirectoryPicker=undefined
+      const demo={entries:demoEntries,read:async()=>new Blob([new Uint8Array(1024)]),
+        async *chunks(){yield new Uint8Array(1024)},id:'demo',label:'Exemple',access:'owner',profiles:[],lock(){},
         view:()=>({entries:demoEntries,playlists:[],history:[]})}
       accounts.set(demo.id,{session:demo,label:demo.label})
       activate(demo)
@@ -122,10 +127,33 @@ async function checkDrive(page) {
   await page.click('#mkdir')
   await page.locator('#folder-dialog').waitFor()
   await page.keyboard.press('Escape')
+  await page.click('#select-files')
+  await page.getByLabel('Sélectionner Documents',{exact:true}).check()
   await page.locator('#entries .open').filter({hasText:'Documents'}).click()
   assert.equal(await page.textContent('#heading'),'Documents')
+  await page.getByLabel('Sélectionner Archives',{exact:true}).check()
   await page.fill('#search','photo')
   await page.locator('#entries .open').filter({hasText:'Photo.jpg'}).waitFor()
+  await page.locator('#select-all').check()
+  assert.match(await page.textContent('#selection-count'),/^3 éléments sélectionnés.*2 hors/)
+  await fits()
+  await page.click('#playlist-selection')
+  assert.match(await page.textContent('#playlist-file'),/^3 fichiers/)
+  await page.click('#playlist-cancel')
+  await page.click('#play-selection')
+  await page.locator('.guuu-viewer pre').waitFor()
+  assert.equal(await page.locator('.guuu-viewer .queue button').count(),3)
+  await page.click('#viewer-close')
+  await page.click('#clear-selection')
+  assert.ok(await page.isDisabled('#play-selection'))
+  await page.fill('#search','documents')
+  await page.locator('#select-all').check()
+  const pending=page.waitForEvent('download',{timeout:10000})
+  await page.click('#export-files')
+  const download=await pending
+  assert.match(download.suggestedFilename(),/\.zip$/)
+  assert.equal(await download.failure(),null)
+  assert.ok(await page.isHidden('#selection'))
   await page.locator('#sections button').filter({hasText:'Favoris'}).click()
   assert.equal(await page.inputValue('#search'),'')
   assert.equal(await page.locator('#entries .open').count(),1)
