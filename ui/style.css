@@ -402,3 +402,14 @@ body:has(.viewer.mini[open]) main{padding-bottom:40dvh}
   #background-form{grid-template-columns:minmax(0,1fr)}
   #background-dialog .actions button{width:100%}
 }
+
+header:has(#cast-controls){height:auto;min-height:82px;flex-wrap:wrap;padding-block:10px}
+#cast-controls{order:10;flex:1 0 100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-radius:16px;background:var(--pale);padding:4px 12px}
+#cast-controls span{font-weight:650;margin-right:auto}
+#cast-controls button{min-height:44px}
+#cast-controls small{flex-basis:100%;margin-bottom:4px}
+#cast-system{background:var(--canvas);padding:12px;border-radius:12px;line-height:1.55}
+@media(max-width:500px){
+  #cast-controls{padding:10px;justify-content:space-between}
+  #cast-controls span{flex-basis:100%}
+}
