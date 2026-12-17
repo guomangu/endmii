@@ -61,7 +61,7 @@ export async function available() {
   return connecting
 }
 
-export async function openRange(session,entry,mime,signal,prefix=new Map()) {
+export async function openRange(session,entry,mime,signal,prefix=new Map(),patch) {
   const {size,id}=entry
   if (!Number.isSafeInteger(size) || size<=0 || size>2*1024**4 ||
       !/^(?:audio|video)\/[a-z0-9.+-]+$/i.test(mime) ||
@@ -151,7 +151,9 @@ export async function openRange(session,entry,mime,signal,prefix=new Map()) {
         const bytes=await block(Math.floor(offset/PART),reading.signal)
         if (!reading.signal.aborted && !closed) {
           const start=offset%PART
-          const data=new Uint8Array(bytes.subarray(start,start+length))
+          const raw=bytes.subarray(start,start+length)
+          const data=new Uint8Array(patch ? patch(raw,offset) : raw)
+          if(data.length!==length) return cancel()
           port.postMessage(data,[data.buffer])
         }
       } catch { cancel() }
