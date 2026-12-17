@@ -1,4 +1,5 @@
 import {profile} from './profiles.js'
+import {ClipboardError,planPaste,projectMoves} from './clipboard.js'
 import {mediaMetadata,validMedia} from './metadata.js'
 import {thumbnailBytes,MAX_THUMB} from './thumbs.js'
 import {normalize,S3,transferRetry} from './s3.js'
@@ -20,6 +21,13 @@ function safeName(name) {
 const integer = n => Number.isSafeInteger(n) && n >= 0
 function validate(e) {
   check(e?.v === 1 && validId(e.id) && integer(e.clock) && e.clock > 0 && e.clock < 2 ** 48)
+  if (e.move!==undefined) {
+    // RC8 interprets this extension as removing a nonexistent profile.
+    check(e.op==='profile' && e.target===e.id && e.value===null &&
+      Object.keys(e).length===7 && validId(e.move?.id) &&
+      Object.keys(e.move).length===3 && e.move.id!==e.move.parent && (e.move.parent==='' || validId(e.move.parent)))
+    safeName(e.move.name)
+  }
   if (e.op === 'add') {
     safeName(e.name)
     check(e.media===undefined || (!e.folder && validMedia(e.media)))
@@ -59,7 +67,7 @@ export function project(events) {
   const preferences={theme:'',audio:'',subtitle:''}
   const groups=new Map(), latest=new Map(), profiles=new Map()
   check(events.length <= MAX_READ)
-  const entries = new Map(), ids = new Set()
+  const entries = new Map(), ids = new Set(), moves=[]
   for (const e of events) {
     validate(e)
     check(!ids.has(e.id))
@@ -76,7 +84,11 @@ export function project(events) {
     } else if (e.op==='preference') {
       preferences[e.key]=e.value
     } else if (e.op==='profile') {
-      if (e.value===null) profiles.delete(e.target)
+      if(e.move){
+        check(entries.has(e.move.id) && (!e.move.parent || entries.get(e.move.parent)?.folder))
+        check(!profiles.has(e.id))
+        moves.push(e.move)
+      }else if (e.value===null) profiles.delete(e.target)
       else profiles.set(e.target,{id:e.target,...profile(e.value)})
     } else {
       const entry = entries.get(e.target)
@@ -99,7 +111,9 @@ export function project(events) {
   }
   const playlists=Array.from(groups,([name,members])=>({name,ids:[...members]})).filter(p=>p.ids.length)
   const history=Array.from(latest,([id,at])=>({id,at})).sort((a,b)=>b.at-a.at)
-  return {entries:[...entries.values()],preferences,playlists,history,profiles:[...profiles.values()]}
+  const physical=[...entries.values()]
+  const ordered=moves.length ? projectMoves(physical,moves) : physical
+  return {entries:ordered,preferences,playlists,history,profiles:[...profiles.values()]}
 }
 
 async function fileKey(secret) {
@@ -239,6 +253,8 @@ class Session {
   get id() { return this.#id }
   get coordinates() { return this.#coordinates }
   get profiles() { return this.#access==='owner' ? project([...this.#events.values()]).profiles : [] }
+  #parents=new Map()
+  #treeRevision=0
   #key; #store; #controller; #prefix; #events = new Map(); #clock = 0; #queue = Promise.resolve()
   constructor(token,id,{url,region,username},prefix,key,recovery,store,controller,envelope,access,config) {
     this.#access=access
@@ -264,6 +280,7 @@ class Session {
   lock() {
     this.#controller.abort()
     this.#events.clear()
+    this.#parents.clear()
     this.#temporary.clear()
     this.#hashes.clear()
     this.#config=this.#coordinates=this.#envelope=null
@@ -282,8 +299,12 @@ class Session {
     this.#commit(snapshot)
     return snapshot.entries
   }
-  #commit({next,clock,hashes}) {
+  #commit({next,clock,hashes,entries}) {
     this.#active()
+    for(const [id,event] of next){
+      if(!this.#events.has(id) && (event.op==='add' || event.move)) this.#treeRevision++
+    }
+    this.#parents=new Map(entries.filter(e=>e.folder).map(e=>[e.id,e.parent]))
     this.#events=next
     this.#clock=clock
     this.#hashes=hashes
@@ -424,6 +445,12 @@ class Session {
       check(entry?.folder && ++depth<=64,'Dossier invalide ou profondeur maximale atteinte.')
       path=entry.parent
     }
+    const physicalDepth=depth
+    depth=1
+    for(path=parent;path!=='';path=this.#parents.get(path)){
+      check(this.#parents.has(path) && ++depth<=64,'Dossier invalide ou profondeur maximale atteinte.')
+    }
+    return physicalDepth
   }
   async #append(fields) {
     if (fields.op==='add') this.#deposit()
@@ -443,6 +470,9 @@ class Session {
     this.#active()
     this.#clock=event.clock
     this.#events.set(event.id,event)
+    if(event.op==='add' || event.move) this.#treeRevision++
+    if(event.folder) this.#parents.set(event.id,event.parent)
+    if(event.move && this.#parents.has(event.move.id)) this.#parents.set(event.move.id,event.move.parent)
     this.#hashes.set(event.id,hash)
     return event.id
   }
@@ -505,6 +535,102 @@ class Session {
       check(this.profiles.some(p=>p.id===target),'Profil introuvable.')
       return this.#append({op:'profile',target,value:null})
     })
+  }
+  // The legacy add tree is immutable. A parent moved towards the root may
+  // still be 64 levels deep for RC8, so check both trees before any writes.
+  #copyDepth(plan,parent) {
+    const first=this.#folder(parent), depths=new Map()
+    for(const item of plan){
+      const depth=item.parent===parent ? first : depths.get(item.parent)+1
+      check(depth<=64,'Copie trop profonde pour les versions antérieures du coffre.')
+      if(item.entry.folder) depths.set(item.entry.id,depth)
+    }
+  }
+  async #copyData(file,id,secret,signal) {
+    const key=await fileKey(secret)
+    const store=signal && AbortSignal.any
+      ? new S3(this.#config,this.#prefix,AbortSignal.any([this.signal,signal])) : this.#store
+    const put=async(path,plain)=>{
+      try {
+        this.#active()
+        signal?.throwIfAborted()
+        const bytes=await seal(key,plain,this.#prefix+path)
+        this.#active()
+        signal?.throwIfAborted()
+        await store.put(path,bytes)
+      }finally{plain.fill(0)}
+    }
+    let i=0
+    for await(const plain of this.#chunks(file,0,undefined,store)){
+      await put('data/'+id+'/'+i++,plain)
+      signal?.throwIfAborted()
+    }
+    if(file.thumbnail){
+      const blob=await this.#thumbnail(file,false)
+      check(blob,'Miniature source absente.')
+      await put('thumb/'+id,new Uint8Array(await blob.arrayBuffer()))
+    }
+  }
+  async paste(mode,ids,parent,onProgress=()=>{},control={}) {
+    let done=0,total=0
+    const {signal}=control
+    const active=()=>{this.#owner();signal?.throwIfAborted()}
+    try {
+      active()
+      check(Array.isArray(ids) && ids.length>0 && ids.length<=MAX_EVENTS && ids.every(validId) &&
+        (mode==='copy' || mode==='move') && (parent==='' || validId(parent)) && typeof onProgress==='function',
+        'Sélection ou destination invalide.')
+      const selected=[...ids]
+      const {plan,profiles,revision}=await this.#serial(async()=>{
+        active()
+        const entries=await this.#refresh()
+        active()
+        const plan=planPaste(entries,mode,selected,parent)
+        check(this.revision+plan.length<=MAX_EVENTS,'Limite du journal atteinte.')
+        if(mode==='copy' && plan.length) this.#copyDepth(plan,parent)
+        const profiles=new Set()
+        if(mode==='move') for(const event of this.#events.values()){
+          if(event.op==='profile') profiles.add(event.target)
+        }
+        return {plan,profiles,revision:this.#treeRevision}
+      })
+      total=plan.length
+      onProgress({done,total})
+      const mapped=new Map()
+      for(const {entry,parent:sourceParent,name} of plan){
+        active()
+        const id=randomId()
+        let event
+        if(mode==='move'){
+          check(id!==this.id && !profiles.has(id) && !this.#events.has(id))
+          event={id,op:'profile',target:id,value:null,move:{id:entry.id,parent:sourceParent,name}}
+        }else{
+          const {folder,size,type,modified,media,thumbnail}=entry
+          const secret=folder?'':randomId()
+          const target=sourceParent===parent ? parent : mapped.get(sourceParent)
+          event={id,op:'add',parent:target,name,folder,size,type,modified,media,thumbnail,secret}
+          validate({v:1,clock:1,...event})
+          check(encode({v:1,clock:2**48-1,...event}).length+29<=16384,'Métadonnées trop volumineuses.')
+          if(folder) mapped.set(entry.id,id)
+          else await this.#copyData(this.#events.get(entry.id),id,secret,signal)
+        }
+        // Do not block unrelated operations while reading multi-GiB files.
+        await this.#serial(()=>{
+          active()
+          check(this.#treeRevision===revision+done,'Le coffre a changé. Actualisez-le avant de poursuivre.')
+          return this.#append(event)
+        })
+        done++
+        onProgress({done,total})
+      }
+      return {done,total}
+    }catch(reason){
+      const error=signal?.aborted || reason?.name==='AbortError'
+        ? new DOMException('Collage annulé.','AbortError')
+        : new VaultError(reason instanceof VaultError || reason instanceof ClipboardError ? reason.message :
+          'Collage interrompu. Actualisez le compte et vérifiez les fichiers déjà présents.')
+      throw Object.assign(error,{done,total})
+    }
   }
   mkdir(parent,name) { return this.#serial(()=>this.#dir(parent,name)) }
   favorite(target,value) { return this.#serial(()=>this.#append({op:'favorite',target,value})) }
@@ -1089,7 +1215,7 @@ class Session {
     check(integer(startBlock) && startBlock<=Math.ceil(file.size/PART))
     yield* this.#chunks(file,startBlock,control)
   }
-  async *#chunks(file,startBlock=0,control) {
+  async *#chunks(file,startBlock=0,control,store=this.#store) {
     const transfer=control && this.#transfer(control)
     this.#active()
     const id=file.id
@@ -1098,7 +1224,7 @@ class Session {
       this.#active()
       const path='data/'+id+'/'+i, size=Math.min(PART,file.size-i*PART)
       const bytes=transfer ? await transfer.retry(()=>transfer.store.get(path,size+29))
-        : await this.#store.get(path,size+29)
+        : await store.get(path,size+29)
       this.#active()
       check(bytes?.length===size+29,'Fichier incomplet.')
       const plain=await unseal(key,bytes,this.#prefix+path)

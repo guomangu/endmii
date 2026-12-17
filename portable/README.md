@@ -86,6 +86,14 @@ Dans **Sauvegarde complète · V2**, choisir Exporter, puis le dossier local ou 
 
 `archive.js` encode GUUUARC1 avec une enveloppe GUK2 dédiée (Argon2id et AES-256-GCM), la taille du manifeste chiffré sur 32 bits petit-boutistes, puis le manifeste et les blocs de 4 Mio. Le manifeste authentifie l’en-tête. Les blocs authentifient l’empreinte du manifeste chiffré et leurs indices de fichier et de bloc. Le décodeur refuse les tailles incohérentes et les octets supplémentaires.
 
+## Copier et déplacer
+
+Dans le compte propriétaire, utiliser **Copier** ou **Couper** sur une ligne ou sur la sélection. Rejoindre la destination dans **Mon Drive**, hors recherche, puis choisir **Coller ici**. Les raccourcis Ctrl ou Cmd avec C, X et V fonctionnent hors saisie et dialogue. Le presse-papiers reste en mémoire et se vide au changement de compte ou au verrouillage. **Annuler** retire la préparation ou interrompt les prochaines écritures. Les éléments déjà publiés restent acquis. Après une erreur, actualiser avant de relancer.
+
+`engine.js` expose `session.paste(mode, ids, parent, onProgress, control)` au propriétaire. Les modes sont `copy` et `move`. La progression et le résultat indiquent `done` et `total` en éléments. Un signal d’annulation interrompt le travail. La copie parcourt les dossiers parents avant les enfants, attribue de nouveaux identifiants et rechiffre chaque fichier et sa miniature avec une clé indépendante par blocs de 4 Mio maximum. Les dates et métadonnées média sont reprises. Les favoris, étiquettes, listes et positions restent associés aux originaux. Une interruption avant la publication peut laisser des blocs orphelins.
+
+Un déplacement conserve les identifiants, les attributs et tous les objets d’origine. Un événement de journal chiffré `profile` de valeur nulle cible son propre identifiant neuf, distinct des profils connus. L’extension `move` décrit la nouvelle position. RC8 ouvre le compte avec les positions historiques sans retirer de profil. Pour préserver cette compatibilité, les ajouts doivent respecter la profondeur maximale de 64 dans les deux arborescences. `clipboard.js` résout les homonymes et les racines imbriquées. Un déplacement devenu cyclique ou trop profond après une modification concurrente est ignoré lors du rejeu. Les sauvegardes lisent la vue effective, parents avant descendants.
+
 ## Stockage et limites
 
 - `s3.js` signe les appels SigV4 directs. Sous `guuu-portable-v1/<hash>/`, le hash est le SHA-256 hexadécimal de l’origine HTTPS, un LF, puis l’identifiant UTF-8 normalisé NFC sans blancs périphériques, sensible à la casse. Un observateur peut deviner un identifiant. Les tailles, nombres et dates des objets restent visibles.
