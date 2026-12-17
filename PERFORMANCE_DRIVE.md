@@ -112,3 +112,11 @@ node --test portable/tests/{native-journal,signing,opening,screen-wake,transfers
 ```
 
 Le diagnostic facultatif du [client portable](portable/tests/README.md) ne conserve que des compteurs et durées. Éviter les exports HAR et les journaux d’en-têtes signés. Les références techniques ont été consultées le 17 décembre 2026.
+
+## Réouverture protégée · référence locale
+
+Le 17 décembre 2026, sur Linux avec Node 22.23.4, dix exécutions indépendantes de `node --test portable/tests/opening.mjs` à partir de 536f852 donnent 3 138 ms au p50 et 3 668 ms au p95 pour l’ouverture (rang supérieur entier, 500 films simulés, dix dossiers, 100 ms par requête, pic de 32 GET). Les compilations concurrentes ajoutent de la variabilité. Le p95 sur dix essais est le maximum observé.
+
+À 99be527, vingt appels successifs à `unlockProfile` sur un profil synthétique déjà sauvegardé donnent 347 ms au p50 et 458 ms au p95. Le pont de test clone le catalogue en mémoire. Ce coût inclut la dérivation locale et la validation du profil. Il exclut le trousseau réel, le réseau et la seconde dérivation pour ouvrir le coffre distant.
+
+Le binaire Linux installé au début des mesures (SHA-256 `4ca0eb10fc1e59d0afe2e223b8267c58e09742384251e34e0ed32829af70e893`) contient les octets de app.js de ba8dac3, engine.js de c87d17b et index.html de 914b024. Les fichiers accounts.js et device.js correspondent à 536f852. Ces correspondances partielles ne suffisent pas à établir une version de distribution. Les mesures portent sur les sources.
