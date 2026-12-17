@@ -9,6 +9,9 @@ import android.webkit.WebMessagePort;
 import android.webkit.WebView;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.DataInputStream;
+import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.security.KeyStore;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
@@ -26,10 +29,28 @@ final class Profiles {
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private WebMessagePort port;
     private boolean busy;
+    private java.util.function.Consumer<Boolean> completion;
+
+    void flush(java.util.function.Consumer<Boolean> after) {
+        if (completion != null) return;
+        if (port == null) { after.accept(true); return; }
+        WebMessagePort channel = port;
+        completion = after;
+        try { channel.postMessage(new WebMessage("flush")); }
+        catch (RuntimeException unavailable) { finish(channel,false); }
+    }
+
+    private void finish(WebMessagePort channel, boolean success) {
+        if (channel != port || completion == null) return;
+        java.util.function.Consumer<Boolean> after = completion;
+        completion = null;
+        after.accept(success);
+    }
 
     void close() {
         if (port != null) port.close();
         port = null;
+        completion = null;
         busy = false;
     }
 
@@ -42,8 +63,13 @@ final class Profiles {
         port.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
             @Override public void onMessage(WebMessagePort channel, WebMessage message) {
                 String raw = message.getData();
-                if (channel != port || busy || !root.equals(view.getUrl()) ||
+                if (channel != port || !root.equals(view.getUrl()) ||
                     raw == null || raw.length() > 1120000) return;
+                if ("flushed".equals(raw) || "failed".equals(raw)) {
+                    finish(channel,"flushed".equals(raw));
+                    return;
+                }
+                if (busy) return;
                 busy = true;
                 IO.execute(() -> {
                     JSONObject reply = new JSONObject();
@@ -80,9 +106,18 @@ final class Profiles {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         String op = request.getString("op");
         if ("readProfiles".equals(op)) {
-            if (!file.exists()) return new JSONArray();
-            if (file.length() > 560028 || file.length() < 28) throw new IllegalArgumentException();
-            byte[] input = storage.readFully();
+            // openRead recovers an interrupted atomic replacement before we
+            // examine the file. A missing base alone does not mean first use.
+            byte[] input;
+            try (FileInputStream source = storage.openRead()) {
+                long size = source.getChannel().size();
+                if (size > 560028 || size < 28) throw new IllegalArgumentException();
+                input = new byte[(int)size];
+                new DataInputStream(source).readFully(input);
+            } catch (FileNotFoundException absent) {
+                if (file.exists() || new File(file.getPath()+".bak").exists()) throw absent;
+                return new JSONArray();
+            }
             cipher.init(Cipher.DECRYPT_MODE,key(false),new GCMParameterSpec(128,input,0,12));
             cipher.updateAAD(ALIAS.getBytes(UTF_8));
             return new JSONArray(new String(cipher.doFinal(input,12,input.length-12),UTF_8));
@@ -101,7 +136,7 @@ final class Profiles {
                 !row.getString("id").matches("[a-f0-9]{64}") ||
                 !row.getString("generation").matches("[a-f0-9]{64}") ||
                 !row.getString("salt").matches("[a-f0-9]{32}") ||
-                !(row.get("auto") instanceof Boolean) || !(row.get("suspended") instanceof Boolean) ||
+                !Boolean.FALSE.equals(row.get("auto")) || !(row.get("suspended") instanceof Boolean) ||
                 body.length()%2!=0 || !body.matches("[a-f0-9]{60,16384}")) throw new IllegalArgumentException();
         }
         cipher.init(Cipher.ENCRYPT_MODE,key(!file.exists()));

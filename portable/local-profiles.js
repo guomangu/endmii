@@ -224,6 +224,12 @@ export async function updateAnchor(profile,session){
 }
 
 const flushers=new WeakMap()
+const activeFlushers=new Set()
+export async function flushProfiles(){
+  const results=await Promise.allSettled([...activeFlushers].map(flush=>flush()))
+  await queue
+  return results.every(result=>result.status==='fulfilled')
+}
 export async function flushProfile(session){
   await flushers.get(session)?.()
 }
@@ -239,6 +245,7 @@ export function watchProfile(profile,session,onError=()=>{}){
     return work
   }
   flushers.set(session,flush)
+  activeFlushers.add(flush)
   const unsubscribe=session.onJournalChange(()=>{
     if(timer!==undefined) return
     timer=setTimeout(()=>flush().catch(()=>{
@@ -248,6 +255,7 @@ export function watchProfile(profile,session,onError=()=>{}){
   session.signal.addEventListener('abort',()=>{
     clearTimeout(timer)
     flushers.delete(session)
+    activeFlushers.delete(flush)
     opened.delete(profile)
     unsubscribe()
   },{once:true})

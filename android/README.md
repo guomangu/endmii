@@ -63,4 +63,4 @@ javac -d target/journal-test android/src/JournalPolicy.java android/JournalPolic
 java -cp target/journal-test app.guuu.android.JournalPolicyTest
 ```
 
-Les profils locaux utilisent le [pont Profiles](src/README.md) et Android Keystore. Tester une fermeture complète, une réouverture et l’oubli sur un appareil dédié. Le mot de passe reste requis.
+Les profils locaux utilisent le [pont Profiles](src/README.md) et Android Keystore. Tester sur un appareil dédié le bouton **Fermer mes coffres** immédiatement après une modification, la réouverture et l’oubli. Si le dernier repère du journal ne peut pas être confirmé sous 2,5 secondes, un avertissement apparaît et la fermeture continue. Le mot de passe reste requis.

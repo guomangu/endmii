@@ -1,3 +1,5 @@
+import {flushProfiles} from './local-profiles.js'
+
 // The packaged top frame receives a native channel after onPageFinished.
 const root='https://appassets.androidplatform.net/portable/'
 function connect(){
@@ -6,10 +8,19 @@ function connect(){
   window.addEventListener('message',e=>{
     if(!e.isTrusted || e.source || e.data!=='guuu-profiles' || e.ports.length!==1 ||
        (e.origin && e.origin!=='null' && e.origin!==location.origin) || location.href!==root) return
+    pending?.finish(null)
+    previous=undefined
     port?.close()
     port=e.ports[0]
-    port.onmessage=({data})=>{
-      if(!pending || location.href!==root) return
+    const channel=port
+    channel.onmessage=async({data})=>{
+      if(channel!==port || location.href!==root) return
+      if(data==='flush'){
+        const ok=await flushProfiles().catch(()=>false)
+        if(channel===port && location.href===root) channel.postMessage(ok?'flushed':'failed')
+        return
+      }
+      if(!pending) return
       try{
         const {id,value}=JSON.parse(data)
         if(id===pending.id){
