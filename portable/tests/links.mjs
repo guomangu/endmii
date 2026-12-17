@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash,createHmac} from 'node:crypto'
-import {createLink,openLink,revokeLink,LinkError} from '../links.js'
+import {createLink,updateLink,openLink,revokeLink,LinkError} from '../links.js'
 import {randomId,seal,unseal} from '../crypto.js'
 
 const origin='https://demo.s3.eu-west-1.amazonaws.com'
@@ -41,11 +41,20 @@ async function relay(t,site='https://guuu.fr'){
       if(url.origin===site && options.method==='POST' && !url.search){
         const body=JSON.parse(options.body)
         if(url.pathname==='/portable/links' && Object.keys(body).sort().join()==='box,once,ttl' && !body.once){
+          state.expires=Date.now()+body.ttl*1000
+          state.version=1
           state.box=body.box
           return Response.json(keys)
         }
         if(body.id===keys.id && url.pathname==='/portable/links/read' && body.readKey===keys.readKey)
-          return state.box?Response.json({box:state.box}):new Response('',{status:404})
+          return state.box?Response.json({box:state.box,version:state.version,expires:state.expires}):new Response('',{status:404})
+        if(body.id===keys.id && url.pathname==='/portable/links/update' && body.token===keys.token){
+          if(!state.box) return new Response('',{status:404})
+          if(state.fail) return new Response('',{status:503})
+          if(body.version!==state.version) return new Response('',{status:409})
+          state.box=body.box
+          return Response.json({ok:true,version:++state.version,expires:state.expires})
+        }
         if(body.id===keys.id && url.pathname==='/portable/links/revoke' && body.token===keys.token){
           state.box=null
           return Response.json({ok:true})
@@ -178,4 +187,56 @@ test('Historique chiffré local : isolation des comptes, corruption et verrouill
   owner.lock()
   await assert.rejects(owner.saveLinks([]))
   await assert.rejects(owner.loadLinks())
+})
+
+test('Actualisation à URL fixe : déplacement, preuve propriétaire, consentement et conflit',async t=>{
+  const state=await relay(t)
+  const ownerKey=await aes(randomId()),phrase='Phrase de démonstration'
+  const link=await createLink(cfg,account,entries,[dir.id],()=>secret,{ttl:3600,phrase,ownerKey})
+  const fragment=new URL(link.url).hash
+  const snapshot=state.box
+  const added={...file,id:randomId(),name:'ajout.txt'}
+  const changed=[dir,nested,{...file,parent:''},added,entries[3]]
+  const signal=new AbortController().signal
+  let approvals=0
+  const confirm=async({files,origin,version,expires})=>{
+    approvals++
+    assert.deepEqual(files.map(f=>f.path),['Dossier/Archives/ajout.txt'])
+    assert.equal(origin,link.origin)
+    assert.equal(version,link.version)
+    assert.equal(expires,link.expires)
+    return true
+  }
+  const update=(options={},item=link,list=changed)=>updateLink(cfg,account,list,item,()=>secret,
+    {signal,ownerKey,phrase,confirm,unchanged(){},refresh:async()=>{},...options})
+  await assert.rejects(update({phrase:'autre phrase incorrecte'}),{code:'phrase'})
+  await assert.rejects(update({ownerKey:await aes(randomId())}),LinkError)
+  await assert.rejects(update({},{...link,ids:[entries[3].id]}),LinkError)
+  await assert.rejects(update({},{...link,origin:'https://other.example.org'}),LinkError)
+  await assert.rejects(update({},link,[dir]),LinkError)
+  await assert.rejects(update({},link,[added]),LinkError)
+  assert.equal(approvals,0)
+  await assert.rejects(update({confirm:async()=>false}),/annulée/)
+  state.fail=true
+  await assert.rejects(update(),LinkError)
+  state.fail=false
+  assert.ok(state.box===snapshot && state.version===1)
+  let ready
+  const barrier=new Promise(resolve=>{ready=resolve})
+  let arrivals=0
+  const refresh=async()=>{if(++arrivals===2) ready();await barrier}
+  const results=await Promise.allSettled([update({refresh}),update({refresh})])
+  assert.equal(arrivals,2)
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1)
+  assert.match(results.find(r=>r.status==='rejected').reason.message,/ailleurs/)
+  const result=results.find(r=>r.status==='fulfilled').value
+  assert.deepEqual(result,{version:2,expires:link.expires})
+  await assert.rejects(update(),/ailleurs/)
+  await assert.rejects(openLink(fragment,'autre phrase incorrecte'),{code:'phrase'})
+  const guest=await openLink(fragment,phrase)
+  t.after(()=>guest.lock())
+  assert.deepEqual(guest.entries.map(e=>e.id),[added.id])
+  const next={...link,...result}
+  await assert.rejects(update({confirm:async()=>true,refresh:()=>revokeLink(link.id,link.token,link.origin)},next),LinkError)
+  assert.ok(!state.box && state.version===2 && !state.violations)
 })

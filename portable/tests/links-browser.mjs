@@ -8,7 +8,7 @@ const site='https://guuu.fr',base=site+'/portable/',bucket='https://demo.s3.eu-w
 const phrase='phrase de test uniquement',filename='sélection.txt',content='Document de démonstration'
 const android='https://appassets.androidplatform.net'
 const objects=new Map()
-let oldKeys
+let version,expires,oldKeys
 let keys={id:randomId(),token:randomId(),readKey:randomId()}
 const csp="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' "+bucket+"; img-src 'self' blob: data:; worker-src 'self'; base-uri 'none'; frame-ancestors 'none'"
 let onceBox,accessReads=0,box,unexpected=0,reads=0,phase='préparation'
@@ -41,6 +41,8 @@ async function intercept(route,guest){
         oldKeys=keys
         keys={id:randomId(),token:randomId(),readKey:randomId()}
       }
+      version=1
+      expires=Date.now()+data.ttl*1000
       box=data.box
       return reply(200,JSON.stringify(keys))
     }
@@ -52,8 +54,13 @@ async function intercept(route,guest){
       box=null
       return reply(200,'{"ok":true}')
     }
-    if(guest && url.pathname==='/portable/links/read' && data.id===keys.id && data.readKey===keys.readKey)
-      return box?reply(200,JSON.stringify({box})):reply(404)
+    if(!guest && url.pathname==='/portable/links/update' && data.id===keys.id && data.token===keys.token && box){
+      if(data.version!==version) return reply(409)
+      box=data.box
+      return reply(200,JSON.stringify({ok:true,version:++version,expires}))
+    }
+    if(url.pathname==='/portable/links/read' && data.id===keys.id && data.readKey===keys.readKey)
+      return box?reply(200,JSON.stringify({box,version,expires})):reply(404)
   }
   if(url.origin===bucket){
     const key=url.pathname.slice(1),prefix=url.searchParams.get('prefix')
@@ -234,6 +241,31 @@ try{
   assert.ok(await owner.isDisabled('#link-copy') && !await owner.inputValue('#link-url'))
   assert.match(await owner.innerText('#link-expiry'),/Expiré/)
   await owner.dispatchEvent('#link-list','change')
+  phase='actualisation manuelle'
+  const snapshot=box
+  for(const action of ['cancel','confirm']){
+    await owner.click('#link-update')
+    await owner.fill('#link-update-phrase',phrase)
+    await owner.click('#link-update-verify')
+    await owner.locator('#link-update-files').filter({hasText:'nouveau.txt'}).waitFor()
+    assert.ok((await owner.innerText('#link-update-files')).includes(filename))
+    assert.ok(!await owner.inputValue('#link-update-phrase'))
+    assert.ok(await owner.isDisabled('#link-update-confirm') && box===snapshot && version===1)
+    if(action==='confirm') await owner.check('#link-update-consent')
+    await owner.click('#link-update-'+action)
+    await owner.locator('#link-url').waitFor()
+    assert.ok(await owner.inputValue('#link-url')===link)
+  }
+  await owner.locator('#link-status').filter({hasText:/Partage actualisé/}).waitFor()
+  assert.ok(version===2 && box!==snapshot)
+  await guest.goto('about:blank')
+  await guest.goto(base+new URL(link).hash)
+  await guest.fill('#guest-phrase',phrase)
+  await guest.click('#guest-open')
+  await guest.locator('#guest-files li').filter({hasText:'nouveau.txt'}).waitFor()
+  assert.equal(await guest.locator('#guest-files li').count(),2)
+  await guest.click('#guest-close')
+  phase='renouvellement'
   await owner.click('#link-renew')
   await owner.check('#link-replace')
   await owner.selectOption('#link-ttl','3600')
@@ -311,7 +343,7 @@ try{
     assert.equal(reads,1)
   }
   assert.equal(unexpected,0)
-  console.log('Partage simulé bureau et invité mobile isolé, lecture, collage, Android simulé, renouvellement, révocation, kit et invitation OK')
+  console.log('Partage simulé bureau et invité mobile isolé, lecture, collage, Android simulé, actualisation, renouvellement, révocation, kit et invitation OK')
 }catch{
   // Browser errors can contain the address of the private invitation.
   throw new Error('Échec du partage simulé pendant la phase '+phase)
