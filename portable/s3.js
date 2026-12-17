@@ -111,11 +111,18 @@ function page(bytes, prefix) {
   check(field(root,'Prefix') === prefix)
   const truncated = field(root,'IsTruncated')
   check(truncated === 'true' || truncated === 'false')
-  const keys = Array.from(root.children).filter(el => el.localName === 'Contents').map(el => field(el,'Key'))
+  const items = Array.from(root.children).filter(el => el.localName === 'Contents')
+  const keys = items.map(el => field(el,'Key'))
+  const sizes = items.map(el => {
+    if(!Array.from(el.children).some(child=>child.localName==='Size')) return undefined
+    const text=field(el,'Size')
+    check(/^\d+$/.test(text) && Number.isSafeInteger(Number(text)))
+    return Number(text)
+  })
   check(keys.length <= 1000 && field(root,'KeyCount') === String(keys.length))
   const token = truncated === 'true' ? field(root,'NextContinuationToken') : null
   if (token !== null) check(token.length > 0 && token.length <= 4096)
-  return {keys, token}
+  return {keys, sizes, token}
 }
 
 export class S3Error extends Error {}
@@ -241,19 +248,21 @@ export class S3 {
     return this.#request('/' + this.#prefix + relative(key), {}, undefined, maxBytes)
   }
 
-  async list(subprefix = '') {
+  async list(subprefix = '', visit) {
     const prefix = this.#prefix + relative(subprefix, true)
     const query = {'list-type':'2', prefix, 'max-keys':'1000'}
     const result = new Set()
     const limit = subprefix.startsWith('data/') ? 524288 : 100000
     const seen = new Set()
+    let count=0
     for (let i=0; i<1000; i++) {
-      const {keys, token} = page(await this.#request('/', query, undefined, 2 * 1024 ** 2), prefix)
-      for (const key of keys) {
+      const {keys, sizes, token} = page(await this.#request('/', query, undefined, 2 * 1024 ** 2), prefix)
+      for (const [index,key] of keys.entries()) {
         check(key.startsWith(prefix))
         const item = relative(key.slice(this.#prefix.length))
-        check(!result.has(item) && result.size < limit, 'Inventaire instable ou trop volumineux.')
-        result.add(item)
+        check(!result.has(item) && ++count <= limit, 'Inventaire instable ou trop volumineux.')
+        if(visit) visit(item,sizes[index])
+        else result.add(item)
       }
       if (token === null) return Array.from(result)
       check(!seen.has(token))
