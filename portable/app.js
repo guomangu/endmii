@@ -9,7 +9,7 @@ import {pickBackupStore} from './local-backup.js'
 import {loginConfig,maskPassword,resetLogin,setupLogin} from './login-form.js'
 import {prefillProfile} from './profiles.js'
 import {notifyTransfer} from './background.js'
-import {openLink,revokeLink,LinkError} from './links.js'
+import {openLink,revokeLink,LinkError,PERMANENT} from './links.js'
 import {expandQueue,filterQueue} from './play-queue.js'
 import {exportZip} from './zip-export.js'
 import {preview, download, closeViewer} from './viewer.js'
@@ -1573,8 +1573,38 @@ $('pair-start').onclick=()=>{if(canShare() && !busy) startPair(current)}
 function updateLinks(){
   $('pair-start').hidden=!canShare()
   $('manage-links').hidden=!canShare()
-  if(canShare()) void loadHistory(current)
+  if(canShare()) void loadHistory(current).then(renewSharedAccess)
 }
+const checkedAccess=new WeakMap()
+let renewingAccess=false
+async function renewSharedAccess(){
+  const session=current
+  if(renewingAccess || !canShare() || busy || document.hidden || $('link-dialog').open) return
+  const links=sharedLinks.get(session)
+  if(!links) return
+  renewingAccess=true
+  try{
+    for(const link of links.values()){
+      if(current!==session || session.locked || busy || $('link-dialog').open) break
+      if(link.expires!==PERMANENT || link.revoked || !link.version ||
+        link.accessUntil>Date.now()+3*86400000 || checkedAccess.get(link)>Date.now() ||
+        /[.]1(?:[.][a-f0-9]{32})?$/.test(link.url)) continue
+      checkedAccess.set(link,Date.now()+6*3600000)
+      try{
+        const result=await session.updateLink(link,{automatic:true,signal:session.signal})
+        if(result && links.get(link.id)===link && !session.locked){
+          links.set(link.id,{...link,...result})
+          await saveHistory(session)
+          if(current===session && $('link-dialog').open && !linkTask) selectLink()
+        }
+      }catch{
+        if(!session.locked) historyWarnings.set(session,'Vérifiez les accès S3 des liens sans expiration dans Mes liens puis actualisez-les.')
+      }
+    }
+  }finally{renewingAccess=false}
+}
+setInterval(renewSharedAccess,3600000)
+document.addEventListener('visibilitychange',renewSharedAccess)
 function closeLink(){
   clearTimeout(linkTimer)
   resetLinkUpdate()
@@ -1609,7 +1639,12 @@ function showLinks(){
   if(links?.size) selectLink()
   else { qr('link-qr'); $('link-url').value=$('link-expiry').textContent='' }
 }
+$('link-ttl').onchange=()=>{
+  $('link-permanent').hidden=$('link-ttl').value!=='permanent'
+}
 function expiry(link){
+  if(link.expires===PERMANENT) return 'Sans expiration'+(link.accessUntil?
+    ' · Accès S3 '+(link.accessUntil<=Date.now()?'à actualiser':'jusqu’au '+new Date(link.accessUntil).toLocaleDateString('fr-FR')):'')
   return 'Expiration le '+new Date(link.expires).toLocaleString('fr-FR')
 }
 function selectLink(){
@@ -1626,7 +1661,7 @@ function selectLink(){
   $('link-update').disabled=expired || !link.version
   $('link-update-help').textContent=link.version?'Actualiser publie la sélection actuelle sur ce même lien. Renouveler crée un nouveau lien.':'Ancien lien · Renouvelez-le pour pouvoir l’actualiser.'
   $('link-revoke').textContent=expired?'Retirer':'Révoquer'
-  if(!expired) linkTimer=setTimeout(selectLink,Math.max(1,link.expires-Date.now()))
+  if(!expired && link.expires!==PERMANENT) linkTimer=setTimeout(selectLink,Math.max(1,link.expires-Date.now()))
 }
 $('link-list').onchange=selectLink
 $('manage-links').onclick=async()=>{
@@ -1698,7 +1733,7 @@ $('link-update').onclick=()=>{
     $('link-status').textContent=message
     $('link-status').scrollIntoView({block:'nearest'})
   }
-  linkTimer=setTimeout(()=>finish('Ce lien a expiré.'),Math.max(1,link.expires-Date.now()))
+  if(link.expires!==PERMANENT) linkTimer=setTimeout(()=>finish('Ce lien a expiré.'),Math.max(1,link.expires-Date.now()))
   $('link-update-cancel').onclick=()=>finish('Actualisation annulée.')
   async function review({files,origin,expires,version}){
     if(signal.aborted || current!==session || origin!==link.origin || expires!==link.expires || version!==link.version || !files.length) return false
@@ -1730,7 +1765,7 @@ $('link-update').onclick=()=>{
         if(linkTask===task) status.textContent='Préparation · '+done+' / '+total
       }})
       if(!session.locked && links.has(link.id)){
-        links.set(link.id,{...link,version:result.version})
+        links.set(link.id,{...link,...result})
         void saveHistory(session)
       }
       finish('Partage actualisé. Demandez aux destinataires de rouvrir le même lien.')
@@ -1823,7 +1858,7 @@ function shareSelection(ids,label='',previous){
     try{
       await loadHistory(session)
       task.signal.throwIfAborted()
-      const link=await session.shareLink(ids,{origin,ttl:Number($('link-ttl').value),phrase,signal:task.signal,
+      const link=await session.shareLink(ids,{origin,ttl:$('link-ttl').value==='permanent'?null:Number($('link-ttl').value),phrase,signal:task.signal,
         onProgress:({done,total})=>{
           if(linkTask===task) $('link-status').textContent='Préparation · '+done+' / '+total
         }})
@@ -1862,6 +1897,7 @@ function shareSelection(ids,label='',previous){
     }
   }
   if(!$('link-dialog').open) $('link-dialog').showModal()
+  $('link-ttl').onchange()
   $('link-ttl').focus()
 }
 

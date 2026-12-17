@@ -56,6 +56,10 @@ PAIR_ROWS = 128
 MAX_BOX = 4_194_304
 MAX_BYTES = 256 * 1024**2
 MAX_ROWS = 10_000
+# Date maximum JS, distinguished from any time-limited authorization.
+PERMANENT = 8_640_000_000_000
+PERMANENT_ROWS = 1000
+PERMANENT_BYTES = 64 * 1024**2
 KEY = re.compile(r"[0-9a-f]{64}")
 
 
@@ -117,7 +121,12 @@ def decode_request(path, data):
         if set(fields) != {"box", "ttl", "once"}:
             raise ValueError()
         box, ttl = fields["box"], fields["ttl"]
-        if type(ttl) is not int or not 1 <= ttl <= 604800 or type(fields["once"]) is not bool:
+        if type(fields["once"]) is not bool:
+            raise ValueError()
+        if ttl is None:
+            if fields["once"]:
+                raise ValueError()
+        elif type(ttl) is not int or not 1 <= ttl <= 604800:
             raise ValueError()
         validate_box(box, MAX_BOX)
     elif path == PAIR:
@@ -301,6 +310,13 @@ class Links:
             return 409, {}
         return 200, {"ok": True}
 
+    @staticmethod
+    def permanent_fits(db, size, exclude=""):
+        count, used = db.execute(
+            "SELECT count(*), coalesce(sum(length(box)),0) FROM links WHERE expires=? AND id<>?",
+            (PERMANENT, exclude)).fetchone()
+        return count < PERMANENT_ROWS and used + size <= PERMANENT_BYTES
+
     def execute(self, path, fields):
         with closing(self.connect()) as db:
             # Take the writer lock before checking expiry and one-time use.
@@ -317,10 +333,13 @@ class Links:
                 box = fields["box"].encode("ascii")
                 if count >= MAX_ROWS or used + len(box) > MAX_BYTES:
                     return 429, {}
+                permanent = fields["ttl"] is None
+                if permanent and not self.permanent_fits(db, len(box)):
+                    return 429, {}
                 result = {key: secrets.token_hex(32) for key in ("id", "token", "readKey")}
                 db.execute("INSERT INTO links(id,read_hash,revoke_hash,expires,once_only,box) VALUES (?,?,?,?,?,?)", (
                     result["id"], digest(result["readKey"]), digest(result["token"]),
-                    now + fields["ttl"], fields["once"], box))
+                    PERMANENT if permanent else now + fields["ttl"], fields["once"], box))
             else:
                 identifier = fields["id"]
                 row = db.execute(
@@ -343,6 +362,8 @@ class Links:
                         "SELECT coalesce(sum(length(box)),0) FROM links WHERE id<>?",
                         (identifier,)).fetchone()
                     if used + len(box) > MAX_BYTES:
+                        return 429, {}
+                    if row[4] == PERMANENT and not self.permanent_fits(db, len(box), identifier):
                         return 429, {}
                     # No other writer can change the version under BEGIN IMMEDIATE.
                     changed = db.execute(

@@ -257,16 +257,17 @@ function linkHistory(items){
   check(Array.isArray(items) && items.length<=50,message)
   const seen=new Set()
   let total=0
-  return items.map(({id,token,url,origin,expires,ids,label,revoked,version})=>{
+  return items.map(({id,token,url,origin,expires,ids,label,revoked,version,accessUntil})=>{
     const parsed=parseLink(url)
     check(validId(id) && !seen.has(id) && validId(token) && parsed.origin===origin &&
       parsed.fragment.startsWith('#link='+id+'.') && integer(expires) && expires<=8640000000000000 &&
       typeof label==='string' && label.length<=256 && Array.isArray(ids) && ids.length>0 &&
       ids.length<=10000 && (total+=ids.length)<=16000 && ids.every(validId) &&
+      (accessUntil===undefined || expires===8640000000000000 && integer(accessUntil) && accessUntil<expires) &&
       (version===undefined || integer(version) && version>0) &&
       (revoked===undefined || typeof revoked==='boolean'),message)
     seen.add(id)
-    return {id,token,url,origin,expires,ids:[...ids],label,...(version===undefined?{}:{version}),...(revoked===undefined?{}:{revoked})}
+    return {id,token,url,origin,expires,ids:[...ids],label,...(accessUntil===undefined?{}:{accessUntil}),...(version===undefined?{}:{version}),...(revoked===undefined?{}:{revoked})}
   })
 }
 

@@ -2,6 +2,7 @@
 import {incomingOrigin,linkOrigin,validateOrigin} from './link-origin.js'
 import {randomId,seal,unseal,sha256} from './crypto.js'
 import {normalize,blockSigner,blockRequest,bounded} from './s3.js'
+export const PERMANENT=8640000000000000
 const PART=4*1024**2, MAX=4194304
 const invalid='Lien invalide ou indisponible.', large='Sélection trop volumineuse. Créez plusieurs liens.'
 const expired='Ce lien a expiré.', phraseError='Phrase de partage requise ou incorrecte.'
@@ -141,18 +142,18 @@ export async function createLink(config,account,entries,ids,secret,{ttl,phrase='
     signal?.throwIfAborted()
     const origin=renewal===undefined ? linkOrigin() : validateOrigin(renewal)
     supported(config.url)
-    check(Number.isInteger(ttl)&&ttl>=1&&ttl<=604800 && typeof phrase==='string')
+    check((ttl===null && ownerKey || Number.isInteger(ttl)&&ttl>=1&&ttl<=604800) && typeof phrase==='string')
     check(!phrase || ![config.accessKey,config.secretKey].includes(phrase.trim()),
       'Utilisez une phrase distincte des clés S3.')
     const selection=plan(entries,ids,secret)
     const seed=randomId(),flag=phrase?'1':'0',key=await aes(seed,phrase)
-    const {box,expires}=await buildBox(config,account,ttl,selection,{origin,seed,key,flag,ownerKey,version:1,signal,onProgress})
+    const {box,expires,accessUntil}=await buildBox(config,account,ttl,selection,{origin,seed,key,flag,ownerKey,version:1,signal,onProgress})
     const {id,token,readKey}=await request(origin,'',{box,ttl,once:false},signal)
     check(hex(id)&&hex(token)&&hex(readKey)&&new Set([id,token,readKey]).size===3)
-    check(Date.now()<expires,expired)
+    check(Date.now()<accessUntil,expired)
     const url=await linkUrl(origin,'link',id,readKey,seed,flag)
     signal?.throwIfAborted()
-    return {url,origin,id,token,expires,ids:selection.roots,version:1}
+    return {url,origin,id,token,expires,ids:selection.roots,version:1,...(ttl===null?{accessUntil}:{})}
   }catch(error){fail(error,signal)}
 }
 
@@ -256,7 +257,8 @@ export async function openLink(fragment,phrase='',signal,confirmOrigin,incoming)
     check(new Set(entries.map(e=>e.id)).size===files.length)
     blockRequest(common,entries[0].id,0)
     const expires=common.issued+common.ttl*1000
-    check(common.issued<=Date.now()+60000 && expires>Date.now(),expired)
+    check(common.issued<=Date.now()+60000)
+    check(expires>Date.now(),manifest.permanent?'Accès S3 à renouveler. Demandez au propriétaire d’actualiser ce même lien.':expired)
     signal?.throwIfAborted()
     if(!supported(common.url)) check(await confirmOrigin?.(common.url)===true,'Ouverture annulée.')
     signal?.throwIfAborted()
@@ -333,8 +335,9 @@ async function proofContext(origin,seed,roots,manifest){
   return 'GUUU-owner-link-v1/'+await sha256(JSON.stringify([origin,seed,roots,manifest]))
 }
 async function buildBox(config,account,ttl,{files,total,roots},{origin,seed,key,flag,ownerKey,version,signal,onProgress}){
-    const {common,sign}=await blockSigner(config,account,ttl)
-    const expires=common.issued+ttl*1000
+    const {common,sign}=await blockSigner(config,account,ttl??604800)
+    const accessUntil=common.issued+common.ttl*1000
+    const expires=ttl===null?PERMANENT:accessUntil
     let done=0
     onProgress({done,total})
     for(const file of files){
@@ -345,7 +348,7 @@ async function buildBox(config,account,ttl,{files,total,roots},{origin,seed,key,
       }
     }
     signal?.throwIfAborted()
-    const manifest={v:1,common,files,version}
+    const manifest={v:1,common,files,version,...(ttl===null?{permanent:true}:{})}
     if(ownerKey){
       const context=await proofContext(origin,seed,roots,manifest)
       manifest.proof=encode(await seal(ownerKey,new Uint8Array(),context))
@@ -354,23 +357,25 @@ async function buildBox(config,account,ttl,{files,total,roots},{origin,seed,key,
     let box
     try{box=encode(await seal(key,plain,'GUUU-link-v1/'+flag))}finally{plain.fill(0)}
     check(box.length<=MAX,large)
-    check(Date.now()<expires,expired)
-    return {box,expires}
+    check(Date.now()<accessUntil,expired)
+    return {box,expires,accessUntil}
 }
 
 // A reader knows the link key, but cannot create an owner proof for other
 // roots, a different expiry, or a modified snapshot. Old links remain readable.
 export async function updateLink(config,account,entries,item,secret,
-  {phrase='',signal,onProgress=()=>{},confirm,unchanged,refresh,ownerKey}){
+  {phrase='',signal,onProgress=()=>{},confirm,unchanged,refresh,ownerKey,automatic=false}){
   try{
     signal.throwIfAborted()
     const {id,token,origin,url,expires,ids,version}=item
+    const permanent=expires===PERMANENT
+    check(!automatic || permanent)
     check(!item.revoked && expires>Date.now(),expired)
     const legacy='Ce lien ne permet pas l’actualisation. Créez un nouveau lien.'
     const conflict='Lien modifié ailleurs. Vérifiez sa version.'
     check(Number.isSafeInteger(version) && version>0,legacy)
     const [target,readKey,seed,flag]=await parseLink(new URL(url).hash,'link',origin)
-    check(id===target && typeof confirm==='function' && ownerKey)
+    check(id===target && (automatic || typeof confirm==='function') && ownerKey)
     check(flag==='0'||phrase,phraseError,'phrase')
     const previous=await request(origin,'/read',{id,readKey},signal)
     check(previous.version===version,conflict)
@@ -386,28 +391,35 @@ export async function updateLink(config,account,entries,item,secret,
     const {common}=manifest
     check(proof && manifest.v===1 && manifest.version===version && common.account===account &&
       common.url===config.url && common.region===config.region &&
-      common.issued+common.ttl*1000===expires,legacy)
+      (permanent ? manifest.permanent===true : !manifest.permanent && common.issued+common.ttl*1000===expires),legacy)
     const context=await proofContext(origin,seed,ids,manifest)
     await unseal(ownerKey,decode(proof),context)
+    if(automatic && common.issued+common.ttl*1000>Date.now()+3*86400000) return
     const selection=plan(entries,ids,secret)
     // Previously independent roots remain explicit even if now nested.
     selection.roots=ids
     const files=selection.files.map(({id,path,name,size})=>({id,path,name,size}))
     signal.throwIfAborted()
     unchanged()
-    check(await confirm({files,origin,version,expires})===true,'Actualisation annulée.')
+    if(automatic){
+      // Never publish new content without an explicit review. Check secrets,
+      // paths and metadata too, irrespective of traversal order.
+      const prior=new Map(manifest.files.map(({signatures,...file})=>[file.id,file]))
+      check(prior.size===selection.files.length && selection.files.every(({signatures,...file})=>
+        JSON.stringify(file)===JSON.stringify(prior.get(file.id))),'Sélection modifiée. Actualisez le partage manuellement.')
+    }else check(await confirm({files,origin,version,expires})===true,'Actualisation annulée.')
     signal.throwIfAborted()
     unchanged()
-    const ttl=expires/1000-Math.floor(Date.now()/1000)
-    check(ttl>=1 && ttl<=604800,expired)
+    const ttl=permanent?null:expires/1000-Math.floor(Date.now()/1000)
+    check(permanent || ttl>=1 && ttl<=604800,expired)
     const next=await buildBox(config,account,ttl,selection,
       {origin,seed,key,flag,ownerKey,version:version+1,signal,onProgress})
     signal.throwIfAborted()
     await refresh()
-    check(next.expires===expires && Date.now()<expires,expired)
+    check(next.expires===expires && Date.now()<next.accessUntil,expired)
     unchanged()
     const result=await request(origin,'/update',{id,token,version,box:next.box},signal)
     check(result.ok===true && result.version===version+1 && result.expires===previous.expires,conflict)
-    return {version:result.version,expires}
+    return {version:result.version,expires,...(permanent?{accessUntil:next.accessUntil}:{})}
   }catch(error){fail(error,signal)}
 }

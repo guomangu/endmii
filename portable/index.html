@@ -393,7 +393,8 @@
   <h2 id="link-title">Partager par lien</h2>
   <form id="link-form" autocomplete="off">
     <strong id="link-summary"></strong>
-    <label>Durée de validité<select id="link-ttl"><option value="3600">1 heure</option><option value="86400">24 heures</option><option value="604800">7 jours</option></select></label>
+    <label>Durée de validité<select id="link-ttl"><option value="3600">1 heure</option><option value="86400">24 heures</option><option value="604800">7 jours</option><option value="permanent">Sans expiration</option></select></label>
+    <p id="link-permanent" hidden>Adresse valable jusqu’à révocation. Les accès S3 durent sept jours. Ouvrez régulièrement ce Drive sur cet appareil pour les renouveler. Avec une phrase ou si le contenu change, utilisez Actualiser dans Mes liens. Sans renouvellement, la lecture est suspendue.</p>
     <label>Phrase facultative<input id="link-phrase" type="password" minlength="12" maxlength="256" autocomplete="new-password" aria-describedby="link-tip"></label>
     <small id="link-tip">Pour protéger le lien, choisissez une phrase unique de 12 à 256 caractères et transmettez-la séparément.</small>
     <div id="link-renew-options" hidden>
