@@ -86,7 +86,7 @@ Dans la RC12, **Connexion S3** apparaît dès l’ouverture. Sur chaque appareil
 
 Collez l’adresse complète du bucket ou le point de terminaison IDrive e2, par exemple `s3.eu-west-4.idrivee2.com`. Dans le second cas, indiquez aussi le nom du bucket. Vérifiez la destination affichée avant de vous connecter. Sur un grand Drive, le compteur indique combien d’entrées du journal chiffré ont été traitées. Vous pouvez annuler la connexion puis corriger un champ.
 
-Après un refus, la page garde les valeurs saisies pour réessayer. **Tout effacer** les retire. Si vous rechargez la page, seuls l’adresse valide, l’identifiant et la région saisie peuvent revenir dans cet onglet. GUUU ne place ni mot de passe ni clés S3 dans ce brouillon. Le gestionnaire de mots de passe de l’appareil a ses propres réglages.
+Après un refus ou une annulation, ressaisissez le mot de passe ou la clé de récupération. Les autres champs de connexion directe restent disponibles pour correction. **Tout effacer** les retire. Si vous rechargez la page, seuls l’adresse valide, l’identifiant et la région saisie peuvent revenir dans cet onglet. GUUU ne place ni mot de passe ni clés S3 dans ce brouillon. Le gestionnaire de mots de passe de l’appareil a ses propres réglages.
 
 ### Ouvrir une copie v1 dans un autre bucket
 
