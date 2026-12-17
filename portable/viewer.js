@@ -1,4 +1,5 @@
 import {notifyTransfer,notifyMedia,nativeApp,pulse} from './background.js'
+import {openRemux} from './remux.js'
 import {inspectMp4} from './mp4.js'
 import {openRange} from './media-range.js'
 import { attachSubtitles } from './subtitles.js'
@@ -37,9 +38,9 @@ function trackOption(track,index){
   return new Option(title,String(index))
 }
 
-export function tracks(player, preferences, body) {
+export function tracks(player, preferences, body, customAudio=false) {
   for (const [list, key, title] of [[player.audioTracks,'audio','Audio'], [player.textTracks,'subtitle','Sous-titres']]) {
-    if (!list) continue
+    if (!list || customAudio && key==='audio') continue
     const label = element('label', title)
     const select = element('select')
     select.dataset.track = key
@@ -221,6 +222,7 @@ export async function closeViewer(handoff=false,keepStage=false) {
   view.cleanup?.()
   if(!handoff) notifyMedia('off')
   releaseRange(view)
+  view.remux?.close()
   view.cancel.abort()
   view.pending?.cancel()
   discardPrefix(view.prefix)
@@ -628,31 +630,49 @@ async function play(session,entry,state,mini,reuse) {
       'Aperçu limité à ' + (type === 'text' ? 2 : 256) + ' Mio. Téléchargez le fichier pour l’ouvrir.'
     return
   }
-  try {
-    let file=null
-    if(!largeMedia && prefix.size){
+  const container=['video/x-matroska','video/x-msvideo'].includes(format(entry))
+  function openedDocument(){
+    if(current() && session.access==='owner'){
+      void session.resume(entry.id,0).catch(()=>{
+        if(current()) status.textContent='Ouverture non enregistrée dans l’historique.'
+      })
+    }
+  }
+  async function readFile(){
+    let file
+    if(prefix.size){
       const parts=[]
       for await(const chunk of bufferedChunks(session,entry.id,0,{signal:view.cancel.signal},prefix,entry.size))
         parts.push(chunk)
       file=new Blob(parts)
-    }else if(!largeMedia) file=await session.read(entry.id)
+    }else file=await session.read(entry.id)
+    if(file.size!==entry.size) throw new Error()
+    return file
+  }
+  try {
+    let file=largeMedia || container ? null : await readFile()
     if (!current()) return
-    if (file && file.size !== entry.size) throw new Error()
     status.textContent = ''
     if (type === 'text') {
       const text = await file.text()
-      if (current()) documentStage(dialog,body,element('pre',text),back,next)
+      if (current()){
+        documentStage(dialog,body,element('pre',text),back,next)
+        openedDocument()
+      }
       return
     }
     const node = element(media(entry) ? type : type === 'image' ? 'img' : 'iframe')
-    let mp4, selected, audioSelect, switching, initialized=false
+    let mp4, selected, audioSelect, switching, initialized=false, recovering=false
+    const preferAudio=items=>{
+      const index=preferred(items,session.preferences?.audio)
+      return index>=0?index:Math.max(0,items.findIndex(track=>track.enabled))
+    }
     if(!node.audioTracks && ['audio/mp4','video/mp4'].includes(format(entry))){
       try{mp4=await inspectMp4(session,entry,file,view.cancel.signal,prefix)}
       catch{ /* An unrecognized container still gets native playback. */ }
       if(!current()) return
       if(mp4?.audio.length>1){
-        selected=preferred(mp4.audio,session.preferences?.audio)
-        if(selected<0) selected=Math.max(0,mp4.audio.findIndex(track=>track.enabled))
+        selected=preferAudio(mp4.audio)
       }
     }
     // A new immutable source per choice. Keep the player, queue, native
@@ -665,6 +685,7 @@ async function play(session,entry,state,mini,reuse) {
         if(!range) throw new Error()
         return {url:range.url,range}
       }
+      if(!file) file=await readFile()
       const blob=index===undefined?file:mp4.blob(index)
       return {url:URL.createObjectURL(blob.slice(0,blob.size,mime))}
     }
@@ -684,6 +705,16 @@ async function play(session,entry,state,mini,reuse) {
     async function switchAudio(index){
       if(!view.ready || !current() || index===selected || audioSelect.disabled) return
       audioSelect.disabled=true
+      if(view.remux){
+        const transport=view.remux
+        switching={time:node.currentTime,playing:!node.paused,rate:node.playbackRate}
+        view.ready=false
+        selected=index
+        status.textContent=openingStream
+        try{await transport.start(index,-1,switching.time)}
+        catch{if(view.remux===transport) void nativeFallback()}
+        return
+      }
       try{
         const next=await source(index)
         switching={time:node.currentTime,playing:!node.paused,rate:node.playbackRate,previous:selected}
@@ -695,6 +726,27 @@ async function play(session,entry,state,mini,reuse) {
         audioSelect.value=String(selected)
         status.textContent='Piste indisponible. La piste précédente reste sélectionnée.'
       }
+    }
+    // A native attempt is useful for codecs supported by the browser itself.
+    // Never retry the same remux or load a large file fully into memory.
+    async function nativeFallback(){
+      if(!current() || recovering || view.cancel.signal.aborted) return
+      recovering=true
+      if(view.ready) switching={time:node.currentTime,playing:!node.paused,rate:node.playbackRate}
+      view.ready=false
+      const transport=view.remux
+      view.remux=null
+      transport?.close()
+      selected=undefined
+      audioSelect?.parentElement.remove()
+      audioSelect=undefined
+      status.textContent='Essai avec le lecteur natif…'
+      try{
+        const next=await source()
+        recovering=false
+        status.textContent=openingStream
+        install(next)
+      }catch{failed()}
     }
     function failed() {
       if (!current()) return
@@ -729,7 +781,8 @@ async function play(session,entry,state,mini,reuse) {
     node.onerror = () => {
       // Only switch transports before metadata. Later errors must not restart
       // the title, discard the playhead or duplicate tracks and system hooks.
-      if(!current()) return
+      if(!current() || recovering) return
+      if(view.remux) return void nativeFallback()
       if(!view.ready && selected!==undefined && (!initialized || switching?.previous!==undefined)){
         // One rollback only. Never retry a failing track indefinitely.
         selected=switching?.previous
@@ -785,7 +838,7 @@ async function play(session,entry,state,mini,reuse) {
       node.ondurationchange = node.onresize = metadata
       node.onloadedmetadata = () => {
         if (!current()) return
-        if(view.ready) return
+        if(view.ready || recovering) return
         if(!initialized){
           initialized=true
           panel.append(details,warning)
@@ -793,24 +846,26 @@ async function play(session,entry,state,mini,reuse) {
             const label=element('label','Audio')
             audioSelect=element('select')
             audioSelect.dataset.track='audio'
-            mp4.audio.forEach((track,i)=>audioSelect.add(trackOption(track,i)))
+            const audio=(view.remux || mp4).audio
+            audio.forEach((track,i)=>audioSelect.add(trackOption(track,i)))
             audioSelect.value=String(selected)
             audioSelect.onchange=()=>void switchAudio(Number(audioSelect.value))
             label.append(audioSelect)
             panel.append(label)
           }
-          tracks(node,session.preferences,panel)
+          tracks(node,session.preferences,panel,!!view.remux)
           if (type === 'video') void attachSubtitles(node,session,entry,current,warning)
         }
         const position=switching?.time ?? entry.resume
         const autoplay=switching?.playing ?? true
         if(switching) node.playbackRate=switching.rate
-        if (!progressive && position > 0 && position < node.duration) node.currentTime = position
+        if (!progressive && !view.remux && position > 0 && position < node.duration) node.currentTime = position
         if(audioSelect) audioSelect.disabled=false
         switching=null
         view.ready = true
         void metadata()
         if(autoplay) startPlayback(node,status,startupHint)
+        else if(status.textContent===openingStream) status.textContent=''
       }
       node.onplaying = () => {
         warm()
@@ -826,6 +881,25 @@ async function play(session,entry,state,mini,reuse) {
       node.setAttribute('sandbox','')
       status.textContent = 'Si le navigateur bloque le PDF isolé, utilisez Télécharger.'
     }
+    if(container){
+      status.textContent=openingStream
+      let transport
+      try{
+        transport=await openRemux(session,entry,node,view.cancel.signal,{
+          prefix,onError:()=>{if(transport && view.remux===transport) void nativeFallback()}
+        })
+        if(!current()){transport?.close();return}
+        if(!transport) return nativeFallback()
+        view.remux=transport
+        if(transport.audio.length>1) selected=preferAudio(transport.audio)
+        const position=entry.resume>0 && entry.resume<transport.duration?entry.resume:0
+        await transport.start(selected??0,-1,position)
+      }catch{
+        if(!transport || view.remux===transport) return nativeFallback()
+      }
+      return
+    }
+    if(!media(entry)) node.addEventListener('load',openedDocument,{once:true})
     if(largeMedia) status.textContent=openingStream
     try{
       if(!install(await source(selected))) return
