@@ -64,6 +64,8 @@ try{
     }
     return bucket(route,target.url,copy)
   })
+  // Disabling new v2 vaults must still allow repair of an existing vault.
+  await page.addInitScript(()=>{globalThis.guuuCreateV2=false})
   copy.delete(descriptor)
   await page.reload()
   await fill(target)
@@ -81,7 +83,6 @@ try{
   allowWrite=false
   assert.deepEqual(copy,objects)
   // The disabled creation flag must not disable readers or updates.
-  await page.addInitScript(()=>{globalThis.guuuCreateV2=false})
   await page.reload()
   await page.selectOption('#mode','create')
   assert.ok(await page.isHidden('#create-v2') || await page.isDisabled('#create-v2'))
