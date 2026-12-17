@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-17T16:22:19+01:00_
+_Dernière mise à jour : 2026-12-17T16:32:07+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -10,5 +10,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - APK signée et vérifiée remise à l’utilisateur pour essai manuel. Reprendre au retour du test sur téléphone.
 - [-] **23 · Qualification Windows native** (`BLOCKED` — 2026-12-16T21:47:34+01:00)
   - Après retour du téléphone Android, reprendre avec Windows x64 et Edge. Poste actuel Linux uniquement.
-- [ ] **67 · Lecture multilingue et accès anticipé aux dossiers** (`IN_PROGRESS` — 2026-12-17T16:22:19+01:00)
-  - Compléter les pistes audio sur moteurs sans audioTracks et vérifier les paquets. Étudier l’accès progressif sans contourner les permissions de lecture.
+- [ ] **68 · Installation PWA et vérification des distributions** (`IN_PROGRESS` — 2026-12-17T16:32:07+01:00)
+  - PWA déployée en HTTPS, validation Chrome et paquets de test locaux Android et Linux.
