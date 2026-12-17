@@ -110,7 +110,13 @@ final class Portable {
         background=new Background(owner);
         exports=new ExportDirectory(owner,io);
         installWorker(owner.getApplicationContext().getAssets());
-        view = new WebView(owner);
+        view = new WebView(owner) {
+            @Override protected void onWindowVisibilityChanged(int visibility) {
+                // Keep Chromium advancing the queue only during a live playback
+                // service, including the short paused transition between items.
+                super.onWindowVisibilityChanged(!closed && background.media ? VISIBLE : visibility);
+            }
+        };
         view.setSaveEnabled(false);
         CookieManager.getInstance().setAcceptCookie(false);
         WebSettings settings = view.getSettings();
@@ -119,6 +125,8 @@ final class Portable {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setDomStorageEnabled(true);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        // The packaged player starts the next selected title without a new tap.
+        settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setJavaScriptEnabled(true);
         view.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) {
@@ -270,7 +278,7 @@ final class Portable {
             + "const button=document.querySelector('dialog.guuu-viewer[open] #viewer-close');"
             + "if(!button)return false;button.click();return true})()", result -> {
                 backPending = false;
-                if (!closed && !"true".equals(result)) owner.closePortable();
+                if (!closed && !"true".equals(result)) owner.moveTaskToBack(true);
             });
     }
 

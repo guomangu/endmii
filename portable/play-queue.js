@@ -61,3 +61,51 @@ export function expandQueue(all,selection) {
   }
   return {entries,skipped}
 }
+
+// Cache only complete authenticated blocks. Stop before asking the transport
+// for a thirteenth block. The current item and its successor share the budget.
+const part=4*1024**2
+export function discardPrefix(blocks){
+  for(const bytes of blocks.values()) bytes.fill(0)
+  blocks.clear()
+}
+export function prefetch(session,entry,reserved=0){
+  if(!entry || !media(entry) || !session.chunks || session.locked || reserved>=12) return
+  const blocks=new Map(), controller=new AbortController()
+  const {signal}=controller
+  const count=Math.min(12-reserved,Math.ceil(entry.size/part))
+  function cancel(){
+    controller.abort()
+    session.signal?.removeEventListener('abort',cancel)
+    discardPrefix(blocks)
+  }
+  session.signal?.addEventListener('abort',cancel,{once:true})
+  const ready=(async()=>{
+    if(!count) return
+    try{
+      for await(const bytes of session.chunks(entry.id,0,{signal})){
+        if(signal.aborted || session.locked || !(bytes instanceof Uint8Array) ||
+          bytes.length!==Math.min(part,entry.size-blocks.size*part)) break
+        blocks.set(blocks.size,bytes)
+        if(blocks.size===count) break
+      }
+    }catch{ /* Playback can fetch any missing block normally. */ }
+  })()
+  return {id:entry.id,cancel,ready,take(){
+    const taken=new Map(blocks)
+    blocks.clear()
+    cancel()
+    return taken
+  }}
+}
+export async function* bufferedChunks(session,id,start,control,blocks,size){
+  let index=start
+  while(blocks.has(index)){
+    control.signal.throwIfAborted()
+    const bytes=blocks.get(index)
+    blocks.delete(index++)
+    yield bytes
+  }
+  if(index*part>=size) return
+  yield* session.chunks(id,index,control)
+}

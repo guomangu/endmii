@@ -101,6 +101,7 @@ final class Background {
     void notificationsDenied() { send("notifications-denied"); }
     private void stopMedia() {
         media=playing=false;
+        owner.restoreWebVisibility();
         owner.stopService(new Intent(owner,WorkService.class));
     }
     void jobStopped(String reason) {

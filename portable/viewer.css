@@ -121,3 +121,5 @@ body:has(.guuu-viewer.mini[open]) { padding-bottom:min(400px,52dvh) }
   .guuu-viewer .queue-controls button { padding:4px 6px;font-size:.87rem }
   .guuu-viewer .queue-controls { gap:4px }
 }
+.guuu-viewer .player-panel label:has(select[data-track]) { min-width:0; max-width:100% }
+.guuu-viewer select[data-track] { max-width:min(100%,22rem); text-overflow:ellipsis }

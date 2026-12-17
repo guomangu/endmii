@@ -2,7 +2,7 @@ import {notifyTransfer,notifyMedia,nativeApp,pulse} from './background.js'
 import {openRange} from './media-range.js'
 import { attachSubtitles } from './subtitles.js'
 const limit = 256 * 1024 ** 2
-import {format,kind,media,filterQueue} from './play-queue.js'
+import {format,kind,media,filterQueue,prefetch,discardPrefix,bufferedChunks} from './play-queue.js'
 let active
 const viewerTransfers = new Set()
 
@@ -46,9 +46,16 @@ export function tracks(player, preferences, body) {
       label.hidden = !entries.length
       select.replaceChildren()
       if (subtitle) select.add(new Option('Désactivés','-1'))
-      entries.forEach((t,i) => select.add(new Option(t.label || t.language || 'Piste ' + (i+1), String(i))))
+      entries.forEach((t,i)=>{
+        const code=t.language || ''
+        let name=code
+        try{if(code) name=new Intl.DisplayNames(['fr'],{type:'language'}).of(code)||code}catch{}
+        const title=[t.label,name].filter(Boolean).join(' · ') || 'Piste '+(i+1)
+        select.add(new Option(title,String(i)))
+      })
       const wanted = language(preferences?.[key])
-      const index = entries.findIndex(t => wanted && language(t.language) === wanted)
+      const exact=entries.findIndex(t=>wanted && t.language?.toLowerCase()===preferences[key].toLowerCase())
+      const index=exact>=0 ? exact : entries.findIndex(t=>wanted && language(t.language)===wanted)
       if (!manual && subtitle && wanted === "off") choose(-1)
       else if (!manual && index >= 0) choose(index)
       sync()
@@ -90,7 +97,7 @@ async function stream(view, source, current) {
       operation()
     })
   }
-  for await (const chunk of session.chunks(entry.id,0,{signal})) {
+  for await (const chunk of bufferedChunks(session,entry.id,0,{signal},view.prefix,entry.size)) {
     if (!current() || signal.aborted) return
     if (!buffer) {
       let mime = streamType(entry)
@@ -206,6 +213,8 @@ export async function closeViewer(handoff=false,keepStage=false) {
   if(!handoff) notifyMedia('off')
   releaseRange(view)
   view.cancel.abort()
+  view.pending?.cancel()
+  discardPrefix(view.prefix)
   const { player, session, entry, dialog, url } = view
   const seconds = player?.ended ? 0 : player?.currentTime
   if (player) {
@@ -351,7 +360,7 @@ function queuePanel(state,entry,open) {
   panel.append(heading,filter,list,pager)
   if(state.skipped) panel.append(element('small',state.skipped+' élément(s) sans aperçu ignoré(s).'))
   apply()
-  return {panel,controls,back:()=>move(-1),next:()=>move(1),align:()=>show(page)}
+  return {panel,controls,filter,upcoming:()=>entries[index+1],back:()=>move(-1),next:()=>move(1),align:()=>show(page)}
 }
 
 function documentStage(dialog, body, node, previous, next) {
@@ -468,12 +477,14 @@ export async function preview(session, entry, visibleEntries = [], mini=false, s
 async function play(session,entry,state,mini,reuse) {
   if (session.access === 'inbox') return
   const handoff=nativeApp && active?.session===session && !!active.player && media(entry)
+  const prefix=active?.session===session && active.pending?.id===entry.id
+    ? active.pending.take() : new Map()
   const previous = closeViewer(handoff,!!reuse)
   const dialog = reuse || element('dialog')
   const stage = dialog.querySelector('.viewer-stage') || element('div')
   stage.className='viewer-stage'
   mini=mini && media(entry)
-  const view = active = { dialog, session, entry, cancel: new AbortController() }
+  const view = active = { dialog, session, entry, prefix, cancel: new AbortController() }
   const current = () => active === view && !session.locked
   dialog.classList.add('guuu-viewer')
   dialog.setAttribute('aria-labelledby', 'guuu-view-title')
@@ -538,6 +549,18 @@ async function play(session,entry,state,mini,reuse) {
     if(current()) void play(session,item,state,dialog.classList.contains('mini'),dialog)
   })
   const {back,next}=queue
+  function warm(){
+    if(!current()) return
+    const item=queue.upcoming()
+    if(view.pending && item?.id!==view.pending.id){
+      view.pending.cancel()
+      view.pending=null
+    }
+    if(!view.player || view.player.paused || view.cancel.signal.aborted || view.pending ||
+       navigator.connection?.saveData) return
+    view.pending=prefetch(session,item,prefix.size)
+  }
+  queue.filter.addEventListener('change',warm)
   const toggle=button('',()=>{
     state.expanded=!state.expanded
     showQueue()
@@ -579,7 +602,13 @@ async function play(session,entry,state,mini,reuse) {
   }
   showQueue()
   stage.scrollTop=dialog.scrollTop=0
-  try { await previous } catch {
+  if(handoff){
+    // A stalled resume PUT must not block a preloaded title while the
+    // foreground service waits for its next playing notification.
+    void previous.catch(()=>{
+      if(current()) status.textContent='Position précédente non enregistrée.'
+    })
+  }else try { await previous } catch {
     if (current()) window.alert('Position précédente non enregistrée.')
   }
   if (!current()) return
@@ -591,7 +620,13 @@ async function play(session,entry,state,mini,reuse) {
     return
   }
   try {
-    const file = largeMedia ? null : await session.read(entry.id)
+    let file=null
+    if(!largeMedia && prefix.size){
+      const parts=[]
+      for await(const chunk of bufferedChunks(session,entry.id,0,{signal:view.cancel.signal},prefix,entry.size))
+        parts.push(chunk)
+      file=new Blob(parts)
+    }else if(!largeMedia) file=await session.read(entry.id)
     if (!current()) return
     if (file && file.size !== entry.size) throw new Error()
     status.textContent = ''
@@ -605,6 +640,8 @@ async function play(session,entry,state,mini,reuse) {
       if (!current()) return
       releaseRange(view)
       view.cancel.abort()
+      view.pending?.cancel()
+      discardPrefix(prefix)
       status.textContent = media(entry) ?
         'Lecture impossible. Vérifiez la connexion et la prise en charge du codec par ce navigateur, ou téléchargez le fichier.' :
         'Aperçu impossible dans ce navigateur. Essayez le téléchargement.'
@@ -689,10 +726,12 @@ async function play(session,entry,state,mini,reuse) {
         startPlayback(node,status,startupHint)
       }
       node.onplaying = () => {
+        warm()
         clearTimeout(view.transition)
         if (current() && playbackStatus(status)) status.textContent = progressive ? streamingHint : ''
       }
-      node.onended=next
+      node.onended=()=>{if(current()) next()}
+      node.addEventListener('timeupdate',()=>{if(prefix.size<12 && !view.pending) warm()})
     } else if (type === 'image') {
       node.alt = entry.name
     } else {
@@ -703,7 +742,7 @@ async function play(session,entry,state,mini,reuse) {
     if (largeMedia) {
       status.textContent = openingStream
       let range
-      try { range = await openRange(session,entry,format(entry),view.cancel.signal) }
+      try { range = await openRange(session,entry,format(entry),view.cancel.signal,prefix) }
       catch { /* The browser may deny service workers. Try sequential playback. */ }
       if (!current()) {
         range?.close()
