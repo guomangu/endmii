@@ -20,6 +20,10 @@ Sous Android 15 émulé, le sélecteur système a permis un export de 20 Mio et 
 
 Repères consultés le 17 décembre 2026 — [fichiers Node 22](https://nodejs.org/docs/latest-v22.x/api/fs.html), [tâches Android 14+](https://developer.android.com/develop/background-work/background-tasks/uidt), [cycle des pages Chromium](https://developer.chrome.com/docs/web-platform/page-lifecycle-api), [commandes multimédias Web](https://developer.mozilla.org/en-US/docs/Web/API/Media_Session_API).
 
+Sur Fedora, avec une compilation de test utilisant le stockage fictif du dépôt, effectuer un envoi et un téléchargement via Zenity. Fermer Tauri après le premier bloc, vérifier que les octets progressent, rouvrir le panneau, suspendre puis reprendre. Le 17 décembre 2026, le lot de 128 Mio + 9 octets a progressé dans les deux sens après fermeture et ses SHA-256 correspondent. Le remplacement de la couche réseau n’est présent dans aucun paquet livré.
+
+Pour la diffusion, contrôler l’interface [MPRIS 2.2](https://specifications.freedesktop.org/mpris/latest/Player_Interface.html) sur un bus de session jetable. Vérifier la disparition du lecteur système à l’arrêt et l’absence de titre privé. Les tests de commandes et d’expiration ne valident pas les codecs d’un récepteur physique.
+
 ## Construire le client Linux
 
 Installer Node.js, npm, Rust et les bibliothèques de développement GTK 3 et WebKitGTK 4.1 requises par Tauri 2. Pour les PDF, installer les outils Poppler `/usr/bin/pdfinfo` et `/usr/bin/pdftoppm` ainsi que `/usr/bin/prlimit` (util-linux). Les aperçus bureautiques nécessitent Python 3 dans `/usr/bin/python3` et le même outil `prlimit`. Prévoir Zenity, secret-tool et une session GNOME avec trousseau accessible pour les fonctions natives.
