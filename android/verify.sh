@@ -19,16 +19,24 @@ badging=$("$tools/aapt" dump badging "$apk")
 permissions=$("$tools/aapt" dump permissions "$apk")
 manifest=$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)
 files=$("$tools/aapt" list "$apk")
-grep -Eq "^package: name='app[.]guuu[.]android'( |$)" <<<"$badging" || fail 'identifiant inattendu'
 grep -Fq "versionCode='11' versionName='0.1.0-rc11'" <<<"$badging" || fail 'version inattendue'
-[[ $(grep -Ec 'E: data ' <<<"$manifest") == 1 ]] || fail 'association ambiguë'
-grep -Eq 'android:autoVerify[(][^)]*[)]=[(]type 0x12[)]0xffffffff' <<<"$manifest" || fail 'autoVerify absent'
-for name in android.intent.action.VIEW android.intent.category.DEFAULT android.intent.category.BROWSABLE; do
-    grep -Fq "=\"$name\"" <<<"$manifest" || fail "intention absente : $name"
-done
-for pair in scheme=https host=guuu.fr path=/s/; do
-    grep -E "android:${pair%%=*}[(]" <<<"$manifest" | grep -Fq "=\"${pair#*=}\"" || fail "association invalide : $pair"
-done
+component_prefix=''
+if [[ ${GUUU_ISOLATED_TEST:-0} == 1 ]]; then
+    component_prefix=app.guuu.android
+    grep -Eq "^package: name='app[.]guuu[.]android[.]qualification'( |$)" <<<"$badging" || fail 'paquet de test non isolé'
+    grep -Fq "launchable-activity: name='app.guuu.android.MainActivity'" <<<"$badging" || fail 'lanceur de test absent'
+    if grep -Eq 'E: data |android.intent.action.VIEW|android:autoVerify' <<<"$manifest"; then fail 'association externe du test'; fi
+else
+    grep -Eq "^package: name='app[.]guuu[.]android'( |$)" <<<"$badging" || fail 'identifiant inattendu'
+    [[ $(grep -Ec 'E: data ' <<<"$manifest") == 1 ]] || fail 'association ambiguë'
+    grep -Eq 'android:autoVerify[(][^)]*[)]=[(]type 0x12[)]0xffffffff' <<<"$manifest" || fail 'autoVerify absent'
+    for name in android.intent.action.VIEW android.intent.category.DEFAULT android.intent.category.BROWSABLE; do
+        grep -Fq "=\"$name\"" <<<"$manifest" || fail "intention absente : $name"
+    done
+    for pair in scheme=https host=guuu.fr path=/s/; do
+        grep -E "android:${pair%%=*}[(]" <<<"$manifest" | grep -Fq "=\"${pair#*=}\"" || fail "association invalide : $pair"
+    done
+fi
 grep -Fxq "sdkVersion:'28'" <<<"$badging" || fail 'API minimale différente de 28'
 grep -Fxq "targetSdkVersion:'36'" <<<"$badging" || fail 'API cible différente de 36'
 grep -Eq "^application(-icon-[0-9]+:|: .*icon=)'res/drawable(-[^/]+)?/guuu[.](png|webp|xml)'" <<<"$badging" ||
@@ -50,7 +58,7 @@ done
 [[ $(grep -Ec '^[[:space:]]*E: receiver ' <<<"$manifest") == 1 ]] || fail 'récepteurs inattendus'
 private_component() {
     local component
-    component=$(awk -v element="$1" -v name="\"$2\"" '
+    component=$(awk -v element="$1" -v name="\"${component_prefix}$2\"" '
         $1=="E:" {inside=($2==element); found=0}
         inside && /A: android:name[(]/ && index($0,name) {found=1}
         inside && found {print}

@@ -2,6 +2,8 @@
 
 Le bouton **Se connecter à S3** ouvre le client [portable](../portable/README.md) dans une fenêtre privée « GUUU · Mon Drive ». Un second clic la ramène au premier plan. La réduire laisse la session ouverte. Ctrl+W ferme cette fenêtre et son serveur local. La fermeture de l’application termine également cette session. Pour migrer le profil historique, utiliser uniquement le lien de copie du serveur web local après déverrouillage.
 
+La fenêtre privée dispose d’un [canal de lecture du journal IDrive](src/README.md) limité aux requêtes signées. Vérifier son injection avec le test WebKitGTK isolé et son absence sur les pages ordinaires.
+
 Les téléchargements en clair demandent une destination locale disponible. L’écriture finale exige un système de fichiers compatible avec les liens physiques. Un nom déjà pris ou un dossier atteint par lien symbolique est refusé. Un arrêt brutal pendant la sauvegarde peut laisser un dossier temporaire privé `.guuu-*` dans le dossier choisi.
 
 `build.rs` prépare Tauri 2. `tauri.conf.json` embarque le build local de [Vue](../ui/README.md), interdit les scripts distants et désactive le dépôt de fichiers par glisser-déposer. `icon.png` est le visuel local. Le [code Rust](src/README.md) relie les commandes à la bibliothèque du projet.

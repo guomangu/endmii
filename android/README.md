@@ -4,6 +4,8 @@ Android 9 ou ultérieur avec WebView à jour. Le [client portable](../portable/R
 
 ## APK de qualification
 
+Pour installer **GUUU Test** à côté de GUUU, préfixer les deux commandes ci-dessous par `GUUU_ISOLATED_TEST=1`. Le paquet `app.guuu.android.qualification` utilise ses propres données locales et une signature temporaire. Il ne revendique aucun lien Web. La connexion S3 accède au même stockage distant si vous utilisez les mêmes identifiants. Le mode isolé refuse la clé de distribution.
+
 Depuis la racine du dépôt, utiliser Bash, OpenSSL, zip, Git, un JDK complet avec le module jdk.compiler et keytool, Android SDK plateforme 36 et Build Tools 36.0.0. Le script utilise ANDROID_HOME ou ANDROID_SDK_ROOT et, par défaut, `$HOME/Android/Sdk`. Choisir un répertoire neuf sous un parent existant hors Git.
 
 ```bash
@@ -32,6 +34,8 @@ En lecture, Retour quitte d’abord le plein écran, puis ferme le lecteur pour 
 Dans **Sélectionner**, cocher les fichiers ou dossiers, choisir **Télécharger** puis un dossier réservé via le sélecteur système. Le [pont de dossiers](src/README.md) n’obtient aucun accès général au stockage. Le fournisseur doit prendre en charge les écritures en ajout, la synchronisation sur disque et des tailles et dates fiables. Prévoir de la place pour les fichiers en clair et jusqu’à 64 Mio temporaires par transaction. Pour reprendre, garder les données de l’application et sélectionner le même dossier et le même compte. Si la dernière écriture physique est restée incomplète ou si un fichier a changé, conserver la copie et choisir une nouvelle destination.
 
 ## Activité en arrière-plan
+
+Sur Android 15 émulé, GUUU Test a démarré à froid. Une seconde compilation instrumentée a lu un WebM synthétique de 60 s. Avec un délai de veille de 15 s et le maintien sous alimentation désactivé, `dumpsys window` a confirmé `KEEP_SCREEN_ON` pendant plus de 19 s, sa disparition à la pause, son retour à la reprise puis sa libération à la fermeture. Le téléphone physique et le plein écran restent à qualifier.
 
 Pendant la lecture vidéo, GUUU garde l’écran allumé en mode normal et en plein écran. Vérifier avec un délai de veille court que la pause, le retour à l’accueil Android et la lecture audio seule rétablissent la veille habituelle. [Documentation Android, cible 36](https://developer.android.com/develop/background-work/background-tasks/awake/screen-on), consultée le 17 décembre 2026.
 

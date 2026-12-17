@@ -29,7 +29,16 @@ cp ../desktop/icon.png "$work/res/drawable-nodpi/guuu.png"
 javac=(java -Xmx160m -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8)
 "${javac[@]}" -source 8 -target 8 -Xlint:-options -bootclasspath "$tools/core-lambda-stubs.jar:$platform" -d "$work/classes" src/*.java
 "$tools/aapt2" compile --dir "$work/res" -o "$work/res.zip"
-"$tools/aapt2" link -A "$work/assets" -I "$platform" --manifest AndroidManifest.xml -o "$work/base.apk" "$work/res.zip"
+manifest=AndroidManifest.xml
+if [[ ${GUUU_ISOLATED_TEST:-0} == 1 ]]; then
+    [[ -z ${signing_pass:-} ]] || { echo 'Signature de distribution interdite pour le test isolé.' >&2; exit 2; }
+    manifest="$work/AndroidManifest.xml"
+    sed -e 's/package="app.guuu.android"/package="app.guuu.android.qualification"/' \
+        -e 's/android:label="GUUU"/android:label="GUUU Test"/' \
+        -e 's/android:name="\./android:name="app.guuu.android./g' \
+        -e '/<intent-filter android:autoVerify=/,/<\/intent-filter>/d' AndroidManifest.xml > "$manifest"
+fi
+"$tools/aapt2" link -A "$work/assets" -I "$platform" --manifest "$manifest" -o "$work/base.apk" "$work/res.zip"
 "$tools/d8" -JXmx256M --release --min-api 28 --lib "$platform" --output "$work/dex" "$work"/classes/app/guuu/android/*.class
 (cd "$work/dex" && zip -q -0 ../base.apk classes.dex)
 "$tools/zipalign" -f -p 4 "$work/base.apk" "$work/aligned.apk"
