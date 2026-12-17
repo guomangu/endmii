@@ -142,7 +142,7 @@ export async function bounded(response, max) {
   return bytes
 }
 
-function page(bytes, prefix) {
+function page(bytes, prefix, discover=false) {
   const text = new TextDecoder('utf-8', {fatal:true}).decode(bytes)
   check(!/<!|<\?(?!xml\s)/i.test(text))
   const root = new DOMParser().parseFromString(text, 'application/xml').documentElement
@@ -165,10 +165,14 @@ function page(bytes, prefix) {
     check(/^\d+$/.test(text) && Number.isSafeInteger(Number(text)))
     return Number(text)
   })
-  check(keys.length <= 1000 && field(root,'KeyCount') === String(keys.length))
+  const prefixes=Array.from(root.children).filter(el=>el.localName==='CommonPrefixes').map(el=>field(el,'Prefix'))
+  if(discover) check(field(root,'Delimiter')==='/' && prefixes.every(value=>value.startsWith(prefix)))
+  else check(!prefixes.length)
+  const count=keys.length+prefixes.length
+  check(count<=1000 && field(root,'KeyCount')===String(count))
   const token = truncated === 'true' ? field(root,'NextContinuationToken') : null
   if (token !== null) check(token.length > 0 && token.length <= 4096)
-  return {keys, sizes, etags, token}
+  return {keys, sizes, etags, token, prefixes}
 }
 
 export class S3Error extends Error {}
@@ -232,13 +236,34 @@ export async function transferRetry(task,control={}) {
   }
 }
 
+// Only internal discovery can instantiate a root-level transport.
+const discovery=Symbol()
 export class S3 {
+  static async discoverVaults(config,{signal}={}){
+    const store=new S3({...config,username:'discovery'},discovery,signal)
+    const prefix='guuu-portable-v1/'
+    const query={'list-type':'2',prefix,delimiter:'/','max-keys':'1000'}
+    const seen=new Set(),result=new Set()
+    for(let i=0;i<100;i++){
+      const {prefixes,token}=page(await store.#request('/',query,undefined,2*1024**2),prefix,true)
+      for(const value of prefixes){
+        if(/^guuu-portable-v1\/[0-9a-f]{64}\/$/.test(value)) result.add(value)
+      }
+      signal?.throwIfAborted()
+      if(token===null) return [...result]
+      check(!seen.has(token))
+      seen.add(token)
+      query['continuation-token']=token
+    }
+    throw new Error('Trop de pages S3.')
+  }
+
   #config
   #prefix
   #signal
   #daily
   constructor(config, prefix, signal) {
-    check(typeof prefix === 'string' && /^guuu-portable-v1\/[a-f0-9]{64}\/$/.test(prefix), 'Espace invalide.')
+    if(prefix!==discovery) check(typeof prefix === 'string' && /^guuu-portable-v1\/[a-f0-9]{64}\/$/.test(prefix), 'Espace invalide.')
     this.#config = normalize(config)
     this.#prefix = prefix
     this.#signal = signal
@@ -379,3 +404,5 @@ export class S3 {
     throw new Error('Trop de pages S3.')
   }
 }
+
+export const discoverVaults=S3.discoverVaults

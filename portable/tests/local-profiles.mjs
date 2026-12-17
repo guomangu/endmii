@@ -33,3 +33,18 @@ test('profil chiffré, concurrence, corruption et oubli',async()=>{
   await assert.rejects(profiles.saveProfile(late))
   assert.deepEqual(await profiles.listProfiles(),[])
 })
+
+test('référence explicite protégée indépendante de la nouvelle origine',async()=>{
+  let rows=[]
+  profiles.setProfileBridge(async(op,value)=>{
+    if(op==='readProfiles') return structuredClone(rows)
+    rows=structuredClone(value)
+    return true
+  })
+  const reference=identityV1('c'.repeat(64)).prefix
+  await assert.rejects(profiles.prepareProfile(config,password,{fingerprint,reference:reference+'data/'}))
+  const row=await profiles.prepareProfile(config,password,{fingerprint,reference})
+  await profiles.saveProfile(row)
+  assert.ok(!JSON.stringify(rows).includes(reference))
+  assert.deepEqual(await profiles.unlockProfile(row.id,password),{...config,fingerprint,reference})
+})
