@@ -21,7 +21,7 @@ if (( online )); then
 fi
 
 node --test tests/background.mjs
-node --test portable/tests/{pure,retry,archive,trust,vault,iam,invitation,account,transfers,selection,preload,links,handoff}.mjs
+node --test portable/tests/{pure,retry,archive,trust,vault,iam,invitation,account,transfers,selection,preload,mp4,links,handoff}.mjs
 (
     root=$(mktemp -d)
     ln -s "$PWD/portable" "$root/portable"
@@ -36,7 +36,7 @@ node --test portable/tests/{pure,retry,archive,trust,vault,iam,invitation,accoun
         sleep 0.1
     done
     kill -0 "$server"
-    for suite in account-browser form media media-range verify trust-browser directory android-files invitation-browser login-mobile s3-drive links-browser; do
+    for suite in account-browser form media media-range mp4-browser verify trust-browser directory android-files invitation-browser login-mobile s3-drive links-browser; do
         node "portable/tests/$suite.mjs"
     done
 )
