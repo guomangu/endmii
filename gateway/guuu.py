@@ -3,7 +3,9 @@
 from collections import deque
 from contextlib import closing
 import base64
+import gzip
 import hashlib
+from functools import lru_cache
 import json
 import secrets
 import sqlite3
@@ -40,6 +42,26 @@ WORKER_POLICY = POLICY.split("Content-Security-Policy:")[0] + (
 portable = Path(__file__).resolve().parent / "portable"
 if not portable.exists():
     portable = portable.parent.parent / "portable"
+
+
+def accepts_gzip(value):
+    # Opt in only on an explicit gzip offer with a positive quality.
+    for offer in value.lower().split(","):
+        parts = offer.strip().split(";")
+        if parts[0].strip() == "gzip":
+            if len(parts) == 1:
+                return True
+            if len(parts) == 2:
+                q = re.fullmatch(r"q=(0(?:[.][0-9]{0,3})?|1(?:[.]0{0,3})?)", parts[1].strip())
+                return bool(q and float(q[1]) > 0)
+            return False
+    return False
+
+
+@lru_cache(maxsize=64)
+def compressed_asset(target, version):
+    # Version comes from stat, never from customer input or URL parameters.
+    return gzip.compress(target.read_bytes(), compresslevel=5, mtime=0)
 
 
 LINK = "/portable/links"
@@ -588,8 +610,16 @@ class Handler(socketserver.StreamRequestHandler):
                 return self.reply(404)
             mime = {".html":"text/html", ".js":"text/javascript", ".css":"text/css",
                     ".webmanifest":"application/manifest+json", ".png":"image/png"}[target.suffix]
-            data = target.read_bytes()
-            self.reply(200, len(data), (mime if target.suffix==".png" else mime+"; charset=utf-8"), policy=WORKER_POLICY if path == MEDIA_SW else PORTABLE_POLICY)
+            info = target.stat()
+            compressible = target.suffix != ".png" and 1024 <= info.st_size <= 4 * 1024**2
+            extra = "Vary: Accept-Encoding\r\n" if compressible else ""
+            if compressible and accepts_gzip(headers.get("accept-encoding", "")):
+                data = compressed_asset(target, (info.st_ino, info.st_mtime_ns, info.st_ctime_ns, info.st_size))
+                extra += "Content-Encoding: gzip\r\n"
+            else:
+                data = target.read_bytes()
+            self.reply(200, len(data), (mime if target.suffix==".png" else mime+"; charset=utf-8"),
+                       extra=extra, policy=WORKER_POLICY if path == MEDIA_SW else PORTABLE_POLICY)
             if method == "GET":
                 self.wfile.write(data)
             return

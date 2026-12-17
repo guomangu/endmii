@@ -65,6 +65,32 @@ class TcpMaxSeg(GatewayCase):
 
 
 class Static(GatewayCase):
+    def test_compressed_portable_assets(self):
+        import gzip
+
+        def read(method, encoding, path="/portable/app.js"):
+            request = (f"{method} {path} HTTP/1.1\r\nHost: guuu.fr\r\nX-Forwarded-Proto: https\r\n"
+                       f"Accept-Encoding: {encoding}\r\n\r\n")
+            handler = Handler.__new__(Handler)
+            handler.server = SimpleNamespace(public_host="guuu.fr")
+            handler.rfile, handler.wfile = BytesIO(request.encode()), BytesIO()
+            handler.request_once()
+            return handler.wfile.getvalue().split(b"\r\n\r\n", 1)
+
+        plain, original = read("GET", "gzip;q=0, br")
+        self.assertNotIn(b"Content-Encoding", plain)
+        for offer in ("br, GZip", "gzip;q=0.5"):
+            head, body = read("GET", offer)
+            self.assertIn(b"Content-Encoding: gzip", head)
+            self.assertIn(b"Cache-Control: no-store", head)
+            self.assertIn(b"Vary: Accept-Encoding", head)
+            self.assertIn(f"Content-Length: {len(body)}".encode(), head)
+            self.assertEqual(gzip.decompress(body), original)
+            self.assertLess(len(body), len(original))
+            self.assertEqual(read("HEAD", offer), [head, b""])
+        for path in ("/portable/guuu-192.png", "/portable/links", "/portable/nope.js"):
+            self.assertNotIn(b"Content-Encoding", read("GET", "gzip", path)[0])
+
     def test_worker(self):
         def headers(path, worker=False):
             marker = "Service-Worker: script\r\n" if worker else ""

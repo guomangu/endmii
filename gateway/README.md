@@ -77,3 +77,7 @@ La table SQLite accepte 128 appairages simultanés. Les créations utilisent le 
 ## Association Android
 
 Sur guuu.fr uniquement, le frontal HTTPS doit transmettre aussi `/.well-known/assetlinks.json` à cette passerelle sans redirection. Vérifier la réponse JSON 200 et comparer l’empreinte publique SHA-256 du certificat de l’APK signé avec celle du document. La clé de qualification éphémère ne permet pas l’association. Lors d’une rotation, coordonner le renouvellement des certificats avec le [client Android](../android/README.md) et le test d’association.
+
+## Compression des ressources publiques
+
+Le frontal peut transmettre `Accept-Encoding` pour les GET et HEAD. Le serveur propose gzip sur les fichiers texte publics de `portable/` de 1 Kio à 4 Mio, garde `Cache-Control: no-store` et indique `Vary: Accept-Encoding`. Le cache interne de 64 entrées utilise le chemin et la version du fichier. Les PNG, réponses des liens, requêtes entrantes et données S3 en sont exclus. Lancer `python3 -B -m unittest -q` depuis ce dossier. Après publication, contrôler les en-têtes et comparer les octets décompressés à ceux du fichier installé.
