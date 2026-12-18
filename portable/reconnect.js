@@ -25,11 +25,12 @@ export async function reconnect(session,{signal,report=()=>{}}={}){
   for(let attempt=0;;attempt++){
     active()
     try{
-      const result=await session.refresh(message=>{active();report(message)})
+      const result=await session.refresh(message=>{active();report(message)},true)
       active()
       clearPoll(session)
       return result
     }catch(error){
+      if(session.revoked) throw error
       active()
       const delay=retryDelay(error?.status,attempt,error?.hint)
       if(delay===null){

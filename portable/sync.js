@@ -1,6 +1,6 @@
 import {pollAllowed,failedPoll,clearPoll} from './reconnect.js'
 
-// LIST reste paginé. Le moteur ne télécharge que les événements inconnus.
+// Inventaire paginé, contrôle de l’enveloppe et échantillon tournant.
 export function synchronize(ready, changed, status) {
   const running=new WeakSet()
   const seen=new WeakMap()
@@ -10,7 +10,8 @@ export function synchronize(ready, changed, status) {
     if(!session || session.locked || running.has(session) || document.hidden || !pollAllowed(session)) return
     running.add(session)
     try {
-      await session.refresh()
+      if(session.pollJournal) await session.pollJournal()
+      else await session.refresh()
       clearPoll(session)
       if(!timer || session!==ready() || session.locked) return
       if(seen.get(session)!==session.revision) {
