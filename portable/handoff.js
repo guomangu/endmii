@@ -349,6 +349,9 @@ export function receiveAccess(fragment,login,incoming){
         const config=await pair.accept(true)
         if(active===task) password(task,config,login)
       })
-    }catch(error){failed(task,error)}
+    }catch(error){
+      if(!pairing && error.transient) failed(task,new LinkError('Retrait à vérifier. La réponse a été interrompue. Vérifiez le fichier reçu ou demandez une nouvelle remise à l’émetteur.'))
+      else failed(task,error)
+    }
   }
 }

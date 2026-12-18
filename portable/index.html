@@ -29,6 +29,12 @@
   </div>
 </header>
 <small id="system-transfers" role="status" hidden></small>
+<section class="card" id="waiting-link" hidden aria-label="Demande en attente">
+  <p id="waiting-message" role="status"></p>
+  <button id="resume-link" type="button">Ouvrir maintenant</button>
+  <button id="defer-link" type="button">Après l’opération</button>
+  <button id="discard-link" type="button">Annuler</button>
+</section>
 <div id="worker-status" role="status"></div>
 <div id="login-progress">
   <div id="status" role="status"></div>
@@ -641,6 +647,7 @@
     <small hidden id="access-import-off">Import de fichiers d’accès désactivé dans cette version. Collez le lien privé ou ouvrez le fichier avec une version compatible. Les sauvegardes restent accessibles.</small>
     <label hidden>Lire un QR depuis une image, sans caméra<input id="paste-link-scan" type="file" accept="image/png,image/jpeg"></label>
     <small id="paste-preview" role="status"></small>
+    <button id="route-file" type="button" hidden>Continuer avec ce fichier</button>
     <details><summary>Reçus sur cet appareil</summary><ul id="saved-received"></ul><button type="button" id="forget-received" hidden>Oublier les accès conservés ici</button><ul id="received-list"></ul><button type="button" id="received-clear">Effacer cette liste</button></details>
     <small>Collez le lien HTTPS complet reçu. Le site du lien ne sera pas ouvert. L’ouverture ne modifie pas votre adresse publique.</small>
     <div id="paste-link-status" role="alert"></div>

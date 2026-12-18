@@ -1,7 +1,7 @@
 import {entryWindow} from './entry-window.js'
 import {purgeArtwork} from './artwork.js'
 import {browserPasswordAvailable,browserPasswordId,saveBrowserPassword,readBrowserPassword} from './browser-password.js'
-import {createWindowsProfiles,maxProfileBytes} from './windows-profiles.js'
+import {createWindowsProfiles,maxProfileBytes,decodeProfile} from './windows-profiles.js'
 import {exportWebProfile,importWebProfile,authorizeAuto,setProfileBridge,listProfiles,prepareProfile,saveProfile,unlockProfile,forgetProfile,setAuto,touchProfile,watchProfile,flushProfile} from './local-profiles.js'
 import {androidProfiles} from './android-profiles.js'
 import {defaultSort,compareEntries,normalizeSearch as normalize} from './sort.js'
@@ -10,7 +10,7 @@ import {confirmCreationOrigin,desktopAction,receivedAccess,startPair,receiveAcce
 import {join,approve,ShareError} from './sharing.js'
 import {S3Error,normalize as normalizeStorage,discoverVaults} from './s3.js'
 import {legacyId,identityV1} from './vault-identity.js'
-import {readReference,exportReference,exportOwnerKit,inspectOwnerKit,restoreOwnerKit} from './owner-kit.js'
+import {ownerKitEnvelope,readReference,exportReference,exportOwnerKit,inspectOwnerKit,restoreOwnerKit} from './owner-kit.js'
 import {inspectMigration,migrate,confirmMigration,MigrationError} from './migration.js'
 import {open,VaultError} from './engine.js'
 import {exportBackup,restoreBackup,verifyBackup,BackupError} from './backup.js'
@@ -1284,6 +1284,7 @@ function activate(session,folderId){
   if(session.access!=='owner') $('migrate').hidden=true
 }
 function lock(all=false,keepDraft=false){
+  discardWaiting()
   $('opening-values').textContent=''
   $('opening-report').hidden=true
   received.length=0
@@ -2243,6 +2244,57 @@ async function guuuKind(file){
   const prefix=await file.slice(0,12).text()
   if(prefix.startsWith('GUUUARC1')) return 'backup'
   if(prefix.startsWith('GUUU-ACCESS\n')) return 'access'
+  if(file.size>221 && file.size<=16384){
+    if(prefix.startsWith('GUUUACC1')) return 'quick-file'
+    if(prefix.startsWith('GUUUINV1')) return 'join-file'
+  }
+  if(prefix.startsWith('GUUUTR01') && file.size>=41 && file.size<=6400041 && (file.size-41)%64===0) return 'audit-file'
+  if(prefix.startsWith('{') && file.size<=maxProfileBytes){
+    const raw=await file.text()
+    const {type}=JSON.parse(raw)
+    if(type==='GUUU-windows-profile-v1'){decodeProfile(raw);return 'import-windows-profile'}
+    if(type==='GUUU-reference-v1'){await readReference(raw);return 'reference-file'}
+    if(type==='GUUU-owner-kit-v1'){ownerKitEnvelope(raw);return 'kit-restore-file'}
+  }
+}
+const fileRoutes={
+  backup:['verify-file','Ce fichier est une sauvegarde. Vérifier hors ligne avant toute restauration.'],
+  'quick-file':['quick-file','Activation ou réouverture · Vérifiez le kit avec sa phrase.'],
+  'join-file':['join-file','Invitation historique · Les droits peuvent couvrir les ajouts futurs du compte.'],
+  'audit-file':['audit-file','Repère de confiance · Comparer au coffre ouvert sans remplacer le repère.'],
+  'import-windows-profile':['import-windows-profile','Profil chiffré · Vérifier par déverrouillage, sans ouverture automatique.'],
+  'reference-file':['reference-file','Référence propriétaire · Vérifier l’identité du coffre.'],
+  'kit-restore-file':['kit-restore-file','Kit de secours propriétaire · Vérifier avant toute restauration.']
+}
+function offerFile(kind,file,revision){
+  const [id,message]=fileRoutes[kind]
+  const target=$(id), action=$('route-file'), info=$('paste-preview')
+  info.textContent=message
+  if(id==='audit-file'?!canShare():current || !availableForLink()){
+    info.textContent+=id==='audit-file'?' Ouvrez le coffre propriétaire cible.':' Utilisez ce fichier à l’accueil, comptes verrouillés.'
+    return
+  }
+  if(target.disabled || target.parentElement.hidden || (id==='import-windows-profile' && !(windowsProfiles || webPortability))){
+    info.textContent+=' Fonction indisponible ici. Utilisez un client compatible.'
+    return
+  }
+  action.hidden=false
+  action.onclick=()=>{
+    if(revision!==pasteGeneration || busy || !accessImport || target.disabled) return
+    if(target.files.length && !confirm('Remplacer le fichier déjà sélectionné ?')) return
+    try{
+      const data=new DataTransfer()
+      data.items.add(file)
+      target.files=data.files
+    }catch{info.textContent+=' Choisissez à nouveau le fichier dans la rubrique correspondante.';return}
+    closePasteLink()
+    if(id==='audit-file'){
+      if($('nav-settings').getAttribute('aria-current')!=='page') $('nav-settings').click()
+    }else localView(false)
+    for(let node=target.parentElement;node;node=node.parentElement) if(node.tagName==='DETAILS') node.open=true
+    target.dispatchEvent(new Event('change',{bubbles:true}))
+    target.focus()
+  }
 }
 // Read only the packaged configuration, once. Missing or ambiguous means off.
 const importFlags=document.head.querySelectorAll('meta[name="guuu-access-import"]')
@@ -3858,6 +3910,8 @@ function renderGuest(session){
 }
 let pasteGeneration=0
 function closePasteLink(){
+  $('route-file').hidden=true
+  $('route-file').onclick=null
   pasteGeneration++
   $('saved-received').replaceChildren()
   $('received-list').replaceChildren()
@@ -3959,6 +4013,8 @@ $('open-link-access').onclick=$('open-link-drive').onclick=showPaste
 const pasted=$('paste-link-url')
 async function inspectPaste(file,scan=false){
   const revision=++pasteGeneration
+  $('route-file').hidden=true
+  $('route-file').onclick=null
   const info=$('paste-preview')
   info.textContent=$('paste-link-status').textContent=''
   if(file) pasted.value=''
@@ -3969,9 +4025,11 @@ async function inspectPaste(file,scan=false){
   const raw=pasted.value.trim()
   if(!file && !raw) return
   try{
-    if(file && !scan && await guuuKind(file)==='backup'){
-      if(revision===pasteGeneration) info.textContent='Ce fichier est une sauvegarde. Choisissez « Vérifier hors ligne » à l’accueil ou « Restaurer » dans un compte vide.'
-      return
+    if(file && !scan){
+      const kind=await guuuKind(file)
+      if(revision!==pasteGeneration) return
+      if(fileRoutes[kind]) return offerFile(kind,file,revision)
+      if(kind!=='access') throw Error()
     }
     if(revision!==pasteGeneration) return
     const {decodeAccessFile,inspectIncoming,readQR}=await import('./access-file.js')
@@ -4063,11 +4121,68 @@ window.guuuReceiveLink=url=>{
     return true
   }catch{error('Lien GUUU invalide.');return false}
 }
+let waiting, waitingTimer, waitingRevision=0
+function discardWaiting(){
+  waitingRevision++
+  waiting=undefined
+  clearTimeout(waitingTimer)
+  $('waiting-link').hidden=true
+}
+window.addEventListener('pagehide',discardWaiting)
+$('discard-link').onclick=discardWaiting
+$('defer-link').onclick=()=>{
+  $('waiting-message').textContent='Demande en attente dans cette fenêtre. Reprenez-la après l’opération. Un rechargement l’effacera.'
+  $('defer-link').hidden=true
+}
+function pageAddress(fragment){
+  if(!/^#(pair|link)=s3[.]/.test(fragment) && !fragment.includes('.v2.')) return 'https://guuu.fr/s/'+fragment
+  let base=location.origin+location.pathname.replace(/\/index\.html$/,'/')
+  if(base==='https://guuu.fr/portable/') base='https://guuu.fr/s/'
+  if(location.search || parseLink(base+fragment).webBase!==base) throw Error()
+  return base+fragment
+}
+async function stagePageLink(fragment){
+  const revision=++waitingRevision
+  try{
+    const url=pageAddress(fragment)
+    const {inspectIncoming}=await import('./access-file.js')
+    const link=await inspectIncoming(url)
+    if(revision!==waitingRevision || (waiting && waiting!==url && !confirm('Remplacer la demande en attente ?'))) return
+    waiting=url
+    clearTimeout(waitingTimer)
+    waitingTimer=setTimeout(discardWaiting,Math.min(600000,(link.expires || Infinity)-Date.now()))
+    $('waiting-link').hidden=$('defer-link').hidden=false
+    $('waiting-message').textContent='Lien reçu · '+({link:'lecture invitée',pair:'association',access:'activation'})[link.kind]+'. Conservation temporaire dans cette fenêtre uniquement.'
+  }catch{if(revision===waitingRevision) error('Lien invalide ou expiré. Rouvrez le lien original.')}
+}
+$('resume-link').onclick=async()=>{
+  const url=waiting,revision=waitingRevision
+  if(!url || busy || document.querySelector('dialog[open]')) return
+  try{
+    const {inspectIncoming}=await import('./access-file.js')
+    const link=await inspectIncoming(url)
+    if(revision!==waitingRevision || busy || document.querySelector('dialog[open]')) return
+    if(current && !$('drive').hidden && link.kind==='link' && canLeaveDrive()){
+      discardWaiting()
+      showPaste()
+      pasted.value=url
+      void inspectPaste()
+      return
+    }
+    if(!availableForLink() || [...document.querySelectorAll('#access input[type=password]')].some(field=>field.value)){
+      $('waiting-message').textContent='Terminez la saisie ou l’opération en cours. Un verrouillage efface la demande. Rouvrez ensuite le lien original.'
+      return
+    }
+    discardWaiting()
+    dispatchPageLink(link.fragment)
+  }catch{discardWaiting();error('Lien invalide ou expiré.')}
+}
 window.addEventListener('hashchange',()=>{
   const fragment=takeLink()
   if(!fragment) return
-  if(!availableForLink() || document.querySelector('dialog[open]')){
-    error('Lien non ouvert. Terminez votre opération et verrouillez les comptes ouverts avant de réessayer.')
+  if(!availableForLink() || document.querySelector('dialog[open]') ||
+    [...document.querySelectorAll('#access input[type=password]')].some(field=>field.value)){
+    void stagePageLink(fragment)
     return
   }
   dispatchPageLink(fragment)

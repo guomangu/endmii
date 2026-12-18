@@ -58,11 +58,16 @@ export async function exportOwnerKit(session,kitPassword){
   } finally {data.fill(0)}
 }
 
-async function decrypt(text,password){
-  secret(password)
+export function ownerKitEnvelope(text){
   const {type,wrapped,payload}=canonical(text,['type','wrapped','payload'])
   check(type===domain && typeof wrapped==='string' && /^[a-f0-9]{368}$/.test(wrapped) &&
     typeof payload==='string' && /^(?:[a-f0-9]{2}){30,3072}$/.test(payload))
+  return {wrapped,payload}
+}
+
+async function decrypt(text,password){
+  secret(password)
+  const {wrapped,payload}=ownerKitEnvelope(text)
   const key=await unlockKeys(bytes(wrapped),password,domain)
   const data=await unseal(key,bytes(payload),domain)
   try {
