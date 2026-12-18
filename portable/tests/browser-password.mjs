@@ -36,7 +36,7 @@ test('identifiant aléatoire du profil, demande explicite et correspondance stri
   for(const entry of [null,{...calls[0],type:'public-key'},{...calls[0],id:'GUUU-'+profile.generation},
     {...calls[0],password:''},{...calls[0],password:password+'\udfff'}]){
     credentials.selected=entry
-    await assert.rejects(readBrowserPassword(profile))
+    await assert.rejects(readBrowserPassword(profile),{code:entry?'mismatch':'cancelled'})
   }
 })
 
@@ -51,7 +51,7 @@ test('aucune demande dans un cadre, hors HTTPS, sous Android ou sans API',async 
     alter()
     assert.equal(browserPasswordAvailable(),false)
     await assert.rejects(saveBrowserPassword(profile,password))
-    await assert.rejects(readBrowserPassword(profile))
+    await assert.rejects(readBrowserPassword(profile),{code:'unavailable'})
   }
   assert.equal(calls.length,0)
 })
