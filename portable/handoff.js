@@ -54,7 +54,7 @@ export function desktopAction(panel,fragment,webBase){
 function service(task,origin,webBase=task.webBase){
   task.webBase=webBase
   task.origin=origin
-  el('handoff-service').textContent=origin?(webBase?'Site · '+webBase+' · ':'')+'Relais · '+origin:''
+  el('handoff-service').textContent=origin?(webBase?'Site · '+webBase+' · ':'')+(task.direct?'Stockage S3 · ':'Relais · ')+origin:''
 }
 export function stopHandoff(){resetHandoff(true)}
 function resetHandoff(close){
@@ -94,7 +94,9 @@ function failed(task,error){
   if(active!==task) return
   const {origin,owner}=task
   let message=error instanceof LinkError?error.message:'Opération interrompue. Vérifiez le lien et la connexion.'
-  if(owner && !task.pair && !(error instanceof LinkError && error.code==='relay')){
+  if(task.direct){
+    message+=' Aucun relais contacté. Vérifiez le lien, les autorisations S3 et les règles CORS du stockage.'
+  }else if(owner && !task.pair && !(error instanceof LinkError && error.code==='relay')){
     message+=' Aucun lien d’association confirmé. Vérifiez la connexion, la passerelle GUUU et les origines autorisées.'
   }
   // Release the channel and private URL without closing the modal on failure.
@@ -105,7 +107,7 @@ function failed(task,error){
   if(owner && !owner.locked){
     const settings=el('handoff-settings'), retry=el('handoff-retry')
     retry.hidden=settings.hidden=false
-    retry.onclick=()=>{if(!owner.locked) void startPair(owner)}
+    retry.onclick=()=>{if(!owner.locked) void startPair(owner,!task.direct)}
     settings.onclick=()=>{
       stopHandoff()
       el('link-origin-drive').click()
@@ -244,13 +246,17 @@ function compare(task,code,action){
     try{await action()}catch(error){failed(task,error)}
   }
 }
-export async function startPair(session){
-  const route=confirmCreationOrigin()
-  if(!route) return
-  const {origin,webBase}=route
-  const task=begin('Associer mon autre appareil','Préparation du lien…')
+export async function startPair(session,relay=false){
+  let route
+  try{route=newLinkRoute()}
+  catch{el('link-origin-drive').click();return}
+  const {webBase}=route
+  const origin=relay?route.origin:undefined
+  if(relay && !confirm('Pour cette association uniquement, utiliser le relais '+origin+' pour les échanges chiffrés et '+webBase+' comme site de destination ? Le relais verra les adresses IP des appareils.')) return
+  const task=begin('Associer mon autre appareil',relay?'Préparation du lien via le relais…':'Préparation de l’échange chiffré sur votre stockage S3…')
+  task.direct=!relay
   task.owner=session
-  service(task,origin,webBase)
+  service(task,origin??session.coordinates.url,webBase)
   el('pair-origin').textContent='Stockage S3 · '+coordinates(session.coordinates)
   try{
     const pair=await session.startPairing(task.controller.signal,origin,webBase)
@@ -258,7 +264,8 @@ export async function startPair(session){
     task.pair=pair
     service(task,pair.origin)
     show(task,pair)
-    status((el('handoff-qr').hidden?'Copiez ce lien':'Scannez ce code ou copiez le lien')+' sur votre autre appareil dans les deux minutes. Ne partagez ce lien avec personne. Fermer annule l’association.')
+    const instruction=el('handoff-qr').hidden?'Copiez ce lien':'Scannez ce code ou copiez le lien'
+    status(instruction+' sur votre autre appareil avant expiration. '+(task.direct?'Pour éviter d’ouvrir le site, collez le lien dans GUUU. ':'')+'Gardez ce lien privé et cette fenêtre ouverte.')
     const code=await pair.waitCode()
     if(active!==task) return
     status('Vérifiez que les codes sont identiques sur vos deux appareils. En acceptant, vous transmettez vos clés S3 à cet appareil, sans le mot de passe GUUU. Refusez en fermant si vous avez un doute.')
@@ -296,9 +303,14 @@ export function receiveAccess(fragment,login,incoming){
   const pairing=fragment.startsWith('#pair=')
   const task=pairing?begin('Associer cet appareil','Continuez uniquement si vous avez demandé cette association depuis votre propre appareil. Vérifiez ensuite le compte, le stockage et le code sur les deux appareils.'):
     begin('Recevoir un accès','Ce lien est à usage unique. Continuer retire le fichier chiffré. Préparez la phrase reçue séparément.')
-  try{service(task,incomingOrigin(incoming),incoming?.webBase)}
+  task.direct=pairing && incoming?.direct===true
+  if(task.direct){
+    status('Vérifiez que cette adresse S3 correspond exactement à celle de votre autre appareil. Continuer autorise la lecture et l’écriture de données d’association chiffrées dans ce stockage et lui révèle votre adresse IP. Comparez ensuite les codes avant d’accepter sur les deux appareils.')
+    service(task,incoming.origin,incoming.webBase)
+  }else try{service(task,incomingOrigin(incoming),incoming?.webBase)}
   catch{failed(task,new LinkError('Domaine non confirmé. Ouvrez le lien complet sur son domaine d’origine.'));return}
   if(!incoming || incoming.fromPage) desktopAction('handoff-dialog',fragment,incoming?.webBase)
+  el('handoff-open').textContent=task.direct?'Je reconnais ce stockage · Continuer via S3':'Continuer'
   el('handoff-open').hidden=false
   el('handoff-open').onclick=async()=>{
     desktopAction('handoff-dialog')
@@ -314,7 +326,7 @@ export function receiveAccess(fragment,login,incoming){
         fill(access)
         return
       }
-      const pair=await receivePairing(fragment,signal,incoming)
+      const pair=await receivePairing(fragment,signal,task.direct?{...incoming,confirmed:true}:incoming)
       if(active!==task){await pair.cancel();return}
       task.pair=pair
       deadline(task,pair.expires)

@@ -294,7 +294,12 @@
       <small id="auto-feedback" role="status"></small>
     </div>
     <button id="add">+ Compte</button>
-    <button id="pair-start" hidden>Associer mon autre appareil</button>
+    <button id="pair-start" hidden>Associer mon autre appareil via S3</button>
+    <details id="pair-advanced" class="backup-panel" hidden>
+      <summary>Association avancée</summary>
+      <p>Par défaut, les appareils échangent des données chiffrées dans votre stockage S3. Si votre fournisseur ne permet pas cet échange, vous pouvez choisir un relais pour cette association uniquement.</p>
+      <button id="pair-relay" type="button">Associer via le relais configuré</button>
+    </details>
     <button id="manage-links" hidden>Mes liens de partage</button>
     <button id="lock-all">Tout verrouiller</button>
     <details id="owner-tools" class="backup-panel" hidden>
@@ -535,8 +540,8 @@
 <dialog id="paste-link-dialog" aria-labelledby="paste-link-title">
   <h2 id="paste-link-title">Ouvrir un lien GUUU</h2>
   <form id="paste-link-form" autocomplete="off">
-    <label>Lien privé<input type="password" id="paste-link-url" required maxlength="1024" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
-    <small>Collez le lien HTTPS complet reçu. L’ouverture ne modifie pas votre adresse publique.</small>
+    <label>Lien privé<input type="password" id="paste-link-url" required maxlength="1800" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+    <small>Collez le lien HTTPS complet reçu. Le site du lien ne sera pas ouvert. L’ouverture ne modifie pas votre adresse publique.</small>
     <div id="paste-link-status" role="alert"></div>
     <div class="actions"><button type="button" id="paste-link-close">Annuler</button><button class="primary" id="paste-link-open">Ouvrir</button></div>
   </form>
@@ -544,7 +549,7 @@
 <dialog id="link-origin-dialog" aria-labelledby="link-origin-title">
   <h2 id="link-origin-title">Adresse publique des liens</h2>
   <form id="link-origin-form" autocomplete="off" novalidate>
-    <small>Ce réglage s’applique aux nouveaux partages, kits, invitations et appairages de tous vos comptes sur cet appareil. Les liens existants conservent leur adresse.</small>
+    <small>Ce réglage s’applique aux nouveaux partages, kits, invitations et appairages de tous vos comptes sur cet appareil. En association directe, seul le site figure comme destination du lien. L’échange passe par S3. Les liens existants conservent leur adresse.</small>
     <strong id="link-origin-current"></strong>
     <small id="link-origin-relay" hidden></small>
     <label>Site de destination<input id="link-origin" type="url" required autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="link-origin-help"></label>
