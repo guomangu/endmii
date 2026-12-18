@@ -170,3 +170,9 @@ Pour un M4A commençant par `ftyp`, `readAudioTags` suit au plus 64 boîtes de p
 ## Tâches de fond et annulation
 
 Exécuter `node --test portable/tests/{integrity,reconnect,retry,transfers}.mjs` depuis la racine pour les limites de lecture, quotas, reprises et temporisations. Avec Chromium et le serveur local sur 127.0.0.1:1420, `node portable/tests/automation-browser.mjs` crée deux fichiers fictifs sur S3 simulé et vérifie le changement manuel de langue de sous-titres, la progression et le contrôle sans écriture. Une lecture suspendue permet de tester successivement l’annulation puis le verrouillage. Le banc observe les requêtes pendant 1,25 seconde après chaque arrêt, avec un événement de retour réseau après verrouillage. Il ne qualifie ni une reconnexion réelle ni la persistance des préférences sur appareil.
+
+## Création et renouvellement des accès
+
+`node --test portable/tests/creation-policy.mjs` contrôle les autorisations avant création et la détection de région. Avec les dépendances Chromium, `node portable/tests/policies-browser.mjs` intercepte les ressources du client et S3, injecte le pont Linux et simule le trousseau en mémoire. Chaque politique de mémorisation est relancée deux fois dans des processus distincts. Le parcours vérifie aussi la conservation du profil en cas de doublon, le refus distant puis local lors du renouvellement, le remplacement sans changement d’identité, la suspension, l’oubli et l’isolation du second compte. Il ne valide pas un trousseau système réel.
+
+Avec le serveur local de la CI, `v2-browser.mjs` et `migration-browser.mjs` créent sans identifiant et vérifient la référence portable. `moved-browser.mjs` couvre le coffre nommé et la reprise avec de nouveaux accès. Le banc de mise à niveau conserve la création propre à la RC17.
