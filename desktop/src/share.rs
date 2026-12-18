@@ -42,6 +42,12 @@ fn required(field: &Option<String>) -> Result<&str> {
 
 impl Drive {
     pub fn share(&mut self, request: ShareRequest) -> Result<ShareReply> {
+        // Old clients may still submit the full invitation request. Reject it
+        // before resolving a space or opening a destination, even with a valid pin.
+        ensure!(
+            request.action != "invite" && request.role.is_none(),
+            "Nouvelle invitation indisponible. Isolation du stockage non vérifiée."
+        );
         let (view, result) = match request.action.as_str() {
             "list" => (None, None),
             "inspect" => (None, Some(exchange::inspect(required(&request.code)?)?)),
@@ -102,21 +108,12 @@ impl Drive {
                 let code = result?;
                 (self.share_view(id, &mut store).ok(), Some(code))
             }
-            "view" | "invite" | "submit" | "accept" | "read" | "revoke" => {
+            "view" | "submit" | "accept" | "read" | "revoke" => {
                 let id = required(&request.id)?;
                 let space = self.spaces.get_mut(id).context("Espace absent")?;
                 let mut store = Store::s3(crate::destinations::config(space.destination())?, id)?;
                 let device = &self.device;
                 let operation = match request.action.as_str() {
-                    "invite" => space
-                        .invite(
-                            &mut store,
-                            device,
-                            required(&request.code)?,
-                            required(&request.expected)?,
-                            required(&request.role)?,
-                        )
-                        .map(Some),
                     "submit" => space
                         .submit(
                             &mut store,
@@ -143,7 +140,7 @@ impl Drive {
                 let result = operation?;
                 let view = match self.share_view(id, &mut store) {
                     Ok(view) => Some(view),
-                    Err(_) if matches!(request.action.as_str(), "invite" | "submit") => None,
+                    Err(_) if request.action == "submit" => None,
                     Err(error) => return Err(error),
                 };
                 (view, result)
@@ -199,10 +196,8 @@ impl Drive {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn offline_card_and_inspect() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let mut drive = Drive {
+    fn offline_drive(dir: &tempfile::TempDir) -> Result<Drive> {
+        Ok(Drive {
             root: dir.path().to_owned(),
             _lock: DirectoryLock::acquire(dir.path())?,
             device: Device::generate()?,
@@ -210,7 +205,41 @@ mod tests {
             receipts: BTreeMap::new(),
             checkpoints: BTreeMap::new(),
             spaces: BTreeMap::new(),
-        };
+        })
+    }
+
+    #[test]
+    fn invite_denied_before_storage() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut drive = offline_drive(&dir)?;
+        let guest = Device::generate()?;
+        for role in [Some("reader"), Some("contributor"), None] {
+            let request = serde_json::from_value(serde_json::json!({
+                "action": "invite",
+                "id": "a".repeat(64),
+                "destination": "b".repeat(64),
+                "code": exchange::card(&guest),
+                "expected": exchange::fingerprint(&guest),
+                "role": role,
+            }))?;
+            let Err(error) = drive.share(request) else {
+                anyhow::bail!("Invitation émise sans preuve d’isolation")
+            };
+            assert!(
+                error
+                    .to_string()
+                    .contains("Isolation du stockage non vérifiée")
+            );
+        }
+        assert!(drive.spaces.is_empty());
+        assert!(!dir.path().join("index.age").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn offline_card_and_inspect() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut drive = offline_drive(&dir)?;
         let list = drive.share(serde_json::from_str(r#"{"action":"list"}"#)?)?;
         let inspect = drive.share(serde_json::from_value(
             serde_json::json!({"action":"inspect","code":list.card}),

@@ -129,6 +129,8 @@ pub(crate) fn describe(base: &Snapshot) -> Result<(Vec<Member>, Vec<String>)> {
     ))
 }
 
+// Historical fixtures only. A device fingerprint cannot establish storage isolation.
+#[cfg(test)]
 pub(crate) fn add(
     space: &str,
     base: &Snapshot,

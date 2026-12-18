@@ -48,8 +48,8 @@ Sur un profil de test, vérifier l’annulation du dialogue puis du sélecteur n
 
 `Share.vue` utilise la commande Tauri `share` après déverrouillage. La liste des espaces et la carte publique sont locales. Ouvrir un espace charge sa révision depuis S3. La vue est détruite à la sortie de l’onglet ou au verrouillage. Copier les codes utiles avant une autre opération. Le navigateur affiche uniquement les limites de l’aperçu.
 
-1. Sur deux profils de test disposant des droits S3 nécessaires, créer un espace et transmettre au propriétaire la carte publique du second appareil. Comparer les empreintes des appareils en personne ou par un autre canal de confiance.
-2. Le propriétaire choisit le rôle et saisit l’empreinte indépendante avant de créer l’invitation. Le destinataire colle l’invitation et saisit l’empreinte indépendante du propriétaire sur la même destination. La carte et l’invitation ne contiennent aucun identifiant de connexion S3.
+1. Contrôler l’absence du formulaire d’invitation, même pour le propriétaire. L’isolation des espaces chez le fournisseur reste à établir. Sur le bureau Linux, **Ouvrir Mon Drive** lance le client portable. Y sélectionner les fichiers déjà disponibles dans le Drive et choisir **Partager** pour créer un lien temporaire en lecture seule. Cette action ne transfère aucun contenu depuis le coffre historique.
+2. Pour une ancienne invitation de test, choisir la destination correspondante et afficher l’empreinte annoncée. Comparer puis saisir l’empreinte du propriétaire obtenue par un canal indépendant. Une autre empreinte doit empêcher de rejoindre l’espace. La carte et l’invitation ne contiennent aucun identifiant de connexion S3.
 3. Avec le rôle Contribution, déposer du texte brut dans la limite de 64 Kio UTF-8. Transmettre le code au propriétaire pour acceptation. Actualiser l’espace et vérifier que les balises apparaissent littéralement à la lecture. Le rôle Lecture ne permet aucun dépôt.
 4. Confirmer la révocation d’un appareil de test et vérifier le refus de lecture des nouvelles publications. Les anciennes copies restent accessibles. Le retrait des droits S3 se fait séparément.
 

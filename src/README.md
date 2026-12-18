@@ -96,7 +96,7 @@ Si tous les ETags sont enregistrés, une reprise recherche le résultat avec HEA
 
 ## Échange manuel entre appareils
 
-`exchange.rs` utilise une carte publique et une invitation COSE signée. Comparer les empreintes des appareils par un canal indépendant avant d’inviter ou de rejoindre. `inspect` lit l’empreinte déclarée, sans établir la confiance. Le rôle, les deux appareils, la destination opaque, l’espace et l’ancre sont liés par signature. Les codes CBOR hexadécimaux sont limités à 16 384 caractères. Aucun droit physique S3 n’est accordé par ce protocole.
+`exchange.rs` utilise une carte publique et une invitation COSE signée. Comparer les empreintes des appareils par un canal indépendant avant de rejoindre un espace historique. Une empreinte valide ne prouve aucune restriction S3. Seuls les tests unitaires compilent `Space::invite` et `sharing::add` pour produire les cas de compatibilité. Le bureau initialise les espaces privés sans membre invité. `inspect` lit l’empreinte déclarée, sans établir la confiance. Le rôle, les deux appareils, la destination opaque, l’espace et l’ancre sont liés par signature. Les codes CBOR hexadécimaux sont limités à 16 384 caractères. Aucun droit physique S3 n’est accordé par ce protocole.
 
 Conserver `Space` dans un index local authentifié et enregistrer son nouvel état après chaque opération. Seul `View` convient à l’interface. La synchronisation contrôle le SHA-256 du head épinglé, la séquence et l’époque sur la chaîne signée. Restaurer un ancien index réduit la protection contre le rejeu. Les dépôts texte UTF-8 de 64 Kio au maximum exigent une acceptation sur la même révision. Une révocation ne retire pas les copies existantes.
 
