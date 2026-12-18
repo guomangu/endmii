@@ -8,6 +8,25 @@ import sys
 import zipfile
 
 
+ROOT = Path(__file__).resolve().parent
+VERSION = "0.1.0-rc18"
+
+
+def verify_client(binary):
+    portable = ROOT.parent / "portable"
+    html = (portable / "index.html").read_bytes()
+    marker = b'<meta name="guuu-launcher" content="windows"><script defer src="/lease.js"></script>'
+    if f'<meta name="guuu-version" content="{VERSION}"'.encode() not in html:
+        raise SystemExit("Version du client portable incorrecte")
+    if html.replace(b"</head>", marker + b"</head>") not in binary:
+        raise SystemExit("Interface Windows intégrée absente ou périmée")
+    for folder in (portable, ROOT / "ui"):
+        for path in folder.iterdir():
+            if path.suffix in {".js", ".css"} or path.name == "index.html" and folder != portable:
+                if path.is_symlink() or path.read_bytes() not in binary:
+                    raise SystemExit(f"Ressource intégrée absente ou périmée : {path}")
+
+
 def executable(path):
     if path.is_symlink() or not path.is_file():
         raise SystemExit(f"Exécutable absent ou indirect : {path.name}")
@@ -29,6 +48,13 @@ def package(source, output):
     ).returncode == 0:
         raise SystemExit("Choisir un répertoire existant hors Git")
     files = {name: executable(source / name) for name in ("guuu-windows.exe", "guuu.exe")}
+    verify_client(files["guuu-windows.exe"])
+    notice = (ROOT / "LICENSE.windows-mit").read_bytes()
+    if hashlib.sha256(notice).hexdigest() != "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383":
+        raise SystemExit("Notice MIT différente des dépendances verrouillées")
+    files["LICENCES.txt"] = (b"windows-sys 0.61.2, windows-link 0.2.1\n" + notice +
+                             b"\nhash-wasm\n" + (ROOT.parent / "portable/LICENSE.hash-wasm").read_bytes())
+    files["VERSION.txt"] = (VERSION + "\n").encode()
     files["protocol.ps1"] = Path(__file__).with_name("protocol.ps1").read_bytes()
     usage = Path(__file__).with_name("README.md").read_text(encoding="utf-8").split("## Compilation")[0]
     usage = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", usage)

@@ -13,13 +13,22 @@ for tool in aapt zipalign apksigner; do
 done
 
 "$tools/zipalign" -c -P 16 4 "$apk" || fail 'alignement incorrect'
-"$tools/apksigner" verify --verbose --print-certs "$apk" || fail 'signature invalide'
+certificates=$("$tools/apksigner" verify --verbose --print-certs "$apk") || fail 'signature invalide'
+
+printf '%s\n' "$certificates"
+release=${GUUU_VERIFY_RELEASE:-0}
+if [[ ${GUUU_ISOLATED_TEST:-0} != 1 && ${apk##*/} == guuu-android.apk ]]; then release=1; fi
+if [[ $release == 1 ]]; then
+    expected=dbfdbe46072f7bc48530c2e1d1d7b8128e8eab5bc0b20352ba8aa29f7b43bd7b
+    grep -Fxq "Signer #1 certificate SHA-256 digest: $expected" <<<"$certificates" || fail 'certificat de distribution différent de RC17'
+    grep -Fxq 'Number of signers: 1' <<<"$certificates" || fail 'nombre de signataires inattendu'
+fi
 
 badging=$("$tools/aapt" dump badging "$apk")
 permissions=$("$tools/aapt" dump permissions "$apk")
 manifest=$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)
 files=$("$tools/aapt" list "$apk")
-grep -Fq "versionCode='17' versionName='0.1.0-rc17'" <<<"$badging" || fail 'version inattendue'
+grep -Fq "versionCode='18' versionName='0.1.0-rc18'" <<<"$badging" || fail 'version inattendue'
 component_prefix=''
 if [[ ${GUUU_ISOLATED_TEST:-0} == 1 ]]; then
     component_prefix=app.guuu.android
@@ -93,4 +102,22 @@ for flag in allowBackup usesCleartextTraffic debuggable; do
     grep -Eq "^[[:space:]]*A: android:$flag[(]0x[[:xdigit:]]+[)]=[(]type 0x12[)]0x0+$" <<<"$application" ||
         fail "android:$flag doit être explicitement désactivé"
 done
+python3 - "$apk" "$(dirname "$(realpath "$0")")/../portable" <<'PYTHON'
+from pathlib import Path
+import sys
+import zipfile
+
+root = Path(sys.argv[2])
+expected = {'assets/' + p.name: p for p in root.iterdir()
+            if p.suffix in {'.html', '.css', '.js'} or p.name == 'LICENSE.hash-wasm'}
+with zipfile.ZipFile(sys.argv[1]) as apk:
+    assets = [n for n in apk.namelist() if n.startswith('assets/')]
+    if sorted(assets) != sorted(expected):
+        sys.exit('APK GUUU : liste de ressources différente du client portable')
+    for name, path in expected.items():
+        if path.is_symlink() or apk.read(name) != path.read_bytes():
+            sys.exit('APK GUUU : ressource différente du client portable ' + name)
+    if b'<meta name="guuu-version" content="0.1.0-rc18"' not in apk.read('assets/index.html'):
+        sys.exit('APK GUUU : version du client embarqué incorrecte')
+PYTHON
 printf 'GUUU Android vérifié : API 28 à cible 36, huit permissions autorisées, trois services et un récepteur privés, manifeste, ressources, alignement et signature valides.\n'
