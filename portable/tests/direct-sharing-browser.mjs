@@ -358,10 +358,14 @@ try{
     await owner.click('#playlist-save')
     await owner.waitForFunction(()=>document.querySelector('#status').textContent==='Fichier ajouté à la liste.')
   }
+  async function openPlaylist(){
+    await owner.click('#nav-media')
+    if(!await owner.locator('.lists').evaluate(el=>el.open)) await owner.click('.lists > summary')
+    await owner.locator('#playlists').getByRole('button',{name:list,exact:true}).click()
+  }
   await addTrack(0)
   await addTrack(1)
-  await owner.click('#nav-media')
-  await owner.getByRole('button',{name:list,exact:true}).click()
+  await openPlaylist()
   await owner.click('#share-playlist')
   assert.match(await owner.innerText('#link-summary'),/2 fichiers/)
   await owner.fill('#link-phrase',phrase)
@@ -372,8 +376,7 @@ try{
   await owner.click('#link-close')
   await owner.click('#nav-files')
   await addTrack(2)
-  await owner.click('#nav-media')
-  await owner.getByRole('button',{name:list,exact:true}).click()
+  await openPlaylist()
   await row(tracks[2]).waitFor()
   phase='lecture invitée de la liste figée'
   await reader.click('#open-link-access')
@@ -401,7 +404,7 @@ try{
   assert.equal(await reader.locator('.guest-download').count(),0)
   assert.deepEqual(unexpected,[])
   console.log('S3 direct simulé OK · kit, partage figé, accord, téléchargement, échéance, révocation et retrait local')
-}catch{throw Error('Échec du partage S3 simulé · '+phase)}
+}catch(error){throw Error('Échec du partage S3 simulé · '+phase+' · '+error.name+' · ligne '+error.stack?.match(/direct-sharing-browser[.]mjs:([0-9]+)/)?.[1])}
 finally{await browser.close()}
 
 function tone(index){
