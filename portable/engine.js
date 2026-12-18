@@ -1977,7 +1977,13 @@ class Session {
     check(this.hasEntry(id) && file?.op==='add' && !file.folder,'Fichier inconnu.')
     check(integer(startBlock) && startBlock<=Math.ceil(file.size/PART))
     for await(const block of this.#chunks(file,startBlock,control)){
-      check(this.hasEntry(id),'Fichier absent du Drive.')
+      // A shared reader uses the session transport. A per-view cancellation
+      // can arrive while a successful GET or authentication is still running.
+      try {
+        this.#active()
+        control?.signal?.throwIfAborted()
+        check(this.hasEntry(id),'Fichier absent du Drive.')
+      } catch(error){block.fill(0);throw error}
       yield block
     }
   }
@@ -1989,6 +1995,7 @@ class Session {
     let pending
     for (let i=startBlock;i*PART<file.size;i++) {
       this.#active()
+      control?.signal?.throwIfAborted()
       const path='data/'+id+'/'+i, size=Math.min(PART,file.size-i*PART)
       const bytes=pending ? await pending.then(result=>{
         if('error' in result) throw result.error
@@ -1998,9 +2005,13 @@ class Session {
         : await store.get(path,size+29)
       this.#active()
       check(bytes?.length===size+29,'Fichier incomplet.')
+      control?.signal?.throwIfAborted()
       const plain=await unseal(key,bytes,this.#prefix+path)
-      this.#active()
-      check(plain.length===size)
+      try {
+        this.#active()
+        control?.signal?.throwIfAborted()
+        check(plain.length===size)
+      } catch(error){plain.fill(0);throw error}
       // Copy only. Overlap the destination PUT with one encrypted source GET.
       // Observe rejection even if the consumer fails before requesting next().
       if(copyAhead && (i+1)*PART<file.size){
