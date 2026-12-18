@@ -18,6 +18,7 @@ final class Background {
     private final MainActivity owner;
     private WebMessagePort port;
     private boolean asked, blockedMedia, blockedTransfer;
+    long generation;
     boolean playing, media, transfer;
     WorkService playback, sync;
     String jobToken;
@@ -29,6 +30,7 @@ final class Background {
 
     void attach(WebView view, String origin) {
         close();
+        generation=0;
         current = new WeakReference<>(this);
         WebMessagePort[] pair = view.createWebMessageChannel();
         port = pair[0];
@@ -41,16 +43,20 @@ final class Background {
                 try {
                     JSONObject state = new JSONObject(raw);
                     if (!(state.opt("transfer") instanceof Boolean)) return;
-                    if (state.has("video") ? state.length()!=3 || !(state.opt("video") instanceof Boolean)
-                                           : state.length()!=2) return;
+                    if (state.has("video") ? state.length()!=4 || !(state.opt("video") instanceof Boolean)
+                                           : state.length()!=3) return;
                     String mode = state.getString("media");
                     if (!mode.matches("off|paused|playing")) return;
+                    long next=state.getLong("generation");
+                    if (next<generation) return;
+                    if (next!=generation) blockedMedia=false;
+                    generation=next;
                     owner.keepVideoAwake("playing".equals(mode) && state.optBoolean("video"));
                     update(mode,state.getBoolean("transfer"));
                 } catch (org.json.JSONException ignored) {}
             }
         });
-        view.postWebMessage(new WebMessage("guuu-background",new WebMessagePort[]{pair[1]}),Uri.parse(origin));
+        view.postWebMessage(new WebMessage("guuu-background-v2",new WebMessagePort[]{pair[1]}),Uri.parse(origin));
         send("ready");
     }
 
@@ -95,7 +101,7 @@ final class Background {
         boolean wasPlaying=playing;
         blockedMedia=wasPlaying;
         stopMedia();
-        if (wasPlaying) send("pause");
+        if (wasPlaying) send("pause:"+generation);
     }
     void denied(boolean syncOnly) {
         if (syncOnly) { blockedTransfer=true;stopTransfer(); }
@@ -125,6 +131,16 @@ final class Background {
             else TransferJob.cancel(owner);
             job=null;
         } else if (Build.VERSION.SDK_INT<34) owner.stopService(new Intent(owner,WorkService.Transfer.class));
+    }
+    void mediaCommand(String action) {
+        if (!media) return;
+        if ("stop".equals(action)) {
+            owner.keepVideoAwake(false);
+            blockedMedia=true;
+            stopMedia();
+            action="media-stop";
+        }
+        send(action+":"+generation);
     }
     void command(String action) {
         if ("stop".equals(action)) {

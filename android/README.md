@@ -66,3 +66,18 @@ java -cp target/journal-test app.guuu.android.JournalPolicyTest
 ```
 
 Les profils locaux utilisent le [pont Profiles](src/README.md) et Android Keystore. Tester sur un appareil dédié le bouton **Fermer mes coffres** immédiatement après une modification, la réouverture et l’oubli. Si le dernier repère du journal ne peut pas être confirmé sous 2,5 secondes, un avertissement apparaît et la fermeture continue. Le mot de passe reste requis.
+
+## Référence RC17 et contrôles du lecteur
+
+L’équipe QA a contrôlé l’APK RC17 avec SHA256SUMS et `android/verify.sh` sur un émulateur vierge Android 15 API 35 x86_64, WebView 124.0.6367.219. Avec `am start -W`, le démarrage à froid a pris 1 937 ms, puis 754 ms après `svc wifi disable`, `svc data disable` et `am force-stop`. UIAutomator a retrouvé « Ouvrir mon Drive » hors ligne. Conserver FLAG_SECURE qui empêche la capture. La commande `cmd appops get app.guuu.android RECORD_AUDIO` a indiqué `ignore`. Aucun dialogue micro au lancement. Ces observations ne couvrent ni la lecture ni un téléphone physique.
+
+Depuis la racine, contrôler le délai simulé et les commandes périmées avec un JDK et Node 22.
+
+```bash
+mkdir -p target/lease
+java -m jdk.compiler/com.sun.tools.javac.Main -d target/lease android/src/PlaybackLease.java android/PlaybackLeaseTest.java
+java -cp target/lease app.guuu.android.PlaybackLeaseTest
+node android/playback-port.mjs
+```
+
+Le test simule cinq minutes de retard, la pause volontaire, la disparition du son et les signaux réguliers. Il ne mesure pas la sortie sonore. La WebView reste le seul moteur. Une suspension dépassant six minutes reste à qualifier avant d’envisager une migration vers Media3. Sur appareil, comparer lecture continue, pause et perte de signaux, puis vérifier par dumpsys la disparition du service média, de sa notification et du verrou GUUU:playback après arrêt, avec un transfert simultané.
