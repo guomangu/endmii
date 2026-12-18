@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T14:50:52+01:00_
+_Dernière mise à jour : 2026-12-18T14:56:11+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -20,15 +20,13 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - dd42efc. 240 contrôles simulés sans divergence. Index global exclu sans preuve des droits. Reste à qualifier cache, quotas, révocation, échelle et performances réelles.
 - [ ] **98 · Partage commun** (`IN_PROGRESS` — 2026-12-18T14:50:52+01:00)
   - 180c653, 32 tests Node, 25 passerelle, sept suites Chromium et ZIP. Qualifier IAM réel, révocation en cours de lecture et ouverture native.
-- [ ] **99 · Paramètres et navigation** (`IN_PROGRESS` — 2026-12-18T14:50:52+01:00)
-  - Lot 5 UX-01 à 07. Clarifier paramètres, sauvegardes, vocabulaire, erreurs et annulation avant la navigation commune.
 - [ ] **100 · Pochettes et automatismes** (`PENDING` — 2026-12-18T14:30:57+01:00)
   - Lots 7–8 ART AUTO après interface et lecture
 - [ ] **101 · Migrations, qualification et publication** (`PENDING` — 2026-12-18T14:30:57+01:00)
   - Lot 9 MIG SEC T01–T24 FIN puis main et releases
 - [ ] **95 · Lecture détachée et permissions** (`IN_PROGRESS` — 2026-12-18T14:35:24+01:00)
   - 291068b, tests ciblés réussis. Comparaison Android 260 s et playlist Chromium en cours. Restent Media3, appareils, pertes réseau et fin de session.
-- [ ] **99b · Navigation et interface commune** (`PENDING` — 2026-12-18T14:50:52+01:00)
-  - Lot 6 UI-01 à 06 après UX, inclure comparaison captures.
+- [ ] **99b · Navigation et interface commune** (`IN_PROGRESS` — 2026-12-18T14:56:11+01:00)
+  - Lot 6 UI-01 à 06. Cinq destinations, navigation adaptée et maintien du contexte, captures comparées et accessibilité.
 - [ ] **99c · Distribution Web unique** (`PENDING` — 2026-12-18T14:50:52+01:00)
   - Lot 6 DIST-01 à 07 après UI, qualification des paquets et anciennes routes.
