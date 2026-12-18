@@ -1,0 +1,124 @@
+import {chromium} from 'playwright'
+import {storage,base,origin,unexpected} from '../../portable/tests/mock-s3.mjs'
+import {mkdir} from 'node:fs/promises'
+import {fileURLToPath} from 'node:url'
+import assert from 'node:assert/strict'
+
+const output=new URL('../../target/views/',import.meta.url)
+await mkdir(output,{recursive:true})
+const filename='Au bord du lac — enregistrement de démonstration — '+ 'été'.repeat(18)+'.wav'
+function tone(){
+  const rate=8000,bytes=rate*2*10
+  const wav=Buffer.alloc(44+bytes)
+  wav.write('RIFF')
+  wav.writeUInt32LE(36+bytes,4)
+  wav.write('WAVEfmt ',8)
+  wav.writeUInt32LE(16,16)
+  wav.writeUInt16LE(1,20)
+  wav.writeUInt16LE(1,22)
+  wav.writeUInt32LE(rate,24)
+  wav.writeUInt32LE(rate*2,28)
+  wav.writeUInt16LE(2,32)
+  wav.writeUInt16LE(16,34)
+  wav.write('data',36)
+  wav.writeUInt32LE(bytes,40)
+  for(let i=0;i<bytes/2;i++) wav.writeInt16LE(Math.round(400*Math.sin(2*Math.PI*440*i/rate)),44+2*i)
+  return wav
+}
+
+const browser=await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND']})
+try{
+  const page=await browser.newPage({serviceWorkers:'block',deviceScaleFactor:2,
+    locale:'fr-FR',reducedMotion:'reduce',colorScheme:'light'})
+  page.setDefaultTimeout(15000)
+  page.on('pageerror',err=>unexpected.push(err.name))
+  await page.context().route('**/*',route=>{
+    const url=route.request().url()
+    if(url.startsWith(base)){
+      const file=url.slice(base.length)||'index.html'
+      if(!/^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(file)) return route.abort()
+      return route.fulfill({path:fileURLToPath(new URL('../../portable/'+file,import.meta.url))})
+    }
+    return storage(route)
+  })
+  await page.goto(base)
+  assert.ok(await page.evaluate(()=>devicePixelRatio===2 && matchMedia('(prefers-reduced-motion: reduce)').matches))
+  async function capture(name,selector){
+    const sizes=[[320,844],[360,844],[390,844],[768,920],[1280,920],[1920,920],[844,390]]
+    for(const [width,height] of sizes){
+      await page.setViewportSize({width,height})
+      const colorScheme=width===360 || width===1280?'dark':'light'
+      await page.emulateMedia({colorScheme})
+      await page.waitForFunction(mode=>document.documentElement.dataset.theme===mode,colorScheme)
+      await page.evaluate(()=>window.scrollTo(0,0))
+      if(selector) await page.locator(selector).first().scrollIntoViewIfNeeded()
+      const delta=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)
+      await page.screenshot({path:fileURLToPath(new URL(name+'-'+width+'.png',output)),animations:'disabled',
+        mask:[page.locator('#link-url:visible, #link-qr:visible, #recovery-key:visible, #recovery-reference:visible')]})
+      assert.ok(delta<=1,name+' '+width+' déborde de '+delta+' px')
+    }
+    await page.setViewportSize({width:1280,height:920})
+    console.log(name,'OK')
+  }
+  await capture('connexion')
+  await page.selectOption('#mode','create')
+  for(const [id,value] of Object.entries({url:origin,region:'eu-west-4',username:'demo-owner',
+    accessKey:'demo-access',secretKey:'demo-secret',password:'fictive-pass-12345'})) await page.fill('#'+id,value)
+  await page.click('#connect')
+  await page.check('#ack')
+  await page.click('#continue')
+  await page.waitForSelector('#drive')
+  await page.click('#import-toggle')
+  const chooser=page.waitForEvent('filechooser')
+  await page.click('#upload-files')
+  await (await chooser).setFiles({name:filename,mimeType:'audio/wav',buffer:tone()})
+  const row=page.locator('.entry').filter({hasText:filename})
+  await row.waitFor()
+  await capture('drive','.entry')
+  await row.locator('.open').click()
+  const audio=page.locator('dialog.guuu-viewer audio')
+  await audio.waitFor()
+  await audio.evaluate(a=>a.pause())
+  await capture('lecteur','dialog.guuu-viewer')
+  await page.keyboard.press('Escape')
+  await audio.waitFor({state:'hidden'})
+  await page.fill('#search','lac')
+  await row.waitFor()
+  await page.click('#select-files')
+  await row.locator('.select-entry').check()
+  await page.click('#share-selection')
+  await page.waitForSelector('#link-ttl')
+  await capture('partage','#link-ttl')
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('#link-ttl',{state:'hidden'})
+  assert.ok(await row.locator('.select-entry').isChecked())
+  const destinations=page.locator('#destinations > button[data-destination]')
+  assert.deepEqual(await destinations.evaluateAll(nodes=>nodes.map(el=>el.getAttribute('aria-label')||el.innerText.trim())),
+    ['Accueil','Fichiers','Médias','Partages','Paramètres'])
+  await page.focus('#nav-home')
+  await page.keyboard.press('Tab')
+  assert.ok(await page.locator('#nav-files').evaluate(el=>el===document.activeElement))
+  await page.keyboard.press('End')
+  assert.ok(await page.locator('#nav-settings').evaluate(el=>el===document.activeElement))
+  await page.keyboard.press('Enter')
+  assert.equal(await page.getAttribute('#nav-settings','aria-current'),'page')
+  await page.click('#category-appearance > summary')
+  await capture('parametres','#category-appearance > summary')
+  for(const [key,value] of [['density','compact'],['size','large'],['view','grid']]){
+    await page.selectOption('#display-'+key,value)
+    await page.waitForFunction(([k,v])=>document.documentElement.dataset[k]===v,[key,value])
+  }
+  const start=page.locator('#display-start')
+  assert.deepEqual(await start.locator('option').evaluateAll(nodes=>nodes.map(el=>el.value).sort()),['files','home','media'])
+  await start.selectOption('media')
+  await page.click('#destination-back')
+  assert.equal(await page.getAttribute('#nav-files','aria-current'),'page')
+  await row.waitFor()
+  assert.equal(await page.inputValue('#search'),'lac')
+  assert.ok(await row.locator('.select-entry').isChecked())
+  await page.addStyleTag({content:'html { zoom: 200% }'})
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  assert.deepEqual(unexpected,[])
+}finally{
+  await browser.close()
+}
