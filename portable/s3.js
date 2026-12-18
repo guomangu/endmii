@@ -410,6 +410,8 @@ export class S3 {
   #prefix
   #signal
   #daily
+  #retries=0
+  get retries(){return this.#retries}
   constructor(config, prefix, signal) {
     if(prefix!==discovery) check(typeof prefix === 'string' && /^(?:guuu-portable-v1|guuu\/v2)\/[a-f0-9]{64}\/$/.test(prefix), 'Espace invalide.')
     this.#config = normalize(config)
@@ -430,6 +432,7 @@ export class S3 {
     let previous=0
     for (let attempt=0;;attempt++) {
       signal?.throwIfAborted()
+      if(attempt) this.#retries++
       try {
         return await this.#attempt(path,query,bytes,max,false,journal,media?{signal}:undefined)
       } catch (error) {

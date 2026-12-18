@@ -167,3 +167,23 @@ test('Une modification distante détectée à la relecture interdit la publicati
   assert.notEqual(owner.shareRevision,expectedRevision)
   assert.deepEqual(calls,[])
 })
+
+test('Grand partage · limites, racines dédupliquées et lots indépendants',async()=>{
+  const {previewShare}=await import('../links.js')
+  const file=(char,gib)=>({id:char.repeat(64),parent:'',name:char+'.mp4',size:gib*1024**3,type:'video/mp4',modified:123})
+  const a=file('a',100),b=file('b',180),c=file('c',184)
+  const folder={id:'d'.repeat(64),name:'Films',parent:'',folder:true}
+  a.parent=folder.id
+  const entries=[folder,a,b,c]
+  const scope=previewShare(entries,[a.id,folder.id,a.id])
+  assert.equal(scope.depth,2)
+  assert.deepEqual(scope.roots,[folder.id])
+  assert.equal(scope.bytes,a.size)
+  assert.throws(()=>previewShare(entries,[a.id,b.id,c.id]),/fractionné/)
+  assert.throws(()=>previewShare(entries,[folder.id,a.id,b.id]),error=>{
+    assert.equal(error.code,'batches')
+    assert.deepEqual(error.batches.map(batch=>batch.ids),[[folder.id],[b.id]])
+    for(const batch of error.batches) assert.equal(previewShare(entries,batch.ids).bytes,batch.bytes)
+    return true
+  })
+})
