@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T16:24:51+01:00_
+_Dernière mise à jour : 2026-12-18T16:28:36+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -20,8 +20,8 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - bd55d5e, 480 comparaisons moteur sans divergence, 20 navigations sur 300 entrées, 89 tests Node et 15 parcours Chromium. Restent mesures réelles et retrait ciblé hors sondage, pas d’index global.
 - [ ] **98 · Partage commun** (`IN_PROGRESS` — 2026-12-18T15:48:19+01:00)
   - 5bdfb1a. T10–T15 simulés, délégation non prouvée bloquée sur portable et bureau. Reste la qualification IAM et des associations natives. Ne pas activer les dossiers évolutifs sans preuve.
-- [ ] **101 · Migrations, qualification et publication** (`PENDING` — 2026-12-18T14:30:57+01:00)
-  - Lot 9 MIG SEC T01–T24 FIN puis main et releases
+- [ ] **101 · Migrations, qualification et publication** (`IN_PROGRESS` — 2026-12-18T16:28:36+01:00)
+  - Migrations et prévol intégrés. Rapprocher FIN et preuves par plateforme, exécuter la CI, qualifier les paquets et contrôler le certificat avant publication.
 - [ ] **95 · Lecture détachée et permissions** (`IN_PROGRESS` — 2026-12-18T14:35:24+01:00)
   - 291068b, tests ciblés réussis. Comparaison Android 260 s et playlist Chromium en cours. Restent Media3, appareils, pertes réseau et fin de session.
 - [ ] **99c · Distribution Web unique** (`IN_PROGRESS` — 2026-12-18T15:11:47+01:00)
@@ -30,5 +30,3 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - AUTO-07 à 10 après isolation des comptes, restauration testée, politique de mise à jour et mesures réseau, batterie et stockage. AppImage et MSIX après qualification des distributions existantes et signature.
 - [ ] **95b · Prototype Android Media3** (`IN_PROGRESS` — 2026-12-18T15:30:41+01:00)
   - c832abb, deux constructions, DEX identiques, contrôles des blocs et du service réussis en Java. Comparaison sur AVD après la playlist longue.
-- [ ] **99e · Validation des distributions et mise à jour en activité** (`IN_PROGRESS` — 2026-12-18T16:24:51+01:00)
-  - T19 et DIST-01 à 06. Pérenniser le test PWA avec lecture et transfert. Contrôler inventaire, signatures et sommes de la distribution RC18 sans changer les archives historiques.
