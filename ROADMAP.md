@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T15:48:19+01:00_
+_Dernière mise à jour : 2026-12-18T15:57:21+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -16,8 +16,8 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - c50cbe4, 6 tests ciblés réussis. Compléter BASE-04 T01–T24 et BASE-06 avec exports Windows natifs et coffres peuplés.
 - [ ] **96 · Comptes et autonomie** (`IN_PROGRESS` — 2026-12-18T15:39:37+01:00)
   - bb4ffa6, 58 tests Node, 20 suites Chromium et upgrade RC17 réussis, deux ports simulés. Reste la qualification native AUTH-13 et 16, trousseaux et copies déléguées.
-- [ ] **97 · Drive rapide et synchronisation** (`IN_PROGRESS` — 2026-12-18T15:48:19+01:00)
-  - Reprendre FAST-01 à 12. T07–T09, cache et révocation, échelle, mises à jour concurrentes et performances du parcours réel sans affaiblir les droits.
+- [ ] **97 · Drive rapide et synchronisation** (`IN_PROGRESS` — 2026-12-18T15:57:21+01:00)
+  - bd55d5e, 480 comparaisons moteur sans divergence, 20 navigations sur 300 entrées, 89 tests Node et 15 parcours Chromium. Restent mesures réelles et retrait ciblé hors sondage, pas d’index global.
 - [ ] **98 · Partage commun** (`IN_PROGRESS` — 2026-12-18T15:48:19+01:00)
   - 5bdfb1a. T10–T15 simulés, délégation non prouvée bloquée sur portable et bureau. Reste la qualification IAM et des associations natives. Ne pas activer les dossiers évolutifs sans preuve.
 - [ ] **101 · Migrations, qualification et publication** (`PENDING` — 2026-12-18T14:30:57+01:00)
@@ -30,3 +30,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - AUTO-07 à 10 après isolation des comptes, restauration testée, politique de mise à jour et mesures réseau, batterie et stockage. AppImage et MSIX après qualification des distributions existantes et signature.
 - [ ] **95b · Prototype Android Media3** (`IN_PROGRESS` — 2026-12-18T15:30:41+01:00)
   - c832abb, deux constructions, DEX identiques, contrôles des blocs et du service réussis en Java. Comparaison sur AVD après la playlist longue.
+- [ ] **101a · Migrations et retour arrière** (`IN_PROGRESS` — 2026-12-18T15:57:21+01:00)
+  - MIG-01 à 04, SEC-05 et T20–23. Matrice, interrupteurs distincts et vérification interruption, restauration et reprise sur copie isolée.
