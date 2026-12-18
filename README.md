@@ -29,6 +29,7 @@ L’application Web nécessite une connexion pour accéder à S3. En cas de coup
 | J’ai reçu un fichier .guuuinvite | [Accepter une invitation historique](#accepter-une-invitation) |
 | Je veux importer, regarder ou écouter | [Utiliser la bibliothèque](#bibliotheque) |
 | Je change d’appareil ou de stockage | [Sauvegarder et restaurer](#sauvegarde) |
+| Je prépare une mise à jour ou un retour arrière | [Compatibilité, migration et reprise](COMPATIBILITE.md) |
 | Je rencontre une erreur | [Dépannage](#depannage) |
 | Je veux comprendre les protections | [Trois stratégies sans serveur central](#strategies) |
 
