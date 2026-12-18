@@ -1,13 +1,14 @@
 # GUUU pour Linux x86_64
 
-Choisir **Se connecter à S3** pour ouvrir **GUUU · Mon Drive** dans une fenêtre dédiée. Indiquer les coordonnées du bucket puis ouvrir ou créer un compte portable. Un second clic réactive la fenêtre existante. Réduire la fenêtre pour conserver la session pendant la lecture. La fermer termine la session du Drive intégré.
+Depuis le dossier extrait `guuu-0.1.0`, lancer `./usr/bin/guuu-desktop --drive` pour ouvrir **GUUU · Mon Drive** dans une fenêtre dédiée. Le lanceur de cette archive utilise le PATH et peut viser une ancienne installation. La commande relative avec `./` cible le binaire extrait. Indiquer les coordonnées du bucket puis ouvrir ou créer un compte portable. Réduire la fenêtre pour conserver la session pendant la lecture. La fermer termine la session du Drive intégré.
 
 Le coffre historique reste accessible depuis **Déverrouiller**. Pour migrer un profil existant, déverrouiller le bureau, activer le web local, ouvrir le lien de copie et confirmer la destination. Ne supprimer ni le profil ni le trousseau.
 
 Pour transférer un dossier ou télécharger tout le Drive après fermeture de la fenêtre, choisir **Transferts en arrière-plan** à l’accueil. Installer au préalable Node.js 22 ou plus récent sous /usr/bin/node. Garder la session Linux ouverte et le disque connecté. Rouvrir le même panneau pour suspendre ou arrêter le lot. Un export écrit en clair dans le dossier sélectionné.
 
-Ouvrir GUUU depuis le menu des applications ou lancer `guuu-desktop`.
-Dans l’archive extraite, utiliser `./usr/bin/guuu-desktop` depuis le dossier guuu-0.1.0.
+Pour rouvrir automatiquement un coffre sur un ordinateur personnel, cocher la sauvegarde des identifiants puis celle du mot de passe dans le Drive intégré. Le navigateur ne dispose pas du pont privé Linux. Le trousseau doit être persistant et accessible. Toute personne ayant accès à la session déverrouillée peut alors ouvrir les fichiers.
+
+Pour le bureau complet, lancer `./usr/bin/guuu-desktop` sans argument.
 La commande `guuu 1048576` ou `./usr/bin/guuu 1048576` teste le chiffrement
 et la lecture d’un corpus local synthétique.
 
@@ -15,9 +16,9 @@ L’archive nécessite les bibliothèques système GTK 3 et WebKitGTK 4.1, une
 session D-Bus avec Secret Service, secret-tool, Zenity, Poppler, Python 3,
 prlimit, FFmpeg et FFprobe avec le protocole fd, GStreamer et les codecs
 adaptés. Les exécutables auxiliaires sont recherchés sous /usr/bin.
-Conserver le trousseau et la sauvegarde du profil. Lancer `guuu-desktop backup`
+Conserver le trousseau et la sauvegarde du profil. Lancer `./usr/bin/guuu-desktop backup`
 avec le chemin absolu d’un nouveau dossier hors ligne après fermeture du bureau.
-Pour restaurer sur un profil vierge, utiliser `guuu-desktop restore` et le
+Pour restaurer sur un profil vierge, utiliser `./usr/bin/guuu-desktop restore` et le
 chemin absolu du dossier sauvegardé.
 
 Dans Réglages, ajouter une connexion S3 uniquement si nécessaire.

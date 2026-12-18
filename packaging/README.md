@@ -4,7 +4,7 @@ Le lot inclut portable/ dans le client web et contrôle son identité avec les r
 
 Depuis la racine du dépôt, partir du build Vue dans `ui/dist` et des binaires Linux x86_64 optimisés dans `target/release/guuu` et `target/desktop/release/guuu-desktop`. Lancer `npm run build` dans `ui/` avant de compiler le bureau. Le moteur `target/transfer/runner.cjs` est intégré au binaire et contrôlé à l’assemblage puis à la vérification des paquets. Seuls les transferts autonomes exigent Node.js 22 ou supérieur dans `/usr/bin/node`. Les métadonnées RPM et DEB proposent `nodejs` via `Suggests`. Le contrôle du DEB vérifie aussi la présence de `python3-venv` dans le même champ. L’assembleur vérifie que le binaire contient les ressources exactes des deux clients. Il ne compile rien et n’installe aucun paquet.
 
-Prévoir Bash, Git, GNU tar et coreutils, gzip, binutils, Python 3, desktop-file-utils, rpmbuild, rpm2cpio, cpio et dpkg-deb. Pour un outillage RPM extrait localement, définir RPM_CONFIGDIR sur ses macros et auxiliaires. Choisir deux répertoires neufs hors Git, sous un parent existant.
+Prévoir Bash, Git, GNU tar et coreutils, gzip, binutils, Python 3, desktop-file-utils, rpm, rpmbuild, rpm2cpio, cpio et dpkg-deb. Pour un outillage RPM extrait localement, définir RPM_CONFIGDIR sur ses macros et auxiliaires. Choisir deux répertoires neufs hors Git, sous un parent existant.
 
 ```bash
 export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
@@ -33,6 +33,10 @@ Exécuter le [parcours natif](../tests/native/README.md) sur chaque système cib
 Dépendances examinées le 16 décembre 2026 pour Fedora 44 ([base](https://packages.fedoraproject.org/pkgs/gstreamer1-plugins-base/gstreamer1-plugins-base/fedora-44.html), [bad-free](https://packages.fedoraproject.org/pkgs/gstreamer1-plugins-bad-free/gstreamer1-plugins-bad-free/fedora-44.html)) et Debian 13 ([FFmpeg 7.1](https://packages.debian.org/trixie/ffmpeg), [WebKitGTK](https://packages.debian.org/trixie/libwebkit2gtk-4.1-0)). Les paquets requièrent les greffons base et good. Les greffons complémentaires recommandés dépendent de la distribution. Une réussite avec VP8 et WAV ne garantit pas la prise en charge de H.264 ou AAC.
 
 Les paquets utilisent [guuu.desktop](guuu.desktop) et [USAGE.md](USAGE.md). Le chemin absolu `/usr/bin/guuu-desktop --drive %u` évite de lancer une version personnelle trouvée dans le PATH. L’action **Bureau complet** ouvre le même exécutable sans argument. L’archive conserve [son lanceur relatif](guuu-portable.desktop) et [sa notice](USAGE-portable.md).
+
+Le contrôle [check-drive.py](check-drive.py), appelé par les deux scripts, compare le pont Linux et les ressources de connexion intégrées aux sources et vérifie la présence du chemin absolu de secret-tool. `verify.sh` contrôle également les dépendances RPM et DEB du trousseau. Ces contrôles statiques ne vérifient ni le déverrouillage du service de session ni les autorisations du trousseau.
+
+Pour diagnostiquer un ancien menu, comparer les lignes `Exec=` dans `${XDG_DATA_HOME:-$HOME/.local/share}/applications/guuu.desktop` et `/usr/share/applications/guuu.desktop`. Un fichier personnel de même identifiant peut masquer le lanceur système. Le lanceur de la prochaine archive demande également `--drive`, avec résolution par PATH. Depuis le répertoire extrait, préférer `./usr/bin/guuu-desktop --drive` pour cibler cette copie. L’archive RC14 existante conserve le lancement du bureau complet par défaut.
 
 Le fichier guuu.desktop déclare `x-scheme-handler/guuu` et un seul argument URL facultatif. Contrôler avec `desktop-file-validate packaging/*.desktop`, puis tester `/usr/bin/guuu-desktop --drive guuu://open` dans une session de qualification. Cette commande démarre la fenêtre GTK indépendante. Ne jamais transmettre de lien de partage comme argument.
 

@@ -25,6 +25,7 @@ for bin in target/release/guuu target/desktop/release/guuu-desktop; do
     readelf -h "$bin" | grep -q 'Machine:.*X86-64' || fail 'Architecture incompatible.'
     install -Dm755 "$bin" "$stage/usr/bin/${bin##*/}"
 done
+python3 packaging/check-drive.py "$stage/usr/bin/guuu-desktop"
 desktop-file-validate packaging/guuu.desktop packaging/guuu-portable.desktop
 install -Dm644 packaging/guuu-portable.desktop "$stage/usr/share/applications/guuu.desktop"
 install -Dm644 desktop/icon.png "$stage/usr/share/icons/hicolor/256x256/apps/guuu.png"
