@@ -210,3 +210,5 @@ Pour les mesures hors CI, remplacer `short` par un seul des arguments suivants p
 - `playlist` lit quatre heures de pistes synthétiques de cinq minutes avec une session de lecture simulée. La restauration intervient après deux heures. Les relevés toutes les 15 secondes complètent le comptage des fins de piste, erreurs et chevauchements.
 
 Les essais autorisent la lecture automatique et bloquent les service workers. Les deux contextes du premier scénario sont indépendants. Leur lecture simultanée est volontaire. Le contrôle des chevauchements concerne la file unique du scénario playlist. Ces bancs ne qualifient ni la lecture par plages sur un réseau réel, ni une fenêtre détachée, ni la suspension système ou un écran verrouillé.
+
+Lancer `node portable/tests/playback-log.mjs` pour contrôler les étapes média, les états numériques et le filtrage des exceptions du journal local.

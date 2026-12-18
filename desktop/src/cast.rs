@@ -303,20 +303,32 @@ fn unlocked(session: &Session) -> Reply<()> {
 }
 
 #[tauri::command]
-pub async fn cast_discover(app: tauri::AppHandle) -> Reply<Vec<Choice>> {
+pub async fn cast_discover(app: tauri::AppHandle, seconds: Option<u8>) -> Reply<Value> {
     crate::run(move || {
         let state = app.state::<Casting>();
         let mut cast = state.lock().map_err(|_| FAILURE)?;
         unlocked(&app.state::<Session>())?;
         cast.devices.clear();
         cast.discovered = None;
-        let mut found = invoke(json!({"action":"discover"})).map_err(
+        let seconds = seconds.unwrap_or(3);
+        if !matches!(seconds, 2 | 3 | 5) {
+            return Err(FAILED.into());
+        }
+        let mut found = invoke(json!({"action":"discover","seconds":seconds})).map_err(
             |_| "Découverte indisponible. Vérifiez GUUU_CAST_PYTHON et les dépendances.",
         )?;
-        let devices = found.as_array_mut().ok_or(FAILED)?;
+        let devices = found["devices"].as_array_mut().ok_or(FAILED)?;
         cast.devices = devices.drain(..).filter_map(parse).take(64).collect();
         cast.discovered = Some(Instant::now());
-        Ok(cast.devices.iter().map(|d| d.public.clone()).collect())
+        let mut states = json!({});
+        for key in ["Cast", "DLNA", "AirPlay"] {
+            let state = found["states"][key].as_str().ok_or(FAILED)?;
+            if !matches!(state, "ok" | "network" | "missing" | "timeout" | "incompatible" | "failed") {
+                return Err(FAILED.into());
+            }
+            states[key] = json!(state);
+        }
+        Ok(json!({"devices": cast.devices.iter().map(|d| &d.public).collect::<Vec<_>>(), "states": states}))
     })
     .await
 }
