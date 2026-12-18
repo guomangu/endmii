@@ -65,12 +65,13 @@ export async function sign(config, method, path, query, bytes, date = new Date()
   return signedHeaders(config,method,path,query,bytes,date,create,scope=>signingKey(config.secretKey,scope))
 }
 
-async function signedHeaders(config,method,path,query,bytes,date,create,keyFor){
+async function signedHeaders(config,method,path,query,bytes,date,create,keyFor,match){
   const stamp = date.toISOString().replace(/[:-]|\.\d{3}/g, '')
   const day = stamp.slice(0,8)
   const hash = await sha(bytes)
   const headers = {'x-amz-content-sha256':hash, 'x-amz-date':stamp}
   if (create) headers['if-none-match'] = '*'
+  if (match) headers['if-match']=match
   const fields = {host:new URL(config.url).host, ...headers}
   const keys = Object.keys(fields).sort()
   const signed = keys.join(';')
@@ -84,7 +85,7 @@ async function signedHeaders(config,method,path,query,bytes,date,create,keyFor){
   return headers
 }
 
-// Only data blocks have a presigning API. The common query is reconstructed
+// Data blocks have a read-only presigning API. The common query is reconstructed
 // by the guest, so a manifest cannot supply arbitrary URLs, paths or headers.
 export function blockRequest({url,region,accessKey,account,issued,ttl},id,index) {
   const v2=typeof account==='string' && /^guuu\/v2\/[a-f0-9]{64}\/$/.test(account)
@@ -116,6 +117,42 @@ export async function blockSigner(config,account,ttl) {
   }}
 }
 
+// Exchange capabilities are never valid for arbitrary bucket keys.
+export const pairBytes=16384
+function pairPath(prefix,id,slot){
+  check(typeof prefix==='string' && /^(?:guuu-portable-v1|guuu\/v2)\/[a-f0-9]{64}\/$/.test(prefix) &&
+    typeof id==='string' && /^[a-f0-9]{64}$/.test(id) &&
+    ['offer','answer','accept','deliver'].includes(slot))
+  return '/'+prefix+'pair/'+id+'/'+slot
+}
+export function pairRequest({url,region,accessKey,prefix,id,issued},slot,method){
+  check(['GET','PUT'].includes(method) && Number.isSafeInteger(issued) && issued>0 && issued%1000===0)
+  const path=pairPath(prefix,id,slot)
+  const stamp=new Date(issued).toISOString().replace(/[:-]|\.\d{3}/g,'')
+  const scope=[stamp.slice(0,8),region,'s3','aws4_request']
+  const signed=method==='PUT'?'content-length;host;if-none-match':'host'
+  const algorithm='AWS4-HMAC-SHA256'
+  const query=queryString({'X-Amz-Algorithm':algorithm,'X-Amz-Credential':accessKey+'/'+scope.join('/'),
+    'X-Amz-Date':stamp,'X-Amz-Expires':'120','X-Amz-SignedHeaders':signed})
+  const host='host:'+new URL(url).host+'\n'
+  const headers=method==='PUT'?'content-length:'+pairBytes+'\n'+host+'if-none-match:*\n':host
+  const canonical=[method,path,query,headers,signed,'UNSIGNED-PAYLOAD'].join('\n')
+  return {url:url+path+'?'+query+'&X-Amz-Signature=',scope,stamp,algorithm,canonical}
+}
+export async function pairSignature(config,common,slot,method){
+  const {scope,stamp,algorithm,canonical}=pairRequest(common,slot,method)
+  const key=await signingKey(config.secretKey,scope)
+  const string=[algorithm,stamp,scope.join('/'),await sha(utf8.encode(canonical))].join('\n')
+  return hex(await hmac(key,string))
+}
+export async function pairRemoval(config,prefix,id,slot,etag){
+  check(['offer','deliver'].includes(slot) && typeof etag==='string' && /^"[a-zA-Z0-9._-]{1,128}"$/.test(etag))
+  const path=pairPath(prefix,id,slot)
+  const headers=await signedHeaders(config,'DELETE',path,{},new Uint8Array(),new Date(),false,
+    scope=>signingKey(config.secretKey,scope),etag)
+  return {url:config.url+path,headers}
+}
+
 function relative(key, partial = false) {
   check(typeof key === 'string' && key.length <= 900, 'Clé S3 invalide.')
   const segments = key.split('/')
@@ -135,7 +172,10 @@ export async function bounded(response, max) {
     const {value, done} = await reader.read()
     if (done) break
     length += value.byteLength
-    check(length <= max, limit)
+    if(length>max){
+      reader.cancel().catch(()=>{})
+      throw new Error(limit)
+    }
     chunks.push(value)
   }
   const bytes = new Uint8Array(length)
