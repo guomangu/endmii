@@ -31,7 +31,7 @@ Recharger la configuration systemd utilisateur et redémarrer cette seule unité
 
 ## Domaine personnalisé
 
-À défaut de configuration, le service accepte le nom public `guuu.fr`. Pour héberger vos liens sur votre domaine, créez son enregistrement DNS, configurez le certificat TLS et dirigez les routes du client et de l’API vers la même instance. Dans une surcharge de l’unité utilisateur, adaptez cet exemple à votre domaine.
+À défaut de configuration, le service accepte le nom public `guuu.fr`. Pour héberger vos liens sur votre domaine, créez son enregistrement DNS, configurez le certificat TLS et dirigez les routes API vers cette instance. Le client Web peut être installé sur un autre domaine. Dans ce cas, ajouter les origines exactes des clients Web de création et de réception à `GUUU_ALLOWED_ORIGINS`. Dans une surcharge de l’unité utilisateur, adaptez cet exemple à votre domaine.
 
 ```ini
 [Service]
@@ -43,7 +43,7 @@ La première variable fixe le seul hôte accepté par le frontal applicatif. La 
 
 Chaque origine doit être une adresse HTTPS avec un nom DNS public ASCII. Le serveur convertit les majuscules et retire une éventuelle barre finale. Il refuse les jokers, IP, ports explicites, identifiants, chemins, paramètres, fragments, suffixes locaux ou réservés et le domaine virtuel Android. Une mauvaise configuration interrompt le démarrage. La vérification est syntaxique, sans résolution DNS.
 
-Après modification, recharger la configuration systemd utilisateur et redémarrer l’instance concernée. Vérifier avec des liens fictifs que `/s/` redirige vers `/portable/` sur le même hôte et que les requêtes OPTIONS et POST fonctionnent depuis chaque origine autorisée. Configurer ensuite **Adresse publique des liens** dans les clients qui doivent créer des liens sur ce service.
+Après modification, recharger la configuration systemd utilisateur et redémarrer l’instance concernée. Vérifier avec des liens fictifs que `/s/` redirige vers `/portable/` sur le même hôte et que les requêtes OPTIONS et POST fonctionnent depuis chaque origine autorisée. Configurer ensuite séparément le site de réception et l’origine de ce relais dans **Adresse publique des liens**. Pour le client intégré à la passerelle, choisir le chemin `/portable/` sur un domaine personnalisé.
 
 En migration, conserver l’ancien domaine, son certificat et sa base jusqu’à expiration ou révocation des liens émis. Servir le nouveau domaine avec une autre instance, un port local distinct et son propre `GUUU_LINKS_DIR`. Ne pas rediriger les liens d’un domaine vers l’autre. Le navigateur pourrait transmettre le fragment à la nouvelle page. Un ancien lien ne change pas d’origine lorsque le paramètre du client est modifié.
 

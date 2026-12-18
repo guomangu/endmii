@@ -42,7 +42,7 @@ Le fichier guuu.desktop déclare `x-scheme-handler/guuu` et un seul argument URL
 
 `web.sh` inclut les deux icônes PNG et le manifeste dans le client Web. Ces trois ressources d’installation sont spécifiques au Web. `verify.sh` les compare aux sources, tandis que `build.sh` vérifie les ressources partagées dans le binaire.
 
-## ZIP statique pour la racine HTTPS de guuv.fr
+## ZIP statique pour une racine HTTPS dédiée
 
 Une fois les changements du client commités, lancer depuis la racine du dépôt avec Python 3 et zlib. Le dossier de sortie doit exister. Le script refuse de remplacer un fichier.
 
