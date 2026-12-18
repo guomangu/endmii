@@ -843,6 +843,7 @@ $('forget-local').onclick=async()=>{
   working(true)
   try{
     if(keyring && (profile.auto || profile.suspended)) await disableAuto(profile)
+    if(!profile.importing && location.protocol==='https:') localStorage.removeItem('guuu:received:v1:'+profile.id)
     await forgetProfile(profile.id,profile.generation)
     clearCredentials()
     progress('Profil oublié. '+systemTransferWarning)
@@ -3532,6 +3533,9 @@ function shareSelection(ids,label='',previous){
 // Un partage reçu ne passe jamais par activate(), les profils ou le journal du Drive.
 let guestRequest, guestSession, guestDownload, guestExpiry
 function clearGuest(){
+  $('keep-guest').hidden=true
+  $('keep-guest').onclick=null
+  $('keep-status').textContent=''
   desktopAction('guest')
   clearTimeout(guestExpiry)
   const session=guestSession
@@ -3578,9 +3582,27 @@ async function openGuest(fragment,phrase='',incoming){
     },incoming)
     await ready
     if(request.signal.aborted){ session.lock();return }
+    const owner=current, profile=localSessions.get(owner)
+    const summary={expires:session.expires,count:session.entries.length,checked:Date.now()}
+    if(profile && canShare() && location.protocol==='https:' && incoming?.original){
+      $('keep-guest').hidden=false
+      $('keep-guest').onclick=async()=>{
+        if(guestSession!==session || session.signal.aborted || owner!==current ||
+          !confirm('Enregistrer ce lien chiffré dans ce profil ? Il peut conférer l’accès aux fichiers. La phrase ne sera pas enregistrée.')) return
+        try{
+          await owner.receivedLinks(profile.id,{...summary,url:incoming.original})
+          if(guestSession===session){
+            $('keep-guest').hidden=true
+            $('keep-status').textContent='Accès conservé dans ce profil.'
+          }
+        }catch{
+          if(guestSession===session) $('keep-status').textContent='Accès non enregistré. Vérifiez le stockage et la limite de vingt accès.'
+        }
+      }
+    }
     fragment=phrase=''
     guestSession=session
-    received.unshift({expires:session.expires,count:session.entries.length})
+    received.unshift({...summary,owner,origin:incoming?.origin,direct:incoming?.direct})
     received.length=Math.min(20,received.length)
     const expire=()=>{
       if(guestSession!==session) return
@@ -3791,6 +3813,7 @@ function renderGuest(session){
 let pasteGeneration=0
 function closePasteLink(){
   pasteGeneration++
+  $('saved-received').replaceChildren()
   $('received-list').replaceChildren()
   $('paste-preview').textContent=''
   $('paste-link-dialog').close()
@@ -3833,14 +3856,59 @@ function availableForLink(){
     !$('login').inert && $('access').getAttribute('aria-busy')!=='true' &&
     !document.querySelector('dialog[open]:not(#paste-link-dialog)')
 }
-function showPaste(){
-  if(busy) return
-  $('received-list').replaceChildren(...received.map(item=>text('li',
-    (item.expires<=Date.now()?'Expiré':'Lecture')+' · '+item.count+' élément(s) · '+expiry(item))))
-  if(!received.length) $('received-list').append(text('li','Aucun partage ouvert dans cette session.'))
-  $('paste-link-dialog').showModal()
+function receivedLabel(item){
+  return (item.expires<=Date.now()?'Expiré':'Lecture · état actuel inconnu')+' · '+item.count+' élément(s) · '+
+    expiry(item)+' · '+(item.direct?'S3 direct':'Relais')+' · '+(item.origin||'origine du lien')+
+    ' · Vérifié le '+new Date(item.checked).toLocaleString('fr-FR')
 }
-$('received-clear').onclick=()=>{received.length=0;$('received-list').replaceChildren()}
+async function showPaste(){
+  if(busy) return
+  const owner=current, profile=localSessions.get(owner), ticket=++pasteGeneration
+  const recent=received.filter(item=>item.owner===owner)
+  $('received-list').replaceChildren(...recent.map(item=>text('li',receivedLabel(item))))
+  if(!recent.length) $('received-list').append(text('li','Aucun partage ouvert dans cette session.'))
+  $('forget-received').hidden=true
+  $('paste-link-dialog').showModal()
+  if(!profile || !canShare() || location.protocol!=='https:') return
+  try{
+    const rows=await owner.receivedLinks(profile.id)
+    if(ticket!==pasteGeneration || owner!==current || owner.locked) return
+    $('forget-received').hidden=!rows.length
+    for(const row of rows){
+      const route=parseLink(row.url)
+      const li=text('li',receivedLabel({...row,...route}))
+      const button=text('button','Vérifier et rouvrir')
+      button.type='button'
+      button.disabled=row.expires<=Date.now()
+      button.onclick=()=>{
+        if(owner!==current || owner.locked || row.expires<=Date.now()) return
+        pasted.value=row.url
+        void inspectPaste()
+        pasted.focus()
+      }
+      li.append(button)
+      $('saved-received').append(li)
+    }
+  }catch{
+    if(ticket===pasteGeneration && owner===current){
+      $('forget-received').hidden=false
+      $('paste-link-status').textContent='Accès conservés illisibles sur cet appareil.'
+    }
+  }
+}
+$('forget-received').onclick=()=>{
+  const profile=localSessions.get(current)
+  if(!profile || !confirm('Oublier les accès reçus de ce profil sur cet appareil ? Les liens restent valides.')) return
+  try{
+    localStorage.removeItem('guuu:received:v1:'+profile.id)
+    $('saved-received').replaceChildren()
+    $('forget-received').hidden=true
+  }catch{$('paste-link-status').textContent='Effacement non confirmé.'}
+}
+$('received-clear').onclick=()=>{
+  for(let i=received.length-1;i>=0;i--) if(received[i].owner===current) received.splice(i,1)
+  $('received-list').replaceChildren()
+}
 $('open-link-access').onclick=$('open-link-drive').onclick=showPaste
 const pasted=$('paste-link-url')
 async function inspectPaste(file,scan=false){
@@ -3926,10 +3994,11 @@ $('paste-link-form').onsubmit=async event=>{
     return
   }
   if(!confirmIncoming(link)) return
+  const original=pasted.value.trim()
   closePasteLink()
   if(connected){
     $('drive').hidden=$('refresh').hidden=true
-    void openGuest(link.fragment,'',{...link,confirmed:true})
+    void openGuest(link.fragment,'',{...link,original,confirmed:true})
     return
   }
   dispatchParsed(link)

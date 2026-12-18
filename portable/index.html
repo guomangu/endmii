@@ -43,6 +43,8 @@
 <div id="error" role="alert"></div>
 <main id="guest" class="card" hidden>
   <div class="actions"><h1>Fichiers partagés</h1><button id="guest-close" aria-label="Fermer le partage">Fermer<span> le partage</span></button></div>
+  <button type="button" id="keep-guest" hidden>Conserver cet accès sur cet appareil</button>
+  <small id="keep-status" role="status"></small>
   <p id="guest-mode">Lecture seule · Sans compte</p>
   <form id="guest-form" autocomplete="off" hidden>
     <label>Phrase de partage<input id="guest-phrase" type="password" required minlength="12" maxlength="256" autocomplete="off"></label>
@@ -639,7 +641,7 @@
     <small hidden id="access-import-off">Import de fichiers d’accès désactivé dans cette version. Collez le lien privé ou ouvrez le fichier avec une version compatible. Les sauvegardes restent accessibles.</small>
     <label hidden>Lire un QR depuis une image, sans caméra<input id="paste-link-scan" type="file" accept="image/png,image/jpeg"></label>
     <small id="paste-preview" role="status"></small>
-    <details><summary>Reçus sur cet appareil · session en cours</summary><ul id="received-list"></ul><button type="button" id="received-clear">Effacer cette liste</button></details>
+    <details><summary>Reçus sur cet appareil</summary><ul id="saved-received"></ul><button type="button" id="forget-received" hidden>Oublier les accès conservés ici</button><ul id="received-list"></ul><button type="button" id="received-clear">Effacer cette liste</button></details>
     <small>Collez le lien HTTPS complet reçu. Le site du lien ne sera pas ouvert. L’ouverture ne modifie pas votre adresse publique.</small>
     <div id="paste-link-status" role="alert"></div>
     <div class="actions"><button type="button" id="paste-link-close">Annuler</button><button class="primary" id="paste-link-open">Ouvrir</button></div>
@@ -725,7 +727,7 @@
     <strong id="link-expiry"></strong>
     <small id="link-update-help"></small>
     <small>Toute personne disposant de ce fichier peut présenter le lien. Transmettez la phrase éventuelle séparément.</small>
-    <div class="actions"><button id="link-copy" class="primary">Copier le lien</button><button id="link-file">Télécharger le fichier .guuu</button><button id="link-show-qr">Afficher le QR code</button><button id="link-update">Actualiser</button><button id="link-renew">Renouveler</button><button id="link-revoke">Retirer l’accès</button><button id="link-forget">Retirer de ma liste</button></div></div>
+    <div class="actions"><button id="link-copy" class="primary">Copier le lien</button><button id="link-file">Télécharger le fichier .guuu</button><button id="link-show-qr">Afficher le QR code</button><button id="link-update">Actualiser</button><button id="link-replacement" hidden>Créer un lien de remplacement</button><button id="link-renew">Renouveler</button><button id="link-revoke">Retirer l’accès</button><button id="link-forget">Retirer de ma liste</button></div></div>
   </div>
   <section id="link-update-panel" hidden>
     <strong id="link-update-info"></strong>

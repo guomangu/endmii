@@ -1885,6 +1885,37 @@ class Session {
       return verify || new Blob([bytes],{type:'image/jpeg'})
     } finally { bytes.fill(0) }
   }
+  // The profile id selects the local slot. The vault and connection bind its ciphertext.
+  async receivedLinks(profile,add){
+    const {context}=this.#linkStore()
+    check(stableOrigin() && validId(profile))
+    const key='guuu:received:v1:'+profile, aad=context+'/'+key
+    const saved=localStorage.getItem(key)
+    let rows=[]
+    if(saved){
+      check(saved.length<131072)
+      const raw=await unseal(this.#key,Uint8Array.from(atob(saved),c=>c.charCodeAt(0)),aad)
+      try{this.#owner();rows=decode(raw)}finally{raw.fill(0)}
+    }
+    const valid=row=>row && integer(row.expires) && integer(row.count) && integer(row.checked) &&
+      parseLink(row.url).fragment.startsWith('#link=')
+    check(Array.isArray(rows) && rows.length<=20 && rows.every(valid))
+    if(!add) return rows
+    const {url,expires,count}=add
+    const item={url,expires,count,checked:Date.now()}
+    check(valid(item) && expires>item.checked)
+    rows=rows.filter(row=>row.url!==url && row.expires>item.checked)
+    check(rows.length<20,'Vingt accès déjà conservés. Retirez une fiche avant de continuer.')
+    rows.unshift(item)
+    const raw=encode(rows)
+    try{
+      const data=await seal(this.#key,raw,aad)
+      this.#owner()
+      check(localStorage.getItem(key)===saved,'Historique modifié dans une autre fenêtre.')
+      localStorage.setItem(key,btoa(String.fromCharCode(...data)))
+    }finally{raw.fill(0)}
+    return rows
+  }
   #linkStore(){
     this.#owner()
     check(!inboxName.test(this.#coordinates.username),forbidden)

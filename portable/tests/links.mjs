@@ -182,6 +182,18 @@ test('Historique chiffré local : isolation des comptes, corruption et verrouill
   t.after(()=>other.lock())
   const item={...await create(3600),ids:[id],label:'Sélection privée'}
   assert.equal(await owner.saveLinks([item]),true)
+  const profile=randomId()
+  const received={url:item.url,expires:item.expires,count:1,phrase:'never'}
+  await owner.receivedLinks(profile,received)
+  const [restored]=await owner.receivedLinks(profile)
+  assert.equal(restored.url,item.url)
+  assert.equal(restored.phrase,undefined)
+  assert.deepEqual(await owner.receivedLinks(randomId()),[])
+  await assert.rejects(other.receivedLinks(profile))
+  await assert.rejects(owner.receivedLinks(profile,{...received,url:item.url.replace('#link=','#pair=')}))
+  const slot='guuu:received:v1:'+profile
+  assert.ok(!Buffer.from(local.get(slot),'base64').includes(item.url))
+  local.delete(slot)
   const [[key,cipher]]=local
   for(const secret of [item.url,item.token,item.label,id]) assert.ok(!Buffer.from(cipher,'base64').includes(secret))
   assert.ok((await owner.loadLinks())[0].url===item.url)
