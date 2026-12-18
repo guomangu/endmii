@@ -90,3 +90,9 @@ Les [contrôles T02 et T03](permissions/README.md) préparent un plan et trois p
 ## Référence RC17
 
 Exécuter `node --test tests/rc17-access.mjs` pour les accès simulés et suivre le [protocole Chromium](browser/README.md#référence-rc17-du-client-portable) pour les captures. Pour la compatibilité des profils Windows, voir [le test de portabilité](../portable/tests/windows-browser.mjs).
+
+## Pochettes et transitions audio
+
+`node --test portable/tests/{audio-tags,artwork,appearance}.mjs` vérifie les métadonnées, le cache et les préférences d’affichage. La suite `tests/ci.sh` exécute aussi `node portable/tests/artwork-browser.mjs` avec Chromium et le serveur local du client portable. FFmpeg doit fournir les encodeurs libmp3lame et PNG. Le test génère un MP3 de 30 secondes avec pochette intégrée et supprime le répertoire temporaire après lecture.
+
+Le scénario T16 passe d’une piste dont le cache répond tardivement au morceau illustré, puis à une piste sans métadonnées. Il contrôle le texte non interprété, la miniature, la durée en mode réduit, les informations génériques de Media Session et l’absence de recherche de voisin à la racine invitée. Les contrôles natifs et l’écran verrouillé physique demandent une validation distincte.
