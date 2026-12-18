@@ -32,7 +32,7 @@ for item in bin/guuu bin/guuu-desktop share/applications/guuu.desktop \
 done
 cat >"$root/DEBIAN/control" <<CONTROL
 Package: guuu
-Version: $version-13
+Version: $version-14
 Architecture: amd64
 Section: utils
 Priority: optional

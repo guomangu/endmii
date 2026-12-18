@@ -1,6 +1,6 @@
 # Assemblage Linux et clients web
 
-La RC18 prévoit la révision 13 pour `guuu-0.1.0-13.fc44.x86_64.rpm` et `guuu_0.1.0-13_amd64.deb`. La RC17 conserve la révision 12. Le lot produit aussi l’archive native `guuu-0.1.0-linux-x86_64.tar.gz` et un seul client Web public `guuu-web.zip`. Les quatre noms et empreintes sont réunis dans `SHA256SUMS`. Le Drive intégré utilise WebKitGTK 4.1. Vérifier l’ouverture et la fermeture de sa fenêtre depuis l’accueil du bureau installé. Le répertoire de fiches ne doit jamais entrer dans un paquet.
+Après la RC18 (révision 13), la qualification locale utilise la révision 14 pour `guuu-0.1.0-14.fc44.x86_64.rpm` et `guuu_0.1.0-14_amd64.deb`. La RC17 conserve la révision 12. Le lot produit aussi l’archive native `guuu-0.1.0-linux-x86_64.tar.gz` et un seul client Web public `guuu-web.zip`. Les quatre noms et empreintes sont réunis dans `SHA256SUMS`. Le Drive intégré utilise WebKitGTK 4.1. Vérifier l’ouverture et la fermeture de sa fenêtre depuis l’accueil du bureau installé. Le répertoire de fiches ne doit jamais entrer dans un paquet.
 
 Depuis la racine du dépôt, partir du build Vue dans `ui/dist` et des binaires Linux x86_64 optimisés dans `target/release/guuu` et `target/desktop/release/guuu-desktop`. Lancer `npm run build` dans `ui/` avant de compiler le bureau. Le moteur `target/transfer/runner.cjs` est intégré au binaire et contrôlé à l’assemblage puis à la vérification des paquets. Seuls les transferts autonomes exigent Node.js 22 ou supérieur dans `/usr/bin/node`. Les métadonnées RPM et DEB proposent `nodejs` via `Suggests`. Le contrôle du DEB vérifie aussi la présence de `python3-venv` dans le même champ. L’assembleur vérifie que le binaire contient les ressources exactes des deux clients. Il ne compile rien et n’installe aucun paquet.
 
@@ -121,8 +121,8 @@ Le script lance successivement `upgrade.mjs` puis `backups.mjs`. Un échec arrê
 
 Réserver un répertoire neuf hors dépôt aux six fichiers suivants et à `SHA256SUMS`. Copier les fichiers ordinaires sans liens symboliques ni liens physiques multiples. Ne pas y placer les clés, journaux, archives historiques ou exécutables de référence.
 
-- `guuu-0.1.0-13.fc44.x86_64.rpm`
-- `guuu_0.1.0-13_amd64.deb`
+- `guuu-0.1.0-14.fc44.x86_64.rpm`
+- `guuu_0.1.0-14_amd64.deb`
 - `guuu-0.1.0-linux-x86_64.tar.gz`
 - `guuu-web.zip`
 - `guuu-windows-x86_64.zip`

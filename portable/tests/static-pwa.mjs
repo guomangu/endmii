@@ -30,7 +30,7 @@ const server=createServer({key:pem,cert:pem},async(req,res)=>{
   if(path.includes('/__media/') || req.headers.authorization ||
      [marker,fields.secretKey,fields.password,'X-Amz-Signature='].some(value=>req.url.includes(value)))
     leaked.push('requête privée vers le serveur statique')
-  const file=path.match(/^\/(?:portable\/|drive_1\/app-v2\/)?([\w-]+\.(?:js|html|css|png|webmanifest))?$/)
+  const file=path.match(/^\/(?:portable\/|s\/|drive_1\/app-v2\/)?([\w-]+\.(?:js|html|css|png|webmanifest))?$/)
   try{
     if(!file || req.method!=='GET') throw Error()
     const name=file[1]||'index.html'
@@ -48,7 +48,7 @@ let browser
 try{
   browser=await chromium.launch({args:['--ignore-certificate-errors-spki-list='+pin,
     '--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1']})
-  for(const scope of ['/','/portable/','/drive_1/app-v2/']){
+  for(const scope of ['/','/s/','/portable/','/drive_1/app-v2/']){
     const context=await browser.newContext()
     const page=await context.newPage()
     page.setDefaultTimeout(10000)
@@ -119,7 +119,7 @@ try{
   objects.clear()
   await migration(browser)
   assert.deepEqual(leaked,[])
-  console.log('PWA HTTPS sur trois chemins et migration de profil · manifeste, plages, révocation, hors connexion et worker tiers OK')
+  console.log('PWA HTTPS sur quatre chemins et migration de profil · manifeste, plages, révocation, hors connexion et worker tiers OK')
 }finally{
   await browser?.close()
   server.closeAllConnections()

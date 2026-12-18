@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = 'guuu-web.zip'
 WINDOWS = 'guuu-windows-x86_64.zip'
 ANDROID = 'guuu-android.apk'
-LINUX_WEB = ('guuu-0.1.0-13.fc44.x86_64.rpm', 'guuu_0.1.0-13_amd64.deb',
+LINUX_WEB = ('guuu-0.1.0-14.fc44.x86_64.rpm', 'guuu_0.1.0-14_amd64.deb',
              'guuu-0.1.0-linux-x86_64.tar.gz', WEB)
 PACKAGES = (*LINUX_WEB, WINDOWS, ANDROID)
 SUMS = 'SHA256SUMS'
