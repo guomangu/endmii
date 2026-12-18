@@ -345,10 +345,13 @@ mod tests {
                     remember.click();
                     document.title='test-disponibilite';
                     const ready=setInterval(()=>{
-                      if(automatic.disabled) return;
+                      if(document.querySelector('#reason-direct').textContent) return;
                       clearInterval(ready);
+                      if(!remember.checked || !automatic.disabled || automatic.checked ||
+                         !document.querySelector('#auto-direct-help').textContent.includes('Après vérification'))
+                          throw Error('validation préalable');
                       remember.click();
-                      if(!automatic.disabled || automatic.checked) throw Error('retrait');
+                      if(remember.checked || !automatic.disabled || automatic.checked) throw Error('retrait');
                       document.title='test-telechargement';
                       const a=document.createElement('a');
                       a.href=URL.createObjectURL(new Blob(['test']));

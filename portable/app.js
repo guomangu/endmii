@@ -962,9 +962,6 @@ $('auto-enabled').onchange=async()=>{
   }finally{if(ticket===generation) working(false)}
 }
 $('auto-cancel').onclick=resetSetting
-$('account-tools').addEventListener('toggle',()=>{
-  if(!$('account-tools').open && !busy) resetSetting()
-})
 $('auto-confirm-form').onsubmit=async event=>{
   event.preventDefault()
   const session=current, profile=localSessions.get(session), ticket=generation
@@ -1467,6 +1464,8 @@ function contextualControls(name){
   $('preferences').hidden=!owner || name==='shares'
 }
 function markDestination(name){
+  // The shares destination hides settings without closing the outer details.
+  if(destination()==='settings' && name!=='settings') abandonSettings($('account-tools'))
   contextualControls(name)
   $('drive').dataset.destination=name
   for(const node of $('destinations').querySelectorAll('[data-destination]')){
@@ -4199,6 +4198,22 @@ function cancelMigration(){
 $('migration-cancel').onclick=cancelMigration
 function migrationActive(){return !!(migrationTask || verifiedCopy || switchingCopy)}
 let switchingCopy=false
+// Closing a parent <details> does not toggle the forms nested inside it.
+// Clear only draft secrets. Keep preferences, stored profiles and running jobs.
+function abandonSettings(panel){
+  if(panel.contains($('migration-controls')) && migrationActive()) return
+  for(const field of panel.querySelectorAll('input[type="password"]')) field.value=''
+  if(panel.contains($('auto-confirm-form')) && !busy) resetSetting()
+  if(panel.contains($('migration-controls')) && migrationPlan){
+    resetReview()
+    $('migration-status').textContent=''
+  }
+}
+for(const panel of document.querySelectorAll('#account-tools .account-category')){
+  panel.addEventListener('toggle',()=>{
+    if(!panel.open) abandonSettings(panel)
+  })
+}
 for(const panel of [$('migration-controls'),$('category-storage'),$('account-tools')]){
   panel.querySelector('summary').addEventListener('click',event=>{
     if(panel.open && migrationActive()) event.preventDefault()
@@ -4206,6 +4221,7 @@ for(const panel of [$('migration-controls'),$('category-storage'),$('account-too
   panel.addEventListener('toggle',()=>{
     if(panel.open) return
     if(migrationActive()){panel.open=true;return}
+    if(panel===$('account-tools')) abandonSettings(panel)
     if(panel===$('migration-controls')){
       $('migration-form').reset()
       resetReview()
