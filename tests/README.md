@@ -86,3 +86,7 @@ Pour les invitations, la CI vérifie aussi iam.mjs, invitation.mjs et invitation
 ## Permissions physiques S3
 
 Les [contrôles T02 et T03](permissions/README.md) préparent un plan et trois politiques de membre sans réseau. La qualification réelle est distincte et exige quatre identités et un bucket jetable dédié.
+
+## Référence RC17
+
+Exécuter `node --test tests/rc17-access.mjs` pour les accès simulés et suivre le [protocole Chromium](browser/README.md#référence-rc17-du-client-portable) pour les captures. Pour la compatibilité des profils Windows, voir [le test de portabilité](../portable/tests/windows-browser.mjs).
