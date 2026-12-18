@@ -10,7 +10,11 @@ ROOT = Path(__file__).resolve().parents[1]
 LIMIT = 128 * 1024**2
 MARK = 'GUUU_PRIVATE_CANARY_'
 REMOTE = re.compile(rb"""(?:\b(?:import|from|importScripts|Worker|SharedWorker|register)\s*\(?\s*|\.src\s*=\s*)["'` ](?:https?:|//|data:)""", re.I)
-PRIVATE = re.compile(rb"""(?:[?&]X-Amz-Signature=[a-f0-9]{64}|https?://[^\s"'<>]+#(?:access|link)=[^\s"'<>]{32,})""", re.I)
+# DEX string tables juxtapose unrelated literals. Match a single printable
+# ASCII run and a literal capability, not a Java pattern such as s3[.](...).
+URL_BYTE = rb"[!#-&(-;=?-~]"
+PRIVATE = re.compile(rb"[?&]X-Amz-Signature=[a-f0-9]{64}|https?://" + URL_BYTE +
+                     rb"+#(?:access|link|pair)=[a-z0-9._%~-]{32,}", re.I)
 
 
 def require(ok, reason):
