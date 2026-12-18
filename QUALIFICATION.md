@@ -144,35 +144,138 @@ L’APK de test `f13c446` a été reconstruit après renforcement du canal Andro
 
 ## Couverture des exigences
 
-Les intervalles incluent les deux bornes. « Partiel » réserve la décision de clôture jusqu’au contrôle indiqué. Les preuves T01 à T24 ci-dessous détaillent le contexte et les limites des essais. Un résultat sur stockage simulé ne valide pas les politiques du fournisseur.
+Chaque ligne précise le périmètre de la preuve. « Vérifié localement » vaut pour le scénario indiqué. « Partiel » signale un contrôle manquant ou une limite connue. Les essais simulés ne prouvent pas les droits du fournisseur. Les tests cités par nom se trouvent dans [portable/tests](portable/tests/README.md). Voir aussi la [matrice de compatibilité](COMPATIBILITE.md) et les [mesures du Drive](PERFORMANCE_DRIVE.md).
 
-| Exigences | État | Preuve disponible ou contrôle restant |
+| Exigence | État | Preuve ou contrôle restant |
 |---|---|---|
-| BASE-01 à BASE-06 | Partiel | Référence, plateformes et essais de retour RC17, compléter T01, T22 et T24 sur les installations. |
-| MED-01 à MED-05 | Partiel | Reproduction MED-03 et diagnostic local, vérifier la chronologie de chaque mode T17. |
-| MED-06 à MED-07 | Partiel | Délai Android borné, qualifier au-delà de la prolongation et évaluer le service natif. |
-| MED-08 à MED-11 | Partiel | T16–T17, vérifier réseau intermittent, vidéo détachée et libération après arrêt. |
-| PERM-01 à PERM-04 | Partiel | T18 et vérification Android, examiner les paquets finaux et la diffusion sur appareil. |
-| AUTH-01 à AUTH-07 | Partiel | T01, T04 et T12, vérifier découverte sans LIST et récupération sur profils vierges. |
-| AUTH-08 à AUTH-11 | Partiel | T02–T04, vérifier les trousseaux natifs et les transferts délégués. |
-| AUTH-12 à AUTH-16 | Partiel | T04–T06, T19, T22, vérifier changement d’identité, export et démarrage hors site. |
-| FAST-01 à FAST-06 | Partiel | [Performances](PERFORMANCE_DRIVE.md), T07–T09. Index synthétique réservé aux droits uniformes. Mesurer le chemin effectif chez le fournisseur. |
-| FAST-07 à FAST-12 | Partiel | T07–T09 et banc comparatif, compléter échelle, cache, quota et révocation. |
-| SHARE-01 à SHARE-08 | Partiel | T10–T13, compléter les parcours par type d’accès et les vues d’historique. |
-| SHARE-09 à SHARE-15 | Partiel | T10, T12, T18, T22. Exercer les associations de fichiers et de liens sur chaque système. |
-| SHARE-16 à SHARE-21 | Partiel | T11, T13, T15. Vérifier les droits réels et la révocation en cours de lecture. |
-| SHARE-22 | Vérifié en local | T14 sur passerelle SQLite, concurrence de deux retraits. |
-| SHARE-23 | Partiel | Nettoyage conditionnel simulé dans direct-sharing.mjs, vérifier la politique d’expiration du stockage. |
-| UX-01 à UX-07 | Partiel | Rubriques et clavier, vérifier les messages de récupération, annulations et confirmations sur appareils. |
-| UI-01 à UI-06 | Partiel | T21 et T24, captures et navigation Chromium, compléter retour Android et accessibilité native. |
-| DIST-01 à DIST-04 | Partiel | T19, archive et mise à jour locales, installation PWA système à exercer. |
-| DIST-05 à DIST-07 | Partiel | T19, T22, T24, vérifier paquets signés, anciennes routes et profils après mise à niveau. |
-| ART-01 à ART-08 | Partiel | T16 et six extraits, contrôler l’intégration des clients natifs et le comportement sur écran verrouillé. |
-| AUTO-01 à AUTO-06, AUTO-11 à AUTO-12 | Partiel | T23 et tests des automatismes. Vérifier la persistance des préférences et la reprise sur appareils. |
-| AUTO-07 à AUTO-10 | À instruire | Dépendances et priorité P2 dans la feuille de route. |
-| MIG-01 à MIG-04 | Partiel | T05, T12, T19–T20, T22, compléter interruption et désactivation séparée. |
-| SEC-01 à SEC-05 | Partiel | T09, T15, T18, T20 et contrôles transversaux, renouveler les audits sur le candidat final. |
-| FIN-01 à FIN-07 | Ouvert | Rapprocher cette matrice des preuves de distribution, des durées et des essais externes avant publication. |
+| BASE-01 | Vérifié localement | Référence RC17 et état Git, voir le début du rapport. |
+| BASE-02 | Partiel | Démarrage hors site T06, vérifier aussi le lanceur sous Windows. |
+| BASE-03 | Partiel | T01, T03 et T15 sur comptes synthétiques, identités IAM dédiées manquantes. |
+| BASE-04 | Partiel | Captures RC17 et mesures initiales, pas de chronométrage natif des 24 scénarios. |
+| BASE-05 | Partiel | Matrice COMPATIBILITE.md, conserver les réserves par moteur. |
+| BASE-06 | Partiel | T12 et T22 sur profils peuplés v1/v2, exports Windows réels à obtenir. |
+| MED-01 | Partiel | T17, séparer réduction, détachement vidéo, arrière-plan et écran verrouillé sur appareils. |
+| MED-02 | Vérifié localement | playback-log.mjs, chronologie locale bornée sans données privées. |
+| MED-03 | Vérifié localement | Reproduction à 240 249 ms sur Android 15 émulé, voir MED-03. |
+| MED-04 | Partiel | playback-cycle.mjs et T17, vérifier aussi les transitions Linux installées. |
+| MED-05 | Vérifié localement | Pause explicite et commande périmée, playback-cycle.mjs et revue Neo. |
+| MED-06 | Partiel | Délai WebView corrigé et laboratoire Media3 isolé, comparaison en cours. |
+| MED-07 | Partiel | Vérifier la libération du service sans signal de page sur téléphone. |
+| MED-08 | Partiel | T16 et MP4 par plages, film 4K complet à qualifier. |
+| MED-09 | Partiel | range-resume.mjs, dix pannes simulées par rôle, bascules radio à mesurer. |
+| MED-10 | Partiel | T17, tester le PiP et son repli dans les moteurs installés. |
+| MED-11 | Partiel | T17 et fermeture du lecteur, contrôler notification et verrous sur appareil. |
+| PERM-01 | Partiel | T18, compléter les profils vierges Linux et Windows. |
+| PERM-02 | Vérifié localement | T18 et privacy-browser.mjs, lecture sans demande audio. |
+| PERM-03 | Partiel | Politique de passerelle et ZIP autonome T18, contrôler les en-têtes de chaque hébergeur. |
+| PERM-04 | Partiel | android/verify.sh et T18, dernier APK signé à vérifier. |
+| AUTH-01 | Partiel | T01 et T21, vérifier les formulaires installés. |
+| AUTH-02 | Vérifié localement | T01 et discovery.mjs sur appareil simulé sans profil. |
+| AUTH-03 | Partiel | T01, région modifiable, vérifier l’adressage par chemin. |
+| AUTH-04 | Vérifié localement | creation-policy.mjs et discovery.mjs, création et recherche séparées. |
+| AUTH-05 | Vérifié localement | T01 et T12, création et activation sur parcours distincts. |
+| AUTH-06 | Partiel | T21, confirmer l’effacement des secrets à la fermeture du parent. |
+| AUTH-07 | Partiel | T01 et T12, récupération dépendante des moyens conservés. |
+| AUTH-08 | Partiel | T02, confirmer le consentement après validation du coffre. |
+| AUTH-09 | Partiel | T04, trousseau simulé, DPAPI et Keystore à qualifier. |
+| AUTH-10 | Partiel | T03, vérifier chaque action sur les installations. |
+| AUTH-11 | Partiel | T03 et T23, confirmer les copies déléguées en cours. |
+| AUTH-12 | Partiel | T05, rotation de clés sur fournisseur réel à tester. |
+| AUTH-13 | Partiel | T04, pont Windows simulé sur deux ports, DPAPI réel manquant. |
+| AUTH-14 | Vérifié localement | T04 et T19, refus de stockage et transfert entre origines sur Chromium. |
+| AUTH-15 | Partiel | T12 et T22, vérifier les exports de profils natifs. |
+| AUTH-16 | Partiel | T06, examiner chaque application installée sans site ni relais. |
+| FAST-01 | Vérifié localement | T07, suppression du choix manuel dans le parcours courant. |
+| FAST-02 | Vérifié localement | T09 et journal-index.mjs, relecture en l’absence de preuve de droits uniformes. |
+| FAST-03 | Partiel | T09, index global refusé, espaces IAM réels non qualifiés. |
+| FAST-04 | Vérifié localement | T07, journal-index.mjs et journal-anchor.mjs, altération et rattachement. |
+| FAST-05 | Partiel | T08, génération candidate en simulation, publication fournisseur à qualifier. |
+| FAST-06 | Partiel | T08 et T23, mesurer les écritures après import groupé sur stockage réel. |
+| FAST-07 | Partiel | T07 et entry-window-browser.mjs, 300 entrées et vingt navigations. |
+| FAST-08 | Partiel | T03 et T09, refus de stockage et quotas à exercer par plateforme. |
+| FAST-09 | Partiel | T08 et T09, coupures simulées et réconciliation, retrait distant à confirmer. |
+| FAST-10 | Vérifié localement | T07 à T09, 480 comparaisons moteur sans divergence sur les jeux testés. |
+| FAST-11 | Partiel | PERFORMANCE_DRIVE.md, temps locaux et requêtes, compléter les mesures distantes. |
+| FAST-12 | Partiel | Vingt démarrages v1 et vingt navigations, étendre aux volumes et réseaux cibles. |
+| SHARE-01 | Partiel | T10, vérifier la portée après modification entre aperçu et envoi. |
+| SHARE-02 | Partiel | T13, confirmer la durée minimale du relais et des URL signées. |
+| SHARE-03 | Partiel | T10 et T15, vérifier dépôt et modification avec droits réels. |
+| SHARE-04 | Vérifié localement | T13 et links.mjs, refus de phrase incorrecte. |
+| SHARE-05 | Vérifié localement | T10, même accès transmis par lien, fichier ou QR. |
+| SHARE-06 | Partiel | T10 et T18, vérifier le scan et les associations système. |
+| SHARE-07 | Partiel | T12, prévisualisation des accès historiques et limites de confiance. |
+| SHARE-08 | Partiel | T10 et T13, vérifier les historiques après changement de profil. |
+| SHARE-09 | Vérifié localement | access-file.mjs et T12, conteneur versionné. |
+| SHARE-10 | Vérifié localement | access-file.mjs, limites et rejet des entrées invalides. |
+| SHARE-11 | Vérifié localement | T12, anciens formats et kits RC17 sur fixtures locales. |
+| SHARE-12 | Partiel | T10 et T19, associations HTTPS natives non qualifiées. |
+| SHARE-13 | Vérifié localement | T18 et prévol Web, scripts locaux et absence de marqueurs sensibles. |
+| SHARE-14 | Partiel | T06 et T10, collage direct à vérifier sur tous les lanceurs. |
+| SHARE-15 | Vérifié localement | T10, QR local et repli pour contenu trop long. |
+| SHARE-16 | Partiel | T10 et T13, requêtes présignées simulées, fournisseur à vérifier. |
+| SHARE-17 | Partiel | T11 et T15, délégation refusée sans preuve d’isolation. |
+| SHARE-18 | Partiel | T11, vérifier aussi l’ajout pendant la confirmation de l’aperçu. |
+| SHARE-19 | Partiel | T13 et T15, limites des copies et des signatures déjà émises. |
+| SHARE-20 | Partiel | T06 et direct-pairing-browser.mjs, tester le fournisseur sans relais. |
+| SHARE-21 | Vérifié localement | T06, T10 et relay-browser.mjs, relais facultatif. |
+| SHARE-22 | Vérifié localement | T14, deux remises concurrentes, une seule réussit. |
+| SHARE-23 | Partiel | direct-sharing.mjs, nettoyage conditionnel, politique réelle à confirmer. |
+| UX-01 | Vérifié localement | T21, dix rubriques ouvertes et refermées au clavier. |
+| UX-02 | Partiel | T03 et T24, vérifier la portée locale des informations d’appareil. |
+| UX-03 | Partiel | T20 et T24, poursuivre les contrôles des fonctions avancées installées. |
+| UX-04 | Partiel | T24, vocabulaire comparé sur Web, autres moteurs à vérifier. |
+| UX-05 | Partiel | T04, T13 et T23, confirmer les messages de récupération en situation réelle. |
+| UX-06 | Partiel | T12 et T20, tester les trois moyens de récupération sur appareil vierge. |
+| UX-07 | Partiel | T23 et automation-browser.mjs, vérifier l’arrêt des tâches natives. |
+| UI-01 | Partiel | T24, cinq vues communes, parité des lanceurs à vérifier. |
+| UI-02 | Partiel | T21 et T24, navigation sur six largeurs, retour Android à confirmer. |
+| UI-03 | Partiel | T21, thèmes et styles communs à contrôler sur les clients emballés. |
+| UI-04 | Partiel | T21, compléter le contrôle des états hors ligne et d’erreur. |
+| UI-05 | Partiel | T21, six largeurs, Orca et zoom Firefox, lecteur d’écran mobile manquant. |
+| UI-06 | Partiel | T24, captures de référence et ZIP, rendus natifs manquants. |
+| DIST-01 | Vérifié localement | T19 et packaging/web.sh, un seul ZIP public prévu pour la RC18. |
+| DIST-02 | Vérifié localement | T19, racine et deux sous-chemins HTTPS, manifeste et navigation. |
+| DIST-03 | Partiel | T06 et T19, CORS réels du fournisseur à vérifier. |
+| DIST-04 | Partiel | T19, worker en attente, contrôler l’activation après fermeture. |
+| DIST-05 | Partiel | Six distributions prévues, étude AppImage et MSIX dans packaging/README.md. |
+| DIST-06 | Partiel | Contrôles de rejet réussis, tester un lot complet signé et la mise à niveau. |
+| DIST-07 | Vérifié localement | T12 et T19, routes historiques et profil transféré entre origines sur Chromium. |
+| ART-01 | Vérifié localement | audio-tags.mjs et six extraits, choix documenté dans portable/README.md. |
+| ART-02 | Vérifié localement | T16, images intégrées vérifiées sur les formats du banc. |
+| ART-03 | Vérifié localement | artwork.mjs et T16, repli en l’absence de pochette valide. |
+| ART-04 | Vérifié localement | T16, lecture bornée y compris pour un atome moov distant. |
+| ART-05 | Vérifié localement | artwork-browser.mjs et T16, métadonnées et repli en lecture. |
+| ART-06 | Partiel | T16, lecteur réduit testé, intégration système à qualifier. |
+| ART-07 | Partiel | T03 et T16, vérifier l’isolation et la purge après refus du stockage. |
+| ART-08 | Partiel | T16, pistes et sous-titres WebKitGTK, vérifier les clients emballés. |
+| AUTO-01 | Partiel | reconnect.mjs, confirmer l’arrêt rapide des groupes de lectures. |
+| AUTO-02 | Partiel | T23, relance Chromium, compléter les transferts natifs compatibles. |
+| AUTO-03 | Vérifié localement | T16, analyse bornée après import et média défectueux. |
+| AUTO-04 | Partiel | T16, choix manuel et repli, persistance à vérifier après relance native. |
+| AUTO-05 | Partiel | T04 et artwork.mjs, tester quotas et purge sur appareils. |
+| AUTO-06 | Partiel | integrity.mjs et automation-browser.mjs, échantillon manuel borné, rotation à vérifier. |
+| AUTO-07 | Différé P2 | Jalon 100c, suggestions de doublons après validation de l’isolation des comptes. |
+| AUTO-08 | Différé P2 | Jalon 100c, planification après restauration sur compte de test dédié. |
+| AUTO-09 | Différé P2 | Jalon 100c, notification après validation de la politique de distribution. |
+| AUTO-10 | Différé P2 | Jalon 100c, préchargement après mesure du réseau, de la batterie et du stockage. |
+| AUTO-11 | Partiel | T23, priorités et annulation sous charge native à mesurer. |
+| AUTO-12 | Partiel | Guide portable et T23, vérifier les déclencheurs et arrêts sur chaque plateforme. |
+| MIG-01 | Partiel | COMPATIBILITE.md, T12 et T22, compléter les profils natifs. |
+| MIG-02 | Partiel | T20, interruptions sur données synthétiques, vérifier le refus avant toute écriture. |
+| MIG-03 | Partiel | T07 et T20, vérifier les replis indépendants sur les clients installés. |
+| MIG-04 | Partiel | T03 et T23, changement de profil pendant transfert natif à qualifier. |
+| SEC-01 | Partiel | Prévol des traces, captures et archives, rejouer sur les fichiers finaux. |
+| SEC-02 | Partiel | T09, T15 et T20, altération simulée, compléter les parcours installés. |
+| SEC-03 | Partiel | T15, identités IAM dédiées et audit fournisseur requis. |
+| SEC-04 | Partiel | Audits npm et Rust, notices et permissions, contrôle final des paquets requis. |
+| SEC-05 | Partiel | T20, restauration et comparaison locales, confirmer sur appareil vierge indépendant. |
+| FIN-01 | Partiel | Matrice par identifiant et jalon 100c, actualiser après les derniers essais. |
+| FIN-02 | Partiel | T06 et T19, autonomie des clients installés à confirmer. |
+| FIN-03 | Partiel | T01 à T05 et T22, mise à niveau et trousseaux natifs à qualifier. |
+| FIN-04 | Partiel | T07 à T09, aucune divergence simulée, vérifier les droits fournisseur. |
+| FIN-05 | Partiel | T10 à T15, compléter les essais de partage réel. |
+| FIN-06 | Partiel | T16 à T18, mesures longues et permissions finales à consolider. |
+| FIN-07 | Partiel | T01 à T24, joindre les captures et expliciter les plateformes manquantes. |
 
 ## Parcours et résultats
 
