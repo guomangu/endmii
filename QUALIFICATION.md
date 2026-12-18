@@ -102,6 +102,8 @@ Une révocation confirmée avertit les lecteurs de la page et, si BroadcastChann
 
 ## Paramètres et navigation
 
+[Voir les cinq captures anonymisées](tests/browser/captures/README.md) de `874d3eb`. Les 35 captures du ZIP sous Chromium à échelle 2× ont chacune une empreinte vérifiée et zéro pixel de débordement horizontal mesuré. Ce contrôle ne mesure ni les chevauchements internes ni le rendu des applications natives.
+
 Les dix rubriques de paramètres ont été ouvertes et refermées au clavier sous Chromium sur `55bf383`. À 320, 360, 390, 768, 1280 et 1920 pixels, les contrôles visibles restent dans le cadre. Le banc [Vues du client commun](tests/browser/README.md#vues-du-client-commun) couvre aussi un nom long, les thèmes, la sélection et la réduction des animations.
 
 Sur `20e72f0`, `74447e5` et `b39320b`, le même fichier fictif « Au bord du lac.wav » de 45 secondes a servi à comparer connexion, Drive, lecteur, partage et paramètres aux six largeurs. Les 90 captures locales sont dans `target/comparaison/` sur le poste de qualification. Les deux premières versions servent de référence. Sur la troisième, le fichier et ses actions sont visibles à 320 pixels après import. Les transferts terminés sont repliés et les rubriques du Drive dépendent de la destination. Le test ne remplace ni l’essai sur appareil ni un contrôle au lecteur d’écran.
@@ -124,7 +126,7 @@ Sur `eb0b2d4`, 55 tests Node et neuf parcours Chromium ont réussi. [Le test de 
 
 ## Distribution candidate
 
-À `6c4b769`, le ZIP Web contient 78 ressources, SHA-256 `dbde50512d23a002d9fa34e3dc6502ff5563fd3d83035065ec1b754a33c39b08`. Rejouer [T19 sur le ZIP extrait](portable/tests/README.md) à la racine HTTPS, sous `/portable/` et sous `/drive_1/app-v2/`. Sous Chromium et S3 simulé, le worker mis à jour attend pendant la lecture et le transfert de 4 194 371 octets. L’envoi aboutit sans altération et la piste arrive au terme prévu. Le contrôleur reste identique, aucune fuite de plage observée. La migration du profil entre origines, le fonctionnement hors connexion et la coexistence des workers passent. Revue BrowserOS Neo sur les trois chemins avec ouverture et annulation de lien.
+À `874d3eb`, le ZIP Web contient 78 ressources, SHA-256 `f42169537c4f232f8cdb1ad01724c409200861895435b60e895fdad7a710743a`. Rejouer [T19 sur le ZIP extrait](portable/tests/README.md) à la racine HTTPS, sous `/portable/` et sous `/drive_1/app-v2/`. Sous Chromium et S3 simulé, le worker mis à jour attend pendant la lecture et le transfert de 4 194 371 octets. L’envoi aboutit sans altération et la piste arrive au terme prévu. Le contrôleur reste identique pendant les opérations, sans fuite de plage observée. Après fermeture du dernier onglet et réouverture, le marqueur de révision confirme le changement de worker, le profil est disponible et le téléchargement est identique. La migration du profil entre origines, le fonctionnement hors connexion et la coexistence des workers passent. Revue BrowserOS Neo sur les trois chemins avec ouverture et annulation de lien.
 
 Le [contrôle final](packaging/release.py) exige les six distributions, les sommes locales et les exécutables Windows de référence. L’APK de test renommé échoue sur le certificat, celui de RC17 sur la version et le ZIP Windows de `eb0b2d4` sur les ressources périmées. Ces refus ne démontrent pas la conformité du futur lot signé. Suivre la [procédure de diffusion](releases/README.md).
 
@@ -135,6 +137,8 @@ Le prévol Linux sur `eb0b2d4` a comparé aux sources six fichiers dans chacun d
 Le lanceur Windows x86_64 GNU et la CLI optimisés ont été emballés avec `windows/package.py`. Le contrôle du client embarqué, la décompression et les six sommes internes réussissent. Version 0.1.0-rc18 et notice Microsoft présentes après extraction. Exécution sur Windows et protection DPAPI native à qualifier. Les archives de prévol sont exclues de la diffusion.
 
 ## Sauvegarde et migration
+
+Sur `874d3eb`, [validate-upgrade.sh](packaging/validate-upgrade.sh) vérifie les objets Git SHA-256 locaux de RC17 et du candidat. Les deux bancs passent, y compris les sauvegardes v1/v2 de 4 194 341 octets, les invitations, liens directs et kits.
 
 Sur stockage simulé, pour chaque format v1 et v2, exporter depuis RC17 un dossier contenant un fichier vide et un fichier de 4 194 341 octets, une liste de lecture et une position de 1,25 s. Fermer puis restaurer avec `5bdfb1a` sur un autre coffre neuf et une autre origine. Une altération du dernier octet a été refusée avant toute écriture. Après restauration de la copie intacte, verrouillage et nouvelle ouverture, comparer les SHA-256, le dossier parent, la référence de piste remappée et la position. Ces contrôles réussissent, le stockage source reste identique.
 
@@ -179,7 +183,7 @@ Chaque ligne précise le périmètre de la preuve. « Vérifié localement » va
 | PERM-04 | Partiel | android/verify.sh et T18, dernier APK signé à vérifier. |
 | AUTH-01 | Partiel | T01 et T21, vérifier les formulaires installés. |
 | AUTH-02 | Vérifié localement | T01 et discovery.mjs sur appareil simulé sans profil. |
-| AUTH-03 | Partiel | T01, région modifiable, vérifier l’adressage par chemin. |
+| AUTH-03 | Partiel | T01, proposition locale AWS et IDrive, accord puis connexion distincte. Les services exclusivement par chemin restent incompatibles. |
 | AUTH-04 | Vérifié localement | creation-policy.mjs et discovery.mjs, création et recherche séparées. |
 | AUTH-05 | Vérifié localement | T01 et T12, création et activation sur parcours distincts. |
 | AUTH-06 | Partiel | T21 et settings-secrets.mjs, rubriques vidées à la fermeture. Vérifier les gestionnaires natifs. |
@@ -244,7 +248,7 @@ Chaque ligne précise le périmètre de la preuve. « Vérifié localement » va
 | DIST-01 | Vérifié localement | T19 et packaging/web.sh, un seul ZIP public prévu pour la RC18. |
 | DIST-02 | Vérifié localement | T19, racine et deux sous-chemins HTTPS, manifeste et navigation. |
 | DIST-03 | Partiel | T06 et T19, CORS réels du fournisseur à vérifier. |
-| DIST-04 | Partiel | T19, worker en attente, contrôler l’activation après fermeture. |
+| DIST-04 | Vérifié localement | T19, attente puis activation après fermeture, profil et contenu préservés. |
 | DIST-05 | Partiel | Six distributions prévues, étude AppImage et MSIX dans packaging/README.md. |
 | DIST-06 | Partiel | Contrôles de rejet réussis, tester un lot complet signé et la mise à niveau. |
 | DIST-07 | Vérifié localement | T12 et T19, routes historiques et profil transféré entre origines sur Chromium. |

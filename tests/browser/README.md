@@ -1,5 +1,7 @@
 # Aperçu web
 
+[Captures anonymisées des cinq vues du ZIP](captures/README.md) pour la comparaison T24.
+
 Pour les captures de `views.mjs`, `rc17.mjs` et `upgrade.mjs`, `capture.mjs` masque les champs de mot de passe renseignés, y compris les champs révélés de connexion, les éléments de récupération et de partage ciblés, les codes et QR d’association, les marqueurs `GUUU_PRIVATE_CANARY_`, les signatures S3 et les fragments `#link=`, `#access=`, `#invite=` et `#pair=` repérés dans le texte, les champs et certains attributs (titre, libellé, adresse, source). Les éléments marqués `data-private` sont aussi couverts. Vérifier le masquage en mémoire avec `node tests/browser/capture-test.mjs`. Utiliser uniquement des données fictives et inspecter les images avant diffusion. Le masque ne reconnaît pas le contenu arbitraire des images ou des vidéos.
 
 Voir la [matrice des actions](ACTIONS.md) pour distinguer aperçu, profil isolé et vérifications manuelles.
