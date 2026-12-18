@@ -567,3 +567,5 @@ aside,.tools{gap:.6rem}
 .task-row strong{flex:1 1 11rem}
 .task-row small{flex:1 0 100%;color:var(--muted)}
 #sample-result:not(:empty){display:block;padding-block:.6rem}
+
+#system-transfers:not([hidden]){display:block;padding:.35rem 4vw;color:var(--ink);background:var(--soft)}

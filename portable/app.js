@@ -13,7 +13,7 @@ import {inspectMigration,migrate,confirmMigration,MigrationError} from './migrat
 import {open,VaultError} from './engine.js'
 import {exportBackup,restoreBackup,verifyBackup,BackupError} from './backup.js'
 import {pickBackupStore} from './local-backup.js'
-import {loginConfig,maskPassword,resetLogin,setupLogin,referenceMode,clearDiscovery,clearRepair,creationV2Available} from './login-form.js'
+import {loginConfig,maskPassword,resetLogin,setupLogin,referenceMode,clearDiscovery,clearRepair,clearCredentials,creationV2Available} from './login-form.js'
 import {prefillProfile} from './profiles.js'
 import {notifyTransfer} from './background.js'
 import {previewShare,openLink,revokeLink,LinkError,PERMANENT} from './links.js'
@@ -211,7 +211,7 @@ function acknowledge(key,reference,beforeCreate=false) {
   if(!key || !reference) throw new Error()
   $('recovery-reference').value=reference
   $('before-create').hidden=!beforeCreate
-  $('continue').textContent=beforeCreate?'Créer le coffre v2':'Ouvrir mon espace'
+  $('continue').textContent=beforeCreate?'Créer le coffre':'Ouvrir mon espace'
   $('recovery-key').value = key
   $('ack').checked = false
   $('continue').disabled = true
@@ -317,7 +317,7 @@ async function signIn(config,password,options,interactive) {
     if(save && rememberEnabled() && session.access==='owner'){
       progress('Protection du profil local…')
       try{
-        const prepared=await prepareProfile(config,password,{auto,reference:session.reference,id:edit?.id,generation:edit?.generation,journalAnchor:await session.journalAnchor(),fingerprint:await session.localFingerprint(),signal:pairSignal??session.signal})
+        const prepared=await prepareProfile(config,password,{auto,move:!!edit?.move,reference:session.reference,id:edit?.id,generation:edit?.generation,journalAnchor:await session.journalAnchor(),fingerprint:await session.localFingerprint(),signal:pairSignal??session.signal})
         if(ticket!==generation) throw new Error()
         pairSignal?.throwIfAborted()
         const profile=await saveProfile(prepared,{signal:pairSignal})
@@ -329,12 +329,17 @@ async function signIn(config,password,options,interactive) {
             if(ticket!==generation) throw new Error()
             pairSignal?.throwIfAborted()
             await keyring('savePassword',{...passwordRef(profile),password})
+            session.signal.throwIfAborted()
+            pairSignal?.throwIfAborted()
+            if(ticket!==generation) throw new Error()
+            await setAuto(profile.id,true,false,profile.generation)
+            profile.suspended=false
           }catch{
             notice='Identifiants sauvegardés. Mot de passe non confirmé, vérifiez le trousseau.'
             await disableAuto(profile)
           }
         }
-        if(edit?.auto){
+        if(keyring && (edit?.auto || edit?.suspended)){
           try{await keyring('deletePassword',passwordRef(edit))}
           catch{notice='Ancien mot de passe à supprimer dans le trousseau Linux.'}
         }
@@ -342,7 +347,9 @@ async function signIn(config,password,options,interactive) {
           try{await clearLegacy()}
           catch{notice='Ancienne entrée encore possible. Réessayez sa suppression dans le trousseau.'}
         }
-      }catch{notice='Coffre ouvert, identifiants non sauvegardés. Vérifiez le stockage et réessayez à la prochaine connexion.'}
+      }catch(reason){notice=reason?.code==='existing_profile'?
+        'Coffre ouvert. Profil existant conservé. Pour le remplacer, choisissez « Mettre à jour mes accès » après verrouillage.':
+        'Coffre ouvert, identifiants non sauvegardés. Vérifiez le stockage et réessayez à la prochaine connexion.'}
       if(ticket!==generation) throw new Error()
       progress()
     }
@@ -421,7 +428,7 @@ async function signIn(config,password,options,interactive) {
       }else if(reason?.code==='missing_descriptor' && config.reference && interactive && !options.local){
         $('repair-option').hidden=false
         $('repair-descriptor').checked=false
-        error('Descripteur v2 absent. Si la création a été interrompue, cochez la réparation et authentifiez-vous de nouveau.')
+        error('Descripteur absent. Si la création a été interrompue, cochez la réparation et authentifiez-vous de nouveau.')
       }else error(message)
     }
     throw new Error(message)
@@ -439,7 +446,7 @@ async function signIn(config,password,options,interactive) {
   }
 }
 $('mode').onchange = ()=>{
-  $('create-v2').checked=false
+  clearCredentials()
   clearRepair()
   referenceMode()
   const recover = $('mode').value==='recover'
@@ -460,7 +467,7 @@ $('login').onsubmit = event=>{
   let config
   try { config=loginConfig() }
   catch(reason) {
-    maskPassword()
+    clearCredentials()
     error(reason.message)
     $('error').scrollIntoView({block:'start'})
     return
@@ -468,30 +475,29 @@ $('login').onsubmit = event=>{
   const create=$('mode').value==='create'
   if(changing && !create){
     if(config.reference!==changing.reference){
+      clearCredentials()
       error('Conservez le préfixe de ce profil ou choisissez une nouvelle connexion.')
       return
     }
     const moved=config.url!==changing.url || config.region!==changing.region
     if(moved && !changing.move){
+      clearCredentials()
       error('Choisissez Modifier l’emplacement pour changer de destination.')
       return
     }
     if(!confirm((moved?'Utiliser la copie sur '+config.url+' ? Sans audit, sa fraîcheur reste inconnue. Aucune fusion ne sera effectuée.':'Tester la nouvelle paire S3 sur '+config.url+' ?')+
-      ($('remember-direct').checked?' Le profil local sera remplacé après vérification.':' Les accès ne seront pas enregistrés.')+' Les anciennes clés S3 ne seront pas révoquées.')) return
+      ($('remember-direct').checked?' Le profil local sera remplacé après vérification.':' Les accès ne seront pas enregistrés.')+' Les anciennes clés S3 ne seront pas révoquées.')){clearCredentials();return}
   }
   if(imported && config.reference && config.reference!==imported.prefix){
+    clearCredentials()
     error('Le préfixe diffère de la référence importée. Vérifiez la copie choisie.')
     return
   }
   const expected=config.reference && imported?.prefix===config.reference?imported.fingerprint:undefined
-  const version=create && $('create-v2').checked?2:1
+  const version=create && !$('username').value.trim() && creationV2Available()?2:1
   const repairDescriptor=!!(config.reference && !$('repair-option').hidden && $('repair-descriptor').checked)
-  if(version===2 && !creationV2Available()){
-    error('La création de coffres v2 est désactivée.')
-    return
-  }
   clearRepair()
-  void signIn(config,$('password').value,{create,expected,...(create?{version}:{}),repairDescriptor,recover:$('mode').value==='recover'},true).catch(()=>{})
+  void signIn(config,$('password').value,{create,expected,...(create?{version,automatic:true}:{}),repairDescriptor,recover:$('mode').value==='recover'},true).catch(()=>{})
 }
 const localSessions=new WeakMap()
 const rememberEnabled=()=>globalThis.guuuRemember!==false &&
@@ -543,6 +549,7 @@ function autoReason(){
 }
 function localChoice(){
   const profile=selected(), choice=$('auto-local')
+  choice.parentElement.hidden=!keyring && !browserEnabled()
   choice.disabled=!!autoReason() || !profile || !!(profile.suspended && !profile.auto)
   $('auto-local-help').textContent=autoReason() || (browserEnabled()?browserWarning:profile?.suspended && !profile.auto?
     'Suppression à vérifier dans Paramètres.':choice.checked?
@@ -553,6 +560,7 @@ function settingChoice(){
   const profile=localSessions.get(current)
   const enabled=!!(profile?.auto || profile?.suspended)
   $('auto-setting').hidden=current?.access!=='owner' || isOwnerInbox()
+  $('auto-enabled').parentElement.hidden=!keyring && !browserEnabled()
   $('auto-enabled').disabled=!profile || (!enabled && !!autoReason())
   $('auto-save').textContent=browserEnabled()?'Demander au navigateur d’enregistrer':'Enregistrer dans le trousseau'
   $('auto-setting-help').textContent=profile?.suspended && !profile.auto?
@@ -602,6 +610,7 @@ for(const kind of controls){
   function sync(){
     remember.disabled=!rememberEnabled()
     if(remember.disabled) remember.checked=false
+    auto.parentElement.hidden=!keyring && !browserEnabled()
     auto.disabled=!remember.checked || !!autoReason()
     if(auto.disabled) auto.checked=false
     if(temporaryWindows) remember.parentElement.lastChild.textContent='Préparer un profil chiffré à télécharger'
@@ -684,7 +693,8 @@ $('browser-fill').onclick=async()=>{
   }
 }
 function localView(show){
-  $('local-password').value=''
+  if(show) clearCredentials()
+  else $('local-password').value=''
   $('local-login').hidden=!show
   const profile=show && selected()
   const autocomplete=profile && webClient && autoEnabled() && rememberEnabled()
@@ -720,7 +730,7 @@ function manual(){
   error()
   $('url').focus()
 }
-$('saved-vaults').onclick=()=>void refreshLocal()
+$('saved-vaults').onclick=()=>{if(!busy){wipe();void refreshLocal()}}
 $('local-select').onchange=()=>{error();localView(true)}
 $('other-vault').onclick=manual
 $('recover-local').onclick=()=>{
@@ -763,11 +773,13 @@ async function disableAuto(profile){
 }
 $('forget-local').onclick=async()=>{
   const profile=selected()
-  if(!profile || busy || !confirm('Oublier ce profil local et ses secrets ? Vérifiez vos reprises de transfert en attente avant de continuer. Les fichiers S3 sont conservés.'+(windowsLauncher?' Supprimez vous-même le fichier téléchargé et ses copies.':webClient?' Supprimez séparément l’entrée '+browserPasswordId(profile).slice(0,13)+' dans le gestionnaire de mots de passe du navigateur.':''))) return
+  if(!profile || busy || !confirm('Oublier ce profil local et ses secrets ? Vérifiez vos reprises de transfert en attente avant de continuer. Les fichiers S3 sont conservés. '+systemTransferWarning+(windowsLauncher?' Supprimez vous-même le fichier téléchargé et ses copies.':webClient?' Supprimez séparément l’entrée '+browserPasswordId(profile).slice(0,13)+' dans le gestionnaire de mots de passe du navigateur.':''))) return
   working(true)
   try{
     if(keyring && (profile.auto || profile.suspended)) await disableAuto(profile)
     await forgetProfile(profile.id,profile.generation)
+    clearCredentials()
+    progress('Profil oublié. '+systemTransferWarning)
     error()
     try{
       const {forgetArtwork}=await import('./artwork.js')
@@ -787,15 +799,21 @@ async function unlockLocal(action){
   let password=$('local-password').value
   $('local-password').value=''
   working(true)
-  progress('Déverrouillage local…')
+  progress(action==='auto'?'Ouverture automatique…':'Déverrouillage local…')
   error()
   let config
+  const attempt=new AbortController()
+  connection=attempt
+  $('cancel-login').hidden=false
   try{
     if(action==='auto') password=await keyring('loadPassword',passwordRef(profile))
+    attempt.signal.throwIfAborted()
     config=await unlockProfile(profile.id,password,profile.generation,profile)
+    attempt.signal.throwIfAborted()
     if(ticket!==generation) return
     if(action==='edit' || action==='move'){
       config.reference??=identityV1(await legacyId(config)).prefix
+      attempt.signal.throwIfAborted()
       if(ticket!==generation) return
       manual()
       changing={...profile,journalAnchor:config.journalAnchor,fingerprint:config.fingerprint,url:config.url,region:config.region,reference:config.reference,move:action==='move'}
@@ -811,9 +829,16 @@ async function unlockLocal(action){
       return
     }
   }catch{
-    if(ticket===generation) error(action==='auto'?'Ouverture automatique indisponible. Saisissez votre mot de passe.':'Mot de passe incorrect ou profil local indisponible.')
+    if(ticket===generation) error(attempt.signal.aborted?'Connexion annulée.':action==='auto'?'Ouverture automatique indisponible. Saisissez votre mot de passe.':'Mot de passe incorrect ou profil local indisponible.')
     return
-  }finally{if(ticket===generation){progress();working(false)}}
+  }finally{
+    if(ticket===generation){
+      connection=undefined
+      $('cancel-login').hidden=true
+      progress()
+      working(false)
+    }
+  }
   await signIn(config,password,{local:profile,automatic:action==='auto',consent},true).catch(()=>{})
 }
 $('local-login').onsubmit=e=>{e.preventDefault();void unlockLocal('manual')}
@@ -946,10 +971,11 @@ $('discover-vaults').onclick=async()=>{
     $('vault-reference').value=unique?prefixes[0]:''
     result.textContent=unique?'Un coffre trouvé. Vérifiez le préfixe.':prefixes.length+' coffres trouvés. Choisissez le vôtre.'
   }catch{
+    if(ticket===generation) clearCredentials()
     if(ticket===generation) result.textContent='Liste indisponible. Vérifiez vos accès ou saisissez le préfixe exact.'
   }finally{
     if(ticket===generation){
-      if(signal.aborted) result.textContent='Recherche annulée.'
+      if(signal.aborted){clearCredentials();result.textContent='Recherche annulée.'}
       connection=undefined
       $('cancel-login').hidden=true
       working(false)
@@ -1130,6 +1156,7 @@ function showLogin(keepDraft=false){
   wipe(keepDraft)
   $('refresh').hidden=$('drive').hidden=true
   $('access').hidden=false
+  transferNotice()
   $('back').hidden=!current
   $('windows-import').hidden=!(windowsLauncher || webPortability) || !!current
   localView(false)
@@ -1167,6 +1194,7 @@ function activate(session,folderId){
   updateLinks()
   showQueue(session)
   $('refresh').hidden=$('drive').hidden=false
+  transferNotice()
   $('access').hidden=true
   for(const [id,account] of accounts) $('account').add(new Option(account.label,id))
   $('account').value=current.connectionId
@@ -1225,6 +1253,12 @@ window.addEventListener('pageshow',event=>{
     void refreshLocal(false)
   }
 })
+const systemTransferWarning='Des transferts déjà confiés au système peuvent continuer. Vérifiez les téléchargements et notifications de votre appareil.'
+function transferNotice(){
+  const notice=$('system-transfers')
+  notice.hidden=!current || $('drive').hidden || !(androidProfiles || windowsLauncher || keyring || queues.get(current)?.jobs.some(job=>job.execute))
+  notice.textContent=notice.hidden?'':'Après verrouillage ou déconnexion, vérifiez les transferts déjà confiés au système. Ils peuvent continuer.'
+}
 async function explicitLock(all,disconnect=false){
   // A standalone guest or detached player can outlive the Drive panel.
   if(!current){
@@ -1233,13 +1267,22 @@ async function explicitLock(all,disconnect=false){
   }
   if(!all && $('drive').hidden) return
   tasks.get('reconnect')?.abort()
-  const ticket=generation, closing=current
+  const ticket=++generation, closing=current
   const profile=localSessions.get(current)
   let failed=false, stale=false
   const sessions=all?[...accounts.values()].map(account=>account.session):[current]
   $('drive').hidden=true
+  transferNotice()
   working(true)
+  clearDrive()
+  for(const session of sessions) queues.get(session)?.close()
   const flush=Promise.allSettled(sessions.filter(s=>s && localSessions.has(s)).map(s=>flushProfile(s)))
+  // Stop the session as soon as the local journal checkpoint has settled,
+  // even when a native password prompt keeps the keyring operation pending.
+  const closed=flush.then(results=>{
+    for(const session of sessions) lockSession(session)
+    return results
+  })
   if(keyring){
     const blocked=new Set()
     async function suspend(row){
@@ -1266,11 +1309,11 @@ async function explicitLock(all,disconnect=false){
       }
     }catch{failed=true}
   }
-  stale=(await flush).some(result=>result.status==='rejected')
+  stale=(await closed).some(result=>result.status==='rejected')
   if(ticket!==generation || current!==closing) return
   lock(all)
   if(!current) await refreshLocal()
-  if(disconnect && !failed) progress('Session fermée. Les transferts déjà confiés au système peuvent continuer. Vérifiez-les dans les notifications de votre appareil.')
+  progress((disconnect?'Session fermée. ':'Compte verrouillé. ')+systemTransferWarning)
   if(stale) error('Verrouillé. Le dernier repère de l’historique des modifications n’a pas pu être enregistré.')
   if(failed) error('Suspension non confirmée. Vérifiez le secret dans le trousseau avant de relancer GUUU.')
 }
@@ -2579,6 +2622,7 @@ function showQueue(session,expand=false) {
   $('transfer-summary').textContent=(activity?'Transferts et tâches · ':'Transferts · ')+(pending+tasks.size)+' en cours ou en attente'+(failures?' · '+failures+' en échec':'')
   $('transfers').hidden=!jobs.length && !activity
   if(expand) $('transfers').open=true
+  transferNotice()
 }
 
 let selecting=false, pickerGeneration=0

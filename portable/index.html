@@ -27,6 +27,7 @@
     <button id="theme" type="button">Thème sombre</button>
   </div>
 </header>
+<small id="system-transfers" role="status" hidden></small>
 <div id="worker-status" role="status"></div>
 <div id="login-progress">
   <div id="status" role="status"></div>
@@ -114,7 +115,7 @@
     </nav>
     <details class="backup-panel">
       <summary>Mot de passe oublié ?</summary>
-      <p>La clé de récupération et les accès S3 permettent de rouvrir le coffre. Votre fournisseur peut remplacer les clés S3, sans déchiffrer vos fichiers.</p>
+      <p>La clé de récupération et les accès S3 permettent de rouvrir le coffre. Votre fournisseur peut remplacer les clés S3, sans déchiffrer vos fichiers. Si vous avez créé le coffre sans identifiant ou déplacé vos données, ouvrez « Ouvrir un coffre existant » et indiquez le préfixe conservé.</p>
       <button type="button" id="start-recover">Utiliser ma clé de récupération</button>
       <button type="button" id="start-backup">Vérifier une sauvegarde hors ligne</button>
       <p>Sans appareil déverrouillé, secret de déchiffrement ou sauvegarde accessible, les données sont perdues. Aucun courriel ne réinitialise le coffre.</p>
@@ -160,10 +161,10 @@
             <button type="button" id="kit-restore">Restaurer sans écraser</button>
           </div>
         </details>
-        <label hidden id="repair-option"><input id="repair-descriptor" type="checkbox" autocomplete="off">Après authentification, recréer uniquement le descripteur v2 manquant, sans écraser d’objet.</label>
+        <label hidden id="repair-option"><input id="repair-descriptor" type="checkbox" autocomplete="off">Après authentification, recréer uniquement le descripteur manquant, sans écraser d’objet.</label>
         <small>Si le fournisseur refuse la liste, saisissez directement le préfixe. Refermez cette section pour vous connecter par identifiant.</small>
       </details>
-      <label><span id="username-label">Identifiant</span><input id="username" autocomplete="username" required autocapitalize="off" spellcheck="false"></label>
+      <label><span id="username-label">Identifiant</span><input id="username" aria-describedby="creation-help" autocomplete="username" required autocapitalize="off" spellcheck="false"></label>
       <label><span id="credential">Mot de passe GUUU · 12 caractères minimum</span><input id="password" type="password" autocomplete="current-password" minlength="12" required></label>
       <button id="toggle-password" type="button" aria-controls="password" aria-pressed="false">Afficher le mot de passe</button>
       <div id="remember-access"><div id="direct-consent" class="password-choice">
@@ -180,10 +181,7 @@
     </fieldset>
     <section id="creation" hidden>
       <p>Prévoyez un emplacement sûr pour noter votre clé de récupération et le préfixe du coffre.</p>
-      <div id="v2-option" hidden>
-        <label><input id="create-v2" type="checkbox" autocomplete="off">Utiliser un préfixe aléatoire pour déplacer mon coffre</label>
-        <small>Option expérimentale. Le préfixe aléatoire reste valable après une copie. Conservez-le pour rouvrir le coffre. Les anciens clients ne lisent pas ce format. Laissez cette option décochée pour conserver la compatibilité avec eux.</small>
-      </div>
+      <small id="creation-help">Pour retrouver votre coffre par son nom sur ce stockage ou utiliser un ancien appareil, renseignez un identifiant. Pour garder une référence portable si vous changez de stockage, laissez ce champ vide. Utilisez alors un stockage vide et des applications récentes. Conservez le préfixe pour vous reconnecter ou récupérer le coffre.</small>
     </section>
     <small id="draft-note">Cet onglet garde l’adresse, la région et l’identifiant jusqu’à la connexion ou à l’effacement.</small>
     <div class="actions">
@@ -284,6 +282,7 @@
 </main>
 <details id="transfers" hidden>
   <summary id="transfer-summary">Transferts</summary>
+  <small>Verrouiller ou déconnecter interrompt la file GUUU de ce compte. Les téléchargements déjà transmis au système peuvent continuer.</small>
   <small>Gardez la page ouverte. La pause prend effet entre deux blocs. Les fichiers déjà enregistrés sont conservés.</small>
   <div id="background-tasks">
     <div id="sample-task" class="task-row" hidden>
@@ -312,8 +311,8 @@
     <nav id="sections" aria-label="Bibliothèque"></nav>
     <label class="active-account">Compte actif<select aria-label="Compte actif" id="account"></select></label>
     <small id="account-wait" role="status"></small>
-    <button type="button" id="lock" class="session-action" title="Verrouiller" aria-label="Verrouiller"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 10V8a6 6 0 0 1 12 0v2M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1M12 14v3"/></svg><span>Verrouiller</span></button>
-    <button type="button" id="disconnect" class="session-action" title="Déconnecter" aria-label="Déconnecter"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6M10 12h11m-5-5 5 5-5 5"/></svg><span>Déconnecter</span></button>
+    <button type="button" id="lock" aria-describedby="system-transfers" class="session-action" title="Verrouiller" aria-label="Verrouiller"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 10V8a6 6 0 0 1 12 0v2M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1M12 14v3"/></svg><span>Verrouiller</span></button>
+    <button type="button" id="disconnect" aria-describedby="system-transfers" class="session-action" title="Déconnecter" aria-label="Déconnecter"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6M10 12h11m-5-5 5 5-5 5"/></svg><span>Déconnecter</span></button>
     <details class="lists"><summary>Listes de lecture</summary><nav id="playlists" aria-label="Listes de lecture"></nav></details>
     <details id="account-tools"><summary>Paramètres</summary><div class="tools">
     <strong id="access-role"></strong>
@@ -321,7 +320,7 @@
       <summary>Mon compte</summary>
       <div class="category-body">
       <strong id="account-name"></strong>
-      <small>Pour changer de compte, choisissez un autre compte actif ou ajoutez-en un.</small>
+      <small>Pour changer de compte, choisissez un autre compte actif ou ajoutez-en un. Chaque compte conserve sa propre file. Verrouiller ou déconnecter interrompt cette file. Vérifiez séparément les transferts déjà confiés au système.</small>
     <button id="add">+ Compte</button>
     <div id="windows-export" hidden>
       <button type="button" id="download-windows-profile">Télécharger mon profil</button>
@@ -781,7 +780,7 @@
   <h2 id="recovery-title">Conservez votre clé</h2>
   <p>Notez-la hors de cet appareil, en lieu sûr. Elle permet d’ouvrir votre compte. Ne la partagez jamais.</p>
   <label>Préfixe du coffre<input id="recovery-reference" readonly autocomplete="off" spellcheck="false"></label>
-  <p id="before-create" hidden>Le coffre v2 sera créé après confirmation. En cas d’interruption, vérifiez ce préfixe avant de recommencer.</p>
+  <p id="before-create" hidden>Le coffre sera créé après confirmation. En cas d’interruption, vérifiez ce préfixe avant de recommencer.</p>
   <label>Clé de récupération<input id="recovery-key" readonly autocomplete="off" spellcheck="false"></label>
   <label class="check"><input id="ack" type="checkbox" autocomplete="off">J’ai sauvegardé ma clé de récupération et le préfixe du coffre.</label>
   <button type="button" id="cancel-create-v2" hidden>Annuler</button>
