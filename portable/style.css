@@ -560,3 +560,5 @@ aside,.tools{gap:.6rem}
   .top .brand svg{width:30px;padding:5px}
   .top #theme{font-size:.86rem;padding-inline:.6rem}
 }
+
+#drive[data-destination=shares] #account-tools > summary{display:none}
