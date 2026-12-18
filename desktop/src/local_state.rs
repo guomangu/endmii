@@ -272,7 +272,8 @@ mod tests {
             encrypted.as_str()
         );
         assert!(send("set", &cursor, Some("cleartext")).is_none());
-        assert!(send("set", &route, Some(&value.replace("/s/", "/s/#secret"))).is_none());
+        let invalid = value.replace("/s/", "/s/#secret");
+        assert!(send("set", &route, Some(&invalid)).is_none());
         assert!(send("set", "../secret", Some(value)).is_none());
         assert!(send("clearProfile", &id, None).is_some());
         for k in [&route, &cursor] {
