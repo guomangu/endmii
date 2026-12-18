@@ -1,4 +1,6 @@
 //! Fenêtre GTK sans pont Tauri, contexte WebKit éphémère par ouverture.
+#[path = "directory.rs"]
+mod directory;
 #[path = "fullscreen.rs"]
 mod fullscreen;
 use crate::{Reply, portable_server::DesktopServer};
@@ -243,6 +245,7 @@ pub fn open() -> Reply<()> {
     navigate(&view, start.clone(), blobs.clone());
     crate::journal::attach(&view, &start);
     crate::keyring::attach(&view, &start);
+    directory::attach(&window, &view, &start);
     fullscreen::attach(&window, &view, &start);
     downloads(&context, &window, blobs);
     window.add(&view);
