@@ -420,6 +420,10 @@ function historyBase64(bytes){
 async function sealHistory(key,context,items,raw){
   if(items.length<=50 && items.reduce((n,item)=>n+item.ids.length,0)<=16000 && raw.length<=linkLimit)
     return historyBase64(await seal(key,raw,context))
+  if(globalThis.document){
+    const flags=document.head.querySelectorAll('meta[name="guuu-history-pages"]')
+    check(flags.length===1 && flags[0].content==='enabled','Écriture paginée désactivée.')
+  }
   const generation=randomId(), count=Math.ceil(items.length/10), pages=[]
   for(let i=0;i<count;i++){
     const page=encode(items.slice(i*10,i*10+10))
@@ -1969,8 +1973,12 @@ class Session {
     try{
       const estimate=raw.length+67*ids.length+6144
       check(estimate<=historyLimit,'Historique trop volumineux. Vérifiez les liens expirés.')
-      return !this.#historyVersion?.startsWith('{') &&
-        (clean.length>=50 || estimate>linkLimit || clean.reduce((n,item)=>n+item.ids.length,ids.length)>16000)
+      const paged=clean.length>=50 || estimate>linkLimit || clean.reduce((n,item)=>n+item.ids.length,ids.length)>16000
+      if(paged && globalThis.document){
+        const flags=document.head.querySelectorAll('meta[name="guuu-history-pages"]')
+        check(flags.length===1 && flags[0].content==='enabled','Écriture paginée désactivée.')
+      }
+      return paged && !this.#historyVersion?.startsWith('{')
     }
     finally{raw.fill(0)}
   }
@@ -2002,6 +2010,12 @@ class Session {
         check(raw.length<=historyLimit,'Historique trop volumineux. Retirez des liens.')
         const text=await sealHistory(this.#key,context,clean,raw)
         this.#owner()
+        if(text.startsWith('{')){
+          const verified=encode(await unsealHistory(this.#key,context,text))
+          try{check(verified.length===raw.length && verified.every((v,i)=>v===raw[i]))}
+          finally{verified.fill(0)}
+          this.#owner()
+        }
         if(stableOrigin()){
           const commit=()=>{
             this.#owner()

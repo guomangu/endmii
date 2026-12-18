@@ -420,7 +420,10 @@ async function signIn(config,password,options,interactive) {
             await setAuto(profile.id,true,false,profile.generation)
             profile.suspended=false
           }
-        }catch{notice='La reprise locale n’a pas pu être confirmée.'}
+        }catch{
+          if(profile.importing) throw new VaultError('Import non enregistré. Vérifiez le stockage avant de réessayer.')
+          notice='La reprise locale n’a pas pu être confirmée.'
+        }
       }
     }
     if(ticket!==generation) throw new Error()
@@ -764,6 +767,7 @@ function localView(show){
   else $('local-password').value=''
   $('local-login').hidden=!show
   const profile=show && selected()
+  $('edit-local').hidden=$('move-local').hidden=!!profile?.importing
   const autocomplete=profile && webClient && autoEnabled() && rememberEnabled()
   $('local-browser-id').value=autocomplete?browserPasswordId(profile):''
   $('local-password').autocomplete=autocomplete?'current-password':'off'
@@ -859,7 +863,7 @@ $('forget-local').onclick=async()=>{
 }
 async function unlockLocal(action){
   const row=selected(), ticket=generation
-  if(!row || busy || (action==='auto' && !autoEnabled())) return
+  if(!row || busy || (row.importing && action!=='manual') || (action==='auto' && !autoEnabled())) return
   const profile={...row}
   const choice=$('auto-local')
   const consent=action==='manual' && !choice.disabled && choice.checked!==row.auto?choice.checked:undefined
@@ -1335,7 +1339,7 @@ function transferNotice(){
   notice.hidden=!current || $('drive').hidden || !(androidProfiles || windowsLauncher || keyring || queues.get(current)?.jobs.some(job=>job.execute))
   notice.textContent=notice.hidden?'':'Après verrouillage ou déconnexion, vérifiez les transferts déjà confiés au système. Ils peuvent continuer.'
 }
-async function explicitLock(all,disconnect=false){
+async function explicitLock(all,disconnect=false,resume){
   // A standalone guest or detached player can outlive the Drive panel.
   if(!current){
     if(all) lock(true)
@@ -1387,7 +1391,9 @@ async function explicitLock(all,disconnect=false){
   }
   stale=(await closed).some(result=>result.status==='rejected')
   if(ticket!==generation || current!==closing) return
+  const accepted=resume && waiting===resume && !stale && !failed
   lock(all)
+  if(accepted && !current) return generation
   if(!current) await refreshLocal()
   progress((disconnect?'Session fermée. ':'Compte verrouillé. ')+systemTransferWarning)
   if(stale) error('Verrouillé. Le dernier repère de l’historique des modifications n’a pas pu être enregistré.')
@@ -4114,7 +4120,8 @@ $('paste-link-form').onsubmit=async event=>{
     return
   }
   if(connected && !link.fragment.startsWith('#link=')){
-    status.textContent='Verrouillez le compte avant d’ajouter un appareil ou d’activer un compte.'
+    if(!queueIncoming(pasted.value.trim(),link)) return
+    closePasteLink()
     return
   }
   if(!confirmIncoming(link)) return
@@ -4129,13 +4136,14 @@ $('paste-link-form').onsubmit=async event=>{
 }
 window.guuuReceiveLink=url=>{
   if(location.origin!=='https://appassets.androidplatform.net' || window!==window.top) return false
-  if(!availableForLink() || $('paste-link-dialog').open || [...document.querySelectorAll('#access input[type=password]')].some(field=>field.value)){
-    error('Lien non ouvert. Terminez l’opération et verrouillez vos comptes avant de rouvrir le lien.')
-    return false
-  }
   try{
     const link=parseLink(url)
     if(link.webBase ? link.webBase!=='https://guuu.fr/s/' : link.origin!=='https://guuu.fr') return false
+    if(waiting || !availableForLink() || $('paste-link-dialog').open || hasSecretInput()){
+      // Android expects a synchronous receipt. Only acknowledge a request
+      // retained in this window. Full validation precedes any action.
+      return queueIncoming(url,link)
+    }
     if(!confirmIncoming(link)) return false
     dispatchParsed(link)
     return true
@@ -4161,17 +4169,39 @@ function pageAddress(fragment){
   if(location.search || parseLink(base+fragment).webBase!==base) throw Error()
   return base+fragment
 }
+function hasSecretInput(){
+  return [...document.querySelectorAll('#access input[type=password]')].some(field=>field.value)
+}
+function queueIncoming(url,link){
+  if(waiting===url) return true
+  if(waiting && !confirm('Remplacer la demande en attente ?')) return false
+  discardWaiting()
+  waiting=url
+  const revision=waitingRevision
+  waitingTimer=setTimeout(discardWaiting,600000)
+  $('waiting-link').hidden=$('defer-link').hidden=false
+  $('resume-link').disabled=true
+  $('waiting-message').textContent='Vérification locale du lien…'
+  inspectIncoming(url).then(checked=>{
+    if(revision!==waitingRevision) return
+    if(checked.fragment!==link.fragment) throw Error()
+    if(checked.expires){
+      clearTimeout(waitingTimer)
+      waitingTimer=setTimeout(discardWaiting,Math.min(600000,checked.expires-Date.now()))
+    }
+    $('resume-link').disabled=false
+    $('waiting-message').textContent='Lien reçu · '+({link:'lecture invitée',pair:'association',access:'activation'})[checked.kind]+'. Conservation temporaire dans cette fenêtre uniquement.'
+  }).catch(()=>{
+    if(revision===waitingRevision){discardWaiting();error('Lien invalide ou expiré. Rouvrez le lien original.')}
+  })
+  return true
+}
 async function stagePageLink(fragment){
-  const revision=++waitingRevision
+  const revision=waitingRevision
   try{
     const url=pageAddress(fragment)
     const link=await inspectIncoming(url)
-    if(revision!==waitingRevision || (waiting && waiting!==url && !confirm('Remplacer la demande en attente ?'))) return
-    waiting=url
-    clearTimeout(waitingTimer)
-    waitingTimer=setTimeout(discardWaiting,Math.min(600000,(link.expires || Infinity)-Date.now()))
-    $('waiting-link').hidden=$('defer-link').hidden=false
-    $('waiting-message').textContent='Lien reçu · '+({link:'lecture invitée',pair:'association',access:'activation'})[link.kind]+'. Conservation temporaire dans cette fenêtre uniquement.'
+    if(revision===waitingRevision) queueIncoming(url,link)
   }catch{if(revision===waitingRevision) error('Lien invalide ou expiré. Rouvrez le lien original.')}
 }
 $('resume-link').onclick=async()=>{
@@ -4187,19 +4217,31 @@ $('resume-link').onclick=async()=>{
       void inspectPaste()
       return
     }
-    if(!availableForLink() || [...document.querySelectorAll('#access input[type=password]')].some(field=>field.value)){
+    if(current && !$('drive').hidden && link.kind!=='link'){
+      if(renewingAccess || !canLeaveDrive() || [...accounts.values()].some(({session})=>queues.get(session)?.jobs.some(job=>job.execute))){
+        $('waiting-message').textContent='Terminez les transferts et les opérations en cours avant de changer de compte.'
+        return
+      }
+      if(!confirm('Verrouiller les comptes ouverts ('+accounts.size+') et continuer avec cette demande ?')) return
+      const ticket=await explicitLock(true,false,url)
+      if(ticket!==generation || waiting) return
+      let fresh
+      try{fresh=await inspectIncoming(url)}catch{error('Lien invalide ou expiré.');return}
+      if(ticket===generation && !waiting && availableForLink() && !hasSecretInput() && confirmIncoming(fresh)) dispatchParsed(fresh)
+      return
+    }
+    if(!availableForLink() || hasSecretInput()){
       $('waiting-message').textContent='Terminez la saisie ou l’opération en cours. Un verrouillage efface la demande. Rouvrez ensuite le lien original.'
       return
     }
     discardWaiting()
-    dispatchPageLink(link.fragment)
+    if(confirmIncoming(link)) dispatchParsed(link)
   }catch{if(revision===waitingRevision){discardWaiting();error('Lien invalide ou expiré.')}}
 }
 window.addEventListener('hashchange',()=>{
   const fragment=takeLink()
   if(!fragment) return
-  if(!availableForLink() || document.querySelector('dialog[open]') ||
-    [...document.querySelectorAll('#access input[type=password]')].some(field=>field.value)){
+  if(waiting || !availableForLink() || document.querySelector('dialog[open]') || hasSecretInput()){
     void stagePageLink(fragment)
     return
   }
