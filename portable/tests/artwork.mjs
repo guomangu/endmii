@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {artwork,forgetArtwork} from '../artwork.js'
+import {artwork,forgetArtwork,purgeArtwork} from '../artwork.js'
 import {artworkStore} from '../artwork-cache.js'
 
 const song={id:'song',name:'titre.mp3',size:2**40,parent:'album'}
@@ -67,6 +67,24 @@ test('Cache chiffré plafonné, isolé et invalidé à l’oubli, sans toucher l
   assert.equal(map.size,65)
   const other=artworkStore('b'.repeat(64),'b',key,signal)
   await other.write('track',value)
+  const session={access:'owner',artworkCache:store,signal}
+  assert.equal(purgeArtwork({...session,locked:true}),false)
+  assert.equal(purgeArtwork({...session,access:'guest'}),false)
+  const late=store.write('late',value)
+  assert.equal(purgeArtwork(session),true)
+  await late
+  assert.equal(map.size,2)
+  await store.write('track',value)
+  const slot=[...map.keys()].find(k=>k.startsWith('guuu:art:v1:'+profile))
+  map.set(slot,'9999999999999999.corrupt')
+  assert.equal(await store.read('track'),undefined)
+  await store.write('track',value)
+  assert.deepEqual(await store.read('track'),value)
+  const remove=localStorage.removeItem
+  localStorage.removeItem=()=>{throw new Error('lecture seule')}
+  assert.equal(purgeArtwork(session),false)
+  assert.equal(await store.read('track'),undefined)
+  localStorage.removeItem=remove
   forgetArtwork(profile)
   await store.write('late',value)
   assert.equal(map.size,2)

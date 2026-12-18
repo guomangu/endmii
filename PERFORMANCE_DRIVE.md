@@ -1,6 +1,14 @@
-# GUUU · Ouverture du Drive avec l’index chiffré
+# GUUU · Ouverture du Drive
 
-**17 décembre 2026** · [Guide technique](DEVELOPPEMENT.md) · [Banc de test](tests/browser/README.md)
+**18 décembre 2026** · [Guide technique](DEVELOPPEMENT.md) · [Banc de test](tests/browser/README.md)
+
+## Parcours courant
+
+Le client ouvre le journal source sans publier ni consulter d’index global. Une lecture réussie ne garantit pas des droits identiques sur les sources et les copies. Le mode indexé du banc est réservé au transport simulé à droits uniformes. Les copies historiques sur S3 doivent aussi être prises en compte lors du retrait des droits. La purge locale des pochettes vise le profil actif et sa mémoire de session. Elle laisse intacts les originaux, le journal, les transferts et les autres profils. Une écriture refusée par le navigateur peut laisser des données chiffrées sur disque.
+
+Le banc appelle `refresh()` sur un journal inchangé pour mesurer la lecture des différences. En fonctionnement normal, la synchronisation automatique vérifie aussi l’enveloppe et un événement à tour de rôle si disponible. Un refus suspend l’accès, mais une vérification par sondage ne détecte pas immédiatement tous les retraits. L’actualisation explicite relit l’enveloppe, l’inventaire et chaque événement (un GET par événement, hors reprises). Aucun de ces contrôles ne peut rappeler une copie déjà téléchargée.
+
+## Archives des mesures du 17 décembre 2026
 
 La révision applicative `762b35c` était déployée lors des mesures sur [guuu.fr](https://guuu.fr/portable/). Le compte de test a reçu un fragment et un manifeste chiffrés. Aucun événement original ni fichier n’a été supprimé ou remplacé.
 
@@ -19,17 +27,7 @@ Mesures depuis la soumission du formulaire jusqu’à l’apparition des lignes 
 
 Sur le même stockage, la lecture intégrale du moteur local a pris 44,98 s et la construction explicite 54,20 s supplémentaires, dont une relecture complète des sources. Les ouvertures suivantes ont donné une vue identique à la référence par comparaison d’empreintes en mémoire. La construction est payée une fois par génération, sans installation locale d’un cache sur les appareils suivants.
 
-## Utilisation et limites
-
-- Le propriétaire publie explicitement une copie sous **Gérer le compte → Accélérer l’ouverture du compte**. Elle ne sert qu’avec les mêmes clés S3 et le même compte. Le stockage doit autoriser LIST, GET et créations conditionnelles sur l’espace de l’index.
-- Utiliser cette copie uniquement avec droits uniformes. Les ETag et les lectures témoins ne prouvent pas les droits de chaque objet. Pour révoquer un accès, retirer également l’accès aux copies. Ne pas créer d’index pour un journal à droits variables.
-- Les ajouts non indexés sont lus directement. Après beaucoup d’ajouts, reconstruire l’index pour retrouver le bénéfice maximal. Les anciennes générations restent sur S3. Le format v1 limite les sources à 64 Mio par génération.
-- **Lecture intégrale** contourne l’index pour une connexion. Si une copie manque ou ne s’authentifie pas, le moteur relit les originaux. Une disparition connue ou un remplacement détecté pendant la réconciliation interrompt l’ouverture. Aucun nettoyage automatique.
-- Les clients historiques ignorent le nouvel espace. Les clients portables récents partagent le même moteur. L’APK et les exécutables de test Linux et Windows contiennent les mêmes fichiers applicatifs. Le démarrage de WebKitGTK est testé. Les durées sur téléphone et Windows natif restent à mesurer.
-
-## Reproduction du test de l’index
-
-Avec Chromium et Playwright installés, lancer `node tests/browser/index-https.mjs --delay=50`. Sur HTTP/1.1 simulé, l’ouverture est passée de 25,15 s à 1,53 s pour le même contenu. Construction en 29,48 s, deux PUT. Les tests de cohérence et de repli sont décrits dans le [catalogue portable](portable/tests/README.md).
+Sur cette révision historique, le scénario HTTP/1.1 simulé avec 50 ms de délai donnait 25,15 s sans index et 1,53 s avec index. La construction prenait 29,48 s et deux PUT. Les commandes de création et de contournement de cette époque ont été retirées de l’interface.
 
 ## Diagnostic de référence avant déploiement
 
@@ -96,7 +94,7 @@ Le chargement différé et gzip réduisent le coût avant la saisie et déplacen
 ## Pistes évaluées avant la publication
 
 1. **Priorité au trajet navigateur–S3.** Vérifier avec le fournisseur si une origine compatible HTTP/2 est disponible pour le même stockage, avec la bonne région de signature, TLS et CORS. Comparer à données identiques avant de changer une configuration. Le fournisseur et les données restent inchangés.
-2. **Si HTTP/1.1 reste imposé**, étudier sur un espace synthétique un index distant chiffré par lots. Un premier appareil n’en bénéficie que si un autre client a déjà publié un index valide. Avant activation, démontrer que l’index ne donne accès à aucun objet refusé, détecte remplacements et suppressions et reste compatible avec les anciens clients. Rejeter le lot au moindre doute. La version publiée depuis propose cette copie uniquement dans le modèle de droits uniformes décrit plus haut.
+2. **Si HTTP/1.1 reste imposé**, étudier sur un espace synthétique un index distant chiffré par lots. Un premier appareil n’en bénéficie que si un autre client a déjà publié un index valide. Avant activation, démontrer que l’index ne donne accès à aucun objet refusé, détecte remplacements et suppressions et reste compatible avec les anciens clients. Rejeter le lot au moindre doute. Cette piste reste limitée au banc simulé.
 3. **Pour les reconnexions**, un cache local chiffré pourrait accélérer l’aperçu sur appareil de confiance. Il ne garantit ni l’autorisation actuelle ni l’identité du contenu. Ne pas ouvrir les fichiers ou les écritures à partir de cette seule vue. Ce cache n’aide pas un navigateur vierge.
 4. **Écarter les raccourcis sans preuve.** Les URL présignées temporaires testées précédemment ont réduit les OPTIONS à quatre sans gain global démontré. Ne pas augmenter arbitrairement la concurrence, contourner les permissions, supprimer des événements ni transférer les clés au serveur GUUU.
 
