@@ -494,8 +494,8 @@ class Session {
     this.#id=id; this.label=username; this.recovery=recovery
     this.#prefix=prefix; this.#key=key; this.#store=this.#guardReads(store); this.#controller=controller
   }
-  #revoked=false
-  get revoked(){ return this.#revoked }
+  #denial
+  get revoked(){ return !!this.#denial }
   #guardReads(store){
     // A denied source read invalidates the entire local projection. Failure
     // to write or to read an optional index does not revoke a read-only user.
@@ -506,7 +506,9 @@ class Session {
         catch(error){
           if(!this.locked && (error.status===401 || error.status===403) &&
             /^(?:account\.key$|vault\.json$|journal\/|data\/|thumb\/)/.test(path)){
-            this.#revoked=true
+            // Other parallel GETs may reject first when lock aborts them.
+            // Keep only the status, never an externally supplied message.
+            this.#denial=error.status
             forgetArtwork(this.#artProfile)
             this.lock()
           }
@@ -562,7 +564,7 @@ class Session {
   }
   lock() {
     this.#cached=this.#index=this.#artCache=undefined
-    this.#controller.abort()
+    this.#witness=undefined
     this.#events.clear()
     this.#parents.clear()
     this.#visible.clear()
@@ -573,10 +575,22 @@ class Session {
     this.#config=this.#coordinates=this.#envelope=null
     this.label=''
     this.#key = this.#store = this.recovery = null
+    // Synchronous abort observers must already see an empty account.
+    this.#controller.abort()
   }
-  #active() { check(!this.locked,'Compte verrouillé.') }
+  #active() {
+    if(this.#denial) throw Object.assign(new S3Error('Accès au compte refusé.'),{status:this.#denial})
+    check(!this.locked,'Compte verrouillé.')
+  }
   #serial(task) {
-    const run = this.#queue.then(async()=>{this.#active();return task()})
+    const run = this.#queue.then(async()=>{
+      this.#active()
+      try{return await task()}
+      catch(error){
+        if(this.#denial && error?.status!==this.#denial) this.#active()
+        throw error
+      }
+    })
     this.#queue = run.catch(()=>{})
     return run
   }
@@ -616,10 +630,31 @@ class Session {
       })
     })
   }
-  refresh(progress,verifyIndexed=false) {
+  #witness
+  // Automatic refresh keeps its own immutable journal cursor. One rotating
+  // source GET catches blanket denials even when LIST still succeeds. This
+  // sample cannot certify all rights; a manual refresh checks every object.
+  pollJournal(){
     return this.#serial(async()=>{
-      if(!verifyIndexed || !this.#indexedEvents) return structuredClone(await this.#refresh(progress))
-      // A backup must still be readable from the source even with a valid index.
+      await this.#checkEnvelope()
+      if(this.#events.size){
+        let id=this.#witness?.next().value
+        if(!id){
+          this.#witness=this.#events.keys()
+          id=this.#witness.next().value
+        }
+        const bytes=await this.#store.get('journal/'+id,16384)
+        this.#active()
+        if(!bytes || await sha256(bytes)!==this.#hashes.get(id)) throw changedJournal()
+        this.#active()
+      }
+      await this.#refresh()
+    })
+  }
+  refresh(progress,verifySources=false) {
+    return this.#serial(async()=>{
+      if(!verifySources) return structuredClone(await this.#refresh(progress))
+      // Explicit refresh and backup verify all sources, including cached events.
       await this.#checkEnvelope()
       const snapshot=await this.#snapshot(true,progress)
       for(const [id,hash] of this.#hashes)
@@ -635,6 +670,7 @@ class Session {
   }
   #commit({next,clock,hashes,entries,view}) {
     this.#active()
+    if(next===this.#events && this.#index && view===this.#cached) return
     for(const [id,event] of next){
       if(!this.#events.has(id) && (event.op==='add' || event.move || event.trash)) this.#treeRevision++
     }
@@ -656,8 +692,10 @@ class Session {
   }
   async #snapshot(full=false,report=()=>{},progress,onFolder,metrics,{skipIndex=true,capture}={}) {
       const opening=!full && this.#access==='owner' && typeof progress==='function'
-      const next = full ? new Map() : new Map(this.#events)
-      const hashes = full ? new Map() : new Map(this.#hashes)
+      // Reads are serialized. Copy only on the first new verified event so
+      // an unchanged poll never duplicates two maps of the complete journal.
+      let next = full ? new Map() : this.#events
+      let hashes = full ? new Map() : this.#hashes
       let clock = this.#clock
       const start=metrics && performance.now()
       let active=0,indexed=0,indexPromise
@@ -700,6 +738,11 @@ class Session {
             check(event.target!==this.id)
             if (event.value!==null) check(await resolvedId(profile(event.value))===event.target)
           }
+          this.#active()
+          if(next===this.#events){
+            next=new Map(next)
+            hashes=new Map(hashes)
+          }
           hashes.set(id,hash)
           next.set(id,event)
           if(metrics && event.op==='add' && event.folder && !event.parent)
@@ -710,7 +753,7 @@ class Session {
       if(opening){
         // LIST does not confer GetObject. Start authenticated reads as pages arrive,
         // keeping a single pool across pages and publishing only the complete snapshot.
-        const queue=[],inventoryOrder=[]
+        const queue=[]
         let cursor=0, done=0, last=Date.now(), finished=false, failed=false
         let wake, ready=new Promise(resolve=>{wake=resolve})
         const notify=()=>{
@@ -738,14 +781,9 @@ class Session {
                   indexPromise=readIndex(this.#indexOptions()).catch(()=>null)
                 }
               }
-              for(const path of page) inventoryOrder.push(path)
-              // Root folder events usually omit both a parent ID and a file key.
-              // Size only influences scheduling. Every object is still verified.
-              if(onFolder && sizes?.length===page.length){
-                const ordered=page.map((path,i)=>({path,size:sizes[i]??Infinity}))
-                ordered.sort((a,b)=>a.size-b.size)
-                for(const item of ordered) queue.push(item.path)
-              }else for(const path of page) queue.push(path)
+              // Folders are exposed only after all tombstones are applied;
+              // sorting each page by size no longer advances first display.
+              for(const path of page) queue.push(path)
               notify()
             }
           })
@@ -755,7 +793,7 @@ class Session {
           // Stores without paginated notifications still return the complete inventory.
           if(metrics) metrics.listMs=Math.round(performance.now()-start)
           if(!queue.length) for(const path of keys) queue.push(path)
-          else check(keys.length===inventoryOrder.length && keys.every((path,i)=>path===inventoryOrder[i]))
+          else check(keys.length===queue.length && keys.every((path,i)=>path===queue[i]))
           finished=true
           update()
           notify()
@@ -820,11 +858,11 @@ class Session {
         }
       }
       this.#active()
-      check(new Set(keys).size===keys.length,'Événement en double dans le journal.')
+      const inventoryKeys=new Set(keys)
+      check(inventoryKeys.size===keys.length,'Événement en double dans le journal.')
       check(keys.length <= MAX_READ,'Limite de lecture du journal atteinte.')
       if(this.#events.size){
-        const ids = new Set(keys.map(k=>k.slice(8)))
-        for(const id of this.#events.keys()) check(ids.has(id),'Journal incomplet. La dernière vue saine reste disponible.')
+        for(const id of this.#events.keys()) check(inventoryKeys.has('journal/'+id),'Journal incomplet. La dernière vue saine reste disponible.')
       }
       const copy=indexPromise && await indexPromise
       if(copy){
@@ -867,7 +905,7 @@ class Session {
       const signal=options.signal ? AbortSignal.any([this.signal,options.signal]) : this.signal
       signal.throwIfAborted()
       await this.#checkEnvelope()
-      const source=new S3(this.#config,this.#prefix,signal)
+      const source=this.#guardReads(new S3(this.#config,this.#prefix,signal))
       const verify=async()=>{
         const snapshot=await this.#snapshot(true)
         for(const [id,hash] of this.#hashes)

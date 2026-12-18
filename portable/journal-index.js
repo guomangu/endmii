@@ -2,7 +2,8 @@
 // Only an isolated Node test double on a reserved origin can exercise the codec.
 // Browser consent, account flags, LIST/GET and ETags are never policy proofs.
 export function indexEligible(store){
-  return typeof window==='undefined' && !!globalThis.process?.versions?.node &&
+  return import.meta.url.startsWith('file:') && typeof window==='undefined' &&
+    globalThis.process?.release?.name==='node' && !!globalThis.process.versions?.node &&
     store?.syntheticUniformIndex===true && /^https:\/\/[a-z0-9.-]+\.invalid$/.test(store.origin)
 }
 // Never store a projected view, a password, or a data block in this namespace.
@@ -68,7 +69,7 @@ export function unchanged(before,after){
 
 export async function publishIndex(options,records,report,verify){
   const {store,signal}=options
-  check(indexEligible(store))
+  check(indexEligible(store) && options.config?.url===store.origin)
   check(records.size>0 && records.size<=MAX_EVENTS)
   const {root,pack}=await context(options)
   const generation=randomId(),parts=[]
@@ -82,6 +83,7 @@ export async function publishIndex(options,records,report,verify){
     check(bytes.length<=PART && total<=MAX && parts.length<128)
     const hash=await sha256(bytes)
     signal.throwIfAborted()
+    check(indexEligible(store) && options.config?.url===store.origin)
     await store.put(path,bytes)
     const saved=await store.get(path,bytes.length)
     check(saved && await sha256(saved)===hash)
@@ -89,7 +91,7 @@ export async function publishIndex(options,records,report,verify){
     rows=[];length=2
   }
   for(const [path,{bytes,tag,size}] of records){
-    check(usable(size,tag) && size===bytes.length)
+    check(/^journal\/[a-f0-9]{64}$/.test(path) && usable(size,tag) && size===bytes.length)
     const row=[path.slice(8),tag,btoa(String.fromCharCode(...bytes))]
     const n=encode(row).length+1
     if(length+n+58>PART) await flush()
@@ -103,7 +105,7 @@ export async function publishIndex(options,records,report,verify){
   // Publish only after all parts and a fresh inventory have been verified.
   await verify()
   signal.throwIfAborted()
-  check(indexEligible(store))
+  check(indexEligible(store) && options.config?.url===store.origin)
   await store.put(head,manifest)
   const saved=await store.get(head,manifest.length)
   check(saved && await sha256(saved)===await sha256(manifest))
@@ -112,7 +114,7 @@ export async function publishIndex(options,records,report,verify){
 
 export async function readIndex(options){
   const {store,signal}=options
-  check(indexEligible(store))
+  check(indexEligible(store) && options.config?.url===store.origin)
   const {root,unpack}=await context(options)
   const heads=root+'heads/'
   const names=await store.list(heads)
