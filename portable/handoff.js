@@ -170,7 +170,8 @@ export function confirmCreationOrigin(route){
 }
 export function offerAccess(id,blob,config,role){
   const {url,region,username}=normalize({...config,accessKey:'-',secretKey:'-'})
-  const kind=role==='kit'?'kit':'invitation'
+  if(role!=='kit' || id!=='kit-link') return
+  const kind='kit'
   el(id).hidden=false
   el(id).onclick=async()=>{
     const route=confirmCreationOrigin()
@@ -210,7 +211,6 @@ el('kit-manager').addEventListener('toggle',()=>{
 function reset(){
   stopHandoff()
   discardOffer('kit-link')
-  discardOffer('invitation-link')
   clearReceived('quick')
   clearReceived('join')
 }

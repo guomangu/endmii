@@ -250,7 +250,7 @@
     </div>
     <details id="join-controls" class="backup-panel">
       <summary>Ouvrir une invitation</summary>
-      <p>Vérifiez l’origine HTTPS du bucket auprès du propriétaire par un canal indépendant. N’utilisez jamais les clés du propriétaire.</p>
+      <p>Anciennes invitations .guuuinvite uniquement. La lecture peut couvrir tout le compte, y compris les ajouts futurs. Une boîte de dépôt peut aussi être lisible avec les clés dédiées. Vérifiez l’origine HTTPS du bucket auprès du propriétaire par un canal indépendant. N’utilisez jamais les clés du propriétaire.</p>
       <form id="join-form" autocomplete="off" novalidate>
         <div hidden id="join-received">
           <strong id="join-source"></strong>
@@ -358,36 +358,11 @@
     <button id="open-link-drive" type="button">Ouvrir un lien ou un fichier</button>
     <button id="manage-links" hidden>Mes liens de partage</button>
     <details id="share-controls" class="backup-panel">
-      <summary>Inviter à ce compte</summary>
-      <p>Utilisez un compte dédié. La lecture couvre tout le compte, y compris son carnet, son historique et ses ajouts futurs. Le dépôt se fait dans une boîte séparée. Son titulaire peut techniquement en relire le contenu avec ses clés. Ne la réutilisez pas comme espace privé.</p>
-      <form id="share-form" autocomplete="off" novalidate>
-        <label>Droits<select id="share-role">
-          <option value="reader">Lecture du compte</option>
-          <option value="depositor">Dépôt seul</option>
-          <option value="contributor">Lecture et dépôt</option>
-        </select></label>
-        <label>Nom réel du bucket pour la politique IAM<input id="share-bucket" required spellcheck="false" autocapitalize="off"></label>
-        <label>Mot de passe propriétaire<input id="share-password" type="password" autocomplete="off" required></label>
-        <label>Phrase dédiée à cette invitation<input id="share-phrase" type="password" autocomplete="off" minlength="12" required></label>
-        <small>Au moins 12 caractères. Communiquez cette phrase séparément de l’invitation.</small>
-        <button id="share-submit" class="primary">Créer l’invitation</button>
-      </form>
-      <div id="share-result" role="status"></div>
-      <div id="share-output" hidden>
-        <button id="share-policy">Télécharger la politique IAM</button>
-        <button id="share-invitation">Télécharger l’invitation</button>
-        <button id="invitation-link" hidden>Option avancée · Lien à usage unique via le service de partage avancé</button>
-        <div id="share-inbox-details" hidden>
-          <strong>Accès propriétaire de la boîte</strong>
-          <label>Identifiant<input readonly id="share-inbox" autocomplete="off"></label>
-          <label>Préfixe du dépôt<input readonly id="share-inbox-reference" autocomplete="off" spellcheck="false"></label>
-          <label>Mot de passe privé<input readonly type="password" id="share-inbox-password" autocomplete="off" spellcheck="false"></label>
-          <button type="button" id="show-inbox-password">Afficher le mot de passe privé</button>
-          <small>Conservez ces données séparément avant de changer de compte. Ne partagez jamais ce mot de passe. Rouvrez la boîte sur le même bucket avec vos clés propriétaire et ce mot de passe dédié.</small>
-        </div>
-      </div>
-      <p>Créez une clé dédiée chez le fournisseur et appliquez la politique IAM. Vérifiez les permissions effectives avant de transmettre la clé. Le fichier JSON seul ne limite aucun droit.</p>
-      <p>Pour retirer l’accès, désactivez la clé chez le fournisseur. Pour renouveler les clés de chiffrement, transférez les données vers une nouvelle destination. Les copies déjà obtenues restent accessibles.</p>
+      <summary>Quels droits puis-je partager ?</summary>
+      <p>Partagez une sélection en lecture seule pour une durée limitée. Le contenu reste figé. Les nouveaux fichiers du dossier restent privés.</p>
+      <button type="button" id="share-temporary">Choisir les fichiers à partager</button>
+      <p>Lecture et modification, dépôt uniquement et accès continu au compte sont indisponibles pour les nouvelles invitations. GUUU ne peut pas vérifier que votre fournisseur bloque l’accès aux autres fichiers, au journal et aux sauvegardes.</p>
+      <p>Pour retirer une ancienne invitation, désactivez la clé dédiée chez le fournisseur. Les copies déjà obtenues restent accessibles.</p>
     </details>
     <div id="approve-controls" hidden>
       <label>Destination des dépôts<select id="approve-target"></select></label>
@@ -663,7 +638,7 @@
 <dialog id="link-origin-dialog" aria-labelledby="link-origin-title">
   <h2 id="link-origin-title">Adresse publique des liens</h2>
   <form id="link-origin-form" autocomplete="off" novalidate>
-    <small>Ce réglage s’applique aux nouveaux partages, fichiers d’activation, invitations et appairages de tous vos comptes sur cet appareil. Pour les associations et partages directs, le site sert uniquement de destination du lien. L’échange passe par S3. Les liens existants conservent leur adresse.</small>
+    <small>Ce réglage s’applique aux nouveaux partages, fichiers d’activation et appairages de tous vos comptes sur cet appareil. Pour les associations et partages directs, le site sert uniquement de destination du lien. L’échange passe par S3. Les liens existants conservent leur adresse.</small>
     <strong id="link-origin-current"></strong>
     <small id="link-origin-relay" hidden></small>
     <label>Site Web de secours<input id="link-origin" type="url" required autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="link-origin-help" aria-errormessage="link-origin-status"></label>
@@ -719,13 +694,14 @@
     <small id="link-mode-help"></small>
     <label>Durée de validité<select id="link-ttl"><option value="3600">1 heure</option><option value="86400">24 heures</option><option value="604800">7 jours</option><option value="custom">Personnalisée</option><option value="permanent">Sans expiration</option></select></label>
     <label hidden>Durée en minutes, de 1 à 10 080<input id="link-custom" type="number" min="1" max="10080" step="1" value="60" required disabled></label>
-    <small>Lecture seule, sélection figée. Les ajouts futurs restent privés. Une copie téléchargée peut être conservée après révocation. Pour un dépôt, utilisez une invitation avec des droits dédiés.</small>
+    <small>Lecture seule, sélection figée. Les ajouts futurs restent privés. Une copie téléchargée peut être conservée après révocation. Modification, dépôt et synchronisation sont indisponibles. Les droits du stockage peuvent expirer avant la durée choisie.</small>
     <p id="link-permanent" hidden>Adresse valable jusqu’à révocation. Les accès S3 durent sept jours. Ouvrez régulièrement ce Drive sur cet appareil pour les renouveler. Avec une phrase ou si le contenu change, utilisez Actualiser dans Mes liens. Sans renouvellement, la lecture est suspendue.</p>
     <label>Phrase facultative<input id="link-phrase" type="password" minlength="12" maxlength="256" autocomplete="new-password" aria-describedby="link-tip"></label>
-    <small id="link-tip">Pour protéger le lien, choisissez une phrase unique de 12 à 256 caractères et transmettez-la séparément.</small>
+    <small id="link-tip">Pour un contenu privé, choisissez une phrase unique de 12 à 256 caractères et transmettez-la séparément. N’utilisez jamais votre mot de passe GUUU ni votre clé de récupération.</small>
     <div id="link-renew-options" hidden>
       <small>Un nouveau lien inclura le contenu actuel des dossiers, y compris les ajouts depuis le dernier partage. Transmettez ce nouveau lien aux destinataires.</small>
-      <label><input id="link-replace" type="checkbox">Retirer l’accès à l’ancien lien après création</label>
+      <label><input id="link-replace" type="checkbox" aria-describedby="link-replace-help">Révoquer l’ancien lien après création</label>
+      <small id="link-replace-help"></small>
     </div>
     <button class="primary" id="link-create">Créer le lien</button>
   </form>
@@ -738,7 +714,7 @@
     <canvas id="link-qr" aria-label="Code QR du lien de partage" hidden></canvas>
     <strong id="link-expiry"></strong>
     <small id="link-update-help"></small>
-    <div class="actions"><button id="link-copy" class="primary">Copier le lien</button><button id="link-file">Télécharger le fichier .guuu</button><button id="link-show-qr">Afficher le QR code</button><button id="link-update">Actualiser</button><button id="link-renew">Renouveler</button><button id="link-revoke">Retirer l’accès</button></div></div>
+    <div class="actions"><button id="link-copy" class="primary">Copier le lien</button><button id="link-file">Télécharger le fichier .guuu</button><button id="link-show-qr">Afficher le QR code</button><button id="link-update">Actualiser</button><button id="link-renew">Renouveler</button><button id="link-revoke">Révoquer le lien</button><button id="link-forget">Retirer de ma liste</button></div></div>
   </div>
   <section id="link-update-panel" hidden>
     <strong id="link-update-info"></strong>
@@ -764,7 +740,7 @@
   <small id="link-storage" role="status"></small>
   <div id="link-status" role="status"></div>
   <p>Les personnes disposant du lien et de sa phrase éventuelle peuvent lire et télécharger les fichiers, sous-dossiers inclus.</p>
-  <p>Retrouvez vos liens dans « Paramètres » sur cet appareil si le stockage local est disponible. L’historique est chiffré par compte. La révocation bloque les prochains retraits du partage. Les URL S3 déjà émises restent valides jusqu’à expiration et les copies téléchargées restent accessibles.</p>
+  <p>Retrouvez vos liens dans « Paramètres » sur cet appareil si le stockage local est disponible. L’historique est chiffré par compte. Une révocation confirmée retire le manifeste. Les transferts déjà lancés peuvent continuer et les copies obtenues restent accessibles. Retirer de ma liste efface uniquement cette entrée locale.</p>
   <button id="link-close">Fermer</button>
 </dialog>
 <dialog id="playlist-dialog" aria-labelledby="playlist-title">
