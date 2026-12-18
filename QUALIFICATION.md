@@ -75,6 +75,12 @@ Sur `1f5acea`, FFmpeg 8.1.4 et Mutagen 1.47.0 ont servi à fabriquer des extrait
 
 [Parcours Chromium](portable/tests/artwork-browser.mjs) et contrôle BrowserOS Neo en lecture normale et réduite. Sur `81a1ddf`, le test WebKitGTK sous Mutter compte 3 395 pixels blancs avec les sous-titres SRT, zéro après désactivation et retrouve la taille initiale à la sortie du plein écran. À rejouer sur les clients emballés.
 
+## Automatismes et limites
+
+Sur `eb0b2d4`, 55 tests Node et neuf parcours Chromium ont réussi. [Le test de vérification](portable/tests/automation-browser.mjs) suspend une lecture distante sur deux fichiers simulés. L’annulation et le verrouillage n’ont entraîné aucune modification ni requête supplémentaire au retour en ligne. Une requête déjà envoyée peut néanmoins se terminer.
+
+Le contrôle manuel prélève un bloc par fichier parmi les huit premiers fichiers non vides, avec un plafond de 32 Mio et 45 secondes. Il ne prouve pas l’intégrité du reste du coffre. L’analyse après import traite au plus les 32 dernières pistes en trois secondes sans lecture distante supplémentaire. Les déclencheurs et arrêts sont décrits dans le [guide du client](portable/README.md).
+
 ## Distribution candidate
 
 Sur `51c984f`, deux constructions indépendantes du ZIP Web donnent 72 ressources et le même SHA-256 `a0c2f2957b7e75480eed13810824b94b29499e2d2b1ea5e2087bc06a28d85194`. Sous Chromium et HTTPS local, à la racine, sous `/portable/` et sous `/drive_1/app-v2/`, ouvrir le ZIP extrait, créer un compte fictif, importer un WAV de 12 secondes puis réduire le lecteur pendant la lecture. Envoyer un second fichier de 4 194 371 octets vers S3 simulé en retenant le premier PUT de données. Modifier le script du worker côté serveur et demander une mise à jour. Le nouveau worker reste en attente pendant la lecture. Libérer le PUT, vérifier l’apparition du second fichier puis la fin naturelle du morceau. Dans les trois cas, le contrôleur initial reste en place, sans requête étrangère. Le test [static-pwa.mjs](portable/tests/static-pwa.mjs) couvre séparément les plages, le transfert du profil entre origines et la coexistence des workers.
@@ -115,7 +121,7 @@ Les intervalles incluent les deux bornes. « Partiel » réserve la décision de
 | DIST-01 à DIST-04 | Partiel | T19, archive et mise à jour locales, installation PWA système à exercer. |
 | DIST-05 à DIST-07 | Partiel | T19, T22, T24, vérifier paquets signés, anciennes routes et profils après mise à niveau. |
 | ART-01 à ART-08 | Partiel | T16 et six extraits, contrôler l’intégration des clients natifs et le comportement sur écran verrouillé. |
-| AUTO-01 à AUTO-06, AUTO-11 à AUTO-12 | En cours | T23, éprouver les arrêts, la priorité des lectures et les limites de coût. |
+| AUTO-01 à AUTO-06, AUTO-11 à AUTO-12 | Partiel | T23 et tests des automatismes. Vérifier la persistance des préférences et la reprise sur appareils. |
 | AUTO-07 à AUTO-10 | À instruire | Dépendances et priorité P2 dans la feuille de route. |
 | MIG-01 à MIG-04 | Partiel | T05, T12, T19–T20, T22, compléter interruption et désactivation séparée. |
 | SEC-01 à SEC-05 | Partiel | T09, T15, T18, T20 et contrôles transversaux, renouveler les audits sur le candidat final. |
