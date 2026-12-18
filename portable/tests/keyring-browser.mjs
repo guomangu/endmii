@@ -8,10 +8,11 @@ const inject=(await readFile(new URL('../../desktop/src/keyring.js',import.meta.
   .replace('__ROOT__',base).replace('__CAP__','test-capability')
 const fields={url:origin,region:'eu-west-4',username:'demo-owner',accessKey:'demo-access',
   secretKey:'demo-secret',password:'fictional-secret'}
-let profiles=[],secret,loads=0,blocked=false,denyRead=false,denyDelete=false
+let profiles=[],secret,loads=0,blocked=false,denyRead=false,denyDelete=false,available=true
 function native({cap,op,data}){
   assert.equal(cap,'test-capability')
-  if(op==='available') return true
+  if(op==='available') return available?true:null
+  if(op==='status') return available?'ready':'missing-tool'
   if(op==='readProfiles') return profiles
   if(op==='writeProfiles'){
     assert.deepEqual(data.previous,profiles)
@@ -123,12 +124,39 @@ try{
   assert.equal(secret,fields.password)
   denyDelete=false
   await page.uncheck('#auto-enabled')
-  await page.waitForSelector('#auto-setting',{state:'hidden'})
+  await page.locator('#auto-feedback').filter({hasText:'retiré'}).waitFor()
+  assert.ok(await page.isVisible('#auto-setting'))
+  assert.ok(!await page.isChecked('#auto-enabled'))
   assert.equal(secret,undefined)
   assert.equal(profiles[0].auto,false)
+  available=false
   await start()
-  await page.waitForSelector('#local-login')
+  await page.locator('#auto-local-help').filter({hasText:'secret-tool'}).waitFor()
+  assert.ok(await page.isDisabled('#auto-local'))
   assert.equal(loads,2)
+  available=true
+  await page.click('#local-login .keyring-retry')
+  await page.check('#auto-local')
+  await page.fill('#local-password',fields.password)
+  await page.click('#unlock')
+  await page.waitForSelector('#drive')
+  assert.equal(secret,fields.password)
+  assert.ok(profiles[0].auto && !profiles[0].suspended)
+  await page.click('#account-tools > summary')
+  await page.uncheck('#auto-enabled')
+  await page.locator('#auto-feedback').filter({hasText:'retiré'}).waitFor()
+  await page.check('#auto-enabled')
+  await page.fill('#auto-password','invalid-password')
+  await page.click('#auto-save')
+  await page.locator('#auto-feedback').filter({hasText:'non confirmé'}).waitFor()
+  assert.equal(secret,undefined)
+  await page.check('#auto-enabled')
+  await page.fill('#auto-password',fields.password)
+  await page.click('#auto-save')
+  await page.locator('#auto-feedback').filter({hasText:'sauvegardé'}).waitFor()
+  assert.equal(secret,fields.password)
+  await page.click('#lock')
+  await page.waitForSelector('#local-login')
   page.once('dialog',dialog=>dialog.accept())
   await page.click('#forget-local')
   await page.waitForSelector('#url')
