@@ -214,3 +214,5 @@ Pour les mesures hors CI, remplacer `short` par un seul des arguments suivants p
 Les essais autorisent la lecture automatique et bloquent les service workers. Les deux contextes du premier scénario sont indépendants. Leur lecture simultanée est volontaire. Le contrôle des chevauchements concerne la file unique du scénario playlist. Ces bancs ne qualifient ni la lecture par plages sur un réseau réel, ni une fenêtre détachée, ni la suspension système ou un écran verrouillé.
 
 Lancer `node portable/tests/playback-log.mjs` pour contrôler les étapes média, les états numériques et le filtrage des exceptions du journal local.
+
+Le [modèle expérimental de pages](../../DECISION.md#pages-de-partage-expérimentales) s’exécute avec `node --test portable/tests/share-pages.mjs`. Il contrôle trois plages témoins du cinquième fichier, l’expiration en cours de lecture, les contextes incompatibles, les pages manquantes, déplacées ou altérées. Le banc ne publie pas de manifeste et n’appelle aucun fournisseur.

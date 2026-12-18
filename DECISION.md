@@ -150,3 +150,21 @@ Test avec deux vidéos de 30 secondes, deux fréquences 440 et 880 Hz, sous-titr
 ## Web complet du 16 décembre 2026
 
 Chromium a créé un dossier et connecté le profil IDrive via le sélecteur GTK. Quatre imports ont produit quatre chiffrés identiques aux copies locales. Le dialogue de métadonnées et le lecteur multilingue ont été ouverts. Les deux sous-titres internes, la mesure de 880 Hz et le SRT ont été vérifiés. Origine et jeton incorrects, déverrouillage et création de session par le web ont été refusés. Révocation et nettoyage vérifiés. En réseau isolé, le navigateur pilote Rygel sur MP4 avec lecture, pause, reprise, volume à 30 %, saut à 20 s et arrêt confirmés par le récepteur.
+
+## Compatibilité des extensions du diagnostic RC18
+
+L’interface publie les instantanés compatibles déjà pris en charge. La version d’un coffre, celle d’une route liée au relais, celle du registre local des envois et celle d’un manifeste partagé sont indépendantes.
+
+### Pages de partage expérimentales
+
+Le domaine de test `GUUU-share-pages-lab-1` est réservé au [banc sans réseau](portable/tests/share-pages.mjs). Aucun client ne doit produire d’adresse publique pour ce format. Les données témoins utilisent les primitives du projet. Les identifiants sont opaques. La racine supposée authentifiée fixe partage, génération, échéance et portée. Pour chaque fichier, le lecteur dispose de sa taille et de références de groupes authentifiées. Un groupe couvre au plus 64 pages de 256 autorisations de blocs de 4 Mio. Position et génération font partie des données associées du chiffrement. Chaque référence comprend l’empreinte SHA-256 du chiffré attendu. Les signatures du banc sont des valeurs fictives.
+
+Pour le bloc b, chercher la page p = floor(b/256), le groupe floor(p/64), puis les positions p modulo 64 et b modulo 256. Refuser avant lecture les bornes incorrectes. Revérifier la validité après chaque attente. Un saut au dernier bloc lit deux objets dans ce modèle, une fois la fiche obtenue. Aucune preuve de téléchargement réel de 5 To n’en découle.
+
+Avant toute émission, définir et faire relire la racine, la pagination des dossiers, les droits de lecture par objet et les politiques de retrait. Les liens ne doivent jamais conférer LIST. Chaque page reste immuable. Publier la racine en dernier sous condition de version et après vérification de toutes les pages. Ne reprendre un envoi interrompu qu’avec journal local chiffré, même sélection et durée restante suffisante. Nettoyer uniquement les objets prouvés orphelins. Un relais sans contrat de lecture, modification conditionnelle et révocation ne reçoit que les formats historiques. L’écriture reste désactivée par absence de route de production.
+
+### Journal et modifications futures
+
+Le repère local ne prouve aucun droit. Le contrat d’un segment devrait lier coffre, génération, périmètre d’autorisation, borne et identifiants des événements couverts. Il faudrait une preuve actuelle de droits uniformes sur chaque unité faisant autorité et une vérification des événements hors segments, y compris les ajouts des anciens clients. Sans cette preuve, relire les objets. Les tests de `journal-index.js` restent limités au double Node en .invalid.
+
+Le renouvellement automatique exige le même contenu et une version distante correspondante. Un dossier vivant ou un historique synchronisé entre propriétaires exige un état de révocation partagé et un contrôle de concurrence. Ils restent désactivés. Ne pas déduire une autorisation future d’une sélection ponctuelle.
