@@ -128,6 +128,10 @@ Les fiches externes distinctes sont numérotées par source. Un résultat identi
 
 ## Pistes du lecteur
 
+Sur Linux, utiliser le bouton de plein écran du lecteur GUUU puis **Échap** pour revenir. Dans le Drive privé et le lecteur du bureau complet, le changement de taille concerne la fenêtre native. La vidéo et ses sous-titres restent dans la même page WebKitGTK. Aucun changement de pilote ou de réglage global d’accélération n’est nécessaire. Dans un navigateur externe, le lecteur utilise les fonctions de plein écran du navigateur.
+
+Pour qualifier un paquet, lire un extrait avec une piste de sous-titres active et utiliser l’icône dans l’image. Vérifier la progression, les couleurs de la vidéo, la disparition des sous-titres quand on les désactive et le retour à la taille initiale. Compléter les [tests natifs isolés](../tests/native/README.md) par un essai du paquet sur la session graphique cible.
+
 Installer FFmpeg et FFprobe avec le protocole `fd` et les encodeurs AAC, Opus et WebVTT. Les deux programmes doivent être dans `/usr/bin`. Les sélecteurs utilisent les indices globaux, les langues et les titres de FFprobe. Les pistes audio proviennent du fichier. Les sous-titres peuvent être intégrés au média ou provenir d’un fichier SRT ou WebVTT UTF-8 du coffre de 2 Mio au maximum. Les sous-titres image et le style avancé ne sont pas pris en charge.
 
 Jusqu’à 256 Mio, chaque changement audio prépare en mémoire un flux contenant la vidéo copiée et la seule piste audio choisie. Un MKV H.264 peut ainsi être ouvert en MP4, un MKV VP8 ou VP9 en WebM. Revenir à **Source originale** rend la main au lecteur natif. La lecture effective dépend de la prise en charge du codec par WebKitGTK ou le navigateur.
