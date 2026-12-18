@@ -1205,7 +1205,12 @@ window.addEventListener('pageshow',event=>{
   }
 })
 async function explicitLock(all,disconnect=false){
-  if(!current || $('drive').hidden) return
+  // A standalone guest or detached player can outlive the Drive panel.
+  if(!current){
+    if(all) lock(true)
+    return
+  }
+  if(!all && $('drive').hidden) return
   const ticket=generation, closing=current
   const profile=localSessions.get(current)
   let failed=false, stale=false
@@ -1273,13 +1278,15 @@ $('add').onclick=()=>{
   showLogin()
 }
 $('account').onchange=()=>{
-  if(busy || !canLeaveDrive()){
+  const target=accounts.get($('account').value)?.session
+  if(!current) return
+  if(!target || target.locked || busy || !canLeaveDrive()){
     $('account').value=current.connectionId
     return
   }
   error()
   progress()
-  activate(accounts.get($('account').value).session)
+  activate(target)
 }
 
 async function run(action,success='',backupMode=''){
@@ -1324,7 +1331,27 @@ async function run(action,success='',backupMode=''){
 const views=new Map(), backStack=[]
 const destination=()=>$('drive').dataset.destination
 const toolsView=name=>name==='settings' || name==='shares'
+function sectionDestination(label){
+  if(['Favoris','Récents','Reprendre','Historique'].includes(label)) return 'home'
+  if(['Médias','Images','Musique','Vidéos','Liste'].includes(label)) return 'media'
+  return 'files'
+}
+function contextualControls(name){
+  const owner=current?.access==='owner'
+  $('sections').hidden=toolsView(name)
+  for(const node of $('sections').children){
+    node.hidden=sectionDestination(node.textContent)!==name || (node.id==='trash-section' && !owner)
+  }
+  $('playlists').closest('.lists').hidden=name!=='media'
+  $('account-tools').hidden=!toolsView(name)
+  for(const panel of $('account-tools').querySelectorAll('.account-category')){
+    const restricted=['category-media','category-appearance','category-backup','category-storage','category-advanced'].includes(panel.id)
+    panel.hidden=(name==='shares' && panel.id!=='category-shares') || (restricted && !owner)
+  }
+  $('preferences').hidden=!owner || name==='shares'
+}
 function markDestination(name){
+  contextualControls(name)
   $('drive').dataset.destination=name
   for(const node of $('destinations').querySelectorAll('[data-destination]')){
     if(node.dataset.destination===name) node.setAttribute('aria-current','page')
@@ -1344,6 +1371,11 @@ function visitDestination(name,back=false){
   if(!available() || migrationActive()) return
   const previous=destination()
   if(previous==='shares' && name==='settings') $('category-shares').open=false
+  if(previous===name && name==='media'){
+    navigate('Médias')
+    $('heading').focus()
+    return
+  }
   if(previous!==name){
     rememberView()
     if(!back){
@@ -1411,8 +1443,7 @@ document.addEventListener('keydown',event=>{
 })
 function navigate(next=sections[0],id='',list=''){
   if(next===trashSection && current.access!=='owner') return
-  const name=['Favoris','Récents','Reprendre','Historique'].includes(next)?'home':
-    ['Médias','Images','Musique','Vidéos','Liste'].includes(next)?'media':'files'
+  const name=sectionDestination(next)
   if(destination()!==name){
     if(toolsView(destination())) $('account-tools').open=false
     rememberView()
@@ -1503,7 +1534,7 @@ function render(){
   const data=folderView || results || current.view()
   const {playlists:lists,history:played}=data
   const entries=trash?current.trash:data.entries
-  if(playlist && !lists.some(item=>item.name===playlist)){ playlist=''; section=sections[0] }
+  if(playlist && !lists.some(item=>item.name===playlist)){ playlist=''; section='Médias' }
   const activeList=lists.find(item=>item.name===playlist)
   const order=new Map((activeList?.ids || []).map((id,i)=>[id,i]))
   const history=new Map()
@@ -2170,13 +2201,13 @@ function isOwnerInbox(){
 }
 function configureAccess(){
   const owner=current.access==='owner'
-  $('trash-section').hidden=!owner
+  contextualControls(destination())
   $('owner-tools').hidden=!owner || isOwnerInbox()
   $('owner-reference').value=owner?current.reference:''
   $('migration-controls').hidden=!owner || isOwnerInbox() || !migrationEnabled()
   $('migration-source').textContent=owner && current.coordinates?'Source · '+current.coordinates.url+' · '+current.reference:''
   $('access-role').textContent=accessLabels[current.access]
-  for(const id of ['share-controls','settings','preferences','category-media','category-appearance','category-backup','category-storage','category-advanced','account-profiles','vault-controls','backup-controls','audit-controls']) $(id).hidden=!owner
+  for(const id of ['share-controls','settings','account-profiles','vault-controls','backup-controls','audit-controls']) $(id).hidden=!owner
   if(isOwnerInbox()) $('share-controls').hidden=true
   $('approve-controls').hidden=!isOwnerInbox()
   if(isOwnerInbox()){
