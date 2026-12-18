@@ -37,7 +37,9 @@ const server=createServer({key:pem,cert:pem},async(req,res)=>{
     const content=name==='other.js'?'self.addEventListener("activate",e=>e.waitUntil(clients.claim()))':
       name==='other.html'?'<title>Other</title>':await readFile(join(root,name))
     res.writeHead(200,{'Content-Type':types[name.split('.').pop()],'Cache-Control':'no-store'})
-    res.end(name==='media-sw.js'?content+'\n// revision '+revision:content)
+    res.end(name==='media-sw.js'?content+`\nself.addEventListener('message',e=>{
+      if(e.data==='test-revision') e.ports[0]?.postMessage(${revision})
+    })`:content)
   }catch{res.writeHead(404);res.end()}
 })
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
@@ -214,12 +216,13 @@ function tone(){
 
 async function busy(browser,base){
   objects.clear()
-  const page=await browser.newPage()
-  page.setDefaultTimeout(20000)
+  const context=await browser.newContext()
+  context.setDefaultTimeout(20000)
+  const page=await context.newPage()
   page.on('pageerror',err=>unexpected.push(err.name))
   const gate=Promise.withResolvers(),pending=Promise.withResolvers()
   let sending=false,blocks=0,timer
-  await page.route(origin+'/**',async route=>{
+  await context.route(origin+'/**',async route=>{
     const req=route.request()
     if(sending && req.method()==='PUT' && req.url().includes('/data/')){
       blocks++
@@ -271,16 +274,54 @@ async function busy(browser,base){
       !!(await navigator.serviceWorker.ready).waiting && !(await caches.keys()).length))
     assert.equal(blocks,2)
     assert.ok([...objects.values()].every(value=>!Buffer.from(value).includes(marker)))
-    const button=row.getByRole('button',{name:'Télécharger'})
-    if(!await button.isVisible()) await row.getByRole('button',{name:'Actions · '+name}).click()
-    const download=page.waitForEvent('download')
-    await button.click()
-    assert.ok((await readFile(await (await download).path())).equals(payload))
+    async function verifyDownload(tab){
+      const entry=tab.locator('.entry').filter({hasText:name})
+      await entry.waitFor()
+      const button=entry.getByRole('button',{name:'Télécharger'})
+      if(!await button.isVisible()) await entry.getByRole('button',{name:'Actions · '+name}).click()
+      const download=tab.waitForEvent('download')
+      await button.click()
+      assert.ok((await readFile(await (await download).path())).equals(payload))
+    }
+    await verifyDownload(page)
+    await verifyRevision(page,revision-1,true)
+    await page.close()
+    assert.equal(context.pages().length,0)
+    const reopened=await context.newPage()
+    reopened.on('pageerror',err=>unexpected.push(err.name))
+    await reopened.goto(base)
+    await verifyRevision(reopened,revision,false)
+    await reopened.waitForSelector('#local-login')
+    assert.equal(await reopened.inputValue('#local-password'),'')
+    await reopened.fill('#local-password',fields.password)
+    await reopened.click('#unlock')
+    await reopened.waitForSelector('#drive')
+    await verifyDownload(reopened)
+    assert.equal(blocks,2)
+    assert.deepEqual(await reopened.evaluate(()=>caches.keys()),[])
+    assert.ok([...objects.values()].every(value=>!Buffer.from(value).includes(marker)))
+    assert.deepEqual(leaked,[])
     assert.deepEqual(unexpected,[])
-    console.log(new URL(base).pathname,'lecture et envoi pendant la mise à jour OK')
+    console.log(new URL(base).pathname,'lecture, transfert, activation et réouverture du profil OK')
   }finally{
     clearTimeout(timer)
     gate.resolve()
-    await page.context().close()
+    await context.close()
   }
+}
+
+async function verifyRevision(page,expected,waiting){
+  await page.waitForFunction(async ({expected,waiting})=>{
+    const worker=navigator.serviceWorker.controller
+    const registration=await navigator.serviceWorker.getRegistration()
+    if(!worker || worker.state!=='activated' || worker!==registration?.active ||
+      registration.scope!==new URL('./',location.href).href || !!registration.waiting!==waiting) return false
+    return new Promise(resolve=>{
+      const {port1,port2}=new MessageChannel()
+      const finish=ok=>{clearTimeout(timer);port1.close();resolve(ok)}
+      const timer=setTimeout(()=>finish(false),1000)
+      port1.onmessage=e=>finish(e.data===expected)
+      worker.postMessage('test-revision',[port2])
+    })
+  },{expected,waiting},{timeout:10000,polling:150})
 }
