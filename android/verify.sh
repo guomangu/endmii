@@ -28,12 +28,14 @@ if [[ ${GUUU_ISOLATED_TEST:-0} == 1 ]]; then
     if grep -Eq 'E: data |android.intent.action.VIEW|android:autoVerify' <<<"$manifest"; then fail 'association externe du test'; fi
 else
     grep -Eq "^package: name='app[.]guuu[.]android'( |$)" <<<"$badging" || fail 'identifiant inattendu'
-    [[ $(grep -Ec 'E: data ' <<<"$manifest") == 1 ]] || fail 'association ambiguë'
+    [[ $(grep -Ec 'E: data ' <<<"$manifest") == 2 ]] || fail 'association ambiguë'
+    [[ $(grep -Ec 'android:autoVerify[(]' <<<"$manifest") == 2 ]] || fail 'filtres non séparés'
+    grep -Eq 'android:autoVerify[(][^)]*[)]=[(]type 0x12[)]0x0$' <<<"$manifest" || fail 'lancement vide absent'
     grep -Eq 'android:autoVerify[(][^)]*[)]=[(]type 0x12[)]0xffffffff' <<<"$manifest" || fail 'autoVerify absent'
     for name in android.intent.action.VIEW android.intent.category.DEFAULT android.intent.category.BROWSABLE; do
         grep -Fq "=\"$name\"" <<<"$manifest" || fail "intention absente : $name"
     done
-    for pair in scheme=https host=guuu.fr path=/s/; do
+    for pair in scheme=https host=guuu.fr path=/s/ scheme=guuu host=open; do
         grep -E "android:${pair%%=*}[(]" <<<"$manifest" | grep -Fq "=\"${pair#*=}\"" || fail "association invalide : $pair"
     done
 fi

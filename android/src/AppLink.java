@@ -74,6 +74,11 @@ final class AppLink {
         }
     }
 
+    // The custom scheme is unverified. It can only bring the app forward.
+    static boolean launchOnly(String url) {
+        return "guuu://open".equals(url);
+    }
+
     static boolean accepts(String url) {
         if (url == null || url.length() > 1800) return false;
         if (url.startsWith("https://guuu.fr/s/#pair=s3.")) return direct(DIRECT.matcher(url), false);

@@ -187,9 +187,15 @@ public final class MainActivity extends Activity {
 
     private void receive(android.content.Intent intent) {
         setIntent(new android.content.Intent(android.content.Intent.ACTION_MAIN));
-        if (intent == null || !android.content.Intent.ACTION_VIEW.equals(intent.getAction())) return;
-        String link = intent.getDataString();
+        if (intent == null) return;
+        // Never consult extras, ClipData, selector URLs or browser referrers.
+        // An external launcher may put private or untrusted values there.
+        String link = android.content.Intent.ACTION_VIEW.equals(intent.getAction())
+            ? intent.getDataString() : null;
         intent.setData(null);
+        intent.setClipData(null);
+        intent.replaceExtras((Bundle)null);
+        if (link == null || AppLink.launchOnly(link)) return;
         if (portable != null && !isFinishing()) portable.receive(link);
     }
 
