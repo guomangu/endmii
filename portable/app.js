@@ -254,6 +254,39 @@ export function setLoginHook(fn) { hook = fn }
 export async function login(config,password,options={}) {
   return signIn(config,password,options,false)
 }
+// This decision belongs to one authenticated opening, never to the next form.
+function validatedConsent(session,remember,signal){
+  const dialog=$('validated-consent'), choice=$('validated-password')
+  const accept=$('validated-continue'), skip=$('validated-skip')
+  const web=browserEnabled()
+  if(dialog.open || !remember.checked || autoReason() || session.signal.aborted || signal?.aborted) return false
+  $('validated-account').textContent=[session.label, new URL(session.coordinates.url).hostname,session.id.slice(0,8)].join(' · ')
+  $('validated-warning').textContent=web?browserWarning:autoWarning
+  choice.checked=false
+  choice.disabled=false
+  accept.disabled=true
+  return new Promise(resolve=>{
+    const listeners=new AbortController()
+    const on=(target,name,fn)=>target?.addEventListener(name,fn,{signal:listeners.signal})
+    function finish(approved=false){
+      const agreed=approved && choice.checked && remember.checked && !autoReason() && web===browserEnabled()
+      listeners.abort()
+      choice.checked=false
+      choice.disabled=accept.disabled=true
+      $('validated-account').textContent=$('validated-warning').textContent=''
+      dialog.close()
+      resolve(agreed)
+    }
+    on(choice,'change',()=>{accept.disabled=!choice.checked})
+    on(accept,'click',()=>finish(true))
+    on(skip,'click',()=>finish())
+    on(dialog,'cancel',event=>{event.preventDefault();finish()})
+    on(dialog,'close',()=>{if(!dialog.open) finish()})
+    on(session.signal,'abort',()=>finish())
+    on(signal,'abort',()=>finish())
+    try{dialog.showModal()}catch{finish()}
+  })
+}
 async function signIn(config,password,options,interactive) {
   if(busy) throw new Error('Une opération est déjà en cours.')
   const ticket = ++generation
@@ -264,8 +297,6 @@ async function signIn(config,password,options,interactive) {
   const edit=interactive && !options.local && !options.create && !options.recover && changing
   const save=rememberEnabled() && (interactive || options.kit || pairing) && !options.local && !options.recover &&
     $('remember-'+kind).checked && !/^inbox-[a-f0-9]{64}$/.test(config.username.trim())
-  const browserConsent=save && browserEnabled() && $('auto-'+kind).checked
-  const auto=!!(save && autoEnabled() && keyring && automaticAvailable && $('auto-'+kind).checked)
   const convert=save && interactive && legacy && Object.keys(legacy).every(k=>legacy[k]===config[k])
   working(true)
   error()
@@ -317,8 +348,15 @@ async function signIn(config,password,options,interactive) {
     if(options.create && options.version!==2) { await acknowledge(session.recovery,session.reference); session.recovery=null }
     if(ticket!==generation) throw new Error()
     progress()
+    const remember=$('remember-'+kind)
+    const consent=save && rememberEnabled() && session.access==='owner' &&
+      await validatedConsent(session,remember,options.signal)
+    if(ticket!==generation || pending!==session || session.locked) throw new Error()
+    options.signal?.throwIfAborted()
+    session.signal.throwIfAborted()
     if(interactive && !options.local && hook && !options.recover) {
-      try { await hook(session.coordinates) }
+      const {url,region,username}=session.coordinates
+      try { await hook({url,region,username}) }
       catch { error('Compte ouvert. Mémorisation indisponible sur cet appareil.') }
     }
     if(ticket!==generation) throw new Error()
@@ -326,7 +364,9 @@ async function signIn(config,password,options,interactive) {
     if(keyring && recovering?.auto && session.access==='owner'){
       notice=await invalidateRecovered(recovering,session)
     }
-    if(save && rememberEnabled() && session.access==='owner'){
+    const browserConsent=consent && browserEnabled()
+    if(save && remember.checked && rememberEnabled() && session.access==='owner'){
+      const auto=!!(consent && autoEnabled() && keyring && automaticAvailable)
       progress('Protection du profil local…')
       try{
         const prepared=await prepareProfile(config,password,{auto,move:!!edit?.move,reference:session.reference,id:edit?.id,generation:edit?.generation,journalAnchor:await session.journalAnchor(),fingerprint:await session.localFingerprint(),signal:pairSignal??session.signal})
@@ -622,14 +662,13 @@ for(const kind of controls){
   function sync(){
     remember.disabled=!rememberEnabled()
     if(remember.disabled) remember.checked=false
-    auto.parentElement.hidden=!keyring && !browserEnabled()
-    auto.disabled=!remember.checked || !!autoReason()
-    if(auto.disabled) auto.checked=false
+    auto.parentElement.hidden=auto.disabled=true
+    auto.checked=false
     if(temporaryWindows) remember.parentElement.lastChild.textContent='Préparer un profil chiffré à télécharger'
-    $('auto-'+kind+'-help').textContent=remember.disabled?'':windowsLauncher?windowsNotice:auto.checked?
-      (browserEnabled()?browserWarning:autoWarning):'Seul votre mot de passe sera demandé à la prochaine ouverture. À utiliser sur un appareil personnel.'
+    $('auto-'+kind+'-help').textContent=remember.disabled?'':windowsLauncher?windowsNotice:remember.checked && !autoReason()?
+      'Après vérification du coffre, vous pourrez choisir de sauvegarder aussi le mot de passe.':'À utiliser sur un appareil personnel.'
     $('reason-'+kind).textContent=remember.disabled?'Enregistrement de nouveaux identifiants désactivé.':
-      autoReason() || (!remember.checked?'Cochez d’abord la sauvegarde des identifiants.':browserEnabled() && !auto.checked?'Le gestionnaire du navigateur décide de l’enregistrement et peut synchroniser le mot de passe.':'')
+      autoReason() || ''
   }
   remember.onchange=auto.onchange=sync
   remember.form.addEventListener('reset',()=>queueMicrotask(sync))

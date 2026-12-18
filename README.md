@@ -89,9 +89,10 @@ sudo apt install ./guuu_0.1.0-12_amd64.deb
 
 **Version en développement · appareil personnel uniquement**
 
-- Pour une connexion ponctuelle, laissez les deux cases décochées.
+- Pour une connexion ponctuelle, laissez **Sauvegarder les identifiants sur cet appareil** décoché.
 - Avec **Sauvegarder les identifiants sur cet appareil**, GUUU protège les paramètres S3 avec votre mot de passe. À la prochaine ouverture, sélectionnez le coffre si nécessaire, saisissez son mot de passe puis choisissez **Se connecter**. Le stockage doit rester accessible.
-- Sur le Web et en PWA HTTPS, cochez ensuite **Sauvegarder le mot de passe**. Après validation du coffre, confirmez la demande dans le gestionnaire du navigateur. Sur un profil déjà enregistré, cette option se trouve aussi sur l’écran de déverrouillage et dans **Paramètres → Sécurité**.
+- Après vérification du coffre, sur un appareil compatible, vérifiez le compte et le serveur affichés. Choisissez **Garder la saisie manuelle** pour conserver uniquement le profil chiffré, ou cochez **Sauvegarder le mot de passe** puis confirmez. Ce choix concerne ce compte sur cet appareil et ne figure pas dans le profil exporté.
+- Sur le Web et en PWA HTTPS, confirmez également la demande dans le gestionnaire du navigateur. Sur un profil déjà enregistré, cette option se trouve aussi sur l’écran de déverrouillage et dans **Paramètres → Sécurité**.
 - Au retour, cliquez sur **Remplir avec le gestionnaire**, sélectionnez le profil correspondant, répondez aux éventuelles confirmations du navigateur, puis choisissez **Se connecter**. Le navigateur décide de la conservation et peut synchroniser le mot de passe. Si la fonction est absente ou refusée, utilisez le remplissage habituel ou la saisie manuelle. Pour retirer la copie du gestionnaire, supprimez aussi son entrée dans les paramètres du navigateur.
 - Dans l’APK Android, la sauvegarde des accès S3 laisse le mot de passe à saisir. Pour utiliser le gestionnaire Web sur Android, ouvrez le site HTTPS dans un navigateur compatible.
 - Sur le bureau Linux avec un [trousseau disponible](desktop/README.md), **Sauvegarder le mot de passe** autorise aussi l’ouverture automatique. Toute personne ayant accès à votre session déverrouillée peut alors lire vos fichiers. Fermer la fenêtre conserve ce choix. Utilisez **Verrouiller** pour imposer une saisie manuelle avant une nouvelle reprise.
