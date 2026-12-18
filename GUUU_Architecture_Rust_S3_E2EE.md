@@ -10,6 +10,10 @@ La priorité est la réouverture propriétaire des coffres existants après arr�
 
 Une copie v1 doit rester lisible sous son préfixe exact sans connaître l’ancien hébergeur. Pour v2, utiliser une identité aléatoire permanente indépendante du transport. Séparer les copies, les droits et les reprises. Vérifier la copie intégralement avant tout changement de destination, préserver la source et séparer le kit propriétaire des secrets. Tester les échecs et le retour arrière sur données synthétiques avant toute diffusion.
 
+## Lecture et sélection multiple
+
+Sous Fedora, garantir que la vidéo et les sous-titres restent visibles en passant en plein écran depuis le lecteur, puis en revenant en fenêtre. Proposer la suppression groupée des fichiers et dossiers sélectionnés au propriétaire du Drive, avec confirmation, décompte sans doublons et restauration. Conserver les droits de lecture seule.
+
 ## Navigation invitée par lien · 18 décembre 2026
 
 À l’ouverture d’un lien, présenter les dossiers partagés par défaut et permettre de parcourir leurs niveaux. Proposer les vues Musique, Vidéos, Images et Documents, le tri, la recherche, les filtres et la sélection multiple sur les clients compatibles. Conserver les anciens liens en exploitant leurs chemins, sans exposer de dossiers parents ni d’éléments hors sélection. Un lien de lecture ne donne aucun droit d’écriture.

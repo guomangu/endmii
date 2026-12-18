@@ -4,9 +4,9 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 **Une application GUUU et un stockage S3 suffisent.** Le site Web permet aux personnes sans application d’ouvrir les liens dans leur navigateur. Vous pouvez héberger vous-même cette interface statique.
 
-[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC16](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc16) · [Fichiers sur main](releases/v0.1.0-rc16/) · [Guide technique](DEVELOPPEMENT.md)
+[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC17](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc17) · [Fichiers sur main](releases/v0.1.0-rc17/) · [Guide technique](DEVELOPPEMENT.md)
 
-> **La RC16 est une préversion.** Le site public peut servir une version antérieure. Pour tester la RC16, utilisez les fichiers de cette publication. Commencez avec des fichiers sans importance et gardez une copie indépendante. Les droits par espace n’ont pas été validés sur le fournisseur testé. **Ne donnez jamais à un ami une clé couvrant tout le bucket.**
+> **La RC17 est une préversion.** Le site public peut servir une version antérieure. Pour tester la RC17, utilisez les fichiers de cette publication. Commencez avec des fichiers sans importance et gardez une copie indépendante. Les droits par espace n’ont pas été validés sur le fournisseur testé. **Ne donnez jamais à un ami une clé couvrant tout le bucket.**
 
 ## Installer GUUU comme application Web
 
@@ -32,35 +32,35 @@ L’application Web nécessite une connexion pour accéder à S3. En cas de coup
 
 ## Accélérer les prochaines ouvertures du Drive
 
-Sur [guuu.fr](https://guuu.fr/portable/) ou dans la RC16, ouvrez **Gérer le compte → Accélérer l’ouverture du compte**. Si les mêmes droits s’appliquent à tout le journal et à sa copie, confirmez et cliquez sur **Créer ou reconstruire l’index**. GUUU vérifie le journal puis dépose une copie chiffrée sur S3. Elle sera utilisable sur un nouvel appareil avec les mêmes identifiants. Les ajouts ultérieurs restent visibles. Après un gros import, reconstruisez l’index pour accélérer aussi ces ajouts.
+Sur [guuu.fr](https://guuu.fr/portable/) ou dans la RC17, ouvrez **Gérer le compte → Accélérer l’ouverture du compte**. Si les mêmes droits s’appliquent à tout le journal et à sa copie, confirmez et cliquez sur **Créer ou reconstruire l’index**. GUUU vérifie le journal puis dépose une copie chiffrée sur S3. Elle sera utilisable sur un nouvel appareil avec les mêmes identifiants. Les ajouts ultérieurs restent visibles. Après un gros import, reconstruisez l’index pour accélérer aussi ces ajouts.
 
-Une révocation par fichier ne retire pas les événements déjà copiés. Si vos droits varient selon les événements, conservez la lecture directe. La case **Lecture intégrale du journal sans index** contourne l’index pour une connexion. L’index est disponible dans les applications à partir de la RC16. [Mesures et limites](PERFORMANCE_DRIVE.md).
+Une révocation par fichier ne retire pas les événements déjà copiés. Si vos droits varient selon les événements, conservez la lecture directe. La case **Lecture intégrale du journal sans index** contourne l’index pour une connexion. L’index est disponible dans les applications à partir de la RC17. [Mesures et limites](PERFORMANCE_DRIVE.md).
 
 <a id="installation"></a>
 ## Télécharger et installer
 
-Les liens de ce tableau pointent vers les fichiers de la RC16. Vous pouvez aussi télécharger chaque fichier depuis le [dossier de distribution](releases/v0.1.0-rc16/). Il suffit de choisir le paquet adapté à votre appareil.
+Les liens de ce tableau pointent vers les fichiers de la RC17. Vous pouvez aussi télécharger chaque fichier depuis le [dossier de distribution](releases/v0.1.0-rc17/). Il suffit de choisir le paquet adapté à votre appareil.
 
 | Plateforme | Fichier ou accès | Installation |
 |---|---|---|
-| Android 9 et plus | [APK de test](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc16/guuu-android.apk) | Transférez le fichier sur le téléphone. Ouvrez-le depuis Fichiers. Autorisez ponctuellement cette source si nécessaire, installez puis retirez cette autorisation. Gardez Android System WebView à jour. |
-| Windows x64 | [Archive ZIP](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc16/guuu-windows-x86_64.zip) | Extrayez tout le ZIP. Lancez **guuu-windows.exe**. Le navigateur ouvre une adresse locale. **guuu.exe** est l’outil en ligne de commande. |
-| Fedora 44 x86-64 | [RPM](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc16.1/guuu-0.1.0-12.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
-| Debian 13 amd64 | [DEB](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc16.1/guuu_0.1.0-12_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
-| Linux x86-64 | [Archive Linux](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc16.1/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
-| Navigateur | [Accès immédiat](https://guuu.fr/portable/) · [Archive Web](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc16/guuu-web-0.1.0.tar.gz) | Utilisez l’accès immédiat ou servez le dossier portable/ de l’archive sous HTTPS. Évitez l’ouverture directe en file://. |
-| Site statique à la racine HTTPS | [ZIP prêt à extraire](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc16/guuu-static.zip) | Servez le contenu du ZIP directement à la racine. [Procédure et vérifications](packaging/README.md#zip-statique-pour-une-racine-https-dédiée). |
-| Hébergement autonome | [Client et service de liens](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc16/guuu-static-0.1.0.tar.gz) | Le service de liens requiert la passerelle Python et SQLite derrière HTTPS. Le client seul permet l’accès S3 direct. Voir [l’exemple d’hébergement](gateway/README.md). |
+| Android 9 et plus | [APK de test](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-android.apk) | Transférez le fichier sur le téléphone. Ouvrez-le depuis Fichiers. Autorisez ponctuellement cette source si nécessaire, installez puis retirez cette autorisation. Gardez Android System WebView à jour. |
+| Windows x64 | [Archive ZIP](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-windows-x86_64.zip) | Extrayez tout le ZIP. Lancez **guuu-windows.exe**. Le navigateur ouvre une adresse locale. **guuu.exe** est l’outil en ligne de commande. |
+| Fedora 44 x86-64 | [RPM](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-0.1.0-12.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
+| Debian 13 amd64 | [DEB](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu_0.1.0-12_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
+| Linux x86-64 | [Archive Linux](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
+| Navigateur | [Accès immédiat](https://guuu.fr/portable/) · [Archive Web](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-web-0.1.0.tar.gz) | Utilisez l’accès immédiat ou servez le dossier portable/ de l’archive sous HTTPS. Évitez l’ouverture directe en file://. |
+| Site statique à la racine HTTPS | [ZIP prêt à extraire](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-static.zip) | Servez le contenu du ZIP directement à la racine. [Procédure et vérifications](packaging/README.md#zip-statique-pour-une-racine-https-dédiée). |
+| Hébergement autonome | [Client et service de liens](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-static-0.1.0.tar.gz) | Le service de liens requiert la passerelle Python et SQLite derrière HTTPS. Le client seul permet l’accès S3 direct. Voir [l’exemple d’hébergement](gateway/README.md). |
 
-**Avec le correctif Linux RC16.1, révision 12**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
+**Avec la RC17, révision 12**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
 
 **Vidéo sous Linux.** Cliquez sur l’icône dans le coin supérieur gauche de la vidéo. Le lecteur agrandit la fenêtre en conservant la surface de lecture et les sous-titres. Déplacez le pointeur pour retrouver les commandes. Échap revient au lecteur en fenêtre.
 
 Le formulaire **Déverrouiller** d’un profil portable est distinct du coffre local historique. Sur Android, Windows et le Web, ce client s’ouvre directement. Vous pouvez l’utiliser sans bureau Linux actif. Le site distribue les fichiers de l’interface. Les requêtes de stockage vont de votre appareil à votre fournisseur.
 
-**Mise à jour Android.** La RC16 (code de version 16) conserve le certificat des RC9 à RC15, différent de celui de la RC8. Si Android refuse la mise à jour, vérifiez d’abord que vous pouvez rouvrir le coffre depuis un autre appareil. Une désinstallation peut effacer les réglages locaux. Gardez vos accès, vos kits et vos clés de récupération hors du téléphone.
+**Mise à jour Android.** La RC17 (code de version 17) conserve le certificat des RC9 à RC16, différent de celui de la RC8. Si Android refuse la mise à jour, vérifiez d’abord que vous pouvez rouvrir le coffre depuis un autre appareil. Une désinstallation peut effacer les réglages locaux. Gardez vos accès, vos kits et vos clés de récupération hors du téléphone.
 
-**Vérifier le téléchargement.** Comparez l’empreinte obtenue avec la ligne correspondante de [SHA256SUMS](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc16/SHA256SUMS). Ces empreintes détectent un fichier différent. Elles ne constituent pas une signature de l’éditeur.
+**Vérifier le téléchargement.** Comparez l’empreinte obtenue avec la ligne correspondante de [SHA256SUMS](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/SHA256SUMS). Ces empreintes détectent un fichier différent. Elles ne constituent pas une signature de l’éditeur.
 
 ```powershell
 Get-FileHash .\guuu-windows-x86_64.zip -Algorithm SHA256
@@ -77,7 +77,7 @@ sudo apt install ./guuu_0.1.0-12_amd64.deb
 <a id="connexion"></a>
 ## Créer ou rouvrir mon coffre
 
-**RC16 · appareil personnel uniquement**
+**RC17 · appareil personnel uniquement**
 
 - Pour une connexion ponctuelle, laissez les deux cases décochées.
 - Avec **Sauvegarder les identifiants sur cet appareil**, GUUU protège les paramètres S3 avec votre mot de passe. À la prochaine ouverture, sélectionnez le coffre si nécessaire, saisissez son mot de passe puis choisissez **Déverrouiller**. Le stockage doit rester accessible.
@@ -100,7 +100,7 @@ Après un refus ou une annulation, ressaisissez le mot de passe ou la clé de r�
 
 ### Ouvrir une copie v1 dans un autre bucket
 
-Dans la RC16, renseignez l’adresse, la région et les clés du **nouveau** stockage. Dépliez **Ouvrir un coffre existant** et choisissez **Rechercher les coffres**. Si vous connaissez le préfixe, collez-le directement, y compris le dernier `/`. Une référence v1 commence par `guuu-portable-v1/` et contient 64 caractères hexadécimaux minuscules. L’alias est facultatif. Utilisez votre mot de passe habituel ou le parcours de récupération.
+Dans la RC17, renseignez l’adresse, la région et les clés du **nouveau** stockage. Dépliez **Ouvrir un coffre existant** et choisissez **Rechercher les coffres**. Si vous connaissez le préfixe, collez-le directement, y compris le dernier `/`. Une référence v1 commence par `guuu-portable-v1/` et contient 64 caractères hexadécimaux minuscules. L’alias est facultatif. Utilisez votre mot de passe habituel ou le parcours de récupération.
 
 La recherche exige le droit de lister les préfixes. La saisie directe exige toujours les droits sur les objets et le journal du coffre. Si le préfixe a été renommé, retrouvez la référence originale avant de poursuivre. Ne créez pas de coffre pour contourner une erreur d’ouverture.
 
@@ -108,7 +108,7 @@ La recherche exige le droit de lister les préfixes. La saisie directe exige tou
 
 ### Créer un coffre portable v2
 
-Dans la RC16, cochez **Créer un coffre portable v2** uniquement si vos appareils disposent du lecteur compatible. Sans cette option, la création reste en v1. Un coffre existant garde son format. La version d’une archive de sauvegarde est indépendante de celle du coffre.
+Dans la RC17, cochez **Créer un coffre portable v2** uniquement si vos appareils disposent du lecteur compatible. Sans cette option, la création reste en v1. Un coffre existant garde son format. La version d’une archive de sauvegarde est indépendante de celle du coffre.
 
 Conservez le préfixe `guuu/v2/<identifiant>/` et mettez la clé de récupération à l’abri séparément avant de confirmer. L’identifiant est aléatoire. Le nom et le fournisseur ne permettent pas de le recalculer. Pour rouvrir le coffre, utilisez **Ouvrir un coffre existant** avec le préfixe ou la recherche.
 
@@ -148,7 +148,7 @@ Préparez vos accès avec ces exemples fictifs.
 
 **Mot de passe perdu.** Choisissez **Utiliser ma clé de récupération** avec la même URL, le même identifiant et des accès S3 encore valides. Une clé de récupération ne remplace ni les droits S3 ni les objets supprimés. Si vous perdez à la fois le mot de passe et la clé de récupération, le gestionnaire ne peut pas retrouver le contenu pour vous.
 
-**Ancienne connexion simplifiée.** La RC16 ne consulte plus le registre des anciennes versions. Utilisez les coordonnées S3 du compte existant et votre mot de passe. Ne recréez pas un compte pour chercher les fichiers d’un espace existant.
+**Ancienne connexion simplifiée.** La RC17 ne consulte plus le registre des anciennes versions. Utilisez les coordonnées S3 du compte existant et votre mot de passe. Ne recréez pas un compte pour chercher les fichiers d’un espace existant.
 
 <a id="appairage"></a>
 ### Connecter un autre appareil personnel
@@ -228,7 +228,7 @@ Sur téléphone, faites défiler les vues horizontalement et touchez **⋯** sur
 
 ### Transférer un lot volumineux
 
-Dans la RC16, choisissez **Nouveau** pour importer. Pour exporter en clair, choisissez **Sélectionner**, cochez les éléments puis utilisez **Télécharger** et désignez un dossier réservé au lot. Un dossier sélectionné comprend ses sous-dossiers. Vérifiez l’espace disponible avant de commencer.
+Dans la RC17, choisissez **Nouveau** pour importer. Pour exporter en clair, choisissez **Sélectionner**, cochez les éléments puis utilisez **Télécharger** et désignez un dossier réservé au lot. Un dossier sélectionné comprend ses sous-dossiers. Vérifiez l’espace disponible avant de commencer.
 
 Ouvrez **Transferts** pour consulter les octets traités, suspendre, reprendre ou annuler un lot. Vous pouvez parcourir le Drive pendant un transfert. La pause prend effet entre deux blocs. Annuler laisse les éléments terminés et peut conserver une copie partielle en clair. Verrouiller le compte interrompt ses travaux.
 
@@ -242,7 +242,7 @@ Les limites restent de 2 Tio par fichier, 10 000 fichiers par sélection et 100 
 
 ### Fermer la fenêtre pendant un transfert sur Linux
 
-Dans la RC16, utilisez **Transferts en arrière-plan** à l’accueil du bureau Linux. Ce mode nécessite Node.js 22 ou plus récent dans `/usr/bin/node` et un compte GUUU portable existant. Un lot lancé dans le navigateur reste attaché à son onglet.
+Dans la RC17, utilisez **Transferts en arrière-plan** à l’accueil du bureau Linux. Ce mode nécessite Node.js 22 ou plus récent dans `/usr/bin/node` et un compte GUUU portable existant. Un lot lancé dans le navigateur reste attaché à son onglet.
 
 1. Choisissez **Importer un dossier** vers la racine du Drive ou **Télécharger mon Drive** vers un dossier local réservé. Le téléchargement crée des fichiers en clair.
 2. Saisissez les accès du compte et choisissez le dossier dans la fenêtre système. Attendez la confirmation du démarrage avant de fermer le bureau.
@@ -251,20 +251,24 @@ Dans la RC16, utilisez **Transferts en arrière-plan** à l’accueil du bureau 
 
 ### Lire et parcourir les fichiers
 
-Dans le Drive de la RC16, ouvrez un fichier par son nom. **Fermer** ou **Échap** vous ramène à la liste. Sur Android, **Retour** quitte d’abord la vidéo plein écran, puis le lecteur. Depuis la bibliothèque, Retour place GUUU en arrière-plan. Utilisez **Fermer mes coffres** pour verrouiller la session.
+Dans le Drive de la RC17, ouvrez un fichier par son nom. **Fermer** ou **Échap** vous ramène à la liste. Sur Android, **Retour** quitte d’abord la vidéo plein écran, puis le lecteur. Depuis la bibliothèque, Retour place GUUU en arrière-plan. Utilisez **Fermer mes coffres** pour verrouiller la session.
 
 | Contenu | Commandes utiles |
 |---|---|
 | Tous les formats | **Précédent** et **Suivant** parcourent la file. Ouvrez-la pour filtrer par type. **Tous** retrouve les autres fichiers. Utilisez **Plein écran** si disponible. |
 | Vidéo et musique | **K** alterne lecture et pause. **J** recule de dix secondes, **L** avance d’autant. Sur écran tactile, utilisez les boutons sous le média. Réglez la vitesse dans le menu **1 ×**. |
-| Vidéo | Choisissez le plein écran si disponible. Les pistes audio et les sous-titres dépendent du format et de l’appareil. Dans la RC16, le menu **Audio** gère aussi les pistes de MP4, M4A et M4V classiques non fragmentés sous Chromium. La RC16 étend la lecture des MKV et AVI, notamment Xvid et DivX, selon les codecs et les capacités du navigateur. Pour des sous-titres non détectés, utilisez un fichier SRT ou VTT associé. |
+| Vidéo | Choisissez le plein écran si disponible. Les pistes audio et les sous-titres dépendent du format et de l’appareil. Dans la RC17, le menu **Audio** gère aussi les pistes de MP4, M4A et M4V classiques non fragmentés sous Chromium. La RC17 étend la lecture des MKV et AVI, notamment Xvid et DivX, selon les codecs et les capacités du navigateur. Pour des sous-titres non détectés, utilisez un fichier SRT ou VTT associé. |
 | Photos et documents | Utilisez **+** et **−** pour le zoom, **Ajuster** pour revenir à la vue initiale. Les flèches gauche et droite changent de fichier. Si le navigateur bloque le PDF isolé, utilisez **Télécharger**. |
 
 Cliquez sur **Sélectionner** et cochez des fichiers ou des dossiers. Ouvrez un autre dossier par son nom pour compléter votre sélection. **Tous les résultats** inclut toutes les pages de la vue. Choisissez **Lire la sélection** pour parcourir les fichiers compatibles, sous-dossiers compris, ou **Ajouter à une liste** pour les retrouver plus tard. Un fichier coché en même temps que son dossier apparaît une seule fois. Sans sélection, ouvrir un fichier utilise la vue courante.
 
+**Pour supprimer plusieurs éléments**, choisissez **Sélectionner**, cochez les fichiers et dossiers, puis **Supprimer**. Vérifiez le décompte avant de confirmer. Le contenu d’un dossier coché est inclus une seule fois. Le propriétaire peut retrouver les éléments dans la **Corbeille** et les restaurer. Les anciens clients peuvent encore les afficher à leur ancien emplacement. Mettez tous les appareils à jour.
+
+Cette opération ne libère pas d’espace sur S3 et ne révoque pas les partages déjà diffusés. Gérez ces liens dans **Mes liens de partage**.
+
 **Pour ranger vos fichiers**, cochez les éléments puis choisissez **Copier** ou **Couper**. Ouvrez le dossier de destination dans **Mon Drive** et choisissez **Coller ici**. Les raccourcis Ctrl+C, Ctrl+X et Ctrl+V fonctionnent aussi avec la touche ⌘. Ce presse-papiers appartient au compte propriétaire ouvert et disparaît au verrouillage. **Couper** laisse les originaux en place jusqu’au collage.
 
-**Dans la RC16**, la barre de copie avance à chaque bloc de 4 Mio et à chaque validation de métadonnées. **+ Compte** attend la fin ou l’annulation du collage, de l’export simple ou de l’archive. Les transferts de dossiers restent attachés à leur compte. L’icône **Actualiser** près du thème relit le journal pour mettre à jour le Drive. Elle ne republie aucun partage. Pendant une ouverture lente, choisissez un dossier dans l’aperçu partiel. Le Drive s’ouvre sur son emplacement vérifié à la fin de la synchronisation. La navigation prépare les sous-dossiers de la vue courante. La première ouverture vérifie encore le journal complet, sans télécharger le contenu de tous les fichiers.
+**Dans la RC17**, la barre de copie avance à chaque bloc de 4 Mio et à chaque validation de métadonnées. **+ Compte** attend la fin ou l’annulation du collage, de l’export simple ou de l’archive. Les transferts de dossiers restent attachés à leur compte. L’icône **Actualiser** près du thème relit le journal pour mettre à jour le Drive. Elle ne republie aucun partage. Pendant une ouverture lente, choisissez un dossier dans l’aperçu partiel. Le Drive s’ouvre sur son emplacement vérifié à la fin de la synchronisation. La navigation prépare les sous-dossiers de la vue courante. La première ouverture vérifie encore le journal complet, sans télécharger le contenu de tous les fichiers.
 
 Un nom déjà pris reçoit un numéro, par exemple `Film (2).mp4`. Une copie télécharge, déchiffre puis rechiffre les données par blocs pour les renvoyer au stockage. Elle consomme de la bande passante et de l’espace supplémentaire. Un déplacement change le classement sans renvoyer le contenu. Après interruption, actualisez la destination et vérifiez les éléments déjà traités avant de relancer. Utilisez la nouvelle version sur chaque appareil pour voir les déplacements. La RC8 affiche encore les anciens emplacements.
 
@@ -272,7 +276,7 @@ Un nom déjà pris reçoit un numéro, par exemple `Film (2).mp4`. Une copie té
 
 **Pour continuer à écouter en travaillant**, choisissez **Réduire le lecteur**. Vous pouvez parcourir les dossiers et consulter les transferts. **Restaurer le lecteur** redonne accès à la file et aux commandes de diffusion. Les commandes système dépendent de l’appareil. Sur Android, autorisez les notifications si vous souhaitez contrôler l’activité depuis le volet. **Tout arrêter** interrompt la lecture et les transferts.
 
-Dans la RC16, la prélecture prépare jusqu’à 12 blocs de 4 Mio du titre suivant, dans un budget partagé de 48 Mio. L’économie de données signalée par le navigateur désactive cette lecture anticipée. Sur Android, Retour à la racine met GUUU en arrière-plan. **Fermer mes coffres** verrouille explicitement la session. Si Android supprime le processus, il faut rouvrir le coffre.
+Dans la RC17, la prélecture prépare jusqu’à 12 blocs de 4 Mio du titre suivant, dans un budget partagé de 48 Mio. L’économie de données signalée par le navigateur désactive cette lecture anticipée. Sur Android, Retour à la racine met GUUU en arrière-plan. **Fermer mes coffres** verrouille explicitement la session. Si Android supprime le processus, il faut rouvrir le coffre.
 
 La diffusion nécessite un récepteur compatible. Sur le Web, gardez la page ouverte. Sur Android, laissez GUUU dans les applications récentes. Fermer explicitement le coffre coupe la session. Une fermeture forcée du navigateur ou de l’application peut également interrompre la lecture et la diffusion.
 
@@ -297,7 +301,7 @@ Sur ordinateur et sur Android, vous pouvez poursuivre dans la page Web ou choisi
 
 À l’accueil ou dans **Préférences**, ouvrez **Adresse publique des liens**. Indiquez votre site HTTPS de confiance, par exemple `https://drive.example.org/` ou `https://drive.example.org/portable/`, puis enregistrez. Les prochains liens et QR utilisent immédiatement ce site pour les destinataires sans application. Les liens déjà envoyés et le stockage S3 restent inchangés.
 
-Pour héberger cette interface, extrayez le [ZIP statique](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc16/guuu-static.zip) dans le répertoire servi à cette adresse. Autorisez son origine HTTPS dans les règles CORS du stockage. Vérifiez le site avant d’y saisir un secret. Le code de la page peut lire le fragment privé du lien.
+Pour héberger cette interface, extrayez le [ZIP statique](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-static.zip) dans le répertoire servi à cette adresse. Autorisez son origine HTTPS dans les règles CORS du stockage. Vérifiez le site avant d’y saisir un secret. Le code de la page peut lire le fragment privé du lien.
 
 Le réglage de la [passerelle facultative](gateway/README.md#domaine-personnalisé) est indépendant. Les applications peuvent échanger directement via S3 même si le site de secours est indisponible.
 
@@ -312,7 +316,7 @@ Le mode direct crée un manifeste sous `shares/` dans le coffre. Prévoyez son n
 
 ### Parcourir les dossiers reçus par lien
 
-Ouvrez le lien dans le client RC16. Si le site affiche encore une liste plate, ouvrez **Ouvrir un lien GUUU** dans l’application à jour et collez le lien complet.
+Ouvrez le lien dans le client RC17. Si le site affiche encore une liste plate, ouvrez **Ouvrir un lien GUUU** dans l’application à jour et collez le lien complet.
 
 La vue **Dossiers** s’ouvre par défaut. Choisissez un dossier, puis **Retour** pour remonter d’un niveau ou **Racine** pour revenir au début du partage. L’invité ne voit que la sélection publiée. Pour partager une arborescence entière, le propriétaire doit sélectionner le dossier qui la contient.
 
@@ -376,7 +380,7 @@ Faites désactiver la clé dédiée chez le fournisseur. Vérifiez avec l’iden
 <a id="strategies"></a>
 ## Trois stratégies de partage sans serveur central
 
-La RC16 chiffre les données côté client. Le chiffrement seul ne peut empêcher une clé S3 trop large de supprimer les fichiers d’autrui. Les trois stratégies suivantes conservent un seul bucket et ne nécessitent aucune passerelle GUUU.
+La RC17 chiffre les données côté client. Le chiffrement seul ne peut empêcher une clé S3 trop large de supprimer les fichiers d’autrui. Les trois stratégies suivantes conservent un seul bucket et ne nécessitent aucune passerelle GUUU.
 
 | Stratégie | Quand la choisir | Limite et état |
 |---|---|---|
@@ -457,7 +461,7 @@ Le sélecteur GTK accepte des fichiers et des dossiers dans une même sélection
 
 **Pour consulter les métadonnées**, ouvrez la fiche du fichier. FFprobe analyse automatiquement la musique et les vidéos compatibles à l’import. Pour les anciens fichiers, choisissez **Analyser avec FFprobe**. Pour enrichir la fiche, choisissez une source et saisissez vous-même le texte transmis au fournisseur. Sélectionnez **Associer ce résultat** après vérification. Les résultats distincts sont conservés par groupe dans l’index chiffré. **Filtrer les métadonnées** combine plusieurs critères sans changer l’ordre ni les dossiers. Voir les [limites de l’analyse et des recherches](desktop/README.md#métadonnées-et-recherches).
 
-**Pour diffuser sur un récepteur du réseau local**, ouvrez **Diffuser** sur le bureau déverrouillé. Choisissez un fichier, puis une page pour un document. Lancez la recherche et vérifiez le récepteur avant d’autoriser la transmission **en clair**. Utilisez un réseau de confiance. Dans la RC16, la durée maximale est de 30 minutes par défaut. Choisissez 3 ou 12 heures avant de confirmer pour une séance plus longue. La pause ne repousse pas l’échéance.
+**Pour diffuser sur un récepteur du réseau local**, ouvrez **Diffuser** sur le bureau déverrouillé. Choisissez un fichier, puis une page pour un document. Lancez la recherche et vérifiez le récepteur avant d’autoriser la transmission **en clair**. Utilisez un réseau de confiance. Dans la RC17, la durée maximale est de 30 minutes par défaut. Choisissez 3 ou 12 heures avant de confirmer pour une séance plus longue. La pause ne repousse pas l’échéance.
 
 Vous pouvez fermer le panneau **Diffusion locale** et réduire la fenêtre du bureau. Utilisez les commandes multimédias de Linux lorsqu’elles sont disponibles ou revenez dans GUUU pour suspendre, reprendre ou arrêter. Le bureau doit rester en marche et le coffre déverrouillé. L’arrêt coupe l’accès au flux, mais le récepteur peut conserver ce qu’il a déjà reçu. Voir les [prérequis et limites](desktop/README.md#diffusion-locale).
 
