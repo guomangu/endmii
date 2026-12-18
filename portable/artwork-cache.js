@@ -1,0 +1,71 @@
+// One bounded ciphertext per slot, globally capped even across profiles.
+// No journal, credentials or pending transfer records share this namespace.
+import {seal,unseal,sha256} from './crypto.js'
+const prefix='guuu:art:v1:'
+const limit=1024*1024
+const valid=id=>typeof id==='string' && /^[a-f0-9]{64}$/.test(id)
+const epoch=new Map()
+function keys(){
+  const result=[]
+  for(let i=0;i<localStorage.length;i++){
+    const key=localStorage.key(i)
+    if(key?.startsWith(prefix)) result.push(key)
+  }
+  return result
+}
+export function forgetArtwork(id){
+  if(!valid(id)) return
+  epoch.set(id,(epoch.get(id)||0)+1)
+  try{
+    for(const key of keys()) if(key.startsWith(prefix+id+':')) localStorage.removeItem(key)
+  }catch{}
+}
+export function artworkStore(profile,connection,key,signal){
+  if(!valid(profile)) return null
+  const generation=epoch.get(profile)
+  const active=()=>!signal.aborted && epoch.get(profile)===generation
+  const slot=async revision=>prefix+profile+':'+await sha256(JSON.stringify([connection,revision,256]))
+  return {
+    async read(revision){
+      try{
+        const id=await slot(revision)
+        if(!active()) return
+        const data=localStorage.getItem(id)
+        if(!data || data.length>250000) return
+        const plain=await unseal(key,Uint8Array.from(atob(data.split('.')[1]),c=>c.charCodeAt(0)),id)
+        try{
+          if(active()) return JSON.parse(new TextDecoder().decode(plain))
+        }finally{plain.fill(0)}
+      }catch{}
+    },
+    async write(revision,value){
+      try{
+        const id=await slot(revision)
+        if(!active()) return
+        const plain=new TextEncoder().encode(JSON.stringify(value))
+        if(plain.length>185000) return
+        let box
+        try{box=await seal(key,plain,id)}finally{plain.fill(0)}
+        if(!active()) return
+        let text=''
+        for(let i=0;i<box.length;i+=8192) text+=String.fromCharCode(...box.subarray(i,i+8192))
+        const data=Date.now()+'.'+btoa(text)
+        let total=data.length
+        const older=[]
+        for(const name of keys()){
+          if(name===id) continue
+          const record=localStorage.getItem(name)||''
+          total+=record.length
+          older.push({name,size:record.length,time:parseInt(record,10)||0})
+        }
+        older.sort((a,b)=>a.time-b.time)
+        while(total>limit || older.length>=64){
+          const old=older.shift()
+          localStorage.removeItem(old.name)
+          total-=old.size
+        }
+        localStorage.setItem(id,data)
+      }catch{} // Storage denied, quota or crypto failure: use session memory.
+    }
+  }
+}
