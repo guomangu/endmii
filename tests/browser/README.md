@@ -1,6 +1,6 @@
 # Aperçu web
 
-Pour les captures de `views.mjs`, `rc17.mjs` et `upgrade.mjs`, `capture.mjs` masque les champs de mot de passe renseignés, les éléments de récupération et de partage ciblés, les marqueurs `GUUU_PRIVATE_CANARY_`, les signatures S3 et les fragments `#link=`, `#access=` et `#pair=` repérés dans le texte, les champs et certains attributs (titre, libellé, adresse, source). Les éléments marqués `data-private` sont aussi couverts. Vérifier le masquage en mémoire avec `node tests/browser/capture-test.mjs`. Utiliser uniquement des données fictives et inspecter les images avant diffusion. Le masque ne reconnaît pas le contenu arbitraire des images ou des vidéos.
+Pour les captures de `views.mjs`, `rc17.mjs` et `upgrade.mjs`, `capture.mjs` masque les champs de mot de passe renseignés, y compris les champs révélés de connexion, les éléments de récupération et de partage ciblés, les codes et QR d’association, les marqueurs `GUUU_PRIVATE_CANARY_`, les signatures S3 et les fragments `#link=`, `#access=`, `#invite=` et `#pair=` repérés dans le texte, les champs et certains attributs (titre, libellé, adresse, source). Les éléments marqués `data-private` sont aussi couverts. Vérifier le masquage en mémoire avec `node tests/browser/capture-test.mjs`. Utiliser uniquement des données fictives et inspecter les images avant diffusion. Le masque ne reconnaît pas le contenu arbitraire des images ou des vidéos.
 
 Voir la [matrice des actions](ACTIONS.md) pour distinguer aperçu, profil isolé et vérifications manuelles.
 À 320 et 1440 pixels, `preview.mjs` injecte uniquement un pont Tauri de test pour vérifier l’accueil verrouillé, le maintien du déverrouillage local et l’appel à `open_portable`. Le dialogue Linux démarre un import et un export fictifs sans accès HTTP. Le test vérifie la conservation des champs après annulation du sélecteur, leur effacement explicite, puis la pause, la réouverture, la reprise et l’annulation du transfert. Il ne lance pas le navigateur système.
@@ -110,9 +110,19 @@ Les huit captures sont conservées sous `target/upgrade/`, ignoré par Git. Les 
 
 Après installation de Playwright et Chromium, lancer `node tests/browser/views.mjs` depuis la racine. Le navigateur intercepte les ressources du dossier `portable/` et les échanges S3 en mémoire. Aucun serveur local ni compte réel requis. Un WAV synthétique au nom long sert aux cinq vues. Les captures PNG dans `target/views/` sont remplacées à chaque passage.
 
-Pour tester le ZIP Web produit, extraire l’archive puis passer le dossier qui contient directement `index.html` à `node tests/browser/views.mjs /chemin/du/dossier`. Les 35 captures de cette exécution sont rangées dans `target/views-zip/` avec les mêmes noms que celles des sources. Le banc charge uniquement les ressources de ce dossier. Il ne valide ni le service worker ni les enveloppes Android, Windows et Linux.
+Pour T24, partir du ZIP de la même révision et utiliser un dossier neuf. Depuis la racine du dépôt, avec `lot` pointant sur le dossier des distributions vérifiées, exécuter les contrôles suivants.
 
-À 320 px, le banc contrôle les limites des boutons de navigation et des rubriques, ainsi que la visibilité du focus au clavier. Il vérifie les libellés de connexion et le singulier du résumé de partage. En réduisant la hauteur à 390 px, il parcourt au clavier le formulaire de partage jusqu’à Fermer et vérifie que la boîte défile.
+```bash
+node tests/browser/capture-test.mjs &&
+  python3 -B packaging/static-zip.py --verify "$lot/guuu-web.zip" &&
+  extrait=$(mktemp -d) &&
+  python3 -m zipfile -e "$lot/guuu-web.zip" "$extrait" &&
+  node tests/browser/views.mjs "$extrait"
+```
+
+Le banc fige en mémoire les ressources du dossier extrait, refuse les liens et ne sert aucun fichier du checkout au navigateur. Les requêtes S3 utilisent uniquement le double de test. Il refuse une capture si des marqueurs privés ou des mots de passe renseignés apparaissent à l’écran. Le worker est désactivé. Les contrôles PWA et ceux des clients Android, Windows et Linux sont séparés.
+
+Dans `target/views-zip/`, vérifier les 35 PNG de connexion, Drive, lecteur, partage et paramètres (30 aux six largeurs et cinq en paysage). Utiliser uniquement une série complète dont les empreintes concordent avec `measures.json`, écrit en fin de parcours. Le relevé contient la version Chromium, la densité, les dimensions CSS, le thème, le débordement horizontal et le SHA-256 de chaque PNG. Comparer `assetHash` à celui de `target/views/measures.json` sur la même révision. Cette empreinte porte sur les noms et empreintes des ressources triées. Conserver séparément le SHA-256 du ZIP.
 
 Le banc vérifie l’absence de débordement horizontal du document à 320, 360, 390, 768, 1280 et 1920 pixels et en paysage 844 × 390. Les captures à 360 et 1280 utilisent le thème sombre. Toutes utilisent une densité de deux pixels par pixel CSS et demandent des animations réduites. Le test vérifie aussi Échap, la tabulation, les destinations, les réglages d’apparence et le retour à la sélection filtrée. Le zoom CSS à 200 % contrôle la mise en page du Drive. Le zoom natif, les lecteurs d’écran, la touche Retour Android et l’inspection visuelle des captures restent à vérifier séparément.
 
