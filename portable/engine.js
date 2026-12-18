@@ -1,4 +1,4 @@
-import {validateTrash,projectTrash,trashSelection} from './trash.js'
+import {moveResolver,validateTrash,projectTrash,trashSelection} from './trash.js'
 import {legacyId,identityV1,identityV2,parseReference} from './vault-identity.js'
 import {indexEligible,inventory,unchanged,usable,readIndex,publishIndex} from './journal-index.js'
 import {matchesSearch} from './sort.js'
@@ -107,10 +107,11 @@ function projectAll(events) {
       if(e.trash){
         check(entries.has(e.trash.id) && !profiles.has(e.id))
         removals.push(e)
+        moves.push(e)
       }else if(e.move){
         check(entries.has(e.move.id) && (!e.move.parent || entries.get(e.move.parent)?.folder))
         check(!profiles.has(e.id))
-        moves.push(e.move)
+        moves.push(e)
       }else if (e.value===null) profiles.delete(e.target)
       else profiles.set(e.target,{id:e.target,...profile(e.value)})
     } else {
@@ -135,7 +136,7 @@ function projectAll(events) {
   const playlists=Array.from(groups,([name,members])=>({name,ids:[...members]})).filter(p=>p.ids.length)
   const history=Array.from(latest,([id,at])=>({id,at})).sort((a,b)=>b.at-a.at)
   const physical=[...entries.values()]
-  const ordered=moves.length ? projectMoves(physical,moves) : physical
+  const ordered=moves.length>removals.length ? projectMoves(physical,moves,moveResolver()) : physical
   const visible=projectTrash(ordered,removals)
   const idsVisible=new Set(visible.entries.map(e=>e.id))
   return {...visible,preferences,profiles:[...profiles.values()],
