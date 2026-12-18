@@ -1,4 +1,4 @@
-// Parse a single authenticated prefix. Never seek, fetch artwork URLs or follow
+// Parse one authenticated buffer. Never fetch artwork URLs or follow
 // nested arbitrary tags. Missing metadata is a normal result.
 const MiB=1024**2
 const ascii=(b,i,n)=>String.fromCharCode(...b.subarray(i,i+n))
@@ -48,7 +48,8 @@ export function safeCover(bytes){
     return new Blob([bytes],{type:'image/'+type})
 }
 
-export function audioTags(input){
+export function audioTags(input){ return parse(input,false) }
+function parse(input,movie){
   if(!(input instanceof Uint8Array)) return {}
   const b=input.subarray(0,4*MiB),result={}
   const deadline=performance.now()+60
@@ -172,7 +173,8 @@ export function audioTags(input){
     }
   }
   try{
-    if(ascii(b,0,3)==='ID3') id3()
+    if(movie) mp4(0,b.length,1,'moov')
+    else if(ascii(b,0,3)==='ID3') id3()
     else if(ascii(b,0,4)==='fLaC'){
       for(let p=4;p+4<=b.length;){
         step()
@@ -189,4 +191,33 @@ export function audioTags(input){
     step()
     return result
   }catch{return {}}
+}
+
+// A range reader returns authenticated bytes at an absolute offset. Follow only
+// the declared top-level box chain. An mdat payload can contain arbitrary "moov".
+export async function readAudioTags(size,read){
+  if(!Number.isSafeInteger(size) || size<8) return {}
+  let offset=0
+  for(let i=0;i<64 && offset+8<=size;i++){
+    const header=await read(offset,8)
+    if(header.length<8) return {}
+    const type=ascii(header,4,4)
+    if(i===0 && type!=='ftyp') return audioTags(await read(0,Math.min(size,4*MiB)))
+    let length=u32(header,0),width=8
+    if(length===1){
+      width=16
+      if(offset+16>size) return {}
+      const extended=await read(offset+8,8)
+      length=u32(extended,0)*2**32+u32(extended,4)
+    }else if(!length) length=size-offset
+    if(!Number.isSafeInteger(length) || length<width || length>size-offset) return {}
+    if(type==='moov'){
+      const count=length-width
+      if(!count || count>4*MiB) return {}
+      const body=await read(offset+width,count)
+      return body.length===count?parse(body,true):{}
+    }
+    offset+=length
+  }
+  return {}
 }
