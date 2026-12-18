@@ -100,16 +100,18 @@ export function installDrop(zone, enabled, submit) {
 }
 
 // One sequential queue per open session. Pause is cooperative at block boundaries.
+import {pause} from './s3.js'
 export class TransferQueue {
   #jobs = new Set()
   #running = false
   #closed = false
-  constructor(update) { this.update=update }
+  constructor(update,isPlaying=()=>false) { this.isPlaying=isPlaying; this.update=update }
   get jobs() { return Array.from(this.#jobs) }
   enqueue(label, execute, release) {
     if(this.#closed) return release?.()
     const controller=new AbortController()
     const {signal}=controller
+    const playing=()=>this.isPlaying()
     let wake
     const change=state=>{
       job.state=state
@@ -142,8 +144,9 @@ export class TransferQueue {
         change('removed')
       },
       control:{
-        signal,
+        signal,playing,
         async wait(){
+          if(playing()) await pause(120,signal)
           while(job.state==='paused' && !signal.aborted) await new Promise(resolve=>{wake=resolve})
           if(signal.aborted) throw new DOMException('Annulé','AbortError')
         },

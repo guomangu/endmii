@@ -271,17 +271,18 @@ export function pause(ms, signal) {
 // requêtes interactives conservent exclusivement les trois essais courts.
 export async function transferRetry(task,control={}) {
   const {signal}=control
-  const deadline=Date.now()+30*60*1000
+  const budget=30*60*1000,deadline=Date.now()+budget,started=performance.now()
+  const left=()=>Math.min(deadline-Date.now(),budget-(performance.now()-started))
   const expired=()=>new S3Error('Connexion S3 indisponible après 30 min. Vérifiez le réseau puis relancez le même transfert.')
   for(let attempt=0;;attempt++){
     signal?.throwIfAborted()
-    if(attempt && Date.now()>=deadline) throw expired()
+    if(attempt && (left()<=0 || attempt>=36)) throw expired()
     let result
     try { result=await task() }
     catch(error){
       signal?.throwIfAborted()
       if(![0,408,429,500,502,503,504].includes(error.status)) throw error
-      const now=Date.now(), remaining=deadline-now
+      const now=Date.now(), remaining=left()
       if(remaining<=0) throw expired()
       const hint=/^\d+$/.test(error.hint) ? Number(error.hint)*1000 : Date.parse(error.hint)-now
       const delay=Math.min(remaining,Math.max(hint||0,Math.min(60000,5000*2**attempt)))
