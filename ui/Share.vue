@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,ref,onMounted,watch,nextTick} from 'vue'
 import {format,extracted} from './formats'
-import {invoke} from './ipc'
+import {desktop,invoke} from './ipc'
 import {Fingerprint,FolderPlus,RefreshCw,FileText,ShieldCheck,Paperclip} from '@lucide/vue'
 
 type Role='owner'|'reader'|'contributor'
@@ -10,7 +10,7 @@ type Attachment={name:string,size:number}
 type Local=Attachment & {id:string,parent:string,folder:boolean}
 type View=Space & {media:Attachment[],role:Role,owner:string,sequence:number,members:{fingerprint:string,role:Role}[],files:string[]}
 type Reply={card:string,fingerprint:string,spaces:Space[],view?:View,result?:string}
-type Action='list'|'inspect'|'create'|'join'|'view'|'invite'|'submit'|'accept'|'read'|'revoke'|'attach'
+type Action='list'|'inspect'|'create'|'join'|'view'|'submit'|'accept'|'read'|'revoke'|'attach'
 const props=defineProps<{entries:Local[],blocked:boolean,destinations:{id:string,label:string}[]}>()
 const emit=defineEmits<{busy:[value:boolean],media:[id:string,file:Attachment]}>()
 const attachment=ref('')
@@ -60,9 +60,7 @@ const warning=ref('')
 const message=ref('')
 const invitation=ref('')
 const owner=ref('')
-const guest=ref('')
-const expected=ref('')
-const role=ref<Role>('reader')
+const linuxDesktop=desktop && /Linux/i.test(navigator.platform) && !/Android/i.test(navigator.userAgent)
 const name=ref('')
 const text=ref('')
 const size=computed(()=>new TextEncoder().encode(text.value).length)
@@ -77,8 +75,7 @@ const notices:Partial<Record<Action,string>>={
 }
 function reset(){
   attachment.value=''
-  guest.value=expected.value=name.value=text.value=deposit.value=''
-  role.value='reader'
+  name.value=text.value=deposit.value=''
 }
 async function run(action:Action,fields:Record<string,string>={}){
   if(waiting.value || props.blocked || (action==='attach' && !chosen.value)) return
@@ -94,24 +91,32 @@ async function run(action:Action,fields:Record<string,string>={}){
       view.value=reply.view
     }
     if(action==='join') invitation.value=owner.value=''
-    if(action==='invite') guest.value=expected.value=''
     if(action==='submit') text.value=name.value=''
     if(action==='attach') attachment.value=''
     if(action==='accept') deposit.value=''
     message.value=action==='view'?'Espace actualisé.':notices[action] || ''
     if(typeof reply.result==='string'){
-      const title=action==='invite'?'Invitation à transmettre':(action==='submit'||action==='attach')?'Code à transmettre au propriétaire':action==='inspect'?'Empreinte annoncée par la carte':fields.name
+      const title=(action==='submit'||action==='attach')?'Code à transmettre au propriétaire':action==='inspect'?'Empreinte annoncée · à vérifier séparément':fields.name
       result.value={title,value:reply.result,plain:action==='read'}
     }
   }catch{
     if(action==='view') {view.value=undefined;reset()}
-    warning.value=action==='inspect'?'Carte illisible. Vérifiez le code reçu.':'Opération refusée ou indisponible. Vérifiez les empreintes, la destination et les droits, puis actualisez.'
+    warning.value=action==='inspect'?'Invitation ou carte illisible. Vérifiez le code reçu.':'Opération refusée ou indisponible. Vérifiez les empreintes, la destination et les droits, puis actualisez.'
   }finally{
     waiting.value=false
     emit('busy',false)
     await nextTick()
     output.value?.scrollIntoView({block:'nearest'})
   }
+}
+async function openDrive(){
+  if(!linuxDesktop || waiting.value || props.blocked) return
+  waiting.value=true
+  emit('busy',true)
+  warning.value=message.value=''
+  try { await invoke('open_portable') }
+  catch { warning.value='Impossible d’ouvrir Mon Drive. Vérifiez votre installation de WebKitGTK 4.1.' }
+  finally { waiting.value=false;emit('busy',false) }
 }
 function askRevoke(fingerprint:string){
   revoke.value=fingerprint
@@ -128,25 +133,32 @@ onMounted(()=>run('list'))
 <div class="share">
   <div class="heading"><h1>Partage</h1><button id="share-refresh" class="outline" :disabled="waiting || blocked" @click="view?run('view',{id:view.id}):run('list')"><RefreshCw/>Actualiser l’espace</button></div>
   <fieldset :disabled="waiting || blocked">
+    <article>
+      <h3>Partager une sélection temporaire</h3>
+      <p>Les nouvelles invitations sont désactivées. GUUU ne peut pas vérifier que le fournisseur bloque l’accès aux autres espaces.</p>
+      <p>Dans Mon Drive, connectez-vous au stockage des fichiers à partager. Ouvrez Fichiers, puis choisissez Sélectionner et Partager. Vérifiez le contenu et la durée du lien en lecture seule. Les fichiers de ce coffre local ne sont pas transférés automatiquement.</p>
+      <button v-if="linuxDesktop" id="share-open-drive" class="primary" @click="openDrive">Ouvrir Mon Drive</button>
+    </article>
     <div class="share-grid">
       <article>
         <h3><Fingerprint/>Mon appareil</h3>
-        <label>Carte publique à transmettre<textarea id="share-card" readonly :value="state?.card" @click="($event.target as HTMLTextAreaElement).select()"></textarea></label>
+        <label>Ma carte publique<textarea id="share-card" readonly :value="state?.card" @click="($event.target as HTMLTextAreaElement).select()"></textarea></label>
         <label>Mon empreinte<textarea id="share-fingerprint" readonly :value="state?.fingerprint"></textarea></label>
         <p>Comparez les empreintes en personne ou par un autre canal de confiance. Ne transmettez jamais de clé privée.</p>
       </article>
       <article>
-        <h3><FolderPlus/>Nouvel espace</h3>
+        <h3><FolderPlus/>Espace historique</h3>
         <label>Destination S3<select id="share-destination" v-model="destination"><option value="" disabled>Choisir une destination</option><option v-for="d in destinations" :value="d.id" :key="d.id">{{d.label}}</option></select></label>
         <p v-if="!destinations.length">Configurez une destination S3 puis actualisez la liste.</p>
-        <button id="share-create" class="soft" :disabled="!destination" @click="run('create',{destination})">Créer un espace</button>
-        <label>Invitation reçue<textarea id="share-invitation" v-model.trim="invitation" @input="owner=''" placeholder="Coller l’invitation"></textarea></label>
+        <button id="share-create" class="soft" :disabled="!destination" @click="run('create',{destination})">Créer un espace privé</button>
+        <label>Ancienne invitation reçue<textarea id="share-invitation" v-model.trim="invitation" @input="owner='';result=undefined" placeholder="Coller l’invitation"></textarea></label>
+        <button class="soft" :disabled="!invitation" @click="run('inspect',{code:invitation})">Afficher l’empreinte annoncée</button>
         <label>Empreinte du propriétaire vérifiée séparément<input id="share-owner" v-model.trim="owner" autocomplete="off"></label>
         <button id="share-join" class="primary" :disabled="!destination||!invitation||!valid(owner)" @click="run('join',{destination,code:invitation,expected:owner})">Rejoindre</button>
       </article>
     </div>
     <h3>Mes espaces</h3>
-    <p v-if="state&&!state.spaces.length">Créez un espace ou rejoignez celui d’un proche avec son invitation.</p>
+    <p v-if="state&&!state.spaces.length">Créez un espace privé ou ouvrez une ancienne invitation vérifiée.</p>
     <div class="share-spaces">
       <button v-for="space in state?.spaces" :key="space.id" class="share-space" :class="{active:view?.id===space.id}" :disabled="!label(space.destination)" :title="space.id" @click="run('view',{id:space.id})">{{label(space.destination)||'Destination indisponible'}} · {{space.id.slice(0,12)}}</button>
     </div>
@@ -199,15 +211,6 @@ onMounted(()=>run('list'))
           <button id="share-accept" class="primary" :disabled="!deposit" @click="run('accept',{id:view.id,code:deposit})">Accepter et publier</button>
         </article>
       </div>
-      <article v-if="view.role==='owner'">
-        <h3>Inviter un appareil</h3>
-        <label>Carte publique reçue<textarea id="share-guest" v-model.trim="guest" @input="expected=''"></textarea></label>
-        <button class="soft" :disabled="!guest" @click="run('inspect',{code:guest})">Afficher l’empreinte de la carte</button>
-        <label>Empreinte vérifiée par un autre canal<input id="share-expected" v-model.trim="expected" autocomplete="off"></label>
-        <label>Droit accordé<select id="share-role" v-model="role"><option value="reader">Lecture</option><option value="contributor">Contribution</option></select></label>
-        <p>Le nouvel appareil pourra consulter les textes et les fichiers existants. L’accès physique à S3 doit être configuré séparément.</p>
-        <button id="share-invite" class="primary" :disabled="!guest||!valid(expected)" @click="run('invite',{id:view.id,code:guest,expected,role})">Créer l’invitation</button>
-      </article>
       <article v-if="view.members.length">
         <h3>Membres</h3>
         <div v-for="m in view.members" :key="m.fingerprint" class="share-member">

@@ -19,7 +19,7 @@ Les [commandes de validation](README.md) distinguent trois niveaux. **Isolé** s
 | Vue · importer, masquer le bilan, copier, confirmer, réessayer et exporter | Revue | En aperçu, actions absentes ou bloquées. Vérifier annulation native, destination et conflits sur profil autorisé |
 | Vue · fiche, analyser, rechercher, associer, fermer | Revue | Aucune requête à un fournisseur pendant ces tests |
 | Partage · créer, rejoindre, actualiser, lire, déposer du texte ou un fichier, accepter | Revue | L’aperçu vérifie seulement l’absence de formulaires. Nécessite trois profils et un stockage dédié |
-| Partage · afficher l’empreinte, inviter, retirer, confirmer et annuler | Revue | Tester aussi le refus d’une mauvaise empreinte et la révocation |
+| Partage · afficher l’empreinte, rejoindre, révoquer ou annuler | Revue | Vérifier le refus d’une mauvaise empreinte, l’absence de création d’invitation et le bouton Ouvrir Mon Drive sur Linux |
 | Diffusion · ouvrir et fermer | Aperçu | Deux thèmes, contrôles inactifs et consentement décoché |
 | Diffusion · source, page, découverte, appareil, durée, consentement, démarrer, lecture, pause, arrêt, position, volume | Revue | Pas de découverte réseau. Vérifier sur récepteur isolé |
 | Lecteurs · ouvrir, fermer, lecture, pause, position, page précédente et suivante, pistes, volume et sourdine | Revue | Tests unitaires de sélection et extraction séparés. Vérifier le son réel, les sauts et les jonctions de fenêtres sur média long |

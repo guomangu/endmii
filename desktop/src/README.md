@@ -73,9 +73,9 @@ Depuis la racine du projet, lancer `bash tests/recovery.sh` pour valider la réc
 
 ## Espaces partagés
 
-La commande Tauri `share` dans `main.rs` exige une session déverrouillée. `share.rs` traite localement la liste et l’inspection des cartes et invitations. Les autres actions utilisent la destination liée à l’espace. L’IPC expose les identifiants, les empreintes publiques, la vue et le résultat demandé. Les ancres de confiance du module `exchange` restent dans l’index chiffré.
+La commande Tauri `share` dans `main.rs` exige une session déverrouillée. `share.rs` traite localement la liste et l’inspection des cartes et invitations. La commande refuse `invite` et tout champ de rôle renseigné avant de rechercher l’espace ou d’ouvrir le stockage, même avec une empreinte valide. La création initialise un espace privé sans invité. Les opérations sur les anciennes invitations et les membres existants utilisent la destination liée à l’espace. L’IPC expose les identifiants, les empreintes publiques, la vue et le résultat demandé. Les ancres de confiance du module `exchange` restent dans l’index chiffré.
 
-Après synchronisation ou mutation, le bureau remplace l’index et synchronise son dossier. Une invitation pour un espace déjà connu est refusée avant connexion. Si la relecture échoue après création d’une invitation ou d’un dépôt, la réponse conserve le code et omet la vue. Une erreur de persistance locale peut suivre une publication distante réussie. Actualiser avant toute nouvelle tentative. Depuis `desktop/`, lancer `cargo test --locked offline_card_and_inspect` et `cargo test --locked migrate_legacy_index`. Ces contrôles ne qualifient pas les politiques S3.
+Après synchronisation ou mutation, le bureau remplace l’index et synchronise son dossier. Une invitation pour un espace déjà connu est refusée avant connexion. Si la relecture échoue après création d’un dépôt, la réponse conserve le code et omet la vue. Une erreur de persistance locale peut suivre une publication distante réussie. Actualiser avant toute nouvelle tentative. Depuis `desktop/`, lancer `cargo test --locked invite_denied_before_storage`, `cargo test --locked offline_card_and_inspect` et `cargo test --locked migrate_legacy_index`. Ces contrôles ne qualifient pas les politiques S3.
 
 ### Pièces jointes partagées
 

@@ -266,6 +266,8 @@ impl Space {
         })
     }
 
+    // Historical fixtures only. A device fingerprint cannot establish storage isolation.
+    #[cfg(test)]
     pub fn invite(
         &mut self,
         store: &mut Store,
