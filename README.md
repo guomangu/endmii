@@ -42,7 +42,7 @@ Les versions RC17 proposent encore une reconstruction manuelle de l’index. Sur
 <a id="installation"></a>
 ## Télécharger et installer
 
-Les téléchargements natifs ci-dessous restent ceux de la [RC17](releases/v0.1.0-rc17/). La RC18 est en préparation. Le guide de construction décrit le nouveau ZIP Web, sans présumer de sa publication.
+Les téléchargements natifs ci-dessous restent ceux de la [RC17](releases/v0.1.0-rc17/). La RC18 est en préparation. Son [lot de six distributions](releases/README.md) comprend un seul ZIP Web. Pour les fichiers RC17, utilisez les empreintes RC17 ci-dessous.
 
 | Plateforme | Fichier ou accès | Installation |
 |---|---|---|
