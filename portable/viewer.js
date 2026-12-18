@@ -10,6 +10,10 @@ import { attachSubtitles } from './subtitles.js'
 const limit = 256 * 1024 ** 2
 import {format,kind,media,filterQueue,prefetch,discardPrefix,bufferedChunks} from './play-queue.js'
 let active
+export function isPlaying(){
+  const player=active?.player
+  return !!player && !player.paused && !player.ended && !player.error
+}
 
 function element(tag, text) {
   const node = document.createElement(tag)
@@ -41,7 +45,7 @@ function trackOption(track,index){
   return new Option(title,String(index))
 }
 
-export function tracks(player, preferences, body, customAudio=false) {
+export function tracks(player, preferences, body, customAudio=false, onChoice=()=>{}) {
   for (const [list, key, title] of [[player.audioTracks,'audio','Audio'], [player.textTracks,'subtitle','Sous-titres']]) {
     if (!list || customAudio && key==='audio') continue
     const label = element('label', title)
@@ -71,9 +75,16 @@ export function tracks(player, preferences, body, customAudio=false) {
       const index=preferred(entries,wanted)
       if (!manual && subtitle && wanted === "off") choose(-1)
       else if (!manual && index >= 0) choose(index)
+      else if(!subtitle && entries.length && !entries.some(track=>track.enabled)) choose(0)
       sync()
     }
-    select.onchange = () => { manual = true; choose(Number(select.value)) }
+    select.onchange = () => {
+      const index=Number(select.value)
+      if(!items()[index] && !(subtitle && index===-1)) return
+      manual=true
+      choose(index)
+      onChoice(key,index===-1?'off':language(items()[index]?.language))
+    }
     list.addEventListener('addtrack',update)
     list.addEventListener('removetrack',update)
     list.addEventListener('change',sync)
@@ -849,6 +860,28 @@ async function play(session,entry,state,mini,reuse) {
     }
     const node = element(media(entry) ? type : type === 'image' ? 'img' : 'iframe')
     let mp4, selected, audioSelect, switching, initialized=false, recovering=false
+    // Save explicit choices only. Missing tracks and automatic fallbacks never
+    // overwrite the account preference. Session writes are serialized.
+    const manualChoices=new Map()
+    async function rememberTrack(key,value){
+      if(!current() || session.access!=='owner' || !session.preference ||
+        !/^[a-z]{2,3}(-[a-z0-9]{1,8})*$/.test(value) || value.length>16 ||
+        value==='und' || (value==='off' && key!=='subtitle')) return
+      if((manualChoices.get(key)??session.preferences?.[key])===value) return
+      manualChoices.set(key,value)
+      try{
+        await session.preference(key,value)
+        if(current() && manualChoices.get(key)===value){
+          const field=document.getElementById('pref-'+key)
+          if(field && document.activeElement!==field) field.value=value
+        }
+      }catch{
+        if(current() && manualChoices.get(key)===value){
+          manualChoices.delete(key)
+          status.textContent='Piste sélectionnée. Préférence non enregistrée. Vérifiez la connexion dans les paramètres.'
+        }
+      }
+    }
     const preferAudio=items=>{
       const index=preferred(items,session.preferences?.audio)
       return index>=0?index:Math.max(0,items.findIndex(track=>track.enabled))
@@ -894,7 +927,7 @@ async function play(session,entry,state,mini,reuse) {
       audioSelect.disabled=true
       if(view.remux){
         const transport=view.remux
-        switching={time:node.currentTime,playing:!node.paused,rate:node.playbackRate}
+        switching={time:node.currentTime,playing:!node.paused,rate:node.playbackRate,choice:language(transport.audio[index]?.language)}
         view.ready=false
         selected=index
         status.textContent=openingStream
@@ -904,7 +937,7 @@ async function play(session,entry,state,mini,reuse) {
       }
       try{
         const next=await source(index)
-        switching={time:node.currentTime,playing:!node.paused,rate:node.playbackRate,previous:selected}
+        switching={time:node.currentTime,playing:!node.paused,rate:node.playbackRate,previous:selected,choice:language(mp4.audio[index]?.language)}
         view.ready=false
         if(install(next)) selected=index
       }catch{
@@ -922,6 +955,7 @@ async function play(session,entry,state,mini,reuse) {
       if(view.ready) switching={time:node.currentTime,playing:!node.paused,rate:node.playbackRate}
       view.ready=false
       const transport=view.remux
+      if(switching) delete switching.choice
       view.remux=null
       transport?.close()
       selected=undefined
@@ -974,7 +1008,7 @@ async function play(session,entry,state,mini,reuse) {
       if(!view.ready && selected!==undefined && (!initialized || switching?.previous!==undefined)){
         // One rollback only. Never retry a failing track indefinitely.
         selected=switching?.previous
-        if(switching) delete switching.previous
+        if(switching){delete switching.previous;delete switching.choice}
         if(audioSelect) audioSelect.value=String(selected)
         status.textContent='Piste indisponible. Retour à la piste précédente ou par défaut.'
         void source(selected).then(install).catch(failed)
@@ -1058,7 +1092,7 @@ async function play(session,entry,state,mini,reuse) {
             label.append(audioSelect)
             controls.append(label)
           }
-          tracks(node,session.preferences,controls,!!view.remux)
+          tracks(node,session.preferences,controls,!!view.remux,rememberTrack)
           if (type === 'video') void attachSubtitles(node,session,entry,current,warning)
         }
         const position=switching?.time ?? entry.resume
@@ -1066,6 +1100,7 @@ async function play(session,entry,state,mini,reuse) {
         if(switching) node.playbackRate=switching.rate
         if (!progressive && !view.remux && position > 0 && position < node.duration) node.currentTime = position
         if(audioSelect) audioSelect.disabled=false
+        if(switching?.choice) void rememberTrack('audio',switching.choice)
         switching=null
         view.ready = true
         void metadata()

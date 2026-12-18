@@ -285,6 +285,18 @@
 <details id="transfers" hidden>
   <summary id="transfer-summary">Transferts</summary>
   <small>Gardez la page ouverte. La pause prend effet entre deux blocs. Les fichiers déjà enregistrés sont conservés.</small>
+  <div id="background-tasks">
+    <div id="sample-task" class="task-row" hidden>
+      <strong>Vérification partielle</strong>
+      <button id="sample-stop" type="button">Annuler le contrôle</button>
+      <small id="sample-status" role="status"></small>
+    </div>
+    <div id="reconnect-task" class="task-row" hidden>
+      <strong>Actualisation du Drive</strong>
+      <button id="reconnect-stop" type="button">Arrêter les tentatives</button>
+      <small id="reconnect-status" role="status"></small>
+    </div>
+  </div>
   <div id="transfer-list"></div>
 </details>
 <main id="drive" data-destination="files" hidden>
@@ -495,6 +507,7 @@
       <summary>Lecture multimédia</summary>
       <div class="category-body">
         <small>Les pochettes et les titres restent dans GUUU. Les commandes système reçoivent uniquement le nom de l’application.</small>
+        <small>Vos choix de langue dans le lecteur sont enregistrés pour ce compte quand la piste indique sa langue. La pause et la fermeture du lecteur enregistrent la position.</small>
         <label>Langue audio<input id="pref-audio" placeholder="fr" maxlength="16" spellcheck="false" autocapitalize="off"></label>
         <label>Sous-titres<input id="pref-subtitle" placeholder="en" maxlength="16" spellcheck="false" autocapitalize="off"></label>
         <small>Code de langue, par exemple fr ou en. Laissez vide pour le choix automatique ou indiquez off pour désactiver les sous-titres.</small>
@@ -543,8 +556,11 @@
     </details>
     <details id="audit-controls" class="backup-panel">
       <summary>Vérifier mes fichiers</summary>
-      <p>Après un contrôle réussi, GUUU peut recharger la liste depuis le historique authentifié des modifications. Cette réparation de la vue locale ne modifie aucun fichier distant. Pour récupérer des données manquantes, utilisez une sauvegarde vérifiée.</p>
-      <p>Chaque action relit tous les objets du compte actif. Le fournisseur S3 peut facturer les requêtes et le transfert. Verrouillez le compte pour interrompre la lecture.</p>
+      <p id="sample-help">En arrière-plan, contrôler jusqu’à huit blocs de fichiers (32 Mio au maximum) sans modifier les données. Le stockage peut facturer les lectures. Un échantillon ne garantit pas l’intégrité du compte entier.</p>
+      <button id="sample-start" type="button" aria-describedby="sample-help">Vérifier un échantillon</button>
+      <small id="sample-result" role="status"></small>
+      <p>Après un contrôle complet réussi, GUUU peut recharger la liste depuis l’historique authentifié des modifications. Cette réparation de la vue locale ne modifie aucun fichier distant. Pour récupérer des données manquantes, utilisez une sauvegarde vérifiée.</p>
+      <p>Les contrôles complets ci-dessous relisent tous les objets du compte actif. Le fournisseur S3 peut facturer les requêtes et le transfert. Verrouillez le compte pour interrompre la lecture.</p>
       <p>Gardez le dernier repère fiable hors de l’espace de stockage. Sans ce repère, le contrôle seul ne détecte pas un retour à un état antérieur cohérent.</p>
       <form id="audit-form" autocomplete="off">
         <label><input id="audit-consent" type="checkbox">J’accepte la relecture intégrale et son coût éventuel pour cette opération.</label>
