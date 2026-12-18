@@ -64,6 +64,16 @@ if(location.hostname==='127.0.0.1' && !keyring) window.addEventListener('load',(
 },{once:true})
 if(windowsLauncher) setProfileBridge(windowsProfiles.bridge)
 else if(keyring || androidProfiles) setProfileBridge(keyring || androidProfiles)
+function logOpening(stats){
+  // Never forward the engine object or error messages to persistent consoles.
+  const metrics={}
+  for(const key of ['pages','gets','bytes','peak','indexed','nativeJournal','events','accountMs',
+    'keyReadyMs','indexedMs','firstPageMs','firstRootMs','listMs','lastGetMs','projectMs','totalMs']){
+    if(Number.isFinite(stats[key])) metrics[key]=stats[key]
+  }
+  if(['ready','failed','cancelled'].includes(stats.outcome)) metrics.outcome=stats.outcome
+  console.info('GUUU · ouverture',metrics)
+}
 function takeLink(){
   if(!/^#(link|access|pair)=/.test(location.hash)) return ''
   const fragment=location.hash
@@ -285,7 +295,7 @@ async function signIn(config,password,options,interactive) {
     if(!options.recover && password.length < 12) throw new VaultError('Le mot de passe GUUU doit contenir au moins 12 caractères.')
     const start=performance.now()
     const onDiagnostics=globalThis.guuuDiagnostics===true
-      ? stats=>console.info('GUUU · ouverture',stats) : undefined
+      ? logOpening : undefined
     const ready=prepareViewer()
     session = await open(config,password,{...options,journalAnchor:edit?.journalAnchor ?? config.journalAnchor,reference:config.reference,onDiagnostics,onFolder:preview?.receive,onProgress:message=>{
       if(ticket===generation) progress(message)
@@ -3777,7 +3787,9 @@ async function inspectPaste(file,scan=false){
       (link.storage && link.storage!==link.origin?' · Stockage '+link.storage:'')+
       (link.expires?' · '+expiry(link):' · Échéance à vérifier après ouverture')
   } catch {
-    if(revision===pasteGeneration && file) info.textContent='Fichier invalide ou incompatible. Utilisez un fichier d’accès GUUU ou collez le lien.'
+    if(revision===pasteGeneration && file) info.textContent=scan?
+      'Lecture du QR impossible. Collez le lien privé ou choisissez le fichier d’accès.':
+      'Fichier invalide ou incompatible. Utilisez un fichier d’accès GUUU ou collez le lien.'
   }
 }
 pasted.oninput=()=>void inspectPaste()
@@ -3786,9 +3798,14 @@ for(const id of ['paste-link-file','paste-link-scan']) $(id).onchange=()=>{
   $(id).value=''
   if(file) void inspectPaste(file,id==='paste-link-scan')
 }
-if(window.BarcodeDetector?.getSupportedFormats) BarcodeDetector.getSupportedFormats().then(formats=>{
-  $('paste-link-scan').parentElement.hidden=!formats.includes('qr_code')
-}).catch(()=>{})
+async function enableQRImage(){
+  try{
+    if(!window.BarcodeDetector?.getSupportedFormats || !window.createImageBitmap) return
+    const formats=await BarcodeDetector.getSupportedFormats()
+    $('paste-link-scan').parentElement.hidden=!formats.includes('qr_code')
+  }catch{ /* Image scanning is optional. Pasting stays available. */ }
+}
+void enableQRImage()
 $('paste-link-form').ondragover=e=>e.preventDefault()
 $('paste-link-form').ondrop=e=>{
   e.preventDefault()

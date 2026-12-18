@@ -630,10 +630,10 @@
 <dialog id="paste-link-dialog" aria-labelledby="paste-link-title">
   <h2 id="paste-link-title">Ouvrir un lien ou un fichier</h2>
   <form id="paste-link-form" autocomplete="off">
-    <label>Lien privé<input type="password" id="paste-link-url" required maxlength="1800" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+    <label>Lien privé<input type="password" id="paste-link-url" autocorrect="off" autocapitalize="off" required maxlength="1800" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
     <label hidden>Choisir ou déposer un fichier d’accès .guuu<input id="paste-link-file" type="file" accept=".guuu" disabled></label>
     <small hidden id="access-import-off">Import de fichiers d’accès désactivé dans cette version. Collez le lien privé ou ouvrez le fichier avec une version compatible. Les sauvegardes restent accessibles.</small>
-    <label hidden>Lire un QR depuis une image<input id="paste-link-scan" type="file" accept="image/png,image/jpeg"></label>
+    <label hidden>Lire un QR depuis une image, sans caméra<input id="paste-link-scan" type="file" accept="image/png,image/jpeg"></label>
     <small id="paste-preview" role="status"></small>
     <details><summary>Reçus sur cet appareil · session en cours</summary><ul id="received-list"></ul><button type="button" id="received-clear">Effacer cette liste</button></details>
     <small>Collez le lien HTTPS complet reçu. Le site du lien ne sera pas ouvert. L’ouverture ne modifie pas votre adresse publique.</small>
