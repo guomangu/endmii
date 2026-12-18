@@ -60,10 +60,10 @@ for(const version of [1,2]) test('Corbeille v'+version+' · projection, restaura
   await assert.rejects(a.shareLink([file],{ttl:60}))
   assert.equal((await a.audit('check')).bytes,4)
   const previews=[]
-  await a.buildJournalIndex()
+  await assert.rejects(a.buildJournalIndex(),/Droits uniformes/)
   const b=await reopen({onFolder:f=>previews.push(f)})
   t.after(()=>b.lock())
-  assert.ok(b.indexedEvents>0)
+  assert.equal(b.indexedEvents,0)
   assert.deepEqual(previews,[])
   assert.deepEqual(a.trash,b.trash)
   await b.restoreEntries([folder],yes)

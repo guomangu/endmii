@@ -80,7 +80,7 @@ Les 1 405 événements chiffrés avant mesure représentent 25 dossiers et 1 380
 
 Lancer `node tests/browser/index-https.mjs --delay=50` et ajouter `--http2` pour HTTP/2. Le module partagé `synthetic-https.mjs` fournit le même jeu de données que le test à froid. Pour ce scénario, chaque objet possède une taille et un ETag. Seules les créations conditionnelles des fragments et des têtes de l’index sont acceptées en mémoire.
 
-Comparer les temps moteur et les compteurs réseau de la première ouverture, de la construction explicite, puis d’une ouverture dans un contexte Chromium neuf. Le test exige la même projection complète, 1 405 événements réutilisés et moins de GET, tout en autorisant des lectures témoins. Les ouvertures ne doivent rien écrire. Ces mesures excluent le rendu et ne qualifient aucun fournisseur réel.
+Sans preuve de droits uniformes et de révocation compatible, la construction doit être refusée sans PUT. Dans un contexte Chromium neuf, vérifier la même projection complète avec 1 405 lectures du journal et zéro réutilisation de l’index. Le banc Node isolé `portable/tests/journal-index.mjs` exerce séparément les générations chiffrées en mémoire. Aucun fournisseur réel n’est qualifié.
 
 ## Référence RC17 du client portable
 

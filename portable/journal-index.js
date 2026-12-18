@@ -1,4 +1,10 @@
-// A separate, explicitly published copy of one owner's encrypted journal.
+// No provider adapter currently proves uniform rights and compatible revocation.
+// Only an isolated Node test double on a reserved origin can exercise the codec.
+// Browser consent, account flags, LIST/GET and ETags are never policy proofs.
+export function indexEligible(store){
+  return typeof window==='undefined' && !!globalThis.process?.versions?.node &&
+    store?.syntheticUniformIndex===true && /^https:\/\/[a-z0-9.-]+\.invalid$/.test(store.origin)
+}
 // Never store a projected view, a password, or a data block in this namespace.
 import {randomId,sha256,seal,unseal} from './crypto.js'
 
@@ -62,6 +68,7 @@ export function unchanged(before,after){
 
 export async function publishIndex(options,records,report,verify){
   const {store,signal}=options
+  check(indexEligible(store))
   check(records.size>0 && records.size<=MAX_EVENTS)
   const {root,pack}=await context(options)
   const generation=randomId(),parts=[]
@@ -96,6 +103,7 @@ export async function publishIndex(options,records,report,verify){
   // Publish only after all parts and a fresh inventory have been verified.
   await verify()
   signal.throwIfAborted()
+  check(indexEligible(store))
   await store.put(head,manifest)
   const saved=await store.get(head,manifest.length)
   check(saved && await sha256(saved)===await sha256(manifest))
@@ -104,6 +112,7 @@ export async function publishIndex(options,records,report,verify){
 
 export async function readIndex(options){
   const {store,signal}=options
+  check(indexEligible(store))
   const {root,unpack}=await context(options)
   const heads=root+'heads/'
   const names=await store.list(heads)

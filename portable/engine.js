@@ -1,6 +1,6 @@
 import {validateTrash,projectTrash,trashSelection} from './trash.js'
 import {legacyId,identityV1,identityV2,parseReference} from './vault-identity.js'
-import {inventory,unchanged,usable,readIndex,publishIndex} from './journal-index.js'
+import {indexEligible,inventory,unchanged,usable,readIndex,publishIndex} from './journal-index.js'
 import {matchesSearch} from './sort.js'
 import {sendPairing} from './pairing.js'
 import {parseLink,newLinkRoute} from './link-origin.js'
@@ -457,7 +457,28 @@ class Session {
     check(token===sessionToken)
     this.#coordinates=Object.freeze({url,region,username,...(reference ? {reference} : {})})
     this.#id=id; this.label=username; this.recovery=recovery
-    this.#prefix=prefix; this.#key=key; this.#store=store; this.#controller=controller
+    this.#prefix=prefix; this.#key=key; this.#store=this.#guardReads(store); this.#controller=controller
+  }
+  #revoked=false
+  get revoked(){ return this.#revoked }
+  #guardReads(store){
+    // A denied source read invalidates the entire local projection. Failure
+    // to write or to read an optional index does not revoke a read-only user.
+    for(const method of ['list','get']){
+      const read=store[method].bind(store)
+      store[method]=async(path,...args)=>{
+        try { return await read(path,...args) }
+        catch(error){
+          if(!this.locked && (error.status===401 || error.status===403) &&
+            /^(?:account\.key$|vault\.json$|journal\/|data\/|thumb\/)/.test(path)){
+            this.#revoked=true
+            this.lock()
+          }
+          throw error
+        }
+      }
+    }
+    return store
   }
   get signal() { return this.#controller.signal }
   get locked() { return this.#controller.signal.aborted }
@@ -542,6 +563,7 @@ class Session {
   buildJournalIndex(report=()=>{}){
     return this.#serial(async()=>{
       const options=this.#indexOptions()
+      check(indexEligible(options.store),'Index distant désactivé. Droits uniformes et révocation non vérifiés.')
       await this.#checkEnvelope()
       const records=await inventory(options.store)
       let total=0
@@ -671,7 +693,7 @@ class Session {
               metrics.pages++
             }
             if(page){
-              if(!skipIndex && tags && page.length){
+              if(!skipIndex && indexEligible(this.#store) && tags && page.length){
                 for(const [i,path] of page.entries()) versions.set(path,{size:sizes?.[i],tag:tags[i]})
                 // A direct read per page detects blanket denials. Individual rights
                 // still require the explicit, independent grant on the published copy.
@@ -762,6 +784,7 @@ class Session {
         }
       }
       this.#active()
+      check(new Set(keys).size===keys.length,'Événement en double dans le journal.')
       check(keys.length <= MAX_READ,'Limite de lecture du journal atteinte.')
       if(this.#events.size){
         const ids = new Set(keys.map(k=>k.slice(8)))
@@ -998,7 +1021,7 @@ class Session {
   async #copyData(file,id,secret,signal,onBlock) {
     const key=await fileKey(secret)
     const store=signal && AbortSignal.any
-      ? new S3(this.#config,this.#prefix,AbortSignal.any([this.signal,signal])) : this.#store
+      ? this.#guardReads(new S3(this.#config,this.#prefix,AbortSignal.any([this.signal,signal]))) : this.#store
     const put=async(path,plain)=>{
       try {
         this.#active()
@@ -1222,7 +1245,7 @@ class Session {
     const signal=control.signal && AbortSignal.any
       ? AbortSignal.any([this.signal,control.signal]) : this.signal
     const store=this.#access==='owner' && signal!==this.signal
-      ? new S3(this.#config,this.#prefix,signal) : this.#store
+      ? this.#guardReads(new S3(this.#config,this.#prefix,signal)) : this.#store
     const assertActive=()=>{
       this.#active()
       control.signal?.throwIfAborted()

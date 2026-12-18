@@ -14,7 +14,7 @@ test('Générations, delta ancien client, contrôles et repli intégral',async t
   t.mock.method(globalThis,'fetch',async()=>assert.fail('Réseau interdit'))
   t.mock.method(S3.prototype,'list',async(prefix,visit,onPage)=>{
     const paths=[...objects.keys()].filter(k=>k.startsWith(prefix)).sort()
-    if(deny===prefix) throw Error('Refus LIST')
+    if(deny===prefix) throw Object.assign(Error('Refus LIST'),{status:403})
     if(onPage){
       const sizes=paths.map(k=>objects.get(k).length)
       const etags=await Promise.all(paths.map(k=>tags?sha256(objects.get(k)):null))
@@ -37,9 +37,24 @@ test('Générations, delta ancien client, contrôles et repli intégral',async t
   for(const name of ['Été','Films','Privé'])await first.mkdir('',name)
   const expected=first.view()
   writes.length=0
+  await assert.rejects(first.buildJournalIndex(),/Droits uniformes/)
+  assert.equal(writes.length,0)
+  Object.defineProperty(S3.prototype,'syntheticUniformIndex',{value:true,configurable:true})
+  t.after(()=>delete S3.prototype.syntheticUniformIndex)
   assert.deepEqual(await first.buildJournalIndex(),{events:3,parts:1})
   assert.equal(writes.length,2)
   const [part,head]=writes
+  delete S3.prototype.syntheticUniformIndex
+  reads.length=0
+  const restricted=await open({...config,syntheticUniformIndex:true},password)
+  assert.equal(restricted.indexedEvents,0)
+  assert.ok(!reads.some(path=>path.startsWith('journal-index-v1/')))
+  deny='journal/'
+  await assert.rejects(restricted.refresh(),/Refus LIST/)
+  assert.ok(restricted.revoked && restricted.locked)
+  assert.deepEqual(restricted.entries,[])
+  deny=''
+  Object.defineProperty(S3.prototype,'syntheticUniformIndex',{value:true,configurable:true})
   assert.match(part,/^journal-index-v1\/[a-f0-9]{64}\/parts\//)
   assert.ok(head.includes('/heads/'))
   for(const path of writes){
@@ -120,7 +135,7 @@ test('Générations, delta ancien client, contrôles et repli intégral',async t
 test('Fragments multiples, changement de compte, arrêt avant le manifeste',async()=>{
   const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
   const data=new Map(),controller=new AbortController()
-  const store={async list(prefix){return [...data.keys()].filter(k=>k.startsWith(prefix))},
+  const store={origin:config.url,syntheticUniformIndex:true,async list(prefix){return [...data.keys()].filter(k=>k.startsWith(prefix))},
     async put(k,v){assert.ok(!data.has(k));data.set(k,v)},async get(k){return data.get(k)}}
   const opts={store,key,signal:controller.signal,config,prefix:'synthetic/'}
   const records=new Map()
@@ -131,4 +146,25 @@ test('Fragments multiples, changement de compte, arrêt avant le manifeste',asyn
   assert.equal(await readIndex({...opts,prefix:'other/'}),null)
   await assert.rejects(publishIndex(opts,records,()=>{},async()=>controller.abort()),{name:'AbortError'})
   assert.equal([...data.keys()].filter(k=>k.includes('/heads/')).length,1)
+})
+
+test('Domaine ordinaire refusé même si le transport annonce un banc synthétique',async()=>{
+  for(const origin of ['https://demo.s3.example.org','https://demo.invalid.example.org']){
+    const store={origin,syntheticUniformIndex:true}
+    await assert.rejects(readIndex({store}),/Index chiffré indisponible/)
+    await assert.rejects(publishIndex({store},new Map()),/Index chiffré indisponible/)
+  }
+})
+
+test('Deux générations simultanées restent indépendantes',async()=>{
+  const data=new Map()
+  const store={origin:config.url,syntheticUniformIndex:true,
+    async list(prefix){return [...data.keys()].filter(k=>k.startsWith(prefix))},
+    async put(k,v){assert.ok(!data.has(k));data.set(k,v)},async get(k){return data.get(k)}}
+  const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+  const options={store,key,signal:new AbortController().signal,config,prefix:'synthetic/'}
+  const records=new Map([['journal/'+randomId(),{tag:'tag',size:64,bytes:new Uint8Array(64)}]])
+  await Promise.all([1,2].map(()=>publishIndex(options,records,()=>{},async()=>{})))
+  assert.equal([...data.keys()].filter(k=>k.includes('/heads/')).length,2)
+  assert.deepEqual(await readIndex(options),records)
 })
