@@ -83,6 +83,16 @@ test('repère de journal chiffré, générations, écriture concurrente et satur
   await profiles.flushProfile(session)
   assert.deepEqual((await profiles.unlockProfile(id,password,generation)).journalAnchor,latest)
   await assert.rejects(profiles.updateAnchor(sibling,session))
+  const ciphertext=rows[0].ciphertext
+  await assert.rejects(profiles.authorizeAuto({...owner},session))
+  await assert.rejects(profiles.authorizeAuto(owner,{...session,access:'reader'}))
+  await assert.rejects(profiles.authorizeAuto(owner,{...session,locked:true}))
+  await assert.rejects(profiles.authorizeAuto(sibling,session))
+  await profiles.authorizeAuto(owner,session)
+  assert.deepEqual(rows[0],{...rows[0],auto:true,suspended:true,ciphertext,generation})
+  await assert.rejects(profiles.authorizeAuto(owner,session))
+  await profiles.setAuto(id,true,false,generation)
+  assert.equal(rows[0].suspended,false)
   const confirmed=structuredClone(rows)
   full=true
   latest={version:1,count:3,clock:3,digest:'b'.repeat(64)}

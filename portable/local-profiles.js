@@ -172,6 +172,23 @@ export async function forgetProfile(id,generation){
     return rows.filter(r=>r!==row)
   })
 }
+// Opt in on an existing, unlocked owner profile. Keep the native password
+// unusable until the caller has confirmed the keyring write for this generation.
+export async function authorizeAuto(profile,session){
+  const state=opened.get(profile)
+  check(bridge && state && session.access==='owner' && !session.locked &&
+    !profile.auto && !profile.suspended && profile.id===state.row.id && profile.generation===state.row.generation)
+  await flushProfile(session)
+  await updateAnchor(profile,session)
+  await transact(rows=>{
+    const row=current(rows,profile.id,profile.generation)
+    check(!session.locked && opened.get(profile)===state && row.ciphertext===state.row.ciphertext &&
+      !row.auto && !row.suspended)
+    row.auto=row.suspended=true
+    return [row,...rows.filter(r=>r!==row)]
+  },session.signal)
+  profile.auto=profile.suspended=true
+}
 export async function setAuto(id,auto,suspended=false,generation){
   await transact(rows=>{
     const row=current(rows,id,generation)
