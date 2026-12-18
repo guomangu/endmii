@@ -1833,7 +1833,6 @@ $('refresh').onclick=()=>run(async (s,report)=>{
     if(current===s){
       $('sync-status').textContent=''
       applyPreferences()
-      report('Liste actualisée.')
     }
     task.finish('Liste actualisée.')
   }catch(reason){
@@ -1845,7 +1844,7 @@ $('refresh').onclick=()=>run(async (s,report)=>{
   }finally{
     if(current===s) $('refresh').removeAttribute('aria-busy')
   }
-})
+},'Liste actualisée.')
 $('mkdir').onclick=()=>{ expandImport(false); $('folder-name').value=''; $('folder-dialog').showModal() }
 $('cancel').onclick=()=>$('folder-dialog').close()
 $('new-folder').onsubmit=event=>{
