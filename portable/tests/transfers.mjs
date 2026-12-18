@@ -40,7 +40,7 @@ function directory(){
   }
 }
 
-async function setup(t,paginate){
+async function setup(t,paginate,probe={}){
   const objects=new Map(),storage=new Map(),reads=[],writes=[]
   const old=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
@@ -59,10 +59,12 @@ async function setup(t,paginate){
     return []
   })
   t.mock.method(S3.prototype,'get',async path=>{
+    probe.get?.(path)
     reads.push(path)
     return objects.get(path)?.slice()
   })
   t.mock.method(S3.prototype,'put',async(path,bytes)=>{
+    probe.put?.(path)
     if(objects.has(path)) throw Object.assign(new Error(),{code:'exists'})
     writes.push(path)
     objects.set(path,bytes.slice())
@@ -353,21 +355,21 @@ test('Recherche en session · projection, tags, isolation et verrouillage',async
 })
 
 test('Copie · un GET anticipé, échec différé sans publication',async t=>{
-  const {session,writes}=await setup(t)
+  // The session binds its guarded reads on opening. Arm the fixture
+  // only after creating the source so the trace covers the copy alone.
+  const probe={},events=[]
+  const {session,writes}=await setup(t,undefined,probe)
   await session.upload('',[new File([new Uint8Array(2*part+5)],'source.bin')])
   const [file]=session.entries
-  const get=S3.prototype.get,put=S3.prototype.put,events=[]
-  t.mock.method(S3.prototype,'get',async function(path,...args){
+  probe.get=path=>{
     if(path.startsWith('data/')){
       events.push('GET '+path.split('/').pop())
       if(path.endsWith('/1')) throw Error('Lecture interrompue')
     }
-    return get.call(this,path,...args)
-  })
-  t.mock.method(S3.prototype,'put',async function(path,...args){
+  }
+  probe.put=path=>{
     if(path.startsWith('data/')) events.push('PUT '+path.split('/').pop())
-    return put.call(this,path,...args)
-  })
+  }
   const before=writes.length
   await assert.rejects(session.paste('copy',[file.id],''),{done:0})
   assert.deepEqual(events,['GET 0','GET 1','PUT 0'])
