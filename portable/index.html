@@ -294,12 +294,12 @@
     <button id="nav-settings" type="button" data-destination="settings"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>Paramètres</button>
   </nav>
   <aside>
-    <button id="destination-back" type="button" hidden>Retour</button>
+    <button id="destination-back" type="button" aria-label="Retour" title="Retour" hidden>Retour</button>
     <nav id="sections" aria-label="Bibliothèque"></nav>
-    <label>Compte actif<select id="account"></select></label>
+    <label class="active-account">Compte actif<select aria-label="Compte actif" id="account"></select></label>
     <small id="account-wait" role="status"></small>
-    <button id="lock">Verrouiller</button>
-    <button id="disconnect" type="button">Déconnecter</button>
+    <button type="button" id="lock" class="session-action" title="Verrouiller" aria-label="Verrouiller"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 10V8a6 6 0 0 1 12 0v2M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1M12 14v3"/></svg><span>Verrouiller</span></button>
+    <button type="button" id="disconnect" class="session-action" title="Déconnecter" aria-label="Déconnecter"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6M10 12h11m-5-5 5 5-5 5"/></svg><span>Déconnecter</span></button>
     <details class="lists"><summary>Listes de lecture</summary><nav id="playlists" aria-label="Listes de lecture"></nav></details>
     <details id="account-tools"><summary>Paramètres</summary><div class="tools">
     <strong id="access-role"></strong>

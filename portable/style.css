@@ -523,3 +523,40 @@ aside,.tools{gap:.6rem}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}
 }
+
+/* Session controls are separate from destination-specific tools. */
+.session-action svg{display:none;width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#sections:not(:has(button:not([hidden]))),#crumbs:empty{display:none}
+#drive:has(.workspace[hidden]) #account-tools{grid-column:1/-1}
+@media(max-width:850px){
+  html:has(#drive:not([hidden])){scroll-padding-bottom:calc(var(--nav-height) + 10px)}
+  #drive :is(button,input,select,summary):focus-visible{scroll-margin-block:8px}
+  #drive aside{grid-template-columns:minmax(0,1fr) 44px 44px;gap:6px;margin-bottom:8px}
+  #drive aside:has(#destination-back:not([hidden])){grid-template-columns:44px minmax(0,1fr) 44px 44px}
+  #drive aside>:is(#account-tools,.lists,#account-wait,#sections){grid-column:1/-1}
+  #drive aside #sections{padding:4px;order:-1}
+  #drive aside .active-account{font-size:0;gap:0}
+  #drive #account{width:100%;font-size:.94rem;text-overflow:ellipsis}
+  #drive .session-action,#drive #destination-back{display:grid;place-items:center;padding:0;width:44px;height:44px;grid-column:auto}
+  .session-action svg{display:block}
+  .session-action span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  #drive #destination-back{font-size:0}
+  #drive #destination-back::before{margin:0;font-size:1.4rem}
+  #drive #account-wait:not(:empty){order:1}
+  #drive aside .lists summary{padding-block:.65rem}
+  #drive .toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0}
+  #drive .toolbar select{width:100%;padding-inline:6px;font-size:.92rem;text-overflow:ellipsis}
+  #drive .toolbar #select-files{padding-inline:5px}
+  #drive .toolbar #count{font-size:.92rem}
+  #drive #imports:has(#import-options[hidden])>small{display:none}
+  #drive #heading{margin-block:10px;font-size:1.35rem}
+  #drive #search{min-height:44px}
+  #drive #imports #import-toggle{min-height:44px;padding-block:6px}
+}
+@media(max-width:390px){
+  .top{padding:6px 9px;gap:4px}
+  .top .actions,.top .brand{gap:5px}
+  .top .brand{font-size:1.15rem}
+  .top .brand svg{width:30px;padding:5px}
+  .top #theme{font-size:.86rem;padding-inline:.6rem}
+}
