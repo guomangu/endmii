@@ -3020,7 +3020,7 @@ function loadHistory(session){
         if(!session.locked) sharedLinks.set(session,new Map(items.map(item=>[item.id,item])))
       }catch{
         unreadableHistory.add(session)
-        historyWarnings.set(session,'Historique illisible. Les nouveaux liens resteront disponibles uniquement pendant cette session.')
+        historyWarnings.set(session,'Historique illisible. Publication suspendue pour préserver les liens existants.')
       }
     })()
     linkLoads.set(session,loading)
@@ -3032,14 +3032,19 @@ async function saveHistory(session){
     let warning=''
     try{
       const durable=await session.saveLinks([...sharedLinks.get(session).values()])
-      if(!durable) warning='Historique temporaire. Les changements seront perdus en quittant cette page.'
+      if(!durable) warning='Historique temporaire ou modifié ailleurs. Vérifiez les autres fenêtres. Les changements peuvent être perdus en quittant cette page.'
     }catch{
       warning='Historique non enregistré. Révoquez ou retirez des liens avant de verrouiller ce compte.'
     }
     historyWarnings.set(session,warning)
   }
-  if(current===session && $('link-dialog').open) $('link-storage').textContent=historyWarnings.get(session)||''
+  if(current===session && $('link-dialog').open){
+    $('link-storage').textContent=historyWarnings.get(session)||''
+    $('retry-history').hidden=!historyWarnings.get(session)
+  }
+  return !historyWarnings.get(session)
 }
+$('retry-history').onclick=()=>{if(canShare() && !linkTask) void saveHistory(current)}
 function canShare(){
   return current?.access==='owner' && !isOwnerInbox()
 }
@@ -3054,7 +3059,7 @@ function updateLinks(){
   $('manage-links').hidden=!canShare()
   if(canShare()) void loadHistory(current).then(renewSharedAccess)
 }
-const checkedAccess=new WeakMap()
+const checkedAccess=new WeakMap(), attempts=new WeakMap(), renewedAt=new WeakMap()
 let renewingAccess=false
 function protectedLink(url){
   return url.split('#')[1]?.split('.')[3]==='1'
@@ -3075,16 +3080,31 @@ async function renewSharedAccess(){
       try{
         const result=await session.updateLink(link,{automatic:true,signal:session.signal})
         if(result && links.get(link.id)===link && !session.locked){
-          links.set(link.id,{...link,...result})
+          const refreshed={...link,...result}
+          renewedAt.set(refreshed,Date.now())
+          links.set(link.id,refreshed)
           await saveHistory(session)
           if(current===session && $('link-dialog').open && !linkTask) selectLink()
         }
-      }catch{
-        if(!session.locked) historyWarnings.set(session,'Vérifiez les accès S3 des liens sans expiration dans Mes liens puis actualisez-les.')
+      }catch(reason){
+        if(session.locked) break
+        const count=attempts.get(link)||0
+        if(reason.transient && count<3){
+          const delay=Math.min([60000,300000,1800000][count],Math.max(15000,(link.accessUntil-Date.now())/4 || 60000))
+          attempts.set(link,count+1)
+          checkedAccess.set(link,Date.now()+delay)
+          const timer=setTimeout(renewSharedAccess,delay+10)
+          session.signal.addEventListener('abort',()=>clearTimeout(timer),{once:true})
+          historyWarnings.set(session,'Réseau indisponible. Nouvelle tentative prévue si le coffre reste ouvert.')
+        }else{
+          checkedAccess.set(link,Infinity)
+          historyWarnings.set(session,'Actualisation suspendue. Vérifiez la version, les droits et la sélection dans Mes liens.')
+        }
       }
     }
   }finally{renewingAccess=false}
 }
+window.addEventListener('online',renewSharedAccess)
 setInterval(renewSharedAccess,3600000)
 document.addEventListener('visibilitychange',renewSharedAccess)
 function closeLink(){
@@ -3140,6 +3160,7 @@ function showLinks(filter='all'){
   $('link-result').hidden=!links?.size
   $('link-history').hidden=!links?.size
   $('link-storage').textContent=historyWarnings.get(current)||''
+  $('retry-history').hidden=!historyWarnings.get(current) || unreadableHistory.has(current)
   $('link-title').textContent='Mes liens de partage'
   $('link-status').textContent=links?.size?'':'Aucun partage enregistré sur cet appareil.'
   $('link-list').replaceChildren()
@@ -3159,8 +3180,8 @@ $('link-ttl').onchange=()=>{
   $('link-permanent').hidden=$('link-ttl').value!=='permanent'
 }
 function expiry(link){
-  if(link.expires===PERMANENT) return 'Sans expiration'+(link.accessUntil?
-    ' · Accès S3 '+(link.accessUntil<=Date.now()?'à actualiser':'jusqu’au '+new Date(link.accessUntil).toLocaleDateString('fr-FR')):'')
+  if(link.expires===PERMANENT) return 'Adresse stable · Sans expiration'+(link.accessUntil?
+    ' · Accès aux fichiers '+(link.accessUntil<=Date.now()?'à actualiser':'valide jusqu’au '+new Date(link.accessUntil).toLocaleString('fr-FR')):'')
   return 'Expiration le '+new Date(link.expires).toLocaleString('fr-FR')
 }
 function remainingAccess(link){
@@ -3185,6 +3206,10 @@ function selectLink(){
   $('link-status').textContent=''
   $('link-file').disabled=$('link-show-qr').disabled=$('link-copy').disabled=unavailable
   if(link.revoked) $('link-status').textContent='Manifeste retiré du stockage.'
+  $('link-replacement').hidden=!link.direct || !!link.revoked
+  if(renewedAt.has(link)) $('link-expiry').textContent+=' · Renouvelé le '+new Date(renewedAt.get(link)).toLocaleString('fr-FR')
+  if(link.expires===PERMANENT) $('link-expiry').textContent+=protectedLink(link.url)?
+    ' · Actualisation manuelle avec la phrase.':' · Renouvellement sur appareil ouvert. Après fermeture, reprise à la prochaine ouverture autorisée.'
   $('link-renew').hidden=$('link-update').hidden=!!link.direct
   $('link-update').disabled=unavailable || !link.version
   $('link-update-help').textContent=link.direct?
@@ -3262,7 +3287,8 @@ $('link-update').onclick=()=>{
     linkTask=null
     resetLinkUpdate()
     $('link-result').hidden=false
-    $('link-title').textContent='Mes liens de partage'
+    $('retry-history').hidden=!historyWarnings.get(current) || unreadableHistory.has(current)
+  $('link-title').textContent='Mes liens de partage'
     selectLink()
     $('link-status').textContent=message
     $('link-status').scrollIntoView({block:'nearest'})
@@ -3314,9 +3340,10 @@ $('link-update').onclick=()=>{
     $('link-update-phrase').focus()
   }else void update()
 }
-$('link-renew').onclick=()=>{
+$('link-replacement').onclick=$('link-renew').onclick=()=>{
   const link=sharedLinks.get(current)?.get($('link-list').value)
-  if(!link || link.direct || $('link-revoke').disabled) return
+  if(!link || link.revoked || $('link-revoke').disabled) return
+  if(link.direct && !confirm('Créer une adresse distincte ? Le premier lien reste valide sauf révocation confirmée.')) return
   clearTimeout(linkTimer)
   qr('link-qr')
   maskLink()
@@ -3407,9 +3434,25 @@ function shareSelection(ids,label='',previous){
   const expectedRevision=session.shareRevision
   const outdated='Le contenu du Drive a changé. Fermez puis rouvrez le partage pour vérifier la sélection et confirmer à nouveau.'
   let scope
-  try{scope=previewShare(session.entries,ids)}
+  try{scope=previewShare(session.entries,ids);ids=scope.roots}
   catch(reason){
     const message=reason instanceof LinkError && reason.message || 'Sélection indisponible ou trop volumineuse. Vérifiez les fichiers et réduisez la sélection.'
+    if(reason.code==='batches' && !previous){
+      const dialog=$('batch-dialog'),list=$('batch-list')
+      list.replaceChildren()
+      for(const [index,batch] of reason.batches.entries()){
+        const button=text('button','Lot '+(index+1)+' · '+batch.count+' éléments · '+size(batch.bytes))
+        button.type='button'
+        button.onclick=()=>{
+          dialog.close()
+          if(current!==session || session.shareRevision!==expectedRevision) return error(outdated)
+          shareSelection(batch.ids)
+        }
+        list.append(button)
+      }
+      dialog.showModal()
+      return
+    }
     if($('link-dialog').open) $('link-status').textContent=message
     else error(message)
     return
@@ -3430,7 +3473,7 @@ function shareSelection(ids,label='',previous){
     const counts=[files && (files===1?'1 fichier':files+' fichiers'),
       folders && (folders===1?'1 dossier':folders+' dossiers')].filter(Boolean).join(', ')
     $('link-summary').textContent=[previous?.label || (label || ids.length===1 ? name.slice(0,200) : ''),
-      counts,folders?'Sous-dossiers inclus':'',size(scope.bytes),route.webBase||route.origin+'/s/'].filter(Boolean).join(' · ')
+      counts,'Profondeur '+scope.depth,folders?'Sous-dossiers inclus':'',size(scope.bytes),route.webBase||route.origin+'/s/'].filter(Boolean).join(' · ')
   }catch{openOrigin();return}
   $('link-result').hidden=true
   $('link-form').hidden=$('link-create').disabled=false
@@ -3479,6 +3522,9 @@ function shareSelection(ids,label='',previous){
     try{
       await loadHistory(session)
       task.signal.throwIfAborted()
+      if(unreadableHistory.has(session)) throw new LinkError('Historique illisible. Publication suspendue.')
+      try{session.checkLinkCapacity([...sharedLinks.get(session).values()],ids)}
+      catch(reason){throw new LinkError(reason.message)}
       const link=await session.shareLink(ids,{expectedRevision,...(viaRelay?{origin:route.origin}:{}),webBase:route.webBase,ttl:ttl.value==='permanent'?null:ttl.value==='custom'?60*$('link-custom').valueAsNumber:Number(ttl.value),phrase,signal:task.signal,
         onProgress:({done,total})=>{
           if(linkTask===task) $('link-status').textContent='Préparation · '+done+' / '+total
@@ -3490,9 +3536,9 @@ function shareSelection(ids,label='',previous){
       if(!sharedLinks.has(session)) sharedLinks.set(session,new Map())
       const links=sharedLinks.get(session)
       links.set(link.id,{...link,label:summary,ids:link.ids??ids})
-      void saveHistory(session)
-      let message=''
-      if(replace){
+      const stored=await saveHistory(session)
+      let message=stored?'':'Lien créé. Enregistrement local non confirmé. Réessayez l’enregistrement ou retirez l’accès avant de quitter.'
+      if(replace && stored && !task.signal.aborted && !session.locked){
         try{
           await revokeShare(session,previous)
           links.delete(previous.id)

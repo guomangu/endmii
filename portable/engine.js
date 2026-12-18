@@ -1916,6 +1916,18 @@ class Session {
     }finally{raw.fill(0)}
     return rows
   }
+  #historyVersion
+  checkLinkCapacity(items,ids){
+    this.#owner()
+    const clean=linkHistory(items)
+    check(clean.length<50 && ids.length<=10000 &&
+      clean.reduce((n,item)=>n+item.ids.length,ids.length)<=16000,
+      'Historique plein. Vérifiez les liens expirés avant de publier.')
+    // Reserve room for the maximum URL, escaped label, credentials and metadata.
+    const raw=encode(clean)
+    try{check(raw.length+67*ids.length+6144<=linkLimit,'Historique trop volumineux. Vérifiez les liens expirés.')}
+    finally{raw.fill(0)}
+  }
   #linkStore(){
     this.#owner()
     check(!inboxName.test(this.#coordinates.username),forbidden)
@@ -1925,7 +1937,7 @@ class Session {
     const {key,context}=this.#linkStore()
     let text=linkMemory.get(key)
     if(text===undefined && stableOrigin()){
-      try{text=localStorage.getItem(key)}catch{}
+      try{text=localStorage.getItem(key);this.#historyVersion=text??null}catch{}
     }
     if(text==null) return []
     try{
@@ -1950,13 +1962,16 @@ class Session {
         const text=btoa(binary)
         if(stableOrigin()){
           try{
+            const previous=localStorage.getItem(key)??null
+            if(previous!==(this.#historyVersion??null)) return false
             if(clean.length) localStorage.setItem(key,text)
             else localStorage.removeItem(key)
+            this.#historyVersion=clean.length?text:null
             linkMemory.delete(key)
             return true
           }catch{}
         }
-        if(!linkMemory.has(key) && linkMemory.size>=32) linkMemory.delete(linkMemory.keys().next().value)
+        if(!linkMemory.has(key) && linkMemory.size>=32) return false
         linkMemory.set(key,text)
         return false
       }finally{raw.fill(0)}

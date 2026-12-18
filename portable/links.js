@@ -49,8 +49,10 @@ async function request(origin,path,data,signal){
         signal:signal ? AbortSignal.any([signal,timeout]) : timeout,body:JSON.stringify(data)})
     }catch{
       signal?.throwIfAborted()
-      throw new LinkError(unavailable,'relay')
+      throw Object.assign(new LinkError(unavailable,'relay'),{transient:true})
     }
+    if(!response.redirected && [429,500,502,503,504].includes(response.status))
+      throw Object.assign(new LinkError(unavailable,'relay'),{transient:true})
     check(!response.redirected && response.status!==403 && response.status!==405 &&
       response.status<500 && !(path==='/pair' && response.status===404),unavailable,'relay')
     if(path==='/pair/poll' && response.status===404)
