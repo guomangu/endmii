@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T02:41:14+01:00_
+_Dernière mise à jour : 2026-12-18T03:34:06+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -12,3 +12,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Après retour du téléphone Android, reprendre avec Windows x64 et Edge. Poste actuel Linux uniquement.
 - [-] **71 · Lecture MKV et AVI, ouverture du Drive et qualification multiplateforme** (`BLOCKED` — 2026-12-17T18:04:05+01:00)
   - Les nouveaux décodeurs sont en place. Qualification du film réel et de Debian, Windows, Android en attente de matériel et de médias représentatifs. Reprendre en cas de retour de test.
+- [ ] **92 · Image vidéo en plein écran sous Fedora** (`IN_PROGRESS` — 2026-12-18T03:34:06+01:00)
+  - Corriger l’écran noir avec sous-titres visibles et valider le rendu WebKitGTK.
