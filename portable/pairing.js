@@ -1,4 +1,6 @@
-import {parseReference} from './vault-identity.js'
+import {createPairTransport,openPairTransport} from './direct-s3.js'
+import {directPairUrl,parseDirectPair} from './link-origin.js'
+import {identityV1,legacyId,parseReference} from './vault-identity.js'
 // The fragment authenticates the offer and answer to one another. Only the
 // two ephemeral P-256 private keys and the fragment permit key confirmation.
 import {incomingOrigin,creationOrigin,validateWebBase} from './link-origin.js'
@@ -51,7 +53,17 @@ async function keys(own,peer,seed,id,offer,answer){
     }finally{material.fill(0)}
   }finally{shared.fill(0)}
 }
-function channel(origin,id,key,expires,external){
+async function storage(operation){
+  try{return await operation()}catch(error){
+    if(error?.code==='expired') throw new LinkError(timeout,'expired')
+    if(error?.code==='exists') throw new LinkError('Lien déjà utilisé. Créez un nouveau lien.','exists')
+    throw new LinkError('Association S3 indisponible. Vérifiez les droits, CORS et la durée du lien.','unavailable')
+  }
+}
+function offerContext(webBase,id){
+  return JSON.stringify(['offer-s3',webBase,id])
+}
+function channel(origin,id,key,expires,external,direct){
   check(hex(id)&&hex(key)&&Number.isSafeInteger(expires)&&
     expires>Date.now()&&expires<=Date.now()+duration+5000,timeout)
   const controller=new AbortController(),signal=controller.signal
@@ -65,16 +77,25 @@ function channel(origin,id,key,expires,external){
   async function cancel(){
     if(signal.aborted) return
     finish()
+    if(direct){
+      try{await direct.cleanup?.()}catch{}
+      return
+    }
     try{await request(origin,'/cancel',{id,key},AbortSignal.timeout(5000))}catch{}
   }
   function active(){
     external?.throwIfAborted()
-    check(Date.now()<expires && !signal.aborted,timeout)
+    check(Date.now()<expires && !signal.aborted,timeout,'expired')
   }
   external?.addEventListener('abort',cancel,{once:true})
   active()
   async function post(op,box){
     active()
+    if(direct){
+      await storage(()=>direct.put(op.slice(1),decode(box),signal))
+      active()
+      return
+    }
     const result=await request(origin,op,{id,key,box},signal)
     active()
     if(op!=='/poll') check(result.ok===true)
@@ -82,8 +103,15 @@ function channel(origin,id,key,expires,external){
   }
   async function poll(field){
     for(;;){
-      const result=await post('/poll')
-      if(Object.hasOwn(result,field)) return result
+      if(direct){
+        active()
+        const data=await storage(()=>direct.get(field==='box'?'deliver':field,signal))
+        active()
+        if(data) return {[field]:encode(data)}
+      }else{
+        const result=await post('/poll')
+        if(Object.hasOwn(result,field)) return result
+      }
       await new Promise(resolve=>setTimeout(resolve,1000))
     }
   }
@@ -91,9 +119,9 @@ function channel(origin,id,key,expires,external){
     try{return await fn()}catch(error){
       // A repeated scan may lose the race for the first answer. It must
       // not cancel an already established pair on the first device.
-      if(cancelOnError) void cancel()
+      if(cancelOnError) await cancel()
       else finish()
-      if(Date.now()>=expires) throw new LinkError(timeout)
+      if(Date.now()>=expires) throw new LinkError(timeout,'expired')
       fail(error,external)
     }
   }
@@ -102,21 +130,36 @@ function channel(origin,id,key,expires,external){
 
 // The owner must first see the comparison code. The receiver's acceptance
 // is a proof of possession of the session key, not a relay status flag.
-export async function sendPairing(config,signal,approvedOrigin,webBase){
+export async function sendPairing(config,signal,approvedOrigin,webBase,reference){
   try{
     signal?.throwIfAborted()
-    const origin=creationOrigin(approvedOrigin)
+    const direct=approvedOrigin===undefined && webBase!==undefined
+    const origin=direct?config.url:creationOrigin(approvedOrigin)
     if(webBase!==undefined) webBase=validateWebBase(webBase)
     config={...config}
     const meta=identity(config)
     let own=await ephemeral(),session=null,reading=false,sending=false
-    const seed=randomId(),expires=Date.now()+duration
-    const offer=await encrypt(await aes(seed),{...meta,point:own.point,expires},'offer')
-    const {id,sender,receiver}=await request(origin,'',{offer},signal)
-    check([id,sender,receiver].every(hex)&&new Set([id,sender,receiver]).size===3)
-    const link=channel(origin,id,sender,expires,signal)
+    const seed=randomId()
+    let id,sender,receiver,transport,offer,url,expires
+    if(direct){
+      id=randomId()
+      const scope=meta.reference??identityV1(await legacyId(meta)).prefix
+      check(reference===undefined || reference===scope,mismatch)
+      transport=await storage(()=>createPairTransport(config,scope,id))
+      expires=transport.expires
+      url=await directPairUrl(webBase,id,seed,transport.ticket)
+      offer=await encrypt(await aes(seed),{...meta,point:own.point,expires,ticket:transport.ticket},offerContext(webBase,id))
+      sender=id
+    }else{
+      expires=Date.now()+duration
+      offer=await encrypt(await aes(seed),{...meta,point:own.point,expires},'offer')
+      ;({id,sender,receiver}=await request(origin,'',{offer},signal))
+      check([id,sender,receiver].every(hex)&&new Set([id,sender,receiver]).size===3)
+      url=await linkUrl(origin,'pair',id,receiver,seed,undefined,webBase)
+    }
+    const link=channel(origin,id,sender,expires,signal,transport)
     link.signal.addEventListener('abort',()=>{own=session=config=null},{once:true})
-    const url=await linkUrl(origin,'pair',id,receiver,seed,undefined,webBase)
+    if(direct) await link.guard(()=>link.post('/offer',offer))
     link.active()
     return Object.freeze({
       url,origin,expires,cancel:link.cancel,
@@ -140,11 +183,16 @@ export async function sendPairing(config,signal,approvedOrigin,webBase){
         sending=true
         return link.guard(async()=>{
           const {answer,accept}=await link.poll('accept')
-          check(answer===session.answer && await decrypt(session.key,accept,'accept')===true,mismatch)
+          check((direct || answer===session.answer) && await decrypt(session.key,accept,'accept')===true,mismatch)
           link.active()
           const {accessKey,secretKey}=config
           const box=await encrypt(session.key,{...meta,accessKey,secretKey},'deliver')
           await link.post('/deliver',box)
+          if(direct){
+            // Do not race a successful receiver's final GET.
+            const cleanup=setTimeout(()=>transport.cleanup().catch(()=>{}),Math.max(0,expires-Date.now()))
+            cleanup.unref?.()
+          }
           link.finish()
         })
       }
@@ -155,14 +203,41 @@ export async function sendPairing(config,signal,approvedOrigin,webBase){
 export async function receivePairing(fragment,signal,incoming){
   try{
     signal?.throwIfAborted()
-    const origin=incomingOrigin(incoming)
-    const [id,receiver,seed]=await parseLink(fragment,'pair',origin,incoming?.webBase)
-    const {offer}=await request(origin,'/poll',{id,key:receiver},signal)
+    const direct=typeof fragment==='string' && fragment.startsWith('#pair=s3.')
+    let origin,id,receiver,seed,offer,transport,descriptor
+    if(direct){
+      check(incoming?.confirmed===true)
+      ;({id,seed,descriptor}=await parseDirectPair(fragment,incoming.webBase))
+      const {signature,...ticket}=descriptor
+      origin=descriptor.url
+      check(origin===incoming.origin && descriptor.id===id)
+      check(descriptor.issued+duration>Date.now(),timeout,'expired')
+      const reader=openPairTransport({...ticket,signatures:[signature]})
+      check(reader.expires>Date.now(),timeout,'expired')
+      const data=await storage(()=>reader.get('offer',signal))
+      check(data,timeout,'expired')
+      offer=encode(data)
+      receiver=id
+    }else{
+      origin=incomingOrigin(incoming)
+      ;[id,receiver,seed]=await parseLink(fragment,'pair',origin,incoming?.webBase)
+      ;({offer}=await request(origin,'/poll',{id,key:receiver},signal))
+    }
     const initial=await aes(seed)
-    const value=await decrypt(initial,offer,'offer')
+    const value=await decrypt(initial,offer,direct?offerContext(incoming.webBase,id):'offer')
     const meta=identity(value)
     const {expires}=value
-    const link=channel(origin,id,receiver,expires,signal)
+    if(direct){
+      const {ticket}=value
+      const {signature,...fields}=descriptor
+      check(Object.entries(fields).every(([key,v])=>ticket[key]===v) &&
+        ticket.signatures.length===4 && signature===ticket.signatures[0] &&
+        meta.url===origin && meta.region===ticket.region &&
+        ticket.prefix===(meta.reference??identityV1(await legacyId(meta)).prefix),mismatch)
+      transport=openPairTransport(ticket)
+      check(expires===transport.expires,mismatch)
+    }
+    const link=channel(origin,id,receiver,expires,signal,transport)
     return await link.guard(async()=>{
       const own=await ephemeral()
       const answer=await encrypt(initial,{point:own.point},'answer/'+id+'/'+await sha256(offer))
