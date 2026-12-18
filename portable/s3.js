@@ -387,6 +387,11 @@ export class S3 {
     this.#signal = signal
   }
 
+  // Keep the original account lifetime. Cancelling one operation must not
+  // abort the shared transport or leave a retry alive after closing the account.
+  withSignal(signal){
+    return new S3(this.#config,this.#prefix,this.#signal ? AbortSignal.any([this.#signal,signal]) : signal)
+  }
   get origin(){ return this.#config.url }
   get nativeJournal(){ return this.#prefix.startsWith('guuu-portable-v1/') && nativeAvailable(this.#config.url) }
 
@@ -398,6 +403,9 @@ export class S3 {
       try {
         return await this.#attempt(path,query,bytes,max,false,journal,media?{signal}:undefined)
       } catch (error) {
+        // A confirmed refusal must still reach the session's revocation guard
+        // if the user cancelled while the HTTP response was being processed.
+        if(error.status===401 || error.status===403) throw error
         signal?.throwIfAborted()
         // Une réponse perdue peut cacher un PUT déjà accepté.
         if (attempt && bytes && error.code==='exists') {
