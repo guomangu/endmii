@@ -4,7 +4,7 @@ L’[interface web complète](../ui/README.md#interface-web-complète) utilise l
 
 Les [paquets Linux et archives des clients](../packaging/README.md) sont assemblés séparément. Le script de ce dossier prépare uniquement le site et son archive signée du bureau.
 
-Le site public V1 tient dans `index.html` et `style.css`. Le [compagnon](companion/README.md) est une application séparée, embarquée dans le bureau. Aucun fichier du compagnon ne rejoint le site public.
+La page indique où trouver le livrable Web unique `guuu-web.zip` à partir de la RC18. Sa vérification utilise le manifeste de la publication correspondante. Le site public V1 tient dans `index.html` et `style.css`. Le [compagnon](companion/README.md) est une application séparée, embarquée dans le bureau. Aucun fichier du compagnon ne rejoint le site public.
 
 ## Produire le site localement
 

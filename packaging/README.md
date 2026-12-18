@@ -1,6 +1,6 @@
 # Assemblage Linux et clients web
 
-Le lot inclut portable/ dans le client web et contrôle son identité avec les ressources intégrées au bureau. La révision 12 de la RC17 produit `guuu-0.1.0-12.fc44.x86_64.rpm` et `guuu_0.1.0-12_amd64.deb`. La RC16 conserve sa révision 11. Le Drive intégré utilise WebKitGTK 4.1. Vérifier l’ouverture et la fermeture de sa fenêtre depuis l’accueil du bureau installé. Les archives tar conservent la version 0.1.0. Le répertoire de fiches ne doit jamais entrer dans un paquet.
+La RC18 prévoit la révision 13 pour `guuu-0.1.0-13.fc44.x86_64.rpm` et `guuu_0.1.0-13_amd64.deb`. La RC17 conserve la révision 12. Le lot produit aussi l’archive native `guuu-0.1.0-linux-x86_64.tar.gz` et un seul client Web public `guuu-web.zip`. Les quatre noms et empreintes sont réunis dans `SHA256SUMS`. Le Drive intégré utilise WebKitGTK 4.1. Vérifier l’ouverture et la fermeture de sa fenêtre depuis l’accueil du bureau installé. Le répertoire de fiches ne doit jamais entrer dans un paquet.
 
 Depuis la racine du dépôt, partir du build Vue dans `ui/dist` et des binaires Linux x86_64 optimisés dans `target/release/guuu` et `target/desktop/release/guuu-desktop`. Lancer `npm run build` dans `ui/` avant de compiler le bureau. Le moteur `target/transfer/runner.cjs` est intégré au binaire et contrôlé à l’assemblage puis à la vérification des paquets. Seuls les transferts autonomes exigent Node.js 22 ou supérieur dans `/usr/bin/node`. Les métadonnées RPM et DEB proposent `nodejs` via `Suggests`. Le contrôle du DEB vérifie aussi la présence de `python3-venv` dans le même champ. L’assembleur vérifie que le binaire contient les ressources exactes des deux clients. Il ne compile rien et n’installe aucun paquet.
 
@@ -18,7 +18,7 @@ La reproductibilité concerne l’emballage à versions des outils, ressources, 
 
 - `build.sh` prépare les six fichiers communs, dont la licence `ui/transfer/LICENSE.xmldom` installée sous `/usr/share/doc/guuu/`. L’archive Linux se décompresse sans installation. Elle dépend des bibliothèques système et des programmes indiqués dans [USAGE.md](USAGE.md).
 - `rpm.sh` et `deb.sh` ciblent Fedora 44 x86_64 et Debian 13 amd64. Les deux installent la CLI, le bureau, [le lanceur](guuu.desktop), son icône et la notice. La diffusion dépend d’un environnement Python optionnel. Le RPM signale une licence indéterminée et le DEB utilise une adresse de maintenance réservée en .invalid. Aucune autorisation de diffusion publique n’est présumée.
-- `web.sh` assemble le client autonome `portable/` et deux racines liées au bureau, `ui/` et `companion/`. Elles nécessitent les serveurs locaux authentifiés du bureau. Le [site statique de téléchargement](../web/README.md) et son mécanisme de signature suivent une procédure distincte.
+- `web.sh` produit le ZIP autonome à partir de `portable/`. Le bureau embarque séparément les interfaces privées Vue et compagnon, dont `check-drive.py` contrôle les octets. Le [site statique de téléchargement](../web/README.md) et son mécanisme de signature suivent une procédure distincte.
 
 ## Installation contrôlée le 16 décembre 2026
 
@@ -48,10 +48,19 @@ Une fois les changements du client commités, lancer depuis la racine du dépôt
 
 ```bash
 python3 packaging/test_static_zip.py
-python3 packaging/static-zip.py /chemin/de/sortie/guuu-static.zip
-python3 packaging/static-zip.py --verify /chemin/de/sortie/guuu-static.zip
+bash packaging/web.sh /chemin/de/sortie
+python3 packaging/static-zip.py --verify /chemin/de/sortie/guuu-web.zip
 ```
 
-[static-zip.py](static-zip.py) suit les références relatives depuis l’index, le manifeste et le service worker. Seules les ressources d’exécution au premier niveau de `portable/`, suivies dans Git et identiques à HEAD, sont admissibles. Les tests, notices, fichiers de configuration et répertoires locaux restent hors archive. Les mentions de licence des bibliothèques restent intégrées aux modules. [test_static_zip.py](test_static_zip.py) compare cet inventaire à celui du client courant et vérifie le refus d’un fichier ajouté. Deux constructions sur la même version Python et zlib donnent les mêmes octets. Les résultats temporaires du test sous `target/` sont exclus de Git.
+[static-zip.py](static-zip.py) suit les références relatives depuis l’index, le manifeste et le service worker. Seules les ressources d’exécution au premier niveau de `portable/`, suivies dans Git et identiques à HEAD, sont admissibles. Les tests, notices, fichiers de configuration et répertoires locaux restent hors archive. Le ZIP contient également la licence MIT `LICENSE.hash-wasm`. Le contrôle impose une seule balise de version `guuu-version` égale à `0.1.0-rc18`. Actualiser cette référence et les révisions RPM et DEB ensemble à la prochaine version. [test_static_zip.py](test_static_zip.py) compare cet inventaire à celui du client courant et vérifie le refus d’un fichier ajouté. Le rapport affiche l’identifiant Git de l’arbre `HEAD:portable` et le SHA-256 du ZIP. Conserver ce rapport avec le commit de construction. Deux constructions sur la même version Python et zlib donnent les mêmes octets. Les résultats temporaires du test sous `target/` sont exclus de Git.
 
 Extraire dans un dossier de prévisualisation vide. L’index, le manifeste, les deux icônes et les modules doivent être directement à la racine, sans dossier `portable/`. Servir les modules JavaScript et le manifeste avec leurs types MIME corrects sur HTTPS. Vérifier depuis un profil vierge l’ouverture de `/`, l’installation PWA et la portée du service worker. Ce ZIP ne fournit aucune API de liens. Les associations et partages directs utilisent S3. Les kits et invitations peuvent être transmis comme fichiers. Le mode avancé par relais nécessite un service distinct. Conserver une copie du site précédent pour pouvoir rétablir l’ensemble de ses ressources en cas d’échec.
+
+
+### Publication HTTPS
+
+Préparer une génération par empreinte du ZIP dans un répertoire neuf, comparer les fichiers extraits et basculer le répertoire servi en une opération. Garder la génération précédente pour revenir en arrière. Prévenir les utilisateurs avant la bascule et attendre la fin des transferts ou lectures avant de recharger. Les imports tardifs d’un onglet ancien peuvent charger un module plus récent après une bascule. Configurer `Cache-Control: no-store` et `Permissions-Policy: microphone=()`. Ne jamais mettre en cache les réponses S3, flux déchiffrés ou URL privées. Aucun suivi tiers sur cette origine.
+
+Servir le contenu du ZIP à la racine, dans `/portable/` ou dans un préfixe dédié terminé par une barre oblique. Tester l’ouverture, le rechargement, la portée du manifeste, les deux icônes et `media-sw.js` sous chaque chemin. Conserver les routes des liens antérieurs sur leur origine de confiance. Un changement d’origine isole les profils du navigateur. Tester l’ouverture sur la nouvelle origine avant de retirer l’ancienne. La [passerelle Python et SQLite](../gateway/README.md) est facultative pour S3 direct.
+
+Sur le stockage, limiter CORS à l’origine HTTPS exacte du client, sans chemin. Autoriser GET pour la liste et les lectures, PUT pour les écritures et DELETE seulement pour les opérations qui le réclament, notamment le retrait de partages directs. Traiter les prévols OPTIONS. Autoriser selon les fonctions `Authorization`, `x-amz-date`, `x-amz-content-sha256`, `If-None-Match`, `If-Match`, `Content-Type` et `Range`. Exposer `ETag` pour la suppression conditionnelle. En cas de refus navigateur, vérifier l’origine et les en-têtes du prévol avant de tester les droits de la clé avec des données synthétiques. CORS ne remplace jamais les permissions S3.

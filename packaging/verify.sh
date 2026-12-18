@@ -7,10 +7,10 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 [[ $# == 1 && -d $1 ]] || die 'Usage : bash packaging/verify.sh OUT'
 out=$(realpath -e -- "$1")
 cd "$(dirname "$0")/.."
-rpm=guuu-0.1.0-12.fc44.x86_64.rpm
-deb=guuu_0.1.0-12_amd64.deb
+rpm=guuu-0.1.0-13.fc44.x86_64.rpm
+deb=guuu_0.1.0-13_amd64.deb
 linux=guuu-0.1.0-linux-x86_64.tar.gz
-web=guuu-web-0.1.0.tar.gz
+web=guuu-web.zip
 packages=("$rpm" "$deb" "$linux" "$web")
 for file in SHA256SUMS "${packages[@]}"; do
     [[ -s $out/$file && -f $out/$file && ! -L $out/$file ]] || die "Fichier absent ou indirect : $file"
@@ -27,6 +27,8 @@ mkdir -p target
 work=$(mktemp -d "$PWD/target/verify.XXXXXXXX")
 trap 'find "$work" -depth -delete' EXIT
 mkdir "$work"/{rpm,deb,linux,web}
+[[ $(rpm -qp --qf '%{VERSION}-%{RELEASE}.%{ARCH}' "$out/$rpm") == 0.1.0-13.fc44.x86_64 ]] || die 'Version ou architecture RPM incorrecte'
+[[ $(dpkg-deb -f "$out/$deb" Version) == 0.1.0-13 && $(dpkg-deb -f "$out/$deb" Architecture) == amd64 ]] || die 'Version ou architecture DEB incorrecte'
 rpm -qp --requires "$out/$rpm" > "$work/requires"
 for dep in /usr/bin/secret-tool gnome-keyring dbus; do
     grep -Fxq "$dep" "$work/requires" || die "Dépendance RPM absente : $dep"
@@ -37,7 +39,8 @@ rpm2cpio "$out/$rpm" | (cd "$work/rpm" && cpio -idm --quiet --no-absolute-filena
 [[ $(dpkg-deb -f "$out/$deb" Suggests) == "python3-venv, nodejs (>= 22)" ]]
 dpkg-deb -x "$out/$deb" "$work/deb"
 tar --no-same-owner -xzf "$out/$linux" -C "$work/linux"
-tar --no-same-owner -xzf "$out/$web" -C "$work/web"
+python3 packaging/static-zip.py --verify "$out/$web"
+python3 -m zipfile -e "$out/$web" "$work/web"
 
 # Les comparaisons incluent les noms cachés et refusent les liens et fichiers spéciaux.
 check_inventory() {
@@ -87,21 +90,10 @@ with open(sys.argv[1], "rb") as binary, mmap.mmap(binary.fileno(), 0, access=mma
         sys.exit("Moteur de transfert absent ou périmé dans le bureau empaqueté.")
 CHECK
 
-client=$work/web/guuu-web
-assets=(guuu-web/README.md guuu-web/ui/index.html)
-[[ -s $client/README.md ]] || die 'Notice web absente'
-cmp -- ui/dist/index.html "$client/ui/index.html"
-for asset in ui/dist/assets/index-*.js ui/dist/assets/index-*.css ui/dist/assets/manrope-*.woff2; do
-    cmp -- "$asset" "$client/ui/assets/${asset##*/}"
-    assets+=("guuu-web/ui/assets/${asset##*/}")
-done
-for file in portable/index.html portable/manifest.webmanifest portable/guuu-{192,512}.png portable/*.js portable/*.css portable/LICENSE.hash-wasm; do
-    cmp -- "$file" "$client/$file"
-    assets+=("guuu-web/$file")
-done
-for file in index.html style.css app.js windows.js; do
-    cmp -- "web/companion/$file" "$client/companion/$file"
-    assets+=("guuu-web/companion/$file")
+assets=()
+for file in portable/LICENSE.hash-wasm portable/index.html portable/manifest.webmanifest portable/*.png portable/*.js portable/*.css; do
+    cmp -- "$file" "$work/web/${file##*/}"
+    assets+=("${file##*/}")
 done
 check_inventory "$work/web" "${assets[@]}"
-echo 'Archive web validée, interface et compagnon identiques aux ressources locales.'
+echo 'ZIP Web extrait et comparé aux sources du client.'
