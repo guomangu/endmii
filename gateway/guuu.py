@@ -23,6 +23,7 @@ import threading
 import time
 
 POLICY = (
+    "Permissions-Policy: microphone=()\r\n"
     "Connection: close\r\nCache-Control: no-store\r\n"
     "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n"
     "Cross-Origin-Resource-Policy: same-origin\r\nX-Frame-Options: DENY\r\n"

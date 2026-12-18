@@ -12,6 +12,16 @@ try {
   execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=blue:s=320x180:r=15:d=3','-c:v','libvpx','-threads','1',film])
   browser=await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1']})
   const page=await browser.newPage({serviceWorkers:'block'})
+  await page.context().grantPermissions([])
+  await page.addInitScript(()=>{
+    window.captureAttempts=0
+    for(const name of ['getUserMedia','getDisplayMedia']){
+      navigator.mediaDevices[name]=async ()=>{
+        window.captureAttempts++
+        throw new DOMException('Denied','NotAllowedError')
+      }
+    }
+  })
   let unexpected=0
   page.on('pageerror',()=>unexpected++)
   await page.route('**/*',route=>{
@@ -21,6 +31,9 @@ try {
     return route.abort()
   })
   await page.goto(base)
+  assert.deepEqual(await page.evaluate(()=>Promise.all(
+    ['notifications','camera','microphone'].map(async name=>(await navigator.permissions.query({name})).state)
+  )),['denied','denied','denied'])
   const result=await page.evaluate(async data=>{
     const {mediaMetadata}=await import('./metadata.js')
     const {tracks}=await import('./viewer.js')
@@ -56,6 +69,7 @@ try {
   await active(null)
   await checkViewer(page,directory)
   await checkAndroidPort(browser)
+  assert.equal(await page.evaluate(()=>window.captureAttempts),0)
   assert.equal(unexpected,0)
   console.log('WebM 3 secondes 320×180, SRT français, VTT anglais et désactivation OK')
 } finally {
