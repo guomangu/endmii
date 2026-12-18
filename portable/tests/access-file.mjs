@@ -48,3 +48,24 @@ test('Refus avant ouverture et diagnostics sans fragment',async()=>{
     await assert.rejects(encodeAccessFile(url),e=>['link','intent'].includes(e.code) && !e.message.includes(seed))
   }
 })
+
+test('QR et texte peuvent associer sans élargir le fichier v1',async t=>{
+  const {directPairUrl}=await import('../link-origin.js')
+  const {inspectIncoming,readQR}=await import('../access-file.js')
+  const url=await directPairUrl(base,id,seed,{...ticket,signatures:[cap]})
+  t.mock.method(globalThis,'fetch',()=>assert.fail('réseau'))
+  let closed=0,width=1024,codes=[{rawValue:url}]
+  globalThis.createImageBitmap=async()=>({width,height:2048,close(){closed++}})
+  globalThis.BarcodeDetector=class{detect(){return codes}}
+  t.after(()=>{delete globalThis.createImageBitmap;delete globalThis.BarcodeDetector})
+  const file=new Blob(['qr'])
+  assert.equal((await inspectIncoming(await readQR(file),ticket.issued)).kind,'pair')
+  await assert.rejects(inspectIncoming(url,ticket.issued+120000))
+  await assert.rejects(inspectIncoming(url.slice(0,-1)+'!',ticket.issued))
+  await assert.rejects(encodeAccessFile(url),{code:'intent'})
+  codes.push(codes[0])
+  await assert.rejects(readQR(file))
+  width=9000
+  await assert.rejects(readQR(file))
+  assert.equal(closed,3)
+})

@@ -83,6 +83,7 @@
     <label>Mot de passe du coffre<input type="password" id="local-password" name="password" required minlength="12" maxlength="4096" autocomplete="off"></label>
     <button type="button" id="toggle-local-password" aria-controls="local-password" aria-pressed="false">Afficher le mot de passe</button>
     <button type="button" id="browser-fill" hidden>Remplir avec le gestionnaire</button>
+    <button type="button" id="browser-unlock" hidden>Déverrouiller avec le gestionnaire</button>
     <small id="browser-scope">Dans le navigateur, le profil dépend de l’adresse du site. Le gestionnaire de mots de passe peut se synchroniser entre appareils.</small>
     <div class="password-choice">
       <label><input type="checkbox" id="auto-local" autocomplete="off" aria-describedby="auto-local-help" disabled>Sauvegarder le mot de passe</label>
@@ -247,6 +248,7 @@
           <small role="status" id="kit-result"></small>
         </form>
       </details>
+      <label><input id="opening-metrics" type="checkbox" autocomplete="off">Afficher les mesures locales à la prochaine ouverture</label>
       <button type="button" id="open-link-access">Ouvrir un lien ou un fichier</button>
       <button id="link-origin-access" type="button">Adresse publique des liens</button>
     </div>
@@ -357,6 +359,7 @@
     <details class="account-category" id="category-shares">
       <summary>Partages</summary>
       <div class="category-body">
+    <details id="opening-report" hidden><summary>Mesures locales de l’ouverture</summary><output id="opening-values"></output></details>
     <button id="open-link-drive" type="button">Ouvrir un lien ou un fichier</button>
     <button id="manage-links" hidden>Mes liens de partage</button>
     <details id="share-controls" class="backup-panel">
@@ -632,7 +635,7 @@
   <h2 id="paste-link-title">Ouvrir un lien ou un fichier</h2>
   <form id="paste-link-form" autocomplete="off">
     <label>Lien privé<input type="password" id="paste-link-url" autocorrect="off" required maxlength="1800" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
-    <label hidden>Choisir ou déposer un fichier d’accès .guuu<input id="paste-link-file" type="file" accept=".guuu" disabled></label>
+    <label hidden>Ouvrir un fichier GUUU<input id="paste-link-file" type="file" accept=".guuu,.guuuaccount,.guuuinvite,.guuutrust,.json" disabled></label>
     <small hidden id="access-import-off">Import de fichiers d’accès désactivé dans cette version. Collez le lien privé ou ouvrez le fichier avec une version compatible. Les sauvegardes restent accessibles.</small>
     <label hidden>Lire un QR depuis une image, sans caméra<input id="paste-link-scan" type="file" accept="image/png,image/jpeg"></label>
     <small id="paste-preview" role="status"></small>
@@ -721,6 +724,7 @@
     <canvas id="link-qr" aria-label="Code QR du lien de partage" hidden></canvas>
     <strong id="link-expiry"></strong>
     <small id="link-update-help"></small>
+    <small>Toute personne disposant de ce fichier peut présenter le lien. Transmettez la phrase éventuelle séparément.</small>
     <div class="actions"><button id="link-copy" class="primary">Copier le lien</button><button id="link-file">Télécharger le fichier .guuu</button><button id="link-show-qr">Afficher le QR code</button><button id="link-update">Actualiser</button><button id="link-renew">Renouveler</button><button id="link-revoke">Retirer l’accès</button><button id="link-forget">Retirer de ma liste</button></div></div>
   </div>
   <section id="link-update-panel" hidden>
@@ -744,6 +748,7 @@
     </div>
     <button id="link-update-cancel">Annuler</button>
   </section>
+  <button type="button" id="retry-history" hidden>Réessayer l’enregistrement local</button>
   <small id="link-storage" role="status"></small>
   <div id="link-status" role="status" tabindex="-1"></div>
   <button id="link-close">Fermer</button>

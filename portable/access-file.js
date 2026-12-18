@@ -4,7 +4,7 @@
 // A recipient can copy or replace a bearer file. Only the original access protocol
 // checks the phrase, authority, manifest, scope and effective expiry at opening.
 import {randomId,seal,unseal} from './crypto.js'
-import {parseLink,parseDirectShare} from './link-origin.js'
+import {parseLink,parseDirectShare,parseDirectPair} from './link-origin.js'
 import {pairTransport} from './links.js'
 
 export const maxAccessBytes=4096
@@ -78,4 +78,34 @@ export async function decodeAccessFile(file){
     return url
   }catch{fail('integrity')}
   finally{plain?.fill(0)}
+}
+
+// QR and text may pair devices. GUUU-ACCESS v1 deliberately cannot.
+export async function inspectIncoming(url,now=Date.now()){
+  const route=parseLink(url)
+  if(!route.fragment.startsWith('#pair=')){
+    const link=await inspectAccessLink(url)
+    if(link.expires!==null && link.expires<=now) fail('link')
+    return link
+  }
+  const {fragment,webBase,origin,direct}=route
+  if(direct){
+    const {id,descriptor}=await parseDirectPair(fragment,webBase)
+    const expires=descriptor.issued+120000
+    if(expires<=now) fail('link')
+    return {...route,id,kind:'pair',expires}
+  }
+  const [id]=await pairTransport.parseLink(fragment,'pair',origin,webBase)
+  return {...route,id,kind:'pair'}
+}
+
+export async function readQR(file){
+  if(!file.size || file.size>4194304) fail('size')
+  const bitmap=await createImageBitmap(file)
+  try{
+    if(bitmap.width>8192 || bitmap.height>8192 || bitmap.width*bitmap.height>16777216) fail('size')
+    const codes=await new BarcodeDetector({formats:['qr_code']}).detect(bitmap)
+    if(codes.length!==1) fail('format')
+    return codes[0].rawValue
+  }finally{bitmap.close()}
 }

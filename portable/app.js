@@ -67,12 +67,13 @@ else if(keyring || androidProfiles) setProfileBridge(keyring || androidProfiles)
 function logOpening(stats){
   // Never forward the engine object or error messages to persistent consoles.
   const metrics={}
-  for(const key of ['pages','gets','bytes','peak','indexed','nativeJournal','events','accountMs',
+  for(const key of ['retries','pages','gets','bytes','peak','indexed','nativeJournal','events','accountMs',
     'keyReadyMs','indexedMs','firstPageMs','firstRootMs','listMs','lastGetMs','projectMs','totalMs']){
     if(Number.isFinite(stats[key])) metrics[key]=stats[key]
   }
   if(['ready','failed','cancelled'].includes(stats.outcome)) metrics.outcome=stats.outcome
-  console.info('GUUU · ouverture',metrics)
+  if(globalThis.guuuDiagnostics===true) console.info('GUUU · ouverture',metrics)
+  return metrics
 }
 function takeLink(){
   if(!/^#(link|access|pair)=/.test(location.hash)) return ''
@@ -325,8 +326,9 @@ async function signIn(config,password,options,interactive) {
   try {
     if(!options.recover && password.length < 12) throw new VaultError('Le mot de passe GUUU doit contenir au moins 12 caractères.')
     const start=performance.now()
-    const onDiagnostics=globalThis.guuuDiagnostics===true
-      ? logOpening : undefined
+    let opening
+    const onDiagnostics=globalThis.guuuDiagnostics===true || $('opening-metrics').checked
+      ? stats=>{opening=logOpening(stats)} : undefined
     const ready=prepareViewer()
     session = await open(config,password,{...options,journalAnchor:edit?.journalAnchor ?? config.journalAnchor,reference:config.reference,onDiagnostics,onFolder:preview?.receive,onProgress:message=>{
       if(ticket===generation) progress(message)
@@ -410,7 +412,7 @@ async function signIn(config,password,options,interactive) {
       localSessions.set(session,profile)
       if(!options.automatic){
         try{
-          if(rememberEnabled()) await touchProfile(profile.id,profile.generation)
+          if(rememberEnabled()) await touchProfile(profile.id,profile.generation,profile,session)
           if(keyring && options.consent!==false && rememberEnabled() && autoEnabled() && profile.auto && profile.suspended && ticket===generation){
             await keyring('savePassword',{...passwordRef(profile),password})
             if(ticket!==generation) throw new Error()
@@ -455,7 +457,12 @@ async function signIn(config,password,options,interactive) {
     wipe()
     activate(session,preview?.target)
     if(!options.local) void monitorJournal(session).catch(()=>anchorWarning(session))
-    if(onDiagnostics) console.info('GUUU · ouverture avec rendu DOM (ms)',Math.round(performance.now()-start))
+    $('opening-report').hidden=!opening
+    if(opening){
+      opening.treeMs=Math.round(performance.now()-start)
+      $('opening-values').textContent=Object.entries(opening).map(([key,value])=>key+' '+value).join(' · ')
+      if(globalThis.guuuDiagnostics===true) console.info('GUUU · ouverture avec rendu DOM (ms)',opening.treeMs)
+    }
     if(notice) progress(notice)
     return session
   } catch (reason) {
@@ -601,6 +608,7 @@ function autoReason(){
 }
 function localChoice(){
   const profile=selected(), choice=$('auto-local')
+  if(browserEnabled()) choice.parentElement.lastChild.textContent='Enregistrer dans le gestionnaire'
   choice.parentElement.hidden=!keyring && !browserEnabled()
   choice.disabled=!!autoReason() || !profile || !!(profile.suspended && !profile.auto)
   $('auto-local-help').textContent=autoReason() || (browserEnabled()?browserWarning:profile?.suspended && !profile.auto?
@@ -695,8 +703,7 @@ if(windowsProfiles || webPortability){
       if(file.size>maxProfileBytes) throw new Error()
       const text=await file.text()
       if(ticket!==generation) return
-      if(windowsProfiles) await windowsProfiles.importProfile(text)
-      else await importWebProfile(text)
+      await importWebProfile(text)
       if(ticket!==generation) return
       wipe()
     }catch{
@@ -721,27 +728,35 @@ if(windowsProfiles || webPortability){
     finally{if(ticket===generation) working(false)}
   }
 }
-$('browser-fill').onclick=async()=>{
+let passwordRevision=0
+$('local-password').addEventListener('input',()=>passwordRevision++)
+$('browser-unlock').onclick=$('browser-fill').onclick=async event=>{
+  const unlock=event.currentTarget.id==='browser-unlock', revision=passwordRevision
   const profile=selected(), ticket=generation
   if(!profile || busy || !browserEnabled() || $('local-login').hidden) return
+  if($('local-password').value) return error('Effacez la saisie avant de consulter le gestionnaire.')
   working(true)
   error()
-  $('local-password').value=''
   try{
     const value=await readBrowserPassword(profile)
     if(ticket!==generation || selected()!==profile || $('local-login').hidden) return
     const rows=await listProfiles()
     if(ticket!==generation || selected()!==profile || $('local-login').hidden || !browserEnabled() ||
       !rows.some(row=>row.id===profile.id && row.generation===profile.generation)) throw new Error()
+    if(passwordRevision!==revision || $('local-password').value) return
     $('local-password').value=value
-  }catch{
-    if(ticket===generation) error('Aucun mot de passe correspondant ou demande annulée. Saisissez votre mot de passe.')
+  }catch(reason){
+    if(ticket===generation) error(reason.code==='cancelled'?'Demande annulée.':reason.code==='mismatch'?
+      'Aucun mot de passe correspondant à ce profil.':'Gestionnaire indisponible. Saisissez votre mot de passe.')
+    return
   }finally{
     if(ticket===generation){
       working(false)
       $($('local-password').value?'unlock':'local-password').focus()
     }
   }
+  if(unlock && ticket===generation && selected()===profile && passwordRevision===revision &&
+    $('local-password').value && $('local-password').checkValidity()) await unlockLocal('manual')
 }
 function localView(show){
   if(show) clearCredentials()
@@ -750,8 +765,8 @@ function localView(show){
   const profile=show && selected()
   const autocomplete=profile && webClient && autoEnabled() && rememberEnabled()
   $('local-browser-id').value=autocomplete?browserPasswordId(profile):''
-  $('local-password').autocomplete=autocomplete && !browserPasswordAvailable()?'current-password':'off'
-  $('browser-fill').hidden=!profile || !browserEnabled()
+  $('local-password').autocomplete=autocomplete?'current-password':'off'
+  $('browser-unlock').hidden=$('browser-fill').hidden=!profile || !browserEnabled()
   $('auto-local').checked=!!(keyring && profile?.auto)
   localChoice()
   if(show) $('local-password').focus()
@@ -1268,6 +1283,8 @@ function activate(session,folderId){
   if(session.access!=='owner') $('migrate').hidden=true
 }
 function lock(all=false,keepDraft=false){
+  $('opening-values').textContent=''
+  $('opening-report').hidden=true
   received.length=0
   generation++
   connection?.abort()
@@ -3843,25 +3860,12 @@ async function inspectPaste(file,scan=false){
       return
     }
     if(revision!==pasteGeneration) return
-    const {decodeAccessFile,inspectAccessLink}=await import('./access-file.js')
-    if(!file && parseLink(raw).fragment.startsWith('#pair=')){
-      info.textContent='Association d’appareil · Vérifiez la provenance du lien avant de continuer.'
-      return
-    }
-    let url=raw
-    if(scan){
-      if(file.size>4194304) throw Error()
-      const bitmap=await createImageBitmap(file)
-      try{
-        const codes=await new BarcodeDetector({formats:['qr_code']}).detect(bitmap)
-        if(codes.length!==1) throw Error()
-        url=codes[0].rawValue
-      } finally {bitmap.close()}
-    } else if(file) url=await decodeAccessFile(file)
-    const link=await inspectAccessLink(url)
+    const {decodeAccessFile,inspectIncoming,readQR}=await import('./access-file.js')
+    const url=scan?await readQR(file):file?await decodeAccessFile(file):raw
+    const link=await inspectIncoming(url)
     if(revision!==pasteGeneration) return
     pasted.value=url
-    info.textContent=(link.fragment.startsWith('#link=')?'Lecture · sélection partagée':'Accès à retirer · droits à vérifier')+
+    info.textContent=(link.kind==='pair'?'Association d’appareil · Vérifiez la provenance et comparez les codes sur les deux appareils':link.fragment.startsWith('#link=')?'Lecture · sélection partagée':'Accès à retirer · droits à vérifier')+
       ' · Émetteur non vérifié · '+(link.direct?'Stockage ':'Service de partage avancé ')+link.origin+
       (link.storage && link.storage!==link.origin?' · Stockage '+link.storage:'')+
       (link.expires?' · '+expiry(link):' · Échéance à vérifier après ouverture')
@@ -3894,7 +3898,7 @@ $('paste-link-form').ondrop=e=>{
 }
 $('paste-link-close').onclick=closePasteLink
 $('paste-link-dialog').oncancel=e=>{e.preventDefault();closePasteLink()}
-$('paste-link-form').onsubmit=event=>{
+$('paste-link-form').onsubmit=async event=>{
   event.preventDefault()
   const status=$('paste-link-status')
   const connected=current && !busy && !$('drive').hidden
@@ -3903,8 +3907,15 @@ $('paste-link-form').onsubmit=event=>{
     return
   }
   let link
-  try{link=parseLink($('paste-link-url').value.trim())}
+  const revision=++pasteGeneration, ticket=generation
+  try{
+    const {inspectIncoming}=await import('./access-file.js')
+    link=await inspectIncoming(pasted.value.trim())
+    if(revision!==pasteGeneration || ticket!==generation || busy || !$('paste-link-dialog').open ||
+      !(connected?current && !$('drive').hidden:availableForLink())) return
+  }
   catch{
+    if(revision!==pasteGeneration || ticket!==generation) return
     pasteGeneration++
     $('paste-preview').textContent=$('paste-link-url').value=''
     status.textContent='Lien GUUU invalide. Copiez le lien HTTPS complet.'
