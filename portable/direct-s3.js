@@ -1,4 +1,4 @@
-import {normalize,bounded,pairBytes,pairRequest,pairSignature,pairRemoval} from './s3.js'
+import {sign,shareRequest,shareSignature,shareRemoval,sharePath,normalize,bounded,pairBytes,pairRequest,pairSignature,pairRemoval} from './s3.js'
 import {validateOrigin} from './link-origin.js'
 import {parseReference} from './vault-identity.js'
 
@@ -115,4 +115,82 @@ export async function createPairTransport(config,prefix,id){
 export function openPairTransport(descriptor){
   const ticket=validate(descriptor)
   return transport(ticket,ticket.signatures)
+}
+
+const maxManifest=4194304
+function shareDescriptor(input,expired=false){
+  check(input && Object.keys(input).length===8)
+  const {url,region,accessKey,prefix,id,issued,ttl,signature}=input
+  check(validateOrigin(url)===url && parseReference(prefix).prefix===prefix && hex(id) && hex(signature))
+  const clean=normalize({url,region,accessKey,username:'share',secretKey:'-'})
+  check(clean.region===region && clean.accessKey===accessKey &&
+    Number.isSafeInteger(issued) && issued>0 && issued%1000===0 && issued<=Date.now()+60000 &&
+    Number.isInteger(ttl) && ttl>=1 && ttl<=604800)
+  if(!expired) active(issued+ttl*1000)
+  return Object.freeze({url,region,accessKey,prefix,id,issued,ttl,signature})
+}
+
+export async function createShareTicket(config,prefix,id,issued,ttl){
+  const clean=normalize(config)
+  const {url,region,accessKey}=clean
+  check(!config.sessionToken)
+  const common={url,region,accessKey,prefix,id,issued,ttl}
+  shareDescriptor({...common,signature:'0'.repeat(64)})
+  return shareDescriptor({...common,signature:await shareSignature(clean,common)})
+}
+
+async function shareFetch(destination,method,signal,options={},expires){
+  signal?.throwIfAborted()
+  if(expires) active(expires)
+  const timeout=AbortSignal.timeout(Math.max(1,Math.min(60000,expires?expires-Date.now():60000)))
+  const control=signal?AbortSignal.any([signal,timeout]):timeout
+  let response
+  try{
+    response=await fetch(destination,{...policy,...options,method,signal:control})
+    check(!response.redirected)
+    if(method==='GET' && response.status===200){
+      const bytes=await bounded(response,maxManifest)
+      active(expires)
+      check(bytes.length>0)
+      return bytes
+    }
+    if(method==='PUT' && [200,204].includes(response.status)){
+      const etag=response.headers.get('etag')
+      return etag && /^"[a-zA-Z0-9._-]{1,128}"$/.test(etag)?etag:null
+    }
+    if(method==='DELETE' && response.status===204) return true
+  }catch{
+    signal?.throwIfAborted()
+    if(expires) active(expires)
+    throw Object.assign(new Error('Manifeste S3 indisponible.'),{status:0})
+  }finally{
+    if(response?.body && !response.body.locked) response.body.cancel().catch(()=>{})
+  }
+  const status=response.status
+  throw Object.assign(new Error('Accès au manifeste S3 refusé.'),{status,code:status===412?'conflict':'s3'})
+}
+
+export async function getShare(descriptor,signal){
+  const ticket=shareDescriptor(descriptor)
+  return shareFetch(shareRequest(ticket).url+ticket.signature,'GET',signal,{},ticket.issued+ticket.ttl*1000)
+}
+
+export async function putShare(config,descriptor,bytes,signal){
+  const ticket=shareDescriptor(descriptor)
+  const clean=normalize(config)
+  check(!config.sessionToken && clean.url===ticket.url && clean.region===ticket.region && clean.accessKey===ticket.accessKey)
+  check(bytes instanceof Uint8Array && bytes.length>0 && bytes.length<=maxManifest)
+  const body=new Uint8Array(bytes)
+  const path=sharePath(ticket.prefix,ticket.id)
+  check(await shareSignature(clean,ticket)===ticket.signature)
+  const headers=await sign(clean,'PUT',path,{},body,new Date(),true)
+  return shareFetch(clean.url+path,'PUT',signal,{body,headers},ticket.issued+ticket.ttl*1000)
+}
+
+export async function deleteShare(config,descriptor,etag,signal){
+  const ticket=shareDescriptor(descriptor,true)
+  const clean=normalize(config)
+  check(!config.sessionToken && clean.url===ticket.url && clean.region===ticket.region)
+  const {url,headers}=await shareRemoval(clean,ticket.prefix,ticket.id,etag)
+  return shareFetch(url,'DELETE',signal,{headers})
 }

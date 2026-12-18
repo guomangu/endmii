@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash,createHmac} from 'node:crypto'
-import {createPairTransport,openPairTransport} from '../direct-s3.js'
+import {createPairTransport,openPairTransport,createShareTicket,putShare,getShare,deleteShare} from '../direct-s3.js'
 
 const config={url:'https://demo.s3.eu-west-1.amazonaws.com',username:'alice',
   region:'eu-west-1',accessKey:'demo',secretKey:'fakeSecret'}
@@ -11,7 +11,7 @@ const bytes=new Uint8Array([0,5,9])
 const mac=(key,value)=>createHmac('sha256',key).update(value).digest()
 const hash=value=>createHash('sha256').update(value).digest('hex')
 
-function verify(url,options){
+function verify(url,options,ttl=120){
   const {method,headers,body}=options
   assert.equal(options.credentials,'omit')
   assert.equal(options.redirect,'error')
@@ -28,7 +28,7 @@ function verify(url,options){
     Object.assign(fields,{'content-length':body.size,'if-none-match':'*'})
   }
   const names=Object.keys(fields).sort()
-  assert.equal(q.get('X-Amz-Expires'),'120')
+  assert.equal(q.get('X-Amz-Expires'),String(ttl))
   assert.equal(q.get('X-Amz-SignedHeaders'),names.join(';'))
   assert.equal(q.get('X-Amz-Credential'),'demo/'+scope)
   const signature=q.get('X-Amz-Signature')
@@ -103,5 +103,60 @@ test('Chemins, expiration, taille, redirection et absence de fuite',async t=>{
   t.mock.method(Date,'now',()=>expires)
   assert.throws(()=>openPairTransport(ticket),{code:'expired'})
   await assert.rejects(sender.get('answer'),{code:'expired'})
+  assert.equal(calls.mock.callCount(),3)
+})
+
+test('Manifeste direct, signature GET et révocation conditionnelle après expiration',async t=>{
+  const issued=Math.floor(Date.now()/1000)*1000,ttl=604800
+  const path='/'+prefix+'shares/'+id+'/manifest'
+  const ticket=await createShareTicket(config,prefix,id,issued,ttl)
+  assert.ok(!JSON.stringify(ticket).includes(config.secretKey))
+  let saved
+  const calls=t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.equal(new URL(url).pathname,path)
+    assert.equal(options.redirect,'error')
+    assert.equal(options.credentials,'omit')
+    if(options.method==='PUT'){
+      assert.equal(options.headers['if-none-match'],'*')
+      assert.match(options.headers.Authorization,/SignedHeaders=host;if-none-match;/)
+      assert.equal(options.headers['x-amz-content-sha256'],hash(bytes))
+      if(saved) return new Response(null,{status:412})
+      saved=options.body
+      return new Response(null,{status:200,headers:{ETag:'"original"'}})
+    }
+    if(options.method==='GET'){
+      verify(url,options,ttl)
+      return new Response(saved)
+    }
+    assert.equal(options.method,'DELETE')
+    assert.match(options.headers.Authorization,/SignedHeaders=host;if-match;/)
+    return new Response(null,{status:options.headers['if-match']==='"original"'?204:412})
+  })
+  const etag=await putShare(config,ticket,bytes)
+  assert.equal(etag,'"original"')
+  await assert.rejects(putShare(config,ticket,bytes),{status:412})
+  assert.deepEqual(await getShare(ticket),bytes)
+  t.mock.method(Date,'now',()=>issued+ttl*1000)
+  await assert.rejects(getShare(ticket),{code:'expired'})
+  for(const unsafe of [null,'*','"a"\r\nX: bad','W/"weak"']) await assert.rejects(deleteShare(config,ticket,unsafe))
+  await assert.rejects(deleteShare(config,ticket,'"different"'),{status:412})
+  assert.equal(await deleteShare(config,ticket,etag),true)
+  assert.equal(calls.mock.callCount(),5)
+})
+
+test('Manifeste direct v2, refus avant accès et absence de récupération implicite',async t=>{
+  const issued=Math.floor(Date.now()/1000)*1000
+  const ticket=await createShareTicket(config,'guuu/v2/'+'a'.repeat(64)+'/',id,issued,600)
+  const calls=t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:200}))
+  for(const override of [{url:'https://demo.example.internal'},{prefix:prefix+'../'},{issued:issued+70000},{ttl:604801},{ttl:0},{id:'invalid'},{secretKey:'x'}])
+    await assert.rejects(getShare({...ticket,...override}))
+  await assert.rejects(putShare(config,ticket,new Uint8Array(4194305)))
+  await assert.rejects(putShare(config,{...ticket,signature:'f'.repeat(64)},bytes))
+  assert.equal(calls.mock.callCount(),0)
+  assert.equal(await putShare(config,ticket,bytes),null)
+  calls.mock.mockImplementation(async()=>new Response(null,{status:302,headers:{Location:config.url}}))
+  await assert.rejects(getShare(ticket),{status:302})
+  calls.mock.mockImplementation(async()=>new Response(bytes,{headers:{'content-length':'4194305'}}))
+  await assert.rejects(getShare(ticket))
   assert.equal(calls.mock.callCount(),3)
 })
