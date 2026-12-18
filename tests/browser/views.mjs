@@ -1,10 +1,14 @@
 import {chromium} from 'playwright'
 import {storage,base,origin,unexpected} from '../../portable/tests/mock-s3.mjs'
-import {mkdir} from 'node:fs/promises'
+import {join,resolve} from 'node:path'
+import {access,mkdir} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
 
-const output=new URL('../../target/views/',import.meta.url)
+const archive=process.argv[2]
+const source=archive?resolve(archive):fileURLToPath(new URL('../../portable/',import.meta.url))
+await access(join(source,'index.html'))
+const output=new URL(archive?'../../target/views-zip/':'../../target/views/',import.meta.url)
 await mkdir(output,{recursive:true})
 const filename='Au bord du lac — enregistrement de démonstration — '+ 'été'.repeat(18)+'.wav'
 function tone(){
@@ -37,7 +41,7 @@ try{
     if(url.startsWith(base)){
       const file=url.slice(base.length)||'index.html'
       if(!/^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(file)) return route.abort()
-      return route.fulfill({path:fileURLToPath(new URL('../../portable/'+file,import.meta.url))})
+      return route.fulfill({path:join(source,file)})
     }
     return storage(route)
   })
@@ -60,7 +64,19 @@ try{
     await page.setViewportSize({width:1280,height:920})
     console.log(name,'OK')
   }
+  async function focused(id){
+    await page.waitForFunction(id=>{
+      const el=document.activeElement
+      if(el.id!==id || !el.matches(':focus-visible')) return false
+      const {x,y,width,height}=el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(x+width/2,y+height/2))
+    },id)
+  }
   await capture('connexion')
+  const mode=page.locator('#mode')
+  assert.equal(await mode.inputValue(),'login')
+  assert.notEqual(await mode.locator('option:checked').innerText(),'Se connecter')
+  assert.notEqual(await mode.evaluate(el=>el.labels[0].firstChild.textContent.trim()),'Accès')
   await page.selectOption('#mode','create')
   for(const [id,value] of Object.entries({url:origin,region:'eu-west-4',username:'demo-owner',
     accessKey:'demo-access',secretKey:'demo-secret',password:'fictive-pass-12345'})) await page.fill('#'+id,value)
@@ -80,6 +96,27 @@ try{
   const row=page.locator('.entry').filter({hasText:filename})
   await row.waitFor()
   await capture('drive','.entry')
+  await page.setViewportSize({width:320,height:844})
+  const clipped=await page.locator('#destinations, #sections').evaluateAll(groups=>{
+    const truncated=[]
+    for(const group of groups){
+      const bounds=group.getBoundingClientRect()
+      for(const button of group.querySelectorAll('button:not([hidden])')){
+        const box=button.getBoundingClientRect()
+        if(!box.width || box.left<Math.max(0,bounds.left)-1 ||
+           box.right>Math.min(innerWidth,bounds.right)+1 ||
+           button.scrollWidth>button.clientWidth+1) truncated.push(button.innerText)
+      }
+    }
+    return truncated
+  })
+  assert.deepEqual(clipped,[])
+  await page.focus('#nav-home')
+  for(const name of ['files','media','shares','settings']){
+    await page.keyboard.press('Tab')
+    await focused('nav-'+name)
+  }
+  await page.setViewportSize({width:1280,height:920})
   await row.locator('.open').click()
   const audio=page.locator('dialog.guuu-viewer audio')
   await audio.waitFor()
@@ -93,7 +130,19 @@ try{
   await row.locator('.select-entry').check()
   await page.click('#share-selection')
   await page.waitForSelector('#link-ttl')
+  const summary=await page.innerText('#link-summary')
+  assert.match(summary,/\b1 fichier\b/)
+  assert.doesNotMatch(summary,/\(s\)|\b0 dossier/)
+  assert.doesNotMatch(await page.innerText('#link-dialog'),/option avancée[^\n]*service[^\n]*avancé/i)
   await capture('partage','#link-ttl')
+  await page.setViewportSize({width:320,height:390})
+  await page.focus('#link-ttl')
+  for(const id of ['link-phrase','link-create','link-close']){
+    await page.keyboard.press('Tab')
+    await focused(id)
+  }
+  assert.ok(await page.locator('#link-dialog').evaluate(el=>el.scrollTop>0))
+  await page.setViewportSize({width:1280,height:920})
   await page.keyboard.press('Escape')
   await page.waitForSelector('#link-ttl',{state:'hidden'})
   assert.ok(await row.locator('.select-entry').isChecked())
