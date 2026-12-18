@@ -165,12 +165,12 @@ try{
   await owner.locator('.entry').filter({hasText:'après.txt'}).waitFor()
   async function paste(allow){
     await guest.fill('#paste-link-url',link)
-    let verified=false
-    guest.once('dialog',d=>{
-      verified=d.message().includes(fields.url)
-      return allow?d.accept():d.dismiss()
-    })
-    await guest.click('#paste-link-open')
+    const pending=guest.waitForEvent('dialog')
+    const click=guest.click('#paste-link-open')
+    const dialog=await pending
+    const verified=dialog.message().includes(fields.url)
+    await (allow?dialog.accept():dialog.dismiss())
+    await click
     assert.ok(verified)
   }
   phase='bouton bureau'
@@ -184,6 +184,7 @@ try{
   await guest.locator('#paste-preview').filter({hasText:invalid}).waitFor()
   assert.equal(await guest.innerText('#paste-preview'),invalid)
   await guest.click('#paste-link-open')
+  await guest.locator('#paste-link-status').filter({hasText:invalid}).waitFor()
   assert.equal(await guest.innerText('#paste-link-status'),invalid)
   assert.equal(await guest.inputValue('#paste-link-url'),'')
   assert.equal(external,beforePaste)
