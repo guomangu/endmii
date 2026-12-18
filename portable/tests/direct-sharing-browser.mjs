@@ -1,3 +1,4 @@
+import {desktopAction} from "./desktop-action-browser.mjs"
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
@@ -72,7 +73,7 @@ try{
   const owner=await device(false),guest=await device(true)
   await owner.click('#link-origin-access')
   await owner.fill('#link-origin',web)
-  await owner.fill('#link-relay','https://relay.example.org')
+  assert.ok(await owner.isHidden('#link-relay'))
   owner.once('dialog',d=>d.accept())
   await owner.click('#link-origin-save')
   await owner.click('#link-origin-close')
@@ -138,6 +139,8 @@ try{
     await guest.click('#paste-link-open')
     assert.ok(verified)
   }
+  phase='bouton bureau'
+  await desktopAction(browser,web,link,'guest',fields.url)
   phase='accès invité'
   await guest.click('#open-link-access')
   await paste(false)
