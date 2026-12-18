@@ -1,5 +1,13 @@
 # GUUU portable
 
+## Navigation du Drive
+
+Les cinq boutons de navigation ouvrent **Accueil** (récents, favoris, reprises), **Fichiers** (dossiers, corbeille du propriétaire), **Médias** (images, musique, vidéos et listes), **Partages** et **Paramètres**. Les flèches déplacent le focus entre les boutons. Entrée ou Espace ouvre la destination. **Retour** revient à la vue précédente. Échap quitte les panneaux de partage ou de paramètres hors formulaire et dialogue.
+
+Dans une session, `app.js` garde la recherche, les filtres, la page, les identifiants sélectionnés et le défilement des vues de contenu. Le changement de compte les efface. Seule la préférence locale de démarrage `guuu:default-view` choisit Accueil, Fichiers ou Médias. Fichiers reste le choix de secours et la destination des comptes de dépôt. La fin de tous les transferts réussis replie les détails sauf si le focus est dans la liste. Le résumé permet de les rouvrir.
+
+Vérifier après connexion le retour vers un dossier filtré avec sélection, le basculement de compte et les états hors connexion. Consulter les [scénarios navigateur](tests/README.md).
+
 ## Paramètres du compte
 
 La barre latérale conserve le sélecteur de compte, le verrouillage, la déconnexion, l’historique et les listes. **Paramètres** regroupe les autres actions selon les droits du compte actif.

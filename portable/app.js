@@ -104,7 +104,8 @@ function working(value) {
   $('local-login').inert=$('auto-setting').inert=value
   for(const id of ['join-form','share-form','share-output','approve-controls','vault-form','audit-form','verify-form','restore-form','backup-form']) $(id).inert=value
   $('login').inert = $('simple-access').inert = $('back').inert = value
-  document.querySelector('.workspace').inert = $('sections').inert = value
+  document.querySelector('.workspace').inert = $('sections').inert = $('destinations').inert = value
+  $('destination-back').disabled=value
   $('account-profiles').inert=$('preferences').inert=$('settings').inert=$('playlists').inert=value
   $('theme').disabled=value
   $('add').disabled = $('account').disabled = value
@@ -1033,6 +1034,11 @@ function renderProfiles(){
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
 function clearDrive(){
+  views.clear()
+  backStack.length=0
+  $('account-tools').open=false
+  $('transfers').open=false
+  markDestination('files')
   for(const id of ['account-name','storage-provider','session-count','platform-name','app-version']) $(id).textContent=''
   for(const panel of document.querySelectorAll('.account-category[open]')) panel.open=false
   $('trash-result').textContent=''
@@ -1147,7 +1153,13 @@ function activate(session,folderId){
   if(session.access==='owner') profileSources()
   applyPreferences()
   renderProfiles()
-  navigate(undefined,folderId)
+  let start
+  if(!folderId && session.access!=='inbox'){
+    start=document.documentElement.dataset.start
+    if(!start) try{start=localStorage.getItem('guuu:default-view')}catch{}
+  }
+  if(start==='home' || start==='media') markDestination(start)
+  navigate(start==='home'?'Récents':start==='media'?'Médias':undefined,folderId)
   document.dispatchEvent(new CustomEvent('portable-active',{detail:session}))
   $('migrate').disabled=session.access!=='owner'
   if(session.access!=='owner') $('migrate').hidden=true
@@ -1307,8 +1319,105 @@ async function run(action,success='',backupMode=''){
     }
   }
 }
+// Only three content views per active session. Store IDs, never entries or
+// credentials. render() rechecks folder, selection and pagination on return.
+const views=new Map(), backStack=[]
+const destination=()=>$('drive').dataset.destination
+const toolsView=name=>name==='settings' || name==='shares'
+function markDestination(name){
+  $('drive').dataset.destination=name
+  for(const node of $('destinations').querySelectorAll('[data-destination]')){
+    if(node.dataset.destination===name) node.setAttribute('aria-current','page')
+    else node.removeAttribute('aria-current')
+  }
+  $('destination-back').hidden=!backStack.length
+  document.querySelector('.workspace').hidden=toolsView(name)
+}
+function rememberView(){
+  const name=destination()
+  if(toolsView(name)) return
+  views.set(name,{section,parent,playlist,selecting,pageKey,pageOffset,
+    ids:[...selection],tags:[...selectedTags],search:$('search').value,
+    filter:$('filter').value,scroll:window.scrollY})
+}
+function visitDestination(name,back=false){
+  if(!available() || migrationActive()) return
+  const previous=destination()
+  if(previous==='shares' && name==='settings') $('category-shares').open=false
+  if(previous!==name){
+    rememberView()
+    if(!back){
+      if(backStack.length===12) backStack.shift()
+      backStack.push(previous)
+    }
+  }
+  markDestination(name)
+  if(toolsView(name)){
+    $('account-tools').open=true
+    const panel=name==='shares'?$('category-shares'):$('account-tools')
+    panel.open=true
+    const summary=panel.querySelector('summary')
+    summary.focus({preventScroll:true})
+    summary.scrollIntoView({block:'start'})
+    return
+  }
+  $('account-tools').open=false
+  const state=views.get(name)
+  if(previous!==name){
+    resetSelection()
+    if(state){
+      ({section,parent,playlist,selecting,pageKey,pageOffset}=state)
+      selectedTags.clear()
+      for(const tag of state.tags) selectedTags.add(tag)
+      for(const id of state.ids) selection.add(id)
+      $('search').value=state.search
+      $('filter').value=state.filter
+      $('trash-result').textContent=''
+      expandImport(false)
+      render()
+    }else navigate(name==='home'?'Récents':name==='media'?'Médias':undefined)
+  }
+  $('heading').focus({preventScroll:true})
+  if(previous!==name && state) window.scrollTo(0,state.scroll)
+  else $('heading').scrollIntoView({block:'nearest'})
+}
+$('destinations').onclick=event=>{
+  const node=event.target.closest('button[data-destination]')
+  if(node) visitDestination(node.dataset.destination)
+}
+$('destination-back').onclick=()=>{
+  if(available() && backStack.length && !migrationActive()) visitDestination(backStack.pop(),true)
+}
+$('account-tools').addEventListener('toggle',()=>{
+  if(!$('account-tools').open && toolsView(destination())) $('destination-back').click()
+})
+$('destinations').onkeydown=event=>{
+  const nodes=[...$('destinations').querySelectorAll('button[data-destination]')]
+  const i=nodes.indexOf(event.target)
+  if(i<0) return
+  const next={ArrowLeft:i-1,ArrowUp:i-1,ArrowRight:i+1,ArrowDown:i+1,Home:0,End:nodes.length-1}[event.key]
+  if(!Number.isInteger(next)) return
+  event.preventDefault()
+  nodes[(next+nodes.length)%nodes.length].focus()
+}
+document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape' || event.defaultPrevented || event.isComposing || event.repeat ||
+    !toolsView(destination()) || document.querySelector('dialog[open]') ||
+    event.target.closest?.('input,select,textarea,[contenteditable]')) return
+  if(available() && backStack.length && !migrationActive()){
+    event.preventDefault()
+    $('destination-back').click()
+  }
+})
 function navigate(next=sections[0],id='',list=''){
   if(next===trashSection && current.access!=='owner') return
+  const name=['Favoris','Récents','Reprendre','Historique'].includes(next)?'home':
+    ['Médias','Images','Musique','Vidéos','Liste'].includes(next)?'media':'files'
+  if(destination()!==name){
+    if(toolsView(destination())) $('account-tools').open=false
+    rememberView()
+    markDestination(name)
+  }
   if((section===trashSection)!==(next===trashSection)) resetSelection()
   $('trash-result').textContent=''
   expandImport(false)
@@ -1444,6 +1553,7 @@ function render(){
     if(query) return normalize([e.name,...(e.tags||[])].join(' ')).includes(query)
     if(trash) return true
     if(viewingList) return order.has(e.id)
+    if(section==='Médias') return ['Images','Musique','Vidéos'].includes(kind)
     if(section==='Historique') return history.has(e.id)
     if(local) return e.parent===parent
     if(section==='Favoris') return e.favorite
@@ -1539,7 +1649,15 @@ function render(){
       }
       rows.append(row)
     }
-    if(!visible.length) rows.append(text('p',trash && !entries.length?'La corbeille est vide.':local && current.access==='reader' && !selectedTags.size && !$('filter').value?'Aucun fichier partagé ici.':local && !selectedTags.size && !$('filter').value?'Cet espace est vide. Importez des fichiers ou créez un dossier.':'Aucun élément pour cette sélection.','empty'))
+    if(!visible.length){
+      const filtered=query || selectedTags.size || $('filter').value
+      const message=current.access==='inbox'?'Dépôt seul. Vous pouvez envoyer des fichiers sans consulter le contenu du compte.':
+        !navigator.onLine || $('sync-status').textContent || $('error').textContent?'Liste non confirmée. Vérifiez la connexion et les droits puis actualisez.':
+        filtered?'Aucun résultat. Modifiez la recherche ou retirez les filtres.':
+        trash?'La corbeille est vide.':local && current.access==='reader'?'Aucun fichier partagé ici.':
+        local?'Cet espace est vide. Importez des fichiers ou créez un dossier.':'Aucun élément pour cette sélection.'
+      rows.append(text('p',message,'empty'))
+    }
     if(visible.length>limit){
       const navigation=text('nav','','actions')
       navigation.setAttribute('aria-label','Pages de fichiers')
@@ -1771,7 +1889,11 @@ synchronize(()=>!$('settings').open && !$('category-media').open && !$('category
   applyPreferences()
   renderProfiles()
   render()
-},message=>$('sync-status').textContent=message)
+},message=>{
+  const changed=$('sync-status').textContent!==message
+  $('sync-status').textContent=message
+  if(changed && available() && $('entries').querySelector('.empty')) render()
+})
 
 const backupUrls=new Set()
 for(const panel of document.querySelectorAll('.backup-panel:not(#vault-controls):not(#migration-controls)')){
@@ -2220,6 +2342,8 @@ function queueFor(session) {
       if(!changed) return
       if(!job.execute && job.label.startsWith('Archive ZIP')) $('account-wait').textContent=''
       showQueue(session,job.state==='queued' || job.state==='failed')
+      if(job.state==='complete' && queue.jobs.every(item=>item.state==='complete') &&
+        !$('transfer-list').contains(document.activeElement)) $('transfers').open=false
       if(!job.execute && job.state!=='removed' && !busy) render()
     })
     queues.set(session,queue)
@@ -2389,7 +2513,7 @@ $('cut-selection').onclick=()=>preparePaste('move',[...selection])
 $('paste-here').onclick=pasteHere
 $('cancel-paste').onclick=cancelPaste
 document.addEventListener('keydown',event=>{
-  if(!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.defaultPrevented ||
+  if(toolsView(destination()) || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.defaultPrevented ||
     event.repeat || event.isComposing || section===trashSection || available()?.access!=='owner' || clipboard?.controller) return
   if(event.target.isContentEditable || event.target.closest?.('dialog,textarea,select,input:not([type=checkbox])')) return
   const key=event.key.toLowerCase()
