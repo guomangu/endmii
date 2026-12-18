@@ -461,3 +461,6 @@ aside,.tools{gap:.6rem}
 .password-choice input[type=checkbox]{flex-shrink:0}
 .password-choice button{white-space:normal;overflow-wrap:anywhere}
 .access-paths{display:grid;gap:.55rem;margin:1rem 0}.access-paths button{text-align:start;min-height:44px}#browser-fill[hidden]+#browser-scope{display:none}
+#link-details{display:grid;gap:12px}
+#paste-preview,#received-list,#link-summary{overflow-wrap:anywhere}
+#paste-link-form input[type=file]{min-width:0;max-width:100%}

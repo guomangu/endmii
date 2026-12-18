@@ -358,3 +358,11 @@ Chaque piste garde au plus 2 048 compositions et 6 Mio de données de compositio
 En profil de test, depuis la page portable, exécuter `const log=await import('./playback-log.js'); log.diagnostics(true)` avant la lecture. Lire `log.historySnapshot()` puis effacer et désactiver avec `log.diagnostics(false)`. Au plus 256 événements restent en mémoire, avec millisecondes monotones, position en secondes et numéros locaux de session et de piste. Une pause sans commande identifiée reste indéterminée. Un événement de plage en erreur ne prouve pas une expiration.
 
 Pour chaque essai, relever séparément système, moteur, format, origine locale ou S3 et type de partage. Comparer réduction dans GUUU, image dans l’image si disponible, changement d’application et écran verrouillé. Vérifier la position, les pistes, le volume, la file et le retour au premier plan. La fermeture de la page ou du compte interrompt la lecture. Tester la borne, le filtrage et les événements tardifs avec `node portable/tests/playback-log.mjs`.
+
+## Accès par fichier, lien ou QR
+
+Le formulaire de partage utilise `previewShare` pour compter les descendants de la sélection figée. Le lien, le QR local et le fichier d’accès `Acces-GUUU.guuu` désignent une seule autorisation. Le fichier contient le secret porteur. Le protéger comme le lien et transmettre la phrase séparément. Une sauvegarde de même extension reste réservée au parcours de restauration.
+
+Depuis l’accueil ou **Gérer le compte**, choisir **Ouvrir un lien ou un fichier**. Le diagnostic local indique le domaine et l’échéance quand le format le permet. Le lecteur de QR sur image exige BarcodeDetector. Un partage en lecture seule peut être fermé pour retrouver le Drive connecté. Les associations et activations exigent le verrouillage préalable. **Reçus** garde seulement le nombre d’éléments et l’échéance des vingt dernières ouvertures en mémoire jusqu’au verrouillage.
+
+Dans **Mes liens de partage → Expirés**, le nettoyage confirmé vise au plus dix manifestes directs vérifiables sur S3. Retirer une ligne de l’historique est une action distincte. Vérifier création, accord, lecture invitée et révocation avec `node portable/tests/direct-sharing-browser.mjs`.

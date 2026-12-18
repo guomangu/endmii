@@ -107,7 +107,7 @@
       <button type="button" id="start-login">Se connecter</button>
       <button type="button" id="start-create">Je crée mon espace</button>
       <button type="button" id="start-received">J’active un accès reçu</button>
-      <button type="button" id="start-link">Ouvrir un lien GUUU</button>
+      <button type="button" id="start-link">Ouvrir un lien ou un fichier</button>
     </nav>
     <details class="backup-panel">
       <summary>Mot de passe oublié ?</summary>
@@ -244,7 +244,7 @@
           <small role="status" id="kit-result"></small>
         </form>
       </details>
-      <button type="button" id="open-link-access">Ouvrir un lien GUUU</button>
+      <button type="button" id="open-link-access">Ouvrir un lien ou un fichier</button>
       <button id="link-origin-access" type="button">Adresse publique des liens</button>
     </div>
     <details id="join-controls" class="backup-panel">
@@ -316,6 +316,7 @@
       <p>Par défaut, les appareils échangent des données chiffrées dans votre stockage S3. Si votre fournisseur ne permet pas cet échange, vous pouvez choisir un relais pour cette association uniquement.</p>
       <button id="pair-relay" type="button">Associer via le relais configuré</button>
     </details>
+    <button id="open-link-drive" type="button">Ouvrir un lien ou un fichier</button>
     <button id="manage-links" hidden>Mes liens de partage</button>
     <button id="lock-all">Tout verrouiller</button>
     <details id="owner-tools" class="backup-panel" hidden>
@@ -549,9 +550,13 @@
   </section>
 </main>
 <dialog id="paste-link-dialog" aria-labelledby="paste-link-title">
-  <h2 id="paste-link-title">Ouvrir un lien GUUU</h2>
+  <h2 id="paste-link-title">Ouvrir un lien ou un fichier</h2>
   <form id="paste-link-form" autocomplete="off">
     <label>Lien privé<input type="password" id="paste-link-url" required maxlength="1800" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+    <label>Choisir ou déposer un fichier d’accès .guuu<input id="paste-link-file" type="file" accept=".guuu"></label>
+    <label hidden>Lire un QR depuis une image<input id="paste-link-scan" type="file" accept="image/png,image/jpeg"></label>
+    <small id="paste-preview" role="status"></small>
+    <details><summary>Reçus sur cet appareil · session en cours</summary><ul id="received-list"></ul><button type="button" id="received-clear">Effacer cette liste</button></details>
     <small>Collez le lien HTTPS complet reçu. Le site du lien ne sera pas ouvert. L’ouverture ne modifie pas votre adresse publique.</small>
     <div id="paste-link-status" role="alert"></div>
     <div class="actions"><button type="button" id="paste-link-close">Annuler</button><button class="primary" id="paste-link-open">Ouvrir</button></div>
@@ -614,7 +619,9 @@
     <strong id="link-summary"></strong>
     <label><input id="link-relay-mode" type="checkbox" autocomplete="off" aria-describedby="link-mode-help">Option avancée · Utiliser le relais</label>
     <small id="link-mode-help"></small>
-    <label>Durée de validité<select id="link-ttl"><option value="3600">1 heure</option><option value="86400">24 heures</option><option value="604800">7 jours</option><option value="permanent">Sans expiration</option></select></label>
+    <label>Durée de validité<select id="link-ttl"><option value="3600">1 heure</option><option value="86400">24 heures</option><option value="604800">7 jours</option><option value="custom">Personnalisée</option><option value="permanent">Sans expiration</option></select></label>
+    <label hidden>Durée en minutes, de 1 à 10 080<input id="link-custom" type="number" min="1" max="10080" step="1" value="60" required disabled></label>
+    <small>Lecture seule, sélection figée. Les ajouts futurs restent privés. Une copie téléchargée peut être conservée après révocation. Pour un dépôt, utilisez une invitation avec des droits dédiés.</small>
     <p id="link-permanent" hidden>Adresse valable jusqu’à révocation. Les accès S3 durent sept jours. Ouvrez régulièrement ce Drive sur cet appareil pour les renouveler. Avec une phrase ou si le contenu change, utilisez Actualiser dans Mes liens. Sans renouvellement, la lecture est suspendue.</p>
     <label>Phrase facultative<input id="link-phrase" type="password" minlength="12" maxlength="256" autocomplete="new-password" aria-describedby="link-tip"></label>
     <small id="link-tip">Pour protéger le lien, choisissez une phrase unique de 12 à 256 caractères et transmettez-la séparément.</small>
@@ -625,12 +632,15 @@
     <button class="primary" id="link-create">Créer le lien</button>
   </form>
   <div id="link-result" hidden>
+    <label>Historique<select id="link-filter"><option value="all">Tous les envois</option><option value="active">Envoyés</option><option value="expired">Expirés</option></select></label>
+    <button type="button" id="link-cleanup" hidden>Nettoyer les manifestes expirés sur S3</button>
     <label id="link-history">Mes partages sur cet appareil<select id="link-list"></select></label>
-    <label>Lien privé<input id="link-url" readonly autocomplete="off" spellcheck="false"></label>
+    <small>Le fichier et le QR donnent le même accès que le lien. Gardez-les privés. Dans un navigateur, le site du lien doit rester accessible.</small>
+    <div id="link-details"><label>Lien privé<input type="password" id="link-url" readonly autocomplete="off" spellcheck="false"></label>
     <canvas id="link-qr" aria-label="Code QR du lien de partage" hidden></canvas>
     <strong id="link-expiry"></strong>
     <small id="link-update-help"></small>
-    <div class="actions"><button id="link-copy" class="primary">Copier le lien</button><button id="link-update">Actualiser</button><button id="link-renew">Renouveler</button><button id="link-revoke">Révoquer</button></div>
+    <div class="actions"><button id="link-copy" class="primary">Copier le lien</button><button id="link-file">Télécharger le fichier .guuu</button><button id="link-show-qr">Afficher le QR code</button><button id="link-update">Actualiser</button><button id="link-renew">Renouveler</button><button id="link-revoke">Révoquer</button></div></div>
   </div>
   <section id="link-update-panel" hidden>
     <strong id="link-update-info"></strong>
