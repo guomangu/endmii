@@ -368,18 +368,24 @@ Le réglage de la [passerelle facultative](gateway/README.md#domaine-personnalis
 3. Choisissez **Créer le lien**, puis **Copier le lien**. Le destinataire peut consulter les fichiers et les télécharger sans compte. Toute personne possédant le lien complet et, si nécessaire, sa phrase, a le même accès. Évitez les raccourcisseurs de liens.
 4. Utilisez **Retirer l’accès** pour demander le retrait du manifeste. Vérifiez la confirmation et la date limite affichée. Les personnes qui ont déjà récupéré le partage peuvent conserver les données et utiliser les autorisations de lecture déjà reçues jusqu’à leur expiration.
 
+Si le contenu du Drive ou une liste change entre l’aperçu et l’envoi, GUUU peut refuser la publication. Fermez la fenêtre de partage, rouvrez-la et vérifiez de nouveau la sélection avant de créer le lien. Une fois le lien créé, les ajouts ultérieurs au dossier restent privés.
+
+Si la copie automatique échoue, copiez manuellement le lien affiché. GUUU le masque de nouveau après 15 secondes, dès la copie, lorsque le champ perd le focus ou lorsque la page devient invisible. Le masquage ne vide pas le presse-papiers.
+
 Le mode direct crée un manifeste sous `shares/` dans le coffre. Prévoyez son nettoyage après expiration. Pour changer la sélection ou la durée, créez un autre lien. Le lien contient un secret après `#`. GUUU publie un inventaire chiffré de la sélection, avec des autorisations temporaires de lecture des seuls blocs choisis. Le contenu reste sur S3. L’identifiant public de la clé de signature et le nom du stockage sont visibles du destinataire. La clé secrète S3 et le journal du compte ne lui sont pas communiqués. Les gros lots peuvent dépasser la taille maximale de l’inventaire. Dans ce cas, répartissez les fichiers sur plusieurs liens.
 
 ### Parcourir les dossiers reçus par lien
 
 Si le site affiche encore une liste plate, collez le lien complet à l’accueil du client RC17 ou d’une version plus récente.
 
-La vue **Dossiers** s’ouvre par défaut. Choisissez un dossier, puis **Retour** pour remonter d’un niveau ou **Racine** pour revenir au début du partage. L’invité ne voit que la sélection publiée. Pour partager une arborescence entière, le propriétaire doit sélectionner le dossier qui la contient.
+Pour un partage sans dossier, le tri **Ordre du partage** conserve par défaut la séquence choisie, notamment pour une liste de lecture. Avec des dossiers, la vue **Dossiers** s’ouvre par défaut. Choisissez un dossier, puis **Retour** pour remonter d’un niveau ou **Racine** pour revenir au début du partage. L’invité ne voit que la sélection publiée. Pour partager une arborescence entière, le propriétaire doit sélectionner le dossier qui la contient.
 
 - **Musique**, **Vidéos**, **Images** et **Documents** rassemblent les fichiers du type choisi dans tous les sous-dossiers. Les autres formats apparaissent dans **Autres**.
 - Recherchez un nom, filtrez par type et choisissez un ordre de tri. Les chemins aident à distinguer les fichiers de même nom.
 - Cochez plusieurs éléments ou choisissez **Tout sélectionner** pour inclure tous les résultats, même sur les pages suivantes. Un dossier sélectionné inclut son contenu. Le tri conserve la sélection. Changer de rubrique, de dossier ou de filtre, ou modifier la recherche, la réinitialise.
 - Utilisez **Lire la sélection** pour les médias ou **Télécharger la sélection en ZIP** pour obtenir une archive structurée. La limite de 128 Mio inclut les en-têtes ZIP. Au-delà, réduisez la sélection ou téléchargez les fichiers séparément.
+
+La lecture s’arrête à la première échéance connue entre celle du service de partage avancé et celle des autorisations S3. Si le stockage refuse un fichier, celui-ci reste bloqué pour cette ouverture. Les autres fichiers autorisés restent accessibles. Après correction des droits, rouvrez le lien pour réessayer. Si le lien a expiré, demandez un nouvel accès.
 
 Les anciens liens retrouvent les dossiers à partir des chemins conservés. Les dossiers vides absents de ces liens ne peuvent réapparaître que si le propriétaire actualise le partage avec le nouveau client. Un lien de lecture ne donne aucun droit de modifier le coffre.
 
