@@ -14,7 +14,7 @@
     if(result===null) reject(fail())
     else resolve(result.value)
   }})
-  Object.defineProperty(window,'guuuLocalState',{value:(op,key,value)=>{
+  Object.defineProperty(window,'guuuLocalState',{value:(op,key,value,expected)=>{
     const run=()=>new Promise((resolve,reject)=>{
       if(!allowed() || typeof key!=='string' || typeof op!=='string' ||
         (op==='set'?typeof value!=='string':value!==undefined)) return reject(fail())
@@ -23,7 +23,7 @@
         if(pending?.id===id){pending=undefined;reject(fail())}
       },15000)
       pending={id,resolve,reject,timer}
-      try{post(JSON.stringify({cap:'__CAP__',id,op,key,value}))}
+      try{post(JSON.stringify({cap:'__CAP__',id,op,key,value,expected}))}
       catch{clearTimeout(timer);pending=undefined;reject(fail())}
     })
     const result=tail.then(run)

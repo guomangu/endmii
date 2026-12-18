@@ -3,6 +3,7 @@ use gtk::{gio, glib, prelude::*};
 use javascriptcore::ValueExt;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs,
@@ -15,7 +16,7 @@ use webkit2gtk::{
     WebViewExt,
 };
 
-const LIMIT: usize = 512 * 1024;
+const LIMIT: usize = 8 * 1024 * 1024;
 type Store = BTreeMap<String, String>;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -25,6 +26,7 @@ struct Request {
     op: String,
     key: String,
     value: Option<String>,
+    expected: Option<String>,
 }
 fn hex_id(id: &str, len: usize) -> bool {
     id.len() == len
@@ -69,6 +71,28 @@ fn route(text: &str) -> bool {
 fn profile<'a>(key: &'a str, value: Option<&str>) -> Option<&'a str> {
     if let Some(id) = key.strip_prefix("guuu.routes.v3.") {
         return (hex_id(id, 64) && value.is_none_or(route)).then_some(id);
+    }
+    if let Some(id) = key
+        .strip_prefix("guuu.sent.v1.")
+        .or_else(|| key.strip_prefix("guuu.received.v1."))
+    {
+        if !hex_id(id, 64) {
+            return None;
+        }
+        if let Some(text) = value {
+            if !(40..=5600000).contains(&text.len())
+                || !text.len().is_multiple_of(4)
+                || !text
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
+            {
+                return None;
+            }
+            if glib::base64_encode(&glib::base64_decode(text)).as_str() != text {
+                return None;
+            }
+        }
+        return Some(id);
     }
     let rest = key.strip_prefix("guuu.upload.v1.")?;
     let mut parts = rest.split('.');
@@ -146,6 +170,14 @@ fn execute(root: &Path, r: Request) -> Option<Value> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
         Err(_) => return None,
     }
+    if (r.key.starts_with("guuu.sent.") || r.key.starts_with("guuu.received."))
+        && matches!(r.op.as_str(), "set" | "remove")
+    {
+        let previous = data.get(&r.key).map(String::as_str).unwrap_or_default();
+        if r.expected? != hex::encode(Sha256::digest(previous.as_bytes())) {
+            return None;
+        }
+    }
     match r.op.as_str() {
         "get" => {
             let v = data.get(&r.key);
@@ -195,7 +227,7 @@ pub fn attach(view: &WebView, root: &str) {
             return;
         };
         let raw = value.to_str();
-        if raw.len() > 8192 {
+        if raw.len() > 5601024 {
             return;
         }
         let Ok(req) = serde_json::from_str::<Request>(&raw) else {
@@ -250,6 +282,7 @@ mod tests {
             op: op.into(),
             key: key.into(),
             value: v.map(str::to_owned),
+            expected: None,
         }
     }
     #[test]
@@ -275,8 +308,15 @@ mod tests {
         let invalid = value.replace("/s/", "/s/#secret");
         assert!(send("set", &route, Some(&invalid)).is_none());
         assert!(send("set", "../secret", Some(value)).is_none());
+        let sent = format!("guuu.sent.v1.{id}");
+        let mut first = req("set", &sent, Some(&encrypted));
+        first.expected = Some(hex::encode(Sha256::digest(b"")));
+        assert!(execute(&dir, first).is_some());
+        let mut stale = req("set", &sent, Some(&encrypted));
+        stale.expected = Some(hex::encode(Sha256::digest(b"")));
+        assert!(execute(&dir, stale).is_none());
         assert!(send("clearProfile", &id, None).is_some());
-        for k in [&route, &cursor] {
+        for k in [&route, &cursor, &sent] {
             assert!(send("get", k, None).unwrap()["value"].is_null())
         }
         assert_eq!(send("get", &other, None).unwrap()["value"], value);

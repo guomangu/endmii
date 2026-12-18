@@ -1264,7 +1264,9 @@ function activate(session,folderId){
   $('opening-values').textContent=''
   clearDrive()
   current=session
-  useLinkProfile(localSessions.get(session)?.id)
+  const localId=localSessions.get(session)?.id
+  useLinkProfile(localId)
+  if(localId && routeStorage && session.access==='owner') session.bindShareStore(localId,routeStorage)
   $('account-name').textContent=session.label
   $('storage-provider').textContent=session.coordinates?new URL(session.coordinates.url).hostname:'Non disponible'
   $('session-count').textContent='Sessions ouvertes dans cette fenêtre · '+accounts.size
@@ -3879,7 +3881,7 @@ async function openGuest(fragment,phrase='',incoming){
     if(request.signal.aborted){ session.lock();return }
     const owner=current, profile=localSessions.get(owner)
     const summary={expires:session.expires,count:session.entries.length,checked:Date.now()}
-    if(profile && canShare() && location.protocol==='https:' && incoming?.original){
+    if(profile && canShare() && (routeStorage || location.protocol==='https:') && incoming?.original){
       $('keep-guest').hidden=false
       $('keep-guest').onclick=async()=>{
         if(guestSession!==session || session.signal.aborted || owner!==current ||
@@ -4167,7 +4169,7 @@ async function showPaste(){
   $('forget-received').hidden=true
   $('view-sent').hidden=!canShare()
   $('paste-link-dialog').showModal()
-  if(!profile || !canShare() || location.protocol!=='https:') return
+  if(!profile || !canShare() || (!routeStorage && location.protocol!=='https:')) return
   try{
     const rows=await owner.receivedLinks(profile.id)
     if(ticket!==pasteGeneration || owner!==current || owner.locked) return
@@ -4194,11 +4196,13 @@ async function showPaste(){
     }
   }
 }
-$('forget-received').onclick=()=>{
+$('forget-received').onclick=async()=>{
   const profile=localSessions.get(current)
   if(!profile || !confirm('Oublier les accès reçus de ce profil sur cet appareil ? Les liens restent valides.')) return
   try{
-    localStorage.removeItem('guuu:received:v1:'+profile.id)
+    const owner=current
+    await owner.forgetReceived(profile.id)
+    if(owner!==current) return
     $('saved-received').replaceChildren()
     $('forget-received').hidden=true
   }catch{$('paste-link-status').textContent='Effacement non confirmé.'}

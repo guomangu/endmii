@@ -86,34 +86,45 @@ export function createWindowsProfiles(){
     rows=next
   }
   // The token never leaves this closure. DPAPI state is shared across ports.
-  async function localState(operation,key,value){
-    const id=operation==='clearProfile'?key:key.match(/^guuu\.routes\.v3\.([a-f0-9]{64})$/)?.[1]
-    check(persistent && /^[a-f0-9]{64}$/.test(id))
-    async function request(command){
+  async function localState(operation,key,value,expected){
+    const history=/^guuu\.(sent|received)\.v1\.[a-f0-9]{64}$/.test(key)
+    const id=history || operation==='clearProfile'?key:key.match(/^guuu\.routes\.v3\.([a-f0-9]{64})$/)?.[1]
+    check(persistent && (history || /^[a-f0-9]{64}$/.test(id)))
+    async function request(command,store=history?'history':'routes'){
       const response=await fetch('/profiles',{method:'POST',credentials:'omit',cache:'no-store',
-        mode:'same-origin',redirect:'error',signal:AbortSignal.timeout(8000),
-        headers:{'X-GUUU-Session':token,'Content-Type':'application/octet-stream'},body:'routes:'+command})
-      check(response.ok && Number(response.headers.get('Content-Length'))<=32768)
+        mode:'same-origin',redirect:'error',signal:AbortSignal.timeout(15000),
+        headers:{'X-GUUU-Session':token,'Content-Type':'application/octet-stream'},body:store+':'+command})
+      check(response.ok && Number(response.headers.get('Content-Length'))<=(store==='history'?8388608:32768))
       const [version,...lines]=(await response.text()).split('\n')
-      check(/^[a-f0-9]{64}$/.test(version) && lines.length>0 && lines.length<=33)
+      check(/^[a-f0-9]{64}$/.test(version) && lines.length>0 && lines.length<=64)
       const data=new Map()
       for(const row of lines){
         if(!row && lines.length===1) break
-        const profile=row.slice(0,64)
-        check(/^[a-f0-9]{64}$/.test(profile) && row[64]===':' && !data.has(profile))
-        data.set(profile,row.slice(65))
+        const index=row.indexOf(':'),profile=row.slice(0,index)
+        const pattern=store==='history'?/^guuu\.(sent|received)\.v1\.[a-f0-9]{64}$/:/^[a-f0-9]{64}$/
+        check(index>0 && pattern.test(profile) && !data.has(profile))
+        data.set(profile,row.slice(index+1))
       }
       return {data,version}
     }
-    const {data,version}=await request('read')
+    const write=({version,data},store)=>request('write:'+version+'\n'+[...data].map(([key,row])=>key+':'+row).join('\n'),store)
+    if(operation==='clearProfile'){
+      const state=await request('read','history')
+      const removed=state.data.delete('guuu.sent.v1.'+id)
+      if(state.data.delete('guuu.received.v1.'+id) || removed) await write(state,'history')
+    }
+    const state=await request('read'), {data}=state
     if(operation==='get') return data.get(id)??null
+    if(history){
+      const {sha256}=await import('./crypto.js')
+      check(expected===await sha256(data.get(id)??''))
+    }
     if(operation==='set') data.set(id,value)
     else{
       check(operation==='remove' || operation==='clearProfile')
       if(!data.delete(id)) return true
     }
-    const serialized=[...data].map(([key,row])=>key+':'+row).join('\n')
-    const result=await request('write:'+version+'\n'+serialized)
+    const result=await write(state)
     check(result.data.get(id)===data.get(id))
     return true
   }

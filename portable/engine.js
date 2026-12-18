@@ -2025,12 +2025,45 @@ class Session {
       return verify || new Blob([bytes],{type:'image/jpeg'})
     } finally { bytes.fill(0) }
   }
+  #localHistory
+  bindShareStore(profile,bridge){
+    this.#owner()
+    check(!stableOrigin() && validId(profile) && typeof bridge==='function')
+    if(this.#localHistory) check(this.#localHistory.profile===profile)
+    else this.#localHistory={profile,bridge}
+  }
+  async #nativeRead(name){
+    const {profile,bridge}=this.#localHistory
+    const raw=await bridge('get','guuu.'+name+'.v1.'+profile)
+    this.#owner()
+    return raw===null?null:atob(raw)
+  }
+  async #nativeWrite(name,text,previous){
+    const {profile,bridge}=this.#localHistory
+    const expected=await sha256(previous?btoa(previous):'')
+    this.#owner()
+    const result=await bridge(text?'set':'remove','guuu.'+name+'.v1.'+profile,
+      text?btoa(text):undefined,expected)
+    this.#owner()
+    check(result===true && await this.#nativeRead(name)===text,'Enregistrement local non confirmé.')
+  }
+  async forgetReceived(profile){
+    this.#owner()
+    check(validId(profile))
+    if(this.#localHistory){
+      check(this.#localHistory.profile===profile)
+      await this.#nativeWrite('received',null,await this.#nativeRead('received'))
+    }else{
+      check(stableOrigin())
+      localStorage.removeItem('guuu:received:v1:'+profile)
+    }
+  }
   // The profile id selects the local slot. The vault and connection bind its ciphertext.
   async receivedLinks(profile,add){
     const {context}=this.#linkStore()
-    check(stableOrigin() && validId(profile))
+    check((stableOrigin() || this.#localHistory?.profile===profile) && validId(profile))
     const key='guuu:received:v1:'+profile, aad=context+'/'+key
-    const saved=localStorage.getItem(key)
+    const saved=this.#localHistory?await this.#nativeRead('received'):localStorage.getItem(key)
     let rows=[]
     if(saved){
       check(saved.length<131072)
@@ -2051,8 +2084,18 @@ class Session {
     try{
       const data=await seal(this.#key,raw,aad)
       this.#owner()
-      check(localStorage.getItem(key)===saved,'Historique modifié dans une autre fenêtre.')
-      localStorage.setItem(key,btoa(String.fromCharCode(...data)))
+      const encoded=historyBase64(data)
+      if(this.#localHistory) await this.#nativeWrite('received',encoded,saved)
+      else{
+        const commit=()=>{
+          this.#owner()
+          check(localStorage.getItem(key)===saved,'Historique modifié dans une autre fenêtre.')
+          localStorage.setItem(key,encoded)
+          check(localStorage.getItem(key)===encoded)
+        }
+        if(globalThis.navigator?.locks) await navigator.locks.request(key,commit)
+        else commit()
+      }
     }finally{raw.fill(0)}
     return rows
   }
@@ -2080,11 +2123,14 @@ class Session {
   #linkStore(){
     this.#owner()
     check(!inboxName.test(this.#coordinates.username),forbidden)
-    return {key:'guuu:links:v1:'+this.connectionId,context:this.#prefix+'local-share-history-v1/'+this.connectionId}
+    return {key:'guuu:links:v1:'+this.connectionId,
+      context:this.#prefix+'local-share-history-v1/'+this.connectionId+
+        (this.#localHistory?'/profile/'+this.#localHistory.profile:'')}
   }
   async loadLinks(){
     const {key,context}=this.#linkStore()
-    let text=linkMemory.get(key)
+    let text=this.#localHistory?await this.#nativeRead('sent'):linkMemory.get(key)
+    if(this.#localHistory) this.#historyVersion=text
     if(text===undefined && stableOrigin()){
       try{text=localStorage.getItem(key);this.#historyVersion=text??null}catch{}
     }
@@ -2110,6 +2156,12 @@ class Session {
           try{check(verified.length===raw.length && verified.every((v,i)=>v===raw[i]))}
           finally{verified.fill(0)}
           this.#owner()
+        }
+        if(this.#localHistory){
+          const next=clean.length?text:null
+          await this.#nativeWrite('sent',next,this.#historyVersion??null)
+          this.#historyVersion=next
+          return true
         }
         if(stableOrigin()){
           const commit=()=>{
@@ -2161,7 +2213,7 @@ class Session {
     this.#owner()
     unchanged()
     return createLink(this.#config,this.version===2?this.reference:this.id,this.entries,ids,id=>this.#events.get(id).secret,
-      {...options,ownerKey:this.#key,verifyTable:async()=>{await this.refresh();this.#owner();unchanged()},signal:options.signal ? AbortSignal.any([this.signal,options.signal]) : this.signal})
+      {...options,ownerKey:this.#key,verifyTable:async()=>{await this.refresh(undefined,true,options.signal);this.#owner();unchanged()},signal:options.signal ? AbortSignal.any([this.signal,options.signal]) : this.signal})
   }
   async verifyDirectLink(link){
     this.#linkStore()

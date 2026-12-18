@@ -283,3 +283,33 @@ test('L01–L04, L12 · code sans site, changement du domaine et révocation sur
     assert.equal(calls.filter(method=>method==='DELETE').length,1)
   }
 })
+
+test('Stockage privé du lanceur · profils, concurrence, reprise et oubli des capacités',async t=>{
+  const {sha256}=await import('../crypto.js')
+  const {owner,ids,password}=await setup(t,2)
+  const data=new Map(), profile=randomId()
+  async function bridge(op,key,value,expected){
+    if(op==='get') return data.get(key)??null
+    if(expected!==await sha256(data.get(key)??'')) throw Error('conflit')
+    if(op==='set') data.set(key,value)
+    else data.delete(key)
+    return true
+  }
+  owner.bindShareStore(profile,bridge)
+  const link={...await owner.shareLink(ids,{ttl:3600}),label:'Dossier'}
+  assert.deepEqual(await owner.loadLinks(),[])
+  assert.equal(await owner.saveLinks([link]),true)
+  await owner.receivedLinks(profile,{url:link.url,count:1,expires:link.expires})
+  const copy=await open(config,password,{reference:owner.reference})
+  t.after(()=>copy.lock())
+  copy.bindShareStore(profile,bridge)
+  assert.deepEqual(await copy.loadLinks(),[link])
+  assert.equal((await copy.receivedLinks(profile))[0].url,link.url)
+  for(const raw of data.values()) assert.ok(!atob(raw).includes(link.url))
+  await assert.rejects(copy.receivedLinks(randomId()))
+  await owner.saveLinks([])
+  await assert.rejects(copy.saveLinks([link]))
+  assert.deepEqual(await copy.loadLinks(),[])
+  await copy.forgetReceived(profile)
+  assert.equal(data.size,0)
+})

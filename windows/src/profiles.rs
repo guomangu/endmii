@@ -1,6 +1,7 @@
 //! Strict one-instance catalogue. Encrypted envelopes and public routes use separate DPAPI stores.
 use std::collections::HashSet;
 const MAX: usize = 540000;
+const HISTORY: usize = 8 * 1024 * 1024;
 fn hex(s: &str, n: usize) -> bool {
     s.len() == n
         && s.bytes()
@@ -61,8 +62,33 @@ fn valid_routes(text: &str) -> bool {
     })
 }
 
+fn valid_history(text: &str) -> bool {
+    let mut keys = HashSet::new();
+    text.is_empty()
+        || (text.len() <= HISTORY
+            && text.split('\n').all(|line| {
+                let Some((key, value)) = line.split_once(':') else {
+                    return false;
+                };
+                let Some(id) = key
+                    .strip_prefix("guuu.sent.v1.")
+                    .or_else(|| key.strip_prefix("guuu.received.v1."))
+                else {
+                    return false;
+                };
+                hex(id, 64)
+                    && keys.insert(key)
+                    && keys.len() <= 64
+                    && (40..=5600000).contains(&value.len())
+                    && value.len() % 4 == 0
+                    && value
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
+            }))
+}
+
 fn request<'a>(input: &'a [u8], host: &str, token: &str) -> Result<Option<&'a str>, ()> {
-    if input.len() > MAX + 16384 {
+    if input.len() > HISTORY + 16384 {
         return Err(());
     }
     let Some(end) = input.windows(4).position(|w| w == b"\r\n\r\n") else {
@@ -111,7 +137,7 @@ fn request<'a>(input: &'a [u8], host: &str, token: &str) -> Result<Option<&'a st
         }
     }
     let size = size.ok_or(())?;
-    if count != 5 || size > MAX {
+    if count != 5 || size > HISTORY {
         return Err(());
     }
     let body = &input[end + 4..];
@@ -122,15 +148,21 @@ fn request<'a>(input: &'a [u8], host: &str, token: &str) -> Result<Option<&'a st
         return Err(());
     }
     let body = std::str::from_utf8(body).map_err(|_| ())?;
+    let history = body.strip_prefix("history:");
+    if history.is_none() && size > MAX {
+        return Err(());
+    }
     let routes = body.strip_prefix("routes:");
-    let command = routes.unwrap_or(body);
+    let command = history.or(routes).unwrap_or(body);
     if command != "read" {
         let (revision, rows) = command
             .strip_prefix("write:")
             .and_then(|b| b.split_once('\n'))
             .ok_or(())?;
         if !hex(revision, 64)
-            || !(if routes.is_some() {
+            || !(if history.is_some() {
+                valid_history(rows)
+            } else if routes.is_some() {
                 valid_routes(rows)
             } else {
                 valid(rows)
@@ -250,16 +282,26 @@ mod native {
             .open(dir.join("profiles.lock"))?;
         lock.try_lock().map_err(|_| io::ErrorKind::WouldBlock)?;
         let routes = body.strip_prefix("routes:");
-        let body = routes.unwrap_or(body);
-        let file = dir.join(if routes.is_some() {
+        let history = body.strip_prefix("history:");
+        let body = history.or(routes).unwrap_or(body);
+        let file = dir.join(if history.is_some() {
+            "history.v1"
+        } else if routes.is_some() {
             "routes.v3"
         } else {
             "profiles.v1"
         });
         let read = |path: &PathBuf| -> io::Result<Vec<u8>> {
             let mut bytes = Vec::new();
-            fs::File::open(path)?.take(600001).read_to_end(&mut bytes)?;
-            if bytes.len() > 600000 {
+            let limit = if history.is_some() {
+                HISTORY + 65536
+            } else {
+                600000
+            };
+            fs::File::open(path)?
+                .take((limit + 1) as u64)
+                .read_to_end(&mut bytes)?;
+            if bytes.len() > limit {
                 return Err(io::ErrorKind::InvalidData.into());
             }
             protect(&bytes, false)
@@ -273,7 +315,9 @@ mod native {
         };
         let (version, rows) = old.split_once('\n').ok_or(io::ErrorKind::InvalidData)?;
         if !hex(version, 64)
-            || !(if routes.is_some() {
+            || !(if history.is_some() {
+                valid_history(rows)
+            } else if routes.is_some() {
                 valid_routes(rows)
             } else {
                 valid(rows)
@@ -346,6 +390,14 @@ mod tests {
         for bad in ["?secret", "#link=abc", "@other", "\n"] {
             assert!(!valid_routes(&row.replace("/s/", bad)));
         }
+    }
+    #[test]
+    fn history_rejects_plaintext_and_duplicates() {
+        let row = format!("guuu.received.v1.{}:{}", "a".repeat(64), "A".repeat(64));
+        assert!(valid_history(&row));
+        assert!(!valid_history(&format!("{row}\n{row}")));
+        assert!(!valid_history(&row.replace("AAAA", "?url")));
+        assert!(!valid_routes(&row));
     }
     #[test]
     fn profiles_require_launch_capability() {
