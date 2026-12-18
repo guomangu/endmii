@@ -85,7 +85,7 @@ export async function useLinkProfile(id=''){
   profile=id
   const ticket=++revision
   persistent=readFailed=loading=false
-  memory=transient.get(id)??transient.get('')
+  memory=transient.get(id)??(!durable()?transient.get(''):undefined)
   if(!bridge || transient.has(id)) return
   loading=true
   try{
@@ -131,6 +131,7 @@ export function newLinkRoute(base,relay=''){
   if(durable()){
     const raw=globalThis.localStorage?.getItem(key())
     if(raw!=null) return readSaved(raw)
+    if(profile && transient.has('')) return transient.get('')
     const shared=profile?globalThis.localStorage?.getItem('guuu:link-route:v3'):null
     if(shared!=null) return readSaved(shared)
     const saved=globalThis.localStorage?.getItem(preference)
@@ -178,6 +179,18 @@ export function setLinkOrigin(value){
   return setLinkRoute(site,site).chosen
 }
 export function resetLinkOrigin(){return save(defaultLinkRoute(),true).chosen}
+// Repair only an explicitly supplied historical context. The caller must
+// still authenticate the complete candidate with inspectIncoming before use.
+export function restoreContext(text,base){
+  requireOrigin(typeof text==='string' && text.length<=1800 && !text.includes('#code='))
+  const match=/^(?:https:\/\/[a-z0-9.-]+(?::[0-9]+)?\/(?:[A-Za-z0-9_-]+\/)*)?(#(?:link|pair|access)=[A-Za-z0-9._-]+)$/.exec(text)
+  requireOrigin(match && typeof base==='string' && base.endsWith('/'))
+  const url=base+match[1]
+  const link=parseLink(url)
+  // Context-free historical items have no locally checkable binding.
+  requireOrigin(link.webBase===base || (!link.webBase && /[.][a-f0-9]{32}$/.test(link.fragment)))
+  return url
+}
 export function accessCode(text){
   parseLink(text)
   const {ticket,native}=unwrap(text,approved())

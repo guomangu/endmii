@@ -77,11 +77,22 @@ final class Portable {
     private String pendingLink;
     private boolean ready, delivering;
 
+    private boolean pasteRequested;
+
+    void openPaste() {
+        if (closed || pendingLink != null || delivering) return;
+        pasteRequested = !ready;
+        if (ready && ROOT.equals(view.getUrl())) {
+            view.evaluateJavascript("window.guuuOpenPaste?.()", null);
+        }
+    }
+
     void receive(String link) {
         if (!AppLink.accepts(link) || pendingLink != null || delivering || closed) {
             refused();
             return;
         }
+        pasteRequested = false;
         pendingLink = link;
         deliver();
     }
@@ -159,6 +170,7 @@ final class Portable {
             @Override public void onPageFinished(WebView w, String url) {
                 if (closed || !ROOT.equals(url) || !ROOT.equals(w.getUrl())) return;
                 ready = true;
+                if (pasteRequested) openPaste();
                 deliver();
                 final long ticket=generation;
                 w.evaluateJavascript("(()=>{if(location.href!=='"+ROOT+"'||window!==window.top||window.guuuDirectory)return;"

@@ -655,6 +655,10 @@
   <form id="paste-link-form" autocomplete="off">
     <small>Collez ici le code ou le lien complet sans visiter un site inconnu. Gardez le code secret. Le code court de comparaison des appareils ne donne aucun accès.</small>
     <label>Code ou lien privé<input type="password" id="paste-link-url" autocorrect="off" required maxlength="2713" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+    <label hidden id="restore-context">Adresse d’origine exacte du lien, barre finale incluse
+      <input id="original-base" type="url" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://drive.example.org/app/" maxlength="301">
+      <small>Uniquement si vous connaissez l’ancienne adresse. La vérification est locale.</small>
+    </label>
     <label hidden>Ouvrir un fichier GUUU<input id="paste-link-file" type="file" accept=".guuu,.guuuaccount,.guuuinvite,.guuutrust,.json" disabled></label>
     <small hidden id="access-import-off">Import de fichiers d’accès désactivé dans cette version. Collez le lien privé ou ouvrez le fichier avec une version compatible. Les sauvegardes restent accessibles.</small>
     <label hidden>Lire un QR depuis une image, sans caméra<input id="paste-link-scan" type="file" accept="image/png,image/jpeg"></label>
@@ -663,7 +667,7 @@
     <button id="route-file" type="button" hidden>Continuer avec ce fichier</button>
     <button id="view-sent" type="button" hidden>Envoyés</button>
     <details id="received-panel"><summary>Reçus sur cet appareil</summary><ul id="saved-received"></ul><button type="button" id="forget-received" hidden>Oublier les accès conservés ici</button><ul id="received-list"></ul><button type="button" id="received-clear">Effacer cette liste</button></details>
-    <small>Collez le lien HTTPS complet reçu. Le site du lien ne sera pas ouvert. L’ouverture ne modifie pas votre adresse publique.</small>
+    <small>Le site du lien ne sera pas ouvert. Vérifiez le service affiché avant de confirmer.</small>
     <div id="paste-link-status" role="alert"></div>
     <div class="actions"><button type="button" id="paste-link-close">Annuler</button><button class="primary" id="paste-link-open">Ouvrir</button></div>
   </form>

@@ -6,7 +6,7 @@ import {exportWebProfile,importWebProfile,authorizeAuto,setProfileBridge,listPro
 import {androidProfiles} from './android-profiles.js'
 import {defaultSort,compareEntries,normalizeSearch as normalize} from './sort.js'
 import {decodeAccessFile,inspectIncoming,readQR,encodeAccessFile} from './access-file.js'
-import {defaultOrigin,parseLink,defaultLinkRoute,validateLaunchBase,accessCode,launchUrl,useLinkProfile,bindLinkStorage,persistLinkRoute,forgetLinkProfile,newLinkRoute,setLinkRoute,resetLinkOrigin,linkOriginPersistent} from './link-origin.js'
+import {defaultOrigin,parseLink,defaultLinkRoute,validateLaunchBase,restoreContext,accessCode,launchUrl,useLinkProfile,bindLinkStorage,persistLinkRoute,forgetLinkProfile,newLinkRoute,setLinkRoute,resetLinkOrigin,linkOriginPersistent} from './link-origin.js'
 import {confirmCreationOrigin,desktopAction,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
 import {join,approve,ShareError} from './sharing.js'
 import {S3Error,normalize as normalizeStorage,discoverVaults} from './s3.js'
@@ -2447,7 +2447,7 @@ $('access-import-off').hidden=accessImport
 if(!accessImport){
   for(const id of ['start-link','open-link-access','open-link-drive','paste-link-title']) $(id).textContent='Ouvrir un code ou un lien'
 }
-const accessHint=!accessImport?$('access-import-off').textContent:'Ce fichier contient un accès. Choisissez « Ouvrir un lien ou un fichier » au lieu de la sauvegarde.'
+const accessHint=!accessImport?$('access-import-off').textContent:'Ce fichier contient un accès. Choisissez « Ouvrir un code, un lien ou un fichier » au lieu de la sauvegarde.'
 function clearBackupForms(){
   for(const mode of ['backup','restore','verify']) $(mode+'-form').reset()
 }
@@ -4109,6 +4109,7 @@ function renderGuest(session){
 }
 let pasteGeneration=0
 function closePasteLink(){
+  $('restore-context').hidden=true
   $('route-file').hidden=true
   $('route-file').onclick=null
   pasteGeneration++
@@ -4183,7 +4184,7 @@ async function showPaste(){
       button.onclick=()=>{
         if(owner!==current || owner.locked || row.expires<=Date.now()) return
         pasted.value=row.url
-        void inspectPaste()
+        pasted.oninput()
         pasted.focus()
       }
       li.append(button)
@@ -4213,13 +4214,19 @@ $('received-clear').onclick=()=>{
 }
 $('open-link-access').onclick=$('open-link-drive').onclick=showPaste
 const pasted=$('paste-link-url')
+function candidate(){
+  const raw=pasted.value.trim()
+  const base=$('original-base').value.trim()
+  return !$('restore-context').hidden && base?restoreContext(raw,base):raw
+}
+$('original-base').oninput=()=>void inspectPaste()
 async function inspectPaste(file,scan=false){
   const revision=++pasteGeneration
   $('route-file').hidden=true
   $('route-file').onclick=null
   const info=$('paste-preview')
   info.textContent=$('paste-link-status').textContent=''
-  if(file) pasted.value=''
+  if(file){pasted.value=$('original-base').value='';$('restore-context').hidden=true}
   if(file && !scan && !accessImport){
     info.textContent=$('access-import-off').textContent
     return
@@ -4234,10 +4241,10 @@ async function inspectPaste(file,scan=false){
       if(kind!=='access') throw Error()
     }
     if(revision!==pasteGeneration) return
-    const url=scan?await readQR(file):file?await decodeAccessFile(file):raw
+    const url=scan?await readQR(file):file?await decodeAccessFile(file):candidate()
     const link=await inspectIncoming(url)
     if(revision!==pasteGeneration) return
-    pasted.value=url
+    if(file) pasted.value=url
     info.textContent=(link.kind==='pair'?'Association d’appareil · Vérifiez la provenance et comparez les codes sur les deux appareils':link.fragment.startsWith('#link=')?'Lecture · sélection partagée':'Accès à retirer · droits à vérifier')+
       ' · Émetteur non vérifié · '+(link.direct?'Stockage ':'Service de partage avancé ')+link.origin+
       (link.storage && link.storage!==link.origin?' · Stockage '+link.storage:'')+
@@ -4245,6 +4252,7 @@ async function inspectPaste(file,scan=false){
       (link.expires?' · '+expiry(link):' · Échéance à vérifier après ouverture')
   } catch {
     if(revision!==pasteGeneration) return
+    if(!file && /^(?:https:\/\/[^?#]+)?#(?:link|access|pair)=/.test(raw)) $('restore-context').hidden=false
     info.textContent=!file?'Lien GUUU invalide. Copiez le lien HTTPS complet avec son adresse d’origine ou demandez un nouveau code.':scan?
       'Lecture du QR impossible. Collez le lien privé ou choisissez le fichier d’accès.':
       'Fichier invalide ou incompatible. Utilisez un fichier d’accès GUUU ou collez le lien.'
@@ -4259,7 +4267,11 @@ pasted.addEventListener('paste',event=>{
     $('paste-preview').textContent='Code trop long ou sur plusieurs lignes. Copiez uniquement le code complet.'
   }
 })
-pasted.oninput=()=>void inspectPaste()
+pasted.oninput=()=>{
+  $('original-base').value=''
+  $('restore-context').hidden=true
+  void inspectPaste()
+}
 for(const id of ['paste-link-file','paste-link-scan']) $(id).onchange=()=>{
   const file=$(id).files[0]
   $(id).value=''
@@ -4296,10 +4308,11 @@ $('paste-link-form').onsubmit=async event=>{
     status.textContent='Terminez l’opération et verrouillez les comptes ouverts avant de continuer.'
     return
   }
-  let link
+  let link,original
   const revision=++pasteGeneration, ticket=generation
   try{
-    link=await inspectIncoming(pasted.value.trim())
+    original=candidate()
+    link=await inspectIncoming(original)
     if(revision!==pasteGeneration || ticket!==generation || busy || !$('paste-link-dialog').open ||
       !(connected?current && !$('drive').hidden:availableForLink())) return
   }
@@ -4311,12 +4324,11 @@ $('paste-link-form').onsubmit=async event=>{
     return
   }
   if(connected && !link.fragment.startsWith('#link=')){
-    if(!queueIncoming(pasted.value.trim(),link)) return
+    if(!queueIncoming(original,link)) return
     closePasteLink()
     return
   }
   if(!confirmIncoming(link)) return
-  const original=pasted.value.trim()
   closePasteLink()
   if(connected){
     $('drive').hidden=$('refresh').hidden=true
@@ -4354,7 +4366,10 @@ $('defer-link').onclick=()=>{
 }
 function pageAddress(fragment){
   if(location.search) throw Error()
-  if(fragment.startsWith('#code=')) return fragment.slice(6)
+  if(fragment.startsWith('#code=')){
+    if(!/^#code=GUUU[12][.][A-Za-z0-9_-]+$/.test(fragment)) throw Error()
+    return fragment.slice(6)
+  }
   if(!/^#(pair|link)=s3[.]/.test(fragment) && !fragment.includes('.v2.')) return defaultOrigin()+'/s/'+fragment
   let base=location.origin+location.pathname.replace(/\/index\.html$/,'/')
   if(base==='https://guuu.fr/portable/') base='https://guuu.fr/s/'

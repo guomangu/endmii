@@ -248,7 +248,7 @@ test('Relecture propriétaire · ETag masqué, autre version et retrait incertai
 
 test('L01–L04, L12 · code sans site, changement du domaine et révocation sur le seul stockage autorisé',async t=>{
   const {owner,ids,calls}=await setup(t,2)
-  const {accessCode,launchUrl,newLinkRoute}=await import('../link-origin.js')
+  const {accessCode,launchUrl,newLinkRoute,restoreContext}=await import('../link-origin.js')
   const {encodeAccessFile,decodeAccessFile,inspectIncoming}=await import('../access-file.js')
   assert.equal(newLinkRoute().webBase,null)
   assert.equal(newLinkRoute().origin,'')
@@ -268,7 +268,13 @@ test('L01–L04, L12 · code sans site, changement du domaine et révocation sur
     assert.deepEqual(await inspectIncoming(wrapped.replace('b.example.org:8443/s/','c.example.org/app/')),route)
     const file=await encodeAccessFile(wrapped)
     assert.equal(await decodeAccessFile(file),item.url)
-    if(base) await assert.rejects(inspectIncoming(item.url.replace(base,'https://c.example.org/')))
+    if(base){
+      const changed=item.url.replace(base,'https://c.example.org/')
+      await assert.rejects(inspectIncoming(changed))
+      for(const input of [changed,route.fragment]) assert.deepEqual(await inspectIncoming(restoreContext(input,base)),route)
+      assert.throws(()=>restoreContext(code,base))
+      await assert.rejects(inspectIncoming(restoreContext(route.fragment,'https://wrong.example.org/')))
+    }
     for(const bad of [route.fragment,code.slice(0,-5),code+'=',code.replace(/^GUUU./,'GUUU9')])
       await assert.rejects(inspectIncoming(bad))
     assert.deepEqual(calls,['PUT'])

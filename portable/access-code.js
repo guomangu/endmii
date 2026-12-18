@@ -9,6 +9,7 @@ const ascii=text=>typeof text==='string' && /^[!-~]+$/.test(text)
 export function launchBase(text,approvedHost=''){
   requireCode(ascii(text) && text.length<=300 &&
     /^https:\/\/[a-z0-9.-]+(?::[1-9]\d{0,4})?(?:\/[a-zA-Z0-9_-]+)*\/?$/.test(text))
+  text=text.replace(/:443(?=\/|$)/,'')
   const url=new URL(text)
   const host=url.hostname
   requireCode(url.href===(text.endsWith('/')?text:text+'/') && url.href.length<=300 &&
@@ -28,7 +29,7 @@ export function unwrap(text,approvedHost=''){
   const split=text.indexOf('#code=')
   if(split!==-1){
     const base=text.slice(0,split)
-    requireCode(base && launchBase(base,approvedHost)===base)
+    requireCode(base.endsWith('/') && launchBase(base,approvedHost)===base.replace(/:443(?=\/)/,''))
     text=text.slice(split+6)
   }else if(text.startsWith('https://')) return {ticket:text,native:false}
   requireCode(text.length<=maxCode && /^GUUU[12]\.[A-Za-z0-9_-]+$/.test(text))

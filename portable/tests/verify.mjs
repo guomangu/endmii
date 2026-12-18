@@ -51,7 +51,7 @@ try {
     assert.equal(await page.locator('#verify-file').inputValue(),'')
     assert.equal(await page.locator('#drive').isVisible(),false)
   }
-  await verify(Buffer.from('GUUU-ACCESS\n1\n'),password,/Ouvrir un lien ou un fichier/)
+  await verify(Buffer.from('GUUU-ACCESS\n1\n'),password,/Ouvrir un code, un lien ou un fichier/)
   await verify(archive,password,/Sauvegarde vérifiée.*1 élément/)
   await verify(archive,randomId(),/Archive invalide/)
   await verify(archive.subarray(0,-1),password,/Archive invalide/)

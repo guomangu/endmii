@@ -28,6 +28,7 @@ test('L03–L06 · vecteurs Base64url, plafonds, ambiguïtés et absence de rés
 })
 
 test('L09 · lancement distinct du relais, intranet administré seulement',async t=>{
+  assert.equal(validateLaunchBase(host+':443/s/'),host+'/s/')
   for(const text of [host+'/',base,host+'/s/',host+'/drive/v3/']) assert.equal(validateLaunchBase(text),text)
   for(const text of [base,host+':8443',host+'/s/']) assert.throws(()=>validateOrigin(text))
   for(const text of ['http://drive.example.org/','https://127.0.0.1/','https://localhost/','https://service.local/',host+'//',host+'/#',host+':65536/'])

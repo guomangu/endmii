@@ -195,7 +195,11 @@ public final class MainActivity extends Activity {
         intent.setData(null);
         intent.setClipData(null);
         intent.replaceExtras((Bundle)null);
-        if (link == null || AppLink.launchOnly(link)) return;
+        if (link == null) return;
+        if (AppLink.launchOnly(link)) {
+            if (portable != null && !isFinishing()) portable.openPaste();
+            return;
+        }
         if (portable != null && !isFinishing()) portable.receive(link);
     }
 

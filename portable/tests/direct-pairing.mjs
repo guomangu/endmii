@@ -9,7 +9,7 @@ const config={url:'https://demo.s3.eu-west-4.idrivee2.com',region:'eu-west-4',us
   accessKey:'AKIA1234567890123456',secretKey:randomId(),reference:'guuu/v2/'+randomId()+'/'}
 const incoming={webBase,origin:config.url,confirmed:true}
 
-async function setup(t){
+async function setup(t,base=webBase){
   const files=new Map(),calls=[]
   t.mock.method(globalThis,'fetch',async(address,{method,headers,body})=>{
     const url=new URL(address),slot=url.pathname.split('/').at(-1)
@@ -28,15 +28,16 @@ async function setup(t){
     return new Response(null,{headers:{etag:'"test"'}})
   })
   const password=randomId()
-  const sender=await sendPairing({...config,password},undefined,undefined,webBase)
-  const fragment=new URL(sender.url).hash
+  const sender=await sendPairing({...config,password},undefined,undefined,base)
+  const {inspectIncoming}=await import('../access-file.js')
+  const {fragment}=await inspectIncoming(sender.url)
   assert.ok(fragment.startsWith('#pair=s3.'))
   assert.ok(!sender.url.includes(config.secretKey))
-  return {sender,files,calls,receive:(route=incoming)=>receivePairing(fragment,undefined,route)}
+  return {sender,files,calls,receive:(route={...incoming,webBase:base})=>receivePairing(fragment,undefined,route)}
 }
 
-test('Association S3 directe, une réponse gagnante, deux accords, aucun relais',async t=>{
-  const {sender,files,calls,receive}=await setup(t)
+for(const base of [webBase,null]) test((base?'Site · ':'Code · ')+'Association S3 directe, une réponse gagnante, deux accords, aucun relais',async t=>{
+  const {sender,files,calls,receive}=await setup(t,base)
   for(const changed of [{confirmed:false},{webBase:'https://guuv.fr/portable/'},{origin:'https://other.example.org'}])
     await assert.rejects(receive({...incoming,...changed}),LinkError)
   assert.equal(calls.length,1)
