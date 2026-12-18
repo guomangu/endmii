@@ -49,7 +49,12 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Atspi, Gio, GLib, Gtk, Gdk
 
 registry = subprocess.Popen(["/usr/libexec/at-spi2-registryd"])
-atexit.register(registry.terminate)
+@atexit.register
+def stop_registry():
+    registry.terminate()
+    registry.wait(timeout=5)
+
+
 time.sleep(.3)
 Atspi.init()
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
