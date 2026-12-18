@@ -6,7 +6,7 @@ import {exportWebProfile,importWebProfile,authorizeAuto,setProfileBridge,listPro
 import {androidProfiles} from './android-profiles.js'
 import {defaultSort,compareEntries,normalizeSearch as normalize} from './sort.js'
 import {decodeAccessFile,inspectIncoming,readQR,encodeAccessFile} from './access-file.js'
-import {defaultOrigin,parseLink,defaultLinkRoute,validateLaunchBase,accessCode,launchUrl,useLinkProfile,newLinkRoute,setLinkRoute,resetLinkOrigin,linkOriginPersistent} from './link-origin.js'
+import {defaultOrigin,parseLink,defaultLinkRoute,validateLaunchBase,accessCode,launchUrl,useLinkProfile,bindLinkStorage,persistLinkRoute,forgetLinkProfile,newLinkRoute,setLinkRoute,resetLinkOrigin,linkOriginPersistent} from './link-origin.js'
 import {confirmCreationOrigin,desktopAction,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
 import {join,approve,ShareError} from './sharing.js'
 import {S3Error,normalize as normalizeStorage,discoverVaults} from './s3.js'
@@ -63,6 +63,8 @@ if(location.hostname==='127.0.0.1' && !keyring) window.addEventListener('load',(
   if(windowsLauncher) modules.push(import('./trust.js'),import('./avi.js'),import('./bunny.js'),import('./decoders.js'),import('./pgs.js'))
   void Promise.allSettled(modules)
 },{once:true})
+const routeStorage=windowsProfiles?.persistent?windowsProfiles.localState:nativeKeyring?window.guuuLocalState:null
+if(routeStorage) void bindLinkStorage(routeStorage)
 if(windowsLauncher) setProfileBridge(windowsProfiles.bridge)
 else if(keyring || androidProfiles) setProfileBridge(keyring || androidProfiles)
 function logOpening(stats){
@@ -849,6 +851,7 @@ $('forget-local').onclick=async()=>{
   try{
     if(keyring && (profile.auto || profile.suspended)) await disableAuto(profile)
     if(!profile.importing && location.protocol==='https:') localStorage.removeItem('guuu:received:v1:'+profile.id)
+    if(!profile.importing) await forgetLinkProfile(profile.id)
     await forgetProfile(profile.id,profile.generation)
     clearCredentials()
     progress('Profil oublié. '+systemTransferWarning)
@@ -4438,7 +4441,7 @@ function displayOrigin(){
   try{route=newLinkRoute()}catch{}
   try{fallback=defaultLinkRoute()}catch{}
   $('link-scope').textContent=(localSessions.get(current)?'Pour ce profil sur cet appareil. ':'Pour les profils sans préférence sur cet appareil. ')+
-    'Les demandes reçues gardent leur destination. '+(location.protocol==='https:'?'':'Choix valable pour cette fenêtre uniquement.')
+    'Les demandes reçues gardent leur destination. '+(routeStorage || location.protocol==='https:'?'':'Choix valable pour cette fenêtre uniquement.')
   $('link-origin').value=route?.launchBase||''
   $('link-relay').value=route?.origin||''
   $('link-origin-current').textContent=route?routeLabel(route):'Réglage illisible. Corrigez-le ou rétablissez les réglages par défaut.'
@@ -4451,7 +4454,7 @@ function openOrigin(){
   displayOrigin()
   $('link-origin-dialog').showModal()
 }
-function saveOrigin(reset){
+async function saveOrigin(reset){
   const site=$('link-origin'), relay=$('link-relay'), result=$('link-origin-status')
   site.removeAttribute('aria-invalid')
   relay.removeAttribute('aria-invalid')
@@ -4477,6 +4480,13 @@ function saveOrigin(reset){
   }
   if(reset) resetLinkOrigin()
   else setLinkRoute(route.launchBase,relayValue)
+  if(routeStorage){
+    const session=current
+    $('link-origin-form').inert=true
+    try{await persistLinkRoute(reset)}
+    finally{$('link-origin-form').inert=false}
+    if(session!==current || !$('link-origin-dialog').open) return
+  }
   displayOrigin()
   result.textContent=(reset?'Configuration par défaut rétablie.':'Configuration enregistrée.')+
     (linkOriginPersistent()?'':' Ce choix vaut uniquement pour cette page.')+' La disponibilité du service n’a pas été vérifiée.'

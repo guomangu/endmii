@@ -74,9 +74,46 @@ export function defaultLinkRoute(){
   }
   return route(base,setting('relay-origin'))
 }
-let profile=''
-export function useLinkProfile(id=''){
-  if(profile!==id){profile=id;memory=undefined;persistent=false}
+let profile='', bridge, loading=false, readFailed=false, revision=0
+const transient=new Map()
+const nativeKey=id=>'guuu.routes.v3.'+(id||'0'.repeat(64))
+export function bindLinkStorage(storage){
+  bridge=storage
+  return useLinkProfile()
+}
+export async function useLinkProfile(id=''){
+  profile=id
+  const ticket=++revision
+  persistent=readFailed=loading=false
+  memory=transient.get(id)??transient.get('')
+  if(!bridge || transient.has(id)) return
+  loading=true
+  try{
+    let raw=await bridge('get',nativeKey(id))
+    if(raw==null && id && !memory) raw=await bridge('get',nativeKey(''))
+    if(revision!==ticket) return
+    if(raw!=null) memory=readSaved(raw)
+    persistent=true
+  }catch{if(revision===ticket) readFailed=true}
+  finally{if(revision===ticket) loading=false}
+}
+export async function persistLinkRoute(reset){
+  if(!bridge) return
+  const ticket=revision, id=profile, k=nativeKey(id)
+  const value=reset && !id?null:serialize(memory)
+  try{
+    if(value===null) await bridge('remove',k)
+    else await bridge('set',k,value)
+    if(await bridge('get',k)!==value || revision!==ticket) return
+    persistent=true
+    transient.delete(id)
+  }catch{if(revision===ticket) persistent=false}
+}
+export async function forgetLinkProfile(id){
+  if(!/^[a-f0-9]{64}$/.test(id)) throw Error()
+  transient.delete(id)
+  if(bridge) await bridge('clearProfile',id)
+  else if(durable()) localStorage.removeItem('guuu:link-route:v3:'+id)
 }
 const key=()=> 'guuu:link-route:v3'+(profile?':'+profile:'')
 const serialize=result=>JSON.stringify({launchBase:result.launchBase,origin:result.origin})
@@ -89,6 +126,7 @@ function readSaved(raw,old=false){
 }
 export function newLinkRoute(base,relay=''){
   if(base!==undefined) return route(base,relay)
+  if(loading || readFailed) throw new Error('Vérifiez les réglages de partage de ce profil.')
   if(memory!==undefined) return memory
   if(durable()){
     const raw=globalThis.localStorage?.getItem(key())
@@ -112,8 +150,10 @@ export function creationOrigin(explicit){
   return result.origin
 }
 function save(result,reset){
-  persistent=false
+  revision++
+  persistent=loading=readFailed=false
   memory=result
+  transient.set(profile,result)
   if(durable()){
     try{
       const value=serialize(result)
@@ -125,6 +165,7 @@ function save(result,reset){
         localStorage.removeItem(preference)
       }
       persistent=true
+      transient.delete(profile)
       memory=undefined
     }catch{}
   }
