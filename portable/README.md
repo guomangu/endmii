@@ -431,7 +431,11 @@ Pour chaque essai, relever séparément système, moteur, format, origine locale
 
 ## Accès par fichier, lien ou QR
 
-Le formulaire de partage utilise `previewShare` pour compter les descendants de la sélection figée. Le lien, le QR local et le fichier d’accès `Acces-GUUU.guuu` désignent une seule autorisation. Le fichier contient le secret porteur. Le protéger comme le lien et transmettre la phrase séparément. Le sélecteur lit au plus 12 octets pour distinguer une sauvegarde `GUUUARC1` d’un accès, sans authentifier leur contenu.
+Le formulaire de partage utilise `previewShare` pour compter les descendants de la sélection figée. L’aperçu capture `shareRevision`. Une modification détectée de l’arborescence ou des listes avant création ou renouvellement impose de fermer puis rouvrir le partage et de confirmer la nouvelle sélection. Ce contrôle ne verrouille pas le stockage distant.
+
+Une liste partagée sans dossier s’ouvre dans l’ordre du manifeste. Le tri choisi par le destinataire modifie la vue et la file de lecture locale. Les changements ultérieurs de la liste source ne sont pas synchronisés automatiquement. Un refus de lecture du stockage bloque le fichier concerné dans la session invitée. Les copies déjà obtenues restent accessibles.
+
+Après refus de copie automatique, le champ du lien sélectionné pour copie manuelle se masque après 15 secondes, après copie, à la perte de focus ou au masquage de la page. Le presse-papiers reste sous le contrôle du système. Le lien, le QR local et le fichier d’accès `Acces-GUUU.guuu` désignent une seule autorisation. Le fichier contient le secret porteur. Le protéger comme le lien et transmettre la phrase séparément. Le sélecteur lit au plus 12 octets pour distinguer une sauvegarde `GUUUARC1` d’un accès, sans authentifier leur contenu.
 
 Le format `GUUU-ACCESS` v1 est limité à 4 096 octets. Ses sept lignes ASCII séparées par LF, sans LF final, contiennent dans l’ordre le marqueur, la version, l’intention `link` ou `access`, l’identifiant opaque, la base HTTPS, la clé du porteur et le fragment scellé par AES-GCM avec l’en-tête comme données associées. Le porteur peut copier ou remplacer ce fichier. L’identité de l’émetteur n’est pas vérifiée.
 

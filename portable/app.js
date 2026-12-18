@@ -2942,7 +2942,14 @@ async function downloadOne(entry) {
 // L’historique est déchiffré uniquement pendant la session du propriétaire.
 const sharedLinks=new WeakMap()
 const linkLoads=new WeakMap(), historyWarnings=new WeakMap(), unreadableHistory=new WeakSet()
-let linkTask, linkTimer
+let linkTask, linkTimer, revealTimer
+function maskLink(){
+  clearTimeout(revealTimer)
+  $('link-url').type='password'
+}
+$('link-url').onblur=maskLink
+$('link-url').oncopy=()=>setTimeout(maskLink,0)
+document.addEventListener('visibilitychange',()=>{if(document.hidden) maskLink()})
 function loadHistory(session){
   if(!linkLoads.has(session)){
     const loading=(async()=>{
@@ -3036,6 +3043,7 @@ function closeLink(){
   $('link-list').replaceChildren()
   $('link-status').textContent=$('link-summary').textContent=$('link-expiry').textContent=''
   qr('link-qr')
+  maskLink()
   $('link-url').value=''
 }
 $('link-close').onclick=closeLink
@@ -3107,7 +3115,7 @@ function selectLink(){
   clearTimeout(linkTimer)
   const expired=link.expires<=Date.now()
   const unavailable=expired || !!link.revoked
-  $('link-url').type='password'
+  maskLink()
   $('link-url').value=unavailable?'':link.url
   $('link-url').parentElement.hidden=unavailable
   qr('link-qr')
@@ -3178,6 +3186,7 @@ $('link-update').onclick=()=>{
   const {signal}=task
   clearTimeout(linkTimer)
   qr('link-qr')
+  maskLink()
   $('link-url').value=''
   $('link-result').hidden=true
   $('link-title').textContent='Actualiser le partage'
@@ -3248,6 +3257,7 @@ $('link-renew').onclick=()=>{
   if(!link || link.direct || $('link-revoke').disabled) return
   clearTimeout(linkTimer)
   qr('link-qr')
+  maskLink()
   $('link-url').value=''
   shareSelection(link.ids,link.label,link)
 }
@@ -3278,9 +3288,13 @@ $('link-copy').onclick=async()=>{
     if($('link-url').value===url) $('link-status').textContent='Lien copié.'
   }catch{
     if($('link-url').value!==url) return
+    if(document.hidden || !$('link-dialog').open || link.expires<=Date.now()) return maskLink()
+    maskLink()
+    revealTimer=setTimeout(maskLink,15000)
     $('link-url').type='text'
+    $('link-url').focus()
     $('link-url').select()
-    $('link-status').textContent='Copiez le lien sélectionné manuellement.'
+    $('link-status').textContent='Copiez le lien sélectionné manuellement. Il sera masqué dans 15 secondes.'
   }
 }
 function revokeShare(session,link){
@@ -3328,6 +3342,8 @@ $('share-selection').onclick=()=>shareSelection([...selection])
 function shareSelection(ids,label='',previous){
   if(!canShare() || busy || !ids.length) return
   const session=current
+  const expectedRevision=session.shareRevision
+  const outdated='Le contenu du Drive a changé. Fermez puis rouvrez le partage pour vérifier la sélection et confirmer à nouveau.'
   let scope
   try{scope=previewShare(session.entries,ids)}
   catch(reason){
@@ -3372,6 +3388,12 @@ function shareSelection(ids,label='',previous){
   $('link-form').onsubmit=async event=>{
     event.preventDefault()
     if(linkTask || current!==session) return
+    if(session.shareRevision!==expectedRevision){
+      $('link-phrase').value=''
+      $('link-create').disabled=true
+      $('link-status').textContent=outdated
+      return
+    }
     const phrase=$('link-phrase').value
     if(protectedAttempt && !phrase && !confirm('Créer ce lien sans phrase de protection ?')) return
     const viaRelay=previous?!previous.direct:relay.checked
@@ -3395,7 +3417,7 @@ function shareSelection(ids,label='',previous){
     try{
       await loadHistory(session)
       task.signal.throwIfAborted()
-      const link=await session.shareLink(ids,{...(viaRelay?{origin:route.origin}:{}),webBase:route.webBase,ttl:ttl.value==='permanent'?null:ttl.value==='custom'?60*$('link-custom').valueAsNumber:Number(ttl.value),phrase,signal:task.signal,
+      const link=await session.shareLink(ids,{expectedRevision,...(viaRelay?{origin:route.origin}:{}),webBase:route.webBase,ttl:ttl.value==='permanent'?null:ttl.value==='custom'?60*$('link-custom').valueAsNumber:Number(ttl.value),phrase,signal:task.signal,
         onProgress:({done,total})=>{
           if(linkTask===task) $('link-status').textContent='Préparation · '+done+' / '+total
         }})
@@ -3425,12 +3447,13 @@ function shareSelection(ids,label='',previous){
       $('link-status').textContent=message+($('link-qr').hidden?' QR indisponible. Téléchargez le fichier .guuu.':'')
       $('link-copy').focus()
     }catch(reason){
-      if(linkTask===task) $('link-status').textContent=reason instanceof LinkError?reason.message:'Création impossible. Vérifiez la connexion et les fichiers sélectionnés.'
+      if(linkTask===task) $('link-status').textContent=session.shareRevision!==expectedRevision?outdated:
+        reason instanceof LinkError?reason.message:'Création non confirmée. Vérifiez la connexion et l’historique des liens avant de réessayer.'
     }finally{
       if(linkTask===task){
         linkTask=null
         $('link-form').inert=false
-        $('link-create').disabled=false
+        $('link-create').disabled=session.shareRevision!==expectedRevision
         $('link-close').textContent='Fermer'
         if(!$('link-form').hidden){
           $('link-status').focus({preventScroll:true})
@@ -3556,6 +3579,11 @@ function renderGuest(session){
   $('guest-library').hidden=false
   $('guest-info').textContent=files+(files===1?' fichier':' fichiers')+
     (folders?' · '+folders+(folders===1?' dossier':' dossiers'):'')+' · '+expiry(session)
+  const rank=new Map(entries.map(({id},index)=>[id,index]))
+  if(!folders) sort.add(new Option('Ordre du partage','shared'))
+  const ordered=list=>sort.value==='shared'?list.sort((a,b)=>rank.get(a.id)-rank.get(b.id)):list
+  const denied=id=>session.isDenied?.(id)
+  const refusal='Accès au fichier refusé. Demandez un nouveau partage au propriétaire.'
   for(const option of $('sort').options){
     if(!option.value.startsWith('played-')) sort.add(new Option(option.text,option.value))
   }
@@ -3572,13 +3600,16 @@ function renderGuest(session){
     refresh()
   }
   function play(entry,list){
-    if(!alive() || !entry || !list.some(item=>item.id===entry.id)) return
+    if(!alive() || !entry) return
+    if(denied(entry.id)){status.textContent=refusal;actions();return}
+    if(!list.some(item=>item.id===entry.id)) return
     void preview(session,entry,list).catch(()=>{
       if(alive()) status.textContent='Lecture impossible. Essayez le téléchargement.'
     })
   }
   async function transfer(entry){
     if(!alive() || guestDownload || (entry && selected.size && !selected.has(entry.id))) return
+    if(entry?denied(entry.id):tree.files(selected).some(file=>denied(file.id))){status.textContent=refusal;return}
     if(entry && entry.size>256*1024**2 && !window.showSaveFilePicker){
       status.textContent='Au-delà de 256 Mio, utilisez un navigateur permettant d’enregistrer directement sur le disque.'
       return
@@ -3599,7 +3630,7 @@ function renderGuest(session){
       }
       if(alive()) status.textContent=''
     }catch(reason){
-      if(alive()) status.textContent=task.signal.aborted || reason.name==='AbortError'?'Téléchargement annulé.':
+      if(alive()) status.textContent=reason.code==='denied' || (entry && denied(entry.id))?refusal:task.signal.aborted || reason.name==='AbortError'?'Téléchargement annulé.':
         reason instanceof ExportError?reason.message:'Téléchargement impossible. Vérifiez la connexion et la validité du lien.'
     }finally{
       if(guestDownload===task){
@@ -3612,7 +3643,7 @@ function renderGuest(session){
   function actions(){
     const ids=selected.size?selected:tree.selectAll(visible)
     const expanded=tree.files(ids)
-    queue=filterQueue(expanded)
+    queue=ordered(filterQueue(expanded)).filter(file=>!denied(file.id))
     $('guest-play').hidden=!queue.length
     $('guest-play').textContent=selected.size?'Lire la sélection':queue.length===1?'Ouvrir':'Lire la liste'
     $('guest-all').disabled=!visible.length || selected.size===visible.length
@@ -3674,7 +3705,7 @@ function renderGuest(session){
     if(!alive()) return
     if(!keep) selected.clear()
     const global=globalView()
-    visible=tree.list({section:global?'Dossiers':section,global,parent,query:search.value,sort:sort.value,filter:filter.value})
+    visible=ordered(tree.list({section:global?'Dossiers':section,global,parent,query:search.value,sort:sort.value==='shared'?'name-asc':sort.value,filter:filter.value}))
     for(const tab of $('guest-sections').children) tab.setAttribute('aria-pressed',String(!global && tab.textContent===section))
     const path=tree.breadcrumbs(parent)
     const crumbs=$('guest-crumbs')
@@ -3769,6 +3800,10 @@ async function inspectPaste(file,scan=false){
     }
     if(revision!==pasteGeneration) return
     const {decodeAccessFile,inspectAccessLink}=await import('./access-file.js')
+    if(!file && parseLink(raw).fragment.startsWith('#pair=')){
+      info.textContent='Association d’appareil · Vérifiez la provenance du lien avant de continuer.'
+      return
+    }
     let url=raw
     if(scan){
       if(file.size>4194304) throw Error()
@@ -3787,7 +3822,8 @@ async function inspectPaste(file,scan=false){
       (link.storage && link.storage!==link.origin?' · Stockage '+link.storage:'')+
       (link.expires?' · '+expiry(link):' · Échéance à vérifier après ouverture')
   } catch {
-    if(revision===pasteGeneration && file) info.textContent=scan?
+    if(revision!==pasteGeneration) return
+    info.textContent=!file?'Lien GUUU invalide. Copiez le lien HTTPS complet.':scan?
       'Lecture du QR impossible. Collez le lien privé ou choisissez le fichier d’accès.':
       'Fichier invalide ou incompatible. Utilisez un fichier d’accès GUUU ou collez le lien.'
   }
@@ -3825,7 +3861,8 @@ $('paste-link-form').onsubmit=event=>{
   let link
   try{link=parseLink($('paste-link-url').value.trim())}
   catch{
-    $('paste-link-url').value=''
+    pasteGeneration++
+    $('paste-preview').textContent=$('paste-link-url').value=''
     status.textContent='Lien GUUU invalide. Copiez le lien HTTPS complet.'
     return
   }
