@@ -4,8 +4,8 @@ import {exportWebProfile,importWebProfile,authorizeAuto,setProfileBridge,listPro
 import {androidProfiles} from './android-profiles.js'
 import {defaultSort,compareEntries,normalizeSearch as normalize} from './sort.js'
 import {parseLink,defaultLinkRoute,validateWebBase,newLinkRoute,setLinkRoute,resetLinkOrigin,linkOriginPersistent} from './link-origin.js'
-import {confirmCreationOrigin,desktopAction,offerAccess,discardOffer,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
-import {issue,join,approve,ShareError} from './sharing.js'
+import {confirmCreationOrigin,desktopAction,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
+import {join,approve,ShareError} from './sharing.js'
 import {S3Error,normalize as normalizeStorage,discoverVaults} from './s3.js'
 import {legacyId,identityV1} from './vault-identity.js'
 import {readReference,exportReference,exportOwnerKit,inspectOwnerKit,restoreOwnerKit} from './owner-kit.js'
@@ -16,7 +16,7 @@ import {pickBackupStore} from './local-backup.js'
 import {loginConfig,maskPassword,resetLogin,setupLogin,referenceMode,clearDiscovery,clearRepair,clearCredentials,creationV2Available} from './login-form.js'
 import {prefillProfile} from './profiles.js'
 import {notifyTransfer} from './background.js'
-import {previewShare,openLink,revokeLink,LinkError,PERMANENT} from './links.js'
+import {previewShare,openLink,revokeLink,residualUntil,LinkError,PERMANENT} from './links.js'
 import {guestSelection,guestCategory as category} from './guest-selection.js'
 import {expandQueue,filterQueue} from './play-queue.js'
 // Keep media clicks synchronous once a session is displayed. A failed optional
@@ -104,7 +104,7 @@ function working(value) {
   $('owner-tools').inert=$('migration-form').inert=value
   $('windows-import').inert=$('windows-export').inert=value
   $('local-login').inert=$('auto-setting').inert=value
-  for(const id of ['join-form','share-form','share-output','approve-controls','vault-form','audit-form','verify-form','restore-form','backup-form']) $(id).inert=value
+  for(const id of ['join-form','approve-controls','vault-form','audit-form','verify-form','restore-form','backup-form']) $(id).inert=value
   $('login').inert = $('simple-access').inert = $('back').inert = value
   document.querySelector('.workspace').inert = $('sections').inert = $('destinations').inert = value
   $('destination-back').disabled=value
@@ -1114,7 +1114,6 @@ function clearDrive(){
   $('transfers').hidden=true
   $('transfer-list').replaceChildren()
   fileTarget=null
-  resetSharing()
   $('join-form').reset()
   $('join-controls').open=$('share-controls').open=false
   $('join-result').textContent=$('access-role').textContent=''
@@ -2413,64 +2412,12 @@ function registerGuest(session,url){
   registerSession(session,label)
   $('account').add(new Option(label,session.connectionId))
 }
-function maskInboxPassword(mask){
-  $('share-inbox-password').type=mask?'password':'text'
-  $('show-inbox-password').textContent=mask?'Afficher le mot de passe privé':'Masquer le mot de passe privé'
-}
-$('show-inbox-password').onclick=()=>maskInboxPassword($('share-inbox-password').type==='text')
-$('share-controls').ontoggle=()=>{
-  if(!$('share-controls').open){
-    maskInboxPassword(true)
-    $('share-password').value=$('share-phrase').value=''
-  }
-}
-function resetSharing(){
-  discardOffer('invitation-link')
-  maskInboxPassword(true)
-  $('share-form').reset()
-  $('share-result').textContent=''
-  $('share-output').hidden=$('share-inbox-details').hidden=true
-  $('share-inbox-password').value=$('share-inbox').value=$('share-inbox-reference').value=''
-  $('share-policy').onclick=$('share-invitation').onclick=null
-}
-$('share-form').onsubmit=event=>{
-  event.preventDefault()
-  if(busy || current?.access!=='owner' || isOwnerInbox()) return
-  const role=$('share-role').value
-  const bucket=$('share-bucket').value.trim()
-  const password=$('share-password').value
-  const phrase=$('share-phrase').value
-  $('share-password').value=$('share-phrase').value=''
-  const result=$('share-result')
-  if(!bucket || !password || [...phrase].length<12 || phrase===password){
-    result.textContent='Précisez l’espace de stockage, le mot de passe propriétaire et une phrase distincte de 12 caractères minimum.'
-    return
-  }
-  if(!$('share-output').hidden && !confirm('Avez-vous conservé les fichiers et les accès de la précédente invitation ?')) return
-  resetSharing()
-  result.textContent='Création en cours…'
-  void run(async session=>{
-    const ticket=generation
-    try {
-      const {invitation,policy,inboxSession,inboxPassword}=await issue(session,role,bucket,password,phrase)
-      if(ticket!==generation || current!==session){inboxSession?.lock();return}
-      offerAccess('invitation-link',invitation,role==='depositor'?inboxSession.coordinates:session.coordinates,role)
-      if(inboxSession){
-        $('share-inbox').value=inboxSession.label
-        $('share-inbox-reference').value=inboxSession.reference
-        $('share-inbox-password').value=inboxPassword
-        $('share-inbox-details').hidden=false
-        if(accounts.has(inboxSession.connectionId)) inboxSession.lock()
-        else registerGuest(inboxSession,session.coordinates.url)
-      }
-      $('share-policy').onclick=()=>saveBackup(policy,'GUUU-IAM.json')
-      $('share-invitation').onclick=()=>saveBackup(invitation,'GUUU.guuuinvite')
-      $('share-output').hidden=false
-      result.textContent='Invitation créée. Téléchargez les deux fichiers séparément avant de changer de compte.'
-    } catch(reason){
-      if(ticket===generation) result.textContent=sharingFailure(reason)
-    }
-  })
+$('share-temporary').onclick=()=>{
+  if(!canShare() || !available() || migrationActive()) return
+  visitDestination('files')
+  if(section===trashSection) navigate()
+  if(!selecting) $('select-files').click()
+  $('select-files').focus()
 }
 function sharingFailure(reason){
   return reason instanceof ShareError || reason instanceof VaultError || reason instanceof S3Error
@@ -2480,15 +2427,16 @@ $('join-form').onsubmit=async event=>{
   event.preventDefault()
   if(busy || $('access').hidden) return
   const expected=receivedAccess('join')
+  const phrase=$('join-phrase').value
+  const accessKey=$('join-accessKey').value.trim()
+  const secretKey=$('join-secretKey').value.trim()
+  $('join-phrase').value=$('join-accessKey').value=$('join-secretKey').value=''
   if(expected && !$('join-verified').checked){
     $('join-result').textContent='Confirmez cette origine et ce compte.'
     return
   }
   const file=expected?.blob || $('join-file').files[0]
-  const phrase=$('join-phrase').value
   const url=$('join-url').value.trim()
-  const accessKey=$('join-accessKey').value.trim()
-  const secretKey=$('join-secretKey').value.trim()
   const consent=$('join-consent').checked
   $('join-consent').checked=false
   const result=$('join-result')
@@ -3071,26 +3019,35 @@ function expiry(link){
     ' · Accès S3 '+(link.accessUntil<=Date.now()?'à actualiser':'jusqu’au '+new Date(link.accessUntil).toLocaleDateString('fr-FR')):'')
   return 'Expiration le '+new Date(link.expires).toLocaleString('fr-FR')
 }
+function remainingAccess(link){
+  const until=residualUntil(link)
+  const limit=until===null?
+    'Les autorisations S3 déjà émises peuvent rester valides jusqu’à sept jours après leur émission.'+
+    (link.accessUntil?' Dernière échéance connue sur cet appareil · '+new Date(link.accessUntil).toLocaleString('fr-FR')+'.':''):
+    'Les autorisations S3 déjà émises peuvent rester valides jusqu’au '+new Date(until).toLocaleString('fr-FR')+'.'
+  return limit+' Les téléchargements en cours peuvent continuer. Les copies obtenues restent accessibles.'
+}
 function selectLink(){
   const link=sharedLinks.get(current)?.get($('link-list').value)
   if(!link) return
   clearTimeout(linkTimer)
   const expired=link.expires<=Date.now()
+  const unavailable=expired || !!link.revoked
   $('link-url').type='password'
-  $('link-url').value=expired?'':link.url
-  $('link-url').parentElement.hidden=expired
+  $('link-url').value=unavailable?'':link.url
+  $('link-url').parentElement.hidden=unavailable
   qr('link-qr')
   $('link-expiry').textContent=(expired?'Expiré · ':'')+expiry(link)+(link.direct?' · S3 direct · ':' · Service de partage avancé · ')+link.origin+(link.version?' · Version '+link.version:'')
   $('link-status').textContent=''
-  $('link-file').disabled=$('link-show-qr').disabled=$('link-copy').disabled=expired
+  $('link-file').disabled=$('link-show-qr').disabled=$('link-copy').disabled=unavailable
   if(link.revoked) $('link-status').textContent='Manifeste retiré du stockage.'
   $('link-renew').hidden=$('link-update').hidden=!!link.direct
-  $('link-update').disabled=expired || !link.version
-  $('link-revoke').hidden=!!link.direct && !expired && !link.etag
+  $('link-update').disabled=unavailable || !link.version
   $('link-update-help').textContent=link.direct?
     (!expired && !link.etag?'Révocation indisponible ici. Le stockage n’a pas fourni la balise requise (ETag). Contactez le propriétaire de l’espace de stockage.':'Partage S3 direct. Pour modifier sa durée ou son contenu, créez un nouveau lien depuis le Drive.'):
     link.version?'Actualiser publie la sélection actuelle sur ce même lien. Renouveler crée un nouveau lien.':'Ancien lien · Renouvelez-le pour pouvoir l’actualiser.'
-  $('link-revoke').textContent=expired?'Retirer':'Retirer l’accès'
+  $('link-revoke').hidden=unavailable || (!!link.direct && !link.etag)
+  if(!unavailable) $('link-update-help').textContent+=' '+remainingAccess(link)
   if(!expired && link.expires!==PERMANENT) linkTimer=setTimeout(selectLink,Math.max(1,link.expires-Date.now()))
 }
 $('link-list').onchange=selectLink
@@ -3240,7 +3197,7 @@ $('link-file').onclick=async()=>{
 $('link-copy').onclick=async()=>{
   const url=$('link-url').value
   const link=sharedLinks.get(current)?.get($('link-list').value)
-  if(!link || !url) return
+  if(!link || !url || link.revoked) return
   if(link.expires<=Date.now()) return selectLink()
   try{
     await navigator.clipboard.writeText(url)
@@ -3255,29 +3212,42 @@ $('link-copy').onclick=async()=>{
 function revokeShare(session,link){
   return link.direct?session.revokeDirectLink(link,session.signal):revokeLink(link.id,link.token,link.origin)
 }
+$('link-forget').onclick=()=>{
+  const session=current, links=sharedLinks.get(session)
+  const id=$('link-list').value, link=links?.get(id)
+  if(!link || linkTask || $('link-revoke').disabled) return
+  if(!confirm('Retirer ce lien de votre liste sur cet appareil ? Le manifeste et les droits restent inchangés. Vous risquez de perdre le moyen de révoquer ou nettoyer ce lien.')) return
+  links.delete(id)
+  void saveHistory(session)
+  showLinks($('link-filter').value)
+  $('link-status').textContent='Entrée retirée de cette vue. Aucune révocation demandée.'
+}
 $('link-revoke').onclick=async()=>{
   const session=current, links=sharedLinks.get(session)
   const id=$('link-list').value, link=links?.get(id)
-  if(!link) return
-  const expired=link.expires<=Date.now()
-  if(!confirm(expired?'Retirer ce lien expiré de votre historique ?':'Retirer l’accès pour tous les destinataires de ce lien ? Les copies déjà obtenues restent accessibles.')) return
+  if(!link || linkTask || $('link-revoke').disabled || link.revoked) return
+  if(link.expires<=Date.now()) return selectLink()
+  const warning=remainingAccess(link)
+  if(!confirm('Révoquer ce lien en retirant son manifeste ? '+warning)) return
   $('link-revoke').disabled=$('link-list').disabled=true
+  $('link-result').inert=true
   $('link-status').textContent='Révocation en cours…'
   try{
-    if(!expired) await revokeShare(session,link)
+    await revokeShare(session,link)
     links.delete(id)
     void saveHistory(session)
-    if(current!==session) return
+    if(current!==session || session.locked) return
     updateLinks()
     if($('link-list').value!==id) return
     showLinks()
-    $('link-status').textContent=(expired?'Lien retiré.':'Lien révoqué.')+(links.size?' Un autre lien est affiché.':'')
+    $('link-status').textContent='Lien révoqué. '+warning+(links.size?' Un autre lien est affiché.':'')
   }catch{
-    if($('link-list').value===id) $('link-status').textContent=link.direct?
+    if(current===session && $('link-list').value===id) $('link-status').textContent=link.direct?
       'Révocation non confirmée. Vérifiez le droit de suppression ou demandez au propriétaire de l’espace de stockage de retirer cet objet de partage depuis sa console.':
       'Révocation non confirmée. Réessayez avant de verrouiller ce compte.'
   }finally{
     $('link-revoke').disabled=$('link-list').disabled=false
+    if(!linkTask) $('link-result').inert=false
   }
 }
 $('share-selection').onclick=()=>shareSelection([...selection])
@@ -3299,6 +3269,7 @@ function shareSelection(ids,label='',previous){
   $('link-renew-options').hidden=!previous
   $('link-replace').parentElement.hidden=previous?.expires<=Date.now()
   $('link-replace').checked=false
+  $('link-replace-help').textContent=previous && previous.expires>Date.now()?remainingAccess(previous):''
   let route
   try{
     route=previous?parseLink(previous.url):newLinkRoute()
@@ -3362,7 +3333,7 @@ function shareSelection(ids,label='',previous){
           await revokeShare(session,previous)
           links.delete(previous.id)
           void saveHistory(session)
-          message='Ancien lien révoqué.'
+          message='Ancien lien révoqué. '+remainingAccess(previous)
         }catch{message='Nouveau lien créé. La révocation de l’ancien lien reste à confirmer.'}
       }
       if(task.signal.aborted || current!==session) return
@@ -3446,7 +3417,9 @@ async function openGuest(fragment,phrase='',incoming){
       clearGuest()
       void closeViewer().catch(()=>{})
       $('guest').hidden=false
-      $('guest-status').textContent='Partage expiré ou fermé.'
+      $('guest-status').textContent=session.revoked?
+        'Lien révoqué. Lecture et transferts GUUU interrompus ici. Vérifiez les téléchargements déjà transmis au système.':
+        'Partage expiré ou fermé.'
     }
     if(session.signal.aborted || session.expires<=Date.now()) return expire()
     session.signal.addEventListener('abort',expire,{once:true})
