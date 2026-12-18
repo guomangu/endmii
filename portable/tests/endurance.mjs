@@ -210,7 +210,63 @@ async function share(){
     const current=await a.evaluate(el=>el.paused?-1:el.currentTime)
     assert.ok(current>=previous[i] && current-previous[i]<5)
   }
-  for(const p of [owner,guest])await p.locator('dialog.guuu-viewer').getByRole('button',{name:'Fermer',exact:true}).click()
+  if(mode==='short') await visibility(owner,players[0])
+  for(const [i,p] of [owner,guest].entries()){
+    const audio=mode==='short'?await players[i].elementHandle():null
+    await p.locator('dialog.guuu-viewer').getByRole('button',{name:'Fermer',exact:true}).click()
+    if(audio){
+      await p.waitForFunction(el=>!el.isConnected && el.paused && !el.hasAttribute('src') &&
+        !el.currentSrc && !el.srcObject && !el.querySelector('source'),audio)
+      assert.equal(await players[i].count(),0)
+      await audio.dispose()
+    }
+  }
+}
+
+async function visibility(page,player){
+  const audio=await player.elementHandle()
+  const button=name=>page.locator('dialog.guuu-viewer').getByRole('button',{name,exact:true})
+  const cycles=async(count,paused)=>{
+    const result=await audio.evaluate(async(el,{count,paused})=>{
+      const start=el.currentTime
+      let previous=start,events=0
+      const original=Object.getOwnPropertyDescriptor(document,'hidden')
+      try{
+        for(let i=0;i<count;i++){
+          for(const hidden of [true,false]){
+            Object.defineProperty(document,'hidden',{configurable:true,value:hidden})
+            document.dispatchEvent(new Event('visibilitychange'))
+            events++
+            await new Promise(resolve=>setTimeout(resolve,50))
+            if(!el.isConnected || el.paused!==paused || el.currentTime<previous ||
+               (paused && el.currentTime!==start)) throw Error('État audio inattendu')
+            previous=el.currentTime
+          }
+        }
+      }finally{
+        if(original) Object.defineProperty(document,'hidden',original)
+        else delete document.hidden
+      }
+      return {events,start,end:el.currentTime,...window.incidents}
+    },{count,paused})
+    assert.equal(result.events,count*2)
+    assert.equal(result.error,0)
+    assert.equal(result.pause,paused?1:0)
+    if(!paused) assert.ok(result.end>result.start+1)
+    console.log('visibility',result)
+    return result.end
+  }
+  await cycles(20,false)
+  await button('Pause').click()
+  await button('Lecture').waitFor()
+  const stopped=await cycles(1,true)
+  await button('Lecture').click()
+  await button('Pause').waitFor()
+  await page.waitForFunction(({el,time})=>el.isConnected && !el.paused &&
+    el.currentTime>time+0.25,{el:audio,time:stopped})
+  assert.ok(await audio.evaluate((el,time)=>window.incidents.pause===1 &&
+    window.incidents.error===0 && el.currentTime>time,stopped))
+  await audio.dispose()
 }
 
 async function playlist(page){
