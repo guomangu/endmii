@@ -50,7 +50,8 @@ try{
   const profiles=()=>page.evaluate(async()=> (await import('./local-profiles.js')).listProfiles())
   await page.goto(base)
   await page.selectOption('#mode','create')
-  await page.check('#create-v2')
+  await page.fill('#username','')
+  assert.ok(await page.isVisible('#username:not([required])'))
   await fill(source)
   await page.click('#connect')
   await page.check('#ack')
@@ -120,6 +121,7 @@ try{
   await page.waitForSelector('#error:not(:empty)')
   assert.deepEqual(await profiles(),[profile])
   assert.ok(await page.isHidden('#drive'))
+  for(const id of Object.keys(rotated)) assert.equal(await page.inputValue('#'+id),'')
   stage='rotate'
   await fill(rotated)
   page.once('dialog',dialog=>dialog.accept())
