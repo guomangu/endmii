@@ -108,7 +108,44 @@ dialog.guuu-viewer.gtk-fullscreen {
 }
 .guuu-viewer.gtk-window video::-webkit-media-controls-fullscreen-button { display:none }
 .guuu-viewer.gtk-fullscreen section { padding:0; align-items:center }
-.guuu-viewer.gtk-fullscreen video { height:calc(100dvh - 13rem); min-height:180px }
+.gtk-window .player-panel { position:relative }
+.gtk-window #viewer-video-fullscreen {
+  position:absolute; top:10px; left:10px; z-index:3; width:44px; height:44px;
+  padding:0; background:#101114cc; border:1px solid #ffffff59; color:white;
+  display:grid; place-items:center;
+}
+#viewer-video-fullscreen::before {
+  content:""; width:20px; height:20px;
+  background:linear-gradient(currentColor,currentColor) center top / 100% 2px,
+    linear-gradient(currentColor,currentColor) center bottom / 100% 2px,
+    linear-gradient(currentColor,currentColor) left center / 2px 100%,
+    linear-gradient(currentColor,currentColor) right center / 2px 100%;
+  background-repeat:no-repeat;
+  clip-path:polygon(0 0,35% 0,35% 35%,65% 35%,65% 0,100% 0,100% 35%,65% 35%,65% 65%,100% 65%,100% 100%,65% 100%,65% 65%,35% 65%,35% 100%,0 100%,0 65%,35% 65%,35% 35%,0 35%);
+}
+#viewer-video-fullscreen[aria-pressed=true]::before { clip-path:none; width:14px; height:14px }
+.gtk-window.mini #viewer-video-fullscreen { display:none }
+dialog.gtk-fullscreen[data-kind=video] { overflow:hidden; background:black }
+.gtk-fullscreen[data-kind=video] .viewer-stage { display:flex; flex-direction:column; height:100dvh }
+.gtk-fullscreen[data-kind=video] section { display:block; order:2; min-height:0 }
+.gtk-fullscreen[data-kind=video] .player-panel { position:static; padding:0 }
+.gtk-fullscreen[data-kind=video] video {
+  position:absolute; inset:0; width:100vw; height:100dvh; object-fit:contain;
+}
+.gtk-fullscreen[data-kind=video] .viewer-stage > header {
+  position:relative; padding-left:64px; background:linear-gradient(#000c,#0006); border:0;
+}
+.gtk-fullscreen[data-kind=video] :is(#queue-toggle,.playlist-panel,.media-info) { display:none }
+.gtk-fullscreen[data-kind=video] :is(.video-overlay,footer,.viewer-stage > p) {
+  position:relative; z-index:1; background:#101114aa; margin:0;
+}
+.gtk-fullscreen[data-kind=video] footer { justify-content:center; padding:0; border:0 }
+.gtk-fullscreen[data-kind=video] footer button:last-child { margin:0 }
+.gtk-fullscreen .video-overlay { overflow:auto; max-height:50dvh; padding-bottom:.5rem }
+.gtk-fullscreen.gtk-idle { cursor:none }
+.gtk-fullscreen.gtk-idle :is(header,footer,.viewer-stage > p,.video-overlay,#viewer-video-fullscreen) {
+  opacity:0; pointer-events:none;
+}
 .guuu-viewer.gtk-fullscreen .page { height:calc(100dvh - 10rem) }
 .viewer-stage:fullscreen { background:var(--panel);color:var(--ink);overflow:auto }
 .viewer-stage:fullscreen section { min-height:calc(100dvh - 10rem);align-items:center }

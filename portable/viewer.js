@@ -491,6 +491,7 @@ function windowControls(view,head,status,showQueue){
     full.textContent=value?'Quitter le plein écran':'Plein écran'
     full.setAttribute('aria-pressed',String(value))
     if(!value) delete dialog.dataset.fullQueue
+    view.syncOverlay?.()
     showQueue()
     dialog.scrollTop=0
   }
@@ -544,6 +545,45 @@ function windowControls(view,head,status,showQueue){
     }
   },{...options,capture:true})
   sync(expanded() || window.guuuFullscreenActive===true && !dialog.classList.contains('mini'))
+}
+
+function videoOverlay(view,panel,video){
+  const {dialog,cancel}=view
+  const full=dialog.querySelector('#viewer-fullscreen')
+  const icon=button('',()=>full.click())
+  icon.id='viewer-video-fullscreen'
+  panel.append(icon)
+  const controls=element('div')
+  controls.className='video-overlay'
+  panel.append(controls)
+  const options={signal:cancel.signal,capture:true}
+  let timer,keyboardFocus=false
+  function wake(event){
+    if(event?.type==='keydown' && event.key==='Tab') keyboardFocus=true
+    if(event?.type==='pointerdown' || event?.type==='pointermove') keyboardFocus=false
+    clearTimeout(timer)
+    dialog.classList.remove('gtk-idle')
+    if(video.paused || !dialog.classList.contains('gtk-fullscreen')) return
+    timer=setTimeout(()=>{
+      if(!video.paused && dialog.classList.contains('gtk-fullscreen') &&
+         !dialog.querySelector('select:focus') && !(keyboardFocus && dialog.querySelector('button:focus'))) dialog.classList.add('gtk-idle')
+    },2500)
+  }
+  view.syncOverlay=()=>{
+    icon.title=full.textContent
+    icon.setAttribute('aria-label',icon.title+' · Vidéo')
+    icon.setAttribute('aria-pressed',full.getAttribute('aria-pressed'))
+    wake()
+  }
+  for(const name of ['pointermove','pointerdown','keydown','focusin','focusout'])
+    dialog.addEventListener(name,wake,options)
+  for(const name of ['playing','pause','ended']) video.addEventListener(name,wake,options)
+  cancel.signal.addEventListener('abort',()=>{
+    clearTimeout(timer)
+    dialog.classList.remove('gtk-idle')
+  },{once:true})
+  view.syncOverlay()
+  return controls
 }
 
 export async function preview(session, entry, visibleEntries = [], mini=false, skipped=0) {
@@ -648,7 +688,7 @@ async function play(session,entry,state,mini,reuse) {
   })
   toggle.id='queue-toggle'
   function showQueue(){
-    const visible=dialog.classList.contains('gtk-fullscreen')?dialog.dataset.fullQueue==='true':state.expanded
+    const visible=dialog.classList.contains('gtk-fullscreen')?type!=='video' && dialog.dataset.fullQueue==='true':state.expanded
     queue.panel.hidden=!visible
     toggle.setAttribute('aria-expanded',String(visible))
     toggle.textContent=visible?'Masquer la file':'Afficher la file'
@@ -878,7 +918,8 @@ async function play(session,entry,state,mini,reuse) {
         panel.append(art)
       }
       panel.append(node)
-      transport(dialog,node,panel,status,queue.controls)
+      const controls=gtk && type==='video'?videoOverlay(view,panel,node):panel
+      transport(dialog,node,controls,status,queue.controls)
       view.player = node
       if(gtk && type==='video') node.setAttribute('controlslist','nofullscreen')
       node.controls = true
@@ -918,7 +959,7 @@ async function play(session,entry,state,mini,reuse) {
         if(view.ready || recovering) return
         if(!initialized){
           initialized=true
-          panel.append(details,warning)
+          controls.append(details,warning)
           if(selected!==undefined){
             const label=element('label','Audio')
             audioSelect=element('select')
@@ -928,9 +969,9 @@ async function play(session,entry,state,mini,reuse) {
             audioSelect.value=String(selected)
             audioSelect.onchange=()=>void switchAudio(Number(audioSelect.value))
             label.append(audioSelect)
-            panel.append(label)
+            controls.append(label)
           }
-          tracks(node,session.preferences,panel,!!view.remux)
+          tracks(node,session.preferences,controls,!!view.remux)
           if (type === 'video') void attachSubtitles(node,session,entry,current,warning)
         }
         const position=switching?.time ?? entry.resume
