@@ -131,7 +131,7 @@ function heights(entries,byId) {
   return {height,adjust}
 }
 
-export function projectMoves(entries,moves) {
+export function projectMoves(entries,moves,resolve) {
   if (!moves.length) return entries
   const byId=new Map(entries.map(item=>[item.id,item]))
   const {height,adjust}=heights(entries,byId)
@@ -141,7 +141,10 @@ export function projectMoves(entries,moves) {
     return names.get(parent)
   }
   for (const entry of entries) scope(entry.parent).change(entry.name,1)
-  for (const {id,parent,name} of moves) {
+  for (const event of moves) {
+    const move=resolve ? resolve(event,byId) : event
+    if (!move) continue
+    const {id,parent,name}=move
     const entry=byId.get(id)
     // An older device may have added descendants after a move. Never make
     // a later conflict or a cycle prevent opening the original account.

@@ -30,11 +30,11 @@ L’application Web nécessite une connexion pour accéder à S3. En cas de coup
 | Je rencontre une erreur | [Dépannage](#depannage) |
 | Je veux comprendre les protections | [Trois stratégies sans serveur central](#strategies) |
 
-## Accélérer les prochaines ouvertures du Drive
+## Ouvrir le Drive
 
-Sur [guuu.fr](https://guuu.fr/portable/) ou dans la RC17, ouvrez **Gérer le compte → Accélérer l’ouverture du compte**. Si les mêmes droits s’appliquent à tout le journal et à sa copie, confirmez et cliquez sur **Créer ou reconstruire l’index**. GUUU vérifie le journal puis dépose une copie chiffrée sur S3. Elle sera utilisable sur un nouvel appareil avec les mêmes identifiants. Les ajouts ultérieurs restent visibles. Après un gros import, reconstruisez l’index pour accélérer aussi ces ajouts.
+Choisissez **Se connecter**. GUUU vérifie le journal chiffré avant de donner accès aux fichiers. Quand il ne peut pas confirmer que les droits sont uniformes, il lit directement les événements sans utiliser d’index global. Un ancien index peut encore exister dans le stockage. Retirer un droit ne rappelle pas les copies déjà obtenues.
 
-Une révocation par fichier ne retire pas les événements déjà copiés. Si vos droits varient selon les événements, conservez la lecture directe. La case **Lecture intégrale du journal sans index** contourne l’index pour une connexion. L’index est disponible dans les applications à partir de la RC17. [Mesures et limites](PERFORMANCE_DRIVE.md).
+Les versions RC17 proposent encore une reconstruction manuelle de l’index. Sur ces versions, privilégiez **Lecture intégrale du journal sans index** si les droits varient ou sont inconnus. Consultez les [mesures et limites](PERFORMANCE_DRIVE.md) et les [contrôles de qualification](QUALIFICATION.md).
 
 <a id="installation"></a>
 ## Télécharger et installer
@@ -56,7 +56,7 @@ Les liens de ce tableau pointent vers les fichiers de la RC17. Vous pouvez aussi
 
 **Vidéo sous Linux.** Cliquez sur l’icône dans le coin supérieur gauche de la vidéo. Le lecteur agrandit la fenêtre en conservant la surface de lecture et les sous-titres. Déplacez le pointeur pour retrouver les commandes. Échap revient au lecteur en fenêtre.
 
-Le formulaire **Déverrouiller** d’un profil portable est distinct du coffre local historique. Sur Android, Windows et le Web, ce client s’ouvre directement. Vous pouvez l’utiliser sans bureau Linux actif. Le site distribue les fichiers de l’interface. Les requêtes de stockage vont de votre appareil à votre fournisseur.
+Le formulaire **Se connecter** d’un profil portable est distinct du coffre local historique. Sur Android, Windows et le Web, ce client s’ouvre directement. Vous pouvez l’utiliser sans bureau Linux actif. Le site distribue les fichiers de l’interface. Les requêtes de stockage vont de votre appareil à votre fournisseur.
 
 **Mise à jour Android.** La RC17 (code de version 17) conserve le certificat des RC9 à RC16, différent de celui de la RC8. Si Android refuse la mise à jour, vérifiez d’abord que vous pouvez rouvrir le coffre depuis un autre appareil. Une désinstallation peut effacer les réglages locaux. Gardez vos accès, vos kits et vos clés de récupération hors du téléphone.
 
@@ -77,22 +77,22 @@ sudo apt install ./guuu_0.1.0-12_amd64.deb
 <a id="connexion"></a>
 ## Créer ou rouvrir mon coffre
 
-**RC17 · appareil personnel uniquement**
+**Version en développement · appareil personnel uniquement**
 
 - Pour une connexion ponctuelle, laissez les deux cases décochées.
-- Avec **Sauvegarder les identifiants sur cet appareil**, GUUU protège les paramètres S3 avec votre mot de passe. À la prochaine ouverture, sélectionnez le coffre si nécessaire, saisissez son mot de passe puis choisissez **Déverrouiller**. Le stockage doit rester accessible.
+- Avec **Sauvegarder les identifiants sur cet appareil**, GUUU protège les paramètres S3 avec votre mot de passe. À la prochaine ouverture, sélectionnez le coffre si nécessaire, saisissez son mot de passe puis choisissez **Se connecter**. Le stockage doit rester accessible.
 - Sur le Web et en PWA HTTPS, cochez ensuite **Sauvegarder le mot de passe**. Après validation du coffre, confirmez la demande dans le gestionnaire du navigateur. Sur un profil déjà enregistré, cette option se trouve aussi sur l’écran de déverrouillage et dans **Gérer le compte**.
-- Au retour, cliquez sur **Remplir avec le gestionnaire de mots de passe**, sélectionnez le profil correspondant, répondez aux éventuelles confirmations du navigateur, puis choisissez **Déverrouiller**. Le navigateur décide de la conservation et peut synchroniser le mot de passe. Si la fonction est absente ou refusée, utilisez le remplissage habituel ou la saisie manuelle. Pour retirer la copie du gestionnaire, supprimez aussi son entrée dans les paramètres du navigateur.
+- Au retour, cliquez sur **Remplir avec le gestionnaire**, sélectionnez le profil correspondant, répondez aux éventuelles confirmations du navigateur, puis choisissez **Se connecter**. Le navigateur décide de la conservation et peut synchroniser le mot de passe. Si la fonction est absente ou refusée, utilisez le remplissage habituel ou la saisie manuelle. Pour retirer la copie du gestionnaire, supprimez aussi son entrée dans les paramètres du navigateur.
 - Dans l’APK Android, la sauvegarde des accès S3 laisse le mot de passe à saisir. Pour utiliser le gestionnaire Web sur Android, ouvrez le site HTTPS dans un navigateur compatible.
 - Sur le bureau Linux avec un [trousseau disponible](desktop/README.md), **Sauvegarder le mot de passe** autorise aussi l’ouverture automatique. Toute personne ayant accès à votre session déverrouillée peut alors lire vos fichiers. Fermer la fenêtre conserve ce choix. Utilisez **Verrouiller** pour imposer une saisie manuelle avant une nouvelle reprise.
 
-**Sur Windows**, le port du lanceur change à chaque démarrage. Préparez un profil chiffré, puis choisissez **Gérer le compte → Télécharger mon profil**. À la prochaine ouverture, importez le fichier et saisissez le mot de passe. Exportez-le à nouveau après une rotation des accès ou pour actualiser le repère du journal. L’oubli dans GUUU laisse les fichiers téléchargés sur le disque. Supprimez séparément les exemplaires devenus inutiles.
+**Sur Windows**, le port du lanceur change à chaque démarrage. Le nouveau lanceur conserve le profil chiffré sous votre compte Windows avec DPAPI si vous demandez sa sauvegarde. Le mot de passe GUUU reste nécessaire. Avec un ancien lanceur, utilisez **Gérer le compte → Télécharger mon profil** puis importez manuellement ce fichier à la prochaine ouverture. Conservez votre copie jusqu’à vérification de la réouverture. Exportez-le à nouveau après une rotation des accès ou pour actualiser le repère du journal. L’oubli dans GUUU laisse les fichiers téléchargés sur le disque. Supprimez séparément les exemplaires devenus inutiles.
 
 **Oublier cet appareil** retire le profil choisi localement. Gardez vos coordonnées et vos accès S3 séparément. Effacer les données du site, changer de navigateur ou quitter une session privée peut imposer de tout ressaisir. La protection locale ne protège pas contre un script malveillant actif pendant la connexion. Un ancien indice d’adresse ne contient pas les clés nécessaires à la reprise.
 
 Si GUUU signale un journal différent du repère enregistré, interrompez les écritures. Un retour à une ancienne copie ou des ajouts concurrents peuvent provoquer cette alerte. Vérifiez le bon emplacement, comparez le journal à une référence indépendante et contrôlez les derniers fichiers avant de recréer un profil. Conservez l’ancien repère durant ce contrôle.
 
-Sans profil enregistré, **Connexion S3** apparaît dès l’ouverture. Sur chaque appareil, utilisez les mêmes coordonnées et le même identifiant GUUU. Les clés S3 donnent accès au stockage. Votre mot de passe GUUU déchiffre le coffre sur cet appareil. Seuls les fichiers importés dans cet espace GUUU apparaissent dans **Mon Drive**.
+Sans profil enregistré, choisissez **Se connecter**, **Je crée mon espace**, **J’active un accès reçu** ou **Ouvrir un lien GUUU**. Pour récupérer un coffre, ouvrez **Mot de passe oublié ?**. Sur chaque appareil, utilisez les mêmes coordonnées et le même identifiant GUUU. Les clés S3 donnent accès au stockage. Votre mot de passe GUUU déchiffre le coffre sur cet appareil. Seuls les fichiers importés dans cet espace GUUU apparaissent dans **Mon Drive**.
 
 Collez l’adresse complète du bucket ou le point de terminaison IDrive e2, par exemple `s3.eu-west-4.idrivee2.com`. Dans le second cas, indiquez aussi le nom du bucket. Vérifiez la destination affichée avant de vous connecter. Sur un grand Drive, le compteur indique combien d’entrées du journal chiffré ont été traitées. Vous pouvez annuler la connexion puis corriger un champ.
 
@@ -127,7 +127,7 @@ Le kit ne contient ni le journal ni les fichiers. Si `account.key` manque, indiq
 3. Arrêtez les écritures sur tous les appareils. Confirmez puis choisissez **Copier et vérifier**. En cas d’interruption, relancez la comparaison avec les mêmes accès. Les objets présents sont contrôlés de nouveau. En cas de divergence, conservez les deux copies et examinez le conflit.
 4. Après vérification, choisissez **Basculer vers la destination**. Contrôlez les dossiers, les tags, les positions de lecture et un téléchargement. Renouvelez les liens et droits nécessaires. Gardez la source intacte. Si vous avez écrit sur la destination, réconciliez les changements avant tout retour à la source.
 
-Pour renouveler uniquement les clés du même emplacement, choisissez **Modifier les accès S3** depuis le profil verrouillé. Vérifiez la connexion avec la nouvelle paire avant de révoquer vous-même les anciens accès.
+Pour renouveler uniquement les clés du même emplacement, choisissez **Mettre à jour mes accès** depuis le profil verrouillé. Vérifiez la connexion avec la nouvelle paire avant de révoquer vous-même les anciens accès.
 
 ### Coordonnées de connexion
 

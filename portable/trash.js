@@ -60,6 +60,30 @@ export function trashSelection(entries,ids){
   return result
 }
 
+// Consume validated events in journal order. Inspect the effective tree at
+// each move, including previous cycle/depth rejections (at most 64 levels).
+// Old clients cannot move a hidden descendant out of a deleted folder.
+export function moveResolver(){
+  const pending=new Map()
+  return (event,entries)=>{
+    if(event.trash){
+      const {id,restore}=event.trash
+      if(restore) pending.get(id)?.delete(restore)
+      else {
+        if(!pending.has(id)) pending.set(id,new Set())
+        pending.get(id).add(event.id)
+      }
+      return null
+    }
+    if(pending.size){
+      for(let id=event.move.id;id;id=entries.get(id).parent){
+        if(pending.get(id)?.size) return null
+      }
+    }
+    return event.move
+  }
+}
+
 export function projectTrash(entries,events){
   check(Array.isArray(events) && events.length<=100000)
   if(!events.length) return {entries,trash:[]}

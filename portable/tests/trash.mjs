@@ -60,3 +60,20 @@ test('10 000 choix imbriqués résolus en une racine',()=>{
   assert.deepEqual(trashSelection(entries,ids(entries)),{ids:[id(1)],count:10000,files:9999,folders:1,bytes:9999})
   assert.equal(projectTrash(entries,[event(10001,1)]).trash[0].count,10000)
 })
+
+test('un ancien client ne peut pas extraire un descendant après suppression',async()=>{
+  const {projection}=await import('../engine.js')
+  const adds=tree.map((entry,i)=>({...entry,v:1,clock:i+1,op:'add',type:'',modified:0,secret:entry.folder?'':id(100+i)}))
+  const move=(n,target,parent)=>{
+    const {trash,...record}=event(n,target)
+    return {...record,move:{id:id(target),parent:id(parent),name:'déplacé'}}
+  }
+  const visible=(...events)=>ids(projection([...adds,...events].reverse())).sort()
+  const deletion=event(10,1)
+  assert.deepEqual(visible(move(9,2,6),deletion),[2,3,5,6].map(id))
+  assert.deepEqual(visible(deletion,move(11,2,6),move(12,4,6)),[5,6].map(id))
+  assert.deepEqual(visible(move(8,2,6),move(9,2,1),deletion,move(11,3,6)),[5,6].map(id))
+  const second=event(11,1),restore=event(12,1,10)
+  assert.deepEqual(visible(deletion,second,restore,move(13,2,6)),[5,6].map(id))
+  assert.deepEqual(visible(deletion,restore,move(13,2,6),event(14,1)),[2,3,5,6].map(id))
+})
