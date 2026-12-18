@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T15:30:42+01:00_
+_Dernière mise à jour : 2026-12-18T15:39:37+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -14,12 +14,12 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Les nouveaux décodeurs sont en place. Qualification du film réel et de Debian, Windows, Android en attente de matériel et de médias représentatifs. Reprendre en cas de retour de test.
 - [ ] **94 · Référence RC17 et compatibilité** (`IN_PROGRESS` — 2026-12-18T14:30:57+01:00)
   - c50cbe4, 6 tests ciblés réussis. Compléter BASE-04 T01–T24 et BASE-06 avec exports Windows natifs et coffres peuplés.
-- [ ] **96 · Comptes et autonomie** (`IN_PROGRESS` — 2026-12-18T15:30:42+01:00)
-  - Reprendre AUTH-01 à 16, format automatique, transferts délégués, rotation et déconnexion, T01 à T06. Prouver autonomie sur clients embarqués.
+- [ ] **96 · Comptes et autonomie** (`IN_PROGRESS` — 2026-12-18T15:39:37+01:00)
+  - bb4ffa6, 58 tests Node, 20 suites Chromium et upgrade RC17 réussis, deux ports simulés. Reste la qualification native AUTH-13 et 16, trousseaux et copies déléguées.
 - [ ] **97 · Drive rapide et synchronisation** (`IN_PROGRESS` — 2026-12-18T14:45:17+01:00)
   - dd42efc. 240 contrôles simulés sans divergence. Index global exclu sans preuve des droits. Reste à qualifier cache, quotas, révocation, échelle et performances réelles.
-- [ ] **98 · Partage commun** (`IN_PROGRESS` — 2026-12-18T14:50:52+01:00)
-  - 180c653, 32 tests Node, 25 passerelle, sept suites Chromium et ZIP. Qualifier IAM réel, révocation en cours de lecture et ouverture native.
+- [ ] **98 · Partage commun** (`IN_PROGRESS` — 2026-12-18T15:39:37+01:00)
+  - Reprendre SHARE-01 à 23. Priorité au refus des délégations durables sans preuve d’isolation SHARE-17, à la révocation en cours et T10–T15.
 - [ ] **101 · Migrations, qualification et publication** (`PENDING` — 2026-12-18T14:30:57+01:00)
   - Lot 9 MIG SEC T01–T24 FIN puis main et releases
 - [ ] **95 · Lecture détachée et permissions** (`IN_PROGRESS` — 2026-12-18T14:35:24+01:00)
