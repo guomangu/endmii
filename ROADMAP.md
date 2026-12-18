@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T15:57:21+01:00_
+_Dernière mise à jour : 2026-12-18T15:58:31+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -32,3 +32,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - c832abb, deux constructions, DEX identiques, contrôles des blocs et du service réussis en Java. Comparaison sur AVD après la playlist longue.
 - [ ] **101a · Migrations et retour arrière** (`IN_PROGRESS` — 2026-12-18T15:57:21+01:00)
   - MIG-01 à 04, SEC-05 et T20–23. Matrice, interrupteurs distincts et vérification interruption, restauration et reprise sur copie isolée.
+- [ ] **99d · Lisibilité mobile et accessibilité** (`PENDING` — 2026-12-18T15:58:31+01:00)
+  - Captures 5ba9da4 à 320 px, libellé partiel de la navigation du Drive, doublon d’accès au stockage et densité de la boîte de partage. Vérifier parcours clavier, zoom natif et lecteur d’écran Linux.
