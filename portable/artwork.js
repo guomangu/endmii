@@ -63,7 +63,7 @@ function base64(bytes){
   return btoa(raw)
 }
 
-export async function artwork(session,entry,{signal,cacheOnly=false,onTags,file}={}){
+export async function artwork(session,entry,{signal,cacheOnly=false,onTags,file,localOnly=false}={}){
   if(!session || !entry || entry.folder || session.access==='inbox') return null
   const revision=session.artworkRevision ?? session.revision
   const active=()=>!session.locked && !signal?.aborted && !session.signal?.aborted &&
@@ -98,11 +98,12 @@ export async function artwork(session,entry,{signal,cacheOnly=false,onTags,file}
       tags=parsed
       if(!active() || stop.aborted) return null
       let bytes=cover && await thumbnailBytes(cover)
-      if(!bytes && other && active() && !stop.aborted){
+      if(!bytes && other && !localOnly && active() && !stop.aborted){
         const picture=safeCover(await block(session,other,stop,0))
         if(picture) bytes=await thumbnailBytes(picture)
       }
       if(!active() || stop.aborted) return null
+      if(localOnly && !bytes && other) return null
       if(bytes) image=new Blob([bytes],{type:'image/jpeg'})
       if(session.artworkCache) void session.artworkCache.write(slot,{tags,jpeg:bytes?base64(bytes):null})
     }

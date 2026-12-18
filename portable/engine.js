@@ -1367,6 +1367,7 @@ class Session {
       if(storage){
         try {
           storage.setItem(key,text)
+          check(storage.getItem(key)===text)
           this.#temporary.delete(key)
           return
         } catch { storage=undefined;warning() }
@@ -1380,7 +1381,7 @@ class Session {
       return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
     }
     let done=0
-    const directories=new Map()
+    const directories=new Map(),tracks=[]
     for(const [index,file] of batch.entries()){
       await wait()
       const parts=paths[index], name=parts.at(-1)
@@ -1465,11 +1466,31 @@ class Session {
       }
       this.#active()
       if(!file.size) control.progress?.(done,total)
+      if(owner && file instanceof Blob && (/^audio\//.test(file.type) || /\.(mp3|flac|m4a|opus|ogg)$/i.test(name))){
+        if(tracks.length>=32) tracks.shift()
+        tracks.push({id,file})
+      }
       onProgress('Fichiers importés : '+(index+1)+' / '+batch.length)
     }
     if(owner){
       try{ globalThis.localStorage?.removeItem(key) }catch{warning()}
       this.#temporary.delete(key)
+    }
+    // Never hold the journal queue or delay publication for optional artwork.
+    // Wait for the final tree revision so the next file does not expire its cache.
+    if(tracks.length && !control.playing?.()){
+      try{
+        const {artwork}=await import('./artwork.js')
+        const signal=AbortSignal.any([this.signal,control.signal,AbortSignal.timeout(3000)].filter(Boolean))
+        const stopped=new Promise(resolve=>signal.addEventListener('abort',()=>resolve(null),{once:true}))
+        for(const [index,{id,file}] of tracks.entries()){
+          if(signal.aborted || control.playing?.()) break
+          const entry=this.#events.get(id)
+          if(!entry || !this.hasEntry(id)) continue
+          onProgress('Pochettes audio · '+(index+1)+' / '+tracks.length)
+          await Promise.race([artwork(this,entry,{signal,file,localOnly:true}),stopped])
+        }
+      }catch{ /* The files are already committed. */ }
     }
   }
   async #uploadFile(file,event,progress,restoring=false) {
@@ -1748,6 +1769,16 @@ class Session {
     if(this.locked || this.#access!=='owner' || !validId(id) || !stableOrigin()) return
     this.#artProfile=id
     this.#artCache=artworkStore(id,this.connectionId,this.#key,this.signal)
+  }
+  sampleEntries(limit=8){
+    this.#active()
+    check(Number.isInteger(limit) && limit>0 && limit<=8)
+    const result=[]
+    for(const entry of this.#projection().entries){
+      if(!entry.folder && entry.size>0) result.push({id:entry.id,size:entry.size})
+      if(result.length>=limit) break
+    }
+    return result
   }
   get artworkCache(){return this.#artCache}
   get artworkRevision(){return this.#treeRevision}

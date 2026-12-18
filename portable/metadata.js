@@ -46,11 +46,13 @@ export async function mediaMetadata(file) {
     return null
   } finally {
     clearTimeout(timer)
-    if (url) URL.revokeObjectURL(url)
+    if (url) try { URL.revokeObjectURL(url) } catch {}
     if (node) {
       node.onerror=node.onloadedmetadata=null
-      node.removeAttribute('src')
-      node.load()
+      try {
+        node.removeAttribute('src')
+        node.load()
+      } catch { /* A stopped decoder cannot invalidate an imported file. */ }
     }
   }
 }
