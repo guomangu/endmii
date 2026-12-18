@@ -1,5 +1,5 @@
 // Relay stores only encrypted manifests. Revocation cannot recall a fetched box.
-import {incomingOrigin,linkOrigin,validateOrigin} from './link-origin.js'
+import {incomingOrigin,creationOrigin,validateOrigin} from './link-origin.js'
 import {randomId,seal,unseal,sha256} from './crypto.js'
 import {normalize,blockSigner,blockRequest,bounded} from './s3.js'
 export const PERMANENT=8640000000000000
@@ -161,10 +161,10 @@ function plan(entries,ids,secret){
   check(roots.length)
   return {files,folders,total,roots}
 }
-export async function createLink(config,account,entries,ids,secret,{ttl,phrase='',signal,onProgress=()=>{},origin:renewal,ownerKey}){
+export async function createLink(config,account,entries,ids,secret,{ttl,phrase='',signal,onProgress=()=>{},origin:approvedOrigin,ownerKey}){
   try{
     signal?.throwIfAborted()
-    const origin=renewal===undefined ? linkOrigin() : validateOrigin(renewal)
+    const origin=creationOrigin(approvedOrigin)
     supported(config.url)
     check((ttl===null && ownerKey || Number.isInteger(ttl)&&ttl>=1&&ttl<=604800) && typeof phrase==='string')
     check(!phrase || ![config.accessKey,config.secretKey].includes(phrase.trim()),
@@ -374,7 +374,7 @@ export async function createAccessLink(blob,options){
   const {ttl,signal}=options
   try{
     signal?.throwIfAborted()
-    const origin=linkOrigin()
+    const origin=creationOrigin(options.origin)
     const metadata=accessMetadata(options)
     check(blob instanceof Blob && blob.size<=16384 && Number.isInteger(ttl) && ttl>=1 && ttl<=604800)
     const bytes=new Uint8Array(await blob.arrayBuffer())

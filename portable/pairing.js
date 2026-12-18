@@ -1,7 +1,7 @@
 import {parseReference} from './vault-identity.js'
 // The fragment authenticates the offer and answer to one another. Only the
 // two ephemeral P-256 private keys and the fragment permit key confirmation.
-import {incomingOrigin,linkOrigin} from './link-origin.js'
+import {incomingOrigin,creationOrigin} from './link-origin.js'
 import {pairTransport,LinkError} from './links.js'
 import {normalize} from './s3.js'
 import {randomId,seal,unseal,sha256} from './crypto.js'
@@ -102,10 +102,10 @@ function channel(origin,id,key,expires,external){
 
 // The owner must first see the comparison code. The receiver's acceptance
 // is a proof of possession of the session key, not a relay status flag.
-export async function sendPairing(config,signal){
+export async function sendPairing(config,signal,approvedOrigin){
   try{
     signal?.throwIfAborted()
-    const origin=linkOrigin()
+    const origin=creationOrigin(approvedOrigin)
     config={...config}
     const meta=identity(config)
     let own=await ephemeral(),session=null,reading=false,sending=false

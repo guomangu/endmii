@@ -36,3 +36,30 @@ test('Choix HTTPS relu, stockage refusé et absence de redirection implicite',t=
   for(const unsafe of [site+'/s/',site+':443',site+'?redirect',site+'#secret','https://127.0.0.1','https://user@liens.example.org'])
     assert.throws(()=>validateOrigin(unsafe))
 })
+
+test('Le site statique propose le relais officiel sans réécrire les liens entrants',async t=>{
+  const {newLinkRoute,creationOrigin}=await import('../link-origin.js?static-test')
+  const original=Object.getOwnPropertyDescriptor(globalThis,'location')
+  const stored=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  const chosen='https://guuv.fr',origin='https://guuu.fr'
+  let reads=0
+  Object.defineProperty(globalThis,'location',{configurable:true,value:{origin:chosen}})
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem(){reads++;return null}}})
+  t.after(()=>{
+    for(const [name,descriptor] of [['location',original],['localStorage',stored]]){
+      if(descriptor) Object.defineProperty(globalThis,name,descriptor)
+      else delete globalThis[name]
+    }
+  })
+  const route=newLinkRoute()
+  assert.deepEqual(route,{chosen,origin,requiresConsent:true})
+  assert.ok(Object.isFrozen(route))
+  assert.equal(creationOrigin(route.origin),origin)
+  assert.equal(reads,1)
+  assert.equal(incomingOrigin(),chosen)
+  assert.throws(()=>creationOrigin())
+  assert.throws(()=>creationOrigin(null))
+  for(const custom of [origin,'https://private.guuv.fr','https://guuv.fr.example.org']){
+    assert.deepEqual(newLinkRoute(custom),{chosen:custom,origin:custom,requiresConsent:false})
+  }
+})
