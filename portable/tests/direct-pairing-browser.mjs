@@ -68,6 +68,10 @@ async function device(receiver){
   await page.route('**/*',route=>intercept(route,receiver).catch(()=>{unexpected.push('réseau');return route.abort()}))
   if(receiver) await page.addInitScript(()=>{
     window.saved=[]
+    window.BarcodeDetector=class{
+      static getSupportedFormats(){return ['qr_code']}
+      detect(bitmap){return bitmap.width && bitmap.height?[{rawValue:window.scanned}]:[]}
+    }
     Object.defineProperty(window,'PasswordCredential',{value:class {constructor(data){Object.assign(this,data,{type:'password'})}}})
     Object.defineProperty(navigator,'credentials',{value:{store:async v=>{window.saved.push(v);return v},get:async()=>window.saved[0]}})
   })
@@ -115,7 +119,13 @@ try{
   phase='collage et consentement S3'
   for(const accept of [false,true]){
     await receiver.click('#open-link-access')
-    await receiver.fill('#paste-link-url',link)
+    if(accept){
+      const png=await owner.locator('#handoff-qr').screenshot()
+      await receiver.evaluate(value=>{window.scanned=value},link)
+      await receiver.setInputFiles('#paste-link-scan',{name:'qr.png',mimeType:'image/png',buffer:png})
+      await receiver.locator('#paste-preview').filter({hasText:'Association d’appareil'}).waitFor()
+      assert.ok(await receiver.inputValue('#paste-link-url')===link)
+    }else await receiver.fill('#paste-link-url',link)
     await receiver.click('#paste-link-open')
     await receiver.waitForSelector('#handoff-open')
     assert.ok((await receiver.innerText('#handoff-service')).includes(fields.url))
