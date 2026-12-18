@@ -102,7 +102,7 @@
     </div>
     <button type="button" id="saved-vaults" hidden>Coffres enregistrés</button>
     <h1>Ouvrir mon Drive</h1>
-    <p>Votre nom et votre mot de passe ne suffisent pas à retrouver votre stockage. Sur un autre appareil déjà connecté, ouvrez Gérer le compte pour lancer une association.</p>
+    <p>Votre nom et votre mot de passe ne suffisent pas à retrouver votre stockage. Sur un autre appareil déjà connecté, ouvrez Paramètres pour lancer une association.</p>
     <nav class="access-paths" aria-label="Accéder à mon Drive">
       <button type="button" id="start-login">Se connecter</button>
       <button type="button" id="start-create">Je crée mon espace</button>
@@ -146,8 +146,8 @@
         <label>Importer une référence propriétaire<input id="reference-file" type="file" accept=".json,application/json"></label>
         <small id="reference-status" role="status"></small>
         <details id="kit-restore-tools">
-          <summary>Restaurer une enveloppe manquante</summary>
-          <p>Uniquement si account.key manque. Indiquez les accès S3 et le mot de passe du coffre ou la clé de récupération dans le formulaire principal. Une ancienne enveloppe peut réactiver un ancien secret.</p>
+          <summary>Restaurer les informations de récupération</summary>
+          <p>Uniquement si account.key manque. Indiquez les accès S3 et le mot de passe du coffre ou la clé de récupération dans le formulaire principal. Une ancienne copie peut réactiver un ancien secret.</p>
           <label>Kit de secours propriétaire<input type="file" id="kit-restore-file" accept=".json,application/json"></label>
           <label>Mot de passe du kit<input type="password" id="kit-restore-password" autocomplete="off"></label>
           <button type="button" id="kit-inspect">Vérifier le kit</button>
@@ -191,9 +191,9 @@
   <section class="alternatives" aria-label="Autres accès">
     <div id="simple-access">
       <details id="kit-access" class="backup-panel">
-        <summary>Utiliser un kit de compte</summary>
+        <summary>Utiliser un fichier d’activation du compte</summary>
       <form id="quick" class="card" autocomplete="off" novalidate>
-        <strong>Ouvrir mon kit de compte</strong>
+        <strong>Ouvrir mon fichier d’activation du compte</strong>
         <small>Un kit active un seul compte. Après la première activation, laissez la case de création décochée pour rouvrir ce compte. Conservez le fichier .guuuaccount et sa phrase séparément. Vous en aurez besoin à chaque connexion. Confirmez l’adresse et l’identifiant auprès du gestionnaire par un autre canal.</small>
         <div hidden id="quick-received">
           <strong id="quick-source"></strong>
@@ -201,7 +201,7 @@
           <button type="button" id="quick-save">Conserver le fichier chiffré</button>
           <small>Ce lien est à usage unique. Enregistrez le fichier avant de quitter ce formulaire.</small>
         </div>
-        <label>Kit de compte<input type="file" id="quick-file" accept=".guuuaccount" required></label>
+        <label>Fichier d’activation du compte<input type="file" id="quick-file" accept=".guuuaccount" required></label>
         <label>Phrase de transport<input type="password" id="quick-phrase" required autocomplete="off"></label>
         <label>URL confirmée du bucket<input id="quick-url" required placeholder="https://bucket.s3.eu-west-4.idrivee2.com" autocapitalize="off" spellcheck="false"></label>
         <label>Identifiant confirmé<input id="quick-user" autocomplete="username" required autocapitalize="off" spellcheck="false"></label>
@@ -223,7 +223,7 @@
       <details id="kit-manager" class="backup-panel">
         <summary>Gestionnaire · Préparer un kit</summary>
         <form id="kit-form" autocomplete="off" novalidate>
-          <small>Préparez un fichier de kit distinct pour chaque compte. Un lien à retrait unique via le relais reste facultatif. Copier le kit ne crée aucun compte supplémentaire. Les droits et quotas du stockage dépendent du fournisseur S3.</small>
+          <small>Préparez un fichier de kit distinct pour chaque compte. Un lien à retrait unique via le service de partage avancé reste facultatif. Copier le kit ne crée aucun compte supplémentaire. Les droits et quotas du stockage dépendent du fournisseur S3.</small>
           <strong>1. Définir les droits du titulaire</strong>
           <label>URL du bucket<input id="kit-url" required autocapitalize="off" spellcheck="false" placeholder="https://bucket.s3.eu-west-4.idrivee2.com"></label>
           <label>Nom réel du bucket<input id="kit-bucket" required autocomplete="off" spellcheck="false" autocapitalize="off"></label>
@@ -240,7 +240,7 @@
           <label>Confirmer la phrase<input id="kit-confirm" type="password" autocomplete="off" required></label>
           <small>Envoyez cette phrase séparément du kit. Le titulaire choisira lui-même son mot de passe. La génération n’active aucun compte.</small>
           <button id="kit-create" class="primary">Générer le kit .guuuaccount</button>
-          <button type="button" id="kit-link" hidden>Option avancée · Lien à usage unique via le relais</button>
+          <button type="button" id="kit-link" hidden>Option avancée · Lien à usage unique via le service de partage avancé</button>
           <small role="status" id="kit-result"></small>
         </form>
       </details>
@@ -292,47 +292,165 @@
     <button id="lock">Verrouiller</button>
     <button id="disconnect" type="button">Déconnecter</button>
     <details class="lists"><summary>Listes de lecture</summary><nav id="playlists" aria-label="Listes de lecture"></nav></details>
-    <details id="account-tools"><summary>Gérer le compte</summary><div class="tools">
+    <details id="account-tools"><summary>Paramètres</summary><div class="tools">
     <strong id="access-role"></strong>
+    <details class="account-category" id="category-account">
+      <summary>Mon compte</summary>
+      <div class="category-body">
+      <strong id="account-name"></strong>
+      <small>Pour changer de compte, choisissez un autre compte actif ou ajoutez-en un.</small>
+    <button id="add">+ Compte</button>
     <div id="windows-export" hidden>
       <button type="button" id="download-windows-profile">Télécharger mon profil</button>
       <small>Le fichier chiffré contient vos accès S3. Gardez-le en lieu sûr et téléchargez une nouvelle copie après modification. Un ancien fichier peut contenir des accès encore valides et un repère de journal périmé.</small>
     </div>
-    <div id="auto-setting" class="password-choice" hidden>
-      <label><input type="checkbox" id="auto-enabled" autocomplete="off" aria-describedby="auto-setting-help" disabled>Sauvegarder le mot de passe</label>
-      <small id="auto-setting-help"></small>
-      <button type="button" id="auto-retry" class="keyring-retry" hidden>Revérifier le trousseau</button>
-      <form id="auto-confirm-form" autocomplete="off" hidden>
-        <label>Confirmez le mot de passe du coffre<input type="password" id="auto-password" required minlength="12" maxlength="4096" autocomplete="off"></label>
-        <button id="auto-save" class="primary">Enregistrer dans le trousseau</button>
-        <button id="auto-cancel" type="button">Annuler</button>
+    <details id="account-profiles">
+      <summary>Carnet synchronisé</summary>
+      <p>Enregistrez dans le compte actif les coordonnées d’un autre compte ouvert. Aucune clé ni aucun mot de passe ne sont inclus.</p>
+      <small id="profile-hint">Ouvrez un autre compte avec « + Compte » pour enregistrer ses coordonnées.</small>
+      <form id="profile-form" autocomplete="off" hidden>
+        <label>Autre compte ouvert<select id="profile-source" required></select></label>
+        <small id="profile-preview" aria-live="polite"></small>
+        <label>Libellé<input id="profile-label" required maxlength="80" pattern=".*\S.*" placeholder="Par exemple, Archives" spellcheck="false"></label>
+        <button id="profile-save" class="primary" disabled>Mémoriser dans le compte actif</button>
       </form>
-      <small id="auto-feedback" role="status"></small>
-    </div>
-    <button id="add">+ Compte</button>
-    <button id="pair-start" hidden>Associer mon autre appareil via S3</button>
-    <details id="pair-advanced" class="backup-panel" hidden>
-      <summary>Association avancée</summary>
-      <p>Par défaut, les appareils échangent des données chiffrées dans votre stockage S3. Si votre fournisseur ne permet pas cet échange, vous pouvez choisir un relais pour cette association uniquement.</p>
-      <button id="pair-relay" type="button">Associer via le relais configuré</button>
+      <div id="profile-list"></div>
     </details>
+      </div>
+    </details>
+    <details class="account-category" id="category-devices">
+      <summary>Mes appareils</summary>
+      <div class="category-body">
+    <button id="pair-start" hidden>Ajouter un appareil</button>
+    <details id="pair-advanced" class="backup-panel" hidden>
+      <summary>Ajouter via un service de partage</summary>
+      <p>Par défaut, les appareils échangent des données chiffrées dans votre stockage S3. Si votre fournisseur ne permet pas cet échange, vous pouvez choisir un service de partage avancé pour cette association uniquement.</p>
+      <button id="pair-relay" type="button">Associer via le service configuré</button>
+    </details>
+      <small>Seules les sessions ouvertes ici sont connues. Pour oublier un profil, verrouillez le compte, puis choisissez « Oublier cet appareil ». Les droits sur le stockage restent inchangés.</small>
+      </div>
+    </details>
+    <details class="account-category" id="category-shares">
+      <summary>Partages</summary>
+      <div class="category-body">
     <button id="open-link-drive" type="button">Ouvrir un lien ou un fichier</button>
     <button id="manage-links" hidden>Mes liens de partage</button>
-    <button id="lock-all">Tout verrouiller</button>
+    <details id="share-controls" class="backup-panel">
+      <summary>Inviter à ce compte</summary>
+      <p>Utilisez un compte dédié. La lecture couvre tout le compte, y compris son carnet, son historique et ses ajouts futurs. Le dépôt se fait dans une boîte séparée. Son titulaire peut techniquement en relire le contenu avec ses clés. Ne la réutilisez pas comme espace privé.</p>
+      <form id="share-form" autocomplete="off" novalidate>
+        <label>Droits<select id="share-role">
+          <option value="reader">Lecture du compte</option>
+          <option value="depositor">Dépôt seul</option>
+          <option value="contributor">Lecture et dépôt</option>
+        </select></label>
+        <label>Nom réel du bucket pour la politique IAM<input id="share-bucket" required spellcheck="false" autocapitalize="off"></label>
+        <label>Mot de passe propriétaire<input id="share-password" type="password" autocomplete="off" required></label>
+        <label>Phrase dédiée à cette invitation<input id="share-phrase" type="password" autocomplete="off" minlength="12" required></label>
+        <small>Au moins 12 caractères. Communiquez cette phrase séparément de l’invitation.</small>
+        <button id="share-submit" class="primary">Créer l’invitation</button>
+      </form>
+      <div id="share-result" role="status"></div>
+      <div id="share-output" hidden>
+        <button id="share-policy">Télécharger la politique IAM</button>
+        <button id="share-invitation">Télécharger l’invitation</button>
+        <button id="invitation-link" hidden>Option avancée · Lien à usage unique via le service de partage avancé</button>
+        <div id="share-inbox-details" hidden>
+          <strong>Accès propriétaire de la boîte</strong>
+          <label>Identifiant<input readonly id="share-inbox" autocomplete="off"></label>
+          <label>Préfixe du dépôt<input readonly id="share-inbox-reference" autocomplete="off" spellcheck="false"></label>
+          <label>Mot de passe privé<input readonly type="password" id="share-inbox-password" autocomplete="off" spellcheck="false"></label>
+          <button type="button" id="show-inbox-password">Afficher le mot de passe privé</button>
+          <small>Conservez ces données séparément avant de changer de compte. Ne partagez jamais ce mot de passe. Rouvrez la boîte sur le même bucket avec vos clés propriétaire et ce mot de passe dédié.</small>
+        </div>
+      </div>
+      <p>Créez une clé dédiée chez le fournisseur et appliquez la politique IAM. Vérifiez les permissions effectives avant de transmettre la clé. Le fichier JSON seul ne limite aucun droit.</p>
+      <p>Pour retirer l’accès, désactivez la clé chez le fournisseur. Pour renouveler les clés de chiffrement, transférez les données vers une nouvelle destination. Les copies déjà obtenues restent accessibles.</p>
+    </details>
+    <div id="approve-controls" hidden>
+      <label>Destination des dépôts<select id="approve-target"></select></label>
+      <small>Ouvrez un autre compte propriétaire. Chaque approbation copie le fichier à sa racine et conserve le dépôt.</small>
+    </div>
+      </div>
+    </details>
+    <details class="account-category" id="category-backup">
+      <summary>Sauvegarde et restauration</summary>
+      <div class="category-body">
+      <small>La sauvegarde copie vos fichiers. Le profil contient les accès au stockage. Les informations de récupération servent à rouvrir le compte.</small>
+    <details id="vault-controls" class="backup-panel">
+      <summary>Sauvegarder mes données</summary>
+      <p>Les opérations peuvent relire tous les fichiers. Les requêtes et transferts S3 peuvent être facturés. Verrouillez le compte pour interrompre le traitement.</p>
+      <form id="vault-form" autocomplete="off" novalidate>
+        <label>Opération<select id="vault-mode">
+          <option value="export">Exporter</option>
+          <option value="verify">Vérifier</option>
+          <option value="restore">Restaurer</option>
+        </select></label>
+        <small id="vault-help"></small>
+        <label>Emplacement<select id="vault-transport">
+          <option value="local">Dossier local</option>
+          <option value="s3">Espace de stockage S3</option>
+        </select></label>
+        <small id="vault-compatibility">Pour choisir un dossier local, utilisez un navigateur Chromium compatible. Sinon, choisissez S3.</small>
+        <label>Nom de la sauvegarde<input id="vault-name" required spellcheck="false" autocapitalize="off" placeholder="archives-2026"></label>
+        <fieldset id="vault-s3">
+          <legend>Stockage de sauvegarde</legend>
+          <strong>Une archive dans le même espace de stockage reste exposée à sa perte.</strong>
+          <label>URL HTTPS du bucket<input id="vault-url" type="url" required spellcheck="false" autocapitalize="off"></label>
+          <label>Région facultative<input id="vault-region" spellcheck="false" autocapitalize="off"></label>
+          <label>Clé d’accès<input id="vault-accessKey" type="password" autocomplete="off" required></label>
+          <label>Clé secrète<input id="vault-secretKey" type="password" autocomplete="off" required></label>
+        </fieldset>
+        <label>Mot de passe de sauvegarde<input id="vault-password" type="password" autocomplete="off" required minlength="12"></label>
+        <small>Au moins 12 caractères. Choisissez un mot de passe distinct de celui du compte.</small>
+        <label id="vault-confirm-label">Confirmer le mot de passe<input id="vault-confirm" type="password" autocomplete="off" required minlength="12"></label>
+        <button id="vault-submit" class="primary">Exporter</button>
+      </form>
+      <div id="vault-progress" role="status"></div>
+      <div id="vault-result" role="status"></div>
+    </details>
+    <details id="backup-controls" class="backup-panel">
+      <summary>Sauvegarde en fichier unique .guuu</summary>
+      <p>Compte actif · 256 Mio au total et 5 000 éléments maximum.</p>
+      <form id="backup-form" autocomplete="off" novalidate>
+        <strong>Exporter une sauvegarde</strong>
+        <small>Choisissez au moins 12 caractères et un mot de passe différent de celui du compte. Conservez-le séparément.</small>
+        <label>Mot de passe de sauvegarde<input id="backup-password" type="password" autocomplete="off" minlength="12" required></label>
+        <label>Confirmer le mot de passe<input id="backup-confirm" type="password" autocomplete="off" minlength="12" required></label>
+        <button id="backup-export" class="primary">Exporter en .guuu</button>
+      </form>
+      <form id="restore-form" autocomplete="off" novalidate>
+        <strong>Restaurer dans ce compte</strong>
+        <small>Utilisez un compte neuf et vide. La restauration vérifie la sauvegarde avant d’envoyer les fichiers au stockage du compte actif.</small>
+        <label>Sauvegarde .guuu<input id="restore-file" type="file" accept=".guuu" required></label>
+        <label>Mot de passe de sauvegarde<input id="restore-password" type="password" autocomplete="off" minlength="12" required></label>
+        <button id="restore-submit">Vérifier et restaurer</button>
+      </form>
+      <div id="backup-result" role="status"></div>
+    </details>
     <details id="owner-tools" class="backup-panel" hidden>
-      <summary>Secours du propriétaire</summary>
+      <summary>Récupérer mon compte</summary>
       <label>Préfixe exact<input readonly id="owner-reference"></label>
       <button type="button" id="export-reference">Télécharger la référence</button>
-      <small>La référence permet de vérifier l’enveloppe. Elle ne prouve pas que cette copie est la plus récente.</small>
+      <small>La référence permet de vérifier les informations de récupération. Elle ne prouve pas que cette copie est la plus récente.</small>
       <form id="owner-export" autocomplete="off">
         <label>Mot de passe distinct pour le kit de secours<input type="password" id="owner-kit-password" minlength="12" maxlength="4096" required autocomplete="new-password"></label>
-        <button id="export-owner-kit">Sauvegarder l’enveloppe chiffrée</button>
+        <button id="export-owner-kit">Enregistrer les informations de récupération</button>
       </form>
-      <small>Gardez votre clé de récupération à part. Ce kit ne remplace ni les fichiers ni le journal. Renouvelez-le après un changement de secret. Une ancienne enveloppe peut encore donner accès aux données avec l’ancien secret. En cas de compromission, transférez les données dans un nouveau coffre avec de nouvelles clés.</small>
+      <small>Gardez votre clé de récupération à part. Ce kit ne remplace ni les fichiers ni l’historique des modifications. Renouvelez-le après un changement de secret. Une ancienne copie peut encore donner accès aux données avec l’ancien secret. En cas de compromission, transférez les données dans un nouveau coffre avec de nouvelles clés.</small>
       <small id="owner-status" role="status"></small>
     </details>
+      </div>
+    </details>
+    <details class="account-category" id="category-storage">
+      <summary>Stockage</summary>
+      <div class="category-body">
+      <strong id="storage-provider"></strong>
+      <small>Quota · Non disponible</small>
+      <small>Pour remplacer vos clés, verrouillez le compte et choisissez « Mettre à jour mes accès » dans le profil enregistré.</small>
     <details id="migration-controls" class="backup-panel" hidden>
-      <summary>Copier vers un autre fournisseur</summary>
+      <summary>Changer de stockage</summary>
+      <small>La source reste intacte. Vérifiez le volume et la destination avant la copie. Il faut pouvoir lire la source, lire et écrire sur la destination. Testez ensuite son ouverture avant de basculer.</small>
       <p id="migration-source"></p>
       <form id="migration-form" autocomplete="off">
         <fieldset id="migration-fields">
@@ -355,101 +473,61 @@
         </div>
       </form>
       <small role="status" id="migration-status"></small>
+      <button type="button" id="migration-test" hidden>Tester l’ouverture de la copie</button>
       <button type="button" id="migration-switch" hidden>Basculer vers la destination</button>
       <button type="button" id="migration-cancel" hidden>Annuler</button>
     </details>
-    <details id="share-controls" class="backup-panel">
-      <summary>Inviter à ce compte</summary>
-      <p>Utilisez un compte dédié. La lecture couvre tout le compte, y compris son carnet, son historique et ses ajouts futurs. Le dépôt se fait dans une boîte séparée. Son titulaire peut techniquement en relire le contenu avec ses clés. Ne la réutilisez pas comme espace privé.</p>
-      <form id="share-form" autocomplete="off" novalidate>
-        <label>Droits<select id="share-role">
-          <option value="reader">Lecture du compte</option>
-          <option value="depositor">Dépôt seul</option>
-          <option value="contributor">Lecture et dépôt</option>
-        </select></label>
-        <label>Nom réel du bucket pour la politique IAM<input id="share-bucket" required spellcheck="false" autocapitalize="off"></label>
-        <label>Mot de passe propriétaire<input id="share-password" type="password" autocomplete="off" required></label>
-        <label>Phrase dédiée à cette invitation<input id="share-phrase" type="password" autocomplete="off" minlength="12" required></label>
-        <small>Au moins 12 caractères. Communiquez cette phrase séparément de l’invitation.</small>
-        <button id="share-submit" class="primary">Créer l’invitation</button>
-      </form>
-      <div id="share-result" role="status"></div>
-      <div id="share-output" hidden>
-        <button id="share-policy">Télécharger la politique IAM</button>
-        <button id="share-invitation">Télécharger l’invitation</button>
-        <button id="invitation-link" hidden>Option avancée · Lien à usage unique via le relais</button>
-        <div id="share-inbox-details" hidden>
-          <strong>Accès propriétaire de la boîte</strong>
-          <label>Identifiant<input readonly id="share-inbox" autocomplete="off"></label>
-          <label>Préfixe du dépôt<input readonly id="share-inbox-reference" autocomplete="off" spellcheck="false"></label>
-          <label>Mot de passe privé<input readonly type="password" id="share-inbox-password" autocomplete="off" spellcheck="false"></label>
-          <button type="button" id="show-inbox-password">Afficher le mot de passe privé</button>
-          <small>Conservez ces données séparément avant de changer de compte. Ne partagez jamais ce mot de passe. Rouvrez la boîte sur le même bucket avec vos clés propriétaire et ce mot de passe dédié.</small>
-        </div>
       </div>
-      <p>Créez une clé dédiée chez le fournisseur et appliquez la politique IAM. Vérifiez les permissions effectives avant de transmettre la clé. Le fichier JSON seul ne limite aucun droit.</p>
-      <p>Pour révoquer l’accès, désactivez la clé chez le fournisseur. Pour renouveler les clés de chiffrement, transférez les données vers une nouvelle destination. Les copies déjà obtenues restent accessibles.</p>
     </details>
-    <div id="approve-controls" hidden>
-      <label>Destination des dépôts<select id="approve-target"></select></label>
-      <small>Ouvrez un autre compte propriétaire. Chaque approbation copie le fichier à sa racine et conserve le dépôt.</small>
+      <form id="preferences" autocomplete="off">
+    <details class="account-category" id="category-media">
+      <summary>Lecture multimédia</summary>
+      <div class="category-body">
+        <label>Langue audio<input id="pref-audio" placeholder="fr" maxlength="16" spellcheck="false" autocapitalize="off"></label>
+        <label>Sous-titres<input id="pref-subtitle" placeholder="en" maxlength="16" spellcheck="false" autocapitalize="off"></label>
+        <small>Code de langue, par exemple fr ou en. Laissez vide pour le choix automatique ou indiquez off pour désactiver les sous-titres.</small>
+        <button id="save-prefs" class="primary">Enregistrer</button>
+      </div>
+    </details>
+    <details class="account-category" id="category-appearance">
+      <summary>Apparence</summary>
+      <div class="category-body">
+        <label>Thème du compte<select id="pref-theme"><option value="">Système</option><option value="light">Clair</option><option value="dark">Sombre</option></select></label>
+      <button class="primary" type="submit">Enregistrer</button>
+      </div>
+    </details>
+      </form>
+    <details class="account-category" id="category-security">
+      <summary>Sécurité</summary>
+      <div class="category-body">
+      <small id="session-count"></small>
+      <small>Verrouiller suspend l’ouverture automatique. Déconnecter la désactive pour ce profil. Les deux actions conservent les fichiers distants.</small>
+    <button id="lock-all">Tout verrouiller</button>
+    <div id="auto-setting" class="password-choice" hidden>
+      <label><input type="checkbox" id="auto-enabled" autocomplete="off" aria-describedby="auto-setting-help" disabled>Sauvegarder le mot de passe</label>
+      <small id="auto-setting-help"></small>
+      <button type="button" id="auto-retry" class="keyring-retry" hidden>Revérifier le trousseau</button>
+      <form id="auto-confirm-form" autocomplete="off" hidden>
+        <label>Confirmez le mot de passe du coffre<input type="password" id="auto-password" required minlength="12" maxlength="4096" autocomplete="off"></label>
+        <button id="auto-save" class="primary">Enregistrer dans le trousseau</button>
+        <button id="auto-cancel" type="button">Annuler</button>
+      </form>
+      <small id="auto-feedback" role="status"></small>
     </div>
-    <details id="vault-controls" class="backup-panel">
-      <summary>Sauvegarde complète · V2</summary>
-      <p>Les opérations peuvent relire tous les fichiers. Les requêtes et transferts S3 peuvent être facturés. Verrouillez le compte pour interrompre le traitement.</p>
-      <form id="vault-form" autocomplete="off" novalidate>
-        <label>Opération<select id="vault-mode">
-          <option value="export">Exporter</option>
-          <option value="verify">Vérifier</option>
-          <option value="restore">Restaurer</option>
-        </select></label>
-        <small id="vault-help"></small>
-        <label>Emplacement<select id="vault-transport">
-          <option value="local">Dossier local</option>
-          <option value="s3">Bucket S3</option>
-        </select></label>
-        <small id="vault-compatibility">Pour choisir un dossier local, utilisez un navigateur Chromium compatible. Sinon, choisissez S3.</small>
-        <label>Nom de la sauvegarde<input id="vault-name" required spellcheck="false" autocapitalize="off" placeholder="archives-2026"></label>
-        <fieldset id="vault-s3">
-          <legend>Stockage de sauvegarde</legend>
-          <strong>Une archive dans le même bucket reste exposée à sa perte.</strong>
-          <label>URL HTTPS du bucket<input id="vault-url" type="url" required spellcheck="false" autocapitalize="off"></label>
-          <label>Région facultative<input id="vault-region" spellcheck="false" autocapitalize="off"></label>
-          <label>Clé d’accès<input id="vault-accessKey" type="password" autocomplete="off" required></label>
-          <label>Clé secrète<input id="vault-secretKey" type="password" autocomplete="off" required></label>
-        </fieldset>
-        <label>Mot de passe de sauvegarde<input id="vault-password" type="password" autocomplete="off" required minlength="12"></label>
-        <small>Au moins 12 caractères. Choisissez un mot de passe distinct de celui du compte.</small>
-        <label id="vault-confirm-label">Confirmer le mot de passe<input id="vault-confirm" type="password" autocomplete="off" required minlength="12"></label>
-        <button id="vault-submit" class="primary">Exporter</button>
-      </form>
-      <div id="vault-progress" role="status"></div>
-      <div id="vault-result" role="status"></div>
+      </div>
     </details>
-    <details id="backup-controls" class="backup-panel">
-      <summary>Ancien format · fichier unique</summary>
-      <p>Compte actif · 256 Mio au total et 5 000 éléments maximum.</p>
-      <form id="backup-form" autocomplete="off" novalidate>
-        <strong>Exporter une sauvegarde</strong>
-        <small>Choisissez au moins 12 caractères et un mot de passe différent de celui du compte. Conservez-le séparément.</small>
-        <label>Mot de passe de sauvegarde<input id="backup-password" type="password" autocomplete="off" minlength="12" required></label>
-        <label>Confirmer le mot de passe<input id="backup-confirm" type="password" autocomplete="off" minlength="12" required></label>
-        <button id="backup-export" class="primary">Exporter en .guuu</button>
-      </form>
-      <form id="restore-form" autocomplete="off" novalidate>
-        <strong>Restaurer dans ce compte</strong>
-        <small>Utilisez un compte neuf et vide. La restauration vérifie la sauvegarde avant d’envoyer les fichiers au stockage du compte actif.</small>
-        <label>Sauvegarde .guuu<input id="restore-file" type="file" accept=".guuu" required></label>
-        <label>Mot de passe de sauvegarde<input id="restore-password" type="password" autocomplete="off" minlength="12" required></label>
-        <button id="restore-submit">Vérifier et restaurer</button>
-      </form>
-      <div id="backup-result" role="status"></div>
+    <details class="account-category" id="category-advanced">
+      <summary>Paramètres avancés</summary>
+      <div class="category-body">
+    <details id="settings">
+      <summary>Service de partage avancé</summary>
+      <button id="link-origin-drive" type="button">Adresse publique des liens</button>
     </details>
     <details id="audit-controls" class="backup-panel">
-      <summary>Diagnostic · Vérifier et réparer</summary>
-      <p>Après un contrôle réussi, GUUU peut recharger la liste depuis le journal authentifié. Cette réparation de la vue locale ne modifie aucun fichier distant. Pour récupérer des données manquantes, utilisez une sauvegarde vérifiée.</p>
+      <summary>Vérifier mes fichiers</summary>
+      <p>Après un contrôle réussi, GUUU peut recharger la liste depuis le historique authentifié des modifications. Cette réparation de la vue locale ne modifie aucun fichier distant. Pour récupérer des données manquantes, utilisez une sauvegarde vérifiée.</p>
       <p>Chaque action relit tous les objets du compte actif. Le fournisseur S3 peut facturer les requêtes et le transfert. Verrouillez le compte pour interrompre la lecture.</p>
-      <p>Gardez le dernier repère fiable hors du bucket. Sans ce repère, le contrôle seul ne détecte pas un retour à un état antérieur cohérent.</p>
+      <p>Gardez le dernier repère fiable hors de l’espace de stockage. Sans ce repère, le contrôle seul ne détecte pas un retour à un état antérieur cohérent.</p>
       <form id="audit-form" autocomplete="off">
         <label><input id="audit-consent" type="checkbox">J’accepte la relecture intégrale et son coût éventuel pour cette opération.</label>
         <button id="audit-check" disabled type="button">Contrôler le compte</button>
@@ -461,28 +539,15 @@
       <div id="audit-progress" role="status"></div>
       <div id="audit-result" role="status"></div>
     </details>
-    <details id="account-profiles">
-      <summary>Carnet synchronisé</summary>
-      <p>Enregistrez dans le compte actif les coordonnées d’un autre compte ouvert. Aucune clé ni aucun mot de passe ne sont inclus.</p>
-      <small id="profile-hint">Ouvrez un autre compte avec « + Compte » pour enregistrer ses coordonnées.</small>
-      <form id="profile-form" autocomplete="off" hidden>
-        <label>Autre compte ouvert<select id="profile-source" required></select></label>
-        <small id="profile-preview" aria-live="polite"></small>
-        <label>Libellé<input id="profile-label" required maxlength="80" pattern=".*\S.*" placeholder="Par exemple, Archives" spellcheck="false"></label>
-        <button id="profile-save" class="primary" disabled>Mémoriser dans le compte actif</button>
-      </form>
-      <div id="profile-list"></div>
+      </div>
     </details>
-    <details id="settings">
-      <summary>Préférences</summary>
-      <button id="link-origin-drive" type="button">Adresse publique des liens</button>
-      <form id="preferences" autocomplete="off">
-        <label>Thème du compte<select id="pref-theme"><option value="">Système</option><option value="light">Clair</option><option value="dark">Sombre</option></select></label>
-        <label>Langue audio<input id="pref-audio" placeholder="fr" maxlength="16" spellcheck="false" autocapitalize="off"></label>
-        <label>Sous-titres<input id="pref-subtitle" placeholder="en" maxlength="16" spellcheck="false" autocapitalize="off"></label>
-        <small>Code de langue, par exemple fr ou en. Laissez vide pour le choix automatique ou indiquez off pour désactiver les sous-titres.</small>
-        <button id="save-prefs" class="primary">Enregistrer</button>
-      </form>
+    <details class="account-category" id="category-about">
+      <summary>À propos</summary>
+      <div class="category-body">
+      <strong>GUUU <span id="app-version"></span></strong>
+      <small id="platform-name"></small>
+      <small>Consultez le guide et les versions publiées depuis le dépôt officiel guomangu/endmii sur GitHub. Vérifiez la somme SHA-256 avant installation. Les notices de licences accompagnent la distribution.</small>
+      </div>
     </details>
 
     </div></details>
@@ -571,8 +636,8 @@
     <label>Site Web de secours<input id="link-origin" type="url" required autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="link-origin-help" aria-errormessage="link-origin-status"></label>
     <small id="link-origin-help">Choisissez une application HTTPS de confiance à la racine ou sous /portable/. Le site officiel utilise /s/. N’entrez aucune clé ni adresse de stockage.</small>
     <details id="link-relay-advanced" class="backup-panel">
-      <summary>Option avancée · Relais facultatif</summary>
-      <label>Relais HTTPS<input id="link-relay" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="link-relay-help" aria-errormessage="link-origin-status"></label>
+      <summary>Option avancée · Service de partage facultatif</summary>
+      <label>Service de partage HTTPS<input id="link-relay" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="link-relay-help" aria-errormessage="link-origin-status"></label>
       <small id="link-relay-help">Laissez vide pour proposer https://guuu.fr ou indiquez votre passerelle HTTPS sans chemin. Elle doit autoriser cette application et le site destinataire. Ce relais sert uniquement aux opérations choisies via relais, comme un lien à retrait unique ou sans expiration.</small>
     </details>
     <button class="primary" id="link-origin-save">Enregistrer</button>
@@ -594,7 +659,7 @@
     <canvas id="handoff-qr" aria-label="Code QR à usage unique" hidden></canvas>
     <label>Lien privé<input id="handoff-url" readonly autocomplete="off" spellcheck="false"></label>
     <small id="handoff-expiry"></small>
-    <div class="actions"><button id="handoff-copy" class="primary">Copier le lien</button><button id="handoff-revoke">Révoquer</button></div>
+    <div class="actions"><button id="handoff-copy" class="primary">Copier le lien</button><button id="handoff-revoke">Retirer l’accès</button></div>
     <small role="status" id="handoff-feedback"></small>
   </div>
   <strong id="pair-origin" dir="ltr"></strong>
@@ -617,7 +682,7 @@
   <h2 id="link-title">Partager par lien</h2>
   <form id="link-form" autocomplete="off">
     <strong id="link-summary"></strong>
-    <label><input id="link-relay-mode" type="checkbox" autocomplete="off" aria-describedby="link-mode-help">Option avancée · Utiliser le relais</label>
+    <label><input id="link-relay-mode" type="checkbox" autocomplete="off" aria-describedby="link-mode-help">Option avancée · Utiliser le service de partage avancé</label>
     <small id="link-mode-help"></small>
     <label>Durée de validité<select id="link-ttl"><option value="3600">1 heure</option><option value="86400">24 heures</option><option value="604800">7 jours</option><option value="custom">Personnalisée</option><option value="permanent">Sans expiration</option></select></label>
     <label hidden>Durée en minutes, de 1 à 10 080<input id="link-custom" type="number" min="1" max="10080" step="1" value="60" required disabled></label>
@@ -627,7 +692,7 @@
     <small id="link-tip">Pour protéger le lien, choisissez une phrase unique de 12 à 256 caractères et transmettez-la séparément.</small>
     <div id="link-renew-options" hidden>
       <small>Un nouveau lien inclura le contenu actuel des dossiers, y compris les ajouts depuis le dernier partage. Transmettez ce nouveau lien aux destinataires.</small>
-      <label><input id="link-replace" type="checkbox">Révoquer l’ancien lien après création</label>
+      <label><input id="link-replace" type="checkbox">Retirer l’accès à l’ancien lien après création</label>
     </div>
     <button class="primary" id="link-create">Créer le lien</button>
   </form>
@@ -640,7 +705,7 @@
     <canvas id="link-qr" aria-label="Code QR du lien de partage" hidden></canvas>
     <strong id="link-expiry"></strong>
     <small id="link-update-help"></small>
-    <div class="actions"><button id="link-copy" class="primary">Copier le lien</button><button id="link-file">Télécharger le fichier .guuu</button><button id="link-show-qr">Afficher le QR code</button><button id="link-update">Actualiser</button><button id="link-renew">Renouveler</button><button id="link-revoke">Révoquer</button></div></div>
+    <div class="actions"><button id="link-copy" class="primary">Copier le lien</button><button id="link-file">Télécharger le fichier .guuu</button><button id="link-show-qr">Afficher le QR code</button><button id="link-update">Actualiser</button><button id="link-renew">Renouveler</button><button id="link-revoke">Retirer l’accès</button></div></div>
   </div>
   <section id="link-update-panel" hidden>
     <strong id="link-update-info"></strong>
@@ -666,7 +731,7 @@
   <small id="link-storage" role="status"></small>
   <div id="link-status" role="status"></div>
   <p>Les personnes disposant du lien et de sa phrase éventuelle peuvent lire et télécharger les fichiers, sous-dossiers inclus.</p>
-  <p>Retrouvez vos liens dans « Gérer le compte » sur cet appareil si le stockage local est disponible. L’historique est chiffré par compte. La révocation bloque les prochains retraits du partage. Les URL S3 déjà émises restent valides jusqu’à expiration et les copies téléchargées restent accessibles.</p>
+  <p>Retrouvez vos liens dans « Paramètres » sur cet appareil si le stockage local est disponible. L’historique est chiffré par compte. La révocation bloque les prochains retraits du partage. Les URL S3 déjà émises restent valides jusqu’à expiration et les copies téléchargées restent accessibles.</p>
   <button id="link-close">Fermer</button>
 </dialog>
 <dialog id="playlist-dialog" aria-labelledby="playlist-title">
