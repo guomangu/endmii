@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
+import {randomId} from '../crypto.js'
+import {bucket,objects,unexpected} from './mock-s3.mjs'
+
+const app='https://app.example.org/portable/',web='https://share.example.org/'
+const fields={url:'https://demo.s3.eu-west-4.idrivee2.com',region:'eu-west-4',username:'demo',
+  accessKey:'example-access',secretKey:randomId(),password:randomId()}
+const phrase=randomId(),name='note.txt',content=Buffer.from('Document partagé')
+let phase='initialisation',manifest,key,reads=0,downloads=0,attempts=0
+async function intercept(route,guest){
+  const req=route.request(),url=new URL(req.url()),method=req.method()
+  if(method==='GET' && req.url().startsWith(app)){
+    const file=req.url().slice(app.length)||'index.html'
+    assert.match(file,/^[a-z0-9-]+\.(js|css|html|webmanifest|png)$/)
+    const types={js:'text/javascript',css:'text/css',html:'text/html',webmanifest:'application/manifest+json',png:'image/png'}
+    return route.fulfill({contentType:types[file.split('.').pop()],body:await readFile(new URL('../'+file,import.meta.url))})
+  }
+  // No GUUU API, link website, or other network endpoint.
+  assert.equal(url.origin,fields.url)
+  const reply=(status,body='')=>route.fulfill({status,body,headers:{
+    'access-control-allow-origin':new URL(app).origin,'access-control-expose-headers':'ETag',etag:'"fixture"'}})
+  if(guest){
+    assert.equal(method,'GET')
+    assert.ok(!req.headers().authorization && !req.headers().referer && !req.headers().cookie)
+    assert.match(url.searchParams.get('X-Amz-Signature'),/^[a-f0-9]{64}$/)
+    if(url.pathname===key){
+      reads++
+      return manifest?reply(200,manifest):reply(404)
+    }
+    assert.ok(url.pathname.includes('/data/'))
+    downloads++
+  }else if(url.pathname.includes('/shares/')){
+    assert.match(url.pathname,/^\/guuu-portable-v1\/[a-f0-9]{64}\/shares\/[a-f0-9]{64}\/manifest$/)
+    assert.ok(req.headers().authorization)
+    if(method==='PUT'){
+      assert.ok(!manifest)
+      assert.equal(req.headers()['if-none-match'],'*')
+      key=url.pathname
+      manifest=req.postDataBuffer()
+      for(const value of [phrase,fields.password,fields.secretKey,name,'Archives']) assert.ok(!manifest.includes(value))
+      return reply(200)
+    }
+    assert.equal(method,'DELETE')
+    assert.equal(url.pathname,key)
+    assert.equal(req.headers()['if-match'],'"fixture"')
+    if(++attempts===1) return reply(412)
+    manifest=null
+    return reply(204)
+  }else if(url.searchParams.get('max-keys')==='1'){
+    return reply(403,'<Error><Code>AccessDenied</Code></Error>')
+  }
+  return bucket(route,fields.url,objects)
+}
+const browser=await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND']})
+async function device(guest){
+  const page=await browser.newPage({serviceWorkers:'block',viewport:{width:guest?390:1440,height:840}})
+  page.setDefaultTimeout(15000)
+  page.on('pageerror',()=>unexpected.push('script'))
+  await page.route('**/*',route=>intercept(route,guest).catch(()=>{unexpected.push('requête');return route.abort()}))
+  await page.goto(app)
+  return page
+}
+async function file(page,button){
+  const download=page.waitForEvent('download')
+  await page.click(button)
+  const result=await download
+  return {name:result.suggestedFilename(),data:await readFile(await result.path())}
+}
+try{
+  const owner=await device(false),guest=await device(true)
+  await owner.click('#link-origin-access')
+  await owner.fill('#link-origin',web)
+  await owner.fill('#link-relay','https://relay.example.org')
+  owner.once('dialog',d=>d.accept())
+  await owner.click('#link-origin-save')
+  await owner.click('#link-origin-close')
+  phase='kit local'
+  await owner.click('#kit-manager > summary')
+  const kit={bucket:'demo',user:'titulaire',url:fields.url,accessKey:randomId(),secretKey:randomId(),phrase,confirm:phrase}
+  for(const [id,value] of Object.entries(kit)) await owner.fill('#kit-'+id,value)
+  await owner.check('#kit-consent')
+  const account=await file(owner,'#kit-create')
+  assert.match(account.name,/\.guuuaccount$/)
+  assert.ok(!account.data.includes(kit.secretKey))
+  await owner.click('#kit-manager > summary')
+  async function connect(){
+    for(const [id,value] of Object.entries(fields)) await owner.fill('#'+id,value)
+    await owner.click('#connect')
+  }
+  phase='invitation locale'
+  await owner.selectOption('#mode','create')
+  await connect()
+  await owner.check('#ack')
+  await owner.click('#continue')
+  await owner.click('#account-tools > summary')
+  await owner.click('#share-controls > summary')
+  await owner.fill('#share-bucket','demo')
+  await owner.fill('#share-password',fields.password)
+  await owner.fill('#share-phrase',phrase)
+  await owner.click('#share-submit')
+  const invitation=await file(owner,'#share-invitation')
+  assert.match(invitation.name,/\.guuuinvite$/)
+  assert.ok(!invitation.data.includes(fields.password))
+  await owner.click('#account-tools > summary')
+  phase='partage de dossier'
+  await owner.click('#import-toggle')
+  await owner.click('#mkdir')
+  await owner.fill('#folder-name','Archives')
+  await owner.click('#new-folder .primary')
+  await owner.locator('.entry .open').filter({hasText:'Archives'}).click()
+  if(!await owner.isVisible('#upload-files')) await owner.click('#import-toggle')
+  const chooser=owner.waitForEvent('filechooser')
+  await owner.click('#upload-files')
+  await (await chooser).setFiles({name,mimeType:'text/plain',buffer:content})
+  await owner.locator('.entry').filter({hasText:name}).waitFor()
+  await owner.click('#crumbs button')
+  await owner.click('#select-files')
+  await owner.check('.select-entry')
+  await owner.click('#share-selection')
+  assert.ok(!await owner.isChecked('#link-relay-mode'))
+  assert.ok(await owner.isDisabled('#link-ttl option[value=permanent]'))
+  await owner.selectOption('#link-ttl','3600')
+  await owner.fill('#link-phrase',phrase)
+  await owner.click('#link-create')
+  await owner.waitForSelector('#link-qr')
+  const link=await owner.inputValue('#link-url')
+  assert.ok(manifest && link.startsWith(web+'#link=s3.'))
+  assert.ok(!link.includes(fields.secretKey) && !link.includes(phrase))
+  async function paste(allow){
+    await guest.fill('#paste-link-url',link)
+    let verified=false
+    guest.once('dialog',d=>{
+      verified=d.message().includes(fields.url)
+      return allow?d.accept():d.dismiss()
+    })
+    await guest.click('#paste-link-open')
+    assert.ok(verified)
+  }
+  phase='accès invité'
+  await guest.click('#open-link-access')
+  await paste(false)
+  await paste(true)
+  await guest.waitForSelector('#guest-phrase')
+  assert.equal(reads,0)
+  await guest.fill('#guest-phrase',phrase)
+  await guest.click('#guest-open')
+  await guest.locator('.guest-folder').filter({hasText:'Archives'}).click()
+  assert.equal(reads,1)
+  assert.equal(downloads,0)
+  const result=await file(guest,'.guest-download')
+  assert.equal(result.name,name)
+  assert.deepEqual(result.data,content)
+  assert.equal(downloads,1)
+  await guest.click('#guest-close')
+  phase='historique et révocation'
+  await owner.reload()
+  await connect()
+  await owner.click('#account-tools > summary')
+  await owner.click('#manage-links')
+  await owner.waitForSelector('#link-url')
+  assert.ok(await owner.inputValue('#link-url')===link)
+  assert.ok(await owner.isHidden('#link-update') && await owner.isHidden('#link-renew'))
+  for(const expected of ['non confirmée','Lien révoqué']){
+    owner.once('dialog',d=>d.accept())
+    await owner.click('#link-revoke')
+    await owner.locator('#link-status').filter({hasText:expected}).waitFor()
+    if(attempts===1) assert.ok(manifest && await owner.inputValue('#link-url')===link)
+  }
+  assert.ok(!manifest && attempts===2)
+  await guest.click('#open-link-access')
+  await paste(true)
+  await guest.fill('#guest-phrase',phrase)
+  await guest.click('#guest-open')
+  await guest.waitForSelector('#guest-status:not(:empty)')
+  await guest.waitForFunction(()=>!document.querySelector('#guest-status').textContent.includes('Ouverture'))
+  assert.equal(reads,2)
+  assert.ok(await guest.isHidden('#guest-library'))
+  assert.equal(downloads,1)
+  assert.deepEqual(unexpected,[])
+  console.log('S3 direct simulé OK · kit, invitation, partage, accord, téléchargement, historique et révocation')
+}catch{throw Error('Échec du partage S3 simulé · '+phase)}
+finally{await browser.close()}
