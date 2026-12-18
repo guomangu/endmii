@@ -71,14 +71,18 @@ export function discardPrefix(blocks){
 }
 export function prefetch(session,entry,reserved=0){
   if(!entry || !media(entry) || !session.chunks || session.locked || reserved>=12) return
+  const grant=session.fileSignal?.(entry.id)
+  if(grant?.aborted)return
   const blocks=new Map(), controller=new AbortController()
   const {signal}=controller
   const count=Math.min(12-reserved,Math.ceil(entry.size/part))
   function cancel(){
     controller.abort()
+    grant?.removeEventListener('abort',cancel)
     session.signal?.removeEventListener('abort',cancel)
     discardPrefix(blocks)
   }
+  grant?.addEventListener('abort',cancel,{once:true})
   session.signal?.addEventListener('abort',cancel,{once:true})
   const ready=(async()=>{
     if(!count) return
@@ -99,8 +103,14 @@ export function prefetch(session,entry,reserved=0){
   }}
 }
 export async function* bufferedChunks(session,id,start,control,blocks,size){
+  const grant=session.fileSignal?.(id)
   let index=start
   while(blocks.has(index)){
+    if(grant?.aborted || session.locked){
+      discardPrefix(blocks)
+      grant?.throwIfAborted()
+      throw new DOMException('Lecture arrêtée','AbortError')
+    }
     control.signal.throwIfAborted()
     const bytes=blocks.get(index)
     blocks.delete(index++)

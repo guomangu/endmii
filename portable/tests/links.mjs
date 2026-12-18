@@ -1,5 +1,6 @@
 import {linkOrigin as relayOrigin} from '../link-origin.js'
 import {test} from 'node:test'
+import {prefetch,bufferedChunks} from '../play-queue.js'
 import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 import {createHash,createHmac} from 'node:crypto'
@@ -36,6 +37,9 @@ async function relay(t,site='https://guuu.fr'){
     const url=new URL(address)
     if(options.credentials==='omit' && options.cache==='no-store' && options.redirect==='error' &&
        options.referrerPolicy==='no-referrer'){
+      const sibling=path.replace(id,entries[3].id)
+      if(url.origin===origin && url.pathname==='/'+sibling && options.method==='GET' && signed(url))
+        return new Response(await seal(await aes(secret),Buffer.from('next'),sibling))
       if(url.origin===origin && url.pathname==='/'+path && options.method==='GET' && signed(url)){
         state.reads++
         const status=state.failures?.shift()
@@ -395,20 +399,23 @@ test('Plages invitées : même bloc signé, erreurs définitives et annulation',
   state.failures=[503,502]
   assert.equal(await read(),'test')
   assert.equal(state.reads,3)
-  state.failures=[403,404]
-  await assert.rejects(read(),{code:'denied'})
+  state.failures=[404]
   await assert.rejects(read(),{code:'missing'})
   state.data[14]^=1
   await assert.rejects(read(),{code:'integrity'})
-  assert.equal(state.reads,6)
+  assert.equal(state.reads,5)
   state.failures=[503,503,503,503]
   await assert.rejects(read(),{code:'network'})
-  assert.equal(state.reads,10)
+  assert.equal(state.reads,9)
   state.failures=[503]
   const abort=new AbortController()
   state.onRead=()=>setTimeout(()=>abort.abort(),0)
   const pending=read(abort.signal)
   await assert.rejects(pending,{name:'AbortError'})
+  assert.equal(state.reads,10)
+  state.onRead=null
+  state.failures=[403]
+  await assert.rejects(read(),{code:'denied'})
   assert.equal(state.reads,11)
   assert.equal(state.violations,0)
 })
@@ -463,5 +470,55 @@ test('Un bloc autorisé ne signe aucun voisin, journal, index ni sauvegarde',asy
     await assert.rejects(guest.chunks(path).next(),LinkError)
   }
   assert.equal(state.reads,1)
+  assert.equal(state.violations,0)
+})
+
+test('Échéance effective du relais et compatibilité des réponses historiques',async t=>{
+  const state=await relay(t)
+  const link=await create(3600)
+  const hash=new URL(link.url).hash
+  for(const remaining of [Date.now()+60000,PERMANENT,undefined]){
+    state.expires=remaining
+    const session=await openLink(hash)
+    t.after(()=>session.lock())
+    assert.equal(session.expires,Math.min(remaining??PERMANENT,link.expires))
+  }
+  for(const value of [Date.now()-1,null,'0',Number.MAX_SAFE_INTEGER]){
+    state.expires=value
+    await assert.rejects(openLink(hash),LinkError)
+  }
+  assert.equal(state.reads,0)
+})
+
+for(const status of [401,403]) test('Refus '+status+' limité au fichier et aux requêtes en vol',async t=>{
+  const state=await relay(t)
+  const sibling=entries[3].id
+  const link=await createLink(cfg,account,entries,[id,sibling],()=>secret,{origin:relayOrigin(),ttl:3600})
+  const session=await openLink(new URL(link.url).hash)
+  t.after(()=>session.lock())
+  const cached=prefetch(session,{id,name:'test.wav',size:4})
+  await cached.ready
+  const started=Promise.withResolvers()
+  let cancelled=false
+  state.hold=signal=>new Promise((resolve,reject)=>{
+    signal.addEventListener('abort',()=>{cancelled=true;reject(signal.reason)},{once:true})
+    started.resolve()
+  })
+  const pending=assert.rejects(session.read(id),{code:'denied'})
+  await started.promise
+  state.hold=null
+  state.failures=[status]
+  await assert.rejects(session.read(id),{code:'denied'})
+  assert.ok(cancelled)
+  await pending
+  await assert.rejects(session.read(id),{code:'denied'})
+  assert.equal(state.reads,3)
+  assert.equal(cached.take().size,0)
+  const bytes=new Uint8Array([42]),prefix=new Map([[0,bytes]])
+  await assert.rejects(bufferedChunks(session,id,0,new AbortController(),prefix,1).next(),{code:'denied'})
+  assert.equal(bytes[0],0)
+  assert.ok(!session.locked && session.fileSignal(id).aborted)
+  assert.ok(session.isDenied(id) && !session.isDenied(sibling))
+  assert.equal(await (await session.read(sibling)).text(),'next')
   assert.equal(state.violations,0)
 })
