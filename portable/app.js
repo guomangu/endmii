@@ -2127,8 +2127,16 @@ async function pickImport(directory){
     }
     // The queue owns the native handle until completion, including pauses.
     clear()
-    queueFor(session).enqueue(label,(control,report)=>{
-      if(native) control.signal.addEventListener('abort',request.cancel,{once:true,signal})
+    queueFor(session).enqueue(label,async(control,report)=>{
+      if(native){
+        control.signal.addEventListener('abort',request.cancel,{once:true,signal})
+        signal.throwIfAborted()
+        control.signal.throwIfAborted()
+        await source.verify()
+        signal.throwIfAborted()
+        control.signal.throwIfAborted()
+        session.signal.throwIfAborted()
+      }
       return session.upload(folder,files,report,directory?{...control,directories}:control)
     },release)
     queued=true

@@ -69,7 +69,9 @@ try{
         Object.defineProperty(file,'webkitRelativePath',{value:'Essai GUUU/'+path})
         return file
       })
-      return {files,directories,close:()=>{mock.closed++;mock.aborted=signal.aborted}}
+      return {files,directories,async verify(){
+        if(mock.mode==='changed') throw Object.assign(new Error('Source modifiée.'),{code:'guuu_directory'})
+      },close:()=>{mock.closed++;mock.aborted=signal.aborted}}
     }
   })
   const mode=value=>page.evaluate(value=>{mock.mode=value},value)
@@ -113,12 +115,18 @@ try{
   await page.locator('.entry .open').filter({hasText:'Essai GUUU'}).click()
   for(const name of ['Musique','Vidéos','Vide','notes.txt'])
     await page.locator('.entry .open').filter({hasText:name}).waitFor()
+  await mode('changed')
+  const beforeChange=writes
+  await choose()
+  await page.click('#import-confirm')
+  await page.locator('#transfer-list [data-state="failed"]').filter({hasText:'Source modifiée.'}).waitFor({state:'attached'})
+  assert.equal(writes,beforeChange)
   await mode('hold')
   await choose()
   const final=writes
   await page.click('#lock')
   await page.evaluate(()=>mock.resume())
-  await page.waitForFunction(()=>mock.closed===6 && mock.aborted)
+  await page.waitForFunction(()=>mock.closed===7 && mock.aborted)
   assert.equal(writes,final)
   assert.ok(await page.isHidden('#import-review'))
   assert.deepEqual(unexpected,[])
