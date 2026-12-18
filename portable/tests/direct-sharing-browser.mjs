@@ -3,6 +3,8 @@ import {desktopAction} from "./desktop-action-browser.mjs"
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
+import {decodeAccessFile} from '../access-file.js'
+import {parseDirectShare} from '../link-origin.js'
 import {randomId} from '../crypto.js'
 import {bucket,objects,unexpected} from './mock-s3.mjs'
 
@@ -10,6 +12,7 @@ const app='https://app.example.org/portable/',web='https://share.example.org/'
 const fields={url:'https://demo.s3.eu-west-4.idrivee2.com',region:'eu-west-4',username:'demo',
   accessKey:'example-access',secretKey:randomId(),password:randomId()}
 const phrase=randomId(),name='note.txt',content=Buffer.from('Document partagé')
+const manifests=new Map(),publishedPaths=new Set()
 let phase='initialisation',manifest,key,reads=0,downloads=0,attempts=0
 async function intercept(route,guest){
   const req=route.request(),url=new URL(req.url()),method=req.method()
@@ -27,9 +30,9 @@ async function intercept(route,guest){
     assert.equal(method,'GET')
     assert.ok(!req.headers().authorization && !req.headers().referer && !req.headers().cookie)
     assert.match(url.searchParams.get('X-Amz-Signature'),/^[a-f0-9]{64}$/)
-    if(url.pathname===key){
+    if(publishedPaths.has(url.pathname)){
       reads++
-      return manifest?reply(200,manifest):reply(404)
+      return manifests.has(url.pathname)?reply(200,manifests.get(url.pathname)):reply(404)
     }
     assert.ok(url.pathname.includes('/data/'))
     downloads++
@@ -37,10 +40,12 @@ async function intercept(route,guest){
     assert.match(url.pathname,/^\/guuu-portable-v1\/[a-f0-9]{64}\/shares\/[a-f0-9]{64}\/manifest$/)
     assert.ok(req.headers().authorization)
     if(method==='PUT'){
-      assert.ok(!manifest)
+      assert.ok(!publishedPaths.has(url.pathname))
       assert.equal(req.headers()['if-none-match'],'*')
       key=url.pathname
       manifest=req.postDataBuffer()
+      publishedPaths.add(key)
+      manifests.set(key,manifest)
       for(const value of [phrase,fields.password,fields.secretKey,name,'Archives']) assert.ok(!manifest.includes(value))
       return reply(200)
     }
@@ -48,6 +53,7 @@ async function intercept(route,guest){
     assert.equal(url.pathname,key)
     assert.equal(req.headers()['if-match'],'"fixture"')
     if(++attempts===1) return reply(412)
+    manifests.delete(key)
     manifest=null
     return reply(204)
   }else if(url.searchParams.get('max-keys')==='1'){
@@ -127,17 +133,25 @@ try{
   assert.ok(manifest && link.startsWith(web+'#link=s3.'))
   assert.ok(!link.includes(fields.secretKey) && !link.includes(phrase))
   phase='équivalence lien, fichier et QR'
-  const access=await file(owner,'#link-file')
-  assert.match(access.name,/\.guuu$/)
-  assert.ok(!access.data.includes(fields.password) && !access.data.includes(phrase))
-  assert.ok(await owner.locator('#link-qr').evaluate(async canvas=>{
-    const {drawQR}=await import('./qr.js')
-    const expected=document.createElement('canvas')
-    drawQR(expected,document.querySelector('#link-url').value)
-    return expected.toDataURL()===canvas.toDataURL()
-  }))
-  const {parseDirectShare}=await import('../link-origin.js')
-  const {descriptor}=await parseDirectShare(new URL(link).hash,web)
+  async function equivalent(url,issued,history){
+    const {id,descriptor}=await parseDirectShare(new URL(url).hash,web)
+    assert.ok(key.endsWith('/shares/'+id+'/manifest'))
+    const access=await file(owner,'#link-file')
+    assert.match(access.name,/\.guuu$/)
+    for(const secret of [fields.password,fields.secretKey,phrase]) assert.ok(!access.data.includes(secret))
+    assert.ok(await decodeAccessFile(new Blob([access.data]))===url)
+    assert.ok(await owner.locator('#link-qr').evaluate(async(canvas,url)=>{
+      const {drawQR}=await import('./qr.js')
+      const expected=document.createElement('canvas')
+      drawQR(expected,url)
+      return expected.toDataURL()===canvas.toDataURL()
+    },url))
+    assert.equal(await owner.inputValue('#link-list'),id)
+    assert.equal(await owner.locator('#link-list option').count(),history)
+    assert.equal(publishedPaths.size,issued)
+    return {access,descriptor,id}
+  }
+  const {access,descriptor}=await equivalent(link,1,1)
   assert.equal(descriptor.ttl,75*60)
   await owner.click('#link-close')
   phase='ajout après partage'
@@ -242,6 +256,57 @@ try{
   await owner.locator('#link-status').filter({hasText:'Aucune révocation demandée'}).waitFor()
   assert.equal(await owner.locator('#link-list option').count(),0)
   assert.ok(manifest===published && attempts===2)
+  phase='fichier seul et sélection de deux fichiers'
+  await owner.click('#link-close')
+  await owner.click('#select-files')
+  await owner.locator('.entry .open').filter({hasText:'Archives'}).click()
+  await owner.click('#select-files')
+  const history=new Map()
+  for(const [index,filename] of [name,'après.txt'].entries()){
+    await owner.locator('.entry').filter({hasText:filename}).locator('.select-entry').check()
+    await owner.click('#share-selection')
+    assert.ok((await owner.innerText('#link-summary')).includes((index+1)+' fichier(s)'))
+    assert.ok(!await owner.isChecked('#link-relay-mode'))
+    await owner.selectOption('#link-ttl','3600')
+    await owner.fill('#link-phrase',phrase)
+    await owner.click('#link-create')
+    await owner.waitForSelector('#link-qr')
+    const url=await owner.inputValue('#link-url')
+    const current=await equivalent(url,3+index,1+index)
+    assert.equal(current.descriptor.ttl,3600)
+    history.set(current.id,url)
+    await owner.click('#link-close')
+  }
+  assert.equal(history.size,2)
+  assert.equal(manifests.size,3)
+  assert.equal(attempts,2)
+  await openSettings(owner,'shares')
+  await owner.click('#manage-links')
+  await owner.waitForSelector('#link-file')
+  assert.equal(await owner.locator('#link-list option').count(),2)
+  const reader=await device(true)
+  let count=0
+  for(const [id,url] of history){
+    await owner.selectOption('#link-list',id)
+    assert.ok(await owner.inputValue('#link-url')===url)
+    await reader.click('#open-link-access')
+    await reader.fill('#paste-link-url',url)
+    reader.once('dialog',d=>d.message().includes(fields.url)?d.accept():d.dismiss())
+    await reader.click('#paste-link-open')
+    await reader.fill('#guest-phrase',phrase)
+    await reader.click('#guest-open')
+    await reader.waitForSelector('#guest-library')
+    await reader.fill('#guest-search','.txt')
+    assert.equal(await reader.locator('.guest-download').count(),++count)
+    const shown=await reader.innerText('#guest-files')
+    assert.ok(shown.includes(name))
+    assert.equal(shown.includes('après.txt'),count===2)
+    assert.ok(await reader.isHidden('#drive'))
+    await reader.click('#guest-close')
+  }
+  assert.equal(publishedPaths.size,4)
+  assert.equal(reads,5)
+  assert.equal(downloads,1)
   assert.deepEqual(unexpected,[])
   console.log('S3 direct simulé OK · kit, partage figé, accord, téléchargement, échéance, révocation et retrait local')
 }catch{throw Error('Échec du partage S3 simulé · '+phase)}
