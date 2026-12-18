@@ -426,6 +426,49 @@ function documentStage(dialog, body, node, previous, next) {
   })
 }
 
+// Keep user tags inside the unlocked document, never in MediaSession metadata.
+function audioCard(view,panel,file,current){
+  const {session,entry,cancel:{signal}}=view
+  const card=element('div')
+  card.className='track-card'
+  card.setAttribute('role','group')
+  card.setAttribute('aria-label','Informations du morceau')
+  const art=element('div')
+  art.className='record'
+  art.setAttribute('aria-hidden','true')
+  const title=element('strong',entry.name), credits=element('small'), time=element('small')
+  title.className='track-title'
+  credits.className='track-credits'
+  time.className='track-duration'
+  card.append(art,title,credits,time)
+  panel.append(card)
+  const valid=()=>current() && !signal.aborted && card.isConnected
+  const onTags=tags=>{
+    if(!valid()) return
+    title.textContent=tags.title || entry.name
+    credits.textContent=[tags.artist,tags.album,tags.year].filter(Boolean).join(' · ')
+  }
+  async function load(){
+    const {artwork}=await import('./artwork.js')
+    if(!valid()) return
+    const blob=await artwork(session,entry,{signal,file,onTags})
+    if(!valid()) return
+    if(session.access==='owner') document.dispatchEvent(new CustomEvent('guuu-artwork',{detail:entry.id}))
+    if(!blob || blob.type!=='image/jpeg') return
+    const image=new Image()
+    image.className='artwork'
+    image.alt=''
+    const url=URL.createObjectURL(blob)
+    const release=()=>{image.removeAttribute('src');URL.revokeObjectURL(url)}
+    signal.addEventListener('abort',release,{once:true})
+    image.onerror=()=>{signal.removeEventListener('abort',release);release()}
+    image.onload=()=>{if(valid()) art.replaceChildren(image)}
+    image.src=url
+  }
+  void load().catch(()=>{}) // A missing cover never interrupts playback.
+  return time
+}
+
 function systemControls(player, status, previous, next, finish) {
   const system=nativeApp ? null : navigator.mediaSession
   const play=()=>{if(!closed) startPlayback(player,status,playbackHint)}
@@ -942,12 +985,7 @@ async function play(session,entry,state,mini,reuse) {
       const panel = element('div')
       panel.className = 'player-panel'
       body.append(panel)
-      if(type==='audio'){
-        const art=element('div')
-        art.className='record'
-        art.setAttribute('aria-hidden','true')
-        panel.append(art)
-      }
+      const trackTime=type==='audio'?audioCard(view,panel,file,current):null
       panel.append(node)
       const controls=gtk && type==='video'?videoOverlay(view,panel,node):panel
       transport(dialog,node,controls,status,queue.controls)
@@ -994,6 +1032,7 @@ async function play(session,entry,state,mini,reuse) {
         const time = Math.floor(duration)
         const pad = n => String(n).padStart(2,'0')
         const clock = known ? [Math.floor(time/3600), Math.floor(time/60)%60, time%60].map(pad).join(':') : 'Durée inconnue'
+        if(trackTime) trackTime.textContent=clock
         details.textContent = width && height ? clock + ' · ' + width + ' × ' + height + ' px' : clock
         if (session.access === 'owner' && !entry.media && !recorded && known && session.media) {
           recorded = true
