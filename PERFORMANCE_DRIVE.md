@@ -2,6 +2,17 @@
 
 **18 décembre 2026** · [Guide technique](DEVELOPPEMENT.md) · [Banc de test](tests/browser/README.md)
 
+## Réouverture stricte après la RC18
+
+Sur le poste Linux, Node 22.23.4, stockage simulé avec 100 ms par requête, 510 événements dans dix dossiers. Le banc [opening.mjs](portable/tests/opening.mjs) verrouille puis rouvre vingt fois avec le même repère. Pour la référence, extraction Git de `8011f22`, même banc sans les assertions réservées au nouveau compteur et à la réutilisation de l’objet repère. Reproduire sur la nouvelle version avec `GUUU_REOPEN_RUNS=20 node --test portable/tests/opening.mjs`.
+
+| Code | Première ouverture | Médiane des reprises | 95e percentile | GET journal par reprise |
+| --- | ---: | ---: | ---: | ---: |
+| RC18 8011f22 | 2 347 ms | 2 273 ms | 2 475 ms | 510 |
+| 8420fce | 2 260 ms | 2 177 ms | 2 291 ms | 510 |
+
+Un GET supplémentaire charge l’enveloppe. Les deux séries restituent le même arbre attendu, sans index distant et avec au plus 32 GET simultanés. L’actualisation de huit ajouts dispersés prend respectivement 310 et 311 ms, avec un pic de quatre GET. Le repère déjà vérifié est réutilisé à révision constante. Le test ne mesure pas un gain réseau au redémarrage. La compilation et d’autres tests tournaient sur le poste, ce qui limite l’interprétation des écarts. La médiane rapportée par le banc est la valeur centrale supérieure. Le cas client de deux minutes requiert les compteurs du poste et du fournisseur concernés.
+
 ## Parcours courant
 
 Le client ouvre le journal source sans publier ni consulter d’index global. Une lecture réussie ne garantit pas des droits identiques sur les sources et les copies. Le mode indexé du banc est réservé au transport simulé à droits uniformes. Les copies historiques sur S3 doivent aussi être prises en compte lors du retrait des droits. La purge locale des pochettes vise le profil actif et sa mémoire de session. Elle laisse intacts les originaux, le journal, les transferts et les autres profils. Une écriture refusée par le navigateur peut laisser des données chiffrées sur disque.
