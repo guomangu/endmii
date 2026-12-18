@@ -167,3 +167,11 @@ dialog.gtk-fullscreen[data-kind=video] { overflow:hidden; background:black }
 }
 .guuu-viewer .player-panel label:has(select[data-track]) { min-width:0; max-width:100% }
 .guuu-viewer select[data-track] { max-width:min(100%,22rem); text-overflow:ellipsis }
+
+@media(max-width:850px) {
+  body:has(#drive:not([hidden])) dialog.guuu-viewer.mini {
+    bottom:calc(var(--nav-height,76px) + 4px);
+    max-height:min(50dvh,calc(100dvh - var(--nav-height,76px) - 16px));
+    overflow:auto;
+  }
+}
