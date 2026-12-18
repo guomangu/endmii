@@ -107,10 +107,18 @@ export async function openRemux(session,entry,player,signal,options={}){
       const sink=new EncodedPacketSink(track)
       const first=time>0 ? await sink.getKeyPacket(time) : null
       cancel.throwIfAborted()
-      let pending=[],size=0
+      let pending=[],size=0,fragmentBytes=0,packets=0,fragmentStart
+      const boundaries=[]
       const push=bytes=>{size+=bytes.length;check(size<=8*PART);pending.push(bytes)}
       const format=new Mp4OutputFormat({fastStart:'fragmented',minimumFragmentDuration:1,
-        onFtyp:push,onMoov:push,onMoof:push,onMdat:push})
+        onFtyp:push,onMoov:push,onMoof:(bytes,offset,start)=>{
+          push(bytes)
+          fragmentStart=start
+        },onMdat:bytes=>{
+          push(bytes)
+          fragmentBytes=0
+          packets=0
+        }})
       const output=new Output({format,target:new NullTarget()})
       const source=kind==='video'?new EncodedVideoPacketSource(codec):
         convert?new AudioSampleSource({codec,bitrate:128000,transform:{sampleRate:48000,numberOfChannels:2}})
@@ -118,16 +126,51 @@ export async function openRemux(session,entry,player,signal,options={}){
       if(kind==='video') output.addVideoTrack(source)
       else output.addAudioTrack(source)
       await output.start()
-      const append=async()=>{
+      const append=async(timestamp)=>{
         if(!size) return
         const data=new Uint8Array(size)
         let offset=0
         for(const bytes of pending){data.set(bytes,offset);offset+=bytes.length}
         pending=[];size=0
         cancel.throwIfAborted()
+        // MSE may extend a removal up to the following random access
+        // point. Never cut inside the GOP containing the current frame.
+        const trim=async keep=>{
+          const cutoff=boundaries.findLast(start=>start<=player.currentTime-keep)
+          if(!cutoff || !buffer.buffered.length || buffer.buffered.start(0)>=cutoff-0.001) return false
+          await change(buffer,cancel,()=>buffer.remove(0,cutoff-0.001))
+          return true
+        }
         if(player.currentTime>45 && buffer.buffered.length && buffer.buffered.start(0)<player.currentTime-45)
-          await change(buffer,cancel,()=>buffer.remove(0,player.currentTime-30))
-        await change(buffer,cancel,()=>buffer.appendBuffer(data))
+          await trim(30)
+        try{
+          await change(buffer,cancel,()=>buffer.appendBuffer(data))
+        }catch(error){
+          // A full WebKit buffer can reject an append synchronously. Retry
+          // only the rejected fragment, never replay the entire stream.
+          if(error.name!=='QuotaExceededError' || !await trim(5)) throw error
+          await change(buffer,cancel,()=>buffer.appendBuffer(data))
+        }
+        if(Number.isFinite(fragmentStart)){
+          boundaries.push(fragmentStart)
+          if(boundaries.length>96) boundaries.shift()
+        }
+        // The muxer may retain a complete GOP until the *next* keyframe.
+        // Throttling incoming packets can strand playback at the previous
+        // fragment boundary. Apply backpressure only to committed media.
+        if(timestamp!==undefined){
+          while(timestamp>Math.max(time,player.currentTime)+25){
+            cancel.throwIfAborted()
+            const ranges=buffer.buffered, position=Math.max(time,player.currentTime)
+            let ahead=false
+            for(let i=0;i<ranges.length;i++){
+              if(ranges.start(i)<=position+0.1 && ranges.end(i)>position+25) ahead=true
+            }
+            if(!ahead) break
+            await new Promise(resolve=>setTimeout(resolve,200))
+          }
+          cancel.throwIfAborted()
+        }
       }
       let initial=true,complete=false,decoder,emitted=false
       try{
@@ -139,10 +182,10 @@ export async function openRemux(session,entry,player,signal,options={}){
         }
         for await(const packet of sink.packets(first||undefined)){
           cancel.throwIfAborted()
-          while(packet.timestamp>Math.max(time,player.currentTime)+25){
-            await new Promise(resolve=>setTimeout(resolve,200))
-            cancel.throwIfAborted()
-          }
+          // Bound the bytes and packet objects held before a fragment is
+          // emitted, even if a damaged track never supplies another keyframe.
+          const length=packet.data.byteLength
+          check(fragmentBytes+length<=8*PART && packets<65536)
           if(convert){
             check(packet.data.byteLength<=1024**2)
             const frames=decoder.decode(packet.data,packet.timestamp)
@@ -157,8 +200,10 @@ export async function openRemux(session,entry,player,signal,options={}){
               try{await source.add(sample);emitted=true}finally{sample.close()}
             }
           }else await source.add(packet,initial?{decoderConfig}:undefined)
+          fragmentBytes+=length
+          packets++
           initial=false
-          await append()
+          await append(packet.timestamp)
         }
         check(!initial && (!convert || emitted))
         await output.finalize()
@@ -245,12 +290,12 @@ function change(buffer,signal,apply){
       buffer.removeEventListener('error',done)
       signal.removeEventListener('abort',done)
       if(event.type==='updateend') resolve()
-      else reject(new Error('Lecture interrompue.'))
+      else reject(event.cause || new Error('Lecture interrompue.'))
     }
     buffer.addEventListener('updateend',done)
     buffer.addEventListener('error',done)
     signal.addEventListener('abort',done)
-    try{apply()}catch{done({type:'error'})}
+    try{apply()}catch(cause){done({type:'error',cause})}
   })
 }
 
