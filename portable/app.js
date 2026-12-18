@@ -990,6 +990,12 @@ $('auto-confirm-form').onsubmit=async event=>{
   }finally{if(ticket===generation) working(false)}
 }
 setupLogin()
+$('url').addEventListener('bucket-host-accepted',()=>{
+  clearImported()
+  // Keep the identity check for an explicit profile move or rotation.
+  legacy=undefined
+  error()
+})
 for(const field of ['recovery-reference','recovery-key']) $(field).onclick=()=>$(field).select()
 $('discover-vaults').onclick=async()=>{
   if(busy || !$('existing-vault').open || $('mode').value==='create') return

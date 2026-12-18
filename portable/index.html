@@ -132,8 +132,9 @@
     <fieldset><legend>Stockage S3</legend>
       <label>Adresse du bucket ou point de terminaison IDrive<input type="text" inputmode="url" autocomplete="off" required id="url" placeholder="https://mon-bucket.s3.eu-west-1.amazonaws.com" spellcheck="false" autocapitalize="off"></label>
       <label id="bucket-label" hidden>Nom du bucket IDrive<input id="bucket" autocomplete="off" disabled></label>
-      <details><summary>Diagnostic du stockage</summary><small>Vérifiez l’adresse HTTPS du bucket et la région de signature auprès de votre fournisseur. Si la liste des coffres est interdite, indiquez le préfixe connu dans le formulaire. Un refus ne signifie pas que le coffre est absent.</small></details>
+      <details><summary>Diagnostic du stockage</summary><small>Vérifiez l’adresse HTTPS du bucket et la région de signature auprès de votre fournisseur. Si la liste des coffres est interdite, indiquez le préfixe connu dans le formulaire. Un refus ne signifie pas que le coffre est absent. GUUU exige un bucket dans le nom d’hôte. Un service acceptant uniquement les adresses par chemin n’est pas pris en charge.</small></details>
       <small id="bucket-origin" role="status"></small>
+      <button type="button" id="use-bucket-host" aria-describedby="bucket-origin" hidden>Utiliser cette adresse et cette région</button>
       <label>Région facultative<input id="region" autocomplete="off" placeholder="Déduite de l’adresse" autocapitalize="off" spellcheck="false"></label>
       <div class="pair">
         <label>Clé d’accès<input type="password" id="accessKey" required autocomplete="off"></label>
