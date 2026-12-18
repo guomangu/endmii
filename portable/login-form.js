@@ -66,9 +66,9 @@ export function referenceMode(){
   panel.hidden=$('mode').value==='create'
   if(panel.hidden) panel.open=false
   const active=panel.open
-  const alias=active || (panel.hidden && creationV2Available() && $('create-v2').checked)
+  const alias=active || (panel.hidden && creationV2Available())
   $('username').required=!alias
-  $('username-label').textContent=alias?'Alias facultatif':'Identifiant'
+  $('username-label').textContent=active?'Alias facultatif':alias?'Identifiant facultatif':'Identifiant'
   $('vault-reference').required=active
   if(!active) clearDiscovery()
 }
@@ -84,7 +84,7 @@ export function loginConfig({discover=false}={}) {
   const explicit=$('existing-vault').open && $('mode').value!=='create'
   const config=normalize({
     url:origin(),region:$('region').value,
-    username:$('username').value.trim() || (explicit || discover || ($('mode').value==='create' && creationV2Available() && $('create-v2').checked)?'Coffre':''),
+    username:$('username').value.trim() || (explicit || discover || ($('mode').value==='create' && creationV2Available())?'Coffre':''),
     accessKey:$('accessKey').value,secretKey:$('secretKey').value
   })
   if(explicit && !discover){
@@ -114,6 +114,11 @@ export function resetLogin(keepDraft=false) {
   $('mode').onchange()
   if(!keepDraft) store(null)
 }
+export function clearCredentials(){
+  maskPassword()
+  for(const id of ['local-password','password','accessKey','secretKey','quick-phrase','quick-pass','quick-confirm']) $(id).value=''
+  for(const field of document.querySelectorAll('#join-form input[type=password],#kit-form input[type=password]')) field.value=''
+}
 function accessPaths(){
   for(const mode of ['login','create','recover']) $('start-'+mode).onclick=()=>{
     if($('login').inert) return
@@ -121,13 +126,16 @@ function accessPaths(){
     $('mode').onchange()
     $('url').focus()
   }
-  $('start-link').onclick=()=>{if(!$('simple-access').inert) $('open-link-access').click()}
+  $('start-link').onclick=()=>{if(!$('simple-access').inert){clearCredentials();$('open-link-access').click()}}
   $('start-received').onclick=()=>{
     if($('simple-access').inert) return
+    clearCredentials()
     $('join-controls').open=$('kit-access').open=true
     $('kit-access').querySelector('summary').focus()
   }
   $('start-backup').onclick=()=>{
+    if($('login').inert) return
+    clearCredentials()
     $('verify-controls').open=true
     $('verify-file').focus()
   }
@@ -152,8 +160,7 @@ function accessPaths(){
 }
 export function setupLogin() {
   accessPaths()
-  $('v2-option').hidden=!creationV2Available()
-  $('create-v2').onchange=referenceMode
+  $('creation-help').hidden=!creationV2Available()
   $('existing-vault').addEventListener('toggle',referenceMode)
   $('vault-reference').oninput=()=>{
     clearRepair()
