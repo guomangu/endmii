@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T14:30:57+01:00_
+_Dernière mise à jour : 2026-12-18T14:35:24+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -14,8 +14,8 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Les nouveaux décodeurs sont en place. Qualification du film réel et de Debian, Windows, Android en attente de matériel et de médias représentatifs. Reprendre en cas de retour de test.
 - [ ] **94 · Référence RC17 et compatibilité** (`IN_PROGRESS` — 2026-12-18T14:30:57+01:00)
   - c50cbe4, 6 tests ciblés réussis. Compléter BASE-04 T01–T24 et BASE-06 avec exports Windows natifs et coffres peuplés.
-- [ ] **96 · Comptes et autonomie** (`PENDING` — 2026-12-18T14:30:57+01:00)
-  - Lot 2 AUTH
+- [ ] **96 · Comptes et autonomie** (`IN_PROGRESS` — 2026-12-18T14:35:24+01:00)
+  - Lot 2 AUTH-01 à 16, rouvrir les profils, protéger les secrets et isoler les sessions.
 - [ ] **97 · Drive rapide et synchronisation** (`PENDING` — 2026-12-18T14:30:57+01:00)
   - Lot 3 FAST après identité
 - [ ] **98 · Partage commun** (`PENDING` — 2026-12-18T14:30:57+01:00)
@@ -26,5 +26,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Lots 7–8 ART AUTO après interface et lecture
 - [ ] **101 · Migrations, qualification et publication** (`PENDING` — 2026-12-18T14:30:57+01:00)
   - Lot 9 MIG SEC T01–T24 FIN puis main et releases
-- [ ] **95 · Lecture détachée et permissions** (`IN_PROGRESS` — 2026-12-18T14:30:57+01:00)
-  - Lot 1 MED et PERM. Reproduire les expirations et vérifier les paquets.
+- [ ] **95 · Lecture détachée et permissions** (`IN_PROGRESS` — 2026-12-18T14:35:24+01:00)
+  - 291068b, tests ciblés réussis. Comparaison Android 260 s et playlist Chromium en cours. Restent Media3, appareils, pertes réseau et fin de session.
