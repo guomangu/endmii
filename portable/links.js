@@ -1,6 +1,6 @@
 // Relay stores only encrypted manifests. Revocation cannot recall a fetched box.
 import {createShareTicket,putShare,getShare,deleteShare,inspectShare} from './direct-s3.js'
-import {newLinkRoute,directShareUrl,parseDirectShare,incomingOrigin,creationOrigin,validateOrigin,validateWebBase,parseLink as parsePublicLink} from './link-origin.js'
+import {newLinkRoute,ticketText,directShareUrl,parseDirectShare,incomingOrigin,creationOrigin,validateOrigin,validateContext,parseLink as parsePublicLink} from './link-origin.js'
 import {randomId,seal,unseal,sha256} from './crypto.js'
 import {normalize,blockSigner,blockRequest,bounded,rangeDelay,pause,shareSignature} from './s3.js'
 export const PERMANENT=8640000000000000
@@ -144,7 +144,7 @@ async function linkUrl(origin,kind,id,capability,seed,flag,webBase){
   if(kind==='link') fields.push(flag)
   fields.push(tag)
   if(webBase!==undefined) fields.push('v2',relayHost(origin))
-  return (webBase??origin+'/s/')+'#'+kind+'='+fields.join('.')
+  return ticketText(webBase===undefined?origin+'/s/':webBase,'#'+kind+'='+fields.join('.'))
 }
 async function parseLink(fragment,kind,origin,webBase){
   const prefix='#'+kind+'='
@@ -155,7 +155,7 @@ async function parseLink(fragment,kind,origin,webBase){
   check(hex(id)&&hex(seed)&&(kind!=='link'||['0','1'].includes(flag)))
   const wrongDomain='Ouvrez ce lien sur son domaine et son chemin d’origine.'
   if(webBase!==undefined){
-    check(validateWebBase(webBase)===webBase && fields.length===count+3 &&
+    check(validateContext(webBase)===webBase && fields.length===count+3 &&
       fields[count+1]==='v2' && fields[count+2]===relayHost(origin),wrongDomain,'domain')
   }else if(fields.length===count){
     check(origin==='https://guuu.fr' && hex(encrypted),wrongDomain,'domain')
@@ -306,7 +306,7 @@ export async function createLink(config,account,entries,ids,secret,{ttl,phrase='
       webBase=webBase===undefined?newLinkRoute().webBase:webBase
       check(ttl!==null,'Un partage S3 direct dure au maximum sept jours.')
     }
-    if(webBase!==undefined) webBase=validateWebBase(webBase)
+    if(webBase!==undefined) webBase=validateContext(webBase)
     supported(config.url)
     check((ttl===null && ownerKey || Number.isInteger(ttl)&&ttl>=1&&ttl<=604800) && typeof phrase==='string')
     check(!phrase || ![config.accessKey,config.secretKey].includes(phrase.trim()),
@@ -614,7 +614,7 @@ export async function createAccessLink(blob,options){
   try{
     signal?.throwIfAborted()
     const origin=creationOrigin(options.origin)
-    const webBase=options.webBase===undefined ? undefined : validateWebBase(options.webBase)
+    const webBase=options.webBase===undefined ? undefined : validateContext(options.webBase)
     const metadata=accessMetadata(options)
     check(blob instanceof Blob && blob.size<=16384 && Number.isInteger(ttl) && ttl>=1 && ttl<=604800)
     const bytes=new Uint8Array(await blob.arrayBuffer())

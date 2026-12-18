@@ -3,6 +3,7 @@
 // The key travels with the file. AEAD binds the header, not the sender's identity.
 // A recipient can copy or replace a bearer file. Only the original access protocol
 // checks the phrase, authority, manifest, scope and effective expiry at opening.
+import {encodeTicket,unwrap} from './access-code.js'
 import {randomId,seal,unseal} from './crypto.js'
 import {parseLink,parseDirectShare,parseDirectPair} from './link-origin.js'
 import {pairTransport} from './links.js'
@@ -45,8 +46,9 @@ export async function inspectAccessLink(url){
 
 export async function encodeAccessFile(url){
   const {kind,id,fragment}=await inspectAccessLink(url)
-  const base=url.slice(0,-fragment.length)
-  const header=[magic,'1',kind,id,base].join('\n')
+  const {ticket,native}=unwrap(url)
+  const base=native?'GUUU2':ticket.slice(0,-fragment.length)
+  const header=[magic,native?'2':'1',kind,id,base].join('\n')
   const seed=randomId()
   const bytes=encoder.encode(fragment)
   try{
@@ -65,14 +67,14 @@ export async function decodeAccessFile(file){
   const fields=text.split('\n')
   const [marker,version,kind,id,base,seed,box]=fields
   if(marker!==magic || fields.length!==7 || fields.some(s=>!/^[!-~]+$/.test(s))) fail('format')
-  if(version!=='1') fail('version')
+  if(version!=='1' && !(version==='2' && base==='GUUU2')) fail('version')
   if(kind!=='link' && kind!=='access') fail('intent')
   if(!pairTransport.hex(id) || !pairTransport.hex(seed) || base.length>300 || /[?#]/.test(base)) fail('format')
   let plain
   try{
     plain=await unseal(await pairTransport.aes(seed),pairTransport.decode(box),fields.slice(0,5).join('\n'))
     const fragment=decode(plain)
-    const url=base+fragment
+    const url=version==='2'?encodeTicket(fragment,true):base+fragment
     const route=await inspectAccessLink(url)
     if(route.id!==id || route.kind!==kind || route.fragment!==fragment) fail('integrity')
     return url

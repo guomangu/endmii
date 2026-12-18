@@ -1,3 +1,4 @@
+import {encodeTicket,unwrap,launchBase} from './access-code.js'
 // Only the public generation preference is durable. Incoming links never
 // consult it, even when generated and opened on the same device.
 const fallback='https://guuu.fr', legacy='guuu:public-origin:v1', preference='guuu:link-route:v2'
@@ -40,31 +41,66 @@ export function validateWebBase(text){
   requireOrigin(path!=='/s/')
   return origin+path
 }
-function route(base,relay,approved){
-  const webBase=validateWebBase(base),origin=validateOrigin(relay)
-  const chosen=new URL(webBase).origin
-  return Object.freeze({webBase,chosen,origin,requiresConsent:!approved && chosen!==origin})
+const setting=name=>globalThis.document?.querySelector?.('meta[name="guuu-'+name+'"]')?.content??''
+const approved=()=>setting('launch-host')
+export function validateLaunchBase(value){return launchBase(value,approved())}
+export const validateRelayOrigin=validateOrigin
+export function validateContext(value){return value===null?null:validateWebBase(value)}
+export function ticketText(base,fragment){
+  if(base!==null) return base+fragment
+  if(setting('code-emission')==='disabled') throw new Error('Émission de codes autonomes désactivée. Configurez un site compatible.')
+  return encodeTicket(fragment,true)
+}
+function route(base,relay){
+  const launch=base?validateLaunchBase(base):''
+  const origin=relay?validateRelayOrigin(relay):''
+  let webBase=null
+  if(launch){
+    try{
+      const historical=validateWebBase(launch)
+      if(historical===launch || launch===fallback+'/') webBase=historical
+    }catch{} // A launch site may have a port or a new /s/ path.
+  }
+  if(webBase===null && setting('code-emission')==='disabled') throw new Error('Configurez un site compatible.')
+  return Object.freeze({webBase,launchBase:launch,chosen:launch?new URL(launch).origin:'',origin,requiresConsent:!origin})
 }
 export function defaultLinkRoute(){
-  const site=defaultOrigin()
-  const path=globalThis.location?.pathname?.replace(/index\.html$/,'') || '/'
-  return route(site+(site===fallback?'':path),fallback,false)
+  const loc=globalThis.location
+  let base=setting('launch-base')
+  if(base==='none') base=''
+  else if(!base && loc?.origin?.startsWith('https://') && loc.origin!=='https://'+android){
+    const path=loc.pathname?.replace(/index\.html$/,'') || '/'
+    try{base=validateLaunchBase(loc.origin===fallback?fallback+'/s/':loc.origin+path)}catch{base=''}
+  }
+  return route(base,setting('relay-origin'))
 }
-export function newLinkRoute(base,relay){
-  if(base!==undefined) return relay===undefined || relay===''?route(base,fallback,false):route(base,relay,true)
+let profile=''
+export function useLinkProfile(id=''){
+  if(profile!==id){profile=id;memory=undefined;persistent=false}
+}
+const key=()=> 'guuu:link-route:v3'+(profile?':'+profile:'')
+const serialize=result=>JSON.stringify({launchBase:result.launchBase,origin:result.origin})
+function readSaved(raw,old=false){
+  requireOrigin(typeof raw==='string' && raw.length<=1024)
+  const saved=JSON.parse(raw)
+  const result=route(old?validateWebBase(saved.webBase):saved.launchBase,saved.origin)
+  requireOrigin(raw===(old?JSON.stringify({webBase:result.webBase,origin:result.origin}):serialize(result)))
+  return result
+}
+export function newLinkRoute(base,relay=''){
+  if(base!==undefined) return route(base,relay)
   if(memory!==undefined) return memory
   if(durable()){
-    // A corrupted preference must never silently select another relay.
-    const raw=globalThis.localStorage?.getItem(preference)
-    if(raw!=null){
-      requireOrigin(typeof raw==='string' && raw.length<=1024)
-      const saved=JSON.parse(raw)
-      const result=saved.origin===''?route(saved.webBase,fallback,false):route(saved.webBase,saved.origin,true)
-      requireOrigin(raw===JSON.stringify({webBase:result.webBase,origin:saved.origin===''?'':result.origin}))
-      return result
-    }
+    const raw=globalThis.localStorage?.getItem(key())
+    if(raw!=null) return readSaved(raw)
+    const shared=profile?globalThis.localStorage?.getItem('guuu:link-route:v3'):null
+    if(shared!=null) return readSaved(shared)
+    const saved=globalThis.localStorage?.getItem(preference)
     const previous=globalThis.localStorage?.getItem(legacy)
-    if(previous!=null) return route(validateOrigin(previous),fallback,false)
+    if(saved!=null || previous!=null){
+      const inherited=saved!=null?readSaved(saved,true):route(validateOrigin(previous),'')
+      return save(inherited,false)
+    }
   }
   return defaultLinkRoute()
 }
@@ -72,7 +108,7 @@ export function linkOrigin(){return newLinkRoute().chosen}
 export function creationOrigin(explicit){
   if(explicit!==undefined) return validateOrigin(explicit)
   const result=newLinkRoute()
-  if(result.requiresConsent) throw new Error('Confirmez le service de liens pour cette opération.')
+  if(!result.origin) throw new Error('Choisissez explicitement un relais pour cette opération.')
   return result.origin
 }
 function save(result,reset){
@@ -80,28 +116,36 @@ function save(result,reset){
   memory=result
   if(durable()){
     try{
-      const value=JSON.stringify({webBase:result.webBase,origin:result.requiresConsent?'':result.origin})
-      if(reset){
+      const value=serialize(result)
+      if(reset && !profile) localStorage.removeItem(key())
+      else localStorage.setItem(key(),value)
+      if(localStorage.getItem(key())!==(reset && !profile?null:value)) return result
+      if(!profile){
         localStorage.removeItem(legacy)
         localStorage.removeItem(preference)
-      }else{
-        localStorage.setItem(preference,value)
-        if(localStorage.getItem(preference)===value) localStorage.removeItem(legacy)
       }
-      persistent=localStorage.getItem(preference)===(reset?null:value) && localStorage.getItem(legacy)==null
-      if(persistent) memory=undefined
+      persistent=true
+      memory=undefined
     }catch{}
   }
   return result
 }
 export function linkOriginPersistent(){return persistent}
-export function setLinkRoute(base,relay=''){return save(newLinkRoute(validateWebBase(base),relay),false)}
+export function setLinkRoute(base,relay=''){return save(route(base,relay),false)}
 export function setLinkOrigin(value){
   const site=validateOrigin(value)
   return setLinkRoute(site,site).chosen
 }
 export function resetLinkOrigin(){return save(defaultLinkRoute(),true).chosen}
-
+export function accessCode(text){
+  parseLink(text)
+  const {ticket,native}=unwrap(text,approved())
+  return encodeTicket(ticket,native)
+}
+export function launchUrl(text,base=newLinkRoute().launchBase){
+  if(!base) throw new Error('Aucune adresse Web. Copiez le code.')
+  return validateLaunchBase(base)+'#code='+accessCode(text)
+}
 // The public ticket opens a single encrypted offer. The three remaining
 // capabilities are only inside that offer, never appended to the link.
 const hex64=value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value)
@@ -110,8 +154,8 @@ function pairCheck(ok){
   if(!ok) throw new Error('Lien d’association S3 incomplet ou invalide.')
 }
 function pairParts(fragment,webBase){
-  pairCheck(validateWebBase(webBase)===webBase && typeof fragment==='string' &&
-    fragment.startsWith('#pair=s3.') && fragment.length+webBase.length<=1800)
+  pairCheck(validateContext(webBase)===webBase && typeof fragment==='string' &&
+    fragment.startsWith('#pair=s3.') && fragment.length+(webBase?.length??0)<=1800)
   const fields=fragment.slice(9).split('.')
   const [id,seed,payload,tag]=fields
   pairCheck(fields.length===4 && hex64(id) && hex64(seed) && /^[a-f0-9]{32}$/.test(tag) &&
@@ -138,8 +182,8 @@ function shareCheck(ok){
   if(!ok) throw new Error('Lien de partage S3 incomplet ou invalide.')
 }
 function shareParts(fragment,webBase){
-  shareCheck(validateWebBase(webBase)===webBase && typeof fragment==='string' &&
-    fragment.startsWith('#link=s3.') && fragment.length+webBase.length<=1800)
+  shareCheck(validateContext(webBase)===webBase && typeof fragment==='string' &&
+    fragment.startsWith('#link=s3.') && fragment.length+(webBase?.length??0)<=1800)
   const fields=fragment.slice(9).split('.')
   const [id,seed,flag,payload,tag]=fields
   shareCheck(fields.length===5 && hex64(id) && hex64(seed) && ['0','1'].includes(flag) &&
@@ -164,7 +208,7 @@ export async function directShareUrl(webBase,id,seed,descriptor,flag){
   const payload=compact(JSON.stringify([url,region,accessKey,prefix,issued,ttl,signature]))
   const fragment='#link=s3.'+[id,seed,flag,payload,await shareTag(webBase,id,seed,flag,payload)].join('.')
   shareParts(fragment,webBase)
-  return webBase+fragment
+  return ticketText(webBase,fragment)
 }
 export async function parseDirectShare(fragment,webBase){
   const {id,seed,flag,payload,tag,descriptor}=shareParts(fragment,webBase)
@@ -183,7 +227,7 @@ export async function directPairUrl(webBase,id,seed,ticket){
   const payload=compact(JSON.stringify([url,region,accessKey,prefix,issued,signatures[0]]))
   const fragment='#pair=s3.'+[id,seed,payload,await pairTag(webBase,id,seed,payload)].join('.')
   pairParts(fragment,webBase)
-  return webBase+fragment
+  return ticketText(webBase,fragment)
 }
 export async function parseDirectPair(fragment,webBase){
   const {id,seed,payload,tag,descriptor}=pairParts(fragment,webBase)
@@ -193,15 +237,16 @@ export async function parseDirectPair(fragment,webBase){
 
 // A pasted URL must use the exact public route. Do not normalize paths or
 // turn a pasted host into a durable preference.
-export function parseLink(text){
+export function parseLink(input){
+  const {ticket:text,native}=unwrap(input,approved())
   const invalid=()=>{throw new Error('Lien GUUU incomplet ou invalide.')}
   if(typeof text!=='string'||text.length>1800) invalid()
-  const match=/^(https:\/\/[a-z0-9.-]+)(\/(?:[A-Za-z0-9_-]+\/)*)(#(link|access|pair)=([A-Za-z0-9._-]+))$/.exec(text)
+  const match=native?/^()()(#(link|access|pair)=([A-Za-z0-9._-]+))$/.exec(text):/^(https:\/\/[a-z0-9.-]+)(\/(?:[A-Za-z0-9_-]+\/)*)(#(link|access|pair)=([A-Za-z0-9._-]+))$/.exec(text)
   if(!match) invalid()
   const [,origin,path,fragment,kind,data]=match
-  validateOrigin(origin)
+  if(!native) validateOrigin(origin)
   if((kind==='pair' || kind==='link') && data.startsWith('s3.')){
-    const webBase=origin+path
+    const webBase=native?null:origin+path
     const {descriptor}=kind==='pair'?pairParts(fragment,webBase):shareParts(fragment,webBase)
     return {fragment,webBase,origin:descriptor.url,direct:true}
   }
@@ -216,9 +261,9 @@ export function parseLink(text){
   }else if((!v2 && fields.length!==count+1) || !/^[a-f0-9]{32}$/.test(fields[count]) ||
     !/^[A-Za-z0-9_-]{81}[AQgw]$/.test(fields[1])) invalid()
   if(v2){
-    const webBase=validateWebBase(origin+path)
+    const webBase=native?null:validateWebBase(origin+path)
     const token=fields[count+2]
-    if(webBase!==origin+path || !/^[A-Za-z0-9_-]{4,338}$/.test(token)) invalid()
+    if((!native && webBase!==origin+path) || !/^[A-Za-z0-9_-]{4,338}$/.test(token)) invalid()
     let host
     try{host=atob(token.replaceAll('-','+').replaceAll('_','/'))}catch{invalid()}
     if(btoa(host).replace(/=+$/,'').replaceAll('+','-').replaceAll('/','_')!==token) invalid()

@@ -2,7 +2,7 @@
 const scope=new URL(self.registration.scope).pathname
 // Worker version 0.1.0-rc18. Never activate an update over a running player.
 const supported=scope.length<=300 && /^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(scope) &&
-  scope!=='/s/' && (self.location.protocol==='https:' || scope==='/portable/') && self.location.pathname===scope+'media-sw.js'
+  (self.location.protocol==='https:' || scope==='/portable/') && self.location.pathname===scope+'media-sw.js'
 const documents=[scope,scope+'index.html']
 const prefix=scope+'__media/'
 self.addEventListener('install',event=>event.waitUntil(supported ? Promise.resolve() : Promise.reject(new Error('Invalid scope'))))

@@ -3,7 +3,7 @@ import {directPairUrl,parseDirectPair} from './link-origin.js'
 import {identityV1,legacyId,parseReference} from './vault-identity.js'
 // The fragment authenticates the offer and answer to one another. Only the
 // two ephemeral P-256 private keys and the fragment permit key confirmation.
-import {incomingOrigin,creationOrigin,validateWebBase} from './link-origin.js'
+import {incomingOrigin,creationOrigin,validateContext} from './link-origin.js'
 import {pairTransport,LinkError} from './links.js'
 import {normalize} from './s3.js'
 import {randomId,seal,unseal,sha256} from './crypto.js'
@@ -135,7 +135,7 @@ export async function sendPairing(config,signal,approvedOrigin,webBase,reference
     signal?.throwIfAborted()
     const direct=approvedOrigin===undefined && webBase!==undefined
     const origin=direct?config.url:creationOrigin(approvedOrigin)
-    if(webBase!==undefined) webBase=validateWebBase(webBase)
+    if(webBase!==undefined) webBase=validateContext(webBase)
     config={...config}
     const meta=identity(config)
     let own=await ephemeral(),session=null,reading=false,sending=false

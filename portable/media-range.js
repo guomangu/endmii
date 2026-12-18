@@ -20,7 +20,7 @@ function incoming(event) {
 }
 
 export function webScope(path) {
-  return path.length<=300 && /^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(path) && path!=='/s/'
+  return path.length<=300 && /^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(path)
 }
 function notice(message){
   const node=document.getElementById('worker-status')
