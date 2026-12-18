@@ -8,7 +8,7 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 ## Installer GUUU comme application Web
 
-Ouvrez [guuu.fr/portable/](https://guuu.fr/portable/) ou le chemin `/portable/` de votre instance HTTPS dans Chrome. Utilisez **Installer GUUU** en haut de page quand Chrome le propose, puis confirmez. Vous pouvez aussi passer par le menu d’installation du navigateur. Sur l’appareil, lancez ensuite **GUUU** depuis le menu des applications ou l’écran d’accueil. Le raccourci ouvre une fenêtre dédiée sans reprendre de lien privé.
+Ouvrez [guuu.fr/portable/](https://guuu.fr/portable/), la racine de votre site statique dédié ou le chemin `/portable/` de votre instance HTTPS dans Chrome. Utilisez **Installer GUUU** en haut de page quand Chrome le propose, puis confirmez. Vous pouvez aussi passer par le menu d’installation du navigateur. Sur l’appareil, lancez ensuite **GUUU** depuis le menu des applications ou l’écran d’accueil. Le raccourci ouvre une fenêtre dédiée sans reprendre de lien privé.
 
 L’application Web nécessite une connexion pour accéder à S3. En cas de coupure, rétablissez le réseau puis choisissez **Réessayer**. Évitez de fermer la fenêtre pendant un transfert. L’installation ne confère pas les services de fond natifs de Fedora ou d’Android.
 
@@ -45,11 +45,12 @@ Les liens de ce tableau pointent vers les fichiers de la RC15. Vous pouvez aussi
 | Windows x64 | [Archive ZIP](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc15/guuu-windows-x86_64.zip) | Extrayez tout le ZIP. Lancez **guuu-windows.exe**. Le navigateur ouvre une adresse locale. **guuu.exe** est l’outil en ligne de commande. |
 | Fedora 44 x86-64 | [RPM](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc15/guuu-0.1.0-10.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
 | Debian 13 amd64 | [DEB](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc15/guuu_0.1.0-10_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
-| Linux x86-64 | [Archive Linux](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc15/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
+| Linux x86-64 | [Archive Linux](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc15/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
 | Navigateur | [Accès immédiat](https://guuu.fr/portable/) · [Archive Web](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc15/guuu-web-0.1.0.tar.gz) | Utilisez l’accès immédiat ou servez le dossier portable/ de l’archive sous HTTPS. Évitez l’ouverture directe en file://. |
+| Site statique à la racine HTTPS | [ZIP prêt à extraire](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc15/guuu-static.zip) | Servez le contenu du ZIP directement à la racine. [Procédure et vérifications](packaging/README.md#zip-statique-pour-la-racine-https-de-guuvfr). |
 | Hébergement autonome | [Client et service de liens](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc15/guuu-static-0.1.0.tar.gz) | Le service de liens requiert la passerelle Python et SQLite derrière HTTPS. Le client seul permet l’accès S3 direct. Voir [l’exemple d’hébergement](gateway/README.md). |
 
-**Avec la RC15, révision 10**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Sur la révision 4, `/usr/bin/guuu-desktop guuu://open` ouvre aussi directement la fenêtre S3.
+**Avec la RC15, révision 10**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
 
 Le formulaire **Déverrouiller** d’un profil portable est distinct du coffre local historique. Sur Android, Windows et le Web, ce client s’ouvre directement. Vous pouvez l’utiliser sans bureau Linux actif. Le site distribue les fichiers de l’interface. Les requêtes de stockage vont de votre appareil à votre fournisseur.
 
@@ -152,6 +153,8 @@ Préparez vos accès avec ces exemples fictifs.
 2. Sur votre deuxième appareil, scannez le QR code ou ouvrez le lien privé dans les deux minutes. Choisissez **Continuer**.
 3. Vérifiez le compte, le stockage et les trois groupes de chiffres **sur les deux écrans**. S’ils diffèrent ou si vous n’avez pas demandé cette opération, fermez la fenêtre. Si tout correspond, acceptez sur chaque appareil.
 4. Saisissez votre mot de passe GUUU sur le nouvel appareil. Si la saisie échoue, réessayez dans le même formulaire.
+
+Lorsque l’adresse choisie est `https://guuv.fr`, le site statique propose d’utiliser la passerelle `https://guuu.fr` pour chaque nouvelle association, chaque partage ou chaque envoi d’accès. Confirmez uniquement si vous faites confiance à ce service. Le QR et le lien utilisent le domaine du relais. Le réglage reste inchangé. Le relais doit être joignable pendant l’échange et pour la consultation des partages.
 
 Si le QR ne s’affiche pas, choisissez **Vérifier l’adresse publique**. L’adresse désigne le service qui crée le lien. Elle peut différer du site depuis lequel vous utilisez le Drive. Dans ce cas, la [passerelle](gateway/README.md#domaine-personnalisé) doit autoriser précisément l’origine HTTPS de ce site. Un hébergement statique seul ne suffit pas. Après correction, choisissez **Réessayer l’association** si la fenêtre est ouverte, sinon relancez-la depuis le compte. Sur le deuxième appareil, utilisez le lien complet sans remplacer son domaine.
 
