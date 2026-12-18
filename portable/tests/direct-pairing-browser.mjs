@@ -2,6 +2,7 @@ import {consent} from './validated-consent.mjs'
 import {openSettings} from './settings-helper.mjs'
 import {desktopAction} from "./desktop-action-browser.mjs"
 import assert from 'node:assert/strict'
+import {join} from 'node:path'
 import {readFile} from 'node:fs/promises'
 import {launchFixture} from './launch-fixture.mjs'
 import {randomId} from '../crypto.js'
@@ -9,17 +10,24 @@ import {bucket,objects,unexpected} from './mock-s3.mjs'
 
 // Two independent app sessions. Neither the destination website nor a relay
 // should be contacted, even when S3 refuses the initial conditional PUT.
-const app='https://app.example.org/portable/',web='https://share.example.org/'
+const zipRoot=process.env.GUUU_TEST_WEB_ROOT
+const senderRoot=process.env.GUUU_TEST_SENDER_ROOT
+const sender='http://127.0.0.1:1420/portable/'
+const app=zipRoot?'https://guuv.fr/':'https://app.example.org/portable/',web='https://share.example.org/'
 const fields={url:'https://demo.s3.eu-west-4.idrivee2.com',region:'eu-west-4',username:'demo',
   accessKey:'example-access',secretKey:randomId(),password:randomId()}
 const exchanges=new Map(),written=[]
 let phase='initialisation',deny=true,receiverCalls=0,authenticated=0
 async function intercept(route,receiver){
   const req=route.request(),url=new URL(req.url()),method=req.method()
-  if(method==='GET' && url.origin===new URL(app).origin && /^\/portable\/([a-z0-9-]+\.(js|css|webmanifest|png))?$/.test(url.pathname)){
-    const name=url.pathname.split('/').pop()||'index.html'
+  const base=zipRoot && !receiver?sender:app
+  if(method==='GET' && req.url().startsWith(base)){
+    const name=req.url().slice(base.length)||'index.html'
+    assert.match(name,/^[a-z0-9-]+[.](js|css|html|webmanifest|png)$/)
     const types={js:'text/javascript',css:'text/css',html:'text/html',webmanifest:'application/manifest+json',png:'image/png'}
-    return route.fulfill({contentType:types[name.split('.').pop()],body:await readFile(new URL('../'+name,import.meta.url))})
+    const root=receiver?zipRoot:senderRoot
+    const body=await readFile(root?join(root,name):new URL('../'+name,import.meta.url))
+    return route.fulfill({contentType:types[name.split('.').pop()],body})
   }
   assert.equal(url.origin,fields.url)
   if(receiver) receiverCalls++
@@ -35,7 +43,7 @@ async function intercept(route,receiver){
   const key=url.pathname,slot=key.split('/').pop()
   assert.match(key,/^\/guuu-portable-v1\/[a-f0-9]{64}\/pair\/[a-f0-9]{64}\/(offer|answer|accept|deliver)$/)
   const reply=(status,body='')=>route.fulfill({status,body,headers:{
-    'access-control-allow-origin':new URL(app).origin,'access-control-expose-headers':'ETag',etag:'"fixture"'}})
+    'access-control-allow-origin':new URL(base).origin,'access-control-expose-headers':'ETag',etag:'"fixture"'}})
   if(method==='DELETE'){
     assert.ok(!receiver && slot==='offer' && req.headers()['if-match']==='"fixture"')
     exchanges.delete(key)
@@ -75,16 +83,21 @@ async function device(receiver){
     Object.defineProperty(window,'PasswordCredential',{value:class {constructor(data){Object.assign(this,data,{type:'password'})}}})
     Object.defineProperty(navigator,'credentials',{value:{store:async v=>{window.saved.push(v);return v},get:async()=>window.saved[0]}})
   })
-  await page.goto(app)
+  if(zipRoot && !receiver) await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}})
+  })
+  await page.goto(zipRoot && !receiver?sender:app)
   return page
 }
 try{
   const owner=await device(false),receiver=await device(true)
-  await owner.click('#link-origin-access')
-  await owner.fill('#link-origin',web)
-  assert.ok(await owner.isHidden('#link-relay'))
-  await owner.click('#link-origin-save')
-  await owner.click('#link-origin-close')
+  if(!zipRoot){
+    await owner.click('#link-origin-access')
+    await owner.fill('#link-origin',web)
+    assert.ok(await owner.isHidden('#link-relay'))
+    await owner.click('#link-origin-save')
+    await owner.click('#link-origin-close')
+  }
   await owner.selectOption('#mode','create')
   for(const [id,value] of Object.entries(fields)) await owner.fill('#'+id,value)
   await owner.click('#connect')
@@ -111,15 +124,19 @@ try{
   await owner.click('#pair-start')
   await owner.waitForSelector('#handoff-qr')
   const link=await owner.inputValue('#handoff-url')
-  assert.ok(link!==cancelled && link.startsWith(web+'#pair=s3.'))
+  assert.ok(link!==cancelled && link.startsWith(zipRoot?'GUUU2.':web+'#pair=s3.'))
+  if(zipRoot){
+    await owner.click('#handoff-code')
+    assert.ok(await owner.evaluate(value=>window.copied===value,link))
+  }
   assert.ok(!link.includes(fields.secretKey) && !link.includes(fields.password))
   assert.ok(await owner.locator('#handoff-qr').evaluate(canvas=>canvas.width>1 && canvas.height>1))
   phase='bouton bureau'
-  await desktopAction(browser,web,link,'handoff-dialog')
+  if(!zipRoot) await desktopAction(browser,web,link,'handoff-dialog')
   phase='collage et consentement S3'
   for(const accept of [false,true]){
     await receiver.click('#open-link-access')
-    if(accept){
+    if(accept && !zipRoot){
       const png=await owner.locator('#handoff-qr').screenshot()
       await receiver.evaluate(value=>{window.scanned=value},link)
       await receiver.setInputFiles('#paste-link-scan',{name:'qr.png',mimeType:'image/png',buffer:png})
@@ -151,7 +168,10 @@ try{
   assert.equal(authenticated,0)
   assert.deepEqual(written,['offer','offer','answer','accept','deliver'])
   phase='nettoyage après échec'
-  const profiles=()=>receiver.evaluate(async()=> (await import('./local-profiles.js')).listProfiles())
+  const profiles=()=>receiver.evaluate(async()=>{
+    const app=document.querySelector('script[src$="app.js"]').src
+    return (await import(app.replace(/app[.]js$/,'local-profiles.js'))).listProfiles()
+  })
   await receiver.check('#remember-pair')
   assert.ok(await receiver.isDisabled('#auto-pair'))
   await receiver.fill('#pair-password',randomId())
@@ -181,7 +201,7 @@ try{
   await receiver.click('#unlock')
   await receiver.waitForSelector('#drive')
   assert.deepEqual(unexpected,[])
-  console.log('Association directe S3 simulée OK · refus, annulation, QR, collage, double accord, nettoyage, sauvegarde et reprise')
+  console.log(zipRoot?'Code seul · Drive local vers ZIP Web, double accord et reconnexion OK':'Association directe S3 simulée OK · refus, annulation, QR, collage, double accord, nettoyage, sauvegarde et reprise')
 }catch{
   throw Error('Association S3 simulée en échec · '+phase)
 }finally{await browser.close()}

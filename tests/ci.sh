@@ -53,6 +53,7 @@ node portable/tests/endurance.mjs playlist-short
     python3 -B -m zipfile -e "$zip" "$web"
     node portable/tests/static-pwa.mjs "$web"
     node portable/tests/privacy-browser.mjs "$web"
+    GUUU_TEST_WEB_ROOT="$web" node portable/tests/direct-pairing-browser.mjs
     node tests/browser/views.mjs "$web"
 )
 node tests/browser/capture-test.mjs

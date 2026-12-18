@@ -7,8 +7,8 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 [[ $# == 1 && -d $1 ]] || die 'Usage : bash packaging/verify.sh OUT'
 out=$(realpath -e -- "$1")
 cd "$(dirname "$0")/.."
-rpm=guuu-0.1.0-14.fc44.x86_64.rpm
-deb=guuu_0.1.0-14_amd64.deb
+rpm=guuu-0.1.0-15.fc44.x86_64.rpm
+deb=guuu_0.1.0-15_amd64.deb
 linux=guuu-0.1.0-linux-x86_64.tar.gz
 web=guuu-web.zip
 packages=("$rpm" "$deb" "$linux" "$web")
@@ -27,8 +27,8 @@ mkdir -p target
 work=$(mktemp -d "$PWD/target/verify.XXXXXXXX")
 trap 'find "$work" -depth -delete' EXIT
 mkdir "$work"/{rpm,deb,linux}
-[[ $(rpm -qp --qf '%{VERSION}-%{RELEASE}.%{ARCH}' "$out/$rpm") == 0.1.0-14.fc44.x86_64 ]] || die 'Version ou architecture RPM incorrecte'
-[[ $(dpkg-deb -f "$out/$deb" Version) == 0.1.0-14 && $(dpkg-deb -f "$out/$deb" Architecture) == amd64 ]] || die 'Version ou architecture DEB incorrecte'
+[[ $(rpm -qp --qf '%{VERSION}-%{RELEASE}.%{ARCH}' "$out/$rpm") == 0.1.0-15.fc44.x86_64 ]] || die 'Version ou architecture RPM incorrecte'
+[[ $(dpkg-deb -f "$out/$deb" Version) == 0.1.0-15 && $(dpkg-deb -f "$out/$deb" Architecture) == amd64 ]] || die 'Version ou architecture DEB incorrecte'
 rpm -qp --requires "$out/$rpm" > "$work/requires"
 for dep in /usr/bin/secret-tool gnome-keyring dbus; do
     grep -Fxq "$dep" "$work/requires" || die "Dépendance RPM absente : $dep"
