@@ -41,3 +41,17 @@ export function observePlayback(session,player,mime,signal){
   },{once:true})
   return record
 }
+
+// One intent per player. Loading metadata, visibility and transport retries
+// never grant permission to resume after a pause.
+export function playbackIntent(session,signal,current){
+  let paused=false
+  const valid=()=>!signal.aborted && !session.signal?.aborted && !session.locked &&
+    (!Number.isFinite(session.expires) || Date.now()<session.expires) && current()
+  return {
+    valid,
+    pause(){paused=true},
+    play(){if(valid()) paused=false},
+    automatic:()=>!paused && valid()
+  }
+}
