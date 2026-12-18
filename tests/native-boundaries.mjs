@@ -60,14 +60,20 @@ test('SEC-04 • les ports Android sont remis au seul document local attendu',()
 
 test('SEC-01 • masquage des valeurs saisies sans cacher les champs ordinaires',async()=>{
   const {captureScreen}=await import('./browser/capture.mjs')
+  const revealed=['#password','#local-password','#accessKey','#secretKey','#paste-link-url',
+    '[autocomplete=current-password]','[autocomplete=new-password]']
+  const field=(selector,value)=>({type:'text',value,matches:query=>query.split(',').includes(selector)})
   const fields={
     evaluateAll:(fn,pattern)=>fn([
-      {value:'Exemple'},
+      field('#username','Exemple'),
       {value:'GUUU_PRIVATE_CANARY_fixture'},
       {placeholder:'GUUU_PRIVATE_CANARY_hint'},
       {type:'password',value:'synthetic'},
       {type:'password',value:''},
-      {value:'?X-Amz-Signature=synthetic'}
+      {value:'?X-Amz-Signature=synthetic'},
+      ...revealed.map(selector=>field(selector,'synthetic')),
+      ...revealed.map(selector=>field(selector,'')),
+      field('#search','Ordinaire')
     ],pattern),
     nth:index=>index
   }
@@ -77,5 +83,5 @@ test('SEC-01 • masquage des valeurs saisies sans cacher les champs ordinaires'
     getByText:pattern=>pattern.test('GUUU_PRIVATE_CANARY_text'),
     screenshot:options=>{mask=options.mask}
   },{mask:['existing']})
-  assert.deepEqual(mask,['existing',true,'sensitive-elements','sensitive-elements',1,2,3,5])
+  assert.deepEqual(mask,['existing',true,'sensitive-elements','sensitive-elements',1,2,3,5,6,7,8,9,10,11,12])
 })
