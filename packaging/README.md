@@ -41,3 +41,17 @@ Pour diagnostiquer un ancien menu, comparer les lignes `Exec=` dans `${XDG_DATA_
 Le fichier guuu.desktop déclare `x-scheme-handler/guuu` et un seul argument URL facultatif. Contrôler avec `desktop-file-validate packaging/*.desktop`, puis tester `/usr/bin/guuu-desktop --drive guuu://open` dans une session de qualification. Cette commande démarre la fenêtre GTK indépendante. Ne jamais transmettre de lien de partage comme argument.
 
 `web.sh` inclut les deux icônes PNG et le manifeste dans le client Web. Ces trois ressources d’installation sont spécifiques au Web. `verify.sh` les compare aux sources, tandis que `build.sh` vérifie les ressources partagées dans le binaire.
+
+## ZIP statique pour la racine HTTPS de guuv.fr
+
+Une fois les changements du client commités, lancer depuis la racine du dépôt avec Python 3 et zlib. Le dossier de sortie doit exister. Le script refuse de remplacer un fichier.
+
+```bash
+python3 packaging/test_static_zip.py
+python3 packaging/static-zip.py /chemin/de/sortie/guuu-static.zip
+python3 packaging/static-zip.py --verify /chemin/de/sortie/guuu-static.zip
+```
+
+[static-zip.py](static-zip.py) suit les références relatives depuis l’index, le manifeste et le service worker. Seules les ressources d’exécution au premier niveau de `portable/`, suivies dans Git et identiques à HEAD, sont admissibles. Les tests, notices, fichiers de configuration et répertoires locaux restent hors archive. Les mentions de licence des bibliothèques restent intégrées aux modules. [test_static_zip.py](test_static_zip.py) compare cet inventaire à celui du client courant et vérifie le refus d’un fichier ajouté. Deux constructions sur la même version Python et zlib donnent les mêmes octets. Les résultats temporaires du test sous `target/` sont exclus de Git.
+
+Extraire dans un dossier de prévisualisation vide. L’index, le manifeste, les deux icônes et les modules doivent être directement à la racine, sans dossier `portable/`. Servir les modules JavaScript et le manifeste avec leurs types MIME corrects sur HTTPS. Vérifier depuis un profil vierge l’ouverture de `/`, l’installation PWA et la portée du service worker. Ce ZIP ne fournit aucune API de liens. L’association nécessite un relais autorisé et le consentement du client. Conserver une copie du site précédent pour pouvoir rétablir l’ensemble de ses ressources en cas d’échec.
