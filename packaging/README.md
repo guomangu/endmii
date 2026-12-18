@@ -92,6 +92,31 @@ python3 -B packaging/preflight.py ../essai-windows.zip ../essai.apk --trace ../e
 
 Ces contrôles statiques ne couvrent pas les pixels des captures, les données encodées ou fragmentées, les archives imbriquées, les scripts construits dynamiquement ou les caches réels du navigateur et du CDN. Vérifier séparément les captures synthétiques, les requêtes à l’exécution et les en-têtes du site installé. Les tests ne certifient ni les licences de toutes les dépendances ni les permissions effectives sur appareil.
 
+## Compatibilité RC17 avant publication
+
+Exécuter séparément de la CI superficielle, depuis la racine du dépôt Git SHA-256. Le contrôle utilise le commit RC17 épinglé `20e72f0a586a8809a9654905afccb25f9df4dc76b4f8a33b20a9310324101c48` et le commit candidat de `HEAD`. La présence du tag local et celle des commits intermédiaires sont facultatives. Les deux arbres `portable/` doivent être disponibles localement. Le script désactive la récupération implicite des objets manquants et les remplacements Git.
+
+```bash
+bash packaging/validate-upgrade.sh --check-only
+```
+
+Cette commande recalcule les empreintes des commits et vérifie que les deux sous-arbres peuvent être archivés, sans lancer de navigateur. Si RC17 manque, vérifier que `origin` désigne la source de confiance du projet. Dans le clone superficiel de qualification, récupérer uniquement cette référence, puis refaire le contrôle.
+
+```bash
+git fetch --depth=1 --no-tags origin refs/tags/v0.1.0-rc17
+bash packaging/validate-upgrade.sh --check-only
+```
+
+Cette récupération manuelle ne change pas la branche active. Si l’objet attendu reste indisponible, suspendre la validation et vérifier la provenance. Ne jamais remplacer la référence épinglée par le dernier commit disponible.
+
+Pour le passage complet, prévoir Node 22, tar, Playwright et Chromium déjà installés selon le [guide des bancs](../tests/browser/README.md#aller-retour-rc17-et-révision-locale). Conserver le client et les bancs conformes à `HEAD`, sans changer de révision pendant le contrôle.
+
+```bash
+bash packaging/validate-upgrade.sh
+```
+
+Le script lance successivement `upgrade.mjs` puis `backups.mjs`. Un échec arrête la séquence. Le premier banc alterne RC17 et le candidat sur des profils Chromium temporaires avec coffres v1 et v2. Le second contrôle la restauration, les kits, une invitation historique et un partage direct sur stockage simulé. Les deux utilisent les archives des commits. Aucun serveur à démarrer. Les captures restent sous `target/upgrade/`. Conserver les deux empreintes et le résultat de chaque banc. Ce contrôle ne signe ni ne publie de paquet et ne remplace pas la mise à niveau native sur appareil.
+
 ## Contrôle final du lot RC18
 
 Réserver un répertoire neuf hors dépôt aux six fichiers suivants et à `SHA256SUMS`. Copier les fichiers ordinaires sans liens symboliques ni liens physiques multiples. Ne pas y placer les clés, journaux, archives historiques ou exécutables de référence.
