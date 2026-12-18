@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T15:06:14+01:00_
+_Dernière mise à jour : 2026-12-18T15:11:47+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -20,11 +20,15 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - dd42efc. 240 contrôles simulés sans divergence. Index global exclu sans preuve des droits. Reste à qualifier cache, quotas, révocation, échelle et performances réelles.
 - [ ] **98 · Partage commun** (`IN_PROGRESS` — 2026-12-18T14:50:52+01:00)
   - 180c653, 32 tests Node, 25 passerelle, sept suites Chromium et ZIP. Qualifier IAM réel, révocation en cours de lecture et ouverture native.
-- [ ] **100 · Pochettes et automatismes** (`PENDING` — 2026-12-18T14:30:57+01:00)
-  - Lots 7–8 ART AUTO après interface et lecture
+- [ ] **100 · Pochettes et automatismes** (`IN_PROGRESS` — 2026-12-18T15:11:47+01:00)
+  - Lot 7 ART-01 à 08. Métadonnées bornées, pochettes privées, affichage et tests multimédia.
 - [ ] **101 · Migrations, qualification et publication** (`PENDING` — 2026-12-18T14:30:57+01:00)
   - Lot 9 MIG SEC T01–T24 FIN puis main et releases
 - [ ] **95 · Lecture détachée et permissions** (`IN_PROGRESS` — 2026-12-18T14:35:24+01:00)
   - 291068b, tests ciblés réussis. Comparaison Android 260 s et playlist Chromium en cours. Restent Media3, appareils, pertes réseau et fin de session.
-- [ ] **99c · Distribution Web unique** (`IN_PROGRESS` — 2026-12-18T15:06:14+01:00)
-  - DIST-01 à 07, archive unique, PWA, versions, notices et contrôle des paquets.
+- [ ] **99c · Distribution Web unique** (`IN_PROGRESS` — 2026-12-18T15:11:47+01:00)
+  - 51c984f, ZIP reproductible, trois chemins, migration et plage média vérifiés. Restent transfert et lecture complets pendant mise à jour, paquets Linux, signature Android stable et mise à niveau.
+- [ ] **100b · Automatismes** (`PENDING` — 2026-12-18T15:11:47+01:00)
+  - Lot 8 AUTO-01 à 06 et 11–12 après ART. Priorité à la lecture.
+- [ ] **100c · Extensions P2** (`PENDING` — 2026-12-18T15:11:47+01:00)
+  - AUTO-07 à 10 après isolation des comptes, restauration testée, politique de mise à jour et mesures réseau, batterie et stockage. AppImage et MSIX après qualification des distributions existantes et signature.
