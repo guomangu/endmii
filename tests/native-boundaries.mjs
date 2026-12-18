@@ -21,18 +21,37 @@ test('SEC-04 • les ports Android sont remis au seul document local attendu',()
   assert.ok(activity.includes('StringORIGIN="https://appassets.androidplatform.net";'))
   assert.ok(activity.includes('StringROOT=ORIGIN+"/portable/";'))
   assert.ok(activity.includes('if(closed||!ROOT.equals(url)||!ROOT.equals(w.getUrl()))return;'))
-  const guarded=activity.match(/if\(!closed&&ROOT\.equals\(w\.getUrl\(\)\)\)\{([^}]+)\}/)?.[1]
-  assert.ok(guarded)
-  const calls=activity.match(/\w+\.attach\([^;]+;/g)
-  assert.equal(calls.length,5)
+  const start=activity.match(/onPageStarted\([^{]+\)\{([^}]+)\}/)?.[1]
+  assert.ok(start?.includes('generation++;'))
+  const ports=['directory','background','exports','journal','profiles']
+  for(const port of ports) assert.ok(start.includes(port+'.close();'),port)
+  assert.ok(activity.includes('finallongticket=generation;'))
+  assert.ok(activity.includes('window!==window.top'))
+  assert.ok(activity.includes('if(!e.isTrusted||e.source||location.href!=='))
+  assert.ok(activity.includes("e.origin&&e.origin!=='null'&&e.origin!==location.origin"))
+  const guarded=activity.split('if(closed||ticket!=generation||!ROOT.equals(w.getUrl()))return;')[1]?.split('}')[0]
+  const calls=ports.map(port=>port+'.attach(w'+(port==='directory'?'':',ORIGIN')+');')
+  assert.deepEqual(activity.match(/\w+\.attach\([^;]+;/g),calls)
   assert.equal(guarded,calls.join(''))
-  for(const call of calls) assert.match(call,/\.attach\(w,ORIGIN\);$/)
+  const directory=read('android/src/BackupDirectory.java').replace(/\s+/g,'')
+  for(const guard of [
+    'if(port!=null||!Portable.ROOT.equals(view.getUrl()))return;',
+    'returnchannel!=null&&port==channel&&page!=null&&Portable.ROOT.equals(page.getUrl());',
+    'onMessage(WebMessagePortchannel,WebMessagemessage){if(!active(channel))return;',
+    'if(pending==null||code!=request)return;WebMessagePortchannel=pendingPort;',
+    'clearPicker();if(active(channel))io.execute(()->run(channel,args,uri));',
+    'port=null;page=null;clearPicker();if(old!=null){try{old.close();',
+    'if(scope==null||scope!=port)thrownewIOException();',
+    'owner.runOnUiThread(()->{if(!active(channel))return;try{channel.postMessage('
+  ]) assert.ok(directory.includes(guard),guard)
+  assert.equal(directory.match(/\.postMessage\(/g)?.length,1)
   let count=0
   for(const file of java){
     const source=read(file).replace(/\s+/g,'')
     assert.ok(!source.includes('addJavascriptInterface('),file)
     for(const [post] of source.matchAll(/\.postWebMessage\([^;]+;/g)){
-      assert.ok(post.endsWith(',Uri.parse(origin));'),file)
+      const target=file==='android/src/BackupDirectory.java'?'Portable.ORIGIN':'origin'
+      assert.ok(post.endsWith(',Uri.parse('+target+'));'),file)
       count++
     }
   }
