@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T19:15:17+01:00_
+_Dernière mise à jour : 2026-12-18T19:16:26+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -20,8 +20,8 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - bd55d5e, 480 comparaisons moteur sans divergence, 20 navigations sur 300 entrées, 89 tests Node et 15 parcours Chromium. Restent mesures réelles et retrait ciblé hors sondage, pas d’index global.
 - [ ] **98 · Partage commun** (`IN_PROGRESS` — 2026-12-18T15:48:19+01:00)
   - 5bdfb1a. T10–T15 simulés, délégation non prouvée bloquée sur portable et bureau. Reste la qualification IAM et des associations natives. Ne pas activer les dossiers évolutifs sans preuve.
-- [ ] **101 · Migrations, qualification et publication** (`IN_PROGRESS` — 2026-12-18T19:15:17+01:00)
-  - Priorité utilisateur du 18 décembre, publier sans attendre la totalité des essais. Préversion RC18 avec cinq distributions contrôlées et SHA256SUMS. Android conservé en RC17 jusqu’à signature historique. Qualifications restantes séparées.
+- [-] **101 · Migrations, qualification et publication** (`BLOCKED` — 2026-12-18T19:16:26+01:00)
+  - Préversion partielle RC18 de cinq distributions et SHA256SUMS autorisée et vérifiée sur 303efdb. Le lot complet requiert la clé de signature Android déverrouillée et les qualifications externes. Reprendre la validation complète avec ces moyens.
 - [ ] **95 · Lecture détachée et permissions** (`IN_PROGRESS` — 2026-12-18T17:34:20+01:00)
   - Mesures reprises après saturation de la mémoire. Écoutes propriétaire et invité et playlist Chromium ca2f4af, WebView 874d3eb Android 15 isolé. Aucune durée incomplète ne vaut réussite.
 - [-] **99c · Distribution Web unique** (`BLOCKED` — 2026-12-18T17:34:20+01:00)
