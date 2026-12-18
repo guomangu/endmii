@@ -2515,6 +2515,9 @@ function updateLinks(){
 }
 const checkedAccess=new WeakMap()
 let renewingAccess=false
+function protectedLink(url){
+  return url.split('#')[1]?.split('.')[3]==='1'
+}
 async function renewSharedAccess(){
   const session=current
   if(renewingAccess || !canShare() || busy || document.hidden || $('link-dialog').open) return
@@ -2526,7 +2529,7 @@ async function renewSharedAccess(){
       if(current!==session || session.locked || busy || $('link-dialog').open) break
       if(link.expires!==PERMANENT || link.revoked || !link.version ||
         link.accessUntil>Date.now()+3*86400000 || checkedAccess.get(link)>Date.now() ||
-        /[.]1(?:[.][a-f0-9]{32})?$/.test(link.url)) continue
+        protectedLink(link.url)) continue
       checkedAccess.set(link,Date.now()+6*3600000)
       try{
         const result=await session.updateLink(link,{automatic:true,signal:session.signal})
@@ -2714,7 +2717,7 @@ $('link-update').onclick=()=>{
         'Actualisation non confirmée. Vérifiez le lien et votre connexion.')
     }
   }
-  if(/[.]1(?:[.][a-f0-9]{32})?$/.test(link.url)){
+  if(protectedLink(link.url)){
     $('link-update-form').hidden=false
     $('link-update-form').onsubmit=event=>{event.preventDefault();void update()}
     $('link-update-phrase').focus()
@@ -2776,7 +2779,6 @@ function shareSelection(ids,label='',previous){
   $('link-renew-options').hidden=!previous
   $('link-replace').parentElement.hidden=previous?.expires<=Date.now()
   $('link-replace').checked=false
-  const protectedLink=previous && previous.url.split('#')[1]?.split('.')[3]==='1'
   let route
   try{
     route=previous?parseLink(previous.url):newLinkRoute()
@@ -2785,7 +2787,7 @@ function shareSelection(ids,label='',previous){
   }catch{openOrigin();return}
   $('link-result').hidden=true
   $('link-form').hidden=$('link-create').disabled=false
-  let protectedAttempt=!!protectedLink
+  let protectedAttempt=!!previous && protectedLink(previous.url)
   $('link-form').onsubmit=async event=>{
     event.preventDefault()
     if(linkTask || current!==session) return
