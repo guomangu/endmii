@@ -8,7 +8,10 @@ await withStore(async ({newPage,config,stats,protocol,delayMs})=>{
       const {open}=await import('./engine.js')
       const start=performance.now()
       if(phase==='build'){
-        await window.session.buildJournalIndex(()=>{})
+        let denied=false
+        try { await window.session.buildJournalIndex(()=>{}) }
+        catch(error){ denied=error.message.includes('Droits uniformes') }
+        if(!denied) throw Error('Publication sans preuve de périmètre')
       }else{
         window.session=await open(config,config.password)
       }
@@ -32,13 +35,13 @@ await withStore(async ({newPage,config,stats,protocol,delayMs})=>{
   assert.equal(cold.journalGet,1405)
   assert.equal(cold.put,0)
   const build=await measure(first,'build')
-  assert.ok(build.put>=2)
+  assert.equal(build.put,0)
   assert.deepEqual(build.entries,cold.entries)
   await first.close()
   const warm=await measure(await newPage(),'fresh')
-  assert.deepEqual(warm.pages,[1000,405,1000,405])
+  assert.deepEqual(warm.pages,[1000,405])
   assert.deepEqual(warm.entries,cold.entries)
-  assert.equal(warm.indexedEvents,1405)
+  assert.equal(warm.indexedEvents,0)
   assert.equal(warm.put,0)
-  assert.ok(warm.get<cold.get && warm.journalGet<cold.journalGet)
+  assert.equal(warm.journalGet,1405)
 },{index:true})
