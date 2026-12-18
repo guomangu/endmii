@@ -38,6 +38,18 @@ class Preflight(unittest.TestCase):
         files = {'assets/'+k:v for k,v in self.files.items()}
         files.update({'AndroidManifest.xml':b'fake', 'classes.dex':b'fake'})
         check(files, True)
+        origin = b'https://example.invalid/'
+        for separator in (b'\x00', b'\x01', b'\x7f', b'\xff'):
+            files['classes.dex'] = (origin + separator + b'#link=s3.' + b'x'*60 +
+                                    separator + origin + b'#link=s3.' + separator + b'x'*60)
+            check(files, True)
+        files['classes.dex'] = b'https://example[.]invalid/#link=s3[.]([a-f0-9]{64})[.]([a-f0-9]{64})'
+        check(files, True)
+        for fragment in (b'#link=s3.', b'#access=', b'#pair=s3.'):
+            files['classes.dex'] = b'\x00' + origin + fragment + b'x'*60 + b'\x00'
+            with self.assertRaisesRegex(ValueError, 'adresse privée'):
+                check(files, True)
+        files['classes.dex'] = b'fake'
         files['AndroidManifest.xml'] = 'android.permission.RECORD_AUDIO'.encode('utf-16le')
         with self.assertRaisesRegex(ValueError, 'microphone'):
             check(files, True)
