@@ -1817,6 +1817,9 @@ class Session {
     this.#owner()
     options={...options}
     ids=[...ids]
+    check((options.rights===undefined || options.rights==='read') &&
+      !options.sync && options.frozen!==false,
+      'Seule une sélection figée en lecture est disponible. Choisissez un partage temporaire.')
     if(options.origin===undefined && options.webBase===undefined) options.webBase=newLinkRoute().webBase
     options.signal?.throwIfAborted()
     const revision=this.#treeRevision
@@ -1830,6 +1833,30 @@ class Session {
     this.#linkStore()
     const [item]=linkHistory([{...link,label:link.label??''}])
     return removeDirectShare(this.#config,this.reference,item,signal?AbortSignal.any([this.signal,signal]):this.signal)
+  }
+  async cleanupExpiredShares(items,signal){
+    this.#linkStore()
+    const stop=signal?AbortSignal.any([this.signal,signal]):this.signal
+    stop.throwIfAborted()
+    const requested=linkHistory(items)
+    const saved=new Map((await this.loadLinks()).map(item=>[item.id,item]))
+    const removed=[],failed=[]
+    for(const entry of requested){
+      if(removed.length+failed.length>=10) break
+      const item=saved.get(entry.id)
+      if(!item?.direct || !item.etag || item.revoked || item.expires>Date.now() ||
+        item.url!==entry.url || item.etag!==entry.etag || item.expires!==entry.expires) continue
+      this.#owner()
+      stop.throwIfAborted()
+      try{
+        await removeDirectShare(this.#config,this.reference,item,stop,true)
+        removed.push(item.id)
+      }catch{
+        stop.throwIfAborted()
+        failed.push(item.id)
+      }
+    }
+    return {removed,failed}
   }
   async updateLink(link,options={}){
     this.#linkStore()

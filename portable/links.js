@@ -2,7 +2,7 @@
 import {createShareTicket,putShare,getShare,deleteShare} from './direct-s3.js'
 import {newLinkRoute,directShareUrl,parseDirectShare,incomingOrigin,creationOrigin,validateOrigin,validateWebBase,parseLink as parsePublicLink} from './link-origin.js'
 import {randomId,seal,unseal,sha256} from './crypto.js'
-import {normalize,blockSigner,blockRequest,bounded,retryDelay,pause} from './s3.js'
+import {normalize,blockSigner,blockRequest,bounded,retryDelay,pause,shareSignature} from './s3.js'
 export const PERMANENT=8640000000000000
 const PART=4*1024**2, MAX=4194304
 const invalid='Lien invalide ou indisponible.', large='Sélection trop volumineuse. Créez plusieurs liens.'
@@ -172,6 +172,14 @@ function plan(entries,ids,secret){
   check(roots.length)
   return {files,folders,total,roots}
 }
+// Use the signing planner with a fixed-width placeholder. No owner secrets
+// or block signatures reach the confirmation dialog.
+export function previewShare(entries,ids){
+  const {files,folders}=plan(entries,ids,()=>'0'.repeat(64))
+  return {files:files.map(({id,path,name,size})=>({id,path,name,size})),folders,
+    bytes:files.reduce((sum,file)=>sum+file.size,0),rights:'read',frozen:true}
+}
+
 const sharePrefix=account=>hex(account)?'guuu-portable-v1/'+account+'/':account
 const shareContext=(webBase,id,flag)=>JSON.stringify(['GUUU-share-s3-v1',webBase,id,flag])
 
@@ -184,13 +192,19 @@ async function shareRequest(operation,signal){
   }
 }
 
-export async function removeDirectShare(config,prefix,item,signal){
+export async function removeDirectShare(config,prefix,item,signal,expiredOnly=false){
   try{
     check(item.direct===true && item.etag && !item.revoked)
     const {webBase,origin,fragment}=parsePublicLink(item.url)
     const {descriptor,id}=await parseDirectShare(fragment,webBase)
     check(id===item.id && origin===config.url && origin===item.origin &&
       descriptor.prefix===prefix && descriptor.region===config.region)
+    if(expiredOnly){
+      // A stale local timestamp or a link from another signing identity
+      // must never turn a cleanup request into an early revocation.
+      check(item.expires===descriptor.issued+descriptor.ttl*1000 && item.expires<=Date.now() &&
+        descriptor.accessKey===config.accessKey && await shareSignature(config,descriptor)===descriptor.signature)
+    }
     return await shareRequest(()=>deleteShare(config,descriptor,item.etag,signal),signal)
   }catch(error){fail(error,signal)}
 }
