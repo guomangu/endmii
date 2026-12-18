@@ -60,6 +60,20 @@ public final class AppLinkTest {
             reject(url(type, box.substring(0,81) + "B", flag, TAG));
             reject(url(type, box, flag, TAG.replace('8','7')));
         }
+        // Vectors generated using the JS canonical JSON representation.
+        String[] routedTags = {"64345cbdab70a2de58e7c7d192c58020", "201daa107053ede1453e72d9d7580c08",
+            "d5efb9f344ccca9a8bc8490652bc8ae4"};
+        for (int i = 0; i < TYPES.length; i++) {
+            String name = TYPES[i];
+            String full = url(name,box,name.equals("link") ? ".1" : "", "." + routedTags[i] + ".v2.cmVsYXkuZXhhbXBsZS5vcmc");
+            if (!AppLink.accepts(full)) throw new AssertionError("Rejected v2 " + name);
+            reject(full.replace("guuu.fr/s/", "guuu.fr/"));
+            reject(full.replace("guuu.fr", "example.org"));
+            reject(full.replace(".v2.", ".v3."));
+            reject(full.replace("cmVsYXkuZXhhbXBsZS5vcmc", "Z3V1dS5mcg"));
+            reject(full.replace(routedTags[i], "0" + routedTags[i].substring(1)));
+            reject(full + "=");
+        }
         reject(null);
         reject(url("unknown", box, "", TAG));
         System.out.println("AppLink OK: 262144 canonical cases, legacy links and invalid inputs");

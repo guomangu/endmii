@@ -1,5 +1,10 @@
 package app.guuu.android;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Base64;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Only canonical, raw GUUU fragments. The portable client authenticates the envelope. */
@@ -12,8 +17,38 @@ final class AppLink {
         + HEX + "[.](" + HEX + "|" + BOX + ")[.]" + HEX
         + "(?:[.]([01]))?(?:[.](895dcc542e01f9e9debdcc601e4f5e70))?");
 
+    private static final Pattern ROUTED = Pattern.compile("https://guuu[.]fr/s/#(link|access|pair)=("
+        + HEX + ")[.]" + BOX + "[.]" + HEX
+        + "(?:[.]([01]))?[.]([a-f0-9]{32})[.]v2[.]([A-Za-z0-9_-]{6,338})");
+    private static final Pattern HOST = Pattern.compile(
+        "(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?[.]){1,126}[a-z]{2,63}");
+
+    // Only the official web entry is an Android App Link. A different relay
+    // still requires confirmation and authenticated decryption in the client.
+    private static boolean routed(Matcher m) {
+        if (!m.matches() || m.group(1).equals("link") != (m.group(3) != null)) return false;
+        try {
+            byte[] raw = Base64.getUrlDecoder().decode(m.group(5));
+            String host = new String(raw, StandardCharsets.US_ASCII);
+            if (raw.length > 253 || !HOST.matcher(host).matches()
+                    || !Base64.getUrlEncoder().withoutPadding().encodeToString(raw).equals(m.group(5))) return false;
+            String flag = m.group(3) == null ? "null" : "\"" + m.group(3) + "\"";
+            String context = "[\"GUUU-cap-v2\",\"https://guuu.fr/s/\",\"https://" + host + "\",\""
+                + m.group(1) + "\",\"" + m.group(2) + "\"," + flag + "]";
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(context.getBytes(StandardCharsets.US_ASCII));
+            String tag = m.group(4);
+            for (int i = 0; i < 16; i++) {
+                if ((digest[i] & 255) != Integer.parseInt(tag.substring(i * 2, i * 2 + 2), 16)) return false;
+            }
+            return true;
+        } catch (IllegalArgumentException | NoSuchAlgorithmException invalid) {
+            return false;
+        }
+    }
+
     static boolean accepts(String url) {
-        if (url == null || url.length() > 274) return false;
+        if (url == null || url.length() > 640) return false;
+        if (url.contains(".v2.")) return routed(ROUTED.matcher(url));
         java.util.regex.Matcher m = LINK.matcher(url);
         return m.matches() && (m.group(1) != null) == (m.group(3) != null)
             && (m.group(2).length() == 82) == (m.group(4) != null);
