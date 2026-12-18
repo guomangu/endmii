@@ -142,3 +142,58 @@ test('canal Android limité au cadre intégré, fermeture et remplacement du por
   globalThis.location=new URL(root+'other')
   await assert.rejects(androidProfiles('readProfiles'))
 })
+
+test('rotation explicite sur même coffre, aucune substitution ni doublon après refus',async()=>{
+  let rows=[],deny=false
+  profiles.setProfileBridge(async(op,data)=>{
+    if(op==='readProfiles') return structuredClone(rows)
+    if(deny) throw new DOMException('Écriture refusée','QuotaExceededError')
+    rows=structuredClone(data)
+    return true
+  })
+  const original=await profiles.prepareProfile(config,password,{fingerprint,auto:true})
+  const concurrent=await profiles.prepareProfile(config,password,{fingerprint})
+  const saved=await profiles.saveProfile(original)
+  assert.ok(saved.auto && saved.suspended)
+  await assert.rejects(profiles.saveProfile(concurrent))
+  const rotated={...config,accessKey:'changed',secretKey:'rotated'}
+  const before=structuredClone(rows)
+  await assert.rejects(profiles.prepareProfile(rotated,password,{fingerprint}),{code:'existing_profile'})
+  const edit={id:saved.id,generation:saved.generation,fingerprint}
+  await assert.rejects(profiles.prepareProfile(rotated,password,{...edit,fingerprint:'b'.repeat(64)}))
+  await assert.rejects(profiles.prepareProfile(rotated,password,{...edit,reference:identityV1('c'.repeat(64)).prefix}))
+  await assert.rejects(profiles.prepareProfile(rotated,password+'x',edit))
+  const replacement=await profiles.prepareProfile(rotated,password,edit)
+  deny=true
+  await assert.rejects(profiles.saveProfile(replacement),{name:'QuotaExceededError'})
+  assert.deepEqual(rows,before)
+  assert.deepEqual(await profiles.unlockProfile(saved.id,password),{...config,fingerprint})
+  deny=false
+  const updated=await profiles.saveProfile(await profiles.prepareProfile(rotated,password,edit))
+  assert.equal(rows.length,1)
+  assert.equal(updated.id,saved.id)
+  assert.notEqual(updated.generation,saved.generation)
+  assert.equal(updated.auto,false)
+  assert.deepEqual(await profiles.unlockProfile(saved.id,password),{...rotated,fingerprint})
+})
+
+test('une nouvelle enveloppe illisible ne remplace jamais le profil actif',async t=>{
+  let rows=[]
+  profiles.setProfileBridge(async(op,data)=>{
+    if(op==='readProfiles') return structuredClone(rows)
+    rows=structuredClone(data)
+    return true
+  })
+  const {id,generation}=await profiles.saveProfile(await profiles.prepareProfile(config,password,{fingerprint}))
+  const previous=structuredClone(rows)
+  const encrypt=crypto.subtle.encrypt.bind(crypto.subtle)
+  const mock=t.mock.method(crypto.subtle,'encrypt',async(...args)=>{
+    const ciphertext=await encrypt(...args)
+    new Uint8Array(ciphertext)[0]^=1
+    return ciphertext
+  })
+  await assert.rejects(profiles.prepareProfile({...config,secretKey:'rotated'},password,{id,generation,fingerprint}))
+  assert.equal(mock.mock.callCount(),1)
+  assert.deepEqual(rows,previous)
+  assert.deepEqual(await profiles.unlockProfile(id,password,generation),{...config,fingerprint})
+})
