@@ -93,7 +93,7 @@ sudo apt install ./guuu_0.1.0-13_amd64.deb
 - Avec **Sauvegarder les identifiants sur cet appareil**, GUUU protège les paramètres S3 avec votre mot de passe. À la prochaine ouverture, sélectionnez le coffre si nécessaire, saisissez son mot de passe puis choisissez **Se connecter**. Le stockage doit rester accessible.
 - Après vérification du coffre, sur un appareil compatible, vérifiez le compte et le serveur affichés. Choisissez **Garder la saisie manuelle** pour conserver uniquement le profil chiffré, ou cochez **Sauvegarder le mot de passe** puis confirmez. Ce choix concerne ce compte sur cet appareil et ne figure pas dans le profil exporté.
 - Sur le Web et en PWA HTTPS, confirmez également la demande dans le gestionnaire du navigateur. Sur un profil déjà enregistré, cette option se trouve aussi sur l’écran de déverrouillage et dans **Paramètres → Sécurité**.
-- Au retour, cliquez sur **Remplir avec le gestionnaire**, sélectionnez le profil correspondant, répondez aux éventuelles confirmations du navigateur, puis choisissez **Se connecter**. Le navigateur décide de la conservation et peut synchroniser le mot de passe. Si la fonction est absente ou refusée, utilisez le remplissage habituel ou la saisie manuelle. Pour retirer la copie du gestionnaire, supprimez aussi son entrée dans les paramètres du navigateur.
+- Au retour, sélectionnez le profil. **Remplir avec le gestionnaire** vous laisse vérifier la saisie avant de cliquer sur **Se connecter**. **Déverrouiller avec le gestionnaire** lance aussi la connexion après votre accord. Si le champ est déjà rempli, utilisez directement **Se connecter**. Le navigateur décide de la conservation et peut synchroniser le mot de passe. Si la fonction est absente ou refusée, utilisez le remplissage habituel ou la saisie manuelle. Pour retirer la copie du gestionnaire, supprimez aussi son entrée dans les paramètres du navigateur.
 - Dans l’APK Android, la sauvegarde des accès S3 laisse le mot de passe à saisir. Pour utiliser le gestionnaire Web sur Android, ouvrez le site HTTPS dans un navigateur compatible.
 - Sur le bureau Linux avec un [trousseau disponible](desktop/README.md), **Sauvegarder le mot de passe** autorise aussi l’ouverture automatique. Toute personne ayant accès à votre session déverrouillée peut alors lire vos fichiers. Fermer la fenêtre conserve ce choix. Utilisez **Verrouiller** pour imposer une saisie manuelle avant une nouvelle reprise.
 
@@ -348,9 +348,13 @@ Sur le Web, utilisez HTTPS et autorisez les service workers de ce site. En leur 
 
 ### Ouvrir un lien reçu
 
-**RC18.** À l’accueil ou dans **Partages**, choisissez **Ouvrir un lien ou un fichier**. Collez le lien, choisissez le fichier d’accès `Acces-GUUU.guuu` ou chargez l’image du QR si votre appareil le permet. Vérifiez le domaine avant de confirmer. Fermez le partage en lecture seule pour retrouver votre Drive. Verrouillez le compte avant une association ou une activation.
+**Version de qualification après la RC18.** À l’accueil ou dans **Partages**, choisissez **Ouvrir un lien ou un fichier**. Collez le lien, choisissez le fichier d’accès `Acces-GUUU.guuu` ou chargez l’image du QR si votre appareil le permet. Vérifiez le domaine avant de confirmer. Fermez le partage en lecture seule pour retrouver votre Drive. Verrouillez le compte avant une association ou une activation.
 
 Le lien, le QR et le fichier donnent les mêmes droits jusqu’à la même échéance. Toute personne qui les reçoit peut les transmettre. Envoyez la phrase de protection séparément. Les fichiers ajoutés ensuite au dossier restent privés.
+
+**Ouvrir un fichier GUUU** reconnaît le contenu d’une sauvegarde, d’un kit, d’une invitation, d’un repère, d’un profil ou d’une référence. Vérifiez la destination proposée avant de continuer. Un QR d’association exige toujours la comparaison des codes sur les deux appareils. Le fichier d’accès v1 ne sert pas à associer un appareil.
+
+Si un lien arrive pendant une opération, utilisez **Après l’opération**, puis **Ouvrir maintenant**. La fenêtre garde au plus une demande pendant dix minutes, parfois moins si le lien expire. Un rechargement ou un verrouillage indépendant efface la demande. Pour changer de compte, terminez les transferts et vérifiez le nombre de comptes à verrouiller avant de confirmer.
 
 **Une sauvegarde peut aussi porter l’extension `.guuu`.** Utilisez la restauration pour une sauvegarde. Le fichier d’accès ouvre le partage et ne contient aucune copie des documents.
 
@@ -398,11 +402,15 @@ Les anciens liens retrouvent les dossiers à partir des chemins conservés. Les 
 
 Dans **Partager par lien**, cochez **Service de partage avancé**, vérifiez le service indiqué puis sélectionnez **Sans expiration** dans **Durée de validité**. Conservez l’historique sur cet appareil. Sur le bureau éphémère, préférez le client Web HTTPS pour garder la gestion après fermeture.
 
-L’adresse reste révocable. Les [autorisations S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html) durent sept jours. GUUU tente de les renouveler dans les trois derniers jours quand le compte propriétaire est ouvert au premier plan sur cet appareil. Une phrase de protection ou une sélection modifiée impose une actualisation manuelle. Si le propriétaire reste absent trop longtemps, la lecture est suspendue. **Actualiser** dans **Partages → Mes liens de partage** rétablit l’accès sur la même adresse. Cette option ne concerne jamais les invitations ni les kits.
+L’adresse reste révocable. Les [autorisations S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html) durent au maximum sept jours et peuvent expirer plus tôt avec des identifiants temporaires. GUUU tente de les renouveler dans les trois derniers jours quand le compte propriétaire est ouvert au premier plan sur cet appareil. Une phrase de protection ou une sélection modifiée impose une actualisation manuelle. Si le propriétaire reste absent trop longtemps, la lecture est suspendue. **Actualiser** dans **Partages → Mes liens de partage** rétablit l’accès sur la même adresse. Cette option ne concerne jamais les invitations ni les kits.
 
 ### Retrouver mes liens de lecture
 
 Ouvrez **Partages → Mes liens de partage** dans le compte qui les a créés. Le client conserve un historique local chiffré sur les origines HTTPS stables. Sur le bureau à port temporaire, il disparaît à la fermeture de la fenêtre. Un autre appareil ou un navigateur dont vous avez effacé les données ne retrouve pas cet historique. Retirez les accès encore actifs avant d’effacer les données du client.
+
+**Reçus** montre des résumés temporaires. Sur une origine HTTPS avec un profil propriétaire déverrouillé, **Conserver cet accès sur cet appareil** mémorise le lien chiffré sans la phrase. Il peut donner accès aux fichiers. **Vérifier et rouvrir** prépare une nouvelle ouverture, qui contrôle à nouveau le partage distant. **Oublier les accès conservés ici** retire les liens reçus de ce profil sans les révoquer.
+
+Si un partage dépasse les limites et que les racines tiennent séparément, choisissez un lot et vérifiez sa durée. Les autres lots exigent chacun un nouvel accord. Si un lien est créé sans enregistrement local confirmé, gardez la fenêtre ouverte. Réessayez l’enregistrement ou retirez l’accès. Avant de passer à un historique paginé, mettez à jour les clients qui utilisent ce même stockage local.
 
 **Retirer de ma liste** efface uniquement la ligne locale. Le lien continue de fonctionner. Pour arrêter le partage, choisissez d’abord **Retirer l’accès** et vérifiez la confirmation avant de retirer la ligne.
 

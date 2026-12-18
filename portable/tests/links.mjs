@@ -191,6 +191,9 @@ test('Historique chiffré local : isolation des comptes, corruption et verrouill
   assert.deepEqual(await owner.receivedLinks(randomId()),[])
   await assert.rejects(other.receivedLinks(profile))
   await assert.rejects(owner.receivedLinks(profile,{...received,url:item.url.replace('#link=','#pair=')}))
+  for(let i=1;i<20;i++) await owner.receivedLinks(profile,{...received,url:item.url.replace(item.id,randomId())})
+  await assert.rejects(owner.receivedLinks(profile,{...received,url:item.url.replace(item.id,randomId())}),/Vingt accès/)
+  assert.equal((await owner.receivedLinks(profile)).length,20)
   const slot='guuu:received:v1:'+profile
   assert.ok(!Buffer.from(local.get(slot),'base64').includes(item.url))
   local.delete(slot)
@@ -210,6 +213,15 @@ test('Historique chiffré local : isolation des comptes, corruption et verrouill
   })
   assert.equal(await owner.saveLinks(many.slice(0,50)),true)
   assert.ok(!local.get(key).startsWith('{'))
+  const documentBefore=globalThis.document
+  try{
+    globalThis.document={head:{querySelectorAll:()=>[]}}
+    await assert.rejects(owner.saveLinks(many),/désactivée/)
+    assert.equal((await owner.loadLinks()).length,50)
+  }finally{
+    if(documentBefore===undefined) delete globalThis.document
+    else globalThis.document=documentBefore
+  }
   assert.equal(await owner.saveLinks(many),true)
   assert.deepEqual((await owner.loadLinks()).map(row=>row.id),many.map(row=>row.id))
   const paged=JSON.parse(local.get(key))

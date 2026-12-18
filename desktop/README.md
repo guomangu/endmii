@@ -2,6 +2,8 @@
 
 Le bouton **Se connecter à S3** ouvre le client [portable](../portable/README.md) dans une fenêtre privée « GUUU · Mon Drive ». Un second clic la ramène au premier plan. La réduire laisse la session ouverte. Ctrl+W ferme cette fenêtre et son serveur local. La fermeture de l’application termine également cette session. Pour migrer le profil historique, utiliser uniquement le lien de copie du serveur web local après déverrouillage.
 
+Si le lecteur indique que la lecture automatique est bloquée, choisir **Lire** dans le même lecteur. Le [banc WebKitGTK](../tests/native/README.md) compare le témoin local et le lecteur sur quatre formats. Confirmer séparément le son sur la sortie audio réelle.
+
 La fenêtre privée dispose d’un [canal de lecture du journal IDrive](src/README.md) limité aux requêtes signées. Vérifier son injection avec le test WebKitGTK isolé et son absence sur les pages ordinaires.
 
 Les téléchargements en clair demandent une destination locale disponible. L’écriture finale exige un système de fichiers compatible avec les liens physiques. Un nom déjà pris ou un dossier atteint par lien symbolique est refusé. Un arrêt brutal pendant la sauvegarde peut laisser un dossier temporaire privé `.guuu-*` dans le dossier choisi.
