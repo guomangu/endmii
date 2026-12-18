@@ -486,11 +486,13 @@ Trois fichiers ou dossiers ont des usages différents.
 
 ### Suivre les tâches en cours
 
-Dans la version en développement, **Actualiser** peut relancer une connexion interrompue jusqu’à trois fois, avec des pauses croissantes. Un refus d’accès arrête les tentatives. Dans **Transferts et tâches**, choisissez **Arrêter les tentatives** pour conserver la dernière liste affichée. Les lectures S3 peuvent être facturées. Gardez la page ouverte et vérifiez l’état des transferts après une coupure.
+Dans la version en développement, **Actualiser** peut relancer une connexion interrompue jusqu’à trois fois, avec des pauses croissantes. Un refus d’accès arrête les tentatives. Dans **Transferts et tâches**, choisissez **Arrêter les tentatives** pour conserver la dernière liste affichée. GUUU interrompt les lectures en cours et ne lance pas le groupe suivant. Le fournisseur peut déjà avoir reçu une requête. Les lectures S3 peuvent être facturées. Gardez la page ouverte et vérifiez l’état des transferts après une coupure.
 
-Dans **Paramètres → Paramètres avancés → Vérifier mes fichiers**, choisissez **Vérifier un échantillon**. GUUU lit un bloc par fichier, jusqu’à huit fichiers non vides et 32 Mio au total. Suivez la progression dans **Transferts et tâches** et choisissez **Annuler le contrôle** pour l’interrompre. La lecture multimédia et les transferts ont priorité. Si le contrôle est interrompu, relancez-le plus tard. Il ne modifie aucun fichier. Un résultat positif ne garantit pas l’intégrité du reste du coffre.
+Dans **Paramètres → Paramètres avancés → Vérifier mes fichiers**, choisissez **Vérifier un échantillon**. GUUU lit un bloc par fichier, jusqu’à huit fichiers non vides et 32 Mio au total. Dans la même session, le contrôle suivant commence après le dernier fichier sélectionné, puis revient au début de la liste si nécessaire. Suivez la progression dans **Transferts et tâches** et choisissez **Annuler le contrôle** pour l’interrompre. La lecture multimédia et les transferts ont priorité. Si le contrôle est interrompu, relancez-le plus tard. Il ne modifie aucun fichier. Un résultat positif ne garantit pas l’intégrité du reste du coffre.
 
 Le lecteur du propriétaire peut mémoriser la position et les langues choisies. Ces préférences demandent un accès en écriture. Si une piste manque, vérifiez les options du lecteur. Quand l’espace local se réduit, GUUU peut limiter la conservation des pochettes chiffrées. Les originaux restent sur votre stockage.
+
+Dans **Paramètres → Stockage**, choisissez **Vider le cache des pochettes**. Si le nettoyage échoue, GUUU bloque ce cache pour ce compte dans la page ouverte. Vérifiez le stockage local puis réessayez sans vous déconnecter. Le nettoyage ne touche ni les autres profils ni les transferts en attente.
 
 ### Vérifier qu’aucun fichier ne manque
 
