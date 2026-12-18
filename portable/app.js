@@ -1031,7 +1031,8 @@ function clearDrive(){
   closePasteLink()
   closeOrigin()
   stopHandoff()
-  $('pair-start').hidden=true
+  $('pair-advanced').open=false
+  $('pair-advanced').hidden=$('pair-start').hidden=true
   closeLink()
   clearGuest()
   $('manage-links').hidden=$('share-playlist').hidden=true
@@ -2502,14 +2503,14 @@ async function saveHistory(session){
 function canShare(){
   return current?.access==='owner' && !isOwnerInbox()
 }
-$('pair-start').onclick=()=>{
+$('pair-start').onclick=$('pair-relay').onclick=event=>{
   if(!canShare()) return
   if(busy){$('account-wait').textContent='Attendez la fin de l’opération avant d’associer un appareil.';return}
   $('account-wait').textContent=''
-  void startPair(current)
+  void startPair(current,event.currentTarget.id==='pair-relay')
 }
 function updateLinks(){
-  $('pair-start').hidden=!canShare()
+  $('pair-advanced').hidden=$('pair-start').hidden=!canShare()
   $('manage-links').hidden=!canShare()
   if(canShare()) void loadHistory(current).then(renewSharedAccess)
 }
@@ -3104,22 +3105,26 @@ function dispatchLink(fragment,incoming){
     void openGuest(fragment,'',incoming)
   }else receiveAccess(fragment,login,incoming)
 }
-function confirmRelay({origin,webBase}){
+function confirmRelay({origin,webBase,direct}){
+  if(direct) return true
   const native=location.origin==='https://appassets.androidplatform.net' || location.protocol!=='https:'
   const officialSite=webBase==='https://guuu.fr/s/' && (native || location.origin===origin)
   if(origin==='https://guuu.fr' && (!webBase || officialSite)) return true
   return confirm('Site du lien · '+(webBase || origin+'/s/')+'\nContacter le relais '+origin+' ? Il verra votre adresse IP. Continuez uniquement si vous lui faites confiance.')
 }
+function dispatchParsed({fragment,origin,webBase,direct},fromPage=false){
+  dispatchLink(fragment,{origin,webBase,direct,confirmed:!direct,fromPage})
+}
 function dispatchPageLink(fragment){
   linkReceived=true
-  if(!fragment.includes('.v2.')) return dispatchLink(fragment)
+  if(!fragment.startsWith('#pair=s3.') && !fragment.includes('.v2.')) return dispatchLink(fragment)
   try{
     let base=location.origin+location.pathname.replace(/\/index\.html$/,'/')
     if(base==='https://guuu.fr/portable/') base='https://guuu.fr/s/'
     const link=parseLink(base+fragment)
     if(location.search || link.webBase!==base) throw new Error()
     if(!confirmRelay(link)) return error('Ouverture annulée. Le relais n’a pas été contacté.')
-    dispatchLink(fragment,{webBase:base,origin:link.origin,confirmed:true,fromPage:true})
+    dispatchParsed(link,true)
   }catch{error('Lien GUUU invalide. Vérifiez le site et le chemin du lien original.')}
 }
 function availableForLink(){
@@ -3146,7 +3151,7 @@ $('paste-link-form').onsubmit=event=>{
   }
   if(!confirmRelay(link)) return
   closePasteLink()
-  dispatchLink(link.fragment,{origin:link.origin,webBase:link.webBase,confirmed:true})
+  dispatchParsed(link)
 }
 window.guuuReceiveLink=url=>{
   if(location.origin!=='https://appassets.androidplatform.net' || window!==window.top) return false
@@ -3158,7 +3163,7 @@ window.guuuReceiveLink=url=>{
     const link=parseLink(url)
     if(link.webBase ? link.webBase!=='https://guuu.fr/s/' : link.origin!=='https://guuu.fr') return false
     if(!confirmRelay(link)) return false
-    dispatchLink(link.fragment,{origin:link.origin,webBase:link.webBase,confirmed:true})
+    dispatchParsed(link)
     return true
   }catch{error('Lien GUUU invalide.');return false}
 }
