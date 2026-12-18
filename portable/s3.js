@@ -255,6 +255,13 @@ export function retryDelay(status, attempt, hint=null) {
   return Math.max(wait || 0, Math.floor(Math.random()*500*2**attempt))
 }
 
+// Four attempts of 15 s plus three waits of at most 15 s fit the
+// service worker's 120 s pull. Retry-After never shortens a previous wait.
+export function rangeDelay(status,attempt,hint,previous=0){
+  const delay=retryDelay(status,attempt,hint)
+  return delay===null?null:Math.min(15000,Math.max(delay,250*2**attempt,previous*2))
+}
+
 export function pause(ms, signal) {
   return new Promise((resolve,reject)=>{
     signal?.throwIfAborted()
@@ -383,21 +390,25 @@ export class S3 {
   get origin(){ return this.#config.url }
   get nativeJournal(){ return this.#prefix.startsWith('guuu-portable-v1/') && nativeAvailable(this.#config.url) }
 
-  async #request(path, query, bytes, max, journal=false) {
+  async #request(path, query, bytes, max, journal=false, media) {
+    const signal=media?.signal ? AbortSignal.any([this.#signal,media.signal].filter(Boolean)) : this.#signal
+    let previous=0
     for (let attempt=0;;attempt++) {
-      this.#signal?.throwIfAborted()
+      signal?.throwIfAborted()
       try {
-        return await this.#attempt(path,query,bytes,max,false,journal)
+        return await this.#attempt(path,query,bytes,max,false,journal,media?{signal}:undefined)
       } catch (error) {
-        this.#signal?.throwIfAborted()
+        signal?.throwIfAborted()
         // Une réponse perdue peut cacher un PUT déjà accepté.
         if (attempt && bytes && error.code==='exists') {
           const saved=await this.#request(path,{},undefined,bytes.length)
           if (saved?.length===bytes.length && bytes.every((b,i)=>saved[i]===b)) return
         }
-        const delay=retryDelay(error.status,attempt,error.hint)
+        const delay=media?rangeDelay(error.status,attempt,error.hint,previous):retryDelay(error.status,attempt,error.hint)
         if (delay===null) throw error
-        await pause(delay,this.#signal)
+        previous=delay
+        media?.onState?.('retrying')
+        await pause(delay,signal)
       }
     }
   }
@@ -415,18 +426,19 @@ export class S3 {
     return this.#daily.pending
   }
 
-  async #attempt(path,query,bytes,max,expectDenied=false,journal=false) {
+  async #attempt(path,query,bytes,max,expectDenied=false,journal=false,media) {
+    const signal=media?.signal ?? this.#signal
     const method = bytes ? 'PUT' : 'GET'
     const headers = await signedHeaders(this.#config,method,path,query,bytes || new Uint8Array(),
       new Date(),!!bytes,scope=>this.#keyFor(scope))
-    this.#signal?.throwIfAborted()
+    signal?.throwIfAborted()
     const suffix = queryString(query)
     const control = new AbortController()
     const abort = () => control.abort()
-    const timer = setTimeout(abort, 120000)
-    this.#signal?.addEventListener('abort', abort, {once:true})
+    const timer = setTimeout(abort,media?15000:120000)
+    signal?.addEventListener('abort', abort, {once:true})
     try {
-      if (this.#signal?.aborted) abort()
+      if (signal?.aborted) abort()
       let response
       try {
         if(journal) response=await journalRead(this.#config.url,path,headers,control.signal)
@@ -469,7 +481,7 @@ export class S3 {
       }
     } finally {
       clearTimeout(timer)
-      this.#signal?.removeEventListener('abort', abort)
+      signal?.removeEventListener('abort', abort)
       abort()
     }
   }
@@ -487,9 +499,9 @@ export class S3 {
     await this.#request('/' + this.#prefix + relative(key), {}, bytes.slice(), 0)
   }
 
-  async get(key, maxBytes, opening=false) {
+  async get(key, maxBytes, opening=false, media) {
     check(Number.isSafeInteger(maxBytes) && maxBytes >= 0 && maxBytes <= MAX, 'Limite de lecture invalide.')
-    return this.#request('/' + this.#prefix + relative(key), {}, undefined, maxBytes,opening===true && maxBytes===16384)
+    return this.#request('/' + this.#prefix + relative(key), {}, undefined, maxBytes,opening===true && maxBytes===16384,media)
   }
 
   async list(subprefix = '', visit, onPage, migration=false) {

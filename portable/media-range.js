@@ -81,7 +81,15 @@ export async function available() {
   return connecting
 }
 
-export async function openRange(session,entry,mime,signal,prefix=new Map(),patch) {
+// Only fixed codes cross the UI boundary, never signed URLs or storage text.
+export function rangeFailure(error){
+  if(['denied','missing','integrity','network','expired','revoked'].includes(error?.code))return error.code
+  if(error?.status===401 || error?.status===403)return 'denied'
+  if(error?.status===404)return 'missing'
+  return Number.isInteger(error?.status)?'network':'integrity'
+}
+
+export async function openRange(session,entry,mime,signal,prefix=new Map(),patch,onState) {
   const {size,id}=entry
   if (!Number.isSafeInteger(size) || size<=0 || size>2*1024**4 ||
       !/^(?:audio|video)\/[a-z0-9.+-]+$/i.test(mime) ||
@@ -90,6 +98,15 @@ export async function openRange(session,entry,mime,signal,prefix=new Map(),patch
   const token = Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('')
   const cache = new Map(), streams = new Set(), waiting = new Set()
   let closed = false
+  function state(code){
+    if(closed || signal?.aborted)return
+    try{onState?.(code)}catch{}
+  }
+  function ended(){
+    if(session.revoked)state(session.access==='owner'?'denied':'revoked')
+    else if(session.expires<=Date.now())state('expired')
+    close()
+  }
 
   function evict(index) {
     const slot = cache.get(index)
@@ -110,14 +127,28 @@ export async function openRange(session,entry,mime,signal,prefix=new Map(),patch
       const abort = new AbortController()
       slot = {abort,readers:new Set()}
       slot.ready = (async()=>{
-        for await (const bytes of bufferedChunks(session,id,index,{signal:abort.signal,mediaRange:true},prefix,size)) {
+        let retrying=false
+        const control={signal:abort.signal,mediaRange:true,onState(){
+          if(!abort.signal.aborted && !retrying){
+            retrying=true
+            state('retrying')
+          }
+        }}
+        for await (const bytes of bufferedChunks(session,id,index,control,prefix,size)) {
           if (abort.signal.aborted || !(bytes instanceof Uint8Array) ||
               bytes.length!==Math.min(PART,size-index*PART)) throw new Error('Invalid block')
           slot.bytes = bytes
+          if(retrying && !session.locked)state('resumed')
           return
         }
-        throw new Error('Missing block')
-      })()
+        throw Object.assign(new Error('Missing block'),{code:'missing'})
+      })().catch(error=>{
+        if(!closed && !abort.signal.aborted){
+          state(rangeFailure(error))
+          close()
+        }
+        throw error
+      })
     }
     cache.delete(index)
     cache.set(index,slot)
@@ -169,7 +200,7 @@ export async function openRange(session,entry,mime,signal,prefix=new Map(),patch
       busy = true
       try {
         const bytes=await block(Math.floor(offset/PART),reading.signal)
-        if (session.locked || session.signal?.aborted) return close()
+        if (session.locked || session.signal?.aborted) return ended()
         if (!reading.signal.aborted && !closed) {
           const start=offset%PART
           const raw=bytes.subarray(start,start+length)
@@ -191,14 +222,14 @@ export async function openRange(session,entry,mime,signal,prefix=new Map(),patch
     for (const cancel of streams) cancel()
     for (const index of cache.keys()) evict(index)
     signal?.removeEventListener('abort',close)
-    session.signal?.removeEventListener('abort',close)
+    session.signal?.removeEventListener('abort',ended)
     window.removeEventListener('pagehide',close)
     // Keep the stateless reject handler for stale URLs after lock.
   }
   routes.set(token,attach)
   navigator.serviceWorker.addEventListener('message',incoming)
   signal?.addEventListener('abort',close,{once:true})
-  session.signal?.addEventListener('abort',close,{once:true})
+  session.signal?.addEventListener('abort',ended,{once:true})
   window.addEventListener('pagehide',close,{once:true})
   return {url:location.origin+scope+'__media/'+token,close}
 }

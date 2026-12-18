@@ -2,7 +2,7 @@
 import {createShareTicket,putShare,getShare,deleteShare} from './direct-s3.js'
 import {newLinkRoute,directShareUrl,parseDirectShare,incomingOrigin,creationOrigin,validateOrigin,validateWebBase,parseLink as parsePublicLink} from './link-origin.js'
 import {randomId,seal,unseal,sha256} from './crypto.js'
-import {normalize,blockSigner,blockRequest,bounded,retryDelay,pause,shareSignature} from './s3.js'
+import {normalize,blockSigner,blockRequest,bounded,rangeDelay,pause,shareSignature} from './s3.js'
 export const PERMANENT=8640000000000000
 const PART=4*1024**2, MAX=4194304
 const invalid='Lien invalide ou indisponible.', large='Sélection trop volumineuse. Créez plusieurs liens.'
@@ -377,7 +377,7 @@ function guest(common,files,entries,expires,watch){
     controller.abort()
   }
   function active(){
-    if(Date.now()>=expires){lock();throw new LinkError(expired)}
+    if(Date.now()>=expires){lock();throw new LinkError(expired,'expired')}
     signal.throwIfAborted()
   }
   async function* chunks(id,startBlock=0,control={}){
@@ -394,7 +394,7 @@ function guest(common,files,entries,expires,watch){
       const request=blockRequest(common,id,i)
       // Same signed GET only. Never refresh the manifest during playback.
       const url=request.url+file.signatures[i]
-      let bytes
+      let bytes,previous=0
       for(let attempt=0;;attempt++){
         active()
         stop.throwIfAborted()
@@ -418,10 +418,12 @@ function guest(common,files,entries,expires,watch){
         const status=response?.status ?? 0
         if(status===401 || status===403) throw new LinkError('Accès au fichier refusé.','denied')
         if(status===404) throw new LinkError('Bloc absent du stockage.','missing')
-        const delay=retryDelay(status,attempt,response?.headers.get('Retry-After'))
+        const delay=rangeDelay(status,attempt,response?.headers.get('Retry-After'),previous)
         if(!control.mediaRange || delay===null)
           throw new LinkError('Lecture interrompue. Vérifiez le réseau ou le stockage.','network')
-        await pause(Math.max(delay,250*2**attempt),stop)
+        previous=delay
+        control.onState?.('retrying')
+        await pause(delay,stop)
       }
       active()
       stop.throwIfAborted()
