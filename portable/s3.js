@@ -311,6 +311,32 @@ export async function transferRetry(task,control={}) {
 // Only internal discovery can instantiate a root-level transport.
 const discovery=Symbol()
 export class S3 {
+  // A partial discovery result is useful for opening a known vault, never
+  // evidence that storage is empty. Do not ignore a denied root here.
+  static async assertEmptyRoots(config,signal){
+    const store=new S3(config,discovery,signal)
+    for(const prefix of ['guuu-portable-v1/','guuu/v2/']){
+      signal?.throwIfAborted()
+      const query={'list-type':'2',prefix,'max-keys':'1000'}
+      const seen=new Set()
+      for(;;){
+        const bytes=await store.#request('/',query,undefined,2*1024**2)
+        signal?.throwIfAborted()
+        const {keys,sizes,token}=page(bytes,prefix)
+        // Failed conditional-write tests can leave random 32-byte probes.
+        if(keys.some((key,i)=>!key.startsWith(prefix) || sizes[i]!==32 ||
+            !/^[a-f0-9]{64}\/probe\/[a-f0-9]{64}$/.test(key.slice(prefix.length)))){
+          throw Object.assign(new S3Error(
+            'Cet espace contient déjà des données GUUU. Recherchez votre coffre ou utilisez sa référence.'),{code:'occupied'})
+        }
+        if(token===null) break
+        check(!seen.has(token) && seen.size<99,'Inventaire incomplet. Vérifiez le stockage avant de créer le coffre.')
+        seen.add(token)
+        query['continuation-token']=token
+      }
+    }
+  }
+
   static async discoverVaults(config,{signal}={}){
     const store=new S3({...config,username:'discovery'},discovery,signal)
     const result=[]
@@ -393,6 +419,7 @@ export class S3 {
     const method = bytes ? 'PUT' : 'GET'
     const headers = await signedHeaders(this.#config,method,path,query,bytes || new Uint8Array(),
       new Date(),!!bytes,scope=>this.#keyFor(scope))
+    this.#signal?.throwIfAborted()
     const suffix = queryString(query)
     const control = new AbortController()
     const abort = () => control.abort()
@@ -403,6 +430,7 @@ export class S3 {
       let response
       try {
         if(journal) response=await journalRead(this.#config.url,path,headers,control.signal)
+        control.signal.throwIfAborted()
         if(!response) response = await fetch(this.#config.url + path + (suffix ? '?' + suffix : ''), {
           method, headers, body:bytes, signal:control.signal, mode:'cors', credentials:'omit',
           redirect:'error', referrerPolicy:'no-referrer', cache:'no-store'

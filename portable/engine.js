@@ -10,7 +10,7 @@ import {profile} from './profiles.js'
 import {ClipboardError,planPaste,projectMoves} from './clipboard.js'
 import {mediaMetadata,validMedia} from './metadata.js'
 import {thumbnailBytes,MAX_THUMB} from './thumbs.js'
-import {normalize,S3,transferRetry} from './s3.js'
+import {normalize,S3,S3Error,transferRetry} from './s3.js'
 import {createKeys,unlockKeys,seal,unseal,sha256,randomId} from './crypto.js'
 
 const PART = 4 * 1024 ** 2, MAX_FILE = 2 * 1024 ** 4, MAX_EVENTS = 100000, MAX_READ = 100000
@@ -151,14 +151,17 @@ async function fileKey(secret) {
   finally { raw.fill(0) }
 }
 
-async function probe(store) {
+async function probe(store,signal) {
+  signal?.throwIfAborted()
   const path = 'probe/'+randomId()
   const original = crypto.getRandomValues(new Uint8Array(32))
   await store.put(path,original)
+  signal?.throwIfAborted()
   let refused = false
   try { await store.put(path,original.map(v=>v^255)) }
   catch (error) { if (error.code !== 'exists') throw error; refused = true }
   check(refused, 'Le stockage ne protège pas la création conditionnelle. Compte non créé.')
+  signal?.throwIfAborted()
   const read = await store.get(path,32)
   check(read?.length === 32 && original.every((v,i)=>v===read[i]),'Échec du contrôle de non-écrasement.')
 }
@@ -216,7 +219,7 @@ function changedJournal(){
   return Object.assign(new VaultError('Journal différent du repère enregistré. Vérifiez les ajouts concurrents ou un éventuel recul par un audit manuel.'),{code:'journal_changed'})
 }
 
-export async function open(config,password,{journalAnchor=config?.journalAnchor,reference=config?.reference,create=false,version,onRecovery,onReference,repairDescriptor=false,recover=false,kit=false,skipIndex=false,signal,onFolder,onDiagnostics,onProgress=()=>{}}={}) {
+export async function open(config,password,{journalAnchor=config?.journalAnchor,reference=config?.reference,create=false,automatic=false,version,onRecovery,onReference,repairDescriptor=false,recover=false,kit=false,skipIndex=false,signal,onFolder,onDiagnostics,onProgress=()=>{}}={}) {
   check(globalThis.crypto?.subtle,'WebCrypto indisponible. Utilisez une origine HTTPS.')
   check(typeof password === 'string' && password.length <= 4096 && !(create && recover),'Mode de connexion invalide.')
   const anchor=journalAnchor===undefined ? undefined : {...journalAnchor}
@@ -246,12 +249,33 @@ export async function open(config,password,{journalAnchor=config?.journalAnchor,
   signal?.addEventListener('abort',cancel,{once:true})
   try {
     onProgress('Vérification du stockage…')
+    controller.signal.throwIfAborted()
+    const creating=automatic && create && !kit
+    const preflight=async()=>{
+      controller.signal.throwIfAborted()
+      try{
+        if(format===2) await S3.assertEmptyRoots(normalized,controller.signal)
+        controller.signal.throwIfAborted()
+        const paths=await store.list('')
+        controller.signal.throwIfAborted()
+        check(!paths.includes(path),'Ce compte existe déjà. Choisissez Se connecter.')
+        check(!paths.some(key=>!/^probe\/[a-f0-9]{64}$/.test(key)),
+          'Cet espace contient des données. Recherchez le coffre existant ou utilisez sa référence.')
+        return paths
+      }catch(error){
+        controller.signal.throwIfAborted()
+        if(error.status===403) throw Object.assign(new S3Error(
+          'Inventaire refusé. Création arrêtée. Pour ouvrir un coffre existant, indiquez sa référence ou demandez les droits de lecture.'),{status:403})
+        throw error
+      }
+    }
     // Both IAM checks must succeed before decryption. Keep creation strictly sequential.
     const [listed,existing,complete] = await Promise.all([
-      store.list(create && format===2 ? '' : path),
+      creating ? preflight() : store.list(create && format===2 ? '' : path),
       create ? null : store.get(path,184),
       create ? true : readDescriptor(store,prefix,true)
     ])
+    controller.signal.throwIfAborted()
     mark('accountMs')
     const exists = listed.includes(path)
     let key, recovery, envelope
@@ -264,20 +288,28 @@ export async function open(config,password,{journalAnchor=config?.journalAnchor,
       if(kit) check(!(await store.list('journal/')).length,'Journal déjà présent. Activation refusée.')
       check(Array.from(password).length >= 12,'Choisissez au moins 12 caractères.')
       onProgress('Vérification de la création conditionnelle…')
-      if(format===1) await probe(store)
+      if(format===1) await probe(store,controller.signal)
       onProgress('Création des clés de chiffrement…')
       controller.signal.throwIfAborted()
       const created = await createKeys(password,keyScope(prefix))
+      controller.signal.throwIfAborted()
       if(format===2 && onRecovery){
         check(await onRecovery(created.recovery,prefix)===true,'Création annulée avant publication des clés.')
       }
       controller.signal.throwIfAborted()
-      if(format===2) await probe(store)
+      if(format===2){
+        // Recovery acknowledgement can take minutes. Detect a new vault
+        // published by another device during that interval before any PUT.
+        if(creating) await preflight()
+        await probe(store,controller.signal)
+      }
+      controller.signal.throwIfAborted()
       try { await store.put(path,created.envelope) }
       catch (error) {
         if (error.code === 'exists') throw new VaultError('Ce compte vient d’être créé ailleurs. Utilisez Se connecter avec son mot de passe.')
         throw new VaultError('Création non confirmée. Essayez Se connecter avec le même mot de passe avant de recommencer.')
       }
+      controller.signal.throwIfAborted()
       const saved = await store.get(path,184).catch(()=>null)
       check(saved?.length === 184 && created.envelope.every((v,i)=>v===saved[i]),'Création non confirmée. Réessayez en mode connexion.')
       envelope = saved
