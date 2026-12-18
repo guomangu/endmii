@@ -9,7 +9,7 @@ import {issue,join,approve,ShareError} from './sharing.js'
 import {S3Error,normalize as normalizeStorage,discoverVaults} from './s3.js'
 import {legacyId,identityV1} from './vault-identity.js'
 import {readReference,exportReference,exportOwnerKit,inspectOwnerKit,restoreOwnerKit} from './owner-kit.js'
-import {inspectMigration,migrate,MigrationError} from './migration.js'
+import {inspectMigration,migrate,confirmMigration,MigrationError} from './migration.js'
 import {open,VaultError} from './engine.js'
 import {exportBackup,restoreBackup,verifyBackup,BackupError} from './backup.js'
 import {pickBackupStore} from './local-backup.js'
@@ -41,7 +41,7 @@ function closeViewer(){
 const windowsLauncher=!!document.querySelector('meta[name="guuu-launcher"][content="windows"]')
 const windowsProfiles=windowsLauncher?createWindowsProfiles():null
 const temporaryWindows=windowsLauncher && !windowsProfiles.persistent
-const windowsNotice=windowsProfiles?.persistent?'Profil chiffré protégé par Windows (DPAPI) sur ce compte. Le mot de passe du coffre reste nécessaire.':'Le lanceur Windows utilise une adresse locale temporaire. Le profil reste en mémoire. Pour le conserver, téléchargez-le depuis Gérer le compte, puis importez ce fichier à la prochaine ouverture.'
+const windowsNotice=windowsProfiles?.persistent?'Profil chiffré protégé par Windows (DPAPI) sur ce compte. Le mot de passe du coffre reste nécessaire.':'Le lanceur Windows utilise une adresse locale temporaire. Le profil reste en mémoire. Pour le conserver, téléchargez-le depuis Paramètres, puis importez ce fichier à la prochaine ouverture.'
 // The private Linux WebKit window hands off a single-use native bridge.
 const nativeKeyring=!windowsLauncher && window===window.top && location.protocol==='http:' && location.hostname==='127.0.0.1' &&
   location.href===location.origin+'/portable/' && typeof window.takeGuuuKeyring==='function'
@@ -105,7 +105,7 @@ function working(value) {
   for(const id of ['join-form','share-form','share-output','approve-controls','vault-form','audit-form','verify-form','restore-form','backup-form']) $(id).inert=value
   $('login').inert = $('simple-access').inert = $('back').inert = value
   document.querySelector('.workspace').inert = $('sections').inert = value
-  $('account-profiles').inert=$('settings').inert=$('playlists').inert=value
+  $('account-profiles').inert=$('preferences').inert=$('settings').inert=$('playlists').inert=value
   $('theme').disabled=value
   $('add').disabled = $('account').disabled = value
   $('drive').setAttribute('aria-busy',String(value))
@@ -320,7 +320,7 @@ async function signIn(config,password,options,interactive) {
         const profile=await saveProfile(prepared,{signal:pairSignal})
         pairSignal?.throwIfAborted()
         localSessions.set(session,profile)
-        notice=temporaryWindows?'Profil prêt en mémoire. Choisissez Gérer le compte puis Télécharger mon profil pour le conserver.':'Identifiants sauvegardés.'
+        notice=temporaryWindows?'Profil prêt en mémoire. Choisissez Paramètres puis Télécharger mon profil pour le conserver.':'Identifiants sauvegardés.'
         if(auto){
           try{
             if(ticket!==generation) throw new Error()
@@ -361,7 +361,7 @@ async function signIn(config,password,options,interactive) {
     if(ticket!==generation) throw new Error()
     if(options.local && rememberEnabled()){
       try{await monitorJournal(session)}
-      catch{throw new VaultError('Le repère local du journal ne peut pas être confirmé. Vérifiez le stockage ou reconnectez-vous manuellement.')}
+      catch{throw new VaultError('Le repère local de l’historique des modifications ne peut pas être confirmé. Vérifiez le stockage ou reconnectez-vous manuellement.')}
       if(ticket!==generation) throw new Error()
     }
     if(options.local && !options.automatic && options.consent!==undefined && keyring){
@@ -369,7 +369,7 @@ async function signIn(config,password,options,interactive) {
         if(options.consent) await enableAuto(options.local,session,password)
         else await disableAuto(options.local)
         notice=options.consent?'Mot de passe sauvegardé dans le trousseau Linux.':'Mot de passe retiré du trousseau Linux.'
-      }catch{notice='Coffre ouvert. Modification non confirmée, vérifiez le trousseau dans Gérer le compte.'}
+      }catch{notice='Coffre ouvert. Modification non confirmée, vérifiez le trousseau dans Paramètres.'}
       if(ticket!==generation) throw new Error()
     }
     if(options.local || edit){
@@ -403,7 +403,7 @@ async function signIn(config,password,options,interactive) {
       if(interactive && !options.local) $('accessKey').value=$('secretKey').value=''
     }
     const message = options.signal?.aborted ? 'Connexion annulée. Vous pouvez corriger les champs et réessayer.' :
-      (reason instanceof VaultError || reason instanceof S3Error) ? reason.message : 'Ouverture impossible. Vérifiez le mode, le bucket, la région et les identifiants.'
+      (reason instanceof VaultError || reason instanceof S3Error) ? reason.message : 'Ouverture impossible. Vérifiez le mode, l’espace de stockage, la région et les identifiants.'
     if(ticket===generation){
       if(options.local && reason instanceof S3Error && [401,403].includes(reason.status)){
         error(message+' Utilisez « Mettre à jour mes accès » pour renouveler la paire.')
@@ -496,7 +496,7 @@ const rememberEnabled=()=>globalThis.guuuRemember!==false &&
 const autoEnabled=()=>!windowsLauncher && globalThis.guuuAutoUnlock!==false &&
   document.querySelector('meta[name="guuu-auto-unlock"]')?.content==='enabled'
 function anchorWarning(session){
-  if(current===session && !session.locked) error('Coffre ouvert. Le repère local du journal n’a pas pu être actualisé.')
+  if(current===session && !session.locked) error('Coffre ouvert. Le repère local de l’historique des modifications n’a pas pu être actualisé.')
 }
 async function monitorJournal(session){
   const profile=localSessions.get(session)
@@ -541,7 +541,7 @@ function localChoice(){
   const profile=selected(), choice=$('auto-local')
   choice.disabled=!!autoReason() || !profile || !!(profile.suspended && !profile.auto)
   $('auto-local-help').textContent=autoReason() || (browserEnabled()?browserWarning:profile?.suspended && !profile.auto?
-    'Suppression à vérifier dans Gérer le compte.':choice.checked?
+    'Suppression à vérifier dans Paramètres.':choice.checked?
     (profile?.suspended?'La prochaine connexion manuelle réactivera ce choix. ':'')+autoWarning:
     'Décochée, cette option laisse le coffre verrouillé au lancement.')
 }
@@ -925,7 +925,7 @@ $('discover-vaults').onclick=async()=>{
     const prefixes=await discoverVaults(config,{signal})
     if(ticket!==generation || signal.aborted) return
     if(!prefixes.length){
-      result.textContent='Aucun coffre reconnu. Vérifiez le bucket ou indiquez le préfixe exact.'
+      result.textContent='Aucun coffre reconnu. Vérifiez l’espace de stockage ou indiquez le préfixe exact.'
       return
     }
     const unique=prefixes.length===1
@@ -1033,6 +1033,8 @@ function renderProfiles(){
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
 function clearDrive(){
+  for(const id of ['account-name','storage-provider','session-count','platform-name','app-version']) $(id).textContent=''
+  for(const panel of document.querySelectorAll('.account-category[open]')) panel.open=false
   $('trash-result').textContent=''
   $('trash-help').hidden=true
   resetSetting()
@@ -1126,6 +1128,12 @@ function registerSession(session,label){
 function activate(session,folderId){
   clearDrive()
   current=session
+  $('account-name').textContent=session.label
+  $('storage-provider').textContent=session.coordinates?new URL(session.coordinates.url).hostname:'Non disponible'
+  $('session-count').textContent='Sessions ouvertes dans cette fenêtre · '+accounts.size
+  $('platform-name').textContent=windowsLauncher?'Windows':androidProfiles?'Android':nativeKeyring?'Linux':
+    matchMedia('(display-mode: standalone)').matches?'Application Web installée':'Web'
+  $('app-version').textContent=document.querySelector('meta[name="guuu-version"]')?.content || '· Version non disponible'
   localView(false)
   $('windows-export').hidden=!windowsLauncher || !localSessions.has(session)
   resetSetting()
@@ -1224,7 +1232,7 @@ async function explicitLock(all,disconnect=false){
   lock(all)
   if(!current) await refreshLocal()
   if(disconnect && !failed) progress('Session fermée. Les transferts déjà confiés au système peuvent continuer. Vérifiez-les dans les notifications de votre appareil.')
-  if(stale) error('Verrouillé. Le dernier repère du journal n’a pas pu être enregistré.')
+  if(stale) error('Verrouillé. Le dernier repère de l’historique des modifications n’a pas pu être enregistré.')
   if(failed) error('Suspension non confirmée. Vérifiez le secret dans le trousseau avant de relancer GUUU.')
 }
 $('lock-all').onclick=()=>explicitLock(true)
@@ -1759,7 +1767,7 @@ installDrop(document.querySelector('.workspace'),()=>available() && !$('imports'
     queueFor(session).enqueue(batchLabel('Import',roots),
       (control,report)=>uploadDrop(session,folder,roots,report,control))
   })
-synchronize(()=>!$('settings').open && available(),()=>{
+synchronize(()=>!$('settings').open && !$('category-media').open && !$('category-appearance').open && available(),()=>{
   applyPreferences()
   renderProfiles()
   render()
@@ -1907,7 +1915,7 @@ for(const mode of ['check','repair','export','verify']){
           if(!(blob instanceof Blob) || !blob.size) throw new Error()
           const stamp=new Date().toISOString().replace(/[:.]/g,'-')
           saveBackup(blob,'GUUU-'+stamp+'.guuutrust')
-          outcome='Téléchargement du repère demandé. Vérifiez son enregistrement hors du bucket avant de remplacer le précédent.'
+          outcome='Téléchargement du repère demandé. Vérifiez son enregistrement hors de l’espace de stockage avant de remplacer le précédent.'
         }
         if(mode==='verify') outcome='Repère vérifié. Événements ajoutés depuis le repère : '+added+'.'
         result.textContent=outcome+' '+events+' événements · '+files+' fichiers · '+size(bytes)
@@ -1927,7 +1935,7 @@ for(const mode of ['check','repair','export','verify']){
 }
 
 const vaultModes={
-  export:['Exporter','Le premier export fige le contenu. Pour reprendre, utilisez le même emplacement, nom et mot de passe. Pour un nouvel état, changez de nom. Sur S3, privilégiez un bucket distinct du compte.'],
+  export:['Exporter','Le premier export fige le contenu. Pour reprendre, utilisez le même emplacement, nom et mot de passe. Pour un nouvel état, changez de nom. Sur S3, privilégiez un espace de stockage distinct du compte.'],
   verify:['Vérifier','Choisissez la sauvegarde à relire. La vérification est possible depuis un autre compte.'],
   restore:['Restaurer dans ce compte','Utilisez un compte neuf. Pour reprendre une restauration interrompue, gardez le même compte cible, le même emplacement, le même nom et le même mot de passe.']
 }
@@ -1991,7 +1999,7 @@ $('vault-form').onsubmit=event=>{
   }
   if(!local){
     if(!/^https:\/\/[a-z0-9.-]+\/?$/i.test(config.url) || !config.accessKey || !config.secretKey){
-      return fail('Renseignez l’origine HTTPS du bucket et ses deux clés.')
+      return fail('Renseignez l’origine HTTPS de l’espace de stockage et ses deux clés.')
     }
   }
   if([...password].length<12) return fail('Utilisez un mot de passe de sauvegarde de 12 caractères minimum.')
@@ -2046,7 +2054,7 @@ function configureAccess(){
   $('migration-controls').hidden=!owner || isOwnerInbox() || !migrationEnabled()
   $('migration-source').textContent=owner && current.coordinates?'Source · '+current.coordinates.url+' · '+current.reference:''
   $('access-role').textContent=accessLabels[current.access]
-  for(const id of ['share-controls','settings','account-profiles','vault-controls','backup-controls','audit-controls']) $(id).hidden=!owner
+  for(const id of ['share-controls','settings','preferences','category-media','category-appearance','category-backup','category-storage','category-advanced','account-profiles','vault-controls','backup-controls','audit-controls']) $(id).hidden=!owner
   if(isOwnerInbox()) $('share-controls').hidden=true
   $('approve-controls').hidden=!isOwnerInbox()
   if(isOwnerInbox()){
@@ -2100,7 +2108,7 @@ $('share-form').onsubmit=event=>{
   $('share-password').value=$('share-phrase').value=''
   const result=$('share-result')
   if(!bucket || !password || [...phrase].length<12 || phrase===password){
-    result.textContent='Précisez le bucket, le mot de passe propriétaire et une phrase distincte de 12 caractères minimum.'
+    result.textContent='Précisez l’espace de stockage, le mot de passe propriétaire et une phrase distincte de 12 caractères minimum.'
     return
   }
   if(!$('share-output').hidden && !confirm('Avez-vous conservé les fichiers et les accès de la précédente invitation ?')) return
@@ -2732,7 +2740,7 @@ function selectLink(){
   $('link-url').value=expired?'':link.url
   $('link-url').parentElement.hidden=expired
   qr('link-qr')
-  $('link-expiry').textContent=(expired?'Expiré · ':'')+expiry(link)+(link.direct?' · S3 direct · ':' · Relais · ')+link.origin+(link.version?' · Version '+link.version:'')
+  $('link-expiry').textContent=(expired?'Expiré · ':'')+expiry(link)+(link.direct?' · S3 direct · ':' · Service de partage avancé · ')+link.origin+(link.version?' · Version '+link.version:'')
   $('link-status').textContent=''
   $('link-file').disabled=$('link-show-qr').disabled=$('link-copy').disabled=expired
   if(link.revoked) $('link-status').textContent='Manifeste retiré du stockage.'
@@ -2740,9 +2748,9 @@ function selectLink(){
   $('link-update').disabled=expired || !link.version
   $('link-revoke').hidden=!!link.direct && !expired && !link.etag
   $('link-update-help').textContent=link.direct?
-    (!expired && !link.etag?'Révocation indisponible ici. Le stockage n’a pas fourni la balise requise (ETag). Contactez le propriétaire du bucket.':'Partage S3 direct. Pour modifier sa durée ou son contenu, créez un nouveau lien depuis le Drive.'):
+    (!expired && !link.etag?'Révocation indisponible ici. Le stockage n’a pas fourni la balise requise (ETag). Contactez le propriétaire de l’espace de stockage.':'Partage S3 direct. Pour modifier sa durée ou son contenu, créez un nouveau lien depuis le Drive.'):
     link.version?'Actualiser publie la sélection actuelle sur ce même lien. Renouveler crée un nouveau lien.':'Ancien lien · Renouvelez-le pour pouvoir l’actualiser.'
-  $('link-revoke').textContent=expired?'Retirer':'Révoquer'
+  $('link-revoke').textContent=expired?'Retirer':'Retirer l’accès'
   if(!expired && link.expires!==PERMANENT) linkTimer=setTimeout(selectLink,Math.max(1,link.expires-Date.now()))
 }
 $('link-list').onchange=selectLink
@@ -2912,7 +2920,7 @@ $('link-revoke').onclick=async()=>{
   const id=$('link-list').value, link=links?.get(id)
   if(!link) return
   const expired=link.expires<=Date.now()
-  if(!confirm(expired?'Retirer ce lien expiré de votre historique ?':'Révoquer ce lien pour tous ses destinataires ?')) return
+  if(!confirm(expired?'Retirer ce lien expiré de votre historique ?':'Retirer l’accès pour tous les destinataires de ce lien ? Les copies déjà obtenues restent accessibles.')) return
   $('link-revoke').disabled=$('link-list').disabled=true
   $('link-status').textContent='Révocation en cours…'
   try{
@@ -2926,7 +2934,7 @@ $('link-revoke').onclick=async()=>{
     $('link-status').textContent=(expired?'Lien retiré.':'Lien révoqué.')+(links.size?' Un autre lien est affiché.':'')
   }catch{
     if($('link-list').value===id) $('link-status').textContent=link.direct?
-      'Révocation non confirmée. Vérifiez le droit de suppression ou demandez au propriétaire du bucket de retirer cet objet de partage depuis sa console.':
+      'Révocation non confirmée. Vérifiez le droit de suppression ou demandez au propriétaire de l’espace de stockage de retirer cet objet de partage depuis sa console.':
       'Révocation non confirmée. Réessayez avant de verrouiller ce compte.'
   }finally{
     $('link-revoke').disabled=$('link-list').disabled=false
@@ -2968,7 +2976,7 @@ function shareSelection(ids,label='',previous){
     ttl.onchange()
     $('link-mode-help').textContent=relay.checked?
       'Service facultatif pour certains liens permanents, actualisables ou à retrait unique · '+route.origin+' · Votre accord sera demandé avant la création.':
-      'S3 direct · '+session.coordinates.url+' · Jusqu’à sept jours. Le destinataire verra cette adresse. Pour un lien actualisable ou sans expiration, activez le relais.'
+      'S3 direct · '+session.coordinates.url+' · Jusqu’à sept jours. Le destinataire verra cette adresse. Pour un lien actualisable ou sans expiration, activez le service de partage avancé.'
   }
   relay.onchange()
   let protectedAttempt=!!previous && protectedLink(previous.url)
@@ -2979,11 +2987,11 @@ function shareSelection(ids,label='',previous){
     if(protectedAttempt && !phrase && !confirm('Créer ce lien sans phrase de protection ?')) return
     const viaRelay=previous?!previous.direct:relay.checked
     if(!viaRelay && ttl.value==='permanent'){
-      $('link-status').textContent='Choisissez une durée limitée ou activez explicitement le relais.'
+      $('link-status').textContent='Choisissez une durée limitée ou activez explicitement le service de partage avancé.'
       return
     }
     if(viaRelay && !confirmCreationOrigin(route)){
-      $('link-status').textContent='Création annulée. Le relais n’a pas été contacté.'
+      $('link-status').textContent='Création annulée. Le service de partage avancé n’a pas été contacté.'
       return
     }
     protectedAttempt=!!phrase
@@ -3312,7 +3320,7 @@ function confirmIncoming({origin,webBase,direct,fragment}){
   const native=location.origin==='https://appassets.androidplatform.net' || location.protocol!=='https:'
   const officialSite=webBase==='https://guuu.fr/s/' && (native || location.origin===origin)
   if(origin==='https://guuu.fr' && (!webBase || officialSite)) return true
-  return confirm('Site du lien · '+(webBase || origin+'/s/')+'\nContacter le relais '+origin+' ? Il verra votre adresse IP. Continuez uniquement si vous lui faites confiance.')
+  return confirm('Site du lien · '+(webBase || origin+'/s/')+'\nContacter le service de partage avancé '+origin+' ? Il verra votre adresse IP. Continuez uniquement si vous lui faites confiance.')
 }
 function dispatchParsed({fragment,origin,webBase,direct},fromPage=false){
   dispatchLink(fragment,{origin,webBase,direct,confirmed:!direct || fragment.startsWith('#link='),fromPage})
@@ -3372,7 +3380,7 @@ async function inspectPaste(file,scan=false){
     if(revision!==pasteGeneration) return
     pasted.value=url
     info.textContent=(link.fragment.startsWith('#link=')?'Lecture · sélection partagée':'Accès à retirer · droits à vérifier')+
-      ' · Émetteur non vérifié · '+(link.direct?'Stockage ':'Relais ')+link.origin+
+      ' · Émetteur non vérifié · '+(link.direct?'Stockage ':'Service de partage avancé ')+link.origin+
       (link.storage && link.storage!==link.origin?' · Stockage '+link.storage:'')+
       (link.expires?' · '+expiry(link):' · Échéance à vérifier après ouverture')
   } catch {
@@ -3412,7 +3420,7 @@ $('paste-link-form').onsubmit=event=>{
     return
   }
   if(connected && !link.fragment.startsWith('#link=')){
-    status.textContent='Verrouillez le compte avant une association ou une activation.'
+    status.textContent='Verrouillez le compte avant d’ajouter un appareil ou d’activer un compte.'
     return
   }
   if(!confirmIncoming(link)) return
@@ -3462,7 +3470,7 @@ function closeOrigin(){
   $('link-relay').removeAttribute('aria-invalid')
 }
 function routeLabel(route){
-  return 'Site · '+route.webBase+' — Relais facultatif · '+route.origin
+  return 'Site · '+route.webBase+' — Service de partage avancé facultatif · '+route.origin
 }
 function displayOrigin(){
   let route, fallback
@@ -3474,7 +3482,7 @@ function displayOrigin(){
   $('link-origin-default').textContent=fallback?'Par défaut · '+routeLabel(fallback):'Ce site ne fournit pas d’adresse publique compatible.'
   $('link-origin-reset').disabled=!fallback
   $('link-origin-relay').hidden=!route?.requiresConsent
-  $('link-origin-relay').textContent=route?.requiresConsent?'Le relais est facultatif. Chaque création via ce relais exige votre confirmation.':''
+  $('link-origin-relay').textContent=route?.requiresConsent?'Le service de partage avancé est facultatif. Chaque création via ce service exige votre confirmation.':''
 }
 function openOrigin(){
   displayOrigin()
@@ -3497,10 +3505,10 @@ function saveOrigin(reset){
     if(field===relay) $('link-relay-advanced').open=true
     field.setAttribute('aria-invalid','true')
     field.focus()
-    result.textContent=field===site?'Adresse invalide. Utilisez un site HTTPS public à la racine ou sous /portable/.':'Relais invalide. Saisissez un domaine public en HTTPS sans port, chemin ni paramètres.'
+    result.textContent=field===site?'Adresse invalide. Utilisez un site HTTPS public à la racine ou sous /portable/.':'Service de partage avancé invalide. Saisissez un domaine public en HTTPS sans port, chemin ni paramètres.'
     return
   }
-  if(!confirm(routeLabel(route)+'\nUtiliser ce site de confiance pour ouvrir les nouveaux liens privés sur le Web ? Les échanges directs passent par S3. Tout recours au relais nécessitera votre accord.')){
+  if(!confirm(routeLabel(route)+'\nUtiliser ce site de confiance pour ouvrir les nouveaux liens privés sur le Web ? Les échanges directs passent par S3. Tout recours au service de partage avancé nécessitera votre accord.')){
     result.textContent='Modification annulée.'
     return
   }
@@ -3605,7 +3613,7 @@ async function readOwnerFile(kit){
       inspectedKit=file
       $('kit-restore-confirm').checked=false
       $('kit-restore-actions').hidden=false
-      status.textContent='Enveloppe vérifiée · '+identity.prefix
+      status.textContent='Informations de récupération vérifiées · '+identity.prefix
     }
   }catch{
     if(ticket===generation && kit) $('kit-restore-password').value=''
@@ -3633,10 +3641,10 @@ $('kit-restore').onclick=async()=>{
       inspectedKit=undefined
       $('kit-restore-actions').hidden=true
       $('kit-restore-file').value=''
-      status.textContent='Enveloppe restaurée. Saisissez de nouveau votre secret pour vérifier le journal.'
+      status.textContent='Informations de récupération restaurées. Saisissez de nouveau votre mot de passe ou votre clé de récupération pour vérifier l’historique des modifications.'
     }
   }catch(reason){
-    if(ticket===generation) status.textContent=reason instanceof S3Error?reason.message:'Restauration non confirmée. Vérifiez les secrets et la présence d’une enveloppe avant de réessayer.'
+    if(ticket===generation) status.textContent=reason instanceof S3Error?reason.message:'Restauration non confirmée. Vérifiez les secrets et la présence des informations de récupération avant de réessayer.'
   }finally{
     if(ticket===generation){
       $('kit-restore-password').value=$('password').value=''
@@ -3685,7 +3693,7 @@ function clearOwnerTools(){
   $('migration-form').reset()
   $('owner-reference').value=''
   $('owner-status').textContent=$('migration-source').textContent=$('migration-status').textContent=''
-  $('migration-switch').hidden=$('migration-cancel').hidden=true
+  $('migration-test').hidden=$('migration-switch').hidden=$('migration-cancel').hidden=true
 }
 $('migration-fields').oninput=()=>{resetReview();$('migration-status').textContent=''}
 $('migration-recover').onchange=()=>{
@@ -3697,7 +3705,7 @@ function cancelMigration(){
   if(verifiedCopy){
     verifiedCopy.destination.lock()
     verifiedCopy=undefined
-    $('migration-switch').hidden=$('migration-cancel').hidden=true
+    $('migration-test').hidden=$('migration-switch').hidden=$('migration-cancel').hidden=true
     $('migration-status').textContent='Source conservée. Aucune copie distante supprimée.'
     working(false)
   }
@@ -3705,7 +3713,7 @@ function cancelMigration(){
 $('migration-cancel').onclick=cancelMigration
 function migrationActive(){return !!(migrationTask || verifiedCopy || switchingCopy)}
 let switchingCopy=false
-for(const panel of [$('migration-controls'),$('account-tools')]){
+for(const panel of [$('migration-controls'),$('category-storage'),$('account-tools')]){
   panel.querySelector('summary').addEventListener('click',event=>{
     if(panel.open && migrationActive()) event.preventDefault()
   })
@@ -3748,7 +3756,7 @@ async function migrationAction(copy){
       signal.throwIfAborted()
       migrationPlan=result
       $('migration-plan').textContent=result.source+' → '+result.target+' · '+result.count+' objets, '+size(result.bytes)+
-        ' dont '+result.existing+' objets déjà présents. Copie et vérification intégrale, trafic estimé jusqu’à environ '+size(result.bytes*6)+' hors frais de requêtes.'
+        ' dont '+result.existing+' objets déjà présents. Copie et vérification intégrale, trafic estimé jusqu’à environ '+size(result.bytes*8)+' hors reprises et frais de requêtes. Accès nécessaires à destination : lister, lire et créer sans écraser. Les droits et liens de partage devront être reconfigurés.'
       $('migration-review').hidden=false
       report(result.resumed?'Reprise détectée. Les objets existants seront relus.':result.persistent?'Relevé de reprise chiffré sur cet appareil.':'Relevé local indisponible. Reprenez par comparaison des inventaires.')
       return
@@ -3758,16 +3766,17 @@ async function migrationAction(copy){
     if(accounts.has(destination.connectionId)) throw new MigrationError('La destination est déjà ouverte. Verrouillez-la avant de recommencer.')
     const prepared=save?await prepareProfile(route,password,{reference:destination.reference,journalAnchor:await destination.journalAnchor(),fingerprint:await destination.localFingerprint(),signal}):undefined
     signal.throwIfAborted()
-    verifiedCopy={destination,source,prepared}
+    verifiedCopy={destination,source,prepared,task}
     destination=undefined
     $('migration-form').reset()
-    $('migration-switch').hidden=false
-    report('Copie intégralement vérifiée sur '+plan.target+'. Pour basculer, gardez les autres clients arrêtés. Après toute nouvelle écriture, réconciliez les changements avant un retour à la source. Réémettez les autorisations et liens nécessaires.')
+    $('migration-test').disabled=false
+    $('migration-test').hidden=false
+    report('Copie intégralement vérifiée sur '+plan.target+'. Testez son ouverture avant de changer de stockage. La source reste disponible.')
   }catch(reason){
     destination?.lock()
     if(ticket===generation) $('migration-form').reset()
     report(signal.aborted?'Opération annulée. Les objets déjà copiés sont conservés.':
-      reason instanceof MigrationError || reason instanceof S3Error || reason instanceof VaultError?reason.message:'Vérification non confirmée. Conservez la source et comparez à nouveau les inventaires.')
+      (reason instanceof MigrationError || reason instanceof S3Error || reason instanceof VaultError?reason.message:'Vérification non confirmée.')+' La source est conservée. Vérifiez les accès et comparez de nouveau les deux emplacements.')
   }finally{
     if(ticket===generation){
       migrationTask=undefined
@@ -3777,14 +3786,56 @@ async function migrationAction(copy){
 }
 $('migration-form').onsubmit=event=>{event.preventDefault();void migrationAction(false)}
 $('migration-copy').onclick=()=>void migrationAction(true)
+$('migration-test').onclick=async()=>{
+  const copy=verifiedCopy
+  if(!migrationEnabled() || !copy || copy.source!==current || copy.testing || copy.tested) return
+  const {destination}=copy, status=$('migration-status')
+  copy.testing=true
+  $('migration-test').disabled=true
+  status.textContent='Lecture de la copie sur le nouvel emplacement…'
+  try{
+    const entries=destination.entries
+    const files=entries.filter(entry=>!entry.folder)
+    const sample=files.find(entry=>entry.size>0)
+    if(sample){
+      // Check the same authenticated read path as the viewer, without
+      // downloading a whole file or retaining decrypted bytes.
+      const blocks=destination.chunks(sample.id)
+      try{
+        const {value,done}=await blocks.next()
+        if(done || !value?.length) throw new Error()
+        value.fill(0)
+      }finally{await blocks.return()}
+    }else await destination.refresh()
+    if(verifiedCopy!==copy || destination.locked) return
+    copy.tested=true
+    $('migration-test').hidden=true
+    $('migration-switch').hidden=false
+    status.textContent='Ouverture réussie sur '+destination.coordinates.url+' · '+files.length+' fichier(s), '+
+      (entries.length-files.length)+' dossier(s). '+(sample?'Premier bloc vérifié. ':'')+
+      'Source conservée. Gardez les autres appareils arrêtés pendant le changement. Réémettez les liens et autorisations nécessaires.'
+  }catch{
+    if(verifiedCopy===copy) status.textContent='Lecture de la copie impossible. La source reste active. Vérifiez les droits et la connexion, puis réessayez ou annulez.'
+  }finally{
+    copy.testing=false
+    if(!verifiedCopy || verifiedCopy===copy) $('migration-test').disabled=false
+  }
+}
 $('migration-switch').onclick=async()=>{
-  if(!migrationEnabled() || !verifiedCopy || verifiedCopy.source!==current) return
-  const {source,destination,prepared}=verifiedCopy
+  if(!migrationEnabled() || !verifiedCopy?.tested || verifiedCopy.source!==current) return
+  const {source,destination,prepared,task}=verifiedCopy
+  migrationTask=task
   switchingCopy=true
   verifiedCopy=undefined
   const ticket=generation
-  $('migration-switch').hidden=$('migration-cancel').hidden=true
+  $('migration-test').hidden=$('migration-switch').hidden=true
   try{
+    $('migration-status').textContent='Dernière vérification des deux emplacements…'
+    await confirmMigration(source,destination)
+    task.signal.throwIfAborted()
+    $('migration-cancel').hidden=true
+    migrationTask=undefined
+    if(ticket!==generation || current!==source) throw new Error()
     const previous=localSessions.get(source)
     if(previous?.auto){
       await keyring('suspendPassword',passwordRef(previous))
@@ -3801,6 +3852,11 @@ $('migration-switch').onclick=async()=>{
     progress('Destination ouverte. Source conservée.'+(prepared?(temporaryWindows?' Téléchargez le profil de destination pour le conserver.':' Profil de destination enregistré.'):' Conservez votre préfixe et les accès de destination.'))
   }catch{
     destination.lock()
-    if(ticket===generation) error('Bascule non confirmée. Vérifiez les profils locaux avant de réessayer.')
+    if(ticket===generation){
+      $('migration-cancel').hidden=true
+      migrationTask=undefined
+      $('migration-status').textContent=task.signal.aborted?'Changement annulé. Source conservée.':
+        'Changement non confirmé. Les deux copies sont conservées. Comparez les emplacements et vérifiez les profils locaux avant de réessayer.'
+    }
   }finally{switchingCopy=false;if(ticket===generation) working(false)}
 }
