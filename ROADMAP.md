@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T03:42:53+01:00_
+_Dernière mise à jour : 2026-12-18T03:44:15+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -14,3 +14,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Les nouveaux décodeurs sont en place. Qualification du film réel et de Debian, Windows, Android en attente de matériel et de médias représentatifs. Reprendre en cas de retour de test.
 - [ ] **92 · Image vidéo en plein écran sous Fedora** (`IN_PROGRESS` — 2026-12-18T03:42:53+01:00)
   - Reproduction et correction validées sur Weston et Mutter. Contrôle du paquet Linux avant publication.
+- [ ] **93 · Supprimer et restaurer une sélection de fichiers et dossiers** (`PENDING` — 2026-12-18T03:44:15+01:00)
+  - Bouton Supprimer dans la barre de sélection propriétaire, corbeille réversible et synchronisée sans effacement physique des blocs S3.
