@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T16:58:06+01:00_
+_Dernière mise à jour : 2026-12-18T16:58:34+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -30,3 +30,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - AUTO-07 à 10 après isolation des comptes, restauration testée, politique de mise à jour et mesures réseau, batterie et stockage. AppImage et MSIX après qualification des distributions existantes et signature.
 - [ ] **95b · Prototype Android Media3** (`IN_PROGRESS` — 2026-12-18T15:30:41+01:00)
   - c832abb, deux constructions, DEX identiques, contrôles des blocs et du service réussis en Java. Comparaison sur AVD après la playlist longue.
+- [ ] **101d · Régressions de la suite intégrée** (`IN_PROGRESS` — 2026-12-18T16:58:34+01:00)
+  - 2f31490, échec SEC-01 du double de test après modification du sélecteur des captures. Corriger le double et couvrir la nouvelle condition, puis rejouer les contrôles de confidentialité.
