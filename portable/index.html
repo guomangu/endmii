@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="./viewer.css">
   <script type="module" src="./app.js"></script>
   <script type="module" src="./accounts.js"></script>
+  <script type="module" src="./appearance.js"></script>
 </head>
 <body>
 <header class="top">
@@ -284,8 +285,16 @@
   <small>Gardez la page ouverte. La pause prend effet entre deux blocs. Les fichiers déjà enregistrés sont conservés.</small>
   <div id="transfer-list"></div>
 </details>
-<main id="drive" hidden>
+<main id="drive" data-destination="files" hidden>
+  <nav id="destinations" aria-label="Navigation principale">
+    <button id="nav-home" type="button" data-destination="home"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Accueil</button>
+    <button id="nav-files" type="button" data-destination="files" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 7V5a1 1 0 0 1 1-1h6l3 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1zM2 10h20"/></svg>Fichiers</button>
+    <button id="nav-media" type="button" data-destination="media"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M10 8l6 4-6 4z"/></svg>Médias</button>
+    <button id="nav-shares" type="button" data-destination="shares"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0M8 11l7-5M8 13l7 5"/></svg>Partages</button>
+    <button id="nav-settings" type="button" data-destination="settings"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>Paramètres</button>
+  </nav>
   <aside>
+    <button id="destination-back" type="button" hidden>Retour</button>
     <nav id="sections" aria-label="Bibliothèque"></nav>
     <label>Compte actif<select id="account"></select></label>
     <small id="account-wait" role="status"></small>
@@ -493,7 +502,12 @@
       <summary>Apparence</summary>
       <div class="category-body">
         <label>Thème du compte<select id="pref-theme"><option value="">Système</option><option value="light">Clair</option><option value="dark">Sombre</option></select></label>
-      <button class="primary" type="submit">Enregistrer</button>
+        <small>Les réglages suivants s’appliquent sur cet appareil.</small>
+        <label>Densité<select id="display-density"><option value="comfortable">Confortable</option><option value="compact">Compacte</option></select></label>
+        <label>Taille du texte<select id="display-size"><option value="normal">Normale</option><option value="large">Grande</option></select></label>
+        <label>Vue par défaut<select id="display-view"><option value="list">Liste</option><option value="grid">Grille</option></select></label>
+        <label>Au démarrage<select id="display-start"><option value="files">Fichiers</option><option value="home">Accueil</option><option value="media">Médias</option></select></label>
+        <button class="primary" type="submit">Enregistrer</button>
       </div>
     </details>
       </form>
@@ -556,7 +570,7 @@
     <div class="actions"><input id="search" type="search" aria-label="Rechercher dans tout le compte" placeholder="Rechercher dans Drive" autocomplete="off"></div>
     <small id="sync-status" role="status"></small>
     <nav id="crumbs" aria-label="Chemin"></nav>
-    <h1 id="heading"></h1>
+    <h1 id="heading" tabindex="-1"></h1>
     <p id="trash-help" hidden>Les dossiers incluent leur contenu. Restaurer remet les éléments dans leur emplacement d’origine. La corbeille est synchronisée et les données restent stockées sur S3.</p>
     <div id="trash-result" role="status"></div>
     <button id="share-playlist" hidden>Partager la liste</button>
