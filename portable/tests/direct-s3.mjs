@@ -160,3 +160,63 @@ test('Manifeste direct v2, refus avant accès et absence de récupération impli
   await assert.rejects(getShare(ticket))
   assert.equal(calls.mock.callCount(),3)
 })
+
+test('AUTH-03 • hors formulaire un chemin de bucket ne devient jamais une destination',async t=>{
+  const {normalize,S3}=await import('../s3.js')
+  const network=t.mock.method(globalThis,'fetch',async()=>assert.fail('Réseau interdit'))
+  for(const url of [
+    'https://s3.eu-west-1.amazonaws.com/demo',
+    'https://s3.eu-west-4.idrivee2.com/demo/',
+    'https://s3.eu-west-1.amazonaws.com/demo?token=GUUU_PRIVATE_CANARY_token',
+    'https://demo.s3.eu-west-1.amazonaws.com/private#GUUU_PRIVATE_CANARY_fragment'
+  ]){
+    const raw={...config,url}
+    for(const run of [()=>normalize(raw),()=>new S3(raw,prefix)]){
+      assert.throws(run,error=>!error.message.includes(url) &&
+        !error.message.includes('GUUU_PRIVATE_CANARY_') && !error.message.includes(config.secretKey))
+    }
+  }
+  assert.equal(network.mock.callCount(),0)
+})
+
+test('AUTH-03 • origine v1, signature liée à l’hôte et redirection refusée',async t=>{
+  const {normalize,S3}=await import('../s3.js')
+  const {legacyId,identityV1}=await import('../vault-identity.js')
+  const location='https://unapproved.invalid/GUUU_PRIVATE_CANARY_destination'
+  const network=t.mock.method(globalThis,'fetch',async()=>new Response('GUUU_PRIVATE_CANARY_body',{
+    status:307,headers:{Location:location}
+  }))
+  for(const [url,region] of [[config.url,'eu-west-1'],
+    ['https://demo.s3.par-1.idrivee2.com','eu-west-4'],
+    ['https://demo.s3.eu-west-4.idrivee2.com','eu-west-4']]){
+    const raw={...config,url:url.toUpperCase()+'/',username:'  Cafe\u0301 ',region:''}
+    const normalized=normalize(raw)
+    assert.equal(normalized.url,url)
+    assert.equal(normalized.region,region)
+    const historical=hash(url+'\nCafé')
+    assert.equal(await legacyId(normalized),historical)
+    assert.equal(await legacyId(normalize({...raw,region:'custom',accessKey:'rotated'})),historical)
+    const root=identityV1(historical).prefix
+    const path='/'+root+'account.key'
+    const before=network.mock.callCount()
+    await assert.rejects(new S3(normalized,root).get('account.key',184),error=>
+      error.status===307 && !error.message.includes('GUUU_PRIVATE_CANARY_') &&
+      !error.message.includes(config.secretKey) && !error.message.includes(url))
+    assert.equal(network.mock.callCount(),before+1)
+    const [address,options]=network.mock.calls[before].arguments
+    assert.equal(address,url+path)
+    assert.equal(options.redirect,'error')
+    assert.equal(options.credentials,'omit')
+    assert.equal(options.referrerPolicy,'no-referrer')
+    assert.ok(!JSON.stringify(options.headers).includes(config.secretKey))
+    const stamp=options.headers['x-amz-date']
+    const scope=stamp.slice(0,8)+'/'+region+'/s3/aws4_request'
+    const signed='host;x-amz-content-sha256;x-amz-date'
+    const canonical=['GET',path,'','host:'+new URL(url).host+'\nx-amz-content-sha256:'+hash('')+
+      '\nx-amz-date:'+stamp+'\n',signed,hash('')].join('\n')
+    const key=scope.split('/').reduce(mac,'AWS4'+config.secretKey)
+    const signature=mac(key,['AWS4-HMAC-SHA256',stamp,scope,hash(canonical)].join('\n')).toString('hex')
+    assert.equal(options.headers.Authorization,'AWS4-HMAC-SHA256 Credential=demo/'+scope+
+      ', SignedHeaders='+signed+', Signature='+signature)
+  }
+})

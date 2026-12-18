@@ -41,7 +41,13 @@ La connexion S3 précède les autres accès dans le parcours clavier. Déplier *
 
 ## Connexion
 
-Dans le formulaire direct, indiquer l’origine HTTPS du bucket en hébergement virtuel, par exemple `https://bucket.s3.eu-west-4.idrivee2.com`. Avec un point de terminaison IDrive seul comme `s3.eu-west-4.idrivee2.com`, saisir séparément le nom du bucket. Vérifier la destination affichée et indiquer la région si elle n’est pas reconnue. Les espaces autour des coordonnées et clés S3 sont ignorés. Le mot de passe est utilisé tel quel.
+Le [parcours de connexion](../README.md#connexion) conserve la saisie directe d’une origine HTTPS en hébergement virtuel, y compris les anciens alias IDrive e2 et la saisie séparée du nom de bucket pour ce fournisseur. Les espaces autour des coordonnées et clés S3 sont ignorés. Le mot de passe est utilisé tel quel.
+
+`suggestBucketHost(raw)` propose localement une origine et une région pour les adresses reconnues. Le formulaire attend une validation distincte avant de les reporter. Cette suggestion ne vérifie ni la propriété du bucket ni les autorisations. Le transport `normalize` continue de refuser un chemin, un paramètre ou un port. Un fournisseur limité aux chemins n’est donc pas pris en charge. La signature S3 porte sur l’hôte choisi, le chemin du coffre et la région. Les requêtes Web signées utilisent `redirect: 'error'`. Une redirection ne permet pas de déduire une autre destination autorisée.
+
+En v1, changer d’alias peut changer le préfixe calculé depuis l’origine et le nom du compte, même si la région reste identique. Pour une copie, conserver la [référence d’origine](#ouvrir-une-copie-v1). Vérifier hors réseau la dérivation historique, la signature et le refus des redirections avec `node --test portable/tests/direct-s3.mjs`.
+
+Les [styles d’adressage Amazon S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/VirtualHosting.html) et la [table des régions et alias IDrive e2](https://developers.idrive.com/s3-storage-e2/e2-endpoint-urls) ont été consultés le 18 décembre 2026. Vérifier la région indiquée par le fournisseur avant toute correction manuelle.
 
 Fermer une rubrique de Paramètres ou quitter cette vue efface les mots de passe et les clés saisis dans les formulaires concernés. Une comparaison de stockage abandonnée doit être relancée. La copie en cours et la copie en attente de confirmation conservent leurs commandes dédiées. Ce nettoyage ne supprime aucun profil enregistré. Le scénario `node portable/tests/settings-secrets.mjs` utilise le serveur de test local sur le port 1420 et un stockage simulé.
 
