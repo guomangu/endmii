@@ -61,7 +61,7 @@ fn parse(input: &str, cap: &str) -> Option<Request> {
         return None;
     }
     match (req.op.as_str(), &req.data) {
-        ("lookup" | "clear" | "available" | "readProfiles", None) => Some(req),
+        ("lookup" | "clear" | "available" | "status" | "readProfiles", None) => Some(req),
         ("writeProfiles", Some(v)) if catalogue(&v["previous"]) && catalogue(&v["next"]) => {
             Some(req)
         }
@@ -115,8 +115,8 @@ fn profiles(tool: &str) -> Option<Value> {
     let value = secret(tool, "lookup", PROFILES, None)?;
     catalogue(&value).then_some(value)
 }
-fn persistent_default() -> Option<()> {
-    let bus = dbus::blocking::Connection::new_session().ok()?;
+fn persistent_default() -> Result<(), &'static str> {
+    let bus = dbus::blocking::Connection::new_session().map_err(|_| "service")?;
     let service = bus.with_proxy(
         "org.freedesktop.secrets",
         "/org/freedesktop/secrets",
@@ -128,20 +128,31 @@ fn persistent_default() -> Option<()> {
             .ok()?;
         Some(path.to_string())
     };
-    let default = alias("default")?;
-    (default != "/" && default != alias("session")? && !default.ends_with("/session")).then_some(())
+    let default = alias("default").ok_or("service")?;
+    (default != "/"
+        && default != alias("session").ok_or("service")?
+        && !default.ends_with("/session"))
+    .then_some(())
+    .ok_or("collection")
 }
 
-fn gate() -> Option<std::fs::File> {
+struct Gate(std::fs::File);
+impl Drop for Gate {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+fn gate() -> Result<Gate, &'static str> {
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
-    let root = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
-    let meta = root.symlink_metadata().ok()?;
+    let root = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").ok_or("storage")?);
+    let meta = root.symlink_metadata().map_err(|_| "storage")?;
     if !root.is_absolute()
         || !meta.is_dir()
         || meta.mode() & 0o077 != 0
         || meta.uid() != rustix::process::geteuid().as_raw()
     {
-        return None;
+        return Err("storage");
     }
     let file = std::fs::OpenOptions::new()
         .create(true)
@@ -150,12 +161,15 @@ fn gate() -> Option<std::fs::File> {
         .mode(0o600)
         .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
         .open(root.join("guuu-profiles.lock"))
-        .ok()?;
-    if !file.metadata().ok()?.is_file() {
-        return None;
+        .map_err(|_| "storage")?;
+    if !file.metadata().map_err(|_| "storage")?.is_file() {
+        return Err("storage");
     }
-    file.try_lock().ok()?;
-    Some(file)
+    file.try_lock().map_err(|error| match error {
+        std::fs::TryLockError::WouldBlock => "busy",
+        std::fs::TryLockError::Error(_) => "storage",
+    })?;
+    Ok(Gate(file))
 }
 
 fn clear_verified(tool: &str, purpose: &str) -> Option<Value> {
@@ -186,20 +200,34 @@ fn permission_dir(tool: &str) -> Option<std::path::PathBuf> {
         .then_some(path)
 }
 
+fn status(tool: &str) -> Result<(), &'static str> {
+    use std::os::unix::fs::PermissionsExt;
+    if !std::fs::metadata(tool).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0) {
+        return Err("missing-tool");
+    }
+    let _gate = gate()?;
+    persistent_default()?;
+    permission_dir(tool).ok_or("storage")?;
+    profiles(tool).ok_or("catalogue")?;
+    Ok(())
+}
+
 fn execute(tool: &str, req: Request) -> Option<Value> {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = LOCK.lock().ok()?;
-    let _gate = if cfg!(test) { None } else { Some(gate()?) };
-    if !cfg!(test)
-        && matches!(
-            req.op.as_str(),
-            "available" | "savePassword" | "loadPassword"
-        )
-    {
-        persistent_default()?;
+    if matches!(req.op.as_str(), "status" | "available") {
+        let result = status(tool);
+        return if req.op == "status" {
+            Some(result.err().unwrap_or("ready").into())
+        } else {
+            result.ok().map(|_| true.into())
+        };
+    }
+    let _gate = if cfg!(test) { None } else { Some(gate().ok()?) };
+    if !cfg!(test) && matches!(req.op.as_str(), "savePassword" | "loadPassword") {
+        persistent_default().ok()?;
     }
     match req.op.as_str() {
-        "available" => profiles(tool).map(|_| true.into()),
         "readProfiles" => profiles(tool),
         "writeProfiles" => {
             let data = req.data?;
@@ -362,7 +390,13 @@ pub fn attach(view: &WebView, root: &str) {
         let (tx,rx)=mpsc::channel();
         thread::spawn(move || {
             // Unit and GTK integration tests must never contact the user's keyring.
-            let reply=if cfg!(test){None}else{execute("/usr/bin/secret-tool",req)};
+            let reply=if cfg!(test){
+                match req.op.as_str(){
+                    "available"=>Some(true.into()),
+                    "readProfiles"=>Some(serde_json::json!([])),
+                    _=>None,
+                }
+            }else{execute("/usr/bin/secret-tool",req)};
             let _=tx.send(reply);
         });
         let weak=view.downgrade();
@@ -400,6 +434,15 @@ mod tests {
 
     fn request(op: &str, data: serde_json::Value) -> String {
         serde_json::json!({"cap":"fake","id":"0".repeat(32),"op":op,"data":data}).to_string()
+    }
+
+    #[test]
+    fn status_requires_capability_and_never_takes_a_secret() {
+        let status = request("status", Value::Null);
+        assert!(parse(&status, "other").is_none());
+        assert!(parse(&request("status", "secret".into()), "fake").is_none());
+        let reply = execute("/missing/tool", parse(&status, "fake").unwrap());
+        assert_eq!(reply, Some("missing-tool".into()));
     }
 
     #[test]

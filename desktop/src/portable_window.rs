@@ -293,6 +293,7 @@ mod tests {
         let blobs = format!("blob:{}", start.strip_suffix("portable/").unwrap());
         navigate(&view, start.clone(), blobs.clone());
         crate::journal::attach(&view, &start);
+        crate::keyring::attach(&view, &start);
         let downloaded = std::rc::Rc::new(Cell::new(false));
         let flag = downloaded.clone();
         context.connect_download_started(move |_, download| {
@@ -316,12 +317,34 @@ mod tests {
                 if (!isSecureContext || !document.querySelector('#login #url') ||
                     ['__TAURI_INTERNALS__','__TAURI__','ipc'].some(k=>k in window))
                     throw Error('isolation');
-                import(new URL('./native-journal.js',location.href).href).then(({nativeAvailable})=>{
+                document.title='test-journal';
+                import(new URL('./native-journal.js',location.href).href).then(async({nativeAvailable})=>{
                     if(!nativeAvailable('https://abc.s3.us-east-1.idrivee2.com') || window.takeGuuuJournal)
                         throw Error('journal');
-                    const a=document.createElement('a');
-                    a.href=URL.createObjectURL(new Blob(['test']));
-                    a.download='test.txt'; document.body.append(a); a.click();
+                    // WebKit can signal Finished before the module graph has run.
+                    // Wait for consumption without importing app.js on its behalf.
+                    while(typeof window.takeGuuuKeyring==='function')
+                        await new Promise(resolve=>setTimeout(resolve,50));
+                    document.title='test-trousseau';
+                    if(window.takeGuuuKeyring || typeof window.guuuKeyringReturn!=='function')
+                        throw Error('trousseau');
+                    document.title='test-consentement';
+                    const remember=document.querySelector('#remember-direct');
+                    const automatic=document.querySelector('#auto-direct');
+                    if(!remember || !automatic || remember.checked || automatic.checked || !automatic.disabled)
+                        throw Error('consentement');
+                    remember.click();
+                    document.title='test-disponibilite';
+                    const ready=setInterval(()=>{
+                      if(automatic.disabled) return;
+                      clearInterval(ready);
+                      remember.click();
+                      if(!automatic.disabled || automatic.checked) throw Error('retrait');
+                      document.title='test-telechargement';
+                      const a=document.createElement('a');
+                      a.href=URL.createObjectURL(new Blob(['test']));
+                      a.download='test.txt'; document.body.append(a); a.click();
+                    },50);
                 });
                 true
             "#,
@@ -344,7 +367,11 @@ mod tests {
         };
         pump(15000, &|| result.get() && downloaded.get());
         assert!(result.get(), "connexion et isolation WebKit");
-        assert!(downloaded.get(), "téléchargement depuis un blob local");
+        assert!(
+            downloaded.get(),
+            "étape WebKit inachevée : {:?}",
+            view.title()
+        );
         view.load_uri("data:text/html,blocked");
         pump(500, &|| false);
         assert_eq!(view.uri().as_deref(), Some(start.as_str()));
