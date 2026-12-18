@@ -4,6 +4,45 @@
 
 [Diagnostic du premier démarrage du Drive](PERFORMANCE_DRIVE.md)
 
+<a id="distribution-web"></a>
+## Distribution Web et versions RC18 en préparation
+
+La cible fonctionnelle est `0.1.0-rc18` pour le Web et les clients embarqués. Les paquets [Linux](packaging/README.md) visent la révision 13, [Android](android/README.md) le code 18 et [Windows](windows/README.md) la version du client dans `VERSION.txt`. Conserver les liens natifs RC17 jusqu’à qualification des nouveaux fichiers. Les contrôles historiques ci-dessous concernent les versions indiquées.
+
+Depuis la racine du checkout propre à distribuer, construire le seul livrable Web public dans un dossier temporaire neuf et vérifier l’archive contre la même révision.
+
+```bash
+out=$(mktemp -d)
+bash packaging/web.sh "$out"
+python3 packaging/static-zip.py --verify "$out/guuu-web.zip"
+python3 packaging/test_static_zip.py
+```
+
+Conserver le commit, l’identifiant Git de l’arbre portable et l’empreinte du ZIP. Décompresser dans un répertoire vierge et comparer les fichiers servis à cette extraction, en particulier `index.html`, `manifest.webmanifest`, `media-sw.js`, les modules JS et les icônes. Servir chaque type avec son MIME, sans réécrire les modules absents vers le HTML. Tester séparément `/`, `/portable/` et `/apps/drive/` sur une origine HTTPS dédiée. Utiliser des segments composés de lettres ASCII, chiffres, tirets ou soulignés avec barre finale. Réserver `/s/` aux liens historiques. La base publique personnalisée accepte au plus 300 caractères, sans port explicite, paramètres ni fragment.
+
+Vérifier que `start_url` et `scope` du manifeste résolvent le même dossier que la page. Contrôler dans les outils du navigateur le script et la portée du service worker. Si un autre script couvre la page, GUUU signale le conflit et désactive la lecture par plages. Ne pas désinscrire le service tiers. Tester sur une origine dédiée. Déployer l’ensemble des fichiers en une opération, avec revalidation des ressources. Attendre la fin des transferts et lectures avant de fermer les onglets pour laisser le nouveau worker prendre le relais. Ne pas mettre en cache les réponses déchiffrées `__media/` ni enregistrer les liens privés dans les traces.
+
+Le ZIP ne contient aucun service Python/SQLite. Déployer séparément la [passerelle facultative](gateway/README.md) si des liens historiques ou des remises uniques l’exigent. Préserver leurs adresses et leur état. Pour une nouvelle origine, suivre la [procédure de reprise du profil](README.md#web-autonome) avant de supprimer des données locales.
+
+<a id="cors-s3"></a>
+### CORS du stockage S3
+
+Exemple minimal pour le Drive Web en lecture et création conditionnelle, à adapter à l’origine du client. Vérifier les règles existantes avant de les modifier. La syntaxe suit la [documentation Amazon S3 sur CORS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/ManageCorsUsing.html), consultée le 18 décembre 2026. Les requêtes sont définies dans [s3.js](portable/s3.js) et [direct-s3.js](portable/direct-s3.js).
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://drive.example.org"],
+    "AllowedMethods": ["GET", "PUT"],
+    "AllowedHeaders": ["Authorization", "If-None-Match", "x-amz-date", "x-amz-content-sha256"]
+  }
+]
+```
+
+Pour la révocation directe et le nettoyage conditionnel, ajouter `DELETE` aux méthodes, `If-Match` aux en-têtes et `"ExposeHeaders": ["ETag"]` à la règle. Limiter les autorisations de suppression dans la politique S3 aux objets de partage et d’association concernés. CORS ne confère aucun droit sur les objets. Les plages locales du lecteur ne nécessitent pas d’autoriser `Range` sur S3.
+
+Avec des données synthétiques, vérifier dans le navigateur la réponse préliminaire OPTIONS, l’origine renvoyée et les en-têtes demandés puis la réponse réelle, y compris sur erreur 403 ou 412. Contrôler que le second PUT conditionnel refuse l’écrasement et que l’ETag est lisible avant tout essai de retrait. Si le navigateur masque la réponse, comparer avec les traces du fournisseur sans copier les identifiants, signatures ou paramètres privés.
+
 ## Référence avant évolution du Drive (BASE-01, BASE-02, BASE-05)
 
 Le 18 décembre 2026, la branche `main` était propre à `20e72f0` avant planification. À `a436f3a`, `git diff --stat 20e72f0` ne distingue que la roadmap. Le paquet Rust racine indique 0.1.0, la [préversion distribuée](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc17) porte le suffixe RC17. La version effectivement servie par un site reste à contrôler par comparaison des ressources déployées avec l’archive. La matrice décrit le code, sans présumer des capacités des appareils.
@@ -116,7 +155,7 @@ Le test envoie un corpus synthétique chiffré sous `guuu-tests/<nonce>/payload.
 
 ## Valider
 
-Pour reproduire la [validation Linux](tests/README.md#validation-linux) avec les caches déjà prêts, lancer `bash tests/ci.sh`. Le [workflow GitHub](.github/README.md) ajoute les audits npm en ligne. Ces contrôles ne nécessitent ni secrets ni compte S3.
+Pour reproduire la [validation Linux](tests/README.md#validation-linux) avec les caches déjà prêts, lancer `bash tests/ci.sh`. Le [workflow GitHub](.github/CI.md) ajoute les audits npm en ligne. Ces contrôles ne nécessitent ni secrets ni compte S3.
 
 Depuis la racine du projet, avec Rust édition 2024, rustfmt et Clippy, exécuter les commandes suivantes.
 
