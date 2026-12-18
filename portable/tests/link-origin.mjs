@@ -101,7 +101,8 @@ test('Routes canoniques, fragments historiques et relais DNS encodé sans redire
   assert.equal(validateWebBase(official),official+'/s/')
   assert.equal(validateWebBase(site),site+'/')
   assert.equal(validateWebBase(site+'/portable/'),site+'/portable/')
-  for(const invalid of [site+'/s/',site+'/portable',site+'/other/',site+'//',site+'?a',official+'/portable/'])
+  for(const path of ['/other/','/drive_1/app-v2/']) assert.equal(validateWebBase(site+path),site+path)
+  for(const invalid of [site+'/s/',site+'/portable',site+'/./',site+'/a/../',site+'/%2e/',site+'/a//b/',site+'//',site+'?a',official+'/portable/'])
     assert.throws(()=>validateWebBase(invalid))
   for(const kind of ['pair','access','link']){
     const flag=kind==='link'?'.1':''
@@ -112,7 +113,7 @@ test('Routes canoniques, fragments historiques et relais DNS encodé sans redire
     assert.deepEqual(parseLink(site+'/s/'+legacy),{fragment:legacy,origin:site})
     const prefix=legacy+'.v2.'
     const fragment=prefix+base64(relay.slice(8))
-    for(const webBase of [site+'/',site+'/portable/',official+'/s/'])
+    for(const webBase of [site+'/',site+'/portable/',site+'/drive_1/app-v2/',official+'/s/'])
       assert.deepEqual(parseLink(webBase+fragment),{fragment,origin:relay,webBase})
     for(const bad of [site+'/s/',official+'/',site+'//',site+'/../',site+'/%2f',site+'/?redirect=x'])
       assert.throws(()=>parseLink(bad+fragment))
@@ -152,7 +153,7 @@ test('Partage S3 lié au site de lecture et à la destination du manifeste',asyn
   const id='a'.repeat(64),seed='b'.repeat(64),url='https://bucket.s3.example.org'
   const descriptor={url,region:'eu-west-1',accessKey:'demo',prefix:'guuu/v2/'+'d'.repeat(64)+'/',
     id,issued:1700000000000,ttl:604800,signature:'c'.repeat(64)}
-  for(const webBase of ['https://guuu.fr/s/','https://demo.example.org/','https://demo.example.org/portable/']){
+  for(const webBase of ['https://guuu.fr/s/','https://demo.example.org/','https://demo.example.org/portable/','https://demo.example.org/drive_1/app-v2/']){
     const text=await directShareUrl(webBase,id,seed,descriptor,'1')
     const fragment=new URL(text).hash
     assert.deepEqual(parseLink(text),{fragment,webBase,origin:url,direct:true})
