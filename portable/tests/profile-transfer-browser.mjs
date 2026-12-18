@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
+import {launchFixture} from './launch-fixture.mjs'
 import {base,origin,objects,bucket,unexpected} from './mock-s3.mjs'
 import {openSettings} from './settings-helper.mjs'
 
 const other='https://second.s3.eu-west-4.example.invalid'
 const second=new Map()
-const browser=await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1']})
+const browser=await launchFixture({loopback:true})
 const filename='synthetic-A.txt'
 let release,held=false,disabled=false
 const gate=new Promise(resolve=>{release=resolve})

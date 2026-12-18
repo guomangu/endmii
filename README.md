@@ -8,14 +8,13 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 > **La RC18 est une préversion Linux, Windows et Web.** Android reste sur la RC17 signée. Le site public peut servir une version antérieure. Commencez avec des fichiers de test et gardez une copie indépendante de vos données.
 
-**Après la RC18, en qualification locale.** Pour ouvrir un code sans visiter le site d’envoi, collez-le dans GUUU. GUUU1 conserve le lien historique complet. GUUU2 permet un accès direct sans site public. Si vous avez seulement le fragment d’un ancien lien et que GUUU vous demande l’adresse d’origine, indiquez l’adresse exacte fournie par l’émetteur, avec le port éventuel, le chemin et la barre finale. Si la vérification échoue, demandez le lien complet. Ne transmettez ni le code ni le fragment à un service de dépannage. Voir le [guide d’auto-hébergement](AUTO_HEBERGEMENT.md).
-
-
 **Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC18. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
 
 ## Version locale de qualification après la RC18
 
 Les paquets locaux de révision 14 ajoutent la sélection native de dossiers sous Fedora et les codes d’accès portables. Les téléchargements RC18 ci-dessous restent historiques. Consultez le [bilan des tests](QUALIFICATION.md#diagnostic-après-la-rc18) et le [guide d’auto-hébergement](AUTO_HEBERGEMENT.md).
+
+Pour ouvrir un code sans visiter le site d’envoi, collez-le dans GUUU. GUUU1 conserve le lien historique complet. GUUU2 permet un accès direct sans site public. Si vous avez seulement le fragment d’un ancien lien et que GUUU vous demande l’adresse d’origine, indiquez l’adresse exacte fournie par l’émetteur, avec le port éventuel, le chemin et la barre finale. Si la vérification échoue, demandez le lien complet. Ne transmettez ni le code ni le fragment à un service de dépannage.
 
 Dans le Drive installé sous Fedora, ouvrez le dossier de destination, puis **Importer un dossier**. Sélectionnez une seule racine et vérifiez le récapitulatif avant l’envoi. Les dossiers vides et les homonymes dans des dossiers distincts sont conservés. Une source modifiée ou un lien symbolique demande une nouvelle sélection. Sur le Web, certains sélecteurs ne signalent pas les dossiers vides. Pour des fichiers indépendants, utilisez **Importer des fichiers**.
 

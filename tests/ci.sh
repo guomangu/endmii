@@ -73,7 +73,13 @@ node --test --test-concurrency=2 portable/tests/{trash,trash-engine,handoff-desk
     done
     kill -0 "$server"
     node portable/tests/direct-sharing-browser.mjs --code-only
-    for suite in account-browser profile-transfer-browser relaunch entry-window-browser automation-browser form media artwork-browser media-range mp4-browser remux-browser verify trust-browser directory android-files invitation-browser login-mobile s3-drive trash-browser links-browser direct-sharing-browser direct-pairing-browser pairing-browser relay-browser \
+    if [[ ${GUUU_TEST_FIREFOX:-0} == 1 ]]; then
+        node portable/tests/direct-sharing-browser.mjs --firefox --code-only
+        for suite in direct-sharing-browser direct-pairing-browser pairing-browser profile-transfer-browser directory-picker-browser; do
+            node "portable/tests/$suite.mjs" --firefox
+        done
+    fi
+    for suite in directory-picker-browser account-browser profile-transfer-browser relaunch entry-window-browser automation-browser form media artwork-browser media-range mp4-browser remux-browser verify trust-browser directory android-files invitation-browser login-mobile s3-drive trash-browser links-browser direct-sharing-browser direct-pairing-browser pairing-browser relay-browser \
         local-browser policies-browser password-browser keyring-browser settings-secrets windows-browser discovery moved-browser v2-browser migration-browser list-etags; do
         node "portable/tests/$suite.mjs"
     done

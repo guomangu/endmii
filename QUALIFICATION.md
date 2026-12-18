@@ -2,6 +2,81 @@
 
 Le cahier du 18 décembre 2026 définit les scénarios ci-dessous. « À qualifier » indique une preuve encore manquante pour le parcours complet. Les identifiants T01 à T24 de ce tableau sont indépendants des anciens numéros des tests Rust. Consulter la [matrice des clients](DEVELOPPEMENT.md) et les [mesures du Drive](PERFORMANCE_DRIVE.md).
 
+## Diagnostic après la RC18
+
+Évaluation locale du 18 décembre 2026. Référence publiée `8011f22`, code candidat `741207d`, révision Linux 14. Les essais utilisent des identifiants fictifs. Le tableau distingue le périmètre réussi de la recette bloquée sur matériel. Les anciens résultats ci-dessous restent attachés à leur propre version.
+
+### Incidents, corrections et limites
+
+| Lot | Reproduction et intervention | Preuve et portée |
+|---|---|---|
+| 1 · Lecture | Sous WebKitGTK, un premier appel à play peut être refusé avant le premier échantillon. Le lecteur conserve l’erreur locale et propose **Lire**. | Réussi sur écran virtuel avec [médias courts](tests/native/short_media.py), WAV, MP3, WebM, MP4 et refus injecté suivi d’une reprise. L’avancement du lecteur ne prouve pas une sortie sonore sur les haut-parleurs. |
+| 2 · Journal | Un repère déjà vérifié était relu. Le moteur réutilise cette preuve pendant l’ouverture et expose les compteurs. | Réussi en mode strict, [20 reprises et huit ajouts](PERFORMANCE_DRIVE.md). Les 510 anciens événements requièrent toujours 510 lectures. Aucun index de test en production. Cache segmenté persistant différé tant que l’équivalence des droits individuels reste indémontrée. |
+| 3 · Identifiants | Une demande de sauvegarde pouvait aboutir sans conservation. Le formulaire distingue l’envoi, la récupération et le déverrouillage demandé. | Réussi avec gestionnaire simulé dans [password-browser](portable/tests/password-browser.mjs). Vérification des invites et de la persistance du gestionnaire réel bloquée. |
+| 4 · Diffusion | Les erreurs d’import pouvaient donner une liste vide. Le bureau complet distingue les états Cast, DLNA et AirPlay et conserve les réponses partielles. Le Drive expose la capacité du navigateur. | [Tests Python](desktop/src/cast_test.py) et vérifications du pont. Aucune certification de récepteur physique. Intégration de services natifs supplémentaires au Drive Windows et Android non livrée. |
+| 5–6 · Accès | Des entrées QR, URL, fichier et collage suivaient des chemins différents. Validation commune avant consentement et conservation temporaire en cas de session occupée. Vérification des profils importés avant bascule. | [Codes](portable/tests/access-code.mjs), [fichiers](portable/tests/access-file.mjs), [association](portable/tests/direct-pairing.mjs) et [migration de profil](portable/tests/profile-transfer-browser.mjs). L’aperçu ne consomme pas un retrait. Pas de lecture spontanée du presse-papiers. |
+| 7 · Taille | Les signatures d’un gros partage pouvaient dépasser le manifeste. Découpage par racines et lecteur expérimental par pages. | [5 To logiques et six blocs vérifiés](PERFORMANCE_DRIVE.md). Émission des pages désactivée par défaut. Stockage réel et coût fournisseur à qualifier. |
+| 8 · Durée et retrait | Distinguer durée du lien et autorisations déjà remises. Contrôle du manifeste avant retrait, vérification après suppression et présentation des changements avant publication manuelle. | [Tests du relais](portable/tests/links.mjs) et [accès direct](portable/tests/direct-sharing.mjs). L’actualisation automatique refuse tout changement de contenu. Pas de diffusion automatique des futurs ajouts ni de retrait des copies déjà obtenues. |
+| 9 · Historique | Une limite locale pouvait empêcher de conserver le moyen de révoquer. Historique émis paginé et chiffré, accès reçus sur consentement, liés au profil local. | Quotas et écritures concurrentes testés localement. Pas de synchronisation des historiques entre appareils sans garanties de confidentialité et de convergence des retraits. |
+
+### Codes et adresses
+
+L01–L06 et L12 font intervenir deux origines HTTPS interceptées par Playwright. [direct-sharing-browser](portable/tests/direct-sharing-browser.mjs) limite chaque client aux ressources de son propre site et vérifie que chaque autre requête cible le seul S3 simulé. Le mode `--code-only` n’autorise donc aucune requête à guuu.fr ou au site d’émission depuis l’invité. Le téléchargement est comparé au témoin. Cette preuve concerne le parcours intercepté et ne couvre pas le trafic système du navigateur.
+
+L07–L11 sont répartis entre les suites d’association, les tests de configuration, les tests d’activation et [la PWA statique](portable/tests/static-pwa.mjs). Les refus de stockage, les anciennes bases, l’échéance et les versions inconnues doivent rester bloquants. Les essais locaux ne remplacent pas une politique CORS et IAM du fournisseur. Voir les [paramètres et la marche arrière](AUTO_HEBERGEMENT.md).
+
+### F1 · Sélection Fedora
+
+Sur le poste de référence, Ultramarine 44 avec GNOME Wayland, RPM 13, GTK 3.24.52 et WebKitGTK 2.54.3. Le banc reproduit une demande d’ouverture de fichiers multiples pour webkitdirectory. Le [pont GTK](desktop/src/README.md) réserve SELECT_FOLDER au bouton de dossier. Il remet des chemins relatifs et des tranches bornées au document local. Le bouton de fichiers garde son propre chemin. Voir [GTK 3, actions du sélecteur](https://docs.gtk.org/gtk3/enum.FileChooserAction.html) et [webkitdirectory](https://developer.mozilla.org/en-US/docs/Web/API/HTMLInputElement/webkitdirectory), consultés le 18 décembre 2026.
+
+Quatre conteneurs Podman sans privilèges, DNF hors réseau. Installation de la révision 14 ou installation de la 13 puis mise à jour. Pour chaque ligne, rpm -V réussi, démarrage de l’entrée de menu par GIO sous Xvfb et fenêtre visible. Les 73 modules JavaScript servis par chaque installation correspondent au dépôt. Pour l’aller-retour, ces modules ont été injectés dans le [banc GTK](tests/native/README.md) sur l’hôte sous Mutter avec le pont Rust de test et S3 simulé. Le sélecteur dans le conteneur échoue sur l’imbrication Glycin/Bubblewrap. L’essai du menu et du sélecteur en une seule passe sur un poste Wayland physique reste bloqué.
+
+| Fedora | GTK et WebKitGTK | DNF et lancement | Arbre après réouverture | SHA-256 des fichiers |
+|---|---|---|---|---|
+| 44 neuf | 3.24.52-3 et 2.54.3 | Réussi | 5 dossiers sur 5 | 4 sur 4 |
+| 44 mise à jour | 3.24.52-3 et 2.54.3 | Réussi | 5 sur 5 | 4 sur 4 |
+| 45 neuf | 3.24.52-7 et 2.54.5 | Réussi | 5 sur 5 | 4 sur 4 |
+| 45 mise à jour | 3.24.52-7 et 2.54.5 | Réussi | 5 sur 5 | 4 sur 4 |
+
+La [comparaison](tests/native/directory.html) exige la racine Essai GUUU, Musique, Musique/Été, Vidéos et Vide. Les deux commun.txt de contenus distincts, notes.txt et zéro.bin sont relus via le moteur déchiffrant. Chaque empreinte est comparée au contenu témoin. Le stress de 4 101 fichiers et la lecture de plages d’un fichier creux de 16 Gio ont réussi, avec un maximum de 176 844 Kio pour un processus enfant. Ce chiffre ne représente pas la somme des processus. Aucun envoi de 16 Gio vers un fournisseur.
+
+### Q1 · Parcours par plateforme
+
+| Cible | Réussi sur le banc | Bloqué ou non qualifié |
+|---|---|---|
+| Drive Fedora | Résultats F1. Binaire extrait du RPM, démarrage à froid et à chaud via D-Bus, focus et absence de lecture du presse-papiers. Revue BrowserOS de l’annulation puis de la confirmation avec pont et S3 simulés. | Portail Wayland, redémarrage du poste, profils réels et sortie acoustique. |
+| Bureau complet Linux | Construction, contrôle des ressources du client complet et du Drive, tests du pont et du lecteur. | Diffusion de bout en bout vers un appareil physique. |
+| Windows x64 | Compilation croisée, vérification du ZIP, tests Rust et simulation navigateur. | Processus natif, stockage DPAPI, Edge, reprise et port dynamique sous Windows réel. |
+| Android | APK isolée, vérification de signature de test, manifeste et 262 144 cas canoniques Java. Android 15 émulé avec WebView 124, collage à froid, réception GUUU1 à froid et à chaud avec consentement refusé, demande d’association conservée pendant le collage puis visible après annulation. | Certificat historique, mise à niveau sur téléphone, association de domaine vérifiée et arrière-plan réel. Le test démarre l’activité explicitement. |
+| HTTPS | Chromium 160.0.8195.19 et Firefox Playwright 162.0, partage direct sur deux origines, code seul et lien compatible. Contrôle de confidentialité Chromium sur ZIP extrait. | Gestionnaire réel, CORS d’un stockage externe, caméra matérielle. |
+| PWA | ZIP extrait sous HTTPS local aux chemins /, /s/, /portable/ et /drive_1/app-v2/, port explicite, lecture par plages, transfert, réouverture, hors connexion et migration de profil. | Installation depuis le menu système sur appareils réels, mise à jour longue pendant lecture et transfert. |
+
+Ces parcours séparés ne constituent pas une recette continue sur six appareils. Le scénario complet avec deux comptes réels isolés, reprise d’un film, récepteur physique, révocation concurrente et retour à une version antérieure reste à effectuer sur données synthétiques avec droits vérifiés. Ne pas modifier la politique du stockage de l’utilisateur pour le reproduire.
+
+### Régressions vérifiées
+
+- Node 22.23.4, cinq groupes portables et adaptateurs du bureau, 248 réussites. Cinq tests supplémentaires sur les transferts en arrière-plan et les frontières natives. Onze tests du bureau Web. Douze tests Python de distribution et trois du service de diffusion.
+- Rust, 54 réussites à la racine, 78 sur le bureau et huit pour Windows sur l’hôte Linux. Huit cas ignorés par défaut car ils demandent des environnements distincts. Aucune exécution sur un espace S3 réel.
+- Chromium, 36 suites portables, mode code seul et deux essais courts d’endurance. Les six parcours [multi-navigateurs](portable/tests/README.md#codes-consentement-et-grands-partages) sont passés sous Chromium et Firefox. Firefox a aussi couvert l’association directe et par relais, l’import de profil et la sélection de dossier simulée. La seconde passe Chromium a nécessité de rétablir son propre chemin d’installation après le test avec un répertoire réservé à Firefox.
+- Bureau complet, prévisualisation à 1 440, 1 024, 390 et 320 pixels. Commandes de diffusion et expiration simulées à 320 et 1 440 pixels. Contrôle du masquage des captures en mémoire. Les contrôles ont été exécutés par groupes, sans lancement intégral de la CI ni nouvel audit des dépendances.
+
+### Livraison locale et reprise
+
+Le dossier local `target/qualification-741207d` est exclu de Git. Depuis ce dossier, exécuter `sha256sum -c SHA256SUMS`. Les empreintes identifient cette construction locale. Elles ne constituent pas une signature de distribution. Le RPM n’a pas de signature OpenPGP vérifiée et l’APK est signée avec une clé de qualification éphémère. Le contrôle des ressources Web a comparé 80 fichiers. Le binaire Linux embarqué porte l’empreinte SHA-256 `74a52a301bc17055d48077208b496d3bf66fec9981a1ed45261091239ba0b02f`.
+
+```text
+c33d936ea7b703f1969afe0e7b531cab4376bfeec34c1b12e31776f8e100bb05  guuu-0.1.0-14.fc44.x86_64.rpm
+b6947c88ad101bf10f374d1df5f989af92ce80c5c317a7e917085da899f52dc9  guuu-0.1.0-linux-x86_64.tar.gz
+7e1d68d9397e8da9130e6ba7f1547f12bca87201fb6905f3a95c3cd6a2f2f4a8  guuu-android-test.apk
+dbfb145dfa8ea89dba68676c6f5a018996f30553570b1fd3485b3cf10ddee7d4  guuu-web.zip
+d9fcbeedd83fa2d512f081c6e957c1a5e7fa786a75598180c78413f6124b7d07  guuu-windows-x86_64.zip
+4faf501e62a36248de9290ef54278cb87ea6352f62d8bc612fc872bccab41043  guuu_0.1.0-14_amd64.deb
+```
+
+En cas de régression, arrêter les nouvelles émissions concernées en gardant les lecteurs. Conserver une copie chiffrée vérifiée des profils, des capacités de révocation et de l’état récent avant de changer de client. Revenir au site statique précédent par bascule du répertoire uniquement s’il comprend les formats utilisés. Pour les applications installées, tester la version antérieure sur un profil de qualification distinct, sans remplacer le profil courant. Si une ancienne version ne comprend pas une génération récente, revenir au lecteur compatible et rapprocher les opérations avant toute nouvelle écriture. Ne pas vider globalement caches, trousseau ou stockage S3.
+
+Références de vérification du 18 décembre 2026 pour les conditions de suppression et les autorisations déjà remises, [suppressions conditionnelles S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-deletes.html) et [durée des URL présignées](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html). L’implémentation du fournisseur utilisé doit encore être qualifiée.
+
 ## Référence avant modification du produit
 
 Le code produit de `c50cbe4` correspond à `20e72f0` (RC17). Les huit fichiers de distribution locaux concordent avec `SHA256SUMS`. La comparaison du site déployé reste ouverte.

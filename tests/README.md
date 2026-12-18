@@ -108,3 +108,5 @@ Exécuter `node --test tests/rc17-access.mjs` pour les accès simulés et suivre
 Le scénario T16 passe d’une piste dont le cache répond tardivement au morceau illustré, puis à une piste sans métadonnées. Il contrôle le texte non interprété, la miniature, la durée en mode réduit, les informations génériques de Media Session et l’absence de recherche de voisin à la racine invitée. Les contrôles natifs et l’écran verrouillé physique demandent une validation distincte.
 
 `app-link.sh` exécute les vecteurs de `AppLinkTest.java`, y compris GUUU1 et GUUU2. `ci.sh` lance les [tests portables](../portable/tests/README.md) et les contrôles du [bureau natif](native/README.md).
+
+Le groupe Chromium de `ci.sh` inclut la sélection de dossier. Avec Firefox installé par Playwright, `GUUU_TEST_FIREFOX=1` ajoute six parcours de partage, association, transfert de profil et sélection de dossier. Voir les [tests portables](../portable/tests/README.md#codes-consentement-et-grands-partages).

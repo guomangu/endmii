@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
+import {launchFixture} from './launch-fixture.mjs'
 import {base,origin,storage,unexpected} from './mock-s3.mjs'
 
-const browser=await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1']})
+const browser=await launchFixture({loopback:true})
 const page=await browser.newPage({serviceWorkers:'block'})
 page.setDefaultTimeout(10000)
 let writes=0

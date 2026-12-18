@@ -1,7 +1,7 @@
 import {openSettings} from './settings-helper.mjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
+import {launchFixture} from './launch-fixture.mjs'
 import {randomId} from '../crypto.js'
 import {bucket,objects,unexpected} from './mock-s3.mjs'
 
@@ -50,7 +50,7 @@ async function intercept(route,receiver){
   else if(url.href!==api+'/cancel') throw Error('Opération de relais inattendue')
   return reply({ok:true})
 }
-const browser=await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND']})
+const browser=await launchFixture()
 async function device(receiver){
   const page=await browser.newPage({serviceWorkers:'block',viewport:{width:receiver?320:1440,height:840}})
   page.setDefaultTimeout(15000)
