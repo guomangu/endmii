@@ -1,3 +1,4 @@
+import {artworkStore,forgetArtwork} from './artwork-cache.js'
 import {moveResolver,validateTrash,projectTrash,trashSelection} from './trash.js'
 import {legacyId,identityV1,identityV2,parseReference} from './vault-identity.js'
 import {indexEligible,inventory,unchanged,usable,readIndex,publishIndex} from './journal-index.js'
@@ -473,6 +474,7 @@ class Session {
           if(!this.locked && (error.status===401 || error.status===403) &&
             /^(?:account\.key$|vault\.json$|journal\/|data\/|thumb\/)/.test(path)){
             this.#revoked=true
+            forgetArtwork(this.#artProfile)
             this.lock()
           }
           throw error
@@ -526,7 +528,7 @@ class Session {
     return structuredClone({entries:direct,parent,trail,childCounts,tags,playlists,history})
   }
   lock() {
-    this.#cached=this.#index=undefined
+    this.#cached=this.#index=this.#artCache=undefined
     this.#controller.abort()
     this.#events.clear()
     this.#parents.clear()
@@ -1739,6 +1741,32 @@ class Session {
         } else await this.#append(event)
       }
     })
+  }
+  #artProfile
+  #artCache
+  bindArtworkProfile(id){
+    if(this.locked || this.#access!=='owner' || !validId(id) || !stableOrigin()) return
+    this.#artProfile=id
+    this.#artCache=artworkStore(id,this.connectionId,this.#key,this.signal)
+  }
+  get artworkCache(){return this.#artCache}
+  get artworkRevision(){return this.#treeRevision}
+  artworkNeighbors(parent){
+    this.#active()
+    this.#index ??= folderIndex(this.#projection().entries)
+    const cache=this.#index.covers ??= new Map()
+    if(cache.has(parent)) return structuredClone(cache.get(parent))
+    const result=[]
+    for(const item of this.#index.children.get(parent)||[]){
+      if(!item.folder && /^(cover|folder)\.(jpe?g|png|webp)$/i.test(item.name)){
+        const {id,parent,name,size,modified}=item
+        result.push({id,parent,name,size,modified})
+        if(result.length>=32) break
+      }
+    }
+    if(cache.size>=64) cache.delete(cache.keys().next().value)
+    cache.set(parent,result)
+    return structuredClone(result)
   }
   async thumbnail(id) {
     this.#active()
