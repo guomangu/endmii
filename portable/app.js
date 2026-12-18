@@ -1531,7 +1531,8 @@ const paths=[
   'M9 17V6l11-3v12 M9 17a3 3 0 1 1-3-3h3 M20 15a3 3 0 1 1-3-3h3',
   'M3 6h12v12H3Z M15 10l6-4v12l-6-4',
   'M5 3h9l5 5v13H5Z M14 3v6h5 M9 13h6 M9 17h4',
-  'M4 4h6v6H4Z M14 4h6v6h-6Z M4 14h6v6H4Z M14 14h6v6h-6Z'
+  'M4 4h6v6H4Z M14 4h6v6h-6Z M4 14h6v6H4Z M14 14h6v6h-6Z',
+  'M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7'
 ]
 for(const [index,label] of sections.entries()) {
   const item=button(label,()=>navigate(label))
