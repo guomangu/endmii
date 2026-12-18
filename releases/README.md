@@ -4,6 +4,8 @@
 
 La RC18 reste en qualification. Depuis un même commit propre, suivre les guides [Linux et Web](../packaging/README.md), [Windows](../windows/README.md) et [Android](../android/README.md). Copier les six distributions dans un dossier neuf hors Git. Garder les exécutables Windows de référence, clés de signature et rapports hors de ce lot. Les deux anciennes archives statiques sont remplacées par un seul ZIP Web.
 
+Avant de préparer le manifeste final, lancer `bash packaging/validate-upgrade.sh` sur le commit candidat. Le [contrôle de compatibilité RC17](../packaging/README.md#compatibilité-rc17-avant-publication) couvre les profils et partages existants sur données synthétiques. Le guide précise comment obtenir uniquement la référence manquante dans un clone superficiel. L’option `--check-only` vérifie les objets sans exécuter les bancs et ne suffit pas pour T22.
+
 Depuis la racine du projet, définir `lot` et `bin_win` comme chemins absolus du lot et du répertoire de compilation contenant `guuu.exe` et `guuu-windows.exe`. Comparer les exécutables aux originaux de compilation indépendants du ZIP. Générer le manifeste une seule fois après assemblage.
 
 ```bash
