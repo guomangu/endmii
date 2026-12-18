@@ -10,7 +10,7 @@ Pour transférer un dossier ou télécharger tout le Drive après fermeture de l
 
 Pour vérifier le client installé par RPM ou DEB, fermer les anciennes fenêtres après les transferts, puis lancer `/usr/bin/guuu-desktop --drive`. Une ancienne entrée de menu personnelle peut ouvrir un autre programme. Les commandes `type -a guuu-desktop` et `grep '^Exec=' ~/.local/share/applications/guuu.desktop /usr/share/applications/guuu.desktop` permettent de comparer les chemins si ces fichiers existent.
 
-Dans **GUUU · Mon Drive**, cocher la sauvegarde des identifiants avant celle du mot de passe. Cette seconde option est réservée au Drive Linux intégré avec un trousseau persistant. Le navigateur, même installé comme application Web, ne reçoit pas cet accès. Vérifier `/usr/bin/secret-tool` et le service Secret Service de la session graphique si l’option reste indisponible. Toute personne ayant accès à la session déverrouillée peut alors ouvrir les fichiers.
+Dans **GUUU · Mon Drive**, cocher la sauvegarde des identifiants avant celle du mot de passe. L’ouverture automatique est réservée au Drive Linux intégré avec un trousseau persistant. Le navigateur et la PWA peuvent solliciter leur propre gestionnaire de mots de passe, avec remplissage à la demande. Vérifier `/usr/bin/secret-tool` et le service Secret Service de la session graphique si l’option reste indisponible. Toute personne ayant accès à la session déverrouillée peut alors ouvrir les fichiers.
 
 ## Bureau et sauvegarde
 

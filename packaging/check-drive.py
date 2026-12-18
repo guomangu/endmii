@@ -10,7 +10,7 @@ with open(sys.argv[1], "rb") as binary:
     if not binary.seek(0, 2):
         sys.exit("Binaire vide.")
     with mmap.mmap(binary.fileno(), 0, access=mmap.ACCESS_READ) as app:
-        for name in ("desktop/src/keyring.js", "portable/app.js", "portable/local-profiles.js",
+        for name in ("desktop/src/keyring.js", "portable/app.js", "portable/local-profiles.js", "portable/browser-password.js",
                      "portable/index.html"):
             data = (root / name).read_bytes()
             if not data or app.find(data) < 0:
