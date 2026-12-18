@@ -192,11 +192,12 @@ test('Une association 404 à la consultation ne signifie pas une panne du servic
 })
 
 test('Association et accès guuv.fr : relais explicite par opération, sans modification de préférence',async t=>{
-  const {setLinkOrigin,resetLinkOrigin,linkOrigin,newLinkRoute}=await import('../link-origin.js')
+  const {resetLinkOrigin,linkOrigin,newLinkRoute,parseLink}=await import('../link-origin.js')
   const {createLink}=await import('../links.js')
   const staticSite='https://guuv.fr'
-  setLinkOrigin(staticSite)
-  t.after(resetLinkOrigin)
+  globalThis.location=new URL(staticSite)
+  resetLinkOrigin()
+  t.after(()=>{delete globalThis.location;resetLinkOrigin()})
   const calls=[]
   t.mock.method(globalThis,'fetch',async(url,{body})=>{
     calls.push(url)
@@ -206,24 +207,62 @@ test('Association et accès guuv.fr : relais explicite par opération, sans modi
     if(url===api && data.box) return Response.json({id:randomId(),token:randomId(),readKey:randomId()})
     throw Error()
   })
-  const {origin,requiresConsent}=newLinkRoute()
+  const {origin,webBase,requiresConsent}=newLinkRoute()
   assert.equal(requiresConsent,true)
   const kit=await encodeKit(config,phrase)
   const access={...coords,kind:'kit',role:'kit',ttl:3600}
   const item={id:randomId(),parent:'',folder:true,name:'Dossier'}
-  const share=origin=>createLink(config,randomId(),[item],[item.id],()=>assert.fail(),{origin,ttl:3600})
+  const share=origin=>createLink(config,randomId(),[item],[item.id],()=>assert.fail(),{origin,webBase,ttl:3600})
   await assert.rejects(sendPairing(config),LinkError)
   await assert.rejects(createAccessLink(kit,access),LinkError)
   await assert.rejects(share(),LinkError)
   assert.deepEqual(calls,[])
-  const pair=await sendPairing(config,undefined,origin)
+  const pair=await sendPairing(config,undefined,origin,webBase)
   await pair.cancel()
-  for(const link of [pair,await createAccessLink(kit,{...access,origin}),await share(origin)]){
+  for(const link of [pair,await createAccessLink(kit,{...access,origin,webBase}),await share(origin)]){
     assert.equal(link.origin,origin)
-    assert.equal(new URL(link.url).origin,origin)
+    assert.equal(new URL(link.url).origin,staticSite)
+    assert.deepEqual(parseLink(link.url),{origin,webBase,fragment:hash(link)})
   }
   assert.equal(linkOrigin(),staticSite)
   assert.deepEqual(calls,[api+'/pair',api+'/pair/cancel',api,api])
   await assert.rejects(sendPairing(config),LinkError)
   assert.equal(calls.length,4)
+})
+
+test('Association v2 sur interface et relais distincts, contrôle avant consultation',async t=>{
+  const {parseLink}=await import('../link-origin.js')
+  const origin='https://relay.example.org',webBase='https://site.example.org/portable/'
+  const {events}=relay(t,origin+'/portable/links')
+  const sender=await sendPairing(config,undefined,origin,webBase)
+  const incoming={...parseLink(sender.url),confirmed:true}
+  const {fragment}=incoming
+  await assert.rejects(receivePairing(fragment,undefined,{...incoming,webBase:'https://site.example.org/'}),LinkError)
+  await assert.rejects(receivePairing(fragment,undefined,{...incoming,origin:'https://guuu.fr'}),LinkError)
+  assert.equal(events.length,1)
+  const receiver=await receivePairing(fragment,undefined,incoming)
+  assert.equal(receiver.code,await sender.waitCode())
+  const [delivered]=await Promise.all([receiver.accept(true),sender.deliver(true)])
+  assert.equal(delivered.secretKey,config.secretKey)
+})
+
+test('Un accès v2 ne peut pas être retiré sur un autre site',async t=>{
+  const {parseLink}=await import('../link-origin.js')
+  const origin='https://guuu.fr',webBase='https://guuv.fr/'
+  const keys={id:randomId(),readKey:randomId(),token:randomId()}
+  let box,reads=0
+  t.mock.method(globalThis,'fetch',async(url,{body})=>{
+    const data=JSON.parse(body)
+    if(url===api && data.once){box=data.box;return Response.json(keys)}
+    reads++
+    assert.equal(url,api+'/read')
+    assert.equal(data.readKey,keys.readKey)
+    return Response.json({box})
+  })
+  const link=await createAccessLink(await encodeKit(config,phrase),{...coords,kind:'kit',role:'kit',ttl:3600,origin,webBase})
+  const incoming=parseLink(link.url)
+  await assert.rejects(openAccessLink(incoming.fragment,{confirm:true,incoming:{...incoming,webBase:origin+'/s/'}}),LinkError)
+  assert.equal(reads,0)
+  assert.equal((await openAccessLink(incoming.fragment,{confirm:true,incoming})).role,'kit')
+  assert.equal(reads,1)
 })

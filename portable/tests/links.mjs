@@ -349,3 +349,32 @@ test('Le lecteur 5377685 ouvre les fichiers du nouveau partage sans exposer de d
   assert.equal(state.reads,1)
   assert.equal(state.violations,0)
 })
+
+test('Partage v2 lié au site, au chemin et au relais avant lecture et après actualisation',async t=>{
+  const {parseLink}=await import('../link-origin.js')
+  const origin='https://relay.example.org',webBase='https://guuv.fr/portable/'
+  const state=await relay(t,origin)
+  const ownerKey=await aes(randomId())
+  const link=await createLink(cfg,account,entries,[dir.id],()=>secret,{origin,webBase,ttl:3600,ownerKey})
+  const incoming={...parseLink(link.url),confirmed:true}
+  const open=({fragment,...route})=>openLink(fragment,'',undefined,undefined,route)
+  const digest=value=>createHash('sha256').update(value).digest('hex').slice(0,32)
+  const stripped=incoming.fragment.split('.').slice(0,4).join('.')
+  const other='https://guuv.fr/'
+  const forged=digest(JSON.stringify(['GUUU-cap-v2',other,origin,'link',link.id,'0']))
+  for(const changed of [
+    {webBase:other},{origin:'https://other.example.org'},
+    {webBase:other,fragment:incoming.fragment.replace(/\.[a-f0-9]{32}\.v2\./,'.'+forged+'.v2.')},
+    {webBase:undefined,fragment:stripped+'.'+digest(origin)},
+    {webBase:undefined,origin:'https://guuu.fr',fragment:stripped}
+  ]) await assert.rejects(open({...incoming,...changed}),LinkError)
+  assert.equal(fetch.mock.callCount(),1)
+  await open(incoming)
+  await updateLink(cfg,account,entries,link,()=>secret,{signal:new AbortController().signal,
+    ownerKey,unchanged(){},refresh:async()=>{},confirm:async()=>true})
+  assert.equal(state.version,2)
+  await open(incoming)
+  await revokeLink(link.id,link.token,link.origin)
+  assert.equal(state.box,null)
+  assert.equal(state.violations,0)
+})
