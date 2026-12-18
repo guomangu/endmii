@@ -447,3 +447,9 @@ aside,.tools{gap:.6rem}
 #handoff-service:not(:empty){background:var(--search);padding:10px;border-radius:10px}
 #handoff-service,#pair-origin,#handoff-status,#link-origin-current,#link-origin-default{overflow-wrap:anywhere;unicode-bidi:isolate}
 #handoff-qr{width:min(320px,100%);padding:0}
+.password-choice,#auto-confirm-form:not([hidden]){display:grid;gap:.55rem;min-width:0}
+.password-choice{padding:.75rem;border-radius:12px;background:var(--search)}
+.password-choice small:empty{display:none}
+.password-choice label{overflow-wrap:anywhere}
+.password-choice input[type=checkbox]{flex-shrink:0}
+.password-choice button{white-space:normal;overflow-wrap:anywhere}

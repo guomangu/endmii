@@ -1,5 +1,6 @@
+import {browserPasswordAvailable,browserPasswordId,saveBrowserPassword,readBrowserPassword} from './browser-password.js'
 import {createWindowsProfiles,maxProfileBytes} from './windows-profiles.js'
-import {setProfileBridge,listProfiles,prepareProfile,saveProfile,unlockProfile,forgetProfile,setAuto,touchProfile,watchProfile,flushProfile} from './local-profiles.js'
+import {authorizeAuto,setProfileBridge,listProfiles,prepareProfile,saveProfile,unlockProfile,forgetProfile,setAuto,touchProfile,watchProfile,flushProfile} from './local-profiles.js'
 import {androidProfiles} from './android-profiles.js'
 import {defaultSort,compareEntries,normalizeSearch as normalize} from './sort.js'
 import {parseLink,defaultOrigin,linkOrigin,setLinkOrigin,resetLinkOrigin,validateOrigin,linkOriginPersistent} from './link-origin.js'
@@ -244,6 +245,7 @@ async function signIn(config,password,options,interactive) {
   const edit=interactive && !options.local && !options.create && !options.recover && changing
   const save=rememberEnabled() && (interactive || options.kit) && !options.local && !options.recover &&
     $('remember-'+kind).checked && !/^inbox-[a-f0-9]{64}$/.test(config.username.trim())
+  const browserConsent=save && browserEnabled() && $('auto-'+kind).checked
   const auto=!!(save && autoEnabled() && keyring && automaticAvailable && $('auto-'+kind).checked)
   const convert=save && interactive && legacy && Object.keys(legacy).every(k=>legacy[k]===config[k])
   working(true)
@@ -341,7 +343,7 @@ async function signIn(config,password,options,interactive) {
       if(!options.automatic){
         try{
           if(rememberEnabled()) await touchProfile(profile.id,profile.generation)
-          if(keyring && rememberEnabled() && autoEnabled() && profile.auto && profile.suspended && ticket===generation){
+          if(keyring && options.consent!==false && rememberEnabled() && autoEnabled() && profile.auto && profile.suspended && ticket===generation){
             await keyring('savePassword',{...passwordRef(profile),password})
             if(ticket!==generation) throw new Error()
             await setAuto(profile.id,true,false,profile.generation)
@@ -356,12 +358,25 @@ async function signIn(config,password,options,interactive) {
       catch{throw new VaultError('Le repère local du journal ne peut pas être confirmé. Vérifiez le stockage ou reconnectez-vous manuellement.')}
       if(ticket!==generation) throw new Error()
     }
+    if(options.local && !options.automatic && options.consent!==undefined && keyring){
+      try{
+        if(options.consent) await enableAuto(options.local,session,password)
+        else await disableAuto(options.local)
+        notice=options.consent?'Mot de passe sauvegardé dans le trousseau Linux.':'Mot de passe retiré du trousseau Linux.'
+      }catch{notice='Coffre ouvert. Modification non confirmée, vérifiez le trousseau dans Gérer le compte.'}
+      if(ticket!==generation) throw new Error()
+    }
     if(options.local || edit){
       const profile=localSessions.get(session) || options.local || edit
       const rows=await listProfiles()
       const valid=rows.find(p=>p.id===profile.id && p.generation===profile.generation)
       if(!valid || (options.automatic && (!autoEnabled() || !valid.auto || valid.suspended || valid!==rows[0])))
         throw new VaultError('Le profil local a changé. Rechargez la page pour vérifier le coffre sélectionné.')
+      if(ticket!==generation) throw new Error()
+    }
+    if(browserConsent || (options.local && options.consent===true && browserEnabled())){
+      const profile=localSessions.get(session)
+      if(profile) notice=await requestBrowserSave(profile,session,password,ticket)
       if(ticket!==generation) throw new Error()
     }
     if(previous && previous.session!==session) lockSession(previous.session)
@@ -482,36 +497,114 @@ async function monitorJournal(session){
 }
 let catalog=[], changing, legacy, recoveryTarget, automaticAvailable=false, linkReceived=false
 const controls=['direct','quick']
+const webClient=!windowsLauncher && !keyring && !androidProfiles && window===window.top &&
+  location.protocol==='https:' && location.hostname!=='appassets.androidplatform.net'
+const browserEnabled=()=>webClient && autoEnabled() && rememberEnabled() && browserPasswordAvailable()
+const browserWarning='Demander au gestionnaire du navigateur de conserver ce mot de passe. Il peut le synchroniser sur vos appareils. Le coffre reste verrouillé au lancement. Supprimez cette entrée depuis le gestionnaire.'
+const sentToBrowser='Demande transmise au gestionnaire de mots de passe. Vérifiez que le navigateur a bien enregistré cette entrée.'
+async function requestBrowserSave(profile,session,password,ticket){
+  try{
+    const rows=await listProfiles()
+    if(ticket!==generation || session.locked || session.access!=='owner' || !browserEnabled() ||
+      localSessions.get(session)!==profile || !rows.some(row=>row.id===profile.id && row.generation===profile.generation)) throw new Error()
+    await saveBrowserPassword(profile,password)
+    return sentToBrowser
+  }catch{return 'Demande non confirmée. Utilisez votre gestionnaire de mots de passe ou saisissez le mot de passe manuellement.'}
+}
+const autoWarning='Ouvrir automatiquement ce coffre au lancement de GUUU. Toute personne ayant accès à votre session déverrouillée pourra ouvrir vos fichiers. Réservez cette option à votre ordinateur personnel sécurisé.'
+let checking=false, keyringIssue=''
+function autoReason(){
+  if(!rememberEnabled()) return 'Sauvegarde des identifiants désactivée. Utilisez votre mot de passe à chaque ouverture.'
+  if(browserEnabled()) return ''
+  if(webClient) return !autoEnabled()?'Sauvegarde du mot de passe désactivée.':'Ce navigateur ne permet pas à GUUU de proposer directement l’enregistrement. Utilisez le remplissage de votre gestionnaire ou saisissez le mot de passe manuellement.'
+  if(keyring && !autoEnabled()) return 'Ouverture automatique désactivée. Utilisez votre mot de passe à chaque ouverture.'
+  if(!keyring){
+    const platform=windowsLauncher?'Le lanceur Windows':androidProfiles?'L’application Android':'Le navigateur'
+    return platform+' ne sauvegarde pas le mot de passe. Saisissez-le à chaque ouverture. L’ouverture automatique nécessite GUUU pour Linux et son trousseau système.'
+  }
+  if(checking) return 'Vérification du trousseau Linux…'
+  if(!automaticAvailable) return (keyringIssue || 'Trousseau Linux indisponible.')+' Déverrouillez manuellement ou revérifiez le trousseau.'
+  return ''
+}
+function localChoice(){
+  const profile=selected(), choice=$('auto-local')
+  choice.disabled=!!autoReason() || !profile || !!(profile.suspended && !profile.auto)
+  $('auto-local-help').textContent=autoReason() || (browserEnabled()?browserWarning:profile?.suspended && !profile.auto?
+    'Suppression à vérifier dans Gérer le compte.':choice.checked?
+    (profile?.suspended?'La prochaine connexion manuelle réactivera ce choix. ':'')+autoWarning:
+    'Décochée, cette option laisse le coffre verrouillé au lancement.')
+}
+function settingChoice(){
+  const profile=localSessions.get(current)
+  const enabled=!!(profile?.auto || profile?.suspended)
+  $('auto-setting').hidden=current?.access!=='owner' || isOwnerInbox()
+  $('auto-enabled').disabled=!profile || (!enabled && !!autoReason())
+  $('auto-save').textContent=browserEnabled()?'Demander au navigateur d’enregistrer':'Enregistrer dans le trousseau'
+  $('auto-setting-help').textContent=profile?.suspended && !profile.auto?
+    'Suppression du secret non confirmée. Décochez pour réessayer.':
+    autoReason() || (!profile?'Reconnectez-vous en cochant « Sauvegarder les identifiants sur cet appareil », puis choisissez la sauvegarde du mot de passe.':browserEnabled()?browserWarning:autoWarning)
+}
+function resetSetting(){
+  $('auto-confirm-form').hidden=true
+  $('auto-password').value=''
+  $('auto-feedback').textContent=''
+  const profile=localSessions.get(current)
+  $('auto-enabled').checked=!!(profile?.auto || profile?.suspended)
+  settingChoice()
+}
+function updateChoices(){
+  for(const kind of controls) $('remember-'+kind).onchange()
+  localChoice()
+  settingChoice()
+  for(const button of document.querySelectorAll('.keyring-retry')){
+    button.hidden=!keyring || !autoEnabled() || !rememberEnabled()
+    button.disabled=checking
+  }
+}
+async function checkKeyring(){
+  if(!keyring || checking) return
+  checking=true
+  updateChoices()
+  try{
+    automaticAvailable=await keyring('available')===true
+    keyringIssue=''
+  }catch{
+    automaticAvailable=false
+    const reasons={
+      'missing-tool':'Installez secret-tool pour accéder au trousseau.',
+      storage:'Le stockage persistant du trousseau est indisponible.',
+      service:'Le service de secrets Linux ne répond pas.',
+      collection:'Vérifiez que le trousseau par défaut est persistant et déverrouillé.',
+      catalogue:'Impossible de lire les profils du trousseau.',
+      busy:'Le trousseau est occupé.'
+    }
+    const reason=await keyring('status').catch(()=>null)
+    keyringIssue=Object.hasOwn(reasons,reason)?reasons[reason]:''
+  }finally{checking=false;updateChoices()}
+}
 for(const kind of controls){
-  const area=$(kind+'-consent')
-  area.innerHTML='<label><input type="checkbox" autocomplete="off" id="remember-'+kind+'">Sauvegarder les identifiants sur cet appareil</label>'+
-    '<label><input type="checkbox" autocomplete="off" disabled id="auto-'+kind+'">Sauvegarder le mot de passe</label><small></small><small></small>'
   const remember=$('remember-'+kind), auto=$('auto-'+kind)
   function sync(){
     remember.disabled=!rememberEnabled()
     if(remember.disabled) remember.checked=false
-    auto.disabled=!remember.checked || !autoEnabled() || !automaticAvailable
+    auto.disabled=!remember.checked || !!autoReason()
     if(auto.disabled) auto.checked=false
     if(windowsLauncher) remember.parentElement.lastChild.textContent='Préparer un profil chiffré à télécharger'
-    area.querySelector('small').textContent=remember.disabled || windowsLauncher?'':auto.checked
-      ? 'Ouvrir automatiquement ce coffre au lancement de GUUU. Toute personne ayant accès à votre session déverrouillée pourra ouvrir vos fichiers. Réservez cette option à votre ordinateur personnel sécurisé.'
-      : 'Seul votre mot de passe sera demandé à la prochaine ouverture. À utiliser sur un appareil personnel.'
-    area.lastElementChild.textContent=remember.disabled?'Enregistrement de nouveaux identifiants désactivé.':windowsLauncher?windowsNotice:
-      !autoEnabled()?'Ouverture automatique désactivée.':keyring
-      ? automaticAvailable?'':'Ouverture automatique indisponible. Vérifiez le trousseau Linux.'
-      : 'Mot de passe non enregistré sur cet appareil. En navigation privée, après effacement ou changement de site, ressaisissez vos accès.'
+    $('auto-'+kind+'-help').textContent=remember.disabled?'':windowsLauncher?windowsNotice:auto.checked?
+      (browserEnabled()?browserWarning:autoWarning):'Seul votre mot de passe sera demandé à la prochaine ouverture. À utiliser sur un appareil personnel.'
+    $('reason-'+kind).textContent=remember.disabled?'Enregistrement de nouveaux identifiants désactivé.':
+      autoReason() || (!remember.checked?'Cochez d’abord la sauvegarde des identifiants.':browserEnabled() && !auto.checked?'Le gestionnaire du navigateur décide de l’enregistrement et peut synchroniser le mot de passe.':'')
   }
   remember.onchange=auto.onchange=sync
   remember.form.addEventListener('reset',()=>queueMicrotask(sync))
-  sync()
 }
+$('auto-local').onchange=localChoice
+for(const retry of document.querySelectorAll('.keyring-retry')) retry.onclick=()=>void checkKeyring()
+updateChoices()
 if(keyring){
   $('legacy-tools').hidden=false
   $('legacy-load').disabled=!rememberEnabled()
-  keyring('available').then(ok=>{
-    automaticAvailable=ok===true
-    for(const kind of controls) $('remember-'+kind).onchange()
-  }).catch(()=>{})
+  void checkKeyring()
 }
 if(windowsProfiles){
   $('windows-import').hidden=false
@@ -549,9 +642,38 @@ if(windowsProfiles){
     finally{if(ticket===generation) working(false)}
   }
 }
+$('browser-fill').onclick=async()=>{
+  const profile=selected(), ticket=generation
+  if(!profile || busy || !browserEnabled() || $('local-login').hidden) return
+  working(true)
+  error()
+  $('local-password').value=''
+  try{
+    const value=await readBrowserPassword(profile)
+    if(ticket!==generation || selected()!==profile || $('local-login').hidden) return
+    const rows=await listProfiles()
+    if(ticket!==generation || selected()!==profile || $('local-login').hidden || !browserEnabled() ||
+      !rows.some(row=>row.id===profile.id && row.generation===profile.generation)) throw new Error()
+    $('local-password').value=value
+  }catch{
+    if(ticket===generation) error('Aucun mot de passe correspondant ou demande annulée. Saisissez votre mot de passe.')
+  }finally{
+    if(ticket===generation){
+      working(false)
+      $($('local-password').value?'unlock':'local-password').focus()
+    }
+  }
+}
 function localView(show){
   $('local-password').value=''
   $('local-login').hidden=!show
+  const profile=show && selected()
+  const autocomplete=profile && webClient && autoEnabled() && rememberEnabled()
+  $('local-browser-id').value=autocomplete?browserPasswordId(profile):''
+  $('local-password').autocomplete=autocomplete?'current-password':'off'
+  $('browser-fill').hidden=!profile || !browserEnabled()
+  $('auto-local').checked=!!(keyring && profile?.auto)
+  localChoice()
   if(show) $('local-password').focus()
 }
 async function refreshLocal(start=false){
@@ -567,7 +689,7 @@ async function refreshLocal(start=false){
     if(!rows.length){localView(false);return}
     if(start && (linkReceived || location.hash || document.activeElement?.closest('#access') || $('access').getAttribute('aria-busy')==='true')) return
     localView(true)
-    if(start && autoEnabled() && keyring && rows[0].auto && !rows[0].suspended) await unlockLocal('auto')
+    if(start && autoEnabled() && keyring && automaticAvailable && rows[0].auto && !rows[0].suspended) await unlockLocal('auto')
   }catch{
     error('Profils locaux indisponibles. Vérifiez le stockage de cet appareil ou connectez-vous manuellement.')
   }
@@ -622,7 +744,7 @@ async function disableAuto(profile){
 }
 $('forget-local').onclick=async()=>{
   const profile=selected()
-  if(!profile || busy || !confirm('Oublier ce profil local et ses secrets ? Vérifiez vos reprises de transfert en attente avant de continuer. Les fichiers S3 sont conservés.'+(windowsLauncher?' Supprimez vous-même le fichier téléchargé et ses copies.':''))) return
+  if(!profile || busy || !confirm('Oublier ce profil local et ses secrets ? Vérifiez vos reprises de transfert en attente avant de continuer. Les fichiers S3 sont conservés.'+(windowsLauncher?' Supprimez vous-même le fichier téléchargé et ses copies.':webClient?' Supprimez séparément le mot de passe dans le gestionnaire du navigateur.':''))) return
   working(true)
   try{
     if(keyring && (profile.auto || profile.suspended)) await disableAuto(profile)
@@ -636,6 +758,8 @@ async function unlockLocal(action){
   const row=selected(), ticket=generation
   if(!row || busy || (action==='auto' && !autoEnabled())) return
   const profile={...row}
+  const choice=$('auto-local')
+  const consent=action==='manual' && !choice.disabled && choice.checked!==row.auto?choice.checked:undefined
   if((action==='edit' || action==='move') && !$('local-password').reportValidity()) return
   let password=$('local-password').value
   $('local-password').value=''
@@ -667,7 +791,7 @@ async function unlockLocal(action){
     if(ticket===generation) error(action==='auto'?'Ouverture automatique indisponible. Saisissez votre mot de passe.':'Mot de passe incorrect ou profil local indisponible.')
     return
   }finally{if(ticket===generation){progress();working(false)}}
-  await signIn(config,password,{local:profile,automatic:action==='auto'},true).catch(()=>{})
+  await signIn(config,password,{local:profile,automatic:action==='auto',consent},true).catch(()=>{})
 }
 $('local-login').onsubmit=e=>{e.preventDefault();void unlockLocal('manual')}
 $('move-local').onclick=()=>void unlockLocal('move')
@@ -697,18 +821,77 @@ $('legacy-load').onclick=async()=>{
   }catch{error('Ancienne connexion indisponible. Vérifiez le trousseau.')}
   finally{if(ticket===generation) working(false)}
 }
+async function enableAuto(profile,session,password){
+  if(!keyring || autoReason() || session.locked || session.access!=='owner') throw new Error()
+  await flushProfile(session)
+  session.signal.throwIfAborted()
+  await authorizeAuto(profile,session)
+  try{
+    session.signal.throwIfAborted()
+    await keyring('savePassword',{...passwordRef(profile),password})
+    session.signal.throwIfAborted()
+    await setAuto(profile.id,true,false,profile.generation)
+    session.signal.throwIfAborted()
+    profile.suspended=false
+  }catch(reason){
+    await disableAuto(profile)
+    throw reason
+  }
+}
 $('auto-enabled').onchange=async()=>{
   const profile=localSessions.get(current)
-  if(!profile || busy) return
+  if(!profile || busy || (!keyring && !browserEnabled())) return
+  if($('auto-enabled').checked){
+    $('auto-feedback').textContent=''
+    $('auto-confirm-form').hidden=false
+    $('auto-password').focus()
+    return
+  }
+  if(!profile.auto && !profile.suspended){resetSetting();return}
+  const ticket=generation
   working(true)
   try{
     await disableAuto(profile)
-    $('auto-setting').hidden=true
+    if(ticket!==generation) return
+    resetSetting()
+    $('auto-feedback').textContent='Mot de passe retiré. Identifiants conservés.'
     error()
   }catch{
-    $('auto-enabled').checked=true
+    if(ticket!==generation) return
+    resetSetting()
     error('Suppression non confirmée. Vérifiez votre trousseau et réessayez.')
-  }finally{working(false)}
+  }finally{if(ticket===generation) working(false)}
+}
+$('auto-cancel').onclick=resetSetting
+$('account-tools').addEventListener('toggle',()=>{
+  if(!$('account-tools').open && !busy) resetSetting()
+})
+$('auto-confirm-form').onsubmit=async event=>{
+  event.preventDefault()
+  const session=current, profile=localSessions.get(session), ticket=generation
+  const password=$('auto-password').value
+  $('auto-password').value=''
+  if(!profile || busy || (!keyring && !browserEnabled()) || !$('auto-enabled').checked || $('auto-confirm-form').hidden) return
+  working(true)
+  error()
+  try{
+    const config=await unlockProfile(profile.id,password,profile.generation)
+    if(ticket!==generation || current!==session || session.locked || config.url!==session.coordinates.url ||
+      config.fingerprint!==await session.localFingerprint()) throw new Error()
+    let message
+    if(browserEnabled()) message=await requestBrowserSave(profile,session,password,ticket)
+    else{
+      await enableAuto(profile,session,password)
+      message='Mot de passe sauvegardé dans le trousseau Linux.'
+    }
+    if(ticket!==generation) return
+    resetSetting()
+    $('auto-feedback').textContent=message
+  }catch{
+    if(ticket!==generation) return
+    resetSetting()
+    $('auto-feedback').textContent=webClient?'Enregistrement non confirmé. Vérifiez le mot de passe du coffre.':'Enregistrement non confirmé. Vérifiez le mot de passe et le trousseau Linux.'
+  }finally{if(ticket===generation) working(false)}
 }
 setupLogin()
 for(const field of ['recovery-reference','recovery-key']) $(field).onclick=()=>$(field).select()
@@ -838,6 +1021,7 @@ function renderProfiles(){
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
 function clearDrive(){
+  resetSetting()
   clearOwnerTools()
   $('windows-export').hidden=true
   $('account-wait').textContent=''
@@ -914,8 +1098,7 @@ function activate(session,folderId){
   current=session
   localView(false)
   $('windows-export').hidden=!windowsLauncher || !localSessions.has(session)
-  $('auto-setting').hidden=!localSessions.get(session)?.auto
-  $('auto-enabled').checked=!$('auto-setting').hidden
+  resetSetting()
   updateLinks()
   showQueue(session)
   $('refresh').hidden=$('drive').hidden=false
