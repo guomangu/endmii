@@ -2,6 +2,36 @@
 
 Le cahier du 18 décembre 2026 définit les scénarios ci-dessous. « À qualifier » indique une preuve encore manquante pour le parcours complet. Les identifiants T01 à T24 de ce tableau sont indépendants des anciens numéros des tests Rust. Consulter la [matrice des clients](DEVELOPPEMENT.md) et les [mesures du Drive](PERFORMANCE_DRIVE.md).
 
+## RC20
+
+Code de construction `143fb42`, dépendance RPM `56d7237`. Contrôles locaux du 18 décembre 2026.
+
+### Connexion depuis le Drive
+
+Le HTML et les modules principaux obtenus hors cache correspondaient à la RC19. Une requête conditionnelle pour app.js avec la date du 1er janvier 1980 recevait une réponse 304. Les anciennes archives attribuaient la même date à toutes les générations. Cette observation explique un mécanisme possible de réutilisation, sans accès au cache de la personne concernée.
+
+La reproduction Chromium utilise la page RC19 et les modules de la RC12 quand ils existent. Après ouverture et action Tout effacer, 38 scripts anciens sont repris, avec deux erreurs onchange et deux erreurs hidden sur éléments absents. Dans le ZIP RC20 soumis au même banc, aucun ancien module repris, aucune erreur et formulaire de collage accessible. Le [générateur](packaging/static-zip.py) renomme scripts et styles selon l’empreinte des ressources et le [test d’archive](packaging/test_static_zip.py) vérifie toutes les références.
+
+Dans [le test d’association](portable/tests/direct-pairing-browser.mjs), une origine Drive sur la boucle locale émet un code GUUU2 avec le bouton de copie. Une seconde fenêtre HTTPS charge le ZIP extrait, refuse une première fois, puis saisit le code, compare les douze chiffres, valide sur les deux appareils et rouvre le profil après rechargement. Réussi avec les modules de la RC19 comparés à ceux du RPM 14 et avec le client courant. Le presse-papiers, les requêtes vers le domaine de test et S3 sont simulés. Aucun code personnel utilisé. Le test QR historique reste distinct.
+
+Réussite des contrôles du ZIP sur quatre portées HTTPS, des tests de confidentialité et des vues Chromium. Les octets du ZIP de vérification doivent être identiques à ceux distribués. Voir la [mise à jour d’un hébergement](AUTO_HEBERGEMENT.md#remplacer-un-ancien-zip-sans-mélanger-les-versions).
+
+### Lecteur Fedora
+
+- MKV H.264/AAC synthétique de 55 s, longue séquence entre les images clés à 5 et 36 s. Avant correction, l’attente sur les paquets entrants empêchait de publier le fragment nécessaire à la suite. Sous WebKitGTK, blocage à 5 s puis, après correction, progression au-delà de 18 s, déplacement à 40 s et reprise au-delà de 42 s. Les paquets vidéo H.264 restent inchangés. Le banc couvre aussi le refus par quota et la régulation des fragments.
+- AVI Xvid/MP3. Sur WebKitGTK, augmenter le débit de conversion VP8 seul ne modifiait pas les images mesurées. Le chemin natif de la RC20 lit les blocs originaux via une route révocable. Sur la mire 1 280 × 720 à 25 images/s, aucun appel à VideoEncoder, lecture au-delà de 18 s et reprise à 27 s. Pour deux images communes en niveaux de gris (130 et 132), le PSNR RVB mesuré contre FFmpeg passe de 32,832 à 51,267 dB. Sur douze images en couleur sans métadonnées de matrice, le résultat varie selon la référence, de 22,038 à 31,297 dB pour BT.709 et de 25,057 à 23,584 dB pour BT.601. Ces échantillons ne prédisent pas la fidélité de tous les films.
+- Les cinq cas de [WebKitGTK sous Mutter](tests/native/webkit_media.py) passent, MKV à trou de 2 Gio, AVI MJPEG et Xvid convertis, Xvid natif avec piste audio et invalidation de la route à la fermeture, puis refus natif injecté avec reprise par conversion. Le groupe de quatorze tests Node sur sécurité, AVI, MKV et reprise du lecteur passe. Les codecs GStreamer disponibles restent déterminants. Sur une installation Fedora minimale, le greffon opusparse rétablit la prise en charge du flux WebM avec Opus. Le RPM exige désormais gstreamer1-plugins-bad-free.
+
+Ces résultats ne couvrent pas les fichiers personnels, une écoute physique, un vrai stockage S3 ou une installation Windows native. La production Web reste gérée par son exploitant.
+
+Le test de recherche pendant une suppression du tampon reproduit aussi un échec distinct de la limite des cinq secondes. Un appel à abort sur un tampon MediaSource en cours de suppression peut déclencher InvalidStateError. Les lecteurs AVI et MKV attendent maintenant la fin de cette opération et seule la dernière demande reprend. Le [test de double recherche](portable/tests/remux-flow.mjs) échouait avant le correctif. Sur Fedora sans décodeur Xvid, l’essai de repli VP8/Opus a dépassé 18 s, puis 29 s après déplacement à 27 s.
+
+### Installation et distributions
+
+Les quatre installations DNF du RPM final ont réussi en conteneurs Fedora 44 et 45, en neuf et en mise à niveau 14 vers 15. Vérification du paquet, lancement GIO, fenêtre visible, 73 modules identiques aux sources et contrôle de l’arborescence sur banc GTK. Activation D-Bus à froid et à chaud sur le binaire issu du RPM. WebKitGTK 2.54.3 et 2.54.5, GTK 3.24.52 et gstreamer1-plugins-bad-free 1.28.10. Sans décodeur Xvid, reprise après déplacement à 27 s puis progression à 29,47 s sur Fedora 44 et 29,20 s sur Fedora 45.
+
+Les quatre parcours Chromium du lecteur sont passés. La revue BrowserOS Neo a contrôlé l’ouverture, les commandes et la fermeture du lecteur dans un onglet local unique. Cet onglet masqué ne permettait pas de confirmer la lecture. Les preuves de progression viennent des bancs automatisés. Les contrôles de construction Linux, du ZIP Windows compilé en croisé, de l’APK de test isolée et des 80 ressources Web ont réussi. L’APK de test reste hors distribution. Voir [les cinq fichiers](releases/v0.1.0-rc20/) et [leurs empreintes](releases/v0.1.0-rc20/SHA256SUMS).
+
 ## Diagnostic après la RC18
 
 Évaluation locale du 18 décembre 2026. Référence publiée `8011f22`, code candidat `741207d`, révision Linux 14. Les essais utilisent des identifiants fictifs. Le tableau distingue le périmètre réussi de la recette bloquée sur matériel. Les anciens résultats ci-dessous restent attachés à leur propre version.
