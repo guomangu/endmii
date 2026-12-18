@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T16:50:28+01:00_
+_Dernière mise à jour : 2026-12-18T16:54:28+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -30,7 +30,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - AUTO-07 à 10 après isolation des comptes, restauration testée, politique de mise à jour et mesures réseau, batterie et stockage. AppImage et MSIX après qualification des distributions existantes et signature.
 - [ ] **95b · Prototype Android Media3** (`IN_PROGRESS` — 2026-12-18T15:30:41+01:00)
   - c832abb, deux constructions, DEX identiques, contrôles des blocs et du service réussis en Java. Comparaison sur AVD après la playlist longue.
-- [ ] **96c · Adressage S3 explicite** (`IN_PROGRESS` — 2026-12-18T16:50:28+01:00)
-  - AUTH-03, présenter des adresses compatibles et refuser les changements implicites d’hôte. Vérifier aucune divulgation par redirection ou détection.
-- [ ] **101c · Publication et vérification des parcours livrés** (`PENDING` — 2026-12-18T16:50:28+01:00)
-  - T19 après fermeture et activation, T22 sur historique vérifié, T24 CI sur ZIP, captures synthétiques et documentation.
+- [ ] **101c · Publication et vérification des parcours livrés** (`IN_PROGRESS` — 2026-12-18T16:54:28+01:00)
+  - T19 activation puis contrôle des octets, T22 sur RC17 épinglée, T24 CI sur ZIP, captures synthétiques et documentation.
