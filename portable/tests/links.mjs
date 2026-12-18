@@ -1,5 +1,8 @@
 import {linkOrigin as relayOrigin} from '../link-origin.js'
 import {test} from 'node:test'
+import {setLinkOrigin as selectFixtureRelay} from '../link-origin.js'
+// Historical relay exercises opt in explicitly, even without a web location.
+test.beforeEach(()=>{selectFixtureRelay('https://guuu.fr')})
 import {prefetch,bufferedChunks} from '../play-queue.js'
 import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'

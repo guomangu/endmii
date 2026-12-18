@@ -1,4 +1,7 @@
 import {test} from 'node:test'
+import {setLinkOrigin as selectFixtureRelay} from '../link-origin.js'
+// Historical relay exercises opt in explicitly, even without a web location.
+test.beforeEach(()=>{selectFixtureRelay('https://guuu.fr')})
 import assert from 'node:assert/strict'
 import {createAccessLink,openAccessLink,LinkError} from '../links.js'
 import {sendPairing,receivePairing} from '../pairing.js'
@@ -207,7 +210,9 @@ test('Association et accès guuv.fr : relais explicite par opération, sans modi
     if(url===api && data.box) return Response.json({id:randomId(),token:randomId(),readKey:randomId()})
     throw Error()
   })
-  const {origin,webBase,requiresConsent}=newLinkRoute()
+  const {webBase,requiresConsent}=newLinkRoute()
+  assert.equal(newLinkRoute().origin,'')
+  const origin=new URL(api).origin
   assert.equal(requiresConsent,true)
   const kit=await encodeKit(config,phrase)
   const access={...coords,kind:'kit',role:'kit',ttl:3600}

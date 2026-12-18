@@ -146,7 +146,7 @@ try{
     assert.ok(await owner.locator('#link-qr').evaluate(async(canvas,url)=>{
       const {drawQR}=await import('./qr.js')
       const expected=document.createElement('canvas')
-      drawQR(expected,url)
+      drawQR(expected,(await import('./link-origin.js')).accessCode(url))
       return expected.toDataURL()===canvas.toDataURL()
     },url))
     assert.equal(await owner.inputValue('#link-list'),id)

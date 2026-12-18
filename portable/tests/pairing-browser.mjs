@@ -172,7 +172,12 @@ try{
   await owner.click('#link-origin-drive')
   owner.once('dialog',d=>d.accept())
   await owner.click('#link-origin-reset')
-  assert.equal(await owner.inputValue('#link-origin'),site)
+  assert.equal(await owner.inputValue('#link-origin'),site+'/s/')
+  await owner.click('#link-relay-advanced summary')
+  assert.equal(await owner.inputValue('#link-relay'),'')
+  await owner.click('#relay-official')
+  owner.once('dialog',d=>d.accept())
+  await owner.click('#link-origin-save')
   await owner.click('#link-origin-close')
   expected=site
   for(const key of Object.keys(state)) delete state[key]

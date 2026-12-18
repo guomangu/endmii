@@ -23,10 +23,10 @@ test('Choix HTTPS relu, stockage refusé et absence de redirection implicite',t=
   assert.equal(linkOriginPersistent(),true)
   assert.equal(linkOrigin(),first)
   assert.equal(incomingOrigin(),site)
-  const saved=values.get('guuu:link-route:v2')
-  values.set('guuu:link-route:v2','http://invalid.local')
+  const saved=values.get('guuu:link-route:v3')
+  values.set('guuu:link-route:v3','http://invalid.local')
   assert.throws(linkOrigin)
-  values.set('guuu:link-route:v2',saved)
+  values.set('guuu:link-route:v3',saved)
   blocked=true
   setLinkOrigin(second)
   assert.equal(linkOriginPersistent(),false)
@@ -56,16 +56,17 @@ test('Interface et relais indépendants, préférence héritée et confirmation 
     }
   })
   const route=newLinkRoute()
-  assert.deepEqual(route,{chosen,webBase:chosen+'/',origin,requiresConsent:true})
+  assert.deepEqual(route,{chosen,webBase:chosen+'/',launchBase:chosen+'/',origin:'',requiresConsent:true})
   assert.ok(Object.isFrozen(route))
-  assert.equal(creationOrigin(route.origin),origin)
+  assert.throws(()=>creationOrigin(route.origin))
   assert.equal(incomingOrigin(),chosen)
   assert.throws(()=>creationOrigin())
   assert.throws(()=>creationOrigin(null))
   for(const custom of ['https://guuv.fr','https://other.example.org']){
+    prefs.clear()
     prefs.set(legacy,custom)
     assert.equal(newLinkRoute().chosen,custom)
-    assert.equal(newLinkRoute().origin,origin)
+    assert.equal(newLinkRoute().origin,'')
     assert.throws(()=>creationOrigin())
     assert.equal(prefs.size,1)
   }
@@ -73,7 +74,7 @@ test('Interface et relais indépendants, préférence héritée et confirmation 
     const siteOnly=setLinkRoute(chosen+'/portable/',optional)
     assert.equal(siteOnly.requiresConsent,true)
     assert.deepEqual(newLinkRoute(),siteOnly)
-    assert.equal(JSON.parse(prefs.get('guuu:link-route:v2')).origin,'')
+    assert.equal(JSON.parse(prefs.get('guuu:link-route:v3')).origin,'')
     assert.throws(()=>creationOrigin())
   }
   const relay='https://relay.example.org'

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import {open} from '../engine.js'
 import {S3,rangeDelay} from '../s3.js'
 import {openLink} from '../links.js'
-import {linkOrigin} from '../link-origin.js'
 import {rangeFailure} from '../media-range.js'
 import {randomId} from '../crypto.js'
 
@@ -47,7 +46,7 @@ test('MED-09 • dix coupures par identité, même bloc chiffré sans nouvelle a
   t.after(()=>owner.lock())
   await owner.upload('',[new File([new Uint8Array(4*1024**2),'tail'],'record.bin')])
   const id=owner.entries[0].id
-  const link=await owner.shareLink([id],{origin:linkOrigin(),ttl:3600})
+  const link=await owner.shareLink([id],{origin:'https://guuu.fr',ttl:3600})
   const guest=await openLink(new URL(link.url).hash)
   t.after(()=>guest.lock())
   const timer=globalThis.setTimeout

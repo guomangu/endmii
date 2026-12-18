@@ -104,10 +104,10 @@ try{
   phase='adresse publique'
   const custom='https://links.example.org'
   await owner.click('#link-origin-access')
-  await owner.fill('#link-origin',custom+'/s/')
+  await owner.fill('#link-origin',custom+'/s/../')
   await owner.click('#link-origin-save')
   await owner.locator('#link-origin-status').filter({hasText:/invalide/}).waitFor()
-  await owner.fill('#link-origin',custom.toUpperCase()+'/')
+  await owner.fill('#link-origin',custom+'/')
   owner.once('dialog',dialog=>dialog.dismiss())
   await owner.click('#link-origin-save')
   await owner.locator('#link-origin-status').filter({hasText:/annulée/}).waitFor()
@@ -116,7 +116,7 @@ try{
   await owner.locator('#link-origin-status').filter({hasText:/enregistrée/}).waitFor()
   await owner.reload()
   await owner.click('#link-origin-access')
-  assert.equal(await owner.inputValue('#link-origin'),custom)
+  assert.equal(await owner.inputValue('#link-origin'),custom+'/')
   await owner.click('#link-origin-close')
   phase='création'
   async function connect(owner,mode='login'){
@@ -132,10 +132,16 @@ try{
   await openSettings(owner,'advanced')
   await owner.click('#settings > summary')
   await owner.click('#link-origin-drive')
-  assert.equal(await owner.inputValue('#link-origin'),custom)
+  assert.equal(await owner.inputValue('#link-origin'),custom+'/')
   owner.once('dialog',dialog=>dialog.accept())
   await owner.click('#link-origin-reset')
-  assert.equal(await owner.inputValue('#link-origin'),site)
+  assert.equal(await owner.inputValue('#link-origin'),site+'/s/')
+  await owner.click('#link-relay-advanced summary')
+  assert.equal(await owner.inputValue('#link-relay'),'')
+  await owner.click('#relay-official')
+  await owner.click('#link-relay-advanced summary')
+  owner.once('dialog',d=>d.accept())
+  await owner.click('#link-origin-save')
   await owner.click('#link-origin-close')
   await owner.click('#settings > summary')
   await owner.click('#nav-files')
@@ -176,6 +182,7 @@ try{
   assert.ok(await owner.evaluate(secrets=>secrets.every(s=>!JSON.stringify(localStorage).includes(s)),
     [link,keys.token,keys.readKey,phrase,'Archives']))
   const guest=await profile(true)
+  guest.on('dialog',d=>d.message().includes(site)?d.accept():d.dismiss())
   phase='ouverture invitée'
   await guest.goto(base+new URL(link).hash)
   await guest.locator('#guest-phrase').waitFor()
@@ -223,6 +230,7 @@ try{
     window.qrProbes=0
     Object.defineProperty(window,'BarcodeDetector',{get(){window.qrProbes++;throw Error('native provider')}})
   })
+  mobile.on('dialog',d=>d.message().includes(site) || d.message().includes('Verrouiller')?d.accept():d.dismiss())
   await mobile.goto(android+'/portable/')
   await mobile.waitForFunction(()=>typeof window.guuuReceiveLink==='function')
   assert.equal(await mobile.evaluate(()=>window.qrProbes),0)
@@ -245,7 +253,6 @@ try{
   assert.ok(await mobile.isVisible('#drive'))
   assert.ok(await mobile.evaluate(url=>window.guuuReceiveLink(url),legacy))
   await mobile.waitForSelector('#resume-link:enabled')
-  mobile.once('dialog',dialog=>dialog.accept())
   await mobile.click('#resume-link')
   await mobile.waitForSelector('#handoff-open')
   assert.ok(await mobile.isHidden('#drive'))
