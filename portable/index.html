@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; form-action 'none'; object-src 'none'; worker-src 'self' blob:">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
+  <meta name="guuu-version" content="0.1.0-rc18">
   <meta name="guuu-remember" content="enabled">
   <meta name="guuu-auto-unlock" content="enabled">
   <meta name="guuu-migration" content="enabled">
@@ -26,6 +27,7 @@
     <button id="theme" type="button">Thème sombre</button>
   </div>
 </header>
+<div id="worker-status" role="status"></div>
 <div id="login-progress">
   <div id="status" role="status"></div>
   <button id="cancel-login" type="button" hidden>Annuler la connexion</button>
@@ -649,7 +651,7 @@
     <strong id="link-origin-current"></strong>
     <small id="link-origin-relay" hidden></small>
     <label>Site Web de secours<input id="link-origin" type="url" required autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="link-origin-help" aria-errormessage="link-origin-status"></label>
-    <small id="link-origin-help">Choisissez une application HTTPS de confiance à la racine ou sous /portable/. Le site officiel utilise /s/. N’entrez aucune clé ni adresse de stockage.</small>
+    <small id="link-origin-help">Choisissez une application HTTPS de confiance à la racine ou dans un dossier terminé par /. Le site officiel utilise /s/. N’entrez aucune clé ni adresse de stockage.</small>
     <details id="link-relay-advanced" class="backup-panel">
       <summary>Option avancée · Service de partage facultatif</summary>
       <label>Service de partage HTTPS<input id="link-relay" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="link-relay-help" aria-errormessage="link-origin-status"></label>

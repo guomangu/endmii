@@ -1,3 +1,4 @@
+import {encodeProfile,decodeProfile} from './windows-profiles.js'
 import * as wasm from './argon2.js'
 import {randomId,seal,unseal} from './crypto.js'
 import {legacyId,identityV1,parseReference} from './vault-identity.js'
@@ -80,6 +81,20 @@ function transact(change,signal){
   })
   queue=task.catch(()=>{})
   return task
+}
+// Share the strict, manual-only envelope format with the Windows launcher.
+export async function exportWebProfile({id,generation}){
+  check(!bridge)
+  return encodeProfile(current(await transact(),id,generation))
+}
+export async function importWebProfile(text){
+  check(!bridge)
+  const profile=decodeProfile(text)
+  await transact(rows=>{
+    const existing=rows.find(row=>row.id===profile.id)
+    check(!existing || encodeProfile(existing)===text)
+    return [existing || profile,...rows.filter(row=>row!==existing)]
+  })
 }
 export async function listProfiles(){return (await transact()).map(header)}
 const context=r=>JSON.stringify(['GUUU-local-owner',r.version,r.id,r.generation,r.salt,'argon2id',65536,3,1])

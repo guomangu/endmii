@@ -29,7 +29,7 @@ export function defaultOrigin(){
 function durable(){return globalThis.location?.origin?.startsWith('https://')===true}
 export function validateWebBase(text){
   requireOrigin(typeof text==='string' && text.length<=300)
-  const match=/^(https:\/\/[a-z0-9.-]+)(\/|\/portable\/|\/s\/)?$/i.exec(text.trim())
+  const match=/^(https:\/\/[a-z0-9.-]+)(\/(?:[A-Za-z0-9_-]+\/)*)?$/i.exec(text.trim())
   requireOrigin(match)
   const origin=validateOrigin(match[1])
   const path=match[2]||'/'
@@ -37,7 +37,7 @@ export function validateWebBase(text){
     requireOrigin(path==='/' || path==='/s/')
     return origin+'/s/'
   }
-  requireOrigin(path==='/' || path==='/portable/')
+  requireOrigin(path!=='/s/')
   return origin+path
 }
 function route(base,relay,approved){
@@ -47,8 +47,8 @@ function route(base,relay,approved){
 }
 export function defaultLinkRoute(){
   const site=defaultOrigin()
-  const nested=site!==fallback && /^\/portable\/(index\.html)?$/.test(globalThis.location?.pathname)
-  return route(site+(nested?'/portable/':''),fallback,false)
+  const path=globalThis.location?.pathname?.replace(/index\.html$/,'') || '/'
+  return route(site+(site===fallback?'':path),fallback,false)
 }
 export function newLinkRoute(base,relay){
   if(base!==undefined) return relay===undefined || relay===''?route(base,fallback,false):route(base,relay,true)
@@ -196,7 +196,7 @@ export async function parseDirectPair(fragment,webBase){
 export function parseLink(text){
   const invalid=()=>{throw new Error('Lien GUUU incomplet ou invalide.')}
   if(typeof text!=='string'||text.length>1800) invalid()
-  const match=/^(https:\/\/[a-z0-9.-]+)(\/(?:s\/|portable\/)?)(#(link|access|pair)=([A-Za-z0-9._-]+))$/.exec(text)
+  const match=/^(https:\/\/[a-z0-9.-]+)(\/(?:[A-Za-z0-9_-]+\/)*)(#(link|access|pair)=([A-Za-z0-9._-]+))$/.exec(text)
   if(!match) invalid()
   const [,origin,path,fragment,kind,data]=match
   validateOrigin(origin)
