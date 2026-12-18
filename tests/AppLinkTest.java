@@ -74,6 +74,17 @@ public final class AppLinkTest {
             reject(full.replace(routedTags[i], "0" + routedTags[i].substring(1)));
             reject(full + "=");
         }
+        String payload = "[\"https://demo.s3.eu-west-3.amazonaws.com\",\"eu-west-3\",\"demo\",\"guuu/v2/"
+            + "1".repeat(64) + "/\",1700000000000,\"" + "c".repeat(64) + "\"]";
+        String direct = BASE + "pair=s3." + HEX + "." + HEX + "."
+            + ENCODE.encodeToString(payload.getBytes(java.nio.charset.StandardCharsets.US_ASCII))
+            + ".1e2496afab932560d3cdd8566eeaa94a";
+        if (!AppLink.accepts(direct)) throw new AssertionError("Rejected direct pairing");
+        reject(direct.replace("pair=", "access="));
+        reject(direct.replace("guuu.fr", "example.org"));
+        reject(direct.replace("/s/", "/"));
+        reject(direct.replace("1e2496", "0e2496"));
+        reject(direct + ".");
         reject(null);
         reject(url("unknown", box, "", TAG));
         System.out.println("AppLink OK: 262144 canonical cases, legacy links and invalid inputs");

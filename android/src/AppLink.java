@@ -23,6 +23,33 @@ final class AppLink {
     private static final Pattern HOST = Pattern.compile(
         "(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?[.]){1,126}[a-z]{2,63}");
 
+    private static final Pattern DIRECT = Pattern.compile("https://guuu[.]fr/s/#pair=s3[.]("
+        + HEX + ")[.](" + HEX + ")[.]([a-zA-Z0-9_-]{1,1400})[.]([a-f0-9]{32})");
+
+    private static boolean tagged(String context, String tag) throws NoSuchAlgorithmException {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(context.getBytes(StandardCharsets.US_ASCII));
+        for (int i = 0; i < 16; i++) {
+            if ((digest[i] & 255) != Integer.parseInt(tag.substring(i * 2, i * 2 + 2), 16)) return false;
+        }
+        return true;
+    }
+
+    private static boolean direct(Matcher m) {
+        if (!m.matches()) return false;
+        try {
+            String payload = m.group(3);
+            byte[] raw = Base64.getUrlDecoder().decode(payload);
+            if (!Base64.getUrlEncoder().withoutPadding().encodeToString(raw).equals(payload)) return false;
+            // The portable parser validates all six fields before displaying
+            // the bucket. No network request is made by this bridge.
+            String context = "[\"GUUU-pair-s3-v1\",\"https://guuu.fr/s/\",\"" + m.group(1)
+                + "\",\"" + m.group(2) + "\",\"" + payload + "\"]";
+            return tagged(context, m.group(4));
+        } catch (IllegalArgumentException | NoSuchAlgorithmException invalid) {
+            return false;
+        }
+    }
+
     // Only the official web entry is an Android App Link. A different relay
     // still requires confirmation and authenticated decryption in the client.
     private static boolean routed(Matcher m) {
@@ -35,19 +62,16 @@ final class AppLink {
             String flag = m.group(3) == null ? "null" : "\"" + m.group(3) + "\"";
             String context = "[\"GUUU-cap-v2\",\"https://guuu.fr/s/\",\"https://" + host + "\",\""
                 + m.group(1) + "\",\"" + m.group(2) + "\"," + flag + "]";
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(context.getBytes(StandardCharsets.US_ASCII));
-            String tag = m.group(4);
-            for (int i = 0; i < 16; i++) {
-                if ((digest[i] & 255) != Integer.parseInt(tag.substring(i * 2, i * 2 + 2), 16)) return false;
-            }
-            return true;
+            return tagged(context, m.group(4));
         } catch (IllegalArgumentException | NoSuchAlgorithmException invalid) {
             return false;
         }
     }
 
     static boolean accepts(String url) {
-        if (url == null || url.length() > 640) return false;
+        if (url == null || url.length() > 1800) return false;
+        if (url.startsWith("https://guuu.fr/s/#pair=s3.")) return direct(DIRECT.matcher(url));
+        if (url.length() > 640) return false;
         if (url.contains(".v2.")) return routed(ROUTED.matcher(url));
         java.util.regex.Matcher m = LINK.matcher(url);
         return m.matches() && (m.group(1) != null) == (m.group(3) != null)
