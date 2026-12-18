@@ -30,7 +30,7 @@ mkdir "$work"/{rpm,deb,linux}
 [[ $(rpm -qp --qf '%{VERSION}-%{RELEASE}.%{ARCH}' "$out/$rpm") == 0.1.0-15.fc44.x86_64 ]] || die 'Version ou architecture RPM incorrecte'
 [[ $(dpkg-deb -f "$out/$deb" Version) == 0.1.0-15 && $(dpkg-deb -f "$out/$deb" Architecture) == amd64 ]] || die 'Version ou architecture DEB incorrecte'
 rpm -qp --requires "$out/$rpm" > "$work/requires"
-for dep in /usr/bin/secret-tool gnome-keyring dbus; do
+for dep in /usr/bin/secret-tool gnome-keyring dbus gstreamer1-plugins-bad-free; do
     grep -Fxq "$dep" "$work/requires" || die "Dépendance RPM absente : $dep"
 done
 [[ ", $(dpkg-deb -f "$out/$deb" Depends), " == *", libsecret-tools,"* ]] || die 'libsecret-tools absent du DEB'
