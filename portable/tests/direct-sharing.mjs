@@ -187,3 +187,37 @@ test('Grand partage · limites, racines dédupliquées et lots indépendants',as
     return true
   })
 })
+
+test('Aperçu sans publication · limites d’arbre et volumes synthétiques',async t=>{
+  const {previewShare}=await import('../links.js')
+  let requests=0
+  t.mock.method(globalThis,'fetch',()=>{requests++;throw Error()})
+  const folder=i=>({id:i.toString(16).padStart(64,'0'),parent:'',name:'Été',modified:1,folder:true})
+  const roots=Array.from({length:10001},(_,i)=>folder(i+1))
+  const ids=items=>items.map(item=>item.id)
+  for(const n of [9999,10000]){
+    const scope=previewShare(roots,ids(roots.slice(0,n)))
+    assert.equal(scope.folders.length,n)
+    assert.equal(scope.bytes,0)
+  }
+  assert.throws(()=>previewShare(roots,ids(roots)),error=>{
+    assert.equal(error.code,'batches')
+    assert.deepEqual(error.batches.flatMap(b=>b.ids),ids(roots))
+    return true
+  })
+  const chain=roots.slice(0,65).map((row,i)=>({...row,name:'A',parent:i?roots[i-1].id:''}))
+  for(const n of [63,64]) assert.equal(previewShare(chain.slice(0,n),[chain[0].id]).depth,n)
+  assert.throws(()=>previewShare(chain,[chain[0].id]),/64 niveaux/)
+  const files=roots.slice(0,50).map(row=>({...row,folder:false,type:'video/mp4',name:'Été.mp4',size:100_000_000_000}))
+  for(const n of [10,50]){
+    const group=files.slice(0,n)
+    assert.throws(()=>previewShare(group,ids(group)),error=>{
+      assert.equal(error.code,'batches')
+      assert.deepEqual(error.batches.flatMap(b=>b.ids),ids(group))
+      assert.equal(error.batches.reduce((total,b)=>total+b.bytes,0),n*100_000_000_000)
+      return true
+    })
+  }
+  for(const gib of [184,200]) assert.throws(()=>previewShare([{...files[0],size:gib*1024**3}],[files[0].id]),/fractionné/)
+  assert.equal(requests,0)
+})
