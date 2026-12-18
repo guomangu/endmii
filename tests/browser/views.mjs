@@ -73,10 +73,9 @@ try{
     },id)
   }
   await capture('connexion')
-  const mode=page.locator('#mode')
+  const mode=page.getByRole('combobox',{name:'Mon espace S3',exact:true})
   assert.equal(await mode.inputValue(),'login')
-  assert.notEqual(await mode.locator('option:checked').innerText(),'Se connecter')
-  assert.notEqual(await mode.evaluate(el=>el.labels[0].firstChild.textContent.trim()),'Accès')
+  assert.equal(await mode.locator('option:checked').innerText(),'Espace existant')
   await page.selectOption('#mode','create')
   for(const [id,value] of Object.entries({url:origin,region:'eu-west-4',username:'demo-owner',
     accessKey:'demo-access',secretKey:'demo-secret',password:'fictive-pass-12345'})) await page.fill('#'+id,value)
