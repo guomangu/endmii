@@ -26,7 +26,7 @@ done
 mkdir -p target
 work=$(mktemp -d "$PWD/target/verify.XXXXXXXX")
 trap 'find "$work" -depth -delete' EXIT
-mkdir "$work"/{rpm,deb,linux,web}
+mkdir "$work"/{rpm,deb,linux}
 [[ $(rpm -qp --qf '%{VERSION}-%{RELEASE}.%{ARCH}' "$out/$rpm") == 0.1.0-14.fc44.x86_64 ]] || die 'Version ou architecture RPM incorrecte'
 [[ $(dpkg-deb -f "$out/$deb" Version) == 0.1.0-14 && $(dpkg-deb -f "$out/$deb" Architecture) == amd64 ]] || die 'Version ou architecture DEB incorrecte'
 rpm -qp --requires "$out/$rpm" > "$work/requires"
@@ -41,7 +41,7 @@ dpkg-deb -x "$out/$deb" "$work/deb"
 tar --no-same-owner -xzf "$out/$linux" -C "$work/linux"
 python3 packaging/static-zip.py --verify "$out/$web"
 python3 -B packaging/preflight.py "$out/$web"
-python3 -m zipfile -e "$out/$web" "$work/web"
+
 
 # Les comparaisons incluent les noms cachés et refusent les liens et fichiers spéciaux.
 check_inventory() {
@@ -91,10 +91,5 @@ with open(sys.argv[1], "rb") as binary, mmap.mmap(binary.fileno(), 0, access=mma
         sys.exit("Moteur de transfert absent ou périmé dans le bureau empaqueté.")
 CHECK
 
-assets=()
-for file in portable/LICENSE.hash-wasm portable/index.html portable/manifest.webmanifest portable/*.png portable/*.js portable/*.css; do
-    cmp -- "$file" "$work/web/${file##*/}"
-    assets+=("${file##*/}")
-done
-check_inventory "$work/web" "${assets[@]}"
-echo 'ZIP Web extrait et comparé aux sources du client.'
+# static-zip.py --verify checks every transformed byte and the full inventory.
+echo "ZIP Web versionné comparé à la reconstruction depuis Git."

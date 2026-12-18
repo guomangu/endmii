@@ -2,6 +2,7 @@
 from pathlib import Path
 import subprocess
 import hashlib
+import re
 import sys
 import tempfile
 import unittest
@@ -38,13 +39,20 @@ class StaticZipTest(unittest.TestCase):
             ).splitlines()
             expected = sorted(n for n in names if n == "LICENSE.hash-wasm" or n.endswith((".js", ".css", ".png", ".webmanifest", ".html")))
             with ZipFile(first) as archive:
-                self.assertEqual(archive.namelist(), expected)
-                extracted = Path(folder) / "extracted"
-                archive.extractall(extracted)
-                self.assertEqual(sorted(p.name for p in extracted.iterdir()), expected)
+                self.assertGreater(archive.getinfo("index.html").date_time[0], 1980)
+                html = archive.read("index.html")
+                prefix = re.search(rb'src="\./(g[0-9a-f]{20}-)app\.js"', html)[1].decode()
+                def public(name):
+                    return prefix+name if name.endswith((".css", ".js")) and name != "media-sw.js" else name
+                self.assertEqual(archive.namelist(), sorted(map(public, expected)))
                 for name in expected:
-                    self.assertEqual((extracted / name).read_bytes(), (ROOT / "portable" / name).read_bytes())
-                    self.assertEqual(archive.read(name), (ROOT / "portable" / name).read_bytes())
+                    content = archive.read(public(name))
+                    self.assertEqual(content.replace(("./"+prefix).encode(), b"./"),
+                                     (ROOT / "portable" / name).read_bytes())
+                    if name.endswith((".html", ".js", ".css")):
+                        for ref in re.findall(rb"""["']\./([a-zA-Z0-9_-]+\.(?:js|css))["']""", content):
+                            self.assertIn(ref.decode(), archive.namelist())
+                self.assertNotIn("app.js", archive.namelist())
             with ZipFile(second, "a") as archive:
                 archive.writestr("unexpected.txt", b"test")
             self.run_script("--verify", second, success=False)

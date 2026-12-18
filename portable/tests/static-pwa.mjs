@@ -12,6 +12,9 @@ import {directShareUrl} from '../link-origin.js'
 import {createServer} from 'node:https'
 
 const root=process.argv[2]?resolve(process.argv[2]):fileURLToPath(new URL('../',import.meta.url))
+const entry=await readFile(join(root,'index.html'),'utf8')
+const generation=entry.match(/src="\.\/(g[a-f0-9]{20}-)?app\.js"/)[1]||''
+const installProbe=page=>page.addInitScript(path=>{window.probeMedia=path},'./'+generation+'media-range.js')
 const marker='GUUU_PRIVATE_CANARY_'
 const fields={url:origin,region:'eu-west-4',username:'demo-owner',accessKey:'example-access',
   secretKey:'example-secret',password:'fictional-secret'}
@@ -51,6 +54,7 @@ try{
   for(const scope of ['/','/s/','/portable/','/drive_1/app-v2/']){
     const context=await browser.newContext()
     const page=await context.newPage()
+    await installProbe(page)
     page.setDefaultTimeout(10000)
     const errors=[]
     page.on('pageerror',e=>errors.push(e.name))
@@ -66,7 +70,7 @@ try{
         await image.decode()
         if(image.naturalWidth!==size || image.naturalHeight!==size || !image.src.startsWith(new URL('./',href).href)) throw Error('Icône')
       }
-      const {available,openRange}=await import('./media-range.js')
+      const {available,openRange}=await import(window.probeMedia)
       if(!await available()) throw Error('Worker inaccessible')
       const session={signal:new AbortController().signal,async *chunks(){yield new Uint8Array([5,6,7,8])}}
       const range=await openRange(session,{size:4,id:'fixture'},'video/mp4')
@@ -82,14 +86,14 @@ try{
     await page.reload()
     await page.waitForSelector('#connect')
     await page.evaluate(async()=>{
-      const {openRange}=await import('./media-range.js')
+      const {openRange}=await import(window.probeMedia)
       const session={signal:new AbortController().signal,async *chunks(){yield new Uint8Array([5,6,7,8])}}
       window.activeRange=await openRange(session,{size:4,id:'fixture'},'video/mp4')
       window.previousWorker=navigator.serviceWorker.controller
     })
     await update(page)
     assert.ok(await page.evaluate(async()=>{
-      const {available}=await import('./media-range.js')
+      const {available}=await import(window.probeMedia)
       if(!await available() || navigator.serviceWorker.controller!==window.previousWorker) return false
       const response=await fetch(window.activeRange.url,{headers:{Range:'bytes=2-3'}})
       const bytes=new Uint8Array(await response.arrayBuffer())
@@ -104,13 +108,14 @@ try{
     assert.deepEqual(errors,[])
     await context.close()
     const other=await browser.newPage()
+    await installProbe(other)
     await other.goto(base+'other.html')
     await other.evaluate(async()=>{
       await navigator.serviceWorker.register('./other.js')
       await navigator.serviceWorker.ready
     })
     await other.goto(base)
-    assert.equal(await other.evaluate(async()=> (await import('./media-range.js')).available()),false)
+    assert.equal(await other.evaluate(async()=> (await import(window.probeMedia)).available()),false)
     assert.deepEqual(await other.evaluate(async()=> (await navigator.serviceWorker.getRegistrations()).map(r=>r.active.scriptURL)),[base+'other.js'])
     await other.locator('#worker-status').filter({hasText:'autre service worker'}).waitFor()
     await other.close()
@@ -219,6 +224,7 @@ async function busy(browser,base){
   const context=await browser.newContext()
   context.setDefaultTimeout(20000)
   const page=await context.newPage()
+  await installProbe(page)
   page.on('pageerror',err=>unexpected.push(err.name))
   const gate=Promise.withResolvers(),pending=Promise.withResolvers()
   let sending=false,blocks=0,timer
@@ -240,7 +246,7 @@ async function busy(browser,base){
   try{
     await createAccount(page,base)
     await page.evaluate(async()=>{
-      if(!await (await import('./media-range.js')).available()) throw Error('Worker inaccessible')
+      if(!await (await import(window.probeMedia)).available()) throw Error('Worker inaccessible')
       window.previousWorker=navigator.serviceWorker.controller
     })
     await upload('son.wav','audio/wav',tone())

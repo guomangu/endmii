@@ -26,6 +26,9 @@ export async function consent(page,action,host,inspect=()=>{}){
 }
 
 export async function manualWeb(page,host){
-  const available=await page.evaluate(async()=> (await import('./browser-password.js')).browserPasswordAvailable())
+  const available=await page.evaluate(async()=>{
+    const app=document.querySelector('script[src$="app.js"]').src
+    return (await import(app.replace(/app[.]js$/,'browser-password.js'))).browserPasswordAvailable()
+  })
   if(available) await consent(page,'skip',host)
 }

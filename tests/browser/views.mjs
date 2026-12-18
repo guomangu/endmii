@@ -25,7 +25,8 @@ for(const name of (await readdir(source)).sort()){
   assert.ok(stat.isFile() && stat.size && (!archive || stat.nlink===1),'Ressource vide ou indirecte')
   assets.set(name,await readFile(path))
 }
-for(const name of ['index.html','app.js','style.css','media-sw.js','manifest.webmanifest','LICENSE.hash-wasm']){
+const generation=assets.get('index.html').toString().match(/src="\.\/(g[a-f0-9]{20}-)?app\.js"/)[1]||''
+for(const name of ['index.html',generation+'app.js',generation+'style.css','media-sw.js','manifest.webmanifest','LICENSE.hash-wasm']){
   assert.ok(assets.has(name),'Ressource requise absente')
 }
 const assetHash=hash(JSON.stringify([...assets].map(([name,data])=>[name,hash(data)])))
