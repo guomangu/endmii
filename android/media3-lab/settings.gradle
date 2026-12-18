@@ -1,0 +1,17 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+if (gradle.gradleVersion != '9.3.1') {
+    throw new GradleException('Gradle 9.3.1 requis pour le laboratoire')
+}
+rootProject.name = 'media3-lab'
