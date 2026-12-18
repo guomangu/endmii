@@ -1,3 +1,4 @@
+import {openSettings} from './settings-helper.mjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
@@ -55,7 +56,7 @@ async function confirm(page,selector,allow){
 }
 try{
   const owner=await device(1366,'create')
-  await owner.click('#account-tools > summary')
+  await openSettings(owner,'shares')
   await owner.click('#share-controls > summary')
   await owner.fill('#share-bucket','demo')
   await owner.fill('#share-password',fields.password)

@@ -1,3 +1,4 @@
+import {openSettings} from './settings-helper.mjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
@@ -60,7 +61,7 @@ try{
   await page.click('#connect')
   await page.check('#ack')
   await page.click('#continue')
-  await page.click('#account-tools > summary')
+  await openSettings(page,'account')
   const download=page.waitForEvent('download')
   await page.click('#download-windows-profile')
   const file=await download

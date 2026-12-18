@@ -1,3 +1,4 @@
+import {openSettings} from './settings-helper.mjs'
 import assert from 'node:assert/strict'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
 import {base,origin,storage,unexpected} from './mock-s3.mjs'
@@ -120,7 +121,7 @@ try{
   await page.click('#unlock')
   await page.waitForSelector('#drive')
   assert.equal(stores.length,1)
-  await page.click('#account-tools > summary')
+  await openSettings(page,'security')
   await page.check('#auto-enabled')
   await page.fill('#auto-password',fields.password)
   await page.click('#auto-cancel')

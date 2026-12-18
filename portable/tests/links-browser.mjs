@@ -1,3 +1,4 @@
+import {openSettings} from './settings-helper.mjs'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
 import {execFileSync} from 'node:child_process'
 import {readFile} from 'node:fs/promises'
@@ -126,7 +127,7 @@ try{
   await owner.check('#ack')
   await owner.click('#continue')
   phase='retour au domaine initial'
-  await owner.click('#account-tools > summary')
+  await openSettings(owner,'advanced')
   await owner.click('#settings > summary')
   await owner.click('#link-origin-drive')
   assert.equal(await owner.inputValue('#link-origin'),custom)
@@ -239,7 +240,7 @@ try{
   await owner.fill('#folder-name','Vide')
   await owner.click('#new-folder .primary')
   await owner.locator('.entry .open').filter({hasText:'Vide'}).waitFor()
-  await owner.click('#account-tools > summary')
+  await openSettings(owner,'advanced')
   phase='changement à chaud avant actualisation'
   await owner.click('#settings > summary')
   await owner.click('#link-origin-drive')
@@ -252,6 +253,7 @@ try{
   await owner.locator('#link-origin-status').filter({hasText:/enregistrée/}).waitFor()
   await owner.click('#link-origin-close')
   await owner.click('#settings > summary')
+  await openSettings(owner,'shares')
   await owner.click('#manage-links')
   await owner.locator('#link-url').waitFor()
   assert.ok(await owner.inputValue('#link-url')===link)
