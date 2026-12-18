@@ -216,6 +216,10 @@ try{
   const mobile=await profile(false)
   await mobile.goto(android+'/portable/')
   await mobile.waitForFunction(()=>typeof window.guuuReceiveLink==='function')
+  const legacy=site+'/s/#pair='+[randomId(),randomId(),randomId()].join('.')
+  assert.ok(await mobile.evaluate(url=>window.guuuReceiveLink(url),legacy))
+  await mobile.waitForSelector('#handoff-open')
+  await mobile.click('#handoff-close')
   assert.ok(await mobile.evaluate(url=>window.guuuReceiveLink(url),link))
   await mobile.locator('#guest-phrase').waitFor()
   await mobile.click('#guest-close')
@@ -234,6 +238,16 @@ try{
   await owner.click('#new-folder .primary')
   await owner.locator('.entry .open').filter({hasText:'Vide'}).waitFor()
   await owner.click('#account-tools > summary')
+  phase='changement à chaud avant actualisation'
+  await owner.click('#settings > summary')
+  await owner.click('#link-origin-drive')
+  await owner.fill('#link-origin',custom)
+  await owner.fill('#link-relay','https://relay.example.org')
+  owner.once('dialog',d=>d.accept())
+  await owner.click('#link-origin-save')
+  await owner.locator('#link-origin-status').filter({hasText:/enregistrée/}).waitFor()
+  await owner.click('#link-origin-close')
+  await owner.click('#settings > summary')
   await owner.click('#manage-links')
   await owner.locator('#link-url').waitFor()
   assert.ok(await owner.inputValue('#link-url')===link)
@@ -286,6 +300,14 @@ try{
   assert.equal(await rows.count(),0)
   phase='renouvellement'
   await owner.click('#link-renew')
+  assert.ok((await owner.innerText('#link-summary')).includes(site+'/s/'))
+  let warned=false
+  owner.once('dialog',dialog=>{
+    warned=dialog.message().includes('sans phrase')
+    return dialog.dismiss()
+  })
+  await owner.click('#link-create')
+  assert.ok(warned && version===2 && !oldKeys)
   await owner.check('#link-replace')
   await owner.selectOption('#link-ttl','3600')
   await owner.fill('#link-phrase',phrase)
@@ -293,6 +315,10 @@ try{
   await owner.locator('#link-status').filter({hasText:/Ancien lien révoqué/}).waitFor()
   const renewed=await owner.inputValue('#link-url')
   assert.ok(renewed!==link && !oldKeys)
+  for(const url of [link,renewed]){
+    assert.ok(url.startsWith(site+'/s/#link=') &&
+      url.endsWith('.v2.'+Buffer.from('guuu.fr').toString('base64url')))
+  }
   await guest.goto('about:blank')
   await guest.setViewportSize({width:390,height:844})
   await guest.clock.install()
