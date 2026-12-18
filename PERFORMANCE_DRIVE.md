@@ -152,3 +152,20 @@ Les trois archives statiques ont été extraites hors dépôt. Pour chaque versi
 | Pont de journal simulé | 3 083 ms | 3 065 ms | 3 124 ms | 3 123–3 188 ms |
 
 En RC13 et RC14, chaque ouverture exige deux LIST, la lecture de l’enveloppe et 550 événements, sans lecture de blocs vidéo. Pics de 32 lectures Web et 24 via le pont. Ces séries courtes, réalisées pendant les compilations, montrent des temps proches. Elles ne prouvent pas un gain mesurable, ne comparent pas deux appareils physiques et ne mesurent pas la lecture continue d’un film.
+
+## Référence simulée du 18 décembre 2026 avant restriction de l’index
+
+Moteur `5b4c74b`, Node 22.23.4, Linux x86_64, Intel i5-1240P. [Banc et commande](portable/tests/README.md#ouverture-et-actualisation-simulées). Chaque ligne couvre 20 ouvertures et 20 actualisations. **Aucune erreur ni divergence sur 240 contrôles** des vues, identifiants, parents, tailles, rôle propriétaire, corbeille et révision face à une relecture intégrale du même coffre. Chaque coffre contient aussi un dossier actif et un dossier en corbeille. Les tailles représentent des métadonnées, sans contenu à transférer.
+
+Les temps indiquent médiane / p95 en millisecondes. Le départ est l’appel à `open` dans un processus déjà lancé. Compte mesure les contrôles initiaux, clé le déverrouillage suivant, dérivation comprise. Les trois temps suivants sont cumulés jusqu’au premier dossier signalé, au retour de la synchronisation et à la consultation de la racine complète. À chaud, la session reste ouverte et le journal inchangé.
+
+| Fichiers | Index | Compte | Clé | Dossier signalé | Synchronisé | Racine | Appels à froid | Octets GET | À chaud |
+|---|---|---|---|---|---|---|---:|---:|---|
+| 5 × 512 o | non | 0/0 | 242,5/311 | 243,5/316 | 243,5/317 | 243,5/318 | 11 | 2 790 | 0/0 |
+| 5 × 512 o | oui | 0/1 | 239,5/303 | 242,5/307 | 242,5/307 | 242,5/308 | 8 | 5 319 | 0/0 |
+| 500 × 512 o | non | 0/1 | 255,5/376 | 278/416 | 278,5/417 | 278,5/417 | 506 | 189 213 | 2/4 |
+| 500 × 512 o | oui | 0/1 | 242/391 | 286/456 | 286,5/457 | 286,5/457 | 8 | 323 398 | 2/5 |
+| 4 × 4 Go | non | 0/0 | 236/272 | 237/273 | 237/273 | 237/273 | 10 | 2 445 | 0/0 |
+| 4 × 4 Go | oui | 0/0 | 239/276 | 241/279 | 241/279 | 241/279 | 8 | 4 873 | 0/0 |
+
+Pic RSS cumulé du processus Linux de 141 632 Kio après le premier coffre puis 176 964 Kio pour les deux suivants. À chaud, un LIST et zéro octet GET par essai. Les compteurs excluent le XML des LIST, les en-têtes et la préparation. Les zéros reflètent l’arrondi à la milliseconde. Sur 500 objets, l’index réduit les appels mais augmente le volume lu et ne réduit pas la médiane locale. Ce banc sans latence, sous droits uniformes fictifs, ne mesure ni le démarrage de l’application ni le rendu interactif, les droits hétérogènes ou un fournisseur réel. Il ne justifie aucune activation en production.
