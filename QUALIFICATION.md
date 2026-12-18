@@ -240,7 +240,7 @@ Chaque ligne précise le périmètre de la preuve. « Vérifié localement » va
 | DIST-05 | Partiel | Six distributions prévues, étude AppImage et MSIX dans packaging/README.md. |
 | DIST-06 | Partiel | Contrôles de rejet réussis, tester un lot complet signé et la mise à niveau. |
 | DIST-07 | Vérifié localement | T12 et T19, routes historiques et profil transféré entre origines sur Chromium. |
-| ART-01 | Vérifié localement | audio-tags.mjs et six extraits, choix documenté dans portable/README.md. |
+| ART-01 | Vérifié localement | audio-tags.mjs et six extraits, choix documenté dans portable/tests/README.md. |
 | ART-02 | Vérifié localement | T16, images intégrées vérifiées sur les formats du banc. |
 | ART-03 | Vérifié localement | artwork.mjs et T16, repli en l’absence de pochette valide. |
 | ART-04 | Vérifié localement | T16, lecture bornée y compris pour un atome moov distant. |
