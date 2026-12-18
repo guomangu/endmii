@@ -21,6 +21,27 @@ Le délai supplémentaire Android est borné. [AudioManager.isMusicActive](https
 
 Les seuils restent de deux heures par mode (écran verrouillé, arrière-plan, lecteur réduit ou détaché, film 4K), quatre heures pour la file, dix changements de réseau et vingt cycles de veille. Vérifier propriétaire et invité, puis l’arrêt à expiration. Une piste synthétique locale ne couvre ni le déchiffrement ni la reprise réseau.
 
+### Reproduction MED-03 sur Android 15 émulé
+
+Deux APK de qualification à signature éphémère, WebView 124.0.6367.219, processeur x86-64. La page de test lit un WAV synthétique mono 8 kHz de 330 s via un élément Audio. Elle utilise le pont Android du commit testé et neutralise les envois d’état « playing » pendant 260 s après le premier signal. Les autres commandes restent actives. Notifications refusées, écran mis en veille après démarrage. Contrôler le temps monotone depuis « playing », la position du média toutes les dix secondes et les événements de la commande native et du lecteur. Vérifier la veille et le service par `dumpsys power` et `dumpsys activity services`.
+
+| Code | Résultat observé |
+|---|---|
+| `20e72f0` | Commande native à 240 249 ms, pause du lecteur à 240 310 ms, position 234 s. Service média disparu. |
+| `8e0c05f` | Progression à 240, 260 puis 310 s sans pause. Service média actif écran éteint après l’échéance. Arrêt forcé en fin de mesure. |
+
+La commande précède la pause de 61 ms dans le scénario de référence. Une seule exécution par version. L’émulateur sans sortie sonore permet de vérifier la progression du lecteur. Il ne prouve ni le son audible ni la cause sur téléphone. Aucun compte réel, média S3 ou transfert simultané dans ce test. Sous Linux à `291068b`, `python3 tests/native/fullscreen.py` a retrouvé l’image et les sous-titres WebKitGTK en plein écran 1440 × 960, puis mesuré zéro pixel de sous-titres après désactivation et le retour en 1120 × 760.
+
+## Comptes et autonomie
+
+À `a786c68`, sur Chromium avec S3 et pont Windows simulés, création sur le port 31621 puis réouverture sur 31622 avec le seul mot de passe, sans import. Un mauvais mot de passe a été rejeté avant toute nouvelle requête S3. Le scénario vérifie le retrait du fragment et l’absence de stockage IndexedDB. Il ne lance pas Edge ni le chiffrement [DPAPI utilisateur](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata). Vérifier sur Windows le changement d’utilisateur, le refus du stockage et le risque de visibilité du jeton dans les arguments du navigateur. Les transferts délégués au système et la sélection automatique du format restent à qualifier.
+
+## Contrôles transversaux
+
+Pendant les intégrations, exécutions successives sur le checkout de travail, à rejouer sur une révision unique avant diffusion. 147 tests Node du début de la CI et 11 du bureau, 54 tests Rust du cœur et 73 du bureau, plus MPRIS isolé. `tests/isolated.sh` et `tests/recovery.sh` ont réussi dans un trousseau jetable. Les contrôles du bureau ont nécessité WebKitGTK et JavaScriptCoreGTK 2.54.3 via pkg-config. Les essais fournisseur restent distincts.
+
+Le 18 décembre 2026, `npm audit --audit-level=low` sur ui et tests/browser n’a signalé aucune vulnérabilité. `cargo audit` 0.23.0 hors ligne, base du 17 décembre, a terminé sur les trois fichiers Cargo.lock. Avertissement de maintenance pour basic-toml 0.1.10 dans le cœur et le bureau, [RUSTSEC-2026-0374](https://rustsec.org/advisories/RUSTSEC-2026-0374.html). Réactualiser la base avant diffusion.
+
 ## Parcours et résultats
 
 | ID | Procédure | Attendu | État vérifié |
@@ -28,7 +49,7 @@ Les seuils restent de deux heures par mode (écran verrouillé, arrière-plan, l
 | T01 | Installer sur profil vierge, créer puis rouvrir le coffre | Parcours simple, aucune question sur le journal ou sa version | Partiel. Accès au formulaire sur profil vierge, sans soumission. |
 | T02 | Essayer les trois politiques de mémorisation, fermer puis relancer deux fois | Comportement conforme à chaque choix | À qualifier |
 | T03 | Verrouiller, déconnecter, oublier A puis ouvrir B | Aucune réouverture involontaire, aucun contenu croisé | À qualifier |
-| T04 | Invalider le trousseau, refuser le stockage navigateur, changer le port Windows | Solution manuelle sûre et conservation des profils valides | À qualifier |
+| T04 | Invalider le trousseau, refuser le stockage navigateur, changer le port Windows | Solution manuelle sûre et conservation des profils valides | Partiel. Changement de port simulé, refus et invalidation natifs à qualifier. |
 | T05 | Changer les autorisations S3 puis reconnecter le même coffre | Aucun coffre dupliqué, aucune perte de données | À qualifier |
 | T06 | Bloquer site GUUU et relais depuis une application installée | Drive, lecture, import direct et partage temporaire opérationnels | Partiel. Connexion affichée dans l’APK RC17 sans réseau. Fonctionnement S3 à contrôler. |
 | T07 | Ouvrir à froid, à chaud, avec index absent, ancien ou endommagé | Données correctes, aucun choix de mode lent | À qualifier |
@@ -41,10 +62,10 @@ Les seuils restent de deux heures par mode (écran verrouillé, arrière-plan, l
 | T14 | Retirer deux fois en parallèle un kit à usage unique | Une seule remise réussie | À qualifier |
 | T15 | Vérifier les accès voisins avec un invité et une boîte de dépôt | Aucun droit supplémentaire par accès direct au stockage | À qualifier |
 | T16 | Lire des morceaux avec et sans illustration, changer rapidement de piste | Image correcte, lecture immédiate, aucune fuite de pochette privée | À qualifier |
-| T17 | Réduire, restaurer, détacher, changer d’application, verrouiller l’écran | Aucune pause involontaire dans les modes pris en charge | Partiel. Réduction et restauration automatisées dans Chromium. Voir les limites de durée ci-dessous. |
+| T17 | Réduire, restaurer, détacher, changer d’application, verrouiller l’écran | Aucune pause involontaire dans les modes pris en charge | Partiel. Réduction et restauration automatisées dans Chromium. Voir les limites de durée ci-dessus. |
 | T18 | Installer sur profils vierges, lire, diffuser et scanner un QR | Aucune demande micro, refus caméra contournable par collage | Partiel. Permissions du paquet RC17 et refus dans Chromium. Diffusion et QR à vérifier sur appareil. |
 | T19 | Déployer le même ZIP à la racine puis en sous-dossier, installer la PWA et la mettre à jour | Liens, assets, workers et navigation opérationnels | À qualifier |
-| T20 | Restaurer une sauvegarde et simuler une migration interrompue | Intégrité vérifiée et retour à un état utilisable | À qualifier |
+| T20 | Restaurer une sauvegarde et simuler une migration interrompue | Intégrité vérifiée et retour à un état utilisable | Partiel. Restauration Linux isolée réussie. Interruption de migration à vérifier. |
 | T21 | Naviguer au clavier et sur téléphone avec zoom, thème sombre et noms longs | Actions accessibles, texte lisible, focus conservé | À qualifier |
 | T22 | Mettre à jour la RC17 avec profils et partages existants | Aucun besoin de supprimer l’installation ni de recréer le compte | À qualifier |
 | T23 | Couper la connexion pendant un transfert puis relancer | Reprise compatible sans corruption ou indication explicite de la limite | À qualifier |
