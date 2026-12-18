@@ -102,6 +102,8 @@ class Static(GatewayCase):
             return h.wfile.getvalue().decode("ascii")
 
         page = headers("/portable/")
+        for response in (page, headers("/"), headers("/portable/index.html")):
+            self.assertIn("\r\nPermissions-Policy: microphone=()\r\n", response)
         self.assertIn("worker-src 'self'", page)
         self.assertIn("media-src 'self' blob:", page)
         self.assertIn("worker-src 'none'", headers("/"))

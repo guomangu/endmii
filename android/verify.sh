@@ -46,6 +46,9 @@ grep -Eq "^application(-icon-[0-9]+:|: .*icon=)'res/drawable(-[^/]+)?/guuu[.](pn
 grep -Eq '^res/drawable(-[^/]+)?/guuu[.](png|webp|xml)$' <<<"$files" || fail 'ressource guuu absente'
 grep -Fxq 'classes.dex' <<<"$files" || fail 'classes.dex absent'
 
+if grep -Fq 'android.permission.RECORD_AUDIO' <<<"$permissions"$'\n'"$manifest"; then
+    fail 'accès au microphone interdit (RECORD_AUDIO)'
+fi
 # Vérifier aussi les variantes uses-permission-sdk-* dans le manifeste compilé.
 allowed=(INTERNET FOREGROUND_SERVICE FOREGROUND_SERVICE_MEDIA_PLAYBACK FOREGROUND_SERVICE_DATA_SYNC WAKE_LOCK POST_NOTIFICATIONS ACCESS_NETWORK_STATE RUN_USER_INITIATED_JOBS)
 [[ $(grep -Ec '^[[:space:]]*E: uses-permission([[:space:]]|-)' <<<"$manifest") == ${#allowed[@]} ]] ||

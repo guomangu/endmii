@@ -10,6 +10,7 @@ const buffer = Buffer.from('Une note confidentielle de démonstration')
 try {
   for (const width of [1366, 320]) {
     const page = await browser.newPage({viewport:{width,height:768},serviceWorkers:'block'})
+    await page.context().grantPermissions([])
     page.on('pageerror', error => unexpected.push(error.message))
     await page.route('**/*', storage)
     await page.goto(base)
