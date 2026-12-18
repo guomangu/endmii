@@ -42,6 +42,14 @@ Avec un CARGO_TARGET_DIR commun aux deux compilations, choisir une destination n
 python3 windows/package.py "$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/debug" "$HOME/guuu-windows-x86_64.zip"
 ```
 
-Le script requiert Python 3 et Git. Il vérifie le format PE32+ x86-64 et retrouve dans le lanceur les octets des ressources du client commun et de l’accueil Windows de ce checkout. La version fonctionnelle 0.1.0-rc18 est contrôlée dans la page embarquée et inscrite dans `VERSION.txt`. La version Cargo reste 0.1.0. Le script relit chaque entrée du ZIP et compare ses octets aux entrées locales, puis affiche l’empreinte de l’archive. Après extraction, vérifier `SHA256SUMS` puis lancer le test autonome du lanceur. Ces contrôles ne prouvent pas à eux seuls la provenance du code machine. Reconstruire les deux exécutables depuis le même commit avec les fichiers Cargo.lock.
+Le script requiert Python 3 et Git. Il relit le ZIP après assemblage. Pour contrôler un ZIP déjà produit depuis la racine du même checkout, sans extraction ni exécution, utiliser la commande suivante.
+
+```sh
+python3 -B windows/verify.py "$HOME/guuu-windows-x86_64.zip" --binaries "$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/debug"
+```
+
+Le contrôle exige les sept entrées prévues, leurs métadonnées fixes et leurs empreintes `SHA256SUMS`. Il vérifie le format PE32+ x86-64, les octets de l’icône, des ressources portables et de l’accueil Windows embarqués, les notices, le guide et le script de protocole. La version fonctionnelle 0.1.0-rc18 figure dans la page intégrée et `VERSION.txt`. La version Cargo reste 0.1.0. En cas de succès, la commande affiche le SHA-256 du ZIP.
+
+Pour une qualification, comparer les deux exécutables octet par octet avec une compilation indépendante de confiance du même commit et des mêmes fichiers Cargo.lock via `--binaries`. Sans cette option, le contrôle autonome ne peut pas établir la provenance du code machine. Des sommes internes recalculées ne constituent pas une signature. Tester ensuite le lanceur sur Windows.
 
 `LICENCES.txt` réunit la licence hash-wasm et la notice Microsoft MIT identique des crates windows-sys 0.61.2 et windows-link 0.2.1, conservée dans `LICENSE.windows-mit`. Lors d’un changement des dépendances, comparer les fichiers `license-mit` du registre Cargo aux versions verrouillées et adapter le contrôle de leur empreinte. Les dates, l’ordre et les attributs sont fixes. Les mêmes entrées et versions Python et zlib produisent les mêmes octets. L’archive de test reste non signée.
