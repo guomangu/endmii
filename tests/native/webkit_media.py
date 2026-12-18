@@ -54,7 +54,7 @@ SCRIPT = """
 })(SAMPLE).catch(()=>document.title='WEBKIT_FAILED')
 """
 
-def run(directory, script):
+def run(directory, script, gesture=None):
     def handler(*args, **kwargs):
         return http.server.SimpleHTTPRequestHandler(*args, directory=directory, **kwargs)
 
@@ -73,7 +73,9 @@ def run(directory, script):
 
     def title(widget, _):
 
-        if (widget.get_title() or "").startswith("WEBKIT_"):
+        if gesture and widget.get_title() == "REQUEST_PLAY":
+            gesture(window, widget)
+        elif (widget.get_title() or "").startswith("WEBKIT_"):
             Gtk.main_quit()
 
     view.connect("load-changed", loaded)
