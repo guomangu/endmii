@@ -218,6 +218,7 @@ export async function closeViewer(handoff=false,keepStage=false) {
   for (const transfer of viewerTransfers) transfer.abort()
   const view = active
   if (!view) return
+  if(!keepStage) view.exitWindow?.()
   active = undefined
   clearTimeout(view.transition)
   view.cleanup?.()
@@ -479,6 +480,72 @@ function remoteControl(player,actions,status) {
   actions.append(cast)
 }
 
+// Keep WebKitGTK's video plane attached to the same widget. Only the GTK
+// window and the layout of the existing dialog change during fullscreen.
+function windowControls(view,head,status,showQueue){
+  const {dialog,cancel}=view
+  const options={signal:cancel.signal}
+  const expanded=()=>dialog.classList.contains('gtk-fullscreen')
+  const sync=value=>{
+    dialog.classList.toggle('gtk-fullscreen',value)
+    full.textContent=value?'Quitter le plein écran':'Plein écran'
+    full.setAttribute('aria-pressed',String(value))
+    if(!value) delete dialog.dataset.fullQueue
+    showQueue()
+    dialog.scrollTop=0
+  }
+  let timer
+  function settled(){
+    clearTimeout(timer)
+    delete dialog.dataset.requestFull
+    full.disabled=false
+  }
+  function waitForState(){
+    full.disabled=true
+    timer=setTimeout(()=>{
+      const wanted=dialog.dataset.requestFull==='true'
+      settled()
+      if(window.guuuFullscreenActive!==wanted) status.textContent='Changement de plein écran non confirmé.'
+      sync(window.guuuFullscreenActive===true && !dialog.classList.contains('mini'))
+    },2500)
+  }
+  function request(value){
+    clearTimeout(timer)
+    dialog.dataset.requestFull=String(value)
+    waitForState()
+    try{window.guuuFullscreen(value)}
+    catch{
+      settled()
+      status.textContent='Plein écran indisponible sur cet appareil.'
+    }
+  }
+  const full=button('',()=>request(!expanded()))
+  full.id='viewer-fullscreen'
+  head.append(full)
+  view.exitWindow=()=>{
+    if(!expanded() && dialog.dataset.requestFull!=='true') return false
+    if(dialog.dataset.requestFull!=='false') request(false)
+    return true
+  }
+  cancel.signal.addEventListener('abort',()=>clearTimeout(timer),{once:true})
+  window.addEventListener('guuu-fullscreen',event=>{
+    if(typeof event.detail!=='boolean' || active!==view) return
+    if(event.detail && dialog.dataset.requestFull==='false') return
+    settled()
+    if(event.detail && dialog.classList.contains('mini')) return
+    sync(event.detail)
+  },options)
+  if(dialog.dataset.requestFull!==undefined) waitForState()
+  dialog.addEventListener('keydown',event=>{
+    if(event.key==='Escape' && (expanded() || dialog.dataset.requestFull==='true')){
+      event.preventDefault()
+      event.stopPropagation()
+      if(!event.repeat) view.exitWindow()
+    }
+  },{...options,capture:true})
+  sync(expanded() || window.guuuFullscreenActive===true && !dialog.classList.contains('mini'))
+}
+
 export async function preview(session, entry, visibleEntries = [], mini=false, skipped=0) {
   const source=visibleEntries.length ? visibleEntries : session.entries
   const files=source.filter(item=>!item.folder)
@@ -521,7 +588,7 @@ async function play(session,entry,state,mini,reuse) {
       if(current() && (!view.player || view.player.paused)) notifyMedia('off')
     },30000)
   }
-  dialog.oncancel = event => { event.preventDefault(); finish() }
+  dialog.oncancel = event => { event.preventDefault(); if(!view.exitWindow?.()) finish() }
   const close=button('Fermer',finish)
   close.id='viewer-close'
   close.setAttribute('aria-label','Fermer')
@@ -538,6 +605,7 @@ async function play(session,entry,state,mini,reuse) {
     } else dialog.showModal()
   }
   const resize=button('',async()=>{
+    if(view.exitWindow?.()) dialog.classList.remove('gtk-fullscreen')
     if(document.fullscreenElement===stage) await document.exitFullscreen()
     if(current()) present(!dialog.classList.contains('mini'))
   })
@@ -574,18 +642,23 @@ async function play(session,entry,state,mini,reuse) {
   }
   queue.filter.addEventListener('change',warm)
   const toggle=button('',()=>{
-    state.expanded=!state.expanded
+    if(dialog.classList.contains('gtk-fullscreen')) dialog.dataset.fullQueue=String(queue.panel.hidden)
+    else state.expanded=!state.expanded
     showQueue()
   })
   toggle.id='queue-toggle'
   function showQueue(){
-    queue.panel.hidden=!state.expanded
-    toggle.setAttribute('aria-expanded',String(state.expanded))
-    toggle.textContent=state.expanded?'Masquer la file':'Afficher la file'
-    if(state.expanded) queue.align()
+    const visible=dialog.classList.contains('gtk-fullscreen')?dialog.dataset.fullQueue==='true':state.expanded
+    queue.panel.hidden=!visible
+    toggle.setAttribute('aria-expanded',String(visible))
+    toggle.textContent=visible?'Masquer la file':'Afficher la file'
+    if(visible) queue.align()
   }
   actions.prepend(toggle)
-  if(document.fullscreenEnabled && stage.requestFullscreen){
+  const gtk=window===window.top && typeof window.guuuFullscreen==='function'
+  dialog.classList.toggle('gtk-window',gtk)
+  if(gtk) windowControls(view,head,status,showQueue)
+  else if(document.fullscreenEnabled && stage.requestFullscreen){
     const full=button('',async()=>{
       try{
         if(document.fullscreenElement===stage) await document.exitFullscreen()
@@ -807,6 +880,7 @@ async function play(session,entry,state,mini,reuse) {
       panel.append(node)
       transport(dialog,node,panel,status,queue.controls)
       view.player = node
+      if(gtk && type==='video') node.setAttribute('controlslist','nofullscreen')
       node.controls = true
       node.playsInline = true
       remoteControl(node,actions,status)
