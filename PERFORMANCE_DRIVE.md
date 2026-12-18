@@ -222,3 +222,17 @@ Sur le code intégré à `dd42efc`, même banc et même unité, 20 passages par 
 | 4 × 4 Go | oui | 0/1 | 355,5/457 | 359,5/464 | 360/464 | 360/464 | 8 | 4712 | 0/0 | 176368 |
 
 Chaque actualisation à chaud a effectué un LIST sans GET. Pour 500 fichiers, les 8 appels avec index simulé coûtent 323 398 octets contre 189 213 sans index. Aucune accélération de la médiane locale ne justifie de relâcher les vérifications de droits.
+
+## Partage expérimental de 5 To après la RC18
+
+Le 18 décembre 2026 avec Node 22.23.4, le [banc des tables de signatures](portable/tests/share-table.mjs) a traité cinq fichiers logiques de 1 To, soit 1 192 095 signatures de lecture. Reproduction depuis la racine du projet avec `GUUU_TEST_TABLE_5TB=1 node --max-old-space-size=512 --test portable/tests/share-table.mjs`.
+
+| Mesure locale | Résultat |
+|---|---:|
+| Publication interrompue puis reprise | 66 056 ms |
+| Ouverture de la racine | 94 ms |
+| Pic mémoire du processus avec stockage simulé | 470 832 Kio |
+| Requêtes de tout le scénario, contrôles et reprise inclus | 4 731 PUT et 9 475 GET |
+| Blocs de données générés, déchiffrés et comparés par SHA-256 | 6 |
+
+Les échantillons couvrent le début, le milieu et la fin de deux fichiers. Le banc exerce aussi le rejet d’une corruption. Il ne transfère pas 5 To sur le réseau. Une mesure unique sur stockage simulé ne prédit ni le débit, ni le coût, ni la mémoire d’un téléphone. L’émission reste désactivée par défaut. Voir le [contrat des pages](DECISION.md#contrat-de-qualification-des-pages-s3-guuu-share-table-1) avant tout essai.

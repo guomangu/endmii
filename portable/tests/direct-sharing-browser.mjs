@@ -3,7 +3,7 @@ import {openSettings} from './settings-helper.mjs'
 import {desktopAction} from "./desktop-action-browser.mjs"
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
+import {chromium,firefox} from '../../tests/browser/node_modules/playwright/index.mjs'
 import {decodeAccessFile} from '../access-file.js'
 import {parseDirectShare,parseLink,accessCode,launchUrl} from '../link-origin.js'
 import {randomId} from '../crypto.js'
@@ -67,7 +67,7 @@ async function intercept(route,guest){
   }
   return bucket(route,fields.url,objects)
 }
-const browser=await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND']})
+const browser=process.argv.includes('--firefox') ? await firefox.launch() : await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND']})
 async function device(guest){
   const page=await browser.newPage({serviceWorkers:'block',viewport:{width:guest?390:1440,height:840}})
   page.setDefaultTimeout(15000)
