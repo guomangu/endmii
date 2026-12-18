@@ -1809,13 +1809,18 @@ class Session {
     this.#artProfile=id
     this.#artCache=artworkStore(id,this.connectionId,this.#key,this.signal)
   }
+  #sampleCursor=0
   sampleEntries(limit=8){
-    this.#active()
+    this.#owner()
     check(Number.isInteger(limit) && limit>0 && limit<=8)
+    // Only a position survives between samples. Never retain a stale file
+    // grant across a move, a trash operation or a change of session.
+    const {entries}=this.#projection()
     const result=[]
-    for(const entry of this.#projection().entries){
+    for(let scanned=0;scanned<entries.length && result.length<limit;scanned++){
+      if(this.#sampleCursor>=entries.length) this.#sampleCursor=0
+      const entry=entries[this.#sampleCursor++]
       if(!entry.folder && entry.size>0) result.push({id:entry.id,size:entry.size})
-      if(result.length>=limit) break
     }
     return result
   }
