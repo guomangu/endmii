@@ -139,4 +139,3 @@ try{
 }catch{
   throw Error('Association S3 simulée en échec · '+phase)
 }finally{await browser.close()}
-
