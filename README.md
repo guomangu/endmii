@@ -12,7 +12,7 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 ## Installer GUUU comme application Web
 
-Ouvrez [guuu.fr/portable/](https://guuu.fr/portable/), la racine de votre site statique dédié ou le chemin `/portable/` de votre instance HTTPS dans Chrome. Utilisez **Installer GUUU** en haut de page quand Chrome le propose, puis confirmez. Vous pouvez aussi passer par le menu d’installation du navigateur. Sur l’appareil, lancez ensuite **GUUU** depuis le menu des applications ou l’écran d’accueil. Le raccourci ouvre une fenêtre dédiée sans reprendre de lien privé.
+Ouvrez [guuu.fr/portable/](https://guuu.fr/portable/) ou [votre propre instance HTTPS](#web-autonome) dans Chrome. Utilisez **Installer GUUU** en haut de page quand Chrome le propose, puis confirmez. Vous pouvez aussi passer par le menu d’installation du navigateur. Sur l’appareil, lancez ensuite **GUUU** depuis le menu des applications ou l’écran d’accueil. Le raccourci ouvre une fenêtre dédiée sans reprendre de lien privé.
 
 L’application Web nécessite une connexion pour accéder à S3. En cas de coupure, rétablissez le réseau puis choisissez **Réessayer**. Évitez de fermer la fenêtre pendant un transfert. L’installation ne confère pas les services de fond natifs de Fedora ou d’Android.
 
@@ -41,7 +41,7 @@ Les versions RC17 proposent encore une reconstruction manuelle de l’index. Sur
 <a id="installation"></a>
 ## Télécharger et installer
 
-Les liens de ce tableau pointent vers les fichiers de la RC17. Vous pouvez aussi télécharger chaque fichier depuis le [dossier de distribution](releases/v0.1.0-rc17/). Il suffit de choisir le paquet adapté à votre appareil.
+Les téléchargements natifs ci-dessous restent ceux de la [RC17](releases/v0.1.0-rc17/). La RC18 est en préparation. Le guide de construction décrit le nouveau ZIP Web, sans présumer de sa publication.
 
 | Plateforme | Fichier ou accès | Installation |
 |---|---|---|
@@ -50,9 +50,7 @@ Les liens de ce tableau pointent vers les fichiers de la RC17. Vous pouvez aussi
 | Fedora 44 x86-64 | [RPM](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-0.1.0-12.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
 | Debian 13 amd64 | [DEB](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu_0.1.0-12_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
 | Linux x86-64 | [Archive Linux](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
-| Navigateur | [Accès immédiat](https://guuu.fr/portable/) · [Archive Web](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-web-0.1.0.tar.gz) | Utilisez l’accès immédiat ou servez le dossier portable/ de l’archive sous HTTPS. Évitez l’ouverture directe en file://. |
-| Site statique à la racine HTTPS | [ZIP prêt à extraire](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-static.zip) | Servez le contenu du ZIP directement à la racine. [Procédure et vérifications](packaging/README.md#zip-statique-pour-une-racine-https-dédiée). |
-| Hébergement autonome | [Client et service de liens](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-static-0.1.0.tar.gz) | Le service de liens requiert la passerelle Python et SQLite derrière HTTPS. Le client seul permet l’accès S3 direct. Voir [l’exemple d’hébergement](gateway/README.md). |
+| Navigateur et site autonome | [Accès immédiat](https://guuu.fr/portable/) · [Construire `guuu-web.zip`](DEVELOPPEMENT.md#distribution-web) | [Servir le contenu du ZIP sous HTTPS](#web-autonome) pour un navigateur ou une installation PWA. |
 
 **Avec la RC17, révision 12**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
 
@@ -75,6 +73,15 @@ sudo dnf install ./guuu-0.1.0-12.fc44.x86_64.rpm
 # ou, sur Debian
 sudo apt install ./guuu_0.1.0-12_amd64.deb
 ```
+
+<a id="web-autonome"></a>
+### Héberger GUUU sur le Web
+
+1. Vérifiez l’empreinte de `guuu-web.zip` et extrayez son contenu dans un répertoire neuf. Servez directement `index.html` et ses fichiers voisins sous HTTPS. Choisissez la racine `/`, `/portable/` ou un chemin tel que `/apps/drive/`. Gardez la barre finale. L’ouverture locale avec `file://` ne convient pas.
+2. Sur un domaine de confiance, autorisez [l’origine exacte dans CORS](DEVELOPPEMENT.md#cors-s3), sans inclure le chemin. Préférez un domaine réservé à GUUU. Si la page signale un autre service worker, la lecture par plages est désactivée. Conservez les données du navigateur et utilisez une origine dédiée.
+3. Vérifiez avec un coffre de test la connexion, la lecture et l’ouverture d’un lien dans un second navigateur. Configurez ensuite [l’adresse publique des nouveaux liens](#choisir-le-domaine-des-liens). L’accès direct à S3 fonctionne sans serveur GUUU supplémentaire. La [passerelle Python et SQLite](gateway/README.md) reste séparée et facultative pour les fonctions qui utilisent un service de partage.
+
+**Avant de changer de domaine ou de port**, terminez les transferts et gardez l’ancienne instance accessible. Le profil du navigateur est lié à son origine. Vérifiez que vous disposez de vos accès S3, de la référence du coffre et du mot de passe ou d’un moyen de récupération. Connectez la nouvelle instance par association ou saisie manuelle. Vérifiez le contenu et rouvrez le profil après fermeture avant d’oublier l’ancien. Les liens déjà diffusés conservent leur adresse d’origine. Gardez cette adresse disponible ou distribuez de nouveaux liens.
 
 <a id="connexion"></a>
 ## Créer ou rouvrir mon coffre
@@ -197,7 +204,7 @@ GUUU vérifie notamment que le compte semble libre, qu’une demande de liste ho
 
 Le client utilise les adresses HTTPS avec nom du bucket dans le nom d’hôte, les requêtes signées SigV4, les listes d’objets et les créations conditionnelles. Le fournisseur doit respecter `If-None-Match: *` et renvoyer 412 si l’objet existe déjà. GUUU conserve un témoin de contrôle dans le compte.
 
-Configurez CORS pour autoriser l’origine exacte de l’application, GET et PUT ainsi que les en-têtes `Authorization`, `If-None-Match`, `x-amz-date` et `x-amz-content-sha256`. Pour révoquer un partage direct ou nettoyer une offre d’association, exposez aussi `ETag` et autorisez `If-Match` et DELETE sous les seuls préfixes concernés. Une politique restreinte du fichier d’activation ne permet pas la suppression. Sans ces droits, choisissez une courte durée dès la création. Le site public utilise `https://guuu.fr` et l’APK utilise `https://appassets.androidplatform.net`. Les lanceurs locaux peuvent employer un port variable. Vérifiez l’origine réellement utilisée. CORS permet au navigateur de communiquer avec S3. Seuls les contrôles d’identité du stockage déterminent les droits réels.
+[Configurez CORS](DEVELOPPEMENT.md#cors-s3) pour autoriser l’origine exacte de l’application, GET et PUT ainsi que les en-têtes `Authorization`, `If-None-Match`, `x-amz-date` et `x-amz-content-sha256`. Pour révoquer un partage direct ou nettoyer une offre d’association, exposez aussi `ETag` et autorisez `If-Match` et DELETE sous les seuls préfixes concernés. Une politique restreinte du fichier d’activation ne permet pas la suppression. Sans ces droits, choisissez une courte durée dès la création. Le site public utilise `https://guuu.fr` et l’APK utilise `https://appassets.androidplatform.net`. Les lanceurs locaux peuvent employer un port variable. Vérifiez l’origine réellement utilisée. CORS permet au navigateur de communiquer avec S3. Seuls les contrôles d’identité du stockage déterminent les droits réels.
 
 </details>
 
@@ -340,7 +347,7 @@ Sur ordinateur et sur Android, vous pouvez poursuivre dans la page Web ou choisi
 
 À l’accueil ou dans **Paramètres → Paramètres avancés → Service de partage avancé**, ouvrez **Adresse publique des liens**. Indiquez votre site HTTPS de confiance, par exemple `https://drive.example.org/` ou `https://drive.example.org/portable/`, puis enregistrez. Les prochains liens et QR utilisent immédiatement ce site pour les destinataires sans application. Les liens déjà envoyés et le stockage S3 restent inchangés.
 
-Pour héberger cette interface, extrayez le [ZIP statique](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-static.zip) dans le répertoire servi à cette adresse. Autorisez son origine HTTPS dans les règles CORS du stockage. Vérifiez le site avant d’y saisir un secret. Le code de la page peut lire le fragment privé du lien.
+Pour héberger cette interface, extrayez [`guuu-web.zip`](#web-autonome) dans le répertoire servi à cette adresse. Autorisez son origine HTTPS dans les règles CORS du stockage. Vérifiez le site avant d’y saisir un secret. Le code de la page peut lire le fragment privé du lien.
 
 Le réglage de la [passerelle facultative](gateway/README.md#domaine-personnalisé) est indépendant. Les applications peuvent échanger directement via S3 même si le site de secours est indisponible.
 
@@ -508,7 +515,7 @@ Vous pouvez fermer le panneau **Diffusion locale** et réduire la fenêtre du bu
 
 **Pour utiliser GUUU dans le navigateur sur ce poste**, déverrouillez le bureau, cochez l’autorisation puis choisissez **Activer le web**. Le [lien privé](desktop/README.md#interface-web-complète) donne accès au coffre et aux exports en clair pendant trois heures au maximum. Ne le partagez pas. Terminez par **Quitter** dans le navigateur ou **Arrêter le web** sur le bureau.
 
-Le [site statique](gateway/README.md) héberge le même client que les applications. Les anciennes fiches du registre ne sont plus servies. Utiliser les identifiants S3 d’origine pour retrouver un compte existant.
+Le [site statique](#web-autonome) héberge le même client que les applications. Les anciennes fiches du registre ne sont plus servies. Utiliser les identifiants S3 d’origine pour retrouver un compte existant.
 
 **Pour consulter les copies S3 dans un navigateur**, activez le [compagnon local](desktop/README.md#compagnon-navigateur) dans le bureau déverrouillé. Le lien donne accès en lecture seule pendant dix minutes. Le [site de téléchargement et sa procédure de signature](web/README.md) sont indépendants du compagnon.
 
