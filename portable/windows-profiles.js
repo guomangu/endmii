@@ -84,5 +84,37 @@ export function createWindowsProfiles(){
     if(persistent) return exchange(next)
     rows=next
   }
-  return {persistent,bridge,importProfile,exportProfile,clear(){rows=[]}}
+  // The token never leaves this closure. DPAPI state is shared across ports.
+  async function localState(operation,key,value){
+    const id=operation==='clearProfile'?key:key.match(/^guuu\.routes\.v3\.([a-f0-9]{64})$/)?.[1]
+    check(persistent && /^[a-f0-9]{64}$/.test(id))
+    async function request(command){
+      const response=await fetch('/profiles',{method:'POST',credentials:'omit',cache:'no-store',
+        mode:'same-origin',redirect:'error',signal:AbortSignal.timeout(8000),
+        headers:{'X-GUUU-Session':token,'Content-Type':'application/octet-stream'},body:'routes:'+command})
+      check(response.ok && Number(response.headers.get('Content-Length'))<=32768)
+      const [version,...lines]=(await response.text()).split('\n')
+      check(/^[a-f0-9]{64}$/.test(version) && lines.length>0 && lines.length<=33)
+      const data=new Map()
+      for(const row of lines){
+        if(!row && lines.length===1) break
+        const profile=row.slice(0,64)
+        check(/^[a-f0-9]{64}$/.test(profile) && row[64]===':' && !data.has(profile))
+        data.set(profile,row.slice(65))
+      }
+      return {data,version}
+    }
+    const {data,version}=await request('read')
+    if(operation==='get') return data.get(id)??null
+    if(operation==='set') data.set(id,value)
+    else{
+      check(operation==='remove' || operation==='clearProfile')
+      if(!data.delete(id)) return true
+    }
+    const serialized=[...data].map(([key,row])=>key+':'+row).join('\n')
+    const result=await request('write:'+version+'\n'+serialized)
+    check(result.data.get(id)===data.get(id))
+    return true
+  }
+  return {persistent,localState,bridge,importProfile,exportProfile,clear(){rows=[]}}
 }

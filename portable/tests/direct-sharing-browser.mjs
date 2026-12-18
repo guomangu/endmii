@@ -182,7 +182,7 @@ try{
   phase='collage invalide sans requête externe'
   const beforePaste=external
   await guest.fill('#paste-link-url','GUUU_PRIVATE_CANARY_invalid')
-  const invalid='Lien GUUU invalide. Copiez le lien HTTPS complet.'
+  const invalid='Lien GUUU invalide. Copiez le lien HTTPS complet avec son adresse d’origine ou demandez un nouveau code.'
   await guest.locator('#paste-preview').filter({hasText:invalid}).waitFor()
   assert.equal(await guest.innerText('#paste-preview'),invalid)
   await guest.click('#paste-link-open')

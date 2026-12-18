@@ -1,4 +1,4 @@
-//! Strict one-instance catalogue. Only encrypted manual envelopes cross the port.
+//! Strict one-instance catalogue. Encrypted envelopes and public routes use separate DPAPI stores.
 use std::collections::HashSet;
 const MAX: usize = 540000;
 fn hex(s: &str, n: usize) -> bool {
@@ -27,6 +27,37 @@ fn valid(text: &str) -> bool {
             && (60..=16384).contains(&cipher.len())
             && cipher.len() % 2 == 0
             && hex(cipher, cipher.len())
+    })
+}
+
+// A separate versioned catalogue prevents a route update from rewriting profiles.
+// Only public HTTPS coordinates are permitted, never fragments or bearer values.
+fn valid_routes(text: &str) -> bool {
+    if text.is_empty() {
+        return true;
+    }
+    let mut ids = HashSet::new();
+    text.split('\n').all(|line| {
+        let Some((id, json)) = line.split_once(':') else {
+            return false;
+        };
+        let Some((base, origin)) = json
+            .strip_prefix("{\"launchBase\":\"")
+            .and_then(|v| v.strip_suffix("\"}"))
+            .and_then(|v| v.split_once("\",\"origin\":\""))
+        else {
+            return false;
+        };
+        hex(id, 64)
+            && ids.insert(id)
+            && ids.len() <= 33
+            && [base, origin].iter().all(|v| {
+                v.is_empty()
+                    || (v.len() <= 300
+                        && v.starts_with("https://")
+                        && v.bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || b":/._-".contains(&c)))
+            })
     })
 }
 
@@ -91,12 +122,20 @@ fn request<'a>(input: &'a [u8], host: &str, token: &str) -> Result<Option<&'a st
         return Err(());
     }
     let body = std::str::from_utf8(body).map_err(|_| ())?;
-    if body != "read" {
-        let (revision, rows) = body
+    let routes = body.strip_prefix("routes:");
+    let command = routes.unwrap_or(body);
+    if command != "read" {
+        let (revision, rows) = command
             .strip_prefix("write:")
             .and_then(|b| b.split_once('\n'))
             .ok_or(())?;
-        if !hex(revision, 64) || !valid(rows) {
+        if !hex(revision, 64)
+            || !(if routes.is_some() {
+                valid_routes(rows)
+            } else {
+                valid(rows)
+            })
+        {
             return Err(());
         }
     }
@@ -210,7 +249,13 @@ mod native {
             .write(true)
             .open(dir.join("profiles.lock"))?;
         lock.try_lock().map_err(|_| io::ErrorKind::WouldBlock)?;
-        let file = dir.join("profiles.v1");
+        let routes = body.strip_prefix("routes:");
+        let body = routes.unwrap_or(body);
+        let file = dir.join(if routes.is_some() {
+            "routes.v3"
+        } else {
+            "profiles.v1"
+        });
         let read = |path: &PathBuf| -> io::Result<Vec<u8>> {
             let mut bytes = Vec::new();
             fs::File::open(path)?.take(600001).read_to_end(&mut bytes)?;
@@ -227,7 +272,13 @@ mod native {
             Err(e) => return Err(e),
         };
         let (version, rows) = old.split_once('\n').ok_or(io::ErrorKind::InvalidData)?;
-        if !hex(version, 64) || !valid(rows) {
+        if !hex(version, 64)
+            || !(if routes.is_some() {
+                valid_routes(rows)
+            } else {
+                valid(rows)
+            })
+        {
             return Err(io::ErrorKind::InvalidData.into());
         }
         if body == "read" {
@@ -283,6 +334,19 @@ pub use native::{handle, start};
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn routes_are_bounded_and_separate() {
+        let row = format!(
+            "{}:{{\"launchBase\":\"https://drive.example.org:8443/s/\",\"origin\":\"\"}}",
+            "a".repeat(64)
+        );
+        assert!(valid_routes(&row));
+        assert!(!valid(&row));
+        assert!(!valid_routes(&format!("{row}\n{row}")));
+        for bad in ["?secret", "#link=abc", "@other", "\n"] {
+            assert!(!valid_routes(&row.replace("/s/", bad)));
+        }
+    }
     #[test]
     fn profiles_require_launch_capability() {
         let raw = "POST /profiles HTTP/1.1\r\nHost: local\r\nOrigin: http://local\r\nSec-Fetch-Site: same-origin\r\nX-GUUU-Session: abc\r\nContent-Type: application/octet-stream\r\nContent-Length: 4\r\n\r\nread";
