@@ -4,7 +4,7 @@ import {open} from '../engine.js'
 import {S3} from '../s3.js'
 import {inspectMigration,migrate,confirmMigration} from '../migration.js'
 
-for(const version of [1,2]) test('Migration intégrale, conflit et reprise v'+version,async t=>{
+function fixture(t){
   const config={url:'https://demo.s3.example.invalid',region:'eu-west-1',username:'demo',accessKey:'demo',secretKey:'demo'}
   const target={...config,url:'https://other.s3.example.invalid',secretKey:'other-secret'}
   const password='qualification locale'
@@ -14,6 +14,8 @@ for(const version of [1,2]) test('Migration intégrale, conflit et reprise v'+ve
     setItem:(k,v)=>local.set(k,v),getItem:k=>local.get(k),removeItem:k=>local.delete(k)
   }})
   t.after(()=>{if(original) Object.defineProperty(globalThis,'localStorage',original);else delete globalThis.localStorage})
+  const destinationWrites=[]
+  const fault={afterPut:()=>{},beforeGet:()=>{}}
   const bucket=store=>store.origin===config.url?a:b
   t.mock.method(globalThis,'fetch',()=>assert.fail('Réseau interdit'))
   t.mock.method(S3.prototype,'list',async function(prefix='',visit){
@@ -21,14 +23,23 @@ for(const version of [1,2]) test('Migration intégrale, conflit et reprise v'+ve
     for(const [k,v] of rows) visit?.(k,v.length)
     return visit ? [] : rows.map(([k])=>k)
   })
-  t.mock.method(S3.prototype,'get',async function(path){return bucket(this).get(path)?.slice()})
-  let cut=true
+  t.mock.method(S3.prototype,'get',async function(path){
+    if(bucket(this)===b) fault.beforeGet(path)
+    return bucket(this).get(path)?.slice()
+  })
   t.mock.method(S3.prototype,'put',async function(path,bytes){
     const objects=bucket(this)
+    if(objects===b) destinationWrites.push(path)
     if(objects.has(path)) throw Object.assign(Error(),{code:'exists'})
-    if(objects===b && b.size===1 && cut) throw Error('interruption')
     objects.set(path,bytes.slice())
+    if(objects===b) fault.afterPut(path)
   })
+  return {config,target,password,a,b,local,destinationWrites,fault}
+}
+
+for(const version of [1,2]) test('Migration intégrale, conflit et reprise v'+version,async t=>{
+  const {config,target,password,a,b,local,fault}=fixture(t)
+  fault.afterPut=()=>{throw Error('interruption')}
   const owner=await open(config,password,{create:true,version})
   await owner.mkdir('','dossier')
   const hidden=await owner.mkdir('','dossier supprimé')
@@ -44,7 +55,7 @@ for(const version of [1,2]) test('Migration intégrale, conflit et reprise v'+ve
   await assert.rejects(migrate(owner,target,password,{plan,conditionalVerified:true}))
   assert.equal(b.size,1)
   assert.ok(!JSON.stringify([...local]).includes('other-secret'))
-  cut=false
+  fault.afterPut=()=>{}
   const path=[...b.keys()][0]
   b.get(path)[0]^=1
   plan=await inspectMigration(owner,target)
@@ -89,4 +100,113 @@ for(const version of [1,2]) test('Migration intégrale, conflit et reprise v'+ve
   assert.equal(owner.entries.length,1)
   assert.equal(owner.trash.length,1)
   copy.lock();owner.lock()
+})
+
+for(const version of [1,2]) test('MIG-02 • interruptions de bout en bout v'+version,async t=>{
+  const {config,target,password,a,b,local,fault,destinationWrites}=fixture(t)
+  let owner=await open(config,password,{create:true,version})
+  const reference=owner.reference
+  const root=await owner.mkdir('','Archives')
+  const payload=new Uint8Array([0,255,1,128,32,12,10])
+  await owner.upload(root,[new File([payload],'test.bin')])
+  const file=owner.entries.find(e=>!e.folder)
+  await owner.tags(file.id,['tag'])
+  const hidden=await owner.mkdir('','Ancien')
+  await owner.trashEntries([hidden],()=>true)
+  // Cross the encrypted checkpoint boundary at 32 copied objects.
+  for(let i=0;i<30;i++) await owner.mkdir(root,'Répertoire '+i)
+  const backup=structuredClone(a)
+  const expected=owner.view(),trash=owner.trash
+  const checkCopies=()=>{
+    assert.deepEqual(a,backup)
+    for(const [path,value] of b) assert.deepEqual(value,backup.get(path))
+    assert.equal(destinationWrites.length,b.size)
+    assert.equal(new Set(destinationWrites).size,b.size)
+    if(b.has('account.key')) assert.equal(b.size,a.size)
+  }
+  const restart=async()=>{
+    checkCopies()
+    owner.lock()
+    owner=await open({...config,reference},password)
+    assert.deepEqual(owner.view(),expected)
+    assert.deepEqual(owner.trash,trash)
+  }
+  const copy=async options=>{
+    const plan=await inspectMigration(owner,target)
+    assert.equal(plan.existing,b.size)
+    return migrate(owner,target,password,{conditionalVerified:true,plan,...options})
+  }
+  const cancelAt=async(stage,inspect=false)=>{
+    const controller=new AbortController()
+    const options={signal:controller.signal,onProgress:message=>{
+      if(message.startsWith(stage)) controller.abort()
+    }}
+    await assert.rejects(inspect?inspectMigration(owner,target,options):copy(options),{name:'AbortError'})
+    assert.ok(controller.signal.aborted)
+    await restart()
+  }
+  await cancelAt('Inventaire des deux',true)
+  await cancelAt('Contrôle de la source')
+  await cancelAt('Copie chiffrée')
+  assert.equal(b.size,0)
+
+  // Simulate a lost response after a successful conditional PUT, including
+  // the envelope that makes a complete destination independently readable.
+  for(const boundary of [1,33,a.size]){
+    fault.afterPut=()=>{if(b.size===boundary) throw Object.assign(Error(),{status:0})}
+    await assert.rejects(copy(),/Connexion interrompue/)
+    assert.equal(b.size,boundary)
+    assert.equal(local.size,1)
+    if(boundary===33) local.clear() // inventory alone must suffice
+    await restart()
+  }
+  fault.afterPut=()=>{}
+  assert.equal(destinationWrites.at(-1),'account.key')
+  await cancelAt('Relecture intégrale')
+  // Deny the envelope GET during opening, after its byte comparison.
+  let reading=false,keys=0
+  fault.beforeGet=path=>{
+    if(reading && path==='account.key' && ++keys===2) throw Object.assign(Error(),{status:403})
+  }
+  await assert.rejects(copy({onProgress:message=>{
+    if(message.startsWith('Relecture intégrale')) reading=true
+  }}),/Accès refusé/)
+  assert.equal(keys,2)
+  assert.ok(!owner.locked)
+  fault.beforeGet=()=>{}
+  await restart()
+  await cancelAt('Contrôle du journal et des fichiers')
+  await cancelAt('Contrôle des fichiers')
+
+  const stop=new AbortController()
+  const preview=await copy({signal:stop.signal})
+  assert.deepEqual(new Uint8Array(await (await preview.read(file.id)).arrayBuffer()),payload)
+  stop.abort()
+  assert.ok(preview.locked && !owner.locked)
+  await assert.rejects(confirmMigration(owner,preview),/non vérifiée/)
+  await restart()
+  const abandoned=await copy()
+  await restart()
+  assert.ok(abandoned.locked)
+
+  const interrupted=await copy()
+  fault.beforeGet=path=>{if(path.startsWith('data/')) throw Object.assign(Error(),{status:0})}
+  await assert.rejects(confirmMigration(owner,interrupted),/Source conservée/)
+  assert.ok(interrupted.locked && !owner.locked)
+  fault.beforeGet=()=>{}
+  await restart()
+  const verified=await copy()
+  await confirmMigration(owner,verified)
+  owner.lock()
+  assert.ok(!verified.locked)
+  verified.lock()
+  const fresh=await open({...target,reference},password)
+  assert.deepEqual(fresh.view(),expected)
+  assert.deepEqual(fresh.trash,trash)
+  assert.deepEqual(new Uint8Array(await (await fresh.read(file.id)).arrayBuffer()),payload)
+  assert.equal(fresh.version,version)
+  fresh.lock()
+  checkCopies()
+  assert.deepEqual(b,backup)
+  assert.equal(local.size,0)
 })

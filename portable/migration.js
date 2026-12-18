@@ -113,6 +113,7 @@ export async function runMigration(operation,session,config,password,
     if(b.has('account.key')) await equalObject(source,target,'account.key',184)
     const result=Object.freeze({count:a.size,bytes,existing:b.size,source:session.coordinates.url,
       target:route.url,reference,resumed:record.resumed,persistent:await record.write(b.size)})
+    signal.throwIfAborted()
     plans.set(result,{session,binding,a,b})
     return result
   }
@@ -158,8 +159,16 @@ export async function runMigration(operation,session,config,password,
   }
   await verify()
   const destination=await open({...route,reference},password,{recover,signal,skipIndex:true})
+  // A verified preview belongs to the source until the final comparison.
+  // Closing either side or cancelling the task must invalidate that preview.
   const abort=()=>destination.lock()
+  const detach=()=>{
+    signal.removeEventListener('abort',abort)
+    destination.signal.removeEventListener('abort',detach)
+    verified.delete(destination)
+  }
   signal.addEventListener('abort',abort,{once:true})
+  destination.signal.addEventListener('abort',detach,{once:true})
   try{
     report('Contrôle du journal et des fichiers de destination…')
     await destination.audit('check',null,report)
@@ -168,13 +177,10 @@ export async function runMigration(operation,session,config,password,
     compare(a,await inventory(source))
     compare(copied,await inventory(target))
     signal.throwIfAborted()
-    verified.set(destination,{session,source,target,a,copied,digests,signal})
-    const clear=()=>verified.delete(destination)
-    destination.signal.addEventListener('abort',clear,{once:true})
+    verified.set(destination,{session,source,target,a,copied,digests,signal,detach})
     record.clear()
     return destination
   }catch(error){destination.lock();throw error}
-  finally{signal.removeEventListener('abort',abort)}
 }
 
 
@@ -202,6 +208,7 @@ export async function confirmMigration(session,destination){
     compare(a,await inventory(source))
     compare(copied,await inventory(target))
     active()
+    review.detach()
   }catch(error){
     destination.lock()
     if(error instanceof MigrationError || error.name==='AbortError') throw error
