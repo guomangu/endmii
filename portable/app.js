@@ -809,7 +809,7 @@ async function invalidateRecovered(profile,session){
     if(!verified) return 'Ouverture automatique suspendue. Correspondance non confirmée, vérifiez l’ancien secret dans le trousseau.'
     await keyring('deletePassword',passwordRef(profile))
     await setAuto(profile.id,false,false,profile.generation)
-    return 'Ancien mot de passe supprimé. Pour le sauvegarder de nouveau, reconnectez-vous avec les deux cases cochées.'
+    return 'Ancien mot de passe supprimé. Pour le sauvegarder de nouveau, cochez « Sauvegarder les identifiants sur cet appareil », reconnectez-vous puis confirmez la sauvegarde du mot de passe après validation du coffre.'
   }catch{return 'Suppression non confirmée. Vérifiez le secret du profil dans le trousseau avant de relancer GUUU.'}
 }
 function passwordRef({id,generation}){return {id,generation}}

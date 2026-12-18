@@ -80,12 +80,37 @@ test('Cache chiffré plafonné, isolé et invalidé à l’oubli, sans toucher l
   assert.equal(await store.read('track'),undefined)
   await store.write('track',value)
   assert.deepEqual(await store.read('track'),value)
+  const stale=artworkStore(profile,'a',key,signal)
+  const pendingRead=store.read('track')
+  const pendingWrite=store.write('late',value)
   const remove=localStorage.removeItem
-  localStorage.removeItem=()=>{throw new Error('lecture seule')}
+  const denied=()=>{throw new Error('lecture seule')}
+  localStorage.removeItem=denied
   assert.equal(purgeArtwork(session),false)
   assert.equal(await store.read('track'),undefined)
   localStorage.removeItem=remove
+  assert.equal(await pendingRead,undefined)
+  await pendingWrite
+  assert.equal(await stale.read('track'),undefined)
+  assert.equal(await artworkStore(profile,'a',key,signal).read('track'),undefined)
+  await store.write('blocked',value)
+  assert.equal(map.size,3)
+  assert.equal(purgeArtwork(session),true)
+  assert.equal(map.size,2)
+  // A retry can finish before an old hash or encryption promise settles.
+  localStorage.setItem(slot,'1.corrupt')
+  const delayed=store.write('superseded',value)
+  localStorage.removeItem=denied
+  assert.equal(purgeArtwork(session),false)
+  localStorage.removeItem=remove
+  assert.equal(purgeArtwork(session),true)
+  await delayed
+  await stale.write('stale',value)
+  assert.equal(map.size,2)
+  await store.write('track',value)
+  assert.deepEqual(await store.read('track'),value)
   forgetArtwork(profile)
+  assert.equal(purgeArtwork(session),false)
   await store.write('late',value)
   assert.equal(map.size,2)
   assert.deepEqual(await other.read('track'),value)
