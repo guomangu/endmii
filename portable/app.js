@@ -40,7 +40,8 @@ function closeViewer(){
 // may be reused by an unrelated process, so never open a profile store there.
 const windowsLauncher=!!document.querySelector('meta[name="guuu-launcher"][content="windows"]')
 const windowsProfiles=windowsLauncher?createWindowsProfiles():null
-const windowsNotice='Le lanceur Windows utilise une adresse locale temporaire. Le profil reste en mémoire. Pour le conserver, téléchargez-le depuis Gérer le compte, puis importez ce fichier à la prochaine ouverture.'
+const temporaryWindows=windowsLauncher && !windowsProfiles.persistent
+const windowsNotice=windowsProfiles?.persistent?'Profil chiffré protégé par Windows (DPAPI) sur ce compte. Le mot de passe du coffre reste nécessaire.':'Le lanceur Windows utilise une adresse locale temporaire. Le profil reste en mémoire. Pour le conserver, téléchargez-le depuis Gérer le compte, puis importez ce fichier à la prochaine ouverture.'
 // The private Linux WebKit window hands off a single-use native bridge.
 const nativeKeyring=!windowsLauncher && window===window.top && location.protocol==='http:' && location.hostname==='127.0.0.1' &&
   location.href===location.origin+'/portable/' && typeof window.takeGuuuKeyring==='function'
@@ -320,7 +321,7 @@ async function signIn(config,password,options,interactive) {
         const profile=await saveProfile(prepared,{signal:pairSignal})
         pairSignal?.throwIfAborted()
         localSessions.set(session,profile)
-        notice=windowsLauncher?'Profil prêt en mémoire. Choisissez Gérer le compte puis Télécharger mon profil pour le conserver.':'Identifiants sauvegardés.'
+        notice=temporaryWindows?'Profil prêt en mémoire. Choisissez Gérer le compte puis Télécharger mon profil pour le conserver.':'Identifiants sauvegardés.'
         if(auto){
           try{
             if(ticket!==generation) throw new Error()
@@ -398,12 +399,15 @@ async function signIn(config,password,options,interactive) {
     return session
   } catch (reason) {
     session?.lock()
-    if(ticket===generation) progress()
+    if(ticket===generation){
+      progress()
+      if(interactive && !options.local) $('accessKey').value=$('secretKey').value=''
+    }
     const message = options.signal?.aborted ? 'Connexion annulée. Vous pouvez corriger les champs et réessayer.' :
       (reason instanceof VaultError || reason instanceof S3Error) ? reason.message : 'Ouverture impossible. Vérifiez le mode, le bucket, la région et les identifiants.'
     if(ticket===generation){
       if(options.local && reason instanceof S3Error && [401,403].includes(reason.status)){
-        error(message+' Utilisez Modifier les accès S3 pour renouveler la paire.')
+        error(message+' Utilisez « Mettre à jour mes accès » pour renouveler la paire.')
       }else if(options.local && reason instanceof S3Error && reason.status===0){
         error(message+' Vérifiez le réseau ou choisissez Modifier l’emplacement.')
       }else if(plannedReference){
@@ -599,7 +603,7 @@ for(const kind of controls){
     if(remember.disabled) remember.checked=false
     auto.disabled=!remember.checked || !!autoReason()
     if(auto.disabled) auto.checked=false
-    if(windowsLauncher) remember.parentElement.lastChild.textContent='Préparer un profil chiffré à télécharger'
+    if(temporaryWindows) remember.parentElement.lastChild.textContent='Préparer un profil chiffré à télécharger'
     $('auto-'+kind+'-help').textContent=remember.disabled?'':windowsLauncher?windowsNotice:auto.checked?
       (browserEnabled()?browserWarning:autoWarning):'Seul votre mot de passe sera demandé à la prochaine ouverture. À utiliser sur un appareil personnel.'
     $('reason-'+kind).textContent=remember.disabled?'Enregistrement de nouveaux identifiants désactivé.':
@@ -618,7 +622,7 @@ if(keyring){
 }
 if(windowsProfiles){
   $('windows-import').hidden=false
-  $('migration-save').parentElement.lastChild.textContent='Préparer un profil chiffré de destination à télécharger'
+  if(temporaryWindows) $('migration-save').parentElement.lastChild.textContent='Préparer un profil chiffré de destination à télécharger'
   $('import-windows-profile').onchange=async event=>{
     const file=event.target.files[0],ticket=generation
     event.target.value=''
@@ -629,10 +633,11 @@ if(windowsProfiles){
       if(file.size>maxProfileBytes) throw new Error()
       const text=await file.text()
       if(ticket!==generation) return
-      windowsProfiles.importProfile(text)
+      await windowsProfiles.importProfile(text)
+      if(ticket!==generation) return
       wipe()
     }catch{
-      if(ticket===generation) error('Profil incompatible ou différent de la copie en mémoire. Vérifiez votre fichier Windows avant de réessayer.')
+      if(ticket===generation) error('Profil incompatible ou différent de la copie locale. Vérifiez votre fichier Windows avant de réessayer.')
       return
     }finally{if(ticket===generation) working(false)}
     await refreshLocal()
@@ -1166,7 +1171,9 @@ window.addEventListener('pageshow',event=>{
     void refreshLocal(false)
   }
 })
-async function explicitLock(all){
+async function explicitLock(all,disconnect=false){
+  if(!current || $('drive').hidden) return
+  const ticket=generation, closing=current
   const profile=localSessions.get(current)
   let failed=false, stale=false
   const sessions=all?[...accounts.values()].map(account=>account.session):[current]
@@ -1182,13 +1189,16 @@ async function explicitLock(all){
     }
     // Revoke the native authorization before touching the possibly locked keyring.
     for(const row of [profile,...catalog]){
-      if(!all && row!==profile && row!==catalog[0]) continue
+      if(!all && row!==profile) continue
       try{await suspend(row)}catch{failed=true}
     }
     try{
       const rows=await listProfiles()
       for(const row of rows){
-        if(row.auto && (all || row.id===profile?.id || row===rows[0])){
+        if(!all && (row.id!==profile?.id || row.generation!==profile.generation)) continue
+        if(disconnect && (row.auto || row.suspended)){
+          try{await disableAuto(row)}catch{failed=true}
+        }else if(row.auto){
           try{await suspend(row)}catch{failed=true}
           try{await setAuto(row.id,true,true,row.generation)}
           catch{failed=true}
@@ -1197,13 +1207,16 @@ async function explicitLock(all){
     }catch{failed=true}
   }
   stale=(await flush).some(result=>result.status==='rejected')
+  if(ticket!==generation || current!==closing) return
   lock(all)
   if(!current) await refreshLocal()
+  if(disconnect && !failed) progress('Session fermée. Les transferts déjà confiés au système peuvent continuer. Vérifiez-les dans les notifications de votre appareil.')
   if(stale) error('Verrouillé. Le dernier repère du journal n’a pas pu être enregistré.')
   if(failed) error('Suspension non confirmée. Vérifiez le secret dans le trousseau avant de relancer GUUU.')
 }
 $('lock-all').onclick=()=>explicitLock(true)
 $('lock').onclick=()=>explicitLock(false)
+$('disconnect').onclick=()=>explicitLock(false,true)
 $('back').onclick=()=>{error();wipe();activate(current)}
 // Folder transfers stay attached to their own account. The other actions below
 // depend on controls that clearDrive would tear down during an account change.
@@ -3634,7 +3647,7 @@ $('migration-switch').onclick=async()=>{
     accounts.set(destination.connectionId,{session:destination,label:destination.label+' · '+new URL(destination.coordinates.url).hostname+' · '+destination.id.slice(0,8)})
     activate(destination)
     void monitorJournal(destination).catch(()=>anchorWarning(destination))
-    progress('Destination ouverte. Source conservée.'+(prepared?(windowsLauncher?' Téléchargez le profil de destination pour le conserver.':' Profil de destination enregistré.'):' Conservez votre préfixe et les accès de destination.'))
+    progress('Destination ouverte. Source conservée.'+(prepared?(temporaryWindows?' Téléchargez le profil de destination pour le conserver.':' Profil de destination enregistré.'):' Conservez votre préfixe et les accès de destination.'))
   }catch{
     destination.lock()
     if(ticket===generation) error('Bascule non confirmée. Vérifiez les profils locaux avant de réessayer.')
