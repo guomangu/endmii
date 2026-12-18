@@ -70,6 +70,7 @@ try {
         streamType({name:'film.webm'}) === 'video/webm' &&
         !streamType({name:'image.png'})
     }), true)
+    if(width===320) await bucketProposals(page,()=>unexpected)
     const prefill = await page.evaluate(async () => {
       const { prefillProfile } = await import('./profiles.js')
       const get = id => document.getElementById(id)
@@ -98,6 +99,95 @@ try {
   }
 } finally {
   await browser.close()
+}
+
+async function bucketProposals(page,unexpected){
+  const draft=()=>page.evaluate(()=>JSON.parse(sessionStorage.getItem('guuu.login.draft.v1')))
+  const accept=page.locator('#use-bucket-host')
+  const description=page.locator('#bucket-origin')
+  const reset=()=>page.evaluate(async()=> (await import('./login-form.js')).resetLogin())
+  const credentials=['accessKey','secretKey','password']
+  async function fillSecrets(){
+    for(const id of credentials) await page.fill('#'+id,'GUUU_PRIVATE_CANARY_'+id)
+  }
+  async function cleared(){
+    for(const id of credentials) assert.ok(!(await page.inputValue('#'+id)),id)
+    assert.equal(await page.getAttribute('#password','type'),'password')
+  }
+  const aws='https://s3.eu-west-1.amazonaws.com/photos-demo'
+  const idrive='s3.par-1.idrivee2.com/photos-demo/'
+  for(const [path,provider,url,region] of [
+    [aws,'Amazon S3','https://photos-demo.s3.eu-west-1.amazonaws.com','eu-west-1'],
+    [idrive,'IDrive e2','https://photos-demo.s3.par-1.idrivee2.com','eu-west-4']
+  ]){
+    await reset()
+    await page.fill('#username','exemple')
+    await page.fill('#url','https://old.s3.amazonaws.com')
+    assert.ok(await draft())
+    await page.fill('#url',path)
+    await fillSecrets()
+    assert.ok(await accept.isVisible())
+    assert.equal(await accept.getAttribute('type'),'button')
+    const text=await description.innerText()
+    assert.ok([provider,url,region].every(value=>text.includes(value)))
+    assert.ok(!text.includes('GUUU_PRIVATE_CANARY_'))
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    assert.ok(await draft()===null)
+    assert.equal(await page.inputValue('#url'),path)
+    await page.click('#connect')
+    assert.match(await page.innerText('#error'),/acceptez l’adresse proposée/)
+    await cleared()
+    await page.click('#existing-vault > summary')
+    await fillSecrets()
+    await page.click('#discover-vaults')
+    assert.match(await page.innerText('#vault-discovery'),/acceptez l’adresse proposée/)
+    assert.ok(await draft()===null)
+    await page.fill('#vault-reference','guuu/v2/'+'a'.repeat(64)+'/')
+    await page.check('#remember-direct')
+    await page.click('#toggle-password')
+    await accept.click()
+    assert.equal(await page.inputValue('#url'),url)
+    assert.equal(await page.inputValue('#region'),region)
+    assert.ok(await accept.isHidden())
+    assert.ok(!await page.isChecked('#remember-direct'))
+    assert.equal(await page.inputValue('#vault-reference'),'')
+    assert.equal(await page.textContent('#vault-discovery'),'')
+    await cleared()
+    assert.deepEqual(await draft(),{url,region,username:'exemple'})
+    await page.fill('#region','us-east-1')
+    assert.equal((await draft()).region,'us-east-1')
+    assert.equal(unexpected(),0)
+  }
+  await reset()
+  await page.fill('#url',aws)
+  // Simulate an autofill replacement without an input event between display and click.
+  await page.locator('#url').evaluate((el,value)=>{el.value=value},idrive)
+  await accept.click()
+  assert.equal(await page.inputValue('#url'),idrive)
+  assert.ok(await accept.isVisible())
+  assert.match(await description.innerText(),/IDrive e2/)
+  assert.ok(await draft()===null)
+  await reset()
+  assert.ok(await accept.isHidden())
+  assert.equal(await description.textContent(),'')
+  for(const invalid of [
+    aws+'/extra',aws+'?query=1',aws+'#fragment',aws.replace('https:','http:'),
+    aws.replace('.com/','.com.example.invalid/'),idrive.replace('.com/','.com.example.invalid/'),
+    'https://s3.amazonaws.com/../photos-demo','https://s3.amazonaws.com/photos%2Ddemo'
+  ]){
+    await page.fill('#url',invalid)
+    assert.ok(await accept.isHidden())
+    assert.ok(await draft()===null)
+  }
+  await page.fill('#url','s3.par-1.idrivee2.com')
+  await page.fill('#bucket','archives')
+  assert.equal((await draft()).url,'https://archives.s3.par-1.idrivee2.com')
+  await page.fill('#url','https://archives.s3.eu-west-1.amazonaws.com')
+  assert.ok(await accept.isHidden())
+  assert.ok(await page.isHidden('#bucket'))
+  assert.equal((await draft()).url,'https://archives.s3.eu-west-1.amazonaws.com')
+  assert.equal(unexpected(),0)
+  await reset()
 }
 
 // Instrument only the disposable page. No test hooks in the distributed client.
