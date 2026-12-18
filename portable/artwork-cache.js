@@ -25,24 +25,32 @@ function keys(){
 }
 export function forgetArtwork(id){
   if(!valid(id)) return false
-  epoch.set(id,(epoch.get(id)||0)+1)
+  // Invalidate every in-flight operation before touching storage. If removal
+  // fails, even a new binding in this page must ignore leftover ciphertext.
+  const next={blocked:true}
+  epoch.set(id,next)
   try{
     for(const key of keys()) if(key.startsWith(prefix+id+':')) localStorage.removeItem(key)
+    next.blocked=false
     return true
   }catch{return false}
 }
 export function artworkStore(profile,connection,key,signal){
   if(!valid(profile)) return null
   let generation=epoch.get(profile)
-  const active=()=>!signal.aborted && epoch.get(profile)===generation
+  const current=()=>!signal.aborted && epoch.get(profile)===generation
+  const active=()=>current() && !generation?.blocked
   const slot=async revision=>prefix+profile+':'+await sha256(JSON.stringify([connection,revision,256]))
   return {
     purge(){
-      if(!active() || !forgetArtwork(profile)) return false
+      if(!current()) return false
+      const removed=forgetArtwork(profile)
+      // Only the initiator can retry. Forgotten or superseded handles stay stale.
       generation=epoch.get(profile)
-      return true
+      return removed
     },
     async read(revision){
+      if(!active()) return
       const started=generation
       try{
         const id=await slot(revision)
@@ -56,6 +64,7 @@ export function artworkStore(profile,connection,key,signal){
       }catch{}
     },
     async write(revision,value){
+      if(!active()) return
       const started=generation
       try{
         const id=await slot(revision)
