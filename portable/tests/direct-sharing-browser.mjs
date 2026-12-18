@@ -51,6 +51,7 @@ async function intercept(route,guest){
       for(const value of [phrase,fields.password,fields.secretKey,name,'Archives']) assert.ok(!manifest.includes(value))
       return reply(200)
     }
+    if(method==='GET') return manifests.has(url.pathname)?reply(200,manifests.get(url.pathname)):reply(404)
     assert.equal(method,'DELETE')
     assert.equal(url.pathname,key)
     assert.equal(req.headers()['if-match'],'"fixture"')
@@ -231,6 +232,8 @@ try{
   await owner.waitForSelector('#link-file')
   assert.ok(await owner.inputValue('#link-url')===link)
   assert.ok(await owner.isHidden('#link-update') && await owner.isHidden('#link-renew'))
+  await owner.click('#link-check')
+  await owner.locator('#link-status').filter({hasText:'Manifeste identique'}).waitFor()
   const expiry=await owner.evaluate(end=>new Date(end).toLocaleString('fr-FR'),descriptor.issued+descriptor.ttl*1000)
   for(const expected of ['non confirmée','Lien révoqué']){
     let warned=false

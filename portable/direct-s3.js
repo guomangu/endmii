@@ -1,4 +1,5 @@
 import {sign,shareRequest,shareSignature,shareRemoval,sharePath,normalize,bounded,pairBytes,pairRequest,pairSignature,pairRemoval} from './s3.js'
+import {sha256} from './crypto.js'
 import {validateOrigin} from './link-origin.js'
 import {parseReference} from './vault-identity.js'
 
@@ -193,4 +194,25 @@ export async function deleteShare(config,descriptor,etag,signal){
   check(!config.sessionToken && clean.url===ticket.url && clean.region===ticket.region)
   const {url,headers}=await shareRemoval(clean,ticket.prefix,ticket.id,etag)
   return shareFetch(url,'DELETE',signal,{headers})
+}
+
+// An authenticated owner GET is independent of the guest URL and its TTL.
+// A missing header or a 403 never counts as proof of absence.
+export async function inspectShare(config,descriptor,signal){
+  const ticket=shareDescriptor(descriptor,true),clean=normalize(config)
+  check(!config.sessionToken && clean.url===ticket.url && clean.region===ticket.region)
+  const path=sharePath(ticket.prefix,ticket.id)
+  const headers=await sign(clean,'GET',path,{},new Uint8Array())
+  const timeout=AbortSignal.timeout(60000)
+  const control=signal?AbortSignal.any([signal,timeout]):timeout
+  const response=await fetch(clean.url+path,{...policy,method:'GET',headers,signal:control})
+  try{
+    check(!response.redirected)
+    if(response.status===404) return null
+    check(response.status===200)
+    const bytes=await bounded(response,maxManifest)
+    check(bytes.length>0)
+    const etag=response.headers.get('etag')
+    return {digest:await sha256(bytes),etag:etag && /^"[a-zA-Z0-9._-]{1,128}"$/.test(etag)?etag:null}
+  }finally{if(response.body && !response.body.locked) response.body.cancel().catch(()=>{})}
 }

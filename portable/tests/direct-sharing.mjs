@@ -33,6 +33,10 @@ async function setup(t,version=1){
     }
     assert.equal(url.pathname,state.path)
     if(method==='GET'){
+      if(new Headers(headers).has('authorization')){
+        if(state.denied) return new Response(null,{status:403})
+        return state.box?new Response(state.box,{headers:state.etag?{etag:state.etag}:{}}):new Response(null,{status:404})
+      }
       assert.ok(url.searchParams.has('X-Amz-Signature'))
       return state.box?new Response(state.box):new Response(null,{status:404})
     }
@@ -77,7 +81,7 @@ for(const version of [1,2]) test('Partage S3 v'+version+' par défaut, confirmat
   assert.equal(guest.signal.aborted,true)
   assert.deepEqual(guest.entries,[])
   await assert.rejects(read(phrase),LinkError)
-  assert.deepEqual(calls,['PUT','GET','GET','DELETE','DELETE','GET'])
+  assert.deepEqual(calls,['PUT','GET','GET','DELETE','DELETE','GET','GET'])
 })
 
 test('Sans ETag aucun DELETE, après échéance aucun GET',async t=>{
@@ -120,7 +124,7 @@ test('Aperçu figé sans secrets et nettoyage limité aux manifestes authentifi�
   assert.ok(state.box)
   state.etag=item.etag
   assert.deepEqual(await owner.cleanupExpiredShares([item]),{removed:[item.id],failed:[]})
-  assert.deepEqual(calls,['PUT','GET','DELETE','DELETE'])
+  assert.deepEqual(calls,['PUT','GET','DELETE','DELETE','GET'])
   assert.equal(owner.entries.length,2)
 })
 
@@ -220,4 +224,24 @@ test('Aperçu sans publication · limites d’arbre et volumes synthétiques',as
   }
   for(const gib of [184,200]) assert.throws(()=>previewShare([{...files[0],size:gib*1024**3}],[files[0].id]),/fractionné/)
   assert.equal(requests,0)
+})
+
+test('Relecture propriétaire · ETag masqué, autre version et retrait incertain',async t=>{
+  const {owner,ids,state,calls}=await setup(t)
+  state.etag=null
+  const item=await owner.shareLink(ids,{ttl:60})
+  await assert.rejects(owner.verifyDirectLink(item),{code:'etag'})
+  state.etag='"exposed"'
+  state.box[0]^=1
+  await assert.rejects(owner.verifyDirectLink(item),{code:'conflict'})
+  assert.ok(!calls.includes('DELETE'))
+  state.box[0]^=1
+  const proof=await owner.verifyDirectLink(item)
+  assert.equal(proof.etag,state.etag)
+  state.denied=true
+  await assert.rejects(owner.revokeDirectLink({...item,...proof}))
+  await assert.rejects(owner.verifyDirectLink(item))
+  state.denied=false
+  assert.deepEqual(await owner.verifyDirectLink(item),{revoked:true})
+  assert.equal(calls.filter(method=>method==='DELETE').length,1)
 })

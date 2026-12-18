@@ -3276,8 +3276,9 @@ function selectLink(){
   $('link-renew').hidden=$('link-update').hidden=!!link.direct
   $('link-update').disabled=unavailable || !link.version
   $('link-update-help').textContent=link.direct?
-    (!expired && !link.etag?'Révocation indisponible ici. Le stockage n’a pas fourni la balise requise (ETag). Contactez le propriétaire de l’espace de stockage.':'Partage S3 direct. Pour modifier sa durée ou son contenu, créez un nouveau lien depuis le Drive.'):
+    (!expired && !link.etag?'ETag absent. Vérifiez son exposition CORS puis utilisez Vérifier le manifeste S3. Sans preuve de version, le retrait reste bloqué.':'Partage S3 direct. Pour modifier sa durée ou son contenu, créez un nouveau lien depuis le Drive.'):
     link.version?'Actualiser publie la sélection actuelle sur ce même lien. Renouveler crée un nouveau lien.':'Ancien lien · Renouvelez-le pour pouvoir l’actualiser.'
+  $('link-check').hidden=!link.direct || !!link.revoked
   $('link-revoke').hidden=unavailable || (!!link.direct && !link.etag)
   if(!unavailable) $('link-update-help').textContent+=' '+remainingAccess(link)
   if(!expired && link.expires!==PERMANENT) linkTimer=setTimeout(selectLink,Math.max(1,link.expires-Date.now()))
@@ -3473,6 +3474,25 @@ $('link-forget').onclick=()=>{
   showLinks($('link-filter').value)
   $('link-status').textContent='Entrée retirée de cette vue. Aucune révocation demandée.'
 }
+$('link-check').onclick=async()=>{
+  const session=current,links=sharedLinks.get(session),link=links?.get($('link-list').value)
+  if(!link?.direct || link.revoked || linkTask || $('link-revoke').disabled) return
+  const valid=()=>current===session && !session.locked && links.get(link.id)===link &&
+    $('link-list').value===link.id && $('link-dialog').open
+  $('link-check').disabled=$('link-revoke').disabled=true
+  try{
+    const proof=await session.verifyDirectLink(link)
+    if(!valid()) return
+    links.set(link.id,{...link,...proof})
+    selectLink()
+    $('link-status').textContent=proof.revoked?'Manifeste absent. '+remainingAccess(link):
+      'Manifeste identique et ETag disponible. Aucun retrait effectué.'
+    await saveHistory(session)
+  }catch(reason){
+    if(valid()) $('link-status').textContent=reason instanceof LinkError?reason.message:
+      'État inconnu. Vérifiez la connexion, les droits et les en-têtes CORS.'
+  }finally{$('link-check').disabled=$('link-revoke').disabled=false}
+}
 $('link-revoke').onclick=async()=>{
   const session=current, links=sharedLinks.get(session)
   const id=$('link-list').value, link=links?.get(id)
@@ -3492,9 +3512,9 @@ $('link-revoke').onclick=async()=>{
     if($('link-list').value!==id) return
     showLinks()
     $('link-status').textContent='Lien révoqué. '+warning+(links.size?' Un autre lien est affiché.':'')
-  }catch{
+  }catch(reason){
     if(current===session && $('link-list').value===id) $('link-status').textContent=link.direct?
-      'Révocation non confirmée. Vérifiez le droit de suppression ou demandez au propriétaire de l’espace de stockage de retirer cet objet de partage depuis sa console.':
+      (reason.code==='conflict'?'Révocation non confirmée. La version a changé. Vérifiez le manifeste avant toute nouvelle tentative.':'Révocation non confirmée. Vérifiez le manifeste S3 et les droits de lecture et de suppression.'):
       'Révocation non confirmée. Réessayez avant de verrouiller ce compte.'
   }finally{
     $('link-revoke').disabled=$('link-list').disabled=false

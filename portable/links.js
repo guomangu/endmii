@@ -1,5 +1,5 @@
 // Relay stores only encrypted manifests. Revocation cannot recall a fetched box.
-import {createShareTicket,putShare,getShare,deleteShare} from './direct-s3.js'
+import {createShareTicket,putShare,getShare,deleteShare,inspectShare} from './direct-s3.js'
 import {newLinkRoute,directShareUrl,parseDirectShare,incomingOrigin,creationOrigin,validateOrigin,validateWebBase,parseLink as parsePublicLink} from './link-origin.js'
 import {randomId,seal,unseal,sha256} from './crypto.js'
 import {normalize,blockSigner,blockRequest,bounded,rangeDelay,pause,shareSignature} from './s3.js'
@@ -262,6 +262,19 @@ async function shareRequest(operation,signal){
   }
 }
 
+export async function verifyDirectShare(config,prefix,item,signal){
+  const {webBase,origin,fragment}=parsePublicLink(item.url)
+  const {descriptor,id}=await parseDirectShare(fragment,webBase)
+  check(item.direct && !item.revoked && id===item.id && origin===config.url &&
+    origin===item.origin && descriptor.prefix===prefix && descriptor.region===config.region)
+  const result=await inspectShare(config,descriptor,signal)
+  signal?.throwIfAborted()
+  if(!result){invalidate(origin,id,true);return {revoked:true}}
+  check(item.digest && result.digest===item.digest,'Manifeste différent ou empreinte originale absente. Aucun retrait.','conflict')
+  check(result.etag,'ETag indisponible. Vérifiez son exposition CORS pour cette origine.','etag')
+  return {etag:result.etag}
+}
+
 export async function removeDirectShare(config,prefix,item,signal,expiredOnly=false){
   try{
     check(item.direct===true && item.etag && !item.revoked)
@@ -276,7 +289,10 @@ export async function removeDirectShare(config,prefix,item,signal,expiredOnly=fa
         descriptor.accessKey===config.accessKey && await shareSignature(config,descriptor)===descriptor.signature)
     }
     const removed=await shareRequest(()=>deleteShare(config,descriptor,item.etag,signal),signal)
-    if(removed===true) invalidate(origin,id,true)
+    if(removed===true){
+      invalidate(origin,id,true)
+      check(await inspectShare(config,descriptor,signal)===null,'Retrait non confirmé. Relisez le manifeste.','conflict')
+    }
     return removed
   }catch(error){fail(error,signal)}
 }
@@ -304,8 +320,9 @@ export async function createLink(config,account,entries,ids,secret,{ttl,phrase='
       const ticket=await createShareTicket(config,sharePrefix(account),id,expires-ttl*1000,ttl)
       const url=await directShareUrl(webBase,id,seed,ticket,flag)
       check(Date.now()<expires,expired)
-      const etag=await shareRequest(()=>putShare(config,ticket,decode(box),signal),signal)
-      return {url,origin,id,etag,expires,ids:selection.roots,direct:true}
+      const sealed=decode(box),digest=await sha256(sealed)
+      const etag=await shareRequest(()=>putShare(config,ticket,sealed,signal),signal)
+      return {url,origin,id,etag,digest,expires,ids:selection.roots,direct:true}
     }
     const {box,expires,accessUntil}=await buildBox(config,account,ttl,selection,{origin,webBase,seed,key,flag,ownerKey,version:1,signal,onProgress})
     const {id,token,readKey}=await request(origin,'',{box,ttl,once:false},signal)

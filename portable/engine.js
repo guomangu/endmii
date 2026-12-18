@@ -6,7 +6,7 @@ import {indexEligible,inventory,unchanged,usable,readIndex,publishIndex} from '.
 import {matchesSearch} from './sort.js'
 import {sendPairing} from './pairing.js'
 import {parseLink,newLinkRoute} from './link-origin.js'
-import {createLink,updateLink,removeDirectShare} from './links.js'
+import {createLink,updateLink,removeDirectShare,verifyDirectShare} from './links.js'
 import {profile} from './profiles.js'
 import {ClipboardError,planPaste,projectMoves} from './clipboard.js'
 import {mediaMetadata,validMedia} from './metadata.js'
@@ -460,7 +460,7 @@ function linkHistory(items){
   check(Array.isArray(items) && items.length<=200,message)
   const seen=new Set()
   let total=0
-  return items.map(({id,token,url,origin,expires,ids,label,revoked,version,accessUntil,direct,etag})=>{
+  return items.map(({id,token,url,origin,expires,ids,label,revoked,version,accessUntil,direct,etag,digest})=>{
     const parsed=parseLink(url)
     check(validId(id) && !seen.has(id) && parsed.origin===origin &&
       (direct===true ? parsed.direct===true && parsed.fragment.startsWith('#link=s3.'+id+'.') &&
@@ -471,9 +471,10 @@ function linkHistory(items){
       ids.length<=10000 && (total+=ids.length)<=45000 && ids.every(validId) &&
       (accessUntil===undefined || expires===8640000000000000 && integer(accessUntil) && accessUntil<expires) &&
       (version===undefined || integer(version) && version>0) &&
+      (digest===undefined || direct && validId(digest)) &&
       (revoked===undefined || typeof revoked==='boolean'),message)
     seen.add(id)
-    return {id,...(direct?{direct,etag}:{token}),url,origin,expires,ids:[...ids],label,...(accessUntil===undefined?{}:{accessUntil}),...(version===undefined?{}:{version}),...(revoked===undefined?{}:{revoked})}
+    return {id,...(direct?{direct,etag,...(digest?{digest}:{})}:{token}),url,origin,expires,ids:[...ids],label,...(accessUntil===undefined?{}:{accessUntil}),...(version===undefined?{}:{version}),...(revoked===undefined?{}:{revoked})}
   })
 }
 
@@ -2067,6 +2068,11 @@ class Session {
     unchanged()
     return createLink(this.#config,this.version===2?this.reference:this.id,this.entries,ids,id=>this.#events.get(id).secret,
       {...options,ownerKey:this.#key,signal:options.signal ? AbortSignal.any([this.signal,options.signal]) : this.signal})
+  }
+  async verifyDirectLink(link){
+    this.#linkStore()
+    const [item]=linkHistory([{...link,label:link.label??''}])
+    return verifyDirectShare(this.#config,this.reference,item,this.signal)
   }
   async revokeDirectLink(link,signal){
     this.#linkStore()

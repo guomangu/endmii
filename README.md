@@ -412,6 +412,8 @@ Ouvrez **Partages → Mes liens de partage** dans le compte qui les a créés. L
 
 Si un partage dépasse les limites et que les racines tiennent séparément, choisissez un lot et vérifiez sa durée. Les autres lots exigent chacun un nouvel accord. Si un lien est créé sans enregistrement local confirmé, gardez la fenêtre ouverte. Réessayez l’enregistrement ou retirez l’accès. Avant de passer à un historique paginé, mettez à jour les clients qui utilisent ce même stockage local.
 
+Si la révocation directe reste incertaine, choisissez **Vérifier le manifeste S3**. GUUU contrôle sa présence avec les droits du propriétaire. Pour les nouveaux liens, il compare aussi l’empreinte du contenu chiffré avant de récupérer un ETag manquant. Une erreur de droits ne prouve pas le retrait. Une fois la version reconnue, confirmez séparément la suppression. Les autorisations de lecture déjà remises peuvent rester valides jusqu’à leur échéance.
+
 **Retirer de ma liste** efface uniquement la ligne locale. Le lien continue de fonctionner. Pour arrêter le partage, choisissez d’abord **Retirer l’accès** et vérifiez la confirmation avant de retirer la ligne.
 
 Pour les liens créés via le service de partage avancé, **Actualiser** conserve le lien et son échéance. Ouvrez l’aperçu, vérifiez tous les fichiers, y compris les ajouts dans les sous-dossiers, puis cochez la confirmation et choisissez **Actualiser le même lien**. Un lien protégé demande sa phrase. Rien de nouveau n’est publié sans votre accord. Le destinataire doit rouvrir le lien pour voir les changements. Les fichiers déjà récupérés restent chez le destinataire.
