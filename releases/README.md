@@ -2,7 +2,7 @@
 
 ## Préversion disponible
 
-La [RC18](v0.1.0-rc18/) regroupe les cinq distributions Linux, Windows et Web avec leur manifeste. Android reste sur la RC17. La préversion partielle ne valide pas le lot complet ci-dessous.
+La [RC19](v0.1.0-rc19/) regroupe les cinq distributions Linux, Windows et Web avec leur manifeste. Android reste sur la RC17. La préversion partielle ne valide pas le lot complet ci-dessous.
 
 ## Préparer un lot complet avec Android
 
