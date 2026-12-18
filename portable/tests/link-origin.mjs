@@ -6,8 +6,9 @@ test('Choix HTTPS relu, stockage refusé et absence de redirection implicite',t=
   const location=Object.getOwnPropertyDescriptor(globalThis,'location')
   const storage=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
   const site='https://web.example.org',first='https://liens.example.org',second='https://autre.example.org'
-  let value=null,blocked=false
-  const mock={getItem:()=>value,setItem:(_,v)=>{if(!blocked)value=v},removeItem:()=>{if(!blocked)value=null}}
+  let blocked=false
+  const values=new Map()
+  const mock={getItem:k=>values.get(k)??null,setItem:(k,v)=>{if(!blocked)values.set(k,v)},removeItem:k=>{if(!blocked)values.delete(k)}}
   Object.defineProperty(globalThis,'location',{configurable:true,value:{origin:site}})
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:mock})
   t.after(()=>{
@@ -22,9 +23,10 @@ test('Choix HTTPS relu, stockage refusé et absence de redirection implicite',t=
   assert.equal(linkOriginPersistent(),true)
   assert.equal(linkOrigin(),first)
   assert.equal(incomingOrigin(),site)
-  value='http://invalid.local'
+  const saved=values.get('guuu:link-route:v2')
+  values.set('guuu:link-route:v2','http://invalid.local')
   assert.throws(linkOrigin)
-  value=first
+  values.set('guuu:link-route:v2',saved)
   blocked=true
   setLinkOrigin(second)
   assert.equal(linkOriginPersistent(),false)
@@ -37,14 +39,16 @@ test('Choix HTTPS relu, stockage refusé et absence de redirection implicite',t=
     assert.throws(()=>validateOrigin(unsafe))
 })
 
-test('Le site statique propose le relais officiel sans réécrire les liens entrants',async t=>{
-  const {newLinkRoute,creationOrigin}=await import('../link-origin.js?static-test')
+test('Interface et relais indépendants, préférence héritée et confirmation explicite',async t=>{
+  const {defaultLinkRoute,newLinkRoute,creationOrigin,setLinkRoute,resetLinkOrigin,parseLink}=await import('../link-origin.js?static-test')
   const original=Object.getOwnPropertyDescriptor(globalThis,'location')
   const stored=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
-  const chosen='https://guuv.fr',origin='https://guuu.fr'
-  let reads=0
-  Object.defineProperty(globalThis,'location',{configurable:true,value:{origin:chosen}})
-  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem(){reads++;return null}}})
+  const chosen='https://site.example.org',origin='https://guuu.fr'
+  const legacy='guuu:public-origin:v1'
+  const prefs=new Map()
+  const storage={getItem:k=>prefs.get(k)??null,setItem:(k,v)=>prefs.set(k,v),removeItem:k=>prefs.delete(k)}
+  Object.defineProperty(globalThis,'location',{configurable:true,value:{origin:chosen,pathname:'/'}})
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:storage})
   t.after(()=>{
     for(const [name,descriptor] of [['location',original],['localStorage',stored]]){
       if(descriptor) Object.defineProperty(globalThis,name,descriptor)
@@ -52,14 +56,62 @@ test('Le site statique propose le relais officiel sans réécrire les liens entr
     }
   })
   const route=newLinkRoute()
-  assert.deepEqual(route,{chosen,origin,requiresConsent:true})
+  assert.deepEqual(route,{chosen,webBase:chosen+'/',origin,requiresConsent:true})
   assert.ok(Object.isFrozen(route))
   assert.equal(creationOrigin(route.origin),origin)
-  assert.equal(reads,1)
   assert.equal(incomingOrigin(),chosen)
   assert.throws(()=>creationOrigin())
   assert.throws(()=>creationOrigin(null))
-  for(const custom of [origin,'https://private.guuv.fr','https://guuv.fr.example.org']){
-    assert.deepEqual(newLinkRoute(custom),{chosen:custom,origin:custom,requiresConsent:false})
+  for(const custom of ['https://guuv.fr','https://other.example.org']){
+    prefs.set(legacy,custom)
+    assert.equal(newLinkRoute().chosen,custom)
+    assert.equal(newLinkRoute().origin,origin)
+    assert.throws(()=>creationOrigin())
+    assert.equal(prefs.size,1)
+  }
+  const relay='https://relay.example.org'
+  const configured=setLinkRoute(chosen+'/portable/',relay)
+  assert.deepEqual(newLinkRoute(),configured)
+  assert.equal(creationOrigin(),relay)
+  assert.equal(configured.webBase,chosen+'/portable/')
+  assert.equal(prefs.has(legacy),false)
+  assert.throws(()=>parseLink('https://evil.example.org/#pair=wrong'))
+  assert.deepEqual(newLinkRoute(),configured)
+  resetLinkOrigin()
+  assert.equal(prefs.size,0)
+  assert.deepEqual(newLinkRoute(),route)
+  location.pathname='/portable/index.html'
+  assert.equal(defaultLinkRoute().webBase,chosen+'/portable/')
+  location.origin='https://guuu.fr'
+  assert.equal(defaultLinkRoute().webBase,origin+'/s/')
+})
+
+test('Routes canoniques, fragments historiques et relais DNS encodé sans redirection',async()=>{
+  const {validateWebBase,parseLink}=await import('../link-origin.js')
+  const official='https://guuu.fr',site='https://web.example.org',relay='https://relay.example.org'
+  const hex='a'.repeat(64),box='AQ'+'A'.repeat(80),tag='c'.repeat(32)
+  const base64=value=>Buffer.from(value).toString('base64url')
+  assert.equal(validateWebBase(official),official+'/s/')
+  assert.equal(validateWebBase(site),site+'/')
+  assert.equal(validateWebBase(site+'/portable/'),site+'/portable/')
+  for(const invalid of [site+'/s/',site+'/portable',site+'/other/',site+'//',site+'?a',official+'/portable/'])
+    assert.throws(()=>validateWebBase(invalid))
+  for(const kind of ['pair','access','link']){
+    const flag=kind==='link'?'.1':''
+    const old='#'+kind+'='+[hex,hex,hex].join('.')+flag
+    assert.deepEqual(parseLink(official+'/s/'+old),{fragment:old,origin:official})
+    assert.throws(()=>parseLink(site+'/s/'+old))
+    const legacy='#'+kind+'='+[hex,box,hex].join('.')+flag+'.'+tag
+    assert.deepEqual(parseLink(site+'/s/'+legacy),{fragment:legacy,origin:site})
+    const prefix=legacy+'.v2.'
+    const fragment=prefix+base64(relay.slice(8))
+    for(const webBase of [site+'/',site+'/portable/',official+'/s/'])
+      assert.deepEqual(parseLink(webBase+fragment),{fragment,origin:relay,webBase})
+    for(const bad of [site+'/s/',official+'/',site+'//',site+'/../',site+'/%2f',site+'/?redirect=x'])
+      assert.throws(()=>parseLink(bad+fragment))
+    for(const host of ['foo.local','127.0.0.1','a.example.org/','USER@example.org','EXAMPLE.ORG',
+      'appassets.androidplatform.net','client.example.org:443','relay.example.org?redirect=x'])
+      assert.throws(()=>parseLink(site+'/'+prefix+base64(host)))
+    assert.throws(()=>parseLink(site+'/'+fragment+'='))
   }
 })
