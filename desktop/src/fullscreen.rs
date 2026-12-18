@@ -83,15 +83,15 @@ pub(super) fn attach(window: &gtk::Window, view: &WebView, root: &str) {
     let expected = root.to_owned();
     window.connect_window_state_event(move |_, event| {
         let fullscreen = gtk::gdk::WindowState::FULLSCREEN;
-        if event.changed_mask().contains(fullscreen) {
-            if let Some(view) = browser.upgrade() {
-                notify(
-                    &view,
-                    &expected,
-                    &token,
-                    event.new_window_state().contains(fullscreen),
-                );
-            }
+        if event.changed_mask().contains(fullscreen)
+            && let Some(view) = browser.upgrade()
+        {
+            notify(
+                &view,
+                &expected,
+                &token,
+                event.new_window_state().contains(fullscreen),
+            );
         }
         glib::Propagation::Proceed
     });
