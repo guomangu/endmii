@@ -2,7 +2,9 @@ import {openSettings} from './settings-helper.mjs'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
 import {execFileSync} from 'node:child_process'
 import {readFile} from 'node:fs/promises'
-import {randomId} from '../crypto.js'
+import {randomId,createKeys} from '../crypto.js'
+import {legacyReader} from './legacy-invitation.mjs'
+import {accountId} from '../engine.js'
 import assert from 'node:assert/strict'
 
 // Both HTTPS origins are intercepted. No server, DNS or external credentials.
@@ -399,27 +401,27 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   assert.equal(reads,4)
   for(const kind of ['kit','invitation']){
     phase='transmission '+kind
-    const fragment=await owner.evaluate(async({kind,bucket,phrase})=>{
+    const coords={url:bucket,region:'eu-west-4',username:'demo'}
+    let fixture
+    if(kind==='invitation'){
+      const password=randomId()
+      const {envelope}=await createKeys(password,'guuu-portable-v1/'+await accountId(coords)+'/')
+      const invitation=await legacyReader(coords,envelope,password,phrase)
+      fixture=Array.from(new Uint8Array(await invitation.arrayBuffer()))
+    }
+    const fragment=await owner.evaluate(async({kind,coords,phrase,fixture})=>{
       const {createAccessLink}=await import('./links.js')
       const {encodeKit}=await import('./account-codec.js')
-      const {encodeInvitation}=await import('./invitation.js')
-      const {createKeys,invitationEnvelope,randomId,sha256}=await import('./crypto.js')
-      const {accountId}=await import('./engine.js')
-      const coords={url:bucket,region:'eu-west-4',username:'demo'}
-      const scope='guuu-portable-v1/'+await accountId(coords)+'/'
-      const password=randomId()
-      const {envelope}=await createKeys(password,scope)
+      const {randomId}=await import('./crypto.js')
       const blob=kind==='kit'?await encodeKit({...coords,accessKey:randomId(),secretKey:randomId()},phrase):
-        await encodeInvitation({role:'reader',url:bucket,region:coords.region,inbox:null,
-          space:{username:coords.username,envelope:await invitationEnvelope(envelope,password,scope,phrase),
-            fingerprint:await sha256(envelope)}},phrase)
+        new Blob([new Uint8Array(fixture)],{type:'application/octet-stream'})
       // Deliberately advertise a different role than the encrypted invitation.
       // Legacy official links predate the two-address preference set above.
       const link=await createAccessLink(blob,{...coords,origin:location.origin,kind,role:kind==='kit'?'kit':'contributor',ttl:3600})
       const url=new URL(link.url)
       if(url.origin!==location.origin || url.pathname!=='/s/' || url.hash.includes('.v2.')) throw Error('Format historique attendu')
       return url.hash
-    },{kind,bucket,phrase})
+    },{kind,coords,phrase,fixture})
     const before=accessReads,id=kind==='kit'?'#quick':'#join'
     await guest.goto('about:blank')
     await guest.goto(base+fragment)

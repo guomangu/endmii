@@ -4,7 +4,8 @@ import {open,openInvited} from '../engine.js'
 import {S3} from '../s3.js'
 import {unlockKeys} from '../crypto.js'
 import {memberPolicy} from '../iam.js'
-import {encodeInvitation,decodeInvitation} from '../invitation.js'
+import {decodeInvitation} from '../invitation.js'
+import {legacyReader} from './legacy-invitation.mjs'
 
 test('Création v2 interrompue, réparation explicite, authentification et invitation',async t=>{
   const config={url:'https://demo.s3.example.invalid',region:'eu-west-1',username:'demo',accessKey:'demo',secretKey:'demo'}
@@ -41,8 +42,8 @@ test('Création v2 interrompue, réparation explicite, authentification et invit
   const restored=await open({...route,url:'https://other.s3.example.invalid',username:''},recovery,{recover:true})
   assert.equal(restored.id,owner.id)
   assert.notEqual(restored.connectionId,owner.connectionId)
-  const {payload}=await owner.invite('reader',password,phrase)
-  const {space}=await decodeInvitation(await encodeInvitation(payload,phrase),phrase)
+  const blob=await legacyReader(owner.coordinates,objects.get('account.key'),password,phrase)
+  const {space}=await decodeInvitation(blob,phrase)
   const reader=await openInvited(config,phrase,space,'reader')
   assert.equal(reader.reference,reference)
   const policy=memberPolicy('demo','reader',reference)

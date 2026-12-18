@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {open,openInvited,trashCapacity} from '../engine.js'
 import {S3} from '../s3.js'
 import {randomId,sha256} from '../crypto.js'
-import {encodeInvitation,decodeInvitation} from '../invitation.js'
+import {decodeInvitation} from '../invitation.js'
+import {legacyReader} from './legacy-invitation.mjs'
 
 const config={url:'https://demo.s3.example.invalid',region:'eu-west-1',username:'demo',accessKey:'demo',secretKey:'demo'}
 const password=randomId(), yes=async()=>true
@@ -89,12 +90,12 @@ test('Vue modifiée pendant confirmation, lot partiel et récupération',async t
 })
 
 test('Lecteur invité sans corbeille ni droits de modification',async t=>{
-  const {a}=await setup(t)
+  const {a,files}=await setup(t)
   const folder=await a.mkdir('','Privé')
   await a.trashEntries([folder],yes)
   const phrase=randomId()
-  const {payload}=await a.invite('reader',password,phrase)
-  const {space}=await decodeInvitation(await encodeInvitation(payload,phrase),phrase)
+  const blob=await legacyReader(a.coordinates,files.get('account.key'),password,phrase)
+  const {space}=await decodeInvitation(blob,phrase)
   const reader=await openInvited(config,phrase,space,'reader')
   t.after(()=>reader.lock())
   assert.deepEqual(reader.entries,[])

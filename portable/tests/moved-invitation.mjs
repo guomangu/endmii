@@ -2,7 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {open,openInvited} from '../engine.js'
 import {S3} from '../s3.js'
-import {encodeInvitation,decodeInvitation} from '../invitation.js'
+import {decodeInvitation} from '../invitation.js'
+import {legacyReader} from './legacy-invitation.mjs'
 test('copie v1 et invitation déplacée',async t=>{
   const config={url:'https://demo.s3.example.invalid',region:'eu-west-1',username:'demo',accessKey:'demo',secretKey:'demo'}
   const password='qualification locale', phrase='phrase de test invité'
@@ -18,8 +19,8 @@ test('copie v1 et invitation déplacée',async t=>{
   const b=await open(dest,password)
   assert.equal(a.id,b.id)
   assert.notEqual(a.connectionId,b.connectionId)
-  const {payload}=await b.invite('reader',password,phrase)
-  const {space}=await decodeInvitation(await encodeInvitation(payload,phrase),phrase)
+  const blob=await legacyReader(b.coordinates,objects.get('account.key'),password,phrase)
+  const {space}=await decodeInvitation(blob,phrase)
   const reader=await openInvited(dest,phrase,space,'reader')
   assert.equal(b.id,reader.id)
   assert.notEqual(b.connectionId,reader.connectionId)
