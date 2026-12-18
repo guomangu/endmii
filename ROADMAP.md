@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T22:30:02+01:00_
+_Dernière mise à jour : 2026-12-18T23:30:17+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -32,3 +32,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Correctifs locaux intégrés. Qualification acoustique, récepteurs physiques, Windows, téléphone, gestionnaire HTTPS et IAM à reprendre sur appareils et environnement de qualification disponibles.
 - [-] **103 · Import Fedora et codes indépendants du site** (`BLOCKED` — 2026-12-18T22:30:02+01:00)
   - 741207d, DNF neuf et mise à jour validés en conteneurs Fedora 44 et 45, arbre et empreintes validés avec pont GTK sur hôte. Bubblewrap imbriqué indisponible. Reprendre le dialogue depuis le menu Wayland physique et les essais sur Windows, téléphone et stockage de qualification dès disponibilité.
+- [ ] **104 · Lecture Fedora AVI et MKV, démarrage Web** (`IN_PROGRESS` — 2026-12-18T23:30:17+01:00)
+  - Reproduire qualité AVI et blocage MKV après cinq secondes, corriger la cohérence HTML et modules du Drive.
