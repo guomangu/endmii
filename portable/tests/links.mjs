@@ -406,9 +406,9 @@ test('Le lecteur 5377685 ouvre les fichiers du nouveau partage sans exposer de d
   assert.equal(state.violations,0)
 })
 
-test('Partage v2 lié au site, au chemin et au relais avant lecture et après actualisation',async t=>{
+for(const webBase of [null,'https://guuv.fr/portable/']) test((webBase?'Site · ':'Code autonome · ')+'Partage v2 lié au site, au chemin et au relais avant lecture et après actualisation',async t=>{
   const {parseLink}=await import('../link-origin.js')
-  const origin='https://relay.example.org',webBase='https://guuv.fr/portable/'
+  const origin='https://relay.example.org'
   const state=await relay(t,origin)
   const ownerKey=await aes(randomId())
   const link=await createLink(cfg,account,entries,[dir.id],()=>secret,{origin,webBase,ttl:3600,ownerKey})

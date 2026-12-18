@@ -235,9 +235,9 @@ test('Association et accès guuv.fr : relais explicite par opération, sans modi
   assert.equal(calls.length,4)
 })
 
-test('Association v2 sur interface et relais distincts, contrôle avant consultation',async t=>{
+for(const webBase of [null,'https://site.example.org/portable/']) test((webBase?'Site · ':'Code autonome · ')+'Association v2 sur interface et relais distincts, contrôle avant consultation',async t=>{
   const {parseLink}=await import('../link-origin.js')
-  const origin='https://relay.example.org',webBase='https://site.example.org/portable/'
+  const origin='https://relay.example.org'
   const {events}=relay(t,origin+'/portable/links')
   const sender=await sendPairing(config,undefined,origin,webBase)
   const incoming={...parseLink(sender.url),confirmed:true}
@@ -251,9 +251,9 @@ test('Association v2 sur interface et relais distincts, contrôle avant consulta
   assert.equal(delivered.secretKey,config.secretKey)
 })
 
-test('Un accès v2 ne peut pas être retiré sur un autre site',async t=>{
+for(const webBase of [null,'https://guuv.fr/']) test((webBase?'Site · ':'Code autonome · ')+'Un accès v2 ne peut pas être retiré sur un autre site',async t=>{
   const {parseLink}=await import('../link-origin.js')
-  const origin='https://guuu.fr',webBase='https://guuv.fr/'
+  const origin='https://guuu.fr'
   const keys={id:randomId(),readKey:randomId(),token:randomId()}
   let box,reads=0
   t.mock.method(globalThis,'fetch',async(url,{body})=>{

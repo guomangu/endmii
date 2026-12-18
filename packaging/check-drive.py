@@ -11,7 +11,8 @@ with open(sys.argv[1], "rb") as binary:
         sys.exit("Binaire vide.")
     with mmap.mmap(binary.fileno(), 0, access=mmap.ACCESS_READ) as app:
         # Private Vue and companion assets stay embedded in the Linux desktop.
-        names = ["desktop/src/keyring.js", "portable/index.html", "ui/dist/index.html",
+        names = ["desktop/src/keyring.js", "desktop/src/fullscreen.js", "desktop/src/journal.js",
+                 "desktop/src/directory.js", "desktop/src/local_state.js", "portable/index.html", "ui/dist/index.html",
                  "target/transfer/runner.cjs"]
         names.extend("web/companion/" + name for name in
                      ("index.html", "style.css", "app.js", "windows.js"))
