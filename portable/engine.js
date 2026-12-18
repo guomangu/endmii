@@ -348,6 +348,7 @@ export async function open(config,password,{journalAnchor=config?.journalAnchor,
     signal?.removeEventListener('abort',cancel)
     if(metrics){
       mark('totalMs')
+      metrics.retries=store.retries
       metrics.outcome=signal?.aborted?'cancelled':controller.signal.aborted?'failed':'ready'
       // Observers must never change connection semantics.
       try { Promise.resolve(onDiagnostics({...metrics})).catch(()=>{}) } catch {}
@@ -471,9 +472,15 @@ class Session {
       }
     })
   }
+  #anchor
   async journalAnchor(){
     this.#owner()
-    const result=await journalCommitment(this.#prefix,this.#events,this.#hashes,this.#clock)
+    // Only reuse a commitment in the same authenticated session and revision.
+    const pending=this.#anchor ??= journalCommitment(this.#prefix,this.#events,this.#hashes,this.#clock)
+    const result=await pending.catch(error=>{
+      if(this.#anchor===pending) this.#anchor=undefined
+      throw error
+    })
     this.#owner()
     return result
   }
@@ -567,6 +574,7 @@ class Session {
   lock() {
     this.#cached=this.#index=this.#artCache=undefined
     this.#witness=undefined
+    this.#anchor=undefined
     this.#events.clear()
     this.#parents.clear()
     this.#visible.clear()
@@ -599,11 +607,13 @@ class Session {
   initializeJournal(progress,onFolder,metrics,skipIndex=false,anchor) {
     return this.#serial(async()=>{
       const snapshot=await this.#snapshot(false,undefined,progress,onFolder,metrics,{skipIndex})
+      let known
       if(anchor){
-        const known=await journalCommitment(this.#prefix,snapshot.next,snapshot.hashes,anchor.clock)
+        known=await journalCommitment(this.#prefix,snapshot.next,snapshot.hashes,anchor.clock)
         if(known.count!==anchor.count || known.digest!==anchor.digest) throw changedJournal()
       }
       this.#commit(snapshot)
+      if(known && known.count===snapshot.next.size && known.clock===snapshot.clock) this.#anchor=Promise.resolve(known)
       this.#indexedEvents=snapshot.indexed
       if(metrics) metrics.indexed=this.#indexedEvents
     })
@@ -692,6 +702,7 @@ class Session {
     }
     this.#cached=view
     const changed=this.#events.size!==next.size
+    this.#anchor=undefined
     this.#events=next
     this.#clock=clock
     this.#hashes=hashes
@@ -1018,6 +1029,7 @@ class Session {
     this.#active()
     await this.#store.put(path,bytes)
     this.#active()
+    this.#anchor=undefined
     this.#clock=event.clock
     this.#events.set(event.id,event)
     this.#cached=this.#index=undefined

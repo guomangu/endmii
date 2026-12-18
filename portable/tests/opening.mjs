@@ -53,7 +53,7 @@ test('Ouverture froide simulée · 500 films de 4 Go dans 10 dossiers',async t=>
   })
   let journal,stats
   const start=performance.now()
-  const session=await open(config,password,{onDiagnostics:value=>{stats=value;throw Error('Observer')},onProgress:m=>{if(m.startsWith('Inventaire')) journal=performance.now()}})
+  let session=await open(config,password,{onDiagnostics:value=>{stats=value;throw Error('Observer')},onProgress:m=>{if(m.startsWith('Inventaire')) journal=performance.now()}})
   const root=session.folderView()
   const end=performance.now()
   assert.equal(root.entries.length,10)
@@ -69,6 +69,23 @@ test('Ouverture froide simulée · 500 films de 4 Go dans 10 dossiers',async t=>
   assert.equal(lists,2)
   assert.equal(seen.size,511)
   t.diagnostic('Durée '+Math.round(end-start)+' ms, journal '+Math.round(end-journal)+' ms, pic '+peak+' GET')
+  const anchor=await session.journalAnchor()
+  assert.equal(await session.journalAnchor(),anchor)
+  const expected=session.entries
+  const samples=[]
+  for(let i=0;i<Number(process.env.GUUU_REOPEN_RUNS||1);i++){
+    session.lock()
+    seen.clear()
+    session=await open(config,password,{journalAnchor:anchor,onDiagnostics:value=>{stats=value}})
+    assert.deepEqual(session.entries,expected)
+    assert.deepEqual(await session.journalAnchor(),anchor)
+    assert.equal(stats.gets,510)
+    assert.equal(stats.retries,0)
+    assert.equal(stats.indexed,0)
+    samples.push(stats.totalMs)
+  }
+  samples.sort((a,b)=>a-b)
+  t.diagnostic('Réouvertures strictes '+samples.length+' · médiane '+samples[Math.floor(samples.length/2)]+' ms · p95 '+samples[Math.ceil(samples.length*.95)-1]+' ms')
   for(let i=0;i<8;i++) await add('','Nouveau '+i,true)
   peak=0
   const refreshStart=performance.now()
@@ -77,6 +94,7 @@ test('Ouverture froide simulée · 500 films de 4 Go dans 10 dossiers',async t=>
   assert.equal(peak,4)
   assert.equal(seen.size,519)
   assert.equal(session.folderView().entries.length,18)
+  assert.equal((await session.journalAnchor()).count,518)
   session.lock()
 })
 

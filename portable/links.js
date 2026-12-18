@@ -167,7 +167,7 @@ async function parseLink(fragment,kind,origin,webBase){
   decrypted.fill(0)
   return [id,capability,seed,flag]
 }
-function plan(entries,ids,secret){
+function plan(entries,ids,secret,preview=false){
   check(Array.isArray(ids) && ids.length>0 && ids.length<=100000)
   const byId=new Map(),children=new Map(),seen=new Set(),files=[],folders=[]
   for(const entry of entries){
@@ -176,9 +176,13 @@ function plan(entries,ids,secret){
     if(!children.has(entry.parent)) children.set(entry.parent,[])
     children.get(entry.parent).push(entry.id)
   }
-  let cost=0,total=0
+  let cost=0,total=0,maxDepth=0
+  const batches=[]
+  let batch={ids:[],bytes:0,count:0,cost:0},rootBytes=0
   function visit(id,prefix,parent,depth){
-    check(depth<=64 && files.length+folders.length<10000,large)
+    check(depth<=64,'Profondeur maximale de partage dépassée (64 niveaux).')
+    maxDepth=Math.max(maxDepth,depth)
+    check(files.length+folders.length<(preview?100000:10000),'Un lien accepte au maximum 10 000 éléments.')
     if(seen.has(id)) return
     seen.add(id)
     const entry=byId.get(id)
@@ -188,17 +192,21 @@ function plan(entries,ids,secret){
       const folder={id,parent,name,path,modified:modified??0}
       validateFolder(folder)
       cost+=utf8.encode(JSON.stringify(folder)).length
-      check(cost<=MAX*3/4,large)
+      check(cost<=MAX*3/4,'Dossier trop volumineux. Sélectionnez séparément ses sous-dossiers.')
       folders.push(folder)
       for(const child of children.get(id)||[]) visit(child,path+'/',id,depth+1)
       return
     }
     const file={id,name,path,size,type,modified,secret:secret(id),signatures:[],parent}
+    check(size<=2*1024**4,'Fichier de plus de 2 Tio. Un partage fractionné compatible est nécessaire.')
     validateFile(file,'Nom, chemin ou type de fichier incompatible. Renommez le fichier ou le dossier, ou retirez-le de la sélection.')
     const blocks=Math.ceil(size/PART)
     total+=blocks
-    cost+=utf8.encode(JSON.stringify(file)).length+blocks*67
-    check(files.length<10000 && cost<=MAX*3/4,large)
+    const weight=utf8.encode(JSON.stringify(file)).length+blocks*67
+    check(weight<=MAX*3/4,'Ce fichier dépasse à lui seul le budget de signatures. Un partage fractionné compatible est nécessaire.')
+    rootBytes+=size
+    cost+=weight
+    check(cost<=MAX*3/4,'Budget de signatures dépassé. Sélectionnez séparément les fichiers ou sous-dossiers.')
     files.push(file)
   }
   const selected=new Set(ids),roots=[]
@@ -208,17 +216,36 @@ function plan(entries,ids,secret){
       check(++depth<64 && byId.get(parent)?.folder)
       parent=byId.get(parent).parent
     }
-    if(!parent){roots.push(id);visit(id,'','',1)}
+    if(parent) continue
+    const before=files.length+folders.length
+    if(preview){cost=0;rootBytes=0}
+    roots.push(id)
+    visit(id,'','',1)
+    if(!preview) continue
+    const count=files.length+folders.length-before
+    check(count<=10000,'Dossier de plus de 10 000 éléments. Sélectionnez ses sous-dossiers séparément.')
+    if(batch.cost+cost>MAX*3/4 || batch.count+count>10000){
+      batches.push(batch)
+      batch={ids:[],bytes:0,count:0,cost:0}
+    }
+    batch.ids.push(id)
+    batch.cost+=cost
+    batch.bytes+=rootBytes
+    batch.count+=count
   }
   check(roots.length)
-  return {files,folders,total,roots}
+  if(batches.length){
+    batches.push(batch)
+    throw Object.assign(new LinkError('Sélection trop volumineuse. Créez '+batches.length+' liens indépendants en lecture seule.','batches'),{batches})
+  }
+  return {files,folders,total,roots,depth:maxDepth}
 }
 // Use the signing planner with a fixed-width placeholder. No owner secrets
 // or block signatures reach the confirmation dialog.
 export function previewShare(entries,ids){
-  const {files,folders}=plan(entries,ids,()=>'0'.repeat(64))
+  const {files,folders,roots,depth}=plan(entries,ids,()=>'0'.repeat(64),true)
   return {files:files.map(({id,path,name,size})=>({id,path,name,size})),folders,
-    bytes:files.reduce((sum,file)=>sum+file.size,0),rights:'read',frozen:true}
+    roots,depth,bytes:files.reduce((sum,file)=>sum+file.size,0),rights:'read',frozen:true}
 }
 
 const sharePrefix=account=>hex(account)?'guuu-portable-v1/'+account+'/':account
