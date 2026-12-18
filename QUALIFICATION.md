@@ -36,6 +36,10 @@ La commande précède la pause de 61 ms dans le scénario de référence. Une se
 
 À `a786c68`, sur Chromium avec S3 et pont Windows simulés, création sur le port 31621 puis réouverture sur 31622 avec le seul mot de passe, sans import. Un mauvais mot de passe a été rejeté avant toute nouvelle requête S3. Le scénario vérifie le retrait du fragment et l’absence de stockage IndexedDB. Il ne lance pas Edge ni le chiffrement [DPAPI utilisateur](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata). Vérifier sur Windows le changement d’utilisateur, le refus du stockage et le risque de visibilité du jeton dans les arguments du navigateur. Les transferts délégués au système et la sélection automatique du format restent à qualifier.
 
+## Ouverture et synchronisation
+
+À `dd42efc`, le parcours courant ne demande plus de politique d’index. Le client relit le journal quand il ne peut pas démontrer l’uniformité des droits, ce qui concerne tous les fournisseurs réels actuels. Le banc de référence compare la vue et la corbeille du propriétaire, sans trafic S3 réel. Voir les [mesures après restriction](PERFORMANCE_DRIVE.md#contrôle-après-restriction-des-droits-sur-lindex). Refaire les scénarios avec retrait de droits sur le stockage dédié, quota épuisé et cache endommagé.
+
 ## Contrôles transversaux
 
 Pendant les intégrations, exécutions successives sur le checkout de travail, à rejouer sur une révision unique avant diffusion. 147 tests Node du début de la CI et 11 du bureau, 54 tests Rust du cœur et 73 du bureau, plus MPRIS isolé. `tests/isolated.sh` et `tests/recovery.sh` ont réussi dans un trousseau jetable. Les contrôles du bureau ont nécessité WebKitGTK et JavaScriptCoreGTK 2.54.3 via pkg-config. Les essais fournisseur restent distincts.
@@ -52,7 +56,7 @@ Le 18 décembre 2026, `npm audit --audit-level=low` sur ui et tests/browser n’
 | T04 | Invalider le trousseau, refuser le stockage navigateur, changer le port Windows | Solution manuelle sûre et conservation des profils valides | Partiel. Changement de port simulé, refus et invalidation natifs à qualifier. |
 | T05 | Changer les autorisations S3 puis reconnecter le même coffre | Aucun coffre dupliqué, aucune perte de données | À qualifier |
 | T06 | Bloquer site GUUU et relais depuis une application installée | Drive, lecture, import direct et partage temporaire opérationnels | Partiel. Connexion affichée dans l’APK RC17 sans réseau. Fonctionnement S3 à contrôler. |
-| T07 | Ouvrir à froid, à chaud, avec index absent, ancien ou endommagé | Données correctes, aucun choix de mode lent | À qualifier |
+| T07 | Ouvrir à froid, à chaud, avec index absent, ancien ou endommagé | Données correctes, aucun choix de mode lent | Partiel. 240 contrôles sur stockage simulé, droits uniformes fictifs. |
 | T08 | Écrire simultanément sur deux appareils, couper une publication, reprendre | Aucun événement perdu ou appliqué deux fois | À qualifier |
 | T09 | Retirer un droit puis ouvrir depuis un cache et un index antérieurs | Aucune nouvelle exposition par une copie locale ou distante devenue inadmissible | À qualifier |
 | T10 | Partager un fichier, un dossier et une sélection par lien, fichier puis QR | Même portée et même durée dans les trois cas | À qualifier |

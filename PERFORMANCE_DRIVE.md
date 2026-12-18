@@ -169,3 +169,18 @@ Les temps indiquent médiane / p95 en millisecondes. Le départ est l’appel à
 | 4 × 4 Go | oui | 0/0 | 239/276 | 241/279 | 241/279 | 241/279 | 8 | 4 873 | 0/0 |
 
 Pic RSS cumulé du processus Linux de 141 632 Kio après le premier coffre puis 176 964 Kio pour les deux suivants. À chaud, un LIST et zéro octet GET par essai. Les compteurs excluent le XML des LIST, les en-têtes et la préparation. Les zéros reflètent l’arrondi à la milliseconde. Sur 500 objets, l’index réduit les appels mais augmente le volume lu et ne réduit pas la médiane locale. Ce banc sans latence, sous droits uniformes fictifs, ne mesure ni le démarrage de l’application ni le rendu interactif, les droits hétérogènes ou un fournisseur réel. Il ne justifie aucune activation en production.
+
+## Contrôle après restriction des droits sur l’index
+
+Sur le code intégré à `dd42efc`, même banc et même unité, 20 passages par ligne, 120 ouvertures et 120 actualisations. Les 240 comparaisons à la référence ont réussi. L’index est réservé ici à un transport fictif sur un domaine `.invalid`. Un client installé sans garantie des droits suit les lignes « non ». Les temps ne sont pas directement comparables à la série précédente, la charge de la machine ayant varié.
+
+| Fichiers | Index simulé | Compte | Clé | Premier dossier | Synchronisé | Racine | Appels | Octets GET | À chaud | Pic RSS cumulé (Kio) |
+|---|---|---|---|---|---|---|---:|---:|---|---:|
+| 5 × 512 o | non | 0/0 | 287/373 | 289/374 | 289/374 | 289/374 | 11 | 2790 | 0/0 | 139800 |
+| 5 × 512 o | oui | 0/1 | 298,5/462 | 301/465 | 301/465 | 301/466 | 8 | 5473 | 0/0 | 139800 |
+| 500 × 512 o | non | 0,5/1 | 407,5/580 | 452,5/730 | 453/730 | 453,5/730 | 506 | 189213 | 3/6 | 176368 |
+| 500 × 512 o | oui | 0,5/1 | 384,5/438 | 482/569 | 483/569 | 483,5/570 | 8 | 323398 | 3/7 | 176368 |
+| 4 × 4 Go | non | 0/1 | 369/616 | 370/619 | 370/619 | 370,5/620 | 10 | 2445 | 0/0 | 176368 |
+| 4 × 4 Go | oui | 0/1 | 355,5/457 | 359,5/464 | 360/464 | 360/464 | 8 | 4712 | 0/0 | 176368 |
+
+Chaque actualisation à chaud a effectué un LIST sans GET. Pour 500 fichiers, les 8 appels avec index simulé coûtent 323 398 octets contre 189 213 sans index. Aucune accélération de la médiane locale ne justifie de relâcher les vérifications de droits.
