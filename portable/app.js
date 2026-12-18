@@ -2076,7 +2076,15 @@ async function pickImport(directory){
   const destination=()=>{
     const view=session.folderView(folder)
     if(view.parent!==folder) throw new VaultError('Le dossier de destination est introuvable.')
-    return [session.label,'Mon Drive',...view.trail.map(item=>item.name)].join(' / ')
+    return {
+      label:[session.label,'Mon Drive',...view.trail.map(item=>item.name)].join(' / '),
+      identity:JSON.stringify(view.trail.map(item=>[item.id,item.name]))
+    }
+  }
+  let target
+  const verifyTarget=()=>{
+    if(target && target.identity!==destination().identity)
+      throw new VaultError('Destination modifiée. Recommencez la sélection.')
   }
   const check=()=>{
     signal.throwIfAborted()
@@ -2119,13 +2127,13 @@ async function pickImport(directory){
     let label=batchLabel('Import',files)
     if(directory){
       const plan=session.planDirectory(folder,files,directories)
-      const target=destination()
-      if(!await confirmDirectory(plan,target,native,signal)){
+      target=destination()
+      if(!await confirmDirectory(plan,target.label,native,signal)){
         if(fileTarget===request) feedback.textContent='Import annulé avant envoi.'
         return
       }
       check()
-      if(target!==destination()) throw new VaultError('Destination modifiée. Recommencez la sélection.')
+      verifyTarget()
       label='Import · '+plan.root
     }
     // The queue owns the native handle until completion, including pauses.
@@ -2140,6 +2148,7 @@ async function pickImport(directory){
         control.signal.throwIfAborted()
         session.signal.throwIfAborted()
       }
+      verifyTarget()
       return session.upload(folder,files,report,directory?{...control,directories}:control)
     },release)
     queued=true

@@ -25,6 +25,7 @@ try{
   await page.selectOption('#mode','create')
   const fields={url:origin,region:'eu-west-4',username:'demo',password:'fictional-secret',accessKey:'example',secretKey:'example-secret'}
   for(const [id,value] of Object.entries(fields)) await page.fill('#'+id,value)
+  await page.evaluate(()=>document.addEventListener('portable-active',event=>{window.testSession=event.detail},{once:true}))
   await page.click('#connect')
   await page.check('#ack')
   await page.click('#continue')
@@ -70,6 +71,14 @@ try{
         return file
       })
       return {files,directories,async verify(){
+        if(mock.mode==='moved'){
+          const original=testSession.folderView.bind(testSession)
+          testSession.folderView=folder=>{
+            const view=original(folder)
+            if(view.trail.length) view.trail.at(-1).id='same-name-new-destination'
+            return view
+          }
+        }
         if(mock.mode==='changed') throw Object.assign(new Error('Source modifiée.'),{code:'guuu_directory'})
       },close:()=>{mock.closed++;mock.aborted=signal.aborted}}
     }
@@ -121,12 +130,18 @@ try{
   await page.click('#import-confirm')
   await page.locator('#transfer-list [data-state="failed"]').filter({hasText:'Source modifiée.'}).waitFor({state:'attached'})
   assert.equal(writes,beforeChange)
+  await mode('moved')
+  await choose()
+  await page.click('#import-confirm')
+  await page.locator('#transfer-list [data-state="failed"]').filter({hasText:'Destination modifiée.'}).waitFor({state:'attached'})
+  assert.equal(writes,beforeChange)
+  await page.evaluate(()=>{delete testSession.folderView})
   await mode('hold')
   await choose()
   const final=writes
   await page.click('#lock')
   await page.evaluate(()=>mock.resume())
-  await page.waitForFunction(()=>mock.closed===7 && mock.aborted)
+  await page.waitForFunction(()=>mock.closed===8 && mock.aborted)
   assert.equal(writes,final)
   assert.ok(await page.isHidden('#import-review'))
   assert.deepEqual(unexpected,[])
