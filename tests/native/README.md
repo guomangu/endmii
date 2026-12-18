@@ -53,3 +53,21 @@ Depuis la racine, lancer `dbus-run-session -- xvfb-run -a /usr/bin/python3 tests
 ## Médias courts
 
 Depuis la racine, lancer `python3 -B tests/native/short_media.py` avec les dépendances du test plein écran, FFmpeg (PCM, libmp3lame, libopus, libvpx, libx264 et AAC) et les décodeurs GStreamer correspondants. Le banc ouvre un contexte WebKitGTK éphémère par format sous Mutter virtuel. Chaque témoin synthétique de cinq secondes est lu localement puis via le lecteur Drive sur les mêmes octets. Cinq lignes `WEBKIT_OK short` confirment progression, pause, saut à deux secondes, reprise et dimensions vidéo. Pour le témoin local et le Drive, le résultat distingue `autoplay` et `gesture`. Le témoin utilise son propre bouton si nécessaire. Pour le Drive, après un refus explicite, le banc exige le message de blocage et le bouton Lire visible. Il le cible au clavier puis envoie Entrée via libXtst.so.6 sur l’écran isolé et vérifie que le clic reçu est fiable (`isTrusted`). Le cinquième passage simule uniquement le premier refus WAV et exige le succès de ce geste. La sortie audio physique, S3 et les paquets distribués restent à contrôler séparément.
+
+## Sélection de dossiers dans le Drive intégré
+
+Depuis la racine, après compilation de l’interface de bureau, construire le binaire de tests Rust et le transmettre au lanceur. Utiliser Linux avec GTK 3, WebKitGTK 4.1, Mutter, Xwayland, D-Bus et libXtst.so.6.
+
+```bash
+cargo test --manifest-path desktop/Cargo.toml --locked --no-run --bin guuu-desktop
+# Reprendre le chemin de l’exécutable de test affiché par Cargo.
+python3 -B tests/native/directory.py "$binaire_de_test"
+```
+
+Le lanceur crée un profil temporaire, un bus privé sans activation de services et un écran virtuel. Il sert uniquement `directory.html` sur la boucle locale et simule Entrée via XTest. Le test Rust `native_selection` pilote les dialogues GTK du pont réel dans une vue WebKit éphémère. Le marqueur `DIRECTORY_OK` exige les cinq dialogues attendus et les vérifications JavaScript.
+
+- Une racine « Essai GUUU », quatre sous-dossiers dont un vide et quatre fichiers dont deux homonymes et un fichier vide. Vérification du contenu, d’une lecture partielle, du refus après modification de la source puis après fermeture de la sélection.
+- Annulation du sélecteur de dossier, suivie du sélecteur de fichiers en mode ouverture.
+- Sélection du dossier vide seul, puis refus d’un lien symbolique vers un fichier hors de la racine.
+
+Le banc utilise une page de qualification minimale. La destination dans le coffre, le transfert S3, le portail système et le lancement du RPM depuis le menu nécessitent des essais séparés.

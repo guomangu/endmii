@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>DIRECTORY_START</title>
+<button id="upload-folder">Importer un dossier</button>
+<button id="upload-files">Importer des fichiers</button>
+<input type="file" id="files" multiple hidden>
+<script type="module">
+const folder=document.getElementById('upload-folder')
+const files=document.getElementById('files')
+const upload=document.getElementById('upload-files')
+const fixture='Essai GUUU'
+const read=file=>file.slice(0,file.size).arrayBuffer()
+let stage='start'
+function check(value){
+  if(!value) throw Error()
+}
+async function rejected(action,pattern){
+  try{await action()}catch(error){
+    check(error.code==='guuu_directory' && pattern.test(error.message))
+    return
+  }
+  throw Error()
+}
+async function signal(action){
+  const response=await fetch(action,{method:'POST'})
+  check(response.ok)
+}
+function click(button,action){
+  return new Promise((resolve,reject)=>{
+    button.addEventListener('click',event=>{
+      document.title='DIRECTORY_WAIT'
+      if(!event.isTrusted) return reject(Error())
+      try{resolve(action())}catch(error){reject(error)}
+    },{once:true})
+    button.focus()
+    check(document.activeElement===button)
+    document.title='DIRECTORY_CLICK'
+    signal('enter').catch(reject)
+  })
+}
+const pick=()=>window.guuuPickDirectory({signal:new AbortController().signal})
+try{
+  stage='untrusted'
+  folder.click()
+  await rejected(pick,/indisponible/)
+  stage='root'
+  const first=await click(folder,pick)
+  const expected=['','/Musique','/Musique/Été','/Vidéos','/Vide'].map(s=>fixture+s).sort()
+  check(JSON.stringify(first.directories.slice().sort())===JSON.stringify(expected))
+  const contents=new Map([
+    ['Musique/Été/commun.txt','premier témoin\n'],
+    ['Vidéos/commun.txt','second témoin\n'],
+    ['Vidéos/zéro.bin',''],['notes.txt','racine\n']
+  ])
+  stage='read'
+  const file=path=>first.files.find(f=>f.webkitRelativePath===fixture+'/'+path)
+  check(first.files.length===contents.size)
+  for(const [path,text] of contents){
+    const source=file(path)
+    check(source.name===path.split('/').pop())
+    check(new TextDecoder().decode(await read(source))===text)
+  }
+  const excerpt=await file('notes.txt').slice(1,4).arrayBuffer()
+  check(new TextDecoder().decode(excerpt)==='aci')
+  stage='mutation'
+  await signal('mutate')
+  await rejected(()=>read(file('notes.txt')),/modifiée/)
+  first.close()
+  stage='closed'
+  await rejected(()=>read(file('Vidéos/commun.txt')),/expirée/)
+  stage='cancel'
+  check(await click(folder,pick)===null)
+  stage='files'
+  await click(upload,()=>new Promise((resolve,reject)=>{
+    files.oncancel=resolve
+    files.onchange=()=>reject(Error())
+    files.click()
+  }))
+  stage='empty'
+  const empty=await click(folder,pick)
+  check(empty.directories.length===1 && empty.directories[0]==='Vide' && !empty.files.length)
+  empty.close()
+  stage='symlink'
+  await rejected(()=>click(folder,pick),/symbolique/)
+  document.title='DIRECTORY_OK'
+}catch{
+  document.title='DIRECTORY_ERROR_'+stage
+}
+</script>
+</html>
