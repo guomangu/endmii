@@ -444,10 +444,20 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await guest.click(id+'-submit')
     await guest.locator(id+'-result').filter({hasText:/Confirmez cette origine/}).waitFor()
     if(kind==='invitation'){
+      const cleared=async()=>{
+        for(const name of ['phrase','accessKey','secretKey'])
+          assert.ok(await guest.locator('#join-'+name).evaluate(el=>el.value===''))
+        assert.equal(await guest.isChecked('#join-consent'),false)
+      }
+      await cleared()
+      await guest.fill('#join-phrase',phrase)
+      await guest.fill('#join-accessKey',randomId())
+      await guest.fill('#join-secretKey',randomId())
       await guest.check('#join-verified')
       await guest.check('#join-consent')
       await guest.click('#join-submit')
       await guest.locator('#join-result').filter({hasText:/ne correspondent pas/}).waitFor()
+      await cleared()
     }
     assert.equal(reads,4)
   }

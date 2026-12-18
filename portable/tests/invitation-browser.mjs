@@ -38,8 +38,8 @@ try {
     if(consent) await field('consent').check()
     await field('submit').click()
     await field('result').filter({hasText:pattern}).waitFor({timeout:15000})
-    for(const [id,expected] of Object.entries({phrase:value,accessKey,secretKey}))
-      assert.equal(await field(id).inputValue(),expected)
+    for(const id of ['phrase','accessKey','secretKey'])
+      assert.ok(await field(id).evaluate(el=>el.value===''))
     assert.equal(await field('file').evaluate(el=>el.files.length),1)
     assert.equal(await field('consent').isChecked(),false)
     assert.equal(await page.locator('#drive').isVisible(),false)
@@ -50,6 +50,8 @@ try {
   await check(url,randomId(),true,/illisible/)
   await page.click('#join-controls summary')
   await page.waitForFunction(()=>!document.querySelector('#join-phrase').value)
-  for(const id of ['file','phrase','accessKey','secretKey']) assert.equal(await field(id).inputValue(),'')
+  for(const id of ['file','phrase','accessKey','secretKey']) assert.ok(await field(id).evaluate(el=>el.value===''))
   console.log('Invitation hors réseau, contrôle du consentement, de l’origine et de la phrase OK')
+} catch {
+  throw Error('Échec du contrôle local des invitations (détails sensibles masqués).')
 } finally { await browser.close() }
