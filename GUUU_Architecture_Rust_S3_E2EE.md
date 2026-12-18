@@ -6,7 +6,7 @@ Statut — Proposition à prototyper. Les contrats et seuils ci-dessous sont des
 
 ## Portabilité et réouverture · 17 décembre 2026
 
-La priorité est la réouverture propriétaire des coffres existants après arrêt complet. Les accès S3 sont mémorisés sous protection locale sur consentement. Seul le bureau équipé d’un trousseau protégé peut conserver séparément le mot de passe sur second consentement. Le verrouillage suspend la reprise, l’oubli reste local. Une invitation ou une récupération ne vaut jamais consentement.
+La priorité est la réouverture propriétaire des coffres existants après arrêt complet. Les accès S3 sont mémorisés sous protection locale sur consentement. Sur consentement distinct, déléguer la conservation du mot de passe au trousseau du bureau ou au gestionnaire du navigateur compatible. Le verrouillage suspend la reprise, l’oubli reste local. Une invitation ou une récupération ne vaut jamais consentement.
 
 Une copie v1 doit rester lisible sous son préfixe exact sans connaître l’ancien hébergeur. Pour v2, utiliser une identité aléatoire permanente indépendante du transport. Séparer les copies, les droits et les reprises. Vérifier la copie intégralement avant tout changement de destination, préserver la source et séparer le kit propriétaire des secrets. Tester les échecs et le retour arrière sur données synthétiques avant toute diffusion.
 
@@ -14,11 +14,11 @@ Une copie v1 doit rester lisible sous son préfixe exact sans connaître l’anc
 
 À l’ouverture d’un lien, présenter les dossiers partagés par défaut et permettre de parcourir leurs niveaux. Proposer les vues Musique, Vidéos, Images et Documents, le tri, la recherche, les filtres et la sélection multiple sur les clients compatibles. Conserver les anciens liens en exploitant leurs chemins, sans exposer de dossiers parents ni d’éléments hors sélection. Un lien de lecture ne donne aucun droit d’écriture.
 
-## GUUU Links · 17 décembre 2026
+## Application et stockage S3 · 18 décembre 2026
 
-Un lien HTTPS guuu.fr doit permettre de consulter une sélection isolée sans compte, recevoir une invitation ou connecter un appareil. Proposer le client installé quand la plateforme le permet et conserver un accès Web. Permettre le partage d’un dossier, de fichiers et de listes multimédias, la création d’espaces indépendants avec droits S3 dédiés, le dépôt et la gestion des liens. Garder les contenus chiffrés et les transferts directs entre S3 et les terminaux. Ne jamais utiliser un simple filtre comme frontière de sécurité ni distribuer les accès du propriétaire à un invité. Préciser les limites des droits, de la révocation et de l’expiration. Tester le frontal de guuu.fr avant de publier sur main et en préversion GitHub.
+L’application installée et le stockage S3 suffisent pour ouvrir le coffre, associer un autre appareil et partager une sélection temporaire. Aucune passerelle GUUU obligatoire. Un destinataire sans application peut ouvrir une copie Web statique. Le domaine de cette interface est configurable à chaud par chaque utilisateur, indépendamment du stockage et d’un éventuel relais. Préserver la même interface et les mêmes parcours sur toutes les cibles. Expliquer les restrictions des plateformes.
 
-L’administrateur d’une instance auto-hébergée doit pouvoir choisir son domaine public et l’utilisateur doit pouvoir le renseigner dans les paramètres. Ouvrir les liens sur leur instance d’origine. Conserver guuu.fr pour l’association officielle aux applications. Limiter par défaut une invitation de création à un seul compte, y compris si plusieurs personnes l’ouvrent simultanément.
+Isoler les droits invités. Ne jamais distribuer les accès du propriétaire à un invité. Maintenir les anciens liens. Réserver le relais aux options explicites qui le nécessitent, notamment la consommation atomique d’un kit à usage unique. Conserver la transmission de fichiers chiffrés sans relais. Vérifier la révocation, l’expiration et leurs limites.
 
 ## Interface commune · 17 décembre 2026
 
