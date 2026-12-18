@@ -3,7 +3,7 @@ import {createWindowsProfiles,maxProfileBytes} from './windows-profiles.js'
 import {authorizeAuto,setProfileBridge,listProfiles,prepareProfile,saveProfile,unlockProfile,forgetProfile,setAuto,touchProfile,watchProfile,flushProfile} from './local-profiles.js'
 import {androidProfiles} from './android-profiles.js'
 import {defaultSort,compareEntries,normalizeSearch as normalize} from './sort.js'
-import {parseLink,defaultLinkRoute,validateWebBase,newLinkRoute,setLinkRoute,resetLinkOrigin,validateOrigin,linkOriginPersistent} from './link-origin.js'
+import {parseLink,defaultLinkRoute,validateWebBase,newLinkRoute,setLinkRoute,resetLinkOrigin,linkOriginPersistent} from './link-origin.js'
 import {confirmCreationOrigin,desktopAction,offerAccess,discardOffer,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
 import {issue,join,approve,ShareError} from './sharing.js'
 import {S3Error,normalize as normalizeStorage,discoverVaults} from './s3.js'
@@ -240,10 +240,12 @@ export async function login(config,password,options={}) {
 async function signIn(config,password,options,interactive) {
   if(busy) throw new Error('Une opération est déjà en cours.')
   const ticket = ++generation
-  const kind=options.kit?'quick':'direct'
+  const pairing=options.remember==='pair' && !interactive && !options.kit && !!options.signal
+  const pairSignal=pairing?options.signal:undefined
+  const kind=pairing?'pair':options.kit?'quick':'direct'
   const recovering=interactive && options.recover && recoveryTarget
   const edit=interactive && !options.local && !options.create && !options.recover && changing
-  const save=rememberEnabled() && (interactive || options.kit) && !options.local && !options.recover &&
+  const save=rememberEnabled() && (interactive || options.kit || pairing) && !options.local && !options.recover &&
     $('remember-'+kind).checked && !/^inbox-[a-f0-9]{64}$/.test(config.username.trim())
   const browserConsent=save && browserEnabled() && $('auto-'+kind).checked
   const auto=!!(save && autoEnabled() && keyring && automaticAvailable && $('auto-'+kind).checked)
@@ -311,14 +313,17 @@ async function signIn(config,password,options,interactive) {
     if(save && rememberEnabled() && session.access==='owner'){
       progress('Protection du profil local…')
       try{
-        const prepared=await prepareProfile(config,password,{auto,reference:session.reference,id:edit?.id,generation:edit?.generation,journalAnchor:await session.journalAnchor(),fingerprint:await session.localFingerprint(),signal:session.signal})
+        const prepared=await prepareProfile(config,password,{auto,reference:session.reference,id:edit?.id,generation:edit?.generation,journalAnchor:await session.journalAnchor(),fingerprint:await session.localFingerprint(),signal:pairSignal??session.signal})
         if(ticket!==generation) throw new Error()
-        const profile=await saveProfile(prepared)
+        pairSignal?.throwIfAborted()
+        const profile=await saveProfile(prepared,{signal:pairSignal})
+        pairSignal?.throwIfAborted()
         localSessions.set(session,profile)
         notice=windowsLauncher?'Profil prêt en mémoire. Choisissez Gérer le compte puis Télécharger mon profil pour le conserver.':'Identifiants sauvegardés.'
         if(auto){
           try{
             if(ticket!==generation) throw new Error()
+            pairSignal?.throwIfAborted()
             await keyring('savePassword',{...passwordRef(profile),password})
           }catch{
             notice='Identifiants sauvegardés. Mot de passe non confirmé, vérifiez le trousseau.'
@@ -376,9 +381,10 @@ async function signIn(config,password,options,interactive) {
     }
     if(browserConsent || (options.local && options.consent===true && browserEnabled())){
       const profile=localSessions.get(session)
-      if(profile) notice=await requestBrowserSave(profile,session,password,ticket)
+      if(profile) notice=await requestBrowserSave(profile,session,password,ticket,pairSignal)
       if(ticket!==generation) throw new Error()
     }
+    pairSignal?.throwIfAborted()
     if(previous && previous.session!==session) lockSession(previous.session)
     const label=session.label+' · '+new URL(config.url).hostname+(session.coordinates.reference?' · '+session.id.slice(0,8):'')
     accounts.set(session.connectionId,{session,label})
@@ -496,17 +502,18 @@ async function monitorJournal(session){
   return watchProfile(profile,session,()=>anchorWarning(session))
 }
 let catalog=[], changing, legacy, recoveryTarget, automaticAvailable=false, linkReceived=false
-const controls=['direct','quick']
+const controls=['direct','quick','pair']
 const webClient=!windowsLauncher && !keyring && !androidProfiles && window===window.top &&
   location.protocol==='https:' && location.hostname!=='appassets.androidplatform.net'
 const browserEnabled=()=>webClient && autoEnabled() && rememberEnabled() && browserPasswordAvailable()
 const browserWarning='Demander au gestionnaire du navigateur de conserver ce mot de passe. Selon ses réglages, il peut le synchroniser sur vos appareils ou remplir le champ. Le coffre reste verrouillé au lancement. Supprimez cette entrée depuis le gestionnaire.'
 const sentToBrowser='Demande transmise au gestionnaire de mots de passe. Vérifiez que le navigateur a bien enregistré cette entrée.'
-async function requestBrowserSave(profile,session,password,ticket){
+async function requestBrowserSave(profile,session,password,ticket,signal){
   try{
     const rows=await listProfiles()
     if(ticket!==generation || session.locked || session.access!=='owner' || !browserEnabled() ||
       localSessions.get(session)!==profile || !rows.some(row=>row.id===profile.id && row.generation===profile.generation)) throw new Error()
+    signal?.throwIfAborted()
     await saveBrowserPassword(profile,password)
     return sentToBrowser
   }catch{return 'Demande non confirmée. Utilisez votre gestionnaire de mots de passe ou saisissez le mot de passe manuellement.'}
@@ -3213,12 +3220,13 @@ if(initialLink){
 function closeOrigin(){
   $('link-origin-dialog').close()
   $('link-origin-form').reset()
+  $('link-relay-advanced').open=false
   $('link-origin-status').textContent=''
   $('link-origin').removeAttribute('aria-invalid')
   $('link-relay').removeAttribute('aria-invalid')
 }
 function routeLabel(route){
-  return 'Site · '+route.webBase+' — Relais · '+route.origin
+  return 'Site · '+route.webBase+' — Relais facultatif · '+route.origin
 }
 function displayOrigin(){
   let route, fallback
@@ -3226,7 +3234,7 @@ function displayOrigin(){
   try{fallback=defaultLinkRoute()}catch{}
   $('link-origin').value=route?.webBase.endsWith('/portable/')?route.webBase:route?.chosen||''
   $('link-relay').value=route?.origin||''
-  $('link-origin-current').textContent=route?routeLabel(route):'Configurez les deux adresses pour créer des liens.'
+  $('link-origin-current').textContent=route?routeLabel(route):'Configurez le site de secours pour créer des liens.'
   $('link-origin-default').textContent=fallback?'Par défaut · '+routeLabel(fallback):'Ce site ne fournit pas d’adresse publique compatible.'
   $('link-origin-reset').disabled=!fallback
   $('link-origin-relay').hidden=!route?.requiresConsent
@@ -3240,26 +3248,28 @@ function saveOrigin(reset){
   const site=$('link-origin'), relay=$('link-relay'), result=$('link-origin-status')
   site.removeAttribute('aria-invalid')
   relay.removeAttribute('aria-invalid')
+  const relayValue=relay.value.trim()
   let route, field=site
   try{
     if(reset) route=defaultLinkRoute()
     else{
       const base=validateWebBase(site.value.trim())
       field=relay
-      route=newLinkRoute(base,validateOrigin(relay.value.trim()))
+      route=newLinkRoute(base,relayValue)
     }
   }catch{
+    if(field===relay) $('link-relay-advanced').open=true
     field.setAttribute('aria-invalid','true')
     field.focus()
     result.textContent=field===site?'Adresse invalide. Utilisez un site HTTPS public à la racine ou sous /portable/.':'Relais invalide. Saisissez un domaine public en HTTPS sans port, chemin ni paramètres.'
     return
   }
-  if(!confirm(routeLabel(route)+'\nUtiliser ces adresses pour les nouveaux liens ? Le site ouvrira les liens privés et le relais recevra les échanges chiffrés. Confirmez uniquement si vous faites confiance aux deux.')){
+  if(!confirm(routeLabel(route)+'\nUtiliser ce site de confiance pour ouvrir les nouveaux liens privés sur le Web ? Les échanges directs passent par S3. Tout recours au relais nécessitera votre accord.')){
     result.textContent='Modification annulée.'
     return
   }
   if(reset) resetLinkOrigin()
-  else setLinkRoute(route.webBase,route.origin)
+  else setLinkRoute(route.webBase,relayValue)
   displayOrigin()
   result.textContent=(reset?'Configuration par défaut rétablie.':'Configuration enregistrée.')+
     (linkOriginPersistent()?'':' Ce choix vaut uniquement pour cette page.')+' La disponibilité du service n’a pas été vérifiée.'
