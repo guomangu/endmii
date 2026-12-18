@@ -197,3 +197,32 @@ test('une nouvelle enveloppe illisible ne remplace jamais le profil actif',async
   assert.deepEqual(rows,previous)
   assert.deepEqual(await profiles.unlockProfile(id,password,generation),{...config,fingerprint})
 })
+
+test('transfert manuel en mémoire jusqu’à validation distante du bon coffre',async()=>{
+  let rows=[]
+  profiles.setProfileBridge(async(op,value)=>{
+    if(op==='readProfiles') return structuredClone(rows)
+    rows=structuredClone(value)
+    return true
+  })
+  const secret='  é🔒 mot de passe  '
+  const saved=await profiles.saveProfile(await profiles.prepareProfile(config,secret,{fingerprint}))
+  const {encodeProfile}=await import('../windows-profiles.js')
+  const text=encodeProfile(rows[0])
+  await profiles.forgetProfile(saved.id,saved.generation)
+  await profiles.importWebProfile(text)
+  const [profile]=await profiles.listProfiles()
+  const {id,generation}=profile
+  assert.ok(profile.importing && !profile.auto)
+  await assert.rejects(profiles.unlockProfile(id,secret.trim(),generation,profile))
+  await profiles.unlockProfile(id,secret,generation,profile)
+  const session={access:'owner',locked:false,localFingerprint:async()=>'b'.repeat(64)}
+  await assert.rejects(profiles.touchProfile(id,generation,profile,session))
+  assert.deepEqual(rows,[])
+  session.localFingerprint=async()=>fingerprint
+  await profiles.touchProfile(id,generation,profile,session)
+  assert.equal(encodeProfile(rows[0]),text)
+  assert.equal(rows[0].auto,false)
+  await assert.rejects(profiles.importWebProfile(encodeProfile({...rows[0],generation:'c'.repeat(64)})))
+  assert.equal(encodeProfile(rows[0]),text)
+})

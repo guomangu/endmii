@@ -1,6 +1,6 @@
 // Passwords belong to the browser's own manager. Never use site storage or
 // network requests here. The identifier discloses no bucket or account name.
-const failure=()=>new Error('Gestionnaire de mots de passe indisponible ou demande annulée.')
+const failure=(code='unavailable')=>Object.assign(new Error('Gestionnaire de mots de passe indisponible ou demande annulée.'),{code})
 export function browserPasswordAvailable(){
   try{
     return window===window.top && isSecureContext && location.protocol==='https:' &&
@@ -30,7 +30,10 @@ export async function readBrowserPassword(profile){
   try{
     const id=browserPasswordId(profile)
     const result=await navigator.credentials.get({password:true,mediation:'required'})
+    if(!result) throw failure('cancelled')
     if(result?.type==='password' && result.id===id && valid(result.password)) return result.password
-  }catch{}
-  throw failure()
+  }catch(error){
+    throw failure(error?.code==='cancelled' || ['AbortError','NotAllowedError'].includes(error?.name)?'cancelled':'unavailable')
+  }
+  throw failure('mismatch')
 }

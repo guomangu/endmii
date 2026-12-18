@@ -90,16 +90,23 @@ export async function exportWebProfile({id,generation}){
   check(!bridge)
   return encodeProfile(current(await transact(),id,generation))
 }
+// A transferred envelope is only a candidate until the owner session has
+// authenticated its remote identity and journal. Never persist it on selection.
+let candidate
+globalThis.addEventListener?.('pagehide',()=>{candidate=undefined})
 export async function importWebProfile(text){
-  check(!bridge)
   const profile=decodeProfile(text)
-  await transact(rows=>{
-    const existing=rows.find(row=>row.id===profile.id)
-    check(!existing || encodeProfile(existing)===text)
-    return [existing || profile,...rows.filter(row=>row!==existing)]
-  })
+  const rows=await transact()
+  const existing=rows.find(row=>row.id===profile.id)
+  check(existing ? encodeProfile(existing)===text : rows.length<32)
+  candidate=existing?undefined:profile
+  if(existing) await touchProfile(existing.id,existing.generation)
 }
-export async function listProfiles(){return (await transact()).map(header)}
+export async function listProfiles(){
+  const rows=await transact()
+  if(candidate && rows.some(row=>row.id===candidate.id)) candidate=undefined
+  return candidate?[{...header(candidate),importing:true},...rows.map(header)]:rows.map(header)
+}
 const context=r=>JSON.stringify(['GUUU-local-owner',r.version,r.id,r.generation,r.salt,'argon2id',65536,3,1])
 async function derive(password,salt){
   check(typeof password==='string' && password.length<=4096 && Array.from(password).length>=12 &&
@@ -205,7 +212,9 @@ export async function saveProfile(row,{signal}={}){
   return profile
 }
 export async function unlockProfile(id,password,generation,profile){
-  const row=(await transact()).find(r=>r.id===id)
+  const staged=profile?.importing===true
+  const row=staged?candidate:(await transact()).find(r=>r.id===id)
+  check(row?.id===id)
   check(row && (generation===undefined || generation===row.generation))
   const key=await derive(password,row.salt)
   const data=await unseal(key,bytes(row.ciphertext),context(row))
@@ -215,17 +224,23 @@ export async function unlockProfile(id,password,generation,profile){
     const expected=reference===undefined ? identityV1(await legacyId(config)) : parseReference(reference)
     check(access==='owner' && valid(fingerprint) && identity.version===expected.version &&
       identity.prefix===expected.prefix && identity.id===expected.id)
-    const latest=current(await transact(),id,row.generation)
+    const rows=await transact()
+    if(staged) check(candidate===row && !rows.some(r=>r.id===id))
+    const latest=staged?candidate:current(rows,id,row.generation)
     check(latest.ciphertext===row.ciphertext && latest.auto===row.auto && latest.suspended===row.suspended)
     if(journalAnchor!==undefined) config.journalAnchor=anchor(journalAnchor)
     if(profile){
       check(profile.id===id && profile.generation===row.generation)
-      opened.set(profile,{row,key})
+      opened.set(profile,{row,key,fingerprint})
     }
     return reference===undefined ? {...config,fingerprint} : {...config,fingerprint,reference}
   } finally {data.fill(0)}
 }
 export async function forgetProfile(id,generation){
+  if(candidate?.id===id && candidate.generation===generation){
+    candidate=undefined
+    return
+  }
   await transact(rows=>{
     const row=current(rows,id,generation)
     return rows.filter(r=>r!==row)
@@ -256,7 +271,20 @@ export async function setAuto(id,auto,suspended=false,generation){
     return rows
   })
 }
-export async function touchProfile(id,generation){
+export async function touchProfile(id,generation,profile,session){
+  if(profile?.importing){
+    const state=opened.get(profile)
+    check(state && session?.access==='owner' && !session.locked &&
+      state.fingerprint===await session.localFingerprint())
+    await transact(rows=>{
+      check(candidate===state.row && candidate.id===id && candidate.generation===generation &&
+        !session.locked && !rows.some(r=>r.id===id))
+      return [candidate,...rows]
+    },session.signal)
+    if(candidate===state.row) candidate=undefined
+    delete profile.importing
+    return
+  }
   await transact(rows=>{
     const row=current(rows,id,generation)
     return [row,...rows.filter(r=>r!==row)]
