@@ -2,7 +2,7 @@ import {legacyId,identityV1,identityV2,parseReference} from './vault-identity.js
 import {inventory,unchanged,usable,readIndex,publishIndex} from './journal-index.js'
 import {matchesSearch} from './sort.js'
 import {sendPairing} from './pairing.js'
-import {parseLink} from './link-origin.js'
+import {parseLink,newLinkRoute} from './link-origin.js'
 import {createLink,updateLink} from './links.js'
 import {profile} from './profiles.js'
 import {ClipboardError,planPaste,projectMoves} from './clipboard.js'
@@ -1679,7 +1679,8 @@ class Session {
   async startPairing(signal,origin,webBase) {
     this.#owner()
     check(!inboxName.test(this.#coordinates.username),forbidden)
-    return sendPairing(this.#config,signal ? AbortSignal.any([this.signal,signal]) : this.signal,origin,webBase)
+    if(origin===undefined && webBase===undefined) webBase=newLinkRoute().webBase
+    return sendPairing(this.#config,signal ? AbortSignal.any([this.signal,signal]) : this.signal,origin,webBase,this.reference)
   }
   async shareLink(ids,options={}) {
     this.#owner()
