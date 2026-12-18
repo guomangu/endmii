@@ -18,22 +18,24 @@ try {
     const fields = {url:origin,region:'eu-west-4',accessKey:'example',secretKey:'example',
       username:'demo',password:'fictional-secret'}
     for (const [id,value] of Object.entries(fields)) await page.fill('#'+id,value)
-    let release
+    let release,blocked
     if(!create){
       const first=[...objects.keys()].find(key=>key.includes('/journal/'))
       const barrier=new Promise(resolve=>{release=resolve})
+      blocked=page.waitForRequest(origin+'/'+first,{timeout:15000})
       await page.route(origin+'/'+first,async route=>{await barrier;await route.fallback()},{times:1})
     }
     await page.click('#connect')
     if(!create){
       try{
-        const early=page.locator('#early-folders button').filter({hasText:'Archives'})
-        await early.waitFor({timeout:15000})
+        await blocked
         assert.ok(await page.isHidden('#drive'))
-        await early.click()
-        assert.equal(await page.textContent('#early-title'),'Archives')
+        assert.ok(await page.isHidden('#folder-preview'))
+        assert.doesNotMatch(await page.innerText('body'),/Archives|Rapport annuel/)
       }finally{release()}
       await page.locator('#drive').waitFor()
+      assert.equal(await page.textContent('#heading'),'Mon Drive')
+      await page.locator('.entry .open').filter({hasText:'Archives'}).click()
       assert.equal(await page.textContent('#heading'),'Archives')
       assert.ok(await page.isHidden('#folder-preview'))
       await page.click('#crumbs button')
