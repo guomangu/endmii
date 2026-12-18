@@ -1,3 +1,5 @@
+import {entryWindow} from './entry-window.js'
+import {purgeArtwork} from './artwork.js'
 import {browserPasswordAvailable,browserPasswordId,saveBrowserPassword,readBrowserPassword} from './browser-password.js'
 import {createWindowsProfiles,maxProfileBytes} from './windows-profiles.js'
 import {exportWebProfile,importWebProfile,authorizeAuto,setProfileBridge,listProfiles,prepareProfile,saveProfile,unlockProfile,forgetProfile,setAuto,touchProfile,watchProfile,flushProfile} from './local-profiles.js'
@@ -1080,6 +1082,7 @@ function clearDrive(){
   }
   tasks.clear()
   $('sample-result').textContent=''
+  $('purge-artwork-status').textContent=''
   $('sample-start').disabled=false
   views.clear()
   backStack.length=0
@@ -1449,6 +1452,8 @@ function visitDestination(name,back=false){
   }
   markDestination(name)
   if(toolsView(name)){
+    releaseImages()
+    $('entries').replaceChildren()
     $('account-tools').open=true
     const panel=name==='shares'?$('category-shares'):$('account-tools')
     panel.open=true
@@ -1581,7 +1586,12 @@ function describeMedia(node,entry){
   }
 }
 const sorts=new Map()
-let pageKey='',pageOffset=0
+let pageKey='',pageOffset=0, rowWindow
+const rowIds=new WeakMap()
+const entryDate=new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'medium'})
+function displayDate(value){
+  return Number.isFinite(value) && Math.abs(value)<=8640000000000000?entryDate.format(value):'Date inconnue'
+}
 const byName=new Intl.Collator('fr',{numeric:true})
 function render(){
   releaseImages()
@@ -1640,10 +1650,11 @@ function render(){
   $('imports').hidden=!local || current.access==='reader'
   renderClipboard()
   for(const node of $('sections').children) node.setAttribute('aria-pressed',String((trash || !query) && node.textContent===section))
+  const kindFilter=$('filter').value
   const visible=entries.filter(e=>{
     for(const tag of selectedTags) if(!e.tags?.includes(tag)) return false
     const kind=category(e)
-    if($('filter').value && $('filter').value!==kind) return false
+    if(kindFilter && kindFilter!==kind) return false
     if(results) return true
     if(query) return normalize([e.name,...(e.tags||[])].join(' ')).includes(query)
     if(trash) return true
@@ -1664,11 +1675,19 @@ function render(){
   if(key!==pageKey || pageOffset>=visible.length) pageOffset=0
   pageKey=key
   function showPage(offset){
+    const root=$('entries')
+    const active=document.activeElement
+    const focusedId=rowIds.get(active?.closest?.('.entry'))
     pageOffset=offset
     releaseImages()
     const rows=document.createDocumentFragment()
-    for(const e of visible.slice(offset,offset+limit)){
+    const page=visible.slice(offset,offset+limit)
+    rowWindow=entryWindow(root,page.length>24 && !trash && !selecting && current.access!=='inbox',current.signal)
+    let restoreFocus
+    for(const e of page){
       const row=text('article','','entry')
+      rowIds.set(row,e.id)
+      if(e.id===focusedId) restoreFocus=row
       if(selecting) {
         const input=document.createElement('input')
         input.type='checkbox'
@@ -1699,52 +1718,54 @@ function render(){
       const openEntry=button(e.name,()=>e.folder?navigate(undefined,e.id):run(s=>preview(s,e,visible)),'open')
       openEntry.prepend(text('small',e.folder?'':e.name.split('.').pop().slice(0,4).toUpperCase(),'badge'))
       if(e.folder) openEntry.firstElementChild.classList.add('folder')
-      const details=[e.folder?'Dossier':size(e.size),new Date(e.modified).toLocaleString('fr-FR')]
+      const details=[e.folder?'Dossier':size(e.size),displayDate(e.modified)]
       const children=e.folder?folderView?.childCounts?.get(e.id):undefined
       if(children!==undefined) details[0]=children+' élément'+(children===1?'':'s')
       if(!e.folder && current.access!=='inbox'){
         if(category(e)==='Musique') audioBadge(openEntry.firstElementChild,e)
         else if(e.thumbnail) thumbnail(openEntry.firstElementChild,e.id)
       }
-      if(!viewingList && history.has(e.id) && (section==='Historique'||sort.value.startsWith('played'))) details.push('Lu le '+new Date(history.get(e.id)).toLocaleString('fr-FR'))
+      if(!viewingList && history.has(e.id) && (section==='Historique'||sort.value.startsWith('played'))) details.push('Lu le '+displayDate(history.get(e.id)))
       openEntry.append(text('small',details.join(' · ')))
       describeMedia(openEntry,e)
       if(!e.folder && current.access==='inbox') openEntry.disabled=true
       row.append(openEntry)
-      if(!selecting && current.access==='owner'){
-        const star=button(e.favorite?'★':'☆',()=>run(s=>s.favorite(e.id,!e.favorite)),'favorite')
-        star.setAttribute('aria-label','Favori · '+e.name)
-        star.setAttribute('aria-pressed',String(!!e.favorite))
-        row.append(star)
-        for(const [mode,label,cls] of [['copy','Copier','copy-entry'],['move','Couper','cut-entry']]){
-          const action=button(label,()=>preparePaste(mode,[e.id]),cls)
-          action.disabled=!!clipboard?.controller
-          row.append(action)
+      if(!selecting && current.access!=='inbox') rowWindow.add(row,()=>{
+        if(current.access==='owner'){
+          const star=button(e.favorite?'★':'☆',()=>run(s=>s.favorite(e.id,!e.favorite)),'favorite')
+          star.setAttribute('aria-label','Favori · '+e.name)
+          star.setAttribute('aria-pressed',String(!!e.favorite))
+          row.append(star)
+          for(const [mode,label,cls] of [['copy','Copier','copy-entry'],['move','Couper','cut-entry']]){
+            const action=button(label,()=>preparePaste(mode,[e.id]),cls)
+            action.disabled=!!clipboard?.controller
+            row.append(action)
+          }
+          if(!e.folder){
+            row.append(button('+ Liste',()=>addToPlaylist(e),'playlist-add'))
+            if(viewingList) row.append(button('Retirer de la liste',()=>run(s=>s.playlist(activeList.name,e.id,false),'Retiré de la liste.'),'playlist-remove'))
+          }
+          row.append(button('Étiquettes',()=>{
+            const value=prompt('Étiquettes séparées par des virgules',(e.tags||[]).join(', '))
+            if(value!==null) void run(s=>s.tags(e.id,[...new Set(value.split(',').map(t=>t.trim()).filter(Boolean))]))
+          },'tags'))
+          if(!e.folder && isOwnerInbox()) {
+            const accept=button('Approuver',()=>approveFile(e.id),'approve')
+            accept.disabled=!$('approve-target').value
+            row.append(accept)
+          }
         }
-        if(!e.folder){
-          row.append(button('+ Liste',()=>addToPlaylist(e),'playlist-add'))
-          if(viewingList) row.append(button('Retirer de la liste',()=>run(s=>s.playlist(activeList.name,e.id,false),'Retiré de la liste.'),'playlist-remove'))
+        if(!e.folder) row.append(button('Télécharger',()=>downloadOne(e),'download'))
+        const secondary=row.querySelector('button:not(.open,.favorite,.approve)')
+        if(secondary){
+          const more=button('⋯',()=>{
+            more.setAttribute('aria-expanded',String(row.toggleAttribute('data-expanded')))
+          },'more')
+          more.setAttribute('aria-label','Actions · '+e.name)
+          more.setAttribute('aria-expanded',String(row.hasAttribute('data-expanded')))
+          row.insertBefore(more,secondary)
         }
-        row.append(button('Étiquettes',()=>{
-          const value=prompt('Étiquettes séparées par des virgules',(e.tags||[]).join(', '))
-          if(value!==null) void run(s=>s.tags(e.id,[...new Set(value.split(',').map(t=>t.trim()).filter(Boolean))]))
-        },'tags'))
-        if(!e.folder && isOwnerInbox()) {
-          const accept=button('Approuver',()=>approveFile(e.id),'approve')
-          accept.disabled=!$('approve-target').value
-          row.append(accept)
-        }
-      }
-      if(!selecting && !e.folder && current.access!=='inbox') row.append(button('Télécharger',()=>downloadOne(e),'download'))
-      const secondary=row.querySelector('button:not(.open,.favorite,.approve)')
-      if(secondary){
-        const more=button('⋯',()=>{
-          more.setAttribute('aria-expanded',String(more.getAttribute('aria-expanded')!=='true'))
-        },'more')
-        more.setAttribute('aria-label','Actions · '+e.name)
-        more.setAttribute('aria-expanded','false')
-        row.insertBefore(more,secondary)
-      }
+      })
       rows.append(row)
     }
     if(!visible.length){
@@ -1759,7 +1780,11 @@ function render(){
     if(visible.length>limit){
       const navigation=text('nav','','actions')
       navigation.setAttribute('aria-label','Pages de fichiers')
-      const change=next=>{showPage(next);$('count').scrollIntoView({block:'start'})}
+      const change=next=>{
+        showPage(next)
+        root.querySelector('.entry :is(input,button):enabled')?.focus({preventScroll:true})
+        $('count').scrollIntoView({block:'start'})
+      }
       const previous=button('Précédent',()=>change(offset-limit))
       const next=button('Suivant',()=>change(offset+limit))
       previous.disabled=!offset
@@ -1767,7 +1792,20 @@ function render(){
       navigation.append(previous,text('span',(offset+1)+' – '+Math.min(offset+limit,visible.length)+' / '+visible.length),next)
       rows.append(navigation)
     }
-    $('entries').replaceChildren(rows)
+    root.replaceChildren(rows)
+    rowWindow.finish()
+    if(restoreFocus){
+      rowWindow.mount(restoreFocus)
+      const same=[...restoreFocus.querySelectorAll('input,button')].find(node=>node.className===active.className)
+      const target=same || restoreFocus.querySelector('input,button')
+      target?.focus({preventScroll:true})
+    }
+    if(globalThis.guuuDiagnostics===true && root.hasAttribute('data-windowed')){
+      const windowAtRender=rowWindow
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        if(windowAtRender===rowWindow) console.info('GUUU · lignes / lignes avec actions',page.length,root.querySelectorAll('[data-mounted]').length)
+      }))
+    }
   }
   showPage(pageOffset)
 }
@@ -1866,6 +1904,7 @@ $('sample-start').onclick=async()=>{
 }
 $('refresh').onclick=()=>run(async (s,report)=>{
   const task=beginTask('reconnect',s)
+  task.report($('refresh-cost').textContent)
   $('refresh').setAttribute('aria-busy','true')
   try{
     const {reconnect}=await import('./reconnect.js')
@@ -2006,6 +2045,18 @@ $('playlist-form').onsubmit=event=>{
   },ids.length===1?'Fichier ajouté à la liste.':ids.length+' fichiers ajoutés à la liste.')
 }
 
+$('purge-artwork').onclick=()=>{
+  const session=available(), status=$('purge-artwork-status')
+  if(!session || session.access!=='owner' || !confirm('Vider les pochettes en cache pour ce compte sur cet appareil ? Les fichiers originaux et les transferts resteront intacts.')) return
+  if(current!==session || session.locked) return
+  try{
+    if(!purgeArtwork(session)) throw new Error()
+    status.textContent='Cache des pochettes vidé pour ce compte.'
+  }catch{
+    status.textContent='Nettoyage non confirmé. Vérifiez le stockage local.'
+  }
+}
+
 import {thumbnailQueue} from './thumbs.js'
 const thumbnails=new WeakMap()
 let pageThumbnails
@@ -2073,6 +2124,8 @@ function thumbnail(badge,id){
   images.observe(badge)
 }
 function releaseImages(){
+  rowWindow?.stop()
+  rowWindow=undefined
   covers.abort()
   covers=new AbortController()
   images.disconnect()
