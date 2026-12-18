@@ -103,3 +103,19 @@ test('Deux copies du kit en concurrence ne créent qu’un compte sans réactiva
   await assert.rejects(activate(winner),/Journal déjà présent/)
   assert.equal(attempts,2)
 })
+
+test('Aucune écriture après un listing refusé ou une panne S3',async t=>{
+  const {S3,S3Error}=await import('../s3.js')
+  const {open}=await import('../engine.js')
+  const writes=t.mock.method(S3.prototype,'put',async()=>{})
+  t.mock.method(S3.prototype,'get',async()=>null)
+  let failure
+  t.mock.method(S3.prototype,'list',async()=>{throw failure})
+  for(const status of [403,0]){
+    failure=Object.assign(new S3Error('indisponible'),{status})
+    for(const options of [{},{recover:true},{create:true},{create:true,kit:true},{create:true,version:2}]){
+      await assert.rejects(open(config,random(),options),error=>error===failure)
+      assert.equal(writes.mock.callCount(),0)
+    }
+  }
+})

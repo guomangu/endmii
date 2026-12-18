@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
 import {blockSigner,blockRequest} from '../s3.js'
@@ -16,10 +17,32 @@ assert.equal(blockRequest(signer.common,'a'.repeat(64),1).path,'/'+modern+'data/
 assert.match(await signer.sign('a'.repeat(64),1),/^[a-f0-9]{64}$/)
 assert.throws(()=>blockRequest({...signer.common,account:modern+'../'},'a'.repeat(64),1))
 
-const browser=await chromium.launch()
+const browser=await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND']})
 try {
   const page=await browser.newPage()
-  await page.goto('http://127.0.0.1:1420/portable/README.md')
+  const app='https://local.example.invalid/'
+  const requests=[],redirects=[]
+  page.on('request',req=>{if(req.redirectedFrom()) redirects.push(new URL(req.url()).origin)})
+  await page.route('**/*',async route=>{
+    const req=route.request()
+    if(req.url()===app) return route.fulfill({contentType:'text/html',body:'<!doctype html>'})
+    if([app+'s3.js',app+'native-journal.js'].includes(req.url()))
+      return route.fulfill({contentType:'text/javascript',body:await readFile(new URL('../'+new URL(req.url()).pathname.slice(1),import.meta.url))})
+    const origin=new URL(req.url()).origin
+    requests.push([origin,req.method(),!!req.headers().authorization])
+    if(origin!=='https://demo.example.org') return route.abort()
+    return route.fulfill({status:307,headers:{'access-control-allow-origin':'*',location:'https://other.invalid/'}})
+  })
+  await page.goto(app)
+  const status=await page.evaluate(async()=>{
+    const {discoverVaults}=await import('./s3.js')
+    return discoverVaults({url:'https://demo.example.org',region:'eu-west-1',accessKey:'demo',secretKey:'SECRET'})
+      .then(()=>null,error=>error.status)
+  })
+  assert.deepEqual(redirects,[])
+  assert.equal(status,0)
+  assert.ok(requests.length>0)
+  for(const request of requests) assert.deepEqual(request,['https://demo.example.org','GET',true])
   const result=await page.evaluate(async({first,second,root})=>{
     const {discoverVaults}=await import('./s3.js')
     const config={url:'https://demo.example.org',region:'eu-west-1',accessKey:'demo',secretKey:'SECRET'}
