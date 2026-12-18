@@ -233,15 +233,27 @@ Sur HTTPS à la racine ou sous `/portable/`, hors hôte Android, `app.js` associ
 
 La lecture accélérée compare taille et ETag par chemin et relit un témoin par page. Les validateurs servent à détecter les changements, sans prouver cryptographiquement le contenu actuel des originaux. Les événements stockés sont authentifiés comme en lecture directe. Les nouveaux objets sont récupérés individuellement. Les audits et exports de sauvegarde relisent les sources. Sans index utilisable, le client reprend le parcours normal.
 
-En lecture intégrale, le propriétaire lit et authentifie chaque événement. Les lectures commencent dès la première page de l’inventaire. Les objets courts passent en priorité pour afficher plus tôt les dossiers. La taille ne sert jamais de preuve. Le navigateur commence avec 8 lectures sur mobile ou réseau limité, 16 sur grand écran à pointeur fin et jusqu’à 32 si les réponses le permettent. Il ne charge aucun bloc vidéo pour construire l’index.
+En lecture intégrale, le propriétaire lit et authentifie chaque événement. Les lectures commencent dès la première page de l’inventaire. Les objets courts peuvent être lus en priorité. La taille ne sert jamais de preuve. Le navigateur commence avec 8 lectures sur mobile ou réseau limité, 16 sur grand écran à pointeur fin et jusqu’à 32 si les réponses le permettent. Il ne charge aucun bloc vidéo pour construire l’index.
 
 Sur Android et dans la fenêtre privée Linux, [native-journal.js](native-journal.js) peut transmettre les GET déjà signés aux [clients Android](../android/src/README.md) et [Linux](../desktop/src/README.md) pour les seuls événements IDrive e2. Le plafond est de 20 lectures sur petit écran et 24 sur bureau, 8 en réseau limité. Les requêtes d’accès au compte, LIST, écritures, médias et audits complets gardent leur transport habituel. Le navigateur prend le relais si le canal manque ou tombe en panne. Un refus S3 reste un refus. Le déchiffrement et la validation restent dans le moteur portable.
 
 En session, `folderView` copie un seul niveau. `searchView` normalise noms et étiquettes par entrée et ne copie que les résultats et les index utiles. La sélection conserve la vue complète pour les descendants. Les miniatures partagent quatre lectures simultanées par session et un cache JPEG de 128 objets ou 4 Mio au maximum, vidé au verrouillage. Une copie interne peut anticiper un seul bloc chiffré pendant l’envoi du précédent. Les imports et exports gardent leur ordre et leurs points de reprise.
 
-Pendant le déverrouillage interactif, `onFolder` fournit uniquement le nom et les identifiants des dossiers dont l’ajout est déjà authentifié. L’aperçu partiel conserve les parents d’origine et reste sans accès aux fichiers. Le choix du dossier est résolu après application des déplacements. L’annulation et les erreurs purgent cet aperçu.
+Pendant le déverrouillage interactif, `onFolder` attend la projection complète du journal authentifié. Une suppression située sur la dernière page peut masquer toute une branche de l’arborescence. Seuls les noms et identifiants des dossiers actifs sont alors disponibles, avec leurs parents après déplacement. L’annulation et les erreurs purgent cet aperçu.
 
 L’icône **Actualiser la vue** à côté du thème relit l’inventaire et conserve le dossier courant s’il existe encore. Verrouiller le compte libère son index.
+
+## Supprimer et restaurer
+
+Dans le Drive du propriétaire, choisir **Sélectionner**, cocher les fichiers et dossiers puis **Supprimer**. Vérifier le nombre de fichiers, de dossiers et la taille avant de confirmer. Un dossier inclut tous ses descendants, même hors filtre. Cocher aussi un enfant ne le compte pas deux fois. Annuler conserve la sélection. Terminer ou annuler les transferts en cours avant de modifier la corbeille.
+
+Dans **Corbeille**, utiliser **Restaurer** sur une ligne ou sur la sélection. Les éléments réapparaissent dans leur arborescence avec leurs attributs, listes, favoris et positions de lecture. Un descendant supprimé séparément reste dans la corbeille après restauration de son parent. Utiliser **Actualiser la vue** sur un autre appareil. Après une erreur, actualiser et vérifier les deux vues avant de recommencer. Un lot peut être publié en partie.
+
+**Limites de confidentialité.** Les données restent chiffrées sur S3 et continuent d’occuper de l’espace. Aucun objet n’est effacé. Les liens déjà diffusés et les copies locales restent utilisables. Révoquer les liens séparément si nécessaire. Les anciennes versions ignorent la corbeille et peuvent toujours afficher, copier ou partager ces éléments. Mettre à jour tous les appareils. Cette fonction ne remplace pas un retrait des droits d’accès.
+
+`trash.js` applique les suppressions après les déplacements. Chaque racine est masquée par un événement chiffré `profile` dont la cible est son propre identifiant neuf, avec `value: null` et une extension `trash` désignant l’entrée. Une restauration référence chaque événement de suppression observé, sans annuler une suppression concurrente encore inconnue. Le client prévoit aussi la place nécessaire aux restaurations dans la limite de 100 000 événements. Des écritures concurrentes ou provenant d’anciens clients peuvent saturer le journal.
+
+Les sauvegardes de fichiers et de coffre exportent la vue active. Restaurer les éléments souhaités avant l’export. La migration intégrale copie également la corbeille et compare son état, tandis que le contrôle d’intégrité vérifie aussi les blocs et miniatures des fichiers masqués.
 
 ## Copier et déplacer
 

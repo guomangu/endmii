@@ -41,6 +41,8 @@ Pour isoler le stockage, Chromium 160.0.8195.19 sur Linux a exécuté les fichie
 
 ### Chronologie après la soumission, en secondes
 
+Ces mesures décrivent la révision indiquée sous le tableau. Depuis la prise en charge de la corbeille, la première lecture authentifiée d’un dossier racine ne suffit plus à autoriser son affichage. Les noms attendent la projection complète du journal pour exclure les dossiers masqués. Les mesures d’aperçu antérieures ne sont donc pas représentatives du délai actuel.
+
 | Étape cumulative | Code public mobile | Local mobile | Code public bureau | Local bureau |
 |---|---:|---:|---:|---:|
 | Réponses de contrôle du compte | 0,53 | 0,52 | 0,55 | 0,50 |
