@@ -250,8 +250,13 @@ export async function openRemux(session,entry,player,signal,options={}){
             generation?.abort()
             generation=new AbortController()
             const cancel=AbortSignal.any([local,generation.signal])
-            for(const {buffer} of streams) if(buffer.updating) buffer.abort()
-            Promise.all(streams.map(({info,buffer})=>pump(info,buffer,position,cancel))).then(()=>{
+            // A seek may overlap remove(). Let the outstanding operation
+            // finish before handing each buffer to the latest generation.
+            Promise.all(streams.map(async({info,buffer})=>{
+              if(buffer.updating) await change(buffer,cancel)
+              cancel.throwIfAborted()
+              await pump(info,buffer,position,cancel)
+            })).then(()=>{
               if(!cancel.aborted && media.readyState==='open') media.endOfStream()
             }).catch(()=>{if(!cancel.aborted) fail()})
           }
@@ -284,7 +289,7 @@ function change(buffer,signal,apply){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
     const done=event=>{
-      // abort() queues updateend, which may arrive during the next append.
+      // A queued updateend can arrive after a new operation has started.
       if(event.type==='updateend' && buffer.updating) return
       buffer.removeEventListener('updateend',done)
       buffer.removeEventListener('error',done)
@@ -295,7 +300,7 @@ function change(buffer,signal,apply){
     buffer.addEventListener('updateend',done)
     buffer.addEventListener('error',done)
     signal.addEventListener('abort',done)
-    try{apply()}catch(cause){done({type:'error',cause})}
+    try{apply?.()}catch(cause){done({type:'error',cause})}
   })
 }
 

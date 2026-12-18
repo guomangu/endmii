@@ -90,6 +90,7 @@ function event(target,name,signal){
   signal.throwIfAborted()
   return new Promise((resolve,reject)=>{
     const done=e=>{
+      if(e.type==='updateend' && target.updating) return
       target.removeEventListener(name,done)
       target.removeEventListener('error',done)
       signal.removeEventListener('abort',done)
@@ -280,6 +281,7 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
         }
         pos=next(pos,n)
         await flush()
+        abort.throwIfAborted()
         if(buffer.buffered.length && player.currentTime-buffer.buffered.start(0)>2*windowSeconds){
           buffer.remove(0,player.currentTime-windowSeconds)
           await event(buffer,'updateend',abort)
@@ -317,8 +319,14 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
       generation?.abort()
       generation=new AbortController()
       const local=AbortSignal.any([abort,generation.signal])
-      if(buffer.updating) buffer.abort()
-      pump(source,buffer,audio[choice],local,position).catch(err=>{if(!local.aborted)onError?.(err)})
+      async function restart(){
+        // WebKit forbids abort during a SourceBuffer.remove operation.
+        // Leave the in-flight append or removal intact across a seek.
+        if(buffer.updating) await event(buffer,'updateend',local)
+        local.throwIfAborted()
+        await pump(source,buffer,audio[choice],local,position)
+      }
+      restart().catch(err=>{if(!local.aborted)onError?.(err)})
     }
     const target=time>0 && time<duration?time:0
     if(target)player.currentTime=target

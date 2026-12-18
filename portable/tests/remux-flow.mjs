@@ -124,3 +124,24 @@ test('MKV • fermer pendant la régulation coupe la production sans erreur tard
   assert.equal(buffer.fragments.length,2)
   assert.deepEqual(errors,[])
 })
+
+test('MKV • deux recherches pendant une suppression attendent la libération du tampon',async t=>{
+  const buffer=new BufferMock()
+  const {player,errors}=await playback(t,buffer)
+  await until(()=>buffer.fragments.length===2)
+  buffer.updating=true
+  let aborts=0
+  buffer.abort=()=>{aborts++;throw new DOMException('remove','InvalidStateError')}
+  for(const time of [38,39]){
+    player.currentTime=time
+    player.dispatchEvent(new Event('seeking'))
+  }
+  await wait(40)
+  assert.equal(aborts,0)
+  assert.deepEqual(errors,[])
+  assert.equal(buffer.fragments.length,2)
+  buffer.updating=false
+  buffer.dispatchEvent(new Event('updateend'))
+  await until(()=>buffer.fragments.length>2)
+  assert.deepEqual(errors,[])
+})
