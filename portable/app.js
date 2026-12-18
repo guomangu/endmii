@@ -2528,7 +2528,7 @@ async function renewSharedAccess(){
   try{
     for(const link of links.values()){
       if(current!==session || session.locked || busy || $('link-dialog').open) break
-      if(link.expires!==PERMANENT || link.revoked || !link.version ||
+      if(link.direct || link.expires!==PERMANENT || link.revoked || !link.version ||
         link.accessUntil>Date.now()+3*86400000 || checkedAccess.get(link)>Date.now() ||
         protectedLink(link.url)) continue
       checkedAccess.set(link,Date.now()+6*3600000)
@@ -2558,6 +2558,8 @@ function closeLink(){
   $('link-form').reset()
   $('link-form').inert=false
   $('link-form').onsubmit=null
+  $('link-relay-mode').onchange=null
+  $('link-mode-help').textContent=''
   $('link-list').replaceChildren()
   $('link-status').textContent=$('link-summary').textContent=$('link-expiry').textContent=''
   qr('link-qr')
@@ -2597,11 +2599,15 @@ function selectLink(){
   $('link-url').value=expired?'':link.url
   $('link-url').parentElement.hidden=expired
   qr('link-qr',expired?'':link.url)
-  $('link-expiry').textContent=(expired?'Expiré · ':'')+expiry(link)+' · '+link.origin+(link.version?' · Version '+link.version:'')
+  $('link-expiry').textContent=(expired?'Expiré · ':'')+expiry(link)+(link.direct?' · S3 direct · ':' · Relais · ')+link.origin+(link.version?' · Version '+link.version:'')
   $('link-status').textContent=''
   $('link-copy').disabled=expired
+  $('link-renew').hidden=$('link-update').hidden=!!link.direct
   $('link-update').disabled=expired || !link.version
-  $('link-update-help').textContent=link.version?'Actualiser publie la sélection actuelle sur ce même lien. Renouveler crée un nouveau lien.':'Ancien lien · Renouvelez-le pour pouvoir l’actualiser.'
+  $('link-revoke').hidden=!!link.direct && !expired && !link.etag
+  $('link-update-help').textContent=link.direct?
+    (!expired && !link.etag?'Révocation indisponible ici. Le stockage n’a pas fourni la balise requise (ETag). Contactez le propriétaire du bucket.':'Partage S3 direct. Pour modifier sa durée ou son contenu, créez un nouveau lien depuis le Drive.'):
+    link.version?'Actualiser publie la sélection actuelle sur ce même lien. Renouveler crée un nouveau lien.':'Ancien lien · Renouvelez-le pour pouvoir l’actualiser.'
   $('link-revoke').textContent=expired?'Retirer':'Révoquer'
   if(!expired && link.expires!==PERMANENT) linkTimer=setTimeout(selectLink,Math.max(1,link.expires-Date.now()))
 }
@@ -2653,7 +2659,7 @@ function reviewFiles(items,folders){
 $('link-update').onclick=()=>{
   const session=current, links=sharedLinks.get(session)
   const link=links?.get($('link-list').value)
-  if(!canShare() || !link || linkTask || $('link-revoke').disabled) return
+  if(!canShare() || !link || link.direct || linkTask || $('link-revoke').disabled) return
   if(link.expires<=Date.now()) return selectLink()
   const task=linkTask=new AbortController()
   const {signal}=task
@@ -2726,7 +2732,7 @@ $('link-update').onclick=()=>{
 }
 $('link-renew').onclick=()=>{
   const link=sharedLinks.get(current)?.get($('link-list').value)
-  if(!link || $('link-revoke').disabled) return
+  if(!link || link.direct || $('link-revoke').disabled) return
   clearTimeout(linkTimer)
   qr('link-qr')
   $('link-url').value=''
@@ -2746,6 +2752,9 @@ $('link-copy').onclick=async()=>{
     $('link-status').textContent='Copiez le lien sélectionné manuellement.'
   }
 }
+function revokeShare(session,link){
+  return link.direct?session.revokeDirectLink(link,session.signal):revokeLink(link.id,link.token,link.origin)
+}
 $('link-revoke').onclick=async()=>{
   const session=current, links=sharedLinks.get(session)
   const id=$('link-list').value, link=links?.get(id)
@@ -2755,7 +2764,7 @@ $('link-revoke').onclick=async()=>{
   $('link-revoke').disabled=$('link-list').disabled=true
   $('link-status').textContent='Révocation en cours…'
   try{
-    if(!expired) await revokeLink(id,link.token,link.origin)
+    if(!expired) await revokeShare(session,link)
     links.delete(id)
     void saveHistory(session)
     if(current!==session) return
@@ -2764,7 +2773,9 @@ $('link-revoke').onclick=async()=>{
     showLinks()
     $('link-status').textContent=(expired?'Lien retiré.':'Lien révoqué.')+(links.size?' Un autre lien est affiché.':'')
   }catch{
-    if($('link-list').value===id) $('link-status').textContent='Révocation non confirmée. Réessayez avant de verrouiller ce compte.'
+    if($('link-list').value===id) $('link-status').textContent=link.direct?
+      'Révocation non confirmée. Vérifiez le droit de suppression ou demandez au propriétaire du bucket de retirer cet objet de partage depuis sa console.':
+      'Révocation non confirmée. Réessayez avant de verrouiller ce compte.'
   }finally{
     $('link-revoke').disabled=$('link-list').disabled=false
   }
@@ -2784,17 +2795,33 @@ function shareSelection(ids,label='',previous){
   try{
     route=previous?parseLink(previous.url):newLinkRoute()
     if(previous && route.origin!==previous.origin) throw new Error()
-    $('link-summary').textContent=summary+' · Site · '+(route.webBase||route.origin+'/s/')+' · '+(route.requiresConsent?'Relais proposé · ':'Relais · ')+route.origin
+    $('link-summary').textContent=summary+' · Site · '+(route.webBase||route.origin+'/s/')
   }catch{openOrigin();return}
   $('link-result').hidden=true
   $('link-form').hidden=$('link-create').disabled=false
+  const relay=$('link-relay-mode'), ttl=$('link-ttl')
+  relay.disabled=relay.checked=!!previous
+  relay.onchange=()=>{
+    ttl.querySelector('[value=permanent]').disabled=!relay.checked
+    if(!relay.checked && ttl.value==='permanent') ttl.value='604800'
+    ttl.onchange()
+    $('link-mode-help').textContent=relay.checked?
+      'Relais · '+route.origin+' · Permet d’actualiser le contenu et de prolonger les accès. Votre accord sera demandé avant la création.':
+      'S3 direct · '+session.coordinates.url+' · Jusqu’à sept jours. Le destinataire verra cette adresse. Pour un lien actualisable ou sans expiration, activez le relais.'
+  }
+  relay.onchange()
   let protectedAttempt=!!previous && protectedLink(previous.url)
   $('link-form').onsubmit=async event=>{
     event.preventDefault()
     if(linkTask || current!==session) return
     const phrase=$('link-phrase').value
     if(protectedAttempt && !phrase && !confirm('Créer ce lien sans phrase de protection ?')) return
-    if(!previous && !confirmCreationOrigin(route)){
+    const viaRelay=!!previous || relay.checked
+    if(!viaRelay && ttl.value==='permanent'){
+      $('link-status').textContent='Choisissez une durée limitée ou activez explicitement le relais.'
+      return
+    }
+    if(viaRelay && !confirmCreationOrigin(route)){
       $('link-status').textContent='Création annulée. Le relais n’a pas été contacté.'
       return
     }
@@ -2808,12 +2835,12 @@ function shareSelection(ids,label='',previous){
     try{
       await loadHistory(session)
       task.signal.throwIfAborted()
-      const link=await session.shareLink(ids,{origin:route.origin,webBase:route.webBase,ttl:$('link-ttl').value==='permanent'?null:Number($('link-ttl').value),phrase,signal:task.signal,
+      const link=await session.shareLink(ids,{...(viaRelay?{origin:route.origin}:{}),webBase:route.webBase,ttl:$('link-ttl').value==='permanent'?null:Number($('link-ttl').value),phrase,signal:task.signal,
         onProgress:({done,total})=>{
           if(linkTask===task) $('link-status').textContent='Préparation · '+done+' / '+total
         }})
       if(task.signal.aborted || session.locked){
-        await revokeLink(link.id,link.token,link.origin)
+        await revokeShare(session,link)
         return
       }
       if(!sharedLinks.has(session)) sharedLinks.set(session,new Map())
@@ -2823,7 +2850,7 @@ function shareSelection(ids,label='',previous){
       let message=''
       if(replace){
         try{
-          await revokeLink(previous.id,previous.token,previous.origin)
+          await revokeShare(session,previous)
           links.delete(previous.id)
           void saveHistory(session)
           message='Ancien lien révoqué.'
@@ -3105,25 +3132,26 @@ function dispatchLink(fragment,incoming){
     void openGuest(fragment,'',incoming)
   }else receiveAccess(fragment,login,incoming)
 }
-function confirmRelay({origin,webBase,direct}){
-  if(direct) return true
+function confirmIncoming({origin,webBase,direct,fragment}){
+  if(direct) return fragment.startsWith('#pair=') ||
+    confirm('Ouvrir ce partage directement sur le stockage S3 '+origin+' ? Ce serveur verra votre adresse IP. Continuez uniquement si vous reconnaissez cette adresse.')
   const native=location.origin==='https://appassets.androidplatform.net' || location.protocol!=='https:'
   const officialSite=webBase==='https://guuu.fr/s/' && (native || location.origin===origin)
   if(origin==='https://guuu.fr' && (!webBase || officialSite)) return true
   return confirm('Site du lien · '+(webBase || origin+'/s/')+'\nContacter le relais '+origin+' ? Il verra votre adresse IP. Continuez uniquement si vous lui faites confiance.')
 }
 function dispatchParsed({fragment,origin,webBase,direct},fromPage=false){
-  dispatchLink(fragment,{origin,webBase,direct,confirmed:!direct,fromPage})
+  dispatchLink(fragment,{origin,webBase,direct,confirmed:!direct || fragment.startsWith('#link='),fromPage})
 }
 function dispatchPageLink(fragment){
   linkReceived=true
-  if(!fragment.startsWith('#pair=s3.') && !fragment.includes('.v2.')) return dispatchLink(fragment)
+  if(!/^#(pair|link)=s3[.]/.test(fragment) && !fragment.includes('.v2.')) return dispatchLink(fragment)
   try{
     let base=location.origin+location.pathname.replace(/\/index\.html$/,'/')
     if(base==='https://guuu.fr/portable/') base='https://guuu.fr/s/'
     const link=parseLink(base+fragment)
     if(location.search || link.webBase!==base) throw new Error()
-    if(!confirmRelay(link)) return error('Ouverture annulée. Le relais n’a pas été contacté.')
+    if(!confirmIncoming(link)) return error('Ouverture annulée. Aucun accès au partage.')
     dispatchParsed(link,true)
   }catch{error('Lien GUUU invalide. Vérifiez le site et le chemin du lien original.')}
 }
@@ -3149,7 +3177,7 @@ $('paste-link-form').onsubmit=event=>{
     status.textContent='Lien GUUU invalide. Copiez le lien HTTPS complet.'
     return
   }
-  if(!confirmRelay(link)) return
+  if(!confirmIncoming(link)) return
   closePasteLink()
   dispatchParsed(link)
 }
@@ -3162,7 +3190,7 @@ window.guuuReceiveLink=url=>{
   try{
     const link=parseLink(url)
     if(link.webBase ? link.webBase!=='https://guuu.fr/s/' : link.origin!=='https://guuu.fr') return false
-    if(!confirmRelay(link)) return false
+    if(!confirmIncoming(link)) return false
     dispatchParsed(link)
     return true
   }catch{error('Lien GUUU invalide.');return false}
@@ -3202,7 +3230,7 @@ function displayOrigin(){
   $('link-origin-default').textContent=fallback?'Par défaut · '+routeLabel(fallback):'Ce site ne fournit pas d’adresse publique compatible.'
   $('link-origin-reset').disabled=!fallback
   $('link-origin-relay').hidden=!route?.requiresConsent
-  $('link-origin-relay').textContent=route?.requiresConsent?'Relais proposé pour chaque création. Enregistrez ces réglages pour confirmer votre choix sur cet appareil.':''
+  $('link-origin-relay').textContent=route?.requiresConsent?'Le relais est facultatif. Chaque création via ce relais exige votre confirmation.':''
 }
 function openOrigin(){
   displayOrigin()

@@ -208,7 +208,7 @@
       <details id="kit-manager" class="backup-panel">
         <summary>Gestionnaire · Préparer un kit</summary>
         <form id="kit-form" autocomplete="off" novalidate>
-          <small>Préparez un kit et un lien distincts pour chaque nouveau compte. Chaque lien autorise un seul retrait. Copier le kit ne crée aucun compte supplémentaire. Les droits et quotas du stockage dépendent du fournisseur S3.</small>
+          <small>Préparez un fichier de kit distinct pour chaque compte. Un lien à retrait unique via le relais reste facultatif. Copier le kit ne crée aucun compte supplémentaire. Les droits et quotas du stockage dépendent du fournisseur S3.</small>
           <strong>1. Définir les droits du titulaire</strong>
           <label>URL du bucket<input id="kit-url" required autocapitalize="off" spellcheck="false" placeholder="https://bucket.s3.eu-west-4.idrivee2.com"></label>
           <label>Nom réel du bucket<input id="kit-bucket" required autocomplete="off" spellcheck="false" autocapitalize="off"></label>
@@ -216,7 +216,7 @@
           <label>Identifiant du titulaire<input id="kit-user" required autocapitalize="off" spellcheck="false"></label>
           <button type="button" id="kit-policy">Télécharger la politique IAM</button>
           <strong>2. Créer un accès dédié chez le fournisseur</strong>
-          <small>Appliquez la politique à une nouvelle clé dédiée à cet identifiant. Vérifiez les permissions effectives et les refus sur les autres espaces. Les contrôles du kit sont partiels et ne prouvent pas l’isolation IAM.</small>
+          <small>Appliquez la politique à une nouvelle clé dédiée à cet identifiant. Vérifiez les permissions effectives et les refus sur les autres espaces. Cette politique n’autorise pas la suppression. Pour révoquer un partage S3 direct, le propriétaire du bucket doit supprimer l’objet de partage dans sa console. Les contrôles du kit sont partiels et ne prouvent pas l’isolation IAM.</small>
           <label>Clé d’accès dédiée<input id="kit-accessKey" type="password" autocomplete="off" required></label>
           <label>Clé secrète dédiée<input id="kit-secretKey" type="password" autocomplete="off" required></label>
           <label><input type="checkbox" id="kit-consent">J’ai vérifié ces droits restreints. Je n’utilise aucune clé gestionnaire.</label>
@@ -225,7 +225,7 @@
           <label>Confirmer la phrase<input id="kit-confirm" type="password" autocomplete="off" required></label>
           <small>Envoyez cette phrase séparément du kit. Le titulaire choisira lui-même son mot de passe. La génération n’active aucun compte.</small>
           <button id="kit-create" class="primary">Générer le kit .guuuaccount</button>
-          <button type="button" id="kit-link" hidden>Créer un lien à usage unique</button>
+          <button type="button" id="kit-link" hidden>Option avancée · Lien à usage unique via le relais</button>
           <small role="status" id="kit-result"></small>
         </form>
       </details>
@@ -359,8 +359,8 @@
       <div id="share-result" role="status"></div>
       <div id="share-output" hidden>
         <button id="share-policy">Télécharger la politique IAM</button>
-        <button id="invitation-link" hidden>Créer un lien à usage unique</button>
         <button id="share-invitation">Télécharger l’invitation</button>
+        <button id="invitation-link" hidden>Option avancée · Lien à usage unique via le relais</button>
         <div id="share-inbox-details" hidden>
           <strong>Accès propriétaire de la boîte</strong>
           <label>Identifiant<input readonly id="share-inbox" autocomplete="off"></label>
@@ -549,7 +549,7 @@
 <dialog id="link-origin-dialog" aria-labelledby="link-origin-title">
   <h2 id="link-origin-title">Adresse publique des liens</h2>
   <form id="link-origin-form" autocomplete="off" novalidate>
-    <small>Ce réglage s’applique aux nouveaux partages, kits, invitations et appairages de tous vos comptes sur cet appareil. En association directe, seul le site figure comme destination du lien. L’échange passe par S3. Les liens existants conservent leur adresse.</small>
+    <small>Ce réglage s’applique aux nouveaux partages, kits, invitations et appairages de tous vos comptes sur cet appareil. Pour les associations et partages directs, le site sert uniquement de destination du lien. L’échange passe par S3. Les liens existants conservent leur adresse.</small>
     <strong id="link-origin-current"></strong>
     <small id="link-origin-relay" hidden></small>
     <label>Site de destination<input id="link-origin" type="url" required autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="link-origin-help"></label>
@@ -591,6 +591,8 @@
   <h2 id="link-title">Partager par lien</h2>
   <form id="link-form" autocomplete="off">
     <strong id="link-summary"></strong>
+    <label><input id="link-relay-mode" type="checkbox" autocomplete="off" aria-describedby="link-mode-help">Option avancée · Utiliser le relais</label>
+    <small id="link-mode-help"></small>
     <label>Durée de validité<select id="link-ttl"><option value="3600">1 heure</option><option value="86400">24 heures</option><option value="604800">7 jours</option><option value="permanent">Sans expiration</option></select></label>
     <p id="link-permanent" hidden>Adresse valable jusqu’à révocation. Les accès S3 durent sept jours. Ouvrez régulièrement ce Drive sur cet appareil pour les renouveler. Avec une phrase ou si le contenu change, utilisez Actualiser dans Mes liens. Sans renouvellement, la lecture est suspendue.</p>
     <label>Phrase facultative<input id="link-phrase" type="password" minlength="12" maxlength="256" autocomplete="new-password" aria-describedby="link-tip"></label>
