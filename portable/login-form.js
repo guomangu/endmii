@@ -41,7 +41,10 @@ function update() {
   let draft
   try {
     draft=checked(origin(),$('region').value.trim(),$('username').value.trim())
-    $('bucket-origin').textContent='Destination · '+draft.url
+    const host=new URL(draft.url).hostname
+    const provider=host.endsWith('.idrivee2.com')?'IDrive e2':
+      /\.s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com(?:\.cn)?$/.test(host)?'Amazon S3':'S3 compatible'
+    $('bucket-origin').textContent=provider+' · Bucket dans le nom d’hôte · '+draft.url
     if(!draft.region) {
       const {region}=normalize({...draft,username:'-',accessKey:'-',secretKey:'-'})
       $('region').placeholder='Déduite · '+region
@@ -92,7 +95,10 @@ export function loginConfig({discover=false}={}) {
   }
   return config
 }
+let maskTimer
 export function maskPassword(show=false) {
+  clearTimeout(maskTimer)
+  if(show) maskTimer=setTimeout(()=>maskPassword(),15000)
   const recovery=$('mode').value==='recover'
   $('password').type=show?'text':'password'
   $('toggle-password').setAttribute('aria-pressed',String(show))
@@ -108,7 +114,44 @@ export function resetLogin(keepDraft=false) {
   $('mode').onchange()
   if(!keepDraft) store(null)
 }
+function accessPaths(){
+  for(const mode of ['login','create','recover']) $('start-'+mode).onclick=()=>{
+    if($('login').inert) return
+    $('mode').value=mode
+    $('mode').onchange()
+    $('url').focus()
+  }
+  $('start-link').onclick=()=>{if(!$('simple-access').inert) $('open-link-access').click()}
+  $('start-received').onclick=()=>{
+    if($('simple-access').inert) return
+    $('join-controls').open=$('kit-access').open=true
+    $('kit-access').querySelector('summary').focus()
+  }
+  $('start-backup').onclick=()=>{
+    $('verify-controls').open=true
+    $('verify-file').focus()
+  }
+  let timer
+  const toggle=$('toggle-local-password'), field=$('local-password')
+  function reveal(show=false){
+    clearTimeout(timer)
+    field.type=show?'text':'password'
+    toggle.setAttribute('aria-pressed',String(show))
+    toggle.textContent=show?'Masquer le mot de passe':'Afficher le mot de passe'
+    if(show) timer=setTimeout(()=>reveal(),15000)
+  }
+  toggle.onclick=()=>reveal(field.type==='password')
+  $('local-select').addEventListener('change',()=>reveal())
+  $('local-login').addEventListener('submit',()=>reveal())
+  $('local-login').addEventListener('click',event=>{
+    if(event.target!==toggle && event.target.closest('button')) reveal()
+  })
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){reveal();maskPassword()}
+  })
+}
 export function setupLogin() {
+  accessPaths()
   $('v2-option').hidden=!creationV2Available()
   $('create-v2').onchange=referenceMode
   $('existing-vault').addEventListener('toggle',referenceMode)

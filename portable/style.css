@@ -460,3 +460,4 @@ aside,.tools{gap:.6rem}
 .password-choice label{overflow-wrap:anywhere}
 .password-choice input[type=checkbox]{flex-shrink:0}
 .password-choice button{white-space:normal;overflow-wrap:anywhere}
+.access-paths{display:grid;gap:.55rem;margin:1rem 0}.access-paths button{text-align:start;min-height:44px}#browser-fill[hidden]+#browser-scope{display:none}

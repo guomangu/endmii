@@ -76,16 +76,18 @@
     <label hidden>Profil local<select id="local-select"></select></label>
     <input id="local-browser-id" name="username" type="text" autocomplete="username" hidden readonly>
     <label>Mot de passe du coffre<input type="password" id="local-password" name="password" required minlength="12" maxlength="4096" autocomplete="off"></label>
-    <button type="button" id="browser-fill" hidden>Remplir avec le gestionnaire de mots de passe</button>
+    <button type="button" id="toggle-local-password" aria-controls="local-password" aria-pressed="false">Afficher le mot de passe</button>
+    <button type="button" id="browser-fill" hidden>Remplir avec le gestionnaire</button>
+    <small id="browser-scope">Dans le navigateur, le profil dépend de l’adresse du site. Le gestionnaire de mots de passe peut se synchroniser entre appareils.</small>
     <div class="password-choice">
       <label><input type="checkbox" id="auto-local" autocomplete="off" aria-describedby="auto-local-help" disabled>Sauvegarder le mot de passe</label>
       <small id="auto-local-help" role="status"></small>
       <button type="button" class="keyring-retry" hidden>Revérifier le trousseau</button>
     </div>
-    <button id="unlock" class="primary">Déverrouiller</button>
+    <button id="unlock" class="primary">Se connecter</button>
     <div class="actions">
-      <button type="button" id="other-vault">Autre coffre</button>
-      <button type="button" id="edit-local">Modifier les accès S3</button>
+      <button type="button" id="other-vault">Changer de compte</button>
+      <button type="button" id="edit-local">Mettre à jour mes accès</button>
       <button type="button" id="move-local">Modifier l’emplacement</button>
       <button type="button" id="recover-local">Clé de récupération</button>
       <button type="button" id="forget-local">Oublier cet appareil</button>
@@ -100,18 +102,32 @@
     </div>
     <button type="button" id="saved-vaults" hidden>Coffres enregistrés</button>
     <h1>Ouvrir mon Drive</h1>
-    <p>Connectez votre stockage S3. Vos identifiants GUUU déverrouillent vos fichiers chiffrés sur cet appareil.</p>
+    <p>Votre nom et votre mot de passe ne suffisent pas à retrouver votre stockage. Sur un autre appareil déjà connecté, ouvrez Gérer le compte pour lancer une association.</p>
+    <nav class="access-paths" aria-label="Accéder à mon Drive">
+      <button type="button" id="start-login">Se connecter</button>
+      <button type="button" id="start-create">Je crée mon espace</button>
+      <button type="button" id="start-received">J’active un accès reçu</button>
+      <button type="button" id="start-link">Ouvrir un lien GUUU</button>
+    </nav>
+    <details class="backup-panel">
+      <summary>Mot de passe oublié ?</summary>
+      <p>La clé de récupération et les accès S3 permettent de rouvrir le coffre. Votre fournisseur peut remplacer les clés S3, sans déchiffrer vos fichiers.</p>
+      <button type="button" id="start-recover">Utiliser ma clé de récupération</button>
+      <button type="button" id="start-backup">Vérifier une sauvegarde hors ligne</button>
+      <p>Sans appareil déverrouillé, secret de déchiffrement ou sauvegarde accessible, les données sont perdues. Aucun courriel ne réinitialise le coffre.</p>
+    </details>
   </section>
   <form id="login" class="card" method="dialog" autocomplete="on">
-    <h2>Connexion S3</h2>
+    <h2>Configurer mon stockage S3</h2>
     <label>Accès<select id="mode">
       <option value="login">Se connecter</option>
-      <option value="create">Créer un compte GUUU</option>
+      <option value="create">Je crée mon espace</option>
       <option value="recover">Utiliser ma clé de récupération</option>
     </select></label>
     <fieldset><legend>Stockage S3</legend>
       <label>Adresse du bucket ou point de terminaison IDrive<input type="text" inputmode="url" autocomplete="off" required id="url" placeholder="https://mon-bucket.s3.eu-west-1.amazonaws.com" spellcheck="false" autocapitalize="off"></label>
       <label id="bucket-label" hidden>Nom du bucket IDrive<input id="bucket" autocomplete="off" disabled></label>
+      <details><summary>Diagnostic du stockage</summary><small>Vérifiez l’adresse HTTPS du bucket et la région de signature auprès de votre fournisseur. Si la liste des coffres est interdite, indiquez le préfixe connu dans le formulaire. Un refus ne signifie pas que le coffre est absent.</small></details>
       <small id="bucket-origin" role="status"></small>
       <label>Région facultative<input id="region" autocomplete="off" placeholder="Déduite de l’adresse" autocapitalize="off" spellcheck="false"></label>
       <div class="pair">
@@ -163,8 +179,8 @@
     <section id="creation" hidden>
       <p>Prévoyez un emplacement sûr pour noter votre clé de récupération et le préfixe du coffre.</p>
       <div id="v2-option" hidden>
-        <label><input id="create-v2" type="checkbox" autocomplete="off">Créer un coffre portable v2</label>
-        <small>Option expérimentale. Le préfixe aléatoire reste valable après une copie. Conservez-le pour rouvrir le coffre. Les anciens clients ne lisent pas ce format. Sans cette option, GUUU crée un coffre v1.</small>
+        <label><input id="create-v2" type="checkbox" autocomplete="off">Utiliser un préfixe aléatoire pour déplacer mon coffre</label>
+        <small>Option expérimentale. Le préfixe aléatoire reste valable après une copie. Conservez-le pour rouvrir le coffre. Les anciens clients ne lisent pas ce format. Laissez cette option décochée pour conserver la compatibilité avec eux.</small>
       </div>
     </section>
     <small id="draft-note">Cet onglet garde l’adresse, la région et l’identifiant jusqu’à la connexion ou à l’effacement.</small>
@@ -275,6 +291,7 @@
     <label>Compte actif<select id="account"></select></label>
     <small id="account-wait" role="status"></small>
     <button id="lock">Verrouiller</button>
+    <button id="disconnect" type="button">Déconnecter</button>
     <details class="lists"><summary>Listes de lecture</summary><nav id="playlists" aria-label="Listes de lecture"></nav></details>
     <details id="account-tools"><summary>Gérer le compte</summary><div class="tools">
     <strong id="access-role"></strong>
