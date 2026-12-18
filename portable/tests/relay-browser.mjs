@@ -48,18 +48,22 @@ async function check(base){
   await page.route('**/*',route=>intercept(route).catch(()=>{unexpected.push('route');return route.abort()}))
   await page.goto(base)
   phase='préférence'
-  await page.click('#link-origin-access')
   if(site!==chosen){
-    await page.fill('#link-origin',chosen)
-    page.once('dialog',d=>d.accept())
-    await page.click('#link-origin-save')
+    // A v1 preference specified the site only. It never authorizes a relay.
+    await page.evaluate(value=>localStorage.setItem('guuu:public-origin:v1',value),chosen)
+    await page.reload()
   }
-  assert.equal(await page.inputValue('#link-origin'),chosen)
-  assert.ok((await page.innerText('#link-origin-relay')).includes(relay))
+  const webBase=site===chosen?base:chosen+'/'
+  const checkLink=(link,kind)=>link.startsWith(webBase+'#'+kind+'=') &&
+    link.endsWith('.v2.'+Buffer.from(new URL(relay).hostname).toString('base64url'))
+  await page.click('#link-origin-access')
+  assert.equal(await page.inputValue('#link-origin'),webBase===chosen+'/'?chosen:webBase)
+  assert.equal(await page.inputValue('#link-relay'),relay)
+  assert.ok(await page.isVisible('#link-origin-relay'))
   await page.click('#link-origin-close')
-  const preference=()=>page.evaluate(()=>localStorage.getItem('guuu:public-origin:v1'))
+  const preference=()=>page.evaluate(()=>JSON.stringify([localStorage.getItem('guuu:public-origin:v1'),localStorage.getItem('guuu:link-route:v2')]))
   const saved=await preference()
-  assert.equal(saved,site===chosen?null:chosen)
+  assert.equal(saved,JSON.stringify([site===chosen?null:chosen,null]))
   async function confirmEach(selector){
     const before=calls.length
     for(const allow of [false,true]){
@@ -84,7 +88,7 @@ async function check(base){
   },kitConfig)
   await confirmEach('#kit-link')
   await page.waitForSelector('#handoff-qr')
-  assert.ok(state.kit && (await page.inputValue('#handoff-url')).startsWith(relay+'/s/#access='))
+  assert.ok(state.kit && checkLink(await page.inputValue('#handoff-url'),'access'))
   assert.ok((await page.innerText('#handoff-service')).includes(relay))
   await page.click('#handoff-close')
   phase='coffre'
@@ -106,7 +110,7 @@ async function check(base){
   assert.ok((await page.innerText('#link-summary')).includes(relay))
   await confirmEach('#link-create')
   await page.waitForSelector('#link-qr')
-  assert.ok(state.share && (await page.inputValue('#link-url')).startsWith(relay+'/s/#link='))
+  assert.ok(state.share && checkLink(await page.inputValue('#link-url'),'link'))
   await page.click('#link-close')
   phase='association'
   await page.reload()
@@ -117,7 +121,7 @@ async function check(base){
   await confirmEach('#pair-start')
   await page.waitForSelector('#handoff-qr')
   await poll
-  assert.ok((await page.inputValue('#handoff-url')).startsWith(relay+'/s/#pair='))
+  assert.ok(checkLink(await page.inputValue('#handoff-url'),'pair'))
   assert.ok((await page.innerText('#handoff-service')).includes(relay))
   const cancel=page.waitForRequest(api+'/pair/cancel')
   await page.click('#handoff-close')
