@@ -546,6 +546,7 @@
   <form id="link-origin-form" autocomplete="off" novalidate>
     <small>Ce réglage s’applique aux nouveaux partages, kits, invitations et appairages de tous vos comptes sur cet appareil. Les liens existants conservent leur adresse.</small>
     <strong id="link-origin-current"></strong>
+    <small id="link-origin-relay" hidden></small>
     <label>Adresse HTTPS du service<input id="link-origin" type="url" required autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="link-origin-help"></label>
     <small id="link-origin-help">Utilisez un domaine de confiance où la passerelle GUUU répond sur /portable/links/pair et autorise cette application. Une simple page Web ne suffit pas. Indiquez uniquement https:// suivi du domaine. N’entrez aucune clé ni adresse de bucket S3.</small>
     <button class="primary" id="link-origin-save">Enregistrer cette adresse</button>

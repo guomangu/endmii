@@ -1,4 +1,4 @@
-import {linkOrigin,incomingOrigin,parseLink} from './link-origin.js'
+import {newLinkRoute,incomingOrigin,parseLink} from './link-origin.js'
 import {normalize} from './s3.js'
 import {createAccessLink,openAccessLink,revokeLink,LinkError} from './links.js'
 import {receivePairing} from './pairing.js'
@@ -147,22 +147,29 @@ export function discardOffer(id){
   el(id).hidden=true
   el(id).onclick=null
 }
-function ready(){
-  try{linkOrigin();return true}
+// The relay choice is scoped to this one creation. Incoming links and
+// renewals always retain the origin bound to their encrypted capability.
+export function confirmCreationOrigin(chosen){
+  let route
+  try{route=newLinkRoute(chosen)}
   catch{
     el(el('access').hidden?'link-origin-drive':'link-origin-access').click()
-    return false
+    return null
   }
+  if(route.requiresConsent && !confirm(route.chosen+' héberge l’application sans passerelle de liens. Autoriser '+route.origin+' à relayer les données chiffrées pour cette opération uniquement ? Le lien utilisera ce domaine et votre préférence restera inchangée.')) return null
+  return route.origin
 }
 export function offerAccess(id,blob,config,role){
   const {url,region,username}=normalize({...config,accessKey:'-',secretKey:'-'})
   const kind=role==='kit'?'kit':'invitation'
   el(id).hidden=false
   el(id).onclick=async()=>{
-    if(!ready()) return
+    const origin=confirmCreationOrigin()
+    if(!origin) return
     const task=begin('Lien à usage unique','Création du lien…')
+    service(task,origin)
     try{
-      const link=await createAccessLink(blob,{kind,url,region,username,role,ttl:3600,signal:task.controller.signal})
+      const link=await createAccessLink(blob,{origin,kind,url,region,username,role,ttl:3600,signal:task.controller.signal})
       if(task!==active){await revokeLink(link.id,link.token,link.origin);return}
       status('Envoyez la phrase séparément. Le lien permet un seul retrait. Vous pouvez le révoquer avant de fermer cette fenêtre.')
       show(task,link)
@@ -237,13 +244,14 @@ function compare(task,code,action){
   }
 }
 export async function startPair(session){
-  if(!ready()) return
+  const origin=confirmCreationOrigin()
+  if(!origin) return
   const task=begin('Associer mon autre appareil','Préparation du lien…')
   task.owner=session
-  service(task,linkOrigin())
+  service(task,origin)
   el('pair-origin').textContent='Stockage S3 · '+coordinates(session.coordinates)
   try{
-    const pair=await session.startPairing(task.controller.signal)
+    const pair=await session.startPairing(task.controller.signal,origin)
     if(task!==active){await pair.cancel();return}
     task.pair=pair
     service(task,pair.origin)

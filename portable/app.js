@@ -3,8 +3,8 @@ import {createWindowsProfiles,maxProfileBytes} from './windows-profiles.js'
 import {authorizeAuto,setProfileBridge,listProfiles,prepareProfile,saveProfile,unlockProfile,forgetProfile,setAuto,touchProfile,watchProfile,flushProfile} from './local-profiles.js'
 import {androidProfiles} from './android-profiles.js'
 import {defaultSort,compareEntries,normalizeSearch as normalize} from './sort.js'
-import {parseLink,defaultOrigin,linkOrigin,setLinkOrigin,resetLinkOrigin,validateOrigin,linkOriginPersistent} from './link-origin.js'
-import {desktopAction,offerAccess,discardOffer,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
+import {parseLink,defaultOrigin,linkOrigin,newLinkRoute,setLinkOrigin,resetLinkOrigin,validateOrigin,linkOriginPersistent} from './link-origin.js'
+import {confirmCreationOrigin,desktopAction,offerAccess,discardOffer,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
 import {issue,join,approve,ShareError} from './sharing.js'
 import {S3Error,normalize as normalizeStorage,discoverVaults} from './s3.js'
 import {legacyId,identityV1} from './vault-identity.js'
@@ -2777,9 +2777,11 @@ function shareSelection(ids,label='',previous){
   $('link-replace').parentElement.hidden=previous?.expires<=Date.now()
   $('link-replace').checked=false
   const protectedLink=previous && /[.]1(?:[.][a-f0-9]{32})?$/.test(previous.url)
-  let origin
-  try{ origin=previous?.origin || linkOrigin();$('link-summary').textContent=summary+' · '+origin }
-  catch{ openOrigin();return }
+  let route
+  try{
+    route=previous?{origin:previous.origin}:newLinkRoute()
+    $('link-summary').textContent=summary+' · '+(route.requiresConsent?'Relais proposé · ':'')+route.origin
+  }catch{openOrigin();return}
   $('link-result').hidden=true
   $('link-form').hidden=$('link-create').disabled=false
   let protectedAttempt=!!protectedLink
@@ -2788,6 +2790,11 @@ function shareSelection(ids,label='',previous){
     if(linkTask || current!==session) return
     const phrase=$('link-phrase').value
     if(protectedAttempt && !phrase && !confirm('Créer ce lien sans phrase de protection ?')) return
+    const origin=previous?previous.origin:confirmCreationOrigin(route.chosen)
+    if(!origin){
+      $('link-status').textContent='Création annulée. Le relais n’a pas été contacté.'
+      return
+    }
     protectedAttempt=!!phrase
     const task=linkTask=new AbortController()
     $('link-form').inert=true
@@ -3164,6 +3171,10 @@ function displayOrigin(){
   $('link-origin-current').textContent=origin?'Adresse active · '+origin:'Configurez une adresse publique pour créer des liens.'
   $('link-origin-default').textContent=fallback?'Par défaut · '+fallback:'Ce site ne fournit pas d’adresse publique compatible.'
   $('link-origin-reset').disabled=!fallback
+  const route=origin && newLinkRoute(origin)
+  $('link-origin-relay').hidden=!route?.requiresConsent
+  $('link-origin-relay').textContent=route?.requiresConsent?
+    route.chosen+' héberge uniquement l’application. Pour chaque nouveau lien ou association, GUUU vous proposera le relais '+route.origin+'. Sans votre accord, la création sera annulée.':''
 }
 function openOrigin(){
   displayOrigin()
@@ -3182,7 +3193,11 @@ function saveOrigin(reset){
     return
   }
   field.removeAttribute('aria-invalid')
-  if(!confirm('Utiliser '+origin+' pour tous les nouveaux liens de cet appareil ? Ce service hébergera les partages chiffrés et les échanges d’appairage. Confirmez uniquement si vous lui faites confiance.')){
+  const route=newLinkRoute(origin)
+  const prompt=route.requiresConsent?
+    'Choisir '+origin+' comme adresse préférée ? Le relais '+route.origin+' sera proposé séparément pour chaque nouveau lien ou association.':
+    'Utiliser '+origin+' pour tous les nouveaux liens de cet appareil ? Ce service hébergera les partages chiffrés et les échanges d’appairage. Confirmez uniquement si vous lui faites confiance.'
+  if(!confirm(prompt)){
     result.textContent='Modification annulée.'
     return
   }
@@ -3203,7 +3218,7 @@ $('link-origin-dialog').oncancel=event=>{event.preventDefault();closeOrigin()}
 // fragment, a bucket or a temporary desktop server in an OS launcher.
 import {available as registerWebPlayer} from './media-range.js'
 if(location.protocol==='https:' && location.hostname!=='appassets.androidplatform.net' &&
-   location.pathname.startsWith('/portable/') && window.top===window){
+   ['/', '/index.html', '/portable/', '/portable/index.html'].includes(location.pathname) && window.top===window){
   const button=$('install-drive'), standalone=matchMedia('(display-mode: standalone)')
   let prompt
   function reset(){
@@ -3227,7 +3242,7 @@ if(location.protocol==='https:' && location.hostname!=='appassets.androidplatfor
   }
   const manifest=document.createElement('link')
   manifest.rel='manifest'
-  manifest.href='/portable/manifest.webmanifest'
+  manifest.href=new URL('./manifest.webmanifest',location.href).href
   document.head.append(manifest)
   void registerWebPlayer()
 }
