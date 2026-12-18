@@ -288,9 +288,12 @@ const streamingHint = 'Lecture progressive sans reprise automatique.'
 function startPlayback(player, status, hint) {
   if(active?.player!==player || !active.intent.valid()) return
   active.intent.play()
-  player.play().catch(error => {
+  const log=active.log
+  player.play().then(()=>log?.('play-ok')).catch(error => {
+    log?.('play-error',error.name)
     if (error.name === 'AbortError' || !player.isConnected) return
-    if (playbackStatus(status)) status.textContent = hint
+    if (playbackStatus(status)) status.textContent = error.name==='NotSupportedError'?
+      'Format média non pris en charge par ce lecteur.':hint
   })
 }
 
@@ -550,10 +553,22 @@ function systemControls(player, status, previous, next, finish, intent) {
 }
 
 function remoteControl(player,actions,status) {
-  if(!player.remote?.prompt) return
+  if(!player.remote?.prompt || player.disableRemotePlayback){
+    const unavailable=button('Diffusion indisponible',null)
+    unavailable.disabled=true
+    unavailable.title='Ce lecteur ne propose pas de sélecteur de récepteur pour ce média.'
+    actions.append(unavailable)
+    return
+  }
   const cast=button('Diffuser',async()=>{
     try { await player.remote.prompt() }
-    catch { status.textContent='Diffusion annulée ou indisponible pour ce média local.' }
+    catch(error) {
+      if(!player.isConnected) return
+      status.textContent=error.name==='NotAllowedError'?'Sélection annulée ou refusée.':
+        error.name==='NotFoundError'?'Aucun récepteur compatible proposé.':
+        error.name==='NotSupportedError'?'Diffusion non prise en charge pour cette source.':
+        'Connexion au récepteur impossible. Réessayez depuis le lecteur.'
+    }
   })
   const sync=()=>{
     cast.textContent=player.remote.state==='connected'?'Gérer la diffusion':
@@ -878,8 +893,14 @@ async function play(session,entry,state,mini,reuse) {
     return file
   }
   try {
+    const node = element(media(entry) ? type : type === 'image' ? 'img' : 'iframe')
+    if(media(entry)){
+      view.log=observePlayback(session,node,format(entry),view.cancel.signal,entry.size)
+      if(!largeMedia && !container) view.log('read')
+    }
     let file=largeMedia || container ? null : await readFile()
     if (!current()) return
+    if(file) view.log?.('read-ok')
     status.textContent = ''
     if (type === 'text') {
       const text = await file.text()
@@ -889,7 +910,6 @@ async function play(session,entry,state,mini,reuse) {
       }
       return
     }
-    const node = element(media(entry) ? type : type === 'image' ? 'img' : 'iframe')
     let mp4, selected, audioSelect, switching, initialized=false, recovering=false
     // Save explicit choices only. Missing tracks and automatic fallbacks never
     // overwrite the account preference. Session writes are serialized.
@@ -1060,6 +1080,7 @@ async function play(session,entry,state,mini,reuse) {
         }, { once:true })
         view.url = URL.createObjectURL(source)
         status.textContent = openingStream
+        view.log?.('mse')
         node.src = view.url
       } catch { failed() }
     }
@@ -1077,7 +1098,9 @@ async function play(session,entry,state,mini,reuse) {
         status.textContent='Piste indisponible. Retour à la piste précédente ou par défaut.'
         void source(selected).then(install).catch(failed)
       }else if (view.range && !view.ready) fallback()
-      else failed()
+      else failed([undefined,'Lecture interrompue.','Source média inaccessible. Vérifiez la connexion.',
+        'Échec du décodage. Vérifiez les codecs et l’intégrité du média.',
+        'Source refusée ou format incompatible avec ce lecteur.'][node.error?.code])
     }
     if (media(entry)) {
       const panel = element('div')
@@ -1088,7 +1111,10 @@ async function play(session,entry,state,mini,reuse) {
       const controls=gtk && type==='video'?videoOverlay(view,panel,node):panel
       transport(dialog,node,controls,status,queue.controls)
       view.player = node
-      view.log=observePlayback(session,node,format(entry),view.cancel.signal)
+      if(type==='video' && node.requestVideoFrameCallback){
+        const frame=node.requestVideoFrameCallback(()=>view.log?.('frame'))
+        view.cancel.signal.addEventListener('abort',()=>node.cancelVideoFrameCallback?.(frame),{once:true})
+      }
       if(type==='video'){
         const hint='Le lecteur réduit reste dans GUUU. Gardez cette page et votre compte ouverts.'
         resize.title=hint
@@ -1202,6 +1228,7 @@ async function play(session,entry,state,mini,reuse) {
         })
         if(!current()){transport?.close();return}
         if(!transport) return nativeFallback()
+        view.log?.('remux')
         view.remux=transport
         if(transport.audio.length>1) selected=preferAudio(transport.audio)
         const position=entry.resume>0 && entry.resume<transport.duration?entry.resume:0
@@ -1223,7 +1250,8 @@ async function play(session,entry,state,mini,reuse) {
       if(!install(await source())) return
     }
     if (!media(entry)) documentStage(dialog,body,node,back,next)
-  } catch {
+  } catch(error) {
+    view.log?.('read-error',error?.name)
     if (current()) status.textContent = 'Aperçu impossible. Vérifiez la connexion et l’intégrité du fichier.'
   }
 }

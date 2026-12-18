@@ -133,3 +133,5 @@ Pour reproduire [portable/qr.js](../portable/qr.js), exécuter `npm ci`, `npm ru
 ## Lecteur portable
 
 Pour reproduire [portable/bunny.js](../portable/bunny.js), exécuter `npm ci`, `npm run build:bunny` puis `git diff --exit-code -- ../portable/bunny.js`. Le point d’entrée `bunny.mjs` sélectionne les exports de [Mediabunny 1.66.8](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz). `build-bunny.mjs` génère un module ES autonome depuis le paquet non modifié. La licence MPL-2.0 et le lien vers les sources sont inclus dans le fichier distribué. Le lecteur ne contacte aucun CDN. Conserver ces notices et l’accès aux sources lors des mises à jour.
+
+Dans `CastPanel.vue`, la recherche manuelle de 2, 3 ou 5 secondes distingue chaque protocole, ses erreurs et ses appareils détectés. Un résultat de découverte ne garantit pas la lecture. Vérifier avec `npm run build` et le scénario navigateur cast.

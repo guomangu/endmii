@@ -46,15 +46,16 @@ def device(name, ip, protocol, **details):
     return dict(name=name or protocol, ip=private(ip), protocol=protocol, **details)
 
 
-def cast_discovery():
+def cast_discovery(seconds):
     from pychromecast.discovery import discover_chromecasts
-    found, browser = discover_chromecasts(max_devices=32, timeout=3)
+    found, browser = discover_chromecasts(max_devices=32, timeout=seconds)
     try:
         results = []
         for item in found:
             with contextlib.suppress(ValueError):
                 results.append(device(item.friendly_name or "Cast", item.host, "Cast",
                                       uuid=str(item.uuid), port=item.port))
+        require(not found or results)
         return results
     finally:
         browser.stop_discovery()
@@ -131,18 +132,22 @@ def http_session():
                                  timeout=aiohttp.ClientTimeout(total=3))
 
 
-async def dlna_discovery():
+async def dlna_discovery(seconds):
     from async_upnp_client.search import async_search
     found = {}
+    received = False
 
     async def seen(headers):
+        nonlocal received
+        received = True
         with contextlib.suppress(ValueError, KeyError):
             ip = private(headers["_host"])
             if len(found) < 24:
                 found[ip] = local_url(headers["location"], ip)
 
-    await async_search(seen, timeout=3,
+    await async_search(seen, timeout=seconds,
                        search_target="urn:schemas-upnp-org:device:MediaRenderer:1")
+    require(not received or found)
     async with http_session() as session:
         async def describe(ip, location):
             target = device("DLNA", ip, "DLNA", location=location)
@@ -151,7 +156,10 @@ async def dlna_discovery():
 
         results = await asyncio.gather(*(describe(ip, url) for ip, url in list(found.items())),
                                        return_exceptions=True)
-        return [r for r in results if isinstance(r, dict)]
+        valid = [r for r in results if isinstance(r, dict)]
+        if results and not valid:
+            raise results[0]
+        return valid
 
 
 async def dlna_command(target, action, request, value):
@@ -178,16 +186,17 @@ async def dlna_command(target, action, request, value):
         return True
 
 
-async def airplay_discovery():
+async def airplay_discovery(seconds):
     import pyatv
     from pyatv.const import Protocol
-    found = await pyatv.scan(asyncio.get_running_loop(), timeout=3, protocol=Protocol.AirPlay)
+    found = await pyatv.scan(asyncio.get_running_loop(), timeout=seconds, protocol=Protocol.AirPlay)
     result = []
     for item in found[:32]:
         with contextlib.suppress(ValueError):
             service = item.get_service(Protocol.AirPlay)
             if service:
                 result.append(device(item.name, str(item.address), "AirPlay", port=service.port))
+    require(not found or result)
     return result
 
 
@@ -214,9 +223,30 @@ async def airplay_command(target, action, request, value):
 async def execute(request):
     action = request["action"]
     if action == "discover":
-        results = await asyncio.gather(asyncio.to_thread(cast_discovery), dlna_discovery(),
-                                       airplay_discovery(), return_exceptions=True)
-        return [item for group in results if isinstance(group, list) for item in group]
+        seconds = request.get("seconds", 3)
+        require(type(seconds) is int and seconds in (2, 3, 5))
+        scans = (asyncio.to_thread(cast_discovery, seconds), dlna_discovery(seconds),
+                 airplay_discovery(seconds))
+        groups = await asyncio.gather(*(asyncio.wait_for(scan, seconds + 5) for scan in scans),
+                                      return_exceptions=True)
+        states = {}
+        devices = []
+        for protocol, group in zip(("Cast", "DLNA", "AirPlay"), groups):
+            if isinstance(group, list):
+                devices.extend(group)
+                state = "ok"
+            elif isinstance(group, ImportError):
+                state = "missing"
+            elif isinstance(group, asyncio.TimeoutError):
+                state = "timeout"
+            elif isinstance(group, OSError):
+                state = "network"
+            elif isinstance(group, ValueError):
+                state = "incompatible"
+            else:
+                state = "failed"
+            states[protocol] = state
+        return {"devices": devices, "states": states}
 
     require(action in ("start", "play", "pause", "stop", "seek", "volume"))
     target = request["device"]

@@ -48,7 +48,9 @@ enum Command {
         id: String,
         token: String,
     },
-    CastDiscover {},
+    CastDiscover {
+        seconds: Option<u8>,
+    },
     CastStart {
         id: String,
         device: String,
@@ -170,7 +172,7 @@ pub async fn invoke(app: tauri::AppHandle, command: &str, args: Value) -> Respon
             encode(metadata::search_metadata(app, provider, query).await?)
         }
         AttachMetadata { id, token } => encode(metadata::attach_metadata(app, id, token).await?),
-        CastDiscover {} => encode(cast::cast_discover(app).await?),
+        CastDiscover { seconds } => encode(cast::cast_discover(app, seconds).await?),
         CastStart {
             id,
             device,

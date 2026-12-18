@@ -10,6 +10,8 @@ type Command='play'|'pause'|'stop'|'volume'|'seek'
 const props=defineProps<{entries:Item[],blocked:boolean}>()
 const native=connected
 const dialog=ref<HTMLDialogElement>()
+const seconds=ref(3)
+const outcomes={missing:'module absent',network:'réseau inaccessible',timeout:'délai dépassé',incompatible:'adresse incompatible',failed:'échec'}
 const receivers=ref<Device[]>([])
 const file=ref('')
 const device=ref('')
@@ -98,10 +100,16 @@ async function request(action:'discover'|'start'|Command,value=0){
       receivers.value=[]
       device.value=''
       consent.value=false
-      const found=await invoke<Device[]>('cast_discover')
+      const result=await invoke<Device[]|{devices:Device[],states:Record<string,'ok'|keyof typeof outcomes>}>('cast_discover',{seconds:seconds.value})
+      const found=Array.isArray(result)?result:result.devices
       if(session!==ticket) return
       receivers.value=found
-      if(!found.length) status.value='Aucun récepteur compatible trouvé sur le réseau local.'
+      if(!Array.isArray(result)){
+        status.value=Object.entries(result.states).map(([protocol,state])=>{
+          const count=found.filter(d=>d.protocol===protocol).length
+          return protocol+' · '+(state==='ok'?count+' détecté(s)':outcomes[state])
+        }).join(' / ')
+      }else if(!found.length) status.value='Aucun récepteur compatible trouvé sur le réseau local.'
     }else if(action==='start'){
       if(!ready.value || sending.value) return
       await invoke('cast_start',{id:file.value,device:device.value,page:selected.value?.document?page.value:0,consent:true,minutes:minutes.value})
@@ -119,7 +127,7 @@ async function request(action:'discover'|'start'|Command,value=0){
     }
   }catch{
     if(ticket===session){
-      failure.value=action==='discover'?'Recherche impossible. Vérifiez le réseau local.':
+      failure.value=action==='discover'?'Recherche impossible. Vérifiez GUUU_CAST_PYTHON, les dépendances et le réseau local.':
         action==='stop'?'Arrêt non confirmé. Verrouillez le coffre.':
         'Commande refusée ou indisponible. Vérifiez la compatibilité du récepteur et du format.'
     }
@@ -154,6 +162,10 @@ async function request(action:'discover'|'start'|Command,value=0){
           <label for="cast-page">Page à afficher</label>
           <input id="cast-page" type="number" step="1" min="1" v-model.number="page" @input="consent=false">
         </template>
+        <label for="scan-time">Durée de recherche par protocole</label>
+        <select id="scan-time" v-model.number="seconds">
+          <option v-for="delay in [2,3,5]" :key="delay" :value="delay">{{delay}} s</option>
+        </select>
         <button id="cast-discover" class="soft" @click="request('discover')"><Radio/>Rechercher sur le réseau local</button>
         <label for="cast-device">Récepteur</label>
         <select id="cast-device" v-model="device" @change="consent=false">

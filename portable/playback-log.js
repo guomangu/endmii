@@ -2,35 +2,39 @@
 const events=[]
 let enabled=false, serial=0, track=0, active
 const sessions=new WeakMap()
-const allowed=new Set(('open close mini restore range blob range-error expired user-pause system-pause playing pause waiting stalled suspend ended error enterpictureinpicture leavepictureinpicture visibilitychange freeze resume pagehide pageshow offline online progress ready detached notifications-denied stop timeout denied play next previous media-stop').split(' '))
+const allowed=new Set(('open read read-ok read-error loadedmetadata canplay play-ok play-error frame mse remux close mini restore range blob range-error expired user-pause system-pause playing pause waiting stalled suspend ended error enterpictureinpicture leavepictureinpicture visibilitychange freeze resume pagehide pageshow offline online progress ready detached notifications-denied stop timeout denied play next previous media-stop').split(' '))
 export function diagnostics(on){
   enabled=on===true
   events.length=0
 }
 export function historySnapshot(){return events.map(row=>({...row}))}
 export function nativeEvent(event){active?.(event)}
-export function observePlayback(session,player,mime,signal){
+export function observePlayback(session,player,mime,signal,size){
   if(!sessions.has(session)) sessions.set(session,++serial)
+  const started=performance.now()
   const context={
+    size:!Number.isSafeInteger(size)?'unknown':size<=5*1024**2?'≤5MiB':size<=256*1024**2?'≤256MiB':'>256MiB',
     session:sessions.get(session),track:++track,
     access:['owner','reader','guest','share'].includes(session.access)?session.access:'other',
     format:/^(audio|video)\/(mpeg|aac|mp4|ogg|webm|wav|flac|x-matroska|x-msvideo)$/.test(mime)?mime:'other'
   }
   let last=-Infinity
-  function record(event){
+  function record(event,exception){
     if(!enabled || !allowed.has(event) || active!==record) return
     const at=Math.floor(performance.now())
     if(event==='progress'){
       if(at-last<5000) return
       last=at
     }
-    events.push({...context,event,at,hidden:document.hidden,seconds:Math.floor(player.currentTime)||0})
+    const name=['AbortError','NotAllowedError','NotSupportedError','NetworkError','SecurityError'].includes(exception)?exception:exception?'Other':undefined
+    events.push({...context,event,at,elapsed:Math.round(performance.now()-started),
+      readyState:player.readyState,networkState:player.networkState,code:player.error?.code,name,hidden:document.hidden,seconds:Math.floor(player.currentTime)||0})
     if(events.length>256) events.shift()
   }
   active=record
   record('open')
   for(const [target,names] of [
-    [player,'playing pause waiting stalled suspend ended error enterpictureinpicture leavepictureinpicture'],
+    [player,'loadedmetadata canplay playing pause waiting stalled suspend ended error enterpictureinpicture leavepictureinpicture'],
     [document,'visibilitychange freeze resume'],[window,'pagehide pageshow offline online']
   ]) for(const name of names.split(' ')) target.addEventListener(name,()=>record(name),{signal})
   player.addEventListener('timeupdate',()=>record('progress'),{signal})
