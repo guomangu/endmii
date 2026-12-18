@@ -40,6 +40,7 @@ rpm2cpio "$out/$rpm" | (cd "$work/rpm" && cpio -idm --quiet --no-absolute-filena
 dpkg-deb -x "$out/$deb" "$work/deb"
 tar --no-same-owner -xzf "$out/$linux" -C "$work/linux"
 python3 packaging/static-zip.py --verify "$out/$web"
+python3 -B packaging/preflight.py "$out/$web"
 python3 -m zipfile -e "$out/$web" "$work/web"
 
 # Les comparaisons incluent les noms cachés et refusent les liens et fichiers spéciaux.

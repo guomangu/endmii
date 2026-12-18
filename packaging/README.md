@@ -73,3 +73,21 @@ Pour la RC18, conserver RPM, DEB, tar Linux, ZIP Windows et APK. Les deux pistes
 - **MSIX Windows.** L’installation et les mises à jour nécessiteraient un manifeste stable, une chaîne de signature reconnue et son renouvellement. Budgéter le certificat ou le service de signature et les essais Windows natifs. Vérifier la signature, l’ouverture Edge, le protocole GUUU et la reprise du catalogue DPAPI après passage du ZIP au MSIX puis mise à jour sans désinstallation. Voir le [guide Microsoft de signature MSIX](https://learn.microsoft.com/en-us/windows/msix/package/signing-package-overview).
 
 Sources consultées le 18 décembre 2026.
+
+## Prévol des données synthétiques
+
+Sur les seuls builds locaux maîtrisés, utiliser des chemins neutres et des données fictives. Inclure le préfixe ASCII `GUUU_PRIVATE_CANARY_` suivi d’un identifiant fictif distinct dans chaque valeur privée de test (nom, phrase, contenu, jeton). Ne jamais fournir un secret réel, un profil ou des journaux de production. Désigner les traces synthétiques individuellement avec `--trace`. Aucun parcours de dossier.
+
+```bash
+python3 -B packaging/test_preflight.py
+python3 -B packaging/preflight.py ../guuu-lot-a/guuu-web.zip
+python3 -B packaging/preflight.py ../essai-windows.zip ../essai.apk --trace ../essai.log
+```
+
+`web.sh` et `verify.sh` lancent le prévol du ZIP Web. Un échec bloque le lot, même si le fichier a déjà été écrit. Isoler les entrées en relançant la commande sur chacune séparément. Le prévol ne décompresse rien sur disque et ne reproduit aucun contenu trouvé. Limites de 128 Mio par fichier et par archive décompressée, 4 096 entrées par archive. Les tests construisent les archives en mémoire à partir des ressources Web de la révision courante et de substituts natifs.
+
+- Noms et contenus des entrées, commentaires et traces explicites sont examinés pour les canaris en ASCII, UTF-16LE et UTF-16BE. Des motifs ASCII signalent aussi les signatures S3 hexadécimales et les liens privés longs. Certains noms de caches, fichiers de profil, clés et traces sont interdits dans les paquets.
+- Pour le Web et les ressources APK, le contrôle vérifie la notice hash-wasm, les scripts HTML locaux, la politique de scripts, des motifs de chargement distant, de capture et de Cache Storage, et les en-têtes `no-store` littéraux du worker média. La recherche de `RECORD_AUDIO` dans le manifeste binaire complète le [contrôle Android obligatoire](../android/verify.sh) des permissions fusionnées et de la signature.
+- Le ZIP Windows est contrôlé pour ses exécutables, ses notices et les marqueurs bruts. Vérifier également les ressources intégrées avec [package.py](../windows/package.py). Pour Linux, conserver les vérifications de provenance de `verify.sh` et `check-drive.py`. Le prévol Python ne traite ni RPM, ni DEB, ni tar.
+
+Ces contrôles statiques ne couvrent pas les pixels des captures, les données encodées ou fragmentées, les archives imbriquées, les scripts construits dynamiquement ou les caches réels du navigateur et du CDN. Vérifier séparément les captures synthétiques, les requêtes à l’exécution et les en-têtes du site installé. Les tests ne certifient ni les licences de toutes les dépendances ni les permissions effectives sur appareil.
