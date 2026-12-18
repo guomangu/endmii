@@ -86,6 +86,8 @@ Sur `5bdfb1a`, l’interface et le moteur refusent les nouvelles invitations dur
 
 Une révocation confirmée avertit les lecteurs de la page et, si BroadcastChannel est disponible, les fenêtres à l’écoute de la même origine. Sur les autres appareils, une URL signée déjà obtenue reste potentiellement utilisable jusqu’à échéance. Le système peut terminer un téléchargement déjà délégué.
 
+À `99339d7`, un partage direct de 60 s sur S3 simulé a transmis un MP3 de 125 s. Dans Chromium, la lecture invitée progressait encore à 54,91 s, 3 169 ms avant l’échéance. Le test a constaté l’avis d’expiration, la pause, le retrait du lecteur et le masquage de la bibliothèque 161 ms après échéance. Mesure en temps réel sur un seul passage.
+
 ## Paramètres et navigation
 
 Les dix rubriques de paramètres ont été ouvertes et refermées au clavier sous Chromium sur `55bf383`. À 320, 360, 390, 768, 1280 et 1920 pixels, les contrôles visibles restent dans le cadre. Le banc [Vues du client commun](tests/browser/README.md#vues-du-client-commun) couvre aussi un nom long, les thèmes, la sélection et la réduction des animations.
@@ -131,6 +133,8 @@ La [matrice de compatibilité](COMPATIBILITE.md) décrit les options de retour. 
 Pendant les intégrations, exécutions successives sur le checkout de travail, à rejouer sur une révision unique avant diffusion. 147 tests Node du début de la CI et 11 du bureau, 54 tests Rust du cœur et 73 du bureau, plus MPRIS isolé. `tests/isolated.sh` et `tests/recovery.sh` ont réussi dans un trousseau jetable. Les contrôles du bureau ont nécessité WebKitGTK et JavaScriptCoreGTK 2.54.3 via pkg-config. Les tests natifs private_webkit_login et private_webkit_fullscreen du binaire de qualification des comptes ont réussi sous Mutter avec Xwayland, D-Bus et trousseau jetables. Les essais fournisseur restent distincts.
 
 Le 18 décembre 2026, `npm audit --audit-level=low` sur ui et tests/browser n’a signalé aucune vulnérabilité. `cargo audit` 0.23.0, base du 18 décembre `d1dd20eee` actualisée en ligne, a contrôlé les trois fichiers Cargo.lock sur `db503d5`. Avertissement de maintenance pour basic-toml 0.1.10 dans le cœur et le bureau, [RUSTSEC-2026-0374](https://rustsec.org/advisories/RUSTSEC-2026-0374.html). Dépendance de compilation via i18n-config 0.4.8 et les macros de traduction de age 0.13.0. Aucun correctif disponible dans l’avis consulté.
+
+L’APK de test `f13c446` a été reconstruit après renforcement du canal Android de sauvegarde. Huit permissions, aucun microphone, contrôle Android réussi. Le [prévol](packaging/preflight.py) a examiné les deux APK de test (`eb0b2d4` et `f13c446`), les ZIP Windows et Web de `eb0b2d4` et quatre traces synthétiques (sauvegarde, expiration, lecture Android et écoute partagée). Un faux positif qui traversait plusieurs chaînes du DEX est corrigé. La recherche de marqueurs de test et d’adresses privées ne suffit pas à exclure toute fuite.
 
 ## Couverture des exigences
 
