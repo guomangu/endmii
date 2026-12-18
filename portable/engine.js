@@ -363,9 +363,9 @@ const forbidden = 'Action non autorisée pour cette invitation.'
 function invitedStore(store,access) {
   return {
     list:path=>store.list(path),
-    get(path,max) {
+    get(path,max,opening,media) {
       check(access==='reader' || path==='account.key' || path==='vault.json' || /^journal\/[a-f0-9]{64}$/.test(path),forbidden)
-      return store.get(path,max)
+      return store.get(path,max,false,media)
     },
     put(path,bytes) {
       check(access==='inbox' && /^(?:(?:journal|thumb)\/[a-f0-9]{64}|data\/[a-f0-9]{64}\/[0-9]+)$/.test(path),forbidden)
@@ -2000,10 +2000,11 @@ class Session {
       const bytes=pending ? await pending.then(result=>{
         if('error' in result) throw result.error
         return result.bytes
-      }) : control?.mediaRange ? await transfer.store.get(path,size+29)
+      }) : control?.mediaRange ? await transfer.store.get(path,size+29,false,control)
         : transfer ? await transfer.retry(()=>transfer.store.get(path,size+29))
         : await store.get(path,size+29)
       this.#active()
+      if(bytes==null && control?.mediaRange) throw Object.assign(new VaultError('Bloc absent du stockage.'),{code:'missing'})
       check(bytes?.length===size+29,'Fichier incomplet.')
       control?.signal?.throwIfAborted()
       const plain=await unseal(key,bytes,this.#prefix+path)
