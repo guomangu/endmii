@@ -126,8 +126,9 @@ async function checkDrive(page) {
   const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   await page.locator('#drive').waitFor()
   await fits()
-  for(const label of ['Historique','Documents']){
-    await page.getByRole('button',{name:label,exact:true}).first().click()
+  for(const [destination,label] of [['home','Historique'],['files','Documents']]){
+    await page.click('#nav-'+destination)
+    await page.locator('#sections').getByRole('button',{name:label,exact:true}).click()
     const first=page.locator('#entries .open').first()
     assert.match(await first.textContent(),/note.txt/)
     await page.selectOption('#sort','played-asc')
