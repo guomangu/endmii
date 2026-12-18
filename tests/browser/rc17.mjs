@@ -1,3 +1,4 @@
+import {captureScreen} from './capture.mjs'
 import assert from 'node:assert/strict'
 import {mkdir, writeFile} from 'node:fs/promises'
 import {chromium} from 'playwright'
@@ -27,10 +28,10 @@ try {
         return {readyMs:Math.round(performance.now()),entries:entries.length,
           transferBytes:entries.reduce((sum,e)=>sum+e.transferSize,0)}
       }))
-      await page.screenshot({path:new URL(width+'-login.png',output).pathname,fullPage:true})
+      await captureScreen(page,{path:new URL(width+'-login.png',output).pathname,fullPage:true})
       await page.locator('#mode').selectOption('create')
       assert.equal(await page.locator('#password').getAttribute('autocomplete'),'new-password')
-      await page.screenshot({path:new URL(width+'-create.png',output).pathname,fullPage:true})
+      await captureScreen(page,{path:new URL(width+'-create.png',output).pathname,fullPage:true})
       assert.equal(report.blocked,0)
       assert.deepEqual(report.errors,[])
     } catch (error) {

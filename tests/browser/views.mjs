@@ -1,3 +1,4 @@
+import {captureScreen} from './capture.mjs'
 import {chromium} from 'playwright'
 import {storage,base,origin,unexpected} from '../../portable/tests/mock-s3.mjs'
 import {join,resolve} from 'node:path'
@@ -57,8 +58,7 @@ try{
       await page.evaluate(()=>window.scrollTo(0,0))
       if(selector) await page.locator(selector).first().scrollIntoViewIfNeeded()
       const delta=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)
-      await page.screenshot({path:fileURLToPath(new URL(name+'-'+width+'.png',output)),animations:'disabled',
-        mask:[page.locator('#link-url:visible, #link-qr:visible, #recovery-key:visible, #recovery-reference:visible')]})
+      await captureScreen(page,{path:fileURLToPath(new URL(name+'-'+width+'.png',output)),animations:'disabled'})
       assert.ok(delta<=1,name+' '+width+' déborde de '+delta+' px')
     }
     await page.setViewportSize({width:1280,height:920})

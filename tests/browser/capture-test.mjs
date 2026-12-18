@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict'
+import {chromium} from 'playwright'
+import {captureScreen} from './capture.mjs'
+
+const browser=await chromium.launch()
+try{
+  const page=await browser.newPage({viewport:{width:480,height:320}})
+  await page.setContent(`<style>body{font:16px monospace}div,input{display:block;width:360px;height:24px}</style>
+    <div id="public">Public</div><div id="text"></div><input><div id="pair"></div>
+    <div title="GUUU_PRIVATE_CANARY_title"></div><div data-private></div>`)
+  async function shot(value){
+    await page.evaluate(value=>{
+      document.querySelector('#text').textContent='GUUU_PRIVATE_CANARY_'+value
+      document.querySelector('input').value='#access='+value
+      document.querySelector('#pair').textContent='#pair='+value
+      document.querySelector('[title]').textContent=value
+      document.querySelector('[data-private]').textContent=value
+    },value)
+    return captureScreen(page,{animations:'disabled'})
+  }
+  const first=await shot('AAAA')
+  assert.ok(first.equals(await shot('BBBB')))
+  await page.locator('#public').evaluate(el=>el.textContent='Visible')
+  assert.ok(!first.equals(await shot('BBBB')))
+  console.log('Masquage Chromium vérifié en mémoire')
+}finally{await browser.close()}

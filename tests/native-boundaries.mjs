@@ -1,0 +1,62 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync,readdirSync} from 'node:fs'
+
+const root=new URL('../',import.meta.url)
+const read=file=>readFileSync(new URL(file,root),'utf8')
+const files=(dir,ext)=>readdirSync(new URL(dir,root)).filter(f=>f.endsWith(ext)).map(f=>dir+'/'+f)
+const java=files('android/src','.java')
+const activity=read('android/src/Portable.java').replace(/\s+/g,'')
+
+test('PERM • manifeste, refus WebView et absence de capture audio',()=>{
+  assert.doesNotMatch(read('android/AndroidManifest.xml'),/RECORD_AUDIO|FOREGROUND_SERVICE_MICROPHONE/)
+  assert.ok(activity.includes('onPermissionRequest(PermissionRequestr){r.deny();}'))
+  for(const file of java)
+    assert.ok(!/\b(?:AudioRecord|MediaRecorder|RECORD_AUDIO|RESOURCE_AUDIO_CAPTURE)\b/.test(read(file)),file)
+  for(const file of files('portable','.js'))
+    assert.ok(!/\b(?:getUserMedia|webkitGetUserMedia|mozGetUserMedia|getDisplayMedia)\b/.test(read(file)),file)
+})
+
+test('SEC-04 • les ports Android sont remis au seul document local attendu',()=>{
+  assert.ok(activity.includes('StringORIGIN="https://appassets.androidplatform.net";'))
+  assert.ok(activity.includes('StringROOT=ORIGIN+"/portable/";'))
+  assert.ok(activity.includes('if(closed||!ROOT.equals(url)||!ROOT.equals(w.getUrl()))return;'))
+  const guarded=activity.match(/if\(!closed&&ROOT\.equals\(w\.getUrl\(\)\)\)\{([^}]+)\}/)?.[1]
+  assert.ok(guarded)
+  const calls=activity.match(/\w+\.attach\([^;]+;/g)
+  assert.equal(calls.length,5)
+  assert.equal(guarded,calls.join(''))
+  for(const call of calls) assert.match(call,/\.attach\(w,ORIGIN\);$/)
+  let count=0
+  for(const file of java){
+    const source=read(file).replace(/\s+/g,'')
+    assert.ok(!source.includes('addJavascriptInterface('),file)
+    for(const [post] of source.matchAll(/\.postWebMessage\([^;]+;/g)){
+      assert.ok(post.endsWith(',Uri.parse(origin));'),file)
+      count++
+    }
+  }
+  assert.equal(count,calls.length)
+})
+
+test('SEC-01 • masquage des valeurs saisies sans cacher les champs ordinaires',async()=>{
+  const {captureScreen}=await import('./browser/capture.mjs')
+  const fields={
+    evaluateAll:(fn,pattern)=>fn([
+      {value:'Exemple'},
+      {value:'GUUU_PRIVATE_CANARY_fixture'},
+      {placeholder:'GUUU_PRIVATE_CANARY_hint'},
+      {type:'password',value:'synthetic'},
+      {type:'password',value:''},
+      {value:'?X-Amz-Signature=synthetic'}
+    ],pattern),
+    nth:index=>index
+  }
+  let mask
+  await captureScreen({
+    locator:selector=>selector.startsWith('input')?fields:'sensitive-elements',
+    getByText:pattern=>pattern.test('GUUU_PRIVATE_CANARY_text'),
+    screenshot:options=>{mask=options.mask}
+  },{mask:['existing']})
+  assert.deepEqual(mask,['existing',true,'sensitive-elements','sensitive-elements',1,2,3,5])
+})
