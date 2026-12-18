@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T14:27:34+01:00_
+_Dernière mise à jour : 2026-12-18T14:30:57+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -12,5 +12,19 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Après retour du téléphone Android, reprendre avec Windows x64 et Edge. Poste actuel Linux uniquement.
 - [-] **71 · Lecture MKV et AVI, ouverture du Drive et qualification multiplateforme** (`BLOCKED` — 2026-12-17T18:04:05+01:00)
   - Les nouveaux décodeurs sont en place. Qualification du film réel et de Debian, Windows, Android en attente de matériel et de médias représentatifs. Reprendre en cas de retour de test.
-- [ ] **94 · Référence RC17 et compatibilité** (`IN_PROGRESS` — 2026-12-18T14:27:34+01:00)
-  - Lot 0 du cahier du 18 décembre, BASE-01 à BASE-06.
+- [ ] **94 · Référence RC17 et compatibilité** (`IN_PROGRESS` — 2026-12-18T14:30:57+01:00)
+  - c50cbe4, 6 tests ciblés réussis. Compléter BASE-04 T01–T24 et BASE-06 avec exports Windows natifs et coffres peuplés.
+- [ ] **96 · Comptes et autonomie** (`PENDING` — 2026-12-18T14:30:57+01:00)
+  - Lot 2 AUTH
+- [ ] **97 · Drive rapide et synchronisation** (`PENDING` — 2026-12-18T14:30:57+01:00)
+  - Lot 3 FAST après identité
+- [ ] **98 · Partage commun** (`PENDING` — 2026-12-18T14:30:57+01:00)
+  - Lot 4 SHARE après droits
+- [ ] **99 · Paramètres et navigation** (`PENDING` — 2026-12-18T14:30:57+01:00)
+  - Lots 5–6 UX UI DIST après partage
+- [ ] **100 · Pochettes et automatismes** (`PENDING` — 2026-12-18T14:30:57+01:00)
+  - Lots 7–8 ART AUTO après interface et lecture
+- [ ] **101 · Migrations, qualification et publication** (`PENDING` — 2026-12-18T14:30:57+01:00)
+  - Lot 9 MIG SEC T01–T24 FIN puis main et releases
+- [ ] **95 · Lecture détachée et permissions** (`IN_PROGRESS` — 2026-12-18T14:30:57+01:00)
+  - Lot 1 MED et PERM. Reproduire les expirations et vérifier les paquets.
