@@ -8,6 +8,8 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 > **La RC17 est une préversion.** Le site public peut servir une version antérieure. Pour tester la RC17, utilisez les fichiers de cette publication. Commencez avec des fichiers sans importance et gardez une copie indépendante. Les droits par espace n’ont pas été validés sur le fournisseur testé. **Ne donnez jamais à un ami une clé couvrant tout le bucket.**
 
+**Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable en développement. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
+
 ## Installer GUUU comme application Web
 
 Ouvrez [guuu.fr/portable/](https://guuu.fr/portable/), la racine de votre site statique dédié ou le chemin `/portable/` de votre instance HTTPS dans Chrome. Utilisez **Installer GUUU** en haut de page quand Chrome le propose, puis confirmez. Vous pouvez aussi passer par le menu d’installation du navigateur. Sur l’appareil, lancez ensuite **GUUU** depuis le menu des applications ou l’écran d’accueil. Le raccourci ouvre une fenêtre dédiée sans reprendre de lien privé.
@@ -81,12 +83,12 @@ sudo apt install ./guuu_0.1.0-12_amd64.deb
 
 - Pour une connexion ponctuelle, laissez les deux cases décochées.
 - Avec **Sauvegarder les identifiants sur cet appareil**, GUUU protège les paramètres S3 avec votre mot de passe. À la prochaine ouverture, sélectionnez le coffre si nécessaire, saisissez son mot de passe puis choisissez **Se connecter**. Le stockage doit rester accessible.
-- Sur le Web et en PWA HTTPS, cochez ensuite **Sauvegarder le mot de passe**. Après validation du coffre, confirmez la demande dans le gestionnaire du navigateur. Sur un profil déjà enregistré, cette option se trouve aussi sur l’écran de déverrouillage et dans **Gérer le compte**.
+- Sur le Web et en PWA HTTPS, cochez ensuite **Sauvegarder le mot de passe**. Après validation du coffre, confirmez la demande dans le gestionnaire du navigateur. Sur un profil déjà enregistré, cette option se trouve aussi sur l’écran de déverrouillage et dans **Paramètres → Sécurité**.
 - Au retour, cliquez sur **Remplir avec le gestionnaire**, sélectionnez le profil correspondant, répondez aux éventuelles confirmations du navigateur, puis choisissez **Se connecter**. Le navigateur décide de la conservation et peut synchroniser le mot de passe. Si la fonction est absente ou refusée, utilisez le remplissage habituel ou la saisie manuelle. Pour retirer la copie du gestionnaire, supprimez aussi son entrée dans les paramètres du navigateur.
 - Dans l’APK Android, la sauvegarde des accès S3 laisse le mot de passe à saisir. Pour utiliser le gestionnaire Web sur Android, ouvrez le site HTTPS dans un navigateur compatible.
 - Sur le bureau Linux avec un [trousseau disponible](desktop/README.md), **Sauvegarder le mot de passe** autorise aussi l’ouverture automatique. Toute personne ayant accès à votre session déverrouillée peut alors lire vos fichiers. Fermer la fenêtre conserve ce choix. Utilisez **Verrouiller** pour imposer une saisie manuelle avant une nouvelle reprise.
 
-**Sur Windows**, le port du lanceur change à chaque démarrage. Le nouveau lanceur conserve le profil chiffré sous votre compte Windows avec DPAPI si vous demandez sa sauvegarde. Le mot de passe GUUU reste nécessaire. Avec un ancien lanceur, utilisez **Gérer le compte → Télécharger mon profil** puis importez manuellement ce fichier à la prochaine ouverture. Conservez votre copie jusqu’à vérification de la réouverture. Exportez-le à nouveau après une rotation des accès ou pour actualiser le repère du journal. L’oubli dans GUUU laisse les fichiers téléchargés sur le disque. Supprimez séparément les exemplaires devenus inutiles.
+**Sur Windows**, le port du lanceur change à chaque démarrage. Le lanceur en développement conserve le profil chiffré sous votre compte Windows avec DPAPI si vous demandez sa sauvegarde. Le mot de passe GUUU reste nécessaire. Dans la version en développement, **Paramètres → Mon compte → Télécharger mon profil** permet aussi de conserver une copie indépendante lorsque cette option est proposée. Avec le lanceur RC17, utilisez **Gérer le compte → Télécharger mon profil** puis importez manuellement ce fichier à la prochaine ouverture. Conservez votre copie jusqu’à vérification de la réouverture. Exportez-le à nouveau après une rotation des accès ou pour actualiser le repère du journal. L’oubli dans GUUU laisse les fichiers téléchargés sur le disque. Supprimez séparément les exemplaires devenus inutiles.
 
 **Oublier cet appareil** retire le profil choisi localement. Gardez vos coordonnées et vos accès S3 séparément. Effacer les données du site, changer de navigateur ou quitter une session privée peut imposer de tout ressaisir. La protection locale ne protège pas contre un script malveillant actif pendant la connexion. Un ancien indice d’adresse ne contient pas les clés nécessaires à la reprise.
 
@@ -116,16 +118,18 @@ Si la création est interrompue, vérifiez d’abord ce préfixe. Si seule l’e
 
 ### Préparer le secours du propriétaire
 
-Depuis le coffre ouvert, choisissez **Secours du propriétaire**. Téléchargez la référence, puis sauvegardez l’enveloppe chiffrée avec un mot de passe distinct. Gardez la clé de récupération séparément. La référence permet de comparer l’empreinte de l’enveloppe, sans garantir que la copie est la plus récente.
+Depuis le coffre ouvert, choisissez **Paramètres → Sauvegarde et restauration → Récupérer mon compte**. Téléchargez la référence, puis choisissez **Enregistrer les informations de récupération** avec un mot de passe distinct. Gardez la clé de récupération séparément. La référence permet de comparer l’empreinte de l’enveloppe, sans garantir que la copie est la plus récente.
 
-Le kit ne contient ni le journal ni les fichiers. Si `account.key` manque, indiquez les coordonnées S3 et le secret du coffre, puis ouvrez **Ouvrir un coffre existant → Restaurer une enveloppe manquante**. Vérifiez le kit et le préfixe avant de confirmer. Contrôlez ensuite le journal et les fichiers. Une ancienne enveloppe peut rendre un ancien mot de passe utilisable. Renouvelez le kit après changement de secret. Si la clé maîtresse est compromise, rechiffrez les données dans un nouveau coffre.
+Le kit ne contient ni le journal ni les fichiers. Si `account.key` manque, indiquez les coordonnées S3 et le secret du coffre, puis ouvrez **Ouvrir un coffre existant → Restaurer les informations de récupération**. Vérifiez le kit et le préfixe avant de confirmer. Contrôlez ensuite le journal et les fichiers. Une ancienne enveloppe peut rendre un ancien mot de passe utilisable. Renouvelez le kit après changement de secret. Si la clé maîtresse est compromise, rechiffrez les données dans un nouveau coffre.
 
-### Copier vers un autre fournisseur
+### Changer de stockage
 
 1. Vérifiez le quota, les frais de transfert, le chiffrement côté fournisseur et les droits sur un espace de test. Vérifiez qu’une création conditionnelle refuse réellement d’écraser un objet. Gardez une sauvegarde indépendante.
-2. Sur le coffre source, choisissez **Copier vers un autre fournisseur**, entrez les nouveaux accès puis **Comparer les inventaires**. Contrôlez les deux adresses et le volume. Prévoyez plusieurs lectures complètes.
+2. Sur le coffre source, choisissez **Paramètres → Stockage → Changer de stockage**, entrez les nouveaux accès puis **Comparer les inventaires**. Contrôlez les deux adresses et le volume. Prévoyez plusieurs lectures complètes.
 3. Arrêtez les écritures sur tous les appareils. Confirmez puis choisissez **Copier et vérifier**. En cas d’interruption, relancez la comparaison avec les mêmes accès. Les objets présents sont contrôlés de nouveau. En cas de divergence, conservez les deux copies et examinez le conflit.
-4. Après vérification, choisissez **Basculer vers la destination**. Contrôlez les dossiers, les tags, les positions de lecture et un téléchargement. Renouvelez les liens et droits nécessaires. Gardez la source intacte. Si vous avez écrit sur la destination, réconciliez les changements avant tout retour à la source.
+4. Sans fermer les paramètres, choisissez **Tester l’ouverture de la copie**. GUUU lit le premier bloc d’un fichier non vide. Si aucun fichier ne contient de données, il actualise la liste. Vérifiez l’adresse et les nombres de fichiers et de dossiers affichés. Si le test échoue, la source reste active. Vérifiez les droits de lecture et la connexion avant de réessayer.
+5. Gardez les écritures suspendues et choisissez **Basculer vers la destination**. GUUU contrôle de nouveau les deux inventaires, compare les objets et vérifie leurs empreintes, puis relit les inventaires avant de changer de compte actif. Ces lectures peuvent être facturées. Si le changement reste incertain, conservez les deux copies et vérifiez les profils locaux avant de reprendre.
+6. Sur la destination, contrôlez les dossiers, les tags, les positions de lecture et un téléchargement. Renouvelez les liens et droits nécessaires. Gardez la source intacte. Si vous avez écrit sur la destination, réconciliez les changements avant tout retour à la source.
 
 Pour renouveler uniquement les clés du même emplacement, choisissez **Mettre à jour mes accès** depuis le profil verrouillé. Vérifiez la connexion avec la nouvelle paire avant de révoquer vous-même les anciens accès.
 
@@ -153,7 +157,7 @@ Préparez vos accès avec ces exemples fictifs.
 <a id="appairage"></a>
 ### Connecter un autre appareil personnel
 
-1. Sur l’appareil connecté, ouvrez **Gérer le compte** puis **Associer mon autre appareil**.
+1. Sur l’appareil connecté, ouvrez **Paramètres → Mes appareils → Ajouter un appareil**.
 2. Sur votre deuxième appareil, scannez le QR code ou ouvrez le lien privé dans les deux minutes. Choisissez **Continuer**.
 3. Vérifiez le compte, le stockage et les trois groupes de chiffres **sur les deux écrans**. S’ils diffèrent ou si vous n’avez pas demandé cette opération, fermez la fenêtre. Si tout correspond, acceptez sur chaque appareil.
 4. Saisissez votre mot de passe GUUU sur le nouvel appareil. Si la saisie échoue, réessayez dans le même formulaire.
@@ -171,7 +175,7 @@ Sans relais, transmettez directement le fichier chiffré et communiquez la phras
 
 Sur l’appareil destinataire, ouvrez le lien, puis **Continuer** lorsque vous êtes prêt. Cette confirmation consomme le lien, même si la connexion se coupe pendant la réception. Conservez le fichier reçu pour pouvoir réessayer après fermeture. Vérifiez l’origine du stockage et le compte auprès de l’expéditeur par un autre canal avant de poursuivre.
 
-- Un **kit de compte** permet de choisir votre mot de passe personnel et d’activer un espace préparé pour vous. Le gestionnaire doit déjà avoir configuré vos droits S3. GUUU ne crée pas d’abonnement E2 et n’impose pas de quota fournisseur.
+- Un **fichier d’activation du compte** permet de choisir votre mot de passe personnel et d’activer un espace préparé pour vous. Le gestionnaire doit déjà avoir configuré vos droits S3. GUUU ne crée pas d’abonnement E2 et n’impose pas de quota fournisseur.
 - Une **invitation** donne accès à un espace existant ou à une boîte de dépôt selon le rôle attribué. L’invitation demande toujours vos propres clés S3 dédiées.
 
 <a id="gestionnaire"></a>
@@ -179,39 +183,54 @@ Sur l’appareil destinataire, ouvrez le lien, puis **Continuer** lorsque vous �
 
 Le gestionnaire attribue du stockage. Le titulaire administre le contenu de son espace. La personne qui contrôle le bucket peut toujours bloquer l’accès, supprimer ou remplacer des objets selon ses droits. Elle ne reçoit pas automatiquement les secrets de déchiffrement.
 
-1. Convenez avec votre ami d’un identifiant neuf. Dans **Gestionnaire · Préparer un kit**, saisissez le nom du bucket, son origine HTTPS, la région et cet identifiant.
+1. Convenez avec votre ami d’un identifiant neuf. Dans **Gestionnaire · Préparer un fichier d’activation**, saisissez le nom du bucket, son origine HTTPS, la région et cet identifiant.
 2. Cliquez sur **Télécharger la politique IAM**. IAM désigne les règles de permissions du fournisseur. Le fichier décrit les droits demandés pour le préfixe de ce compte. Son téléchargement ne modifie aucun droit.
 3. Dans la console du fournisseur, créez une identité dédiée sans autres autorisations. Appliquez la politique si elle est prise en charge. Vérifiez les droits hérités des groupes et les règles du bucket. Si le fournisseur propose uniquement l’accès au bucket entier, **arrêtez ici**.
 4. Vérifiez avec cette identité qu’elle peut lire et créer dans son espace, qu’elle ne peut pas écraser un objet existant, supprimer un fichier, lire un autre espace ou modifier les règles du bucket. Réservez les essais aux objets de test. Le protocole automatisé pour bucket vide décrit dans [les tests de permissions](tests/permissions/README.md) ne convient pas à un bucket déjà utilisé.
-5. Dans GUUU, entrez uniquement la paire de clés dédiée. Choisissez une phrase de transport forte, indépendante du futur mot de passe. Confirmez puis cliquez sur **Générer le kit .guuuaccount**.
-6. Remettez le fichier et sa phrase par deux canaux différents. Confirmez séparément l’adresse HTTPS et l’identifiant. Le kit contient les accès S3 chiffrés. Protégez-le comme un secret.
+5. Dans GUUU, entrez uniquement la paire de clés dédiée. Choisissez une phrase de transport forte, indépendante du futur mot de passe. Confirmez puis cliquez sur **Générer le fichier .guuuaccount**.
+6. Remettez le fichier et sa phrase par deux canaux différents. Confirmez séparément l’adresse HTTPS et l’identifiant. Le fichier contient les accès S3 chiffrés. Protégez-le comme un secret.
 
-GUUU vérifie notamment que le compte semble libre, qu’une demande de liste hors de son préfixe est refusée et qu’un objet témoin ne peut pas être remplacé. Ce contrôle ponctuel ne prouve pas tous les droits. Le kit prépare une activation. Il ne réserve pas définitivement l’identifiant. Toute personne disposant des droits nécessaires pourrait tenter de l’activer avant son destinataire.
+GUUU vérifie notamment que le compte semble libre, qu’une demande de liste hors de son préfixe est refusée et qu’un objet témoin ne peut pas être remplacé. Ce contrôle ponctuel ne prouve pas tous les droits. Le fichier prépare une activation. Il ne réserve pas définitivement l’identifiant. Toute personne disposant des droits nécessaires pourrait tenter de l’activer avant son destinataire.
 
 <details>
 <summary>Compatibilité S3 et configuration du navigateur</summary>
 
 Le client utilise les adresses HTTPS avec nom du bucket dans le nom d’hôte, les requêtes signées SigV4, les listes d’objets et les créations conditionnelles. Le fournisseur doit respecter `If-None-Match: *` et renvoyer 412 si l’objet existe déjà. GUUU conserve un témoin de contrôle dans le compte.
 
-Configurez CORS pour autoriser l’origine exacte de l’application, GET et PUT ainsi que les en-têtes `Authorization`, `If-None-Match`, `x-amz-date` et `x-amz-content-sha256`. Pour révoquer un partage direct ou nettoyer une offre d’association, exposez aussi `ETag` et autorisez `If-Match` et DELETE sous les seuls préfixes concernés. Une politique de kit restreinte ne permet pas la suppression. Sans ces droits, choisissez une courte durée dès la création. Le site public utilise `https://guuu.fr` et l’APK utilise `https://appassets.androidplatform.net`. Les lanceurs locaux peuvent employer un port variable. Vérifiez l’origine réellement utilisée. CORS permet au navigateur de communiquer avec S3. Seuls les contrôles d’identité du stockage déterminent les droits réels.
+Configurez CORS pour autoriser l’origine exacte de l’application, GET et PUT ainsi que les en-têtes `Authorization`, `If-None-Match`, `x-amz-date` et `x-amz-content-sha256`. Pour révoquer un partage direct ou nettoyer une offre d’association, exposez aussi `ETag` et autorisez `If-Match` et DELETE sous les seuls préfixes concernés. Une politique restreinte du fichier d’activation ne permet pas la suppression. Sans ces droits, choisissez une courte durée dès la création. Le site public utilise `https://guuu.fr` et l’APK utilise `https://appassets.androidplatform.net`. Les lanceurs locaux peuvent employer un port variable. Vérifiez l’origine réellement utilisée. CORS permet au navigateur de communiquer avec S3. Seuls les contrôles d’identité du stockage déterminent les droits réels.
 
 </details>
 
 <a id="activation"></a>
 ## Titulaire · activer mon espace personnel
 
-1. Dépliez **Utiliser un kit de compte**. Dans **Ouvrir mon kit de compte**, choisissez le fichier `.guuuaccount` et saisissez sa phrase de transport.
+1. Dépliez **Utiliser un fichier d’activation du compte**. Dans **Ouvrir mon fichier d’activation du compte**, choisissez le fichier `.guuuaccount` et saisissez sa phrase de transport.
 2. Indiquez l’URL et l’identifiant que vous avez confirmés avec le gestionnaire. N’envoyez vos accès à aucune adresse inconnue.
 3. Cochez **Première activation** une seule fois. Choisissez votre propre mot de passe, différent de la phrase de transport, puis cliquez sur **Ouvrir mon Drive**.
 4. Notez votre clé de récupération hors de l’appareil. Le gestionnaire n’a besoin ni de cette clé ni de votre mot de passe.
-5. Pour les connexions suivantes, réutilisez le kit, sa phrase, les mêmes coordonnées et votre mot de passe, sans cocher la première activation.
+5. Pour les connexions suivantes, réutilisez le fichier d’activation, sa phrase, les mêmes coordonnées et votre mot de passe, sans cocher la première activation.
 
-Si le compte est déjà actif alors que vous ne l’avez jamais ouvert, interrompez la procédure et contactez le gestionnaire. S’il manque le kit ou si ses clés ont été révoquées, demandez des accès S3 de remplacement limités au même espace. Utilisez ensuite le formulaire direct.
+Si le compte est déjà actif alors que vous ne l’avez jamais ouvert, interrompez la procédure et contactez le gestionnaire. S’il manque le fichier d’activation ou si ses clés ont été révoquées, demandez des accès S3 de remplacement limités au même espace. Utilisez ensuite le formulaire direct.
 
 <a id="bibliotheque"></a>
 ## Utiliser la bibliothèque
 
-Sur téléphone, faites défiler les vues horizontalement et touchez **⋯** sur la ligne d’un fichier pour accéder à ses actions. Ouvrez **Gérer le compte** pour les préférences, le partage et les sauvegardes.
+Sur téléphone, faites défiler les vues horizontalement et touchez **⋯** sur la ligne d’un fichier pour accéder à ses actions. Ouvrez **Paramètres** dans la barre latérale. Les rubriques disponibles dépendent des droits du compte actif.
+
+| Dans Paramètres | Où aller |
+|---|---|
+| Mon compte | Ajouter un compte, retrouver le carnet synchronisé ou télécharger un profil Windows |
+| Mes appareils | Ajouter un appareil personnel. GUUU ne connaît pas tous les appareils autorisés à distance. |
+| Partages | Ouvrir un lien ou un fichier, gérer les envois, inviter et traiter les dépôts |
+| Sauvegarde et restauration | Copier les fichiers, vérifier une sauvegarde ou préparer la récupération du compte |
+| Stockage | Consulter le fournisseur et changer d’emplacement. « Non disponible » signifie que le quota est inconnu. |
+| Lecture multimédia | Choisir les langues audio et les sous-titres |
+| Apparence | Choisir le thème clair, sombre ou celui du système |
+| Sécurité | Gérer l’ouverture automatique et verrouiller toutes les sessions locales |
+| Paramètres avancés | Configurer le site de partage ou vérifier les fichiers |
+| À propos | Identifier le client, sa plateforme et les sources d’aide |
+
+**Trois copies à distinguer.** Le profil enregistré facilite la connexion. Les informations de récupération servent à rouvrir le coffre. Seule une sauvegarde des données contient une copie de vos fichiers.
 
 **Avant chaque import, vérifiez le compte actif et le dossier ouvert.** La sélection déclenche immédiatement le chiffrement et l’envoi. Les fichiers d’origine restent sur votre appareil.
 
@@ -220,11 +239,11 @@ Sur téléphone, faites défiler les vues horizontalement et touchez **⋯** sur
 | Importer des fichiers et des dossiers | Déposez-les dans la fenêtre lorsque votre navigateur le permet. Sinon, ouvrez **Nouveau** puis **Importer des fichiers** ou **Importer un dossier**. Les possibilités de sélection multiple dépendent du système. |
 | Retrouver mon classement | Parcourez les dossiers ou utilisez les vues images, musique, vidéos et documents. Les catégories et filtres ne déplacent pas les originaux. |
 | Retrouver un élément | Recherchez son nom, filtrez par étiquette, consultez vos favoris ou ouvrez une liste de lecture. Réinitialisez les étiquettes si une vue paraît vide. |
-| Lire une vidéo ou un morceau | Ouvrez le fichier dans son lecteur. Dans **Préférences**, choisissez les langues, par exemple `fr` ou `en`, puis **Enregistrer**. Les pistes proposées dépendent du média et du lecteur. |
+| Lire une vidéo ou un morceau | Ouvrez le fichier dans son lecteur. Dans **Paramètres → Lecture multimédia**, choisissez les langues, par exemple `fr` ou `en`, puis **Enregistrer**. Les pistes proposées dépendent du média et du lecteur. |
 | Afficher les sous-titres | Placez par exemple `Film.webm` et `Film.fr.srt` ou `Film.fr.vtt` dans le même dossier. Sélectionnez la piste dans le lecteur. Utilisez `off` pour désactiver la sélection automatique. |
 | Afficher une photo ou un document | Ouvrez l’aperçu. Si le format n’est pas reconnu, téléchargez une copie et ouvrez-la avec une application compatible. Une copie exportée en clair reste lisible après verrouillage. |
-| Changer de compte | Dans **Gérer le compte**, cliquez sur **+ Compte**, connectez le second espace puis choisissez le compte actif. **Verrouiller** ferme le compte actif. **Tout verrouiller** ferme toutes les sessions. |
-| Retrouver mes adresses | **Mes adresses S3** conserve les raccourcis sur cet appareil. Pour les synchroniser, ouvrez les deux comptes, revenez au premier et utilisez **Carnet synchronisé** puis **Mémoriser dans le compte actif**. Les clés et mots de passe restent à fournir. |
+| Changer de compte | Dans **Paramètres → Mon compte**, cliquez sur **+ Compte**, connectez le second espace puis choisissez le compte actif. **Verrouiller** ferme le compte actif. **Paramètres → Sécurité → Tout verrouiller** ferme toutes les sessions locales. |
+| Retrouver mes adresses | **Mes adresses S3** conserve les raccourcis sur cet appareil. Pour les synchroniser, ouvrez les deux comptes, revenez au premier et utilisez **Paramètres → Mon compte → Carnet synchronisé** puis **Mémoriser dans le compte actif**. Les clés et mots de passe restent à fournir. |
 
 ### Transférer un lot volumineux
 
@@ -264,7 +283,7 @@ Cliquez sur **Sélectionner** et cochez des fichiers ou des dossiers. Ouvrez un 
 
 **Pour supprimer plusieurs éléments**, choisissez **Sélectionner**, cochez les fichiers et dossiers, puis **Supprimer**. Vérifiez le décompte avant de confirmer. Le contenu d’un dossier coché est inclus une seule fois. Le propriétaire peut retrouver les éléments dans la **Corbeille** et les restaurer. Les anciens clients peuvent encore les afficher à leur ancien emplacement. Mettez tous les appareils à jour.
 
-Cette opération ne libère pas d’espace sur S3 et ne révoque pas les partages déjà diffusés. Gérez ces liens dans **Mes liens de partage**.
+Cette opération ne libère pas d’espace sur S3 et ne révoque pas les partages déjà diffusés. Gérez ces liens dans **Paramètres → Partages → Mes liens de partage**.
 
 **Pour ranger vos fichiers**, cochez les éléments puis choisissez **Copier** ou **Couper**. Ouvrez le dossier de destination dans **Mon Drive** et choisissez **Coller ici**. Les raccourcis Ctrl+C, Ctrl+X et Ctrl+V fonctionnent aussi avec la touche ⌘. Ce presse-papiers appartient au compte propriétaire ouvert et disparaît au verrouillage. **Couper** laisse les originaux en place jusqu’au collage.
 
@@ -293,7 +312,7 @@ Sur le Web, utilisez HTTPS et autorisez les service workers de ce site. En leur 
 
 ### Ouvrir un lien reçu
 
-**Version en développement.** À l’accueil ou dans **Gérer le compte**, choisissez **Ouvrir un lien ou un fichier**. Collez le lien, choisissez le fichier d’accès `Acces-GUUU.guuu` ou chargez l’image du QR si votre appareil le permet. Vérifiez le domaine avant de confirmer. Fermez le partage en lecture seule pour retrouver votre Drive. Verrouillez le compte avant une association ou une activation.
+**Version en développement.** À l’accueil ou dans **Paramètres → Partages**, choisissez **Ouvrir un lien ou un fichier**. Collez le lien, choisissez le fichier d’accès `Acces-GUUU.guuu` ou chargez l’image du QR si votre appareil le permet. Vérifiez le domaine avant de confirmer. Fermez le partage en lecture seule pour retrouver votre Drive. Verrouillez le compte avant une association ou une activation.
 
 Le lien, le QR et le fichier donnent les mêmes droits jusqu’à la même échéance. Toute personne qui les reçoit peut les transmettre. Envoyez la phrase de protection séparément. Les fichiers ajoutés ensuite au dossier restent privés.
 
@@ -305,7 +324,7 @@ Sur ordinateur et sur Android, vous pouvez poursuivre dans la page Web ou choisi
 
 ### Choisir le domaine des liens
 
-À l’accueil ou dans **Préférences**, ouvrez **Adresse publique des liens**. Indiquez votre site HTTPS de confiance, par exemple `https://drive.example.org/` ou `https://drive.example.org/portable/`, puis enregistrez. Les prochains liens et QR utilisent immédiatement ce site pour les destinataires sans application. Les liens déjà envoyés et le stockage S3 restent inchangés.
+À l’accueil ou dans **Paramètres → Paramètres avancés → Service de partage avancé**, ouvrez **Adresse publique des liens**. Indiquez votre site HTTPS de confiance, par exemple `https://drive.example.org/` ou `https://drive.example.org/portable/`, puis enregistrez. Les prochains liens et QR utilisent immédiatement ce site pour les destinataires sans application. Les liens déjà envoyés et le stockage S3 restent inchangés.
 
 Pour héberger cette interface, extrayez le [ZIP statique](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-static.zip) dans le répertoire servi à cette adresse. Autorisez son origine HTTPS dans les règles CORS du stockage. Vérifiez le site avant d’y saisir un secret. Le code de la page peut lire le fragment privé du lien.
 
@@ -314,9 +333,9 @@ Le réglage de la [passerelle facultative](gateway/README.md#domaine-personnalis
 ### Envoyer seulement les fichiers choisis
 
 1. Dans **Mon Drive**, choisissez **Sélectionner** et cochez des fichiers ou des dossiers. Pour une liste existante, utilisez **Partager la liste**.
-2. Choisissez **Partager** puis une durée de 1 heure, 24 heures ou 7 jours. Pour les contenus privés, ajoutez une phrase distincte et transmettez-la séparément.
+2. Choisissez **Partager** puis une durée de 1 heure, 24 heures, 7 jours ou une durée personnalisée de 1 à 10 080 minutes. Pour les contenus privés, ajoutez une phrase distincte et transmettez-la séparément.
 3. Choisissez **Créer le lien**, puis **Copier le lien**. Le destinataire peut consulter les fichiers et les télécharger sans compte. Toute personne possédant le lien complet et, si nécessaire, sa phrase, a le même accès. Évitez les raccourcisseurs de liens.
-4. Utilisez **Révoquer** pour empêcher de nouvelles ouvertures. Les personnes qui ont déjà récupéré le partage peuvent conserver les données et utiliser les autorisations de lecture déjà reçues jusqu’à leur expiration.
+4. Utilisez **Retirer l’accès** pour empêcher de nouvelles ouvertures. Les personnes qui ont déjà récupéré le partage peuvent conserver les données et utiliser les autorisations de lecture déjà reçues jusqu’à leur expiration.
 
 Le mode direct crée un manifeste sous `shares/` dans le coffre. Prévoyez son nettoyage après expiration. Pour changer la sélection ou la durée, créez un autre lien. Le lien contient un secret après `#`. GUUU publie un inventaire chiffré de la sélection, avec des autorisations temporaires de lecture des seuls blocs choisis. Le contenu reste sur S3. L’identifiant public de la clé de signature et le nom du stockage sont visibles du destinataire. La clé secrète S3 et le journal du compte ne lui sont pas communiqués. Les gros lots peuvent dépasser la taille maximale de l’inventaire. Dans ce cas, répartissez les fichiers sur plusieurs liens.
 
@@ -337,11 +356,11 @@ Les anciens liens retrouvent les dossiers à partir des chemins conservés. Les 
 
 Ce mode exige une passerelle. Activez le mode relais et sélectionnez **Sans expiration** après **7 jours**. Conservez l’historique sur cet appareil. Sur le bureau éphémère, préférez le client Web HTTPS pour garder la gestion après fermeture.
 
-L’adresse reste révocable. Les [autorisations S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html) durent sept jours. GUUU tente de les renouveler dans les trois derniers jours quand le compte propriétaire est ouvert au premier plan sur cet appareil. Une phrase de protection ou une sélection modifiée impose une actualisation manuelle. Si le propriétaire reste absent trop longtemps, la lecture est suspendue. **Actualiser** dans **Mes liens de partage** rétablit l’accès sur la même adresse. Cette option ne concerne jamais les invitations ni les kits.
+L’adresse reste révocable. Les [autorisations S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html) durent sept jours. GUUU tente de les renouveler dans les trois derniers jours quand le compte propriétaire est ouvert au premier plan sur cet appareil. Une phrase de protection ou une sélection modifiée impose une actualisation manuelle. Si le propriétaire reste absent trop longtemps, la lecture est suspendue. **Actualiser** dans **Paramètres → Partages → Mes liens de partage** rétablit l’accès sur la même adresse. Cette option ne concerne jamais les invitations ni les kits.
 
 ### Retrouver mes liens de lecture
 
-Ouvrez **Mes liens de partage** dans le compte qui les a créés. Le client conserve un historique local chiffré sur les origines HTTPS stables. Sur le bureau à port temporaire, il disparaît à la fermeture de la fenêtre. Un autre appareil ou un navigateur dont vous avez effacé les données ne retrouve pas cet historique. Révoquez les liens encore actifs avant d’effacer les données du client.
+Ouvrez **Paramètres → Partages → Mes liens de partage** dans le compte qui les a créés. Le client conserve un historique local chiffré sur les origines HTTPS stables. Sur le bureau à port temporaire, il disparaît à la fermeture de la fenêtre. Un autre appareil ou un navigateur dont vous avez effacé les données ne retrouve pas cet historique. Révoquez les liens encore actifs avant d’effacer les données du client.
 
 Pour les partages via relais, **Actualiser** conserve le lien et son échéance. Ouvrez l’aperçu, vérifiez tous les fichiers, y compris les ajouts dans les sous-dossiers, puis cochez la confirmation et choisissez **Actualiser le même lien**. Un lien protégé demande sa phrase. Rien de nouveau n’est publié sans votre accord. Le destinataire doit rouvrir le lien pour voir les changements. Les fichiers déjà récupérés restent chez le destinataire.
 
@@ -349,7 +368,7 @@ Pour ces mêmes partages, **Renouveler** crée une nouvelle adresse sur le domai
 
 ### Donner accès à un espace entier
 
-**Un kit donne accès à son propre coffre. Une invitation donne accès à l’espace de quelqu’un d’autre.** Le fichier `.guuuaccount` sert au premier usage. Le fichier `.guuuinvite` sert au second. Une invitation ne contient pas les clés S3 du propriétaire.
+**Un fichier d’activation donne accès à son propre coffre. Une invitation donne accès à l’espace de quelqu’un d’autre.** Le fichier `.guuuaccount` sert au premier usage. Le fichier `.guuuinvite` sert au second. Une invitation ne contient pas les clés S3 du propriétaire.
 
 > Créez un compte réservé au partage, par exemple « Cinéma ». Un lecteur peut déchiffrer **tout le compte partagé**, notamment son historique et son carnet, ainsi que les ajouts futurs. Un dossier ou un filtre ne constitue pas une frontière de sécurité.
 
@@ -363,7 +382,7 @@ Pour ces mêmes partages, **Renouveler** crée une nouvelle adresse sur le domai
 
 ### Inviter en lecture
 
-1. Ouvrez le compte à partager. Vérifiez son nom puis ouvrez **Inviter à ce compte**.
+1. Ouvrez le compte à partager. Vérifiez son nom puis ouvrez **Paramètres → Partages → Inviter à ce compte**.
 2. Choisissez **Lecteur**. Indiquez le nom du bucket, confirmez votre mot de passe propriétaire et définissez une nouvelle phrase dédiée à cette invitation.
 3. Choisissez **Créer l’invitation**, puis téléchargez la politique IAM et le fichier d’invitation.
 4. Si vous ne gérez pas le bucket, transmettez uniquement la politique au gestionnaire. Il doit créer et tester une identité S3 restreinte pour ce lecteur. N’envoyez pas votre mot de passe, vos clés S3 ni votre récupération.
@@ -415,7 +434,7 @@ Trois fichiers ou dossiers ont des usages différents.
 
 ### Sauvegarde complète V2
 
-1. Vérifiez le compte actif. Ouvrez **Sauvegarde complète · V2** et choisissez **Exporter**. Répétez l’opération séparément pour chaque compte à protéger.
+1. Vérifiez le compte actif. Ouvrez **Paramètres → Sauvegarde et restauration → Sauvegarder mes données** et choisissez **Exporter**. Répétez l’opération séparément pour chaque compte à protéger.
 2. Choisissez **Dossier local** sur un support indépendant ou **Bucket S3** si vous disposez d’une destination autorisée. Avec un seul bucket, préférez un disque externe. Une deuxième copie dans le même bucket disparaîtrait avec lui.
 3. Donnez un nom exact à l’archive et un mot de passe de sauvegarde robuste et distinct. Conservez ces deux informations séparément du support. Laissez le traitement aller jusqu’à la vérification finale.
 4. Choisissez **Vérifier**. Sélectionnez le même dossier parent ou la même destination et indiquez le nom et le mot de passe. Ne déplacez pas séparément les fichiers chiffrés du dossier.
@@ -427,11 +446,11 @@ Trois fichiers ou dossiers ont des usages différents.
 
 **Ce qu’il faut conserver séparément.** Les dossiers, contenus, métadonnées, listes, historique, préférences et carnet sont sauvegardés. Gardez à part les accès S3, kits, clés de récupération et invitations. Une restauration ne reproduit pas les droits du fournisseur.
 
-**Anciennes archives.** Pour un fichier unique `.guuu`, utilisez **Ancien format · fichier unique**. Ce format est limité à 256 Mio et 5 000 éléments. À l’accueil, **Vérifier une sauvegarde hors ligne** fonctionne une fois le client chargé. En cas d’interruption après réservation d’un ancien compte cible, recommencez sur un autre compte neuf.
+**Anciennes archives.** Pour un fichier unique `.guuu`, utilisez **Paramètres → Sauvegarde et restauration → Sauvegarde en fichier unique .guuu**. Ce format est limité à 256 Mio et 5 000 éléments. À l’accueil, **Vérifier une sauvegarde hors ligne** fonctionne une fois le client chargé. En cas d’interruption après réservation d’un ancien compte cible, recommencez sur un autre compte neuf.
 
 ### Vérifier qu’aucun fichier ne manque
 
-Dans **Contrôle d’intégrité**, acceptez la relecture du compte puis choisissez **Contrôler le compte**. Après un contrôle réussi, utilisez **Créer un repère** et placez le fichier hors du bucket. Après reconnexion, choisissez **Comparer au repère** avec la dernière version fiable. Les ajouts sont permis. Si un événement manque, conservez le repère précédent et vérifiez la sauvegarde indépendante. Le contrôle sans repère peut accepter un état ancien mais cohérent. Verrouillez le compte pour interrompre la lecture.
+Dans **Paramètres → Paramètres avancés → Vérifier mes fichiers**, acceptez la relecture du compte puis choisissez **Contrôler le compte**. Après un contrôle réussi, utilisez **Créer un repère** et placez le fichier hors du bucket. Après reconnexion, choisissez **Comparer au repère** avec la dernière version fiable. Les ajouts sont permis. Si un événement manque, conservez le repère précédent et vérifiez la sauvegarde indépendante. Le contrôle sans repère peut accepter un état ancien mais cohérent. Verrouillez le compte pour interrompre la lecture.
 
 <a id="depannage"></a>
 ## Dépannage
@@ -439,7 +458,7 @@ Dans **Contrôle d’intégrité**, acceptez la relecture du compte puis choisis
 | Symptôme | Action conseillée |
 |---|---|
 | Compte introuvable | Vérifiez l’origine exacte, la région et l’identifiant. Pour un ancien coffre Linux, utilisez la migration ci-dessous. |
-| 403 ou kit refusé | Vérifiez les droits de l’identité dédiée. Un 403 hors espace est attendu pour le contrôle d’isolation. Un accès hors espace réussi est dangereux. Ne contournez pas ce contrôle avec une clé administrateur. |
+| 403 ou fichier d’activation refusé | Vérifiez les droits de l’identité dédiée. Un 403 hors espace est attendu pour le contrôle d’isolation. Un accès hors espace réussi est dangereux. Ne contournez pas ce contrôle avec une clé administrateur. |
 | Connexion Android | Comparez la destination affichée et l’identifiant avec ceux du bureau. Utilisez **Se connecter** pour un compte existant. Vérifiez l’heure automatique et la version de WebView. Si le compteur avance, laissez la lecture du journal se terminer. En cas d’échec, relevez uniquement le message et l’étape, sans joindre vos clés. |
 | Connexion bloquée dans le navigateur | Vérifiez le certificat HTTPS, CORS et l’horloge de l’appareil. Confirmez que les erreurs S3 sont aussi visibles par le navigateur. |
 | Conflit 412 | Le second envoi du témoin doit échouer ainsi. Pour une création déjà effectuée, revenez à **Se connecter**. Ne supprimez pas les objets du compte. |
