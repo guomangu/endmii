@@ -80,8 +80,8 @@ Le 18 décembre 2026, `npm audit --audit-level=low` sur ui et tests/browser n’
 | ID | Procédure | Attendu | État vérifié |
 |---|---|---|---|
 | T01 | Installer sur profil vierge, créer puis rouvrir le coffre | Parcours simple, aucune question sur le journal ou sa version | Partiel. Création et réouverture v1/v2 sous Chromium, paquets natifs à qualifier. |
-| T02 | Essayer les trois politiques de mémorisation, fermer puis relancer deux fois | Comportement conforme à chaque choix | À qualifier |
-| T03 | Verrouiller, déconnecter, oublier A puis ouvrir B | Aucune réouverture involontaire, aucun contenu croisé | À qualifier |
+| T02 | Essayer les trois politiques de mémorisation, fermer puis relancer deux fois | Comportement conforme à chaque choix | Partiel. Chromium sur b5ba50b, trousseau simulé, deux redémarrages complets par politique. Aucune mémorisation, profil manuel et ouverture automatique conformes. Restent les trousseaux natifs. |
+| T03 | Verrouiller, déconnecter, oublier A puis ouvrir B | Aucune réouverture involontaire, aucun contenu croisé | Partiel. Même banc, verrouillage maintenu au redémarrage, mot de passe retiré à la déconnexion, profil oublié, aucun nom ni fichier de A dans B. À répéter sur appareils. |
 | T04 | Invalider le trousseau, refuser le stockage navigateur, changer le port Windows | Solution manuelle sûre et conservation des profils valides | Partiel. Changement de port simulé, refus et invalidation natifs à qualifier. |
 | T05 | Changer les autorisations S3 puis reconnecter le même coffre | Aucun coffre dupliqué, aucune perte de données | À qualifier |
 | T06 | Bloquer site GUUU et relais depuis une application installée | Drive, lecture, import direct et partage temporaire opérationnels | Partiel. Connexion affichée dans l’APK RC17 sans réseau. Fonctionnement S3 à contrôler. |
@@ -99,7 +99,7 @@ Le 18 décembre 2026, `npm audit --audit-level=low` sur ui et tests/browser n’
 | T18 | Installer sur profils vierges, lire, diffuser et scanner un QR | Aucune demande micro, refus caméra contournable par collage | Partiel. Permissions du paquet RC17 et refus dans Chromium. Diffusion et QR à vérifier sur appareil. |
 | T19 | Déployer le même ZIP à la racine puis en sous-dossier, installer la PWA et la mettre à jour | Liens, assets, workers et navigation opérationnels | À qualifier |
 | T20 | Restaurer une sauvegarde et simuler une migration interrompue | Intégrité vérifiée et retour à un état utilisable | Partiel. Restauration Linux isolée réussie. Interruption de migration à vérifier. |
-| T21 | Naviguer au clavier et sur téléphone avec zoom, thème sombre et noms longs | Actions accessibles, texte lisible, focus conservé | À qualifier |
+| T21 | Naviguer au clavier et sur téléphone avec zoom, thème sombre et noms longs | Actions accessibles, texte lisible, focus conservé | Partiel. 1c29302, 35 captures Chromium, six largeurs, paysage, sombre, noms longs, clavier et zoom CSS à 200 %. Restent téléphone, retour Android, zoom natif et lecteur d’écran. |
 | T22 | Mettre à jour la RC17 avec profils et partages existants | Aucun besoin de supprimer l’installation ni de recréer le compte | Partiel. Profils et partages directs testés entre RC17 et fe936f6 dans les deux sens. |
 | T23 | Couper la connexion pendant un transfert puis relancer | Reprise compatible sans corruption ou indication explicite de la limite | À qualifier |
 | T24 | Comparer les cinq vues principales sur les versions emballées | Même vocabulaire et fonctionnalités communes, écarts documentés | Partiel. Cinq écrans Web aux six largeurs. Comparaison des paquets natifs à faire. |
