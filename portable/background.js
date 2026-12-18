@@ -1,5 +1,6 @@
 // The native channel carries only activity flags. No titles, paths or account data.
-let port, heartbeat, commands, watchdog
+let port, heartbeat, commands, watchdog, tagged=false, generation=0, observe
+export function observeNative(callback) { observe=callback }
 export const nativeApp=globalThis.location?.href==='https://appassets.androidplatform.net/portable/' && window===window.top
 let media='off', lastSent=0, video=false
 const transfers=new Map()
@@ -11,7 +12,10 @@ function snapshot() {
   if(!port) return
   lastSent=performance.now()
   const transfer=active()
-  port.postMessage(JSON.stringify(video && media==='playing' && !document.hidden ? {media,transfer,video} : {media,transfer}))
+  const state={media,transfer}
+  if(video && media==='playing' && !document.hidden) state.video=true
+  if(tagged) state.generation=generation
+  port.postMessage(JSON.stringify(state))
   if(media==='playing' || transfer) {
     heartbeat ??= setInterval(snapshot,30000)
   } else {
@@ -39,6 +43,7 @@ export function notifyVideo(active) {
   snapshot()
 }
 export function notifyMedia(state,handlers) {
+  if(handlers!==commands || state!==media) generation++
   media=state
   commands=handlers
   snapshot()
@@ -49,6 +54,17 @@ function notice(message) {
   if(status) status.textContent=message
 }
 function receive({data}) {
+  if(tagged) {
+    const command=/^(play|pause|next|previous|media-stop):([0-9]+)$/.exec(data)
+    if(command) {
+      if(command[2]!==String(generation)) return
+      observe?.(command[1])
+      commands?.[command[1]==='media-stop'?'stop':command[1]]?.()
+      return
+    }
+    if(['play','pause','next','previous'].includes(data)) return
+  }
+  observe?.(data)
   if(data==='ready') {
     clearTimeout(watchdog)
     snapshot()
@@ -75,11 +91,12 @@ if(nativeApp) {
   },5000)
   document.addEventListener('visibilitychange',snapshot)
   window.addEventListener('message',event=>{
-    if(event.source || event.data!=='guuu-background' || event.ports.length!==1) return
+    if(event.source || !['guuu-background','guuu-background-v2'].includes(event.data) || event.ports.length!==1) return
     if(event.origin && event.origin!=='null' && event.origin!==location.origin) return
     port?.close()
-    port=event.ports[0]
-    port.onmessage=receive
+    tagged=event.data==='guuu-background-v2'
+    const channel=port=event.ports[0]
+    channel.onmessage=event=>{ if(port===channel) receive(event) }
     snapshot()
   })
 }
