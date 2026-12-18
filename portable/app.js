@@ -1189,7 +1189,9 @@ function clearDrive(){
   resetSelection()
   $('transfers').hidden=true
   $('transfer-list').replaceChildren()
-  fileTarget=null
+  fileTarget?.cancel()
+  $('import-feedback').textContent=''
+  $('import-alternative').hidden=true
   $('join-form').reset()
   $('join-controls').open=$('share-controls').open=false
   $('join-result').textContent=$('access-role').textContent=''
@@ -2017,23 +2019,130 @@ $('new-folder').onsubmit=event=>{
   $('folder-dialog').close()
   void run(s=>s.mkdir(parent,name),'Dossier créé.')
 }
-for(const [id,trigger] of [['files','upload-files'],['folders','upload-folder']]){
-  $(trigger).onclick=()=>{
-    fileTarget={session:current,folder:parent}
-    expandImport(false)
-    $(id).click()
-  }
-  $(id).onchange=()=>{
-    const files=Array.from($(id).files)
-    $(id).value=''
-    const {session,folder}=fileTarget || {session:current,folder:parent}
-    fileTarget=null
-    if(files.length && session && session===current && session.access!=='reader') {
-      queueFor(session).enqueue(batchLabel('Import',files),
-        (control,report)=>session.upload(folder,files,report,control))
+// A fresh input binds even late OS callbacks to the initiating request.
+function pickInput(id,signal){
+  return new Promise((resolve,reject)=>{
+    const original=$(id), input=original.cloneNode()
+    original.replaceWith(input)
+    const finish=files=>{
+      input.onchange=input.oncancel=null
+      input.value=''
+      signal.removeEventListener('abort',cancel)
+      resolve(files)
     }
+    const cancel=()=>finish(null)
+    signal.addEventListener('abort',cancel,{once:true})
+    input.oncancel=cancel
+    input.onchange=()=>finish(input.files.length?{files:Array.from(input.files),directories:[]}:null)
+    try{input.click()}catch(reason){reject(reason)}
+  })
+}
+function confirmDirectory(plan,destination,native,signal){
+  const dialog=$('import-review')
+  $('import-root').textContent=plan.root
+  $('import-destination').textContent=destination
+  $('import-counts').textContent=number(plan.count,'fichier')+' · '+number(plan.folders,'dossier')+
+    ' (racine comprise) · '+size(plan.bytes)
+  $('import-empty').hidden=native
+  return new Promise(resolve=>{
+    const finish=accepted=>{
+      signal.removeEventListener('abort',cancel)
+      $('import-cancel').onclick=$('import-confirm').onclick=dialog.oncancel=null
+      dialog.close()
+      for(const id of ['import-root','import-destination','import-counts']) $(id).textContent=''
+      resolve(accepted)
+    }
+    const cancel=()=>finish(false)
+    signal.addEventListener('abort',cancel,{once:true})
+    dialog.oncancel=event=>{event.preventDefault();cancel()}
+    $('import-cancel').onclick=cancel
+    $('import-confirm').onclick=()=>finish(true)
+    dialog.showModal()
+  })
+}
+async function pickImport(directory){
+  const session=available()
+  if(!session || fileTarget || session.access==='reader' || $('imports').hidden) return
+  const folder=parent, ticket=generation
+  const controller=new AbortController(), {signal}=controller
+  const feedback=$('import-feedback')
+  const request=fileTarget={cancel:()=>controller.abort()}
+  const native=directory && typeof window.guuuPickDirectory==='function'
+  const destination=()=>{
+    const view=session.folderView(folder)
+    if(view.parent!==folder) throw new VaultError('Le dossier de destination est introuvable.')
+    return [session.label,'Mon Drive',...view.trail.map(item=>item.name)].join(' / ')
+  }
+  const check=()=>{
+    signal.throwIfAborted()
+    if(fileTarget!==request || current!==session || generation!==ticket || session.locked ||
+      session.access==='reader' || parent!==folder || $('imports').hidden || busy)
+      throw new VaultError('Destination modifiée. Recommencez la sélection.')
+  }
+  const clear=()=>{
+    if(fileTarget!==request) return
+    fileTarget=null
+    $('cancel-picker').hidden=true
+    $('cancel-picker').onclick=null
+    $('upload-files').disabled=$('upload-folder').disabled=false
+  }
+  signal.addEventListener('abort',clear,{once:true})
+  session.signal.addEventListener('abort',request.cancel,{once:true,signal})
+  let source,queued=false
+  const release=()=>{
+    controller.abort()
+    source?.close?.()
+  }
+  try{
+    $('import-alternative').hidden=true
+    feedback.textContent=directory?'Sélection et vérification du dossier…':'Sélection des fichiers…'
+    const selection=native?window.guuuPickDirectory({signal}):pickInput(directory?'folders':'files',signal)
+    expandImport(false)
+    $('upload-files').disabled=$('upload-folder').disabled=true
+    $('cancel-picker').hidden=false
+    $('cancel-picker').onclick=()=>{
+      feedback.textContent='Sélection annulée avant envoi.'
+      request.cancel()
+    }
+    source=await selection
+    check()
+    feedback.textContent=''
+    if(!source){feedback.textContent='Sélection annulée avant envoi.';return}
+    const {files,directories}=source
+    if(directory && (!Array.isArray(directories) || !Array.isArray(files)))
+      throw new VaultError('Le sélecteur n’a pas fourni l’arborescence. Essayez le glisser-déposer.')
+    let label=batchLabel('Import',files)
+    if(directory){
+      const plan=session.planDirectory(folder,files,directories)
+      const target=destination()
+      if(!await confirmDirectory(plan,target,native,signal)){
+        if(fileTarget===request) feedback.textContent='Import annulé avant envoi.'
+        return
+      }
+      check()
+      if(target!==destination()) throw new VaultError('Destination modifiée. Recommencez la sélection.')
+      label='Import · '+plan.root
+    }
+    // The queue owns the native handle until completion, including pauses.
+    clear()
+    queueFor(session).enqueue(label,(control,report)=>{
+      if(native) control.signal.addEventListener('abort',request.cancel,{once:true,signal})
+      return session.upload(folder,files,report,directory?{...control,directories}:control)
+    },release)
+    queued=true
+  }catch(reason){
+    if(fileTarget!==request || signal.aborted) return
+    $('import-alternative').hidden=!directory || reason?.name==='AbortError'
+    feedback.textContent=reason instanceof VaultError || reason?.code==='guuu_directory'?reason.message:
+      reason?.name==='AbortError'?'Sélection annulée avant envoi.':
+      'Sélection impossible. Vérifiez les droits de lecture ou essayez le glisser-déposer.'
+  }finally{
+    if(!queued) release()
   }
 }
+$('upload-files').onclick=()=>pickImport(false)
+$('upload-folder').onclick=()=>pickImport(true)
+window.addEventListener('pagehide',()=>fileTarget?.cancel())
 function theme(dark){
   document.documentElement.dataset.theme=dark?'dark':'light'
   $('theme').textContent=dark?'Thème clair':'Thème sombre'
@@ -2225,7 +2334,7 @@ function available() {
   if(!current || busy || $('drive').hidden || document.querySelector('dialog[open]:not(.mini)')) return
   return current
 }
-installDrop(document.querySelector('.workspace'),()=>available() && !$('imports').hidden,
+installDrop(document.querySelector('.workspace'),()=>!fileTarget && available() && !$('imports').hidden,
   roots=>{
     const folder=parent
     const session=current
@@ -2744,10 +2853,12 @@ function updateJob(job) {
   }
   job.bar.hidden=!job.execute && !job.total
   const reason=job.error
-  const failure=reason instanceof VaultError || reason instanceof S3Error || reason instanceof ExportError ?
+  const failure=reason instanceof VaultError || reason instanceof S3Error || reason instanceof ExportError || reason?.code==='guuu_directory' ?
     reason.message : 'Vérifiez les droits, la connexion et les limites de taille, puis sélectionnez à nouveau les fichiers.'
   const bytes=job.total?size(job.done)+' / '+size(job.total):''
-  const hint=['cancelled','failed'].includes(job.state)?job.hint:''
+  const hint=['cancelled','failed'].includes(job.state)?
+    job.label.startsWith('Import') && !job.started?'Aucun envoi commencé.':
+    (job.label.startsWith('Import')?'Import potentiellement partiel. ':'')+job.hint:''
   const warning=job.execute ? job.warning || '' : ''
   if(job.warningText.textContent!==warning) job.warningText.textContent=warning
   job.warningText.hidden=!warning
@@ -2885,8 +2996,8 @@ document.addEventListener('keydown',event=>{
     preparePaste(key==='c'?'copy':'move',[...selection])
   }
 })
+function number(n,label){return n.toLocaleString('fr-FR')+' '+label+(n>1?'s':'')}
 function trashSummary({count,files,folders,bytes}){
-  const number=(n,label)=>n.toLocaleString('fr-FR')+' '+label+(n>1?'s':'')
   return number(count,'élément')+' · '+number(folders,'dossier')+' · '+number(files,'fichier')+' · '+size(bytes)
 }
 function changeTrash(restore,ids){
