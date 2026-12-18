@@ -38,7 +38,7 @@ Quatre conteneurs Podman sans privilèges, DNF hors réseau. Installation de la 
 | 45 neuf | 3.24.52-7 et 2.54.5 | Réussi | 5 sur 5 | 4 sur 4 |
 | 45 mise à jour | 3.24.52-7 et 2.54.5 | Réussi | 5 sur 5 | 4 sur 4 |
 
-La [comparaison](tests/native/directory.html) exige la racine Essai GUUU, Musique, Musique/Été, Vidéos et Vide. Les deux commun.txt de contenus distincts, notes.txt et zéro.bin sont relus via le moteur déchiffrant. Chaque empreinte est comparée au contenu témoin. Le stress de 4 101 fichiers et la lecture de plages d’un fichier creux de 16 Gio ont réussi, avec un maximum de 176 844 Kio pour un processus enfant. Ce chiffre ne représente pas la somme des processus. Aucun envoi de 16 Gio vers un fournisseur.
+La [comparaison](tests/native/directory.html) exige la racine Essai GUUU, Musique, Musique/Été, Vidéos et Vide. Les deux commun.txt de contenus distincts, notes.txt et zéro.bin sont relus via le moteur déchiffrant. Chaque empreinte est comparée au contenu témoin. Le stress de 4 101 fichiers et la lecture de plages d’un fichier creux de 16 Gio ont réussi, avec 176 844 Kio pour le processus enfant le plus coûteux du banc QA, puis 180 012 Kio sur le binaire de test recompilé avec les ressources de la mise à jour Fedora 45. Ce chiffre ne représente pas la somme des processus. Aucun envoi de 16 Gio vers un fournisseur.
 
 ### Q1 · Parcours par plateforme
 
@@ -56,7 +56,7 @@ Ces parcours séparés ne constituent pas une recette continue sur six appareils
 ### Régressions vérifiées
 
 - Node 22.23.4, cinq groupes portables et adaptateurs du bureau, 248 réussites. Cinq tests supplémentaires sur les transferts en arrière-plan et les frontières natives. Onze tests du bureau Web. Douze tests Python de distribution et trois du service de diffusion.
-- Rust, 54 réussites à la racine, 78 sur le bureau et huit pour Windows sur l’hôte Linux. Huit cas ignorés par défaut car ils demandent des environnements distincts. Aucune exécution sur un espace S3 réel.
+- Rust, 54 réussites à la racine, 78 sur le bureau et huit pour Windows sur l’hôte Linux. Sur huit cas ignorés par défaut, sept ont réussi séparément en environnement isolé, coffre, restauration, amorçage CLI, MPRIS, connexion GTK, plein écran et sélection de dossier. Le huitième exige un espace S3 réel et reste bloqué. Formatage et Clippy avec avertissements bloquants réussis pour les trois manifestes Rust sur Linux.
 - Chromium, 36 suites portables, mode code seul et deux essais courts d’endurance. Les six parcours [multi-navigateurs](portable/tests/README.md#codes-consentement-et-grands-partages) sont passés sous Chromium et Firefox. Firefox a aussi couvert l’association directe et par relais, l’import de profil et la sélection de dossier simulée. La seconde passe Chromium a nécessité de rétablir son propre chemin d’installation après le test avec un répertoire réservé à Firefox.
 - Bureau complet, prévisualisation à 1 440, 1 024, 390 et 320 pixels. Commandes de diffusion et expiration simulées à 320 et 1 440 pixels. Contrôle du masquage des captures en mémoire. Les contrôles ont été exécutés par groupes, sans lancement intégral de la CI ni nouvel audit des dépendances.
 
