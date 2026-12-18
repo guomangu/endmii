@@ -2,11 +2,18 @@ import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
 import assert from 'node:assert/strict'
 import {X509Certificate,createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
+import {join,resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
 import {readFile} from 'node:fs/promises'
 import {openSettings} from './settings-helper.mjs'
 import {origin,objects,storage,unexpected} from './mock-s3.mjs'
 import {directShareUrl} from '../link-origin.js'
 import {createServer} from 'node:https'
+
+const root=process.argv[2]?resolve(process.argv[2]):fileURLToPath(new URL('../',import.meta.url))
+const marker='GUUU_PRIVATE_CANARY_'
+const fields={url:origin,region:'eu-west-4',username:'demo-owner',accessKey:'example-access',
+  secretKey:'example-secret',password:'fictional-secret'}
 
 // Ephemeral test key in memory. Chromium trusts only this test key on loopback.
 const pem=execFileSync('openssl',['req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1',
@@ -19,13 +26,15 @@ const leaked=[]
 let revision=0
 const server=createServer({key:pem,cert:pem},async(req,res)=>{
   const path=new URL(req.url,'https://localhost').pathname
-  if(path.includes('/__media/')) leaked.push(path)
+  if(path.includes('/__media/') || req.headers.authorization ||
+     [marker,fields.secretKey,fields.password,'X-Amz-Signature='].some(value=>req.url.includes(value)))
+    leaked.push('requête privée vers le serveur statique')
   const file=path.match(/^\/(?:portable\/|drive_1\/app-v2\/)?([\w-]+\.(?:js|html|css|png|webmanifest))?$/)
   try{
     if(!file || req.method!=='GET') throw Error()
     const name=file[1]||'index.html'
     const content=name==='other.js'?'self.addEventListener("activate",e=>e.waitUntil(clients.claim()))':
-      name==='other.html'?'<title>Other</title>':await readFile(new URL('../'+name,import.meta.url))
+      name==='other.html'?'<title>Other</title>':await readFile(join(root,name))
     res.writeHead(200,{'Content-Type':types[name.split('.').pop()],'Cache-Control':'no-store'})
     res.end(name==='media-sw.js'?content+'\n// revision '+revision:content)
   }catch{res.writeHead(404);res.end()}
@@ -75,9 +84,7 @@ try{
       window.activeRange=await openRange(session,{size:4,id:'fixture'},'video/mp4')
       window.previousWorker=navigator.serviceWorker.controller
     })
-    revision++
-    await page.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()})
-    await page.waitForFunction(async()=>!!(await navigator.serviceWorker.ready).waiting)
+    await update(page)
     assert.ok(await page.evaluate(async()=>{
       const {available}=await import('./media-range.js')
       if(!await available() || navigator.serviceWorker.controller!==window.previousWorker) return false
@@ -104,7 +111,9 @@ try{
     assert.deepEqual(await other.evaluate(async()=> (await navigator.serviceWorker.getRegistrations()).map(r=>r.active.scriptURL)),[base+'other.js'])
     await other.locator('#worker-status').filter({hasText:'autre service worker'}).waitFor()
     await other.close()
+    await busy(browser,base)
   }
+  objects.clear()
   await migration(browser)
   assert.deepEqual(leaked,[])
   console.log('PWA HTTPS sur trois chemins et migration de profil · manifeste, plages, révocation, hors connexion et worker tiers OK')
@@ -127,7 +136,7 @@ async function migration(browser){
     if(base){
       const file=url.slice(base.length)||'index.html'
       if(!/^[a-zA-Z0-9_-]+\.(js|html|css|png|webmanifest)$/.test(file)) return route.abort()
-      return route.fulfill({contentType:types[file.split('.').pop()],body:await readFile(new URL('../'+file,import.meta.url))})
+      return route.fulfill({contentType:types[file.split('.').pop()],body:await readFile(join(root,file))})
     }
     requests++
     if(!url.startsWith(origin+'/')){
@@ -136,16 +145,7 @@ async function migration(browser){
     }
     return storage(route)
   })
-  const fields={url:origin,region:'eu-west-4',username:'demo-owner',accessKey:'example-access',
-    secretKey:'example-secret',password:'fictional-secret'}
-  await page.goto(first)
-  await page.selectOption('#mode','create')
-  await page.check('#remember-direct')
-  for(const [id,value] of Object.entries(fields)) await page.fill('#'+id,value)
-  await page.click('#connect')
-  await page.check('#ack')
-  await page.click('#continue')
-  await page.waitForSelector('#drive')
+  await createAccount(page,first)
   await openSettings(page,'account')
   const download=page.waitForEvent('download')
   await page.click('#download-windows-profile')
@@ -182,4 +182,103 @@ async function migration(browser){
   assert.equal(requests,untouched)
   assert.deepEqual(unexpected,[])
   await context.close()
+}
+
+async function update(page){
+  revision++
+  await page.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()})
+  await page.waitForFunction(async()=>!!(await navigator.serviceWorker.ready).waiting)
+}
+
+async function createAccount(page,url){
+  await page.goto(url)
+  await page.selectOption('#mode','create')
+  await page.check('#remember-direct')
+  for(const [id,value] of Object.entries(fields)) await page.fill('#'+id,value)
+  await page.click('#connect')
+  await page.check('#ack')
+  await page.click('#continue')
+  await page.waitForSelector('#drive')
+}
+
+function tone(){
+  const n=8000*10, wav=Buffer.alloc(44+n)
+  for(const [offset,text] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']]) wav.write(text,offset)
+  for(const [offset,value] of [[4,36+n],[16,16],[24,8000],[28,8000],[40,n]]) wav.writeUInt32LE(value,offset)
+  for(const [offset,value] of [[20,1],[22,1],[32,1],[34,8]]) wav.writeUInt16LE(value,offset)
+  for(let i=44;i<wav.length;i++) wav[i]=128+8*Math.sin(i*Math.PI/10)
+  return wav
+}
+
+async function busy(browser,base){
+  objects.clear()
+  const page=await browser.newPage()
+  page.setDefaultTimeout(20000)
+  page.on('pageerror',err=>unexpected.push(err.name))
+  const gate=Promise.withResolvers(),pending=Promise.withResolvers()
+  let sending=false,blocks=0,timer
+  await page.route(origin+'/**',async route=>{
+    const req=route.request()
+    if(sending && req.method()==='PUT' && req.url().includes('/data/')){
+      blocks++
+      pending.resolve()
+      await gate.promise
+    }
+    await storage(route)
+  })
+  async function upload(name,mimeType,buffer){
+    if(!await page.isVisible('#upload-files')) await page.click('#import-toggle')
+    const chooser=page.waitForEvent('filechooser')
+    await page.click('#upload-files')
+    await (await chooser).setFiles({name,mimeType,buffer})
+  }
+  try{
+    await createAccount(page,base)
+    await page.evaluate(async()=>{
+      if(!await (await import('./media-range.js')).available()) throw Error('Worker inaccessible')
+      window.previousWorker=navigator.serviceWorker.controller
+    })
+    await upload('son.wav','audio/wav',tone())
+    await page.locator('.entry').filter({hasText:'son.wav'}).locator('.open').click()
+    const audio=page.locator('dialog.guuu-viewer audio')
+    await audio.evaluate(async el=>{
+      window.originalAudio=el
+      window.interruptions=0
+      el.addEventListener('pause',()=>{if(!el.ended) window.interruptions++})
+      await el.play()
+    })
+    await page.getByRole('button',{name:'Réduire le lecteur',exact:true}).click()
+    const name=marker+'lot.bin',payload=Buffer.alloc(4194304+67,17)
+    payload.write(marker+'payload')
+    sending=true
+    await upload(name,'application/octet-stream',payload)
+    timer=setTimeout(()=>pending.reject(Error('PUT absent')),8000)
+    await pending.promise
+    clearTimeout(timer)
+    const start=await audio.evaluate(el=>el.currentTime)
+    await update(page)
+    await page.waitForFunction(t=>window.originalAudio?.currentTime>t+0.25,start)
+    assert.ok(await audio.evaluate(el=>el===window.originalAudio && !el.paused &&
+      window.previousWorker===navigator.serviceWorker.controller))
+    gate.resolve()
+    const row=page.locator('.entry').filter({hasText:name})
+    await row.waitFor()
+    await page.waitForFunction(()=>window.originalAudio?.ended)
+    assert.ok(await page.evaluate(async()=>window.interruptions===0 &&
+      window.previousWorker===navigator.serviceWorker.controller &&
+      !!(await navigator.serviceWorker.ready).waiting && !(await caches.keys()).length))
+    assert.equal(blocks,2)
+    assert.ok([...objects.values()].every(value=>!Buffer.from(value).includes(marker)))
+    const button=row.getByRole('button',{name:'Télécharger'})
+    if(!await button.isVisible()) await row.getByRole('button',{name:'Actions · '+name}).click()
+    const download=page.waitForEvent('download')
+    await button.click()
+    assert.ok((await readFile(await (await download).path())).equals(payload))
+    assert.deepEqual(unexpected,[])
+    console.log(new URL(base).pathname,'lecture et envoi pendant la mise à jour OK')
+  }finally{
+    clearTimeout(timer)
+    gate.resolve()
+    await page.context().close()
+  }
 }

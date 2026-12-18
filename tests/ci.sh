@@ -13,6 +13,7 @@ esac
 
 bash tests/app-link.sh
 python3 -B packaging/test_preflight.py
+python3 -B packaging/test_release.py
 if git cat-file -e HEAD:portable 2>/dev/null; then
     python3 packaging/test_static_zip.py
 fi
