@@ -102,7 +102,7 @@ function working(value) {
   $('owner-tools').inert=$('migration-form').inert=value
   $('windows-import').inert=$('windows-export').inert=value
   $('local-login').inert=$('auto-setting').inert=value
-  for(const id of ['join-form','share-form','share-output','approve-controls','vault-form','index-form','audit-form','verify-form','restore-form','backup-form']) $(id).inert=value
+  for(const id of ['join-form','share-form','share-output','approve-controls','vault-form','audit-form','verify-form','restore-form','backup-form']) $(id).inert=value
   $('login').inert = $('simple-access').inert = $('back').inert = value
   document.querySelector('.workspace').inert = $('sections').inert = value
   $('account-profiles').inert=$('settings').inert=$('playlists').inert=value
@@ -258,7 +258,6 @@ async function signIn(config,password,options,interactive) {
   if(interactive && !options.create){
     connection=new AbortController()
     options.signal=connection.signal
-    if(!options.local && !options.recover && $('skip-index').checked) options.skipIndex=true
     $('cancel-login').hidden=false
   }
   if(interactive) $('login-progress').scrollIntoView({block:'start'})
@@ -389,7 +388,7 @@ async function signIn(config,password,options,interactive) {
     pairSignal?.throwIfAborted()
     if(previous && previous.session!==session) lockSession(previous.session)
     const label=session.label+' · '+new URL(config.url).hostname+(session.coordinates.reference?' · '+session.id.slice(0,8):'')
-    accounts.set(session.connectionId,{session,label})
+    registerSession(session,label)
     pending = undefined
     wipe()
     activate(session,preview?.target)
@@ -449,8 +448,6 @@ $('mode').onchange = ()=>{
   $('password').autocomplete=recover?'off':$('mode').value==='create'?'new-password':'current-password'
   $('password').minLength = recover?1:12
   $('password').value=''
-  $('skip-index-label').hidden=$('mode').value!=='login'
-  $('skip-index').checked=false
   $('creation').hidden = $('mode').value!=='create'
   $('remember-access').hidden = recover
   $('connect').textContent = ['Se connecter','Créer mon compte','Récupérer mon compte'][$('mode').selectedIndex]
@@ -1072,9 +1069,6 @@ function clearDrive(){
   pageOffset=0
   $('vault-controls').open=false
   resetVault()
-  $('index-controls').open=false
-  resetIndexConsent()
-  $('index-usage').textContent=$('index-result').textContent=''
   $('audit-controls').open=false
   resetAudit()
   clearAuditResult()
@@ -1110,6 +1104,24 @@ function showLogin(keepDraft=false){
   $('back').hidden=!current
   $('windows-import').hidden=!windowsLauncher || !!current
   localView(false)
+}
+function registerSession(session,label){
+  const id=session.connectionId
+  accounts.set(id,{session,label})
+  session.signal.addEventListener('abort',()=>{
+    if(!session.revoked || accounts.get(id)?.session!==session) return
+    if(current===session) lock()
+    else {
+      accounts.delete(id)
+      lockSession(session)
+      for(const option of Array.from($('account').options)) if(option.value===id) option.remove()
+      if(current){
+        configureAccess()
+        if(current.access==='owner') profileSources()
+      }
+    }
+    error('Accès refusé. Ce compte a été verrouillé. Les copies déjà téléchargées restent accessibles sur les appareils qui les détiennent.')
+  },{once:true})
 }
 function activate(session,folderId){
   clearDrive()
@@ -1431,7 +1443,8 @@ function render(){
     return kind===section
   }).sort(viewingList?(a,b)=>order.get(a.id)-order.get(b.id):compareEntries(sort.value,history))
   $('count').textContent=visible.length+' élément'+(visible.length===1?'':'s')
-  const limit=150
+  // Keep the number of controls mounted on small screens bounded.
+  const limit=matchMedia('(max-width: 640px)').matches ? 40 : 150
   const key=JSON.stringify([current.connectionId,parent,section,playlist,query,sort.value,$('filter').value,[...selectedTags]])
   configureSelection(visible,byId)
   if(key!==pageKey || pageOffset>=visible.length) pageOffset=0
@@ -1717,7 +1730,7 @@ const images=new IntersectionObserver(events=>{
       image.src=url
     }).catch(()=>{}) // L’extension reste visible en cas d’échec de la miniature.
   }
-},{rootMargin:'120px'})
+},{rootMargin:navigator.connection?.saveData || navigator.connection?.type==='cellular' ? '0px' : '120px'})
 function thumbnail(badge,id){
   badge.dataset.id=id
   images.observe(badge)
@@ -1823,35 +1836,9 @@ for(const mode of ['backup','restore','verify']){
   }
 }
 
-function resetIndexConsent(){
-  $('index-consent').checked=false
-  $('index-build').disabled=true
-}
-$('index-consent').onchange=()=>{
-  $('index-build').disabled=!$('index-consent').checked
-}
-$('index-form').onsubmit=event=>{
-  event.preventDefault()
-  if(busy || current?.access!=='owner' || !$('index-consent').checked) return
-  resetIndexConsent()
-  void run(async session=>{
-    const ticket=generation
-    const update=message=>{
-      if(ticket===generation && session===current && !session.locked) $('index-result').textContent=message
-    }
-    update('Préparation de l’index…')
-    try {
-      const {events,parts}=await session.buildJournalIndex(update)
-      update('Index créé pour '+events+' événement'+(events===1?'':'s')+' en '+parts+' partie'+(parts===1?'':'s')+'.')
-    } catch {
-      update('Création de l’index impossible. Vérifiez la connexion et les droits S3. Vous pouvez choisir la lecture intégrale à la connexion.')
-    }
-  })
-}
-
 function auditButtons(){
   const allowed=$('audit-consent').checked
-  $('audit-check').disabled=$('audit-export').disabled=!allowed
+  $('audit-repair').disabled=$('audit-check').disabled=$('audit-export').disabled=!allowed
   $('audit-verify').disabled=!allowed || !$('audit-file').files.length
 }
 function resetAudit(){
@@ -1869,7 +1856,7 @@ $('audit-form').onchange=()=>{
   auditButtons()
 }
 $('audit-form').onreset=()=>queueMicrotask(auditButtons)
-for(const mode of ['check','export','verify']){
+for(const mode of ['check','repair','export','verify']){
   $('audit-'+mode).onclick=()=>{
     if(!current || busy || !$('audit-consent').checked) return
     const file=mode==='verify' ? $('audit-file').files[0] : null
@@ -1886,10 +1873,14 @@ for(const mode of ['check','export','verify']){
       const result=$('audit-result')
       try {
         update('Préparation de la relecture intégrale…')
-        const {events,files,bytes,added,blob}=await session.audit(mode,file,update)
+        const {events,files,bytes,added,blob}=await session.audit(mode==='repair'?'check':mode,file,update)
+        if(mode==='repair'){
+          update('Reconstruction de la liste…')
+          await session.refresh(update,true)
+        }
         if(ticket!==generation || current!==session || session.locked) return
         if(![events,files,bytes,...(mode==='verify'?[added]:[])].every(n=>Number.isSafeInteger(n) && n>=0)) throw new Error()
-        let outcome='Contrôle intégral terminé.'
+        let outcome=mode==='repair'?'Liste vérifiée et actualisée.':'Contrôle intégral terminé.'
         if(mode==='export'){
           if(!(blob instanceof Blob) || !blob.size) throw new Error()
           const stamp=new Date().toISOString().replace(/[:.]/g,'-')
@@ -2033,10 +2024,7 @@ function configureAccess(){
   $('migration-controls').hidden=!owner || isOwnerInbox() || !migrationEnabled()
   $('migration-source').textContent=owner && current.coordinates?'Source · '+current.coordinates.url+' · '+current.reference:''
   $('access-role').textContent=accessLabels[current.access]
-  for(const id of ['share-controls','settings','account-profiles','vault-controls','backup-controls','index-controls','audit-controls']) $(id).hidden=!owner
-  if(owner) $('index-usage').textContent=current.indexedEvents
-    ? 'Événements réutilisés depuis l’index à cette ouverture · '+current.indexedEvents
-    : 'Aucun événement réutilisé depuis l’index à cette ouverture.'
+  for(const id of ['share-controls','settings','account-profiles','vault-controls','backup-controls','audit-controls']) $(id).hidden=!owner
   if(isOwnerInbox()) $('share-controls').hidden=true
   $('approve-controls').hidden=!isOwnerInbox()
   if(isOwnerInbox()){
@@ -2057,7 +2045,7 @@ function approveFile(id){
 }
 function registerGuest(session,url){
   const label=session.label+' · '+new URL(url).hostname+' · '+accessLabels[session.access]
-  accounts.set(session.connectionId,{session,label})
+  registerSession(session,label)
   $('account').add(new Option(label,session.connectionId))
 }
 function maskInboxPassword(mask){
@@ -3644,7 +3632,7 @@ $('migration-switch').onclick=async()=>{
     if(ticket!==generation) throw new Error()
     accounts.delete(source.connectionId)
     lockSession(source)
-    accounts.set(destination.connectionId,{session:destination,label:destination.label+' · '+new URL(destination.coordinates.url).hostname+' · '+destination.id.slice(0,8)})
+    registerSession(destination,destination.label+' · '+new URL(destination.coordinates.url).hostname+' · '+destination.id.slice(0,8))
     activate(destination)
     void monitorJournal(destination).catch(()=>anchorWarning(destination))
     progress('Destination ouverte. Source conservée.'+(prepared?(temporaryWindows?' Téléchargez le profil de destination pour le conserver.':' Profil de destination enregistré.'):' Conservez votre préfixe et les accès de destination.'))
