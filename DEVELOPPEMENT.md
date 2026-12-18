@@ -4,6 +4,21 @@
 
 [Diagnostic du premier démarrage du Drive](PERFORMANCE_DRIVE.md)
 
+## Référence avant évolution du Drive (BASE-01, BASE-02, BASE-05)
+
+Le 18 décembre 2026, la branche `main` était propre à `20e72f0` avant planification. À `a436f3a`, `git diff --stat 20e72f0` ne distingue que la roadmap. Le paquet Rust racine indique 0.1.0, la [préversion distribuée](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc17) porte le suffixe RC17. La version effectivement servie par un site reste à contrôler par comparaison des ressources déployées avec l’archive. La matrice décrit le code, sans présumer des capacités des appareils.
+
+| Client | Démarrage et provenance | Persistance | Lecture et réseau |
+|---|---|---|---|
+| Web | Origine HTTPS, `portable/index.html` | Profils chiffrés IndexedDB, gestionnaire de mots de passe si disponible | Lecteur du navigateur, ressources de l’origine et S3 avec CORS |
+| PWA | Même origine installée, `media-sw.js` selon le navigateur | Stockage du site soumis à éviction | Même lecteur, cache local sans garantie de disponibilité des objets S3 hors ligne |
+| Android | `android/src/Portable.java`, ressources APK en WebView | Pont `Profiles.java` et Android Keystore | WebView avec service de premier plan, accès S3 |
+| Windows | `windows/src`, ressources locales sur port temporaire dans Edge ou navigateur | Export et import chiffrés manuels à chaque changement de port | Lecteur du navigateur, renouvellement local et S3 |
+| Linux intégré | `desktop/src/portable_window.rs`, serveur local et WebKitGTK éphémère | Pont du trousseau Linux | Lecteur portable, plein écran GTK, S3 et pont journal signé |
+| Bureau Linux complet | `ui/App.vue` embarqué via Tauri, `desktop/src/main.rs` | Coffre et index locaux | WebKitGTK, lecture locale ou distante S3, fenêtre intégrée distincte pour le Drive |
+
+Les cinq premiers parcours partagent `portable/app.js`. Tester la présence du pont de profil avant de choisir le stockage, la disponibilité du service worker dans `media-range.js` et le type exact via `MediaSource.isTypeSupported` dans `viewer.js`. Vérifier séparément les flux de liens historiques qui contactent une passerelle. Pour reproduire la construction, utiliser Git, Rust/Cargo, Node 22 et npm avec `bash tests/ci.sh --offline` après préparation des caches. Les tests de bureau nécessitent aussi les bibliothèques WebKitGTK et un affichage isolé. Voir [Android](android/README.md) et [Windows](windows/README.md) pour les prérequis natifs.
+
 ## Vérifier GUUU Links
 
 Voir le [contrat de la passerelle](gateway/README.md), les [parcours du client](portable/README.md) et les [tests](portable/tests/README.md). Utiliser un profil invité sans session. Confirmer le retrait du fragment, l’absence du fichier non sélectionné, le refus après révocation et la consommation unique sous concurrence. Isoler les données de test du stockage réel.
