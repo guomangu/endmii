@@ -11,6 +11,21 @@ Le code produit de `c50cbe4` correspond à `20e72f0` (RC17). Les huit fichiers d
 - BASE-04. Sur Chromium 160.0.8195.19, le bouton est apparu en 289 ms à 320 px et 375 ms à 1440 px, avec 59 entrées réseau, 772 956 octets estimés à chaque largeur et aucune erreur observée. Une mesure par largeur, sans compte ni requête S3. [Reproduire les captures anonymes](tests/browser/README.md#référence-rc17-du-client-portable).
 - BASE-06. Les [fixtures de compatibilité](tests/rc17-compat.mjs) couvrent des coffres vides et un export Windows simulé sous Node. Refaire avec des coffres peuplés et un export du lanceur natif.
 
+### Mise à niveau et retour arrière dans Chromium
+
+Le 18 décembre 2026, sur deux profils vierges indépendants, créer avec la RC17 un coffre v1 ou v2, enregistrer les accès locaux sans ouverture automatique puis importer un fichier fictif de 45 octets. Fermer Chromium entre les étapes. Réutiliser le même profil IndexedDB à la même origine, sans service worker. Se reconnecter au seul mot de passe, télécharger et comparer chaque octet. Toute écriture distante ou altération de l’inventaire après création entraîne l’échec.
+
+| Étape | Largeur | Coffre v1 | Coffre v2 |
+|---|---:|---|---|
+| Création et import `20e72f0` | 1280 | 1 271 ms, 4 lectures, 5 écritures | 1 467 ms, 5 lectures, 6 écritures |
+| Mise à niveau `fe936f6` | 390 | 796 ms, 5 lectures | 957 ms, 6 lectures |
+| Retour RC17 | 768 | 967 ms, 5 lectures | 918 ms, 6 lectures |
+| Seconde mise à niveau `fe936f6` | 320 | 944 ms, 5 lectures | 959 ms, 6 lectures |
+
+Temps de navigation jusqu’au fichier visible, interactions automatisées incluses. Les requêtes comptées couvrent aussi le téléchargement. Les six téléchargements sont identiques à la source. Aucune écriture au redémarrage. Une exécution par configuration sur stockage simulé, sans valeur de référence pour la vitesse du fournisseur.
+
+Dans un essai distinct, créer un partage direct protégé par phrase avec la RC17. Ouvrir et télécharger sur le client `fe936f6`. Recharger également le propriétaire avec ce client et retrouver le lien dans son historique. Vérifier la conservation après conflit de révocation, puis le refus d’ouverture après révocation réussie. Refaire en inversant les deux clients. Les deux sens ont réussi avec les contrôles de `direct-sharing-browser.mjs` en remplaçant les ressources servies à l’invité et au propriétaire après rechargement. Ce contrôle ne qualifie ni le relais ni une mise à niveau des paquets natifs.
+
 ## Lecture et permissions
 
 À `291068b`, les tests ciblés couvrent le journal local borné, les commandes tardives, les plages invitées, le lecteur réduit et les permissions de la passerelle. Voir les [contrôles Android](android/README.md) et les [tests portables](portable/tests/README.md). Les erreurs réseau, le retrait d’accès et la libération des ressources restent à éprouver sur les plateformes installées.
@@ -56,7 +71,7 @@ Le 18 décembre 2026, `npm audit --audit-level=low` sur ui et tests/browser n’
 
 | ID | Procédure | Attendu | État vérifié |
 |---|---|---|---|
-| T01 | Installer sur profil vierge, créer puis rouvrir le coffre | Parcours simple, aucune question sur le journal ou sa version | Partiel. Accès au formulaire sur profil vierge, sans soumission. |
+| T01 | Installer sur profil vierge, créer puis rouvrir le coffre | Parcours simple, aucune question sur le journal ou sa version | Partiel. Création et réouverture v1/v2 sous Chromium, paquets natifs à qualifier. |
 | T02 | Essayer les trois politiques de mémorisation, fermer puis relancer deux fois | Comportement conforme à chaque choix | À qualifier |
 | T03 | Verrouiller, déconnecter, oublier A puis ouvrir B | Aucune réouverture involontaire, aucun contenu croisé | À qualifier |
 | T04 | Invalider le trousseau, refuser le stockage navigateur, changer le port Windows | Solution manuelle sûre et conservation des profils valides | Partiel. Changement de port simulé, refus et invalidation natifs à qualifier. |
@@ -77,6 +92,6 @@ Le 18 décembre 2026, `npm audit --audit-level=low` sur ui et tests/browser n’
 | T19 | Déployer le même ZIP à la racine puis en sous-dossier, installer la PWA et la mettre à jour | Liens, assets, workers et navigation opérationnels | À qualifier |
 | T20 | Restaurer une sauvegarde et simuler une migration interrompue | Intégrité vérifiée et retour à un état utilisable | Partiel. Restauration Linux isolée réussie. Interruption de migration à vérifier. |
 | T21 | Naviguer au clavier et sur téléphone avec zoom, thème sombre et noms longs | Actions accessibles, texte lisible, focus conservé | À qualifier |
-| T22 | Mettre à jour la RC17 avec profils et partages existants | Aucun besoin de supprimer l’installation ni de recréer le compte | À qualifier |
+| T22 | Mettre à jour la RC17 avec profils et partages existants | Aucun besoin de supprimer l’installation ni de recréer le compte | Partiel. Profils et partages directs testés entre RC17 et fe936f6 dans les deux sens. |
 | T23 | Couper la connexion pendant un transfert puis relancer | Reprise compatible sans corruption ou indication explicite de la limite | À qualifier |
 | T24 | Comparer les cinq vues principales sur les versions emballées | Même vocabulaire et fonctionnalités communes, écarts documentés | À qualifier |
