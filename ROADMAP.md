@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T16:39:05+01:00_
+_Dernière mise à jour : 2026-12-18T16:47:10+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -30,7 +30,7 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - AUTO-07 à 10 après isolation des comptes, restauration testée, politique de mise à jour et mesures réseau, batterie et stockage. AppImage et MSIX après qualification des distributions existantes et signature.
 - [ ] **95b · Prototype Android Media3** (`IN_PROGRESS` — 2026-12-18T15:30:41+01:00)
   - c832abb, deux constructions, DEX identiques, contrôles des blocs et du service réussis en Java. Comparaison sur AVD après la playlist longue.
-- [ ] **96b · Migration et consentement** (`IN_PROGRESS` — 2026-12-18T16:39:05+01:00)
-  - MIG-02, AUTH-06/08. Bloquer les destinations ouvertes avant écriture, vider les secrets imbriqués et joindre le consentement au coffre validé.
-- [ ] **97b · Annulation et entretien** (`PENDING` — 2026-12-18T16:32:03+01:00)
-  - Arrêt par groupe, purge après refus, rotation de la vérification d’intégrité.
+- [ ] **97b · Annulation et entretien** (`IN_PROGRESS` — 2026-12-18T16:47:10+01:00)
+  - FAST, AUTO, ART. Arrêt par groupe, nouvelle purge après refus et rotation des vérifications.
+- [ ] **96c · Adressage S3 explicite** (`PENDING` — 2026-12-18T16:47:10+01:00)
+  - AUTH-03, détecter les styles compatibles et valider l’adresse effectivement contactée avant envoi, sans repli silencieux.
