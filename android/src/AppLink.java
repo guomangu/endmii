@@ -26,6 +26,9 @@ final class AppLink {
     private static final Pattern DIRECT = Pattern.compile("https://guuu[.]fr/s/#pair=s3[.]("
         + HEX + ")[.](" + HEX + ")[.]([a-zA-Z0-9_-]{1,1400})[.]([a-f0-9]{32})");
 
+    private static final Pattern SHARE = Pattern.compile("https://guuu[.]fr/s/#link=s3[.]("
+        + HEX + ")[.](" + HEX + ")[.]([01])[.]([a-zA-Z0-9_-]{1,1024})[.]([a-f0-9]{32})");
+
     private static boolean tagged(String context, String tag) throws NoSuchAlgorithmException {
         byte[] digest = MessageDigest.getInstance("SHA-256").digest(context.getBytes(StandardCharsets.US_ASCII));
         for (int i = 0; i < 16; i++) {
@@ -34,17 +37,20 @@ final class AppLink {
         return true;
     }
 
-    private static boolean direct(Matcher m) {
+    private static boolean direct(Matcher m, boolean share) {
         if (!m.matches()) return false;
         try {
-            String payload = m.group(3);
+            int index = share ? 4 : 3;
+            String payload = m.group(index);
             byte[] raw = Base64.getUrlDecoder().decode(payload);
             if (!Base64.getUrlEncoder().withoutPadding().encodeToString(raw).equals(payload)) return false;
-            // The portable parser validates all six fields before displaying
+            // The portable parser validates the ticket before displaying
             // the bucket. No network request is made by this bridge.
-            String context = "[\"GUUU-pair-s3-v1\",\"https://guuu.fr/s/\",\"" + m.group(1)
-                + "\",\"" + m.group(2) + "\",\"" + payload + "\"]";
-            return tagged(context, m.group(4));
+            String purpose = share ? "GUUU-share-s3-v1" : "GUUU-pair-s3-v1";
+            String flag = share ? "\",\"" + m.group(3) : "";
+            String context = "[\"" + purpose + "\",\"https://guuu.fr/s/\",\"" + m.group(1)
+                + "\",\"" + m.group(2) + flag + "\",\"" + payload + "\"]";
+            return tagged(context, m.group(index + 1));
         } catch (IllegalArgumentException | NoSuchAlgorithmException invalid) {
             return false;
         }
@@ -70,7 +76,8 @@ final class AppLink {
 
     static boolean accepts(String url) {
         if (url == null || url.length() > 1800) return false;
-        if (url.startsWith("https://guuu.fr/s/#pair=s3.")) return direct(DIRECT.matcher(url));
+        if (url.startsWith("https://guuu.fr/s/#pair=s3.")) return direct(DIRECT.matcher(url), false);
+        if (url.startsWith("https://guuu.fr/s/#link=s3.")) return direct(SHARE.matcher(url), true);
         if (url.length() > 640) return false;
         if (url.contains(".v2.")) return routed(ROUTED.matcher(url));
         java.util.regex.Matcher m = LINK.matcher(url);

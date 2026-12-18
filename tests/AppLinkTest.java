@@ -85,6 +85,15 @@ public final class AppLinkTest {
         reject(direct.replace("/s/", "/"));
         reject(direct.replace("1e2496", "0e2496"));
         reject(direct + ".");
+        String share = BASE + "link=s3." + HEX + "." + HEX + ".1."
+            + ENCODE.encodeToString(payload.replace("0000,", "0000,3600,").getBytes(java.nio.charset.StandardCharsets.US_ASCII))
+            + ".111ab7f269d719861b366afbc5da46b6";
+        if (!AppLink.accepts(share)) throw new AssertionError("Rejected direct share");
+        reject(share.replace(".1.", ".0."));
+        reject(share.replace("link=", "pair="));
+        reject(share.replace("guuu.fr", "example.org"));
+        reject(share.replace("/s/", "/"));
+        reject(share + ".");
         reject(null);
         reject(url("unknown", box, "", TAG));
         System.out.println("AppLink OK: 262144 canonical cases, legacy links and invalid inputs");
