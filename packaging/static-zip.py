@@ -1,5 +1,6 @@
 """Reproducible, root-level GUUU web client from committed runtime assets."""
 import argparse
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -10,7 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[1]
 # Include the dynamically registered worker and manifest. Traverse literal
 # relative imports, including lazy chunks and both icon paths in the manifest.
-START = {"index.html", "manifest.webmanifest", "media-sw.js"}
+START = {"LICENSE.hash-wasm", "index.html", "manifest.webmanifest", "media-sw.js"}
 REFERENCE = re.compile(rb"""["']\./([A-Za-z0-9_-]+\.(?:js|css|png))["']""")
 
 
@@ -19,6 +20,8 @@ def assets():
         ["git", "ls-tree", "-z", "HEAD:portable"], cwd=ROOT
     ).split(b"\0")
     names = {line.split(b"\t", 1)[1] for line in tracked if line.startswith(b"100644 blob ")}
+    runtime = {"LICENSE.hash-wasm"} | {name.decode() for name in names if name.endswith(
+        (b".js", b".css", b".html", b".png", b".webmanifest"))}
     result = {}
     pending = START.copy()
     while pending:
@@ -34,6 +37,11 @@ def assets():
         result[name] = content
         if not name.endswith(".png"):
             pending.update(match.decode() for match in REFERENCE.findall(content))
+    if result.keys() != runtime:
+        raise ValueError("Inventaire Web incomplet ou inattendu")
+    versions = re.findall(rb'<meta name="guuu-version" content="([^"]+)">', result["index.html"])
+    if versions != [b"0.1.0-rc18"]:
+        raise ValueError("Version du client Web incompatible avec la RC18")
     manifest = json.loads(result["manifest.webmanifest"])
     if any(manifest[key] != "./" for key in ("id", "scope", "start_url")):
         raise ValueError("Portée PWA incompatible avec une installation à la racine")
@@ -79,6 +87,9 @@ def main():
     with ZipFile(args.archive) as source:
         if source.namelist() != sorted(files) or any(source.read(k) != v for k, v in files.items()):
             raise ValueError("Inventaire ou contenu invalide")
+    tree = subprocess.check_output(["git", "rev-parse", "HEAD:portable"], cwd=ROOT, text=True).strip()
+    print(f"portable Git {tree}")
+    print(f"{hashlib.sha256(archive).hexdigest()}  {args.archive.name}")
     print(f"{len(files)} ressources vérifiées à la racine de {args.archive}")
 
 

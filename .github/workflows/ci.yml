@@ -20,6 +20,11 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.23.4"
+      - name: Contrôler le livrable Web unique
+        run: |
+          bash packaging/web.sh "$RUNNER_TEMP"
+          python3 packaging/static-zip.py --verify "$RUNNER_TEMP/guuu-web.zip"
+          (cd "$RUNNER_TEMP" && sha256sum guuu-web.zip > guuu-web.sha256 && sha256sum --strict -c guuu-web.sha256)
       - name: Dépendances natives
         run: |
           sudo apt-get update

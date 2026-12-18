@@ -8,7 +8,9 @@ La passerelle envoie `Permissions-Policy: microphone=()` sur l’accueil et le c
 
 Si le profil habituel échoue alors que la navigation privée fonctionne, ouvrir `/portable/diagnostic.html`. Cette page vérifie les deux chemins par HEAD et indique si un service worker couvre la racine. Le bouton facultatif envoie une demande de suppression du seul cache HTTP du site après contrôle de l’origine. Il ne supprime ni les cookies ni le stockage local et ne désinscrit aucun service worker. Ne pas mettre en cache ces réponses sur le frontal.
 
-## Déploiement
+## Déploiement facultatif
+
+Le [client Web unique](../packaging/README.md) fonctionne directement avec S3 sur un serveur HTTPS statique compatible. Pour ajouter la passerelle, extraire le contenu vérifié de `guuu-web.zip` dans le dossier `portable/` voisin de `guuu.py`. Le script et la base SQLite restent hors de l’archive publique. Ne jamais servir le dossier contenant la base comme racine statique.
 
 Installer `guuu.py` et le dossier `portable/` à côté, avec Python 3 et SQLite. Sans `GUUU_LINKS_DIR`, le serveur reste statique. L’unité utilisateur `guuu-gateway.service` active les liens dans `~/.local/state/guuu-links`. Le dossier appartient à l’utilisateur du service, en mode 0700, et la base `links.sqlite3` en mode 0600. Aucun lien symbolique. Les anciennes bases restent séparées.
 

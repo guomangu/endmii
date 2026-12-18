@@ -5,3 +5,6 @@
 Les versions de Node.js, de Rust et de cargo-audit sont fixées dans le workflow. Les paquets Ubuntu et les bases d’avis de sécurité évoluent. Lors d’une mise à jour, vérifier les deux Cargo.lock et les deux package-lock.json. Aucun scénario nécessitant un trousseau, une session graphique native ou un fournisseur S3 ne doit être lancé dans ce job.
 
 Le paquet `ffmpeg` est nécessaire pour les tests de pistes audio, dont une conversion via la boucle locale. Vérifier la disponibilité du [protocole fd de FFmpeg 6.1](https://raw.githubusercontent.com/FFmpeg/FFmpeg/n6.1/doc/protocols.texi) avec `ffmpeg -protocols` et celle de l’encodeur `libopus` avec `ffmpeg -encoders`.
+
+
+Avant les compilations natives, le workflow construit `guuu-web.zip` dans le dossier temporaire du runner, vérifie les ressources suivies dans Git puis contrôle le SHA-256. La suite Linux compare aussi deux constructions et les fichiers extraits. Aucun paquet n’est publié par ce workflow.
