@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T16:03:09+01:00_
+_Dernière mise à jour : 2026-12-18T16:10:46+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -30,5 +30,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - AUTO-07 à 10 après isolation des comptes, restauration testée, politique de mise à jour et mesures réseau, batterie et stockage. AppImage et MSIX après qualification des distributions existantes et signature.
 - [ ] **95b · Prototype Android Media3** (`IN_PROGRESS` — 2026-12-18T15:30:41+01:00)
   - c832abb, deux constructions, DEX identiques, contrôles des blocs et du service réussis en Java. Comparaison sur AVD après la playlist longue.
-- [ ] **99d · Lisibilité mobile et accessibilité** (`IN_PROGRESS` — 2026-12-18T16:03:09+01:00)
-  - T21 et T24. Corriger la navigation tronquée, le doublon de connexion, la lisibilité et le focus, vérifier zoom et annonces sur archive.
+- [ ] **101b · Sécurité et contrôles de diffusion** (`IN_PROGRESS` — 2026-12-18T16:10:46+01:00)
+  - SEC-01 à 05 et PERM-01 à 04. Contrôle défensif des traces, données privées, pièces de distribution et permissions, intégrité, origines, dépendances et tests.
