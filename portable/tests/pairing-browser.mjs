@@ -74,9 +74,21 @@ try{
   await owner.check('#ack')
   await owner.click('#continue')
   await owner.click('#account-tools > summary')
+  await owner.click('#pair-advanced > summary')
+  async function relayChoice(selector,allow=true){
+    let verified=false
+    owner.once('dialog',d=>{
+      verified=d.type()==='confirm' && d.message().includes(expected)
+      return allow?d.accept():d.dismiss()
+    })
+    await owner.click(selector)
+    assert.ok(verified)
+  }
+  await relayChoice('#pair-relay',false)
+  assert.equal(attempts,0)
   for(const n of [1,2]){
     phase=n===1?'réponse 501':'réseau indisponible'
-    await owner.click('#pair-start')
+    await relayChoice('#pair-relay')
     await owner.waitForSelector('#handoff-retry')
     assert.equal(attempts,n)
     assert.ok(await owner.isVisible('#handoff-dialog[open]'))
@@ -92,7 +104,7 @@ try{
     }
   }
   phase='réessai et QR'
-  await owner.click('#handoff-retry')
+  await relayChoice('#handoff-retry')
   await owner.waitForSelector('#handoff-qr')
   assert.ok(await owner.locator('#handoff-qr').evaluate(canvas=>{
     const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data
@@ -159,7 +171,7 @@ try{
   await owner.click('#link-origin-close')
   expected=site
   for(const key of Object.keys(state)) delete state[key]
-  await owner.click('#pair-start')
+  await relayChoice('#pair-relay')
   await owner.waitForSelector('#handoff-qr')
   assert.ok((await owner.inputValue('#handoff-url')).startsWith(site+'/s/#pair='))
   await owner.click('#handoff-close')

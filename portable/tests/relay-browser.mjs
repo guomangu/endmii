@@ -118,7 +118,8 @@ async function check(base){
   await page.click('#connect')
   await page.click('#account-tools > summary')
   const poll=page.waitForRequest(api+'/pair/poll')
-  await confirmEach('#pair-start')
+  await page.click('#pair-advanced > summary')
+  await confirmEach('#pair-relay')
   await page.waitForSelector('#handoff-qr')
   await poll
   assert.ok(checkLink(await page.inputValue('#handoff-url'),'pair'))
