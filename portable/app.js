@@ -19,7 +19,7 @@ import {pickBackupStore} from './local-backup.js'
 import {loginConfig,maskPassword,resetLogin,setupLogin,referenceMode,clearDiscovery,clearRepair,clearCredentials,creationV2Available} from './login-form.js'
 import {prefillProfile} from './profiles.js'
 import {notifyTransfer} from './background.js'
-import {previewShare,openLink,revokeLink,residualUntil,LinkError,PERMANENT} from './links.js'
+import {tableEnabled,previewShare,openLink,revokeLink,residualUntil,LinkError,PERMANENT} from './links.js'
 import {guestSelection,guestCategory as category} from './guest-selection.js'
 import {expandQueue,filterQueue} from './play-queue.js'
 // Keep media clicks synchronous once a session is displayed. A failed optional
@@ -3665,15 +3665,19 @@ $('link-revoke').onclick=async()=>{
   }
 }
 $('share-selection').onclick=()=>shareSelection([...selection])
-function shareSelection(ids,label='',previous){
+function shareSelection(ids,label='',previous,paged=false){
   if(!canShare() || busy || !ids.length) return
   const session=current
   const expectedRevision=session.shareRevision
   const outdated='Le contenu du Drive a changé. Fermez puis rouvrez le partage pour vérifier la sélection et confirmer à nouveau.'
   let scope
-  try{scope=previewShare(session.entries,ids);ids=scope.roots}
+  try{scope=previewShare(session.entries,ids,paged);ids=scope.roots}
   catch(reason){
     const message=reason instanceof LinkError && reason.message || 'Sélection indisponible ou trop volumineuse. Vérifiez les fichiers et réduisez la sélection.'
+    if(!previous && !paged && tableEnabled() && (reason.code==='batches' || message.includes('signatures')) &&
+        confirm('Essayer un seul code S3 expérimental ? Les destinataires doivent disposer du lecteur de tables. Les pages chiffrées restent sur le stockage jusqu’au nettoyage S3. Vérifiez la règle d’expiration avant de continuer.')){
+      return shareSelection(ids,label,previous,true)
+    }
     if(reason.code==='batches' && !previous){
       const dialog=$('batch-dialog'),list=$('batch-list')
       list.replaceChildren()
@@ -3706,12 +3710,13 @@ function shareSelection(ids,label='',previous){
   let route
   try{
     route=previous?parseLink(previous.url):newLinkRoute()
+    if(paged) route={...route,webBase:null,launchBase:'',origin:''}
     if(previous && route.origin!==previous.origin) throw new Error()
     const files=scope.files.length, folders=scope.folders.length
     const counts=[files && (files===1?'1 fichier':files+' fichiers'),
       folders && (folders===1?'1 dossier':folders+' dossiers')].filter(Boolean).join(', ')
     $('link-summary').textContent=[previous?.label || (label || ids.length===1 ? name.slice(0,200) : ''),
-      counts,'Profondeur '+scope.depth,folders?'Sous-dossiers inclus':'',size(scope.bytes),route.launchBase||route.webBase||'Code uniquement'].filter(Boolean).join(' · ')
+      counts,paged?'Code S3 expérimental · lecteur récent requis':'','Profondeur '+scope.depth,folders?'Sous-dossiers inclus':'',size(scope.bytes),route.launchBase||route.webBase||'Code uniquement'].filter(Boolean).join(' · ')
   }catch{openOrigin();return}
   $('link-result').hidden=true
   $('link-form').hidden=$('link-create').disabled=false
@@ -3767,7 +3772,9 @@ function shareSelection(ids,label='',previous){
           throw new LinkError('Publication annulée. Aucun nouveau lien créé.')
       }
       catch(reason){throw new LinkError(reason.message)}
-      const link=await session.shareLink(ids,{expectedRevision,...(viaRelay?{origin:route.origin}:{}),webBase:route.webBase,ttl:ttl.value==='permanent'?null:ttl.value==='custom'?60*$('link-custom').valueAsNumber:Number(ttl.value),phrase,signal:task.signal,
+      const link=await session.shareLink(ids,{expectedRevision,paged,
+        resumeTable:expires=>confirm('Reprendre les pages vérifiées de la même sélection ? Échéance le '+new Date(expires).toLocaleString('fr-FR')+'. Annuler démarre une nouvelle génération.'),
+        ...(viaRelay?{origin:route.origin}:{}),webBase:route.webBase,ttl:ttl.value==='permanent'?null:ttl.value==='custom'?60*$('link-custom').valueAsNumber:Number(ttl.value),phrase,signal:task.signal,
         onProgress:({done,total})=>{
           if(linkTask===task) $('link-status').textContent='Préparation · '+done+' / '+total
         }})

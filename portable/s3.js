@@ -137,9 +137,9 @@ function readRequest({url,region,accessKey,issued,ttl},path){
   return {url:url+path+'?'+query+'&X-Amz-Signature=',path,query,scope,stamp,algorithm}
 }
 
-export async function blockSigner(config,account,ttl) {
+export async function blockSigner(config,account,ttl,issued=Math.floor(Date.now()/1000)*1000) {
   const {url,region,accessKey,secretKey}=normalize(config)
-  const common={url,region,accessKey,account,ttl,issued:Math.floor(Date.now()/1000)*1000}
+  const common={url,region,accessKey,account,ttl,issued}
   const {scope,stamp,algorithm}=blockRequest(common,'0'.repeat(64),0)
   const key=await signingKey(secretKey,scope)
   const host=new URL(url).host

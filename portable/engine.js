@@ -2161,7 +2161,7 @@ class Session {
     this.#owner()
     unchanged()
     return createLink(this.#config,this.version===2?this.reference:this.id,this.entries,ids,id=>this.#events.get(id).secret,
-      {...options,ownerKey:this.#key,signal:options.signal ? AbortSignal.any([this.signal,options.signal]) : this.signal})
+      {...options,ownerKey:this.#key,verifyTable:async()=>{await this.refresh();this.#owner();unchanged()},signal:options.signal ? AbortSignal.any([this.signal,options.signal]) : this.signal})
   }
   async verifyDirectLink(link){
     this.#linkStore()

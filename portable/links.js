@@ -1,5 +1,5 @@
 // Relay stores only encrypted manifests. Revocation cannot recall a fetched box.
-import {signatureReader} from './share-table.js'
+import {signatureReader,publishTable,maxBlocks} from './share-table.js'
 import {createShareTicket,putShare,getShare,deleteShare,inspectShare} from './direct-s3.js'
 import {newLinkRoute,ticketText,directShareUrl,parseDirectShare,incomingOrigin,creationOrigin,validateOrigin,validateContext,parseLink as parsePublicLink} from './link-origin.js'
 import {randomId,seal,unseal,sha256} from './crypto.js'
@@ -170,7 +170,7 @@ async function parseLink(fragment,kind,origin,webBase){
   decrypted.fill(0)
   return [id,capability,seed,flag]
 }
-function plan(entries,ids,secret,preview=false){
+function plan(entries,ids,secret,preview=false,paged=false){
   check(Array.isArray(ids) && ids.length>0 && ids.length<=100000)
   const byId=new Map(),children=new Map(),seen=new Set(),files=[],folders=[]
   for(const entry of entries){
@@ -205,7 +205,11 @@ function plan(entries,ids,secret,preview=false){
     validateFile(file,'Nom, chemin ou type de fichier incompatible. Renommez le fichier ou le dossier, ou retirez-le de la sélection.')
     const blocks=Math.ceil(size/PART)
     total+=blocks
-    const weight=utf8.encode(JSON.stringify(file)).length+blocks*67
+    if(paged){
+      check(total<=maxBlocks,'Volume trop important pour une table de signatures.')
+      delete file.signatures
+    }
+    const weight=utf8.encode(JSON.stringify(file)).length+(paged?0:blocks*67)
     check(weight<=MAX*3/4,'Ce fichier dépasse à lui seul le budget de signatures. Un partage fractionné compatible est nécessaire.')
     rootBytes+=size
     cost+=weight
@@ -245,8 +249,8 @@ function plan(entries,ids,secret,preview=false){
 }
 // Use the signing planner with a fixed-width placeholder. No owner secrets
 // or block signatures reach the confirmation dialog.
-export function previewShare(entries,ids){
-  const {files,folders,roots,depth}=plan(entries,ids,()=>'0'.repeat(64),true)
+export function previewShare(entries,ids,paged=false){
+  const {files,folders,roots,depth}=plan(entries,ids,()=>'0'.repeat(64),true,paged)
   return {files:files.map(({id,path,name,size})=>({id,path,name,size})),folders,
     roots,depth,bytes:files.reduce((sum,file)=>sum+file.size,0),rights:'read',frozen:true}
 }
@@ -300,7 +304,72 @@ export async function removeDirectShare(config,prefix,item,signal,expiredOnly=fa
   }catch(error){fail(error,signal)}
 }
 
-export async function createLink(config,account,entries,ids,secret,{ttl,phrase='',signal,onProgress=()=>{},origin:approvedOrigin,webBase,ownerKey}){
+export function tableEnabled(){
+  const flags=globalThis.document?.head?.querySelectorAll('meta[name="guuu-share-table"]')
+  return flags?.length===1 && flags[0].content==='enabled'
+}
+
+async function createTableLink(config,account,selection,{ownerKey,ttl,phrase,signal,onProgress,resumeTable,verifyTable}){
+  check(ownerKey && tableEnabled() && selection.total>0,'Émission expérimentale désactivée.')
+  const {files,folders,total,roots}=selection
+  const flag=phrase?'1':'0'
+  const prefix=sharePrefix(account)
+  const slot='guuu:table:v1:'+await sha256(JSON.stringify([config.url,prefix,config.accessKey,roots]))
+  const fingerprint=await sha256(JSON.stringify([ttl,flag,files,folders,config.region]))
+  const persistent=globalThis.location?.protocol==='https:' && typeof resumeTable==='function'
+  const revision=persistent?localStorage.getItem(slot):null
+  let cursor
+  if(revision && revision.length<=65536){
+    try{
+      const data=await unseal(ownerKey,decode(revision),slot)
+      try{cursor=json(data)}finally{data.fill(0)}
+    }catch{cursor=null}
+  }
+  signal?.throwIfAborted()
+  if(!cursor || cursor.fingerprint!==fingerprint || !hex(cursor.id) || !hex(cursor.seed) ||
+    !hex(cursor.generation) || !Number.isSafeInteger(cursor.issued) ||
+    cursor.issued+ttl*1000<=Date.now()+10000 || !await resumeTable(cursor.issued+ttl*1000)){
+    cursor={id:randomId(),seed:randomId(),generation:randomId(),issued:Math.floor(Date.now()/1000)*1000,
+      groups:[],fingerprint}
+  }
+  const {id,seed,generation,issued,groups}=cursor
+  const key=await aes(seed,phrase)
+  const {common,sign}=await blockSigner(config,account,ttl,issued)
+  const ticket=await createShareTicket(config,prefix,id,issued,ttl)
+  const expires=issued+ttl*1000
+  const url=await directShareUrl(null,id,seed,ticket,flag)
+  const context=shareContext(null,id,flag)
+  let previous=revision
+  async function checkpoint(groups){
+    if(!persistent) return
+    const raw=utf8.encode(JSON.stringify({...cursor,groups}))
+    try{
+      const value=encode(await seal(ownerKey,raw,slot))
+      signal?.throwIfAborted()
+      check(localStorage.getItem(slot)===previous,'Publication ouverte dans une autre fenêtre.')
+      localStorage.setItem(slot,value)
+      check(localStorage.getItem(slot)===value,'Reprise locale indisponible.')
+      previous=value
+    }finally{raw.fill(0)}
+  }
+  onProgress({done:0,total})
+  const table=await publishTable({config,key,ticket,files,total,sign,signal,onProgress,generation,groups,checkpoint})
+  const plain=utf8.encode(JSON.stringify({v:3,common,treeVersion:1,folders,files,table}))
+  let sealed
+  try{
+    check(plain.length<MAX-29,large)
+    sealed=await seal(key,plain,context)
+  }finally{plain.fill(0)}
+  const digest=await sha256(sealed)
+  await verifyTable?.()
+  signal?.throwIfAborted()
+  check(Date.now()+10000<expires,'Durée restante insuffisante. Recommencez avec une durée plus longue.')
+  const etag=await shareRequest(()=>putShare(config,ticket,sealed,signal),signal)
+  try{if(persistent && localStorage.getItem(slot)===previous) localStorage.removeItem(slot)}catch{}
+  return {url,origin:config.url,id,etag,digest,expires,ids:roots,direct:true}
+}
+
+export async function createLink(config,account,entries,ids,secret,{paged=false,resumeTable,verifyTable,ttl,phrase='',signal,onProgress=()=>{},origin:approvedOrigin,webBase,ownerKey}){
   try{
     signal?.throwIfAborted()
     const direct=approvedOrigin===undefined
@@ -314,6 +383,11 @@ export async function createLink(config,account,entries,ids,secret,{ttl,phrase='
     check((ttl===null && ownerKey || Number.isInteger(ttl)&&ttl>=1&&ttl<=604800) && typeof phrase==='string')
     check(!phrase || ![config.accessKey,config.secretKey].includes(phrase.trim()),
       'Utilisez une phrase distincte des clés S3.')
+    if(paged){
+      check(direct && webBase===null && tableEnabled(),'Tables réservées aux codes S3 directs.')
+      return await createTableLink(config,account,plan(entries,ids,secret,false,true),
+        {ownerKey,ttl,phrase,signal,onProgress,resumeTable,verifyTable})
+    }
     const selection=plan(entries,ids,secret)
     const seed=randomId(),flag=phrase?'1':'0',key=await aes(seed,phrase)
     if(direct){
