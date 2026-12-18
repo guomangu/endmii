@@ -29,6 +29,9 @@ node --test desktop/src/keyring.test.mjs
 node --test tests/background.mjs
 node --test tests/native-boundaries.mjs
 node --test portable/tests/security.mjs
+node --test portable/tests/{range-resume,playback-cycle}.mjs
+node portable/tests/endurance.mjs short
+node portable/tests/endurance.mjs playlist-short
 node portable/tests/privacy-browser.mjs
 node tests/browser/capture-test.mjs
 node --test portable/tests/{concurrent,refresh-rights,delegation,creation-policy,integrity,reconnect,audio-tags,artwork,appearance,access-file,playback-log,pure,retry,archive,trust,vault,iam,invitation,account,transfers,sort,pgs,signing,opening,selection,preload,mp4,links,handoff,link-origin}.mjs
