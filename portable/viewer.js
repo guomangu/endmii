@@ -214,6 +214,18 @@ function releaseRange(view) {
   range?.close()
 }
 
+// A background sync can remove a minimized player's current or queued file.
+export function reconcileViewer(session){
+  if(active?.session!==session || !session.hasEntry || active.revision===session.revision) return
+  const view=active
+  view.revision=session.revision
+  if(!session.hasEntry(view.entry.id)){
+    void closeViewer().catch(()=>{})
+    return
+  }
+  view.pruneQueue?.()
+}
+
 export async function closeViewer(handoff=false,keepStage=false) {
   for (const transfer of viewerTransfers) transfer.abort()
   const view = active
@@ -240,7 +252,7 @@ export async function closeViewer(handoff=false,keepStage=false) {
     dialog.remove()
   } else dialog.onkeydown=null
   if (url) URL.revokeObjectURL(url)
-  if (session.access === 'owner' && !session.locked && view.ready && Number.isFinite(seconds)) {
+  if (session.access === 'owner' && !session.locked && (!session.hasEntry || session.hasEntry(entry.id)) && view.ready && Number.isFinite(seconds)) {
     await session.resume(entry.id, Math.floor(seconds))
   }
 }
@@ -373,7 +385,7 @@ function queuePanel(state,entry,open) {
   panel.append(heading,filter,list,pager)
   if(state.skipped) panel.append(element('small',state.skipped+' élément(s) sans aperçu ignoré(s).'))
   apply()
-  return {panel,controls,filter,upcoming:()=>entries[index+1],back:()=>move(-1),next:()=>move(1),align:()=>show(page)}
+  return {panel,controls,filter,apply,upcoming:()=>entries[index+1],back:()=>move(-1),next:()=>move(1),align:()=>show(page)}
 }
 
 function documentStage(dialog, body, node, previous, next) {
@@ -666,8 +678,15 @@ async function play(session,entry,state,mini,reuse) {
   const type=kind(entry)
   dialog.dataset.kind=type || 'unknown'
   const queue=queuePanel(state,entry,item=>{
-    if(current()) void play(session,item,state,dialog.classList.contains('mini'),dialog)
+    if(current() && (!session.hasEntry || session.hasEntry(item.id))) void play(session,item,state,dialog.classList.contains('mini'),dialog)
   })
+  view.revision=session.revision
+  view.pruneQueue=()=>{
+    if(state.entries.every(item=>session.hasEntry(item.id))) return
+    state.entries=state.entries.filter(item=>session.hasEntry(item.id))
+    queue.apply()
+    warm()
+  }
   const {back,next}=queue
   function warm(){
     if(!current()) return

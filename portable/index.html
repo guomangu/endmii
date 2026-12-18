@@ -484,6 +484,8 @@
     <small id="sync-status" role="status"></small>
     <nav id="crumbs" aria-label="Chemin"></nav>
     <h1 id="heading"></h1>
+    <p id="trash-help" hidden>Les dossiers incluent leur contenu. Restaurer remet les éléments dans leur emplacement d’origine. La corbeille est synchronisée et les données restent stockées sur S3.</p>
+    <div id="trash-result" role="status"></div>
     <button id="share-playlist" hidden>Partager la liste</button>
     <div id="clipboard" class="actions" hidden>
       <span id="clipboard-status" role="status"></span>
@@ -521,6 +523,8 @@
       <div class="actions">
         <button id="share-selection" hidden disabled>Partager</button>
         <button id="copy-selection" aria-keyshortcuts="Control+C Meta+C" hidden disabled>Copier</button>
+        <button id="delete-selection" hidden disabled>Supprimer</button>
+        <button id="restore-selection" hidden disabled>Restaurer la sélection</button>
         <button id="cut-selection" aria-keyshortcuts="Control+X Meta+X" hidden disabled>Couper</button>
         <button id="play-selection" class="primary" disabled>Lire la sélection</button>
         <button id="playlist-selection" disabled>Ajouter à une liste</button>
