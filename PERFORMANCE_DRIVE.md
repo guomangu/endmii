@@ -6,7 +6,36 @@
 
 Le client ouvre le journal source sans publier ni consulter d’index global. Une lecture réussie ne garantit pas des droits identiques sur les sources et les copies. Le mode indexé du banc est réservé au transport simulé à droits uniformes. Les copies historiques sur S3 doivent aussi être prises en compte lors du retrait des droits. La purge locale des pochettes vise le profil actif et sa mémoire de session. Elle laisse intacts les originaux, le journal, les transferts et les autres profils. Une écriture refusée par le navigateur peut laisser des données chiffrées sur disque.
 
-Le banc appelle `refresh()` sur un journal inchangé pour mesurer la lecture des différences. En fonctionnement normal, la synchronisation automatique vérifie aussi l’enveloppe et un événement à tour de rôle si disponible. Un refus suspend l’accès, mais une vérification par sondage ne détecte pas immédiatement tous les retraits. L’actualisation explicite relit l’enveloppe, l’inventaire et chaque événement (un GET par événement, hors reprises). Aucun de ces contrôles ne peut rappeler une copie déjà téléchargée.
+### Coût des contrôles dans le client
+
+- Le banc mesure `refresh()` sur un journal inchangé. Chaque actualisation à chaud a coûté un LIST et zéro octet GET dans les deux séries.
+- Quand la page est visible, la session disponible et les reprises autorisées, `pollJournal()` est programmé toutes les 30 secondes. Il vérifie l’enveloppe et le descripteur du coffre v2, relit un événement connu à tour de rôle si disponible, puis inventorie le journal (un LIST par page) et récupère les nouveautés. Pour un coffre v2 non vide, stable sur une page, prévoir trois GET et un LIST par passage réussi. Les contrôles ne se chevauchent pas.
+- L’actualisation manuelle `refresh(progress, true)` vérifie l’enveloppe et le descripteur, inventorie et relit **chaque événement**, même déjà en mémoire. Pour N événements en v2, prévoir N + 2 GET et les LIST, hors reprises. Ce contrôle ne lit pas tous les blocs des fichiers.
+
+Un retrait ciblé peut échapper au sondage jusqu’au passage sur l’événement concerné. Les interruptions et les onglets masqués empêchent de garantir un délai maximal. Le refus sur un bloc média peut apparaître seulement à sa lecture. Les copies déjà obtenues restent hors de portée.
+
+## Comparaison des moteurs avant et après ajout des contrôles
+
+Depuis la racine, lancer `node portable/tests/fast.mjs` séparément sur chaque révision. Chaque ligne regroupe 20 ouvertures et 20 actualisations. Les deux séries totalisent **480 comparaisons réussies et zéro erreur** face à la lecture intégrale du coffre propriétaire (identifiants, arborescence, tailles, rôle, corbeille et révision). Chaque jeu comprend aussi un dossier actif et un dossier en corbeille. Les médias de 4 Go sont représentés par leurs métadonnées.
+
+Temps en ms, médiane/p95 (19ᵉ valeur triée sur 20 pour le p95). Compte et dérivation de clé sont des durées distinctes. Premier dossier signalé, fin de synchronisation et racine complète sont chronométrés depuis le début de l’ouverture. Les appels et octets GET à froid ont la même médiane et le même p95. Les octets excluent en-têtes et réponses LIST. Le pic RSS en Kio est le maximum cumulé du processus Linux à ce stade, partagé entre modes.
+
+| Révision | Fichiers | Index simulé | Compte | Clé | Premier dossier | Synchronisé | Racine | Appels | Octets GET | À chaud | Pic RSS |
+|---|---|---|---|---|---|---|---|---:|---:|---|---:|
+| `7fa342f` | 5 × 512 o | non | 0/0 | 171/183 | 171/183 | 172/183 | 172/184 | 11 | 2790 | 0/0 | 141672 |
+| `7fa342f` | 5 × 512 o | oui | 0/0 | 173/210 | 174,5/211 | 174,5/211 | 174,5/211 | 8 | 5473 | 0/0 | 141672 |
+| `7fa342f` | 500 × 512 o | non | 0/0 | 216,5/260 | 236/280 | 236/281 | 236/281 | 506 | 189213 | 2/2 | 177452 |
+| `7fa342f` | 500 × 512 o | oui | 0/1 | 213,5/249 | 252/300 | 252/300 | 252/300 | 8 | 323398 | 2/2 | 177452 |
+| `7fa342f` | 4 × 4 Go | non | 0/0 | 213,5/237 | 214,5/238 | 214,5/238 | 214,5/238 | 10 | 2445 | 0/0 | 177452 |
+| `7fa342f` | 4 × 4 Go | oui | 0/0 | 211/234 | 213/237 | 213/237 | 213/237 | 8 | 4711 | 0/0 | 177452 |
+| `c5fefc3` | 5 × 512 o | non | 0/0 | 167,5/182 | 168/183 | 168/183 | 168/183 | 11 | 2790 | 0/0 | 138232 |
+| `c5fefc3` | 5 × 512 o | oui | 0/0 | 167/179 | 169,5/181 | 169,5/181 | 169,5/181 | 8 | 5473 | 0/0 | 138232 |
+| `c5fefc3` | 500 × 512 o | non | 0/0 | 172,5/186 | 189/203 | 189/203 | 189/203 | 506 | 189213 | 1/2 | 223536 |
+| `c5fefc3` | 500 × 512 o | oui | 0/0 | 172/186 | 203/221 | 203/221 | 203/221 | 8 | 323396 | 1/2 | 223536 |
+| `c5fefc3` | 4 × 4 Go | non | 0/0 | 215/305 | 215,5/306 | 215,5/306 | 215,5/306 | 10 | 2445 | 0/0 | 223536 |
+| `c5fefc3` | 4 × 4 Go | oui | 0/0 | 227,5/322 | 229/325 | 229,5/325 | 229,5/325 | 8 | 4712 | 0/0 | 223536 |
+
+Sur `c5fefc3`, pour 500 fichiers, l’index fictif réduit les appels de 506 à 8 mais augmente le volume lu et la médiane de disponibilité de la racine (203 ms contre 189 ms). Le banc en mémoire sans délai réseau n’isole pas les effets de charge entre séries. Il ne chronomètre ni le sondage automatique ni la vérification manuelle et ne démontre aucun gain sur fournisseur réel. Pour le démarrage du navigateur et la première ligne visible dans le DOM, voir les [20 essais Chromium distincts](QUALIFICATION.md#ouverture-et-synchronisation).
 
 ## Archives des mesures du 17 décembre 2026
 
