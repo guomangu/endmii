@@ -1,6 +1,10 @@
 # Interface de bureau
 
 Le lecteur de `App.vue` partage `../portable/screen-wake.js` avec le client portable. Sur les moteurs compatibles, vérifier le maintien de l’écran en lecture vidéo visible et sa libération à la pause. Valider avec `npm run build`.
+Dans le bureau complet Linux, le bouton en haut à gauche de la vidéo passe la fenêtre principale en plein écran. La commande Tauri `player_fullscreen` exige le document local de cette fenêtre. WebKitGTK conserve la vidéo intégrée et les sous-titres sur le même élément. **Options** affiche la sélection des pistes, la vitesse, la réduction et la fermeture. Échap revient au lecteur normal. Depuis un navigateur, le lecteur conserve le plein écran du navigateur.
+
+Pour vérifier le rendu, lire un fichier coloré avec sous-titres dans les deux thèmes. Contrôler que l’image reste visible et la position progresse après deux bascules, puis passer par **Options** et réduire, fermer ou verrouiller. Le retour doit quitter le plein écran système. Depuis `desktop/`, exécuter `cargo test --locked fullscreen_is_local_only` pour le filtrage de la commande.
+
 Voir les [décodeurs WebAssembly](codecs/README.md) pour la compilation locale de FFmpeg.
 À l’ouverture du bureau, App.vue propose « Se connecter à S3 » dans une fenêtre WebKitGTK dédiée sous Linux, conserve « Déverrouiller » pour le coffre local et affiche le lien de migration uniquement pendant une session web locale. La vue « Mon Drive » représente le coffre local. En session web locale, Réglages ouvre aussi /portable/ dans un nouvel onglet sans transmettre le jeton. Le client autonome est construit séparément dans [portable](../portable/README.md).
 

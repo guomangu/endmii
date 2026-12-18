@@ -479,6 +479,7 @@ watch(media,(node,_,cleanup)=>{
 function compact(){
   const dialog=player.value
   if(!dialog?.open || !media.value)return
+  leaveFullscreen()
   dialog.close()
   mini.value=!mini.value
   if(mini.value)dialog.show()
@@ -548,9 +549,47 @@ function setSpeed(rate:number){
     speed.value=node.playbackRate
   }catch{mediaError.value='Vitesse indisponible sur cet appareil.'}
 }
-const fullscreenAvailable=document.fullscreenEnabled
+// Keep the same video and text tracks in WebKitGTK's inline compositor.
+// Serialize window changes so closing the dialog during entry exits last.
+const fullscreenAvailable=linuxDesktop || document.fullscreenEnabled
+const windowFullscreen=ref(false)
+const fullscreenOptions=ref(false)
+let fullscreenQueue=Promise.resolve()
+function setWindowFullscreen(enabled:boolean){
+  if(windowFullscreen.value===enabled) return
+  const ticket=generation
+  fullscreenOptions.value=false
+  windowFullscreen.value=enabled
+  fullscreenQueue=fullscreenQueue.then(async()=>{
+    if(enabled && (!active(ticket) || !windowFullscreen.value)) return
+    try{await invoke('player_fullscreen',{enabled})}
+    catch{
+      if(active(ticket) && windowFullscreen.value===enabled){
+        windowFullscreen.value=!enabled
+        mediaError.value='Plein écran indisponible sur cet appareil.'
+      }
+    }
+  })
+}
+function leaveFullscreen(){
+  if(windowFullscreen.value) setWindowFullscreen(false)
+}
+function cancelPlayer(){
+  if(windowFullscreen.value) leaveFullscreen()
+  else closePlayer()
+}
+function escapeFullscreen(event:KeyboardEvent){
+  if(event.key!=='Escape' || !windowFullscreen.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  leaveFullscreen()
+}
 async function fullscreen(){
   const ticket=generation
+  if(linuxDesktop){
+    if(media.value && !mini.value && active(ticket)) setWindowFullscreen(!windowFullscreen.value)
+    return
+  }
   try{await media.value?.requestFullscreen()}
   catch{if(active(ticket)) mediaError.value='Plein écran indisponible sur cet appareil.'}
 }
@@ -601,6 +640,7 @@ function seekAudio(event:Event){
 let playbackQueue=Promise.resolve()
 let bridgeRequested=false
 function detachMedia(){
+  leaveFullscreen()
   resetTracks()
   generation++
   playing.value=false
@@ -1013,7 +1053,7 @@ function playbackFailed(event:Event){
       <button class="primary" :disabled="!native||busy||!name.trim()">Créer</button></div>
   </form>
 </dialog>
-<dialog :id="sharedPlayer?'share-player':undefined" ref="player" class="viewer" :class="{mini}" @keydown="shortcut" aria-labelledby="detail-title" @cancel.prevent="closePlayer" @close="!player?.open && releaseMedia()">
+<dialog :id="sharedPlayer?'share-player':undefined" ref="player" class="viewer" :class="{mini,'window-fullscreen':windowFullscreen,'linux-player':linuxDesktop,'show-options':fullscreenOptions}" @keydown.capture="escapeFullscreen" @keydown="shortcut" aria-labelledby="detail-title" @cancel.prevent="cancelPlayer" @close="!player?.open && releaseMedia()">
   <template v-if="selected">
     <div class="heading"><h3 id="detail-title">{{ selected.name }}</h3>
       <button v-if="media" class="compact" :aria-label="mini?'Restaurer le lecteur':'Réduire le lecteur'" @click="compact">{{mini?'↗':'↘'}}</button>
@@ -1064,16 +1104,22 @@ function playbackFailed(event:Event){
         </div>
       </div>
     </div>
-    <video v-else-if="source" ref="media" controls :src="alternate || source" :aria-label="selected.name" @loadedmetadata="mediaError='';setSpeed(speed);loaded()" @ratechange="speed=media?.playbackRate||1" @timeupdate="updateSubtitleWindow" @seeked="updateSubtitleWindow" @error="playbackFailed">
+    <div v-else-if="source" class="video-stage">
+    <video ref="media" controls playsinline :controlslist="linuxDesktop?'nofullscreen':undefined" :src="alternate || source" :aria-label="selected.name" @loadedmetadata="mediaError='';setSpeed(speed);loaded()" @ratechange="speed=media?.playbackRate||1" @timeupdate="updateSubtitleWindow" @seeked="updateSubtitleWindow" @error="playbackFailed">
       <track v-if="captions" :key="captions" ref="track" kind="subtitles" srclang="und" label="Sous-titres GUUU" :src="captions" default @load="applyCaptions" @error="subtitleFailed">
     </video>
+    <div v-if="linuxDesktop && !mini" class="video-actions">
+      <button :aria-label="windowFullscreen?'Quitter le plein écran':'Plein écran'" :aria-pressed="windowFullscreen" @click="fullscreen"><Maximize/></button>
+      <button v-if="windowFullscreen" :aria-pressed="fullscreenOptions" @click="fullscreenOptions=!fullscreenOptions">Options</button>
+    </div>
+    </div>
     <p v-else-if="!mediaError" role="status">Chargement…</p>
     <div v-if="source && (kind==='Musique'||kind==='Vidéos')" class="transport">
       <select aria-label="Vitesse de lecture" :value="speed" @change="setSpeed(Number(($event.target as HTMLSelectElement).value))">
         <option v-for="rate in [0.5,0.75,1,1.25,1.5,1.75,2]" :key="rate" :value="rate">{{rate}}×</option>
       </select>
       <button v-if="canRoute(media)" @click="route">Diffuser</button>
-      <button v-if="kind==='Vidéos' && fullscreenAvailable" aria-label="Plein écran" @click="fullscreen"><Maximize/></button>
+      <button v-if="kind==='Vidéos' && fullscreenAvailable && !linuxDesktop" aria-label="Plein écran" @click="fullscreen"><Maximize/></button>
       <small>J / K / L · Reculer, lecture ou pause, avancer</small>
     </div>
     <template v-if="!sharedPlayer && source && (kind==='Musique'||kind==='Vidéos')">
