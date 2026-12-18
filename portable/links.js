@@ -1,5 +1,5 @@
 // Relay stores only encrypted manifests. Revocation cannot recall a fetched box.
-import {incomingOrigin,creationOrigin,validateOrigin} from './link-origin.js'
+import {incomingOrigin,creationOrigin,validateOrigin,validateWebBase,parseLink as parsePublicLink} from './link-origin.js'
 import {randomId,seal,unseal,sha256} from './crypto.js'
 import {normalize,blockSigner,blockRequest,bounded} from './s3.js'
 export const PERMANENT=8640000000000000
@@ -87,28 +87,38 @@ async function aes(secret,phrase=''){
 // The public fingerprint rejects domain changes before network access.
 // Authenticated wrapping also prevents a stripped tag from turning a new
 // capability into a legacy guuu.fr read key.
-async function linkUrl(origin,kind,id,capability,seed,flag){
-  const tag=(await sha256(origin)).slice(0,32)
-  const context=JSON.stringify(['GUUU-cap-v1',origin,kind,id,flag])
+const relayHost=origin=>encode(utf8.encode(origin.slice(8)))
+function binding(origin,kind,id,flag,webBase){
+  return JSON.stringify(webBase===undefined ? ['GUUU-cap-v1',origin,kind,id,flag] :
+    ['GUUU-cap-v2',webBase,origin,kind,id,flag])
+}
+async function linkUrl(origin,kind,id,capability,seed,flag,webBase){
+  const context=binding(origin,kind,id,flag,webBase)
+  const tag=(await sha256(webBase===undefined ? origin : context)).slice(0,32)
   const encrypted=encode(await seal(await aes(seed),raw(capability),context))
   const fields=[id,encrypted,seed]
   if(kind==='link') fields.push(flag)
-  return origin+'/s/#'+kind+'='+[...fields,tag].join('.')
+  fields.push(tag)
+  if(webBase!==undefined) fields.push('v2',relayHost(origin))
+  return (webBase??origin+'/s/')+'#'+kind+'='+fields.join('.')
 }
-async function parseLink(fragment,kind,origin){
+async function parseLink(fragment,kind,origin,webBase){
   const prefix='#'+kind+'='
-  check(typeof fragment==='string' && fragment.length<=256 && fragment.startsWith(prefix))
+  check(typeof fragment==='string' && fragment.length<=604 && fragment.startsWith(prefix))
   const fields=fragment.slice(prefix.length).split('.')
   const count=kind==='link'?4:3
   const [id,encrypted,seed]=fields,flag=kind==='link'?fields[3]:undefined
   check(hex(id)&&hex(seed)&&(kind!=='link'||['0','1'].includes(flag)))
-  const wrongDomain='Ouvrez ce lien sur son domaine d’origine.'
-  if(fields.length===count){
+  const wrongDomain='Ouvrez ce lien sur son domaine et son chemin d’origine.'
+  if(webBase!==undefined){
+    check(validateWebBase(webBase)===webBase && fields.length===count+3 &&
+      fields[count+1]==='v2' && fields[count+2]===relayHost(origin),wrongDomain,'domain')
+  }else if(fields.length===count){
     check(origin==='https://guuu.fr' && hex(encrypted),wrongDomain,'domain')
     return fields
-  }
-  check(fields.length===count+1 && fields[count]===(await sha256(origin)).slice(0,32),wrongDomain,'domain')
-  const context=JSON.stringify(['GUUU-cap-v1',origin,kind,id,flag])
+  }else check(fields.length===count+1,wrongDomain,'domain')
+  const context=binding(origin,kind,id,flag,webBase)
+  check(fields[count]===(await sha256(webBase===undefined ? origin : context)).slice(0,32),wrongDomain,'domain')
   const decrypted=await unseal(await aes(seed),decode(encrypted),context)
   check(decrypted.length===32)
   const capability=Array.from(decrypted,b=>b.toString(16).padStart(2,'0')).join('')
@@ -161,21 +171,22 @@ function plan(entries,ids,secret){
   check(roots.length)
   return {files,folders,total,roots}
 }
-export async function createLink(config,account,entries,ids,secret,{ttl,phrase='',signal,onProgress=()=>{},origin:approvedOrigin,ownerKey}){
+export async function createLink(config,account,entries,ids,secret,{ttl,phrase='',signal,onProgress=()=>{},origin:approvedOrigin,webBase,ownerKey}){
   try{
     signal?.throwIfAborted()
     const origin=creationOrigin(approvedOrigin)
+    if(webBase!==undefined) webBase=validateWebBase(webBase)
     supported(config.url)
     check((ttl===null && ownerKey || Number.isInteger(ttl)&&ttl>=1&&ttl<=604800) && typeof phrase==='string')
     check(!phrase || ![config.accessKey,config.secretKey].includes(phrase.trim()),
       'Utilisez une phrase distincte des clés S3.')
     const selection=plan(entries,ids,secret)
     const seed=randomId(),flag=phrase?'1':'0',key=await aes(seed,phrase)
-    const {box,expires,accessUntil}=await buildBox(config,account,ttl,selection,{origin,seed,key,flag,ownerKey,version:1,signal,onProgress})
+    const {box,expires,accessUntil}=await buildBox(config,account,ttl,selection,{origin,webBase,seed,key,flag,ownerKey,version:1,signal,onProgress})
     const {id,token,readKey}=await request(origin,'',{box,ttl,once:false},signal)
     check(hex(id)&&hex(token)&&hex(readKey)&&new Set([id,token,readKey]).size===3)
     check(Date.now()<accessUntil,expired)
-    const url=await linkUrl(origin,'link',id,readKey,seed,flag)
+    const url=await linkUrl(origin,'link',id,readKey,seed,flag,webBase)
     signal?.throwIfAborted()
     return {url,origin,id,token,expires,ids:selection.roots,version:1,...(ttl===null?{accessUntil}:{})}
   }catch(error){fail(error,signal)}
@@ -320,7 +331,7 @@ export async function openLink(fragment,phrase='',signal,confirmOrigin,incoming)
   try{
     signal?.throwIfAborted()
     const origin=incomingOrigin(incoming)
-    const [id,readKey,seed,flag]=await parseLink(fragment,'link',origin)
+    const [id,readKey,seed,flag]=await parseLink(fragment,'link',origin,incoming?.webBase)
     check(flag==='0'||phrase,phraseError,'phrase')
     const {box}=await request(origin,'/read',{id,readKey},signal)
     const key=await aes(seed,flag==='1'?phrase:'')
@@ -375,6 +386,7 @@ export async function createAccessLink(blob,options){
   try{
     signal?.throwIfAborted()
     const origin=creationOrigin(options.origin)
+    const webBase=options.webBase===undefined ? undefined : validateWebBase(options.webBase)
     const metadata=accessMetadata(options)
     check(blob instanceof Blob && blob.size<=16384 && Number.isInteger(ttl) && ttl>=1 && ttl<=604800)
     const bytes=new Uint8Array(await blob.arrayBuffer())
@@ -386,7 +398,7 @@ export async function createAccessLink(blob,options){
     const {id,token,readKey}=await request(origin,'',{box,ttl,once:true},signal)
     check(hex(id)&&hex(token)&&hex(readKey)&&new Set([id,token,readKey]).size===3)
     check(Date.now()<expires,expired)
-    const url=await linkUrl(origin,'access',id,readKey,seed)
+    const url=await linkUrl(origin,'access',id,readKey,seed,undefined,webBase)
     signal?.throwIfAborted()
     return {url,origin,id,token,expires}
   }catch(error){fail(error,signal)}
@@ -396,7 +408,7 @@ export async function openAccessLink(fragment,{confirm,signal,incoming}={}){
     signal?.throwIfAborted()
     check(confirm===true,'Confirmez l’ouverture du lien à usage unique.')
     const origin=incomingOrigin(incoming)
-    const [id,readKey,seed]=await parseLink(fragment,'access',origin)
+    const [id,readKey,seed]=await parseLink(fragment,'access',origin,incoming?.webBase)
     const {box}=await request(origin,'/read',{id,readKey,confirm:true},signal)
     check(typeof box==='string' && box.length<=65536)
     const plain=await unseal(await aes(seed),decode(box),'GUUU-access-v1')
@@ -412,10 +424,11 @@ export async function openAccessLink(fragment,{confirm,signal,incoming}={}){
   }catch(error){fail(error,signal)}
 }
 
-async function proofContext(origin,seed,roots,manifest){
+async function proofContext(origin,seed,roots,manifest,webBase){
+  if(webBase!==undefined) return 'GUUU-owner-link-v2/'+await sha256(JSON.stringify([webBase,origin,seed,roots,manifest]))
   return 'GUUU-owner-link-v1/'+await sha256(JSON.stringify([origin,seed,roots,manifest]))
 }
-async function buildBox(config,account,ttl,{files,folders,total,roots},{origin,seed,key,flag,ownerKey,version,signal,onProgress}){
+async function buildBox(config,account,ttl,{files,folders,total,roots},{origin,webBase,seed,key,flag,ownerKey,version,signal,onProgress}){
     const {common,sign}=await blockSigner(config,account,ttl??604800)
     const accessUntil=common.issued+common.ttl*1000
     const expires=ttl===null?PERMANENT:accessUntil
@@ -431,7 +444,7 @@ async function buildBox(config,account,ttl,{files,folders,total,roots},{origin,s
     signal?.throwIfAborted()
     const manifest={v:1,common,files,...(folders?{treeVersion:1,folders}:{}),version,...(ttl===null?{permanent:true}:{})}
     if(ownerKey){
-      const context=await proofContext(origin,seed,roots,manifest)
+      const context=await proofContext(origin,seed,roots,manifest,webBase)
       manifest.proof=encode(await seal(ownerKey,new Uint8Array(),context))
     }
     const plain=utf8.encode(JSON.stringify(manifest))
@@ -455,7 +468,9 @@ export async function updateLink(config,account,entries,item,secret,
     const legacy='Ce lien ne permet pas l’actualisation. Créez un nouveau lien.'
     const conflict='Lien modifié ailleurs. Vérifiez sa version.'
     check(Number.isSafeInteger(version) && version>0,legacy)
-    const [target,readKey,seed,flag]=await parseLink(new URL(url).hash,'link',origin)
+    const {fragment,webBase,origin:relay}=parsePublicLink(url)
+    check(relay===origin,legacy)
+    const [target,readKey,seed,flag]=await parseLink(fragment,'link',origin,webBase)
     check(id===target && (automatic || typeof confirm==='function') && ownerKey)
     check(flag==='0'||phrase,phraseError,'phrase')
     const previous=await request(origin,'/read',{id,readKey},signal)
@@ -473,7 +488,7 @@ export async function updateLink(config,account,entries,item,secret,
     check(proof && manifest.v===1 && manifest.version===version && common.account===account &&
       common.url===config.url && common.region===config.region &&
       (permanent ? manifest.permanent===true : !manifest.permanent && common.issued+common.ttl*1000===expires),legacy)
-    const context=await proofContext(origin,seed,ids,manifest)
+    const context=await proofContext(origin,seed,ids,manifest,webBase)
     await unseal(ownerKey,decode(proof),context)
     sharedEntries(manifest)
     if(automatic && common.issued+common.ttl*1000>Date.now()+3*86400000) return
@@ -505,7 +520,7 @@ export async function updateLink(config,account,entries,item,secret,
     const ttl=permanent?null:expires/1000-Math.floor(Date.now()/1000)
     check(permanent || ttl>=1 && ttl<=604800,expired)
     const next=await buildBox(config,account,ttl,selection,
-      {origin,seed,key,flag,ownerKey,version:version+1,signal,onProgress})
+      {origin,webBase,seed,key,flag,ownerKey,version:version+1,signal,onProgress})
     signal.throwIfAborted()
     await refresh()
     check(next.expires===expires && Date.now()<next.accessUntil,expired)
