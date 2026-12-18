@@ -1,21 +1,25 @@
-import {normalize} from './s3.js'
+import {normalize,suggestBucketHost} from './s3.js'
 import {parseReference} from './vault-identity.js'
 
 const $=id=>document.getElementById(id)
 const key='guuu.login.draft.v1'
 const endpoint=/^https:\/\/s3[.-][a-z0-9-]+\.idrivee2\.com$/i
+const awsService=/^https:\/\/s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com(?:\.cn)?$/i
+const missingBucket='Indiquez le nom du bucket Amazon S3 dans le nom d’hôte ou ajoutez /nom-du-bucket pour vérifier une proposition.'
 const placeholder='Déduite de l’adresse'
 const coordinates=['url','region','username']
 
 // Validate only the public fields. Never serialize a form, a mode, or credentials.
 function checked(url,region,username) {
   const clean=normalize({url,region:region||'xx',username:username||'-',accessKey:'-',secretKey:'-'})
+  if(awsService.test(clean.url)) throw new Error(missingBucket)
   if(endpoint.test(clean.url)) throw new Error('Indiquez le nom du bucket IDrive.')
   return {url:clean.url,region:region?clean.region:'',username:username?clean.username:''}
 }
 function origin() {
   const raw=$('url').value.trim().replace(/\/$/,'')
   const url=raw.includes('://')?raw:'https://'+raw
+  if(awsService.test(url)) throw new Error(missingBucket)
   if(!endpoint.test(url)) return url
   const bucket=$('bucket').value.trim()
   if(!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket) || bucket.includes('..'))
@@ -31,6 +35,10 @@ function store(draft) {
   }
 }
 function update() {
+  const suggestion=suggestBucketHost($('url').value)
+  const accept=$('use-bucket-host')
+  accept.hidden=!suggestion
+  accept.onclick=null
   const raw=$('url').value.trim().replace(/\/$/,'')
   const separate=endpoint.test(raw.includes('://')?raw:'https://'+raw)
   $('bucket-label').hidden=$('bucket').disabled=!separate
@@ -38,6 +46,27 @@ function update() {
   if(!separate) $('bucket').value=''
   $('bucket-origin').textContent=''
   $('region').placeholder=placeholder
+  if(suggestion){
+    store(null)
+    const source=$('url').value
+    $('bucket-origin').textContent=suggestion.provider+' · Vérifiez le nom d’hôte proposé : '+suggestion.url+
+      ' · Région proposée : '+suggestion.region+'. L’application de cette proposition efface les clés et le choix du coffre. Vous pourrez corriger l’adresse et la région avant de vous connecter.'
+    accept.onclick=()=>{
+      if($('login').inert || accept.hidden) return
+      if($('url').value!==source) return update()
+      clearCredentials()
+      clearDiscovery()
+      $('remember-direct').checked=false
+      if($('hint-direct')) $('hint-direct').checked=false
+      $('url').dispatchEvent(new Event('bucket-host-accepted'))
+      $('remember-direct').dispatchEvent(new Event('change'))
+      $('url').value=suggestion.url
+      $('region').value=suggestion.region
+      $('url').dispatchEvent(new Event('input'))
+      $('url').focus()
+    }
+    return
+  }
   let draft
   try {
     draft=checked(origin(),$('region').value.trim(),$('username').value.trim())
@@ -49,7 +78,8 @@ function update() {
       const {region}=normalize({...draft,username:'-',accessKey:'-',secretKey:'-'})
       $('region').placeholder='Déduite · '+region
     }
-  } catch {
+  } catch(reason) {
+    if(reason.message===missingBucket) $('bucket-origin').textContent=missingBucket
     if(draft) $('region').placeholder='À préciser pour ce fournisseur'
   }
   store(draft)
@@ -83,12 +113,15 @@ export function clearDiscovery(){
 let previousTarget
 export function loginConfig({discover=false}={}) {
   update()
+  if(!$('use-bucket-host').hidden) throw new Error('Vérifiez et acceptez l’adresse proposée ou saisissez vous-même le nom d’hôte du bucket.')
   const explicit=$('existing-vault').open && $('mode').value!=='create'
   const config=normalize({
     url:origin(),region:$('region').value,
     username:$('username').value.trim() || (explicit || discover || ($('mode').value==='create' && creationV2Available())?'Coffre':''),
     accessKey:$('accessKey').value,secretKey:$('secretKey').value
   })
+  if(awsService.test(config.url)) throw new Error(missingBucket)
+  if(endpoint.test(config.url)) throw new Error('Indiquez le nom du bucket IDrive.')
   if(explicit && !discover){
     const reference=$('vault-reference').value
     try{parseReference(reference)}
@@ -111,6 +144,8 @@ export function maskPassword(show=false) {
 }
 export function resetLogin(keepDraft=false) {
   $('login').reset()
+  $('use-bucket-host').hidden=true
+  $('use-bucket-host').onclick=null
   $('existing-vault').open=false
   $('bucket-label').hidden=$('bucket').disabled=true
   $('bucket').required=false
