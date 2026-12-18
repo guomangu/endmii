@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createKeys, invitationEnvelope, unlockInvitationKeys, unlockKeys,
+import { createKeys,  unlockInvitationKeys, unlockKeys,
   seal, unseal, randomId, sha256 } from '../crypto.js'
-import { encodeInvitation, decodeInvitation } from '../invitation.js'
+import {  decodeInvitation } from '../invitation.js'
+import {encodeInvitation,invitationEnvelope} from './legacy-invitation.mjs'
 
 test('Invitations chiffrées et séparation des droits', async t => {
   const phrase = randomId()

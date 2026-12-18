@@ -1,7 +1,7 @@
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
 import assert from 'node:assert/strict'
-import {createKeys,invitationEnvelope,randomId,sha256} from '../crypto.js'
-import {encodeInvitation} from '../invitation.js'
+import {createKeys,randomId,sha256} from '../crypto.js'
+import {encodeInvitation,invitationEnvelope} from './legacy-invitation.mjs'
 import {accountId} from '../engine.js'
 
 const base='http://127.0.0.1:1420/portable/'

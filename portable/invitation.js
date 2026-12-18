@@ -1,5 +1,5 @@
 import {parseReference} from './vault-identity.js'
-import { createKeys, unlockKeys, seal, unseal, sha256 } from './crypto.js'
+import { unlockKeys, unseal, sha256 } from './crypto.js'
 import { normalize } from './s3.js'
 
 const encoder = new TextEncoder()
@@ -72,17 +72,6 @@ function serialize(payload) {
 
 async function context(header) {
   return scope + '/payload/' + await sha256(header)
-}
-
-export async function encodeInvitation(payload, phrase) {
-  const raw = encoder.encode(serialize(validate(payload,false)))
-  check(headerSize + raw.length + 29 <= limit)
-  const {key,envelope} = await createKeys(phrase,scope)
-  const header = new Uint8Array(headerSize)
-  header.set(magic)
-  header.set(envelope,magic.length)
-  const encrypted = await seal(key,raw,await context(header))
-  return new Blob([header,encrypted], {type:'application/octet-stream'})
 }
 
 export async function decodeInvitation(blob, phrase) {

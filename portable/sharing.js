@@ -1,5 +1,5 @@
-import {memberPolicy} from './iam.js'
-import {decodeInvitation,encodeInvitation} from './invitation.js'
+import {denyDelegation} from './iam.js'
+import {decodeInvitation} from './invitation.js'
 import {resolvedId,openInvited} from './engine.js'
 import {normalize} from './s3.js'
 
@@ -15,31 +15,10 @@ function validatePhrase(phrase) {
   check(typeof phrase==='string' && phrase.length<=4096 && [...phrase].length>=12 &&
     !/[\uD800-\uDFFF]/u.test(phrase),'Choisissez une phrase dédiée de 12 caractères minimum.')
 }
-function policyIdentity(session){
-  return session.version===2 ? session.reference : session.id
-}
-export async function issue(session,role,bucket,ownerPassword,phrase) {
-  active(session)
-  validatePhrase(phrase)
-  check(ownerPassword!==phrase,'Choisissez une phrase distincte du mot de passe propriétaire.')
-  const hostname=new URL(session.coordinates.url).hostname
-  check(typeof bucket==='string' && hostname.startsWith(bucket+'.'),
-    'Le nom du bucket doit correspondre à l’origine du compte.')
-  try {
-    memberPolicy(bucket,role,role==='depositor'?null:policyIdentity(session),role==='reader'?null:'0'.repeat(64))
-  } catch { throw new ShareError('Vérifiez le nom du bucket et les droits sélectionnés.') }
-  const {payload,inboxSession,inboxPassword}=await session.invite(role,ownerPassword,phrase)
-  try {
-    active(session)
-    const invitation=await encodeInvitation(payload,phrase)
-    active(session)
-    const iam=memberPolicy(bucket,role,payload.space?policyIdentity(session):null,inboxSession?policyIdentity(inboxSession):null)
-    const policy=new Blob([JSON.stringify(iam,null,2)],{type:'application/json'})
-    return {invitation,policy,inboxSession,inboxPassword}
-  } catch(error) {
-    inboxSession?.lock()
-    throw error
-  }
+// Keep the entry point fail-closed for existing callers, before inspecting
+// credentials or invoking any session method. Old invitations still use join.
+export async function issue() {
+  denyDelegation(ShareError)
 }
 
 export async function join(file,phrase,credentials) {

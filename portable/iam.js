@@ -1,4 +1,11 @@
-// Identity policy for a new, otherwise unprivileged user. Never attach to the owner.
+// Offline model for permission audits only. A generated policy is not proof
+// of deployed isolation. The historical inbox also allowed reading deposits.
+export function denyDelegation(ErrorType){
+  throw Object.assign(new ErrorType(
+    'Invitation désactivée. Les droits du stockage ne sont pas vérifiés. Partagez une sélection temporaire en lecture seule.'
+  ),{code:'unverified_scope'})
+}
+
 const roles = new Set(['reader','depositor','contributor'])
 function requireValid(value) {
   if(!value) throw new Error('Vérifiez le nom du bucket, le rôle et les identifiants des espaces.')

@@ -1,3 +1,4 @@
+import {denyDelegation} from './iam.js'
 import {artworkStore,forgetArtwork} from './artwork-cache.js'
 import {moveResolver,validateTrash,projectTrash,trashSelection} from './trash.js'
 import {legacyId,identityV1,identityV2,parseReference} from './vault-identity.js'
@@ -985,42 +986,9 @@ class Session {
   #dir(parent,name) {
     return this.#append({op:'add',parent,name,folder:true,size:0,type:'',modified:Date.now(),secret:''})
   }
-  invite(role,ownerPassword,phrase) {
-    return this.#serial(async()=>{
-      this.#owner()
-      check(!inboxName.test(this.#coordinates.username) && ['reader','depositor','contributor'].includes(role),forbidden)
-      check(typeof ownerPassword==='string' && ownerPassword.length<=4096 &&
-        typeof phrase==='string' && phrase.length<=4096 && phrase!==ownerPassword,
-        'Choisissez une phrase différente du mot de passe du compte.')
-      const {invitationEnvelope}=await import('./crypto.js')
-      const wrap=async (session,password)=>{
-        await session.#checkEnvelope()
-        const fingerprint=await sha256(session.#envelope)
-        session.#owner()
-        const envelope=await invitationEnvelope(session.#envelope,password,keyScope(session.#prefix),phrase)
-        session.#owner()
-        const {username,reference}=session.#coordinates
-        return {username,envelope,fingerprint,...(reference ? {reference} : {})}
-      }
-      let inboxSession=null, inboxPassword=null
-      try {
-        const owner=await wrap(this,ownerPassword)
-        this.#owner()
-        const {url,region}=this.#coordinates
-        const payload={role,url,region,space:role==='depositor'?null:owner,inbox:null}
-        if (role!=='reader') {
-          inboxPassword=randomId()
-          inboxSession=await open({...this.#config,reference:undefined,username:'inbox-'+randomId()},inboxPassword,{create:true,version:this.version})
-          this.#owner()
-          payload.inbox=await wrap(inboxSession,inboxPassword)
-          this.#owner()
-        }
-        return {payload,inboxSession,inboxPassword}
-      } catch {
-        inboxSession?.lock()
-        throw new VaultError('Invitation impossible. Vérifiez le mot de passe, la phrase et le stockage.')
-      }
-    })
+  async invite() {
+    // No wrapping, IAM output or inbox creation without verified isolation.
+    denyDelegation(VaultError)
   }
   saveProfile(otherSession,label) {
     return this.#serial(async()=>{
