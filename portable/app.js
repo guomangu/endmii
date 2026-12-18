@@ -3163,6 +3163,7 @@ window.addEventListener('online',renewSharedAccess)
 setInterval(renewSharedAccess,3600000)
 document.addEventListener('visibilitychange',renewSharedAccess)
 function closeLink(){
+  $('view-received').hidden=$('retry-history').hidden=true
   clearTimeout(linkTimer)
   resetLinkUpdate()
   $('link-storage').textContent=''
@@ -3216,6 +3217,7 @@ function showLinks(filter='all'){
   $('link-history').hidden=!links?.size
   $('link-storage').textContent=historyWarnings.get(current)||''
   $('retry-history').hidden=!historyWarnings.get(current) || unreadableHistory.has(current)
+  $('view-received').hidden=false
   $('link-title').textContent='Mes liens de partage'
   $('link-status').textContent=links?.size?'':'Aucun partage enregistré sur cet appareil.'
   $('link-list').replaceChildren()
@@ -3275,6 +3277,17 @@ function selectLink(){
   if(!expired && link.expires!==PERMANENT) linkTimer=setTimeout(selectLink,Math.max(1,link.expires-Date.now()))
 }
 $('link-list').onchange=selectLink
+$('view-received').onclick=()=>{
+  if(linkTask || busy || $('link-revoke').disabled) return
+  closeLink()
+  $('received-panel').open=true
+  void showPaste()
+}
+$('view-sent').onclick=()=>{
+  if(!canShare() || busy) return
+  closePasteLink()
+  $('manage-links').click()
+}
 $('manage-links').onclick=async()=>{
   if(!canShare() || busy) return
   const session=current
@@ -3343,6 +3356,7 @@ $('link-update').onclick=()=>{
     resetLinkUpdate()
     $('link-result').hidden=false
     $('retry-history').hidden=!historyWarnings.get(current) || unreadableHistory.has(current)
+  $('view-received').hidden=false
   $('link-title').textContent='Mes liens de partage'
     selectLink()
     $('link-status').textContent=message
@@ -3513,10 +3527,11 @@ function shareSelection(ids,label='',previous){
   }
   const name=label || session.entries.find(entry=>entry.id===ids[0])?.name || ''
   const summary=previous?.label || ((name?name.slice(0,200)+' · ':'')+ids.length+(ids.length===1?' élément':' éléments'))
+  $('view-received').hidden=$('retry-history').hidden=true
   $('link-title').textContent=previous?'Renouveler le partage':'Partager par lien'
   $('link-status').textContent=''
   $('link-renew-options').hidden=!previous
-  $('link-replace').parentElement.hidden=previous?.expires<=Date.now()
+  $('link-replace').parentElement.hidden=previous?.expires<=Date.now() || !!(previous?.direct && !previous.etag)
   $('link-replace').checked=false
   $('link-replace-help').textContent=previous && previous.expires>Date.now()?remainingAccess(previous):''
   let route
@@ -3577,7 +3592,11 @@ function shareSelection(ids,label='',previous){
       await loadHistory(session)
       task.signal.throwIfAborted()
       if(unreadableHistory.has(session)) throw new LinkError('Historique illisible. Publication suspendue.')
-      try{session.checkLinkCapacity([...sharedLinks.get(session).values()],ids)}
+      try{
+        const migration=session.checkLinkCapacity([...sharedLinks.get(session).values()],ids)
+        if(migration && !confirm('L’historique pourrait nécessiter plusieurs pages chiffrées. Une ancienne version ne pourra plus les lire. Continuer ?'))
+          throw new LinkError('Publication annulée. Aucun nouveau lien créé.')
+      }
       catch(reason){throw new LinkError(reason.message)}
       const link=await session.shareLink(ids,{expectedRevision,...(viaRelay?{origin:route.origin}:{}),webBase:route.webBase,ttl:ttl.value==='permanent'?null:ttl.value==='custom'?60*$('link-custom').valueAsNumber:Number(ttl.value),phrase,signal:task.signal,
         onProgress:({done,total})=>{
@@ -3970,6 +3989,7 @@ async function showPaste(){
   $('received-list').replaceChildren(...recent.map(item=>text('li',receivedLabel(item))))
   if(!recent.length) $('received-list').append(text('li','Aucun partage ouvert dans cette session.'))
   $('forget-received').hidden=true
+  $('view-sent').hidden=!canShare()
   $('paste-link-dialog').showModal()
   if(!profile || !canShare() || location.protocol!=='https:') return
   try{

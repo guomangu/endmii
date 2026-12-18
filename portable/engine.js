@@ -409,10 +409,51 @@ const sessionToken = Symbol()
 // never leave capabilities on a port that a different process could reuse.
 const linkMemory=new Map()
 const stableOrigin=()=>globalThis.location?.origin?.startsWith('https://')===true
-const linkLimit=1024**2
+const linkLimit=1024**2, historyLimit=3*linkLimit
+function historyBase64(bytes){
+  let binary=''
+  for(let i=0;i<bytes.length;i+=8192) binary+=String.fromCharCode(...bytes.subarray(i,i+8192))
+  return btoa(binary)
+}
+// One atomic storage slot. Every page authenticates its generation, position
+// and page count. Small registries remain readable by v1 clients.
+async function sealHistory(key,context,items,raw){
+  if(items.length<=50 && items.reduce((n,item)=>n+item.ids.length,0)<=16000 && raw.length<=linkLimit)
+    return historyBase64(await seal(key,raw,context))
+  const generation=randomId(), count=Math.ceil(items.length/10), pages=[]
+  for(let i=0;i<count;i++){
+    const page=encode(items.slice(i*10,i*10+10))
+    try{pages.push(historyBase64(await seal(key,page,context+'/pages-v2/'+generation+'/'+count+'/'+i)))}
+    finally{page.fill(0)}
+  }
+  return JSON.stringify({v:2,generation,pages})
+}
+async function unsealHistory(key,context,text){
+  check(typeof text==='string' && text.length<=4200000)
+  async function read(data,aad){
+    const raw=await unseal(key,Uint8Array.from(atob(data),c=>c.charCodeAt(0)),aad)
+    try{return decode(raw)}finally{raw.fill(0)}
+  }
+  if(!text.startsWith('{')){
+    check(text.length<=1398140)
+    const items=await read(text,context)
+    check(Array.isArray(items) && items.length<=50)
+    return linkHistory(items)
+  }
+  const {v,generation,pages}=JSON.parse(text)
+  check(v===2 && validId(generation) && Array.isArray(pages) && pages.length>0 && pages.length<=20)
+  const items=[]
+  for(const [i,page] of pages.entries()){
+    check(typeof page==='string')
+    const rows=await read(page,context+'/pages-v2/'+generation+'/'+pages.length+'/'+i)
+    check(Array.isArray(rows) && rows.length>0 && rows.length<=10)
+    items.push(...rows)
+  }
+  return linkHistory(items)
+}
 function linkHistory(items){
   const message='Historique de liens invalide ou trop volumineux.'
-  check(Array.isArray(items) && items.length<=50,message)
+  check(Array.isArray(items) && items.length<=200,message)
   const seen=new Set()
   let total=0
   return items.map(({id,token,url,origin,expires,ids,label,revoked,version,accessUntil,direct,etag})=>{
@@ -423,7 +464,7 @@ function linkHistory(items){
         (etag===null || typeof etag==='string' && /^"[a-zA-Z0-9._-]{1,128}"$/.test(etag))
         : direct===undefined && validId(token) && parsed.fragment.startsWith('#link='+id+'.')) && integer(expires) && expires<=8640000000000000 &&
       typeof label==='string' && label.length<=256 && Array.isArray(ids) && ids.length>0 &&
-      ids.length<=10000 && (total+=ids.length)<=16000 && ids.every(validId) &&
+      ids.length<=10000 && (total+=ids.length)<=45000 && ids.every(validId) &&
       (accessUntil===undefined || expires===8640000000000000 && integer(accessUntil) && accessUntil<expires) &&
       (version===undefined || integer(version) && version>0) &&
       (revoked===undefined || typeof revoked==='boolean'),message)
@@ -1920,12 +1961,17 @@ class Session {
   checkLinkCapacity(items,ids){
     this.#owner()
     const clean=linkHistory(items)
-    check(clean.length<50 && ids.length<=10000 &&
-      clean.reduce((n,item)=>n+item.ids.length,ids.length)<=16000,
+    check(clean.length<200 && ids.length<=10000 &&
+      clean.reduce((n,item)=>n+item.ids.length,ids.length)<=45000,
       'Historique plein. Vérifiez les liens expirés avant de publier.')
     // Reserve room for the maximum URL, escaped label, credentials and metadata.
     const raw=encode(clean)
-    try{check(raw.length+67*ids.length+6144<=linkLimit,'Historique trop volumineux. Vérifiez les liens expirés.')}
+    try{
+      const estimate=raw.length+67*ids.length+6144
+      check(estimate<=historyLimit,'Historique trop volumineux. Vérifiez les liens expirés.')
+      return !this.#historyVersion?.startsWith('{') &&
+        (clean.length>=50 || estimate>linkLimit || clean.reduce((n,item)=>n+item.ids.length,ids.length)>16000)
+    }
     finally{raw.fill(0)}
   }
   #linkStore(){
@@ -1941,10 +1987,9 @@ class Session {
     }
     if(text==null) return []
     try{
-      check(typeof text==='string' && text.length<=1398140)
-      const bytes=Uint8Array.from(atob(text),c=>c.charCodeAt(0))
-      const raw=await unseal(this.#key,bytes,context)
-      try{this.#owner();return linkHistory(decode(raw))}finally{raw.fill(0)}
+      const items=await unsealHistory(this.#key,context,text)
+      this.#owner()
+      return items
     }catch{throw new VaultError('Historique des liens illisible sur cet appareil.')}
   }
   async saveLinks(items){
@@ -1954,14 +1999,12 @@ class Session {
       this.#owner()
       const raw=encode(clean)
       try{
-        check(raw.length<=linkLimit,'Historique trop volumineux. Retirez des liens.')
-        const bytes=await seal(this.#key,raw,context)
+        check(raw.length<=historyLimit,'Historique trop volumineux. Retirez des liens.')
+        const text=await sealHistory(this.#key,context,clean,raw)
         this.#owner()
-        let binary=''
-        for(let i=0;i<bytes.length;i+=8192) binary+=String.fromCharCode(...bytes.subarray(i,i+8192))
-        const text=btoa(binary)
         if(stableOrigin()){
-          try{
+          const commit=()=>{
+            this.#owner()
             const previous=localStorage.getItem(key)??null
             if(previous!==(this.#historyVersion??null)) return false
             if(clean.length) localStorage.setItem(key,text)
@@ -1969,7 +2012,10 @@ class Session {
             this.#historyVersion=clean.length?text:null
             linkMemory.delete(key)
             return true
-          }catch{}
+          }
+          try{
+            return globalThis.navigator?.locks ? await navigator.locks.request(key,commit) : commit()
+          }catch{this.#owner()}
         }
         if(!linkMemory.has(key) && linkMemory.size>=32) return false
         linkMemory.set(key,text)
