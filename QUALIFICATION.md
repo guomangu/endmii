@@ -30,19 +30,25 @@ Deux APK de qualification à signature éphémère, WebView 124.0.6367.219, proc
 | `20e72f0` | Commande native à 240 249 ms, pause du lecteur à 240 310 ms, position 234 s. Service média disparu. |
 | `8e0c05f` | Progression à 240, 260 puis 310 s sans pause. Service média actif écran éteint après l’échéance. Arrêt forcé en fin de mesure. |
 
+Avec les signaux normaux à `8e0c05f`, le lecteur a atteint 260 s écran éteint. Après `cmd media_session dispatch pause`, la commande a été reçue à 266 140 ms, suivie de la pause à 266 144 ms. La position était encore de 265 s lors de l’arrêt volontaire à 286 341 ms. Avant la fermeture forcée du processus, aucun service de lecture, verrou de veille GUUU ou session média ne subsistait dans les relevés. La notification et les transferts concurrents restent à contrôler séparément.
+
 La commande précède la pause de 61 ms dans le scénario de référence. Une seule exécution par version. L’émulateur sans sortie sonore permet de vérifier la progression du lecteur. Il ne prouve ni le son audible ni la cause sur téléphone. Aucun compte réel, média S3 ou transfert simultané dans ce test. Sous Linux à `291068b`, `python3 tests/native/fullscreen.py` a retrouvé l’image et les sous-titres WebKitGTK en plein écran 1440 × 960, puis mesuré zéro pixel de sous-titres après désactivation et le retour en 1120 × 760.
 
 ## Comptes et autonomie
 
-À `a786c68`, sur Chromium avec S3 et pont Windows simulés, création sur le port 31621 puis réouverture sur 31622 avec le seul mot de passe, sans import. Un mauvais mot de passe a été rejeté avant toute nouvelle requête S3. Le scénario vérifie le retrait du fragment et l’absence de stockage IndexedDB. Il ne lance pas Edge ni le chiffrement [DPAPI utilisateur](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata). Vérifier sur Windows le changement d’utilisateur, le refus du stockage et le risque de visibilité du jeton dans les arguments du navigateur. Les transferts délégués au système et la sélection automatique du format restent à qualifier.
+À `a786c68`, sur Chromium avec S3 et pont Windows simulés, création sur le port 31621 puis réouverture sur 31622 avec le seul mot de passe, sans import. Un mauvais mot de passe a été rejeté avant toute nouvelle requête S3. Le scénario vérifie le retrait du fragment et l’absence de stockage IndexedDB. Le lanceur compilé pour x86_64-pc-windows-gnu avec Rust 1.100.1 et MinGW 16.2.1 importe CryptProtectData et CryptUnprotectData. Le test ne lance pas Edge ni le chiffrement [DPAPI utilisateur](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata). Vérifier sur Windows le changement d’utilisateur, le refus du stockage et le risque de visibilité du jeton dans les arguments du navigateur. Les transferts délégués au système et la sélection automatique du format restent à qualifier.
 
 ## Ouverture et synchronisation
 
 À `dd42efc`, le parcours courant ne demande plus de politique d’index. Le client relit le journal quand il ne peut pas démontrer l’uniformité des droits, ce qui concerne tous les fournisseurs réels actuels. Le banc de référence compare la vue et la corbeille du propriétaire, sans trafic S3 réel. Voir les [mesures après restriction](PERFORMANCE_DRIVE.md#contrôle-après-restriction-des-droits-sur-lindex). Refaire les scénarios avec retrait de droits sur le stockage dédié, quota épuisé et cache endommagé.
 
+## Partage
+
+À `d4f4138`, le [fichier d’accès](portable/README.md#accès-par-fichier-lien-ou-qr) et le QR transportent le même droit que le lien. Le fichier est transmissible. Conserver la phrase séparément. La vérification locale de l’archive ZIP a retrouvé les 70 ressources attendues, y compris les modules de diagnostic et d’accès. Les permissions réelles, les dossiers évolutifs et les appareils physiques restent à qualifier.
+
 ## Contrôles transversaux
 
-Pendant les intégrations, exécutions successives sur le checkout de travail, à rejouer sur une révision unique avant diffusion. 147 tests Node du début de la CI et 11 du bureau, 54 tests Rust du cœur et 73 du bureau, plus MPRIS isolé. `tests/isolated.sh` et `tests/recovery.sh` ont réussi dans un trousseau jetable. Les contrôles du bureau ont nécessité WebKitGTK et JavaScriptCoreGTK 2.54.3 via pkg-config. Les essais fournisseur restent distincts.
+Pendant les intégrations, exécutions successives sur le checkout de travail, à rejouer sur une révision unique avant diffusion. 147 tests Node du début de la CI et 11 du bureau, 54 tests Rust du cœur et 73 du bureau, plus MPRIS isolé. `tests/isolated.sh` et `tests/recovery.sh` ont réussi dans un trousseau jetable. Les contrôles du bureau ont nécessité WebKitGTK et JavaScriptCoreGTK 2.54.3 via pkg-config. Les tests natifs private_webkit_login et private_webkit_fullscreen du binaire de qualification des comptes ont réussi sous Mutter avec Xwayland, D-Bus et trousseau jetables. Les essais fournisseur restent distincts.
 
 Le 18 décembre 2026, `npm audit --audit-level=low` sur ui et tests/browser n’a signalé aucune vulnérabilité. `cargo audit` 0.23.0 hors ligne, base du 17 décembre, a terminé sur les trois fichiers Cargo.lock. Avertissement de maintenance pour basic-toml 0.1.10 dans le cœur et le bureau, [RUSTSEC-2026-0374](https://rustsec.org/advisories/RUSTSEC-2026-0374.html). Réactualiser la base avant diffusion.
 
@@ -59,11 +65,11 @@ Le 18 décembre 2026, `npm audit --audit-level=low` sur ui et tests/browser n’
 | T07 | Ouvrir à froid, à chaud, avec index absent, ancien ou endommagé | Données correctes, aucun choix de mode lent | Partiel. 240 contrôles sur stockage simulé, droits uniformes fictifs. |
 | T08 | Écrire simultanément sur deux appareils, couper une publication, reprendre | Aucun événement perdu ou appliqué deux fois | À qualifier |
 | T09 | Retirer un droit puis ouvrir depuis un cache et un index antérieurs | Aucune nouvelle exposition par une copie locale ou distante devenue inadmissible | À qualifier |
-| T10 | Partager un fichier, un dossier et une sélection par lien, fichier puis QR | Même portée et même durée dans les trois cas | À qualifier |
-| T11 | Ajouter un fichier après partage figé, répéter sur dossier évolutif autorisé | Seul le mode évolutif expose l’ajout prévu | À qualifier |
+| T10 | Partager un fichier, un dossier et une sélection par lien, fichier puis QR | Même portée et même durée dans les trois cas | Partiel. Équivalence sur partage direct de 75 min sous Chromium, S3 simulé. |
+| T11 | Ajouter un fichier après partage figé, répéter sur dossier évolutif autorisé | Seul le mode évolutif expose l’ajout prévu | Partiel. Nouvel élément absent de la sélection figée. Mode évolutif non qualifié. |
 | T12 | Importer une ancienne invitation et un kit, tester un format invalide | Compatibilité conservée, refus clair sans altération de session | À qualifier |
 | T13 | Ouvrir un lien expiré, révoqué ou protégé par une phrase incorrecte | Refus conforme à la garantie réelle, limites indiquées | À qualifier |
-| T14 | Retirer deux fois en parallèle un kit à usage unique | Une seule remise réussie | À qualifier |
+| T14 | Retirer deux fois en parallèle un kit à usage unique | Une seule remise réussie | Test passerelle test_confirm_once, une remise 200 et un refus 404. |
 | T15 | Vérifier les accès voisins avec un invité et une boîte de dépôt | Aucun droit supplémentaire par accès direct au stockage | À qualifier |
 | T16 | Lire des morceaux avec et sans illustration, changer rapidement de piste | Image correcte, lecture immédiate, aucune fuite de pochette privée | À qualifier |
 | T17 | Réduire, restaurer, détacher, changer d’application, verrouiller l’écran | Aucune pause involontaire dans les modes pris en charge | Partiel. Réduction et restauration automatisées dans Chromium. Voir les limites de durée ci-dessus. |
