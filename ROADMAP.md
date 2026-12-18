@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T14:41:38+01:00_
+_Dernière mise à jour : 2026-12-18T14:45:17+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -16,10 +16,10 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - c50cbe4, 6 tests ciblés réussis. Compléter BASE-04 T01–T24 et BASE-06 avec exports Windows natifs et coffres peuplés.
 - [ ] **96 · Comptes et autonomie** (`IN_PROGRESS` — 2026-12-18T14:41:38+01:00)
   - a786c68. Pont Windows et parcours intégrés. Restent Edge natif, format automatique, transferts délégués et autonomie AUTH-16.
-- [ ] **97 · Drive rapide et synchronisation** (`IN_PROGRESS` — 2026-12-18T14:41:38+01:00)
-  - FAST-01 à 12. Éligibilité par droits, reconstruction de référence, mesures et interface.
-- [ ] **98 · Partage commun** (`PENDING` — 2026-12-18T14:30:57+01:00)
-  - Lot 4 SHARE après droits
+- [ ] **97 · Drive rapide et synchronisation** (`IN_PROGRESS` — 2026-12-18T14:45:17+01:00)
+  - dd42efc. 240 contrôles simulés sans divergence. Index global exclu sans preuve des droits. Reste à qualifier cache, quotas, révocation, échelle et performances réelles.
+- [ ] **98 · Partage commun** (`IN_PROGRESS` — 2026-12-18T14:45:17+01:00)
+  - SHARE-01 à 23. Partage figé, protection et interopérabilité lien, fichier, QR.
 - [ ] **99 · Paramètres et navigation** (`PENDING` — 2026-12-18T14:30:57+01:00)
   - Lots 5–6 UX UI DIST après partage
 - [ ] **100 · Pochettes et automatismes** (`PENDING` — 2026-12-18T14:30:57+01:00)
