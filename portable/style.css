@@ -354,6 +354,7 @@ aside,.tools{gap:.6rem}
 #link-qr,#handoff-qr{background:white;padding:10px;width:min(224px,100%);height:auto;justify-self:center;image-rendering:pixelated}
 #quick-received,#join-received{padding:12px;background:var(--search);border-radius:14px}
 
+#link-relay-advanced[open] label{margin:.5rem 0}
 #link-origin-form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 #link-summary,#link-origin-relay,#link-mode-help,#link-expiry{overflow-wrap:anywhere}
 #link-origin-access,#link-origin-drive{margin:8px 0;width:100%}

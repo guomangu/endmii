@@ -51,7 +51,7 @@ export function defaultLinkRoute(){
   return route(site+(nested?'/portable/':''),fallback,false)
 }
 export function newLinkRoute(base,relay){
-  if(base!==undefined) return route(base,relay===undefined?fallback:relay,relay!==undefined)
+  if(base!==undefined) return relay===undefined || relay===''?route(base,fallback,false):route(base,relay,true)
   if(memory!==undefined) return memory
   if(durable()){
     // A corrupted preference must never silently select another relay.
@@ -59,8 +59,8 @@ export function newLinkRoute(base,relay){
     if(raw!=null){
       requireOrigin(typeof raw==='string' && raw.length<=1024)
       const saved=JSON.parse(raw)
-      const result=route(saved.webBase,saved.origin,true)
-      requireOrigin(raw===JSON.stringify({webBase:result.webBase,origin:result.origin}))
+      const result=saved.origin===''?route(saved.webBase,fallback,false):route(saved.webBase,saved.origin,true)
+      requireOrigin(raw===JSON.stringify({webBase:result.webBase,origin:saved.origin===''?'':result.origin}))
       return result
     }
     const previous=globalThis.localStorage?.getItem(legacy)
@@ -80,7 +80,7 @@ function save(result,reset){
   memory=result
   if(durable()){
     try{
-      const value=JSON.stringify({webBase:result.webBase,origin:result.origin})
+      const value=JSON.stringify({webBase:result.webBase,origin:result.requiresConsent?'':result.origin})
       if(reset){
         localStorage.removeItem(legacy)
         localStorage.removeItem(preference)
@@ -95,7 +95,7 @@ function save(result,reset){
   return result
 }
 export function linkOriginPersistent(){return persistent}
-export function setLinkRoute(base,relay){return save(route(base,relay,true),false)}
+export function setLinkRoute(base,relay=''){return save(newLinkRoute(validateWebBase(base),relay),false)}
 export function setLinkOrigin(value){
   const site=validateOrigin(value)
   return setLinkRoute(site,site).chosen

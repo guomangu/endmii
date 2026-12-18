@@ -552,12 +552,15 @@
     <small>Ce réglage s’applique aux nouveaux partages, kits, invitations et appairages de tous vos comptes sur cet appareil. Pour les associations et partages directs, le site sert uniquement de destination du lien. L’échange passe par S3. Les liens existants conservent leur adresse.</small>
     <strong id="link-origin-current"></strong>
     <small id="link-origin-relay" hidden></small>
-    <label>Site de destination<input id="link-origin" type="url" required autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="link-origin-help"></label>
-    <small id="link-origin-help">Adresse HTTPS de l’application qui ouvrira vos liens privés, à la racine ou sous /portable/. Le site officiel utilise /s/.</small>
-    <label>Relais HTTPS<input id="link-relay" type="url" required autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="link-relay-help"></label>
-    <small id="link-relay-help">Utilisez https://guuu.fr ou le domaine de votre passerelle GUUU, sans chemin. Elle doit autoriser cette application et le site destinataire. N’entrez aucune clé ni adresse de stockage.</small>
-    <button class="primary" id="link-origin-save">Enregistrer les adresses</button>
-    <button id="link-origin-reset" type="button">Rétablir les adresses par défaut</button>
+    <label>Site Web de secours<input id="link-origin" type="url" required autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="link-origin-help" aria-errormessage="link-origin-status"></label>
+    <small id="link-origin-help">Choisissez une application HTTPS de confiance à la racine ou sous /portable/. Le site officiel utilise /s/. N’entrez aucune clé ni adresse de stockage.</small>
+    <details id="link-relay-advanced" class="backup-panel">
+      <summary>Option avancée · Relais facultatif</summary>
+      <label>Relais HTTPS<input id="link-relay" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="link-relay-help" aria-errormessage="link-origin-status"></label>
+      <small id="link-relay-help">Laissez vide pour proposer https://guuu.fr ou indiquez votre passerelle HTTPS sans chemin. Elle doit autoriser cette application et le site destinataire. Ce relais sert uniquement aux opérations choisies via relais, comme un lien à retrait unique ou sans expiration.</small>
+    </details>
+    <button class="primary" id="link-origin-save">Enregistrer</button>
+    <button id="link-origin-reset" type="button">Rétablir les réglages par défaut</button>
     <small id="link-origin-default"></small>
     <div id="link-origin-status" role="status"></div>
     <button id="link-origin-close" type="button">Fermer</button>
@@ -582,7 +585,14 @@
   <strong id="pair-code"></strong>
   <button id="pair-approve" class="primary" hidden>Le code correspond, j’accepte</button>
   <form id="pair-form" autocomplete="off" hidden>
-    <label>Mot de passe GUUU<input type="password" id="pair-password" minlength="12" required autocomplete="off"></label>
+    <label>Mot de passe GUUU<input type="password" id="pair-password" minlength="12" maxlength="4096" required autocomplete="off"></label>
+    <div id="pair-consent" class="password-choice">
+      <label><input id="remember-pair" type="checkbox" autocomplete="off" disabled>Sauvegarder les identifiants sur cet appareil</label>
+      <label><input id="auto-pair" type="checkbox" autocomplete="off" disabled aria-describedby="auto-pair-help">Sauvegarder le mot de passe</label>
+      <small id="auto-pair-help"></small>
+      <small id="reason-pair" role="status"></small>
+      <button type="button" class="keyring-retry" hidden>Revérifier le trousseau</button>
+    </div>
     <button id="pair-login" class="primary">Ouvrir mon Drive</button>
   </form>
   <button id="handoff-close">Fermer</button>
