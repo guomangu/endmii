@@ -213,10 +213,28 @@ async function share(){
   if(mode==='short') await visibility(owner,players[0])
   for(const [i,p] of [owner,guest].entries()){
     const audio=mode==='short'?await players[i].elementHandle():null
+    if(audio) await audio.evaluate(el=>{
+      const source=el.currentSrc
+      if(!source.startsWith('blob:') || el.src!==source || el.paused) throw Error('Source audio inattendue')
+      const revoke=URL.revokeObjectURL
+      let revoked=false
+      URL.revokeObjectURL=function(url){
+        revoke.call(URL,url)
+        if(url===source) revoked=true
+      }
+      window.audioReleased=()=>{
+        // Chromium may retain the last selected URL as historical text.
+        if(!revoked || el.isConnected || !el.paused || el.hasAttribute('src') ||
+            el.srcObject || el.querySelector('source') || el.networkState!==el.NETWORK_EMPTY ||
+            el.readyState!==el.HAVE_NOTHING || (el.currentSrc && el.currentSrc!==source)) return false
+        URL.revokeObjectURL=revoke
+        return true
+      }
+    })
     await p.locator('dialog.guuu-viewer').getByRole('button',{name:'Fermer',exact:true}).click()
     if(audio){
-      await p.waitForFunction(el=>!el.isConnected && el.paused && !el.hasAttribute('src') &&
-        !el.currentSrc && !el.srcObject && !el.querySelector('source'),audio)
+      await p.waitForFunction(()=>window.audioReleased())
+      await p.evaluate(()=>{delete window.audioReleased})
       assert.equal(await players[i].count(),0)
       await audio.dispose()
     }
