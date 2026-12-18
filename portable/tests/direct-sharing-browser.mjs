@@ -265,7 +265,7 @@ try{
   for(const [index,filename] of [name,'après.txt'].entries()){
     await owner.locator('.entry').filter({hasText:filename}).locator('.select-entry').check()
     await owner.click('#share-selection')
-    assert.ok((await owner.innerText('#link-summary')).includes((index+1)+' fichier(s)'))
+    assert.match(await owner.innerText('#link-summary'),index===0?/\b1 fichier\b/:/\b2 fichiers\b/)
     assert.ok(!await owner.isChecked('#link-relay-mode'))
     await owner.selectOption('#link-ttl','3600')
     await owner.fill('#link-phrase',phrase)

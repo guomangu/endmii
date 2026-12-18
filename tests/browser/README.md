@@ -108,6 +108,10 @@ Les huit captures sont conservées sous `target/upgrade/`, ignoré par Git. Les 
 
 Après installation de Playwright et Chromium, lancer `node tests/browser/views.mjs` depuis la racine. Le navigateur intercepte les ressources du dossier `portable/` et les échanges S3 en mémoire. Aucun serveur local ni compte réel requis. Un WAV synthétique au nom long sert aux cinq vues. Les captures PNG dans `target/views/` sont remplacées à chaque passage.
 
+Pour tester le ZIP Web produit, extraire l’archive puis passer le dossier qui contient directement `index.html` à `node tests/browser/views.mjs /chemin/du/dossier`. Les 35 captures de cette exécution sont rangées dans `target/views-zip/` avec les mêmes noms que celles des sources. Le banc charge uniquement les ressources de ce dossier. Il ne valide ni le service worker ni les enveloppes Android, Windows et Linux.
+
+À 320 px, le banc contrôle les limites des boutons de navigation et des rubriques, ainsi que la visibilité du focus au clavier. Il vérifie les libellés de connexion et le singulier du résumé de partage. En réduisant la hauteur à 390 px, il parcourt au clavier le formulaire de partage jusqu’à Fermer et vérifie que la boîte défile.
+
 Le banc vérifie l’absence de débordement horizontal du document à 320, 360, 390, 768, 1280 et 1920 pixels et en paysage 844 × 390. Les captures à 360 et 1280 utilisent le thème sombre. Toutes utilisent une densité de deux pixels par pixel CSS et demandent des animations réduites. Le test vérifie aussi Échap, la tabulation, les destinations, les réglages d’apparence et le retour à la sélection filtrée. Le zoom CSS à 200 % contrôle la mise en page du Drive. Le zoom natif, les lecteurs d’écran, la touche Retour Android et l’inspection visuelle des captures restent à vérifier séparément.
 
 ## Sauvegardes, partages et reprise
