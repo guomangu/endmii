@@ -247,6 +247,7 @@ pub fn open() -> Reply<()> {
     crate::keyring::attach(&view, &start);
     directory::attach(&window, &view, &start);
     fullscreen::attach(&window, &view, &start);
+    crate::local_state::attach(&view, &start);
     downloads(&context, &window, blobs);
     window.add(&view);
     window.connect_destroy(|_| {

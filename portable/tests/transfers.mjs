@@ -444,3 +444,34 @@ test('Suppression distante de la destination après sélection, aucun envoi',asy
   await assert.rejects(session.upload(parent,[],undefined,{directories}),/Destination modifiée/)
   assert.equal(writes.length,before)
 })
+
+test('GTK · reprise chiffrée par profil après redémarrage du contexte éphémère',async t=>{
+  const {session,storage,writes}=await setup(t)
+  const state=new Map(), profile='f'.repeat(64)
+  globalThis.guuuLocalState=async(op,key,value)=>{
+    assert.match(key,new RegExp('^guuu[.]upload[.]v1[.]'+profile+'[.][a-f0-9]{64}[.][a-f0-9]{64}$'))
+    if(op==='set') state.set(key,value)
+    else if(op==='remove') state.delete(key)
+    else if(op==='get') return state.get(key)??null
+    else assert.fail()
+    return true
+  }
+  t.after(()=>delete globalThis.guuuLocalState)
+  session.bindUploadProfile(profile)
+  const file=new File([new Uint8Array(part+7)],'privé.bin',{lastModified:1})
+  Object.defineProperty(file,'webkitRelativePath',{value:'Essai/privé.bin'})
+  const stop=new AbortController()
+  await assert.rejects(session.upload('',[file],undefined,{directories:['Essai'],signal:stop.signal,
+    progress(done){if(done===part)stop.abort()}}),{name:'AbortError'})
+  assert.equal(state.size,1)
+  assert.equal(storage.size,0)
+  assert.ok(!JSON.stringify([...state]).includes('privé.bin'))
+  session.lock()
+  const next=await open(config,password)
+  next.bindUploadProfile(profile)
+  await next.upload('',[file],undefined,{directories:['Essai']})
+  assert.equal(state.size,0)
+  assert.equal(writes.filter(k=>k.startsWith('data/')).length,2)
+  assert.equal(next.entries.length,2)
+  next.lock()
+})
