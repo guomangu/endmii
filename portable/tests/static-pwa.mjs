@@ -1,3 +1,4 @@
+import {manualWeb} from './validated-consent.mjs'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
 import assert from 'node:assert/strict'
 import {X509Certificate,createHash} from 'node:crypto'
@@ -198,6 +199,7 @@ async function createAccount(page,url){
   await page.click('#connect')
   await page.check('#ack')
   await page.click('#continue')
+  await manualWeb(page,origin)
   await page.waitForSelector('#drive')
 }
 

@@ -1,3 +1,4 @@
+import {consent} from './validated-consent.mjs'
 import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
@@ -87,11 +88,15 @@ async function create(policy,user){
  await page.waitForSelector('#url')
  await page.selectOption('#mode','create')
  if(policy!=='none')await page.check('#remember-direct')
- if(policy==='automatic')await page.check('#auto-direct')
+ assert.ok(await page.isDisabled('#auto-direct'))
  for(const [id,value] of Object.entries({...fields,username:user})) await page.fill('#'+id,value)
  await page.click('#connect')
  await page.check('#ack')
  await page.click('#continue')
+ if(policy!=='none') await consent(page,policy==='automatic'?'accept':'escape',fields.url,()=>{
+   assert.deepEqual(profiles,[])
+   assert.equal(secret,undefined)
+ })
  await page.waitForSelector('#drive')
 }
 async function rotate(snapshot){
@@ -110,12 +115,19 @@ async function rotate(snapshot){
     page.once('dialog',dialog=>dialog.accept())
     await page.click('#connect')
   }
+  async function manual(){
+    await consent(page,'skip',fields.url,()=>{
+      assert.deepEqual(profiles,original)
+      assert.equal(secret,undefined)
+    })
+  }
   // Saving the same vault from the ordinary form must not create another profile.
   await start()
   await page.click('#other-vault')
   await page.check('#remember-direct')
   for(const [id,value] of Object.entries(fields)) await page.fill('#'+id,value)
   await page.click('#connect')
+  await manual()
   await page.waitForSelector('#drive')
   await page.locator('#status').filter({hasText:'Profil existant conservé'}).waitFor()
   assert.deepEqual(profiles,original)
@@ -128,12 +140,14 @@ async function rotate(snapshot){
   expectedAccess=replacement.accessKey
   denyWrite=true
   await submit(replacement)
+  await manual()
   await page.waitForSelector('#drive')
   await page.locator('#status').filter({hasText:'non sauvegardés'}).waitFor()
   assert.deepEqual(profiles,original)
   denyWrite=false
   await edit()
   await submit(replacement)
+  await manual()
   await page.locator('.entry').filter({hasText:'dossier-A.txt'}).waitFor()
   assert.equal(profiles.length,1)
   assert.equal(profiles[0].id,original[0].id)
