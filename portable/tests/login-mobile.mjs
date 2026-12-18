@@ -15,6 +15,7 @@ try{
     return route.abort()
   })
   await page.goto(base)
+  assert.equal(await page.locator('#skip-index,#index-consent,#index-build').count(),0)
   const field=id=>page.locator('#'+id)
   const submit=()=>field('connect').click()
   const fill=async values=>{
@@ -128,7 +129,11 @@ try{
   assert.equal(await field('password').inputValue(),'')
   await noSecrets()
   await fill(secrets)
-  await page.evaluate(()=>{window.hold=false;stats.progress=[]})
+  await page.evaluate(()=>{
+    window.hold=false
+    stats.progress=[]
+    document.addEventListener('portable-active',event=>window.testSession=event.detail,{once:true})
+  })
   await submit()
   await field('drive').waitFor()
   const stats=await page.evaluate(()=>window.stats)
@@ -140,6 +145,21 @@ try{
   assert.ok(stats.progress.includes('Lecture du journal chiffré · 1001 / 1001'))
   await empty(['url','username',...Object.keys(secrets)])
   await noSecrets()
+  await page.evaluate(()=>{
+    document.querySelector('#account-tools').open=true
+    document.querySelector('#audit-controls').open=true
+  })
+  assert.ok(await field('audit-repair').isDisabled())
+  await field('audit-consent').check()
+  await field('audit-repair').click()
+  await field('audit-result').filter({hasText:/Liste vérifiée et actualisée/}).waitFor()
+  // Simulate the engine's withdrawal signal separately from transport tests.
+  await page.evaluate(()=>{
+    Object.defineProperty(window.testSession,'revoked',{value:true})
+    window.testSession.lock()
+  })
+  assert.ok(await field('drive').isHidden())
+  assert.match(await field('error').textContent(),/copies déjà téléchargées/)
   await page.reload()
   await empty(['url','username',...Object.keys(secrets)])
   assert.deepEqual(errors,[])

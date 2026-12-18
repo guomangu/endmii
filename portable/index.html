@@ -174,7 +174,6 @@
         <button type="button" id="legacy-load">Convertir l’ancien profil Linux</button>
         <button type="button" id="legacy-clear">Supprimer l’ancien profil Linux</button>
       </div>
-      <label id="skip-index-label"><input type="checkbox" id="skip-index" autocomplete="off">Lecture intégrale du journal sans index pour cette connexion</label>
     </fieldset>
     <section id="creation" hidden>
       <p>Prévoyez un emplacement sûr pour noter votre clé de récupération et le préfixe du coffre.</p>
@@ -445,24 +444,15 @@
       </form>
       <div id="backup-result" role="status"></div>
     </details>
-    <details id="index-controls" class="backup-panel" hidden>
-      <summary>Accélérer l’ouverture du compte</summary>
-      <p id="index-usage"></p>
-      <p>Pour réduire les requêtes à la prochaine connexion avec la même clé d’accès S3, GUUU peut créer un index sur S3. Cette copie chiffrée indépendante du journal entraîne des frais possibles de lecture, d’écriture et de stockage. Les anciennes versions restent compatibles et ignorent l’index.</p>
-      <p id="index-warning"><strong>Les droits de lecture doivent être uniformes sur tout le journal et l’index.</strong> Révoquer l’accès à un événement individuel ne suffit plus. Sa copie reste accessible dans l’index. Si vous gérez les droits par événement, ne créez pas cet index.</p>
-      <form id="index-form" autocomplete="off">
-        <label><input id="index-consent" type="checkbox" required aria-describedby="index-warning">Je confirme que les droits sont uniformes et j’autorise cette copie sur S3.</label>
-        <button id="index-build" type="submit" disabled>Créer ou reconstruire l’index</button>
-      </form>
-      <div id="index-result" role="status"></div>
-    </details>
     <details id="audit-controls" class="backup-panel">
-      <summary>Contrôle d’intégrité</summary>
+      <summary>Diagnostic · Vérifier et réparer</summary>
+      <p>Après un contrôle réussi, GUUU peut recharger la liste depuis le journal authentifié. Cette réparation de la vue locale ne modifie aucun fichier distant. Pour récupérer des données manquantes, utilisez une sauvegarde vérifiée.</p>
       <p>Chaque action relit tous les objets du compte actif. Le fournisseur S3 peut facturer les requêtes et le transfert. Verrouillez le compte pour interrompre la lecture.</p>
       <p>Gardez le dernier repère fiable hors du bucket. Sans ce repère, le contrôle seul ne détecte pas un retour à un état antérieur cohérent.</p>
       <form id="audit-form" autocomplete="off">
         <label><input id="audit-consent" type="checkbox">J’accepte la relecture intégrale et son coût éventuel pour cette opération.</label>
         <button id="audit-check" disabled type="button">Contrôler le compte</button>
+        <button id="audit-repair" disabled type="button">Vérifier et réparer la liste</button>
         <button id="audit-export" disabled type="button">Créer un repère</button>
         <label>Repère fiable .guuutrust<input id="audit-file" type="file" accept=".guuutrust"></label>
         <button id="audit-verify" disabled type="button" class="primary">Comparer au repère</button>
