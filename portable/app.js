@@ -2172,7 +2172,16 @@ async function guuuKind(file){
   if(prefix.startsWith('GUUUARC1')) return 'backup'
   if(prefix.startsWith('GUUU-ACCESS\n')) return 'access'
 }
-const accessHint='Ce fichier contient un accès. Choisissez « Ouvrir un lien ou un fichier » au lieu de la sauvegarde.'
+// Read only the packaged configuration, once. Missing or ambiguous means off.
+const importFlags=document.head.querySelectorAll('meta[name="guuu-access-import"]')
+const accessImport=importFlags.length===1 && importFlags[0].content==='enabled'
+const accessPicker=$('paste-link-file')
+accessPicker.disabled=accessPicker.parentElement.hidden=!accessImport
+$('access-import-off').hidden=accessImport
+if(!accessImport){
+  for(const id of ['start-link','open-link-access','open-link-drive','paste-link-title']) $(id).textContent='Ouvrir un lien'
+}
+const accessHint=!accessImport?$('access-import-off').textContent:'Ce fichier contient un accès. Choisissez « Ouvrir un lien ou un fichier » au lieu de la sauvegarde.'
 function clearBackupForms(){
   for(const mode of ['backup','restore','verify']) $(mode+'-form').reset()
 }
@@ -3724,6 +3733,10 @@ async function inspectPaste(file,scan=false){
   const info=$('paste-preview')
   info.textContent=$('paste-link-status').textContent=''
   if(file) pasted.value=''
+  if(file && !scan && !accessImport){
+    info.textContent=$('access-import-off').textContent
+    return
+  }
   const raw=pasted.value.trim()
   if(!file && !raw) return
   try{
