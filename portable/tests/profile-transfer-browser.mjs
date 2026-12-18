@@ -59,7 +59,10 @@ try{
   const snapshot=new Map(second)
   await page.selectOption('#account',a)
   const blocked=page.waitForRequest(req=>req.method()==='PUT' && req.url().startsWith(origin+'/') && req.url().includes('/data/'))
-  await page.setInputFiles('#files',{name:filename,mimeType:'text/plain',buffer:Buffer.from('synthetic payload')})
+  await page.click('#import-toggle')
+  const picker=page.waitForEvent('filechooser')
+  await page.click('#upload-files')
+  await (await picker).setFiles({name:filename,mimeType:'text/plain',buffer:Buffer.from('synthetic payload')})
   await blocked
   await page.waitForSelector('#transfer-list [data-state="running"]',{state:'attached'})
   await page.selectOption('#account',b)

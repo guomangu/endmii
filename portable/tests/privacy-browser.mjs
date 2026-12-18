@@ -83,7 +83,10 @@ try{
   await owner.click('#continue')
   await owner.waitForSelector('#drive')
   phase='audio'
-  await owner.setInputFiles('#files',{name,mimeType:'audio/wav',buffer:sound()})
+  await owner.click('#import-toggle')
+  const picker=owner.waitForEvent('filechooser')
+  await owner.click('#upload-files')
+  await (await picker).setFiles({name,mimeType:'audio/wav',buffer:sound()})
   await owner.click('.entry .open')
   await owner.waitForFunction(()=>document.querySelector('.guuu-viewer audio')?.currentTime>0)
   await owner.click('#viewer-close')

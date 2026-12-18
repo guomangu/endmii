@@ -607,9 +607,14 @@
           <button id="upload-folder">Importer un dossier</button>
         </div>
         <input id="files" type="file" multiple hidden>
-        <input id="folders" type="file" multiple webkitdirectory hidden>
+        <input id="folders" type="file" webkitdirectory hidden>
       </div>
-      <small><span>Glissez ici vos fichiers et dossiers. </span>Envoi chiffré immédiat.</small>
+      <small>Glissez ici vos fichiers et dossiers pour les envoyer immédiatement avec chiffrement.</small>
+      <div class="actions">
+        <small id="import-feedback" role="status"></small>
+        <small id="import-alternative" hidden>Si votre appareil le permet, glissez le dossier dans le Drive.</small>
+        <button id="cancel-picker" hidden>Annuler la sélection</button>
+      </div>
     </div>
     <div class="actions toolbar"><span id="count" role="status"></span><button id="select-files" aria-pressed="false">Sélectionner</button><select id="filter" aria-label="Filtrer par type"></select>
       <select id="sort" aria-label="Trier par">
@@ -807,6 +812,18 @@
   <label class="check"><input id="ack" type="checkbox" autocomplete="off">J’ai sauvegardé ma clé de récupération et le préfixe du coffre.</label>
   <button type="button" id="cancel-create-v2" hidden>Annuler</button>
   <button class="primary" id="continue" disabled>Ouvrir mon espace</button>
+</dialog>
+<dialog id="import-review" aria-labelledby="import-title">
+  <h2 id="import-title">Importer ce dossier ?</h2>
+  <p>Source · <bdi id="import-root"></bdi></p>
+  <p>Destination · <bdi id="import-destination"></bdi></p>
+  <p id="import-counts"></p>
+  <p id="import-empty">Ce sélecteur ne transmet pas les dossiers vides. Ils ne seront pas importés.</p>
+  <p>Les éléments de même nom sont conservés séparément. Aucun fichier existant ne sera remplacé.</p>
+  <div class="actions">
+    <button id="import-cancel" autofocus>Annuler</button>
+    <button id="import-confirm" class="primary">Importer</button>
+  </div>
 </dialog>
 <dialog id="folder-dialog" aria-labelledby="folder-title">
   <form id="new-folder">
