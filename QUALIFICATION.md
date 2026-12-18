@@ -26,6 +26,8 @@ Temps de navigation jusqu’au fichier visible, interactions automatisées inclu
 
 Dans un essai distinct, créer un partage direct protégé par phrase avec la RC17. Ouvrir et télécharger sur le client `fe936f6`. Recharger également le propriétaire avec ce client et retrouver le lien dans son historique. Vérifier la conservation après conflit de révocation, puis le refus d’ouverture après révocation réussie. Refaire en inversant les deux clients. Les deux sens ont réussi avec les contrôles de `direct-sharing-browser.mjs` en remplaçant les ressources servies à l’invité et au propriétaire après rechargement. Ce contrôle ne qualifie ni le relais ni une mise à niveau des paquets natifs.
 
+Le parcours de réouverture est maintenant [reproductible avec Playwright](tests/browser/README.md#aller-retour-rc17-et-révision-locale). Un second passage sur `b60b34c` a confirmé les six réouvertures sans écriture et les téléchargements identiques.
+
 ## Lecture et permissions
 
 À `291068b`, les tests ciblés couvrent le journal local borné, les commandes tardives, les plages invitées, le lecteur réduit et les permissions de la passerelle. Voir les [contrôles Android](android/README.md) et les [tests portables](portable/tests/README.md). Les erreurs réseau, le retrait d’accès et la libération des ressources restent à éprouver sur les plateformes installées.
@@ -61,6 +63,12 @@ La commande précède la pause de 61 ms dans le scénario de référence. Une se
 
 À `d4f4138`, le [fichier d’accès](portable/README.md#accès-par-fichier-lien-ou-qr) et le QR transportent le même droit que le lien. Le fichier est transmissible. Conserver la phrase séparément. La vérification locale de l’archive ZIP a retrouvé les 70 ressources attendues, y compris les modules de diagnostic et d’accès. Les permissions réelles, les dossiers évolutifs et les appareils physiques restent à qualifier.
 
+## Paramètres et navigation
+
+Les dix rubriques de paramètres ont été ouvertes et refermées au clavier sous Chromium sur `55bf383`. À 320, 360, 390, 768, 1280 et 1920 pixels, les contrôles visibles restent dans le cadre. Le banc [Vues du client commun](tests/browser/README.md#vues-du-client-commun) couvre aussi un nom long, les thèmes, la sélection et la réduction des animations.
+
+Sur `20e72f0`, `74447e5` et `b39320b`, le même fichier fictif « Au bord du lac.wav » de 45 secondes a servi à comparer connexion, Drive, lecteur, partage et paramètres aux six largeurs. Les 90 captures locales sont dans `target/comparaison/` sur le poste de qualification. Les deux premières versions servent de référence. Sur la troisième, le fichier et ses actions sont visibles à 320 pixels après import. Les transferts terminés sont repliés et les rubriques du Drive dépendent de la destination. Le test ne remplace ni l’essai sur appareil ni un contrôle au lecteur d’écran.
+
 ## Contrôles transversaux
 
 Pendant les intégrations, exécutions successives sur le checkout de travail, à rejouer sur une révision unique avant diffusion. 147 tests Node du début de la CI et 11 du bureau, 54 tests Rust du cœur et 73 du bureau, plus MPRIS isolé. `tests/isolated.sh` et `tests/recovery.sh` ont réussi dans un trousseau jetable. Les contrôles du bureau ont nécessité WebKitGTK et JavaScriptCoreGTK 2.54.3 via pkg-config. Les tests natifs private_webkit_login et private_webkit_fullscreen du binaire de qualification des comptes ont réussi sous Mutter avec Xwayland, D-Bus et trousseau jetables. Les essais fournisseur restent distincts.
@@ -94,4 +102,4 @@ Le 18 décembre 2026, `npm audit --audit-level=low` sur ui et tests/browser n’
 | T21 | Naviguer au clavier et sur téléphone avec zoom, thème sombre et noms longs | Actions accessibles, texte lisible, focus conservé | À qualifier |
 | T22 | Mettre à jour la RC17 avec profils et partages existants | Aucun besoin de supprimer l’installation ni de recréer le compte | Partiel. Profils et partages directs testés entre RC17 et fe936f6 dans les deux sens. |
 | T23 | Couper la connexion pendant un transfert puis relancer | Reprise compatible sans corruption ou indication explicite de la limite | À qualifier |
-| T24 | Comparer les cinq vues principales sur les versions emballées | Même vocabulaire et fonctionnalités communes, écarts documentés | À qualifier |
+| T24 | Comparer les cinq vues principales sur les versions emballées | Même vocabulaire et fonctionnalités communes, écarts documentés | Partiel. Cinq écrans Web aux six largeurs. Comparaison des paquets natifs à faire. |
