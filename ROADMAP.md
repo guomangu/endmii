@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T02:09:54+01:00_
+_Dernière mise à jour : 2026-12-18T02:17:51+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -12,9 +12,7 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Après retour du téléphone Android, reprendre avec Windows x64 et Edge. Poste actuel Linux uniquement.
 - [-] **71 · Lecture MKV et AVI, ouverture du Drive et qualification multiplateforme** (`BLOCKED` — 2026-12-17T18:04:05+01:00)
   - Les nouveaux décodeurs sont en place. Qualification du film réel et de Debian, Windows, Android en attente de matériel et de médias représentatifs. Reprendre en cas de retour de test.
-- [ ] **89 · Association directe par S3 sans relais applicatif** (`IN_PROGRESS` — 2026-12-18T02:09:54+01:00)
-  - Par défaut le client associe les appareils via S3 uniquement, sans dépendance au serveur Web, confirmation et expiration.
-- [ ] **90 · Partage S3 direct et accès hors passerelle** (`PENDING` — 2026-12-18T02:08:14+01:00)
-  - Lecture des partages par S3 uniquement, accès directs sans relais obligatoire. Conserver les liens historiques et garanties spécifiques des modes optionnels.
+- [ ] **90 · Partage S3 direct et accès hors passerelle** (`IN_PROGRESS` — 2026-12-18T02:17:51+01:00)
+  - Partage invité S3 direct sans passerelle, compatibilité et révocation.
 - [ ] **91 · Réception native, parité et validation des distributions** (`PENDING` — 2026-12-18T02:08:14+01:00)
   - Tester le même Drive et les liens sur toutes les cibles, qualifier les limites du lancement natif, publier et mettre à jour le développement uniquement.
