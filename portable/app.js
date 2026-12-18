@@ -3,7 +3,7 @@ import {createWindowsProfiles,maxProfileBytes} from './windows-profiles.js'
 import {authorizeAuto,setProfileBridge,listProfiles,prepareProfile,saveProfile,unlockProfile,forgetProfile,setAuto,touchProfile,watchProfile,flushProfile} from './local-profiles.js'
 import {androidProfiles} from './android-profiles.js'
 import {defaultSort,compareEntries,normalizeSearch as normalize} from './sort.js'
-import {parseLink,defaultOrigin,linkOrigin,newLinkRoute,setLinkOrigin,resetLinkOrigin,validateOrigin,linkOriginPersistent} from './link-origin.js'
+import {parseLink,defaultLinkRoute,validateWebBase,newLinkRoute,setLinkRoute,resetLinkOrigin,validateOrigin,linkOriginPersistent} from './link-origin.js'
 import {confirmCreationOrigin,desktopAction,offerAccess,discardOffer,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
 import {issue,join,approve,ShareError} from './sharing.js'
 import {S3Error,normalize as normalizeStorage,discoverVaults} from './s3.js'
@@ -2776,11 +2776,12 @@ function shareSelection(ids,label='',previous){
   $('link-renew-options').hidden=!previous
   $('link-replace').parentElement.hidden=previous?.expires<=Date.now()
   $('link-replace').checked=false
-  const protectedLink=previous && /[.]1(?:[.][a-f0-9]{32})?$/.test(previous.url)
+  const protectedLink=previous && previous.url.split('#')[1]?.split('.')[3]==='1'
   let route
   try{
-    route=previous?{origin:previous.origin}:newLinkRoute()
-    $('link-summary').textContent=summary+' · '+(route.requiresConsent?'Relais proposé · ':'')+route.origin
+    route=previous?parseLink(previous.url):newLinkRoute()
+    if(previous && route.origin!==previous.origin) throw new Error()
+    $('link-summary').textContent=summary+' · Site · '+(route.webBase||route.origin+'/s/')+' · '+(route.requiresConsent?'Relais proposé · ':'Relais · ')+route.origin
   }catch{openOrigin();return}
   $('link-result').hidden=true
   $('link-form').hidden=$('link-create').disabled=false
@@ -2790,8 +2791,7 @@ function shareSelection(ids,label='',previous){
     if(linkTask || current!==session) return
     const phrase=$('link-phrase').value
     if(protectedAttempt && !phrase && !confirm('Créer ce lien sans phrase de protection ?')) return
-    const origin=previous?previous.origin:confirmCreationOrigin(route.chosen)
-    if(!origin){
+    if(!previous && !confirmCreationOrigin(route)){
       $('link-status').textContent='Création annulée. Le relais n’a pas été contacté.'
       return
     }
@@ -2805,7 +2805,7 @@ function shareSelection(ids,label='',previous){
     try{
       await loadHistory(session)
       task.signal.throwIfAborted()
-      const link=await session.shareLink(ids,{origin,ttl:$('link-ttl').value==='permanent'?null:Number($('link-ttl').value),phrase,signal:task.signal,
+      const link=await session.shareLink(ids,{origin:route.origin,webBase:route.webBase,ttl:$('link-ttl').value==='permanent'?null:Number($('link-ttl').value),phrase,signal:task.signal,
         onProgress:({done,total})=>{
           if(linkTask===task) $('link-status').textContent='Préparation · '+done+' / '+total
         }})
@@ -3098,9 +3098,27 @@ function dispatchLink(fragment,incoming){
   linkReceived=true
   localView(false)
   if(fragment.startsWith('#link=')){
-    if(!incoming) desktopAction('guest',fragment)
+    if(!incoming || incoming.fromPage) desktopAction('guest',fragment,incoming?.webBase)
     void openGuest(fragment,'',incoming)
   }else receiveAccess(fragment,login,incoming)
+}
+function confirmRelay({origin,webBase}){
+  const native=location.origin==='https://appassets.androidplatform.net' || location.protocol!=='https:'
+  const officialSite=webBase==='https://guuu.fr/s/' && (native || location.origin===origin)
+  if(origin==='https://guuu.fr' && (!webBase || officialSite)) return true
+  return confirm('Site du lien · '+(webBase || origin+'/s/')+'\nContacter le relais '+origin+' ? Il verra votre adresse IP. Continuez uniquement si vous lui faites confiance.')
+}
+function dispatchPageLink(fragment){
+  linkReceived=true
+  if(!fragment.includes('.v2.')) return dispatchLink(fragment)
+  try{
+    let base=location.origin+location.pathname.replace(/\/index\.html$/,'/')
+    if(base==='https://guuu.fr/portable/') base='https://guuu.fr/s/'
+    const link=parseLink(base+fragment)
+    if(location.search || link.webBase!==base) throw new Error()
+    if(!confirmRelay(link)) return error('Ouverture annulée. Le relais n’a pas été contacté.')
+    dispatchLink(fragment,{webBase:base,origin:link.origin,confirmed:true,fromPage:true})
+  }catch{error('Lien GUUU invalide. Vérifiez le site et le chemin du lien original.')}
 }
 function availableForLink(){
   return !current && !pending && !accounts.size && !busy && !$('access').hidden &&
@@ -3124,10 +3142,9 @@ $('paste-link-form').onsubmit=event=>{
     status.textContent='Lien GUUU invalide. Copiez le lien HTTPS complet.'
     return
   }
-  const {origin,fragment}=link
-  if(origin!=='https://guuu.fr' && !confirm('Contacter le service de liens de '+origin+' ? Continuez uniquement si vous lui faites confiance.')) return
+  if(!confirmRelay(link)) return
   closePasteLink()
-  dispatchLink(fragment,{origin,confirmed:true})
+  dispatchLink(link.fragment,{origin:link.origin,webBase:link.webBase,confirmed:true})
 }
 window.guuuReceiveLink=url=>{
   if(location.origin!=='https://appassets.androidplatform.net' || window!==window.top) return false
@@ -3136,9 +3153,10 @@ window.guuuReceiveLink=url=>{
     return false
   }
   try{
-    const {origin,fragment}=parseLink(url)
-    if(origin!=='https://guuu.fr') return false
-    dispatchLink(fragment,{origin})
+    const link=parseLink(url)
+    if(link.webBase ? link.webBase!=='https://guuu.fr/s/' : link.origin!=='https://guuu.fr') return false
+    if(!confirmRelay(link)) return false
+    dispatchLink(link.fragment,{origin:link.origin,webBase:link.webBase,confirmed:true})
     return true
   }catch{error('Lien GUUU invalide.');return false}
 }
@@ -3149,10 +3167,10 @@ window.addEventListener('hashchange',()=>{
     error('Lien non ouvert. Terminez votre opération et verrouillez les comptes ouverts avant de réessayer.')
     return
   }
-  dispatchLink(fragment)
+  dispatchPageLink(fragment)
 })
 if(initialLink){
-  dispatchLink(initialLink)
+  dispatchPageLink(initialLink)
   initialLink=''
 }else if(!location.hash && !location.search) void refreshLocal(true)
 
@@ -3162,49 +3180,53 @@ function closeOrigin(){
   $('link-origin-form').reset()
   $('link-origin-status').textContent=''
   $('link-origin').removeAttribute('aria-invalid')
+  $('link-relay').removeAttribute('aria-invalid')
+}
+function routeLabel(route){
+  return 'Site · '+route.webBase+' — Relais · '+route.origin
 }
 function displayOrigin(){
-  let origin='', fallback=''
-  try{origin=linkOrigin()}catch{}
-  try{fallback=defaultOrigin()}catch{}
-  $('link-origin').value=origin
-  $('link-origin-current').textContent=origin?'Adresse active · '+origin:'Configurez une adresse publique pour créer des liens.'
-  $('link-origin-default').textContent=fallback?'Par défaut · '+fallback:'Ce site ne fournit pas d’adresse publique compatible.'
+  let route, fallback
+  try{route=newLinkRoute()}catch{}
+  try{fallback=defaultLinkRoute()}catch{}
+  $('link-origin').value=route?.webBase.endsWith('/portable/')?route.webBase:route?.chosen||''
+  $('link-relay').value=route?.origin||''
+  $('link-origin-current').textContent=route?routeLabel(route):'Configurez les deux adresses pour créer des liens.'
+  $('link-origin-default').textContent=fallback?'Par défaut · '+routeLabel(fallback):'Ce site ne fournit pas d’adresse publique compatible.'
   $('link-origin-reset').disabled=!fallback
-  const route=origin && newLinkRoute(origin)
   $('link-origin-relay').hidden=!route?.requiresConsent
-  $('link-origin-relay').textContent=route?.requiresConsent?
-    route.chosen+' héberge uniquement l’application. Pour chaque nouveau lien ou association, GUUU vous proposera le relais '+route.origin+'. Sans votre accord, la création sera annulée.':''
+  $('link-origin-relay').textContent=route?.requiresConsent?'Relais proposé pour chaque création. Enregistrez ces réglages pour confirmer votre choix sur cet appareil.':''
 }
 function openOrigin(){
   displayOrigin()
   $('link-origin-dialog').showModal()
 }
 function saveOrigin(reset){
-  const field=$('link-origin')
-  const result=$('link-origin-status')
-  let origin
+  const site=$('link-origin'), relay=$('link-relay'), result=$('link-origin-status')
+  site.removeAttribute('aria-invalid')
+  relay.removeAttribute('aria-invalid')
+  let route, field=site
   try{
-    origin=reset?defaultOrigin():validateOrigin(field.value.trim())
+    if(reset) route=defaultLinkRoute()
+    else{
+      const base=validateWebBase(site.value.trim())
+      field=relay
+      route=newLinkRoute(base,validateOrigin(relay.value.trim()))
+    }
   }catch{
     field.setAttribute('aria-invalid','true')
     field.focus()
-    result.textContent='Adresse invalide. Saisissez un domaine public en HTTPS sans identifiants, port, chemin, paramètres ni fragment.'
+    result.textContent=field===site?'Adresse invalide. Utilisez un site HTTPS public à la racine ou sous /portable/.':'Relais invalide. Saisissez un domaine public en HTTPS sans port, chemin ni paramètres.'
     return
   }
-  field.removeAttribute('aria-invalid')
-  const route=newLinkRoute(origin)
-  const prompt=route.requiresConsent?
-    'Choisir '+origin+' comme adresse préférée ? Le relais '+route.origin+' sera proposé séparément pour chaque nouveau lien ou association.':
-    'Utiliser '+origin+' pour tous les nouveaux liens de cet appareil ? Ce service hébergera les partages chiffrés et les échanges d’appairage. Confirmez uniquement si vous lui faites confiance.'
-  if(!confirm(prompt)){
+  if(!confirm(routeLabel(route)+'\nUtiliser ces adresses pour les nouveaux liens ? Le site ouvrira les liens privés et le relais recevra les échanges chiffrés. Confirmez uniquement si vous faites confiance aux deux.')){
     result.textContent='Modification annulée.'
     return
   }
   if(reset) resetLinkOrigin()
-  else setLinkOrigin(origin)
+  else setLinkRoute(route.webBase,route.origin)
   displayOrigin()
-  result.textContent=(reset?'Adresse par défaut rétablie.':'Adresse enregistrée.')+
+  result.textContent=(reset?'Configuration par défaut rétablie.':'Configuration enregistrée.')+
     (linkOriginPersistent()?'':' Ce choix vaut uniquement pour cette page.')+' La disponibilité du service n’a pas été vérifiée.'
 }
 $('link-origin-access').onclick=$('link-origin-drive').onclick=openOrigin
