@@ -9,6 +9,7 @@
 const folder=document.getElementById('upload-folder')
 const files=document.getElementById('files')
 const upload=document.getElementById('upload-files')
+const stress=location.pathname.endsWith('/stress/')
 const fixture='Essai GUUU'
 const read=file=>file.slice(0,file.size).arrayBuffer()
 let stage='start'
@@ -55,7 +56,28 @@ try{
   ])
   stage='read'
   const file=path=>first.files.find(f=>f.webkitRelativePath===fixture+'/'+path)
-  check(first.files.length===contents.size)
+  check(first.files.length===contents.size+(stress?4097:0))
+  if(stress){
+    stage='inventory'
+    const entries=new Map(first.files.map(f=>[f.webkitRelativePath,f]))
+    for(let i=0;i<4096;i++){
+      const small=entries.get(fixture+'/tiny-'+i)
+      check(small.size===2)
+      if(i%511===0 || i===4095) check(new DataView(await read(small)).getUint16(0)===i)
+    }
+    stage='sparse'
+    const sparse=file('sparse.bin'), limit=4*1024**2
+    check(sparse.size===16*1024**3)
+    let refused=false
+    try{sparse.slice(0,limit+1)}catch(error){refused=error instanceof RangeError}
+    check(refused)
+    const head=await sparse.slice(0,limit).arrayBuffer()
+    const tail=await sparse.slice(sparse.size-4,sparse.size).arrayBuffer()
+    check(head.byteLength===limit && new TextDecoder().decode(head.slice(0,4))==='HEAD')
+    check(new Uint8Array(head,4).every(byte=>byte===0))
+    check(new TextDecoder().decode(tail)==='TAIL')
+    stage='read'
+  }
   for(const [path,text] of contents){
     const source=file(path)
     check(source.name===path.split('/').pop())
@@ -63,8 +85,11 @@ try{
   }
   const excerpt=await file('notes.txt').slice(1,4).arrayBuffer()
   check(new TextDecoder().decode(excerpt)==='aci')
+  stage='verify'
+  await first.verify()
   stage='mutation'
   await signal('mutate')
+  await rejected(()=>first.verify(),/modifiée/)
   await rejected(()=>read(file('notes.txt')),/modifiée/)
   first.close()
   stage='closed'

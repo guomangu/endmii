@@ -71,3 +71,5 @@ Le lanceur crée un profil temporaire, un bus privé sans activation de services
 - Sélection du dossier vide seul, puis refus d’un lien symbolique vers un fichier hors de la racine.
 
 Le banc utilise une page de qualification minimale. La destination dans le coffre, le transfert S3, le portail système et le lancement du RPM depuis le menu nécessitent des essais séparés.
+
+Pour mesurer la montée en charge, ajouter `--stress` après le chemin du binaire. Le banc ajoute 4 096 petits fichiers et un fichier creux de 16 Gio. Le système de fichiers du dossier temporaire doit gérer les fichiers creux. La page contrôle tous les noms et tailles du lot, échantillonne les contenus et vérifie une lecture de 4 Mio au début du fichier creux, une autre à son extrémité et le refus d’une plage de 4 Mio plus un octet. Les deux modes vérifient la sélection avant et après modification de la source. Sous Linux, `max_child_rss_kib` indique en Kio le pic RSS maximal rapporté pour un processus enfant terminé, sans additionner la mémoire des processus WebKit.

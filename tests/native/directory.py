@@ -2,6 +2,7 @@
 import http.server
 import os
 from pathlib import Path
+import resource
 import secrets
 import subprocess
 import sys
@@ -13,7 +14,7 @@ from xml.sax.saxutils import escape
 HERE = Path(__file__).resolve().parent
 
 
-def isolated(binary):
+def isolated(binary, stress):
     with tempfile.TemporaryDirectory() as home:
         config = Path(home) / "bus.conf"
         config.write_text(f"""<busconfig><type>session</type>
@@ -24,7 +25,7 @@ def isolated(binary):
                    LANG="C.UTF-8", LIBGL_ALWAYS_SOFTWARE="1", NO_AT_BRIDGE="1",
                    GDK_BACKEND="x11", GTK_A11Y="none", GSETTINGS_BACKEND="memory",
                    GIO_USE_VFS="local", GTK_USE_PORTAL="0",
-                   GUUU_DIRECTORY_TEST="1")
+                   GUUU_DIRECTORY_TEST="1", GUUU_DIRECTORY_STRESS=str(int(stress)))
         subprocess.run([
             "dbus-run-session", "--config-file", str(config), "--",
             "mutter", "--headless", "--wayland", "--virtual-monitor", "1440x960",
@@ -64,7 +65,15 @@ def run(binary):
     notes.write_text("racine\n")
     Path("Invalide").mkdir()
     Path("Invalide/lien").symlink_to("../Essai GUUU/notes.txt")
-    prefix = "/" + secrets.token_hex(24) + "/"
+    stress = os.environ.get("GUUU_DIRECTORY_STRESS") == "1"
+    if stress:
+        for index in range(4096):
+            (root / f"tiny-{index}").write_bytes(index.to_bytes(2, "big"))
+        with (root / "sparse.bin").open("xb") as stream:
+            stream.write(b"HEAD")
+            stream.seek(16 * 1024**3 - 4)
+            stream.write(b"TAIL")
+    prefix = "/" + secrets.token_hex(24) + ("/stress/" if stress else "/")
     html = (HERE / "directory.html").read_bytes()
     actions = []
 
@@ -103,13 +112,14 @@ def run(binary):
             server.shutdown()
     if actions != ["enter", "mutate"] + ["enter"] * 4:
         raise SystemExit("Incomplete selection sequence")
-    print("DIRECTORY_OK")
+    max_rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+    print(f"DIRECTORY_OK stress={stress} max_child_rss_kib={max_rss}")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 2:
-        isolated(Path(sys.argv[1]).resolve(strict=True))
+    if len(sys.argv) == 2 or (len(sys.argv) == 3 and sys.argv[2] == "--stress"):
+        isolated(Path(sys.argv[1]).resolve(strict=True), len(sys.argv) == 3)
     elif len(sys.argv) == 3 and sys.argv[1] == "--child":
         run(sys.argv[2])
     else:
-        raise SystemExit("Usage: python3 tests/native/directory.py TEST_BINARY")
+        raise SystemExit("Usage: python3 tests/native/directory.py TEST_BINARY [--stress]")
