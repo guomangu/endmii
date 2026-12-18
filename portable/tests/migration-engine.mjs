@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {open} from '../engine.js'
 import {S3} from '../s3.js'
-import {inspectMigration,migrate} from '../migration.js'
+import {inspectMigration,migrate,confirmMigration} from '../migration.js'
 
 for(const version of [1,2]) test('Migration intégrale, conflit et reprise v'+version,async t=>{
   const config={url:'https://demo.s3.example.invalid',region:'eu-west-1',username:'demo',accessKey:'demo',secretKey:'demo'}
@@ -54,6 +54,8 @@ for(const version of [1,2]) test('Migration intégrale, conflit et reprise v'+ve
   b.get(path)[0]^=1
   plan=await inspectMigration(owner,target)
   const copy=await migrate(owner,target,password,{plan,conditionalVerified:true})
+  await confirmMigration(owner,copy)
+  await assert.rejects(confirmMigration(owner,copy),/non vérifiée/)
   assert.equal(local.size,0)
   assert.deepEqual(copy.entries,owner.entries)
   assert.deepEqual(copy.trash,owner.trash)
@@ -61,6 +63,22 @@ for(const version of [1,2]) test('Migration intégrale, conflit et reprise v'+ve
   assert.deepEqual(b,a)
   assert.equal(copy.reference,owner.reference)
   assert.notEqual(copy.connectionId,owner.connectionId)
+  plan=await inspectMigration(owner,target)
+  const stale=await migrate(owner,target,password,{plan,conditionalVerified:true})
+  // No ETag and identical length. Even matching changes on both sides must fail.
+  a.get(path)[0]^=1
+  b.get(path)[0]^=1
+  await assert.rejects(confirmMigration(owner,stale),/modifié/)
+  assert.equal(stale.locked,true)
+  assert.equal(owner.locked,false)
+  a.get(path)[0]^=1
+  b.get(path)[0]^=1
+  plan=await inspectMigration(owner,target)
+  const controller=new AbortController()
+  await assert.rejects(migrate(owner,target,password,{plan,conditionalVerified:true,
+    signal:controller.signal,onProgress:()=>controller.abort()}),{name:'AbortError'})
+  assert.deepEqual(a,originalSource)
+  assert.deepEqual(b,originalSource)
   plan=await inspectMigration(owner,target)
   a.set('unexpected',new Uint8Array([0]))
   await assert.rejects(migrate(owner,target,password,{plan,conditionalVerified:true}),/modifié/)

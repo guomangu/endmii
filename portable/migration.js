@@ -8,7 +8,8 @@ function check(ok,message='Inventaire de migration incohérent.'){
   if(!ok) throw new MigrationError(message)
 }
 const plans=new WeakMap()
-const conflict='La destination diverge de la source. Aucune fusion automatique.'
+const verified=new WeakMap()
+const conflict='La destination diverge de la source. Source conservée. Choisissez un emplacement vide ou vérifiez la copie existante.'
 const changed='Inventaire modifié. Arrêtez les écritures et recommencez le contrôle.'
 const same=(a,b)=>a?.length===b?.length && a.every((v,i)=>v===b[i])
 
@@ -40,6 +41,7 @@ async function read(store,path,size){
 async function equalObject(source,target,path,size){
   const [a,b]=await Promise.all([read(source,path,size),read(target,path,size)])
   check(same(a,b),conflict)
+  return a
 }
 
 async function checkpoint(session,id){
@@ -75,10 +77,10 @@ async function invoke(operation,session,config,password,options){
   }catch(error){
     options.signal?.throwIfAborted()
     if(error instanceof MigrationError) throw error
-    if(error.status===403) throw new MigrationError('Accès S3 refusé. Vérifiez les permissions sur les deux emplacements.')
-    if(error.status===507) throw new MigrationError('Espace insuffisant sur la destination.')
-    if(error.status===0) throw new MigrationError('Réseau indisponible. Relancez la vérification pour reprendre.')
-    throw new MigrationError('Migration non confirmée. Vérifiez la connexion, les droits et les données, puis recommencez.')
+    if(error.status===401 || error.status===403) throw new MigrationError('Accès refusé. Source conservée. Vérifiez la lecture des deux emplacements et l’écriture à destination.')
+    if(error.status===507) throw new MigrationError('Espace insuffisant sur la destination. Source conservée. Libérez de la place puis vérifiez à nouveau les deux emplacements.')
+    if(error.status===0) throw new MigrationError('Connexion interrompue. Source conservée. Rétablissez le réseau puis contrôlez les deux emplacements.')
+    throw new MigrationError('Changement de stockage non confirmé. Source conservée. Vérifiez la connexion, les droits et les données, puis recommencez.')
   }
 }
 export function inspectMigration(session,config,options={}){
@@ -148,10 +150,11 @@ export async function runMigration(operation,session,config,password,
   await record.write(processed)
   const copied=await inventory(target)
   compare(a,copied,false)
+  const digests=new Map()
   let checked=0
   for(const [path,{size}] of a){
     report('Relecture intégrale · '+(++checked)+' / '+a.size)
-    await equalObject(source,target,path,size)
+    digests.set(path,await sha256(await equalObject(source,target,path,size)))
   }
   await verify()
   const destination=await open({...route,reference},password,{recover,signal,skipIndex:true})
@@ -165,8 +168,43 @@ export async function runMigration(operation,session,config,password,
     compare(a,await inventory(source))
     compare(copied,await inventory(target))
     signal.throwIfAborted()
+    verified.set(destination,{session,source,target,a,copied,digests,signal})
+    const clear=()=>verified.delete(destination)
+    destination.signal.addEventListener('abort',clear,{once:true})
     record.clear()
     return destination
   }catch(error){destination.lock();throw error}
   finally{signal.removeEventListener('abort',abort)}
+}
+
+
+// A user may leave the preview open. Recheck both copies against the verified
+// bytes before switching, even when a provider omits or reuses ETags.
+export async function confirmMigration(session,destination){
+  const review=verified.get(destination)
+  check(review && review.session===session && !session.locked && !destination.locked,
+    'Copie non vérifiée. Conservez la source et recommencez le contrôle.')
+  verified.delete(destination)
+  const {source,target,a,copied,digests,signal}=review
+  const active=()=>{
+    signal.throwIfAborted()
+    destination.signal.throwIfAborted()
+  }
+  try{
+    active()
+    compare(a,await inventory(source))
+    compare(copied,await inventory(target))
+    for(const [path,{size}] of a){
+      active()
+      const bytes=await equalObject(source,target,path,size)
+      check(await sha256(bytes)===digests.get(path),changed)
+    }
+    compare(a,await inventory(source))
+    compare(copied,await inventory(target))
+    active()
+  }catch(error){
+    destination.lock()
+    if(error instanceof MigrationError || error.name==='AbortError') throw error
+    throw new MigrationError('Dernière vérification impossible. Source conservée. Vérifiez la connexion et les droits des deux emplacements.')
+  }
 }

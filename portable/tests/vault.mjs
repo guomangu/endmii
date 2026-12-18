@@ -108,3 +108,13 @@ test('T12 coffre disque, interruption et reprise de 65 blocs sur 5 001 entrées'
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('Annuler depuis la progression interrompt la sauvegarde avant toute écriture',async()=>{
+  const {transferBackup}=await import('../vault-backup.js')
+  const control=new AbortController()
+  let started=false
+  const session={signal:control.signal,checkBackupPassword(){started=true}}
+  await assert.rejects(transferBackup('export',session,{name:'test'},'copie indépendante',
+    ()=>control.abort(),{}),{name:'AbortError'})
+  assert.equal(started,false)
+})
