@@ -1,0 +1,43 @@
+// Memory only. Never copy a URL, exception, identifier or title from the source.
+const events=[]
+let enabled=false, serial=0, track=0, active
+const sessions=new WeakMap()
+const allowed=new Set(('open close mini restore range blob range-error expired user-pause system-pause playing pause waiting stalled suspend ended error enterpictureinpicture leavepictureinpicture visibilitychange freeze resume pagehide pageshow offline online progress ready detached notifications-denied stop timeout denied play next previous media-stop').split(' '))
+export function diagnostics(on){
+  enabled=on===true
+  events.length=0
+}
+export function historySnapshot(){return events.map(row=>({...row}))}
+export function nativeEvent(event){active?.(event)}
+export function observePlayback(session,player,mime,signal){
+  if(!sessions.has(session)) sessions.set(session,++serial)
+  const context={
+    session:sessions.get(session),track:++track,
+    access:['owner','reader','guest','share'].includes(session.access)?session.access:'other',
+    format:/^(audio|video)\/(mpeg|aac|mp4|ogg|webm|wav|flac|x-matroska|x-msvideo)$/.test(mime)?mime:'other'
+  }
+  let last=-Infinity
+  function record(event){
+    if(!enabled || !allowed.has(event) || active!==record) return
+    const at=Math.floor(performance.now())
+    if(event==='progress'){
+      if(at-last<5000) return
+      last=at
+    }
+    events.push({...context,event,at,hidden:document.hidden,seconds:Math.floor(player.currentTime)||0})
+    if(events.length>256) events.shift()
+  }
+  active=record
+  record('open')
+  for(const [target,names] of [
+    [player,'playing pause waiting stalled suspend ended error enterpictureinpicture leavepictureinpicture'],
+    [document,'visibilitychange freeze resume'],[window,'pagehide pageshow offline online']
+  ]) for(const name of names.split(' ')) target.addEventListener(name,()=>record(name),{signal})
+  player.addEventListener('timeupdate',()=>record('progress'),{signal})
+  signal.addEventListener('abort',()=>{
+    if(session.access==='reader' && Date.now()>=session.expires) record('expired')
+    record('close')
+    if(active===record) active=undefined
+  },{once:true})
+  return record
+}

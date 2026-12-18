@@ -1,3 +1,6 @@
+import {observePlayback,nativeEvent} from './playback-log.js'
+import * as background from './background.js'
+background.observeNative?.(nativeEvent)
 import {notifyVideo,notifyTransfer,notifyMedia,nativeApp,pulse} from './background.js'
 import {keepVideoAwake} from './screen-wake.js'
 import {openRemux} from './remux.js'
@@ -7,7 +10,6 @@ import { attachSubtitles } from './subtitles.js'
 const limit = 256 * 1024 ** 2
 import {format,kind,media,filterQueue,prefetch,discardPrefix,bufferedChunks} from './play-queue.js'
 let active
-const viewerTransfers = new Set()
 
 function element(tag, text) {
   const node = document.createElement(tag)
@@ -145,7 +147,6 @@ export async function download(session, entry, outside) {
   // Downloads started in the file list belong to its account, not the dialog.
   const controller = outside || new AbortController()
   const {signal} = controller
-  if (!outside) viewerTransfers.add(controller)
   const task = {cancel:()=>controller.abort()}
   const release = () => notifyTransfer(task,'complete')
   signal.addEventListener('abort',release,{once:true})
@@ -203,7 +204,6 @@ export async function download(session, entry, outside) {
   } finally {
     signal.removeEventListener('abort',release)
     release()
-    viewerTransfers.delete(controller)
     if (writer) await writer.abort().catch(() => {})
   }
 }
@@ -227,7 +227,7 @@ export function reconcileViewer(session){
 }
 
 export async function closeViewer(handoff=false,keepStage=false) {
-  for (const transfer of viewerTransfers) transfer.abort()
+  // Downloads own their lifecycle independently of the player.
   const view = active
   if (!view) return
   if(!keepStage) view.exitWindow?.()
@@ -285,7 +285,10 @@ function playbackStatus(status) {
 
 function transport(dialog, player, panel, status, controls) {
   const change = () => {
-    if (!player.paused) return player.pause()
+    if (!player.paused) {
+      if(active?.player===player) active.log?.('user-pause')
+      return player.pause()
+    }
     startPlayback(player,status,playbackHint)
   }
   function skip(delta) {
@@ -425,8 +428,12 @@ function documentStage(dialog, body, node, previous, next) {
 
 function systemControls(player, status, previous, next, finish) {
   const system=nativeApp ? null : navigator.mediaSession
-  const play=()=>startPlayback(player,status,playbackHint)
-  const pause=()=>player.pause()
+  const play=()=>{if(!closed) startPlayback(player,status,playbackHint)}
+  const pause=()=>{
+    if(closed) return
+    active?.log?.('system-pause')
+    player.pause()
+  }
   const commands={play,pause,next,previous,stop:finish}
   let closed=false
   const seek=position=>{
@@ -468,6 +475,8 @@ function systemControls(player, status, previous, next, finish) {
   return ()=>{
     closed=true
     player.removeEventListener('timeupdate',pulse)
+    for(const event of ['playing','pause','ended','error']) player.removeEventListener(event,sync)
+    for(const event of ['seeked','ratechange','durationchange']) player.removeEventListener(event,position)
     register(false)
     if(system) {
       system.metadata=null
@@ -649,6 +658,7 @@ async function play(session,entry,state,mini,reuse) {
     const focus=document.activeElement
     if(dialog.open) dialog.close()
     dialog.classList.toggle('mini',compact)
+    view.log?.(compact?'mini':'restore')
     resize.textContent=compact?'Restaurer le lecteur':'Réduire le lecteur'
     resize.setAttribute('aria-label',resize.textContent)
     if(compact) {
@@ -832,6 +842,7 @@ async function play(session,entry,state,mini,reuse) {
       if(view.url) URL.revokeObjectURL(view.url)
       view.url=next.range?undefined:next.url
       view.range=next.range
+      view.log?.(next.range?'range':'blob')
       node.src=next.url
       return true
     }
@@ -915,6 +926,7 @@ async function play(session,entry,state,mini,reuse) {
       // Only switch transports before metadata. Later errors must not restart
       // the title, discard the playhead or duplicate tracks and system hooks.
       if(!current() || recovering) return
+      if(view.range) view.log?.('range-error')
       if(view.remux) return void nativeFallback()
       if(!view.ready && selected!==undefined && (!initialized || switching?.previous!==undefined)){
         // One rollback only. Never retry a failing track indefinitely.
@@ -940,6 +952,23 @@ async function play(session,entry,state,mini,reuse) {
       const controls=gtk && type==='video'?videoOverlay(view,panel,node):panel
       transport(dialog,node,controls,status,queue.controls)
       view.player = node
+      view.log=observePlayback(session,node,format(entry),view.cancel.signal)
+      if(type==='video'){
+        const hint='Le lecteur réduit reste dans GUUU. Gardez cette page et votre compte ouverts.'
+        resize.title=hint
+        if(document.pictureInPictureEnabled && node.requestPictureInPicture && !node.disablePictureInPicture){
+          const pip=button('Image dans l’image',async()=>{
+            if(!current()) return
+            try {
+              if(document.pictureInPictureElement===node) await document.exitPictureInPicture()
+              else await node.requestPictureInPicture()
+            } catch {
+              if(current()) status.textContent='Fenêtre indisponible. '+hint
+            }
+          })
+          actions.append(pip)
+        } else actions.append(element('small',hint))
+      }
       if(gtk && type==='video') node.setAttribute('controlslist','nofullscreen')
       node.controls = true
       node.playsInline = true
