@@ -103,6 +103,13 @@ body:has(.guuu-viewer.mini[open]) { padding-bottom:min(400px,52dvh) }
   dialog.guuu-viewer.mini { right:6px; width:calc(100vw - 12px); bottom:max(6px,env(safe-area-inset-bottom)) }
 }
 
+dialog.guuu-viewer.gtk-fullscreen {
+  inset:0; margin:0; width:100vw; height:100dvh; border-radius:0;
+}
+.guuu-viewer.gtk-window video::-webkit-media-controls-fullscreen-button { display:none }
+.guuu-viewer.gtk-fullscreen section { padding:0; align-items:center }
+.guuu-viewer.gtk-fullscreen video { height:calc(100dvh - 13rem); min-height:180px }
+.guuu-viewer.gtk-fullscreen .page { height:calc(100dvh - 10rem) }
 .viewer-stage:fullscreen { background:var(--panel);color:var(--ink);overflow:auto }
 .viewer-stage:fullscreen section { min-height:calc(100dvh - 10rem);align-items:center }
 .viewer-stage:fullscreen video { height:calc(100dvh - 16rem);min-height:180px }
