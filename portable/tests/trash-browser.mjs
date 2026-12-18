@@ -1,4 +1,4 @@
-import {openSettings} from './settings-helper.mjs'
+import {legacyReader} from './legacy-invitation.mjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
@@ -56,16 +56,11 @@ async function confirm(page,selector,allow){
 }
 try{
   const owner=await device(1366,'create')
-  await openSettings(owner,'shares')
-  await owner.click('#share-controls > summary')
-  await owner.fill('#share-bucket','demo')
-  await owner.fill('#share-password',fields.password)
-  await owner.fill('#share-phrase',phrase)
-  await owner.click('#share-submit')
-  const download=owner.waitForEvent('download')
-  await owner.click('#share-invitation')
-  const invitation=await readFile(await (await download).path())
-  await owner.click('#nav-files')
+  const envelopes=[...objects].filter(([key])=>key.endsWith('/account.key'))
+  assert.equal(envelopes.length,1)
+  const legacy=await legacyReader(fields,new Uint8Array(envelopes[0][1]),fields.password,phrase)
+  const invitation=Buffer.from(await legacy.arrayBuffer())
+  assert.ok(!invitation.includes(fields.password) && !invitation.includes(fields.secretKey))
   await owner.click('#import-toggle')
   await owner.click('#mkdir')
   await owner.fill('#folder-name','Archives')

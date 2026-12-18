@@ -26,7 +26,7 @@ fi
 node --check desktop/src/keyring.js
 node --test desktop/src/keyring.test.mjs
 node --test tests/background.mjs
-node --test portable/tests/{creation-policy,integrity,reconnect,audio-tags,artwork,appearance,access-file,playback-log,pure,retry,archive,trust,vault,iam,invitation,account,transfers,sort,pgs,signing,opening,selection,preload,mp4,links,handoff,link-origin}.mjs
+node --test portable/tests/{delegation,creation-policy,integrity,reconnect,audio-tags,artwork,appearance,access-file,playback-log,pure,retry,archive,trust,vault,iam,invitation,account,transfers,sort,pgs,signing,opening,selection,preload,mp4,links,handoff,link-origin}.mjs
 node --test --test-concurrency=2 portable/tests/{trash,trash-engine,handoff-desktop,direct-s3,direct-sharing,direct-pairing,guest-selection,browser-password,local-profiles,moved-invitation,descriptor-v2,owner-kit,migration-engine,journal-anchor,journal-index,native-journal,navigation,screen-wake}.mjs
 (
     root=$(mktemp -d)
