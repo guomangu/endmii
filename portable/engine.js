@@ -483,6 +483,7 @@ class Session {
   #visible=new Set()
   #pendingRestores=new Set()
   #treeRevision=0
+  #playlistRevision=0
   #key; #store; #controller; #prefix; #events = new Map(); #clock = 0; #queue = Promise.resolve()
   constructor(token,id,{url,region,username,reference},prefix,key,recovery,store,controller,envelope,access,config,connectionId) {
     this.#connectionId=connectionId
@@ -672,7 +673,7 @@ class Session {
     this.#active()
     if(next===this.#events && this.#index && view===this.#cached) return
     for(const [id,event] of next){
-      if(!this.#events.has(id) && (event.op==='add' || event.move || event.trash)) this.#treeRevision++
+      if(!this.#events.has(id)) this.#trackSelection(event)
     }
     if(view!==this.#cached || !this.#index){
       const parents=new Map()
@@ -1011,7 +1012,7 @@ class Session {
     this.#clock=event.clock
     this.#events.set(event.id,event)
     this.#cached=this.#index=undefined
-    if(event.op==='add' || event.move || event.trash) this.#treeRevision++
+    this.#trackSelection(event)
     if(event.trash?.restore) this.#pendingRestores.delete(event.trash.restore)
     else if(event.trash) this.#pendingRestores.add(event.id)
     if(event.op==='add') this.#visible.add(event.id)
@@ -1910,6 +1911,12 @@ class Session {
     if(origin===undefined && webBase===undefined) webBase=newLinkRoute().webBase
     return sendPairing(this.#config,signal ? AbortSignal.any([this.signal,signal]) : this.signal,origin,webBase,this.reference)
   }
+  #trackSelection(event){
+    if(event.op==='add' || event.move || event.trash) this.#treeRevision++
+    if(event.op==='playlist') this.#playlistRevision++
+  }
+  // A list edit changes the proposed share without invalidating artwork or copies.
+  get shareRevision(){return this.#treeRevision+this.#playlistRevision}
   async shareLink(ids,options={}) {
     this.#owner()
     options={...options}
@@ -1919,10 +1926,13 @@ class Session {
       'Seule une sélection figée en lecture est disponible. Choisissez un partage temporaire.')
     if(options.origin===undefined && options.webBase===undefined) options.webBase=newLinkRoute().webBase
     options.signal?.throwIfAborted()
-    const revision=this.#treeRevision
+    const {expectedRevision=this.shareRevision}=options
+    const unchanged=()=>check(expectedRevision===this.shareRevision,
+      'Le contenu du Drive a changé. Vérifiez la sélection avant de partager.')
+    unchanged()
     await this.refresh()
     this.#owner()
-    check(revision===this.#treeRevision,'Le contenu du Drive a changé. Vérifiez la sélection avant de partager.')
+    unchanged()
     return createLink(this.#config,this.version===2?this.reference:this.id,this.entries,ids,id=>this.#events.get(id).secret,
       {...options,ownerKey:this.#key,signal:options.signal ? AbortSignal.any([this.signal,options.signal]) : this.signal})
   }

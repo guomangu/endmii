@@ -15,7 +15,8 @@ async function setup(t,version=1){
   t.mock.method(S3.prototype,'list',async prefix=>[...files.keys()].filter(k=>k.startsWith(prefix)))
   t.mock.method(S3.prototype,'put',async(path,bytes)=>{if(files.has(path)) throw Object.assign(Error(),{code:'exists'});files.set(path,bytes.slice())})
   t.mock.method(S3.prototype,'get',async path=>files.get(path)?.slice())
-  const owner=await open(config,randomId(),{create:true,version})
+  const password=randomId()
+  const owner=await open(config,password,{create:true,version})
   t.after(()=>owner.lock())
   await owner.mkdir('','Dossier privé')
   const ids=[owner.entries[0].id]
@@ -40,7 +41,7 @@ async function setup(t,version=1){
     state.box=null
     return new Response(null,{status:204})
   })
-  return {owner,ids,state,calls}
+  return {owner,ids,state,calls,password}
 }
 
 for(const version of [1,2]) test('Partage S3 v'+version+' par défaut, confirmation avant contact, historique et révocation conditionnelle',async t=>{
@@ -121,4 +122,48 @@ test('Aperçu figé sans secrets et nettoyage limité aux manifestes authentifi�
   assert.deepEqual(await owner.cleanupExpiredShares([item]),{removed:[item.id],failed:[]})
   assert.deepEqual(calls,['PUT','GET','DELETE','DELETE'])
   assert.equal(owner.entries.length,2)
+})
+
+test('Un dossier modifié entre aperçu et envoi exige une nouvelle confirmation',async t=>{
+  const {owner,ids,calls}=await setup(t)
+  const expectedRevision=owner.shareRevision
+  await owner.mkdir(ids[0],'Après aperçu')
+  await assert.rejects(owner.shareLink(ids,{ttl:60,webBase,expectedRevision}),/sélection/)
+  assert.deepEqual(calls,[])
+  const revision=owner.shareRevision
+  await owner.shareLink(ids,{ttl:60,webBase,expectedRevision:revision})
+  assert.deepEqual(calls,['PUT'])
+})
+
+test('Un changement de liste invalide son aperçu et conserve son ordre après confirmation',async t=>{
+  const {owner,calls}=await setup(t,2)
+  await owner.upload('',['a','z'].map(name=>new File(['test'],name+'.mp3',{type:'audio/mpeg'})))
+  const ids=['z.mp3','a.mp3'].map(name=>owner.entries.find(entry=>entry.name===name).id)
+  await owner.playlist('Ordre',ids[0],true)
+  const expectedRevision=owner.shareRevision
+  await owner.playlist('Ordre',ids[1],true)
+  await assert.rejects(owner.shareLink(ids.slice(0,1),{ttl:60,webBase,expectedRevision}),/sélection/)
+  assert.deepEqual(calls,[])
+  const ordered=owner.playlists[0].ids
+  assert.deepEqual(ordered,ids)
+  const revision=owner.shareRevision
+  await owner.favorite(ids[0],true)
+  assert.equal(owner.shareRevision,revision)
+  const item=await owner.shareLink(ordered,{ttl:60,webBase,expectedRevision:revision})
+  const route={...parseLink(item.url),confirmed:true}
+  const guest=await openLink(route.fragment,'',undefined,undefined,route)
+  t.after(()=>guest.lock())
+  assert.deepEqual(guest.entries.filter(e=>!e.folder).map(e=>e.id),ordered)
+})
+
+test('Une modification distante détectée à la relecture interdit la publication',async t=>{
+  const {owner,ids,calls,password}=await setup(t)
+  const expectedRevision=owner.shareRevision
+  const other=await open(config,password)
+  t.after(()=>other.lock())
+  await other.mkdir(ids[0],'Ajout distant')
+  assert.equal(owner.shareRevision,expectedRevision)
+  await assert.rejects(owner.shareLink(ids,{ttl:60,webBase,expectedRevision}),/sélection/)
+  assert.notEqual(owner.shareRevision,expectedRevision)
+  assert.deepEqual(calls,[])
 })
