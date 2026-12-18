@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T16:59:41+01:00_
+_Dernière mise à jour : 2026-12-18T17:34:20+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -20,13 +20,11 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - bd55d5e, 480 comparaisons moteur sans divergence, 20 navigations sur 300 entrées, 89 tests Node et 15 parcours Chromium. Restent mesures réelles et retrait ciblé hors sondage, pas d’index global.
 - [ ] **98 · Partage commun** (`IN_PROGRESS` — 2026-12-18T15:48:19+01:00)
   - 5bdfb1a. T10–T15 simulés, délégation non prouvée bloquée sur portable et bureau. Reste la qualification IAM et des associations natives. Ne pas activer les dossiers évolutifs sans preuve.
-- [ ] **101 · Migrations, qualification et publication** (`IN_PROGRESS` — 2026-12-18T16:58:06+01:00)
-  - 128 exigences suivies dans QUALIFICATION.md. Lancer les validations intégrées, reprendre les mesures interrompues, vérifier signature et diffusion.
-- [ ] **95 · Lecture détachée et permissions** (`IN_PROGRESS` — 2026-12-18T14:35:24+01:00)
-  - 291068b, tests ciblés réussis. Comparaison Android 260 s et playlist Chromium en cours. Restent Media3, appareils, pertes réseau et fin de session.
-- [ ] **99c · Distribution Web unique** (`IN_PROGRESS` — 2026-12-18T16:32:03+01:00)
-  - 6c4b769, lecture et envoi simultanés réalisés sur les trois chemins. Vérifier activation après fermeture, CI sur ZIP, paquets Linux, signature Android stable et mise à niveau.
+- [ ] **101 · Migrations, qualification et publication** (`IN_PROGRESS` — 2026-12-18T17:34:20+01:00)
+  - CI locale 6546552 réussie, huit contrôles natifs Linux isolés et prévol des paquets. Rapport a6a2503. Consolider les durées, les restrictions externes et la décision de publication.
+- [ ] **95 · Lecture détachée et permissions** (`IN_PROGRESS` — 2026-12-18T17:34:20+01:00)
+  - Mesures reprises après saturation de la mémoire. Écoutes propriétaire et invité et playlist Chromium ca2f4af, WebView 874d3eb Android 15 isolé. Aucune durée incomplète ne vaut réussite.
+- [-] **99c · Distribution Web unique** (`BLOCKED` — 2026-12-18T17:34:20+01:00)
+  - 6546552, T19 et T22 locaux, Linux reproductible et Windows vérifié. Le certificat de distribution RC17 nécessite le mot de passe externe indisponible. Reprendre dès accès protégé au trousseau, signer puis vérifier la continuité et la mise à niveau.
 - [ ] **100c · Extensions P2** (`PENDING` — 2026-12-18T15:11:47+01:00)
   - AUTO-07 à 10 après isolation des comptes, restauration testée, politique de mise à jour et mesures réseau, batterie et stockage. AppImage et MSIX après qualification des distributions existantes et signature.
-- [ ] **95b · Prototype Android Media3** (`IN_PROGRESS` — 2026-12-18T15:30:41+01:00)
-  - c832abb, deux constructions, DEX identiques, contrôles des blocs et du service réussis en Java. Comparaison sur AVD après la playlist longue.
