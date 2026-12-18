@@ -195,7 +195,9 @@ Depuis la racine, `node --test portable/tests/{concurrent,refresh-rights}.mjs` v
 
 Avec Chromium et les dépendances de `tests/browser`, lancer `node portable/tests/entry-window-browser.mjs --measure`. Les réponses HTTPS et S3 sont locales à Playwright. Le banc chiffre les métadonnées de 300 fichiers fictifs, sans créer leur contenu. Après une connexion et un premier passage, il mesure 20 ouvertures du dossier et retours à la racine, avec 150 lignes par page. Il affiche minimum, médiane, p95 et maximum du temps synchrone du clic, du délai jusqu’au deuxième rappel de `requestAnimationFrame`, du retour, du nombre de lignes avec commandes et du nombre de descendants DOM. Les temps de démarrage et de connexion sont des observations uniques. Les temps dépendent de la machine et ne mesurent ni un réseau réel ni un appareil mobile.
 
-La CI effectue un seul aller-retour sans seuil de temps. Elle vérifie aussi le focus clavier, la sélection entre pages, la purge du cache actif avec témoins distincts pour un autre profil et un transfert fictif, puis le verrouillage après un refus S3.
+La CI effectue un seul aller-retour sans seuil de temps. Elle vérifie le focus clavier et la sélection entre pages. Un refus de `Storage.removeItem` conserve le cache actif et affiche un échec. La deuxième tentative dans la même session doit supprimer ce cache. Après chaque tentative, les témoins d’un autre profil et d’un transfert fictif doivent rester intacts. Le parcours se termine par le verrouillage après un refus S3.
+
+Exécuter `node --test portable/tests/{artwork,integrity,refresh-rights}.mjs` pour compléter ce parcours. Les tests vérifient le blocage des lectures et écritures du cache après refus, la rotation indépendante de huit fichiers par session et la détection du neuvième fichier altéré au deuxième contrôle, sans réparation. Pendant une reconnexion, l’annulation avant ou pendant un groupe de quatre lectures du journal doit empêcher tout nouveau GET. Un GET signé en vol est interrompu sans bloquer une autre lecture indépendante.
 
 ### Lecture continue et expiration
 

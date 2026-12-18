@@ -126,10 +126,30 @@ try{
     window.cacheKeys=[slot(row.id),slot('f'.repeat(64)),'fixture-transfer']
     for(const key of cacheKeys) localStorage.setItem(key,'synthetic')
   })
-  page.once('dialog',d=>d.accept())
-  await page.click('#purge-artwork')
-  await page.locator('#purge-artwork-status').filter({hasText:'Cache des pochettes vidé'}).waitFor()
-  assert.deepEqual(await page.evaluate(()=>cacheKeys.map(k=>localStorage.getItem(k))),[null,'synthetic','synthetic'])
+  // Deny only the first matching deletion. The other profile and the
+  // transfer remain visible to the implementation throughout both attempts.
+  await page.evaluate(()=>{
+    const remove=Storage.prototype.removeItem
+    window.purgeAttempts=0
+    window.restoreRemoval=()=>{Storage.prototype.removeItem=remove}
+    Storage.prototype.removeItem=function(key){
+      if(this===localStorage && key===cacheKeys[0] && ++window.purgeAttempts===1)
+        throw new DOMException('Stockage en lecture seule','SecurityError')
+      return remove.call(this,key)
+    }
+  })
+  try{
+    for(const [attempt,message] of [[1,'Nettoyage non confirmé'],[2,'Cache des pochettes vidé']]){
+      page.once('dialog',d=>d.accept())
+      await page.click('#purge-artwork')
+      await page.locator('#purge-artwork-status').filter({hasText:message}).waitFor()
+      assert.equal(await page.evaluate(()=>window.purgeAttempts),attempt)
+      assert.deepEqual(await page.evaluate(()=>cacheKeys.map(k=>localStorage.getItem(k))),
+        [attempt===1?'synthetic':null,'synthetic','synthetic'])
+    }
+  }finally{
+    await page.evaluate(()=>{window.restoreRemoval();delete window.restoreRemoval})
+  }
   await page.click('#nav-files')
   assert.equal(await rows.count(),150)
   deny=true
