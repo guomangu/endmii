@@ -50,6 +50,14 @@ Le 18 décembre à 16 h 44, le système hôte a arrêté l’émulateur par manq
 
 Le [laboratoire Media3](android/media3-lab/README.md) à `c832abb` utilise [Media3 1.11.1](https://developer.android.com/jetpack/androidx/releases/media3#1.11.1) du 25 novembre 2026 et un [service de session](https://developer.android.com/media/media3/session/background-playback). Deux constructions de test, dont une hors ligne, donnent les mêmes DEX. Signature de test, service privé, absence de réseau et de microphone vérifiés. Les vecteurs Node et Java couvrent les contextes v1/v2, la corruption, la limite de bloc et la pause abandonnée. La piste synthétique de sept minutes et les refus simulés ne démontrent pas le fonctionnement S3. Conserver le lecteur de production pendant la comparaison sur appareil.
 
+Sur l’émulateur Android 15 sans sortie audio, le laboratoire atteint « Lecture terminée » pour une piste de 420 s, sans page Web. L’APK de laboratoire utilisé a pour SHA-256 `4832c7f703dd80bcdea596d11f38a51c7f98e04c9f6cf1e4015b9f44f6eef0e1`. Écran éteint, la session indique les positions suivantes, à la précision de la dernière notification du lecteur.
+
+| Temps écoulé (s) | 235 | 245 | 261 | 265 | 310 | 390 | 410 | 431 |
+|---|---|---|---|---|---|---|---|---|
+| Position déclarée (s) | 233,55 | 242,55 | 257,55 | 263,55 | 308,30 | 388,80 | 406,80 | Terminée |
+
+Un second essai confirme la pause à 6 s, la reprise et vingt alternances de veille et réveil, avec maintien du service au premier plan. Une pause de plus de 60 s retire la session et une commande système de lecture ne la réactive pas. Après verrouillage ou refus simulé, arrêt explicite et retrait de la tâche, aucun service, notification active ou verrou de veille identifié au nom du paquet. Le contrôle ne mesure ni la continuité audible ni la consommation d’un téléphone. Ce prototype ne remplace pas le moteur livré.
+
 ### Reproduction MED-03 sur Android 15 émulé
 
 Deux APK de qualification à signature éphémère, WebView 124.0.6367.219, processeur x86-64. La page de test lit un WAV synthétique mono 8 kHz de 330 s via un élément Audio. Elle utilise le pont Android du commit testé et neutralise les envois d’état « playing » pendant 260 s après le premier signal. Les autres commandes restent actives. Notifications refusées, écran mis en veille après démarrage. Contrôler le temps monotone depuis « playing », la position du média toutes les dix secondes et les événements de la commande native et du lecteur. Vérifier la veille et le service par `dumpsys power` et `dumpsys activity services`.
@@ -130,13 +138,21 @@ Sur `eb0b2d4`, 55 tests Node et neuf parcours Chromium ont réussi. [Le test de 
 
 Le [contrôle final](packaging/release.py) exige les six distributions, les sommes locales et les exécutables Windows de référence. L’APK de test renommé échoue sur le certificat, celui de RC17 sur la version et le ZIP Windows de `eb0b2d4` sur les ressources périmées. Ces refus ne démontrent pas la conformité du futur lot signé. Suivre la [procédure de diffusion](releases/README.md).
 
-Sur les sources Android et Windows de `eb0b2d4`, la construction de qualification Android avec Build Tools 36.0.0 et `android/verify.sh` confirme la version 0.1.0-rc18 (18), le manifeste, les huit permissions sans microphone, les ressources et la signature de test. Cette clé éphémère ne permet aucune mise à niveau de la RC17 publiée. La signature stable et l’installation en conservant les données restent à vérifier.
+Sur `6546552`, deux assemblages Linux et Web donnent le même manifeste SHA-256. Le contrôle par extraction de `packaging/verify.sh` passe. Le ZIP Windows x86-64 GNU correspond aux exécutables optimisés de référence selon `windows/verify.py`. Le prévol a examiné le Web, Windows, l’APK de test et quatre traces synthétiques. Le lancement Windows, la protection DPAPI native et la signature Android de diffusion restent à vérifier.
 
-Le prévol Linux sur `eb0b2d4` a comparé aux sources six fichiers dans chacun des trois paquets (tar Linux, RPM 13.fc44, DEB révision 13). Le premier essai avait refusé une page embarquée antérieure à la fusion. Après recompilation, `packaging/verify.sh` réussit. Le ZIP Web contient désormais 77 ressources, SHA-256 `014ca12c78f503e186fd21123be6870ea57ab65a353ae015a5a74bac2ff6f37e`. Les 70 fichiers JavaScript et les deux feuilles de style du ZIP sont identiques aux ressources de l’APK de test et présents dans le binaire Windows. La page Windows ajoute le marqueur du lanceur et le script local de session. Ces contrôles statiques ne valident pas le rendu natif.
+| Prévol local de la RC18 | SHA-256 |
+|---|---|
+| `guuu-0.1.0-13.fc44.x86_64.rpm` | `fe8b06d5e79189a8de1c6ca27bd4a5a1c17c2d35136b5e0a169e7570ce973a81` |
+| `guuu_0.1.0-13_amd64.deb` | `4cb8acb4e471512a0fb147d45206c5996b979a0d35367ccd31ddc2ec6600d862` |
+| `guuu-0.1.0-linux-x86_64.tar.gz` | `5a37305701ee377aa8dba05cc69c9731a0ee0d8d943abcb6b85da792f41eefb5` |
+| `guuu-web.zip` | `f42169537c4f232f8cdb1ad01724c409200861895435b60e895fdad7a710743a` |
+| `guuu-windows-x86_64.zip` | `38ed46f22df9f35a0412ce1c842252b84c1e84d7b7827f90a59ef1179983a0dc` |
 
-Le lanceur Windows x86_64 GNU et la CLI optimisés ont été emballés avec `windows/package.py`. Le contrôle du client embarqué, la décompression et les six sommes internes réussissent. Version 0.1.0-rc18 et notice Microsoft présentes après extraction. Exécution sur Windows et protection DPAPI native à qualifier. Les archives de prévol sont exclues de la diffusion.
+L’APK de test, exclu de la diffusion, passe `android/verify.sh` avec Build Tools 36.0.0, code 18, huit permissions sans microphone, trois services et un récepteur privés. Le certificat éphémère ne permet pas de remplacer l’application officielle.
 
 ## Sauvegarde et migration
+
+Android 15 émulé, mise à niveau sans désinstallation par `adb install -r` d’un paquet de test distinct. Deux APK instrumentés basés sur `20e72f0` et `c6ad5bd`, codes 17 et 18, utilisent le même certificat jetable. Le banc remplace la page de démarrage, crée deux profils fictifs v1 et v2 sans ouverture automatique puis relit leur contenu après mise à jour et après arrêt forcé. Les deux mots de passe erronés sont refusés à chaque passage. Le pont natif de stockage et Android Keystore sont exercés, sans accès S3. La continuité du certificat et la mise à niveau de la RC17 publique exigent l’APK de diffusion.
 
 Sur `874d3eb`, [validate-upgrade.sh](packaging/validate-upgrade.sh) vérifie les objets Git SHA-256 locaux de RC17 et du candidat. Les deux bancs passent, y compris les sauvegardes v1/v2 de 4 194 341 octets, les invitations, liens directs et kits.
 
@@ -148,7 +164,9 @@ La [matrice de compatibilité](COMPATIBILITE.md) décrit les options de retour. 
 
 ## Contrôles transversaux
 
-Les suites Rust `publication` (4) et `sharing` (3) passent sur le cœur du jalon 95c. Pendant les intégrations, exécutions successives sur le checkout de travail, à rejouer sur une révision unique avant diffusion. 147 tests Node du début de la CI et 11 du bureau, 54 tests Rust du cœur et 73 du bureau, plus MPRIS isolé. `tests/isolated.sh` et `tests/recovery.sh` ont réussi dans un trousseau jetable. Les contrôles du bureau ont nécessité WebKitGTK et JavaScriptCoreGTK 2.54.3 via pkg-config. Les tests natifs private_webkit_login et private_webkit_fullscreen du binaire de qualification des comptes ont réussi sous Mutter avec Xwayland, D-Bus et trousseau jetables. Les essais fournisseur restent distincts.
+Sur `6546552`, le 18 décembre 2026 de 16 h 59 à 17 h 07 (Paris), `bash tests/ci.sh --offline` réussit. Les comptes TAP de Node totalisent 239 tests. Les tests Rust exécutés dans cette commande se répartissent entre 54 du cœur (dont 4 de publication et 3 de partage), 74 du bureau et un test MPRIS isolé. Les scénarios Chromium, la construction Vue et les contrôles de format et Clippy passent aussi. Le double de test des captures a été corrigé après un premier échec sur `2f31490`, sans modifier le masquage des données.
+
+Sur cette même révision, `tests/isolated.sh`, `tests/recovery.sh` et le test de préparation `isolated_seed_cli` ont réussi dans des trousseaux jetables. Les tests `private_webkit_login` et `private_webkit_fullscreen` passent sous Mutter avec Xwayland. Le banc `tests/native/fullscreen.py` confirme le retour à la taille initiale. Les trois modes de [qualification native](tests/native/README.md) sur le binaire optimisé valident la fenêtre unique du Drive, la fermeture du serveur privé, les lecteurs et la hiérarchie sur deux sessions, les dossiers bidirectionnels et le verrouillage. Le test `real_space` exige un espace de test dédié et reste exclu.
 
 Le 18 décembre 2026, `npm audit --audit-level=low` sur ui et tests/browser n’a signalé aucune vulnérabilité. `cargo audit` 0.23.0, base du 18 décembre `d1dd20eee` actualisée en ligne, a contrôlé les trois fichiers Cargo.lock sur `db503d5`. Avertissement de maintenance pour basic-toml 0.1.10 dans le cœur et le bureau, [RUSTSEC-2026-0374](https://rustsec.org/advisories/RUSTSEC-2026-0374.html). Dépendance de compilation via i18n-config 0.4.8 et les macros de traduction de age 0.13.0. Aucun correctif disponible dans l’avis consulté.
 
@@ -171,7 +189,7 @@ Chaque ligne précise le périmètre de la preuve. « Vérifié localement » va
 | MED-03 | Vérifié localement | Reproduction à 240 249 ms sur Android 15 émulé, voir MED-03. |
 | MED-04 | Partiel | playback-cycle.mjs et T17, vérifier aussi les transitions Linux installées. |
 | MED-05 | Vérifié localement | Pause explicite et commande périmée, playback-cycle.mjs et revue Neo. |
-| MED-06 | Partiel | Délai WebView corrigé et laboratoire Media3 isolé, comparaison en cours. |
+| MED-06 | Partiel | Délai WebView corrigé et comparaison Media3 sur émulateur, essai physique requis. |
 | MED-07 | Partiel | Vérifier la libération du service sans signal de page sur téléphone. |
 | MED-08 | Partiel | T16 et MP4 par plages, film 4K complet à qualifier. |
 | MED-09 | Partiel | range-resume.mjs, dix pannes simulées par rôle, bascules radio à mesurer. |
@@ -189,7 +207,7 @@ Chaque ligne précise le périmètre de la preuve. « Vérifié localement » va
 | AUTH-06 | Partiel | T21 et settings-secrets.mjs, rubriques vidées à la fermeture. Vérifier les gestionnaires natifs. |
 | AUTH-07 | Partiel | T01 et T12, récupération dépendante des moyens conservés. |
 | AUTH-08 | Vérifié localement | T02, coffre validé avant décision, profil seul après refus et sauvegarde unique après accord. |
-| AUTH-09 | Partiel | T04, trousseau simulé, DPAPI et Keystore à qualifier. |
+| AUTH-09 | Partiel | T04, Keystore émulé et trousseau Linux isolé, DPAPI réel à qualifier. |
 | AUTH-10 | Partiel | T03, vérifier chaque action sur les installations. |
 | AUTH-11 | Partiel | T03 et T23, confirmer les copies déléguées en cours. |
 | AUTH-12 | Partiel | T05, rotation de clés sur fournisseur réel à tester. |
@@ -314,6 +332,6 @@ Chaque ligne précise le périmètre de la preuve. « Vérifié localement » va
 | T19 | Déployer le même ZIP à la racine puis en sous-dossier, installer la PWA et la mettre à jour | Liens, assets, workers et navigation opérationnels | Partiel. ZIP extrait sur trois chemins HTTPS, worker en attente pendant lecture et envoi simultanés réussis. Installation depuis le menu système à qualifier. |
 | T20 | Restaurer une sauvegarde et simuler une migration interrompue | Intégrité vérifiée et retour à un état utilisable | Partiel. Restauration Linux isolée et RC17 v1/v2 simulées réussies. Interruption après le premier objet, reprise et comparaison réussies. Voir Sauvegarde et migration. |
 | T21 | Naviguer au clavier et sur téléphone avec zoom, thème sombre et noms longs | Actions accessibles, texte lisible, focus conservé | Partiel. 1c29302, 35 captures Chromium, six largeurs, paysage, sombre, noms longs, clavier et zoom CSS à 200 %. Orca et zoom natif 200 % sur l’accueil Firefox. Restent téléphone et retour Android. |
-| T22 | Mettre à jour la RC17 avec profils et partages existants | Aucun besoin de supprimer l’installation ni de recréer le compte | Partiel. Partages directs RC17 ↔ fe936f6. Sur v1 et v2, RC17 → bb4ffa6 → RC17 → bb4ffa6, six téléchargements identiques sans écriture à la réouverture. |
+| T22 | Mettre à jour la RC17 avec profils et partages existants | Aucun besoin de supprimer l’installation ni de recréer le compte | Partiel. Profils Android instrumentés, voir Sauvegarde et migration. Partages directs RC17 ↔ fe936f6. Sur v1 et v2, RC17 → bb4ffa6 → RC17 → bb4ffa6, six téléchargements identiques sans écriture à la réouverture. |
 | T23 | Couper la connexion pendant un transfert puis relancer | Reprise compatible sans corruption ou indication explicite de la limite | Partiel. transfers.mjs interrompt après un bloc, verrouille, rouvre, rejette source et bloc altérés, reprend puis compare chaque octet exporté. Sur bb4ffa6, Chromium persistant, S3 simulé, erreur internetdisconnected au PUT du deuxième bloc puis fermeture et relance du navigateur. Même fichier et date, trois PUT réussis distincts, une entrée, les 8 388 645 octets déchiffrés correspondent. Reste la coupure sur appareil. |
 | T24 | Comparer les cinq vues principales sur les versions emballées | Même vocabulaire et fonctionnalités communes, écarts documentés | Partiel. Cinq écrans Web aux six largeurs sur ZIP extrait. Comparaison des paquets natifs à faire. |
