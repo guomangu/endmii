@@ -92,7 +92,7 @@ sudo apt install ./guuu_0.1.0-12_amd64.deb
 
 Si GUUU signale un journal différent du repère enregistré, interrompez les écritures. Un retour à une ancienne copie ou des ajouts concurrents peuvent provoquer cette alerte. Vérifiez le bon emplacement, comparez le journal à une référence indépendante et contrôlez les derniers fichiers avant de recréer un profil. Conservez l’ancien repère durant ce contrôle.
 
-Sans profil enregistré, choisissez **Se connecter**, **Je crée mon espace**, **J’active un accès reçu** ou **Ouvrir un lien GUUU**. Pour récupérer un coffre, ouvrez **Mot de passe oublié ?**. Sur chaque appareil, utilisez les mêmes coordonnées et le même identifiant GUUU. Les clés S3 donnent accès au stockage. Votre mot de passe GUUU déchiffre le coffre sur cet appareil. Seuls les fichiers importés dans cet espace GUUU apparaissent dans **Mon Drive**.
+Sans profil enregistré, choisissez **Se connecter**, **Je crée mon espace**, **J’active un accès reçu** ou **Ouvrir un lien ou un fichier**. Pour récupérer un coffre, ouvrez **Mot de passe oublié ?**. Sur chaque appareil, utilisez les mêmes coordonnées et le même identifiant GUUU. Les clés S3 donnent accès au stockage. Votre mot de passe GUUU déchiffre le coffre sur cet appareil. Seuls les fichiers importés dans cet espace GUUU apparaissent dans **Mon Drive**.
 
 Collez l’adresse complète du bucket ou le point de terminaison IDrive e2, par exemple `s3.eu-west-4.idrivee2.com`. Dans le second cas, indiquez aussi le nom du bucket. Vérifiez la destination affichée avant de vous connecter. Sur un grand Drive, le compteur indique combien d’entrées du journal chiffré ont été traitées. Vous pouvez annuler la connexion puis corriger un champ.
 
@@ -158,7 +158,7 @@ Préparez vos accès avec ces exemples fictifs.
 3. Vérifiez le compte, le stockage et les trois groupes de chiffres **sur les deux écrans**. S’ils diffèrent ou si vous n’avez pas demandé cette opération, fermez la fenêtre. Si tout correspond, acceptez sur chaque appareil.
 4. Saisissez votre mot de passe GUUU sur le nouvel appareil. Si la saisie échoue, réessayez dans le même formulaire.
 
-Par défaut, les deux appareils échangent via le stockage S3 du coffre. Vous pouvez coller le lien directement dans **Ouvrir un lien GUUU** sans charger le site. Si le QR échoue, vérifiez l’horloge, les droits de lecture et d’écriture sous `pair/`, les écritures conditionnelles et les [règles CORS](portable/README.md). Le mode relais reste disponible sur demande.
+Par défaut, les deux appareils échangent via le stockage S3 du coffre. Vous pouvez coller le lien directement dans **Ouvrir un lien ou un fichier** sans charger le site. Si le QR échoue, vérifiez l’horloge, les droits de lecture et d’écriture sous `pair/`, les écritures conditionnelles et les [règles CORS](portable/README.md). Le mode relais reste disponible sur demande.
 
 Les autorisations expirent après deux minutes. L’expiration ne supprime pas les objets. Configurez si possible une règle de cycle de vie limitée au préfixe temporaire `pair/` de ce coffre. Ne l’appliquez jamais au coffre entier.
 
@@ -293,9 +293,15 @@ Sur le Web, utilisez HTTPS et autorisez les service workers de ce site. En leur 
 
 ### Ouvrir un lien reçu
 
-Sur Android, la version signée de GUUU peut ouvrir les liens `https://guuu.fr/s/` directement si le système a validé le domaine et si les paramètres de l’appareil l’autorisent. Pour tout domaine, vous pouvez aussi coller le lien directement à l’accueil de l’application sans visiter le site. Si une session est ouverte, terminez vos opérations avant de verrouiller et de rouvrir le lien.
+**Version en développement.** À l’accueil ou dans **Gérer le compte**, choisissez **Ouvrir un lien ou un fichier**. Collez le lien, choisissez le fichier d’accès `Acces-GUUU.guuu` ou chargez l’image du QR si votre appareil le permet. Vérifiez le domaine avant de confirmer. Fermez le partage en lecture seule pour retrouver votre Drive. Verrouillez le compte avant une association ou une activation.
 
-Sur ordinateur et sur Android, vous pouvez poursuivre dans la page Web ou choisir **Copier et ouvrir GUUU**. Confirmez la copie du lien privé, puis collez-le dans **Ouvrir un lien GUUU** à l’accueil. La commande de lancement contient uniquement `guuu://open`. Un gestionnaire de presse-papiers peut conserver le lien. Sur Windows, [enregistrez le protocole](windows/README.md#association-facultative) pour activer le lancement. L’ouverture Web reste disponible si l’application est absente.
+Le lien, le QR et le fichier donnent les mêmes droits jusqu’à la même échéance. Toute personne qui les reçoit peut les transmettre. Envoyez la phrase de protection séparément. Les fichiers ajoutés ensuite au dossier restent privés.
+
+**Une sauvegarde peut aussi porter l’extension `.guuu`.** Utilisez la restauration pour une sauvegarde. Le fichier d’accès ouvre le partage et ne contient aucune copie des documents.
+
+Sur Android, la version signée de GUUU peut ouvrir les liens `https://guuu.fr/s/` directement si le système a validé le domaine et si les paramètres de l’appareil l’autorisent. Pour tout domaine, vous pouvez aussi coller le lien directement à l’accueil de l’application sans visiter le site. Avec la RC17, terminez vos opérations, verrouillez le compte puis choisissez **Ouvrir un lien GUUU** à l’accueil.
+
+Sur ordinateur et sur Android, vous pouvez poursuivre dans la page Web ou choisir **Copier et ouvrir GUUU**. Confirmez la copie du lien privé, puis collez-le dans **Ouvrir un lien ou un fichier** à l’accueil. La commande de lancement contient uniquement `guuu://open`. Un gestionnaire de presse-papiers peut conserver le lien. Sur Windows, [enregistrez le protocole](windows/README.md#association-facultative) pour activer le lancement. L’ouverture Web reste disponible si l’application est absente.
 
 ### Choisir le domaine des liens
 
@@ -316,7 +322,7 @@ Le mode direct crée un manifeste sous `shares/` dans le coffre. Prévoyez son n
 
 ### Parcourir les dossiers reçus par lien
 
-Ouvrez le lien dans le client RC17. Si le site affiche encore une liste plate, ouvrez **Ouvrir un lien GUUU** dans l’application à jour et collez le lien complet.
+Si le site affiche encore une liste plate, collez le lien complet à l’accueil du client RC17 ou d’une version plus récente.
 
 La vue **Dossiers** s’ouvre par défaut. Choisissez un dossier, puis **Retour** pour remonter d’un niveau ou **Racine** pour revenir au début du partage. L’invité ne voit que la sélection publiée. Pour partager une arborescence entière, le propriétaire doit sélectionner le dossier qui la contient.
 
@@ -519,4 +525,5 @@ Utiliser [la procédure hors ligne](desktop/README.md#sauvegarde-hors-ligne) pou
 - [Installation depuis les sources, tests, dépendances et index des modules](DEVELOPPEMENT.md)
 - [Contrôles réalisés et limites avant production](AUDIT_ARCHITECTURE.md)
 - [Architecture initiale](GUUU_Architecture_Rust_S3_E2EE.md) · [Décisions](DECISION.md) · [Travail restant](ROADMAP.md)
+- [Accès par fichier, lien ou QR dans la version en développement](portable/README.md#accès-par-fichier-lien-ou-qr)
 - [Guide du client portable](portable/README.md) · [Android](android/README.md) · [Windows](windows/README.md) · [Linux](desktop/README.md)
