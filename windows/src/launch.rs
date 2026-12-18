@@ -70,6 +70,8 @@ pub fn open(url: &str) -> io::Result<()> {
     if !valid(url) {
         return Err(io::ErrorKind::InvalidInput.into());
     }
+    let url = format!("{url}#guuu-session={}", crate::profiles::start()?);
+    let url = url.as_str();
     const PROGRAM_FILES: i32 = 0x26;
     const PROGRAM_FILES_X86: i32 = 0x2a;
     for exe in [PROGRAM_FILES, PROGRAM_FILES_X86]
