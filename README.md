@@ -215,7 +215,21 @@ Si le compte est déjà actif alors que vous ne l’avez jamais ouvert, interrom
 <a id="bibliotheque"></a>
 ## Utiliser la bibliothèque
 
-Sur téléphone, faites défiler les vues horizontalement et touchez **⋯** sur la ligne d’un fichier pour accéder à ses actions. Ouvrez **Paramètres** dans la barre latérale. Les rubriques disponibles dépendent des droits du compte actif.
+**Client en développement.** Après connexion, la barre de navigation se trouve en bas sur petit écran et à gauche sur grand écran. La RC17 conserve son ancienne navigation et le menu **Gérer le compte**.
+
+| Destination | Ce que vous y trouverez |
+|---|---|
+| Accueil | Récents, favoris, reprises de lecture et historique |
+| Fichiers | Dossiers, documents et corbeille du propriétaire |
+| Médias | Images, musique, vidéos et listes de lecture |
+| Partages | Liens reçus ou envoyés, invitations et dépôts selon vos droits |
+| Paramètres | Comptes, appareils, préférences et sécurité |
+
+Les sous-rubriques changent avec la destination et les droits du compte actif. Sur téléphone, faites défiler les sous-rubriques horizontalement si nécessaire. Touchez **⋯** sur un fichier pour voir ses actions. **Retour** retrouve la destination précédente. Par exemple, après un passage dans **Médias**, revenez dans **Fichiers** pour retrouver votre dossier, votre recherche et les éléments encore disponibles de votre sélection.
+
+Au clavier, les flèches déplacent le focus dans la barre. **Entrée** ouvre la destination. Dans **Partages** et **Paramètres**, **Échap** revient en arrière hors d’un champ de saisie ou d’une boîte de dialogue.
+
+Dans **Paramètres → Apparence**, choisissez **Liste** ou **Grille**, une densité **Confortable** ou **Compacte** et un texte de taille **Normale** ou **Grande**. Ces choix s’appliquent immédiatement. **Au démarrage** définit la destination après connexion, parmi **Fichiers**, **Accueil** et **Médias**. Ces quatre préférences restent locales au navigateur et à l’adresse de l’application. Elles peuvent disparaître si le stockage local est bloqué ou si le lanceur change de port. Pour le thème du compte, choisissez **Enregistrer**.
 
 | Dans Paramètres | Où aller |
 |---|---|
@@ -225,7 +239,7 @@ Sur téléphone, faites défiler les vues horizontalement et touchez **⋯** sur
 | Sauvegarde et restauration | Copier les fichiers, vérifier une sauvegarde ou préparer la récupération du compte |
 | Stockage | Consulter le fournisseur et changer d’emplacement. « Non disponible » signifie que le quota est inconnu. |
 | Lecture multimédia | Choisir les langues audio et les sous-titres |
-| Apparence | Choisir le thème clair, sombre ou celui du système |
+| Apparence | Choisir le thème du compte et régler la présentation sur cet appareil |
 | Sécurité | Gérer l’ouverture automatique et verrouiller toutes les sessions locales |
 | Paramètres avancés | Configurer le site de partage ou vérifier les fichiers |
 | À propos | Identifier le client, sa plateforme et les sources d’aide |
@@ -242,7 +256,7 @@ Sur téléphone, faites défiler les vues horizontalement et touchez **⋯** sur
 | Lire une vidéo ou un morceau | Ouvrez le fichier dans son lecteur. Dans **Paramètres → Lecture multimédia**, choisissez les langues, par exemple `fr` ou `en`, puis **Enregistrer**. Les pistes proposées dépendent du média et du lecteur. |
 | Afficher les sous-titres | Placez par exemple `Film.webm` et `Film.fr.srt` ou `Film.fr.vtt` dans le même dossier. Sélectionnez la piste dans le lecteur. Utilisez `off` pour désactiver la sélection automatique. |
 | Afficher une photo ou un document | Ouvrez l’aperçu. Si le format n’est pas reconnu, téléchargez une copie et ouvrez-la avec une application compatible. Une copie exportée en clair reste lisible après verrouillage. |
-| Changer de compte | Dans **Paramètres → Mon compte**, cliquez sur **+ Compte**, connectez le second espace puis choisissez le compte actif. **Verrouiller** ferme le compte actif. **Paramètres → Sécurité → Tout verrouiller** ferme toutes les sessions locales. |
+| Changer de compte | Dans **Paramètres → Mon compte**, cliquez sur **+ Compte**, connectez le second espace puis choisissez le compte actif. Le cadenas **Verrouiller** ferme le compte actif et interrompt ses transferts. Les autres comptes ouverts restent accessibles. **Paramètres → Sécurité → Tout verrouiller** ferme toutes les sessions locales. |
 | Retrouver mes adresses | **Mes adresses S3** conserve les raccourcis sur cet appareil. Pour les synchroniser, ouvrez les deux comptes, revenez au premier et utilisez **Paramètres → Mon compte → Carnet synchronisé** puis **Mémoriser dans le compte actif**. Les clés et mots de passe restent à fournir. |
 
 ### Transférer un lot volumineux
@@ -283,7 +297,7 @@ Cliquez sur **Sélectionner** et cochez des fichiers ou des dossiers. Ouvrez un 
 
 **Pour supprimer plusieurs éléments**, choisissez **Sélectionner**, cochez les fichiers et dossiers, puis **Supprimer**. Vérifiez le décompte avant de confirmer. Le contenu d’un dossier coché est inclus une seule fois. Le propriétaire peut retrouver les éléments dans la **Corbeille** et les restaurer. Les anciens clients peuvent encore les afficher à leur ancien emplacement. Mettez tous les appareils à jour.
 
-Cette opération ne libère pas d’espace sur S3 et ne révoque pas les partages déjà diffusés. Gérez ces liens dans **Paramètres → Partages → Mes liens de partage**.
+Cette opération ne libère pas d’espace sur S3 et ne révoque pas les partages déjà diffusés. Gérez ces liens dans **Partages → Mes liens de partage**.
 
 **Pour ranger vos fichiers**, cochez les éléments puis choisissez **Copier** ou **Couper**. Ouvrez le dossier de destination dans **Mon Drive** et choisissez **Coller ici**. Les raccourcis Ctrl+C, Ctrl+X et Ctrl+V fonctionnent aussi avec la touche ⌘. Ce presse-papiers appartient au compte propriétaire ouvert et disparaît au verrouillage. **Couper** laisse les originaux en place jusqu’au collage.
 
@@ -312,7 +326,7 @@ Sur le Web, utilisez HTTPS et autorisez les service workers de ce site. En leur 
 
 ### Ouvrir un lien reçu
 
-**Version en développement.** À l’accueil ou dans **Paramètres → Partages**, choisissez **Ouvrir un lien ou un fichier**. Collez le lien, choisissez le fichier d’accès `Acces-GUUU.guuu` ou chargez l’image du QR si votre appareil le permet. Vérifiez le domaine avant de confirmer. Fermez le partage en lecture seule pour retrouver votre Drive. Verrouillez le compte avant une association ou une activation.
+**Version en développement.** À l’accueil ou dans **Partages**, choisissez **Ouvrir un lien ou un fichier**. Collez le lien, choisissez le fichier d’accès `Acces-GUUU.guuu` ou chargez l’image du QR si votre appareil le permet. Vérifiez le domaine avant de confirmer. Fermez le partage en lecture seule pour retrouver votre Drive. Verrouillez le compte avant une association ou une activation.
 
 Le lien, le QR et le fichier donnent les mêmes droits jusqu’à la même échéance. Toute personne qui les reçoit peut les transmettre. Envoyez la phrase de protection séparément. Les fichiers ajoutés ensuite au dossier restent privés.
 
@@ -356,11 +370,11 @@ Les anciens liens retrouvent les dossiers à partir des chemins conservés. Les 
 
 Ce mode exige une passerelle. Activez le mode relais et sélectionnez **Sans expiration** après **7 jours**. Conservez l’historique sur cet appareil. Sur le bureau éphémère, préférez le client Web HTTPS pour garder la gestion après fermeture.
 
-L’adresse reste révocable. Les [autorisations S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html) durent sept jours. GUUU tente de les renouveler dans les trois derniers jours quand le compte propriétaire est ouvert au premier plan sur cet appareil. Une phrase de protection ou une sélection modifiée impose une actualisation manuelle. Si le propriétaire reste absent trop longtemps, la lecture est suspendue. **Actualiser** dans **Paramètres → Partages → Mes liens de partage** rétablit l’accès sur la même adresse. Cette option ne concerne jamais les invitations ni les kits.
+L’adresse reste révocable. Les [autorisations S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html) durent sept jours. GUUU tente de les renouveler dans les trois derniers jours quand le compte propriétaire est ouvert au premier plan sur cet appareil. Une phrase de protection ou une sélection modifiée impose une actualisation manuelle. Si le propriétaire reste absent trop longtemps, la lecture est suspendue. **Actualiser** dans **Partages → Mes liens de partage** rétablit l’accès sur la même adresse. Cette option ne concerne jamais les invitations ni les kits.
 
 ### Retrouver mes liens de lecture
 
-Ouvrez **Paramètres → Partages → Mes liens de partage** dans le compte qui les a créés. Le client conserve un historique local chiffré sur les origines HTTPS stables. Sur le bureau à port temporaire, il disparaît à la fermeture de la fenêtre. Un autre appareil ou un navigateur dont vous avez effacé les données ne retrouve pas cet historique. Révoquez les liens encore actifs avant d’effacer les données du client.
+Ouvrez **Partages → Mes liens de partage** dans le compte qui les a créés. Le client conserve un historique local chiffré sur les origines HTTPS stables. Sur le bureau à port temporaire, il disparaît à la fermeture de la fenêtre. Un autre appareil ou un navigateur dont vous avez effacé les données ne retrouve pas cet historique. Révoquez les liens encore actifs avant d’effacer les données du client.
 
 Pour les partages via relais, **Actualiser** conserve le lien et son échéance. Ouvrez l’aperçu, vérifiez tous les fichiers, y compris les ajouts dans les sous-dossiers, puis cochez la confirmation et choisissez **Actualiser le même lien**. Un lien protégé demande sa phrase. Rien de nouveau n’est publié sans votre accord. Le destinataire doit rouvrir le lien pour voir les changements. Les fichiers déjà récupérés restent chez le destinataire.
 
@@ -382,7 +396,7 @@ Pour ces mêmes partages, **Renouveler** crée une nouvelle adresse sur le domai
 
 ### Inviter en lecture
 
-1. Ouvrez le compte à partager. Vérifiez son nom puis ouvrez **Paramètres → Partages → Inviter à ce compte**.
+1. Ouvrez le compte à partager. Vérifiez son nom puis ouvrez **Partages → Inviter à ce compte**.
 2. Choisissez **Lecteur**. Indiquez le nom du bucket, confirmez votre mot de passe propriétaire et définissez une nouvelle phrase dédiée à cette invitation.
 3. Choisissez **Créer l’invitation**, puis téléchargez la politique IAM et le fichier d’invitation.
 4. Si vous ne gérez pas le bucket, transmettez uniquement la politique au gestionnaire. Il doit créer et tester une identité S3 restreinte pour ce lecteur. N’envoyez pas votre mot de passe, vos clés S3 ni votre récupération.
