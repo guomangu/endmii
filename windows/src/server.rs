@@ -313,6 +313,25 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn desktop_window_owns_private_listener() {
+        // A concurrent fork can retain the listening socket until exec.
+        // Run this check alone so the immediate refusal assertion below
+        // measures the lifetime of DesktopServer, including the idle peer.
+        const PROBE: &str = "GUUU_PRIVATE_LISTENER_PROBE";
+        if std::env::var_os(PROBE).is_none() {
+            let name = thread::current().name().unwrap().to_owned();
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", &name, "--test-threads=1"])
+                .env(PROBE, "1")
+                .output()
+                .unwrap();
+            let report = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && report.contains("1 passed"),
+                "{report} {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
         for _ in 0..2 {
             let server = DesktopServer::start().unwrap();
             let host = server

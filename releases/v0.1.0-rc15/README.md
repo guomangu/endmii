@@ -1,8 +1,8 @@
 # GUUU 0.1.0 RC15
 
-[Installation](https://github.com/guomangu/endmii/blob/v0.1.0-rc15/README.md) · [Qualification](https://github.com/guomangu/endmii/blob/v0.1.0-rc15/DEVELOPPEMENT.md#qualification-rc15) · [Empreintes SHA-256](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc15/SHA256SUMS)
+[Installation](https://github.com/guomangu/endmii/blob/ca0827fcfc21eca04d0de83a7a5746c97921543928b0ead0c8aa8f1832b10984/README.md) · [Qualification](https://github.com/guomangu/endmii/blob/ca0827fcfc21eca04d0de83a7a5746c97921543928b0ead0c8aa8f1832b10984/DEVELOPPEMENT.md#qualification-rc15) · [Empreintes SHA-256](./SHA256SUMS)
 
-**Préversion.** Conservez une copie indépendante de vos données.
+**Version intermédiaire.** Conservez une copie indépendante de vos données.
 
 ## Sauvegarder le mot de passe
 
@@ -14,9 +14,9 @@ Le Drive Linux peut ouvrir automatiquement un coffre avec un trousseau compatibl
 
 ## Installer le site statique
 
-Décompressez [guuu-static.zip](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc15/guuu-static.zip) dans un répertoire neuf et servez son contenu à la racine HTTPS de votre site. Vérifiez que le fichier index.html est directement accessible. Remplacez ensemble les ressources de la version précédente. Gardez une copie pour le retour arrière. N’effacez pas le stockage du navigateur.
+Décompressez [guuu-static.zip](./guuu-static.zip) dans un répertoire neuf et servez son contenu à la racine HTTPS de votre site. Vérifiez que le fichier index.html est directement accessible. Remplacez ensemble les ressources de la version précédente. Gardez une copie pour le retour arrière. N’effacez pas le stockage du navigateur.
 
-Pour une instance avec sa propre passerelle, utilisez l’archive guuu-static-0.1.0.tar.gz et le [guide de configuration](https://github.com/guomangu/endmii/blob/v0.1.0-rc15/gateway/README.md).
+Pour une instance avec sa propre passerelle, utilisez l’archive guuu-static-0.1.0.tar.gz et le [guide de configuration](https://github.com/guomangu/endmii/blob/ca0827fcfc21eca04d0de83a7a5746c97921543928b0ead0c8aa8f1832b10984/gateway/README.md).
 
 Lorsque l’adresse choisie est `https://guuv.fr`, le site statique propose d’utiliser la passerelle `https://guuu.fr` pour chaque nouvelle association, chaque partage ou chaque envoi d’accès. Confirmez uniquement si vous faites confiance à ce service. Le QR et le lien utilisent le domaine du relais. Le réglage reste inchangé. Le relais doit être joignable pendant l’échange et pour la consultation des partages.
 

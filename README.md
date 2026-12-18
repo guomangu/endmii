@@ -49,7 +49,7 @@ Les liens de ce tableau pointent vers les fichiers de la RC16. Vous pouvez aussi
 | Debian 13 amd64 | [DEB](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc16/guuu_0.1.0-11_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
 | Linux x86-64 | [Archive Linux](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc16/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
 | Navigateur | [Accès immédiat](https://guuu.fr/portable/) · [Archive Web](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc16/guuu-web-0.1.0.tar.gz) | Utilisez l’accès immédiat ou servez le dossier portable/ de l’archive sous HTTPS. Évitez l’ouverture directe en file://. |
-| Site statique à la racine HTTPS | [ZIP prêt à extraire](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc16/guuu-static.zip) | Servez le contenu du ZIP directement à la racine. [Procédure et vérifications](packaging/README.md#zip-statique-pour-la-racine-https-de-guuvfr). |
+| Site statique à la racine HTTPS | [ZIP prêt à extraire](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc16/guuu-static.zip) | Servez le contenu du ZIP directement à la racine. [Procédure et vérifications](packaging/README.md#zip-statique-pour-une-racine-https-dédiée). |
 | Hébergement autonome | [Client et service de liens](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc16/guuu-static-0.1.0.tar.gz) | Le service de liens requiert la passerelle Python et SQLite derrière HTTPS. Le client seul permet l’accès S3 direct. Voir [l’exemple d’hébergement](gateway/README.md). |
 
 **Avec la RC16, révision 11**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
@@ -331,9 +331,9 @@ L’adresse reste révocable. Les [autorisations S3](https://docs.aws.amazon.com
 
 Ouvrez **Mes liens de partage** dans le compte qui les a créés. Le client conserve un historique local chiffré sur les origines HTTPS stables. Sur le bureau à port temporaire, il disparaît à la fermeture de la fenêtre. Un autre appareil ou un navigateur dont vous avez effacé les données ne retrouve pas cet historique. Révoquez les liens encore actifs avant d’effacer les données du client.
 
-**Actualiser** conserve le lien et son échéance. Ouvrez l’aperçu, vérifiez tous les fichiers, y compris les ajouts dans les sous-dossiers, puis cochez la confirmation et choisissez **Actualiser le même lien**. Un lien protégé demande sa phrase. Rien de nouveau n’est publié sans votre accord. Le destinataire doit rouvrir le lien pour voir les changements. Les fichiers déjà récupérés restent chez le destinataire.
+Pour les partages via relais, **Actualiser** conserve le lien et son échéance. Ouvrez l’aperçu, vérifiez tous les fichiers, y compris les ajouts dans les sous-dossiers, puis cochez la confirmation et choisissez **Actualiser le même lien**. Un lien protégé demande sa phrase. Rien de nouveau n’est publié sans votre accord. Le destinataire doit rouvrir le lien pour voir les changements. Les fichiers déjà récupérés restent chez le destinataire.
 
-**Renouveler** crée une nouvelle adresse sur le domaine d’origine. Vérifiez le contenu actuel des dossiers avant publication. Révoquez l’adresse précédente si elle ne doit plus servir.
+Pour ces mêmes partages, **Renouveler** crée une nouvelle adresse sur le domaine d’origine. Vérifiez le contenu actuel des dossiers avant publication. Révoquez l’adresse précédente si elle ne doit plus servir.
 
 ### Donner accès à un espace entier
 

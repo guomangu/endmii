@@ -16,6 +16,8 @@ Tout site HTTPS validé peut ensuite demander l’ouverture de `guuu://open` apr
 
 ## Compilation et validation
 
+Sur Linux, le test partagé `desktop_window_owns_private_listener` lance sa propre instance du binaire de test. Il vérifie que le port refuse immédiatement les connexions après fermeture, sans hériter des descripteurs des autres tests.
+
 Depuis la racine du projet, prévoir Rust avec la cible x86_64-pc-windows-gnu et MinGW-w64. La construction du lanceur exige windres pour l’icône, configurable par la variable WINDRES. La CLI utilise aussi les dépendances natives de son arbre Cargo.
 
 ```sh

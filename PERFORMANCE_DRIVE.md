@@ -2,7 +2,7 @@
 
 **17 décembre 2026** · [Guide technique](DEVELOPPEMENT.md) · [Banc de test](tests/browser/README.md)
 
-La révision applicative `762b35c` est déployée sur [guuu.fr](https://guuu.fr/portable/). Le compte de test a reçu un fragment et un manifeste chiffrés. Aucun événement original ni fichier n’a été supprimé ou remplacé.
+La révision applicative `762b35c` était déployée lors des mesures sur [guuu.fr](https://guuu.fr/portable/). Le compte de test a reçu un fragment et un manifeste chiffrés. Aucun événement original ni fichier n’a été supprimé ou remplacé.
 
 ## Résultat sur le Drive de test
 
