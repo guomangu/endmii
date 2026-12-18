@@ -23,7 +23,7 @@
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 11 16 4l13 7-13 7zM3 17l13 7 13-7M3 23l13 7 13-7"/></svg> GUUU</div>
   <div class="actions">
     <button id="install-drive" type="button" class="primary" hidden>Installer GUUU</button>
-    <button id="refresh" hidden type="button" aria-label="Actualiser la vue" title="Actualiser la vue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 6"/></svg></button>
+    <button id="refresh" hidden type="button" aria-label="Actualiser la vue" aria-describedby="refresh-cost" title="Actualiser la vue · Relecture complète du journal S3, potentiellement facturée"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 6"/></svg></button>
     <button id="theme" type="button">Thème sombre</button>
   </div>
 </header>
@@ -444,6 +444,10 @@
       <div class="category-body">
       <strong id="storage-provider"></strong>
       <small>Quota · Non disponible</small>
+      <small id="refresh-cost">Actualiser la vue relit l’enveloppe, l’inventaire et chaque événement du journal. Le fournisseur S3 peut facturer ces lectures.</small>
+      <button id="purge-artwork" type="button" aria-describedby="purge-artwork-help">Vider le cache des pochettes</button>
+      <small id="purge-artwork-help">Compte actif sur cet appareil uniquement. Les originaux et les transferts sont conservés. Une lecture peut recréer les pochettes.</small>
+      <small id="purge-artwork-status" role="status"></small>
       <small>Pour remplacer vos clés, verrouillez le compte et choisissez « Mettre à jour mes accès » dans le profil enregistré.</small>
     <details id="migration-controls" class="backup-panel" hidden>
       <summary>Changer de stockage</summary>

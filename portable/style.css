@@ -568,3 +568,8 @@ aside,.tools{gap:.6rem}
 #sample-result:not(:empty){display:block;padding-block:.6rem}
 
 #system-transfers:not([hidden]){display:block;padding:.35rem 4vw;color:var(--ink);background:var(--soft)}
+
+/* Keep the primary action reachable by keyboard, even outside the viewport. */
+#entries[data-windowed]>.entry:not(:focus-within){content-visibility:auto;contain-intrinsic-block-size:auto 5rem}
+:root[data-view=grid] #entries[data-windowed]>.entry{contain-intrinsic-block-size:auto 12rem}
+@media print{#entries[data-windowed]>.entry:not(:focus-within){content-visibility:visible}}
