@@ -49,6 +49,8 @@ En migration, conserver l’ancien domaine, son certificat et sa base jusqu’à
 
 ## Contrat des liens
 
+Ces routes concernent les anciens liens et le relais avancé. Le [partage direct](../portable/README.md#liens-de-lecture) stocke le manifeste chiffré sur S3. Les kits et invitations peuvent aussi être transmis par fichier sans contacter cette passerelle.
+
 Les routes acceptent du JSON par POST uniquement. Les origines admises sont le site public configuré, les origines supplémentaires explicites, `https://appassets.androidplatform.net` et `http://127.0.0.1:port`. CORS limite les navigateurs mais ne constitue pas une authentification des clients.
 
 - `/portable/links` reçoit box (base64url canonique sans remplissage, au plus 4 194 304 caractères), ttl (1 à 604 800 secondes, ou `null` pour une adresse permanente si once vaut false) et once (booléen). La réponse contient id, readKey et token, indépendants et aléatoires sur 256 bits. Seules les empreintes des secrets de lecture et de gestion sont conservées. Le token autorise la révocation et, pour les liens réutilisables, le remplacement de la boîte.

@@ -10,12 +10,12 @@ const config={url:'https://demo.s3.eu-west-4.idrivee2.com',region:'eu-west-4',us
   accessKey:'AKIA1234567890123456',secretKey:randomId()}
 const webBase='https://guuv.fr/portable/'
 
-async function setup(t){
+async function setup(t,version=1){
   const files=new Map(),calls=[],state={etag:'"etag"'}
   t.mock.method(S3.prototype,'list',async()=>[])
   t.mock.method(S3.prototype,'put',async(path,bytes)=>{if(files.has(path)) throw Object.assign(Error(),{code:'exists'});files.set(path,bytes.slice())})
   t.mock.method(S3.prototype,'get',async path=>files.get(path)?.slice())
-  const owner=await open(config,randomId(),{create:true})
+  const owner=await open(config,randomId(),{create:true,version})
   t.after(()=>owner.lock())
   await owner.mkdir('','Dossier privé')
   const ids=[owner.entries[0].id]
@@ -43,8 +43,8 @@ async function setup(t){
   return {owner,ids,state,calls}
 }
 
-test('Partage S3 par défaut, confirmation avant contact, historique et révocation conditionnelle',async t=>{
-  const {owner,ids,state,calls}=await setup(t)
+for(const version of [1,2]) test('Partage S3 v'+version+' par défaut, confirmation avant contact, historique et révocation conditionnelle',async t=>{
+  const {owner,ids,state,calls}=await setup(t,version)
   for(const ttl of [null,604801,0]) await assert.rejects(owner.shareLink(ids,{ttl}),LinkError)
   assert.deepEqual(calls,[])
   const phrase=randomId()
