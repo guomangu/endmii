@@ -65,12 +65,16 @@ for(const version of [1,2]) test('Partage S3 v'+version+' par défaut, confirmat
   await assert.rejects(read(randomId()),{code:'phrase'})
   const guest=await read(phrase)
   assert.equal(guest.entries[0].name,'Dossier privé')
-  guest.lock()
+  t.after(()=>guest.lock())
   state.etag='"changed"'
   await assert.rejects(owner.revokeDirectLink(item),LinkError)
   assert.ok(state.box)
+  assert.equal(guest.locked,false)
   state.etag=item.etag
   assert.equal(await owner.revokeDirectLink(item),true)
+  assert.equal(guest.revoked,true)
+  assert.equal(guest.signal.aborted,true)
+  assert.deepEqual(guest.entries,[])
   await assert.rejects(read(phrase),LinkError)
   assert.deepEqual(calls,['PUT','GET','GET','DELETE','DELETE','GET'])
 })

@@ -67,9 +67,50 @@ async function request(origin,path,data,signal){
     return value
   }catch(error){fail(error,signal)}
 }
+// A permanent relay address may have been refreshed on another device.
+// Its last locally observed S3 expiry cannot bound every issued signature.
+export function residualUntil(item){
+  return Number.isSafeInteger(item?.expires) && item.expires>0 && item.expires<PERMANENT ? item.expires : null
+}
+
+// Notify only matching readers within this document and same-origin peers.
+// No URL, credentials, decryption key or S3 path is sent to another window.
+// This does not recall a capability already obtained on another device.
+const readers=new Map()
+function listen(origin,id,direct){
+  const key=JSON.stringify([direct,origin,id])
+  const controller=new AbortController()
+  const cancel=()=>controller.abort(new LinkError('Accès retiré.','revoked'))
+  if(!readers.has(key)) readers.set(key,new Set())
+  const group=readers.get(key)
+  group.add(cancel)
+  let channel
+  try{
+    channel=new BroadcastChannel('guuu:revoked:'+key)
+    channel.unref?.()
+    channel.onmessage=event=>{if(event.data==='revoked') cancel()}
+  }catch{} // Same-document cancellation remains available.
+  function close(){
+    channel?.close()
+    group.delete(cancel)
+    if(!group.size) readers.delete(key)
+  }
+  return {signal:controller.signal,close}
+}
+function invalidate(origin,id,direct){
+  const key=JSON.stringify([direct,origin,id])
+  for(const cancel of readers.get(key)||[]) cancel()
+  let channel
+  try{
+    channel=new BroadcastChannel('guuu:revoked:'+key)
+    channel.postMessage('revoked')
+  }catch{}finally{channel?.close()}
+}
+
 export async function revokeLink(id,token,origin='https://guuu.fr'){
   check(hex(id)&&hex(token))
   check((await request(origin,'/revoke',{id,token})).ok===true)
+  invalidate(validateOrigin(origin),id,false)
 }
 async function aes(secret,phrase=''){
   const bytes=raw(secret)
@@ -205,7 +246,9 @@ export async function removeDirectShare(config,prefix,item,signal,expiredOnly=fa
       check(item.expires===descriptor.issued+descriptor.ttl*1000 && item.expires<=Date.now() &&
         descriptor.accessKey===config.accessKey && await shareSignature(config,descriptor)===descriptor.signature)
     }
-    return await shareRequest(()=>deleteShare(config,descriptor,item.etag,signal),signal)
+    const removed=await shareRequest(()=>deleteShare(config,descriptor,item.etag,signal),signal)
+    if(removed===true) invalidate(origin,id,true)
+    return removed
   }catch(error){fail(error,signal)}
 }
 
@@ -318,12 +361,15 @@ function sharedEntries({v,files,folders,treeVersion}){
   }
   return entries
 }
-function guest(common,files,entries,expires){
+function guest(common,files,entries,expires,watch){
   const controller=new AbortController(),signal=controller.signal
   const byId=new Map(files.map(file=>[file.id,file]))
   const timer=setTimeout(lock,expires-Date.now())
   timer.unref?.()
+  watch.signal.addEventListener('abort',lock,{once:true})
   function lock(){
+    watch.signal.removeEventListener('abort',lock)
+    watch.close()
     clearTimeout(timer)
     byId.clear()
     common=null
@@ -393,6 +439,7 @@ function guest(common,files,entries,expires){
   }
   return Object.freeze({access:'reader',expires,signal,lock,chunks,
     preferences:Object.freeze({theme:'',audio:'',subtitle:''}),
+    get revoked(){return watch.signal.aborted},
     get locked(){return signal.aborted || Date.now()>=expires},
     get entries(){return entries.slice()},
     view(){return {entries:entries.slice(),preferences:this.preferences,history:[],playlists:[],profiles:[]}},
@@ -408,27 +455,30 @@ function guest(common,files,entries,expires){
 }
 
 export async function openLink(fragment,phrase='',signal,confirmOrigin,incoming){
+  let watch
   try{
     signal?.throwIfAborted()
     const direct=typeof fragment==='string' && fragment.startsWith('#link=s3.')
-    let descriptor,id,readKey,seed,flag,context,bytes
+    let descriptor,id,readKey,seed,flag,context,bytes,origin
     if(direct){
       check(incoming?.confirmed===true)
-      const {webBase,origin}=incoming
+      const {webBase}=incoming
+      origin=incoming.origin
       ;({id,seed,flag,descriptor}=await parseDirectShare(fragment,webBase))
       check(descriptor.url===origin && descriptor.id===id)
       supported(origin)
       context=shareContext(webBase,id,flag)
     }else{
-      const origin=incomingOrigin(incoming)
+      origin=incomingOrigin(incoming)
       ;[id,readKey,seed,flag]=await parseLink(fragment,'link',origin,incoming?.webBase)
       context='GUUU-link-v1/'+flag
-      check(flag==='0'||phrase,phraseError,'phrase')
-      bytes=decode((await request(origin,'/read',{id,readKey},signal)).box)
     }
     check(flag==='0'||phrase,phraseError,'phrase')
+    watch=listen(origin,id,direct)
+    const stop=signal?AbortSignal.any([signal,watch.signal]):watch.signal
+    if(!direct) bytes=decode((await request(origin,'/read',{id,readKey},stop)).box)
     const key=await aes(seed,flag==='1'?phrase:'')
-    if(direct) bytes=await shareRequest(()=>getShare(descriptor,signal),signal)
+    if(direct) bytes=await shareRequest(()=>getShare(descriptor,stop),stop)
     const plain=await unseal(key,bytes,context).catch(()=>{
       if(flag==='1') throw new LinkError(phraseError,'phrase')
       throw new LinkError()
@@ -450,8 +500,13 @@ export async function openLink(fragment,phrase='',signal,confirmOrigin,incoming)
     if(!direct && !supported(common.url)) check(await confirmOrigin?.(common.url)===true,'Ouverture annulée.')
     signal?.throwIfAborted()
     check(expires>Date.now(),expired)
-    return guest(common,files,entries,expires)
-  }catch(error){fail(error,signal)}
+    watch.signal.throwIfAborted()
+    return guest(common,files,entries,expires,watch)
+  }catch(error){
+    watch?.close()
+    watch?.signal.throwIfAborted()
+    fail(error,signal)
+  }
 }
 
 // Shared transport for short-lived capabilities. No arbitrary URL or headers.
