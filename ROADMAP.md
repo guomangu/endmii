@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T19:16:26+01:00_
+_Dernière mise à jour : 2026-12-18T21:26:11+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -28,3 +28,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - 6546552, T19 et T22 locaux, Linux reproductible et Windows vérifié. Le certificat de distribution RC17 nécessite le mot de passe externe indisponible. Reprendre dès accès protégé au trousseau, signer puis vérifier la continuité et la mise à niveau.
 - [ ] **100c · Extensions P2** (`PENDING` — 2026-12-18T15:11:47+01:00)
   - AUTO-07 à 10 après isolation des comptes, restauration testée, politique de mise à jour et mesures réseau, batterie et stockage. AppImage et MSIX après qualification des distributions existantes et signature.
+- [ ] **102 · Diagnostic RC18 — lecture, journal et fiabilisation multiplateforme** (`IN_PROGRESS` — 2026-12-18T21:26:11+01:00)
+  - P0 lecture Fedora et journal, puis P1 profils, diffusion, entrées, partages, historique et qualification des dix lots du diagnostic.
