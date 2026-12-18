@@ -49,3 +49,7 @@ La validation des fichiers statiques est indépendante du bureau. Voir gateway/t
 ## Vidéo du Drive sous WebKitGTK
 
 Depuis la racine, lancer `dbus-run-session -- xvfb-run -a /usr/bin/python3 tests/native/webkit_media.py` avec PyGObject, WebKit2 4.1, GStreamer H.264/AAC, FFmpeg avec libx264 et les dépendances des tests navigateur. Le serveur local éphémère dessert le client portable dans un profil privé. Le test vérifie l’image, le saut à 14 s et la sélection de la deuxième piste avec les sous-titres présents. La taille logique est obtenue par un élément Void de 2 Gio. Ce test ne mesure ni le débit S3 ni la lecture d’un film complet.
+
+## Médias courts
+
+Depuis la racine, lancer `python3 -B tests/native/short_media.py` avec les dépendances du test plein écran, FFmpeg (PCM, libmp3lame, libopus, libvpx, libx264 et AAC) et les décodeurs GStreamer correspondants. Le banc ouvre un contexte WebKitGTK éphémère par format sous Mutter virtuel. Chaque témoin synthétique de cinq secondes est lu localement puis via le lecteur Drive sur les mêmes octets. Quatre lignes `WEBKIT_OK short` confirment progression, pause, saut à deux secondes, reprise et dimensions vidéo. La sortie audio physique, S3 et les paquets distribués restent à contrôler séparément.
