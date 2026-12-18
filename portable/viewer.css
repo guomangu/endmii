@@ -88,7 +88,7 @@ dialog.guuu-viewer.mini {
 .guuu-viewer.mini header button::before { content:'×'; font-size:1.55rem }
 .guuu-viewer.mini .viewer-resize::before { content:'↗' }
 .guuu-viewer.mini section { display:block; padding:0 }
-.guuu-viewer.mini :is(.record,.playlist-panel,.media-info,label,select,#viewer-fullscreen),.guuu-viewer.mini footer,
+.guuu-viewer.mini :is(.playlist-panel,.media-info,label,select,#viewer-fullscreen),.guuu-viewer.mini footer,
 .guuu-viewer.mini .transport button:nth-of-type(n+4) { display:none }
 .guuu-viewer.mini video { height:clamp(90px,22dvh,200px) }
 .guuu-viewer.mini video:fullscreen { height:100% }
