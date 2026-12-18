@@ -201,3 +201,29 @@ test('Profils du journal par compte, suppression et réajout convergents', async
     assert.throws(() => project([...events, bad]))
   }
 })
+
+test('Suggestion S3 locale sur hôte connu et bucket compatible TLS', async t => {
+  const { suggestBucketHost, normalize } = await import('../s3.js')
+  const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('Réseau interdit'))
+  for (const [host,region,provider='Amazon S3'] of [
+    ['s3.amazonaws.com','us-east-1'], ['s3.eu-west-3.amazonaws.com','eu-west-3'],
+    ['s3.cn-north-1.amazonaws.com.cn','cn-north-1'], ['s3.cn-northwest-1.amazonaws.com.cn','cn-northwest-1'],
+    ['s3.par-1.idrivee2.com','eu-west-4','IDrive e2'], ['s3.eu-west-4.idrivee2.com','eu-west-4','IDrive e2']
+  ]) {
+    for (const value of [host+'/abc', ' HTTPS://'+host.toUpperCase()+'/abc/ ']) {
+      const url = 'https://abc.'+host
+      assert.deepEqual(suggestBucketHost(value), {url,region,provider})
+      assert.equal(normalize({url,username:'test',accessKey:'demo',secretKey:'demo'}).region,region)
+    }
+  }
+  const base = 's3.amazonaws.com/'
+  for (const value of [null, {}, 42, 'http://'+base+'abc', 'https://user@'+base+'abc',
+    'bucket.'+base+'abc', 's3.amazonaws.com.evil.invalid/abc','s3.amazonaws.com:443/abc',
+    's3.eu-test-1.amazonaws.com/abc','s3.unknown.idrivee2.com/abc','s3.cn-north-1.amazonaws.com/abc',
+    's3.eu-west-1.amazonaws.com.cn/abc','s3.amazonaws.com', ...[
+      '', 'ab', 'a'.repeat(64), 'ABC', '-abc', 'abc-', 'abc.def', '127.0.0.1', 'abc?redirect=evil',
+      'abc#x', 'abc//', 'abc/x', 'abc/../def', '%2e%2e/abc', 'a%62c', 'abc\\def', 'abc\n', 'xn--abc',
+      'sthree-abc','amzn-s3-demo-abc','abc-s3alias','abc--ol-s3','abc--x-s3','abc--table-s3'
+    ].map(bucket => base+bucket)]) assert.equal(suggestBucketHost(value), null)
+  assert.equal(fetch.mock.callCount(),0)
+})
