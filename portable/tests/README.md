@@ -188,3 +188,15 @@ Depuis la racine, `node --test portable/tests/{concurrent,refresh-rights}.mjs` v
 Avec Chromium et les dépendances de `tests/browser`, lancer `node portable/tests/entry-window-browser.mjs --measure`. Les réponses HTTPS et S3 sont locales à Playwright. Le banc chiffre les métadonnées de 300 fichiers fictifs, sans créer leur contenu. Après une connexion et un premier passage, il mesure 20 ouvertures du dossier et retours à la racine, avec 150 lignes par page. Il affiche minimum, médiane, p95 et maximum du temps synchrone du clic, du délai jusqu’au deuxième rappel de `requestAnimationFrame`, du retour, du nombre de lignes avec commandes et du nombre de descendants DOM. Les temps de démarrage et de connexion sont des observations uniques. Les temps dépendent de la machine et ne mesurent ni un réseau réel ni un appareil mobile.
 
 La CI effectue un seul aller-retour sans seuil de temps. Elle vérifie aussi le focus clavier, la sélection entre pages, la purge du cache actif avec témoins distincts pour un autre profil et un transfert fictif, puis le verrouillage après un refus S3.
+
+### Lecture continue et expiration
+
+Depuis la racine, lancer `node --test portable/tests/{range-resume,playback-cycle}.mjs` puis `node portable/tests/endurance.mjs short` et `node portable/tests/endurance.mjs playlist-short`. Ces deux essais Chromium de CI utilisent des WAV générés en mémoire, sans serveur. Le premier ouvre simultanément un coffre propriétaire et un lien S3 direct dans deux contextes isolés et vérifie la progression pendant la réduction puis la restauration du lecteur propriétaire. Le second contrôle plusieurs transitions automatiques sans double lecture. La compatibilité des invitations historiques est couverte séparément par les fixtures de `legacy-invitation.mjs`.
+
+Pour les mesures hors CI, remplacer `short` par un seul des arguments suivants par exécution.
+
+- `expiry` vérifie la lecture invitée et la fermeture du lecteur après une minute, à l’expiration effective du lien.
+- `audio` utilise FFmpeg avec libmp3lame pour synthétiser en mémoire un MP3 de 123 minutes. Il exige plus de deux heures de progression continue des deux lecteurs et relève les positions et incidents toutes les 30 secondes.
+- `playlist` lit quatre heures de pistes synthétiques de cinq minutes avec une session de lecture simulée. La restauration intervient après deux heures. Les relevés toutes les 15 secondes complètent le comptage des fins de piste, erreurs et chevauchements.
+
+Les essais autorisent la lecture automatique et bloquent les service workers. Les deux contextes du premier scénario sont indépendants. Leur lecture simultanée est volontaire. Le contrôle des chevauchements concerne la file unique du scénario playlist. Ces bancs ne qualifient ni la lecture par plages sur un réseau réel, ni une fenêtre détachée, ni la suspension système ou un écran verrouillé.
