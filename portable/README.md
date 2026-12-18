@@ -389,7 +389,9 @@ Les flèches gauche et droite parcourent les images ou les documents. Les touche
 
 **Réduire le lecteur** garde le même flux pendant la navigation dans les dossiers. **Restaurer le lecteur** retrouve la file et les commandes de diffusion du navigateur. La piste suivante conserve le mode réduit. **Fermer** et le verrouillage arrêtent la lecture. Les contrôles système Web utilisent Media Session si disponible, avec le titre générique GUUU.
 
-Dans la WebView embarquée, les commandes système passent par Android. `background.js` accepte le port natif `guuu-background` uniquement sur la page intégrée. Seuls l’état de lecture et un booléen de transfert sont transmis. Un signal toutes les 30 secondes est complété par les événements de progression et de visibilité. Entre deux pistes d’une même session, le service reste en pause pendant le chargement, au maximum 30 secondes si la piste échoue. L’arrêt système annule aussi les transferts ouverts, tandis qu’une expiration du service de transfert laisse la lecture intacte. Une suspension de la WebView ou la fermeture du processus peut interrompre ces activités.
+Sur Android, la WebView lit le flux. Le port natif de la page intégrée reçoit l’état du lecteur, la vidéo visible, la génération des commandes et l’activité de transfert. Les commandes d’une génération précédente sont ignorées. Pendant la lecture, `background.js` émet un signal toutes les 30 secondes si la page s’exécute. La progression et les changements de visibilité complètent ces signaux. Au passage à la piste suivante, le service reste en pause pendant le chargement. Après 30 secondes, si le lecteur reste absent ou en pause, la page demande l’arrêt du service. Ce délai dépend de l’exécution JavaScript.
+
+**Arrêter la lecture** laisse les transferts indépendants. **Tout arrêter** interrompt aussi les transferts. Une expiration du service de transfert laisse la lecture intacte. La fermeture du processus ou une suspension prolongée du moteur peut interrompre les activités. Le lecteur réduit conserve le lecteur dans GUUU. Seule l’image dans l’image, si proposée par le moteur, ouvre une fenêtre système.
 
 Vérifier la réduction, le changement de dossier, le passage à la piste suivante et la restauration à 320 et 1440 px. Sur Android, contrôler la notification pendant la mise en arrière-plan, les commandes système puis l’arrêt au verrouillage.
 
@@ -413,7 +415,15 @@ Valider à 320 px et sur ordinateur avec des fichiers fictifs. Lancer deux lots,
 
 Chaque piste garde au plus 2 048 compositions et 6 Mio de données de composition comptabilisées, en plus de quatre objets de référence et d’un objet en cours de 1 Mio chacun au maximum. Le décodage est limité à deux objets par composition, 2 097 152 pixels par objet et un cadre de 4 096 × 2 160. Sans durée explicite ni ordre d’effacement, une image disparaît après 30 secondes. Les objets malformés ou incomplets, les images trop grandes et les segments manquants après un saut peuvent laisser un passage sans sous-titres. Les tests synthétiques s’exécutent depuis la racine avec `node --test portable/tests/pgs.mjs`.
 
+## Reprise des lectures par plages
+
+Pour un bloc chiffré demandé par le lecteur, une panne réseau ou une réponse 408, 429, 500, 502, 503 ou 504 autorise jusqu’à quatre essais de 15 secondes chacun. Les trois attentes augmentent dans la limite de 15 secondes chacune. Un délai demandé par le fournisseur supérieur à cette limite interrompt les essais. Ces bornes concernent les requêtes de bloc, pas la durée totale de chargement ni les imports. Pendant la reprise, laisser le lecteur ouvert. Si les essais sont épuisés, rétablir la connexion puis rouvrir le fichier.
+
+Un refus d’accès, un bloc absent ou une intégrité non confirmée interrompt la lecture. Vérifier les droits pour un refus, actualiser la liste pour un objet absent et contrôler le fichier avant de réessayer en cas d’altération. Un média non décodable peut aussi nécessiter un lecteur compatible. Pour un lien expiré, demander un nouvel accès au propriétaire. Le retour en ligne n’autorise pas à relancer une piste mise en pause, à rouvrir un compte verrouillé ou à prolonger un accès invité.
+
 ## Diagnostic de lecture
+
+Voir le [protocole multi-appareil](../DEVELOPPEMENT.md#qualifier-la-lecture-longue) et les [bancs de lecture](tests/README.md).
 
 En profil de test, depuis la page portable, exécuter `const log=await import('./playback-log.js'); log.diagnostics(true)` avant la lecture. Lire `log.historySnapshot()` puis effacer et désactiver avec `log.diagnostics(false)`. Au plus 256 événements restent en mémoire, avec millisecondes monotones, position en secondes et numéros locaux de session et de piste. Une pause sans commande identifiée reste indéterminée. Un événement de plage en erreur ne prouve pas une expiration.
 
