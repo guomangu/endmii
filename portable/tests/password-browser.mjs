@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict'
+import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
+import {base,origin,storage,unexpected} from './mock-s3.mjs'
+import {randomId} from '../crypto.js'
+
+// Intercept HTTPS locally and replace the browser manager before any app code.
+const site='https://drive.example.invalid/portable/'
+const fields={url:origin,region:'eu-west-4',username:'demo-owner',
+  accessKey:randomId(),secretKey:randomId(),password:randomId()}
+const browser=await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1']})
+const stores=[],gets=[]
+let requests=0,mode='ok'
+async function device(available=true,url=site){
+  const page=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}})
+  page.setDefaultTimeout(15000)
+  page.on('pageerror',err=>unexpected.push(err.name))
+  await page.route('**/*',async route=>{
+    const req=route.request()
+    if(req.url().startsWith(url) && req.method()==='GET'){
+      const response=await route.fetch({url:req.url().replace(url,base),maxRedirects:0})
+      return route.fulfill({response})
+    }
+    if(!req.url().startsWith(origin+'/')){
+      unexpected.push('destination imprévue')
+      return route.abort()
+    }
+    requests++
+    return storage(route)
+  })
+  await page.exposeFunction('managerCall',(op,value)=>{
+    if(op==='store'){
+      stores.push(value)
+      return mode==='denied'?false:true
+    }
+    gets.push(value)
+    if(mode==='denied') return false
+    if(mode==='cancelled') return null
+    const saved=stores[0]
+    return {...saved,id:mode==='other'?'GUUU-'+'0'.repeat(64):saved.id}
+  })
+  await page.addInitScript(available=>{
+    const credential=class {constructor(data){Object.assign(this,data,{type:'password'})}}
+    Object.defineProperty(window,'PasswordCredential',{value:available?credential:undefined})
+    const call=async(op,value)=>{
+      const result=await window.managerCall(op,value)
+      if(result===false) throw new DOMException('Denied','NotAllowedError')
+      return result
+    }
+    Object.defineProperty(navigator,'credentials',{value:{store:v=>call('store',v),get:v=>call('get',v)}})
+  },available)
+  await page.goto(url)
+  await page.waitForSelector('#remember-direct')
+  return page
+}
+async function inspect(page){
+  const data=await page.evaluate(async()=>{
+    const profiles=await (await import('./local-profiles.js')).listProfiles()
+    const rows=await new Promise((resolve,reject)=>{
+      const request=indexedDB.open('guuu-local-profiles')
+      request.onerror=()=>reject(request.error)
+      request.onsuccess=()=>{
+        const db=request.result
+        const read=db.transaction('profiles').objectStore('profiles').getAll()
+        read.onsuccess=()=>resolve(read.result)
+        read.onerror=()=>reject(read.error)
+        db.close()
+      }
+    })
+    return {profiles,text:JSON.stringify([localStorage,sessionStorage,rows])}
+  })
+  for(const secret of [fields.password,fields.accessKey,fields.secretKey]) assert.ok(!data.text.includes(secret))
+  assert.equal(data.profiles.length,1)
+  assert.equal(data.profiles[0].auto,false)
+  return 'GUUU-'+data.profiles[0].id
+}
+try{
+  for(const page of [await device(false),await device(true,'https://appassets.androidplatform.net/portable/')]){
+    await page.check('#remember-direct')
+    assert.ok(await page.isDisabled('#auto-direct'))
+    await page.close()
+  }
+  const page=await device()
+  await page.selectOption('#mode','create')
+  assert.ok(await page.isDisabled('#auto-direct'))
+  await page.check('#remember-direct')
+  assert.ok(!await page.isChecked('#auto-direct'))
+  await page.check('#auto-direct')
+  await page.uncheck('#remember-direct')
+  assert.ok(!await page.isChecked('#auto-direct') && await page.isDisabled('#auto-direct'))
+  await page.check('#remember-direct')
+  await page.check('#auto-direct')
+  for(const [id,value] of Object.entries(fields)) await page.fill('#'+id,value)
+  await page.click('#connect')
+  await page.check('#ack')
+  assert.equal(stores.length,0)
+  await page.click('#continue')
+  await page.waitForSelector('#drive')
+  const id=await inspect(page)
+  assert.equal(stores.length,1)
+  assert.ok(stores[0].id===id && stores[0].password===fields.password)
+  assert.deepEqual(Object.keys(stores[0]).sort(),['id','name','password','type'])
+  const before=requests
+  await page.reload()
+  await page.waitForSelector('#browser-fill')
+  assert.equal(await page.inputValue('#local-browser-id'),id)
+  assert.ok(!await page.isChecked('#auto-local'))
+  assert.equal(gets.length,0)
+  for(mode of ['cancelled','denied','other']){
+    await page.click('#browser-fill')
+    await page.locator('#error').filter({hasText:'Aucun mot de passe'}).waitFor()
+    assert.equal(await page.inputValue('#local-password'),'')
+  }
+  mode='ok'
+  await page.click('#browser-fill')
+  await page.waitForFunction(()=>!!document.querySelector('#local-password').value)
+  assert.ok(await page.inputValue('#local-password')===fields.password)
+  assert.deepEqual(gets,Array(4).fill({password:true,mediation:'required'}))
+  assert.equal(requests,before)
+  assert.ok(await page.isHidden('#drive'))
+  await page.click('#unlock')
+  await page.waitForSelector('#drive')
+  assert.equal(stores.length,1)
+  await page.click('#account-tools > summary')
+  await page.check('#auto-enabled')
+  await page.fill('#auto-password',fields.password)
+  await page.click('#auto-cancel')
+  assert.equal(await page.inputValue('#auto-password'),'')
+  assert.equal(stores.length,1)
+  mode='denied'
+  await page.check('#auto-enabled')
+  await page.fill('#auto-password',fields.password)
+  await page.click('#auto-save')
+  await page.locator('#auto-feedback').filter({hasText:'non confirmée'}).waitFor()
+  assert.equal(stores.length,2)
+  assert.ok(await page.isVisible('#drive'))
+  mode='ok'
+  await page.click('#lock')
+  await page.check('#auto-local')
+  await page.fill('#local-password',fields.password)
+  await page.click('#unlock')
+  await page.waitForSelector('#drive')
+  assert.equal(stores.length,3)
+  assert.ok(stores.every(v=>v.id===id && v.password===fields.password))
+  await inspect(page)
+  assert.deepEqual(unexpected,[])
+  console.log('Gestionnaire HTTPS simulé OK · absence, consentement, refus, correspondance et remplissage à la demande')
+}finally{await browser.close()}

@@ -24,7 +24,7 @@ node --check desktop/src/keyring.js
 node --test desktop/src/keyring.test.mjs
 node --test tests/background.mjs
 node --test portable/tests/{pure,retry,archive,trust,vault,iam,invitation,account,transfers,sort,pgs,signing,opening,selection,preload,mp4,links,handoff,link-origin}.mjs
-node --test --test-concurrency=2 portable/tests/{guest-selection,local-profiles,moved-invitation,descriptor-v2,owner-kit,migration-engine,journal-anchor,journal-index,native-journal,navigation,screen-wake}.mjs
+node --test --test-concurrency=2 portable/tests/{guest-selection,browser-password,local-profiles,moved-invitation,descriptor-v2,owner-kit,migration-engine,journal-anchor,journal-index,native-journal,navigation,screen-wake}.mjs
 (
     root=$(mktemp -d)
     ln -s "$PWD/portable" "$root/portable"
@@ -40,7 +40,7 @@ node --test --test-concurrency=2 portable/tests/{guest-selection,local-profiles,
     done
     kill -0 "$server"
     for suite in account-browser form media media-range mp4-browser remux-browser verify trust-browser directory android-files invitation-browser login-mobile s3-drive links-browser pairing-browser \
-        local-browser keyring-browser windows-browser discovery moved-browser v2-browser migration-browser list-etags; do
+        local-browser password-browser keyring-browser windows-browser discovery moved-browser v2-browser migration-browser list-etags; do
         node "portable/tests/$suite.mjs"
     done
 )
