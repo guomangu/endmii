@@ -18,8 +18,8 @@ import java.util.concurrent.Executors;
 
 /** A packaged origin with no native JavaScript interface and no file:// access. */
 final class Portable {
-    private static final String ORIGIN = "https://appassets.androidplatform.net";
-    private static final String ROOT = ORIGIN + "/portable/";
+    static final String ORIGIN = "https://appassets.androidplatform.net";
+    static final String ROOT = ORIGIN + "/portable/";
     private static final int PICK = 603, SAVE = 604;
     private static final String POLICY = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; "
         + "connect-src 'self' https: blob:; worker-src 'self'; media-src 'self' blob:; img-src 'self' blob: data:; "
@@ -149,7 +149,10 @@ final class Portable {
                 if (!r.isForMainFrame() && !url.startsWith(ORIGIN) && url.startsWith("https://")) return null;
                 return denied();
             }
+            private long generation;
             @Override public void onPageStarted(WebView w,String url,android.graphics.Bitmap icon) {
+                generation++;
+                directory.close();
                 ready = false;
                 background.close(); exports.close(); journal.close(); profiles.close();
             }
@@ -157,7 +160,19 @@ final class Portable {
                 if (closed || !ROOT.equals(url) || !ROOT.equals(w.getUrl())) return;
                 ready = true;
                 deliver();
-                w.evaluateJavascript("window.addEventListener('message',e=>{if(e.data==='guuu-directory'&&e.ports.length===1){window.guuuDirectory=e.ports[0];const s=document.getElementById('vault-transport');if(s)s.options[0].disabled=false}},{once:true})",v->{if(!closed&&ROOT.equals(w.getUrl())){directory.attach(w,ORIGIN);background.attach(w,ORIGIN);exports.attach(w,ORIGIN);journal.attach(w,ORIGIN);profiles.attach(w,ORIGIN);}});
+                final long ticket=generation;
+                w.evaluateJavascript("(()=>{if(location.href!=='"+ROOT+"'||window!==window.top||window.guuuDirectory)return;"
+                    +"function receive(e){if(!e.isTrusted||e.source||location.href!=='"+ROOT+"'||"
+                    +"(e.origin&&e.origin!=='null'&&e.origin!==location.origin)||"
+                    +"e.data!=='guuu-directory'||!e.ports||e.ports.length!==1)return;"
+                    +"window.removeEventListener('message',receive);window.guuuDirectory=e.ports[0];"
+                    +"const s=document.getElementById('vault-transport');if(s)s.options[0].disabled=false}"
+                    +"window.addEventListener('message',receive)})()",v->{
+                    if(closed||ticket!=generation||!ROOT.equals(w.getUrl()))return;
+                    directory.attach(w);
+                    background.attach(w,ORIGIN);exports.attach(w,ORIGIN);
+                    journal.attach(w,ORIGIN);profiles.attach(w,ORIGIN);
+                });
                 w.evaluateJavascript("document.addEventListener('click',e=>{const a=e.target.closest('a[download]');"
                   +"if(a&&a.href.startsWith('blob:')){window.guuuName=a.download;window.guuuFile=fetch(a.href).then(r=>r.blob())}},true)",null);
             }
@@ -208,7 +223,7 @@ final class Portable {
         if (closed) return;
         if (code != Activity.RESULT_OK) intent=null;
         if(request==ExportDirectory.PICK){exports.result(intent==null?null:intent.getData());return;}
-        if(request==BackupDirectory.PICK){directory.result(intent==null?null:intent.getData());return;}
+        if(directory.awaiting(request)){directory.result(request,intent==null?null:intent.getData());return;}
         if (request==PICK && picker!=null) {
             ArrayList<Uri> uris = new ArrayList<>();
             if (intent!=null && intent.getClipData()!=null) {
