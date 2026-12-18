@@ -1,6 +1,6 @@
 import {browserPasswordAvailable,browserPasswordId,saveBrowserPassword,readBrowserPassword} from './browser-password.js'
 import {createWindowsProfiles,maxProfileBytes} from './windows-profiles.js'
-import {authorizeAuto,setProfileBridge,listProfiles,prepareProfile,saveProfile,unlockProfile,forgetProfile,setAuto,touchProfile,watchProfile,flushProfile} from './local-profiles.js'
+import {exportWebProfile,importWebProfile,authorizeAuto,setProfileBridge,listProfiles,prepareProfile,saveProfile,unlockProfile,forgetProfile,setAuto,touchProfile,watchProfile,flushProfile} from './local-profiles.js'
 import {androidProfiles} from './android-profiles.js'
 import {defaultSort,compareEntries,normalizeSearch as normalize} from './sort.js'
 import {parseLink,defaultLinkRoute,validateWebBase,newLinkRoute,setLinkRoute,resetLinkOrigin,linkOriginPersistent} from './link-origin.js'
@@ -618,7 +618,8 @@ if(keyring){
   $('legacy-load').disabled=!rememberEnabled()
   void checkKeyring()
 }
-if(windowsProfiles){
+const webPortability=webClient && rememberEnabled()
+if(windowsProfiles || webPortability){
   $('windows-import').hidden=false
   if(temporaryWindows) $('migration-save').parentElement.lastChild.textContent='Préparer un profil chiffré de destination à télécharger'
   $('import-windows-profile').onchange=async event=>{
@@ -631,11 +632,12 @@ if(windowsProfiles){
       if(file.size>maxProfileBytes) throw new Error()
       const text=await file.text()
       if(ticket!==generation) return
-      await windowsProfiles.importProfile(text)
+      if(windowsProfiles) await windowsProfiles.importProfile(text)
+      else await importWebProfile(text)
       if(ticket!==generation) return
       wipe()
     }catch{
-      if(ticket===generation) error('Profil incompatible ou différent de la copie locale. Vérifiez votre fichier Windows avant de réessayer.')
+      if(ticket===generation) error('Profil incompatible ou différent de la copie locale. Vérifiez votre fichier de profil avant de réessayer.')
       return
     }finally{if(ticket===generation) working(false)}
     await refreshLocal()
@@ -648,7 +650,8 @@ if(windowsProfiles){
     try{
       await flushProfile(session)
       if(ticket!==generation || current!==session || session.locked) return
-      const data=windowsProfiles.exportProfile(profile)
+      const data=windowsProfiles?windowsProfiles.exportProfile(profile):await exportWebProfile(profile)
+      if(ticket!==generation || current!==session || session.locked) return
       saveBackup(new Blob([data],{type:'application/json'}),'guuu-profil-'+profile.id.slice(0,8)+'.json')
       progress('Téléchargement demandé. Vérifiez votre fichier avant de fermer GUUU.')
     }catch{if(ticket===generation) error('Profil non exporté. Vérifiez le coffre ouvert puis réessayez.')}
@@ -1110,7 +1113,7 @@ function showLogin(keepDraft=false){
   $('refresh').hidden=$('drive').hidden=true
   $('access').hidden=false
   $('back').hidden=!current
-  $('windows-import').hidden=!windowsLauncher || !!current
+  $('windows-import').hidden=!(windowsLauncher || webPortability) || !!current
   localView(false)
 }
 function registerSession(session,label){
@@ -1141,7 +1144,7 @@ function activate(session,folderId){
     matchMedia('(display-mode: standalone)').matches?'Application Web installée':'Web'
   $('app-version').textContent=document.querySelector('meta[name="guuu-version"]')?.content || '· Version non disponible'
   localView(false)
-  $('windows-export').hidden=!windowsLauncher || !localSessions.has(session)
+  $('windows-export').hidden=!(windowsLauncher || webPortability) || !localSessions.has(session)
   resetSetting()
   updateLinks()
   showQueue(session)
@@ -3631,7 +3634,7 @@ function displayOrigin(){
   let route, fallback
   try{route=newLinkRoute()}catch{}
   try{fallback=defaultLinkRoute()}catch{}
-  $('link-origin').value=route?.webBase.endsWith('/portable/')?route.webBase:route?.chosen||''
+  $('link-origin').value=route && ![route.chosen+'/', 'https://guuu.fr/s/'].includes(route.webBase)?route.webBase:route?.chosen||''
   $('link-relay').value=route?.origin||''
   $('link-origin-current').textContent=route?routeLabel(route):'Configurez le site de secours pour créer des liens.'
   $('link-origin-default').textContent=fallback?'Par défaut · '+routeLabel(fallback):'Ce site ne fournit pas d’adresse publique compatible.'
@@ -3660,7 +3663,7 @@ function saveOrigin(reset){
     if(field===relay) $('link-relay-advanced').open=true
     field.setAttribute('aria-invalid','true')
     field.focus()
-    result.textContent=field===site?'Adresse invalide. Utilisez un site HTTPS public à la racine ou sous /portable/.':'Service de partage avancé invalide. Saisissez un domaine public en HTTPS sans port, chemin ni paramètres.'
+    result.textContent=field===site?'Adresse invalide. Utilisez un site HTTPS public à la racine ou dans un dossier terminé par /.':'Service de partage avancé invalide. Saisissez un domaine public en HTTPS sans port, chemin ni paramètres.'
     return
   }
   if(!confirm(routeLabel(route)+'\nUtiliser ce site de confiance pour ouvrir les nouveaux liens privés sur le Web ? Les échanges directs passent par S3. Tout recours au service de partage avancé nécessitera votre accord.')){
@@ -3682,9 +3685,9 @@ $('link-origin-dialog').oncancel=event=>{event.preventDefault();closeOrigin()}
 
 // Only the HTTPS Web client offers installation. Never persist an incoming
 // fragment, a bucket or a temporary desktop server in an OS launcher.
-import {available as registerWebPlayer} from './media-range.js'
+import {webScope,available as registerWebPlayer} from './media-range.js'
 if(location.protocol==='https:' && location.hostname!=='appassets.androidplatform.net' &&
-   ['/', '/index.html', '/portable/', '/portable/index.html'].includes(location.pathname) && window.top===window){
+   webScope(location.pathname.replace(/index\.html$/,'')) && window.top===window){
   const button=$('install-drive'), standalone=matchMedia('(display-mode: standalone)')
   let prompt
   function reset(){

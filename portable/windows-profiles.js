@@ -14,6 +14,15 @@ function envelope({version,id,generation,salt,ciphertext}){
 function manual(row){
   return {...envelope(row),auto:false,suspended:false}
 }
+export function encodeProfile(row){
+  return JSON.stringify({type,...envelope(row)})
+}
+export function decodeProfile(text){
+  check(typeof text==='string' && text.length<=maxProfileBytes)
+  const row=manual(JSON.parse(text))
+  check(text===encodeProfile(row))
+  return row
+}
 export function createWindowsProfiles(){
   let rows=[], revision, pending=false
   const token=globalThis.location?.hash.match(/^#guuu-session=([a-f0-9]{64})$/)?.[1]
@@ -60,13 +69,10 @@ export function createWindowsProfiles(){
   function exportProfile({id,generation}){
     const row=rows.find(item=>item.id===id && item.generation===generation)
     check(row)
-    return JSON.stringify({type,...envelope(row)})
+    return encodeProfile(row)
   }
   function importProfile(text){
-    check(typeof text==='string' && text.length<=maxProfileBytes)
-    const row=manual(JSON.parse(text))
-    // Reject duplicate fields, unknown versions and any extra user data.
-    check(text===JSON.stringify({type,...envelope(row)}))
+    const row=decodeProfile(text)
     if(persistent) return exchange().then(()=>insert(row,text))
     insert(row,text)
   }

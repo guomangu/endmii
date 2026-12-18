@@ -407,7 +407,7 @@ export class S3 {
           redirect:'error', referrerPolicy:'no-referrer', cache:'no-store'
         })
       } catch {
-        throw Object.assign(new S3Error(control.signal.aborted ? 'Requête S3 interrompue.' : 'Connexion S3 impossible. Vérifiez le réseau et CORS.'),{status:0})
+        throw Object.assign(new S3Error(control.signal.aborted ? 'Requête S3 interrompue.' : 'Connexion S3 impossible. Vérifiez le réseau et les règles CORS du stockage pour l’origine exacte de l’application. Aucun refus de droits ne peut être confirmé sans réponse.'),{status:0})
       }
       if (expectDenied) {
         // Ne pas lire le corps si le préfixe extérieur a été accepté.

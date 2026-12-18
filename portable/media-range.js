@@ -19,24 +19,35 @@ function incoming(event) {
   }
 }
 
+export function webScope(path) {
+  return path.length<=300 && /^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(path) && path!=='/s/'
+}
+function notice(message){
+  const node=document.getElementById('worker-status')
+  if(node) node.textContent=message
+  return false
+}
+const foreign='Un autre service worker couvre cette adresse. Lecture par plages désactivée. Utilisez une origine dédiée à GUUU.'
 async function connect() {
   const workers = navigator.serviceWorker
   // Leave other applications' registrations untouched.
   if (!workers || !isSecureContext || window!==window.top ||
-      !['/','/portable/'].includes(scope) || ![scope,scope+'index.html'].includes(location.pathname) ||
-      script!==location.origin+scope+'media-sw.js' || (scope==='/' && location.protocol!=='https:')) return false
-  if (workers.controller && workers.controller.scriptURL !== script) return false
+      !webScope(scope) || ![scope,scope+'index.html'].includes(location.pathname) ||
+      script!==location.origin+scope+'media-sw.js' || (scope!=='/portable/' && location.protocol!=='https:')) return false
+  if (workers.controller && workers.controller.scriptURL !== script) return notice(foreign)
   // A root install needs a dedicated origin. Never replace a foreign
   // registration, even when it is waiting or the page has no controller yet.
   const registrations=await workers.getRegistrations()
   for (const registration of registrations) {
-    if (scope!=='/' && !location.href.startsWith(registration.scope)) continue
+    if (!location.href.startsWith(registration.scope) && !registration.scope.startsWith(location.origin+scope)) continue
     const known=registration.scope===location.origin+scope ||
       (scope==='/' && registration.scope===location.origin+'/portable/')
     const owners=[registration.active,registration.waiting,registration.installing].filter(Boolean)
-    if (!known || !owners.length || owners.some(w=>w.scriptURL!==registration.scope+'media-sw.js')) return false
+    if (!known || !owners.length || owners.some(w=>w.scriptURL!==registration.scope+'media-sw.js')) return notice(foreign)
   }
-  await workers.register(script, {scope,updateViaCache:'none'})
+  const registration=await workers.register(script, {scope,updateViaCache:'none'})
+  if(registration.waiting || (registration.installing && registration.active))
+    notice('Mise à jour en attente. Terminez les lectures et transferts, puis fermez les fenêtres GUUU avant de rouvrir le Drive.')
   return new Promise(resolve => {
     const {port1,port2} = new MessageChannel()
     let sent = false
