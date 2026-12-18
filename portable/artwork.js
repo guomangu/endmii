@@ -63,10 +63,17 @@ function base64(bytes){
   return btoa(raw)
 }
 
+export function purgeArtwork(session){
+  if(session?.access!=='owner' || session.locked || session.signal?.aborted) return false
+  if(sessions.has(session)) sessions.set(session,new Map())
+  return session.artworkCache?.purge() ?? true
+}
+
 export async function artwork(session,entry,{signal,cacheOnly=false,onTags,file,localOnly=false}={}){
   if(!session || !entry || entry.folder || session.access==='inbox') return null
   const revision=session.artworkRevision ?? session.revision
-  const active=()=>!session.locked && !signal?.aborted && !session.signal?.aborted &&
+  let memory
+  const active=()=>(!memory || sessions.get(session)===memory) && !session.locked && !signal?.aborted && !session.signal?.aborted &&
     (session.artworkRevision ?? session.revision)===revision && session.hasEntry?.(entry.id)!==false
   let tags={},claimed=false
   try{
@@ -75,7 +82,7 @@ export async function artwork(session,entry,{signal,cacheOnly=false,onTags,file,
       sessions.set(session,new Map())
       session.signal?.addEventListener('abort',()=>sessions.delete(session),{once:true})
     }
-    const memory=sessions.get(session)
+    memory=sessions.get(session)
     const key=JSON.stringify([entry.id,entry.modified,entry.size,entry.parent,revision])
     const cached=memory.get(key)
     if(cached){tags=cached.tags;return cached.image}
