@@ -3,7 +3,7 @@ import {test} from 'node:test'
 import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 import {createHash,createHmac} from 'node:crypto'
-import {createLink,updateLink,openLink,revokeLink,LinkError} from '../links.js'
+import {createLink,updateLink,openLink,revokeLink,LinkError,residualUntil,PERMANENT} from '../links.js'
 import {randomId,seal,unseal} from '../crypto.js'
 
 const origin='https://demo.s3.eu-west-1.amazonaws.com'
@@ -39,7 +39,8 @@ async function relay(t,site='https://guuu.fr'){
       if(url.origin===origin && url.pathname==='/'+path && options.method==='GET' && signed(url)){
         state.reads++
         const status=state.failures?.shift()
-        state.onRead?.()
+        state.onRead?.(url)
+        if(state.hold) return state.hold(options.signal)
         if(status) return new Response(null,{status})
         return new Response(state.data)
       }
@@ -409,5 +410,58 @@ test('Plages invitées : même bloc signé, erreurs définitives et annulation',
   const pending=read(abort.signal)
   await assert.rejects(pending,{name:'AbortError'})
   assert.equal(state.reads,11)
+  assert.equal(state.violations,0)
+})
+
+test('Retrait confirmé : lecture en vol interrompue et notification intercontextes',async t=>{
+  const state=await relay(t)
+  const link=await create(3600)
+  assert.equal(residualUntil(link),link.expires)
+  assert.equal(residualUntil({...link,expires:PERMANENT,accessUntil:link.expires}),null)
+  const fragment=new URL(link.url).hash
+  const guest=await openLink(fragment)
+  const remote=await import("../links.js?peer")
+  const peer=await remote.openLink(fragment)
+  t.after(()=>{guest.lock();peer.lock()})
+  await assert.rejects(revokeLink(link.id,randomId(),link.origin))
+  assert.equal(guest.locked,false)
+  const started=Promise.withResolvers()
+  state.hold=signal=>new Promise((resolve,reject)=>{
+    signal.addEventListener('abort',()=>reject(signal.reason),{once:true})
+    started.resolve()
+  })
+  const reading=assert.rejects(guest.read(id),{name:'AbortError'})
+  await started.promise
+  await revokeLink(link.id,link.token,link.origin)
+  await reading
+  if(!peer.signal.aborted) await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(new Error('Notification absente')),1500)
+    peer.signal.addEventListener('abort',()=>{clearTimeout(timer);resolve()},{once:true})
+  })
+  for(const session of [guest,peer]){
+    assert.equal(session.revoked,true)
+    assert.equal(session.signal.aborted,true)
+    assert.deepEqual(session.view().entries,[])
+    await assert.rejects(session.chunks(id).next())
+  }
+  assert.equal(state.reads,1)
+})
+
+test('Un bloc autorisé ne signe aucun voisin, journal, index ni sauvegarde',async t=>{
+  const state=await relay(t)
+  const link=await create(300)
+  const guest=await openLink(new URL(link.url).hash)
+  t.after(()=>guest.lock())
+  let signedURL
+  state.onRead=url=>{signedURL=url}
+  assert.equal(await (await guest.read(id)).text(),'test')
+  const prefix='/guuu-portable-v1/'+account+'/'
+  for(const path of ['data/'+entries[3].id+'/0','journal/'+randomId(),'index/manifest','backup/manifest','account.key']){
+    const altered=new URL(signedURL)
+    altered.pathname=prefix+path
+    assert.equal(signed(altered),false)
+    await assert.rejects(guest.chunks(path).next(),LinkError)
+  }
+  assert.equal(state.reads,1)
   assert.equal(state.violations,0)
 })
