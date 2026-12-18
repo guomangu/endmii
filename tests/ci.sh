@@ -33,7 +33,28 @@ node --test portable/tests/security.mjs
 node --test portable/tests/{range-resume,playback-cycle}.mjs
 node portable/tests/endurance.mjs short
 node portable/tests/endurance.mjs playlist-short
-node portable/tests/privacy-browser.mjs
+# Use one private, byte-verified snapshot for all packaged Web scenarios.
+(
+    stage=$(mktemp -d)
+    trap 'rm -rf -- "$stage"' EXIT
+    zip="$stage/guuu-web.zip"
+    if [[ -v GUUU_WEB_ZIP ]]; then
+        [[ -f "$GUUU_WEB_ZIP" && ! -L "$GUUU_WEB_ZIP" ]] || {
+            echo "Archive Web absente ou non régulière." >&2
+            exit 1
+        }
+        cp -- "$GUUU_WEB_ZIP" "$zip"
+    else
+        bash packaging/web.sh "$stage"
+    fi
+    python3 -B packaging/static-zip.py --verify "$zip"
+    if [[ -v GUUU_WEB_ZIP ]]; then python3 -B packaging/preflight.py "$zip"; fi
+    web="$stage/extracted"
+    python3 -B -m zipfile -e "$zip" "$web"
+    node portable/tests/static-pwa.mjs "$web"
+    node portable/tests/privacy-browser.mjs "$web"
+    node tests/browser/views.mjs "$web"
+)
 node tests/browser/capture-test.mjs
 node --test portable/tests/{concurrent,refresh-rights,delegation,creation-policy,integrity,reconnect,audio-tags,artwork,appearance,access-file,playback-log,pure,retry,archive,trust,vault,iam,invitation,account,transfers,sort,pgs,signing,opening,selection,preload,mp4,links,handoff,link-origin}.mjs
 node --test --test-concurrency=2 portable/tests/{trash,trash-engine,handoff-desktop,direct-s3,direct-sharing,direct-pairing,guest-selection,browser-password,local-profiles,moved-invitation,descriptor-v2,owner-kit,migration-engine,journal-anchor,journal-index,native-journal,navigation,screen-wake}.mjs
@@ -51,7 +72,7 @@ node --test --test-concurrency=2 portable/tests/{trash,trash-engine,handoff-desk
         sleep 0.1
     done
     kill -0 "$server"
-    for suite in account-browser profile-transfer-browser relaunch entry-window-browser automation-browser form media artwork-browser media-range mp4-browser remux-browser verify trust-browser directory android-files invitation-browser login-mobile s3-drive trash-browser links-browser direct-sharing-browser direct-pairing-browser pairing-browser relay-browser static-pwa \
+    for suite in account-browser profile-transfer-browser relaunch entry-window-browser automation-browser form media artwork-browser media-range mp4-browser remux-browser verify trust-browser directory android-files invitation-browser login-mobile s3-drive trash-browser links-browser direct-sharing-browser direct-pairing-browser pairing-browser relay-browser \
         local-browser policies-browser password-browser keyring-browser settings-secrets windows-browser discovery moved-browser v2-browser migration-browser list-etags; do
         node "portable/tests/$suite.mjs"
     done

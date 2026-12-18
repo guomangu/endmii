@@ -7,4 +7,6 @@ Les versions de Node.js, de Rust et de cargo-audit sont fixées dans le workflow
 Le paquet `ffmpeg` est nécessaire pour les tests de pistes audio, dont une conversion via la boucle locale. Vérifier la disponibilité du [protocole fd de FFmpeg 6.1](https://raw.githubusercontent.com/FFmpeg/FFmpeg/n6.1/doc/protocols.texi) avec `ffmpeg -protocols` et celle de l’encodeur `libopus` avec `ffmpeg -encoders`.
 
 
-Avant les compilations natives, le workflow construit `guuu-web.zip` dans le dossier temporaire du runner, vérifie les ressources suivies dans Git puis contrôle le SHA-256. La suite Linux compare aussi deux constructions et les fichiers extraits. Aucun paquet n’est publié par ce workflow.
+Avant les compilations natives, le workflow construit `guuu-web.zip` dans le dossier temporaire du runner, vérifie les ressources suivies dans Git puis contrôle le SHA-256. Le job passe cette même archive à `tests/ci.sh` via `GUUU_WEB_ZIP`. La suite compare aussi deux constructions et les fichiers extraits. Après vérification des octets contre `HEAD`, Chromium exécute une fois par archive les scénarios PWA, confidentialité et cinq vues. Les captures de `target/views-zip/` restent locales au runner. Aucun paquet ni capture n’est publié par ce workflow.
+
+Le checkout reste limité à une révision. La [qualification T22](../../tests/README.md#référence-rc17) nécessite aussi l’objet Git RC17 et s’exécute séparément avant diffusion.
