@@ -79,6 +79,8 @@ export function clearDiscovery(){
   $('vault-reference').value=''
   $('vault-discovery').textContent=''
 }
+// Only the public coordinates of the last attempt can authorize a repair retry.
+let previousTarget
 export function loginConfig({discover=false}={}) {
   update()
   const explicit=$('existing-vault').open && $('mode').value!=='create'
@@ -93,6 +95,9 @@ export function loginConfig({discover=false}={}) {
     catch{throw new Error('Préfixe de coffre invalide. Copiez le chemin complet, barre finale comprise.')}
     config.reference=reference
   }
+  const target=config.reference && JSON.stringify([config.url,config.region,config.reference])
+  if(!target || target!==previousTarget) clearRepair()
+  previousTarget=target
   return config
 }
 let maskTimer
@@ -172,10 +177,19 @@ export function setupLogin() {
     clearRepair()
     $('vault-reference').value=$('vault-results').value
   }
-  for(const field of ['url','region','bucket','accessKey','secretKey']){
+  for(const field of ['url','region','bucket']){
     $(field).addEventListener('input',()=>{
       clearRepair()
       if($('vault-results').options.length) clearDiscovery()
+    })
+  }
+  // Credentials are cleared after failure. Retain the selected prefix on re-entry,
+  // but discard the old credential's listing. The engine authenticates again.
+  for(const field of ['accessKey','secretKey']){
+    $(field).addEventListener('input',()=>{
+      $('vault-results').replaceChildren()
+      $('vault-results').parentElement.hidden=true
+      $('vault-discovery').textContent=''
     })
   }
   for(const field of document.querySelectorAll('input:not([type=checkbox],[type=file])')) {
