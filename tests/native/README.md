@@ -64,12 +64,14 @@ cargo test --manifest-path desktop/Cargo.toml --locked --no-run --bin guuu-deskt
 python3 -B tests/native/directory.py "$binaire_de_test"
 ```
 
-Le lanceur crée un profil temporaire, un bus privé sans activation de services et un écran virtuel. Il sert uniquement `directory.html` sur la boucle locale et simule Entrée via XTest. Le test Rust `native_selection` pilote les dialogues GTK du pont réel dans une vue WebKit éphémère. Le marqueur `DIRECTORY_OK` exige les cinq dialogues attendus et les vérifications JavaScript.
+Le lanceur crée un profil temporaire, un bus privé sans activation de services et un écran virtuel. Il sert `directory.html` et les modules JavaScript du Drive sur la boucle locale et simule Entrée via XTest. Le test Rust `native_selection` pilote les dialogues GTK du pont réel dans une vue WebKit éphémère. Le marqueur `DIRECTORY_OK` exige les cinq dialogues attendus et les vérifications JavaScript.
 
 - Une racine « Essai GUUU », quatre sous-dossiers dont un vide et quatre fichiers dont deux homonymes et un fichier vide. Vérification du contenu, d’une lecture partielle, du refus après modification de la source puis après fermeture de la sélection.
 - Annulation du sélecteur de dossier, suivie du sélecteur de fichiers en mode ouverture.
 - Sélection du dossier vide seul, puis refus d’un lien symbolique vers un fichier hors de la racine.
 
-Le banc utilise une page de qualification minimale. La destination dans le coffre, le transfert S3, le portail système et le lancement du RPM depuis le menu nécessitent des essais séparés.
+En mode normal, `roundtrip=True` exige aussi un aller-retour via le moteur portable. Le banc ouvre un coffre jetable, importe la première sélection, vérifie que les clés et objets S3 ne contiennent aucun nom ni contenu témoin en clair, verrouille puis rouvre le coffre. Il compare les cinq chemins de dossiers et les SHA-256 des quatre fichiers relus par `session.read`. Seuls GET et PUT pour l’origine fictive en `.invalid` sont simulés en mémoire. La politique de la page interdit les connexions externes.
+
+Les modules viennent par défaut de `portable/` dans le checkout. Pour vérifier ceux extraits d’un paquet de qualification, préfixer la commande Python par `GUUU_TEST_ASSETS=/chemin/vers/portable` (dossier de confiance contenant `engine.js`). La page de test appelle le pont GTK et le moteur directement, sans le formulaire ni la file de l’application. Le démarrage par l’icône du RPM installé, le portail système, le compte réel, les droits et le transport S3 restent à vérifier séparément.
 
 Pour mesurer la montée en charge, ajouter `--stress` après le chemin du binaire. Le banc ajoute 4 096 petits fichiers et un fichier creux de 16 Gio. Le système de fichiers du dossier temporaire doit gérer les fichiers creux. La page contrôle tous les noms et tailles du lot, échantillonne les contenus et vérifie une lecture de 4 Mio au début du fichier creux, une autre à son extrémité et le refus d’une plage de 4 Mio plus un octet. Les deux modes vérifient la sélection avant et après modification de la source. Sous Linux, `max_child_rss_kib` indique en Kio le pic RSS maximal rapporté pour un processus enfant terminé, sans additionner la mémoire des processus WebKit.

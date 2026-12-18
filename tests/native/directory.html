@@ -40,6 +40,74 @@ function click(button,action){
     signal('enter').catch(reject)
   })
 }
+async function roundtrip(selection,expected,contents){
+  stage='modules'
+  const {open}=await import('./portable/engine.js')
+  const {randomId}=await import('./portable/crypto.js')
+  const config={url:'https://demo.s3.eu-west-4.example.invalid',region:'eu-west-4',
+    username:'demo',accessKey:'demo',secretKey:randomId()}
+  const password=randomId(),objects=new Map(),fetchLocal=window.fetch
+  let session
+  window.fetch=async(address,{method,body})=>{
+    const url=new URL(address)
+    check(url.origin===config.url)
+    const key=url.pathname.slice(1),prefix=url.searchParams.get('prefix')
+    if(method==='GET' && prefix!==null){
+      const keys=[...objects.keys()].filter(k=>k.startsWith(prefix)).sort()
+      return new Response('<ListBucketResult><Prefix>'+prefix+'</Prefix><IsTruncated>false</IsTruncated>'+
+        '<KeyCount>'+keys.length+'</KeyCount>'+keys.map(k=>'<Contents><Key>'+k+'</Key><Size>'+
+          objects.get(k).length+'</Size></Contents>').join('')+'</ListBucketResult>')
+    }
+    if(method==='PUT'){
+      if(objects.has(key)) return new Response(null,{status:412})
+      objects.set(key,body.slice())
+      return new Response(null)
+    }
+    check(method==='GET')
+    return objects.has(key)?new Response(objects.get(key)):new Response(null,{status:404})
+  }
+  try{
+    stage='create'
+    session=await open(config,password,{create:true})
+    stage='upload'
+    await session.upload('',selection.files,undefined,{directories:selection.directories})
+    session.lock()
+    stage='ciphertext'
+    check(objects.size>9)
+    const markers=[fixture,...expected.map(p=>p.split('/').pop()),
+      ...[...contents.keys()].map(p=>p.split('/').pop()),...[...contents.values()].filter(Boolean)]
+    for(const [key,bytes] of objects){
+      const text=key+' '+new TextDecoder().decode(bytes)
+      check(!markers.some(value=>text.includes(value)))
+    }
+    stage='reopen'
+    session=await open(config,password)
+    stage='tree'
+    const entries=session.entries, dirs=[], files=new Map()
+    function walk(parent,path){
+      for(const entry of entries.filter(e=>e.parent===parent)){
+        const key=path+entry.name
+        if(entry.folder){
+          dirs.push(key)
+          walk(entry.id,key+'/')
+        }else files.set(key,entry.id)
+      }
+    }
+    walk('','')
+    check(entries.length===9 && files.size===4 && JSON.stringify(dirs.sort())===JSON.stringify(expected))
+    stage='export'
+    const digest=async bytes=>new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
+    for(const [path,text] of contents){
+      const data=await session.read(files.get(fixture+'/'+path))
+      const actual=await digest(await data.arrayBuffer())
+      const wanted=await digest(new TextEncoder().encode(text))
+      check(actual.every((byte,i)=>byte===wanted[i]))
+    }
+  }finally{
+    session?.lock()
+    window.fetch=fetchLocal
+  }
+}
 const pick=()=>window.guuuPickDirectory({signal:new AbortController().signal})
 try{
   stage='untrusted'
@@ -87,6 +155,10 @@ try{
   check(new TextDecoder().decode(excerpt)==='aci')
   stage='verify'
   await first.verify()
+  if(!stress){
+    await roundtrip(first,expected,contents)
+    await signal('roundtrip')
+  }
   stage='mutation'
   await signal('mutate')
   await rejected(()=>first.verify(),/modifiée/)

@@ -2,6 +2,7 @@
 import http.server
 import os
 from pathlib import Path
+import re
 import resource
 import secrets
 import subprocess
@@ -26,6 +27,10 @@ def isolated(binary, stress):
                    GDK_BACKEND="x11", GTK_A11Y="none", GSETTINGS_BACKEND="memory",
                    GIO_USE_VFS="local", GTK_USE_PORTAL="0",
                    GUUU_DIRECTORY_TEST="1", GUUU_DIRECTORY_STRESS=str(int(stress)))
+        assets = Path(os.getenv("GUUU_TEST_ASSETS", HERE.parents[1] / "portable")).resolve(strict=True)
+        if not (assets / "engine.js").is_file():
+            raise SystemExit("Missing engine.js")
+        env["GUUU_TEST_ASSETS"] = str(assets)
         subprocess.run([
             "dbus-run-session", "--config-file", str(config), "--",
             "mutter", "--headless", "--wayland", "--virtual-monitor", "1440x960",
@@ -82,10 +87,21 @@ def run(binary):
             pass
 
         def do_GET(self):
+            name = self.path.removeprefix(prefix + "portable/")
+            if name != self.path and re.fullmatch(r"[a-zA-Z0-9_-]+\.js", name):
+                module = Path(os.environ["GUUU_TEST_ASSETS"]) / name
+                if not module.is_file() or module.is_symlink():
+                    return self.send_error(404)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/javascript")
+                self.end_headers()
+                self.wfile.write(module.read_bytes())
+                return
             if self.path != prefix:
                 return self.send_error(404)
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'self'")
             self.end_headers()
             self.wfile.write(html)
 
@@ -95,7 +111,7 @@ def run(binary):
             elif self.path == prefix + "enter":
                 time.sleep(.25)
                 enter()
-            else:
+            elif self.path != prefix + "roundtrip":
                 return self.send_error(404)
             actions.append(self.path[len(prefix):])
             self.send_response(204)
@@ -110,10 +126,11 @@ def run(binary):
                            check=True, timeout=70)
         finally:
             server.shutdown()
-    if actions != ["enter", "mutate"] + ["enter"] * 4:
+    expected = ["enter"] + ([] if stress else ["roundtrip"]) + ["mutate"] + ["enter"] * 4
+    if actions != expected:
         raise SystemExit("Incomplete selection sequence")
     max_rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-    print(f"DIRECTORY_OK stress={stress} max_child_rss_kib={max_rss}")
+    print(f"DIRECTORY_OK roundtrip={not stress} stress={stress} max_child_rss_kib={max_rss}")
 
 
 if __name__ == "__main__":
