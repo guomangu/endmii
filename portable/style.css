@@ -464,3 +464,12 @@ aside,.tools{gap:.6rem}
 #link-details{display:grid;gap:12px}
 #paste-preview,#received-list,#link-summary{overflow-wrap:anywhere}
 #paste-link-form input[type=file]{min-width:0;max-width:100%}
+
+/* Account sections share the sidebar width, including long storage names. */
+.account-category{min-width:0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.account-category>summary{cursor:pointer;padding:.8rem .25rem;font-weight:600;min-height:44px}
+.account-category[open]>summary{color:var(--accent)}
+.category-body{display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;padding:.25rem 0 1rem}
+.category-body small{line-height:1.5}
+.category-body :is(input,select,button){min-width:0;max-width:100%}
+#category-advanced:not(:has(details:not([hidden]))){display:none}

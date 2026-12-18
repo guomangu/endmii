@@ -1,6 +1,27 @@
 # GUUU portable
 
-L’ouverture choisit automatiquement la lecture du journal. Aucun index distant ne doit être publié sans garantie sur les droits. Dans **Gérer le compte → Diagnostic · Vérifier et réparer**, le propriétaire peut contrôler les objets et reconstruire la vue locale après confirmation des coûts de lecture. Aucun objet distant n’est réparé ou supprimé. Tester le refus de lecture lors d’une actualisation, la fermeture du compte concerné et la conservation des autres comptes. Les pages affichent au plus 40 lignes sur écran étroit et 150 ailleurs. Les miniatures ne sont pas anticipées sur réseau cellulaire détecté ou en mode économie de données.
+## Paramètres du compte
+
+La barre latérale conserve le sélecteur de compte, le verrouillage, la déconnexion, l’historique et les listes. **Paramètres** regroupe les autres actions selon les droits du compte actif.
+
+| Rubrique | Actions conservées |
+|---|---|
+| Mon compte | Ajouter un compte, carnet synchronisé, export du profil Windows |
+| Mes appareils | Ajouter un appareil directement ou par service facultatif |
+| Partages | Recevoir, gérer les liens, inviter, approuver les dépôts |
+| Sauvegarde et restauration | Sauvegarde par blocs, archive unique, moyens de récupération |
+| Stockage | Fournisseur, changement de stockage par copie vérifiée puis essai avant bascule |
+| Lecture multimédia | Langues audio et sous-titres |
+| Apparence | Thème du compte |
+| Sécurité | Ouverture automatique, sessions locales, verrouillage de tous les comptes |
+| Paramètres avancés | Adresse publique, service de partage, vérification des fichiers et réparation de la liste |
+| À propos | Version, plateforme et aide |
+
+Vérifier sur écran étroit que les rubriques se déplient au clavier, que le changement de compte ferme les détails et que les réglages du propriétaire restent inaccessibles aux invités. Le nombre de sessions locales ne mesure pas les appareils autorisés à distance.
+
+## Ouverture et lecture
+
+L’ouverture choisit automatiquement la lecture du journal. Aucun index distant ne doit être publié sans garantie sur les droits. Dans **Paramètres → Paramètres avancés → Vérifier mes fichiers**, le propriétaire peut contrôler les objets et reconstruire la vue locale après confirmation des coûts de lecture. Aucun objet distant n’est réparé ou supprimé. Tester le refus de lecture lors d’une actualisation, la fermeture du compte concerné et la conservation des autres comptes. Les pages affichent au plus 40 lignes sur écran étroit et 150 ailleurs. Les miniatures ne sont pas anticipées sur réseau cellulaire détecté ou en mode économie de données.
 Le formulaire charge immédiatement la vérification hors ligne des archives et les ponts natifs. Le moteur de sauvegarde V2 et la création ZIP sont importés à la demande dans `app.js`, après les sélecteurs natifs. Le lecteur se charge en parallèle de la connexion. Le lanceur Windows précharge aussi les décodeurs, le démultiplexeur et le module de contrôle après chargement de la page. Un renouvellement périodique maintient le serveur local disponible tant que le navigateur laisse la page active. Contrôle avec `tests/form.mjs`.
 Dans la fenêtre Linux, le bouton **Plein écran** de `viewer.js` agrandit la fenêtre GTK via `guuuFullscreen`. Le lecteur conserve la vidéo et ses pistes en place. En vidéo, l’icône en haut à gauche active aussi ce mode. La file se replie et les commandes en surimpression s’effacent pendant la lecture. Déplacer le pointeur ou utiliser le clavier pour les retrouver. Vérifier Échap, la réduction, le changement de piste, la fermeture et la reprise avec une vidéo locale. Les navigateurs conservent le plein écran DOM.
 
@@ -8,7 +29,7 @@ Le lecteur vidéo utilise `screen-wake.js` pour garder l’écran actif pendant 
 Le menu **Trier par** classe les éléments par nom, taille, extension, modification ou dernière lecture. Chaque rubrique conserve son choix pendant la session. Les fichiers jamais lus suivent les lectures horodatées. Les listes personnalisées conservent leur ordre.
 Déployer les ressources du client sous HTTPS à `/portable/` ou extraire le [ZIP statique](../packaging/README.md) à la racine d’une origine dédiée. Exclure les tests du déploiement. Le client nécessite WebCrypto, WebAssembly (Argon2id local, licence dans `LICENSE.hash-wasm`) et l’accès HTTPS aux buckets. Autoriser les URL Blob pour les médias, images et cadres. Chaque compte portable utilise son propre format, indépendant du coffre Tauri.
 
-La connexion S3 précède les autres accès dans le parcours clavier. Déplier **Utiliser un kit de compte** pour ouvrir un kit. Dans **Mon Drive**, **Nouveau** propose la création de dossier et les imports. **Gérer le compte** regroupe partage, sauvegardes, contrôle, carnet et préférences. Sur petit écran, faire défiler la bibliothèque horizontalement et ouvrir ⋯ pour les actions du fichier. Contrôler le focus et la largeur du formulaire à 320, 390 et 1440 px avec `tests/form.mjs`.
+La connexion S3 précède les autres accès dans le parcours clavier. Déplier **Utiliser un fichier d’activation du compte** pour ouvrir un kit. Dans **Mon Drive**, **Nouveau** propose la création de dossier et les imports. **Paramètres** regroupe partage, sauvegardes, contrôle, carnet et préférences. Sur petit écran, faire défiler la bibliothèque horizontalement et ouvrir ⋯ pour les actions du fichier. Contrôler le focus et la largeur du formulaire à 320, 390 et 1440 px avec `tests/form.mjs`.
 
 ## Connexion
 
@@ -60,7 +81,7 @@ Par défaut, transmettre directement le fichier du kit ou de l’invitation, ave
 
 L’appairage est réservé aux appareils du propriétaire connecté, hors boîte de dépôt. Afficher le QR et le scanner sur son autre appareil dans les deux minutes. Comparer le compte, l’origine HTTPS et les douze chiffres sur les deux écrans. Fermer en cas de doute. Les deux confirmations autorisent la transmission de **l’intégralité des accès S3 du propriétaire** au second appareil. Le mot de passe du coffre et la récupération ne transitent pas. Saisir le mot de passe sur le second appareil pour déverrouiller le coffre. Ne jamais transmettre ce QR à un tiers.
 
-Sur l’appareil associé, les choix de sauvegarde sont initialement décochés et indépendants de ceux de l’appareil émetteur. Pour mémoriser les accès S3, cocher la sauvegarde des identifiants avant de déverrouiller le coffre. Le second choix, si disponible, autorise le trousseau Linux ou transmet une demande au gestionnaire de mots de passe du navigateur HTTPS. Android conserve uniquement le profil chiffré. Sur Windows sans stockage DPAPI, télécharger le profil chiffré depuis **Gérer le compte** pour le réimporter plus tard. Le mot de passe reste nécessaire sur ces deux plateformes.
+Sur l’appareil associé, les choix de sauvegarde sont initialement décochés et indépendants de ceux de l’appareil émetteur. Pour mémoriser les accès S3, cocher la sauvegarde des identifiants avant de déverrouiller le coffre. Le second choix, si disponible, autorise le trousseau Linux ou transmet une demande au gestionnaire de mots de passe du navigateur HTTPS. Android conserve uniquement le profil chiffré. Sur Windows sans stockage DPAPI, télécharger le profil chiffré depuis **Paramètres** pour le réimporter plus tard. Le mot de passe reste nécessaire sur ces deux plateformes.
 
 **Par défaut, les deux appareils communiquent via le stockage S3 du propriétaire.** Le site configuré sert à charger l’interface de secours. Ouvrir le QR dans un navigateur uniquement si ce site est de confiance, car sa page peut lire le fragment. Coller le lien complet dans **Ouvrir un lien GUUU** pour éviter toute visite du site depuis le client natif. Vérifier l’origine du stockage avant de confirmer la première requête. Seul le domaine officiel permet l’ouverture automatique sur Android.
 
@@ -110,7 +131,7 @@ Basculer volontairement après vérification. Pour revenir à la source après u
 
 Le format local 1 utilise Argon2id (64 Mio, 3 passes, parallélisme 1, sel aléatoire de 16 octets) puis AES-256-GCM. Le contexte authentifie notamment la version, le profil et sa génération. Le catalogue accepte 32 profils. Sur le Web, IndexedDB conserve les enveloppes et leur ordre local. Effacer les données du site ou changer d’origine impose de ressaisir les accès. Un script malveillant actif à la connexion pourrait lire les secrets saisis. Ne servir que les scripts de confiance du client.
 
-**Sauvegarder le mot de passe** se trouve sous **Sauvegarder les identifiants sur cet appareil** à la connexion directe ou par kit. Cocher d’abord les identifiants pour créer le profil local. Un profil existant propose la seconde case sur **Coffre verrouillé** ou dans **Gérer le compte**, après vérification du mot de passe. Le propriétaire choisit séparément ces deux options.
+**Sauvegarder le mot de passe** se trouve sous **Sauvegarder les identifiants sur cet appareil** à la connexion directe ou par kit. Cocher d’abord les identifiants pour créer le profil local. Un profil existant propose la seconde case sur **Coffre verrouillé** ou dans **Paramètres**, après vérification du mot de passe. Le propriétaire choisit séparément ces deux options.
 
 Sur le Web et dans la PWA HTTPS, `browser-password.js` demande au gestionnaire du navigateur de conserver le mot de passe sous un identifiant opaque `GUUU-` suivi de l’identifiant du profil. Le site conserve uniquement le profil chiffré. La demande [store()](https://developer.mozilla.org/en-US/docs/Web/API/CredentialsContainer/store) ne garantit pas l’enregistrement. Au prochain lancement, choisir **Remplir avec le gestionnaire**. [get()](https://developer.mozilla.org/en-US/docs/Web/API/CredentialsContainer/get) demande une interaction explicite, vérifie le profil choisi et ne déverrouille pas le coffre. Sans cette API, utiliser la saisie manuelle ou le remplissage proposé par le navigateur. Les gestionnaires peuvent synchroniser les secrets ou remplir les champs selon leurs propres réglages. **Oublier cet appareil** ne supprime pas l’entrée du gestionnaire. La retirer séparément sur les appareils concernés.
 
@@ -207,7 +228,7 @@ Pour modifier une fiche, la retirer puis la recréer. Le retrait est synchronis�
 
 ## Sauvegarde complète V2
 
-Dans **Sauvegarde complète · V2**, choisir Exporter, puis le dossier local ou un stockage S3 compatible. Utiliser un emplacement indépendant, idéalement avec d’autres accès. Le même bucket reste exposé à la perte de la source. Conserver séparément le nom exact, le mot de passe de sauvegarde robuste et distinct de celui du compte et les moyens d’accès au stockage. Le nom est sensible à la casse. Ne pas y placer de secret.
+Dans **Sauvegarder mes données**, choisir Exporter, puis le dossier local ou un stockage S3 compatible. Utiliser un emplacement indépendant, idéalement avec d’autres accès. Le même bucket reste exposé à la perte de la source. Conserver séparément le nom exact, le mot de passe de sauvegarde robuste et distinct de celui du compte et les moyens d’accès au stockage. Le nom est sensible à la casse. Ne pas y placer de secret.
 
 - L’export fige le contenu logique du compte actif. Pour reprendre après interruption, conserver ce contenu inchangé et redonner le même emplacement, nom et mot de passe. Les blocs déjà présents sont authentifiés et comparés. Si le contenu a changé, utiliser un nouveau nom. La vérification finale relit tous les fichiers avant publication du marqueur de fin. Ces lectures peuvent être facturées.
 - Vérifier relit l’archive entière. Restaurer exige un compte neuf et contrôle l’archive avant toute écriture dans la cible. Une seconde lecture déchiffre chaque bloc avant rechiffrement. En cas d’interruption, relancer avec la même archive et le même compte. La réservation chiffrée `restore.claim` lie la reprise au nom et au manifeste. Les événements et blocs déjà publiés doivent correspondre. Ne faire aucune autre modification pendant la restauration. Les écritures ne sont pas transactionnelles entre appareils.
@@ -216,9 +237,9 @@ Dans **Sauvegarde complète · V2**, choisir Exporter, puis le dossier local ou 
 
 ## Sauvegarde indépendante en fichier unique V1
 
-1. Dans **Ancien format · fichier unique**, choisir une phrase de sauvegarde robuste et unique, différente du mot de passe du compte, puis exporter le fichier `.guuu`. Le ranger sur un support indépendant. Conserver la phrase séparément et garder une copie du client compatible. Sans cette phrase, l’archive est irrécupérable.
+1. Dans **Sauvegarde en fichier unique .guuu**, choisir une phrase de sauvegarde robuste et unique, différente du mot de passe du compte, puis exporter le fichier `.guuu`. Le ranger sur un support indépendant. Conserver la phrase séparément et garder une copie du client compatible. Sans cette phrase, l’archive est irrécupérable.
 2. Sur l’accueil, ouvrir **Vérifier une sauvegarde hors ligne**. La page doit être déjà chargée ou fournie par le client local. La vérification complète du fichier et de sa phrase fonctionne alors sans réseau et sans ouvrir de compte.
-3. Créer un compte de destination neuf sur un stockage compatible. Conserver sa clé de récupération. Ne rien écrire sur ce compte, même depuis un autre appareil. Dans **Ancien format · fichier unique**, choisir le fichier puis **Vérifier et restaurer**. Le client authentifie toute l’archive, contrôle le plan et vérifie que le journal est vide avant son premier envoi. Il rechiffre les fichiers avec de nouvelles clés.
+3. Créer un compte de destination neuf sur un stockage compatible. Conserver sa clé de récupération. Ne rien écrire sur ce compte, même depuis un autre appareil. Dans **Sauvegarde en fichier unique .guuu**, choisir le fichier puis **Vérifier et restaurer**. Le client authentifie toute l’archive, contrôle le plan et vérifie que le journal est vide avant son premier envoi. Il rechiffre les fichiers avec de nouvelles clés.
 4. Actualiser, rouvrir les fichiers puis contrôler leurs empreintes avant d’abandonner l’ancien stockage. Une réservation chiffrée conditionnelle `restore.claim` empêche une seconde restauration. Les opérations suivantes sont progressives et ne constituent pas une transaction. Une interruption après réservation laisse le compte réservé et éventuellement des données partielles. Garder l’archive et recommencer sur un autre compte neuf.
 
 `backup.js` exporte les dossiers, fichiers, dates, favoris, étiquettes, mesures média, préférences, listes, historique et positions. Les miniatures sont régénérées si possible. Les accès S3, profils, mots de passe et clés du compte restent exclus. Maximum 5 000 éléments, 256 Mio de contenu et 8 Mio de manifeste. Le plan de restauration doit tenir dans les 100 000 événements du journal. Les objets File déchiffrés sont gérés par le navigateur pendant le contrôle. Prévoir assez de mémoire et utiliser un appareil de confiance.
@@ -365,6 +386,6 @@ Le formulaire de partage utilise `previewShare` pour compter les descendants de 
 
 Le format `GUUU-ACCESS` v1 est limité à 4 096 octets. Ses sept lignes ASCII séparées par LF, sans LF final, contiennent dans l’ordre le marqueur, la version, l’intention `link` ou `access`, l’identifiant opaque, la base HTTPS, la clé du porteur et le fragment scellé par AES-GCM avec l’en-tête comme données associées. Le porteur peut copier ou remplacer ce fichier. L’identité de l’émetteur n’est pas vérifiée.
 
-Depuis l’accueil ou **Gérer le compte**, choisir **Ouvrir un lien ou un fichier**. Le diagnostic local indique le domaine et l’échéance quand le format le permet. Le lecteur de QR sur image exige BarcodeDetector. Un partage en lecture seule peut être fermé pour retrouver le Drive connecté. Les associations et activations exigent le verrouillage préalable. **Reçus** garde seulement le nombre d’éléments et l’échéance des vingt dernières ouvertures en mémoire jusqu’au verrouillage.
+Depuis l’accueil ou **Paramètres → Partages**, choisir **Ouvrir un lien ou un fichier**. Le diagnostic local indique le domaine et l’échéance quand le format le permet. Le lecteur de QR sur image exige BarcodeDetector. Un partage en lecture seule peut être fermé pour retrouver le Drive connecté. Les associations et activations exigent le verrouillage préalable. **Reçus** garde seulement le nombre d’éléments et l’échéance des vingt dernières ouvertures en mémoire jusqu’au verrouillage.
 
 Dans **Mes liens de partage → Expirés**, le nettoyage confirmé vise au plus dix manifestes directs vérifiables sur S3. Retirer une ligne de l’historique est une action distincte. Vérifier création, accord, lecture invitée et révocation avec `node portable/tests/direct-sharing-browser.mjs`.
