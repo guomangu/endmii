@@ -2425,23 +2425,24 @@ function sharingFailure(reason){
 }
 $('join-form').onsubmit=async event=>{
   event.preventDefault()
-  if(busy || $('access').hidden) return
-  const expected=receivedAccess('join')
   const phrase=$('join-phrase').value
   const accessKey=$('join-accessKey').value.trim()
   const secretKey=$('join-secretKey').value.trim()
   $('join-phrase').value=$('join-accessKey').value=$('join-secretKey').value=''
+  const consent=$('join-consent').checked
+  $('join-consent').checked=false
+  if(busy || $('access').hidden) return
+  const expected=receivedAccess('join')
+  const result=$('join-result')
+  const retry=' Ressaisissez les clés dédiées et la phrase, puis confirmez votre accord.'
   if(expected && !$('join-verified').checked){
-    $('join-result').textContent='Confirmez cette origine et ce compte.'
+    result.textContent='Confirmez cette origine et ce compte.'+retry
     return
   }
   const file=expected?.blob || $('join-file').files[0]
   const url=$('join-url').value.trim()
-  const consent=$('join-consent').checked
-  $('join-consent').checked=false
-  const result=$('join-result')
   if(!consent || !file || [...phrase].length<12 || !accessKey || !secretKey || !/^https:\/\/[a-zA-Z0-9.-]+\/?$/.test(url)){
-    result.textContent='Vérifiez le fichier, la phrase, les clés dédiées, l’origine HTTPS sans chemin et votre accord.'
+    result.textContent='Vérifiez le fichier, la phrase, les clés dédiées, l’origine HTTPS sans chemin et votre accord.'+retry
     return
   }
   const ticket=++generation
@@ -2457,7 +2458,7 @@ $('join-form').onsubmit=async event=>{
     if(ticket!==generation) return
     const ids=new Set(sessions.map(session=>session.connectionId))
     if(!sessions.length || ids.size!==sessions.length || sessions.some(session=>accounts.has(session.connectionId))){
-      result.textContent='Un compte est déjà ouvert. Verrouillez-le avant de rejoindre cette invitation.'
+      result.textContent='Un compte est déjà ouvert. Verrouillez-le avant de rejoindre cette invitation.'+retry
       return
     }
     for(const session of sessions) registerGuest(session,url)
@@ -2465,7 +2466,7 @@ $('join-form').onsubmit=async event=>{
     activate(sessions[0])
     sessions=[]
   } catch(reason){
-    if(ticket===generation) result.textContent=sharingFailure(reason)
+    if(ticket===generation) result.textContent=sharingFailure(reason)+retry
   } finally {
     for(const session of sessions){
       if(accounts.get(session.connectionId)?.session===session) accounts.delete(session.connectionId)
