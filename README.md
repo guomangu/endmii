@@ -35,7 +35,7 @@ L’application Web nécessite une connexion pour accéder à S3. En cas de coup
 
 ## Ouvrir le Drive
 
-Choisissez **Se connecter**. GUUU vérifie le journal chiffré avant de donner accès aux fichiers. Quand il ne peut pas confirmer que les droits sont uniformes, il lit directement les événements sans utiliser d’index global. Un ancien index peut encore exister dans le stockage. Retirer un droit ne rappelle pas les copies déjà obtenues.
+Choisissez **Se connecter**. GUUU vérifie l’historique chiffré des modifications avant de donner accès aux fichiers. Quand il ne peut pas confirmer que les droits sont uniformes, il lit directement les événements sans utiliser d’index global. Un ancien index peut encore exister dans le stockage. Retirer un droit ne rappelle pas les copies déjà obtenues.
 
 Les versions RC17 proposent encore une reconstruction manuelle de l’index. Sur ces versions, privilégiez **Lecture intégrale du journal sans index** si les droits varient ou sont inconnus. Consultez les [mesures et limites](PERFORMANCE_DRIVE.md) et les [contrôles de qualification](QUALIFICATION.md).
 
@@ -100,7 +100,7 @@ sudo apt install ./guuu_0.1.0-12_amd64.deb
 
 **Oublier cet appareil** retire le profil choisi localement. Gardez vos coordonnées et vos accès S3 séparément. Effacer les données du site, changer de navigateur ou quitter une session privée peut imposer de tout ressaisir. La protection locale ne protège pas contre un script malveillant actif pendant la connexion. Un ancien indice d’adresse ne contient pas les clés nécessaires à la reprise.
 
-Si GUUU signale un journal différent du repère enregistré, interrompez les écritures. Un retour à une ancienne copie ou des ajouts concurrents peuvent provoquer cette alerte. Vérifiez le bon emplacement, comparez le journal à une référence indépendante et contrôlez les derniers fichiers avant de recréer un profil. Conservez l’ancien repère durant ce contrôle.
+Si GUUU signale un historique des modifications différent du repère enregistré, interrompez les écritures. Un retour à une ancienne copie ou des ajouts concurrents peuvent provoquer cette alerte. Vérifiez le bon emplacement, comparez le journal à une référence indépendante et contrôlez les derniers fichiers avant de recréer un profil. Conservez l’ancien repère durant ce contrôle.
 
 Sans profil enregistré, choisissez **Se connecter**, **Je crée mon espace**, **J’active un accès reçu** ou **Ouvrir un lien ou un fichier**. Pour récupérer un coffre, ouvrez **Mot de passe oublié ?**. Sur chaque appareil, utilisez les mêmes coordonnées et le même identifiant GUUU. Les clés S3 donnent accès au stockage. Votre mot de passe GUUU déchiffre le coffre sur cet appareil. Seuls les fichiers importés dans cet espace GUUU apparaissent dans **Mon Drive**.
 
@@ -131,18 +131,20 @@ Conservez le préfixe `guuu/v2/<identifiant>/` et mettez la clé de récupérati
 
 Si la création est interrompue, vérifiez d’abord ce préfixe. Si seule l’enveloppe `account.key` a été enregistrée, choisissez la réparation du descripteur manquant après authentification. Si le descripteur est présent mais invalide, conservez la copie intacte et contrôlez votre sauvegarde. Ne remplacez jamais l’enveloppe à l’aveugle.
 
-### Préparer le secours du propriétaire
+<a id="préparer-le-secours-du-propriétaire"></a>
 
-Depuis le coffre ouvert, choisissez **Paramètres → Sauvegarde et restauration → Récupérer mon compte**. Téléchargez la référence, puis choisissez **Enregistrer les informations de récupération** avec un mot de passe distinct. Gardez la clé de récupération séparément. La référence permet de comparer l’empreinte de l’enveloppe, sans garantir que la copie est la plus récente.
+### Récupérer mon compte
 
-Le kit ne contient ni le journal ni les fichiers. Si `account.key` manque, indiquez les coordonnées S3 et le secret du coffre, puis ouvrez **Ouvrir un coffre existant → Restaurer les informations de récupération**. Vérifiez le kit et le préfixe avant de confirmer. Contrôlez ensuite le journal et les fichiers. Une ancienne enveloppe peut rendre un ancien mot de passe utilisable. Renouvelez le kit après changement de secret. Si la clé maîtresse est compromise, rechiffrez les données dans un nouveau coffre.
+Depuis le coffre ouvert, choisissez **Paramètres → Sauvegarde et restauration → Récupérer mon compte**. Téléchargez la référence, puis choisissez **Enregistrer les informations de récupération** avec un mot de passe distinct. Gardez la clé de récupération séparément. La référence permet de comparer l’empreinte des informations de récupération, sans garantir que la copie est la plus récente.
+
+Ce fichier sert à retrouver l’accès au compte. Il ne contient ni l’historique des modifications ni les fichiers. Si `account.key` manque, indiquez les coordonnées S3 et le secret du coffre, puis ouvrez **Ouvrir un coffre existant → Restaurer les informations de récupération**. Vérifiez le kit et le préfixe avant de confirmer. Contrôlez ensuite l’historique des modifications et les fichiers. Une ancienne copie des informations de récupération peut rendre un ancien mot de passe utilisable. Renouvelez le kit après changement de secret. Si la clé maîtresse est compromise, rechiffrez les données dans un nouveau coffre.
 
 ### Changer de stockage
 
 1. Vérifiez le quota, les frais de transfert, le chiffrement côté fournisseur et les droits sur un espace de test. Vérifiez qu’une création conditionnelle refuse réellement d’écraser un objet. Gardez une sauvegarde indépendante.
 2. Sur le coffre source, choisissez **Paramètres → Stockage → Changer de stockage**, entrez les nouveaux accès puis **Comparer les inventaires**. Contrôlez les deux adresses et le volume. Prévoyez plusieurs lectures complètes.
 3. Arrêtez les écritures sur tous les appareils. Confirmez puis choisissez **Copier et vérifier**. En cas d’interruption, relancez la comparaison avec les mêmes accès. Les objets présents sont contrôlés de nouveau. En cas de divergence, conservez les deux copies et examinez le conflit.
-4. Sans fermer les paramètres, choisissez **Tester l’ouverture de la copie**. GUUU lit le premier bloc d’un fichier non vide. Si aucun fichier ne contient de données, il actualise la liste. Vérifiez l’adresse et les nombres de fichiers et de dossiers affichés. Si le test échoue, la source reste active. Vérifiez les droits de lecture et la connexion avant de réessayer.
+4. Sans fermer les paramètres, choisissez **Tester l’ouverture de la copie**. GUUU lit le premier bloc d’un fichier non vide. Si aucun fichier ne contient de données, il actualise la liste. Vérifiez l’adresse et les nombres de fichiers et de dossiers affichés. Si le test échoue, la source reste active. Avant confirmation, annuler ou fermer le compte source verrouille aussi la copie en attente sans effacer les objets copiés. Vérifiez les droits de lecture et la connexion avant de réessayer.
 5. Gardez les écritures suspendues et choisissez **Basculer vers la destination**. GUUU contrôle de nouveau les deux inventaires, compare les objets et vérifie leurs empreintes, puis relit les inventaires avant de changer de compte actif. Ces lectures peuvent être facturées. Si le changement reste incertain, conservez les deux copies et vérifiez les profils locaux avant de reprendre.
 6. Sur la destination, contrôlez les dossiers, les tags, les positions de lecture et un téléchargement. Renouvelez les liens et droits nécessaires. Gardez la source intacte. Si vous avez écrit sur la destination, réconciliez les changements avant tout retour à la source.
 
@@ -160,12 +162,12 @@ Préparez vos accès avec ces exemples fictifs.
 | Identifiant GUUU | Par exemple `alice`. Gardez exactement la même adresse et le même identifiant sur tous les appareils. |
 | Mot de passe privé | Choisi par le titulaire, unique et long, au moins 12 caractères. Ne le confiez pas au gestionnaire. |
 
-1. Utilisez **Connexion S3**. Pour un nouvel espace, sélectionnez **Créer un compte GUUU**. Pour un espace existant, laissez **Se connecter**.
+1. Pour retrouver vos fichiers, choisissez **Se connecter**. Dans **Mon espace S3**, vérifiez que **Espace existant** est sélectionné. Pour créer un coffre distinct, choisissez **Je crée mon espace** puis vérifiez que le formulaire indique **Nouvel espace**.
 2. Renseignez les champs. Vérifiez le nom du bucket et la région avant de valider. Le premier compte connecté ne devient pas administrateur du bucket.
 3. À la création, notez la **clé de récupération** et conservez-la séparément de vos accès S3. Cochez la confirmation, puis **Ouvrir mon espace**.
 4. Importez un petit fichier, verrouillez le compte et reconnectez-vous. Vérifiez que vous pouvez le relire avant de transférer votre bibliothèque.
 
-**Mot de passe perdu.** Choisissez **Utiliser ma clé de récupération** avec la même URL, le même identifiant et des accès S3 encore valides. Une clé de récupération ne remplace ni les droits S3 ni les objets supprimés. Si vous perdez à la fois le mot de passe et la clé de récupération, le gestionnaire ne peut pas retrouver le contenu pour vous.
+**Mot de passe perdu.** Ouvrez **Mot de passe oublié ? → Utiliser ma clé de récupération**. Dans **Mon espace S3**, vérifiez que **Récupération par clé** est sélectionné. Utilisez la même URL, le même identifiant et des accès S3 encore valides. Une clé de récupération ne remplace ni les droits S3 ni les objets supprimés. Si vous perdez à la fois le mot de passe et la clé de récupération, le gestionnaire ne peut pas retrouver le contenu pour vous.
 
 **Ancienne connexion simplifiée.** La RC17 ne consulte plus le registre des anciennes versions. Utilisez les coordonnées S3 du compte existant et votre mot de passe. Ne recréez pas un compte pour chercher les fichiers d’un espace existant.
 
@@ -177,7 +179,7 @@ Préparez vos accès avec ces exemples fictifs.
 3. Vérifiez le compte, le stockage et les trois groupes de chiffres **sur les deux écrans**. S’ils diffèrent ou si vous n’avez pas demandé cette opération, fermez la fenêtre. Si tout correspond, acceptez sur chaque appareil.
 4. Saisissez votre mot de passe GUUU sur le nouvel appareil. Si la saisie échoue, réessayez dans le même formulaire.
 
-Par défaut, les deux appareils échangent via le stockage S3 du coffre. Vous pouvez coller le lien directement dans **Ouvrir un lien ou un fichier** sans charger le site. Si le QR échoue, vérifiez l’horloge, les droits de lecture et d’écriture sous `pair/`, les écritures conditionnelles et les [règles CORS](portable/README.md). Le mode relais reste disponible sur demande.
+Par défaut, les deux appareils échangent via le stockage S3 du coffre. Vous pouvez coller le lien directement dans **Ouvrir un lien ou un fichier** sans charger le site. Si le QR échoue, vérifiez l’horloge, les droits de lecture et d’écriture sous `pair/`, les écritures conditionnelles et les [règles CORS](portable/README.md). Si votre stockage ne permet pas cet échange, ouvrez **Mes appareils → Ajouter via un service de partage → Associer via le service configuré**.
 
 Les autorisations expirent après deux minutes. L’expiration ne supprime pas les objets. Configurez si possible une règle de cycle de vie limitée au préfixe temporaire `pair/` de ce coffre. Ne l’appliquez jamais au coffre entier.
 
@@ -186,7 +188,7 @@ Les autorisations expirent après deux minutes. L’expiration ne supprime pas l
 <a id="lien-unique"></a>
 ### Recevoir un compte ou une invitation par lien
 
-Pour activer un nouveau compte, transmettez directement le kit chiffré et communiquez la phrase séparément. Pour remettre ce kit via un relais, le gestionnaire peut choisir **Créer un lien à usage unique** puis copier le lien ou montrer son QR code. Il transmet la phrase de transport séparément. Le lien reste disponible une heure au maximum. **Un kit correspond à un seul identifiant et à un seul compte.** Créez un kit et un lien distincts pour chaque nouveau titulaire. Le QR code est produit sur l’appareil.
+Pour activer un nouveau compte, transmettez directement le kit chiffré et communiquez la phrase séparément. Pour passer par le service facultatif, le gestionnaire peut choisir **Lien à usage unique via le service de partage avancé** puis copier le lien ou montrer son QR code. Il transmet la phrase de transport séparément. Le lien reste disponible une heure au maximum. **Un kit correspond à un seul identifiant et à un seul compte.** Créez un kit et un lien distincts pour chaque nouveau titulaire. Le QR code est produit sur l’appareil.
 
 Sur l’appareil destinataire, ouvrez le lien, puis **Continuer** lorsque vous êtes prêt. Cette confirmation consomme le lien, même si la connexion se coupe pendant la réception. Conservez le fichier reçu pour pouvoir réessayer après fermeture. Vérifiez l’origine du stockage et le compte auprès de l’expéditeur par un autre canal avant de poursuivre.
 
@@ -244,7 +246,7 @@ Les sous-rubriques changent avec la destination et les droits du compte actif. S
 
 Au clavier, les flèches déplacent le focus dans la barre. **Entrée** ouvre la destination. Dans **Partages** et **Paramètres**, **Échap** revient en arrière hors d’un champ de saisie ou d’une boîte de dialogue.
 
-Dans **Paramètres → Apparence**, choisissez **Liste** ou **Grille**, une densité **Confortable** ou **Compacte** et un texte de taille **Normale** ou **Grande**. Ces choix s’appliquent immédiatement. **Au démarrage** définit la destination après connexion, parmi **Fichiers**, **Accueil** et **Médias**. Ces quatre préférences restent locales au navigateur et à l’adresse de l’application. Elles peuvent disparaître si le stockage local est bloqué ou si le lanceur change de port. Pour le thème du compte, choisissez **Enregistrer**.
+Dans **Paramètres → Apparence**, choisissez **Liste** ou **Grille** sous **Vue par défaut**, une densité **Confortable** ou **Compacte** et un texte de taille **Normale** ou **Grande**. Ces choix s’appliquent immédiatement. **Au démarrage** définit la destination après connexion, parmi **Fichiers**, **Accueil** et **Médias**. Ces quatre préférences restent locales au navigateur et à l’adresse de l’application. Elles peuvent disparaître si le stockage local est bloqué ou si le lanceur change de port. Pour le thème du compte, choisissez **Enregistrer**.
 
 | Dans Paramètres | Où aller |
 |---|---|
@@ -286,7 +288,7 @@ Ouvrez **Transferts** pour consulter les octets traités, suspendre, reprendre o
 | Téléchargement interrompu | Choisissez le même lot et le même dossier. Laissez les fichiers partiels et leurs marqueurs de reprise en place. Ne modifiez pas le dossier avec un autre programme. Une fermeture brutale peut perdre les blocs en cours d’écriture. |
 | Conflit de noms ou contenu modifié | Conservez la première copie. Choisissez une destination vide ou corrigez les noms avant de réessayer. |
 
-Les limites restent de 2 Tio par fichier, 10 000 fichiers par sélection et 100 000 événements de journal par compte. Un lot peut dépasser 2 Tio. La reprise d’import nécessite un compte propriétaire et un stockage local disponible. Sur le Web, gardez l’onglet ouvert. Les navigateurs peuvent suspendre les pages inactives. Le téléchargement groupé exige un sélecteur de dossiers compatible. [Sur Android](android/README.md#téléchargement-groupé), privilégiez un dossier local dédié. Lancez le transfert avec GUUU visible puis revenez à l’accueil du téléphone. Gardez l’application dans les tâches récentes. Le système peut interrompre son processus.
+Les limites restent de 2 Tio par fichier, 10 000 fichiers par sélection et 100 000 événements dans l’historique des modifications par compte. Un lot peut dépasser 2 Tio. La reprise d’import nécessite un compte propriétaire et un stockage local disponible. Sur le Web, gardez l’onglet ouvert. Les navigateurs peuvent suspendre les pages inactives. Le téléchargement groupé exige un sélecteur de dossiers compatible. [Sur Android](android/README.md#téléchargement-groupé), privilégiez un dossier local dédié. Lancez le transfert avec GUUU visible puis revenez à l’accueil du téléphone. Gardez l’application dans les tâches récentes. Le système peut interrompre son processus.
 
 ### Fermer la fenêtre pendant un transfert sur Linux
 
@@ -362,9 +364,9 @@ Le réglage de la [passerelle facultative](gateway/README.md#domaine-personnalis
 ### Envoyer seulement les fichiers choisis
 
 1. Dans **Mon Drive**, choisissez **Sélectionner** et cochez des fichiers ou des dossiers. Pour une liste existante, utilisez **Partager la liste**.
-2. Choisissez **Partager** puis une durée de 1 heure, 24 heures, 7 jours ou une durée personnalisée de 1 à 10 080 minutes. Pour les contenus privés, ajoutez une phrase distincte et transmettez-la séparément.
+2. Choisissez **Partager** puis une durée de 1 heure, 24 heures, 7 jours ou une durée personnalisée de 1 à 10 080 minutes. Vérifiez la sélection, le volume et le site indiqués. Pour les contenus privés, ajoutez une phrase distincte et transmettez-la séparément. Choisissez **Annuler** pour revenir sans créer le lien.
 3. Choisissez **Créer le lien**, puis **Copier le lien**. Le destinataire peut consulter les fichiers et les télécharger sans compte. Toute personne possédant le lien complet et, si nécessaire, sa phrase, a le même accès. Évitez les raccourcisseurs de liens.
-4. Utilisez **Révoquer le lien** pour demander le retrait du manifeste. Vérifiez la confirmation et la date limite affichée. Les personnes qui ont déjà récupéré le partage peuvent conserver les données et utiliser les autorisations de lecture déjà reçues jusqu’à leur expiration.
+4. Utilisez **Retirer l’accès** pour demander le retrait du manifeste. Vérifiez la confirmation et la date limite affichée. Les personnes qui ont déjà récupéré le partage peuvent conserver les données et utiliser les autorisations de lecture déjà reçues jusqu’à leur expiration.
 
 Le mode direct crée un manifeste sous `shares/` dans le coffre. Prévoyez son nettoyage après expiration. Pour changer la sélection ou la durée, créez un autre lien. Le lien contient un secret après `#`. GUUU publie un inventaire chiffré de la sélection, avec des autorisations temporaires de lecture des seuls blocs choisis. Le contenu reste sur S3. L’identifiant public de la clé de signature et le nom du stockage sont visibles du destinataire. La clé secrète S3 et le journal du compte ne lui sont pas communiqués. Les gros lots peuvent dépasser la taille maximale de l’inventaire. Dans ce cas, répartissez les fichiers sur plusieurs liens.
 
@@ -383,19 +385,19 @@ Les anciens liens retrouvent les dossiers à partir des chemins conservés. Les 
 
 ### Adresse sans expiration
 
-Ce mode exige une passerelle. Activez le mode relais et sélectionnez **Sans expiration** après **7 jours**. Conservez l’historique sur cet appareil. Sur le bureau éphémère, préférez le client Web HTTPS pour garder la gestion après fermeture.
+Dans **Partager par lien**, cochez **Service de partage avancé**, vérifiez le service indiqué puis sélectionnez **Sans expiration** dans **Durée de validité**. Conservez l’historique sur cet appareil. Sur le bureau éphémère, préférez le client Web HTTPS pour garder la gestion après fermeture.
 
 L’adresse reste révocable. Les [autorisations S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html) durent sept jours. GUUU tente de les renouveler dans les trois derniers jours quand le compte propriétaire est ouvert au premier plan sur cet appareil. Une phrase de protection ou une sélection modifiée impose une actualisation manuelle. Si le propriétaire reste absent trop longtemps, la lecture est suspendue. **Actualiser** dans **Partages → Mes liens de partage** rétablit l’accès sur la même adresse. Cette option ne concerne jamais les invitations ni les kits.
 
 ### Retrouver mes liens de lecture
 
-Ouvrez **Partages → Mes liens de partage** dans le compte qui les a créés. Le client conserve un historique local chiffré sur les origines HTTPS stables. Sur le bureau à port temporaire, il disparaît à la fermeture de la fenêtre. Un autre appareil ou un navigateur dont vous avez effacé les données ne retrouve pas cet historique. Révoquez les liens encore actifs avant d’effacer les données du client.
+Ouvrez **Partages → Mes liens de partage** dans le compte qui les a créés. Le client conserve un historique local chiffré sur les origines HTTPS stables. Sur le bureau à port temporaire, il disparaît à la fermeture de la fenêtre. Un autre appareil ou un navigateur dont vous avez effacé les données ne retrouve pas cet historique. Retirez les accès encore actifs avant d’effacer les données du client.
 
-**Retirer de ma liste** efface uniquement la ligne locale. Le lien continue de fonctionner et vous risquez de perdre le moyen de le révoquer. Pour retirer un accès, révoquez d’abord le lien et vérifiez le résultat.
+**Retirer de ma liste** efface uniquement la ligne locale. Le lien continue de fonctionner. Pour arrêter le partage, choisissez d’abord **Retirer l’accès** et vérifiez la confirmation avant de retirer la ligne.
 
-Pour les partages via relais, **Actualiser** conserve le lien et son échéance. Ouvrez l’aperçu, vérifiez tous les fichiers, y compris les ajouts dans les sous-dossiers, puis cochez la confirmation et choisissez **Actualiser le même lien**. Un lien protégé demande sa phrase. Rien de nouveau n’est publié sans votre accord. Le destinataire doit rouvrir le lien pour voir les changements. Les fichiers déjà récupérés restent chez le destinataire.
+Pour les liens créés via le service de partage avancé, **Actualiser** conserve le lien et son échéance. Ouvrez l’aperçu, vérifiez tous les fichiers, y compris les ajouts dans les sous-dossiers, puis cochez la confirmation et choisissez **Actualiser le même lien**. Un lien protégé demande sa phrase. Rien de nouveau n’est publié sans votre accord. Le destinataire doit rouvrir le lien pour voir les changements. Les fichiers déjà récupérés restent chez le destinataire.
 
-Pour ces mêmes partages, **Renouveler** crée une nouvelle adresse sur le domaine d’origine. Vérifiez le contenu actuel des dossiers avant publication. Révoquez l’adresse précédente si elle ne doit plus servir.
+Pour ces mêmes partages, **Renouveler** crée une nouvelle adresse sur le domaine d’origine. Vérifiez le contenu actuel des dossiers avant publication. Si l’ancienne adresse ne doit plus servir, cochez **Retirer l’accès par l’ancien lien après création du nouveau** et vérifiez le résultat des deux opérations.
 
 ### Accès historiques à un espace entier
 
@@ -457,10 +459,12 @@ Trois fichiers ou dossiers ont des usages différents.
 | Repère `.guuutrust` | Détecter la disparition ou le remplacement d’événements connus. Il ne contient pas les fichiers. |
 | Sauvegarde V2 | Recréer le contenu du compte sur une destination neuve après perte de la source. |
 
-### Sauvegarde complète V2
+<a id="sauvegarde-complète-v2"></a>
+
+### Sauvegarder mes données par blocs
 
 1. Vérifiez le compte actif. Ouvrez **Paramètres → Sauvegarde et restauration → Sauvegarder mes données** et choisissez **Exporter**. Répétez l’opération séparément pour chaque compte à protéger.
-2. Choisissez **Dossier local** sur un support indépendant ou **Bucket S3** si vous disposez d’une destination autorisée. Avec un seul bucket, préférez un disque externe. Une deuxième copie dans le même bucket disparaîtrait avec lui.
+2. Choisissez **Dossier local** sur un support indépendant ou **Espace de stockage S3** si vous disposez d’une destination autorisée. Avec un seul bucket, préférez un disque externe. Une deuxième copie dans le même bucket disparaîtrait avec lui.
 3. Donnez un nom exact à l’archive et un mot de passe de sauvegarde robuste et distinct. Conservez ces deux informations séparément du support. Laissez le traitement aller jusqu’à la vérification finale.
 4. Choisissez **Vérifier**. Sélectionnez le même dossier parent ou la même destination et indiquez le nom et le mot de passe. Ne déplacez pas séparément les fichiers chiffrés du dossier.
 5. Pour restaurer, ouvrez un compte neuf et vide. Ne modifiez même pas ses préférences. Choisissez **Restaurer** et réutilisez les mêmes informations. GUUU contrôle les blocs avant de les transférer. Vérifiez plusieurs fichiers et leur classement avant de retirer une ancienne copie.

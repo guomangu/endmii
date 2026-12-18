@@ -2,7 +2,7 @@
 
 ## Navigation du Drive
 
-Les cinq boutons de navigation ouvrent **Accueil** (récents, favoris, reprises), **Fichiers** (Mon Drive, documents, autres et corbeille du propriétaire), **Médias** (images, musique, vidéos et listes), **Partages** (liens et anciens dépôts selon les droits) et **Paramètres** (ensemble des rubriques autorisées). Chaque destination présente ses propres raccourcis. Les flèches déplacent le focus entre les boutons. Entrée ou Espace ouvre la destination. **Retour** revient à la vue précédente. Échap quitte les panneaux de partage ou de paramètres hors formulaire et dialogue.
+Les cinq boutons de navigation ouvrent **Accueil** (récents, favoris, reprises), **Fichiers** (Mon Drive, documents, autres et corbeille du propriétaire), **Médias** (images, musique, vidéos et listes), **Partages** (liens et anciens dépôts selon les droits) et **Paramètres** (ensemble des rubriques autorisées). La barre est placée en bas jusqu’à 850 px de largeur CSS et à gauche dès 851 px. Chaque destination présente ses propres raccourcis. Les flèches déplacent le focus entre les boutons. Entrée ou Espace ouvre la destination. **Retour** revient à la vue précédente. Échap quitte les panneaux de partage ou de paramètres hors formulaire et dialogue.
 
 Dans une session, `app.js` garde la recherche, les filtres, la page, les identifiants sélectionnés et le défilement des vues de contenu. Le changement de compte les efface. Seule la préférence locale de démarrage `guuu:default-view` choisit Accueil, Fichiers ou Médias. Fichiers reste le choix de secours et la destination des comptes de dépôt. La fin de tous les transferts réussis replie les détails sauf si le focus est dans la liste. Le résumé permet de les rouvrir.
 
@@ -20,7 +20,7 @@ Le sélecteur de compte, le verrouillage et la déconnexion restent accessibles 
 | Sauvegarde et restauration | Sauvegarde par blocs, archive unique, moyens de récupération |
 | Stockage | Fournisseur, changement de stockage par copie vérifiée puis essai avant bascule |
 | Lecture multimédia | Langues audio et sous-titres |
-| Apparence | Thème du compte |
+| Apparence | Thème du compte, densité, taille du texte, vue par défaut et destination au démarrage |
 | Sécurité | Ouverture automatique, sessions locales, verrouillage de tous les comptes |
 | Paramètres avancés | Adresse publique, service de partage, vérification des fichiers et réparation de la liste |
 | À propos | Version, plateforme et aide |
@@ -57,8 +57,8 @@ Choisir explicitement la création. Conserver séparément la clé de récupéra
 
 Renseigner uniquement le site de secours dans les paramètres suffit. Les changements prennent effet sans redémarrage pour les nouveaux liens. Déplier les options avancées pour personnaliser le relais.
 
-- **Interface Web** — Site ouvert par le destinataire. Une installation statique peut servir le client à la racine ou sous un préfixe dédié. Le site officiel utilise `https://guuu.fr/s/` pour l’ouverture Android vérifiée. Le choix initial suit le site HTTPS courant, ou le site officiel pour les applications locales.
-- **Relais facultatif** — [Passerelle](../gateway/README.md#domaine-personnalisé) qui reçoit les enveloppes chiffrées et gère leur durée de vie. Le relais proposé est `https://guuu.fr`. Pour un hébergement autonome, indiquer son propre service HTTPS et y autoriser les origines Web de l’émetteur et du destinataire. Le compte et les données du Drive restent sur le stockage S3.
+- **Site Web de secours** — Site ouvert par le destinataire. Une installation statique peut servir le client à la racine ou sous un préfixe dédié. Le site officiel utilise `https://guuu.fr/s/` pour l’ouverture Android vérifiée. Le choix initial suit le site HTTPS courant, ou le site officiel pour les applications locales.
+- **Service de partage HTTPS** — [Passerelle](../gateway/README.md#domaine-personnalisé) qui reçoit les enveloppes chiffrées et gère leur durée de vie. Le relais proposé est `https://guuu.fr`. Pour un hébergement autonome, indiquer son propre service HTTPS et y autoriser les origines Web de l’émetteur et du destinataire. Le compte et les données du Drive restent sur le stockage S3.
 
 Une ancienne préférence de domaine désigne l’interface. Laisser le champ du relais vide pour conserver la proposition `https://guuu.fr`. La création via relais reste soumise à confirmation. Refuser ne contacte pas le relais. Les préférences sont locales à la page lorsque le stockage HTTPS est indisponible. Changer les adresses ne déplace ni le contenu du relais ni les liens existants.
 
@@ -125,7 +125,9 @@ Conserver la référence et la clé de secours hors ligne avant confirmation. Ap
 
 Le rôle invité reçoit GET sur `vault.json`, jamais PUT. Les chemins de lecture signés et les dépôts reprennent la version du coffre. Après changement de fournisseur, renouveler les autorisations et les liens de lecture. Les kits de création historiques restent v1. Sur Linux et Android, les lectures du journal v2 passent par le transport Web. L’accélération native reste limitée à la racine v1. Le réglage `globalThis.guuuCreateV2=false` ou la valeur `disabled` de la balise meta `guuu-create-v2` bloque les nouvelles créations v2. La lecture et la réparation explicite du descripteur manquant restent disponibles.
 
-## Référence et kit de secours du propriétaire
+<a id="référence-et-kit-de-secours-du-propriétaire"></a>
+
+## Récupérer mon compte et vérifier sa référence
 
 `owner-kit.js` exporte la référence publique `GUUU-reference-v1` (version, id, préfixe et empreinte SHA-256 de `account.key`). Comparer cette empreinte avec une copie conservée indépendamment. Elle ne prouve pas la fraîcheur du journal. Le kit `GUUU-owner-kit-v1` protège cette référence et l’enveloppe par AES-GCM, avec une enveloppe GUK2 indépendante sous un mot de passe distinct. Garder la clé de récupération du coffre à part.
 
@@ -197,7 +199,7 @@ Pour ouvrir dans GUUU, coller l’URL HTTPS complète avec son fragment et son c
 
 ## Liens de lecture
 
-Le propriétaire partage un instantané de fichiers, de dossiers récursifs ou d’une liste. Les doublons sont éliminés par identifiant. Les nouveaux partages conservent les dossiers vides et les homonymes. Les ajouts futurs exigent un nouveau lien direct ou une actualisation explicite en mode relais. Seuls les chemins à partir des racines sélectionnées sont inclus. Limites de 10 000 éléments (fichiers et dossiers), 64 niveaux et 4 194 304 caractères base64url par manifeste chiffré. Scinder le partage si nécessaire. Pour un lien protégé, transmettre séparément une phrase unique de 12 à 256 caractères.
+Le propriétaire partage un instantané de fichiers, de dossiers récursifs ou d’une liste. Les doublons sont éliminés par identifiant. Les nouveaux partages conservent les dossiers vides et les homonymes. Les ajouts futurs exigent un nouveau lien direct ou une actualisation explicite via le service de partage avancé. Seuls les chemins à partir des racines sélectionnées sont inclus. Limites de 10 000 éléments (fichiers et dossiers), 64 niveaux et 4 194 304 caractères base64url par manifeste chiffré. Scinder le partage si nécessaire. Pour un lien protégé, transmettre séparément une phrase unique de 12 à 256 caractères.
 
 **Partage direct par défaut.** `direct-s3.js` crée le manifeste chiffré sous `shares/<id>/manifest` dans le préfixe du compte avec `If-None-Match: *`. Le fragment privé `#link=s3.…` lie la page de secours et les coordonnées de lecture présignées au partage. Utiliser un client à jour. Confirmer l’origine du stockage avant la lecture. Le collage du lien complet dans un client natif permet d’éviter toute visite du site. L’adresse, le préfixe et l’identifiant public de clé S3 sont lisibles dans le fragment même avec une phrase. Ne pas publier ce lien ni le consigner dans les journaux.
 
@@ -211,7 +213,7 @@ Le manifeste v1 étendu authentifie `treeVersion: 1`, les dossiers et les identi
 
 Le manifeste contient les chemins sélectionnés, les clés individuelles des fichiers, le bucket, le préfixe de compte haché et les éléments publics des [signatures GET S3](https://docs.aws.amazon.com/AmazonS3/latest/developerguide/sigv4-query-string-auth.html), dont l’identifiant public de clé. Il exclut la clé secrète S3, la clé du compte et son journal. `s3.js` reconstruit uniquement les adresses des blocs signés de 4 Mio. Le lecteur les authentifie avant restitution. Les requêtes HTTPS excluent identifiants du navigateur, référent et redirections. Hors AWS S3 et IDrive e2 reconnus, vérifier le domaine avant de confirmer l’accès. Les IP littérales et suffixes locaux connus sont refusés. Le navigateur ne permet pas de vérifier les adresses résolues par DNS.
 
-**Révoquer le lien** demande la suppression du manifeste sur le stockage ou le relais. Vérifier la confirmation. Le client indique l’échéance des signatures temporaires et, pour une adresse permanente, la dernière échéance locale connue et la limite de sept jours par émission. Les droits réels du fournisseur peuvent expirer plus tôt. Une révocation confirmée interrompt la lecture et les transferts GUUU des sessions invitées averties dans la page ou sur la même origine via `BroadcastChannel` lorsque disponible. Les autres appareils, fenêtres isolées ou suspendues et téléchargements déjà remis au système peuvent continuer avec les autorisations reçues. Une copie déjà déchiffrée reste utilisable. Vérifier la compatibilité des signatures et de CORS chez le fournisseur.
+**Retirer l’accès** demande la suppression du manifeste sur le stockage ou le service de partage avancé. **Retirer de ma liste** efface uniquement la ligne locale. Vérifier la confirmation. Le client indique l’échéance des signatures temporaires et, pour une adresse permanente, la dernière échéance locale connue et la limite de sept jours par émission. Les droits réels du fournisseur peuvent expirer plus tôt. Une révocation confirmée interrompt la lecture et les transferts GUUU des sessions invitées averties dans la page ou sur la même origine via `BroadcastChannel` lorsque disponible. Les autres appareils, fenêtres isolées ou suspendues et téléchargements déjà remis au système peuvent continuer avec les autorisations reçues. Une copie déjà déchiffrée reste utilisable. Vérifier la compatibilité des signatures et de CORS chez le fournisseur.
 
 ## Anciennes invitations et boîtes de dépôt
 
@@ -247,7 +249,9 @@ Pour modifier une fiche, la retirer puis la recréer. Le retrait est synchronis�
 
 `trust.js` utilise le format GUUUTR01, lié à l’identifiant du compte et authentifié par AES-GCM avec sa clé. Il protège au plus 100 000 couples identifiant et SHA-256 de l’événement chiffré. Le contrôle final relit l’enveloppe et la liste du journal. Les lectures S3 ne sont pas atomiques. Une modification sous la même clé après son contrôle peut échapper à cette passe. Un repère ancien ne couvre pas les événements ultérieurs, et sans repère un ancien état complet peut paraître valide après redémarrage. Comparer au repère précédent avant de le renouveler.
 
-## Sauvegarde complète V2
+<a id="sauvegarde-complète-v2"></a>
+
+## Sauvegarder mes données par blocs (v2)
 
 Dans **Sauvegarder mes données**, choisir Exporter, puis le dossier local ou un stockage S3 compatible. Utiliser un emplacement indépendant, idéalement avec d’autres accès. Le même bucket reste exposé à la perte de la source. Conserver séparément le nom exact, le mot de passe de sauvegarde robuste et distinct de celui du compte et les moyens d’accès au stockage. Le nom est sensible à la casse. Ne pas y placer de secret.
 
