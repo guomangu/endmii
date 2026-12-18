@@ -42,6 +42,10 @@ Les seuils restent de deux heures par mode (écran verrouillé, arrière-plan, l
 
 À `1ee240c`, [range-resume.mjs](portable/tests/range-resume.mjs) simule dix coupures par rôle. Propriétaire et invité reprennent au même bloc, sans renouveler le lien invité. Les scénarios de refus, d’absence, de corruption et d’expiration arrêtent la lecture. Au plus quatre essais et trois attentes, soit 105 secondes hors traitement. Les vingt cycles de visibilité simulés dans Chromium ne mesurent pas la mise en veille du matériel. La pause volontaire survit à la réduction et à la restauration. BrowserOS Neo confirme la reprise explicite, le changement de piste et la fermeture. Le scénario `expiry` du [banc d’endurance](portable/tests/endurance.mjs) retire le lecteur 186 ms après l’échéance d’une minute sur stockage simulé. Le MP4 virtuel de 5,37 Go permet la recherche à 63 secondes et le changement de piste audio. Ce test ne qualifie pas deux heures de décodage 4K.
 
+### Essais de durée interrompus
+
+Le 18 décembre à 16 h 44, le système hôte a arrêté l’émulateur par manque de mémoire. Dernier relevé Android conservé à 5 715 s de lecture. En parallèle, la playlist Chromium a atteint 19 transitions sans double lecture enregistrée avant une dérive supérieure à 60 s. Les écoutes propriétaire et invité ont aussi dépassé le seuil de retard admis. Ces exécutions ne valident aucune durée minimale. Repartir de zéro et séparer les charges.
+
 ### Prototype MED-06
 
 Le [laboratoire Media3](android/media3-lab/README.md) à `c832abb` utilise [Media3 1.11.1](https://developer.android.com/jetpack/androidx/releases/media3#1.11.1) du 25 novembre 2026 et un [service de session](https://developer.android.com/media/media3/session/background-playback). Deux constructions de test, dont une hors ligne, donnent les mêmes DEX. Signature de test, service privé, absence de réseau et de microphone vérifiés. Les vecteurs Node et Java couvrent les contextes v1/v2, la corruption, la limite de bloc et la pause abandonnée. La piste synthétique de sept minutes et les refus simulés ne démontrent pas le fonctionnement S3. Conserver le lecteur de production pendant la comparaison sur appareil.
@@ -60,6 +64,8 @@ Avec les signaux normaux à `8e0c05f`, le lecteur a atteint 260 s écran éteint
 La commande précède la pause de 61 ms dans le scénario de référence. Une seule exécution par version. L’émulateur sans sortie sonore permet de vérifier la progression du lecteur. Il ne prouve ni le son audible ni la cause sur téléphone. Aucun compte réel, média S3 ou transfert simultané dans ce test. Sous Linux à `291068b`, `python3 tests/native/fullscreen.py` a retrouvé l’image et les sous-titres WebKitGTK en plein écran 1440 × 960, puis mesuré zéro pixel de sous-titres après désactivation et le retour en 1120 × 760.
 
 ## Comptes et autonomie
+
+À `f79c4b4`, 23 tests Node et neuf parcours Chromium passent. Le trousseau simulé ne reçoit rien avant validation et décision. Échap ou refus conserve seulement le profil chiffré. La fermeture du parent efface les brouillons secrets hors opération active. La migration vérifie avant écriture si le même emplacement et préfixe sont ouverts dans l’instance, y compris avec des clés différentes et après l’inspection. Verrouiller aussi les autres fenêtres et appareils, et vérifier les alias du stockage.
 
 À `a786c68`, sur Chromium avec S3 et pont Windows simulés, création sur le port 31621 puis réouverture sur 31622 avec le seul mot de passe, sans import. Un mauvais mot de passe a été rejeté avant toute nouvelle requête S3. Le scénario vérifie le retrait du fragment et l’absence de stockage IndexedDB. Le lanceur compilé pour x86_64-pc-windows-gnu avec Rust 1.100.1 et MinGW 16.2.1 importe CryptProtectData et CryptUnprotectData. Le test ne lance pas Edge ni le chiffrement [DPAPI utilisateur](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata). Vérifier sur Windows le changement d’utilisateur, le refus du stockage et le risque de visibilité du jeton dans les arguments du navigateur. Les transferts délégués au système et la sélection automatique du format restent à qualifier.
 
@@ -83,6 +89,8 @@ Par essai, 2 LIST et 551 GET, 203 266 octets de corps GET, hors réponses LIST e
 Sur `bd55d5e`, [entry-window-browser.mjs](portable/tests/entry-window-browser.mjs) avec `--measure`, Chromium 1280 × 800, 300 éléments, 150 par page et 20 allers-retours. Les commandes de dix lignes sont montées pour 674 nœuds. Médiane et p95 de 6,55 et 11,1 ms dans le DOM, 33,35 et 33,7 ms après deux trames, 33,3 et 33,6 ms au retour. Sélection multipage, filtre, clavier, purge isolée et refus 403 vérifiés. Le [rapport du moteur](PERFORMANCE_DRIVE.md) détaille les 480 comparaisons séparées.
 
 ## Partage
+
+À `de60105`, 45 tests Node et trois parcours Chromium valident la révision dès l’aperçu, l’ordre des pistes et la borne temporelle du relais simulé. Un 401 ou 403 interrompt les lectures et préchargements du fichier concerné. Le nouveau lien doit être confirmé si la sélection a changé. Les URL S3 déjà sorties de l’application gardent leurs propres limites.
 
 À `d4f4138`, le [fichier d’accès](portable/README.md#accès-par-fichier-lien-ou-qr) et le QR transportent le même droit que le lien. Le fichier est transmissible. Conserver la phrase séparément. La vérification locale de l’archive ZIP a retrouvé les 70 ressources attendues, y compris les modules de diagnostic et d’accès. Les permissions réelles, les dossiers évolutifs et les appareils physiques restent à qualifier.
 
@@ -112,7 +120,7 @@ Sur `1f5acea`, FFmpeg 8.1.4 et Mutagen 1.47.0 ont servi à fabriquer des extrait
 
 Sur `eb0b2d4`, 55 tests Node et neuf parcours Chromium ont réussi. [Le test de vérification](portable/tests/automation-browser.mjs) suspend une lecture distante sur deux fichiers simulés. L’annulation et le verrouillage n’ont entraîné aucune modification ni requête supplémentaire au retour en ligne. Une requête déjà envoyée peut néanmoins se terminer.
 
-Le contrôle manuel prélève un bloc par fichier parmi les huit premiers fichiers non vides, avec un plafond de 32 Mio et 45 secondes. Il ne prouve pas l’intégrité du reste du coffre. L’analyse après import traite au plus les 32 dernières pistes en trois secondes sans lecture distante supplémentaire. Les déclencheurs et arrêts sont décrits dans le [guide du client](portable/README.md).
+À `3603a9a`, le contrôle manuel prélève un bloc par fichier sur huit fichiers non vides au plus, avec un plafond de 32 Mio et 45 secondes. Le deuxième passage trouve l’altération du neuvième fichier sans écriture sur la source. La rotation reprend au début à chaque nouvelle session. Un échantillon ne prouve pas l’intégrité du reste du coffre. Une purge refusée peut être relancée dans la même session sous Chromium HTTPS. Tant qu’elle échoue, des données chiffrées peuvent rester sur disque. L’analyse après import traite au plus les 32 dernières pistes en trois secondes sans lecture distante supplémentaire. Les déclencheurs et arrêts sont décrits dans le [guide du client](portable/README.md).
 
 ## Distribution candidate
 
@@ -174,9 +182,9 @@ Chaque ligne précise le périmètre de la preuve. « Vérifié localement » va
 | AUTH-03 | Partiel | T01, région modifiable, vérifier l’adressage par chemin. |
 | AUTH-04 | Vérifié localement | creation-policy.mjs et discovery.mjs, création et recherche séparées. |
 | AUTH-05 | Vérifié localement | T01 et T12, création et activation sur parcours distincts. |
-| AUTH-06 | Partiel | T21, confirmer l’effacement des secrets à la fermeture du parent. |
+| AUTH-06 | Partiel | T21 et settings-secrets.mjs, rubriques vidées à la fermeture. Vérifier les gestionnaires natifs. |
 | AUTH-07 | Partiel | T01 et T12, récupération dépendante des moyens conservés. |
-| AUTH-08 | Partiel | T02, confirmer le consentement après validation du coffre. |
+| AUTH-08 | Vérifié localement | T02, coffre validé avant décision, profil seul après refus et sauvegarde unique après accord. |
 | AUTH-09 | Partiel | T04, trousseau simulé, DPAPI et Keystore à qualifier. |
 | AUTH-10 | Partiel | T03, vérifier chaque action sur les installations. |
 | AUTH-11 | Partiel | T03 et T23, confirmer les copies déléguées en cours. |
@@ -197,8 +205,8 @@ Chaque ligne précise le périmètre de la preuve. « Vérifié localement » va
 | FAST-10 | Vérifié localement | T07 à T09, 480 comparaisons moteur sans divergence sur les jeux testés. |
 | FAST-11 | Partiel | PERFORMANCE_DRIVE.md, temps locaux et requêtes, compléter les mesures distantes. |
 | FAST-12 | Partiel | Vingt démarrages v1 et vingt navigations, étendre aux volumes et réseaux cibles. |
-| SHARE-01 | Partiel | T10, vérifier la portée après modification entre aperçu et envoi. |
-| SHARE-02 | Partiel | T13, confirmer la durée minimale du relais et des URL signées. |
+| SHARE-01 | Vérifié localement | T10, nouvel accord requis après modification de la sélection ou de la playlist. |
+| SHARE-02 | Vérifié localement | T13, échéance minimale du relais et des URL signées, anciens relais compatibles. |
 | SHARE-03 | Partiel | T10 et T15, vérifier dépôt et modification avec droits réels. |
 | SHARE-04 | Vérifié localement | T13 et links.mjs, refus de phrase incorrecte. |
 | SHARE-05 | Vérifié localement | T10, même accès transmis par lien, fichier ou QR. |
@@ -246,14 +254,14 @@ Chaque ligne précise le périmètre de la preuve. « Vérifié localement » va
 | ART-04 | Vérifié localement | T16, lecture bornée y compris pour un atome moov distant. |
 | ART-05 | Vérifié localement | artwork-browser.mjs et T16, métadonnées et repli en lecture. |
 | ART-06 | Partiel | T16, lecteur réduit testé, intégration système à qualifier. |
-| ART-07 | Partiel | T03 et T16, vérifier l’isolation et la purge après refus du stockage. |
+| ART-07 | Partiel | T03 et T16, nouvelle purge après refus sur Chromium HTTPS, confirmer sur appareils. |
 | ART-08 | Partiel | T16, pistes et sous-titres WebKitGTK, vérifier les clients emballés. |
-| AUTO-01 | Partiel | reconnect.mjs, confirmer l’arrêt rapide des groupes de lectures. |
+| AUTO-01 | Vérifié localement | reconnect.mjs, arrêt de la requête active et des suivantes. |
 | AUTO-02 | Partiel | T23, relance Chromium, compléter les transferts natifs compatibles. |
 | AUTO-03 | Vérifié localement | T16, analyse bornée après import et média défectueux. |
 | AUTO-04 | Partiel | T16, choix manuel et repli, persistance à vérifier après relance native. |
 | AUTO-05 | Partiel | T04 et artwork.mjs, tester quotas et purge sur appareils. |
-| AUTO-06 | Partiel | integrity.mjs et automation-browser.mjs, échantillon manuel borné, rotation à vérifier. |
+| AUTO-06 | Vérifié localement | integrity.mjs, tâche de fond bornée sur demande, anomalie signalée sans écriture. |
 | AUTO-07 | Différé P2 | Jalon 100c, suggestions de doublons après validation de l’isolation des comptes. |
 | AUTO-08 | Différé P2 | Jalon 100c, planification après restauration sur compte de test dédié. |
 | AUTO-09 | Différé P2 | Jalon 100c, notification après validation de la politique de distribution. |
@@ -261,7 +269,7 @@ Chaque ligne précise le périmètre de la preuve. « Vérifié localement » va
 | AUTO-11 | Partiel | T23, priorités et annulation sous charge native à mesurer. |
 | AUTO-12 | Partiel | Guide portable et T23, vérifier les déclencheurs et arrêts sur chaque plateforme. |
 | MIG-01 | Partiel | COMPATIBILITE.md, T12 et T22, compléter les profils natifs. |
-| MIG-02 | Partiel | T20, interruptions sur données synthétiques, vérifier le refus avant toute écriture. |
+| MIG-02 | Partiel | T20, refus avant écriture pour destination ouverte dans la même instance. Autres appareils non détectés. |
 | MIG-03 | Partiel | T07 et T20, vérifier les replis indépendants sur les clients installés. |
 | MIG-04 | Partiel | T03 et T23, changement de profil pendant transfert natif à qualifier. |
 | SEC-01 | Partiel | Prévol des traces, captures et archives, rejouer sur les fichiers finaux. |
