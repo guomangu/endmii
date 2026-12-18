@@ -115,3 +115,27 @@ test('Routes canoniques, fragments historiques et relais DNS encodé sans redire
     assert.throws(()=>parseLink(site+'/'+fragment+'='))
   }
 })
+
+test('Le lien direct ne porte que le GET de l’offre et vérifie le site et le chemin',async()=>{
+  const {directPairUrl,parseDirectPair,parseLink}=await import('../link-origin.js')
+  const id='a'.repeat(64),seed='b'.repeat(64),signatures=['c','d','e','f'].map(s=>s.repeat(64))
+  const fields={url:'https://bucket.s3.eu-west-3.amazonaws.com',region:'eu-west-3',
+    accessKey:'public',prefix:'guuu/v2/'+'1'.repeat(64)+'/',issued:1700000000000,id}
+  for(const webBase of ['https://guuu.fr/s/','https://drive.example.org/','https://drive.example.org/portable/']){
+    const url=await directPairUrl(webBase,id,seed,{...fields,signatures,secretKey:'forbidden'})
+    const {fragment,origin,direct}=parseLink(url)
+    assert.equal(origin,fields.url)
+    assert.equal(direct,true)
+    assert.deepEqual(await parseDirectPair(fragment,webBase),{id,seed,descriptor:{...fields,signature:signatures[0]}})
+    const data=JSON.parse(Buffer.from(fragment.split('.')[3],'base64url'))
+    assert.deepEqual(data,[fields.url,fields.region,fields.accessKey,fields.prefix,fields.issued,signatures[0]])
+    await assert.rejects(parseDirectPair(fragment,'https://other.example.org/'))
+    await assert.rejects(parseDirectPair(fragment.replace(seed,id),webBase))
+    await assert.rejects(parseDirectPair(fragment+'.',webBase))
+    assert.throws(()=>parseLink(url.replace('#','?q=1#')))
+  }
+  for(const bad of [{url:'https://127.0.0.1'},{url:'http://bucket.s3.example.org'},
+    {prefix:'../'}, {region:'bad/'},{accessKey:'a/b'},{id:seed},{issued:1001}]){
+    await assert.rejects(directPairUrl('https://drive.example.org/',id,seed,{...fields,signatures,...bad}))
+  }
+})

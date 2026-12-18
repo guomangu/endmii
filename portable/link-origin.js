@@ -102,15 +102,68 @@ export function setLinkOrigin(value){
 }
 export function resetLinkOrigin(){return save(defaultLinkRoute(),true).chosen}
 
+// The public ticket opens a single encrypted offer. The three remaining
+// capabilities are only inside that offer, never appended to the link.
+const hex64=value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value)
+const compact=text=>btoa(text).replace(/=+$/,'').replaceAll('+','-').replaceAll('/','_')
+function pairCheck(ok){
+  if(!ok) throw new Error('Lien d’association S3 incomplet ou invalide.')
+}
+function pairParts(fragment,webBase){
+  pairCheck(validateWebBase(webBase)===webBase && typeof fragment==='string' &&
+    fragment.startsWith('#pair=s3.') && fragment.length+webBase.length<=1800)
+  const fields=fragment.slice(9).split('.')
+  const [id,seed,payload,tag]=fields
+  pairCheck(fields.length===4 && hex64(id) && hex64(seed) && /^[a-f0-9]{32}$/.test(tag) &&
+    /^[a-zA-Z0-9_-]+$/.test(payload))
+  let values
+  try{
+    const raw=atob(payload.replaceAll('-','+').replaceAll('_','/'))
+    values=JSON.parse(raw)
+    pairCheck(Array.isArray(values) && values.length===6 && compact(JSON.stringify(values))===payload)
+  }catch{pairCheck(false)}
+  const [url,region,accessKey,prefix,issued,signature]=values
+  pairCheck(validateOrigin(url)===url && url.split('.').length>=3 &&
+    typeof region==='string' && /^[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(region) &&
+    typeof accessKey==='string' && /^[a-zA-Z0-9._-]{1,256}$/.test(accessKey) &&
+    typeof prefix==='string' && /^(?:guuu-portable-v1|guuu\/v2)\/[a-f0-9]{64}\/$/.test(prefix) &&
+    Number.isSafeInteger(issued) && issued>0 && issued%1000===0 && hex64(signature))
+  return {id,seed,payload,tag,descriptor:{url,region,accessKey,prefix,id,issued,signature}}
+}
+async function pairTag(webBase,id,seed,payload){
+  const input=JSON.stringify(['GUUU-pair-s3-v1',webBase,id,seed,payload])
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input))
+  return Array.from(new Uint8Array(digest,0,16),b=>b.toString(16).padStart(2,'0')).join('')
+}
+export async function directPairUrl(webBase,id,seed,ticket){
+  pairCheck(ticket.id===id)
+  const {url,region,accessKey,prefix,issued,signatures}=ticket
+  const payload=compact(JSON.stringify([url,region,accessKey,prefix,issued,signatures[0]]))
+  const fragment='#pair=s3.'+[id,seed,payload,await pairTag(webBase,id,seed,payload)].join('.')
+  pairParts(fragment,webBase)
+  return webBase+fragment
+}
+export async function parseDirectPair(fragment,webBase){
+  const {id,seed,payload,tag,descriptor}=pairParts(fragment,webBase)
+  pairCheck(await pairTag(webBase,id,seed,payload)===tag)
+  return {id,seed,descriptor}
+}
+
 // A pasted URL must use the exact public route. Do not normalize paths or
 // turn a pasted host into a durable preference.
 export function parseLink(text){
   const invalid=()=>{throw new Error('Lien GUUU incomplet ou invalide.')}
-  if(typeof text!=='string'||text.length>880) invalid()
+  if(typeof text!=='string'||text.length>1800) invalid()
   const match=/^(https:\/\/[a-z0-9.-]+)(\/(?:s\/|portable\/)?)(#(link|access|pair)=([A-Za-z0-9._-]+))$/.exec(text)
   if(!match) invalid()
   const [,origin,path,fragment,kind,data]=match
   validateOrigin(origin)
+  if(kind==='pair' && data.startsWith('s3.')){
+    const webBase=origin+path
+    const {descriptor}=pairParts(fragment,webBase)
+    return {fragment,webBase,origin:descriptor.url,direct:true}
+  }
+  if(text.length>880) invalid()
   const fields=data.split('.'), count=kind==='link'?4:3
   const hex=x=>typeof x==='string' && /^[a-f0-9]{64}$/.test(x)
   if(!hex(fields[0]) || !hex(fields[2]) || (kind==='link' && !['0','1'].includes(fields[3]))) invalid()
