@@ -1,0 +1,7 @@
+.gradle/
+.temporary/
+build/
+local.properties
+*.apk
+*.keystore
+*.p12
