@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T16:17:46+01:00_
+_Dernière mise à jour : 2026-12-18T16:24:51+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -30,5 +30,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - AUTO-07 à 10 après isolation des comptes, restauration testée, politique de mise à jour et mesures réseau, batterie et stockage. AppImage et MSIX après qualification des distributions existantes et signature.
 - [ ] **95b · Prototype Android Media3** (`IN_PROGRESS` — 2026-12-18T15:30:41+01:00)
   - c832abb, deux constructions, DEX identiques, contrôles des blocs et du service réussis en Java. Comparaison sur AVD après la playlist longue.
-- [ ] **95c · Reprise média et interruptions** (`IN_PROGRESS` — 2026-12-18T16:17:46+01:00)
-  - MED-01 à 11. Tester dix interruptions réseau, vingt veilles, expiration, pauses et nettoyage en simulation. Pérenniser le banc d’endurance et préciser les essais physiques.
+- [ ] **99e · Validation des distributions et mise à jour en activité** (`IN_PROGRESS` — 2026-12-18T16:24:51+01:00)
+  - T19 et DIST-01 à 06. Pérenniser le test PWA avec lecture et transfert. Contrôler inventaire, signatures et sommes de la distribution RC18 sans changer les archives historiques.
