@@ -72,7 +72,8 @@ let initialLink=takeLink()
 const $ = id => document.getElementById(id)
 const accounts = new Map()
 const categories = ['Images','Musique','Vidéos','Documents','Autres']
-const sections = ['Mon Drive','Favoris','Récents','Reprendre','Historique',...categories]
+const trashSection='Corbeille'
+const sections = ['Mon Drive','Favoris','Récents','Reprendre','Historique',...categories,trashSection]
 let current, pending, hook, parent = '', section = sections[0], generation = 0, busy = false
 const text = (tag, value, cls) => {
   const node = document.createElement(tag)
@@ -121,7 +122,7 @@ function folderPreview(signal){
     timer=undefined
     if(closed || !children.has('')) return
     const here=path.at(-1),id=here?.id||'',entries=children.get(id)||[]
-    // During verification each folder arrives once. Keep existing buttons
+    // Only folders from the final authenticated projection arrive here. Keep buttons
     // mounted so focus and scroll survive new siblings and child counts.
     if(shown!==id){
       shown=id
@@ -1030,6 +1031,8 @@ function renderProfiles(){
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
 function clearDrive(){
+  $('trash-result').textContent=''
+  $('trash-help').hidden=true
   resetSetting()
   clearOwnerTools()
   $('windows-export').hidden=true
@@ -1271,6 +1274,9 @@ async function run(action,success='',backupMode=''){
   }
 }
 function navigate(next=sections[0],id='',list=''){
+  if(next===trashSection && current.access!=='owner') return
+  if((section===trashSection)!==(next===trashSection)) resetSelection()
+  $('trash-result').textContent=''
   expandImport(false)
   playlist=list
   selectedTags.clear()
@@ -1341,11 +1347,19 @@ let pageKey='',pageOffset=0
 const byName=new Intl.Collator('fr',{numeric:true})
 function render(){
   releaseImages()
+  viewer?.reconcileViewer(current)
+  if(parent && current.hasEntry && !current.hasEntry(parent)) parent=''
+  const trash=section===trashSection && current.access==='owner'
+  $('trash-help').hidden=!trash
+  $('search').placeholder=trash?'Rechercher dans la corbeille':'Rechercher dans Drive'
+  $('search').setAttribute('aria-label',trash?'Rechercher dans la corbeille':'Rechercher dans tout le compte')
   const query=normalize($('search').value.trim())
   // Selection can span folders and needs all descendants for playback/export.
   const folderView=!query && !selecting && section===sections[0] && current.folderView?.(parent)
-  const results=query && !selecting && current.searchView?.(query,parent)
-  const {playlists:lists,history:played,entries}=folderView || results || current.view()
+  const results=!trash && query && !selecting && current.searchView?.(query,parent)
+  const data=folderView || results || current.view()
+  const {playlists:lists,history:played}=data
+  const entries=trash?current.trash:data.entries
   if(playlist && !lists.some(item=>item.name===playlist)){ playlist=''; section=sections[0] }
   const activeList=lists.find(item=>item.name===playlist)
   const order=new Map((activeList?.ids || []).map((id,i)=>[id,i]))
@@ -1354,6 +1368,7 @@ function render(){
   const local=!query && section===sections[0]
   renderTags(entries,folderView?.tags || results?.tags)
   const byId=new Map(entries.map(e=>[e.id,e]))
+  const locations=trash?new Map(data.entries.filter(item=>item.folder).map(item=>[item.id,item])):null
   const trail=folderView?.trail || []
   if(results) parent=results.parent
   else if(folderView) parent=folderView.parent
@@ -1367,11 +1382,11 @@ function render(){
     $('crumbs').append(button('Mon Drive',()=>navigate()))
     for(const e of trail.slice(0,-1)) $('crumbs').append(' / ',button(e.name,()=>navigate(undefined,e.id)))
   }
-  $('heading').textContent=query?'Résultats du compte':local && parent?trail.at(-1).name:section
+  $('heading').textContent=trash?trashSection:query?'Résultats du compte':local && parent?trail.at(-1).name:section
   const viewingList=!query && !!activeList
   const sort=$('sort')
   sort.hidden=viewingList
-  const scope=query?'search':section
+  const scope=trash?section:query?'search':section
   sort.value=sorts.get(scope) || defaultSort(scope)
   sort.onchange=()=>{sorts.set(scope,sort.value);render()}
   $('share-playlist').hidden=!viewingList || !canShare() || !order.size
@@ -1386,13 +1401,14 @@ function render(){
   }
   $('imports').hidden=!local || current.access==='reader'
   renderClipboard()
-  for(const node of $('sections').children) node.setAttribute('aria-pressed',String(!query && node.textContent===section))
+  for(const node of $('sections').children) node.setAttribute('aria-pressed',String((trash || !query) && node.textContent===section))
   const visible=entries.filter(e=>{
     for(const tag of selectedTags) if(!e.tags?.includes(tag)) return false
     const kind=category(e)
     if($('filter').value && $('filter').value!==kind) return false
     if(results) return true
     if(query) return normalize([e.name,...(e.tags||[])].join(' ')).includes(query)
+    if(trash) return true
     if(viewingList) return order.has(e.id)
     if(section==='Historique') return history.has(e.id)
     if(local) return e.parent===parent
@@ -1425,6 +1441,20 @@ function render(){
           selectionStatus(visible)
         }
         row.append(input)
+      }
+      if(trash){
+        const label=text('div',e.name,'trash-label')
+        const path=['Mon Drive']
+        for(let folder=locations.get(e.parent);folder;folder=locations.get(folder.parent)) path.splice(1,0,folder.name)
+        label.append(text('small',path.join(' / ')),text('small',trashSummary(e)))
+        row.append(label)
+        if(!selecting){
+          const restore=button('Restaurer',()=>changeTrash(true,[e.id]),'restore-entry')
+          restore.setAttribute('aria-label','Restaurer · '+e.name)
+          row.append(restore)
+        }
+        rows.append(row)
+        continue
       }
       const openEntry=button(e.name,()=>e.folder?navigate(undefined,e.id):run(s=>preview(s,e,visible)),'open')
       openEntry.prepend(text('small',e.folder?'':e.name.split('.').pop().slice(0,4).toUpperCase(),'badge'))
@@ -1474,7 +1504,7 @@ function render(){
       }
       rows.append(row)
     }
-    if(!visible.length) rows.append(text('p',local && current.access==='reader' && !selectedTags.size && !$('filter').value?'Aucun fichier partagé ici.':local && !selectedTags.size && !$('filter').value?'Cet espace est vide. Importez des fichiers ou créez un dossier.':'Aucun élément pour cette sélection.','empty'))
+    if(!visible.length) rows.append(text('p',trash && !entries.length?'La corbeille est vide.':local && current.access==='reader' && !selectedTags.size && !$('filter').value?'Aucun fichier partagé ici.':local && !selectedTags.size && !$('filter').value?'Cet espace est vide. Importez des fichiers ou créez un dossier.':'Aucun élément pour cette sélection.','empty'))
     if(visible.length>limit){
       const navigation=text('nav','','actions')
       navigation.setAttribute('aria-label','Pages de fichiers')
@@ -1513,6 +1543,7 @@ for(const [index,label] of sections.entries()) {
   icon.append(path)
   item.prepend(icon)
   if(label==='Historique') item.id='history'
+  if(label===trashSection){item.id='trash-section';item.hidden=true}
   $('sections').append(item)
 }
 $('filter').add(new Option('Tous les types',''))
@@ -1982,6 +2013,7 @@ function isOwnerInbox(){
 }
 function configureAccess(){
   const owner=current.access==='owner'
+  $('trash-section').hidden=!owner
   $('owner-tools').hidden=!owner || isOwnerInbox()
   $('owner-reference').value=owner?current.reference:''
   $('migration-controls').hidden=!owner || isOwnerInbox() || !migrationEnabled()
@@ -2244,6 +2276,7 @@ function renderClipboard(){
   if(!clipboard) return
   const {ids,mode,session,controller}=clipboard
   if(session!==current || session.locked || current.access!=='owner') return clearClipboard()
+  if(!controller && session.hasEntry && ids.some(id=>!session.hasEntry(id))) return clearClipboard('Presse-papiers vidé. Un élément n’est plus disponible.')
   $('clipboard').hidden=false
   $('paste-here').disabled=!!controller || !pasteDestination()
   $('cancel-paste').disabled=!!controller?.signal.aborted
@@ -2254,7 +2287,7 @@ function renderClipboard(){
 }
 function preparePaste(mode,ids){
   const session=available()
-  if(session?.access!=='owner' || !ids.length || clipboard?.controller) return
+  if(session?.access!=='owner' || section===trashSection || !ids.length || clipboard?.controller) return
   clearClipboard()
   clipboard={session,mode,ids}
   resetSelection()
@@ -2325,7 +2358,7 @@ $('paste-here').onclick=pasteHere
 $('cancel-paste').onclick=cancelPaste
 document.addEventListener('keydown',event=>{
   if(!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.defaultPrevented ||
-    event.repeat || event.isComposing || available()?.access!=='owner' || clipboard?.controller) return
+    event.repeat || event.isComposing || section===trashSection || available()?.access!=='owner' || clipboard?.controller) return
   if(event.target.isContentEditable || event.target.closest?.('dialog,textarea,select,input:not([type=checkbox])')) return
   const key=event.key.toLowerCase()
   if(key==='v' && clipboard && pasteDestination()){
@@ -2336,6 +2369,37 @@ document.addEventListener('keydown',event=>{
     preparePaste(key==='c'?'copy':'move',[...selection])
   }
 })
+function trashSummary({count,files,folders,bytes}){
+  const number=(n,label)=>n.toLocaleString('fr-FR')+' '+label+(n>1?'s':'')
+  return number(count,'élément')+' · '+number(folders,'dossier')+' · '+number(files,'fichier')+' · '+size(bytes)
+}
+function changeTrash(restore,ids){
+  const session=available()
+  if(session?.access!=='owner' || restore!==(section===trashSection) || !ids.length) return
+  if(clipboard?.controller || singleDownload || queues.get(session)?.jobs.some(job=>job.execute)){
+    return error('Terminez ou annulez les transferts en cours avant de modifier la corbeille.')
+  }
+  $('trash-result').textContent=''
+  void run(async s=>{
+    const approve=async plan=>{
+      if(current!==s || s.locked) return false
+      const action=restore?'Restaurer les éléments sélectionnés ?':'Supprimer les éléments sélectionnés et les placer dans la corbeille ?'
+      return confirm(action+'\n'+trashSummary(plan)+'\nDossiers et contenu comptés une seule fois, même hors de la vue actuelle.'+
+        (restore?'':' Aucun fichier ne sera effacé du stockage S3. Les liens déjà diffusés ne seront pas révoqués.'))
+    }
+    let result
+    try{result=await (restore?s.restoreEntries(ids,approve,s.signal):s.trashEntries(ids,approve,s.signal))}
+    catch(reason){
+      if(current===s && !s.locked) $('trash-result').textContent='Opération non confirmée. Certains éléments ont pu changer. Actualisez le Drive et vérifiez la corbeille avant de réessayer.'
+      throw reason
+    }
+    if(!result || current!==s || s.locked) return
+    resetSelection()
+    $('trash-result').textContent=(restore?'Restauration terminée':'Déplacement vers la corbeille terminé')+' · '+trashSummary(result)
+  })
+}
+$('delete-selection').onclick=()=>changeTrash(false,[...selection])
+$('restore-selection').onclick=()=>changeTrash(true,[...selection])
 function resetSelection() {
   selection.clear()
   selecting=false
@@ -2356,16 +2420,21 @@ $('clear-selection').onclick=()=>{
   $('select-files').focus()
 }
 function selectionStatus(visible) {
+  const trash=section===trashSection
   let matches=0
   for(const entry of visible) if(selection.has(entry.id)) matches++
   $('select-all').disabled=!visible.length
   $('select-all').checked=!!matches && matches===visible.length
   $('select-all').indeterminate=matches>0 && matches<visible.length
   for(const id of ['copy-selection','cut-selection']) {
-    $(id).hidden=current.access!=='owner'
+    $(id).hidden=trash || current.access!=='owner'
     $(id).disabled=!selection.size || !!clipboard?.controller
   }
-  $('share-selection').hidden=!canShare()
+  $('delete-selection').hidden=trash || current.access!=='owner'
+  $('restore-selection').hidden=!trash || current.access!=='owner'
+  $('delete-selection').disabled=$('restore-selection').disabled=!selection.size
+  $('share-selection').hidden=trash || !canShare()
+  $('play-selection').hidden=$('export-files').hidden=trash
   for(const id of ['share-selection','play-selection','playlist-selection','clear-selection','export-files'])
     $(id).disabled=!selection.size
   $('selection-count').textContent=selection.size+(selection.size===1?' élément sélectionné':' éléments sélectionnés')+
@@ -2382,7 +2451,8 @@ function configureSelection(visible,byId) {
   const android=location.origin==='https://appassets.androidplatform.net'
   $('selection-help').textContent='Sous-dossiers inclus. '+(picker() || android ?
     'Téléchargement dans le dossier local de votre choix.' : 'Téléchargement en ZIP · 128 Mio et 10 000 éléments maximum.')
-  $('playlist-selection').hidden=session.access!=='owner'
+  $('playlist-selection').hidden=section===trashSection || session.access!=='owner'
+  if(section===trashSection) $('selection-help').textContent='Restaurer un dossier inclut son contenu, même hors filtre.'
   for(const id of selection) if(!byId.has(id)) selection.delete(id)
   const chosen=()=>Array.from(selection,id=>byId.get(id))
   selectionStatus(visible)
@@ -2394,6 +2464,7 @@ function configureSelection(visible,byId) {
     }
     render()
   }
+  if(section===trashSection) return
   function play(asList) {
     if(!selection.size || current!==session || session.access==='inbox') return
     error()

@@ -286,6 +286,11 @@ aside,.tools{gap:.6rem}
 .transfer progress{width:100%;accent-color:var(--accent);grid-column:1/-1}
 .transfer .state{color:var(--accent)}
 .transfer[data-state=failed] :is(.state,small),.transfer .cancel{color:var(--alert)}
+#delete-selection{color:var(--alert)}
+#trash-help,#trash-result:not(:empty){padding:12px;background:var(--search);border-radius:12px;margin:10px 0;overflow-wrap:anywhere}
+.trash-label{flex:1 1 190px;min-width:0;overflow-wrap:anywhere;padding:8px 12px}
+.trash-label small{display:block;color:var(--muted)}
+.entry .restore-entry{color:var(--accent);min-height:44px}
 #selection{margin-bottom:12px;background:var(--search);padding:12px;border-radius:16px}
 .entry:has(.select-entry:checked){background:var(--search)}
 .entry .select-entry{margin:12px;cursor:pointer}
