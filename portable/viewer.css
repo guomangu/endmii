@@ -175,3 +175,18 @@ dialog.gtk-fullscreen[data-kind=video] { overflow:hidden; background:black }
     overflow:auto;
   }
 }
+
+/* The same card stays mounted when the dialog is reduced. */
+.guuu-viewer .track-card{display:grid;justify-items:center;gap:.22rem;margin-bottom:.75rem}
+.guuu-viewer .track-card .record{margin-bottom:.65rem;overflow:hidden}
+.guuu-viewer .track-card .record:has(img){border-radius:16px;border-color:var(--line);box-shadow:var(--shadow);background:var(--search)}
+.track-card .artwork{display:block;width:100%;height:100%;object-fit:cover}
+.track-card :is(.track-title,.track-credits),.open .track-tags{unicode-bidi:plaintext;overflow-wrap:anywhere}
+.track-card .track-title{font-size:1.15rem}
+.track-card .track-credits:empty,.guuu-viewer:not(.mini) .track-duration{display:none}
+.guuu-viewer.mini .track-card{grid-template-columns:52px minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;text-align:start;gap:3px 8px;padding:0 6px;margin:.25rem 0}
+.guuu-viewer.mini .track-card .record{display:block;grid-area:1/1/3/2;width:52px;height:52px;margin:0;box-shadow:none;border-radius:9px}
+.guuu-viewer.mini .track-title,.guuu-viewer.mini .track-credits{justify-self:stretch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.guuu-viewer.mini .track-title{font-size:.92rem}
+.guuu-viewer.mini .track-credits{grid-area:2/2/3/4}
+.guuu-viewer.mini .track-duration{grid-area:1/3;font-variant-numeric:tabular-nums}

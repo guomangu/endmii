@@ -502,6 +502,7 @@ function anchorWarning(session){
 async function monitorJournal(session){
   const profile=localSessions.get(session)
   if(!profile || !rememberEnabled()) return
+  session.bindArtworkProfile?.(profile.id)
   return watchProfile(profile,session,()=>anchorWarning(session))
 }
 let catalog=[], changing, legacy, recoveryTarget, automaticAvailable=false, linkReceived=false
@@ -766,6 +767,10 @@ $('forget-local').onclick=async()=>{
     if(keyring && (profile.auto || profile.suspended)) await disableAuto(profile)
     await forgetProfile(profile.id,profile.generation)
     error()
+    try{
+      const {forgetArtwork}=await import('./artwork.js')
+      await forgetArtwork(profile.id)
+    }catch{error('Profil oublié. Suppression du cache chiffré des pochettes non confirmée.')}
   }catch{error('Oubli incomplet. Un secret peut subsister. Vérifiez votre trousseau et réessayez.')}
   finally{working(false)}
   await refreshLocal()
@@ -1641,7 +1646,10 @@ function render(){
       const details=[e.folder?'Dossier':size(e.size),new Date(e.modified).toLocaleString('fr-FR')]
       const children=e.folder?folderView?.childCounts?.get(e.id):undefined
       if(children!==undefined) details[0]=children+' élément'+(children===1?'':'s')
-      if(e.thumbnail && current.access!=='inbox') thumbnail(openEntry.firstElementChild,e.id)
+      if(!e.folder && current.access!=='inbox'){
+        if(category(e)==='Musique') audioBadge(openEntry.firstElementChild,e)
+        else if(e.thumbnail) thumbnail(openEntry.firstElementChild,e.id)
+      }
       if(!viewingList && history.has(e.id) && (section==='Historique'||sort.value.startsWith('played'))) details.push('Lu le '+new Date(history.get(e.id)).toLocaleString('fr-FR'))
       openEntry.append(text('small',details.join(' · ')))
       describeMedia(openEntry,e)
@@ -1873,21 +1881,60 @@ import {thumbnailQueue} from './thumbs.js'
 const thumbnails=new WeakMap()
 let pageThumbnails
 const imageUrls=new Set()
+// The file list only reads existing artwork. Opening a track may populate it.
+const audioEntries=new WeakMap()
+let covers=new AbortController()
+function audioBadge(badge,entry){
+  audioEntries.set(badge,entry)
+  badge.dataset.id=entry.id
+  images.observe(badge)
+}
+document.addEventListener('guuu-artwork',event=>{
+  if(!current || current.locked || $('drive').hidden) return
+  for(const badge of $('entries').querySelectorAll('.badge')){
+    if(audioEntries.get(badge)?.id===event.detail) images.observe(badge)
+  }
+})
+async function cachedCover(session,entry,badge,signal){
+  const {artwork}=await import('./artwork.js')
+  if(signal.aborted || session.locked || !badge.isConnected || session!==current) return
+  return artwork(session,entry,{signal,cacheOnly:true,onTags(tags){
+    if(signal.aborted || session.locked || !badge.isConnected || session!==current) return
+    const parent=badge.parentElement
+    const value=[tags.title,tags.artist,tags.album,tags.year].filter(Boolean).join(' · ')
+    if(!value) return
+    const label=parent.querySelector('.track-tags') || text('small','','track-tags')
+    label.textContent=value
+    parent.append(label)
+  }})
+}
 const images=new IntersectionObserver(events=>{
   for(const {target:badge,isIntersecting} of events){
     if(!isIntersecting || !badge.isConnected) continue
     images.unobserve(badge)
     const session=current
-    if(!thumbnails.has(session)) thumbnails.set(session,thumbnailQueue(session))
-    pageThumbnails=thumbnails.get(session)
-    void pageThumbnails(badge.dataset.id,()=>badge.isConnected && current===session).then(blob=>{
-      if(!blob || current!==session || !badge.isConnected) return
+    const audio=audioEntries.get(badge), signal=covers.signal
+    if(!session || session.locked) continue
+    if(!audio){
+      if(!thumbnails.has(session)) thumbnails.set(session,thumbnailQueue(session))
+      pageThumbnails=thumbnails.get(session)
+    }
+    const task=audio?cachedCover(session,audio,badge,signal):
+      pageThumbnails(badge.dataset.id,()=>badge.isConnected && current===session)
+    void task.then(blob=>{
+      if(!blob || signal.aborted || session.locked || current!==session || !badge.isConnected) return
       const url=URL.createObjectURL(blob)
       imageUrls.add(url)
       const image=new Image()
-      image.className='thumbnail'
+      image.onerror=()=>{if(imageUrls.delete(url)) URL.revokeObjectURL(url)}
+      image.className=audio?'thumbnail artwork':'thumbnail'
       image.alt=''
-      image.onload=()=>{if(badge.isConnected && current===session) badge.replaceChildren(image)}
+      image.onload=()=>{
+        if(signal.aborted || session.locked || !badge.isConnected || current!==session) return
+        const old=badge.querySelector('img')?.src
+        if(old && imageUrls.delete(old)) URL.revokeObjectURL(old)
+        badge.replaceChildren(image)
+      }
       image.src=url
     }).catch(()=>{}) // L’extension reste visible en cas d’échec de la miniature.
   }
@@ -1897,6 +1944,8 @@ function thumbnail(badge,id){
   images.observe(badge)
 }
 function releaseImages(){
+  covers.abort()
+  covers=new AbortController()
   images.disconnect()
   pageThumbnails?.cancelQueued()
   pageThumbnails=undefined

@@ -405,3 +405,9 @@ Le format `GUUU-ACCESS` v1 est limité à 4 096 octets. Ses sept lignes ASCII s�
 Depuis l’accueil ou **Paramètres → Partages**, choisir **Ouvrir un lien ou un fichier**. Le diagnostic local indique le domaine et l’échéance quand le format le permet. Le lecteur de QR sur image exige BarcodeDetector. Un partage en lecture seule peut être fermé pour retrouver le Drive connecté. Les associations et activations exigent le verrouillage préalable. **Reçus** garde seulement le nombre d’éléments et l’échéance des vingt dernières ouvertures en mémoire jusqu’au verrouillage.
 
 Dans **Mes liens de partage → Expirés**, le nettoyage confirmé vise au plus dix manifestes directs vérifiables sur S3. Retirer une ligne de l’historique est une action distincte. Vérifier création, accord, lecture invitée et révocation avec `node portable/tests/direct-sharing-browser.mjs`.
+
+## Pochette et informations du morceau
+
+Dans le lecteur audio, la fiche du morceau reste montée pendant la réduction. Le nom du fichier et le disque illustré servent de repli pendant la recherche. Les titres, artistes, albums et années sont affichés comme texte. La durée vient du moteur de lecture. Les commandes système reçoivent uniquement « GUUU » pour ne pas révéler le contenu du compte sur un écran verrouillé.
+
+Dans le Drive, seules les lignes visibles ou proches de la fenêtre consultent les pochettes déjà en cache. La liste ne lit aucun bloc audio pour les obtenir. Ouvrir un morceau puis revenir à la liste pour vérifier le rafraîchissement. Tester le changement rapide de piste, la réduction, le verrouillage et l’oubli du profil. Vérifier qu’aucune pochette de la piste précédente ne réapparaît et que les URL Blob sont libérées à la fermeture ou au changement de vue.
