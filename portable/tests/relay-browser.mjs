@@ -58,13 +58,17 @@ async function check(base){
   const checkLink=(link,kind)=>link.startsWith(webBase+'#'+kind+'=') &&
     link.endsWith('.v2.'+Buffer.from(new URL(relay).hostname).toString('base64url'))
   await page.click('#link-origin-access')
-  assert.equal(await page.inputValue('#link-origin'),webBase===chosen+'/'?chosen:webBase)
-  assert.equal(await page.inputValue('#link-relay'),relay)
+  assert.equal(await page.inputValue('#link-origin'),webBase)
+  assert.equal(await page.inputValue('#link-relay'),'')
   assert.ok(await page.isVisible('#link-origin-relay'))
+  await page.click('#link-relay-advanced summary')
+  await page.click('#relay-official')
+  page.once('dialog',d=>d.accept())
+  await page.click('#link-origin-save')
   await page.click('#link-origin-close')
-  const preference=()=>page.evaluate(()=>JSON.stringify([localStorage.getItem('guuu:public-origin:v1'),localStorage.getItem('guuu:link-route:v2')]))
+  const preference=()=>page.evaluate(()=>JSON.stringify([localStorage.getItem('guuu:public-origin:v1'),localStorage.getItem('guuu:link-route:v3')]))
   const saved=await preference()
-  assert.equal(saved,JSON.stringify([site===chosen?null:chosen,null]))
+  assert.equal(saved,JSON.stringify([null,JSON.stringify({launchBase:webBase,origin:relay})]))
   async function confirmEach(selector){
     const before=calls.length
     for(const allow of [false,true]){

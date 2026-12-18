@@ -5,11 +5,13 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
 import {decodeAccessFile} from '../access-file.js'
-import {parseDirectShare} from '../link-origin.js'
+import {parseDirectShare,parseLink,accessCode,launchUrl} from '../link-origin.js'
 import {randomId} from '../crypto.js'
 import {bucket,objects,unexpected} from './mock-s3.mjs'
 
-const app='https://app.example.org/portable/',web='https://share.example.org/'
+const autonomous=process.argv.includes('--code-only')
+const app='https://app.example.org/portable/',web=autonomous?'':'https://share.example.org/'
+const other='https://b.example.org:8443/s/'
 const fields={url:'https://demo.s3.eu-west-4.idrivee2.com',region:'eu-west-4',username:'demo',
   accessKey:'example-access',secretKey:randomId(),password:randomId()}
 const phrase=randomId(),name='note.txt',content=Buffer.from('Document partagé')
@@ -17,8 +19,9 @@ const manifests=new Map(),publishedPaths=new Set()
 let external=0,phase='initialisation',manifest,key,reads=0,downloads=0,attempts=0
 async function intercept(route,guest){
   const req=route.request(),url=new URL(req.url()),method=req.method()
-  if(method==='GET' && req.url().startsWith(app)){
-    const file=req.url().slice(app.length)||'index.html'
+  const client=guest?other:app
+  if(method==='GET' && req.url().startsWith(client)){
+    const file=req.url().slice(client.length)||'index.html'
     assert.match(file,/^[a-z0-9-]+\.(js|css|html|webmanifest|png)$/)
     const types={js:'text/javascript',css:'text/css',html:'text/html',webmanifest:'application/manifest+json',png:'image/png'}
     return route.fulfill({contentType:types[file.split('.').pop()],body:await readFile(new URL('../'+file,import.meta.url))})
@@ -27,7 +30,7 @@ async function intercept(route,guest){
   external++
   assert.equal(url.origin,fields.url)
   const reply=(status,body='')=>route.fulfill({status,body,headers:{
-    'access-control-allow-origin':new URL(app).origin,'access-control-expose-headers':'ETag',etag:'"fixture"'}})
+    'access-control-allow-origin':new URL(client).origin,'access-control-expose-headers':'ETag',etag:'"fixture"'}})
   if(guest || url.searchParams.has('X-Amz-Signature')){
     assert.equal(method,'GET')
     assert.ok(!req.headers().authorization && !req.headers().referer && !req.headers().cookie)
@@ -70,7 +73,7 @@ async function device(guest){
   page.setDefaultTimeout(15000)
   page.on('pageerror',()=>unexpected.push('script'))
   await page.route('**/*',route=>intercept(route,guest).catch(()=>{unexpected.push('requête');return route.abort()}))
-  await page.goto(app)
+  await page.goto(guest?other:app)
   return page
 }
 async function file(page,button){
@@ -133,11 +136,13 @@ try{
   await owner.click('#link-create')
   await owner.waitForSelector('#link-qr')
   const link=await owner.inputValue('#link-url')
-  assert.ok(manifest && link.startsWith(web+'#link=s3.'))
+  assert.ok(manifest && link.startsWith(autonomous?'GUUU2.':web+'#link=s3.'))
   assert.ok(!link.includes(fields.secretKey) && !link.includes(phrase))
   phase='équivalence lien, fichier et QR'
   async function equivalent(url,issued,history){
-    const {id,descriptor}=await parseDirectShare(new URL(url).hash,web)
+    const {fragment,webBase}=parseLink(url)
+    assert.equal(webBase,web||null)
+    const {id,descriptor}=await parseDirectShare(fragment,webBase)
     assert.ok(key.endsWith('/shares/'+id+'/manifest'))
     const access=await file(owner,'#link-file')
     assert.match(access.name,/\.guuu$/)
@@ -156,6 +161,17 @@ try{
   }
   const {access,descriptor}=await equivalent(link,1,1)
   assert.equal(descriptor.ttl,75*60)
+  await owner.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,
+    value:{writeText:async text=>{window.copied=text}}}))
+  await owner.click('#link-code')
+  const copied=await owner.evaluate(()=>window.copied)
+  assert.ok(copied===accessCode(link))
+  assert.equal(await owner.isHidden('#link-copy'),autonomous)
+  assert.equal(await owner.isHidden('#link-web'),autonomous)
+  if(!autonomous){
+    await owner.click('#link-web')
+    assert.ok((await owner.evaluate(()=>window.copied))===launchUrl(link,web))
+  }
   await owner.click('#link-close')
   phase='ajout après partage'
   if(await owner.getAttribute('#select-files','aria-pressed')==='true') await owner.click('#select-files')
@@ -166,7 +182,7 @@ try{
   await (await later).setFiles({name:'après.txt',mimeType:'text/plain',buffer:Buffer.from('Privé')})
   await owner.locator('.entry').filter({hasText:'après.txt'}).waitFor()
   async function paste(allow){
-    await guest.fill('#paste-link-url',link)
+    await guest.fill('#paste-link-url',allow?copied:launchUrl(copied,other))
     const pending=guest.waitForEvent('dialog')
     const click=guest.click('#paste-link-open')
     const dialog=await pending
@@ -176,7 +192,16 @@ try{
     assert.ok(verified)
   }
   phase='bouton bureau'
-  await desktopAction(browser,web,link,'guest',fields.url)
+  if(!autonomous) await desktopAction(browser,web,link,'guest',fields.url)
+  const pageLink=await device(true)
+  const consent=pageLink.waitForEvent('dialog')
+  await pageLink.evaluate(value=>{location.hash=value},'#code='+copied)
+  const dialog=await consent
+  assert.ok(dialog.message().includes(fields.url))
+  await dialog.dismiss()
+  assert.equal(pageLink.url(),other)
+  await pageLink.close()
+  assert.equal(reads,0)
   phase='accès invité'
   await guest.click('#open-link-access')
   phase='collage invalide sans requête externe'
@@ -328,7 +353,7 @@ try{
   await owner.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,
     value:{writeText:async()=>{throw new DOMException('Denied','NotAllowedError')}}}))
   for(const reason of ['blur','copy','hidden','timeout']){
-    await owner.click('#link-copy')
+    await owner.click(autonomous?'#link-code':'#link-copy')
     await owner.waitForSelector('#link-url[type=text]')
     assert.ok(await owner.locator('#link-url').evaluate(el=>el===document.activeElement &&
       el.selectionStart===0 && el.selectionEnd===el.value.length && el.value.length>0))
@@ -447,7 +472,7 @@ try{
   await saved.click('#forget-received')
   assert.equal((await stored()).length,0)
   assert.deepEqual(unexpected,[])
-  console.log('S3 direct simulé OK · kit, partage figé, accord, téléchargement, échéance, révocation et retrait local')
+  console.log((autonomous?'Code seul · ':'Ticket compatible · ')+'A → B HTTPS, S3 direct simulé OK · kit, partage figé, accord, téléchargement, échéance, révocation et retrait local')
 }catch(error){throw Error('Échec du partage S3 simulé · '+phase+' · '+error.name+' · ligne '+error.stack?.match(/direct-sharing-browser[.]mjs:([0-9]+)/)?.[1])}
 finally{await browser.close()}
 
