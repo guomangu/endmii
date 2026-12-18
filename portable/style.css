@@ -563,3 +563,7 @@ aside,.tools{gap:.6rem}
 
 #drive[data-destination=shares] #account-tools > summary{display:none}
 .open .track-tags{color:var(--accent);line-height:1.4;unicode-bidi:plaintext;overflow-wrap:anywhere}
+.task-row{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;padding-block:.65rem;border-top:1px solid var(--line)}
+.task-row strong{flex:1 1 11rem}
+.task-row small{flex:1 0 100%;color:var(--muted)}
+#sample-result:not(:empty){display:block;padding-block:.6rem}

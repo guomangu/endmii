@@ -97,7 +97,9 @@ function progress(message='') {
   if(status.textContent!==message) status.textContent=message
 }
 function error(message='') { $('error').textContent = message }
+const tasks=new Map(), taskDismissals=new Map()
 function working(value) {
+  if(value) tasks.get('sample')?.abort()
   busy = value
   $('owner-tools').inert=$('migration-form').inert=value
   $('windows-import').inert=$('windows-export').inert=value
@@ -1042,6 +1044,17 @@ function renderProfiles(){
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
 function clearDrive(){
+  for(const name of ['sample','reconnect']){
+    clearTimeout(taskDismissals.get(name))
+    taskDismissals.delete(name)
+    tasks.get(name)?.abort()
+    $(name+'-task').hidden=true
+    $(name+'-stop').onclick=null
+    $(name+'-status').textContent=''
+  }
+  tasks.clear()
+  $('sample-result').textContent=''
+  $('sample-start').disabled=false
   views.clear()
   backStack.length=0
   $('account-tools').open=false
@@ -1219,6 +1232,7 @@ async function explicitLock(all,disconnect=false){
     return
   }
   if(!all && $('drive').hidden) return
+  tasks.get('reconnect')?.abort()
   const ticket=generation, closing=current
   const profile=localSessions.get(current)
   let failed=false, stale=false
@@ -1746,18 +1760,92 @@ $('filter').add(new Option('Tous les types',''))
 for(const kind of ['Dossiers',...categories]) $('filter').add(new Option(kind,kind))
 $('filter').onchange=render
 $('search').oninput=render
+const isPlaying=()=>!!viewer?.isPlaying?.()
+function beginTask(name,session){
+  const task=new AbortController()
+  clearTimeout(taskDismissals.get(name))
+  tasks.set(name,task)
+  const status=$(name+'-status'), stop=$(name+'-stop')
+  const active=()=>current===session && !session.locked && tasks.get(name)===task
+  $(name+'-task').hidden=false
+  stop.hidden=false
+  stop.disabled=false
+  stop.onclick=()=>{
+    stop.disabled=true
+    status.textContent=name==='reconnect'?'Arrêt demandé. La requête en cours peut encore se terminer.':'Arrêt demandé…'
+    task.abort()
+  }
+  status.textContent='Préparation…'
+  showQueue(session,true)
+  return {
+    signal:task.signal,
+    report(message){if(active() && !task.signal.aborted) status.textContent=message},
+    finish(message){
+      if(!active()) return
+      tasks.delete(name)
+      status.textContent=message
+      stop.onclick=null
+      stop.hidden=true
+      if(name==='sample'){
+        $('sample-result').textContent=message
+        $('sample-start').disabled=false
+      }
+      showQueue(session)
+      taskDismissals.set(name,setTimeout(()=>{
+        taskDismissals.delete(name)
+        if(current!==session || tasks.has(name)) return
+        $(name+'-task').hidden=true
+        status.textContent=''
+        showQueue(session)
+      },6000))
+    }
+  }
+}
+$('sample-start').onclick=async()=>{
+  const session=available()
+  if(!session || session.access!=='owner' || tasks.size) return
+  if(isPlaying() || queues.get(session)?.jobs.some(job=>job.state==='running')){
+    $('sample-result').textContent='Attendez la fin de la lecture ou des transferts avant de lancer ce contrôle.'
+    return
+  }
+  $('sample-start').disabled=true
+  $('sample-result').textContent='Suivez la progression dans Transferts et tâches en haut de page.'
+  const task=beginTask('sample',session)
+  try{
+    const {checkSample}=await import('./integrity.js')
+    task.signal.throwIfAborted()
+    const {checked,total,bytes,skipped}=await checkSample(session,task)
+    task.signal.throwIfAborted()
+    task.finish(skipped || 'Échantillon vérifié · '+checked+' / '+total+' · '+size(bytes)+' lus. Aucun fichier modifié.')
+  }catch{
+    task.finish(task.signal.aborted?'Contrôle interrompu. Aucun fichier modifié.':
+      'Contrôle incomplet. Vérifiez la connexion et les droits, puis lancez une vérification complète. Aucun fichier modifié.')
+  }
+}
 $('refresh').onclick=()=>run(async (s,report)=>{
+  const task=beginTask('reconnect',s)
   $('refresh').setAttribute('aria-busy','true')
   try{
-    await s.refresh(report)
+    const {reconnect}=await import('./reconnect.js')
+    task.signal.throwIfAborted()
+    await reconnect(s,{signal:task.signal,report:message=>{task.report(message);report(message)}})
+    task.signal.throwIfAborted()
     if(current===s){
       $('sync-status').textContent=''
       applyPreferences()
+      report('Liste actualisée.')
     }
+    task.finish('Liste actualisée.')
+  }catch(reason){
+    const message=task.signal.aborted?'Tentatives arrêtées. Vérifiez la liste avant de relancer l’actualisation.':
+      'Actualisation interrompue. Vérifiez le réseau et vos accès.'
+    task.finish(message)
+    if(task.signal.aborted) throw new VaultError(message)
+    throw reason
   }finally{
     if(current===s) $('refresh').removeAttribute('aria-busy')
   }
-},'Liste actualisée.')
+})
 $('mkdir').onclick=()=>{ expandImport(false); $('folder-name').value=''; $('folder-dialog').showModal() }
 $('cancel').onclick=()=>$('folder-dialog').close()
 $('new-folder').onsubmit=event=>{
@@ -1968,7 +2056,7 @@ installDrop(document.querySelector('.workspace'),()=>available() && !$('imports'
     queueFor(session).enqueue(batchLabel('Import',roots),
       (control,report)=>uploadDrop(session,folder,roots,report,control))
   })
-synchronize(()=>!$('settings').open && !$('category-media').open && !$('category-appearance').open && available(),()=>{
+synchronize(()=>!tasks.size && !isPlaying() && !$('settings').open && !$('category-media').open && !$('category-appearance').open && available(),()=>{
   applyPreferences()
   renderProfiles()
   render()
@@ -2417,6 +2505,7 @@ function batchLabel(direction,entries) {
 function queueFor(session) {
   if(!queues.has(session)) {
     const queue=new TransferQueue(job=>{
+      if(job.state==='running' && current===session) tasks.get('sample')?.abort()
       notifyTransfer(job,job.state)
       if(!queues.has(session) || current!==session || $('drive').hidden) return
       const changed=job.row?.dataset.state!==job.state
@@ -2425,10 +2514,10 @@ function queueFor(session) {
       if(!changed) return
       if(!job.execute && job.label.startsWith('Archive ZIP')) $('account-wait').textContent=''
       showQueue(session,job.state==='queued' || job.state==='failed')
-      if(job.state==='complete' && queue.jobs.every(item=>item.state==='complete') &&
+      if(!tasks.size && job.state==='complete' && queue.jobs.every(item=>item.state==='complete') &&
         !$('transfer-list').contains(document.activeElement)) $('transfers').open=false
       if(!job.execute && job.state!=='removed' && !busy) render()
-    })
+    },isPlaying)
     queues.set(session,queue)
   }
   return queues.get(session)
@@ -2487,8 +2576,9 @@ function showQueue(session,expand=false) {
   }
   const pending=jobs.filter(job=>job.execute).length
   const failures=jobs.filter(job=>job.state==='failed').length
-  $('transfer-summary').textContent='Transferts · '+pending+' en cours ou en attente'+(failures?' · '+failures+' en échec':'')
-  $('transfers').hidden=!jobs.length
+  const activity=!$('sample-task').hidden || !$('reconnect-task').hidden
+  $('transfer-summary').textContent=(activity?'Transferts et tâches · ':'Transferts · ')+(pending+tasks.size)+' en cours ou en attente'+(failures?' · '+failures+' en échec':'')
+  $('transfers').hidden=!jobs.length && !activity
   if(expand) $('transfers').open=true
 }
 
