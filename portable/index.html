@@ -74,7 +74,14 @@
   <form id="local-login" class="card" hidden autocomplete="off">
     <h1>Coffre verrouillé</h1>
     <label hidden>Profil local<select id="local-select"></select></label>
-    <label>Mot de passe du coffre<input type="password" id="local-password" required minlength="12" maxlength="4096" autocomplete="off"></label>
+    <input id="local-browser-id" name="username" type="text" autocomplete="username" hidden readonly>
+    <label>Mot de passe du coffre<input type="password" id="local-password" name="password" required minlength="12" maxlength="4096" autocomplete="off"></label>
+    <button type="button" id="browser-fill" hidden>Remplir avec le gestionnaire de mots de passe</button>
+    <div class="password-choice">
+      <label><input type="checkbox" id="auto-local" autocomplete="off" aria-describedby="auto-local-help" disabled>Sauvegarder le mot de passe</label>
+      <small id="auto-local-help" role="status"></small>
+      <button type="button" class="keyring-retry" hidden>Revérifier le trousseau</button>
+    </div>
     <button id="unlock" class="primary">Déverrouiller</button>
     <div class="actions">
       <button type="button" id="other-vault">Autre coffre</button>
@@ -140,7 +147,13 @@
       <label><span id="username-label">Identifiant</span><input id="username" autocomplete="username" required autocapitalize="off" spellcheck="false"></label>
       <label><span id="credential">Mot de passe GUUU · 12 caractères minimum</span><input id="password" type="password" autocomplete="current-password" minlength="12" required></label>
       <button id="toggle-password" type="button" aria-controls="password" aria-pressed="false">Afficher le mot de passe</button>
-      <div id="remember-access"><div id="direct-consent"></div></div>
+      <div id="remember-access"><div id="direct-consent" class="password-choice">
+          <label><input id="remember-direct" type="checkbox" autocomplete="off" disabled>Sauvegarder les identifiants sur cet appareil</label>
+          <label><input id="auto-direct" type="checkbox" autocomplete="off" disabled aria-describedby="auto-direct-help">Sauvegarder le mot de passe</label>
+          <small id="auto-direct-help"></small>
+          <small id="reason-direct" role="status"></small>
+          <button type="button" class="keyring-retry" hidden>Revérifier le trousseau</button>
+        </div></div>
       <div id="legacy-tools" hidden>
         <button type="button" id="legacy-load">Convertir l’ancien profil Linux</button>
         <button type="button" id="legacy-clear">Supprimer l’ancien profil Linux</button>
@@ -181,7 +194,13 @@
         <label>Mot de passe GUUU privé<input id="quick-pass" type="password" minlength="12" required autocomplete="current-password"></label>
         <label id="quick-confirm-label" hidden>Confirmer mon mot de passe<input id="quick-confirm" type="password" minlength="12" autocomplete="off"></label>
         <small>Choisissez au moins 12 caractères, différents de la phrase de transport. Ne communiquez ni ce mot de passe ni votre clé de récupération au gestionnaire.</small>
-        <div id="quick-consent"></div>
+        <div id="quick-consent" class="password-choice">
+          <label><input id="remember-quick" type="checkbox" autocomplete="off" disabled>Sauvegarder les identifiants sur cet appareil</label>
+          <label><input id="auto-quick" type="checkbox" autocomplete="off" disabled aria-describedby="auto-quick-help">Sauvegarder le mot de passe</label>
+          <small id="auto-quick-help"></small>
+          <small id="reason-quick" role="status"></small>
+          <button type="button" class="keyring-retry" hidden>Revérifier le trousseau</button>
+        </div>
         <button class="primary" id="quick-submit">Ouvrir mon Drive</button>
         <small role="status" id="quick-result"></small>
       </form>
@@ -263,7 +282,17 @@
       <button type="button" id="download-windows-profile">Télécharger mon profil</button>
       <small>Le fichier chiffré contient vos accès S3. Gardez-le en lieu sûr et téléchargez une nouvelle copie après modification. Un ancien fichier peut contenir des accès encore valides et un repère de journal périmé.</small>
     </div>
-    <label id="auto-setting" hidden><input type="checkbox" id="auto-enabled" autocomplete="off">Sauvegarder le mot de passe</label>
+    <div id="auto-setting" class="password-choice" hidden>
+      <label><input type="checkbox" id="auto-enabled" autocomplete="off" aria-describedby="auto-setting-help" disabled>Sauvegarder le mot de passe</label>
+      <small id="auto-setting-help"></small>
+      <button type="button" id="auto-retry" class="keyring-retry" hidden>Revérifier le trousseau</button>
+      <form id="auto-confirm-form" autocomplete="off" hidden>
+        <label>Confirmez le mot de passe du coffre<input type="password" id="auto-password" required minlength="12" maxlength="4096" autocomplete="off"></label>
+        <button id="auto-save" class="primary">Enregistrer dans le trousseau</button>
+        <button id="auto-cancel" type="button">Annuler</button>
+      </form>
+      <small id="auto-feedback" role="status"></small>
+    </div>
     <button id="add">+ Compte</button>
     <button id="pair-start" hidden>Associer mon autre appareil</button>
     <button id="manage-links" hidden>Mes liens de partage</button>
