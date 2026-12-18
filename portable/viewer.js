@@ -220,6 +220,40 @@ export async function download(session, entry, outside) {
   }
 }
 
+// A failed remux can leave holes in the prefetched prefix. Keep the same
+// per-view cancellation and file grant through the native Blob fallback.
+export async function readContainerBlob(session,entry,prefix,signal){
+  const blockSize=4*1024**2
+  const grant=session.fileSignal?.(entry.id)
+  const check=()=>{
+    signal.throwIfAborted()
+    grant?.throwIfAborted()
+    session.signal?.throwIfAborted()
+    if(session.locked) throw new DOMException('Lecture arrêtée','AbortError')
+  }
+  const parts=[]
+  try{
+    check()
+    if(!Number.isSafeInteger(entry.size) || entry.size<=0 || entry.size>limit) throw new RangeError()
+    for(let offset=0;offset<entry.size;offset+=blockSize){
+      const index=offset/blockSize
+      let bytes=prefix.get(index)
+      prefix.delete(index)
+      if(!bytes){
+        for await(const chunk of session.chunks(entry.id,index,{signal})){bytes=chunk;break}
+      }
+      if(!(bytes instanceof Uint8Array)) throw new Error()
+      parts.push(bytes)
+      check()
+      if(bytes.length!==Math.min(blockSize,entry.size-offset)) throw new Error()
+    }
+    return new Blob(parts)
+  }finally{
+    for(const bytes of parts) bytes.fill(0)
+    discardPrefix(prefix)
+  }
+}
+
 function releaseRange(view) {
   const range = view.range
   view.range = null
@@ -238,10 +272,18 @@ export function reconcileViewer(session){
   view.pruneQueue?.()
 }
 
+// Capture before closing MediaSource. A replacement source can reset the
+// element to zero before its metadata and saved playhead are restored.
+export function closingPosition({ready,player,switchPosition}){
+  return ready ? (player?.ended ? 0 : player?.currentTime) : switchPosition
+}
+
 export async function closeViewer(handoff=false,keepStage=false) {
   // Downloads own their lifecycle independently of the player.
   const view = active
   if (!view) return
+  const { player, session, entry, dialog, url } = view
+  const seconds = closingPosition(view)
   if(!keepStage) view.exitWindow?.()
   active = undefined
   clearTimeout(view.transition)
@@ -252,8 +294,6 @@ export async function closeViewer(handoff=false,keepStage=false) {
   view.cancel.abort()
   view.pending?.cancel()
   discardPrefix(view.prefix)
-  const { player, session, entry, dialog, url } = view
-  const seconds = player?.ended ? 0 : player?.currentTime
   if (player) {
     if(document.pictureInPictureElement===player) void document.exitPictureInPicture?.().catch(()=>{})
     player.pause()
@@ -265,7 +305,7 @@ export async function closeViewer(handoff=false,keepStage=false) {
     dialog.remove()
   } else dialog.onkeydown=null
   if (url) URL.revokeObjectURL(url)
-  if (session.access === 'owner' && !session.locked && !session.signal?.aborted && (!session.hasEntry || session.hasEntry(entry.id)) && view.ready && Number.isFinite(seconds)) {
+  if (session.access === 'owner' && !session.locked && !session.signal?.aborted && (!session.hasEntry || session.hasEntry(entry.id)) && Number.isFinite(seconds)) {
     await session.resume(entry.id, Math.floor(seconds))
   }
 }
@@ -891,6 +931,7 @@ async function play(session,entry,state,mini,reuse) {
     }
   }
   async function readFile(){
+    if(container && session.chunks) return readContainerBlob(session,entry,prefix,view.cancel.signal)
     let file
     if(prefix.size){
       const parts=[]
@@ -1006,6 +1047,7 @@ async function play(session,entry,state,mini,reuse) {
       if(view.remux){
         const transport=view.remux
         switching={time:node.currentTime,playing:!node.paused,rate:node.playbackRate,choice:language(transport.audio[index]?.language)}
+        view.switchPosition=switching.time
         view.ready=false
         selected=index
         status.textContent=openingStream
@@ -1033,7 +1075,7 @@ async function play(session,entry,state,mini,reuse) {
       if(view.ready) switching={time:node.currentTime,playing:!node.paused,rate:node.playbackRate}
       view.ready=false
       const transport=view.remux
-      if(switching) delete switching.choice
+      if(switching){view.switchPosition=switching.time;delete switching.choice}
       view.remux=null
       transport?.close()
       selected=undefined
@@ -1209,6 +1251,7 @@ async function play(session,entry,state,mini,reuse) {
         if(audioSelect) audioSelect.disabled=false
         if(switching?.choice) void rememberTrack('audio',switching.choice)
         switching=null
+        view.switchPosition=undefined
         view.ready = true
         void metadata()
         if(autoplay && intent.automatic()) startPlayback(node,status,startupHint)
