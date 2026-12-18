@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T15:17:31+01:00_
+_Dernière mise à jour : 2026-12-18T15:24:31+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -26,7 +26,7 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - 291068b, tests ciblés réussis. Comparaison Android 260 s et playlist Chromium en cours. Restent Media3, appareils, pertes réseau et fin de session.
 - [ ] **99c · Distribution Web unique** (`IN_PROGRESS` — 2026-12-18T15:11:47+01:00)
   - 51c984f, ZIP reproductible, trois chemins, migration et plage média vérifiés. Restent transfert et lecture complets pendant mise à jour, paquets Linux, signature Android stable et mise à niveau.
-- [ ] **100b · Automatismes** (`IN_PROGRESS` — 2026-12-18T15:17:31+01:00)
-  - AUTO-01 à 06 et 11–12, reprise, métadonnées, préférences, cache, intégrité, priorités et annulation.
 - [ ] **100c · Extensions P2** (`PENDING` — 2026-12-18T15:11:47+01:00)
   - AUTO-07 à 10 après isolation des comptes, restauration testée, politique de mise à jour et mesures réseau, batterie et stockage. AppImage et MSIX après qualification des distributions existantes et signature.
+- [ ] **95b · Prototype Android Media3** (`IN_PROGRESS` — 2026-12-18T15:24:31+01:00)
+  - MED-06 et MED-07. Application expérimentale isolée, lecture authentifiée par plages sans signal WebView, comparaison avant toute migration.
