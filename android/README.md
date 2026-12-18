@@ -2,6 +2,8 @@
 
 Android 9 ou ultérieur avec WebView à jour. Le [client portable](../portable/README.md) s’ouvre directement. Importer le kit chiffré ou utiliser ses propres coordonnées S3.
 
+[Laboratoire Media3](media3-lab/README.md) · Comparaison isolée avec la lecture WebView, tests de plages chiffrées et arrêt après pause.
+
 ## APK de qualification
 
 Pour installer **GUUU Test** à côté de GUUU, préfixer les deux commandes ci-dessous par `GUUU_ISOLATED_TEST=1`. Le paquet `app.guuu.android.qualification` utilise ses propres données locales et une signature temporaire. Il ne revendique aucun lien Web. La connexion S3 accède au même stockage distant si vous utilisez les mêmes identifiants. Le mode isolé refuse la clé de distribution.
