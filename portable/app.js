@@ -1771,6 +1771,13 @@ for(const panel of document.querySelectorAll('.backup-panel:not(#vault-controls)
     if(!panel.open) for(const form of panel.querySelectorAll('form')) form.reset()
   }
 }
+// A signature only identifies the intended screen. Full validation remains mandatory.
+async function guuuKind(file){
+  const prefix=await file.slice(0,12).text()
+  if(prefix.startsWith('GUUUARC1')) return 'backup'
+  if(prefix.startsWith('GUUU-ACCESS\n')) return 'access'
+}
+const accessHint='Ce fichier contient un accès. Choisissez « Ouvrir un lien ou un fichier » au lieu de la sauvegarde.'
 function clearBackupForms(){
   for(const mode of ['backup','restore','verify']) $(mode+'-form').reset()
 }
@@ -1793,6 +1800,19 @@ for(const mode of ['backup','restore','verify']){
   const form=$(mode+'-form')
   const result=$(mode==='verify'?'verify-result':'backup-result')
   form.oninput=()=>{result.textContent=''}
+  if(mode!=='backup'){
+    const picker=$(mode+'-file')
+    picker.onchange=async()=>{
+      const file=picker.files[0]
+      if(!file) return
+      try{
+        const kind=await guuuKind(file)
+        if(picker.files[0]===file && kind==='access') result.textContent=accessHint
+      }catch{
+        if(picker.files[0]===file) result.textContent='Fichier illisible. Choisissez une sauvegarde accessible.'
+      }
+    }
+  }
   form.onsubmit=event=>{
     event.preventDefault()
     if(busy) return
@@ -1822,6 +1842,7 @@ for(const mode of ['backup','restore','verify']){
         saveBackup(blob)
         return 'Téléchargement demandé. Vérifiez que le fichier .guuu a été enregistré.'
       }
+      if(await guuuKind(file)==='access') throw new BackupError(accessHint)
       if(mode==='verify'){
         const {count,size:bytes}=await verifyBackup(file,password,report)
         return 'Sauvegarde vérifiée · '+count+' élément'+(count===1?'':'s')+' · '+size(bytes)
@@ -3331,6 +3352,11 @@ async function inspectPaste(file,scan=false){
   const raw=pasted.value.trim()
   if(!file && !raw) return
   try{
+    if(file && !scan && await guuuKind(file)==='backup'){
+      if(revision===pasteGeneration) info.textContent='Ce fichier est une sauvegarde. Choisissez « Vérifier hors ligne » à l’accueil ou « Restaurer » dans un compte vide.'
+      return
+    }
+    if(revision!==pasteGeneration) return
     const {decodeAccessFile,inspectAccessLink}=await import('./access-file.js')
     let url=raw
     if(scan){

@@ -361,7 +361,9 @@ Pour chaque essai, relever séparément système, moteur, format, origine locale
 
 ## Accès par fichier, lien ou QR
 
-Le formulaire de partage utilise `previewShare` pour compter les descendants de la sélection figée. Le lien, le QR local et le fichier d’accès `Acces-GUUU.guuu` désignent une seule autorisation. Le fichier contient le secret porteur. Le protéger comme le lien et transmettre la phrase séparément. Une sauvegarde de même extension reste réservée au parcours de restauration.
+Le formulaire de partage utilise `previewShare` pour compter les descendants de la sélection figée. Le lien, le QR local et le fichier d’accès `Acces-GUUU.guuu` désignent une seule autorisation. Le fichier contient le secret porteur. Le protéger comme le lien et transmettre la phrase séparément. Le sélecteur lit au plus 12 octets pour distinguer une sauvegarde `GUUUARC1` d’un accès, sans authentifier leur contenu.
+
+Le format `GUUU-ACCESS` v1 est limité à 4 096 octets. Ses sept lignes ASCII séparées par LF, sans LF final, contiennent dans l’ordre le marqueur, la version, l’intention `link` ou `access`, l’identifiant opaque, la base HTTPS, la clé du porteur et le fragment scellé par AES-GCM avec l’en-tête comme données associées. Le porteur peut copier ou remplacer ce fichier. L’identité de l’émetteur n’est pas vérifiée.
 
 Depuis l’accueil ou **Gérer le compte**, choisir **Ouvrir un lien ou un fichier**. Le diagnostic local indique le domaine et l’échéance quand le format le permet. Le lecteur de QR sur image exige BarcodeDetector. Un partage en lecture seule peut être fermé pour retrouver le Drive connecté. Les associations et activations exigent le verrouillage préalable. **Reçus** garde seulement le nombre d’éléments et l’échéance des vingt dernières ouvertures en mémoire jusqu’au verrouillage.
 

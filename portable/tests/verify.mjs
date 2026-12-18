@@ -28,6 +28,11 @@ try {
   })
   await page.context().setOffline(true)
   page.on('request',()=>unexpected++)
+  await page.click('#open-link-access')
+  await page.setInputFiles('#paste-link-file',{name:'test.guuu',mimeType:'application/octet-stream',buffer:archive})
+  await page.locator('#paste-preview').filter({hasText:/sauvegarde.*Vérifier hors ligne/}).waitFor()
+  assert.equal(await page.inputValue('#paste-link-url'),'')
+  await page.click('#paste-link-close')
   await page.locator('#verify-controls summary').click()
   assert.ok(await page.evaluate(()=>!navigator.onLine && document.documentElement.scrollWidth<=innerWidth))
   async function verify(buffer,key,pattern) {
@@ -39,6 +44,7 @@ try {
     assert.equal(await page.locator('#verify-file').inputValue(),'')
     assert.equal(await page.locator('#drive').isVisible(),false)
   }
+  await verify(Buffer.from('GUUU-ACCESS\n1\n'),password,/Ouvrir un lien ou un fichier/)
   await verify(archive,password,/Sauvegarde vérifiée.*1 élément/)
   await verify(archive,randomId(),/Archive invalide/)
   await verify(archive.subarray(0,-1),password,/Archive invalide/)
