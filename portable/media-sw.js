@@ -1,5 +1,9 @@
 // Stateless by design. Only the requesting window can resolve its own URL.
-self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()))
+const scope=new URL(self.registration.scope).pathname
+const supported=['/','/portable/'].includes(scope) && self.location.pathname===scope+'media-sw.js'
+const documents=[scope,scope+'index.html']
+const prefix=scope+'__media/'
+self.addEventListener('install',event=>event.waitUntil(supported ? self.skipWaiting() : Promise.reject(new Error('Invalid scope'))))
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()))
 self.addEventListener('message',event=>{
   if (event.data==='guuu-ping-v1') event.ports[0]?.postMessage('guuu-ready-v1')
@@ -28,7 +32,9 @@ async function respond(event,token) {
   if (!token || !event.clientId || !['GET','HEAD'].includes(request.method) ||
       !['','audio','video'].includes(request.destination)) return failure(403)
   const client=await self.clients.get(event.clientId)
-  if (client?.type!=='window' || !client.url.startsWith(self.location.origin+'/portable/')) return failure(403)
+  if (client?.type!=='window') return failure(403)
+  const source=new URL(client.url)
+  if (source.origin!==self.location.origin || !documents.includes(source.pathname)) return failure(403)
   const {port1:port,port2}=new MessageChannel()
   let done=false, timer, pending, body
   function stop() {
@@ -101,18 +107,18 @@ async function respond(event,token) {
 self.addEventListener('fetch',event=>{
   const url=new URL(event.request.url)
   if (url.origin===self.location.origin && event.request.mode==='navigate' &&
-      ['/portable/','/portable/index.html'].includes(url.pathname) && !self.navigator.onLine) {
+      documents.includes(url.pathname) && !self.navigator.onLine) {
     // No CacheStorage and no network capability in this worker.
     event.respondWith(new Response(`<!doctype html><html lang="fr"><meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       <title>GUUU · Hors connexion</title><main><h1>GUUU · Hors connexion</h1>
       <p>Reconnectez votre appareil pour ouvrir le Drive.</p>
-      <a href="/portable/">Réessayer</a></main></html>`,{headers:{
+      <a href="./">Réessayer</a></main></html>`,{headers:{
         'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
         'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}}))
     return
   }
-  if (url.origin!==self.location.origin || !url.pathname.startsWith('/portable/__media/')) return
-  const token=!url.search && /^\/portable\/__media\/([0-9a-f]{64})$/.exec(url.pathname)?.[1]
+  if (url.origin!==self.location.origin || !url.pathname.startsWith(prefix)) return
+  const token=!url.search && /^([0-9a-f]{64})$/.exec(url.pathname.slice(prefix.length))?.[1]
   event.respondWith(respond(event,token).catch(()=>failure(404)))
 })

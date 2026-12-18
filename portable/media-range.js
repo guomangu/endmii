@@ -2,7 +2,7 @@
 // One short-lived channel per HTTP request. No persistent token registry.
 import {bufferedChunks} from './play-queue.js'
 const PART = 4 * 1024 ** 2
-const scope = '/portable/'
+const scope = new URL('./',import.meta.url).pathname
 const routes = new Map()
 const script = new URL('./media-sw.js', import.meta.url).href
 let connecting
@@ -22,11 +22,20 @@ function incoming(event) {
 async function connect() {
   const workers = navigator.serviceWorker
   // Leave other applications' registrations untouched.
-  if (!workers || !isSecureContext || !location.pathname.startsWith(scope) ||
-      new URL(script).pathname !== scope + 'media-sw.js') return false
+  if (!workers || !isSecureContext || window!==window.top ||
+      !['/','/portable/'].includes(scope) || ![scope,scope+'index.html'].includes(location.pathname) ||
+      script!==location.origin+scope+'media-sw.js' || (scope==='/' && location.protocol!=='https:')) return false
   if (workers.controller && workers.controller.scriptURL !== script) return false
-  const current = await workers.getRegistration(scope)
-  if (current && [current.active,current.waiting,current.installing].some(w=>w && w.scriptURL!==script)) return false
+  // A root install needs a dedicated origin. Never replace a foreign
+  // registration, even when it is waiting or the page has no controller yet.
+  const registrations=await workers.getRegistrations()
+  for (const registration of registrations) {
+    if (scope!=='/' && !location.href.startsWith(registration.scope)) continue
+    const known=registration.scope===location.origin+scope ||
+      (scope==='/' && registration.scope===location.origin+'/portable/')
+    const owners=[registration.active,registration.waiting,registration.installing].filter(Boolean)
+    if (!known || !owners.length || owners.some(w=>w.scriptURL!==registration.scope+'media-sw.js')) return false
+  }
   await workers.register(script, {scope,updateViaCache:'none'})
   return new Promise(resolve => {
     const {port1,port2} = new MessageChannel()
