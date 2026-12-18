@@ -1,3 +1,4 @@
+import {desktopAction} from "./desktop-action-browser.mjs"
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
@@ -63,6 +64,11 @@ async function device(receiver){
     else{unexpected.push('confirmation imprévue');await dialog.dismiss()}
   })
   await page.route('**/*',route=>intercept(route,receiver).catch(()=>{unexpected.push('réseau');return route.abort()}))
+  if(receiver) await page.addInitScript(()=>{
+    window.saved=[]
+    Object.defineProperty(window,'PasswordCredential',{value:class {constructor(data){Object.assign(this,data,{type:'password'})}}})
+    Object.defineProperty(navigator,'credentials',{value:{store:async v=>{window.saved.push(v);return v},get:async()=>window.saved[0]}})
+  })
   await page.goto(app)
   return page
 }
@@ -70,7 +76,7 @@ try{
   const owner=await device(false),receiver=await device(true)
   await owner.click('#link-origin-access')
   await owner.fill('#link-origin',web)
-  await owner.fill('#link-relay','https://relay.example.org')
+  assert.ok(await owner.isHidden('#link-relay'))
   await owner.click('#link-origin-save')
   await owner.click('#link-origin-close')
   await owner.selectOption('#mode','create')
@@ -102,6 +108,8 @@ try{
   assert.ok(link!==cancelled && link.startsWith(web+'#pair=s3.'))
   assert.ok(!link.includes(fields.secretKey) && !link.includes(fields.password))
   assert.ok(await owner.locator('#handoff-qr').evaluate(canvas=>canvas.width>1 && canvas.height>1))
+  phase='bouton bureau'
+  await desktopAction(browser,web,link,'handoff-dialog')
   phase='collage et consentement S3'
   for(const accept of [false,true]){
     await receiver.click('#open-link-access')
@@ -126,16 +134,38 @@ try{
   await owner.click('#pair-approve')
   phase='ouverture manuelle'
   await receiver.waitForSelector('#pair-password')
+  for(const id of ['#remember-pair','#auto-pair']) assert.ok(!await receiver.isChecked(id))
   assert.equal(await receiver.inputValue('#pair-password'),'')
   assert.equal(authenticated,0)
   assert.deepEqual(written,['offer','offer','answer','accept','deliver'])
+  phase='nettoyage après échec'
+  const profiles=()=>receiver.evaluate(async()=> (await import('./local-profiles.js')).listProfiles())
+  await receiver.check('#remember-pair')
+  await receiver.check('#auto-pair')
+  await receiver.fill('#pair-password',randomId())
+  await receiver.click('#pair-login')
+  await receiver.locator('#handoff-status').filter({hasText:'Connexion impossible'}).waitFor()
+  assert.equal(await receiver.inputValue('#pair-password'),'')
+  for(const id of ['#remember-pair','#auto-pair']) assert.ok(!await receiver.isChecked(id))
+  assert.equal(await receiver.evaluate(()=>window.saved.length),0)
+  assert.deepEqual(await profiles(),[])
+  phase='sauvegarde après validation'
+  await receiver.check('#remember-pair')
+  await receiver.check('#auto-pair')
   await receiver.fill('#pair-password',fields.password)
   await receiver.click('#pair-login')
   await receiver.waitForSelector('#drive')
   assert.ok(authenticated>0)
-  assert.deepEqual(await receiver.evaluate(async()=> (await import('./local-profiles.js')).listProfiles()),[])
+  assert.equal((await profiles()).length,1)
+  assert.ok(await receiver.evaluate(pass=>window.saved.length===1 && window.saved[0].password===pass,fields.password))
+  phase='reprise du profil'
+  await receiver.reload()
+  await receiver.waitForSelector('#local-login')
+  await receiver.fill('#local-password',fields.password)
+  await receiver.click('#unlock')
+  await receiver.waitForSelector('#drive')
   assert.deepEqual(unexpected,[])
-  console.log('Association directe S3 simulée OK · refus, annulation, QR, collage, double accord et ouverture manuelle')
+  console.log('Association directe S3 simulée OK · refus, annulation, QR, collage, double accord, nettoyage, sauvegarde et reprise')
 }catch{
   throw Error('Association S3 simulée en échec · '+phase)
 }finally{await browser.close()}

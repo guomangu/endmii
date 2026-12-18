@@ -63,7 +63,9 @@ try{
   phase='configuration du domaine'
   await owner.click('#link-origin-access')
   await owner.fill('#link-origin',web)
+  await owner.click('#link-relay-advanced summary')
   await owner.fill('#link-relay',custom)
+  await owner.click('#link-relay-advanced summary')
   owner.once('dialog',d=>d.accept())
   await owner.click('#link-origin-save')
   await owner.click('#link-origin-close')
@@ -155,6 +157,7 @@ try{
   await owner.click('#pair-approve')
   phase='connexion sur le second appareil'
   await receiver.waitForSelector('#pair-password')
+  for(const id of ['#remember-pair','#auto-pair']) assert.ok(!await receiver.isChecked(id))
   assert.equal(reads,0)
   await receiver.fill('#pair-password',fields.password)
   await receiver.click('#pair-login')
