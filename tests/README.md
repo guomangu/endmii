@@ -1,5 +1,7 @@
 # Tests d’intégration
 
+Depuis la racine, `node --test tests/native-boundaries.mjs desktop/src/keyring.test.mjs` vérifie les garde-fous du microphone, les cinq ports WebView Android et le document principal autorisé pour le trousseau Linux. Les contrôles Android portent sur les sources, à compléter avec `android/verify.sh` sur l’APK final. La CI lance aussi `python3 -B packaging/test_preflight.py` pour contrôler les ressources Web, les scripts externes et des archives synthétiques, puis les [tests de confidentialité](../portable/tests/README.md).
+
 Le parcours Chromium [windows-browser.mjs](../portable/tests/windows-browser.mjs) de `ci.sh` contrôle l’export du profil chiffré, le changement de port, l’import et l’oubli. Compléter avec les [tests du lanceur](../windows/README.md) et les [contrôles de distribution](../DEVELOPPEMENT.md#qualification-rc17).
 
 Le [test HTTPS à froid](browser/README.md#ouverture-à-froid-via-https) mesure aussi le coût des requêtes CORS.

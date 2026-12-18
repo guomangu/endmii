@@ -1,3 +1,4 @@
+import {captureScreen} from './capture.mjs'
 import {chromium} from 'playwright'
 import {execFileSync} from 'node:child_process'
 import {mkdir,mkdtemp,rm,readFile} from 'node:fs/promises'
@@ -82,7 +83,7 @@ async function exercise({storage,objects,base,origin,unexpected}){
         const row=page.locator('.entry').filter({hasText:filename})
         await row.waitFor()
         const ready=Date.now()-start
-        await page.screenshot({path:join(output,'v'+version+'-'+index+'-'+rev+'.png')})
+        await captureScreen(page,{path:join(output,'v'+version+'-'+index+'-'+rev+'.png')})
         if(index===0){
           saved=new Map([...objects].map(([key,data])=>[key,Buffer.from(data)]))
           assert.ok(saved.size>=3)

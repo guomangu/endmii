@@ -1,5 +1,7 @@
 # Aperçu web
 
+Pour les captures de `views.mjs`, `rc17.mjs` et `upgrade.mjs`, `capture.mjs` masque les champs de mot de passe renseignés, les éléments de récupération et de partage ciblés, les marqueurs `GUUU_PRIVATE_CANARY_`, les signatures S3 et les fragments `#link=`, `#access=` et `#pair=` repérés dans le texte, les champs et certains attributs (titre, libellé, adresse, source). Les éléments marqués `data-private` sont aussi couverts. Vérifier le masquage en mémoire avec `node tests/browser/capture-test.mjs`. Utiliser uniquement des données fictives et inspecter les images avant diffusion. Le masque ne reconnaît pas le contenu arbitraire des images ou des vidéos.
+
 Voir la [matrice des actions](ACTIONS.md) pour distinguer aperçu, profil isolé et vérifications manuelles.
 À 320 et 1440 pixels, `preview.mjs` injecte uniquement un pont Tauri de test pour vérifier l’accueil verrouillé, le maintien du déverrouillage local et l’appel à `open_portable`. Le dialogue Linux démarre un import et un export fictifs sans accès HTTP. Le test vérifie la conservation des champs après annulation du sélecteur, leur effacement explicite, puis la pause, la réouverture, la reprise et l’annulation du transfert. Il ne lance pas le navigateur système.
 
