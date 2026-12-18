@@ -5,7 +5,8 @@ import {createWindowsProfiles,maxProfileBytes,decodeProfile} from './windows-pro
 import {exportWebProfile,importWebProfile,authorizeAuto,setProfileBridge,listProfiles,prepareProfile,saveProfile,unlockProfile,forgetProfile,setAuto,touchProfile,watchProfile,flushProfile} from './local-profiles.js'
 import {androidProfiles} from './android-profiles.js'
 import {defaultSort,compareEntries,normalizeSearch as normalize} from './sort.js'
-import {parseLink,defaultLinkRoute,validateWebBase,newLinkRoute,setLinkRoute,resetLinkOrigin,linkOriginPersistent} from './link-origin.js'
+import {decodeAccessFile,inspectIncoming,readQR,encodeAccessFile} from './access-file.js'
+import {defaultOrigin,parseLink,defaultLinkRoute,validateWebBase,newLinkRoute,setLinkRoute,resetLinkOrigin,linkOriginPersistent} from './link-origin.js'
 import {confirmCreationOrigin,desktopAction,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
 import {join,approve,ShareError} from './sharing.js'
 import {S3Error,normalize as normalizeStorage,discoverVaults} from './s3.js'
@@ -1250,6 +1251,8 @@ function registerSession(session,label){
   },{once:true})
 }
 function activate(session,folderId){
+  $('opening-report').hidden=true
+  $('opening-values').textContent=''
   clearDrive()
   current=session
   $('account-name').textContent=session.label
@@ -3412,7 +3415,6 @@ $('link-file').onclick=async()=>{
   const url=$('link-url').value
   if(!url) return
   try{
-    const {encodeAccessFile}=await import('./access-file.js')
     const blob=await encodeAccessFile(url)
     if(url===$('link-url').value) saveBackup(blob,'Acces-GUUU.guuu')
   }catch{
@@ -4032,7 +4034,6 @@ async function inspectPaste(file,scan=false){
       if(kind!=='access') throw Error()
     }
     if(revision!==pasteGeneration) return
-    const {decodeAccessFile,inspectIncoming,readQR}=await import('./access-file.js')
     const url=scan?await readQR(file):file?await decodeAccessFile(file):raw
     const link=await inspectIncoming(url)
     if(revision!==pasteGeneration) return
@@ -4081,7 +4082,6 @@ $('paste-link-form').onsubmit=async event=>{
   let link
   const revision=++pasteGeneration, ticket=generation
   try{
-    const {inspectIncoming}=await import('./access-file.js')
     link=await inspectIncoming(pasted.value.trim())
     if(revision!==pasteGeneration || ticket!==generation || busy || !$('paste-link-dialog').open ||
       !(connected?current && !$('drive').hidden:availableForLink())) return
@@ -4135,7 +4135,7 @@ $('defer-link').onclick=()=>{
   $('defer-link').hidden=true
 }
 function pageAddress(fragment){
-  if(!/^#(pair|link)=s3[.]/.test(fragment) && !fragment.includes('.v2.')) return 'https://guuu.fr/s/'+fragment
+  if(!/^#(pair|link)=s3[.]/.test(fragment) && !fragment.includes('.v2.')) return defaultOrigin()+'/s/'+fragment
   let base=location.origin+location.pathname.replace(/\/index\.html$/,'/')
   if(base==='https://guuu.fr/portable/') base='https://guuu.fr/s/'
   if(location.search || parseLink(base+fragment).webBase!==base) throw Error()
@@ -4145,7 +4145,6 @@ async function stagePageLink(fragment){
   const revision=++waitingRevision
   try{
     const url=pageAddress(fragment)
-    const {inspectIncoming}=await import('./access-file.js')
     const link=await inspectIncoming(url)
     if(revision!==waitingRevision || (waiting && waiting!==url && !confirm('Remplacer la demande en attente ?'))) return
     waiting=url
@@ -4159,7 +4158,6 @@ $('resume-link').onclick=async()=>{
   const url=waiting,revision=waitingRevision
   if(!url || busy || document.querySelector('dialog[open]')) return
   try{
-    const {inspectIncoming}=await import('./access-file.js')
     const link=await inspectIncoming(url)
     if(revision!==waitingRevision || busy || document.querySelector('dialog[open]')) return
     if(current && !$('drive').hidden && link.kind==='link' && canLeaveDrive()){
@@ -4175,7 +4173,7 @@ $('resume-link').onclick=async()=>{
     }
     discardWaiting()
     dispatchPageLink(link.fragment)
-  }catch{discardWaiting();error('Lien invalide ou expiré.')}
+  }catch{if(revision===waitingRevision){discardWaiting();error('Lien invalide ou expiré.')}}
 }
 window.addEventListener('hashchange',()=>{
   const fragment=takeLink()
