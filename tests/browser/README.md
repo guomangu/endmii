@@ -95,3 +95,11 @@ python3 -m http.server 19417 --bind 127.0.0.1 --directory "$root"
 Dans un autre terminal à la racine, lancer `node tests/browser/rc17.mjs`. Pour reproduire la référence, servir le dossier portable de la révision `20e72f0`. Chaque largeur démarre sur un profil vierge, sans service worker. Seuls les GET locaux sous /portable/ sont autorisés. Le test vérifie l’accès au formulaire de création et son indication de nouveau mot de passe, sans soumettre de données.
 
 Les PNG et JSON de `target/rc17/` sont locaux, ignorés et remplacés à chaque passage. Le délai mesure le temps depuis la navigation jusqu’au constat de visibilité du bouton. Le nombre d’entrées et les octets reçus estimés par Performance Timing couvrent les chargements terminés à cet instant. Des ressources peuvent encore arriver. Le bilan compte les requêtes interdites et relève les erreurs HTTP, réseau et JavaScript sans URL. Cette mesure couvre le début de T01 uniquement. Elle ne qualifie ni la création et réouverture du coffre ni les échanges S3 ni T02 à T24.
+
+## Aller-retour RC17 et révision locale
+
+Depuis la racine, lancer `node tests/browser/upgrade.mjs` après installation de Playwright et Chromium. Le test exige Git, tar et l’objet Git RC17 `20e72f0` dans le dépôt local. Un clone superficiel de CI peut manquer cet historique. Le banc reste hors de la suite CI standard. Il extrait avec `git archive` le client portable RC17 et celui de `HEAD`. Les changements non commités sont exclus.
+
+Pour chaque coffre v1 puis v2, Chromium utilise un profil temporaire distinct et alterne RC17, HEAD, RC17, HEAD. Le premier passage crée le coffre, mémorise le profil et importe un texte fictif. Chaque réouverture compare les octets téléchargés et le stockage simulé initial, sans PUT. Playwright intercepte les ressources locales et les requêtes S3 sans serveur à lancer. Les compteurs indiquent les lectures, écritures et octets envoyés à S3. Le délai en millisecondes comprend le temps entre navigation et apparition du fichier.
+
+Les huit captures sont conservées sous `target/upgrade/`, ignoré par Git. Les archives et profils temporaires sont supprimés en fin de test. Ce parcours exclut les caches du service worker, les migrations natives et les fournisseurs réels.
