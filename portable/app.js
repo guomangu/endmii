@@ -500,7 +500,7 @@ const controls=['direct','quick']
 const webClient=!windowsLauncher && !keyring && !androidProfiles && window===window.top &&
   location.protocol==='https:' && location.hostname!=='appassets.androidplatform.net'
 const browserEnabled=()=>webClient && autoEnabled() && rememberEnabled() && browserPasswordAvailable()
-const browserWarning='Demander au gestionnaire du navigateur de conserver ce mot de passe. Il peut le synchroniser sur vos appareils. Le coffre reste verrouillé au lancement. Supprimez cette entrée depuis le gestionnaire.'
+const browserWarning='Demander au gestionnaire du navigateur de conserver ce mot de passe. Selon ses réglages, il peut le synchroniser sur vos appareils ou remplir le champ. Le coffre reste verrouillé au lancement. Supprimez cette entrée depuis le gestionnaire.'
 const sentToBrowser='Demande transmise au gestionnaire de mots de passe. Vérifiez que le navigateur a bien enregistré cette entrée.'
 async function requestBrowserSave(profile,session,password,ticket){
   try{
@@ -516,8 +516,10 @@ let checking=false, keyringIssue=''
 function autoReason(){
   if(!rememberEnabled()) return 'Sauvegarde des identifiants désactivée. Utilisez votre mot de passe à chaque ouverture.'
   if(browserEnabled()) return ''
-  if(webClient) return !autoEnabled()?'Sauvegarde du mot de passe désactivée.':'Ce navigateur ne permet pas à GUUU de proposer directement l’enregistrement. Utilisez le remplissage de votre gestionnaire ou saisissez le mot de passe manuellement.'
+  if(webClient) return !autoEnabled()?'Sauvegarde du mot de passe désactivée.':'Ce navigateur ne permet pas à GUUU de proposer directement l’enregistrement. Selon ses réglages, votre gestionnaire peut remplir ce champ et synchroniser le mot de passe. Vous pouvez aussi le saisir manuellement.'
   if(keyring && !autoEnabled()) return 'Ouverture automatique désactivée. Utilisez votre mot de passe à chaque ouverture.'
+  if(!keyring && !windowsLauncher && !androidProfiles && location.protocol==='http:')
+    return 'Ouvrez GUUU sur un site HTTPS de confiance pour utiliser un gestionnaire de mots de passe compatible. Ici, saisissez votre mot de passe manuellement.'
   if(!keyring){
     const platform=windowsLauncher?'Le lanceur Windows':androidProfiles?'L’application Android':'Le navigateur'
     return platform+' ne sauvegarde pas le mot de passe. Saisissez-le à chaque ouverture. L’ouverture automatique nécessite GUUU pour Linux et son trousseau système.'
@@ -670,7 +672,7 @@ function localView(show){
   const profile=show && selected()
   const autocomplete=profile && webClient && autoEnabled() && rememberEnabled()
   $('local-browser-id').value=autocomplete?browserPasswordId(profile):''
-  $('local-password').autocomplete=autocomplete?'current-password':'off'
+  $('local-password').autocomplete=autocomplete && !browserPasswordAvailable()?'current-password':'off'
   $('browser-fill').hidden=!profile || !browserEnabled()
   $('auto-local').checked=!!(keyring && profile?.auto)
   localChoice()
@@ -744,7 +746,7 @@ async function disableAuto(profile){
 }
 $('forget-local').onclick=async()=>{
   const profile=selected()
-  if(!profile || busy || !confirm('Oublier ce profil local et ses secrets ? Vérifiez vos reprises de transfert en attente avant de continuer. Les fichiers S3 sont conservés.'+(windowsLauncher?' Supprimez vous-même le fichier téléchargé et ses copies.':webClient?' Supprimez séparément le mot de passe dans le gestionnaire du navigateur.':''))) return
+  if(!profile || busy || !confirm('Oublier ce profil local et ses secrets ? Vérifiez vos reprises de transfert en attente avant de continuer. Les fichiers S3 sont conservés.'+(windowsLauncher?' Supprimez vous-même le fichier téléchargé et ses copies.':webClient?' Supprimez séparément l’entrée '+browserPasswordId(profile).slice(0,13)+' dans le gestionnaire de mots de passe du navigateur.':''))) return
   working(true)
   try{
     if(keyring && (profile.auto || profile.suspended)) await disableAuto(profile)
