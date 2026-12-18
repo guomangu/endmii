@@ -407,8 +407,11 @@ with zipfile.ZipFile(sys.argv[1]) as z:
           space:{username:coords.username,envelope:await invitationEnvelope(envelope,password,scope,phrase),
             fingerprint:await sha256(envelope)}},phrase)
       // Deliberately advertise a different role than the encrypted invitation.
-      const link=await createAccessLink(blob,{...coords,kind,role:kind==='kit'?'kit':'contributor',ttl:3600})
-      return new URL(link.url).hash
+      // Legacy official links predate the two-address preference set above.
+      const link=await createAccessLink(blob,{...coords,origin:location.origin,kind,role:kind==='kit'?'kit':'contributor',ttl:3600})
+      const url=new URL(link.url)
+      if(url.origin!==location.origin || url.pathname!=='/s/' || url.hash.includes('.v2.')) throw Error('Format historique attendu')
+      return url.hash
     },{kind,bucket,phrase})
     const before=accessReads,id=kind==='kit'?'#quick':'#join'
     await guest.goto('about:blank')
