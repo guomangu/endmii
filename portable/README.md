@@ -24,16 +24,18 @@ Choisir explicitement la création. Conserver séparément la clé de récupéra
 
 ## Adresse publique des liens
 
-Les paramètres distinguent deux adresses modifiables sans redémarrage pour les futurs partages, accès et associations.
+Renseigner uniquement le site de secours dans les paramètres suffit. Les changements prennent effet sans redémarrage pour les nouveaux liens. Déplier les options avancées pour personnaliser le relais.
 
 - **Interface Web** — Site ouvert par le destinataire. Une installation statique peut servir le client à la racine ou sous `/portable/`. Le site officiel utilise `https://guuu.fr/s/` pour l’ouverture Android vérifiée. Le choix initial suit le site HTTPS courant, ou le site officiel pour les applications locales.
 - **Relais facultatif** — [Passerelle](../gateway/README.md#domaine-personnalisé) qui reçoit les enveloppes chiffrées et gère leur durée de vie. Le relais proposé est `https://guuu.fr`. Pour un hébergement autonome, indiquer son propre service HTTPS et y autoriser les origines Web de l’émetteur et du destinataire. Le compte et les données du Drive restent sur le stockage S3.
 
-Une ancienne préférence de domaine désigne l’interface. En mode avancé, si le relais proposé est distinct et que les deux adresses n’ont pas encore été approuvées, confirmer avant la création ou ouvrir les réglages pour choisir son propre service. Refuser ne contacte pas le relais. Les préférences sont locales à la page lorsque le stockage HTTPS est indisponible. Changer les adresses ne déplace ni le contenu du relais ni les liens existants.
+Une ancienne préférence de domaine désigne l’interface. Laisser le champ du relais vide pour conserver la proposition `https://guuu.fr`. La création via relais reste soumise à confirmation. Refuser ne contacte pas le relais. Les préférences sont locales à la page lorsque le stockage HTTPS est indisponible. Changer les adresses ne déplace ni le contenu du relais ni les liens existants.
 
 `link-origin.js` exige des noms DNS publics ASCII, sans port, identifiants, paramètres ou fragment. Cette validation ne garantit ni la résolution DNS ni la confiance dans le site. Sa page peut lire le fragment privé. Préférer le collage dans un client de confiance en cas de doute.
 
 `links.js` place le nom DNS du relais encodé en base64url dans le fragment v2. Le contexte authentifié de la capacité lie l’URL de l’interface, le relais, le type, l’identifiant et, pour les partages, le drapeau de protection. Le client vérifie l’empreinte publique de 128 bits et déchiffre la capacité avant toute requête au relais. Les requêtes d’API ne suivent aucune redirection. Les liens historiques `/s/` restent attachés à leur domaine initial. Le format le plus ancien sans empreinte est limité au service officiel.
+
+Depuis un site HTTPS validé, **Copier et ouvrir GUUU** demande votre accord avant la copie du lien complet et la demande de lancement. Seule la constante `guuu://open` est transmise au système. Vérifier l’application proposée. Si le navigateur ou le système refuse le lancement, ouvrir manuellement le client et utiliser **Ouvrir un lien GUUU**. Le presse-papiers peut conserver ou synchroniser le lien privé. Effacer sa copie après utilisation. Le collage depuis un autre canal reste possible sans charger le site.
 
 ## Kit de connexion privé
 
@@ -55,6 +57,8 @@ La politique du kit permet également GET et PUT avec création conditionnelle d
 Par défaut, transmettre directement le fichier du kit ou de l’invitation, avec sa phrase par un autre canal. Si le propriétaire choisit le relais, le lien à usage unique contient dans son fragment une capacité de lecture et une clé AES-GCM aléatoire. Le relais conserve le fichier déjà scellé dans une seconde enveloppe avec l’origine, la région, le compte et le rôle. La phrase reste à communiquer séparément. Confirmer l’ouverture retire le fichier du relais, y compris si la réception échoue ensuite. Comparer les indications du lien à celles reçues indépendamment avant de poursuivre. `account-kit.js` et `sharing.js` les comparent au fichier déchiffré avant toute connexion S3. Un dépôt seul identifie la boîte dédiée. Le lien ne modifie aucun droit IAM.
 
 L’appairage est réservé aux appareils du propriétaire connecté, hors boîte de dépôt. Afficher le QR et le scanner sur son autre appareil dans les deux minutes. Comparer le compte, l’origine HTTPS et les douze chiffres sur les deux écrans. Fermer en cas de doute. Les deux confirmations autorisent la transmission de **l’intégralité des accès S3 du propriétaire** au second appareil. Le mot de passe du coffre et la récupération ne transitent pas. Saisir le mot de passe sur le second appareil pour déverrouiller le coffre. Ne jamais transmettre ce QR à un tiers.
+
+Sur l’appareil associé, les choix de sauvegarde sont initialement décochés et indépendants de ceux de l’appareil émetteur. Pour mémoriser les accès S3, cocher la sauvegarde des identifiants avant de déverrouiller le coffre. Le second choix, si disponible, autorise le trousseau Linux ou transmet une demande au gestionnaire de mots de passe du navigateur HTTPS. Android conserve uniquement le profil chiffré. Sur Windows, télécharger le profil chiffré depuis **Gérer le compte** pour le réimporter plus tard. Le mot de passe reste nécessaire sur ces deux plateformes.
 
 **Par défaut, les deux appareils communiquent via le stockage S3 du propriétaire.** Le site configuré sert à charger l’interface de secours. Ouvrir le QR dans un navigateur uniquement si ce site est de confiance, car sa page peut lire le fragment. Coller le lien complet dans **Ouvrir un lien GUUU** pour éviter toute visite du site depuis le client natif. Vérifier l’origine du stockage avant de confirmer la première requête. Seul le domaine officiel permet l’ouverture automatique sur Android.
 

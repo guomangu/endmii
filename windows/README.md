@@ -12,7 +12,7 @@ Après un changement d’accès ou une mise à jour du journal, exporter à nouv
 
 Depuis un dossier local de confiance et après vérification de l’archive, ouvrir PowerShell dans ce dossier. Exécuter `./protocol.ps1 Install` pour enregistrer le protocole GUUU dans le compte courant. Exécuter `./protocol.ps1 Remove` avant tout déplacement ou retrait. Le script refuse une association existante à l’installation ou modifiée au retrait. Si la politique du système interdit les scripts, garder l’ouverture manuelle.
 
-Le site peut ensuite demander l’ouverture de `guuu://open`. Coller le lien de partage dans l’application après avoir vérifié sa destination. Seule la constante de lancement doit circuler dans le protocole. Le presse-papiers peut conserver ou synchroniser le lien, à effacer après usage.
+Tout site HTTPS validé peut ensuite demander l’ouverture de `guuu://open` après confirmation. Vérifier le client proposé et coller le lien privé dans **Ouvrir un lien GUUU**. Si le lancement est bloqué, ouvrir le client manuellement. Seule la constante de lancement doit circuler dans le protocole. Le presse-papiers peut conserver ou synchroniser le lien, à effacer après usage.
 
 ## Compilation et validation
 

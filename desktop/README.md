@@ -140,7 +140,7 @@ Depuis l’accueil Linux, utiliser **Transferts en arrière-plan** avec un compt
 
 Installer Node.js 22 ou ultérieur dans `/usr/bin/node` et Zenity dans `/usr/bin/zenity`. La construction de l’interface produit aussi `../target/transfer/runner.cjs` que le binaire Rust incorpore. Les contrôles et ce script sont recréés dans `$XDG_RUNTIME_DIR/guuu-transfer`. Les marqueurs de reprise chiffrés résident dans `$XDG_STATE_HOME/guuu-transfer` ou `~/.local/state/guuu-transfer`. Ces données privées restent hors dépôt.
 
-L’association [Linux](../packaging/README.md) ouvre une fenêtre privée indépendante avec la commande fixe `/usr/bin/guuu-desktop --drive guuu://open`. Le lanceur du paquet ouvre le Drive sans URI. L’action **Bureau complet** ou `/usr/bin/guuu-desktop` sans argument ouvre l’accueil historique. Coller le lien dans le Drive. Les autres fenêtres restent intactes.
+L’association [Linux](../packaging/README.md) ouvre une fenêtre privée indépendante avec la commande fixe `/usr/bin/guuu-desktop --drive guuu://open`. Le lanceur du paquet ouvre le Drive sans URI. L’action **Bureau complet** ou `/usr/bin/guuu-desktop` sans argument ouvre l’accueil historique. Un site HTTPS validé peut demander ce lancement après confirmation. Vérifier le client proposé, coller le lien privé dans le Drive et effacer le presse-papiers. Les autres fenêtres restent intactes.
 
 ## Trousseau Linux facultatif
 
