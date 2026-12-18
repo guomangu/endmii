@@ -225,7 +225,7 @@ async function share(){
       window.audioReleased=()=>{
         // Chromium may retain the last selected URL as historical text.
         if(!revoked || el.isConnected || !el.paused || el.hasAttribute('src') ||
-            el.srcObject || el.querySelector('source') || el.networkState!==el.NETWORK_EMPTY ||
+            el.srcObject || el.querySelector('source') || ![el.NETWORK_EMPTY,el.NETWORK_NO_SOURCE].includes(el.networkState) ||
             el.readyState!==el.HAVE_NOTHING || (el.currentSrc && el.currentSrc!==source)) return false
         URL.revokeObjectURL=revoke
         return true
