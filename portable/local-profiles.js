@@ -37,7 +37,10 @@ function web(change,signal){
       try {
         signal?.throwIfAborted()
         tx=db.transaction('profiles',change?'readwrite':'readonly')
-        const abort=()=>tx.abort()
+        const abort=()=>{
+          // A completion event may already be queued when the session closes.
+          try{tx.abort()}catch{}
+        }
         signal?.addEventListener('abort',abort,{once:true})
         tx.onabort=()=>{signal?.removeEventListener('abort',abort);reject(new Error('Transaction locale annulée.'))}
         tx.oncomplete=()=>{signal?.removeEventListener('abort',abort);resolve(rows)}
@@ -124,24 +127,61 @@ function current(rows,id,generation){
   check(row && row.generation===generation)
   return row
 }
-export async function prepareProfile(config,password,{auto=false,id,generation,journalAnchor,fingerprint,signal,reference=config.reference}={}){
+async function matchingVault(row,password,identity,fingerprint,location,move,signal){
+  signal?.throwIfAborted()
+  const key=await derive(password,row.salt)
+  signal?.throwIfAborted()
+  let data
+  try{data=await unseal(key,bytes(row.ciphertext),context(row))}
+  catch(error){
+    if(error.name==='OperationError') return false
+    throw error
+  }
+  try{
+    const old=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data))
+    return old.access==='owner' && old.identity.prefix===identity.prefix &&
+      old.identity.id===identity.id && old.fingerprint===fingerprint &&
+      (move || old.location.url===location.url)
+  }finally{data.fill(0)}
+}
+
+export async function prepareProfile(config,password,{auto=false,id,generation,journalAnchor,fingerprint,signal,reference=config.reference,move=false}={}){
   const replacing=id!==undefined
   if(!replacing) id=randomId()
   journalAnchor=anchor(journalAnchor)
   check(valid(id) && valid(fingerprint) && typeof auto==='boolean' && !config.sessionToken)
-  const previous=(await transact(undefined,signal)).find(r=>r.id===id)
+  const catalog=await transact(undefined,signal)
+  const previous=catalog.find(r=>r.id===id)
   check(replacing ? previous && previous.generation===generation : !previous && generation===undefined)
   const location=normalize(config)
   const identity=reference!==undefined ? parseReference(reference) : identityV1(await legacyId(location))
-  const row={version:1,id,generation:randomId(),salt:randomId().slice(0,32),auto,suspended:false}
+  // The catalogue has opaque random IDs. Check one envelope at a time
+  // (at most 32) rather than publishing a stable cross-device vault tag.
+  for(const candidate of replacing && !move?[previous]:catalog){
+    if(replacing && previous===candidate){
+      check(await matchingVault(candidate,password,identity,fingerprint,location,move===true,signal))
+    }else if(await matchingVault(candidate,password,identity,fingerprint,location,false,signal)){
+      throw Object.assign(new Error('Ce coffre possède déjà un profil sur cet appareil.'),{code:'existing_profile'})
+    }
+  }
+  // An unconfirmed native write must never authorize an automatic launch.
+  check(!auto || bridge)
+  const row={version:1,id,generation:randomId(),salt:randomId().slice(0,32),auto,suspended:auto}
   signal?.throwIfAborted()
   const key=await derive(password,row.salt)
   signal?.throwIfAborted()
   const data=encoder.encode(JSON.stringify({identity,reference,location,access:'owner',fingerprint,journalAnchor}))
-  try {row.ciphertext=hex(await seal(key,data,context(row)))}
-  finally {data.fill(0)}
+  try {
+    row.ciphertext=hex(await seal(key,data,context(row)))
+    // Verify the exact serialized envelope before publishing the new generation.
+    const decoded=await unseal(key,bytes(row.ciphertext),context(row))
+    try{check(decoded.length===data.length && decoded.every((value,i)=>value===data[i]))}
+    finally{decoded.fill(0)}
+    signal?.throwIfAborted()
+  } finally {data.fill(0)}
   validate([row])
-  pending.set(row,{previous,signal,key})
+  const generations=new Map(catalog.map(item=>[item.id,item.generation]))
+  pending.set(row,{previous,signal,key,generations})
   return Object.freeze(row)
 }
 export async function saveProfile(row,{signal}={}){
@@ -150,12 +190,16 @@ export async function saveProfile(row,{signal}={}){
   pending.delete(row)
   await transact(rows=>{
     state.signal?.throwIfAborted()
+    check(rows.length===state.generations.size && rows.every(item=>state.generations.get(item.id)===item.generation))
     const current=rows.find(r=>r.id===row.id)
     check(current?.generation===state.previous?.generation && current?.suspended===state.previous?.suspended &&
       current?.auto===state.previous?.auto && current?.ciphertext===state.previous?.ciphertext)
     return [row,...rows.filter(r=>r!==current)]
   },signal??state.signal)
-  if(!bridge) navigator.storage?.persist?.().catch(()=>{})
+  if(!bridge){
+    // Retention is advisory. Denial must not mask a committed transaction.
+    try{void navigator.storage?.persist?.().catch(()=>{})}catch{}
+  }
   const profile=header(row)
   opened.set(profile,{row,key:state.key})
   return profile
