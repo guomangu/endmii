@@ -1,4 +1,4 @@
-import {observePlayback,nativeEvent} from './playback-log.js'
+import {observePlayback,nativeEvent,playbackIntent} from './playback-log.js'
 import * as background from './background.js'
 background.observeNative?.(nativeEvent)
 import {notifyVideo,notifyTransfer,notifyMedia,nativeApp,pulse} from './background.js'
@@ -154,7 +154,7 @@ async function stream(view, source, current) {
 }
 
 export async function download(session, entry, outside) {
-  if (session.access === 'inbox') return
+  if (session.access === 'inbox' || session.locked || session.signal?.aborted) return
   // Downloads started in the file list belong to its account, not the dialog.
   const controller = outside || new AbortController()
   const {signal} = controller
@@ -254,6 +254,7 @@ export async function closeViewer(handoff=false,keepStage=false) {
   const { player, session, entry, dialog, url } = view
   const seconds = player?.ended ? 0 : player?.currentTime
   if (player) {
+    if(document.pictureInPictureElement===player) void document.exitPictureInPicture?.().catch(()=>{})
     player.pause()
     player.removeAttribute('src')
     player.load()
@@ -263,7 +264,7 @@ export async function closeViewer(handoff=false,keepStage=false) {
     dialog.remove()
   } else dialog.onkeydown=null
   if (url) URL.revokeObjectURL(url)
-  if (session.access === 'owner' && !session.locked && (!session.hasEntry || session.hasEntry(entry.id)) && view.ready && Number.isFinite(seconds)) {
+  if (session.access === 'owner' && !session.locked && !session.signal?.aborted && (!session.hasEntry || session.hasEntry(entry.id)) && view.ready && Number.isFinite(seconds)) {
     await session.resume(entry.id, Math.floor(seconds))
   }
 }
@@ -284,6 +285,8 @@ const openingStream = 'Ouverture du flux chiffré…'
 const streamingHint = 'Lecture progressive sans reprise automatique.'
 
 function startPlayback(player, status, hint) {
+  if(active?.player!==player || !active.intent.valid()) return
+  active.intent.play()
   player.play().catch(error => {
     if (error.name === 'AbortError' || !player.isConnected) return
     if (playbackStatus(status)) status.textContent = hint
@@ -297,7 +300,10 @@ function playbackStatus(status) {
 function transport(dialog, player, panel, status, controls) {
   const change = () => {
     if (!player.paused) {
-      if(active?.player===player) active.log?.('user-pause')
+      if(active?.player===player){
+        active.intent.pause()
+        active.log?.('user-pause')
+      }
       return player.pause()
     }
     startPlayback(player,status,playbackHint)
@@ -480,13 +486,15 @@ function audioCard(view,panel,file,current){
   return time
 }
 
-function systemControls(player, status, previous, next, finish) {
+function systemControls(player, status, previous, next, finish, intent) {
   const system=nativeApp ? null : navigator.mediaSession
   const play=()=>{if(!closed) startPlayback(player,status,playbackHint)}
   const pause=()=>{
-    if(closed) return
+    if(closed || !intent.valid()) return
+    intent.pause()
     active?.log?.('system-pause')
     player.pause()
+    sync()
   }
   const commands={play,pause,next,previous,stop:finish}
   let closed=false
@@ -507,7 +515,7 @@ function systemControls(player, status, previous, next, finish) {
     } catch { /* Some engines expose the API without support for this media. */ }
   }
   function sync() {
-    if(closed || player.error) return
+    if(closed || player.error || !intent.valid()) return
     const state=player.paused || player.ended?'paused':'playing'
     notifyMedia(state,commands)
     if(system) system.playbackState=state
@@ -516,7 +524,7 @@ function systemControls(player, status, previous, next, finish) {
   function register(enable) {
     if(!system) return
     for(const [name,handler] of Object.entries(handlers)) {
-      try { system.setActionHandler(name,enable && handler ? args=>{if(!closed) handler(args)} : null) }
+      try { system.setActionHandler(name,enable && handler ? args=>{if(!closed && intent.valid()) handler(args)} : null) }
       catch { /* Each action is optional. */ }
     }
   }
@@ -669,7 +677,8 @@ export async function preview(session, entry, visibleEntries = [], mini=false, s
 }
 
 async function play(session,entry,state,mini,reuse) {
-  if (session.access === 'inbox') return
+  if (session.access === 'inbox' || session.locked || session.signal?.aborted) return
+  if(Number.isFinite(session.expires) && session.expires<=Date.now()) return
   const handoff=nativeApp && active?.session===session && !!active.player && media(entry)
   const prefix=active?.session===session && active.pending?.id===entry.id
     ? active.pending.take() : new Map()
@@ -680,6 +689,21 @@ async function play(session,entry,state,mini,reuse) {
   mini=mini && media(entry)
   const view = active = { dialog, session, entry, prefix, cancel: new AbortController() }
   const current = () => active === view && !session.locked
+  const intent=view.intent=playbackIntent(session,view.cancel.signal,current)
+  const invalidate=()=>{
+    if(active===view && !intent.valid()) void closeViewer().catch(()=>{})
+  }
+  session.signal?.addEventListener('abort',invalidate,{once:true,signal:view.cancel.signal})
+  document.addEventListener('visibilitychange',invalidate,{signal:view.cancel.signal})
+  if(Number.isFinite(session.expires)){
+    let timer
+    const check=()=>{
+      if(!intent.valid()) return invalidate()
+      timer=setTimeout(check,Math.min(2147483647,session.expires-Date.now()))
+    }
+    view.cancel.signal.addEventListener('abort',()=>clearTimeout(timer),{once:true})
+    check()
+  }
   dialog.classList.add('guuu-viewer')
   dialog.setAttribute('aria-labelledby', 'guuu-view-title')
   const title = element('h2', entry.name)
@@ -694,11 +718,12 @@ async function play(session,entry,state,mini,reuse) {
   const finish = () => {
     if(current()) return closeViewer().catch(() => window.alert('Position de lecture non enregistrée.'))
   }
-  if(nativeApp && media(entry) && !handoff) notifyMedia('off',{stop:finish})
+  const openingControls={stop:finish,pause:intent.pause}
+  if(nativeApp && media(entry) && !handoff) notifyMedia('off',openingControls)
   if(handoff) {
     // Android cannot restart the foreground service from a hidden WebView.
     // Keep it paused only while opening the next track in this session.
-    notifyMedia('paused',{stop:finish})
+    notifyMedia('paused',openingControls)
     view.transition=setTimeout(()=>{
       if(current() && (!view.player || view.player.paused)) notifyMedia('off')
     },30000)
@@ -900,7 +925,25 @@ async function play(session,entry,state,mini,reuse) {
       const mime=format(entry)
       if(largeMedia){
         const patch=index===undefined?undefined:(bytes,offset)=>mp4.patch(index,bytes,offset)
-        const range=await openRange(session,entry,mime,view.cancel.signal,prefix,patch)
+        const report=code=>{
+          if(!range || !intent.valid() || view.range!==range) return
+          if(code==='retrying') status.textContent='Connexion interrompue. Nouvelle tentative…'
+          else if(code==='resumed'){
+            if(status.textContent==='Connexion interrompue. Nouvelle tentative…') status.textContent=''
+          }else{
+            const message={
+              expired:'Accès expiré. Demandez un nouveau lien.',
+              revoked:'Accès retiré. Lecture interrompue.',
+              denied:'Lecture refusée. Vérifiez vos droits.',
+              missing:'Fichier indisponible. Actualisez le Drive.',
+              integrity:'Intégrité du média non confirmée. Lecture interrompue.',
+              network:'Connexion interrompue. Vérifiez le réseau puis rouvrez le fichier.'
+            }[code]
+            if(message) failed(message)
+          }
+        }
+        let range
+        range=await openRange(session,entry,mime,view.cancel.signal,prefix,patch,report)
         if(!range) throw new Error()
         return {url:range.url,range}
       }
@@ -969,13 +1012,28 @@ async function play(session,entry,state,mini,reuse) {
         install(next)
       }catch{failed()}
     }
-    function failed() {
-      if (!current()) return
-      releaseRange(view)
+    function failed(message) {
+      if (!current() || view.cancel.signal.aborted) return
+      intent.pause()
+      view.ready=false
       view.cancel.abort()
+      view.cleanup?.()
+      view.cleanup=undefined
+      clearTimeout(view.transition)
+      if(view.player){
+        if(document.pictureInPictureElement===view.player) void document.exitPictureInPicture?.().catch(()=>{})
+        view.player.pause()
+        view.player.removeAttribute('src')
+        view.player.load()
+      }
+      view.remux?.close()
+      view.remux=undefined
+      if(view.url) URL.revokeObjectURL(view.url)
+      view.url=undefined
+      releaseRange(view)
       view.pending?.cancel()
       discardPrefix(prefix)
-      status.textContent = media(entry) ?
+      status.textContent = typeof message==='string' ? message : media(entry) ?
         'Lecture impossible. Vérifiez la connexion et la prise en charge du codec par ce navigateur, ou téléchargez le fichier.' :
         'Aperçu impossible dans ce navigateur. Essayez le téléchargement.'
       if (media(entry)) notifyMedia('off')
@@ -1002,7 +1060,7 @@ async function play(session,entry,state,mini,reuse) {
     node.onerror = () => {
       // Only switch transports before metadata. Later errors must not restart
       // the title, discard the playhead or duplicate tracks and system hooks.
-      if(!current() || recovering) return
+      if(!intent.valid() || recovering) return
       if(view.range) view.log?.('range-error')
       if(view.remux) return void nativeFallback()
       if(!view.ready && selected!==undefined && (!initialized || switching?.previous!==undefined)){
@@ -1033,7 +1091,10 @@ async function play(session,entry,state,mini,reuse) {
             if(!current()) return
             try {
               if(document.pictureInPictureElement===node) await document.exitPictureInPicture()
-              else await node.requestPictureInPicture()
+              else{
+                await node.requestPictureInPicture()
+                if(!intent.valid() && document.pictureInPictureElement===node) await document.exitPictureInPicture()
+              }
             } catch {
               if(current()) status.textContent='Fenêtre indisponible. '+hint
             }
@@ -1045,10 +1106,15 @@ async function play(session,entry,state,mini,reuse) {
       node.controls = true
       node.playsInline = true
       remoteControl(node,actions,status)
-      const stopControls=systemControls(node,status,back,next,finish)
+      const stopControls=systemControls(node,status,back,next,finish,intent)
       const stopWake=keepVideoAwake(node,notifyVideo)
       view.cleanup=()=>{stopWake();stopControls()}
+      node.onplay = () => {
+        if(!intent.valid()) return node.pause()
+        if(!node.paused) intent.play()
+      }
       node.onpause = () => {
+        if(current() && node.paused && !node.ended && view.ready) intent.pause()
         if (session.access === 'owner' && current() && view.ready && !node.ended && node.currentTime > 0)
           Promise.resolve(session.resume(entry.id, Math.floor(node.currentTime))).catch(() => {
             if (current()) status.textContent = 'Position non enregistrée.'
@@ -1076,7 +1142,7 @@ async function play(session,entry,state,mini,reuse) {
       }
       node.ondurationchange = node.onresize = metadata
       node.onloadedmetadata = () => {
-        if (!current()) return
+        if (!intent.valid()) return
         if(view.ready || recovering) return
         if(!initialized){
           initialized=true
@@ -1104,7 +1170,7 @@ async function play(session,entry,state,mini,reuse) {
         switching=null
         view.ready = true
         void metadata()
-        if(autoplay) startPlayback(node,status,startupHint)
+        if(autoplay && intent.automatic()) startPlayback(node,status,startupHint)
         else if(status.textContent===openingStream) status.textContent=''
       }
       node.onplaying = () => {
@@ -1112,7 +1178,7 @@ async function play(session,entry,state,mini,reuse) {
         clearTimeout(view.transition)
         if (current() && playbackStatus(status)) status.textContent = progressive ? streamingHint : ''
       }
-      node.onended=()=>{if(current()) next()}
+      node.onended=()=>{if(node.ended && intent.automatic()) next()}
       node.addEventListener('timeupdate',()=>{if(prefix.size<12 && !view.pending) warm()})
     } else if (type === 'image') {
       node.alt = entry.name
