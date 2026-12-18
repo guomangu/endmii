@@ -92,12 +92,22 @@ export function migrate(session,config,password,options={}){
 
 // Executed under the source session's serial queue. Never enqueue another source task.
 export async function runMigration(operation,session,config,password,
-  {plan,signal,onProgress=()=>{},recover=false,conditionalVerified=false},source,verify){
+  {plan,signal,accounts,onProgress=()=>{},recover=false,conditionalVerified=false},source,verify){
   const report=message=>{ signal.throwIfAborted(); onProgress(message); signal.throwIfAborted() }
   const route=normalize({...config,username:config.username || session.coordinates.username})
   const {reference}=session
   check(route.url!==session.coordinates.url,'Choisissez une destination distincte de la source.')
   check(config.reference===undefined || config.reference===reference,'Référence de destination incompatible.')
+  // A connection ID includes credentials. Isolation instead follows the
+  // normalized storage origin and exact vault prefix, across all local roles.
+  const isolated=()=>{
+    if(!accounts) return
+    for(const {session:other} of accounts.values()){
+      check(other.locked || other.coordinates?.url!==route.url || other.reference!==reference,
+        'La destination est déjà ouverte. Verrouillez-la avant de recommencer.')
+    }
+  }
+  isolated()
   const target=new S3(route,reference,signal)
   const id=await sha256(JSON.stringify(['migration-v1',session.connectionId,route.url,route.region,route.accessKey,reference]))
   const binding=await sha256(JSON.stringify([id,route.username,route.secretKey]))
@@ -114,12 +124,15 @@ export async function runMigration(operation,session,config,password,
     const result=Object.freeze({count:a.size,bytes,existing:b.size,source:session.coordinates.url,
       target:route.url,reference,resumed:record.resumed,persistent:await record.write(b.size)})
     signal.throwIfAborted()
-    plans.set(result,{session,binding,a,b})
+    isolated()
+    plans.set(result,{session,binding,a,b,isolated})
     return result
   }
   check(conditionalVerified===true,'Confirmez la capacité et la protection conditionnelle du stockage de destination.')
   const pending=plans.get(plan)
   check(operation==='copy' && pending?.session===session && pending.binding===binding,'Vérifiez à nouveau la destination.')
+  const ensureIsolated=pending.isolated
+  ensureIsolated()
   plans.delete(plan)
   const {a,b}=pending
   report('Contrôle de la source et des accès…')
@@ -140,6 +153,7 @@ export async function runMigration(operation,session,config,password,
     report('Copie chiffrée · '+(processed+1)+' / '+a.size)
     const bytes=await read(source,path,a.get(path).size)
     signal.throwIfAborted()
+    ensureIsolated()
     try{await target.put(path,bytes)}
     catch(error){if(error.code!=='exists') throw error}
     check(same(bytes,await read(target,path,bytes.length)),conflict)
@@ -177,7 +191,8 @@ export async function runMigration(operation,session,config,password,
     compare(a,await inventory(source))
     compare(copied,await inventory(target))
     signal.throwIfAborted()
-    verified.set(destination,{session,source,target,a,copied,digests,signal,detach})
+    ensureIsolated()
+    verified.set(destination,{session,source,target,a,copied,digests,signal,detach,ensureIsolated})
     record.clear()
     return destination
   }catch(error){destination.lock();throw error}
@@ -195,6 +210,7 @@ export async function confirmMigration(session,destination){
   const active=()=>{
     signal.throwIfAborted()
     destination.signal.throwIfAborted()
+    review.ensureIsolated()
   }
   try{
     active()

@@ -30,6 +30,8 @@ L’écriture désigne le parcours du client actuel avec les droits nécessaires
 
 ## Migration avec interruption contrôlée
 
+Dans la même fenêtre, verrouiller toute session ouverte sur l’adresse de destination et le même préfixe, même si les clés S3 diffèrent. L’assistant contrôle les sessions de cette fenêtre pendant la comparaison, avant chaque envoi et à la confirmation. Il ne détecte pas les autres fenêtres, les autres appareils ni deux adresses différentes desservant le même stockage.
+
 Pour chaque ligne, faire un essai séparé sur deux espaces isolés. Interrompre au point indiqué, fermer le client, le rouvrir puis vérifier le résultat attendu. Garder la source et les autres appareils sans écriture pendant tout l’essai. Vérifier la prise en charge des créations conditionnelles sur la cible, la capacité et le coût des relectures.
 
 | Interruption simulée | Reprise et critère de passage |

@@ -4199,7 +4199,7 @@ async function migrationAction(copy){
     const route=normalizeStorage({username:source.coordinates.username,...Object.fromEntries(
       ['url','region','accessKey','secretKey'].map(field=>[field,$('migration-'+field).value]))})
     if(!copy){
-      const result=await inspectMigration(source,route,{signal,onProgress:report})
+      const result=await inspectMigration(source,route,{signal,onProgress:report,accounts})
       signal.throwIfAborted()
       migrationPlan=result
       $('migration-plan').textContent=result.source+' → '+result.target+' · '+result.count+' objets, '+size(result.bytes)+
