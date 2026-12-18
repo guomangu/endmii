@@ -86,3 +86,35 @@ test('Sans ETag aucun DELETE, après échéance aucun GET',async t=>{
   await assert.rejects(openLink(incoming.fragment,'',undefined,undefined,incoming),LinkError)
   assert.deepEqual(calls,['PUT'])
 })
+
+test('Aperçu figé sans secrets et nettoyage limité aux manifestes authentifiés expirés',async t=>{
+  const {previewShare}=await import('../links.js')
+  const {owner,ids,state,calls}=await setup(t)
+  const preview=previewShare(owner.entries,ids)
+  assert.equal(preview.rights,'read')
+  assert.equal(preview.frozen,true)
+  assert.equal(preview.folders.length,1)
+  for(const options of [{rights:'write'},{sync:true},{frozen:false}]){
+    await assert.rejects(owner.shareLink(ids,{ttl:60,...options}),/figée/)
+  }
+  const item={...await owner.shareLink(ids,{ttl:60,webBase}),label:'Dossier'}
+  await owner.mkdir(ids[0],'Ajout ultérieur')
+  const route={...parseLink(item.url),confirmed:true}
+  const guest=await openLink(route.fragment,'',undefined,undefined,route)
+  assert.deepEqual(guest.entries.map(e=>e.id),ids)
+  guest.lock()
+  const early={...item,expires:Date.now()-1}
+  await owner.saveLinks([early])
+  assert.deepEqual(await owner.cleanupExpiredShares([early]),{removed:[],failed:[item.id]})
+  await owner.saveLinks([item])
+  assert.deepEqual(await owner.cleanupExpiredShares([item]),{removed:[],failed:[]})
+  assert.deepEqual(calls,['PUT','GET'])
+  t.mock.method(Date,'now',()=>item.expires+1)
+  state.etag='"new"'
+  assert.deepEqual(await owner.cleanupExpiredShares([item]),{removed:[],failed:[item.id]})
+  assert.ok(state.box)
+  state.etag=item.etag
+  assert.deepEqual(await owner.cleanupExpiredShares([item]),{removed:[item.id],failed:[]})
+  assert.deepEqual(calls,['PUT','GET','DELETE','DELETE'])
+  assert.equal(owner.entries.length,2)
+})
