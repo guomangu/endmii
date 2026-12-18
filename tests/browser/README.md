@@ -81,3 +81,17 @@ Les 1 405 événements chiffrés avant mesure représentent 25 dossiers et 1 380
 Lancer `node tests/browser/index-https.mjs --delay=50` et ajouter `--http2` pour HTTP/2. Le module partagé `synthetic-https.mjs` fournit le même jeu de données que le test à froid. Pour ce scénario, chaque objet possède une taille et un ETag. Seules les créations conditionnelles des fragments et des têtes de l’index sont acceptées en mémoire.
 
 Comparer les temps moteur et les compteurs réseau de la première ouverture, de la construction explicite, puis d’une ouverture dans un contexte Chromium neuf. Le test exige la même projection complète, 1 405 événements réutilisés et moins de GET, tout en autorisant des lectures témoins. Les ouvertures ne doivent rien écrire. Ces mesures excluent le rendu et ne qualifient aucun fournisseur réel.
+
+## Référence RC17 du client portable
+
+Après installation de Playwright comme ci-dessus, servir uniquement le dossier portable depuis la racine du dépôt dans un terminal isolé.
+
+```sh
+root=$(mktemp -d)
+ln -s "$PWD/portable" "$root/portable"
+python3 -m http.server 19417 --bind 127.0.0.1 --directory "$root"
+```
+
+Dans un autre terminal à la racine, lancer `node tests/browser/rc17.mjs`. Pour reproduire la référence, servir le dossier portable de la révision `20e72f0`. Chaque largeur démarre sur un profil vierge, sans service worker. Seuls les GET locaux sous /portable/ sont autorisés. Le test vérifie l’accès au formulaire de création et son indication de nouveau mot de passe, sans soumettre de données.
+
+Les PNG et JSON de `target/rc17/` sont locaux, ignorés et remplacés à chaque passage. Le délai mesure le temps depuis la navigation jusqu’au constat de visibilité du bouton. Le nombre d’entrées et les octets reçus estimés par Performance Timing couvrent les chargements terminés à cet instant. Des ressources peuvent encore arriver. Le bilan compte les requêtes interdites et relève les erreurs HTTP, réseau et JavaScript sans URL. Cette mesure couvre le début de T01 uniquement. Elle ne qualifie ni la création et réouverture du coffre ni les échanges S3 ni T02 à T24.
