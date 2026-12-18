@@ -69,6 +69,13 @@ test('Interface et relais indépendants, préférence héritée et confirmation 
     assert.throws(()=>creationOrigin())
     assert.equal(prefs.size,1)
   }
+  for(const optional of [undefined,'']){
+    const siteOnly=setLinkRoute(chosen+'/portable/',optional)
+    assert.equal(siteOnly.requiresConsent,true)
+    assert.deepEqual(newLinkRoute(),siteOnly)
+    assert.equal(JSON.parse(prefs.get('guuu:link-route:v2')).origin,'')
+    assert.throws(()=>creationOrigin())
+  }
   const relay='https://relay.example.org'
   const configured=setLinkRoute(chosen+'/portable/',relay)
   assert.deepEqual(newLinkRoute(),configured)
