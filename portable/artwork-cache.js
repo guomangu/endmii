@@ -2,7 +2,17 @@
 // No journal, credentials or pending transfer records share this namespace.
 import {seal,unseal,sha256} from './crypto.js'
 const prefix='guuu:art:v1:'
-const limit=1024*1024
+const ceiling=1024*1024
+// Browser estimates are origin-wide bytes. Allow at most 5% of remaining
+// space, counting two bytes per localStorage code unit. Quotas can differ.
+async function budget(){
+  try{
+    const estimate=await globalThis.navigator?.storage?.estimate?.()
+    if(Number.isFinite(estimate?.quota) && Number.isFinite(estimate.usage))
+      return Math.max(0,Math.min(ceiling,Math.floor((estimate.quota-estimate.usage)/40)))
+  }catch{}
+  return ceiling
+}
 const valid=id=>typeof id==='string' && /^[a-f0-9]{64}$/.test(id)
 const epoch=new Map()
 function keys(){
@@ -50,10 +60,13 @@ export function artworkStore(profile,connection,key,signal){
         let text=''
         for(let i=0;i<box.length;i+=8192) text+=String.fromCharCode(...box.subarray(i,i+8192))
         const data=Date.now()+'.'+btoa(text)
-        let total=data.length
+        const limit=await budget()
+        if(!active()) return
+        const fits=data.length<=limit
+        let total=fits ? data.length : 0
         const older=[]
         for(const name of keys()){
-          if(name===id) continue
+          if(name===id && fits) continue
           const record=localStorage.getItem(name)||''
           total+=record.length
           older.push({name,size:record.length,time:parseInt(record,10)||0})
@@ -64,7 +77,15 @@ export function artworkStore(profile,connection,key,signal){
           localStorage.removeItem(old.name)
           total-=old.size
         }
-        localStorage.setItem(id,data)
+        if(!fits) return
+        try{localStorage.setItem(id,data)}
+        catch(error){
+          // A separate localStorage quota may be tighter. Reclaim at most
+          // one old thumbnail and retry once, never other application data.
+          if(error.name!=='QuotaExceededError' || !older.length) return
+          localStorage.removeItem(older[0].name)
+          localStorage.setItem(id,data)
+        }
       }catch{} // Storage denied, quota or crypto failure: use session memory.
     }
   }
