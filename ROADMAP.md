@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T01:51:05+01:00_
+_Dernière mise à jour : 2026-12-18T01:52:38+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -12,7 +12,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Après retour du téléphone Android, reprendre avec Windows x64 et Edge. Poste actuel Linux uniquement.
 - [-] **71 · Lecture MKV et AVI, ouverture du Drive et qualification multiplateforme** (`BLOCKED` — 2026-12-17T18:04:05+01:00)
   - Les nouveaux décodeurs sont en place. Qualification du film réel et de Debian, Windows, Android en attente de matériel et de médias représentatifs. Reprendre en cas de retour de test.
-- [ ] **86 · Visibilité et fonctionnement de la sauvegarde du mot de passe** (`IN_PROGRESS` — 2026-12-18T01:44:16+01:00)
-  - Reproduire la case manquante RC14 et vérifier sa disponibilité réelle et la reprise sur les clients.
 - [ ] **87 · Interface statique à la racine et relais pour guuv.fr** (`PENDING` — 2026-12-18T01:51:05+01:00)
   - Conserver guuv.fr comme interface et préférence, consentement explicite au relais opérationnel pour nouveaux liens, PWA racine HTTPS, ZIP statique et validations.
