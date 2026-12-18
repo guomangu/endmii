@@ -91,3 +91,27 @@ python3 -B packaging/preflight.py ../essai-windows.zip ../essai.apk --trace ../e
 - Le ZIP Windows est contrôlé pour ses exécutables, ses notices et les marqueurs bruts. Vérifier également les ressources intégrées avec [package.py](../windows/package.py). Pour Linux, conserver les vérifications de provenance de `verify.sh` et `check-drive.py`. Le prévol Python ne traite ni RPM, ni DEB, ni tar.
 
 Ces contrôles statiques ne couvrent pas les pixels des captures, les données encodées ou fragmentées, les archives imbriquées, les scripts construits dynamiquement ou les caches réels du navigateur et du CDN. Vérifier séparément les captures synthétiques, les requêtes à l’exécution et les en-têtes du site installé. Les tests ne certifient ni les licences de toutes les dépendances ni les permissions effectives sur appareil.
+
+## Contrôle final du lot RC18
+
+Réserver un répertoire neuf hors dépôt aux six fichiers suivants et à `SHA256SUMS`. Copier les fichiers ordinaires sans liens symboliques ni liens physiques multiples. Ne pas y placer les clés, journaux, archives historiques ou exécutables de référence.
+
+- `guuu-0.1.0-13.fc44.x86_64.rpm`
+- `guuu_0.1.0-13_amd64.deb`
+- `guuu-0.1.0-linux-x86_64.tar.gz`
+- `guuu-web.zip`
+- `guuu-windows-x86_64.zip`
+- `guuu-android.apk`
+
+Préparer le manifeste final depuis les sorties de confiance après assemblage et signature Android. Chaque ligne contient le SHA-256 en 64 chiffres hexadécimaux minuscules, deux espaces, le nom sans chemin puis LF. Les six lignes sont obligatoires, sans doublon et dans un ordre libre. Le manifeste intermédiaire Linux et Web de quatre lignes est insuffisant.
+
+Depuis la racine de la révision candidate, conserver les sorties Linux décrites plus haut, les [outils Android](../android/README.md) et les deux fichiers `guuu-windows.exe` et `guuu.exe` de la [compilation Windows de confiance](../windows/README.md) dans un dossier indépendant du ZIP. Ne pas utiliser les exécutables extraits du lot comme référence.
+
+```bash
+python3 -B packaging/test_release.py
+python3 -B packaging/release.py ../guuu-rc18 --windows-binaries ../windows-reference
+```
+
+Le contrôle copie les paquets dans un répertoire temporaire, compare les empreintes, lance le prévol Web, Windows et APK puis les contrôles de plateforme. Il impose le mode de distribution d’Android même si l’environnement demandait une qualification isolée. `android/verify.sh` utilise `apksigner verify` et impose le signataire unique de la RC17, l’identifiant public, le code 18 et la version 0.1.0-rc18. Un APK de test renommé reste interdit. `windows/verify.py --binaries` compare les exécutables à la compilation fournie. `packaging/verify.sh` reçoit le sous-ensemble Linux et Web avec les quatre empreintes du manifeste final. Les fichiers sources du lot sont contrôlés de nouveau à la fin. Prévoir la place pour les copies et les extractions dans `target/`.
+
+Tout échec bloque le lot. Ce script ne construit, ne signe, n’installe et ne publie rien. Les tests unitaires simulent les vérificateurs externes et leur refus. Ils ne valident aucun certificat réel. Le contrôle final exige les outils et artefacts réels de confiance. Il ne prouve ni l’origine des exécutables de référence ni l’authenticité du manifeste non signé. Tester séparément la mise à niveau sur profil existant et la continuité fonctionnelle sur les systèmes cibles.
