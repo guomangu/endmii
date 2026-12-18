@@ -65,6 +65,17 @@ Sur `4429d0a`, BrowserOS Neo a exercé la création avec nom et la création par
 
 À `dd42efc`, le parcours courant ne demande plus de politique d’index. Le client relit le journal quand il ne peut pas démontrer l’uniformité des droits, ce qui concerne tous les fournisseurs réels actuels. Le banc de référence compare la vue et la corbeille du propriétaire, sans trafic S3 réel. Voir les [mesures après restriction](PERFORMANCE_DRIVE.md#contrôle-après-restriction-des-droits-sur-lindex). Refaire les scénarios avec retrait de droits sur le stockage dédié, quota épuisé et cache endommagé.
 
+Sur `5bdfb1a`, vingt démarrages indépendants de Chromium 160.0.8195.19 sur Linux, espace v1 sans index, [benchmark-login.mjs](portable/tests/benchmark-login.mjs) instrumenté, 50 dossiers de dix films logiques de 4 Go, délai simulé de 100 ms par requête. Lecture audio d’endurance en parallèle. Le p95 est le dix-neuvième temps trié.
+
+| Repère | Médiane (ms) | p95 (ms) |
+|---|---:|---:|
+| Fin de navigation initiale du navigateur | 128,5 | 148 |
+| Soumission → première ligne visible dans le DOM | 2 304,5 | 2 323 |
+| Soumission → 50 dossiers présents | 2 310 | 2 332 |
+| Clic sur le premier dossier → dix entrées dans le DOM | 4 | 4 |
+
+Par essai, 2 LIST et 551 GET, 203 266 octets de corps GET, hors réponses LIST et en-têtes, au plus 32 requêtes simultanées, aucun bloc de film lu, aucune erreur. Maximum RSS relevé par GNU time sur les lancements Node, 228 160 Kio. Cette valeur ne cumule pas la mémoire des processus Chromium. Les repères DOM ne mesurent ni la peinture à l’écran ni un fournisseur réel.
+
 ## Partage
 
 À `d4f4138`, le [fichier d’accès](portable/README.md#accès-par-fichier-lien-ou-qr) et le QR transportent le même droit que le lien. Le fichier est transmissible. Conserver la phrase séparément. La vérification locale de l’archive ZIP a retrouvé les 70 ressources attendues, y compris les modules de diagnostic et d’accès. Les permissions réelles, les dossiers évolutifs et les appareils physiques restent à qualifier.
