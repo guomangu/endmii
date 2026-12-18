@@ -113,6 +113,23 @@ async function checkViewer(page,dir) {
   const open=name=>page.evaluate(name=>window.openFixture(name),name)
   const click=name=>dialog.getByRole('button',{name,exact:true}).click()
   const fits=async()=>assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth && el.offsetWidth<=innerWidth))
+  // Simulate a WebKit policy denial, then require a trusted gesture on the same player.
+  await page.evaluate(()=>{
+    const play=HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play=function(){
+      HTMLMediaElement.prototype.play=play
+      return Promise.reject(new DOMException('','NotAllowedError'))
+    }
+  })
+  await open('son.wav')
+  await dialog.getByText('Lecture automatique bloquée.',{exact:false}).waitFor()
+  const blocked=await dialog.locator('audio').elementHandle()
+  assert.ok(await blocked.evaluate(el=>el.paused))
+  await click('Lire')
+  await dialog.getByRole('button',{name:'Pause',exact:true}).waitFor()
+  await page.waitForFunction(el=>el.isConnected && !el.paused && el.currentTime>0,blocked)
+  await click('Pause')
+  await dialog.getByRole('button',{name:'Lecture',exact:true}).waitFor()
   for(const width of [320,1440]){
     await page.setViewportSize({width,height:width===320?640:900})
     for(const name of ['film.webm','son.wav']){

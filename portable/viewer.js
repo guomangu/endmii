@@ -280,6 +280,7 @@ function keyboard(dialog, commands) {
   }
 }
 
+const gestureHint = 'Lecture automatique bloquée. Cliquez sur Lire pour démarrer.'
 const startupHint = 'Utilisez Lecture pour démarrer.'
 const playbackHint = 'Lecture impossible. Essayez les commandes du navigateur.'
 const openingStream = 'Ouverture du flux chiffré…'
@@ -292,13 +293,20 @@ function startPlayback(player, status, hint) {
   player.play().then(()=>log?.('play-ok')).catch(error => {
     log?.('play-error',error.name)
     if (error.name === 'AbortError' || !player.isConnected) return
+    if(active?.player!==player || !active.intent.valid() || !player.paused) return
+    if(error.name==='NotAllowedError' && playbackStatus(status)){
+      status.textContent=gestureHint
+      active.playControl.textContent='Lire'
+      active.playControl.title='Lire (K)'
+      return
+    }
     if (playbackStatus(status)) status.textContent = error.name==='NotSupportedError'?
       'Format média non pris en charge par ce lecteur.':hint
   })
 }
 
 function playbackStatus(status) {
-  return ['', startupHint, playbackHint, openingStream, streamingHint].includes(status.textContent)
+  return ['', gestureHint, startupHint, playbackHint, openingStream, streamingHint].includes(status.textContent)
 }
 
 function transport(dialog, player, panel, status, controls) {
@@ -323,6 +331,7 @@ function transport(dialog, player, panel, status, controls) {
   const control = button('Lecture',change)
   control.setAttribute('aria-keyshortcuts','k')
   control.className = 'toggle-play'
+  active.playControl=control
   const sync = () => {
     control.textContent = player.paused ? 'Lecture' : 'Pause'
     control.title = control.textContent + ' (K)'
