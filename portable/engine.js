@@ -1635,6 +1635,13 @@ class Session {
       }
       await wait()
       if(!existing){
+        // Empty native sources bypass the block loop. Opening a zero-length
+        // range still verifies the selected inode and its modification stamp.
+        if(control.directories!==undefined && !file.size){
+          const empty=await file.slice(0,0).arrayBuffer()
+          active()
+          check(empty.byteLength===0,mismatch)
+        }
         const preview=await thumbnailBytes(file)
         if(preview){
           const path='thumb/'+id

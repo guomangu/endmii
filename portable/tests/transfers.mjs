@@ -475,3 +475,26 @@ test('GTK · reprise chiffrée par profil après redémarrage du contexte éphé
   assert.equal(next.entries.length,2)
   next.lock()
 })
+
+test('GTK · un fichier vide disparu après inventaire ne doit pas être publié',async t=>{
+  const {session}=await setup(t)
+  let changed=true,checks=0
+  const source={name:'vide.bin',webkitRelativePath:'Dossier/vide.bin',size:0,
+    slice(start,end){
+      assert.deepEqual([start,end],[0,0])
+      return {async arrayBuffer(){
+        checks++
+        if(changed) throw new Error('Source modifiée.')
+        return new ArrayBuffer(0)
+      }}
+    }}
+  const importEmpty=()=>session.upload('',[source],undefined,{directories:['Dossier']})
+  await assert.rejects(importEmpty(),/Source modifiée/)
+  assert.equal(session.entries.filter(entry=>!entry.folder).length,0)
+  changed=false
+  await importEmpty()
+  assert.equal(checks,2)
+  assert.equal(session.entries.length,2)
+  assert.equal(session.entries.find(entry=>!entry.folder).size,0)
+  session.lock()
+})
