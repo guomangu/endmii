@@ -8,6 +8,18 @@ const word=(b,i)=>new DataView(b.buffer,b.byteOffset,b.length).getUint32(i,true)
 const next=(i,n)=>i+8+n+(n%2)
 function check(ok){if(!ok) throw Error('Format AVI non pris en charge')}
 
+// Keep the full raster and frame cadence. The old 2.5 Mbit/s budget remains
+// a floor for small clips. Allow more bits per second as pixel throughput rises.
+export function aviVideoProfile(width,height,fps){
+  check(Number.isSafeInteger(width) && width>0 && Number.isSafeInteger(height) && height>0 &&
+    width*height<=8294400 && fps>0 && fps<=120)
+  const bitrate=Math.min(48000000,Math.max(2500000,Math.ceil(width*height*fps*0.26)))
+  // Target 48 MiB across one window ahead and up to two behind, including
+  // Opus. VBR bursts and keyframe boundaries can temporarily exceed the target.
+  const windowSeconds=Math.min(10,48*1024**2*8/(3*(bitrate+96000)))
+  return {bitrate,bitrateMode:'variable',latencyMode:'quality',windowSeconds}
+}
+
 function inspect(b){
   check(four(b,0)==='RIFF' && four(b,8)==='AVI ')
   let video,start,end
@@ -114,6 +126,7 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
   }
   const {start,end,video,audio,fps,duration}=inspect(await bytes(0,Math.min(part,entry.size),signal))
   check(end<=entry.size)
+  const {windowSeconds,...encoding}=aviVideoProfile(video.width,video.height,fps)
   const mime='video/webm; codecs="vp8'+(audio.length?',opus':'')+'"'
   if(!MediaSource.isTypeSupported(mime))return null
   const {WebMOutputFormat,VideoSampleSource,AudioSampleSource,VideoSample,AudioSample,Output,NullTarget}=await import('./bunny.js')
@@ -168,7 +181,17 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
     }
     const output=new Output({format:new WebMOutputFormat({appendOnly:true,minimumClusterDuration:0.4,
       onEbmlHeader:push,onSegmentHeader:push,onCluster:push}),target:new NullTarget()})
-    const frames=new VideoSampleSource({codec:'vp8',bitrate:2500000,keyFrameInterval:1,latencyMode:'realtime'})
+    let submitted=0,encoded=0
+    const frames=new VideoSampleSource({codec:'vp8',...encoding,keyFrameInterval:1,
+      onEncodedPacket:()=>{encoded++}})
+    async function addFrame(sample){
+      try{
+        abort.throwIfAborted()
+        check(sample.codedWidth===video.width && sample.codedHeight===video.height)
+        await frames.add(sample)
+        submitted++
+      }finally{sample.close()}
+    }
     const sound=track && new AudioSampleSource({codec:'opus',bitrate:96000})
     output.addVideoTrack(frames,{frameRate:fps})
     if(sound)output.addAudioTrack(sound)
@@ -180,7 +203,7 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
         check(width*height<=8294400 && rgba.length===width*height*4)
         const sample=new VideoSample(rgba,{format:'RGBA',codedWidth:width,codedHeight:height,
           timestamp:decoded++/fps,duration:1/fps})
-        try{await frames.add(sample)}finally{sample.close()}
+        await addFrame(sample)
       }
     }
     async function emitAudio(packets){
@@ -215,7 +238,7 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
         check(pos+8+n<=end)
         if(id==='LIST' && n>=4){pos+=12;continue}
         if(i===video.index && /^\d\dd[bc]$/.test(id)){
-          while(frame/fps>player.currentTime+10){
+          while(frame/fps>Math.max(time,player.currentTime)+windowSeconds){
             await new Promise(resolve=>setTimeout(resolve,150))
             abort.throwIfAborted()
           }
@@ -229,7 +252,7 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
             try{
               check(image.width*image.height<=8294400)
               const sample=new VideoSample(image,{timestamp:frame/fps,duration:1/fps})
-              try{await frames.add(sample)}finally{sample.close()}
+              await addFrame(sample)
             }finally{image.close()}
           }
           if(!n) decoded++
@@ -257,8 +280,8 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
         }
         pos=next(pos,n)
         await flush()
-        if(buffer.buffered.length && player.currentTime-buffer.buffered.start(0)>40){
-          buffer.remove(0,player.currentTime-20)
+        if(buffer.buffered.length && player.currentTime-buffer.buffered.start(0)>2*windowSeconds){
+          buffer.remove(0,player.currentTime-windowSeconds)
           await event(buffer,'updateend',abort)
         }
       }
@@ -267,6 +290,7 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
       if(videoDecoder)await emitVideo(videoDecoder.decode(new Uint8Array(),frame/fps))
       if(audioDecoder)await emitAudio(audioDecoder.decode(new Uint8Array(),samples/track.hz))
       await output.finalize()
+      check(submitted>0 && encoded===submitted)
       await flush()
       abort.throwIfAborted()
       source.endOfStream()
