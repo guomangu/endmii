@@ -758,6 +758,15 @@
     <div class="actions"><button type="button" id="playlist-cancel">Annuler</button><button class="primary" id="playlist-save">Ajouter</button></div>
   </form>
 </dialog>
+<dialog id="validated-consent" aria-labelledby="validated-title" aria-describedby="validated-account validated-warning">
+  <h2 id="validated-title">Coffre vérifié</h2>
+  <p id="validated-account" dir="auto"></p>
+  <p>Les identifiants seront protégés sur cet appareil. Vous pouvez garder la saisie manuelle du mot de passe.</p>
+  <p id="validated-warning"></p>
+  <label><input id="validated-password" type="checkbox" autocomplete="off" disabled aria-describedby="validated-warning">Sauvegarder le mot de passe</label>
+  <button type="button" id="validated-skip" autofocus>Garder la saisie manuelle</button>
+  <button type="button" id="validated-continue" disabled>Confirmer la sauvegarde du mot de passe</button>
+</dialog>
 <dialog id="recovery" aria-labelledby="recovery-title">
   <h2 id="recovery-title">Conservez votre clé</h2>
   <p>Notez-la hors de cet appareil, en lieu sûr. Elle permet d’ouvrir votre compte. Ne la partagez jamais.</p>
