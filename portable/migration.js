@@ -160,7 +160,7 @@ export async function runMigration(operation,session,config,password,
   try{
     report('Contrôle du journal et des fichiers de destination…')
     await destination.audit('check',null,report)
-    for(const field of ['entries','profiles','preferences','playlists','history'])
+    for(const field of ['entries','trash','profiles','preferences','playlists','history'])
       check(JSON.stringify(session[field])===JSON.stringify(destination[field]),changed)
     compare(a,await inventory(source))
     compare(copied,await inventory(target))
