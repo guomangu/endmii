@@ -355,7 +355,7 @@ aside,.tools{gap:.6rem}
 #quick-received,#join-received{padding:12px;background:var(--search);border-radius:14px}
 
 #link-origin-form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-#link-summary,#link-origin-relay{overflow-wrap:anywhere}
+#link-summary,#link-origin-relay,#link-mode-help,#link-expiry{overflow-wrap:anywhere}
 #link-origin-access,#link-origin-drive{margin:8px 0;width:100%}
 #link-origin-current,#link-origin-status:not(:empty){border-radius:12px;background:var(--search);padding:12px}
 #link-origin-status:empty{display:none}

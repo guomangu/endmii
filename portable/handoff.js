@@ -158,7 +158,7 @@ export function confirmCreationOrigin(route){
     el(el('access').hidden?'link-origin-drive':'link-origin-access').click()
     return null
   }
-  if(route.requiresConsent && !confirm('Ouvrir le lien sur '+route.webBase+' et autoriser '+route.origin+' à relayer les données chiffrées pour cette opération uniquement ? Vérifiez que vous faites confiance aux deux services.')) return null
+  if(!confirm('Autoriser le relais '+route.origin+' à héberger les données chiffrées de ce lien ? Site de destination · '+(route.webBase||route.origin+'/s/')+'. Confirmez uniquement si vous faites confiance aux deux services.')) return null
   return route
 }
 export function offerAccess(id,blob,config,role){
