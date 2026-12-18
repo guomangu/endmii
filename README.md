@@ -4,15 +4,19 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 **Une application GUUU et un stockage S3 suffisent.** Le site Web permet aux personnes sans application d’ouvrir les liens dans leur navigateur. Vous pouvez héberger vous-même cette interface statique.
 
-[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC19](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc19) · [Fichiers sur main](releases/v0.1.0-rc19/) · [Guide technique](DEVELOPPEMENT.md)
+[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC20](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc20) · [Fichiers sur main](releases/v0.1.0-rc20/) · [Guide technique](DEVELOPPEMENT.md)
 
-> **La RC19 est une préversion Linux, Windows et Web.** Android reste sur la RC17 signée. Le site public peut servir une version antérieure. Commencez avec des fichiers de test et gardez une copie indépendante de vos données.
+> **La RC20 est une préversion Linux, Windows et Web.** Android reste sur la RC17 signée. Le site public peut servir une version antérieure. Commencez avec des fichiers de test et gardez une copie indépendante de vos données.
 
-**Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC19. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
+**Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC20. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
 
-## Nouveautés de la RC19
+## Nouveautés de la RC20
 
-Les paquets Linux de révision 14 ajoutent la sélection native de dossiers sous Fedora et les codes d’accès portables. Consultez le [bilan des tests](QUALIFICATION.md#diagnostic-après-la-rc19) et le [guide d’auto-hébergement](AUTO_HEBERGEMENT.md).
+La révision Linux 15 corrige un blocage de certains MKV après quelques secondes. Le Drive Fedora privilégie la lecture des AVI sans réencodage. Si le décodeur système refuse la vidéo, le convertisseur local adapte le débit demandé à la résolution et à la cadence. Le fichier d’origine est inchangé. Consultez le [bilan des tests](QUALIFICATION.md#rc20) et le [guide d’auto-hébergement](AUTO_HEBERGEMENT.md).
+
+**Boutons inactifs après mise à jour du site** — terminez vos transferts, fermez les anciennes fenêtres GUUU, puis rouvrez le site et forcez le rechargement avec Ctrl + Maj + R sur ordinateur. Conservez les données du site, qui peuvent contenir vos profils locaux. Le ZIP RC20 sépare les scripts des différentes versions.
+
+**Associer Fedora au Web** — depuis le Drive ouvert, ouvrez les paramètres des appareils, lancez l’association et choisissez **Copier le code**. Dans le navigateur, cliquez sur **Ouvrir un code, un lien ou un fichier**, collez le code entier puis vérifiez le stockage indiqué. Comparez les douze chiffres affichés sur les deux appareils avant de confirmer des deux côtés. Ces chiffres servent uniquement à la comparaison. Gardez les deux fenêtres ouvertes et générez un nouveau code si les deux minutes sont écoulées.
 
 Pour ouvrir un code sans visiter le site d’envoi, collez-le dans GUUU. GUUU1 conserve le lien historique complet. GUUU2 permet un accès direct sans site public. Si vous avez seulement le fragment d’un ancien lien et que GUUU vous demande l’adresse d’origine, indiquez l’adresse exacte fournie par l’émetteur, avec le port éventuel, le chemin et la barre finale. Si la vérification échoue, demandez le lien complet. Ne transmettez ni le code ni le fragment à un service de dépannage.
 
@@ -50,18 +54,18 @@ Les versions RC17 proposent encore une reconstruction manuelle de l’index. Sur
 <a id="installation"></a>
 ## Télécharger et installer
 
-La [RC19](releases/v0.1.0-rc19/) propose cinq fichiers et leurs empreintes. Sur Android, conservez la [RC17](releases/v0.1.0-rc17/) en attendant une mise à jour portant le même certificat.
+La [RC20](releases/v0.1.0-rc20/) propose cinq fichiers et leurs empreintes. Sur Android, conservez la [RC17](releases/v0.1.0-rc17/) en attendant une mise à jour portant le même certificat.
 
 | Plateforme | Fichier ou accès | Installation |
 |---|---|---|
 | Android 9 et plus | [APK RC17](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-android.apk) | Transférez le fichier sur le téléphone. Ouvrez-le depuis Fichiers. Autorisez ponctuellement cette source si nécessaire, installez puis retirez cette autorisation. Gardez Android System WebView à jour. |
-| Windows x64 | [Archive ZIP](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc19/guuu-windows-x86_64.zip) | Extrayez tout le ZIP. Lancez **guuu-windows.exe**. Le navigateur ouvre une adresse locale. **guuu.exe** est l’outil en ligne de commande. |
-| Fedora 44 et 45 x86-64 | [RPM](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc19/guuu-0.1.0-14.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
-| Debian 13 amd64 | [DEB](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc19/guuu_0.1.0-14_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
-| Linux x86-64 | [Archive Linux](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc19/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
-| Navigateur et site autonome | [Accès immédiat](https://guuu.fr/portable/) · [ZIP RC19](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc19/guuu-web.zip) | [Servir le contenu du ZIP sous HTTPS](#web-autonome) pour un navigateur ou une installation PWA. |
+| Windows x64 | [Archive ZIP](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc20/guuu-windows-x86_64.zip) | Extrayez tout le ZIP. Lancez **guuu-windows.exe**. Le navigateur ouvre une adresse locale. **guuu.exe** est l’outil en ligne de commande. |
+| Fedora 44 et 45 x86-64 | [RPM](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc20/guuu-0.1.0-15.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
+| Debian 13 amd64 | [DEB](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc20/guuu_0.1.0-15_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
+| Linux x86-64 | [Archive Linux](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc20/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
+| Navigateur et site autonome | [Accès immédiat](https://guuu.fr/portable/) · [ZIP RC20](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc20/guuu-web.zip) | [Servir le contenu du ZIP sous HTTPS](#web-autonome) pour un navigateur ou une installation PWA. |
 
-**Avec la RC19, révision 14**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
+**Avec la RC20, révision 15**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
 
 **Vidéo sous Linux.** Cliquez sur l’icône dans le coin supérieur gauche de la vidéo. Le lecteur agrandit la fenêtre en conservant la surface de lecture et les sous-titres. Déplacez le pointeur pour retrouver les commandes. Échap revient au lecteur en fenêtre.
 
@@ -69,7 +73,7 @@ Le formulaire **Se connecter** d’un profil portable est distinct du coffre loc
 
 **Mise à jour Android.** La RC17 (code de version 17) conserve le certificat des RC9 à RC16, différent de celui de la RC8. Si Android refuse la mise à jour, vérifiez d’abord que vous pouvez rouvrir le coffre depuis un autre appareil. Une désinstallation peut effacer les réglages locaux. Gardez vos accès, vos kits et vos clés de récupération hors du téléphone.
 
-**Vérifier le téléchargement.** Comparez l’empreinte obtenue avec la ligne correspondante de [SHA256SUMS RC19](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc19/SHA256SUMS). Pour Android, utilisez [SHA256SUMS RC17](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/SHA256SUMS). Ces empreintes détectent un fichier différent. Elles ne constituent pas une signature de l’éditeur.
+**Vérifier le téléchargement.** Comparez l’empreinte obtenue avec la ligne correspondante de [SHA256SUMS RC20](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc20/SHA256SUMS). Pour Android, utilisez [SHA256SUMS RC17](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/SHA256SUMS). Ces empreintes détectent un fichier différent. Elles ne constituent pas une signature de l’éditeur.
 
 ```powershell
 Get-FileHash .\guuu-windows-x86_64.zip -Algorithm SHA256
@@ -78,9 +82,9 @@ Get-FileHash .\guuu-windows-x86_64.zip -Algorithm SHA256
 ```bash
 sha256sum guuu-android.apk
 # Depuis le répertoire contenant le paquet de votre distribution
-sudo dnf install ./guuu-0.1.0-14.fc44.x86_64.rpm
+sudo dnf install ./guuu-0.1.0-15.fc44.x86_64.rpm
 # ou, sur Debian
-sudo apt install ./guuu_0.1.0-14_amd64.deb
+sudo apt install ./guuu_0.1.0-15_amd64.deb
 ```
 
 <a id="web-autonome"></a>
@@ -358,7 +362,7 @@ Sur le Web, utilisez HTTPS et autorisez les service workers de ce site. En leur 
 
 Un **code d’accès** est un secret long. Collez-le tel quel dans GUUU sans visiter le site d’envoi. Le code court affiché sur deux appareils sert seulement à comparer les appareils. Une phrase additionnelle, si elle existe, reste nécessaire pour déchiffrer le partage.
 
-**RC19.** À l’accueil ou dans **Partages**, choisissez **Ouvrir un code, un lien ou un fichier**. Collez le code ou le lien, choisissez le fichier d’accès `Acces-GUUU.guuu` ou chargez l’image du QR si votre appareil le permet. Vérifiez le domaine avant de confirmer. Fermez le partage en lecture seule pour retrouver votre Drive. Verrouillez le compte avant une association ou une activation.
+**RC20.** À l’accueil ou dans **Partages**, choisissez **Ouvrir un code, un lien ou un fichier**. Collez le code ou le lien, choisissez le fichier d’accès `Acces-GUUU.guuu` ou chargez l’image du QR si votre appareil le permet. Vérifiez le domaine avant de confirmer. Fermez le partage en lecture seule pour retrouver votre Drive. Verrouillez le compte avant une association ou une activation.
 
 Le code, le lien, le QR et le fichier donnent les mêmes droits jusqu’à la même échéance. Toute personne qui les reçoit peut les transmettre. Envoyez la phrase de protection séparément. Les fichiers ajoutés ensuite au dossier restent privés.
 
