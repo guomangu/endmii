@@ -1,3 +1,4 @@
+import {manualWeb} from './validated-consent.mjs'
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
@@ -51,6 +52,7 @@ try{
   for(const [id,value] of Object.entries({...config,password})) await page.fill('#'+id,value)
   const start=performance.now()
   await page.click('#connect')
+  await manualWeb(page,origin)
   const root=page.locator('#entries .open').filter({hasText:'Archives'})
   await root.waitFor()
   console.log({startupMs,loginMs:Math.round(performance.now()-start),reads})

@@ -1,3 +1,4 @@
+import {consent} from './validated-consent.mjs'
 import {openSettings} from './settings-helper.mjs'
 import {desktopAction} from "./desktop-action-browser.mjs"
 import assert from 'node:assert/strict'
@@ -142,7 +143,7 @@ try{
   phase='nettoyage après échec'
   const profiles=()=>receiver.evaluate(async()=> (await import('./local-profiles.js')).listProfiles())
   await receiver.check('#remember-pair')
-  await receiver.check('#auto-pair')
+  assert.ok(await receiver.isDisabled('#auto-pair'))
   await receiver.fill('#pair-password',randomId())
   await receiver.click('#pair-login')
   await receiver.locator('#handoff-status').filter({hasText:'Connexion impossible'}).waitFor()
@@ -152,9 +153,13 @@ try{
   assert.deepEqual(await profiles(),[])
   phase='sauvegarde après validation'
   await receiver.check('#remember-pair')
-  await receiver.check('#auto-pair')
+  assert.ok(await receiver.isDisabled('#auto-pair'))
   await receiver.fill('#pair-password',fields.password)
   await receiver.click('#pair-login')
+  await consent(receiver,'accept',fields.url,async()=>{
+    assert.equal(await receiver.evaluate(()=>window.saved.length),0)
+    assert.deepEqual(await profiles(),[])
+  })
   await receiver.waitForSelector('#drive')
   assert.ok(authenticated>0)
   assert.equal((await profiles()).length,1)

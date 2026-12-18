@@ -1,3 +1,5 @@
+import {encodeKit} from '../account-codec.js'
+import {consent} from './validated-consent.mjs'
 import {openSettings} from './settings-helper.mjs'
 import assert from 'node:assert/strict'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
@@ -85,16 +87,21 @@ try{
   assert.ok(await page.isDisabled('#auto-direct'))
   await page.check('#remember-direct')
   assert.ok(!await page.isChecked('#auto-direct'))
-  await page.check('#auto-direct')
+  assert.ok(await page.isDisabled('#auto-direct'))
   await page.uncheck('#remember-direct')
   assert.ok(!await page.isChecked('#auto-direct') && await page.isDisabled('#auto-direct'))
   await page.check('#remember-direct')
-  await page.check('#auto-direct')
+  assert.ok(await page.isDisabled('#auto-direct'))
   for(const [id,value] of Object.entries(fields)) await page.fill('#'+id,value)
   await page.click('#connect')
   await page.check('#ack')
   assert.equal(stores.length,0)
   await page.click('#continue')
+  await consent(page,'accept',fields.url,async()=>{
+    assert.equal(stores.length,0)
+    assert.match(await page.innerText('#validated-warning'),/gestionnaire/)
+    assert.deepEqual(await page.evaluate(async()=> (await import('./local-profiles.js')).listProfiles()),[])
+  })
   await page.waitForSelector('#drive')
   const id=await inspect(page)
   assert.equal(stores.length,1)
@@ -143,6 +150,30 @@ try{
   assert.equal(stores.length,3)
   assert.ok(stores.every(v=>v.id===id && v.password===fields.password))
   await inspect(page)
+  // Another device receives only the encrypted kit, never the consent.
+  await page.close()
+  const fresh=await device()
+  const {password,...coordinates}=fields
+  const phrase=randomId()
+  const kit=await encodeKit(coordinates,phrase)
+  await fresh.click('#kit-access > summary')
+  await fresh.setInputFiles('#quick-file',{name:'kit.guuuaccount',mimeType:'application/octet-stream',
+    buffer:Buffer.from(await kit.arrayBuffer())})
+  for(const [key,value] of Object.entries({url:fields.url,user:fields.username,phrase,pass:password}))
+    await fresh.fill('#quick-'+key,value)
+  await fresh.check('#remember-quick')
+  assert.ok(await fresh.isDisabled('#auto-quick'))
+  await fresh.click('#quick-submit')
+  await consent(fresh,'escape',fields.url,async()=>{
+    assert.equal(stores.length,3)
+    assert.deepEqual(await fresh.evaluate(async()=> (await import('./local-profiles.js')).listProfiles()),[])
+  })
+  await fresh.waitForSelector('#drive')
+  await inspect(fresh)
+  await fresh.reload()
+  await fresh.waitForSelector('#local-login')
+  assert.equal(await fresh.inputValue('#local-password'),'')
+  assert.equal(stores.length,3)
   assert.deepEqual(unexpected,[])
   console.log('Gestionnaire HTTPS simulé OK · absence, consentement, refus, correspondance et remplissage à la demande')
 }finally{await browser.close()}

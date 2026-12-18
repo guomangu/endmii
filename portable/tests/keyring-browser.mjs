@@ -1,3 +1,4 @@
+import {consent} from './validated-consent.mjs'
 import {openSettings} from './settings-helper.mjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
@@ -9,7 +10,7 @@ const inject=(await readFile(new URL('../../desktop/src/keyring.js',import.meta.
   .replace('__ROOT__',base).replace('__CAP__','test-capability')
 const fields={url:origin,region:'eu-west-4',username:'demo-owner',accessKey:'demo-access',
   secretKey:'demo-secret',password:'fictional-secret'}
-let profiles=[],secret,loads=0,blocked=false,denyRead=false,denyDelete=false,available=true
+let profiles=[],secret,loads=0,blocked=false,denyRead=false,denySave=false,denyDelete=false,available=true
 function native({cap,op,data}){
   assert.equal(cap,'test-capability')
   if(op==='available') return available?true:null
@@ -32,6 +33,7 @@ function native({cap,op,data}){
   if(op==='suspendPassword'){blocked=true;return true}
   assert.ok(row.auto)
   if(op==='savePassword'){
+    if(denySave) return null
     assert.equal(data.password,fields.password)
     secret=data.password
     blocked=false
@@ -63,17 +65,24 @@ async function start(url=base,auto=true){
   `})
   await page.goto(url)
 }
+async function approve(){
+  await consent(page,'accept',fields.url,async()=>{
+    assert.deepEqual(profiles,[])
+    assert.equal(secret,undefined)
+    assert.match(await page.innerText('#validated-warning'),/session déverrouillée/)
+  })
+}
 try{
   await start()
   await page.selectOption('#mode','create')
   assert.ok(await page.isDisabled('#auto-direct'))
   await page.check('#remember-direct')
-  await page.check('#auto-direct')
+  assert.ok(await page.isDisabled('#auto-direct'))
   await page.uncheck('#remember-direct')
   assert.ok(await page.isDisabled('#auto-direct'))
   assert.ok(!await page.isChecked('#auto-direct'))
   await page.check('#remember-direct')
-  await page.check('#auto-direct')
+  assert.ok(await page.isDisabled('#auto-direct'))
   for(const [id,value] of Object.entries(fields)) await page.fill('#'+id,value)
   await page.click('#connect')
   await page.check('#ack')
@@ -81,6 +90,7 @@ try{
   assert.deepEqual(profiles,[])
   assert.equal(secret,undefined)
   await page.click('#continue')
+  await approve()
   await page.waitForSelector('#drive')
   assert.deepEqual(unexpected,[])
   assert.equal(secret,fields.password)
@@ -165,11 +175,31 @@ try{
   await page.click('#forget-local')
   await page.waitForSelector('#url')
   assert.deepEqual(profiles,[])
+  // The keyring becomes unavailable after consent but before secret storage.
+  for(const [id,value] of Object.entries(fields)) await page.fill('#'+id,value)
+  await page.check('#remember-direct')
+  await page.click('#connect')
+  await page.waitForSelector('#validated-consent')
+  denySave=true
+  await approve()
+  await page.waitForSelector('#drive')
+  await page.locator('#status').filter({hasText:'Mot de passe non confirmé'}).waitFor()
+  denySave=false
+  assert.equal(secret,undefined)
+  assert.equal(profiles.length,1)
+  assert.equal(profiles[0].auto,false)
+  await start()
+  await page.waitForSelector('#local-login')
+  page.once('dialog',dialog=>dialog.accept())
+  await page.click('#forget-local')
+  await page.waitForSelector('#url')
+  assert.deepEqual(profiles,[])
   // A transient keyring failure leaves recovery available for the selected profile.
   for(const [id,value] of Object.entries(fields)) await page.fill('#'+id,value)
   await page.check('#remember-direct')
-  await page.check('#auto-direct')
+  assert.ok(await page.isDisabled('#auto-direct'))
   await page.click('#connect')
+  await approve()
   await page.waitForSelector('#drive')
   assert.equal(secret,fields.password)
   denyRead=true
