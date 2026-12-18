@@ -469,6 +469,14 @@ Trois fichiers ou dossiers ont des usages différents.
 
 **Anciennes archives.** Pour un fichier unique `.guuu`, utilisez **Paramètres → Sauvegarde et restauration → Sauvegarde en fichier unique .guuu**. Ce format est limité à 256 Mio et 5 000 éléments. À l’accueil, **Vérifier une sauvegarde hors ligne** fonctionne une fois le client chargé. En cas d’interruption après réservation d’un ancien compte cible, recommencez sur un autre compte neuf.
 
+### Suivre les tâches en cours
+
+Dans la version en développement, **Actualiser** peut relancer une connexion interrompue jusqu’à trois fois, avec des pauses croissantes. Un refus d’accès arrête les tentatives. Dans **Transferts et tâches**, choisissez **Arrêter les tentatives** pour conserver la dernière liste affichée. Les lectures S3 peuvent être facturées. Gardez la page ouverte et vérifiez l’état des transferts après une coupure.
+
+Dans **Paramètres → Paramètres avancés → Vérifier mes fichiers**, choisissez **Vérifier un échantillon**. GUUU lit un bloc par fichier, jusqu’à huit fichiers non vides et 32 Mio au total. Suivez la progression dans **Transferts et tâches** et choisissez **Annuler le contrôle** pour l’interrompre. La lecture multimédia et les transferts ont priorité. Si le contrôle est interrompu, relancez-le plus tard. Il ne modifie aucun fichier. Un résultat positif ne garantit pas l’intégrité du reste du coffre.
+
+Le lecteur du propriétaire peut mémoriser la position et les langues choisies. Ces préférences demandent un accès en écriture. Si une piste manque, vérifiez les options du lecteur. Quand l’espace local se réduit, GUUU peut limiter la conservation des pochettes chiffrées. Les originaux restent sur votre stockage.
+
 ### Vérifier qu’aucun fichier ne manque
 
 Dans **Paramètres → Paramètres avancés → Vérifier mes fichiers**, acceptez la relecture du compte puis choisissez **Contrôler le compte**. Après un contrôle réussi, utilisez **Créer un repère** et placez le fichier hors du bucket. Après reconnexion, choisissez **Comparer au repère** avec la dernière version fiable. Les ajouts sont permis. Si un événement manque, conservez le repère précédent et vérifiez la sauvegarde indépendante. Le contrôle sans repère peut accepter un état ancien mais cohérent. Verrouillez le compte pour interrompre la lecture.
