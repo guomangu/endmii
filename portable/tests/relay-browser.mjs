@@ -1,3 +1,4 @@
+import {openSettings} from './settings-helper.mjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
@@ -117,7 +118,7 @@ async function check(base){
   await page.reload()
   for(const [id,value] of Object.entries(fields)) await page.fill('#'+id,value)
   await page.click('#connect')
-  await page.click('#account-tools > summary')
+  await openSettings(page,'devices')
   const poll=page.waitForRequest(api+'/pair/poll')
   await page.click('#pair-advanced > summary')
   await confirmEach('#pair-relay')

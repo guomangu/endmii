@@ -1,3 +1,4 @@
+import {openSettings} from './settings-helper.mjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
@@ -116,7 +117,7 @@ try{
   await start()
   await page.waitForSelector('#drive')
   assert.equal(loads,2)
-  await page.click('#account-tools summary')
+  await openSettings(page,'security')
   denyDelete=true
   await page.uncheck('#auto-enabled')
   await page.locator('#error').filter({hasText:'Suppression non confirmée'}).waitFor()
@@ -142,7 +143,7 @@ try{
   await page.waitForSelector('#drive')
   assert.equal(secret,fields.password)
   assert.ok(profiles[0].auto && !profiles[0].suspended)
-  await page.click('#account-tools > summary')
+  await openSettings(page,'security')
   await page.uncheck('#auto-enabled')
   await page.locator('#auto-feedback').filter({hasText:'retiré'}).waitFor()
   await page.check('#auto-enabled')

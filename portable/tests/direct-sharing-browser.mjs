@@ -1,3 +1,4 @@
+import {openSettings} from './settings-helper.mjs'
 import {desktopAction} from "./desktop-action-browser.mjs"
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
@@ -95,7 +96,7 @@ try{
   await connect()
   await owner.check('#ack')
   await owner.click('#continue')
-  await owner.click('#account-tools > summary')
+  await openSettings(owner,'shares')
   await owner.click('#share-controls > summary')
   await owner.fill('#share-bucket','demo')
   await owner.fill('#share-password',fields.password)
@@ -181,7 +182,7 @@ try{
   assert.equal(downloads,1)
   await guest.click('#guest-close')
   phase='import sur un compte actif'
-  if(!await owner.isVisible('#open-link-drive')) await owner.click('#account-tools > summary')
+  await openSettings(owner,'shares')
   await owner.click('#open-link-drive')
   await owner.setInputFiles('#paste-link-file',{name:access.name,mimeType:'application/octet-stream',buffer:access.data})
   await owner.locator('#paste-preview').filter({hasText:fields.url}).waitFor()
@@ -201,7 +202,7 @@ try{
   phase='historique et révocation'
   await owner.reload()
   await connect()
-  await owner.click('#account-tools > summary')
+  await openSettings(owner,'shares')
   await owner.click('#manage-links')
   await owner.waitForSelector('#link-file')
   assert.ok(await owner.inputValue('#link-url')===link)

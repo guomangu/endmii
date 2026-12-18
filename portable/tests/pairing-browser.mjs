@@ -1,3 +1,4 @@
+import {openSettings} from './settings-helper.mjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
@@ -75,7 +76,7 @@ try{
   await owner.click('#connect')
   await owner.check('#ack')
   await owner.click('#continue')
-  await owner.click('#account-tools > summary')
+  await openSettings(owner,'devices')
   await owner.click('#pair-advanced > summary')
   async function relayChoice(selector,allow=true){
     let verified=false
@@ -166,6 +167,7 @@ try{
   assert.deepEqual(await receiver.evaluate(async()=> (await import('./local-profiles.js')).listProfiles()),[])
   phase='retour au domaine par défaut'
   await owner.click('#handoff-close')
+  await openSettings(owner,'advanced')
   await owner.click('#settings > summary')
   await owner.click('#link-origin-drive')
   owner.once('dialog',d=>d.accept())

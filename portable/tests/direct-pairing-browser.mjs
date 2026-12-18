@@ -1,3 +1,4 @@
+import {openSettings} from './settings-helper.mjs'
 import {desktopAction} from "./desktop-action-browser.mjs"
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
@@ -84,7 +85,7 @@ try{
   await owner.click('#connect')
   await owner.check('#ack')
   await owner.click('#continue')
-  await owner.click('#account-tools > summary')
+  await openSettings(owner,'devices')
   phase='refus S3 sans repli'
   assert.ok(await owner.isHidden('#pair-relay'))
   await owner.click('#pair-start')

@@ -1,3 +1,4 @@
+import {openSettings} from './settings-helper.mjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
@@ -63,7 +64,7 @@ try{
   const row=page.locator('.entry').filter({hasText:'copie.txt'})
   await row.waitFor()
   stage='inspect'
-  await page.click('#account-tools > summary')
+  await openSettings(page,'backup')
   await page.click('#owner-tools > summary')
   const ref=await save('export-reference')
   assert.equal(JSON.parse(ref.buffer).prefix,reference)
@@ -73,6 +74,7 @@ try{
     for(const secret of [password,kitPassword,recovery,source.secretKey,source.url])
       assert.ok(secret && !file.buffer.includes(secret))
   }
+  await openSettings(page,'storage')
   await page.click('#migration-controls > summary')
   await fill(target,'migration-')
   await page.click('#migration-inspect')
@@ -94,6 +96,10 @@ try{
   await page.fill('#migration-password',password)
   stage='copy'
   await page.click('#migration-copy')
+  await page.waitForSelector('#migration-test')
+  assert.ok(await page.isHidden('#migration-switch'))
+  assert.deepEqual(await profiles(),[])
+  await page.click('#migration-test')
   await page.waitForSelector('#migration-switch')
   assert.deepEqual(copy,objects)
   assert.equal(writes.at(-1),reference+'account.key')
@@ -128,7 +134,7 @@ try{
   await page.fill('#local-password',password)
   await page.click('#unlock')
   await row.waitFor()
-  await page.click('#account-tools > summary')
+  await openSettings(page,'storage')
   assert.ok(await page.isHidden('#migration-controls'))
   assert.deepEqual(copy,objects)
   await page.reload()
@@ -147,7 +153,7 @@ try{
   const count=writes.length
   page.once('dialog',dialog=>dialog.accept())
   await page.click('#kit-restore')
-  await page.locator('#kit-status').filter({hasText:'Enveloppe restaurée'}).waitFor()
+  await page.locator('#kit-status').filter({hasText:'Informations de récupération restaurées'}).waitFor()
   await page.fill('#password',password)
   await page.click('#connect')
   await row.waitFor()

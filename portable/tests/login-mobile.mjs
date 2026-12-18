@@ -1,3 +1,4 @@
+import {openSettings} from './settings-helper.mjs'
 import assert from 'node:assert/strict'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
 
@@ -145,10 +146,12 @@ try{
   assert.ok(stats.progress.includes('Lecture du journal chiffré · 1001 / 1001'))
   await empty(['url','username',...Object.keys(secrets)])
   await noSecrets()
-  await page.evaluate(()=>{
-    document.querySelector('#account-tools').open=true
-    document.querySelector('#audit-controls').open=true
-  })
+  await openSettings(page,'advanced')
+  const categories=page.locator('#account-tools .account-category > summary')
+  assert.equal(await categories.count(),10)
+  assert.equal(new Set(await categories.allTextContents()).size,10)
+  await page.click('#audit-controls > summary')
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.ok(await field('audit-repair').isDisabled())
   await field('audit-consent').check()
   await field('audit-repair').click()
