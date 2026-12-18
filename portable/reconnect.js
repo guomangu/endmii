@@ -25,7 +25,7 @@ export async function reconnect(session,{signal,report=()=>{}}={}){
   for(let attempt=0;;attempt++){
     active()
     try{
-      const result=await session.refresh(message=>{active();report(message)},true)
+      const result=await session.refresh(message=>{active();report(message);active()},true,stop)
       active()
       clearPoll(session)
       return result

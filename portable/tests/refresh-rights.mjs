@@ -105,3 +105,73 @@ test('Une origine synthétique annoncée par un transport externe ne couvre pas 
   await assert.rejects(readIndex(options),/Index chiffré indisponible/)
   await assert.rejects(publishIndex(options,new Map()),/Index chiffré indisponible/)
 })
+
+test('Annulation du rapport avant le premier groupe, sans GET tardif ni verrouillage',async t=>{
+  const {session,reads,paths}=await fixture(t)
+  const stop=new AbortController()
+  await assert.rejects(reconnect(session,{signal:stop.signal,report:()=>stop.abort()}),{name:'AbortError'})
+  assert.deepEqual(reads,['account.key'])
+  assert.ok(!session.locked)
+  reads.length=0
+  await reconnect(session)
+  assert.deepEqual(reads,['account.key',...paths])
+})
+
+test('Annulation au milieu du journal, aucun groupe suivant et projection préservée',async t=>{
+  const {session,reads,files}=await fixture(t)
+  const writer=await open(config,password)
+  t.after(()=>writer.lock())
+  for(let i=0;i<6;i++)await writer.mkdir('','Suite '+i)
+  const before=session.view()
+  const stop=new AbortController()
+  reads.length=0
+  S3.prototype.get.mock.mockImplementation(async path=>{
+    reads.push(path)
+    if(reads.length===3)stop.abort()
+    return files.get(path)?.slice()
+  })
+  await assert.rejects(reconnect(session,{signal:stop.signal}),{name:'AbortError'})
+  assert.equal(reads.length,3)
+  assert.deepEqual(session.view(),before)
+  await reconnect(session)
+  assert.deepEqual(session.view(),writer.view())
+})
+
+test('Le GET signé en vol est interrompu, le transport partagé reste utilisable',async t=>{
+  const get=S3.prototype.get
+  const {session,files}=await fixture(t)
+  const pending=Promise.withResolvers(),stop=new AbortController()
+  let calls=0
+  S3.prototype.get.mock.mockImplementation(get)
+  globalThis.fetch.mock.mockImplementation(async(url,{signal})=>{
+    if(++calls===1){
+      return new Promise((resolve,reject)=>{
+        signal.addEventListener('abort',()=>reject(signal.reason),{once:true})
+        pending.resolve(signal)
+      })
+    }
+    const path=new URL(url).pathname.slice(session.reference.length+1)
+    return new Response(files.get(path))
+  })
+  const reading=reconnect(session,{signal:stop.signal})
+  const request=await pending.promise
+  const next=session.ownerEnvelope()
+  stop.abort()
+  await assert.rejects(reading,{name:'AbortError'})
+  assert.ok(request.aborted && !session.locked)
+  assert.equal((await next).length,184)
+  assert.equal(calls,2)
+})
+
+test('Un refus confirmé simultanément à l’annulation verrouille le compte',async t=>{
+  const get=S3.prototype.get
+  const {session}=await fixture(t)
+  const stop=new AbortController()
+  S3.prototype.get.mock.mockImplementation(get)
+  globalThis.fetch.mock.mockImplementation(async()=>{
+    stop.abort()
+    return new Response(null,{status:403})
+  })
+  await assert.rejects(reconnect(session,{signal:stop.signal}),{status:403})
+  assert.ok(session.locked && session.revoked)
+})

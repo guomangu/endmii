@@ -96,3 +96,16 @@ test('Import avec audio endommagé puis titre local, sans accès supplémentaire
   assert.equal(tags.title,'abc')
   assert.ok(!reads.some(path=>path.startsWith('data/')))
 })
+
+test('Annuler une actualisation interrompt le signal transmis sans fermer le compte',async()=>{
+  const account=new AbortController(),operation=new AbortController()
+  let cancelled
+  const session={signal:account.signal,async refresh(report,full,signal){
+    assert.equal(full,true)
+    operation.abort()
+    cancelled=signal?.aborted
+  }}
+  await assert.rejects(reconnect(session,{signal:operation.signal}),{name:'AbortError'})
+  assert.equal(cancelled,true)
+  assert.ok(!account.signal.aborted && pollAllowed(session))
+})

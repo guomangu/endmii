@@ -362,6 +362,7 @@ const forbidden = 'Action non autorisée pour cette invitation.'
 // Les droits effectifs côté fournisseur doivent aussi limiter les clés S3.
 function invitedStore(store,access) {
   return {
+    withSignal:signal=>invitedStore(store.withSignal(signal),access),
     list:path=>store.list(path),
     get(path,max,opening,media) {
       check(access==='reader' || path==='account.key' || path==='vault.json' || /^journal\/[a-f0-9]{64}$/.test(path),forbidden)
@@ -652,13 +653,18 @@ class Session {
       await this.#refresh()
     })
   }
-  refresh(progress,verifySources=false) {
+  refresh(progress,verifySources=false,signal) {
     return this.#serial(async()=>{
-      if(!verifySources) return structuredClone(await this.#refresh(progress))
-      // Explicit refresh and backup verify all sources, including cached events.
-      await this.#checkEnvelope()
-      const snapshot=await this.#snapshot(true,progress)
-      for(const [id,hash] of this.#hashes)
+      signal?.throwIfAborted()
+      // Bind only these reads to the operation, keeping the same authority
+      // and the denial guard. Never replace the session's shared transport.
+      const store=signal && signal!==this.signal ? this.#guardReads(this.#store.withSignal(signal)) : this.#store
+      if(verifySources) await this.#checkEnvelope(store)
+      signal?.throwIfAborted()
+      const snapshot=await this.#snapshot(verifySources,verifySources?progress:undefined,
+        verifySources?undefined:progress,undefined,undefined,{store,signal})
+      signal?.throwIfAborted()
+      if(verifySources) for(const [id,hash] of this.#hashes)
         check(snapshot.hashes.get(id)===hash,'Un événement connu manque ou a été remplacé.')
       this.#commit(snapshot)
       return structuredClone(snapshot.entries)
@@ -691,7 +697,9 @@ class Session {
     this.#hashes=hashes
     if(changed) this.#notifyJournal()
   }
-  async #snapshot(full=false,report=()=>{},progress,onFolder,metrics,{skipIndex=true,capture}={}) {
+  async #snapshot(full=false,report=()=>{},progress,onFolder,metrics,{skipIndex=true,capture,store=this.#store,signal}={}) {
+      const ensureActive=()=>{this.#active();signal?.throwIfAborted()}
+      ensureActive()
       const opening=!full && this.#access==='owner' && typeof progress==='function'
       // Reads are serialized. Copy only on the first new verified event so
       // an unchanged poll never duplicates two maps of the complete journal.
@@ -702,6 +710,7 @@ class Session {
       let active=0,indexed=0,indexPromise
       const versions=new Map(),witnesses=new Set()
       const read=async path=>{
+          ensureActive()
           const id=path.slice(8)
           check(validId(id) && path==='journal/'+id)
           if (next.has(id)) return
@@ -714,8 +723,8 @@ class Session {
               metrics.gets++
               metrics.peak=Math.max(metrics.peak,++active)
             }
-            bytes=await this.#store.get(path,16384,opening)
-            this.#active()
+            bytes=await store.get(path,16384,opening)
+            ensureActive()
             if(metrics){
               active--
               metrics.bytes+=bytes?.length || 0
@@ -730,7 +739,7 @@ class Session {
             }
           }
           if(reuse){ bytes=copy.bytes; indexed++ }
-          this.#active()
+          ensureActive()
           const [plain,hash]=await Promise.all([unseal(this.#key,bytes,this.#prefix+path),sha256(bytes)])
           const event = decode(plain)
           check(event?.id === id)
@@ -739,7 +748,7 @@ class Session {
             check(event.target!==this.id)
             if (event.value!==null) check(await resolvedId(profile(event.value))===event.target)
           }
-          this.#active()
+          ensureActive()
           if(next===this.#events){
             next=new Map(next)
             hashes=new Map(hashes)
@@ -763,9 +772,9 @@ class Session {
         }
         const update=()=>progress('Lecture du journal chiffré · '+done+' / '+queue.length)
         const inventory=async()=>{
-          keys=await this.#store.list('journal/',undefined,(count,page,sizes,tags)=>{
+          keys=await store.list('journal/',undefined,(count,page,sizes,tags)=>{
             if(failed) throw new VaultError('Lecture interrompue.')
-            this.#active()
+            ensureActive()
             check(count<=MAX_READ)
             progress('Inventaire du journal · '+count+(count===1?' événement':' événements'))
             if(metrics){
@@ -773,7 +782,7 @@ class Session {
               metrics.pages++
             }
             if(page){
-              if(!skipIndex && indexEligible(this.#store) && tags && page.length){
+              if(!skipIndex && indexEligible(store) && tags && page.length){
                 for(const [i,path] of page.entries()) versions.set(path,{size:sizes?.[i],tag:tags[i]})
                 // A direct read per page detects blanket denials. Individual rights
                 // still require the explicit, independent grant on the published copy.
@@ -789,7 +798,7 @@ class Session {
             }
           })
           if(failed) return
-          this.#active()
+          ensureActive()
           check(keys.length<=MAX_READ)
           // Stores without paginated notifications still return the complete inventory.
           if(metrics) metrics.listMs=Math.round(performance.now()-start)
@@ -811,11 +820,11 @@ class Session {
               continue
             }
             if(extra && congested) return
-            this.#active()
+            ensureActive()
             const started=Date.now()
             await read(queue[cursor++])
             if(failed) return
-            this.#active()
+            ensureActive()
             done++
             const now=Date.now(),elapsed=now-started
             if(elapsed>600) congested=true
@@ -834,7 +843,7 @@ class Session {
           const network=globalThis.navigator?.connection
           const desktop=globalThis.matchMedia?.('(min-width: 900px) and (pointer: fine)').matches
           const unrestricted=!network?.saveData && (!network?.effectiveType || network.effectiveType==='4g')
-          const native=this.#store.nativeJournal && unrestricted
+          const native=store.nativeJournal && unrestricted
           const length=native ? (desktop?24:20) : desktop && unrestricted ? 16 : 8
           if(metrics) metrics.nativeJournal=Number(!!native)
           await Promise.all([inventory(),...Array.from({length},()=>worker(false,length===16 && !this.#events.size))])
@@ -843,8 +852,8 @@ class Session {
           notify()
         }
       }else{
-        keys=capture ? [...capture.keys()] : await this.#store.list('journal/')
-        this.#active()
+        keys=capture ? [...capture.keys()] : await store.list('journal/')
+        ensureActive()
         check(keys.length<=MAX_READ)
         // Avoid empty Promise batches for cached events. Still compare the complete
         // inventory below and always re-read every object during a full audit.
@@ -853,12 +862,12 @@ class Session {
         const width=capture ? 16 : 4
         for(let i=0;i<pending.length;i+=width){
           if(full && i%(capture?80:100)===0) report('Contrôle du journal · '+(i+1)+' / '+keys.length)
-          this.#active()
+          ensureActive()
           await Promise.all(pending.slice(i,i+width).map(read))
-          this.#active()
+          ensureActive()
         }
       }
-      this.#active()
+      ensureActive()
       const inventoryKeys=new Set(keys)
       check(inventoryKeys.size===keys.length,'Événement en double dans le journal.')
       check(keys.length <= MAX_READ,'Limite de lecture du journal atteinte.')
@@ -874,9 +883,9 @@ class Session {
           // When a provider omits validators on just one page, retry once
           // from authoritative sources. Never silently accept a changed list.
           if(versions.size!==keys.length || [...versions.values()].some(row=>!usable(row.size,row.tag)))
-            return this.#snapshot(false,report,progress,undefined,metrics,{skipIndex:true})
-          const stable=await inventory(this.#store)
-          this.#active()
+            return this.#snapshot(false,report,progress,undefined,metrics,{skipIndex:true,store,signal})
+          const stable=await inventory(store)
+          ensureActive()
           check(unchanged(versions,stable),'Le journal a changé. Recommencez la connexion.')
         }
       }
@@ -884,7 +893,7 @@ class Session {
       const view=!full && next.size===this.#events.size ? this.#projection() : projectAll([...next.values()])
       // A later authenticated event may hide a whole subtree.
       if(opening && onFolder) for(const {id,parent,name,folder} of view.entries){
-        if(folder){this.#active();onFolder({id,parent,name})}
+        if(folder){ensureActive();onFolder({id,parent,name})}
       }
       if(metrics){
         metrics.events=keys.length
@@ -917,9 +926,9 @@ class Session {
       return runMigration(operation,this,config,password,{...options,signal},source,verify)
     })
   }
-  async #checkEnvelope() {
+  async #checkEnvelope(store=this.#store) {
     this.#active()
-    const [bytes]=await Promise.all([this.#store.get('account.key',184),readDescriptor(this.#store,this.#prefix)])
+    const [bytes]=await Promise.all([store.get('account.key',184),readDescriptor(store,this.#prefix)])
     this.#active()
     check(bytes?.length===184 && bytes.every((v,i)=>v===this.#envelope[i]),
       'Enveloppe du compte absente ou modifiée.')
