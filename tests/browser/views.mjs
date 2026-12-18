@@ -2,15 +2,38 @@ import {captureScreen} from './capture.mjs'
 import {chromium} from 'playwright'
 import {storage,base,origin,unexpected} from '../../portable/tests/mock-s3.mjs'
 import {join,resolve} from 'node:path'
-import {access,mkdir} from 'node:fs/promises'
+import {lstat,mkdir,readFile,readdir,writeFile,rm} from 'node:fs/promises'
+import {createHash} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
 
 const archive=process.argv[2]
+assert.ok(process.argv.length===2 || (process.argv.length===3 && archive?.trim()),'Dossier extrait attendu')
 const source=archive?resolve(archive):fileURLToPath(new URL('../../portable/',import.meta.url))
-await access(join(source,'index.html'))
+const types={html:'text/html',js:'text/javascript',css:'text/css',png:'image/png',webmanifest:'application/manifest+json'}
+const hash=bytes=>createHash('sha256').update(bytes).digest('hex')
+const assets=new Map()
+assert.ok((await lstat(source)).isDirectory(),'Répertoire direct requis')
+// Freeze the bytes before launching Chromium. Never fall back to the checkout.
+for(const name of (await readdir(source)).sort()){
+  if(!/^[a-zA-Z0-9_-]+\.(?:js|html|css|png|webmanifest)$/.test(name) && name!=='LICENSE.hash-wasm'){
+    assert.ok(!archive,'Contenu inattendu dans le dossier extrait')
+    continue
+  }
+  const path=join(source,name)
+  const stat=await lstat(path)
+  assert.ok(stat.isFile() && stat.size && (!archive || stat.nlink===1),'Ressource vide ou indirecte')
+  assets.set(name,await readFile(path))
+}
+for(const name of ['index.html','app.js','style.css','media-sw.js','manifest.webmanifest','LICENSE.hash-wasm']){
+  assert.ok(assets.has(name),'Ressource requise absente')
+}
+const assetHash=hash(JSON.stringify([...assets].map(([name,data])=>[name,hash(data)])))
+const measures=[]
 const output=new URL(archive?'../../target/views-zip/':'../../target/views/',import.meta.url)
 await mkdir(output,{recursive:true})
+const report=new URL('measures.json',output)
+await rm(report,{force:true})
 const filename='Au bord du lac — enregistrement de démonstration — '+ 'été'.repeat(18)+'.wav'
 function tone(){
   const rate=8000,bytes=rate*2*10
@@ -41,8 +64,11 @@ try{
     const url=route.request().url()
     if(url.startsWith(base)){
       const file=url.slice(base.length)||'index.html'
-      if(!/^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(file)) return route.abort()
-      return route.fulfill({path:join(source,file)})
+      if(!assets.has(file) || route.request().method()!=='GET'){
+        unexpected.push('Ressource hors inventaire')
+        return route.abort()
+      }
+      return route.fulfill({body:assets.get(file),contentType:types[file.split('.').at(-1)]||'text/plain'})
     }
     return storage(route)
   })
@@ -58,8 +84,21 @@ try{
       await page.evaluate(()=>window.scrollTo(0,0))
       if(selector) await page.locator(selector).first().scrollIntoViewIfNeeded()
       const delta=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)
-      await captureScreen(page,{path:fileURLToPath(new URL(name+'-'+width+'.png',output)),animations:'disabled'})
       assert.ok(delta<=1,name+' '+width+' déborde de '+delta+' px')
+      // A publication fixture must never need a recovery or access secret.
+      assert.ok(await page.evaluate(()=>{
+        const secret=/GUUU_PRIVATE_CANARY_|X-Amz-Signature=|#(?:access|pair|invite|link)=/i
+        return !secret.test(document.body.innerText) &&
+          !document.querySelector('#recovery[open], #handoff-dialog[open]') &&
+          ![...document.querySelectorAll('input,textarea,select')].some(el=>
+            el.getClientRects().length && (secret.test(el.value) || (el.type==='password' && el.value)))
+      }),'Capture refusée : valeur sensible visible')
+      const png=await captureScreen(page,{animations:'disabled'})
+      assert.equal(png.readUInt32BE(16),width*2)
+      assert.equal(png.readUInt32BE(20),height*2)
+      const image=name+'-'+width+'.png'
+      await writeFile(new URL(image,output),png)
+      measures.push({image,width,height,colorScheme,overflowPx:Math.max(0,delta),sha256:hash(png)})
     }
     await page.setViewportSize({width:1280,height:920})
     console.log(name,'OK')
@@ -78,7 +117,7 @@ try{
   assert.equal(await mode.locator('option:checked').innerText(),'Espace existant')
   await page.selectOption('#mode','create')
   for(const [id,value] of Object.entries({url:origin,region:'eu-west-4',username:'demo-owner',
-    accessKey:'demo-access',secretKey:'demo-secret',password:'fictive-pass-12345'})) await page.fill('#'+id,value)
+    accessKey:'GUUU_PRIVATE_CANARY_access',secretKey:'GUUU_PRIVATE_CANARY_secret',password:'GUUU_PRIVATE_CANARY_password'})) await page.fill('#'+id,value)
   await page.click('#connect')
   await page.check('#ack')
   await page.click('#continue')
@@ -193,6 +232,9 @@ try{
   await page.addStyleTag({content:'html { zoom: 200% }'})
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.deepEqual(unexpected,[])
+  assert.equal(new Set(measures.map(row=>row.image)).size,35)
+  await writeFile(report,JSON.stringify({source:archive?'extraction':'checkout',assetHash,
+    chromium:browser.version(),deviceScaleFactor:2,measures},null,2)+'\n')
 }finally{
   await browser.close()
 }
