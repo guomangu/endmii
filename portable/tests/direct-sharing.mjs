@@ -12,7 +12,7 @@ const webBase='https://guuv.fr/portable/'
 
 async function setup(t,version=1){
   const files=new Map(),calls=[],state={etag:'"etag"'}
-  t.mock.method(S3.prototype,'list',async()=>[])
+  t.mock.method(S3.prototype,'list',async prefix=>[...files.keys()].filter(k=>k.startsWith(prefix)))
   t.mock.method(S3.prototype,'put',async(path,bytes)=>{if(files.has(path)) throw Object.assign(Error(),{code:'exists'});files.set(path,bytes.slice())})
   t.mock.method(S3.prototype,'get',async path=>files.get(path)?.slice())
   const owner=await open(config,randomId(),{create:true,version})

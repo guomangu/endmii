@@ -1,3 +1,4 @@
+import {validateTrash,projectTrash,trashSelection} from './trash.js'
 import {legacyId,identityV1,identityV2,parseReference} from './vault-identity.js'
 import {inventory,unchanged,usable,readIndex,publishIndex} from './journal-index.js'
 import {matchesSearch} from './sort.js'
@@ -12,6 +13,11 @@ import {normalize,S3,transferRetry} from './s3.js'
 import {createKeys,unlockKeys,seal,unseal,sha256,randomId} from './crypto.js'
 
 const PART = 4 * 1024 ** 2, MAX_FILE = 2 * 1024 ** 4, MAX_EVENTS = 100000, MAX_READ = 100000
+// Reserve one journal slot for each observed deletion that can still be restored.
+export function trashCapacity(used,pending,changes,restore){
+  return [used,pending,changes].every(integer) && changes>0 && pending<=used &&
+    (restore ? changes<=pending && used+changes<=MAX_EVENTS : used+pending+2*changes<=MAX_EVENTS)
+}
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const decode = bytes => JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
 const validId = id => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id)
@@ -27,6 +33,7 @@ function safeName(name) {
 const integer = n => Number.isSafeInteger(n) && n >= 0
 function validate(e) {
   check(e?.v === 1 && validId(e.id) && integer(e.clock) && e.clock > 0 && e.clock < 2 ** 48)
+  if(e.trash!==undefined) validateTrash(e)
   if (e.move!==undefined) {
     // RC8 interprets this extension as removing a nonexistent profile.
     check(e.op==='profile' && e.target===e.id && e.value===null &&
@@ -70,6 +77,12 @@ function validate(e) {
 export function projection(events) { return project(events).entries }
 
 export function project(events) {
+  const {trash,...active}=projectAll(events)
+  return active
+}
+
+function projectAll(events) {
+  const removals=[]
   const preferences={theme:'',audio:'',subtitle:''}
   const groups=new Map(), latest=new Map(), profiles=new Map()
   check(events.length <= MAX_READ)
@@ -91,7 +104,10 @@ export function project(events) {
     } else if (e.op==='preference') {
       preferences[e.key]=e.value
     } else if (e.op==='profile') {
-      if(e.move){
+      if(e.trash){
+        check(entries.has(e.trash.id) && !profiles.has(e.id))
+        removals.push(e)
+      }else if(e.move){
         check(entries.has(e.move.id) && (!e.move.parent || entries.get(e.move.parent)?.folder))
         check(!profiles.has(e.id))
         moves.push(e.move)
@@ -120,7 +136,11 @@ export function project(events) {
   const history=Array.from(latest,([id,at])=>({id,at})).sort((a,b)=>b.at-a.at)
   const physical=[...entries.values()]
   const ordered=moves.length ? projectMoves(physical,moves) : physical
-  return {entries:ordered,preferences,playlists,history,profiles:[...profiles.values()]}
+  const visible=projectTrash(ordered,removals)
+  const idsVisible=new Set(visible.entries.map(e=>e.id))
+  return {...visible,preferences,profiles:[...profiles.values()],
+    playlists:playlists.map(p=>({...p,ids:p.ids.filter(id=>idsVisible.has(id))})).filter(p=>p.ids.length),
+    history:history.filter(row=>idsVisible.has(row.id))}
 }
 
 async function fileKey(secret) {
@@ -425,6 +445,8 @@ class Session {
   get coordinates() { return this.#coordinates }
   get profiles() { return this.#access==='owner' ? structuredClone(this.#projection().profiles) : [] }
   #parents=new Map()
+  #visible=new Set()
+  #pendingRestores=new Set()
   #treeRevision=0
   #key; #store; #controller; #prefix; #events = new Map(); #clock = 0; #queue = Promise.resolve()
   constructor(token,id,{url,region,username,reference},prefix,key,recovery,store,controller,envelope,access,config,connectionId) {
@@ -444,11 +466,13 @@ class Session {
   #cached; #index; #indexedEvents=0
   get indexedEvents(){ return this.locked ? 0 : this.#indexedEvents }
   #projection() {
-    return this.#cached ??= project([...this.#events.values()])
+    return this.#cached ??= projectAll([...this.#events.values()])
   }
   get entries() { return structuredClone(this.#projection().entries) }
+  get trash(){return this.#access==='owner'?structuredClone(this.#projection().trash):[]}
+  hasEntry(id){return this.#visible.has(id)}
   view() {
-    const view=this.#projection()
+    const {trash,...view}=this.#projection()
     return structuredClone(this.#access==='owner' ? view : {...view,profiles:[]})
   }
   get preferences() { return structuredClone(this.#projection().preferences) }
@@ -484,6 +508,8 @@ class Session {
     this.#controller.abort()
     this.#events.clear()
     this.#parents.clear()
+    this.#visible.clear()
+    this.#pendingRestores.clear()
     this.#temporary.clear()
     this.#hashes.clear()
     this.#observers.clear()
@@ -552,12 +578,16 @@ class Session {
   #commit({next,clock,hashes,entries,view}) {
     this.#active()
     for(const [id,event] of next){
-      if(!this.#events.has(id) && (event.op==='add' || event.move)) this.#treeRevision++
+      if(!this.#events.has(id) && (event.op==='add' || event.move || event.trash)) this.#treeRevision++
     }
     if(view!==this.#cached || !this.#index){
       const parents=new Map()
       this.#index=folderIndex(entries,parents)
       this.#parents=parents
+      this.#visible=new Set(entries.map(e=>e.id))
+      this.#pendingRestores.clear()
+      for(const event of next.values()) if(event.trash && !event.trash.restore) this.#pendingRestores.add(event.id)
+      for(const event of next.values()) if(event.trash?.restore) this.#pendingRestores.delete(event.trash.restore)
     }
     this.#cached=view
     const changed=this.#events.size!==next.size
@@ -616,10 +646,6 @@ class Session {
           next.set(id,event)
           if(metrics && event.op==='add' && event.folder && !event.parent)
             metrics.firstRootMs ??= Math.round(performance.now()-start)
-          if(opening && onFolder && event.op==='add' && event.folder){
-            this.#active()
-            onFolder({id,parent:event.parent,name:event.name})
-          }
           clock = Math.max(clock,event.clock)
       }
       let keys
@@ -757,7 +783,11 @@ class Session {
         }
       }
       const projectStart=metrics && performance.now()
-      const view=!full && next.size===this.#events.size ? this.#projection() : project([...next.values()])
+      const view=!full && next.size===this.#events.size ? this.#projection() : projectAll([...next.values()])
+      // A later authenticated event may hide a whole subtree.
+      if(opening && onFolder) for(const {id,parent,name,folder} of view.entries){
+        if(folder){this.#active();onFolder({id,parent,name})}
+      }
       if(metrics){
         metrics.events=keys.length
         metrics.projectMs=Math.round(performance.now()-projectStart)
@@ -818,7 +848,7 @@ class Session {
           compareTrust(this.#hashes,hashes)
           if (mode==='verify') added=compareTrust(reference,hashes)
         } catch { throw new VaultError('Un événement connu manque ou a été remplacé. Recul possible du journal.') }
-        const media=snapshot.entries.filter(e=>!e.folder)
+        const media=[...next.values()].filter(e=>e.op==='add' && !e.folder)
         let bytes=0
         for (const [i,entry] of media.entries()) {
           this.#active()
@@ -867,11 +897,12 @@ class Session {
   async #append(fields) {
     if (fields.op==='add') this.#deposit()
     else this.#owner()
-    check(this.#events.size < MAX_EVENTS,'Limite du journal atteinte.')
+    const reserved=fields.trash?.restore?0:this.#pendingRestores.size+(fields.trash?1:0)
+    check(this.revision+reserved<MAX_EVENTS,'Limite du journal atteinte. Les places de restauration sont réservées.')
     const event = {v:1,id:randomId(),clock:this.#clock+1,...fields}
     validate(event)
     if (event.op === 'add') this.#folder(event.parent)
-    else if (event.op!=='preference' && event.op!=='profile') check(this.#events.get(event.target)?.op==='add')
+    else if (event.op!=='preference' && event.op!=='profile') check(this.hasEntry(event.target))
     const path = 'journal/'+event.id
     const bytes = await seal(this.#key,encode(event),this.#prefix+path)
     this.#active()
@@ -883,7 +914,10 @@ class Session {
     this.#clock=event.clock
     this.#events.set(event.id,event)
     this.#cached=this.#index=undefined
-    if(event.op==='add' || event.move) this.#treeRevision++
+    if(event.op==='add' || event.move || event.trash) this.#treeRevision++
+    if(event.trash?.restore) this.#pendingRestores.delete(event.trash.restore)
+    else if(event.trash) this.#pendingRestores.add(event.id)
+    if(event.op==='add') this.#visible.add(event.id)
     if(event.folder) this.#parents.set(event.id,event.parent)
     if(event.move && this.#parents.has(event.move.id)) this.#parents.set(event.move.id,event.move.parent)
     this.#hashes.set(event.id,hash)
@@ -1002,7 +1036,7 @@ class Session {
         const entries=await this.#refresh()
         active()
         const plan=planPaste(entries,mode,selected,parent)
-        check(this.revision+plan.length<=MAX_EVENTS,'Limite du journal atteinte.')
+        check(this.revision+this.#pendingRestores.size+plan.length<=MAX_EVENTS,'Limite du journal atteinte.')
         if(mode==='copy' && plan.length) this.#copyDepth(plan,parent)
         const profiles=new Set()
         if(mode==='move') for(const event of this.#events.values()){
@@ -1057,6 +1091,75 @@ class Session {
           'Collage interrompu. Actualisez le compte et vérifiez les fichiers déjà présents.')
       throw Object.assign(error,{done,total})
     }
+  }
+  trashEntries(ids,confirm,signal){return this.#changeTrash(ids,false,confirm,signal)}
+  restoreEntries(ids,confirm,signal){return this.#changeTrash(ids,true,confirm,signal)}
+  async #changeTrash(ids,restore,confirm,signal){
+    const active=()=>{this.#owner();signal?.throwIfAborted()}
+    active()
+    check(Array.isArray(ids) && ids.length && ids.length<=MAX_EVENTS && ids.every(validId) &&
+      new Set(ids).size===ids.length && typeof confirm==='function','Sélection invalide.')
+    const revision=this.revision
+    const unchanged=()=>{
+      active()
+      check(revision===this.revision,'Le contenu du Drive a changé. Vérifiez la sélection.')
+    }
+    const selected=[...ids]
+    const events=[]
+    const plan=await this.#serial(async()=>{
+      await this.#refresh()
+      unchanged()
+      if(!restore){
+        const plan=trashSelection(this.#projection().entries,selected)
+        for(const id of plan.ids) events.push({id})
+        return plan
+      }
+      const roots=new Map(this.#projection().trash.map(entry=>[entry.id,entry]))
+      const plan={ids:selected,count:0,files:0,folders:0,bytes:0}
+      for(const id of selected){
+        const entry=roots.get(id)
+        check(entry,'Élément absent de la corbeille.')
+        for(const field of ['count','files','folders','bytes']){
+          plan[field]+=entry[field]
+          check(integer(plan[field]),'Sélection trop volumineuse.')
+        }
+        for(const restore of entry.deletionIds) events.push({id,restore})
+      }
+      return plan
+    })
+    unchanged()
+    const capacity=()=>check(trashCapacity(this.revision,this.#pendingRestores.size,events.length,restore),
+      'Journal saturé. Espace insuffisant pour enregistrer l’opération et permettre la restauration.')
+    capacity()
+    // Never hold the journal queue while waiting for a user decision.
+    if(await confirm(structuredClone(plan))!==true) return null
+    return this.#serial(async()=>{
+      unchanged()
+      await this.#refresh()
+      unchanged()
+      capacity()
+      const reserved=new Set()
+      for(const e of this.#events.values()) if(e.op==='profile') reserved.add(e.target)
+      try{
+        for(const trash of events){
+          active()
+          const id=randomId()
+          check(id!==this.id && !reserved.has(id) && !this.#events.has(id))
+          await this.#append({op:'profile',id,target:id,value:null,trash})
+        }
+      }catch(error){
+        active()
+        throw new VaultError('Opération interrompue. Certaines modifications ont pu être enregistrées. Actualisez le Drive avant de réessayer.')
+      }finally{
+        // A partial batch is durable too. Rebuild once, including on cancellation.
+        if(!this.locked && this.revision!==revision){
+          const entries=this.#projection().entries
+          this.#visible=new Set(entries.map(e=>e.id))
+          this.#parents=new Map(entries.filter(e=>e.folder).map(e=>[e.id,e.parent]))
+        }
+      }
+      return plan
+    })
   }
   mkdir(parent,name) { return this.#serial(()=>this.#dir(parent,name)) }
   favorite(target,value) { return this.#serial(()=>this.#append({op:'favorite',target,value})) }
@@ -1140,7 +1243,7 @@ class Session {
       assertActive()
       const existing=this.#events.get(fields.id)
       if(existing){
-        check(existing.op==='add' && existing.folder===fields.folder && existing.name===fields.name &&
+        check(this.hasEntry(existing.id) && existing.op==='add' && existing.folder===fields.folder && existing.name===fields.name &&
           existing.parent===fields.parent && existing.secret===fields.secret && existing.size===fields.size)
         return existing.id
       }
@@ -1268,7 +1371,7 @@ class Session {
       const id=await derive('file',index), secret=await derive('secret',index)
       active()
       const existing=this.#events.get(id)
-      if(existing) check(!existing.folder && existing.parent===folder && existing.name===name &&
+      if(existing) check(this.hasEntry(id) && !existing.folder && existing.parent===folder && existing.name===name &&
         existing.secret===secret && existing.size===file.size)
       else check(index>=state.index && this.#events.size<MAX_EVENTS,'Journal incomplet ou saturé.')
       const cipher=await fileKey(secret)
@@ -1617,8 +1720,9 @@ class Session {
     this.#active()
     check(this.#access!=='inbox',forbidden)
     const file=this.#events.get(id)
-    if (file?.op!=='add' || !file.thumbnail) return null
-    return this.#thumbnail(file,false)
+    if (!this.hasEntry(id) || file?.op!=='add' || !file.thumbnail) return null
+    const result=await this.#thumbnail(file,false)
+    return this.hasEntry(id)?result:null
   }
   async #thumbnail(file,verify) {
     this.#active()
@@ -1687,6 +1791,14 @@ class Session {
   }
   async shareLink(ids,options={}) {
     this.#owner()
+    options={...options}
+    ids=[...ids]
+    if(options.origin===undefined && options.webBase===undefined) options.webBase=newLinkRoute().webBase
+    options.signal?.throwIfAborted()
+    const revision=this.#treeRevision
+    await this.refresh()
+    this.#owner()
+    check(revision===this.#treeRevision,'Le contenu du Drive a changé. Vérifiez la sélection avant de partager.')
     return createLink(this.#config,this.version===2?this.reference:this.id,this.entries,ids,id=>this.#events.get(id).secret,
       {...options,ownerKey:this.#key,signal:options.signal ? AbortSignal.any([this.signal,options.signal]) : this.signal})
   }
@@ -1714,9 +1826,12 @@ class Session {
     this.#active()
     check(this.#access!=='inbox',forbidden)
     const file=this.#events.get(id)
-    check(file?.op==='add' && !file.folder,'Fichier inconnu.')
+    check(this.hasEntry(id) && file?.op==='add' && !file.folder,'Fichier inconnu.')
     check(integer(startBlock) && startBlock<=Math.ceil(file.size/PART))
-    yield* this.#chunks(file,startBlock,control)
+    for await(const block of this.#chunks(file,startBlock,control)){
+      check(this.hasEntry(id),'Fichier absent du Drive.')
+      yield block
+    }
   }
   async *#chunks(file,startBlock=0,control,store=this.#store,copyAhead=false) {
     const transfer=control && this.#transfer(control)
