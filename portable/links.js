@@ -1,4 +1,5 @@
 // Relay stores only encrypted manifests. Revocation cannot recall a fetched box.
+import {signatureReader} from './share-table.js'
 import {createShareTicket,putShare,getShare,deleteShare,inspectShare} from './direct-s3.js'
 import {newLinkRoute,ticketText,directShareUrl,parseDirectShare,incomingOrigin,creationOrigin,validateOrigin,validateContext,parseLink as parsePublicLink} from './link-origin.js'
 import {randomId,seal,unseal,sha256} from './crypto.js'
@@ -258,7 +259,9 @@ async function shareRequest(operation,signal){
     signal?.throwIfAborted()
     if(error.code==='expired') throw new LinkError(expired,'expired')
     if(error.status===412) throw new LinkError('Le manifeste S3 existe déjà ou a changé. Opération refusée.','conflict')
-    throw new LinkError('Manifeste S3 indisponible. Vérifiez le lien, les droits et la configuration CORS.','s3')
+    if(error.status===404) throw new LinkError('Manifeste introuvable ou retiré. Demandez un nouveau partage.','s3')
+    if([401,403].includes(error.status)) throw new LinkError('Accès S3 refusé. Vérifiez les droits et la validité de la signature ou demandez un nouveau code.','s3')
+    throw new LinkError('Manifeste S3 indisponible. Vérifiez le réseau et la configuration CORS pour cette origine. Réessayez ou demandez un nouveau code.','s3')
   }
 }
 
@@ -353,10 +356,10 @@ function validateFolder({id,path,name,modified}){
 function folderEntry({id,parent,path,name,modified}){
   return Object.freeze({id,parent,path,name,modified,folder:true,size:0,type:'',resume:0,tags:[],favorite:false})
 }
-function publicEntry(file,parent){
+function publicEntry(file,parent,paged=false){
   validateFile(file)
   const {id,path,name,size,type,modified,signatures}=file
-  check(Array.isArray(signatures)&&signatures.length===Math.ceil(size/PART)&&signatures.every(hex))
+  check(paged?signatures===undefined:Array.isArray(signatures)&&signatures.length===Math.ceil(size/PART)&&signatures.every(hex))
   return Object.freeze({id,path,name,size,type,modified,parent,folder:false,resume:0,tags:[],favorite:false})
 }
 function sharedEntries({v,files,folders,treeVersion}){
@@ -387,7 +390,7 @@ function sharedEntries({v,files,folders,treeVersion}){
     }
     return entries
   }
-  check(v===1 && treeVersion===1 && Array.isArray(folders) && folders.length+files.length>0 && folders.length+files.length<=10000)
+  check((v===1 || v===3) && treeVersion===1 && Array.isArray(folders) && folders.length+files.length>0 && folders.length+files.length<=10000)
   // Parent-first encoding prevents cycles and dangling or file-valued parents.
   const paths=new Map([['','']])
   function verify({parent,path,name}){
@@ -403,11 +406,14 @@ function sharedEntries({v,files,folders,treeVersion}){
   }
   for(const file of files){
     verify(file)
-    entries.push(publicEntry(file,file.parent))
+    entries.push(publicEntry(file,file.parent,v===3))
   }
   return entries
 }
-function guest(common,files,entries,expires,watch){
+function guest(common,files,entries,expires,watch,readSignature){
+  const starts=new Map()
+  let offset=0
+  for(const file of files){starts.set(file.id,offset);offset+=Math.ceil(file.size/PART)}
   const controller=new AbortController(),signal=controller.signal
   const byId=new Map(files.map(file=>[file.id,file]))
   // A denied signed GET invalidates this file for this opening, including
@@ -427,6 +433,8 @@ function guest(common,files,entries,expires,watch){
     watch.close()
     clearTimeout(timer)
     byId.clear()
+    starts.clear()
+    readSignature=null
     grants.clear()
     common=null
     entries=[]
@@ -439,18 +447,26 @@ function guest(common,files,entries,expires,watch){
   async function* chunks(id,startBlock=0,control={}){
     active()
     const file=byId.get(id)
-    check(file && Number.isInteger(startBlock) && startBlock>=0 && startBlock<=file.signatures.length)
+    check(file && Number.isInteger(startBlock) && startBlock>=0 && startBlock<=Math.ceil(file.size/PART))
     const stop=AbortSignal.any([signal,fileSignal(id),control.signal].filter(Boolean))
     stop.throwIfAborted()
     const key=await aes(file.secret)
-    for(let i=startBlock;i<file.signatures.length;i++){
+    for(let i=startBlock;i<Math.ceil(file.size/PART);i++){
       await control.wait?.()
       active()
       stop.throwIfAborted()
       const size=Math.min(PART,file.size-i*PART)
       const request=blockRequest(common,id,i)
       // Same signed GET only. Never refresh the manifest during playback.
-      const url=request.url+file.signatures[i]
+      let signature
+      try{signature=readSignature?await readSignature(starts.get(id)+i,stop):file.signatures[i]}
+      catch{
+        stop.throwIfAborted()
+        throw new LinkError('Page de signatures indisponible ou modifiée. Vérifiez le réseau ou demandez un nouveau partage.','page')
+      }
+      active()
+      stop.throwIfAborted()
+      const url=request.url+signature
       let bytes,previous=0
       for(let attempt=0;;attempt++){
         active()
@@ -564,7 +580,7 @@ export async function openLink(fragment,phrase='',signal,confirmOrigin,incoming)
     let manifest
     try{manifest=json(plain)}finally{plain.fill(0)}
     const {v,common,files}=manifest
-    check(v===1)
+    check(v===1 || (v===3 && direct && incoming.webBase===null && manifest.treeVersion===1))
     if(direct) check(!manifest.permanent && sharePrefix(common.account)===descriptor.prefix &&
       ['url','region','accessKey','issued','ttl'].every(field=>common[field]===descriptor[field]))
     const normalized=normalize({...common,username:'guest',secretKey:'unused'})
@@ -579,7 +595,9 @@ export async function openLink(fragment,phrase='',signal,confirmOrigin,incoming)
     signal?.throwIfAborted()
     check(expires>Date.now(),expired)
     watch.signal.throwIfAborted()
-    return guest(common,files,entries,expires,watch)
+    const readSignature=v===3?signatureReader(key,descriptor,manifest.table,
+      files.reduce((total,file)=>total+Math.ceil(file.size/PART),0)):undefined
+    return guest(common,files,entries,expires,watch,readSignature)
   }catch(error){
     watch?.close()
     watch?.signal.throwIfAborted()
