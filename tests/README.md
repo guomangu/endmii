@@ -31,6 +31,12 @@ Depuis la racine, `bash tests/ci.sh` utilise par défaut les caches locaux Cargo
 
 La [CI](../.github/workflows/README.md) utilise Node.js 22.23.4, Rust 1.100.1 avec rustfmt et Clippy, cargo-audit 0.23.0 et les paquets natifs listés dans le workflow. Sur une machine Ubuntu de préparation, `bash tests/ci.sh --online` peut télécharger les dépendances, installer Chromium et ses bibliothèques système, actualiser RustSec et interroger le registre npm pour auditer les deux arbres JavaScript. L’audit npm est omis hors ligne. Les deux modes excluent les essais S3 et les profils natifs.
 
+### Parcours du ZIP Web
+
+La CI fournit à `tests/ci.sh` le chemin absolu de `guuu-web.zip` dans `GUUU_WEB_ZIP`. Pour rejouer une archive locale, utiliser `GUUU_WEB_ZIP=/chemin/guuu-web.zip bash tests/ci.sh --offline`. Si la variable est absente, le script construit localement le ZIP avec `packaging/web.sh`. Dans les deux cas, les ressources du client doivent correspondre à la révision Git courante. Une archive indiquée mais absente, liée symboliquement ou non conforme arrête la suite.
+
+Le script extrait la copie vérifiée dans un dossier temporaire puis passe ce même dossier à `portable/tests/static-pwa.mjs`, `portable/tests/privacy-browser.mjs` et `tests/browser/views.mjs`. Ces trois parcours ne sont pas répétés sur les sources. Ils couvrent les trois chemins HTTPS, les contrôles de confidentialité et les cinq vues Web de T24. Le dossier temporaire est supprimé en sortie. Les 35 captures dans `target/views-zip/` restent à comparer avec les autres plateformes. Voir le [protocole Chromium](browser/README.md).
+
 ## Contrôles hors réseau
 
 `cargo test --locked --test cli` vérifie le refus des arguments incomplets ou invalides sans configuration ni connexion. Les tests de `ranged.rs` contrôlent les réponses partielles en mémoire. Seul un essai explicite sur un bucket de test dédié permet de qualifier le fournisseur.
@@ -90,6 +96,8 @@ Pour les invitations, la CI vérifie aussi iam.mjs, invitation.mjs et invitation
 Les [contrôles T02 et T03](permissions/README.md) préparent un plan et trois politiques de membre sans réseau. La qualification réelle est distincte et exige quatre identités et un bucket jetable dédié.
 
 ## Référence RC17
+
+Pour T22, dans un checkout contenant aussi la RC17, lancer `bash packaging/validate-upgrade.sh --check-only` pour vérifier la présence des deux révisions. Lancer ensuite `bash packaging/validate-upgrade.sh` pour exercer la mise à niveau et la restauration. Le script ne télécharge aucun historique. Cette qualification est distincte de la CI superficielle.
 
 Exécuter `node --test tests/rc17-access.mjs` pour les accès simulés et suivre le [protocole Chromium](browser/README.md#référence-rc17-du-client-portable) pour les captures. Pour la compatibilité des profils Windows, voir [le test de portabilité](../portable/tests/windows-browser.mjs).
 

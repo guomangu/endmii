@@ -17,6 +17,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+          fetch-depth: 1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.23.4"
@@ -35,5 +36,7 @@ jobs:
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
           cargo install cargo-audit --version '=0.23.0' --locked -j2
-      - name: Validation et audits
+      - name: Validation Linux, parcours du ZIP Web et audits
+        env:
+          GUUU_WEB_ZIP: ${{ runner.temp }}/guuu-web.zip
         run: bash tests/ci.sh --online
