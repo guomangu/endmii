@@ -190,3 +190,40 @@ test('Une association 404 à la consultation ne signifie pas une panne du servic
   await assert.rejects(receivePairing(hash(sender)),{code:'pair_missing'})
   await sender.cancel()
 })
+
+test('Association et accès guuv.fr : relais explicite par opération, sans modification de préférence',async t=>{
+  const {setLinkOrigin,resetLinkOrigin,linkOrigin,newLinkRoute}=await import('../link-origin.js')
+  const {createLink}=await import('../links.js')
+  const staticSite='https://guuv.fr'
+  setLinkOrigin(staticSite)
+  t.after(resetLinkOrigin)
+  const calls=[]
+  t.mock.method(globalThis,'fetch',async(url,{body})=>{
+    calls.push(url)
+    const data=JSON.parse(body)
+    if(url===api+'/pair') return Response.json({id:randomId(),sender:randomId(),receiver:randomId()})
+    if(url===api+'/pair/cancel') return Response.json({ok:true})
+    if(url===api && data.box) return Response.json({id:randomId(),token:randomId(),readKey:randomId()})
+    throw Error()
+  })
+  const {origin,requiresConsent}=newLinkRoute()
+  assert.equal(requiresConsent,true)
+  const kit=await encodeKit(config,phrase)
+  const access={...coords,kind:'kit',role:'kit',ttl:3600}
+  const item={id:randomId(),parent:'',folder:true,name:'Dossier'}
+  const share=origin=>createLink(config,randomId(),[item],[item.id],()=>assert.fail(),{origin,ttl:3600})
+  await assert.rejects(sendPairing(config),LinkError)
+  await assert.rejects(createAccessLink(kit,access),LinkError)
+  await assert.rejects(share(),LinkError)
+  assert.deepEqual(calls,[])
+  const pair=await sendPairing(config,undefined,origin)
+  await pair.cancel()
+  for(const link of [pair,await createAccessLink(kit,{...access,origin}),await share(origin)]){
+    assert.equal(link.origin,origin)
+    assert.equal(new URL(link.url).origin,origin)
+  }
+  assert.equal(linkOrigin(),staticSite)
+  assert.deepEqual(calls,[api+'/pair',api+'/pair/cancel',api,api])
+  await assert.rejects(sendPairing(config),LinkError)
+  assert.equal(calls.length,4)
+})

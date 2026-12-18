@@ -1676,10 +1676,10 @@ class Session {
       }finally{raw.fill(0)}
     })
   }
-  async startPairing(signal) {
+  async startPairing(signal,origin) {
     this.#owner()
     check(!inboxName.test(this.#coordinates.username),forbidden)
-    return sendPairing(this.#config,signal ? AbortSignal.any([this.signal,signal]) : this.signal)
+    return sendPairing(this.#config,signal ? AbortSignal.any([this.signal,signal]) : this.signal,origin)
   }
   async shareLink(ids,options={}) {
     this.#owner()

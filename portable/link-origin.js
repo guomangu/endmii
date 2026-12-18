@@ -36,6 +36,22 @@ export function linkOrigin(){
   }
   return defaultOrigin()
 }
+// This proposal is only for newly issued links. Never rewrite incoming
+// capabilities, renewals or the preference when the static site needs a relay.
+export function newLinkRoute(chosen=linkOrigin()){
+  chosen=validateOrigin(chosen)
+  const requiresConsent=chosen==='https://guuv.fr'
+  return Object.freeze({chosen,origin:requiresConsent ? fallback : chosen,requiresConsent})
+}
+
+// An explicit destination is already approved by the caller. A missing
+// approval must not initiate any transfer from the static site.
+export function creationOrigin(explicit){
+  if(explicit!==undefined) return validateOrigin(explicit)
+  const route=newLinkRoute()
+  if(route.requiresConsent) throw new Error('Confirmez le service de liens pour cette opération.')
+  return route.origin
+}
 function save(value,reset){
   persistent=false
   memory=value
