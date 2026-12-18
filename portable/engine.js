@@ -3,7 +3,7 @@ import {inventory,unchanged,usable,readIndex,publishIndex} from './journal-index
 import {matchesSearch} from './sort.js'
 import {sendPairing} from './pairing.js'
 import {parseLink,newLinkRoute} from './link-origin.js'
-import {createLink,updateLink} from './links.js'
+import {createLink,updateLink,removeDirectShare} from './links.js'
 import {profile} from './profiles.js'
 import {ClipboardError,planPaste,projectMoves} from './clipboard.js'
 import {mediaMetadata,validMedia} from './metadata.js'
@@ -358,17 +358,20 @@ function linkHistory(items){
   check(Array.isArray(items) && items.length<=50,message)
   const seen=new Set()
   let total=0
-  return items.map(({id,token,url,origin,expires,ids,label,revoked,version,accessUntil})=>{
+  return items.map(({id,token,url,origin,expires,ids,label,revoked,version,accessUntil,direct,etag})=>{
     const parsed=parseLink(url)
-    check(validId(id) && !seen.has(id) && validId(token) && parsed.origin===origin &&
-      parsed.fragment.startsWith('#link='+id+'.') && integer(expires) && expires<=8640000000000000 &&
+    check(validId(id) && !seen.has(id) && parsed.origin===origin &&
+      (direct===true ? parsed.direct===true && parsed.fragment.startsWith('#link=s3.'+id+'.') &&
+        version===undefined && accessUntil===undefined && token===undefined &&
+        (etag===null || typeof etag==='string' && /^"[a-zA-Z0-9._-]{1,128}"$/.test(etag))
+        : direct===undefined && validId(token) && parsed.fragment.startsWith('#link='+id+'.')) && integer(expires) && expires<=8640000000000000 &&
       typeof label==='string' && label.length<=256 && Array.isArray(ids) && ids.length>0 &&
       ids.length<=10000 && (total+=ids.length)<=16000 && ids.every(validId) &&
       (accessUntil===undefined || expires===8640000000000000 && integer(accessUntil) && accessUntil<expires) &&
       (version===undefined || integer(version) && version>0) &&
       (revoked===undefined || typeof revoked==='boolean'),message)
     seen.add(id)
-    return {id,token,url,origin,expires,ids:[...ids],label,...(accessUntil===undefined?{}:{accessUntil}),...(version===undefined?{}:{version}),...(revoked===undefined?{}:{revoked})}
+    return {id,...(direct?{direct,etag}:{token}),url,origin,expires,ids:[...ids],label,...(accessUntil===undefined?{}:{accessUntil}),...(version===undefined?{}:{version}),...(revoked===undefined?{}:{revoked})}
   })
 }
 
@@ -1687,9 +1690,15 @@ class Session {
     return createLink(this.#config,this.version===2?this.reference:this.id,this.entries,ids,id=>this.#events.get(id).secret,
       {...options,ownerKey:this.#key,signal:options.signal ? AbortSignal.any([this.signal,options.signal]) : this.signal})
   }
+  async revokeDirectLink(link,signal){
+    this.#linkStore()
+    const [item]=linkHistory([{...link,label:link.label??''}])
+    return removeDirectShare(this.#config,this.reference,item,signal?AbortSignal.any([this.signal,signal]):this.signal)
+  }
   async updateLink(link,options={}){
     this.#linkStore()
     const [item]=linkHistory([{...link,label:link.label??''}])
+    check(!item.direct,'Un partage direct ne peut pas être actualisé.')
     options.signal?.throwIfAborted()
     await this.refresh()
     const revision=this.#treeRevision

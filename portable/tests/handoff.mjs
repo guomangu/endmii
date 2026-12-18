@@ -215,7 +215,7 @@ test('Association et accès guuv.fr : relais explicite par opération, sans modi
   const share=origin=>createLink(config,randomId(),[item],[item.id],()=>assert.fail(),{origin,webBase,ttl:3600})
   await assert.rejects(sendPairing(config),LinkError)
   await assert.rejects(createAccessLink(kit,access),LinkError)
-  await assert.rejects(share(),LinkError)
+  await assert.rejects(share(''),LinkError)
   assert.deepEqual(calls,[])
   const pair=await sendPairing(config,undefined,origin,webBase)
   await pair.cancel()

@@ -1,3 +1,4 @@
+import {linkOrigin as relayOrigin} from '../link-origin.js'
 import {test} from 'node:test'
 import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
@@ -13,7 +14,7 @@ const nested={id:randomId(),parent:dir.id,name:'Archives',folder:true}
 const file={id,name:'texte.txt',parent:nested.id,size:4,type:'text/plain',modified:1}
 const entries=[dir,nested,file,{...file,parent:'',id:randomId(),name:'absent.txt'}]
 const aes=key=>crypto.subtle.importKey('raw',Buffer.from(key,'hex'),'AES-GCM',false,['encrypt','decrypt'])
-const create=(ttl,phrase)=>createLink(cfg,account,entries,[file.id,dir.id,nested.id],()=>secret,{ttl,phrase})
+const create=(ttl,phrase)=>createLink(cfg,account,entries,[file.id,dir.id,nested.id],()=>secret,{origin:relayOrigin(),ttl,phrase})
 
 // Independent SigV4 calculation from the exact request received by the fixture.
 function signed(url){
@@ -193,7 +194,7 @@ test('Historique chiffré local : isolation des comptes, corruption et verrouill
 test('Actualisation à URL fixe : déplacement, preuve propriétaire, consentement et conflit',async t=>{
   const state=await relay(t)
   const ownerKey=await aes(randomId()),phrase='Phrase de démonstration'
-  const link=await createLink(cfg,account,entries,[dir.id],()=>secret,{ttl:3600,phrase,ownerKey})
+  const link=await createLink(cfg,account,entries,[dir.id],()=>secret,{origin:relayOrigin(),ttl:3600,phrase,ownerKey})
   const fragment=new URL(link.url).hash
   const snapshot=state.box
   const added={...file,id:randomId(),name:'ajout.txt'}
@@ -248,7 +249,7 @@ test('Actualisation à URL fixe : déplacement, preuve propriétaire, consenteme
 
 test('Adresse permanente, reprise après sept jours et sélection immuable en automatique',async t=>{
   const state=await relay(t),ownerKey=await aes(randomId())
-  const link=await createLink(cfg,account,entries,[dir.id],()=>secret,{ttl:null,ownerKey})
+  const link=await createLink(cfg,account,entries,[dir.id],()=>secret,{origin:relayOrigin(),ttl:null,ownerKey})
   const fragment=new URL(link.url).hash
   const options={signal:new AbortController().signal,ownerKey,automatic:true,unchanged(){},refresh:async()=>{}}
   const rotate=(list,overrides={})=>updateLink(cfg,account,list,link,()=>secret,{...options,...overrides})
@@ -276,7 +277,7 @@ test('Dossiers vides homonymes, racines isolées et absence de droits sur les do
   const other={...nested,id:randomId()}
   const child={...other,id:randomId(),parent:other.id,name:'Vide'}
   const link=await createLink(cfg,account,[dir,nested,other,child],[nested.id,other.id],
-    ()=>assert.fail('Pas de clé fichier'),{ttl:300})
+    ()=>assert.fail('Pas de clé fichier'),{origin:relayOrigin(),ttl:300})
   const fragment=new URL(link.url).hash
   const guest=await openLink(fragment)
   t.after(()=>guest.lock())
@@ -337,7 +338,7 @@ test('Le lecteur 5377685 ouvre les fichiers du nouveau partage sans exposer de d
   const legacy=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
   const state=await relay(t)
   const empty={...nested,id:randomId(),name:'Vide'}
-  const link=await createLink(cfg,account,[...entries,empty],[dir.id],()=>secret,{ttl:300})
+  const link=await createLink(cfg,account,[...entries,empty],[dir.id],()=>secret,{origin:relayOrigin(),ttl:300})
   const fragment=new URL(link.url).hash
   const reader=await legacy.openLink(fragment)
   t.after(()=>reader.lock())
