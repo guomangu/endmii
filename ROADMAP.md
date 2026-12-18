@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T14:56:11+01:00_
+_Dernière mise à jour : 2026-12-18T15:06:14+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -26,7 +26,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Lot 9 MIG SEC T01–T24 FIN puis main et releases
 - [ ] **95 · Lecture détachée et permissions** (`IN_PROGRESS` — 2026-12-18T14:35:24+01:00)
   - 291068b, tests ciblés réussis. Comparaison Android 260 s et playlist Chromium en cours. Restent Media3, appareils, pertes réseau et fin de session.
-- [ ] **99b · Navigation et interface commune** (`IN_PROGRESS` — 2026-12-18T14:56:11+01:00)
-  - Lot 6 UI-01 à 06. Cinq destinations, navigation adaptée et maintien du contexte, captures comparées et accessibilité.
-- [ ] **99c · Distribution Web unique** (`PENDING` — 2026-12-18T14:50:52+01:00)
-  - Lot 6 DIST-01 à 07 après UI, qualification des paquets et anciennes routes.
+- [ ] **99c · Distribution Web unique** (`IN_PROGRESS` — 2026-12-18T15:06:14+01:00)
+  - DIST-01 à 07, archive unique, PWA, versions, notices et contrôle des paquets.
