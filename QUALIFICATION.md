@@ -89,6 +89,38 @@ Pendant les intégrations, exécutions successives sur le checkout de travail, �
 
 Le 18 décembre 2026, `npm audit --audit-level=low` sur ui et tests/browser n’a signalé aucune vulnérabilité. `cargo audit` 0.23.0 hors ligne, base du 17 décembre, a terminé sur les trois fichiers Cargo.lock. Avertissement de maintenance pour basic-toml 0.1.10 dans le cœur et le bureau, [RUSTSEC-2026-0374](https://rustsec.org/advisories/RUSTSEC-2026-0374.html). Réactualiser la base avant diffusion.
 
+## Couverture des exigences
+
+Les intervalles incluent les deux bornes. « Partiel » réserve la décision de clôture jusqu’au contrôle indiqué. Les preuves T01 à T24 ci-dessous détaillent le contexte et les limites des essais. Un résultat sur stockage simulé ne valide pas les politiques du fournisseur.
+
+| Exigences | État | Preuve disponible ou contrôle restant |
+|---|---|---|
+| BASE-01 à BASE-06 | Partiel | Référence, plateformes et essais de retour RC17, compléter T01, T22 et T24 sur les installations. |
+| MED-01 à MED-05 | Partiel | Reproduction MED-03 et diagnostic local, vérifier la chronologie de chaque mode T17. |
+| MED-06 à MED-07 | Partiel | Délai Android borné, qualifier au-delà de la prolongation et évaluer le service natif. |
+| MED-08 à MED-11 | Partiel | T16–T17, vérifier réseau intermittent, vidéo détachée et libération après arrêt. |
+| PERM-01 à PERM-04 | Partiel | T18 et vérification Android, examiner les paquets finaux et le refus caméra. |
+| AUTH-01 à AUTH-07 | Partiel | T01, T04 et T12, vérifier découverte sans LIST et récupération sur profils vierges. |
+| AUTH-08 à AUTH-11 | Partiel | T02–T04, vérifier les trousseaux natifs et les transferts délégués. |
+| AUTH-12 à AUTH-16 | Partiel | T04–T06, T19, T22, vérifier changement d’identité, export et démarrage hors site. |
+| FAST-01 à FAST-06 | Partiel | [Performances](PERFORMANCE_DRIVE.md), T07–T09. Index synthétique réservé aux droits uniformes. Mesurer le chemin effectif chez le fournisseur. |
+| FAST-07 à FAST-12 | Partiel | T07–T09 et banc comparatif, compléter échelle, cache, quota et révocation. |
+| SHARE-01 à SHARE-08 | Partiel | T10–T13, compléter les parcours par type d’accès et les vues d’historique. |
+| SHARE-09 à SHARE-15 | Partiel | T10, T12, T18, T22. Exercer les associations de fichiers et de liens sur chaque système. |
+| SHARE-16 à SHARE-21 | Partiel | T11, T13, T15. Vérifier les droits réels et la révocation en cours de lecture. |
+| SHARE-22 | Vérifié en local | T14 sur passerelle SQLite, concurrence de deux retraits. |
+| SHARE-23 | Partiel | Nettoyage conditionnel simulé dans direct-sharing.mjs, vérifier la politique d’expiration du stockage. |
+| UX-01 à UX-07 | Partiel | Rubriques et clavier, vérifier les messages de récupération, annulations et confirmations sur appareils. |
+| UI-01 à UI-06 | Partiel | T21 et T24, captures et navigation Chromium, compléter retour Android et accessibilité native. |
+| DIST-01 à DIST-04 | Partiel | T19, archive et mise à jour locales, installation PWA système à exercer. |
+| DIST-05 à DIST-07 | Partiel | T19, T22, T24, vérifier paquets signés, anciennes routes et profils après mise à niveau. |
+| ART-01 à ART-08 | Partiel | T16 et six extraits, contrôler l’intégration des clients natifs et le comportement sur écran verrouillé. |
+| AUTO-01 à AUTO-06, AUTO-11 à AUTO-12 | En cours | T23, éprouver les arrêts, la priorité des lectures et les limites de coût. |
+| AUTO-07 à AUTO-10 | À instruire | Dépendances et priorité P2 dans la feuille de route. |
+| MIG-01 à MIG-04 | Partiel | T05, T12, T19–T20, T22, compléter interruption et désactivation séparée. |
+| SEC-01 à SEC-05 | Partiel | T09, T15, T18, T20 et contrôles transversaux, renouveler les audits sur le candidat final. |
+| FIN-01 à FIN-07 | Ouvert | Rapprocher cette matrice des preuves de distribution, des durées et des essais externes avant publication. |
+
 ## Parcours et résultats
 
 | ID | Procédure | Attendu | État vérifié |
