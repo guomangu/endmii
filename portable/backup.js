@@ -12,6 +12,7 @@ function monitor(session,report) {
   return message=>{
     check(!session.locked,'Compte verrouillé.')
     report(message)
+    check(!session.locked,'Compte verrouillé.')
   }
 }
 export async function exportBackup(session,password,report=()=>{}) {
@@ -29,18 +30,22 @@ export async function exportBackup(session,password,report=()=>{}) {
   const manifest={entries,preferences:session.preferences,playlists:session.playlists,history:session.history}
   validateManifest(manifest)
   const archive=await encodeArchive(manifest,id=>session.chunks(id),password,progress)
-  progress('Archive chiffrée prête.')
+  progress('Copie chiffrée des fichiers prête. Conservez séparément vos accès et votre clé de récupération.')
   return archive
 }
 async function inspect(file,password,report) {
   passwordLength(password)
   try {
+    const prefix=await file.slice(0,32).text()
+    if(['GUUU-ACCESS','GUUUINV1','GUUUACC1','{"type":"GUUU-windows-profile-',
+      '{"type":"GUUU-owner-kit-','{"type":"GUUU-reference-'].some(marker=>prefix.startsWith(marker)))
+      throw new BackupError('Ce fichier contient un accès. Pour restaurer vos fichiers, choisissez leur sauvegarde chiffrée.')
     const decoded=await decodeArchive(file,password,report)
     validateManifest(decoded.manifest)
     return decoded
   } catch(error) {
-    if(error.name==='AbortError') throw error
-    throw new BackupError('Archive invalide, incomplète ou mot de passe incorrect.')
+    if(error.name==='AbortError' || error instanceof BackupError) throw error
+    throw new BackupError('Archive invalide, incomplète ou mot de passe incorrect. Vérifiez le fichier et son mot de passe de sauvegarde.')
   }
 }
 export async function verifyBackup(file,password,report=()=>{}) {
@@ -49,7 +54,7 @@ export async function verifyBackup(file,password,report=()=>{}) {
 }
 export async function restoreBackup(session,file,password,report=()=>{}) {
   const progress=monitor(session,report)
-  check(session.revision===0,'Utilisez un compte neuf, sans aucune entrée de journal.')
+  check(session.revision===0,'Utilisez un compte neuf sans activité précédente. Les fichiers actuels sont conservés.')
   progress('Vérification complète avant restauration…')
   const archive=await inspect(file,password,progress)
   progress('Archive vérifiée. Contrôle du compte de destination…')

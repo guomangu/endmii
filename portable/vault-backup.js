@@ -25,10 +25,10 @@ async function validateProfiles(manifest,signal) {
 export async function transferBackup(mode,session,config,password,report=()=>{},store=null) {
   check(['export','verify','restore'].includes(mode),'Opération inconnue.')
   check(typeof password==='string' && password.length<=4096 && [...password].length>=12 &&
-    !/[\uD800-\uDFFF]/u.test(password),'Mot de passe de sauvegarde invalide.')
+    !/[\uD800-\uDFFF]/u.test(password),'Saisissez un mot de passe de sauvegarde indépendant de 12 caractères minimum.')
   const signal=session.signal
   const scope=await backupId(config.name)
-  const progress=message=>{ signal.throwIfAborted(); report(message) }
+  const progress=message=>{ signal.throwIfAborted(); report(message); signal.throwIfAborted() }
   signal.throwIfAborted()
   if(!store) {
     let target
@@ -64,7 +64,7 @@ export async function transferBackup(mode,session,config,password,report=()=>{},
       error?.name==='AbortError') throw error
     if(error instanceof BackupError) throw new VaultBackupError(error.message)
     throw new VaultBackupError(mode==='export'
-      ?'Export interrompu. Reprenez avec le même nom et le même mot de passe si le compte n’a pas changé. Sinon utilisez un nouveau nom.'
+      ?'Copie des fichiers interrompue. Source conservée. Si le compte est inchangé, réessayez avec le même nom et le même mot de passe. Sinon utilisez un nouveau nom.'
       :'Archive absente, incomplète ou modifiée. Vérifiez le nom, le mot de passe et les droits de lecture.')
   }
 }

@@ -61,3 +61,10 @@ test('T12 archive multibloc, fichier vide, intégrité et authentification', asy
   await assert.rejects(decodeArchive(blob.slice(0, -1), password))
   await assert.rejects(decodeArchive(new Blob([blob, 'x']), password))
 })
+
+test('Une invitation, un profil ou un accès renommé ne restaure aucun fichier',async()=>{
+  for(const marker of ['GUUU-ACCESS\n1','GUUUINV1','GUUUACC1','{"type":"GUUU-owner-kit-v1"}','{"type":"GUUU-windows-profile-v1"}']){
+    const file=new File([marker],'copie.guuu')
+    await assert.rejects(verifyBackup(file,'mot de passe indépendant'),/contient un accès/)
+  }
+})
