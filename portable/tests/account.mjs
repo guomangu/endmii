@@ -62,7 +62,7 @@ test('Politique limitée au compte et création conditionnelle', async () => {
   assert.equal(list.Resource, arn)
   const paths = ['account.key', 'journal/*', 'restore.claim', 'data/*']
   assert.deepEqual(list.Condition.StringLike['s3:prefix'], paths.map(path => prefix + path))
-  assert.deepEqual(read.Resource, [...paths, 'probe/*', 'thumb/*'].map(path => arn + '/' + prefix + path))
+  assert.deepEqual(read.Resource, [...paths, 'probe/*', 'thumb/*', 'pair/*', 'shares/*/manifest'].map(path => arn + '/' + prefix + path))
   assert.deepEqual(create.Resource, read.Resource)
   assert.deepEqual(create.Condition, { StringEquals: { 's3:if-none-match': '*' } })
   for (const bad of ['test/*', '127.0.0.1', 'a..b']) assert.throws(() => accountPolicy(bad, id))

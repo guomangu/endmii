@@ -15,7 +15,7 @@ export function accountPolicy(bucket,id) {
   const prefix=root(id)
   const arn='arn:aws:s3:::'+bucket
   const listed=['account.key','journal/*','restore.claim','data/*']
-  const resources=[...listed,'probe/*','thumb/*'].map(path=>arn+'/'+prefix+path)
+  const resources=[...listed,'probe/*','thumb/*','pair/*','shares/*/manifest'].map(path=>arn+'/'+prefix+path)
   return {Version:'2012-10-17',Statement:[
     {Sid:'ListAccount',Effect:'Allow',Action:'s3:ListBucket',Resource:arn,
       Condition:{StringLike:{'s3:prefix':listed.map(path=>prefix+path)}}},
