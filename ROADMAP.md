@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T21:56:02+01:00_
+_Dernière mise à jour : 2026-12-18T22:30:02+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -30,5 +30,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - AUTO-07 à 10 après isolation des comptes, restauration testée, politique de mise à jour et mesures réseau, batterie et stockage. AppImage et MSIX après qualification des distributions existantes et signature.
 - [-] **102 · Diagnostic RC18 — lecture, journal et fiabilisation multiplateforme** (`BLOCKED` — 2026-12-18T21:56:02+01:00)
   - Correctifs locaux intégrés. Qualification acoustique, récepteurs physiques, Windows, téléphone, gestionnaire HTTPS et IAM à reprendre sur appareils et environnement de qualification disponibles.
-- [ ] **103 · Import Fedora et codes indépendants du site** (`IN_PROGRESS` — 2026-12-18T21:56:02+01:00)
-  - F1, L1 à L3 et Q1, maintien de la lecture historique et qualification croisée.
+- [-] **103 · Import Fedora et codes indépendants du site** (`BLOCKED` — 2026-12-18T22:30:02+01:00)
+  - 741207d, DNF neuf et mise à jour validés en conteneurs Fedora 44 et 45, arbre et empreintes validés avec pont GTK sur hôte. Bubblewrap imbriqué indisponible. Reprendre le dialogue depuis le menu Wayland physique et les essais sur Windows, téléphone et stockage de qualification dès disponibilité.
