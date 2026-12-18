@@ -13,7 +13,7 @@ const fields={url:'https://demo.s3.eu-west-4.idrivee2.com',region:'eu-west-4',us
   accessKey:'example-access',secretKey:randomId(),password:randomId()}
 const phrase=randomId(),name='note.txt',content=Buffer.from('Document partagé')
 const manifests=new Map(),publishedPaths=new Set()
-let phase='initialisation',manifest,key,reads=0,downloads=0,attempts=0
+let external=0,phase='initialisation',manifest,key,reads=0,downloads=0,attempts=0
 async function intercept(route,guest){
   const req=route.request(),url=new URL(req.url()),method=req.method()
   if(method==='GET' && req.url().startsWith(app)){
@@ -23,6 +23,7 @@ async function intercept(route,guest){
     return route.fulfill({contentType:types[file.split('.').pop()],body:await readFile(new URL('../'+file,import.meta.url))})
   }
   // No GUUU API, link website, or other network endpoint.
+  external++
   assert.equal(url.origin,fields.url)
   const reply=(status,body='')=>route.fulfill({status,body,headers:{
     'access-control-allow-origin':new URL(app).origin,'access-control-expose-headers':'ETag',etag:'"fixture"'}})
@@ -176,6 +177,17 @@ try{
   await desktopAction(browser,web,link,'guest',fields.url)
   phase='accès invité'
   await guest.click('#open-link-access')
+  phase='collage invalide sans requête externe'
+  const beforePaste=external
+  await guest.fill('#paste-link-url','GUUU_PRIVATE_CANARY_invalid')
+  const invalid='Lien GUUU invalide. Copiez le lien HTTPS complet.'
+  await guest.locator('#paste-preview').filter({hasText:invalid}).waitFor()
+  assert.equal(await guest.innerText('#paste-preview'),invalid)
+  await guest.click('#paste-link-open')
+  assert.equal(await guest.innerText('#paste-link-status'),invalid)
+  assert.equal(await guest.inputValue('#paste-link-url'),'')
+  assert.equal(external,beforePaste)
+  phase='accord invité'
   await paste(false)
   await paste(true)
   await guest.waitForSelector('#guest-phrase')
@@ -307,7 +319,96 @@ try{
   assert.equal(publishedPaths.size,4)
   assert.equal(reads,5)
   assert.equal(downloads,1)
+  phase='copie manuelle et remasquage'
+  await owner.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,
+    value:{writeText:async()=>{throw new DOMException('Denied','NotAllowedError')}}}))
+  for(const reason of ['blur','copy','hidden','timeout']){
+    await owner.click('#link-copy')
+    await owner.waitForSelector('#link-url[type=text]')
+    assert.ok(await owner.locator('#link-url').evaluate(el=>el===document.activeElement &&
+      el.selectionStart===0 && el.selectionEnd===el.value.length && el.value.length>0))
+    if(reason==='blur') await owner.focus('#link-close')
+    if(reason==='copy') await owner.dispatchEvent('#link-url','copy')
+    if(reason==='hidden') await owner.evaluate(()=>{
+      Object.defineProperty(document,'hidden',{value:true,configurable:true})
+      try{document.dispatchEvent(new Event('visibilitychange'))}
+      finally{delete document.hidden}
+    })
+    await owner.waitForSelector('#link-url[type=password]',{timeout:reason==='timeout'?18000:3000})
+  }
+  await owner.evaluate(()=>{delete navigator.clipboard})
+  await owner.click('#link-close')
+  await owner.click('#nav-files')
+  if(await owner.getAttribute('#select-files','aria-pressed')==='true') await owner.click('#select-files')
+  phase='liste de lecture non alphabétique'
+  const tracks=['Zulu.wav','Alpha.wav','Bonus.wav']
+  const list='Concert'
+  if(!await owner.isVisible('#upload-files')) await owner.click('#import-toggle')
+  const choose=owner.waitForEvent('filechooser')
+  await owner.click('#upload-files')
+  await (await choose).setFiles(tracks.map((name,i)=>({name,mimeType:'audio/wav',buffer:tone(i)})))
+  const row=filename=>owner.locator('#entries .entry').filter({hasText:filename})
+  await row(tracks[2]).waitFor()
+  async function addTrack(index){
+    const entry=row(tracks[index])
+    if(!await entry.locator('.playlist-add').isVisible()) await entry.locator('.more').click()
+    await entry.locator('.playlist-add').click()
+    if(index===0) await owner.fill('#playlist-name',list)
+    else await owner.selectOption('#playlist-select',list)
+    await owner.click('#playlist-save')
+    await owner.waitForFunction(()=>document.querySelector('#status').textContent==='Fichier ajouté à la liste.')
+  }
+  await addTrack(0)
+  await addTrack(1)
+  await owner.click('#nav-media')
+  await owner.getByRole('button',{name:list,exact:true}).click()
+  await owner.click('#share-playlist')
+  assert.match(await owner.innerText('#link-summary'),/2 fichiers/)
+  await owner.fill('#link-phrase',phrase)
+  await owner.click('#link-create')
+  await owner.waitForSelector('#link-qr')
+  const playlistURL=await owner.inputValue('#link-url')
+  await equivalent(playlistURL,5,3)
+  await owner.click('#link-close')
+  await owner.click('#nav-files')
+  await addTrack(2)
+  await owner.click('#nav-media')
+  await owner.getByRole('button',{name:list,exact:true}).click()
+  await row(tracks[2]).waitFor()
+  phase='lecture invitée de la liste figée'
+  await reader.click('#open-link-access')
+  await reader.fill('#paste-link-url',playlistURL)
+  reader.once('dialog',d=>d.message().includes(fields.url)?d.accept():d.dismiss())
+  await reader.click('#paste-link-open')
+  await reader.fill('#guest-phrase',phrase)
+  await reader.click('#guest-open')
+  await reader.waitForSelector('#guest-library')
+  const shownTracks=()=>reader.locator('#guest-files li > span').evaluateAll(nodes=>nodes.map(el=>el.firstChild.textContent))
+  assert.equal(await reader.inputValue('#guest-sort'),'shared')
+  assert.deepEqual(await shownTracks(),tracks.slice(0,2))
+  await reader.selectOption('#guest-sort','name-asc')
+  assert.deepEqual(await shownTracks(),[tracks[1],tracks[0]])
+  await reader.selectOption('#guest-sort','shared')
+  await reader.click('#guest-play')
+  for(const title of tracks.slice(0,2)){
+    await reader.waitForFunction(title=>{
+      const dialog=document.querySelector('dialog.guuu-viewer'),audio=dialog?.querySelector('audio')
+      return dialog?.querySelector('h2')?.textContent===title && audio && !audio.paused && audio.currentTime>0
+    },title)
+  }
+  await reader.keyboard.press('Escape')
+  await reader.fill('#guest-search',tracks[2])
+  assert.equal(await reader.locator('.guest-download').count(),0)
   assert.deepEqual(unexpected,[])
   console.log('S3 direct simulé OK · kit, partage figé, accord, téléchargement, échéance, révocation et retrait local')
 }catch{throw Error('Échec du partage S3 simulé · '+phase)}
 finally{await browser.close()}
+
+function tone(index){
+  const n=8000*3,wav=Buffer.alloc(44+n)
+  for(const [offset,text] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']]) wav.write(text,offset)
+  for(const [offset,value] of [[4,36+n],[16,16],[24,8000],[28,8000],[40,n]]) wav.writeUInt32LE(value,offset)
+  for(const [offset,value] of [[20,1],[22,1],[32,1],[34,8]]) wav.writeUInt16LE(value,offset)
+  for(let i=44;i<wav.length;i++) wav[i]=128+8*Math.sin(i*Math.PI/(10+index))
+  return wav
+}
