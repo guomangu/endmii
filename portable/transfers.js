@@ -55,23 +55,7 @@ export async function uploadDrop(session, parent, roots, report, control={}) {
     await check()
     control.progress?.(0,total)
     // Keep a single batch identity, even when directory readers split their results.
-    if(files.length) await session.upload(parent,files,report,control)
-    await check()
-    if(!empty.length) return
-    // Empty leaves have no File. Reuse ancestors materialized by the upload.
-    const folders=new Map()
-    for(const item of session.entries) {
-      if(item.folder) folders.set(item.parent+'/'+item.name,item.id)
-    }
-    for(const path of empty) {
-      let folder=parent
-      for(const name of path) {
-        await check()
-        const key=folder+'/'+name
-        if(!folders.has(key)) folders.set(key,await session.mkdir(folder,name))
-        folder=folders.get(key)
-      }
-    }
+    await session.upload(parent,files,report,{...control,dropDirectories:empty.map(path=>path.join('/'))})
     active()
   } catch(error) {
     active()
