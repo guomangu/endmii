@@ -43,12 +43,20 @@ function fixture(avi,h264,extra=false){
     '-metadata:s:s:0','language=fra','-disposition:a:0','default','-disposition:a:1','0','-disposition:a:2','0',
     ...codec.slice(0,-2),'-g','10','-strict','-2','-c:a:0','dca','-b:a:0','384k','-c:a:1','ac3','-b:a:1','96k',
     '-c:a:2','eac3','-b:a:2','96k','-c:s','copy']
-  execFileSync('ffmpeg',['-v','error',...source('color=blue:s=320x180:r=10:d=24'),
-    ...source('sine=f=440:r=48000:d=24'),
+  const long=!extra && !avi
+  const duration=long?40:24
+  const [width,height]=avi&&extra?[960,540]:[320,180]
+  // A change of colour proves the decoded image progresses with the clock.
+  const sourcePattern='color=blue:s='+width+'x'+height+':r=10:d='+duration+','+
+    "drawbox=x=0:y=0:w=128:h=64:color=red:t=fill:enable='gte(t,10)',"+
+    'drawbox=x=16:y=80:w=64:h=32:color=black:t=fill,'+
+    Array.from({length:8},(_,i)=>'drawbox=x='+(16+i*8)+':y=80:w=4:h=32:color=white:t=fill').join(',')
+  execFileSync('ffmpeg',['-v','error',...source(sourcePattern),
+    ...source('sine=f=440:r=48000:d='+duration),
     ...(extra?advanced:avi?['-c:v','mjpeg','-c:a','pcm_s16le']:[
-      ...source('sine=f=880:r=48000:d=24'),'-i',subtitle,'-map','0:v','-map','1:a','-map','2:a','-map','3:s',
+      ...source('sine=f=880:r=48000:d='+duration),'-i',subtitle,'-map','0:v','-map','1:a','-map','2:a','-map','3:s',
       '-metadata:s:a:0','language=eng','-metadata:s:a:1','language=fra','-metadata:s:s:0','language=fra',
-      '-disposition:a:0','default','-disposition:a:1','0',...codec,'-c:s','srt','-g','10']),
+      '-disposition:a:0','default','-disposition:a:1','0',...codec,'-c:s','srt','-g','330','-force_key_frames','5,36',...(h264?['-sc_threshold','0']:[])]),
     '-threads','1',path])
   if(extra){
     const {streams}=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','stream=codec_name','-of','json',path]))
@@ -67,11 +75,11 @@ function fixture(avi,h264,extra=false){
     bytes.writeBigUInt64BE((1n<<56n)+BigInt(bytes.length+gap-segment-12),segment+4)
   }
   assert.ok(bytes.length<4*1024**2)
-  return {name,data:bytes.toString('base64'),size:bytes.length+(avi?0:gap),avi}
+  return {name,width,height,data:bytes.toString('base64'),size:bytes.length+(avi?0:gap),avi}
 }
 
 if(process.argv.includes('--webkit-sample')){
-  try{process.stdout.write(JSON.stringify(fixture(false,true)))}
+  try{process.stdout.write(JSON.stringify(fixture(process.argv.includes('--avi'),true,process.argv.includes('--extra'))))}
   finally{rmSync(dir,{recursive:true})}
 }else{
 let browser
@@ -156,7 +164,11 @@ try{
       await hear(440)
     }
     await hear(440)
-    assert.equal(await video.evaluate(v=>v.videoWidth),320)
+    const time=await video.evaluate(async(v,shape)=>{
+      const {continuous}=await import('./tests/remux-probe.mjs')
+      return continuous(v,shape)
+    },{width:sample.width,height:sample.height})
+    console.log(sample.name,'progression',time.toFixed(2),sample.width,sample.height)
     const subtitle=page.locator('select[data-track=subtitle]')
     if(extra && !avi){
       await subtitle.selectOption('0')
