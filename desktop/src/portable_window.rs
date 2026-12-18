@@ -1,4 +1,6 @@
 //! Fenêtre GTK sans pont Tauri, contexte WebKit éphémère par ouverture.
+#[path = "fullscreen.rs"]
+mod fullscreen;
 use crate::{Reply, portable_server::DesktopServer};
 use gtk::{gio, prelude::*};
 use std::{
@@ -241,6 +243,7 @@ pub fn open() -> Reply<()> {
     navigate(&view, start.clone(), blobs.clone());
     crate::journal::attach(&view, &start);
     crate::keyring::attach(&view, &start);
+    fullscreen::attach(&window, &view, &start);
     downloads(&context, &window, blobs);
     window.add(&view);
     window.connect_destroy(|_| {
@@ -317,6 +320,12 @@ mod tests {
                 if (!isSecureContext || !document.querySelector('#login #url') ||
                     ['__TAURI_INTERNALS__','__TAURI__','ipc'].some(k=>k in window))
                     throw Error('isolation');
+                if(typeof window.guuuFullscreen!=='function' || typeof window.guuuFullscreenActive!=='boolean')
+                    throw Error('plein écran');
+                let rejected=false;
+                try{window.guuuFullscreen('true')}catch{rejected=true}
+                if(!rejected) throw Error('argument plein écran');
+                window.guuuFullscreen(false);
                 document.title='test-journal';
                 import(new URL('./native-journal.js',location.href).href).then(async({nativeAvailable})=>{
                     if(!nativeAvailable('https://abc.s3.us-east-1.idrivee2.com') || window.takeGuuuJournal)
@@ -355,6 +364,7 @@ mod tests {
             );
         });
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
+        fullscreen::attach(&window, &view, &start);
         window.add(&view);
         window.show_all();
         view.load_uri(&start);
@@ -375,6 +385,68 @@ mod tests {
         view.load_uri("data:text/html,blocked");
         pump(500, &|| false);
         assert_eq!(view.uri().as_deref(), Some(start.as_str()));
+        window.close();
+    }
+
+    #[test]
+    #[ignore = "Nécessite GTK et un gestionnaire de fenêtres isolé avec plein écran"]
+    fn private_webkit_fullscreen() {
+        gtk::init().unwrap();
+        let server = DesktopServer::start().unwrap();
+        let start = server.url().to_owned();
+        let view = WebView::with_context(&WebContext::new_ephemeral());
+        let window = gtk::Window::new(gtk::WindowType::Toplevel);
+        navigate(
+            &view,
+            start.clone(),
+            format!("blob:{}", start.strip_suffix("portable/").unwrap()),
+        );
+        fullscreen::attach(&window, &view, &start);
+        window.add(&view);
+        window.show_all();
+        let ready = std::rc::Rc::new(Cell::new(false));
+        let flag = ready.clone();
+        view.connect_load_changed(move |_, event| {
+            flag.set(event == webkit2gtk::LoadEvent::Finished)
+        });
+        view.load_uri(&start);
+        let wait = |until: &dyn Fn() -> bool| {
+            let begin = std::time::Instant::now();
+            while !until() && begin.elapsed().as_secs() < 12 {
+                gtk::main_iteration_do(false);
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            assert!(until(), "État GTK non confirmé : {:?}", view.title());
+        };
+        wait(&|| ready.get());
+        let run = |script: &str| {
+            view.evaluate_javascript(script, None, None, None::<&gio::Cancellable>, |result| {
+                let _ = result;
+            })
+        };
+        run(r#"
+          if(document.fullscreenEnabled) throw Error();
+          window.addEventListener('guuu-fullscreen',e=>{
+            if(e.detail===guuuFullscreenActive) document.title='GTK-'+String(e.detail)
+          });
+          guuuFullscreen(true);
+        "#);
+        let matches = |state: bool| {
+            window
+                .window()
+                .unwrap()
+                .state()
+                .contains(gtk::gdk::WindowState::FULLSCREEN)
+                == state
+                && view.title().as_deref() == Some(if state { "GTK-true" } else { "GTK-false" })
+        };
+        wait(&|| matches(true));
+        run("guuuFullscreen(false)");
+        wait(&|| matches(false));
+        run("guuuFullscreen(true)");
+        wait(&|| matches(true));
+        window.unfullscreen();
+        wait(&|| matches(false));
         window.close();
     }
 }
