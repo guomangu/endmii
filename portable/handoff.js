@@ -26,13 +26,13 @@ function eraseURL(){
   el('handoff-feedback').textContent=el('handoff-expiry').textContent=''
   el('handoff-revoke').onclick=null
 }
-export function desktopAction(panel,fragment){
+export function desktopAction(panel,fragment,webBase){
   const button=document.querySelector('#'+panel+' .desktop-open')
   button.hidden=true
   button.onclick=null
   if(!fragment) return
   const official=location.origin==='https://guuu.fr'
-  const url=location.origin+'/s/'+fragment
+  const url=(webBase||location.origin+'/s/')+fragment
   if(!official){
     try{parseLink(url)}catch{return}
   }
@@ -51,9 +51,10 @@ export function desktopAction(panel,fragment){
     }
   }
 }
-function service(task,origin){
+function service(task,origin,webBase=task.webBase){
+  task.webBase=webBase
   task.origin=origin
-  el('handoff-service').textContent=origin?'Service GUUU · '+origin:''
+  el('handoff-service').textContent=origin?(webBase?'Site · '+webBase+' · ':'')+'Relais · '+origin:''
 }
 export function stopHandoff(){resetHandoff(true)}
 function resetHandoff(close){
@@ -100,7 +101,7 @@ function failed(task,error){
   resetHandoff(false)
   status(message)
   dialog.scrollTop=0
-  if(origin) el('handoff-service').textContent='Service GUUU · '+origin
+  if(origin) service(task,origin)
   if(owner && !owner.locked){
     const settings=el('handoff-settings'), retry=el('handoff-retry')
     retry.hidden=settings.hidden=false
@@ -149,27 +150,27 @@ export function discardOffer(id){
 }
 // The relay choice is scoped to this one creation. Incoming links and
 // renewals always retain the origin bound to their encrypted capability.
-export function confirmCreationOrigin(chosen){
-  let route
-  try{route=newLinkRoute(chosen)}
+export function confirmCreationOrigin(route){
+  try{route??=newLinkRoute()}
   catch{
     el(el('access').hidden?'link-origin-drive':'link-origin-access').click()
     return null
   }
-  if(route.requiresConsent && !confirm(route.chosen+' héberge l’application sans passerelle de liens. Autoriser '+route.origin+' à relayer les données chiffrées pour cette opération uniquement ? Le lien utilisera ce domaine et votre préférence restera inchangée.')) return null
-  return route.origin
+  if(route.requiresConsent && !confirm('Ouvrir le lien sur '+route.webBase+' et autoriser '+route.origin+' à relayer les données chiffrées pour cette opération uniquement ? Vérifiez que vous faites confiance aux deux services.')) return null
+  return route
 }
 export function offerAccess(id,blob,config,role){
   const {url,region,username}=normalize({...config,accessKey:'-',secretKey:'-'})
   const kind=role==='kit'?'kit':'invitation'
   el(id).hidden=false
   el(id).onclick=async()=>{
-    const origin=confirmCreationOrigin()
-    if(!origin) return
+    const route=confirmCreationOrigin()
+    if(!route) return
+    const {origin,webBase}=route
     const task=begin('Lien à usage unique','Création du lien…')
-    service(task,origin)
+    service(task,origin,webBase)
     try{
-      const link=await createAccessLink(blob,{origin,kind,url,region,username,role,ttl:3600,signal:task.controller.signal})
+      const link=await createAccessLink(blob,{origin,webBase,kind,url,region,username,role,ttl:3600,signal:task.controller.signal})
       if(task!==active){await revokeLink(link.id,link.token,link.origin);return}
       status('Envoyez la phrase séparément. Le lien permet un seul retrait. Vous pouvez le révoquer avant de fermer cette fenêtre.')
       show(task,link)
@@ -244,14 +245,15 @@ function compare(task,code,action){
   }
 }
 export async function startPair(session){
-  const origin=confirmCreationOrigin()
-  if(!origin) return
+  const route=confirmCreationOrigin()
+  if(!route) return
+  const {origin,webBase}=route
   const task=begin('Associer mon autre appareil','Préparation du lien…')
   task.owner=session
-  service(task,origin)
+  service(task,origin,webBase)
   el('pair-origin').textContent='Stockage S3 · '+coordinates(session.coordinates)
   try{
-    const pair=await session.startPairing(task.controller.signal,origin)
+    const pair=await session.startPairing(task.controller.signal,origin,webBase)
     if(task!==active){await pair.cancel();return}
     task.pair=pair
     service(task,pair.origin)
@@ -294,9 +296,9 @@ export function receiveAccess(fragment,login,incoming){
   const pairing=fragment.startsWith('#pair=')
   const task=pairing?begin('Associer cet appareil','Continuez uniquement si vous avez demandé cette association depuis votre propre appareil. Vérifiez ensuite le compte, le stockage et le code sur les deux appareils.'):
     begin('Recevoir un accès','Ce lien est à usage unique. Continuer retire le fichier chiffré. Préparez la phrase reçue séparément.')
-  try{service(task,incomingOrigin(incoming))}
+  try{service(task,incomingOrigin(incoming),incoming?.webBase)}
   catch{failed(task,new LinkError('Domaine non confirmé. Ouvrez le lien complet sur son domaine d’origine.'));return}
-  if(!incoming) desktopAction('handoff-dialog',fragment)
+  if(!incoming || incoming.fromPage) desktopAction('handoff-dialog',fragment,incoming?.webBase)
   el('handoff-open').hidden=false
   el('handoff-open').onclick=async()=>{
     desktopAction('handoff-dialog')
