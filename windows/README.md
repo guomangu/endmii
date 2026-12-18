@@ -4,9 +4,13 @@ Ouvrir guuu-windows.exe pour lancer le [client portable](../portable/README.md) 
 
 ## Réouverture sur un port temporaire
 
-La connexion manuelle reste disponible. Le lanceur ne recherche aucun profil dans le stockage associé au port du navigateur. Pour réutiliser les identifiants, choisir leur sauvegarde puis **Télécharger mon profil**. Conserver ce fichier chiffré dans un emplacement privé. Au lancement suivant, sélectionner **Importer mon profil chiffré** puis saisir le mot de passe du coffre. Le fichier contient les accès S3 chiffrés. Il ne contient pas le mot de passe et ne permet pas une ouverture automatique.
+Depuis le lanceur Windows, choisir la sauvegarde des identifiants pour retrouver le profil au prochain lancement, même si le port change. Saisir le mot de passe à chaque ouverture. Les accès restent chiffrés par le client et le catalogue local est protégé par [DPAPI du compte Windows courant](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) dans `%LOCALAPPDATA%\GUUU\profiles.v1`. Une autre application sous ce compte pourrait accéder aux enveloppes chiffrées. Ne pas partager le compte Windows ni l’adresse initiale du lanceur.
 
-Après un changement d’accès ou une mise à jour du journal, exporter à nouveau le profil pour actualiser la copie sur disque. Un ancien fichier ne contient pas les repères plus récents. Oublier le profil dans la page ne supprime pas les fichiers téléchargés. Supprimer séparément les exemplaires devenus inutiles.
+Avec **Importer mon profil chiffré**, une copie locale du profil RC17 est enregistrée. Conserver le fichier source jusqu’au déverrouillage réussi. **Télécharger mon profil** exporte une enveloppe sans autorisation automatique. Après un changement des accès ou du journal, renouveler la copie de secours. Oublier un profil laisse les fichiers téléchargés intacts.
+
+L’aperçu, une adresse recopiée après démarrage ou un rechargement sans jeton utilisent seulement la mémoire de la page. Pour retrouver les profils, relancer le programme. Faire de même après douze heures ou en cas de conflit entre instances. La connexion manuelle reste disponible.
+
+Exécuter `node windows/profiles-test.mjs` depuis la racine pour simuler deux ports, un import, un oubli et un conflit. Sur Windows, tester aussi un redémarrage avec Edge, un autre compte système, une écriture refusée et la récupération du profil initial. Les simulations Linux ne vérifient pas DPAPI.
 
 ## Association facultative
 

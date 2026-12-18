@@ -1,5 +1,5 @@
-// The Windows launcher has an ephemeral HTTP origin. Its encrypted catalogue
-// belongs to this document only. Export exactly one opaque envelope, never flags.
+// A native launch passes a private capability by fragment. Preview stays in memory.
+// Export exactly one opaque envelope, never flags or local credentials.
 const type='GUUU-windows-profile-v1'
 export const maxProfileBytes=17000
 function check(value){
@@ -15,15 +15,46 @@ function manual(row){
   return {...envelope(row),auto:false,suspended:false}
 }
 export function createWindowsProfiles(){
-  let rows=[]
+  let rows=[], revision, pending=false
+  const token=globalThis.location?.hash.match(/^#guuu-session=([a-f0-9]{64})$/)?.[1]
+  const persistent=!!token && location.protocol==='http:' && location.hostname==='127.0.0.1' &&
+    location.pathname==='/portable/' && window===window.top
+  if(persistent) history.replaceState(null,'',location.pathname)
+  const encode=list=>list.map(r=>[r.id,r.generation,r.salt,r.ciphertext].join(':')).join('\n')
+  async function exchange(next){
+    check(!pending && (!next || revision))
+    pending=true
+    try {
+      const body=next?'write:'+revision+'\n'+encode(next):'read'
+      const response=await fetch('/profiles',{method:'POST',credentials:'omit',cache:'no-store',
+        mode:'same-origin',redirect:'error',signal:AbortSignal.timeout(8000),
+        headers:{'X-GUUU-Session':token,'Content-Type':'application/octet-stream'},body})
+      check(response.ok && Number(response.headers.get('Content-Length'))<=540000)
+      const [version,...lines]=(await response.text()).split('\n')
+      check(/^[a-f0-9]{64}$/.test(version) && lines.length>0 && lines.length<=32)
+      const saved=lines.length===1 && !lines[0]?[]:lines.map(line=>{
+        const parts=line.split(':')
+        check(parts.length===4)
+        const [id,generation,salt,ciphertext]=parts
+        return manual({version:1,id,generation,salt,ciphertext})
+      })
+      check(new Set(saved.map(r=>r.id)).size===saved.length)
+      if(next) check(encode(next)===encode(saved))
+      revision=version
+      rows=saved
+      return next?true:rows.map(manual)
+    }finally{pending=false}
+  }
   function bridge(operation,next){
-    if(operation==='readProfiles') return rows.map(manual)
+    if(operation==='readProfiles') return persistent?exchange():rows.map(manual)
     check(operation==='writeProfiles' && Array.isArray(next) && next.length<=32)
     check(new Set(next.map(row=>row.id)).size===next.length)
-    rows=next.map(row=>{
+    const checked=next.map(row=>{
       check(Object.keys(row).length===7 && row.auto===false && row.suspended===false)
       return manual(row)
     })
+    if(persistent) return exchange(checked)
+    rows=checked
     return true
   }
   function exportProfile({id,generation}){
@@ -36,10 +67,16 @@ export function createWindowsProfiles(){
     const row=manual(JSON.parse(text))
     // Reject duplicate fields, unknown versions and any extra user data.
     check(text===JSON.stringify({type,...envelope(row)}))
+    if(persistent) return exchange().then(()=>insert(row,text))
+    insert(row,text)
+  }
+  function insert(row,text){
     const previous=rows.find(item=>item.id===row.id)
     if(previous) check(exportProfile(previous)===text)
     else check(rows.length<32)
-    rows=[row,...rows.filter(item=>item!==previous)]
+    const next=[row,...rows.filter(item=>item!==previous)]
+    if(persistent) return exchange(next)
+    rows=next
   }
-  return {bridge,importProfile,exportProfile,clear(){rows=[]}}
+  return {persistent,bridge,importProfile,exportProfile,clear(){rows=[]}}
 }

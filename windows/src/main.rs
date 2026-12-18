@@ -2,6 +2,8 @@
 
 #[cfg(windows)]
 mod launch;
+#[cfg(any(windows, test))]
+mod profiles;
 mod server;
 
 use std::io::{self, Read, Write};
@@ -51,7 +53,7 @@ fn run() -> io::Result<()> {
             io::stdout().flush()?;
         }
         #[cfg(windows)]
-        (None, None) => launch::open(&format!("http://{addr}/"))?,
+        (None, None) => launch::open(&format!("http://{addr}/portable/"))?,
         _ => return Err(io::ErrorKind::InvalidInput.into()),
     }
     server::serve(listener)

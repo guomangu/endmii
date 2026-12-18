@@ -175,6 +175,14 @@ impl Client {
                 Ok(n) => {
                     let offset = self.input.len().saturating_sub(3);
                     self.input.extend_from_slice(&chunk[..n]);
+                    #[cfg(windows)]
+                    if !portable_only && self.input.starts_with(b"POST /profiles HTTP/1.1\r\n") {
+                        let Some(output) = crate::profiles::handle(&self.input, host) else {
+                            return true;
+                        };
+                        self.output = output;
+                        return true;
+                    }
                     if self.input.len() <= LIMIT
                         && !self.input[offset..].windows(4).any(|s| s == b"\r\n\r\n")
                     {
