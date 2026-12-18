@@ -244,6 +244,7 @@ pub fn open() -> Reply<()> {
     crate::journal::attach(&view, &start);
     crate::keyring::attach(&view, &start);
     fullscreen::attach(&window, &view, &start);
+    crate::local_state::attach(&view, &start);
     downloads(&context, &window, blobs);
     window.add(&view);
     window.connect_destroy(|_| {

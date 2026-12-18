@@ -1384,6 +1384,12 @@ class Session {
     }))
   }
   #uploads=new Set()
+  #uploadProfile
+  bindUploadProfile(id){
+    this.#owner()
+    check(validId(id) && (!this.#uploadProfile || this.#uploadProfile===id))
+    this.#uploadProfile=id
+  }
   #temporary=new Map()
   planDirectory(parent,files,directories=[]){
     return this.#planUpload(parent,Array.from(files),directories,true).summary
@@ -1497,9 +1503,16 @@ class Session {
     const owner=this.#access==='owner'
     let storage, saved=this.#temporary.get(key)
     const warning=()=> (control.warning || onProgress)('Stockage local indisponible. Reprise limitée à cette session.')
-    if(owner){
+    const native=globalThis.guuuLocalState
+    const nativeKey=owner && native && this.#uploadProfile ?
+      key.replace('guuu.upload.v1.','guuu.upload.v1.'+this.#uploadProfile+'.') : null
+    if(nativeKey){
+      try{saved??=await native('get',nativeKey)}
+      catch{throw new VaultError('Reprise locale inaccessible. Vérifiez le stockage avant de recommencer.')}
+      active()
+    }else if(owner){
       try{
-        storage=globalThis.localStorage
+        if(!native) storage=globalThis.localStorage
         saved??=storage?.getItem(key)
       }catch{storage=undefined}
       if(!storage) warning()
@@ -1529,6 +1542,12 @@ class Session {
       const bytes=await seal(this.#key,encode({...state,index,block,chain}),context)
       active()
       const text=btoa(String.fromCharCode(...bytes))
+      if(nativeKey){
+        try{await native('set',nativeKey,text)}
+        catch{throw new VaultError('Reprise non enregistrée. Libérez de l’espace local puis reprenez ce lot.')}
+        active()
+        return
+      }
       if(storage){
         try {
           storage.setItem(key,text)
@@ -1644,7 +1663,10 @@ class Session {
       onProgress('Fichiers importés : '+(index+1)+' / '+batch.length)
     }
     if(owner){
-      try{ globalThis.localStorage?.removeItem(key) }catch{warning()}
+      try{
+        if(nativeKey) await native('remove',nativeKey)
+        else if(!native) globalThis.localStorage?.removeItem(key)
+      }catch{(control.warning || onProgress)('Import terminé. Suppression du point de reprise non confirmée.')}
       this.#temporary.delete(key)
     }
     // Never hold the journal queue or delay publication for optional artwork.

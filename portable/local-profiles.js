@@ -339,6 +339,7 @@ export async function flushProfile(session){
 }
 export function watchProfile(profile,session,onError=()=>{}){
   session.signal.throwIfAborted()
+  session.bindUploadProfile?.(profile.id)
   let timer,work=updateAnchor(profile,session)
   function flush(){
     if(timer!==undefined){
