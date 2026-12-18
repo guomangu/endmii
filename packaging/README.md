@@ -64,3 +64,12 @@ Préparer une génération par empreinte du ZIP dans un répertoire neuf, compar
 Servir le contenu du ZIP à la racine, dans `/portable/` ou dans un préfixe dédié terminé par une barre oblique. Tester l’ouverture, le rechargement, la portée du manifeste, les deux icônes et `media-sw.js` sous chaque chemin. Conserver les routes des liens antérieurs sur leur origine de confiance. Un changement d’origine isole les profils du navigateur. Tester l’ouverture sur la nouvelle origine avant de retirer l’ancienne. La [passerelle Python et SQLite](../gateway/README.md) est facultative pour S3 direct.
 
 Sur le stockage, limiter CORS à l’origine HTTPS exacte du client, sans chemin. Autoriser GET pour la liste et les lectures, PUT pour les écritures et DELETE seulement pour les opérations qui le réclament, notamment le retrait de partages directs. Traiter les prévols OPTIONS. Autoriser selon les fonctions `Authorization`, `x-amz-date`, `x-amz-content-sha256`, `If-None-Match`, `If-Match`, `Content-Type` et `Range`. Exposer `ETag` pour la suppression conditionnelle. En cas de refus navigateur, vérifier l’origine et les en-têtes du prévol avant de tester les droits de la clé avec des données synthétiques. CORS ne remplace jamais les permissions S3.
+
+## Étude P2 des formats complémentaires
+
+Pour la RC18, conserver RPM, DEB, tar Linux, ZIP Windows et APK. Les deux pistes suivantes restent à prototyper et à qualifier. Aucune suppression de paquet existant avant validation d’un remplacement et de la reprise des profils.
+
+- **AppImage Linux.** Une application portable simplifierait l’essai sans installation. Prévoir une base de compilation compatible avec le système le plus ancien ciblé, l’audit des chemins absolus, la maintenance de WebKitGTK et des codecs embarqués. Tester depuis plusieurs chemins sur Fedora et Debian vierges, avec trousseau, vidéo, transferts et mise à niveau sans perte de profil. Voir les [recommandations AppImage](https://docs.appimage.org/reference/best-practices.html).
+- **MSIX Windows.** L’installation et les mises à jour nécessiteraient un manifeste stable, une chaîne de signature reconnue et son renouvellement. Budgéter le certificat ou le service de signature et les essais Windows natifs. Vérifier la signature, l’ouverture Edge, le protocole GUUU et la reprise du catalogue DPAPI après passage du ZIP au MSIX puis mise à jour sans désinstallation. Voir le [guide Microsoft de signature MSIX](https://learn.microsoft.com/en-us/windows/msix/package/signing-package-overview).
+
+Sources consultées le 18 décembre 2026.
