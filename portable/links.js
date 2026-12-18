@@ -1,5 +1,6 @@
 // Relay stores only encrypted manifests. Revocation cannot recall a fetched box.
-import {incomingOrigin,creationOrigin,validateOrigin,validateWebBase,parseLink as parsePublicLink} from './link-origin.js'
+import {createShareTicket,putShare,getShare,deleteShare} from './direct-s3.js'
+import {newLinkRoute,directShareUrl,parseDirectShare,incomingOrigin,creationOrigin,validateOrigin,validateWebBase,parseLink as parsePublicLink} from './link-origin.js'
 import {randomId,seal,unseal,sha256} from './crypto.js'
 import {normalize,blockSigner,blockRequest,bounded} from './s3.js'
 export const PERMANENT=8640000000000000
@@ -171,10 +172,38 @@ function plan(entries,ids,secret){
   check(roots.length)
   return {files,folders,total,roots}
 }
+const sharePrefix=account=>hex(account)?'guuu-portable-v1/'+account+'/':account
+const shareContext=(webBase,id,flag)=>JSON.stringify(['GUUU-share-s3-v1',webBase,id,flag])
+
+async function shareRequest(operation,signal){
+  try{return await operation()}catch(error){
+    signal?.throwIfAborted()
+    if(error.code==='expired') throw new LinkError(expired,'expired')
+    if(error.status===412) throw new LinkError('Le manifeste S3 existe déjà ou a changé. Opération refusée.','conflict')
+    throw new LinkError('Manifeste S3 indisponible. Vérifiez le lien, les droits et la configuration CORS.','s3')
+  }
+}
+
+export async function removeDirectShare(config,prefix,item,signal){
+  try{
+    check(item.direct===true && item.etag && !item.revoked)
+    const {webBase,origin,fragment}=parsePublicLink(item.url)
+    const {descriptor,id}=await parseDirectShare(fragment,webBase)
+    check(id===item.id && origin===config.url && origin===item.origin &&
+      descriptor.prefix===prefix && descriptor.region===config.region)
+    return await shareRequest(()=>deleteShare(config,descriptor,item.etag,signal),signal)
+  }catch(error){fail(error,signal)}
+}
+
 export async function createLink(config,account,entries,ids,secret,{ttl,phrase='',signal,onProgress=()=>{},origin:approvedOrigin,webBase,ownerKey}){
   try{
     signal?.throwIfAborted()
-    const origin=creationOrigin(approvedOrigin)
+    const direct=approvedOrigin===undefined
+    const origin=direct?config.url:creationOrigin(approvedOrigin)
+    if(direct){
+      webBase=webBase===undefined?newLinkRoute().webBase:webBase
+      check(ttl!==null,'Un partage S3 direct dure au maximum sept jours.')
+    }
     if(webBase!==undefined) webBase=validateWebBase(webBase)
     supported(config.url)
     check((ttl===null && ownerKey || Number.isInteger(ttl)&&ttl>=1&&ttl<=604800) && typeof phrase==='string')
@@ -182,6 +211,16 @@ export async function createLink(config,account,entries,ids,secret,{ttl,phrase='
       'Utilisez une phrase distincte des clés S3.')
     const selection=plan(entries,ids,secret)
     const seed=randomId(),flag=phrase?'1':'0',key=await aes(seed,phrase)
+    if(direct){
+      const id=randomId()
+      const {box,expires}=await buildBox(config,account,ttl,selection,
+        {origin,webBase,seed,key,flag,version:1,signal,onProgress,context:shareContext(webBase,id,flag)})
+      const ticket=await createShareTicket(config,sharePrefix(account),id,expires-ttl*1000,ttl)
+      const url=await directShareUrl(webBase,id,seed,ticket,flag)
+      check(Date.now()<expires,expired)
+      const etag=await shareRequest(()=>putShare(config,ticket,decode(box),signal),signal)
+      return {url,origin,id,etag,expires,ids:selection.roots,direct:true}
+    }
     const {box,expires,accessUntil}=await buildBox(config,account,ttl,selection,{origin,webBase,seed,key,flag,ownerKey,version:1,signal,onProgress})
     const {id,token,readKey}=await request(origin,'',{box,ttl,once:false},signal)
     check(hex(id)&&hex(token)&&hex(readKey)&&new Set([id,token,readKey]).size===3)
@@ -330,13 +369,26 @@ function guest(common,files,entries,expires){
 export async function openLink(fragment,phrase='',signal,confirmOrigin,incoming){
   try{
     signal?.throwIfAborted()
-    const origin=incomingOrigin(incoming)
-    const [id,readKey,seed,flag]=await parseLink(fragment,'link',origin,incoming?.webBase)
+    const direct=typeof fragment==='string' && fragment.startsWith('#link=s3.')
+    let descriptor,id,readKey,seed,flag,context,bytes
+    if(direct){
+      check(incoming?.confirmed===true)
+      const {webBase,origin}=incoming
+      ;({id,seed,flag,descriptor}=await parseDirectShare(fragment,webBase))
+      check(descriptor.url===origin && descriptor.id===id)
+      supported(origin)
+      context=shareContext(webBase,id,flag)
+    }else{
+      const origin=incomingOrigin(incoming)
+      ;[id,readKey,seed,flag]=await parseLink(fragment,'link',origin,incoming?.webBase)
+      context='GUUU-link-v1/'+flag
+      check(flag==='0'||phrase,phraseError,'phrase')
+      bytes=decode((await request(origin,'/read',{id,readKey},signal)).box)
+    }
     check(flag==='0'||phrase,phraseError,'phrase')
-    const {box}=await request(origin,'/read',{id,readKey},signal)
     const key=await aes(seed,flag==='1'?phrase:'')
-    const bytes=decode(box)
-    const plain=await unseal(key,bytes,'GUUU-link-v1/'+flag).catch(()=>{
+    if(direct) bytes=await shareRequest(()=>getShare(descriptor,signal),signal)
+    const plain=await unseal(key,bytes,context).catch(()=>{
       if(flag==='1') throw new LinkError(phraseError,'phrase')
       throw new LinkError()
     })
@@ -344,6 +396,8 @@ export async function openLink(fragment,phrase='',signal,confirmOrigin,incoming)
     try{manifest=json(plain)}finally{plain.fill(0)}
     const {v,common,files}=manifest
     check(v===1)
+    if(direct) check(!manifest.permanent && sharePrefix(common.account)===descriptor.prefix &&
+      ['url','region','accessKey','issued','ttl'].every(field=>common[field]===descriptor[field]))
     const normalized=normalize({...common,username:'guest',secretKey:'unused'})
     check(['url','region','accessKey'].every(k=>common[k]===normalized[k]))
     const entries=sharedEntries(manifest)
@@ -352,7 +406,7 @@ export async function openLink(fragment,phrase='',signal,confirmOrigin,incoming)
     check(common.issued<=Date.now()+60000)
     check(expires>Date.now(),manifest.permanent?'Accès S3 à renouveler. Demandez au propriétaire d’actualiser ce même lien.':expired)
     signal?.throwIfAborted()
-    if(!supported(common.url)) check(await confirmOrigin?.(common.url)===true,'Ouverture annulée.')
+    if(!direct && !supported(common.url)) check(await confirmOrigin?.(common.url)===true,'Ouverture annulée.')
     signal?.throwIfAborted()
     check(expires>Date.now(),expired)
     return guest(common,files,entries,expires)
@@ -428,7 +482,7 @@ async function proofContext(origin,seed,roots,manifest,webBase){
   if(webBase!==undefined) return 'GUUU-owner-link-v2/'+await sha256(JSON.stringify([webBase,origin,seed,roots,manifest]))
   return 'GUUU-owner-link-v1/'+await sha256(JSON.stringify([origin,seed,roots,manifest]))
 }
-async function buildBox(config,account,ttl,{files,folders,total,roots},{origin,webBase,seed,key,flag,ownerKey,version,signal,onProgress}){
+async function buildBox(config,account,ttl,{files,folders,total,roots},{origin,webBase,seed,key,flag,ownerKey,version,signal,onProgress,context}){
     const {common,sign}=await blockSigner(config,account,ttl??604800)
     const accessUntil=common.issued+common.ttl*1000
     const expires=ttl===null?PERMANENT:accessUntil
@@ -449,7 +503,7 @@ async function buildBox(config,account,ttl,{files,folders,total,roots},{origin,w
     }
     const plain=utf8.encode(JSON.stringify(manifest))
     let box
-    try{box=encode(await seal(key,plain,'GUUU-link-v1/'+flag))}finally{plain.fill(0)}
+    try{box=encode(await seal(key,plain,context??'GUUU-link-v1/'+flag))}finally{plain.fill(0)}
     check(box.length<=MAX,large)
     check(Date.now()<accessUntil,expired)
     return {box,expires,accessUntil}
