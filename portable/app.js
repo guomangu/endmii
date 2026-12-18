@@ -3016,6 +3016,7 @@ function closeLink(){
   linkTask?.abort()
   linkTask=null
   $('link-dialog').close()
+  $('link-close').textContent='Fermer'
   $('link-result').inert=false
   $('link-form').reset()
   $('link-form').inert=false
@@ -3291,10 +3292,10 @@ $('link-revoke').onclick=async()=>{
   if(!link || linkTask || $('link-revoke').disabled || link.revoked) return
   if(link.expires<=Date.now()) return selectLink()
   const warning=remainingAccess(link)
-  if(!confirm('Révoquer ce lien en retirant son manifeste ? '+warning)) return
+  if(!confirm('Retirer l’accès par ce lien en supprimant son manifeste ? '+warning)) return
   $('link-revoke').disabled=$('link-list').disabled=true
   $('link-result').inert=true
-  $('link-status').textContent='Révocation en cours…'
+  $('link-status').textContent='Retrait de l’accès en cours…'
   try{
     await revokeShare(session,link)
     links.delete(id)
@@ -3337,7 +3338,11 @@ function shareSelection(ids,label='',previous){
   try{
     route=previous?parseLink(previous.url):newLinkRoute()
     if(previous && route.origin!==previous.origin) throw new Error()
-    $('link-summary').textContent=summary+' · '+scope.files.length+' fichier(s), '+scope.folders.length+' dossier(s), sous-dossiers inclus · '+size(scope.bytes)+' · Site · '+(route.webBase||route.origin+'/s/')
+    const files=scope.files.length, folders=scope.folders.length
+    const counts=[files && (files===1?'1 fichier':files+' fichiers'),
+      folders && (folders===1?'1 dossier':folders+' dossiers')].filter(Boolean).join(', ')
+    $('link-summary').textContent=[previous?.label || (label || ids.length===1 ? name.slice(0,200) : ''),
+      counts,folders?'Sous-dossiers inclus':'',size(scope.bytes),route.webBase||route.origin+'/s/'].filter(Boolean).join(' · ')
   }catch{openOrigin();return}
   $('link-result').hidden=true
   $('link-form').hidden=$('link-create').disabled=false
@@ -3350,7 +3355,7 @@ function shareSelection(ids,label='',previous){
     ttl.onchange()
     $('link-mode-help').textContent=relay.checked?
       'Service facultatif pour certains liens permanents, actualisables ou à retrait unique · '+route.origin+' · Votre accord sera demandé avant la création.':
-      'S3 direct · '+session.coordinates.url+' · Jusqu’à sept jours. Le destinataire verra cette adresse. Pour un lien actualisable ou sans expiration, activez le service de partage avancé.'
+      'S3 direct · '+session.coordinates.url+' · Adresse visible par le destinataire. Sept jours maximum. Le service avancé permet les liens actualisables ou sans expiration.'
   }
   relay.onchange()
   let protectedAttempt=!!previous && protectedLink(previous.url)
@@ -3374,6 +3379,8 @@ function shareSelection(ids,label='',previous){
     $('link-phrase').value=''
     $('link-create').disabled=true
     $('link-status').textContent='Création du lien…'
+    $('link-close').textContent='Annuler'
+    $('link-close').focus({preventScroll:true})
     const replace=previous && $('link-replace').checked
     try{
       await loadHistory(session)
@@ -3414,12 +3421,18 @@ function shareSelection(ids,label='',previous){
         linkTask=null
         $('link-form').inert=false
         $('link-create').disabled=false
+        $('link-close').textContent='Fermer'
+        if(!$('link-form').hidden){
+          $('link-status').focus({preventScroll:true})
+          $('link-status').scrollIntoView({block:'center'})
+        }
       }
     }
   }
   if(!$('link-dialog').open) $('link-dialog').showModal()
   $('link-ttl').onchange()
-  $('link-ttl').focus()
+  $('link-dialog').scrollTop=0
+  $('link-title').focus({preventScroll:true})
 }
 
 // Un partage reçu ne passe jamais par activate(), les profils ou le journal du Drive.

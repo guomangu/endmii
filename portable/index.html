@@ -24,7 +24,7 @@
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 11 16 4l13 7-13 7zM3 17l13 7 13-7M3 23l13 7 13-7"/></svg> GUUU</div>
   <div class="actions">
     <button id="install-drive" type="button" class="primary" hidden>Installer GUUU</button>
-    <button id="refresh" hidden type="button" aria-label="Actualiser la vue" aria-describedby="refresh-cost" title="Actualiser la vue · Relecture complète du journal S3, potentiellement facturée"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 6"/></svg></button>
+    <button id="refresh" hidden type="button" aria-label="Actualiser la vue" aria-describedby="refresh-cost" title="Actualiser la vue · Relecture complète de l’historique sur S3, potentiellement facturée"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 6"/></svg></button>
     <button id="theme" type="button">Thème sombre</button>
   </div>
 </header>
@@ -107,7 +107,7 @@
     </div>
     <button type="button" id="saved-vaults" hidden>Coffres enregistrés</button>
     <h1>Ouvrir mon Drive</h1>
-    <p>Votre nom et votre mot de passe ne suffisent pas à retrouver votre stockage. Sur un autre appareil déjà connecté, ouvrez Paramètres pour lancer une association.</p>
+    <p>Votre mot de passe seul ne suffit pas. Sur un appareil connecté, ouvrez Paramètres puis Mes appareils pour ajouter cet appareil.</p>
     <nav class="access-paths" aria-label="Accéder à mon Drive">
       <button type="button" id="start-login">Se connecter</button>
       <button type="button" id="start-create">Je crée mon espace</button>
@@ -123,12 +123,12 @@
     </details>
   </section>
   <form id="login" class="card" method="dialog" autocomplete="on">
-    <h2>Configurer mon stockage S3</h2>
-    <label>Accès<select id="mode">
-      <option value="login">Se connecter</option>
-      <option value="create">Je crée mon espace</option>
-      <option value="recover">Utiliser ma clé de récupération</option>
-    </select></label>
+    <h2 id="mode-title">Mon espace S3</h2>
+    <select id="mode" aria-labelledby="mode-title">
+      <option value="login">Espace existant</option>
+      <option value="create">Nouvel espace</option>
+      <option value="recover">Récupération par clé</option>
+    </select>
     <fieldset><legend>Stockage S3</legend>
       <label>Adresse du bucket ou point de terminaison IDrive<input type="text" inputmode="url" autocomplete="off" required id="url" placeholder="https://mon-bucket.s3.eu-west-1.amazonaws.com" spellcheck="false" autocapitalize="off"></label>
       <label id="bucket-label" hidden>Nom du bucket IDrive<input id="bucket" autocomplete="off" disabled></label>
@@ -233,7 +233,7 @@
           <label>Identifiant du titulaire<input id="kit-user" required autocapitalize="off" spellcheck="false"></label>
           <button type="button" id="kit-policy">Télécharger la politique IAM</button>
           <strong>2. Créer un accès dédié chez le fournisseur</strong>
-          <small>Appliquez la politique à une nouvelle clé dédiée à cet identifiant. Vérifiez les permissions effectives et les refus sur les autres espaces. Cette politique n’autorise pas la suppression. Pour révoquer un partage S3 direct, le propriétaire du bucket doit supprimer l’objet de partage dans sa console. Les contrôles du fichier d’activation sont partiels et ne prouvent pas l’isolation IAM.</small>
+          <small>Appliquez la politique à une nouvelle clé dédiée à cet identifiant. Vérifiez les permissions effectives et les refus sur les autres espaces. Cette politique n’autorise pas la suppression. Pour retirer l’accès à un partage S3 direct, le propriétaire du stockage doit supprimer l’objet de partage dans sa console. Les contrôles du fichier d’activation sont partiels et ne prouvent pas l’isolation IAM.</small>
           <label>Clé d’accès dédiée<input id="kit-accessKey" type="password" autocomplete="off" required></label>
           <label>Clé secrète dédiée<input id="kit-secretKey" type="password" autocomplete="off" required></label>
           <label><input type="checkbox" id="kit-consent">J’ai vérifié ces droits restreints. Je n’utilise aucune clé gestionnaire.</label>
@@ -242,7 +242,7 @@
           <label>Confirmer la phrase<input id="kit-confirm" type="password" autocomplete="off" required></label>
           <small>Envoyez cette phrase séparément du fichier. Le titulaire choisira lui-même son mot de passe. La génération n’active aucun compte.</small>
           <button id="kit-create" class="primary">Générer le fichier .guuuaccount</button>
-          <button type="button" id="kit-link" hidden>Option avancée · Lien à usage unique via le service de partage avancé</button>
+          <button type="button" id="kit-link" hidden>Lien à usage unique via le service de partage avancé</button>
           <small role="status" id="kit-result"></small>
         </form>
       </details>
@@ -325,7 +325,7 @@
     <button id="add">+ Compte</button>
     <div id="windows-export" hidden>
       <button type="button" id="download-windows-profile">Télécharger mon profil</button>
-      <small>Le fichier chiffré contient vos accès S3. Gardez-le en lieu sûr et téléchargez une nouvelle copie après modification. Un ancien fichier peut contenir des accès encore valides et un repère de journal périmé.</small>
+      <small>Le fichier chiffré contient vos accès S3. Gardez-le en lieu sûr et téléchargez une nouvelle copie après modification. Un ancien fichier peut contenir des accès encore valides et un repère d’historique périmé.</small>
     </div>
     <details id="account-profiles">
       <summary>Carnet synchronisé</summary>
@@ -362,7 +362,7 @@
       <summary>Quels droits puis-je partager ?</summary>
       <p>Partagez une sélection en lecture seule pour une durée limitée. Le contenu reste figé. Les nouveaux fichiers du dossier restent privés.</p>
       <button type="button" id="share-temporary">Choisir les fichiers à partager</button>
-      <p>Lecture et modification, dépôt uniquement et accès continu au compte sont indisponibles pour les nouvelles invitations. GUUU ne peut pas vérifier que votre fournisseur bloque l’accès aux autres fichiers, au journal et aux sauvegardes.</p>
+      <p>Lecture et modification, dépôt uniquement et accès continu au compte sont indisponibles pour les nouvelles invitations. GUUU ne peut pas vérifier que votre fournisseur bloque l’accès aux autres fichiers, à l’historique des modifications et aux sauvegardes.</p>
       <p>Pour retirer une ancienne invitation, désactivez la clé dédiée chez le fournisseur. Les copies déjà obtenues restent accessibles.</p>
     </details>
     <div id="approve-controls" hidden>
@@ -445,7 +445,7 @@
       <div class="category-body">
       <strong id="storage-provider"></strong>
       <small>Quota · Non disponible</small>
-      <small id="refresh-cost">Actualiser la vue relit l’enveloppe, l’inventaire et chaque événement du journal. Le fournisseur S3 peut facturer ces lectures.</small>
+      <small id="refresh-cost">Actualiser la vue relit les informations de récupération, l’inventaire et chaque élément de l’historique des modifications. Le fournisseur S3 peut facturer ces lectures.</small>
       <button id="purge-artwork" type="button" aria-describedby="purge-artwork-help">Vider le cache des pochettes</button>
       <small id="purge-artwork-help">Compte actif sur cet appareil uniquement. Les originaux et les transferts sont conservés. Une lecture peut recréer les pochettes.</small>
       <small id="purge-artwork-status" role="status"></small>
@@ -665,7 +665,7 @@
   <h2 id="handoff-title"></h2>
   <strong id="handoff-service" dir="ltr"></strong>
   <div id="handoff-status" role="status"></div>
-  <button type="button" id="handoff-retry" class="primary" hidden>Réessayer l’association</button>
+  <button type="button" id="handoff-retry" class="primary" hidden>Réessayer d’ajouter l’appareil</button>
   <button type="button" id="handoff-settings" hidden>Vérifier l’adresse publique</button>
   <button class="desktop-open" type="button" hidden>Copier et ouvrir GUUU</button>
   <button class="primary" id="handoff-open" hidden>Continuer</button>
@@ -693,20 +693,20 @@
   <button id="handoff-close">Fermer</button>
 </dialog>
 <dialog id="link-dialog" aria-labelledby="link-title">
-  <h2 id="link-title">Partager par lien</h2>
+  <h2 id="link-title" tabindex="-1">Partager par lien</h2>
   <form id="link-form" autocomplete="off">
     <strong id="link-summary"></strong>
-    <label><input id="link-relay-mode" type="checkbox" autocomplete="off" aria-describedby="link-mode-help">Option avancée · Utiliser le service de partage avancé</label>
+    <label><input id="link-relay-mode" type="checkbox" autocomplete="off" aria-describedby="link-mode-help">Service de partage avancé</label>
     <small id="link-mode-help"></small>
     <label>Durée de validité<select id="link-ttl"><option value="3600">1 heure</option><option value="86400">24 heures</option><option value="604800">7 jours</option><option value="custom">Personnalisée</option><option value="permanent">Sans expiration</option></select></label>
     <label hidden>Durée en minutes, de 1 à 10 080<input id="link-custom" type="number" min="1" max="10080" step="1" value="60" required disabled></label>
-    <small>Lecture seule, sélection figée. Les ajouts futurs restent privés. Une copie téléchargée peut être conservée après révocation. Modification, dépôt et synchronisation sont indisponibles. Les droits du stockage peuvent expirer avant la durée choisie.</small>
+    <small>Lecture et téléchargement uniquement. Aucun ajout futur ni synchronisation. Les droits S3 peuvent expirer plus tôt. Les copies restent accessibles après retrait de l’accès.</small>
     <p id="link-permanent" hidden>Adresse valable jusqu’à révocation. Les accès S3 durent sept jours. Ouvrez régulièrement ce Drive sur cet appareil pour les renouveler. Avec une phrase ou si le contenu change, utilisez Actualiser dans Mes liens. Sans renouvellement, la lecture est suspendue.</p>
     <label>Phrase facultative<input id="link-phrase" type="password" minlength="12" maxlength="256" autocomplete="new-password" aria-describedby="link-tip"></label>
-    <small id="link-tip">Pour un contenu privé, choisissez une phrase unique de 12 à 256 caractères et transmettez-la séparément. N’utilisez jamais votre mot de passe GUUU ni votre clé de récupération.</small>
+    <small id="link-tip">Pour un partage privé, envoyez séparément une phrase unique de 12 à 256 caractères. Jamais votre mot de passe GUUU ni votre clé de récupération.</small>
     <div id="link-renew-options" hidden>
       <small>Un nouveau lien inclura le contenu actuel des dossiers, y compris les ajouts depuis le dernier partage. Transmettez ce nouveau lien aux destinataires.</small>
-      <label><input id="link-replace" type="checkbox" aria-describedby="link-replace-help">Révoquer l’ancien lien après création</label>
+      <label><input id="link-replace" type="checkbox" aria-describedby="link-replace-help">Retirer l’accès par l’ancien lien après création du nouveau</label>
       <small id="link-replace-help"></small>
     </div>
     <button class="primary" id="link-create">Créer le lien</button>
@@ -720,7 +720,7 @@
     <canvas id="link-qr" aria-label="Code QR du lien de partage" hidden></canvas>
     <strong id="link-expiry"></strong>
     <small id="link-update-help"></small>
-    <div class="actions"><button id="link-copy" class="primary">Copier le lien</button><button id="link-file">Télécharger le fichier .guuu</button><button id="link-show-qr">Afficher le QR code</button><button id="link-update">Actualiser</button><button id="link-renew">Renouveler</button><button id="link-revoke">Révoquer le lien</button><button id="link-forget">Retirer de ma liste</button></div></div>
+    <div class="actions"><button id="link-copy" class="primary">Copier le lien</button><button id="link-file">Télécharger le fichier .guuu</button><button id="link-show-qr">Afficher le QR code</button><button id="link-update">Actualiser</button><button id="link-renew">Renouveler</button><button id="link-revoke">Retirer l’accès</button><button id="link-forget">Retirer de ma liste</button></div></div>
   </div>
   <section id="link-update-panel" hidden>
     <strong id="link-update-info"></strong>
@@ -744,7 +744,7 @@
     <button id="link-update-cancel">Annuler</button>
   </section>
   <small id="link-storage" role="status"></small>
-  <div id="link-status" role="status"></div>
+  <div id="link-status" role="status" tabindex="-1"></div>
   <p>Les personnes disposant du lien et de sa phrase éventuelle peuvent lire et télécharger les fichiers, sous-dossiers inclus.</p>
   <p>Retrouvez vos liens dans « Paramètres » sur cet appareil si le stockage local est disponible. L’historique est chiffré par compte. Une révocation confirmée retire le manifeste. Les transferts déjà lancés peuvent continuer et les copies obtenues restent accessibles. Retirer de ma liste efface uniquement cette entrée locale.</p>
   <button id="link-close">Fermer</button>
