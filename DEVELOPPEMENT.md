@@ -18,7 +18,15 @@ python3 packaging/static-zip.py --verify "$out/guuu-web.zip"
 python3 packaging/test_static_zip.py
 ```
 
-Conserver le commit, l’identifiant Git de l’arbre portable et l’empreinte du ZIP. Décompresser dans un répertoire vierge et comparer les fichiers servis à cette extraction, en particulier `index.html`, `manifest.webmanifest`, `media-sw.js`, les modules JS et les icônes. Servir chaque type avec son MIME, sans réécrire les modules absents vers le HTML. Tester séparément `/`, `/portable/` et `/apps/drive/` sur une origine HTTPS dédiée. Utiliser des segments composés de lettres ASCII, chiffres, tirets ou soulignés avec barre finale. Réserver `/s/` aux liens historiques. La base publique personnalisée accepte au plus 300 caractères, sans port explicite, paramètres ni fragment.
+Pour T19, utiliser le ZIP du [lot RC18 vérifié](releases/README.md), avec `lot` défini comme dans ce guide. Après installation des dépendances [Playwright](tests/browser/README.md), prévoir OpenSSL et exécuter sur une extraction neuve. Sans argument, le test utilise les sources du checkout.
+
+```bash
+extrait=$(mktemp -d) &&
+  python3 -m zipfile -e "$lot/guuu-web.zip" "$extrait" &&
+  node portable/tests/static-pwa.mjs "$extrait"
+```
+
+Compléter la simulation HTTPS locale par l’installation réelle de la PWA et sa mise à jour sur un profil de test. Conserver le commit, l’identifiant Git de l’arbre portable et l’empreinte du ZIP. Décompresser dans un répertoire vierge et comparer les fichiers servis à cette extraction, en particulier `index.html`, `manifest.webmanifest`, `media-sw.js`, les modules JS et les icônes. Servir chaque type avec son MIME, sans réécrire les modules absents vers le HTML. Tester séparément `/`, `/portable/` et `/drive_1/app-v2/` sur une origine HTTPS dédiée. Utiliser des segments composés de lettres ASCII, chiffres, tirets ou soulignés avec barre finale. Réserver `/s/` aux liens historiques. La base publique personnalisée accepte au plus 300 caractères, sans port explicite, paramètres ni fragment.
 
 Vérifier que `start_url` et `scope` du manifeste résolvent le même dossier que la page. Contrôler dans les outils du navigateur le script et la portée du service worker. Si un autre script couvre la page, GUUU signale le conflit et désactive la lecture par plages. Ne pas désinscrire le service tiers. Tester sur une origine dédiée. Déployer l’ensemble des fichiers en une opération, avec revalidation des ressources. Attendre la fin des transferts et lectures avant de fermer les onglets pour laisser le nouveau worker prendre le relais. Ne pas mettre en cache les réponses déchiffrées `__media/` ni enregistrer les liens privés dans les traces.
 
