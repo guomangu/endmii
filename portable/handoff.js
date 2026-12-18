@@ -31,21 +31,21 @@ export function desktopAction(panel,fragment,webBase){
   button.hidden=true
   button.onclick=null
   if(!fragment) return
-  const official=location.origin==='https://guuu.fr'
-  const url=(webBase||location.origin+'/s/')+fragment
-  if(!official){
-    try{parseLink(url)}catch{return}
-  }
+  const base=webBase||location.origin+'/s/'
+  const url=base+fragment
+  try{
+    if(new URL(base).origin!==location.origin || parseLink(url).fragment!==fragment) return
+  }catch{return}
   button.hidden=false
-  button.textContent=official?'Copier et ouvrir GUUU':'Copier le lien pour GUUU'
+  button.textContent='Copier et ouvrir GUUU'
   button.onclick=async()=>{
-    if(!confirm('Copier le lien privé de '+location.origin+' dans le presse-papiers ? Collez-le uniquement dans « Ouvrir un lien GUUU » sur votre appareil.')) return
+    if(!confirm('Copier le lien privé de '+location.origin+' dans le presse-papiers et demander l’ouverture de GUUU ? La commande d’ouverture ne contient pas le lien. Collez-le uniquement dans « Ouvrir un lien GUUU » sur votre appareil.')) return
     const action=button.onclick
     try{
       await navigator.clipboard.writeText(url)
       if(button.onclick!==action) return
       button.textContent='Lien copié · Continuer ici ou coller dans GUUU'
-      if(official) location.href='guuu://open'
+      location.href='guuu://open'
     }catch{
       if(button.onclick===action) button.textContent='Ouverture impossible · Réessayer ou continuer ici'
     }
@@ -57,6 +57,14 @@ function service(task,origin,webBase=task.webBase){
   el('handoff-service').textContent=origin?(webBase?'Site · '+webBase+' · ':'')+(task.direct?'Stockage S3 · ':'Relais · ')+origin:''
 }
 export function stopHandoff(){resetHandoff(true)}
+function resetPairForm(){
+  el('pair-form').inert=false
+  el('pair-form').reset()
+  el('pair-password').value=''
+  el('remember-pair').checked=el('auto-pair').checked=false
+  el('remember-pair').dispatchEvent(new Event('change'))
+  el('pair-login').disabled=false
+}
 function resetHandoff(close){
   desktopAction('handoff-dialog')
   const task=active
@@ -74,8 +82,7 @@ function resetHandoff(close){
   el('pair-code').textContent=el('pair-origin').textContent=''
   el('pair-form').hidden=true
   el('pair-form').onsubmit=null
-  el('pair-form').reset()
-  el('pair-login').disabled=false
+  resetPairForm()
   status('')
 }
 el('handoff-close').onclick=stopHandoff
@@ -281,19 +288,25 @@ function password(task,config,login){
   clearTimeout(task.timer)
   task.pair=null
   el('pair-code').textContent=''
+  resetPairForm()
   el('pair-form').hidden=false
   status('Coordonnées reçues. Confirmez le compte et l’origine ci-dessous avant de vous connecter au stockage S3.')
   el('pair-password').focus()
   el('pair-form').onsubmit=async event=>{
     event.preventDefault()
+    if(active!==task || el('pair-login').disabled || !event.currentTarget.reportValidity()) return
     const pass=el('pair-password').value
     el('pair-password').value=''
+    el('pair-form').inert=true
     el('pair-login').disabled=true
     status('Connexion au compte…')
-    try{await login(config,pass,{signal:task.controller.signal})}
+    try{
+      await login(config,pass,{signal:task.controller.signal,remember:'pair'})
+      if(active===task) stopHandoff()
+    }
     catch{
       if(active!==task) return
-      el('pair-login').disabled=false
+      resetPairForm()
       status('Connexion impossible. Vérifiez le mot de passe et la connexion, puis réessayez.')
       el('pair-password').focus()
     }
