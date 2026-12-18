@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T16:28:36+01:00_
+_Dernière mise à jour : 2026-12-18T16:32:03+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -20,13 +20,19 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - bd55d5e, 480 comparaisons moteur sans divergence, 20 navigations sur 300 entrées, 89 tests Node et 15 parcours Chromium. Restent mesures réelles et retrait ciblé hors sondage, pas d’index global.
 - [ ] **98 · Partage commun** (`IN_PROGRESS` — 2026-12-18T15:48:19+01:00)
   - 5bdfb1a. T10–T15 simulés, délégation non prouvée bloquée sur portable et bureau. Reste la qualification IAM et des associations natives. Ne pas activer les dossiers évolutifs sans preuve.
-- [ ] **101 · Migrations, qualification et publication** (`IN_PROGRESS` — 2026-12-18T16:28:36+01:00)
-  - Migrations et prévol intégrés. Rapprocher FIN et preuves par plateforme, exécuter la CI, qualifier les paquets et contrôler le certificat avant publication.
+- [ ] **101 · Migrations, qualification et publication** (`IN_PROGRESS` — 2026-12-18T16:32:03+01:00)
+  - Audit FIN statique. Écarts sur portée, échéance, destination de migration et consentement à reproduire puis corriger avant CI et diffusion. T19 activation après fermeture, T22 historique vérifié, T24 ZIP, captures et états individuels.
 - [ ] **95 · Lecture détachée et permissions** (`IN_PROGRESS` — 2026-12-18T14:35:24+01:00)
   - 291068b, tests ciblés réussis. Comparaison Android 260 s et playlist Chromium en cours. Restent Media3, appareils, pertes réseau et fin de session.
-- [ ] **99c · Distribution Web unique** (`IN_PROGRESS` — 2026-12-18T15:11:47+01:00)
-  - 51c984f, ZIP reproductible, trois chemins, migration et plage média vérifiés. Restent transfert et lecture complets pendant mise à jour, paquets Linux, signature Android stable et mise à niveau.
+- [ ] **99c · Distribution Web unique** (`IN_PROGRESS` — 2026-12-18T16:32:03+01:00)
+  - 6c4b769, lecture et envoi simultanés réalisés sur les trois chemins. Vérifier activation après fermeture, CI sur ZIP, paquets Linux, signature Android stable et mise à niveau.
 - [ ] **100c · Extensions P2** (`PENDING` — 2026-12-18T15:11:47+01:00)
   - AUTO-07 à 10 après isolation des comptes, restauration testée, politique de mise à jour et mesures réseau, batterie et stockage. AppImage et MSIX après qualification des distributions existantes et signature.
 - [ ] **95b · Prototype Android Media3** (`IN_PROGRESS` — 2026-12-18T15:30:41+01:00)
   - c832abb, deux constructions, DEX identiques, contrôles des blocs et du service réussis en Java. Comparaison sur AVD après la playlist longue.
+- [ ] **98b · Portée et échéance de partage** (`IN_PROGRESS` — 2026-12-18T16:32:03+01:00)
+  - SHARE-01,02,18, T10–13 et T15. Reproduire et corriger les écarts d’aperçu, durée du relais, refus et liens révélés. Vérifier l’ordre des playlists.
+- [ ] **96b · Migration et consentement** (`PENDING` — 2026-12-18T16:32:03+01:00)
+  - MIG-02, AUTH-06/08. Refus de destination ouverte avant écriture, fermeture des secrets et consentement après validation.
+- [ ] **97b · Annulation et entretien** (`PENDING` — 2026-12-18T16:32:03+01:00)
+  - Arrêt par groupe, purge après refus, rotation de la vérification d’intégrité.
