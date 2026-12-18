@@ -1,4 +1,4 @@
-import {newLinkRoute,incomingOrigin,parseLink} from './link-origin.js'
+import {accessCode,launchUrl,newLinkRoute,incomingOrigin,parseLink} from './link-origin.js'
 import {normalize} from './s3.js'
 import {createAccessLink,openAccessLink,revokeLink,LinkError} from './links.js'
 import {receivePairing} from './pairing.js'
@@ -30,7 +30,7 @@ export function desktopAction(panel,fragment,webBase){
   const button=document.querySelector('#'+panel+' .desktop-open')
   button.hidden=true
   button.onclick=null
-  if(!fragment) return
+  if(!fragment || webBase===null) return
   const base=webBase||location.origin+'/s/'
   const url=base+fragment
   try{
@@ -125,23 +125,32 @@ function failed(task,error){
 function deadline(task,expires){
   task.timer=setTimeout(()=>failed(task,new LinkError('Lien expiré. Créez un nouveau lien.')),Math.max(0,expires-Date.now()))
 }
-el('handoff-copy').onclick=async()=>{
-  const url=el('handoff-url').value
+el('handoff-code').onclick=el('handoff-web').onclick=el('handoff-copy').onclick=async event=>{
+  const mode=event.currentTarget.id
+  const task=active, url=task?.ticket
+  if(!url || el('handoff-result').hidden) return
+  let output
   try{
-    await navigator.clipboard.writeText(url)
-    if(el('handoff-url').value===url) el('handoff-feedback').textContent='Lien copié.'
+    output=mode==='handoff-code'?accessCode(url):mode==='handoff-web'?launchUrl(url):url
+    await navigator.clipboard.writeText(output)
+    if(active===task) el('handoff-feedback').textContent=mode==='handoff-code'?'Code copié. Gardez-le privé.':'Lien copié.'
   }catch{
-    if(el('handoff-url').value!==url) return
+    if(active!==task) return
+    if(!output){el('handoff-feedback').textContent='Adresse Web indisponible. Copiez le code.';return}
+    el('handoff-url').value=output
     el('handoff-url').select()
-    el('handoff-feedback').textContent='Copiez le lien sélectionné manuellement.'
+    el('handoff-feedback').textContent='Copiez la sélection manuellement.'
   }
 }
 function show(task,link){
   deadline(task,link.expires)
   el('handoff-result').hidden=false
+  task.ticket=link.url
   el('handoff-url').value=link.url
+  el('handoff-copy').hidden=!link.url.startsWith('https://')
+  try{el('handoff-web').hidden=!newLinkRoute().launchBase}catch{el('handoff-web').hidden=true}
   el('handoff-expiry').textContent='Expiration le '+new Date(link.expires).toLocaleString('fr-FR')
-  qr('handoff-qr',link.url)
+  qr('handoff-qr',accessCode(link.url))
   if(el('handoff-qr').hidden) el('handoff-feedback').textContent='Affichage du QR indisponible. Copiez le lien privé sur votre autre appareil.'
   el('handoff-revoke').hidden=!link.token
   if(link.token) el('handoff-revoke').onclick=async()=>{
@@ -165,7 +174,11 @@ export function confirmCreationOrigin(route){
     el(el('access').hidden?'link-origin-drive':'link-origin-access').click()
     return null
   }
-  if(!confirm('Autoriser le relais '+route.origin+' à héberger les données chiffrées de ce lien ? Site de destination · '+(route.webBase||route.origin+'/s/')+'. Confirmez uniquement si vous faites confiance aux deux services.')) return null
+  if(!route.origin){
+    alert('Cette remise nécessite un relais. Choisissez-le dans Partage et connexion ou transmettez le fichier chiffré sans retrait unique.')
+    return null
+  }
+  if(!confirm('Autoriser le relais '+route.origin+' à héberger les données chiffrées de ce lien ? Site de destination · '+(route.webBase||'Code uniquement')+'. Confirmez uniquement si vous faites confiance aux deux services.')) return null
   return route
 }
 export function offerAccess(id,blob,config,role){
@@ -259,7 +272,8 @@ export async function startPair(session,relay=false){
   catch{el('link-origin-drive').click();return}
   const {webBase}=route
   const origin=relay?route.origin:undefined
-  if(relay && !confirm('Pour cette association uniquement, utiliser le relais '+origin+' pour les échanges chiffrés et '+webBase+' comme site de destination ? Le relais verra les adresses IP des appareils.')) return
+  if(relay && !origin){el('link-origin-drive').click();return}
+  if(relay && !confirm('Pour cette association uniquement, utiliser le relais '+origin+' pour les échanges chiffrés et '+(webBase||'un code sans site')+' comme destination ? Le relais verra les adresses IP des appareils.')) return
   const task=begin('Associer mon autre appareil',relay?'Préparation du lien via le relais…':'Préparation de l’échange chiffré sur votre stockage S3…')
   task.direct=!relay
   task.owner=session

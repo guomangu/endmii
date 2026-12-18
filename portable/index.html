@@ -8,6 +8,10 @@
   <meta name="guuu-version" content="0.1.0-rc18">
   <meta name="guuu-remember" content="enabled">
   <meta name="guuu-auto-unlock" content="enabled">
+  <meta name="guuu-code-emission" content="enabled">
+  <meta name="guuu-launch-base" content="">
+  <meta name="guuu-launch-host" content="">
+  <meta name="guuu-relay-origin" content="">
   <meta name="guuu-history-pages" content="enabled">
   <meta name="guuu-access-import" content="enabled">
   <meta name="guuu-migration" content="enabled">
@@ -122,7 +126,7 @@
       <button type="button" id="start-login">Se connecter</button>
       <button type="button" id="start-create">Je crée mon espace</button>
       <button type="button" id="start-received">J’active un accès reçu</button>
-      <button type="button" id="start-link">Ouvrir un lien ou un fichier</button>
+      <button type="button" id="start-link">Ouvrir un code, un lien ou un fichier</button>
     </nav>
     <details class="backup-panel">
       <summary>Mot de passe oublié ?</summary>
@@ -258,8 +262,8 @@
         </form>
       </details>
       <label><input id="opening-metrics" type="checkbox" autocomplete="off">Afficher les mesures locales à la prochaine ouverture</label>
-      <button type="button" id="open-link-access">Ouvrir un lien ou un fichier</button>
-      <button id="link-origin-access" type="button">Adresse publique des liens</button>
+      <button type="button" id="open-link-access">Ouvrir un code, un lien ou un fichier</button>
+      <button id="link-origin-access" type="button">Partage et connexion</button>
     </div>
     <details id="join-controls" class="backup-panel">
       <summary>Ouvrir une invitation</summary>
@@ -368,7 +372,7 @@
     <details class="account-category" id="category-shares">
       <summary>Partages</summary>
       <div class="category-body">
-    <button id="open-link-drive" type="button">Ouvrir un lien ou un fichier</button>
+    <button id="open-link-drive" type="button">Ouvrir un code, un lien ou un fichier</button>
     <button id="manage-links" hidden>Mes liens de partage</button>
     <details id="share-controls" class="backup-panel">
       <summary>Quels droits puis-je partager ?</summary>
@@ -543,7 +547,7 @@
       <div class="category-body">
     <details id="settings">
       <summary>Service de partage avancé</summary>
-      <button id="link-origin-drive" type="button">Adresse publique des liens</button>
+      <button id="link-origin-drive" type="button">Partage et connexion</button>
     </details>
     <details id="audit-controls" class="backup-panel">
       <summary>Vérifier mes fichiers</summary>
@@ -641,9 +645,10 @@
   </section>
 </main>
 <dialog id="paste-link-dialog" aria-labelledby="paste-link-title">
-  <h2 id="paste-link-title">Ouvrir un lien ou un fichier</h2>
+  <h2 id="paste-link-title">Ouvrir un code, un lien ou un fichier</h2>
   <form id="paste-link-form" autocomplete="off">
-    <label>Lien privé<input type="password" id="paste-link-url" autocorrect="off" required maxlength="1800" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+    <small>Collez ici le code ou le lien complet sans visiter un site inconnu. Gardez le code secret. Le code court de comparaison des appareils ne donne aucun accès.</small>
+    <label>Code ou lien privé<input type="password" id="paste-link-url" autocorrect="off" required maxlength="2713" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
     <label hidden>Ouvrir un fichier GUUU<input id="paste-link-file" type="file" accept=".guuu,.guuuaccount,.guuuinvite,.guuutrust,.json" disabled></label>
     <small hidden id="access-import-off">Import de fichiers d’accès désactivé dans cette version. Collez le lien privé ou ouvrez le fichier avec une version compatible. Les sauvegardes restent accessibles.</small>
     <label hidden>Lire un QR depuis une image, sans caméra<input id="paste-link-scan" type="file" accept="image/png,image/jpeg"></label>
@@ -658,17 +663,19 @@
   </form>
 </dialog>
 <dialog id="link-origin-dialog" aria-labelledby="link-origin-title">
-  <h2 id="link-origin-title">Adresse publique des liens</h2>
+  <h2 id="link-origin-title">Partage et connexion</h2>
   <form id="link-origin-form" autocomplete="off" novalidate>
-    <small>Ce réglage s’applique aux nouveaux partages, fichiers d’activation et appairages de tous vos comptes sur cet appareil. Pour les associations et partages directs, le site sert uniquement de destination du lien. L’échange passe par S3. Les liens existants conservent leur adresse.</small>
+    <small id="link-scope">Pour vos nouveaux partages et associations. Une demande reçue conserve toujours sa destination.</small>
     <strong id="link-origin-current"></strong>
     <small id="link-origin-relay" hidden></small>
-    <label>Site Web de secours<input id="link-origin" type="url" required autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="link-origin-help" aria-errormessage="link-origin-status"></label>
-    <small id="link-origin-help">Choisissez une application HTTPS de confiance à la racine ou dans un dossier terminé par /. Le site officiel utilise /s/. N’entrez aucune clé ni adresse de stockage.</small>
+    <label>Adresse Web de mes liens<input id="link-origin" type="url" placeholder="https://drive.example.org:8443/guuu/" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="link-origin-help" aria-errormessage="link-origin-status"></label>
+    <small id="link-origin-help">Laissez vide pour le mode Code uniquement. Sinon choisissez un site HTTPS de confiance. Pour revenir au site de cette instance, rétablissez les réglages par défaut. N’entrez aucune clé.</small>
     <details id="link-relay-advanced" class="backup-panel">
-      <summary>Option avancée · Service de partage facultatif</summary>
-      <label>Service de partage HTTPS<input id="link-relay" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="link-relay-help" aria-errormessage="link-origin-status"></label>
-      <small id="link-relay-help">Laissez vide pour proposer https://guuu.fr ou indiquez votre passerelle HTTPS sans chemin. Elle doit autoriser cette application et le site destinataire. Ce relais sert uniquement aux opérations choisies via relais, comme un lien à retrait unique ou sans expiration.</small>
+      <summary>Relais facultatif · S3 direct par défaut</summary>
+      <label>Adresse du relais personnel<input id="link-relay" type="url" placeholder="Aucun relais" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="link-relay-help" aria-errormessage="link-origin-status"></label>
+      <button type="button" id="relay-none">Aucun relais</button>
+      <button type="button" id="relay-official">Service guuu.fr</button>
+      <small id="link-relay-help">Le relais doit autoriser cette application. Choisissez-le pour les remises à retrait unique et les partages actualisables. Un fichier chiffré peut être recopié et ne garantit pas un retrait unique.</small>
     </details>
     <button class="primary" id="link-origin-save">Enregistrer</button>
     <button id="link-origin-reset" type="button">Rétablir les réglages par défaut</button>
@@ -687,9 +694,9 @@
   <button class="primary" id="handoff-open" hidden>Continuer</button>
   <div id="handoff-result" hidden>
     <canvas id="handoff-qr" aria-label="Code QR à usage unique" hidden></canvas>
-    <label>Lien privé<input id="handoff-url" readonly autocomplete="off" spellcheck="false"></label>
+    <label>Code ou lien privé<input id="handoff-url" readonly autocomplete="off" spellcheck="false"></label>
     <small id="handoff-expiry"></small>
-    <div class="actions"><button id="handoff-copy" class="primary">Copier le lien</button><button id="handoff-revoke">Retirer l’accès</button></div>
+    <div class="actions"><button id="handoff-code" class="primary">Copier le code</button><button id="handoff-web">Copier avec mon adresse Web</button><button id="handoff-copy">Copier le lien compatible</button><button id="handoff-revoke">Retirer l’accès</button></div>
     <small role="status" id="handoff-feedback"></small>
   </div>
   <strong id="pair-origin" dir="ltr"></strong>
@@ -738,12 +745,12 @@
     <button type="button" id="link-cleanup" hidden>Nettoyer les manifestes expirés sur S3</button>
     <label id="link-history">Mes partages sur cet appareil<select id="link-list"></select></label>
     <small>Le fichier et le QR donnent le même accès que le lien. Gardez-les privés. Dans un navigateur, le site du lien doit rester accessible.</small>
-    <div id="link-details"><label>Lien privé<input type="password" id="link-url" readonly autocomplete="off" spellcheck="false"></label>
+    <div id="link-details"><label>Code ou lien privé<input type="password" id="link-url" readonly autocomplete="off" spellcheck="false"></label>
     <canvas id="link-qr" aria-label="Code QR du lien de partage" hidden></canvas>
     <strong id="link-expiry"></strong>
     <small id="link-update-help"></small>
     <small>Toute personne disposant de ce fichier peut présenter le lien. Transmettez la phrase éventuelle séparément.</small>
-    <div class="actions"><button id="link-copy" class="primary">Copier le lien</button><button id="link-file">Télécharger le fichier .guuu</button><button id="link-show-qr">Afficher le QR code</button><button id="link-update">Actualiser</button><button id="link-replacement" hidden>Créer un lien de remplacement</button><button id="link-renew">Renouveler</button><button id="link-check" type="button" hidden>Vérifier le manifeste S3</button><button id="link-revoke">Retirer l’accès</button><button id="link-forget">Retirer de ma liste</button></div></div>
+    <div class="actions"><button id="link-code" class="primary">Copier le code</button><button id="link-web">Copier avec mon adresse Web</button><button id="link-copy">Copier le lien compatible</button><button id="link-file">Télécharger le fichier .guuu</button><button id="link-show-qr">Afficher le QR code</button><button id="link-update">Actualiser</button><button id="link-replacement" hidden>Créer un lien de remplacement</button><button id="link-renew">Renouveler</button><button id="link-check" type="button" hidden>Vérifier le manifeste S3</button><button id="link-revoke">Retirer l’accès</button><button id="link-forget">Retirer de ma liste</button></div></div>
   </div>
   <section id="link-update-panel" hidden>
     <strong id="link-update-info"></strong>

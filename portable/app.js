@@ -6,7 +6,7 @@ import {exportWebProfile,importWebProfile,authorizeAuto,setProfileBridge,listPro
 import {androidProfiles} from './android-profiles.js'
 import {defaultSort,compareEntries,normalizeSearch as normalize} from './sort.js'
 import {decodeAccessFile,inspectIncoming,readQR,encodeAccessFile} from './access-file.js'
-import {defaultOrigin,parseLink,defaultLinkRoute,validateWebBase,newLinkRoute,setLinkRoute,resetLinkOrigin,linkOriginPersistent} from './link-origin.js'
+import {defaultOrigin,parseLink,defaultLinkRoute,validateLaunchBase,accessCode,launchUrl,useLinkProfile,newLinkRoute,setLinkRoute,resetLinkOrigin,linkOriginPersistent} from './link-origin.js'
 import {confirmCreationOrigin,desktopAction,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
 import {join,approve,ShareError} from './sharing.js'
 import {S3Error,normalize as normalizeStorage,discoverVaults} from './s3.js'
@@ -77,7 +77,7 @@ function logOpening(stats){
   return metrics
 }
 function takeLink(){
-  if(!/^#(link|access|pair)=/.test(location.hash)) return ''
+  if(!/^#(code|link|access|pair)=/.test(location.hash)) return ''
   const fragment=location.hash
   history.replaceState(null,'',location.pathname+location.search)
   return fragment
@@ -1259,6 +1259,7 @@ function activate(session,folderId){
   $('opening-values').textContent=''
   clearDrive()
   current=session
+  useLinkProfile(localSessions.get(session)?.id)
   $('account-name').textContent=session.label
   $('storage-provider').textContent=session.coordinates?new URL(session.coordinates.url).hostname:'Non disponible'
   $('session-count').textContent='Sessions ouvertes dans cette fenêtre · '+accounts.size
@@ -1314,6 +1315,7 @@ function lock(all=false,keepDraft=false){
     accounts.delete(current.connectionId)
   }
   current=undefined
+  useLinkProfile()
   theme(systemTheme.matches)
   progress()
   error()
@@ -2312,7 +2314,7 @@ const accessPicker=$('paste-link-file')
 accessPicker.disabled=accessPicker.parentElement.hidden=!accessImport
 $('access-import-off').hidden=accessImport
 if(!accessImport){
-  for(const id of ['start-link','open-link-access','open-link-drive','paste-link-title']) $(id).textContent='Ouvrir un lien'
+  for(const id of ['start-link','open-link-access','open-link-drive','paste-link-title']) $(id).textContent='Ouvrir un code ou un lien'
 }
 const accessHint=!accessImport?$('access-import-off').textContent:'Ce fichier contient un accès. Choisissez « Ouvrir un lien ou un fichier » au lieu de la sauvegarde.'
 function clearBackupForms(){
@@ -3065,9 +3067,11 @@ async function downloadOne(entry) {
 // L’historique est déchiffré uniquement pendant la session du propriétaire.
 const sharedLinks=new WeakMap()
 const linkLoads=new WeakMap(), historyWarnings=new WeakMap(), unreadableHistory=new WeakSet()
-let linkTask, linkTimer, revealTimer
+let linkTask, linkTimer, revealTimer, restoreLink
 function maskLink(){
   clearTimeout(revealTimer)
+  restoreLink?.()
+  restoreLink=undefined
   $('link-url').type='password'
 }
 $('link-url').onblur=maskLink
@@ -3123,7 +3127,7 @@ function updateLinks(){
 const checkedAccess=new WeakMap(), attempts=new WeakMap(), renewedAt=new WeakMap()
 let renewingAccess=false
 function protectedLink(url){
-  return url.split('#')[1]?.split('.')[3]==='1'
+  return parseLink(url).fragment.split('.')[3]==='1'
 }
 async function renewSharedAccess(){
   const session=current
@@ -3267,7 +3271,9 @@ function selectLink(){
   qr('link-qr')
   $('link-expiry').textContent=(expired?'Expiré · ':'')+expiry(link)+(link.direct?' · S3 direct · ':' · Service de partage avancé · ')+link.origin+(link.version?' · Version '+link.version:'')
   $('link-status').textContent=''
-  $('link-file').disabled=$('link-show-qr').disabled=$('link-copy').disabled=unavailable
+  $('link-copy').hidden=!link.url.startsWith('https://')
+  try{$('link-web').hidden=!newLinkRoute().launchBase}catch{$('link-web').hidden=true}
+  $('link-code').disabled=$('link-web').disabled=$('link-file').disabled=$('link-show-qr').disabled=$('link-copy').disabled=unavailable
   if(link.revoked) $('link-status').textContent='Manifeste retiré du stockage.'
   $('link-replacement').hidden=!link.direct || !!link.revoked
   if(renewedAt.has(link)) $('link-expiry').textContent+=' · Renouvelé le '+new Date(renewedAt.get(link)).toLocaleString('fr-FR')
@@ -3428,7 +3434,7 @@ $('link-replacement').onclick=$('link-renew').onclick=()=>{
 }
 $('link-show-qr').onclick=()=>{
   const canvas=$('link-qr')
-  qr('link-qr',$('link-url').value)
+  if($('link-url').value) qr('link-qr',accessCode($('link-url').value))
   if(canvas.hidden) $('link-status').textContent='QR indisponible. Téléchargez le fichier .guuu.'
   else canvas.scrollIntoView({block:'nearest'})
 }
@@ -3442,23 +3448,29 @@ $('link-file').onclick=async()=>{
     if(url===$('link-url').value) $('link-status').textContent='Fichier indisponible. Copiez le lien.'
   }
 }
-$('link-copy').onclick=async()=>{
+$('link-code').onclick=$('link-web').onclick=$('link-copy').onclick=async event=>{
+  const mode=event.currentTarget.id
   const url=$('link-url').value
   const link=sharedLinks.get(current)?.get($('link-list').value)
   if(!link || !url || link.revoked) return
   if(link.expires<=Date.now()) return selectLink()
+  let output
   try{
-    await navigator.clipboard.writeText(url)
-    if($('link-url').value===url) $('link-status').textContent='Lien copié.'
+    output=mode==='link-code'?accessCode(url):mode==='link-web'?launchUrl(url):url
+    await navigator.clipboard.writeText(output)
+    if($('link-url').value===url) $('link-status').textContent=mode==='link-code'?'Code copié. Gardez-le privé.':'Lien copié.'
   }catch{
     if($('link-url').value!==url) return
     if(document.hidden || !$('link-dialog').open || link.expires<=Date.now()) return maskLink()
     maskLink()
+    if(!output){$('link-status').textContent='Adresse Web indisponible. Copiez le code.';return}
+    $('link-url').value=output
+    restoreLink=()=>{if($('link-url').value===output) $('link-url').value=url}
     revealTimer=setTimeout(maskLink,15000)
     $('link-url').type='text'
     $('link-url').focus()
     $('link-url').select()
-    $('link-status').textContent='Copiez le lien sélectionné manuellement. Il sera masqué dans 15 secondes.'
+    $('link-status').textContent='Copiez la sélection manuellement. Il sera masqué dans 15 secondes.'
   }
 }
 function revokeShare(session,link){
@@ -3568,12 +3580,12 @@ function shareSelection(ids,label='',previous){
     const counts=[files && (files===1?'1 fichier':files+' fichiers'),
       folders && (folders===1?'1 dossier':folders+' dossiers')].filter(Boolean).join(', ')
     $('link-summary').textContent=[previous?.label || (label || ids.length===1 ? name.slice(0,200) : ''),
-      counts,'Profondeur '+scope.depth,folders?'Sous-dossiers inclus':'',size(scope.bytes),route.webBase||route.origin+'/s/'].filter(Boolean).join(' · ')
+      counts,'Profondeur '+scope.depth,folders?'Sous-dossiers inclus':'',size(scope.bytes),route.launchBase||route.webBase||'Code uniquement'].filter(Boolean).join(' · ')
   }catch{openOrigin();return}
   $('link-result').hidden=true
   $('link-form').hidden=$('link-create').disabled=false
   const relay=$('link-relay-mode'), ttl=$('link-ttl')
-  relay.disabled=!!previous
+  relay.disabled=!!previous || !route.origin
   relay.checked=!!previous && !previous.direct
   relay.onchange=()=>{
     ttl.querySelector('[value=permanent]').disabled=!relay.checked
@@ -3581,7 +3593,7 @@ function shareSelection(ids,label='',previous){
     ttl.onchange()
     $('link-mode-help').textContent=relay.checked?
       'Service facultatif pour certains liens permanents, actualisables ou à retrait unique · '+route.origin+' · Votre accord sera demandé avant la création.':
-      'S3 direct · '+session.coordinates.url+' · Adresse visible par le destinataire. Sept jours maximum. Le service avancé permet les liens actualisables ou sans expiration.'
+      'S3 direct · '+session.coordinates.url+' · Adresse visible par le destinataire. Sept jours maximum. Pour les liens actualisables ou sans expiration, configurez un relais dans Partage et connexion.'
   }
   relay.onchange()
   let protectedAttempt=!!previous && protectedLink(previous.url)
@@ -3650,9 +3662,9 @@ function shareSelection(ids,label='',previous){
       showLinks()
       $('link-list').value=link.id
       selectLink()
-      qr('link-qr',link.url)
+      qr('link-qr',accessCode(link.url))
       $('link-status').textContent=message+($('link-qr').hidden?' QR indisponible. Téléchargez le fichier .guuu.':'')
-      $('link-copy').focus()
+      $('link-code').focus()
     }catch(reason){
       if(linkTask===task) $('link-status').textContent=session.shareRevision!==expectedRevision?outdated:
         reason instanceof LinkError?reason.message:'Création non confirmée. Vérifiez la connexion et l’historique des liens avant de réessayer.'
@@ -3978,25 +3990,25 @@ function dispatchLink(fragment,incoming){
 function confirmIncoming({origin,webBase,direct,fragment}){
   if(direct) return fragment.startsWith('#pair=') ||
     confirm('Ouvrir ce partage directement sur le stockage S3 '+origin+' ? Ce serveur verra votre adresse IP. Continuez uniquement si vous reconnaissez cette adresse.')
-  const native=location.origin==='https://appassets.androidplatform.net' || location.protocol!=='https:'
-  const officialSite=webBase==='https://guuu.fr/s/' && (native || location.origin===origin)
-  if(origin==='https://guuu.fr' && (!webBase || officialSite)) return true
-  return confirm('Site du lien · '+(webBase || origin+'/s/')+'\nContacter le service de partage avancé '+origin+' ? Il verra votre adresse IP. Continuez uniquement si vous lui faites confiance.')
+  return confirm((webBase?'Site d’émission · '+webBase+'\n':'')+'Contacter le service de partage avancé '+origin+' ? Il verra votre adresse IP. Continuez uniquement si vous lui faites confiance.')
 }
 function dispatchParsed({fragment,origin,webBase,direct},fromPage=false){
   dispatchLink(fragment,{origin,webBase,direct,confirmed:!direct || fragment.startsWith('#link='),fromPage})
 }
+async function acceptIncoming(url,fromPage=false){
+  const ticket=generation
+  try{
+    const link=await inspectIncoming(url)
+    if(ticket!==generation) return
+    if(waiting || !availableForLink() || hasSecretInput() || $('paste-link-dialog').open) return queueIncoming(url,link)
+    if(!confirmIncoming(link)) return error('Ouverture annulée. Aucun accès au partage.')
+    dispatchParsed(link,fromPage)
+  }catch{error('Lien GUUU invalide ou expiré. Demandez le code ou le lien original complet.')}
+}
 function dispatchPageLink(fragment){
   linkReceived=true
-  if(!/^#(pair|link)=s3[.]/.test(fragment) && !fragment.includes('.v2.')) return dispatchLink(fragment)
-  try{
-    let base=location.origin+location.pathname.replace(/\/index\.html$/,'/')
-    if(base==='https://guuu.fr/portable/') base='https://guuu.fr/s/'
-    const link=parseLink(base+fragment)
-    if(location.search || link.webBase!==base) throw new Error()
-    if(!confirmIncoming(link)) return error('Ouverture annulée. Aucun accès au partage.')
-    dispatchParsed(link,true)
-  }catch{error('Lien GUUU invalide. Vérifiez le site et le chemin du lien original.')}
+  try{void acceptIncoming(pageAddress(fragment),true)}
+  catch{error('Lien GUUU invalide. Vérifiez le site et le chemin du lien original.')}
 }
 function availableForLink(){
   return !current && !pending && !accounts.size && !busy && !$('access').hidden &&
@@ -4087,14 +4099,24 @@ async function inspectPaste(file,scan=false){
     info.textContent=(link.kind==='pair'?'Association d’appareil · Vérifiez la provenance et comparez les codes sur les deux appareils':link.fragment.startsWith('#link=')?'Lecture · sélection partagée':'Accès à retirer · droits à vérifier')+
       ' · Émetteur non vérifié · '+(link.direct?'Stockage ':'Service de partage avancé ')+link.origin+
       (link.storage && link.storage!==link.origin?' · Stockage '+link.storage:'')+
+      (link.kind==='link' && protectedLink(url)?' · Phrase requise':'')+
       (link.expires?' · '+expiry(link):' · Échéance à vérifier après ouverture')
   } catch {
     if(revision!==pasteGeneration) return
-    info.textContent=!file?'Lien GUUU invalide. Copiez le lien HTTPS complet.':scan?
+    info.textContent=!file?'Lien GUUU invalide. Copiez le lien HTTPS complet avec son adresse d’origine ou demandez un nouveau code.':scan?
       'Lecture du QR impossible. Collez le lien privé ou choisissez le fichier d’accès.':
       'Fichier invalide ou incompatible. Utilisez un fichier d’accès GUUU ou collez le lien.'
   }
 }
+pasted.addEventListener('paste',event=>{
+  const text=event.clipboardData?.getData('text/plain')
+  if(text && (text.length>2712 || /[\r\n]/.test(text))){
+    event.preventDefault()
+    pasted.value=''
+    pasteGeneration++
+    $('paste-preview').textContent='Code trop long ou sur plusieurs lignes. Copiez uniquement le code complet.'
+  }
+})
 pasted.oninput=()=>void inspectPaste()
 for(const id of ['paste-link-file','paste-link-scan']) $(id).onchange=()=>{
   const file=$(id).files[0]
@@ -4143,7 +4165,7 @@ $('paste-link-form').onsubmit=async event=>{
     if(revision!==pasteGeneration || ticket!==generation) return
     pasteGeneration++
     $('paste-preview').textContent=$('paste-link-url').value=''
-    status.textContent='Lien GUUU invalide. Copiez le lien HTTPS complet.'
+    status.textContent='Lien GUUU invalide. Copiez le lien HTTPS complet avec son adresse d’origine ou demandez un nouveau code.'
     return
   }
   if(connected && !link.fragment.startsWith('#link=')){
@@ -4165,14 +4187,13 @@ window.guuuReceiveLink=url=>{
   if(location.origin!=='https://appassets.androidplatform.net' || window!==window.top) return false
   try{
     const link=parseLink(url)
-    if(link.webBase ? link.webBase!=='https://guuu.fr/s/' : link.origin!=='https://guuu.fr') return false
+    if(!url.startsWith('https://guuu.fr/s/#')) return false
     if(waiting || !availableForLink() || $('paste-link-dialog').open || hasSecretInput()){
       // Android expects a synchronous receipt. Only acknowledge a request
       // retained in this window. Full validation precedes any action.
       return queueIncoming(url,link)
     }
-    if(!confirmIncoming(link)) return false
-    dispatchParsed(link)
+    void acceptIncoming(url)
     return true
   }catch{error('Lien GUUU invalide.');return false}
 }
@@ -4190,6 +4211,8 @@ $('defer-link').onclick=()=>{
   $('defer-link').hidden=true
 }
 function pageAddress(fragment){
+  if(location.search) throw Error()
+  if(fragment.startsWith('#code=')) return fragment.slice(6)
   if(!/^#(pair|link)=s3[.]/.test(fragment) && !fragment.includes('.v2.')) return defaultOrigin()+'/s/'+fragment
   let base=location.origin+location.pathname.replace(/\/index\.html$/,'/')
   if(base==='https://guuu.fr/portable/') base='https://guuu.fr/s/'
@@ -4289,19 +4312,21 @@ function closeOrigin(){
   $('link-relay').removeAttribute('aria-invalid')
 }
 function routeLabel(route){
-  return 'Site · '+route.webBase+' — Service de partage avancé facultatif · '+route.origin
+  return (route.launchBase?'Site · '+route.launchBase:'Code uniquement')+' — '+(route.origin?'Relais · '+route.origin:'Aucun relais')
 }
 function displayOrigin(){
   let route, fallback
   try{route=newLinkRoute()}catch{}
   try{fallback=defaultLinkRoute()}catch{}
-  $('link-origin').value=route && ![route.chosen+'/', 'https://guuu.fr/s/'].includes(route.webBase)?route.webBase:route?.chosen||''
+  $('link-scope').textContent=(localSessions.get(current)?'Pour ce profil sur cet appareil. ':'Pour les profils sans préférence sur cet appareil. ')+
+    'Les demandes reçues gardent leur destination. '+(location.protocol==='https:'?'':'Choix valable pour cette fenêtre uniquement.')
+  $('link-origin').value=route?.launchBase||''
   $('link-relay').value=route?.origin||''
-  $('link-origin-current').textContent=route?routeLabel(route):'Configurez le site de secours pour créer des liens.'
+  $('link-origin-current').textContent=route?routeLabel(route):'Réglage illisible. Corrigez-le ou rétablissez les réglages par défaut.'
   $('link-origin-default').textContent=fallback?'Par défaut · '+routeLabel(fallback):'Ce site ne fournit pas d’adresse publique compatible.'
   $('link-origin-reset').disabled=!fallback
   $('link-origin-relay').hidden=!route?.requiresConsent
-  $('link-origin-relay').textContent=route?.requiresConsent?'Le service de partage avancé est facultatif. Chaque création via ce service exige votre confirmation.':''
+  $('link-origin-relay').textContent=route?.requiresConsent?'Aucun relais choisi. Le partage direct reste disponible.':''
 }
 function openOrigin(){
   displayOrigin()
@@ -4316,7 +4341,7 @@ function saveOrigin(reset){
   try{
     if(reset) route=defaultLinkRoute()
     else{
-      const base=validateWebBase(site.value.trim())
+      const base=site.value.trim()?validateLaunchBase(site.value.trim()):''
       field=relay
       route=newLinkRoute(base,relayValue)
     }
@@ -4327,16 +4352,18 @@ function saveOrigin(reset){
     result.textContent=field===site?'Adresse invalide. Utilisez un site HTTPS public à la racine ou dans un dossier terminé par /.':'Service de partage avancé invalide. Saisissez un domaine public en HTTPS sans port, chemin ni paramètres.'
     return
   }
-  if(!confirm(routeLabel(route)+'\nUtiliser ce site de confiance pour ouvrir les nouveaux liens privés sur le Web ? Les échanges directs passent par S3. Tout recours au service de partage avancé nécessitera votre accord.')){
+  if(!confirm(routeLabel(route)+'\nAppliquer ces réglages aux prochaines créations ? Les échanges directs passent par S3. Tout recours au service de partage avancé nécessitera votre accord.')){
     result.textContent='Modification annulée.'
     return
   }
   if(reset) resetLinkOrigin()
-  else setLinkRoute(route.webBase,relayValue)
+  else setLinkRoute(route.launchBase,relayValue)
   displayOrigin()
   result.textContent=(reset?'Configuration par défaut rétablie.':'Configuration enregistrée.')+
     (linkOriginPersistent()?'':' Ce choix vaut uniquement pour cette page.')+' La disponibilité du service n’a pas été vérifiée.'
 }
+$('relay-none').onclick=()=>{$('link-relay').value=''}
+$('relay-official').onclick=()=>{$('link-relay').value='https://guuu.fr'}
 $('link-origin-access').onclick=$('link-origin-drive').onclick=openOrigin
 $('link-origin-form').onsubmit=event=>{event.preventDefault();saveOrigin(false)}
 $('link-origin-reset').onclick=()=>saveOrigin(true)
