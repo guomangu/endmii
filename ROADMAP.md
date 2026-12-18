@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T15:24:31+01:00_
+_Dernière mise à jour : 2026-12-18T15:30:42+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -14,8 +14,8 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Les nouveaux décodeurs sont en place. Qualification du film réel et de Debian, Windows, Android en attente de matériel et de médias représentatifs. Reprendre en cas de retour de test.
 - [ ] **94 · Référence RC17 et compatibilité** (`IN_PROGRESS` — 2026-12-18T14:30:57+01:00)
   - c50cbe4, 6 tests ciblés réussis. Compléter BASE-04 T01–T24 et BASE-06 avec exports Windows natifs et coffres peuplés.
-- [ ] **96 · Comptes et autonomie** (`IN_PROGRESS` — 2026-12-18T14:41:38+01:00)
-  - a786c68. Pont Windows et parcours intégrés. Restent Edge natif, format automatique, transferts délégués et autonomie AUTH-16.
+- [ ] **96 · Comptes et autonomie** (`IN_PROGRESS` — 2026-12-18T15:30:42+01:00)
+  - Reprendre AUTH-01 à 16, format automatique, transferts délégués, rotation et déconnexion, T01 à T06. Prouver autonomie sur clients embarqués.
 - [ ] **97 · Drive rapide et synchronisation** (`IN_PROGRESS` — 2026-12-18T14:45:17+01:00)
   - dd42efc. 240 contrôles simulés sans divergence. Index global exclu sans preuve des droits. Reste à qualifier cache, quotas, révocation, échelle et performances réelles.
 - [ ] **98 · Partage commun** (`IN_PROGRESS` — 2026-12-18T14:50:52+01:00)
@@ -28,5 +28,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - 51c984f, ZIP reproductible, trois chemins, migration et plage média vérifiés. Restent transfert et lecture complets pendant mise à jour, paquets Linux, signature Android stable et mise à niveau.
 - [ ] **100c · Extensions P2** (`PENDING` — 2026-12-18T15:11:47+01:00)
   - AUTO-07 à 10 après isolation des comptes, restauration testée, politique de mise à jour et mesures réseau, batterie et stockage. AppImage et MSIX après qualification des distributions existantes et signature.
-- [ ] **95b · Prototype Android Media3** (`IN_PROGRESS` — 2026-12-18T15:24:31+01:00)
-  - MED-06 et MED-07. Application expérimentale isolée, lecture authentifiée par plages sans signal WebView, comparaison avant toute migration.
+- [ ] **95b · Prototype Android Media3** (`IN_PROGRESS` — 2026-12-18T15:30:41+01:00)
+  - c832abb, deux constructions, DEX identiques, contrôles des blocs et du service réussis en Java. Comparaison sur AVD après la playlist longue.
