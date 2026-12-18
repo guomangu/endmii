@@ -12,6 +12,9 @@ case "${1:---offline}" in
 esac
 
 bash tests/app-link.sh
+if git cat-file -e HEAD:portable 2>/dev/null; then
+    python3 packaging/test_static_zip.py
+fi
 for dir in ui tests/browser; do
     (cd "$dir" && npm ci --no-audit)
 done
@@ -39,7 +42,7 @@ node --test --test-concurrency=2 portable/tests/{guest-selection,browser-passwor
         sleep 0.1
     done
     kill -0 "$server"
-    for suite in account-browser form media media-range mp4-browser remux-browser verify trust-browser directory android-files invitation-browser login-mobile s3-drive links-browser pairing-browser \
+    for suite in account-browser form media media-range mp4-browser remux-browser verify trust-browser directory android-files invitation-browser login-mobile s3-drive links-browser pairing-browser relay-browser static-pwa \
         local-browser password-browser keyring-browser windows-browser discovery moved-browser v2-browser migration-browser list-etags; do
         node "portable/tests/$suite.mjs"
     done
