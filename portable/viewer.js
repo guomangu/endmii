@@ -997,9 +997,9 @@ async function play(session,entry,state,mini,reuse) {
     }
     // A new immutable source per choice. Keep the player, queue, native
     // controls and subtitle tracks installed on the same DOM element.
-    async function source(index){
+    async function source(index,useRanges=largeMedia){
       const mime=format(entry)
-      if(largeMedia){
+      if(useRanges){
         const patch=index===undefined?undefined:(bytes,offset)=>mp4.patch(index,bytes,offset)
         const report=code=>{
           if(!range || !intent.valid() || view.range!==range) return
@@ -1069,8 +1069,46 @@ async function play(session,entry,state,mini,reuse) {
     }
     // A native attempt is useful for codecs supported by the browser itself.
     // Never retry the same remux or load a large file fully into memory.
+    let checkingOriginal=false, originalRejected=false
+    async function originalAvi(){
+      // WebKitGTK can use GStreamer directly. Keep the original video and
+      // audio, using the same revocable, bounded reader as large MP4 files.
+      if(!gtk || format(entry)!=='video/x-msvideo' || !node.canPlayType('video/x-msvideo')) return false
+      let next
+      try{next=await source(undefined,true)}catch{return false}
+      if(!current() || view.cancel.signal.aborted){next.range.close();return false}
+      checkingOriginal=true
+      const decoded=await new Promise(resolve=>{
+        const signal=view.cancel.signal
+        const finish=()=>{
+          clearTimeout(timer)
+          signal.removeEventListener('abort',finish)
+          node.removeEventListener('loadeddata',finish)
+          node.removeEventListener('error',finish)
+          resolve(!signal.aborted && !node.error && node.readyState>=2 && node.videoWidth>0 && node.videoHeight>0)
+        }
+        const timer=setTimeout(finish,15000)
+        signal.addEventListener('abort',finish,{once:true})
+        node.addEventListener('loadeddata',finish,{once:true})
+        node.addEventListener('error',finish,{once:true})
+        node.preload='auto'
+        if(!install(next)) finish()
+      })
+      checkingOriginal=false
+      if(!current() || view.cancel.signal.aborted) return false
+      if(decoded){
+        node.onloadedmetadata()
+        return true
+      }
+      originalRejected=true
+      releaseRange(view)
+      node.removeAttribute('src')
+      node.load()
+      return false
+    }
     async function nativeFallback(){
       if(!current() || recovering || view.cancel.signal.aborted) return
+      if(originalRejected) return failed()
       recovering=true
       if(view.ready) switching={time:node.currentTime,playing:!node.paused,rate:node.playbackRate}
       view.ready=false
@@ -1138,7 +1176,7 @@ async function play(session,entry,state,mini,reuse) {
     node.onerror = () => {
       // Only switch transports before metadata. Later errors must not restart
       // the title, discard the playhead or duplicate tracks and system hooks.
-      if(!intent.valid() || recovering) return
+      if(!intent.valid() || recovering || checkingOriginal) return
       if(view.range) view.log?.('range-error')
       if(view.remux) return void nativeFallback()
       if(!view.ready && selected!==undefined && (!initialized || switching?.previous!==undefined)){
@@ -1226,7 +1264,7 @@ async function play(session,entry,state,mini,reuse) {
       node.ondurationchange = node.onresize = metadata
       node.onloadedmetadata = () => {
         if (!intent.valid()) return
-        if(view.ready || recovering) return
+        if(view.ready || recovering || checkingOriginal) return
         if(!initialized){
           initialized=true
           controls.append(details,warning)
@@ -1273,6 +1311,7 @@ async function play(session,entry,state,mini,reuse) {
     }
     if(container){
       status.textContent=openingStream
+      if(await originalAvi() || !current() || view.cancel.signal.aborted) return
       let transport
       try{
         transport=await openRemux(session,entry,node,view.cancel.signal,{

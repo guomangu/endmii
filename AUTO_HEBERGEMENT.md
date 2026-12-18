@@ -10,6 +10,12 @@ Cette notice vise les clients de qualification après la RC18. Pour un envoi dir
 4. Évitez les redirections entre origines, les scripts externes et la collecte d’URL privées. Une page qui reçoit un fragment peut le lire. Ne visitez pas un site inconnu pour tester un code. Collez le code dans une application de confiance.
 5. Contrôlez l’origine et la portée du manifeste, installez la PWA et vérifiez une lecture par plages après réouverture. Si le proxy utilise déjà `/s/` pour des liens historiques ou un autre service worker, choisissez un autre préfixe. Le serveur historique officiel conserve ses routes. L’installation sous `/s/` concerne un répertoire statique indépendant.
 
+## Remplacer un ancien ZIP sans mélanger les versions
+
+À partir de la RC20, déployez tous les fichiers ensemble en conservant leurs noms. Les scripts et styles du ZIP portent une empreinte de génération. Faites revalider la page, le manifeste et le service worker ou utilisez `Cache-Control: no-store`. Un ancien ZIP extrait avec la date du 1er janvier 1980 peut provoquer une réponse HTTP 304 erronée. Vérifiez que le serveur renvoie la nouvelle page pour une requête conditionnelle avec cette ancienne date. Si un CDN est présent, invalidez uniquement les réponses statiques obsolètes.
+
+Contrôlez que le document affiche la nouvelle version et demande les scripts préfixés, puis testez **Ouvrir un code, un lien ou un fichier**. En cas d’onglet resté sur l’ancienne interface, terminez les opérations et rechargez la page sans effacer le stockage du site. Fermez aussi les fenêtres de la PWA avant de la relancer. Un code d’association expiré doit être régénéré sur l’appareil source.
+
 ## Paramètres publics de l’instance
 
 Dans le fichier HTML extrait, modifier les valeurs existantes sans dupliquer les balises. Ne jamais y inscrire de secret.

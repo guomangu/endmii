@@ -29,7 +29,7 @@ node --check desktop/src/keyring.js
 node --test desktop/src/keyring.test.mjs
 node --test tests/background.mjs
 node --test tests/native-boundaries.mjs
-node --test portable/tests/security.mjs
+node --test portable/tests/{security,avi-quality,remux-flow,viewer-container}.mjs
 node --test portable/tests/{range-resume,playback-cycle}.mjs
 node portable/tests/endurance.mjs short
 node portable/tests/endurance.mjs playlist-short

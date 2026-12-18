@@ -1,6 +1,6 @@
 # Assemblage Linux et clients web
 
-Après la RC18 (révision 13), la qualification locale utilise la révision 14 pour `guuu-0.1.0-14.fc44.x86_64.rpm` et `guuu_0.1.0-14_amd64.deb`. La RC17 conserve la révision 12. Le lot produit aussi l’archive native `guuu-0.1.0-linux-x86_64.tar.gz` et un seul client Web public `guuu-web.zip`. Les quatre noms et empreintes sont réunis dans `SHA256SUMS`. Le Drive intégré utilise WebKitGTK 4.1. Vérifier l’ouverture et la fermeture de sa fenêtre depuis l’accueil du bureau installé. Le répertoire de fiches ne doit jamais entrer dans un paquet.
+Après la RC19 (révision 14), la RC20 utilise la révision 15 pour `guuu-0.1.0-15.fc44.x86_64.rpm` et `guuu_0.1.0-15_amd64.deb`. La RC17 conserve la révision 12. Le lot produit aussi l’archive native `guuu-0.1.0-linux-x86_64.tar.gz` et un seul client Web public `guuu-web.zip`. Les quatre noms et empreintes sont réunis dans `SHA256SUMS`. Le Drive intégré utilise WebKitGTK 4.1. Vérifier l’ouverture et la fermeture de sa fenêtre depuis l’accueil du bureau installé. Le répertoire de fiches ne doit jamais entrer dans un paquet.
 
 Depuis la racine du dépôt, partir du build Vue dans `ui/dist` et des binaires Linux x86_64 optimisés dans `target/release/guuu` et `target/desktop/release/guuu-desktop`. Lancer `npm run build` dans `ui/` avant de compiler le bureau. Le moteur `target/transfer/runner.cjs` est intégré au binaire et contrôlé à l’assemblage puis à la vérification des paquets. Seuls les transferts autonomes exigent Node.js 22 ou supérieur dans `/usr/bin/node`. Les métadonnées RPM et DEB proposent `nodejs` via `Suggests`. Le contrôle du DEB vérifie aussi la présence de `python3-venv` dans le même champ. L’assembleur vérifie que le binaire contient les ressources exactes des deux clients. Il ne compile rien et n’installe aucun paquet.
 
@@ -52,14 +52,16 @@ bash packaging/web.sh /chemin/de/sortie
 python3 packaging/static-zip.py --verify /chemin/de/sortie/guuu-web.zip
 ```
 
-[static-zip.py](static-zip.py) suit les références relatives depuis l’index, le manifeste et le service worker. Seules les ressources d’exécution au premier niveau de `portable/`, suivies dans Git et identiques à HEAD, sont admissibles. Les tests, notices, fichiers de configuration et répertoires locaux restent hors archive. Le ZIP contient également la licence MIT `LICENSE.hash-wasm`. Le contrôle impose une seule balise de version `guuu-version` égale à `0.1.0-rc18`. Actualiser cette référence et les révisions RPM et DEB ensemble à la prochaine version. [test_static_zip.py](test_static_zip.py) compare cet inventaire à celui du client courant et vérifie le refus d’un fichier ajouté. Le rapport affiche l’identifiant Git de l’arbre `HEAD:portable` et le SHA-256 du ZIP. Conserver ce rapport avec le commit de construction. Deux constructions sur la même version Python et zlib donnent les mêmes octets. Les résultats temporaires du test sous `target/` sont exclus de Git.
+[static-zip.py](static-zip.py) suit les références relatives depuis l’index, le manifeste et le service worker. Seules les ressources d’exécution au premier niveau de `portable/`, suivies dans Git et identiques à HEAD, sont admissibles. Les tests, notices, fichiers de configuration et répertoires locaux restent hors archive. Le ZIP contient également la licence MIT `LICENSE.hash-wasm`. Le contrôle impose une seule balise de version `guuu-version` égale à `0.1.0-rc20`. Actualiser cette référence et les révisions RPM et DEB ensemble à la prochaine version. [test_static_zip.py](test_static_zip.py) compare cet inventaire à celui du client courant et vérifie le refus d’un fichier ajouté. Le rapport affiche l’identifiant Git de l’arbre `HEAD:portable` et le SHA-256 du ZIP. Conserver ce rapport avec le commit de construction. Deux constructions sur la même version Python et zlib donnent les mêmes octets. Les résultats temporaires du test sous `target/` sont exclus de Git.
+
+Le ZIP Web préfixe les modules et feuilles de style par une empreinte commune des sources d’exécution. Les imports dynamiques et statiques suivent cette empreinte. Les URL du document, du manifeste, des icônes et de media-sw.js restent stables. La date ZIP vient du dernier commit touchant portable ou le générateur et nécessite un historique Git complet pour reproduire exactement une archive publiée. Les clients natifs gardent les noms de source internes.
 
 Extraire dans un dossier de prévisualisation vide. L’index, le manifeste, les deux icônes et les modules doivent être directement à la racine, sans dossier `portable/`. Servir les modules JavaScript et le manifeste avec leurs types MIME corrects sur HTTPS. Vérifier depuis un profil vierge l’ouverture de `/`, l’installation PWA et la portée du service worker. Ce ZIP ne fournit aucune API de liens. Les associations et partages directs utilisent S3. Les kits et invitations peuvent être transmis comme fichiers. Le mode avancé par relais nécessite un service distinct. Conserver une copie du site précédent pour pouvoir rétablir l’ensemble de ses ressources en cas d’échec.
 
 
 ### Publication HTTPS
 
-Préparer une génération par empreinte du ZIP dans un répertoire neuf, comparer les fichiers extraits et basculer le répertoire servi en une opération. Garder la génération précédente pour revenir en arrière. Prévenir les utilisateurs avant la bascule et attendre la fin des transferts ou lectures avant de recharger. Les imports tardifs d’un onglet ancien peuvent charger un module plus récent après une bascule. Configurer `Cache-Control: no-store` et `Permissions-Policy: microphone=()`. Ne jamais mettre en cache les réponses S3, flux déchiffrés ou URL privées. Aucun suivi tiers sur cette origine.
+Préparer une génération par empreinte du ZIP dans un répertoire neuf, comparer les fichiers extraits et basculer le répertoire servi en une opération. Garder la génération précédente pour revenir en arrière. Prévenir les utilisateurs avant la bascule et attendre la fin des transferts ou lectures avant de recharger. En cas de lecture prolongée, conserver accessibles les fichiers versionnés de la génération précédente pour ses imports tardifs, sans écraser les nouveaux fichiers. Configurer `Cache-Control: no-store` et `Permissions-Policy: microphone=()`. Ne jamais mettre en cache les réponses S3, flux déchiffrés ou URL privées. Aucun suivi tiers sur cette origine.
 
 Servir le contenu du ZIP à la racine, dans `/portable/` ou dans un préfixe dédié terminé par une barre oblique. Tester l’ouverture, le rechargement, la portée du manifeste, les deux icônes et `media-sw.js` sous chaque chemin. Conserver les routes des liens antérieurs sur leur origine de confiance. Un changement d’origine isole les profils du navigateur. Tester l’ouverture sur la nouvelle origine avant de retirer l’ancienne. La [passerelle Python et SQLite](../gateway/README.md) est facultative pour S3 direct.
 
@@ -67,7 +69,7 @@ Sur le stockage, limiter CORS à l’origine HTTPS exacte du client, sans chemin
 
 ## Étude P2 des formats complémentaires
 
-Pour la RC18, conserver RPM, DEB, tar Linux, ZIP Windows et APK. Les deux pistes suivantes restent à prototyper et à qualifier. Aucune suppression de paquet existant avant validation d’un remplacement et de la reprise des profils.
+Pour la RC20, conserver RPM, DEB, tar Linux, ZIP Windows et APK. Les deux pistes suivantes restent à prototyper et à qualifier. Aucune suppression de paquet existant avant validation d’un remplacement et de la reprise des profils.
 
 - **AppImage Linux.** Une application portable simplifierait l’essai sans installation. Prévoir une base de compilation compatible avec le système le plus ancien ciblé, l’audit des chemins absolus, la maintenance de WebKitGTK et des codecs embarqués. Tester depuis plusieurs chemins sur Fedora et Debian vierges, avec trousseau, vidéo, transferts et mise à niveau sans perte de profil. Voir les [recommandations AppImage](https://docs.appimage.org/reference/best-practices.html).
 - **MSIX Windows.** L’installation et les mises à jour nécessiteraient un manifeste stable, une chaîne de signature reconnue et son renouvellement. Budgéter le certificat ou le service de signature et les essais Windows natifs. Vérifier la signature, l’ouverture Edge, le protocole GUUU et la reprise du catalogue DPAPI après passage du ZIP au MSIX puis mise à jour sans désinstallation. Voir le [guide Microsoft de signature MSIX](https://learn.microsoft.com/en-us/windows/msix/package/signing-package-overview).
@@ -117,12 +119,12 @@ bash packaging/validate-upgrade.sh
 
 Le script lance successivement `upgrade.mjs` puis `backups.mjs`. Un échec arrête la séquence. Le premier banc alterne RC17 et le candidat sur des profils Chromium temporaires avec coffres v1 et v2. Le second contrôle la restauration, les kits, une invitation historique et un partage direct sur stockage simulé. Les deux utilisent les archives des commits. Aucun serveur à démarrer. Les captures restent sous `target/upgrade/`. Conserver les deux empreintes et le résultat de chaque banc. Ce contrôle ne signe ni ne publie de paquet et ne remplace pas la mise à niveau native sur appareil.
 
-## Contrôle final du lot RC18
+## Contrôle final du lot RC20
 
 Réserver un répertoire neuf hors dépôt aux six fichiers suivants et à `SHA256SUMS`. Copier les fichiers ordinaires sans liens symboliques ni liens physiques multiples. Ne pas y placer les clés, journaux, archives historiques ou exécutables de référence.
 
-- `guuu-0.1.0-14.fc44.x86_64.rpm`
-- `guuu_0.1.0-14_amd64.deb`
+- `guuu-0.1.0-15.fc44.x86_64.rpm`
+- `guuu_0.1.0-15_amd64.deb`
 - `guuu-0.1.0-linux-x86_64.tar.gz`
 - `guuu-web.zip`
 - `guuu-windows-x86_64.zip`
@@ -134,9 +136,9 @@ Depuis la racine de la révision candidate, conserver les sorties Linux décrite
 
 ```bash
 python3 -B packaging/test_release.py
-python3 -B packaging/release.py ../guuu-rc18 --windows-binaries ../windows-reference
+python3 -B packaging/release.py ../guuu-rc20 --windows-binaries ../windows-reference
 ```
 
-Le contrôle copie les paquets dans un répertoire temporaire, compare les empreintes, lance le prévol Web, Windows et APK puis les contrôles de plateforme. Il impose le mode de distribution d’Android même si l’environnement demandait une qualification isolée. `android/verify.sh` utilise `apksigner verify` et impose le signataire unique de la RC17, l’identifiant public, le code 18 et la version 0.1.0-rc18. Un APK de test renommé reste interdit. `windows/verify.py --binaries` compare les exécutables à la compilation fournie. `packaging/verify.sh` reçoit le sous-ensemble Linux et Web avec les quatre empreintes du manifeste final. Les fichiers sources du lot sont contrôlés de nouveau à la fin. Prévoir la place pour les copies et les extractions dans `target/`.
+Le contrôle copie les paquets dans un répertoire temporaire, compare les empreintes, lance le prévol Web, Windows et APK puis les contrôles de plateforme. Il impose le mode de distribution d’Android même si l’environnement demandait une qualification isolée. `android/verify.sh` utilise `apksigner verify` et impose le signataire unique de la RC17, l’identifiant public, le code 20 et la version 0.1.0-rc20. Un APK de test renommé reste interdit. `windows/verify.py --binaries` compare les exécutables à la compilation fournie. `packaging/verify.sh` reçoit le sous-ensemble Linux et Web avec les quatre empreintes du manifeste final. Les fichiers sources du lot sont contrôlés de nouveau à la fin. Prévoir la place pour les copies et les extractions dans `target/`.
 
 Tout échec bloque le lot. Ce script ne construit, ne signe, n’installe et ne publie rien. Les tests unitaires simulent les vérificateurs externes et leur refus. Ils ne valident aucun certificat réel. Le contrôle final exige les outils et artefacts réels de confiance. Il ne prouve ni l’origine des exécutables de référence ni l’authenticité du manifeste non signé. Tester séparément la mise à niveau sur profil existant et la continuité fonctionnelle sur les systèmes cibles.

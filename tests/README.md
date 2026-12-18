@@ -110,3 +110,5 @@ Le scénario T16 passe d’une piste dont le cache répond tardivement au morcea
 `app-link.sh` exécute les vecteurs de `AppLinkTest.java`, y compris GUUU1 et GUUU2. `ci.sh` lance les [tests portables](../portable/tests/README.md) et les contrôles du [bureau natif](native/README.md).
 
 Le groupe Chromium de `ci.sh` inclut la sélection de dossier. Avec Firefox installé par Playwright, `GUUU_TEST_FIREFOX=1` ajoute six parcours de partage, association, transfert de profil et sélection de dossier. Voir les [tests portables](../portable/tests/README.md#codes-consentement-et-grands-partages).
+
+La CI exerce aussi le collage GUUU2 depuis une origine locale vers le ZIP extrait avec S3 simulé et les cas AVI, MKV et reprise du lecteur. Pour reproduire le collage, exécuter `GUUU_TEST_WEB_ROOT=/chemin/du/zip-extrait node portable/tests/direct-pairing-browser.mjs`. Définir aussi `GUUU_TEST_SENDER_ROOT` pour utiliser les modules d’un ancien Drive.

@@ -112,7 +112,7 @@ Les huit captures sont conservées sous `target/upgrade/`, ignoré par Git. Les 
 
 Après installation de Playwright et Chromium, lancer `node tests/browser/views.mjs` depuis la racine. Le navigateur intercepte les ressources du dossier `portable/` et les échanges S3 en mémoire. Aucun serveur local ni compte réel requis. Un WAV synthétique au nom long sert aux cinq vues. Les captures PNG dans `target/views/` sont remplacées à chaque passage.
 
-Pour T24, partir du ZIP de la même révision et utiliser un dossier neuf. Depuis la racine du dépôt, avec `lot` pointant sur le dossier des distributions vérifiées, exécuter les contrôles suivants.
+Le banc de vues lit le préfixe de génération depuis la page du ZIP pour vérifier les modules et styles réellement livrés. Pour T24, partir du ZIP de la même révision et utiliser un dossier neuf. Depuis la racine du dépôt, avec `lot` pointant sur le dossier des distributions vérifiées, exécuter les contrôles suivants.
 
 ```bash
 node tests/browser/capture-test.mjs &&

@@ -15,8 +15,20 @@ from gi.repository import GLib, Gtk, WebKit2
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = """
-(async ({name,size,data,width,height,avi})=>{
-  const {preview}=await import('./viewer.js')
+(async ({name,size,data,width,height,avi,originalMode})=>{
+  const {preview,closeViewer}=await import('./viewer.js')
+  let attempts=0
+  if(originalMode){
+    window.guuuFullscreen=()=>{}
+    const src=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src')
+    Object.defineProperty(HTMLMediaElement.prototype,'src',{...src,set(url){
+      if(url.includes('/__media/')){
+        attempts++
+        if(originalMode==='failure')url='data:video/x-msvideo,broken'
+      }
+      src.set.call(this,url)
+    }})
+  }
   const original=Uint8Array.from(atob(data),c=>c.charCodeAt(0))
   const entry={id:'film',name,size,resume:0}
   let reads=0
@@ -56,7 +68,16 @@ SCRIPT = """
     if(audio.selectedIndex!==1 || !v.textTracks.length || !reads) throw Error('tracks')
   }
   if(reads>48) throw Error('read limit')
-  document.title='WEBKIT_OK '+[name,width,height,time.toFixed(2),reads]
+  if(originalMode){
+    const url=v.src
+    if(attempts!==1 || url.includes('/__media/')!==(originalMode==='native'))throw Error('wrong transport '+attempts)
+    if(originalMode==='native'){
+      if(!v.audioTracks?.length) throw Error('missing audio')
+      await closeViewer()
+      if((await fetch(url)).ok)throw Error('revoked media URL still accessible')
+    }
+  }
+  document.title='WEBKIT_OK '+[name,width,height,time.toFixed(2),reads,originalMode||'remux']
 })(SAMPLE).catch(e=>document.title='WEBKIT_FAILED '+e.message)
 """
 
@@ -113,8 +134,8 @@ def isolated():
             "dbus-run-session", "--config-file", str(config), "--", "mutter", "--headless", "--wayland",
             "--virtual-monitor", "1440x960", "--wayland-display", "guuu",
             "--", sys.executable, "-IB", str(Path(__file__).resolve()), "--child"
-        ], env=env, cwd=home, timeout=250, capture_output=True, text=True)
-        if result.returncode or result.stdout.count("WEBKIT_OK ") != 3:
+        ], env=env, cwd=home, timeout=400, capture_output=True, text=True)
+        if result.returncode or result.stdout.count("WEBKIT_OK ") != 5:
             raise SystemExit(result.stdout + result.stderr[-2400:])
         print(result.stdout.strip())
 
@@ -129,4 +150,9 @@ if __name__ == "__main__":
             sample = subprocess.check_output(
                 ["node", "portable/tests/remux-browser.mjs", "--webkit-sample", *args], cwd=ROOT
             )
-            run(root, SCRIPT.replace("SAMPLE", json.dumps(json.loads(sample))))
+            fixture = json.loads(sample)
+            run(root, SCRIPT.replace("SAMPLE", json.dumps(fixture)))
+            if "--extra" in args:
+                for mode in ("native", "failure"):
+                    fixture["originalMode"] = mode
+                    run(root, SCRIPT.replace("SAMPLE", json.dumps(fixture)))
