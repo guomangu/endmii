@@ -91,21 +91,11 @@ try{
     for(const [id,value] of Object.entries(fields)) await owner.fill('#'+id,value)
     await owner.click('#connect')
   }
-  phase='invitation locale'
+  phase='création du compte'
   await owner.selectOption('#mode','create')
   await connect()
   await owner.check('#ack')
   await owner.click('#continue')
-  await openSettings(owner,'shares')
-  await owner.click('#share-controls > summary')
-  await owner.fill('#share-bucket','demo')
-  await owner.fill('#share-password',fields.password)
-  await owner.fill('#share-phrase',phrase)
-  await owner.click('#share-submit')
-  const invitation=await file(owner,'#share-invitation')
-  assert.match(invitation.name,/\.guuuinvite$/)
-  assert.ok(!invitation.data.includes(fields.password))
-  await owner.click('#nav-files')
   phase='partage de dossier'
   await owner.click('#import-toggle')
   await owner.click('#mkdir')
@@ -118,7 +108,12 @@ try{
   await (await chooser).setFiles({name,mimeType:'text/plain',buffer:content})
   await owner.locator('.entry').filter({hasText:name}).waitFor()
   await owner.click('#crumbs button')
-  await owner.click('#select-files')
+  await openSettings(owner,'shares')
+  await owner.click('#share-controls > summary')
+  assert.equal(await owner.locator('#share-form,#share-output,#invitation-link,#share-invitation').count(),0)
+  await owner.click('#share-temporary')
+  assert.equal(await owner.getAttribute('#nav-files','aria-current'),'page')
+  assert.equal(await owner.getAttribute('#select-files','aria-pressed'),'true')
   await owner.check('.select-entry')
   await owner.click('#share-selection')
   assert.ok(!await owner.isChecked('#link-relay-mode'))
@@ -208,13 +203,20 @@ try{
   await owner.waitForSelector('#link-file')
   assert.ok(await owner.inputValue('#link-url')===link)
   assert.ok(await owner.isHidden('#link-update') && await owner.isHidden('#link-renew'))
+  const expiry=await owner.evaluate(end=>new Date(end).toLocaleString('fr-FR'),descriptor.issued+descriptor.ttl*1000)
   for(const expected of ['non confirmée','Lien révoqué']){
-    owner.once('dialog',d=>d.accept())
+    let warned=false
+    owner.once('dialog',d=>{
+      warned=d.message().includes(expiry) && d.message().includes('autorisations S3')
+      return d.accept()
+    })
     await owner.click('#link-revoke')
     await owner.locator('#link-status').filter({hasText:expected}).waitFor()
+    assert.ok(warned)
     if(attempts===1) assert.ok(manifest && await owner.inputValue('#link-url')===link)
   }
   assert.ok(!manifest && attempts===2)
+  assert.ok((await owner.innerText('#link-status')).includes(expiry))
   await guest.click('#open-link-access')
   await paste(true)
   await guest.fill('#guest-phrase',phrase)
@@ -224,7 +226,23 @@ try{
   assert.equal(reads,3)
   assert.ok(await guest.isHidden('#guest-library'))
   assert.equal(downloads,1)
+  phase='retrait local sans révocation'
+  await owner.click('#link-close')
+  await owner.click('#nav-files')
+  await owner.click('#select-files')
+  await owner.check('.select-entry')
+  await owner.click('#share-selection')
+  await owner.click('#link-create')
+  await owner.waitForSelector('#link-qr')
+  const second=await owner.inputValue('#link-url')
+  assert.ok(second!==link && manifest)
+  const published=manifest
+  owner.once('dialog',d=>d.accept())
+  await owner.click('#link-forget')
+  await owner.locator('#link-status').filter({hasText:'Aucune révocation demandée'}).waitFor()
+  assert.equal(await owner.locator('#link-list option').count(),0)
+  assert.ok(manifest===published && attempts===2)
   assert.deepEqual(unexpected,[])
-  console.log('S3 direct simulé OK · kit, invitation, partage, accord, téléchargement, historique et révocation')
+  console.log('S3 direct simulé OK · kit, partage figé, accord, téléchargement, échéance, révocation et retrait local')
 }catch{throw Error('Échec du partage S3 simulé · '+phase)}
 finally{await browser.close()}

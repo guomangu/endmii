@@ -26,7 +26,7 @@ L’application Web nécessite une connexion pour accéder à S3. En cas de coup
 | Je possède mes accès S3 | [Créer ou rouvrir mon coffre](#connexion) |
 | Je gère le bucket pour mes amis | [Préparer un compte privé](#gestionnaire) |
 | J’ai reçu un fichier .guuuaccount | [Activer mon espace personnel](#activation) |
-| J’ai reçu un fichier .guuuinvite | [Rejoindre un espace partagé](#partage) |
+| J’ai reçu un fichier .guuuinvite | [Accepter une invitation historique](#accepter-une-invitation) |
 | Je veux importer, regarder ou écouter | [Utiliser la bibliothèque](#bibliotheque) |
 | Je change d’appareil ou de stockage | [Sauvegarder et restaurer](#sauvegarde) |
 | Je rencontre une erreur | [Dépannage](#depannage) |
@@ -185,12 +185,12 @@ Les autorisations expirent après deux minutes. L’expiration ne supprime pas l
 <a id="lien-unique"></a>
 ### Recevoir un compte ou une invitation par lien
 
-Sans relais, transmettez directement le fichier chiffré et communiquez la phrase séparément. Pour une remise via un relais, l’expéditeur peut choisir **Créer un lien à usage unique** puis copier le lien ou montrer son QR code. Il transmet la phrase de transport séparément. Le lien reste disponible une heure au maximum. **Un kit correspond à un seul identifiant et à un seul compte.** Créez un kit et un lien distincts pour chaque nouveau titulaire. Le QR code est produit sur l’appareil.
+Pour activer un nouveau compte, transmettez directement le kit chiffré et communiquez la phrase séparément. Pour remettre ce kit via un relais, le gestionnaire peut choisir **Créer un lien à usage unique** puis copier le lien ou montrer son QR code. Il transmet la phrase de transport séparément. Le lien reste disponible une heure au maximum. **Un kit correspond à un seul identifiant et à un seul compte.** Créez un kit et un lien distincts pour chaque nouveau titulaire. Le QR code est produit sur l’appareil.
 
 Sur l’appareil destinataire, ouvrez le lien, puis **Continuer** lorsque vous êtes prêt. Cette confirmation consomme le lien, même si la connexion se coupe pendant la réception. Conservez le fichier reçu pour pouvoir réessayer après fermeture. Vérifiez l’origine du stockage et le compte auprès de l’expéditeur par un autre canal avant de poursuivre.
 
 - Un **fichier d’activation du compte** permet de choisir votre mot de passe personnel et d’activer un espace préparé pour vous. Le gestionnaire doit déjà avoir configuré vos droits S3. GUUU ne crée pas d’abonnement E2 et n’impose pas de quota fournisseur.
-- Une **invitation** donne accès à un espace existant ou à une boîte de dépôt selon le rôle attribué. L’invitation demande toujours vos propres clés S3 dédiées.
+- Une **invitation historique** encore valide donne accès à un espace existant ou à une boîte de dépôt selon le rôle attribué. L’invitation demande toujours vos propres clés S3 dédiées.
 
 <a id="gestionnaire"></a>
 ## Gestionnaire du bucket · préparer un compte privé
@@ -236,7 +236,7 @@ Si le compte est déjà actif alors que vous ne l’avez jamais ouvert, interrom
 | Accueil | Récents, favoris, reprises de lecture et historique |
 | Fichiers | Dossiers, documents et corbeille du propriétaire |
 | Médias | Images, musique, vidéos et listes de lecture |
-| Partages | Liens reçus ou envoyés, invitations et dépôts selon vos droits |
+| Partages | Liens reçus ou envoyés, accès historiques et dépôts selon vos droits |
 | Paramètres | Comptes, appareils, préférences et sécurité |
 
 Les sous-rubriques changent avec la destination et les droits du compte actif. Sur téléphone, faites défiler les sous-rubriques horizontalement si nécessaire. Touchez **⋯** sur un fichier pour voir ses actions. **Retour** retrouve la destination précédente. Par exemple, après un passage dans **Médias**, revenez dans **Fichiers** pour retrouver votre dossier, votre recherche et les éléments encore disponibles de votre sélection.
@@ -249,7 +249,7 @@ Dans **Paramètres → Apparence**, choisissez **Liste** ou **Grille**, une dens
 |---|---|
 | Mon compte | Ajouter un compte, retrouver le carnet synchronisé ou télécharger un profil Windows |
 | Mes appareils | Ajouter un appareil personnel. GUUU ne connaît pas tous les appareils autorisés à distance. |
-| Partages | Ouvrir un lien ou un fichier, gérer les envois, inviter et traiter les dépôts |
+| Partages | Ouvrir un lien ou un fichier, gérer les envois et traiter les dépôts historiques |
 | Sauvegarde et restauration | Copier les fichiers, vérifier une sauvegarde ou préparer la récupération du compte |
 | Stockage | Consulter le fournisseur et changer d’emplacement. « Non disponible » signifie que le quota est inconnu. |
 | Lecture multimédia | Choisir les langues audio et les sous-titres |
@@ -363,7 +363,7 @@ Le réglage de la [passerelle facultative](gateway/README.md#domaine-personnalis
 1. Dans **Mon Drive**, choisissez **Sélectionner** et cochez des fichiers ou des dossiers. Pour une liste existante, utilisez **Partager la liste**.
 2. Choisissez **Partager** puis une durée de 1 heure, 24 heures, 7 jours ou une durée personnalisée de 1 à 10 080 minutes. Pour les contenus privés, ajoutez une phrase distincte et transmettez-la séparément.
 3. Choisissez **Créer le lien**, puis **Copier le lien**. Le destinataire peut consulter les fichiers et les télécharger sans compte. Toute personne possédant le lien complet et, si nécessaire, sa phrase, a le même accès. Évitez les raccourcisseurs de liens.
-4. Utilisez **Retirer l’accès** pour empêcher de nouvelles ouvertures. Les personnes qui ont déjà récupéré le partage peuvent conserver les données et utiliser les autorisations de lecture déjà reçues jusqu’à leur expiration.
+4. Utilisez **Révoquer le lien** pour demander le retrait du manifeste. Vérifiez la confirmation et la date limite affichée. Les personnes qui ont déjà récupéré le partage peuvent conserver les données et utiliser les autorisations de lecture déjà reçues jusqu’à leur expiration.
 
 Le mode direct crée un manifeste sous `shares/` dans le coffre. Prévoyez son nettoyage après expiration. Pour changer la sélection ou la durée, créez un autre lien. Le lien contient un secret après `#`. GUUU publie un inventaire chiffré de la sélection, avec des autorisations temporaires de lecture des seuls blocs choisis. Le contenu reste sur S3. L’identifiant public de la clé de signature et le nom du stockage sont visibles du destinataire. La clé secrète S3 et le journal du compte ne lui sont pas communiqués. Les gros lots peuvent dépasser la taille maximale de l’inventaire. Dans ce cas, répartissez les fichiers sur plusieurs liens.
 
@@ -390,31 +390,27 @@ L’adresse reste révocable. Les [autorisations S3](https://docs.aws.amazon.com
 
 Ouvrez **Partages → Mes liens de partage** dans le compte qui les a créés. Le client conserve un historique local chiffré sur les origines HTTPS stables. Sur le bureau à port temporaire, il disparaît à la fermeture de la fenêtre. Un autre appareil ou un navigateur dont vous avez effacé les données ne retrouve pas cet historique. Révoquez les liens encore actifs avant d’effacer les données du client.
 
+**Retirer de ma liste** efface uniquement la ligne locale. Le lien continue de fonctionner et vous risquez de perdre le moyen de le révoquer. Pour retirer un accès, révoquez d’abord le lien et vérifiez le résultat.
+
 Pour les partages via relais, **Actualiser** conserve le lien et son échéance. Ouvrez l’aperçu, vérifiez tous les fichiers, y compris les ajouts dans les sous-dossiers, puis cochez la confirmation et choisissez **Actualiser le même lien**. Un lien protégé demande sa phrase. Rien de nouveau n’est publié sans votre accord. Le destinataire doit rouvrir le lien pour voir les changements. Les fichiers déjà récupérés restent chez le destinataire.
 
 Pour ces mêmes partages, **Renouveler** crée une nouvelle adresse sur le domaine d’origine. Vérifiez le contenu actuel des dossiers avant publication. Révoquez l’adresse précédente si elle ne doit plus servir.
 
-### Donner accès à un espace entier
+### Accès historiques à un espace entier
 
 **Un fichier d’activation donne accès à son propre coffre. Une invitation donne accès à l’espace de quelqu’un d’autre.** Le fichier `.guuuaccount` sert au premier usage. Le fichier `.guuuinvite` sert au second. Une invitation ne contient pas les clés S3 du propriétaire.
 
-> Créez un compte réservé au partage, par exemple « Cinéma ». Un lecteur peut déchiffrer **tout le compte partagé**, notamment son historique et son carnet, ainsi que les ajouts futurs. Un dossier ou un filtre ne constitue pas une frontière de sécurité.
+> Un lecteur historique peut déchiffrer **tout le compte partagé**, notamment son historique et son carnet, ainsi que les ajouts futurs. Un dossier ou un filtre ne constitue pas une frontière de sécurité.
 
 | Rôle dans le client portable | Peut lire | Peut écrire |
 |---|---|---|
 | Gestionnaire du bucket | Les objets stockés selon les droits du fournisseur. Il faut les clés privées pour en lire le contenu. | Configure les identités et leurs droits physiques. |
-| Administrateur d’espace | Son espace et les dépôts auxquels il a accès. | Importe, organise, invite et approuve les dépôts dans son espace. |
+| Administrateur d’espace | Son espace et les dépôts auxquels il a accès. | Importe, organise et approuve les dépôts existants dans son espace. |
 | Lecteur | Tout le compte partagé, avec possibilité de conserver une copie. | Aucune publication dans cet espace. |
 | Déposant | Sa boîte individuelle. Ses droits techniques peuvent lui permettre de relire ses propres dépôts. | Ajoute des fichiers dans sa boîte uniquement. |
 | Contributeur | L’espace partagé et sa propre boîte. | Propose des fichiers dans sa boîte. Le propriétaire décide de leur publication. |
 
-### Inviter en lecture
-
-1. Ouvrez le compte à partager. Vérifiez son nom puis ouvrez **Partages → Inviter à ce compte**.
-2. Choisissez **Lecteur**. Indiquez le nom du bucket, confirmez votre mot de passe propriétaire et définissez une nouvelle phrase dédiée à cette invitation.
-3. Choisissez **Créer l’invitation**, puis téléchargez la politique IAM et le fichier d’invitation.
-4. Si vous ne gérez pas le bucket, transmettez uniquement la politique au gestionnaire. Il doit créer et tester une identité S3 restreinte pour ce lecteur. N’envoyez pas votre mot de passe, vos clés S3 ni votre récupération.
-5. Une fois les droits vérifiés, remettez au lecteur son invitation, sa phrase et ses propres accès S3 par des canaux séparés. Confirmez l’origine HTTPS du bucket indépendamment.
+La version en développement conserve la lecture des anciennes invitations. La création de nouvelles invitations est désactivée, car le client ne peut pas garantir l’isolation des autres données chez le fournisseur. Pour partager une sélection figée, ouvrez **Partages → Quels droits puis-je partager ? → Choisir les fichiers à partager** puis [créez un lien temporaire](#envoyer-seulement-les-fichiers-choisis). Les fichiers ajoutés ensuite au dossier restent privés.
 
 ### Accepter une invitation
 
@@ -422,13 +418,13 @@ Pour ces mêmes partages, **Renouveler** crée une nouvelle adresse sur le domai
 
 ### Recevoir un dépôt et le publier
 
-Pour un déposant ou un contributeur, conservez **l’identifiant et le mot de passe privé de la boîte** avant de changer de compte. Ne transmettez jamais ce mot de passe au déposant. Celui-ci utilise son invitation et importe ses fichiers dans sa boîte. Le contributeur voit aussi une session de lecture distincte.
+Pour une boîte existante, conservez **l’identifiant et le mot de passe privé de la boîte** avant de changer de compte. Ne transmettez jamais ce mot de passe au déposant. Celui-ci utilise son invitation et importe ses fichiers dans sa boîte. Le contributeur voit aussi une session de lecture distincte.
 
 Ouvrez la boîte en tant que propriétaire ainsi que le compte destinataire. Sélectionnez la destination et cliquez sur **Approuver** sur le fichier voulu. La copie apparaît à la racine du compte choisi. Le dépôt d’origine reste dans la boîte. Vérifiez les fichiers reçus avant de les ouvrir.
 
 ### Retirer un accès
 
-Faites désactiver la clé dédiée chez le fournisseur. Vérifiez avec l’identité retirée qu’une nouvelle lecture échoue, y compris après expiration des sessions. Pour exclure une ancienne clé de lecture des publications futures, créez un nouvel espace, transférez les contenus voulus et réinvitez uniquement les personnes conservées. Les copies déjà téléchargées ne peuvent pas être rappelées.
+Faites désactiver la clé dédiée chez le fournisseur. Vérifiez avec l’identité retirée qu’une nouvelle lecture échoue, y compris après expiration des sessions. Pour exclure une ancienne clé de lecture des publications futures, créez un nouvel espace, transférez les contenus voulus et partagez les seules sélections voulues par des liens temporaires. Les copies déjà téléchargées ne peuvent pas être rappelées.
 
 <a id="strategies"></a>
 ## Trois stratégies de partage sans serveur central
@@ -437,9 +433,9 @@ La RC17 chiffre les données côté client. Le chiffrement seul ne peut empêche
 
 | Stratégie | Quand la choisir | Limite et état |
 |---|---|---|
-| **1. Une identité S3 par membre et des droits par préfixe** | Pour un espace vivant, mis à jour régulièrement. Chaque lecteur reçoit uniquement les lectures nécessaires. Chaque contributeur peut créer dans sa boîte. | **Cible recommandée.** GUUU prépare les politiques. Le fournisseur doit les faire respecter. Ne pas ouvrir le partage tant que les refus ne sont pas prouvés. |
+| **1. Une identité S3 par membre et des droits par préfixe** | Pour un espace vivant, mis à jour régulièrement. Chaque lecteur reçoit uniquement les lectures nécessaires. Chaque contributeur peut créer dans sa boîte. | Accès historiques uniquement. La création d’invitations est désactivée. Le fournisseur doit faire respecter les limites de chaque identité. |
 | **2. Une copie chiffrée indépendante remise directement** | Pour transmettre une collection figée dès aujourd’hui. Placez les seuls éléments partageables dans un compte dédié sans carnet privé. Exportez sa sauvegarde V2 sur support local. Remettez le dossier, son nom et sa phrase séparément. Le destinataire restaure dans son propre compte vierge sur un stockage auquel il a déjà droit. | Possible avec les outils actuels. Aucune clé S3 de la source ne circule. Le destinataire contrôle sa copie. Aucune synchronisation ni révocation rétroactive. |
-| **3. Des liens S3 temporaires émis par l’appareil du propriétaire** | Pour partager ponctuellement un fichier sans donner de clé S3 durable. Le propriétaire signerait localement les lectures des seuls objets nécessaires et remettrait séparément le secret du fichier. | **Évolution à développer.** Un lien peut être retransmis. L’expiration interrompt les nouvelles requêtes, y compris certaines lectures vidéo. Le propriétaire doit émettre de nouveaux liens. Ne jamais donner le catalogue privé pour partager un fichier isolé. |
+| **3. Des liens S3 temporaires émis par l’appareil du propriétaire** | Pour partager ponctuellement un fichier sans donner de clé S3 durable. Le propriétaire autorise localement les lectures des seuls blocs choisis. | **Partage direct disponible.** Un lien peut être retransmis. L’expiration interrompt les nouvelles requêtes, y compris certaines lectures vidéo. Le propriétaire doit émettre de nouveaux liens. Ne jamais donner le catalogue privé pour partager un fichier isolé. |
 
 ### Ce qui bloque aujourd’hui
 
@@ -555,11 +551,11 @@ Au-delà de 16 Mio **après chiffrement**, GUUU envoie les données en parties s
 
 Dans l’application de bureau déverrouillée, ouvrez **Partage**. Chaque appareil doit disposer de sa propre identité et d’un accès au même stockage. Configurez les autorisations S3 séparément auprès du fournisseur. Une invitation GUUU ne les accorde pas.
 
-1. **Créer.** Le propriétaire sélectionne la destination S3 et choisit **Créer un espace**.
-2. **Inviter.** L’invité transmet sa carte publique depuis **Mon appareil**. Le propriétaire la colle dans **Inviter un appareil**, affiche son empreinte et la compare avec celle de l’invité en personne ou par un autre canal de confiance. En cas de différence, interrompez la procédure. Choisissez **Lecture** ou **Contribution**, puis **Créer l’invitation**. Les nouveaux membres pourront lire les documents et médias déjà publiés.
-3. **Rejoindre.** L’invité sélectionne la même destination, colle l’invitation et saisit l’empreinte du propriétaire vérifiée séparément avant de choisir **Rejoindre**. Ne transmettez jamais de clé privée.
-4. **Déposer et approuver.** Le contributeur saisit un nom et un texte brut de 1 à 65 536 octets UTF-8. Il choisit **Déposer** et transmet le code au propriétaire. Celui-ci vérifie la provenance du code, le saisit dans **Accepter un dépôt**, puis choisit **Accepter et publier**.
-5. **Lire ou révoquer.** Ouvrez l’espace, actualisez-le et sélectionnez un nom dans **Textes publiés**. Pour retirer un appareil, le propriétaire vérifie son empreinte dans **Membres** et confirme **Révoquer**. Retirez aussi les droits S3. Les copies déjà obtenues restent lisibles.
+Dans la version en développement, le bureau historique ne crée plus d’invitation. Les anciennes invitations valides permettent encore de rejoindre un espace. Pour donner un nouvel accès, utilisez le [partage temporaire du Drive](#envoyer-seulement-les-fichiers-choisis).
+
+1. **Rejoindre.** Sélectionnez la même destination, collez l’invitation existante et saisissez l’empreinte du propriétaire vérifiée séparément avant de choisir **Rejoindre**. Ne transmettez jamais de clé privée.
+2. **Déposer et approuver.** Un contributeur déjà autorisé choisit **Déposer** et transmet le code au propriétaire. Celui-ci vérifie la provenance du code, le saisit dans **Accepter un dépôt**, puis choisit **Accepter et publier**.
+3. **Lire ou révoquer.** Ouvrez l’espace, actualisez-le et sélectionnez un nom dans **Textes publiés**. Pour retirer un appareil, le propriétaire vérifie son empreinte dans **Membres** et confirme **Révoquer**. Retirez aussi les droits S3. Les copies déjà obtenues restent lisibles.
 
 **Pour un fichier du coffre**, le contributeur sélectionne le fichier dans l’espace de partage, puis transmet le code de dépôt au propriétaire. L’application rechiffre le contenu avec une nouvelle clé avant de l’envoyer. Prévoyez de la place pour cette copie chiffrée temporaire et les coûts du transfert. Une fois le dépôt accepté, chaque lecteur autorisé peut ouvrir le média directement depuis S3, même lorsque le propriétaire est hors ligne. Les fichiers d’origine restent dans leur bibliothèque.
 
