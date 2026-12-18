@@ -377,3 +377,70 @@ test('Copie · un GET anticipé, échec différé sans publication',async t=>{
   assert.deepEqual(session.entries,[file])
   session.lock()
 })
+
+test('Dossier natif, inventaire strict avant écriture et lecture par plages',async t=>{
+  const {session,writes}=await setup(t)
+  const slices=[]
+  const file={name:'été.bin',webkitRelativePath:'🎵/sous/été.bin',size:part+7,lastModified:1,
+    slice(start,end){
+      slices.push([start,end])
+      return {async arrayBuffer(){return new ArrayBuffer(end-start)}}
+    }}
+  const directories=['🎵','🎵/sous','🎵/vide']
+  const before=writes.length
+  assert.deepEqual(session.planDirectory('',[file],directories),{root:'🎵',folders:3,bytes:part+7,count:1})
+  assert.throws(()=>session.planDirectory('',Array(10001).fill(file)),/10 000/)
+  assert.throws(()=>session.planDirectory('',[{...file,size:max+1}]),/2 Tio/)
+  for(const path of ['',file.name,'/été.bin','🎵/../été.bin','🎵//été.bin','C:/été.bin',
+    '🎵/autre','🎵/a\\b/été.bin','🎵/'.repeat(64)+file.name]){
+    await assert.rejects(session.upload('',[{...file,webkitRelativePath:path}],undefined,{directories:[]}))
+  }
+  for(const extra of [['Autre'],['🎵/é','🎵/é'],['🎵','🎵'],[file.webkitRelativePath]]){
+    await assert.rejects(session.upload('',[file],undefined,{directories:extra}))
+  }
+  assert.equal(writes.length,before)
+  assert.deepEqual(slices,[])
+  await session.upload('',[file],undefined,{directories})
+  assert.deepEqual(slices,[[0,part],[part,part+7]])
+  const entries=session.entries
+  const root=entries.find(e=>e.name==='🎵')
+  assert.equal(entries.length,4)
+  assert.equal(entries.find(e=>e.name==='vide').parent,root.id)
+  assert.equal(entries.find(e=>e.name==='sous').parent,root.id)
+  assert.equal(entries.find(e=>e.name===file.name).parent,entries.find(e=>e.name==='sous').id)
+})
+
+test('Dossiers vides, reprise interrompue et isolation des racines homonymes',async t=>{
+  const {session,storage}=await setup(t)
+  const directories=['racine','racine/a','racine/a/b']
+  const cancel=new AbortController()
+  await assert.rejects(session.upload('',[],undefined,{directories,signal:cancel.signal,
+    wait(){if(session.entries.length===1) cancel.abort()}}))
+  assert.equal(session.entries.length,1)
+  await session.upload('',[],undefined,{directories})
+  assert.equal(session.entries.length,3)
+  assert.equal(storage.size,0)
+  const {uploadDrop}=await import('../transfers.js')
+  const folder=(name,children=[])=>({isDirectory:true,name,createReader(){
+    let batch=children
+    return {readEntries(ok){ok(batch);batch=[]}}
+  }})
+  await uploadDrop(session,'',[folder('racine',[folder('vide'),new File(['test'],'note.txt')])])
+  const entries=session.entries
+  assert.equal(entries.filter(e=>e.name==='racine').length,2)
+  assert.equal(entries.find(e=>e.name==='vide').parent,entries.find(e=>e.name==='note.txt').parent)
+  assert.notEqual(entries.find(e=>e.name==='vide').parent,entries.find(e=>e.name==='a').parent)
+})
+
+test('Suppression distante de la destination après sélection, aucun envoi',async t=>{
+  const {session,writes}=await setup(t)
+  const parent=await session.mkdir('','Cible')
+  const directories=['Vide']
+  session.planDirectory(parent,[],directories)
+  const other=await open({...config,reference:session.reference},password)
+  await other.trashEntries([parent],async()=>true)
+  other.lock()
+  const before=writes.length
+  await assert.rejects(session.upload(parent,[],undefined,{directories}),/Destination modifiée/)
+  assert.equal(writes.length,before)
+})

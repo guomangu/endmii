@@ -1385,36 +1385,95 @@ class Session {
   }
   #uploads=new Set()
   #temporary=new Map()
-  // Un seul curseur chiffré par lot. La graine secrète rend les chemins stables
-  // même après un PUT confirmé côté S3 mais dont la réponse a été perdue.
-  async upload(parent,files,onProgress=()=>{},control={}) {
+  planDirectory(parent,files,directories=[]){
+    return this.#planUpload(parent,Array.from(files),directories,true).summary
+  }
+  #planUpload(parent,batch,extra,singleRoot){
     this.#deposit()
-    this.#folder(parent)
-    const batch=Array.from(files)
-    check(batch.length && batch.length<=10000,'Sélection vide ou supérieure à 10 000 fichiers.')
-    let total=0
+    const base=this.#folder(parent)-1
+    let visibleDepth=0
+    for(let id=parent;id!=='';id=this.#parents.get(id)) visibleDepth++
+    const depth=Math.max(base,visibleDepth)
+    const flat='Le sélecteur a renvoyé des fichiers sans leur arborescence. Choisissez à nouveau le dossier.'
+    const collision='Plusieurs éléments portent le même nom. Renommez-les avant l’import.'
+    const limit='Limite du journal atteinte. Réduisez la sélection.'
+    check(Array.isArray(extra) && extra.length<=MAX_EVENTS,limit)
+    check(batch.length<=10000,'Sélection supérieure à 10 000 fichiers.')
+    check(batch.length || extra.length,singleRoot?flat:'Sélection vide.')
+    const tree=new Map()
+    let root,folders=0,total=0
+    const inspect=(path,file)=>{
+      check(typeof path==='string' && path.length>0 && path.length<=64*256,flat)
+      const parts=path.split('/')
+      check(parts.length+depth<=64,'Profondeur maximale de 64 niveaux dépassée.')
+      check(!/^[a-z]:$/i.test(parts[0]),flat)
+      if(singleRoot){
+        root??=parts[0]
+        check(parts[0]===root && (!file || parts.length>1),flat)
+      }
+      if(file) check(parts.at(-1)===file.name,flat)
+      let children=tree
+      for(const [index,name] of parts.entries()){
+        safeName(name)
+        check(!/[\uD800-\uDFFF]/u.test(name),'Nom de fichier ou de dossier invalide.')
+        const key=name.normalize('NFC')
+        const leaf=index===parts.length-1
+        let child=children.get(key)
+        if(!child){
+          child={name,children:leaf && file?null:new Map()}
+          children.set(key,child)
+          if(child.children) check(++folders+batch.length<=MAX_EVENTS,limit)
+        }else{
+          check(child.name===name && child.children && !(leaf && (file || child.declared)),collision)
+        }
+        if(leaf) child.declared=true
+        children=child.children
+      }
+      return parts
+    }
     const paths=batch.map(file=>{
       check(integer(file.size) && file.size<=MAX_FILE,'Un fichier dépasse 2 Tio.')
+      check(typeof file.slice==='function' && typeof (file.type??'')==='string' && (file.type??'').length<=255,'Fichier illisible.')
       total+=file.size
       check(integer(total),'Réduisez la taille du lot.')
-      const parts=(file.webkitRelativePath || file.name).split('/').map(safeName)
-      check(parts.length<=64)
-      return parts
+      return inspect(file.webkitRelativePath || (!singleRoot && file.name),file)
     })
-    const key='guuu.upload.v1.'+this.connectionId+'.'+await sha256(encode([parent,
-      paths.map((path,i)=>[path,batch[i].size])]))
+    const explicit=extra.map(path=>inspect(path))
+    check(this.revision+this.#pendingRestores.size+folders+batch.length<=MAX_EVENTS,limit)
+    return {paths,explicit,summary:{root,bytes:total,folders,count:batch.length}}
+  }
+  // Un seul curseur chiffré par lot, répertoires vides compris.
+  async upload(parent,files,onProgress=()=>{},control={}) {
+    const batch=Array.from(files)
+    const singleRoot=control.directories!==undefined
+    const {paths,explicit,summary:{bytes:total,folders}}=this.#planUpload(parent,batch,
+      singleRoot?control.directories:control.dropDirectories??[],singleRoot)
+    if(this.#access==='owner' && (singleRoot || control.dropDirectories)){
+      // The chooser and the queue can outlive the displayed destination.
+      control.signal?.throwIfAborted()
+      const trail=()=>JSON.stringify(this.folderView(parent).trail.map(e=>[e.id,e.name]))
+      const before=trail()
+      await this.pollJournal()
+      control.signal?.throwIfAborted()
+      check(before===trail(),'Destination modifiée. Recommencez la sélection.')
+      this.#folder(parent)
+      check(this.revision+this.#pendingRestores.size+folders+batch.length<=MAX_EVENTS,'Limite du journal atteinte.')
+    }
+    const identity=[parent,paths.map((path,i)=>[path,batch[i].size])]
+    if(explicit.length) identity.push(explicit)
+    const key='guuu.upload.v1.'+this.connectionId+'.'+await sha256(encode(identity))
     this.#active()
     const conflict='Ce lot est déjà en cours d’import.'
     check(!this.#uploads.has(key),conflict)
     this.#uploads.add(key)
-    const run=()=>this.#importBatch({parent,batch,paths,total,key,onProgress,control})
+    const run=()=>this.#importBatch({parent,batch,paths,explicit,total,key,onProgress,control})
     try {
       if(globalThis.navigator?.locks && this.#access==='owner')
         return await navigator.locks.request(key,{ifAvailable:true},lock=>{check(lock,conflict);return run()})
       return await run()
     } finally { this.#uploads.delete(key) }
   }
-  async #importBatch({parent,batch,paths,total,key,onProgress,control}) {
+  async #importBatch({parent,batch,paths,explicit,total,key,onProgress,control}) {
     const active=()=>{this.#active();control.signal?.throwIfAborted()}
     active()
     const wait=async()=>{
@@ -1456,8 +1515,8 @@ class Session {
         check(saved.length<4096)
         const bytes=Uint8Array.from(atob(saved),c=>c.charCodeAt(0))
         state=decode(await unseal(this.#key,bytes,context))
-        check(validId(state.seed) && validId(state.chain) && integer(state.index) && state.index<batch.length &&
-          integer(state.block) && state.block<=Math.ceil(batch[state.index].size/PART))
+        check(validId(state.seed) && validId(state.chain) && integer(state.index) && state.index<Math.max(1,batch.length) &&
+          integer(state.block) && state.block<=Math.ceil((batch[state.index]?.size??0)/PART))
       }catch{throw new VaultError('Point de reprise illisible. Vérifiez le compte et la sélection.')}
       active()
       check(state.dates===dates,mismatch)
@@ -1488,19 +1547,25 @@ class Session {
     }
     let done=0
     const directories=new Map(),tracks=[]
-    for(const [index,file] of batch.entries()){
-      await wait()
-      const parts=paths[index], name=parts.at(-1)
+    const ensureFolder=async parts=>{
       let folder=parent
-      for(const part of parts.slice(0,-1)){
+      for(const part of parts){
         const path=folder+'/'+part
         if(!directories.has(path)){
+          await wait()
           const id=await derive('dir',path)
           await this.#publish({id,op:'add',parent:folder,name:part,folder:true,size:0,type:'',modified:Date.now(),secret:''},retry)
           directories.set(path,id)
         }
         folder=directories.get(path)
       }
+      return folder
+    }
+    for(const parts of explicit) await ensureFolder(parts)
+    for(const [index,file] of batch.entries()){
+      await wait()
+      const parts=paths[index], name=parts.at(-1)
+      const folder=await ensureFolder(parts.slice(0,-1))
       const id=await derive('file',index), secret=await derive('secret',index)
       active()
       const existing=this.#events.get(id)
