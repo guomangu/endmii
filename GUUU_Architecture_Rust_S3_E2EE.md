@@ -4,6 +4,12 @@
 
 Statut — Proposition à prototyper. Les contrats et seuils ci-dessous sont des choix de conception. Aucun résultat de performance, audit de sécurité ou test fournisseur n’est présumé acquis.
 
+## Fiabilisation des clients après la RC18
+
+Préserver les profils et les formats existants. Fiabiliser la lecture, les contrôles du journal, les transferts, la diffusion, la reprise des comptes et la gestion des accès sur les clients existants. Qualifier les changements sur des données jetables. Une nouvelle capacité expérimentale doit pouvoir être désactivée sans perdre les lecteurs.
+
+L’import Fedora choisit une vraie racine, en conserve l’arbre et refuse toute perte silencieuse. Les codes portables s’ouvrent dans un client de confiance sans contacter le site de présentation. Le partage direct doit fonctionner sans adresse Web ni relais implicite. Vérifier les destinations avant contact et préserver les droits des tickets historiques.
+
 ## Objectif de livraison après la RC17 · 18 décembre 2026
 
 Les applications installées doivent ouvrir un profil protégé, afficher rapidement le Drive et lire ou partager une sélection directement sur S3, sans dépendance au site public. Conserver les anciens accès valides et les choix explicites de mémorisation. Le même partage doit fonctionner par lien, fichier ou QR. Simplifier la navigation et les paramètres, unifier l’archive Web, préserver les pistes et les pochettes, tester les migrations et le retour arrière. Les [critères de qualification des clients](QUALIFICATION.md) complètent les objectifs d’architecture ci-dessous.

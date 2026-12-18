@@ -10,6 +10,12 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 **Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC18. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
 
+## Version locale de qualification après la RC18
+
+Les paquets locaux de révision 14 ajoutent la sélection native de dossiers sous Fedora et les codes d’accès portables. Les téléchargements RC18 ci-dessous restent historiques. Consultez le [bilan des tests](QUALIFICATION.md#diagnostic-après-la-rc18) et le [guide d’auto-hébergement](AUTO_HEBERGEMENT.md).
+
+Dans le Drive installé sous Fedora, ouvrez le dossier de destination, puis **Importer un dossier**. Sélectionnez une seule racine et vérifiez le récapitulatif avant l’envoi. Les dossiers vides et les homonymes dans des dossiers distincts sont conservés. Une source modifiée ou un lien symbolique demande une nouvelle sélection. Sur le Web, certains sélecteurs ne signalent pas les dossiers vides. Pour des fichiers indépendants, utilisez **Importer des fichiers**.
+
 ## Installer GUUU comme application Web
 
 Ouvrez [guuu.fr/portable/](https://guuu.fr/portable/) ou [votre propre instance HTTPS](#web-autonome) dans Chrome. Utilisez **Installer GUUU** en haut de page quand Chrome le propose, puis confirmez. Vous pouvez aussi passer par le menu d’installation du navigateur. Sur l’appareil, lancez ensuite **GUUU** depuis le menu des applications ou l’écran d’accueil. Le raccourci ouvre une fenêtre dédiée sans reprendre de lien privé.
@@ -346,11 +352,13 @@ Sur le Web, utilisez HTTPS et autorisez les service workers de ce site. En leur 
 <a id="partage"></a>
 ## Partager avec un ami
 
-### Ouvrir un lien reçu
+### Ouvrir un code, un lien ou un fichier
 
-**Version de qualification après la RC18.** À l’accueil ou dans **Partages**, choisissez **Ouvrir un lien ou un fichier**. Collez le lien, choisissez le fichier d’accès `Acces-GUUU.guuu` ou chargez l’image du QR si votre appareil le permet. Vérifiez le domaine avant de confirmer. Fermez le partage en lecture seule pour retrouver votre Drive. Verrouillez le compte avant une association ou une activation.
+Un **code d’accès** est un secret long. Collez-le tel quel dans GUUU sans visiter le site d’envoi. Le code court affiché sur deux appareils sert seulement à comparer les appareils. Une phrase additionnelle, si elle existe, reste nécessaire pour déchiffrer le partage.
 
-Le lien, le QR et le fichier donnent les mêmes droits jusqu’à la même échéance. Toute personne qui les reçoit peut les transmettre. Envoyez la phrase de protection séparément. Les fichiers ajoutés ensuite au dossier restent privés.
+**Version de qualification après la RC18.** À l’accueil ou dans **Partages**, choisissez **Ouvrir un code, un lien ou un fichier**. Collez le code ou le lien, choisissez le fichier d’accès `Acces-GUUU.guuu` ou chargez l’image du QR si votre appareil le permet. Vérifiez le domaine avant de confirmer. Fermez le partage en lecture seule pour retrouver votre Drive. Verrouillez le compte avant une association ou une activation.
+
+Le code, le lien, le QR et le fichier donnent les mêmes droits jusqu’à la même échéance. Toute personne qui les reçoit peut les transmettre. Envoyez la phrase de protection séparément. Les fichiers ajoutés ensuite au dossier restent privés.
 
 **Ouvrir un fichier GUUU** reconnaît le contenu d’une sauvegarde, d’un kit, d’une invitation, d’un repère, d’un profil ou d’une référence. Vérifiez la destination proposée avant de continuer. Un QR d’association exige toujours la comparaison des codes sur les deux appareils. Le fichier d’accès v1 ne sert pas à associer un appareil.
 
@@ -360,21 +368,19 @@ Si un lien arrive pendant une opération, utilisez **Après l’opération**, pu
 
 Sur Android, la version signée de GUUU peut ouvrir les liens `https://guuu.fr/s/` directement si le système a validé le domaine et si les paramètres de l’appareil l’autorisent. Pour tout domaine, vous pouvez aussi coller le lien directement à l’accueil de l’application sans visiter le site. Avec la RC17, terminez vos opérations, verrouillez le compte puis choisissez **Ouvrir un lien GUUU** à l’accueil.
 
-Sur ordinateur et sur Android, vous pouvez poursuivre dans la page Web ou choisir **Copier et ouvrir GUUU**. Confirmez la copie du lien privé, puis collez-le dans **Ouvrir un lien ou un fichier** à l’accueil. La commande de lancement contient uniquement `guuu://open`. Un gestionnaire de presse-papiers peut conserver le lien. Sur Windows, [enregistrez le protocole](windows/README.md#association-facultative) pour activer le lancement. L’ouverture Web reste disponible si l’application est absente.
+Sur ordinateur et sur Android, vous pouvez poursuivre dans la page Web ou choisir **Copier et ouvrir GUUU**. Confirmez la copie du lien privé, puis collez-le dans **Ouvrir un code, un lien ou un fichier** à l’accueil. La commande de lancement contient uniquement `guuu://open`. Un gestionnaire de presse-papiers peut conserver le lien. Sur Windows, [enregistrez le protocole](windows/README.md#association-facultative) pour activer le lancement. L’ouverture Web reste disponible si l’application est absente.
 
 ### Choisir le domaine des liens
 
-À l’accueil ou dans **Paramètres → Paramètres avancés → Service de partage avancé**, ouvrez **Adresse publique des liens**. Indiquez votre site HTTPS de confiance, par exemple `https://drive.example.org/` ou `https://drive.example.org/portable/`, puis enregistrez. Les prochains liens et QR utilisent immédiatement ce site pour les destinataires sans application. Les liens déjà envoyés et le stockage S3 restent inchangés.
+Ouvrez **Partage et connexion**. Laissez les deux adresses vides pour partager directement par code via S3. Pour ajouter un lien cliquable, indiquez une instance HTTPS de confiance. **Copier avec mon adresse Web** utilise cette adresse sans modifier la destination du partage. Un ancien lien doit garder son adresse originale. Si le site a disparu, collez le code ou le lien original dans GUUU. Si le stockage ou le relais a disparu, demandez une nouvelle remise.
 
-Pour héberger cette interface, extrayez [`guuu-web.zip`](#web-autonome) dans le répertoire servi à cette adresse. Autorisez son origine HTTPS dans les règles CORS du stockage. Vérifiez le site avant d’y saisir un secret. Le code de la page peut lire le fragment privé du lien.
-
-Le réglage de la [passerelle facultative](gateway/README.md#domaine-personnalisé) est indépendant. Les applications peuvent échanger directement via S3 même si le site de secours est indisponible.
+Un relais est facultatif en S3 direct. Pour une remise à usage unique ou un lien actualisable, choisissez votre relais personnel ou explicitement le service guuu.fr. Voir le [guide d’auto-hébergement et de migration](AUTO_HEBERGEMENT.md).
 
 ### Envoyer seulement les fichiers choisis
 
 1. Dans **Mon Drive**, choisissez **Sélectionner** et cochez des fichiers ou des dossiers. Pour une liste existante, utilisez **Partager la liste**.
 2. Choisissez **Partager** puis une durée de 1 heure, 24 heures, 7 jours ou une durée personnalisée de 1 à 10 080 minutes. Vérifiez la sélection, le volume et le site indiqués. Pour les contenus privés, ajoutez une phrase distincte et transmettez-la séparément. Choisissez **Annuler** pour revenir sans créer le lien.
-3. Choisissez **Créer le lien**, puis **Copier le lien**. Le destinataire peut consulter les fichiers et les télécharger sans compte. Toute personne possédant le lien complet et, si nécessaire, sa phrase, a le même accès. Évitez les raccourcisseurs de liens.
+3. Choisissez **Créer le lien**, puis **Copier le code**. Pour un ancien client, choisissez **Copier le lien compatible** si cette option est proposée. Le destinataire peut consulter les fichiers et les télécharger sans compte. Toute personne possédant le lien complet et, si nécessaire, sa phrase, a le même accès. Évitez les raccourcisseurs de liens.
 4. Utilisez **Retirer l’accès** pour demander le retrait du manifeste. Vérifiez la confirmation et la date limite affichée. Les personnes qui ont déjà récupéré le partage peuvent conserver les données et utiliser les autorisations de lecture déjà reçues jusqu’à leur expiration.
 
 Si le contenu du Drive ou une liste change entre l’aperçu et l’envoi, GUUU peut refuser la publication. Fermez la fenêtre de partage, rouvrez-la et vérifiez de nouveau la sélection avant de créer le lien. Une fois le lien créé, les ajouts ultérieurs au dossier restent privés.

@@ -16,7 +16,7 @@ Exécuter `node windows/profiles-test.mjs` depuis la racine pour simuler deux po
 
 Depuis un dossier local de confiance et après vérification de l’archive, ouvrir PowerShell dans ce dossier. Exécuter `./protocol.ps1 Install` pour enregistrer le protocole GUUU dans le compte courant. Exécuter `./protocol.ps1 Remove` avant tout déplacement ou retrait. Le script refuse une association existante à l’installation ou modifiée au retrait. Si la politique du système interdit les scripts, garder l’ouverture manuelle.
 
-Tout site HTTPS validé peut ensuite demander l’ouverture de `guuu://open` après confirmation. Vérifier le client proposé et coller le lien privé dans **Ouvrir un lien GUUU**. Si le lancement est bloqué, ouvrir le client manuellement. Seule la constante de lancement doit circuler dans le protocole. Le presse-papiers peut conserver ou synchroniser le lien, à effacer après usage.
+Après confirmation, `guuu://open` demande le formulaire de collage vide. Aucune lecture du presse-papiers. Utilisez **Ouvrir un code, un lien ou un fichier** si la fenêtre ne passe pas au premier plan. La préférence de lancement et les historiques chiffrés des profils enregistrés utilisent des fichiers DPAPI séparés du catalogue. Un changement de port conserve ces données. Voir le [guide de partage](../AUTO_HEBERGEMENT.md).
 
 ## Compilation et validation
 

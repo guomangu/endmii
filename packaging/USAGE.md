@@ -29,4 +29,6 @@ async-upnp-client 0.49.2 et pyatv 0.18.0. Aucun environnement Python n’est fou
 Paquet local d’essai, non signé. Les sommes SHA-256 permettent de comparer
 les fichiers, sans authentifier leur provenance. Licence de distribution non précisée.
 
-Depuis le site, la demande d’ouverture de `guuu://open` lance le Drive dans une nouvelle fenêtre privée si le bureau reconnaît le protocole GUUU. Coller ensuite le lien dans l’application et vider le presse-papiers si nécessaire. Si le protocole est indisponible, ouvrir le Drive manuellement.
+Depuis le site, `guuu://open` présente le Drive si le bureau reconnaît le protocole. Collez le code vous-même. Si nécessaire, choisissez **Ouvrir un code, un lien ou un fichier**. Le presse-papiers peut conserver la valeur.
+
+**Importer un dossier** ouvre le sélecteur GTK de répertoire. Vérifiez le dossier de destination puis confirmez. Les liens symboliques sont refusés. Pour une sélection indépendante, choisissez **Importer des fichiers**.

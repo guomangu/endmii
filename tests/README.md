@@ -106,3 +106,5 @@ Exécuter `node --test tests/rc17-access.mjs` pour les accès simulés et suivre
 `node --test portable/tests/{audio-tags,artwork,appearance}.mjs` vérifie les métadonnées, le cache et les préférences d’affichage. La suite `tests/ci.sh` exécute aussi `node portable/tests/artwork-browser.mjs` avec Chromium et le serveur local du client portable. FFmpeg doit fournir les encodeurs libmp3lame et PNG. Le test génère un MP3 de 30 secondes avec pochette intégrée et supprime le répertoire temporaire après lecture.
 
 Le scénario T16 passe d’une piste dont le cache répond tardivement au morceau illustré, puis à une piste sans métadonnées. Il contrôle le texte non interprété, la miniature, la durée en mode réduit, les informations génériques de Media Session et l’absence de recherche de voisin à la racine invitée. Les contrôles natifs et l’écran verrouillé physique demandent une validation distincte.
+
+`app-link.sh` exécute les vecteurs de `AppLinkTest.java`, y compris GUUU1 et GUUU2. `ci.sh` lance les [tests portables](../portable/tests/README.md) et les contrôles du [bureau natif](native/README.md).

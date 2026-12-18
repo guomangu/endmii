@@ -218,3 +218,9 @@ Les essais autorisent la lecture automatique et bloquent les service workers. Le
 Lancer `node portable/tests/playback-log.mjs` pour contrôler les étapes média, les états numériques et le filtrage des exceptions du journal local.
 
 Le [modèle expérimental de pages](../../DECISION.md#pages-de-partage-expérimentales) s’exécute avec `node --test portable/tests/share-pages.mjs`. Il contrôle trois plages témoins du cinquième fichier, l’expiration en cours de lecture, les contextes incompatibles, les pages manquantes, déplacées ou altérées. Le banc ne publie pas de manifeste et n’appelle aucun fournisseur.
+
+## Codes, consentement et grands partages
+
+`node --test portable/tests/{access-code,access-file,link-origin,links,handoff,direct-sharing,share-pages,share-table}.mjs` vérifie les vecteurs, les historiques et les refus. Exécuter `node portable/tests/direct-sharing-browser.mjs` avec et sans `--code-only` pour ouvrir depuis un autre site en HTTPS. Les seules requêtes externes autorisées par le double sont les appels au stockage simulé. `static-pwa.mjs` couvre aussi /s/ sur un port explicite.
+
+`GUUU_TEST_TABLE_5TB=1 node --max-old-space-size=512 --test portable/tests/share-table.mjs` signe cinq fichiers synthétiques, interrompt avant publication, relit les groupes et compare six blocs. Les mesures incluent le stockage en mémoire et ne prédisent pas la latence S3.
