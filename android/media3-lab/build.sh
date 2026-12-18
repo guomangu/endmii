@@ -15,6 +15,28 @@ if [[ ! -d $parent ]] || git -C "$parent" rev-parse --git-dir >/dev/null 2>&1; t
 fi
 cd "$(dirname -- "$(realpath -- "$0")")"
 export ANDROID_HOME=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-"$HOME/Android/Sdk"}}
+complete_jdk() {
+    local tool
+    [[ -n $1 && -r $1/release ]] || return 1
+    for tool in java javac jlink keytool; do
+        [[ -x $1/bin/$tool ]] || return 1
+    done
+}
+if ! complete_jdk "${JAVA_HOME:-}"; then
+    JAVA_HOME=''
+    for candidate in "$HOME"/.local/opt/jdk-17* "$HOME"/.gradle/jdks/*; do
+        if complete_jdk "$candidate" && grep -Eq '^JAVA_VERSION="17([."]|$)' "$candidate/release"; then
+            JAVA_HOME=$candidate
+            break
+        fi
+    done
+fi
+[[ -n $JAVA_HOME ]] || {
+    echo 'Définir JAVA_HOME vers un JDK complet (Java 17 recommandé) avec java, javac, jlink et keytool.' >&2
+    exit 2
+}
+export JAVA_HOME
+export PATH="$JAVA_HOME/bin:$PATH"
 gradle=${GRADLE_BIN:-}
 if [[ -z $gradle ]]; then
     for candidate in "${GRADLE_USER_HOME:-$HOME/.gradle}"/wrapper/dists/gradle-9.3.1-bin/*/gradle-9.3.1/bin/gradle; do
@@ -37,7 +59,7 @@ for src in *.java; do
     cp "$src" "$work/java/"
 done
 if [[ -d assets ]]; then cp -R assets "$work/"; fi
-flags=(--no-daemon --no-parallel --max-workers=1 --console=plain
+flags=("-Dorg.gradle.java.home=$JAVA_HOME" -Porg.gradle.java.installations.auto-download=false --no-daemon --no-parallel --max-workers=1 --console=plain
        '-Dorg.gradle.jvmargs=-Xmx512m -XX:MaxMetaspaceSize=320m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC'
        -Pandroid.useAndroidX=true)
 if [[ ${GUUU_LAB_OFFLINE:-0} == 1 ]]; then flags+=(--offline); fi
