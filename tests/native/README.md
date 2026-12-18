@@ -1,5 +1,11 @@
 # Fenêtre Drive et import mixte sur Linux
 
+## Vidéo en plein écran sous WebKitGTK
+
+Depuis la racine, lancer `python3 tests/native/fullscreen.py` avec Mutter, Xwayland, D-Bus, FFmpeg incluant libvpx, Python 3, PyGObject, Pillow, GTK 3 et WebKit2 4.1. Le script démarre un écran virtuel de 1 440 × 960 pixels avec un répertoire personnel temporaire et un bus de session privé. Il sert le client sur la boucle locale et charge `desktop/src/fullscreen.js`. Python remplace le gestionnaire Rust des messages et appelle GTK sur la fenêtre réelle.
+
+Le lecteur ouvre un WebM bleu et un SRT synthétiques. Le test active l’icône du lecteur, attend la disparition des commandes et mesure les pixels de la vidéo avec puis sans sous-titres, avant de rétablir la taille initiale. Les lignes `normal`, `full`, `off` et `back` indiquent largeur, hauteur, pixels bleus et blancs de la zone mesurée, temps de lecture, état de la piste et nombre de sous-titres actifs. La réussite est signalée par `FULLSCREEN_OK`. Ce test local requiert un compositeur virtuel et complète le test Chromium de la CI.
+
 ## Qualification locale isolée
 
 Depuis la racine du dépôt, qualifier un binaire Linux x86_64 compilé ou installé. Sans argument, le script prend `target/desktop/debug/guuu-desktop`.

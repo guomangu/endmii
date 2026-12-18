@@ -211,6 +211,47 @@ async function checkViewer(page,dir) {
     await click('Fermer')
     console.log('Lecteur multimédia et documents OK',width)
   }
+
+  await page.evaluate(()=>{
+    window.requests=[]
+    window.guuuFullscreen=value=>{
+      requests.push(value)
+      window.guuuFullscreenActive=value
+      window.dispatchEvent(new CustomEvent('guuu-fullscreen',{detail:value}))
+    }
+  })
+  await open('film.webm')
+  const film=dialog.locator('video')
+  await film.evaluate(v=>v.play())
+  const original=await film.elementHandle()
+  for(const action of ['Escape','native','mini','close']){
+    const icon=dialog.locator('#viewer-video-fullscreen')
+    if(action==='Escape') await icon.click()
+    else await dialog.locator('#viewer-fullscreen').click()
+    await page.waitForSelector('dialog.gtk-fullscreen')
+    assert.equal(await icon.getAttribute('aria-pressed'),'true')
+    assert.ok(await dialog.locator('.playlist-panel').isHidden())
+    if(action==='Escape'){
+      await page.waitForSelector('dialog.gtk-idle')
+      await page.mouse.move(100,300)
+      await page.waitForSelector('dialog.gtk-fullscreen:not(.gtk-idle)')
+    }
+    assert.ok(await original.evaluate(v=>v.isConnected && !v.paused && !document.fullscreenElement))
+    if(action==='Escape') await page.keyboard.press('Escape')
+    if(action==='native') await page.evaluate(()=>{
+      window.guuuFullscreenActive=false
+      window.dispatchEvent(new CustomEvent('guuu-fullscreen',{detail:false}))
+    })
+    if(action==='mini'){
+      await click('Réduire le lecteur')
+      await click('Restaurer le lecteur')
+    }
+    if(action==='close') await click('Fermer')
+    assert.equal(await page.locator('.gtk-fullscreen').count(),0)
+  }
+  assert.equal(await dialog.count(),0)
+  assert.deepEqual(await page.evaluate(()=>window.requests),[true,false,true,true,false,true,false])
+  console.log('Plein écran GTK simulé, Échap, sortie native, réduction et fermeture OK')
 }
 
 // Simulate only the WebView message port, never the Android service.
