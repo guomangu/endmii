@@ -8,6 +8,9 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 > **La RC18 est une préversion Linux, Windows et Web.** Android reste sur la RC17 signée. Le site public peut servir une version antérieure. Commencez avec des fichiers de test et gardez une copie indépendante de vos données.
 
+**Après la RC18, en qualification locale.** Pour ouvrir un code sans visiter le site d’envoi, collez-le dans GUUU. GUUU1 conserve le lien historique complet. GUUU2 permet un accès direct sans site public. Si vous avez seulement le fragment d’un ancien lien et que GUUU vous demande l’adresse d’origine, indiquez l’adresse exacte fournie par l’émetteur, avec le port éventuel, le chemin et la barre finale. Si la vérification échoue, demandez le lien complet. Ne transmettez ni le code ni le fragment à un service de dépannage. Voir le [guide d’auto-hébergement](AUTO_HEBERGEMENT.md).
+
+
 **Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC18. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
 
 ## Version locale de qualification après la RC18
@@ -422,7 +425,7 @@ Si la révocation directe reste incertaine, choisissez **Vérifier le manifeste 
 
 **Retirer de ma liste** efface uniquement la ligne locale. Le lien continue de fonctionner. Pour arrêter le partage, choisissez d’abord **Retirer l’accès** et vérifiez la confirmation avant de retirer la ligne.
 
-Pour les liens créés via le service de partage avancé, **Actualiser** conserve le lien et son échéance. Ouvrez l’aperçu, vérifiez tous les fichiers, y compris les ajouts dans les sous-dossiers, puis cochez la confirmation et choisissez **Actualiser le même lien**. Un lien protégé demande sa phrase. Rien de nouveau n’est publié sans votre accord. Le destinataire doit rouvrir le lien pour voir les changements. Les fichiers déjà récupérés restent chez le destinataire.
+Pour les liens créés via le service de partage avancé, **Actualiser** conserve le lien et son échéance. Dépliez la liste des changements pour contrôler les ajouts, retraits et déplacements. Un fichier remplacé par un autre identifiant apparaît comme un retrait et un ajout. Vérifiez tous les fichiers, y compris les ajouts dans les sous-dossiers, puis cochez la confirmation et choisissez **Actualiser le même lien**. Un lien protégé demande sa phrase. Rien de nouveau n’est publié sans votre accord. Le destinataire doit rouvrir le lien pour voir les changements. Les fichiers déjà récupérés restent chez le destinataire.
 
 Pour ces mêmes partages, **Renouveler** crée une nouvelle adresse sur le domaine d’origine. Vérifiez le contenu actuel des dossiers avant publication. Si l’ancienne adresse ne doit plus servir, cochez **Retirer l’accès par l’ancien lien après création du nouveau** et vérifiez le résultat des deux opérations.
 

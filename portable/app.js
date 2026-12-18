@@ -3446,6 +3446,9 @@ function resetLinkUpdate(){
   $('link-update-panel').hidden=$('link-update-preview').hidden=$('link-update-form').hidden=true
   $('link-update-form').reset()
   $('link-update-files').replaceChildren()
+  $('link-update-diff').open=false
+  $('link-update-more').onclick=null
+  $('link-update-diff').querySelector('ol').replaceChildren()
   $('link-update-info').textContent=$('link-update-status').textContent=$('link-update-count').textContent=''
   $('link-update-consent').checked=false
   $('link-update-confirm').disabled=true
@@ -3510,10 +3513,28 @@ $('link-update').onclick=()=>{
   }
   if(link.expires!==PERMANENT) linkTimer=setTimeout(()=>finish('Ce lien a expiré.'),Math.max(1,link.expires-Date.now()))
   $('link-update-cancel').onclick=()=>finish('Actualisation annulée.')
-  async function review({files,folders=[],origin,expires,version}){
+  async function review({files,folders=[],changes=[],origin,expires,version}){
     if(signal.aborted || current!==session || origin!==link.origin || expires!==link.expires || version!==link.version || !(files.length || folders.length)) return false
     status.textContent=''
     $('link-update-preview').hidden=false
+    const diff=$('link-update-diff')
+    const more=$('link-update-more'),list=diff.querySelector('ol')
+    diff.querySelector('summary').textContent=changes.length+
+      (changes.length===1?' changement':' changements')+' depuis la dernière publication'
+    list.replaceChildren()
+    const showMore=()=>{
+      const start=list.childElementCount
+      for(const change of changes.slice(start,start+50)){
+        const row=document.createElement('li')
+        row.append(change.action+' · ')
+        if(change.from) row.append(text('bdi',change.from),' → ')
+        row.append(text('bdi',change.path))
+        list.append(row)
+      }
+      more.hidden=list.childElementCount>=changes.length
+    }
+    more.onclick=showMore
+    showMore()
     reviewFiles(files,folders)
     const consent=$('link-update-consent'), publish=$('link-update-confirm')
     consent.onchange=()=>{publish.disabled=!consent.checked}

@@ -256,7 +256,9 @@ test('Actualisation à URL fixe : déplacement, preuve propriétaire, consenteme
   const changed=[dir,nested,{...file,parent:''},added,entries[3]]
   const signal=new AbortController().signal
   let approvals=0
-  const confirm=async({files,origin,version,expires})=>{
+  const confirm=async({files,changes,origin,version,expires})=>{
+    assert.deepEqual(changes,[{action:'Ajout',path:'Dossier/Archives/ajout.txt'},
+      {action:'Retrait',path:'Dossier/Archives/texte.txt'}])
     approvals++
     assert.deepEqual(files.map(f=>f.path),['Dossier/Archives/ajout.txt'])
     assert.equal(origin,link.origin)

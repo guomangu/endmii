@@ -775,6 +775,24 @@ async function buildBox(config,account,ttl,{files,folders,total,roots},{origin,w
     return {box,expires,accessUntil}
 }
 
+// Only paths and labels cross the review boundary, never manifest keys.
+function reviewChanges(manifest,selection){
+  const changes=[]
+  for(const kind of ['folders','files']){
+    const prior=new Map((manifest[kind]||[]).map(item=>[item.id,item]))
+    for(const item of selection[kind]){
+      const old=prior.get(item.id)
+      prior.delete(item.id)
+      if(!old) changes.push({action:'Ajout',path:item.path})
+      else if(old.path!==item.path) changes.push({action:'Déplacement',from:old.path,path:item.path})
+      else if(kind==='files' && ['size','modified','type','secret'].some(key=>old[key]!==item[key]))
+        changes.push({action:'Modification',path:item.path})
+    }
+    for(const item of prior.values()) changes.push({action:'Retrait',path:item.path})
+  }
+  return changes
+}
+
 // A reader knows the link key, but cannot create an owner proof for other
 // roots, a different expiry, or a modified snapshot. Old links remain readable.
 export async function updateLink(config,account,entries,item,secret,
@@ -834,7 +852,7 @@ export async function updateLink(config,account,entries,item,secret,
       const prior=new Map(manifest.files.map(({signatures,...file})=>[file.id,file]))
       check(prior.size===selection.files.length && selection.files.every(({signatures,...file})=>
         JSON.stringify(file)===JSON.stringify(prior.get(file.id))),'Sélection modifiée. Actualisez le partage manuellement.')
-    }else check(await confirm({files,folders:structuredClone(selection.folders),origin,version,expires})===true,'Actualisation annulée.')
+    }else check(await confirm({files,changes:reviewChanges(manifest,selection),folders:structuredClone(selection.folders),origin,version,expires})===true,'Actualisation annulée.')
     signal.throwIfAborted()
     unchanged()
     const ttl=permanent?null:expires/1000-Math.floor(Date.now()/1000)
