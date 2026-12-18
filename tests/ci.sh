@@ -42,7 +42,7 @@ node --test --test-concurrency=2 portable/tests/{trash,trash-engine,handoff-desk
         sleep 0.1
     done
     kill -0 "$server"
-    for suite in account-browser entry-window-browser automation-browser form media artwork-browser media-range mp4-browser remux-browser verify trust-browser directory android-files invitation-browser login-mobile s3-drive trash-browser links-browser direct-sharing-browser direct-pairing-browser pairing-browser relay-browser static-pwa \
+    for suite in account-browser profile-transfer-browser relaunch entry-window-browser automation-browser form media artwork-browser media-range mp4-browser remux-browser verify trust-browser directory android-files invitation-browser login-mobile s3-drive trash-browser links-browser direct-sharing-browser direct-pairing-browser pairing-browser relay-browser static-pwa \
         local-browser policies-browser password-browser keyring-browser windows-browser discovery moved-browser v2-browser migration-browser list-etags; do
         node "portable/tests/$suite.mjs"
     done
