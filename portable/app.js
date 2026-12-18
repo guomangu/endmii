@@ -4099,9 +4099,16 @@ pasted.oninput=()=>void inspectPaste()
 for(const id of ['paste-link-file','paste-link-scan']) $(id).onchange=()=>{
   const file=$(id).files[0]
   $(id).value=''
-  if(file) void inspectPaste(file,id==='paste-link-scan')
+  if(file && !$(id).disabled) void inspectPaste(file,id==='paste-link-scan')
 }
 async function enableQRImage(){
+  // On Android System WebView 124 even probing formats can crash the host
+  // process in the native Google Play services provider, outside JS catch.
+  if(location.origin==='https://appassets.androidplatform.net'){
+    $('paste-link-scan').disabled=true
+    $('qr-android-help').hidden=false
+    return
+  }
   try{
     if(!window.BarcodeDetector?.getSupportedFormats || !window.createImageBitmap) return
     const formats=await BarcodeDetector.getSupportedFormats()

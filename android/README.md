@@ -4,6 +4,8 @@ Android 9 ou ultérieur avec WebView à jour. Le [client portable](../portable/R
 
 [Laboratoire Media3](media3-lab/README.md) · Comparaison isolée avec la lecture WebView, tests de plages chiffrées et arrêt après pause.
 
+Sur l’origine interne de l’APK, le formulaire ne consulte jamais BarcodeDetector. Avec WebView 124 sur Android 15 AOSP, la simple détection des formats peut arrêter le processus dans le fournisseur Google Play. Utiliser la caméra externe, le collage ou un fichier compatible. Vérifier le lancement à froid et à chaud, puis après arrêt forcé. Le test Chromium `portable/tests/links-browser.mjs` refuse même la lecture de cette propriété.
+
 ## APK de qualification
 
 Pour installer **GUUU Test** à côté de GUUU, préfixer les deux commandes ci-dessous par `GUUU_ISOLATED_TEST=1`. Le paquet `app.guuu.android.qualification` utilise ses propres données locales et une signature temporaire. Il ne revendique aucun lien Web. La connexion S3 accède au même stockage distant si vous utilisez les mêmes identifiants. Le mode isolé refuse la clé de distribution.

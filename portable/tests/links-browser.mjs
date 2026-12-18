@@ -219,8 +219,14 @@ try{
   await guest.click('#guest-close')
   phase='réception Android'
   const mobile=await profile(false)
+  await mobile.addInitScript(()=>{
+    window.qrProbes=0
+    Object.defineProperty(window,'BarcodeDetector',{get(){window.qrProbes++;throw Error('native provider')}})
+  })
   await mobile.goto(android+'/portable/')
   await mobile.waitForFunction(()=>typeof window.guuuReceiveLink==='function')
+  assert.equal(await mobile.evaluate(()=>window.qrProbes),0)
+  assert.ok(await mobile.isDisabled('#paste-link-scan'))
   const legacy=site+'/s/#pair='+[randomId(),randomId(),randomId()].join('.')
   assert.ok(await mobile.evaluate(url=>window.guuuReceiveLink(url),legacy))
   await mobile.waitForSelector('#handoff-open')
