@@ -413,3 +413,20 @@ header:has(#cast-controls){height:auto;min-height:82px;flex-wrap:wrap;padding-bl
   #cast-controls{padding:10px;justify-content:space-between}
   #cast-controls span{flex-basis:100%}
 }
+
+/* WebKitGTK: retain inline video composition, including the native cue layer. */
+.viewer.linux-player video::-webkit-media-controls-fullscreen-button{display:none}
+.viewer .video-stage{position:relative}
+.viewer .video-actions{position:absolute;top:8px;left:8px;display:flex;gap:6px;z-index:1}
+.viewer .video-actions button{background:#101114d9;color:white;border:1px solid #ffffff50}
+dialog.viewer.window-fullscreen[open]{
+  position:fixed;inset:0;margin:0;padding:0;width:100vw;height:100dvh;
+  border-radius:0;background:#000;display:flex;flex-direction:column;overflow:auto
+}
+.viewer.window-fullscreen .video-stage{flex:1 1 0;min-height:120px}
+.viewer.window-fullscreen video{position:absolute;inset:0;height:100%;min-height:0;max-height:none;object-fit:contain}
+.viewer.window-fullscreen .heading{padding:4px 12px;flex-wrap:nowrap}
+.viewer.window-fullscreen .source-label,.viewer.window-fullscreen .transport small,
+.viewer.window-fullscreen>p:not([role]){display:none}
+.viewer.window-fullscreen .transport,.viewer.window-fullscreen .track-options{margin:4px 12px}
+dialog.viewer.window-fullscreen:not(.show-options)>:not(.video-stage,[role=alert]){display:none}

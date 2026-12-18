@@ -574,6 +574,38 @@ async fn stop_companion(app: tauri::AppHandle) -> Reply<()> {
     .await
 }
 
+fn local_player(label: &str, url: &str) -> bool {
+    cfg!(target_os = "linux")
+        && label == "main"
+        && matches!(url, "tauri://localhost/" | "tauri://localhost/index.html")
+}
+
+#[tauri::command]
+async fn player_fullscreen(window: tauri::WebviewWindow, enabled: bool) -> Reply<()> {
+    let url = window.url().map_err(|_| FAILURE)?;
+    if !local_player(window.label(), url.as_str()) {
+        return Err(FAILURE.into());
+    }
+    window.set_fullscreen(enabled).map_err(|_| FAILURE.into())
+}
+
+#[test]
+fn fullscreen_is_local_only() {
+    for url in ["tauri://localhost/", "tauri://localhost/index.html"] {
+        assert_eq!(local_player("main", url), cfg!(target_os = "linux"));
+        assert!(!local_player("other", url));
+    }
+    for url in [
+        "https://localhost/",
+        "http://127.0.0.1:1420/",
+        "tauri://localhost.evil/",
+        "tauri://localhost/portable/",
+        "tauri://localhost/#link",
+    ] {
+        assert!(!local_player("main", url));
+    }
+}
+
 #[tauri::command]
 async fn open_portable(app: tauri::AppHandle) -> Reply<()> {
     run(move || {
@@ -604,6 +636,19 @@ fn main() {
         return;
     }
     tauri::Builder::default()
+        .setup(|app| {
+            #[cfg(target_os = "linux")]
+            {
+                use webkit2gtk::{SettingsExt, WebViewExt};
+                let main = app.get_webview_window("main").ok_or(FAILURE)?;
+                main.with_webview(|webview| {
+                    if let Some(settings) = WebViewExt::settings(&webview.inner()) {
+                        settings.set_enable_fullscreen(false);
+                    }
+                })?;
+            }
+            Ok(())
+        })
         .manage(Session::default())
         .manage(web_session::Full::default())
         .manage(metadata::Metadata::default())
@@ -612,6 +657,7 @@ fn main() {
         .manage(Companion::default())
         .invoke_handler(tauri::generate_handler![
             open_portable,
+            player_fullscreen,
             background::background_start,
             background::background_control,
             background::background_status,
