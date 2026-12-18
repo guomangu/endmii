@@ -27,6 +27,12 @@ mkdir -p target
 work=$(mktemp -d "$PWD/target/verify.XXXXXXXX")
 trap 'find "$work" -depth -delete' EXIT
 mkdir "$work"/{rpm,deb,linux,web}
+rpm -qp --requires "$out/$rpm" > "$work/requires"
+for dep in /usr/bin/secret-tool gnome-keyring dbus; do
+    grep -Fxq "$dep" "$work/requires" || die "Dépendance RPM absente : $dep"
+done
+[[ ", $(dpkg-deb -f "$out/$deb" Depends), " == *", libsecret-tools,"* ]] || die 'libsecret-tools absent du DEB'
+[[ ", $(dpkg-deb -f "$out/$deb" Recommends), " == *", gnome-keyring,"* ]] || die 'gnome-keyring non recommandé par le DEB'
 rpm2cpio "$out/$rpm" | (cd "$work/rpm" && cpio -idm --quiet --no-absolute-filenames)
 [[ $(dpkg-deb -f "$out/$deb" Suggests) == "python3-venv, nodejs (>= 22)" ]]
 dpkg-deb -x "$out/$deb" "$work/deb"
@@ -52,13 +58,13 @@ for format in rpm deb linux; do
     if [[ $format == linux ]]; then prefix=guuu-0.1.0/; fi
     launcher="$root/${prefix}usr/share/applications/guuu.desktop"
     desktop-file-validate "$launcher"
+    grep -Fxq 'Actions=Desktop;' "$launcher"
+    grep -Fxq '[Desktop Action Desktop]' "$launcher"
     if [[ $format == linux ]]; then
         sources[3]=packaging/guuu-portable.desktop
         sources[4]=packaging/USAGE-portable.md
-        [[ $(grep '^Exec=' "$launcher") == 'Exec=guuu-desktop %u' ]]
+        [[ $(grep '^Exec=' "$launcher") == $'Exec=guuu-desktop --drive %u\nExec=guuu-desktop' ]]
     else
-        grep -Fxq 'Actions=Desktop;' "$launcher"
-        grep -Fxq '[Desktop Action Desktop]' "$launcher"
         [[ $(grep '^Exec=' "$launcher") == $'Exec=/usr/bin/guuu-desktop --drive %u\nExec=/usr/bin/guuu-desktop' ]]
     fi
     check_inventory "$root" "${files[@]/#/$prefix}"
@@ -72,6 +78,7 @@ for format in rpm deb linux; do
     printf '%s validé, six fichiers identiques aux sources.\n' "$format"
 done
 
+python3 packaging/check-drive.py "$work/deb/usr/bin/guuu-desktop"
 python3 - "$work/deb/usr/bin/guuu-desktop" <<'CHECK'
 import mmap, pathlib, sys
 runner = pathlib.Path("target/transfer/runner.cjs").read_bytes()

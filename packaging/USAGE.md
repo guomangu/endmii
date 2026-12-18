@@ -6,17 +6,17 @@ Pour le coffre historique ou les transferts autonomes, choisir **Bureau complet*
 
 Pour transférer un dossier ou télécharger tout le Drive après fermeture de la fenêtre, choisir **Transferts en arrière-plan** à l’accueil. Installer au préalable Node.js 22 ou plus récent sous /usr/bin/node. Garder la session Linux ouverte et le disque connecté. Rouvrir le même panneau pour suspendre ou arrêter le lot. Un export écrit en clair dans le dossier sélectionné.
 
-Dans l’archive extraite, utiliser `./usr/bin/guuu-desktop` depuis le dossier guuu-0.1.0.
-La commande `guuu 1048576` ou `./usr/bin/guuu 1048576` teste le chiffrement
-et la lecture d’un corpus local synthétique.
+## Réouverture sur cet ordinateur
 
-L’archive nécessite les bibliothèques système GTK 3 et WebKitGTK 4.1, une
-session D-Bus avec Secret Service, secret-tool, Zenity, Poppler, Python 3,
-prlimit, FFmpeg et FFprobe avec le protocole fd, GStreamer et les codecs
-adaptés. Les exécutables auxiliaires sont recherchés sous /usr/bin.
-Conserver le trousseau et la sauvegarde du profil. Lancer `guuu-desktop backup`
+Pour vérifier le client installé par RPM ou DEB, fermer les anciennes fenêtres après les transferts, puis lancer `/usr/bin/guuu-desktop --drive`. Une ancienne entrée de menu personnelle peut ouvrir un autre programme. Les commandes `type -a guuu-desktop` et `grep '^Exec=' ~/.local/share/applications/guuu.desktop /usr/share/applications/guuu.desktop` permettent de comparer les chemins si ces fichiers existent.
+
+Dans **GUUU · Mon Drive**, cocher la sauvegarde des identifiants avant celle du mot de passe. Cette seconde option est réservée au Drive Linux intégré avec un trousseau persistant. Le navigateur, même installé comme application Web, ne reçoit pas cet accès. Vérifier `/usr/bin/secret-tool` et le service Secret Service de la session graphique si l’option reste indisponible. Toute personne ayant accès à la session déverrouillée peut alors ouvrir les fichiers.
+
+## Bureau et sauvegarde
+
+Conserver le trousseau et la sauvegarde du profil. Lancer `/usr/bin/guuu-desktop backup`
 avec le chemin absolu d’un nouveau dossier hors ligne après fermeture du bureau.
-Pour restaurer sur un profil vierge, utiliser `guuu-desktop restore` et le
+Pour restaurer sur un profil vierge, utiliser `/usr/bin/guuu-desktop restore` et le
 chemin absolu du dossier sauvegardé.
 
 Dans Réglages, ajouter une connexion S3 uniquement si nécessaire.
