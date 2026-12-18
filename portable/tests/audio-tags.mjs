@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {audioTags,safeCover} from '../audio-tags.js'
+import {audioTags,readAudioTags,safeCover} from '../audio-tags.js'
 
 const bytes=(...args)=>Buffer.concat(args.map(arg=>typeof arg==='string'?Buffer.from(arg,'latin1'):
   typeof arg==='number'?Buffer.from([arg]):arg))
@@ -52,4 +52,21 @@ test('Sans balises, hors limites et types inconnus',()=>{
   huge.writeUInt32BE(4097,16)
   for(const data of [huge,bytes('<svg onload="eval()"/>'),png.subarray(0,-1),Buffer.alloc(2097153)])
     assert.equal(safeCover(data),undefined)
+})
+
+test('M4A long • saut de mdat 64 bits sans recherche de motifs dans les données',async()=>{
+  const length=2**34
+  const head=bytes(m4a.subarray(0,12),be(1),'mdat',be(4),be(0))
+  const tail=m4a.subarray(12)
+  const offset=12+length
+  const reads=[]
+  const tags=await readAudioTags(offset+tail.length,async(start,n)=>{
+    reads.push(start)
+    return start<offset?head.subarray(start,start+n):tail.subarray(start-offset,start-offset+n)
+  })
+  assert.deepEqual(reads,[0,12,20,offset,offset+8])
+  assert.equal(tags.album,'Album')
+  assert.equal(tags.cover.size,png.length)
+  const malformed=bytes(head,tail)
+  assert.deepEqual(await readAudioTags(malformed.length,(p,n)=>malformed.subarray(p,p+n)),{})
 })

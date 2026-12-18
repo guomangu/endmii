@@ -73,3 +73,44 @@ test('Cache chiffré plafonné, isolé et invalidé à l’oubli, sans toucher l
   assert.deepEqual(await other.read('track'),value)
   assert.equal(map.get('guuu.upload.v1.test'),'reprise')
 })
+
+test('M4A • un seul saut vers le dernier bloc S3 et tranches locales bornées',async()=>{
+  const part=4*1024**2
+  const box=(type,body)=>{
+    const head=Buffer.alloc(8)
+    head.writeUInt32BE(8+body.length)
+    head.write(type,4,'latin1')
+    return Buffer.concat([head,body])
+  }
+  const tail=box('moov',box('ilst',box('©nam',box('data',Buffer.concat([Buffer.alloc(8),Buffer.from('Long')])))))
+  const first=Buffer.alloc(part)
+  first.writeUInt32BE(8)
+  first.write('ftyp',4)
+  first.writeUInt32BE(100*part-8,8)
+  first.write('mdat',12)
+  const {session}=fixture()
+  const entry={...song,size:100*part+tail.length}
+  session.entries=[entry]
+  const calls=[]
+  session.chunks=async function*(id,index,control){
+    calls.push([id,index,control.mediaRange])
+    yield index===0?first:tail
+  }
+  let tags
+  const onTags=value=>{tags=value}
+  await artwork(session,entry,{onTags})
+  assert.equal(tags.title,'Long')
+  assert.deepEqual(calls,[[entry.id,0,true],[entry.id,100,true]])
+  session.revision++
+  first.writeUInt32BE(part-8,8)
+  const file=new Blob([first,tail])
+  const ranges=[]
+  file.slice=(start,end)=>{
+    ranges.push([start,end])
+    return Blob.prototype.slice.call(file,start,end)
+  }
+  await artwork(session,{...entry,size:file.size},{file,onTags})
+  assert.equal(tags.title,'Long')
+  assert.deepEqual(ranges,[[0,8],[8,16],[part,part+8],[part+8,file.size]])
+  assert.equal(calls.length,2)
+})

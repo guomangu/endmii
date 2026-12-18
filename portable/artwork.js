@@ -1,4 +1,4 @@
-import {audioTags,safeCover} from './audio-tags.js'
+import {readAudioTags,safeCover} from './audio-tags.js'
 import {thumbnailBytes} from './thumbs.js'
 export {forgetArtwork} from './artwork-cache.js'
 
@@ -20,14 +20,42 @@ function neighbor(session,entry){
   }
   return chosen
 }
-async function first(session,entry,signal,file){
+async function block(session,entry,signal,index){
   signal.throwIfAborted()
-  if(file instanceof Blob) return new Uint8Array(await file.slice(0,part).arrayBuffer())
-  for await(const bytes of session.chunks(entry.id,0,{signal,mediaRange:true})){
+  for await(const bytes of session.chunks(entry.id,index,{signal,mediaRange:true})){
     if(bytes instanceof Uint8Array && bytes.length<=part) return bytes
     break
   }
   return new Uint8Array()
+}
+async function trackTags(session,entry,signal,file){
+  const local=file instanceof Blob
+  const size=local?file.size:entry.size
+  // Keep only the most recent authenticated block. A trailing moov may span
+  // two blocks. Never walk the intervening media payload to reach it.
+  let previous=-1,bytes,reads=0
+  return readAudioTags(size,async(offset,length)=>{
+    signal.throwIfAborted()
+    if(local) return new Uint8Array(await file.slice(offset,offset+length).arrayBuffer())
+    let output,written=0
+    while(written<length){
+      const index=Math.floor(offset/part),start=offset%part
+      if(index!==previous){
+        if(++reads>3) return new Uint8Array()
+        bytes=await block(session,entry,signal,index)
+        signal.throwIfAborted()
+        previous=index
+      }
+      const chunk=bytes.subarray(start,start+length-written)
+      if(!chunk.length) return new Uint8Array()
+      if(chunk.length===length) return chunk
+      output??=new Uint8Array(length)
+      output.set(chunk,written)
+      written+=chunk.length
+      offset+=chunk.length
+    }
+    return output
+  })
 }
 function base64(bytes){
   let raw=''
@@ -53,7 +81,7 @@ export async function artwork(session,entry,{signal,cacheOnly=false,onTags,file}
     if(cached){tags=cached.tags;return cached.image}
     if(!session.artworkCache && cacheOnly) return null
     const other=neighbor(session,entry)
-    const slot=[key,other?.id,other?.modified,other?.size]
+    const slot=[key,other?.id,other?.modified,other?.size,2]
     const stored=await session.artworkCache?.read(slot)
     if(!active()) return null
     let image=null
@@ -66,12 +94,12 @@ export async function artwork(session,entry,{signal,cacheOnly=false,onTags,file}
       claimed=true
       const timeout=AbortSignal.timeout(6000)
       const stop=AbortSignal.any([signal,session.signal,timeout].filter(Boolean))
-      const {cover,...parsed}=audioTags(await first(session,entry,stop,file))
+      const {cover,...parsed}=await trackTags(session,entry,stop,file)
       tags=parsed
       if(!active() || stop.aborted) return null
       let bytes=cover && await thumbnailBytes(cover)
       if(!bytes && other && active() && !stop.aborted){
-        const picture=safeCover(await first(session,other,stop))
+        const picture=safeCover(await block(session,other,stop,0))
         if(picture) bytes=await thumbnailBytes(picture)
       }
       if(!active() || stop.aborted) return null
