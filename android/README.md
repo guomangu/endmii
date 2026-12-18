@@ -53,6 +53,8 @@ La version 0.1.0-rc15 porte le code 15. Pour produire `guuu-android.apk`, fourni
 
 Seul `https://guuu.fr/s/` est déclaré en vérification automatique. L’association et le partage directs via S3 utilisent le même filtre officiel et acceptent le collage des liens personnalisés. Le compte peut choisir une interface Web et un relais indépendants. Les liens des autres sites s’ouvrent dans un navigateur ou par collage dans **Ouvrir un lien GUUU**. Voir le [filtre App Link](src/README.md). Comparer le SHA-256 du certificat affiché par `verify.sh` à celui de la [passerelle](../gateway/README.md). Après publication HTTPS de l’association et installation d’un APK signé par ce certificat, contrôler le domaine avec `adb shell pm get-app-links app.guuu.android` sur Android 12 ou ultérieur. Sans association vérifiée, le navigateur reste le repli. Utiliser uniquement des liens fictifs pour les diagnostics.
 
+Un site personnalisé peut aussi proposer l’ouverture de l’application avec la commande fixe `guuu://open`. Android peut afficher un sélecteur d’application ou rester sur le site. Si nécessaire, ouvrir GUUU manuellement et coller le lien privé dans **Ouvrir un lien GUUU**. Cette commande sans donnée ne demande aucun accès au coffre. Le paquet de qualification isolé ne revendique aucune des deux routes.
+
 ## Lecture du journal iDrive e2
 
 Le port privé `guuu-journal` accepte uniquement les lectures HTTPS signées des événements individuels. Il ne reçoit aucune clé secrète. Vérifier les refus hors ligne depuis la racine avec un JDK 17 ou supérieur.

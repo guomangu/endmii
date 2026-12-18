@@ -1,6 +1,9 @@
 package app.guuu.android;
 
 import java.util.Base64;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
 public final class AppLinkTest {
     private static final String BASE = "https://guuu.fr/s/#";
@@ -17,7 +20,39 @@ public final class AppLinkTest {
         if (AppLink.accepts(value)) throw new AssertionError("Invalid link accepted");
     }
 
-    public static void main(String[] args) {
+    private static void manifest(String file) throws Exception {
+        DocumentBuilderFactory xml = DocumentBuilderFactory.newInstance();
+        xml.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        NodeList filters = xml.newDocumentBuilder().parse(new java.io.File(file)).getElementsByTagName("intent-filter");
+        int verified = 0, launch = 0;
+        for (int i = 0; i < filters.getLength(); i++) {
+            Element filter = (Element)filters.item(i);
+            NodeList data = filter.getElementsByTagName("data");
+            if (data.getLength() == 0) continue;
+            if (data.getLength() != 1) throw new AssertionError("Mixed intent filter");
+            Element uri = (Element)data.item(0);
+            String scheme = uri.getAttribute("android:scheme");
+            String host = uri.getAttribute("android:host");
+            String verify = filter.getAttribute("android:autoVerify");
+            if ("https".equals(scheme) && "guuu.fr".equals(host) && "true".equals(verify)
+                    && "/s/".equals(uri.getAttribute("android:path")) && uri.getAttributes().getLength() == 3) verified++;
+            else if ("guuu".equals(scheme) && "open".equals(host) && "false".equals(verify)
+                    && uri.getAttributes().getLength() == 2) launch++;
+            else throw new AssertionError("Unexpected external route");
+        }
+        if (verified != 1 || launch != 1) throw new AssertionError("Missing or repeated intent filter");
+    }
+
+    public static void main(String[] args) throws Exception {
+        if (args.length > 0) manifest(args[0]);
+        if (!AppLink.launchOnly("guuu://open")) throw new AssertionError("Missing empty launch");
+        reject("guuu://open");
+        for (String invalid : new String[]{null, "", "guuu://open/", "guuu://open?", "guuu://open#",
+                "guuu://open?url=x", "guuu://open#pair=" + HEX, "guuu://open:42", "guuu://user@open",
+                "GUUU://OPEN", "guuu://%6fpen", "guuu://open/../", "guuu://open\n", "guuu://open.invalid"}) {
+            if (AppLink.launchOnly(invalid)) throw new AssertionError("Noncanonical launch");
+            reject(invalid);
+        }
         byte[] bytes = new byte[61];
         bytes[0] = 1;
         int rejected = 0;
