@@ -2,7 +2,7 @@
 import {createShareTicket,putShare,getShare,deleteShare} from './direct-s3.js'
 import {newLinkRoute,directShareUrl,parseDirectShare,incomingOrigin,creationOrigin,validateOrigin,validateWebBase,parseLink as parsePublicLink} from './link-origin.js'
 import {randomId,seal,unseal,sha256} from './crypto.js'
-import {normalize,blockSigner,blockRequest,bounded} from './s3.js'
+import {normalize,blockSigner,blockRequest,bounded,retryDelay,pause} from './s3.js'
 export const PERMANENT=8640000000000000
 const PART=4*1024**2, MAX=4194304
 const invalid='Lien invalide ou indisponible.', large='Sélection trop volumineuse. Créez plusieurs liens.'
@@ -332,21 +332,48 @@ function guest(common,files,entries,expires){
       stop.throwIfAborted()
       const size=Math.min(PART,file.size-i*PART)
       const request=blockRequest(common,id,i)
-      let plain
-      try{
-        const response=await fetch(request.url+file.signatures[i],{...secure,method:'GET',
-          signal:AbortSignal.any([stop,AbortSignal.timeout(60000)])})
-        check(response.status===200 && !response.redirected)
-        const bytes=await bounded(response,size+29)
-        check(bytes.length===size+29)
-        plain=await unseal(key,bytes,request.path.slice(1))
+      // Same signed GET only. Never refresh the manifest during playback.
+      const url=request.url+file.signatures[i]
+      let bytes
+      for(let attempt=0;;attempt++){
         active()
         stop.throwIfAborted()
-      }catch{
-        plain?.fill(0)
+        let response
+        try{
+          response=await fetch(url,{...secure,method:'GET',
+            signal:AbortSignal.any([stop,AbortSignal.timeout(control.mediaRange?15000:60000)])})
+          if(response.status===200 && !response.redirected){
+            bytes=await bounded(response,size+29)
+            break
+          }
+          await response.body?.cancel().catch(()=>{})
+        }catch(error){
+          stop.throwIfAborted()
+          if(!(error instanceof TypeError || error.name==='TimeoutError'))
+            throw new LinkError('Bloc reçu invalide.','integrity')
+          response=null
+        }
+        active()
         stop.throwIfAborted()
-        throw new LinkError('Bloc indisponible ou corrompu. Vérifiez la connexion et la validité du lien.')
+        const status=response?.status ?? 0
+        if(status===401 || status===403) throw new LinkError('Accès au fichier refusé.','denied')
+        if(status===404) throw new LinkError('Bloc absent du stockage.','missing')
+        const delay=retryDelay(status,attempt,response?.headers.get('Retry-After'))
+        if(!control.mediaRange || delay===null)
+          throw new LinkError('Lecture interrompue. Vérifiez le réseau ou le stockage.','network')
+        await pause(Math.max(delay,250*2**attempt),stop)
       }
+      active()
+      stop.throwIfAborted()
+      let plain
+      try{
+        check(bytes.length===size+29)
+        plain=await unseal(key,bytes,request.path.slice(1))
+      }catch{
+        throw new LinkError('Authentification du bloc impossible.','integrity')
+      }
+      try{active();stop.throwIfAborted()}
+      catch(error){plain.fill(0);throw error}
       yield plain
     }
   }
