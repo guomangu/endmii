@@ -4419,9 +4419,23 @@ window.addEventListener('hashchange',()=>{
   }
   dispatchPageLink(fragment)
 })
+// A native launch contains no ticket. The clipboard remains under user control.
+window.guuuOpenPaste=()=>{
+  if($('paste-link-dialog').open){pasted.focus();return true}
+  if(busy || document.querySelector('dialog[open]') ||
+      !(availableForLink() || (current && !$('drive').hidden))) return false
+  linkReceived=true
+  void showPaste()
+  pasted.focus()
+  return true
+}
 if(initialLink){
   dispatchPageLink(initialLink)
   initialLink=''
+}else if(windowsProfiles?.paste || (nativeKeyring && window.guuuPasteOnStart===true)){
+  window.guuuPasteOnStart=false
+  window.guuuOpenPaste()
+  void refreshLocal(false)
 }else if(!location.hash && !location.search) void refreshLocal(true)
 
 // Ce choix local ne fait partie ni des profils ni des préférences synchronisées.

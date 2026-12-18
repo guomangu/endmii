@@ -25,7 +25,8 @@ export function decodeProfile(text){
 }
 export function createWindowsProfiles(){
   let rows=[], revision, pending=false
-  const token=globalThis.location?.hash.match(/^#guuu-session=([a-f0-9]{64})$/)?.[1]
+  const match=globalThis.location?.hash.match(/^#guuu-session=([a-f0-9]{64})([.]paste)?$/)
+  const token=match?.[1]
   const persistent=!!token && location.protocol==='http:' && location.hostname==='127.0.0.1' &&
     location.pathname==='/portable/' && window===window.top
   if(persistent) history.replaceState(null,'',location.pathname)
@@ -116,5 +117,5 @@ export function createWindowsProfiles(){
     check(result.data.get(id)===data.get(id))
     return true
   }
-  return {persistent,localState,bridge,importProfile,exportProfile,clear(){rows=[]}}
+  return {persistent,paste:persistent && !!match[2],localState,bridge,importProfile,exportProfile,clear(){rows=[]}}
 }

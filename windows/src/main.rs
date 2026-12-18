@@ -42,7 +42,7 @@ fn run() -> io::Result<()> {
     match (first, second) {
         #[cfg(windows)]
         (Some(flag), Some(uri)) if flag == "--open-link" && uri == "guuu://open" => {
-            launch::open(&format!("http://{addr}/portable/"))?;
+            launch::open(&format!("http://{addr}/portable/"), true)?;
         }
         (Some(flag), None) if flag == "--self-test" => {
             std::thread::spawn(move || server::serve(listener));
@@ -53,7 +53,7 @@ fn run() -> io::Result<()> {
             io::stdout().flush()?;
         }
         #[cfg(windows)]
-        (None, None) => launch::open(&format!("http://{addr}/portable/"))?,
+        (None, None) => launch::open(&format!("http://{addr}/portable/"), false)?,
         _ => return Err(io::ErrorKind::InvalidInput.into()),
     }
     server::serve(listener)

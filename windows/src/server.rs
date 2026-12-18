@@ -142,6 +142,16 @@ fn respond(raw: &[u8], host: &str, portable_only: bool) -> Vec<u8> {
             SECURITY,
         ),
     };
+    #[cfg(windows)]
+    let security = if !portable_only
+        && status == "200 OK"
+        && raw.starts_with(b"HEAD /lease.js HTTP/1.1\r\n")
+        && crate::launch::take_paste()
+    {
+        format!("X-GUUU-Action: paste\r\n{security}")
+    } else {
+        security.to_owned()
+    };
     let mut bytes = format!(
         "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\n{security}",
         body.len()

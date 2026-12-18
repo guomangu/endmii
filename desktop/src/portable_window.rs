@@ -189,9 +189,28 @@ fn downloads(context: &WebContext, window: &gtk::Window, blobs: String) {
 }
 
 /// Independent GTK process. No Tauri profile or link data enters this window.
-pub fn standalone() -> Reply<()> {
+pub fn standalone(paste: bool) -> Reply<()> {
     gtk::init().map_err(|_| "Affichage indisponible.")?;
-    open()?;
+    // A session-bus activation carries only the request to present the
+    // window or its empty paste form. Never forward argv or clipboard bytes.
+    let app = gio::Application::new(Some("app.guuu.Drive"), gio::ApplicationFlags::empty());
+    let action = gio::SimpleAction::new("paste", None);
+    action.connect_activate(|_, _| present(true));
+    app.add_action(&action);
+    app.connect_activate(|_| present(false));
+    if app.register(None::<&gio::Cancellable>).is_ok() && app.is_remote() {
+        if paste {
+            app.activate_action("paste", None);
+        } else {
+            app.activate();
+        }
+        if let Some(bus) = app.dbus_connection() {
+            bus.flush_sync(None::<&gio::Cancellable>)
+                .map_err(|_| "Activation du Drive impossible.")?;
+        }
+        return Ok(());
+    }
+    open_drive(paste)?;
     DRIVE
         .with(|state| {
             if let Some((window, _)) = state.borrow().as_ref() {
@@ -205,7 +224,33 @@ pub fn standalone() -> Reply<()> {
         .ok_or_else(|| "Fenêtre indisponible.".into())
 }
 
+fn present(paste: bool) {
+    DRIVE.with(|state| {
+        if let Some((window, server)) = state.borrow().as_ref() {
+            window.present();
+            if paste
+                && let Some(view) = window
+                    .child()
+                    .and_then(|child| child.downcast::<WebView>().ok())
+                && view.uri().as_deref() == Some(server.url())
+            {
+                view.evaluate_javascript(
+                    "window.guuuOpenPaste?.() ?? (window.guuuPasteOnStart=true)",
+                    None,
+                    None,
+                    None::<&gio::Cancellable>,
+                    |_| {},
+                );
+            }
+        }
+    })
+}
+
 pub fn open() -> Reply<()> {
+    open_drive(false)
+}
+
+fn open_drive(paste: bool) -> Reply<()> {
     if let Some(window) =
         DRIVE.with(|state| state.borrow().as_ref().map(|(window, _)| window.clone()))
     {
@@ -243,6 +288,20 @@ pub fn open() -> Reply<()> {
     settings.set_enable_fullscreen(true);
     settings.set_media_playback_requires_user_gesture(false);
     navigate(&view, start.clone(), blobs.clone());
+    if paste {
+        use webkit2gtk::{
+            UserContentInjectedFrames, UserContentManagerExt, UserScript, UserScriptInjectionTime,
+        };
+        if let Some(manager) = view.user_content_manager() {
+            manager.add_script(&UserScript::new(
+                "window.guuuPasteOnStart=true",
+                UserContentInjectedFrames::TopFrame,
+                UserScriptInjectionTime::Start,
+                &[],
+                &[],
+            ));
+        }
+    }
     crate::journal::attach(&view, &start);
     crate::keyring::attach(&view, &start);
     directory::attach(&window, &view, &start);

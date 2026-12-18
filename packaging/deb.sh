@@ -46,6 +46,6 @@ Description: GUUU encrypted desktop library for S3 storage
 CONTROL
 chmod 0644 "$root/DEBIAN/control"
 find "$root" -exec touch -h -d "@$SOURCE_DATE_EPOCH" -- {} +
-name="guuu_${version}-13_amd64.deb"
+name="guuu_${version}-14_amd64.deb"
 dpkg-deb --root-owner-group --threads-max=1 -Zxz -z6 --build "$root" "$work/$name"
 mv -T -- "$work/$name" "$out/$name"

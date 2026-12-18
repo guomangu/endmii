@@ -66,11 +66,56 @@ fn edge(folder: i32) -> Option<PathBuf> {
     exe.is_file().then_some(exe)
 }
 
-pub fn open(url: &str) -> io::Result<()> {
+// Named auto-reset event, scoped to this Windows session. It carries no data.
+// Only the first live launcher consumes it. If the browser stopped renewing
+// its lease, fall back to a fresh window after a bounded wait.
+use std::sync::OnceLock;
+use windows_sys::Win32::{
+    Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, WAIT_OBJECT_0},
+    System::Threading::{CreateEventW, SetEvent, WaitForSingleObject},
+};
+static PASTE_EVENT: OnceLock<usize> = OnceLock::new();
+
+pub fn activate_existing(paste: bool) -> bool {
+    let name = wide(r"Local\GUUU.Drive.Paste.v1");
+    // SAFETY: valid UTF-16 name, default access, handle owned by this process.
+    unsafe {
+        let handle = CreateEventW(null(), 0, 0, name.as_ptr());
+        if handle.is_null() {
+            return false;
+        }
+        if GetLastError() != ERROR_ALREADY_EXISTS {
+            // Held until exit, including while Edge initializes the page.
+            let _ = PASTE_EVENT.set(handle as usize);
+            return false;
+        }
+        let mut delivered = false;
+        if paste && SetEvent(handle) != 0 {
+            // An auto-reset event is consumed by a same-origin lease poll.
+            std::thread::sleep(std::time::Duration::from_millis(3300));
+            delivered =
+                WaitForSingleObject(handle, 0) == windows_sys::Win32::Foundation::WAIT_TIMEOUT;
+        }
+        CloseHandle(handle);
+        delivered
+    }
+}
+pub fn take_paste() -> bool {
+    // SAFETY: the owner holds this handle until process exit.
+    PASTE_EVENT
+        .get()
+        .is_some_and(|handle| unsafe { WaitForSingleObject(*handle as _, 0) == WAIT_OBJECT_0 })
+}
+
+pub fn open(url: &str, paste: bool) -> io::Result<()> {
     if !valid(url) {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    let url = format!("{url}#guuu-session={}", crate::profiles::start()?);
+    if activate_existing(paste) {
+        return Ok(());
+    }
+    let suffix = if paste { ".paste" } else { "" };
+    let url = format!("{url}#guuu-session={}{suffix}", crate::profiles::start()?);
     let url = url.as_str();
     const PROGRAM_FILES: i32 = 0x26;
     const PROGRAM_FILES_X86: i32 = 0x2a;
