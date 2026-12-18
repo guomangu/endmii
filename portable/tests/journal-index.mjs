@@ -97,9 +97,23 @@ test('Générations, delta ancien client, contrôles et repli intégral',async t
   await assert.rejects(fresh.refresh(undefined,true),/Refus GET/)
   deny=''
   fresh.lock()
+  const folder=writer.entries.find(e=>e.name==='Privé')
+  await writer.trashEntries([folder.id],()=>true)
+  const early=[]
+  await check(writer.view(),3,{onFolder:e=>early.push(e)})
+  assert.ok(!early.some(e=>e.id===folder.id))
+  assert.equal(early.length,3)
+  const rebuilt=await writer.buildJournalIndex()
+  const indexed=await open(config,password)
+  assert.equal(indexed.indexedEvents,rebuilt.events)
+  assert.deepEqual(indexed.trash,writer.trash)
+  await indexed.restoreEntries([folder.id],()=>true)
+  await check(indexed.view(),rebuilt.events)
+  assert.equal(indexed.entries.length,4)
+  indexed.lock()
   mutate=true
   await assert.rejects(writer.buildJournalIndex(),/modifié/)
-  assert.equal(writes.filter(path=>path.includes('/heads/')).length,1)
+  assert.equal(writes.filter(path=>path.includes('/heads/')).length,2)
   writer.lock()
 })
 
