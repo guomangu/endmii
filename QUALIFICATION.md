@@ -69,6 +69,12 @@ Les dix rubriques de paramètres ont été ouvertes et refermées au clavier sou
 
 Sur `20e72f0`, `74447e5` et `b39320b`, le même fichier fictif « Au bord du lac.wav » de 45 secondes a servi à comparer connexion, Drive, lecteur, partage et paramètres aux six largeurs. Les 90 captures locales sont dans `target/comparaison/` sur le poste de qualification. Les deux premières versions servent de référence. Sur la troisième, le fichier et ses actions sont visibles à 320 pixels après import. Les transferts terminés sont repliés et les rubriques du Drive dépendent de la destination. Le test ne remplace ni l’essai sur appareil ni un contrôle au lecteur d’écran.
 
+## Distribution candidate
+
+Sur les sources Android et Windows de `2828ae3`, la construction de qualification Android avec Build Tools 36.0.0 et `android/verify.sh` confirme la version 0.1.0-rc18 (18), le manifeste, les huit permissions sans microphone, les ressources et la signature de test. Cette clé éphémère ne permet aucune mise à niveau de la RC17 publiée. La signature stable et l’installation en conservant les données restent à vérifier.
+
+Le lanceur Windows x86_64 GNU et la CLI optimisés ont été emballés avec `windows/package.py`. Le contrôle du client embarqué, la décompression et les six sommes internes réussissent. Version 0.1.0-rc18 et notice Microsoft présentes après extraction. Exécution sur Windows et protection DPAPI native à qualifier. Les archives de prévol sont exclues de la diffusion.
+
 ## Contrôles transversaux
 
 Pendant les intégrations, exécutions successives sur le checkout de travail, à rejouer sur une révision unique avant diffusion. 147 tests Node du début de la CI et 11 du bureau, 54 tests Rust du cœur et 73 du bureau, plus MPRIS isolé. `tests/isolated.sh` et `tests/recovery.sh` ont réussi dans un trousseau jetable. Les contrôles du bureau ont nécessité WebKitGTK et JavaScriptCoreGTK 2.54.3 via pkg-config. Les tests natifs private_webkit_login et private_webkit_fullscreen du binaire de qualification des comptes ont réussi sous Mutter avec Xwayland, D-Bus et trousseau jetables. Les essais fournisseur restent distincts.
@@ -91,7 +97,7 @@ Le 18 décembre 2026, `npm audit --audit-level=low` sur ui et tests/browser n’
 | T10 | Partager un fichier, un dossier et une sélection par lien, fichier puis QR | Même portée et même durée dans les trois cas | Partiel. Équivalence sur partage direct de 75 min sous Chromium, S3 simulé. |
 | T11 | Ajouter un fichier après partage figé, répéter sur dossier évolutif autorisé | Seul le mode évolutif expose l’ajout prévu | Partiel. Nouvel élément absent de la sélection figée. Mode évolutif non qualifié. |
 | T12 | Importer une ancienne invitation et un kit, tester un format invalide | Compatibilité conservée, refus clair sans altération de session | À qualifier |
-| T13 | Ouvrir un lien expiré, révoqué ou protégé par une phrase incorrecte | Refus conforme à la garantie réelle, limites indiquées | À qualifier |
+| T13 | Ouvrir un lien expiré, révoqué ou protégé par une phrase incorrecte | Refus conforme à la garantie réelle, limites indiquées | Partiel. direct-sharing.mjs v1/v2 refuse après révocation et bloque le GET à échéance. Sur 1c29302, Chromium affiche « Phrase incorrecte ou lien invalide » sans téléchargement. Restent le fournisseur réel et les flux déjà ouverts. |
 | T14 | Retirer deux fois en parallèle un kit à usage unique | Une seule remise réussie | Test passerelle test_confirm_once, une remise 200 et un refus 404. |
 | T15 | Vérifier les accès voisins avec un invité et une boîte de dépôt | Aucun droit supplémentaire par accès direct au stockage | À qualifier |
 | T16 | Lire des morceaux avec et sans illustration, changer rapidement de piste | Image correcte, lecture immédiate, aucune fuite de pochette privée | À qualifier |
