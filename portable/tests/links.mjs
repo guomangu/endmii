@@ -38,6 +38,9 @@ async function relay(t,site='https://guuu.fr'){
        options.referrerPolicy==='no-referrer'){
       if(url.origin===origin && url.pathname==='/'+path && options.method==='GET' && signed(url)){
         state.reads++
+        const status=state.failures?.shift()
+        state.onRead?.()
+        if(status) return new Response(null,{status})
         return new Response(state.data)
       }
       if(url.origin===site && options.method==='POST' && !url.search){
@@ -377,5 +380,34 @@ test('Partage v2 lié au site, au chemin et au relais avant lecture et après ac
   await open(incoming)
   await revokeLink(link.id,link.token,link.origin)
   assert.equal(state.box,null)
+  assert.equal(state.violations,0)
+})
+
+test('Plages invitées : même bloc signé, erreurs définitives et annulation',async t=>{
+  const state=await relay(t)
+  const link=await create(3600,'')
+  const guest=await openLink(new URL(link.url).hash)
+  t.after(()=>guest.lock())
+  const read=async signal=>{
+    for await(const bytes of guest.chunks(id,0,{mediaRange:true,signal})) return Buffer.from(bytes).toString()
+  }
+  state.failures=[503,502]
+  assert.equal(await read(),'test')
+  assert.equal(state.reads,3)
+  state.failures=[403,404]
+  await assert.rejects(read(),{code:'denied'})
+  await assert.rejects(read(),{code:'missing'})
+  state.data[14]^=1
+  await assert.rejects(read(),{code:'integrity'})
+  assert.equal(state.reads,6)
+  state.failures=[503,503,503,503]
+  await assert.rejects(read(),{code:'network'})
+  assert.equal(state.reads,10)
+  state.failures=[503]
+  const abort=new AbortController()
+  state.onRead=()=>setTimeout(()=>abort.abort(),0)
+  const pending=read(abort.signal)
+  await assert.rejects(pending,{name:'AbortError'})
+  assert.equal(state.reads,11)
   assert.equal(state.violations,0)
 })

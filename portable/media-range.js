@@ -99,7 +99,7 @@ export async function openRange(session,entry,mime,signal,prefix=new Map(),patch
       const abort = new AbortController()
       slot = {abort,readers:new Set()}
       slot.ready = (async()=>{
-        for await (const bytes of bufferedChunks(session,id,index,{signal:abort.signal},prefix,size)) {
+        for await (const bytes of bufferedChunks(session,id,index,{signal:abort.signal,mediaRange:true},prefix,size)) {
           if (abort.signal.aborted || !(bytes instanceof Uint8Array) ||
               bytes.length!==Math.min(PART,size-index*PART)) throw new Error('Invalid block')
           slot.bytes = bytes
@@ -158,6 +158,7 @@ export async function openRange(session,entry,mime,signal,prefix=new Map(),patch
       busy = true
       try {
         const bytes=await block(Math.floor(offset/PART),reading.signal)
+        if (session.locked || session.signal?.aborted) return close()
         if (!reading.signal.aborted && !closed) {
           const start=offset%PART
           const raw=bytes.subarray(start,start+length)

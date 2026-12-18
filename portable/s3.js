@@ -255,7 +255,7 @@ export function retryDelay(status, attempt, hint=null) {
   return Math.max(wait || 0, Math.floor(Math.random()*500*2**attempt))
 }
 
-function pause(ms, signal) {
+export function pause(ms, signal) {
   return new Promise((resolve,reject)=>{
     signal?.throwIfAborted()
     const abort = () => { clearTimeout(timer); reject(signal.reason) }

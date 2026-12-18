@@ -1845,7 +1845,8 @@ class Session {
       const bytes=pending ? await pending.then(result=>{
         if('error' in result) throw result.error
         return result.bytes
-      }) : transfer ? await transfer.retry(()=>transfer.store.get(path,size+29))
+      }) : control?.mediaRange ? await transfer.store.get(path,size+29)
+        : transfer ? await transfer.retry(()=>transfer.store.get(path,size+29))
         : await store.get(path,size+29)
       this.#active()
       check(bytes?.length===size+29,'Fichier incomplet.')
