@@ -139,3 +139,24 @@ test('Le lien direct ne porte que le GET de l’offre et vérifie le site et le 
     await assert.rejects(directPairUrl('https://drive.example.org/',id,seed,{...fields,signatures,...bad}))
   }
 })
+
+test('Partage S3 lié au site de lecture et à la destination du manifeste',async()=>{
+  const {parseLink,directShareUrl,parseDirectShare}=await import('../link-origin.js')
+  const id='a'.repeat(64),seed='b'.repeat(64),url='https://bucket.s3.example.org'
+  const descriptor={url,region:'eu-west-1',accessKey:'demo',prefix:'guuu/v2/'+'d'.repeat(64)+'/',
+    id,issued:1700000000000,ttl:604800,signature:'c'.repeat(64)}
+  for(const webBase of ['https://guuu.fr/s/','https://demo.example.org/','https://demo.example.org/portable/']){
+    const text=await directShareUrl(webBase,id,seed,descriptor,'1')
+    const fragment=new URL(text).hash
+    assert.deepEqual(parseLink(text),{fragment,webBase,origin:url,direct:true})
+    assert.deepEqual(await parseDirectShare(fragment,webBase),{id,seed,flag:'1',descriptor})
+    await assert.rejects(parseDirectShare(fragment,'https://other.example.org/'))
+    await assert.rejects(parseDirectShare(fragment.replace('.1.','.0.'),webBase))
+    const payload=fragment.split('.')[4]
+    const changed=Buffer.from(Buffer.from(payload,'base64url').toString().replace('bucket','other')).toString('base64url')
+    await assert.rejects(parseDirectShare(fragment.replace(payload,changed),webBase))
+    assert.throws(()=>parseLink(text+'.'))
+    assert.throws(()=>parseLink(text.replace('#link=','#access=')))
+    await assert.rejects(directShareUrl(webBase,id,seed,{...descriptor,prefix:'data/'},'1'))
+  }
+})

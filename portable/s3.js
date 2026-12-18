@@ -94,9 +94,13 @@ export function blockRequest({url,region,accessKey,account,issued,ttl},id,index)
     Number.isSafeInteger(index) && index>=0 && index<524288 &&
     Number.isSafeInteger(issued) && issued>0 && issued%1000===0 &&
     Number.isInteger(ttl) && ttl>=1 && ttl<=604800)
+  const path='/'+(v2 ? account : 'guuu-portable-v1/'+account+'/')+'data/'+id+'/'+index
+  return readRequest({url,region,accessKey,issued,ttl},path)
+}
+
+function readRequest({url,region,accessKey,issued,ttl},path){
   const stamp=new Date(issued).toISOString().replace(/[:-]|\.\d{3}/g,'')
   const scope=[stamp.slice(0,8),region,'s3','aws4_request']
-  const path='/'+(v2 ? account : 'guuu-portable-v1/'+account+'/')+'data/'+id+'/'+index
   const algorithm='AWS4-HMAC-SHA256'
   const query=queryString({'X-Amz-Algorithm':algorithm,'X-Amz-Credential':accessKey+'/'+scope.join('/'),
     'X-Amz-Date':stamp,'X-Amz-Expires':String(ttl),'X-Amz-SignedHeaders':'host'})
@@ -115,6 +119,31 @@ export async function blockSigner(config,account,ttl) {
     const string=[algorithm,stamp,scope.join('/'),await sha(utf8.encode(canonical))].join('\n')
     return hex(await hmac(key,string))
   }}
+}
+
+// A shared manifest has one immutable path and a read-only capability.
+export function sharePath(prefix,id){
+  check(typeof prefix==='string' && /^(?:guuu-portable-v1|guuu\/v2)\/[a-f0-9]{64}\/$/.test(prefix) &&
+    typeof id==='string' && /^[a-f0-9]{64}$/.test(id))
+  return '/'+prefix+'shares/'+id+'/manifest'
+}
+export function shareRequest(ticket){
+  check(Number.isSafeInteger(ticket.issued) && ticket.issued>0 && ticket.issued%1000===0 &&
+    Number.isInteger(ticket.ttl) && ticket.ttl>=1 && ticket.ttl<=604800)
+  return readRequest(ticket,sharePath(ticket.prefix,ticket.id))
+}
+export async function shareSignature(config,ticket){
+  const {path,query,scope,stamp,algorithm}=shareRequest(ticket)
+  const canonical=['GET',path,query,'host:'+new URL(ticket.url).host+'\n','host','UNSIGNED-PAYLOAD'].join('\n')
+  const string=[algorithm,stamp,scope.join('/'),await sha(utf8.encode(canonical))].join('\n')
+  return hex(await hmac(await signingKey(config.secretKey,scope),string))
+}
+export async function shareRemoval(config,prefix,id,etag){
+  check(typeof etag==='string' && /^"[a-zA-Z0-9._-]{1,128}"$/.test(etag))
+  const path=sharePath(prefix,id)
+  const headers=await signedHeaders(config,'DELETE',path,{},new Uint8Array(),new Date(),false,
+    scope=>signingKey(config.secretKey,scope),etag)
+  return {url:config.url+path,headers}
 }
 
 // Exchange capabilities are never valid for arbitrary bucket keys.

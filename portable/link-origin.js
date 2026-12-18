@@ -123,13 +123,55 @@ function pairParts(fragment,webBase){
     pairCheck(Array.isArray(values) && values.length===6 && compact(JSON.stringify(values))===payload)
   }catch{pairCheck(false)}
   const [url,region,accessKey,prefix,issued,signature]=values
-  pairCheck(validateOrigin(url)===url && url.split('.').length>=3 &&
+  pairCheck(validTarget(url,region,accessKey,prefix,issued,signature))
+  return {id,seed,payload,tag,descriptor:{url,region,accessKey,prefix,id,issued,signature}}
+}
+function validTarget(url,region,accessKey,prefix,issued,signature){
+  return (validateOrigin(url)===url && url.split('.').length>=3 &&
     typeof region==='string' && /^[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(region) &&
     typeof accessKey==='string' && /^[a-zA-Z0-9._-]{1,256}$/.test(accessKey) &&
     typeof prefix==='string' && /^(?:guuu-portable-v1|guuu\/v2)\/[a-f0-9]{64}\/$/.test(prefix) &&
     Number.isSafeInteger(issued) && issued>0 && issued%1000===0 && hex64(signature))
-  return {id,seed,payload,tag,descriptor:{url,region,accessKey,prefix,id,issued,signature}}
 }
+
+function shareCheck(ok){
+  if(!ok) throw new Error('Lien de partage S3 incomplet ou invalide.')
+}
+function shareParts(fragment,webBase){
+  shareCheck(validateWebBase(webBase)===webBase && typeof fragment==='string' &&
+    fragment.startsWith('#link=s3.') && fragment.length+webBase.length<=1800)
+  const fields=fragment.slice(9).split('.')
+  const [id,seed,flag,payload,tag]=fields
+  shareCheck(fields.length===5 && hex64(id) && hex64(seed) && ['0','1'].includes(flag) &&
+    /^[a-f0-9]{32}$/.test(tag) && /^[a-zA-Z0-9_-]{1,1024}$/.test(payload))
+  let values
+  try{
+    values=JSON.parse(atob(payload.replaceAll('-','+').replaceAll('_','/')))
+    shareCheck(Array.isArray(values) && values.length===7 && compact(JSON.stringify(values))===payload)
+  }catch{shareCheck(false)}
+  const [url,region,accessKey,prefix,issued,ttl,signature]=values
+  shareCheck(validTarget(url,region,accessKey,prefix,issued,signature) && Number.isInteger(ttl) && ttl>=1 && ttl<=604800)
+  return {id,seed,flag,payload,tag,descriptor:{url,region,accessKey,prefix,id,issued,ttl,signature}}
+}
+async function shareTag(webBase,id,seed,flag,payload){
+  const input=JSON.stringify(['GUUU-share-s3-v1',webBase,id,seed,flag,payload])
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input))
+  return Array.from(new Uint8Array(digest,0,16),b=>b.toString(16).padStart(2,'0')).join('')
+}
+export async function directShareUrl(webBase,id,seed,descriptor,flag){
+  shareCheck(descriptor.id===id)
+  const {url,region,accessKey,prefix,issued,ttl,signature}=descriptor
+  const payload=compact(JSON.stringify([url,region,accessKey,prefix,issued,ttl,signature]))
+  const fragment='#link=s3.'+[id,seed,flag,payload,await shareTag(webBase,id,seed,flag,payload)].join('.')
+  shareParts(fragment,webBase)
+  return webBase+fragment
+}
+export async function parseDirectShare(fragment,webBase){
+  const {id,seed,flag,payload,tag,descriptor}=shareParts(fragment,webBase)
+  shareCheck(await shareTag(webBase,id,seed,flag,payload)===tag)
+  return {id,seed,flag,descriptor}
+}
+
 async function pairTag(webBase,id,seed,payload){
   const input=JSON.stringify(['GUUU-pair-s3-v1',webBase,id,seed,payload])
   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input))
@@ -158,9 +200,9 @@ export function parseLink(text){
   if(!match) invalid()
   const [,origin,path,fragment,kind,data]=match
   validateOrigin(origin)
-  if(kind==='pair' && data.startsWith('s3.')){
+  if((kind==='pair' || kind==='link') && data.startsWith('s3.')){
     const webBase=origin+path
-    const {descriptor}=pairParts(fragment,webBase)
+    const {descriptor}=kind==='pair'?pairParts(fragment,webBase):shareParts(fragment,webBase)
     return {fragment,webBase,origin:descriptor.url,direct:true}
   }
   if(text.length>880) invalid()
