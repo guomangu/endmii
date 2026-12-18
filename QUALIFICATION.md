@@ -42,6 +42,10 @@ Les seuils restent de deux heures par mode (écran verrouillé, arrière-plan, l
 
 À `1ee240c`, [range-resume.mjs](portable/tests/range-resume.mjs) simule dix coupures par rôle. Propriétaire et invité reprennent au même bloc, sans renouveler le lien invité. Les scénarios de refus, d’absence, de corruption et d’expiration arrêtent la lecture. Au plus quatre essais et trois attentes, soit 105 secondes hors traitement. Les vingt cycles de visibilité simulés dans Chromium ne mesurent pas la mise en veille du matériel. La pause volontaire survit à la réduction et à la restauration. BrowserOS Neo confirme la reprise explicite, le changement de piste et la fermeture. Le scénario `expiry` du [banc d’endurance](portable/tests/endurance.mjs) retire le lecteur 186 ms après l’échéance d’une minute sur stockage simulé. Le MP4 virtuel de 5,37 Go permet la recherche à 63 secondes et le changement de piste audio. Ce test ne qualifie pas deux heures de décodage 4K.
 
+### Deux heures avec le propriétaire et l’invité
+
+Sur `ca2f4af`, `node portable/tests/endurance.mjs audio` a réussi dans Chromium 160.0.8195.19. Stockage S3 simulé, MP3 synthétique de 7 380 s chiffré par le client, lien direct de trois heures. Le propriétaire garde le lecteur réduit et l’invité utilise une seconde page. Les deux pages sont visibles. Au dernier relevé à 7 240 s, les positions respectives sont de 7 238,84 s et 7 239,01 s. Aucun événement de pause, d’erreur ou d’attente enregistré pendant la mesure. La restauration du lecteur n’a pas interrompu la lecture. Cette mesure distingue explicitement le lecteur réduit d’un onglet masqué.
+
 ### Essais de durée interrompus
 
 Le 18 décembre à 16 h 44, le système hôte a arrêté l’émulateur par manque de mémoire. Dernier relevé Android conservé à 5 715 s de lecture. En parallèle, la playlist Chromium a atteint 19 transitions sans double lecture enregistrée avant une dérive supérieure à 60 s. Les écoutes propriétaire et invité ont aussi dépassé le seuil de retard admis. Ces exécutions ne valident aucune durée minimale. Repartir de zéro et séparer les charges.
