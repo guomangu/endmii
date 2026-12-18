@@ -103,3 +103,9 @@ Depuis la racine, lancer `node tests/browser/upgrade.mjs` après installation de
 Pour chaque coffre v1 puis v2, Chromium utilise un profil temporaire distinct et alterne RC17, HEAD, RC17, HEAD. Le premier passage crée le coffre, mémorise le profil et importe un texte fictif. Chaque réouverture compare les octets téléchargés et le stockage simulé initial, sans PUT. Playwright intercepte les ressources locales et les requêtes S3 sans serveur à lancer. Les compteurs indiquent les lectures, écritures et octets envoyés à S3. Le délai en millisecondes comprend le temps entre navigation et apparition du fichier.
 
 Les huit captures sont conservées sous `target/upgrade/`, ignoré par Git. Les archives et profils temporaires sont supprimés en fin de test. Ce parcours exclut les caches du service worker, les migrations natives et les fournisseurs réels.
+
+## Vues du client commun
+
+Après installation de Playwright et Chromium, lancer `node tests/browser/views.mjs` depuis la racine. Le navigateur intercepte les ressources du dossier `portable/` et les échanges S3 en mémoire. Aucun serveur local ni compte réel requis. Un WAV synthétique au nom long sert aux cinq vues. Les captures PNG dans `target/views/` sont remplacées à chaque passage.
+
+Le banc vérifie l’absence de débordement horizontal du document à 320, 360, 390, 768, 1280 et 1920 pixels et en paysage 844 × 390. Les captures à 360 et 1280 utilisent le thème sombre. Toutes utilisent une densité de deux pixels par pixel CSS et demandent des animations réduites. Le test vérifie aussi Échap, la tabulation, les destinations, les réglages d’apparence et le retour à la sélection filtrée. Le zoom CSS à 200 % contrôle la mise en page du Drive. Le zoom natif, les lecteurs d’écran, la touche Retour Android et l’inspection visuelle des captures restent à vérifier séparément.
