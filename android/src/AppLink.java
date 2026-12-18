@@ -80,7 +80,25 @@ final class AppLink {
     }
 
     static boolean accepts(String url) {
-        if (url == null || url.length() > 1800) return false;
+        if (url == null || url.length() > 2712) return false;
+        String prefix = "https://guuu.fr/s/#code=";
+        if (url.startsWith(prefix)) {
+            // The native filter admits only a canonical envelope for our verified
+            // domain. Portable authenticates the inner ticket before any request.
+            String code = url.substring(prefix.length());
+            if (code.length() > 2406 || !code.matches("GUUU[12][.][a-zA-Z0-9_-]+")) return false;
+            try {
+                byte[] bytes = Base64.getUrlDecoder().decode(code.substring(6));
+                if (bytes.length > 1800 || !Base64.getUrlEncoder().withoutPadding()
+                        .encodeToString(bytes).equals(code.substring(6))) return false;
+                String ticket = new String(bytes, StandardCharsets.US_ASCII);
+                String site = code.startsWith("GUUU1.") ? "https://[a-z0-9.-]+/(?:[A-Za-z0-9_-]+/)*" : "";
+                return ticket.matches(site + "#(?:pair|access|link)=[A-Za-z0-9._-]+");
+            } catch (IllegalArgumentException invalid) {
+                return false;
+            }
+        }
+        if (url.length() > 1800) return false;
         if (url.startsWith("https://guuu.fr/s/#pair=s3.")) return direct(DIRECT.matcher(url), false);
         if (url.startsWith("https://guuu.fr/s/#link=s3.")) return direct(SHARE.matcher(url), true);
         if (url.length() > 640) return false;

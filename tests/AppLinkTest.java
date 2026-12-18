@@ -129,6 +129,17 @@ public final class AppLinkTest {
         reject(share.replace("guuu.fr", "example.org"));
         reject(share.replace("/s/", "/"));
         reject(share + ".");
+        String code = BASE + "code=GUUU1." + ENCODE.encodeToString(share.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        if (!AppLink.accepts(code)) throw new AssertionError("Code refused");
+        String nativeCode = BASE + "code=GUUU2." + ENCODE.encodeToString(share.substring(share.indexOf('#')).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        if (!AppLink.accepts(nativeCode)) throw new AssertionError("Native code refused");
+        reject(code.replace("guuu.fr", "example.org"));
+        reject(code.replace("GUUU1.", "GUUU2."));
+        reject(code.replace("GUUU1.", "GUUU3."));
+        reject(code + "=");
+        reject(nativeCode + "&code=test");
+        reject(BASE + "code=GUUU1." + "a".repeat(2401));
+        reject(BASE + "code=GUUU1." + ENCODE.encodeToString(code.getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
         reject(null);
         reject(url("unknown", box, "", TAG));
         System.out.println("AppLink OK: 262144 canonical cases, legacy links and invalid inputs");
