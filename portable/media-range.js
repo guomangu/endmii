@@ -95,6 +95,8 @@ export async function openRange(session,entry,mime,signal,prefix=new Map(),patch
       !/^(?:audio|video)\/[a-z0-9.+-]+$/i.test(mime) ||
       signal?.aborted || session.locked || !(await available()) ||
       signal?.aborted || session.signal?.aborted || session.locked) return null
+  const grant=session.fileSignal?.(id)
+  grant?.throwIfAborted()
   const token = Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('')
   const cache = new Map(), streams = new Set(), waiting = new Set()
   let closed = false
@@ -103,7 +105,8 @@ export async function openRange(session,entry,mime,signal,prefix=new Map(),patch
     try{onState?.(code)}catch{}
   }
   function ended(){
-    if(session.revoked)state(session.access==='owner'?'denied':'revoked')
+    if(grant?.aborted)state('denied')
+    else if(session.revoked)state(session.access==='owner'?'denied':'revoked')
     else if(session.expires<=Date.now())state('expired')
     close()
   }
@@ -222,6 +225,7 @@ export async function openRange(session,entry,mime,signal,prefix=new Map(),patch
     for (const cancel of streams) cancel()
     for (const index of cache.keys()) evict(index)
     signal?.removeEventListener('abort',close)
+    grant?.removeEventListener('abort',ended)
     session.signal?.removeEventListener('abort',ended)
     window.removeEventListener('pagehide',close)
     // Keep the stateless reject handler for stale URLs after lock.
@@ -229,6 +233,7 @@ export async function openRange(session,entry,mime,signal,prefix=new Map(),patch
   routes.set(token,attach)
   navigator.serviceWorker.addEventListener('message',incoming)
   signal?.addEventListener('abort',close,{once:true})
+  grant?.addEventListener('abort',ended,{once:true})
   session.signal?.addEventListener('abort',ended,{once:true})
   window.addEventListener('pagehide',close,{once:true})
   return {url:location.origin+scope+'__media/'+token,close}

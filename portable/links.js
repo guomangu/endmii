@@ -364,6 +364,15 @@ function sharedEntries({v,files,folders,treeVersion}){
 function guest(common,files,entries,expires,watch){
   const controller=new AbortController(),signal=controller.signal
   const byId=new Map(files.map(file=>[file.id,file]))
+  // A denied signed GET invalidates this file for this opening, including
+  // parallel downloads and prefetched blocks. Other files retain their scope.
+  const grants=new Map()
+  function fileSignal(id){
+    if(signal.aborted)return signal
+    if(!byId.has(id))return
+    if(!grants.has(id))grants.set(id,new AbortController())
+    return grants.get(id).signal
+  }
   const timer=setTimeout(lock,expires-Date.now())
   timer.unref?.()
   watch.signal.addEventListener('abort',lock,{once:true})
@@ -372,6 +381,7 @@ function guest(common,files,entries,expires,watch){
     watch.close()
     clearTimeout(timer)
     byId.clear()
+    grants.clear()
     common=null
     entries=[]
     controller.abort()
@@ -384,7 +394,8 @@ function guest(common,files,entries,expires,watch){
     active()
     const file=byId.get(id)
     check(file && Number.isInteger(startBlock) && startBlock>=0 && startBlock<=file.signatures.length)
-    const stop=control.signal ? AbortSignal.any([signal,control.signal]) : signal
+    const stop=AbortSignal.any([signal,fileSignal(id),control.signal].filter(Boolean))
+    stop.throwIfAborted()
     const key=await aes(file.secret)
     for(let i=startBlock;i<file.signatures.length;i++){
       await control.wait?.()
@@ -402,6 +413,12 @@ function guest(common,files,entries,expires,watch){
         try{
           response=await fetch(url,{...secure,method:'GET',
             signal:AbortSignal.any([stop,AbortSignal.timeout(control.mediaRange?15000:60000)])})
+          if(response.status===401 || response.status===403){
+            const denied=new LinkError('Accès au fichier refusé.','denied')
+            grants.get(id)?.abort(denied)
+            void response.body?.cancel().catch(()=>{})
+            throw denied
+          }
           if(response.status===200 && !response.redirected){
             bytes=await bounded(response,size+29)
             break
@@ -416,7 +433,6 @@ function guest(common,files,entries,expires,watch){
         active()
         stop.throwIfAborted()
         const status=response?.status ?? 0
-        if(status===401 || status===403) throw new LinkError('Accès au fichier refusé.','denied')
         if(status===404) throw new LinkError('Bloc absent du stockage.','missing')
         const delay=rangeDelay(status,attempt,response?.headers.get('Retry-After'),previous)
         if(!control.mediaRange || delay===null)
@@ -439,7 +455,8 @@ function guest(common,files,entries,expires,watch){
       yield plain
     }
   }
-  return Object.freeze({access:'reader',expires,signal,lock,chunks,
+  return Object.freeze({access:'reader',expires,signal,lock,chunks,fileSignal,
+    isDenied:id=>grants.get(id)?.signal.aborted===true,
     preferences:Object.freeze({theme:'',audio:'',subtitle:''}),
     get revoked(){return watch.signal.aborted},
     get locked(){return signal.aborted || Date.now()>=expires},
@@ -449,9 +466,12 @@ function guest(common,files,entries,expires,watch){
       active()
       check(byId.get(id)?.size<=256*1024**2,'Aperçu limité à 256 Mio.')
       const blocks=[]
-      for await(const chunk of chunks(id)) blocks.push(chunk)
-      active()
-      return new Blob(blocks,{type:'application/octet-stream'})
+      try{
+        for await(const chunk of chunks(id)) blocks.push(chunk)
+        active()
+        fileSignal(id).throwIfAborted()
+        return new Blob(blocks,{type:'application/octet-stream'})
+      }finally{for(const block of blocks)block.fill(0)}
     }
   })
 }
@@ -478,7 +498,17 @@ export async function openLink(fragment,phrase='',signal,confirmOrigin,incoming)
     check(flag==='0'||phrase,phraseError,'phrase')
     watch=listen(origin,id,direct)
     const stop=signal?AbortSignal.any([signal,watch.signal]):watch.signal
-    if(!direct) bytes=decode((await request(origin,'/read',{id,readKey},stop)).box)
+    let relayExpiry=PERMANENT
+    if(!direct){
+      const response=await request(origin,'/read',{id,readKey},stop)
+      // Older relays returned only the box. Never extend the signed S3 limit.
+      if(Object.hasOwn(response,'expires')){
+        check(Number.isSafeInteger(response.expires) && response.expires<=PERMANENT)
+        relayExpiry=response.expires
+        check(relayExpiry>Date.now(),expired,'expired')
+      }
+      bytes=decode(response.box)
+    }
     const key=await aes(seed,flag==='1'?phrase:'')
     if(direct) bytes=await shareRequest(()=>getShare(descriptor,stop),stop)
     const plain=await unseal(key,bytes,context).catch(()=>{
@@ -495,7 +525,7 @@ export async function openLink(fragment,phrase='',signal,confirmOrigin,incoming)
     check(['url','region','accessKey'].every(k=>common[k]===normalized[k]))
     const entries=sharedEntries(manifest)
     blockRequest(common,entries[0].id,0)
-    const expires=common.issued+common.ttl*1000
+    const expires=Math.min(relayExpiry,common.issued+common.ttl*1000)
     check(common.issued<=Date.now()+60000)
     check(expires>Date.now(),manifest.permanent?'Accès S3 à renouveler. Demandez au propriétaire d’actualiser ce même lien.':expired)
     signal?.throwIfAborted()

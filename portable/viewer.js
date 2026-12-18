@@ -163,6 +163,7 @@ export async function download(session, entry, outside) {
   signal.addEventListener('abort',release,{once:true})
   notifyTransfer(task,'running')
   function check() {
+    session.fileSignal?.(entry.id)?.throwIfAborted()
     pulse()
     if (session.locked || signal.aborted) throw new DOMException('Téléchargement interrompu', 'AbortError')
   }
@@ -679,6 +680,8 @@ export async function preview(session, entry, visibleEntries = [], mini=false, s
 async function play(session,entry,state,mini,reuse) {
   if (session.access === 'inbox' || session.locked || session.signal?.aborted) return
   if(Number.isFinite(session.expires) && session.expires<=Date.now()) return
+  const grant=session.fileSignal?.(entry.id)
+  grant?.throwIfAborted()
   const handoff=nativeApp && active?.session===session && !!active.player && media(entry)
   const prefix=active?.session===session && active.pending?.id===entry.id
     ? active.pending.take() : new Map()
@@ -693,6 +696,9 @@ async function play(session,entry,state,mini,reuse) {
   const invalidate=()=>{
     if(active===view && !intent.valid()) void closeViewer().catch(()=>{})
   }
+  grant?.addEventListener('abort',()=>{
+    if(active===view) void closeViewer().catch(()=>{})
+  },{once:true,signal:view.cancel.signal})
   session.signal?.addEventListener('abort',invalidate,{once:true,signal:view.cancel.signal})
   document.addEventListener('visibilitychange',invalidate,{signal:view.cancel.signal})
   if(Number.isFinite(session.expires)){
