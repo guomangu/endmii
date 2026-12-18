@@ -4,11 +4,11 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 **Une application GUUU et un stockage S3 suffisent.** Le site Web permet aux personnes sans application d’ouvrir les liens dans leur navigateur. Vous pouvez héberger vous-même cette interface statique.
 
-[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC17](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc17) · [Fichiers sur main](releases/v0.1.0-rc17/) · [Guide technique](DEVELOPPEMENT.md)
+[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC18](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc18) · [Fichiers sur main](releases/v0.1.0-rc18/) · [Guide technique](DEVELOPPEMENT.md)
 
-> **La RC17 est une préversion.** Le site public peut servir une version antérieure. Pour tester la RC17, utilisez les fichiers de cette publication. Commencez avec des fichiers sans importance et gardez une copie indépendante. Les droits par espace n’ont pas été validés sur le fournisseur testé. **Ne donnez jamais à un ami une clé couvrant tout le bucket.**
+> **La RC18 est une préversion Linux, Windows et Web.** Android reste sur la RC17 signée. Le site public peut servir une version antérieure. Commencez avec des fichiers de test et gardez une copie indépendante de vos données.
 
-**Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable en développement. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
+**Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC18. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
 
 ## Installer GUUU comme application Web
 
@@ -42,18 +42,18 @@ Les versions RC17 proposent encore une reconstruction manuelle de l’index. Sur
 <a id="installation"></a>
 ## Télécharger et installer
 
-Les téléchargements natifs ci-dessous restent ceux de la [RC17](releases/v0.1.0-rc17/). La RC18 est en préparation. Son [lot de six distributions](releases/README.md) comprend un seul ZIP Web. Pour les fichiers RC17, utilisez les empreintes RC17 ci-dessous.
+La [RC18](releases/v0.1.0-rc18/) propose cinq fichiers et leurs empreintes. Sur Android, conservez la [RC17](releases/v0.1.0-rc17/) en attendant une mise à jour portant le même certificat.
 
 | Plateforme | Fichier ou accès | Installation |
 |---|---|---|
-| Android 9 et plus | [APK de test](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-android.apk) | Transférez le fichier sur le téléphone. Ouvrez-le depuis Fichiers. Autorisez ponctuellement cette source si nécessaire, installez puis retirez cette autorisation. Gardez Android System WebView à jour. |
-| Windows x64 | [Archive ZIP](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-windows-x86_64.zip) | Extrayez tout le ZIP. Lancez **guuu-windows.exe**. Le navigateur ouvre une adresse locale. **guuu.exe** est l’outil en ligne de commande. |
-| Fedora 44 x86-64 | [RPM](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-0.1.0-12.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
-| Debian 13 amd64 | [DEB](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu_0.1.0-12_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
-| Linux x86-64 | [Archive Linux](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
-| Navigateur et site autonome | [Accès immédiat](https://guuu.fr/portable/) · [Construire `guuu-web.zip`](DEVELOPPEMENT.md#distribution-web) | [Servir le contenu du ZIP sous HTTPS](#web-autonome) pour un navigateur ou une installation PWA. |
+| Android 9 et plus | [APK RC17](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-android.apk) | Transférez le fichier sur le téléphone. Ouvrez-le depuis Fichiers. Autorisez ponctuellement cette source si nécessaire, installez puis retirez cette autorisation. Gardez Android System WebView à jour. |
+| Windows x64 | [Archive ZIP](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc18/guuu-windows-x86_64.zip) | Extrayez tout le ZIP. Lancez **guuu-windows.exe**. Le navigateur ouvre une adresse locale. **guuu.exe** est l’outil en ligne de commande. |
+| Fedora 44 x86-64 | [RPM](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc18/guuu-0.1.0-13.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
+| Debian 13 amd64 | [DEB](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc18/guuu_0.1.0-13_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
+| Linux x86-64 | [Archive Linux](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc18/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
+| Navigateur et site autonome | [Accès immédiat](https://guuu.fr/portable/) · [ZIP RC18](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc18/guuu-web.zip) | [Servir le contenu du ZIP sous HTTPS](#web-autonome) pour un navigateur ou une installation PWA. |
 
-**Avec la RC17, révision 12**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
+**Avec la RC18, révision 13**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
 
 **Vidéo sous Linux.** Cliquez sur l’icône dans le coin supérieur gauche de la vidéo. Le lecteur agrandit la fenêtre en conservant la surface de lecture et les sous-titres. Déplacez le pointeur pour retrouver les commandes. Échap revient au lecteur en fenêtre.
 
@@ -61,7 +61,7 @@ Le formulaire **Se connecter** d’un profil portable est distinct du coffre loc
 
 **Mise à jour Android.** La RC17 (code de version 17) conserve le certificat des RC9 à RC16, différent de celui de la RC8. Si Android refuse la mise à jour, vérifiez d’abord que vous pouvez rouvrir le coffre depuis un autre appareil. Une désinstallation peut effacer les réglages locaux. Gardez vos accès, vos kits et vos clés de récupération hors du téléphone.
 
-**Vérifier le téléchargement.** Comparez l’empreinte obtenue avec la ligne correspondante de [SHA256SUMS](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/SHA256SUMS). Ces empreintes détectent un fichier différent. Elles ne constituent pas une signature de l’éditeur.
+**Vérifier le téléchargement.** Comparez l’empreinte obtenue avec la ligne correspondante de [SHA256SUMS RC18](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc18/SHA256SUMS). Pour Android, utilisez [SHA256SUMS RC17](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/SHA256SUMS). Ces empreintes détectent un fichier différent. Elles ne constituent pas une signature de l’éditeur.
 
 ```powershell
 Get-FileHash .\guuu-windows-x86_64.zip -Algorithm SHA256
@@ -70,9 +70,9 @@ Get-FileHash .\guuu-windows-x86_64.zip -Algorithm SHA256
 ```bash
 sha256sum guuu-android.apk
 # Depuis le répertoire contenant le paquet de votre distribution
-sudo dnf install ./guuu-0.1.0-12.fc44.x86_64.rpm
+sudo dnf install ./guuu-0.1.0-13.fc44.x86_64.rpm
 # ou, sur Debian
-sudo apt install ./guuu_0.1.0-12_amd64.deb
+sudo apt install ./guuu_0.1.0-13_amd64.deb
 ```
 
 <a id="web-autonome"></a>
@@ -87,7 +87,7 @@ sudo apt install ./guuu_0.1.0-12_amd64.deb
 <a id="connexion"></a>
 ## Créer ou rouvrir mon coffre
 
-**Version en développement · appareil personnel uniquement**
+**RC18 · appareil personnel uniquement**
 
 - Pour une connexion ponctuelle, laissez **Sauvegarder les identifiants sur cet appareil** décoché.
 - Avec **Sauvegarder les identifiants sur cet appareil**, GUUU protège les paramètres S3 avec votre mot de passe. À la prochaine ouverture, sélectionnez le coffre si nécessaire, saisissez son mot de passe puis choisissez **Se connecter**. Le stockage doit rester accessible.
@@ -97,7 +97,7 @@ sudo apt install ./guuu_0.1.0-12_amd64.deb
 - Dans l’APK Android, la sauvegarde des accès S3 laisse le mot de passe à saisir. Pour utiliser le gestionnaire Web sur Android, ouvrez le site HTTPS dans un navigateur compatible.
 - Sur le bureau Linux avec un [trousseau disponible](desktop/README.md), **Sauvegarder le mot de passe** autorise aussi l’ouverture automatique. Toute personne ayant accès à votre session déverrouillée peut alors lire vos fichiers. Fermer la fenêtre conserve ce choix. Utilisez **Verrouiller** pour imposer une saisie manuelle avant une nouvelle reprise.
 
-**Sur Windows**, le port du lanceur change à chaque démarrage. Le lanceur en développement conserve le profil chiffré sous votre compte Windows avec DPAPI si vous demandez sa sauvegarde. Le mot de passe GUUU reste nécessaire. Dans la version en développement, **Paramètres → Mon compte → Télécharger mon profil** permet aussi de conserver une copie indépendante lorsque cette option est proposée. Avec le lanceur RC17, utilisez **Gérer le compte → Télécharger mon profil** puis importez manuellement ce fichier à la prochaine ouverture. Conservez votre copie jusqu’à vérification de la réouverture. Exportez-le à nouveau après une rotation des accès ou pour actualiser le repère du journal. L’oubli dans GUUU laisse les fichiers téléchargés sur le disque. Supprimez séparément les exemplaires devenus inutiles.
+**Sur Windows**, le port du lanceur change à chaque démarrage. Le lanceur RC18 conserve le profil chiffré sous votre compte Windows avec DPAPI si vous demandez sa sauvegarde. Le mot de passe GUUU reste nécessaire. Dans la RC18, **Paramètres → Mon compte → Télécharger mon profil** permet aussi de conserver une copie indépendante lorsque cette option est proposée. Avec le lanceur RC17, utilisez **Gérer le compte → Télécharger mon profil** puis importez manuellement ce fichier à la prochaine ouverture. Conservez votre copie jusqu’à vérification de la réouverture. Exportez-le à nouveau après une rotation des accès ou pour actualiser le repère du journal. L’oubli dans GUUU laisse les fichiers téléchargés sur le disque. Supprimez séparément les exemplaires devenus inutiles.
 
 **Oublier cet appareil** retire le profil choisi localement. Gardez vos coordonnées et vos accès S3 séparément. Effacer les données du site, changer de navigateur ou quitter une session privée peut imposer de tout ressaisir. La protection locale ne protège pas contre un script malveillant actif pendant la connexion. Un ancien indice d’adresse ne contient pas les clés nécessaires à la reprise.
 
@@ -123,7 +123,7 @@ La recherche exige le droit de lister les préfixes. La saisie directe exige tou
 
 ### Créer un coffre portable v2
 
-Dans la version en développement, choisissez **Je crée mon espace**. GUUU détermine le format sans demander de numéro de version.
+Dans la RC18, choisissez **Je crée mon espace**. GUUU détermine le format sans demander de numéro de version.
 
 - **Avec un identifiant**, vous pourrez retrouver le coffre par son nom sur ce stockage. Privilégiez ce choix pour conserver la compatibilité avec les anciens appareils.
 - **Sans identifiant**, utilisez un stockage vide et des applications récentes. Si le client propose ce choix, conservez la référence avant de confirmer la création. Si GUUU détecte un coffre ou ne peut pas vérifier les emplacements, recherchez le coffre existant ou demandez les droits nécessaires.
@@ -237,7 +237,7 @@ Si le compte est déjà actif alors que vous ne l’avez jamais ouvert, interrom
 <a id="bibliotheque"></a>
 ## Utiliser la bibliothèque
 
-**Client en développement.** Après connexion, la barre de navigation se trouve en bas sur petit écran et à gauche sur grand écran. La RC17 conserve son ancienne navigation et le menu **Gérer le compte**.
+**Client RC18.** Après connexion, la barre de navigation se trouve en bas sur petit écran et à gauche sur grand écran. La RC17 conserve son ancienne navigation et le menu **Gérer le compte**.
 
 | Destination | Ce que vous y trouverez |
 |---|---|
@@ -335,9 +335,9 @@ Dans la RC17, la prélecture prépare jusqu’à 12 blocs de 4 Mio du titre suiv
 
 La diffusion nécessite un récepteur compatible. Sur le Web, gardez la page ouverte. Sur Android, laissez GUUU dans les applications récentes. Fermer explicitement le coffre coupe la session. Une fermeture forcée du navigateur ou de l’application peut également interrompre la lecture et la diffusion.
 
-**Tri dans la version en développement.** L’historique, les vidéos, les images, la musique, les documents et les autres fichiers affichent les dernières lectures en premier, à la seconde près. Les fichiers jamais ouverts viennent ensuite. Ouvrez **Trier par** pour inverser l’ordre ou choisir le nom, la taille, le type ou la date de modification. **Récents** conserve par défaut la date de modification. Une liste personnalisée garde son ordre de lecture.
+**Tri dans la RC18.** L’historique, les vidéos, les images, la musique, les documents et les autres fichiers affichent les dernières lectures en premier, à la seconde près. Les fichiers jamais ouverts viennent ensuite. Ouvrez **Trier par** pour inverser l’ordre ou choisir le nom, la taille, le type ou la date de modification. **Récents** conserve par défaut la date de modification. Une liste personnalisée garde son ordre de lecture.
 
-**MKV et AVI dans la version en développement.** Utilisez **Audio** et **Sous-titres** pour changer de langue. GUUU lit les sous-titres texte et graphiques PGS intégrés aux MKV, ainsi que les fichiers SRT ou VTT associés. Les pistes DTS, AC-3, E-AC-3 et MP3 peuvent être converties en stéréo sur l’appareil. Les AVI MJPEG, Xvid, DivX et DivX 3 avec pistes PCM 16 bits ou MP3 disposent aussi d’une conversion locale. Cette fonction dépend des encodeurs WebCodecs du système. La vidéo MKV conserve son codec et doit être décodable par le moteur de lecture. Voir les [limites du lecteur](portable/README.md#lecteur-intégré).
+**MKV et AVI dans la RC18.** Utilisez **Audio** et **Sous-titres** pour changer de langue. GUUU lit les sous-titres texte et graphiques PGS intégrés aux MKV, ainsi que les fichiers SRT ou VTT associés. Les pistes DTS, AC-3, E-AC-3 et MP3 peuvent être converties en stéréo sur l’appareil. Les AVI MJPEG, Xvid, DivX et DivX 3 avec pistes PCM 16 bits ou MP3 disposent aussi d’une conversion locale. Cette fonction dépend des encodeurs WebCodecs du système. La vidéo MKV conserve son codec et doit être décodable par le moteur de lecture. Voir les [limites du lecteur](portable/README.md#lecteur-intégré).
 
 **Films de plusieurs gigaoctets.** Ouvrez la vidéo comme un autre fichier. Au-delà de 256 Mio, le lecteur peut demander uniquement les parties nécessaires au démarrage ou à un saut. Gardez le coffre ouvert pendant la lecture. La prise en charge du conteneur et des codecs dépend de l’appareil. Essayez un extrait avant de transférer toute votre collection.
 
@@ -348,7 +348,7 @@ Sur le Web, utilisez HTTPS et autorisez les service workers de ce site. En leur 
 
 ### Ouvrir un lien reçu
 
-**Version en développement.** À l’accueil ou dans **Partages**, choisissez **Ouvrir un lien ou un fichier**. Collez le lien, choisissez le fichier d’accès `Acces-GUUU.guuu` ou chargez l’image du QR si votre appareil le permet. Vérifiez le domaine avant de confirmer. Fermez le partage en lecture seule pour retrouver votre Drive. Verrouillez le compte avant une association ou une activation.
+**RC18.** À l’accueil ou dans **Partages**, choisissez **Ouvrir un lien ou un fichier**. Collez le lien, choisissez le fichier d’accès `Acces-GUUU.guuu` ou chargez l’image du QR si votre appareil le permet. Vérifiez le domaine avant de confirmer. Fermez le partage en lecture seule pour retrouver votre Drive. Verrouillez le compte avant une association ou une activation.
 
 Le lien, le QR et le fichier donnent les mêmes droits jusqu’à la même échéance. Toute personne qui les reçoit peut les transmettre. Envoyez la phrase de protection séparément. Les fichiers ajoutés ensuite au dossier restent privés.
 
@@ -424,7 +424,7 @@ Pour ces mêmes partages, **Renouveler** crée une nouvelle adresse sur le domai
 | Déposant | Sa boîte individuelle. Ses droits techniques peuvent lui permettre de relire ses propres dépôts. | Ajoute des fichiers dans sa boîte uniquement. |
 | Contributeur | L’espace partagé et sa propre boîte. | Propose des fichiers dans sa boîte. Le propriétaire décide de leur publication. |
 
-La version en développement conserve la lecture des anciennes invitations. La création de nouvelles invitations est désactivée, car le client ne peut pas garantir l’isolation des autres données chez le fournisseur. Pour partager une sélection figée, ouvrez **Partages → Quels droits puis-je partager ? → Choisir les fichiers à partager** puis [créez un lien temporaire](#envoyer-seulement-les-fichiers-choisis). Les fichiers ajoutés ensuite au dossier restent privés.
+La RC18 conserve la lecture des anciennes invitations. La création de nouvelles invitations est désactivée, car le client ne peut pas garantir l’isolation des autres données chez le fournisseur. Pour partager une sélection figée, ouvrez **Partages → Quels droits puis-je partager ? → Choisir les fichiers à partager** puis [créez un lien temporaire](#envoyer-seulement-les-fichiers-choisis). Les fichiers ajoutés ensuite au dossier restent privés.
 
 ### Accepter une invitation
 
@@ -490,7 +490,7 @@ Trois fichiers ou dossiers ont des usages différents.
 
 ### Suivre les tâches en cours
 
-Dans la version en développement, **Actualiser** peut relancer une connexion interrompue jusqu’à trois fois, avec des pauses croissantes. Un refus d’accès arrête les tentatives. Dans **Transferts et tâches**, choisissez **Arrêter les tentatives** pour conserver la dernière liste affichée. GUUU interrompt les lectures en cours et ne lance pas le groupe suivant. Le fournisseur peut déjà avoir reçu une requête. Les lectures S3 peuvent être facturées. Gardez la page ouverte et vérifiez l’état des transferts après une coupure.
+Dans la RC18, **Actualiser** peut relancer une connexion interrompue jusqu’à trois fois, avec des pauses croissantes. Un refus d’accès arrête les tentatives. Dans **Transferts et tâches**, choisissez **Arrêter les tentatives** pour conserver la dernière liste affichée. GUUU interrompt les lectures en cours et ne lance pas le groupe suivant. Le fournisseur peut déjà avoir reçu une requête. Les lectures S3 peuvent être facturées. Gardez la page ouverte et vérifiez l’état des transferts après une coupure.
 
 Dans **Paramètres → Paramètres avancés → Vérifier mes fichiers**, choisissez **Vérifier un échantillon**. GUUU lit un bloc par fichier, jusqu’à huit fichiers non vides et 32 Mio au total. Dans la même session, le contrôle suivant commence après le dernier fichier sélectionné, puis revient au début de la liste si nécessaire. Suivez la progression dans **Transferts et tâches** et choisissez **Annuler le contrôle** pour l’interrompre. La lecture multimédia et les transferts ont priorité. Si le contrôle est interrompu, relancez-le plus tard. Il ne modifie aucun fichier. Un résultat positif ne garantit pas l’intégrité du reste du coffre.
 
@@ -569,7 +569,7 @@ Au-delà de 16 Mio **après chiffrement**, GUUU envoie les données en parties s
 
 Dans l’application de bureau déverrouillée, ouvrez **Partage**. Chaque appareil doit disposer de sa propre identité et d’un accès au même stockage. Configurez les autorisations S3 séparément auprès du fournisseur. Une invitation GUUU ne les accorde pas.
 
-Dans la version en développement, le bureau historique ne crée plus d’invitation. Les anciennes invitations valides permettent encore de rejoindre un espace. Pour donner un nouvel accès, utilisez le [partage temporaire du Drive](#envoyer-seulement-les-fichiers-choisis).
+Dans la RC18, le bureau historique ne crée plus d’invitation. Les anciennes invitations valides permettent encore de rejoindre un espace. Pour donner un nouvel accès, utilisez le [partage temporaire du Drive](#envoyer-seulement-les-fichiers-choisis).
 
 1. **Rejoindre.** Sélectionnez la même destination, collez l’invitation existante et saisissez l’empreinte du propriétaire vérifiée séparément avant de choisir **Rejoindre**. Ne transmettez jamais de clé privée.
 2. **Déposer et approuver.** Un contributeur déjà autorisé choisit **Déposer** et transmet le code au propriétaire. Celui-ci vérifie la provenance du code, le saisit dans **Accepter un dépôt**, puis choisit **Accepter et publier**.
@@ -594,5 +594,5 @@ Utiliser [la procédure hors ligne](desktop/README.md#sauvegarde-hors-ligne) pou
 - [Installation depuis les sources, tests, dépendances et index des modules](DEVELOPPEMENT.md)
 - [Contrôles réalisés et limites avant production](AUDIT_ARCHITECTURE.md)
 - [Architecture initiale](GUUU_Architecture_Rust_S3_E2EE.md) · [Décisions](DECISION.md) · [Travail restant](ROADMAP.md)
-- [Accès par fichier, lien ou QR dans la version en développement](portable/README.md#accès-par-fichier-lien-ou-qr)
+- [Accès par fichier, lien ou QR dans la RC18](portable/README.md#accès-par-fichier-lien-ou-qr)
 - [Guide du client portable](portable/README.md) · [Android](android/README.md) · [Windows](windows/README.md) · [Linux](desktop/README.md)

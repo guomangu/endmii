@@ -1,8 +1,12 @@
 # Distributions GUUU
 
-## Préparer le lot RC18
+## Préversion disponible
 
-La RC18 reste en qualification. Depuis un même commit propre, suivre les guides [Linux et Web](../packaging/README.md), [Windows](../windows/README.md) et [Android](../android/README.md). Copier les six distributions dans un dossier neuf hors Git. Garder les exécutables Windows de référence, clés de signature et rapports hors de ce lot. Les deux anciennes archives statiques sont remplacées par un seul ZIP Web.
+La [RC18](v0.1.0-rc18/) regroupe les cinq distributions Linux, Windows et Web avec leur manifeste. Android reste sur la RC17. La préversion partielle ne valide pas le lot complet ci-dessous.
+
+## Préparer un lot complet avec Android
+
+Depuis un même commit propre, suivre les guides [Linux et Web](../packaging/README.md), [Windows](../windows/README.md) et [Android](../android/README.md). Copier les six distributions dans un dossier neuf hors Git. Garder les exécutables Windows de référence, clés de signature et rapports hors de ce lot. Les deux anciennes archives statiques sont remplacées par un seul ZIP Web.
 
 Avant de préparer le manifeste final, lancer `bash packaging/validate-upgrade.sh` sur le commit candidat. Le [contrôle de compatibilité RC17](../packaging/README.md#compatibilité-rc17-avant-publication) couvre les profils et partages existants sur données synthétiques. Le guide précise comment obtenir uniquement la référence manquante dans un clone superficiel. L’option `--check-only` vérifie les objets sans exécuter les bancs et ne suffit pas pour T22.
 
