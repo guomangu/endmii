@@ -136,7 +136,7 @@ try{
   assert.equal(await owner.inputValue('#link-origin'),site)
   await owner.click('#link-origin-close')
   await owner.click('#settings > summary')
-  await owner.click('#account-tools > summary')
+  await owner.click('#nav-files')
   phase='import'
   await owner.click('#import-toggle')
   await owner.click('#mkdir')

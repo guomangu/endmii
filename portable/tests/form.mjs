@@ -166,6 +166,7 @@ async function checkDrive(page) {
   assert.match(download.suggestedFilename(),/\.zip$/)
   assert.equal(await download.failure(),null)
   assert.ok(await page.isHidden('#selection'))
+  await page.click('#nav-home')
   await page.locator('#sections button').filter({hasText:'Favoris'}).click()
   assert.equal(await page.inputValue('#search'),'')
   assert.equal(await page.locator('#entries .open').count(),1)

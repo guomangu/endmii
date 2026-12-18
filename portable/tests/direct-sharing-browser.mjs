@@ -105,7 +105,7 @@ try{
   const invitation=await file(owner,'#share-invitation')
   assert.match(invitation.name,/\.guuuinvite$/)
   assert.ok(!invitation.data.includes(fields.password))
-  await owner.click('#account-tools > summary')
+  await owner.click('#nav-files')
   phase='partage de dossier'
   await owner.click('#import-toggle')
   await owner.click('#mkdir')
@@ -198,6 +198,7 @@ try{
   assert.ok(!(await owner.innerText('#guest-files')).includes('après.txt'))
   assert.equal(reads,2)
   await owner.click('#guest-close')
+  if(await owner.isHidden('#drive .workspace')) await owner.click('#nav-files')
   await owner.locator('#drive .entry').filter({hasText:'après.txt'}).waitFor()
   phase='historique et révocation'
   await owner.reload()

@@ -65,7 +65,7 @@ try{
   const download=owner.waitForEvent('download')
   await owner.click('#share-invitation')
   const invitation=await readFile(await (await download).path())
-  await owner.click('#account-tools > summary')
+  await owner.click('#nav-files')
   await owner.click('#import-toggle')
   await owner.click('#mkdir')
   await owner.fill('#folder-name','Archives')

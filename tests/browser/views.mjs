@@ -69,6 +69,11 @@ try{
   await page.click('#continue')
   await page.waitForSelector('#drive')
   await page.click('#import-toggle')
+  await page.click('#mkdir')
+  await page.fill('#folder-name','Sorties')
+  await page.click('#new-folder .primary')
+  await page.locator('.entry .open').filter({hasText:'Sorties'}).click()
+  if(!await page.isVisible('#upload-files')) await page.click('#import-toggle')
   const chooser=page.waitForEvent('filechooser')
   await page.click('#upload-files')
   await (await chooser).setFiles({name:filename,mimeType:'audio/wav',buffer:tone()})
@@ -95,6 +100,28 @@ try{
   const destinations=page.locator('#destinations > button[data-destination]')
   assert.deepEqual(await destinations.evaluateAll(nodes=>nodes.map(el=>el.getAttribute('aria-label')||el.innerText.trim())),
     ['Accueil','Fichiers','Médias','Partages','Paramètres'])
+  async function checkFiles(){
+    assert.equal(await page.getAttribute('#nav-files','aria-current'),'page')
+    await row.waitFor()
+    assert.equal(await page.inputValue('#search'),'lac')
+    assert.ok(await row.locator('.select-entry').isChecked())
+  }
+  await checkFiles()
+  for(const [name,label] of [['home','Favoris'],['media','Musique'],['shares',null]]){
+    await page.click('#nav-'+name)
+    assert.equal(await page.getAttribute('#nav-'+name,'aria-current'),'page')
+    if(label){
+      await page.locator('#sections button').filter({hasText:label}).waitFor()
+      assert.ok(await page.isHidden('#account-tools'))
+      assert.equal(await page.isVisible('.lists'),name==='media')
+    }else{
+      assert.ok(await page.isHidden('#sections'))
+      assert.ok(await page.isVisible('#open-link-drive'))
+      assert.ok(await page.isHidden('#category-appearance'))
+    }
+    await page.click('#destination-back')
+    await checkFiles()
+  }
   await page.focus('#nav-home')
   await page.keyboard.press('Tab')
   assert.ok(await page.locator('#nav-files').evaluate(el=>el===document.activeElement))
@@ -112,10 +139,9 @@ try{
   assert.deepEqual(await start.locator('option').evaluateAll(nodes=>nodes.map(el=>el.value).sort()),['files','home','media'])
   await start.selectOption('media')
   await page.click('#destination-back')
-  assert.equal(await page.getAttribute('#nav-files','aria-current'),'page')
-  await row.waitFor()
-  assert.equal(await page.inputValue('#search'),'lac')
-  assert.ok(await row.locator('.select-entry').isChecked())
+  await checkFiles()
+  await page.fill('#search','')
+  assert.equal(await page.innerText('#heading'),'Sorties')
   await page.addStyleTag({content:'html { zoom: 200% }'})
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.deepEqual(unexpected,[])

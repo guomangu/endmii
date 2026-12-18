@@ -26,6 +26,7 @@ await withStore(async ({newPage,config,stats,delayMs,protocol})=>{
   const {pages,pre,get,missing,peak}=stats()
   console.log({protocol,delayMs,firstFolderMs,navigationMs,pages,pre,get,missing,peak,err:await page.textContent('#error')})
   assert.equal(await page.locator('#entries .open').count(),25)
+  await page.click('#nav-media')
   await page.locator('#sections button').filter({hasText:'Vidéos'}).click()
   console.log(await page.textContent('#count'))
   assert.match(await page.textContent('#count'),/^1380 /)
