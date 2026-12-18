@@ -1,6 +1,6 @@
 # Tests d’intégration
 
-Le parcours Chromium [windows-browser.mjs](../portable/tests/windows-browser.mjs) de `ci.sh` contrôle l’export du profil chiffré, le changement de port, l’import et l’oubli. Compléter avec les [tests du lanceur](../windows/README.md) et les [contrôles de distribution](../DEVELOPPEMENT.md#qualification-rc16).
+Le parcours Chromium [windows-browser.mjs](../portable/tests/windows-browser.mjs) de `ci.sh` contrôle l’export du profil chiffré, le changement de port, l’import et l’oubli. Compléter avec les [tests du lanceur](../windows/README.md) et les [contrôles de distribution](../DEVELOPPEMENT.md#qualification-rc17).
 
 Le [test HTTPS à froid](browser/README.md#ouverture-à-froid-via-https) mesure aussi le coût des requêtes CORS.
 Le [test WebKitGTK](native/README.md#vidéo-du-drive-sous-webkitgtk) vérifie le flux MKV dans le moteur du bureau Linux.
