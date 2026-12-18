@@ -1,4 +1,6 @@
-"""Read a sparse MKV through the embedded renderer in a disposable GTK context."""
+"""Read sparse MKV and AVI fixtures through the embedded renderer in a disposable GTK context."""
+import os
+import sys
 import http.server
 import json
 from pathlib import Path
@@ -13,14 +15,14 @@ from gi.repository import GLib, Gtk, WebKit2
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = """
-(async ({name,size,data})=>{
+(async ({name,size,data,width,height,avi})=>{
   const {preview}=await import('./viewer.js')
   const original=Uint8Array.from(atob(data),c=>c.charCodeAt(0))
   const entry={id:'film',name,size,resume:0}
-  let reads=0, seek=false, changed=false
+  let reads=0
   const session={
     access:'reader',preferences:{},entries:[entry],signal:new AbortController().signal,
-    read(){throw Error('Whole file requested')},
+    read(){if(avi)return new Blob([original]);throw Error('Whole file requested')},
     async *chunks(id,index,{signal}){
       const part=4194304
       for(let offset=index*part;offset<size;offset+=part){
@@ -33,25 +35,29 @@ SCRIPT = """
     }
   }
   await preview(session,entry)
-  const timer=setInterval(()=>{
-    const v=document.querySelector('dialog video')
+  const {continuous}=await import('./tests/remux-probe.mjs')
+  const v=document.querySelector('dialog video')
+  const time=await continuous(v,{width,height})
+  document.title='STATE '+name+' seek'
+  v.currentTime=14
+  const wait=async()=>{
+    for(let i=0;i<80;i++){
+      await new Promise(resolve=>setTimeout(resolve,150))
+      if(!v.seeking && !v.paused && v.readyState>=2 && v.currentTime>14.3 && v.currentTime<15.9)return
+    }
+    throw Error('seek '+v.currentTime)
+  }
+  await wait()
+  if(!avi){
     const audio=document.querySelector('select[data-track=audio]')
-    if(v) document.title='STATE '+[v.currentTime,v.paused,v.readyState,v.videoWidth,audio?.selectedIndex,v.textTracks.length,reads,v.error?.code]
-    if(!v || !audio || v.seeking || v.paused || v.readyState<2)return
-    if(!seek && v.currentTime>.2){ seek=true;v.currentTime=14;return }
-    if(seek && v.currentTime>14.1 && !changed){
-      changed=true
-      audio.selectedIndex=1
-      audio.dispatchEvent(new Event('change'))
-      return
-    }
-    if(changed && v.currentTime>14.7 && v.currentTime<19 && v.videoWidth===320 &&
-       audio.selectedIndex===1 && v.textTracks.length && reads>0 && reads<=48){
-      clearInterval(timer)
-      document.title='WEBKIT_OK '+reads
-    }
-  },150)
-})(SAMPLE).catch(()=>document.title='WEBKIT_FAILED')
+    audio.selectedIndex=1
+    audio.dispatchEvent(new Event('change'))
+    await wait()
+    if(audio.selectedIndex!==1 || !v.textTracks.length || !reads) throw Error('tracks')
+  }
+  if(reads>48) throw Error('read limit')
+  document.title='WEBKIT_OK '+[name,width,height,time.toFixed(2),reads]
+})(SAMPLE).catch(e=>document.title='WEBKIT_FAILED '+e.message)
 """
 
 def run(directory, script, gesture=None):
@@ -85,7 +91,7 @@ def run(directory, script, gesture=None):
         Gtk.main_quit()
         return GLib.SOURCE_CONTINUE
 
-    timer = GLib.timeout_add_seconds(30, timeout)
+    timer = GLib.timeout_add_seconds(70, timeout)
     Gtk.main()
     GLib.source_remove(timer)
     result = view.get_title() or ""
@@ -96,10 +102,31 @@ def run(directory, script, gesture=None):
         raise SystemExit("Échec du test WebKitGTK " + result)
     print(result)
 
+def isolated():
+    with tempfile.TemporaryDirectory(dir=ROOT) as home:
+        env = dict(PATH="/usr/bin:/bin", HOME=home, TMPDIR=home, LANG="C.UTF-8",
+                   XDG_RUNTIME_DIR=home, LIBGL_ALWAYS_SOFTWARE="1", NO_AT_BRIDGE="1",
+                   GUUU_REMUX_TEST="1", GDK_BACKEND="x11", GIO_USE_VFS="local", GTK_USE_PORTAL="0")
+        config = Path(home) / "session.conf"
+        config.write_text('<busconfig><type>session</type><listen>unix:tmpdir=' + home + '</listen><policy context="default"><allow send_destination="*"/><allow own="*"/><allow eavesdrop="true"/></policy></busconfig>')
+        result = subprocess.run([
+            "dbus-run-session", "--config-file", str(config), "--", "mutter", "--headless", "--wayland",
+            "--virtual-monitor", "1440x960", "--wayland-display", "guuu",
+            "--", sys.executable, "-IB", str(Path(__file__).resolve()), "--child"
+        ], env=env, cwd=home, timeout=250, capture_output=True, text=True)
+        if result.returncode or result.stdout.count("WEBKIT_OK ") != 3:
+            raise SystemExit(result.stdout + result.stderr[-2400:])
+        print(result.stdout.strip())
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--mutter"]:
+        isolated()
+        sys.exit()
     with tempfile.TemporaryDirectory() as root:
         (Path(root) / "portable").symlink_to(ROOT / "portable", target_is_directory=True)
-        sample = subprocess.check_output(
-            ["node", "portable/tests/remux-browser.mjs", "--webkit-sample"], cwd=ROOT
-        )
-        run(root, SCRIPT.replace("SAMPLE", json.dumps(json.loads(sample))))
+        for args in ([], ["--avi"], ["--avi", "--extra"]):
+            sample = subprocess.check_output(
+                ["node", "portable/tests/remux-browser.mjs", "--webkit-sample", *args], cwd=ROOT
+            )
+            run(root, SCRIPT.replace("SAMPLE", json.dumps(json.loads(sample))))

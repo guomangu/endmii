@@ -48,7 +48,9 @@ La validation des fichiers statiques est indépendante du bureau. Voir gateway/t
 
 ## Vidéo du Drive sous WebKitGTK
 
-Depuis la racine, lancer `dbus-run-session -- xvfb-run -a /usr/bin/python3 tests/native/webkit_media.py` avec PyGObject, WebKit2 4.1, GStreamer H.264/AAC, FFmpeg avec libx264 et les dépendances des tests navigateur. Le serveur local éphémère dessert le client portable dans un profil privé. Le test vérifie l’image, le saut à 14 s et la sélection de la deuxième piste avec les sous-titres présents. La taille logique est obtenue par un élément Void de 2 Gio. Ce test ne mesure ni le débit S3 ni la lecture d’un film complet.
+Depuis la racine, lancer `python3 -B tests/native/webkit_media.py --mutter` pour ouvrir un écran virtuel et un bus de session privé. Avec un affichage déjà isolé, omettre `--mutter`. Prévoir PyGObject, WebKit2 4.1, GStreamer H.264/AAC et VP8/Opus, Node, les dépendances des tests navigateur, FFmpeg avec libx264, libxvid et libmp3lame. Le serveur éphémère local présente trois témoins synthétiques dans des contextes WebKit privés.
+
+Le MKV de 40 s utilise des images clés espacées de 31 s après 5 s et un élément Void de 2 Gio. Les AVI MJPEG/PCM et Xvid/MP3 durent 24 s. Le [contrôle partagé avec Chromium](../../portable/tests/README.md) observe la progression jusqu’à 16 s, la couleur, le contraste des barres et les dimensions avant la recherche à 14 s. Le MKV exige aussi le changement de piste et la présence de sous-titres. Trois marqueurs `WEBKIT_OK` sont attendus. La sortie audio physique, le débit S3 et la fidélité des films personnels restent hors de ce banc.
 
 ## Médias courts
 
