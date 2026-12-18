@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-18T16:32:03+01:00_
+_Dernière mise à jour : 2026-12-18T16:39:05+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -30,9 +30,7 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - AUTO-07 à 10 après isolation des comptes, restauration testée, politique de mise à jour et mesures réseau, batterie et stockage. AppImage et MSIX après qualification des distributions existantes et signature.
 - [ ] **95b · Prototype Android Media3** (`IN_PROGRESS` — 2026-12-18T15:30:41+01:00)
   - c832abb, deux constructions, DEX identiques, contrôles des blocs et du service réussis en Java. Comparaison sur AVD après la playlist longue.
-- [ ] **98b · Portée et échéance de partage** (`IN_PROGRESS` — 2026-12-18T16:32:03+01:00)
-  - SHARE-01,02,18, T10–13 et T15. Reproduire et corriger les écarts d’aperçu, durée du relais, refus et liens révélés. Vérifier l’ordre des playlists.
-- [ ] **96b · Migration et consentement** (`PENDING` — 2026-12-18T16:32:03+01:00)
-  - MIG-02, AUTH-06/08. Refus de destination ouverte avant écriture, fermeture des secrets et consentement après validation.
+- [ ] **96b · Migration et consentement** (`IN_PROGRESS` — 2026-12-18T16:39:05+01:00)
+  - MIG-02, AUTH-06/08. Bloquer les destinations ouvertes avant écriture, vider les secrets imbriqués et joindre le consentement au coffre validé.
 - [ ] **97b · Annulation et entretien** (`PENDING` — 2026-12-18T16:32:03+01:00)
   - Arrêt par groupe, purge après refus, rotation de la vérification d’intégrité.
