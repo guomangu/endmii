@@ -1,31 +1,67 @@
 // Local transmuxing with optional audio conversion. Never expose a bucket URL to a decoder.
 const PART=4*1024**2
 function check(value){if(!value) throw new Error('Format non pris en charge.')}
+// Keep the next two authenticated reads in flight while the demuxer consumes
+// the current block. Speculative reads never delay metadata or feed subtitles.
+export function createBlockReader(session,entry,signal,prefix=new Map(),scan=()=>{}){
+  const cache=new Map(),used=new Map()
+  let pending=0,closed=false
+  const active=()=>{signal.throwIfAborted();check(!closed && !session.locked)}
+  function load(i){
+    const result=(async()=>{
+      let data=prefix.get(i)
+      if(data) prefix.delete(i)
+      else for await(const bytes of session.chunks(entry.id,i,{signal})){data=bytes;break}
+      active()
+      check(data instanceof Uint8Array && data.length===Math.min(PART,entry.size-i*PART))
+      return data
+    })()
+    cache.set(i,result)
+    if(cache.size>6){
+      const oldest=cache.keys().next().value
+      cache.delete(oldest)
+      used.delete(oldest)
+    }
+    result.catch(()=>{if(cache.get(i)===result) cache.delete(i)})
+    return result
+  }
+  async function block(i){
+    active()
+    check(Number.isSafeInteger(i) && i>=0 && i*PART<entry.size)
+    const result=cache.get(i) || load(i)
+    cache.delete(i)
+    cache.set(i,result)
+    for(let n=i+1;n<=i+2 && n*PART<entry.size && pending<2;n++){
+      if(cache.has(n)) continue
+      pending++
+      const release=()=>{pending--}
+      load(n).then(release,release)
+    }
+    const data=await result
+    active()
+    if(used.get(i)!==data){
+      if(cache.get(i)===result) used.set(i,data)
+      scan(data,i)
+    }
+    return data
+  }
+  block.cache=cache
+  block.rescan=()=>{for(const i of [...used.keys()].sort((a,b)=>a-b)) scan(used.get(i),i)}
+  block.clear=()=>{closed=true;cache.clear();used.clear()}
+  signal.addEventListener('abort',block.clear,{once:true})
+  return block
+}
+
 export async function openRemux(session,entry,player,signal,options={}){
   if(/\.avi$/i.test(entry.name)) return (await import('./avi.js')).openAvi(session,entry,player,signal,options)
   check(/\.mkv$/i.test(entry.name) && globalThis.MediaSource && Number.isSafeInteger(entry.size) && entry.size>0)
   const {prefix=new Map(),onError=()=>{}}=options
   const {CustomSource,Input,MATROSKA,EncodedPacketSink,EncodedVideoPacketSource,EncodedAudioPacketSource,
     Output,Mp4OutputFormat,NullTarget,AudioSample,AudioSampleSource}=await import('./bunny.js')
-  const life=new AbortController(),cache=new Map()
+  const life=new AbortController()
   let input,run,url,duration,captionsReader
   const active=()=>{life.signal.throwIfAborted();signal?.throwIfAborted();check(!session.locked)}
-  async function block(i){
-    active()
-    if(cache.has(i)) return cache.get(i)
-    const result=(async()=>{
-      let data=prefix.get(i)
-      if(data) prefix.delete(i)
-      else for await(const bytes of session.chunks(entry.id,i,{signal:life.signal})){data=bytes;break}
-      active()
-      check(data instanceof Uint8Array && data.length===Math.min(PART,entry.size-i*PART))
-      captionsReader?.scan(data,i)
-      return data
-    })()
-    cache.set(i,result)
-    if(cache.size>3) cache.delete(cache.keys().next().value)
-    return result
-  }
+  const block=createBlockReader(session,entry,life.signal,prefix,(data,i)=>captionsReader?.scan(data,i))
   async function read(start,end){
     active()
     check(Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&start>=0&&end<=entry.size&&
@@ -52,7 +88,7 @@ export async function openRemux(session,entry,player,signal,options={}){
     stop()
     captionsReader?.close()
     input?.dispose()
-    cache.clear()
+    block.clear()
     session.signal?.removeEventListener('abort',close)
     signal?.removeEventListener('abort',close)
   }
@@ -279,7 +315,7 @@ export async function openRemux(session,entry,player,signal,options={}){
     active()
     captionsReader=captions(player,duration,createPgs,life.signal)
     const subtitles=captionsReader.init(await block(0))
-    for(const [index,data] of cache) captionsReader.scan(await data,index)
+    block.rescan()
     active()
     return {audio,subtitles,duration,start,close}
   }catch(error){close();throw error}
