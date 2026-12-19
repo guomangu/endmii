@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-19T01:36:50+01:00_
+_Dernière mise à jour : 2026-12-19T01:39:25+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -32,5 +32,3 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Correctifs locaux intégrés. Qualification acoustique, récepteurs physiques, Windows, téléphone, gestionnaire HTTPS et IAM à reprendre sur appareils et environnement de qualification disponibles.
 - [-] **103 · Import Fedora et codes indépendants du site** (`BLOCKED` — 2026-12-18T22:30:02+01:00)
   - 741207d, DNF neuf et mise à jour validés en conteneurs Fedora 44 et 45, arbre et empreintes validés avec pont GTK sur hôte. Bubblewrap imbriqué indisponible. Reprendre le dialogue depuis le menu Wayland physique et les essais sur Windows, téléphone et stockage de qualification dès disponibilité.
-- [ ] **106 · Publication GitHub RC21** (`IN_PROGRESS` — 2026-12-19T01:36:50+01:00)
-  - 34 tests ciblés réussis. Vérifier les cinq paquets, publier puis contrôler les téléchargements.
