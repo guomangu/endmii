@@ -10,6 +10,7 @@ export class ExportError extends Error {
       limit: 'Archive trop volumineuse. Limitez la sélection à 128 Mio et 10 000 éléments ou choisissez un dossier local.',
       invalid: 'Nom, arborescence ou taille incompatible avec cet export.',
       exists: 'Un fichier existe déjà ou a changé. Choisissez un autre dossier.',
+      quota: 'Espace disque insuffisant pour poursuivre l’export. Libérez de l’espace puis reprenez.',
       io: 'Export interrompu. Vérifiez la connexion, les droits et l’espace libre.'
     }[code])
     this.name = 'ExportError'
@@ -42,16 +43,20 @@ export function plan(entries, selection) {
     }
     return !nested
   }).map(id => byId.get(id))
+  const multiParent = new Set(roots.map(r => r.parent)).size > 1
+  const safeCheckName = name => {
+    check(typeof name === 'string' && name.trim() && !/[<>:"/\\|?*\x00-\x1f\x7f]|[. ]$/u.test(name)
+      && !/^\.guuu-.*\.resume$/i.test(name)
+      && !/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(name)
+      && new TextEncoder().encode(name).length <= 255)
+  }
   let total = 0
   function visit(items, depth) {
     check(depth <= 64)
     const names = new Set()
     return items.map(item => {
       const { name, folder, size } = item
-      check(typeof name === 'string' && name.trim() && !/[<>:"/\\|?*\x00-\x1f\x7f]|[. ]$/u.test(name)
-        && !/^\.guuu-.*\.resume$/i.test(name)
-        && !/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(name)
-        && new TextEncoder().encode(name).length <= 255)
+      safeCheckName(name)
       const key = name.normalize('NFC').toLowerCase()
       check(!names.has(key), 'exists')
       names.add(key)
@@ -62,8 +67,52 @@ export function plan(entries, selection) {
       return { item }
     })
   }
-  const tree = visit(roots, 0)
-  return { tree, total }
+  if (!multiParent) {
+    const tree = visit(roots, 0)
+    return { tree, total }
+  }
+  // Audit C1/C2: preserve relative parent folder hierarchy for multi-parent selections
+  // so homonyms from distinct folders never collide.
+  const rootMap = new Map()
+  const addChain = item => {
+    const chain = []
+    for (let p = item.parent; p; p = byId.get(p).parent) chain.unshift(byId.get(p))
+    let container = rootMap, depth = 0
+    for (const folder of chain) {
+      check(++depth <= 64)
+      safeCheckName(folder.name)
+      let node = container.get(folder.id)
+      if (!node) {
+        node = { item: folder, childMap: new Map() }
+        container.set(folder.id, node)
+      }
+      container = node.childMap
+    }
+    const leaf = item.folder
+      ? { item, nested: visit(children.get(item.id) || [], depth + 1) }
+      : (() => {
+          safeCheckName(item.name)
+          check(Number.isSafeInteger(item.size) && item.size >= 0 && item.size <= 2 * 1024 ** 4)
+          total += item.size
+          check(Number.isSafeInteger(total))
+          return { item }
+        })()
+    container.set(item.id, leaf)
+  }
+  for (const r of roots) addChain(r)
+  const materialize = map => {
+    const names = new Set()
+    const out = []
+    for (const node of map.values()) {
+      const key = node.item.name.normalize('NFC').toLowerCase()
+      check(!names.has(key), 'exists')
+      names.add(key)
+      if (node.childMap) out.push({ item: node.item, nested: materialize(node.childMap) })
+      else out.push(node)
+    }
+    return out
+  }
+  return { tree: materialize(rootMap), total }
 }
 
 // Empreinte chaînée de blocs de taille fixe. La reprise relit le préfixe
@@ -209,10 +258,13 @@ async function run(session, entries, root, control) {
       const next = { offset, hash, complete }
       try {
         check(!session.locked, 'io')
-        await marker?.save(next, state)
         await unchanged()
         check(!session.locked, 'io')
+        // Audit C2: close the writable stream BEFORE recording the validated marker!
         await writer.close()
+        const closed = await handle.getFile()
+        check(closed.size === offset, 'exists')
+        await marker?.save(next, state)
         Object.assign(state, next)
       } catch (error) {
         await writer.abort().catch(() => {})
@@ -263,13 +315,24 @@ async function run(session, entries, root, control) {
     return marker
   }
 
+  const failed = []
   async function visit(dir, nodes) {
     for (const { item, nested } of nodes) {
       await wait()
       if (nested) await visit(await dir.getDirectoryHandle(item.name, { create: true }), nested)
       else {
-        const marker = await copy(dir, item)
-        completed.push({ id: item.id, marker })
+        try {
+          const marker = await copy(dir, item)
+          completed.push({ id: item.id, marker })
+        } catch (error) {
+          // Audit C1: isolate per-file conflicts so independent files still complete;
+          // account/storage-wide errors (abort, quota, io) still stop the batch.
+          if (error instanceof ExportError && error.code === 'exists') {
+            failed.push({ id: item.id, name: item.name, code: error.code })
+            continue
+          }
+          throw error
+        }
       }
     }
   }
@@ -277,8 +340,14 @@ async function run(session, entries, root, control) {
   await visit(root, tree)
   control.signal?.throwIfAborted()
   for (const { id, marker } of completed) {
-    await marker?.remove()
+    try { await marker?.remove() }
+    catch { control.warning?.('Export confirmé mais un marqueur temporaire n’a pas pu être supprimé.') }
     saved.delete(id)
+  }
+  const summary = { done, total, exported: completed.length, failed }
+  control.reportSummary?.(summary)
+  if (failed.length) {
+    throw Object.assign(new ExportError('exists'), { summary })
   }
   return { done, total }
 }
@@ -296,6 +365,7 @@ export async function exportFiles(session, entries, root, control = {}) {
   } catch (error) {
     control.signal?.throwIfAborted()
     if (error instanceof ExportError || error.name === 'AbortError') throw error
+    if (error.name === 'QuotaExceededError') throw new ExportError('quota')
     throw new ExportError(['TypeMismatchError','InvalidModificationError'].includes(error.name) ? 'exists' : 'io')
   }
 }

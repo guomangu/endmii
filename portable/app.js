@@ -2940,9 +2940,11 @@ function queueFor(session) {
         !$('transfer-list').contains(document.activeElement)) $('transfers').open=false
       if(!job.execute && job.state!=='removed' && !busy){
         render()
-        if(job.state==='complete') void syncHandle.onBatchComplete?.()
+        if(job.state==='complete' || (job.summary?.sent>0 && ['failed','cancelled'].includes(job.state))){
+          void syncHandle.onBatchComplete?.(session)
+        }
       }
-    },isPlaying)
+    },isPlaying,()=>syncHandle.onBatchGroup?.(session))
     queues.set(session,queue)
   }
   return queues.get(session)
@@ -2986,13 +2988,22 @@ function updateJob(job) {
   const failure=reason instanceof VaultError || reason instanceof S3Error || reason instanceof ExportError || reason?.code==='guuu_directory' ?
     reason.message : 'Vérifiez les droits, la connexion et les limites de taille, puis sélectionnez à nouveau les fichiers.'
   const bytes=job.total?size(job.done)+' / '+size(job.total):''
+  const s=job.summary || job.error?.summary
+  const summaryText=s ? [
+    s.sent ? s.sent+' envoyé'+(s.sent>1?'s':'') : '',
+    s.exported ? s.exported+' exporté'+(s.exported>1?'s':'') : '',
+    s.skipped ? s.skipped+' déjà présent'+(s.skipped>1?'s':'') : '',
+    Array.isArray(s.failed) && s.failed.length ? s.failed.length+' en conflit' : '',
+    typeof s.totalFiles==='number' && ['failed','cancelled'].includes(job.state)
+      ? Math.max(0,s.totalFiles-(s.sent||0)-(s.skipped||0))+' à reprendre' : ''
+  ].filter(Boolean).join(' · ') : ''
   const hint=['cancelled','failed'].includes(job.state)?
-    job.label.startsWith('Import') && !job.started?'Aucun envoi commencé.':
-    (job.label.startsWith('Import')?'Import potentiellement partiel. ':'')+job.hint:''
+    (job.kind==='import' && !job.started?'Aucun envoi commencé.':
+    (summaryText ? '' : (job.kind==='import'?'Import interrompu. ':''))+job.hint):''
   const warning=job.execute ? job.warning || '' : ''
   if(job.warningText.textContent!==warning) job.warningText.textContent=warning
   job.warningText.hidden=!warning
-  job.detail.textContent=[bytes,job.state==='failed'?failure:job.execute?job.report:'',hint].filter(Boolean).join(' · ')
+  job.detail.textContent=[bytes,summaryText,job.state==='failed'?failure:job.execute?job.report:'',hint].filter(Boolean).join(' · ')
 }
 function showQueue(session,expand=false) {
   const jobs=queues.get(session)?.jobs || []

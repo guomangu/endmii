@@ -2199,7 +2199,8 @@ class Session {
       const bytes=await crypto.subtle.sign('HMAC',seed,encode([context,kind,index]))
       return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
     }
-    let done=0
+    let done=0, sentCount=0, skippedCount=0
+    const emitSummary=(failed=0)=>control.reportSummary?.({sent:sentCount,skipped:skippedCount,failed,totalFiles:batch.length})
     const directories=new Map(),tracks=[]
     const ensureFolder=async parts=>{
       let folder=parent
@@ -2235,7 +2236,9 @@ class Session {
         const similar=this.#findSimilarFile(folder,name,file.size)
         if(similar){
           done+=file.size
+          skippedCount++
           if(uploadMetrics) uploadMetrics.skippedFiles++
+          emitSummary(0)
           control.progress?.(done,total)
           onProgress('Ignoré (déjà présent) : '+(index+1)+' / '+batch.length)
           return
@@ -2424,6 +2427,8 @@ class Session {
         const tJournal=performance.now()
         await this.#publish({id,secret,op:'add',parent:folder,name,folder:false,size:file.size,
           type:file.type||'',modified:Date.now(),media:media||undefined,thumbnail:!!preview},retry)
+        sentCount++
+        emitSummary(0)
         if(uploadMetrics){
           uploadMetrics.journalMs+=(performance.now()-tJournal)
           uploadMetrics.publishedBytes+=file.size
@@ -2458,7 +2463,9 @@ class Session {
         const similar=this.#findSimilarFile(folder,name,file.size)
         if(similar){
           done+=file.size
+          skippedCount++
           if(uploadMetrics) uploadMetrics.skippedFiles++
+          emitSummary(0)
           control.progress?.(done,total)
           onProgress('Ignoré (déjà présent) : '+(index+1)+' / '+batch.length)
           continue
@@ -2488,6 +2495,8 @@ class Session {
             const tJournal=performance.now()
             await this.#publish({id:res.id,secret:res.secret,op:'add',parent:res.folder,name:res.name,folder:false,
               size:res.file.size,type:res.file.type||'',modified:Date.now(),media:res.media||undefined,thumbnail:res.hasThumb},retry)
+            sentCount++
+            emitSummary(0)
             if(uploadMetrics){
               uploadMetrics.journalMs+=(performance.now()-tJournal)
               uploadMetrics.publishedBytes+=res.file.size
