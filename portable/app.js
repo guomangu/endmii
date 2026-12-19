@@ -2064,18 +2064,22 @@ $('sample-start').onclick=async()=>{
 }
 $('refresh').onclick=()=>run(async (s,report)=>{
   const task=beginTask('reconnect',s)
-  task.report($('refresh-cost').textContent)
+  const beforeRev=s.revision
+  task.report('Actualisation différentielle…')
   $('refresh').setAttribute('aria-busy','true')
   try{
     const {reconnect}=await import('./reconnect.js')
     task.signal.throwIfAborted()
-    await reconnect(s,{signal:task.signal,report:message=>{task.report(message);report(message)}})
+    await reconnect(s,{signal:task.signal,verifySources:false,report:message=>{task.report(message);report(message)}})
     task.signal.throwIfAborted()
+    const added=Math.max(0,s.revision-beforeRev)
+    const stamp=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
+    const summary=added ? added+' ajout'+(added>1?'s':'')+' · '+stamp : 'À jour · '+stamp
     if(current===s){
-      $('sync-status').textContent=''
+      $('sync-status').textContent=summary
       applyPreferences()
     }
-    task.finish('Liste actualisée.')
+    task.finish(summary)
   }catch(reason){
     const message=task.signal.aborted?'Tentatives arrêtées. Vérifiez la liste avant de relancer l’actualisation.':
       'Actualisation interrompue. Vérifiez le réseau et vos accès.'

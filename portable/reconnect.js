@@ -15,7 +15,7 @@ export function failedPoll(session,error){
 }
 export function clearPoll(session){failures.delete(session)}
 
-export async function reconnect(session,{signal,report=()=>{}}={}){
+export async function reconnect(session,{signal,report=()=>{},verifySources=true}={}){
   const signals=[session.signal,signal].filter(Boolean)
   const stop=signals.length>1?AbortSignal.any(signals):signals[0]
   const active=()=>{
@@ -25,7 +25,9 @@ export async function reconnect(session,{signal,report=()=>{}}={}){
   for(let attempt=0;;attempt++){
     active()
     try{
-      const result=await session.refresh(message=>{active();report(message);active()},true,stop)
+      const result=!verifySources && typeof session.pollJournal==='function'
+        ? await session.pollJournal(stop)
+        : await session.refresh(message=>{active();report(message);active()},true,stop)
       active()
       clearPoll(session)
       return result

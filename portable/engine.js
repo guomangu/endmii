@@ -1197,21 +1197,28 @@ class Session {
   // Automatic refresh keeps its own immutable journal cursor. One rotating
   // source GET catches blanket denials even when LIST still succeeds. This
   // sample cannot certify all rights; a manual refresh checks every object.
-  pollJournal(){
+  pollJournal(signal){
     return this.#serial(async()=>{
-      await this.#checkEnvelope()
+      signal?.throwIfAborted()
+      const store=signal && signal!==this.signal ? this.#guardReads(this.#store.withSignal(signal)) : this.#store
+      await this.#checkEnvelope(store)
+      signal?.throwIfAborted()
       if(this.#events.size){
         let id=this.#witness?.next().value
         if(!id){
           this.#witness=this.#events.keys()
           id=this.#witness.next().value
         }
-        const bytes=await this.#store.get('journal/'+id,16384)
+        const bytes=await store.get('journal/'+id,16384)
         this.#active()
+        signal?.throwIfAborted()
         if(!bytes || await sha256(bytes)!==this.#hashes.get(id)) throw changedJournal()
         this.#active()
       }
-      await this.#refresh()
+      const snapshot=await this.#snapshot(false,undefined,undefined,undefined,undefined,{store,signal})
+      signal?.throwIfAborted()
+      this.#commit(snapshot)
+      return snapshot.entries
     })
   }
   refresh(progress,verifySources=false,signal) {
