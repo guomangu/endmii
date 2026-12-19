@@ -304,11 +304,50 @@ export function pause(ms, signal) {
   })
 }
 
+// Global adaptive concurrency coordinator shared across a transfer session (Audit T6).
+export class ConcurrencyCoordinator {
+  constructor({initial=4,max=6,min=1,rampThreshold=8}={}){
+    this.min=Math.max(1,min)
+    this.max=Math.max(this.min,max)
+    this.current=Math.min(this.max,Math.max(this.min,initial))
+    this.rampThreshold=Math.max(1,rampThreshold)
+    this.successStreak=0
+    this.throttled=0
+    this.retries=0
+    this.blockedUntil=0
+  }
+  onTransient({status,hint,delay=0}={}){
+    this.retries++
+    this.successStreak=0
+    if(status===429 || status===503 || status===0 || status===408 || (status>=500 && status<600)){
+      this.throttled++
+      this.current=Math.max(this.min,Math.min(this.current-1,Math.ceil(this.current/2)))
+    }
+    const now=Date.now()
+    const retryAfter=hint==null ? 0 : /^\d+$/.test(hint) ? Number(hint)*1000 : Math.max(0,(Date.parse(hint)||0)-now)
+    const waitMs=Math.max(retryAfter, status===429 || status===503 ? Math.min(delay,60000) : 0)
+    if(waitMs>0) this.blockedUntil=Math.max(this.blockedUntil,now+waitMs)
+  }
+  onSuccess(){
+    this.successStreak++
+    if(this.current<this.max && this.successStreak>=this.rampThreshold){
+      this.current++
+      this.successStreak=0
+    }
+  }
+  async waitGate(signal){
+    const remaining=this.blockedUntil-Date.now()
+    if(remaining>0) await pause(remaining,signal)
+  }
+}
+
 // Enveloppe réservée aux transferts de masse. Les contrôles IAM et les
 // requêtes interactives conservent exclusivement les trois essais courts.
 export async function transferRetry(task,control={}) {
   const {signal}=control
   const budget=30*60*1000,deadline=Date.now()+budget,started=performance.now()
+  const baseDelay=Number.isFinite(control.baseRetryDelay) && control.baseRetryDelay>=0 ? control.baseRetryDelay : 5000
+  const maxDelay=Number.isFinite(control.maxRetryDelay) && control.maxRetryDelay>=0 ? control.maxRetryDelay : 60000
   const left=()=>Math.min(deadline-Date.now(),budget-(performance.now()-started))
   const expired=()=>new S3Error('Connexion S3 indisponible après 30 min. Vérifiez le réseau puis relancez le même transfert.')
   for(let attempt=0;;attempt++){
@@ -321,8 +360,10 @@ export async function transferRetry(task,control={}) {
       if(![0,408,429,500,502,503,504].includes(error.status)) throw error
       const now=Date.now(), remaining=left()
       if(remaining<=0) throw expired()
-      const hint=/^\d+$/.test(error.hint) ? Number(error.hint)*1000 : Date.parse(error.hint)-now
-      const delay=Math.min(remaining,Math.max(hint||0,Math.min(60000,5000*2**attempt)))
+      const hint=error.hint==null ? 0 : /^\d+$/.test(error.hint) ? Number(error.hint)*1000 : Date.parse(error.hint)-now
+      const delay=Math.min(remaining,Math.max(hint||0,Math.min(maxDelay,baseDelay*2**attempt)))
+      // Signal transient saturation to the global coordinator BEFORE waiting (Audit T6).
+      control.onTransient?.({status:error.status,hint:error.hint,attempt,delay})
       control.warning?.('Connexion S3 interrompue. Nouvelle tentative dans '+Math.ceil(delay/1000)+' s.')
       await pause(delay,signal)
       if(control.wait){
@@ -340,6 +381,7 @@ export async function transferRetry(task,control={}) {
       continue
     }
     signal?.throwIfAborted()
+    control.onSuccess?.({attempt})
     if(attempt) control.warning?.('Connexion S3 rétablie.')
     return result
   }
@@ -549,10 +591,11 @@ export class S3 {
     const prefix = this.#prefix + relative(subprefix, true)
     const query = {'list-type':'2', prefix, 'max-keys':'1000'}
     const result = new Set()
-    const limit = migration && subprefix==='' ? 600000 : subprefix.startsWith('data/') ? 524288 : 100000
+    const limit = migration && subprefix==='' ? 2000000 : subprefix.startsWith('data/') ? 2000000 : 1000000
+    const maxPages = migration || subprefix.startsWith('journal/') || subprefix.startsWith('data/') ? 6000 : 1000
     const seen = new Set()
     let count=0
-    for (let i=0; i<(migration?6000:1000); i++) {
+    for (let i=0; i<maxPages; i++) {
       const {keys, sizes, etags, token} = page(await this.#request('/', query, undefined, 2 * 1024 ** 2), prefix)
       for (const [index,key] of keys.entries()) {
         check(key.startsWith(prefix))

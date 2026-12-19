@@ -1,9 +1,13 @@
 import { seal, unseal } from './crypto.js'
 
 // GUUUTR01 | seal(uint32 LE count | count × (32-byte id | 32-byte digest)).
+// GUUUTR02 | same binary layout with extended capacity (Audit J5).
 const version = 'GUUUTR01'
+const versionV2 = 'GUUUTR02'
 const magic = new TextEncoder().encode(version)
+const magicV2 = new TextEncoder().encode(versionV2)
 const limit = 100000
+const limitV2 = 2000000
 const base = magic.length + 29 + 4
 const digits = Array.from({length: 256}, (_, n) => n.toString(16).padStart(2, '0'))
 
@@ -15,22 +19,22 @@ function hash(value) {
   check(typeof value === 'string' && /^[a-f0-9]{64}$/.test(value))
 }
 
-function context(accountId) {
+function context(accountId, ver=version) {
   hash(accountId)
-  return JSON.stringify([version, accountId])
+  return JSON.stringify([ver, accountId])
 }
 
-function validate(hashes) {
-  check(hashes instanceof Map && hashes.size <= limit)
+function validate(hashes, max=limit) {
+  check(hashes instanceof Map && hashes.size <= max)
   for (const [id, digest] of hashes) {
     hash(id)
     hash(digest)
   }
 }
 
-export async function encodeTrust(key, accountId, hashes) {
-  const aad = context(accountId)
-  validate(hashes)
+async function encodeWithVersion(key, accountId, hashes, ver, hdr, max) {
+  const aad = context(accountId, ver)
+  validate(hashes, max)
   const raw = new Uint8Array(4 + 64 * hashes.size)
   new DataView(raw.buffer).setUint32(0, hashes.size, true)
   let offset = 4
@@ -40,18 +44,29 @@ export async function encodeTrust(key, accountId, hashes) {
     }
   }
   const bytes = await seal(key, raw, aad)
-  return new Blob([magic, bytes], {type:'application/octet-stream'})
+  return new Blob([hdr, bytes], {type:'application/octet-stream'})
+}
+
+export function encodeTrust(key, accountId, hashes) {
+  return encodeWithVersion(key, accountId, hashes, version, magic, limit)
+}
+
+export function encodeTrustV2(key, accountId, hashes) {
+  return encodeWithVersion(key, accountId, hashes, versionV2, magicV2, limitV2)
 }
 
 export async function decodeTrust(key, accountId, blob) {
-  const aad = context(accountId)
-  check(blob instanceof Blob && blob.size >= base && blob.size <= base + 64 * limit &&
-    (blob.size - base) % 64 === 0)
+  check(blob instanceof Blob && blob.size >= base && (blob.size - base) % 64 === 0)
   const bytes = new Uint8Array(await blob.arrayBuffer())
-  check(magic.every((b, i) => bytes[i] === b))
+  const isV1 = magic.every((b, i) => bytes[i] === b)
+  const isV2 = !isV1 && magicV2.every((b, i) => bytes[i] === b)
+  check(isV1 || isV2)
+  const max = isV2 ? limitV2 : limit
+  check(blob.size <= base + 64 * max)
+  const aad = context(accountId, isV2 ? versionV2 : version)
   const raw = await unseal(key, bytes.subarray(magic.length), aad)
   const count = new DataView(raw.buffer, raw.byteOffset, raw.byteLength).getUint32(0, true)
-  check(count <= limit && raw.length === 4 + 64 * count)
+  check(count <= max && raw.length === 4 + 64 * count)
   const hashes = new Map()
   function read(offset) {
     let value = ''
@@ -67,8 +82,17 @@ export async function decodeTrust(key, accountId, blob) {
 }
 
 export function compareTrust(reference, current) {
-  validate(reference)
-  validate(current)
+  validate(reference, limit)
+  validate(current, limit)
+  for (const [id, digest] of reference) {
+    if (current.get(id) !== digest) throw new Error('Un événement connu manque ou a été remplacé.')
+  }
+  return current.size - reference.size
+}
+
+export function compareTrustV2(reference, current) {
+  validate(reference, limitV2)
+  validate(current, limitV2)
   for (const [id, digest] of reference) {
     if (current.get(id) !== digest) throw new Error('Un événement connu manque ou a été remplacé.')
   }

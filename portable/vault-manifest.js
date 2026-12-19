@@ -14,10 +14,10 @@ function fields(object,names) {
     Object.keys(object).length===names.length && names.every(key=>Object.hasOwn(object,key)))
 }
 
-function contents(manifest,large) {
+function contents(manifest,large,maxEntries=100000) {
   fields(manifest,['entries','preferences','playlists','history'])
   const {entries,preferences,playlists,history}=manifest
-  check(Array.isArray(entries) && entries.length<=(large?100000:5000),large?'La sauvegarde accepte 100 000 éléments au maximum.':'La sauvegarde accepte 5 000 éléments au maximum.')
+  check(Array.isArray(entries) && entries.length<=(large?maxEntries:5000),large?'La sauvegarde accepte '+maxEntries+' éléments au maximum.':'La sauvegarde accepte 5 000 éléments au maximum.')
   fields(preferences,['theme','audio','subtitle'])
   check(['','light','dark'].includes(preferences.theme) && text(preferences.audio,64) && text(preferences.subtitle,64))
   const files=new Set(), folders=new Map([['',0]])
@@ -62,11 +62,11 @@ export function validateManifest(manifest) {
   contents(manifest,false)
 }
 
-export function validateVault(manifest) {
+export function validateVault(manifest,{limit=100000}={}) {
   fields(manifest,['entries','preferences','playlists','history','profiles'])
   const {profiles,...index}=manifest
-  contents(index,true)
-  check(Array.isArray(profiles) && profiles.length<=100000)
+  contents(index,true,limit)
+  check(Array.isArray(profiles) && profiles.length<=limit)
   const ids=new Set()
   for (const item of profiles) {
     fields(item,['id','label','url','username','region',...(Object.hasOwn(item,'reference')?['reference']:[])])
@@ -81,5 +81,5 @@ export function validateVault(manifest) {
   for (const item of index.entries)
     count+=1+Number(!!item.tags.length)+Number(item.favorite)+Number(!!item.resume||dated.has(item.id))
   for (const list of index.playlists) count+=list.ids.length
-  check(count>0 && count<=100000,'La restauration doit produire entre 1 et 100 000 événements.')
+  check(count>0 && count<=limit,'La restauration doit produire entre 1 et '+limit+' événements.')
 }

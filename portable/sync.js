@@ -3,6 +3,8 @@ import {pollAllowed,failedPoll,clearPoll} from './reconnect.js'
 export const SYNC_LABELS={
   upToDate:'À jour',
   checking:'Vérification en cours',
+  verifying:'Relecture intégrale du journal',
+  deferred:'Synchronisation différée',
   pending:'Modifications en attente',
   strictRequired:'Contrôle complet requis',
   offline:'Hors ligne — vérification impossible'
@@ -12,7 +14,7 @@ export const SYNC_LABELS={
 export function synchronize(ready, changed, status, options={}) {
   const running=new WeakSet()
   const seen=new WeakMap()
-  let timer, channel
+  let timer, channel, lastBatchSync=0, deferredManual=false
   const emitState=options.onState
   const channelName='guuu-sync-v1'
 
@@ -22,20 +24,30 @@ export function synchronize(ready, changed, status, options={}) {
     try { channel.postMessage({type:'invalidate',vaultId}) } catch { /* ignore */ }
   }
 
-  async function poll(forceFull=false) {
+  async function poll(forceFull=false, verifySources=false, signal) {
     const session=ready()
-    if(!session || session.locked || running.has(session) || (typeof document!=='undefined' && document.hidden && !forceFull) || !pollAllowed(session)) return
+    if(!session){
+      if(forceFull || verifySources){
+        deferredManual=true
+        status('Synchronisation différée pendant l’opération en cours.')
+        emitState?.(SYNC_LABELS.deferred)
+      }
+      return
+    }
+    if(session.locked || running.has(session) || (typeof document!=='undefined' && document.hidden && !forceFull && !verifySources) || !pollAllowed(session)) return
     if(typeof navigator!=='undefined' && navigator.onLine===false){
       emitState?.(SYNC_LABELS.offline)
       return
     }
+    deferredManual=false
     running.add(session)
-    emitState?.(SYNC_LABELS.checking)
+    emitState?.(verifySources ? SYNC_LABELS.verifying : SYNC_LABELS.checking)
     try {
-      if(forceFull || !session.pollJournal) await session.refresh()
+      if(verifySources) await session.refresh(undefined,true,signal)
+      else if(forceFull || !session.pollJournal) await session.refresh(undefined,false,signal)
       else await session.pollJournal()
       clearPoll(session)
-      if(!timer || session!==ready() || session.locked) return
+      if(signal?.aborted || !timer || session!==ready() || session.locked) return
       if(seen.get(session)!==session.revision) {
         changed()
         seen.set(session,session.revision)
@@ -44,7 +56,7 @@ export function synchronize(ready, changed, status, options={}) {
       status('')
       emitState?.(session.strictMode ? SYNC_LABELS.strictRequired : SYNC_LABELS.upToDate)
     } catch(error) {
-      if(!timer || session.locked) return
+      if(signal?.aborted || error?.name==='AbortError' || !timer || session.locked) return
       const retry=failedPoll(session,error)
       if(session===ready()){
         status(retry?'Synchronisation interrompue. Nouvelle tentative automatique.':
@@ -97,8 +109,20 @@ export function synchronize(ready, changed, status, options={}) {
       window.removeEventListener('pageshow',start)
     }
   }
-  cleanup.syncNow=()=>poll(false)
-  cleanup.verifyFullJournal=()=>poll(true)
+  cleanup.syncNow=()=>poll(true,false)
+  cleanup.verifyFullJournal=(signal)=>poll(true,true,signal)
+  cleanup.onBatchGroup=()=>{
+    const now=Date.now()
+    if(now-lastBatchSync>=5000){
+      lastBatchSync=now
+      return poll(false,false)
+    }
+  }
+  cleanup.onBatchComplete=()=>{
+    lastBatchSync=Date.now()
+    return poll(false,false)
+  }
+  cleanup.hasDeferred=()=>deferredManual
   cleanup.notifyLocalWrite=vaultId=>notifyTabs(vaultId)
   return cleanup
 }

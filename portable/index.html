@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; form-action 'none'; object-src 'none'; worker-src 'self' blob:">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta name="guuu-version" content="0.1.0-rc23">
+  <meta name="guuu-version" content="0.1.0-rc24">
   <meta name="guuu-remember" content="enabled">
   <meta name="guuu-auto-unlock" content="enabled">
   <meta name="guuu-share-table" content="disabled">
@@ -106,13 +106,26 @@
     </div>
     <button id="unlock" class="primary">Se connecter</button>
     <div class="actions">
+      <button type="button" id="local-retry" hidden>Réessayer</button>
+      <button type="button" id="local-diagnose">Vérifier le journal</button>
       <button type="button" id="other-vault">Changer de compte</button>
       <button type="button" id="edit-local">Mettre à jour mes accès</button>
       <button type="button" id="move-local">Modifier l’emplacement</button>
       <button type="button" id="recover-local">Clé de récupération</button>
       <button type="button" id="forget-local">Oublier cet appareil</button>
     </div>
-    <small>Pour modifier les accès ou l’emplacement, saisissez d’abord le mot de passe du coffre. La récupération exige les accès S3.</small>
+    <section id="local-diag" class="backup-panel" hidden aria-live="polite">
+      <p id="local-diag-result" role="status"></p>
+      <label>Repère de confiance (.guuutrust, facultatif)<input type="file" id="local-diag-trust" accept=".guuutrust" autocomplete="off"></label>
+      <details id="local-rebaseline" hidden>
+        <summary>Établir une nouvelle référence locale (dernier recours)</summary>
+        <p>Attention : cette action remplace le repère enregistré sans pouvoir prouver à elle seule l’historique antérieur. Sauvegardez d’abord le profil actuel ou comparez avec un appareil de référence.</p>
+        <button type="button" id="local-rebaseline-backup">Télécharger le profil actuel</button>
+        <label><input type="checkbox" id="local-rebaseline-ack" autocomplete="off">Je comprends la perte de continuité et souhaite établir une nouvelle référence v2 sur l’état distant actuel.</label>
+        <button type="button" id="local-rebaseline-apply" disabled>Établir une nouvelle référence v2</button>
+      </details>
+    </section>
+    <small>Pour modifier les accès, l’emplacement ou vérifier le journal, saisissez d’abord le mot de passe du coffre. La récupération exige les accès S3.</small>
   </form>
   <section class="intro">
     <button id="back" hidden>Revenir au compte ouvert</button>

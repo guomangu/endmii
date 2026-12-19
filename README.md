@@ -4,13 +4,20 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 **Une application GUUU et un stockage S3 suffisent.** Le site Web permet aux personnes sans application d’ouvrir les liens dans leur navigateur. Vous pouvez héberger vous-même cette interface statique.
 
-[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC22](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc22) · [Fichiers sur main](releases/v0.1.0-rc22/) · [Guide technique](DEVELOPPEMENT.md)
+[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC24](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc24) · [Fichiers sur main](releases/v0.1.0-rc24/) · [Guide technique](DEVELOPPEMENT.md)
 
-> **La RC22 est une préversion Linux, Windows et Web.** Android reste sur la RC17 signée. Le site public peut servir une version antérieure. Commencez avec des fichiers de test et gardez une copie indépendante de vos données.
+> **La RC24 est une préversion Linux (révision 22) et Web.** Windows reste sur la RC22 et Android sur la RC17 signée. Le site public peut servir une version antérieure. Commencez avec des fichiers de test et gardez une copie indépendante de vos données.
 
-**Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC22. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
+**Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC24. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
 
-## Nouveautés de la RC22
+## Nouveautés de la RC24
+
+La RC24 intègre l’ensemble des améliorations de l’audit du 19 décembre 2026 (reconnexion multiappareil et import massif de petits fichiers) :
+
+- **Reconnexion multiappareil sans effacer le profil (J1, J2, J3, J4)** : nouveau repère local chiffré **v2** (`local-anchor.js`), indépendant de l’index effaçable, vérifiant l’inclusion complète des événements connus même lors d’écritures concurrentes à même horloge. L’écran verrouillé ajoute **Vérifier le journal** (diagnostic en lecture seule, import `.guuutrust`, procédure séparée de nouvelle référence avec sauvegarde préalable) et **Réessayer**. Réconciliation CAS entre onglets d’un même profil, synchronisation bornée en fin de lot et relecture intégrale (`verifySources=true`) pour `verifyFullJournal`.
+- **Import rapide de petits fichiers et arborescences massives (T1–T6, J5)** : parallélisme inter-fichiers borné pour les fichiers ≤ 256 Kio (4 sur bureau, 2 sur mobile, repli séquentiel disponible) avec publication ordonnée et plafond global d’octets en vol, suppression du plafond de 10 000 fichiers par sélection (Web, glisser-déposer et sélecteur natif Fedora), arrêt propre des écritures en vol avant rejet de lot, compteurs de réussite stricts, index privé O(1) parent+nom, coordinateur global de saturation S3 (429/503/`Retry-After`) et capacité étendue au-delà de 100 000 événements (repère de confiance `GUUUTR02`).
+
+### Rappels des RC22–RC23
 
 La RC22 corrige les coupures et la durée qui augmente pendant la lecture de certains MKV sur Fedora. La conversion audio en Opus calcule maintenant les positions à partir des échantillons encodés. Consultez les [essais et limites](QUALIFICATION.md) et le [guide d’auto-hébergement](AUTO_HEBERGEMENT.md).
 
@@ -54,18 +61,18 @@ Les versions RC17 proposent encore une reconstruction manuelle de l’index. Sur
 <a id="installation"></a>
 ## Télécharger et installer
 
-La [RC22](releases/v0.1.0-rc22/) propose cinq fichiers et leurs empreintes. Sur Android, conservez la [RC17](releases/v0.1.0-rc17/) en attendant une mise à jour portant le même certificat.
+La [RC24](releases/v0.1.0-rc24/) propose les paquets Linux (révision 22) et l’archive Web avec leurs empreintes. Windows reste disponible sur la [RC22](releases/v0.1.0-rc22/) et Android sur la [RC17](releases/v0.1.0-rc17/) signée.
 
 | Plateforme | Fichier ou accès | Installation |
 |---|---|---|
 | Android 9 et plus | [APK RC17](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-android.apk) | Transférez le fichier sur le téléphone. Ouvrez-le depuis Fichiers. Autorisez ponctuellement cette source si nécessaire, installez puis retirez cette autorisation. Gardez Android System WebView à jour. |
-| Windows x64 | [Archive ZIP](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc22/guuu-windows-x86_64.zip) | Extrayez tout le ZIP. Lancez **guuu-windows.exe**. Le navigateur ouvre une adresse locale. **guuu.exe** est l’outil en ligne de commande. |
-| Fedora 44 et 45 x86-64 | [RPM](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc22/guuu-0.1.0-17.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
-| Debian 13 amd64 | [DEB](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc22/guuu_0.1.0-17_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
-| Linux x86-64 | [Archive Linux](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc22/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
-| Navigateur et site autonome | [Accès immédiat](https://guuu.fr/portable/) · [ZIP RC22](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc22/guuu-web.zip) | [Servir le contenu du ZIP sous HTTPS](#web-autonome) pour un navigateur ou une installation PWA. |
+| Windows x64 | [Archive ZIP RC22](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc22/guuu-windows-x86_64.zip) | Extrayez tout le ZIP. Lancez **guuu-windows.exe**. Le navigateur ouvre une adresse locale. **guuu.exe** est l’outil en ligne de commande. |
+| Fedora 44 et 45 x86-64 | [RPM RC24](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc24/guuu-0.1.0-22.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
+| Debian 13 amd64 | [DEB RC24](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc24/guuu_0.1.0-22_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
+| Linux x86-64 | [Archive Linux RC24](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc24/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
+| Navigateur et site autonome | [Accès immédiat](https://guuu.fr/portable/) · [ZIP RC24](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc24/guuu-web.zip) | [Servir le contenu du ZIP sous HTTPS](#web-autonome) pour un navigateur ou une installation PWA. |
 
-**Avec la RC22, révision 17**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
+**Avec la RC24, révision 22**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
 
 **Vidéo sous Linux.** Cliquez sur l’icône dans le coin supérieur gauche de la vidéo. Le lecteur agrandit la fenêtre en conservant la surface de lecture et les sous-titres. Déplacez le pointeur pour retrouver les commandes. Échap revient au lecteur en fenêtre.
 

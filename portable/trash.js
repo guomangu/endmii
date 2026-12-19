@@ -31,7 +31,7 @@ function include(total,item){
 // projectMoves guarantees parents before children, even if a folder was
 // moved beneath a newer folder. A single forward pass avoids recursive walks.
 function walk(entries,visit){
-  check(Array.isArray(entries) && entries.length<=100000)
+  check(Array.isArray(entries) && entries.length<=2000000)
   const folders=new Map(),seen=new Set()
   for(const item of entries){
     check(valid(item?.id) && !seen.has(item.id) && typeof item.folder==='boolean' &&
@@ -85,7 +85,7 @@ export function moveResolver(){
 }
 
 export function projectTrash(entries,events){
-  check(Array.isArray(events) && events.length<=100000)
+  check(Array.isArray(events) && events.length<=2000000)
   if(!events.length) return {entries,trash:[]}
   const index=new Map(),pending=new Map()
   for(const event of events){

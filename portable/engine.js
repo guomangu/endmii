@@ -4,6 +4,7 @@ import {moveResolver,validateTrash,projectTrash,trashSelection} from './trash.js
 import {legacyId,identityV1,identityV2,parseReference} from './vault-identity.js'
 import {indexEligible,inventory,unchanged,usable,readIndex,publishIndex} from './journal-index.js'
 import {loadLocalIndex,saveLocalIndex,clearLocalIndex} from './local-index.js'
+import {saveLocalAnchor,loadLocalAnchor} from './local-anchor.js'
 import {matchesSearch} from './sort.js'
 import {sendPairing} from './pairing.js'
 import {parseLink,newLinkRoute} from './link-origin.js'
@@ -12,14 +13,15 @@ import {profile} from './profiles.js'
 import {ClipboardError,planPaste,projectMoves} from './clipboard.js'
 import {mediaMetadata,validMedia} from './metadata.js'
 import {thumbnailBytes,MAX_THUMB} from './thumbs.js'
-import {normalize,S3,S3Error,transferRetry} from './s3.js'
+import {normalize,S3,S3Error,transferRetry,ConcurrencyCoordinator} from './s3.js'
 import {createKeys,unlockKeys,seal,unseal,sha256,randomId} from './crypto.js'
 
-const PART = 4 * 1024 ** 2, MAX_FILE = 2 * 1024 ** 4, MAX_EVENTS = 100000, MAX_READ = 100000
+const PART = 4 * 1024 ** 2, MAX_FILE = 2 * 1024 ** 4, MAX_EVENTS = 100000, MAX_WRITE_EVENTS = 1000000, MAX_READ = 2000000
+const SMALL_FILE_MAX = 256 * 1024, DEFAULT_GROUP_SIZE = 256
 // Reserve one journal slot for each observed deletion that can still be restored.
-export function trashCapacity(used,pending,changes,restore){
+export function trashCapacity(used,pending,changes,restore,limit=MAX_EVENTS){
   return [used,pending,changes].every(integer) && changes>0 && pending<=used &&
-    (restore ? changes<=pending && used+changes<=MAX_EVENTS : used+pending+2*changes<=MAX_EVENTS)
+    (restore ? changes<=pending && used+changes<=limit : used+pending+2*changes<=limit)
 }
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const decode = bytes => JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
@@ -217,18 +219,29 @@ async function journalCommitment(prefix,events,hashes,clock){
   const digest=await sha256(encode(['GUUU-journal-anchor-v1',prefix,clock,records]))
   return Object.freeze({version:1,count:ids.length,clock,digest})
 }
-function changedJournal(){
-  return Object.assign(new VaultError('Journal différent du repère enregistré. Vérifiez les ajouts concurrents ou un éventuel recul par un audit manuel.'),{code:'journal_changed'})
+function changedJournal(details){
+  return Object.assign(new VaultError('Journal différent du repère enregistré. Vérifiez les ajouts concurrents ou un éventuel recul par un audit manuel.'),{code:'journal_changed',...(details?{details}:{})})
 }
 
-export async function open(config,password,{journalAnchor=config?.journalAnchor,reference=config?.reference,create=false,automatic=false,version,onRecovery,onReference,repairDescriptor=false,recover=false,kit=false,skipIndex=false,signal,onFolder,onDiagnostics,onProgress=()=>{}}={}) {
+function validAnchor(anchor,create,repairDescriptor){
+  if(!anchor) return true
+  if(create || repairDescriptor) return false
+  if(anchor.version===2){
+    return Object.keys(anchor).length===5 && integer(anchor.clock) && anchor.clock<2**48 &&
+      integer(anchor.count) && (anchor.count===0)===(anchor.clock===0) &&
+      validId(anchor.digest) && typeof anchor.storeGen==='string' && /^[a-f0-9]{16,64}$/.test(anchor.storeGen)
+  }
+  return Object.keys(anchor).length===4 && anchor.version===1 &&
+    integer(anchor.clock) && anchor.clock<2**48 &&
+    integer(anchor.count) && anchor.count<=MAX_READ && (anchor.count===0)===(anchor.clock===0) &&
+    validId(anchor.digest)
+}
+
+export async function open(config,password,{journalAnchor=config?.journalAnchor,anchorProfileId=config?.anchorProfileId,anchorBackend,trustFile=config?.trustFile,reference=config?.reference,create=false,automatic=false,version,onRecovery,onReference,repairDescriptor=false,recover=false,kit=false,skipIndex=false,signal,onFolder,onDiagnostics,onProgress=()=>{}}={}) {
   check(globalThis.crypto?.subtle,'WebCrypto indisponible. Utilisez une origine HTTPS.')
   check(typeof password === 'string' && password.length <= 4096 && !(create && recover),'Mode de connexion invalide.')
   const anchor=journalAnchor===undefined ? undefined : {...journalAnchor}
-  if(anchor && (create || repairDescriptor || Object.keys(anchor).length!==4 ||
-    anchor.version!==1 || !integer(anchor.clock) || anchor.clock>=2**48 ||
-    !integer(anchor.count) || anchor.count>MAX_EVENTS || (anchor.count===0)!==(anchor.clock===0) ||
-    !validId(anchor.digest))) throw changedJournal()
+  if(!validAnchor(anchor,create,repairDescriptor)) throw changedJournal({reason:'invalid_anchor'})
   const metrics=typeof onDiagnostics==='function' ? {pages:0,gets:0,bytes:0,peak:0} : null
   const started=metrics && performance.now()
   const mark=phase=>{ if(metrics) metrics[phase]=Math.round(performance.now()-started) }
@@ -337,7 +350,7 @@ export async function open(config,password,{journalAnchor=config?.journalAnchor,
     const session = new Session(sessionToken, id, coordinates, prefix, key, recovery, store, controller, envelope.slice(), 'owner', coordinates, await connection(normalized,prefix,'owner'))
     onProgress('Inventaire du journal chiffré…')
     mark('keyReadyMs')
-    await session.initializeJournal(onProgress,anchor ? undefined : onFolder,metrics,skipIndex || create || recover || kit,anchor)
+    await session.initializeJournal(onProgress,anchor ? undefined : onFolder,metrics,skipIndex || create || recover || kit,anchor,{anchorProfileId,anchorBackend,trustFile})
     mark('indexedMs')
     controller.signal.throwIfAborted()
     return session
@@ -354,6 +367,199 @@ export async function open(config,password,{journalAnchor=config?.journalAnchor,
       // Observers must never change connection semantics.
       try { Promise.resolve(onDiagnostics({...metrics})).catch(()=>{}) } catch {}
     }
+  }
+}
+
+// Read-only diagnostic from the locked screen (Audit J2).
+// Never activates a session, never writes to S3, never modifies profile/keyring/index/resume.
+export async function diagnoseJournal(config,password,{journalAnchor=config?.journalAnchor,anchorProfileId=config?.anchorProfileId,anchorBackend,trustFile,reference=config?.reference,signal,onProgress=()=>{}}={}){
+  check(globalThis.crypto?.subtle,'WebCrypto indisponible. Utilisez une origine HTTPS.')
+  check(typeof password==='string' && password.length<=4096,'Mot de passe invalide.')
+  const explicit=reference===undefined ? null : parseReference(reference)
+  const normalized=normalize(explicit && !config?.username ? {...config,username:'Coffre'} : config)
+  const {id,prefix}=explicit ?? identityV1(await accountId(normalized))
+  const moved=explicit && (explicit.version===2 || await accountId(normalized)!==id)
+  const coordinates=moved ? {...normalized,reference:prefix} : normalized
+  const controller=new AbortController()
+  const store=new S3(normalized,prefix,controller.signal)
+  const cancel=()=>controller.abort()
+  signal?.throwIfAborted()
+  signal?.addEventListener('abort',cancel,{once:true})
+  let session
+  try{
+    onProgress('Authentification en lecture seule…')
+    const [listed,envelope,complete]=await Promise.all([
+      store.list('account.key'),
+      store.get('account.key',184),
+      readDescriptor(store,prefix,true)
+    ])
+    controller.signal.throwIfAborted()
+    check(listed.includes('account.key') && envelope,'Compte introuvable ou enveloppe absente.')
+    check(complete,'Descripteur v2 absent ou incohérent.')
+    let key
+    try{ key=await unlockKeys(envelope,password,keyScope(prefix),false) }
+    catch{ throw new VaultError('Mot de passe incorrect ou enveloppe du compte altérée.') }
+    controller.signal.throwIfAborted()
+    session=new Session(sessionToken,id,coordinates,prefix,key,undefined,store,controller,envelope.slice(),'owner',coordinates,await connection(normalized,prefix,'owner'))
+    onProgress('Lecture intégrale du journal sans cache…')
+    const snapshot=await session.readFullSnapshotForDiagnostic(onProgress,signal)
+    controller.signal.throwIfAborted()
+    const remoteCount=snapshot.hashes.size
+    const anchor=journalAnchor
+    if(!anchor){
+      return {
+        status:'no_anchor',anchorVersion:0,knownCount:0,remoteCount,addedCount:remoteCount,
+        missingCount:0,replacedCount:0,canRetry:true,canRebaseline:false,
+        detail:'Aucun repère local enregistré pour ce profil. Vous pouvez vous connecter normalement.'
+      }
+    }
+    if(!validAnchor(anchor,false,false)){
+      return {
+        status:'anchor_invalid',anchorVersion:anchor.version||0,knownCount:0,remoteCount,addedCount:0,
+        missingCount:0,replacedCount:0,canRetry:false,canRebaseline:true,
+        detail:'Le repère local enregistré est illisible ou mal formé.'
+      }
+    }
+    if(anchor.version===2){
+      const loaded=await loadLocalAnchor(key,{profileId:anchorProfileId||id,prefix,origin:normalized.url},{
+        expectedGen:anchor.storeGen,expectedDigest:anchor.digest,expectedCount:anchor.count,backend:anchorBackend
+      })
+      if(!loaded){
+        return {
+          status:'anchor_missing',anchorVersion:2,knownCount:anchor.count,remoteCount,addedCount:0,
+          missingCount:0,replacedCount:0,canRetry:false,canRebaseline:true,
+          detail:'Les données chiffrées du repère local v2 sont absentes ou altérées sur cet appareil.'
+        }
+      }
+      let missingCount=0, replacedCount=0
+      for(const [evId,digest] of loaded.hashes){
+        const cur=snapshot.hashes.get(evId)
+        if(cur===undefined) missingCount++
+        else if(cur!==digest) replacedCount++
+      }
+      if(missingCount || replacedCount){
+        return {
+          status:'missing_or_replaced',anchorVersion:2,knownCount:loaded.hashes.size,remoteCount,
+          addedCount:Math.max(0,remoteCount-(loaded.hashes.size-missingCount)),
+          missingCount,replacedCount,canRetry:false,canRebaseline:false,
+          detail:`${missingCount} événement(s) connu(s) absent(s) et ${replacedCount} remplacé(s). Maintenez le blocage et restaurez depuis une copie vérifiée.`
+        }
+      }
+      return {
+        status:'ok_v2',anchorVersion:2,knownCount:loaded.hashes.size,remoteCount,
+        addedCount:remoteCount-loaded.hashes.size,missingCount:0,replacedCount:0,
+        canRetry:true,canRebaseline:false,
+        detail:`Tous les ${loaded.hashes.size} événement(s) connus sont présents et identiques (${remoteCount-loaded.hashes.size} ajout(s)). Vous pouvez réessayer la connexion.`
+      }
+    }
+    // Anchor v1
+    const known=await journalCommitment(prefix,snapshot.next,snapshot.hashes,anchor.clock)
+    if(known.count===anchor.count && known.digest===anchor.digest){
+      return {
+        status:'ok_v1_upgradeable',anchorVersion:1,knownCount:anchor.count,remoteCount,
+        addedCount:remoteCount-anchor.count,missingCount:0,replacedCount:0,
+        canRetry:true,canRebaseline:false,
+        detail:`Le repère v1 correspond exactement (${anchor.count} événements connus, ${remoteCount-anchor.count} ajout(s)). La connexion peut passer au repère v2.`
+      }
+    }
+    if(trustFile instanceof Blob){
+      try{
+        const {decodeTrust}=await import('./trust.js')
+        const refHashes=await decodeTrust(key,id,trustFile)
+        let missingCount=0, replacedCount=0
+        const refEvents=new Map()
+        for(const [evId,digest] of refHashes){
+          const cur=snapshot.hashes.get(evId)
+          if(cur===undefined) missingCount++
+          else if(cur!==digest) replacedCount++
+          else if(snapshot.next.has(evId)) refEvents.set(evId,snapshot.next.get(evId))
+        }
+        if(missingCount || replacedCount){
+          return {
+            status:'missing_or_replaced',anchorVersion:1,knownCount:refHashes.size,remoteCount,
+            addedCount:0,missingCount,replacedCount,canRetry:false,canRebaseline:false,
+            detail:`Le repère importé détecte ${missingCount} événement(s) absent(s) et ${replacedCount} remplacé(s). Maintenez le blocage.`
+          }
+        }
+        const recomputed=await journalCommitment(prefix,refEvents,refHashes,anchor.clock)
+        if(recomputed.count===anchor.count && recomputed.digest===anchor.digest){
+          return {
+            status:'ok_v1_via_trust',anchorVersion:1,knownCount:refHashes.size,remoteCount,
+            addedCount:remoteCount-refHashes.size,missingCount:0,replacedCount:0,
+            canRetry:true,canRebaseline:false,
+            detail:`Le repère de confiance importé confirme le repère v1 enregistré et l’inclusion des ${refHashes.size} événements connus (${remoteCount-refHashes.size} ajout(s)).`
+          }
+        }
+        return {
+          status:'v1_uncertain',anchorVersion:1,knownCount:anchor.count,remoteCount,
+          addedCount:0,missingCount:0,replacedCount:0,canRetry:false,canRebaseline:true,
+          detail:'Le fichier de confiance importé est valide mais ne correspond pas exactement au repère v1 enregistré (export plus ancien ou partiel).'
+        }
+      }catch{
+        return {
+          status:'v1_uncertain',anchorVersion:1,knownCount:anchor.count,remoteCount,
+          addedCount:0,missingCount:0,replacedCount:0,canRetry:false,canRebaseline:true,
+          detail:'Le fichier de confiance importé est illisible ou lié à un autre compte.'
+        }
+      }
+    }
+    return {
+      status:'v1_uncertain',anchorVersion:1,knownCount:anchor.count,remoteCount,
+      addedCount:0,missingCount:0,replacedCount:0,canRetry:false,canRebaseline:true,
+      detail:`Le repère v1 enregistré (${anchor.count} événements jusqu’à l’horloge ${anchor.clock}) diverge de la vue distante (${known.count} événements jusqu’à cette horloge, ${remoteCount} au total). Un ajout concurrent d’un autre appareil ou une modification peut l’expliquer. Importez un repère .guuutrust de confiance ou comparez avec un appareil de référence.`
+    }
+  }catch(error){
+    if(error instanceof S3Error || error?.name==='TypeError' || error?.status===401 || error?.status===403){
+      return {
+        status:'network_or_access_error',anchorVersion:journalAnchor?.version||0,knownCount:journalAnchor?.count||0,
+        remoteCount:0,addedCount:0,missingCount:0,replacedCount:0,canRetry:true,canRebaseline:false,
+        detail:error.status===401 || error.status===403
+          ? 'Accès S3 refusé. Vérifiez vos clés et permissions, aucun recul n’est prouvé.'
+          : 'Erreur réseau ou stockage temporairement inaccessible. Vérifiez la connexion puis réessayez.'
+      }
+    }
+    throw error
+  }finally{
+    signal?.removeEventListener('abort',cancel)
+    if(session) session.lock()
+    else controller.abort()
+  }
+}
+
+// Explicit separate rebaseline after user backup + warning acknowledgement (Audit J2).
+export async function rebaselineJournalAnchor(config,password,{profileId,anchorBackend,reference=config?.reference,signal,onProgress=()=>{}}={}){
+  check(globalThis.crypto?.subtle,'WebCrypto indisponible. Utilisez une origine HTTPS.')
+  const explicit=reference===undefined ? null : parseReference(reference)
+  const normalized=normalize(explicit && !config?.username ? {...config,username:'Coffre'} : config)
+  const {id,prefix}=explicit ?? identityV1(await accountId(normalized))
+  const moved=explicit && (explicit.version===2 || await accountId(normalized)!==id)
+  const coordinates=moved ? {...normalized,reference:prefix} : normalized
+  const controller=new AbortController()
+  const store=new S3(normalized,prefix,controller.signal)
+  const cancel=()=>controller.abort()
+  signal?.throwIfAborted()
+  signal?.addEventListener('abort',cancel,{once:true})
+  let session
+  try{
+    onProgress('Relecture intégrale pour établir le nouveau repère v2…')
+    const [listed,envelope,complete]=await Promise.all([
+      store.list('account.key'),
+      store.get('account.key',184),
+      readDescriptor(store,prefix,true)
+    ])
+    check(listed.includes('account.key') && envelope && complete,'Compte introuvable ou descripteur absent.')
+    const key=await unlockKeys(envelope,password,keyScope(prefix),false)
+    session=new Session(sessionToken,id,coordinates,prefix,key,undefined,store,controller,envelope.slice(),'owner',coordinates,await connection(normalized,prefix,'owner'))
+    const snapshot=await session.readFullSnapshotForDiagnostic(onProgress,signal)
+    controller.signal.throwIfAborted()
+    const generation=randomId()
+    return await saveLocalAnchor(key,{profileId:profileId||id,prefix,origin:normalized.url},snapshot.hashes,{
+      clock:snapshot.clock,generation,backend:anchorBackend
+    })
+  }finally{
+    signal?.removeEventListener('abort',cancel)
+    if(session) session.lock()
+    else controller.abort()
   }
 }
 
@@ -520,6 +726,10 @@ class Session {
     })
   }
   #anchor
+  #anchorV2
+  #localAnchorIdentity(profileId){
+    return {profileId:profileId || this.#uploadProfile || this.id,prefix:this.#prefix,origin:this.#config?.url || this.#coordinates?.url || ''}
+  }
   async journalAnchor(){
     this.#owner()
     // Only reuse a commitment in the same authenticated session and revision.
@@ -531,14 +741,38 @@ class Session {
     this.#owner()
     return result
   }
+  async saveJournalAnchorV2(profileId,backend){
+    this.#owner()
+    const targetId=profileId || this.#uploadProfile || this.id
+    const rev=this.revision
+    const clock=this.#clock
+    if(this.#anchorV2 && this.#anchorV2.profileId===targetId && this.#anchorV2.rev===rev && this.#anchorV2.clock===clock && !backend){
+      return this.#anchorV2.meta
+    }
+    const generation=randomId()
+    const meta=await saveLocalAnchor(this.#key,this.#localAnchorIdentity(targetId),this.#hashes,{clock,generation,backend})
+    this.#owner()
+    if(!backend && this.revision===rev && this.#clock===clock){
+      this.#anchorV2={profileId:targetId,rev,clock,meta}
+    }
+    return meta
+  }
   async localFingerprint(){ return sha256(this.#envelope) }
   get coordinates() { return this.#coordinates }
   get profiles() { return this.#access==='owner' ? structuredClone(this.#projection().profiles) : [] }
   #parents=new Map()
   #visible=new Set()
   #pendingRestores=new Set()
+  #nameIndex=null
   #treeRevision=0
   #playlistRevision=0
+  journalCapacity(){
+    this.#active()
+    const used=this.revision
+    const reserved=this.#pendingRestores.size
+    const remaining=Math.max(0,MAX_WRITE_EVENTS-used-reserved)
+    return {used,reserved,writeLimit:MAX_WRITE_EVENTS,readLimit:MAX_READ,remaining,nearLimit:used+reserved>=MAX_WRITE_EVENTS*0.9}
+  }
   #key; #store; #controller; #prefix; #events = new Map(); #clock = 0; #queue = Promise.resolve()
   constructor(token,id,{url,region,username,reference},prefix,key,recovery,store,controller,envelope,access,config,connectionId) {
     this.#connectionId=connectionId
@@ -620,8 +854,10 @@ class Session {
   }
   lock() {
     this.#cached=this.#index=this.#artCache=undefined
+    this.#nameIndex=null
     this.#witness=undefined
     this.#anchor=undefined
+    this.#anchorV2=undefined
     this.#events.clear()
     this.#parents.clear()
     this.#visible.clear()
@@ -651,13 +887,91 @@ class Session {
     this.#queue = run.catch(()=>{})
     return run
   }
-  initializeJournal(progress,onFolder,metrics,skipIndex=false,anchor) {
+  readFullSnapshotForDiagnostic(progress=()=>{},signal){
+    return this.#serial(()=>this.#snapshot(true,progress,undefined,undefined,undefined,{skipIndex:true,signal}))
+  }
+  initializeJournal(progress,onFolder,metrics,skipIndex=false,anchor,anchorOptions={}) {
     return this.#serial(async()=>{
-      const snapshot=await this.#snapshot(false,undefined,progress,onFolder,metrics,{skipIndex})
+      let snapshot=await this.#snapshot(false,undefined,progress,onFolder,metrics,{skipIndex})
       let known
-      if(anchor){
+      const ensureFresh=async()=>{
+        if(snapshot.localReused>0 || snapshot.indexed>0){
+          snapshot=await this.#snapshot(true,undefined,progress,undefined,metrics,{skipIndex:true})
+        }
+      }
+      if(anchor?.version===2){
+        const loaded=await loadLocalAnchor(this.#key,this.#localAnchorIdentity(anchorOptions.anchorProfileId),{
+          expectedGen:anchor.storeGen,
+          expectedDigest:anchor.digest,
+          expectedCount:anchor.count,
+          backend:anchorOptions.anchorBackend
+        })
+        if(!loaded){
+          throw changedJournal({reason:'anchor_v2_missing',anchorVersion:2,expectedCount:anchor.count,remoteCount:snapshot.hashes.size})
+        }
+        const diff=hashes=>{
+          let missing=0, replaced=0
+          for(const [id,digest] of loaded.hashes){
+            const cur=hashes.get(id)
+            if(cur===undefined) missing++
+            else if(cur!==digest) replaced++
+          }
+          return {missing,replaced}
+        }
+        let checkDiff=diff(snapshot.hashes)
+        if(checkDiff.missing || checkDiff.replaced){
+          await ensureFresh()
+          checkDiff=diff(snapshot.hashes)
+        }
+        if(checkDiff.missing || checkDiff.replaced){
+          throw changedJournal({
+            reason:'missing_or_replaced',
+            anchorVersion:2,
+            expectedCount:loaded.hashes.size,
+            remoteCount:snapshot.hashes.size,
+            missingCount:checkDiff.missing,
+            replacedCount:checkDiff.replaced
+          })
+        }
+      }else if(anchor){
         known=await journalCommitment(this.#prefix,snapshot.next,snapshot.hashes,anchor.clock)
-        if(known.count!==anchor.count || known.digest!==anchor.digest) throw changedJournal()
+        if(known.count!==anchor.count || known.digest!==anchor.digest){
+          await ensureFresh()
+          known=await journalCommitment(this.#prefix,snapshot.next,snapshot.hashes,anchor.clock)
+        }
+        if(known.count!==anchor.count || known.digest!==anchor.digest){
+          let verifiedByTrust=false
+          if(anchorOptions.trustFile instanceof Blob){
+            try{
+              const {decodeTrust}=await import('./trust.js')
+              const refHashes=await decodeTrust(this.#key,this.id,anchorOptions.trustFile)
+              let ok=true
+              const refEvents=new Map()
+              for(const [id,digest] of refHashes){
+                if(snapshot.hashes.get(id)!==digest){ ok=false; break }
+                const ev=snapshot.next.get(id)
+                if(!ev){ ok=false; break }
+                refEvents.set(id,ev)
+              }
+              if(ok){
+                const recomputed=await journalCommitment(this.#prefix,refEvents,refHashes,anchor.clock)
+                if(recomputed.count===anchor.count && recomputed.digest===anchor.digest){
+                  verifiedByTrust=true
+                }
+              }
+            }catch{ verifiedByTrust=false }
+          }
+          if(!verifiedByTrust){
+            throw changedJournal({
+              reason:'v1_divergent',
+              anchorVersion:1,
+              expectedCount:anchor.count,
+              actualAtClock:known.count,
+              remoteCount:snapshot.hashes.size,
+              clock:anchor.clock
+            })
+          }
+        }
       }
       this.#commit(snapshot)
       if(known && known.count===snapshot.next.size && known.clock===snapshot.clock) this.#anchor=Promise.resolve(known)
@@ -740,7 +1054,7 @@ class Session {
   #localIndexStatus={state:'idle',reason:'',localReused:0,remoteReused:0,saved:false,eventCount:0,sizeBytes:0,validatedAt:0}
   #localIndexCleared=false
   #localIndexIdentity(){
-    return {profileId:this.id,prefix:this.#prefix,origin:this.#config.url}
+    return {profileId:this.id,prefix:this.#prefix,origin:this.#config?.url || this.#coordinates?.url || ''}
   }
   get localIndexStatus(){ return {...this.#localIndexStatus} }
   async clearLocalIndex(){
@@ -832,8 +1146,10 @@ class Session {
       for(const event of next.values()) if(event.trash?.restore) this.#pendingRestores.delete(event.trash.restore)
     }
     this.#cached=view
+    this.#nameIndex=null
     const changed=this.#events.size!==next.size
     this.#anchor=undefined
+    this.#anchorV2=undefined
     this.#events=next
     this.#clock=clock
     this.#hashes=hashes
@@ -1116,7 +1432,7 @@ class Session {
       check(['check','export','verify'].includes(mode) &&
         (mode==='verify' ? file instanceof Blob : file==null),'Mode de contrôle invalide.')
       try {
-        const {encodeTrust,decodeTrust,compareTrust}=await import('./trust.js')
+        const {encodeTrust,encodeTrustV2,decodeTrust,compareTrustV2}=await import('./trust.js')
         this.#active()
         let reference
         if (mode==='verify') {
@@ -1129,8 +1445,8 @@ class Session {
         const {next,hashes}=snapshot
         let added=0
         try {
-          compareTrust(this.#hashes,hashes)
-          if (mode==='verify') added=compareTrust(reference,hashes)
+          compareTrustV2(this.#hashes,hashes)
+          if (mode==='verify') added=compareTrustV2(reference,hashes)
         } catch { throw new VaultError('Un événement connu manque ou a été remplacé. Recul possible du journal.') }
         const media=[...next.values()].filter(e=>e.op==='add' && !e.folder)
         let bytes=0
@@ -1150,7 +1466,7 @@ class Session {
           if (entry.thumbnail) check(await this.#thumbnail(source,true),'Miniature absente.')
         }
         this.#active()
-        const blob=mode==='export' ? await encodeTrust(this.#key,this.id,hashes) : null
+        const blob=mode==='export' ? await (hashes.size>MAX_EVENTS ? encodeTrustV2(this.#key,this.id,hashes) : encodeTrust(this.#key,this.id,hashes)) : null
         await this.#checkEnvelope()
         const final=await this.#store.list('journal/')
         check(final.length===hashes.size && final.every(path=>hashes.has(path.slice(8))),
@@ -1182,7 +1498,7 @@ class Session {
     if (fields.op==='add') this.#deposit()
     else this.#owner()
     const reserved=fields.trash?.restore?0:this.#pendingRestores.size+(fields.trash?1:0)
-    check(this.revision+reserved<MAX_EVENTS,'Limite du journal atteinte. Les places de restauration sont réservées.')
+    check(this.revision+reserved<MAX_WRITE_EVENTS,'Limite du journal atteinte. Les places de restauration sont réservées.')
     const event = {v:1,id:randomId(),clock:this.#clock+1,...fields}
     validate(event)
     if (event.op === 'add') this.#folder(event.parent)
@@ -1196,26 +1512,51 @@ class Session {
     await this.#store.put(path,bytes)
     this.#active()
     this.#anchor=undefined
+    this.#anchorV2=undefined
     this.#clock=event.clock
     this.#events.set(event.id,event)
     this.#cached=this.#index=undefined
     this.#trackSelection(event)
     if(event.trash?.restore) this.#pendingRestores.delete(event.trash.restore)
     else if(event.trash) this.#pendingRestores.add(event.id)
-    if(event.op==='add') this.#visible.add(event.id)
+    if(event.op==='add'){
+      this.#visible.add(event.id)
+      // Audit T5: update private (parent, normalizedName) index incrementally without rebuilding projection.
+      if(this.#nameIndex){
+        const k=event.parent+'\0'+event.name.normalize('NFC').toLowerCase()
+        let list=this.#nameIndex.get(k)
+        if(!list){ list=[]; this.#nameIndex.set(k,list) }
+        list.push({id:event.id,parent:event.parent,name:event.name,folder:event.folder,size:event.size})
+      }
+    }else if(event.trash || event.move){
+      this.#nameIndex=null
+    }
     if(event.folder) this.#parents.set(event.id,event.parent)
     if(event.move && this.#parents.has(event.move.id)) this.#parents.set(event.move.id,event.move.parent)
     this.#hashes.set(event.id,hash)
     this.#notifyJournal()
     return event.id
   }
+  #ensureNameIndex(){
+    if(!this.#nameIndex){
+      const idx=new Map()
+      for(const e of this.#projection().entries){
+        const k=e.parent+'\0'+e.name.normalize('NFC').toLowerCase()
+        let list=idx.get(k)
+        if(!list){ list=[]; idx.set(k,list) }
+        list.push({id:e.id,parent:e.parent,name:e.name,folder:e.folder,size:e.size})
+      }
+      this.#nameIndex=idx
+    }
+    return this.#nameIndex
+  }
   #findFolder(parent,name) {
-    const key=name.normalize('NFC').toLowerCase()
-    return this.entries.find(e=>e.folder && e.parent===parent && e.name.normalize('NFC').toLowerCase()===key) || null
+    const list=this.#ensureNameIndex().get(parent+'\0'+name.normalize('NFC').toLowerCase())
+    return list?.find(e=>e.folder) || null
   }
   #findSimilarFile(parent,name,size) {
-    const key=name.normalize('NFC').toLowerCase()
-    return this.entries.find(e=>!e.folder && e.parent===parent && e.size===size && e.name.normalize('NFC').toLowerCase()===key) || null
+    const list=this.#ensureNameIndex().get(parent+'\0'+name.normalize('NFC').toLowerCase())
+    return list?.find(e=>!e.folder && e.size===size) || null
   }
   #dir(parent,name) {
     const existing=this.#findFolder(parent,name)
@@ -1480,20 +1821,39 @@ class Session {
     for(const path of keys) visit(path)
     for(let i=0;i<required;i++) check(bits[i>>3]&(1<<(i%8)),'Bloc de reprise absent.')
   }
-  #transfer(control,report) {
-    const signal=control.signal && AbortSignal.any
-      ? AbortSignal.any([this.signal,control.signal]) : this.signal
+  #transfer(control,report,coordinator) {
+    const signals=[this.signal,control.signal,control.batchSignal].filter(Boolean)
+    const signal=signals.length>1 && AbortSignal.any ? AbortSignal.any(signals) : (signals[1] || signals[0])
     const store=this.#access==='owner' && signal!==this.signal
       ? this.#guardReads(new S3(this.#config,this.#prefix,signal)) : this.#store
     const assertActive=()=>{
       this.#active()
       control.signal?.throwIfAborted()
+      control.batchSignal?.throwIfAborted()
     }
     const retry=task=>transferRetry(()=>{
       assertActive()
       return task(assertActive)
-    },{signal,wait:control.wait && (()=>control.wait()),warning:text=>control.warning?control.warning(text):report?.(text)})
-    return {store,retry}
+    },{
+      signal,
+      wait:control.wait && (()=>control.wait()),
+      warning:text=>control.warning?control.warning(text):report?.(text),
+      baseRetryDelay:control.baseRetryDelay,
+      maxRetryDelay:control.maxRetryDelay,
+      onTransient:info=>{
+        coordinator?.onTransient(info)
+        control.onTransient?.(info)
+        if(control.uploadMetrics){
+          control.uploadMetrics.retries=(control.uploadMetrics.retries||0)+1
+          if(info.status===429 || info.status===503) control.uploadMetrics.throttled=(control.uploadMetrics.throttled||0)+1
+        }
+      },
+      onSuccess:info=>{
+        coordinator?.onSuccess(info)
+        control.onSuccess?.(info)
+      }
+    })
+    return {store,retry,signal}
   }
   // La relance attend hors du verrou du journal. Un PUT perdu peut avoir
   // réussi : le même ID est relu et contrôlé avant toute nouvelle publication.
@@ -1533,8 +1893,8 @@ class Session {
     const flat='Le sélecteur a renvoyé des fichiers sans leur arborescence. Choisissez à nouveau le dossier.'
     const collision='Plusieurs éléments portent le même nom. Renommez-les avant l’import.'
     const limit='Limite du journal atteinte. Réduisez la sélection.'
-    check(Array.isArray(extra) && extra.length<=MAX_EVENTS,limit)
-    check(batch.length<=10000,'Sélection supérieure à 10 000 fichiers.')
+    check(Array.isArray(extra) && extra.length<=MAX_WRITE_EVENTS,limit)
+    // Audit T2: no arbitrary 10,000-file ceiling on batch.length.
     check(batch.length || extra.length,singleRoot?flat:'Sélection vide.')
     const tree=new Map()
     let root,folders=0,total=0
@@ -1558,7 +1918,7 @@ class Session {
         if(!child){
           child={name,children:leaf && file?null:new Map()}
           children.set(key,child)
-          if(child.children) check(++folders+batch.length<=MAX_EVENTS,limit)
+          if(child.children) check(++folders+batch.length<=MAX_WRITE_EVENTS,limit)
         }else{
           check(child.name===name && child.children && !(leaf && (file || child.declared)),collision)
         }
@@ -1575,7 +1935,7 @@ class Session {
       return inspect(file.webkitRelativePath || (!singleRoot && file.name),file)
     })
     const explicit=extra.map(path=>inspect(path))
-    check(this.revision+this.#pendingRestores.size+folders+batch.length<=MAX_EVENTS,limit)
+    check(this.revision+this.#pendingRestores.size+folders+batch.length<=MAX_WRITE_EVENTS,limit)
     return {paths,explicit,summary:{root,bytes:total,folders,count:batch.length}}
   }
   // Un seul curseur chiffré par lot, répertoires vides compris.
@@ -1593,7 +1953,7 @@ class Session {
       control.signal?.throwIfAborted()
       check(before===trail(),'Destination modifiée. Recommencez la sélection.')
       this.#folder(parent)
-      check(this.revision+this.#pendingRestores.size+folders+batch.length<=MAX_EVENTS,'Limite du journal atteinte.')
+      check(this.revision+this.#pendingRestores.size+folders+batch.length<=MAX_WRITE_EVENTS,'Limite du journal atteinte.')
     }
     const identity=[parent,paths.map((path,i)=>[path,batch[i].size])]
     if(explicit.length) identity.push(explicit)
@@ -1610,26 +1970,60 @@ class Session {
     } finally { this.#uploads.delete(key) }
   }
   async #importBatch({parent,batch,paths,explicit,total,key,onProgress,control}) {
-    const active=()=>{this.#active();control.signal?.throwIfAborted()}
+    const batchController=new AbortController()
+    const batchSignal=batchController.signal
+    const active=()=>{this.#active();control.signal?.throwIfAborted();batchSignal.throwIfAborted()}
     active()
     const wait=async()=>{
+      const tWait=control.uploadMetrics ? performance.now() : 0
       active()
       if(control.wait){
         // Une pause ne doit retenir ni la session verrouillée ni le verrou du lot.
         await new Promise((resolve,reject)=>{
-          const abort=()=>reject(control.signal?.reason || this.signal.reason)
+          const abort=()=>reject(batchSignal.reason || control.signal?.reason || this.signal.reason)
           const clear=()=>{
             this.signal.removeEventListener('abort',abort)
             control.signal?.removeEventListener('abort',abort)
+            batchSignal.removeEventListener('abort',abort)
           }
           this.signal.addEventListener('abort',abort,{once:true})
           control.signal?.addEventListener('abort',abort,{once:true})
+          batchSignal.addEventListener('abort',abort,{once:true})
           Promise.resolve().then(()=>control.wait()).then(resolve,reject).finally(clear)
         })
       }
       active()
+      if(control.uploadMetrics) control.uploadMetrics.waitMs=(control.uploadMetrics.waitMs||0)+(performance.now()-tWait)
     }
-    const {store,retry}=this.#transfer(control,onProgress)
+    const network=globalThis.navigator?.connection
+    const desktop=globalThis.matchMedia?.('(min-width: 900px) and (pointer: fine)').matches
+    const unrestricted=!network?.saveData && (!network?.effectiveType || network.effectiveType==='4g')
+    const defaultBlockConc=desktop && unrestricted ? 4 : 2
+    const defaultFileConc=desktop && unrestricted ? 4 : 2
+    const blockConc=control.sequential ? 1 :
+      Number.isInteger(control.uploadConcurrency) && control.uploadConcurrency>=1 ? Math.min(6,control.uploadConcurrency) :
+      defaultBlockConc
+    const fileConc=control.sequential ? 1 :
+      Number.isInteger(control.fileConcurrency) && control.fileConcurrency>=1 ? Math.min(8,control.fileConcurrency) :
+      Number.isInteger(control.uploadConcurrency) && control.uploadConcurrency>=1 ? Math.min(8,control.uploadConcurrency) :
+      defaultFileConc
+    const maxInflightBytes=Math.max(PART, Number.isInteger(control.maxInflightBytes) ? control.maxInflightBytes : (desktop ? 32*1024*1024 : 16*1024*1024))
+    const groupSize=Number.isInteger(control.groupSize) && control.groupSize>=1 ? control.groupSize : DEFAULT_GROUP_SIZE
+    const coordinator=new ConcurrencyCoordinator({initial:Math.max(blockConc,fileConc),max:Math.max(blockConc,fileConc),min:1})
+    const {store,retry}=this.#transfer({...control,batchSignal},onProgress,coordinator)
+    const uploadMetrics=control.uploadMetrics
+    const wallStart=performance.now()
+    const putLatencies=[]
+    if(uploadMetrics){
+      uploadMetrics.readMs??=0; uploadMetrics.hashMs??=0; uploadMetrics.sealMs??=0
+      uploadMetrics.waitMs??=0; uploadMetrics.putMs??=0; uploadMetrics.thumbMs??=0
+      uploadMetrics.metaMs??=0; uploadMetrics.journalMs??=0; uploadMetrics.saveMs??=0
+      uploadMetrics.blocks??=0; uploadMetrics.transferredBytes??=0; uploadMetrics.reusedBytes??=0
+      uploadMetrics.confirmedBytes??=0; uploadMetrics.publishedBytes??=0
+      uploadMetrics.publishedFiles??=0; uploadMetrics.skippedFiles??=0
+      uploadMetrics.peakInFlight??=0; uploadMetrics.peakInFlightBytes??=0
+      uploadMetrics.retries??=0; uploadMetrics.throttled??=0
+    }
     const owner=this.#access==='owner'
     let storage, saved=this.#temporary.get(key)
     const warning=()=> (control.warning || onProgress)('Stockage local indisponible. Reprise limitée à cette session.')
@@ -1667,15 +2061,18 @@ class Session {
       await retry(()=>this.refresh())
     }
     const save=async(index,block,saveChain=chain)=>{
-      if(!owner) return
+      if(!owner || batchSignal.aborted || this.locked) return
+      const tSave=uploadMetrics ? performance.now() : 0
       active()
       const bytes=await seal(this.#key,encode({...state,index,block,chain:saveChain}),context)
+      if(batchSignal.aborted || this.locked) return
       active()
       const text=btoa(String.fromCharCode(...bytes))
       if(nativeKey){
         try{await native('set',nativeKey,text)}
         catch{throw new VaultError('Reprise non enregistrée. Libérez de l’espace local puis reprenez ce lot.')}
         active()
+        if(uploadMetrics) uploadMetrics.saveMs+=(performance.now()-tSave)
         return
       }
       if(storage){
@@ -1683,10 +2080,12 @@ class Session {
           storage.setItem(key,text)
           check(storage.getItem(key)===text)
           this.#temporary.delete(key)
+          if(uploadMetrics) uploadMetrics.saveMs+=(performance.now()-tSave)
           return
         } catch { storage=undefined;warning() }
       }
       this.#temporary.set(key,text)
+      if(uploadMetrics) uploadMetrics.saveMs+=(performance.now()-tSave)
     }
     if(!saved) await save(0,0)
     const seed=await crypto.subtle.importKey('raw',encode(state.seed),{name:'HMAC',hash:'SHA-256'},false,['sign'])
@@ -1716,7 +2115,10 @@ class Session {
       return folder
     }
     for(const parts of explicit) await ensureFolder(parts)
-    for(const [index,file] of batch.entries()){
+
+    // Helper for processing a single file (large files, resumed files, empty files, or sequential mode).
+    const processSingleFile=async index=>{
+      const file=batch[index]
       await wait()
       const parts=paths[index], name=parts.at(-1)
       const folder=await ensureFolder(parts.slice(0,-1))
@@ -1727,29 +2129,21 @@ class Session {
         const similar=this.#findSimilarFile(folder,name,file.size)
         if(similar){
           done+=file.size
+          if(uploadMetrics) uploadMetrics.skippedFiles++
           control.progress?.(done,total)
           onProgress('Ignoré (déjà présent) : '+(index+1)+' / '+batch.length)
-          continue
+          return
         }
       }
       if(existing) check(this.hasEntry(id) && !existing.folder && existing.parent===folder && existing.name===name &&
         existing.secret===secret && existing.size===file.size)
-      else check(index>=state.index && this.#events.size<MAX_EVENTS,'Journal incomplet ou saturé.')
+      else check(index>=state.index && this.#events.size<MAX_WRITE_EVENTS,'Journal incomplet ou saturé.')
       const cipher=await fileKey(secret)
       const acknowledged=existing ? Math.ceil(file.size/PART) : index===state.index ? state.block : 0
       if(index===state.index && state.block===0) check(chain===state.chain,mismatch)
       if(acknowledged) await retry(()=>this.#inventory(store,id,file.size,acknowledged))
       if(index>state.index) await save(index,0)
       const blockCount=Math.ceil(file.size/PART)
-      const uploadMetrics=control.uploadMetrics
-      const network=globalThis.navigator?.connection
-      const desktop=globalThis.matchMedia?.('(min-width: 900px) and (pointer: fine)').matches
-      const unrestricted=!network?.saveData && (!network?.effectiveType || network.effectiveType==='4g')
-      const defaultConc=desktop && unrestricted ? 4 : 2
-      let currentConc=control.sequential ? 1 :
-        Number.isInteger(control.uploadConcurrency) && control.uploadConcurrency>=1 ? Math.min(6,control.uploadConcurrency) :
-        defaultConc
-      const maxInflightBytes=Math.max(PART, Number.isInteger(control.maxInflightBytes) ? control.maxInflightBytes : 32*1024*1024)
       // 1. Sequential pass for already-acknowledged prefix (hash chain + optional resume verify)
       const prefixEnd=Math.min(blockCount,acknowledged)
       for(let i=0;i<prefixEnd;i++){
@@ -1773,15 +2167,26 @@ class Session {
           }
           active()
           done+=plain.length
+          if(uploadMetrics){
+            uploadMetrics.reusedBytes+=plain.length
+            uploadMetrics.confirmedBytes+=plain.length
+            uploadMetrics.blocks++
+          }
         } finally { plain.fill(0) }
         control.progress?.(done,total)
         onProgress('Fichier '+(index+1)+' / '+batch.length+' · '+Math.floor(100*Math.min(offset+PART,file.size)/file.size)+' %')
       }
-      // 2. Bounded parallel upload pipeline for remaining blocks (preserving strict chain & contiguous cursor)
+      // 2. Bounded parallel upload pipeline for remaining blocks (Audit T3, T4, T6)
       if(prefixEnd<blockCount){
         let nextBlock=prefixEnd, contig=prefixEnd, inFlightBytes=0, firstError=null
         const confirmed=new Map(), inFlight=new Set()
         let saveQueue=Promise.resolve()
+        const failBatch=err=>{
+          if(!firstError){
+            firstError=err
+            batchController.abort(err)
+          }
+        }
         const flushContig=()=>{
           let advanced=false, lastChain=chain
           while(confirmed.has(contig)){
@@ -1795,90 +2200,102 @@ class Session {
           if(advanced){
             const snapContig=contig, snapChain=lastChain, snapDone=done
             saveQueue=saveQueue.then(async()=>{
-              if(firstError) return
+              if(firstError || batchSignal.aborted) return
               if(!existing) await save(index,snapContig,snapChain)
               control.progress?.(snapDone,total)
               onProgress('Fichier '+(index+1)+' / '+batch.length+' · '+Math.floor(100*Math.min(snapContig*PART,file.size)/file.size)+' %')
-            }).catch(err=>{ if(!firstError) firstError=err })
+            }).catch(failBatch)
           }
         }
-        while(!firstError && (nextBlock<blockCount || inFlight.size>0)){
-          while(!firstError && nextBlock<blockCount && inFlight.size<currentConc && (inFlight.size===0 || inFlightBytes+PART<=maxInflightBytes)){
-            await wait()
-            if(firstError) break
-            const i=nextBlock++, offset=i*PART, path='data/'+id+'/'+i
-            const tRead=performance.now()
-            const plain=new Uint8Array(await file.slice(offset,Math.min(file.size,offset+PART)).arrayBuffer())
-            let bytes, digest, myLen=plain.length, myChain
-            try{
-              active()
-              check(plain.length===Math.min(PART,file.size-offset),mismatch)
-              if(uploadMetrics) uploadMetrics.readMs=(uploadMetrics.readMs||0)+(performance.now()-tRead)
-              const tHash=performance.now()
-              digest=await sha256(plain)
-              chain=await sha256(encode([chain,index,i,digest]))
-              myChain=chain
-              if(uploadMetrics) uploadMetrics.hashMs=(uploadMetrics.hashMs||0)+(performance.now()-tHash)
-              const tSeal=performance.now()
-              bytes=await seal(cipher,plain,this.#prefix+path)
-              if(uploadMetrics) uploadMetrics.sealMs=(uploadMetrics.sealMs||0)+(performance.now()-tSeal)
-              active()
-            } finally { plain.fill(0) }
-            inFlightBytes+=bytes.length
-            const task=(async()=>{
-              const tPut=performance.now()
-              let verify=false
+        try{
+          while(!firstError && (nextBlock<blockCount || inFlight.size>0)){
+            const limit=Math.min(blockConc,coordinator.current)
+            while(!firstError && nextBlock<blockCount && inFlight.size<limit && (inFlight.size===0 || inFlightBytes+PART<=maxInflightBytes)){
+              await coordinator.waitGate(batchSignal)
+              await wait()
+              if(firstError) break
+              const i=nextBlock++, offset=i*PART, path='data/'+id+'/'+i
+              const tRead=performance.now()
+              const plain=new Uint8Array(await file.slice(offset,Math.min(file.size,offset+PART)).arrayBuffer())
+              let bytes, digest, myLen=plain.length, myChain
               try{
-                await retry(()=>store.put(path,bytes))
-              }catch(error){
-                if(error?.status===429 || error?.status===503){
-                  currentConc=Math.max(1,currentConc-1)
-                  if(uploadMetrics) uploadMetrics.throttled=(uploadMetrics.throttled||0)+1
-                }
-                if(!owner || error.code!=='exists') throw error
-                verify=true
-              }finally{
-                bytes.fill(0)
-                if(uploadMetrics){
-                  uploadMetrics.putMs=(uploadMetrics.putMs||0)+(performance.now()-tPut)
-                  uploadMetrics.confirmedBytes=(uploadMetrics.confirmedBytes||0)+myLen
-                  uploadMetrics.blocks=(uploadMetrics.blocks||0)+1
-                }
-              }
-              if(verify){
-                const got=await retry(()=>store.get(path,myLen+29))
                 active()
-                check(got?.length===myLen+29,'Bloc de reprise absent ou incomplet.')
-                const opened=await unseal(cipher,got,this.#prefix+path)
-                try { check(await sha256(opened)===digest,mismatch) }
-                finally { opened.fill(0) }
-              }
-              active()
-              confirmed.set(i,{len:myLen,chain:myChain})
-              flushContig()
-            })()
-            inFlight.add(task)
-            if(uploadMetrics) uploadMetrics.peakInFlight=Math.max(uploadMetrics.peakInFlight||0,inFlight.size)
-            task.catch(err=>{ if(!firstError) firstError=err }).finally(()=>{
-              inFlight.delete(task)
-              inFlightBytes-=myLen+29
-            })
+                check(plain.length===Math.min(PART,file.size-offset),mismatch)
+                if(uploadMetrics) uploadMetrics.readMs+=(performance.now()-tRead)
+                const tHash=performance.now()
+                digest=await sha256(plain)
+                chain=await sha256(encode([chain,index,i,digest]))
+                myChain=chain
+                if(uploadMetrics) uploadMetrics.hashMs+=(performance.now()-tHash)
+                const tSeal=performance.now()
+                bytes=await seal(cipher,plain,this.#prefix+path)
+                if(uploadMetrics) uploadMetrics.sealMs+=(performance.now()-tSeal)
+                active()
+              } finally { plain.fill(0) }
+              inFlightBytes+=bytes.length
+              if(uploadMetrics) uploadMetrics.peakInFlightBytes=Math.max(uploadMetrics.peakInFlightBytes,inFlightBytes)
+              const task=(async()=>{
+                const tPut=performance.now()
+                let verify=false, putOk=false
+                try{
+                  await retry(()=>store.put(path,bytes))
+                  putOk=true
+                }catch(error){
+                  if(!owner || error.code!=='exists') throw error
+                  verify=true
+                }finally{
+                  bytes.fill(0)
+                  const dt=performance.now()-tPut
+                  if(uploadMetrics){
+                    uploadMetrics.putMs+=dt
+                    putLatencies.push(dt)
+                  }
+                }
+                if(verify){
+                  const got=await retry(()=>store.get(path,myLen+29))
+                  active()
+                  check(got?.length===myLen+29,'Bloc de reprise absent ou incomplet.')
+                  const opened=await unseal(cipher,got,this.#prefix+path)
+                  try { check(await sha256(opened)===digest,mismatch) }
+                  finally { opened.fill(0) }
+                }
+                active()
+                // Audit T4: increment success counters ONLY after PUT or verified reuse succeeds.
+                if(uploadMetrics){
+                  if(putOk) uploadMetrics.transferredBytes+=myLen
+                  else uploadMetrics.reusedBytes+=myLen
+                  uploadMetrics.confirmedBytes+=myLen
+                  uploadMetrics.blocks++
+                }
+                confirmed.set(i,{len:myLen,chain:myChain})
+                flushContig()
+              })()
+              const settled=task.catch(failBatch).finally(()=>{
+                inFlight.delete(settled)
+                inFlightBytes-=myLen+29
+              })
+              inFlight.add(settled)
+              if(uploadMetrics) uploadMetrics.peakInFlight=Math.max(uploadMetrics.peakInFlight,inFlight.size)
+            }
+            if(inFlight.size>0) await Promise.race(inFlight)
           }
-          if(inFlight.size>0) await Promise.race(inFlight)
+        }catch(err){
+          failBatch(err)
+        }finally{
+          // Audit T3: ALWAYS settle all in-flight tasks AND saveQueue before releasing batch lock.
+          await Promise.allSettled(inFlight)
+          await saveQueue.catch(()=>{})
         }
-        await Promise.allSettled(inFlight)
-        await saveQueue
         if(firstError) throw firstError
       }
       await wait()
       if(!existing){
-        // Empty native sources bypass the block loop. Opening a zero-length
-        // range still verifies the selected inode and its modification stamp.
         if(control.directories!==undefined && !file.size){
           const empty=await file.slice(0,0).arrayBuffer()
           active()
           check(empty.byteLength===0,mismatch)
         }
+        const tThumb=performance.now()
         const preview=await thumbnailBytes(file)
         if(preview){
           const path='thumb/'+id
@@ -1893,10 +2310,19 @@ class Session {
             }
           }finally{preview.fill(0)}
         }
+        if(uploadMetrics) uploadMetrics.thumbMs+=(performance.now()-tThumb)
         active()
+        const tMeta=performance.now()
         const media=await mediaMetadata(file)
+        if(uploadMetrics) uploadMetrics.metaMs+=(performance.now()-tMeta)
+        const tJournal=performance.now()
         await this.#publish({id,secret,op:'add',parent:folder,name,folder:false,size:file.size,
           type:file.type||'',modified:Date.now(),media:media||undefined,thumbnail:!!preview},retry)
+        if(uploadMetrics){
+          uploadMetrics.journalMs+=(performance.now()-tJournal)
+          uploadMetrics.publishedBytes+=file.size
+          uploadMetrics.publishedFiles++
+        }
       }
       this.#active()
       if(!file.size) control.progress?.(done,total)
@@ -1905,6 +2331,214 @@ class Session {
         tracks.push({id,file})
       }
       onProgress('Fichiers importés : '+(index+1)+' / '+batch.length)
+    }
+
+    // Helper for bounded inter-file parallel pipeline on small files <= 256 KiB (Audit T1, T3, T4, T6).
+    const processSmallFileRun=async indices=>{
+      // 1. Prepare parent folders once & reserve deterministic IDs/secrets in logical order.
+      const items=[]
+      for(const index of indices){
+        await wait()
+        const file=batch[index]
+        const parts=paths[index], name=parts.at(-1)
+        const folder=await ensureFolder(parts.slice(0,-1))
+        const id=await derive('file',index), secret=await derive('secret',index)
+        active()
+        const existing=this.#events.get(id)
+        if(existing){
+          await processSingleFile(index)
+          continue
+        }
+        const similar=this.#findSimilarFile(folder,name,file.size)
+        if(similar){
+          done+=file.size
+          if(uploadMetrics) uploadMetrics.skippedFiles++
+          control.progress?.(done,total)
+          onProgress('Ignoré (déjà présent) : '+(index+1)+' / '+batch.length)
+          continue
+        }
+        check(index>=state.index && this.#events.size+items.length<MAX_WRITE_EVENTS,'Journal incomplet ou saturé.')
+        items.push({index,file,folder,name,id,secret})
+      }
+      if(!items.length) return
+      let nextLaunch=0, nextPublish=0, inFlightBytes=0, firstError=null, sinceLastSave=0
+      const inFlight=new Set(), ready=new Map()
+      let publishQueue=Promise.resolve()
+      const failBatch=err=>{
+        if(!firstError){
+          firstError=err
+          batchController.abort(err)
+        }
+      }
+      const flushReady=()=>{
+        publishQueue=publishQueue.then(async()=>{
+          while(!firstError && !batchSignal.aborted && ready.has(nextPublish)){
+            const slot=nextPublish++
+            const res=ready.get(slot)
+            ready.delete(slot)
+            active()
+            if(res.index===state.index && state.block===0) check(chain===state.chain,mismatch)
+            chain=await sha256(encode([chain,res.index,0,res.digest]))
+            const tJournal=performance.now()
+            await this.#publish({id:res.id,secret:res.secret,op:'add',parent:res.folder,name:res.name,folder:false,
+              size:res.file.size,type:res.file.type||'',modified:Date.now(),media:res.media||undefined,thumbnail:res.hasThumb},retry)
+            if(uploadMetrics){
+              uploadMetrics.journalMs+=(performance.now()-tJournal)
+              uploadMetrics.publishedBytes+=res.file.size
+              uploadMetrics.publishedFiles++
+            }
+            done+=res.file.size
+            sinceLastSave++
+            if(sinceLastSave>=16 || slot===items.length-1){
+              sinceLastSave=0
+              await save(res.index,1,chain)
+            }
+            control.progress?.(done,total)
+            if(owner && res.file instanceof Blob && (/^audio\//.test(res.file.type) || /\.(mp3|flac|m4a|opus|ogg)$/i.test(res.name))){
+              if(tracks.length>=32) tracks.shift()
+              tracks.push({id:res.id,file:res.file})
+            }
+            onProgress('Fichiers importés : '+(res.index+1)+' / '+batch.length)
+          }
+        }).catch(failBatch)
+      }
+      try{
+        while(!firstError && (nextLaunch<items.length || inFlight.size>0)){
+          const limit=Math.min(fileConc,coordinator.current)
+          while(!firstError && nextLaunch<items.length && inFlight.size<limit &&
+              (inFlight.size===0 || inFlightBytes+items[nextLaunch].file.size+29<=maxInflightBytes)){
+            await coordinator.waitGate(batchSignal)
+            await wait()
+            if(firstError) break
+            const slot=nextLaunch++
+            const item=items[slot]
+            const reservedBytes=item.file.size+29
+            inFlightBytes+=reservedBytes
+            if(uploadMetrics) uploadMetrics.peakInFlightBytes=Math.max(uploadMetrics.peakInFlightBytes,inFlightBytes)
+            const task=(async()=>{
+              const cipher=await fileKey(item.secret)
+              const path='data/'+item.id+'/0'
+              const tRead=performance.now()
+              const plain=new Uint8Array(await item.file.slice(0,item.file.size).arrayBuffer())
+              let bytes, digest
+              try{
+                active()
+                check(plain.length===item.file.size,mismatch)
+                if(uploadMetrics) uploadMetrics.readMs+=(performance.now()-tRead)
+                const tHash=performance.now()
+                digest=await sha256(plain)
+                if(uploadMetrics) uploadMetrics.hashMs+=(performance.now()-tHash)
+                const tSeal=performance.now()
+                bytes=await seal(cipher,plain,this.#prefix+path)
+                if(uploadMetrics) uploadMetrics.sealMs+=(performance.now()-tSeal)
+                active()
+              }finally{ plain.fill(0) }
+              const tPut=performance.now()
+              let verify=false, putOk=false
+              try{
+                await retry(()=>store.put(path,bytes))
+                putOk=true
+              }catch(error){
+                if(!owner || error.code!=='exists') throw error
+                verify=true
+              }finally{
+                bytes.fill(0)
+                const dt=performance.now()-tPut
+                if(uploadMetrics){
+                  uploadMetrics.putMs+=dt
+                  putLatencies.push(dt)
+                }
+              }
+              if(verify){
+                const got=await retry(()=>store.get(path,item.file.size+29))
+                active()
+                check(got?.length===item.file.size+29,'Bloc de reprise absent ou incomplet.')
+                const opened=await unseal(cipher,got,this.#prefix+path)
+                try{ check(await sha256(opened)===digest,mismatch) }
+                finally{ opened.fill(0) }
+              }
+              active()
+              if(uploadMetrics){
+                if(putOk) uploadMetrics.transferredBytes+=item.file.size
+                else uploadMetrics.reusedBytes+=item.file.size
+                uploadMetrics.confirmedBytes+=item.file.size
+                uploadMetrics.blocks++
+              }
+              const tThumb=performance.now()
+              const preview=await thumbnailBytes(item.file)
+              let hasThumb=false
+              if(preview){
+                const thumbPath='thumb/'+item.id
+                try{
+                  const tBytes=await seal(cipher,preview,this.#prefix+thumbPath)
+                  active()
+                  try{ await retry(()=>store.put(thumbPath,tBytes)) }
+                  catch(error){
+                    if(!owner || error.code!=='exists') throw error
+                    const prior=await unseal(cipher,await retry(()=>store.get(thumbPath,MAX_THUMB+29)),this.#prefix+thumbPath)
+                    prior.fill(0)
+                  }
+                  hasThumb=true
+                }finally{ preview.fill(0) }
+              }
+              if(uploadMetrics) uploadMetrics.thumbMs+=(performance.now()-tThumb)
+              active()
+              const tMeta=performance.now()
+              const media=await mediaMetadata(item.file)
+              if(uploadMetrics) uploadMetrics.metaMs+=(performance.now()-tMeta)
+              ready.set(slot,{...item,digest,media,hasThumb})
+              flushReady()
+            })()
+            const settled=task.catch(failBatch).finally(()=>{
+              inFlight.delete(settled)
+              inFlightBytes-=reservedBytes
+            })
+            inFlight.add(settled)
+            if(uploadMetrics) uploadMetrics.peakInFlight=Math.max(uploadMetrics.peakInFlight,inFlight.size)
+          }
+          if(inFlight.size>0) await Promise.race(inFlight)
+        }
+      }catch(err){
+        failBatch(err)
+      }finally{
+        await Promise.allSettled(inFlight)
+        await publishQueue.catch(()=>{})
+      }
+      if(firstError) throw firstError
+    }
+
+    // Process batch in bounded internal groups (Audit T2 + J3).
+    for(let groupStart=0;groupStart<batch.length;groupStart+=groupSize){
+      if(groupStart>0) await control.onBatchGroup?.()
+      const groupEnd=Math.min(batch.length,groupStart+groupSize)
+      let i=groupStart
+      while(i<groupEnd){
+        const f=batch[i]
+        const canParallelSmall=fileConc>1 && f.size>0 && f.size<=SMALL_FILE_MAX && i>=state.index && !(i===state.index && state.block>0)
+        if(canParallelSmall){
+          const run=[]
+          while(i<groupEnd && run.length<groupSize){
+            const cur=batch[i]
+            if(!(cur.size>0 && cur.size<=SMALL_FILE_MAX && i>=state.index && !(i===state.index && state.block>0))) break
+            run.push(i++)
+          }
+          await processSmallFileRun(run)
+        }else{
+          await processSingleFile(i++)
+        }
+      }
+    }
+
+    if(uploadMetrics){
+      const wallMs=Math.max(0.001,performance.now()-wallStart)
+      uploadMetrics.wallMs=wallMs
+      uploadMetrics.filesPerSec=uploadMetrics.publishedFiles/(wallMs/1000)
+      uploadMetrics.usefulMBPerSec=(uploadMetrics.publishedBytes/(1024*1024))/(wallMs/1000)
+      if(putLatencies.length){
+        putLatencies.sort((a,b)=>a-b)
+        uploadMetrics.p50PutMs=putLatencies[Math.floor(putLatencies.length*0.5)]
+        uploadMetrics.p95PutMs=putLatencies[Math.min(putLatencies.length-1,Math.floor(putLatencies.length*0.95))]
+      }
     }
     if(owner){
       try{

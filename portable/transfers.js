@@ -6,8 +6,9 @@ export function capture(transfer) {
 }
 
 // Enumerate first so a mixed drop has one byte total. Files remain lazy handles.
+// Audit T2: no arbitrary 10,000-file ceiling; depth limit (64) is enforced separately.
 export async function uploadDrop(session, parent, roots, report, control={}) {
-  let count=0, total=0
+  let discovered=0, total=0
   const files=[], empty=[]
   function active() {
     if (session.locked || control.signal?.aborted) throw new DOMException('Compte fermé','AbortError')
@@ -19,9 +20,11 @@ export async function uploadDrop(session, parent, roots, report, control={}) {
   }
   async function visit(entries, path) {
     await check()
-    if(path.length>=64 || (count+=entries.length)>10000) throw new RangeError('Sélection trop volumineuse.')
+    if(path.length>=64) throw new RangeError('Profondeur maximale de 64 niveaux dépassée.')
     for(const entry of entries) {
       await check()
+      discovered++
+      if(discovered===1 || discovered%256===0) report?.('Découverte · '+discovered+' éléments…')
       if(entry?.isDirectory) {
         const child=[...path,entry.name]
         const reader=entry.createReader()
@@ -53,6 +56,7 @@ export async function uploadDrop(session, parent, roots, report, control={}) {
     if(!roots.length) throw new Error('La sélection est vide.')
     await visit(roots,[])
     await check()
+    report?.('Inventaire prêt · '+files.length+' fichiers'+(empty.length?' · '+empty.length+' dossiers vides':''))
     control.progress?.(0,total)
     // Keep a single batch identity, even when directory readers split their results.
     await session.upload(parent,files,report,{...control,dropDirectories:empty.map(path=>path.join('/'))})

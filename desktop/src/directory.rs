@@ -26,10 +26,10 @@ use webkit2gtk::{
 type Result<T> = std::result::Result<T, &'static str>;
 const INVALID: &str = "Nom non représentable ou chemin incompatible.";
 const IO: &str = "Source illisible, déplacée ou modifiée. Choisissez à nouveau le dossier.";
-const LIMIT: &str = "Limite dépassée (10 000 fichiers, 10 000 dossiers, 2 Tio par fichier, 64 niveaux, 16 Mio de chemins).";
+const LIMIT: &str = "Limite dépassée (2 Tio par fichier, 64 niveaux, 256 Mio de chemins).";
 const SPECIAL: &str = "Lien symbolique, montage imbriqué ou fichier spécial interdit.";
 const EXPIRED: &str = "Sélection expirée. Choisissez à nouveau le dossier.";
-const TIMEOUT: Duration = Duration::from_secs(900);
+const TIMEOUT: Duration = Duration::from_secs(3600);
 
 fn name(value: &std::ffi::OsStr) -> Result<&str> {
     value
@@ -115,7 +115,7 @@ impl Tree {
             return Err(EXPIRED);
         }
         self.path_bytes += path.as_os_str().len() + self.label.len() + 1;
-        if depth > 64 || self.path_bytes > 16 * 1024 * 1024 {
+        if depth > 64 || self.path_bytes > 256 * 1024 * 1024 {
             return Err(LIMIT);
         }
         let file = if path.as_os_str().is_empty() {
@@ -128,10 +128,7 @@ impl Tree {
         if !dir {
             self.count += 1;
         }
-        if self.count > 10_000
-            || self.entries.len() + 1 - self.count > 10_000
-            || (!dir && stamp.len() > 2_u64.pow(41))
-        {
+        if !dir && stamp.len() > 2_u64.pow(41) {
             return Err(LIMIT);
         }
         let index = self.entries.len();
@@ -148,9 +145,6 @@ impl Tree {
                     return Err(EXPIRED);
                 }
                 self.discovered += 1;
-                if self.discovered > 20000 {
-                    return Err(LIMIT);
-                }
                 names.push(name(&row.map_err(|_| IO)?.file_name())?.to_owned());
             }
             names.sort_unstable();

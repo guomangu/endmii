@@ -122,6 +122,13 @@ async function derive(password,salt){
 
 function anchor(value){
   if(value===undefined) return
+  if(value?.version===2){
+    const {version,count,clock,digest,storeGen}=value
+    check(Object.keys(value).length===5 && valid(digest) &&
+      typeof storeGen==='string' && /^[0-9a-f]{16,64}$/.test(storeGen) &&
+      [count,clock].every(n=>Number.isSafeInteger(n) && n>=0))
+    return {version,count,clock,digest,storeGen}
+  }
   const {version,count,clock,digest}=value
   check(version===1 && Object.keys(value).length===4 && valid(digest) &&
     [count,clock].every(n=>Number.isSafeInteger(n) && n>=0))
@@ -296,35 +303,98 @@ export async function touchProfile(id,generation,profile,session){
 export async function updateAnchor(profile,session){
   const state=opened.get(profile)
   check(state && session.access==='owner' && !session.locked)
-  const {row,key}=state
-  const next=anchor(await session.journalAnchor())
-  check(next)
+  const {key}=state
+  const computeNext=async()=>{
+    const raw=typeof session.saveJournalAnchorV2==='function'
+      ? await session.saveJournalAnchorV2(profile.id)
+      : await session.journalAnchor()
+    const next=anchor(raw)
+    check(next)
+    return next
+  }
+  const attemptUpdate=async(allowReconcile)=>{
+    const {row}=state
+    const next=await computeNext()
+    const data=await unseal(key,bytes(row.ciphertext),context(row))
+    let value
+    try {value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data))}
+    finally {data.fill(0)}
+    check(value.identity.prefix===session.reference && value.location.url===session.coordinates.url &&
+      value.fingerprint===await session.localFingerprint())
+    const previous=anchor(value.journalAnchor)
+    let ciphertext=row.ciphertext
+    const upgraded=previous?.version===1 && next.version===2
+    const sameAnchor=previous && previous.version===next.version && previous.count===next.count &&
+      previous.digest===next.digest && previous.clock===next.clock && previous.storeGen===next.storeGen
+    if(!previous || next.count!==previous.count || upgraded){
+      check(!previous || (next.count>=previous.count && (next.count>previous.count || upgraded) && next.clock>=previous.clock))
+      const plain=encoder.encode(JSON.stringify({...value,journalAnchor:next}))
+      try {ciphertext=hex(await seal(key,plain,context(row)))}
+      finally {plain.fill(0)}
+    }else if(!sameAnchor){
+      check(previous.digest===next.digest && previous.clock===next.clock)
+    }
+    session.signal.throwIfAborted()
+    const verify=rows=>{
+      const latest=current(rows,row.id,row.generation)
+      check(latest.ciphertext===row.ciphertext)
+      return latest
+    }
+    try{
+      if(ciphertext===row.ciphertext){
+        verify(await transact(undefined,session.signal))
+        return
+      }
+      await transact(rows=>{
+        verify(rows).ciphertext=ciphertext
+        return rows
+      },session.signal)
+      state.row={...row,ciphertext}
+    }catch(error){
+      // Audit J3: on CAS conflict with another tab of the same profile generation,
+      // re-read, verify identity, refresh from S3 to reconcile both sets, and retry once.
+      if(!allowReconcile || typeof session.refresh!=='function') throw error
+      const rows=await transact(undefined,session.signal)
+      const latest=rows.find(r=>r.id===row.id)
+      // Respect explicit forget or generation rotation.
+      if(!latest || latest.generation!==row.generation || latest.ciphertext===row.ciphertext) throw error
+      const latestData=await unseal(key,bytes(latest.ciphertext),context(latest))
+      let latestVal
+      try{ latestVal=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(latestData)) }
+      finally{ latestData.fill(0) }
+      check(latestVal.identity.prefix===session.reference && latestVal.location.url===session.coordinates.url &&
+        latestVal.fingerprint===await session.localFingerprint())
+      await session.refresh(undefined,false,session.signal)
+      state.row={...latest}
+      return attemptUpdate(false)
+    }
+  }
+  await attemptUpdate(true)
+}
+
+// Explicit rebaseline of a profile's journal anchor (Audit J2).
+// Requires re-authentication with password and matching profile generation.
+export async function replaceProfileAnchor(id,password,generation,nextAnchor){
+  const validated=anchor(nextAnchor)
+  check(validated)
+  const rows=await transact()
+  const row=current(rows,id,generation)
+  const key=await derive(password,row.salt)
   const data=await unseal(key,bytes(row.ciphertext),context(row))
   let value
-  try {value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data))}
-  finally {data.fill(0)}
-  check(value.identity.prefix===session.reference && value.location.url===session.coordinates.url &&
-    value.fingerprint===await session.localFingerprint())
-  const previous=anchor(value.journalAnchor)
-  let ciphertext=row.ciphertext
-  if(!previous || next.count!==previous.count){
-    check(!previous || (next.count>previous.count && next.clock>=previous.clock))
-    const plain=encoder.encode(JSON.stringify({...value,journalAnchor:next}))
-    try {ciphertext=hex(await seal(key,plain,context(row)))}
-    finally {plain.fill(0)}
-  }else check(previous.digest===next.digest && previous.clock===next.clock)
-  session.signal.throwIfAborted()
-  const verify=rows=>{
-    const latest=current(rows,row.id,row.generation)
+  try{ value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data)) }
+  finally{ data.fill(0) }
+  const plain=encoder.encode(JSON.stringify({...value,journalAnchor:validated}))
+  let ciphertext
+  try{ ciphertext=hex(await seal(key,plain,context(row))) }
+  finally{ plain.fill(0) }
+  await transact(all=>{
+    const latest=current(all,id,generation)
     check(latest.ciphertext===row.ciphertext)
-    return latest
-  }
-  if(ciphertext===row.ciphertext) return void verify(await transact(undefined,session.signal))
-  await transact(rows=>{
-    verify(rows).ciphertext=ciphertext
-    return rows
-  },session.signal)
-  state.row={...row,ciphertext}
+    latest.ciphertext=ciphertext
+    return all
+  })
+  return validated
 }
 
 const flushers=new WeakMap()

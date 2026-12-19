@@ -392,7 +392,7 @@ test('Dossier natif, inventaire strict avant écriture et lecture par plages',as
   const directories=['🎵','🎵/sous','🎵/vide']
   const before=writes.length
   assert.deepEqual(session.planDirectory('',[file],directories),{root:'🎵',folders:3,bytes:part+7,count:1})
-  assert.throws(()=>session.planDirectory('',Array(10001).fill(file)),/10 000/)
+  assert.equal(session.planDirectory('',Array.from({length:10001},(_,i)=>({...file,name:'f'+i+'.bin',webkitRelativePath:'🎵/f'+i+'.bin'}))).count,10001)
   assert.throws(()=>session.planDirectory('',[{...file,size:max+1}]),/2 Tio/)
   for(const path of ['',file.name,'/été.bin','🎵/../été.bin','🎵//été.bin','C:/été.bin',
     '🎵/autre','🎵/a\\b/été.bin','🎵/'.repeat(64)+file.name]){
