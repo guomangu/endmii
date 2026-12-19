@@ -7,6 +7,7 @@ import {openRemux} from './remux.js'
 import {inspectMp4} from './mp4.js'
 import {openRange} from './media-range.js'
 import { attachSubtitles } from './subtitles.js'
+import { diagnoseCastCapabilities } from './cast.js'
 const limit = 256 * 1024 ** 2
 import {format,kind,media,filterQueue,prefetch,discardPrefix,bufferedChunks} from './play-queue.js'
 let active
@@ -602,14 +603,21 @@ function systemControls(player, status, previous, next, finish, intent) {
 }
 
 function remoteControl(player,actions,status) {
+  const diag=()=>diagnoseCastCapabilities(player)
   if(!player.remote?.prompt || player.disableRemotePlayback){
-    const unavailable=button('Diffusion indisponible',null)
-    unavailable.disabled=true
-    unavailable.title='Ce lecteur ne propose pas de sélecteur de récepteur pour ce média.'
+    const unavailable=button('Diffuser (onglet)',()=>{
+      status.textContent=diag().source.reason+' Ouvrez le menu Chrome → Enregistrer et partager → Diffuser.'
+    })
+    unavailable.title='Lecture distante native indisponible : cliquez pour les options de diffusion.'
     actions.append(unavailable)
     return
   }
   const cast=button('Diffuser',async()=>{
+    const info=diag()
+    if(!info.source.compatible){
+      status.textContent=info.source.reason
+      return
+    }
     try { await player.remote.prompt() }
     catch(error) {
       if(!player.isConnected) return
