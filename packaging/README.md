@@ -1,6 +1,6 @@
 # Assemblage Linux et clients web
 
-Après la RC20 (révision 15), la RC21 utilise la révision 16 pour `guuu-0.1.0-16.fc44.x86_64.rpm` et `guuu_0.1.0-16_amd64.deb`. La RC17 conserve la révision 12. Le lot produit aussi l’archive native `guuu-0.1.0-linux-x86_64.tar.gz` et un seul client Web public `guuu-web.zip`. Les quatre noms et empreintes sont réunis dans `SHA256SUMS`. Le Drive intégré utilise WebKitGTK 4.1. Vérifier l’ouverture et la fermeture de sa fenêtre depuis l’accueil du bureau installé. Le répertoire de fiches ne doit jamais entrer dans un paquet.
+Après la RC21 (révision 16), la RC22 utilise la révision 17 pour `guuu-0.1.0-17.fc44.x86_64.rpm` et `guuu_0.1.0-17_amd64.deb`. La RC17 conserve la révision 12. Le lot produit aussi l’archive native `guuu-0.1.0-linux-x86_64.tar.gz` et un seul client Web public `guuu-web.zip`. Les quatre noms et empreintes sont réunis dans `SHA256SUMS`. Le Drive intégré utilise WebKitGTK 4.1. Vérifier l’ouverture et la fermeture de sa fenêtre depuis l’accueil du bureau installé. Le répertoire de fiches ne doit jamais entrer dans un paquet.
 
 Depuis la racine du dépôt, partir du build Vue dans `ui/dist` et des binaires Linux x86_64 optimisés dans `target/release/guuu` et `target/desktop/release/guuu-desktop`. Lancer `npm run build` dans `ui/` avant de compiler le bureau. Le moteur `target/transfer/runner.cjs` est intégré au binaire et contrôlé à l’assemblage puis à la vérification des paquets. Seuls les transferts autonomes exigent Node.js 22 ou supérieur dans `/usr/bin/node`. Les métadonnées RPM et DEB proposent `nodejs` via `Suggests`. Le contrôle du DEB vérifie aussi la présence de `python3-venv` dans le même champ. L’assembleur vérifie que le binaire contient les ressources exactes des deux clients. Il ne compile rien et n’installe aucun paquet.
 
@@ -30,7 +30,7 @@ Sous Debian minimal, installer aussi `at-spi2-core` pour activer le bus d’acce
 
 Exécuter le [parcours natif](../tests/native/README.md) sur chaque système cible. Le générateur de corpus utilise Pycairo et l’encodeur libvpx, réservés aux essais. Le bureau fait appel au [protocole fd de FFmpeg](https://ffmpeg.org/ffmpeg-protocols.html#fd) et aux décodeurs GStreamer de WebKitGTK.
 
-Dépendances examinées le 16 décembre 2026 pour Fedora 44 ([base](https://packages.fedoraproject.org/pkgs/gstreamer1-plugins-base/gstreamer1-plugins-base/fedora-44.html), [bad-free](https://packages.fedoraproject.org/pkgs/gstreamer1-plugins-bad-free/gstreamer1-plugins-bad-free/fedora-44.html)) et Debian 13 ([FFmpeg 7.1](https://packages.debian.org/trixie/ffmpeg), [WebKitGTK](https://packages.debian.org/trixie/libwebkit2gtk-4.1-0)). Les paquets requièrent les greffons base et good. La révision 16 du RPM exige aussi gstreamer1-plugins-bad-free pour opusparse, nécessaire au repli WebM avec audio Opus sur une installation minimale. Une réussite avec VP8 et WAV ne garantit pas la prise en charge de H.264 ou AAC.
+Dépendances examinées le 16 décembre 2026 pour Fedora 44 ([base](https://packages.fedoraproject.org/pkgs/gstreamer1-plugins-base/gstreamer1-plugins-base/fedora-44.html), [bad-free](https://packages.fedoraproject.org/pkgs/gstreamer1-plugins-bad-free/gstreamer1-plugins-bad-free/fedora-44.html)) et Debian 13 ([FFmpeg 7.1](https://packages.debian.org/trixie/ffmpeg), [WebKitGTK](https://packages.debian.org/trixie/libwebkit2gtk-4.1-0)). Les paquets requièrent les greffons base et good. La révision 17 du RPM exige aussi gstreamer1-plugins-bad-free pour opusparse, nécessaire au repli WebM avec audio Opus sur une installation minimale. Une réussite avec VP8 et WAV ne garantit pas la prise en charge de H.264 ou AAC.
 
 Les paquets utilisent [guuu.desktop](guuu.desktop) et [USAGE.md](USAGE.md). Le chemin absolu `/usr/bin/guuu-desktop --drive %u` évite de lancer une version personnelle trouvée dans le PATH. L’action **Bureau complet** ouvre le même exécutable sans argument. L’archive conserve [son lanceur relatif](guuu-portable.desktop) et [sa notice](USAGE-portable.md).
 
@@ -52,7 +52,7 @@ bash packaging/web.sh /chemin/de/sortie
 python3 packaging/static-zip.py --verify /chemin/de/sortie/guuu-web.zip
 ```
 
-[static-zip.py](static-zip.py) suit les références relatives depuis l’index, le manifeste et le service worker. Seules les ressources d’exécution au premier niveau de `portable/`, suivies dans Git et identiques à HEAD, sont admissibles. Les tests, notices, fichiers de configuration et répertoires locaux restent hors archive. Le ZIP contient également la licence MIT `LICENSE.hash-wasm`. Le contrôle impose une seule balise de version `guuu-version` égale à `0.1.0-rc21`. Actualiser cette référence et les révisions RPM et DEB ensemble à la prochaine version. [test_static_zip.py](test_static_zip.py) compare cet inventaire à celui du client courant et vérifie le refus d’un fichier ajouté. Le rapport affiche l’identifiant Git de l’arbre `HEAD:portable` et le SHA-256 du ZIP. Conserver ce rapport avec le commit de construction. Deux constructions sur la même version Python et zlib donnent les mêmes octets. Les résultats temporaires du test sous `target/` sont exclus de Git.
+[static-zip.py](static-zip.py) suit les références relatives depuis l’index, le manifeste et le service worker. Seules les ressources d’exécution au premier niveau de `portable/`, suivies dans Git et identiques à HEAD, sont admissibles. Les tests, notices, fichiers de configuration et répertoires locaux restent hors archive. Le ZIP contient également la licence MIT `LICENSE.hash-wasm`. Le contrôle impose une seule balise de version `guuu-version` égale à `0.1.0-rc22`. Actualiser cette référence et les révisions RPM et DEB ensemble à la prochaine version. [test_static_zip.py](test_static_zip.py) compare cet inventaire à celui du client courant et vérifie le refus d’un fichier ajouté. Le rapport affiche l’identifiant Git de l’arbre `HEAD:portable` et le SHA-256 du ZIP. Conserver ce rapport avec le commit de construction. Deux constructions sur la même version Python et zlib donnent les mêmes octets. Les résultats temporaires du test sous `target/` sont exclus de Git.
 
 Le ZIP Web préfixe les modules et feuilles de style par une empreinte commune des sources d’exécution. Les imports dynamiques et statiques suivent cette empreinte. Les URL du document, du manifeste, des icônes et de media-sw.js restent stables. La date ZIP vient du dernier commit touchant portable ou le générateur et nécessite un historique Git complet pour reproduire exactement une archive publiée. Les clients natifs gardent les noms de source internes.
 
@@ -69,7 +69,7 @@ Sur le stockage, limiter CORS à l’origine HTTPS exacte du client, sans chemin
 
 ## Étude P2 des formats complémentaires
 
-Pour la RC21, conserver RPM, DEB, tar Linux, ZIP Windows et APK. Les deux pistes suivantes restent à prototyper et à qualifier. Aucune suppression de paquet existant avant validation d’un remplacement et de la reprise des profils.
+Pour la RC22, conserver RPM, DEB, tar Linux, ZIP Windows et APK. Les deux pistes suivantes restent à prototyper et à qualifier. Aucune suppression de paquet existant avant validation d’un remplacement et de la reprise des profils.
 
 - **AppImage Linux.** Une application portable simplifierait l’essai sans installation. Prévoir une base de compilation compatible avec le système le plus ancien ciblé, l’audit des chemins absolus, la maintenance de WebKitGTK et des codecs embarqués. Tester depuis plusieurs chemins sur Fedora et Debian vierges, avec trousseau, vidéo, transferts et mise à niveau sans perte de profil. Voir les [recommandations AppImage](https://docs.appimage.org/reference/best-practices.html).
 - **MSIX Windows.** L’installation et les mises à jour nécessiteraient un manifeste stable, une chaîne de signature reconnue et son renouvellement. Budgéter le certificat ou le service de signature et les essais Windows natifs. Vérifier la signature, l’ouverture Edge, le protocole GUUU et la reprise du catalogue DPAPI après passage du ZIP au MSIX puis mise à jour sans désinstallation. Voir le [guide Microsoft de signature MSIX](https://learn.microsoft.com/en-us/windows/msix/package/signing-package-overview).
@@ -119,12 +119,12 @@ bash packaging/validate-upgrade.sh
 
 Le script lance successivement `upgrade.mjs` puis `backups.mjs`. Un échec arrête la séquence. Le premier banc alterne RC17 et le candidat sur des profils Chromium temporaires avec coffres v1 et v2. Le second contrôle la restauration, les kits, une invitation historique et un partage direct sur stockage simulé. Les deux utilisent les archives des commits. Aucun serveur à démarrer. Les captures restent sous `target/upgrade/`. Conserver les deux empreintes et le résultat de chaque banc. Ce contrôle ne signe ni ne publie de paquet et ne remplace pas la mise à niveau native sur appareil.
 
-## Contrôle final du lot RC21
+## Contrôle final du lot RC22
 
 Réserver un répertoire neuf hors dépôt aux six fichiers suivants et à `SHA256SUMS`. Copier les fichiers ordinaires sans liens symboliques ni liens physiques multiples. Ne pas y placer les clés, journaux, archives historiques ou exécutables de référence.
 
-- `guuu-0.1.0-16.fc44.x86_64.rpm`
-- `guuu_0.1.0-16_amd64.deb`
+- `guuu-0.1.0-17.fc44.x86_64.rpm`
+- `guuu_0.1.0-17_amd64.deb`
 - `guuu-0.1.0-linux-x86_64.tar.gz`
 - `guuu-web.zip`
 - `guuu-windows-x86_64.zip`
@@ -136,9 +136,9 @@ Depuis la racine de la révision candidate, conserver les sorties Linux décrite
 
 ```bash
 python3 -B packaging/test_release.py
-python3 -B packaging/release.py ../guuu-rc21 --windows-binaries ../windows-reference
+python3 -B packaging/release.py ../guuu-rc22 --windows-binaries ../windows-reference
 ```
 
-Le contrôle copie les paquets dans un répertoire temporaire, compare les empreintes, lance le prévol Web, Windows et APK puis les contrôles de plateforme. Il impose le mode de distribution d’Android même si l’environnement demandait une qualification isolée. `android/verify.sh` utilise `apksigner verify` et impose le signataire unique de la RC17, l’identifiant public, le code 21 et la version 0.1.0-rc21. Un APK de test renommé reste interdit. `windows/verify.py --binaries` compare les exécutables à la compilation fournie. `packaging/verify.sh` reçoit le sous-ensemble Linux et Web avec les quatre empreintes du manifeste final. Les fichiers sources du lot sont contrôlés de nouveau à la fin. Prévoir la place pour les copies et les extractions dans `target/`.
+Le contrôle copie les paquets dans un répertoire temporaire, compare les empreintes, lance le prévol Web, Windows et APK puis les contrôles de plateforme. Il impose le mode de distribution d’Android même si l’environnement demandait une qualification isolée. `android/verify.sh` utilise `apksigner verify` et impose le signataire unique de la RC17, l’identifiant public, le code 22 et la version 0.1.0-rc22. Un APK de test renommé reste interdit. `windows/verify.py --binaries` compare les exécutables à la compilation fournie. `packaging/verify.sh` reçoit le sous-ensemble Linux et Web avec les quatre empreintes du manifeste final. Les fichiers sources du lot sont contrôlés de nouveau à la fin. Prévoir la place pour les copies et les extractions dans `target/`.
 
 Tout échec bloque le lot. Ce script ne construit, ne signe, n’installe et ne publie rien. Les tests unitaires simulent les vérificateurs externes et leur refus. Ils ne valident aucun certificat réel. Le contrôle final exige les outils et artefacts réels de confiance. Il ne prouve ni l’origine des exécutables de référence ni l’authenticité du manifeste non signé. Tester séparément la mise à niveau sur profil existant et la continuité fonctionnelle sur les systèmes cibles.

@@ -450,3 +450,9 @@ Chaque ligne précise le périmètre de la preuve. « Vérifié localement » va
 Sur un MKV de 20 secondes en H.264/AAC 1920 × 1080 de 39 Mio, Chromium termine sans attente après démarrage avec un délai simulé de 800 puis 2 700 ms par bloc. WebKitGTK sous Mutter atteint 19,08 s avec 800 ms par bloc et une seule attente à zéro. Essais ponctuels sur données synthétiques. Les tests reproductibles de prélecture, partage, reprise et annulation sont dans portable/tests/remux-flow.mjs.
 
 Avec 4 748 événements et 50 ms de délai par GET simulé, le temps du journal Web seul passe de 7,73 s à 3,97 s en exécution isolée. Avec le plafond Linux simulé, 5,21 s. Une exécution Web en parallèle avec les autres tests a pris 5,23 s. Lancer `node --test portable/tests/large-opening.mjs`. Aucun gain garanti sur un serveur qui limite le parallélisme. Chaque réouverture vérifie toujours les droits sur chaque événement.
+
+## RC22 · Durée MKV sous WebKitGTK
+
+Sur un témoin H.264 à 23,976 images/s avec piste AC3 5.1 à 48 kHz, la durée annoncée de 90,007 s atteignait 21 254,982 s et le lecteur s’arrêtait à 5,05 s. Le tampon audio contenait 18 plages disjointes. Le moteur répétait la durée du lot PCM (5 secondes) sur chaque paquet Opus de 20 ms. Le correctif recalcule les positions à partir du nombre d’échantillons encodés en conservant le premier horodatage. Le même fichier a atteint sa fin à 90,006 s, avec une seule plage audio et aucune attente après démarrage. Mesure sur un fichier synthétique, sans accès au stockage de l’utilisateur.
+
+Pour vérifier les variations de durée et le déplacement, lancer `node --test portable/tests/remux-flow.mjs` et `python3 -B tests/native/webkit_media.py --mutter`. La variante MKV avec AC3 est générée par `portable/tests/remux-browser.mjs --webkit-sample --ac3`.

@@ -48,7 +48,7 @@ Le script requiert Python 3 et Git. Il relit le ZIP après assemblage. Pour cont
 python3 -B windows/verify.py "$HOME/guuu-windows-x86_64.zip" --binaries "$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/debug"
 ```
 
-Le contrôle exige les sept entrées prévues, leurs métadonnées fixes et leurs empreintes `SHA256SUMS`. Il vérifie le format PE32+ x86-64, les octets de l’icône, des ressources portables et de l’accueil Windows embarqués, les notices, le guide et le script de protocole. La version fonctionnelle 0.1.0-rc21 figure dans la page intégrée et `VERSION.txt`. La version Cargo reste 0.1.0. En cas de succès, la commande affiche le SHA-256 du ZIP.
+Le contrôle exige les sept entrées prévues, leurs métadonnées fixes et leurs empreintes `SHA256SUMS`. Il vérifie le format PE32+ x86-64, les octets de l’icône, des ressources portables et de l’accueil Windows embarqués, les notices, le guide et le script de protocole. La version fonctionnelle 0.1.0-rc22 figure dans la page intégrée et `VERSION.txt`. La version Cargo reste 0.1.0. En cas de succès, la commande affiche le SHA-256 du ZIP.
 
 Pour une qualification, comparer les deux exécutables octet par octet avec une compilation indépendante de confiance du même commit et des mêmes fichiers Cargo.lock via `--binaries`. Sans cette option, le contrôle autonome ne peut pas établir la provenance du code machine. Des sommes internes recalculées ne constituent pas une signature. Tester ensuite le lanceur sur Windows.
 

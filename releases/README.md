@@ -2,7 +2,7 @@
 
 ## Préversion disponible
 
-La [RC21](v0.1.0-rc21/) regroupe les cinq distributions Linux, Windows et Web avec leur manifeste. Android reste sur la RC17. La préversion partielle ne valide pas le lot complet ci-dessous.
+La [RC22](v0.1.0-rc22/) regroupe les cinq distributions Linux, Windows et Web avec leur manifeste. Android reste sur la RC17. La préversion partielle ne valide pas le lot complet ci-dessous.
 
 ## Préparer un lot complet avec Android
 
