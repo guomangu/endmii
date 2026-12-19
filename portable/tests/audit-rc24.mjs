@@ -558,3 +558,47 @@ test('Unification Se connecter · delta O(Δ) sans relecture complète, repli ci
   })
 })
 
+test('Connexion fiable pendant un upload parallèle actif sur une autre instance du même profil',async t=>{
+  await mockVault(t,{putDelayMs:2})
+  let rows=[]
+  profiles.setProfileBridge(async(op,value)=>{
+    if(op==='readProfiles') return structuredClone(rows)
+    rows=structuredClone(value)
+    return true
+  })
+  // Instance B ouvre le coffre et sauvegarde le profil local partagé (v2)
+  const b=await open(config,password,{create:true,version:2})
+  const {reference}=b
+  const fp=await b.localFingerprint()
+  const a0=await b.saveJournalAnchorV2()
+  const prep=await profiles.prepareProfile({...config,reference},password,{fingerprint:fp,reference,journalAnchor:a0})
+  const profB=await profiles.saveProfile(prep)
+  await profiles.watchProfile(profB,b)
+
+  // Instance A lit le profil avant que B ne lance son upload massif
+  const profA={...profB}
+  const cfgA=await profiles.unlockProfile(profA.id,password,profA.generation,profA)
+
+  // Instance B lance un upload parallèle de 40 fichiers et fait tourner le repère local v2 plusieurs fois
+  const files=Array.from({length:40},(_,i)=>new File([new Uint8Array(4096)],`up-${i}.bin`,{lastModified:100+i}))
+  const uploadPromise=b.upload('',files,undefined,{fileConcurrency:4})
+
+  // Pendant que B écrit en continu, on force plusieurs sauvegardes d'ancre de B (rotation de générations)
+  for(let step=0;step<4;step++){
+    await new Promise(r=>setTimeout(r,15))
+    await profiles.updateAnchor(profB,b).catch(()=>{})
+  }
+
+  // Instance A se connecte avec cfgA (dont le storeGen/ciphertext a déjà été dépassé par B !)
+  const a=await open({...cfgA,anchorProfileId:profA.id},password)
+  // monitorJournal / watchProfile sur A ne doit PAS échouer malgré les écritures continues de B !
+  await profiles.watchProfile(profA,a)
+
+  await uploadPromise
+  await profiles.updateAnchor(profB,b)
+  await a.refresh()
+  assert.equal(a.entries.length,40)
+  a.lock(); b.lock()
+})
+
+

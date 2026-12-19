@@ -193,6 +193,21 @@ export async function saveLocalAnchor(masterKey,identity,hashes,{clock,generatio
   check(validGen(generation))
   const raw=encodeAnchorPairs(hashes)
   const digest=await anchorV2Digest(prefix,raw)
+  const key=await anchorScopeKey(identity)
+  const existing=await backend.get(key)
+  // Avoid churning generations when the exact same verified set is already active.
+  if(existing?.schema===SCHEMA_VERSION && existing?.active?.digest===digest &&
+      existing?.active?.count===hashes.size && existing?.active?.clock===clock &&
+      validGen(existing.active.generation)){
+    raw.fill(0)
+    return Object.freeze({
+      version:2,
+      count:hashes.size,
+      clock,
+      digest,
+      storeGen:existing.active.generation
+    })
+  }
   const aad=anchorAad({profileId,prefix,origin,generation})
   const cipher=await seal(masterKey,raw,aad)
   // Verify decryption round-trip before persisting.
@@ -203,8 +218,6 @@ export async function saveLocalAnchor(masterKey,identity,hashes,{clock,generatio
     verifyPlain.fill(0)
     raw.fill(0)
   }
-  const key=await anchorScopeKey(identity)
-  const existing=await backend.get(key)
   const nextEntry={
     generation,
     count:hashes.size,
@@ -230,50 +243,64 @@ export async function saveLocalAnchor(masterKey,identity,hashes,{clock,generatio
   })
 }
 
-// Load and authenticate the v2 anchor payload matching expectedGen (or active if omitted).
+// Load and authenticate the v2 anchor payload matching expectedGen (or a strictly
+// newer authenticated active generation written by another active instance on the same device).
 export async function loadLocalAnchor(masterKey,identity,{expectedGen,expectedDigest,expectedCount,backend=defaultAnchorBackend()}={}){
   const {profileId,prefix,origin}=identity
   const key=await anchorScopeKey(identity)
   const record=await backend.get(key)
   if(!record || record.schema!==SCHEMA_VERSION) return null
-  const candidates=[]
-  if(expectedGen){
-    if(record.active?.generation===expectedGen) candidates.push(record.active)
-    if(record.previous?.generation===expectedGen) candidates.push(record.previous)
-  }else{
-    if(record.active) candidates.push(record.active)
-    if(record.previous) candidates.push(record.previous)
-  }
-  for(const entry of candidates){
-    if(!entry || !(entry.cipher instanceof Uint8Array)) continue
-    if(expectedDigest && entry.digest!==expectedDigest) continue
-    if(expectedCount!==undefined && entry.count!==expectedCount) continue
+  const tryDecrypt=async(entry,strict)=>{
+    if(!entry || !(entry.cipher instanceof Uint8Array)) return null
+    if(strict){
+      if(expectedDigest && entry.digest!==expectedDigest) return null
+      if(expectedCount!==undefined && entry.count!==expectedCount) return null
+    }else if(expectedCount!==undefined && entry.count<expectedCount){
+      return null
+    }
     const aad=anchorAad({profileId,prefix,origin,generation:entry.generation})
     let raw
-    try{
-      raw=await unseal(masterKey,entry.cipher,aad)
-    }catch{
-      continue
-    }
+    try{ raw=await unseal(masterKey,entry.cipher,aad) }
+    catch{ return null }
     try{
       const digest=await anchorV2Digest(prefix,raw)
-      if(digest!==entry.digest) continue
-      if(expectedDigest && digest!==expectedDigest) continue
+      if(digest!==entry.digest) return null
+      if(strict && expectedDigest && digest!==expectedDigest) return null
       const hashes=decodeAnchorPairs(raw)
-      if(hashes.size!==entry.count) continue
-      if(expectedCount!==undefined && hashes.size!==expectedCount) continue
+      if(hashes.size!==entry.count) return null
+      if(strict && expectedCount!==undefined && hashes.size!==expectedCount) return null
+      if(!strict && expectedCount!==undefined && hashes.size<expectedCount) return null
       return {
         generation:entry.generation,
         count:hashes.size,
         clock:entry.clock,
         digest,
-        hashes
+        hashes,
+        superseded:!strict
       }
     }catch{
-      continue
+      return null
     }finally{
       raw.fill(0)
     }
+  }
+  const exactCandidates=[]
+  if(expectedGen){
+    if(record.active?.generation===expectedGen) exactCandidates.push(record.active)
+    if(record.previous?.generation===expectedGen) exactCandidates.push(record.previous)
+  }else{
+    if(record.active) exactCandidates.push(record.active)
+    if(record.previous) exactCandidates.push(record.previous)
+  }
+  for(const entry of exactCandidates){
+    const decoded=await tryDecrypt(entry,true)
+    if(decoded) return decoded
+  }
+  // If another instance of the same account on this device rotated generations rapidly
+  // during an active parallel upload, accept the strictly newer authenticated active anchor.
+  if(expectedGen && record.active && record.active.generation!==expectedGen){
+    const newer=await tryDecrypt(record.active,false)
+    if(newer) return newer
   }
   return null
 }

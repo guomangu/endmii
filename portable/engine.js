@@ -900,8 +900,8 @@ class Session {
         }
       }
       // Targeted differential re-check: only re-reads suspect IDs from S3 (O(k) instead of O(N)).
-      const recheckSuspicious=async suspectIds=>{
-        if(!suspectIds.length || !(snapshot.localReused>0 || snapshot.indexed>0)) return
+      const recheckSuspicious=async(suspectIds,force=false)=>{
+        if(!suspectIds.length || (!force && !(snapshot.localReused>0 || snapshot.indexed>0))) return
         if(suspectIds.length>64){
           await ensureFresh()
           return
@@ -963,7 +963,7 @@ class Session {
         }
         let checkDiff=diffAgainst(loaded.hashes)
         if(checkDiff.suspectIds.length){
-          await recheckSuspicious(checkDiff.suspectIds)
+          await recheckSuspicious(checkDiff.suspectIds,loaded.superseded===true)
           checkDiff=diffAgainst(loaded.hashes)
         }
         if(checkDiff.missing || checkDiff.replaced){

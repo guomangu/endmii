@@ -312,16 +312,30 @@ export async function updateAnchor(profile,session){
     check(next)
     return next
   }
-  const attemptUpdate=async(allowReconcile)=>{
-    const {row}=state
-    const next=await computeNext()
-    const data=await unseal(key,bytes(row.ciphertext),context(row))
+  const decryptAndVerify=async(targetRow)=>{
+    const data=await unseal(key,bytes(targetRow.ciphertext),context(targetRow))
     let value
     try {value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data))}
     finally {data.fill(0)}
     check(value.identity.prefix===session.reference && value.location.url===session.coordinates.url &&
       value.fingerprint===await session.localFingerprint())
+    return value
+  }
+  const attemptUpdate=async(retriesLeft)=>{
+    const {row}=state
+    const next=await computeNext()
+    const value=await decryptAndVerify(row)
     const previous=anchor(value.journalAnchor)
+    // If another active instance of the same profile already advanced the v2 anchor ahead
+    // of this session (e.g. during an active parallel upload), keep the strictly newer
+    // anchor instead of overwriting or failing!
+    if(previous?.version===2 && next.version===2 && previous.count>=next.count &&
+        (previous.count>next.count || previous.digest===next.digest)){
+      const rows=await transact(undefined,session.signal)
+      const latest=current(rows,row.id,row.generation)
+      if(latest.ciphertext===row.ciphertext) return
+      // Reconcile below if another write landed concurrently.
+    }
     let ciphertext=row.ciphertext
     const upgraded=previous?.version===1 && next.version===2
     const sameAnchor=previous && previous.version===next.version && previous.count===next.count &&
@@ -351,25 +365,27 @@ export async function updateAnchor(profile,session){
       },session.signal)
       state.row={...row,ciphertext}
     }catch(error){
-      // Audit J3: on CAS conflict with another tab of the same profile generation,
-      // re-read, verify identity, refresh from S3 to reconcile both sets, and retry once.
-      if(!allowReconcile || typeof session.refresh!=='function') throw error
+      // Audit J3 + multi-instance active upload compatibility:
+      // On CAS conflict with another active instance of the same profile generation,
+      // re-read, verify identity; if the other instance already saved a strictly newer
+      // v2 anchor, adopt it immediately without blocking login! Otherwise refresh and retry.
+      if(retriesLeft<=0 || typeof session.refresh!=='function') throw error
       const rows=await transact(undefined,session.signal)
       const latest=rows.find(r=>r.id===row.id)
       // Respect explicit forget or generation rotation.
       if(!latest || latest.generation!==row.generation || latest.ciphertext===row.ciphertext) throw error
-      const latestData=await unseal(key,bytes(latest.ciphertext),context(latest))
-      let latestVal
-      try{ latestVal=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(latestData)) }
-      finally{ latestData.fill(0) }
-      check(latestVal.identity.prefix===session.reference && latestVal.location.url===session.coordinates.url &&
-        latestVal.fingerprint===await session.localFingerprint())
-      await session.refresh(undefined,false,session.signal)
+      const latestVal=await decryptAndVerify(latest)
+      const latestAnchor=anchor(latestVal.journalAnchor)
       state.row={...latest}
-      return attemptUpdate(false)
+      if(latestAnchor?.version===2 && next.version===2 &&
+          (latestAnchor.count>next.count || (latestAnchor.count===next.count && latestAnchor.digest===next.digest))){
+        return
+      }
+      await session.refresh(undefined,false,session.signal)
+      return attemptUpdate(retriesLeft-1)
     }
   }
-  await attemptUpdate(true)
+  await attemptUpdate(5)
 }
 
 // Explicit rebaseline of a profile's journal anchor (Audit J2).

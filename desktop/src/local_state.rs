@@ -72,7 +72,10 @@ fn profile<'a>(key: &'a str, value: Option<&str>) -> Option<&'a str> {
     if let Some(id) = key.strip_prefix("guuu.routes.v3.") {
         return (hex_id(id, 64) && value.is_none_or(route)).then_some(id);
     }
-    if let Some(id) = key.strip_prefix("guuu.index.v1.") {
+    if let Some(id) = key
+        .strip_prefix("guuu.index.v1.")
+        .or_else(|| key.strip_prefix("guuu.anchor.v2."))
+    {
         if !hex_id(id, 64) {
             return None;
         }
@@ -163,7 +166,17 @@ fn execute(root: &Path, r: Request) -> Option<Value> {
         return None;
     }
     let gate = fs::File::open(root).ok()?;
-    gate.try_lock().ok()?;
+    let mut locked = false;
+    for _ in 0..100 {
+        if gate.try_lock().is_ok() {
+            locked = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    if !locked {
+        return None;
+    }
     let file = root.join("state.json");
     let mut data = Store::new();
     match fs::OpenOptions::new()
