@@ -1098,6 +1098,10 @@ class Session {
     const key=name.normalize('NFC').toLowerCase()
     return this.entries.find(e=>e.folder && e.parent===parent && e.name.normalize('NFC').toLowerCase()===key) || null
   }
+  #findSimilarFile(parent,name,size) {
+    const key=name.normalize('NFC').toLowerCase()
+    return this.entries.find(e=>!e.folder && e.parent===parent && e.size===size && e.name.normalize('NFC').toLowerCase()===key) || null
+  }
   #dir(parent,name) {
     const existing=this.#findFolder(parent,name)
     if(existing) return Promise.resolve(existing.id)
@@ -1604,6 +1608,15 @@ class Session {
       const id=await derive('file',index), secret=await derive('secret',index)
       active()
       const existing=this.#events.get(id)
+      if(!existing){
+        const similar=this.#findSimilarFile(folder,name,file.size)
+        if(similar){
+          done+=file.size
+          control.progress?.(done,total)
+          onProgress('Ignoré (déjà présent) : '+(index+1)+' / '+batch.length)
+          continue
+        }
+      }
       if(existing) check(this.hasEntry(id) && !existing.folder && existing.parent===folder && existing.name===name &&
         existing.secret===secret && existing.size===file.size)
       else check(index>=state.index && this.#events.size<MAX_EVENTS,'Journal incomplet ou saturé.')

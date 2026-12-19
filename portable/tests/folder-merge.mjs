@@ -87,3 +87,15 @@ test('mkdir sur un dossier homonyme existant réutilise son identifiant sans cr�
   assert.equal(id1,id2)
   assert.equal(session.entries.filter(e=>e.folder).length,1)
 })
+
+test('Upload d’un fichier similaire déjà présent (même dossier, nom et taille) est ignoré',async t=>{
+  const session=await setup(t)
+  await session.upload('',[makeFile('Photos/vacances.txt','contenu-123')])
+  assert.equal(session.entries.filter(e=>!e.folder).length,1)
+  const beforeRev=session.revision
+
+  // Second upload of a similar file (same folder, same name, same size) -> skipped!
+  await session.upload('',[makeFile('Photos/vacances.txt','contenu-123')])
+  assert.equal(session.entries.filter(e=>!e.folder).length,1)
+  assert.equal(session.revision,beforeRev)
+})
