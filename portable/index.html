@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; form-action 'none'; object-src 'none'; worker-src 'self' blob:">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta name="guuu-version" content="0.1.0-rc24">
+  <meta name="guuu-version" content="0.1.0-rc25">
   <meta name="guuu-remember" content="enabled">
   <meta name="guuu-auto-unlock" content="enabled">
   <meta name="guuu-share-table" content="disabled">
@@ -107,7 +107,6 @@
     <button id="unlock" class="primary">Se connecter</button>
     <div class="actions">
       <button type="button" id="local-retry" hidden>Réessayer</button>
-      <button type="button" id="local-diagnose">Vérifier le journal</button>
       <button type="button" id="other-vault">Changer de compte</button>
       <button type="button" id="edit-local">Mettre à jour mes accès</button>
       <button type="button" id="move-local">Modifier l’emplacement</button>
@@ -125,7 +124,7 @@
         <button type="button" id="local-rebaseline-apply" disabled>Établir une nouvelle référence v2</button>
       </details>
     </section>
-    <small>Pour modifier les accès, l’emplacement ou vérifier le journal, saisissez d’abord le mot de passe du coffre. La récupération exige les accès S3.</small>
+    <small>Pour modifier les accès ou l’emplacement, saisissez d’abord le mot de passe du coffre. La récupération exige les accès S3.</small>
   </form>
   <section class="intro">
     <button id="back" hidden>Revenir au compte ouvert</button>

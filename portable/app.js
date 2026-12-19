@@ -15,7 +15,7 @@ import {S3Error,normalize as normalizeStorage,discoverVaults} from './s3.js'
 import {legacyId,identityV1} from './vault-identity.js'
 import {ownerKitEnvelope,readReference,exportReference,exportOwnerKit,inspectOwnerKit,restoreOwnerKit} from './owner-kit.js'
 import {inspectMigration,migrate,confirmMigration,MigrationError} from './migration.js'
-import {open,diagnoseJournal,rebaselineJournalAnchor,VaultError} from './engine.js'
+import {open,rebaselineJournalAnchor,VaultError} from './engine.js'
 import {exportBackup,restoreBackup,verifyBackup,BackupError} from './backup.js'
 import {pickBackupStore} from './local-backup.js'
 import {loginConfig,maskPassword,resetLogin,setupLogin,referenceMode,clearDiscovery,clearRepair,clearCredentials,creationV2Available} from './login-form.js'
@@ -488,8 +488,16 @@ async function signIn(config,password,options,interactive) {
       if(options.local && reason instanceof S3Error && [401,403].includes(reason.status)){
         error(message+' Utilisez « Mettre à jour mes accès » pour renouveler la paire.')
       }else if(options.local && reason?.code==='journal_changed'){
+        const d=reason.details||{}
+        if($('local-diag')) $('local-diag').hidden=false
+        if($('local-diag-result')) $('local-diag-result').textContent=d.detail||message
+        if($('local-rebaseline')){
+          $('local-rebaseline').hidden=!d.canRebaseline
+          if($('local-rebaseline-ack')) $('local-rebaseline-ack').checked=false
+          if($('local-rebaseline-apply')) $('local-rebaseline-apply').disabled=true
+        }
         if($('local-retry')) $('local-retry').hidden=false
-        error(message+' Utilisez « Vérifier le journal » pour diagnostiquer sans effacer votre profil.')
+        error(d.detail||message)
       }else if(options.local && reason instanceof S3Error && (reason.status===0 || reason.status===401 || reason.status===403)){
         if($('local-retry')) $('local-retry').hidden=false
         error(message+(reason.status===0?' Vérifiez le réseau puis choisissez Réessayer ou Modifier l’emplacement.':' Vérifiez vos accès S3 puis choisissez Réessayer ou Mettre à jour mes accès.'))
@@ -926,124 +934,57 @@ async function unlockLocal(action){
       working(false)
     }
   }
-  await signIn(config,password,{local:profile,automatic:action==='auto',consent},true).catch(()=>{})
+  const trustFile=action==='manual' ? $('local-diag-trust')?.files?.[0] : undefined
+  await signIn(config,password,{local:profile,automatic:action==='auto',consent,trustFile},true).then(()=>{
+    if($('local-diag')) $('local-diag').hidden=true
+    if($('local-rebaseline')) $('local-rebaseline').hidden=true
+    if($('local-retry')) $('local-retry').hidden=true
+    if($('local-diag-trust')) $('local-diag-trust').value=''
+  },()=>{})
 }
 $('local-login').onsubmit=e=>{e.preventDefault();void unlockLocal('manual')}
 $('move-local').onclick=()=>void unlockLocal('move')
 $('edit-local').onclick=()=>void unlockLocal('edit')
 if($('local-retry')){
-  $('local-retry').onclick=()=>{
-    const trustFile=$('local-diag-trust')?.files?.[0]
-    if(trustFile){
-      const row=selected()
-      if(!row || busy || !$('local-password').reportValidity()) return
-      const password=$('local-password').value
-      $('local-password').value=''
-      void (async()=>{
-        const profile={...row}
-        working(true); error(); progress('Déverrouillage avec repère de confiance…')
-        let config
-        try{ config=await unlockProfile(profile.id,password,profile.generation,profile) }
-        catch{ error('Mot de passe incorrect ou profil local indisponible.'); working(false); progress(); return }
-        working(false); progress()
-        await signIn(config,password,{local:profile,automatic:false,trustFile},true).catch(()=>{})
-      })()
-    }else{
-      void unlockLocal('manual')
+  $('local-retry').onclick=()=>void unlockLocal('manual')
+}
+if($('local-rebaseline-backup')){
+  $('local-rebaseline-backup').onclick=async()=>{
+    const profile=selected()
+    if(!profile) return
+    try{
+      const text=await exportWebProfile(profile)
+      saveBackup(new Blob([text],{type:'application/json'}),'GUUU-profil-avant-rebaseline-'+new Date().toISOString().slice(0,10)+'.json')
+      progress('Copie du profil actuel téléchargée.')
+    }catch{
+      error('Export direct du profil indisponible sur ce lanceur. Conservez une copie séparée avant de continuer.')
     }
   }
 }
-if($('local-diagnose')){
-  let lastDiagConfig, lastDiagProfile
-  $('local-diagnose').onclick=async()=>{
+if($('local-rebaseline-ack') && $('local-rebaseline-apply')){
+  $('local-rebaseline-ack').onchange=()=>{
+    $('local-rebaseline-apply').disabled=!$('local-rebaseline-ack').checked
+  }
+  $('local-rebaseline-apply').onclick=async()=>{
     const row=selected(), ticket=generation
-    if(!row || busy || !$('local-password').reportValidity()) return
-    const profile={...row}
+    if(!row || busy || !$('local-rebaseline-ack').checked || !$('local-password').reportValidity()) return
     const password=$('local-password').value
     $('local-password').value=''
-    const trustFile=$('local-diag-trust')?.files?.[0]
-    working(true); error(); progress('Diagnostic du journal en lecture seule…')
-    const diagBox=$('local-diag'), diagResult=$('local-diag-result'), rebaselineBox=$('local-rebaseline')
-    if(diagBox) diagBox.hidden=false
-    if(rebaselineBox) rebaselineBox.hidden=true
-    if(diagResult) diagResult.textContent='Vérification en cours…'
-    const attempt=new AbortController()
-    connection=attempt
-    $('cancel-login').hidden=false
+    working(true); error(); progress('Établissement d’une nouvelle référence v2…')
     try{
-      const config=await unlockProfile(profile.id,password,profile.generation)
-      attempt.signal.throwIfAborted()
-      if(ticket!==generation) return
-      const report=await diagnoseJournal(config,password,{
-        journalAnchor:config.journalAnchor,
-        anchorProfileId:profile.id,
-        trustFile,
-        reference:config.reference,
-        signal:attempt.signal,
+      const config=await unlockProfile(row.id,password,row.generation)
+      const nextAnchor=await rebaselineJournalAnchor(config,password,{
+        profileId:row.id,reference:config.reference,
         onProgress:msg=>{ if(ticket===generation) progress(msg) }
       })
-      if(ticket!==generation) return
-      lastDiagConfig=config; lastDiagProfile=profile
-      if(diagResult) diagResult.textContent=report.detail
-      if($('local-retry')) $('local-retry').hidden=!report.canRetry
-      if(rebaselineBox){
-        rebaselineBox.hidden=!report.canRebaseline
-        if($('local-rebaseline-ack')) $('local-rebaseline-ack').checked=false
-        if($('local-rebaseline-apply')) $('local-rebaseline-apply').disabled=true
-      }
+      await replaceProfileAnchor(row.id,password,row.generation,nextAnchor)
+      if($('local-diag-result')) $('local-diag-result').textContent='Nouvelle référence v2 enregistrée ('+nextAnchor.count+' événements). Vous pouvez maintenant vous connecter.'
+      if($('local-rebaseline')) $('local-rebaseline').hidden=true
+      if($('local-retry')) $('local-retry').hidden=false
     }catch(reason){
-      if(ticket===generation){
-        const msg=reason instanceof VaultError || reason instanceof S3Error ? reason.message : 'Diagnostic impossible. Vérifiez le mot de passe et la connexion.'
-        if(diagResult) diagResult.textContent=msg
-        error(msg)
-      }
+      error(reason instanceof VaultError || reason instanceof S3Error ? reason.message : 'Échec de la mise à jour du repère.')
     }finally{
-      if(ticket===generation){
-        connection=undefined
-        $('cancel-login').hidden=true
-        progress()
-        working(false)
-      }
-    }
-  }
-  if($('local-rebaseline-backup')){
-    $('local-rebaseline-backup').onclick=async()=>{
-      const profile=lastDiagProfile || selected()
-      if(!profile) return
-      try{
-        const text=await exportWebProfile(profile)
-        saveBackup(new Blob([text],{type:'application/json'}),'GUUU-profil-avant-rebaseline-'+new Date().toISOString().slice(0,10)+'.json')
-        progress('Copie du profil actuel téléchargée.')
-      }catch{
-        error('Export direct du profil indisponible sur ce lanceur. Conservez une copie séparée avant de continuer.')
-      }
-    }
-  }
-  if($('local-rebaseline-ack') && $('local-rebaseline-apply')){
-    $('local-rebaseline-ack').onchange=()=>{
-      $('local-rebaseline-apply').disabled=!$('local-rebaseline-ack').checked
-    }
-    $('local-rebaseline-apply').onclick=async()=>{
-      const row=selected(), ticket=generation
-      if(!row || busy || !$('local-rebaseline-ack').checked || !$('local-password').reportValidity()) return
-      const password=$('local-password').value
-      $('local-password').value=''
-      working(true); error(); progress('Établissement d’une nouvelle référence v2…')
-      try{
-        const config=await unlockProfile(row.id,password,row.generation)
-        const nextAnchor=await rebaselineJournalAnchor(config,password,{
-          profileId:row.id,reference:config.reference,
-          onProgress:msg=>{ if(ticket===generation) progress(msg) }
-        })
-        await replaceProfileAnchor(row.id,password,row.generation,nextAnchor)
-        if($('local-diag-result')) $('local-diag-result').textContent='Nouvelle référence v2 enregistrée ('+nextAnchor.count+' événements). Vous pouvez maintenant vous connecter.'
-        if($('local-rebaseline')) $('local-rebaseline').hidden=true
-        if($('local-retry')) $('local-retry').hidden=false
-      }catch(reason){
-        error(reason instanceof VaultError || reason instanceof S3Error ? reason.message : 'Échec de la mise à jour du repère.')
-      }finally{
-        if(ticket===generation){ progress(); working(false) }
-      }
+      if(ticket===generation){ progress(); working(false) }
     }
   }
 }

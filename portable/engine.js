@@ -899,6 +899,49 @@ class Session {
           snapshot=await this.#snapshot(true,undefined,progress,undefined,metrics,{skipIndex:true})
         }
       }
+      // Targeted differential re-check: only re-reads suspect IDs from S3 (O(k) instead of O(N)).
+      const recheckSuspicious=async suspectIds=>{
+        if(!suspectIds.length || !(snapshot.localReused>0 || snapshot.indexed>0)) return
+        if(suspectIds.length>64){
+          await ensureFresh()
+          return
+        }
+        let changed=false
+        for(const id of suspectIds){
+          this.#active()
+          const path='journal/'+id
+          const bytes=await this.#store.get(path,16384)
+          this.#active()
+          if(!bytes){
+            if(snapshot.hashes.delete(id)){ snapshot.next.delete(id); changed=true }
+            continue
+          }
+          const [plain,hash]=await Promise.all([unseal(this.#key,bytes,this.#prefix+path),sha256(bytes)])
+          const ev=decode(plain)
+          check(ev?.id===id)
+          validate(ev)
+          if(snapshot.hashes.get(id)!==hash){
+            snapshot.hashes.set(id,hash)
+            snapshot.next.set(id,ev)
+            snapshot.clock=Math.max(snapshot.clock,ev.clock)
+            changed=true
+          }
+        }
+        if(changed){
+          snapshot.view=projectAll([...snapshot.next.values()])
+          snapshot.entries=snapshot.view.entries
+        }
+      }
+      const diffAgainst=refHashes=>{
+        let missing=0, replaced=0
+        const suspectIds=[]
+        for(const [id,digest] of refHashes){
+          const cur=snapshot.hashes.get(id)
+          if(cur===undefined){ missing++; suspectIds.push(id) }
+          else if(cur!==digest){ replaced++; suspectIds.push(id) }
+        }
+        return {missing,replaced,suspectIds}
+      }
       if(anchor?.version===2){
         const loaded=await loadLocalAnchor(this.#key,this.#localAnchorIdentity(anchorOptions.anchorProfileId),{
           expectedGen:anchor.storeGen,
@@ -907,41 +950,85 @@ class Session {
           backend:anchorOptions.anchorBackend
         })
         if(!loaded){
-          throw changedJournal({reason:'anchor_v2_missing',anchorVersion:2,expectedCount:anchor.count,remoteCount:snapshot.hashes.size})
+          throw changedJournal({
+            status:'anchor_missing',
+            reason:'anchor_v2_missing',
+            anchorVersion:2,
+            expectedCount:anchor.count,
+            remoteCount:snapshot.hashes.size,
+            canRetry:false,
+            canRebaseline:true,
+            detail:'Les données chiffrées du repère local v2 sont absentes ou altérées sur cet appareil.'
+          })
         }
-        const diff=hashes=>{
-          let missing=0, replaced=0
-          for(const [id,digest] of loaded.hashes){
-            const cur=hashes.get(id)
-            if(cur===undefined) missing++
-            else if(cur!==digest) replaced++
-          }
-          return {missing,replaced}
-        }
-        let checkDiff=diff(snapshot.hashes)
-        if(checkDiff.missing || checkDiff.replaced){
-          await ensureFresh()
-          checkDiff=diff(snapshot.hashes)
+        let checkDiff=diffAgainst(loaded.hashes)
+        if(checkDiff.suspectIds.length){
+          await recheckSuspicious(checkDiff.suspectIds)
+          checkDiff=diffAgainst(loaded.hashes)
         }
         if(checkDiff.missing || checkDiff.replaced){
           throw changedJournal({
+            status:'missing_or_replaced',
             reason:'missing_or_replaced',
             anchorVersion:2,
             expectedCount:loaded.hashes.size,
             remoteCount:snapshot.hashes.size,
             missingCount:checkDiff.missing,
-            replacedCount:checkDiff.replaced
+            replacedCount:checkDiff.replaced,
+            canRetry:false,
+            canRebaseline:false,
+            detail:`${checkDiff.missing} événement(s) connu(s) absent(s) et ${checkDiff.replaced} remplacé(s). Maintenez le blocage et restaurez depuis une copie vérifiée.`
           })
         }
       }else if(anchor){
         known=await journalCommitment(this.#prefix,snapshot.next,snapshot.hashes,anchor.clock)
         if(known.count!==anchor.count || known.digest!==anchor.digest){
-          await ensureFresh()
-          known=await journalCommitment(this.#prefix,snapshot.next,snapshot.hashes,anchor.clock)
-        }
-        if(known.count!==anchor.count || known.digest!==anchor.digest){
-          let verifiedByTrust=false
-          if(anchorOptions.trustFile instanceof Blob){
+          // Unified differential v1 -> v2 auto-rescue: if the authenticated local-index cache
+          // reproduces the EXACT v1 commitment, prove inclusion on the delta without a full re-read!
+          let verifiedV1=false
+          if(snapshot.localCache && !snapshot.localCache.corrupted &&
+              Array.isArray(snapshot.localCache.records) && Array.isArray(snapshot.localCache.hashes)){
+            try{
+              const cachedEvents=new Map(snapshot.localCache.records)
+              const cachedHashes=new Map(snapshot.localCache.hashes)
+              const recomputed=await journalCommitment(this.#prefix,cachedEvents,cachedHashes,anchor.clock)
+              if(recomputed.count===anchor.count && recomputed.digest===anchor.digest){
+                const refKnown=new Map()
+                for(const [evId,ev] of cachedEvents){
+                  if(ev.clock<=anchor.clock && cachedHashes.has(evId)) refKnown.set(evId,cachedHashes.get(evId))
+                }
+                let checkDiff=diffAgainst(refKnown)
+                if(checkDiff.suspectIds.length){
+                  await recheckSuspicious(checkDiff.suspectIds)
+                  checkDiff=diffAgainst(refKnown)
+                }
+                if(!checkDiff.missing && !checkDiff.replaced){
+                  verifiedV1=true
+                }else{
+                  throw changedJournal({
+                    status:'missing_or_replaced',
+                    reason:'missing_or_replaced',
+                    anchorVersion:1,
+                    expectedCount:refKnown.size,
+                    remoteCount:snapshot.hashes.size,
+                    missingCount:checkDiff.missing,
+                    replacedCount:checkDiff.replaced,
+                    canRetry:false,
+                    canRebaseline:false,
+                    detail:`${checkDiff.missing} événement(s) connu(s) absent(s) et ${checkDiff.replaced} remplacé(s). Maintenez le blocage et restaurez depuis une copie vérifiée.`
+                  })
+                }
+              }
+            }catch(err){
+              if(err?.code==='journal_changed') throw err
+            }
+          }
+          if(!verifiedV1){
+            await ensureFresh()
+            known=await journalCommitment(this.#prefix,snapshot.next,snapshot.hashes,anchor.clock)
+            if(known.count===anchor.count && known.digest===anchor.digest) verifiedV1=true
+          }
+          if(!verifiedV1 && anchorOptions.trustFile instanceof Blob){
             try{
               const {decodeTrust}=await import('./trust.js')
               const refHashes=await decodeTrust(this.#key,this.id,anchorOptions.trustFile)
@@ -956,19 +1043,23 @@ class Session {
               if(ok){
                 const recomputed=await journalCommitment(this.#prefix,refEvents,refHashes,anchor.clock)
                 if(recomputed.count===anchor.count && recomputed.digest===anchor.digest){
-                  verifiedByTrust=true
+                  verifiedV1=true
                 }
               }
-            }catch{ verifiedByTrust=false }
+            }catch{ verifiedV1=false }
           }
-          if(!verifiedByTrust){
+          if(!verifiedV1){
             throw changedJournal({
+              status:'v1_uncertain',
               reason:'v1_divergent',
               anchorVersion:1,
               expectedCount:anchor.count,
               actualAtClock:known.count,
               remoteCount:snapshot.hashes.size,
-              clock:anchor.clock
+              clock:anchor.clock,
+              canRetry:false,
+              canRebaseline:true,
+              detail:`Le repère v1 enregistré (${anchor.count} événements jusqu’à l’horloge ${anchor.clock}) diverge de la vue distante (${known.count} événements jusqu’à cette horloge, ${snapshot.hashes.size} au total). Importez un repère .guuutrust de confiance ou établissez une nouvelle référence v2.`
             })
           }
         }

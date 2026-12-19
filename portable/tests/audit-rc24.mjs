@@ -496,3 +496,65 @@ test('J5 · Capacité étendue > 100 000 événements (repère de confiance v2 �
   const projected=project(events250k)
   assert.equal(projected.entries.length,250000)
 })
+
+test('Unification Se connecter · delta O(Δ) sans relecture complète, repli ciblé O(k) et auto-sauvetage v1 via local-index',async t=>{
+  const env=await mockVault(t)
+  const a=await open(config,password,{create:true,version:2})
+  const {reference}=a
+  const profileId=randomId()
+  // Créer 20 dossiers connus
+  for(let i=0;i<20;i++) await a.mkdir('','Init-'+i)
+  const anchorV2=await a.saveJournalAnchorV2(profileId)
+  const anchorV1=await a.journalAnchor()
+  a.lock()
+
+  // Réouverture 1 : peuple le cache local-index chiffré sur cet appareil
+  const warm=await open({...config,reference,journalAnchor:anchorV2,anchorProfileId:profileId},password)
+  assert.equal(warm.entries.length,20)
+  warm.lock()
+
+  // Un autre appareil ajoute 2 dossiers
+  const b=await open({...config,reference},password)
+  await b.mkdir('','Delta-1')
+  await b.mkdir('','Delta-2')
+  b.lock()
+
+  // 1) Réouverture v2 différentielle : ne doit faire des GET que pour le delta (+ account.key, vault.json, 1 témoin/page)
+  env.resetCounts()
+  const reopened=await open({...config,reference,journalAnchor:anchorV2,anchorProfileId:profileId},password)
+  assert.equal(reopened.entries.length,22)
+  assert.ok(env.getCounts().gets<=6,`Attendu <= 6 GET (delta uniquement), obtenu ${env.getCounts().gets}`)
+  reopened.lock()
+
+  // 2) Auto-sauvetage v1 -> v2 via local-index :
+  // On remet un local-index exactement à l'état v1 (20 dossiers), puis un autre appareil ajoute un dossier à horloge <= 20
+  const env2=await mockVault(t)
+  const a2=await open(config,password,{create:true,version:2})
+  const ref2=a2.reference
+  const b2=await open({...config,reference:ref2},password)
+  await a2.mkdir('','OnlyA')
+  const v1Anchor=await a2.journalAnchor()
+  a2.lock()
+  // Peupler local-index exactement à l'état v1 (1 événement)
+  const warmV1=await open({...config,reference:ref2,journalAnchor:v1Anchor},password)
+  assert.equal(warmV1.entries.length,1)
+  warmV1.lock()
+  // Maintenant b2 écrit à horloge 1 (divergent pour v1 seul)
+  await b2.mkdir('','ConcurrentB')
+  b2.lock()
+  // Se connecter avec le repère v1 + local-index existant doit auto-prouver l'inclusion et réussir sans blocage !
+  const autoRescued=await open({...config,reference:ref2,journalAnchor:v1Anchor},password)
+  assert.equal(autoRescued.entries.length,2)
+  autoRescued.lock()
+
+  // Si on supprime local-index, le même v1 divergent sans preuve reste bloqué avec diagnostic complet intégré
+  env2.indexBackend._raw.clear()
+  await assert.rejects(open({...config,reference:ref2,journalAnchor:v1Anchor},password),err=>{
+    assert.equal(err.code,'journal_changed')
+    assert.equal(err.details?.status,'v1_uncertain')
+    assert.equal(err.details?.canRebaseline,true)
+    assert.ok(typeof err.details?.detail==='string' && err.details.detail.length>10)
+    return true
+  })
+})
+
