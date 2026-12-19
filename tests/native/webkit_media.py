@@ -49,7 +49,22 @@ SCRIPT = """
   await preview(session,entry)
   const {continuous}=await import('./tests/remux-probe.mjs')
   const v=document.querySelector('dialog video')
+  // The muxer may pad the last audio packet. Never accept cumulative drift.
+  const expected=avi?24:40
+  let drift
+  function observeDuration(){
+    if(v.readyState>=1 && Number.isFinite(v.duration) && v.duration>0 &&
+       Math.abs(v.duration-expected)>0.25) drift??=[v.currentTime,v.duration]
+  }
+  function checkDuration(){
+    observeDuration()
+    if(drift || !Number.isFinite(v.duration) || v.duration<=0)
+      throw Error('duration '+expected+' at '+(drift||[v.currentTime,v.duration]))
+  }
+  v.addEventListener('durationchange',observeDuration)
+  v.addEventListener('timeupdate',observeDuration)
   const time=await continuous(v,{width,height})
+  checkDuration()
   document.title='STATE '+name+' seek'
   v.currentTime=14
   const wait=async()=>{
@@ -60,11 +75,13 @@ SCRIPT = """
     throw Error('seek '+v.currentTime)
   }
   await wait()
+  checkDuration()
   if(!avi){
     const audio=document.querySelector('select[data-track=audio]')
     audio.selectedIndex=1
     audio.dispatchEvent(new Event('change'))
     await wait()
+    checkDuration()
     if(audio.selectedIndex!==1 || !v.textTracks.length || !reads) throw Error('tracks')
   }
   if(reads>48) throw Error('read limit')
