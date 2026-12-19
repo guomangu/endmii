@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as wait} from 'node:timers/promises'
 import test from 'node:test'
-import {openRemux} from '../remux.js'
+import {openRemux,createBlockReader} from '../remux.js'
 
 function movie(){
   const dir=mkdtempSync(join(tmpdir(),'guuu-mkv-'))
@@ -144,4 +144,53 @@ test('MKV • deux recherches pendant une suppression attendent la libération d
   buffer.dispatchEvent(new Event('updateend'))
   await until(()=>buffer.fragments.length>2)
   assert.deepEqual(errors,[])
+})
+
+const part=4*1024**2
+const hd={...entry,size:part*2+37}
+
+test('MKV · deux blocs en avance, partagés entre pistes, sans dépasser la fin',async()=>{
+  const calls=[]
+  const gate=Promise.withResolvers()
+  const block=createBlockReader({async *chunks(id,i){
+    calls.push(i)
+    await gate.promise
+    yield new Uint8Array(i===2 ? 37 : part)
+  }},hd,new AbortController().signal,new Map(),()=>{})
+  const first=block(0)
+  await wait(0)
+  assert.deepEqual(calls,[0,1,2])
+  const audio=block(1),video=block(1)
+  gate.resolve()
+  assert.equal((await first).length,part)
+  assert.equal(await audio,await video)
+  assert.equal((await block(2)).length,37)
+  assert.deepEqual(calls,[0,1,2])
+})
+
+test('MKV · un échec anticipé ne condamne pas la lecture suivante',async()=>{
+  let attempts=0
+  const block=createBlockReader({async *chunks(id,i){
+    if(i===1 && ++attempts===1) throw new Error('interruption')
+    yield new Uint8Array(i===2 ? 37 : part)
+  }},hd,new AbortController().signal,new Map(),()=>{})
+  await block(0)
+  await wait(0)
+  assert.equal(attempts,1)
+  assert.equal((await block(1)).length,part)
+  assert.equal(attempts,2)
+})
+
+test('MKV · la fermeture interrompt aussi les lectures anticipées',async()=>{
+  const life=new AbortController(),signals=[]
+  const block=createBlockReader({async *chunks(id,i,{signal}){
+    signals.push(signal)
+    await new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}))
+  }},hd,life.signal,new Map(),()=>{})
+  const first=block(0)
+  await wait(0)
+  life.abort()
+  await assert.rejects(first,{name:'AbortError'})
+  assert.equal(signals.length,3)
+  assert.ok(signals.every(signal=>signal.aborted))
 })
