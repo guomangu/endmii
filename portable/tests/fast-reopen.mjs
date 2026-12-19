@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {S3} from '../s3.js'
+import {open} from '../engine.js'
 import {createMemoryIndexBackend,loadLocalIndex,inspectLocalIndex,clearLocalIndex} from '../local-index.js'
 import {reopenWithFastPath,publishManifestConditional,SYNC_STATUS} from '../fast-reopen.js'
 

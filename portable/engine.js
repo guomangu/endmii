@@ -3,6 +3,7 @@ import {artworkStore,forgetArtwork} from './artwork-cache.js'
 import {moveResolver,validateTrash,projectTrash,trashSelection} from './trash.js'
 import {legacyId,identityV1,identityV2,parseReference} from './vault-identity.js'
 import {indexEligible,inventory,unchanged,usable,readIndex,publishIndex} from './journal-index.js'
+import {loadLocalIndex,saveLocalIndex} from './local-index.js'
 import {matchesSearch} from './sort.js'
 import {sendPairing} from './pairing.js'
 import {parseLink,newLinkRoute} from './link-origin.js'
@@ -766,11 +767,31 @@ class Session {
       const start=metrics && performance.now()
       let active=0,indexed=0,indexPromise
       const versions=new Map(),witnesses=new Set()
+      const useLocalIndex=opening && !full && !skipIndex && !this.#events.size &&
+        (typeof indexedDB!=='undefined' || !!globalThis.__guuuLocalIndexBackend) &&
+        (typeof localStorage==='undefined' || localStorage.getItem('guuu-keep-local-index-v1')!=='0')
+      const localIdentity={profileId:this.id,prefix:this.#prefix,origin:this.#config.url}
+      const localBackend=globalThis.__guuuLocalIndexBackend || undefined
+      const localCache=useLocalIndex ? await loadLocalIndex(this.#key,localIdentity,localBackend).catch(()=>null) : null
+      const localMap=new Map(localCache && !localCache.corrupted ? (localCache.records||[]) : [])
+      const localHashes=new Map(localCache && !localCache.corrupted ? (localCache.hashes||[]) : [])
       const read=async path=>{
           ensureActive()
           const id=path.slice(8)
           check(validId(id) && path==='journal/'+id)
           if (next.has(id)) return
+          if (localMap.has(id) && localHashes.has(id)) {
+            const event=localMap.get(id)
+            if(next===this.#events){
+              next=new Map(next)
+              hashes=new Map(hashes)
+            }
+            hashes.set(id,localHashes.get(id))
+            next.set(id,event)
+            if(event.clock>clock) clock=event.clock
+            indexed++
+            return
+          }
           const copy=indexPromise && (await indexPromise)?.get(path)
           const version=versions.get(path)
           const reuse=copy && version?.tag===copy.tag && version.size===copy.size
@@ -960,6 +981,16 @@ class Session {
       if(metrics){
         metrics.events=keys.length
         metrics.projectMs=Math.round(performance.now()-projectStart)
+      }
+      if(useLocalIndex && next.size>0 && (!localCache || localCache.corrupted || next.size!==localMap.size || indexed<next.size)){
+        saveLocalIndex(this.#key,localIdentity,{
+          generation:String(clock||next.size),
+          eventCount:next.size,
+          validatedAt:Date.now(),
+          eventIds:[...next.keys()],
+          records:[...next.entries()],
+          hashes:[...hashes.entries()]
+        },localBackend).catch(()=>{})
       }
       return {view,entries:view.entries,next,hashes,clock,indexed}
   }

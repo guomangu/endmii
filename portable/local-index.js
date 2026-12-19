@@ -136,7 +136,8 @@ export async function saveLocalIndex(masterKey, identity, payload, backend=defau
     validatedAt:payload.validatedAt ?? Date.now(),
     pages:payload.pages ?? {},
     eventIds:payload.eventIds ?? [],
-    records:payload.records ?? []
+    records:payload.records ?? [],
+    hashes:payload.hashes ?? []
   })
   let cipher
   try{
@@ -203,7 +204,8 @@ export async function loadLocalIndex(masterKey, identity, backend=defaultIndexBa
       sizeBytes:cipher.length,
       pages:parsed.pages,
       eventIds:parsed.eventIds,
-      records:parsed.records
+      records:parsed.records,
+      hashes:parsed.hashes ?? []
     }
   }catch{
     return {corrupted:true,generation}
