@@ -2392,6 +2392,12 @@ if($('perf-keep-index')){
 if($('perf-sync-now')){
   $('perf-sync-now').onclick=()=>syncHandle.syncNow?.()
 }
+if($('perf-cast-devices')){
+  $('perf-cast-devices').onclick=async()=>{
+    const {openCastDialog}=await import('./viewer.js')
+    openCastDialog({})
+  }
+}
 if($('perf-clear-index')){
   $('perf-clear-index').onclick=async()=>{
     const s=available()

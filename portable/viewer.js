@@ -7,7 +7,7 @@ import {openRemux} from './remux.js'
 import {inspectMp4} from './mp4.js'
 import {openRange} from './media-range.js'
 import { attachSubtitles } from './subtitles.js'
-import { diagnoseCastCapabilities } from './cast.js'
+import { diagnoseCastCapabilities, createCastCoordinator, createNativeCastAdapter } from './cast.js'
 const limit = 256 * 1024 ** 2
 import {format,kind,media,filterQueue,prefetch,discardPrefix,bufferedChunks} from './play-queue.js'
 let active
@@ -602,37 +602,127 @@ function systemControls(player, status, previous, next, finish, intent) {
   }
 }
 
-function remoteControl(player,actions,status) {
-  const diag=()=>diagnoseCastCapabilities(player)
-  if(!player.remote?.prompt || player.disableRemotePlayback){
-    const unavailable=button('Diffuser (onglet)',()=>{
-      status.textContent=diag().source.reason+' Ouvrez le menu Chrome → Enregistrer et partager → Diffuser.'
-    })
-    unavailable.title='Lecture distante native indisponible : cliquez pour les options de diffusion.'
-    actions.append(unavailable)
-    return
+let sharedCastCoordinator
+function castCoordinator(){
+  if(!sharedCastCoordinator){
+    sharedCastCoordinator=createCastCoordinator({adapter:createNativeCastAdapter()})
   }
-  const cast=button('Diffuser',async()=>{
-    const info=diag()
-    if(!info.source.compatible){
-      status.textContent=info.source.reason
+  return sharedCastCoordinator
+}
+
+const PROTOCOL_LABELS={cast:'Chromecast',dlna:'DLNA',airplay:'AirPlay'}
+const STATE_LABELS={
+  ok:'Prêt',searching:'Recherche…',missing:'Dépendance absente',timeout:'Délai dépassé',
+  network:'Erreur réseau',incompatible:'Incompatible',failed:'Échec',denied:'Refusé',unavailable:'Indisponible'
+}
+
+export function openCastDialog({player=null,statusEl=null}={}){
+  const coord=castCoordinator()
+  const dialog=document.createElement('dialog')
+  dialog.className='cast-panel'
+  dialog.setAttribute('aria-label','Diffuser')
+  const title=document.createElement('h3')
+  title.textContent='Diffuser vers un appareil'
+  const statesEl=document.createElement('p')
+  statesEl.setAttribute('role','status')
+  statesEl.setAttribute('aria-live','polite')
+  const listEl=document.createElement('div')
+  const diagEl=document.createElement('pre')
+  diagEl.style.fontSize='12px'
+  diagEl.style.opacity='0.8'
+  const controls=document.createElement('div')
+  controls.className='actions'
+  let abortScan
+
+  function renderStates(states){
+    statesEl.textContent=['cast','dlna','airplay']
+      .map(p=>PROTOCOL_LABELS[p]+' : '+(STATE_LABELS[states?.[p]]||states?.[p]||'Indisponible'))
+      .join(' · ')
+  }
+
+  function renderDiag(d){
+    if(!d) return
+    diagEl.textContent=
+      'Diagnostic de diffusion · pont='+(d.bridgeAvailable?'natif':'absent')+
+      ' · lots='+d.batchCalls+
+      ' · reçus='+d.received+' · rejetés='+d.rejected+' · traduits='+d.translated+' · affichés='+d.displayed+
+      ' · durée='+d.lastScanMs+'ms'+
+      (d.lastError?' · err='+d.lastError:'')
+  }
+
+  async function scan(){
+    abortScan?.abort()
+    abortScan=new AbortController()
+    listEl.textContent='Recherche des appareils sur le réseau local…'
+    renderStates({cast:'searching',dlna:'searching',airplay:'searching'})
+    const res=await coord.discover(undefined,abortScan.signal)
+    if(res.cancelled) return
+    renderStates(res.engineStates)
+    renderDiag(res.diagnostics)
+    listEl.textContent=''
+    if(!res.receivers.length){
+      const empty=document.createElement('p')
+      const anyOk=Object.values(res.engineStates).some(s=>s==='ok')
+      empty.textContent=anyOk
+        ? 'Aucun appareil détecté sur le réseau local.'
+        : 'Aucun moteur de diffusion natif disponible dans ce contexte.'
+      listEl.append(empty)
       return
     }
-    try { await player.remote.prompt() }
-    catch(error) {
-      if(!player.isConnected) return
-      status.textContent=error.name==='NotAllowedError'?'Sélection annulée ou refusée.':
-        error.name==='NotFoundError'?'Aucun récepteur compatible proposé.':
-        error.name==='NotSupportedError'?'Diffusion non prise en charge pour cette source.':
-        'Connexion au récepteur impossible. Réessayez depuis le lecteur.'
+    for(const rec of res.receivers){
+      const row=document.createElement('div')
+      row.style.display='flex'
+      row.style.justifyContent='space-between'
+      row.style.alignItems='center'
+      row.style.margin='6px 0'
+      const info=document.createElement('span')
+      const modes=rec.routes.map(r=>PROTOCOL_LABELS[r.protocol]||r.protocol).join(' · ')
+      info.textContent=rec.label+' ('+modes+')'
+      const pick=button('Sélectionner',()=>{
+        const msg='Appareil sélectionné : '+rec.label+' ('+modes+').'
+        if(statusEl) statusEl.textContent=msg
+        statesEl.textContent=msg
+      })
+      row.append(info,pick)
+      listEl.append(row)
     }
-  })
-  const sync=()=>{
-    cast.textContent=player.remote.state==='connected'?'Gérer la diffusion':
-      player.remote.state==='connecting'?'Connexion…':'Diffuser'
   }
-  for(const event of ['connecting','connect','disconnect']) player.remote.addEventListener(event,sync)
-  sync()
+
+  const refreshBtn=button('Actualiser',()=>{ scan() })
+  controls.append(refreshBtn)
+
+  if(player){
+    const info=diagnoseCastCapabilities(player)
+    if(info.hasRemoteApi && info.source.compatible){
+      controls.append(button('Sélecteur navigateur',async()=>{
+        try { await player.remote.prompt() }
+        catch(err){ statesEl.textContent=err?.name==='NotAllowedError'?'Sélection annulée.':'Sélecteur indisponible.' }
+      }))
+    }else{
+      controls.append(button('Diffuser l’onglet (Chrome)',()=>{
+        statesEl.textContent=info.source.reason+' Menu Chrome → Enregistrer et partager → Diffuser.'
+      }))
+    }
+  }
+
+  const closeBtn=button('Fermer',()=>{ dialog.close() })
+  controls.append(closeBtn)
+  dialog.append(title,statesEl,listEl,diagEl,controls)
+  dialog.addEventListener('close',()=>{
+    abortScan?.abort()
+    coord.cancelDiscovery()
+    dialog.remove()
+  },{once:true})
+  document.body.append(dialog)
+  dialog.showModal()
+  scan()
+  return dialog
+}
+
+function remoteControl(player,actions,status) {
+  const cast=button('Diffuser',()=>{
+    openCastDialog({player,statusEl:status})
+  })
   actions.append(cast)
 }
 

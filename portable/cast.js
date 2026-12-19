@@ -3,6 +3,66 @@
 // automatic route selection with bounded fallback, and revocable E2EE relay leases.
 
 export const PROTOCOLS=['cast','dlna','airplay']
+const PROTOCOL_MAP={Cast:'cast',DLNA:'dlna',AirPlay:'airplay',cast:'cast',dlna:'dlna',airplay:'airplay'}
+const VALID_STATES=new Set(['ok','network','missing','timeout','incompatible','failed','denied','unavailable'])
+
+// Explicitly normalize and validate a native Rust batch discovery payload (Lot B / F05).
+// Throws a contract-error on malformed schema instead of silently returning empty success.
+export function normalizeNativeBatch(raw,{now=Date.now,ttlMs=180000}={}){
+  if(!raw || typeof raw!=='object' || !Array.isArray(raw.devices) || !raw.states || typeof raw.states!=='object'){
+    throw Object.assign(new Error('Réponse de découverte native invalide.'),{code:'contract-error'})
+  }
+  const engineStates={cast:'unavailable',dlna:'unavailable',airplay:'unavailable'}
+  for(const [rustKey,jsKey] of [['Cast','cast'],['DLNA','dlna'],['AirPlay','airplay']]){
+    const val=raw.states[rustKey] ?? raw.states[jsKey]
+    if(typeof val!=='string' || !VALID_STATES.has(val)){
+      throw Object.assign(new Error('État de protocole natif invalide.'),{code:'contract-error'})
+    }
+    engineStates[jsKey]=val
+  }
+  const expiresAt=now()+ttlMs
+  const routes=[]
+  let rejected=0
+  for(const item of raw.devices){
+    const proto=PROTOCOL_MAP[item?.protocol]
+    if(!item || typeof item.id!=='string' || !item.id || typeof item.name!=='string' || !item.name.trim() || !proto){
+      rejected++
+      continue
+    }
+    routes.push({
+      routeId:item.id,
+      label:item.name.trim(),
+      protocol:proto,
+      transport:'embedded',
+      capabilities:{audio:'unknown',video:'unknown',image:'unknown',pause:'unknown',seek:'unknown',volume:'unknown',stop:'unknown'},
+      pairing:'unknown',
+      expiresAt
+    })
+  }
+  return {
+    routes,
+    engineStates,
+    counts:{received:raw.devices.length,rejected,translated:routes.length}
+  }
+}
+
+// Adapter wrapping the Fedora Drive native WebKitGTK bridge (window.guuuCast).
+export function createNativeCastAdapter(bridge=globalThis.guuuCast){
+  if(typeof bridge!=='function') return null
+  return {
+    native:true,
+    async capabilities(){
+      return bridge('capabilities',{})
+    },
+    async discoverBatch(protocols,{seconds=3}={}){
+      void protocols
+      return bridge('discover',{seconds})
+    },
+    async stop(){
+      return bridge('stop',{})
+    }
+  }
+}
 
 export function classifyCastSource(src){
   if(!src || typeof src!=='string') return {compatible:false,kind:'none',reason:'Aucune source média active.'}
@@ -125,7 +185,7 @@ export function selectRoutesForMedia(receiver, mediaDescriptor, {forcedProtocol=
   return candidates
 }
 
-// Unified Cast Coordinator managing discovery, route fallback, and active sessions.
+// Unified Cast Coordinator managing discovery, route fallback, diagnostics, and active sessions.
 export function createCastCoordinator({adapter=null, now=Date.now}={}){
   let activeScanId=0
   let activeSession=null
@@ -133,6 +193,7 @@ export function createCastCoordinator({adapter=null, now=Date.now}={}){
   const discoveredRoutes=new Map()
   const userLinks=new Map()
   let lastOrder=[]
+  const diag={bridgeAvailable:!!adapter,batchCalls:0,received:0,rejected:0,translated:0,displayed:0,lastScanMs:0,lastError:''}
 
   async function capabilities(){
     if(!adapter?.capabilities){
@@ -147,32 +208,68 @@ export function createCastCoordinator({adapter=null, now=Date.now}={}){
 
   async function discover(protocols=PROTOCOLS, signal){
     const scanId=++activeScanId
+    const started=now()
     discoveredRoutes.clear()
+    diag.lastError=''
     for(const p of PROTOCOLS) engineStates[p]=protocols.includes(p)?'searching':'unavailable'
-    if(!adapter?.discover){
+    if(!adapter || (!adapter.discoverBatch && !adapter.discover)){
       for(const p of protocols) engineStates[p]='unavailable'
-      return {scanId,receivers:[],engineStates:{...engineStates}}
+      diag.displayed=0
+      diag.lastScanMs=Math.max(0,now()-started)
+      return {scanId,cancelled:false,receivers:[],engineStates:{...engineStates},diagnostics:getDiagnostics()}
     }
-    const results=await Promise.allSettled(protocols.map(async proto=>{
+    if(adapter.discoverBatch){
+      diag.batchCalls++
       try{
-        const res=await adapter.discover(proto,{scanId,signal})
-        if(scanId!==activeScanId || signal?.aborted) return
-        engineStates[proto]=res?.status || 'ok'
-        for(const route of res?.routes || []){
-          discoveredRoutes.set(route.routeId,route)
+        const raw=await adapter.discoverBatch(protocols,{scanId,signal})
+        if(scanId!==activeScanId || signal?.aborted){
+          return {scanId,cancelled:true,receivers:[],engineStates:{...engineStates},diagnostics:getDiagnostics()}
+        }
+        const normalized=normalizeNativeBatch(raw,{now})
+        diag.received=normalized.counts.received
+        diag.rejected=normalized.counts.rejected
+        diag.translated=normalized.counts.translated
+        for(const p of PROTOCOLS) engineStates[p]=normalized.engineStates[p]
+        for(const route of normalized.routes){
+          if(protocols.includes(route.protocol)) discoveredRoutes.set(route.routeId,route)
         }
       }catch(err){
-        if(scanId!==activeScanId || signal?.aborted) return
-        engineStates[proto]=err?.code || 'error'
+        if(scanId!==activeScanId || signal?.aborted){
+          return {scanId,cancelled:true,receivers:[],engineStates:{...engineStates},diagnostics:getDiagnostics()}
+        }
+        diag.lastError=err?.code || 'failed'
+        for(const p of protocols) engineStates[p]=err?.code || 'failed'
       }
-    }))
-    void results
-    if(scanId!==activeScanId || signal?.aborted){
-      return {scanId,cancelled:true,receivers:[],engineStates:{...engineStates}}
+    }else{
+      await Promise.allSettled(protocols.map(async proto=>{
+        try{
+          const res=await adapter.discover(proto,{scanId,signal})
+          if(scanId!==activeScanId || signal?.aborted) return
+          engineStates[proto]=res?.status || 'ok'
+          for(const route of res?.routes || []){
+            discoveredRoutes.set(route.routeId,route)
+          }
+        }catch(err){
+          if(scanId!==activeScanId || signal?.aborted) return
+          engineStates[proto]=err?.code || 'error'
+        }
+      }))
+      if(scanId!==activeScanId || signal?.aborted){
+        return {scanId,cancelled:true,receivers:[],engineStates:{...engineStates},diagnostics:getDiagnostics()}
+      }
+      diag.received=discoveredRoutes.size
+      diag.translated=discoveredRoutes.size
+      diag.rejected=0
     }
     const receivers=groupReceivers([...discoveredRoutes.values()],{userLinks,existingOrder:lastOrder})
     lastOrder=receivers.map(r=>r.deviceId)
-    return {scanId,cancelled:false,receivers,engineStates:{...engineStates}}
+    diag.displayed=receivers.length
+    diag.lastScanMs=Math.max(0,now()-started)
+    return {scanId,cancelled:false,receivers,engineStates:{...engineStates},diagnostics:getDiagnostics()}
+  }
+
+  function getDiagnostics(){
+    return {...diag,engineStates:{...engineStates}}
   }
 
   function cancelDiscovery(){ activeScanId++ }
@@ -194,12 +291,16 @@ export function createCastCoordinator({adapter=null, now=Date.now}={}){
       try{
         if(!adapter?.start) throw Object.assign(new Error('Moteur de diffusion indisponible.'),{code:'unavailable'})
         const remote=await adapter.start(route.routeId,{mediaId,mediaDescriptor,token:lease.token,expiresAt:lease.expiresAt})
+        // Never declare 'playing' on an empty or unconfirmed response (F08 / V2-07).
+        const state=remote?.confirmed===true || remote?.state==='playing' ? 'playing'
+          : remote?.state==='loading' ? 'loading'
+          : 'command-sent'
         activeSession={
           sessionId:remote?.sessionId || ('sess-'+lease.token.slice(0,12)),
           route,
           receiver,
           lease,
-          state:'playing'
+          state
         }
         return activeSession
       }catch(err){
@@ -245,6 +346,7 @@ export function createCastCoordinator({adapter=null, now=Date.now}={}){
     startSession,
     control,
     stopSession,
-    getActiveSession
+    getActiveSession,
+    getDiagnostics
   }
 }

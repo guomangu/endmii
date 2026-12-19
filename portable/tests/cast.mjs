@@ -6,6 +6,8 @@ import {
   createRelayLease,
   groupReceivers,
   volumeToPercent,
+  normalizeNativeBatch,
+  createNativeCastAdapter,
   createCastCoordinator
 } from '../cast.js'
 
@@ -137,4 +139,45 @@ test('U07 & U10 : bail de relais E2EE exige consentement, révoqué à l’arrê
   assert.equal(diag.hasRemoteApi,true)
   assert.equal(diag.canNativePrompt,false)
   assert.equal(diag.tabCastFallback,true)
+})
+
+test('V2-03 & V2-07 : contrat Rust→JS en un seul lot natif, schéma invalide rejeté et réponse vide jamais playing',async()=>{
+  const raw={
+    devices:[
+      {id:'a',name:'Salon',protocol:'Cast'},
+      {id:'b',name:'Cuisine',protocol:'DLNA'},
+      {id:'c',name:'Chambre',protocol:'AirPlay'},
+      {id:'',name:'Invalide',protocol:'Cast'}
+    ],
+    states:{Cast:'ok',DLNA:'ok',AirPlay:'missing'}
+  }
+  let nativeCalls=0
+  const bridge=async(op)=>{
+    if(op==='discover'){ nativeCalls++; return raw }
+    if(op==='capabilities') return {embedded:true,python:true}
+    return true
+  }
+  const adapter=createNativeCastAdapter(bridge)
+  const coord=createCastCoordinator({adapter})
+  const res=await coord.discover()
+  assert.equal(nativeCalls,1,'Une seule recherche native doit être exécutée par scanId')
+  assert.equal(res.receivers.length,3)
+  assert.equal(res.diagnostics.received,4)
+  assert.equal(res.diagnostics.rejected,1)
+  assert.equal(res.diagnostics.translated,3)
+  assert.equal(res.engineStates.airplay,'missing')
+
+  // Malformed schema must NOT return empty success
+  assert.throws(()=>normalizeNativeBatch({}),err=>err.code==='contract-error')
+  assert.throws(()=>normalizeNativeBatch({devices:[],states:{Cast:'invalid',DLNA:'ok',AirPlay:'ok'}}),err=>err.code==='contract-error')
+
+  // F08 / V2-07: Empty/unconfirmed start response must NEVER declare 'playing'
+  const unconfirmedCoord=createCastCoordinator({adapter:{start:async()=>undefined}})
+  const sess=await unconfirmedCoord.startSession({
+    receiver:{routes:[{routeId:'a',protocol:'cast',capabilities:{video:'unknown'},expiresAt:Date.now()+60000}]},
+    mediaId:'test',
+    consentGiven:true
+  })
+  assert.equal(sess.state,'command-sent')
+  assert.notEqual(sess.state,'playing')
 })

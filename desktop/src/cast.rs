@@ -59,22 +59,41 @@ pub struct Cast {
 }
 pub type Casting = Arc<Mutex<Cast>>;
 
+fn resolve_python() -> Option<PathBuf> {
+    if let Some(env_py) = std::env::var_os("GUUU_CAST_PYTHON") {
+        let p = PathBuf::from(env_py);
+        if p.is_absolute() && p.is_file() {
+            return Some(p);
+        }
+    }
+    for candidate in ["/usr/lib/guuu/venv/bin/python3", "/usr/bin/python3"] {
+        let p = PathBuf::from(candidate);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    None
+}
+
 fn invoke(input: Value) -> anyhow::Result<Value> {
     use rustix::fs::{MemfdFlags, memfd_create};
     use std::fs::File;
-    let python = PathBuf::from(
-        std::env::var_os("GUUU_CAST_PYTHON").ok_or_else(|| anyhow::anyhow!("Assistant absent"))?,
-    );
-    anyhow::ensure!(python.is_absolute() && python.is_file());
+    let python = resolve_python().ok_or_else(|| anyhow::anyhow!("Assistant Python absent"))?;
     let mut request = File::from(memfd_create("request", MemfdFlags::CLOEXEC)?);
     let mut response = File::from(memfd_create("response", MemfdFlags::CLOEXEC)?);
     serde_json::to_writer(&request, &input)?;
     anyhow::ensure!(request.metadata()?.len() <= MAX);
     request.rewind()?;
-    let mut child = Command::new("/usr/bin/prlimit")
+    let prlimit = PathBuf::from("/usr/bin/prlimit");
+    let mut cmd = if prlimit.is_file() {
+        let mut c = Command::new(prlimit);
+        c.args(["--core=0", "--fsize=131072", "--"]).arg(&python);
+        c
+    } else {
+        Command::new(&python)
+    };
+    let mut child = cmd
         .env_clear()
-        .args(["--core=0", "--fsize=131072", "--"])
-        .arg(&python)
         .args(["-I", "-B", "-c", include_str!("cast.py")])
         .stdin(request)
         .stdout(response.try_clone()?)
@@ -302,6 +321,27 @@ fn unlocked(session: &Session) -> Reply<()> {
     Ok(())
 }
 
+pub fn discover_batch(cast: &mut Cast, seconds: u8) -> Reply<Value> {
+    if !matches!(seconds, 2 | 3 | 5) {
+        return Err(FAILED.into());
+    }
+    let mut found = invoke(json!({"action":"discover","seconds":seconds})).map_err(
+        |_| "Découverte indisponible. Vérifiez Python et les bibliothèques de diffusion.",
+    )?;
+    let devices = found["devices"].as_array_mut().ok_or(FAILED)?;
+    cast.devices = devices.drain(..).filter_map(parse).take(64).collect();
+    cast.discovered = Some(Instant::now());
+    let mut states = json!({});
+    for key in ["Cast", "DLNA", "AirPlay"] {
+        let state = found["states"][key].as_str().ok_or(FAILED)?;
+        if !matches!(state, "ok" | "network" | "missing" | "timeout" | "incompatible" | "failed") {
+            return Err(FAILED.into());
+        }
+        states[key] = json!(state);
+    }
+    Ok(json!({"devices": cast.devices.iter().map(|d| &d.public).collect::<Vec<_>>(), "states": states}))
+}
+
 #[tauri::command]
 pub async fn cast_discover(app: tauri::AppHandle, seconds: Option<u8>) -> Reply<Value> {
     crate::run(move || {
@@ -310,27 +350,132 @@ pub async fn cast_discover(app: tauri::AppHandle, seconds: Option<u8>) -> Reply<
         unlocked(&app.state::<Session>())?;
         cast.devices.clear();
         cast.discovered = None;
-        let seconds = seconds.unwrap_or(3);
-        if !matches!(seconds, 2 | 3 | 5) {
-            return Err(FAILED.into());
-        }
-        let mut found = invoke(json!({"action":"discover","seconds":seconds})).map_err(
-            |_| "Découverte indisponible. Vérifiez GUUU_CAST_PYTHON et les dépendances.",
-        )?;
-        let devices = found["devices"].as_array_mut().ok_or(FAILED)?;
-        cast.devices = devices.drain(..).filter_map(parse).take(64).collect();
-        cast.discovered = Some(Instant::now());
-        let mut states = json!({});
-        for key in ["Cast", "DLNA", "AirPlay"] {
-            let state = found["states"][key].as_str().ok_or(FAILED)?;
-            if !matches!(state, "ok" | "network" | "missing" | "timeout" | "incompatible" | "failed") {
-                return Err(FAILED.into());
-            }
-            states[key] = json!(state);
-        }
-        Ok(json!({"devices": cast.devices.iter().map(|d| &d.public).collect::<Vec<_>>(), "states": states}))
+        discover_batch(&mut cast, seconds.unwrap_or(3))
     })
     .await
+}
+
+/// Attach the native Cast discovery & control bridge to the portable Drive WebKitGTK window.
+/// Scoped strictly to the top frame and exact launch origin via a per-window capability token.
+pub fn attach(view: &webkit2gtk::WebView, root: &str) {
+    use gtk::{gio, glib, prelude::*};
+    use javascriptcore::ValueExt;
+    use webkit2gtk::{
+        UserContentInjectedFrames, UserContentManagerExt, UserScript, UserScriptInjectionTime,
+        WebViewExt,
+    };
+
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct BridgeReq {
+        cap: String,
+        id: String,
+        op: String,
+        #[serde(default)]
+        payload: Value,
+    }
+
+    let Some(manager) = view.user_content_manager() else {
+        return;
+    };
+    let mut bytes = [0; 32];
+    if getrandom::fill(&mut bytes).is_err() {
+        return;
+    }
+    let cap = hex::encode(bytes);
+    let source = include_str!("cast_bridge.js")
+        .replace("__CAP__", &cap)
+        .replace("__ROOT__", root);
+    let expected = root.to_owned();
+    let weak = view.downgrade();
+    let state: Casting = Arc::new(Mutex::new(self::Cast::default()));
+
+    manager.connect_script_message_received(Some("guuuCast"), move |_, message| {
+        let Some(view) = weak.upgrade() else { return };
+        if view.uri().as_deref() != Some(expected.as_str()) {
+            return;
+        }
+        let Some(value) = message.js_value().filter(|v| v.is_string()) else {
+            return;
+        };
+        let raw = value.to_str();
+        if raw.len() > 65536 {
+            return;
+        }
+        let Ok(req) = serde_json::from_str::<BridgeReq>(&raw) else {
+            return;
+        };
+        if req.cap != cap
+            || req.id.len() != 32
+            || !req.id.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        {
+            return;
+        }
+        let id = req.id;
+        let op = req.op;
+        let payload = req.payload;
+        let state = state.clone();
+        let weak = view.downgrade();
+        let expected = expected.clone();
+        glib::MainContext::default().spawn_local(async move {
+            let reply = gio::spawn_blocking(move || match op.as_str() {
+                "capabilities" => {
+                    let has_py = resolve_python().is_some();
+                    json!({
+                        "value": {
+                            "embedded": true,
+                            "python": has_py,
+                            "protocols": {
+                                "cast": if has_py { "ready" } else { "missing" },
+                                "dlna": if has_py { "ready" } else { "missing" },
+                                "airplay": if has_py { "ready" } else { "missing" }
+                            }
+                        }
+                    })
+                }
+                "discover" => {
+                    let seconds = payload
+                        .get("seconds")
+                        .and_then(|v| v.as_u64())
+                        .and_then(|n| u8::try_from(n).ok())
+                        .unwrap_or(3);
+                    let mut cast = match state.lock() {
+                        Ok(g) => g,
+                        Err(_) => return json!({"error": "failed", "message": FAILURE}),
+                    };
+                    match discover_batch(&mut cast, seconds) {
+                        Ok(val) => json!({"value": val}),
+                        Err(msg) => json!({"error": "discover-failed", "message": msg}),
+                    }
+                }
+                "stop" => {
+                    if let Ok(mut cast) = state.lock() {
+                        let _ = cast.stop();
+                    }
+                    json!({"value": true})
+                }
+                _ => json!({"error": "unsupported", "message": "Action Cast non reconnue."}),
+            })
+            .await
+            .unwrap_or_else(|_| json!({"error": "failed", "message": FAILURE}));
+
+            if let Some(view) = weak.upgrade()
+                && view.uri().as_deref() == Some(expected.as_str())
+            {
+                let script = format!("window.guuuCastReturn?.('{id}',{reply});");
+                view.evaluate_javascript(&script, None, None, gio::Cancellable::NONE, |_| {});
+            }
+        });
+    });
+    if manager.register_script_message_handler("guuuCast") {
+        manager.add_script(&UserScript::new(
+            &source,
+            UserContentInjectedFrames::TopFrame,
+            UserScriptInjectionTime::Start,
+            &[],
+            &[],
+        ));
+    }
 }
 
 #[tauri::command]
