@@ -5,7 +5,7 @@
   const handler=window.webkit.messageHandlers.guuuDirectory
   const post=handler.postMessage.bind(handler)
   const error=message=>Object.assign(new Error(message),{code:'guuu_directory'})
-  const expired=()=>error('Sélection expirée. Choisissez à nouveau le dossier.')
+  const expired=()=>error('Sélection expirée. Choisissez à nouveau le dossier pour reprendre.')
   const aborted=()=>new DOMException('Import annulé','AbortError')
   let gesture=false, current
   window.addEventListener('click',event=>{
@@ -23,33 +23,80 @@
     gesture=false
     signal.throwIfAborted()
     const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('')
-    let serial=0,pending,timer
-    const send=(action,args={})=>post(JSON.stringify({cap:'__CAP__',token,id:++serial,action,...args}))
+    let serial=0,pending,timer,closed=false,draining=false
+    const queue=[]
+    const send=(id,action,args={})=>post(JSON.stringify({cap:'__CAP__',token,id,action,...args}))
     function close(reason){
-      if(current?.token!==token) return
-      current=undefined
+      if(closed) return
+      closed=true
+      if(current?.token===token) current=undefined
       clearTimeout(timer)
-      signal.removeEventListener('abort',close)
-      pending?.reject(reason instanceof Error?reason:aborted())
+      timer=undefined
+      signal.removeEventListener('abort',onAbort)
+      const err=reason instanceof Error?reason:aborted()
+      const active=pending
       pending=undefined
-      try{send('close')}catch{}
+      active?.reject(err)
+      while(queue.length){
+        const item=queue.shift()
+        item.reject(err)
+      }
+      try{send(++serial,'close')}catch{}
     }
-    function reply(id,{data,error:message}){
-      if(!pending || id!==serial) return
+    const onAbort=()=>close(aborted())
+    function reply(id,{data,error:message}={}){
+      if(!pending || id!==pending.id) return
+      clearTimeout(timer)
+      timer=undefined
       const {resolve,reject}=pending
       pending=undefined
       if(message) reject(error(message))
       else resolve(data)
     }
-    function ask(action,args){
-      if(signal.aborted) throw aborted()
-      if(!allowed() || current?.token!==token) throw expired()
-      if(pending) throw error('Une lecture est déjà en cours.')
+    function askOnce(action,args){
+      if(signal.aborted) return Promise.reject(aborted())
+      if(closed || !allowed() || current?.token!==token) return Promise.reject(expired())
+      const id=++serial
       clearTimeout(timer)
       timer=setTimeout(()=>close(expired()),900000)
       return new Promise((resolve,reject)=>{
-        pending={resolve,reject}
-        send(action,args)
+        pending={id,resolve,reject}
+        try{
+          send(id,action,args)
+        }catch(cause){
+          clearTimeout(timer)
+          timer=undefined
+          if(pending?.id===id) pending=undefined
+          reject(cause instanceof Error?cause:error('Erreur de communication native.'))
+        }
+      })
+    }
+    async function drain(){
+      if(draining) return
+      draining=true
+      try{
+        while(queue.length){
+          const item=queue.shift()
+          if(signal.aborted){ item.reject(aborted()); continue }
+          if(closed || !allowed() || current?.token!==token){ item.reject(expired()); continue }
+          try{
+            const data=await askOnce(item.action,item.args)
+            item.resolve(data)
+          }catch(cause){
+            item.reject(cause)
+          }
+        }
+      }finally{
+        draining=false
+        if(queue.length && !closed) void drain()
+      }
+    }
+    function enqueue(action,args){
+      if(signal.aborted) return Promise.reject(aborted())
+      if(closed || !allowed() || current?.token!==token) return Promise.reject(expired())
+      return new Promise((resolve,reject)=>{
+        queue.push({action,args,resolve,reject})
+        void drain()
       })
     }
     function file(index,path,size,lastModified){
@@ -61,10 +108,10 @@
           const length=Math.min(end,size)-start
           return {size:length,async arrayBuffer(){
             const bytes=new Uint8Array(length)
-            if(!length) await ask('read',{index,offset:start,length:0})
+            if(!length) await enqueue('read',{index,offset:start,length:0})
             for(let pos=0;pos<length;){
               const count=Math.min(length-pos,512*1024)
-              const part=atob(await ask('read',{index,offset:start+pos,length:count}))
+              const part=atob(await enqueue('read',{index,offset:start+pos,length:count}))
               if(part.length!==count) throw error('Lecture incomplète.')
               for(let i=0;i<count;i++) bytes[pos++]=part.charCodeAt(i)
             }
@@ -74,19 +121,19 @@
       })
     }
     current={token,close,reply}
-    signal.addEventListener('abort',close,{once:true})
+    signal.addEventListener('abort',onAbort,{once:true})
     try{
-      if(!await ask('pick')){close();return null}
+      if(!await enqueue('pick')){close();return null}
       const directories=[],files=[]
       let index=0
       for(;;){
-        const {rows,done}=await ask('page',{index})
+        const {rows,done}=await enqueue('page',{index})
         for(const [path,isDir,size,modified] of rows){
           if(isDir) directories.push(path)
           else files.push(file(index,path,size,modified))
           index++
         }
-        if(done) return {files,directories,close,verify:()=>ask('verify')}
+        if(done) return {files,directories,close,verify:()=>enqueue('verify')}
       }
     }catch(cause){close();throw cause}
   }})

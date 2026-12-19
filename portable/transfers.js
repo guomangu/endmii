@@ -87,41 +87,66 @@ export function installDrop(zone, enabled, submit) {
   })
 }
 
-// One sequential queue per open session. Pause is cooperative at block boundaries.
+// One sequential queue per open session. Pause uses a shared promise per cycle (Audit A2)
+// so every concurrent worker wakes reliably. Cancellation never reports complete (Audit A3).
 import {pause} from './s3.js'
+function deferred(){
+  let resolve
+  const promise=new Promise(r=>{resolve=r})
+  return {promise,resolve}
+}
 export class TransferQueue {
   #jobs = new Set()
   #running = false
   #closed = false
-  constructor(update,isPlaying=()=>false) { this.isPlaying=isPlaying; this.update=update }
+  constructor(update,isPlaying=()=>false,onBatchGroup=null) {
+    this.isPlaying=isPlaying
+    this.update=update
+    this.onBatchGroup=onBatchGroup
+  }
   get jobs() { return Array.from(this.#jobs) }
-  enqueue(label, execute, release) {
-    if(this.#closed) return release?.()
+  enqueue(label, execute, release, options={}) {
+    if(this.#closed){
+      try{ release?.() }catch{}
+      return
+    }
     const controller=new AbortController()
     const {signal}=controller
     const playing=()=>this.isPlaying()
-    let wake
+    let pauseCycle=null
+    const wakeAll=()=>{
+      if(!pauseCycle) return
+      const current=pauseCycle
+      pauseCycle=null
+      current.resolve()
+    }
+    const notify=job=>{
+      try{ this.update(job) }catch{}
+    }
     const change=state=>{
       job.state=state
-      this.update(job)
+      if(state==='paused') pauseCycle ??= deferred()
+      notify(job)
     }
     const job={
-      label,execute,release,done:0,total:0,report:'',
+      label,kind:options.kind || (label.startsWith('Archive ZIP')?'zip':label.startsWith('Import')?'import':'export'),
+      execute,release,done:0,total:0,report:'',summary:null,
       toggle:()=>{
         if(job.state==='paused') {
           change(job.started?'running':'queued')
-          wake?.()
+          wakeAll()
           this.#pump()
         } else if(job.state==='running' || job.state==='queued') change('paused')
       },
       cancel:()=>{
         if(!job.execute || signal.aborted) return
         controller.abort()
-        wake?.()
+        wakeAll()
         if(!job.started) {
           job.execute=null
-          job.release?.()
+          const rel=job.release
           job.release=null
+          try{ rel?.() }catch{}
         }
         change(job.started?'cancelling':'cancelled')
         this.#pump()
@@ -133,25 +158,34 @@ export class TransferQueue {
       },
       control:{
         signal,playing,
+        onBatchGroup:options.onBatchGroup || this.onBatchGroup || undefined,
         async wait(){
           if(playing()) await pause(120,signal)
-          while(job.state==='paused' && !signal.aborted) await new Promise(resolve=>{wake=resolve})
+          while(job.state==='paused' && !signal.aborted){
+            pauseCycle ??= deferred()
+            await pauseCycle.promise
+          }
           if(signal.aborted) throw new DOMException('Annulé','AbortError')
         },
         warning:message=>{
           job.warning=message
-          this.update(job)
+          notify(job)
         },
         progress:(done,total)=>{
           job.done=done
           job.total=total
-          this.update(job)
+          notify(job)
+        },
+        reportSummary:summary=>{
+          job.summary=summary
+          notify(job)
         }
       }
     }
     this.#jobs.add(job)
     change('queued')
     this.#pump()
+    return job
   }
   close(){
     this.#closed=true
@@ -167,18 +201,24 @@ export class TransferQueue {
         if(!job) return
         job.started=true
         job.state='running'
-        this.update(job)
+        try{ this.update(job) }catch{}
         try {
-          await job.execute(job.control,message=>{job.report=message;this.update(job)})
-          job.state='complete'
+          const result=await job.execute(job.control,message=>{job.report=message;try{this.update(job)}catch{}})
+          if(result && typeof result==='object' && 'sent' in result) job.summary=result
+          // Audit A3: never report complete if cancellation was requested.
+          job.state=job.control.signal.aborted ? 'cancelled' : 'complete'
         } catch(error) {
           job.state=job.control.signal.aborted?'cancelled':'failed'
           if(job.state==='failed') job.error=error
+        } finally {
+          job.execute=null
+          const rel=job.release
+          job.release=null
+          try{ rel?.() }catch{}
+          if(!this.#closed){
+            try{ this.update(job) }catch{}
+          }
         }
-        job.execute=null
-        job.release?.()
-        job.release=null
-        if(!this.#closed) this.update(job)
       }
     } finally { this.#running=false }
   }
