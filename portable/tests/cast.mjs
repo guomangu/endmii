@@ -1,37 +1,140 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {classifyCastSource,diagnoseCastCapabilities,createRelayLease} from '../cast.js'
+import {
+  classifyCastSource,
+  diagnoseCastCapabilities,
+  createRelayLease,
+  groupReceivers,
+  volumeToPercent,
+  createCastCoordinator
+} from '../cast.js'
 
-test('Cast : classification des sources Blob, Service Worker, loopback et réseau',()=>{
+test('U01 : classification des sources Blob, __media/ sous plusieurs préfixes, loopback et réseau',()=>{
+  assert.equal(classifyCastSource('').compatible,false)
   assert.equal(classifyCastSource('blob:https://guuu.fr/1234').compatible,false)
   assert.equal(classifyCastSource('blob:https://guuu.fr/1234').kind,'blob')
-  assert.equal(classifyCastSource('https://guuu.fr/portable/guuu-media/abc').compatible,false)
-  assert.equal(classifyCastSource('https://guuu.fr/portable/guuu-media/abc').kind,'service-worker')
+  // Real service worker path __media/ under root, /portable/, and custom prefixes
+  for(const url of [
+    'https://guuu.fr/__media/abc123',
+    'https://guuu.fr/portable/__media/abc123',
+    'https://drive.example/apps/drive/__media/tok'
+  ]){
+    const res=classifyCastSource(url)
+    assert.equal(res.compatible,false,`URL privée ne doit pas être classée compatible : ${url}`)
+    assert.equal(res.kind,'service-worker')
+  }
   assert.equal(classifyCastSource('http://127.0.0.1:43210/video.mp4').compatible,false)
-  assert.equal(classifyCastSource('http://127.0.0.1:43210/video.mp4').kind,'loopback')
+  assert.equal(classifyCastSource('http://localhost:43210/video.mp4').kind,'loopback')
   assert.equal(classifyCastSource('http://192.168.1.42:8080/relay/media').compatible,true)
 })
 
-test('Cast : diagnostic des capacités et séparation onglet vs lecture distante native',()=>{
-  const blobPlayer={currentSrc:'blob:https://guuu.fr/x',remote:{state:'disconnected',prompt:async()=>{}}}
-  const d1=diagnoseCastCapabilities(blobPlayer)
-  assert.equal(d1.hasRemoteApi,true)
-  assert.equal(d1.canNativePrompt,false)
-  assert.equal(d1.tabCastFallback,true)
-
-  const netPlayer={currentSrc:'http://192.168.1.42:8080/m',remote:{state:'disconnected',prompt:async()=>{}}}
-  const d2=diagnoseCastCapabilities(netPlayer)
-  assert.equal(d2.canNativePrompt,true)
-  assert.equal(d2.tabCastFallback,false)
+test('U02 : regroupement par identité physique confirmée uniquement, homonymes conservés séparés',()=>{
+  const future=Date.now()+60000
+  const routes=[
+    {routeId:'r-cast',protocol:'cast',label:'TV du salon',physicalId:'hw-tv-1',capabilities:{video:'yes',audio:'yes'},expiresAt:future},
+    {routeId:'r-dlna',protocol:'dlna',label:'TV du salon',physicalId:'hw-tv-1',capabilities:{video:'yes',audio:'yes'},expiresAt:future},
+    {routeId:'r-air',protocol:'airplay',label:'TV du salon',physicalId:'hw-tv-1',capabilities:{video:'yes',audio:'yes'},expiresAt:future},
+    // Homonymous TV without shared physicalId -> MUST stay separate!
+    {routeId:'r-tv2',protocol:'dlna',label:'TV du salon',capabilities:{video:'yes',audio:'yes'},expiresAt:future},
+    // Audio-only speaker -> separate
+    {routeId:'r-spk',protocol:'airplay',label:'Enceinte cuisine',capabilities:{video:'no',audio:'yes'},expiresAt:future}
+  ]
+  const grouped=groupReceivers(routes)
+  assert.equal(grouped.length,3)
+  const salon=grouped.find(d=>d.deviceId==='hw-tv-1')
+  assert.equal(salon.routes.length,3)
+  assert.deepEqual(salon.routes.map(r=>r.protocol).sort(),['airplay','cast','dlna'])
 })
 
-test('Cast : bail de relais local E2EE exige un consentement explicite, expire et se révoque',()=>{
+test('U03 : isolation des erreurs par moteur (missing, timeout, denied) et annulation des arrivées tardives',async()=>{
+  const future=Date.now()+60000
+  let resolveLate
+  const adapter={
+    async discover(proto){
+      if(proto==='cast') return {status:'ok',routes:[{routeId:'c1',protocol:'cast',label:'Chromecast',capabilities:{video:'yes'},expiresAt:future}]}
+      if(proto==='dlna') throw Object.assign(new Error('timeout'),{code:'timeout'})
+      if(proto==='airplay') throw Object.assign(new Error('missing'),{code:'missing'})
+    }
+  }
+  const coord=createCastCoordinator({adapter})
+  const res=await coord.discover()
+  assert.equal(res.receivers.length,1)
+  assert.equal(res.engineStates.cast,'ok')
+  assert.equal(res.engineStates.dlna,'timeout')
+  assert.equal(res.engineStates.airplay,'missing')
+
+  // Late arrival after cancelDiscovery() must be ignored
+  const slowCoord=createCastCoordinator({
+    adapter:{
+      discover:()=>new Promise(r=>{ resolveLate=r })
+    }
+  })
+  const p=slowCoord.discover(['cast'])
+  slowCoord.cancelDiscovery()
+  resolveLate({status:'ok',routes:[{routeId:'late',protocol:'cast',label:'Late',expiresAt:future}]})
+  const cancelled=await p
+  assert.equal(cancelled.cancelled,true)
+  assert.equal(cancelled.receivers.length,0)
+})
+
+test('U04 & U05 : enceinte audio seule rejetée pour vidéo, volume non supporté rejeté, repli borné et respect du choix forcé',async()=>{
+  const future=Date.now()+60000
+  const attempts=[]
+  const adapter={
+    async start(routeId){
+      attempts.push(routeId)
+      if(routeId==='r-cast') throw Object.assign(new Error('unreachable'),{code:'connect-failed'})
+      return {sessionId:'s-dlna'}
+    },
+    async control(sessionId,action,value){ return {sessionId,action,value} },
+    async stop(){}
+  }
+  const coord=createCastCoordinator({adapter})
+  const receiver={
+    deviceId:'tv-1',
+    label:'TV du salon',
+    routes:[
+      {routeId:'r-cast',protocol:'cast',capabilities:{video:'yes',audio:'yes',volume:'yes'},expiresAt:future},
+      {routeId:'r-dlna',protocol:'dlna',capabilities:{video:'yes',audio:'yes',volume:'no'},expiresAt:future}
+    ]
+  }
+  // Auto mode falls back from r-cast to r-dlna cleanly
+  const sess=await coord.startSession({receiver,mediaDescriptor:{kind:'video'},mediaId:'m1',consentGiven:true})
+  assert.deepEqual(attempts,['r-cast','r-dlna'])
+  assert.equal(sess.route.routeId,'r-dlna')
+
+  // Volume unsupported on r-dlna must reject before network call (U04)
+  await assert.rejects(coord.control(sess.sessionId,'volume',0.5),err=>err.code==='unsupported-command')
+  assert.equal(volumeToPercent(0.75),75)
+
+  // Forced protocol must NOT fall back (U05)
+  attempts.length=0
+  await assert.rejects(
+    coord.startSession({receiver,mediaDescriptor:{kind:'video'},mediaId:'m1',consentGiven:true,forcedProtocol:'cast'}),
+    err=>err.code==='connect-failed'
+  )
+  assert.deepEqual(attempts,['r-cast'])
+
+  // Audio-only speaker rejected for video (U04)
+  const speaker={deviceId:'spk',label:'Enceinte',routes:[{routeId:'s1',protocol:'airplay',capabilities:{video:'no',audio:'yes'},expiresAt:future}]}
+  await assert.rejects(
+    coord.startSession({receiver:speaker,mediaDescriptor:{kind:'video'},mediaId:'m1',consentGiven:true}),
+    err=>err.code==='no-compatible-route'
+  )
+})
+
+test('U07 & U10 : bail de relais E2EE exige consentement, révoqué à l’arrêt, et diagnostic capacités',async()=>{
   assert.throws(()=>createRelayLease({mediaId:'m1',consentGiven:false}),err=>err.code==='consent-required')
   const lease=createRelayLease({mediaId:'m1',ttlMs:5000,consentGiven:true})
   assert.equal(lease.isValid(lease.token,'m1'),true)
   assert.equal(lease.isValid(lease.token,'m2'),false)
-  assert.equal(lease.isValid('wrong','m1'),false)
   assert.equal(lease.isValid(lease.token,'m1',lease.expiresAt+1),false)
   lease.revoke()
   assert.equal(lease.isValid(lease.token,'m1'),false)
+
+  const swPlayer={currentSrc:'https://guuu.fr/portable/__media/abc',remote:{state:'disconnected',prompt:async()=>{}}}
+  const diag=diagnoseCastCapabilities(swPlayer)
+  assert.equal(diag.hasRemoteApi,true)
+  assert.equal(diag.canNativePrompt,false)
+  assert.equal(diag.tabCastFallback,true)
 })

@@ -142,8 +142,10 @@ async def dlna_discovery(seconds):
         received = True
         with contextlib.suppress(ValueError, KeyError):
             ip = private(headers["_host"])
-            if len(found) < 24:
-                found[ip] = local_url(headers["location"], ip)
+            location = local_url(headers["location"], ip)
+            key = (headers.get("usn") or location, ip)
+            if key not in found and len(found) < 24:
+                found[key] = (ip, location)
 
     await async_search(seen, timeout=seconds,
                        search_target="urn:schemas-upnp-org:device:MediaRenderer:1")
@@ -154,7 +156,7 @@ async def dlna_discovery(seconds):
             renderer = await asyncio.wait_for(dlna_renderer(target, session), 4)
             return device(renderer.device.friendly_name, ip, "DLNA", location=location)
 
-        results = await asyncio.gather(*(describe(ip, url) for ip, url in list(found.items())),
+        results = await asyncio.gather(*(describe(ip, url) for ip, url in list(found.values())),
                                        return_exceptions=True)
         valid = [r for r in results if isinstance(r, dict)]
         if results and not valid:
