@@ -1,14 +1,18 @@
 """One explicit local playback operation. Only the JSON result leaves stdout."""
 import asyncio
 import contextlib
+import fcntl
 import ipaddress
 import json
 import logging
 import math
+import os
 import re
 import select
+import shlex
 import socket
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -50,6 +54,106 @@ def local_url(url, expected=None):
 def device(name, ip, protocol, **details):
     name = "".join(c for c in str(name) if c.isprintable()).strip()[:80]
     return dict(name=name or protocol, ip=private(ip), protocol=protocol, **details)
+
+
+def _list_lan_ipv4s():
+    ips = []
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            # SIOCGIFCONF = 0x8912 on Linux
+            max_bytes = 4096
+            names = bytearray(max_bytes)
+            outbytes = struct.unpack("iL", fcntl.ioctl(
+                s.fileno(), 0x8912, struct.pack("iL", max_bytes,
+                (ctypes_buf := (names)) and 0)
+            ))[0] if False else 0
+            _ = outbytes
+        finally:
+            s.close()
+    except Exception:
+        pass
+    # Pure stdlib via /proc/net/fib_trie or socket.if_nameindex + SIOCGIFADDR (0x8915)
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            for _, ifname in socket.if_nameindex():
+                if ifname == "lo" or ifname.startswith(("tun", "tap", "wg", "tailscale", "docker", "br-", "virbr", "veth")):
+                    continue
+                try:
+                    req = struct.pack("256s", ifname.encode("utf-8")[:15])
+                    res = fcntl.ioctl(s.fileno(), 0x8915, req)
+                    ip = socket.inet_ntoa(res[20:24])
+                    with contextlib.suppress(ValueError):
+                        ips.append(private(ip))
+                except OSError:
+                    continue
+        finally:
+            s.close()
+    except Exception:
+        pass
+    return list(dict.fromkeys(ips))
+
+
+def _unescape_avahi(text):
+    return re.sub(r"\\(\d{3})", lambda m: chr(int(m.group(1))), text)
+
+
+def avahi_discover(service_types, seconds, protocol_label):
+    if not os.path.isfile("/usr/bin/avahi-browse"):
+        return None
+    results = []
+    seen = set()
+    for st in service_types:
+        st_arg = st.rstrip(".")
+        if st_arg.endswith(".local"):
+            st_arg = st_arg[:-6]
+        try:
+            proc = subprocess.run(
+                ["/usr/bin/avahi-browse", "-ptr", st_arg],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=max(2, int(seconds)),
+                check=False,
+            )
+            output = proc.stdout.decode("utf-8", errors="replace")
+        except subprocess.TimeoutExpired as exc:
+            output = (exc.stdout or b"").decode("utf-8", errors="replace")
+        except OSError:
+            return None
+        for line in output.splitlines():
+            if not line.startswith("=;"):
+                continue
+            parts = line.split(";")
+            if len(parts) < 9 or parts[2] != "IPv4":
+                continue
+            raw_name = _unescape_avahi(parts[3])
+            ip_str = parts[7].strip()
+            try:
+                ip = private(ip_str)
+                port = int(parts[8])
+                require(0 < port < 65536)
+            except (ValueError, TypeError):
+                continue
+            txt_raw = ";".join(parts[9:])
+            txt = {}
+            with contextlib.suppress(ValueError):
+                for tok in shlex.split(txt_raw):
+                    if "=" in tok:
+                        k, v = tok.split("=", 1)
+                        txt[k.lower()] = v
+            if "@" in raw_name and st_arg.startswith("_raop"):
+                raw_name = raw_name.split("@", 1)[1]
+            friendly = txt.get("fn") or raw_name or protocol_label
+            dedup_key = (txt.get("id") or txt.get("deviceid") or raw_name, ip, port)
+            if dedup_key in seen:
+                continue
+            seen.add(dedup_key)
+            if protocol_label == "Cast":
+                results.append(device(friendly, ip, "Cast", uuid=txt.get("id", ""), port=port))
+            else:
+                results.append(device(friendly, ip, "AirPlay", port=port))
+    return results
 
 
 def _dns_encode_name(name):
@@ -244,7 +348,14 @@ def dlna_discovery_stdlib(seconds):
             f"MX: {min(3, max(1, int(seconds)))}\r\n"
             "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n"
         ).encode("ascii")
-        sock.sendto(msg, ("239.255.255.250", 1900))
+        lan_ips = _list_lan_ipv4s()
+        if lan_ips:
+            for lip in lan_ips:
+                with contextlib.suppress(OSError):
+                    sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(lip))
+                    sock.sendto(msg, ("239.255.255.250", 1900))
+        else:
+            sock.sendto(msg, ("239.255.255.250", 1900))
         deadline = time.monotonic() + max(1.0, float(seconds))
         while True:
             rem = deadline - time.monotonic()
@@ -292,6 +403,9 @@ def cast_discovery(seconds):
     try:
         from pychromecast.discovery import discover_chromecasts
     except ImportError:
+        res = avahi_discover(["_googlecast._tcp.local."], seconds, "Cast")
+        if res is not None:
+            return res
         return mdns_discover(["_googlecast._tcp.local."], seconds, "Cast")
     found, browser = discover_chromecasts(max_devices=32, timeout=seconds)
     try:
@@ -441,9 +555,12 @@ async def airplay_discovery(seconds):
         import pyatv
         from pyatv.const import Protocol
     except ImportError:
-        return await asyncio.to_thread(
-            mdns_discover, ["_airplay._tcp.local.", "_raop._tcp.local."], seconds, "AirPlay"
-        )
+        def _fallback():
+            res = avahi_discover(["_airplay._tcp.local.", "_raop._tcp.local."], seconds, "AirPlay")
+            if res is not None:
+                return res
+            return mdns_discover(["_airplay._tcp.local.", "_raop._tcp.local."], seconds, "AirPlay")
+        return await asyncio.to_thread(_fallback)
     found = await pyatv.scan(asyncio.get_running_loop(), timeout=seconds, protocol=Protocol.AirPlay)
     result = []
     for item in found[:32]:
