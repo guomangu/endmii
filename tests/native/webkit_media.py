@@ -152,7 +152,7 @@ def isolated():
             "--virtual-monitor", "1440x960", "--wayland-display", "guuu",
             "--", sys.executable, "-IB", str(Path(__file__).resolve()), "--child"
         ], env=env, cwd=home, timeout=400, capture_output=True, text=True)
-        if result.returncode or result.stdout.count("WEBKIT_OK ") != 5:
+        if result.returncode or result.stdout.count("WEBKIT_OK ") != 6:
             raise SystemExit(result.stdout + result.stderr[-2400:])
         print(result.stdout.strip())
 
@@ -163,7 +163,7 @@ if __name__ == "__main__":
         sys.exit()
     with tempfile.TemporaryDirectory() as root:
         (Path(root) / "portable").symlink_to(ROOT / "portable", target_is_directory=True)
-        for args in ([], ["--avi"], ["--avi", "--extra"]):
+        for args in ([], ["--ac3"], ["--avi"], ["--avi", "--extra"]):
             sample = subprocess.check_output(
                 ["node", "portable/tests/remux-browser.mjs", "--webkit-sample", *args], cwd=ROOT
             )

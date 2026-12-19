@@ -56,7 +56,7 @@ function fixture(avi,h264,extra=false){
     ...(extra?advanced:avi?['-c:v','mjpeg','-c:a','pcm_s16le']:[
       ...source('sine=f=880:r=48000:d='+duration),'-i',subtitle,'-map','0:v','-map','1:a','-map','2:a','-map','3:s',
       '-metadata:s:a:0','language=eng','-metadata:s:a:1','language=fra','-metadata:s:s:0','language=fra',
-      '-disposition:a:0','default','-disposition:a:1','0',...codec,'-c:s','srt','-g','330','-force_key_frames','5,36',...(h264?['-sc_threshold','0']:[])]),
+      '-disposition:a:0','default','-disposition:a:1','0',...codec,...(process.argv.includes('--ac3')?['-c:a:0','ac3','-ac:a:0','6','-b:a:0','192k']:[]),'-c:s','srt','-g','330','-force_key_frames','5,36',...(h264?['-sc_threshold','0']:[])]),
     '-threads','1',path])
   if(extra){
     const {streams}=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','stream=codec_name','-of','json',path]))

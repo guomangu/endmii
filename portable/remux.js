@@ -1,6 +1,26 @@
 // Local transmuxing with optional audio conversion. Never expose a bucket URL to a decoder.
 const PART=4*1024**2
 function check(value){if(!value) throw new Error('Format non pris en charge.')}
+// WebKitGTK may repeat the timestamp and duration of an entire PCM batch
+// on every Opus packet. Count the encoded samples instead (RFC 6716 §3).
+export function opusClock(){
+  let origin, samples=0
+  return packet=>{
+    const data=packet.data
+    check(data.length)
+    const config=data[0]>>3, code=data[0]&3
+    const frames=code===0?1:code===3?(data[1]&63):2
+    const perFrame=config<12 ? [480,960,1920,2880][config%4] :
+      config<16 ? [480,960][config%2] : [120,240,480,960][config%4]
+    const count=frames*perFrame
+    check(count>0 && count<=5760)
+    // Keep the first presentation time including codec delay and seek offset.
+    origin??=packet.timestamp
+    packet.timestamp=origin+samples/48000
+    packet.duration=count/48000
+    samples+=count
+  }
+}
 // Keep the next two authenticated reads in flight while the demuxer consumes
 // the current block. Speculative reads never delay metadata or feed subtitles.
 export function createBlockReader(session,entry,signal,prefix=new Map(),scan=()=>{}){
@@ -157,7 +177,7 @@ export async function openRemux(session,entry,player,signal,options={}){
         }})
       const output=new Output({format,target:new NullTarget()})
       const source=kind==='video'?new EncodedVideoPacketSource(codec):
-        convert?new AudioSampleSource({codec,bitrate:128000,transform:{sampleRate:48000,numberOfChannels:2}})
+        convert?new AudioSampleSource({codec,bitrate:128000,onEncodedPacket:codec==='opus'?opusClock():undefined,transform:{sampleRate:48000,numberOfChannels:2}})
           :new EncodedAudioPacketSource(codec)
       if(kind==='video') output.addVideoTrack(source)
       else output.addAudioTrack(source)

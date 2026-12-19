@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as wait} from 'node:timers/promises'
 import test from 'node:test'
-import {openRemux,createBlockReader} from '../remux.js'
+import {openRemux,createBlockReader,opusClock} from '../remux.js'
 
 function movie(){
   const dir=mkdtempSync(join(tmpdir(),'guuu-mkv-'))
@@ -193,4 +193,29 @@ test('MKV · la fermeture interrompt aussi les lectures anticipées',async()=>{
   await assert.rejects(first,{name:'AbortError'})
   assert.equal(signals.length,3)
   assert.ok(signals.every(signal=>signal.aborted))
+})
+
+test('Opus · 250 paquets de 20 ms ne valent pas 250 lots de 5 s',()=>{
+  const clock=opusClock()
+  for(let i=0;i<500;i++){
+    const packet={timestamp:12.5+5*Math.floor(i/250),duration:5,data:Uint8Array.of(0xf8)}
+    clock(packet)
+    assert.equal(packet.timestamp,12.5+i/50)
+    assert.equal(packet.duration,0.02)
+  }
+})
+
+test('Opus · trames multiples, pré-décalage et reprise avec une nouvelle horloge',()=>{
+  const clock=opusClock()
+  const packet={timestamp:-0.0065,data:Uint8Array.of(0x19)}
+  clock(packet)
+  assert.equal(packet.duration,0.12)
+  const next={timestamp:999,data:Uint8Array.of(0x83,4)}
+  clock(next)
+  assert.equal(next.timestamp,0.12-0.0065)
+  assert.equal(next.duration,0.01)
+  assert.throws(()=>clock({data:Uint8Array.of(0x1b,3)}))
+  assert.throws(()=>clock({data:Uint8Array.of(0x83)}))
+  opusClock()(packet)
+  assert.equal(packet.timestamp,-0.0065)
 })
