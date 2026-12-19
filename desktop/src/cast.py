@@ -6,8 +6,14 @@ import json
 import logging
 import math
 import re
+import select
+import socket
+import struct
 import sys
 import threading
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
 from datetime import timedelta
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -46,8 +52,247 @@ def device(name, ip, protocol, **details):
     return dict(name=name or protocol, ip=private(ip), protocol=protocol, **details)
 
 
+def _dns_encode_name(name):
+    out = bytearray()
+    for part in name.strip(".").split("."):
+        b = part.encode("utf-8")
+        out.append(len(b))
+        out.extend(b)
+    out.append(0)
+    return bytes(out)
+
+
+def _dns_read_name(buf, offset, depth=0):
+    if depth > 16 or offset >= len(buf):
+        raise ValueError()
+    labels = []
+    pos = offset
+    jumped = False
+    while pos < len(buf):
+        length = buf[pos]
+        if length == 0:
+            pos += 1
+            break
+        if (length & 0xC0) == 0xC0:
+            if pos + 1 >= len(buf):
+                raise ValueError()
+            ptr = ((length & 0x3F) << 8) | buf[pos + 1]
+            sub, _ = _dns_read_name(buf, ptr, depth + 1)
+            labels.extend(sub)
+            pos += 2
+            jumped = True
+            break
+        pos += 1
+        if pos + length > len(buf):
+            raise ValueError()
+        labels.append(buf[pos:pos + length].decode("utf-8", errors="replace"))
+        pos += length
+    return labels, (pos if not jumped else offset + 2 if (buf[offset] & 0xC0) == 0xC0 else pos)
+
+
+def _dns_skip_name(buf, offset):
+    pos = offset
+    while pos < len(buf):
+        length = buf[pos]
+        if length == 0:
+            return pos + 1
+        if (length & 0xC0) == 0xC0:
+            return pos + 2
+        pos += 1 + length
+    raise ValueError()
+
+
+def _mdns_query_packet(service_types):
+    header = struct.pack("!HHHHHH", 0, 0, len(service_types), 0, 0, 0)
+    body = bytearray()
+    for st in service_types:
+        # QTYPE=PTR (12), QCLASS=IN with QU bit (0x8001) so responders reply directly to our port
+        body.extend(_dns_encode_name(st))
+        body.extend(struct.pack("!HH", 12, 0x8001))
+    return header + bytes(body)
+
+
+def mdns_discover(service_types, seconds, protocol_label):
+    ptrs = {}   # instance_name -> service_type
+    srvs = {}   # instance_name -> (port, target_host)
+    txts = {}   # instance_name -> dict
+    addrs = {}  # host_lower -> ipv4
+    src_by_inst = {}
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
+        sock.setblocking(False)
+        sock.bind(("", 0))
+        pkt = _mdns_query_packet(service_types)
+        sock.sendto(pkt, ("224.0.0.251", 5353))
+        deadline = time.monotonic() + max(1.0, float(seconds))
+        sent_second = False
+        while True:
+            rem = deadline - time.monotonic()
+            if rem <= 0:
+                break
+            if not sent_second and rem < max(0.5, float(seconds) / 2):
+                with contextlib.suppress(OSError):
+                    sock.sendto(pkt, ("224.0.0.251", 5353))
+                sent_second = True
+            ready, _, _ = select.select([sock], [], [], min(rem, 0.2))
+            if not ready:
+                continue
+            try:
+                data, addr = sock.recvfrom(8192)
+            except OSError:
+                continue
+            if len(data) < 12:
+                continue
+            src_ip = addr[0]
+            try:
+                _, _, qdcount, ancount, nscount, arcount = struct.unpack("!HHHHHH", data[:12])
+                pos = 12
+                for _ in range(qdcount):
+                    pos = _dns_skip_name(data, pos) + 4
+                for _ in range(ancount + nscount + arcount):
+                    if pos >= len(data):
+                        break
+                    name_labels, _ = _dns_read_name(data, pos)
+                    pos = _dns_skip_name(data, pos)
+                    if pos + 10 > len(data):
+                        break
+                    rtype, _, _, rdlen = struct.unpack("!HHIH", data[pos:pos + 10])
+                    pos += 10
+                    rdata_start = pos
+                    pos += rdlen
+                    if pos > len(data):
+                        break
+                    fqdn = ".".join(name_labels)
+                    fqdn_l = fqdn.lower()
+                    if rtype == 12:  # PTR
+                        target_labels, _ = _dns_read_name(data, rdata_start)
+                        inst = ".".join(target_labels)
+                        for st in service_types:
+                            if fqdn_l == st.strip(".").lower():
+                                ptrs[inst] = st
+                                src_by_inst[inst] = src_ip
+                    elif rtype == 33 and rdlen >= 6:  # SRV
+                        _, _, port = struct.unpack("!HHH", data[rdata_start:rdata_start + 6])
+                        tlabels, _ = _dns_read_name(data, rdata_start + 6)
+                        srvs[fqdn] = (port, ".".join(tlabels).lower())
+                        src_by_inst.setdefault(fqdn, src_ip)
+                    elif rtype == 16:  # TXT
+                        kv = {}
+                        tpos = rdata_start
+                        while tpos < rdata_start + rdlen:
+                            tlen = data[tpos]
+                            tpos += 1
+                            if tpos + tlen > rdata_start + rdlen:
+                                break
+                            item = data[tpos:tpos + tlen].decode("utf-8", errors="replace")
+                            tpos += tlen
+                            if "=" in item:
+                                k, v = item.split("=", 1)
+                                kv[k.lower()] = v
+                        txts[fqdn] = kv
+                    elif rtype == 1 and rdlen == 4:  # A
+                        ip_str = socket.inet_ntoa(data[rdata_start:rdata_start + 4])
+                        addrs[fqdn_l] = ip_str
+            except ValueError:
+                continue
+    finally:
+        sock.close()
+
+    results = []
+    seen = set()
+    for inst, stype in list(ptrs.items())[:32]:
+        port, host = srvs.get(inst, (8009 if protocol_label == "Cast" else 7000, ""))
+        ip = addrs.get(host) or src_by_inst.get(inst)
+        if not ip:
+            continue
+        txt = txts.get(inst, {})
+        raw_label = inst.split(".", 1)[0]
+        if "@" in raw_label and stype.startswith("_raop"):
+            raw_label = raw_label.split("@", 1)[1]
+        friendly = txt.get("fn") or raw_label or protocol_label
+        dedup_key = (txt.get("id") or txt.get("deviceid") or inst, ip, port)
+        if dedup_key in seen:
+            continue
+        seen.add(dedup_key)
+        with contextlib.suppress(ValueError):
+            if protocol_label == "Cast":
+                results.append(device(friendly, ip, "Cast", uuid=txt.get("id", ""), port=port))
+            else:
+                results.append(device(friendly, ip, "AirPlay", port=port))
+    return results
+
+
+def dlna_discovery_stdlib(seconds):
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            raise ValueError("Redirect blocked")
+
+    opener = urllib.request.build_opener(NoRedirect())
+    found = {}
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
+        sock.setblocking(False)
+        msg = (
+            "M-SEARCH * HTTP/1.1\r\n"
+            "HOST: 239.255.255.250:1900\r\n"
+            'MAN: "ssdp:discover"\r\n'
+            f"MX: {min(3, max(1, int(seconds)))}\r\n"
+            "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n"
+        ).encode("ascii")
+        sock.sendto(msg, ("239.255.255.250", 1900))
+        deadline = time.monotonic() + max(1.0, float(seconds))
+        while True:
+            rem = deadline - time.monotonic()
+            if rem <= 0:
+                break
+            ready, _, _ = select.select([sock], [], [], min(rem, 0.2))
+            if not ready:
+                continue
+            try:
+                data, addr = sock.recvfrom(4096)
+            except OSError:
+                continue
+            headers = {}
+            for line in data.decode("iso-8859-1", errors="ignore").splitlines()[1:]:
+                if ":" in line:
+                    k, v = line.split(":", 1)
+                    headers[k.strip().lower()] = v.strip()
+            with contextlib.suppress(ValueError, KeyError):
+                ip = private(addr[0])
+                location = local_url(headers["location"], ip)
+                key = (headers.get("usn") or location, ip)
+                if key not in found and len(found) < 24:
+                    found[key] = (ip, location)
+    finally:
+        sock.close()
+
+    results = []
+    for ip, location in found.values():
+        with contextlib.suppress(Exception):
+            req = urllib.request.Request(location, headers={"User-Agent": "GUUU/1.0"})
+            with opener.open(req, timeout=3) as resp:
+                require(resp.status == 200)
+                raw = resp.read(2 << 20)
+            text = raw.decode("utf-8-sig", errors="replace").strip()
+            require("<!DOCTYPE" not in text.upper() and "<!ENTITY" not in text.upper())
+            root = ET.fromstring(text)
+            dtype = next((el.text or "" for el in root.iter() if el.tag.endswith("deviceType")), "")
+            require("MediaRenderer" in dtype)
+            fname = next((el.text or "" for el in root.iter() if el.tag.endswith("friendlyName")), "DLNA")
+            results.append(device(fname, ip, "DLNA", location=location))
+    return results
+
+
 def cast_discovery(seconds):
-    from pychromecast.discovery import discover_chromecasts
+    try:
+        from pychromecast.discovery import discover_chromecasts
+    except ImportError:
+        return mdns_discover(["_googlecast._tcp.local."], seconds, "Cast")
     found, browser = discover_chromecasts(max_devices=32, timeout=seconds)
     try:
         results = []
@@ -133,7 +378,10 @@ def http_session():
 
 
 async def dlna_discovery(seconds):
-    from async_upnp_client.search import async_search
+    try:
+        from async_upnp_client.search import async_search
+    except ImportError:
+        return await asyncio.to_thread(dlna_discovery_stdlib, seconds)
     found = {}
     received = False
 
@@ -189,8 +437,13 @@ async def dlna_command(target, action, request, value):
 
 
 async def airplay_discovery(seconds):
-    import pyatv
-    from pyatv.const import Protocol
+    try:
+        import pyatv
+        from pyatv.const import Protocol
+    except ImportError:
+        return await asyncio.to_thread(
+            mdns_discover, ["_airplay._tcp.local.", "_raop._tcp.local."], seconds, "AirPlay"
+        )
     found = await pyatv.scan(asyncio.get_running_loop(), timeout=seconds, protocol=Protocol.AirPlay)
     result = []
     for item in found[:32]:
