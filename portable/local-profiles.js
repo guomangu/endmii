@@ -420,6 +420,46 @@ export async function updateAnchor(profile,session){
   await attemptUpdate(5)
 }
 
+// Re-encrypt the active local profile after an owner password rotation (Audit E4).
+export async function rotateProfilePassword(profile,session,newPassword,newFingerprint){
+  const state=opened.get(profile)
+  check(state && session.access==='owner' && !session.locked && valid(newFingerprint))
+  const {row,key:oldKey}=state
+  const oldData=await unseal(oldKey,bytes(row.ciphertext),context(row))
+  let value
+  try{ value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(oldData)) }
+  finally{ oldData.fill(0) }
+  check(value.identity.prefix===session.reference && value.location.url===session.coordinates.url)
+  const nextAnchor=typeof session.saveJournalAnchorV2==='function'
+    ? await session.saveJournalAnchorV2(profile.id).catch(()=>value.journalAnchor)
+    : value.journalAnchor
+  const nextRow={
+    version:1,
+    id:row.id,
+    generation:randomId(),
+    salt:randomId().slice(0,32),
+    auto:row.auto,
+    suspended:row.auto // Require fresh keyring confirmation on auto-login
+  }
+  const newKey=await derive(newPassword,nextRow.salt)
+  const plain=encoder.encode(JSON.stringify({...value,fingerprint:newFingerprint,journalAnchor:nextAnchor}))
+  try{
+    nextRow.ciphertext=hex(await seal(newKey,plain,context(nextRow)))
+    const checkPlain=await unseal(newKey,bytes(nextRow.ciphertext),context(nextRow))
+    try{ check(checkPlain.length===plain.length && checkPlain.every((b,i)=>b===plain[i])) }
+    finally{ checkPlain.fill(0) }
+  }finally{ plain.fill(0) }
+  validate([nextRow])
+  await transact(rows=>{
+    const latest=current(rows,row.id,row.generation)
+    return [nextRow,...rows.filter(r=>r!==latest)]
+  },session.signal)
+  profile.generation=nextRow.generation
+  profile.suspended=nextRow.suspended
+  opened.set(profile,{row:nextRow,key:newKey,fingerprint:newFingerprint})
+  return header(nextRow)
+}
+
 // Explicit rebaseline of a profile's journal anchor (Audit J2).
 // Requires re-authentication with password and matching profile generation.
 export async function replaceProfileAnchor(id,password,generation,nextAnchor){

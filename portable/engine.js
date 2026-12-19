@@ -14,7 +14,7 @@ import {ClipboardError,planPaste,projectMoves} from './clipboard.js'
 import {mediaMetadata,validMedia} from './metadata.js'
 import {thumbnailBytes,MAX_THUMB} from './thumbs.js'
 import {normalize,S3,S3Error,transferRetry,ConcurrencyCoordinator} from './s3.js'
-import {createKeys,unlockKeys,seal,unseal,sha256,randomId} from './crypto.js'
+import {createKeys,unlockKeys,rewrapKeys,rewrapKeysWithPassword,seal,unseal,sha256,randomId} from './crypto.js'
 
 const PART = 4 * 1024 ** 2, MAX_FILE = 2 * 1024 ** 4, MAX_EVENTS = 100000, MAX_WRITE_EVENTS = 1000000, MAX_READ = 2000000
 const SMALL_FILE_MAX = 256 * 1024, DEFAULT_GROUP_SIZE = 256
@@ -1513,6 +1513,85 @@ class Session {
     this.#owner()
     return this.#envelope.slice()
   }
+  // Atomic owner password rotation preserving the master key (Audit E2 & E3).
+  // Replaces ONLY account.key via conditional PUT If-Match (never DELETE+PUT, never touches data/journal blocks).
+  changePassword({currentPassword,recoveryKey,newPassword,onRecovery,signal}={}){
+    return this.#serial(async()=>{
+      this.#owner()
+      check(typeof newPassword==='string' && newPassword.length<=4096 && Array.from(newPassword).length>=12 &&
+        !/[\uD800-\uDFFF]/u.test(newPassword),'Le nouveau mot de passe doit contenir au moins 12 caractères.')
+      const useRecovery=typeof recoveryKey==='string' && recoveryKey.length>0
+      check(useRecovery || (typeof currentPassword==='string' && currentPassword.length>0),
+        'Indiquez le mot de passe actuel ou la clé de récupération.')
+      const store=signal && signal!==this.signal ? this.#guardReads(this.#store.withSignal(signal)) : this.#store
+      signal?.throwIfAborted()
+      const [{bytes:remoteEnv,etag}]=await Promise.all([
+        store.getWithETag('account.key',184),
+        readDescriptor(store,this.#prefix)
+      ])
+      this.#owner()
+      signal?.throwIfAborted()
+      check(remoteEnv?.length===184 && remoteEnv.every((v,i)=>v===this.#envelope[i]),
+        'L’enveloppe distante a changé. Reconnectez-vous avant de modifier le mot de passe.')
+      check(typeof etag==='string' && etag.trim().length>0,
+        'Le stockage n’a pas exposé d’ETag. Vérifiez CORS (ExposeHeaders: ETag) avant de changer le mot de passe.')
+      const scope=keyScope(this.#prefix)
+      let candidate
+      try{
+        candidate=useRecovery
+          ? await rewrapKeys(remoteEnv,recoveryKey,newPassword,scope)
+          : await rewrapKeysWithPassword(remoteEnv,currentPassword,newPassword,scope)
+      }catch{
+        throw new VaultError(useRecovery
+          ? 'Clé de récupération incorrecte.'
+          : 'Mot de passe actuel incorrect.')
+      }
+      this.#owner()
+      signal?.throwIfAborted()
+      // Verify candidate locally with BOTH newPassword and new recovery key, and prove master-key continuity.
+      const verifyKeyPw=await unlockKeys(candidate.envelope,newPassword,scope,false)
+      await unlockKeys(candidate.envelope,candidate.recovery,scope,true)
+      const nonce=crypto.getRandomValues(new Uint8Array(32))
+      const sealedProof=await seal(this.#key,nonce,'GUUU-rewrap-proof-v1|'+this.#prefix)
+      const openedProof=await unseal(verifyKeyPw,sealedProof,'GUUU-rewrap-proof-v1|'+this.#prefix)
+      try{ check(openedProof.length===32 && openedProof.every((v,i)=>v===nonce[i]),'Continuité de la clé maîtresse non vérifiée.') }
+      finally{ nonce.fill(0); openedProof.fill(0) }
+      if(typeof onRecovery==='function'){
+        const accepted=await onRecovery(candidate.recovery)
+        check(accepted===true,'Changement annulé avant envoi sur S3.')
+      }
+      this.#owner()
+      signal?.throwIfAborted()
+      let putError=null
+      try{
+        await store.putIfMatch('account.key',candidate.envelope,etag)
+      }catch(err){
+        putError=err
+      }
+      // Re-read account.key after success, 409, 412, or network timeout to determine exact outcome.
+      let finalEnv
+      try{
+        finalEnv=await store.get('account.key',184)
+      }catch{
+        throw Object.assign(new VaultError('Modification à confirmer. Vérifiez la connexion et reconnectez-vous pour savoir quel mot de passe est actif.'),{code:'rotation_uncertain'})
+      }
+      this.#owner()
+      if(finalEnv?.length===184 && finalEnv.every((v,i)=>v===candidate.envelope[i])){
+        await unlockKeys(finalEnv,newPassword,scope,false)
+        this.#envelope=finalEnv.slice()
+        return {rotated:true,fingerprint:await sha256(this.#envelope),recovery:candidate.recovery}
+      }
+      if(finalEnv?.length===184 && finalEnv.every((v,i)=>v===remoteEnv[i])){
+        if(putError?.code==='precondition_failed' || putError?.status===412 || putError?.status===409){
+          throw new VaultError('Modification refusée par précondition S3. L’ancien mot de passe reste actif.')
+        }
+        throw putError instanceof VaultError || putError instanceof S3Error
+          ? putError
+          : new VaultError('Modification non appliquée. L’ancien mot de passe reste actif.')
+      }
+      throw new VaultError('L’enveloppe a été modifiée par un autre appareil. Reconnectez-vous avec le nouveau secret.')
+    })
+  }
   migrationStep(operation,config,password,options){
     return this.#serial(async()=>{
       this.#owner()
@@ -1743,7 +1822,7 @@ class Session {
     const active=()=>{this.#owner();signal?.throwIfAborted()}
     try {
       active()
-      check(Array.isArray(ids) && ids.length>0 && ids.length<=MAX_EVENTS && ids.every(validId) &&
+      check(Array.isArray(ids) && ids.length>0 && ids.length<=MAX_WRITE_EVENTS && ids.every(validId) &&
         (mode==='copy' || mode==='move') && (parent==='' || validId(parent)) && typeof onProgress==='function',
         'Sélection ou destination invalide.')
       const selected=[...ids]
@@ -1752,7 +1831,7 @@ class Session {
         const entries=await this.#refresh()
         active()
         const plan=planPaste(entries,mode,selected,parent)
-        check(this.revision+this.#pendingRestores.size+plan.length<=MAX_EVENTS,'Limite du journal atteinte.')
+        check(this.revision+this.#pendingRestores.size+plan.length<=MAX_WRITE_EVENTS,'Limite du journal atteinte.')
         if(mode==='copy' && plan.length) this.#copyDepth(plan,parent)
         const profiles=new Set()
         if(mode==='move') for(const event of this.#events.values()){
@@ -1813,7 +1892,7 @@ class Session {
   async #changeTrash(ids,restore,confirm,signal){
     const active=()=>{this.#owner();signal?.throwIfAborted()}
     active()
-    check(Array.isArray(ids) && ids.length && ids.length<=MAX_EVENTS && ids.every(validId) &&
+    check(Array.isArray(ids) && ids.length && ids.length<=MAX_WRITE_EVENTS && ids.every(validId) &&
       new Set(ids).size===ids.length && typeof confirm==='function','Sélection invalide.')
     const revision=this.revision
     const unchanged=()=>{
@@ -2745,7 +2824,7 @@ class Session {
     const plan=[], sources=new Map(), mapping=new Map([['','']])
     const history=new Map(data.history.map(h=>[h.id,h.at]))
     const add=async fields=>{
-      check(plan.length<MAX_EVENTS,'Sauvegarde trop volumineuse pour le journal.')
+      check(plan.length<MAX_WRITE_EVENTS,'Sauvegarde trop volumineuse pour le journal.')
       const clock=plan.length+1
       const event={v:1,id:await derive('event',clock),clock,...fields}
       validate(event)
@@ -2902,7 +2981,7 @@ class Session {
       const plan=[], sources=new Map(), mapping=new Map([['','']])
       const history=new Map(data.history.map(h=>[h.id,h.at]))
       const add=fields=>{
-        check(plan.length<MAX_EVENTS,'Sauvegarde trop volumineuse pour le journal.')
+        check(plan.length<MAX_WRITE_EVENTS,'Sauvegarde trop volumineuse pour le journal.')
         const event={v:1,id:randomId(),clock:plan.length+1,...fields}
         validate(event)
         check(encode({...event,thumbnail:false}).length+29<=16384)

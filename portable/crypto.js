@@ -125,6 +125,12 @@ export async function rewrapKeys(envelope, recovery, newPassword, scope) {
   return open(envelope, recovery, scope, true, newPassword)
 }
 
+export async function rewrapKeysWithPassword(envelope, currentPassword, newPassword, scope) {
+  check(typeof currentPassword === 'string' && typeof newPassword === 'string')
+  check(newPassword.length <= 4096 && Array.from(newPassword).length >= 12 && !/[\uD800-\uDFFF]/u.test(newPassword))
+  return open(envelope, currentPassword, scope, false, newPassword)
+}
+
 function invitationScope(scope) {
   check(typeof scope==='string' && scope.length>0)
   return 'GUUUINV1/member/'+scope

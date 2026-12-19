@@ -352,6 +352,19 @@
       <strong id="account-name"></strong>
       <small>Pour changer de compte, choisissez un autre compte actif ou ajoutez-en un. Chaque compte conserve sa propre file. Verrouiller ou déconnecter interrompt cette file. Vérifiez séparément les transferts déjà confiés au système.</small>
     <button id="add">+ Compte</button>
+    <details id="change-password-panel" class="backup-panel" hidden>
+      <summary>Changer le mot de passe du coffre</summary>
+      <p>Ce mot de passe protège votre coffre GUUU et reste distinct de vos accès S3 (ex. iDrive e2). Vos fichiers ne sont pas réécrits ; seule l’enveloppe du compte est mise à jour. Une nouvelle clé de récupération sera générée et les autres appareils devront se reconnecter.</p>
+      <form id="change-password-form" autocomplete="off">
+        <label><input type="checkbox" id="cp-use-recovery">Utiliser ma clé de récupération au lieu du mot de passe actuel</label>
+        <label><span id="cp-current-label">Mot de passe actuel</span><input type="password" id="cp-current" required maxlength="4096" autocomplete="current-password"></label>
+        <label>Nouveau mot de passe GUUU (12 caractères minimum)<input type="password" id="cp-new" required minlength="12" maxlength="4096" autocomplete="new-password"></label>
+        <label>Confirmer le nouveau mot de passe<input type="password" id="cp-confirm" required minlength="12" maxlength="4096" autocomplete="new-password"></label>
+        <button type="button" id="cp-toggle" aria-pressed="false">Afficher les mots de passe</button>
+        <button id="cp-submit" class="primary">Changer le mot de passe</button>
+      </form>
+      <p id="cp-status" role="status"></p>
+    </details>
     <div id="windows-export" hidden>
       <button type="button" id="download-windows-profile">Télécharger mon profil</button>
       <small>Le fichier chiffré contient vos accès S3. Gardez-le en lieu sûr et téléchargez une nouvelle copie après modification. Un ancien fichier peut contenir des accès encore valides et un repère d’historique périmé.</small>

@@ -90,6 +90,13 @@ export function compareTrust(reference, current) {
   return current.size - reference.size
 }
 
+export function isTrustFileHeader(prefix, size) {
+  if (typeof prefix !== 'string' || !Number.isSafeInteger(size) || size < base || (size - base) % 64 !== 0) return false
+  if (prefix.startsWith(version)) return size <= base + 64 * limit
+  if (prefix.startsWith(versionV2)) return size <= base + 64 * limitV2
+  return false
+}
+
 export function compareTrustV2(reference, current) {
   validate(reference, limitV2)
   validate(current, limitV2)

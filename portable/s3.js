@@ -509,11 +509,13 @@ export class S3 {
     return this.#daily.pending
   }
 
-  async #attempt(path,query,bytes,max,expectDenied=false,journal=false,media) {
+  async #attempt(path,query,bytes,max,expectDenied=false,journal=false,media,opts={}) {
     const signal=media?.signal ?? this.#signal
     const method = bytes ? 'PUT' : 'GET'
+    const ifMatch = opts.ifMatch || undefined
+    const create = !!bytes && !ifMatch
     const headers = await signedHeaders(this.#config,method,path,query,bytes || new Uint8Array(),
-      new Date(),!!bytes,scope=>this.#keyFor(scope))
+      new Date(),create,scope=>this.#keyFor(scope),ifMatch)
     signal?.throwIfAborted()
     const suffix = queryString(query)
     const control = new AbortController()
@@ -546,8 +548,8 @@ export class S3 {
           codes[0].namespaceURI===root.namespaceURI && codes[0].textContent==='AccessDenied')
         return
       }
-      if (bytes && response.status === 412) throw Object.assign(new Error('Objet déjà présent.'), {code:'exists'})
-      if (!bytes && path !== '/' && response.status === 404) return null
+      if (bytes && response.status === 412) throw Object.assign(new Error(ifMatch ? 'Précondition ETag expirée.' : 'Objet déjà présent.'), {code:ifMatch?'precondition_failed':'exists',status:412})
+      if (!bytes && path !== '/' && response.status === 404) return opts.withETag ? {bytes:null,etag:null} : null
       const status=response.status
       if (status!==200 && !(bytes && status===204)) {
         const message=({401:'Identifiants S3 refusés.',403:'Accès S3 refusé. Vérifiez les clés, les droits et la région de signature.',
@@ -556,7 +558,11 @@ export class S3 {
         throw Object.assign(new S3Error(message || 'Erreur S3 HTTP '+status+'.'),
           {status,hint:response.headers.get('Retry-After')})
       }
-      try { return await bounded(response, max) }
+      try {
+        const data = await bounded(response, max)
+        if (opts.withETag) return {bytes:data,etag:response.headers.get('ETag') || response.headers.get('etag') || null}
+        return data
+      }
       catch (error) {
         if (error instanceof TypeError || control.signal.aborted)
           throw Object.assign(new S3Error('Lecture S3 interrompue.'),{status:0})
@@ -582,6 +588,19 @@ export class S3 {
     await this.#request('/' + this.#prefix + relative(key), {}, bytes.slice(), 0)
   }
 
+  // Conditional replacement reserved for owner account.key password rotation (Audit E3).
+  async putIfMatch(key, bytes, etag) {
+    check(key === 'account.key', 'Remplacement conditionnel réservé à l’enveloppe du compte.')
+    check(bytes instanceof Uint8Array && bytes.length === 184, 'Enveloppe invalide.')
+    check(typeof etag === 'string' && etag.trim().length > 0 && etag.length <= 256, 'ETag requis pour le remplacement conditionnel.')
+    await this.#attempt('/' + this.#prefix + relative(key), {}, bytes.slice(), 0, false, false, undefined, {ifMatch:etag.trim()})
+  }
+
+  async getWithETag(key, maxBytes) {
+    check(Number.isSafeInteger(maxBytes) && maxBytes >= 0 && maxBytes <= MAX, 'Limite de lecture invalide.')
+    return this.#attempt('/' + this.#prefix + relative(key), {}, undefined, maxBytes, false, false, undefined, {withETag:true})
+  }
+
   async get(key, maxBytes, opening=false, media) {
     check(Number.isSafeInteger(maxBytes) && maxBytes >= 0 && maxBytes <= MAX, 'Limite de lecture invalide.')
     return this.#request('/' + this.#prefix + relative(key), {}, undefined, maxBytes,opening===true && maxBytes===16384,media)
@@ -591,7 +610,7 @@ export class S3 {
     const prefix = this.#prefix + relative(subprefix, true)
     const query = {'list-type':'2', prefix, 'max-keys':'1000'}
     const result = new Set()
-    const limit = migration && subprefix==='' ? 2000000 : subprefix.startsWith('data/') ? 2000000 : 1000000
+    const limit = migration && subprefix==='' ? 2000000 : (subprefix.startsWith('data/') || subprefix.startsWith('journal/')) ? 2000000 : 1000000
     const maxPages = migration || subprefix.startsWith('journal/') || subprefix.startsWith('data/') ? 6000 : 1000
     const seen = new Set()
     let count=0

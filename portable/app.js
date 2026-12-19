@@ -4,7 +4,7 @@ import {browserPasswordAvailable,browserPasswordId,saveBrowserPassword,readBrows
 import {createAutoLoginManager} from './auto-login.js'
 import {reopenWithFastPath,SYNC_STATUS,clearLocalIndex} from './fast-reopen.js'
 import {createWindowsProfiles,maxProfileBytes,decodeProfile} from './windows-profiles.js'
-import {exportWebProfile,importWebProfile,authorizeAuto,setProfileBridge,listProfiles,prepareProfile,saveProfile,unlockProfile,forgetProfile,setAuto,touchProfile,watchProfile,flushProfile,replaceProfileAnchor} from './local-profiles.js'
+import {exportWebProfile,importWebProfile,authorizeAuto,setProfileBridge,listProfiles,prepareProfile,saveProfile,unlockProfile,forgetProfile,setAuto,touchProfile,watchProfile,flushProfile,replaceProfileAnchor,rotateProfilePassword} from './local-profiles.js'
 import {androidProfiles} from './android-profiles.js'
 import {defaultSort,compareEntries,normalizeSearch as normalize} from './sort.js'
 import {decodeAccessFile,inspectIncoming,readQR,encodeAccessFile} from './access-file.js'
@@ -15,6 +15,7 @@ import {S3Error,normalize as normalizeStorage,discoverVaults} from './s3.js'
 import {legacyId,identityV1} from './vault-identity.js'
 import {ownerKitEnvelope,readReference,exportReference,exportOwnerKit,inspectOwnerKit,restoreOwnerKit} from './owner-kit.js'
 import {inspectMigration,migrate,confirmMigration,MigrationError} from './migration.js'
+import {isTrustFileHeader} from './trust.js'
 import {open,rebaselineJournalAnchor,VaultError} from './engine.js'
 import {exportBackup,restoreBackup,verifyBackup,BackupError} from './backup.js'
 import {pickBackupStore} from './local-backup.js'
@@ -1144,6 +1145,11 @@ $('clear-access').onclick=()=>{
 }
 function clearProfiles(){
   $('account-profiles').open=false
+  if($('change-password-panel')){
+    $('change-password-panel').open=false
+    $('change-password-form')?.reset()
+    if($('cp-status')) $('cp-status').textContent=''
+  }
   $('profile-form').hidden=true
   $('profile-form').reset()
   $('profile-source').replaceChildren()
@@ -2481,6 +2487,71 @@ if($('perf-clear-index')){
     }
   }
 }
+if($('change-password-form')){
+  $('cp-use-recovery').onchange=()=>{
+    const rec=$('cp-use-recovery').checked
+    $('cp-current-label').textContent=rec?'Clé de récupération':'Mot de passe actuel'
+    $('cp-current').autocomplete=rec?'off':'current-password'
+  }
+  $('cp-toggle').onclick=()=>{
+    const show=$('cp-new').type==='password'
+    for(const id of ['cp-current','cp-new','cp-confirm']) $(id).type=show?'text':'password'
+    $('cp-toggle').setAttribute('aria-pressed',String(show))
+    $('cp-toggle').textContent=show?'Masquer les mots de passe':'Afficher les mots de passe'
+  }
+  $('change-password-form').onsubmit=event=>{
+    event.preventDefault()
+    if(!current || current.access!=='owner' || busy) return
+    const useRec=$('cp-use-recovery').checked
+    const currentSecret=$('cp-current').value
+    const nextPw=$('cp-new').value
+    const confirmPw=$('cp-confirm').value
+    $('change-password-form').reset()
+    for(const id of ['cp-current','cp-new','cp-confirm']) $(id).type='password'
+    $('cp-toggle').setAttribute('aria-pressed','false')
+    $('cp-toggle').textContent='Afficher les mots de passe'
+    $('cp-current-label').textContent='Mot de passe actuel'
+    const statusEl=$('cp-status')
+    if([...nextPw].length<12){ statusEl.textContent='Le nouveau mot de passe doit contenir au moins 12 caractères.'; return }
+    if(nextPw!==confirmPw){ statusEl.textContent='Les nouveaux mots de passe diffèrent.'; return }
+    statusEl.textContent='Vérification et préparation de la nouvelle enveloppe…'
+    void run(async(session,report)=>{
+      const result=await session.changePassword({
+        currentPassword:useRec?undefined:currentSecret,
+        recoveryKey:useRec?currentSecret:undefined,
+        newPassword:nextPw,
+        onRecovery:async key=>{
+          report('Enregistrez la nouvelle clé de récupération avant bascule…')
+          return acknowledge(key,session.reference,true)
+        }
+      })
+      let localMsg='Mot de passe du coffre mis à jour sur S3.'
+      const profile=localSessions.get(session)
+      if(profile && rememberEnabled()){
+        try{
+          await rotateProfilePassword(profile,session,nextPw,result.fingerprint)
+          if(keyring && profile.auto){
+            try{
+              await keyring('savePassword',{...passwordRef(profile),password:nextPw})
+              await setAuto(profile.id,true,false,profile.generation)
+              profile.suspended=false
+              localMsg+=' Profil local et trousseau Linux mis à jour.'
+            }catch{
+              localMsg+=' Profil local mis à jour. Trousseau Linux non confirmé : reconnectez-vous manuellement pour le réactiver.'
+            }
+          }else{
+            localMsg+=' Profil local mis à jour sur cet appareil.'
+          }
+        }catch{
+          localMsg+=' Mise à jour du profil local échouée : verrouillez puis reconnectez cet appareil avec le nouveau mot de passe (sans répéter la rotation S3).'
+        }
+      }
+      localMsg+=' Les autres appareils devront se reconnecter. Renouvelez votre kit de secours si nécessaire.'
+      statusEl.textContent=localMsg
+      return localMsg
+    },'Mot de passe mis à jour.')
+  }
+}
 
 const backupUrls=new Set()
 for(const panel of document.querySelectorAll('.backup-panel:not(#vault-controls):not(#migration-controls)')){
@@ -2497,7 +2568,7 @@ async function guuuKind(file){
     if(prefix.startsWith('GUUUACC1')) return 'quick-file'
     if(prefix.startsWith('GUUUINV1')) return 'join-file'
   }
-  if(prefix.startsWith('GUUUTR01') && file.size>=41 && file.size<=6400041 && (file.size-41)%64===0) return 'audit-file'
+  if(isTrustFileHeader(prefix,file.size)) return 'audit-file'
   if(prefix.startsWith('{') && file.size<=maxProfileBytes){
     const raw=await file.text()
     const {type}=JSON.parse(raw)
@@ -2823,7 +2894,7 @@ function configureAccess(){
   $('migration-controls').hidden=!owner || isOwnerInbox() || !migrationEnabled()
   $('migration-source').textContent=owner && current.coordinates?'Source · '+current.coordinates.url+' · '+current.reference:''
   $('access-role').textContent=accessLabels[current.access]
-  for(const id of ['share-controls','settings','account-profiles','vault-controls','backup-controls','audit-controls']) $(id).hidden=!owner
+  for(const id of ['share-controls','settings','account-profiles','change-password-panel','vault-controls','backup-controls','audit-controls']) $(id).hidden=!owner
   if(isOwnerInbox()) $('share-controls').hidden=true
   $('approve-controls').hidden=!isOwnerInbox()
   if(isOwnerInbox()){
