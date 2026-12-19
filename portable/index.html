@@ -543,6 +543,18 @@
     </div>
       </div>
     </details>
+    <details class="account-category" id="category-performance">
+      <summary>Performances</summary>
+      <div class="category-body">
+        <p>L’index local chiffré accélère la réouverture sur cet appareil sans stocker de noms en clair. Effacer l’index ne supprime ni le repère de sécurité ni les fichiers S3.</p>
+        <label><input id="perf-keep-index" type="checkbox" checked>Conserver l’index chiffré sur cet appareil</label>
+        <div id="perf-index-status" role="status"></div>
+        <div class="actions">
+          <button id="perf-sync-now" type="button">Synchroniser maintenant</button>
+          <button id="perf-clear-index" type="button">Effacer l’index local</button>
+        </div>
+      </div>
+    </details>
     <details class="account-category" id="category-advanced">
       <summary>Paramètres avancés</summary>
       <div class="category-body">

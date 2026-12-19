@@ -2367,7 +2367,7 @@ installDrop(document.querySelector('.workspace'),()=>!fileTarget && available() 
     queueFor(session).enqueue(batchLabel('Import',roots),
       (control,report)=>uploadDrop(session,folder,roots,report,control))
   })
-synchronize(()=>!tasks.size && !isPlaying() && !$('settings').open && !$('category-media').open && !$('category-appearance').open && available(),()=>{
+const syncHandle=synchronize(()=>!tasks.size && !isPlaying() && !$('settings').open && !$('category-media').open && !$('category-appearance').open && available(),()=>{
   applyPreferences()
   renderProfiles()
   render()
@@ -2375,7 +2375,35 @@ synchronize(()=>!tasks.size && !isPlaying() && !$('settings').open && !$('catego
   const changed=$('sync-status').textContent!==message
   $('sync-status').textContent=message
   if(changed && available() && $('entries').querySelector('.empty')) render()
+},{
+  onState(label){
+    const el=$('perf-index-status')
+    if(el) el.textContent='État de synchronisation : '+label
+  }
 })
+const autoLogin=createAutoLoginManager()
+if($('perf-keep-index')){
+  const prefKey='guuu-keep-local-index-v1'
+  try { $('perf-keep-index').checked=localStorage.getItem(prefKey)!=='0' } catch { /* ignore */ }
+  $('perf-keep-index').onchange=()=>{
+    try { localStorage.setItem(prefKey,$('perf-keep-index').checked?'1':'0') } catch { /* ignore */ }
+  }
+}
+if($('perf-sync-now')){
+  $('perf-sync-now').onclick=()=>syncHandle.syncNow?.()
+}
+if($('perf-clear-index')){
+  $('perf-clear-index').onclick=async()=>{
+    const s=available()
+    if(!s) return
+    try{
+      await clearLocalIndex({profileId:s.id,prefix:s.prefix||'',origin:s.origin||''})
+      if($('perf-index-status')) $('perf-index-status').textContent='Index local effacé (repère de sécurité et fichiers S3 conservés).'
+    }catch{
+      if($('perf-index-status')) $('perf-index-status').textContent='Impossible d’effacer l’index local.'
+    }
+  }
+}
 
 const backupUrls=new Set()
 for(const panel of document.querySelectorAll('.backup-panel:not(#vault-controls):not(#migration-controls)')){
