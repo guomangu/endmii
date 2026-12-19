@@ -105,21 +105,40 @@ function event(target,name,signal){
 
 export async function openAvi(session,entry,player,signal,{prefix=new Map(),onError}={}){
   if(!globalThis.VideoEncoder || !globalThis.MediaSource)return null
-  let cache,index=-1,run,url
+  const blocks=new Map()
+  let pendingPrefetch=0,run,url
+  function fetchBlock(i,abort){
+    if(blocks.has(i)) return blocks.get(i)
+    if(blocks.size>=4){
+      const oldest=blocks.keys().next().value
+      if(oldest!==i) blocks.delete(oldest)
+    }
+    pendingPrefetch++
+    const promise=(async()=>{
+      let data
+      for await(const chunk of bufferedChunks(session,entry.id,i,{signal:abort},prefix,entry.size)){
+        data=chunk;break
+      }
+      check(data instanceof Uint8Array && data.length===Math.min(part,entry.size-i*part))
+      return data
+    })().finally(()=>{ pendingPrefetch-- })
+    promise.catch(()=>{ if(blocks.get(i)===promise) blocks.delete(i) })
+    blocks.set(i,promise)
+    return promise
+  }
   async function bytes(offset,n,abort){
     check(n<=16777216 && offset+n<=entry.size)
     const result=new Uint8Array(n)
     for(let at=0;at<n;){
       abort.throwIfAborted()
       const i=Math.floor(offset/part)
-      if(index!==i){
-        for await(const data of bufferedChunks(session,entry.id,i,{signal:abort},prefix,entry.size)){
-          abort.throwIfAborted()
-          index=i;cache=data;break
-        }
+      const data=await fetchBlock(i,abort)
+      abort.throwIfAborted()
+      for(let nextIdx=i+1;nextIdx<=i+2 && nextIdx*part<entry.size && pendingPrefetch<2;nextIdx++){
+        if(!blocks.has(nextIdx)) fetchBlock(nextIdx,signal)
       }
-      check(index===i && cache.length>offset%part)
-      const chunk=cache.subarray(offset%part,offset%part+n-at)
+      check(data.length>offset%part)
+      const chunk=data.subarray(offset%part,offset%part+n-at)
       result.set(chunk,at)
       at+=chunk.length;offset+=chunk.length
     }
@@ -165,7 +184,7 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
     url=null
   }
   function close(){
-    stop();cache=null;index=-1
+    stop();blocks.clear()
     signal.removeEventListener('abort',close)
   }
   signal.throwIfAborted()

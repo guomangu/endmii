@@ -119,42 +119,55 @@ export async function openRange(session,entry,mime,signal,prefix=new Map(),patch
     slot.bytes?.fill(0)
   }
 
+  function startSlot(index,isPrefetch=false) {
+    if (cache.size>=4) {
+      const idle = [...cache].find(([,candidate])=>!candidate.readers.size)
+      if (!idle) {
+        if (isPrefetch) return null
+        throw new Error('Busy')
+      }
+      evict(idle[0])
+    }
+    const abort = new AbortController()
+    const slot = {abort,readers:new Set()}
+    slot.ready = (async()=>{
+      let retrying=false
+      const control={signal:abort.signal,mediaRange:true,onState(){
+        if(!abort.signal.aborted && !retrying){
+          retrying=true
+          state('retrying')
+        }
+      }}
+      for await (const bytes of bufferedChunks(session,id,index,control,prefix,size)) {
+        if (abort.signal.aborted || !(bytes instanceof Uint8Array) ||
+            bytes.length!==Math.min(PART,size-index*PART)) throw new Error('Invalid block')
+        slot.bytes = bytes
+        if(retrying && !session.locked)state('resumed')
+        return
+      }
+      throw Object.assign(new Error('Missing block'),{code:'missing'})
+    })().catch(error=>{
+      if (isPrefetch && !slot.readers.size) {
+        if (cache.get(index)===slot) evict(index)
+        return
+      }
+      if(!closed && !abort.signal.aborted){
+        state(rangeFailure(error))
+        close()
+      }
+      throw error
+    })
+    cache.set(index,slot)
+    return slot
+  }
+
   async function block(index,reader) {
     let slot = cache.get(index)
-    if (!slot) {
-      if (cache.size===2) {
-        const idle = [...cache].find(([,candidate])=>!candidate.readers.size)
-        if (!idle) throw new Error('Busy')
-        evict(idle[0])
-      }
-      const abort = new AbortController()
-      slot = {abort,readers:new Set()}
-      slot.ready = (async()=>{
-        let retrying=false
-        const control={signal:abort.signal,mediaRange:true,onState(){
-          if(!abort.signal.aborted && !retrying){
-            retrying=true
-            state('retrying')
-          }
-        }}
-        for await (const bytes of bufferedChunks(session,id,index,control,prefix,size)) {
-          if (abort.signal.aborted || !(bytes instanceof Uint8Array) ||
-              bytes.length!==Math.min(PART,size-index*PART)) throw new Error('Invalid block')
-          slot.bytes = bytes
-          if(retrying && !session.locked)state('resumed')
-          return
-        }
-        throw Object.assign(new Error('Missing block'),{code:'missing'})
-      })().catch(error=>{
-        if(!closed && !abort.signal.aborted){
-          state(rangeFailure(error))
-          close()
-        }
-        throw error
-      })
-    }
+    if (!slot) slot = startSlot(index,false)
     cache.delete(index)
     cache.set(index,slot)
+    // Prefetch the next 4 MiB block in parallel to eliminate stalls at block boundaries (MP4, AVI, WebM, MOV).
+    if (!closed && (index+1)*PART<size && !cache.has(index+1)) startSlot(index+1,true)
     slot.readers.add(reader)
     const release = () => {
       slot.readers.delete(reader)
