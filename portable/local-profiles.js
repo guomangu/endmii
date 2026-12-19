@@ -3,6 +3,7 @@ import * as wasm from './argon2.js'
 import {randomId,seal,unseal} from './crypto.js'
 import {legacyId,identityV1,parseReference} from './vault-identity.js'
 import {normalize} from './s3.js'
+import {isSubsetAnchor} from './local-anchor.js'
 
 const encoder=new TextEncoder()
 const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')
@@ -298,6 +299,18 @@ export async function touchProfile(id,generation,profile,session){
   })
 }
 
+export function classifyAnchorError(error){
+  if(!error) return 'unknown'
+  if(error.anchorCode) return error.anchorCode
+  if(error.name==='QuotaExceededError') return 'storage_full'
+  if(error.name==='AbortError' || error.name==='TimeoutError') return 'timeout'
+  if(error.status===401 || error.status===403) return 'permission_denied'
+  if(/verrou|busy|lock/i.test(error.message||'')) return 'lock_busy'
+  if(/conflit|conflict/i.test(error.message||'')) return 'conflict'
+  if(/altér|corrupt|invalide/i.test(error.message||'')) return 'corrupted'
+  return 'unknown'
+}
+
 // Never retain the password or an unencrypted profile. The AES key lives
 // only while the matching owner session is active, outside the catalogue.
 export async function updateAnchor(profile,session){
@@ -321,27 +334,49 @@ export async function updateAnchor(profile,session){
       value.fingerprint===await session.localFingerprint())
     return value
   }
+  // Audit B3: compare actual (id, hash) sets instead of count alone!
+  // Returns 'adopt_prev' | 'publish_next' | 'diverge' | 'unknown'.
+  const compareSets=async(prevMeta,nextMeta)=>{
+    if(prevMeta?.version!==2 || nextMeta?.version!==2) return 'unknown'
+    if(prevMeta.count===nextMeta.count && prevMeta.digest===nextMeta.digest && prevMeta.clock===nextMeta.clock) return 'adopt_prev'
+    if(typeof session.loadJournalAnchorV2!=='function' || typeof session.journalHashesSnapshot!=='function') return 'unknown'
+    const prevLoaded=await session.loadJournalAnchorV2(profile.id,prevMeta)
+    if(!prevLoaded) return 'unknown'
+    const curHashes=session.journalHashesSnapshot()
+    const curInPrev=isSubsetAnchor(curHashes,prevLoaded.hashes)
+    const prevInCur=isSubsetAnchor(prevLoaded.hashes,curHashes)
+    if(curInPrev && !prevInCur) return 'adopt_prev'
+    if(curInPrev && prevInCur) return 'adopt_prev'
+    if(prevInCur) return 'publish_next'
+    return 'diverge'
+  }
   const attemptUpdate=async(retriesLeft)=>{
     const {row}=state
     const next=await computeNext()
     const value=await decryptAndVerify(row)
     const previous=anchor(value.journalAnchor)
-    // If another active instance of the same profile already advanced the v2 anchor ahead
-    // of this session (e.g. during an active parallel upload), keep the strictly newer
-    // anchor instead of overwriting or failing!
-    if(previous?.version===2 && next.version===2 && previous.count>=next.count &&
-        (previous.count>next.count || previous.digest===next.digest)){
+    const relation=await compareSets(previous,next)
+    if(relation==='diverge'){
+      if(retriesLeft<=0 || typeof session.refresh!=='function'){
+        throw Object.assign(new Error('Ensembles de repères divergents.'),{anchorCode:'conflict'})
+      }
+      await session.refresh(undefined,false,session.signal)
+      return attemptUpdate(retriesLeft-1)
+    }
+    if(relation==='adopt_prev'){
       const rows=await transact(undefined,session.signal)
-      const latest=current(rows,row.id,row.generation)
+      const latest=rows.find(r=>r.id===row.id)
+      check(latest && latest.generation===row.generation)
       if(latest.ciphertext===row.ciphertext) return
-      // Reconcile below if another write landed concurrently.
+      state.row={...latest}
+      return attemptUpdate(retriesLeft-1)
     }
     let ciphertext=row.ciphertext
     const upgraded=previous?.version===1 && next.version===2
     const sameAnchor=previous && previous.version===next.version && previous.count===next.count &&
       previous.digest===next.digest && previous.clock===next.clock && previous.storeGen===next.storeGen
-    if(!previous || next.count!==previous.count || upgraded){
-      check(!previous || (next.count>=previous.count && (next.count>previous.count || upgraded) && next.clock>=previous.clock))
+    if(!previous || next.count!==previous.count || upgraded || relation==='publish_next'){
+      check(!previous || (next.count>=previous.count && (next.count>previous.count || upgraded || relation==='publish_next') && next.clock>=previous.clock))
       const plain=encoder.encode(JSON.stringify({...value,journalAnchor:next}))
       try {ciphertext=hex(await seal(key,plain,context(row)))}
       finally {plain.fill(0)}
@@ -365,10 +400,9 @@ export async function updateAnchor(profile,session){
       },session.signal)
       state.row={...row,ciphertext}
     }catch(error){
-      // Audit J3 + multi-instance active upload compatibility:
-      // On CAS conflict with another active instance of the same profile generation,
-      // re-read, verify identity; if the other instance already saved a strictly newer
-      // v2 anchor, adopt it immediately without blocking login! Otherwise refresh and retry.
+      // Audit B2/B3: on CAS conflict with another active instance of the same profile generation,
+      // re-read, verify identity, compare ACTUAL sets (never count alone!), adopt if superset,
+      // or refresh from S3 to build the validated union and retry.
       if(retriesLeft<=0 || typeof session.refresh!=='function') throw error
       const rows=await transact(undefined,session.signal)
       const latest=rows.find(r=>r.id===row.id)
@@ -377,10 +411,8 @@ export async function updateAnchor(profile,session){
       const latestVal=await decryptAndVerify(latest)
       const latestAnchor=anchor(latestVal.journalAnchor)
       state.row={...latest}
-      if(latestAnchor?.version===2 && next.version===2 &&
-          (latestAnchor.count>next.count || (latestAnchor.count===next.count && latestAnchor.digest===next.digest))){
-        return
-      }
+      const latestRel=await compareSets(latestAnchor,next)
+      if(latestRel==='adopt_prev') return
       await session.refresh(undefined,false,session.signal)
       return attemptUpdate(retriesLeft-1)
     }
@@ -423,28 +455,58 @@ export async function flushProfiles(){
 export async function flushProfile(session){
   await flushers.get(session)?.()
 }
-export function watchProfile(profile,session,onError=()=>{}){
+export function watchProfile(profile,session,onError=()=>{},onRecovered=()=>{}){
   session.signal.throwIfAborted()
   session.bindUploadProfile?.(profile.id)
-  let timer,work=updateAnchor(profile,session)
+  let timer, retryTimer, retryCount=0, hadError=false
+  let work=updateAnchor(profile,session)
+  const runUpdate=()=>{
+    work=work.catch(()=>{}).then(async()=>{
+      if(session.locked) return
+      await updateAnchor(profile,session)
+      retryCount=0
+      if(hadError){
+        hadError=false
+        if(!session.locked) onRecovered(profile.generation)
+      }
+    })
+    return work
+  }
+  function schedule(delayMs=2000){
+    if(session.locked || timer!==undefined) return
+    timer=setTimeout(()=>{
+      timer=undefined
+      runUpdate().catch(err=>{
+        if(session.locked) return
+        const code=classifyAnchorError(err)
+        hadError=true
+        onError(err,code)
+        // Audit B5: bounded jittered retry on transient lock/conflict even without another journal change.
+        if((code==='conflict' || code==='lock_busy') && retryCount<3){
+          retryCount++
+          const backoff=1500*retryCount+Math.floor(Math.random()*500)
+          clearTimeout(retryTimer)
+          retryTimer=setTimeout(()=>{ retryTimer=undefined; schedule(0) },backoff)
+        }
+      })
+    },delayMs)
+  }
   function flush(){
+    clearTimeout(retryTimer)
+    retryTimer=undefined
     if(timer!==undefined){
       clearTimeout(timer)
       timer=undefined
-      work=work.catch(()=>{}).then(()=>updateAnchor(profile,session))
+      return runUpdate()
     }
     return work
   }
   flushers.set(session,flush)
   activeFlushers.add(flush)
-  const unsubscribe=session.onJournalChange(()=>{
-    if(timer!==undefined) return
-    timer=setTimeout(()=>flush().catch(()=>{
-      if(!session.locked) onError()
-    }),2000)
-  })
+  const unsubscribe=session.onJournalChange(()=>schedule(2000))
   session.signal.addEventListener('abort',()=>{
     clearTimeout(timer)
+    clearTimeout(retryTimer)
     flushers.delete(session)
     activeFlushers.delete(flush)
     opened.delete(profile)

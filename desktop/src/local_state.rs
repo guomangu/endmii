@@ -72,12 +72,19 @@ fn profile<'a>(key: &'a str, value: Option<&str>) -> Option<&'a str> {
     if let Some(id) = key.strip_prefix("guuu.routes.v3.") {
         return (hex_id(id, 64) && value.is_none_or(route)).then_some(id);
     }
-    if let Some(id) = key
+    if let Some(rest) = key
         .strip_prefix("guuu.index.v1.")
         .or_else(|| key.strip_prefix("guuu.anchor.v2."))
     {
+        let mut parts = rest.split('.');
+        let id = parts.next()?;
         if !hex_id(id, 64) {
             return None;
+        }
+        if let Some(gen) = parts.next() {
+            if !key.starts_with("guuu.anchor.v2.") || !hex_id(gen, 64) || parts.next().is_some() {
+                return None;
+            }
         }
         if let Some(text) = value {
             if !(40..=48 * 1024 * 1024).contains(&text.len())

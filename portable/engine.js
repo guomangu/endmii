@@ -744,18 +744,32 @@ class Session {
   async saveJournalAnchorV2(profileId,backend){
     this.#owner()
     const targetId=profileId || this.#uploadProfile || this.id
-    const rev=this.revision
+    // Audit B1: capture immutable snapshot BEFORE the first await!
+    const snapshotHashes=new Map(this.#hashes)
+    const rev=snapshotHashes.size
     const clock=this.#clock
     if(this.#anchorV2 && this.#anchorV2.profileId===targetId && this.#anchorV2.rev===rev && this.#anchorV2.clock===clock && !backend){
       return this.#anchorV2.meta
     }
     const generation=randomId()
-    const meta=await saveLocalAnchor(this.#key,this.#localAnchorIdentity(targetId),this.#hashes,{clock,generation,backend})
+    const meta=await saveLocalAnchor(this.#key,this.#localAnchorIdentity(targetId),snapshotHashes,{clock,generation,backend})
     this.#owner()
     if(!backend && this.revision===rev && this.#clock===clock){
       this.#anchorV2={profileId:targetId,rev,clock,meta}
     }
     return meta
+  }
+  async loadJournalAnchorV2(profileId,meta,backend){
+    this.#owner()
+    if(!meta || meta.version!==2) return null
+    const targetId=profileId || this.#uploadProfile || this.id
+    return loadLocalAnchor(this.#key,this.#localAnchorIdentity(targetId),{
+      expectedGen:meta.storeGen,expectedDigest:meta.digest,expectedCount:meta.count,backend
+    })
+  }
+  journalHashesSnapshot(){
+    this.#owner()
+    return new Map(this.#hashes)
   }
   async localFingerprint(){ return sha256(this.#envelope) }
   get coordinates() { return this.#coordinates }
@@ -947,6 +961,7 @@ class Session {
           expectedGen:anchor.storeGen,
           expectedDigest:anchor.digest,
           expectedCount:anchor.count,
+          allowSuperseded:true,
           backend:anchorOptions.anchorBackend
         })
         if(!loaded){

@@ -53,17 +53,22 @@ export function createNativeAnchorBackend(bridge=globalThis.guuuLocalState){
       const raw=await bridge('get',key)
       if(!raw) return null
       const parsed=decodeJson(base64ToBytes(raw))
+      if(parsed?.cipher) parsed.cipher=base64ToBytes(parsed.cipher)
       if(parsed?.active?.cipher) parsed.active.cipher=base64ToBytes(parsed.active.cipher)
       if(parsed?.previous?.cipher) parsed.previous.cipher=base64ToBytes(parsed.previous.cipher)
       return parsed
     },
     async set(key,record){
-      const serialize=entry=>entry ? {...entry,cipher:bytesToBase64(entry.cipher)} : null
-      const copy={
-        schema:record.schema,
-        active:serialize(record.active),
-        previous:serialize(record.previous)
-      }
+      const serialize=entry=>entry ? {...entry,cipher:entry.cipher instanceof Uint8Array ? bytesToBase64(entry.cipher) : entry.cipher} : null
+      const copy=record.cipher instanceof Uint8Array
+        ? {...record,cipher:bytesToBase64(record.cipher)}
+        : {
+            schema:record.schema,
+            activeGen:record.activeGen ?? null,
+            previousGen:record.previousGen ?? null,
+            active:serialize(record.active),
+            previous:serialize(record.previous)
+          }
       await bridge('set',key,bytesToBase64(encodeJson(copy)))
     },
     async del(key){
@@ -184,72 +189,124 @@ export async function anchorV2Digest(prefix,raw){
   return sha256(encodeJson(['GUUU-journal-anchor-v2',prefix,bodyHash]))
 }
 
-// Atomically save a new v2 anchor generation, preserving the previous generation
-// until the caller commits the profile pointer.
+// Strict set inclusion check: every (id, hash) in `subset` must match `superset` identically (Audit B3).
+export function isSubsetAnchor(subset,superset){
+  if(!(subset instanceof Map) || !(superset instanceof Map)) return false
+  if(subset.size>superset.size) return false
+  for(const [id,digest] of subset){
+    if(superset.get(id)!==digest) return false
+  }
+  return true
+}
+
+// Per-scope serialization inside a tab + cross-tab Web Locks when available (Audit B2).
+const scopeQueues=new Map()
+async function withScopeLock(scope,task){
+  const prev=scopeQueues.get(scope) || Promise.resolve()
+  const run=prev.catch(()=>{}).then(async()=>{
+    if(globalThis.navigator?.locks){
+      return globalThis.navigator.locks.request('guuu-anchor-lock:'+scope,task)
+    }
+    return task()
+  })
+  scopeQueues.set(scope,run)
+  try{ return await run }
+  finally{ if(scopeQueues.get(scope)===run) scopeQueues.delete(scope) }
+}
+
+// Atomically save a new v2 anchor generation under its own immutable key (Audit B1 & B2).
+// Captures an immutable snapshot of `hashes` before the first await so concurrent mutations
+// never mix N encoded entries with an N+1 count.
 export async function saveLocalAnchor(masterKey,identity,hashes,{clock,generation,backend=defaultAnchorBackend()}={}){
   const {profileId,prefix,origin}=identity
   check(typeof profileId==='string' && profileId.length>0 && typeof prefix==='string' && prefix.length>0 && typeof origin==='string')
   check(hashes instanceof Map && Number.isSafeInteger(clock) && clock>=0)
   check(validGen(generation))
-  const raw=encodeAnchorPairs(hashes)
+  // Audit B1: freeze the Map & count BEFORE the very first await!
+  const snapshot=new Map(hashes)
+  const count=snapshot.size
+  const raw=encodeAnchorPairs(snapshot)
   const digest=await anchorV2Digest(prefix,raw)
   const key=await anchorScopeKey(identity)
-  const existing=await backend.get(key)
-  // Avoid churning generations when the exact same verified set is already active.
-  if(existing?.schema===SCHEMA_VERSION && existing?.active?.digest===digest &&
-      existing?.active?.count===hashes.size && existing?.active?.clock===clock &&
-      validGen(existing.active.generation)){
+  return withScopeLock(key,async()=>{
+    const existing=await backend.get(key)
+    // Avoid churning generations when the exact same verified set is already active.
+    if(existing?.schema===SCHEMA_VERSION && existing?.active?.digest===digest &&
+        existing?.active?.count===count && existing?.active?.clock===clock &&
+        validGen(existing.active.generation)){
+      raw.fill(0)
+      return Object.freeze({
+        version:2,
+        count,
+        clock,
+        digest,
+        storeGen:existing.active.generation
+      })
+    }
+    const aad=anchorAad({profileId,prefix,origin,generation})
+    const cipher=await seal(masterKey,raw,aad)
     raw.fill(0)
-    return Object.freeze({
-      version:2,
-      count:hashes.size,
+    const genKey=key+'.'+generation
+    const genEntry={
+      schema:SCHEMA_VERSION,
+      generation,
+      count,
       clock,
       digest,
-      storeGen:existing.active.generation
+      savedAt:Date.now(),
+      cipher
+    }
+    // Audit B2: write ciphertext under an immutable generation-specific key so two
+    // concurrent writers never overwrite each other's payload.
+    await backend.set(genKey,genEntry)
+    // Audit B1: read back, decrypt, and decode the actually persisted generation before publishing pointer!
+    const storedGen=await backend.get(genKey)
+    check(storedGen?.schema===SCHEMA_VERSION && storedGen?.generation===generation &&
+      storedGen?.digest===digest && storedGen?.count===count && storedGen?.cipher instanceof Uint8Array,
+      'Vérification après écriture du repère local v2 échouée.')
+    const verifiedPlain=await unseal(masterKey,storedGen.cipher,aad)
+    try{
+      check(await anchorV2Digest(prefix,verifiedPlain)===digest,'Empreinte relue du repère local v2 incohérente.')
+      const verifiedMap=decodeAnchorPairs(verifiedPlain)
+      check(verifiedMap.size===count,'Cardinalité relue du repère local v2 incohérente.')
+    }finally{
+      verifiedPlain.fill(0)
+    }
+    const pointerMeta={generation,count,clock,digest,savedAt:genEntry.savedAt}
+    const prevMeta=existing?.active && existing.active.generation!==generation
+      ? {generation:existing.active.generation,count:existing.active.count,clock:existing.active.clock,digest:existing.active.digest,savedAt:existing.active.savedAt}
+      : existing?.previous
+        ? {generation:existing.previous.generation,count:existing.previous.count,clock:existing.previous.clock,digest:existing.previous.digest,savedAt:existing.previous.savedAt}
+        : null
+    const orphanGen=existing?.previous?.generation &&
+      existing.previous.generation!==generation &&
+      existing.previous.generation!==prevMeta?.generation
+      ? existing.previous.generation : null
+    await backend.set(key,{
+      schema:SCHEMA_VERSION,
+      activeGen:generation,
+      previousGen:prevMeta?.generation ?? null,
+      active:pointerMeta,
+      previous:prevMeta
     })
-  }
-  const aad=anchorAad({profileId,prefix,origin,generation})
-  const cipher=await seal(masterKey,raw,aad)
-  // Verify decryption round-trip before persisting.
-  const verifyPlain=await unseal(masterKey,cipher,aad)
-  try{
-    check(verifyPlain.length===raw.length && await anchorV2Digest(prefix,verifyPlain)===digest)
-  }finally{
-    verifyPlain.fill(0)
-    raw.fill(0)
-  }
-  const nextEntry={
-    generation,
-    count:hashes.size,
-    clock,
-    digest,
-    savedAt:Date.now(),
-    cipher
-  }
-  // Keep previous generation if it differs from the new one.
-  const previous=existing?.active && existing.active.generation!==generation ? existing.active : existing?.previous ?? null
-  await backend.set(key,{schema:SCHEMA_VERSION,active:nextEntry,previous})
-  // Read-back verification before returning metadata for the profile CAS pointer.
-  const stored=await backend.get(key)
-  check(stored?.schema===SCHEMA_VERSION && stored?.active?.generation===generation &&
-    stored?.active?.digest===digest && stored?.active?.count===hashes.size,
-    'Vérification après écriture du repère local v2 échouée.')
-  return Object.freeze({
-    version:2,
-    count:hashes.size,
-    clock,
-    digest,
-    storeGen:generation
+    if(orphanGen){
+      try{ await backend.del(key+'.'+orphanGen) }catch{}
+    }
+    return Object.freeze({
+      version:2,
+      count,
+      clock,
+      digest,
+      storeGen:generation
+    })
   })
 }
 
-// Load and authenticate the v2 anchor payload matching expectedGen (or a strictly
-// newer authenticated active generation written by another active instance on the same device).
-export async function loadLocalAnchor(masterKey,identity,{expectedGen,expectedDigest,expectedCount,backend=defaultAnchorBackend()}={}){
+// Load and authenticate the v2 anchor payload matching expectedGen (immutable generation key
+// first, then legacy inline record for backward compatibility with RC24–RC26).
+export async function loadLocalAnchor(masterKey,identity,{expectedGen,expectedDigest,expectedCount,allowSuperseded=false,backend=defaultAnchorBackend()}={}){
   const {profileId,prefix,origin}=identity
   const key=await anchorScopeKey(identity)
-  const record=await backend.get(key)
-  if(!record || record.schema!==SCHEMA_VERSION) return null
   const tryDecrypt=async(entry,strict)=>{
     if(!entry || !(entry.cipher instanceof Uint8Array)) return null
     if(strict){
@@ -284,22 +341,39 @@ export async function loadLocalAnchor(masterKey,identity,{expectedGen,expectedDi
       raw.fill(0)
     }
   }
-  const exactCandidates=[]
+  // 1. Direct lookup by immutable generation key (Audit B2 — immune to concurrent pointer overwrites).
   if(expectedGen){
-    if(record.active?.generation===expectedGen) exactCandidates.push(record.active)
-    if(record.previous?.generation===expectedGen) exactCandidates.push(record.previous)
-  }else{
-    if(record.active) exactCandidates.push(record.active)
-    if(record.previous) exactCandidates.push(record.previous)
+    const direct=await backend.get(key+'.'+expectedGen)
+    if(direct?.schema===SCHEMA_VERSION && direct.generation===expectedGen){
+      const decoded=await tryDecrypt(direct,true)
+      if(decoded) return decoded
+    }
   }
-  for(const entry of exactCandidates){
+  const record=await backend.get(key)
+  if(!record || record.schema!==SCHEMA_VERSION) return null
+  const resolveEntry=async meta=>{
+    if(!meta) return null
+    if(meta.cipher instanceof Uint8Array) return meta
+    if(validGen(meta.generation)) return backend.get(key+'.'+meta.generation)
+    return null
+  }
+  const exactMetas=[]
+  if(expectedGen){
+    if(record.active?.generation===expectedGen) exactMetas.push(record.active)
+    if(record.previous?.generation===expectedGen) exactMetas.push(record.previous)
+  }else{
+    if(record.active) exactMetas.push(record.active)
+    if(record.previous) exactMetas.push(record.previous)
+  }
+  for(const meta of exactMetas){
+    const entry=await resolveEntry(meta)
     const decoded=await tryDecrypt(entry,true)
     if(decoded) return decoded
   }
-  // If another instance of the same account on this device rotated generations rapidly
-  // during an active parallel upload, accept the strictly newer authenticated active anchor.
-  if(expectedGen && record.active && record.active.generation!==expectedGen){
-    const newer=await tryDecrypt(record.active,false)
+  // Only fall back to a newer authenticated generation when explicitly permitted by caller.
+  if(allowSuperseded && expectedGen && record.active && record.active.generation!==expectedGen){
+    const entry=await resolveEntry(record.active)
+    const newer=await tryDecrypt(entry,false)
     if(newer) return newer
   }
   return null
