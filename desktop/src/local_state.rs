@@ -81,8 +81,8 @@ fn profile<'a>(key: &'a str, value: Option<&str>) -> Option<&'a str> {
         if !hex_id(id, 64) {
             return None;
         }
-        if let Some(gen) = parts.next() {
-            if !key.starts_with("guuu.anchor.v2.") || !hex_id(gen, 64) || parts.next().is_some() {
+        if let Some(generation) = parts.next() {
+            if !key.starts_with("guuu.anchor.v2.") || !hex_id(generation, 64) || parts.next().is_some() {
                 return None;
             }
         }

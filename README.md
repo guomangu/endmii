@@ -4,18 +4,22 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 **Une application GUUU et un stockage S3 suffisent.** Le site Web permet aux personnes sans application d’ouvrir les liens dans leur navigateur. Vous pouvez héberger vous-même cette interface statique.
 
-[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC26](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc26) · [Fichiers sur main](releases/v0.1.0-rc26/) · [Guide technique](DEVELOPPEMENT.md)
+[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC27](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc27) · [Fichiers sur main](releases/v0.1.0-rc27/) · [Guide technique](DEVELOPPEMENT.md)
 
-> **La RC26 est une préversion Linux (révision 24) et Web.** Windows reste sur la RC22 et Android sur la RC17 signée. Le site public peut servir une version antérieure. Commencez avec des fichiers de test et gardez une copie indépendante de vos données.
+> **La RC27 est une préversion Linux (révision 25) et Web.** Windows reste sur la RC22 et Android sur la RC17 signée. Le site public peut servir une version antérieure. Commencez avec des fichiers de test et gardez une copie indépendante de vos données.
 
-**Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC26. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
+**Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC27. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
 
-## Nouveautés de la RC26
+## Nouveautés de la RC27
 
-La RC26 fiabilise totalement la connexion simultanée pendant un upload parallèle actif sur une autre instance du même compte :
+La RC27 livre l’ensemble du cahier de fiabilisation des transferts, des sessions et du compte :
 
-- **Persistance native v2 et concurrence multi-instances** : le pont natif Linux (`local_state.rs`) autorise le repère local chiffré `guuu.anchor.v2.` avec attente bornée du verrou fichier entre instances ; `updateAnchor` adopte directement une ancre v2 plus récente déjà écrite par l’instance en upload (jusqu’à 5 réconciliations CAS) et `loadLocalAnchor` reprend une génération v2 plus récente authentifiée par la clé maîtresse.
-- **Reconnexion différentielle unifiée dans Se connecter (RC25)** : au clic sur **Se connecter**, GUUU ne télécharge que les nouveaux événements (`O(Δ)`), effectue un repli ciblé `O(k)` uniquement sur les éventuels IDs suspects et sauve automatiquement la transition v1 → v2 si le cache local reconstitue exactement l’empreinte v1.
+- **Import Fedora sans conflit et pause/annulation fiables (P0-A)** : file FIFO par sélection dans le pont GTK (`directory.js`), cycle de pause partagé réveillant tous les travailleurs et statut d’annulation strict dans `TransferQueue`.
+- **Repère local v2 durci multi-instance (P0-B)** : instantané immuable avant `await`, clés de génération immuables, convergence par inclusion stricte d’ensembles (`isSubsetAnchor`), erreurs typées et reprise automatique temporisée.
+- **Transferts récupérables (P0-C)** : export multi-parents sans collision d’homonymes, marqueur écrit après `writer.close()`, isolation des conflits par fichier, `ExportError('quota')` et bilan calculé exact.
+- **Rechargement différentiel unifié (P1-A)** : bouton **Recharger** en mode différentiel (`pollJournal`), fusion de rafales, reprise manuelle après 403 et `BroadcastChannel` filtré par coffre.
+- **Mon compte → Changer le mot de passe du coffre (P1-B)** : remplacement conditionnel `PUT If-Match` de `account.key` conservant la clé maîtresse (aucun bloc de données réécrit), nouvelle clé de récupération avant bascule et rotation du profil local.
+- **Cohérence grands volumes (P1-C)** : plafonds journal/copie/restauration alignés et reconnaissance `GUUUTR01`/`GUUUTR02`.
 
 ### Rappels de la RC24
 
@@ -66,18 +70,18 @@ Les versions RC17 proposent encore une reconstruction manuelle de l’index. Sur
 <a id="installation"></a>
 ## Télécharger et installer
 
-La [RC26](releases/v0.1.0-rc26/) propose les paquets Linux (révision 24) et l’archive Web avec leurs empreintes. Windows reste disponible sur la [RC22](releases/v0.1.0-rc22/) et Android sur la [RC17](releases/v0.1.0-rc17/) signée.
+La [RC27](releases/v0.1.0-rc27/) propose les paquets Linux (révision 25) et l’archive Web avec leurs empreintes. Windows reste disponible sur la [RC22](releases/v0.1.0-rc22/) et Android sur la [RC17](releases/v0.1.0-rc17/) signée.
 
 | Plateforme | Fichier ou accès | Installation |
 |---|---|---|
 | Android 9 et plus | [APK RC17](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-android.apk) | Transférez le fichier sur le téléphone. Ouvrez-le depuis Fichiers. Autorisez ponctuellement cette source si nécessaire, installez puis retirez cette autorisation. Gardez Android System WebView à jour. |
 | Windows x64 | [Archive ZIP RC22](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc22/guuu-windows-x86_64.zip) | Extrayez tout le ZIP. Lancez **guuu-windows.exe**. Le navigateur ouvre une adresse locale. **guuu.exe** est l’outil en ligne de commande. |
-| Fedora 44 et 45 x86-64 | [RPM RC26](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc26/guuu-0.1.0-24.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
-| Debian 13 amd64 | [DEB RC26](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc26/guuu_0.1.0-24_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
-| Linux x86-64 | [Archive Linux RC26](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc26/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
-| Navigateur et site autonome | [Accès immédiat](https://guuu.fr/portable/) · [ZIP RC26](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc26/guuu-web.zip) | [Servir le contenu du ZIP sous HTTPS](#web-autonome) pour un navigateur ou une installation PWA. |
+| Fedora 44 et 45 x86-64 | [RPM RC27](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc27/guuu-0.1.0-25.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
+| Debian 13 amd64 | [DEB RC27](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc27/guuu_0.1.0-25_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
+| Linux x86-64 | [Archive Linux RC27](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc27/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
+| Navigateur et site autonome | [Accès immédiat](https://guuu.fr/portable/) · [ZIP RC27](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc27/guuu-web.zip) | [Servir le contenu du ZIP sous HTTPS](#web-autonome) pour un navigateur ou une installation PWA. |
 
-**Avec la RC26, révision 24**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
+**Avec la RC27, révision 25**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
 
 **Vidéo sous Linux.** Cliquez sur l’icône dans le coin supérieur gauche de la vidéo. Le lecteur agrandit la fenêtre en conservant la surface de lecture et les sous-titres. Déplacez le pointeur pour retrouver les commandes. Échap revient au lecteur en fenêtre.
 
