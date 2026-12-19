@@ -13,22 +13,8 @@ const decoder=new TextDecoder('utf-8',{fatal:true})
 function encode(value){ return utf8.encode(JSON.stringify(value)) }
 function decode(bytes){ return JSON.parse(decoder.decode(bytes)) }
 
-async function deriveIndexKey(masterKey, {profileId, prefix, origin, generation, format='v1'}){
-  const raw=await crypto.subtle.exportKey('raw',masterKey)
-  try{
-    const base=await crypto.subtle.importKey('raw',raw,'HKDF',false,['deriveKey'])
-    const salt=utf8.encode(await sha256(JSON.stringify([profileId,prefix,origin,format])))
-    const info=utf8.encode('GUUU local-index '+format+' gen:'+String(generation))
-    return await crypto.subtle.deriveKey(
-      {name:'HKDF',hash:'SHA-256',salt,info},
-      base,
-      {name:'AES-GCM',length:256},
-      false,
-      ['encrypt','decrypt']
-    )
-  }finally{
-    new Uint8Array(raw).fill(0)
-  }
+function indexAad({profileId, prefix, origin, rightsContext='uniform', generation}){
+  return 'GUUU-local-index-v1|'+JSON.stringify([SCHEMA_VERSION,profileId,prefix,origin,rightsContext,String(generation)])
 }
 
 async function scopeKey({profileId, prefix, origin}){
@@ -158,14 +144,13 @@ export function buildPagedProjection(events){
 }
 
 // Atomically save an encrypted local index generation.
-// Keeps the previous generation intact until the new one is fully written & verified.
+// Uses the non-extractable masterKey directly with domain-separated AAD (no exportKey).
 export async function saveLocalIndex(masterKey, identity, payload, backend=defaultIndexBackend()){
   const {profileId,prefix,origin,rightsContext='uniform',guest=false}=identity
   if(guest) throw new Error('Les sessions invitées sont exclues de l’index local.')
   const key=await scopeKey(identity)
   const generation=String(payload.generation ?? 1)
-  const encKey=await deriveIndexKey(masterKey,{profileId,prefix,origin,generation})
-  const aad=JSON.stringify([SCHEMA_VERSION,profileId,prefix,origin,rightsContext,generation])
+  const aad=indexAad({profileId,prefix,origin,rightsContext,generation})
   const dataBytes=encode({
     schema:SCHEMA_VERSION,
     identity:{profileId,prefix,origin,rightsContext},
@@ -178,11 +163,12 @@ export async function saveLocalIndex(masterKey, identity, payload, backend=defau
     pages:payload.pages ?? {},
     eventIds:payload.eventIds ?? [],
     records:payload.records ?? [],
-    hashes:payload.hashes ?? []
+    hashes:payload.hashes ?? [],
+    versions:payload.versions ?? []
   })
   let cipher
   try{
-    cipher=await seal(encKey,dataBytes,aad)
+    cipher=await seal(masterKey,dataBytes,aad)
   }finally{
     dataBytes.fill(0)
   }
@@ -218,11 +204,10 @@ export async function loadLocalIndex(masterKey, identity, backend=defaultIndexBa
   if(!record || record.schema!==SCHEMA_VERSION || !record.active?.cipher) return null
   const {generation,cipher}=record.active
   if(record.active.rightsContext!==rightsContext) return null
-  const encKey=await deriveIndexKey(masterKey,{profileId,prefix,origin,generation})
-  const aad=JSON.stringify([SCHEMA_VERSION,profileId,prefix,origin,rightsContext,generation])
+  const aad=indexAad({profileId,prefix,origin,rightsContext,generation})
   let plain
   try{
-    plain=await unseal(encKey,cipher,aad)
+    plain=await unseal(masterKey,cipher,aad)
   }catch{
     // Corrupted or wrong-key local copy: isolate without throwing raw crypto error
     return {corrupted:true,generation}
@@ -246,7 +231,8 @@ export async function loadLocalIndex(masterKey, identity, backend=defaultIndexBa
       pages:parsed.pages,
       eventIds:parsed.eventIds,
       records:parsed.records,
-      hashes:parsed.hashes ?? []
+      hashes:parsed.hashes ?? [],
+      versions:parsed.versions ?? []
     }
   }catch{
     return {corrupted:true,generation}

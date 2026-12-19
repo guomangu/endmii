@@ -2397,7 +2397,7 @@ if($('perf-clear-index')){
     const s=available()
     if(!s) return
     try{
-      await clearLocalIndex({profileId:s.id,prefix:s.prefix||'',origin:s.origin||''})
+      await s.clearLocalIndex()
       if($('perf-index-status')) $('perf-index-status').textContent='Index local effacé (repère de sécurité et fichiers S3 conservés).'
     }catch{
       if($('perf-index-status')) $('perf-index-status').textContent='Impossible d’effacer l’index local.'

@@ -3,7 +3,7 @@ import {artworkStore,forgetArtwork} from './artwork-cache.js'
 import {moveResolver,validateTrash,projectTrash,trashSelection} from './trash.js'
 import {legacyId,identityV1,identityV2,parseReference} from './vault-identity.js'
 import {indexEligible,inventory,unchanged,usable,readIndex,publishIndex} from './journal-index.js'
-import {loadLocalIndex,saveLocalIndex} from './local-index.js'
+import {loadLocalIndex,saveLocalIndex,clearLocalIndex} from './local-index.js'
 import {matchesSearch} from './sort.js'
 import {sendPairing} from './pairing.js'
 import {parseLink,newLinkRoute} from './link-origin.js'
@@ -662,8 +662,92 @@ class Session {
       this.#commit(snapshot)
       if(known && known.count===snapshot.next.size && known.clock===snapshot.clock) this.#anchor=Promise.resolve(known)
       this.#indexedEvents=snapshot.indexed
-      if(metrics) metrics.indexed=this.#indexedEvents
+      if(metrics){
+        metrics.indexed=this.#indexedEvents
+        metrics.localReused=snapshot.localReused
+      }
+      // Persist encrypted local index ONLY AFTER anchor verification and commit (A05, A09).
+      if(snapshot.useLocalIndex && !this.#localIndexCleared && snapshot.next.size>0){
+        const needsSave=!snapshot.localCache || snapshot.localCache.corrupted ||
+          snapshot.next.size!==snapshot.localMapSize || snapshot.localReused<snapshot.next.size
+        if(needsSave){
+          try{
+            const verList=[]
+            for(const [id] of snapshot.next){
+              const v=snapshot.versions.get('journal/'+id)
+              if(v && usable(v.size,v.tag)) verList.push([id,v])
+            }
+            const meta=await saveLocalIndex(this.#key,this.#localIndexIdentity(),{
+              generation:String(snapshot.clock||snapshot.next.size),
+              eventCount:snapshot.next.size,
+              validatedAt:Date.now(),
+              eventIds:[...snapshot.next.keys()],
+              records:[...snapshot.next.entries()],
+              hashes:[...snapshot.hashes.entries()],
+              versions:verList
+            },globalThis.__guuuLocalIndexBackend || undefined)
+            this.#localIndexStatus={
+              state:snapshot.localReused>0?'reused':'saved',
+              reason:'',
+              localReused:snapshot.localReused,
+              remoteReused:snapshot.indexed-snapshot.localReused,
+              saved:true,
+              eventCount:meta.eventCount,
+              sizeBytes:meta.sizeBytes,
+              validatedAt:meta.validatedAt
+            }
+          }catch(err){
+            this.#localIndexStatus={
+              state:'save-failed',
+              reason:err?.name || 'persist-error',
+              localReused:snapshot.localReused,
+              remoteReused:snapshot.indexed-snapshot.localReused,
+              saved:false,
+              eventCount:snapshot.next.size,
+              sizeBytes:0,
+              validatedAt:0
+            }
+          }
+        }else{
+          this.#localIndexStatus={
+            state:'reused',
+            reason:'',
+            localReused:snapshot.localReused,
+            remoteReused:snapshot.indexed-snapshot.localReused,
+            saved:true,
+            eventCount:snapshot.next.size,
+            sizeBytes:snapshot.localCache?.sizeBytes||0,
+            validatedAt:snapshot.localCache?.validatedAt||Date.now()
+          }
+        }
+      }else{
+        this.#localIndexStatus={
+          state:snapshot.localLoadError?'load-failed':(snapshot.useLocalIndex?'empty':'disabled'),
+          reason:snapshot.localLoadError||'',
+          localReused:snapshot.localReused,
+          remoteReused:snapshot.indexed-snapshot.localReused,
+          saved:false,
+          eventCount:snapshot.next.size,
+          sizeBytes:0,
+          validatedAt:0
+        }
+      }
+      if(metrics){
+        metrics.localIndexSaved=Number(this.#localIndexStatus.saved)
+      }
     })
+  }
+  #localIndexStatus={state:'idle',reason:'',localReused:0,remoteReused:0,saved:false,eventCount:0,sizeBytes:0,validatedAt:0}
+  #localIndexCleared=false
+  #localIndexIdentity(){
+    return {profileId:this.id,prefix:this.#prefix,origin:this.#config.url}
+  }
+  get localIndexStatus(){ return {...this.#localIndexStatus} }
+  async clearLocalIndex(){
+    this.#owner()
+    this.#localIndexCleared=true
+    await clearLocalIndex(this.#localIndexIdentity(),globalThis.__guuuLocalIndexBackend || undefined)
+    this.#localIndexStatus={state:'cleared',reason:'',localReused:0,remoteReused:0,saved:false,eventCount:0,sizeBytes:0,validatedAt:0}
   }
   #indexOptions(){
     this.#owner()
@@ -765,22 +849,32 @@ class Session {
       let hashes = full ? new Map() : this.#hashes
       let clock = this.#clock
       const start=metrics && performance.now()
-      let active=0,indexed=0,indexPromise
+      let active=0,indexed=0,localReused=0,indexPromise,localLoadError=''
       const versions=new Map(),witnesses=new Set()
-      const useLocalIndex=opening && !full && !skipIndex && !this.#events.size &&
+      const useLocalIndex=!full && !skipIndex && this.#access==='owner' && !this.#events.size &&
         (typeof globalThis.guuuLocalState==='function' || typeof indexedDB!=='undefined' || !!globalThis.__guuuLocalIndexBackend) &&
         (typeof localStorage==='undefined' || localStorage.getItem('guuu-keep-local-index-v1')!=='0')
-      const localIdentity={profileId:this.id,prefix:this.#prefix,origin:this.#config.url}
+      const localIdentity=this.#localIndexIdentity()
       const localBackend=globalThis.__guuuLocalIndexBackend || undefined
-      const localCache=useLocalIndex ? await loadLocalIndex(this.#key,localIdentity,localBackend).catch(()=>null) : null
+      let localCache=null
+      if(useLocalIndex){
+        try{ localCache=await loadLocalIndex(this.#key,localIdentity,localBackend) }
+        catch(err){ localLoadError=err?.name || 'load-error' }
+      }
       const localMap=new Map(localCache && !localCache.corrupted ? (localCache.records||[]) : [])
       const localHashes=new Map(localCache && !localCache.corrupted ? (localCache.hashes||[]) : [])
+      const localVersions=new Map(localCache && !localCache.corrupted ? (localCache.versions||[]) : [])
       const read=async path=>{
           ensureActive()
           const id=path.slice(8)
           check(validId(id) && path==='journal/'+id)
           if (next.has(id)) return
-          if (localMap.has(id) && localHashes.has(id)) {
+          const version=versions.get(path)
+          const cachedVer=localVersions.get(id)
+          const localMatch=localMap.has(id) && localHashes.has(id) && cachedVer &&
+            version && usable(version.size,version.tag) &&
+            version.size===cachedVer.size && version.tag===cachedVer.tag
+          if (localMatch && !witnesses.has(path)) {
             const event=localMap.get(id)
             if(next===this.#events){
               next=new Map(next)
@@ -790,10 +884,10 @@ class Session {
             next.set(id,event)
             if(event.clock>clock) clock=event.clock
             indexed++
+            localReused++
             return
           }
           const copy=indexPromise && (await indexPromise)?.get(path)
-          const version=versions.get(path)
           const reuse=copy && version?.tag===copy.tag && version.size===copy.size
           let bytes
           if(!reuse || witnesses.has(path)){
@@ -860,12 +954,12 @@ class Session {
               metrics.pages++
             }
             if(page){
-              if(!skipIndex && indexEligible(store) && tags && page.length){
+              if(!skipIndex && (indexEligible(store) || useLocalIndex) && tags && page.length){
                 for(const [i,path] of page.entries()) versions.set(path,{size:sizes?.[i],tag:tags[i]})
                 // A direct read per page detects blanket denials. Individual rights
                 // still require the explicit, independent grant on the published copy.
                 witnesses.add(page[0])
-                if(!indexPromise && usable(sizes?.[0],tags[0])){
+                if(indexEligible(store) && !indexPromise && usable(sizes?.[0],tags[0])){
                   indexPromise=readIndex(this.#indexOptions()).catch(()=>null)
                 }
               }
@@ -982,17 +1076,7 @@ class Session {
         metrics.events=keys.length
         metrics.projectMs=Math.round(performance.now()-projectStart)
       }
-      if(useLocalIndex && next.size>0 && (!localCache || localCache.corrupted || next.size!==localMap.size || indexed<next.size)){
-        saveLocalIndex(this.#key,localIdentity,{
-          generation:String(clock||next.size),
-          eventCount:next.size,
-          validatedAt:Date.now(),
-          eventIds:[...next.keys()],
-          records:[...next.entries()],
-          hashes:[...hashes.entries()]
-        },localBackend).catch(()=>{})
-      }
-      return {view,entries:view.entries,next,hashes,clock,indexed}
+      return {view,entries:view.entries,next,hashes,clock,indexed,localReused,versions,useLocalIndex,localCache,localMapSize:localMap.size,localLoadError}
   }
   async ownerEnvelope(){
     this.#owner()

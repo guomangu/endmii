@@ -283,3 +283,68 @@ test('IDX-11 & IDX-14 : isolation des profils/invités et droits par objet en mo
   assert.equal(strictRes.stats.historicalGets,10)
   assert.equal(strictRes.status,SYNC_STATUS.STRICT_REQUIRED)
 })
+
+test('Audit 05 (T01/T02/T03/T05/T08) : open() réel avec clé non extractible, guuuLocalState persistant et validation ETag',async t=>{
+  const config={url:'https://bucket.example.invalid',region:'eu-west-1',username:'alice',accessKey:'AKIA',secretKey:'SECRET'}
+  const password='mot-de-passe-long-12'
+  const objects=new Map(), tags=new Map(), nativeDb=new Map(), nativeOps=[]
+  const prevBridge=globalThis.guuuLocalState
+  globalThis.guuuLocalState=async(op,k,v)=>{
+    nativeOps.push(op)
+    if(op==='set'){ nativeDb.set(k,v); return true }
+    if(op==='remove'){ nativeDb.delete(k); return true }
+    return nativeDb.get(k) ?? null
+  }
+  t.after(()=>{ globalThis.guuuLocalState=prevBridge })
+
+  let journalGets=0
+  t.mock.method(globalThis,'fetch',async()=>assert.fail('Réseau interdit'))
+  t.mock.method(S3.prototype,'list',async(prefix,visit,onPage)=>{
+    const paths=[...objects.keys()].filter(k=>k.startsWith(prefix)).sort()
+    if(onPage && paths.length){
+      onPage(paths.length,paths,paths.map(k=>objects.get(k).length),paths.map(k=>tags.get(k)||'"v1"'))
+    }
+    if(!visit) return paths
+    for(const k of paths.reverse()) visit(k,objects.get(k).length)
+    return []
+  })
+  t.mock.method(S3.prototype,'get',async path=>{
+    if(path.startsWith('journal/')) journalGets++
+    return objects.get(path)?.slice()
+  })
+  t.mock.method(S3.prototype,'put',async(path,bytes)=>{
+    if(objects.has(path)) throw Object.assign(new Error(),{code:'exists'})
+    objects.set(path,bytes.slice())
+    tags.set(path,'"v1-'+bytes.length+'"')
+  })
+
+  // Create vault and add 10 folders (real non-extractable key!)
+  const created=await open(config,password,{create:true})
+  for(let i=0;i<10;i++) await created.mkdir('','Dossier-'+i)
+  const anchor=await created.journalAnchor()
+  created.lock()
+
+  // First open (no progress callback -> A11): reads 10 events, writes encrypted index to guuuLocalState (A01/A05/A09)
+  journalGets=0
+  const m1={gets:0,peak:0,bytes:0,pages:0}
+  const s1=await open(config,password,{metrics:m1,journalAnchor:anchor})
+  assert.equal(s1.entries.length,10)
+  assert.equal(journalGets,10)
+  assert.equal(s1.localIndexStatus.saved,true)
+  assert.equal(nativeDb.size,1,'Index chiffré doit être persisté dans guuuLocalState')
+  assert.ok(nativeOps.includes('set'))
+  s1.lock()
+
+  // Second open (unchanged): reuses 9/10 events locally (1 witness GET per page -> A04)
+  journalGets=0
+  const s2=await open(config,password,{journalAnchor:anchor})
+  assert.equal(s2.entries.length,10)
+  assert.equal(s2.localIndexStatus.localReused,9)
+  assert.equal(journalGets,1,'Seul le témoin de page doit faire un GET S3')
+  assert.equal(s2.localIndexStatus.state,'reused')
+
+  // Clear local index via unified Session.clearLocalIndex() (A10)
+  await s2.clearLocalIndex()
+  assert.equal(nativeDb.size,0)
+  s2.lock()
+})

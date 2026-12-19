@@ -246,7 +246,7 @@ pub fn attach(view: &WebView, root: &str) {
             return;
         };
         let raw = value.to_str();
-        if raw.len() > 5601024 {
+        if raw.len() > 48 * 1024 * 1024 + 4096 {
             return;
         }
         let Ok(req) = serde_json::from_str::<Request>(&raw) else {
