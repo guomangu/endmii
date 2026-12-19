@@ -768,7 +768,7 @@ class Session {
       let active=0,indexed=0,indexPromise
       const versions=new Map(),witnesses=new Set()
       const useLocalIndex=opening && !full && !skipIndex && !this.#events.size &&
-        (typeof indexedDB!=='undefined' || !!globalThis.__guuuLocalIndexBackend) &&
+        (typeof globalThis.guuuLocalState==='function' || typeof indexedDB!=='undefined' || !!globalThis.__guuuLocalIndexBackend) &&
         (typeof localStorage==='undefined' || localStorage.getItem('guuu-keep-local-index-v1')!=='0')
       const localIdentity={profileId:this.id,prefix:this.#prefix,origin:this.#config.url}
       const localBackend=globalThis.__guuuLocalIndexBackend || undefined

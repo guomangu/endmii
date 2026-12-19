@@ -16,7 +16,7 @@ use webkit2gtk::{
     WebViewExt,
 };
 
-const LIMIT: usize = 8 * 1024 * 1024;
+const LIMIT: usize = 64 * 1024 * 1024;
 type Store = BTreeMap<String, String>;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -71,6 +71,25 @@ fn route(text: &str) -> bool {
 fn profile<'a>(key: &'a str, value: Option<&str>) -> Option<&'a str> {
     if let Some(id) = key.strip_prefix("guuu.routes.v3.") {
         return (hex_id(id, 64) && value.is_none_or(route)).then_some(id);
+    }
+    if let Some(id) = key.strip_prefix("guuu.index.v1.") {
+        if !hex_id(id, 64) {
+            return None;
+        }
+        if let Some(text) = value {
+            if !(40..=48 * 1024 * 1024).contains(&text.len())
+                || !text.len().is_multiple_of(4)
+                || !text
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
+            {
+                return None;
+            }
+            if glib::base64_encode(&glib::base64_decode(text)).as_str() != text {
+                return None;
+            }
+        }
+        return Some(id);
     }
     if let Some(id) = key
         .strip_prefix("guuu.sent.v1.")

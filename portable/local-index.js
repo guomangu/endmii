@@ -32,7 +32,47 @@ async function deriveIndexKey(masterKey, {profileId, prefix, origin, generation,
 }
 
 async function scopeKey({profileId, prefix, origin}){
-  return 'idx-'+await sha256(JSON.stringify([SCHEMA_VERSION,profileId,prefix,origin]))
+  return 'guuu.index.v1.'+await sha256(JSON.stringify([SCHEMA_VERSION,profileId,prefix,origin]))
+}
+
+function bytesToBase64(bytes){
+  let bin=''
+  const chunk=32768
+  for(let i=0;i<bytes.length;i+=chunk){
+    bin+=String.fromCharCode(...bytes.subarray(i,i+chunk))
+  }
+  return btoa(bin)
+}
+function base64ToBytes(text){
+  const bin=atob(text)
+  const out=new Uint8Array(bin.length)
+  for(let i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i)
+  return out
+}
+
+// Persistent native disk backend for ephemeral WebKitGTK (Fedora Drive).
+export function createNativeStateBackend(bridge=globalThis.guuuLocalState){
+  return {
+    async get(key){
+      const raw=await bridge('get',key)
+      if(!raw) return null
+      const parsed=decode(base64ToBytes(raw))
+      if(parsed?.active?.cipher) parsed.active.cipher=base64ToBytes(parsed.active.cipher)
+      if(parsed?.previous?.cipher) parsed.previous.cipher=base64ToBytes(parsed.previous.cipher)
+      return parsed
+    },
+    async set(key,record){
+      const copy={
+        schema:record.schema,
+        active:record.active ? {...record.active,cipher:bytesToBase64(record.active.cipher)} : null,
+        previous:null // Keep native payload compact (one active generation per file)
+      }
+      await bridge('set',key,bytesToBase64(encode(copy)))
+    },
+    async del(key){
+      await bridge('remove',key)
+    }
+  }
 }
 
 // Default storage backend: IndexedDB in browsers, in-memory Map fallback for Node/tests.
@@ -99,6 +139,7 @@ export function createIdbIndexBackend(){
 }
 
 export function defaultIndexBackend(){
+  if(typeof globalThis.guuuLocalState==='function') return createNativeStateBackend()
   return typeof indexedDB!=='undefined' ? createIdbIndexBackend() : createMemoryIndexBackend()
 }
 
