@@ -430,9 +430,9 @@ test('Dossiers vides, reprise interrompue et isolation des racines homonymes',as
   }})
   await uploadDrop(session,'',[folder('racine',[folder('vide'),new File(['test'],'note.txt')])])
   const entries=session.entries
-  assert.equal(entries.filter(e=>e.name==='racine').length,2)
+  assert.equal(entries.filter(e=>e.name==='racine').length,1)
   assert.equal(entries.find(e=>e.name==='vide').parent,entries.find(e=>e.name==='note.txt').parent)
-  assert.notEqual(entries.find(e=>e.name==='vide').parent,entries.find(e=>e.name==='a').parent)
+  assert.equal(entries.find(e=>e.name==='vide').parent,entries.find(e=>e.name==='a').parent)
 })
 
 test('Suppression distante de la destination après sélection, aucun envoi',async t=>{

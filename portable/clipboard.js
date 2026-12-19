@@ -73,14 +73,30 @@ export function planPaste(entries,mode,ids,parent) {
   const names = siblings()
   for (const item of children.get(parent)||[]) names.change(item.name,1)
   const plan = []
-  function visit(entry,destination,level,scope) {
+  function findExistingFolder(destParent, name, excludeId) {
+    const normalized = key(name)
+    for (const item of children.get(destParent)||[]) {
+      if (item.folder && item.id!==excludeId && key(item.name)===normalized) return item
+    }
+    return null
+  }
+  function visit(entry,destination,level,scope,existingDest) {
     check(level<=64,deep)
+    if (mode==='copy' && entry.folder && existingDest!==null) {
+      const mergeTarget = findExistingFolder(existingDest, entry.name, entry.id)
+      if (mergeTarget) {
+        const nested = siblings()
+        for (const item of children.get(mergeTarget.id)||[]) nested.change(item.name,1)
+        for (const child of children.get(entry.id)||[]) visit(child,mergeTarget.id,level+1,nested,mergeTarget.id)
+        return
+      }
+    }
     if (mode==='copy' || level===baseDepth+1) {
       plan.push({entry,parent:destination,name:scope.reserve(entry.name,entry.folder)})
     }
     if (!entry.folder) return
     const nested = siblings()
-    for (const child of children.get(entry.id)||[]) visit(child,entry.id,level+1,nested)
+    for (const child of children.get(entry.id)||[]) visit(child,entry.id,level+1,nested,null)
   }
   for (const id of selected) {
     const entry = byId.get(id)
@@ -92,7 +108,7 @@ export function planPaste(entries,mode,ids,parent) {
       ancestor = byId.get(ancestor).parent
     }
     if (covered || (mode==='move' && entry.parent===parent)) continue
-    visit(entry,parent,baseDepth+1,names)
+    visit(entry,parent,baseDepth+1,names,parent)
   }
   return plan
 }

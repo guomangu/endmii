@@ -1094,7 +1094,13 @@ class Session {
     this.#notifyJournal()
     return event.id
   }
+  #findFolder(parent,name) {
+    const key=name.normalize('NFC').toLowerCase()
+    return this.entries.find(e=>e.folder && e.parent===parent && e.name.normalize('NFC').toLowerCase()===key) || null
+  }
   #dir(parent,name) {
+    const existing=this.#findFolder(parent,name)
+    if(existing) return Promise.resolve(existing.id)
     return this.#append({op:'add',parent,name,folder:true,size:0,type:'',modified:Date.now(),secret:''})
   }
   async invite() {
@@ -1127,7 +1133,7 @@ class Session {
   #copyDepth(plan,parent) {
     const first=this.#folder(parent), depths=new Map()
     for(const item of plan){
-      const depth=item.parent===parent ? first : depths.get(item.parent)+1
+      const depth=item.parent===parent ? first : depths.has(item.parent) ? depths.get(item.parent)+1 : this.#folder(item.parent)
       check(depth<=64,'Copie trop profonde pour les versions antérieures du coffre.')
       if(item.entry.folder) depths.set(item.entry.id,depth)
     }
@@ -1204,7 +1210,7 @@ class Session {
         }else{
           const {folder,size,type,modified,media,thumbnail}=entry
           const secret=folder?'':randomId()
-          const target=sourceParent===parent ? parent : mapped.get(sourceParent)
+          const target=mapped.has(sourceParent) ? mapped.get(sourceParent) : sourceParent
           event={id,op:'add',parent:target,name,folder,size,type,modified,media,thumbnail,secret}
           validate({v:1,clock:1,...event})
           check(encode({v:1,clock:2**48-1,...event}).length+29<=16384,'Métadonnées trop volumineuses.')
@@ -1576,10 +1582,15 @@ class Session {
       for(const part of parts){
         const path=folder+'/'+part
         if(!directories.has(path)){
-          await wait()
-          const id=await derive('dir',path)
-          await this.#publish({id,op:'add',parent:folder,name:part,folder:true,size:0,type:'',modified:Date.now(),secret:''},retry)
-          directories.set(path,id)
+          const existing=this.#findFolder(folder,part)
+          if(existing){
+            directories.set(path,existing.id)
+          }else{
+            await wait()
+            const id=await derive('dir',path)
+            await this.#publish({id,op:'add',parent:folder,name:part,folder:true,size:0,type:'',modified:Date.now(),secret:''},retry)
+            directories.set(path,id)
+          }
         }
         folder=directories.get(path)
       }
