@@ -1541,10 +1541,10 @@ class Session {
       onProgress('Reprise · vérification des fichiers déjà envoyés…')
       await retry(()=>this.refresh())
     }
-    const save=async(index,block)=>{
+    const save=async(index,block,saveChain=chain)=>{
       if(!owner) return
       active()
-      const bytes=await seal(this.#key,encode({...state,index,block,chain}),context)
+      const bytes=await seal(this.#key,encode({...state,index,block,chain:saveChain}),context)
       active()
       const text=btoa(String.fromCharCode(...bytes))
       if(nativeKey){
@@ -1601,28 +1601,29 @@ class Session {
       if(index===state.index && state.block===0) check(chain===state.chain,mismatch)
       if(acknowledged) await retry(()=>this.#inventory(store,id,file.size,acknowledged))
       if(index>state.index) await save(index,0)
-      for(let i=0;i*PART<file.size;i++){
+      const blockCount=Math.ceil(file.size/PART)
+      const uploadMetrics=control.uploadMetrics
+      const network=globalThis.navigator?.connection
+      const desktop=globalThis.matchMedia?.('(min-width: 900px) and (pointer: fine)').matches
+      const unrestricted=!network?.saveData && (!network?.effectiveType || network.effectiveType==='4g')
+      const defaultConc=desktop && unrestricted ? 4 : 2
+      let currentConc=control.sequential ? 1 :
+        Number.isInteger(control.uploadConcurrency) && control.uploadConcurrency>=1 ? Math.min(6,control.uploadConcurrency) :
+        defaultConc
+      const maxInflightBytes=Math.max(PART, Number.isInteger(control.maxInflightBytes) ? control.maxInflightBytes : 32*1024*1024)
+      // 1. Sequential pass for already-acknowledged prefix (hash chain + optional resume verify)
+      const prefixEnd=Math.min(blockCount,acknowledged)
+      for(let i=0;i<prefixEnd;i++){
         await wait()
         const offset=i*PART, path='data/'+id+'/'+i
         const plain=new Uint8Array(await file.slice(offset,Math.min(file.size,offset+PART)).arrayBuffer())
         try{
           active()
           check(plain.length===Math.min(PART,file.size-offset),mismatch)
-          // Après un arrêt brutal, le dernier bloc peut précéder le curseur local.
-          // PUT conditionnel uniquement ; un conflit exige une relecture authentifiée.
           const digest=await sha256(plain)
           chain=await sha256(encode([chain,index,i,digest]))
           if(index===state.index && i+1===state.block) check(chain===state.chain,mismatch)
-          let verify=i===acknowledged-1 || (existing && index===state.index && i>=state.block)
-          if(i>=acknowledged){
-            const bytes=await seal(cipher,plain,this.#prefix+path)
-            active()
-            try { await retry(()=>store.put(path,bytes)) }
-            catch(error){
-              if(!owner || error.code!=='exists') throw error
-              verify=true
-            }
-          }
+          const verify=i===acknowledged-1 || (existing && index===state.index && i>=state.block)
           if(verify){
             const bytes=await retry(()=>store.get(path,plain.length+29))
             active()
@@ -1632,11 +1633,103 @@ class Session {
             finally { opened.fill(0) }
           }
           active()
-          if(!existing && i>=acknowledged) await save(index,i+1)
           done+=plain.length
         } finally { plain.fill(0) }
         control.progress?.(done,total)
         onProgress('Fichier '+(index+1)+' / '+batch.length+' · '+Math.floor(100*Math.min(offset+PART,file.size)/file.size)+' %')
+      }
+      // 2. Bounded parallel upload pipeline for remaining blocks (preserving strict chain & contiguous cursor)
+      if(prefixEnd<blockCount){
+        let nextBlock=prefixEnd, contig=prefixEnd, inFlightBytes=0, firstError=null
+        const confirmed=new Map(), inFlight=new Set()
+        let saveQueue=Promise.resolve()
+        const flushContig=()=>{
+          let advanced=false, lastChain=chain
+          while(confirmed.has(contig)){
+            const entry=confirmed.get(contig)
+            confirmed.delete(contig)
+            contig++
+            done+=entry.len
+            lastChain=entry.chain
+            advanced=true
+          }
+          if(advanced){
+            const snapContig=contig, snapChain=lastChain, snapDone=done
+            saveQueue=saveQueue.then(async()=>{
+              if(firstError) return
+              if(!existing) await save(index,snapContig,snapChain)
+              control.progress?.(snapDone,total)
+              onProgress('Fichier '+(index+1)+' / '+batch.length+' · '+Math.floor(100*Math.min(snapContig*PART,file.size)/file.size)+' %')
+            }).catch(err=>{ if(!firstError) firstError=err })
+          }
+        }
+        while(!firstError && (nextBlock<blockCount || inFlight.size>0)){
+          while(!firstError && nextBlock<blockCount && inFlight.size<currentConc && (inFlight.size===0 || inFlightBytes+PART<=maxInflightBytes)){
+            await wait()
+            if(firstError) break
+            const i=nextBlock++, offset=i*PART, path='data/'+id+'/'+i
+            const tRead=performance.now()
+            const plain=new Uint8Array(await file.slice(offset,Math.min(file.size,offset+PART)).arrayBuffer())
+            let bytes, digest, myLen=plain.length, myChain
+            try{
+              active()
+              check(plain.length===Math.min(PART,file.size-offset),mismatch)
+              if(uploadMetrics) uploadMetrics.readMs=(uploadMetrics.readMs||0)+(performance.now()-tRead)
+              const tHash=performance.now()
+              digest=await sha256(plain)
+              chain=await sha256(encode([chain,index,i,digest]))
+              myChain=chain
+              if(uploadMetrics) uploadMetrics.hashMs=(uploadMetrics.hashMs||0)+(performance.now()-tHash)
+              const tSeal=performance.now()
+              bytes=await seal(cipher,plain,this.#prefix+path)
+              if(uploadMetrics) uploadMetrics.sealMs=(uploadMetrics.sealMs||0)+(performance.now()-tSeal)
+              active()
+            } finally { plain.fill(0) }
+            inFlightBytes+=bytes.length
+            const task=(async()=>{
+              const tPut=performance.now()
+              let verify=false
+              try{
+                await retry(()=>store.put(path,bytes))
+              }catch(error){
+                if(error?.status===429 || error?.status===503){
+                  currentConc=Math.max(1,currentConc-1)
+                  if(uploadMetrics) uploadMetrics.throttled=(uploadMetrics.throttled||0)+1
+                }
+                if(!owner || error.code!=='exists') throw error
+                verify=true
+              }finally{
+                bytes.fill(0)
+                if(uploadMetrics){
+                  uploadMetrics.putMs=(uploadMetrics.putMs||0)+(performance.now()-tPut)
+                  uploadMetrics.confirmedBytes=(uploadMetrics.confirmedBytes||0)+myLen
+                  uploadMetrics.blocks=(uploadMetrics.blocks||0)+1
+                }
+              }
+              if(verify){
+                const got=await retry(()=>store.get(path,myLen+29))
+                active()
+                check(got?.length===myLen+29,'Bloc de reprise absent ou incomplet.')
+                const opened=await unseal(cipher,got,this.#prefix+path)
+                try { check(await sha256(opened)===digest,mismatch) }
+                finally { opened.fill(0) }
+              }
+              active()
+              confirmed.set(i,{len:myLen,chain:myChain})
+              flushContig()
+            })()
+            inFlight.add(task)
+            if(uploadMetrics) uploadMetrics.peakInFlight=Math.max(uploadMetrics.peakInFlight||0,inFlight.size)
+            task.catch(err=>{ if(!firstError) firstError=err }).finally(()=>{
+              inFlight.delete(task)
+              inFlightBytes-=myLen+29
+            })
+          }
+          if(inFlight.size>0) await Promise.race(inFlight)
+        }
+        await Promise.allSettled(inFlight)
+        await saveQueue
+        if(firstError) throw firstError
       }
       await wait()
       if(!existing){
