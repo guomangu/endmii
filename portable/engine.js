@@ -865,11 +865,16 @@ class Session {
           update()
           notify()
         }
-        // Each desktop lane may split once on a large, latency-bound inventory.
+        // Allocate extra lanes only after observing actual request latency.
         // On sustained delays stop starting extra reads, without cancelling in-flight GETs.
-        let congested=false
-        const worker=async(extra=false,canSplit=false)=>{
-          let first=true
+        // Keep the mobile budget on small screens, slow or metered connections.
+        const network=globalThis.navigator?.connection
+        const desktop=globalThis.matchMedia?.('(min-width: 900px) and (pointer: fine)').matches
+        const unrestricted=!network?.saveData && (!network?.effectiveType || network.effectiveType==='4g')
+        const native=store.nativeJournal && unrestricted
+        const length=native ? (desktop?24:20) : desktop && unrestricted ? 16 : 8
+        let congested=false, lanes=0
+        const worker=async(extra=false)=>{
           while(!failed){
             if(cursor>=queue.length){
               if(finished) return
@@ -889,21 +894,21 @@ class Session {
               last=now
               update()
             }
-            if(first && canSplit && !congested && elapsed>=40 && queue.length-cursor>=96){
-              return Promise.all([worker(),worker(true)])
+            if(!extra && desktop && unrestricted && !this.#events.size && !congested &&
+                elapsed>=40 && queue.length-cursor>=96){
+              // A later LIST page may cross the threshold after the first wave.
+              const limit=queue.length>=1000 ? (native?48:64) : native?24:32
+              if(lanes<limit){
+                lanes++
+                return Promise.all([worker(),worker(true)])
+              }
             }
-            first=false
           }
         }
         try {
-          // Keep the mobile budget on small screens, slow or metered connections.
-          const network=globalThis.navigator?.connection
-          const desktop=globalThis.matchMedia?.('(min-width: 900px) and (pointer: fine)').matches
-          const unrestricted=!network?.saveData && (!network?.effectiveType || network.effectiveType==='4g')
-          const native=store.nativeJournal && unrestricted
-          const length=native ? (desktop?24:20) : desktop && unrestricted ? 16 : 8
           if(metrics) metrics.nativeJournal=Number(!!native)
-          await Promise.all([inventory(),...Array.from({length},()=>worker(false,length===16 && !this.#events.size))])
+          lanes=length
+          await Promise.all([inventory(),...Array.from({length},()=>worker())])
         } finally {
           failed=true
           notify()

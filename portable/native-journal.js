@@ -49,7 +49,7 @@ export function nativeAvailable(origin){
 }
 
 export function journalRead(origin,path,headers,signal){
-  if(!nativeAvailable(origin) || waiting.size>=24 ||
+  if(!nativeAvailable(origin) || waiting.size>=(location.hostname==="127.0.0.1"?48:24) ||
     !/^\/guuu-portable-v1\/[a-f0-9]{64}\/journal\/[a-f0-9]{64}$/.test(path)) return null
   signal.throwIfAborted()
   const id=++sequence

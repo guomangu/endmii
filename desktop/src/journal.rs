@@ -173,11 +173,11 @@ pub fn attach(view: &WebView, root: &str) {
         .http_status_as_error(false)
         .timeout_connect(Some(Duration::from_secs(5)))
         .timeout_global(Some(Duration::from_secs(15)))
-        .max_idle_connections(24)
-        .max_idle_connections_per_host(24)
+        .max_idle_connections(48)
+        .max_idle_connections_per_host(48)
         .build()
         .into();
-    let Ok(pool) = glib::ThreadPool::shared(Some(24)) else {
+    let Ok(pool) = glib::ThreadPool::shared(Some(48)) else {
         return;
     };
     let pool = Rc::new(pool);
@@ -237,7 +237,7 @@ pub fn attach(view: &WebView, root: &str) {
         if req.cancel {
             return;
         }
-        if pending.borrow().len() >= 24 {
+        if pending.borrow().len() >= 48 {
             return reply(&view, &nonce, id, (0, String::new()));
         }
         let pool = pool.clone();

@@ -228,3 +228,5 @@ Le [modèle expérimental de pages](../../DECISION.md#pages-de-partage-expérime
 `GUUU_TEST_TABLE_5TB=1 node --max-old-space-size=512 --test portable/tests/share-table.mjs` signe cinq fichiers synthétiques, interrompt avant publication, relit les groupes et compare six blocs. Les mesures incluent le stockage en mémoire et ne prédisent pas la latence S3.
 
 Pour reproduire le collage du code seul dans le ZIP extrait, utiliser `GUUU_TEST_WEB_ROOT=/chemin/extrait node portable/tests/direct-pairing-browser.mjs`. Le double intercepte les origines avant la navigation et vérifie le refus, le rapprochement des deux appareils puis la reconnexion. La prévisualisation utilise le préfixe de la génération du ZIP.
+
+Tester la montée en charge avec `node --test portable/tests/large-opening.mjs` sur 4 748 événements simulés, sans stockage externe.
