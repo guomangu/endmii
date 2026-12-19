@@ -4,7 +4,8 @@ import {S3} from '../s3.js'
 import {open,accountId,projection} from '../engine.js'
 import {createKeys,seal,randomId} from '../crypto.js'
 
-test('Ouverture froide simulée · 4 748 événements paginés',async t=>{
+for(const native of [false,true]) test('4 748 événements paginés · '+(native?'pont Linux simulé':'Web simulé'),async t=>{
+  t.mock.getter(S3.prototype,'nativeJournal',()=>native)
   const config={url:'https://demo.s3.example.invalid',region:'eu-west-1',username:'demo',accessKey:'demo',secretKey:'demo'}
   const prefix='guuu-portable-v1/'+await accountId(config)+'/'
   const password=randomId()
@@ -55,6 +56,6 @@ test('Ouverture froide simulée · 4 748 événements paginés',async t=>{
   assert.equal(stats.gets,4748)
   assert.equal(seen.size,4749)
   t.diagnostic('Journal '+Math.round(end-journal)+' ms, pic '+peak+' GET')
-  assert.ok(peak>32 && peak<=64)
+  assert.ok(peak>32 && peak<=(native?48:64))
   session.lock()
 })
