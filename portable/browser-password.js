@@ -25,11 +25,11 @@ export async function saveBrowserPassword(profile,password){
     // Completion does not guarantee that the user or browser kept the entry.
   }catch{throw failure()}
 }
-export async function readBrowserPassword(profile){
+export async function readBrowserPassword(profile,{silent=false}={}){
   if(!browserPasswordAvailable()) throw failure()
   try{
     const id=browserPasswordId(profile)
-    const result=await navigator.credentials.get({password:true,mediation:'required'})
+    const result=await navigator.credentials.get({password:true,mediation:silent?'silent':'required'})
     if(!result) throw failure('cancelled')
     if(result?.type==='password' && result.id===id && valid(result.password)) return result.password
   }catch(error){
