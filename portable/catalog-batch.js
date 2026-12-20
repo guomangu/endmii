@@ -154,21 +154,36 @@ const normalized=value=>typeof value==='string'?value.normalize('NFC').trim()
 function automaticIdentity(row){
   if(!eligibleSource(row)||row.manual||row.editorial||row.personal||row.veto||row.separated||
     row.relations?.length||row.partial||row.compilation||row.excluded||row.rejected||
-    !['series','film','music'].includes(row.type)||!/^(?:18|19|20)\d\d$/.test(String(row.year))) return
+    !['series','film','music'].includes(row.type)) return
+  const undated=row.type==='series'&&row.year==null
+  if(!undated&&!/^(?:18|19|20)\d\d$/.test(String(row.year))) return
+  if(undated&&(!Number.isSafeInteger(row.season)||row.season<0||row.season>999||
+    !Array.isArray(row.episodes)||!row.episodes.length||row.episodes.length>50||
+    row.episodes.some(n=>!Number.isSafeInteger(n)||n<0||n>9999))) return
   const term=queryTitle(row.type==='music'?row.album:row.title)
   if(!term||/^(?:img|vid|dsc|pxl|mov|screenshot|capture|download|track|video|vidéo|film|album|série|unknown|inconnu|untitled|sans titre)(?:[ -]*\d+)*$/i.test(term)||
     /\b(?:privé[es]*|private|personnel(?:le)?s?|vacances|anniversaire|mariage|famille|confidentiel|réunion|enregistrement)\b/iu.test(term)) return
   const artist=row.type==='music'?normalized(row.albumArtist):''
   if(row.type==='music'&&!artist) return
   const provider=row.type==='series'?'TVmaze':'Wikidata'
-  const year=String(row.year), name=normalized(term)
-  return {provider,term,year,name,artist,key:JSON.stringify([row.type,name,year,artist])}
+  const year=undated?'':String(row.year), name=normalized(term)
+  // Never send a folder inferred from bare episode numbers or personal paths.
+  if(undated&&(!row.name||!normalized(row.name.replace(/[._]+/g,' ')).startsWith(name+' '))) return
+  return {provider,term,year,name,artist,key:JSON.stringify([row.type,name,year,artist,undated?row.group:null])}
 }
 
-async function verifiedDetails(api,id,kind,valid){
+function positions(list){
+  const keys=new Set()
+  for(const row of list) for(const n of row.episodes) keys.add(row.season+':'+n)
+  return keys
+}
+
+async function verifiedDetails(api,id,kind,valid,required){
   const found=await api.search(id.term,kind)
   if(!valid()||!api.canSave()) return
-  const compatible=found.filter(item=>normalized(item.name)===id.name&&(!item.year||String(item.year)===id.year))
+  // The provider exposes only five results. A full page may hide homonyms.
+  if(required&&found.length>=5) return
+  const compatible=found.filter(item=>normalized(item.name)===id.name&&(!id.year||!item.year||String(item.year)===id.year))
   const dated=compatible.filter(item=>item.year && String(item.year)===id.year)
   const corroborate=id.provider==='Wikidata'&&dated.length>0&&dated.length<compatible.length
   const matches=corroborate?dated:compatible
@@ -176,8 +191,12 @@ async function verifiedDetails(api,id,kind,valid){
   const candidate={...matches[0],provider:id.provider}
   if(!creditUrl(candidate)) return
   const details=await api.details(candidate)
-  if(!valid()||!api.canSave()||details.id!==candidate.id||normalized(details.name)!==id.name||
-     String(details.year)!==id.year) return
+  if(!valid()||!api.canSave()||details.id!==candidate.id||normalized(details.name)!==id.name) return
+  if(required){
+    if(!/^(?:19|20)\d\d$/.test(details.year)||candidate.year&&candidate.year!==details.year) return
+    const actual=new Set((details.episodes||[]).map(ep=>ep.season+':'+ep.number))
+    for(const key of required) if(!actual.has(key)) return
+  }else if(String(details.year)!==id.year) return
   if(id.provider==='Wikidata'&&(corroborate||details.verifiedType)&&details.verifiedType!==kind) return
   if(id.artist&&![...(details.artists||[]),details.artist].some(name=>normalized(name)===id.artist)) return
   const {poster,...item}=details
@@ -189,7 +208,7 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
   const active=()=>config?.enabled&&config.automatic===true&&session.access==='owner'&&
     !session.locked&&!session.signal.aborted&&!signal?.aborted
   if(!active()||!taskId) return stats
-  const seen=new Set(), actions=new Map()
+  const seen=new Set(), actions=new Map(), dated=new Set()
   let start=performance.now()
   for(const group of groups){
     if(!active()) break
@@ -197,6 +216,7 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       if(seen.has(row.id)) continue
       seen.add(row.id)
       stats.examined++
+      if(row.type==='series'&&row.year!=null) dated.add(normalized(row.title))
       const id=automaticIdentity(row)
       if(!id||!allowed(row)) continue
       const provider=id.provider.toLowerCase()
@@ -212,6 +232,8 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
   }
   for(const {id,provider,list} of actions.values()){
     if(!active()){stats.stopped=true;break}
+    const required=id.year?null:positions(list)
+    if(required&&(required.size<2||dated.has(id.name))){stats.ambiguous++;continue}
     const valid=()=>active()&&automaticEnabled(session,provider)&&
       list.every(row=>allowed(row)&&automaticIdentity(row)?.key===id.key)
     if(!valid()) continue
@@ -219,7 +241,7 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
     const api=scopedProvider(session,{taskId,groupId:row.group||row.id,allowed:valid,signal})
     try{
       stats.requested++
-      const item=await verifiedDetails(api,id,row.type,valid)
+      const item=await verifiedDetails(api,id,row.type,valid,required)
       if(!valid()) continue
       if(!item){ stats.ambiguous++; continue }
       if(await accept(list,item)!==false){
