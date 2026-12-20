@@ -15,7 +15,7 @@ async function verify(browser,width){
       if(url.pathname==='/') return route.fulfill({contentType:'text/html',body:
         '<link rel="stylesheet" href="/style.css"><main id="catalog-home"></main><aside id="catalog-progress"></aside>'})
       if(/^\/[a-z0-9-]+\.(js|css)$/.test(url.pathname))
-        return route.fulfill({path:fileURLToPath(new URL('..'+url.pathname,import.meta.url))})
+        return route.fulfill({path:process.env.CATALOG_WEB_DIR?process.env.CATALOG_WEB_DIR+url.pathname:fileURLToPath(new URL('..'+url.pathname,import.meta.url))})
     }
     requests.push(url.origin)
     return route.abort()
