@@ -969,7 +969,6 @@ export function mount(session,actions){
         save(list.map(row=>({...row,manual:true,pinned:!first.pinned})),list)))
       if(confirmed.size>1) panel.append(el('p','Plusieurs identités confirmées. Séparez ces versions avant toute recherche.'))
       else if(!online) panel.append(el('p','Mode local activé. Modifiez le choix « Sur cet appareil » pour proposer une recherche.'))
-      else if(first.type==='film' && !config.providers.includes('wikidata')) panel.append(el('p','Fournisseur désactivé.'))
       else if(list.some(row=>row.pinned)) panel.append(el('p','Cette fiche est épinglée.'))
       else if(list.some(privateFolder)) panel.append(el('p','Recherche en ligne désactivée pour ce dossier.'))
       else onlinePanel(panel,query,session.signal,item=>associate(list,item),first.type,
@@ -1299,7 +1298,7 @@ export function mount(session,actions){
         service.append(el('p',reason||'Illustrations liées à Wikidata'))
         if(enabled){
           service.append(el('p','Départs observés · '+(counts?.sent??counts??0)))
-          service.append(button('Vider les réponses de '+label,async()=>{
+          if(!['itunes','coverart'].includes(id)) service.append(button('Vider les réponses de '+label,async()=>{
             await purgeOnline(session,id)
             if(!closed) service.append(el('p','Réponses effacées. Les fiches validées restent accessibles et peuvent être retirées individuellement.'))
           }))
