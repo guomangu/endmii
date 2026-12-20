@@ -1,5 +1,7 @@
 # Métadonnées et quotas · recette du Drive
 
+Pour la RC31, consulter [le parcours Drive](MEDIA_V2.md). Les réglages détaillés et les validations manuelles décrits ci-dessous documentent les versions antérieures et les tests de connecteurs.
+
 Pour la RC30, voir [les essais réels et leurs limites](MEDIA_V2.md#essais-rc30). Les consignes antérieures de confirmation individuelle concernent les recherches manuelles. Le propriétaire peut aussi autoriser une fois les fiches automatiques TVmaze et Wikidata sur son appareil.
 
 La [spécification API](MEDIA_API.md) complète le [Media Center](MEDIA_CENTER.md). Le [rapport du catalogue](MEDIA_QUALIFICATION.md) couvre le moteur, le stockage, la charge et la recette antérieure à ces contrôles. Les fonctions décrites ici concernent le Drive partagé par le Web, la PWA et la fenêtre GTK Linux. Les outils de recherche du bureau hors Drive ont leur propre politique.

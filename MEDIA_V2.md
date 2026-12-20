@@ -1,26 +1,53 @@
-# Media Center V2 · guide et qualification
+# Media Center · RC31 Web et Linux 36
 
-RC30, Linux 35 et Web. Point de départ RC29 `8775fc7`. Les données de recette sont synthétiques. Aucun coffre personnel n’est nécessaire.
+## Du dossier aux œuvres
 
-## Utilisation et retour arrière
+Dans **Fichiers**, ouvrir le dossier puis choisir **Analyser ce dossier**. Le propriétaire peut autoriser la recherche automatique dès le premier scan ou conserver le classement local. Le choix reste propre à cet appareil. La recherche fonctionne tant que le coffre est ouvert, y compris si Médias reste fermé. Un nouveau scan définit le périmètre à suivre.
 
-Dans le Drive déverrouillé, sélectionner Médias puis lancer l’analyse. Depuis RC29, ouvrir **Classement RC29 détecté → Réexaminer les anciennes fiches**. Une analyse ordinaire conserve aussi les références aux anciens segments chiffrés. Comparer les fiches et les entrées « À identifier ». Sous **Vérifier le nouveau classement**, choisir la restauration ou la validation. La validation abandonne le point de retour. Éviter la synchronisation propriétaire avant d’avoir examiné le résultat.
+Le premier compteur progresse en fichiers examinés. La phase suivante compte les groupes à traiter. Les requêtes HTTP partent séparément, parfois plusieurs pour une œuvre, parfois aucune si le résultat est déjà disponible. Un bilan à zéro nouvelle association lors d’un second passage ne supprime pas les fiches du premier.
 
-La restauration réapplique les classements automatiques RC29 des sources encore autorisées et inchangées. Elle préserve les choix manuels récents, retraits, refus, conflits, fiches associées et progression. Elle ne supprime pas les nouveaux imports. Une nouvelle analyse peut réappliquer les règles V2. En cas d’interruption, utiliser Reprendre ou suspendre avant la restauration.
+Dans **Médias**, parcourir les œuvres ou ouvrir **Vérifiés**. Les corrections manuelles et les réglages techniques des fournisseurs ont quitté cette vue. Les anciennes associations et exclusions restent protégées. Pour arrêter les nouvelles recherches, ouvrir **Fiches et illustrations en ligne** et désactiver les associations automatiques. Les analyses explicites n’envoient aucun fichier média aux fournisseurs.
 
-**Organiser** donne accès aux sept préréglages et aux deux niveaux de regroupement. Les valeurs d’un même axe sont alternatives par défaut. « Exiger » impose toutes les valeurs choisies. Les axes différents doivent correspondre sur la même version. « Sauf » enlève les valeurs choisies. Dans la fiche, **Retrouver aussi dans** ajoute une appartenance ou une exclusion. « Créer un axe personnel… » permet de nommer un axe comme Ambiance, puis de saisir une valeur comme Soirée. Les valeurs sont proposées à la prochaine saisie. Enregistrer et nommer la vue pour conserver ses choix et l’ordre des catégories dans ce profil. Au-delà de 3 000 groupes, ouvrir **Explorer les groupes** pour calculer les facettes de l’accueil.
+## Essais RC31
+
+Le 21 décembre 2026, BrowserOS Neo a reproduit la perte du repère de lecture sur un journal synthétique de 16 000 entrées. L’insertion distante déplaçait la liste d’un article à défilement constant. Après correction, la même ligne reste à 48,66 pixels du haut de la fenêtre. La navigation Médias ne rend aucune ligne du Drive. Sur 16 épisodes, la recherche simulée effectue deux requêtes TVmaze après autorisation depuis Fichiers. Le test de reprise couvre trois révisions successives et 603 fichiers. Le test réel sur les exemples publics Dark, Interstellar et Abbey Road a retrouvé les trois fiches. Ces essais n’utilisent aucun média personnel.
+
+### Regroupements
+
+Le banc `portable/tests/catalog-folders.mjs` construit six séries, trois saisons par série, un arc par troisième saison, 108 épisodes et 24 bonus. Il mesure les positions sur les noms et la cohésion des groupes en comparant chaque paire d’épisodes. Une position exige un titre, une saison et un numéro exacts.
+
+| Moteur | Positions sur 108 | Bonus sur 24 | Paires séparées à tort | Fusions entre séries |
+|---|---:|---:|---:|---:|
+| Endmii RC30 | 54 | 0 | 744 | 0 |
+| UniversalMediaCenter, trois modules locaux | 54 | 24 | 0 | 0 |
+| Endmii RC31 | 108 | 24 | 0 | 0 |
+
+La référence utilise directement les fonctions `resolveSeriesRoot`, `analyzeFolderGrouping` et `parseLexicalFilename` de la copie locale. Pour éviter la connexion à la base de données, extraire uniquement les imports utiles et la définition complète du premier résolveur. Vérifier les bornes si la révision change. La comparaison exclut les autres passes d’enrichissement, les nœuds en base et le serveur UniversalMediaCenter.
+
+```bash
+# WATCHER désigne backend/src/watcher de la copie locale de confiance.
+out=target/rc31/reference
+mkdir -p "$out"
+sed -n '1,2p;7,96p' "$WATCHER/hierarchyResolver.ts" >"$out/roots.ts"
+ui/node_modules/.bin/tsc --noCheck --target es2022 --module es2022 --outDir "$out" "$WATCHER/folderGrouper.ts" "$WATCHER/pipeline/lexicalParser.ts"
+ui/node_modules/.bin/tsc --noCheck --target es2022 --module es2022 "$out/roots.ts"
+node portable/tests/catalog-folders.mjs "$out"
+node portable/tests/catalog-families.mjs "$out"
+```
+
+Le corpus précédent de 432 cas reste couvert. Le regroupement local accepte les saisons préfixées du titre correspondant et les épisodes numérotés avec sous-titre. Une fiche confirmée par deux positions nommées peut enrichir localement les épisodes numérotés du même groupe si leurs positions existent chez le fournisseur. Les fichiers isolés ambigus ne suffisent pas à déclencher cet envoi.
 
 Une même source peut apparaître dans plusieurs rangées. La file dédoublonne les cibles reconnues par édition et position. Une appartenance commune ne prouve aucune identité. Une vidéo au titre incertain reste accessible sans être envoyée aux services. Les demandes en ligne exigent une autorisation. Sur une fiche Wikidata compatible, **Compléter les groupes depuis le cache** apparaît si des données valides peuvent remplir des champs absents sans requête.
 
 ## Données
 
-Le format chiffré du catalogue reste v1. La signature de classement 8 tient compte du contexte et des collisions. Un numéro absolu, la plage attendue, l’arc, une saison et les épisodes sont des champs distincts. La plage annoncée ne crée aucune source. Le classement Animés peut provenir du dossier ou d’une hypothèse sur le lot de diffusion. Les indications du nom restent distinctes des mesures.
+Le format chiffré du catalogue reste v1. La signature de classement 9 tient compte du contexte et des collisions. Un numéro absolu, la plage attendue, l’arc, une saison et les épisodes sont des champs distincts. La plage annoncée ne crée aucune source. Le classement Animés peut provenir du dossier ou d’une hypothèse sur le lot de diffusion. Les indications du nom restent distinctes des mesures.
 
 Le [dictionnaire des axes](portable/catalog-views.js) associe chaque valeur à des sources autorisées et à ses preuves locales, éditoriales, manuelles ou de dossier. Les champs `tags` et `exclusions` portent les décisions. Les axes privés restent dans `localAxes` sur cet appareil. Le manifeste local contient jusqu’à 100 définitions dans `savedViews` et, pendant une migration, `previousCatalog`. Les numéros internes de l’index ne sont pas synchronisés. Une révocation invalide la projection.
 
 Les faits Wikidata conservent identifiant, propriété, rôle, libellé et langue sous la fiche source. Le lecteur maintient les champs simples RC29. [P179](https://www.wikidata.org/wiki/Property:P179) décrit la série d’œuvres, [P1080](https://www.wikidata.org/wiki/Property:P1080) l’univers et [P272](https://www.wikidata.org/wiki/Property:P272) la production. Les autres axes incluent réalisation P57, interprétation P161, artiste P175, pays P495, langue originale P364, genre P136 et piste P658. La résolution des libellés est plafonnée à 48 identifiants liés par fiche. Les champs autrefois rejetés ne sont récupérables que si une réponse autorisée les contient encore. Sources consultées le 20 décembre 2026, [accès Wikidata](https://www.wikidata.org/wiki/Wikidata:Data_access) et [API TVmaze](https://www.tvmaze.com/api).
 
-## Recette reproductible
+## Recette initiale V2
 
 Depuis la racine avec Node 22.23.4, Chromium et les dépendances des [tests](portable/tests/README.md#media-center).
 
