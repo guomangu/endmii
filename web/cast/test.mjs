@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
 
-test('Cast simulé, MP4 réel, trames chiffrées, lecture et saut',async t=>{
+for(const mode of ['web','fedora','wrong']) test(mode+' · appairage, MP4 réel et saut au-delà de 5 Gio',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'guuu-mp4-'))
   t.after(()=>rm(dir,{recursive:true,force:true}))
   const file=join(dir,'film.mp4')
@@ -29,7 +29,7 @@ test('Cast simulé, MP4 réel, trames chiffrées, lecture et saut',async t=>{
   await page.route('**/*',async route=>{
     const url=new URL(route.request().url()), name=url.pathname.slice(1)
     if(url.hostname==='vault.test' && !name) return route.fulfill({contentType:'text/html',body:'<meta name="guuu-cast-origin" content="https://sender.test"><dialog open><div></div></dialog>'})
-    if(name==='sender.html') return route.fulfill({contentType:'text/html',body:(await readFile('web/cast/sender.html','utf8')).split('<script')[0]+'<video muted></video>'})
+    if(name==='sender.html') return route.fulfill({contentType:'text/html',body:(await readFile('web/cast/sender.html','utf8')).split('<script')[0]+'<video muted></video><main hidden><canvas></canvas><strong></strong></main>'})
     if(name==='film') {
       const [start,end]=url.search.slice(1).split(',').map(Number)
       assert.ok(end-start<=262144)
@@ -39,56 +39,96 @@ test('Cast simulé, MP4 réel, trames chiffrées, lecture et saut',async t=>{
       }
       return route.fulfill({body})
     }
-    const files={'cast-web.js':'portable/cast-web.js','remux.js':'portable/remux.js','mediabunny.min.mjs':'ui/node_modules/mediabunny/dist/bundles/mediabunny.min.mjs','receiver.js':'web/cast/receiver.js'}
+    const files={'cast-channel.js':'portable/cast-channel.js','qr.js':'portable/qr.js','cast-web.js':'portable/cast-web.js','remux.js':'portable/remux.js','mediabunny.min.mjs':'ui/node_modules/mediabunny/dist/bundles/mediabunny.min.mjs','receiver.js':'web/cast/receiver.js'}
     if(!files[name]) return route.abort()
     await route.fulfill({path:files[name],contentType:'text/javascript'})
   })
   await page.goto('https://vault.test/')
-  await page.evaluate(async size=>{
-    const {installWebSender}=await import('/cast-web.js')
-    window.confirm=()=>true
+  await page.evaluate(async ({size,mode})=>{
+    const {installWebSender,startSecureCast}=await import('/cast-web.js')
     window.blocks=[]
     window.controller=new AbortController()
-    installWebSender(document.querySelector('div'),{size,async readRange(start,length){
+    const media={size,async readRange(start,length){
       blocks.push([start,length])
       return new Uint8Array(await (await fetch('/film?'+start+','+(start+length))).arrayBuffer())
-    }},controller.signal,console.error)
-    document.querySelector('button').click()
-  },movie.length+gap)
-  const frame=await (await page.waitForSelector('iframe')).contentFrame()
-  await frame.waitForSelector('#pick')
-  await frame.evaluate(async()=>{
+    }}
+    const controls=document.querySelector('div')
+    const report=text=>{window.report=text}
+    if(mode==='fedora'){
+      document.body.insertAdjacentHTML('beforeend','<video muted></video><main hidden><canvas></canvas><strong></strong></main>')
+      window.launch=()=>startSecureCast(controls,media,controller.signal,report,{route:'device'})
+    }else{
+      installWebSender(controls,media,controller.signal,report)
+      document.querySelector('button').click()
+    }
+  },{size:movie.length+gap,mode})
+  const frame=mode==='fedora'?page.mainFrame():await (await page.waitForSelector('iframe')).contentFrame()
+  if(mode!=='fedora') await frame.waitForSelector('#pick')
+  await frame.evaluate(async native=>{
     let down,up
+    window.framesSeen=[]
+    function inspect(packet){
+      if(JSON.stringify(packet).length>60000) throw Error()
+      framesSeen.push(Object.keys(packet).sort().join(','))
+    }
     const session={
       addMessageListener(_,cb){up=cb},endSession(){window.stopped=true},
       async sendMessage(ns,data){
-        if(JSON.stringify(data).length>60000) throw Error()
+        inspect(data)
         down({senderId:'mock',data})
       }
     }
     const ctx={addEventListener(){},start(){},stop(){},
-      addCustomMessageListener(_,cb){down=cb},sendCustomMessage(ns,owner,msg){up(ns,JSON.stringify(msg))}}
+      addCustomMessageListener(_,cb){down=cb},sendCustomMessage(ns,owner,msg){
+        inspect(msg)
+        if(native) window.guuuSecureMessage?.(msg.id,msg)
+        else up(ns,JSON.stringify(msg))
+      }}
     window.cast={framework:{CastReceiverContext:{getInstance:()=>ctx},system:{EventType:{},MessageType:{}},
       CastContext:{getInstance:()=>({setOptions(){},async requestSession(){},getCurrentSession:()=>session})}}}
     window.chrome??={}
     window.chrome.cast={AutoJoinPolicy:{PAGE_SCOPED:'page'}}
     await import('/receiver.js')
-  })
-  await frame.addScriptTag({content:(await readFile('web/cast/sender.js','utf8')).replace('vault.invalid','vault.test').replace('REPLACE_ME','1234ABCD')})
-  await frame.evaluate(()=>window.__onGCastApiAvailable(true))
-  await frame.click('#pick')
+    if(native){
+      window.guuuCast=async(op,p)=>{
+        if(op==='secure-open' && p.route==='device') return true
+        if(op==='secure-close'){window.closedTV=true;return true}
+        if(op!=='secure-send') throw Error('Forbidden bridge operation')
+        await session.sendMessage('cast',p.message)
+      }
+      window.launch()
+    }
+  },mode==='fedora')
+  if(mode!=='fedora'){
+    await frame.addScriptTag({content:(await readFile('web/cast/sender.js','utf8')).replace('vault.invalid','vault.test').replace('REPLACE_ME','1234ABCD')})
+    await frame.evaluate(()=>window.__onGCastApiAvailable(true))
+    await frame.click('#pick')
+  }
   try{
-    await frame.waitForFunction(()=>document.querySelector('video').currentTime>0.3,null,{timeout:15000})
-    await frame.click('[data-action=pause]')
-    await frame.fill('input','36')
-    await frame.click('[data-action=seek]')
-    await frame.click('[data-action=play]')
-    await frame.waitForFunction(()=>document.querySelector('video').currentTime>36.2,null,{timeout:10000})
+    await page.waitForSelector('[data-tv-code]',{timeout:5000})
+    assert.equal(await page.evaluate(()=>blocks.length),0)
+    const code=await frame.textContent('strong')
+    await page.fill('[data-tv-code]',mode==='wrong'?'0'.repeat(32):code)
+    await page.getByText('Associer et diffuser',{exact:true}).click()
+    if(mode==='wrong'){
+      await page.waitForSelector('iframe',{state:'detached',timeout:5000})
+      assert.equal(await page.evaluate(()=>blocks.length),0)
+      return
+    }
+    await frame.waitForFunction(()=>document.querySelector('video').currentTime>0.3,null,{timeout:15000,polling:100})
+    await page.getByText('Pause TV',{exact:true}).click()
+    await page.fill('input[type=number]','36')
+    await page.getByText('Aller à',{exact:true}).click()
+    await page.getByText('Reprendre TV',{exact:true}).click()
+    await frame.waitForFunction(()=>document.querySelector('video').currentTime>36.2,null,{timeout:10000,polling:100})
     const blocks=await page.evaluate(()=>window.blocks)
     assert.ok(blocks.length>1 && blocks.every(([,n])=>n<=262144))
     assert.ok(blocks.some(([offset])=>offset>=gap))
     assert.deepEqual(errors,[])
+    assert.ok(await frame.evaluate(()=>framesSeen.every(s=>['id,type','data,id,n,type'].includes(s))))
+    assert.equal(await frame.textContent('strong'),'')
     await page.evaluate(()=>controller.abort())
-    await page.waitForSelector('iframe',{state:'detached'})
-  }catch(e){console.error(errors,await page.evaluate(()=>window.blocks.slice(-5)));throw e}
+    if(mode==='fedora') assert.ok(await page.evaluate(()=>window.closedTV))
+    else await page.waitForSelector('iframe',{state:'detached'})
+  }catch(e){console.error(errors,await page.evaluate(()=>[window.report,window.blocks.slice(-5)]));throw e}
 })

@@ -1,5 +1,5 @@
 import {createCastReader} from './cast-range.js'
-import {installWebSender} from './cast-web.js'
+import {installWebSender,startSecureCast} from './cast-web.js'
 import {observePlayback,nativeEvent,playbackIntent} from './playback-log.js'
 import * as background from './background.js'
 background.observeNative?.(nativeEvent)
@@ -9,7 +9,7 @@ import {openRemux} from './remux.js'
 import {inspectMp4} from './mp4.js'
 import {openRange} from './media-range.js'
 import { attachSubtitles } from './subtitles.js'
-import { diagnoseCastCapabilities, createCastCoordinator, createNativeCastAdapter } from './cast.js'
+import { createCastCoordinator, createNativeCastAdapter } from './cast.js'
 import {download} from './download.js'
 export {download}
 const limit = 256 * 1024 ** 2
@@ -548,197 +548,80 @@ function castCoordinator(){
   return sharedCastCoordinator
 }
 
-const PROTOCOL_LABELS={cast:'Chromecast',dlna:'DLNA',airplay:'AirPlay'}
-const STATE_LABELS={
-  ok:'Prêt',searching:'Recherche…',missing:'Dépendance absente',timeout:'Délai dépassé',
-  network:'Erreur réseau',incompatible:'Incompatible',failed:'Échec',denied:'Refusé',unavailable:'Indisponible'
-}
-
 export function openCastDialog({player=null,statusEl=null}={}){
-  const coord=castCoordinator()
-  const dialog=document.createElement('dialog')
+  const coord=castCoordinator(),view=active
+  const dialog=element('dialog')
   dialog.className='cast-panel'
-  dialog.setAttribute('aria-label','Diffuser')
-  const title=document.createElement('h3')
-  title.textContent='Diffuser vers un appareil'
-  const statesEl=document.createElement('p')
-  statesEl.setAttribute('role','status')
-  statesEl.setAttribute('aria-live','polite')
-  const listEl=document.createElement('div')
-  const diagEl=document.createElement('pre')
-  diagEl.style.fontSize='12px'
-  diagEl.style.opacity='0.8'
-  const controls=document.createElement('div')
-  controls.className='actions'
-  let abortScan, poll
-  const view=active
-  if(view && player && view.player===player && !view.cancel.signal.aborted && !view.castReader){
-    view.castReader=createCastReader(view.session,view.entry)
-    view.cancel.signal.addEventListener('abort',()=>{
-      void coord.stopSession()
-      view.castReader.clear()
-      view.castReader=null
-    },{once:true})
-  }
-  const media=view?.castReader && player && view.player===player ? {
-    kind:player.tagName==='VIDEO'?'video':'audio',mime:format(view.entry),size:view.entry.size,
-    readRange:view.castReader,onPlaying:()=>{if(view===active) player.pause()}
-  } : null
-  const eligible=media && media.size>0 && Number.isSafeInteger(media.size) && ['video/mp4','audio/mp4','audio/mpeg'].includes(media.mime)
+  dialog.setAttribute('aria-label','Diffusion chiffrée')
+  const title=element('h3','Diffusion chiffrée')
+  const status=element('p')
+  status.setAttribute('role','status')
+  const choices=element('div'),controls=element('div')
+  const life=new AbortController()
   const report=msg=>{
-    statesEl.textContent=msg
+    status.textContent=msg
     if(statusEl) statusEl.textContent=msg
   }
-  const commands=element('div')
-  function monitor(session){
-    clearTimeout(poll)
-    commands.replaceChildren()
-    const send=async(action,value)=>{
-      try{await coord.control(session.sessionId,action,value)}
-      catch{report('Commande indisponible ou connexion perdue.')}
-    }
-    const seek=element('input')
-    seek.type='number'
-    seek.min='0'
-    seek.placeholder='Secondes'
-    seek.setAttribute('aria-label','Position en secondes')
-    commands.append(button('Pause TV',()=>send('pause')),button('Reprendre TV',()=>send('play')),seek,
-      button('Aller à',()=>{if(seek.value && seek.checkValidity()) send('seek',seek.valueAsNumber)}))
-    let last
-    async function check(){
-      if(!dialog.open) return
-      if(coord.getActiveSession()!==session){
-        commands.replaceChildren()
-        return report('Diffusion arrêtée ou expirée.')
-      }
-      try{
-        const t=await coord.control(session.sessionId,'position')
-        if(coord.getActiveSession()!==session) return
-        if(Number.isFinite(t) && t>=0){
-          if(t>last && t-last<20) report('Lecture confirmée sur '+session.receiver.label+' · '+Math.floor(t)+' s')
-          else report('Position distante · '+Math.floor(t)+' s')
-          last=t
-        }else report('Lecture distante non confirmée.')
-      }catch{report('Récepteur inaccessible. Lecture non confirmée.')}
-      if(dialog.open && coord.getActiveSession()===session) poll=setTimeout(check,4000)
-    }
-    poll=setTimeout(check,3000)
-  }
-  if(view) view.cancel.signal.addEventListener('abort',()=>dialog.close(),{once:true})
-
-  function renderStates(states){
-    statesEl.textContent=['cast','dlna','airplay']
-      .map(p=>PROTOCOL_LABELS[p]+' : '+(STATE_LABELS[states?.[p]]||states?.[p]||'Indisponible'))
-      .join(' · ')
-  }
-
-  function renderDiag(d){
-    if(!d) return
-    diagEl.textContent=
-      'Diagnostic de diffusion · pont='+(d.bridgeAvailable?'natif':'absent')+
-      ' · lots='+d.batchCalls+
-      ' · reçus='+d.received+' · rejetés='+d.rejected+' · traduits='+d.translated+' · affichés='+d.displayed+
-      ' · durée='+d.lastScanMs+'ms'+
-      (d.lastError?' · err='+d.lastError:'')
-  }
-
+  const eligible=player && view?.player===player && format(view.entry)==='video/mp4' &&
+    Number.isSafeInteger(view.entry.size) && view.entry.size>0 && !view.cancel.signal.aborted
+  const media=eligible?{
+    size:view.entry.size,readRange:createCastReader(view.session,view.entry),
+    onPlaying:()=>{if(view===active) player.pause()}
+  }:null
+  const native=coord.getDiagnostics().bridgeAvailable
+  const refresh=button('Actualiser',scan)
   async function scan(){
-    abortScan?.abort()
-    abortScan=new AbortController()
-    listEl.textContent='Recherche des appareils sur le réseau local…'
-    renderStates({cast:'searching',dlna:'searching',airplay:'searching'})
-    const res=await coord.discover(undefined,abortScan.signal)
-    if(res.cancelled) return
-    renderStates(res.engineStates)
-    renderDiag(res.diagnostics)
-    listEl.textContent=''
-    if(!res.receivers.length){
-      const empty=document.createElement('p')
-      const anyOk=Object.values(res.engineStates).some(s=>s==='ok')
-      empty.textContent=anyOk
-        ? 'Aucun appareil détecté sur le réseau local.'
-        : 'Aucun moteur de diffusion natif disponible dans ce contexte.'
-      listEl.append(empty)
-      return
-    }
-    for(const rec of res.receivers){
-      const row=document.createElement('div')
-      row.style.display='flex'
-      row.style.justifyContent='space-between'
-      row.style.alignItems='center'
-      row.style.margin='6px 0'
-      const info=document.createElement('span')
-      const modes=rec.routes.map(r=>PROTOCOL_LABELS[r.protocol]||r.protocol).join(' · ')
-      info.textContent=rec.label+' ('+modes+')'
-      const pick=button('Diffuser',async()=>{
-        if(!eligible || view!==active) return
-        report('Appareil sélectionné · '+rec.label)
-        if(!confirm('Autoriser '+rec.label+' à lire ce fichier ? GUUU le déchiffre ici et le transmet en clair sur le réseau privé par HTTP à la demande. Gardez le lecteur et le coffre ouverts. Arrêtez depuis Diffuser. Les données reçues ne peuvent pas être rappelées.')) return report('Sélection annulée.')
-        pick.disabled=true
-        report('Connexion à '+rec.label+'…')
-        try{
-          const session=await coord.startSession({receiver:rec,mediaDescriptor:media,mediaId:view.entry.id,consentGiven:true})
-          if(view!==active) return
-          player.pause()
-          report('Chargement sur '+rec.label+' · lecture à confirmer')
-          if(dialog.open) monitor(session)
-        }catch{report('Diffusion interrompue ou refusée. Vérifiez le format et le réseau.')}
-        finally{pick.disabled=false}
-      })
-      pick.disabled=!eligible
-      row.append(info,pick)
-      listEl.append(row)
-    }
-  }
-
-  const refreshBtn=button('Actualiser',()=>{ scan() })
-  controls.append(refreshBtn)
-
-  if(player){
-    const info=diagnoseCastCapabilities(player)
-    if(info.hasRemoteApi && info.source.compatible){
-      controls.append(button('Sélecteur navigateur',async()=>{
-        try { await player.remote.prompt() }
-        catch(err){ statesEl.textContent=err?.name==='NotAllowedError'?'Sélection annulée.':'Sélecteur indisponible.' }
-      }))
-    }
-    if(info.source.compatible && typeof player.webkitShowPlaybackTargetPicker==='function'){
-      controls.append(button('AirPlay',()=>player.webkitShowPlaybackTargetPicker()))
-    }
-    if(!eligible) controls.append(element('p','Le relais accepte les MP4, M4A et MP3 non vides.'))
-    if(!info.source.compatible) controls.append(element('p','Source locale. La recopie d’écran du système est distincte de la lecture distante. DLNA nécessite un pont local.'))
-    if(eligible && media.mime==='video/mp4'){
-      if(!coord.getDiagnostics().bridgeAvailable && !document.querySelector('meta[name="guuu-cast-origin"]')){
-        controls.append(element('p','Chromecast indisponible sur ce site. L’hébergeur doit configurer le récepteur Cast.'))
+    refresh.disabled=true
+    choices.replaceChildren()
+    report('Recherche des Chromecast sur le réseau local…')
+    try{
+      const result=await coord.discover(['cast'],life.signal)
+      if(result.cancelled || life.signal.aborted) return
+      for(const rec of result.receivers){
+        const route=rec.routes.find(r=>r.protocol==='cast')
+        if(!route) continue
+        const pick=button('Associer · '+rec.label,()=>{
+          if(!media || view!==active || life.signal.aborted) return
+          if(startSecureCast(controls,media,life.signal,report,{
+            route:route.routeId,done:()=>{choices.hidden=refresh.hidden=false}
+          })) choices.hidden=refresh.hidden=true
+        })
+        pick.disabled=!media
+        choices.append(pick)
       }
-      installWebSender(controls,media,view.cancel.signal,report)
-    }
+      report(!choices.childElementCount?'Aucun Chromecast disponible. Vérifiez le réseau local et le pont Fedora.':
+        media?'Choisissez le téléviseur sur lequel afficher le code.':'Ouvrez un film MP4 du coffre pour lancer la diffusion.')
+    }catch{report('Recherche indisponible.')}
+    finally{refresh.disabled=false}
   }
-  if(coord.getDiagnostics().bridgeAvailable){
-    controls.append(button('Arrêter la diffusion',async()=>{
-      await coord.stopSession()
-      commands.replaceChildren()
-      report('Accès local révoqué. Arrêt du téléviseur à vérifier.')
-    }),commands)
-    if(coord.getActiveSession()) monitor(coord.getActiveSession())
-  }
-
-  const closeBtn=button('Fermer',()=>{ dialog.close() })
-  controls.append(closeBtn)
-  dialog.append(title,statesEl,listEl,diagEl,controls)
-  dialog.addEventListener('close',()=>{
-    abortScan?.abort()
-    clearTimeout(poll)
+  dialog.append(title,element('p','Seul un récepteur GUUU associé peut lire le film. Gardez ce panneau ouvert.'),
+    status,choices,controls)
+  if(native) dialog.append(refresh)
+  else if(!media) report('Ouvrez un film MP4 du coffre pour lancer la diffusion.')
+  else if(!installWebSender(controls,media,life.signal,report))
+    report('Récepteur Cast sécurisé non configuré sur ce site. Diffusion refusée.')
+  if(player && !eligible) dialog.append(element('p','La lecture chiffrée sur TV nécessite un MP4 compatible.'))
+  dialog.append(button('Fermer',()=>dialog.close()))
+  const close=()=>dialog.close()
+  view?.cancel.signal.addEventListener('abort',close,{once:true})
+  const cleanup=()=>{
+    life.abort()
+    media?.readRange.clear()
+    view?.cancel.signal.removeEventListener('abort',close)
     coord.cancelDiscovery()
     dialog.remove()
-  },{once:true})
+  }
+  if(view) view.cancel.signal.addEventListener('abort',()=>life.abort(),{once:true,signal:life.signal})
+  dialog.addEventListener('close',cleanup,{once:true})
   document.body.append(dialog)
   dialog.showModal()
-  scan()
+  if(native) void scan()
   return dialog
 }
 
 function remoteControl(player,actions,status) {
+  player.disableRemotePlayback=true
+  player.setAttribute('x-webkit-airplay','deny')
   const cast=button('Diffuser',()=>{
     openCastDialog({player,statusEl:status})
   })

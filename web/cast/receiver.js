@@ -1,56 +1,68 @@
 import {openRemux} from './remux.js'
 import * as library from './mediabunny.min.mjs'
+import {channel,pairingCode} from './cast-channel.js'
+import {drawQR} from './qr.js'
 
 const context=cast.framework.CastReceiverContext.getInstance()
 const ns='urn:x-cast:fr.guuu.media',video=document.querySelector('video')
-const decode=text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0))
+const panel=document.querySelector('main'),code=panel.querySelector('strong'),qr=panel.querySelector('canvas')
 const life=new AbortController()
-let owner,id,privateKey,aes,size,player,watchdog,pending,seq=0,tail=Promise.resolve()
+let owner,id,keys,size,player,watchdog,pending,seq=0,tail=Promise.resolve(),out=Promise.resolve()
 function reply(type,data={}){
-  if(owner && !life.signal.aborted) context.sendCustomMessage(ns,owner,{id,type,...data})
+  if(!keys || life.signal.aborted) return
+  out=out.then(async()=>{
+    const packet=await keys.seal({type,...data})
+    if(!life.signal.aborted) context.sendCustomMessage(ns,owner,packet)
+  }).catch(stop)
 }
-function touch(){
+function touch(delay=60000){
   clearTimeout(watchdog)
-  watchdog=setTimeout(stop,60000)
+  watchdog=setTimeout(stop,delay)
+}
+function hide(){
+  panel.hidden=true
+  code.textContent=''
+  qr.width=qr.height=0
 }
 function stop(){
   if(life.signal.aborted) return
   life.abort()
+  hide()
   clearTimeout(watchdog)
+  clearTimeout(pending?.timer)
   pending?.reject(new Error('Closed'))
   pending=null
+  keys?.close()
   player?.close()
   video.pause()
   video.removeAttribute('src')
   video.load()
-  aes=privateKey=null
   context.stop()
 }
-function fail(){reply('error');stop()}
+function finish(type){
+  if(owner && !life.signal.aborted){
+    try{context.sendCustomMessage(ns,owner,{id,type})}catch{}
+  }
+  stop()
+}
+function fail(){finish('error')}
 video.onerror=fail
-video.onended=()=>{reply('ended');stop()}
+video.onended=()=>finish('ended')
 setInterval(()=>{if(player)reply('position',{time:video.currentTime,playing:!video.paused})},1000)
 context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED,e=>{
   if(e.senderId===owner) stop()
 })
-
-// Serialize the two MSE tracks. One authenticated window at a time, even on seek.
 function readRange(offset,length,signal){
   tail=tail.then(async()=>{
     signal.throwIfAborted()
     life.signal.throwIfAborted()
     if(!Number.isSafeInteger(offset)||offset<0||!Number.isInteger(length)||length<1||
       length>262144||offset>size-length) throw Error()
-    const n=++seq
-    const {iv,bytes}=await new Promise((resolve,reject)=>{
+    return new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>reject(Error('Read timeout')),45000)
-      pending={bytes:new Uint8Array(length+16),at:0,resolve,reject,timer}
-      reply('read',{seq:n,offset,length})
+      pending={bytes:new Uint8Array(length),at:0,resolve,reject,timer}
+      reply('read',{seq:++seq,offset,length})
     }).finally(()=>{clearTimeout(pending?.timer);pending=null})
-    const additionalData=new TextEncoder().encode(JSON.stringify([id,n,offset,length,size]))
-    const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData},aes,bytes)
-    life.signal.throwIfAborted()
-    return new Uint8Array(raw)
   })
   return tail
 }
@@ -60,45 +72,49 @@ async function play(){
   await player.start()
   await video.play()
 }
-async function receive({senderId,data:m}){
+async function receive({senderId,data:packet}){
   if(life.signal.aborted) return
-  if(!owner && m.type==='hello' && typeof m.id==='string' && m.id.length===36){
+  if(!owner && packet.type==='hello' && /^[a-f0-9-]{36}$/.test(packet.id)){
     owner=senderId
-    id=m.id
-    touch()
-    const keys=await crypto.subtle.generateKey({name:'RSA-OAEP',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},false,['wrapKey','unwrapKey'])
+    id=packet.id
+    touch(180000)
+    const secret=pairingCode()
+    keys=await channel(id,secret,true)
     if(life.signal.aborted) return
-    privateKey=keys.privateKey
-    reply('key',{key:await crypto.subtle.exportKey('jwk',keys.publicKey)})
+    code.textContent=secret.toUpperCase().match(/.{4}/g).join(' ')
+    drawQR(qr,'GUUU-TV:'+id+':'+secret)
+    panel.hidden=false
+    context.sendCustomMessage(ns,owner,{id,type:'pair'})
     return
   }
-  if(!owner || owner!==senderId || id!==m.id) return
+  if(!owner || owner!==senderId || id!==packet.id) return
+  const m=await keys.open(packet)
+  life.signal.throwIfAborted()
   touch()
+  if(m instanceof Uint8Array){
+    if(!pending || !m.length) throw Error()
+    pending.bytes.set(m,pending.at)
+    pending.at+=m.length
+    if(pending.at===pending.bytes.length) pending.resolve(pending.bytes)
+    return
+  }
   switch(m.type){
     case 'begin':
-      if(!privateKey || !Number.isSafeInteger(m.size) || m.size<1) throw Error()
+      if(size || !Number.isSafeInteger(m.size) || m.size<1) throw Error()
       size=m.size
-      aes=await crypto.subtle.unwrapKey('raw',decode(m.wrapped),privateKey,'RSA-OAEP','AES-GCM',false,['decrypt'])
-      privateKey=null
-      if(!life.signal.aborted) void play().catch(fail)
-      break
-    case 'chunk':{
-      if(!pending || m.seq!==seq || pending.at!==m.offset) throw Error()
-      const bytes=decode(m.data)
-      pending.bytes.set(bytes,pending.at)
-      pending.at+=bytes.length
-      break
-    }
-    case 'end':
-      if(!pending || m.seq!==seq || pending.at!==pending.bytes.length) throw Error()
-      pending.resolve({iv:decode(m.iv),bytes:pending.bytes})
+      hide()
+      reply('ready')
+      void play().catch(fail)
       break
     case 'pause':video.pause();break
-    case 'play':if(player) await video.play();break
+    case 'play':if(player) void video.play().catch(fail);break
     case 'seek':if(player && Number.isFinite(m.time)) video.currentTime=Math.max(0,Math.min(player.duration,m.time));break
     case 'stop':stop();break
+    case 'ping':reply('pong');break
+    default:throw Error()
   }
 }
 let queue=Promise.resolve()
 context.addCustomMessageListener(ns,event=>{queue=queue.then(()=>receive(event)).catch(fail)})
+touch(180000)
 context.start({disableIdleTimeout:true,customNamespaces:{[ns]:cast.framework.system.MessageType.JSON}})

@@ -13,27 +13,18 @@ try{
   })
   await page.goto('https://cast.test/')
   const result=await page.evaluate(async()=>{
-    const {createCastCoordinator,createNativeCastAdapter}=await import('./cast.js')
     const {createCastReader}=await import('./cast-range.js')
-    const log=[],blocks=[],size=8*1024**3
-    let read
-    window.guuuCastReader=(_,callback)=>{read=callback}
-    const adapter=createNativeCastAdapter(async op=>{
-      log.push(op)
-      if(op==='start') return {state:'loading'}
-    })
-    const coord=createCastCoordinator({adapter})
-    const readRange=createCastReader({async *chunks(_,i){
+    const blocks=[],size=8*1024**3,session=new AbortController()
+    const readRange=createCastReader({signal:session.signal,async *chunks(_,i){
       blocks.push(i)
       yield new Uint8Array(4*1024**2).fill(i%256)
     }},{id:'media',size})
-    await coord.startSession({receiver:{routes:[{routeId:'tv',protocol:'cast',expiresAt:Date.now()+60000}]},
-      mediaId:'media',mediaDescriptor:{kind:'video',mime:'video/mp4',size,readRange},consentGiven:true})
-    const bytes=Array.from(await read(5*1024**3-2,4))
-    const cached=Array.from(await read(5*1024**3+128,1))
-    await coord.stopSession()
+    const bytes=Array.from(await readRange(5*1024**3-2,4))
+    const cached=Array.from(await readRange(5*1024**3+128,1))
+    session.abort()
+    const revoked=await readRange(0,1).then(()=>false,e=>e.name==='AbortError')
     readRange.clear()
-    return {log,blocks,bytes,cached,revoked:read===null}
+    return {blocks,bytes,cached,revoked}
   })
-  assert.deepEqual(result,{log:['start','stop'],blocks:[1279,1280],bytes:[255,255,0,0],cached:[0],revoked:true})
+  assert.deepEqual(result,{blocks:[1279,1280],bytes:[255,255,0,0],cached:[0],revoked:true})
 }finally{await browser.close()}
