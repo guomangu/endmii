@@ -53,7 +53,7 @@ try{
     await nord.hover()
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), 'Débordement à '+width)
     if([1366,360].includes(width)){
-      await page.evaluate(()=>window.scrollTo(0,0))
+      await home.evaluate(el=>el.scrollIntoView({block:'start'}))
       await page.screenshot({path:'target/catalog/media-'+width+'.png'})
     }
   }
