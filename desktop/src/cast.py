@@ -448,6 +448,8 @@ def cast_command(target, action, request, value):
             media.update_status()
             media.block_until_active(timeout=3)
             require(media.status.media_session_id is not None)
+            if action == "position":
+                return media.status.current_time if media.status.player_state == "PLAYING" else None
             if action == "seek":
                 media.seek(value, timeout=3)
             else:
@@ -529,6 +531,9 @@ async def dlna_discovery(seconds):
 async def dlna_command(target, action, request, value):
     async with http_session() as session:
         renderer = await dlna_renderer(target, session)
+        if action == "position":
+            await renderer.async_update()
+            return renderer.media_position
         if action == "start":
             mime = request["mime"]
             kind = {"audio": "audioItem", "video": "videoItem", "image": "imageItem"}[mime.split("/")[0]]
@@ -576,6 +581,12 @@ async def airplay_command(target, action, request, value):
     # Legacy HTTP receivers only. Authentication challenges are terminal.
     require(action != "volume")
     base = local_url(f'http://{target["ip"]}:{target["port"]}', target["ip"])
+    if action == "position":
+        async with http_session() as session:
+            async with session.get(base + "/scrub", allow_redirects=False) as response:
+                require(response.status == 200)
+                match = re.search(rb"position:\s*([0-9.]+)", await response.content.read(1024))
+                return float(match[1]) if match else None
     body = b""
     if action == "start":
         path = "/play"
@@ -620,7 +631,7 @@ async def execute(request):
             states[protocol] = state
         return {"devices": devices, "states": states}
 
-    require(action in ("start", "play", "pause", "stop", "seek", "volume"))
+    require(action in ("start", "play", "pause", "stop", "seek", "volume", "position"))
     target = request["device"]
     private(target["ip"])
     value = request.get("value")

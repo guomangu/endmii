@@ -1,3 +1,4 @@
+import {installWebSender} from './cast-web.js'
 import {observePlayback,nativeEvent,playbackIntent} from './playback-log.js'
 import * as background from './background.js'
 background.observeNative?.(nativeEvent)
@@ -218,6 +219,7 @@ export async function closeViewer(handoff=false,keepStage=false) {
   // Downloads own their lifecycle independently of the player.
   const view = active
   if (!view) return
+  void sharedCastCoordinator?.stopSession()
   const { player, session, entry, dialog, url } = view
   const seconds = closingPosition(view)
   if(!keepStage) view.exitWindow?.()
@@ -567,7 +569,53 @@ export function openCastDialog({player=null,statusEl=null}={}){
   diagEl.style.opacity='0.8'
   const controls=document.createElement('div')
   controls.className='actions'
-  let abortScan
+  let abortScan, poll
+  const view=active
+  const media=view && player && view.player===player ? {
+    kind:player.tagName==='VIDEO'?'video':'audio',mime:format(view.entry),size:view.entry.size,
+    read:()=>view.session.read(view.entry.id)
+  } : null
+  const eligible=media && media.size>0 && media.size<=16*1024**2 && ['video/mp4','audio/mp4','audio/mpeg'].includes(media.mime)
+  const report=msg=>{
+    statesEl.textContent=msg
+    if(statusEl) statusEl.textContent=msg
+  }
+  const commands=element('div')
+  function monitor(session){
+    clearTimeout(poll)
+    commands.replaceChildren()
+    const send=async(action,value)=>{
+      try{await coord.control(session.sessionId,action,value)}
+      catch{report('Commande indisponible ou connexion perdue.')}
+    }
+    const seek=element('input')
+    seek.type='number'
+    seek.min='0'
+    seek.placeholder='Secondes'
+    seek.setAttribute('aria-label','Position en secondes')
+    commands.append(button('Pause TV',()=>send('pause')),button('Reprendre TV',()=>send('play')),seek,
+      button('Aller à',()=>{if(seek.value && seek.checkValidity()) send('seek',seek.valueAsNumber)}))
+    let last
+    async function check(){
+      if(!dialog.open) return
+      if(coord.getActiveSession()!==session){
+        commands.replaceChildren()
+        return report('Diffusion arrêtée ou expirée.')
+      }
+      try{
+        const t=await coord.control(session.sessionId,'position')
+        if(coord.getActiveSession()!==session) return
+        if(Number.isFinite(t) && t>=0){
+          if(t>last && t-last<20) report('Lecture confirmée sur '+session.receiver.label+' · '+Math.floor(t)+' s')
+          else report('Position distante · '+Math.floor(t)+' s')
+          last=t
+        }else report('Lecture distante non confirmée.')
+      }catch{report('Récepteur inaccessible. Lecture non confirmée.')}
+      if(dialog.open && coord.getActiveSession()===session) poll=setTimeout(check,4000)
+    }
+    poll=setTimeout(check,3000)
+  }
+  if(view) view.cancel.signal.addEventListener('abort',()=>dialog.close(),{once:true})
 
   function renderStates(states){
     statesEl.textContent=['cast','dlna','airplay']
@@ -613,11 +661,22 @@ export function openCastDialog({player=null,statusEl=null}={}){
       const info=document.createElement('span')
       const modes=rec.routes.map(r=>PROTOCOL_LABELS[r.protocol]||r.protocol).join(' · ')
       info.textContent=rec.label+' ('+modes+')'
-      const pick=button('Sélectionner',()=>{
-        const msg='Appareil sélectionné : '+rec.label+' ('+modes+').'
-        if(statusEl) statusEl.textContent=msg
-        statesEl.textContent=msg
+      const pick=button('Diffuser',async()=>{
+        if(!eligible || view!==active) return
+        report('Appareil sélectionné · '+rec.label)
+        if(!confirm('Autoriser '+rec.label+' à lire ce fichier ? GUUU le déchiffre ici et le transmet en clair sur le réseau privé par HTTP pendant 15 minutes au maximum. Arrêtez depuis Diffuser. Les données reçues ne peuvent pas être rappelées.')) return report('Sélection annulée.')
+        pick.disabled=true
+        report('Connexion à '+rec.label+'…')
+        try{
+          const session=await coord.startSession({receiver:rec,mediaDescriptor:media,mediaId:view.entry.id,consentGiven:true})
+          if(view!==active) return
+          player.pause()
+          report('Chargement sur '+rec.label+' · lecture à confirmer')
+          if(dialog.open) monitor(session)
+        }catch{report('Diffusion interrompue ou refusée. Vérifiez le format et le réseau.')}
+        finally{pick.disabled=false}
       })
+      pick.disabled=!eligible
       row.append(info,pick)
       listEl.append(row)
     }
@@ -633,11 +692,21 @@ export function openCastDialog({player=null,statusEl=null}={}){
         try { await player.remote.prompt() }
         catch(err){ statesEl.textContent=err?.name==='NotAllowedError'?'Sélection annulée.':'Sélecteur indisponible.' }
       }))
-    }else{
-      controls.append(button('Diffuser l’onglet (Chrome)',()=>{
-        statesEl.textContent=info.source.reason+' Menu Chrome → Enregistrer et partager → Diffuser.'
-      }))
     }
+    if(info.source.compatible && typeof player.webkitShowPlaybackTargetPicker==='function'){
+      controls.append(button('AirPlay',()=>player.webkitShowPlaybackTargetPicker()))
+    }
+    if(!eligible) controls.append(element('p','Relais expérimental limité aux MP4, M4A et MP3 de 16 Mio maximum.'))
+    if(!info.source.compatible) controls.append(element('p','Source locale. La recopie d’écran du système est distincte de la lecture distante. DLNA nécessite un pont local.'))
+    if(eligible && media.mime==='video/mp4') installWebSender(controls,media,view.cancel.signal,report)
+  }
+  if(coord.getDiagnostics().bridgeAvailable){
+    controls.append(button('Arrêter la diffusion',async()=>{
+      await coord.stopSession()
+      commands.replaceChildren()
+      report('Accès local révoqué. Arrêt du téléviseur à vérifier.')
+    }),commands)
+    if(coord.getActiveSession()) monitor(coord.getActiveSession())
   }
 
   const closeBtn=button('Fermer',()=>{ dialog.close() })
@@ -645,6 +714,7 @@ export function openCastDialog({player=null,statusEl=null}={}){
   dialog.append(title,statesEl,listEl,diagEl,controls)
   dialog.addEventListener('close',()=>{
     abortScan?.abort()
+    clearTimeout(poll)
     coord.cancelDiscovery()
     dialog.remove()
   },{once:true})

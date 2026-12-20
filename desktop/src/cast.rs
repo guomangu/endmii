@@ -50,8 +50,133 @@ struct Stream {
     bridge: Bridge,
 }
 
+struct Upload {
+    id: String,
+    route: String,
+    mime: &'static str,
+    size: usize,
+    bytes: zeroize::Zeroizing<Vec<u8>>,
+    deadline: Deadline,
+}
+
+fn portable_command(state: &Casting, op: &str, p: &Value) -> Reply<Value> {
+    let mut cast = state.lock().map_err(|_| FAILURE)?;
+    let id = p["id"].as_str().ok_or(FAILED)?;
+    if id.len() != 32 || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err(FAILED.into());
+    }
+    match op {
+        "prepare" => {
+            let route = p["route"].as_str().ok_or(FAILED)?;
+            let mime = ["video/mp4", "audio/mpeg", "audio/mp4"]
+                .into_iter()
+                .find(|m| Some(*m) == p["mime"].as_str())
+                .ok_or(FAILED)?;
+            let size = p["size"]
+                .as_u64()
+                .filter(|n| (1..=16 * 1024 * 1024).contains(n))
+                .ok_or(FAILED)? as usize;
+            if p["consent"] != true || !cast.devices.iter().any(|d| d.public.id == route) {
+                return Err(FAILED.into());
+            }
+            cast.stop()?;
+            let deadline = Deadline::new(Duration::from_secs(900));
+            cast.upload = Some(Upload {
+                id: id.into(),
+                route: route.into(),
+                mime,
+                size,
+                bytes: zeroize::Zeroizing::new(Vec::with_capacity(size)),
+                deadline,
+            });
+            let weak = Arc::downgrade(state);
+            let key = id.to_owned();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(90));
+                if let Some(state) = weak.upgrade()
+                    && let Ok(mut cast) = state.lock()
+                    && cast.upload.as_ref().is_some_and(|u| u.id == key)
+                {
+                    cast.upload = None;
+                }
+            });
+        }
+        "append" => {
+            let u = cast.upload.as_mut().filter(|u| u.id == id).ok_or(FAILED)?;
+            let data = zeroize::Zeroizing::new(
+                hex::decode(p["data"].as_str().ok_or(FAILED)?).map_err(|_| FAILED)?,
+            );
+            if p["offset"].as_u64() != Some(u.bytes.len() as u64)
+                || u.bytes.len() + data.len() > u.size
+            {
+                return Err(FAILED.into());
+            }
+            u.bytes.extend_from_slice(&data);
+        }
+        "start" => {
+            let u = cast
+                .upload
+                .take()
+                .filter(|u| u.id == id && u.bytes.len() == u.size)
+                .ok_or(FAILED)?;
+            if cast
+                .discovered
+                .is_none_or(|t| t.elapsed() > Duration::from_secs(180))
+            {
+                return Err(FAILED.into());
+            }
+            let receiver = cast
+                .devices
+                .iter()
+                .find(|d| d.public.id == u.route)
+                .ok_or(FAILED)?;
+            let target = receiver.private.clone();
+            let deadline = u.deadline;
+            let (bridge, url) = Bridge::portable_cast(
+                u.bytes,
+                u.mime,
+                receiver.address,
+                target["protocol"] == "Cast",
+                deadline,
+            )?;
+            let generation = Arc::new(());
+            let tx = controls(state, deadline, generation.clone())?;
+            send(json!({"action":"start","device":target,"url":url,"mime":u.mime}))?;
+            let actions = tx.clone();
+            let player = crate::mpris::Player::start(move |name| {
+                let _ = actions.try_send(name.to_owned());
+            });
+            cast.playing = Some(Stream {
+                bridge,
+                target,
+                deadline,
+                paused: false,
+                generation,
+                player,
+                _keep_timer: tx,
+                inhibitor: inhibit(),
+            });
+            return Ok(json!({"sessionId":id,"state":"loading"}));
+        }
+        "control" if p["action"] == "position" => {
+            cast.expire();
+            let stream = cast.playing.as_ref().ok_or(FAILED)?;
+            return invoke(json!({"action":"position","device":stream.target}))
+                .map_err(|_| FAILED.into());
+        }
+        "control" => cast.apply(
+            p["action"].as_str().ok_or(FAILED)?,
+            p["value"].as_f64().unwrap_or_default(),
+            send,
+        )?,
+        _ => return Err(FAILED.into()),
+    }
+    Ok(json!(true))
+}
+
 #[derive(Default)]
 pub struct Cast {
+    upload: Option<Upload>,
     devices: Vec<Device>,
     discovered: Option<Instant>,
     playing: Option<Stream>,
@@ -334,12 +459,17 @@ pub fn discover_batch(cast: &mut Cast, seconds: u8) -> Reply<Value> {
     let mut states = json!({});
     for key in ["Cast", "DLNA", "AirPlay"] {
         let state = found["states"][key].as_str().ok_or(FAILED)?;
-        if !matches!(state, "ok" | "network" | "missing" | "timeout" | "incompatible" | "failed") {
+        if !matches!(
+            state,
+            "ok" | "network" | "missing" | "timeout" | "incompatible" | "failed"
+        ) {
             return Err(FAILED.into());
         }
         states[key] = json!(state);
     }
-    Ok(json!({"devices": cast.devices.iter().map(|d| &d.public).collect::<Vec<_>>(), "states": states}))
+    Ok(
+        json!({"devices": cast.devices.iter().map(|d| &d.public).collect::<Vec<_>>(), "states": states}),
+    )
 }
 
 #[tauri::command]
@@ -407,7 +537,10 @@ pub fn attach(view: &webkit2gtk::WebView, root: &str) {
         };
         if req.cap != cap
             || req.id.len() != 32
-            || !req.id.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            || !req
+                .id
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
         {
             return;
         }
@@ -448,8 +581,15 @@ pub fn attach(view: &webkit2gtk::WebView, root: &str) {
                         Err(msg) => json!({"error": "discover-failed", "message": msg}),
                     }
                 }
+                "prepare" | "append" | "start" | "control" => {
+                    match portable_command(&state, &op, &payload) {
+                        Ok(value) => json!({"value":value}),
+                        Err(_) => json!({"error":"failed","message":FAILED}),
+                    }
+                }
                 "stop" => {
                     if let Ok(mut cast) = state.lock() {
+                        cast.upload = None;
                         let _ = cast.stop();
                     }
                     json!({"value": true})

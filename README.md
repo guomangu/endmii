@@ -355,13 +355,15 @@ Cette opération ne libère pas d’espace sur S3 et ne révoque pas les partage
 
 Un nom déjà pris reçoit un numéro, par exemple `Film (2).mp4`. Une copie télécharge, déchiffre puis rechiffre les données par blocs pour les renvoyer au stockage. Elle consomme de la bande passante et de l’espace supplémentaire. Un déplacement change le classement sans renvoyer le contenu. Après interruption, actualisez la destination et vérifiez les éléments déjà traités avant de relancer. Utilisez la nouvelle version sur chaque appareil pour voir les déplacements. La RC8 affiche encore les anciens emplacements.
 
-**Télécharger** exporte la sélection en clair. Sans sélecteur de dossier, seule une archive ZIP de 128 Mio et 10 000 entrées au maximum est disponible, sans reprise. Pour un gros lot, choisissez un appareil avec accès à un dossier de destination.
+**Télécharger** exporte la sélection en clair. Sans sélecteur de dossier, GUUU propose de répartir les lots entre des ZIP de 128 Mio et 10 000 entrées maximum chacun, en-têtes et dossiers compris, sans reprise. Un fichier seul doit tenir dans une archive. Pour un gros lot, choisissez un appareil avec accès à un dossier de destination.
 
 **Pour continuer à écouter en travaillant**, choisissez **Réduire le lecteur**. Vous pouvez parcourir les dossiers et consulter les transferts. **Restaurer le lecteur** redonne accès à la file et aux commandes de diffusion. Les commandes système dépendent de l’appareil. Sur Android, autorisez les notifications si vous souhaitez contrôler l’activité depuis le volet. **Tout arrêter** interrompt la lecture et les transferts.
 
 Dans la RC17, la prélecture prépare jusqu’à 12 blocs de 4 Mio du titre suivant, dans un budget partagé de 48 Mio. L’économie de données signalée par le navigateur désactive cette lecture anticipée. Sur Android, Retour à la racine met GUUU en arrière-plan. **Fermer mes coffres** verrouille explicitement la session. Si Android supprime le processus, il faut rouvrir le coffre.
 
-La diffusion nécessite un récepteur compatible. Sur le Web, gardez la page ouverte. Sur Android, laissez GUUU dans les applications récentes. Fermer explicitement le coffre coupe la session. Une fermeture forcée du navigateur ou de l’application peut également interrompre la lecture et la diffusion.
+Dans la version de travail après RC27, un import et un export peuvent progresser ensemble. Suspendre un lot démarré conserve sa place dans son sens. Un téléchargement individuel reste indépendant. Si le sélecteur ne répond plus, utilisez la relance ou annulez la sélection. Consultez le diagnostic dans Paramètres → À propos.
+
+La diffusion du lecteur portable reste expérimentale et nécessite un récepteur compatible. Voir les [limites du relais](portable/README.md#diffusion-expérimentale) et la [configuration Cast séparée](web/cast/README.md). Sur le Web, gardez la page ouverte. Sur Android, laissez GUUU dans les applications récentes. Fermer explicitement le coffre coupe la session. Une fermeture forcée du navigateur ou de l’application peut également interrompre la lecture et la diffusion.
 
 **Tri dans la RC18.** L’historique, les vidéos, les images, la musique, les documents et les autres fichiers affichent les dernières lectures en premier, à la seconde près. Les fichiers jamais ouverts viennent ensuite. Ouvrez **Trier par** pour inverser l’ordre ou choisir le nom, la taille, le type ou la date de modification. **Récents** conserve par défaut la date de modification. Une liste personnalisée garde son ordre de lecture.
 

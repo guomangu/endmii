@@ -181,3 +181,42 @@ test('V2-03 & V2-07 : contrat Rust→JS en un seul lot natif, schéma invalide r
   assert.equal(sess.state,'command-sent')
   assert.notEqual(sess.state,'playing')
 })
+
+test('Le pont ne reçoit que les données du média choisi et les commandes de sa session',async()=>{
+  const calls=[]
+  const blob=new Blob([new Uint8Array(30000).fill(42)])
+  const adapter=createNativeCastAdapter(async(op,p)=>{
+    calls.push([op,p])
+    if(op==='start') return {state:'loading',sessionId:p.id}
+  })
+  const coord=createCastCoordinator({adapter})
+  const options={receiver:{routes:[{routeId:'tv',protocol:'cast',expiresAt:Date.now()+60000}]},
+    mediaId:'identifiant-privé',mediaDescriptor:{kind:'video',mime:'video/mp4',size:blob.size,read:()=>blob},consentGiven:true}
+  const [a,b]=await Promise.all([coord.startSession(options),coord.startSession(options)])
+  assert.equal(a.lease.isValid(a.lease.token,options.mediaId),false)
+  assert.equal(b.state,'loading')
+  assert.deepEqual(calls.map(c=>c[0]),['prepare','append','append','start','stop','prepare','append','append','start'])
+  assert.equal(calls[2][1].offset,24576)
+  assert.equal(calls[1][1].data+calls[2][1].data,'2a'.repeat(30000))
+  assert.ok(!JSON.stringify(calls).includes(options.mediaId))
+  await coord.stopSession()
+  assert.equal(b.lease.isValid(b.lease.token,options.mediaId),false)
+})
+
+test('Un verrouillage pendant le démarrage empêche une session tardive',async()=>{
+  let complete,entered
+  const started=new Promise(resolve=>{entered=resolve})
+  let stopped=false
+  const coord=createCastCoordinator({adapter:{
+    async start(){entered();return new Promise(resolve=>{complete=resolve})},
+    async stop(){stopped=true}
+  }})
+  const attempt=coord.startSession({receiver:{routes:[{routeId:'tv',protocol:'cast',expiresAt:Date.now()+60000}]},
+    mediaId:'item',mediaDescriptor:{kind:'video'},consentGiven:true})
+  await started
+  await coord.stopSession()
+  complete({sessionId:'late'})
+  await assert.rejects(attempt,{code:'cancelled'})
+  assert.equal(stopped,true)
+  assert.equal(coord.getActiveSession(),null)
+})
