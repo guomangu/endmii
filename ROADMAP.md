@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-20T20:30:25+01:00_
+_Dernière mise à jour : 2026-12-20T20:38:38+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -34,5 +34,7 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - 741207d, DNF neuf et mise à jour validés en conteneurs Fedora 44 et 45, arbre et empreintes validés avec pont GTK sur hôte. Bubblewrap imbriqué indisponible. Reprendre le dialogue depuis le menu Wayland physique et les essais sur Windows, téléphone et stockage de qualification dès disponibilité.
 - [-] **Audit RC27 · Qualification Android, TV et livraison** (`BLOCKED` — 2026-12-20T19:20:31+01:00)
   - Pas d’ID ni de TV ou téléphone de qualification disponibles. Héberger le récepteur GUUU HTTPS, enregistrer son ID Google Cast, configurer séparément le RPM 27 et le site Web. Vérifier association, débit, confidentialité LAN et arrêt sur TV réelle, depuis Chrome Android, PWA et Fedora. Aucun repli en clair.
-- [ ] **Media Center V1 · Index, catalogue, interface et qualification** (`IN_PROGRESS` — 2026-12-20T20:30:25+01:00)
-  - Passe 2 intégrée 0193381, 122 tests et parcours ZIP à 200 %. Optimiser le rendu sur gros catalogues, le suivi des œuvres confirmées et les contrôles logiciels de livraison.
+- [ ] **Media Center V1 · Index, catalogue, interface et qualification** (`IN_PROGRESS` — 2026-12-20T20:38:38+01:00)
+  - Recette logicielle ca3894f réussie, concurrence IndexedDB, WebKitGTK et import simultané. Finaliser les mesures et la livraison avec la nouvelle politique API.
+- [ ] **Media Center · API, quotas et réemploi** (`IN_PROGRESS` — 2026-12-20T20:38:38+01:00)
+  - Politiques par famille, budgets et compteurs, réponses chiffrées, réemploi des faits, tests A01–A18 et compatibilité.
