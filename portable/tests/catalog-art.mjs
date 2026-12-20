@@ -126,3 +126,22 @@ test('La purge explicite conserve le catalogue et les autres profils',async()=>{
   assert.equal((await b.read('a',ref(1))).size,jpg.size)
   assert.equal(db._raw.get('witness'),42)
 })
+
+test('G03 · cinq apparitions, une lecture et une URL, retrait en cours de chargement',async t=>{
+  const {artworkView}=await import('../catalog-art.js')
+  const seen=[], controller=new AbortController()
+  let reads=0
+  globalThis.Image=class {style={};async decode(){}}
+  t.after(()=>{delete globalThis.Image;controller.abort()})
+  const allowed=new Set(['a','b'])
+  const art=artworkView({signal:controller.signal,hasEntry:id=>allowed.has(id),
+    openCatalogArt:async()=>({read:async()=>{reads++;allowed.delete('b');return jpg}})})
+  const card={isConnected:true,prepend:image=>seen.push(image.src)}
+  for(const id of ['a','b','a','a','a','a']) art.show(card,{id,editorial:ref(1)})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(reads,1)
+  assert.equal(seen.length,5)
+  assert.equal(new Set(seen).size,1)
+  controller.abort()
+  await assert.rejects(fetch(seen[0]))
+})

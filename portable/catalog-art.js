@@ -107,7 +107,7 @@ export async function createArtCache(session,key,identity,db=catalogBackend(iden
 // or a file name can become an image source.
 export function artworkView(session){
   let pending, generation=0
-  const urls=new Set(), observers=new Set()
+  const shared=new Map(), urls=new Set(), observers=new Set()
   const cache=()=>pending??=session.openCatalogArt()
   function clear(){
     generation++
@@ -115,20 +115,30 @@ export function artworkView(session){
     observers.clear()
     for(const url of urls) URL.revokeObjectURL(url)
     urls.clear()
+    shared.clear()
   }
   session.signal.addEventListener('abort',clear,{once:true})
   const allowed=row=>!session.signal.aborted&&session.hasEntry(row.id)
   function show(node,row){
-    if(!creditUrl(row.editorial)||!allowed(row)) return
+    const ref=creditUrl(row.editorial)
+    if(!ref||!allowed(row)) return
     const token=generation
     const valid=()=>generation===token&&node.isConnected&&allowed(row)
     async function draw(){
       if(!valid()) return
-      const blob=await (await cache()).read(row.id,row.editorial)
-      if(!blob||!valid()) return
+      if(!shared.has(ref)){
+        const request=cache().then(db=>db.read(row.id,row.editorial)).then(blob=>{
+          if(!blob || token!==generation || !allowed(row)) return
+          const url=URL.createObjectURL(blob)
+          urls.add(url)
+          return url
+        })
+        shared.set(ref,request)
+        request.catch(()=>{if(shared.get(ref)===request) shared.delete(ref)})
+      }
+      const url=await shared.get(ref)
+      if(!url || !valid()) return
       const img=new Image()
-      const url=URL.createObjectURL(blob)
-      urls.add(url)
       img.src=url
       img.alt=''
       img.width=180
