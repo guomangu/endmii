@@ -16,7 +16,9 @@ Dans **Fichiers**, ouvrez le dossier à classer ou sélectionnez plusieurs élé
 
 Dans **Bibliothèque**, choisissez **Sélectionner plusieurs fichiers** pour corriger un groupe. Vérifiez l’aperçu puis validez. Pour séparer des versions, ouvrez leur fiche et choisissez **Isoler cette version**. **Retirer de Médias** conserve le fichier original et mémorise le retrait. L’annulation immédiate reste disponible dans la vue. Seul le propriétaire peut lancer **Synchroniser** pour échanger les lots chiffrés avec un autre appareil du même coffre. Chaque appareil doit lancer cette action.
 
-Après confirmation du titre envoyé, TVmaze propose des séries et Wikidata des films ou albums. Dans la fiche, ouvrez **Confidentialité du dossier** pour exclure le dossier et ses descendants des recherches en ligne. Le chargement de chaque affiche demande un geste supplémentaire. Pour arrêter le module et retrouver la vue classique sans effacer le catalogue, décochez **Activer la médiathèque sur cet appareil** dans **Paramètres → Apparence**. Voir le [rapport de qualification](MEDIA_QUALIFICATION.md) avant tout essai sur données réelles.
+La fiche permet de rattacher une version à une œuvre, de gérer les éditions et de corriger les épisodes en lot. Consultez les collections, podcasts et livres audio depuis Médias. La reprise d’analyse réutilise les décisions inchangées. En cas de conflit entre appareils, examinez les valeurs proposées avant de valider.
+
+Après confirmation du titre envoyé, TVmaze propose des séries et Wikidata des films ou albums. Dans la fiche, ouvrez **Confidentialité du dossier** pour exclure le dossier et ses descendants des recherches en ligne. Les détails peuvent inclure des crédits et une liste d’épisodes. Demandez séparément les illustrations. Les aperçus retenus restent disponibles dans un cache local chiffré, sous réserve d’espace. Pour arrêter le module et retrouver la vue classique sans effacer le catalogue, décochez **Activer la médiathèque sur cet appareil** dans **Paramètres → Apparence**. Voir le [rapport de qualification](MEDIA_QUALIFICATION.md) avant tout essai sur données réelles.
 
 ## Nouveautés de la RC27
 
