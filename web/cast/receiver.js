@@ -7,7 +7,7 @@ const context=cast.framework.CastReceiverContext.getInstance()
 const ns='urn:x-cast:fr.guuu.media',video=document.querySelector('video')
 const panel=document.querySelector('main'),code=panel.querySelector('strong'),qr=panel.querySelector('canvas')
 const life=new AbortController()
-let owner,id,keys,size,player,watchdog,pending,seq=0,tail=Promise.resolve(),out=Promise.resolve()
+let announced=false,container,owner,id,keys,size,player,watchdog,pending,seq=0,tail=Promise.resolve(),out=Promise.resolve()
 function reply(type,data={}){
   if(!keys || life.signal.aborted) return
   out=out.then(async()=>{
@@ -53,7 +53,7 @@ context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED,e=>
   if(e.senderId===owner) stop()
 })
 function readRange(offset,length,signal){
-  tail=tail.then(async()=>{
+  tail=tail.catch(()=>{}).then(async()=>{
     signal.throwIfAborted()
     life.signal.throwIfAborted()
     if(!Number.isSafeInteger(offset)||offset<0||!Number.isInteger(length)||length<1||
@@ -67,7 +67,16 @@ function readRange(offset,length,signal){
   return tail
 }
 async function play(){
-  player=await openRemux({}, {name:'film.mp4',size},video,life.signal,{readRange,library,onError:fail})
+  let codec=container
+  try{
+    player=await openRemux({}, {name:'film.'+container,size},video,life.signal,
+      {readRange,library,onError:fail,onCodec:value=>{codec=value}})
+    if(!player) throw Error()
+  }catch{
+    reply('unsupported',{codec})
+    touch(5000)
+    return
+  }
   life.signal.throwIfAborted()
   await player.start()
   await video.play()
@@ -103,7 +112,20 @@ async function receive({senderId,data:packet}){
       if(size || !Number.isSafeInteger(m.size) || m.size<1) throw Error()
       size=m.size
       hide()
-      reply('ready')
+      if(m.version===2){
+        announced=true
+        const containers=['mp4','mkv','webm']
+        if(globalThis.VideoEncoder) containers.push('avi')
+        reply('ready',{version:2,containers})
+      }else{
+        container='mp4'
+        reply('ready')
+        void play().catch(fail)
+      }
+      break
+    case 'format':
+      if(!announced || container || !['mp4','mkv','webm','avi'].includes(m.container)) throw Error()
+      container=m.container
       void play().catch(fail)
       break
     case 'pause':video.pause();break

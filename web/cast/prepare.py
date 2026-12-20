@@ -47,7 +47,7 @@ def main():
     shutil.copyfile(bunny/'dist/bundles/mediabunny.min.mjs',out/'mediabunny.min.mjs')
     shutil.copyfile(bunny/'LICENSE',out/'LICENSE.mediabunny')
     shutil.copyfile(ROOT/'portable/remux.js',out/'remux.js')
-    for asset in ('cast-channel.js','qr.js'):
+    for asset in ('cast-channel.js','qr.js','avi.js','play-queue.js','decoders.js'):
         shutil.copyfile(ROOT/'portable'/asset,out/asset)
 
 

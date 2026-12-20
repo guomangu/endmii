@@ -6,15 +6,16 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
 
-for(const mode of ['web','fedora','wrong']) test(mode+' · appairage, MP4 réel et saut au-delà de 5 Gio',async t=>{
+for(const mode of ['web','fedora','wrong','mkv','avi','webm']) test(mode+' · appairage et lecture par plages authentifiées',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'guuu-mp4-'))
   t.after(()=>rm(dir,{recursive:true,force:true}))
-  const file=join(dir,'film.mp4')
-  execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=320x180:r=15','-f','lavfi','-i','sine=frequency=440','-t','45','-c:v','libx264','-preset','ultrafast','-g','15','-c:a','aac',file])
+  const multi=['mkv','avi','webm'].includes(mode)
+  const file=join(dir,'film.'+(multi?mode:'mp4'))
+  execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=320x180:r=15','-f','lavfi','-i','sine=frequency=440','-t','45','-c:v',...(mode==='webm'?['libvpx-vp9','-deadline','realtime','-cpu-used','8','-g','15','-c:a','libopus']:mode==='avi'?['mpeg4','-g','15','-c:a','libmp3lame']:['libx264','-preset','ultrafast','-g','15','-c:a','aac']),file])
   const movie=await readFile(file)
   // A sparse 64-bit free box puts the real movie index beyond 5 GiB without
   // allocating or transporting the padding. Sample offsets remain unchanged.
-  const gap=5*1024**3, moov=movie.lastIndexOf('moov')-4
+  const gap=multi?0:5*1024**3, moov=multi?movie.length:movie.lastIndexOf('moov')-4
   assert.ok(moov>0)
   const free=Buffer.alloc(16)
   free.writeUInt32BE(1)
@@ -39,7 +40,7 @@ for(const mode of ['web','fedora','wrong']) test(mode+' · appairage, MP4 réel 
       }
       return route.fulfill({body})
     }
-    const files={'cast-camera.js':'portable/cast-camera.js','cast-channel.js':'portable/cast-channel.js','qr.js':'portable/qr.js','cast-web.js':'portable/cast-web.js','remux.js':'portable/remux.js','mediabunny.min.mjs':'ui/node_modules/mediabunny/dist/bundles/mediabunny.min.mjs','receiver.js':'web/cast/receiver.js'}
+    const files={'cast-range.js':'portable/cast-range.js','avi.js':'portable/avi.js','play-queue.js':'portable/play-queue.js','decoders.js':'portable/decoders.js','cast-camera.js':'portable/cast-camera.js','cast-channel.js':'portable/cast-channel.js','qr.js':'portable/qr.js','cast-web.js':'portable/cast-web.js','remux.js':'portable/remux.js','mediabunny.min.mjs':'ui/node_modules/mediabunny/dist/bundles/mediabunny.min.mjs','receiver.js':'web/cast/receiver.js'}
     if(!files[name]) return route.abort()
     await route.fulfill({path:files[name],contentType:'text/javascript'})
   })
@@ -84,7 +85,10 @@ for(const mode of ['web','fedora','wrong']) test(mode+' · appairage, MP4 réel 
         down({senderId:'mock',data})
       }
     }
-    const ctx={addEventListener(){},start(){},stop(){},
+    const ctx={canDisplayType(type,codec,width,height){
+      if(type!=='video/mp4'||!codec||width!==320||height!==180) throw Error('profil vidéo')
+      return true
+    },addEventListener(){},start(){},stop(){},
       addCustomMessageListener(_,cb){down=cb},sendCustomMessage(ns,owner,msg){
         inspect(msg)
         if(native) window.guuuSecureMessage?.(msg.id,msg)
@@ -132,6 +136,10 @@ for(const mode of ['web','fedora','wrong']) test(mode+' · appairage, MP4 réel 
     await page.getByText('Aller à',{exact:true}).click()
     await page.getByText('Reprendre TV',{exact:true}).click()
     await frame.waitForFunction(()=>document.querySelector('video').currentTime>36.2,null,{timeout:10000,polling:100})
+    assert.ok(await frame.evaluate(()=>{
+      const video=document.querySelector('video')
+      return video.webkitAudioDecodedByteCount>0 && video.webkitVideoDecodedByteCount>0
+    }), 'audio et vidéo décodés')
     const blocks=await page.evaluate(()=>window.blocks)
     assert.ok(blocks.length>1 && blocks.every(([,n])=>n<=262144))
     assert.ok(blocks.some(([offset])=>offset>=gap))

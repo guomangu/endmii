@@ -227,3 +227,13 @@ test('Canal TV : séparation des sessions et des sens, intégrité et ordre des 
   tv.close()
   await assert.rejects(tv.seal({type:'pong'}))
 })
+
+test('Cast détecte les conteneurs sur signature, refuse les entrées tronquées',async()=>{
+  const {castContainer}=await import('../cast-range.js')
+  const bytes=s=>Uint8Array.from(s,c=>c.charCodeAt(0))
+  assert.equal(castContainer(bytes('RIFF0000AVI ')),'avi')
+  assert.equal(castContainer(bytes('0000ftypisom')),'mp4')
+  assert.equal(castContainer(bytes('\x1aE\xdf\xa3xxxxmatroska')),'mkv')
+  assert.equal(castContainer(bytes('\x1aE\xdf\xa3xxxxwebm')),'webm')
+  assert.equal(castContainer(bytes('RIFF')),null)
+})

@@ -562,7 +562,8 @@ export function openCastDialog({player=null,statusEl=null}={}){
     status.textContent=msg
     if(statusEl) statusEl.textContent=msg
   }
-  const eligible=player && view?.player===player && format(view.entry)==='video/mp4' &&
+  const eligible=player && view?.player===player && ['video/mp4','video/webm','video/x-matroska','video/x-msvideo'].includes(format(view.entry)) &&
+    typeof view.session?.chunks==='function' && !view.session.locked &&
     Number.isSafeInteger(view.entry.size) && view.entry.size>0 && !view.cancel.signal.aborted
   const media=eligible?{
     size:view.entry.size,readRange:createCastReader(view.session,view.entry),
@@ -590,17 +591,17 @@ export function openCastDialog({player=null,statusEl=null}={}){
         choices.append(pick)
       }
       report(!choices.childElementCount?'Aucun Chromecast disponible. Vérifiez le réseau local et le pont Fedora.':
-        media?'Choisissez le téléviseur sur lequel afficher le code.':'Ouvrez un film MP4 du coffre pour lancer la diffusion.')
+        media?'Choisissez le téléviseur sur lequel afficher le code.':'Ouvrez une vidéo du coffre pour lancer la diffusion.')
     }catch{report('Recherche indisponible.')}
     finally{refresh.disabled=false}
   }
   dialog.append(title,element('p','Seul un récepteur GUUU associé peut lire le film. Gardez ce panneau ouvert.'),
     status,choices,controls)
   if(native) dialog.append(refresh)
-  else if(!media) report('Ouvrez un film MP4 du coffre pour lancer la diffusion.')
+  else if(!media) report('Ouvrez une vidéo du coffre pour lancer la diffusion.')
   else if(!installWebSender(controls,media,life.signal,report))
     report('Récepteur Cast sécurisé non configuré sur ce site. Diffusion refusée.')
-  if(player && !eligible) dialog.append(element('p','La lecture chiffrée sur TV nécessite un MP4 compatible.'))
+  if(player && !eligible) dialog.append(element('p','La lecture chiffrée sur TV nécessite une vidéo MP4, MKV, WebM ou AVI compatible.'))
   dialog.append(button('Fermer',()=>dialog.close()))
   const close=()=>dialog.close()
   view?.cancel.signal.addEventListener('abort',close,{once:true})
