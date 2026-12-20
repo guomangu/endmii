@@ -683,3 +683,7 @@ aside,.tools{gap:.6rem}
 .mc-deferred article{border-top:1px solid var(--line);padding:.85rem 0;overflow-wrap:anywhere}
 .mc-deferred article p{margin-block:.35rem}
 .mc-deferred a{display:inline-flex;align-items:center;color:var(--accent);min-height:44px;margin-inline-end:.65rem}
+.mc-shop:empty{display:none}
+.mc-shop a{display:flex;align-items:center;min-height:44px;color:var(--accent);text-decoration:underline;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.mc-shop button{margin:.25rem .4rem .25rem 0}
+.mc-shop p{unicode-bidi:plaintext;margin-block:.6rem}
