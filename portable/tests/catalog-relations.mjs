@@ -64,3 +64,20 @@ test('bonus hints require a unique local work and ambiguous subtitles are surfac
   files.push('Orbite.2020.mp4')
   assert.deepEqual(relatedSources(scan()).bonuses.get(k).map(r=>r.id),['4'])
 })
+import {isVerified} from '../catalog-relations.js'
+test('RC30 · identités automatiques et explicites compatibles, veto conservé',()=>{
+  const auto={...other,manual:false,editorial:{provider:'TVmaze',id:123,automatic:true}}
+  assert.equal(isVerified(auto),true)
+  assert.equal(displayKey(auto),displayKey(confirmed))
+  for(const patch of [{veto:true},{review:true},{rejectedGroups:['a']},{personal:true},
+    {editorial:{...auto.editorial,id:'123'}},{editorial:{...auto.editorial,automatic:false}}]){
+    assert.equal(isVerified({...auto,...patch}),false)
+    assert.equal(displayKey({...auto,...patch}),auto.group)
+  }
+  const album={...auto,type:'music',albumArtist:'A',year:2022,editorial:{automatic:true,provider:'Wikidata',id:'Q432'}}
+  assert.notEqual(displayKey(album),displayKey({...album,albumArtist:'B'}))
+  assert.equal(displayKey({...album,compilation:true}),album.group)
+  const release={...album,compilation:true,editorial:{automatic:true,provider:'MusicBrainz',id:'12345678-9999-4444-8888-0123456789ab'}}
+  assert.equal(displayKey(release),displayKey({...release,group:'other'}))
+  assert.notEqual(displayKey(release),displayKey({...release,edition:'live'}))
+})

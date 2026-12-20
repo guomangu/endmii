@@ -1,3 +1,4 @@
+import {displayKey,isVerified} from './catalog-relations.js'
 // One transient index per authorized profile snapshot. Revoke via remove()
 // or discard on lock. No Drive reads, stored manifests, or global card cache.
 export const AXES=Object.freeze({
@@ -56,7 +57,7 @@ export function queue(lists){
     const position=row.type==='series'&&(row.absolute!=null||row.episodes?.length)?
       [row.season,row.episodes,row.absolute]:row.type==='music'&&row.track!=null?
       [row.disc??1,row.track,row.title]:row.type==='film'?[row.part]:null
-    const target=isolated(row)?row.id:row.recordingId??row.episodeId??row.workId??(position&&row.group)??row.id
+    const target=isolated(row)?row.id:row.recordingId??row.episodeId??row.workId??(position&&displayKey(row))??row.id
     const id=JSON.stringify([row.type,target,row.edition,position])
     if(!result.has(id)||row.preferred) result.set(id,row)
   }
@@ -65,6 +66,7 @@ export function queue(lists){
 
 export function createIndex(lists,source=r=>r,localAxes){
   const axes=new Map(Object.keys(AXES).map(axis=>[axis,new Map()]))
+  const sortedValues=new Map()
   const byId=new Map(), slots=new Map()
   let next=0
   function remove(id){
@@ -75,6 +77,7 @@ export function createIndex(lists,source=r=>r,localAxes){
       if(!entry.members.size){
         const dict=axes.get(entry.axis)
         dict.delete(entry.key)
+        sortedValues.delete(entry.axis)
         if(!dict.size&&!Object.hasOwn(AXES,entry.axis)) axes.delete(entry.axis)
       }
     }
@@ -97,14 +100,19 @@ export function createIndex(lists,source=r=>r,localAxes){
         if(!axes.has(axis)) axes.set(axis,new Map())
         const dict=axes.get(axis)
         let entry=dict.get(k)
-        if(!entry) dict.set(k,entry={axis,key:k,value:label,members:new Map()})
+        if(!entry){
+          sortedValues.delete(axis)
+          dict.set(k,entry={axis,key:k,value:label,members:new Map()})
+        }
         const prev=entry.members.get(n)
         if(!prev) tags.push(entry)
         entry.members.set(n,(prev||0)|({local:1,editorial:2,manual:4,folder:8})[origin])
       }
     }
+    const verifiedName=isVerified(row)?clean(e.name):''
     for(const axis of builtins){
-      if(axis==='artist'&&row.artists?.length) add(axis,row.artists)
+      if(axis==='album'&&row.type==='music'&&verifiedName) add(axis,verifiedName,'editorial')
+      else if(axis==='artist'&&row.artists?.length) add(axis,row.artists)
       else if(!['folder','type','favorite','anime','language','resolution'].includes(axis)) add(axis,row[axis])
       add(axis,row.tags?.[axis],'manual')
     }
@@ -122,7 +130,7 @@ export function createIndex(lists,source=r=>r,localAxes){
     add('type',Object.hasOwn(titles,row.type)?titles[row.type]:row.type)
     if(file.favorite===true||row.favorite===true) add('favorite','Oui')
     else if(Array.isArray(row.favorite)) add('favorite',row.favorite)
-    if(row.type==='series') add('series',row.title)
+    if(row.type==='series') add('series',verifiedName||row.title,verifiedName?'editorial':'local')
     add('genre',row.genres)
     add('extension',/\.([a-z0-9]{1,12})$/i.exec(row.name||file.name)?.[1].toLowerCase())
     if(row.anime===true) add('anime','Oui',row.animeEvidence==='folder'?'folder':'local')
@@ -152,7 +160,12 @@ export function createIndex(lists,source=r=>r,localAxes){
     const card=list.find(row=>!isolated(row))?.id
     for(const row of list) if(!byId.has(row.id)) update(row,card)
   }
-  const values=axis=>Array.from(axes.get(axis)?.values()||[],e=>e.value).sort(order.compare)
+  function values(axis){
+    const dict=axes.get(axis)
+    if(!dict) return []
+    if(!sortedValues.has(axis)) sortedValues.set(axis,Array.from(dict.values(),e=>e.value).sort(order.compare))
+    return sortedValues.get(axis).slice()
+  }
   function evidence(id,axis,value){
     const mask=axes.get(axis)?.get(key(value))?.members.get(byId.get(id))||0
     return ['local','editorial','manual','folder'].filter((_,i)=>mask&(1<<i))
@@ -180,7 +193,11 @@ export function createIndex(lists,source=r=>r,localAxes){
         if(!buckets.has(tag)) buckets.set(tag,[])
         buckets.get(tag).push(n)
       }
-      for(const n of scope){
+      // Landing rails already have their complete posting lists. Avoid
+      // scanning every source and tag for each axis on every render.
+      if(!flat&&!missing&&scope===null){
+        for(const tag of axes.get(axis).values()) buckets.set(tag,tag.members.keys())
+      }else for(const n of scope??slots.keys()){
         let found=false
         if(!flat) for(const tag of slots.get(n).tags) if(tag.axis===axis){ include(tag,n); found=true }
         if(!found&&(flat||missing)) include(null,n)
@@ -197,19 +214,20 @@ export function createIndex(lists,source=r=>r,localAxes){
           if(sortGroups==='recent') recent=Math.max(recent,date(file.importedAt))
         }
         const lists=[...cards.values()]
-        lists.sort(([a],[b])=>compare(...(['recent','resume'].includes(sort)?
-          [slots.get(byId.get(a.id)).file,slots.get(byId.get(b.id)).file]:[a,b]),sort)||
+        const fileSort=sort==='recent'||sort==='resume'
+        const target=row=>fileSort?slots.get(byId.get(row.id)).file:row
+        lists.sort(([a],[b])=>compare(target(a),target(b),sort)||
           order.compare(a.title||a.name,b.title||b.name)||order.compare(a.id,b.id))
         const branch=[...path,axis||'none',tag?.key??null]
         const value=tag?.value??null
         let children
         result.push({id:JSON.stringify(branch),value,manual,label:flat?'Tous':axis==='anime'&&value==='Oui'?'Animés':axisLabel(axis)+' · '+(value??'À préciser'),lists,recent,
-          get children(){ return children??=sub&&sub!=='none'?groups(sub,members,branch):[] }})
+          get children(){ return children??=sub&&sub!=='none'?groups(sub,tag&&scope===null&&!missing?tag.members.keys():members,branch):[] }})
       }
       return result.sort((a,b)=>((sortGroups||sort)==='count'?b.lists.length-a.lists.length:
         sortGroups==='recent'?b.recent-a.recent:0)||order.compare(a.label,b.label))
     }
-    return groups(groupBy,ids||slots.keys(),[],subgroupBy)
+    return groups(groupBy,ids??null,[],subgroupBy)
   }
   function hasFacet(axis,type){
     for(const entry of axes.get(axis)?.values()||[]){

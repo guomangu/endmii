@@ -165,3 +165,22 @@ test('Wikidata · groupes issus du cache autorisé seul, origine et langue, sans
   assert.equal(await localDetails(session,item,()=>true),undefined)
   f.controller.abort()
 })
+
+test('Wikidata · libellés mul dans une projection publique non rejouable, sans stockage du corps',async()=>{
+  const {provider}=await import('../catalog-online.js')
+  const f=fixture(), db=await f.open()
+  const headers={'cache-control':'private, must-revalidate, max-age=0',vary:'Accept-Encoding,Cookie,Authorization,User-Agent'}
+  const api=provider(async(url,init,meta)=>{
+    assert.match(new URL(url).searchParams.get('languages'),/mul/)
+    const entities=new URL(url).searchParams.get('ids')==='Q1'?
+      {Q1:{id:'Q1',labels:{fr:{value:'Film'}},claims:{P57:[{mainsnak:{datavalue:{value:{id:'Q2'}}}}]}}}:
+      {Q2:{id:'Q2',labels:{mul:{value:'Ada'}}}}
+    return db.resolve({...spec,...meta,url},()=>Response.json({entities},{headers}))
+  },async()=>{},true)
+  const data=await api.details({id:'Q1',provider:'Wikidata'})
+  assert.deepEqual(data.directors,['Ada'])
+  assert.equal(data.facts[0].language,'mul')
+  assert.equal(api.canSave(),true)
+  assert.deepEqual(await f.db.keys(),[])
+  api.close()
+})

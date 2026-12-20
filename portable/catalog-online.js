@@ -96,8 +96,8 @@ const clocks=new Map()
 // Retry-After applies to the origin even if the user reopens a sheet.
 // Retain no search terms or account data across panels.
 const cooldowns=new WeakMap()
-function wikiUrl(ids,claims){
-  const params=new URLSearchParams({action:'wbgetentities',ids:ids.join('|'),languages:'fr|en',
+function wikiUrl(ids,claims,legacy=false){
+  const params=new URLSearchParams({action:'wbgetentities',ids:ids.join('|'),languages:legacy?'fr|en':'fr|en|mul',
     props:(claims?'claims|':'')+'labels|descriptions',format:'json',origin:'*'})
   return wikidata+'?'+params
 }
@@ -105,14 +105,16 @@ function wikiUrl(ids,claims){
 // never becomes an implicit permission to contact Wikidata.
 export async function localDetails(session,item,allowed){
   if(item?.provider!=='Wikidata' || !wikiId(item.id)) return
-  const root=(await cachedEntities(session,wikiUrl([item.id],true),allowed))?.[item.id]
+  const read=async(ids,claims)=>await cachedEntities(session,wikiUrl(ids,claims),allowed) ??
+    await cachedEntities(session,wikiUrl(ids,claims,true),allowed)
+  const root=(await read([item.id],true))?.[item.id]
   if(root?.id!==item.id) return
   const ids=related(root)
   if(!ids.length) return
-  let records=await cachedEntities(session,wikiUrl(ids,false),allowed)
+  let records=await read(ids,false)
   const old=related(root,true)
   if(!records && old.length && old.join()!==ids.join())
-    records=await cachedEntities(session,wikiUrl(old,false),allowed)
+    records=await read(old,false)
   if(records && allowed()) return entityDetails(root,records)
 }
 // A mock transport is injectable in tests. Production callers must supply
