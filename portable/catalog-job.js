@@ -1,0 +1,192 @@
+import {project,analyzeSteps} from './catalog-engine.js'
+import {openCatalog} from './catalog-store.js'
+
+const tick=()=>new Promise(resolve=>setTimeout(resolve,0))
+
+async function* batches(session,roots,batch,signal){
+  let worker, entries=[]
+  try{
+    if(typeof Worker==='function'){
+      try{ worker=new Worker(new URL('./catalog-worker.js',import.meta.url),{type:'module'}) }
+      catch { /* local fallback */ }
+    }
+    let failure, rejectPending
+    if(worker) worker.onerror=event=>{
+      event.preventDefault()
+      failure=new Error('Analyse interrompue')
+      rejectPending?.(failure)
+    }
+    const stop=()=>{worker?.terminate();rejectPending?.(signal.reason)}
+    signal.addEventListener('abort',stop,{once:true})
+    let count=0
+    for(const entry of session.catalogEntries?.()??session.entries){
+      signal.throwIfAborted()
+      entries.push(project(entry))
+      if(++count%batch===0){
+        if(worker){worker.postMessage({entries});entries=[]}
+        await tick()
+      }
+    }
+    if(!worker){
+      for(const value of analyzeSteps(entries,roots,batch)){
+        signal.throwIfAborted()
+        yield value
+        await tick()
+      }
+      return
+    }
+    worker.postMessage({entries})
+    let request={roots,batch}
+    while(true){
+      signal.throwIfAborted()
+      if(failure) throw failure
+      const result=await new Promise((resolve,reject)=>{
+        rejectPending=reject
+        worker.onmessage=event=>resolve(event.data)
+        worker.postMessage(request)
+      })
+      if(result.done) break
+      yield result.value
+      request={}
+    }
+  }finally{worker?.terminate()}
+}
+
+export function createJob(session,{onChange,onError}){
+  let store, opening, pending=Promise.resolve(), closed=false, running
+  const rows=new Map()
+  let state={}, progress={status:'idle',processed:0,total:null,partial:false}
+  const active=()=>!closed&&!session.signal.aborted
+  const allowed=id=>!session.hasEntry||session.hasEntry(id)
+  function emit(){
+    if(active()) onChange({rows:Array.from(rows.values()).filter(r=>!r.removed&&allowed(r.id)),state:{...state},progress:{...progress}})
+  }
+  function serial(fn){
+    const result=pending.then(async()=>{
+      if(active()) return fn()
+    })
+    pending=result.catch(error=>{if(active()&&error.name!=='AbortError') onError(error)})
+    return pending
+  }
+  function hydrate(data){
+    rows.clear()
+    for(const row of data.rows) if(allowed(row.id)) rows.set(row.id,row)
+    state=data.state??{}
+    progress=state.checkpoint?{...state.checkpoint,status:'paused'}:{status:'idle',processed:0,total:null,partial:false}
+    emit()
+  }
+  function load(){
+    if(!opening) opening=serial(async()=>{
+      const db=await openCatalog(session)
+      if(!active()){db.close();return}
+      store=db
+      const data=await store.load()
+      if(active()) hydrate(data)
+    })
+    return opening
+  }
+  async function commit(delta,patch){
+    if(!active()) return
+    const next={...state,...patch}
+    const valid=delta.filter(r=>allowed(r.id))
+    await store.save(valid,next)
+    if(!active()) return
+    state=next
+    for(const r of valid) rows.set(r.id,r)
+  }
+  function interrupt(){
+    running?.abort()
+    running=undefined
+  }
+  async function start(roots=null){
+    await load()
+    if(!active()||!store) return
+    interrupt()
+    const control=running=new AbortController(), {signal}=control
+    const revision=session.revision
+    const check=()=>{
+      signal.throwIfAborted()
+      if(session.revision!==revision) throw new Error('Index modifié. Reprenez l’analyse.')
+    }
+    const batch=globalThis.matchMedia?.('(max-width: 850px)').matches?100:500
+    progress={status:'running',processed:0,total:null,partial:false,roots}
+    let error
+    try{
+      await serial(async()=>{
+        check()
+        try{await commit([],{checkpoint:progress});emit()}catch(e){error=e}
+      })
+      if(error) throw error
+      let last=0
+      for await(const part of batches(session,roots,batch,signal)){
+        check()
+        await serial(async()=>{
+          try{
+            check()
+            const delta=[]
+            for(const row of part.rows){
+              const prev=rows.get(row.id)
+              if(prev?.removed) continue
+              const updated=prev?.manual?{...row,...prev,parent:row.parent,name:row.name}:row
+              if(!prev||JSON.stringify(prev)!==JSON.stringify(updated)) delta.push(updated)
+            }
+            const next={...progress,processed:part.counts.examined,counts:part.counts,partial:part.partial}
+            if(delta.length) await commit(delta,{checkpoint:next})
+            check()
+            progress=next
+            if(Date.now()-last>250){emit();last=Date.now()}
+          }catch(e){error=e}
+        })
+        if(error) throw error
+      }
+      await serial(async()=>{
+        check()
+        try{
+          await commit([],{checkpoint:null})
+          check()
+          progress={...progress,status:'done',total:progress.partial?null:progress.processed}
+          emit()
+        }catch(e){error=e}
+      })
+      if(error) throw error
+    }catch(e){
+      if(active()&&!signal.aborted){
+        progress={...progress,status:'paused'}
+        emit()
+        onError(e)
+      }
+    }finally{if(running===control) running=undefined}
+  }
+  function close(){
+    closed=true
+    interrupt()
+    store?.close()
+    rows.clear()
+    state={}
+    session.signal.removeEventListener('abort',close)
+  }
+  session.signal.addEventListener('abort',close,{once:true})
+  return {load,start,close,
+    pause(){
+      if(!running) return
+      interrupt()
+      progress={...progress,status:'paused'}
+      emit()
+    },
+    resume(){if(progress.status==='paused') return start(progress.roots)},
+    cancel(){
+      interrupt()
+      return serial(async()=>{
+        await commit([],{checkpoint:null})
+        progress={...progress,status:'idle'}
+        emit()
+      })
+    },
+    save(delta,patch={}){return serial(async()=>{await commit(delta,patch);emit()})},
+    sync(){return serial(async()=>{
+      if(running) throw new Error('Suspendez l’analyse avant la synchronisation.')
+      const data=await store.sync()
+      if(active()) hydrate(data)
+    })}
+  }
+}
