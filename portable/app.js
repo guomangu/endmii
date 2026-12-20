@@ -3018,6 +3018,10 @@ $('client-diagnostic').ontoggle=()=>{
   const capability=(label,value)=>label+' '+(value?'disponible':'indisponible')
   $('client-capabilities').textContent=[
     $('app-version').textContent,browser,mode,
+    'Construction '+(import.meta.url.match(/\/(g[a-f0-9]{20})-app\.js/)?.[1] || 'locale'),
+    capability('Pont de diffusion',typeof window.guuuCast==='function'),
+    capability('Sélecteur distant','remote' in HTMLMediaElement.prototype),
+    capability('AirPlay',HTMLMediaElement.prototype.webkitShowPlaybackTargetPicker),
     capability('Écriture de fichier',window.showSaveFilePicker),
     capability('Export de dossier',window.guuuDirectoryPicker || window.showDirectoryPicker),
     capability('Import de dossier',window.guuuPickDirectory || 'webkitdirectory' in $('folders')),
@@ -3416,7 +3420,7 @@ async function downloadOne(entry) {
       render()
       $('export-files').focus()
       progress('Au-delà de 256 Mio, choisissez Télécharger pour enregistrer la sélection dans un dossier.')
-    }else error('Au-delà de 256 Mio, utilisez un appareil autorisant l’écriture dans un dossier local.')
+    }else error('Au-delà de 256 Mio, utilisez un appareil autorisant l’écriture dans un dossier local. [size]')
     return
   }
   if(singleDownload) {
