@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {createIndex,queue} from '../catalog-views.js'
+import {createIndex,queue,planPage} from '../catalog-views.js'
 
 const fixture=JSON.parse(readFileSync(new URL('orbite.json',import.meta.url)))
 const works=()=>fixture.works.map(work=>fixture.sources.filter(s=>s.work===work.id).map(s=>({...work,...s,workId:s.work})))
@@ -197,4 +197,18 @@ test('Le genre TVmaze confirme ou corrige un indice de diffusion local',()=>{
   assert.deepEqual(index.values('anime'),[])
   index.update({...row,anime:false,editorial:{provider:'TVmaze',genres:['Anime','Action']}})
   assert.deepEqual(index.evidence('a','anime','Oui'),['editorial'])
+})
+
+test('Une réservation par œuvre et source, complément au-delà des douze premiers et nouvelle destination',()=>{
+  const works=Array.from({length:14},(_,i)=>[{id:String(i),group:'g'+i,title:'Homonyme'}])
+  const groups=works.slice(0,12).map((list,i)=>({id:i,priority:0,items:[list]}))
+  const other={id:'genre',priority:1,items:[[{id:'no'}],...works]}
+  const allowed=row=>row.id!=='no'
+  const page=planPage([...groups,other,other],allowed)
+  assert.equal(page.length,13)
+  assert.deepEqual(page.at(-1).visible,works.slice(12))
+  assert.equal(planPage([other],allowed)[0].visible.length,12)
+  const versions={id:1,priority:0,items:[[{id:'a',group:'film'}],[{id:'b',group:'film'}]]}
+  assert.equal(planPage([versions],allowed)[0].visible.length,1)
+  assert.equal(planPage([versions],allowed,true)[0].visible.length,2)
 })

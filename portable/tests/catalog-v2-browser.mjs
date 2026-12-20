@@ -55,10 +55,12 @@ async function verify(browser,width){
   })
   await context.setOffline(true)
   const cards=name=>page.locator('.mc-card').filter({hasText:name})
-  await cards('Orbite').nth(1).waitFor()
-  for(const label of ["Science-fiction","Les Confins"]){
-    const rail=page.locator("h3").filter({hasText:label}).locator("xpath=../following-sibling::*[1]")
-    assert.equal(await rail.locator(".mc-card").filter({hasText:"Orbite"}).count(),1)
+  await cards('Orbite').first().waitFor(); assert.equal(await cards('Orbite').count(),1)
+  for(const [axis,label] of [['Genres','Science-fiction'],['Univers','Les Confins']]){
+    await page.getByRole('button',{name:axis,exact:true}).click()
+    await page.getByRole('button',{name:'Tout voir · '+(axis==='Genres'?'Genre':'Univers')+' · '+label,exact:true}).click()
+    assert.equal(await cards('Orbite').count(),1)
+    await page.getByRole('button',{name:'← Vue précédente',exact:true}).click()
   }
   await page.screenshot({path:'target/qa-v2/orbite-'+width+'.png',fullPage:true})
   assert.equal(await page.locator('h3').filter({hasText:'Genre isolé'}).count(),0)
@@ -70,7 +72,7 @@ async function verify(browser,width){
   await cards('Hunter').first().click()
   await button('← Retour').click()
   await button('← Vue précédente').click()
-  await cards('Orbite').nth(1).waitFor()
+  await cards('Orbite').first().waitFor(); assert.equal(await cards('Orbite').count(),1)
   const panel=page.locator('.mc-organize')
   await panel.locator('summary').click()
   const group=panel.locator("select").first()

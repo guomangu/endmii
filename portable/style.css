@@ -642,8 +642,9 @@ aside,.tools{gap:.6rem}
 .mc-feature>div:first-child:empty:not(.mc-cover){display:none}
 .mc-cover{width:min(180px,100%);aspect-ratio:2/3;border-radius:12px;background:linear-gradient(140deg,#425989,#1c2335)}
 .mc-feature>div:last-child{flex:1 1 270px}
+.mc-feature>div:first-child:empty:not(.mc-cover)+div{grid-column:1/-1}
 .mc-feature p{margin-block:.5rem}
-.mc-feature a{color:var(--accent);display:inline-flex;align-items:center;min-height:44px;margin-inline-end:.8rem}
+#catalog-home .mc-feature a{color:#d7e8f6;display:inline-flex;align-items:center;min-height:44px;margin-inline-end:.8rem}
 #catalog-home .actions details{max-width:100%}
 #catalog-home details button{margin:2px}
 .mc-proposals{max-height:48dvh;overflow:auto}
@@ -729,17 +730,17 @@ aside,.tools{gap:.6rem}
 #catalog-home .mc-nav details:not([open]) summary{color:var(--muted)}
 .mc-auto:not(:empty){display:block;padding-block:.4rem}
 .mc-feature{
-  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:1rem;
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:1rem;
   padding:clamp(1.2rem,4cqi,3rem);margin-block:1rem;border-radius:1.4rem;overflow:hidden;color:white;
   background:radial-gradient(ellipse at 93% 21%,#396a80,transparent 58%),linear-gradient(125deg,#101428,#242d52)
 }
 .mc-feature h2{color:inherit;font-size:clamp(1.5rem,5cqi,3.8rem);line-height:1.05;letter-spacing:-.04em;overflow-wrap:anywhere}
-.mc-feature p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;max-width:60ch}
+#catalog-home .mc-feature p{color:white;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;max-width:60ch}
 .mc-feature small{color:#d7e8f6}
 .mc-feature .mc-cover{max-width:min(28cqi,175px)}
 #catalog-home .mc-feature .primary{background:white;color:#101428;border:0;border-radius:2rem;padding-inline:1.4rem}
 #catalog-home .mc-body>.actions>h3{font-size:clamp(1.12rem,2.1cqi,1.55rem);line-height:1.2}
-#catalog-home .mc-rail .mc-card{flex-basis:clamp(120px,37cqi,185px)}
+#catalog-home .mc-rail .mc-card{flex-basis:clamp(120px,37cqi,164px)}
 #catalog-home .mc-card[data-verified] b{box-shadow:inset 0 0 0 1px #ffffff42}
 .mc-manage{margin-block:2rem;border-top:1px solid var(--line);color:var(--muted)}
 @container(max-width:500px){

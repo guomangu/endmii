@@ -212,12 +212,9 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView,localA
     details.append(el('small','Les axes personnels restent dans ce profil sur cet appareil.'),field,name,input,suggestions,button('Ajouter au groupe',()=>update(field.value,input.value.trim(),false)))
     return details
   }
+  let landing=createIndex([],source,localAxes())
   function draw(lists,body,cards,auto){
-    if(!lists){
-      body.append(button('Explorer les groupes',()=>{panel.open=true}))
-      return false
-    }
-    if(!cached || cached.lists!==lists) cached={lists,index:createIndex(lists instanceof Map?lists.values():lists,source,localAxes())}
+    if(!cached || cached.lists!==lists) cached={lists,index:lists instanceof Map?landing:createIndex(lists,source,localAxes())}
     const {index}=cached
     if(open) configure(index)
     if(trail.length) body.append(button('← Vue précédente',back))
@@ -242,7 +239,9 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView,localA
     const settings={sortGroups:'count',missing:!!state.groupBy,...state}
     let groups=state.groupBy ? index.view(settings) :
       axes.flatMap(groupBy=>{
-        const entries=index.view({...settings,groupBy})
+        const landingPage=index===landing && !Object.keys(state).length
+        const entries=landingPage && cached.axes?.get(groupBy) || index.view({...settings,groupBy})
+        if(landingPage) (cached.axes??=new Map()).set(groupBy,entries)
         for(const entry of entries) axisOf.set(entry,groupBy)
         return entries
       })
@@ -264,7 +263,7 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView,localA
       const visit=()=>{selected=group.id;refresh()}
       if(state.layout==='tiles' || state.collapseAxes?.includes(axisOf.get(group))) body.append(button(group.label+' · '+group.lists.length,visit,'mc-tile'))
       else{
-        cards(group.label,group.lists,true,group.lists.length,false,visit)
+        cards(group.label,group.lists,true,group.lists.length,false,visit,group.id)
         const tools=el('div','','actions')
         tools.append(button('Tout voir · '+group.label,visit))
         if(!state.groupBy && panel.open) tools.append(button(pinned.includes(group.id)?'Désépingler':'Épingler',()=>apply({...state,pinned:pinned.includes(group.id)?pinned.filter(id=>id!==group.id):[group.id,...pinned]})),
@@ -278,12 +277,12 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView,localA
       if(current.children?.length){
         for(const child of current.children.slice(0,limit)){
           const openChild=()=>visit({...state,groupBy:'none',subgroupBy:'',filters:{...state.filters,[state.groupBy]:[current.value],[state.subgroupBy]:[child.value]}})
-          cards(child.label,child.lists,true,child.lists.length,false,openChild)
+          cards(child.label,child.lists,true,child.lists.length,false,openChild,child.id)
           body.append(button('Tout voir · '+child.label,openChild))
           actions(child)
         }
         if(current.children.length>limit) body.append(button('Autres sous-groupes',()=>{limit+=6;refresh()}))
-      }else cards(current.label,current.lists,false)
+      }else cards(current.label,current.lists,false,current.lists.length,false,null,current.id)
       return current.lists
     }
     if((active && !state.groupBy) || state.groupBy==='none' || ['grid','compact'].includes(state.layout)){
@@ -300,5 +299,9 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView,localA
     }else if(active) body.append(el('p','Aucun résultat pour cette vue.'))
     return active?index.view({...settings,groupBy:'none',subgroupBy:''})[0]?.lists||[]:false
   }
-  return {panel,draw,links,apply,get selected(){return selected},get state(){return state},reset(){trail=[];state={};selected='';cached=null;limit=firstPage()},invalidate(){cached=null}}
+  return {panel,draw,links,apply,
+    update(row,key){landing.update(row,key);cached=null},
+    remove(id){landing.remove(id);cached=null},
+    rebuild(lists){landing=createIndex(lists,source,localAxes());cached=null},
+    get selected(){return selected},get state(){return state},reset(){trail=[];state={};selected='';cached=null;limit=firstPage()},invalidate(){cached=null}}
 }
