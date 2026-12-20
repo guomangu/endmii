@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-20T18:20:52+01:00_
+_Dernière mise à jour : 2026-12-20T19:20:31+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -32,5 +32,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Correctifs locaux intégrés. Qualification acoustique, récepteurs physiques, Windows, téléphone, gestionnaire HTTPS et IAM à reprendre sur appareils et environnement de qualification disponibles.
 - [-] **103 · Import Fedora et codes indépendants du site** (`BLOCKED` — 2026-12-18T22:30:02+01:00)
   - 741207d, DNF neuf et mise à jour validés en conteneurs Fedora 44 et 45, arbre et empreintes validés avec pont GTK sur hôte. Bubblewrap imbriqué indisponible. Reprendre le dialogue depuis le menu Wayland physique et les essais sur Windows, téléphone et stockage de qualification dès disponibilité.
-- [-] **Audit RC27 · Qualification Android, TV et livraison** (`BLOCKED` — 2026-12-20T18:20:52+01:00)
-  - Aucun récepteur physique, téléphone ADB ni identifiant Cast enregistré disponible. Déployer les trois origines HTTPS du kit, enregistrer le récepteur, puis qualifier un long film sur Chrome Android, PWA et Fedora 44 avec débit, mémoire, pause, reprise et verrouillage. Recontrôler le site public.
+- [-] **Audit RC27 · Qualification Android, TV et livraison** (`BLOCKED` — 2026-12-20T19:20:31+01:00)
+  - Pas d’ID ni de TV ou téléphone de qualification disponibles. Héberger le récepteur GUUU HTTPS, enregistrer son ID Google Cast, configurer séparément le RPM 27 et le site Web. Vérifier association, débit, confidentialité LAN et arrêt sur TV réelle, depuis Chrome Android, PWA et Fedora. Aucun repli en clair.
