@@ -111,3 +111,11 @@ test('G13 G14 G15 · invités, tomes, chapitres et identifiants opaques',()=>{
   assert.deepEqual([r.z.title,r.z.volume,r.z.chapter],['Orbite',3,12])
   assert.ok([r.p,r.v].every(row=>row.personal&&row.review&&row.type==='unknown'))
 })
+
+test('Dossier mixte · deux versions au même numéro ne deviennent pas certaines avec une série voisine',()=>{
+  const files=['Nord S01E01.mkv','Nord S01E01 720p.mkv','Sud S01E01.mkv','Vidéo à classer.mkv'].map((name,i)=>file(String(i),name))
+  const {rows}=analyze(files)
+  assert.ok(rows.filter(r=>r.title==='Nord').every(r=>r.review))
+  assert.equal(rows.find(r=>r.title==='Sud').review,false)
+  assert.equal(rows.find(r=>r.id==='3').type,'unknown')
+})

@@ -209,7 +209,7 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
     }
     const active=state.sort || state.groupBy || Object.keys(state.filters||{}).length || Object.keys(state.exclude||{}).length || state.layout==='grid' || state.layout==='compact'
     const current=groups.find(g=>g.id===selected)
-    summary.textContent='Organiser'+(state.groupBy?' · '+(AXES[state.groupBy]||'Aucun'):'')+' · '+groups.length+' groupes'
+    summary.textContent='Organiser'+(state.groupBy?' · '+(AXES[state.groupBy]||'Aucun'):'')+' · '+groups.length+(groups.length===1?' groupe':' groupes')
     body.classList.toggle('mc-compact',state.layout==='compact')
     function actions(group){
       const row=el('div','','actions')

@@ -453,7 +453,10 @@ export function mount(session,actions){
       if(!title){name.focus();return}
       const item={title,organization:organize.state,tab,term:search.value.slice(0,200),filter:filter.value,perFile:fileMode.checked,
         facets:Object.fromEntries(Object.entries(facets).map(([id,input])=>[id,input.value]))}
-      await job.save([],{savedViews:[item,...savedViews.filter(v=>v.title!==title)].slice(0,30)})
+      const others=savedViews.filter(v=>v.title!==title)
+      name.setCustomValidity(others.length>=100?'Supprimez une vue avant d’en ajouter une autre.':'')
+      name.oninput=()=>name.setCustomValidity('')
+      if(name.reportValidity()) await job.save([],{savedViews:[item,...others]})
     }))
     if(!savedViews.length) return
     const list=el('select')

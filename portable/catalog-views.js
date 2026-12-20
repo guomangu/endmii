@@ -164,7 +164,7 @@ export function createIndex(lists,source=r=>r){
         const branch=[...path,axis||'none',tag?.key??null]
         const value=tag?.value??null
         let children
-        result.push({id:JSON.stringify(branch),value,label:flat?'Tous':AXES[axis]+' · '+(value??'À préciser'),lists,recent,
+        result.push({id:JSON.stringify(branch),value,label:flat?'Tous':axis==='anime'&&value==='Oui'?'Animés':AXES[axis]+' · '+(value??'À préciser'),lists,recent,
           get children(){ return children??=sub&&sub!=='none'?groups(sub,members,branch):[] }})
       }
       return result.sort((a,b)=>((sortGroups||sort)==='count'?b.lists.length-a.lists.length:

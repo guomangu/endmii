@@ -305,7 +305,7 @@ function classify(e,folders,stem,isAudio,neighbours){
     film=film.slice(0,part.index).trim()
   }
   const dated=/^(.+?) \(?((?:18|19|20)\d\d)\)?$/.exec(film)
-  if(!dated){ row.type='film'; row.title=film||label; return row }
+  if(!dated){ row.title=film||label; row.reason='Vidéo sans identité confirmée'; return row }
   row.year=Number(dated[2])
   if(/\b(?:18|19|20)\d\d\b/.test(dated[1])&&!/^\d{4}(?: |$)/.test(dated[1])){
     row.reason='Plusieurs années possibles'
@@ -335,6 +335,8 @@ function observe(context,e){
   const match=/^(.+?) s(\d{1,3}) ?e(\d{1,4})(?: |$)/i.exec(clean(name.slice(0,dot)))
   if(!match) return
   const title=match[1], season=+match[2], number=+match[3], parent=e.parent||''
+  const identity=JSON.stringify([parent,key(title),season,number])
+  context.positions.set(identity,context.positions.has(identity)?2:1)
   const bucket=context.series.get(parent)||{title,season,numbers:new Map()}
   if(key(bucket.title)!==key(title)||bucket.season!==season) bucket.mixed=true
   else{
@@ -344,16 +346,20 @@ function observe(context,e){
   context.series.set(parent,bucket)
 }
 
+function repeatedPosition(e,stem,context){
+  const match=/^(.+?) s(\d{1,3}) ?e(\d{1,4})(?: |$)/i.exec(clean(stem))
+  return !!match && context.positions.get(JSON.stringify([e.parent||'',key(match[1]),+match[2],+match[3]]))===2
+}
+
 function contextualize(row,stem,context){
   const candidate=context.series.get(row.parent)
-  if(row.absolute!==undefined&&candidate){
+  if(row.absolute!==undefined&&candidate&&row.review){
     if(candidate.mixed) row.reason='Plusieurs séries ou saisons voisines'
     else if(candidate.numbers.size>=3&&!candidate.numbers.has(row.absolute)&&!generic.test(candidate.title)){
       row.suggestion={title:candidate.title,season:candidate.season,episode:row.absolute}
       row.reason='Série suggérée par les épisodes voisins'
     }
-  }else if(row.type==='series'&&candidate&&!candidate.mixed&&row.season===candidate.season&&
-    key(row.title)===key(candidate.title)&&candidate.numbers.get(row.episodes[0])===2){
+  }else if(row.type==='series' && candidate && repeatedPosition(row,stem,context)){
     row.review=true
     row.reason='Plusieurs sources pour ce numéro'
   }
@@ -369,7 +375,7 @@ function contextualize(row,stem,context){
 function dependencies(e,folders,stem,context){
   const b=context.series.get(e.parent)
   let series=null
-  if(b?.mixed) series='mixed'
+  if(b?.mixed) series=['mixed',repeatedPosition(e,stem,context)]
   else if(b){
     const label=labelFor(stem)
     const match=episodePattern.exec(label)
@@ -379,7 +385,7 @@ function dependencies(e,folders,stem,context){
   const ids=context.sidecars.size?context.sidecars.get(JSON.stringify([e.parent,key(stem)])):null
   // The token is keyed by source id in the caller's map. No hash collisions,
   // no repeated field names or duplicated immediate parent id in every record.
-  return JSON.stringify([5,e.parent,e.name,e.size,e.mime,e.modified,e.revision,e.importedAt,e.media,
+  return JSON.stringify([6,e.parent,e.name,e.size,e.mime,e.modified,e.revision,e.importedAt,e.media,
     e.knownTags,e.partial,...folders.map((f,i)=>i?[f.id,string(f.name,1024)]:string(f.name,1024)),
     series,ids?.length<=8?ids.slice().sort():ids?'overflow':null])
 }
@@ -402,7 +408,7 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
   }
   if(selected) for(const id of selected) if(id&&!index.has(id)) partial=true
   const ancestors=new Map()
-  const context={series:new Map(),sidecars:new Map()}
+  const context={series:new Map(),positions:new Map(),sidecars:new Map()}
   // 0 unavailable, 1 authorised outside selection, 2 in selection.
   for(const e of index.values()){
     if(++i%batch===0){ yield page(); rows=[] }
