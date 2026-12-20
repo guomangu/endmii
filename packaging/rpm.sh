@@ -22,7 +22,7 @@ done
 cat >"$top/SPECS/guuu.spec" <<'SPEC'
 Name: guuu
 Version: %{guuu_version}
-Release: 26.fc44
+Release: 27.fc44
 Summary: GUUU encrypted desktop storage
 License: NOASSERTION
 ExclusiveArch: x86_64
@@ -31,7 +31,7 @@ AutoReqProv: no
 %endif
 Suggests: nodejs >= 22
 Requires: gtk3, webkit2gtk4.1, zenity, python3, poppler-utils
-Requires: python3dist(pychromecast) >= 13.1, python3dist(aiohttp)
+Requires: python3dist(pychromecast) >= 13.1
 Requires: /usr/bin/ffmpeg, /usr/bin/ffprobe, /usr/bin/prlimit, /usr/bin/secret-tool
 Requires: gnome-keyring, dbus, ca-certificates, gstreamer1-plugins-base, gstreamer1-plugins-good
 Requires: gstreamer1-plugins-bad-free
@@ -61,5 +61,5 @@ rpmbuild -bb --target x86_64 \
   --define 'build_mtime_policy clamp_to_source_date_epoch' \
   --define '_rpmfilename %{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}.rpm' \
   "$top/SPECS/guuu.spec"
-name="guuu-$version-26.fc44.x86_64.rpm"
+name="guuu-$version-27.fc44.x86_64.rpm"
 mv -f -- "$top/RPMS/$name" "$2/$name"

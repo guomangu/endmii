@@ -208,3 +208,22 @@ test('Un verrouillage pendant le démarrage empêche une session tardive',async(
   assert.equal(stopped,true)
   assert.equal(coord.getActiveSession(),null)
 })
+
+test('Canal TV : séparation des sessions et des sens, intégrité et ordre des trames',async()=>{
+  const {channel,pairingCode}=await import('../cast-channel.js')
+  const id=crypto.randomUUID(),secret=pairingCode()
+  const a=await channel(id,secret),tv=await channel(id,secret,true)
+  const frame=await a.seal({type:'begin',size:5*1024**3})
+  assert.deepEqual(await tv.open(frame),{type:'begin',size:5*1024**3})
+  await assert.rejects(tv.open(frame))
+  const other=await channel(id,secret,true)
+  const damaged={...frame,data:(frame.data[0]==='A'?'B':'A')+frame.data.slice(1)}
+  await assert.rejects(other.open(damaged))
+  await assert.rejects(a.open(frame))
+  const another=await channel(crypto.randomUUID(),secret,true)
+  await assert.rejects(another.open(frame))
+  const second=await a.seal(new Uint8Array([0,255,42]))
+  assert.deepEqual(await tv.open(second),new Uint8Array([0,255,42]))
+  tv.close()
+  await assert.rejects(tv.seal({type:'pong'}))
+})

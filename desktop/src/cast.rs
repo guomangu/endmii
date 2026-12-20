@@ -111,7 +111,7 @@ fn secure(
     if op == "secure-send" {
         let session = cast.secure.as_ref().filter(|s| s.id == id).ok_or(FAILED)?;
         let msg = &payload["message"];
-        if msg["id"] != id || !matches!(msg["type"].as_str(), Some("hello" | "pair" | "packet")) {
+        if msg["id"] != id || !matches!(msg["type"].as_str(), Some("hello" | "packet")) {
             return Err(FAILED.into());
         }
         let line = msg.to_string();
@@ -484,7 +484,7 @@ pub fn discover_batch(cast: &mut Cast, seconds: u8) -> Reply<Value> {
     if !matches!(seconds, 2 | 3 | 5) {
         return Err(FAILED.into());
     }
-    let mut found = invoke(json!({"action":"discover","seconds":seconds})).map_err(
+    let mut found = invoke(json!({"action":"discover","seconds":seconds,"secureOnly":true})).map_err(
         |_| "Découverte indisponible. Vérifiez Python et les bibliothèques de diffusion.",
     )?;
     let devices = found["devices"].as_array_mut().ok_or(FAILED)?;
@@ -495,7 +495,7 @@ pub fn discover_batch(cast: &mut Cast, seconds: u8) -> Reply<Value> {
         let state = found["states"][key].as_str().ok_or(FAILED)?;
         if !matches!(
             state,
-            "ok" | "network" | "missing" | "timeout" | "incompatible" | "failed"
+            "ok" | "network" | "missing" | "timeout" | "incompatible" | "failed" | "unavailable"
         ) {
             return Err(FAILED.into());
         }
@@ -612,9 +612,9 @@ pub fn attach(view: &webkit2gtk::WebView, root: &str) {
                             "embedded": true,
                             "python": has_py,
                             "protocols": {
-                                "cast": if has_py { "ready" } else { "missing" },
-                                "dlna": if has_py { "ready" } else { "missing" },
-                                "airplay": if has_py { "ready" } else { "missing" }
+                                "cast": if has_py && app_id().is_some() { "ready" } else { "missing" },
+                                "dlna": "unavailable",
+                                "airplay": "unavailable"
                             }
                         }
                     })

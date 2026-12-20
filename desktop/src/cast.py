@@ -617,11 +617,12 @@ async def execute(request):
     if action == "discover":
         seconds = request.get("seconds", 3)
         require(type(seconds) is int and seconds in (2, 3, 5))
-        scans = (asyncio.to_thread(cast_discovery, seconds), dlna_discovery(seconds),
-                 airplay_discovery(seconds))
+        scans = [asyncio.to_thread(cast_discovery, seconds)]
+        if not request.get("secureOnly"):
+            scans.extend((dlna_discovery(seconds), airplay_discovery(seconds)))
         groups = await asyncio.gather(*(asyncio.wait_for(scan, seconds + 5) for scan in scans),
                                       return_exceptions=True)
-        states = {}
+        states = {"DLNA":"unavailable", "AirPlay":"unavailable"}
         devices = []
         for protocol, group in zip(("Cast", "DLNA", "AirPlay"), groups):
             if isinstance(group, list):

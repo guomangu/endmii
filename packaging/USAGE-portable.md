@@ -24,9 +24,10 @@ chemin absolu du dossier sauvegardé.
 Dans Réglages, ajouter une connexion S3 uniquement si nécessaire.
 Le web complet et le compagnon se lancent depuis le coffre déverrouillé.
 Leurs liens privés doivent rester sur ce poste. Choisir Quitter après usage.
-Pour la diffusion facultative, définir GUUU_CAST_PYTHON avant le démarrage
-avec le chemin absolu d’un interpréteur dédié disposant de PyChromecast 14.1.1,
-async-upnp-client 0.49.2 et pyatv 0.18.0. Aucun environnement Python n’est fourni.
+Pour la diffusion chiffrée, utiliser Mon Drive et un récepteur GUUU Google Cast enregistré.
+Configurer son identifiant dans GUUU_CAST_APP_ID avant le lancement ou dans /etc/guuu/cast-app-id.
+Le contrôleur utilise PyChromecast 13.1. Ouvrir un MP4, choisir Diffuser, puis saisir le code secret de la TV.
+Garder le panneau ouvert. Aucun mode HTTP de secours.
 
 Paquet local d’essai, non signé. Les sommes SHA-256 permettent de comparer
 les fichiers, sans authentifier leur provenance. Licence de distribution non précisée.
