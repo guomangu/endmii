@@ -367,6 +367,7 @@ export function mount(session,actions){
     const poster=el('div'), details=el('div')
     group.append(poster,details)
     body.append(group)
+    if(creditUrl(first.editorial)) poster.className='mc-cover'
     art.show(poster,first)
     const episodes=new Set()
     let seconds=0, measured=0
