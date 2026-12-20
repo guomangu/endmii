@@ -1,6 +1,22 @@
 import {project,analyzeSteps} from './catalog-engine.js'
 import {openCatalog} from './catalog-store.js'
 
+// Classification stays under the user's control. Technical observations
+// describe the current index, never an older version of the same source.
+function refreshSource(prev,row){
+  if(!prev?.manual) return typeof prev?.watched==='boolean'?{...row,watched:prev.watched}:row
+  const next={...prev}
+  for(const key of ['name','parent','media','size','knownTags','mime','revision','modified','importedAt']){
+    if(key in row) next[key]=row[key]
+    else delete next[key]
+  }
+  if(['size','revision'].some(k=>k in prev && k in row && prev[k]!==row[k])){
+    next.review=true
+    next.reason='Source modifiée, classement à confirmer'
+  }
+  return next
+}
+
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0))
 
 async function* batches(session,roots,batch,signal){
@@ -55,6 +71,7 @@ async function* batches(session,roots,batch,signal){
 export function createJob(session,{onChange,onError}){
   let store, opening, pending=Promise.resolve(), closed=false, running
   const rows=new Map()
+  let batchLimit=Infinity
   let state={}, progress={status:'idle',processed:0,total:null,partial:false}
   const active=()=>!closed&&!session.signal.aborted
   const allowed=id=>!session.hasEntry||session.hasEntry(id)
@@ -85,15 +102,14 @@ export function createJob(session,{onChange,onError}){
     })
     return opening
   }
-  async function commit(delta,patch){
+  async function commit(delta,patch,options){
     if(!active()) return
     const next={...state,...patch}
     if(delta.some(row=>!allowed(row.id)||row.conflicts?.length)) throw new Error('Droit retiré ou choix en conflit.')
-    const valid=delta
-    await store.save(valid,next)
+    await store.save(delta,next,options)
     if(!active()) return
     state=next
-    for(const r of valid) rows.set(r.id,r)
+    for(const r of delta) rows.set(r.id,r)
   }
   function interrupt(){
     running?.abort()
@@ -110,12 +126,13 @@ export function createJob(session,{onChange,onError}){
       signal.throwIfAborted()
       if(session.revision!==revision) throw new Error('Index modifié. Reprenez l’analyse.')
     }
-    const batch=globalThis.matchMedia?.('(max-width: 850px)').matches?100:500
+    const batch=Math.min(batchLimit,globalThis.matchMedia?.('(max-width: 850px)').matches?100:500)
+    const scan={automatic:true,revision}
     progress={status:'running',processed:0,total:null,partial:false,roots}
     let error
     try{
       await serial(async()=>{
-        try{check();await commit([],{checkpoint:progress});emit()}catch(e){error=e}
+        try{check();await commit([],{checkpoint:progress},scan);emit()}catch(e){error=e}
       })
       if(error) throw error
       let last=0, shown=false
@@ -128,11 +145,11 @@ export function createJob(session,{onChange,onError}){
             for(const row of part.rows){
               const prev=rows.get(row.id)
               if(prev?.removed||prev?.conflicts?.length) continue
-              const updated=prev?.manual?{...row,...prev,parent:row.parent,name:row.name}:row
+              const updated=refreshSource(prev,row)
               if(!prev||JSON.stringify(prev)!==JSON.stringify(updated)) delta.push(updated)
             }
             const next={...progress,processed:part.counts.examined,counts:part.counts,partial:part.partial}
-            if(delta.length) await commit(delta,{checkpoint:next})
+            if(delta.length) await commit(delta,{checkpoint:next},scan)
             check()
             progress=next
             if((!shown&&delta.length)||Date.now()-last>250){emit();last=Date.now();shown||=delta.length>0}
@@ -143,7 +160,7 @@ export function createJob(session,{onChange,onError}){
       await serial(async()=>{
         try{
           check()
-          await commit([],{checkpoint:null})
+          await commit([],{checkpoint:null},scan)
           check()
           progress={...progress,status:'done',total:progress.partial?null:progress.processed}
           emit()
@@ -152,7 +169,11 @@ export function createJob(session,{onChange,onError}){
       if(error) throw error
     }catch(e){
       if(active()&&!signal.aborted){
-        progress={...progress,status:'paused'}
+        const quota=e.code==='CATALOG_QUOTA'||e.name==='QuotaExceededError'
+        if(quota) batchLimit=Math.max(10,Math.floor(batch/2))
+        const message=quota?'Stockage plein. Libérez de l’espace puis reprenez avec des lots plus petits.':
+          session.revision!==revision?'Index modifié. Reprenez l’analyse.':'Lot non enregistré. Reprenez l’analyse.'
+        progress={...progress,status:'paused',error:message}
         emit()
         onError(e)
       }

@@ -53,3 +53,37 @@ test('Les refus de sauvegarde et de synchronisation sont transmis à la vue',asy
   await assert.rejects(job.sync(),/offline/)
   job.close()
 })
+
+test('Quota pendant le lot, reprise réduite, renommage et remplacement signalé',async()=>{
+  let view,quota=true
+  const entries=Array.from({length:501},(_,i)=>({id:String(i),parent:'',name:'Orbite.2020.mkv',size:10}))
+  const errors=[],sizes=[]
+  const session={signal:new AbortController().signal,revision:1,entries,openMediaCatalog:()=>({
+    load:()=>({rows:[]}),close(){},save(delta,state,options){
+      if(!delta.length||!options?.automatic) return
+      sizes.push(delta.length)
+      if(quota) throw Object.assign(Error(),{code:'CATALOG_QUOTA'})
+    }
+  })}
+  const job=createJob(session,{onError:e=>errors.push(e),onChange:data=>{view=data}})
+  await job.start()
+  assert.equal(view.progress.status,'paused')
+  assert.match(view.progress.error,/Stockage plein/)
+  assert.equal(view.rows.length,0)
+  quota=false
+  await job.resume()
+  assert.ok(Math.max(...sizes.slice(1))<sizes[0])
+  const [a,b]=view.rows
+  await job.save([{...a,title:'Choisi',manual:true},{...b,watched:true}])
+  entries[0].size=20
+  entries[0].name='Autre.mkv'
+  session.revision++
+  await job.start()
+  assert.equal(view.rows[0].name,'Autre.mkv')
+  assert.equal(view.rows[0].size,20)
+  assert.equal(view.rows[0].title,'Choisi')
+  assert.ok(view.rows[0].review)
+  assert.equal(view.rows[1].watched,true)
+  assert.equal(errors.length,1)
+  job.close()
+})
