@@ -1,3 +1,4 @@
+import {artworkView} from './catalog-art.js'
 import {compareRows} from './catalog-engine.js'
 import {createJob} from './catalog-job.js'
 import {onlinePanel,clearOnline,creditUrl} from './catalog-online.js'
@@ -21,14 +22,54 @@ function matchesText(text,term){
   }
   return false
 }
-const types={film:'Films',series:'Séries',music:'Musique',unknown:'Non identifiés',bonus:'Bonus'}
-const title=r=>r.type==='music' && r.album || r.title || r.name
+const types={film:'Films',series:'Séries',music:'Musique',podcast:'Podcasts',audiobook:'Livres audio',unknown:'Non identifiés',bonus:'Bonus'}
+const audio=type=>['music','podcast','audiobook'].includes(type)
+const title=r=>audio(r.type) && r.album || r.title || r.name
 const review=r=>r.review || r.conflicts?.length || r.type==='unknown'
 const key=r=>r.group || r.id
 export function mount(session,actions){
   const home=document.getElementById('catalog-home'), bar=document.getElementById('catalog-progress')
-  let rows=[], progress={}, closed=false, reduced=false, page=0, tab='Accueil', detail, undo, timer, lastCard
-  let excluded=new Set()
+  let rows=[], progress={}, closed=false, reduced=false, page=0, tab='Accueil', detail, timer, lastCard
+  const art=artworkView(session)
+  let excluded=new Set(), undo=[], queue=[], online=false, pendingSave=false
+  const queueSet=new Set()
+  function enqueue(list){
+    for(const row of list) if(source(row) && !queueSet.has(row.id)) queueSet.add(row.id)
+    queue=[...queueSet]
+    render()
+  }
+  function queuePanel(){
+    const byId=new Map(rows.map(row=>[row.id,row]))
+    const items=queue.map(id=>byId.get(id)).filter(row=>row && source(row))
+    if(!items.length) return
+    const panel=el('details'), controls=el('div','','actions')
+    panel.append(el('summary','File de lecture · '+items.length))
+    controls.append(button('Lire la file',()=>play(items),'primary'),button('Vider la file',()=>{
+      queueSet.clear()
+      queue=[]
+      render()
+    }))
+    if(session.access==='owner') controls.append(button('Enregistrer comme liste',()=>playlist(items)))
+    panel.append(controls)
+    let offset=0
+    const more=button('Voir plus',append)
+    function append(){
+      more.remove()
+      for(const row of items.slice(offset,offset+30)) panel.append(button('Retirer · '+row.name,()=>{
+        queueSet.delete(row.id)
+        queue=[...queueSet]
+        render()
+      }))
+      offset+=30
+      if(offset<items.length) panel.append(more)
+    }
+    panel.ontoggle=()=>{if(panel.open && !offset) append()}
+    nav.append(panel)
+  }
+  function playlist(list){
+    const files=list.map(source)
+    if(files.length && files.every(Boolean) && session.access==='owner') actions.playlist(files)
+  }
   function privateFolder(row){
     let file=source(row)
     for(let depth=0;file && depth<256;depth++){
@@ -46,6 +87,8 @@ export function mount(session,actions){
     rows=data.rows
     progress=data.progress
     excluded=new Set(data.state?.excludedFolders||[])
+    undo=(data.state?.undo||[]).filter(op=>op.before.every(allowed))
+    online=data.state?.onlineMode
     status()
     if(progress.status==='running'){
       timer??=setTimeout(()=>{timer=null;if(!detail) render()},350)
@@ -77,6 +120,7 @@ export function mount(session,actions){
       const c=progress.counts
       line.append(el('small',c.classified+' classés · '+c.review+' à vérifier · '+c.unknown+' inconnus · '+c.auxiliary+' annexes · '+c.ignored+' écartés · '+c.errors+' erreurs'))
     }
+    if(!online && !reduced && status==='done') line.append(el('small','Sur cet appareil · Aucune recherche externe automatique. Options en ligne dans Médias.'))
     bar.replaceChildren(line)
   }
   const refreshStatus=status
@@ -93,11 +137,84 @@ export function mount(session,actions){
   function change(name){
     tab=name;detail=null;page=0;render()
   }
+  function current(list){
+    const index=new Map(rows.map(row=>[row.id,row]))
+    return list.every(row=>allowed(row) && (row.removed?!index.has(row.id):
+      JSON.stringify(row)===JSON.stringify(index.get(row.id))))
+  }
+  function stale(){
+    const warning=el('p','Le classement a changé. Vérifiez la fiche avant de recommencer.')
+    warning.setAttribute('role','alert')
+    nav.append(warning)
+  }
   async function save(next,previous){
-    if(!next.every(allowed)) return
-    await job.save(next,{})
-    undo=previous
-    if(!closed){detail=null;render()}
+    if(pendingSave || !next.every(allowed) || !current(previous)) return stale()
+    // Bounded, encrypted and local. Replaying a stale operation must never overwrite a later choice.
+    const history=undo.slice(-9)
+    if(previous.length<=200 && !previous.some(row=>row.conflicts?.length)){
+      history.push({before:previous,after:next})
+      while(history.length && (history.reduce((n,op)=>n+op.before.length,0)>200 ||
+        JSON.stringify(history).length>300000)) history.shift()
+    }else history.length=0
+    pendingSave=true
+    try{
+      await job.save(next,{undo:history})
+      if(!closed){detail=null;render()}
+    }finally{pendingSave=false}
+  }
+  async function revert(){
+    const op=undo.at(-1)
+    if(!op || pendingSave || !current(op.after)) return stale()
+    pendingSave=true
+    try{
+      await job.save(op.before,{undo:undo.slice(0,-1)})
+      if(!closed){detail=null;render()}
+    }finally{pendingSave=false}
+  }
+  async function reidentify(list){
+    const revision=session.revision, target=detail
+    const proposals=await job.start(list.map(r=>r.id),{preview:true})
+    if(closed || target!==detail || home.hidden || !Array.isArray(proposals)) return
+    if(revision!==session.revision || !current(list)) return stale()
+    clearOnline()
+    art.clear()
+    const old=new Map(list.map(row=>[row.id,row]))
+    const valid=proposals.filter(row=>old.has(row.id) && allowed(row) && !old.get(row.id).conflicts?.length)
+    const selection=new Set(valid.filter(row=>!review(row) && !old.get(row.id).manual))
+    const panel=el('div'), confirm=button('Confirmer',async()=>{
+      if(revision!==session.revision || !current(list)) return stale()
+      const chosen=[...selection]
+      if(!chosen.length) return
+      await save(chosen.map(row=>({...row,watched:!!old.get(row.id).watched})),chosen.map(row=>old.get(row.id)))
+    },'primary')
+    function update(){
+      confirm.disabled=!selection.size
+      confirm.textContent='Remplacer les associations ('+selection.size+')'
+    }
+    let offset=0
+    const more=button('Voir la suite',append)
+    function append(){
+      more.remove()
+      for(const row of valid.slice(offset,offset+40)){
+        const before=old.get(row.id)
+        const label=el('label',row.name+' · '+title(before)+' → '+title(row)+' · '+row.reason+
+          (before.manual?' · Remplace un choix manuel':''))
+        const box=el('input')
+        box.type='checkbox'
+        box.checked=selection.has(row)
+        box.onchange=()=>{if(box.checked) selection.add(row);else selection.delete(row);update()}
+        label.prepend(box)
+        panel.append(label)
+      }
+      offset+=40
+      if(offset<valid.length) panel.append(more)
+    }
+    append()
+    update()
+    panel.className='mc-proposals'
+    body.replaceChildren(el('h3','Réidentifier · '+valid.length+' proposition(s)'),
+      el('p','Les remplacements retirent les corrections et les fiches en ligne des fichiers cochés. Les originaux restent inchangés.'),
+      panel,confirm,button('Annuler',render))
   }
   function edit(list,suggestion){
     const first=list[0], form=el('form','','mc-edit')
@@ -120,7 +237,10 @@ export function mount(session,actions){
     add('title','Titre',list.length===1?first.title||first.name:title(first))
     fields.title.required=true
     add('season','Saison',first.season,true)
-    add('album','Album',first.album)
+    add('album','Album, émission ou livre',first.album)
+    add('saga','Saga',first.saga)
+    add('collection','Collection',first.collection)
+    add('edition','Édition',first.edition)
     if(list.length===1){
       add('episodes','Épisode',first.episodes?.[0],true)
       add('artist','Artiste',first.artist)
@@ -154,10 +274,10 @@ export function mount(session,actions){
       }
       const chosenType=patch.type||first.type, chosenTitle=fields.title.value.trim()
       if(!chosenTitle) return
-      const regroup=list.length>1 || patch.type || patch.album!==undefined || (patch.title && chosenType!=='music')
+      const regroup=list.length>1 || patch.type || patch.album!==undefined || (patch.title && !audio(chosenType))
       if(list.length>1){
         patch.type=chosenType
-        if(chosenType!=='music') patch.title=chosenTitle
+        if(!audio(chosenType)) patch.title=chosenTitle
         else patch.album=fields.album.value.trim()||chosenTitle
       }
       const match=suggestion && chosenTitle===suggestion.title && rows.find(r=>source(r) && r.type==='series' &&
@@ -165,16 +285,134 @@ export function mount(session,actions){
       const group=match?match.group:regroup?JSON.stringify(['manual',chosenType,crypto.randomUUID()]):first.group
       pending=list.map(r=>{
         const next={...r,...patch,group,manual:true,review:false,reason:'Choisi par vous',conflicts:[]}
-        if(list.length>1 && chosenType==='music') next.title=r.title
+        if(list.length>1 && audio(chosenType)) next.title=r.title
+        if(next.artist!==r.artist) delete next.artistEditorial
         if(next.type!==r.type || next.title!==r.title || next.album!==r.album) delete next.editorial
         return next
       })
       preview.textContent=list.length+' source(s) → '+types[chosenType]+' · '+chosenTitle+' · Classement verrouillé. Les originaux restent inchangés.'
       confirm.textContent='Valider le classement'
     }
+    art.clear()
     clearOnline()
     body.replaceChildren(el('h3','Corriger le classement'),form)
     type.focus()
+  }
+  function credit(item){
+    const link=el('a',item.provider==='Wikidata'?'Wikidata · CC0':'TVmaze · CC BY-SA')
+    link.href=creditUrl(item)
+    link.target='_blank'
+    link.rel='noopener noreferrer'
+    return link
+  }
+  async function forget(list,field){
+    if(!current(list)) return stale()
+    art.clear()
+    clearOnline()
+    await job.save(list.map(row=>{
+      const next={...row}
+      delete next[field]
+      return next
+    }),{undo:[]})
+  }
+  function related(value){
+    search.value=value
+    filter.selectedIndex=0
+    change('Bibliothèque')
+  }
+  function showArtist(name){
+    const entries=rows.filter(row=>source(row) && row.type==='music' && row.artist===name)
+    if(!entries.length) return
+    const first=entries[0], item=first.artistEditorial
+    const subject={...first,editorial:item}
+    clearOnline()
+    art.clear()
+    const info=el('div'), panel=el('div')
+    body.replaceChildren(button('← Artistes',()=>change('Artistes')),el('h3',name),info,panel)
+    if(creditUrl(item)){
+      info.append(el('p',item.summary||''),credit(item),
+        button('Retirer la biographie',()=>forget(entries,'artistEditorial')))
+      art.show(info,subject)
+    }
+    if(online!==false && !entries.some(privateFolder)) onlinePanel(panel,name,session.signal,
+      bio=>save(entries.map(row=>({...row,artistEditorial:bio,manual:true})),entries),
+      'artist',art.forRow(subject),item)
+    const albums=new Map()
+    for(const row of entries){
+      const id=key(row)
+      if(!albums.has(id)) albums.set(id,row)
+    }
+    const grid=el('div','','mc-grid')
+    body.append(el('h3','Discographie · '+albums.size),grid)
+    const available=[...albums.values()].sort(compareRows)
+    let offset=0
+    const more=button('Voir plus',append)
+    function append(){
+      more.remove()
+      for(const row of available.slice(offset,offset+24)){
+        const card=button('',()=>{detail=key(row);render()},'mc-card')
+        card.dataset.type='music'
+        const cover=el('b',title(row))
+        card.append(cover,el('small',[row.year,row.edition,row.compilation?'Compilation':''].filter(Boolean).join(' · ')))
+        grid.append(card)
+        art.show(cover,row)
+      }
+      offset+=24
+      if(offset<available.length) body.append(more)
+    }
+    append()
+  }
+  function describe(list){
+    const first=list[0], item=first.editorial, group=el('div','','mc-feature')
+    const poster=el('div'), details=el('div')
+    group.append(poster,details)
+    body.append(group)
+    art.show(poster,first)
+    const episodes=new Set()
+    let seconds=0, measured=0
+    for(const row of list){
+      for(const n of row.episodes||[]) episodes.add(row.season+'-'+n)
+      const duration=source(row)?.media?.duration
+      if(duration>0){seconds+=duration;measured++}
+    }
+    const facts=[types[first.type],first.year,first.edition,first.compilation?'Compilation':'',
+      episodes.size?episodes.size+' épisode(s) disponibles ici':'',
+      measured?Math.round(seconds/60)+' min mesurées sur '+measured+' source(s)':'']
+    details.append(el('p',facts.filter(Boolean).join(' · ')))
+    if(first.author) details.append(el('p','Auteur · '+first.author))
+    if(first.narrator) details.append(el('p','Narration · '+first.narrator))
+    if(first.composer) details.append(el('p','Composition · '+first.composer))
+    const links=el('div','','actions')
+    if(first.artist && first.type==='music') links.append(button(first.artist,()=>showArtist(first.artist)))
+    for(const name of new Set([first.collection,first.saga,item?.saga])) if(name) links.append(button(name,()=>related(name)))
+    details.append(links)
+    if(!creditUrl(item)) return
+    const values=[item.name,item.language,item.country,item.dates,...(item.genres||[])].filter(Boolean)
+    details.append(el('p',values.join(' · ')),el('p',item.summary||''),credit(item))
+    if(item.cast?.length){
+      const people=el('details')
+      people.append(el('summary','Distribution'))
+      for(const person of item.cast.slice(0,40)){
+        people.append(button([person.name,person.role].filter(Boolean).join(' · '),()=>related(person.name)))
+        if(person.bio) people.append(el('p',person.bio))
+      }
+      details.append(people)
+    }
+    if(item.tracks?.length){
+      const tracks=el('details')
+      tracks.append(el('summary','Liste éditoriale des pistes'))
+      for(const name of item.tracks.slice(0,200)) tracks.append(el('p',name))
+      details.append(tracks)
+    }
+    details.append(button('Retirer la fiche en ligne',()=>forget(list,'editorial')))
+  }
+  function associate(list,item){
+    return save(list.map(row=>{
+      const editorial={...item}
+      if(item.episodes) editorial.episodes=item.episodes.filter(e=>
+        e.season===row.season && row.episodes?.includes(e.number))
+      return {...row,manual:true,editorial}
+    }),list)
   }
   function showDetail(list){
     list.sort(compareRows)
@@ -184,8 +422,9 @@ export function mount(session,actions){
       body.querySelectorAll('.mc-card')[lastCard]?.focus()
     })
     body.append(back,el('h3',title(first)))
+    describe(list)
     const tools=el('div','','actions')
-    if(first.type==='music'){
+    if(audio(first.type)){
       tools.append(button('Lire dans l’ordre',()=>play(list),'primary'),button('Mélanger',()=>{
         const shuffled=list.slice()
         for(let i=shuffled.length-1;i>0;i--){
@@ -196,25 +435,23 @@ export function mount(session,actions){
       }))
     }
     if(list.length>1) tools.append(button('Corriger le groupe',()=>edit(list)))
-    tools.append(button('Actualiser',()=>job.start(list.map(r=>r.id))))
+    tools.append(button('Ajouter à la file',()=>enqueue(list)),
+      button('Actualiser',()=>job.start(list.map(r=>r.id))),
+      button('Réidentifier',()=>reidentify(list)))
+    if(session.access==='owner') tools.append(button('Ajouter à une liste',()=>playlist(list)))
     body.append(tools)
     const query=first.type==='music'?first.album:first.title
     if(['music','series','film'].includes(first.type) && !review(first) && query){
       const panel=el('div')
       body.append(panel)
-      if(creditUrl(first.editorial)){
-        const credit=el('a',first.editorial.provider==='Wikidata'?'Wikidata · CC0':'TVmaze · CC BY-SA')
-        credit.href=creditUrl(first.editorial)
-        credit.target='_blank'
-        credit.rel='noopener noreferrer'
-        body.append(el('p',first.editorial.summary||''),credit)
-      }
-      if(list.some(privateFolder)) panel.append(el('p','Recherche en ligne désactivée pour ce dossier.'))
-      else onlinePanel(panel,query,session.signal,item=>save(list.map(row=>({...row,manual:true,editorial:item})),list),first.type)
+      if(online===false) panel.append(el('p','Mode local activé. Modifiez le choix « Sur cet appareil » pour proposer une recherche.'))
+      else if(list.some(privateFolder)) panel.append(el('p','Recherche en ligne désactivée pour ce dossier.'))
+      else onlinePanel(panel,query,session.signal,item=>associate(list,item),first.type,
+        art.forRow(first),first.editorial)
     }
     const groups=new Map()
     for(const row of list){
-      const label=row.season!=null?'Saison '+row.season:row.disc!=null?'Disque '+row.disc:'Versions'
+      const label=row.season!=null?'Saison '+row.season:row.disc!=null?(row.type==='audiobook'?'Partie ':'Disque ')+row.disc:row.edition||'Versions'
       if(!groups.has(label)) groups.set(label,[])
       groups.get(label).push(row)
     }
@@ -255,8 +492,10 @@ export function mount(session,actions){
     panel.append(el('p',path.join(' / ')),el('small',[file.size!=null?file.size.toLocaleString('fr')+' octets':'',row.reason].filter(Boolean).join(' · ')))
     if(file.media) panel.append(el('p','Mesuré · '+Math.round(file.media.duration)+' s'+(file.media.width?' · '+file.media.width+' × '+file.media.height:'')))
     if(row.indications?.length) panel.append(el('p','Indiqué dans le nom · '+row.indications.map(i=>i.value).join(' · ')))
+    for(const episode of row.editorial?.episodes||[]) panel.append(el('p',[episode.title,episode.date].filter(Boolean).join(' · ')))
+    if(row.edition || row.date) panel.append(el('small',[row.edition,row.date].filter(Boolean).join(' · ')))
     const controls=el('div','','actions')
-    controls.append(button('Lire',()=>play([row]),'primary'),
+    controls.append(button('Dans la file',()=>enqueue([row])),button('Lire',()=>play([row]),'primary'),
       button('Afficher dans Fichiers',()=>{if(source(row)) actions.reveal(file)}),
       button('Corriger l’identification',()=>edit([row])),
       button('Isoler cette version',()=>save([{...row,manual:true,group:row.id,reason:'Séparation manuelle'}],[row])),
@@ -280,7 +519,7 @@ export function mount(session,actions){
     if(row.type==='series' && row.season>0 && row.episodes?.length && !review(row)){
       controls.append(button(row.watched?'Marquer à revoir':'Marquer comme vu',()=>save([{...row,watched:!row.watched}],[row])))
     }
-    if(row.artist) controls.append(button(row.artist,()=>{search.value=row.artist;change('Musique')}))
+    if(row.artist && row.type==='music') controls.append(button(row.artist,()=>showArtist(row.artist)))
     if(row.conflicts?.length){
       controls.append(el('strong','Conflit de classement'))
       for(const candidate of [row,...row.conflicts]) controls.append(button('Conserver '+title(candidate)+' · '+(candidate.season??''),()=>save([{...candidate,id:row.id,conflicts:[],manual:true}],[row])))
@@ -289,6 +528,7 @@ export function mount(session,actions){
     return panel
   }
   function render(){
+    art.clear()
     if(closed || home.hidden) return
     nav.replaceChildren()
     for(const name of ['Accueil','Films','Séries','Musique','Artistes','Bibliothèque','À identifier']){
@@ -296,7 +536,32 @@ export function mount(session,actions){
       item.setAttribute('aria-pressed',String(tab===name))
       nav.append(item)
     }
-    if(undo?.every(allowed)) nav.append(button('Annuler la modification',()=>save(undo,null)))
+    if(undo.length){
+      nav.append(button('Annuler la modification',revert))
+      const history=el('details')
+      history.append(el('summary','Historique local · '+undo.length))
+      for(const op of undo.slice().reverse()) if(op.before.every(allowed)){
+        const before=op.before[0], after=op.after[0]
+        history.append(el('p',op.before.length+' fichier(s) · '+title(before)+' → '+(after.removed?'Retrait':title(after))))
+      }
+      nav.append(history)
+    }
+    if(queue.length) queuePanel()
+    const consent=el('details'), switches=el('div','','actions')
+    consent.append(el('summary',online?'Fiches et illustrations en ligne':'Sur cet appareil'),
+      el('p','Analyse sur cet appareil. En ligne, les recherches restent individuelles et soumises à confirmation. Les illustrations autorisées peuvent contacter leur hébergeur et révéler votre adresse IP. Le retrait ne rappelle pas les données déjà envoyées.'))
+    for(const mode of [false,true]){
+      const option=button(mode?'Proposer les recherches en ligne':'Sur cet appareil uniquement',async()=>{
+        clearOnline()
+        art.clear()
+        online=false
+        await job.save([],{onlineMode:mode})
+      })
+      option.setAttribute('aria-pressed',String(online===mode))
+      switches.append(option)
+    }
+    consent.append(switches)
+    nav.append(consent)
     if(session.access==='owner') nav.append(button('Synchroniser',async()=>{
       await job.sync()
       if(!closed) nav.append(el('small','Synchronisation terminée'))
@@ -329,7 +594,7 @@ export function mount(session,actions){
       }
     }
     const lists=[...groups.values()].filter(list=>list.some(r=>accepts(r) && (!term ||
-      matchesText(strip([r.title,r.artist,r.album,r.year,r.name,r.editorial?.name,r.indications?.map(i=>i.value).join(' ')].join(' ')),term))))
+      matchesText(strip([r.title,r.artist,r.album,r.year,r.name,r.saga,r.collection,r.author,r.edition,r.narrator,r.composer,r.editorial?.saga,r.editorial?.genres?.join(' '),r.editorial?.language,r.editorial?.cast?.map(p=>p.name).join(' '),r.editorial?.name,r.indications?.map(i=>i.value).join(' ')].join(' ')),term))))
     for(const list of lists) list.sort(compareRows)
     lists.sort((a,b)=>compareRows(a[0],b[0]))
     if(tab==='Artistes'){
@@ -342,7 +607,7 @@ export function mount(session,actions){
       const names=[...artists.keys()].sort((a,b)=>a.localeCompare(b,'fr'))
       const grid=el('div','','mc-grid')
       for(const name of names.slice(page*24,page*24+24)){
-        const item=button(name,()=>{search.value=name;change('Musique')})
+        const item=button(name,()=>showArtist(name))
         item.append(el('small',' · '+artists.get(name).size+' fiche(s)'))
         grid.append(item)
       }
@@ -384,6 +649,7 @@ export function mount(session,actions){
         if(label==='À suivre') card.onclick=()=>play([row])
         card.append(el('b',title(row)),el('small',[episode,row.year,row.artist,list.length>1?list.length+' fichiers':types[row.type]].filter(Boolean).join(' · ')))
         line.append(card)
+        art.show(card.querySelector('b'),row)
       }
       body.append(heading,line)
       if(!rail && page) body.append(button('Précédent',()=>{page--;render()}))
@@ -414,6 +680,22 @@ export function mount(session,actions){
       return {at,list}
     }).filter(item=>item.at).sort((a,b)=>b.at-a.at).map(item=>item.list)
     const favorites=()=>lists.filter(list=>list.some(r=>source(r).favorite))
+    if(tab==='Bibliothèque'){
+      const categories=el('div','','actions')
+      for(const category of ['Podcasts','Livres audio','Bonus','Favoris']) if(lists.some(list=>
+        category==='Favoris'?list.some(row=>source(row).favorite):matches(list,category))) categories.append(button(category,()=>change(category)))
+      const collections=new Set()
+      for(const list of lists) for(const row of list) for(const value of [row.saga,row.collection,row.editorial?.saga]) if(value) collections.add(value)
+      if(collections.size){
+        const select=el('select')
+        select.setAttribute('aria-label','Sagas et collections')
+        select.add(new Option('Sagas et collections',''))
+        for(const name of [...collections].sort().slice(0,500)) select.add(new Option(name,name))
+        select.onchange=()=>related(select.value)
+        categories.append(select)
+      }
+      if(categories.childElementCount) body.append(categories)
+    }
     if(tab==='Bibliothèque' || tab==='À identifier'){
       const selection=new Set()
       const editSelected=button('Corriger la sélection',()=>edit([...selection]))
@@ -449,16 +731,16 @@ export function mount(session,actions){
     if(tab==='Accueil'){
       cards('Reprendre',resume(),true)
       cards('À suivre',following(),true)
-      cards('Ajouts récents',recent(),true)
+      if(lists.length>2) cards('Ajouts récents',recent(),true)
       cards('Favoris',favorites(),true)
-      for(const label of ['Films','Séries','Musique','Bonus','À identifier']) cards(label,lists.filter(list=>matches(list,label)),true)
+      for(const label of ['Films','Séries','Musique','Podcasts','Livres audio','Bonus','À identifier']) cards(label,lists.filter(list=>matches(list,label)),true)
     }else cards(tab,tab==='Reprendre'?resume():tab==='Favoris'?favorites():tab==='À suivre'?following():tab==='Ajouts récents'?recent():lists.filter(list=>matches(list,tab)),false)
     if(!body.childElementCount) body.append(el('p','Aucun résultat dans cette rubrique.'))
   }
   return {
     load:()=>job.load(),
     start:roots=>job.start(roots),
-    refresh(){clearOnline();if(home.hidden) body.replaceChildren();else render()},
-    close(){closed=true;clearTimeout(timer);clearOnline();job.close();rows=[];undo=null}
+    refresh(){art.clear();clearOnline();if(home.hidden) body.replaceChildren();else render()},
+    close(){closed=true;clearTimeout(timer);art.clear();clearOnline();job.close();rows=[];undo=[];queue=[];queueSet.clear()}
   }
 }
