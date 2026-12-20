@@ -102,3 +102,56 @@ test('manual decisions survive partial views and stale automatic batches',async(
   await c.save([{...film,parent:'other'}],{}, {automatic:true})
   assert.deepEqual((await c.load()).rows[0],{...film,parent:'other'})
 })
+function exchange(){
+  const pages=new Map()
+  return {pages,put:(k,v)=>pages.set(k,v),get:k=>pages.get(k),list:()=>[...pages.keys()].reverse()}
+}
+test('siblings reconcile independent decisions and expose divergent fields',async()=>{
+  const remote=exchange()
+  const a=await fixture(remote).open(), b=await fixture(remote).open()
+  const start={...film,season:1}
+  await a.save([start])
+  await a.sync()
+  await b.sync()
+  await a.save([{...start,title:'A'}])
+  await b.save([{...start,season:2}])
+  await b.sync()
+  const merged={...film,title:'A',season:2}
+  assert.deepEqual((await a.sync()).rows,[merged])
+  assert.deepEqual((await b.sync()).rows,[merged])
+  assert.deepEqual((await a.load()).rows,[merged])
+  await a.save([{...merged,name:'new'}],{}, {automatic:true})
+  await a.sync()
+  assert.deepEqual((await b.sync()).rows,[{...merged,name:'new'}])
+})
+test('compaction keeps the checkpoint and never replays old remote rows',async()=>{
+  const remote=exchange(), f=fixture(remote), a=await f.open()
+  for(let i=0;i<10;i++) await a.save([{...film,season:i}],{checkpoint:{processed:i}})
+  await a.sync()
+  await a.sync()
+  assert.equal((await f.db.keys()).length,3)
+  assert.equal(remote.pages.size,10)
+  const expected={rows:[{...film,season:9}],state:{checkpoint:{processed:9}}}
+  assert.deepEqual(await a.load(),expected)
+  assert.deepEqual(await a.sync(),expected)
+  const b=await fixture(remote).open()
+  assert.deepEqual((await b.sync()).rows,expected.rows)
+})
+test('compaction keeps the tombstones needed by mixed pages',async()=>{
+  const remote=exchange(), a=await fixture(remote).open()
+  await a.save([film,{id:'b'}])
+  await a.save([{...film,title:'Old'}])
+  await a.save([{id:'a',removed:true}])
+  await a.sync()
+  await a.sync()
+  assert.deepEqual((await a.load()).rows,[{id:'a',removed:true},{id:'b'}])
+})
+test('sync holds pending segments if rights cannot be revalidated',async()=>{
+  const remote=exchange(), f=fixture(remote), a=await f.open()
+  await a.save([film])
+  f.ids.clear()
+  await assert.rejects(a.sync(),/en attente/)
+  assert.equal(remote.pages.size,0)
+  f.ids.add(film.id)
+  assert.deepEqual((await a.sync()).rows,[film])
+})
