@@ -12,6 +12,8 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 ## Médiathèque virtuelle · version de test
 
+Le classement commence en mode local. Dans **Médias → Plan et suivi**, vérifiez les groupes admissibles avant toute recherche. Ouvrez **Sur cet appareil** pour autoriser des services, puis confirmez uniquement les termes à envoyer. Le [guide des API](MEDIA_API_QUALIFICATION.md) décrit les profils Économe, Standard et Compléter une fiche, la réutilisation hors ligne et le retrait des autorisations.
+
 Dans **Fichiers**, ouvrez le dossier à classer ou sélectionnez plusieurs éléments puis choisissez **Récupérer les métadonnées**. Cette opération locale s’appuie sur les noms et mesures déjà connus du Drive. Suivez les lots dans la barre de progression et ouvrez **Médias**. Une branche incomplète peut limiter les résultats. Un titre déduit du nom reste une hypothèse.
 
 Dans **Bibliothèque**, choisissez **Sélectionner plusieurs fichiers** pour corriger un groupe. Vérifiez l’aperçu puis validez. Pour séparer des versions, ouvrez leur fiche et choisissez **Isoler cette version**. **Retirer de Médias** conserve le fichier original et mémorise le retrait. L’annulation immédiate reste disponible dans la vue. Seul le propriétaire peut lancer **Synchroniser** pour échanger les lots chiffrés avec un autre appareil du même coffre. Chaque appareil doit lancer cette action.

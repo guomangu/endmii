@@ -2,6 +2,8 @@
 
 Suite de la révision 28 (`82fd6d3`), code et scénarios `ca3894f`, 20 décembre 2026. Pour l’inventaire exact, exécuter `git diff --name-status 82fd6d3 HEAD`. La [spécification V1](MEDIA_CENTER.md) fixe le périmètre. La procédure de désactivation est dans le [guide utilisateur](README.md#médiathèque-virtuelle--version-de-test).
 
+La [recette API de la révision 30](MEDIA_API_QUALIFICATION.md) complète cette référence. Les commandes de reconstruction de la révision 29 nécessitent son arbre Git.
+
 ## Trajet des données
 
 La session de `portable/engine.js` expose les entrées projetées du journal autorisé. Le travail part uniquement de l’action dans Fichiers. Le moteur reçoit les champs filtrés et la sélection par identifiants. Il suit les parents, utilise les indices explicites des voisins et conserve les ambiguïtés. Les suggestions ne votent pas. Les fichiers annexes sont repérés par nom. Le moteur ne dépend ni de la session ni du lecteur. La vue recoupe les sources avec les identifiants actifs. Lire et Afficher dans Fichiers redélèguent au Drive. Le verrouillage termine le travail, libère les illustrations et vide la vue.

@@ -241,6 +241,14 @@ Avec la prévisualisation locale active, `node portable/tests/parallel-picker-br
 
 ## Media Center
 
+Pour la [recette des API](../../MEDIA_API_QUALIFICATION.md), lancer aussi les contrôles ci-dessous. Les tests supplémentaires vérifient les fournisseurs admissibles, le partage de requêtes, le cache chiffré, les réservations de deux onglets et la révocation. Les captures de la fiche et du panneau sont générées dans target/catalog.
+
+```bash
+node --test portable/tests/catalog-{additional,api,batch,knowledge,scheduler,transport}.mjs
+CATALOG_SCHEDULER_BROWSER=1 node --test portable/tests/catalog-scheduler.mjs
+node portable/tests/catalog-idb-browser.mjs
+```
+
 Exécuter depuis la racine du projet sous Bash avec Node 22 et les dépendances de tests/browser.
 
 ```bash

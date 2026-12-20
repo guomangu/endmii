@@ -504,6 +504,8 @@ Le profil transféré reste en mémoire tant que la connexion propriétaire n’
 
 ## Catalogue virtuel
 
+Le [guide API](../MEDIA_API_QUALIFICATION.md) documente les services compatibles. `catalog-plan.js` évalue les filtres locaux et les plafonds. `catalog-batch.js` demande une confirmation par sélection. `catalog-additional.js` traite les alternatives explicites et le crédit Wikipédia. Les appels passent par `catalog-transport.js` pour vérifier la session, `catalog-knowledge.js` pour réutiliser les projections chiffrées et `catalog-scheduler.js` pour réserver chaque départ. `catalog-native-ledger.js` conserve les compteurs anonymes du Drive GTK. Les tests de transport remplacent le réseau.
+
 Depuis `app.js`, la commande charge `catalog-ui.js` à la demande. `catalog-job.js` projette les entrées de session par lots vers `catalog-worker.js` et le moteur pur `catalog-engine.js`. Aucun import du lecteur, des sondes ou du stockage dans ce moteur. La vue consulte les identifiants encore autorisés pour afficher la fiche et déléguer une lecture explicite. La préférence locale `guuu:catalog-disabled` coupe l’intégration.
 
 `catalog-relations.js` gère les associations multiples et les éditions. `catalog-store.js` conserve les publications chiffrées et gère la synchronisation explicite. `local-index.js` sélectionne le stockage et publie la génération sous condition.
