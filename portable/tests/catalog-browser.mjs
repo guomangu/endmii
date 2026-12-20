@@ -35,10 +35,13 @@ try{
     return storage(route)
   })
   await page.goto(base)
-  await page.selectOption('#mode','create')
-  for(const [id,value] of Object.entries({url:origin,region:'eu-west-4',username:'demo',
-    password:'fictional-secret',accessKey:'example',secretKey:'example-secret'})) await page.fill('#'+id,value)
-  await page.click('#connect')
+  async function connect(mode){
+    await page.selectOption('#mode',mode)
+    for(const [id,value] of Object.entries({url:origin,region:'eu-west-4',username:'demo',
+      password:'fictional-secret',accessKey:'example',secretKey:'example-secret'})) await page.fill('#'+id,value)
+    await page.click('#connect')
+  }
+  await connect('create')
   await page.check('#ack')
   await page.click('#continue')
   await page.waitForSelector('#drive')
@@ -102,10 +105,15 @@ try{
   await home.getByText('Compléter en ligne').click()
   assert.deepEqual(external,[])
   await home.getByText('Autoriser cette recherche').click()
+  await home.getByText('Associer cette fiche à la série').waitFor()
+  await home.getByText('Retirer l’autorisation').click()
+  assert.equal(await home.getByText('Synopsis fictif').count(),0)
+  await home.getByText('Compléter en ligne').click()
+  await home.getByText('Autoriser cette recherche').click()
   await home.getByText('Associer cette fiche à la série').click()
   await nord.click()
   await home.getByText('Synopsis fictif').waitFor()
-  assert.deepEqual(external,['https://api.tvmaze.com/search/shows?q=Nord'])
+  assert.deepEqual(external,Array(2).fill('https://api.tvmaze.com/search/shows?q=Nord'))
   await home.getByText('← Retour',{exact:true}).click()
   syncing=true
   await home.getByText('Synchroniser',{exact:true}).click()
@@ -119,6 +127,20 @@ try{
   await page.click('#nav-files')
   for(const name of names) await page.locator('#entries .entry').filter({hasText:name}).first().waitFor()
   assert.deepEqual(attempts,[])
+  await page.click('#lock')
+  await page.waitForSelector('#access')
+  assert.equal(await home.textContent(),'')
+  assert.equal(await progress.textContent(),'')
+  watching=false
+  await page.reload()
+  await connect('login')
+  await page.waitForSelector('#drive')
+  watching=true
+  await page.click('#nav-media')
+  await nord.click()
+  await home.getByText('Synopsis fictif').waitFor()
+  assert.equal(external.length,2)
+  assert.deepEqual(attempts,[])
   assert.deepEqual(unexpected,[])
-  console.log('Catalogue Chromium — témoin intercepté, 0 accès S3 pendant analyse et navigation, 5 largeurs, retour clavier, correction collective annulée, désactivation et réactivation, 5 originaux.')
+  console.log('Catalogue Chromium — témoin intercepté, 0 accès S3 pendant analyse et navigation, 5 largeurs, retour clavier, correction collective annulée, désactivation et réactivation, 5 originaux, retrait du consentement, verrouillage et réouverture.')
 }finally{await browser.close()}
