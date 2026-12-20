@@ -2190,6 +2190,9 @@ class Session {
     const network=globalThis.navigator?.connection
     const desktop=globalThis.matchMedia?.('(min-width: 900px) and (pointer: fine)').matches
     const unrestricted=!network?.saveData && (!network?.effectiveType || network.effectiveType==='4g')
+    // A concurrent export shares the session memory budget. Drain already
+    // launched PUTs and avoid reading ahead until the output lane is free.
+    const readLimit=limit=>control.duplex?.() ? 1 : Math.min(limit,coordinator.current)
     const defaultBlockConc=desktop && unrestricted ? 4 : 2
     const defaultFileConc=desktop && unrestricted ? 4 : 2
     const blockConc=control.sequential ? 1 :
@@ -2404,8 +2407,8 @@ class Session {
         }
         try{
           while(!firstError && (nextBlock<blockCount || inFlight.size>0)){
-            const limit=Math.min(blockConc,coordinator.current)
-            while(!firstError && nextBlock<blockCount && inFlight.size<limit && (inFlight.size===0 || inFlightBytes+PART<=maxInflightBytes)){
+            const limit=()=>readLimit(blockConc)
+            while(!firstError && nextBlock<blockCount && inFlight.size<limit() && (inFlight.size===0 || inFlightBytes+PART<=maxInflightBytes)){
               await coordinator.waitGate(batchSignal)
               await wait()
               if(firstError) break
@@ -2605,8 +2608,8 @@ class Session {
       }
       try{
         while(!firstError && (nextLaunch<items.length || inFlight.size>0)){
-          const limit=Math.min(fileConc,coordinator.current)
-          while(!firstError && nextLaunch<items.length && inFlight.size<limit &&
+          const limit=()=>readLimit(fileConc)
+          while(!firstError && nextLaunch<items.length && inFlight.size<limit() &&
               (inFlight.size===0 || inFlightBytes+items[nextLaunch].file.size+29<=maxInflightBytes)){
             await coordinator.waitGate(batchSignal)
             await wait()
