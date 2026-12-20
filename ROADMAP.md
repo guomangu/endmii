@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-20T20:38:38+01:00_
+_Dernière mise à jour : 2026-12-20T20:48:11+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -36,5 +36,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Pas d’ID ni de TV ou téléphone de qualification disponibles. Héberger le récepteur GUUU HTTPS, enregistrer son ID Google Cast, configurer séparément le RPM 27 et le site Web. Vérifier association, débit, confidentialité LAN et arrêt sur TV réelle, depuis Chrome Android, PWA et Fedora. Aucun repli en clair.
 - [ ] **Media Center V1 · Index, catalogue, interface et qualification** (`IN_PROGRESS` — 2026-12-20T20:38:38+01:00)
   - Recette logicielle ca3894f réussie, concurrence IndexedDB, WebKitGTK et import simultané. Finaliser les mesures et la livraison avec la nouvelle politique API.
-- [ ] **Media Center · API, quotas et réemploi** (`IN_PROGRESS` — 2026-12-20T20:38:38+01:00)
-  - Politiques par famille, budgets et compteurs, réponses chiffrées, réemploi des faits, tests A01–A18 et compatibilité.
+- [ ] **Media Center · API, quotas et réemploi** (`IN_PROGRESS` — 2026-12-20T20:48:11+01:00)
+  - Intégration QA 9cdd995, sélection ciblée, BrowserOS, tests de confidentialité et concurrence interonglets réussis. Vérifier les paquets 30 et les empreintes.
