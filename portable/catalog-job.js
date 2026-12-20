@@ -72,7 +72,11 @@ async function* batches(session,roots,batch,signal,rows,useWorker=true){
       return
     }
     if(entries.length) await send({entries,signatures})
-    let request={roots,batch}
+    // On large mobile scans keep projection messages small but amortise
+    // encrypted manifest publication over two full segments. Preserve any
+    // reduced batch after quota pressure and the main-thread fallback.
+    const pageSize=rows && count>=50000 && batch===100 ? 500 : batch
+    let request={roots,batch:pageSize}
     while(true){
       const result=await send(request)
       if(result.done) break
