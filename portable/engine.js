@@ -4,6 +4,7 @@ import {moveResolver,validateTrash,projectTrash,trashSelection} from './trash.js
 import {legacyId,identityV1,identityV2,parseReference} from './vault-identity.js'
 import {indexEligible,inventory,unchanged,usable,readIndex,publishIndex} from './journal-index.js'
 import {loadLocalIndex,saveLocalIndex,clearLocalIndex} from './local-index.js'
+import {createResumeStore} from './catalog-resume-store.js'
 import {saveLocalAnchor,loadLocalAnchor} from './local-anchor.js'
 import {matchesSearch} from './sort.js'
 import {sendPairing} from './pairing.js'
@@ -842,7 +843,6 @@ class Session {
     }
   }
   async openResumeStore(){
-    const {createResumeStore}=await import('./catalog-resume-store.js')
     this.#active()
     return createResumeStore(this,this.#key,{...this.#localIndexIdentity(),nativeProfile:this.#uploadProfile})
   }
