@@ -21,7 +21,7 @@ async function scopeKey({profileId, prefix, origin}){
   return 'guuu.index.v1.'+await sha256(JSON.stringify([SCHEMA_VERSION,profileId,prefix,origin]))
 }
 
-function bytesToBase64(bytes){
+export function bytesToBase64(bytes){
   let bin=''
   const chunk=32768
   for(let i=0;i<bytes.length;i+=chunk){
@@ -29,7 +29,7 @@ function bytesToBase64(bytes){
   }
   return btoa(bin)
 }
-function base64ToBytes(text){
+export function base64ToBytes(text){
   const bin=atob(text)
   const out=new Uint8Array(bin.length)
   for(let i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i)

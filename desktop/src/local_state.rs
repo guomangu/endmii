@@ -158,6 +158,10 @@ fn private(meta: &fs::Metadata) -> bool {
 // Catalogue pages have independent storage. Never rewrite the full Drive state
 // for a media batch. The caller holds the same directory lock as clearProfile.
 fn catalog_id(key: &str) -> Option<(&str, &str)> {
+    // Shared device quotas must survive a profile switch in ephemeral WebKit.
+    if key == "guuu.rate.v1" {
+        return Some(("device", "rate-v1"));
+    }
     let (owner, page) = key.strip_prefix("guuu.catalog.v1.")?.split_once('.')?;
     (hex_id(owner, 64) && hex_id(page, 64)).then_some((owner, page))
 }

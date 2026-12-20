@@ -503,6 +503,11 @@ mod tests {
                 const data=await reopened.load();
                 if(data.rows.length!==2||data.rows.some(r=>r.title!=='Horizon')) throw Error('restore');
                 reopened.close();
+                const {nativeLedger}=await import(new URL('./catalog-native-ledger.js',location.href).href);
+                const empty=()=>({generation:0,starts:[],families:{},tasks:{}});
+                const write=s=>({write:true,count:++s.generation});
+                await Promise.all([nativeLedger(empty)(write),nativeLedger(empty)(write)]);
+                if((await nativeLedger(empty)(s=>({count:s.generation}))).count!==2) throw Error('ledger');
                 document.title='catalog-ok';
               })().catch(e=>{document.title='failed-'+document.title+'-'+e.message});
               true
