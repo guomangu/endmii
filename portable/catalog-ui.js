@@ -41,6 +41,8 @@ export function mount(session,actions){
   const services=[...providerMatrix,{id:'commons',label:'Wikimedia Commons',enabled:true}]
   const availableServices=services.filter(item=>item.enabled).map(item=>item.id)
   let batchController
+  const emptyAxes=Object.freeze({})
+  let personalAxes=emptyAxes
   let config=settings(), applied, taskId, savedViews=[], planLists, knownEpisodes=new Map()
   let excluded=new Set(), undo=[], queue=[], online=false, pendingSave=false
   const queueSet=new Set()
@@ -341,6 +343,10 @@ export function mount(session,actions){
     taskId=data.state?.metadataTaskId
     online=config.enabled && typeof taskId==='string' && !!taskId
     config.enabled=online
+    if(personalAxes!==(data.state?.localAxes||emptyAxes)){
+      personalAxes=data.state?.localAxes||emptyAxes
+      organize.invalidate()
+    }
     savedViews=data.state?.savedViews||[]
     if(!applied || savedSignature!==JSON.stringify(savedViews)){displayViews();savedSignature=JSON.stringify(savedViews)}
     const policy=JSON.stringify(config)
@@ -439,6 +445,15 @@ export function mount(session,actions){
   }
   criteria.append(button('Effacer les filtres',()=>{resetFilters();change(tab)}))
   const organize=organizer({el,button,source,play,enqueue:enqueuePlayback,
+    localAxes:()=>personalAxes,
+    async saveAxes(localAxes,list){
+      if(pendingSave || !list.every(allowed) || !current(list)) return stale()
+      pendingSave=true
+      try{
+        await job.save([],{localAxes})
+        if(!closed){detail=null;render()}
+      }finally{pendingSave=false}
+    },
     refresh(){detail=null;page=0;lastCard=null;render()},
     saveView(){advanced.open=true;saved.querySelector('input')?.focus()}})
   let savedSignature
@@ -1775,6 +1790,6 @@ export function mount(session,actions){
         nav.replaceChildren()
       }else if(!available || revision!==session.revision) render()
     },
-    close(){closed=true;deferred?.close().catch(()=>{});intents=[];deferredPanel.replaceChildren();batchController?.abort();configureOnline(session,settings());knownEpisodes.clear();savedViews=[];planLists=null;reset();clearTimeout(timer);art.clear();clearOnline();job.close();rows=[];removed=[];rules=[];undo=[];queue=[];queueSet.clear()}
+    close(){closed=true;deferred?.close().catch(()=>{});intents=[];deferredPanel.replaceChildren();batchController?.abort();configureOnline(session,settings());knownEpisodes.clear();personalAxes={};savedViews=[];planLists=null;reset();clearTimeout(timer);art.clear();clearOnline();job.close();rows=[];removed=[];rules=[];undo=[];queue=[];queueSet.clear()}
   }
 }
