@@ -7,9 +7,9 @@ function memStorage(){
   return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)}
 }
 
-const profA={id:'a'.repeat(64),validated:true}
-const profB={id:'b'.repeat(64),validated:true}
-const unvalidated={id:'c'.repeat(64),validated:false,importedUnvalidated:true}
+const profA={id:'a'.repeat(64),validated:true,generation:'g1'}
+const profB={id:'b'.repeat(64),validated:true,generation:'g1'}
+const unvalidated={id:'c'.repeat(64),validated:false,importedUnvalidated:true,generation:'g1'}
 
 test('Connexion automatique : désactivée par défaut, refusée sur profil non validé',async()=>{
   const mgr=createAutoLoginManager(memStorage())
@@ -68,7 +68,7 @@ test('Connexion automatique : verrouillage, échec et révocation suspendent tou
   assert.equal(locked.reason,'suspended')
 
   // Failure suspends further attempts
-  mgr.clearLockSuspension()
+  mgr.enable(profA)
   const fail=await mgr.attemptStartup({
     profile:profA,
     readSecret:async()=>'mauvais-mdp',
@@ -85,4 +85,28 @@ test('Connexion automatique : verrouillage, échec et révocation suspendent tou
   await mgr.revoke(async()=>{ nativeDeleted=true })
   assert.equal(nativeDeleted,true)
   assert.equal(mgr.isEnabledFor(profA),false)
+})
+
+test('F – generation, origine et tentative unique',async()=>{
+  const storage=memStorage(), profile={...profA,generation:'g1'}
+  const manager=createAutoLoginManager(storage,'https://a')
+  manager.enable(profile)
+  assert.equal(manager.isEnabledFor({...profile,generation:'g2'}),false)
+  assert.equal(createAutoLoginManager(storage,'https://b').isEnabledFor(profile),false)
+  const opts={profile,readSecret:async()=>'pw',unlock:async()=>{}}
+  assert.equal((await manager.attemptStartup(opts)).unlocked,true)
+  assert.equal((await manager.attemptStartup(opts)).attempted,false)
+})
+test('G – suspension durable, réponse tardive et réactivation',async()=>{
+  const storage=memStorage(), profile={...profA,generation:'g1'}
+  for(let i=0;i<3;i++){
+    const manager=createAutoLoginManager(storage)
+    manager.enable(profile)
+    let opened=false
+    const pending=manager.attemptStartup({profile,readSecret:async()=>'pw',unlock:()=>{opened=true}})
+    createAutoLoginManager(storage).markLocked()
+    await pending
+    assert.equal(opened,false)
+    assert.equal(createAutoLoginManager(storage).isEnabledFor(profile),false)
+  }
 })

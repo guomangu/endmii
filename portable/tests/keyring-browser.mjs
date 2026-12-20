@@ -45,10 +45,11 @@ function native({cap,op,data}){
   return denyRead?null:secret??null
 }
 const browser=await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1']})
+const context=await browser.newContext({serviceWorkers:'block'})
 let page
 async function start(url=base,auto=true){
   await page?.close()
-  page=await browser.newPage({serviceWorkers:'block'})
+  page=await context.newPage()
   page.setDefaultTimeout(15000)
   page.on('pageerror',error=>unexpected.push(error.name))
   await page.route('**/*',storage)
@@ -120,6 +121,8 @@ try{
   await start()
   await page.waitForSelector('#local-login')
   assert.equal(loads,1)
+  assert.ok(!await page.isChecked('#auto-local'))
+  await page.check('#auto-local')
   await page.fill('#local-password',fields.password)
   await page.click('#unlock')
   await page.waitForSelector('#drive')
