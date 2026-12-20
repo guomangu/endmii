@@ -105,6 +105,22 @@ export function createIdbIndexBackend(){
         })
       }finally{ db.close() }
     },
+    async compareSet(key,previous,record){
+      const db=await openIdb()
+      try{
+        await new Promise((resolve,reject)=>{
+          const tx=db.transaction(STORE_NAME,'readwrite')
+          const store=tx.objectStore(STORE_NAME)
+          const read=store.get(key)
+          tx.oncomplete=()=>resolve()
+          tx.onabort=()=>reject(tx.error||concurrent())
+          read.onsuccess=()=>{
+            if(!sameHead(read.result,previous)){tx.abort();return}
+            store.put(record,key)
+          }
+        })
+      }finally{db.close()}
+    },
     async set(key,value){
       const db=await openIdb()
       try{
@@ -298,22 +314,6 @@ export function catalogBackend(identity,bridge=globalThis.guuuLocalState,native=
         if((actual||'')!==prior) throw concurrent()
         throw error
       }
-    },
-    async compareSet(key,previous,record){
-      const db=await openIdb()
-      try{
-        await new Promise((resolve,reject)=>{
-          const tx=db.transaction(STORE_NAME,'readwrite')
-          const store=tx.objectStore(STORE_NAME)
-          const read=store.get(key)
-          tx.oncomplete=()=>resolve()
-          tx.onabort=()=>reject(tx.error||concurrent())
-          read.onsuccess=()=>{
-            if(!sameHead(read.result,previous)){tx.abort();return}
-            store.put(record,key)
-          }
-        })
-      }finally{db.close()}
     },
     async set(key,record){
       await bridge('set',address(key),bytesToBase64(record.active.cipher))

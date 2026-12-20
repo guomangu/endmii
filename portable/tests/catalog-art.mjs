@@ -93,7 +93,7 @@ test('Segments GTK séparés et lecture compatible avec la révision 28',async()
   await createNativeStateBackend(bridge).set(k,previous)
   assert.deepEqual((await native.get(k)).active,previous.active)
   const next={schema:1,active:{cipher:new Uint8Array(76).fill(1)}}
-  await native.set(k,next)
+  await native.compareSet(k,await native.get(k),next)
   assert.deepEqual(await native.get(k),next)
   assert.ok(entries.has('guuu.catalog.v1.'+id+'.'+'b'.repeat(64)))
   await assert.rejects(native.get('../escape'))
