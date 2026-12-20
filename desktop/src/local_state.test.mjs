@@ -6,7 +6,7 @@ import {webcrypto} from 'node:crypto'
 
 const root='http://127.0.0.1:41234/portable/'
 const source=readFileSync(new URL('./local_state.js',import.meta.url),'utf8')
-  .replace('__ROOT__',root).replace('__CAP__','fake')
+  .replace('__ROOT__',root).replaceAll('__CAP__','fake')
 function frame(href=root,child=false){
   const messages=[]
   const window={webkit:{messageHandlers:{guuuLocalState:{postMessage:value=>messages.push(JSON.parse(value))}}}}
