@@ -680,3 +680,6 @@ aside,.tools{gap:.6rem}
 .mc-facts dt{color:var(--muted)}
 .mc-facts dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
 @container(max-width:320px){.mc-facts{grid-template-columns:minmax(0,1fr) auto}}
+.mc-deferred article{border-top:1px solid var(--line);padding:.85rem 0;overflow-wrap:anywhere}
+.mc-deferred article p{margin-block:.35rem}
+.mc-deferred a{display:inline-flex;align-items:center;color:var(--accent);min-height:44px;margin-inline-end:.65rem}
