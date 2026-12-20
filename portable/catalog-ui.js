@@ -1,9 +1,9 @@
 import {organizer} from './catalog-organize.js'
-import {displayKey,groupStats,relatedSources,linkWork,separate,canLink,memberships,setEdition,unlinkWork} from './catalog-relations.js'
+import {isVerified,displayKey,groupStats,relatedSources,linkWork,separate,canLink,memberships,setEdition,unlinkWork} from './catalog-relations.js'
 import {artworkView} from './catalog-art.js'
 import {compareRows} from './catalog-engine.js'
 import {createJob,legacySource} from './catalog-job.js'
-import {batchPanel} from './catalog-batch.js'
+import {batchPanel,autoEnrich} from './catalog-batch.js'
 import {settings,profiles,matchesFacets,requestPlan,eligibleSource} from './catalog-plan.js'
 import {resumeSearches,syncKnowledge} from './catalog-transport.js'
 import {providerMatrix,wikipediaCredit,renderAdditionalCredit} from './catalog-additional.js'
@@ -40,7 +40,9 @@ export function mount(session,actions){
   let removed=[], rules=[]
   const services=[...providerMatrix,{id:'commons',label:'Wikimedia Commons',enabled:true}]
   const availableServices=services.filter(item=>item.enabled).map(item=>item.id)
-  let batchController
+  let batchController, automaticController, automaticTimer, writingAutomatic=false, runSignature
+  const autoStatus=el('small','','mc-auto')
+  autoStatus.setAttribute('role','status')
   const emptyAxes=Object.freeze({})
   let personalAxes=emptyAxes
   let config=settings(), applied, taskId, savedViews=[], planLists, knownEpisodes=new Map()
@@ -118,7 +120,7 @@ export function mount(session,actions){
       if(previous.sidecarCandidates) sidecars.delete(row.id)
       shelf('Reprendre').delete(row.id)
       for(const relation of previous.relations||[]) secondary.get(relation.group)?.delete(row.id)
-      for(const name of [types[previous.type],'À identifier','Favoris','À suivre','Ajouts récents']) shelf(name).delete(id)
+      for(const name of [types[previous.type],'Vérifiés','À identifier','Favoris','À suivre','Ajouts récents']) shelf(name).delete(id)
       if(recentTop.some(item=>item.id===id)) recentDirty=true
       if(list.length) for(const item of list) classify(item,id,list)
     }
@@ -140,6 +142,7 @@ export function mount(session,actions){
     const file=source(row)
     if(!file) return
     if(list.length===1 || !shelf(types[row.type]).has(id)) shelf(types[row.type]).set(id,list)
+    if(isVerified(row)) shelf('Vérifiés').set(id,list)
     if(review(row)) shelf('À identifier').set(id,list)
     if(file.favorite) shelf('Favoris').set(id,list)
     if(file.resume>0) shelf('Reprendre').set(row.id,[row])
@@ -195,7 +198,7 @@ export function mount(session,actions){
       loading=offset<rows.length
       catalogVersion++
       if(loading) setTimeout(()=>step(true),0)
-      if(later && !loading) schedule()
+      if(later && !loading){schedule();scheduleAutomatic()}
     }
     step()
   }
@@ -203,10 +206,11 @@ export function mount(session,actions){
     if(home.hidden || closed || detail || activeEdit) return
     if(progress.status==='running' && (tab!=='Accueil' || search.value || filter.selectedIndex ||
       Object.values(facets).some(field=>field.value))) return
-    if(body.contains(document.activeElement) || nav.contains(document.activeElement)){
-      pendingRender=true
-      return
+    if(body.contains(document.activeElement) || nav.contains(document.activeElement) ||
+      home.querySelector('.mc-config[open],.mc-organize[open]') || home.getBoundingClientRect().top < -120){
+      if(body.childElementCount){pendingRender=true;showUpdates();return}
     }
+
     pendingRender=false
     render()
   }
@@ -327,6 +331,63 @@ export function mount(session,actions){
       deferredPanel.append(section)
     }
   }
+  function stopAutomatic(){
+    clearTimeout(automaticTimer)
+    automaticController?.abort()
+    automaticController=null
+    autoStatus.textContent=''
+    runSignature=undefined
+  }
+  function scheduleAutomatic(){
+    if(session.access!=='owner' || closed || home.hidden || loading || !available || !online || !config.automatic ||
+      !groups.size || progress.status==='running' || automaticController) return
+    const signature=JSON.stringify([taskId,applied,revision])
+    if(signature===runSignature) return
+    clearTimeout(automaticTimer)
+    automaticTimer=setTimeout(()=>runAutomatic(signature),350)
+  }
+  async function runAutomatic(signature){
+    if(closed || home.hidden || !online || !config.automatic || session.locked ||
+      loading || progress.status==='running' || automaticController || revision!==session.revision) return
+    runSignature=signature
+    const controller=automaticController=new AbortController()
+    const {signal}=controller
+    const valid=()=>!closed && !signal.aborted && online && config.automatic && revision===session.revision
+    const eligible=row=>valid() && row && byId.get(row.id)===row && source(row) && !privateFolder(row) &&
+      !row.manual && !row.pinned && !row.editorial && !review(row) && !row.rejectedGroups?.length
+    try{
+      autoStatus.textContent='Recherche des fiches…'
+      const report=({examined,matched,ambiguous,errors})=>{
+        if(valid()) autoStatus.textContent=matched+(matched===1?' fiche associée':' fiches associées')+' · '+examined+(examined===1?' fichier examiné':' fichiers examinés')+
+          (ambiguous?' · '+ambiguous+' à vérifier':'')+(errors?' · '+errors+' erreurs':'')
+      }
+      // Snapshot the keys, because updating a row can remove and reinsert its group.
+      const ids=[...groups.keys()]
+      function* candidates(){
+        for(const id of ids){
+          if(!valid()) return
+          const list=groups.get(id)
+          if(list?.length) yield list.slice()
+        }
+      }
+      const result=await autoEnrich({session,groups:candidates(),config,allowed:eligible,taskId,signal,
+        progress:report,accept:async(list,item)=>{
+          if(!list.length || !list.every(eligible)) return false
+          writingAutomatic=true
+          try{
+            return await job.saveAutomatic(withEditorial(list,item),()=>list.every(eligible) && current(list))
+          }finally{writingAutomatic=false}
+        }})
+      if(result) report(result)
+    }catch{
+      if(valid()) autoStatus.textContent='Recherche interrompue. Vérifiez vos sources dans Plan et suivi.'
+    }finally{
+      if(automaticController===controller){
+        automaticController=null
+        if(pendingRender) schedule()
+      }
+    }
+  }
   let migration=false, legacy=false
   const job=createJob(session,{onError:actions.report,onChange:data=>{
     if(closed) return
@@ -340,6 +401,7 @@ export function mount(session,actions){
     excluded=new Set(data.state?.excludedFolders||[])
     undo=(data.state?.undo||[]).filter(op=>op.before.every(allowed))
     config=settings(data.state?.onlineConfig||{profile:'standard'},availableServices)
+    if(taskId!==data.state?.metadataTaskId) stopAutomatic()
     taskId=data.state?.metadataTaskId
     online=config.enabled && typeof taskId==='string' && !!taskId
     config.enabled=online
@@ -351,19 +413,26 @@ export function mount(session,actions){
     if(!applied || savedSignature!==JSON.stringify(savedViews)){displayViews();savedSignature=JSON.stringify(savedViews)}
     const policy=JSON.stringify(config)
     if(applied!==policy){
+      stopAutomatic()
       clearOnline()
       configureOnline(session,config)
       applied=policy
     }
     invalidate(data.delta)
     if(intents.length) deferred?.wake().catch(()=>{if(!closed) actions.report()})
+    if(writingAutomatic && data.delta?.length && data.delta.every(row=>row.editorial?.automatic)){
+      pendingRender=true
+      return
+    }
     status()
     if(progress.status==='running'){
+      stopAutomatic()
       if(!body.querySelector('.mc-card') && groups.size && tab==='Accueil' && !search.value && !filter.selectedIndex && !timer) schedule()
-      else timer??=setTimeout(()=>{timer=null;schedule()},450)
+      else if(!body.querySelector('.mc-card')) timer??=setTimeout(()=>{timer=null;schedule()},450)
     }else{
       clearTimeout(timer)
       timer=null
+      scheduleAutomatic()
       if(scanning && data.delta!=null && session.revision===revision) schedule()
       else render()
     }
@@ -489,7 +558,15 @@ export function mount(session,actions){
     }),button('Supprimer cette vue',()=>job.save([],{savedViews:savedViews.filter(item=>item.title!==list.value)})))
   }
   advanced.append(saved)
-  home.replaceChildren(el('h2','Médiathèque'),search,filter,organize.panel,advanced,nav,body)
+  const toolbar=el('div','','mc-tools'), categories=el('div','','mc-tabs')
+  const manage=el('details','','mc-manage'), management=el('div','','actions')
+  manage.append(el('summary','Gérer la bibliothèque'),management)
+  const updates=button('Afficher les nouveautés',()=>render())
+  updates.hidden=true
+  function showUpdates(){updates.hidden=false}
+  advanced.insertBefore(filter,criteria)
+  toolbar.append(search,organize.panel,advanced)
+  home.replaceChildren(categories,toolbar,nav,autoStatus,updates,body,manage)
   home.addEventListener('focusout',()=>{
     if(pendingRender) queueMicrotask(()=>{if(pendingRender) schedule()})
   },{signal:session.signal})
@@ -906,14 +983,17 @@ export function mount(session,actions){
     }
     return choices
   }
-  function associate(list,item){
-    if(identities(list).size>1) return stale()
-    return save(list.map(row=>{
+  function withEditorial(list,item){
+    return list.map(row=>{
       const editorial={...item}
       if(item.episodes) editorial.episodes=item.episodes.filter(e=>
         e.season===row.season && row.episodes?.includes(e.number))
-      return {...row,manual:true,editorial}
-    }),list)
+      return item.automatic?{...row,editorial}:{...row,manual:true,editorial}
+    })
+  }
+  function associate(list,item){
+    if(identities(list).size>1) return stale()
+    return save(withEditorial(list,{...item,automatic:false}),list)
   }
   function showDetail(list){
     list.sort(compareRows)
@@ -1202,6 +1282,7 @@ export function mount(session,actions){
     return panel
   }
   async function persistPolicy(next){
+    stopAutomatic()
     clearOnline()
     art.clear()
     // Revoke immediately, even when the subsequent encrypted commit fails.
@@ -1224,12 +1305,15 @@ export function mount(session,actions){
       el('p','Le classement reste local. Une demande confirmée transmet le titre ou l’identifiant de l’œuvre aux services choisis. Les images peuvent révéler votre adresse IP. Le retrait arrête les demandes sans rappeler les données déjà envoyées.'))
     for(const mode of [false,true]){
       const option=button(mode?'Proposer les recherches en ligne':'Sur cet appareil uniquement',()=>
-        persistPolicy({...config,enabled:mode,providers:mode&&!online?['tvmaze','wikidata']:config.providers}))
+        persistPolicy({...config,automatic:false,enabled:mode,providers:mode&&!online?['tvmaze','wikidata']:config.providers}))
       option.setAttribute('aria-pressed',String(online===mode))
       switches.append(option)
     }
-    consent.append(el('p','Services proposés à l’activation · TVmaze et Wikidata. Chaque demande nécessite votre confirmation.'),switches)
+    consent.append(el('p','Services proposés à l’activation · TVmaze et Wikidata. Les associations automatiques nécessitent une autorisation distincte.'),switches)
     if(online){
+      if(session.access==='owner') consent.append(el('p','Avec votre accord, les titres admissibles sont envoyés aux services sélectionnés. Seules les correspondances fiables sont associées. Les dossiers exclus et corrections restent protégés.'),
+        button(config.automatic?'Désactiver les associations automatiques':'Activer les associations automatiques',
+          ()=>persistPolicy({...config,automatic:!config.automatic}),'primary'))
       const profile=el('select'), budget=el('div','','mc-edit'), inputs={}, providers={}
       profile.setAttribute('aria-label','Profil de consommation')
       for(const [id,title] of Object.entries({economy:'Économe',standard:'Standard',rich:'Compléter une fiche'})){
@@ -1270,7 +1354,7 @@ export function mount(session,actions){
           limits[id]=Number(input.value)*(id==='imageBytes'?1048576:1)
         }
         const selected=availableServices.filter(id=>providers[id]?.checked)
-        return persistPolicy({enabled:true,profile:profile.value,limits,providers:selected})
+        return persistPolicy({enabled:true,automatic:config.automatic,profile:profile.value,limits,providers:selected})
       },'primary'))
     }
     nav.append(consent)
@@ -1313,6 +1397,7 @@ export function mount(session,actions){
         for(const list of input){
           if(!list.length || !selectionDetail && Object.values(types).includes(selectionTab) && types[list[0].type]!==selectionTab) continue
           if(!selectionDetail && selectionTab==='Artistes' && list[0].type!=='music') continue
+          if(!selectionDetail && selectionTab==='Vérifiés' && !list.some(isVerified)) continue
           if(!selectionDetail && selectionTab==='À identifier' && !list.some(review)) continue
           if(!selectionDetail && selectionTab==='Favoris' && !list.some(row=>source(row)?.favorite)) continue
           if(perFile){
@@ -1398,15 +1483,23 @@ export function mount(session,actions){
     art.clear()
     if(closed || home.hidden) return
     if(!available || session.revision!==revision) rebuild()
+    scheduleAutomatic()
+    const railOffsets=new Map()
+    for(const rail of body.querySelectorAll('.mc-rail')) railOffsets.set(rail.getAttribute('aria-label'),rail.scrollLeft)
+    updates.hidden=true
     activeEdit=pendingRender=false
     queryToken++
     nav.replaceChildren()
+    management.replaceChildren()
+    const tabScroll=categories.scrollLeft
+    categories.replaceChildren()
     organize.panel.hidden=!!detail || tab==='Artistes'
-    for(const name of ['Accueil','Films','Séries','Musique','Artistes','Bibliothèque','À identifier']){
+    for(const name of ['Accueil',...(shelf('Vérifiés').size?['Vérifiés']:[]),'Films','Séries','Musique','Artistes','Bibliothèque','À identifier']){
       const item=button(name,()=>change(name))
       item.setAttribute('aria-pressed',String(tab===name))
-      nav.append(item)
+      categories.append(item)
     }
+    categories.scrollLeft=tabScroll
     if(undo.length){
       nav.append(button('Annuler la modification',revert))
       const history=el('details')
@@ -1458,14 +1551,15 @@ export function mount(session,actions){
     }
     monitoringPanel(privacyPanel())
 
-    if(session.access==='owner') nav.append(button('Synchroniser les réponses',async()=>{
+    if(session.access==='owner') management.append(button('Synchroniser les réponses',async()=>{
       const result=await syncKnowledge(session)
-      if(!closed) nav.append(el('small',result.imported+' importées · '+result.exported+' exportées · '+result.purged+' purgées'))
+      if(!closed) management.append(el('small',result.imported+' importées · '+result.exported+' exportées · '+result.purged+' purgées'))
     }))
-    if(session.access==='owner') nav.append(button('Synchroniser',async()=>{
+    if(session.access==='owner') management.append(button('Synchroniser',async()=>{
       await job.sync()
-      if(!closed) nav.append(el('small','Synchronisation terminée'))
+      if(!closed) management.append(el('small','Synchronisation terminée'))
     }))
+    manage.hidden=!management.childElementCount
     clearOnline()
     body.replaceChildren()
     if(loading){
@@ -1583,11 +1677,16 @@ export function mount(session,actions){
       if(names.length>(page+1)*24) body.append(button('Suivant',()=>{page++;render()}))
       return
     }
-    const matches=(list,label)=>label==='Bibliothèque' || (label==='À identifier'?list.some(review):types[list[0].type]===label)
+    const matches=(list,label)=>label==='Bibliothèque' || (label==='Vérifiés'?list.some(isVerified):label==='À identifier'?list.some(review):types[list[0].type]===label)
     function cards(label,items,rail,total=items.length,windowed=false,visit){
       if(!items.length) return
       const heading=el('div','','actions'), line=el('div','',rail?'mc-rail':'mc-grid')
       heading.append(el('h3',label+' · '+total))
+      if(visit && !organize.panel.open){
+        const more=button('Tout voir',visit)
+        more.setAttribute('aria-label','Tout voir · '+label)
+        heading.append(more)
+      }
       if(rail && total>2){
         for(const direction of [-1,1]){
           const arrow=button(direction<0?'←':'→',()=>line.scrollBy(direction*line.clientWidth,0))
@@ -1608,6 +1707,7 @@ export function mount(session,actions){
         },'mc-card')
         cardIdentity.set(card,{id:displayKey(row),label})
         card.dataset.type=row.type
+        if(isVerified(row)) card.dataset.verified='true'
         if(label==='Reprendre'){
           card.onclick=()=>play([row])
           const file=source(row)
@@ -1626,6 +1726,7 @@ export function mount(session,actions){
         art.show(card.querySelector('b'),row)
       }
       body.append(heading,line)
+      if(rail && railOffsets.has(label)) line.scrollLeft=railOffsets.get(label)
       if(!rail && page) body.append(button('Précédent',()=>{page--;render()}))
       if(!rail && start+24<total) body.append(button('Suivant',()=>{page++;render()}))
     }
@@ -1727,6 +1828,22 @@ export function mount(session,actions){
     }else standard()
     function standard(){
     if(fastHome){
+      const picks=shelf('Vérifiés')
+      if(picks.size && !organize.panel.open && !custom){
+        const row=picks.values().next().value?.find(r=>isVerified(r) && source(r))
+        if(row){
+          const hero=el('article','','mc-feature')
+          const cover=el('div','','mc-cover'), feature=el('div')
+          const item=row.editorial
+          feature.append(el('small',['Fiche vérifiée',types[row.type],item.year||row.year].filter(Boolean).join(' · ')),
+            el('h2',item.name||title(row)))
+          if(item.summary) feature.append(el('p',item.summary))
+          feature.append(button('Voir la fiche',()=>{detail=displayKey(row);render();body.querySelector('button')?.focus()},'primary'))
+          hero.append(feature,cover)
+          body.prepend(hero)
+          art.show(cover,row)
+        }
+      }
       const rail=name=>{
         const items=shelf(name)
         cards(name,windowOf(items,0,12),true,items.size,true)
@@ -1742,7 +1859,9 @@ export function mount(session,actions){
         cards('Ajouts récents',recentTop.map(item=>item.list),true,shelf('Ajouts récents').size,true)
       }
       rail('Favoris')
-      for(const name of ['Films','Séries','Musique','Podcasts','Livres audio','Livres','Mangas','Bonus','À identifier']) rail(name)
+      if(!body.childElementCount && shelf('À identifier').size && !Object.values(types).some(name=>name!=='Non identifiés'&&shelf(name).size))
+        body.append(button('Voir les médias à identifier',()=>change('À identifier')))
+      for(const name of ['Films','Séries','Musique','Podcasts','Livres audio','Livres','Mangas','Bonus']) rail(name)
     }else if(fastCategory){
       const items=shelf(tab)
       cards(tab,windowOf(items,page*24,24),false,items.size,true)
@@ -1751,7 +1870,7 @@ export function mount(session,actions){
       cards('À suivre',following(),true)
       if(lists.length>2) cards('Ajouts récents',recent(),true)
       cards('Favoris',favorites(),true)
-      for(const label of ['Films','Séries','Musique','Podcasts','Livres audio','Livres','Mangas','Bonus','À identifier']) cards(label,lists.filter(list=>matches(list,label)),true)
+      for(const label of ['Films','Séries','Musique','Podcasts','Livres audio','Livres','Mangas','Bonus']) cards(label,lists.filter(list=>matches(list,label)),true)
     }else{
       const selected=tab==='Reprendre'?resume():tab==='Favoris'?favorites():tab==='À suivre'?following():tab==='Ajouts récents'?recent():lists.filter(list=>matches(list,tab))
       planLists=selected
@@ -1782,14 +1901,17 @@ export function mount(session,actions){
     refresh(){
       if(intents.length) deferred?.wake().catch(()=>{if(!closed) actions.report()})
       if(home.hidden){
+        stopAutomatic()
         batchController?.abort()
         reset()
         art.clear()
         clearOnline()
         body.replaceChildren()
         nav.replaceChildren()
+        categories.replaceChildren()
+        management.replaceChildren()
       }else if(!available || revision!==session.revision) render()
     },
-    close(){closed=true;deferred?.close().catch(()=>{});intents=[];deferredPanel.replaceChildren();batchController?.abort();configureOnline(session,settings());knownEpisodes.clear();personalAxes={};savedViews=[];planLists=null;reset();clearTimeout(timer);art.clear();clearOnline();job.close();rows=[];removed=[];rules=[];undo=[];queue=[];queueSet.clear()}
+    close(){closed=true;stopAutomatic();deferred?.close().catch(()=>{});intents=[];deferredPanel.replaceChildren();batchController?.abort();configureOnline(session,settings());knownEpisodes.clear();personalAxes={};savedViews=[];planLists=null;reset();clearTimeout(timer);art.clear();clearOnline();job.close();rows=[];removed=[];rules=[];undo=[];queue=[];queueSet.clear()}
   }
 }
