@@ -101,7 +101,7 @@ export function createJob(session,{onChange,onError}){
     if(!store.lookup) return
     const missing=[]
     for(const row of part) if(!rows.has(row.id)) missing.push(row.id)
-    if(missing.length) for(const row of store.lookup(missing)) if(allowed(row.id)) rows.set(row.id,row)
+    if(missing.length) for(const row of store.lookup(missing,{immutable:true})) if(allowed(row.id)) rows.set(row.id,row)
   }
   function emit(){
     if(!active()) return
