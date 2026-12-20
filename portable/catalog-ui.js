@@ -1,6 +1,6 @@
 import {compareRows} from './catalog-engine.js'
 import {createJob} from './catalog-job.js'
-import {onlinePanel,clearOnline} from './catalog-online.js'
+import {onlinePanel,clearOnline,creditUrl} from './catalog-online.js'
 
 function el(tag,label='',cls=''){
   const node=document.createElement(tag)
@@ -9,6 +9,18 @@ function el(tag,label='',cls=''){
   return node
 }
 const strip=value=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
+// One substitution, omission or insertion for a single word of at least five letters.
+function matchesText(text,term){
+  if(text.includes(term)) return true
+  if(term.length<5 || term.length>64 || term.includes(' ')) return false
+  for(const word of text.split(/[^\p{L}\p{N}]+/u)){
+    if(Math.abs(word.length-term.length)>1) continue
+    let i=0
+    while(i<term.length && word[i]===term[i]) i++
+    if(word.slice(i+Number(word.length>=term.length))===term.slice(i+Number(term.length>=word.length))) return true
+  }
+  return false
+}
 const types={film:'Films',series:'Séries',music:'Musique',unknown:'Non identifiés',bonus:'Bonus'}
 const title=r=>r.type==='music' && r.album || r.title || r.name
 const review=r=>r.review || r.conflicts?.length || r.type==='unknown'
@@ -129,7 +141,7 @@ export function mount(session,actions){
       pending=list.map(r=>{
         const next={...r,...patch,group,manual:true,review:false,reason:'Choisi par vous',conflicts:[]}
         if(list.length>1 && chosenType==='music') next.title=r.title
-        if(next.type!==r.type || next.title!==r.title) delete next.editorial
+        if(next.type!==r.type || next.title!==r.title || next.album!==r.album) delete next.editorial
         return next
       })
       preview.textContent=list.length+' source(s) → '+types[chosenType]+' · '+chosenTitle+' · Classement verrouillé. Les originaux restent inchangés.'
@@ -161,17 +173,18 @@ export function mount(session,actions){
     if(list.length>1) tools.append(button('Corriger le groupe',()=>edit(list)))
     tools.append(button('Actualiser',()=>job.start(list.map(r=>r.id))))
     body.append(tools)
-    if(first.type==='series' && !review(first) && first.title){
+    const query=first.type==='music'?first.album:first.title
+    if(['music','series','film'].includes(first.type) && !review(first) && query){
       const panel=el('div')
       body.append(panel)
-      if(Number.isSafeInteger(first.editorial?.id)){
-        const credit=el('a','TVmaze · CC BY-SA')
-        credit.href='https://www.tvmaze.com/shows/'+first.editorial.id
+      if(creditUrl(first.editorial)){
+        const credit=el('a',first.editorial.provider==='Wikidata'?'Wikidata · CC0':'TVmaze · CC BY-SA')
+        credit.href=creditUrl(first.editorial)
         credit.target='_blank'
         credit.rel='noopener noreferrer'
         body.append(el('p',first.editorial.summary||''),credit)
       }
-      onlinePanel(panel,first.title,session.signal,item=>save(list.map(row=>({...row,manual:true,editorial:item})),list))
+      onlinePanel(panel,query,session.signal,item=>save(list.map(row=>({...row,manual:true,editorial:item})),list),first.type)
     }
     const groups=new Map()
     for(const row of list){
@@ -277,13 +290,13 @@ export function mount(session,actions){
       }
     }
     const lists=[...groups.values()].filter(list=>list.some(r=>accepts(r) && (!term ||
-      strip([r.title,r.artist,r.album,r.year,r.name,r.editorial?.title,r.indications?.map(i=>i.value).join(' ')].join(' ')).includes(term))))
+      matchesText(strip([r.title,r.artist,r.album,r.year,r.name,r.editorial?.name,r.indications?.map(i=>i.value).join(' ')].join(' ')),term))))
     for(const list of lists) list.sort(compareRows)
     lists.sort((a,b)=>compareRows(a[0],b[0]))
     if(tab==='Artistes'){
       const artists=new Map()
       for(const list of lists) for(const row of list){
-        if(!row.artist || row.type!=='music' || !strip(row.artist).includes(term)) continue
+        if(!row.artist || row.type!=='music' || !matchesText(strip(row.artist),term)) continue
         if(!artists.has(row.artist)) artists.set(row.artist,new Set())
         artists.get(row.artist).add(key(row))
       }
