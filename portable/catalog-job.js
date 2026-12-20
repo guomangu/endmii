@@ -4,7 +4,11 @@ import {openCatalog} from './catalog-store.js'
 // Classification stays under the user's control. Technical observations
 // describe the current index, never an older version of the same source.
 function refreshSource(prev,row){
-  if(!prev?.manual && !prev?.pinned && !prev?.editorial && !prev?.rejectedGroups?.includes(row.group)){
+  // Automatic metadata belongs to the identity that was verified. Treat a
+  // renamed or reclassified source as new, preserving personal decisions.
+  const changedIdentity=prev?.editorial?.automatic===true&&
+    (row.review||row.personal||['type','title','year','album','albumArtist'].some(k=>prev[k]!==row[k]))
+  if(!prev?.manual && !prev?.pinned && (!prev?.editorial||changedIdentity) && !prev?.rejectedGroups?.includes(row.group)){
     if(prev) for(const key of ['watched','tags','exclusions','artistEditorial','saga','edition','collection','relations','rejectedGroups']){
       if(key in prev) row[key]=prev[key]
     }
@@ -384,6 +388,16 @@ export function createJob(session,{onChange,onError}){
         progress={...progress,status:'idle'}
         emit()
       })
+    },
+    saveAutomatic(delta,validate){
+      return serial(async()=>{
+        if(!active()||!store||running||!delta.length||!validate()) return false
+        const revision=session.revision
+        await commit(delta,{},{automatic:true,revision})
+        if(!active()) return false
+        emit()
+        return true
+      },true)
     },
     save(delta,patch={}){return serial(async()=>{await commit(delta,patch);emit()},true)},
     sync(){return serial(async()=>{

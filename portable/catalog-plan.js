@@ -14,7 +14,7 @@ export function settings(input,available=['tvmaze','wikidata','commons','wikiped
   }
   const enabled=input?.enabled===true
   const providers=Array.isArray(input?.providers)?available.filter(id=>input.providers.includes(id)):[]
-  return {profile,enabled,limits,providers:enabled?providers:[]}
+  return {profile,enabled,limits,providers:enabled?providers:[],...(enabled&&input.automatic===true?{automatic:true}:{})}
 }
 const normalize=value=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim()
 const languages={fr:'fr',fra:'fr',fre:'fr',french:'fr',francais:'fr',francaise:'fr',en:'en',eng:'en',english:'en',anglais:'en'}

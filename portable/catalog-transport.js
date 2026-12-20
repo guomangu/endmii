@@ -36,6 +36,7 @@ export function configureOnline(session,options={}){
   }
   const config={
     enabled:options.enabled===true,
+    automatic:options.automatic===true,
     providers:Array.isArray(options.providers)?options.providers.filter(p=>Object.hasOwn(origins,p)).sort():[],
     profile:['economy','standard','rich'].includes(options.profile)?options.profile:'economy',
     limits:{...options.limits}
@@ -45,6 +46,9 @@ export function configureOnline(session,options={}){
     context.controller=new AbortController()
     context.config=config
   }
+}
+export function automaticEnabled(session,provider){
+  return contexts.get(session)?.config.automatic===true&&enabled(session,provider)
 }
 export function enabled(session,provider){
   const c=contexts.get(session)
