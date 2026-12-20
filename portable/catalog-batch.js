@@ -1,5 +1,6 @@
 import {eligibleSource} from './catalog-plan.js'
 import {queryTitle,scopedProvider,creditUrl} from './catalog-online.js'
+import {automaticEnabled} from './catalog-transport.js'
 
 // An explicit preview is also the immutable scope of the consent. Only the
 // current page of groups can be submitted. No background scan on navigation.
@@ -144,4 +145,94 @@ export function batchPanel(container,{session,groups,config,allowed,taskId,signa
     collect()
   }
   page()
+}
+
+// A batch consent covers public work titles only. Neither paths nor second
+// guesses (translations, folder aliases, track names) are ever submitted.
+const normalized=value=>typeof value==='string'?value.normalize('NFC').trim()
+  .toLowerCase().replace(/’/g,"'").replace(/×/g,'x').replace(/\s+/g,' '):''
+function automaticIdentity(row){
+  if(!eligibleSource(row)||row.manual||row.editorial||row.personal||row.veto||row.separated||
+    row.relations?.length||row.partial||row.compilation||row.excluded||row.rejected||
+    !['series','film','music'].includes(row.type)||!/^(?:18|19|20)\d\d$/.test(String(row.year))) return
+  const term=queryTitle(row.type==='music'?row.album:row.title)
+  if(!term||/^(?:img|vid|dsc|pxl|mov|screenshot|capture|download|track|video|vidéo|film|album|série|unknown|inconnu|untitled|sans titre)(?:[ -]*\d+)*$/i.test(term)||
+    /\b(?:privé[es]*|private|personnel(?:le)?s?|vacances|anniversaire|mariage|famille|confidentiel|réunion|enregistrement)\b/iu.test(term)) return
+  const artist=row.type==='music'?normalized(row.albumArtist):''
+  if(row.type==='music'&&!artist) return
+  const provider=row.type==='series'?'TVmaze':'Wikidata'
+  const year=String(row.year), name=normalized(term)
+  return {provider,term,year,name,artist,key:JSON.stringify([row.type,name,year,artist])}
+}
+
+async function verifiedDetails(api,id,kind,valid){
+  const found=await api.search(id.term,kind)
+  if(!valid()||!api.canSave()) return
+  const matches=found.filter(item=>normalized(item.name)===id.name&&(!item.year||String(item.year)===id.year))
+  if(matches.length!==1) return
+  const candidate={...matches[0],provider:id.provider}
+  if(!creditUrl(candidate)) return
+  const details=await api.details(candidate)
+  if(!valid()||!api.canSave()||details.id!==candidate.id||normalized(details.name)!==id.name||
+     String(details.year)!==id.year) return
+  if(id.provider==='Wikidata'&&details.verifiedType&&details.verifiedType!==kind) return
+  if(id.artist&&![...(details.artists||[]),details.artist].some(name=>normalized(name)===id.artist)) return
+  const {poster,...item}=details
+  return {...item,provider:id.provider,automatic:true,enriched:true}
+}
+
+export async function autoEnrich({session,groups,config,allowed,taskId,signal,accept,progress=()=>{}}){
+  const stats={examined:0,requested:0,matched:0,files:0,ambiguous:0,errors:0,stopped:false}
+  const active=()=>config?.enabled&&config.automatic===true&&session.access==='owner'&&
+    !session.locked&&!session.signal.aborted&&!signal?.aborted
+  if(!active()||!taskId) return stats
+  const seen=new Set(), actions=new Map()
+  let start=performance.now()
+  for(const group of groups){
+    if(!active()) break
+    for(const row of group){
+      if(seen.has(row.id)) continue
+      seen.add(row.id)
+      stats.examined++
+      const id=automaticIdentity(row)
+      if(!id||!allowed(row)) continue
+      const provider=id.provider.toLowerCase()
+      if(!config.providers.includes(provider)||!automaticEnabled(session,provider)) continue
+      if(!actions.has(id.key)) actions.set(id.key,{id,provider,list:[]})
+      actions.get(id.key).list.push(row)
+    }
+    if(performance.now()-start>10){
+      progress({...stats})
+      await new Promise(resolve=>setTimeout(resolve,0))
+      start=performance.now()
+    }
+  }
+  for(const {id,provider,list} of actions.values()){
+    if(!active()){stats.stopped=true;break}
+    const valid=()=>active()&&automaticEnabled(session,provider)&&
+      list.every(row=>allowed(row)&&automaticIdentity(row)?.key===id.key)
+    if(!valid()) continue
+    const row=list[0]
+    const api=scopedProvider(session,{taskId,groupId:row.group||row.id,allowed:valid,signal})
+    try{
+      stats.requested++
+      const item=await verifiedDetails(api,id,row.type,valid)
+      if(!valid()) continue
+      if(!item){ stats.ambiguous++; continue }
+      if(await accept(list,item)!==false){
+        stats.matched++
+        stats.files+=list.length
+      }
+    }catch(error){
+      if(active()) stats.errors++
+      if(!active()||['budget','storage','denied','limit','cancelled'].includes(error.code)){
+        stats.stopped=true
+        break
+      }
+    }finally{
+      api.close()
+      progress({...stats})
+    }
+  }
+  return stats
 }
