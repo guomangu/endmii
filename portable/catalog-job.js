@@ -117,7 +117,7 @@ export function createJob(session,{onChange,onError}){
         try{await commit([],{checkpoint:progress});emit()}catch(e){error=e}
       })
       if(error) throw error
-      let last=0
+      let last=0, shown=false
       for await(const part of batches(session,roots,batch,signal)){
         check()
         await serial(async()=>{
@@ -134,7 +134,7 @@ export function createJob(session,{onChange,onError}){
             if(delta.length) await commit(delta,{checkpoint:next})
             check()
             progress=next
-            if(Date.now()-last>250){emit();last=Date.now()}
+            if((!shown&&delta.length)||Date.now()-last>250){emit();last=Date.now();shown||=delta.length>0}
           }catch(e){error=e}
         })
         if(error) throw error
