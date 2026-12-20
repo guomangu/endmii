@@ -9,12 +9,24 @@ const valid=id=>typeof id==='string' && /^[a-f0-9]{64}$/.test(id)
 const check=ok=>{if(!ok) throw new Error('Catalogue invalide ou incompatible.')}
 const prefix='catalog/v1/'
 const limit=4*1024*1024
-const decisions=['title','group','type','season','episodes','album','artist','disc','track','editorial','year','watched','removed','artistEditorial','saga','edition','collection']
+const decisions=['title','group','type','season','episodes','album','artist','disc','track','editorial','year','watched','removed','artistEditorial','saga','edition','collection','relations','rejectedGroups']
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 // A delta is evidence only for siblings sharing the very same parent. Older
 // clients omit it, so their differing manual choices stay explicit conflicts.
 const provenance=new WeakMap()
+// The common case stores one version directly. Only concurrent edits need a Map.
+const keys=versions=>versions instanceof Map ? versions.keys() : versions ? [versions.id] : []
+const single=versions=>versions instanceof Map ? undefined : versions?.row
+function freeze(value){
+  if(value && typeof value==='object'){
+    check(Array.isArray(value) || Object.getPrototypeOf(value)===Object.prototype || Object.getPrototypeOf(value)===null)
+    Object.freeze(value)
+    for(const child of Object.values(value)) freeze(child)
+  }
+  return value
+}
 function resolve(choices){
+  if(!(choices instanceof Map)) return choices.row
   const rank=r=>r.removed?1:r.manual?2:0
   const [[,first],...others]=[...choices].sort(([a,x],[b,y])=>rank(y)-rank(x)||a.localeCompare(b))
   if(!others.length) return first
@@ -27,7 +39,10 @@ function resolve(choices){
       if(rank(other) && decisions.some(k=>!equal(first[k],other[k]))) conflicts.push(other)
       continue
     }
-    const divergent=delta.fields.some(k=>touched.has(k) && !equal(result[k],other[k]))
+    const relationFields=['relations','rejectedGroups','group','type']
+    const incompatible=delta.fields.some(k=>relationFields.includes(k)) &&
+      relationFields.some(k=>touched.has(k)) && relationFields.some(k=>!equal(result[k],other[k]))
+    const divergent=incompatible || delta.fields.some(k=>touched.has(k) && !equal(result[k],other[k]))
     if(divergent){conflicts.push(other);continue}
     for(const k of delta.fields){
       if(Object.hasOwn(other,k)) result[k]=other[k]
@@ -98,23 +113,41 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
         check(parents.length===1 && Array.isArray(fields) && fields.every(k=>decisions.includes(k)))
         provenance.set(row,{parent:parents[0],fields})
       }
-      const choices=target.get(row.id) || new Map()
+      let choices=target.get(row.id)
       for(const parent of parents){
-        choices.delete(parent)
+        if(choices instanceof Map) choices.delete(parent)
+        else if(choices?.id===parent) choices=undefined
         retired.add(parent+row.id)
       }
-      if(!retired.has(id+row.id)) choices.set(id,row)
-      target.set(row.id,choices)
+      if(!retired.has(id+row.id)){
+        if(!choices) choices={id,row}
+        else {
+          if(!(choices instanceof Map)) choices=new Map([[choices.id,choices.row]])
+          choices.set(id,row)
+        }
+      }
+      if(choices instanceof Map && choices.size<=1){
+        const only=choices.entries().next().value
+        choices=only && {id:only[0],row:only[1]}
+      }
+      if(choices) target.set(row.id,choices)
+      else target.delete(row.id)
     }
   }
-  function view(){
+  function lookup(ids,{immutable=false}={}){
     active()
     const rows=[]
-    for(const [id,choices] of live){
-      if(!session.hasEntry(id) || !choices.size) continue
-      rows.push(resolve(choices))
+    for(const id of ids){
+      if(!session.hasEntry(id)) continue
+      const versions=live.get(id)
+      if(!versions) continue
+      const row=resolve(versions)
+      rows.push(immutable ? freeze(row) : structuredClone(row))
     }
-    return structuredClone({rows,state,...(recovered?{recovered:true}:{})})
+    return rows
+  }
+  function view(options){
+    return {rows:lookup(live.keys(),options),state:structuredClone(state),...(recovered?{recovered:true}:{})}
   }
   async function manifest(name=headKey){
     const record=await db.get(name)
@@ -139,7 +172,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     }
     return target
   }
-  async function load(){
+  async function load(options,display=true){
     let head,target
     try{
       head=await manifest()
@@ -159,7 +192,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     generation=head?.generation
     state=head?.state || {}
     loaded=true
-    return view()
+    if(display) return view(options)
   }
   async function publish(ids,uploaded,cursor,validate=active){
     const commit=async()=>{
@@ -192,7 +225,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     return locks ? locks.request(headKey,commit) : commit()
   }
   async function save(rows,cursor,{automatic=false,revision}={}){
-    if(!loaded) await load()
+    if(!loaded) await load(undefined,false)
     if(recovered) throw new Error('Catalogue restauré en lecture seule. Vérifiez la sauvegarde.')
     const changed=new Map()
     for(const row of rows){
@@ -201,17 +234,19 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
       if(row.conflicts?.length) throw new Error('Choix en conflit.')
       if(automatic && versions){
         for(const previous of [resolve(versions)]){
-          if(previous.removed || previous.conflicts?.length || (previous.manual && (!row.manual ||
-            ['title','group','type','season','episodes','album','artist','disc','track','editorial','artistEditorial','saga','edition','collection'].some(
+          if(previous.removed || previous.conflicts?.length ||
+            !equal(previous.relations,row.relations) || !equal(previous.rejectedGroups,row.rejectedGroups) ||
+            (previous.manual && (!row.manual ||
+            ['title','group','type','season','episodes','album','artist','disc','track','editorial','artistEditorial','saga','edition','collection','relations','rejectedGroups'].some(
               field=>previous[field]!==undefined && JSON.stringify(previous[field])!==JSON.stringify(row[field]))))){
             throw new Error('Décision protégée. Rouvrez Médias.')
           }
         }
       }
-      if(versions?.size===1 && JSON.stringify(versions.values().next().value)===JSON.stringify(row)) continue
-      const op={row,parents:[...(versions?.keys() || [])]}
-      if(versions?.size===1){
-        const previous=versions.values().next().value
+      if(single(versions) && equal(single(versions),row)) continue
+      const op={row,parents:[...keys(versions)]}
+      if(single(versions)){
+        const previous=single(versions)
         op.fields=automatic ? [] : decisions.filter(k=>!equal(previous[k],row[k]))
       }
       changed.set(row.id,op)
@@ -243,9 +278,9 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     }
     for(const [id,batch] of batches) apply(live,id,batch,new Set())
   }
-  async function sync(){
+  async function sync(options){
     if(!remote) throw new Error('Synchronisation réservée au propriétaire.')
-    if(!loaded) await load()
+    if(!loaded) await load(undefined,false)
     if(recovered) throw new Error('Catalogue restauré en lecture seule. Vérifiez la sauvegarde.')
     const known=new Set(pages)
     const listed=await remote.list(prefix)
@@ -276,7 +311,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     // retire a row on those pages. S3 remains append-only. Sent IDs prevent
     // replay of compacted segments even when listings are out of order.
     const retain=new Set()
-    for(const versions of target.values()) for(const id of versions.keys()) retain.add(id)
+    for(const versions of target.values()) for(const id of keys(versions)) retain.add(id)
     // A provider can expose a child before its parent. Retain the child's
     // dependency until its parent is seen, or an older choice might reappear.
     for(const [parent,descendants] of children){
@@ -285,11 +320,11 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     for(const id of retain) for(const child of children.get(id) || []) retain.add(child)
     await publish([...known].filter(id=>retain.has(id)),new Set([...sent,...uploaded]),state)
     live=target
-    return view()
+    return view(options)
   }
-  return {close,load:()=>serial(load),sync:()=>serial(sync),
+  return {close,lookup,load:options=>serial(()=>load(options)),sync:options=>serial(()=>sync(options)),
     save:(rows,cursor,options)=>{
-      const copy=structuredClone([rows,cursor,options])
+      const copy=options?.immutable ? [rows.map(freeze),structuredClone(cursor),{...options}] : structuredClone([rows,cursor,options])
       return serial(()=>save(...copy))
     }}
 }

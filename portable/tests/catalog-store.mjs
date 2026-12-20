@@ -155,3 +155,35 @@ test('sync holds pending segments if rights cannot be revalidated',async()=>{
   f.ids.add(film.id)
   assert.deepEqual((await a.sync()).rows,[film])
 })
+test('immutable rows are shared safely and lookup rechecks permissions on each call',async()=>{
+  const f=fixture(), c=await f.open()
+  const row={...film,rejectedGroups:['old'],relations:[{group:'other',edition:'Live'}]}
+  const batch=[row,{id:'b',removed:true}]
+  await c.save(batch,{}, {immutable:true})
+  batch.length=0
+  assert.throws(()=>{row.relations[0].edition='Lost'})
+  assert.equal(c.lookup(['a'],{immutable:true})[0],row)
+  f.ids.clear()
+  assert.deepEqual((await c.load({immutable:true})).rows,[])
+  f.ids.add('b')
+  assert.deepEqual(c.lookup(['a','b']),[{id:'b',removed:true}])
+  f.ids.add('a')
+  const [copy]=c.lookup(['a'])
+  copy.rejectedGroups.length=0
+  assert.deepEqual(c.lookup(['a']),[row])
+  await assert.rejects(c.save([copy],{}, {automatic:true}),/protégée/)
+  const read=await c.load({immutable:true})
+  assert.ok(Object.isFrozen(read.rows[0].relations))
+  c.close()
+  assert.throws(()=>c.lookup(['a']))
+})
+test('concurrent refusal and reattachment cannot silently agree',async()=>{
+  const remote=exchange(), a=await fixture(remote).open(), b=await fixture(remote).open()
+  await a.save([{...film,group:'X'}])
+  await a.sync()
+  await b.sync()
+  await a.save([{...film,group:'a',rejectedGroups:['X']}])
+  await b.save([{...film,group:'X',relations:[{group:'Y'}]}])
+  await b.sync()
+  assert.equal((await a.sync()).rows[0].conflicts.length,1)
+})
