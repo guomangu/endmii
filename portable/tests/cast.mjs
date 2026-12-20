@@ -182,46 +182,13 @@ test('V2-03 & V2-07 : contrat Rust→JS en un seul lot natif, schéma invalide r
   assert.notEqual(sess.state,'playing')
 })
 
-test('Lecture native à 5 Gio après trois heures, remplacement et révocation',async t=>{
-  const calls=[],reads=[],readers=new Map()
-  globalThis.guuuCastReader=(id,fn)=>fn?readers.set(id,fn):readers.delete(id)
-  t.after(()=>{delete globalThis.guuuCastReader})
-  let clock=Date.now()
-  const offset=5*1024**3,size=offset+256*1024
-  const adapter=createNativeCastAdapter(async(op,p)=>{
-    calls.push([op,p])
-    if(op==='start') return {state:'loading',sessionId:p.id}
-  })
-  const coord=createCastCoordinator({adapter,now:()=>clock})
-  const options={receiver:{routes:[{routeId:'tv',protocol:'cast',expiresAt:clock+60000}]},
-    mediaId:'identifiant-privé',mediaDescriptor:{kind:'video',mime:'video/mp4',size,readRange(start,length,signal){
-      reads.push([start,length,signal])
-      return new Uint8Array(length).fill(42)
-    }},consentGiven:true}
-  const [a,b]=await Promise.all([coord.startSession(options),coord.startSession(options)])
-  assert.equal(a.lease.isValid(a.lease.token,options.mediaId),false)
-  assert.equal(b.state,'loading')
-  assert.deepEqual(calls.map(c=>c[0]),['start','stop','start'])
-  assert.equal(calls[2][1].size,size)
-  assert.ok(!JSON.stringify(calls).includes(options.mediaId))
-  assert.deepEqual([...readers.keys()],[b.sessionId])
-  assert.equal(reads.length,0)
-  clock+=3*3600000
-  assert.ok(b.lease.isValid(b.lease.token,options.mediaId))
-  const read=readers.get(b.sessionId)
-  for(const [start,length] of [[-1,1],[0,0],[0,262145],[size,1],[1.5,4]]){
-    await assert.rejects(read(start,length),RangeError)
-  }
-  assert.equal(reads.length,0)
-  const bytes=await read(offset,262144)
-  assert.deepEqual(reads[0].slice(0,2),[offset,262144])
-  assert.equal(bytes.length,262144)
-  assert.equal(bytes.at(-1),42)
-  await coord.stopSession()
-  assert.equal(readers.size,0)
-  assert.ok(reads[0][2].aborted)
-  await assert.rejects(read(0,1),{name:'AbortError'})
-  assert.equal(b.lease.isValid(b.lease.token,options.mediaId),false)
+test('Le pont de découverte ne peut pas lancer une lecture HTTP, même avec consentement',async()=>{
+  const calls=[]
+  const coord=createCastCoordinator({adapter:createNativeCastAdapter(async op=>calls.push(op))})
+  const options={receiver:{routes:[{routeId:'tv',protocol:'cast',expiresAt:Date.now()+60000}]},
+    mediaId:'film',mediaDescriptor:{kind:'video'},consentGiven:true}
+  await assert.rejects(coord.startSession(options),{code:'unavailable'})
+  assert.deepEqual(calls,[])
 })
 
 test('Un verrouillage pendant le démarrage empêche une session tardive',async()=>{

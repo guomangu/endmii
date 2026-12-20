@@ -49,56 +49,11 @@ export function normalizeNativeBatch(raw,{now=Date.now,ttlMs=180000}={}){
 // Adapter wrapping the Fedora Drive native WebKitGTK bridge (window.guuuCast).
 export function createNativeCastAdapter(bridge=globalThis.guuuCast){
   if(typeof bridge!=='function') return null
-  let current
-  function revoke(id){
-    if(current?.id!==id || !current) return
-    const {controller,signal,abort}=current
-    current=null
-    signal.removeEventListener('abort',abort)
-    controller.abort()
-    globalThis.guuuCastReader(id,null)
-  }
+  // Discovery only. The former HTTP relay must never accept a media reader.
   return {
     native:true,
-    async capabilities(){
-      return bridge('capabilities',{})
-    },
-    async discoverBatch(protocols,{seconds=3}={}){
-      void protocols
-      return bridge('discover',{seconds})
-    },
-    async start(route,{mediaDescriptor:media,token:id,signal}){
-      if(typeof media.readRange!=='function' || !Number.isSafeInteger(media.size) || media.size<=0 ||
-        !['video/mp4','audio/mp4','audio/mpeg'].includes(media.mime)) throw new Error('Format ou taille incompatible.')
-      if(typeof globalThis.guuuCastReader!=='function') throw new Error('Mettez à jour le pont de diffusion.')
-      signal.throwIfAborted()
-      const controller=new AbortController()
-      const abort=()=>revoke(id)
-      current={id,controller,signal,abort}
-      signal.addEventListener('abort',abort,{once:true})
-      try{
-        globalThis.guuuCastReader(id,async(offset,length)=>{
-          controller.signal.throwIfAborted()
-          if(!Number.isSafeInteger(offset) || offset<0 || !Number.isSafeInteger(length) ||
-            length<=0 || length>256*1024 || offset>media.size-length) throw new RangeError('Plage invalide.')
-          const bytes=await media.readRange(offset,length,controller.signal)
-          controller.signal.throwIfAborted()
-          if(!(bytes instanceof Uint8Array) || bytes.length!==length) throw new Error('Plage incomplète.')
-          return bytes
-        })
-        const result=await bridge('start',{route,id,mime:media.mime,size:media.size,consent:true})
-        return {...result,sessionId:id}
-      }catch(error){
-        revoke(id)
-        await bridge('stop',{id}).catch(()=>{})
-        throw error
-      }
-    },
-    control(id,action,value){ return bridge('control',{id,action,value}) },
-    async stop(id){
-      revoke(id)
-      return bridge('stop',{id})
-    }
+    capabilities:()=>bridge('capabilities',{}),
+    discoverBatch:(_, {seconds=3}={})=>bridge('discover',{seconds})
   }
 }
 
