@@ -1798,12 +1798,16 @@ function mediaProgress(state,refresh=true){
   const label={analysis:'Classement',online:'Métadonnées',done:'Analyse terminée',error:'Analyse interrompue'}[phase]
   const done=count(state?.processed??state?.examined)
   const total=count(state?.total)
-  mediaTransfer.textContent=state?' · '+(label||'Médias')+(total?' · '+done+' / '+total:'')+
-    (phase!=='analysis'&&state.sent!=null?' · API · '+count(state.sent)+' requêtes envoyées · '+count(state.hits)+
-      ' réponses en cache · '+count(state.matched)+' associations'+
-      (state.active?' · '+count(state.active)+' en cours':'')+
-      (state.queued?' · '+count(state.queued)+' en attente':'')+
-      (state.errors?' · '+count(state.errors)+' erreurs':''):''):''
+  const amount=(n,word)=>count(n)+' '+word+(count(n)>1?'s':'')
+  const details=[]
+  if(state?.sent!=null&&phase!=='analysis'){
+    if(state.sent) details.push(amount(state.sent,'requête')+' API')
+    if(state.hits) details.push(amount(state.hits,'fiche')+' en cache')
+    if(state.matched) details.push(amount(state.matched,'association'))
+    if(state.queued) details.push(count(state.queued)+' en attente')
+    if(state.errors) details.push(amount(state.errors,'erreur'))
+  }
+  mediaTransfer.textContent=state?' · '+[label||'Médias',total?done+' / '+total:'',...details].filter(Boolean).join(' · '):''
   if(total||phase==='done'){
     mediaMeter.max=total||1
     mediaMeter.value=phase==='done'?mediaMeter.max:done
@@ -3328,7 +3332,9 @@ function showQueue(session,expand=false) {
   const stopping=count('cancelling')
   const failures=jobs.filter(job=>job.state==='failed').length
   const activity=!!mediaStatus || !$('sample-task').hidden || !$('reconnect-task').hidden
-  transferText.data=(activity?'Transferts et tâches · ':'Transferts · ')+running+' en cours · '+count('paused')+' en pause · '+count('queued')+' en attente'+(stopping?' · '+stopping+' en arrêt':'')+(failures?' · '+failures+' en échec':'')
+  const mediaOnly=mediaStatus&&running===Number(['analysis','online'].includes(mediaStatus.phase))&&
+    !count('paused')&&!count('queued')&&!stopping&&!failures&&$('sample-task').hidden&&$('reconnect-task').hidden
+  transferText.data=mediaOnly?'Transferts':(activity?'Transferts et tâches · ':'Transferts · ')+running+' en cours · '+count('paused')+' en pause · '+count('queued')+' en attente'+(stopping?' · '+stopping+' en arrêt':'')+(failures?' · '+failures+' en échec':'')
   $('transfers').hidden=!jobs.length && !activity
   if(expand) $('transfers').open=true
   transferNotice()
