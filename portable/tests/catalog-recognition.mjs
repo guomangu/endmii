@@ -119,3 +119,39 @@ test('Dossier mixte · deux versions au même numéro ne deviennent pas certaine
   assert.equal(rows.find(r=>r.title==='Sud').review,false)
   assert.equal(rows.find(r=>r.id==='3').type,'unknown')
 })
+
+test('Une source pour plusieurs épisodes, sans ordre inversé ni expansion partielle',()=>{
+  const scan=name=>analyze([file('x','Nord.'+name+'.mkv')]).rows[0]
+  assert.deepEqual(scan('S01E01E02').episodes,[1,2])
+  assert.deepEqual(scan('S01E01-E03').episodes,[1,2,3])
+  assert.deepEqual(scan('S00E01E03').episodes,[1,3])
+  assert.deepEqual(scan('2x03').episodes,[3])
+  for(const bad of ['S01E01E01','S01E03E01','S01E01-E03E05','S01E01-E51','S01E01-S02E03','S01E01E99999','S01E01-E03-E05']){
+    const row=scan(bad)
+    assert.ok(row.review&&!row.episodes,bad)
+  }
+  const first=file('a','Nord.S01E01E02.mkv')
+  const rows=analyze([first,file('b','Nord.S01E02.mkv')]).rows
+  assert.ok(rows.every(r=>r.review))
+  assert.equal(groupStats(rows).episodes,2)
+  const reuse=new Map(analyze([first]).rows.map(row=>[row.id,row]))
+  const changed=[...analyzeSteps([first,file('b','Nord.S01E02.mkv')],null,1,reuse)].flatMap(p=>p.rows)
+  assert.equal(changed.length,2)
+})
+
+test('Événements locaux, dates ambiguës, leçons et contradiction de saison',()=>{
+  const {rows}=analyze([folder('f','Vacances'),file('a','VID_20240229_120000.mp4','f'),
+    file('b','IMG_0001.mp4','f'),file('c','12.06.2024.mp4'),file('d','13.06.2024.mp4'),
+    file('e','podcast_2025_01_09.mp3'),folder('m','Module 1'),file('l','Leçon 07.mkv','m'),
+    folder('s','Temporada 2'),file('bad','Nord.S01E02.mkv','s')])
+  const r=Object.fromEntries(rows.map(row=>[row.id,row]))
+  assert.equal(r.a.event,'Vacances')
+  assert.equal(r.a.event,r.b.event)
+  assert.notEqual(r.a.group,r.b.group)
+  assert.equal(r.a.date,'2024-02-29')
+  assert.ok(r.c.review&&!r.c.date)
+  assert.equal(r.d.date,'2024-06-13')
+  assert.equal(r.e.date,'2025-01-09')
+  assert.deepEqual([r.l.module,r.l.lesson,r.l.season],[1,7,undefined])
+  assert.ok(r.bad.review&&!r.bad.episodes)
+})

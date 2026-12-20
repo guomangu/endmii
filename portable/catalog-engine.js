@@ -75,8 +75,8 @@ function spoken(row,folders,label,tags){
   const album=tags.album||(section>offset?names[offset]:'')
   Object.assign(row,{type:podcast?'podcast':'audiobook',album,title:tags.title||date?.[4]||chapter?.[2]||label})
   if(date){
-    const value=date.slice(1,4).join('-'), ms=Date.parse(value)
-    if(!Number.isFinite(ms)||new Date(ms).toISOString().slice(0,10)!==value){
+    const value=calendarDate(...date.slice(1))
+    if(!value){
       row.reason='Date incohérente'
       return true
     }
@@ -155,6 +155,35 @@ function illustrated(row,stem,folders,group){
   return group(manga?'manga':'book',title,parent?.id||row.id)
 }
 
+// One source may cover multiple ordered episodes. Do not retain a partial
+// expansion when the rest is contradictory or exceeds the per-source budget.
+function episodeNumbers(first,suffix){
+  if(first>9999) return null
+  const numbers=[first]
+  const range=/^ *- *e?(\d+)/i.exec(suffix)
+  if(range){
+    const last=+range[1]
+    if(last<=first||last>9999||last-first>=50) return null
+    for(let n=first+1;n<=last;n++) numbers.push(n)
+    suffix=suffix.slice(range[0].length)
+  }else{
+    while(/^e\d/i.test(suffix)){
+      const next=/^e(\d+)/i.exec(suffix)
+      if(numbers.length>=50||+next[1]>9999||+next[1]<=numbers.at(-1)) return null
+      numbers.push(+next[1])
+      suffix=suffix.slice(next[0].length)
+    }
+  }
+  if(/^(?:[\p{L}\d]| *- *e?\d)/iu.test(suffix)||episodePattern.test(suffix.replaceAll('-', ' '))) return null
+  return numbers
+}
+
+function calendarDate(year,month,day){
+  const value=[year,month,day].join('-')
+  const ms=Date.parse(value)
+  return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===value?value:null
+}
+
 function classify(e,folders,stem,isAudio,neighbours){
   const row={...e,type:'unknown',title:clean(stem)||'Nom trop complexe',group:'source:'+e.id,review:true,reason:'Indices insuffisants'}
   const [parent='',above='',third='']=folders.map(f=>clean(string(f.name,1024)))
@@ -176,6 +205,12 @@ function classify(e,folders,stem,isAudio,neighbours){
   const label=labelFor(isVideo?stem.replace(dub,' '):stem)
   if(/^(?:(?:img|vid|dsc|pxl|mov|mvimg|screenshot|capture d’écran) ?[- ]?\d+.*|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}(?: .*|$))$/i.test(label)){
     row.personal=true
+    const capture=/\b((?:19|20)\d\d)[ -]?(\d\d)[ -]?(\d\d)\b/.exec(label)
+    const day=capture&&calendarDate(...capture.slice(1))
+    if(day) row.date=day
+    // Event labels support local browsing but must never become work IDs.
+    if(parent&&!generic.test(parent)) row.event=parent
+    else if(day) row.event=day
     row.reason='Nom personnel ou opaque, classement local'
     return row
   }
@@ -191,6 +226,13 @@ function classify(e,folders,stem,isAudio,neighbours){
   if(isAudio){
     const tags=e.knownTags||{}, disc=discName.exec(parent)
     for(const field of ['author','narrator','composer','artist']) if(tags[field]) row[field]=tags[field]
+    const podcast=/^podcast ((?:19|20)\d\d) (\d\d) (\d\d)$/.exec(label.toLowerCase())
+    if(podcast){
+      const day=calendarDate(...podcast.slice(1))
+      if(day){ row.type='podcast'; row.date=day; row.reason='Émission à confirmer' }
+      else row.reason='Date incohérente'
+      return row
+    }
     if(spoken(row,folders,label,tags)) return row
     const folder=disc?above:parent, performer=disc?third:above
     const full=/^(.+?) - (.+?) - (\d{1,3}) - (.+)$/.exec(label)
@@ -238,10 +280,26 @@ function classify(e,folders,stem,isAudio,neighbours){
     const packed=absoluteSeries(row,stem,contextTitle,group,neighbours)
     if(packed) return packed
   }
+  const localDate=/^(\d\d)[ -](\d\d)[ -]((?:19|20)\d\d)$/.exec(label)
+  if(localDate){
+    const [,a,b,y]=localDate
+    const days=new Set([calendarDate(y,b,a),calendarDate(y,a,b)].filter(Boolean))
+    if(days.size===1) row.date=[...days][0]
+    row.reason=days.size===2?'Ordre jour et mois ambigu':days.size?'Émission à confirmer':'Date incohérente'
+    return row
+  }
+  const lesson=/^(?:leçon|lesson) (\d{1,4})(?: |$)/i.exec(label)
+  const module=/^module (\d{1,4})$/i.exec(parent)
+  if(lesson&&module){
+    row.module=+module[1]
+    row.lesson=+lesson[1]
+    row.reason='Leçon et module locaux'
+    return row
+  }
   const date=datePattern.exec(label)
   if(date){
-    const value=date.slice(1,4).join('-'), ms=Date.parse(value)
-    if(!Number.isFinite(ms)||new Date(ms).toISOString().slice(0,10)!==value){
+    const value=calendarDate(...date.slice(1))
+    if(!value){
       row.reason='Date incohérente'
       return row
     }
@@ -255,23 +313,12 @@ function classify(e,folders,stem,isAudio,neighbours){
     const prefix=series?label.slice(0,series.index).trim():''
     const title=prefix||contextTitle
     const suffix=series?label.slice(series.index+series[0].length):''
-    if(episodePattern.test(suffix)&&!/^ *- *e\d+$/i.test(suffix)){ row.reason='Plusieurs numérotations'; return row }
-    const range=/^ *- *e?(\d+)/i.exec(suffix)
-    const last=range?Number(range[1]):first
-    if(last<first||last>9999||last-first>49){
-      row.reason='Plage incohérente'
-      return row
-    }
-    row.episodes=Array.from({length:last-first+1},(_,i)=>i+first)
-    if(!range){
-      for(const m of suffix.matchAll(/(?:^|(?<=\d))e(\d+)/gi)){
-        if(+m[1]>9999||row.episodes.length>=50) return row
-        row.episodes.push(+m[1])
-      }
-    }
+    const episodes=episodeNumbers(first,suffix)
+    if(!episodes){ row.reason='Numérotation multiple incohérente'; return row }
+    if(n!=null&&season&&+n!==+season[1]){ row.reason='Saisons contradictoires'; return row }
+    row.episodes=episodes
     if(n!=null||season) row.season=Number(n??season[1])
     else { row.reason='Saison à confirmer'; return row }
-    if(season&&row.season!==+season[1]){ row.reason='Saisons contradictoires'; return row }
     if(!title||!prefix&&generic.test(title)) return row
     const dated=/^(.+?) \(((?:19|20)\d\d)\)$/.exec(title)
     if(dated){
@@ -332,23 +379,32 @@ function observe(context,e){
     return
   }
   if(!video.test(ext)) return
-  const match=/^(.+?) s(\d{1,3}) ?e(\d{1,4})(?: |$)/i.exec(clean(name.slice(0,dot)))
-  if(!match) return
-  const title=match[1], season=+match[2], number=+match[3], parent=e.parent||''
-  const identity=JSON.stringify([parent,key(title),season,number])
-  context.positions.set(identity,context.positions.has(identity)?2:1)
+  const parsed=namedEpisodes(name.slice(0,dot))
+  if(!parsed) return
+  const {title,season,numbers}=parsed, parent=e.parent||''
   const bucket=context.series.get(parent)||{title,season,numbers:new Map()}
   if(key(bucket.title)!==key(title)||bucket.season!==season) bucket.mixed=true
-  else{
-    if(title<bucket.title) bucket.title=title
-    bucket.numbers.set(number,bucket.numbers.has(number)?2:1)
+  else if(title<bucket.title) bucket.title=title
+  for(const number of numbers){
+    const identity=JSON.stringify([parent,key(title),season,number])
+    const count=context.positions.has(identity)?2:1
+    context.positions.set(identity,count)
+    if(!bucket.mixed) bucket.numbers.set(number,count)
   }
   context.series.set(parent,bucket)
 }
 
+function namedEpisodes(stem){
+  const match=/^(.+?) s(\d{1,3}) ?e(\d+)(.*)$/i.exec(clean(stem))
+  if(!match) return null
+  const numbers=episodeNumbers(+match[3],match[4])
+  return numbers&&{title:match[1],season:+match[2],numbers}
+}
+
 function repeatedPosition(e,stem,context){
-  const match=/^(.+?) s(\d{1,3}) ?e(\d{1,4})(?: |$)/i.exec(clean(stem))
-  return !!match && context.positions.get(JSON.stringify([e.parent||'',key(match[1]),+match[2],+match[3]]))===2
+  const parsed=namedEpisodes(stem)
+  return !!parsed&&parsed.numbers.some(number=>context.positions.get(
+    JSON.stringify([e.parent||'',key(parsed.title),parsed.season,number]))===2)
 }
 
 function contextualize(row,stem,context){
@@ -380,12 +436,12 @@ function dependencies(e,folders,stem,context){
     const label=labelFor(stem)
     const match=episodePattern.exec(label)
     const n=Number(match?.[2]??match?.[4]??match?.[5]??label)
-    series=[b.title,b.season,b.numbers.size>=3,b.numbers.get(n)]
+    series=[b.title,b.season,b.numbers.size>=3,b.numbers.get(n),repeatedPosition(e,stem,context)]
   }
   const ids=context.sidecars.size?context.sidecars.get(JSON.stringify([e.parent,key(stem)])):null
   // The token is keyed by source id in the caller's map. No hash collisions,
   // no repeated field names or duplicated immediate parent id in every record.
-  return JSON.stringify([6,e.parent,e.name,e.size,e.mime,e.modified,e.revision,e.importedAt,e.media,
+  return JSON.stringify([7,e.parent,e.name,e.size,e.mime,e.modified,e.revision,e.importedAt,e.media,
     e.knownTags,e.partial,...folders.map((f,i)=>i?[f.id,string(f.name,1024)]:string(f.name,1024)),
     series,ids?.length<=8?ids.slice().sort():ids?'overflow':null])
 }
