@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; form-action 'none'; object-src 'none'; worker-src 'self' blob:">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta name="guuu-version" content="0.1.0-rc30">
+  <meta name="guuu-version" content="0.1.0-rc31">
   <meta name="guuu-remember" content="enabled">
   <meta name="guuu-auto-unlock" content="enabled">
   <meta name="guuu-share-table" content="disabled">
@@ -671,7 +671,7 @@
         <button id="cancel-picker" hidden>Annuler la sélection</button>
       </div>
     </div>
-    <button id="catalog-start" hidden>Récupérer les métadonnées</button>
+    <button id="catalog-start" hidden>Analyser ce dossier</button>
     <div class="actions toolbar"><span id="count" role="status"></span><button id="select-files" aria-pressed="false">Sélectionner</button><select id="filter" aria-label="Filtrer par type"></select>
       <select id="sort" aria-label="Trier par">
         <option value="played-desc">Derniers lus</option><option value="played-asc">Premiers lus</option>
@@ -688,7 +688,7 @@
         <button id="share-selection" hidden disabled>Partager</button>
         <button id="copy-selection" aria-keyshortcuts="Control+C Meta+C" hidden disabled>Copier</button>
         <button id="cut-selection" aria-keyshortcuts="Control+X Meta+X" hidden disabled>Couper</button>
-        <button id="catalog-selection" hidden>Récupérer les métadonnées</button>
+        <button id="catalog-selection" hidden>Analyser la sélection</button>
         <button id="play-selection" class="primary" disabled>Lire la sélection</button>
         <button id="playlist-selection" disabled>Ajouter à une liste</button>
         <button id="export-files" disabled>Télécharger</button>
