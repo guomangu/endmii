@@ -4,23 +4,27 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 **Une application GUUU et un stockage S3 suffisent.** Le site Web permet aux personnes sans application d’ouvrir les liens dans leur navigateur. Vous pouvez héberger vous-même cette interface statique.
 
-[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC30](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc30) · [Fichiers sur main](releases/v0.1.0-rc30/) · [Guide technique](DEVELOPPEMENT.md)
+[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC31](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc31) · [Fichiers sur main](releases/v0.1.0-rc31/) · [Guide technique](DEVELOPPEMENT.md)
 
-> **La RC30 est une préversion Linux (révision 35) et Web.** Windows reste sur la RC22 et Android sur la RC17 signée. Le site public peut servir une version antérieure. Commencez avec des fichiers de test et gardez une copie indépendante de vos données.
+> **La RC31 est une préversion Linux (révision 36) et Web.** Windows reste sur la RC22 et Android sur la RC17 signée. Le site public peut servir une version antérieure. Commencez avec des fichiers de test et gardez une copie indépendante de vos données.
 
-**Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC30. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
+**Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC31. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
 
 ## Médiathèque
 
-Dans **Médias**, choisissez **Classer tous les fichiers**. Le premier classement utilise les dossiers, les noms et les informations locales. Vous pouvez continuer à parcourir les cartes pendant l’analyse. Les fichiers d’origine restent dans **Fichiers**.
+1. Dans **Fichiers**, ouvrez le dossier et choisissez **Analyser ce dossier**. Vous pouvez aussi analyser une sélection.
+2. Au premier scan, choisissez **Autoriser les fiches automatiques** pour envoyer des titres à TVmaze et Wikidata depuis cet appareil. Ces services voient votre adresse IP. Les originaux restent dans le coffre. **Rester hors ligne** conserve le classement par dossiers et noms.
+3. Ouvrez **Médias** pour parcourir les œuvres. La barre des transferts indique le classement, les recherches en ligne et les résultats réutilisés. Vous pouvez continuer à naviguer pendant ce temps.
 
-Pour compléter les cartes, ouvrez **Identifier mes médias** puis choisissez **Autoriser les fiches automatiques**. Ce choix sur l’appareil permet d’envoyer des termes de recherche à TVmaze et Wikidata. Les fichiers restent dans le coffre. Les correspondances suffisamment étayées rejoignent **Vérifiés**. Un titre ambigu reste local et vous pouvez le laisser tel quel.
+Quand la lecture d’une rangée est en cours, **Afficher les nouveautés** applique les changements en attente. Un titre incertain reste local. Les options de confidentialité permettent de désactiver les recherches ou d’exclure un dossier. Voir [le guide du catalogue](MEDIA_V2.md).
 
-**Plan et suivi** permet de consulter les limites et de gérer les sources. **Synchroniser mes classements** retrouve les choix sur un autre appareil du propriétaire. **Partager les fiches téléchargées entre mes appareils** évite certaines recherches en double. Les deux actions sont facultatives. Voir le [guide du catalogue](MEDIA_V2.md) pour la reprise RC29 et le [guide des sources](MEDIA_API_QUALIFICATION.md) pour les recherches détaillées.
+**Mise à niveau depuis la RC17** — conservez votre kit de récupération avant la première ouverture. La RC29 modernise le repère local du journal. La RC17 ne peut plus déverrouiller ce profil local après migration. Rouvrez-le avec la RC31. Le stockage distant reste inchangé pendant cette ouverture.
 
-**Mise à niveau depuis la RC17** — conservez votre kit de récupération avant la première ouverture. La RC29 modernise le repère local du journal. La RC17 ne peut plus déverrouiller ce profil local après migration. Rouvrez-le avec la RC30. Le stockage distant reste inchangé pendant cette ouverture.
+## Nouveautés de la RC31
 
-## Nouveautés de la RC30
+Le classement démarre dans le Drive et les recherches continuent en arrière-plan tant que le coffre est ouvert. Les rangées conservent leur position quand un autre appareil ajoute des fichiers. Les dossiers de saisons et de bonus sont mieux distingués.
+
+### Rappel de la RC30
 
 La médiathèque sépare désormais les rangées de cartes de la liste du Drive. Le classement reconnaît mieux les plages d’épisodes, les éditions et les crédits multilingues.
 
@@ -84,18 +88,18 @@ Les versions RC17 proposent encore une reconstruction manuelle de l’index. Sur
 <a id="installation"></a>
 ## Télécharger et installer
 
-La [RC30](releases/v0.1.0-rc30/) propose les paquets Linux (révision 35) et l’archive Web avec leurs empreintes. Windows reste disponible sur la [RC22](releases/v0.1.0-rc22/) et Android sur la [RC17](releases/v0.1.0-rc17/) signée.
+La [RC31](releases/v0.1.0-rc31/) propose les paquets Linux (révision 36) et l’archive Web avec leurs empreintes. Windows reste disponible sur la [RC22](releases/v0.1.0-rc22/) et Android sur la [RC17](releases/v0.1.0-rc17/) signée.
 
 | Plateforme | Fichier ou accès | Installation |
 |---|---|---|
 | Android 9 et plus | [APK RC17](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-android.apk) | Transférez le fichier sur le téléphone. Ouvrez-le depuis Fichiers. Autorisez ponctuellement cette source si nécessaire, installez puis retirez cette autorisation. Gardez Android System WebView à jour. |
 | Windows x64 | [Archive ZIP RC22](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc22/guuu-windows-x86_64.zip) | Extrayez tout le ZIP. Lancez **guuu-windows.exe**. Le navigateur ouvre une adresse locale. **guuu.exe** est l’outil en ligne de commande. |
-| Fedora 44 et 45 x86-64 | [RPM RC30](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc30/guuu-0.1.0-35.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
-| Debian 13 amd64 | [DEB RC30](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc30/guuu_0.1.0-35_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
-| Linux x86-64 | [Archive Linux RC30](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc30/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
-| Navigateur et site autonome | [Accès immédiat](https://guuu.fr/portable/) · [ZIP RC30](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc30/guuu-web.zip) | [Servir le contenu du ZIP sous HTTPS](#web-autonome) pour un navigateur ou une installation PWA. |
+| Fedora 44 et 45 x86-64 | [RPM RC31](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc31/guuu-0.1.0-36.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
+| Debian 13 amd64 | [DEB RC31](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc31/guuu_0.1.0-36_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
+| Linux x86-64 | [Archive Linux RC31](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc31/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
+| Navigateur et site autonome | [Accès immédiat](https://guuu.fr/portable/) · [ZIP RC31](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc31/guuu-web.zip) | [Servir le contenu du ZIP sous HTTPS](#web-autonome) pour un navigateur ou une installation PWA. |
 
-**Avec la RC30, révision 35**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
+**Avec la RC31, révision 36**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
 
 **Vidéo sous Linux.** Cliquez sur l’icône dans le coin supérieur gauche de la vidéo. Le lecteur agrandit la fenêtre en conservant la surface de lecture et les sous-titres. Déplacez le pointeur pour retrouver les commandes. Échap revient au lecteur en fenêtre.
 

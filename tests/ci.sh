@@ -28,7 +28,9 @@ fi
 node --check desktop/src/keyring.js
 node --test desktop/src/keyring.test.mjs
 node --test tests/background.mjs
-node --test desktop/src/local_state.test.mjs portable/tests/catalog-{job,integration,art,relations,online,store,engine,corpus,additional,api,batch,resume,resume-integration,shop,cover-metadata,transport,knowledge,scheduler}.mjs
+node portable/tests/catalog-folders.mjs
+node portable/tests/catalog-families.mjs
+node --test desktop/src/local_state.test.mjs portable/tests/catalog-{job,automatic,integration,art,relations,online,store,engine,corpus,additional,api,batch,resume,resume-integration,shop,cover-metadata,transport,knowledge,scheduler}.mjs
 node --test tests/native-boundaries.mjs
 node --test portable/tests/{security,avi-quality,remux-flow,viewer-container}.mjs
 node --test portable/tests/{range-resume,playback-cycle}.mjs
@@ -52,7 +54,7 @@ node portable/tests/endurance.mjs playlist-short
     if [[ -v GUUU_WEB_ZIP ]]; then python3 -B packaging/preflight.py "$zip"; fi
     web="$stage/extracted"
     python3 -B -m zipfile -e "$zip" "$web"
-    for suite in idb-browser shop-browser specialists-browser browser; do
+    for suite in idb-browser shop-browser specialists-browser browser drive-browser; do
         CATALOG_WEB_DIR="$web" node "portable/tests/catalog-$suite.mjs"
     done
     node portable/tests/static-pwa.mjs "$web"

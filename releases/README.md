@@ -2,7 +2,7 @@
 
 ## Préversion disponible
 
-La [RC30](v0.1.0-rc30/) contient le RPM Fedora, le DEB Debian, l’archive Linux et le ZIP Web avec leur manifeste SHA-256. Windows reste sur la RC22 et Android sur la RC17. Le contrôle de lot complet ci-dessous concerne les six plateformes.
+La [RC31](v0.1.0-rc31/) contient le RPM Fedora, le DEB Debian, l’archive Linux et le ZIP Web avec leur manifeste SHA-256. Windows reste sur la RC22 et Android sur la RC17. Le contrôle de lot complet ci-dessous concerne les six plateformes.
 
 ## Préparer un lot complet avec Android
 
