@@ -550,6 +550,56 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Accès réel explicite à MusicBrainz, affichage GTK isolé"]
+    fn private_webkit_musicbrainz_live() {
+        if std::env::var("ENDMII_LIVE_MUSICBRAINZ").as_deref() != Ok("1") {
+            eprintln!("Contrôle réseau désactivé");
+            return;
+        }
+        gtk::init().unwrap();
+        let server = DesktopServer::start().unwrap();
+        let root = server.url().to_owned();
+        let tmp = tempfile::tempdir().unwrap();
+        let directory = tmp.path().join("media");
+        let view = WebView::with_context(&WebContext::new_ephemeral());
+        let window = gtk::Window::new(gtk::WindowType::Toplevel);
+        navigate(
+            &view,
+            root.clone(),
+            format!("blob:{}", root.strip_suffix("portable/").unwrap()),
+        );
+        crate::local_state::attach_in(&view, &root, directory.clone());
+        identify_drive(&WebViewExt::settings(&view).unwrap());
+        window.add(&view);
+        window.show_all();
+        view.connect_load_changed(move |view, event| {
+            if event != webkit2gtk::LoadEvent::Finished {
+                return;
+            }
+            view.evaluate_javascript(
+                include_str!("musicbrainz_live.js"),
+                None,
+                None,
+                None::<&gio::Cancellable>,
+                |result| assert!(result.is_ok()),
+            );
+        });
+        view.load_uri(&root);
+        let begin = std::time::Instant::now();
+        while begin.elapsed().as_secs() < 40 {
+            gtk::main_iteration_do(false);
+            if view.title().is_some_and(|s| s.starts_with("live-")) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let title = view.title().unwrap_or_default();
+        window.close();
+        eprintln!("{title}");
+        assert!(title.starts_with("live-ok "));
+    }
+
+    #[test]
     #[ignore = "Nécessite GTK et un gestionnaire de fenêtres isolé avec plein écran"]
     fn private_webkit_fullscreen() {
         gtk::init().unwrap();
