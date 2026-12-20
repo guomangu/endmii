@@ -649,3 +649,7 @@ aside,.tools{gap:.6rem}
 .mc-proposals{max-height:48dvh;overflow:auto}
 .mc-proposals label{display:flex;align-items:center;gap:.6rem;min-height:44px}
 .mc-proposals input{flex:0 0 22px}
+.mc-preview{grid-column:1/-1}
+.mc-preview label{display:flex;align-items:center;gap:.6rem;min-height:44px;padding:.35rem;border-bottom:1px solid var(--line)}
+.mc-preview label:has(input:not(:checked)){background:var(--search)}
+.mc-preview label span{unicode-bidi:plaintext}

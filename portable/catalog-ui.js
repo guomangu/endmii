@@ -1,3 +1,4 @@
+import {linkWork,separate,canLink,memberships,setEdition,unlinkWork} from './catalog-relations.js'
 import {artworkView} from './catalog-art.js'
 import {compareRows} from './catalog-engine.js'
 import {createJob} from './catalog-job.js'
@@ -31,6 +32,7 @@ export function mount(session,actions){
   const home=document.getElementById('catalog-home'), bar=document.getElementById('catalog-progress')
   let rows=[], progress={}, closed=false, reduced=false, page=0, tab='Accueil', detail, timer, lastCard
   const art=artworkView(session)
+  let removed=[], rules=[]
   let excluded=new Set(), undo=[], queue=[], online=false, pendingSave=false
   const queueSet=new Set()
   function enqueue(list){
@@ -85,6 +87,8 @@ export function mount(session,actions){
   const job=createJob(session,{onError:actions.report,onChange:data=>{
     if(closed) return
     rows=data.rows
+    removed=data.removed||[]
+    rules=(data.state?.folderRules||[]).filter(rule=>rule.parent && session.hasEntry(rule.parent))
     progress=data.progress
     excluded=new Set(data.state?.excludedFolders||[])
     undo=(data.state?.undo||[]).filter(op=>op.before.every(allowed))
@@ -133,41 +137,59 @@ export function mount(session,actions){
   filter.setAttribute('aria-label','Filtrer la médiathèque')
   for(const name of ['Tous les fichiers','En cours','Favoris','Classement manuel','À vérifier','HD mesurée','4K mesurée']) filter.add(new Option(name,name))
   filter.onchange=()=>{detail=null;page=0;render()}
-  home.replaceChildren(el('h2','Médiathèque'),search,filter,nav,body)
+  const advanced=el('details'), criteria=el('div','','mc-edit')
+  advanced.append(el('summary','Filtres de bibliothèque'),criteria)
+  const facets={}
+  for(const [id,label] of Object.entries({folder:'Dossier',genre:'Genre',language:'Langue',edition:'Édition',hint:'Indication du nom'})){
+    const field=el('input'), wrapper=el('label',label)
+    field.type='search'
+    field.maxLength=100
+    field.oninput=()=>{detail=null;page=0;render()}
+    facets[id]=field
+    wrapper.append(field)
+    criteria.append(wrapper)
+  }
+  function resetFilters(){
+    for(const field of Object.values(facets)) field.value=''
+    filter.selectedIndex=0
+  }
+  criteria.append(button('Effacer les filtres',()=>{resetFilters();change(tab)}))
+  home.replaceChildren(el('h2','Médiathèque'),search,filter,advanced,nav,body)
   function change(name){
     tab=name;detail=null;page=0;render()
   }
   function current(list){
-    const index=new Map(rows.map(row=>[row.id,row]))
-    return list.every(row=>allowed(row) && (row.removed?!index.has(row.id):
-      JSON.stringify(row)===JSON.stringify(index.get(row.id))))
+    const index=new Map([...rows,...removed].map(row=>[row.id,row]))
+    return list.every(row=>allowed(row) && JSON.stringify(row)===JSON.stringify(index.get(row.id)))
   }
   function stale(){
     const warning=el('p','Le classement a changé. Vérifiez la fiche avant de recommencer.')
     warning.setAttribute('role','alert')
     nav.append(warning)
   }
-  async function save(next,previous){
-    if(pendingSave || !next.every(allowed) || !current(previous)) return stale()
+  async function save(next,previous,patch={}){
+    if(!next.length || pendingSave || !next.every(allowed) || !current(previous)) return stale()
     // Bounded, encrypted and local. Replaying a stale operation must never overwrite a later choice.
     const history=undo.slice(-9)
     if(previous.length<=200 && !previous.some(row=>row.conflicts?.length)){
-      history.push({before:previous,after:next})
+      history.push({before:previous,after:next,...(patch.folderRules?
+        {rulesBefore:rules,rulesAfter:patch.folderRules}:{})})
       while(history.length && (history.reduce((n,op)=>n+op.before.length,0)>200 ||
         JSON.stringify(history).length>300000)) history.shift()
     }else history.length=0
     pendingSave=true
     try{
-      await job.save(next,{undo:history})
+      await job.save(next,{...patch,undo:history})
       if(!closed){detail=null;render()}
     }finally{pendingSave=false}
   }
   async function revert(){
     const op=undo.at(-1)
     if(!op || pendingSave || !current(op.after)) return stale()
+    if(op.rulesAfter && JSON.stringify(op.rulesAfter)!==JSON.stringify(rules)) return stale()
     pendingSave=true
     try{
-      await job.save(op.before,{undo:undo.slice(0,-1)})
+      await job.save(op.before,{undo:undo.slice(0,-1),...(op.rulesBefore?{folderRules:op.rulesBefore}:{})})
       if(!closed){detail=null;render()}
     }finally{pendingSave=false}
   }
@@ -217,6 +239,10 @@ export function mount(session,actions){
       panel,confirm,button('Annuler',render))
   }
   function edit(list,suggestion){
+    if(list.length>200){
+      body.replaceChildren(el('p','Limitez la correction à 200 sources. Utilisez la sélection dans Bibliothèque.'),button('Retour à la bibliothèque',()=>change('Bibliothèque')))
+      return
+    }
     const first=list[0], form=el('form','','mc-edit')
     const fields={}
     const type=el('select')
@@ -254,15 +280,55 @@ export function mount(session,actions){
       fields.season.value=suggestion.season
       fields.episodes.value=suggestion.episode
     }
-    const preview=el('p'), confirm=el('button','Prévisualiser','primary')
+    const prefix=el('input')
+    if(first.parent && list.every(r=>r.parent===first.parent) && session.hasEntry(first.parent)){
+      const rule=el('label','Préfixe exact pour suggérer cette série dans ce dossier')
+      prefix.maxLength=80
+      prefix.minLength=3
+      prefix.placeholder='Facultatif · 3 caractères minimum'
+      rule.append(prefix)
+      form.append(rule)
+    }
+    const shift=el('input')
+    if(list.length>1){
+      const offset=el('label','Décaler les épisodes ou pistes')
+      shift.type='number'
+      shift.min=-9999
+      shift.max=9999
+      shift.value=0
+      offset.append(shift)
+      form.append(offset)
+    }
+    const preview=el('div','','mc-preview'), confirm=el('button','Prévisualiser','primary')
     form.append(preview,confirm,button('Annuler',render))
     let pending
-    form.oninput=()=>{pending=null;preview.textContent='';confirm.textContent='Prévisualiser'}
+    form.oninput=event=>{
+      if(preview.contains(event.target)) return
+      pending=null
+      confirm.disabled=false
+      preview.replaceChildren()
+      confirm.textContent='Prévisualiser'
+    }
     form.onsubmit=async event=>{
       event.preventDefault()
       if(pending){
+        const selected=pending.filter(p=>p.box.checked && !p.box.disabled)
+        if(!selected.length) return
+        const options={}
+        if(prefix.value){
+          const sample=selected[0].after
+          if(sample.type!=='series' || !Number.isInteger(sample.season) || !sample.parent ||
+            !session.hasEntry(sample.parent) || !selected.every(item=>item.after.season===sample.season &&
+              source(item.before)?.name.startsWith(prefix.value)) || prefix.value.trim().length<3){
+            preview.querySelector('.mc-rule-warning')?.remove()
+            preview.prepend(el('p','Une règle exige une série, une saison commune et un préfixe exact partagé par les sources cochées.','mc-rule-warning'))
+            return
+          }
+          const rule={parent:sample.parent,prefix:prefix.value,type:'series',title:sample.title,season:sample.season}
+          options.folderRules=[rule,...rules.filter(r=>r.parent!==rule.parent || r.prefix!==rule.prefix)].slice(0,100)
+        }
         confirm.disabled=true
-        try{await save(pending,list)}catch{confirm.disabled=false;actions.report()}
+        try{await save(selected.map(p=>p.after),selected.map(p=>p.before),options)}catch{confirm.disabled=false;actions.report()}
         return
       }
       const patch={}
@@ -283,14 +349,56 @@ export function mount(session,actions){
       const match=suggestion && chosenTitle===suggestion.title && rows.find(r=>source(r) && r.type==='series' &&
         !review(r) && !r.manual && r.parent===first.parent && r.title===chosenTitle && r.season===Number(fields.season.value))
       const group=match?match.group:regroup?JSON.stringify(['manual',chosenType,crypto.randomUUID()]):first.group
-      pending=list.map(r=>{
-        const next={...r,...patch,group,manual:true,review:false,reason:'Choisi par vous',conflicts:[]}
-        if(list.length>1 && audio(chosenType)) next.title=r.title
-        if(next.artist!==r.artist) delete next.artistEditorial
-        if(next.type!==r.type || next.title!==r.title || next.album!==r.album) delete next.editorial
-        return next
+      const delta=Number(shift.value)||0
+      const slots=new Map()
+      function identifiers(row){
+        if(row.type==='series') return (row.episodes||[]).map(n=>'s'+row.season+'e'+n)
+        if(audio(row.type) && row.track!=null) return ['d'+(row.disc??1)+'t'+row.track]
+        return []
+      }
+      const editedIds=new Set(list.map(r=>r.id))
+      function register(row){
+        for(const slot of identifiers(row)) slots.set(slot,(slots.get(slot)||0)+1)
+      }
+      if(match || !regroup) for(const row of rows) if(source(row) && row.group===group && !editedIds.has(row.id)) register(row)
+      pending=list.map(before=>{
+        const after={...before,...patch,group,manual:true,review:false,reason:'Choisi par vous',conflicts:[]}
+        if(list.length>1 && audio(chosenType)) after.title=before.title
+        if(after.artist!==before.artist) delete after.artistEditorial
+        if(after.type!==before.type || after.title!==before.title || after.album!==before.album) delete after.editorial
+        let issue=''
+        if(delta){
+          if(chosenType==='series' && before.episodes?.length) after.episodes=before.episodes.map(n=>n+delta)
+          else if(audio(chosenType) && Number.isInteger(before.track)) after.track=before.track+delta
+          else issue='Numéro absent'
+          const numbers=chosenType==='series'?after.episodes||[]:[after.track]
+          if(numbers.some(n=>!Number.isInteger(n) || n<1 || n>99999)) issue='Numéro hors limites'
+        }
+        if(before.rejectedGroups?.includes(group)) issue='Fusion précédemment refusée'
+        if(before.conflicts?.length) issue='Résolvez d’abord le conflit'
+        if(!issue) register(after)
+        return {before,after,issue,box:el('input')}
       })
-      preview.textContent=list.length+' source(s) → '+types[chosenType]+' · '+chosenTitle+' · Classement verrouillé. Les originaux restent inchangés.'
+      const describeRow=row=>[title(row),row.season!=null?'S'+row.season:'',row.episodes?.length?'Ép. '+row.episodes.join(', '):'',row.track?'Piste '+row.track:'',row.edition].filter(Boolean).join(' · ')
+      const summary=el('p'), table=el('div','','mc-proposals')
+      const update=()=>{
+        const count=pending.filter(p=>p.box.checked).length
+        confirm.disabled=!count
+        summary.textContent=count+' / '+pending.length+' source(s) → '+types[chosenType]+' · '+chosenTitle+' · Classement verrouillé. Les originaux restent inchangés.'
+      }
+      for(const {before,after,issue,box} of pending){
+        const collision=identifiers(after).some(slot=>slots.get(slot)>1)
+        const warning=issue || (collision?'Collision de numéros':list.length>1 && review(before)?'À vérifier':'')
+        box.type='checkbox'
+        box.checked=!warning
+        box.disabled=!!issue
+        box.onchange=update
+        const label=el('label')
+        label.append(box,el('span',before.name+' · '+describeRow(before)+' → '+describeRow(after)+(warning?' · '+warning:'')))
+        table.append(label)
+      }
+      preview.replaceChildren(summary,table)
+      update()
       confirm.textContent='Valider le classement'
     }
     art.clear()
@@ -317,7 +425,7 @@ export function mount(session,actions){
   }
   function related(value){
     search.value=value
-    filter.selectedIndex=0
+    resetFilters()
     change('Bibliothèque')
   }
   function showArtist(name){
@@ -477,6 +585,64 @@ export function mount(session,actions){
     const entries=list.map(source)
     if(entries.every(Boolean)) return actions.play(entries)
   }
+  function relations(row){
+    const panel=el('details')
+    panel.append(el('summary','Œuvres et éditions'))
+    let loaded=false
+    panel.ontoggle=()=>{
+      if(!panel.open || loaded || !source(row)) return
+      loaded=true
+      const edition=el('input')
+      edition.value=row.edition||''
+      edition.maxLength=200
+      edition.setAttribute('aria-label','Nom de l’édition')
+      panel.append(edition,button('Enregistrer l’édition',()=>save([setEdition(row,edition.value)],[row])))
+      const groups=new Map()
+      for(const other of rows) if(source(other) && other.type===row.type && !groups.has(key(other))) groups.set(key(other),other)
+      for(const {group,edition:name} of memberships(row)){
+        if(group===key(row) || !groups.has(group)) continue
+        const target=groups.get(group)
+        panel.append(button('Dissocier · '+title(target)+(name?' · '+name:''),()=>save([unlinkWork(row,group)],[row])))
+      }
+      const find=el('input'), choices=el('select'), summary=el('p')
+      find.type='search'
+      find.placeholder='Chercher une œuvre du même type'
+      find.setAttribute('aria-label',find.placeholder)
+      choices.setAttribute('aria-label','Œuvre de destination')
+      const confirm=button('Confirmer le rattachement',async()=>{
+        const target=groups.get(choices.value)
+        if(!target || !current([row,target]) || !canLink(row,target)) return stale()
+        const next=linkWork(row,target,{edition:edition.value,additional:additional.checked})
+        await save([next],[row])
+      })
+      const additional=el('input'), label=el('label','Conserver aussi l’œuvre actuelle')
+      additional.type='checkbox'
+      additional.checked=true
+      label.prepend(additional)
+      function explain(){
+        const target=groups.get(choices.value)
+        summary.textContent=target?row.name+' → '+title(target)+(additional.checked?' · Lien supplémentaire':' · Remplacement du lien principal'):''
+        confirm.disabled=!target
+      }
+      function suggest(){
+        const term=strip(find.value.trim())
+        choices.replaceChildren(new Option('Choisir une œuvre',''))
+        for(const [id,target] of groups){
+          if(!canLink(row,target)) continue
+          const text=[title(target),target.year,target.artist,target.edition,source(target)?.name].filter(Boolean).join(' · ')
+          if(!strip(text).includes(term)) continue
+          choices.add(new Option(text,id))
+          if(choices.length>50) break
+        }
+        explain()
+      }
+      find.oninput=suggest
+      choices.onchange=additional.onchange=explain
+      suggest()
+      panel.append(find,choices,label,summary,confirm)
+    }
+    return panel
+  }
   function version(row){
     const file=source(row), panel=el('article','','mc-version')
     if(!file) return panel
@@ -492,6 +658,14 @@ export function mount(session,actions){
     }
     panel.append(el('p',path.join(' / ')),el('small',[file.size!=null?file.size.toLocaleString('fr')+' octets':'',row.reason].filter(Boolean).join(' · ')))
     if(file.media) panel.append(el('p','Mesuré · '+Math.round(file.media.duration)+' s'+(file.media.width?' · '+file.media.width+' × '+file.media.height:'')))
+    const details=[row.arc,row.part?'Partie '+row.part:'',row.absolute!=null?'Numéro absolu '+row.absolute:''].filter(Boolean)
+    if(details.length) panel.append(el('p',details.join(' · ')))
+    if(row.evidence?.length){
+      const notes=el('details')
+      notes.append(el('summary','Indices de classement'+(row.score!=null?' · '+row.score+' concordants':'')))
+      for(const reason of row.evidence.slice(0,20)) notes.append(el('p',reason))
+      panel.append(notes)
+    }
     if(row.indications?.length) panel.append(el('p','Indiqué dans le nom · '+row.indications.map(i=>i.value).join(' · ')))
     for(const episode of row.editorial?.episodes||[]) panel.append(el('p',[episode.title,episode.date].filter(Boolean).join(' · ')))
     if(row.edition || row.date) panel.append(el('small',[row.edition,row.date].filter(Boolean).join(' · ')))
@@ -499,7 +673,7 @@ export function mount(session,actions){
     controls.append(button('Dans la file',()=>enqueue([row])),button('Lire',()=>play([row]),'primary'),
       button('Afficher dans Fichiers',()=>{if(source(row)) actions.reveal(file)}),
       button('Corriger l’identification',()=>edit([row])),
-      button('Isoler cette version',()=>save([{...row,manual:true,group:row.id,reason:'Séparation manuelle'}],[row])),
+      button('Isoler cette version',()=>save([separate(row)],[row])),
       button('Retirer de Médias',()=>{
         if(window.confirm('Retirer cette version de Médias ? Le fichier original reste dans le Drive.')) return save([{...row,removed:true}],[row])
       }))
@@ -515,6 +689,11 @@ export function mount(session,actions){
       await job.save([],{excludedFolders:[...next]})
     }))
     panel.append(privacy)
+    if(row.type!=='unknown' && !row.conflicts?.length) panel.append(relations(row))
+    if(row.type==='series' && !row.manual && !row.conflicts?.length){
+      const rule=rules.find(rule=>rule.parent===file.parent && file.name.startsWith(rule.prefix))
+      if(rule) controls.append(button('Suggestion du dossier · '+rule.title,()=>edit([row],{...rule,episode:row.episodes?.[0]??''})))
+    }
     if(row.suggestion && !row.manual) controls.append(button('Examiner la suggestion · '+row.suggestion.title,()=>edit([row],row.suggestion)))
     if(file.resume>0) panel.append(el('p','Reprise à '+Math.floor(file.resume/60)+' min '+Math.floor(file.resume%60)+' s'))
     if(row.type==='series' && row.season>0 && row.episodes?.length && !review(row)){
@@ -548,6 +727,33 @@ export function mount(session,actions){
       nav.append(history)
     }
     if(queue.length) queuePanel()
+    const hidden=removed.filter(source)
+    if(hidden.length){
+      const panel=el('details')
+      panel.append(el('summary','Retraits de Médias · '+hidden.length))
+      let offset=0
+      const more=button('Voir plus de retraits',append)
+      function append(){
+        more.remove()
+        for(const row of hidden.slice(offset,offset+30)) panel.append(button('Rétablir · '+source(row).name,()=>{
+          if(source(row)) return save([{...row,removed:false}],[row])
+        }))
+        offset+=30
+        if(offset<hidden.length) panel.append(more)
+      }
+      panel.ontoggle=()=>{if(panel.open && !offset) append()}
+      nav.append(panel)
+    }
+    if(rules.length){
+      const panel=el('details')
+      panel.append(el('summary','Suggestions de dossier'))
+      for(const rule of rules){
+        const folder=actions.index()?.get(rule.parent)
+        if(folder && allowed(folder)) panel.append(button('Oublier · '+folder.name+' / '+rule.prefix+' → '+rule.title,
+          ()=>job.save([],{folderRules:rules.filter(item=>item!==rule)})))
+      }
+      nav.append(panel)
+    }
     const consent=el('details'), switches=el('div','','actions')
     consent.append(el('summary',online?'Fiches et illustrations en ligne':'Sur cet appareil'),
       el('p','Analyse sur cet appareil. En ligne, les recherches restent individuelles et soumises à confirmation. Les illustrations autorisées peuvent contacter leur hébergeur et révéler votre adresse IP. Le retrait ne rappelle pas les données déjà envoyées.'))
@@ -576,14 +782,46 @@ export function mount(session,actions){
       if(!groups.has(id)) groups.set(id,[])
       groups.get(id).push(r)
     }
-    if(detail && groups.has(detail)) return showDetail(groups.get(detail))
+    if(detail && groups.has(detail)){
+      const primary=groups.get(detail)
+      showDetail(primary)
+      // Secondary editions remain distinct from the main group for bulk changes.
+      const linked=rows.filter(row=>row.type===primary[0].type && key(row)!==detail && source(row) &&
+        row.relations?.length && memberships(row).some(rel=>rel.group===detail))
+      if(linked.length){
+        const panel=el('details')
+        panel.append(el('summary','Autres éditions liées · '+linked.length))
+        let offset=0
+        const more=button('Voir plus de versions',append)
+        function append(){
+          more.remove()
+          for(const row of linked.slice(offset,offset+30)){
+            const link=memberships(row).find(rel=>rel.group===detail)
+            panel.append(el('strong',link.edition||title(row)),version(row))
+          }
+          offset+=30
+          if(offset<linked.length) panel.append(more)
+        }
+        panel.ontoggle=()=>{if(panel.open && !offset) append()}
+        body.append(panel)
+      }
+      return
+    }
     detail=null
     if(!groups.size){
       body.append(el('p','Votre médiathèque est vide. Choisissez un dossier dans Fichiers et sélectionnez Récupérer les métadonnées.'),button('Choisir un dossier',actions.files,'primary'))
       return
     }
+    const terms=Object.entries(facets).map(([id,input])=>[id,strip(input.value.trim())]).filter(([,term])=>term)
     function accepts(row){
       const file=source(row)
+      for(const [id,term] of terms){
+        const value=id==='folder'?actions.index()?.get(file.parent)?.name:
+          id==='genre'?row.editorial?.genres?.join(' '):
+          id==='language'?row.editorial?.language:
+          id==='hint'?row.indications?.map(x=>x.value).join(' '):row.edition
+        if(!strip(value).includes(term)) return false
+      }
       switch(filter.value){
         case 'En cours':return file.resume>0
         case 'Favoris':return file.favorite
@@ -595,7 +833,7 @@ export function mount(session,actions){
       }
     }
     const lists=[...groups.values()].filter(list=>list.some(r=>accepts(r) && (!term ||
-      matchesText(strip([r.title,r.artist,r.album,r.year,r.name,r.saga,r.collection,r.author,r.edition,r.narrator,r.composer,r.editorial?.saga,r.editorial?.genres?.join(' '),r.editorial?.language,r.editorial?.cast?.map(p=>p.name).join(' '),r.editorial?.name,r.indications?.map(i=>i.value).join(' ')].join(' ')),term))))
+      matchesText(strip([r.title,r.artist,r.album,r.year,r.name,r.arc,r.part,r.absolute,r.date,r.aliases?.join(' '),r.saga,r.collection,r.author,r.edition,r.narrator,r.composer,r.editorial?.saga,r.editorial?.genres?.join(' '),r.editorial?.language,r.editorial?.cast?.map(p=>p.name).join(' '),r.editorial?.name,r.indications?.map(i=>i.value).join(' ')].join(' ')),term))))
     for(const list of lists) list.sort(compareRows)
     lists.sort((a,b)=>compareRows(a[0],b[0]))
     if(tab==='Artistes'){
@@ -705,13 +943,18 @@ export function mount(session,actions){
       picker.append(el('summary','Sélectionner plusieurs fichiers'),editSelected)
       const candidates=lists.filter(list=>matches(list,tab)).slice(page*24,page*24+24)
       let offset=0
-      const items=candidates.flat()
+      const items=candidates.flat().filter(accepts)
       function more(){
         for(const row of items.slice(offset,offset+50)){
           const label=el('label',row.name)
           const input=el('input')
           input.type='checkbox'
           input.onchange=()=>{
+            if(input.checked && selection.size>=200){
+              input.checked=false
+              editSelected.textContent='Corriger la sélection (200 maximum)'
+              return
+            }
             if(input.checked) selection.add(row)
             else selection.delete(row)
             editSelected.disabled=!selection.size
@@ -742,6 +985,6 @@ export function mount(session,actions){
     load:()=>job.load(),
     start:roots=>job.start(roots),
     refresh(){art.clear();clearOnline();if(home.hidden) body.replaceChildren();else render()},
-    close(){closed=true;clearTimeout(timer);art.clear();clearOnline();job.close();rows=[];undo=[];queue=[];queueSet.clear()}
+    close(){closed=true;clearTimeout(timer);art.clear();clearOnline();job.close();rows=[];removed=[];rules=[];undo=[];queue=[];queueSet.clear()}
   }
 }
