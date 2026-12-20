@@ -30,6 +30,11 @@ export function installWebSender(controls,media,signal,report){
       if(event.origin!==origin || event.source!==frame.contentWindow || event.data?.id!==id || life.signal.aborted) return
       const {type,key,offset,length,seq}=event.data
       if(type==='stop') return stop()
+      if(type==='playing' && used){
+        media.onPlaying?.()
+        report('Lecture confirmée sur le Chromecast.')
+        return
+      }
       try{
         if(type==='key' && !used){
           used=true

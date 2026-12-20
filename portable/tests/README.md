@@ -236,3 +236,5 @@ Tester la montée en charge avec `node --test portable/tests/large-opening.mjs` 
 Le scénario « Import suspendu » de `transfers.mjs` compare le contenu de la lecture indépendante, du ZIP de 1 Mio et des dix fichiers exportés pendant la pause. `cast.mjs` simule le pont et les départs concurrents.
 
 Avec la prévisualisation locale active, `node portable/tests/parallel-picker-browser.mjs` bloque un PUT simulé, ajoute dix sélections dont deux homonymes, revient de la recherche et contrôle le diagnostic après connexion.
+
+`node portable/tests/cast-range-browser.mjs` vérifie les plages au-delà de 5 Gio dans Chromium avec un pont simulé. `node --test web/cast/test.mjs` lit un MP4 H.264/AAC synthétique avec un index au-delà de 5 Gio, puis vérifie la pause et le saut temporel avec le SDK simulé.

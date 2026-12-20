@@ -494,8 +494,8 @@ Le test recherche des marqueurs synthétiques dans les ressources servies, les m
 
 ## Diffusion expérimentale
 
-`viewer.js` demande l’accord avant de transmettre le fichier au pont Linux. `cast.js` sérialise les sessions et coupe le relais à la fermeture du lecteur. Sur réseau privé de confiance uniquement, le pont déchiffre côté ordinateur et sert en HTTP clair un MP4, M4A ou MP3 de 16 Mio maximum pendant 15 minutes au plus. Les copies reçues sont irrévocables. La progression du récepteur doit être contrôlée sur TV.
+`viewer.js` demande l’accord avant de transmettre le fichier au pont Linux. `cast.js` sérialise les sessions et coupe le relais à la fermeture du lecteur. Sur réseau privé de confiance uniquement, le lecteur déchiffre les blocs demandés et le pont sert les plages en HTTP clair pour MP4, M4A ou MP3. La durée du film et sa taille ne sont plus plafonnées par le relais. Le plafond du coffre reste de 2 Tio. Les copies reçues sont irrévocables. La progression du récepteur doit être contrôlée sur TV.
 
-Le [prototype Web Cast](../web/cast/README.md) est facultatif et limité au MP4. AirPlay direct exige une source réseau lisible et le sélecteur Safari. Un blob ou une URL du service worker ne convient pas. DLNA requiert le pont local. Exécuter `node --test portable/tests/cast.mjs web/cast/test.mjs`.
+Le [récepteur Web Cast](../web/cast/README.md) lit les MP4 par plages chiffrées de 256 Kio au plus. Garder le coffre et le panneau de diffusion ouverts au premier plan. La lecture se coupe si le récepteur perd le contact pendant une minute. AirPlay direct exige une source réseau lisible et le sélecteur Safari. Un blob ou une URL du service worker ne convient pas. DLNA requiert le pont local. Exécuter `node --test portable/tests/cast.mjs web/cast/test.mjs`.
 
 Le profil transféré reste en mémoire tant que la connexion propriétaire n’a pas abouti. Si le repère v2 manque sur la nouvelle origine, conserver une sauvegarde indépendante puis contrôler le journal et confirmer explicitement le remplacement local. Le test HTTPS `tests/static-pwa.mjs` vérifie ce parcours.

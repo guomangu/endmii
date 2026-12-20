@@ -5,7 +5,7 @@ const pick=document.querySelector('#pick')
 const statusText=text=>document.querySelector('p').textContent=text
 const notify=(type,data={})=>parent.postMessage({id,type,...data},vault)
 const encode=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes)))
-let session,closed=false,sending=false,last,heartbeat
+let session,closed=false,sending=false,last,heartbeat,confirmed=false
 async function send(type,data={}){
   if(closed) throw Error()
   await session.sendMessage(ns,{id,type,...data})
@@ -63,7 +63,9 @@ window.__onGCastApiAvailable=available=>{
         if(msg.type==='ended') stop()
         if(msg.type==='position'){
           const t=msg.time
-          statusText(msg.playing && t>last && t-last<5?'Lecture confirmée · '+Math.floor(t)+' s':'Position · '+Math.floor(t)+' s')
+          const moving=msg.playing && t>last && t-last<5
+          if(moving && !confirmed){confirmed=true;notify('playing')}
+          statusText(moving?'Lecture confirmée · '+Math.floor(t)+' s':'Position · '+Math.floor(t)+' s')
           last=t
         }
       })

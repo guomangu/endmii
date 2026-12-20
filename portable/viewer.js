@@ -582,7 +582,7 @@ export function openCastDialog({player=null,statusEl=null}={}){
   }
   const media=view?.castReader && player && view.player===player ? {
     kind:player.tagName==='VIDEO'?'video':'audio',mime:format(view.entry),size:view.entry.size,
-    readRange:view.castReader
+    readRange:view.castReader,onPlaying:()=>{if(view===active) player.pause()}
   } : null
   const eligible=media && media.size>0 && Number.isSafeInteger(media.size) && ['video/mp4','audio/mp4','audio/mpeg'].includes(media.mime)
   const report=msg=>{
@@ -707,7 +707,12 @@ export function openCastDialog({player=null,statusEl=null}={}){
     }
     if(!eligible) controls.append(element('p','Le relais accepte les MP4, M4A et MP3 non vides.'))
     if(!info.source.compatible) controls.append(element('p','Source locale. La recopie d’écran du système est distincte de la lecture distante. DLNA nécessite un pont local.'))
-    if(eligible && media.mime==='video/mp4') installWebSender(controls,media,view.cancel.signal,report)
+    if(eligible && media.mime==='video/mp4'){
+      if(!coord.getDiagnostics().bridgeAvailable && !document.querySelector('meta[name="guuu-cast-origin"]')){
+        controls.append(element('p','Chromecast indisponible sur ce site. L’hébergeur doit configurer le récepteur Cast.'))
+      }
+      installWebSender(controls,media,view.cancel.signal,report)
+    }
   }
   if(coord.getDiagnostics().bridgeAvailable){
     controls.append(button('Arrêter la diffusion',async()=>{
