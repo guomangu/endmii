@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-20T18:00:46+01:00_
+_Dernière mise à jour : 2026-12-20T18:20:52+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -32,5 +32,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Correctifs locaux intégrés. Qualification acoustique, récepteurs physiques, Windows, téléphone, gestionnaire HTTPS et IAM à reprendre sur appareils et environnement de qualification disponibles.
 - [-] **103 · Import Fedora et codes indépendants du site** (`BLOCKED` — 2026-12-18T22:30:02+01:00)
   - 741207d, DNF neuf et mise à jour validés en conteneurs Fedora 44 et 45, arbre et empreintes validés avec pont GTK sur hôte. Bubblewrap imbriqué indisponible. Reprendre le dialogue depuis le menu Wayland physique et les essais sur Windows, téléphone et stockage de qualification dès disponibilité.
-- [-] **Audit RC27 · Qualification Android, TV et livraison** (`BLOCKED` — 2026-12-20T17:57:20+01:00)
-  - Aucun appareil ADB ni TV de test disponible. Reprendre sur Pixel 8 Pro Chrome et PWA avec mesure mémoire, réseau et latence, origines HTTPS isolées, ID Cast enregistré, récepteurs Cast, DLNA et AirPlay. Comparer le site à son archive depuis un réseau accessible avant publication.
+- [-] **Audit RC27 · Qualification Android, TV et livraison** (`BLOCKED` — 2026-12-20T18:20:52+01:00)
+  - Aucun récepteur physique, téléphone ADB ni identifiant Cast enregistré disponible. Déployer les trois origines HTTPS du kit, enregistrer le récepteur, puis qualifier un long film sur Chrome Android, PWA et Fedora 44 avec débit, mémoire, pause, reprise et verrouillage. Recontrôler le site public.
