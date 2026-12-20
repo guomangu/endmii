@@ -33,8 +33,9 @@ async function verify(browser,width){
       ...Array.from({length:10},(_,i)=>({id:'s'+i,parent:'d',name:'[Refrain] Hunter x Hunter (2011) - '+String(i+1).padStart(2,'0')+' VF VOSTFR [1080p].mkv'}))]
     const index=new Map(files.map(row=>[row.id,row]))
     for(const file of files) Object.defineProperty(file,'blob',{get(){throw Error('Original interdit')}})
+    let profileId='device'
     const session={access:'owner',revision:1,signal:controller.signal,entries:files,hasEntry:id=>index.has(id),
-      openMediaCatalog:()=>createCatalog(session,key,{profileId:'device',prefix:'test',origin:'localhost'},null,db)}
+      openMediaCatalog:()=>createCatalog(session,key,{profileId,prefix:'test',origin:'localhost'},null,db)}
     const start=async()=>{
       const view=mount(session,{index:()=>index,report:e=>{throw e}})
       await view.load()
@@ -46,9 +47,10 @@ async function verify(browser,width){
     const store=await session.openMediaCatalog()
     const {rows,state}=await store.load()
     const film=rows.find(row=>row.id==='f')
-    await store.save([{...film,manual:true,tags:{genre:['Science-fiction'],universe:['Les Confins']}}],state)
+    await store.save([{...film,editorial:{genres:['Genre isolé']},manual:true,tags:{genre:['Science-fiction'],universe:['Les Confins']}}],state)
     store.close()
     let view=await start()
+    window.changeProfile=async()=>{view.close();profileId='other';view=await start();await view.start(null)}
     window.reopen=async()=>{view.close();view=await start()}
   })
   await context.setOffline(true)
@@ -59,6 +61,7 @@ async function verify(browser,width){
     assert.equal(await rail.locator(".mc-card").filter({hasText:"Orbite"}).count(),1)
   }
   await page.screenshot({path:'target/qa-v2/orbite-'+width+'.png',fullPage:true})
+  assert.equal(await page.locator('h3').filter({hasText:'Genre isolé'}).count(),0)
   const button=text=>page.getByRole('button',{name:text,exact:true})
   const fits=async step=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),step+' '+width)
   await fits('Accueil')
@@ -109,6 +112,57 @@ async function verify(browser,width){
   await page.locator('.mc-tile').filter({hasText:'Science-fiction'}).waitFor()
   assert.equal(await page.locator('h3').filter({hasText:'Les Confins'}).count(),0)
   await page.screenshot({path:'target/qa-v2/categories-'+width+'.png',fullPage:true})
+  await page.evaluate(()=>window.reopen())
+  const axis=page.getByLabel('Axe du groupe')
+  const name=page.getByLabel('Nouvel axe')
+  const value=page.getByLabel('Nom du groupe',{exact:true})
+  const add=button('Ajouter au groupe')
+  async function links(){
+    await cards('Orbite').first().click()
+    await page.getByText('Retrouver aussi dans',{exact:true}).click()
+  }
+  async function create(label,text){
+    await axis.selectOption('custom')
+    await name.fill(label)
+    await value.fill(text)
+    await add.click()
+    await cards('Orbite').first().waitFor()
+  }
+  await links()
+  await button("Genre · Genre isolé").waitFor()
+  await axis.selectOption('custom')
+  await name.fill('__proto__')
+  await value.fill('Test')
+  await add.click()
+  assert.equal(await name.evaluate(node=>node.validity.valid),false)
+  await create('Ambiance','Serein')
+  await links()
+  await axis.selectOption('custom:ambiance')
+  assert.deepEqual(await page.locator('#mc-group-values option').allTextContents(),['Serein'])
+  await create('Projet','<b>Été</b>')
+  await page.evaluate(()=>window.reopen())
+  await panel.locator('summary').click()
+  await group.selectOption('custom:ambiance')
+  await panel.locator('select').nth(2).selectOption('custom:projet')
+  await page.getByRole('button',{name:/Tout voir · Ambiance · Serein/}).click()
+  await page.locator('h3').filter({hasText:'Projet · <b>Été</b>'}).waitFor()
+  assert.equal(await page.locator('h3 b').count(),0)
+  await fits('Axes personnels')
+  await page.screenshot({path:'target/qa-v2/axes-'+width+'.png',fullPage:true})
+  await links()
+  await button('Ambiance · Serein').locator('..').getByText('Retirer de ce groupe').click()
+  await button('← Retour').waitFor({state:'hidden'})
+  await page.evaluate(()=>window.reopen())
+  await panel.locator('summary').click()
+  await group.selectOption('custom:projet')
+  assert.equal(await group.locator('option[value="custom:ambiance"]').count(),0)
+  await links()
+  assert.equal(await button('Ambiance · Serein').count(),0)
+  await button('Projet · <b>Été</b>').waitFor()
+  await page.evaluate(()=>window.changeProfile())
+  await panel.locator('summary').click()
+  await group.selectOption('series')
+  assert.equal(await group.locator('option[value^="custom:"]').count(),0)
   assert.deepEqual(errors,[])
   assert.deepEqual(requests,[])
   assert.ok(workers>0)
