@@ -82,7 +82,10 @@ fn profile<'a>(key: &'a str, value: Option<&str>) -> Option<&'a str> {
             return None;
         }
         if let Some(generation) = parts.next() {
-            if !key.starts_with("guuu.anchor.v2.") || !hex_id(generation, 64) || parts.next().is_some() {
+            if !key.starts_with("guuu.anchor.v2.")
+                || !hex_id(generation, 64)
+                || parts.next().is_some()
+            {
                 return None;
             }
         }
@@ -164,7 +167,9 @@ fn catalog(root: &Path, gate: &fs::File, r: &Request, owner: &str, page: &str) -
     let read = || -> Option<Option<String>> {
         let input = match fs::OpenOptions::new()
             .read(true)
-            .custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32)
+            .custom_flags(
+                (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32,
+            )
             .open(&file)
         {
             Ok(f) => f,
@@ -186,7 +191,10 @@ fn catalog(root: &Path, gate: &fs::File, r: &Request, owner: &str, page: &str) -
         "get" => return Some(json!({"value":read()?})),
         "set" => {
             let raw = r.value.as_deref()?;
-            if !(40..=8_388_608).contains(&raw.len()) || !raw.is_ascii() || raw.contains(char::from(0)) {
+            if !(40..=8_388_608).contains(&raw.len())
+                || !raw.is_ascii()
+                || raw.contains(char::from(0))
+            {
                 return None;
             }
             let bytes = glib::base64_decode(raw);
@@ -253,7 +261,10 @@ fn execute(root: &Path, r: Request) -> Option<Value> {
         let prefix = format!("catalog-{}-", r.key);
         for entry in fs::read_dir(root).ok()? {
             let item = entry.ok()?;
-            if item.file_name().to_str().and_then(|s| s.strip_prefix(&prefix))
+            if item
+                .file_name()
+                .to_str()
+                .and_then(|s| s.strip_prefix(&prefix))
                 .is_some_and(|id| hex_id(id, 64))
             {
                 fs::remove_file(item.path()).ok()?;
@@ -425,7 +436,8 @@ mod tests {
         assert!(send("get", &key, None).unwrap()["value"].is_null());
         assert_eq!(send("get", &other, None).unwrap()["value"], value.as_str());
         assert!(send("remove", &other, None).is_some());
-        std::os::unix::fs::symlink(dir.join("state.json"), dir.join(format!("catalog-{b}-{b}"))).unwrap();
+        std::os::unix::fs::symlink(dir.join("state.json"), dir.join(format!("catalog-{b}-{b}")))
+            .unwrap();
         assert!(send("get", &other, None).is_none());
     }
     #[test]

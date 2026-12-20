@@ -86,6 +86,12 @@ function openIdb(){
   })
 }
 
+const concurrent=()=>new Error('Catalogue modifié ailleurs. Rouvrez Médias.')
+function sameHead(left,right){
+  if(!left || !right) return !left && !right
+  const a=left.active?.cipher,b=right.active?.cipher
+  return a instanceof Uint8Array && b instanceof Uint8Array && a.length===b.length && a.every((v,i)=>v===b[i])
+}
 export function createIdbIndexBackend(){
   return {
     async get(key){
@@ -280,7 +286,34 @@ export function catalogBackend(identity,bridge=globalThis.guuuLocalState,native=
       const raw=await bridge('get',address(key))
       if(raw) return {schema:1,active:{cipher:base64ToBytes(raw)}}
       // Only a missing segment can use the revision 28 fallback.
-      return legacy.get(key)
+      const previous=await legacy.get(key)
+      return previous?{...previous,legacyCatalog:true}:null
+    },
+    async compareSet(key,previous,record){
+      const prior=previous&&!previous.legacyCatalog?bytesToBase64(previous.active.cipher):''
+      try{
+        await bridge('set',address(key),bytesToBase64(record.active.cipher),await sha256(prior))
+      }catch(error){
+        const actual=await bridge('get',address(key))
+        if((actual||'')!==prior) throw concurrent()
+        throw error
+      }
+    },
+    async compareSet(key,previous,record){
+      const db=await openIdb()
+      try{
+        await new Promise((resolve,reject)=>{
+          const tx=db.transaction(STORE_NAME,'readwrite')
+          const store=tx.objectStore(STORE_NAME)
+          const read=store.get(key)
+          tx.oncomplete=()=>resolve()
+          tx.onabort=()=>reject(tx.error||concurrent())
+          read.onsuccess=()=>{
+            if(!sameHead(read.result,previous)){tx.abort();return}
+            store.put(record,key)
+          }
+        })
+      }finally{db.close()}
     },
     async set(key,record){
       await bridge('set',address(key),bytesToBase64(record.active.cipher))
