@@ -1,4 +1,4 @@
-import {AXES,createIndex,queue} from './catalog-views.js'
+import {customAxis,axisLabel,createIndex,queue} from './catalog-views.js'
 
 const defaults=['universe','saga','collection','anime','genre','scene','artist','album','director','actor','country','studio','resolution','tag']
 const presets={
@@ -14,7 +14,7 @@ const toggle=(items=[],key)=>items.includes(key)?items.filter(item=>item!==key):
 const firstPage=()=>window.matchMedia('(max-width: 640px)').matches?4:6
 
 // Keep references to authorized rows only until the next catalog invalidation.
-export function organizer({el,button,source,refresh,play,enqueue,saveView}){
+export function organizer({el,button,source,refresh,play,enqueue,saveView,localAxes,saveAxes}){
   let state={}, selected='', limit=firstPage(), cached, open=false, trail=[], categoriesOpen=false
   const panel=el('details','','mc-organize')
   const summary=el('summary','Organiser'), controls=el('div','','mc-organizer')
@@ -54,7 +54,8 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
     return field
   }
   function available(index){
-    const options=defaults.filter(axis=>AXES[axis] && index.values(axis).length)
+    const axes=index.axes
+    const options=[...defaults,...Object.keys(axes).filter(id=>id.startsWith('custom:'))].filter(axis=>axes[axis] && index.values(axis).length)
     return [...new Set([...(state.order||[]).filter(axis=>options.includes(axis)),...options])]
   }
   function categories(index){
@@ -71,10 +72,10 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
     controls.append(expand,box)
     for(const [i,key] of axes.entries()){
       const row=el('div','','actions')
-      row.append(el('strong',AXES[key]))
+      row.append(el('strong',axisLabel(key)))
       function action(label,fn,disabled=false){
         const item=button(label,fn)
-        item.setAttribute('aria-label',label+' · '+AXES[key])
+        item.setAttribute('aria-label',label+' · '+axisLabel(key))
         item.disabled=disabled
         row.append(item)
       }
@@ -94,7 +95,7 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
   function configure(index){
     controls.replaceChildren()
     const axes={}
-    for(const [key,name] of Object.entries(AXES)){
+    for(const [key,name] of Object.entries(index.axes)){
       const count=index.values(key).length
       if(count || [state.groupBy,state.subgroupBy].includes(key)) axes[key]=name+' · '+count
     }
@@ -114,7 +115,7 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
     select('Trier les médias',{title:'Titre',year:'Année',recent:'Ajout récent',episode:'Épisode',track:'Piste',resume:'Reprise'},state.sort||'title',change('sort'))
     select('Afficher comme',{rails:'Rangées',tiles:'Groupes',grid:'Grille',compact:'Liste compacte'},state.layout||'rails',change('layout'))
     const axis=select('Filtrer',{'':'Choisir un axe',...axes},'',showValues)
-    const mode=select('Combiner',{filters:'Inclure · OU par axe, ET entre axes',exclude:'Sauf'},'filters',()=>{})
+    const mode=select('Combiner',{filters:'Inclure · OU par axe, ET entre axes',require:'Exiger · ET sur le même axe',exclude:'Sauf'},'filters',()=>{})
     const value=select('Valeur',{},'',()=>{})
     function showValues(){
       value.replaceChildren(new Option('Non renseigné',''))
@@ -125,8 +126,8 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
       const key=mode.value, map=state[key]||{}, values=map[axis.value]||[]
       apply({...state,[key]:{...map,[axis.value]:[...new Set([...values,value.value||null])]}})
     }))
-    for(const key of ['filters','exclude']) for(const [axis,values] of Object.entries(state[key]||{})){
-      for(const item of values) controls.append(button('× '+(key==='exclude'?'Sauf ':'')+AXES[axis]+' · '+(item??'Non renseigné'),()=>{
+    for(const key of ['filters','require','exclude']) for(const [axis,values] of Object.entries(state[key]||{})){
+      for(const item of values) controls.append(button('× '+(key==='exclude'?'Sauf ':key==='require'?'Exiger ':'')+axisLabel(axis)+' · '+(item??'Non renseigné'),()=>{
         const map={...state[key],[axis]:values.filter(v=>v!==item)}
         if(!map[axis].length) delete map[axis]
         apply({...state,[key]:map})
@@ -136,37 +137,79 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
     controls.append(button('Enregistrer cette vue',saveView),button('Réinitialiser',()=>apply({})))
   }
   function links(list,save,clear){
-    const details=el('details'), index=createIndex([list],source)
+    const details=el('details'), index=createIndex([list],source,localAxes())
     details.append(el('summary','Retrouver aussi dans'))
     const field=el('select'), input=el('input')
     field.setAttribute('aria-label','Axe du groupe')
     input.setAttribute('aria-label','Nom du groupe')
     input.maxLength=80
     input.placeholder='Nom du groupe'
-    for(const axis of ['tag','universe','saga','collection','artist','genre','scene','theme','director','actor','country','studio','album','arc']){
-      field.add(new Option(AXES[axis],axis))
+    const name=el('input'), suggestions=el('datalist')
+    name.setAttribute('aria-label','Nouvel axe')
+    name.placeholder='Ambiance, Projet…'
+    name.maxLength=48
+    suggestions.id='mc-group-values'
+    input.setAttribute('list',suggestions.id)
+    const all=cached?.index||index
+    const personal=Object.keys({...all.axes,...index.axes}).filter(axis=>axis.startsWith('custom:'))
+    function suggest(){
+      const axis=field.value==='custom'?customAxis(name.value):field.value
+      name.hidden=field.value!=='custom'
+      name.setCustomValidity('')
+      input.setCustomValidity('')
+      suggestions.replaceChildren()
+      if(axis) for(const item of all.values(axis).slice(0,200)) suggestions.append(new Option(item,item))
+    }
+    field.onchange=suggest
+    name.oninput=suggest
+    input.oninput=()=>input.setCustomValidity('')
+    for(const axis of ['tag','universe','saga','collection','artist','genre','scene','theme','director','actor','country','studio','album','arc',...personal]){
+      field.add(new Option(axisLabel(axis),axis))
       for(const value of index.values(axis)){
         const line=el('div','','actions')
-        line.append(button(AXES[axis]+' · '+value,()=>{
+        line.append(button(axisLabel(axis)+' · '+value,()=>{
           clear()
           apply({groupBy:axis,filters:{[axis]:[value]}})
         }),button('Retirer de ce groupe',()=>update(axis,value,true)))
         details.append(line)
       }
     }
+    field.add(new Option('Créer un axe personnel…','custom'))
+    suggest()
     function update(axis,value,remove){
-      if(!value) return
-      const next=list.map(row=>{
+      if(axis==='custom') axis=customAxis(name.value)
+      if(!axis){
+        name.setCustomValidity('Commencez par une lettre ou un chiffre. Utilisez des lettres, chiffres, espaces, apostrophes, tirets ou &.')
+        name.reportValidity()
+        return
+      }
+      value=value.normalize('NFC').trim().replace(/\s+/gu,' ')
+      function reject(reason){
+        input.setCustomValidity(reason)
+        input.reportValidity()
+      }
+      if(!value || value.length>80 || /[\p{Cc}\p{Cf}]/u.test(value)) return reject('Saisissez un nom visible de 1 à 80 caractères.')
+      function patch(row){
         const tags={...row.tags}, exclusions={...row.exclusions}
         const without=values=>[values??[]].flat().filter(item=>String(item).toLowerCase()!==value.toLowerCase())
         tags[axis]=without(tags[axis])
         exclusions[axis]=without(exclusions[axis])
         ;(remove?exclusions:tags)[axis].push(value)
         return {...row,tags,exclusions}
-      })
-      return save(next,list)
+      }
+      if(axis.startsWith('custom:')){
+        const next=Object.assign(Object.create(null),localAxes())
+        for(const row of list){
+          const updated=patch(next[row.id]||{})
+          if(Object.keys(updated.tags).length>64 || Math.max(updated.tags[axis].length,updated.exclusions[axis].length)>128)
+            return reject('Limite atteinte pour cette fiche (64 axes et 128 valeurs par axe).')
+          next[row.id]=updated
+        }
+        return saveAxes(next,list)
+      }
+      return save(list.map(patch),list)
     }
-    details.append(field,input,button('Ajouter au groupe',()=>update(field.value,input.value.trim(),false)))
+    details.append(el('small','Les axes personnels restent dans ce profil sur cet appareil.'),field,name,input,suggestions,button('Ajouter au groupe',()=>update(field.value,input.value.trim(),false)))
     return details
   }
   function draw(lists,body,cards,auto){
@@ -174,14 +217,14 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
       body.append(button('Explorer les groupes',()=>{panel.open=true}))
       return false
     }
-    if(!cached || cached.lists!==lists) cached={lists,index:createIndex(lists instanceof Map?lists.values():lists,source)}
+    if(!cached || cached.lists!==lists) cached={lists,index:createIndex(lists instanceof Map?lists.values():lists,source,localAxes())}
     const {index}=cached
     if(open) configure(index)
     if(trail.length) body.append(button('← Vue précédente',back))
     if(auto && !state.groupBy && !selected){
       const links=el('div','','actions')
       for(const [key,name] of Object.entries({universe:'Univers',saga:'Sagas',anime:'Animés',genre:'Genres',director:'Réalisation',country:'Pays',actor:'Distribution',studio:'Studios',resolution:'Qualités'})){
-        if(AXES[key] && index.values(key).length && !state.hideAxes?.includes(key))
+        if(axisLabel(key) && index.values(key).length && !state.hideAxes?.includes(key))
           links.append(button(name,()=>visit(key==='anime'?{groupBy:'series',filters:{anime:['Oui']},sort:'episode'}:{groupBy:key})))
       }
       if(!state.hideAxes?.includes('genre')){
@@ -205,11 +248,11 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
       })
     const pinned=state.pinned||[], hidden=state.hidden||[]
     if(!state.groupBy){
-      groups=groups.filter(g=>!hidden.includes(g.id)).sort((a,b)=>Number(pinned.includes(b.id))-Number(pinned.includes(a.id)))
+      groups=groups.filter(g=>!hidden.includes(g.id) && (axisOf.get(g)!=='genre' || g.manual || g.lists.length>1 || pinned.includes(g.id))).sort((a,b)=>Number(pinned.includes(b.id))-Number(pinned.includes(a.id)))
     }
-    const active=state.sort || state.groupBy || Object.keys(state.filters||{}).length || Object.keys(state.exclude||{}).length || state.layout==='grid' || state.layout==='compact'
+    const active=state.sort || state.groupBy || Object.keys(state.filters||{}).length || Object.keys(state.exclude||{}).length || Object.keys(state.require||{}).length || state.layout==='grid' || state.layout==='compact'
     const current=groups.find(g=>g.id===selected)
-    summary.textContent='Organiser'+(state.groupBy?' · '+(AXES[state.groupBy]||'Aucun'):'')+' · '+groups.length+(groups.length===1?' groupe':' groupes')
+    summary.textContent='Organiser'+(state.groupBy?' · '+(axisLabel(state.groupBy)||'Aucun'):'')+' · '+groups.length+(groups.length===1?' groupe':' groupes')
     body.classList.toggle('mc-compact',state.layout==='compact')
     function actions(group){
       const row=el('div','','actions')
