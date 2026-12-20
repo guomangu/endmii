@@ -101,3 +101,47 @@ test('Refus de fusion et retrait depuis un index antérieur',()=>{
   index.update({...rows[1],removed:true})
   assert.deepEqual(index.values('tag'),['a'])
 })
+import {customAxis,axisLabel,isAxis,AXES} from '../catalog-views.js'
+test('Axes libres · canonisation et isolation des profils',()=>{
+  const mood=customAxis(' AMBIANCE '), project=customAxis('Projet')
+  assert.equal(mood,'custom:ambiance')
+  assert.equal(customAxis('Éｔé  calme'),customAxis('e\u0301té calme'))
+  assert.equal(axisLabel(mood),'Ambiance')
+  for(const name of ['','../','__proto__','<b>','a\u202Eb','a'.repeat(49),'a\nb']) assert.equal(customAxis(name),'')
+  for(const axis of ['constructor','__proto__','custom:Ambiance','custom:','custom:../']) assert.equal(isAxis(axis),false)
+  const row=JSON.parse(JSON.stringify({id:'s',tags:{[mood]:['Calme','calme','Nuit'],[project]:'Été',genre:'Rap'},
+    exclusions:{[mood]:['NUIT']}}))
+  const a=createIndex([[row]]), b=createIndex([[row]],()=>null)
+  assert.deepEqual(b.axes,AXES)
+  assert.equal(a.axes[mood],'Ambiance')
+  assert.deepEqual(a.values(mood),['Calme'])
+  const [g]=a.view({groupBy:mood,subgroupBy:project,filters:{[project]:'été'}})
+  assert.equal(g.label,'Ambiance · Calme')
+  assert.ok(g.manual&&g.children[0].manual)
+  assert.equal(g.children[0].label,'Projet · Été')
+  assert.equal(a.view({groupBy:'genre'})[0].manual,true)
+  a.remove('s')
+  assert.deepEqual(a.axes,AXES)
+  assert.deepEqual(a.view({groupBy:project}),[])
+})
+test('Axes libres · limites, étiquettes exclues et révocation',()=>{
+  const tags=Object.fromEntries(Array.from({length:70},(_,i)=>[customAxis('Projet '+i),['a']]))
+  const axis=customAxis('Projet 0')
+  tags[axis]=Array.from({length:150},(_,i)=>String(i))
+  const row={id:'a',tags}, index=createIndex([[row]])
+  assert.equal(index.values(axis).length,128)
+  assert.equal(Object.keys(index.axes).length,Object.keys(AXES).length+64)
+  index.update({id:'a',tags:{[axis]:'Privé'},exclusions:{[axis]:['privé']}})
+  assert.deepEqual(index.axes,AXES)
+})
+test('Axes privés par profil et ET intra-axe sur une même version',()=>{
+  const mood=customAxis('Ambiance')
+  const rows=[[{id:'a',genre:['Action','Aventure'],tags:{[mood]:'Partagé'}},{id:'b',genre:'Action'}]]
+  const privateTags={a:{tags:{[mood]:['Douce','Zen']},exclusions:{[mood]:['Zen']}}}
+  const index=createIndex(rows,undefined,privateTags)
+  assert.deepEqual(index.values(mood),['Douce'])
+  assert.deepEqual(createIndex(rows,undefined,{}).values(mood),[])
+  const require={genre:['Action','Aventure']}
+  assert.deepEqual(index.view({require})[0].lists,[[rows[0][0]]])
+  assert.deepEqual(index.view({require,exclude:{[mood]:'Douce'}}),[])
+})
