@@ -1,6 +1,6 @@
 # Adaptateur natif
 
-`cover_index.rs` valide les redirections de chaque édition et limite la lecture à un index JSON. Pour les essais réseau, sous affichage isolé, exécuter `ENDMII_LIVE_COVER=1 dbus-run-session -- cargo test --locked --manifest-path desktop/Cargo.toml private_webkit_cover_live -- --ignored --nocapture` depuis la racine. Pour Abbey Road, remplacer la variable par `ENDMII_LIVE_MUSICBRAINZ=1` et le filtre par `private_webkit_musicbrainz_live`. Respecter les délais du fournisseur en cas de refus.
+`cover_index.rs` valide les redirections de chaque édition et limite la lecture à un index JSON. Pour les essais réseau, sous affichage isolé, exécuter `ENDMII_LIVE_COVER=1 dbus-run-session -- cargo test --locked --manifest-path desktop/Cargo.toml private_webkit_cover_live -- --ignored --nocapture` depuis la racine. Pour Abbey Road, remplacer la variable par `ENDMII_LIVE_MUSICBRAINZ=1` et le filtre par `private_webkit_musicbrainz_live`. Respecter les délais du fournisseur en cas de refus. Ajouter `ENDMII_MB_EDITION_ONLY=1` pour contrôler uniquement les pistes de l’édition publique de référence de Cover Art Archive.
 
 Dans `portable_window.rs`, `identify_drive` complète le User-Agent de la fenêtre Drive avec le nom, la version et le contact du projet. `private_webkit_media_center` vérifie la détection dans le contexte GTK réel. L’autorisation de MusicBrainz et la confirmation de chaque recherche restent nécessaires.
 

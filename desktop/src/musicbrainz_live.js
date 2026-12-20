@@ -28,6 +28,18 @@
       return res
     }catch(error){failure=error;throw error}
   }
+  if(window.endmiiEditionOnly){
+    const id='76df3287-6cda-33eb-8e9a-044b5e15ffdd'
+    const {specialistProjection}=await load('specialists')
+    const res=await request({provider:'musicbrainz',operation:'details',kind:'music',interactiveOnly:true,
+      signal:session.signal,allowed:()=>true,url:'https://musicbrainz.org/ws/2/release/'+id+'?inc=recordings&fmt=json'})
+    const item=specialistProjection('musicbrainz',await res.json()).notices[0]
+    const stats=onlineStats(session)
+    if(item?.id!==id||!item.tracks?.length||stats.sent!==1) throw Error('missing edition '+log.join(' '))
+    controller.abort()
+    document.title='live-ok '+log.join(' ')+' mbid='+id+' tracks='+item.tracks.length+' bytes='+stats.bytes
+    return
+  }
   const until=async fn=>{
     const limit=Date.now()+15000
     for(;;){

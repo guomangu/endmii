@@ -552,7 +552,15 @@ mod tests {
     #[test]
     #[ignore = "Accès réel explicite à MusicBrainz, affichage GTK isolé"]
     fn private_webkit_musicbrainz_live() {
-        live_service("ENDMII_LIVE_MUSICBRAINZ", include_str!("musicbrainz_live.js"));
+        let script = if std::env::var("ENDMII_MB_EDITION_ONLY").as_deref() == Ok("1") {
+            concat!(
+                "window.endmiiEditionOnly=true;",
+                include_str!("musicbrainz_live.js")
+            )
+        } else {
+            include_str!("musicbrainz_live.js")
+        };
+        live_service("ENDMII_LIVE_MUSICBRAINZ", script);
     }
 
     #[test]
