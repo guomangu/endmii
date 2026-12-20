@@ -6,6 +6,14 @@ const key=s=>s.normalize('NFC').toLowerCase()
 const clean=s=>s.normalize('NFC').replace(/[\u202a-\u202e\u2066-\u2069]/g,'').replace(/[._\s]+/g,' ').trim()
 const generic=/^(?:films?|videos?|vidéos?|downloads?|téléchargements?|series|séries|divers|archives|vrac|anime|music|musique|audio|backup|4k|à trier)$/i
 const seasonName=/^(?:season|saison|staffel|temporada|s) ?(\d{1,3})$/i
+const extraFolder=/^(?:extras?|bonus|trailers?|teasers?|featurettes?|behind the scenes|deleted scenes|making of|coulisses|scènes coupées|samples?|interviews)$/i
+function seasonFolder(name,show){
+  const simple=seasonName.exec(name)
+  if(simple) return simple
+  // A repeated show name followed by a season and its broadcast year.
+  const part=/^(.+?) +[-–—] +(?:season|saison|staffel|temporada|s) ?(\d{1,3})(?: \((?:19|20)\d\d\))?$/i.exec(name)
+  if(part&&show&&key(part[1])===key(show)) return [name,part[2]]
+}
 const discName=/^(?:disc|disk|cd|disque) ?(\d{1,3})$/i
 const episodePattern=/(?:^| )(?:s(?:aison|eason)?|staffel|temporada) ?(\d{1,3}) ?(?:épisode|episode|ep|e) ?(\d+)|(?:^| )(\d{1,2})x(\d{1,3})\b|(?:^| )(?:épisode|episode|ep?) ?(\d+)\b/i
 const audio=/^(?:mp3|m4a|aac|wav|ogg|oga|opus|flac|aiff|wma|m4b)$/
@@ -275,9 +283,10 @@ function classify(e,folders,stem,isAudio,neighbours){
     return row
   }
   if(/\b(?:trailer|bonus|ova|oad|teaser|extrait|bande annonce)\b/i.test(label)) return group('bonus',label,e.id)
+  if(isVideo&&extraFolder.test(parent)&&!/^(?:series|séries|shows|tv|anime)$/i.test(above)) return group('bonus',label,e.id)
   const arc=arcName.exec(parent)
   if(arc) row.arc=arc[1]
-  const season=seasonName.exec(arc?above:parent)
+  const season=seasonFolder(arc?above:parent,arc?third:above)
   const base=(arc?1:0)+(season?1:0)
   const contextTitle=[parent,above,third][base]
   if(!season&&contextTitle){
@@ -311,10 +320,11 @@ function classify(e,folders,stem,isAudio,neighbours){
   }
   const series=episodePattern.exec(label)
   const numeric=/^\d{1,3}$/.test(label)
-  if(series||season&&numeric){
+  const numbered=season&&/^(\d{1,3}) +[-–—] +(?=\p{L})/u.exec(label)
+  if(series||season&&numeric||numbered){
     const n=series?.[1]??series?.[3]
-    const first=Number(series?.[2]??series?.[4]??series?.[5]??label)
-    const prefix=series?label.slice(0,series.index).trim():''
+    const first=Number(series?.[2]??series?.[4]??series?.[5]??numbered?.[1]??label)
+    const prefix=series?label.slice(0,series.index).trim().replace(/ +[-–—]$/,''):''
     const title=prefix||contextTitle
     const suffix=series?label.slice(series.index+series[0].length):''
     const episodes=episodeNumbers(first,suffix)
@@ -402,7 +412,7 @@ function namedEpisodes(stem){
   const match=/^(.+?) s(\d{1,3}) ?e(\d+)(.*)$/i.exec(clean(stem))
   if(!match) return null
   const numbers=episodeNumbers(+match[3],match[4])
-  return numbers&&{title:match[1],season:+match[2],numbers}
+  return numbers&&{title:match[1].replace(/ +[-–—]$/,''),season:+match[2],numbers}
 }
 
 function repeatedPosition(e,stem,context){
@@ -445,7 +455,7 @@ function dependencies(e,folders,stem,context){
   const ids=context.sidecars.size?context.sidecars.get(JSON.stringify([e.parent,key(stem)])):null
   // The token is keyed by source id in the caller's map. No hash collisions,
   // no repeated field names or duplicated immediate parent id in every record.
-  return JSON.stringify([8,e.parent,e.name,e.size,e.mime,e.modified,e.revision,e.importedAt,e.media,
+  return JSON.stringify([9,e.parent,e.name,e.size,e.mime,e.modified,e.revision,e.importedAt,e.media,
     e.knownTags,e.partial,...folders.map((f,i)=>i?[f.id,string(f.name,1024)]:string(f.name,1024)),
     series,ids?.length<=8?ids.slice().sort():ids?'overflow':null])
 }
