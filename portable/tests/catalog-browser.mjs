@@ -7,12 +7,28 @@ import {base,origin,storage,unexpected,objects} from './mock-s3.mjs'
 const browser=await launchFixture({loopback:true})
 try{
   const page=await browser.newPage({serviceWorkers:'block',viewport:{width:1366,height:900}})
-  const attempts=[]
+  const attempts=[], external=[], sync=[]
+  const bundle=process.env.CATALOG_WEB_DIR
+  let syncing=false
   let watching=false
   page.on('pageerror',error=>unexpected.push(error.message))
   await page.route('**/*',route=>{
     const req=route.request()
-    if(watching && new URL(req.url()).origin===origin){
+    const url=new URL(req.url())
+    if(bundle && req.url().startsWith(base)){
+      const name=url.pathname.slice('/portable/'.length)||'index.html'
+      if(!/^[a-zA-Z0-9._-]+$/.test(name) || name.includes('..')) return route.abort()
+      return route.fulfill({path:bundle+'/'+name})
+    }
+    if(url.origin==='https://api.tvmaze.com'){
+      external.push(req.url())
+      return route.fulfill({json:[{show:{id:123,name:'Nord',summary:'<p>Synopsis fictif</p>'}}],headers:{'access-control-allow-origin':'*'}})
+    }
+    if(watching && url.origin===origin){
+      if(syncing && (url.searchParams.get('prefix')||url.pathname).includes('/catalog/v1/')){
+        sync.push(req.method())
+        return storage(route)
+      }
       attempts.push(req.method())
       return route.abort()
     }
@@ -80,6 +96,25 @@ try{
     await page.click('#nav-media')
     if(enable) await nord.waitFor()
     else assert.ok(await home.isHidden())
+  }
+  assert.deepEqual(external,[])
+  await nord.click()
+  await home.getByText('Compléter en ligne').click()
+  assert.deepEqual(external,[])
+  await home.getByText('Autoriser cette recherche').click()
+  await home.getByText('Associer cette fiche à la série').click()
+  await nord.click()
+  await home.getByText('Synopsis fictif').waitFor()
+  assert.deepEqual(external,['https://api.tvmaze.com/search/shows?q=Nord'])
+  await home.getByText('← Retour',{exact:true}).click()
+  syncing=true
+  await home.getByText('Synchroniser',{exact:true}).click()
+  await home.getByText('Synchronisation terminée').waitFor()
+  syncing=false
+  assert.ok(sync.includes('PUT'))
+  for(const [name,data] of objects) if(name.includes('/catalog/v1/')){
+    assert.match(name,/catalog\/v1\/[a-f0-9]{64}$/)
+    assert.ok(!data.includes('Synopsis fictif')&&!data.includes('Nord'))
   }
   await page.click('#nav-files')
   for(const name of names) await page.locator('#entries .entry').filter({hasText:name}).first().waitFor()

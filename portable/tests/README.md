@@ -238,3 +238,18 @@ Le scénario « Import suspendu » de `transfers.mjs` compare le contenu de la l
 Avec la prévisualisation locale active, `node portable/tests/parallel-picker-browser.mjs` bloque un PUT simulé, ajoute dix sélections dont deux homonymes, revient de la recherche et contrôle le diagnostic après connexion.
 
 `node portable/tests/cast-range-browser.mjs` vérifie les plages au-delà de 5 Gio dans Chromium avec un pont simulé. `node --test web/cast/test.mjs` lit un MP4 H.264/AAC synthétique avec un index au-delà de 5 Gio, puis vérifie la pause et le saut temporel avec le SDK simulé.
+
+## Media Center
+
+Exécuter depuis la racine du projet sous Bash avec Node 22 et les dépendances de tests/browser.
+
+```bash
+node --test portable/tests/catalog-{engine,store,job,online}.mjs
+node --expose-gc portable/tests/catalog-bench.mjs --measure
+# Depuis un autre terminal avec le projet servi sur 127.0.0.1:1420
+node portable/tests/catalog-browser.mjs
+```
+
+Le test moteur lit les cas M01 à M20 dans MEDIA_CENTER.md. Le banc produit uniquement des entrées en mémoire. La suite Chromium utilise un coffre simulé et enregistre deux captures dans target/catalog, exclu de Git. Le témoin GET volontaire doit être intercepté avant la période pendant laquelle tout accès S3 fait échouer le scénario. La [qualification](../../MEDIA_QUALIFICATION.md) précise les limites de ces preuves.
+
+Pour tester le ZIP Web sans serveur, extraire le paquet dans un dossier vide puis lancer `CATALOG_WEB_DIR=/chemin/absolu/du/dossier node portable/tests/catalog-browser.mjs`. Playwright sert les fichiers locaux, simule TVmaze puis autorise uniquement les objets de catalogue pendant la phase de synchronisation.

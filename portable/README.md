@@ -501,3 +501,9 @@ Exécuter `node --test portable/tests/cast.mjs web/cast/test.mjs` et `node porta
 ## Migration de profil
 
 Le profil transféré reste en mémoire tant que la connexion propriétaire n’a pas abouti. Si le repère v2 manque sur la nouvelle origine, conserver une sauvegarde indépendante puis contrôler le journal et confirmer explicitement le remplacement local. Le test HTTPS `tests/static-pwa.mjs` vérifie ce parcours.
+
+## Catalogue virtuel
+
+Depuis `app.js`, la commande charge `catalog-ui.js` à la demande. `catalog-job.js` projette les entrées de session par lots vers `catalog-worker.js` et le moteur pur `catalog-engine.js`. Aucun import du lecteur, des sondes ou du stockage dans ce moteur. La vue consulte les identifiants encore autorisés pour afficher la fiche et déléguer une lecture explicite. La préférence locale `guuu:catalog-disabled` coupe l’intégration.
+
+`catalog-store.js` conserve les publications chiffrées et gère la synchronisation explicite. `catalog-online.js` ne reçoit que le titre de série, les commandes d’interface et le signal de fermeture. Les suggestions [TVmaze](https://www.tvmaze.com/api) sont sous CC BY-SA. Conserver le crédit lors de la sélection. Voir [le format et les limites](../MEDIA_QUALIFICATION.md) et [les tests du catalogue](tests/README.md).

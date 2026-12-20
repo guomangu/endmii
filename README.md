@@ -10,6 +10,14 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 **Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC27. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
 
+## Médiathèque virtuelle · version de test
+
+Dans **Fichiers**, ouvrez le dossier à classer ou sélectionnez plusieurs éléments puis choisissez **Récupérer les métadonnées**. Cette opération locale s’appuie sur les noms et mesures déjà connus du Drive. Suivez les lots dans la barre de progression et ouvrez **Médias**. Une branche incomplète peut limiter les résultats. Un titre déduit du nom reste une hypothèse.
+
+Dans **Bibliothèque**, choisissez **Sélectionner plusieurs fichiers** pour corriger un groupe. Vérifiez l’aperçu puis validez. Pour séparer des versions, ouvrez leur fiche et choisissez **Isoler cette version**. **Retirer de Médias** conserve le fichier original et mémorise le retrait. L’annulation immédiate reste disponible dans la vue. Seul le propriétaire peut lancer **Synchroniser** pour échanger les lots chiffrés avec un autre appareil du même coffre. Chaque appareil doit lancer cette action.
+
+Une fiche série peut être complétée auprès de TVmaze après confirmation du titre envoyé. Le chargement de chaque affiche demande un geste supplémentaire. Pour arrêter le module et retrouver la vue classique sans effacer le catalogue, décochez **Activer la médiathèque sur cet appareil** dans **Paramètres → Apparence**. Voir le [rapport de qualification](MEDIA_QUALIFICATION.md) avant tout essai sur données réelles.
+
 ## Nouveautés de la RC27
 
 La RC27 livre l’ensemble du cahier de fiabilisation des transferts, des sessions et du compte :
