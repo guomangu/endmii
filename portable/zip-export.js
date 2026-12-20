@@ -13,30 +13,51 @@ function check(valid,code='invalid') {
   if (!valid) throw new ExportError(code)
 }
 
-function layout(tree,total) {
-  const files=[]
-  let length=total+22
-  check(total<=MAX,'limit')
+// Every member carries its full path. A directory split across archives
+// remains extractable even if its explicit directory entry is in part 1.
+export function planZip(session,selection) {
+  const {tree}=plan(session.view().entries,selection)
+  const parts=[]
+  let length=22,total=0
+  let files=[]
+  function flush() {
+    check(files.length)
+    parts.push({files,length,total,count:files.length,index:parts.length})
+    files=[]
+    length=22
+    total=0
+  }
   function add(nodes,prefix) {
     for (const {item,nested} of nodes) {
       const path=prefix+item.name+(nested?'/':'')
       check(!/\p{Cs}/u.test(path))
       const name=encoder.encode(path)
       check(name.length<=65535)
-      length+=30+46+2*name.length
-      check(length<=MAX && files.length<10000,'limit')
-      files.push({item,name,size:nested?0:item.size})
+      const size=nested?0:item.size
+      const cost=size+30+46+2*name.length
+      check(cost+22<=MAX,'limit')
+      if(length+cost>MAX || files.length===10000) flush()
+      length+=cost
+      total+=size
+      files.push({item,name,size,path,id:item.id})
       if (nested) add(nested,path)
     }
   }
   add(tree,'')
-  check(files.length)
-  return {files,length}
+  flush()
+  return parts
 }
 
-export async function exportZip(session,selection,control={}) {
-  const {tree,total}=plan(session.view().entries,selection)
-  const {files,length}=layout(tree,total)
+export async function exportZip(session,selection,control={},part) {
+  // Recheck the live tree before allocating or reading a queued part.
+  const parts=planZip(session,selection)
+  if(!part) check(parts.length===1,'limit')
+  const current=parts[part?.index??0]
+  if(part) check(current && current.count===part.count && current.files.every((file,i)=>{
+    const original=part.files[i]
+    return file.id===original.id && file.path===original.path && file.size===original.size
+  }),'exists')
+  const {files,length,total}=current
   const wait=async()=>{
     control.signal?.throwIfAborted()
     session.signal?.throwIfAborted()
