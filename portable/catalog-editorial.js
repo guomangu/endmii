@@ -4,6 +4,10 @@ const text=(value,n=140)=>typeof value==='string'?value.slice(0,n).replace(/[\u0
 const date=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)?value:''
 export const wikiId=value=>typeof value==='string'&&/^Q[1-9]\d{0,14}$/.test(value)
 const compact=value=>Object.fromEntries(Object.entries(value).filter(([,v])=>Array.isArray(v)?v.length:v!=null&&v!==''))
+export function validPosition(e){
+  return Number.isSafeInteger(e?.season)&&e.season>=0&&e.season<10000&&
+    Number.isSafeInteger(e.number)&&e.number>=0&&e.number<10000
+}
 export function seriesDetails(raw){
   if(!Number.isSafeInteger(raw?.id)||raw.id<=0||!text(raw.name)) throw Error('Série invalide')
   const {cast=[],episodes=[]}=raw._embedded||{}
@@ -14,8 +18,10 @@ export function seriesDetails(raw){
     dates:[date(raw.premiered),date(raw.ended)].filter(Boolean).join(' – '),
     cast:cast.slice(0,24).map(c=>({name:text(c?.person?.name,90),role:text(c?.character?.name,90),
       bio:[date(c?.person?.birthday),text(c?.person?.country?.name,60)].filter(Boolean).join(' · ')})).filter(c=>c.name),
-    episodes:episodes.slice(0,2000).filter(e=>Number.isSafeInteger(e?.season)&&e.season>=0&&e.season<1000&&
-      Number.isSafeInteger(e.number)&&e.number>=0&&e.number<10000).map(e=>({
+    coverage:episodes.length>2000||episodes.some(e=>!validPosition(e))?'partial':undefined,
+    episodes:episodes.slice(0,2000).filter(validPosition).map(e=>({
+        ...(Number.isSafeInteger(e.id)&&e.id>0?{id:e.id,showId:raw.id}:{}),
+        ...(e.type==='significant_special'||e.type==='insignificant_special'?{special:true}:{}),
         season:e.season,number:e.number,title:text(e.name),date:date(e.airdate)}))
   })
 }
@@ -93,4 +99,26 @@ export function commonsPreview(data){
     !/^\/wikipedia\/commons\/(?:thumb\/)?[a-f0-9]\/[a-f0-9]{2}\/[^/]+(?:\/[^/]+)?\.jpe?g$/i.test(url.pathname)||
     /%(?:2f|5c|00)/i.test(url.pathname)) return
   return url.origin+url.pathname
+}
+
+// A verified mapping belongs to one adaptation and one local position.
+// A collision remains unresolved even if both entries have the same title.
+export function projectEditorial(list,item){
+  const ids=new Map(),positions=new Map()
+  const add=(map,key,value)=>map.set(key,map.has(key)?null:value)
+  for(const ep of item.episodes||[]){
+    if(!validPosition(ep)||ep.showId!=null&&ep.showId!==item.id) continue
+    if(Number.isSafeInteger(ep.id)&&ep.id>0) add(ids,ep.id,ep)
+    add(positions,ep.season+':'+ep.number,ep)
+  }
+  return list.map(row=>{
+    const editorial={...item}
+    if(item.episodes){
+      const proof=row.providerPosition
+      const mapped=proof?.mapping==='verified'&&proof.provider===item.provider&&
+        proof.showId===item.id&&Number.isSafeInteger(row.absolute)&&proof.absolute===row.absolute&&ids.get(proof.episodeId)
+      editorial.episodes=mapped?[mapped]:(row.episodes||[]).map(n=>positions.get(row.season+':'+n)).filter(Boolean)
+    }
+    return {...row,editorial}
+  })
 }

@@ -113,7 +113,7 @@ export function groupStats(list){
     episodes:episodes.size,seasons:seasons.size,discs:discs.size,tracks:tracks.size}
 }
 
-const identity=(row,title)=>JSON.stringify([row.parent||'',normalized(title)])
+const identity=(row,title)=>JSON.stringify([row.seriesRoot||row.parent||'',normalized(title)])
 // Compute from the currently authorised slice only. A matching name is a
 // navigation hint, never permission to load the bonus or the sidecar.
 export function relatedSources(rows){
@@ -136,7 +136,7 @@ export function relatedSources(rows){
     }
   }
   for(const extra of extras){
-    const base=extra.title?.replace(/(?:\s+-)?\s+(?:bonus|trailer|teaser|extrait|bande annonce)(?: \d+)?$/i,'')
+    const base=extra.title?.replace(/(?:\s+-)?\s+(?:bonus|ova|oad|trailer|teaser|extrait|bande annonce)(?: \d+)?$/i,'')
     if(!base||base===extra.title||extra.conflicts?.length||extra.rejectedGroups?.length) continue
     const dest=targets.get(identity(extra,base))
     if(!dest) continue

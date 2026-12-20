@@ -1,4 +1,4 @@
-import {project,analyzeSteps} from './catalog-engine.js'
+import {project,analyzeSteps,grammarVersion} from './catalog-engine.js'
 import {openCatalog} from './catalog-store.js'
 
 // Classification stays under the user's control. Technical observations
@@ -15,6 +15,18 @@ function refreshSource(prev,row){
     return row
   }
   const next={...prev}
+  if(!prev.manual&&!prev.pinned&&prev.editorial?.automatic&&row.type==='series'&&!prev.rejectedGroups?.includes(row.group)){
+    const fields=['season','episodes','absolute','episodeTitle','arc','arcIndex','releaseRevision','seriesRoot','group','anime','evidence','score']
+    if(fields.slice(0,3).some(k=>JSON.stringify(prev[k])!==JSON.stringify(row[k]))){
+      next.editorial={...prev.editorial,episodes:[],coverage:'partial'}
+      delete next.editorial.schema
+      delete next.providerPosition
+    }
+    for(const key of fields){
+      if(key in row) next[key]=row[key]
+      else delete next[key]
+    }
+  }
   for(const key of ['name','parent','media','size','knownTags','mime','revision','modified','importedAt','signature','sidecarCandidates','sidecarOverflow']){
     if(key in row) next[key]=row[key]
     else delete next[key]
@@ -26,7 +38,27 @@ function refreshSource(prev,row){
   return next
 }
 
-export const legacySource=row=>typeof row.signature==='string' && /^(?:classified|review|unknown):\[3,/.test(row.signature) && !row.manual && !row.pinned && !row.editorial
+export function legacySource(row){
+  const version=/^(?:classified|review|unknown):\[(\d+),/.exec(row.signature)?.[1]
+  return version>=3&&version<grammarVersion(row.name)&&!row.manual&&!row.pinned&&
+    (!row.editorial||row.editorial.automatic===true)
+}
+
+export function previewRepair(entries,roots,previousMap=new Map()){
+  const changes=[]
+  let preserved=0
+  for(const page of analyzeSteps(entries,roots)){
+    for(const row of page.rows){
+      const before=previousMap.get(row.id)
+      if(!before||before.removed||before.signature===row.signature) continue
+      const locked=!!(before.manual||before.pinned||before.conflicts?.length||
+        before.rejectedGroups?.includes(row.group)||before.editorial&&!before.editorial.automatic)
+      if(locked) preserved++
+      changes.push({id:row.id,before,after:locked?before:refreshSource(before,row),protected:locked})
+    }
+  }
+  return {changes,preserved}
+}
 
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0))
 
@@ -370,10 +402,15 @@ export function createJob(session,{onChange,onError}){
           for(const prior of await store.previousRows()){
             const current=rows.get(prior.id)
             if(!legacySource(prior) || !current || current.removed || current.manual ||
-              current.pinned || current.editorial || current.conflicts?.length ||
+              current.pinned || current.editorial&&!current.editorial.automatic || current.conflicts?.length ||
               current.rejectedGroups?.includes(prior.group) || !allowed(prior.id)) continue
             if(['name','parent','revision','size'].some(k=>current[k]!==prior[k])) continue
-            delta.push(refreshSource(current,prior))
+            const restored={...prior}
+            for(const field of ['watched','tags','exclusions','relations','rejectedGroups']){
+              if(field in current) restored[field]=current[field]
+              else delete restored[field]
+            }
+            delta.push(restored)
           }
         }
         if(running || revision!==session.revision) throw new Error('Index modifié.')

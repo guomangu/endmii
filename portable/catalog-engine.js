@@ -126,6 +126,19 @@ const packLabel=name=>labelFor(name)
   .replace(/\[((?:19|20)\d{2}|\d{1,4} *[-–—] *\d{1,4})\]/g,'($1)')
   .replace(/^\[[^\]]{1,64}\] */,'').replace(/(?: +(?:vf|vff|vfi|vo))+$/i,'').trim()
 const comparable=s=>key(s).replace(/×/g,'x')
+const ordinal=/^(?:arc\s+)?(\d{1,3})\s*[-_–—]\s*(.+)$/iu
+function absoluteLabel(stem,context){
+  const name=stem.normalize('NFC').trim()
+  for(const match of name.matchAll(/(?:^|\s+[-–—]\s+)(?:\[(\d{1,4})\]|(\d{1,4}))(?:v(\d{1,2}))?(?=\s+[-–—]\s+|$)/giu)){
+    const position=Number(match[1]||match[2])
+    if(!position||position>=1800&&position<=2099||[720,1080,2160,4320].includes(position)) continue
+    const prefix=clean(name.slice(0,match.index))
+    if(prefix&&context&&comparable(prefix)!==comparable(context)) continue
+    const suffix=name.slice(match.index+match[0].length).replace(/^\s+[-–—]\s+/u,'').trim()
+    if(suffix||prefix) return {prefix,position,suffix,revision:Number(match[3])}
+  }
+}
+
 function absoluteSeries(row,stem,context,group,neighbours){
   const pack=/^(.+?) \(((?:19|20)\d\d)\) \((\d{1,4}) *[-–—] *(\d{1,4})\)$/.exec(packLabel(context))
   if(!pack||generic.test(pack[1])) return
@@ -205,7 +218,7 @@ function classify(e,folders,stem,isAudio,neighbours){
   }
   const indications=Array.from(stem.matchAll(technical),m=>({value:m[0],offset:m.index}))
   for(const m of stem.matchAll(channel)) indications.push({value:m[0],offset:m.index})
-  const isVideo=video.test(e.name.split('.').pop().toLowerCase())
+  const isVideo=/^video\//i.test(e.mime)||video.test(e.name.split('.').pop().toLowerCase())
   if(isVideo){
     for(const m of stem.matchAll(dub)){
       indications.push({value:m[0],offset:m.index})
@@ -228,6 +241,7 @@ function classify(e,folders,stem,isAudio,neighbours){
   }
   if(!(isAudio&&e.knownTags?.title)&&(!label||/^(?:download|track ?\d+|video|vidéo|[\da-f-]{24,})$/i.test(label))) return row
   function group(type,title,...parts){
+    if(type==='series'&&parts[0]&&typeof parts[0]==='string') row.seriesRoot=parts[0]
     if(type==='series'&&folders.some(f=>/^anim[ée]s?$/i.test(clean(string(f.name,1024))))){
       row.anime=true
       row.animeEvidence='folder'
@@ -282,9 +296,14 @@ function classify(e,folders,stem,isAudio,neighbours){
     row.group=JSON.stringify(['album',folders[disc?1:0]?.id??(full||tags.albumArtist?'':e.id),key(album),key(albumArtist),row.year??null,key(edition||'')])
     return row
   }
+  if(isVideo&&extraFolder.test(parent)&&folders[1]) row.seriesRoot=folders[1].id
   if(/\b(?:trailer|bonus|ova|oad|teaser|extrait|bande annonce)\b/i.test(label)) return group('bonus',label,e.id)
   if(isVideo&&extraFolder.test(parent)&&!/^(?:series|séries|shows|tv|anime)$/i.test(above)) return group('bonus',label,e.id)
-  const arc=arcName.exec(parent)
+  const branch=ordinal.exec(string(folders[0]?.name,1024).trim())
+  const animation=folders.some(f=>/^anim[ée]s?$/i.test(clean(string(f.name,1024))))
+  const arc=branch&&above&&!generic.test(above)&&
+    (animation||absoluteLabel(stem,above)?.prefix||/^arc /i.test(parent))?[null,clean(branch[2])]:arcName.exec(parent)
+  if(branch&&arc) row.arcIndex=+branch[1]
   if(arc) row.arc=arc[1]
   const season=seasonFolder(arc?above:parent,arc?third:above)
   const base=(arc?1:0)+(season?1:0)
@@ -292,6 +311,14 @@ function classify(e,folders,stem,isAudio,neighbours){
   if(!season&&contextTitle){
     const packed=absoluteSeries(row,stem,contextTitle,group,neighbours)
     if(packed) return packed
+    const absolute=absoluteLabel(stem,contextTitle)
+    if(absolute&&!generic.test(contextTitle)&&!episodePattern.test(label)&&
+      (absolute.prefix||arc&&animation&&!neighbours)){
+      row.absolute=absolute.position
+      if(absolute.suffix) row.episodeTitle=absolute.suffix
+      if(absolute.revision) row.releaseRevision=absolute.revision
+      return group('series',contextTitle,folders[base].id)
+    }
   }
   const localDate=/^(\d\d)[ -](\d\d)[ -]((?:19|20)\d\d)$/.exec(label)
   if(localDate){
@@ -352,7 +379,7 @@ function classify(e,folders,stem,isAudio,neighbours){
   }
   if(numeric){
     row.absolute=Number(label)
-    if(arc&&contextTitle&&!generic.test(contextTitle)){
+    if(arc&&contextTitle&&!generic.test(contextTitle)&&!neighbours){
       return group('series',contextTitle,folders[base]?.id||'')
     }
     return row
@@ -393,19 +420,30 @@ function observe(context,e){
     return
   }
   if(!video.test(ext)) return
-  const parsed=namedEpisodes(name.slice(0,dot))
+  const stem=name.slice(0,dot)
+  const absolute=absoluteLabel(stem)
+  if(absolute?.prefix&&absolute.suffix){
+    const parent=e.parent||''
+    const title=comparable(absolute.prefix)
+    const nuclei=context.absolute.get(parent)||new Set()
+    nuclei.add(title)
+    context.absolute.set(parent,nuclei)
+  }
+  const parsed=namedEpisodes(stem)
   if(!parsed) return
   const {title,season,numbers}=parsed, parent=e.parent||''
-  const bucket=context.series.get(parent)||{title,season,numbers:new Map()}
-  if(key(bucket.title)!==key(title)||bucket.season!==season) bucket.mixed=true
-  else if(title<bucket.title) bucket.title=title
+  const nuclei=context.series.get(parent)||new Map()
+  const core=JSON.stringify([key(title),season])
+  const bucket=nuclei.get(core)||{title,season,numbers:new Map()}
+  if(title<bucket.title) bucket.title=title
   for(const number of numbers){
     const identity=JSON.stringify([parent,key(title),season,number])
     const count=context.positions.has(identity)?2:1
     context.positions.set(identity,count)
-    if(!bucket.mixed) bucket.numbers.set(number,count)
+    bucket.numbers.set(number,count)
   }
-  context.series.set(parent,bucket)
+  nuclei.set(core,bucket)
+  context.series.set(parent,nuclei)
 }
 
 function namedEpisodes(stem){
@@ -421,8 +459,13 @@ function repeatedPosition(e,stem,context){
     JSON.stringify([e.parent||'',key(parsed.title),parsed.season,number]))===2)
 }
 
+function candidateOf(nuclei){
+  if(!nuclei) return
+  return nuclei.size===1?nuclei.values().next().value:{mixed:true}
+}
+
 function contextualize(row,stem,context){
-  const candidate=context.series.get(row.parent)
+  const candidate=candidateOf(context.series.get(row.parent))
   if(row.absolute!==undefined&&candidate&&row.review){
     if(candidate.mixed) row.reason='Plusieurs séries ou saisons voisines'
     else if(candidate.numbers.size>=3&&!candidate.numbers.has(row.absolute)&&!generic.test(candidate.title)){
@@ -442,8 +485,9 @@ function contextualize(row,stem,context){
 
 // Private comparison token, stored inside the encrypted record. It records
 // only the dependencies used by classify/contextualize, never content equality.
+export const grammarVersion=name=>audio.test((name||'').split('.').pop().toLowerCase())?9:10
 function dependencies(e,folders,stem,context){
-  const b=context.series.get(e.parent)
+  const b=candidateOf(context.series.get(e.parent))
   let series=null
   if(b?.mixed) series=['mixed',repeatedPosition(e,stem,context)]
   else if(b){
@@ -455,9 +499,9 @@ function dependencies(e,folders,stem,context){
   const ids=context.sidecars.size?context.sidecars.get(JSON.stringify([e.parent,key(stem)])):null
   // The token is keyed by source id in the caller's map. No hash collisions,
   // no repeated field names or duplicated immediate parent id in every record.
-  return JSON.stringify([9,e.parent,e.name,e.size,e.mime,e.modified,e.revision,e.importedAt,e.media,
+  return JSON.stringify([grammarVersion(e.name),e.parent,e.name,e.size,e.mime,e.modified,e.revision,e.importedAt,e.media,
     e.knownTags,e.partial,...folders.map((f,i)=>i?[f.id,string(f.name,1024)]:string(f.name,1024)),
-    series,ids?.length<=8?ids.slice().sort():ids?'overflow':null])
+    series,...(context.absolute.has(e.parent)&&grammarVersion(e.name)===10?[candidateOf(context.absolute.get(e.parent))]:[]),ids?.length<=8?ids.slice().sort():ids?'overflow':null])
 }
 
 export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
@@ -478,7 +522,7 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
   }
   if(selected) for(const id of selected) if(id&&!index.has(id)) partial=true
   const ancestors=new Map()
-  const context={series:new Map(),positions:new Map(),sidecars:new Map()}
+  const context={absolute:new Map(),series:new Map(),positions:new Map(),sidecars:new Map()}
   // 0 unavailable, 1 authorised outside selection, 2 in selection.
   for(const e of index.values()){
     if(++i%batch===0){ yield page(); rows=[] }
@@ -510,14 +554,17 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
     const safe=project(e), name=safe.name
     const ext=/\.([a-z0-9]{1,10})$/i.exec(name)?.[1]?.toLowerCase()||''
     if(aux.test(ext)){ counts.auxiliary++; continue }
-    if(name&&!audio.test(ext)&&!video.test(ext)&&!/^(?:epub|cbz|cbr)$/.test(ext)){
+    const noExtension=!ext&&!!name
+    const inferred=noExtension&&/^video\/(?:mp4|webm|x-matroska|x-msvideo|mpeg|quicktime)$/i.test(safe.mime)
+    const diagnostic=noExtension&&!inferred&&!!absoluteLabel(name)?.prefix
+    if(!diagnostic&&!inferred&&name&&!audio.test(ext)&&!video.test(ext)&&!/^(?:epub|cbz|cbr)$/.test(ext)){
       if(['tmp','part','crdownload'].includes(ext)) counts.ignored++
       else counts.unknown++
       continue
     }
-    const folders=video.test(ext)?videoParents(index,e.parent,ancestors):[]
-    if(!video.test(ext)) for(let f=index.get(e.parent);f&&folders.length<3;f=index.get(f.parent)) folders.push(f)
-    const stem=name.slice(0,-ext.length-1)
+    const folders=inferred||video.test(ext)?videoParents(index,e.parent,ancestors):[]
+    if(!inferred&&!video.test(ext)) for(let f=index.get(e.parent);f&&folders.length<3;f=index.get(f.parent)) folders.push(f)
+    const stem=noExtension?name:name.slice(0,-ext.length-1)
     const token=dependencies(safe,folders,stem,context)
     const previous=reuse?.get(e.id)?.signature
     const category=typeof previous==='string'?previous.split(':',1)[0]:''
@@ -526,7 +573,9 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
       counts[category]++
       continue
     }
-    const row=classify(safe,folders,stem,audio.test(ext),context.series.has(safe.parent))
+    const neighbour=candidateOf(context.absolute.get(safe.parent))
+    const conflict=neighbour!==undefined&&(neighbour.mixed||!folders.slice(0,3).some(f=>comparable(clean(string(f.name,1024)))===neighbour))
+    const row=diagnostic?{...safe,title:name,group:"source:"+safe.id,type:"unknown",review:true,reason:"Type vidéo à confirmer"}:classify(safe,folders,stem,audio.test(ext),conflict||context.series.has(safe.parent))
     contextualize(row,stem,context)
     const evidence=[]
     if(row.absolute!=null) evidence.push('numéro absolu')
@@ -556,8 +605,8 @@ const natural=new Intl.Collator('fr',{numeric:true})
 export function compareRows(a,b){
   return natural.compare(displayKey(a),displayKey(b))||(a.season??Infinity)-(b.season??Infinity)||
     (a.volume??Infinity)-(b.volume??Infinity)||(a.chapter??Infinity)-(b.chapter??Infinity)||
-    natural.compare(a.arc||'',b.arc||'')||(a.absolute??Infinity)-(b.absolute??Infinity)||
-    natural.compare(a.part||'',b.part||'')||
+    (a.arcIndex??Infinity)-(b.arcIndex??Infinity)||natural.compare(a.arc||'',b.arc||'')||(a.absolute??Infinity)-(b.absolute??Infinity)||
+    (a.releaseRevision??1)-(b.releaseRevision??1)||natural.compare(a.part||'',b.part||'')||
     (a.episodes?.[0]??Infinity)-(b.episodes?.[0]??Infinity)||natural.compare(a.date||'',b.date||'')||(a.disc??1)-(b.disc??1)||
     (a.track??Infinity)-(b.track??Infinity)||natural.compare(a.title,b.title)||(a.id<b.id?-1:a.id>b.id?1:0)
 }
