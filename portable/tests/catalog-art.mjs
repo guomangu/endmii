@@ -79,3 +79,22 @@ test('Wikidata — une seule requête complémentaire pour les crédits et la sa
   assert.equal(result.cast[0].bio,'Comédienne')
   assert.equal(result.cast[0].name,'Lily')
 })
+test('Segments GTK séparés et lecture compatible avec la révision 28',async()=>{
+  const {catalogBackend,createNativeStateBackend}=await import('../local-index.js')
+  const entries=new Map()
+  const bridge=async(op,k,v)=>{
+    if(op==='set') entries.set(k,v)
+    if(op==='remove') entries.delete(k)
+    if(op==='get') return entries.get(k)
+  }
+  const id='a'.repeat(64), k='guuu.index.v1.'+'b'.repeat(64)
+  const native=catalogBackend({profileId:id},bridge,true)
+  const previous={schema:1,active:{cipher:new Uint8Array(50).fill(1)}}
+  await createNativeStateBackend(bridge).set(k,previous)
+  assert.deepEqual((await native.get(k)).active,previous.active)
+  const next={schema:1,active:{cipher:new Uint8Array(76).fill(1)}}
+  await native.set(k,next)
+  assert.deepEqual(await native.get(k),next)
+  assert.ok(entries.has('guuu.catalog.v1.'+id+'.'+'b'.repeat(64)))
+  await assert.rejects(native.get('../escape'))
+})

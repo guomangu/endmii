@@ -844,12 +844,12 @@ class Session {
   async openCatalogArt(){
     const {createArtCache}=await import('./catalog-art.js')
     this.#active()
-    return createArtCache(this,this.#key,this.#localIndexIdentity())
+    return createArtCache(this,this.#key,{...this.#localIndexIdentity(),nativeProfile:this.#uploadProfile})
   }
   async openMediaCatalog(){
     const {createCatalog}=await import('./catalog-store.js')
     this.#active()
-    return createCatalog(this,this.#key,this.#localIndexIdentity(),
+    return createCatalog(this,this.#key,{...this.#localIndexIdentity(),nativeProfile:this.#uploadProfile},
       this.#access==='owner' ? this.#store : null)
   }
   get trash(){return this.#access==='owner'?structuredClone(this.#projection().trash):[]}

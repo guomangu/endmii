@@ -152,12 +152,74 @@ fn profile<'a>(key: &'a str, value: Option<&str>) -> Option<&'a str> {
 fn private(meta: &fs::Metadata) -> bool {
     meta.mode() & 0o077 == 0 && meta.uid() == rustix::process::geteuid().as_raw()
 }
+// Catalogue pages have independent storage. Never rewrite the full Drive state
+// for a media batch. The caller holds the same directory lock as clearProfile.
+fn catalog_id(key: &str) -> Option<(&str, &str)> {
+    let (owner, page) = key.strip_prefix("guuu.catalog.v1.")?.split_once('.')?;
+    (hex_id(owner, 64) && hex_id(page, 64)).then_some((owner, page))
+}
+fn catalog(root: &Path, gate: &fs::File, r: &Request, owner: &str, page: &str) -> Option<Value> {
+    const MAX: u64 = 6 * 1024 * 1024;
+    let file = root.join(format!("catalog-{owner}-{page}"));
+    let read = || -> Option<Option<String>> {
+        let input = match fs::OpenOptions::new()
+            .read(true)
+            .custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32)
+            .open(&file)
+        {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(None),
+            Err(_) => return None,
+        };
+        let meta = input.metadata().ok()?;
+        if !meta.is_file() || !private(&meta) || meta.nlink() != 1 || meta.len() > MAX {
+            return None;
+        }
+        let mut bytes = vec![];
+        input.take(MAX + 1).read_to_end(&mut bytes).ok()?;
+        if bytes.len() as u64 > MAX {
+            return None;
+        }
+        Some(Some(glib::base64_encode(&bytes).to_string()))
+    };
+    match r.op.as_str() {
+        "get" => return Some(json!({"value":read()?})),
+        "set" => {
+            let raw = r.value.as_deref()?;
+            if !(40..=8_388_608).contains(&raw.len()) || !raw.is_ascii() || raw.contains(char::from(0)) {
+                return None;
+            }
+            let bytes = glib::base64_decode(raw);
+            if bytes.len() < 29 || bytes[0] != 1 || glib::base64_encode(&bytes).as_str() != raw {
+                return None;
+            }
+            if let Some(expected) = &r.expected {
+                let previous = read()?.unwrap_or_default();
+                if *expected != hex::encode(Sha256::digest(previous.as_bytes())) {
+                    return None;
+                }
+            }
+            let mut tmp = tempfile::NamedTempFile::new_in(root).ok()?;
+            tmp.write_all(&bytes).ok()?;
+            tmp.as_file().sync_all().ok()?;
+            tmp.persist(&file).ok()?;
+        }
+        "remove" => match fs::remove_file(file) {
+            Ok(_) => (),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(_) => return None,
+        },
+        _ => return None,
+    }
+    gate.sync_all().ok()?;
+    Some(json!({"value":true}))
+}
 fn execute(root: &Path, r: Request) -> Option<Value> {
     let clear = r.op == "clearProfile" && hex_id(&r.key, 64);
     if (r.op == "set") != r.value.is_some() {
         return None;
     }
-    if !clear {
+    if !clear && catalog_id(&r.key).is_none() {
         profile(&r.key, r.value.as_deref())?;
     }
     if !root.is_absolute() {
@@ -183,6 +245,21 @@ fn execute(root: &Path, r: Request) -> Option<Value> {
     }
     if !locked {
         return None;
+    }
+    if let Some((owner, page)) = catalog_id(&r.key) {
+        return catalog(root, &gate, &r, owner, page);
+    }
+    if clear {
+        let prefix = format!("catalog-{}-", r.key);
+        for entry in fs::read_dir(root).ok()? {
+            let item = entry.ok()?;
+            if item.file_name().to_str().and_then(|s| s.strip_prefix(&prefix))
+                .is_some_and(|id| hex_id(id, 64))
+            {
+                fs::remove_file(item.path()).ok()?;
+            }
+        }
+        gate.sync_all().ok()?;
     }
     let file = root.join("state.json");
     let mut data = Store::new();
@@ -323,6 +400,33 @@ mod tests {
             value: v.map(str::to_owned),
             expected: None,
         }
+    }
+    #[test]
+    fn separate_catalog_pages() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("store");
+        let a = "a".repeat(64);
+        let b = "b".repeat(64);
+        let key = format!("guuu.catalog.v1.{a}.{b}");
+        let other = format!("guuu.catalog.v1.{b}.{b}");
+        let value = glib::base64_encode(&[1; 100]);
+        let send = |op, k, v| execute(&dir, req(op, k, v));
+        assert!(send("set", &key, Some(&value)).is_some());
+        assert!(!dir.join("state.json").exists());
+        assert!(send("set", &other, Some(&value)).is_some());
+        let bad = format!("{key}/..");
+        assert!(send("set", &bad, Some(&value)).is_none());
+        assert!(send("set", &key, Some("bad")).is_none());
+        let mut stale = req("set", &key, Some(&value));
+        stale.expected = Some(hex::encode(Sha256::digest(b"")));
+        assert!(execute(&dir, stale).is_none());
+        assert_eq!(send("get", &key, None).unwrap()["value"], value.as_str());
+        assert!(send("clearProfile", &a, None).is_some());
+        assert!(send("get", &key, None).unwrap()["value"].is_null());
+        assert_eq!(send("get", &other, None).unwrap()["value"], value.as_str());
+        assert!(send("remove", &other, None).is_some());
+        std::os::unix::fs::symlink(dir.join("state.json"), dir.join(format!("catalog-{b}-{b}"))).unwrap();
+        assert!(send("get", &other, None).is_none());
     }
     #[test]
     fn persist_and_forget() {

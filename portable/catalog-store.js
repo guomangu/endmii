@@ -1,7 +1,7 @@
 // A local encrypted head publishes immutable batches and the resume cursor together.
 // Remote sync is explicit. Only the owner can exchange batches, never local UI state.
 import {randomId,sha256,seal,unseal} from './crypto.js'
-import {defaultIndexBackend} from './local-index.js'
+import {catalogBackend} from './local-index.js'
 
 const encode=value=>new TextEncoder().encode(JSON.stringify(value))
 const decode=bytes=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
@@ -39,7 +39,7 @@ function resolve(choices){
 }
 export async function openCatalog(session){return session.openMediaCatalog()}
 
-export async function createCatalog(session,key,identity,remote,db=defaultIndexBackend()){
+export async function createCatalog(session,key,identity,remote,db=catalogBackend(identity)){
   const scope=await sha256(JSON.stringify(['media-v1',identity.profileId,identity.prefix,identity.origin,session.access]))
   const local=id=>'guuu.index.v1.'+id
   // Older caches used the remote object ID directly. Never reclaim these

@@ -263,3 +263,28 @@ export async function clearLocalIndex(identity, backend=defaultIndexBackend()){
   const key=await scopeKey(identity)
   await backend.del(key)
 }
+
+// GTK's shared state.json must stay small even when a media catalogue grows.
+// Segments already carry authenticated ciphertext and never enter WebKit storage.
+export function catalogBackend(identity,bridge=globalThis.guuuLocalState,native=globalThis.guuuCatalogSegments){
+  if(!native||typeof bridge!=='function') return defaultIndexBackend()
+  const profile=identity.nativeProfile||identity.profileId
+  if(!/^[a-f0-9]{64}$/.test(profile)) throw Error('Profil média invalide.')
+  const legacy=createNativeStateBackend(bridge)
+  const address=key=>{
+    if(!/^guuu\.index\.v1\.[a-f0-9]{64}$/.test(key)) throw Error('Segment invalide.')
+    return 'guuu.catalog.v1.'+profile+'.'+key.slice(-64)
+  }
+  return {
+    async get(key){
+      const raw=await bridge('get',address(key))
+      if(raw) return {schema:1,active:{cipher:base64ToBytes(raw)}}
+      // Only a missing segment can use the revision 28 fallback.
+      return legacy.get(key)
+    },
+    async set(key,record){
+      await bridge('set',address(key),bytesToBase64(record.active.cipher))
+    },
+    async del(key){await bridge('remove',address(key))}
+  }
+}

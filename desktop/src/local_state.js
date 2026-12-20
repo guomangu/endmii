@@ -2,6 +2,7 @@
 (()=>{
   const root='__ROOT__', allowed=()=>window===window.top && location.href===root
   if(!allowed()) return
+  Object.defineProperty(window,'guuuCatalogSegments',{value:true})
   const channel=window.webkit.messageHandlers.guuuLocalState
   const post=channel.postMessage.bind(channel)
   let pending,tail=Promise.resolve()

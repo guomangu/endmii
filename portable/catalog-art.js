@@ -1,11 +1,11 @@
 // Device-only, bounded replaceable slots. A stale directory cannot authenticate
 // another picture because the provider identity participates in the AAD.
 import {sha256,seal,unseal} from './crypto.js'
-import {defaultIndexBackend} from './local-index.js'
+import {catalogBackend} from './local-index.js'
 import {validJpeg,creditUrl} from './catalog-online.js'
 
 const encode=new TextEncoder(), decode=new TextDecoder('utf-8',{fatal:true})
-export async function createArtCache(session,key,identity,db=defaultIndexBackend(),capacity=48){
+export async function createArtCache(session,key,identity,db=catalogBackend(identity),capacity=48){
   const scope=await sha256(JSON.stringify(['art-v1',identity.profileId,identity.prefix,identity.origin,session.access]))
   const address=async slot=>'guuu.index.v1.'+await sha256(scope+'|'+slot)
   const head=await address('directory')
