@@ -48,6 +48,7 @@ function validate(e) {
   }
   if (e.op === 'add') {
     safeName(e.name)
+    check(e.importedAt===undefined || (integer(e.importedAt) && e.importedAt<=8640000000000000))
     check(e.media===undefined || (!e.folder && validMedia(e.media)))
     check(e.thumbnail===undefined || (typeof e.thumbnail==='boolean' && (!e.folder || !e.thumbnail)))
     check((!e.parent && e.parent === '' || validId(e.parent)) && typeof e.folder === 'boolean' &&
@@ -105,6 +106,7 @@ function projectAll(events) {
       check(depth<=64)
       if(folder) depths.set(id,depth)
       entries.set(id,{id,parent,name,folder,size,type,modified,favorite:false,resume:0,tags:[],thumbnail:!!e.thumbnail})
+      if (e.importedAt!==undefined) entries.get(id).importedAt=e.importedAt
       if (e.media) entries.get(id).media={...e.media}
     } else if (e.op==='preference') {
       preferences[e.key]=e.value
@@ -2528,7 +2530,7 @@ class Session {
         if(uploadMetrics) uploadMetrics.metaMs+=(performance.now()-tMeta)
         const tJournal=performance.now()
         await this.#publish({id,secret,op:'add',parent:folder,name,folder:false,size:file.size,
-          type:file.type||'',modified:Date.now(),media:media||undefined,thumbnail:!!preview},retry)
+          type:file.type||'',modified:Date.now(),importedAt:Date.now(),media:media||undefined,thumbnail:!!preview},retry)
         sentCount++
         emitSummary(0)
         if(uploadMetrics){
@@ -2596,7 +2598,7 @@ class Session {
             chain=await sha256(encode([chain,res.index,0,res.digest]))
             const tJournal=performance.now()
             await this.#publish({id:res.id,secret:res.secret,op:'add',parent:res.folder,name:res.name,folder:false,
-              size:res.file.size,type:res.file.type||'',modified:Date.now(),media:res.media||undefined,thumbnail:res.hasThumb},retry)
+              size:res.file.size,type:res.file.type||'',modified:Date.now(),importedAt:Date.now(),media:res.media||undefined,thumbnail:res.hasThumb},retry)
             sentCount++
             emitSummary(0)
             if(uploadMetrics){

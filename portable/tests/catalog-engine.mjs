@@ -83,3 +83,38 @@ test('album explicite à la racine, numéros filtrés et contradictions',()=>{
   assert.equal(conflict.disc,1)
   assert.equal(conflict.review,true)
 })
+test('réutilisation et invalidation ciblées par voisin, annexe, nom et tag',()=>{
+  const files=['Ciel.S01E01','Ciel.S01E03','Ciel.S01E04','02'].map((name,i)=>({id:String(i),name:name+'.mkv',parent:'p'}))
+  files.push({id:'p',folder:true,name:'Boîte'},{id:'a',name:'01.mp3'})
+  const rows=analyze(files).rows
+  const reuse=new Map(rows.map(({id,signature})=>[id,{signature}]))
+  const delta=()=>[...analyzeSteps(files,null,2,reuse)]
+  assert.equal(delta().at(-1).counts.reused,5)
+  assert.deepEqual(delta().flatMap(p=>p.rows),[])
+  files.push({id:'s',name:'Ciel.S01E01.fr.srt',parent:'p'})
+  assert.deepEqual(delta().flatMap(p=>p.rows.map(r=>r.id)),['0'])
+  files.push({id:'4',name:'Ciel.S01E02.mkv',parent:'p'})
+  assert.ok(delta().flatMap(p=>p.rows).some(r=>r.id==='3'&&!r.suggestion))
+  files[4].name='Autre'
+  assert.equal(delta().at(-1).counts.reused,1)
+  files[5].knownTags={artist:'A'}
+  assert.equal(delta().at(-1).counts.reused,0)
+})
+test('émissions datées, parties de livre et rôles',()=>{
+  const entries=['Podcasts','Ondes','2024-02-29 - Nuit.mp3'].map((name,i)=>({id:String(i),name,folder:i<2,parent:i?String(i-1):''}))
+  const show=analyze(entries).rows[0]
+  assert.deepEqual([show.type,show.album,show.date,show.title],['podcast','Ondes','2024-02-29','Nuit'])
+  entries[2].name='2025-02-29 - Nuit.mp3'
+  assert.equal(analyze(entries).rows[0].review,true)
+  entries[0].name='Livres audio'
+  entries[2]={...entries[2],name:'Partie 2',folder:true}
+  entries.push({name:'Chapitre 03 - Jour.m4b',id:'book',parent:'2',knownTags:{author:'A',narrator:'B'}})
+  const book=analyze(entries).rows[0]
+  assert.deepEqual([book.type,book.album,book.disc,book.track,book.author,book.narrator],['audiobook','Ondes',2,3,'A','B'])
+})
+test('éditions de compilation séparées',()=>{
+  const files=['standard','deluxe'].map(edition=>({id:edition,name:'01 - A - Un.mp3',knownTags:{album:'Mix',albumArtist:'Various Artists',edition}}))
+  const {rows}=analyze(files)
+  assert.ok(rows.every(r=>r.compilation&&r.artist==='A'))
+  assert.equal(groups(rows),2)
+})
