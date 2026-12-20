@@ -74,10 +74,11 @@ export function createBlockReader(session,entry,signal,prefix=new Map(),scan=()=
 
 export async function openRemux(session,entry,player,signal,options={}){
   if(/\.avi$/i.test(entry.name)) return (await import('./avi.js')).openAvi(session,entry,player,signal,options)
-  check(/\.mkv$/i.test(entry.name) && globalThis.MediaSource && Number.isSafeInteger(entry.size) && entry.size>0)
+  const remote=typeof options.readRange==='function' && /\.mp4$/i.test(entry.name)
+  check((remote || /\.mkv$/i.test(entry.name)) && globalThis.MediaSource && Number.isSafeInteger(entry.size) && entry.size>0)
   const {prefix=new Map(),onError=()=>{}}=options
-  const {CustomSource,Input,MATROSKA,EncodedPacketSink,EncodedVideoPacketSource,EncodedAudioPacketSource,
-    Output,Mp4OutputFormat,NullTarget,AudioSample,AudioSampleSource}=await import('./bunny.js')
+  const {CustomSource,Input,MATROSKA,MP4,EncodedPacketSink,EncodedVideoPacketSource,EncodedAudioPacketSource,
+    Output,Mp4OutputFormat,NullTarget,AudioSample,AudioSampleSource}=options.library || await import('./bunny.js')
   const life=new AbortController()
   let input,run,url,duration,captionsReader
   const active=()=>{life.signal.throwIfAborted();signal?.throwIfAborted();check(!session.locked)}
@@ -88,6 +89,15 @@ export async function openRemux(session,entry,player,signal,options={}){
       start<end&&end-start<=4*PART)
     const data=new Uint8Array(end-start)
     for(let n=start;n<end;){
+      if(remote){
+        const length=Math.min(256*1024,end-n)
+        const bytes=await options.readRange(n,length,life.signal)
+        active()
+        check(bytes.byteLength===length)
+        data.set(bytes,n-start)
+        n+=length
+        continue
+      }
       const offset=n%PART
       const bytes=await block(Math.floor(n/PART))
       const length=Math.min(bytes.length-offset,end-n)
@@ -137,7 +147,7 @@ export async function openRemux(session,entry,player,signal,options={}){
   }
   try{
     active()
-    input=new Input({formats:[MATROSKA],source:new CustomSource({
+    input=new Input({formats:[remote?MP4:MATROSKA],source:new CustomSource({
       getSize:()=>entry.size,read,maxCacheSize:2*PART,prefetchProfile:'fileSystem'
     })})
     const [videoTrack]=await input.getVideoTracks()
@@ -331,6 +341,7 @@ export async function openRemux(session,entry,player,signal,options={}){
       },{once:true,signal:local})
       player.src=url
     }
+    if(remote) return {audio,subtitles:[],duration,start,close}
     const {createPgs}=await import('./pgs.js')
     active()
     captionsReader=captions(player,duration,createPgs,life.signal)

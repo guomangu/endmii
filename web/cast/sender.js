@@ -3,9 +3,9 @@ const vault='https://vault.invalid', appId='REPLACE_ME'
 const id=location.hash.slice(1), ns='urn:x-cast:fr.guuu.media'
 const pick=document.querySelector('#pick')
 const statusText=text=>document.querySelector('p').textContent=text
-const notify=(type,key)=>parent.postMessage({id,type,key},vault)
+const notify=(type,data={})=>parent.postMessage({id,type,...data},vault)
 const encode=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes)))
-let session,closed=false,sending=false,last
+let session,closed=false,sending=false,last,heartbeat
 async function send(type,data={}){
   if(closed) throw Error()
   await session.sendMessage(ns,{id,type,...data})
@@ -13,6 +13,7 @@ async function send(type,data={}){
 function stop(){
   if(closed) return
   closed=true
+  clearInterval(heartbeat)
   session?.endSession(true)
   notify('stop')
 }
@@ -20,17 +21,23 @@ function fail(){statusText('Connexion perdue ou média refusé.');stop()}
 window.addEventListener('pagehide',stop)
 window.addEventListener('message',async event=>{
   if(event.source!==parent || event.origin!==vault || event.data?.id!==id) return
-  const {type,iv,wrapped,data}=event.data
+  const {type,iv,wrapped,data,size,seq}=event.data
   if(type==='stop') return stop()
-  if(type!=='media' || sending || closed) return
-  sending=true
+  if(closed || !session) return
   try{
-    statusText('Chargement…')
-    await send('begin',{iv:encode(iv),wrapped:encode(wrapped),size:data.byteLength})
-    for(let offset=0;offset<data.byteLength;offset+=24576){
-      await send('chunk',{offset,data:encode(data.slice(offset,offset+24576))})
+    if(type==='begin'){
+      statusText('Chargement du film…')
+      await send('begin',{wrapped:encode(wrapped),size})
+      heartbeat=setInterval(()=>send('ping').catch(fail),10000)
+    }else if(type==='range'){
+      if(sending || data.byteLength>262144+16) return fail()
+      sending=true
+      for(let offset=0;offset<data.byteLength;offset+=24576){
+        await send('chunk',{seq,offset,data:encode(data.slice(offset,offset+24576))})
+      }
+      sending=false
+      await send('end',{seq,iv:encode(iv)})
     }
-    await send('end')
   }catch{fail()}
 })
 window.__onGCastApiAvailable=available=>{
@@ -50,8 +57,10 @@ window.__onGCastApiAvailable=available=>{
       session.addMessageListener(ns,(_,raw)=>{
         const msg=typeof raw==='string'?JSON.parse(raw):raw
         if(msg.id!==id || closed) return
-        if(msg.type==='key') notify('key',msg.key)
+        if(msg.type==='key') notify('key',{key:msg.key})
+        if(msg.type==='read') notify('read',{seq:msg.seq,offset:msg.offset,length:msg.length})
         if(msg.type==='error') fail()
+        if(msg.type==='ended') stop()
         if(msg.type==='position'){
           const t=msg.time
           statusText(msg.playing && t>last && t-last<5?'Lecture confirmée · '+Math.floor(t)+' s':'Position · '+Math.floor(t)+' s')
