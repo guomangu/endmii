@@ -58,3 +58,28 @@ test('cycles, branches absentes, noms longs, projet minimal',()=>{
   assert.equal(project(file).size,0)
   assert.equal(project(a).size,undefined)
 })
+test('voisins hors sélection, sans mutation ni propagation de suggestion',()=>{
+  const files=['Ciel.S01E01','Ciel.S01E03','Ciel.S01E04','02','05'].map((name,i)=>({id:String(i),name:name+'.mkv'}))
+  files.push({id:'secret',name:'Autre.S01E01.mkv',excluded:true})
+  const {rows}=analyze(files,['3'])
+  assert.equal(rows.length,1)
+  assert.deepEqual(rows[0].suggestion,{title:'Ciel',season:1,episode:2})
+  assert.equal(rows[0].review,true)
+  assert.ok(!analyze(files.slice(1)).rows.find(r=>r.id==='3').suggestion)
+  files.push({id:'dup',name:'Ciel.S01E01.720p.mp4'})
+  assert.ok(analyze(files).rows.filter(r=>r.episodes?.[0]===1).every(r=>r.review))
+})
+test('annexes candidates par base complète et accès autorisé',()=>{
+  const files=['Lune.mkv','Lune.fr.forced.srt','Lune2.srt','poster.jpg','Lune.nfo'].map((name,i)=>({id:String(i),name,excluded:i===4}))
+  assert.deepEqual(analyze(files.reverse(),['0']).rows[0].sidecarCandidates,['1'])
+})
+test('album explicite à la racine, numéros filtrés et contradictions',()=>{
+  const files=['A - Nuit - 03 - Eau','A - Nuit - 04 - Feu','03 - Air'].map((name,i)=>({name:name+'.mp3',id:String(i)}))
+  files[2].knownTags={album:'Nuit',albumArtist:'A',track:'4/12',disc:'NaN'}
+  const {rows}=analyze(files)
+  assert.equal(groups(rows),2)
+  const conflict=rows.find(r=>r.id==='2')
+  assert.equal(conflict.track,4)
+  assert.equal(conflict.disc,1)
+  assert.equal(conflict.review,true)
+})
