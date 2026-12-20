@@ -10,7 +10,7 @@ const valid=id=>typeof id==='string' && /^[a-f0-9]{64}$/.test(id)
 const check=ok=>{if(!ok) throw new Error('Catalogue invalide ou incompatible.')}
 const prefix='catalog/v1/'
 const limit=4*1024*1024
-const decisions=['title','group','type','season','episodes','album','artist','disc','track','editorial','year','watched','removed','artistEditorial','saga','edition','collection','relations','rejectedGroups']
+const decisions=['title','group','type','season','episodes','album','artist','disc','track','editorial','year','watched','removed','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups']
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 // A delta is evidence only for siblings sharing the very same parent. Older
 // clients omit it, so their differing manual choices stay explicit conflicts.
@@ -263,7 +263,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
           if(previous.removed || previous.conflicts?.length ||
             !equal(previous.relations,row.relations) || !equal(previous.rejectedGroups,row.rejectedGroups) ||
             (previous.manual && (!row.manual ||
-            ['title','group','type','season','episodes','album','artist','disc','track','editorial','artistEditorial','saga','edition','collection','relations','rejectedGroups'].some(
+            ['title','group','type','season','episodes','album','artist','disc','track','editorial','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups'].some(
               field=>previous[field]!==undefined && JSON.stringify(previous[field])!==JSON.stringify(row[field]))))){
             throw new Error('Décision protégée. Rouvrez Médias.')
           }

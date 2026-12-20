@@ -1,5 +1,6 @@
 // Service URLs are always constructed by a connector. Anonymous requests
 // never inherit the Drive's headers, authorization, credentials or referrer.
+import {specialist,identifiedClient} from './catalog-specialists.js'
 import {sha256} from './crypto.js'
 import {createScheduler} from './catalog-scheduler.js'
 
@@ -96,6 +97,8 @@ export async function onlineRequest(session,input,init={}){
   const c=contexts.get(session), {provider,url}=input
   if(!enabled(session,provider) || !input.groupId || !input.taskId || !session.id ||
      typeof input.allowed!=='function' || !input.allowed()) throw error('denied')
+  if(specialist(provider) && (input.interactiveOnly!==true||input.deferred||input.operation!=='search'||
+      provider==='musicbrainz'&&!identifiedClient())) throw error('denied')
   const target=new URL(url)
   if(!origins[provider].includes(target.origin)||target.username||target.password||target.hash||
      !['search','details','image'].includes(input.operation)) throw error('invalid')
@@ -176,10 +179,10 @@ async function execute(session,c,spec){
           const limit=response.status===429
           throw Object.assign(error(limit?'limit':'network'),{retryAt:at||(limit?Date.now()+60000:undefined)})
         }
-        if(![500,502,503,504].includes(response.status)||i>=2) return response
+        if(spec.interactiveOnly||![500,502,503,504].includes(response.status)||i>=2) return response
       }catch(reason){
         check()
-        if(spec.deferred||i>=2||reason.code!=='network') throw reason
+        if(spec.interactiveOnly||spec.deferred||i>=2||reason.code!=='network') throw reason
       }
       await delay(5000*2**i*(1+Math.random()/5),signal)
     }

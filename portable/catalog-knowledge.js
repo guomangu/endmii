@@ -1,5 +1,6 @@
 // Encrypted projections of anonymous editorial responses. Only explicit owner
 // synchronization may exchange whitelisted projections inside the vault.
+import {specialist,specialistProjection,parseSru} from './catalog-specialists.js'
 import {seal,unseal,sha256,randomId} from './crypto.js'
 import {catalogBackend} from './local-index.js'
 import {wikiId,seriesDetails,commonsPreview} from './catalog-editorial.js'
@@ -11,16 +12,16 @@ const decode=bytes=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(byte
 const storage=()=>Object.assign(Error('Stockage éditorial indisponible.'),{code:'storage'})
 const invalid=()=>Object.assign(Error('Réponse éditoriale invalide.'),{code:'invalid'})
 const address=id=>'guuu.index.v1.'+id
-const hosts={wikipedia:'fr.wikipedia.org',tvmaze:'api.tvmaze.com',wikidata:'www.wikidata.org',commons:'commons.wikimedia.org',musicbrainz:'musicbrainz.org'}
+const hosts={bnf:'catalogue.bnf.fr',openlibrary:'openlibrary.org',openopus:'api.openopus.org',wikipedia:'fr.wikipedia.org',tvmaze:'api.tvmaze.com',wikidata:'www.wikidata.org',commons:'commons.wikimedia.org',musicbrainz:'musicbrainz.org'}
 const allowedKeys={
   wikipedia:'query pages pageid ns pageprops wikibase_item disambiguation title extract',
   tvmaze:'show id name premiered ended summary image medium language network webChannel country genres _embedded episodes cast person character birthday season number airdate',
   wikidata:'sitelinks frwiki title search id label description entities labels descriptions value fr en claims P18 P179 P364 P495 P175 P136 P57 P161 P658 P577 P569 mainsnak datavalue rank precision time',
   commons:'query pages imageinfo thumbwidth thumbheight thumburl extmetadata LicenseShortName Restrictions value',
-  musicbrainz:'id title date country release-group releases release-groups artist-credit artist name artists sort-name media tracks position number recording length track-count primary-type first-release-date'
 }
 function projection(provider,data,url){
   if(!data || data.error || data.errors) return
+  if(specialist(provider)) return specialistProjection(provider,data)
   if(provider==='tvmaze'){
     if(Array.isArray(data)){
       if(data.length>50 || !data.every(x=>Number.isSafeInteger(x?.show?.id)&&x.show.id>0&&typeof x.show.name==='string'&&x.show.name.trim()&&x.show.name.length<=240)) return
@@ -37,8 +38,6 @@ function projection(provider,data,url){
     if(!Array.isArray(data.query?.pages) || !data.query.pages.every(p=>Number.isSafeInteger(p.pageid)&&p.ns===0&&wikiId(p.pageprops?.wikibase_item)&&typeof p.extract==='string')) return
   }else if(provider==='commons'){
     if(!commonsPreview(data)) return
-  }else if(provider==='musicbrainz'){
-    if(!Array.isArray(data.releases) && !Array.isArray(data['release-groups']) && !Array.isArray(data.media)) return
   }else return
   const keys=new Set(allowedKeys[provider].split(' '))
   return JSON.parse(JSON.stringify(data,function(k,v){
@@ -208,11 +207,13 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
     }
     let body=cached?.body
     if(res.status===200){
-      if(!/^application\/json\b/i.test(res.headers.get('content-type')||'')) throw invalid()
+      const xml=spec.provider==='bnf'
+      const type=xml?/^(?:text|application)\/xml\b/i:/^application\/json\b/i
+      if(!type.test(res.headers.get('content-type')||'')) throw invalid()
       const text=await bounded(res,()=>check(spec))
       check(spec)
       try{
-        const data=JSON.parse(text)
+        const data=xml?parseSru(text):JSON.parse(text)
         if(spec.provider!=='tvmaze' && (data?.error || data?.errors || data?.warnings)){
           counts.noStore++
           return response(data,{'cache-control':'no-store'})
@@ -247,7 +248,7 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
   }
   // No raw URL, validator, credential, consent, user selection or queue state
   // crosses devices. The profile's endpoint can differ between clients.
-  const shareable=new Set(['tvmaze','wikidata','wikipedia'])
+  const shareable=new Set(['tvmaze','wikidata','wikipedia','openopus','bnf','openlibrary','musicbrainz'])
   function transferable(entry,now){
     if(!entry || !shareable.has(entry.provider) || !/^[a-f0-9]{64}$/.test(entry.digest) ||
       !Number.isSafeInteger(entry.observedAt) || !Number.isSafeInteger(entry.until) ||
@@ -322,7 +323,7 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
       if(!record) continue
       const localValue=await decrypt(record,row.id)
       if(!localValue.portable || /\b(private|no-store|no-cache)\b/i.test(localValue.headers?.['cache-control']||'') ||
-         localValue.headers?.vary) continue
+         (localValue.headers?.vary && !/^accept-encoding$/i.test(localValue.headers.vary.trim()))) continue
       const value=transferable(localValue,now)
       if(!value || value.observedAt<=(received.get(value.digest)?.observedAt||0)) continue
       const length=encode(value).length+1
