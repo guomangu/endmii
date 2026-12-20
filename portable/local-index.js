@@ -68,7 +68,7 @@ export function createMemoryIndexBackend(){
     async get(key){ return map.get(key) ?? null },
     async compareSet(key,previous,record){
       if(!sameHead(map.get(key),previous)) throw concurrent()
-      map.set(key,record)
+      return this.set(key,record)
     },
     async set(key,value){ map.set(key,value) },
     async del(key){ map.delete(key) },
