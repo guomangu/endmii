@@ -1,0 +1,152 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createScheduler,createMemoryLedger} from '../catalog-scheduler.js'
+
+const hosts={tvmaze:'api.tvmaze.com',wikidata:'www.wikidata.org',wikipedia:'fr.wikipedia.org',
+  commons:'upload.wikimedia.org',musicbrainz:'musicbrainz.org'}
+function spec(id=0,provider='tvmaze',options={}){
+  return {url:'https://'+hosts[provider]+'/'+id,provider,operation:'search',taskId:'task',
+    scope:'synthetic',groupId:String(id),allowed:()=>true,profile:'standard',...options}
+}
+function bench(){
+  let time=Date.UTC(2026,1,1)
+  const now=()=>time, advance=n=>{time+=n}
+  const ledger=createMemoryLedger()
+  const open=(options={})=>createScheduler({ledger,now,random:()=>0,wait:async n=>advance(n),...options})
+  return {open,now,advance}
+}
+const ok=async()=>new Response('ok')
+test('A02 single flight, indépendance des abonnés, en-têtes et absence de cache',async()=>{
+  const {open}=bench(), scheduler=open(), controller=new AbortController()
+  let calls=0
+  const headers={'Cache-Control':'no-store','Vary':'Accept','Last-Modified':'test','ETag':'"a"','Retry-After':'4'}
+  const send=async()=>{calls++;return new Response('body',{headers})}
+  const cancel=scheduler.run(spec(0,'tvmaze',{signal:controller.signal}),send)
+  const all=Array.from({length:80},()=>scheduler.run(spec(),send))
+  controller.abort()
+  await assert.rejects(cancel,{name:'AbortError'})
+  const result=await Promise.all(all)
+  assert.equal(calls,1)
+  for(const response of result){
+    for(const [name,value] of Object.entries(headers)) assert.equal(response.headers.get(name),value)
+    assert.equal(await response.clone().text(),'body')
+  }
+  await scheduler.run(spec(),send)
+  assert.equal(calls,2)
+  assert.equal(scheduler.stats().merged,80)
+})
+test('A08 délai familial intersession, deux formats et en-tête absent',async()=>{
+  for(const seconds of [63,'date',null]){
+    const {open,now,advance}=bench(), start=now(), first=open()
+    const headers=seconds?{'Retry-After':seconds==='date'?new Date(start+63000).toUTCString():'63'}:{}
+    await first.run(spec(1,'wikidata'),async()=>new Response(null,{status:429,headers}))
+    first.close()
+    const next=open()
+    await assert.rejects(next.run(spec(2,'wikipedia'),ok),{code:'limit',retryAt:start+(seconds?63000:60000)})
+    await next.run(spec(3),ok)
+    advance(63000)
+    await next.run(spec(4,'commons'),ok)
+    await next.run(spec(5,'wikidata'),ok)
+    assert.equal(now(),start+78000)
+  }
+})
+test('A09 MusicBrainz, circuit, reprise sans rafale',async()=>{
+  const {open,advance,now}=bench(), scheduler=open()
+  for(const [i,ms] of [60000,120000,300000].entries()){
+    const start=now()
+    await scheduler.run(spec(i,'musicbrainz'),async()=>new Response(null,{status:503}))
+    await assert.rejects(scheduler.run(spec('next','musicbrainz'),ok),{code:'limit',retryAt:start+ms})
+    advance(ms)
+  }
+  advance(86400000)
+  const awake=now()
+  await Promise.all([4,5].map(i=>scheduler.run(spec(i,'musicbrainz'),ok)))
+  assert.equal(now()-awake,10000)
+})
+test('A10/A12 budget durable débité pour 304 et échec, refus si stockage indisponible',async()=>{
+  const {open}=bench(), a=open(), item=spec(1,'tvmaze',{limits:{task:2}})
+  assert.equal((await a.run(item,async()=>new Response(null,{status:304}))).status,304)
+  await assert.rejects(a.run(item,async()=>{throw Error('offline')}),{code:'network'})
+  await assert.rejects(open().run(item,ok),{code:'budget'})
+  const broken=open({ledger:async()=>{throw Error('quota')}})
+  await assert.rejects(broken.run(spec(),ok),{code:'storage'})
+  assert.equal(broken.stats().sent,0)
+})
+test('A13 deux ordonnanceurs, cent départs, réservations et fenêtres glissantes',async()=>{
+  const {open,now}=bench(), tabs=[open(),open()], times=[]
+  await Promise.all(Array.from({length:100},(_,i)=>tabs[i%2].run(spec(i),async()=>{
+    times.push(now())
+    return ok()
+  })))
+  assert.equal(times.length,100)
+  for(let i=1;i<times.length;i++) assert.ok(times[i]-times[i-1]>=1000)
+  for(let i=10;i<times.length;i++) assert.ok(times[i]-times[i-10]>=10000)
+})
+test('A14 fermeture, retrait en vol, opération et profil refusés',async()=>{
+  const {open}=bench(), a=open()
+  let consent=true
+  await assert.rejects(a.run(spec(0,'tvmaze',{allowed:()=>consent}),async()=>{consent=false;return ok()}),{name:'AbortError'})
+  await assert.rejects(a.run(spec(1,'tvmaze',{profile:'local'}),ok),{code:'denied'})
+  await assert.rejects(a.run({...spec(),url:'https://example.invalid/'},ok),{code:'invalid'})
+  a.close()
+  await assert.rejects(a.run(spec(),ok),{name:'AbortError'})
+})
+test('profils, compteurs, images séparées et budget baissé',async()=>{
+  const {open}=bench(), a=open()
+  const item=spec(1,'tvmaze',{profile:'economy'})
+  await a.run(item,ok)
+  await assert.rejects(a.run(item,ok),{code:'budget'})
+  await a.run({...item,operation:'details'},ok)
+  await assert.rejects(a.run({...item,image:true,limited:true},ok),{code:'budget'})
+  await a.run({...item,image:true,limited:true,explicit:true},ok)
+  await assert.rejects(a.run({...item,image:true,limits:{imageBytes:512000}},ok),{code:'budget'})
+  assert.equal(a.stats().images,1)
+  assert.equal(a.stats().sent,3)
+})
+
+if(process.env.CATALOG_SCHEDULER_BROWSER==='1') test('A13 Chromium avec deux onglets et IndexedDB',async t=>{
+  const {launchFixture}=await import('./launch-fixture.mjs')
+  const browser=await launchFixture()
+  t.after(()=>browser.close())
+  const context=await browser.newContext()
+  const origin='https://scheduler.invalid'
+  await context.route('**/*',route=>{
+    const url=route.request().url()
+    if(url===origin+'/') return route.fulfill({contentType:'text/html',body:'<!doctype html>'})
+    for(const file of ['catalog-scheduler.js','catalog-native-ledger.js','local-index.js','crypto.js','argon2.js']){
+      if(url===origin+'/'+file) return route.fulfill({contentType:'text/javascript',
+        path:new URL('../'+file,import.meta.url).pathname})
+    }
+    return route.abort()
+  })
+  const tabs=await Promise.all([context.newPage(),context.newPage()])
+  await Promise.all(tabs.map(tab=>tab.goto(origin)))
+  const starts=await Promise.all(tabs.map((tab,index)=>tab.evaluate(async sample=>{
+    const {createScheduler}=await import('/catalog-scheduler.js')
+    const now=()=>Number(localStorage.clock||100000)
+    const wait=ms=>navigator.locks.request('fake-clock',()=>{localStorage.clock=String(now()+ms)})
+    const scheduler=createScheduler({now,wait})
+    const stamps=[]
+    await Promise.all(Array.from({length:50},(_,i)=>scheduler.run({...sample,allowed:()=>true,
+      url:sample.url+'/'+i,groupId:sample.url+'/'+i},async()=>{
+        stamps.push(now())
+        return new Response('ok')
+      })))
+    scheduler.close()
+    return stamps
+  },{...spec(index),allowed:null})))
+  const all=starts.flat().sort((a,b)=>a-b)
+  assert.equal(all.length,100)
+  for(let i=1;i<all.length;i++) assert.ok(all[i]-all[i-1]>=1000)
+  const state=await tabs[0].evaluate(()=>new Promise((resolve,reject)=>{
+    const req=indexedDB.open('endmii-editorial-rate-v1')
+    req.onerror=()=>reject(req.error)
+    req.onsuccess=()=>{
+      const read=req.result.transaction('rate').objectStore('rate').get(1)
+      read.onsuccess=()=>resolve(read.result)
+    }
+  }))
+  assert.equal(state.generation,100)
+  assert.equal(state.starts.length,100)
+  assert.ok(!JSON.stringify(state).includes('api.tvmaze.com'))
+})
