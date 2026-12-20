@@ -1,6 +1,6 @@
 # Media Center V2 · guide et qualification
 
-Révision de code `f22e6f0`, lot local Linux 34. Point de départ RC29 `8775fc7`. Les données de recette sont synthétiques. Aucun coffre personnel n’est nécessaire.
+RC30, Linux 35 et Web. Point de départ RC29 `8775fc7`. Les données de recette sont synthétiques. Aucun coffre personnel n’est nécessaire.
 
 ## Utilisation et retour arrière
 
@@ -14,7 +14,7 @@ Une même source peut apparaître dans plusieurs rangées. La file dédoublonne 
 
 ## Données
 
-Le format chiffré du catalogue reste v1. La signature de classement 7 tient compte du contexte et des collisions. Un numéro absolu, la plage attendue, l’arc, une saison et les épisodes sont des champs distincts. La plage annoncée ne crée aucune source. Le classement Animés peut provenir du dossier ou d’une hypothèse sur le lot de diffusion. Les indications du nom restent distinctes des mesures.
+Le format chiffré du catalogue reste v1. La signature de classement 8 tient compte du contexte et des collisions. Un numéro absolu, la plage attendue, l’arc, une saison et les épisodes sont des champs distincts. La plage annoncée ne crée aucune source. Le classement Animés peut provenir du dossier ou d’une hypothèse sur le lot de diffusion. Les indications du nom restent distinctes des mesures.
 
 Le [dictionnaire des axes](portable/catalog-views.js) associe chaque valeur à des sources autorisées et à ses preuves locales, éditoriales, manuelles ou de dossier. Les champs `tags` et `exclusions` portent les décisions. Les axes privés restent dans `localAxes` sur cet appareil. Le manifeste local contient jusqu’à 100 définitions dans `savedViews` et, pendant une migration, `previousCatalog`. Les numéros internes de l’index ne sont pas synchronisés. Une révocation invalide la projection.
 
@@ -54,9 +54,17 @@ node portable/tests/catalog-parity.mjs target/media-v2/reference/pipeline/lexica
 |---|---|---|---|
 | Web Chromium | Tests réels du moteur, du worker et des vues | Navigation et transfert au lecteur existant, codecs selon navigateur | Réponses simulées et cache chiffré |
 | PWA | Même code Web, ZIP contrôlé | Installation et lecture hors connexion sur téléphone à confirmer | Reprise en contexte Chromium hors ligne |
-| Fedora WebKitGTK | Test isolé du catalogue embarqué | Fenêtre de test, lecture physique des formats non requalifiée | Identification native contrôlée, services réels non requalifiés |
+| Fedora WebKitGTK | Test isolé du catalogue embarqué | Fenêtre de test, lecture physique des formats non requalifiée | Identification native contrôlée, MusicBrainz et Cover Art Archive testés |
 | EPUB, CBZ et CBR sur ces clients | Classement par nom, tome et chapitre | Aucun lecteur ajouté | Aucun envoi automatique |
 
-Les langues de pistes inconnues, les relations d’adaptation non documentées et les saisons indéterminées restent à confirmer. Les catégories personnalisées acceptent des axes nommés, sans éditeur de grammaire. Les tests ne couvrent pas toutes les arborescences, ni la latence des groupes de 100 000 membres sur téléphone. La qualification physique, les requêtes réelles avec consentement et la parité complète demeurent ouvertes.
+Les langues de pistes inconnues, les relations d’adaptation non documentées et les saisons indéterminées restent à confirmer. Les catégories personnalisées acceptent des axes nommés, sans éditeur de grammaire. Les tests ne couvrent pas toutes les arborescences, ni la latence des groupes de 100 000 membres sur téléphone. La qualification physique et la parité complète demeurent ouvertes.
 
-Les 461 tests Node de la suite portable passent sur cette révision, dont 152 dédiés au catalogue. Rejouer avec `node --test --test-concurrency=2 $(grep -lE "from .node:test" portable/tests/*.mjs)`. Les huit contrôles de l’ordonnanceur et les tests Chromium à deux onglets, des quatre connecteurs simulés et du ZIP extrait passent également. Le test WebKitGTK `private_webkit_media_center` a réussi sous Xvfb et D-Bus isolés, avec un avertissement AT-SPI. Les quatre artefacts de `target/media-v2/final/lot/` sont vérifiés par les [scripts d’emballage](packaging/README.md) et SHA-256. Ils restent locaux et non signés.
+## Essais RC30
+
+Le 20 décembre 2026, sur des titres publics, le parcours automatique Chromium a associé trois fichiers de Dark (2017) à une fiche [TVmaze](https://www.tvmaze.com/api) de 26 épisodes. [Wikidata](https://www.wikidata.org/wiki/Wikidata:Data_access) a fourni Christopher Nolan pour Interstellar (2014) et The Beatles pour Abbey Road (1969). Les libellés multilingues sont utilisés après le français et l’anglais. Une réponse non réutilisable ne doit pas devenir une entrée de cache partagée. Le contrôle des homonymes précède la limitation des suggestions visibles. Les films sans année et les albums sans artiste suffisamment étayé restent locaux.
+
+Les recherches complémentaires ont trouvé cinq notices BnF pour Germinal, dont Germinal (Lormont), cinq résultats [Open Library](https://openlibrary.org/developers/api) pour Dune, Claude Debussy sur Open Opus et une page Wikipédia en français. Aucune attribution automatique au premier résultat. Sur Linux, la recherche et les pistes d’Abbey Road via [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API) ainsi que l’index Cover Art Archive ont répondu. Une autre demande MusicBrainz avait renvoyé 503. iTunes France a renvoyé cinq liens pour Mozart. Ces observations ponctuelles ne garantissent pas la disponibilité.
+
+Pour la comparaison, compiler séparément `backend/src/watcher/folderGrouper.ts` et `backend/src/watcher/pipeline/lexicalParser.ts` de la copie locale UniversalMediaCenter avec tsc, options `--noCheck --target es2022 --module es2022 --outDir target/rc30/reference`. Exécuter `node portable/tests/catalog-families.mjs target/rc30/reference`. Sur huit titres inventés, 24 films, 120 épisodes saisonniers et 288 fichiers de lots, le résultat Endmii passe de 240 à 432 cas corrects sur 432, comme la référence. Les plages entre crochets et les tirets longs expliquaient les écarts. Ce banc mesure la structure locale, sans serveur de référence.
+
+BrowserOS Neo et Chromium ont affiché 13 cartes et zéro ligne du Drive sur 16 000 entrées simulées. Le test Chromium tolère moins de cinq pixels de déplacement pendant la progression. Une mise à jour différée peut être ouverte avec Afficher les nouveautés. Les 478 tests Node passent avec `node --test --test-concurrency=2 $(grep -lE "from .node:test" portable/tests/*.mjs)`. WebKitGTK sous Xvfb, la migration RC17, les 13 tests Python d’emballage et la vérification des quatre [distributions](releases/v0.1.0-rc30/) sont passés.
