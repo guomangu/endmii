@@ -749,3 +749,30 @@ aside,.tools{gap:.6rem}
   #catalog-home .mc-feature{gap:.5rem}
   #catalog-home .mc-feature p{-webkit-line-clamp:2}
 }
+
+/* Keep the finished scan compact. The full report remains available on demand. */
+#catalog-progress .mc-report-toggle{display:none}
+#drive:has(#catalog-home:not([hidden])) #catalog-progress[data-status=done]{
+  padding:0;margin:0;border:0
+}
+#drive:has(#catalog-home:not([hidden])) #catalog-progress[data-status=done] .mc-report-toggle{display:inline-flex;align-items:center}
+#drive:has(#catalog-home:not([hidden])) #catalog-progress[data-status=done] :is(.mc-reduce,.mc-show),
+#drive:has(#catalog-home:not([hidden])) #catalog-progress[data-status=done]:not([data-expanded]) small{display:none}
+#drive:has(#catalog-home:not([hidden])) #catalog-progress[data-status=done]:not([data-expanded]) strong{
+  flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.88rem;color:var(--muted)
+}
+#drive:has(#catalog-home:not([hidden])) #catalog-progress[data-status=done] .actions{margin:0 0 .25rem}
+.mc-welcome{padding:clamp(1rem,4cqi,3rem);background:var(--bg);border-radius:1.25rem}
+.mc-welcome button{margin:.35rem .35rem .35rem 0}
+@media(max-width:850px){
+  #drive[data-destination=media]:has(#catalog-home:not([hidden])) aside #sections{
+    display:flex;flex-wrap:nowrap;overflow-x:auto;min-width:0;gap:4px;scrollbar-width:thin
+  }
+  #drive[data-destination=media]:has(#catalog-home:not([hidden])) aside #sections button{flex:none}
+  #drive[data-destination=media]:has(#catalog-home:not([hidden])) aside #sections svg{display:none}
+  #catalog-home .mc-rail{gap:9px}
+  #catalog-home .mc-body>.actions>h3{flex-basis:auto}
+  #drive[data-destination=media]:has(#catalog-home:not([hidden])) #heading{position:absolute;clip-path:inset(50%);width:1px;height:1px;margin:0;overflow:hidden}
+  #catalog-home .mc-nav,#catalog-home .mc-tools{margin-block:0}
+  #catalog-home .mc-tools>details:not([open]) summary{padding-inline:.4rem;font-size:.86rem}
+}
