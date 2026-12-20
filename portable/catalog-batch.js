@@ -168,14 +168,17 @@ function automaticIdentity(row){
 async function verifiedDetails(api,id,kind,valid){
   const found=await api.search(id.term,kind)
   if(!valid()||!api.canSave()) return
-  const matches=found.filter(item=>normalized(item.name)===id.name&&(!item.year||String(item.year)===id.year))
+  const compatible=found.filter(item=>normalized(item.name)===id.name&&(!item.year||String(item.year)===id.year))
+  const dated=compatible.filter(item=>item.year && String(item.year)===id.year)
+  const corroborate=id.provider==='Wikidata'&&dated.length>0&&dated.length<compatible.length
+  const matches=corroborate?dated:compatible
   if(matches.length!==1) return
   const candidate={...matches[0],provider:id.provider}
   if(!creditUrl(candidate)) return
   const details=await api.details(candidate)
   if(!valid()||!api.canSave()||details.id!==candidate.id||normalized(details.name)!==id.name||
      String(details.year)!==id.year) return
-  if(id.provider==='Wikidata'&&details.verifiedType&&details.verifiedType!==kind) return
+  if(id.provider==='Wikidata'&&(corroborate||details.verifiedType)&&details.verifiedType!==kind) return
   if(id.artist&&![...(details.artists||[]),details.artist].some(name=>normalized(name)===id.artist)) return
   const {poster,...item}=details
   return {...item,provider:id.provider,automatic:true,enriched:true}

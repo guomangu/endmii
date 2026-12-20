@@ -95,3 +95,16 @@ test('Sauvegarde automatique sérialisée, contrôle tardif et changement d’id
   assert.equal(view.rows[0].title,'Autre')
   job.close()
 })
+
+test('Homonyme non daté · la date et la classe de la fiche doivent corroborer le seul candidat daté',async t=>{
+  const claim=value=>({mainsnak:{datavalue:{value}}})
+  const {saved,run}=await fixture(t,url=>{
+    if(url.searchParams.get('action')==='wbsearchentities') return {search:[
+      {id:'Q2',label:'Voyage',description:'court métrage'},
+      {id:'Q1',label:'Voyage',description:'film de 2020'}]}
+    return {entities:{Q1:{id:'Q1',labels:{fr:{value:'Voyage'}},claims:{
+      P31:[claim({id:'Q11424'})],P577:[claim({precision:11,time:'+2020-04-04T00:00:00Z'})]}}}}
+  })
+  await run([[{id:'a',type:'film',title:'Voyage',year:2020}]])
+  assert.equal(saved[0]?.item.id,'Q1')
+})
