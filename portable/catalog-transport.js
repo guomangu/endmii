@@ -59,7 +59,7 @@ export function onlineStats(session){
   const c=contexts.get(session)
   const scheduler=c?.scheduler?.stats()||{}
   const cache=c?.db?.stats()||{}
-  return {sent:0,merged:0,deferred:0,images:0,bytes:0,active:0,queued:0,byProvider:{},
+  return {limited:0,unavailable:0,retries:0,notModified:0,sent:0,merged:0,deferred:0,images:0,bytes:0,active:0,queued:0,byProvider:{},
     ...scheduler,merged:(scheduler.merged||0)+(c?.joined||0),hits:cache.hits||0,negative:cache.negative||0,
     revalidated:cache.notModified||0,errors:c?.errors||0,cache}
 }
@@ -137,7 +137,7 @@ export async function onlineRequest(session,input,init={}){
 async function execute(session,c,spec){
   const {provider,url,signal,allowed}=spec
   const check=()=>{if(!allowed()) throw error('cancelled')}
-  const send=async (validators={},recovery=false)=>{
+  const send=async (validators={},recovery=false,retry=false)=>{
 
     check()
     const headers=new Headers()
@@ -146,7 +146,7 @@ async function execute(session,c,spec){
       if(['if-none-match','if-modified-since'].includes(name)) headers.set(name,value)
     }
     const scheduler=c.scheduler??=createScheduler()
-    return scheduler.run(recovery?{...spec,operation:'recover'}:spec,async transportSignal=>{
+    return scheduler.run({...spec,retry,operation:recovery?'recover':spec.operation},async transportSignal=>{
       // Subscribers can disappear independently. The scheduler owns this
       // request's lifetime and checks the remaining consents at departure.
       const timeout=AbortSignal.timeout(10000)
@@ -160,10 +160,10 @@ async function execute(session,c,spec){
       check()
       try{
         let sent=false
-        const response=spec.image?await send():await db.resolve(spec,headers=>{
+        const response=spec.image?await send({},false,i>0):await db.resolve(spec,headers=>{
           const recovery=sent
           sent=true
-          return send(headers,recovery)
+          return send(headers,recovery,i>0)
         })
         check()
         if(![500,502,503,504].includes(response.status)||i>=2) return response

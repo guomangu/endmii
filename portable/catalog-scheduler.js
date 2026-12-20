@@ -95,7 +95,9 @@ function debit(state,s,taskId,groupId,now){
     group.spent++
     task.spent++
   }
-  state.starts.push({time:now,image:!!s.image,bytes:s.image?imageMax:0,generation:++state.generation})
+  // An unfinished reservation survives a crash. Never log the query or URL.
+  state.starts.push({time:now,image:!!s.image,bytes:s.image?imageMax:0,generation:++state.generation,
+    task:taskId,provider:s.provider,operation:s.image?'image':kind,policy:1,status:null})
   return state.generation
 }
 
@@ -133,6 +135,8 @@ function finish(state,s,generation,started,now,status,header,bytes,random){
     if(charge) charge.bytes=bytes
   }
   if(status===401||status===403) f.denied=true
+  const record=state.starts.find(r=>r.generation===generation)
+  if(record) Object.assign(record,{status,finished:now,received:bytes??null})
   const overloaded=status===429||status===503&&family==='musicbrainz'
   if(overloaded||status>=500||status===0){
     f.failures++
@@ -142,6 +146,7 @@ function finish(state,s,generation,started,now,status,header,bytes,random){
     const backoff=base*Math.min(2,f.failures)*(1+random()*.2)
     if(overloaded) f.factor=Math.min(8,f.factor*2)
     f.until=Math.min(Number.MAX_SAFE_INTEGER,now+Math.ceil(Math.max(server||0,backoff,f.failures>=3?300000:0)))
+    if(record) record.retryAt=f.until
     f.next=Math.max(f.next,f.starts.at(-1)+rules[family][0]*f.factor)
   }else if(status>=200&&status<400){
     f.failures=0
@@ -176,7 +181,7 @@ async function body(response,max,signal){
 export function createScheduler({request=fetch,now=Date.now,wait=delay,ledger=defaultLedger,random=Math.random,
   mobile=globalThis.matchMedia?.('(max-width: 850px)').matches}={}){
   const pending=new Map(), queues=new Map(), running=new Set()
-  const counters={sent:0,merged:0,deferred:0,images:0,bytes:0,active:0,byProvider:{}}
+  const counters={sent:0,merged:0,deferred:0,images:0,bytes:0,active:0,byProvider:{},limited:0,unavailable:0,retries:0,notModified:0}
   const epoch=now(), start=performance.now()
   const clock=now===Date.now?()=>Math.max(now(),epoch+Math.floor(performance.now()-start)):now
   let closed=false
@@ -214,6 +219,7 @@ export function createScheduler({request=fetch,now=Date.now,wait=delay,ledger=de
       if(clock()>=ticket.expires) throw failure('limit',clock())
       started=clock()
       counters.sent++
+      if(s.retry||s.operation==='recover') counters.retries++
       if(s.image) counters.images++
       counters.byProvider[s.provider]=(counters.byProvider[s.provider]||0)+1
       status=0
@@ -222,6 +228,9 @@ export function createScheduler({request=fetch,now=Date.now,wait=delay,ledger=de
         throw failure('network')
       })
       status=response.status
+      if(status===429) counters.limited++
+      if(status===503) counters.unavailable++
+      if(status===304) counters.notModified++
       header=response.headers.get('Retry-After')
       const blob=await body(response,s.image?imageMax:3000000,signal)
       signal.throwIfAborted()

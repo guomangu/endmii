@@ -44,3 +44,20 @@ test('A02–A04 · 80 abonnés, réouverture et réutilisation d’une liste chi
     ctrl.abort()
   }
 })
+test('A08/A12 · intention opaque durable avant départ, puis compte rendu sans titre',async()=>{
+  const {createMemoryLedger,createScheduler}=await import('../catalog-scheduler.js')
+  const ledger=createMemoryLedger(), scheduler=createScheduler({ledger})
+  const snapshot=()=>ledger(state=>({record:state.starts[0]}))
+  const spec={provider:'tvmaze',url:'https://api.tvmaze.com/search/shows?q=Secret',
+    scope:'synthetic',taskId:'taskSecret',groupId:'groupSecret',operation:'search',profile:'standard',allowed:()=>true}
+  await scheduler.run(spec,async()=>{
+    assert.equal((await snapshot()).record.status,null)
+    return new Response('',{status:429,headers:{'retry-after':'60'}})
+  })
+  const {record}=await snapshot()
+  assert.equal(record.status,429)
+  assert.ok(record.retryAt>=record.finished+60000)
+  assert.doesNotMatch(JSON.stringify(record),/Secret|http|synthetic/)
+  assert.equal(scheduler.stats().limited,1)
+  scheduler.close()
+})

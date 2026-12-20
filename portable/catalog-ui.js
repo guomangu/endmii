@@ -1173,7 +1173,7 @@ export function mount(session,actions){
       if(!panel.open || closed) return
       const stats=onlineStats(session)||{}
       const meters=el('dl','','mc-facts')
-      for(const [key,title] of Object.entries({sent:'Départs HTTP',merged:'Mutualisés',deferred:'Différés',hits:'Résultats réutilisés',negative:'Absences réutilisées',revalidated:'Revalidations',errors:'Erreurs',active:'En cours',queued:'En attente',images:'Images',bytes:'Octets observés'})){
+      for(const [key,title] of Object.entries({sent:'Départs HTTP',retries:'Reprises',limited:'Limitations HTTP 429',unavailable:'Indisponibilités HTTP 503',notModified:'Réponses HTTP 304',merged:'Mutualisés',deferred:'Différés',hits:'Résultats réutilisés',negative:'Absences réutilisées',revalidated:'Revalidations',errors:'Erreurs',active:'En cours',queued:'En attente',images:'Images',bytes:'Octets observés'})){
         meters.append(el('dt',title),el('dd',Number.isFinite(stats[key])?stats[key].toLocaleString('fr'):'Inconnu'))
       }
       report.replaceChildren(meters,el('p','Les compteurs de session ne mesurent pas les prévols ou redirections invisibles au navigateur.'))
