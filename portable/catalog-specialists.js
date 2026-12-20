@@ -96,7 +96,7 @@ export function specialistProjection(provider,data){
         if(name&&tracks.length<200) tracks.push([disc.position,row.position].filter(Number.isSafeInteger).join('.')+' · '+name)
       }
     }
-    items=[{id:data.id,name:data.title,year:data.date,tracks}]
+    items=[{id:data.id,name:data.title,year:data.date,tracks,coverArt:data['cover-art-archive']}]
   }else if(provider==='musicbrainz'){
     verify(Array.isArray(data.releases)&&data.releases.length<=5)
     items=data.releases.map(d=>({id:d.id,name:d.title,year:d.date,
@@ -107,8 +107,13 @@ export function specialistProjection(provider,data){
   for(const row of items){
     const item={provider:names[provider],id:row?.id,name:clean(row?.name),year:year(row?.year),
       summary:clean(row?.summary,600),language:clean(row?.language,32)}
-    if(provider==='musicbrainz'&&Array.isArray(row?.tracks)&&row.tracks.length<=200)
+    if(provider==='musicbrainz'&&Array.isArray(row?.tracks)&&row.tracks.length<=200){
       item.tracks=row.tracks.map(v=>clean(v,260)).filter(Boolean)
+      // Release availability only. A flag never grants permission to fetch artwork.
+      const {front,back,count}=row.coverArt||{}
+      if(typeof front==='boolean'&&typeof back==='boolean'&&Number.isSafeInteger(count)&&
+        count>=0&&(count>0||(!front&&!back))) item.coverArt={front,back,count}
+    }
     if(item.name&&additionalCreditUrl(item)) notices.push(item)
   }
   verify(!items.length||notices.length)
