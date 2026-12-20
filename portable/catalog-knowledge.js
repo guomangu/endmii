@@ -1,5 +1,5 @@
-// Device-only, encrypted projections of anonymous editorial responses.
-// No Drive, media, network or scheduler capabilities are retained here.
+// Encrypted projections of anonymous editorial responses. Only explicit owner
+// synchronization may exchange whitelisted projections inside the vault.
 import {seal,unseal,sha256,randomId} from './crypto.js'
 import {catalogBackend} from './local-index.js'
 import {wikiId,seriesDetails,commonsPreview} from './catalog-editorial.js'
@@ -76,7 +76,7 @@ function policy(headers,now){
 const response=(body,headers)=>new Response(JSON.stringify(body),{headers:{'content-type':'application/json',...headers}})
 const projectedHeaders=['etag','last-modified','cache-control','expires','vary']
 
-export async function createKnowledge(session,key,identity,db=catalogBackend(identity)){
+export async function createKnowledge(session,key,identity,db=catalogBackend(identity),remote=null){
   const scope=await sha256(JSON.stringify(['knowledge-v1',identity.profileId,identity.prefix,identity.origin,session.access]))
   const head=address(scope)
   const counts={negative:0,hits:0,misses:0,revalidations:0,notModified:0,noStore:0,writes:0,failures:0,bytes:0}
@@ -94,9 +94,10 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
   }
   async function directory(){
     const record=await db.get(head)
-    const rows=record ? await decrypt(record,scope) : []
+    const index=record ? await decrypt(record,scope) : []
+    const {rows,purges}=Array.isArray(index)?{rows:index,purges:{}}:index
     if(!Array.isArray(rows) || rows.length>256) throw storage()
-    return {record,rows}
+    return {record,rows,purges}
   }
   async function read(match){
     const {rows}=await directory()
@@ -107,16 +108,19 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
     const result=await decrypt(record,item.id)
     if(result.digest===item.digest) return result
   }
-  async function update(spec,digest,entry,purge){
+  async function update(spec,digest,entry,purge,at=Date.now()){
     const id=randomId()
     const encrypted=entry && await encrypt(entry,id)
     const commit=async()=>{
       for(let attempt=0;attempt<3;attempt++){
-        const {record,rows}=await directory()
-        const next=rows.filter(x=>purge ? x.provider!==purge : x.digest!==digest)
+        const {record,rows,purges}=await directory()
+        if(purge) purges[purge]=Math.max(purges[purge]||0,at)
+        if(entry && (purges[entry.provider]||0)>=entry.observedAt) return
+        if(spec.importing && rows.some(r=>r.digest===digest && r.observedAt>=entry.observedAt)) return
+        const next=rows.filter(x=>purge ? x.provider!==purge || x.observedAt>at : x.digest!==digest)
         if(encrypted){
           const bytes=encrypted.active.cipher.length
-          next.unshift({id,digest,bytes,show:entry.show,provider:entry.provider})
+          next.unshift({id,digest,bytes,show:entry.show,provider:entry.provider,observedAt:entry.observedAt})
           let size=0
           for(let i=0;i<next.length;i++){
             size+=next[i].bytes
@@ -126,7 +130,7 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
           await db.set(address(id),encrypted)
         }
         try{
-          const manifest=await encrypt(next,scope)
+          const manifest=await encrypt({rows:next,purges},scope)
           check(spec)
           if(db.compareSet) await db.compareSet(head,record,manifest)
           else await db.set(head,manifest)
@@ -165,8 +169,13 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
     if(spec.image) return send({})
     url.searchParams.sort()
     const partition=await privacy(spec)
-    const digest=await sha256(JSON.stringify([partition,spec.provider,url.href]))
-    const cached=await local(spec,()=>read(x=>x.digest===digest))
+    const portable=session.access==='owner' && spec.scope===identity.profileId
+    const digest=await sha256(JSON.stringify([portable?identity.prefix:partition,spec.provider,url.href]))
+    // Previous device-only digests have no portable provenance. Reuse them
+    // locally until expiry but never infer permission to export them.
+    const legacy=portable ? await sha256(JSON.stringify([partition,spec.provider,url.href])) : null
+    const cached=await local(spec,async()=>await read(x=>x.digest===digest) ||
+      (legacy && await read(x=>x.digest===legacy)))
     if(cached?.until>Date.now()){
       counts.hits++
       if(cached.body?.length===0 || cached.body.search?.length===0) counts.negative++
@@ -191,7 +200,7 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
     const kept=Object.fromEntries(projectedHeaders.filter(k=>merged.has(k)).map(k=>[k,merged.get(k)]))
     if(forbidden){
       counts.noStore++
-      if(cached) await local(spec,()=>update(spec,digest,null))
+      if(cached) await local(spec,()=>update(spec,cached.digest,null))
       if(res.status===304) return response(cached.body,{'cache-control':'no-store'})
       const marked=new Headers(res.headers)
       marked.set('cache-control','no-store')
@@ -213,7 +222,7 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
       if(!body) throw invalid()
     }
     const show=spec.provider==='tvmaze' && body._embedded?.episodes ? await sha256(partition+'|'+body.id) : undefined
-    await local(spec,()=>update(spec,digest,{digest,body,headers:kept,until,observedAt:now,provider:spec.provider,show}))
+    await local(spec,()=>update(spec,digest,{digest,body,headers:kept,until,observedAt:now,provider:spec.provider,show,portable}))
     return response(body,kept)
   }
   async function readEpisodes(showId,scope,allowed){
@@ -236,5 +245,103 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
     const spec={allowed:()=>true}
     return local(spec,()=>update(spec,null,null,provider))
   }
-  return {resolve,readEpisodes,purge,close,stats:()=>({...counts})}
+  // No raw URL, validator, credential, consent, user selection or queue state
+  // crosses devices. The profile's endpoint can differ between clients.
+  const shareable=new Set(['tvmaze','wikidata','wikipedia'])
+  function transferable(entry,now){
+    if(!entry || !shareable.has(entry.provider) || !/^[a-f0-9]{64}$/.test(entry.digest) ||
+      !Number.isSafeInteger(entry.observedAt) || !Number.isSafeInteger(entry.until) ||
+      entry.observedAt>now || entry.until<=now || entry.until>entry.observedAt+DAY) return
+    const {provider,digest,observedAt,until}=entry
+    const body=projection(provider,entry.body,{pathname:'/shows/'+entry.body?.id})
+    if(!body) return
+    return {provider,digest,observedAt,until,body}
+  }
+  async function sync(){
+    if(!remote || session.access!=='owner') throw Object.assign(Error('Synchronisation réservée au propriétaire.'),{code:'denied'})
+    const spec={allowed:()=>true,importing:true}
+    check(spec)
+    const now=Date.now(), day=Math.floor(now/DAY)
+    const root='catalog/knowledge-v1/'
+    const context=path=>JSON.stringify(['editorial-v1',identity.prefix,'owner',path])
+    const result={imported:0,exported:0,purged:0}
+    const received=new Map(), tombstones={}
+    const cap=4*1024*1024
+    let bytes=0, objects=0
+    // Freshness never exceeds one day. Old immutable S3 objects are ignored.
+    for(const date of [day-1,day]){
+      const folder=root+date+'/'
+      check(spec)
+      for(const path of await remote.list(folder)){
+        check(spec)
+        if(!path.startsWith(folder)||!/^[a-f0-9]{64}$/.test(path.slice(folder.length)) || ++objects>512) throw invalid()
+        const cipher=await remote.get(path,cap)
+        check(spec)
+        if(!(cipher instanceof Uint8Array)||cipher.length>cap||(bytes+=cipher.length)>32*1024*1024) throw invalid()
+        const batch=decode(await unseal(key,cipher,context(path)))
+        if(batch.version!==1 || !Array.isArray(batch.entries) || batch.entries.length>256) throw invalid()
+        for(const [provider,at] of Object.entries(batch.purges||{})){
+          if(shareable.has(provider)&&Number.isSafeInteger(at)&&at<=now)
+            tombstones[provider]=Math.max(tombstones[provider]||0,at)
+        }
+        for(const candidate of batch.entries){
+          const value=transferable(candidate,now)
+          if(value && value.observedAt>(received.get(value.digest)?.observedAt||0)) received.set(value.digest,value)
+        }
+      }
+    }
+    const before=await directory()
+    for(const [provider,at] of Object.entries(tombstones)){
+      if(at>(before.purges[provider]||0)){
+        await local(spec,()=>update(spec,null,null,provider,at))
+        result.purged+=before.rows.filter(r=>r.provider===provider && r.observedAt<=at).length
+      }
+    }
+    const {rows,purges}=await directory()
+    const outgoing={}
+    for(const [provider,at] of Object.entries(purges)){
+      if(shareable.has(provider) && at>now-DAY && at>(tombstones[provider]||0)) outgoing[provider]=at
+    }
+    let entries=[], size=0
+    async function flush(){
+      const path=root+day+'/'+randomId()
+      const payload=encode({version:1,purges:outgoing,entries})
+      if(payload.length>cap-30) throw invalid()
+      check(spec)
+      const cipher=await seal(key,payload,context(path))
+      check(spec)
+      await remote.put(path,cipher)
+      result.exported+=entries.length
+      entries=[]
+      size=0
+    }
+    for(const row of rows){
+      check(spec)
+      if(!shareable.has(row.provider) || row.observedAt<now-DAY) continue
+      const record=await db.get(address(row.id))
+      if(!record) continue
+      const localValue=await decrypt(record,row.id)
+      if(!localValue.portable || /\b(private|no-store|no-cache)\b/i.test(localValue.headers?.['cache-control']||'') ||
+         localValue.headers?.vary) continue
+      const value=transferable(localValue,now)
+      if(!value || value.observedAt<=(received.get(value.digest)?.observedAt||0)) continue
+      const length=encode(value).length+1
+      if(length>cap-2048) throw invalid()
+      if(size+length>cap-2048) await flush()
+      size+=length
+      entries.push(value)
+    }
+    if(entries.length || (Object.keys(outgoing).length && !result.exported)) await flush()
+    const partition=await privacy({scope:identity.profileId})
+    const known=new Map(rows.map(row=>[row.digest,row.observedAt]))
+    for(const entry of [...received.values()].sort((a,b)=>a.observedAt-b.observedAt).slice(-256)){
+      if(entry.observedAt<=(purges[entry.provider]||0)||entry.observedAt<=(known.get(entry.digest)||0)||entry.until<=Date.now()) continue
+      const show=entry.provider==='tvmaze' && entry.body._embedded?.episodes ? await sha256(partition+'|'+entry.body.id) : undefined
+      await local(spec,()=>update(spec,entry.digest,{...entry,show,portable:true,headers:{}}))
+      result.imported++
+    }
+    check(spec)
+    return result
+  }
+  return {resolve,readEpisodes,purge,sync,close,stats:()=>({...counts})}
 }
