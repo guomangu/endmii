@@ -1,5 +1,7 @@
 # Vérification du client portable
 
+Depuis la racine, lancer `node portable/tests/catalog-drive-browser.mjs` pour la séparation Drive/Médias, la stabilité pendant le classement de 16 000 fichiers et le consentement. Utiliser CATALOG_WEB_DIR pour le ZIP extrait. `node --test portable/tests/catalog-automatic.mjs` vérifie les décisions hors réseau. `ENDMII_LIVE_PUBLIC=1 node portable/tests/catalog-public-live.mjs` contacte les services publics avec des exemples fixes. `node portable/tests/catalog-families.mjs chemin/vers/watcher-compilé` compare 432 noms avec les modules de référence décrits dans [la recette](../../MEDIA_V2.md).
+
 Le parcours Chromium de `catalog-browser.mjs` contrôle les statuts du plan, le raccourci de réglage, l’ajout de la BnF sans requête et la persistance après verrouillage et rechargement.
 
 Boutique France — `node --test portable/tests/catalog-shop.mjs` puis `node portable/tests/catalog-shop-browser.mjs` avec réponses simulées. Avec le serveur de développement sur 127.0.0.1:1420, `ENDMII_LIVE_ITUNES=1 node portable/tests/catalog-shop-live.mjs` autorise une seule requête réelle pour Mozart.

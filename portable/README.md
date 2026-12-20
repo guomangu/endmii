@@ -1,6 +1,6 @@
 # GUUU portable
 
-Dans la RC29, **Plan et suivi → Gérer les sources** ouvre les autorisations sans les modifier. Le bilan distingue le mode local, le choix du profil et les services indisponibles sur ce client.
+Dans la RC30, Médias masque le tableau du Drive et conserve les cartes pendant les mises à jour. Le propriétaire peut activer les fiches automatiques depuis Identifier mes médias. Dans la RC30, **Plan et suivi → Gérer les sources** ouvre les autorisations sans les modifier. Le bilan distingue le mode local, le choix du profil et les services indisponibles sur ce client.
 
 Pour les exports Linux par ajout non atomique, `export-files.js` conserve les deux positions possibles avant fermeture. La reprise vérifie le préfixe et les octets partiels. Les écritures transactionnelles du navigateur conservent la validation après fermeture.
 
@@ -512,7 +512,7 @@ Le profil transféré reste en mémoire tant que la connexion propriétaire n’
 
 Dans [Médias V2](../MEDIA_V2.md), `catalog-organize.js` compose les catégories, préréglages et filtres. `catalog-views.js` indexe les sources autorisées et renvoie des références par groupe. Les tags et les exclusions sont des décisions de catalogue. Les axes personnels et les vues enregistrées restent dans le manifeste local chiffré du profil. Après une modification, suivre la [recette du dossier de tests](tests/README.md#media-center).
 
-Le classement automatique utilise la signature 7. Lors d’une reprise RC29, `catalog-job.js` conserve les références de la génération antérieure et `catalog-store.js` les protège de la compaction. La restauration s’effectue par nouvelles opérations sur les sources encore compatibles. La fermeture invalide les URL d’illustration partagées.
+Le classement automatique utilise la signature 8. Lors d’une reprise RC29, `catalog-job.js` conserve les références de la génération antérieure et `catalog-store.js` les protège de la compaction. La restauration s’effectue par nouvelles opérations sur les sources encore compatibles. La fermeture invalide les URL d’illustration partagées.
 
 La file de `catalog-resume.js` utilise le stockage chiffré de `catalog-resume-store.js`. Après déverrouillage, `app.js` consulte la file avant de charger le catalogue en arrière-plan si une demande est en attente. `catalog-ui.js` recoupe chaque demande avec les droits et la sélection courante. `catalog-knowledge.js` échange uniquement les projections admissibles sous `catalog/knowledge-v1/`. `catalog-specialists.js` limite les recherches ponctuelles aux notices bibliographiques, aux compositeurs et aux éditions. Voir les [contrôles de reprise](tests/README.md#media-center).
 

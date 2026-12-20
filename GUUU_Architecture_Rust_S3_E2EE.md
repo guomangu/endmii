@@ -1,5 +1,7 @@
 # GUUU — Drive chiffré multi-bucket en Rust
 
+La médiathèque doit proposer une navigation par œuvres, distincte du tableau des fichiers, sans déplacement pendant les actualisations. Les dossiers donnent le premier classement. Les sources autorisées le précisent automatiquement sans écraser un choix explicite. Les règles doivent fonctionner sur des titres inconnus sans correction manuelle obligatoire. Voir [Media Center V2](MEDIA_V2.md).
+
 **Cahier d’architecture et de réalisation pour agents autonomes · v1.0 · 16 décembre 2026**
 
 Statut — Proposition à prototyper. Les contrats et seuils ci-dessous sont des choix de conception. Aucun résultat de performance, audit de sécurité ou test fournisseur n’est présumé acquis.
