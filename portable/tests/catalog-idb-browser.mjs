@@ -19,6 +19,41 @@ try{
     if(!/^[a-z0-9-]+\.js$/.test(name)) return route.abort()
     return route.fulfill({path:dir+'/'+name})
   })
+  // Same origin, separate sessions. A second tab must consult the encrypted
+  // result after winning the lock, without spending a second reservation.
+  let calls=0
+  await context.route('https://api.tvmaze.com/search/shows?q=Nord',route=>{
+    calls++
+    return route.fulfill({json:[{show:{name:'Nord',id:10}}],headers:{'access-control-allow-origin':'*'}})
+  })
+  const tabs=await Promise.all([context.newPage(),context.newPage()])
+  const api=['catalog-transport.js','catalog-knowledge.js','local-index.js'].map(asset)
+  await Promise.all(tabs.map(async page=>{
+    await page.goto(origin)
+    await page.evaluate(async ([transport,knowledge,backend])=>{
+      const {configureOnline,onlineRequest,onlineStats}=await import('/'+transport)
+      const {createKnowledge}=await import('/'+knowledge)
+      const {createIdbIndexBackend}=await import('/'+backend)
+      const key=await crypto.subtle.importKey('raw',new Uint8Array(32),'AES-GCM',false,['encrypt','decrypt'])
+      const identity={origin:location.origin,prefix:'test',profileId:'synthetic'}
+      const controller=new AbortController()
+      const session={id:'synthetic',signal:controller.signal,access:'owner',
+        openCatalogKnowledge:()=>createKnowledge(session,key,identity,createIdbIndexBackend())}
+      const spec={provider:'tvmaze',operation:'search',taskId:'test',groupId:'series',allowed:()=>true,
+        url:'https://api.tvmaze.com/search/shows?q=Nord'}
+      window.lookup=async()=>{
+        configureOnline(session,{enabled:true,profile:'standard',providers:['tvmaze']})
+        const data=await (await onlineRequest(session,spec)).json()
+        const {sent,hits}=onlineStats(session)
+        controller.abort()
+        return [data[0].show.name,sent,hits]
+      }
+    },api)
+  }))
+  const projections=await Promise.all(tabs.map(tab=>tab.evaluate(()=>window.lookup())))
+  assert.deepEqual(projections.sort(),[['Nord',0,1],['Nord',1,0]])
+  assert.equal(calls,1)
+  console.log('A13 Chromium · deux onglets, une réservation HTTP simulée et une réutilisation chiffrée.')
   // Both writers reach the compare-and-set with the same previous generation.
   // Removing Web Locks in the fixture exercises IndexedDB atomicity directly.
   const gate=Promise.withResolvers()
@@ -27,7 +62,6 @@ try{
     if(++arrived===2) gate.resolve()
     return gate.promise
   })
-  const tabs=await Promise.all([context.newPage(),context.newPage()])
   await Promise.all(tabs.map(async page=>{
     await page.goto(origin)
     await page.evaluate(async ([a,b])=>{
