@@ -1378,6 +1378,10 @@ function activate(session,folderId){
   if(start==='home' || start==='media') markDestination(start)
   navigate(start==='home'?'Récents':start==='media'?'Médias':undefined,folderId)
   document.dispatchEvent(new CustomEvent('portable-active',{detail:session}))
+  // Loading the Drive must not depend on the catalogue. Inspect the small
+  // encrypted outbox first, even if Files is the default landing page.
+  if(!mediaLoading && catalogEnabled.checked && session.access!=='inbox' && session.openResumeStore)
+    void restoreSearches(session)
   $('migrate').disabled=session.access!=='owner'
   if(session.access!=='owner') $('migrate').hidden=true
 }
@@ -1783,6 +1787,17 @@ function releaseCatalog(){
     $(id).replaceChildren()
     $(id).hidden=true
   }
+}
+async function restoreSearches(session){
+  let store
+  try{
+    store=await session.openResumeStore()
+    const pending=await store.load()
+    if(session===current && !session.locked && !mediaLoading && catalogEnabled.checked &&
+      pending.some(item=>item.status==='running'||item.status==='waiting')) await catalogAction()
+  }catch{
+    // An unreadable outbox cannot grant consent. Opening Media reports the error.
+  }finally{store?.close()}
 }
 async function catalogAction(roots){
   const session=current

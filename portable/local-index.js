@@ -66,6 +66,10 @@ export function createMemoryIndexBackend(){
   const map=new Map()
   return {
     async get(key){ return map.get(key) ?? null },
+    async compareSet(key,previous,record){
+      if(!sameHead(map.get(key),previous)) throw concurrent()
+      map.set(key,record)
+    },
     async set(key,value){ map.set(key,value) },
     async del(key){ map.delete(key) },
     async keys(){ return [...map.keys()] },
