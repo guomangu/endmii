@@ -1,0 +1,59 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {provider,queryTitle} from '../catalog-online.js'
+
+const ok=()=>Response.json([{show:{id:3,name:'Nord',summary:'<p>Fiction</p>',image:{medium:'https://example.org/a.jpg'}}}])
+const skip=async()=>{}
+test('T02 — silence local, requête minimale, déduplication et retrait',async()=>{
+  let count=0
+  const p=provider(async(url,opts)=>{
+    count++
+    assert.equal(url,'https://api.tvmaze.com/search/shows?q=Nord')
+    assert.equal(opts.credentials,'omit')
+    assert.equal(opts.redirect,'error')
+    assert.equal(opts.referrerPolicy,'no-referrer')
+    assert.equal(opts.cache,'no-store')
+    return ok()
+  },skip)
+  for(const name of ['A/B','img0001','https://foo','Nord.mkv','a@b','01234','a'.repeat(121)]) assert.equal(queryTitle(name),'')
+  await assert.rejects(p.search('x/y'),{code:'title'})
+  assert.equal(count,0)
+  const [results]=await Promise.all([p.search('Nord'),p.search('Nord')])
+  assert.equal(results[0].poster,null)
+  assert.equal(results[0].summary,'Fiction')
+  await p.search('Nord')
+  assert.equal(count,1)
+  p.close()
+  await assert.rejects(p.search('Nord'),{code:'cancelled'})
+})
+test('T08 — retrait pendant une requête et avant la suivante',async()=>{
+  let started,count=0
+  const ready=new Promise(resolve=>started=resolve)
+  const p=provider(async(_,opts)=>{
+    count++
+    started()
+    return new Promise((_,reject)=>opts.signal.onabort=()=>reject(new Error()))
+  },skip)
+  const tasks=Promise.allSettled([p.search('Nord'),p.search('Sud')])
+  await ready
+  p.close()
+  assert.deepEqual((await tasks).map(x=>x.status),['rejected','rejected'])
+  assert.equal(count,1)
+})
+test('T06 — erreurs bornées et réponse vide',async()=>{
+  for(const [status,code,n] of [[429,'limit',1],[403,'denied',1],[503,'network',4],[200,'invalid',1]]){
+    let count=0
+    const p=provider(async()=>{count++;return new Response('{',{status,headers:{'Content-Type':'application/json','Retry-After':'60'}})},skip)
+    await assert.rejects(p.search('Nord'),{code})
+    if(status===429||status===403) await assert.rejects(p.search('Sud'),{code})
+    assert.equal(count,n)
+  }
+  assert.deepEqual(await provider(async()=>Response.json([]),skip).search('Nord'),[])
+})
+test('T06 — origine et taille des affiches',async()=>{
+  let calls=0
+  const p=provider(async()=>{calls++;return new Response(new Uint8Array(512001),{headers:{'Content-Type':'image/jpeg'}})},skip)
+  await assert.rejects(p.poster('https://localhost/a.jpg'),{code:'invalid'})
+  await assert.rejects(p.poster('https://static.tvmaze.com/uploads/images/medium_portrait/1/2.jpg'),{code:'invalid'})
+  assert.equal(calls,1)
+})
