@@ -262,18 +262,22 @@ test('RC29 · restauration après synchronisation et réouverture, sans écraser
   job.close()
 })
 
-test('Révision distante en cours de scan · reprise dans le dossier seul et conservation des lots',async()=>{
+test('Trois révisions distantes en cours de scan · reprise dans le dossier seul et conservation des lots',async()=>{
   const entries=[{id:'p',name:'Sélection',folder:true},{id:'out',name:'Hors sélection (2024).mkv'},
     ...Array.from({length:600},(_,i)=>({id:String(i),parent:'p',name:'Film '+i+' (2023).mkv'}))]
-  let view,changed=false
+  let view
+  const starts=[],published=[]
   const session={entries,signal:new AbortController().signal,revision:1,openMediaCatalog:()=>({
     load:()=>({rows:[]}),close(){},save(){}
   })}
   const job=createJob(session,{onError:assert.fail,onChange:data=>{
     view=data
-    if(!changed&&data.rows.length){
-      changed=true
-      entries.push({id:'new',parent:'p',name:'Arrivée (2024).mkv'})
+    assert.notEqual(data.progress.status,'paused')
+    if(data.progress.status!=='running') return
+    if(!data.progress.processed&&starts.at(-1)!==session.revision) starts.push(session.revision)
+    if(data.rows.length>0&&data.rows.length!==published.at(-1)&&published.length<3){
+      published.push(data.rows.length)
+      entries.push({id:'new'+session.revision,parent:'p',name:'Arrivée '+session.revision+' (2024).mkv'})
       session.revision++
     }
   }})
@@ -281,8 +285,12 @@ test('Révision distante en cours de scan · reprise dans le dossier seul et con
   assert.equal(view.progress.status,'done')
   assert.deepEqual(view.progress.roots,['p'])
   assert.ok(view.progress.counts.reused>0)
-  assert.equal(view.rows.length,601)
-  assert.ok(view.rows.some(r=>r.id==='new'))
+  assert.deepEqual(starts,[1,2,3,4])
+  assert.equal(published.length,3)
+  assert.ok(published.every((count,i)=>!i||count>published[i-1]))
+  assert.equal(view.progress.processed,603)
+  assert.equal(view.rows.length,603)
+  for(const n of [1,2,3]) assert.ok(view.rows.some(r=>r.id==='new'+n))
   assert.ok(!view.rows.some(r=>r.id==='out'))
   job.close()
 })
