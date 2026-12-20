@@ -164,3 +164,28 @@ test('Genres et pays · filtres classiques et vues concordent après refus',()=>
   for(const [axis,value] of [['genre','Jazz'],['genre','Rap'],['country','France'],['country','Japon'],['country','Italie']])
     assert.equal(matchesFacets(row,{},[[axis,[value]]]),index.values(axis).includes(value))
 })
+test('RC30 · album vérifié réparti, genres et sagas, cache invalidé',()=>{
+  const editorial={automatic:true,provider:'Wikidata',id:'Q432',name:'Éclipse',genres:['Jazz','Rap'],sagas:['Nuit','Aube']}
+  const rows=['a','b'].map((id,i)=>({id,group:id+'album',album:'Éclipse CD '+i,albumArtist:'A',year:2022,
+    disc:i+1,track:1,type:'music',editorial}))
+  const index=createIndex([rows])
+  assert.deepEqual(index.values('album'),['Éclipse'])
+  assert.deepEqual(index.view({groupBy:'genre',subgroupBy:'saga',missing:false}).map(g=>g.children.length),[2,2])
+  assert.equal(queue([rows]).length,2)
+  index.remove('a')
+  index.remove('b')
+  assert.deepEqual(index.values('album'),[])
+})
+test('RC30 · 16 000 titres, rangées complètes sans relecture des sources',()=>{
+  const lists=Array.from({length:16000},(_,i)=>[{id:String(i),title:String(i),type:'film',genre:'Genre '+(i%8),saga:'Saga '+(i%100)}])
+  let reads=0
+  const started=performance.now()
+  const index=createIndex(lists,row=>{reads++;return row})
+  const built=performance.now()
+  for(const groupBy of ['genre','saga','actor','country','studio','director']){
+    const groups=index.view({groupBy,missing:false})
+    assert.equal(groups.reduce((sum,g)=>sum+g.lists.length,0),['genre','saga'].includes(groupBy)?16000:0)
+  }
+  assert.equal(reads,16000)
+  console.log({buildMs:built-started,railsMs:performance.now()-built})
+})

@@ -61,25 +61,34 @@ export function separate(row,group=key(row)){
 }
 
 // A display identity never replaces the local key in persistent decisions.
-// Only selections from the explicit editorial confirmation dialog qualify.
-// Any veto isolates the whole record, including after a later refresh.
+// Automatic associations come from the strict matcher. A candidate returned
+// by a search (including a cached search) is never proof by itself.
 const normalized=value=>typeof value==='string'?value.trim().normalize('NFC').toLowerCase():''
+export function isVerified(row){
+  const item=row?.editorial
+  if(!item||row.removed||row.excluded||row.review||row.conflicts?.length||
+    row.rejectedGroups?.length||row.separated||row.veto||row.personal) return false
+  const chosen=row.manual&&Number.isSafeInteger(item.selectedAt)&&item.selectedAt>0
+  if(!chosen&&item.automatic!==true) return false
+  if(row.year&&item.year&&String(row.year)!==String(item.year)) return false
+  if(row.type==='series') return item.provider==='TVmaze'&&Number.isSafeInteger(item.id)&&item.id>0
+  if(typeof item.id!=='string') return false
+  if(row.type==='music'&&item.provider==='MusicBrainz')
+    return /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(item.id)
+  return (row.type==='film'||row.type==='music')&&item.provider==='Wikidata'&&/^Q[1-9]\d{0,14}$/.test(item.id)
+}
+
 export function displayKey(row){
   const local=key(row), item=row.editorial
-  if(!item||!row.manual||!Number.isSafeInteger(item.selectedAt)||item.selectedAt<=0||
-    row.removed||row.review||row.conflicts?.length||row.rejectedGroups?.length||
-    row.relations?.length||row.separated||row.veto||local===row.id||
-    typeof local!=='string'||local.startsWith('["manual",')) return local
-  if(row.type==='series'){
-    if(item.provider!=='TVmaze'||!Number.isSafeInteger(item.id)||item.id<1) return local
-  }else if(['film','music'].includes(row.type)){
-    if(item.provider!=='Wikidata'||typeof item.id!=='string'||!/^Q[1-9]\d{0,14}$/.test(item.id)) return local
-  }else return local
+  if(!isVerified(row)||row.relations?.length||local===row.id||!usable(local)||
+    local.startsWith('["manual",')) return local
   const year=String(row.year||item.year||'')
-  if(year&&(!/^\d{4}$/.test(year)||item.year&&year!==String(item.year))) return local
-  // A work ID alone does not distinguish an album release or a compilation.
-  const credit=row.type==='music'?normalized(row.albumArtist):''
-  if(row.type==='music'&&(!credit||!year||row.compilation)) return local
+  if(year&&!/^\d{4}$/.test(year)) return local
+  // MusicBrainz identifies a release directly. A Wikidata work alone
+  // cannot distinguish different releases, compilations or artists.
+  const album=row.type==='music'&&item.provider!=='MusicBrainz'
+  const credit=album?normalized(row.albumArtist):''
+  if(album&&(!credit||!year||row.compilation)) return local
   return JSON.stringify(['confirmed',row.type,item.provider,item.id,year,normalized(row.edition),credit])
 }
 
