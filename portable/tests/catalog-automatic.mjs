@@ -137,17 +137,19 @@ test('Série sans année · refus des homonymes, même si une seule adaptation p
   assert.equal((await run([[undated(1),undated(2)]])).ambiguous,1)
   assert.equal(urls.length,1)
 })
-test('Série sans année · une seule position incompatible bloque le lot entier',async t=>{
+test('Série sans année · une position manquante conserve la série avec couverture partielle',async t=>{
   const episodes=[1,2].map(number=>({season:1,number}))
   const {run,saved}=await fixture(t,url=>url.pathname.startsWith('/search')?[{show}]:{...show,_embedded:{episodes}})
   const result=await run([[undated(1),undated(2),undated(3)]])
-  assert.equal(result.ambiguous,1)
-  assert.equal(saved.length,0)
+  assert.equal(result.matched,1)
+  assert.equal(saved[0].item.coverage,'partial')
 })
 test('Série sans année · insuffisance de preuves, noms privés et années locales concurrentes',async t=>{
   const {run,urls}=await fixture(t,()=>[])
   await run([[undated(1),{...undated(1),id:'copy'}]])
   await run([[undated(1),{...undated(2),name:'S01E02.mkv'}]])
+  assert.ok(urls.length>0&&urls.every(url=>url.includes('Horizon')))
+  urls.length=0
   await run([[undated(1,'Vacances'),undated(2,'Vacances')]])
   await run([[undated(1),undated(2)],[{...series,manual:true}]])
   assert.deepEqual(urls,[])
@@ -175,4 +177,75 @@ test('Une fiche vérifiée complète aussi les épisodes nus du même groupe san
   assert.deepEqual(saved[0].list.map(r=>r.id).sort(),['1','2','3'])
   assert.equal(urls.length,2)
   assert.ok(urls.every(url=>!url.includes('Retour')))
+})
+
+import {analyze} from '../catalog-engine.js'
+const tree=[{id:'a',folder:true,name:'Animes'},{id:'s',parent:'a',folder:true,name:'Bleach'},
+  {id:'b',parent:'s',folder:true,name:"04- Karakura's Battle"}]
+const source={id:'v',parent:'b',name:'Bleach - 168 - Le nouveau capitaine apparait ! Son nom est Shûsuke Amagai'}
+test('V3 · arc numérique et titre français, sans saison implicite',()=>{
+  for(const ext of ['.mkv','.mp4','']){
+    const [r]=analyze([...tree,{...source,name:source.name+ext,mime:'video/mp4'}]).rows
+    assert.deepEqual([r.title,r.absolute,r.arcIndex,r.arc,r.anime,r.season,r.episodeTitle],
+      ['Bleach',168,4,"Karakura's Battle",true,undefined,source.name.split(' - ')[2]])
+  }
+  assert.equal(analyze([...tree,source]).rows[0].review,true)
+})
+test('V3 · intention absolue unique, identifiant annuel et affiche sans attribution arbitraire',async t=>{
+  const poster='https://static.tvmaze.com/uploads/images/medium_portrait/1/2.jpg'
+  const entry={...show,name:'Bleach',image:{medium:poster},_embedded:{episodes:[{id:158524,season:2008,number:14}]}}
+  const {urls,run,saved}=await fixture(t,url=>url.pathname.startsWith('/search')?[{show:entry}]:entry)
+  const rows=analyze([...tree,{...source,name:source.name+'.mkv'}]).rows
+  assert.equal((await run([rows])).matched,1)
+  assert.equal(urls.length,2)
+  assert.equal(saved[0].item.episodes[0].id,158524)
+  assert.equal(saved[0].item.poster,poster)
+  assert.equal(rows[0].season,undefined)
+})
+
+test('RC31 · une identité TVmaze confirmée réutilise directement sa fiche sans recherche',async t=>{
+  const {urls,run,saved}=await fixture(t,()=>show)
+  const row={...series,editorial:{id:123,name:show.name,year:'2011',provider:'TVmaze',automatic:true}}
+  assert.equal((await run([[row]])).matched,1)
+  assert.equal(urls.length,1)
+  assert.equal(new URL(urls[0]).pathname,'/shows/123')
+  assert.equal((await run([[{...row,editorial:saved[0].item}]])).requested,0)
+})
+
+test('V3 · permutations, variantes, arcs et voisin contradictoire',()=>{
+  const files=['167','[168]','0169v2'].map(id=>({id,parent:'b',name:'Bleach – '+id+' – Épisode - 2.mp4'}))
+  for(const name of ['04_冬','04 - 冬','Arc 04 - 冬']){
+    const folders=[...tree.slice(0,2),{...tree[2],name}]
+    for(const input of [files,files.slice().reverse()]){
+      const {rows}=analyze([...folders,...input])
+      assert.deepEqual(rows.map(r=>r.absolute),[167,168,169])
+      assert.equal(new Set(rows.map(r=>r.group)).size,1)
+      assert.ok(rows.every(r=>r.arcIndex===4&&r.episodeTitle==='Épisode - 2'))
+    }
+  }
+  const {rows}=analyze([...tree,...files,{id:'x',parent:'b',name:'Autre - 123 - Début.mkv'},
+    {id:'y',parent:'b',name:'170.mkv'}])
+  assert.equal(rows.find(r=>r.id==='y').review,true)
+})
+
+import {projectEditorial} from '../catalog-editorial.js'
+import {relatedSources} from '../catalog-relations.js'
+test('R04 · une racine pour deux arcs et une saison, OVA associé sans fusion',()=>{
+  const {rows}=analyze([...tree,{...source,name:source.name+'.mkv'},
+    {id:'c',folder:true,name:'05 - Suite',parent:'s'},
+    {id:'2',parent:'c',name:'Bleach - 169 - Retour.mkv'},
+    {id:'3',parent:'s',name:'Bleach S01E01.mkv'},
+    {id:'4',parent:'s',name:'Bleach - OVA.mkv'}])
+  const series=rows.filter(r=>r.type==='series')
+  assert.equal(series.length,3)
+  assert.equal(new Set(series.map(r=>r.group)).size,1)
+  assert.equal(relatedSources(rows).bonuses.get(series[0].group)[0].id,'4')
+})
+test('R06 · la correspondance vérifiée est liée à une adaptation et une position',()=>{
+  const ep={id:158524,season:2008,number:14}
+  const item={provider:'TVmaze',id:12,episodes:[ep]}
+  const proof={provider:item.provider,showId:12,absolute:168,mapping:'verified',episodeId:ep.id}
+  const rows=[proof,undefined,{...proof,showId:9},{...proof,absolute:169}].map(providerPosition=>({absolute:168,providerPosition}))
+  assert.deepEqual(projectEditorial(rows,item).map(r=>r.editorial.episodes),[[ep],[],[],[]])
+  assert.deepEqual(projectEditorial(rows,{...item,episodes:[ep,ep]})[0].editorial.episodes,[])
 })

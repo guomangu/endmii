@@ -294,3 +294,25 @@ test('Trois révisions distantes en cours de scan · reprise dans le dossier seu
   assert.ok(!view.rows.some(r=>r.id==='out'))
   job.close()
 })
+
+test('RC31 · position révisée et restauration sans perdre la série ni la progression',async()=>{
+  const db=createMemoryIndexBackend()
+  const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+  const entries=[{id:'p',folder:true,name:'Orbite'},{id:'a',parent:'p',name:'Orbite - 169 - Retour.mkv'}]
+  const session={signal:new AbortController().signal,revision:1,access:'owner',entries,
+    hasEntry:id=>entries.some(e=>e.id===id),
+    openMediaCatalog:()=>createCatalog(session,key,{profileId:'device',prefix:'a',origin:'local'},null,db)}
+  const first=await session.openMediaCatalog()
+  await first.save([{...entries[1],type:'series',title:'Orbite',signature:'classified:[9,0]',watched:true,
+    absolute:168,editorial:{id:5,automatic:true,episodes:[{id:2}]}}],{})
+  first.close()
+  let view
+  const job=createJob(session,{onError:assert.fail,onChange:data=>{view=data}})
+  await job.start()
+  const [row]=view.rows
+  assert.deepEqual([row.absolute,row.watched,row.editorial.id,row.editorial.episodes],[169,true,5,[]])
+  await job.finishMigration(true)
+  assert.equal(view.rows[0].absolute,168)
+  assert.equal(view.rows[0].editorial.episodes[0].id,2)
+  job.close()
+})

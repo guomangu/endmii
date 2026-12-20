@@ -3,7 +3,7 @@
 import {specialist,specialistProjection,parseSru} from './catalog-specialists.js'
 import {seal,unseal,sha256,randomId} from './crypto.js'
 import {catalogBackend} from './local-index.js'
-import {wikiId,seriesDetails,commonsPreview} from './catalog-editorial.js'
+import {wikiId,seriesDetails,commonsPreview,validPosition} from './catalog-editorial.js'
 
 const DAY=86400000, MAX=3000000
 const encoder=new TextEncoder()
@@ -15,7 +15,7 @@ const address=id=>'guuu.index.v1.'+id
 const hosts={bnf:'catalogue.bnf.fr',openlibrary:'openlibrary.org',openopus:'api.openopus.org',wikipedia:'fr.wikipedia.org',tvmaze:'api.tvmaze.com',wikidata:'www.wikidata.org',commons:'commons.wikimedia.org',musicbrainz:'musicbrainz.org'}
 const allowedKeys={
   wikipedia:'query pages pageid ns pageprops wikibase_item disambiguation title extract',
-  tvmaze:'show id name premiered ended summary image medium language network webChannel country genres _embedded episodes cast person character birthday season number airdate',
+  tvmaze:'show id name premiered ended summary image medium language network webChannel country genres _embedded episodes cast person character birthday season number airdate type',
   wikidata:'sitelinks frwiki title search id label description entities labels descriptions value fr en mul claims P31 P18 P1080 P272 P179 P364 P495 P175 P136 P57 P161 P658 P577 P569 mainsnak datavalue rank precision time',
   commons:'query pages imageinfo thumbwidth thumbheight thumburl extmetadata LicenseShortName Restrictions value',
 }
@@ -244,7 +244,7 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
     if(!entry || entry.until<=Date.now()) return []
     const unique=new Map()
     for(const e of entry.body._embedded.episodes){
-      if(!Number.isSafeInteger(e?.season)||e.season<0||!Number.isSafeInteger(e.number)||e.number<0) continue
+      if(!validPosition(e)) continue
       const position=e.season+':'+e.number
       unique.set(position,unique.has(position)?null:e)
     }
