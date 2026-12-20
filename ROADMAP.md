@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-20T23:07:24+01:00_
+_Dernière mise à jour : 2026-12-20T23:28:07+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -36,3 +36,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Pas d’ID ni de TV ou téléphone de qualification disponibles. Héberger le récepteur GUUU HTTPS, enregistrer son ID Google Cast, configurer séparément le RPM 27 et le site Web. Vérifier association, débit, confidentialité LAN et arrêt sur TV réelle, depuis Chrome Android, PWA et Fedora. Aucun repli en clair.
 - [-] **105 · Media Center V2, qualification sur appareils et parité complète** (`BLOCKED` — 2026-12-20T23:07:24+01:00)
   - Recette locale achevée. Reprendre avec téléphone de test, environnement Fedora installé, profil de qualification autorisé pour les fournisseurs et référence UniversalMediaCenter complète configurée sur corpus commun. Comparaison actuelle limitée à 164 noms. Voir MEDIA_V2.md.
+- [ ] **106 · RC30, accueil stable et enrichissement automatique vérifié** (`IN_PROGRESS` — 2026-12-20T23:28:07+01:00)
+  - Séparer Drive et Médias, simplifier, automatiser les associations sûres, qualifier les API réelles et comparer au moteur de référence puis publier sur GitHub.
