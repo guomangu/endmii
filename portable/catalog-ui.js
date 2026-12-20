@@ -1,0 +1,287 @@
+import {compareRows} from './catalog-engine.js'
+import {createJob} from './catalog-job.js'
+import {onlinePanel,clearOnline} from './catalog-online.js'
+
+function el(tag,label='',cls=''){
+  const node=document.createElement(tag)
+  node.className=cls
+  node.textContent=label
+  return node
+}
+const strip=value=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
+const types={film:'Films',series:'Séries',music:'Musique',unknown:'Non identifiés',bonus:'Bonus'}
+const title=r=>r.type==='music' && r.album || r.title || r.name
+const review=r=>r.review || r.conflicts?.length || r.type==='unknown'
+const key=r=>r.group || r.id
+export function mount(session,actions){
+  const home=document.getElementById('catalog-home'), bar=document.getElementById('catalog-progress')
+  let rows=[], progress={}, closed=false, reduced=false, page=0, tab='Accueil', detail, undo, timer, lastCard
+  const allowed=r=>!closed && !session.locked && session.hasEntry(r.id)
+  const source=r=>allowed(r) && actions.index()?.get(r.id)
+  const job=createJob(session,{onError:actions.report,onChange:data=>{
+    if(closed) return
+    rows=data.rows
+    progress=data.progress
+    status()
+    if(progress.status==='running'){
+      timer??=setTimeout(()=>{timer=null;if(!detail) render()},350)
+    }else render()
+  }})
+  function button(label,fn,cls=''){
+    const b=el('button',label,cls)
+    b.type='button'
+    b.onclick=async()=>{try{if(!closed) await fn()}catch{if(!closed) actions.report()}}
+    return b
+  }
+  function status(){
+    const {status,processed,total,partial}=progress
+    bar.hidden=!status || status==='idle'
+    const line=el('div','','actions')
+    const summary=el('strong',({running:'Analyse en cours',paused:'Analyse suspendue',done:'Analyse terminée'}[status]||'Médias')+
+      ' · '+(processed||0)+(total!=null && !partial?' / '+total:'')+' fichiers examinés'+(partial?' · Couverture partielle':''))
+    summary.setAttribute('role','status')
+    line.append(summary,button(reduced?'Développer':'Réduire',()=>{reduced=!reduced;refreshStatus()}))
+    if(!reduced){
+      if(status==='running') line.append(button('Suspendre',()=>job.pause()))
+      if(status==='paused') line.append(button('Reprendre',()=>job.resume()))
+      if(['running','paused'].includes(status)) line.append(button('Annuler',()=>job.cancel()))
+      else line.append(button('Fermer',()=>{bar.hidden=true}))
+      if(home.hidden) line.append(button('Voir dans Médias',actions.show))
+    }
+    bar.replaceChildren(line)
+  }
+  const refreshStatus=status
+  const search=el('input'), nav=el('div','','actions'), body=el('div')
+  search.type='search'
+  search.placeholder='Titre, artiste, album, année…'
+  search.setAttribute('aria-label','Rechercher dans la médiathèque')
+  search.oninput=()=>{detail=null;page=0;render()}
+  home.replaceChildren(el('h2','Médiathèque'),search,nav,body)
+  function change(name){
+    tab=name;detail=null;page=0;render()
+  }
+  async function save(next,previous){
+    if(!next.every(allowed)) return
+    await job.save(next,{})
+    undo=previous
+    if(!closed){detail=null;render()}
+  }
+  function edit(list){
+    const first=list[0], form=el('form','','mc-edit')
+    const fields={}
+    const type=el('select')
+    for(const [id,label] of Object.entries(types)) type.add(new Option(label,id,false,id===first.type))
+    function add(id,label,value,numeric=false){
+      const field=id==='type'?type:el('input'), wrapper=el('label',label)
+      if(id!=='type'){
+        field.type=numeric?'number':'text'
+        if(numeric){field.min=0;field.max=99999}
+        field.maxLength=200
+        field.value=value??''
+      }
+      fields[id]=field
+      wrapper.append(field)
+      form.append(wrapper)
+    }
+    add('type','Catégorie')
+    add('title','Titre',title(first))
+    fields.title.required=true
+    add('season','Saison',first.season,true)
+    add('album','Album',first.album)
+    if(list.length===1){
+      add('episodes','Épisode',first.episodes?.[0],true)
+      add('artist','Artiste',first.artist)
+      add('disc','Disque',first.disc,true)
+      add('track','Piste',first.track,true)
+    }
+    const preview=el('p'), confirm=el('button','Prévisualiser','primary')
+    form.append(preview,confirm,button('Annuler',render))
+    let pending
+    form.oninput=()=>{pending=null;preview.textContent='';confirm.textContent='Prévisualiser'}
+    form.onsubmit=async event=>{
+      event.preventDefault()
+      if(pending){
+        confirm.disabled=true
+        try{await save(pending,list)}catch{confirm.disabled=false;actions.report()}
+        return
+      }
+      const patch={}
+      for(const [id,input] of Object.entries(fields)){
+        const value=input.value.trim()
+        if(id==='episodes') patch.episodes=value?[+value]:[]
+        else patch[id]=value && input.type==='number'?+value:value||null
+      }
+      if(!patch.title) return
+      const group=JSON.stringify(['manual',patch.type,strip(patch.album||patch.title),patch.artist||''])
+      pending=list.map(r=>{
+        const next={...r,...patch,group,manual:true,review:false,reason:'Choisi par vous',conflicts:[]}
+        if(next.type!==r.type || next.title!==r.title) delete next.editorial
+        return next
+      })
+      preview.textContent=list.length+' source(s) → '+types[patch.type]+' · '+patch.title+' · Classement verrouillé. Les originaux restent inchangés.'
+      confirm.textContent='Valider le classement'
+    }
+    clearOnline()
+    body.replaceChildren(el('h3','Corriger le classement'),form)
+    type.focus()
+  }
+  function showDetail(list){
+    list.sort(compareRows)
+    const first=list[0]
+    const back=button('← Retour',()=>{
+      detail=null;render()
+      body.querySelectorAll('.mc-card')[lastCard]?.focus()
+    })
+    body.append(back,el('h3',title(first)))
+    const tools=el('div','','actions')
+    if(first.type==='music'){
+      tools.append(button('Lire dans l’ordre',()=>play(list),'primary'),button('Mélanger',()=>{
+        const shuffled=list.slice()
+        for(let i=shuffled.length-1;i>0;i--){
+          const j=Math.floor(Math.random()*(i+1))
+          ;[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]]
+        }
+        play(shuffled)
+      }))
+    }
+    if(list.length>1) tools.append(button('Corriger le groupe',()=>edit(list)))
+    tools.append(button('Actualiser',()=>job.start(list.map(r=>r.id))))
+    body.append(tools)
+    if(first.type==='series' && !review(first) && first.title){
+      const panel=el('div')
+      body.append(panel)
+      if(Number.isSafeInteger(first.editorial?.id)){
+        const credit=el('a','TVmaze · CC BY-SA')
+        credit.href='https://www.tvmaze.com/shows/'+first.editorial.id
+        credit.target='_blank'
+        credit.rel='noopener noreferrer'
+        body.append(el('p',first.editorial.summary||''),credit)
+      }
+      onlinePanel(panel,first.title,session.signal,item=>save(list.map(row=>({...row,manual:true,editorial:item})),list))
+    }
+    const groups=new Map()
+    for(const row of list){
+      const label=row.season!=null?'Saison '+row.season:row.disc!=null?'Disque '+row.disc:'Versions'
+      if(!groups.has(label)) groups.set(label,[])
+      groups.get(label).push(row)
+    }
+    for(const [name,items] of groups){
+      const section=el('details')
+      section.open=groups.size===1 || items===groups.values().next().value
+      section.append(el('summary',name+' · '+items.length+' source(s) disponibles ici'))
+      let offset=0
+      const more=button('Voir la suite',append)
+      section.append(more)
+      function append(){
+        for(const row of items.slice(offset,offset+30)) section.insertBefore(version(row),more)
+        offset+=30
+        more.hidden=offset>=items.length
+      }
+      if(section.open) append()
+      section.ontoggle=()=>{if(section.open && !offset) append()}
+      body.append(section)
+    }
+  }
+  function play(list){
+    const entries=list.map(source)
+    if(entries.every(Boolean)) return actions.play(entries)
+  }
+  function version(row){
+    const file=source(row), panel=el('article','','mc-version')
+    if(!file) return panel
+    const number=row.episodes?.length?'Ép. '+row.episodes.join(', '):row.track?'Piste '+row.track:''
+    panel.append(el('strong',[number,row.artist,row.title].filter(Boolean).join(' · ')))
+    const path=[file.name], seen=new Set()
+    for(let id=file.parent;id && !seen.has(id) && seen.size<64;){
+      seen.add(id)
+      const dir=actions.index()?.get(id)
+      if(!dir || !allowed(dir)) break
+      path.unshift(dir.name)
+      id=dir.parent
+    }
+    panel.append(el('p',path.join(' / ')),el('small',[file.size!=null?file.size.toLocaleString('fr')+' octets':'',row.reason].filter(Boolean).join(' · ')))
+    const controls=el('div','','actions')
+    controls.append(button('Lire',()=>play([row]),'primary'),
+      button('Afficher dans Fichiers',()=>{if(source(row)) actions.reveal(file)}),
+      button('Corriger l’identification',()=>edit([row])),
+      button('Isoler cette version',()=>save([{...row,manual:true,group:row.id,reason:'Séparation manuelle'}],[row])),
+      button('Retirer de Médias',()=>{
+        if(window.confirm('Retirer cette version de Médias ? Le fichier original reste dans le Drive.')) return save([{...row,removed:true}],[row])
+      }))
+    if(row.artist) controls.append(button(row.artist,()=>{search.value=row.artist;change('Musique')}))
+    if(row.conflicts?.length){
+      controls.append(el('strong','Conflit de classement'))
+      for(const candidate of [row,...row.conflicts]) controls.append(button('Conserver '+title(candidate)+' · '+(candidate.season??''),()=>save([{...candidate,id:row.id,conflicts:[],manual:true}],[row])))
+    }
+    panel.append(controls)
+    return panel
+  }
+  function render(){
+    if(closed || home.hidden) return
+    nav.replaceChildren()
+    for(const name of ['Accueil','Films','Séries','Musique','Bibliothèque','À identifier']){
+      const item=button(name,()=>change(name))
+      item.setAttribute('aria-pressed',String(tab===name))
+      nav.append(item)
+    }
+    if(undo?.every(allowed)) nav.append(button('Annuler la modification',()=>save(undo,null)))
+    if(session.access==='owner') nav.append(button('Synchroniser',async()=>{
+      await job.sync()
+      if(!closed) nav.append(el('small','Synchronisation terminée'))
+    }))
+    clearOnline()
+    body.replaceChildren()
+    const groups=new Map(), term=strip(search.value.trim())
+    for(const r of rows){
+      if(!source(r)) continue
+      const id=key(r)
+      if(!groups.has(id)) groups.set(id,[])
+      groups.get(id).push(r)
+    }
+    if(detail && groups.has(detail)) return showDetail(groups.get(detail))
+    detail=null
+    if(!groups.size){
+      body.append(el('p','Votre médiathèque est vide. Choisissez un dossier dans Fichiers et sélectionnez Récupérer les métadonnées.'),button('Choisir un dossier',actions.files,'primary'))
+      return
+    }
+    const lists=[...groups.values()].filter(list=>!term || list.some(r=>strip([r.title,r.artist,r.album,r.year,r.name].join(' ')).includes(term)))
+    const matches=(list,label)=>label==='Bibliothèque' || (label==='À identifier'?list.some(review):types[list[0].type]===label)
+    function cards(label,items,rail){
+      if(!items.length) return
+      const heading=el('div','','actions'), line=el('div','',rail?'mc-rail':'mc-grid')
+      heading.append(el('h3',label+' · '+items.length))
+      if(rail && items.length>2){
+        heading.append(button('←',()=>line.scrollBy(-line.clientWidth,0)),button('→',()=>line.scrollBy(line.clientWidth,0)))
+        if(items.length>12) heading.append(button('Tout voir',()=>change(label)))
+      }
+      const start=rail?0:page*24
+      for(const list of items.slice(start,start+(rail?12:24))){
+        const row=list[0]
+        const card=button('',()=>{
+          lastCard=[...body.querySelectorAll('.mc-card')].indexOf(card)
+          detail=key(row);render()
+          body.querySelector('button')?.focus()
+        },'mc-card')
+        card.dataset.type=row.type
+        if(label==='Reprendre') card.onclick=()=>play([row])
+        card.append(el('b',title(row)),el('small',[row.year,row.artist,list.length>1?list.length+' fichiers':types[row.type]].filter(Boolean).join(' · ')))
+        line.append(card)
+      }
+      body.append(heading,line)
+      if(!rail && page) body.append(button('Précédent',()=>{page--;render()}))
+      if(!rail && start+24<items.length) body.append(button('Suivant',()=>{page++;render()}))
+    }
+    const resume=()=>lists.flatMap(list=>list.filter(r=>source(r).resume>0).map(r=>[r]))
+    if(tab==='Accueil'){
+      cards('Reprendre',resume(),true)
+      for(const label of ['Films','Séries','Musique','Bonus','À identifier']) cards(label,lists.filter(list=>matches(list,label)),true)
+    }else cards(tab,tab==='Reprendre'?resume():lists.filter(list=>matches(list,tab)),false)
+    if(!body.childElementCount) body.append(el('p','Aucun résultat dans cette rubrique.'))
+  }
+  return {
+    load:()=>job.load(),
+    start:roots=>job.start(roots),
+    refresh(){clearOnline();if(home.hidden) body.replaceChildren();else render()},
+    close(){closed=true;clearTimeout(timer);clearOnline();job.close();rows=[];undo=null}
+  }
+}

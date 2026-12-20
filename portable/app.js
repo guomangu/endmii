@@ -1345,6 +1345,7 @@ function activate(session,folderId){
   $('opening-report').hidden=true
   $('opening-values').textContent=''
   clearDrive()
+  releaseCatalog()
   current=session
   const localId=localSessions.get(session)?.id
   useLinkProfile(localId)
@@ -1403,6 +1404,7 @@ function lock(all=false,keepDraft=false){
     lockSession(current)
     accounts.delete(current.connectionId)
   }
+  releaseCatalog()
   current=undefined
   useLinkProfile()
   theme(systemTheme.matches)
@@ -1766,6 +1768,47 @@ function displayDate(value){
   return Number.isFinite(value) && Math.abs(value)<=8640000000000000?entryDate.format(value):'Date inconnue'
 }
 const byName=new Intl.Collator('fr',{numeric:true})
+let mediaCenter, mediaLoading, mediaIndex
+function releaseCatalog(){
+  mediaCenter?.close()
+  mediaCenter=mediaLoading=mediaIndex=undefined
+  for(const id of ['catalog-home','catalog-progress']){
+    $(id).replaceChildren()
+    $(id).hidden=true
+  }
+}
+async function catalogAction(roots){
+  const session=current
+  if(!session || session.access==='inbox') return
+  try{
+    mediaLoading??=import('./catalog-ui.js').then(async ({mount})=>{
+      if(session!==current || session.locked) return
+      mediaCenter=mount(session,{
+        index:()=>mediaIndex,
+        show:()=>visitDestination('media'),
+        files:()=>visitDestination('files'),
+        reveal:entry=>{
+          visitDestination('files')
+          resetSelection()
+          navigate(undefined,entry.parent)
+          const page=[...$('entries').children].find(row=>rowIds.get(row)===entry.id)
+          if(page) page.querySelector('.open')?.focus()
+          else { $('search').value=entry.name; render() }
+        },
+        play:entries=>run(s=>preview(s,entries[0],entries)),
+        report:()=>error('Médiathèque indisponible. Vos fichiers restent accessibles.')
+      })
+      await mediaCenter.load()
+    })
+    await mediaLoading
+    if(session===current && !session.locked && roots!==undefined) await mediaCenter.start(roots)
+  }catch{
+    if(current===session){
+      releaseCatalog()
+      error('Médiathèque indisponible. Vos fichiers restent accessibles.')
+    }
+  }
+}
 function render(){
   releaseImages()
   viewer?.reconcileViewer(current)
@@ -1787,8 +1830,14 @@ function render(){
   const history=new Map()
   for(const item of played) history.set(item.id, Math.max(item.at,history.get(item.id)||0))
   const local=!query && section===sections[0]
+  $('catalog-home').hidden=section!=='Médias' || !!query || current.access==='inbox'
+  $('catalog-start').hidden=!local || selecting || current.access==='inbox'
+  $('catalog-start').onclick=()=>catalogAction(parent?[parent]:null)
+  if(!$('catalog-home').hidden) void catalogAction()
   renderTags(entries,folderView?.tags || results?.tags)
   const byId=new Map(entries.map(e=>[e.id,e]))
+  if(section==="Médias") mediaIndex=byId
+  mediaCenter?.refresh()
   const locations=trash?new Map(data.entries.filter(item=>item.folder).map(item=>[item.id,item])):null
   const trail=folderView?.trail || []
   if(results) parent=results.parent
@@ -1936,6 +1985,7 @@ function render(){
           }
         }
         if(!e.folder) row.append(button('Télécharger',()=>downloadOne(e),'download'))
+        if(section===sections[0] || query) row.append(button('Récupérer les métadonnées',()=>catalogAction([e.id]),'catalog-entry'))
         const secondary=row.querySelector('button:not(.open,.favorite,.approve)')
         if(secondary){
           const more=button('⋯',()=>{
@@ -3324,6 +3374,9 @@ function selectionStatus(visible) {
   $('delete-selection').hidden=trash || current.access!=='owner'
   $('restore-selection').hidden=!trash || current.access!=='owner'
   $('delete-selection').disabled=$('restore-selection').disabled=!selection.size
+  $('catalog-selection').hidden=trash || current.access==='inbox'
+  $('catalog-selection').disabled=!selection.size
+  $('catalog-selection').onclick=()=>catalogAction([...selection])
   $('share-selection').hidden=trash || !canShare()
   $('play-selection').hidden=$('export-files').hidden=trash
   for(const id of ['share-selection','play-selection','playlist-selection','clear-selection','export-files'])
