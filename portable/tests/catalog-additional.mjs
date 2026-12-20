@@ -5,9 +5,9 @@ import {frenchIntro,seriesOptions,providerMatrix,wikipediaCredit} from '../catal
 const linked={entities:{Q84:{id:'Q84',sitelinks:{frwiki:{title:'Londres'}}}}}
 const page={pageid:123,ns:0,pageprops:{wikibase_item:'Q84'},extract:'Une ville.'}
 const result=p=>({query:{pages:[p]}})
-test('Les services hors rotation ne sont pas activables par la fiche',()=>{
+test('Les options ponctuelles excluent AniList et MusicBrainz hors GTK',()=>{
   assert.equal(providerMatrix.length,10)
-  assert.deepEqual(providerMatrix.filter(p=>p.enabled).map(p=>p.id),['tvmaze','wikidata','wikipedia','openopus','openlibrary','bnf'])
+  assert.deepEqual(providerMatrix.filter(p=>p.enabled).map(p=>p.id),['tvmaze','wikidata','wikipedia','itunes','coverart','openopus','openlibrary','bnf'])
 })
 test('Identité confirmée, origine fixe et conservation interdite sur no-store',async()=>{
   for(const policy of ['no-store','public']){
