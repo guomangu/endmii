@@ -250,7 +250,7 @@ try{
   const selected=plan.getByLabel(/TVmaze · Nord · 2 fichier/)
   await selected.check()
   assert.ok(!await plan.getByLabel(/Wikidata · Orbite · 2 fichier/).isChecked())
-  await plan.getByText('Autoriser les demandes cochées').click()
+  await plan.getByText('Autoriser les demandes cochées',{exact:true}).click()
   await plan.getByText('Demandes traitées · 1 / 1').waitFor()
   await plan.getByText('Synopsis fictif').waitFor()
   await plan.getByText('Associer à ce groupe').waitFor()
