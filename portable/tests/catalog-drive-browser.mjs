@@ -25,8 +25,9 @@ try{
   await page.waitForSelector('#connect')
   await page.check('#remember-direct')
   const s3=await page.evaluate(async()=>{
-    const {accountId}=await import('/portable/engine.js')
-    const {createKeys,randomId,seal}=await import('/portable/crypto.js')
+    const prefixURL=document.querySelector('script[src$="app.js"]').src.slice(0,-'app.js'.length)
+    const {accountId}=await import(prefixURL+'engine.js')
+    const {createKeys,randomId,seal}=await import(prefixURL+'crypto.js')
     window.calls=[]
     window.denied=[]
     const origin='https://demo.s3.eu-west-4.example.invalid'

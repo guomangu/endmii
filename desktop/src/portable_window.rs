@@ -525,9 +525,12 @@ mod tests {
                 const next=mount(session,{index:()=>index,report:e=>{document.title='failed-pack-'+e?.message}});
                 await next.load();
                 await next.start(null);
+                // A scrolled shelf stays stable until the reader accepts the new cards.
+                const update=[...host.querySelectorAll('button')].find(b=>!b.hidden&&b.textContent==='Afficher les nouveautés');
+                update?.click();
                 const cards=[...host.querySelectorAll('.mc-card')];
                 const series=cards.find(card=>card.textContent.includes('Hunter x Hunter'));
-                if(!series) throw Error('missing-series');
+                if(!series) throw Error('missing-series-'+cards.map(c=>c.textContent).join('|').slice(0,200));
                 series.click();
                 if(!host.textContent.includes('Numérotation absolue · 10 source')) throw Error('positions');
                 next.close();
