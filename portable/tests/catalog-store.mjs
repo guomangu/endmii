@@ -187,3 +187,20 @@ test('concurrent refusal and reattachment cannot silently agree',async()=>{
   await b.sync()
   assert.equal((await a.sync()).rows[0].conflicts.length,1)
 })
+test('Publication conditionnelle quand deux fenêtres ont validé la même tête',async()=>{
+  const f=fixture()
+  const a=await f.open(),b=await f.open()
+  const db=f.db
+  let writes=0
+  db.compareSet=async(k,expected,record)=>{
+    const seen=db._raw.get(k)
+    if(seen!==(expected??undefined)) throw Error('Catalogue modifié ailleurs.')
+    db._raw.set(k,record)
+    writes++
+  }
+  await Promise.all([a.load(),b.load()])
+  const result=await Promise.allSettled([a.save([film]),b.save([{id:'b',manual:true}])])
+  assert.equal(result.filter(x=>x.status==='fulfilled').length,1)
+  assert.equal(writes,1)
+  assert.equal((await a.load()).rows.length,1)
+})

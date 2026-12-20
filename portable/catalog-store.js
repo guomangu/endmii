@@ -150,7 +150,9 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     return {rows:lookup(live.keys(),options),state:structuredClone(state),...(recovered?{recovered:true}:{})}
   }
   async function manifest(name=headKey){
-    const record=await db.get(name)
+    return decodeHead(await db.get(name))
+  }
+  async function decodeHead(record){
     active()
     if(record==null) return null
     check(record.schema===1)
@@ -196,7 +198,8 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
   }
   async function publish(ids,uploaded,cursor,validate=active){
     const commit=async()=>{
-      if((await manifest())?.generation!==generation)
+      const previous=await db.get(headKey)
+      if((await decodeHead(previous))?.generation!==generation)
         throw new Error('Catalogue modifié ailleurs. Rouvrez Médias.')
       let expired=[]
       if(generation){
@@ -205,14 +208,16 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
         const old=await manifest(backupKey).catch(()=>null)
         const needed=new Set([...pages,...ids])
         expired=(old?.pages || []).filter(id=>!needed.has(id))
-        const previous=await db.get(headKey)
         active()
         await db.set(backupKey,previous)
       }
       const next=randomId()
       const cipher=await pack({version:1,generation:next,pages:ids,sent:[...uploaded],state:cursor},scope)
       validate()
-      await write(scope,cipher)
+      if(db.compareSet){
+        await db.compareSet(headKey,previous,{schema:1,active:{cipher}})
+        active()
+      }else await write(scope,cipher)
       generation=next
       pages=ids
       sent=uploaded
