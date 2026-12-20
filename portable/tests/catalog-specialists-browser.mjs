@@ -32,6 +32,9 @@ try{
       {key:'/works/OL12W',title:'Le Nord',first_publish_year:2020}]}})
     if(url.host==='api.openopus.org') return route.fulfill({headers,json:{status:{success:'true'},composers:[
       {id:'196',complete_name:'Wolfgang Amadeus Mozart',birth:'1756-01-01',portrait:'https://invalid.invalid/'}]}})
+    if(url.host==='musicbrainz.org'&&url.searchParams.get('inc')==='recordings')
+      return route.fulfill({headers,json:{id:'00000000-0000-0000-0000-000000000001',title:'Album',
+        media:[{position:1,tracks:[{position:1,title:'Prélude'}]}]}})
     if(url.host==='musicbrainz.org') return route.fulfill({headers,json:{releases:[
       {id:'00000000-0000-0000-0000-000000000001',title:'Album',country:'FR'}]}})
     return route.abort()
@@ -67,6 +70,10 @@ try{
   async function pick(name,composer=false){
     await page.locator('summary').filter({hasText:name}).click()
     await page.getByText('Autoriser cette recherche sur '+name,{exact:true}).click()
+    if(name==='MusicBrainz'){
+      await page.getByText('Demander les pistes de cette édition à MusicBrainz').click()
+      await page.getByText('1.1 · Prélude',{exact:true}).waitFor({timeout:5000})
+    }
     await page.getByRole('button',{name:composer?'Confirmer le compositeur':'Associer cette notice',exact:true}).click({timeout:6000})
   }
   assert.equal(sent.length,0)
@@ -84,7 +91,8 @@ try{
   await pick('MusicBrainz')
   await page.evaluate(()=>show('audiobook'))
   await pick('BnF')
-  assert.deepEqual(sent,['catalogue.bnf.fr','openlibrary.org','api.openopus.org','musicbrainz.org'])
+  assert.deepEqual(sent,['catalogue.bnf.fr','openlibrary.org','api.openopus.org','musicbrainz.org','musicbrainz.org'])
+  assert.deepEqual(await page.evaluate(()=>chosen[3].tracks),['1.1 · Prélude'])
   assert.deepEqual(await page.evaluate(()=>chosen.map(x=>x.provider)),['BnF','Open Library','Open Opus','MusicBrainz','BnF'])
   console.log('Quatre connecteurs simulés, zéro appel au rendu, seconde consultation BnF locale.')
 }finally{await browser.close()}

@@ -292,14 +292,17 @@ export function onlinePanel(host,title,signal,accept,kind='series',art,existing,
       add(container,'p',service+' recevra le titre « '+q+' » et votre adresse IP. '+(tv?'Les affiches sont facultatives. ':'')+'Les données envoyées ne peuvent pas être rappelées.')
       button(container,'Sur cet appareil',()=>{container.replaceChildren();consent()})
       button(container,'Autoriser cette recherche',()=>start())
-      if(context.enqueue && context.ids?.length && ['series','film','music'].includes(kind)){
+      if(context.enqueue && context.ids?.length && ['series','film','music'].includes(kind) &&
+        (!existing || existing.provider===service&&creditUrl(existing))){
+        const saved=existing||undefined
+        if(saved) add(container,'p','La reprise utilisera uniquement l’identifiant public '+saved.id+'.')
         add(container,'p','La reprise automatique reste autorisée 24 h sur cet appareil, y compris à la réouverture. Annulez-la dans Plan et suivi.')
         button(container,'Autoriser avec reprise automatique',async event=>{
           if(!allowed()) return
           const btn=event.currentTarget
           btn.disabled=true
           try{
-            await context.enqueue({id:crypto.randomUUID(),ids:context.ids,taskId,groupId,kind,provider:tv?'tvmaze':'wikidata',term:q})
+            await context.enqueue({id:crypto.randomUUID(),ids:context.ids,taskId,groupId,kind,provider:tv?'tvmaze':'wikidata',term:saved?String(saved.id):q,saved})
             if(allowed()) container.replaceChildren(document.createTextNode('Recherche enregistrée dans Plan et suivi.'))
           }catch{
             if(allowed()){btn.disabled=false;add(container,'p','Reprise indisponible. Vérifiez le plan et les autorisations.')}

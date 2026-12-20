@@ -97,7 +97,8 @@ export async function onlineRequest(session,input,init={}){
   const c=contexts.get(session), {provider,url}=input
   if(!enabled(session,provider) || !input.groupId || !input.taskId || !session.id ||
      typeof input.allowed!=='function' || !input.allowed()) throw error('denied')
-  if(specialist(provider) && (input.interactiveOnly!==true||input.deferred||input.operation!=='search'||
+  if(specialist(provider) && (input.interactiveOnly!==true||input.deferred||
+      (input.operation!=='search'&&!(provider==='musicbrainz'&&input.operation==='details'))||
       provider==='musicbrainz'&&!identifiedClient())) throw error('denied')
   const target=new URL(url)
   if(!origins[provider].includes(target.origin)||target.username||target.password||target.hash||

@@ -86,6 +86,17 @@ export function specialistProjection(provider,data){
     verify(String(data.status?.success)==='true'&&Array.isArray(data.composers)&&data.composers.length<=500)
     items=data.composers.slice(0,8).map(d=>({id:String(d.id),name:d.complete_name,
       summary:[year(d.birth),year(d.death),clean(d.epoch)].filter(Boolean).join(' · ')}))
+  }else if(provider==='musicbrainz'&&Array.isArray(data.media)){
+    verify(mbid.test(data.id)&&data.media.length<=30)
+    const tracks=[]
+    for(const disc of data.media){
+      verify(Array.isArray(disc.tracks)&&disc.tracks.length<=200)
+      for(const row of disc.tracks){
+        const name=clean(row.title||row.recording?.title)
+        if(name&&tracks.length<200) tracks.push([disc.position,row.position].filter(Number.isSafeInteger).join('.')+' · '+name)
+      }
+    }
+    items=[{id:data.id,name:data.title,year:data.date,tracks}]
   }else if(provider==='musicbrainz'){
     verify(Array.isArray(data.releases)&&data.releases.length<=5)
     items=data.releases.map(d=>({id:d.id,name:d.title,year:d.date,
@@ -96,6 +107,8 @@ export function specialistProjection(provider,data){
   for(const row of items){
     const item={provider:names[provider],id:row?.id,name:clean(row?.name),year:year(row?.year),
       summary:clean(row?.summary,600),language:clean(row?.language,32)}
+    if(provider==='musicbrainz'&&Array.isArray(row?.tracks)&&row.tracks.length<=200)
+      item.tracks=row.tracks.map(v=>clean(v,260)).filter(Boolean)
     if(item.name&&additionalCreditUrl(item)) notices.push(item)
   }
   verify(!items.length||notices.length)
@@ -170,6 +183,25 @@ export function specialistPanel(parent,{kind,title,composer,enabled,request,allo
           renderAdditionalCredit(card,item)
           const save=id==='openopus'?acceptComposer:accept
           if(!save||transient) continue
+          if(id==='musicbrainz'){
+            const load=add(card,'button','Demander les pistes de cette édition à MusicBrainz')
+            load.type='button'
+            load.onclick=async()=>{
+              if(!valid()) return
+              load.disabled=true
+              try{
+                const url='https://musicbrainz.org/ws/2/release/'+item.id+'?inc=recordings&fmt=json'
+                const response=await request({provider:id,url,operation:'details',kind,signal:ctrl.signal,allowed:valid,interactiveOnly:true})
+                verify(response.ok)
+                const data=specialistProjection(id,await response.json()).notices[0]
+                verify(data?.id===item.id&&data.tracks?.length)
+                if(!valid()) return
+                add(card,'p',data.tracks.join(' · '))
+                if(!/no-store/i.test(response.headers.get('cache-control')||'')) item.tracks=data.tracks
+                else add(card,'small','Pistes temporaires, sans enregistrement.')
+              }catch{if(valid()) add(card,'p','Pistes indisponibles pour cette édition.')}
+            }
+          }
           const choose=add(card,'button',id==='openopus'?'Confirmer le compositeur':'Associer cette notice')
           choose.type='button'
           choose.onclick=async()=>{
@@ -180,7 +212,7 @@ export function specialistPanel(parent,{kind,title,composer,enabled,request,allo
           }
         }
       }catch{if(valid()) results.textContent='Notice différée ou indisponible. Consultez le suivi.'}
-      finally{active.delete(ctrl);if(valid()) action.disabled=false}
+      finally{if(valid()) action.disabled=false}
     }
   }
   return dispose
