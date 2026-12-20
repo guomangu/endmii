@@ -1,0 +1,149 @@
+// Device-only, bounded replaceable slots. A stale directory cannot authenticate
+// another picture because the provider identity participates in the AAD.
+import {sha256,seal,unseal} from './crypto.js'
+import {defaultIndexBackend} from './local-index.js'
+import {validJpeg,creditUrl} from './catalog-online.js'
+
+const encode=new TextEncoder(), decode=new TextDecoder('utf-8',{fatal:true})
+export async function createArtCache(session,key,identity,db=defaultIndexBackend(),capacity=48){
+  const scope=await sha256(JSON.stringify(['art-v1',identity.profileId,identity.prefix,identity.origin,session.access]))
+  const address=async slot=>'guuu.index.v1.'+await sha256(scope+'|'+slot)
+  const head=await address('directory')
+  const aad=ref=>'GUUU-catalog-art-v1|'+scope+'|'+ref
+  let chain=Promise.resolve()
+  const check=id=>{
+    if(!key||session.signal.aborted||!session.hasEntry(id)) throw new Error('Illustration indisponible.')
+  }
+  session.signal.addEventListener('abort',()=>{key=null},{once:true})
+  const serial=fn=>{
+    const run=chain.then(()=>globalThis.navigator?.locks?.request(head,fn)??fn())
+    chain=run.catch(()=>{})
+    return run
+  }
+  async function directory(){
+    const record=await db.get(head)
+    if(!record) return []
+    try{
+      const data=JSON.parse(decode.decode(await unseal(key,record.active.cipher,aad('directory'))))
+      if(Array.isArray(data)&&data.length<=capacity&&data.every(x=>Number.isSafeInteger(x.slot)&&
+        x.slot>=0&&x.slot<capacity&&typeof x.ref==='string'&&Number.isSafeInteger(x.size)&&x.size>0)) return data
+    }catch{ /* The directory is regenerable. Never recover an unauthenticated picture. */ }
+    return []
+  }
+  async function write(id,slot,ref,bytes){
+    const cipher=await seal(key,bytes,aad(ref))
+    check(id)
+    await db.set(slot,{schema:1,active:{cipher}})
+    check(id)
+  }
+  async function publish(id,items){
+    await write(id,head,'directory',encode.encode(JSON.stringify(items)))
+  }
+  function save(id,item,blob,valid=()=>true){
+    return serial(async()=>{
+      check(id)
+      const ref=creditUrl(item)
+      if(!ref||blob.type!=='image/jpeg'||blob.size>512000) return false
+      const bytes=new Uint8Array(await blob.arrayBuffer())
+      if(!validJpeg(bytes)) return false
+      const items=(await directory()).filter(x=>x.ref!==ref)
+      const maxBytes=globalThis.guuuLocalState?1536000:8192000
+      let total=items.reduce((sum,x)=>sum+x.size,bytes.length)
+      while(items.length>=capacity||total>maxBytes){
+        const old=items.shift()
+        total-=old.size
+        check(id)
+        await db.del(await address(old.slot))
+      }
+      let slot=0
+      while(items.some(x=>x.slot===slot)) slot++
+      if(!valid()) return false
+      const location=await address(slot)
+      try{
+        await write(id,location,ref,bytes)
+        if(!valid()){await db.del(location);return false}
+        await publish(id,[...items,{ref,slot,size:bytes.length}])
+        return true
+      }catch(error){
+        if(error.name==='QuotaExceededError'||/quota/i.test(error.message)){
+          for(const row of items) await db.del(await address(row.slot))
+          await db.del(head)
+          await db.del(location)
+        }
+        throw error
+      }
+    })
+  }
+  function read(id,item){
+    return serial(async()=>{
+      check(id)
+      const ref=creditUrl(item)
+      if(!ref) return
+      const entry=(await directory()).find(x=>x.ref===ref)
+      if(!entry) return
+      const record=await db.get(await address(entry.slot))
+      const cipher=record?.active?.cipher
+      if(!cipher||cipher.length>512029) return
+      const bytes=await unseal(key,cipher,aad(ref))
+      check(id)
+      if(bytes.length===entry.size&&validJpeg(bytes)) return new Blob([bytes],{type:'image/jpeg'})
+    })
+  }
+  return {save,read}
+}
+
+// The view only reads encrypted local illustrations. No URL from the network
+// or a file name can become an image source.
+export function artworkView(session){
+  let pending, generation=0
+  const urls=new Set(), observers=new Set()
+  const cache=()=>pending??=session.openCatalogArt()
+  function clear(){
+    generation++
+    for(const observer of observers) observer.disconnect()
+    observers.clear()
+    for(const url of urls) URL.revokeObjectURL(url)
+    urls.clear()
+  }
+  session.signal.addEventListener('abort',clear,{once:true})
+  const allowed=row=>!session.signal.aborted&&session.hasEntry(row.id)
+  function show(node,row){
+    if(!creditUrl(row.editorial)||!allowed(row)) return
+    const token=generation
+    const valid=()=>generation===token&&node.isConnected&&allowed(row)
+    async function draw(){
+      if(!valid()) return
+      const blob=await (await cache()).read(row.id,row.editorial)
+      if(!blob||!valid()) return
+      const img=new Image()
+      const url=URL.createObjectURL(blob)
+      urls.add(url)
+      img.src=url
+      img.alt=''
+      img.width=180
+      img.style.cssText=node.tagName==='B'?
+        'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;mask-image:linear-gradient(black 50%,transparent)':
+        'max-width:100%;height:auto;border-radius:12px'
+      await img.decode()
+      if(valid()) node.prepend(img)
+    }
+    const start=()=>draw().catch(()=>{})
+    if(!globalThis.IntersectionObserver){queueMicrotask(start);return}
+    const observer=new IntersectionObserver(events=>{
+      if(!events.some(e=>e.isIntersecting)) return
+      observer.disconnect()
+      observers.delete(observer)
+      start()
+    },{rootMargin:'180px'})
+    observers.add(observer)
+    observer.observe(node)
+  }
+  return {clear,show,forRow(row){
+    const token=generation
+    return {save:async(item,blob,live)=>{
+      const valid=()=>allowed(row)&&generation===token&&live()
+      if(!valid()) return false
+      return (await cache()).save(row.id,item,blob,valid)
+    }}
+  }}
+}

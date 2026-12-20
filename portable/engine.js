@@ -839,6 +839,11 @@ class Session {
       yield structuredClone(entry)
     }
   }
+  async openCatalogArt(){
+    const {createArtCache}=await import('./catalog-art.js')
+    this.#active()
+    return createArtCache(this,this.#key,this.#localIndexIdentity())
+  }
   async openMediaCatalog(){
     const {createCatalog}=await import('./catalog-store.js')
     this.#active()
