@@ -1803,6 +1803,7 @@ async function catalogAction(roots){
           else { $('search').value=entry.name; render() }
         },
         play:entries=>run(s=>preview(s,entries[0],entries)),
+        playlist:entries=>addToPlaylist(entries[0],entries),
         report:()=>error('Médiathèque indisponible. Vos fichiers restent accessibles.')
       })
       await mediaCenter.load()
