@@ -297,7 +297,14 @@ try{
   await cdp.send('Emulation.setPageScaleFactor',{pageScaleFactor:2})
   await page.waitForFunction(()=>Math.abs(visualViewport.scale-2)<0.01)
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
-  await home.getByText('← Retour',{exact:true}).tap()
+  const back=home.getByText('← Retour',{exact:true})
+  // Bring the target into the magnified visual viewport before tapping.
+  await back.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}))
+  assert.ok(await back.evaluate(el=>{
+    const r=el.getBoundingClientRect()
+    return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el
+  }))
+  await back.tap({timeout:5000})
   await nord.waitFor()
   await cdp.send('Emulation.setPageScaleFactor',{pageScaleFactor:1})
   await cdp.send('Emulation.clearDeviceMetricsOverride')
