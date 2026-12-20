@@ -65,7 +65,6 @@ function wikiCandidates(raw,kind){
     if(typeof entry.description!=='string'||!expected.test(entry.description)) continue
     const summary=entry.description.slice(0,600)
     items.push({id:entry.id,name:entry.label,summary,year:summary.match(/\b(?:19|20)\d{2}\b/)?.[0]||''})
-    if(items.length===5) break
   }
   return items
 }
@@ -76,7 +75,7 @@ export function creditUrl(item){
 }
 function candidates(raw){
   if(!Array.isArray(raw) || raw.length>50) throw failure('invalid')
-  return raw.slice(0,5).map(({show})=>{
+  return raw.map(({show})=>{
     if(!Number.isSafeInteger(show?.id)||show.id<1||typeof show.name!=='string'||!show.name.trim()||show.name.length>240)
       throw failure('invalid')
     return {...seriesDetails(show),name:show.name,id:show.id,year:/^\d{4}-/.test(show.premiered)?show.premiered.slice(0,4):'',
@@ -206,14 +205,15 @@ export function provider(request=()=>Promise.reject(failure('denied')),wait=dela
   }
   return {
     canSave:()=>!transient,
-    search(title,kind='series'){
+    search(title,kind='series',{all=false}={}){
+      const select=promise=>all?promise:promise.then(items=>items.slice(0,5))
       const q=queryTitle(title)
       if(!q) return Promise.reject(failure('title'))
       if(['film','music','artist'].includes(kind)){
         const params=new URLSearchParams({action:'wbsearchentities',language:'fr',uselang:'fr',format:'json',origin:'*',limit:'20',search:q})
-        return queue(wikidata+'?'+params,false,kind)
+        return select(queue(wikidata+'?'+params,false,kind))
       }
-      return queue('https://api.tvmaze.com/search/shows?q='+encodeURIComponent(q))
+      return select(queue('https://api.tvmaze.com/search/shows?q='+encodeURIComponent(q)))
     },
     async details(item){
       if(!['TVmaze','Wikidata'].includes(item?.provider)||!creditUrl(item)) throw failure('invalid')

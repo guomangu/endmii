@@ -179,10 +179,10 @@ function positions(list){
 }
 
 async function verifiedDetails(api,id,kind,valid,required){
-  const found=await api.search(id.term,kind)
+  // Inspect the entire bounded response, including names outside the
+  // five suggestions displayed in the manual picker.
+  const found=await api.search(id.term,kind,{all:true})
   if(!valid()||!api.canSave()) return
-  // The provider exposes only five results. A full page may hide homonyms.
-  if(required&&found.length>=5) return
   const compatible=found.filter(item=>normalized(item.name)===id.name&&(!id.year||!item.year||String(item.year)===id.year))
   const dated=compatible.filter(item=>item.year && String(item.year)===id.year)
   const corroborate=id.provider==='Wikidata'&&dated.length>0&&dated.length<compatible.length
@@ -230,7 +230,9 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       start=performance.now()
     }
   }
+  const paused=new Set()
   for(const {id,provider,list} of actions.values()){
+    if(paused.has(provider)) continue
     if(!active()){stats.stopped=true;break}
     const required=id.year?null:positions(list)
     if(required&&(required.size<2||dated.has(id.name))){stats.ambiguous++;continue}
@@ -250,7 +252,13 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       }
     }catch(error){
       if(active()) stats.errors++
-      if(!active()||['budget','storage','denied','limit','cancelled'].includes(error.code)){
+      if(active()&&error.code==='budget'&&error.groupOnly) continue
+      if(active()&&['limit','denied','network'].includes(error.code)){
+        paused.add(provider)
+        stats.stopped=true
+        continue
+      }
+      if(!active()||['budget','storage','cancelled'].includes(error.code)){
         stats.stopped=true
         break
       }

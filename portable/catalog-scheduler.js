@@ -85,11 +85,12 @@ function debit(state,s,taskId,groupId,now){
     if(s.profile==='economy'&&s.limited&&!s.explicit) throw failure('budget')
     if(state.starts.reduce((n,r)=>n+r.bytes,0)+imageMax>cap('imageBytes',25*1024**2)) throw failure('budget')
   }else{
-    if(group.spent>=cap('group',groupMax)||task.spent>=cap('task',taskMax)||
-      state.starts.filter(r=>!r.image).length>=cap('daily',1000)||
-      s.profile==='economy'&&group[kind]) throw failure('budget')
+    if(task.spent>=cap('task',taskMax)||
+      state.starts.filter(r=>!r.image).length>=cap('daily',1000)) throw failure('budget')
+    if(group.spent>=cap('group',groupMax)||s.profile==='economy'&&group[kind])
+      throw Object.assign(failure('budget'),{groupOnly:true})
     if(!group.providers.includes(s.provider)){
-      if(group.providers.length>=cap('providers',providerMax)) throw failure('budget')
+      if(group.providers.length>=cap('providers',providerMax)) throw Object.assign(failure('budget'),{groupOnly:true})
       group.providers.push(s.provider)
     }
     group[kind]++

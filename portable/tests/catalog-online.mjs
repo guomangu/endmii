@@ -97,3 +97,12 @@ test('T06 — fermer une fiche ne contourne pas Retry-After',async()=>{
   }
   assert.equal(calls,1)
 })
+
+test('Le choix automatique examine aussi les homonymes au-delà des cinq suggestions',async()=>{
+  const results=Array.from({length:7},(_,i)=>({show:{id:i+1,name:i%6?'Voisin '+i:'Rivages'}}))
+  const api=provider(async()=>Response.json(results),async()=>{})
+  assert.equal((await api.search('Rivages')).length,5)
+  const all=await api.search('Rivages','series',{all:true})
+  assert.equal(all.filter(item=>item.name==='Rivages').length,2)
+  api.close()
+})
