@@ -355,3 +355,7 @@ Les références documentent les composants. Leur combinaison dans GUUU reste à
 ## 12. Consigne de démarrage à transmettre à l’agent
 
 > Commence par les lots 0 et 1. Lis les contraintes du dépôt et inventorie les composants réutilisables. Livre d’abord une preuve de lecture aléatoire avec un fichier généré localement, puis un espace S3 de test explicitement configuré. Si le fournisseur est absent, termine les tests locaux et marque les essais distants non exécutés. Compare simplicité, charge mémoire, octets transférés, latence et récupération. Ne commence pas les extensions avant d’avoir établi le chemin de lecture et les garanties de partage. Maintiens un journal des décisions et des tests afin qu’un autre agent puisse reprendre sans dépendre de l’historique de conversation.
+
+## Media Center
+
+La [spécification V1](MEDIA_CENTER.md) complète les exigences du Drive pour la médiathèque virtuelle.
