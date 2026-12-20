@@ -61,12 +61,12 @@ export function createJob(session,{onChange,onError}){
   function emit(){
     if(active()) onChange({rows:Array.from(rows.values()).filter(r=>!r.removed&&allowed(r.id)),state:{...state},progress:{...progress}})
   }
-  function serial(fn){
+  function serial(fn,propagate=false){
     const result=pending.then(async()=>{
       if(active()) return fn()
     })
-    pending=result.catch(error=>{if(active()&&error.name!=='AbortError') onError(error)})
-    return pending
+    pending=result.catch(error=>{if(!propagate&&active()&&error.name!=='AbortError') onError(error)})
+    return propagate?result:pending
   }
   function hydrate(data){
     rows.clear()
@@ -182,11 +182,11 @@ export function createJob(session,{onChange,onError}){
         emit()
       })
     },
-    save(delta,patch={}){return serial(async()=>{await commit(delta,patch);emit()})},
+    save(delta,patch={}){return serial(async()=>{await commit(delta,patch);emit()},true)},
     sync(){return serial(async()=>{
       if(running) throw new Error('Suspendez l’analyse avant la synchronisation.')
       const data=await store.sync()
       if(active()) hydrate(data)
-    })}
+    },true)}
   }
 }
