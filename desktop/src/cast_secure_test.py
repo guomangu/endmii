@@ -37,19 +37,26 @@ class SecureCast(unittest.TestCase):
             def send_message(self, message, **kwargs):
                 sent.append(message)
                 self.receive_message(None, dict(message, type='pair', id='other'))
-                self.receive_message(None, dict(message, type='pair'))
+                if message['type'] == 'hello':
+                    self.receive_message(None, dict(message, type='pair'))
+                else:
+                    self.receive_message(None, message)
+                    self.receive_message(None, dict(id=SESSION, type='ended'))
+                    self.channel_disconnected()
 
         hello = dict(id=SESSION, type='hello')
+        packet = dict(id=SESSION, type='packet', n=1, data='YWJj')
         stream = io.BytesIO(b''.join(json.dumps(obj).encode() + b'\n' for obj in
-                                     [CONFIG, hello, dict(hello, type='start')]))
+                                     [CONFIG, hello, packet]))
         output = io.StringIO()
         module = SimpleNamespace(BaseController=Controller)
         with patch.object(bridge, 'connect', return_value=tv), patch.dict(
                 sys.modules, {'pychromecast.controllers': module}):
-            with self.assertRaises(ValueError):
-                bridge.run(stream, output)
-        self.assertEqual(sent, [hello])
-        self.assertEqual(list(map(json.loads, output.getvalue().splitlines())), [{'ready': True}, dict(hello, type='pair')])
+            bridge.run(stream, output)
+        self.assertEqual(sent, [hello, packet])
+        self.assertEqual(list(map(json.loads, output.getvalue().splitlines())), [
+            {'ready': True}, dict(hello, type='pair'), packet,
+            dict(id=SESSION, type='ended'), dict(id=SESSION, type='error')])
         tv.disconnect.assert_called_once()
 
 

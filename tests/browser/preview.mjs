@@ -166,23 +166,9 @@ try {
       await page.locator('header #cast-open').click();
       const cast = page.locator('dialog#cast-dialog');
       await cast.waitFor();
-      await cast.getByText('La recherche et la diffusion nécessitent le bureau déverrouillé.').waitFor();
-      for (const id of ['file', 'discover', 'device', 'consent', 'start']) {
-        const control = cast.locator('#cast-' + id);
-        await control.waitFor();
-        assert.ok(await control.isDisabled(), 'Commande active dans l’aperçu : ' + id);
-      }
-      for (const id of ['file', 'device']) {
-        const choices = cast.locator('#cast-' + id);
-        assert.equal(await choices.inputValue(), '');
-        assert.equal(await choices.locator('option:not([value=""])').count(), 0);
-      }
-      assert.equal(await cast.locator('#cast-duration option[value="720"]').count(), 0);
-      for (const duration of [30, 180]) {
-        assert.equal(await cast.locator(`#cast-duration option[value="${duration}"]`).count(), 1);
-      }
-      assert.equal(await cast.locator('#cast-consent').isChecked(), false);
-      for (const id of ['page', 'play', 'pause', 'stop', 'volume', 'seek']) {
+      await cast.getByRole('heading', {name:'Diffusion chiffrée'}).waitFor();
+      await cast.getByText('Ce lecteur local ne transmet aucun fichier.', {exact:false}).waitFor();
+      for (const id of ['file', 'discover', 'device', 'consent', 'start', 'duration', 'page', 'play', 'pause', 'stop', 'volume', 'seek']) {
         assert.equal(await cast.locator('#cast-' + id).count(), 0);
       }
       assert.ok(await cast.evaluate(el => el.scrollWidth <= el.clientWidth));
