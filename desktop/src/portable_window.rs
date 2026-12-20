@@ -456,6 +456,82 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Nécessite Xvfb et un bus de session isolé"]
+    fn private_webkit_media_center() {
+        gtk::init().unwrap();
+        let server = DesktopServer::start().unwrap();
+        let root = server.url().to_owned();
+        let tmp = tempfile::tempdir().unwrap();
+        let directory = tmp.path().join("media");
+        let view = WebView::with_context(&WebContext::new_ephemeral());
+        let window = gtk::Window::new(gtk::WindowType::Toplevel);
+        navigate(
+            &view,
+            root.clone(),
+            format!("blob:{}", root.strip_suffix("portable/").unwrap()),
+        );
+        crate::local_state::attach_in(&view, &root, directory.clone());
+        window.add(&view);
+        window.show_all();
+        view.connect_load_changed(move |view,event|{
+            if event!=webkit2gtk::LoadEvent::Finished { return }
+            view.evaluate_javascript(r#"
+              (async()=>{
+                document.title='catalog-import';
+                const {mount}=await import(new URL('./catalog-ui.js',location.href).href);
+                const {createCatalog}=await import(new URL('./catalog-store.js',location.href).href);
+                const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+                const identity={profileId:'a'.repeat(64),origin:'localhost',prefix:'test'};
+                const entries=['Horizon.S02E02.mkv','Horizon.S02E01.mkv','Horizon.fr.srt'].map((name,i)=>({name,id:String(i),parent:''}));
+                const index=new Map(entries.map(row=>[row.id,row]));
+                const session={access:'owner',signal:new AbortController().signal,entries,hasEntry:id=>index.has(id)};
+                session.openMediaCatalog=()=>createCatalog(session,key,identity,null);
+                const host=document.getElementById('catalog-home');
+                document.body.append(host,document.getElementById('catalog-progress'));
+                host.hidden=false;
+                document.title='catalog-mount';
+                const ui=mount(session,{index:()=>index,report:e=>{document.title='catalog-error-'+e?.message+'-'+e?.stack?.slice(0,200)}});
+                await ui.load();
+                document.title='catalog-start';
+                await ui.start(null);
+                if(!host.querySelector('.mc-card')?.textContent.includes('Horizon')) throw Error('card-'+document.getElementById('catalog-progress').textContent);
+                host.querySelector('.mc-card').click();
+                if(!host.textContent.includes('Saison 2')) throw Error('season');
+                ui.close();
+                document.title='catalog-reload';
+                const reopened=await session.openMediaCatalog();
+                const data=await reopened.load();
+                if(data.rows.length!==2||data.rows.some(r=>r.title!=='Horizon')) throw Error('restore');
+                reopened.close();
+                document.title='catalog-ok';
+              })().catch(e=>{document.title='failed-'+document.title+'-'+e.message});
+              true
+            "#,None,None,None::<&gio::Cancellable>,|result|{assert!(result.is_ok())});
+        });
+        view.load_uri(&root);
+        let begin = std::time::Instant::now();
+        while begin.elapsed().as_secs() < 30 {
+            gtk::main_iteration_do(false);
+            if view
+                .title()
+                .is_some_and(|s| s == "catalog-ok" || s.starts_with("failed-"))
+            {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let title = view.title();
+        window.close();
+        assert_eq!(title.as_deref(), Some("catalog-ok"));
+        assert!(!directory.join("state.json").exists());
+        assert!(fs::read_dir(&directory).unwrap().count() >= 3);
+        for entry in fs::read_dir(directory).unwrap() {
+            let bytes = fs::read(entry.unwrap().path()).unwrap();
+            assert!(!bytes.windows(7).any(|w| w == b"Horizon"));
+        }
+    }
+
+    #[test]
     #[ignore = "Nécessite GTK et un gestionnaire de fenêtres isolé avec plein écran"]
     fn private_webkit_fullscreen() {
         gtk::init().unwrap();

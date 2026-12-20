@@ -332,6 +332,18 @@ fn execute(root: &Path, r: Request) -> Option<Value> {
     Some(json!({"value":true}))
 }
 pub fn attach(view: &WebView, root: &str) {
+    if cfg!(test) {
+        return;
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        attach_in(
+            view,
+            root,
+            std::path::PathBuf::from(home).join(".local/state/guuu-drive"),
+        );
+    }
+}
+pub(crate) fn attach_in(view: &WebView, root: &str, directory: std::path::PathBuf) {
     let Some(manager) = view.user_content_manager() else {
         return;
     };
@@ -366,18 +378,12 @@ pub fn attach(view: &WebView, root: &str) {
         let id = req.id.clone();
         let weak = view.downgrade();
         let expected = expected.clone();
+        let directory = directory.clone();
         glib::MainContext::default().spawn_local(async move {
-            let result = gio::spawn_blocking(move || {
-                if cfg!(test) {
-                    return None;
-                }
-                let directory = std::path::PathBuf::from(std::env::var_os("HOME")?)
-                    .join(".local/state/guuu-drive");
-                execute(&directory, req)
-            })
-            .await
-            .ok()
-            .flatten();
+            let result = gio::spawn_blocking(move || execute(&directory, req))
+                .await
+                .ok()
+                .flatten();
             let Some(view) = weak
                 .upgrade()
                 .filter(|v| v.uri().as_deref() == Some(expected.as_str()))
