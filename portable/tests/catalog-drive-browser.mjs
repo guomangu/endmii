@@ -74,20 +74,27 @@ try{
   const rows=page.locator('#entries .entry')
   await rows.first().waitFor()
   console.log('Drive ouvert')
-  await page.click('#catalog-start')
   await page.click('#nav-media')
   await home.waitFor()
   assert.equal(await page.locator('#entries').isVisible(),false)
   assert.equal(await rows.count(),0)
   assert.equal(await page.getByRole('navigation',{name:'Pages de fichiers'}).count(),0)
+  await home.getByRole('button',{name:'Classer tous les fichiers',exact:true}).click()
   await progress.getByText('Analyse terminée',{exact:false}).waitFor()
   await home.locator('.mc-card').first().waitFor()
   console.log('Catalogue prêt')
-  for(const width of [1366,390]){
-    await page.setViewportSize({width,height:900})
-    await page.screenshot({path:'target/qa-rc30/media-'+width+'.png'})
-    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  async function capture(stage,card){
+    for(const width of [1366,390]){
+      await page.setViewportSize({width,height:900})
+      await page.evaluate(()=>window.scrollTo(0,0))
+      await page.screenshot({path:'target/qa-rc30/'+stage+'-'+width+'.png'})
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+      const box=await card.boundingBox()
+      console.log(stage,width,box)
+      assert.ok(box && box.y>=0 && box.y+box.height<=900 && box.x>=0 && box.x+box.width<=width)
+    }
   }
+  await capture('media',home.locator('.mc-card').first())
   await page.setViewportSize({width:1366,height:900})
   await page.click('#nav-files')
   await rows.first().waitFor()
@@ -102,14 +109,22 @@ try{
   assert.deepEqual(await page.evaluate(()=>window.calls),[])
   await home.getByText('Autoriser les fiches automatiques',{exact:true}).click()
   await page.waitForFunction(()=>window.release!==undefined,null,{timeout:10000})
-  const start=await page.evaluate(()=>{
-    document.querySelector('.mc-card').scrollIntoView()
-    return document.querySelector('.mc-card').getBoundingClientRect().top
+  // Compare the screen position of the same DOM node, not scrollY.
+  const anchor=await home.locator('.mc-rail').last().locator('.mc-card').first().elementHandle()
+  const start=await anchor.evaluate(node=>{
+    node.scrollIntoView({block:'center'})
+    return node.getBoundingClientRect().top
   })
   assert.ok(await page.evaluate(()=>scrollY>0))
   await page.evaluate(()=>window.release())
   await home.locator('.mc-auto').filter({hasText:/1 fiche associée/}).waitFor()
-  const end=await page.locator('.mc-card').first().evaluate(n=>n.getBoundingClientRect().top);assert.ok(Math.abs(start-end)<5,JSON.stringify({start,end}))
+  const end=await anchor.evaluate(node=>node.isConnected?node.getBoundingClientRect().top:null)
+  assert.ok(end!==null && Math.abs(start-end)<5,JSON.stringify({start,end}))
+  await home.getByRole('button',{name:'Afficher les nouveautés'}).click()
+  const verified=home.locator('.mc-rail[aria-label="Vérifiés"] .mc-card[data-verified]').filter({hasText:'Aube'})
+  await verified.waitFor()
+  assert.equal(await verified.count(),1)
+  await capture('automatique',verified)
   assert.deepEqual(await page.evaluate(()=>window.denied),[])
   assert.deepEqual(await page.evaluate(()=>window.calls),['https://api.tvmaze.com/search/shows?q=Aube','https://api.tvmaze.com/shows/123?embed%5B%5D=episodes&embed%5B%5D=cast'])
   assert.deepEqual(errors,[])
