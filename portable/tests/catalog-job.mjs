@@ -87,3 +87,45 @@ test('Quota pendant le lot, reprise réduite, renommage et remplacement signalé
   assert.equal(errors.length,1)
   job.close()
 })
+
+test('Réidentifier propose sans publier, ferme la session et ignore les résultats tardifs', async()=>{
+  const controller=new AbortController(), entries=[{id:'a',name:'Orbite.2020.mp4'}]
+  let current,writes=0
+  const session={entries,signal:controller.signal,openMediaCatalog:()=>({
+    load:()=>({rows:[{id:'a',title:'Choix',manual:true,watched:true}]}),
+    close(){},save(){writes++}
+  })}
+  const job=createJob(session,{onError:assert.fail,onChange:view=>{current=view}})
+  const proposals=await job.start(['a'],{preview:true})
+  assert.equal(proposals[0].title,'Orbite')
+  assert.equal(proposals[0].watched,true)
+  assert.equal(current.rows[0].title,'Choix')
+  assert.equal(writes,0)
+  await job.save(proposals)
+  assert.equal(current.rows[0].title,'Orbite')
+  controller.abort()
+  await job.start()
+  assert.equal(writes,1)
+})
+
+test('Un échec de démarrage du worker bascule sur le traitement fractionné',async()=>{
+  const original=globalThis.Worker
+  let view,closed=0
+  globalThis.Worker=class{
+    postMessage(){queueMicrotask(()=>this.onerror({preventDefault(){}}))}
+    terminate(){closed++}
+  }
+  try{
+    const session={entries:[{id:'a',name:'Nord.S01E01.mp4'}],signal:new AbortController().signal,
+      openMediaCatalog:()=>({load:()=>({rows:[]}),close(){},save(){}})}
+    const job=createJob(session,{onError:assert.fail,onChange:v=>{view=v}})
+    await job.start()
+    assert.equal(view.progress.status,'done')
+    assert.equal(view.rows.length,1)
+    assert.ok(closed>0)
+    job.close()
+  }finally{
+    if(original===undefined) delete globalThis.Worker
+    else globalThis.Worker=original
+  }
+})

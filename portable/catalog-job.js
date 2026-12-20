@@ -4,9 +4,14 @@ import {openCatalog} from './catalog-store.js'
 // Classification stays under the user's control. Technical observations
 // describe the current index, never an older version of the same source.
 function refreshSource(prev,row){
-  if(!prev?.manual) return typeof prev?.watched==='boolean'?{...row,watched:prev.watched}:row
+  if(!prev?.manual){
+    if(prev) for(const key of ['watched','artistEditorial','saga','edition','collection']){
+      if(key in prev) row[key]=prev[key]
+    }
+    return row
+  }
   const next={...prev}
-  for(const key of ['name','parent','media','size','knownTags','mime','revision','modified','importedAt']){
+  for(const key of ['name','parent','media','size','knownTags','mime','revision','modified','importedAt','signature','sidecarCandidates']){
     if(key in row) next[key]=row[key]
     else delete next[key]
   }
@@ -19,53 +24,65 @@ function refreshSource(prev,row){
 
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0))
 
-async function* batches(session,roots,batch,signal){
-  let worker, entries=[]
+async function* batches(session,roots,batch,signal,rows,useWorker=true){
+  let worker, rejectPending
+  const stop=()=>{worker?.terminate();rejectPending?.(signal.reason)}
   try{
-    if(typeof Worker==='function'){
+    if(useWorker && typeof Worker==='function'){
       try{ worker=new Worker(new URL('./catalog-worker.js',import.meta.url),{type:'module'}) }
       catch { /* local fallback */ }
     }
-    let failure, rejectPending
-    if(worker) worker.onerror=event=>{
-      event.preventDefault()
-      failure=new Error('Analyse interrompue')
-      rejectPending?.(failure)
-    }
-    const stop=()=>{worker?.terminate();rejectPending?.(signal.reason)}
-    signal.addEventListener('abort',stop,{once:true})
-    let count=0
-    for(const entry of session.catalogEntries?.()??session.entries){
+    const send=request=>new Promise((resolve,reject)=>{
       signal.throwIfAborted()
-      entries.push(project(entry))
+      rejectPending=reject
+      worker.onmessage=event=>resolve(event.data)
+      worker.onmessageerror=worker.onerror=event=>{
+        event.preventDefault()
+        reject(Object.assign(new Error('Analyse interrompue'),{workerFailed:true}))
+      }
+      worker.postMessage(request)
+    })
+    signal.addEventListener('abort',stop,{once:true})
+    const reuse=new Map()
+    let count=0, entries=[], signatures=[]
+    for(const raw of session.catalogEntries?.()??session.entries){
+      signal.throwIfAborted()
+      const entry=project(raw)
+      entries.push(entry)
+      const signature=rows?.get(entry.id)?.signature
+      if(signature!==undefined){
+        if(worker) signatures.push([entry.id,signature])
+        else reuse.set(entry.id,{signature})
+      }
       if(++count%batch===0){
-        if(worker){worker.postMessage({entries});entries=[]}
-        await tick()
+        if(worker){await send({entries,signatures});entries=[];signatures=[]}
+        else await tick()
       }
     }
     if(!worker){
-      for(const value of analyzeSteps(entries,roots,batch)){
+      for(const value of analyzeSteps(entries,roots,batch,reuse)){
         signal.throwIfAborted()
         yield value
         await tick()
       }
       return
     }
-    worker.postMessage({entries})
+    if(entries.length) await send({entries,signatures})
     let request={roots,batch}
     while(true){
-      signal.throwIfAborted()
-      if(failure) throw failure
-      const result=await new Promise((resolve,reject)=>{
-        rejectPending=reject
-        worker.onmessage=event=>resolve(event.data)
-        worker.postMessage(request)
-      })
+      const result=await send(request)
       if(result.done) break
       yield result.value
       request={}
     }
-  }finally{worker?.terminate()}
+  }catch(error){
+    if(!error.workerFailed||signal.aborted) throw error
+    worker.terminate()
+    yield* batches(session,roots,batch,signal,rows,false)
+  }finally{
+    signal.removeEventListener('abort',stop)
+    worker?.terminate()
+  }
 }
 
 export function createJob(session,{onChange,onError}){
@@ -115,10 +132,27 @@ export function createJob(session,{onChange,onError}){
     running?.abort()
     running=undefined
   }
-  async function start(roots=null){
+  async function start(roots=null,{preview=false}={}){
     await load()
     if(!active()||!store) return
-    if(running && JSON.stringify(roots)===JSON.stringify(progress.roots)) return
+    if(preview){
+      if(running) throw new Error('Suspendez l’analyse avant la prévisualisation.')
+      const revision=session.revision, proposals=new Map()
+      for await(const part of batches(session,roots,100,session.signal)){
+        if(!active()||session.revision!==revision) throw new Error('Aperçu périmé.')
+        for(const row of part.rows){
+          const prev=rows.get(row.id)
+          if(!allowed(row.id)||prev?.conflicts?.length) continue
+          proposals.set(row.id,refreshSource(prev && {...prev,manual:false},row))
+        }
+      }
+      return [...proposals.values()].filter(row=>allowed(row.id))
+    }
+    if(running){
+      if(progress.roots===null) return
+      roots=roots===null?null:[...new Set([...progress.roots,...roots])]
+      if(roots?.length===progress.roots.length) return
+    }
     interrupt()
     const control=running=new AbortController(), {signal}=control
     const revision=session.revision
@@ -135,8 +169,8 @@ export function createJob(session,{onChange,onError}){
         try{check();await commit([],{checkpoint:progress},scan);emit()}catch(e){error=e}
       })
       if(error) throw error
-      let last=0, shown=false
-      for await(const part of batches(session,roots,batch,signal)){
+      let last=0, shown=false, dirty=false
+      for await(const part of batches(session,roots,batch,signal,rows)){
         check()
         await serial(async()=>{
           try{
@@ -152,7 +186,13 @@ export function createJob(session,{onChange,onError}){
             if(delta.length) await commit(delta,{checkpoint:next},scan)
             check()
             progress=next
-            if((!shown&&delta.length)||Date.now()-last>250){emit();last=Date.now();shown||=delta.length>0}
+            dirty||=delta.length>0
+            if((!shown&&dirty)||Date.now()-last>Math.min(2000,250+rows.size/50)){
+              emit()
+              last=Date.now()
+              shown||=dirty
+              dirty=false
+            }
           }catch(e){error=e}
         })
         if(error) throw error
