@@ -64,7 +64,7 @@ function run(n,shape,total){
     if(mode==='cold') cold=hash
     if(mode==='warm') assert.equal(hash,cold)
     assert.equal(rows,n)
-    console.log([n,shape,total,mode,Math.round(first),Math.round(performance.now()-start),Math.ceil((peak-base)/1048576),bytes].join(','))
+    console.log([n,shape,total,mode,first===undefined?'':Math.round(first),Math.round(performance.now()-start),Math.ceil((peak-base)/1048576),bytes].join(','))
   }
 }
 if(global.gc && process.argv.includes('--measure')){

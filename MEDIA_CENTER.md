@@ -1,6 +1,6 @@
 # Endmii • Cahier des charges du Media Center
 
-**Version 1.0 · 20 décembre 2026 · Mission pour l’agent de développement autonome**  
+**Version 1.0 · 20 décembre 2026 · Mission pour l’agent de développement autonome**
 Projet cible [guomangu/endmii](https://github.com/guomangu/endmii) · Référence fonctionnelle [UniversalMediaCenter](https://github.com/guomangu/UniversalMediaCenter/tree/92499693458f7cadd087430ae1e9fb4bc1ad5574)
 
 ## 1. Mission et définition du résultat
@@ -410,4 +410,3 @@ Activer progressivement par option réversible. En cas de retour arrière, masqu
 **À remettre avec le développement** — liste des fichiers modifiés et révision testée, schéma du catalogue et stratégie de migration, commandes de tests reproductibles, corpus et résultats, tableau des capacités par client, preuves des compteurs à zéro, mesures de performance, captures mobile et bureau, limites connues et procédure de retour arrière. Distinguer ce qui est livré, simulé, non testé ou dépend d’une configuration externe.
 
 **Critère final.** Un utilisateur peut choisir un dossier chaotique, obtenir une médiathèque navigable, corriger une erreur collective, quitter puis retrouver ses choix sur un appareil autorisé. Ses originaux demeurent inchangés et son Drive fonctionne même si le Media Center est indisponible.
-

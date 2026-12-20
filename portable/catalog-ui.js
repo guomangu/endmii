@@ -28,12 +28,24 @@ const key=r=>r.group || r.id
 export function mount(session,actions){
   const home=document.getElementById('catalog-home'), bar=document.getElementById('catalog-progress')
   let rows=[], progress={}, closed=false, reduced=false, page=0, tab='Accueil', detail, undo, timer, lastCard
+  let excluded=new Set()
+  function privateFolder(row){
+    let file=source(row)
+    for(let depth=0;file && depth<256;depth++){
+      if(excluded.has(file.parent||'')) return true
+      if(!file.parent) return false
+      file=actions.index()?.get(file.parent)
+      if(!file || !allowed(file)) return true
+    }
+    return true
+  }
   const allowed=r=>!closed && !session.locked && session.hasEntry(r.id)
   const source=r=>allowed(r) && actions.index()?.get(r.id)
   const job=createJob(session,{onError:actions.report,onChange:data=>{
     if(closed) return
     rows=data.rows
     progress=data.progress
+    excluded=new Set(data.state?.excludedFolders||[])
     status()
     if(progress.status==='running'){
       timer??=setTimeout(()=>{timer=null;if(!detail) render()},350)
@@ -87,7 +99,7 @@ export function mount(session,actions){
     undo=previous
     if(!closed){detail=null;render()}
   }
-  function edit(list){
+  function edit(list,suggestion){
     const first=list[0], form=el('form','','mc-edit')
     const fields={}
     const type=el('select')
@@ -116,6 +128,12 @@ export function mount(session,actions){
       add('track','Piste',first.track,true)
     }
     const initial=Object.fromEntries(Object.entries(fields).map(([id,input])=>[id,input.value]))
+    if(suggestion){
+      type.value='series'
+      fields.title.value=suggestion.title
+      fields.season.value=suggestion.season
+      fields.episodes.value=suggestion.episode
+    }
     const preview=el('p'), confirm=el('button','Prévisualiser','primary')
     form.append(preview,confirm,button('Annuler',render))
     let pending
@@ -137,7 +155,14 @@ export function mount(session,actions){
       const chosenType=patch.type||first.type, chosenTitle=fields.title.value.trim()
       if(!chosenTitle) return
       const regroup=list.length>1 || patch.type || patch.album!==undefined || (patch.title && chosenType!=='music')
-      const group=regroup?JSON.stringify(['manual',chosenType,crypto.randomUUID()]):first.group
+      if(list.length>1){
+        patch.type=chosenType
+        if(chosenType!=='music') patch.title=chosenTitle
+        else patch.album=fields.album.value.trim()||chosenTitle
+      }
+      const match=suggestion && chosenTitle===suggestion.title && rows.find(r=>source(r) && r.type==='series' &&
+        !review(r) && !r.manual && r.parent===first.parent && r.title===chosenTitle && r.season===Number(fields.season.value))
+      const group=match?match.group:regroup?JSON.stringify(['manual',chosenType,crypto.randomUUID()]):first.group
       pending=list.map(r=>{
         const next={...r,...patch,group,manual:true,review:false,reason:'Choisi par vous',conflicts:[]}
         if(list.length>1 && chosenType==='music') next.title=r.title
@@ -184,7 +209,8 @@ export function mount(session,actions){
         credit.rel='noopener noreferrer'
         body.append(el('p',first.editorial.summary||''),credit)
       }
-      onlinePanel(panel,query,session.signal,item=>save(list.map(row=>({...row,manual:true,editorial:item})),list),first.type)
+      if(list.some(privateFolder)) panel.append(el('p','Recherche en ligne désactivée pour ce dossier.'))
+      else onlinePanel(panel,query,session.signal,item=>save(list.map(row=>({...row,manual:true,editorial:item})),list),first.type)
     }
     const groups=new Map()
     for(const row of list){
@@ -237,6 +263,19 @@ export function mount(session,actions){
       button('Retirer de Médias',()=>{
         if(window.confirm('Retirer cette version de Médias ? Le fichier original reste dans le Drive.')) return save([{...row,removed:true}],[row])
       }))
+    const folder=file.parent||''
+    const privacy=el('details')
+    privacy.append(el('summary','Confidentialité du dossier'))
+    privacy.append(button(excluded.has(folder)?'Autoriser les demandes pour ce dossier':'Exclure ce dossier des recherches en ligne',async()=>{
+      if(!source(row)) return
+      clearOnline()
+      const next=new Set(excluded)
+      if(next.has(folder)) next.delete(folder)
+      else next.add(folder)
+      await job.save([],{excludedFolders:[...next]})
+    }))
+    panel.append(privacy)
+    if(row.suggestion && !row.manual) controls.append(button('Examiner la suggestion · '+row.suggestion.title,()=>edit([row],row.suggestion)))
     if(file.resume>0) panel.append(el('p','Reprise à '+Math.floor(file.resume/60)+' min '+Math.floor(file.resume%60)+' s'))
     if(row.type==='series' && row.season>0 && row.episodes?.length && !review(row)){
       controls.append(button(row.watched?'Marquer à revoir':'Marquer comme vu',()=>save([{...row,watched:!row.watched}],[row])))
