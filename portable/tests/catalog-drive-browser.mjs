@@ -7,7 +7,7 @@ import {mkdir} from 'node:fs/promises'
 const app='https://drive.example.org/portable/'
 const root=process.env.CATALOG_WEB_DIR || fileURLToPath(new URL('../',import.meta.url))
 const browser=await launchFixture()
-await mkdir('target/qa-rc30',{recursive:true})
+await mkdir('target/qa-rc31',{recursive:true})
 try{
   const page=await browser.newPage({viewport:{width:1366,height:900},serviceWorkers:'block'})
   const errors=[]
@@ -20,6 +20,11 @@ try{
       return route.fulfill({path:root+'/'+file})
     errors.push(new URL(url).origin)
     return route.abort()
+  })
+  // Only shorten the real journal poll timer, never call render or refresh directly.
+  await page.addInitScript(()=>{
+    const interval=window.setInterval
+    window.setInterval=(callback,ms,...args)=>interval(callback,ms===30000?3500:ms,...args)
   })
   await page.goto(app)
   await page.waitForSelector('#connect')
@@ -54,17 +59,21 @@ try{
         const page=keys.slice(offset,offset+1000),more=keys.length>offset+1000
         return new Response('<ListBucketResult><Prefix>'+stem+'</Prefix><IsTruncated>'+more+'</IsTruncated>'+(more?'<NextContinuationToken>'+(offset+1000)+'</NextContinuationToken>':'')+'<KeyCount>'+page.length+'</KeyCount>'+page.map(k=>'<Contents><Key>'+k+'</Key><Size>'+objects.get(k).length+'</Size></Contents>').join('')+'</ListBucketResult>')
       }
+      if(url.pathname.slice(1)===window.pendingKey) window.readKey=window.pendingKey
       const bytes=objects.get(url.pathname.slice(1))
       return bytes?new Response(bytes):new Response('',{status:404})
     }
     const folderId=randomId()
     async function add(i){
       const id=i===17?folderId:randomId(),path=prefix+'journal/'+id
-      const name=i<16?'Aube (2011) - '+String(i+1).padStart(2,'0')+' VF VOSTFR [1080p].mkv':i===17?'[Refrain] Aube (2011) (01-16) VF VOSTFR [1080p]':i===16?'Famille.2024.mkv':i%20===0?'IMG_'+i+'.mp4':'Film '+i+'.2024.mkv'
+      const name=i>=16000?'AAAA nouveau '+i+'.2024.mkv':i<16?'Aube (2011) - '+String(i+1).padStart(2,'0')+' VF VOSTFR [1080p].mkv':i===17?'[Refrain] Aube (2011) (01-16) VF VOSTFR [1080p]':i===16?'Orbite.2024.mkv':i%20===0?'IMG_'+i+'.mp4':'Film '+i+'.2024.mkv'
       const event={id,v:1,op:'add',clock:i===17?1:i+2,name,parent:i<16?folderId:'',folder:i===17,modified:123,size:512,type:'video/x-matroska',secret:randomId()}
       if(event.folder){event.type='';event.size=0;event.secret=''}
+      if(i>=16000) window.pendingKey=path
       objects.set(path,await seal(key,encoder.encode(JSON.stringify(event)),path))
     }
+    let next=16000
+    window.publish=()=>add(next++)
     for(let i=0;i<16000;i+=100)await Promise.all(Array.from({length:100},(_,j)=>add(i+j)))
     for(const [id,value] of Object.entries({...config,password})) document.getElementById(id).value=value
     document.getElementById('connect').click()
@@ -75,20 +84,63 @@ try{
   const rows=page.locator('#entries .entry')
   await rows.first().waitFor()
   console.log('Drive ouvert')
+  async function publish(){
+    await page.evaluate(()=>window.publish())
+    await page.waitForFunction(()=>window.pendingKey===window.readKey &&
+      /À jour|Contrôle complet requis/.test(document.querySelector('#perf-index-status').textContent))
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+  }
+  const driveAnchor=rows.nth(40)
+  await driveAnchor.evaluate(node=>node.scrollIntoView())
+  await driveAnchor.locator('.open').waitFor()
+  const label=await driveAnchor.locator('.open').evaluate(el=>el.childNodes[1].textContent)
+  const top=await driveAnchor.evaluate(node=>node.getBoundingClientRect().top)
+  await publish()
+  await rows.filter({hasText:'AAAA nouveau 16000'}).first().waitFor({state:'attached'})
+  const moved=rows.filter({hasText:label})
+  const after=await moved.evaluate(node=>node.getBoundingClientRect().top)
+  assert.ok(Math.abs(after-top)<5,JSON.stringify({label,top,after}))
+  console.log('Drive',label,top,after)
+  const folder=rows.filter({hasText:'[Refrain] Aube'})
+  await folder.scrollIntoViewIfNeeded()
+  await folder.locator('.catalog-entry').waitFor({state:'attached'})
+  if(!await folder.locator('.catalog-entry').isVisible()) await folder.locator('.more').click()
+  await folder.getByRole('button',{name:'Analyser ce dossier'}).click()
+  await progress.getByText(/TVmaze et Wikidata/).first().waitFor()
+  assert.deepEqual(await page.evaluate(()=>window.calls),[])
+  await progress.getByRole('button',{name:'Autoriser les fiches automatiques'}).click()
+  await progress.getByText(/Analyse terminée/).waitFor()
+  await page.waitForFunction(()=>window.release!==undefined,null,{timeout:15000})
+  const transfer=page.locator('#transfer-summary #catalog-transfer')
+  await transfer.waitFor()
+  assert.match(await transfer.innerText(),/1 requête/)
+  assert.ok(await home.isHidden())
+  await page.screenshot({path:'target/qa-rc31/transfer.png'})
+  await page.evaluate(()=>window.release())
+  await transfer.filter({hasText:/2 requêtes.*1 association/}).waitFor()
+  assert.ok(await page.locator('#catalog-meter').evaluate(el=>el.value===el.max))
+  assert.ok(await home.isHidden())
   await page.click('#nav-media')
   await home.waitFor()
   assert.equal(await page.locator('#entries').isVisible(),false)
   assert.equal(await rows.count(),0)
   assert.equal(await page.getByRole('navigation',{name:'Pages de fichiers'}).count(),0)
-  await home.getByRole('button',{name:'Classer tous les fichiers',exact:true}).click()
-  await progress.getByText('Analyse terminée',{exact:false}).waitFor()
+  await home.locator('.mc-card').first().waitFor()
+  assert.equal(await home.locator('.mc-card').filter({hasText:'Orbite'}).count(),0)
+  await home.locator('summary').filter({hasText:/^Fiches et illustrations en ligne$/}).click()
+  await home.getByRole('button',{name:'Désactiver les associations automatiques'}).click()
+  await home.locator('summary').filter({hasText:/^Identifier mes médias$/}).waitFor()
+  await page.click('#nav-files')
+  await page.click('#catalog-start')
+  await progress.getByText(/Analyse terminée.*1[5-6]\d{3}/).waitFor()
+  await page.click('#nav-media')
   await home.locator('.mc-card').first().waitFor()
   console.log('Catalogue prêt')
   async function capture(stage,card){
     for(const width of [1366,390]){
       await page.setViewportSize({width,height:900})
       await page.evaluate(()=>window.scrollTo(0,0))
-      await page.screenshot({path:'target/qa-rc30/'+stage+'-'+width+'.png'})
+      await page.screenshot({path:'target/qa-rc31/'+stage+'-'+width+'.png'})
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
       const box=await card.boundingBox()
       console.log(stage,width,box)
@@ -106,10 +158,6 @@ try{
   await page.click('#select-files')
   await page.click('#nav-media')
   await home.waitFor()
-  await home.locator('summary').filter({hasText:/^Identifier mes médias$/}).click()
-  assert.deepEqual(await page.evaluate(()=>window.calls),[])
-  await home.getByText('Autoriser les fiches automatiques',{exact:true}).click()
-  await page.waitForFunction(()=>window.release!==undefined,null,{timeout:10000})
   // Compare the screen position of the same DOM node, not scrollY.
   const anchor=await home.locator('.mc-rail').last().locator('.mc-card').first().elementHandle()
   const start=await anchor.evaluate(node=>{
@@ -117,15 +165,22 @@ try{
     return node.getBoundingClientRect().top
   })
   assert.ok(await page.evaluate(()=>scrollY>0))
-  await page.evaluate(()=>window.release())
-  await home.locator('.mc-auto').filter({hasText:/1 fiche associée/}).waitFor()
+  await publish()
   const end=await anchor.evaluate(node=>node.isConnected?node.getBoundingClientRect().top:null)
   assert.ok(end!==null && Math.abs(start-end)<5,JSON.stringify({start,end}))
-  await home.getByRole('button',{name:'Afficher les nouveautés'}).click()
+  const updates=home.getByRole('button',{name:'Afficher les nouveautés'})
+  if(await updates.isVisible()) await updates.click()
   const verified=home.locator('.mc-rail[aria-label="Vérifiés"] .mc-card[data-verified]').filter({hasText:'Aube'})
   await verified.waitFor()
   assert.equal(await verified.count(),1)
   await capture('automatique',verified)
+  await page.setViewportSize({width:1366,height:900})
+  await page.click('#nav-files')
+  await page.click('#select-files')
+  await rows.filter({hasText:label}).locator('.select-entry').check()
+  await page.click('#catalog-selection')
+  await progress.getByText('Analyse terminée · 1 / 1 fichier').waitFor({timeout:8000})
+  assert.equal(await progress.getByText('Autoriser les fiches automatiques').count(),0)
   assert.deepEqual(await page.evaluate(()=>window.denied),[])
   assert.deepEqual(await page.evaluate(()=>window.calls),['https://api.tvmaze.com/search/shows?q=Aube','https://api.tvmaze.com/shows/123?embed%5B%5D=episodes&embed%5B%5D=cast'])
   assert.deepEqual(errors,[])
