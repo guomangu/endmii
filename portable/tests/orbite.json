@@ -1,0 +1,24 @@
+{
+  "works": [
+    {"id":"F1","name":"Orbite","director":["Lina R."],"genre":["Science-fiction","Aventure"],"saga":["Orbite"],"universe":["Les Confins"],"favorite":["Oui"]},
+    {"id":"F2","name":"Orbite II","director":["Paul T."],"genre":["Aventure"],"saga":["Orbite"],"universe":["Les Confins"],"favorite":[]},
+    {"id":"F3","name":"Le Signal","director":["Paul T."],"genre":["Science-fiction"],"saga":[],"universe":["Les Confins"],"favorite":[]},
+    {"id":"F4","name":"Dernière escale","director":["Lina R."],"genre":["Drame"],"saga":[],"universe":[],"favorite":["Oui"]}
+  ],
+  "sources": [
+    {"id":"V1","work":"F1","quality":"4K","lang":"en"},
+    {"id":"V2","work":"F1","quality":"1080p","lang":"fr"},
+    {"id":"V3","work":"F2","quality":"4K","lang":"fr"},
+    {"id":"V4","work":"F3","quality":"720p","lang":"fr"},
+    {"id":"V5","work":"F4","quality":"1080p","lang":"fr"}
+  ],
+  "rows": [
+    ["director","Lina R.",["F1","F4"]],
+    ["genre","Science-fiction",["F1","F3"]],
+    ["saga","Orbite",["F1","F2"]],
+    ["universe","Les Confins",["F1","F2","F3"]],
+    ["favorite","Oui",["F1","F4"]],
+    ["genre","Aventure",["F1","F2"]]
+  ],
+  "expected":{"works":4,"sources":5,"appearances":13,"F1appearances":6,"sameSource4KandFR":["F2"]}
+}
