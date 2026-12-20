@@ -265,7 +265,7 @@ export function onlinePanel(host,title,signal,accept,kind='series',art,existing,
     node.onclick=action
     return node
   }
-  const disposeExtra=additionalPanel(host,{title:q,kind,composer:context.composer,signal,accept,request,allowed,enabled:permit,existing})
+  const disposeExtra=additionalPanel(host,{title:q,kind,composer:context.composer,acceptComposer:context.acceptComposer,signal,accept,request,allowed,enabled:permit,existing})
   if(disposeExtra){
     const cleanup=()=>{active.delete(cleanup);disposeExtra()}
     active.add(cleanup)
