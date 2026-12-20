@@ -1,3 +1,4 @@
+import {organizer} from './catalog-organize.js'
 import {displayKey,groupStats,relatedSources,linkWork,separate,canLink,memberships,setEdition,unlinkWork} from './catalog-relations.js'
 import {artworkView} from './catalog-art.js'
 import {compareRows} from './catalog-engine.js'
@@ -27,7 +28,7 @@ function matchesText(text,term){
   }
   return false
 }
-const types={film:'Films',series:'Séries',music:'Musique',podcast:'Podcasts',audiobook:'Livres audio',unknown:'Non identifiés',bonus:'Bonus'}
+const types={book:'Livres',manga:'Mangas',film:'Films',series:'Séries',music:'Musique',podcast:'Podcasts',audiobook:'Livres audio',unknown:'Non identifiés',bonus:'Bonus'}
 const audio=type=>['music','podcast','audiobook'].includes(type)
 const title=r=>audio(r.type) && r.album || r.title || r.name
 const review=r=>r.review || r.conflicts?.length || r.type==='unknown'
@@ -160,6 +161,7 @@ export function mount(session,actions){
     recentTop.length=Math.min(12,recentTop.length)
   }
   function reset(){
+    organize.invalidate()
     build++
     extras=0
     ambiguous=new Set()
@@ -336,7 +338,7 @@ export function mount(session,actions){
     online=config.enabled && typeof taskId==='string' && !!taskId
     config.enabled=online
     savedViews=data.state?.savedViews||[]
-    if(!applied || saved.dataset.count!==String(savedViews.length)){displayViews();saved.dataset.count=String(savedViews.length)}
+    if(!applied || savedSignature!==JSON.stringify(savedViews)){displayViews();savedSignature=JSON.stringify(savedViews)}
     const policy=JSON.stringify(config)
     if(applied!==policy){
       clearOnline()
@@ -432,6 +434,10 @@ export function mount(session,actions){
     fileMode.checked=false
   }
   criteria.append(button('Effacer les filtres',()=>{resetFilters();change(tab)}))
+  const organize=organizer({el,button,source,play,enqueue:enqueuePlayback,
+    refresh(){detail=null;page=0;lastCard=null;render()},
+    saveView(){advanced.open=true;saved.querySelector('input')?.focus()}})
+  let savedSignature
   const saved=el('div','','actions')
   function displayViews(){
     saved.replaceChildren()
@@ -441,7 +447,7 @@ export function mount(session,actions){
     saved.append(label,button('Enregistrer cette vue',async()=>{
       const title=name.value.trim()
       if(!title){name.focus();return}
-      const item={title,term:search.value.slice(0,200),filter:filter.value,perFile:fileMode.checked,
+      const item={title,organization:organize.state,tab,term:search.value.slice(0,200),filter:filter.value,perFile:fileMode.checked,
         facets:Object.fromEntries(Object.entries(facets).map(([id,input])=>[id,input.value]))}
       await job.save([],{savedViews:[item,...savedViews.filter(v=>v.title!==title)].slice(0,30)})
     }))
@@ -456,15 +462,17 @@ export function mount(session,actions){
       filter.value=entry.filter
       fileMode.checked=entry.perFile
       for(const [id,input] of Object.entries(facets)) input.value=entry.facets[id]||''
-      change('Bibliothèque')
+      tab=entry.tab||'Bibliothèque'
+      organize.apply(entry.organization||{})
     }),button('Supprimer cette vue',()=>job.save([],{savedViews:savedViews.filter(item=>item.title!==list.value)})))
   }
   advanced.append(saved)
-  home.replaceChildren(el('h2','Médiathèque'),search,filter,advanced,nav,body)
+  home.replaceChildren(el('h2','Médiathèque'),search,filter,organize.panel,advanced,nav,body)
   home.addEventListener('focusout',()=>{
     if(pendingRender) queueMicrotask(()=>{if(pendingRender) schedule()})
   },{signal:session.signal})
   function change(name){
+    organize.reset()
     tab=name;detail=null;page=0;lastCard=null;render()
   }
   function current(list){
@@ -893,6 +901,7 @@ export function mount(session,actions){
     })
     body.append(back,el('h3',title(first)))
     describe(list)
+    body.append(organize.links(list,save,()=>{resetFilters();search.value='';tab='Bibliothèque'}))
     if(extras || sidecars.size || list.some(row=>row.sidecarOverflow)){
       const folders=new Set(list.map(r=>r.parent))
       const context=extras?rows:sidecars.values()
@@ -977,7 +986,7 @@ export function mount(session,actions){
     }
     const groups=new Map()
     for(const row of list){
-      const label=row.season!=null?'Saison '+row.season:row.disc!=null?(row.type==='audiobook'?'Partie ':'Disque ')+row.disc:row.edition||'Versions'
+      const label=row.season!=null?'Saison '+row.season:row.absolute!=null?'Numérotation absolue':row.disc!=null?(row.type==='audiobook'?'Partie ':'Disque ')+row.disc:row.edition||'Versions'
       if(!groups.has(label)) groups.set(label,[])
       groups.get(label).push(row)
     }
@@ -1342,6 +1351,7 @@ export function mount(session,actions){
     activeEdit=pendingRender=false
     queryToken++
     nav.replaceChildren()
+    organize.panel.hidden=!!detail || tab==='Artistes'
     for(const name of ['Accueil','Films','Séries','Musique','Artistes','Bibliothèque','À identifier']){
       const item=button(name,()=>change(name))
       item.setAttribute('aria-pressed',String(tab===name))
@@ -1455,7 +1465,7 @@ export function mount(session,actions){
     }
     const filtered=fileMode.checked || !!term || terms.length>0 || filter.selectedIndex!==0
     const fastHome=tab==='Accueil' && !filtered
-    const fastCategory=!filtered && Object.values(types).includes(tab)
+    const fastCategory=!organize.panel.open && !Object.keys(organize.state).length && !filtered && Object.values(types).includes(tab)
     const lists=[]
     if(!fastHome && !fastCategory){
       const fingerprint=JSON.stringify([catalogVersion,term,terms,filter.value,fileMode.checked])
@@ -1513,7 +1523,7 @@ export function mount(session,actions){
       return
     }
     const matches=(list,label)=>label==='Bibliothèque' || (label==='À identifier'?list.some(review):types[list[0].type]===label)
-    function cards(label,items,rail,total=items.length,windowed=false){
+    function cards(label,items,rail,total=items.length,windowed=false,visit){
       if(!items.length) return
       const heading=el('div','','actions'), line=el('div','',rail?'mc-rail':'mc-grid')
       heading.append(el('h3',label+' · '+total))
@@ -1523,7 +1533,7 @@ export function mount(session,actions){
           arrow.setAttribute('aria-label',label+(direction<0?' · précédent':' · suivant'))
           heading.append(arrow)
         }
-        if(total>12) heading.append(button('Tout voir',()=>change(label)))
+        if(total>12 && !visit) heading.append(button('Tout voir',()=>change(label)))
       }
       const start=rail?0:page*24
       line.setAttribute('aria-label',label)
@@ -1586,7 +1596,7 @@ export function mount(session,actions){
     const favorites=()=>lists.filter(list=>list.some(r=>source(r).favorite))
     if(tab==='Bibliothèque'){
       const categories=el('div','','actions')
-      for(const category of ['Podcasts','Livres audio','Bonus','Favoris']) if(lists.some(list=>
+      for(const category of ['Podcasts','Livres audio','Livres','Mangas','Bonus','Favoris']) if(lists.some(list=>
         category==='Favoris'?list.some(row=>source(row).favorite):matches(list,category))) categories.append(button(category,()=>change(category)))
       const collections=new Set()
       for(const list of lists) for(const row of list) for(const value of [row.saga,row.collection,row.editorial?.saga]) if(value) collections.add(value)
@@ -1646,6 +1656,15 @@ export function mount(session,actions){
       }
       return window
     }
+    const scoped=tab==='Accueil'?lists:tab==='Favoris'?favorites():tab==='Reprendre'?resume():tab==='À suivre'?following():tab==='Ajouts récents'?recent():lists.filter(list=>matches(list,tab))
+    const custom=Object.keys(organize.state).length>0
+    const base=fastHome?(groups.size>3000 && !organize.panel.open && !custom?null:[...groups.values()]):scoped
+    if(!fastCategory && !loading && progress.status!=='running' && (tab==='Accueil' || organize.panel.open || custom)){
+      const organized=organize.draw(base,body,cards,tab==='Accueil')
+      if(organized) planLists=organized
+      if(!organized) standard()
+    }else standard()
+    function standard(){
     if(fastHome){
       const rail=name=>{
         const items=shelf(name)
@@ -1662,7 +1681,7 @@ export function mount(session,actions){
         cards('Ajouts récents',recentTop.map(item=>item.list),true,shelf('Ajouts récents').size,true)
       }
       rail('Favoris')
-      for(const name of ['Films','Séries','Musique','Podcasts','Livres audio','Bonus','À identifier']) rail(name)
+      for(const name of ['Films','Séries','Musique','Podcasts','Livres audio','Livres','Mangas','Bonus','À identifier']) rail(name)
     }else if(fastCategory){
       const items=shelf(tab)
       cards(tab,windowOf(items,page*24,24),false,items.size,true)
@@ -1671,11 +1690,12 @@ export function mount(session,actions){
       cards('À suivre',following(),true)
       if(lists.length>2) cards('Ajouts récents',recent(),true)
       cards('Favoris',favorites(),true)
-      for(const label of ['Films','Séries','Musique','Podcasts','Livres audio','Bonus','À identifier']) cards(label,lists.filter(list=>matches(list,label)),true)
+      for(const label of ['Films','Séries','Musique','Podcasts','Livres audio','Livres','Mangas','Bonus','À identifier']) cards(label,lists.filter(list=>matches(list,label)),true)
     }else{
       const selected=tab==='Reprendre'?resume():tab==='Favoris'?favorites():tab==='À suivre'?following():tab==='Ajouts récents'?recent():lists.filter(list=>matches(list,tab))
       planLists=selected
       cards(tab,selected,false)
+    }
     }
     if(!body.childElementCount) body.append(el('p','Aucun résultat dans cette rubrique.'))
     if(lastCard && !detail){
