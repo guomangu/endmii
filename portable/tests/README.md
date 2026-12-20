@@ -232,3 +232,5 @@ Pour reproduire le collage du code seul dans le ZIP extrait, utiliser `GUUU_TEST
 Tester la montée en charge avec `node --test portable/tests/large-opening.mjs` sur 4 748 événements simulés, sans stockage externe.
 
 `node --test portable/tests/transfer-limits.mjs` vérifie les deux sens de transfert, la rétention après 1 000 lots et les limites ZIP et fichier individuel.
+
+Le scénario « Import suspendu » de `transfers.mjs` compare le contenu de la lecture indépendante, du ZIP de 1 Mio et des dix fichiers exportés pendant la pause. `cast.mjs` simule le pont et les départs concurrents.

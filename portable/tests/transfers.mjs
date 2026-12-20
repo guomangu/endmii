@@ -501,3 +501,51 @@ test('GTK · un fichier vide disparu après inventaire ne doit pas être publié
   assert.equal(session.entries.find(entry=>!entry.folder).size,0)
   session.lock()
 })
+
+test('Import suspendu dans le moteur, lecture, ZIP et dossier de 10 Mio indépendants',{timeout:30000},async t=>{
+  const {TransferQueue}=await import('../transfers.js')
+  const {exportZip}=await import('../zip-export.js')
+  const {session}=await setup(t)
+  const bytes=new Uint8Array(1024**2).fill(42)
+  const files=Array.from({length:10},(_,i)=>{
+    const file=new File([bytes],i+'.bin')
+    Object.defineProperty(file,'webkitRelativePath',{value:'lot/'+file.name})
+    return file
+  })
+  await session.upload('',files)
+  const known=session.entries.find(e=>e.name==='0.bin')
+  const folder=session.entries.find(e=>e.name==='lot')
+  const paused=Promise.withResolvers(),finished=Promise.withResolvers(),copied=Promise.withResolvers()
+  const queue=new TransferQueue(job=>{
+    if(job.state==='failed') finished.reject(new Error(job.report))
+    if(job.state==='complete' && job.label==='B') finished.resolve()
+    if(job.state==='complete' && job.label==='copie') copied.resolve()
+  })
+  t.after(()=>{queue.close();session.lock()})
+  let a
+  a=queue.enqueue('A',async control=>{
+    await Promise.resolve()
+    return session.upload('',[new File([bytes],'a.bin')],undefined,{...control,wait:async()=>{
+      if(a.state==='running' && !a.once){a.once=true;a.toggle();paused.resolve()}
+      await control.wait()
+    }})
+  },null,{kind:'import'})
+  await Promise.race([paused.promise,finished.promise])
+  const b=queue.enqueue('B',control=>session.upload('',[new File([bytes],'b.bin')],undefined,control),null,{kind:'import'})
+  let zip
+  queue.enqueue('ZIP',async control=>{zip=await exportZip(session,[known],control)},null,{kind:'zip'})
+  const root=directory()
+  queue.enqueue('copie',control=>exportFiles(session,[folder],root,control),null,{kind:'export'})
+  await Promise.race([copied.promise,finished.promise])
+  assert.deepEqual([a.state,b.state],['paused','queued'])
+  assert.deepEqual(new Uint8Array(await (await session.read(known.id)).arrayBuffer()),bytes)
+  assert.deepEqual(new Uint8Array(await zip.slice(35,35+bytes.length).arrayBuffer()),bytes)
+  for(const file of files){
+    const output=await root.children.get('lot').children.get(file.name).getFile()
+    assert.deepEqual(new Uint8Array(await output.arrayBuffer()),bytes)
+  }
+  a.toggle()
+  await finished.promise
+  assert.equal(a.state,'complete')
+  assert.equal(session.entries.length,13)
+})
