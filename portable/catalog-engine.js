@@ -28,7 +28,11 @@ export function project(e){
     row.knownTags={}
     for(const k of ['album','albumArtist','artist','title','year','track','disc']){
       const value=e.knownTags[k]
-      if(string(value)||Number.isSafeInteger(value)&&value>=0) row.knownTags[k]=String(value)
+      if(['track','disc','year'].includes(k)){
+        const n=typeof value==='number'?value:string(value,12)
+        const candidate=/^(\d{1,4})(?:\/\d{1,4})?$/.exec(n)
+        if(candidate && +candidate[1]>0) row.knownTags[k]=candidate[1]
+      }else if(string(value)) row.knownTags[k]=value
     }
   }
   return row
@@ -44,7 +48,7 @@ function classify(e,folders,stem,isAudio){
   const indications=Array.from(stem.matchAll(technical),m=>({value:m[0],offset:m.index}))
   if(indications.length) row.indications=indications
   const label=clean(stem.replace(technical,' ')).replace(/\(\s*\)|\[\s*\]/g,'').trim()
-  if(!label||/^(?:img \d+|download|track ?\d+|video|vidéo|[\da-f-]{24,})$/i.test(label)) return row
+  if(!(isAudio&&e.knownTags?.title)&&(!label||/^(?:img \d+|download|track ?\d+|video|vidéo|[\da-f-]{24,})$/i.test(label))) return row
   function group(type,title,...parts){
     return Object.assign(row,{type,title,group:JSON.stringify([type,key(title),...parts]),review:false,reason:'Classement local probable'})
   }
@@ -56,17 +60,26 @@ function classify(e,folders,stem,isAudio){
     const parts=number?.[3]?.split(' - ')||[]
     const album=tags.album||full?.[2]||(!generic.test(folder)?folder:'')
     const albumArtist=tags.albumArtist||full?.[1]||(!generic.test(performer)?performer:'')
-    const artist=tags.artist||(parts.length>1?parts.shift():'')||albumArtist||album
+    const credit=parts.length>1?parts.shift():''
+    const artist=tags.artist||credit||albumArtist||(!tags.album?album:'')
     const title=tags.title||full?.[4]||parts.join(' - ')||label
     row.type='music'
     row.disc=Number(tags.disc||disc?.[1]||number?.[1]||1)
     const track=tags.track||full?.[3]||number?.[2]
     if(track) row.track=Number(track)
+    if(tags.year) row.year=Number(tags.year)
     if(!album && /^\d+$/.test(label)) return row
     Object.assign(row,{album,artist,albumArtist,title})
+    if((tags.track&&number&&+tags.track!==+number[2])||
+       (tags.disc&&disc&&+tags.disc!==+disc[1])||
+       (disc&&number?.[1]&&+disc[1]!==+number[1])||
+       (tags.album&&full&&key(tags.album)!==key(full[2]))){
+      row.reason='Indications musicales contradictoires'
+      return row
+    }
     if(!album||!albumArtist&&!parts.length) return row
     group('music',title)
-    row.group=JSON.stringify(['album',folders[disc?1:0]?.id||e.id,key(album),key(albumArtist)])
+    row.group=JSON.stringify(['album',folders[disc?1:0]?.id??(full||tags.albumArtist?'':e.id),key(album),key(albumArtist),row.year??null])
     return row
   }
   if(/\b(?:trailer|bonus|ova|oad|teaser|extrait|bande annonce)\b/i.test(label)) return group('bonus',label,e.id)
@@ -109,6 +122,55 @@ function classify(e,folders,stem,isAudio){
   return group('film',dated[1],e.parent,row.year,key(row.edition||''))
 }
 
+// Only explicit names vote. Keep one candidate per folder and abstain on
+// disagreement. Never derive new evidence from a suggested association.
+function observe(context,e){
+  const name=string(e.name,1024)
+  const dot=name.lastIndexOf('.')
+  if(dot<1||e.size===0) return
+  const ext=name.slice(dot+1).toLowerCase(), base=key(name.slice(0,dot))
+  if(aux.test(ext)){
+    const stripped=base.replace(/(?:[. _-](?:fr|fra|fre|en|eng|de|es|it|forced|sdh|commentary))+$/i,'')
+    for(const stem of new Set([base,stripped])){
+      const k=JSON.stringify([e.parent||'',stem])
+      const ids=context.sidecars.get(k)||[]
+      if(ids.length<9) ids.push(e.id)
+      context.sidecars.set(k,ids)
+    }
+    return
+  }
+  if(!video.test(ext)) return
+  const match=/^(.+?) s(\d{1,3}) ?e(\d{1,4})(?: |$)/i.exec(clean(name.slice(0,dot)))
+  if(!match) return
+  const title=match[1], season=+match[2], number=+match[3], parent=e.parent||''
+  const bucket=context.series.get(parent)||{title,season,numbers:new Map()}
+  if(key(bucket.title)!==key(title)||bucket.season!==season) bucket.mixed=true
+  else{
+    if(title<bucket.title) bucket.title=title
+    bucket.numbers.set(number,bucket.numbers.has(number)?2:1)
+  }
+  context.series.set(parent,bucket)
+}
+
+function contextualize(row,stem,context){
+  const candidate=context.series.get(row.parent)
+  if(row.absolute!==undefined&&candidate){
+    if(candidate.mixed) row.reason='Plusieurs séries ou saisons voisines'
+    else if(candidate.numbers.size>=3&&!candidate.numbers.has(row.absolute)&&!generic.test(candidate.title)){
+      row.suggestion={title:candidate.title,season:candidate.season,episode:row.absolute}
+      row.reason='Série suggérée par les épisodes voisins'
+    }
+  }else if(row.type==='series'&&candidate&&!candidate.mixed&&row.season===candidate.season&&
+    key(row.title)===key(candidate.title)&&candidate.numbers.get(row.episodes[0])===2){
+    row.review=true
+    row.reason='Plusieurs sources pour ce numéro'
+  }
+  if(context.sidecars.size){
+    const ids=context.sidecars.get(JSON.stringify([row.parent,key(stem)]))
+    if(ids?.length<=8) row.sidecarCandidates=ids.slice().sort()
+  }
+}
+
 export function* analyzeSteps(entries,roots=null,batch=100){
   const index=new Map(), state=new Map(), selected=roots==null?null:new Set(roots)
   const counts={examined:0,classified:0,review:0,unknown:0,ignored:0,auxiliary:0,errors:0}
@@ -126,6 +188,7 @@ export function* analyzeSteps(entries,roots=null,batch=100){
     index.set(raw.id,raw)
   }
   if(selected) for(const id of selected) if(id&&!index.has(id)) partial=true
+  const context={series:new Map(),sidecars:new Map()}
   // 0 unavailable, 1 authorised outside selection, 2 in selection.
   for(const e of index.values()){
     if(++i%batch===0){ yield page(); rows=[] }
@@ -146,7 +209,11 @@ export function* analyzeSteps(entries,roots=null,batch=100){
       else if(scope&&selected?.has(f.id)) scope=2
       state.set(f.id,scope)
     }
-    if(scope!==2) continue
+    if(scope&&!e.folder) observe(context,e)
+  }
+  for(const e of index.values()){
+    if(++i%batch===0){ yield page(); rows=[] }
+    if(state.get(e.id)!==2) continue
     if(e.partial) partial=true
     if(e.folder) continue
     counts.examined++
@@ -160,7 +227,9 @@ export function* analyzeSteps(entries,roots=null,batch=100){
     }
     const folders=[]
     for(let f=index.get(e.parent);f&&folders.length<3;f=index.get(f.parent)) folders.push(f)
-    const row=classify(safe,folders,name.slice(0,-ext.length-1),audio.test(ext))
+    const stem=name.slice(0,-ext.length-1)
+    const row=classify(safe,folders,stem,audio.test(ext))
+    contextualize(row,stem,context)
     counts[row.type==='unknown'?'unknown':row.review?'review':'classified']++
     rows.push(row)
   }
