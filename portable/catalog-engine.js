@@ -112,10 +112,14 @@ function videoParents(index,id,cache){
   return result
 }
 
-const packLabel=name=>labelFor(name).replace(/^\[[^\]]{1,64}\] */,'').replace(/(?: +(?:vf|vff|vfi|vo))+$/i,'').trim()
+// Normalize only complete numeric bracket pairs. Do not treat a codec,
+// resolution or release label as an episode number.
+const packLabel=name=>labelFor(name)
+  .replace(/\[((?:19|20)\d{2}|\d{1,4} *[-–—] *\d{1,4})\]/g,'($1)')
+  .replace(/^\[[^\]]{1,64}\] */,'').replace(/(?: +(?:vf|vff|vfi|vo))+$/i,'').trim()
 const comparable=s=>key(s).replace(/×/g,'x')
 function absoluteSeries(row,stem,context,group,neighbours){
-  const pack=/^(.+?) \(((?:19|20)\d\d)\) \((\d{1,4}) *[-–] *(\d{1,4})\)$/.exec(packLabel(context))
+  const pack=/^(.+?) \(((?:19|20)\d\d)\) \((\d{1,4}) *[-–—] *(\d{1,4})\)$/.exec(packLabel(context))
   if(!pack||generic.test(pack[1])) return
   const match=/^(?:(.+?) (?:- )?)?(?:e|ep|épisode)? *(\d{1,4})(?:v(\d{1,2}))?$/i.exec(packLabel(stem))
   if(!match) return
@@ -441,7 +445,7 @@ function dependencies(e,folders,stem,context){
   const ids=context.sidecars.size?context.sidecars.get(JSON.stringify([e.parent,key(stem)])):null
   // The token is keyed by source id in the caller's map. No hash collisions,
   // no repeated field names or duplicated immediate parent id in every record.
-  return JSON.stringify([7,e.parent,e.name,e.size,e.mime,e.modified,e.revision,e.importedAt,e.media,
+  return JSON.stringify([8,e.parent,e.name,e.size,e.mime,e.modified,e.revision,e.importedAt,e.media,
     e.knownTags,e.partial,...folders.map((f,i)=>i?[f.id,string(f.name,1024)]:string(f.name,1024)),
     series,ids?.length<=8?ids.slice().sort():ids?'overflow':null])
 }

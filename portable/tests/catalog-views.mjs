@@ -189,3 +189,12 @@ test('RC30 · 16 000 titres, rangées complètes sans relecture des sources',()=
   assert.equal(reads,16000)
   console.log({buildMs:built-started,railsMs:performance.now()-built})
 })
+
+test('Le genre TVmaze confirme ou corrige un indice de diffusion local',()=>{
+  const row={id:'a',title:'Rivages',type:'series',anime:true,animeEvidence:'release',
+    editorial:{provider:'TVmaze',genres:['Drama']}}
+  const index=createIndex([[row]])
+  assert.deepEqual(index.values('anime'),[])
+  index.update({...row,anime:false,editorial:{provider:'TVmaze',genres:['Anime','Action']}})
+  assert.deepEqual(index.evidence('a','anime','Oui'),['editorial'])
+})

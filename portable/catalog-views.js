@@ -133,7 +133,8 @@ export function createIndex(lists,source=r=>r,localAxes){
     if(row.type==='series') add('series',verifiedName||row.title,verifiedName?'editorial':'local')
     add('genre',row.genres)
     add('extension',/\.([a-z0-9]{1,12})$/i.exec(row.name||file.name)?.[1].toLowerCase())
-    if(row.anime===true) add('anime','Oui',row.animeEvidence==='folder'?'folder':'local')
+    if(row.type==='series' && e.provider==='TVmaze' && e.genres?.includes('Anime')) add('anime','Oui','editorial')
+    else if(row.anime===true && (row.animeEvidence==='folder'||!e.genres?.length)) add('anime','Oui',row.animeEvidence==='folder'?'folder':'local')
     const width=file.media?.width??row.media?.width
     add('resolution',width>0?(width>=3840?'4K':width>=1920?'1080p':width>=1280?'720p':'SD'):row.quality??row.resolution)
     add('language',file.languages??file.language??row.languages??row.language??row.knownTags?.language??row.lang)
