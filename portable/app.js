@@ -1775,6 +1775,11 @@ const byName=new Intl.Collator('fr',{numeric:true})
 let mediaCenter, mediaLoading, mediaIndex
 const catalogEnabled=$('catalog-enable')
 try{catalogEnabled.checked=localStorage.getItem('guuu:catalog-disabled')!=='1'}catch{}
+$('catalog-turn-on').onclick=()=>{
+  catalogEnabled.checked=true
+  catalogEnabled.onchange()
+}
+$('catalog-files').onclick=()=>visitDestination('files')
 catalogEnabled.onchange=()=>{
   try{localStorage.setItem('guuu:catalog-disabled',catalogEnabled.checked?'0':'1')}catch{}
   if(!catalogEnabled.checked) releaseCatalog()
@@ -1840,6 +1845,8 @@ function render(){
   $('trash-help').hidden=!trash
   $('search').placeholder=trash?'Rechercher dans la corbeille':'Rechercher dans Drive'
   $('search').setAttribute('aria-label',trash?'Rechercher dans la corbeille':'Rechercher dans tout le compte')
+  let mediaOnly=section==='Médias' && current.access!=='inbox'
+  if(mediaOnly) $('search').value=''
   const query=normalize($('search').value.trim())
   // Selection can span folders and needs all descendants for playback/export.
   const folderView=!query && !selecting && section===sections[0] && current.folderView?.(parent)
@@ -1853,11 +1860,17 @@ function render(){
   const history=new Map()
   for(const item of played) history.set(item.id, Math.max(item.at,history.get(item.id)||0))
   const local=!query && section===sections[0]
-  $('catalog-home').hidden=!catalogEnabled.checked || section!=='Médias' || !!query || current.access==='inbox'
+  mediaOnly=section==='Médias' && current.access!=='inbox'
+  $('catalog-home').hidden=!mediaOnly || !catalogEnabled.checked
+  $('catalog-off').hidden=!mediaOnly || catalogEnabled.checked
+  $('search').parentElement.hidden=mediaOnly
+  $('count').closest('.toolbar').hidden=mediaOnly
+  $('entries').hidden=mediaOnly
   $('catalog-start').hidden=!catalogEnabled.checked || !local || selecting || current.access==='inbox'
   $('catalog-start').onclick=()=>catalogAction(parent?[parent]:null)
   if(!$('catalog-home').hidden) void catalogAction()
-  renderTags(entries,folderView?.tags || results?.tags)
+  if(mediaOnly) $('tag-filters').hidden=true
+  else renderTags(entries,folderView?.tags || results?.tags)
   const byId=new Map(entries.map(e=>[e.id,e]))
   if(section==="Médias") mediaIndex=byId
   mediaCenter?.refresh()
@@ -1893,7 +1906,7 @@ function render(){
     $('playlists').append(link)
   }
   $('imports').hidden=!local || current.access==='reader'
-  $('import-return').hidden=local || current.access==='reader'
+  $('import-return').hidden=mediaOnly || local || current.access==='reader'
   $('return-folder').onclick=()=>{
     if(!available()) return
     navigate(sections[0],parent)
@@ -1902,6 +1915,13 @@ function render(){
   }
   renderClipboard()
   for(const node of $('sections').children) node.setAttribute('aria-pressed',String((trash || !query) && node.textContent===section))
+  if(mediaOnly){
+    // Keep the authorized media index, but never materialize a second Drive list.
+    $('entries').replaceChildren()
+    $('selection').hidden=true
+    $('clipboard').hidden=true
+    return
+  }
   const kindFilter=$('filter').value
   const visible=entries.filter(e=>{
     for(const tag of selectedTags) if(!e.tags?.includes(tag)) return false

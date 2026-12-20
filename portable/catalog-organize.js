@@ -222,7 +222,7 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView,localA
     if(open) configure(index)
     if(trail.length) body.append(button('← Vue précédente',back))
     if(auto && !state.groupBy && !selected){
-      const links=el('div','','actions')
+      const links=el('div','','actions mc-discover')
       for(const [key,name] of Object.entries({universe:'Univers',saga:'Sagas',anime:'Animés',genre:'Genres',director:'Réalisation',country:'Pays',actor:'Distribution',studio:'Studios',resolution:'Qualités'})){
         if(axisLabel(key) && index.values(key).length && !state.hideAxes?.includes(key))
           links.append(button(name,()=>visit(key==='anime'?{groupBy:'series',filters:{anime:['Oui']},sort:'episode'}:{groupBy:key})))
@@ -252,7 +252,7 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView,localA
     }
     const active=state.sort || state.groupBy || Object.keys(state.filters||{}).length || Object.keys(state.exclude||{}).length || Object.keys(state.require||{}).length || state.layout==='grid' || state.layout==='compact'
     const current=groups.find(g=>g.id===selected)
-    summary.textContent='Organiser'+(state.groupBy?' · '+(axisLabel(state.groupBy)||'Aucun'):'')+' · '+groups.length+(groups.length===1?' groupe':' groupes')
+    summary.textContent='Organiser'+(state.groupBy?' · '+(axisLabel(state.groupBy)||'Aucun'):'')+(groups.length?' · '+groups.length+(groups.length===1?' groupe':' groupes'):'')
     body.classList.toggle('mc-compact',state.layout==='compact')
     function actions(group){
       const row=el('div','','actions')
@@ -267,9 +267,9 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView,localA
         cards(group.label,group.lists,true,group.lists.length,false,visit)
         const tools=el('div','','actions')
         tools.append(button('Tout voir · '+group.label,visit))
-        if(!state.groupBy) tools.append(button(pinned.includes(group.id)?'Désépingler':'Épingler',()=>apply({...state,pinned:pinned.includes(group.id)?pinned.filter(id=>id!==group.id):[group.id,...pinned]})),
+        if(!state.groupBy && panel.open) tools.append(button(pinned.includes(group.id)?'Désépingler':'Épingler',()=>apply({...state,pinned:pinned.includes(group.id)?pinned.filter(id=>id!==group.id):[group.id,...pinned]})),
           button('Masquer la rangée',()=>apply({...state,hidden:[...hidden,group.id]})))
-        body.append(tools)
+        if(panel.open) body.append(tools)
       }
     }
     if(current){
