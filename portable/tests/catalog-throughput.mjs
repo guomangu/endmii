@@ -37,5 +37,5 @@ async function measure(n){
 }
 if(global.gc && process.argv.includes('--measure')){
   console.log('files,pass,reused,first_available_ms,total_ms,encrypted_bytes,process_peak_KiB')
-  for(const n of [1000,10000,100000]) await measure(n)
+  for(const n of [1000,10000,100000,500000]) await measure(n)
 }
