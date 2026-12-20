@@ -304,7 +304,7 @@ export function mount(session,actions){
     runSignature=undefined
   }
   function scheduleAutomatic(){
-    if(scanRoots===undefined || session.access!=='owner' || closed || loading || !available || !online || !config.automatic ||
+    if(rescan!==undefined || refreshing || scanRoots===undefined || session.access!=='owner' || closed || loading || !available || !online || !config.automatic ||
       !groups.size || progress.status==='running' || automaticController) return
     const signature=JSON.stringify([taskId,applied,revision,scanRoots])
     if(signature===runSignature) return
@@ -312,7 +312,7 @@ export function mount(session,actions){
     automaticTimer=setTimeout(()=>runAutomatic(signature),350)
   }
   async function runAutomatic(signature){
-    if(closed || !online || !config.automatic || session.locked ||
+    if(rescan!==undefined || refreshing || closed || !online || !config.automatic || session.locked ||
       loading || progress.status==='running' || automaticController || revision!==session.revision) return
     runSignature=signature
     const controller=automaticController=new AbortController()
@@ -392,6 +392,7 @@ export function mount(session,actions){
     scanRoots=roots
     askConsent=session.access==='owner' && !decided && !config.automatic
     clearTimeout(rescan)
+    rescan=undefined
     showConsent()
     await job.save([],{automaticRoots:roots})
     return job.start(roots)
@@ -1340,11 +1341,15 @@ export function mount(session,actions){
         if(scanRoots!==undefined && progress.status!=='running'){
           clearTimeout(rescan)
           rescan=setTimeout(async()=>{
+            rescan=undefined
             if(closed || session.locked || progress.status==='running') return
             refreshing=true
             try{await job.start(scanRoots)}
             catch{if(!closed) actions.report()}
-            finally{refreshing=false}
+            finally{
+              refreshing=false
+              if(progress.status==='done') scheduleAutomatic()
+            }
           },1800)
         }
         if(!loading){schedule();scheduleAutomatic()}
