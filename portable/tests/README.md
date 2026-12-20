@@ -1,5 +1,7 @@
 # Vérification du client portable
 
+Depuis la racine, `node portable/tests/relaunch.mjs` impose un envoi séquentiel pour interrompre la connexion après un seul bloc confirmé et vérifier la reprise après réouverture. Compléter avec `node --test portable/tests/parallel-upload.mjs` pour les transferts concurrents.
+
 Depuis la racine, lancer `node portable/tests/catalog-drive-browser.mjs` pour la séparation Drive/Médias, la stabilité pendant le classement de 16 000 fichiers et le consentement. Utiliser CATALOG_WEB_DIR pour le ZIP extrait. `node --test portable/tests/catalog-automatic.mjs` vérifie les décisions hors réseau. `ENDMII_LIVE_PUBLIC=1 node portable/tests/catalog-public-live.mjs` contacte les services publics avec des exemples fixes. `node portable/tests/catalog-families.mjs chemin/vers/watcher-compilé` compare 432 noms avec les modules de référence décrits dans [la recette](../../MEDIA_V2.md).
 
 Le parcours Chromium de `catalog-browser.mjs` contrôle les statuts du plan, le raccourci de réglage, l’ajout de la BnF sans requête et la persistance après verrouillage et rechargement.

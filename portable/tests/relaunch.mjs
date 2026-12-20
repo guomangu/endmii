@@ -29,7 +29,8 @@ for(const create of [true,false]){
   const bytes=new Uint8Array(4194304*2+37)
   for(let i=0;i<bytes.length;i++)bytes[i]=i%251
   const file=new File([bytes],'confidentiel.bin',{lastModified:1})
-  await session.upload('',[file],()=>{},{})
+  // Interrupt after exactly one persisted block. Concurrent PUTs can finish out of order.
+  await session.upload('',[file],()=>{},{sequential:true})
   let offset=0
   for await(const part of session.chunks(session.entries[0].id)){
    for(const v of part)if(v!==bytes[offset++])throw Error('contenu')
