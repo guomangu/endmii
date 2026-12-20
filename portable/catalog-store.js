@@ -10,7 +10,8 @@ const valid=id=>typeof id==='string' && /^[a-f0-9]{64}$/.test(id)
 const check=ok=>{if(!ok) throw new Error('Catalogue invalide ou incompatible.')}
 const prefix='catalog/v1/'
 const limit=4*1024*1024
-const decisions=['tags','exclusions','title','group','type','season','episodes','album','artist','disc','track','editorial','year','watched','removed','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups']
+const membershipFields=['tags','exclusions']
+const decisions=[...membershipFields,'title','group','type','season','episodes','album','artist','disc','track','editorial','year','watched','removed','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups']
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 // A delta is evidence only for siblings sharing the very same parent. Older
 // clients omit it, so their differing manual choices stay explicit conflicts.
@@ -43,7 +44,9 @@ function resolve(choices){
     const relationFields=['relations','rejectedGroups','group','type']
     const incompatible=delta.fields.some(k=>relationFields.includes(k)) &&
       relationFields.some(k=>touched.has(k)) && relationFields.some(k=>!equal(result[k],other[k]))
-    const divergent=incompatible || delta.fields.some(k=>touched.has(k) && !equal(result[k],other[k]))
+    const opposite=delta.fields.some(k=>membershipFields.includes(k)) &&
+      membershipFields.some(k=>touched.has(k)) && membershipFields.some(k=>!equal(result[k],other[k]))
+    const divergent=incompatible || opposite || delta.fields.some(k=>touched.has(k) && !equal(result[k],other[k]))
     if(divergent){conflicts.push(other);continue}
     for(const k of delta.fields){
       if(Object.hasOwn(other,k)) result[k]=other[k]
@@ -108,11 +111,12 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
   // until the user resolves them. Independent imports may arrive out of order.
   function apply(target,id,ops,retired,seen){
     check(Array.isArray(ops) && ops.length<=256)
-    for(const {row,parents,fields} of ops){
+    for(const {row,parents,fields,membership=[]} of ops){
       check(typeof row?.id==='string' && row.id && Array.isArray(parents) && parents.every(valid))
       if(fields!==undefined){
         check(parents.length===1 && Array.isArray(fields) && fields.every(k=>decisions.includes(k)))
-        provenance.set(row,{parent:parents[0],fields})
+        check(Array.isArray(membership) && membership.every(k=>membershipFields.includes(k)))
+        provenance.set(row,{parent:parents[0],fields:fields.concat(membership)})
       }
       let choices=target.get(row.id)
       for(const parent of parents){
@@ -261,6 +265,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
       if(automatic && versions){
         for(const previous of [resolve(versions)]){
           if(previous.removed || previous.conflicts?.length ||
+            membershipFields.some(k=>!equal(previous[k],row[k])) ||
             !equal(previous.relations,row.relations) || !equal(previous.rejectedGroups,row.rejectedGroups) ||
             (previous.manual && (!row.manual ||
             ['tags','exclusions','title','group','type','season','episodes','album','artist','disc','track','editorial','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups'].some(
@@ -273,7 +278,12 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
       const op={row,parents:[...keys(versions)]}
       if(single(versions)){
         const previous=single(versions)
-        op.fields=automatic ? [] : decisions.filter(k=>!equal(previous[k],row[k]))
+        // RC29 validates fields against a closed list. Keep V2 deltas in
+        // a sibling property it can ignore while still reading the full row.
+        const delta=automatic ? [] : decisions.filter(k=>!equal(previous[k],row[k]))
+        op.fields=delta.filter(k=>!membershipFields.includes(k))
+        const membership=delta.filter(k=>membershipFields.includes(k))
+        if(membership.length) op.membership=membership
       }
       changed.set(row.id,op)
     }

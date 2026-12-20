@@ -249,3 +249,16 @@ test('segment budget uses encoded bytes and a rejected row preserves the checkpo
   assert.equal(result.state.cursor,2)
   assert.equal(result.rows[1].note.length,note.length)
 })
+
+test('Les décisions de groupe résistent au reclassement et aux refus concurrents',async()=>{
+  const remote=exchange(), a=await fixture(remote).open(), b=await fixture(remote).open()
+  const original={id:'a',title:'Orbite'}
+  await a.save([original])
+  await a.sync()
+  await b.sync()
+  await a.save([{...original,tags:{genre:['SF']}}])
+  await assert.rejects(a.save([original],{}, {automatic:true}),/protégée/)
+  await b.save([{...original,exclusions:{genre:['SF']}}])
+  await b.sync()
+  assert.equal((await a.sync()).rows[0].conflicts.length,1)
+})
