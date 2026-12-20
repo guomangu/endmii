@@ -113,7 +113,7 @@ if(process.env.CATALOG_SCHEDULER_BROWSER==='1') test('A13 Chromium avec deux ong
   await context.route('**/*',route=>{
     const url=route.request().url()
     if(url===origin+'/') return route.fulfill({contentType:'text/html',body:'<!doctype html>'})
-    for(const file of ['catalog-scheduler.js','catalog-native-ledger.js','local-index.js','crypto.js','argon2.js']){
+    for(const file of ['catalog-scheduler.js','catalog-shop.js','catalog-native-ledger.js','local-index.js','crypto.js','argon2.js']){
       if(url===origin+'/'+file) return route.fulfill({contentType:'text/javascript',
         path:new URL('../'+file,import.meta.url).pathname})
     }
