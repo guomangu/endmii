@@ -6,7 +6,7 @@ export const AXES=Object.freeze({
   year:'Année',decade:'Décennie',saga:'Saga',universe:'Univers',collection:'Collection',
   series:'Série',season:'Saison',arc:'Arc',artist:'Artiste',albumArtist:'Artiste de l’album',
   album:'Album',scene:'Scène',composer:'Composition',author:'Auteur',narrator:'Narration',
-  disc:'Disque',folder:'Dossier',resolution:'Résolution',tag:'Étiquette',favorite:'Favoris',
+  disc:'Disque',folder:'Dossier',resolution:'Résolution mesurée',hint:'Indication du nom',anime:'Animés',tag:'Étiquette',favorite:'Favoris',
   studio:'Studio',theme:'Thème',edition:'Édition',releaseGroup:'Équipe',codec:'Codec'
 })
 const order=new Intl.Collator('fr',{numeric:true})
@@ -27,6 +27,11 @@ function compare(a,b,sort){
   }
 }
 
+const isolated=row=>row.veto||row.separated||row.rejectedGroups?.includes(row.group)
+const factAxes=new Map(Object.entries({
+  P179:'saga',P364:'originalLanguage',P495:'country',P175:'artist',P136:'genre',
+  P57:'director',P161:'actor',P1080:'universe',P272:'studio'
+}))
 // Never infer identity from labels. Keep the preferred version when supplied.
 export function queue(lists){
   const result=new Map()
@@ -34,7 +39,7 @@ export function queue(lists){
     const position=row.type==='series'&&(row.absolute!=null||row.episodes?.length)?
       [row.season,row.episodes,row.absolute]:row.type==='music'&&row.track!=null?
       [row.disc??1,row.track,row.title]:row.type==='film'?[row.part]:null
-    const target=row.recordingId??row.episodeId??row.workId??(position&&row.group)??row.id
+    const target=isolated(row)?row.id:row.recordingId??row.episodeId??row.workId??(position&&row.group)??row.id
     const id=JSON.stringify([row.type,target,row.edition,position])
     if(!result.has(id)||row.preferred) result.set(id,row)
   }
@@ -58,7 +63,8 @@ export function createIndex(lists,source=r=>r){
   function update(row,card=slots.get(byId.get(row.id))?.card??row.id){
     remove(row.id)
     const file=source(row)
-    if(!file) return
+    if(!file||row.removed||row.excluded||file.trash||file.trashed||file.excluded) return
+    if(isolated(row)) card=row.id
     const n=next++, tags=[], e=row.editorial||{}
     byId.set(row.id,n)
     slots.set(n,{row,card,tags,file})
@@ -76,7 +82,8 @@ export function createIndex(lists,source=r=>r){
       }
     }
     for(const axis of axes.keys()){
-      if(!['folder','type','favorite'].includes(axis)) add(axis,row[axis])
+      if(axis==='artist'&&row.artists?.length) add(axis,row.artists)
+      else if(!['folder','type','favorite','anime','language','resolution'].includes(axis)) add(axis,row[axis])
       add(axis,row.tags?.[axis],'manual')
     }
     add('type',Object.hasOwn(titles,row.type)?titles[row.type]:row.type)
@@ -84,9 +91,14 @@ export function createIndex(lists,source=r=>r){
     else if(Array.isArray(row.favorite)) add('favorite',row.favorite)
     if(row.type==='series') add('series',row.title)
     add('genre',row.genres)
-    add('artist',row.artists)
-    add('resolution',row.quality)
-    add('language',row.lang)
+    if(row.anime===true) add('anime','Oui',row.animeEvidence==='folder'?'folder':'local')
+    const width=file.media?.width??row.media?.width
+    add('resolution',width>0?(width>=3840?'4K':width>=1920?'1080p':width>=1280?'720p':'SD'):row.quality??row.resolution)
+    add('language',file.languages??file.language??row.languages??row.language??row.knownTags?.language??row.lang)
+    for(const fact of e.facts||[]){
+      const axis=factAxes.get(fact?.property)
+      if(axis) add(axis,fact.value,'editorial')
+    }
     const year=row.year||e.year
     if(year) add('decade',Math.floor(year/10)*10)
     for(const [field,axis] of Object.entries({
@@ -96,18 +108,14 @@ export function createIndex(lists,source=r=>r){
     })) add(axis,e[field],'editorial')
     if(!e.artists) add('artist',e.artist,'editorial')
     for(const p of e.cast||[]) add(p.role==='Réalisation'?'director':p.role==='Artiste'?'artist':'actor',p.name,'editorial')
-    for(const {value} of row.indications||[]){
-      if(/^(?:4k|2160p|3840x2160)$/i.test(value)) add('resolution','4K')
-      else if(/^\d{3,4}(?:[ip]|x\d+)$/i.test(value)) add('resolution',value)
-      else if(/^(?:hevc|[xh]26[45]|av1|flac|dts)$/i.test(value)) add('codec',value)
-    }
+    for(const hint of row.indications||[]) add('hint',hint?.value)
     const parent=row.parent||file.parent
     const folder=row.folderName||(parent?source({id:parent})?.name:null)
     add('folder',folder,'folder')
     if(row.type==='music'&&/^rap$/i.test(folder)) add('genre','Rap','folder')
   }
   for(const list of lists){
-    const card=list[0]?.id
+    const card=list.find(row=>!isolated(row))?.id
     for(const row of list) if(!byId.has(row.id)) update(row,card)
   }
   const values=axis=>Array.from(axes.get(axis)?.values()||[],e=>e.value).sort(order.compare)
