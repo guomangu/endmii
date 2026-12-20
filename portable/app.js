@@ -1,7 +1,7 @@
 import {entryWindow} from './entry-window.js'
 import {purgeArtwork} from './artwork.js'
 import {browserPasswordAvailable,browserPasswordId,saveBrowserPassword,readBrowserPassword} from './browser-password.js'
-import {createAutoLoginManager} from './auto-login.js'
+import {createAutoLoginManager,consentKey} from './auto-login.js'
 import {reopenWithFastPath,SYNC_STATUS,clearLocalIndex} from './fast-reopen.js'
 import {createWindowsProfiles,maxProfileBytes,decodeProfile} from './windows-profiles.js'
 import {exportWebProfile,importWebProfile,authorizeAuto,setProfileBridge,listProfiles,prepareProfile,saveProfile,unlockProfile,forgetProfile,setAuto,touchProfile,watchProfile,flushProfile,replaceProfileAnchor,rotateProfilePassword} from './local-profiles.js'
@@ -276,6 +276,10 @@ function validatedConsent(session,remember,signal){
   if(dialog.open || !remember.checked || autoReason() || session.signal.aborted || signal?.aborted) return false
   $('validated-account').textContent=[session.label, new URL(session.coordinates.url).hostname,session.id.slice(0,8)].join(' · ')
   $('validated-warning').textContent=web?browserWarning:autoWarning
+  const silent=$('silent-first')
+  silent.parentElement.hidden=!web
+  silent.checked=false
+  silent.onchange=()=>{if(silent.checked){choice.checked=true;accept.disabled=false}}
   choice.checked=false
   choice.disabled=false
   accept.disabled=true
@@ -289,9 +293,9 @@ function validatedConsent(session,remember,signal){
       choice.disabled=accept.disabled=true
       $('validated-account').textContent=$('validated-warning').textContent=''
       dialog.close()
-      resolve(agreed)
+      resolve(agreed && web && silent.checked?'silent':agreed)
     }
-    on(choice,'change',()=>{accept.disabled=!choice.checked})
+    on(choice,'change',()=>{accept.disabled=!choice.checked;if(!choice.checked)silent.checked=false})
     on(accept,'click',()=>finish(true))
     on(skip,'click',()=>finish())
     on(dialog,'cancel',event=>{event.preventDefault();finish()})
@@ -429,12 +433,6 @@ async function signIn(config,password,options,interactive) {
       if(!options.automatic){
         try{
           if(rememberEnabled()) await touchProfile(profile.id,profile.generation,profile,session)
-          if(keyring && options.consent!==false && rememberEnabled() && autoEnabled() && profile.auto && profile.suspended && ticket===generation){
-            await keyring('savePassword',{...passwordRef(profile),password})
-            if(ticket!==generation) throw new Error()
-            await setAuto(profile.id,true,false,profile.generation)
-            profile.suspended=false
-          }
         }catch{
           if(profile.importing) throw new VaultError('Import non enregistré. Vérifiez le stockage avant de réessayer.')
           notice='La reprise locale n’a pas pu être confirmée.'
@@ -459,13 +457,13 @@ async function signIn(config,password,options,interactive) {
       const profile=localSessions.get(session) || options.local || edit
       const rows=await listProfiles()
       const valid=rows.find(p=>p.id===profile.id && p.generation===profile.generation)
-      if(!valid || (options.automatic && (!autoEnabled() || !valid.auto || valid.suspended || valid!==rows[0])))
+      if(!valid || (options.automatic && (!autoEnabled() || !rememberEnabled() || (options.guard?!options.guard():!valid.auto || valid.suspended))))
         throw new VaultError('Le profil local a changé. Rechargez la page pour vérifier le coffre sélectionné.')
       if(ticket!==generation) throw new Error()
     }
     if(browserConsent || (options.local && options.consent===true && browserEnabled())){
       const profile=localSessions.get(session)
-      if(profile) notice=await requestBrowserSave(profile,session,password,ticket,pairSignal)
+      if(profile) notice=await requestBrowserSave(profile,session,password,ticket,pairSignal,consent==='silent'||options.silent)
       if(ticket!==generation) throw new Error()
     }
     pairSignal?.throwIfAborted()
@@ -606,20 +604,28 @@ async function monitorJournal(session){
   session.bindArtworkProfile?.(profile.id)
   return watchProfile(profile,session,()=>anchorWarning(session))
 }
+const autoLogin=createAutoLoginManager()
 let catalog=[], changing, legacy, recoveryTarget, automaticAvailable=false, linkReceived=false
 const controls=['direct','quick','pair']
 const webClient=!windowsLauncher && !keyring && !androidProfiles && window===window.top &&
   location.protocol==='https:' && location.hostname!=='appassets.androidplatform.net'
 const browserEnabled=()=>webClient && autoEnabled() && rememberEnabled() && browserPasswordAvailable()
-const browserWarning='Demander au gestionnaire du navigateur de conserver ce mot de passe. Selon ses réglages, il peut le synchroniser sur vos appareils ou remplir le champ. Le coffre reste verrouillé au lancement. Supprimez cette entrée depuis le gestionnaire.'
+const browserWarning='Demander au gestionnaire du navigateur de conserver ce mot de passe. Selon ses réglages, il peut le synchroniser sur vos appareils ou remplir le champ. La connexion automatique est facultative et dépend du navigateur. Sur un appareil partagé, laissez-la désactivée. Supprimez cette entrée depuis le gestionnaire.'
 const sentToBrowser='Demande transmise au gestionnaire de mots de passe. Vérifiez que le navigateur a bien enregistré cette entrée.'
-async function requestBrowserSave(profile,session,password,ticket,signal){
+async function requestBrowserSave(profile,session,password,ticket,signal,silent=false){
   try{
     const rows=await listProfiles()
     if(ticket!==generation || session.locked || session.access!=='owner' || !browserEnabled() ||
       localSessions.get(session)!==profile || !rows.some(row=>row.id===profile.id && row.generation===profile.generation)) throw new Error()
     signal?.throwIfAborted()
     await saveBrowserPassword(profile,password)
+    if(silent){
+      if(ticket!==generation || session.locked || !browserEnabled()) throw new Error()
+      const latest=await listProfiles()
+      if(ticket!==generation || session.locked || !browserEnabled() || !latest.some(p=>p.id===profile.id && p.generation===profile.generation && !p.importing)) throw new Error()
+      autoLogin.enable({...profile,validated:true})
+      return sentToBrowser+' Une tentative automatique est autorisée au prochain lancement.'
+    }
     return sentToBrowser
   }catch{return 'Demande non confirmée. Utilisez votre gestionnaire de mots de passe ou saisissez le mot de passe manuellement.'}
 }
@@ -645,15 +651,18 @@ function localChoice(){
   if(browserEnabled()) choice.parentElement.lastChild.textContent='Enregistrer dans le gestionnaire'
   choice.parentElement.hidden=!keyring && !browserEnabled()
   choice.disabled=!!autoReason() || !profile || !!(profile.suspended && !profile.auto)
-  $('auto-local-help').textContent=autoReason() || (browserEnabled()?browserWarning:profile?.suspended && !profile.auto?
+  const paused=profile?.auto && profile?.suspended || autoLogin.matches(profile) && !autoLogin.isEnabledFor(profile)
+  $('auto-local-help').textContent=autoReason() || (paused?'Pour déverrouiller une seule fois, laissez la réactivation décochée. ':'' )+(browserEnabled()?browserWarning:profile?.suspended && !profile.auto?
     'Suppression à vérifier dans Paramètres.':choice.checked?
     (profile?.suspended?'La prochaine connexion manuelle réactivera ce choix. ':'')+autoWarning:
     'Décochée, cette option laisse le coffre verrouillé au lancement.')
 }
 function settingChoice(){
   const profile=localSessions.get(current)
-  const enabled=!!(profile?.auto || profile?.suspended)
+  const enabled=!!profile?.auto !== !!profile?.suspended
   $('auto-setting').hidden=current?.access!=='owner' || isOwnerInbox()
+  $('silent-setting').parentElement.hidden=!webClient || !profile || (!browserEnabled() && !autoLogin.matches(profile))
+  $('silent-setting').checked=autoLogin.isEnabledFor(profile)
   $('auto-enabled').parentElement.hidden=!keyring && !browserEnabled()
   $('auto-enabled').disabled=!profile || (!enabled && !!autoReason())
   $('auto-save').textContent=browserEnabled()?'Demander au navigateur d’enregistrer':'Enregistrer dans le trousseau'
@@ -666,7 +675,7 @@ function resetSetting(){
   $('auto-password').value=''
   $('auto-feedback').textContent=''
   const profile=localSessions.get(current)
-  $('auto-enabled').checked=!!(profile?.auto || profile?.suspended)
+  $('auto-enabled').checked=!!profile?.auto !== !!profile?.suspended
   settingChoice()
 }
 function updateChoices(){
@@ -802,7 +811,13 @@ function localView(show){
   $('local-browser-id').value=autocomplete?browserPasswordId(profile):''
   $('local-password').autocomplete=autocomplete?'current-password':'off'
   $('browser-unlock').hidden=$('browser-fill').hidden=!profile || !browserEnabled()
-  $('auto-local').checked=!!(keyring && profile?.auto)
+  $('silent-local').parentElement.hidden=!browserEnabled() || !profile || !!profile.importing
+  $('silent-local').checked=false
+  $('silent-local').parentElement.lastChild.textContent=autoLogin.matches(profile) && !autoLogin.isEnabledFor(profile)?
+    'Réactiver la connexion automatique après ce déverrouillage':'Me connecter automatiquement sur cet appareil'
+  $('auto-local').checked=!!(keyring && profile?.auto && !profile.suspended)
+  if(keyring) $('auto-local').parentElement.lastChild.textContent=profile?.suspended && profile.auto?
+    'Réactiver la connexion automatique après ce déverrouillage':'Me connecter automatiquement sur cet appareil'
   localChoice()
   if(show) $('local-password').focus()
 }
@@ -819,7 +834,24 @@ async function refreshLocal(start=false){
     if(!rows.length){localView(false);return}
     if(start && (linkReceived || location.hash || document.activeElement?.closest('#access') || $('access').getAttribute('aria-busy')==='true')) return
     localView(true)
-    if(start && autoEnabled() && keyring && automaticAvailable && rows[0].auto && !rows[0].suspended) await unlockLocal('auto')
+    if(!start || !autoEnabled() || !rememberEnabled() || performance.getEntriesByType('navigation')[0]?.type==='back_forward') return
+    const target=rows.find(p=>!p.importing && (browserEnabled()?autoLogin.isEnabledFor(p):keyring && automaticAvailable && p.auto && !p.suspended))
+    if(!target) return
+    select.value=target.id
+    localView(true)
+    if(keyring) return await unlockLocal('auto')
+    const revision=passwordRevision
+    const result=await autoLogin.attemptStartup({
+      profile:{...target,validated:true},
+      readSecret:p=>readBrowserPassword(p,{silent:true}),
+      unlock:async(_,secret,valid)=>{
+        const guard=()=>valid() && browserEnabled() && selected()===target &&
+          !linkReceived && !location.hash && !location.search && revision===passwordRevision && !$('local-login').hidden
+        if(ticket===generation && guard() && !busy) await unlockLocal('auto',secret,guard)
+      }
+    })
+    if(ticket===generation && !current && !busy && selected()===target && passwordRevision===revision && !result.unlocked)
+      error(({'no-secret':'Aucun mot de passe disponible sans interaction.',cancelled:'Intervention du gestionnaire requise.',mismatch:'Le gestionnaire a retourné un autre profil.',unavailable:'Gestionnaire indisponible.'})[result.reason] || 'Déverrouillez manuellement.')
   }catch{
     error('Profils locaux indisponibles. Vérifiez le stockage de cet appareil ou connectez-vous manuellement.')
   }
@@ -878,6 +910,7 @@ $('forget-local').onclick=async()=>{
   working(true)
   try{
     if(keyring && (profile.auto || profile.suspended)) await disableAuto(profile)
+    if(webClient && autoLogin.matches(profile)) await autoLogin.revoke()
     if(!profile.importing && location.protocol==='https:') localStorage.removeItem('guuu:received:v1:'+profile.id)
     if(!profile.importing) await forgetLinkProfile(profile.id)
     await forgetProfile(profile.id,profile.generation)
@@ -892,12 +925,13 @@ $('forget-local').onclick=async()=>{
   finally{working(false)}
   await refreshLocal()
 }
-async function unlockLocal(action){
+async function unlockLocal(action,secret,guard){
   const row=selected(), ticket=generation
   if(!row || busy || (row.importing && action!=='manual') || (action==='auto' && !autoEnabled())) return
   const profile={...row}
   const choice=$('auto-local')
-  const consent=action==='manual' && !choice.disabled && choice.checked!==row.auto?choice.checked:undefined
+  const silent=action==='manual' && browserEnabled() && $('silent-local').checked && !row.importing
+  const consent=silent?true:action==='manual' && !choice.disabled && choice.checked!==(row.auto && !row.suspended)?choice.checked:undefined
   if((action==='edit' || action==='move') && !$('local-password').reportValidity()) return
   let password=$('local-password').value
   $('local-password').value=''
@@ -909,11 +943,12 @@ async function unlockLocal(action){
   connection=attempt
   $('cancel-login').hidden=false
   try{
-    if(action==='auto') password=await keyring('loadPassword',passwordRef(profile))
+    if(action==='auto') password=guard?secret:await keyring('loadPassword',passwordRef(profile))
     attempt.signal.throwIfAborted()
     config=await unlockProfile(profile.id,password,profile.generation,profile)
     attempt.signal.throwIfAborted()
     if(ticket!==generation) return
+    if(guard && !guard()) return
     if(action==='edit' || action==='move'){
       config.reference??=identityV1(await legacyId(config)).prefix
       attempt.signal.throwIfAborted()
@@ -932,7 +967,7 @@ async function unlockLocal(action){
       return
     }
   }catch{
-    if(ticket===generation) error(attempt.signal.aborted?'Connexion annulée.':action==='auto'?'Ouverture automatique indisponible. Saisissez votre mot de passe.':'Mot de passe incorrect ou profil local indisponible.')
+    if(ticket===generation) error(attempt.signal.aborted?'Connexion annulée.':guard?'Mot de passe enregistré obsolète ou profil indisponible. Saisissez votre mot de passe.':action==='auto'?'Ouverture automatique indisponible. Saisissez votre mot de passe.':'Mot de passe incorrect ou profil local indisponible.')
     return
   }finally{
     if(ticket===generation){
@@ -943,7 +978,7 @@ async function unlockLocal(action){
     }
   }
   const trustFile=action==='manual' ? $('local-diag-trust')?.files?.[0] : undefined
-  await signIn(config,password,{local:profile,automatic:action==='auto',consent,trustFile},true).then(()=>{
+  await signIn(config,password,{local:profile,automatic:action==='auto',consent,trustFile,silent,guard},true).then(()=>{
     if($('local-diag')) $('local-diag').hidden=true
     if($('local-rebaseline')) $('local-rebaseline').hidden=true
     if($('local-retry')) $('local-retry').hidden=true
@@ -1025,7 +1060,7 @@ async function enableAuto(profile,session,password){
   if(!keyring || autoReason() || session.locked || session.access!=='owner') throw new Error()
   await flushProfile(session)
   session.signal.throwIfAborted()
-  await authorizeAuto(profile,session)
+  if(!(profile.auto && profile.suspended)) await authorizeAuto(profile,session)
   try{
     session.signal.throwIfAborted()
     await keyring('savePassword',{...passwordRef(profile),password})
@@ -1037,6 +1072,19 @@ async function enableAuto(profile,session,password){
     await disableAuto(profile)
     throw reason
   }
+}
+$('silent-setting').onchange=async()=>{
+  const profile=localSessions.get(current)
+  if(!profile || busy) return resetSetting()
+  if($('silent-setting').checked){
+    $('auto-enabled').checked=true
+    return $('auto-enabled').onchange()
+  }
+  try{
+    await autoLogin.revoke()
+    resetSetting()
+    $('auto-feedback').textContent='Connexion automatique désactivée. Supprimez séparément le mot de passe dans le gestionnaire.'
+  }catch{error('Révocation non confirmée. Vérifiez le stockage du navigateur.')}
 }
 $('auto-enabled').onchange=async()=>{
   const profile=localSessions.get(current)
@@ -1076,7 +1124,7 @@ $('auto-confirm-form').onsubmit=async event=>{
     if(ticket!==generation || current!==session || session.locked || config.url!==session.coordinates.url ||
       config.fingerprint!==await session.localFingerprint()) throw new Error()
     let message
-    if(browserEnabled()) message=await requestBrowserSave(profile,session,password,ticket)
+    if(browserEnabled()) message=await requestBrowserSave(profile,session,password,ticket,undefined,$('silent-setting').checked)
     else{
       await enableAuto(profile,session,password)
       message='Mot de passe sauvegardé dans le trousseau Linux.'
@@ -1417,6 +1465,26 @@ function lock(all=false,keepDraft=false){
   if(accounts.size) activate(accounts.values().next().value.session)
   else showLogin(keepDraft)
 }
+const lockChannel=webClient && typeof BroadcastChannel==='function'?new BroadcastChannel('guuu-local-lock-v1'):null
+lockChannel?.addEventListener('message',({data})=>{
+  if(data?.all) lock(true)
+  else if(data?.id){
+    for(const [id,{session}] of accounts){
+      if(localSessions.get(session)?.id!==data.id) continue
+      if(current===session) lock(false)
+      else{lockSession(session);accounts.delete(id)}
+    }
+  }
+})
+window.addEventListener('storage',event=>{
+  if(!webClient || (event.key!==consentKey && event.key!==null)) return
+  const profile=localSessions.get(current)
+  if(event.key===null) lock(true)
+  else if(profile && !autoLogin.isEnabledFor(profile)){
+    try{if(JSON.parse(event.oldValue)?.profileId===profile.id) lock(false)}catch{}
+  }
+  if(!current && !busy) void refreshLocal()
+})
 window.addEventListener('pagehide',()=>{
   lock(true,!windowsLauncher)
   windowsProfiles?.clear()
@@ -1460,6 +1528,13 @@ async function explicitLock(all,disconnect=false,resume){
     for(const session of sessions) lockSession(session)
     return results
   })
+  if(all || profile) lockChannel?.postMessage({all,id:profile?.id})
+  if(webClient && (all || autoLogin.matches(profile))){
+    try{
+      if(disconnect) await autoLogin.revoke()
+      else autoLogin.markLocked(all?undefined:profile)
+    }catch{failed=true}
+  }
   if(keyring){
     const blocked=new Set()
     async function suspend(row){
@@ -2671,7 +2746,7 @@ const syncHandle=synchronize(()=>!tasks.size && !isPlaying() && !$('settings').o
     if(el) el.textContent='État de synchronisation : '+label
   }
 })
-const autoLogin=createAutoLoginManager()
+
 if($('perf-keep-index')){
   const prefKey='guuu-keep-local-index-v1'
   try { $('perf-keep-index').checked=localStorage.getItem(prefKey)!=='0' } catch { /* ignore */ }

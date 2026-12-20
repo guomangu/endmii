@@ -101,6 +101,7 @@
     <small id="browser-scope">Dans le navigateur, le profil dépend de l’adresse du site. Le gestionnaire de mots de passe peut se synchroniser entre appareils.</small>
     <div class="password-choice">
       <label><input type="checkbox" id="auto-local" autocomplete="off" aria-describedby="auto-local-help" disabled>Sauvegarder le mot de passe</label>
+      <label hidden><input type="checkbox" autocomplete="off" id="silent-local">Me connecter automatiquement sur cet appareil</label>
       <small id="auto-local-help" role="status"></small>
       <button type="button" class="keyring-retry" hidden>Revérifier le trousseau</button>
     </div>
@@ -558,6 +559,7 @@
     <button id="lock-all">Tout verrouiller</button>
     <div id="auto-setting" class="password-choice" hidden>
       <label><input type="checkbox" id="auto-enabled" autocomplete="off" aria-describedby="auto-setting-help" disabled>Sauvegarder le mot de passe</label>
+      <label hidden><input type="checkbox" autocomplete="off" id="silent-setting">Me connecter automatiquement sur cet appareil</label>
       <small id="auto-setting-help"></small>
       <button type="button" id="auto-retry" class="keyring-retry" hidden>Revérifier le trousseau</button>
       <form id="auto-confirm-form" autocomplete="off" hidden>
@@ -866,6 +868,7 @@
   <p>Les identifiants seront protégés sur cet appareil. Vous pouvez garder la saisie manuelle du mot de passe.</p>
   <p id="validated-warning"></p>
   <label><input id="validated-password" type="checkbox" autocomplete="off" disabled aria-describedby="validated-warning">Sauvegarder le mot de passe</label>
+      <label hidden><input type="checkbox" autocomplete="off" id="silent-first">Me connecter automatiquement sur cet appareil</label>
   <button type="button" id="validated-skip" autofocus>Garder la saisie manuelle</button>
   <button type="button" id="validated-continue" disabled>Confirmer la sauvegarde du mot de passe</button>
 </dialog>

@@ -1,85 +1,64 @@
-// Optional Auto-Login Controller (Section 3 — Cahier consolidé 04).
-// Explicit opt-in only ("Connexion automatique"), never pre-checked, never
-// silently migrated from a remembered password, single designated profile,
-// suspended immediately on lock, logout, forget, revocation, or unlock failure.
-
-const STORAGE_KEY='guuu-autologin-consent-v1'
-
-export function createAutoLoginManager(storage=globalThis.localStorage){
-  let suspended=false
-
-  function readState(){
+// The browser owns the password. Store only an explicit grant tied to the
+// validated encrypted profile generation. Never infer consent from autofill.
+export const consentKey='guuu-autologin-consent-v2'
+export function createAutoLoginManager(storage,origin=globalThis.location?.origin??''){
+  let attempted=false, suspended=false
+  const db=()=>storage??globalThis.localStorage
+  function read(){
     try{
-      const raw=storage?.getItem(STORAGE_KEY)
-      if(!raw) return null
-      const parsed=JSON.parse(raw)
-      if(parsed && typeof parsed.profileId==='string' && typeof parsed.generation==='number' && parsed.enabled===true){
-        return parsed
-      }
-      return null
-    }catch{ return null }
+      const grant=JSON.parse(db().getItem(consentKey))
+      if(grant?.origin===origin && grant.enabled===true) return grant
+    }catch{}
   }
-
-  function writeState(state){
-    try{
-      if(!state) storage?.removeItem(STORAGE_KEY)
-      else storage?.setItem(STORAGE_KEY,JSON.stringify(state))
-    }catch{ /* ignore storage errors */ }
+  function write(grant){
+    if(grant) db().setItem(consentKey,JSON.stringify(grant))
+    else db().removeItem(consentKey)
   }
-
+  const matches=(p,g=read())=>!!(p?.id && g && !p.importing && !p.importedUnvalidated &&
+    p.id===g.profileId && p.generation===g.generation)
+  const isEnabledFor=p=>{
+    const g=read()
+    return !suspended && matches(p,g) && g.suspended===false
+  }
   return {
-    // Explicit user opt-in after vault validation. Never pre-checked.
+    matches,isEnabledFor,
     enable(profile){
-      if(!profile?.id || !profile.validated || profile.importedUnvalidated){
-        throw new Error('Le profil doit être validé avant d’activer la connexion automatique.')
-      }
-      const prev=readState()
-      const generation=(prev?.profileId===profile.id ? prev.generation : 0)+1
+      if(!profile?.id || !profile.validated || profile.importedUnvalidated || profile.importing || !profile.generation)
+        throw new Error('Profil non validé.')
+      const grant={profileId:profile.id,generation:profile.generation,origin,enabled:true,suspended:false,revision:crypto.randomUUID()}
+      write(grant)
       suspended=false
-      writeState({profileId:profile.id,generation,enabled:true,grantedAt:Date.now()})
-      return {profileId:profile.id,generation,enabled:true}
+      return grant
     },
-
-    isEnabledFor(profile){
-      const state=readState()
-      return !!(state && state.enabled===true && profile?.id && state.profileId===profile.id)
+    markLocked(profile){
+      const g=read()
+      if(profile && !matches(profile,g)) return
+      suspended=true
+      if(g) write({...g,suspended:true})
     },
-
-    // Explicit lock suspends auto-login for the current session without necessarily erasing consent
-    // (user must manually unlock before auto-login can resume).
-    markLocked(){ suspended=true },
-    clearLockSuspension(){ suspended=false },
-
-    // Revoke consent and delete any native secret.
     async revoke(deleteNativeSecret){
       suspended=true
-      writeState(null)
-      if(typeof deleteNativeSecret==='function') await deleteNativeSecret()
+      write(null)
+      await deleteNativeSecret?.()
     },
-
-    // Single-shot startup check. Returns { attempted, unlocked, reason }.
-    async attemptStartup({profile, hasExternalRequest=false, isBackNavigation=false, readSecret, unlock}){
-      if(hasExternalRequest) return {attempted:false,unlocked:false,reason:'external-request'}
-      if(isBackNavigation) return {attempted:false,unlocked:false,reason:'back-navigation'}
-      if(suspended) return {attempted:false,unlocked:false,reason:'suspended'}
-      const state=readState()
-      if(!state || state.enabled!==true) return {attempted:false,unlocked:false,reason:'no-consent'}
-      if(!profile || profile.id!==state.profileId) return {attempted:false,unlocked:false,reason:'profile-mismatch'}
-      if(!profile.validated || profile.importedUnvalidated) return {attempted:false,unlocked:false,reason:'unvalidated-profile'}
-
+    async attemptStartup({profile,hasExternalRequest=false,isBackNavigation=false,readSecret,unlock}){
+      const result=(reason,attempted=false)=>({reason,attempted,unlocked:reason==='ok'})
+      if(hasExternalRequest) return result('external-request')
+      if(isBackNavigation) return result('back-navigation')
+      const g=read()
+      if(suspended || attempted || g?.suspended) return result('suspended')
+      if(!g) return result('no-consent')
+      if(!matches(profile,g)) return result('profile-mismatch')
+      if(!profile.validated) return result('unvalidated-profile')
+      attempted=true
+      const valid=()=>isEnabledFor(profile) && read()?.revision===g.revision
       try{
         const secret=await readSecret(profile)
-        if(!secret){
-          suspended=true
-          return {attempted:true,unlocked:false,reason:'no-secret'}
-        }
-        await unlock(profile,secret)
-        return {attempted:true,unlocked:true,reason:'ok'}
-      }catch(error){
-        // Suspend any further automatic retry on failure (bad password, revoked access, etc.)
-        suspended=true
-        return {attempted:true,unlocked:false,reason:error?.code || 'unlock-failed'}
-      }
+        if(!valid()) return result('cancelled',true)
+        if(!secret) return result('no-secret',true)
+        await unlock(profile,secret,valid)
+        return result(valid()?'ok':'cancelled',true)
+      }catch(error){return result(error?.code||'unlock-failed',true)}
     }
   }
 }

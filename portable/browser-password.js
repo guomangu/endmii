@@ -30,9 +30,10 @@ export async function readBrowserPassword(profile,{silent=false}={}){
   try{
     const id=browserPasswordId(profile)
     const result=await navigator.credentials.get({password:true,mediation:silent?'silent':'required'})
-    if(!result) throw failure('cancelled')
+    if(!result) throw failure(silent?'no-secret':'cancelled')
     if(result?.type==='password' && result.id===id && valid(result.password)) return result.password
   }catch(error){
+    if(error?.code==='no-secret') throw error
     throw failure(error?.code==='cancelled' || ['AbortError','NotAllowedError'].includes(error?.name)?'cancelled':'unavailable')
   }
   throw failure('mismatch')
