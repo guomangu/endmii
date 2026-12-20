@@ -2,7 +2,7 @@
 import {keepVideoAwake} from '../portable/screen-wake.js'
 import {computed,watch,ref,nextTick,onBeforeUnmount,onMounted} from 'vue'
 import {attachWindow} from './windows'
-import {systemPlayback,canRoute,routeMedia} from '../web/companion/windows.js'
+import {systemPlayback} from '../web/companion/windows.js'
 import {useTracks} from './useTracks'
 import {trackLabel} from './tracks'
 import {remoteParent, visibleRemote} from './tree'
@@ -487,10 +487,6 @@ function compact(){
   dialog.scrollTop=0
   dialog.querySelector<HTMLButtonElement>('.compact')?.focus({preventScroll:true})
 }
-async function route(){
-  const node=media.value
-  if(node && !await routeMedia(node) && node===media.value)mediaError.value='Diffusion indisponible sur cet appareil.'
-}
 const source=ref('')
 const {updateSubtitleWindow,streams,audio,subtitle,alternate,captions,track,audioError,subtitleError,audioBusy,subtitleBusy,
   loaded,audioFailed,subtitleFailed,applyCaptions,chooseAudio,chooseSubtitle,resetTracks}=useTracks(media,selected,{
@@ -847,7 +843,7 @@ function playbackFailed(event:Event){
 <header>
   <span v-if="sharing" class="share-heading"><Users/>Espaces partagés</span>
   <label v-else class="search"><Search/><input type="search" aria-label="Rechercher" placeholder="Rechercher dans ce dossier ou cette vue" v-model="query" :disabled="locked || busy"></label>
-  <CastPanel v-if="!locked" ref="castPanel" :entries="entries" :blocked="busy"/>
+  <CastPanel v-if="!locked" ref="castPanel" :blocked="busy || openingDrive" @open-drive="openPortable"/>
   <button id="settings-open" title="Réglages" aria-label="Réglages" :disabled="busy" @click="settings?.showModal()"><Settings/></button>
   <button title="Actualiser" aria-label="Actualiser" :disabled="!native||locked||busy" @click="run('list')"><RefreshCw/></button>
   <button v-if="web" id="web-end" class="outline" @click="endWeb">Quitter</button>
@@ -1085,7 +1081,7 @@ function playbackFailed(event:Event){
     <div v-else-if="source && kind==='Images'" class="canvas"><img :style="{width:zoom+'%',height:zoom+'%',maxHeight:'none'}" :src="source" :alt="selected.name" @error="mediaError='Image illisible ou format non pris en charge.'"/></div>
     <div v-else-if="source && kind==='Musique'" class="track">
       <div class="record"><component :is="categories.Musique"/></div>
-      <audio ref="media" preload="metadata" :src="alternate || source" :aria-label="selected.name"
+      <audio disableremoteplayback x-webkit-airplay="deny" ref="media" preload="metadata" :src="alternate || source" :aria-label="selected.name"
         @loadedmetadata="syncAudio($event);setSpeed(speed);loaded()" @durationchange="syncAudio" @timeupdate="syncAudio"
         @play="syncAudio" @pause="syncAudio" @ended="syncAudio" @seeked="syncAudio"
         @error="playbackFailed"></audio>
@@ -1105,7 +1101,7 @@ function playbackFailed(event:Event){
       </div>
     </div>
     <div v-else-if="source" class="video-stage">
-    <video ref="media" controls playsinline :controlslist="linuxDesktop?'nofullscreen':undefined" :src="alternate || source" :aria-label="selected.name" @loadedmetadata="mediaError='';setSpeed(speed);loaded()" @ratechange="speed=media?.playbackRate||1" @timeupdate="updateSubtitleWindow" @seeked="updateSubtitleWindow" @error="playbackFailed">
+    <video disableremoteplayback x-webkit-airplay="deny" ref="media" controls playsinline :controlslist="linuxDesktop?'nofullscreen':undefined" :src="alternate || source" :aria-label="selected.name" @loadedmetadata="mediaError='';setSpeed(speed);loaded()" @ratechange="speed=media?.playbackRate||1" @timeupdate="updateSubtitleWindow" @seeked="updateSubtitleWindow" @error="playbackFailed">
       <track v-if="captions" :key="captions" ref="track" kind="subtitles" srclang="und" label="Sous-titres GUUU" :src="captions" default @load="applyCaptions" @error="subtitleFailed">
     </video>
     <div v-if="linuxDesktop && !mini" class="video-actions">
@@ -1118,7 +1114,6 @@ function playbackFailed(event:Event){
       <select aria-label="Vitesse de lecture" :value="speed" @change="setSpeed(Number(($event.target as HTMLSelectElement).value))">
         <option v-for="rate in [0.5,0.75,1,1.25,1.5,1.75,2]" :key="rate" :value="rate">{{rate}}×</option>
       </select>
-      <button v-if="canRoute(media)" @click="route">Diffuser</button>
       <button v-if="kind==='Vidéos' && fullscreenAvailable && !linuxDesktop" aria-label="Plein écran" @click="fullscreen"><Maximize/></button>
       <small>J / K / L · Reculer, lecture ou pause, avancer</small>
     </div>
