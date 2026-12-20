@@ -231,3 +231,33 @@ test('Une indisponibilité initiale du cache ne condamne pas les relances',async
   assert.equal(current.progress.status,'done')
   job.close()
 })
+
+test('RC29 · restauration après synchronisation et réouverture, sans écraser un choix récent',async()=>{
+  const db=createMemoryIndexBackend(), remotePages=new Map()
+  const remote={list:async()=>[...remotePages.keys()],put:async(k,v)=>remotePages.set(k,v),get:async k=>remotePages.get(k)}
+  const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+  const entries=['a','b','c'].map(id=>({id,parent:'',name:'Orbite.S01E01.mkv'}))
+  const session={signal:new AbortController().signal,revision:1,access:'owner',entries,
+    hasEntry:id=>entries.some(e=>e.id===id),
+    openMediaCatalog:()=>createCatalog(session,key,{profileId:'device',prefix:'a',origin:'local'},remote,db)}
+  const db1=await session.openMediaCatalog()
+  await db1.save(entries.map(e=>({...e,type:'film',title:'Avant',signature:'classified:[3,0]',watched:true})),{})
+  db1.close()
+  let view
+  const open=()=>createJob(session,{onError:assert.fail,onChange:data=>{view=data}})
+  let job=open()
+  await job.start()
+  assert.ok(view.state.previousCatalog.length)
+  assert.ok(view.rows.every(row=>row.type==='series'))
+  await job.save([{...view.rows.find(r=>r.id==='b'),manual:true,title:'Correction'}])
+  await job.sync()
+  job.close()
+  entries.pop()
+  job=open()
+  await job.load()
+  await job.finishMigration(true)
+  assert.deepEqual(view.rows.map(r=>r.title).sort(),['Avant','Correction'])
+  assert.ok(view.rows.every(r=>r.watched))
+  assert.equal(view.state.previousCatalog,null)
+  job.close()
+})
