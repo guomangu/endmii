@@ -20,6 +20,11 @@ try{
       if(!/^[a-zA-Z0-9._-]+$/.test(name) || name.includes('..')) return route.abort()
       return route.fulfill({path:bundle+'/'+name})
     }
+    if(url.origin==='https://www.wikidata.org'){
+      external.push(req.url())
+      return route.fulfill({json:{search:[{label:'Orbite',id:'Q42',description:'film de 2020'}]},
+        headers:{'access-control-allow-origin':'*'}})
+    }
     if(url.origin==='https://api.tvmaze.com'){
       external.push(req.url())
       return route.fulfill({json:[{show:{id:123,name:'Nord',summary:'<p>Synopsis fictif</p>'}}],headers:{'access-control-allow-origin':'*'}})
@@ -140,6 +145,17 @@ try{
   await nord.click()
   await home.getByText('Synopsis fictif').waitFor()
   assert.equal(external.length,2)
+  await home.getByText('← Retour',{exact:true}).click()
+  const film=home.locator('.mc-card').filter({hasText:'Orbite'})
+  await film.click()
+  await home.getByText('Compléter en ligne').click()
+  assert.equal(external.length,2)
+  await home.getByText('Autoriser cette recherche').click()
+  await home.getByText('Associer cette fiche',{exact:true}).click()
+  await film.click()
+  await home.getByText('Wikidata · CC0',{exact:true}).waitFor()
+  assert.equal(external.length,3)
+  assert.equal(new URL(external[2]).searchParams.get('search'),'Orbite')
   assert.deepEqual(attempts,[])
   assert.deepEqual(unexpected,[])
   console.log('Catalogue Chromium — témoin intercepté, 0 accès S3 pendant analyse et navigation, 5 largeurs, retour clavier, correction collective annulée, désactivation et réactivation, 5 originaux, retrait du consentement, verrouillage et réouverture.')
