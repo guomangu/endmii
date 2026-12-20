@@ -29,17 +29,17 @@ Références primaires consultées le 20 décembre 2026. Les cadences indiquées
 | [TVmaze](https://www.tvmaze.com/api) | Option | Option | Option | Séries, épisodes, distribution et aperçu. Crédit CC BY-SA. Une opération à la fois, au moins 1 s entre départs et 10 sur 10 s. |
 | [Wikidata](https://www.wikidata.org/wiki/Wikidata:Data_access) | Option | Option | Option | Identités et relations CC0 via Action API. Alternative explicite pour une série. |
 | [Wikipédia FR](https://www.mediawiki.org/wiki/Extension:TextExtracts) | Option | Option | Option | Sur identité Wikidata confirmée, autoriser les deux services et prévoir deux détails. L’extrait abrégé requiert le lien vers les auteurs et la [licence CC BY-SA](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use). |
-| [iTunes](https://performance-partners.apple.com/search-api) | Inactif | Inactif | Inactif | Usage promotionnel à valider avant intégration. |
+| [iTunes](https://performance-partners.apple.com/search-api) | Option | Option | Option | Liens texte vers la boutique française sur confirmation, cinq au plus, sans cache ni extrait. 5 s entre départs et 12 par minute. |
 | [MusicBrainz WS/2](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting) | Inactif | Inactif | Option | Éditions et pistes par identifiant sur GTK identifié. Usage non commercial. Intervalle de 1,25 s. |
-| [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive/API) | Inactif | Inactif | Inactif | Édition, droits des images et redirections à valider. |
+| [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive/API) | Lien | Lien | Index | Édition confirmée. GTK contrôle les redirections, trois étapes maximum, intervalle 2,25 s. Aucun téléchargement d’image. |
 | [Open Opus](https://github.com/openopus-org/openopus_api/blob/master/USAGE.md) | Option | Option | Option | Recherche manuelle du compositeur, distinct de l’interprète. Une demande toutes les 3 s. |
-| [AniList](https://docs.anilist.co/guide/terms-of-use) | Inactif | Inactif | Inactif | Exclu de la collecte et du stockage en lots. |
+| [AniList](https://docs.anilist.co/guide/terms-of-use) | Inactif | Inactif | Inactif | Compatibilité du suivi des séries à confirmer au regard des restrictions sur les services concurrents, le stockage et la collecte. |
 | [Open Library](https://openlibrary.org/developers/api) | Option | Option | Option | Notice de l’œuvre par titre ou ISBN-13 sur demande. Intervalle de 2 s. |
 | [BnF SRU](https://api.bnf.fr/fr/api-sru-catalogue-general) | Option | Option | Option | Requête SRU 1.2 par titre ou ISBN-13, cinq notices Dublin Core au plus, intervalle de 3 s. [Mention de source BnF](https://www.bnf.fr/fr/conditions-de-reutilisations-des-donnees-de-la-bnf). |
 
 [Wikimedia](https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits) partage une seule fenêtre pour Wikidata, Wikipédia et les [illustrations Commons](https://www.mediawiki.org/wiki/API:Imageinfo). Une opération en vol, 7,5 s minimum entre départs et 8 sur 60 s. Une indisponibilité ne déclenche aucun envoi à un autre fournisseur. L’alternative pour une série est choisie par l’utilisateur. Les connecteurs inactifs ne sont pas des solutions de secours. Aucun index externe en masse n’est installé. Avant d’en proposer un, il faudrait chiffrer le volume, valider la licence, le mécanisme de mise à jour et l’effacement.
 
-Des requêtes HTTP ponctuelles sur des exemples publics ont confirmé le format XML de la BnF, les notices JSON d’Open Library et d’Open Opus 1.20.6 et l’extrait Wikipédia FR. MusicBrainz a répondu 503. Le test de l’édition et des pistes utilise donc une réponse simulée. La fenêtre privée GTK complète son User-Agent avec le nom, la version et le contact du projet pour toutes ses requêtes. Les clients Web ordinaires n’activent pas MusicBrainz.
+Des requêtes HTTP ponctuelles sur des exemples publics ont confirmé le format XML de la BnF, les notices JSON d’Open Library et d’Open Opus 1.20.6 et l’extrait Wikipédia FR. La fenêtre privée GTK complète son User-Agent avec le nom, la version et le contact du projet pour toutes ses requêtes. Les clients Web ordinaires n’activent pas MusicBrainz.
 
 ## Stockage et limites
 
@@ -53,24 +53,33 @@ Des requêtes HTTP ponctuelles sur des exemples publics ont confirmé le format 
 Depuis la racine du projet sous Bash, avec les dépendances de tests/browser et un ZIP extrait dans WEB.
 
 ```bash
-node --test portable/tests/{account,access-file,direct-sharing,links,opening,journal-index,refresh-rights,artwork,security,parallel-upload,share-pages,share-table,transfer-limits,transfers,catalog-job,catalog-integration,catalog-art,catalog-relations,catalog-online,catalog-store,catalog-engine,catalog-corpus,catalog-additional,catalog-api,catalog-batch,catalog-resume,catalog-resume-integration,catalog-transport,catalog-knowledge,catalog-scheduler}.mjs desktop/src/local_state.test.mjs
+node --test portable/tests/{account,access-file,direct-sharing,links,opening,journal-index,refresh-rights,artwork,security,parallel-upload,share-pages,share-table,transfer-limits,transfers,catalog-job,catalog-integration,catalog-art,catalog-relations,catalog-online,catalog-store,catalog-engine,catalog-corpus,catalog-additional,catalog-api,catalog-batch,catalog-resume,catalog-resume-integration,catalog-shop,catalog-cover-metadata,catalog-transport,catalog-knowledge,catalog-scheduler}.mjs desktop/src/local_state.test.mjs
 CATALOG_SCHEDULER_BROWSER=1 node --test portable/tests/catalog-scheduler.mjs
 CATALOG_WEB_DIR="$WEB" node portable/tests/catalog-browser.mjs
 CATALOG_WEB_DIR="$WEB" node portable/tests/catalog-idb-browser.mjs
 CATALOG_WEB_DIR="$WEB" node portable/tests/catalog-specialists-browser.mjs
+CATALOG_WEB_DIR="$WEB" node portable/tests/catalog-shop-browser.mjs
 python3 -B -m unittest discover -s packaging -p 'test_*.py'
 ```
 
-Le [test WebKitGTK](desktop/src/README.md) nécessite un affichage et un bus de session isolés. Les tests de fournisseurs utilisent des réponses synthétiques. Aucun coffre personnel ni identifiant externe nécessaire.
+Le [test WebKitGTK](desktop/src/README.md) nécessite un affichage et un bus de session isolés. Les tests ci-dessus utilisent des réponses synthétiques. Les essais réels sont séparés et nécessitent une activation explicite dans les [tests portables](portable/tests/README.md) et les [tests natifs](desktop/src/README.md). Aucun coffre personnel ni identifiant externe nécessaire.
 
-## Résultats de la révision 31
+## Résultats de la révision 32
 
-Code `75b1311`, test de reprise à la connexion et guides `0d0d2e1`. Inventaire avec `git diff --name-status 0e5bef3 HEAD`. Guides relus pour la racine, portable, tests, bureau, adaptateur natif et assemblage.
+Inventaire avec `git diff --name-status 3cb55e1 HEAD`. Guides relus pour la racine, portable, tests, bureau, adaptateur natif et assemblage.
 
 - Après verrouillage et rechargement, Chromium observe deux écritures chiffrées de file avant l’ouverture de Médias. La proposition déjà en cache est récupérée sans nouvel appel. BrowserOS Neo confirme la mise en attente hors ligne et le retour à zéro après annulation. Les tests injectent les délais 429 et 503, une interruption, un retrait de droit et un échec du stockage.
 - Deux appareils simulés, avec des stockages locaux et des origines distincts, échangent deux projections chiffrées, dont une liste d’épisodes. Zéro appel éditorial sur le second appareil, zéro republication des entrées reçues et deux projections purgées au prochain échange. Le lecteur invité est refusé.
 - Le test Chromium des connecteurs simule quatre services, dont le contexte identifié de GTK pour MusicBrainz. Aucun appel au rendu. La seconde consultation BnF est locale. Le test séparé de WebKitGTK vérifie le véritable User-Agent dans un profil temporaire.
 
-Les 205 tests Node passent, ainsi que les huit tests complémentaires d’ordonnancement incluant deux onglets Chromium. Les trois parcours Chromium du ZIP final couvrent le catalogue, les conflits IndexedDB et les connecteurs. Les contrôles du catalogue incluent cinq largeurs, un zoom tactile simulé à 200 %, l’absence de lecture des originaux et un import concurrent. Rust donne 81 succès et sept tests ignorés par défaut. Après une indisponibilité initiale de l’affichage virtuel, le test isolé de réouverture sous WebKitGTK passe avec attente du signal de disponibilité de Xvfb. Les 13 contrôles d’assemblage Python passent.
+### Services réels le 20 décembre 2026
 
-Les quatre empreintes de `target/media-31/SHA256SUMS` ont été contrôlées. Le ZIP vérifié contient 109 ressources et son SHA-256 est `393153b9be8ac772338659e8eed0de5bdd004d02de04152b50d6b8c94b89184b`. L’exécutable extrait du RPM non signé affiche la connexion sous Xvfb. Le DEB et l’archive Linux sont contrôlés par comparaison de fichiers. Aucun paquet installé ou publié. Les tests ne certifient ni les appareils physiques, ni les politiques d’un bucket réel, ni la disponibilité future des services.
+- MusicBrainz WS/2, WebKitGTK identifié et profil temporaire. Recherche Abbey Road HTTP 200 puis détails HTTP 503. Deux recherches ultérieures ont renvoyé 503, sans délai Retry-After visible. Après plus de cinq minutes de repos, un appel direct à l’édition de référence ci-dessous a renvoyé HTTP 200, 11 pistes et 3 856 octets comptabilisés. Le test complet recherche puis pistes reste à reconfirmer. En cas de refus sur les détails, réessayer depuis la même édition après le délai du service.
+- Cover Art Archive, édition publique `76df3287-6cda-33eb-8e9a-044b5e15ffdd`. Le parcours GTK a comptabilisé trois requêtes pour l’index, avec six images approuvées dont recto et verso. Aucune image chargée. Prévoir le profil **Compléter une fiche** si les deux premiers appels ont servi à sélectionner une édition et ses pistes.
+- iTunes France, Chromium. Une consultation de Mozart après confirmation, HTTP 200, cinq liens texte. BrowserOS Neo a également vérifié le consentement, le retrait et le lien de couverture sur données témoins.
+
+### Contrôles de livraison
+
+211 tests Node, huit contrôles supplémentaires de l’ordonnanceur et 13 tests Python réussis. Rust donne 82 succès et neuf tests ignorés par défaut. Réouverture GTK testée séparément sous Xvfb. Le contrôle rustfmt est ciblé sur les quatre fichiers Rust modifiés, des écarts antérieurs subsistent ailleurs dans le bureau.
+
+Les quatre empreintes de `target/media-32/SHA256SUMS` ont été contrôlées. Les 111 ressources du ZIP sont comparées à la reconstruction Git. Quatre parcours Chromium sur ce ZIP couvrent la réservation entre onglets, les connecteurs, la boutique et le catalogue à cinq largeurs avec zoom tactile simulé à 200 %. Aucune lecture des originaux pendant l’analyse et la navigation. L’exécutable extrait du RPM affiche la connexion sous Xvfb. DEB et archive Linux contrôlés par comparaison de fichiers. Aucun paquet installé ou publié. Les appareils physiques, la PWA installée et les politiques d’un bucket réel restent à qualifier séparément.

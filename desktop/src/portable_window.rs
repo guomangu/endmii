@@ -594,13 +594,9 @@ mod tests {
             if event != webkit2gtk::LoadEvent::Finished {
                 return;
             }
-            view.evaluate_javascript(
-                script,
-                None,
-                None,
-                None::<&gio::Cancellable>,
-                |result| assert!(result.is_ok()),
-            );
+            view.evaluate_javascript(script, None, None, None::<&gio::Cancellable>, |result| {
+                assert!(result.is_ok())
+            });
         });
         view.load_uri(&root);
         let begin = std::time::Instant::now();
