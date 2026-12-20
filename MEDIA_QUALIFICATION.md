@@ -1,6 +1,6 @@
 # Media Center · qualification de la version de test
 
-Base `a62b861`, code et scénarios `57ec4f1`, 20 décembre 2026. Pour l’inventaire exact, exécuter `git diff --name-status a62b861 HEAD`. La [spécification V1](MEDIA_CENTER.md) fixe le périmètre. La procédure de désactivation est dans le [guide utilisateur](README.md#médiathèque-virtuelle--version-de-test).
+Suite de la révision 28 (`82fd6d3`), code et scénarios `ca3894f`, 20 décembre 2026. Pour l’inventaire exact, exécuter `git diff --name-status 82fd6d3 HEAD`. La [spécification V1](MEDIA_CENTER.md) fixe le périmètre. La procédure de désactivation est dans le [guide utilisateur](README.md#médiathèque-virtuelle--version-de-test).
 
 ## Trajet des données
 
@@ -13,11 +13,12 @@ La structure de dossiers, les passes de regroupement et l’ordre proviennent de
 - La tête locale v1 contient une génération, les identifiants de pages, ceux déjà envoyés et un état privé avec point de reprise et exclusions. Le profil, l’origine, le préfixe et les droits cloisonnent la tête. Le backend est IndexedDB ou le pont local GTK. Le repli mémoire sans ces deux services est volatil.
 - Chaque lot immuable contient au plus 256 opérations avec ligne de source et références aux versions remplacées. Une ligne peut référencer plusieurs épisodes. Les versions partagent un groupe virtuel. Les segments sont chiffrés avec le mécanisme du coffre et un contexte dédié. La synchronisation du propriétaire liste uniquement `catalog/v1/` et échange les segments sous identifiants opaques. Le curseur et les exclusions restent locaux. Deux décisions concurrentes sont proposées à la résolution.
 - Les lots sont écrits avant publication de la tête. Si une génération est illisible, la précédente est essayée en lecture seule. Les versions inconnues sont refusées. Aucune migration antérieure à v1. Une version ultérieure devra écrire dans un espace distinct et valider sa génération avant bascule. Désactiver le module conserve v1. Ne pas effacer le stockage local avant synchronisation.
-- La reprise rejoue le périmètre et évite de réécrire les lignes identiques. Les documents modifiés sont recalculés à la demande. Les conflits et retraits sont conservés. Une modification du journal peut suspendre le travail. La compaction et la reprise directement à la page interrompue restent à faire.
+- La reprise rejoue le périmètre et évite de réécrire les lignes identiques. Les documents modifiés sont recalculés à la demande. Les conflits et retraits sont conservés. Une modification du journal peut suspendre le travail. La reprise reconstruit le contexte local et compare les signatures avec les lots validés. Elle reparcourt donc l’index. La synchronisation compacte les segments locaux en préservant les dépendances et la génération de secours. Les objets distants restent immuables.
+- Un segment est borné à 4 Mio. GTK lit aussi les anciens enregistrements du registre de la révision 28 et écrit dans des fichiers privés par profil. La comparaison de génération est doublée d’une publication conditionnelle sous verrou GTK ou dans une transaction IndexedDB. Deux modifications de champs distincts issues du même parent peuvent se combiner. Une divergence sur le même champ reste explicite.
 
 ## Fournisseurs
 
-Le mode local est immédiat. L’autorisation vaut pour une recherche explicite et ne déclenche aucun envoi à l’ouverture suivante. Une exclusion persistante bloque les recherches du dossier. Les résultats restent des propositions jusqu’au choix de l’utilisateur. Le titre choisi, le résumé, l’identifiant, l’année disponible et le fournisseur sont alors enregistrés. Les affiches de séries sont temporaires et chargées séparément.
+Le mode local est immédiat. L’autorisation vaut pour une recherche explicite et ne déclenche aucun envoi à l’ouverture suivante. Une exclusion persistante bloque les recherches du dossier. Les résultats restent des propositions jusqu’au choix de l’utilisateur. Le titre choisi, le résumé, l’identifiant, l’année disponible et le fournisseur sont alors enregistrés. Les détails sont demandés séparément par identifiant public. Les vignettes autorisées sont chiffrées localement dans un cache distinct à 48 emplacements. Les cartes proches de l’écran relisent le cache via [IntersectionObserver](https://developer.mozilla.org/en-US/docs/Web/API/Intersection_Observer_API). Les accès distants restent explicites. Le délai reçu après un HTTP 429 persiste entre fiches dans la page. Pour Commons, [Imageinfo](https://www.mediawiki.org/wiki/API:Imageinfo) sert à contrôler les miniatures et les licences admises. La disponibilité des notices, des crédits, des photos et des biographies varie selon l’œuvre. Les images proposées sont des aperçus de taille limitée.
 
 Contrats publics consultés le 20 décembre 2026, sans numéro de version publié. [TVmaze](https://www.tvmaze.com/api) autorise les appels navigateur et demande le crédit CC BY-SA. Le fournisseur annonce au moins 20 requêtes par tranche de 10 secondes. [Wikidata](https://www.wikidata.org/wiki/Wikidata:Data_access) publie les données structurées sous CC0. La recherche MediaWiki utilise le format JSON et un identifiant applicatif. Contrôles HTTP sur données publiques uniquement, dont le prévol Api-User-Agent. Les tests applicatifs remplacent les fournisseurs par des réponses déterministes. [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting) exige une identification par User-Agent et [TMDB](https://developer.themoviedb.org/docs/faq) une configuration distincte. Ces deux intégrations sont désactivées.
 
@@ -26,48 +27,45 @@ Contrats publics consultés le 20 décembre 2026, sans numéro de version publi�
 Depuis la racine du projet, suivre les [instructions des tests](portable/tests/README.md). Pour le contrôle conjoint sous Bash et Node 22.23.4, exécuter la commande suivante.
 
 ```bash
-node --test portable/tests/{account,access-file,direct-sharing,links,opening,journal-index,refresh-rights,catalog-engine,catalog-store,catalog-job,catalog-online}.mjs
+node --test portable/tests/{account,access-file,direct-sharing,links,opening,journal-index,refresh-rights,artwork,security,parallel-upload,share-pages,share-table,transfer-limits,transfers,catalog-job,catalog-integration,catalog-art,catalog-relations,catalog-online,catalog-store,catalog-engine,catalog-corpus}.mjs desktop/src/local_state.test.mjs
+node portable/tests/catalog-idb-browser.mjs
+cargo test --locked --manifest-path desktop/Cargo.toml
+python3 -B -m unittest discover -s packaging -p 'test_*.py'
 ```
 
 | Vérification | Preuve et portée |
 |---|---|
 | M01 à M20 | Cas du document en ordre normal, inverse, mélangé et par lots de deux. Tests supplémentaires sur les voisins, annexes et conflits de pistes. |
-| T01, T03 et T07 | Chromium détecte le GET témoin. Zéro tentative vers S3 pendant le classement, le survol et la navigation testés. Les cinq originaux restent visibles. Les accesseurs interdits des doubles locaux ne sont jamais invoqués. Le scénario bloque les service workers et ne mesure pas tous les transferts concurrents. |
+| T01, T03 et T07 | Chromium détecte le GET témoin. Zéro tentative vers S3 pendant le classement, le survol et la navigation testés. Un import synthétique progresse pendant l’analyse. Les écritures et lectures du journal de fin d’import sont comptées séparément. Les accesseurs interdits des doubles locaux ne sont jamais invoqués. Le scénario bloque les service workers et ne mesure pas tous les transferts concurrents. |
 | T02 et T06 | Recherche après accord, retrait, réponse invalide, 403, 429, 503, dimensions et octets d’image, quota simulé. Le ZIP vérifie le crédit film et la restauration du synopsis série. |
 | T04, T05, T08 à T10 | Pause et reprise sur 601 entrées, conflits simulés, écriture périmée, verrouillage, réouverture, correction collective et annulation. Aucun test de retrait réel de politique S3 pendant une requête. |
-| T11 | Chromium à 360, 390, 768, 1366 et 1920 px, clavier et retour de focus. BrowserOS Neo sur une page synthétique locale, correction de deux épisodes, annulation, À suivre et versions du film. Zoom 200 %, tactile physique et lecteur d’écran non qualifiés. |
+| T11 | Chromium à 360, 390, 768, 1366 et 1920 px, clavier et retour de focus. BrowserOS Neo sur une page synthétique locale, correction de deux épisodes, annulation, À suivre et versions du film. Zoom visuel 200 % et événements tactiles simulés. Le tactile physique et le lecteur d’écran restent à qualifier. |
 | T12 | Cycles, orphelins, noms de 10 000 caractères, collisions et charge synthétique. |
 
-Les 92 tests Node sont passés. La vérification BrowserOS inclut aussi le retrait du bouton de recherche après exclusion du dossier.
+167 tests Node réussis. Les deux onglets Chromium concurrents sans Web Locks vérifient la publication IndexedDB. Le test isolé `private_webkit_media_center` démarre WebKitGTK, classe une saison et recharge ses deux épisodes après fermeture du catalogue. Voir [le protocole GTK](desktop/src/README.md). La suite Rust standard compte 81 succès et 7 tests ignorés. Les 13 contrôles Python de packaging passent.
 
-## Mesures du moteur
+## Corpus et charge
 
-Le [CSV brut](portable/tests/catalog-measures.csv) contient 72 observations locales. Entrées synthétiques déclarant au total 100 Go ou 100 To, en dossier plat à noms identiques, chaîne de 10 000 dossiers au maximum ou répertoire mixte. Les deux premières passes utilisent les mêmes données et vérifient le condensat de sortie, la troisième renomme 1 % des fichiers. Les passes recalculent toutes les entrées. Chaque série commence dans le même processus Node. La compilation du bureau s’est déroulée en partie en parallèle. Il s’agit d’observations ponctuelles, sans garantie de débit.
+Le [corpus synthétique](portable/tests/catalog-corpus.mjs) distinct de M01 à M20 contient 1 000 sources par famille pour les films, séries, morceaux, podcasts et livres audio. Dans chacune, 800 décisions automatiques correctes, 200 abstentions et aucune mauvaise fusion observée, soit 80 % de couverture, 100 % de précision sur les décisions et 0 correction erronée à effectuer pour 1 000 sources. Ces variantes générées à partir de modèles ne démontrent pas le seuil de 99 % sur des collections réelles.
 
-| Fichiers | Première passe, durée min–max (ms) | Hausse maximale observée du tas (Mio) |
-|---:|---:|---:|
-| 1 000 | 6–11 | 5 |
-| 10 000 | 48–81 | 17 |
-| 100 000 | 495–643 | 26 |
-| 500 000 | 3 124–7 388 | 65 |
+Les [72 passages du moteur](portable/tests/catalog-measures.csv) couvrent les volumes déclarés de 100 Go et 100 To, les noms identiques, les chaînes de dossiers et les répertoires mixtes. Les colonnes de mémoire décrivent le tas échantillonné hors index initial. Les passes du moteur seul recalculent tout. Les deux autres bancs utilisent un stockage chiffré en mémoire. Les temps sont ponctuels sur un poste partagé avec la compilation et les tests, sans garantie de débit.
 
-Le chronomètre inclut la sérialisation des lots et leur contrôle. La mémoire est échantillonnée après chaque lot, hors index initial. La colonne first_ms indique le premier lot avec classement probable. Une cellule vide indique qu’aucun groupe n’a été retenu automatiquement, notamment en cas de numéros tous identiques. json_bytes mesure le JSON avant chiffrement. Ces chiffres ne mesurent ni la première peinture, ni le coût de la synchronisation, ni le pic du navigateur avec le catalogue complet et les vues en mémoire.
+| Sources | Moteur à froid (ms) | Catalogue chiffré à froid (ms) | Inchangé (ms) | Après 1 % de changements (ms) | Première carte à 390 / 1 366 px (ms) |
+|---:|---:|---:|---:|---:|---:|
+| 1000 | 24–59 | 64 | 19 | 25 | 120 / 141 |
+| 10000 | 215–496 | 350 | 144 | 171 | 471 / 477 |
+| 100000 | 1177–1694 | 3410 | 1363 | 1941 | 474 / 630 |
+| 500000 | 4548–17293 | 43032 | 12406 | 15567 | 1863 / 1797 |
 
-Le [corpus complémentaire](portable/tests/catalog-bench.mjs) compte quatre exemples par famille. Pour chacune des familles film, série et musique, trois décisions correctes, une abstention et aucune fusion erronée observée. La couverture est donc de 75 %. Une décision initialement trop optimiste pour un épisode sans saison a été rétrogradée. Le corpus a servi à ajuster cette règle. Il faut un échantillon indépendant plus large pour estimer les erreurs pour 1 000 sources et vérifier le seuil de 99 %.
+À 500 000 sources, le [banc chiffré](portable/tests/catalog-throughput.csv) réutilise 495 000 décisions après modification. Le pic résident du processus Node atteint 787 Mio, index compris. La cible de mémoire supplémentaire de 32 à 128 Mio reste à démontrer. Le [banc Chromium](portable/tests/catalog-render.csv) relève au plus 24 cartes et zéro requête externe sur ces huit essais. À 390 px, le traitement complet des 500 000 sources prend 19177 ms. Les tâches longues sont consignées dans le CSV. Le navigateur tourne sur ordinateur.
 
-## Clients et limites restantes
+## Clients et reprise
 
 | Client | Vérification |
 |---|---|
-| Web bureau et mobile | ZIP et parcours Chromium sur ordinateur. Affichage mobile simulé. |
-| PWA installée et Android réel | À qualifier sur appareil, notamment fermeture hors ligne et reprise après déverrouillage. |
-| Fedora 44 | RPM de test révision 28 non signé, contenu extrait et contrôlé. Aucun remplacement du logiciel installé. |
-| Windows et application Android native | Aucun nouveau paquet natif pour ces deux clients. |
+| Web | ZIP, Chromium, stockage local concurrent et parcours simulés. Captures dans `target/catalog/media-360.png` et `media-1366.png`. |
+| Fedora | RPM de test révision 29 non signé, extraction et démarrage sous Xvfb. Aucune installation système. |
+| Debian | Structure du DEB et fichiers vérifiés, sans démarrage natif Debian. |
+| PWA installée, téléphone, Windows | Aucune qualification physique dans cette passe. Pas de nouvel APK ni de paquet Windows. |
 
-Les sources restent dans le Drive. Les ajouts récents nécessitent une date d’import fiable, actuellement absente de la projection. La vue ne déduit pas de date d’import à partir de la date de modification. Les collections, sagas, biographies, crédits détaillés, podcasts, livres audio, éditions multiples et cache persistant d’illustrations ne sont pas couverts intégralement. La synchronisation conserve les choix par ligne et les conflits explicites. Elle ne constitue pas encore une fusion champ par champ. La montée en charge du catalogue chiffré complet, la synchronisation sur deux appareils réels et les limites du stockage GTK restent à qualifier.
-
-Les dossiers générés par Cargo, les scénarios, les mesures et les outils d’assemblage sont sous `target/`, exclus de Git. Les captures Chromium sont dans `target/catalog/`. Vérifier les paquets avec `bash packaging/verify.sh target/media-final` selon le [guide d’assemblage](packaging/README.md).
-
-Le binaire du RPM final extrait a affiché l’écran de connexion sous Xvfb et WebKitGTK avec un profil et un bus de session isolés. Capture locale dans `target/media-measure/final-desktop.png`. Cette vérification exclut l’installation système, le chargement d’un coffre et la lecture sur matériel Fedora. Les quatre empreintes de `target/media-final/SHA256SUMS` ont été contrôlées. Le ZIP vérifié et celui testé dans Chromium ont la même empreinte SHA-256 `5599a3a3b27a629e4747a5c8d03ead14aaa09c49d1aea49b741e6fbc97bddf26`.
-
-Les 32 contrôles complémentaires de non-régression passent avec `node --test portable/tests/{artwork,security,parallel-upload,share-pages,share-table,transfer-limits,transfers}.mjs`. Revue documentaire effectuée sur les guides racine, portable, tests et packaging. La spécification et le rapport restent distincts des instructions de reprise.
+Les deux appareils réels, la révocation distante pendant un transfert, les quotas réels et une collection personnelle indépendante restent à qualifier. Les contrôles locaux utilisent un coffre simulé. La revue documentaire couvre les README racine, portable, tests, bureau, adaptateur natif et assemblage. Les essais, outils et paquets générés restent sous `target/`, exclu de Git. Voir le [guide des paquets](packaging/README.md) et lancer `bash packaging/verify.sh target/media-29` avec les outils d’assemblage disponibles.
