@@ -1,20 +1,22 @@
+import {eligibleSource} from './catalog-plan.js'
 import {queryTitle,scopedProvider,creditUrl} from './catalog-online.js'
 
 // An explicit preview is also the immutable scope of the consent. Only the
 // current page of groups can be submitted. No background scan on navigation.
 export function* plans(groups,config,allowed,goal){
   if(!config.enabled||goal==='image') return
-  for(const list of groups){
+  for(const group of groups){
     yield null // let the caller yield the UI on sparse, very large selections
-    if(!list.length||!list.every(allowed)) continue
+    const list=group.filter(row=>eligibleSource(row)&&allowed(row))
+    if(!list.length) continue
     const row=list[0], saved=list.find(r=>creditUrl(r.editorial))?.editorial
     if(saved && list.some(r=>r.editorial && creditUrl(r.editorial)!==creditUrl(saved))) continue
     if(saved && (goal==='essential'||goal==='summary'&&saved.summary)) continue
     const service=saved?.provider || (row.type==='series'?'TVmaze':['film','music'].includes(row.type)?'Wikidata':null)
     if(!['TVmaze','Wikidata'].includes(service)||!config.providers.includes(service.toLowerCase())) continue
     const term=saved?String(saved.id):queryTitle(row.type==='music'?row.album:row.title)
-    if(!term||!saved&&(!row.type||row.type==='unknown'||list.some(r=>r.review||r.conflicts?.length))) continue
-    yield {list:[...list],service,term,saved,kind:row.type,groupId:row.group||row.id}
+    if(!term||!saved&&(!row.type||row.type==='unknown')) continue
+    yield {list,service,term,saved,kind:row.type,groupId:row.group||row.id}
   }
 }
 

@@ -3,7 +3,7 @@ import {artworkView} from './catalog-art.js'
 import {compareRows} from './catalog-engine.js'
 import {createJob} from './catalog-job.js'
 import {batchPanel} from './catalog-batch.js'
-import {settings,profiles,matchesFacets,requestPlan} from './catalog-plan.js'
+import {settings,profiles,matchesFacets,requestPlan,eligibleSource} from './catalog-plan.js'
 import {resumeSearches,syncKnowledge} from './catalog-transport.js'
 import {providerMatrix,wikipediaCredit,renderAdditionalCredit} from './catalog-additional.js'
 import {queryTitle,onlinePanel,clearOnline,creditUrl,configureOnline,onlineStats,purgeOnline,readKnownEpisodes} from './catalog-online.js'
@@ -951,7 +951,9 @@ export function mount(session,actions){
         }))
       }
     }
-    const query=audio(first.type)?first.album||first.title:first.title
+    const targets=list.filter(row=>eligibleSource(row) && source(row) && !privateFolder(row))
+    const candidate=targets.find(row=>creditUrl(row.editorial))||targets[0]||first
+    const query=audio(candidate.type)?candidate.album||candidate.title:candidate.title
     knownEpisodes=new Map()
     if(first.editorial?.provider==='TVmaze' && creditUrl(first.editorial)){
       const valid=()=>!closed && !home.hidden && tools.isConnected && source(first) && session.revision===revision
@@ -962,18 +964,21 @@ export function mount(session,actions){
         for(const node of body.querySelectorAll('[data-episode]')) fillEpisode(node)
       }).catch(()=>{})
     }
-    if(['music','series','film','audiobook'].includes(first.type) && !review(first) && query){
+    if(['music','series','film','audiobook'].includes(first.type) && !review(candidate) && query){
       const panel=el('div')
       body.append(panel)
       panel.append(button(first.pinned?'Permettre les actualisations':'Ne jamais actualiser',()=>
         save(list.map(row=>({...row,manual:true,pinned:!first.pinned})),list)))
       if(confirmed.size>1) panel.append(el('p','Plusieurs identités confirmées. Séparez ces versions avant toute recherche.'))
       else if(!online) panel.append(el('p','Mode local activé. Modifiez le choix « Sur cet appareil » pour proposer une recherche.'))
-      else if(list.some(row=>row.pinned)) panel.append(el('p','Cette fiche est épinglée.'))
-      else if(list.some(privateFolder)) panel.append(el('p','Recherche en ligne désactivée pour ce dossier.'))
-      else onlinePanel(panel,query,session.signal,item=>associate(list,item),first.type,
-        art.forRow(first),first.editorial,{session,groupId:key(first),taskId,ids:list.map(row=>row.id),enqueue,
-          composer:first.composer,acceptComposer:item=>save(list.map(row=>({...row,manual:true,composerEditorial:item})),list)})
+      else if(!targets.length && list.some(row=>row.pinned)) panel.append(el('p','Cette fiche est épinglée.'))
+      else if(!targets.length && list.some(privateFolder)) panel.append(el('p','Recherche en ligne désactivée pour ce dossier.'))
+      else if(targets.length){
+        if(targets.length!==list.length) panel.append(el('p',targets.length+' fichiers admissibles sur '+list.length))
+        onlinePanel(panel,query,session.signal,item=>associate(targets,item),candidate.type,
+          art.forRow(candidate),candidate.editorial,{session,groupId:key(candidate),taskId,ids:targets.map(row=>row.id),enqueue,
+            composer:candidate.composer,acceptComposer:item=>save(targets.map(row=>({...row,manual:true,composerEditorial:item})),targets)})
+      }
     }
     const groups=new Map()
     for(const row of list){
@@ -1260,9 +1265,9 @@ export function mount(session,actions){
             const id=displayKey(list[0])
             if(!selectedFiles.has(id)) selectedFiles.set(id,[])
             selectedFiles.get(id).push(list[0])
-          }else if(identities(list).size<=1) yield list
+          }else if(identities(list.filter(eligibleSource)).size<=1) yield list
         }
-        for(const list of selectedFiles.values()) if(identities(list).size<=1) yield list
+        for(const list of selectedFiles.values()) if(identities(list.filter(eligibleSource)).size<=1) yield list
       }
       const visible=row=>!!source(row) && !privateFolder(row)
       const allowed=row=>!signal.aborted && panel.isConnected && panel.open && online &&
@@ -1277,7 +1282,7 @@ export function mount(session,actions){
           if(done){
             const distribution=[...value.types].map(([type,n])=>(types[type]||'Autres')+' · '+n).join(' / ')
             overview.replaceChildren(el('p',value.files+' fichiers · '+value.groups+' groupes · '+distribution),
-              el('p',value.local+' déjà renseignés · '+value.review+' à vérifier · '+value.excluded+' exclus ou sans service · '+value.eligible+' admissibles'),
+              el('p',value.local+' déjà renseignés · '+value.review+' à vérifier · '+value.excluded+' exclus ou sans service · '+value.eligible+' admissibles · '+value.isolated+' fichiers écartés'),
               el('strong','De 0 à '+value.limit+' appels de métadonnées · Images à la demande'),
               el('p','Estimation avant consultation du cache et des dépenses antérieures. Aucun appel n’est lancé par ce bilan.'))
             for(const [id,n] of value.providers) overview.append(el('p',id+' · '+n+' groupe(s)'))

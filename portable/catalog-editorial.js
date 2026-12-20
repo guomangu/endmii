@@ -32,13 +32,16 @@ function references(entity,key){
 }
 // Fetch only the bounded set of public identifiers needed by this card.
 export function related(entity){
-  return [...new Set(['P179','P364','P495','P175','P136','P57','P161','P658']
+  return [...new Set(['P57','P136','P495','P179','P364','P175','P161','P658']
     .flatMap(key=>references(entity,key).slice(0,key==='P658'?30:12)))].slice(0,48)
 }
 export function entityDetails(entity,people={}){
   if(!wikiId(entity?.id)||!translated(entity.labels)) throw Error('Entité invalide')
   const label=id=>translated(people[id]?.labels,90)
-  const names=k=>references(entity,k).map(label).filter(Boolean)
+  function names(key){
+    const labels=references(entity,key).slice(0,key==='P658'?30:12).map(label).filter(Boolean)
+    return key==='P658'?labels:[...new Set(labels)]
+  }
   const cast=[]
   for(const [key,role] of [['P57','Réalisation'],['P161','Interprétation'],['P175','Artiste']]){
     for(const id of references(entity,key).slice(0,12)){
@@ -49,6 +52,8 @@ export function entityDetails(entity,people={}){
   const year=time?.precision>=9?/^\+(\d{4})-/.exec(time.time)?.[1]:''
   return compact({id:entity.id,name:translated(entity.labels),summary:translated(entity.descriptions,600),
     year,dates:year,cast,genres:names('P136'),saga:names('P179')[0],
+    directors:names('P57'),artists:names('P175'),sagas:names('P179'),
+    countries:names('P495'),languages:names('P364'),
     artist:names('P175').join(', '),country:names('P495')[0],language:names('P364')[0],tracks:names('P658')})
 }
 
