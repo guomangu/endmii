@@ -87,7 +87,7 @@ export function installDrop(zone, enabled, submit) {
   })
 }
 
-// One sequential queue per open session. Pause uses a shared promise per cycle (Audit A2)
+// One import and one output lane per session. Pause uses a shared promise per cycle (Audit A2)
 // so every concurrent worker wakes reliably. Cancellation never reports complete (Audit A3).
 import {pause} from './s3.js'
 function deferred(){
@@ -97,14 +97,36 @@ function deferred(){
 }
 export class TransferQueue {
   #jobs = new Set()
-  #running = false
+  #running = new Set()
+  renderErrors = 0
+  #recovering = false
   #closed = false
-  constructor(update,isPlaying=()=>false,onBatchGroup=null) {
+  constructor(update,isPlaying=()=>false,onBatchGroup=null,rebuild=null) {
+    this.rebuild=rebuild
     this.isPlaying=isPlaying
     this.update=update
     this.onBatchGroup=onBatchGroup
   }
   get jobs() { return Array.from(this.#jobs) }
+  #notify(job){
+    if(this.#closed) return
+    try{ this.update(job) }catch{
+      this.renderErrors++
+      if(!this.rebuild || this.#recovering) return
+      this.#recovering=true
+      queueMicrotask(()=>{
+        try{ if(!this.#closed) this.rebuild() }
+        catch{ this.renderErrors++ }
+        finally{ this.#recovering=false }
+      })
+    }
+  }
+  #history=new Set()
+  #trim(job){
+    if(job.state!=='complete' && job.state!=='cancelled') return
+    this.#history.add(job)
+    if(this.#history.size>50) this.#history.values().next().value.dismiss()
+  }
   enqueue(label, execute, release, options={}) {
     if(this.#closed){
       try{ release?.() }catch{}
@@ -120,22 +142,22 @@ export class TransferQueue {
       pauseCycle=null
       current.resolve()
     }
-    const notify=job=>{
-      try{ this.update(job) }catch{}
-    }
+    const notify=job=>this.#notify(job)
+    const kind=options.kind || (label.startsWith('Archive ZIP')?'zip':label.startsWith('Import')?'import':'export')
+    const lane=kind==='import'?'import':'output'
     const change=state=>{
       job.state=state
       if(state==='paused') pauseCycle ??= deferred()
       notify(job)
     }
     const job={
-      label,kind:options.kind || (label.startsWith('Archive ZIP')?'zip':label.startsWith('Import')?'import':'export'),
+      label,kind,lane,
       execute,release,done:0,total:0,report:'',summary:null,
       toggle:()=>{
         if(job.state==='paused') {
           change(job.started?'running':'queued')
           wakeAll()
-          this.#pump()
+          this.#pump(lane)
         } else if(job.state==='running' || job.state==='queued') change('paused')
       },
       cancel:()=>{
@@ -149,15 +171,18 @@ export class TransferQueue {
           try{ rel?.() }catch{}
         }
         change(job.started?'cancelling':'cancelled')
-        this.#pump()
+        if(!job.started) this.#trim(job)
+        this.#pump(lane)
       },
       dismiss:()=>{
         if(job.execute) return
+        this.#history.delete(job)
         this.#jobs.delete(job)
         change('removed')
       },
       control:{
         signal,playing,
+        duplex:()=>this.#running.size===2,
         onBatchGroup:options.onBatchGroup || this.onBatchGroup || undefined,
         async wait(){
           if(playing()) await pause(120,signal)
@@ -182,28 +207,30 @@ export class TransferQueue {
         }
       }
     }
+    execute=release=options=null
     this.#jobs.add(job)
     change('queued')
-    this.#pump()
+    this.#pump(lane)
     return job
   }
   close(){
     this.#closed=true
     for(const job of this.#jobs) job.cancel()
     this.#jobs.clear()
+    this.#history.clear()
   }
-  async #pump(){
-    if(this.#running || this.#closed) return
-    this.#running=true
+  async #pump(lane){
+    if(this.#running.has(lane) || this.#closed) return
+    this.#running.add(lane)
     try {
       while(!this.#closed){
-        const job=this.jobs.find(item=>item.state==='queued')
+        const job=this.jobs.find(item=>item.lane===lane && item.state==='queued')
         if(!job) return
         job.started=true
         job.state='running'
-        try{ this.update(job) }catch{}
+        this.#notify(job)
         try {
-          const result=await job.execute(job.control,message=>{job.report=message;try{this.update(job)}catch{}})
+          const result=await job.execute(job.control,message=>{job.report=message;this.#notify(job)})
           if(result && typeof result==='object' && 'sent' in result) job.summary=result
           // Audit A3: never report complete if cancellation was requested.
           job.state=job.control.signal.aborted ? 'cancelled' : 'complete'
@@ -216,10 +243,11 @@ export class TransferQueue {
           job.release=null
           try{ rel?.() }catch{}
           if(!this.#closed){
-            try{ this.update(job) }catch{}
+            this.#notify(job)
+            this.#trim(job)
           }
         }
       }
-    } finally { this.#running=false }
+    } finally { this.#running.delete(lane) }
   }
 }
