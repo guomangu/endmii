@@ -4,6 +4,7 @@ import {specialist,identifiedClient} from './catalog-specialists.js'
 import {verifyShopUrl} from './catalog-shop.js'
 import {sha256} from './crypto.js'
 import {createScheduler} from './catalog-scheduler.js'
+import {createResume} from './catalog-resume.js'
 
 const origins={
   itunes:['https://itunes.apple.com'],
@@ -231,9 +232,7 @@ export async function syncKnowledge(session){
 }
 
 export async function resumeSearches(session,{resolve,change}){
-  const [{createResume},{queryTitle,scopedProvider,creditUrl}]=await Promise.all([
-    import('./catalog-resume.js'),import('./catalog-online.js')
-  ])
+  const {queryTitle,scopedProvider,creditUrl}=await import('./catalog-online.js')
   const providers={tvmaze:'TVmaze',wikidata:'Wikidata'}
   function valid(intent){
     if(!enabled(session,intent.provider)||!Object.hasOwn(providers,intent.provider)||
