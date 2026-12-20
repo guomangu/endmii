@@ -1,5 +1,7 @@
 # Bureau GUUU pour Linux
 
+Pour une édition MusicBrainz confirmée, activez Cover Art Archive et demandez son index. Prévoyez jusqu’à trois appels supplémentaires avec le profil **Compléter une fiche**. Seuls le nombre et les faces disponibles sont affichés.
+
 Le Drive WebKitGTK identifié peut interroger MusicBrainz sur demande pour un usage non commercial. Activez le service dans Médias, puis choisissez une édition avant de demander ses pistes. Voir la [matrice des fournisseurs](../MEDIA_API_QUALIFICATION.md).
 
 Le bouton **Se connecter à S3** ouvre le client [portable](../portable/README.md) dans une fenêtre privée « GUUU · Mon Drive ». Un second clic la ramène au premier plan. La réduire laisse la session ouverte. Ctrl+W ferme cette fenêtre et son serveur local. La fermeture de l’application termine également cette session. Pour migrer le profil historique, utiliser uniquement le lien de copie du serveur web local après déverrouillage.

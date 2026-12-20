@@ -61,3 +61,30 @@ test('douze départs par minute glissante, un seul en vol et aucun autre endpoin
   assert.equal(times[12]-times[0],60000)
   scheduler.close()
 })
+
+test('index de couverture interrompu au retrait du consentement',async t=>{
+  const {configureOnline,onlineRequest,onlineStats}=await import('../catalog-transport.js')
+  const ctrl=new AbortController(),session={id:'fixture',signal:ctrl.signal}
+  const releaseId='76df3287-6cda-33eb-8e9a-044b5e15ffdd'
+  let calls=0,allowed=true
+  const spec={provider:'coverart',kind:'music',releaseId,operation:'details',interactiveOnly:true,
+    taskId:'task',groupId:'group',allowed:()=>allowed,url:'https://coverartarchive.org/release/'+releaseId}
+  configureOnline(session,{enabled:true,providers:['coverart'],profile:'rich'})
+  await assert.rejects(onlineRequest(session,spec),{code:'denied'})
+  const saved=Object.getOwnPropertyDescriptor(globalThis,'navigator')
+  t.after(()=>{
+    ctrl.abort()
+    delete globalThis.guuuCoverIndex
+    delete globalThis.guuuCatalogSegments
+    if(saved) Object.defineProperty(globalThis,'navigator',saved)
+    else delete globalThis.navigator
+  })
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{userAgent:'Endmii/0.1.0 (https://github.com/guomangu/endmii)'}})
+  globalThis.guuuCatalogSegments=true
+  globalThis.guuuCoverIndex=async()=>{calls++;allowed=false;return {status:302}}
+  for(const bad of [{deferred:true},{image:true},{url:spec.url+'/front'}])
+    await assert.rejects(onlineRequest(session,{...spec,...bad}),{code:'denied'})
+  await assert.rejects(onlineRequest(session,spec))
+  assert.equal(calls,1)
+  assert.equal(onlineStats(session).sent,1)
+})

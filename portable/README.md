@@ -1,5 +1,7 @@
 # GUUU portable
 
+`catalog-shop-panel.js` affiche les liens ponctuels iTunes France filtrés par `catalog-shop.js` et les indications de couverture MusicBrainz. Le pont GTK de `catalog-transport.js` facture chaque étape de consultation de l’index Cover Art Archive au budget local. Aucun de ces résultats ponctuels ne rejoint le cache partagé.
+
 ## Navigation du Drive
 
 Les cinq boutons de navigation ouvrent **Accueil** (récents, favoris, reprises), **Fichiers** (Mon Drive, documents, autres et corbeille du propriétaire), **Médias** (images, musique, vidéos et listes), **Partages** (liens et anciens dépôts selon les droits) et **Paramètres** (ensemble des rubriques autorisées). La barre est placée en bas jusqu’à 850 px de largeur CSS et à gauche dès 851 px. Chaque destination présente ses propres raccourcis. Les flèches déplacent le focus entre les boutons. Entrée ou Espace ouvre la destination. **Retour** revient à la vue précédente. Échap quitte les panneaux de partage ou de paramètres hors formulaire et dialogue.

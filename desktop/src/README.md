@@ -1,5 +1,7 @@
 # Adaptateur natif
 
+`cover_index.rs` valide les redirections de chaque édition et limite la lecture à un index JSON. Pour les essais réseau, sous affichage isolé, exécuter `ENDMII_LIVE_COVER=1 dbus-run-session -- cargo test --locked --manifest-path desktop/Cargo.toml private_webkit_cover_live -- --ignored --nocapture` depuis la racine. Pour Abbey Road, remplacer la variable par `ENDMII_LIVE_MUSICBRAINZ=1` et le filtre par `private_webkit_musicbrainz_live`. Respecter les délais du fournisseur en cas de refus.
+
 Dans `portable_window.rs`, `identify_drive` complète le User-Agent de la fenêtre Drive avec le nom, la version et le contact du projet. `private_webkit_media_center` vérifie la détection dans le contexte GTK réel. L’autorisation de MusicBrainz et la confirmation de chaque recherche restent nécessaires.
 
 L’adresse interne `guuu.rate.v1` réserve le fichier privé `catalog-device-rate-v1` aux compteurs anonymes de l’appareil. Il est distinct des réponses chiffrées par profil et survit à la fermeture de WebKitGTK. Le test `private_webkit_media_center` vérifie aussi deux réservations concurrentes avec réouverture.
