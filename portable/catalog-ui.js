@@ -1,7 +1,7 @@
 import {displayKey,groupStats,relatedSources,linkWork,separate,canLink,memberships,setEdition,unlinkWork} from './catalog-relations.js'
 import {artworkView} from './catalog-art.js'
 import {compareRows} from './catalog-engine.js'
-import {createJob} from './catalog-job.js'
+import {createJob,legacySource} from './catalog-job.js'
 import {batchPanel} from './catalog-batch.js'
 import {settings,profiles,matchesFacets,requestPlan,eligibleSource} from './catalog-plan.js'
 import {resumeSearches,syncKnowledge} from './catalog-transport.js'
@@ -322,10 +322,13 @@ export function mount(session,actions){
       deferredPanel.append(section)
     }
   }
+  let migration=false, legacy=false
   const job=createJob(session,{onError:actions.report,onChange:data=>{
     if(closed) return
     const scanning=progress.status==='running'
     rows=data.rows
+    migration=!!data.state?.previousCatalog
+    if(data.delta==null || migration || data.delta.some(legacySource)) legacy=!migration && rows.some(legacySource)
     removed=data.removed||[]
     rules=(data.state?.folderRules||[]).filter(rule=>rule.parent && session.hasEntry(rule.parent))
     progress=data.progress
@@ -1388,6 +1391,17 @@ export function mount(session,actions){
         if(folder && allowed(folder)) panel.append(button('Oublier · '+folder.name+' / '+rule.prefix+' → '+rule.title,
           ()=>job.save([],{folderRules:rules.filter(item=>item!==rule)})))
       }
+      nav.append(panel)
+    }
+    if((legacy || migration) && progress.status!=='running'){
+      const panel=el('details')
+      panel.append(el('summary',migration?'Vérifier le nouveau classement':'Classement RC29 détecté'))
+      if(migration){
+        panel.append(el('p','Le retour restaure les anciens classements automatiques des sources inchangées. Les décisions manuelles restent prioritaires.'),
+          button('Restaurer le classement RC29',()=>job.finishMigration(true)))
+        if(progress.status!=='paused') panel.append(button('Valider le nouveau classement',()=>job.finishMigration(false)))
+      }else panel.append(el('p','La prochaine analyse conserve le classement actuel pour permettre un retour.'),
+        button('Réexaminer les anciennes fiches',()=>job.start(rows.filter(legacySource).map(row=>row.id))))
       nav.append(panel)
     }
     monitoringPanel(privacyPanel())

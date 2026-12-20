@@ -367,7 +367,9 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     // Keep every page with a live version and every descendant needed to
     // retire a row on those pages. S3 remains append-only. Sent IDs prevent
     // replay of compacted segments even when listings are out of order.
-    const retain=new Set()
+    // During a reversible reclassification the original immutable segments
+    // and their descendants must survive local sync compaction.
+    const retain=new Set(state.previousCatalog||[])
     for(const versions of target.values()) for(const id of keys(versions)) retain.add(id)
     // A provider can expose a child before its parent. Retain the child's
     // dependency until its parent is seen, or an older choice might reappear.
@@ -379,7 +381,23 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     live=target
     return view(options)
   }
-  return {close,lookup,load:options=>serial(()=>load(options)),sync:options=>serial(()=>sync(options)),
+  function previousRows(){
+    return serial(async()=>{
+      active()
+      const ids=state.previousCatalog
+      check(Array.isArray(ids) && ids.every(valid))
+      const previous=await replay(ids)
+      active()
+      const rows=[]
+      for(const [id,versions] of previous){
+        if(!session.hasEntry(id)) continue
+        const row=resolve(versions)
+        if(!row.manual && !row.removed && !row.conflicts?.length) rows.push(row)
+      }
+      return rows
+    })
+  }
+  return {close,lookup,previousRows,snapshot:()=>{active();return pages.slice()},load:options=>serial(()=>load(options)),sync:options=>serial(()=>sync(options)),
     save:(rows,cursor,options)=>{
       const copy=options?.immutable ? [rows.map(freeze),structuredClone(cursor),{...options}] : structuredClone([rows,cursor,options])
       return serial(()=>save(...copy))

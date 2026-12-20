@@ -4,7 +4,7 @@ import {openCatalog} from './catalog-store.js'
 // Classification stays under the user's control. Technical observations
 // describe the current index, never an older version of the same source.
 function refreshSource(prev,row){
-  if(!prev?.manual){
+  if(!prev?.manual && !prev?.pinned && !prev?.editorial && !prev?.rejectedGroups?.includes(row.group)){
     if(prev) for(const key of ['watched','artistEditorial','saga','edition','collection','relations','rejectedGroups']){
       if(key in prev) row[key]=prev[key]
     }
@@ -21,6 +21,8 @@ function refreshSource(prev,row){
   }
   return next
 }
+
+export const legacySource=row=>typeof row.signature==='string' && /^(?:classified|review|unknown):\[3,/.test(row.signature) && !row.manual && !row.pinned && !row.editorial
 
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0))
 
@@ -275,7 +277,14 @@ export function createJob(session,{onChange,onError}){
     let error
     try{
       await serial(async()=>{
-        try{check();await commit([],{checkpoint:progress},scan);emit()}catch(e){error=e}
+        try{
+          check()
+          const patch={checkpoint:progress}
+          if(!state.previousCatalog && store.snapshot && rows.visible.some(legacySource))
+            patch.previousCatalog=store.snapshot()
+          await commit([],patch,scan)
+          emit()
+        }catch(e){error=e}
       })
       if(error) throw error
       let last=0, shown=false, dirty=false
@@ -341,6 +350,26 @@ export function createJob(session,{onChange,onError}){
   }
   session.signal.addEventListener('abort',close,{once:true})
   return {load,start,close,
+    finishMigration(restore){
+      return serial(async()=>{
+        if(running || !state.previousCatalog) throw new Error('Migration indisponible.')
+        const revision=session.revision, delta=[]
+        if(restore){
+          for(const prior of await store.previousRows()){
+            const current=rows.get(prior.id)
+            if(!legacySource(prior) || !current || current.removed || current.manual ||
+              current.pinned || current.editorial || current.conflicts?.length ||
+              current.rejectedGroups?.includes(prior.group) || !allowed(prior.id)) continue
+            if(['name','parent','revision','size'].some(k=>current[k]!==prior[k])) continue
+            delta.push(refreshSource(current,prior))
+          }
+        }
+        if(running || revision!==session.revision) throw new Error('Index modifié.')
+        await commit(delta,{previousCatalog:null,checkpoint:null},{automatic:true,revision})
+        progress={...progress,status:'idle'}
+        emit()
+      },true)
+    },
     pause(){
       if(!running) return
       interrupt()
