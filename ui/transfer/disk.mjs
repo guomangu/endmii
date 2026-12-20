@@ -198,6 +198,7 @@ export function destination(dir,storage){
       let replay=partial.get(name)
       if(replay)check(replay.stamp===expected.stamp)
       return {
+        nonAtomicAppend:true,
         checkpointBytes:64*1024**2,
         async getFile(){
           const current=snapshot(dir,name)

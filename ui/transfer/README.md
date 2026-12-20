@@ -1,5 +1,7 @@
 # Transferts Linux hors fenêtre
 
+`disk.mjs` indique les ajouts non atomiques au moteur. En cas de disque plein, la reprise compare la fin partielle aux blocs authentifiés avant de poursuivre. Valider avec `node --test tests/background.mjs` à la racine après reconstruction du transfert.
+
 Depuis `ui`, exécuter `npm ci` puis `npm run build` avec Node 22.12 ou ultérieur. `npm run build:transfer` reconstruit uniquement `target/transfer/runner.cjs`. Ce bundle hors site est intégré au bureau avec les licences [xmldom 0.9.12](LICENSE.xmldom) et [hash-wasm](../../portable/LICENSE.hash-wasm). Il ne nécessite aucune résolution npm à l’exécution.
 
 Le bureau Linux lance Node avec un verrou hérité, dans la session utilisateur. Il envoie une fois sur stdin le JSON `{request,directory,runtime,storage}`. Les dossiers privés runtime et storage doivent appartenir à l’utilisateur et être en mode 0700. Ne jamais fournir la requête sur la ligne de commande. Le moteur lit `command` (pause, resume ou cancel), remplace `status.json` en mode 0600 et tente de bloquer la veille pendant le travail. Fermer la fenêtre ne termine pas le transfert. Une déconnexion ou un redémarrage nécessite une nouvelle connexion au coffre et une nouvelle sélection du même dossier.

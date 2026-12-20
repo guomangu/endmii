@@ -260,7 +260,13 @@ async function run(session, entries, root, control) {
         check(!session.locked, 'io')
         await unchanged()
         check(!session.locked, 'io')
-        // Audit C2: close the writable stream BEFORE recording the validated marker!
+        // Linux appends can tear during close. Seal the two possible offsets
+        // before writing, then confirm only after checking the closed file.
+        if (handle.nonAtomicAppend && marker) {
+          await marker.save(next, state)
+          await unchanged()
+          check(!session.locked, "io")
+        }
         await writer.close()
         const closed = await handle.getFile()
         check(closed.size === offset, 'exists')

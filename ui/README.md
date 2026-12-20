@@ -1,5 +1,7 @@
 # Interface de bureau
 
+Le [moteur de transfert Linux](transfer/README.md) est reconstruit par `npm run build` avant la compilation du bureau.
+
 Le lecteur de `App.vue` partage `../portable/screen-wake.js` avec le client portable. Sur les moteurs compatibles, vérifier le maintien de l’écran en lecture vidéo visible et sa libération à la pause. Valider avec `npm run build`.
 Dans le bureau complet Linux, le bouton en haut à gauche de la vidéo passe la fenêtre principale en plein écran. La commande Tauri `player_fullscreen` exige le document local de cette fenêtre. WebKitGTK conserve la vidéo intégrée et les sous-titres sur le même élément. **Options** affiche la sélection des pistes, la vitesse, la réduction et la fermeture. Échap revient au lecteur normal. Depuis un navigateur, le lecteur conserve le plein écran du navigateur.
 

@@ -13,8 +13,16 @@ test('PERM • manifeste, refus WebView et absence de capture audio',()=>{
   assert.ok(activity.includes('onPermissionRequest(PermissionRequestr){r.deny();}'))
   for(const file of java)
     assert.ok(!/\b(?:AudioRecord|MediaRecorder|RECORD_AUDIO|RESOURCE_AUDIO_CAPTURE)\b/.test(read(file)),file)
-  for(const file of files('portable','.js'))
-    assert.ok(!/\b(?:getUserMedia|webkitGetUserMedia|mozGetUserMedia|getDisplayMedia)\b/.test(read(file)),file)
+  for(const file of files('portable','.js')){
+    let source=read(file)
+    if(file==='portable/cast-camera.js'){
+      const qr="navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment'}})"
+      assert.ok(source.includes(qr))
+      assert.match(source,/!event\.isTrusted/)
+      source=source.replace(qr,'')
+    }
+    assert.ok(!/\b(?:getUserMedia|webkitGetUserMedia|mozGetUserMedia|getDisplayMedia)\b/.test(source),file)
+  }
 })
 
 test('SEC-04 • les ports Android sont remis au seul document local attendu',()=>{

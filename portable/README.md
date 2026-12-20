@@ -1,5 +1,7 @@
 # GUUU portable
 
+Pour les exports Linux par ajout non atomique, `export-files.js` conserve les deux positions possibles avant fermeture. La reprise vérifie le préfixe et les octets partiels. Les écritures transactionnelles du navigateur conservent la validation après fermeture.
+
 `catalog-shop-panel.js` affiche les liens ponctuels iTunes France filtrés par `catalog-shop.js` et les indications de couverture MusicBrainz. Le pont GTK de `catalog-transport.js` facture chaque étape de consultation de l’index Cover Art Archive au budget local. Aucun de ces résultats ponctuels ne rejoint le cache partagé.
 
 ## Navigation du Drive
