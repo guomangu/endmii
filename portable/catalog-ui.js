@@ -1301,7 +1301,7 @@ export function mount(session,actions){
   }
   function privacyPanel(){
     const consent=el('details','','mc-config'), switches=el('div','','actions')
-    consent.append(el('summary',online?'Fiches et illustrations en ligne':'Sur cet appareil'),
+    consent.append(el('summary',online?'Fiches et illustrations en ligne':'Identifier mes médias'),
       el('p','Le classement reste local. Une demande confirmée transmet le titre ou l’identifiant de l’œuvre aux services choisis. Les images peuvent révéler votre adresse IP. Le retrait arrête les demandes sans rappeler les données déjà envoyées.'))
     for(const mode of [false,true]){
       const option=button(mode?'Proposer les recherches en ligne':'Sur cet appareil uniquement',()=>
@@ -1310,6 +1310,11 @@ export function mount(session,actions){
       switches.append(option)
     }
     consent.append(el('p','Services proposés à l’activation · TVmaze et Wikidata. Les associations automatiques nécessitent une autorisation distincte.'),switches)
+    if(!online && session.access==='owner'){
+      consent.append(el('p','Pour compléter la bibliothèque, envoyer automatiquement les titres reconnus à TVmaze et Wikidata. Ces services voient votre adresse IP. Aucun fichier ni chemin de dossier n’est envoyé.'),
+        button('Autoriser les fiches automatiques',()=>persistPolicy({...config,enabled:true,automatic:true,
+          providers:['tvmaze','wikidata']}),'primary'))
+    }
     if(online){
       if(session.access==='owner') consent.append(el('p','Avec votre accord, les titres admissibles sont envoyés aux services sélectionnés. Seules les correspondances fiables sont associées. Les dossiers exclus et corrections restent protégés.'),
         button(config.automatic?'Désactiver les associations automatiques':'Activer les associations automatiques',
@@ -1551,11 +1556,11 @@ export function mount(session,actions){
     }
     monitoringPanel(privacyPanel())
 
-    if(session.access==='owner') management.append(button('Synchroniser les réponses',async()=>{
+    if(session.access==='owner') management.append(el('p','Retrouvez les fiches en ligne compatibles sur vos autres appareils sans les télécharger à nouveau. Les fichiers restent à leur place.'),button('Partager les fiches téléchargées entre mes appareils',async()=>{
       const result=await syncKnowledge(session)
       if(!closed) management.append(el('small',result.imported+' importées · '+result.exported+' exportées · '+result.purged+' purgées'))
     }))
-    if(session.access==='owner') management.append(button('Synchroniser',async()=>{
+    if(session.access==='owner') management.append(el('p','Retrouvez vos associations et corrections sur vos autres appareils. Les axes personnels restent ici.'),button('Synchroniser mes classements',async()=>{
       await job.sync()
       if(!closed) management.append(el('small','Synchronisation terminée'))
     }))

@@ -105,6 +105,6 @@ test('Homonyme non daté · la date et la classe de la fiche doivent corroborer 
     return {entities:{Q1:{id:'Q1',labels:{fr:{value:'Voyage'}},claims:{
       P31:[claim({id:'Q11424'})],P577:[claim({precision:11,time:'+2020-04-04T00:00:00Z'})]}}}}
   })
-  await run([[{id:'a',type:'film',title:'Voyage',year:2020}]])
+  await run([[{id:'voyage',type:'film',title:'Voyage',year:2020}]])
   assert.equal(saved[0]?.item.id,'Q1')
 })
