@@ -5,10 +5,20 @@ La [spécification API](MEDIA_API.md) complète le [Media Center](MEDIA_CENTER.m
 ## Parcours et retour au mode local
 
 1. Dans Médias, **Plan et suivi** calcule l’estimation localement sur la vue sélectionnée. L’estimation est un plafond avant consultation du cache et des dépenses précédentes.
-2. Dans **Sur cet appareil**, choisir **Proposer les recherches en ligne**. TVmaze et Wikidata sont alors proposés. Ouvrir **Fiches et illustrations en ligne** pour réduire les limites ou modifier les services. Chaque envoi exige encore une confirmation.
+2. Dans **Sur cet appareil**, choisir **Proposer les recherches en ligne**. TVmaze et Wikidata sont alors proposés. Ouvrir **Fiches et illustrations en ligne** pour réduire les limites ou modifier les services. Confirmez la demande ponctuelle ou autorisez explicitement sa reprise pendant 24 h.
 3. Vérifier les termes et cocher les demandes voulues. La sélection est présentée par pages de 20 groupes au plus. Les réponses demandent un choix explicite. Une association modifie la vue et ferme le panneau. Le cache autorisé évite de répéter une recherche récente. Les illustrations se demandent individuellement. Les dossiers exclus et les choix protégés priment.
 4. **Actualiser le bilan** affiche les compteurs de session. **Nouvelle sélection** change le budget de tâche après confirmation. Les dépenses glissantes de l’appareil persistent.
 5. Pour couper les sorties, sélectionner **Sur cet appareil uniquement**. Le retrait annule les opérations en cours. Les informations déjà transmises ne peuvent pas être rappelées. Dans **Plan et suivi**, chaque service activable permet de vider ses réponses locales. Retirer séparément les fiches acceptées. Pour masquer tout Médias, voir le [guide utilisateur](README.md#médiathèque-virtuelle--version-de-test).
+
+## Reprise automatique et second appareil
+
+**Autoriser avec reprise automatique** enregistre la recherche sur cet appareil, pour la sélection et les termes affichés. Dans le plan, utiliser **Autoriser les demandes cochées avec reprise pendant 24 h**. Les demandes différées concernent TVmaze et Wikidata pour les séries, films et albums. Les services ponctuels, images et extraits ne partent pas automatiquement.
+
+Le coffre conserve séparément une file chiffrée de 20 demandes maximum. Un départ, puis deux reprises au plus, sous les limites de la tâche. Une interruption en vol garde le coût déjà engagé. Le cache est vérifié avant tout nouvel envoi. Un délai serveur au-delà des 24 h expire avec le consentement. Les demandes reprennent au retour du réseau et après déverrouillage du même coffre, même dans Fichiers. L’application doit être ouverte. Un refus, une exclusion, un rattachement incompatible, un changement de droits ou une erreur d’écriture peuvent interrompre la reprise. Dans **Plan et suivi → Recherches différées**, vérifier les propositions puis les associer ou les effacer. Annuler les demandes avant de quitter pour révoquer durablement la reprise.
+
+Le propriétaire utilise **Synchroniser** pour les décisions et **Synchroniser les réponses** pour les notices temporaires. Sur l’appareil source, lancer les deux actions, puis les répéter sur le destinataire du même coffre. Les réponses déjà reçues sont réutilisables avant une nouvelle recherche. Pour éviter une course avec une demande préexistante sur le destinataire, annuler cette demande avant le changement d’appareil. Les autorisations, les files et les budgets ne sont jamais transférés.
+
+Les segments authentifiés de `catalog/knowledge-v1/` portent des identifiants aléatoires. Le cache local est limité à 256 projections et 16 Mio. Les réponses privées, expirées, no-store, no-cache ou dépendantes d’une variante incompatible ne sont pas exportées. Les images et validateurs HTTP restent locaux. Les anciennes projections de la révision 30 sans provenance portable restent réutilisables localement. Les réponses partagées ont une validité maximale de 24 h. Le lecteur examine deux jours UTC pour couvrir le changement de date, avec au plus 512 objets et 32 Mio par échange. L’effacement se propage à la prochaine synchronisation des réponses par une marque de purge. Les anciens objets chiffrés restent physiquement dans le stockage S3.
 
 ## Compatibilité et conditions
 
@@ -20,50 +30,47 @@ Références primaires consultées le 20 décembre 2026. Les cadences indiquées
 | [Wikidata](https://www.wikidata.org/wiki/Wikidata:Data_access) | Option | Option | Option | Identités et relations CC0 via Action API. Alternative explicite pour une série. |
 | [Wikipédia FR](https://www.mediawiki.org/wiki/Extension:TextExtracts) | Option | Option | Option | Sur identité Wikidata confirmée, autoriser les deux services et prévoir deux détails. L’extrait abrégé requiert le lien vers les auteurs et la [licence CC BY-SA](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use). |
 | [iTunes](https://performance-partners.apple.com/search-api) | Inactif | Inactif | Inactif | Usage promotionnel à valider avant intégration. |
-| [MusicBrainz WS/2](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting) | Inactif | Inactif | Inactif | Le Drive ne garantit pas le User-Agent applicatif requis. Simulation du 503 uniquement. |
+| [MusicBrainz WS/2](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting) | Inactif | Inactif | Option | Éditions et pistes par identifiant sur GTK identifié. Usage non commercial. Intervalle de 1,25 s. |
 | [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive/API) | Inactif | Inactif | Inactif | Édition, droits des images et redirections à valider. |
-| [Open Opus](https://github.com/openopus-org/openopus_api/blob/master/USAGE.md) | Inactif | Inactif | Inactif | Le catalogue ne vérifie pas encore la correspondance entre composition et interprétation. |
+| [Open Opus](https://github.com/openopus-org/openopus_api/blob/master/USAGE.md) | Option | Option | Option | Recherche manuelle du compositeur, distinct de l’interprète. Une demande toutes les 3 s. |
 | [AniList](https://docs.anilist.co/guide/terms-of-use) | Inactif | Inactif | Inactif | Exclu de la collecte et du stockage en lots. |
-| [Open Library](https://openlibrary.org/developers/api) | Inactif | Inactif | Inactif | Pas de collecte interactive de masse ni de résolution d’édition automatique. |
-| [BnF SRU](https://api.bnf.fr/fr/api-sru-catalogue-general) | Inactif | Inactif | Inactif | Pas de recherche de tome ni d’import XML sans validation de la notice. |
+| [Open Library](https://openlibrary.org/developers/api) | Option | Option | Option | Notice de l’œuvre par titre ou ISBN-13 sur demande. Intervalle de 2 s. |
+| [BnF SRU](https://api.bnf.fr/fr/api-sru-catalogue-general) | Option | Option | Option | Requête SRU 1.2 par titre ou ISBN-13, cinq notices Dublin Core au plus, intervalle de 3 s. [Mention de source BnF](https://www.bnf.fr/fr/conditions-de-reutilisations-des-donnees-de-la-bnf). |
 
 [Wikimedia](https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits) partage une seule fenêtre pour Wikidata, Wikipédia et les [illustrations Commons](https://www.mediawiki.org/wiki/API:Imageinfo). Une opération en vol, 7,5 s minimum entre départs et 8 sur 60 s. Une indisponibilité ne déclenche aucun envoi à un autre fournisseur. L’alternative pour une série est choisie par l’utilisateur. Les connecteurs inactifs ne sont pas des solutions de secours. Aucun index externe en masse n’est installé. Avant d’en proposer un, il faudrait chiffrer le volume, valider la licence, le mécanisme de mise à jour et l’effacement.
+
+Des requêtes HTTP ponctuelles sur des exemples publics ont confirmé le format XML de la BnF, les notices JSON d’Open Library et d’Open Opus 1.20.6 et l’extrait Wikipédia FR. MusicBrainz a répondu 503. Le test de l’édition et des pistes utilise donc une réponse simulée. La fenêtre privée GTK complète son User-Agent avec le nom, la version et le contact du projet pour toutes ses requêtes. Les clients Web ordinaires n’activent pas MusicBrainz.
 
 ## Stockage et limites
 
 - Le registre local v1 enregistre la réservation avant le départ et son résultat après traitement. Une réservation sans résultat garde son coût. Les identifiants de tâche et groupe sont opaques. Aucun titre ou chemin dans ce registre. IndexedDB coordonne les onglets d’une même origine. GTK utilise un fichier privé avec comparaison sous verrou. Les appareils et les origines distinctes ne partagent pas ce registre.
 - Les fenêtres de l’appareil sont glissantes sur 24 h, avec un plafond initial de 1 000 requêtes éditoriales et 25 Mio d’images. Les tâches inactives sont conservées jusqu’au balayage après 90 jours. Les plafonds par groupe et sélection sont respectivement 2 et 100 en Économe, 3 et 500 en Standard, 5 et 5 pour une fiche. Un manque de budget peut empêcher le chargement de crédits supplémentaires. Les compteurs mesurent les corps visibles par le client. Les octets de transport réels, prévols CORS et redirections invisibles restent inconnus.
-- Le cache chiffré par contexte garde des projections JSON autorisées et leurs validateurs. Les directives de fraîcheur peuvent réduire le délai local de 24 h. Une réponse no-store ne doit pas être enregistrée. Une correction du parseur peut réutiliser les champs conservés. Une nouvelle donnée absente de la projection exige une nouvelle demande. Les suggestions et compteurs restent locaux. Les décisions acceptées sont synchronisables avec le catalogue du propriétaire. La réutilisation interappareils dépend donc des champs déjà associés. Une liste d’épisodes complète non liée demeure dans le cache de l’appareil.
-- Les vues sont reconstruites depuis les lignes autorisées. Le modèle garde certains champs par source. La normalisation en base d’entités indépendante, la couverture de toutes les langues et une reprise automatique de file après fermeture restent partielles. Les opérations différées exigent une nouvelle action. Les listes incomplètes ne prouvent pas l’absence d’un épisode.
+- Le cache chiffré par contexte garde des projections JSON autorisées et leurs validateurs. Les directives de fraîcheur peuvent réduire le délai local de 24 h. Une réponse no-store ne doit pas être enregistrée. Une correction du parseur peut réutiliser les champs conservés. Une nouvelle donnée absente de la projection exige une nouvelle demande. Seules les projections admissibles sont exportées sur demande.
+- Les vues sont reconstruites depuis les lignes autorisées. Le modèle garde certains champs par source. La normalisation en base d’entités indépendante et la couverture de toutes les langues restent partielles. Les listes incomplètes ne prouvent pas l’absence d’un épisode.
 
 ## Reproduction
 
 Depuis la racine du projet sous Bash, avec les dépendances de tests/browser et un ZIP extrait dans WEB.
 
 ```bash
-node --test portable/tests/{account,access-file,direct-sharing,links,opening,journal-index,refresh-rights,artwork,security,parallel-upload,share-pages,share-table,transfer-limits,transfers,catalog-job,catalog-integration,catalog-art,catalog-relations,catalog-online,catalog-store,catalog-engine,catalog-corpus,catalog-additional,catalog-api,catalog-batch,catalog-transport,catalog-knowledge,catalog-scheduler}.mjs desktop/src/local_state.test.mjs
+node --test portable/tests/{account,access-file,direct-sharing,links,opening,journal-index,refresh-rights,artwork,security,parallel-upload,share-pages,share-table,transfer-limits,transfers,catalog-job,catalog-integration,catalog-art,catalog-relations,catalog-online,catalog-store,catalog-engine,catalog-corpus,catalog-additional,catalog-api,catalog-batch,catalog-resume,catalog-resume-integration,catalog-transport,catalog-knowledge,catalog-scheduler}.mjs desktop/src/local_state.test.mjs
 CATALOG_SCHEDULER_BROWSER=1 node --test portable/tests/catalog-scheduler.mjs
 CATALOG_WEB_DIR="$WEB" node portable/tests/catalog-browser.mjs
 CATALOG_WEB_DIR="$WEB" node portable/tests/catalog-idb-browser.mjs
+CATALOG_WEB_DIR="$WEB" node portable/tests/catalog-specialists-browser.mjs
 python3 -B -m unittest discover -s packaging -p 'test_*.py'
 ```
 
 Le [test WebKitGTK](desktop/src/README.md) nécessite un affichage et un bus de session isolés. Les tests de fournisseurs utilisent des réponses synthétiques. Aucun coffre personnel ni identifiant externe nécessaire.
 
-## Résultats de la révision 30
+## Résultats de la révision 31
 
-Code de production `71cb0fa`, scénarios `9cdd995`, arbre portable après revue documentaire `6de4438`. Inventaire depuis la révision 28 avec `git diff --name-status 82fd6d3 HEAD`. Guides relus pour la racine, portable, tests, bureau, adaptateur natif et assemblage.
+Code `75b1311`, test de reprise à la connexion et guides `0d0d2e1`. Inventaire avec `git diff --name-status 0e5bef3 HEAD`. Guides relus pour la racine, portable, tests, bureau, adaptateur natif et assemblage.
 
-| Essai | Résultat et limites |
-|---|---|
-| A01, A11, A14, A17 | BrowserOS Neo sur une page locale de neuf fichiers et sept groupes. Zéro départ en mode local et après activation sans confirmation, six groupes admissibles. Chromium intercepte le témoin et ne détecte aucune lecture de média pendant l’analyse avec import. Retrait de l’autorisation et réponses non conservables simulés. |
-| A02 à A06 | 80 abonnés sur le transport simulé donnent une recherche et un chargement de liste, puis zéro départ supplémentaire après réouverture sur le même appareil. Deux onglets partagent une recherche. Les éditions et filtres corrélés sont vérifiés séparément. Les 11 000 fichiers du test de planification ne mesurent pas du trafic réel. |
-| A07, A10, A15, A16 | Contrôles de réponses incomplètes, d’erreurs métier, de revalidation 304 avec et sans corps, et de retraitement local. GraphQL et SRU restent désactivés. Aucune preuve de couverture exhaustive des pages d’un fournisseur. |
-| A08, A09, A12, A13 | Horloge injectée pour les 429 et 503, quota insuffisant et interruptions simulés. 100 réservations dans deux onglets Chromium sous IndexedDB sans dépassement de cadence observé. |
-| A18 | Plan sur 100 000 entrées. Mesures du rendu dans le rapport précédent. Lecture, transfert et défilement intensif n’ont pas été mesurés ensemble sur téléphone. |
+- Après verrouillage et rechargement, Chromium observe deux écritures chiffrées de file avant l’ouverture de Médias. La proposition déjà en cache est récupérée sans nouvel appel. BrowserOS Neo confirme la mise en attente hors ligne et le retour à zéro après annulation. Les tests injectent les délais 429 et 503, une interruption, un retrait de droit et un échec du stockage.
+- Deux appareils simulés, avec des stockages locaux et des origines distincts, échangent deux projections chiffrées, dont une liste d’épisodes. Zéro appel éditorial sur le second appareil, zéro republication des entrées reçues et deux projections purgées au prochain échange. Le lecteur invité est refusé.
+- Le test Chromium des connecteurs simule quatre services, dont le contexte identifié de GTK pour MusicBrainz. Aucun appel au rendu. La seconde consultation BnF est locale. Le test séparé de WebKitGTK vérifie le véritable User-Agent dans un profil temporaire.
 
-194 tests Node réussis. L’exécution complémentaire de huit tests d’ordonnancement inclut Chromium. Les deux parcours du ZIP final passent, dont cinq largeurs et le zoom tactile simulé à 200 %. Captures locales dans `target/catalog/fiche.png`, `plan.png`, `media-360.png` et `media-1366.png`. L’affiche noire est un JPEG synthétique.
+Les 205 tests Node passent, ainsi que les huit tests complémentaires d’ordonnancement incluant deux onglets Chromium. Les trois parcours Chromium du ZIP final couvrent le catalogue, les conflits IndexedDB et les connecteurs. Les contrôles du catalogue incluent cinq largeurs, un zoom tactile simulé à 200 %, l’absence de lecture des originaux et un import concurrent. Rust donne 81 succès et sept tests ignorés par défaut. Après une indisponibilité initiale de l’affichage virtuel, le test isolé de réouverture sous WebKitGTK passe avec attente du signal de disponibilité de Xvfb. Les 13 contrôles d’assemblage Python passent.
 
-Les 13 contrôles d’assemblage Python passent. Rust donne 81 succès et 7 tests ignorés par défaut. Le test FFmpeg `bridge::window_over_authenticated_ranges` a échoué une fois sans diagnostic détaillé puis réussi avec la suite en série et trois répétitions parallèles. Le test isolé de réouverture du catalogue sous WebKitGTK vérifie aussi deux mises à jour concurrentes du registre natif.
-
-Les quatre empreintes de `target/media-30/SHA256SUMS` sont validées. Le ZIP vérifié contient 106 ressources. SHA-256 `a81418996bcbad269d15d26725595274711a5a95410b6b48e0d74cddbda599bc`. Les fichiers RPM, DEB et archive Linux ont été comparés aux sources de construction. Le RPM non signé extrait affiche la connexion dans Xvfb avec un profil temporaire. Aucun paquet installé ou publié. Les fournisseurs réels n’ont pas été sollicités par la recette automatisée.
+Les quatre empreintes de `target/media-31/SHA256SUMS` ont été contrôlées. Le ZIP vérifié contient 109 ressources et son SHA-256 est `393153b9be8ac772338659e8eed0de5bdd004d02de04152b50d6b8c94b89184b`. L’exécutable extrait du RPM non signé affiche la connexion sous Xvfb. Le DEB et l’archive Linux sont contrôlés par comparaison de fichiers. Aucun paquet installé ou publié. Les tests ne certifient ni les appareils physiques, ni les politiques d’un bucket réel, ni la disponibilité future des services.
