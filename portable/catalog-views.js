@@ -172,5 +172,11 @@ export function createIndex(lists,source=r=>r){
     }
     return groups(groupBy,ids||slots.keys(),[],subgroupBy)
   }
-  return {values,view,evidence,update,remove}
+  function hasFacet(axis,type){
+    for(const entry of axes.get(axis)?.values()||[]){
+      for(const n of entry.members.keys()) if(slots.get(n).row.type===type) return true
+    }
+    return false
+  }
+  return {values,view,evidence,update,remove,hasFacet}
 }
