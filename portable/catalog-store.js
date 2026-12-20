@@ -9,11 +9,43 @@ const valid=id=>typeof id==='string' && /^[a-f0-9]{64}$/.test(id)
 const check=ok=>{if(!ok) throw new Error('Catalogue invalide ou incompatible.')}
 const prefix='catalog/v1/'
 const limit=4*1024*1024
+const decisions=['title','group','type','season','episodes','album','artist','disc','track','editorial','year','watched','removed']
+const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+// A delta is evidence only for siblings sharing the very same parent. Older
+// clients omit it, so their differing manual choices stay explicit conflicts.
+const provenance=new WeakMap()
+function resolve(choices){
+  const rank=r=>r.removed?1:r.manual?2:0
+  const [[,first],...others]=[...choices].sort(([a,x],[b,y])=>rank(y)-rank(x)||a.localeCompare(b))
+  if(!others.length) return first
+  const base=provenance.get(first), result={...first}, conflicts=[]
+  const touched=new Set(base?.fields)
+  for(const [,other] of others){
+    if(equal(first,other)) continue
+    const delta=provenance.get(other)
+    if(!base || !delta || base.parent!==delta.parent || first.removed || other.removed){
+      if(rank(other) && decisions.some(k=>!equal(first[k],other[k]))) conflicts.push(other)
+      continue
+    }
+    const divergent=delta.fields.some(k=>touched.has(k) && !equal(result[k],other[k]))
+    if(divergent){conflicts.push(other);continue}
+    for(const k of delta.fields){
+      if(Object.hasOwn(other,k)) result[k]=other[k]
+      else delete result[k]
+      touched.add(k)
+    }
+  }
+  return conflicts.length ? {...result,review:true,conflicts} : result
+}
 export async function openCatalog(session){return session.openMediaCatalog()}
 
 export async function createCatalog(session,key,identity,remote,db=defaultIndexBackend()){
   const scope=await sha256(JSON.stringify(['media-v1',identity.profileId,identity.prefix,identity.origin,session.access]))
   const local=id=>'guuu.index.v1.'+id
+  // Older caches used the remote object ID directly. Never reclaim these
+  // shared keys. New local copies belong to exactly one encrypted manifest.
+  const pageKey=id=>sha256(scope+':'+id)
+  const readPage=async id=>await db.get(local(await pageKey(id))) ?? await db.get(local(id))
   const headKey=local(scope), backupKey=local(await sha256(scope+"-previous"))
   const aad=id=>'GUUU-media-v1|'+JSON.stringify([identity.prefix,session.access,id])
   let recovered=false, closed=false, loaded=false, generation, chain=Promise.resolve()
@@ -60,8 +92,12 @@ export async function createCatalog(session,key,identity,remote,db=defaultIndexB
   // until the user resolves them. Independent imports may arrive out of order.
   function apply(target,id,ops,retired){
     check(Array.isArray(ops) && ops.length<=256)
-    for(const {row,parents} of ops){
+    for(const {row,parents,fields} of ops){
       check(typeof row?.id==='string' && row.id && Array.isArray(parents) && parents.every(valid))
+      if(fields!==undefined){
+        check(parents.length===1 && Array.isArray(fields) && fields.every(k=>decisions.includes(k)))
+        provenance.set(row,{parent:parents[0],fields})
+      }
       const choices=target.get(row.id) || new Map()
       for(const parent of parents){
         choices.delete(parent)
@@ -76,10 +112,7 @@ export async function createCatalog(session,key,identity,remote,db=defaultIndexB
     const rows=[]
     for(const [id,choices] of live){
       if(!session.hasEntry(id) || !choices.size) continue
-      const rank=r=>r.manual?2:r.removed?1:0
-      const [[,first],...others]=[...choices].sort(([a,x],[b,y])=>rank(y)-rank(x)||a.localeCompare(b))
-      const conflicts=others.map(([,r])=>r).filter(r=>rank(r) && JSON.stringify(r)!==JSON.stringify(first))
-      rows.push(conflicts.length ? {...first,review:true,conflicts} : first)
+      rows.push(resolve(choices))
     }
     return structuredClone({rows,state,...(recovered?{recovered:true}:{})})
   }
@@ -93,11 +126,16 @@ export async function createCatalog(session,key,identity,remote,db=defaultIndexB
       value.pages.every(valid) && Array.isArray(value.sent) && value.sent.every(valid))
     return value
   }
-  async function replay(ids){
+  async function replay(ids,children){
     const target=new Map(), retired=new Set()
     for(const id of ids){
-      const record=await db.get(local(id))
-      apply(target,id,await unpack(record?.active?.cipher,id),retired)
+      const record=await readPage(id)
+      const ops=await unpack(record?.active?.cipher,id)
+      apply(target,id,ops,retired)
+      if(children) for(const {parents} of ops) for(const parent of parents){
+        if(!children.has(parent)) children.set(parent,new Set())
+        children.get(parent).add(id)
+      }
     }
     return target
   }
@@ -127,7 +165,13 @@ export async function createCatalog(session,key,identity,remote,db=defaultIndexB
     const commit=async()=>{
       if((await manifest())?.generation!==generation)
         throw new Error('Catalogue modifié ailleurs. Rouvrez Médias.')
+      let expired=[]
       if(generation){
+        // Keep both the current and fallback generations readable. Only
+        // reclaim after another atomic commit has displaced the fallback.
+        const old=await manifest(backupKey).catch(()=>null)
+        const needed=new Set([...pages,...ids])
+        expired=(old?.pages || []).filter(id=>!needed.has(id))
         const previous=await db.get(headKey)
         active()
         await db.set(backupKey,previous)
@@ -140,6 +184,9 @@ export async function createCatalog(session,key,identity,remote,db=defaultIndexB
       pages=ids
       sent=uploaded
       state=cursor
+      for(const id of expired){
+        try{await db.del(local(await pageKey(id)))}catch{}
+      }
     }
     const locks=globalThis.navigator?.locks
     return locks ? locks.request(headKey,commit) : commit()
@@ -153,8 +200,8 @@ export async function createCatalog(session,key,identity,remote,db=defaultIndexB
       const versions=live.get(row.id)
       if(row.conflicts?.length) throw new Error('Choix en conflit.')
       if(automatic && versions){
-        for(const previous of versions.values()){
-          if(previous.removed || (previous.manual && (!row.manual || versions.size>1 ||
+        for(const previous of [resolve(versions)]){
+          if(previous.removed || previous.conflicts?.length || (previous.manual && (!row.manual ||
             ['title','group','type','season','episodes','album','artist','disc','track','editorial'].some(
               field=>previous[field]!==undefined && JSON.stringify(previous[field])!==JSON.stringify(row[field]))))){
             throw new Error('Décision protégée. Rouvrez Médias.')
@@ -162,7 +209,12 @@ export async function createCatalog(session,key,identity,remote,db=defaultIndexB
         }
       }
       if(versions?.size===1 && JSON.stringify(versions.values().next().value)===JSON.stringify(row)) continue
-      changed.set(row.id,{row,parents:[...(versions?.keys() || [])]})
+      const op={row,parents:[...(versions?.keys() || [])]}
+      if(versions?.size===1){
+        const previous=versions.values().next().value
+        op.fields=automatic ? [] : decisions.filter(k=>!equal(previous[k],row[k]))
+      }
+      changed.set(row.id,op)
     }
     const ops=[...changed.values()], batches=[]
     function validate(){
@@ -175,7 +227,7 @@ export async function createCatalog(session,key,identity,remote,db=defaultIndexB
     try{
       for(let i=0;i<ops.length;i+=256){
         const id=randomId(), batch=ops.slice(i,i+256)
-        await write(id,await pack(batch,id))
+        await write(await pageKey(id),await pack(batch,id))
         batches.push([id,batch])
       }
       await publish(pages.concat(batches.map(([id])=>id)),sent,cursor??state,validate)
@@ -184,7 +236,7 @@ export async function createCatalog(session,key,identity,remote,db=defaultIndexB
       // successful head commit, so never delete in that case.
       if(!closed && !session.signal.aborted){
         for(const [id] of batches){
-          try{await db.del(local(id))}catch{}
+          try{await db.del(local(await pageKey(id)))}catch{}
         }
       }
       throw error
@@ -203,22 +255,35 @@ export async function createCatalog(session,key,identity,remote,db=defaultIndexB
       const id=path.slice(prefix.length)
       check(valid(id) && path===prefix+id)
       uploaded.add(id)
-      if(known.has(id)) continue
+      if(known.has(id) || sent.has(id)) continue
       const bytes=await remote.get(path,limit)
       await unpack(bytes,id)
-      await write(id,bytes)
+      await write(await pageKey(id),bytes)
       known.add(id)
     }
-    const target=await replay(known)
+    const children=new Map(), target=await replay(known,children)
     for(const id of pages){
       if(sent.has(id) || uploaded.has(id)) continue
-      const bytes=(await db.get(local(id))).active.cipher
-      await unpack(bytes,id)
+      const bytes=(await readPage(id)).active.cipher
+      const ops=await unpack(bytes,id)
+      if(ops.some(({row})=>!session.hasEntry(row.id)))
+        throw new Error('Synchronisation en attente. Accès à certaines sources non confirmé.')
       await remote.put(prefix+id,bytes)
       active()
       uploaded.add(id)
     }
-    await publish([...known],new Set([...sent,...uploaded]),state)
+    // Keep every page with a live version and every descendant needed to
+    // retire a row on those pages. S3 remains append-only. Sent IDs prevent
+    // replay of compacted segments even when listings are out of order.
+    const retain=new Set()
+    for(const versions of target.values()) for(const id of versions.keys()) retain.add(id)
+    // A provider can expose a child before its parent. Retain the child's
+    // dependency until its parent is seen, or an older choice might reappear.
+    for(const [parent,descendants] of children){
+      if(!known.has(parent) && !sent.has(parent)) for(const id of descendants) retain.add(id)
+    }
+    for(const id of retain) for(const child of children.get(id) || []) retain.add(child)
+    await publish([...known].filter(id=>retain.has(id)),new Set([...sent,...uploaded]),state)
     live=target
     return view()
   }
