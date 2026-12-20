@@ -1,3 +1,5 @@
+import {identifiedClient} from "./catalog-specialists.js"
+export {additionalCreditUrl,renderAdditionalCredit} from "./catalog-specialists.js"
 import {wikiId} from './catalog-editorial.js'
 
 // enabled means eligible on this client, never consent. No generic URL input.

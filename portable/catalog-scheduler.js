@@ -2,10 +2,10 @@ import {nativeLedger} from './catalog-native-ledger.js'
 
 // Device-wide anonymous rate ledger. No URL, title, source ID, credentials,
 // response or account label is ever stored here. Task counters use opaque keys.
-const families={tvmaze:'tvmaze',wikipedia:'wikimedia',wikidata:'wikimedia',commons:'wikimedia',musicbrainz:'musicbrainz'}
-const hosts={tvmaze:['api.tvmaze.com','static.tvmaze.com'],wikidata:['www.wikidata.org'],
+const families={openopus:'openopus',bnf:'bnf',openlibrary:'openlibrary',tvmaze:'tvmaze',wikipedia:'wikimedia',wikidata:'wikimedia',commons:'wikimedia',musicbrainz:'musicbrainz'}
+const hosts={openopus:['api.openopus.org'],bnf:['catalogue.bnf.fr'],openlibrary:['openlibrary.org'],tvmaze:['api.tvmaze.com','static.tvmaze.com'],wikidata:['www.wikidata.org'],
   wikipedia:['fr.wikipedia.org'],commons:['commons.wikimedia.org','upload.wikimedia.org'],musicbrainz:['musicbrainz.org']}
-const rules={tvmaze:[1000,10,10000],wikimedia:[7500,8,60000],musicbrainz:[1250,8,10000]}
+const rules={openopus:[3000,20,60000],bnf:[3000,20,60000],openlibrary:[2000,30,60000],tvmaze:[1000,10,10000],wikimedia:[7500,8,60000],musicbrainz:[1250,8,10000]}
 const profiles={economy:[2,100,2],standard:[3,500,2],rich:[5,5,3]}
 const day=86400000, leaseMs=30000, imageMax=512000
 const failure=(code,retryAt)=>Object.assign(new Error(code),{code,retryAt})

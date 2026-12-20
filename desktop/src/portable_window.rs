@@ -281,6 +281,7 @@ fn open_drive(paste: bool) -> Reply<()> {
     let context = WebContext::new_ephemeral();
     let view = WebView::with_context(&context);
     let settings = WebViewExt::settings(&view).ok_or("WebKitGTK indisponible.")?;
+    identify_drive(&settings);
     settings.set_enable_developer_extras(false);
     settings.set_javascript_can_open_windows_automatically(false);
     settings.set_allow_file_access_from_file_urls(false);
@@ -319,6 +320,15 @@ fn open_drive(paste: bool) -> Reply<()> {
     window.show_all();
     view.load_uri(&start);
     Ok(())
+}
+
+// Keep WebKit compatibility tokens and identify this Drive client for
+// metadata services that require a meaningful application User-Agent.
+fn identify_drive(settings: &webkit2gtk::Settings) {
+    let base = settings.user_agent().unwrap_or_default();
+    settings.set_user_agent(Some(&format!(
+        "{base} Endmii/0.1.0 (https://github.com/guomangu/endmii)"
+    )));
 }
 
 #[cfg(test)]
@@ -471,6 +481,7 @@ mod tests {
             format!("blob:{}", root.strip_suffix("portable/").unwrap()),
         );
         crate::local_state::attach_in(&view, &root, directory.clone());
+        identify_drive(&WebViewExt::settings(&view).unwrap());
         window.add(&view);
         window.show_all();
         view.connect_load_changed(move |view,event|{
@@ -478,6 +489,8 @@ mod tests {
             view.evaluate_javascript(r#"
               (async()=>{
                 document.title='catalog-import';
+                const {identifiedClient}=await import(new URL('./catalog-specialists.js',location.href).href);
+                if(!identifiedClient()) throw Error('missing client identification');
                 const {mount}=await import(new URL('./catalog-ui.js',location.href).href);
                 const {createCatalog}=await import(new URL('./catalog-store.js',location.href).href);
                 const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
