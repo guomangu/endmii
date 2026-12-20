@@ -48,6 +48,10 @@ export function mount(session,actions){
       else line.append(button('Fermer',()=>{bar.hidden=true}))
       if(home.hidden) line.append(button('Voir dans Médias',actions.show))
     }
+    if(!reduced && progress.counts){
+      const c=progress.counts
+      line.append(el('small',c.classified+' classés · '+c.review+' à vérifier · '+c.unknown+' inconnus · '+c.auxiliary+' annexes · '+c.ignored+' écartés · '+c.errors+' erreurs'))
+    }
     bar.replaceChildren(line)
   }
   const refreshStatus=status
@@ -112,9 +116,10 @@ export function mount(session,actions){
         else patch[id]=value && input.type==='number'?+value:value||null
       }
       if(!patch.title) return
-      const group=JSON.stringify(['manual',patch.type,strip(patch.album||patch.title),patch.artist||''])
+      const group=JSON.stringify(['manual',patch.type,crypto.randomUUID()])
       pending=list.map(r=>{
         const next={...r,...patch,group,manual:true,review:false,reason:'Choisi par vous',conflicts:[]}
+        if(list.length>1 && patch.type==='music') next.title=r.title
         if(next.type!==r.type || next.title!==r.title) delete next.editorial
         return next
       })
@@ -200,6 +205,8 @@ export function mount(session,actions){
       id=dir.parent
     }
     panel.append(el('p',path.join(' / ')),el('small',[file.size!=null?file.size.toLocaleString('fr')+' octets':'',row.reason].filter(Boolean).join(' · ')))
+    if(file.media) panel.append(el('p','Mesuré · '+Math.round(file.media.duration)+' s'+(file.media.width?' · '+file.media.width+' × '+file.media.height:'')))
+    if(row.indications?.length) panel.append(el('p','Indiqué dans le nom · '+row.indications.map(i=>i.value).join(' · ')))
     const controls=el('div','','actions')
     controls.append(button('Lire',()=>play([row]),'primary'),
       button('Afficher dans Fichiers',()=>{if(source(row)) actions.reveal(file)}),
@@ -263,7 +270,17 @@ export function mount(session,actions){
           body.querySelector('button')?.focus()
         },'mc-card')
         card.dataset.type=row.type
-        if(label==='Reprendre') card.onclick=()=>play([row])
+        if(label==='Reprendre'){
+          card.onclick=()=>play([row])
+          const file=source(row)
+          if(file.media?.duration){
+            const meter=el('progress')
+            meter.max=file.media.duration
+            meter.value=file.resume
+            meter.setAttribute('aria-label','Position de lecture')
+            card.append(meter)
+          }
+        }
         card.append(el('b',title(row)),el('small',[row.year,row.artist,list.length>1?list.length+' fichiers':types[row.type]].filter(Boolean).join(' · ')))
         line.append(card)
       }
@@ -272,10 +289,44 @@ export function mount(session,actions){
       if(!rail && start+24<items.length) body.append(button('Suivant',()=>{page++;render()}))
     }
     const resume=()=>lists.flatMap(list=>list.filter(r=>source(r).resume>0).map(r=>[r]))
+    const favorites=()=>lists.filter(list=>list.some(r=>source(r).favorite))
+    if(tab==='Bibliothèque' || tab==='À identifier'){
+      const selection=new Set()
+      const editSelected=button('Corriger la sélection',()=>edit([...selection]))
+      editSelected.disabled=true
+      const picker=el('details')
+      picker.append(el('summary','Sélectionner plusieurs fichiers'),editSelected)
+      const candidates=lists.filter(list=>matches(list,tab)).slice(page*24,page*24+24)
+      let offset=0
+      const items=candidates.flat()
+      function more(){
+        for(const row of items.slice(offset,offset+50)){
+          const label=el('label',row.name)
+          const input=el('input')
+          input.type='checkbox'
+          input.onchange=()=>{
+            if(input.checked) selection.add(row)
+            else selection.delete(row)
+            editSelected.disabled=!selection.size
+            editSelected.textContent='Corriger la sélection ('+selection.size+')'
+          }
+          label.prepend(input)
+          picker.append(label)
+        }
+        offset+=50
+        if(offset<items.length){
+          const next=button('Voir plus de fichiers',()=>{next.remove();more()})
+          picker.append(next)
+        }
+      }
+      picker.ontoggle=()=>{if(picker.open && !offset) more()}
+      if(items.length) body.append(picker)
+    }
     if(tab==='Accueil'){
       cards('Reprendre',resume(),true)
+      cards('Favoris',favorites(),true)
       for(const label of ['Films','Séries','Musique','Bonus','À identifier']) cards(label,lists.filter(list=>matches(list,label)),true)
-    }else cards(tab,tab==='Reprendre'?resume():lists.filter(list=>matches(list,tab)),false)
+    }else cards(tab,tab==='Reprendre'?resume():tab==='Favoris'?favorites():lists.filter(list=>matches(list,tab)),false)
     if(!body.childElementCount) body.append(el('p','Aucun résultat dans cette rubrique.'))
   }
   return {

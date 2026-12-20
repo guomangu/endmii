@@ -543,6 +543,7 @@
         <label>Densité<select id="display-density"><option value="comfortable">Confortable</option><option value="compact">Compacte</option></select></label>
         <label>Taille du texte<select id="display-size"><option value="normal">Normale</option><option value="large">Grande</option></select></label>
         <label>Vue par défaut<select id="display-view"><option value="list">Liste</option><option value="grid">Grille</option></select></label>
+        <label><input id="catalog-enable" type="checkbox" checked> Activer la médiathèque sur cet appareil</label>
         <label>Au démarrage<select id="display-start"><option value="files">Fichiers</option><option value="home">Accueil</option><option value="media">Médias</option></select></label>
         <small id="appearance-status" role="status"></small>
         <button class="primary" type="submit">Enregistrer</button>
@@ -637,6 +638,8 @@
       <button id="cancel-paste">Annuler</button>
     </div>
     <div id="clipboard-result" role="status"></div>
+    <div id="catalog-progress" hidden></div>
+    <section id="catalog-home" aria-label="Médiathèque" hidden></section>
     <div id="import-return" hidden>
       <small>Pour importer, revenez dans un dossier de Mon Drive. Les transferts en cours seront conservés.</small>
       <button id="return-folder">Revenir au dossier pour importer</button>
@@ -662,8 +665,6 @@
         <button id="cancel-picker" hidden>Annuler la sélection</button>
       </div>
     </div>
-    <div id="catalog-progress" hidden></div>
-    <section id="catalog-home" aria-label="Médiathèque" hidden></section>
     <button id="catalog-start" hidden>Récupérer les métadonnées</button>
     <div class="actions toolbar"><span id="count" role="status"></span><button id="select-files" aria-pressed="false">Sélectionner</button><select id="filter" aria-label="Filtrer par type"></select>
       <select id="sort" aria-label="Trier par">

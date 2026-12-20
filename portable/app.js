@@ -1769,6 +1769,13 @@ function displayDate(value){
 }
 const byName=new Intl.Collator('fr',{numeric:true})
 let mediaCenter, mediaLoading, mediaIndex
+const catalogEnabled=$('catalog-enable')
+try{catalogEnabled.checked=localStorage.getItem('guuu:catalog-disabled')!=='1'}catch{}
+catalogEnabled.onchange=()=>{
+  try{localStorage.setItem('guuu:catalog-disabled',catalogEnabled.checked?'0':'1')}catch{}
+  if(!catalogEnabled.checked) releaseCatalog()
+  if(current) render()
+}
 function releaseCatalog(){
   mediaCenter?.close()
   mediaCenter=mediaLoading=mediaIndex=undefined
@@ -1779,10 +1786,10 @@ function releaseCatalog(){
 }
 async function catalogAction(roots){
   const session=current
-  if(!session || session.access==='inbox') return
+  if(!catalogEnabled.checked || !session || session.access==='inbox') return
   try{
     mediaLoading??=import('./catalog-ui.js').then(async ({mount})=>{
-      if(session!==current || session.locked) return
+      if(!catalogEnabled.checked || session!==current || session.locked) return
       mediaCenter=mount(session,{
         index:()=>mediaIndex,
         show:()=>visitDestination('media'),
@@ -1830,8 +1837,8 @@ function render(){
   const history=new Map()
   for(const item of played) history.set(item.id, Math.max(item.at,history.get(item.id)||0))
   const local=!query && section===sections[0]
-  $('catalog-home').hidden=section!=='Médias' || !!query || current.access==='inbox'
-  $('catalog-start').hidden=!local || selecting || current.access==='inbox'
+  $('catalog-home').hidden=!catalogEnabled.checked || section!=='Médias' || !!query || current.access==='inbox'
+  $('catalog-start').hidden=!catalogEnabled.checked || !local || selecting || current.access==='inbox'
   $('catalog-start').onclick=()=>catalogAction(parent?[parent]:null)
   if(!$('catalog-home').hidden) void catalogAction()
   renderTags(entries,folderView?.tags || results?.tags)
@@ -1950,7 +1957,7 @@ function render(){
       const details=[e.folder?'Dossier':size(e.size),displayDate(e.modified)]
       const children=e.folder?folderView?.childCounts?.get(e.id):undefined
       if(children!==undefined) details[0]=children+' élément'+(children===1?'':'s')
-      if(!e.folder && current.access!=='inbox'){
+      if($('catalog-home').hidden && !e.folder && current.access!=='inbox'){
         if(category(e)==='Musique') audioBadge(openEntry.firstElementChild,e)
         else if(e.thumbnail) thumbnail(openEntry.firstElementChild,e.id)
       }
@@ -1985,7 +1992,7 @@ function render(){
           }
         }
         if(!e.folder) row.append(button('Télécharger',()=>downloadOne(e),'download'))
-        if(section===sections[0] || query) row.append(button('Récupérer les métadonnées',()=>catalogAction([e.id]),'catalog-entry'))
+        if(catalogEnabled.checked && (section===sections[0] || query)) row.append(button('Récupérer les métadonnées',()=>catalogAction([e.id]),'catalog-entry'))
         const secondary=row.querySelector('button:not(.open,.favorite,.approve)')
         if(secondary){
           const more=button('⋯',()=>{
@@ -3374,7 +3381,7 @@ function selectionStatus(visible) {
   $('delete-selection').hidden=trash || current.access!=='owner'
   $('restore-selection').hidden=!trash || current.access!=='owner'
   $('delete-selection').disabled=$('restore-selection').disabled=!selection.size
-  $('catalog-selection').hidden=trash || current.access==='inbox'
+  $('catalog-selection').hidden=!catalogEnabled.checked || trash || current.access==='inbox'
   $('catalog-selection').disabled=!selection.size
   $('catalog-selection').onclick=()=>catalogAction([...selection])
   $('share-selection').hidden=trash || !canShare()
