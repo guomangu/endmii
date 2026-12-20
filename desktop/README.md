@@ -1,5 +1,7 @@
 # Bureau GUUU pour Linux
 
+Le Drive WebKitGTK identifié peut interroger MusicBrainz sur demande pour un usage non commercial. Activez le service dans Médias, puis choisissez une édition avant de demander ses pistes. Voir la [matrice des fournisseurs](../MEDIA_API_QUALIFICATION.md).
+
 Le bouton **Se connecter à S3** ouvre le client [portable](../portable/README.md) dans une fenêtre privée « GUUU · Mon Drive ». Un second clic la ramène au premier plan. La réduire laisse la session ouverte. Ctrl+W ferme cette fenêtre et son serveur local. La fermeture de l’application termine également cette session. Pour migrer le profil historique, utiliser uniquement le lien de copie du serveur web local après déverrouillage.
 
 La [couche native](src/README.md) conserve les segments chiffrés de Médias entre deux ouvertures de la fenêtre privée. Le test WebKitGTK y vérifie le classement puis la réouverture.

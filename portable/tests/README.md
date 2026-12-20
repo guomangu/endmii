@@ -241,6 +241,8 @@ Avec la prévisualisation locale active, `node portable/tests/parallel-picker-br
 
 ## Media Center
 
+Exécuter `node --test portable/tests/catalog-{resume,resume-integration,knowledge}.mjs` pour la file, les délais de serveur et les appareils simulés. Le scénario `catalog-browser.mjs` vérifie les écritures chiffrées de reprise avant ouverture de Médias. `node portable/tests/catalog-specialists-browser.mjs` simule les services ponctuels sans réseau réel. Le scénario accepte également CATALOG_WEB_DIR.
+
 Pour la [recette des API](../../MEDIA_API_QUALIFICATION.md), lancer aussi les contrôles ci-dessous. Les tests supplémentaires vérifient les fournisseurs admissibles, le partage de requêtes, le cache chiffré, les réservations de deux onglets et la révocation. Les captures de la fiche et du panneau sont générées dans target/catalog.
 
 ```bash

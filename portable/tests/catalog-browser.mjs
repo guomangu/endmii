@@ -28,6 +28,15 @@ try{
   // independently even during ordinary vault unlock and journal publication.
   await page.addInitScript(()=>{
     window.blockReads=0
+    // Observe only the number of encrypted outbox commits in this document.
+    window.queueCommits=0
+    const encrypt=SubtleCrypto.prototype.encrypt
+    SubtleCrypto.prototype.encrypt=async function(algorithm,...args){
+      const result=await encrypt.call(this,algorithm,...args)
+      if(algorithm.additionalData && new TextDecoder().decode(algorithm.additionalData).includes('GUUU-resume-v1|'))
+        window.queueCommits++
+      return result
+    }
     const decrypt=SubtleCrypto.prototype.decrypt
     SubtleCrypto.prototype.decrypt=async function(algorithm,...args){
       if(algorithm.additionalData && /(?:^|\/)data\//.test(new TextDecoder().decode(algorithm.additionalData))){
@@ -291,6 +300,8 @@ try{
   await connect('login')
   await page.waitForSelector('#drive')
   watching=true
+  // Running and done must both be committed before opening the Media view.
+  await page.waitForFunction(()=>window.queueCommits>=2,null,{timeout:10000})
   await page.click('#nav-media')
   await nord.waitFor()
   await showQueue()

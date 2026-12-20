@@ -1,5 +1,7 @@
 # Adaptateur natif
 
+Dans `portable_window.rs`, `identify_drive` complète le User-Agent de la fenêtre Drive avec le nom, la version et le contact du projet. `private_webkit_media_center` vérifie la détection dans le contexte GTK réel. L’autorisation de MusicBrainz et la confirmation de chaque recherche restent nécessaires.
+
 L’adresse interne `guuu.rate.v1` réserve le fichier privé `catalog-device-rate-v1` aux compteurs anonymes de l’appareil. Il est distinct des réponses chiffrées par profil et survit à la fermeture de WebKitGTK. Le test `private_webkit_media_center` vérifie aussi deux réservations concurrentes avec réouverture.
 
 Les segments chiffrés du [catalogue](../../MEDIA_QUALIFICATION.md) utilisent des fichiers privés distincts dans le répertoire d’état. La publication compare sous verrou l’empreinte du contenu précédent. Le lecteur accepte aussi les anciens enregistrements du registre. Sur un affichage de test avec bus de session, exécuter depuis la racine `cargo test --locked --manifest-path desktop/Cargo.toml private_webkit_media_center -- --ignored`. Le test utilise un répertoire temporaire, une clé éphémère et trois noms synthétiques.

@@ -504,6 +504,8 @@ Le profil transféré reste en mémoire tant que la connexion propriétaire n’
 
 ## Catalogue virtuel
 
+La file de `catalog-resume.js` utilise le stockage chiffré de `catalog-resume-store.js`. Après déverrouillage, `app.js` consulte la file avant de charger le catalogue en arrière-plan si une demande est en attente. `catalog-ui.js` recoupe chaque demande avec les droits et la sélection courante. `catalog-knowledge.js` échange uniquement les projections admissibles sous `catalog/knowledge-v1/`. `catalog-specialists.js` limite les recherches ponctuelles aux notices bibliographiques, aux compositeurs et aux éditions. Voir les [contrôles de reprise](tests/README.md#media-center).
+
 Le [guide API](../MEDIA_API_QUALIFICATION.md) documente les services compatibles. `catalog-plan.js` évalue les filtres locaux et les plafonds. `catalog-batch.js` demande une confirmation par sélection. `catalog-additional.js` traite les alternatives explicites et le crédit Wikipédia. Les appels passent par `catalog-transport.js` pour vérifier la session, `catalog-knowledge.js` pour réutiliser les projections chiffrées et `catalog-scheduler.js` pour réserver chaque départ. `catalog-native-ledger.js` conserve les compteurs anonymes du Drive GTK. Les tests de transport remplacent le réseau.
 
 Depuis `app.js`, la commande charge `catalog-ui.js` à la demande. `catalog-job.js` projette les entrées de session par lots vers `catalog-worker.js` et le moteur pur `catalog-engine.js`. Aucun import du lecteur, des sondes ou du stockage dans ce moteur. La vue consulte les identifiants encore autorisés pour afficher la fiche et déléguer une lecture explicite. La préférence locale `guuu:catalog-disabled` coupe l’intégration.
