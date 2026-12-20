@@ -1,6 +1,12 @@
+import {additionalPanel} from './catalog-additional.js'
+import {enabled,onlineRequest} from './catalog-transport.js'
+export {onlineStats,configureOnline,purgeOnline,readKnownEpisodes,onlineRequest} from './catalog-transport.js'
 import {commonsFile,commonsPreview,wikiId,seriesDetails,entityDetails,related} from './catalog-editorial.js'
 // One explicit query per consent. No dependency on the Drive or its credentials.
 const messages = {
+  storage:'Stockage indisponible. Reprenez après vérification de l’espace disponible.',
+  budget:'Budget épuisé. Consultez le plan de la sélection.',
+
   title:'Titre insuffisant pour une recherche.',
   denied:'Accès refusé par le fournisseur.',
   limit:'Limite de requêtes atteinte. Réessayez plus tard.',
@@ -95,7 +101,10 @@ function wikiUrl(ids,claims){
     props:(claims?'claims|':'')+'labels|descriptions',format:'json',origin:'*'})
   return wikidata+'?'+params
 }
-export function provider(request=fetch,wait=delay){
+// A mock transport is injectable in tests. Production callers must supply
+// the configured session adapter, so a missing policy cannot fall back to fetch.
+export function provider(request=()=>Promise.reject(failure('denied')),wait=delay,managed=false){
+  let transient=false
   const control=new AbortController(), {signal}=control, pending=new Map(), cache=new Map()
   const denied=new Set(), retryAt=cooldowns.get(request) || new Map()
   cooldowns.set(request,retryAt)
@@ -104,20 +113,24 @@ export function provider(request=fetch,wait=delay){
     const wiki=url.startsWith(wikidata+'?')||kind==='commons'
     const origin=new URL(url).origin
     const headers=wiki?{'Api-User-Agent':'Endmii/0.1 (https://github.com/guomangu/endmii)'}:{}
-    for(let i=0;i<4;i++){
+    for(let i=0;i<(managed?1:3);i++){
       signal.throwIfAborted()
       if(denied.has(origin)) throw failure('denied')
       if(retryAt.get(origin)>Date.now()) throw failure('limit')
       const slot=Math.max(Date.now(),clocks.get(origin)||0)
-      if(wait===delay) clocks.set(origin,slot+(wiki?1100:550))
-      await wait(slot-Date.now(),signal)
+      if(!managed&&wait===delay) clocks.set(origin,slot+(wiki?1100:550))
+      if(!managed) await wait(slot-Date.now(),signal)
       signal.throwIfAborted()
       if(retryAt.get(origin)>Date.now()) throw failure('limit')
-      const abort=new AbortController(), timer=setTimeout(()=>abort.abort(),9000)
+      const abort=new AbortController(), timer=managed?null:setTimeout(()=>abort.abort(),9000)
       const stop=()=>abort.abort()
       signal.addEventListener('abort',stop,{once:true})
       try{
-        const res=await request(url,{headers,signal:abort.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'})
+        const res=await request(url,{headers,signal:abort.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'},{
+          provider:url.startsWith(wikidata+'?')?'wikidata':origin.endsWith('.wikimedia.org')?'commons':'tvmaze',
+          operation:image?'image':kind==='details'||kind==='entities'||kind==='commons'?'details':'search',kind,image
+        })
+        if(/(?:no-store|no-cache)/i.test(res.headers.get('cache-control')||'')) transient=true
         signal.throwIfAborted()
         if([401,403].includes(res.status)){denied.add(origin);throw failure('denied')}
         if(res.status===429){
@@ -152,9 +165,9 @@ export function provider(request=fetch,wait=delay){
       }catch(error){
         if(signal.aborted) throw failure('cancelled')
         if(Object.hasOwn(messages,error.code)&&error.code!=='network') throw error
-        if(i===3) throw failure('network')
+        if(managed||i===2) throw failure('network')
       }finally{clearTimeout(timer);signal.removeEventListener('abort',stop)}
-      await wait(800*2**i+Math.random()*300,signal)
+      await wait(5000*2**i*(1+Math.random()/5),signal)
     }
   }
   function queue(url,image=false,kind='series'){
@@ -165,6 +178,7 @@ export function provider(request=fetch,wait=delay){
     if(pending.has(key)) return pending.get(key)
     const result=tail.then(()=>load(url,image,kind)).then(data=>{
       if(signal.aborted) throw failure('cancelled')
+      if(transient||managed) return data
       if(cache.size>=12) cache.delete(cache.keys().next().value)
       cache.set(key,{data,expires:Date.now()+(data.length===0?60000:900000)})
       return data
@@ -174,6 +188,7 @@ export function provider(request=fetch,wait=delay){
     return result
   }
   return {
+    canSave:()=>!transient,
     search(title,kind='series'){
       const q=queryTitle(title)
       if(!q) return Promise.reject(failure('title'))
@@ -212,9 +227,28 @@ export function provider(request=fetch,wait=delay){
   }
 }
 
+export function scopedProvider(session,{taskId,groupId,allowed,signal}){
+  const api=provider((url,init,meta)=>onlineRequest(session,
+    {...meta,url,taskId,groupId,allowed,signal},init),delay,true)
+  const close=()=>api.close()
+  signal?.addEventListener('abort',close,{once:true})
+  return {...api,close(){
+    signal?.removeEventListener('abort',close)
+    close()
+  }}
+}
+
 const active=new Set()
 export function clearOnline(){for(const close of active) close()}
-export function onlinePanel(container,title,signal,accept,kind='series',art,existing){
+export function onlinePanel(host,title,signal,accept,kind='series',art,existing,context={}){
+  const {session,taskId,groupId}=context
+  if(!session||!taskId||!groupId) return
+  const allowed=()=>host.isConnected&&!signal?.aborted&&(!art?.allowed||art.allowed())
+  const permit=id=>enabled(session,id)
+  const request=(spec,init={})=>onlineRequest(session,{...spec,taskId,groupId,
+    allowed:()=>allowed()&&(!spec.allowed||spec.allowed())},init)
+  const container=document.createElement('section')
+  host.append(container)
   const tv=kind==='series', service=tv?'TVmaze':'Wikidata'
   const q=queryTitle(title)
   if(!q || signal?.aborted) return
@@ -230,6 +264,15 @@ export function onlinePanel(container,title,signal,accept,kind='series',art,exis
     node.onclick=action
     return node
   }
+  const disposeExtra=additionalPanel(host,{title:q,kind,signal,accept,request,allowed,enabled:permit,existing})
+  if(disposeExtra){
+    const cleanup=()=>{active.delete(cleanup);disposeExtra()}
+    active.add(cleanup)
+  }
+  if(!permit(tv?'tvmaze':'wikidata')){
+    add(container,'small',service+' désactivé dans le plan.')
+    return
+  }
   let api,observer
   const urls=[]
   function close(){
@@ -240,25 +283,25 @@ export function onlinePanel(container,title,signal,accept,kind='series',art,exis
     for(const url of urls) URL.revokeObjectURL(url)
     container.replaceChildren()
   }
-  const valid=()=>active.has(close)&&container.isConnected&&!signal?.aborted&&(!art?.allowed||art.allowed())
+  const valid=()=>active.has(close)&&container.isConnected&&allowed()&&permit(tv?'tvmaze':'wikidata')
   function consent(){
     button(container,'Compléter en ligne',()=>{
       container.replaceChildren()
       add(container,'p',service+' recevra le titre « '+q+' » et votre adresse IP. '+(tv?'Les affiches sont facultatives. ':'')+'Les données envoyées ne peuvent pas être rappelées.')
       button(container,'Sur cet appareil',()=>{container.replaceChildren();consent()})
       button(container,'Autoriser cette recherche',()=>start())
-      if(creditUrl(existing)) button(container,'Actualiser la fiche par son identifiant public',()=>start(existing))
+      if(existing?.provider===service&&creditUrl(existing)) button(container,'Actualiser la fiche par son identifiant public',()=>start(existing))
     })
   }
   async function start(selected){
     if(signal?.aborted || !container.isConnected || (art?.allowed&&!art.allowed())) return
     container.replaceChildren()
-    api=provider()
+    api=scopedProvider(session,{groupId,taskId,signal,allowed:valid})
     active.add(close)
     signal?.addEventListener('abort',close,{once:true})
     observer=new MutationObserver(()=>{if(!valid()) close()})
     observer.observe(document.body,{childList:true,subtree:true})
-    button(container,'Retirer l’autorisation',()=>{close();onlinePanel(container,q,signal,accept,kind,art,existing)})
+    button(container,'Retirer l’autorisation',()=>{close();consent()})
     const status=add(container,'p','Recherche…')
     status.setAttribute('role','status')
     try{
@@ -294,8 +337,10 @@ export function onlinePanel(container,title,signal,accept,kind='series',art,exis
             if(valid()){extra.textContent=messages[error.code]||messages.network;btn.disabled=false;btn.textContent='Reprendre les échecs'}
           }
         })
-        if(accept) button(row,tv?'Associer cette fiche à la série':'Associer cette fiche',async event=>{
+        if(!api.canSave()) add(row,'small','Consultation temporaire uniquement. Cette réponse ne sera pas enregistrée.')
+        if(accept&&api.canSave()) button(row,tv?'Associer cette fiche à la série':'Associer cette fiche',async event=>{
           if(!valid()) return
+          if(!api.canSave()){status.textContent='Consultation temporaire uniquement.';return}
           const btn=event.currentTarget
           btn.disabled=true
           try{
@@ -306,7 +351,7 @@ export function onlinePanel(container,title,signal,accept,kind='series',art,exis
             if(valid()){btn.disabled=false;status.textContent='Enregistrement impossible.'}
           }
         })
-        if(item.poster||!tv) button(row,tv?'Charger cette affiche depuis TVmaze':'Chercher une image libre sur Wikimedia Commons',async event=>{
+        if(item.poster||(!tv&&permit('commons'))) button(row,tv?'Charger cette affiche depuis TVmaze':'Chercher une image libre sur Wikimedia Commons',async event=>{
           if(!valid()) return
           const btn=event.currentTarget
           if(navigator.connection?.saveData&&!window.confirm('Le mode économie de données est actif. Charger cette affiche ?')) return
@@ -323,7 +368,7 @@ export function onlinePanel(container,title,signal,accept,kind='series',art,exis
             img.width=160
             if(valid()){
               btn.replaceWith(img)
-              if(art){
+              if(art&&api.canSave()){
                 const saved=await art.save({id:item.id,provider:service},blob,valid).catch(()=>false)
                 if(valid()) add(row,'small',saved?'Affiche enregistrée sur cet appareil.':'Affiche disponible pour cette consultation.')
               }

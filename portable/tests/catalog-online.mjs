@@ -41,7 +41,7 @@ test('T08 — retrait pendant une requête et avant la suivante',async()=>{
   assert.equal(count,1)
 })
 test('T06 — erreurs bornées et réponse vide',async()=>{
-  for(const [status,code,n] of [[429,'limit',1],[403,'denied',1],[503,'network',4],[200,'invalid',1]]){
+  for(const [status,code,n] of [[429,'limit',1],[403,'denied',1],[503,'network',3],[200,'invalid',1]]){
     let count=0
     const p=provider(async()=>{count++;return new Response('{',{status,headers:{'Content-Type':'application/json','Retry-After':'60'}})},skip)
     await assert.rejects(p.search('Nord'),{code})
