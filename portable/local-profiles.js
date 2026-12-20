@@ -87,8 +87,12 @@ function transact(change,signal){
   return task
 }
 // Share the strict, manual-only envelope format with the Windows launcher.
-export async function exportWebProfile({id,generation}){
+export async function exportWebProfile({id,generation,importing}){
   check(!bridge)
+  if(importing){
+    check(candidate?.id===id && candidate.generation===generation)
+    return encodeProfile(candidate)
+  }
   return encodeProfile(current(await transact(),id,generation))
 }
 // A transferred envelope is only a candidate until the owner session has
@@ -462,11 +466,14 @@ export async function rotateProfilePassword(profile,session,newPassword,newFinge
 
 // Explicit rebaseline of a profile's journal anchor (Audit J2).
 // Requires re-authentication with password and matching profile generation.
-export async function replaceProfileAnchor(id,password,generation,nextAnchor){
+export async function replaceProfileAnchor(id,password,generation,nextAnchor,profile){
   const validated=anchor(nextAnchor)
   check(validated)
   const rows=await transact()
-  const row=current(rows,id,generation)
+  const staged=profile?.importing===true
+  const row=staged?candidate:current(rows,id,generation)
+  if(staged) check(row && row.id===id && row.generation===generation &&
+    opened.get(profile)?.row===row && !rows.some(item=>item.id===id))
   const key=await derive(password,row.salt)
   const data=await unseal(key,bytes(row.ciphertext),context(row))
   let value
@@ -476,6 +483,14 @@ export async function replaceProfileAnchor(id,password,generation,nextAnchor){
   let ciphertext
   try{ ciphertext=hex(await seal(key,plain,context(row))) }
   finally{ plain.fill(0) }
+  // Keep the new reference volatile until the next successful owner login.
+  if(staged){
+    const latest=await transact()
+    check(candidate===row && !latest.some(item=>item.id===id))
+    candidate={...row,ciphertext}
+    opened.delete(profile)
+    return validated
+  }
   await transact(all=>{
     const latest=current(all,id,generation)
     check(latest.ciphertext===row.ciphertext)
