@@ -501,7 +501,7 @@ Le test recherche des marqueurs synthétiques dans les ressources servies, les m
 
 ## Diffusion chiffrée
 
-`viewer.js` réserve la diffusion aux MP4 compatibles avec le [récepteur GUUU](../web/cast/README.md). `cast-web.js` gère l’association locale sur le pont Fedora ou dans le navigateur. `cast-channel.js` protège les deux sens du dialogue. `cast-range.js` lit au plus 256 Kio par demande avec un bloc de 4 Mio en cache. Fermer le panneau ou verrouiller termine la session. Ni repli en clair ni durée maximale pour le film.
+`viewer.js` propose MP4, MKV, AVI et WebM selon les capacités du [récepteur GUUU](../web/cast/README.md). La négociation chiffrée v2 est testée uniquement sur récepteur simulé. `cast-web.js` gère l’association locale sur le pont Fedora ou dans le navigateur. `cast-channel.js` protège les deux sens du dialogue. `cast-range.js` lit au plus 256 Kio par demande avec un bloc de 4 Mio en cache. Fermer le panneau ou verrouiller termine la session. Ni repli en clair ni durée maximale pour le film.
 
 Exécuter `node --test portable/tests/cast.mjs web/cast/test.mjs` et `node portable/tests/cast-range-browser.mjs`. Vérifier ensuite les appareils physiques et le débit sur le réseau cible.
 
@@ -511,9 +511,9 @@ Le profil transféré reste en mémoire tant que la connexion propriétaire n’
 
 ## Catalogue virtuel
 
-Dans [Médias V2](../MEDIA_V2.md), `catalog-organize.js` compose les catégories, préréglages et filtres. `catalog-views.js` indexe les sources autorisées et renvoie des références par groupe. Les tags et les exclusions sont des décisions de catalogue. Les axes personnels et les vues enregistrées restent dans le manifeste local chiffré du profil. Après une modification, suivre la [recette du dossier de tests](tests/README.md#media-center).
+Dans [Médias V2](../MEDIA_V2.md), `catalog-organize.js` compose les catégories, préréglages et filtres. `catalog-views.js` indexe les sources autorisées et renvoie des références par groupe. Son plan de page réserve les œuvres une fois par destination. Les autres liens restent accessibles par les axes. Les affiches TVmaze visibles passent par le cache chiffré puis, sur accord et dans le périmètre analysé, par le transport soumis aux quotas. Les tags et les exclusions sont des décisions de catalogue. Les axes personnels et les vues enregistrées restent dans le manifeste local chiffré du profil. Après une modification, suivre la [recette du dossier de tests](tests/README.md#media-center).
 
-Le classement automatique utilise la signature 9. Lors d’une reprise RC29, `catalog-job.js` conserve les références de la génération antérieure et `catalog-store.js` les protège de la compaction. La restauration s’effectue par nouvelles opérations sur les sources encore compatibles. La fermeture invalide les URL d’illustration partagées.
+Le classement automatique utilise la signature 10 et conserve la version 9 pour les extensions audio. Lors d’une reprise RC29, `catalog-job.js` conserve les références de la génération antérieure et `catalog-store.js` les protège de la compaction. La restauration s’effectue par nouvelles opérations sur les sources encore compatibles. La fermeture invalide les URL d’illustration partagées.
 
 La file de `catalog-resume.js` utilise le stockage chiffré de `catalog-resume-store.js`. Après déverrouillage, `app.js` consulte la file avant de charger le catalogue en arrière-plan si une demande est en attente. `catalog-ui.js` recoupe chaque demande avec les droits et la sélection courante. `catalog-knowledge.js` échange uniquement les projections admissibles sous `catalog/knowledge-v1/`. `catalog-specialists.js` limite les recherches ponctuelles aux notices bibliographiques, aux compositeurs et aux éditions. Voir les [contrôles de reprise](tests/README.md#media-center).
 

@@ -240,3 +240,33 @@ export function createIndex(lists,source=r=>r,localAxes){
     get axes(){return Object.fromEntries(Array.from(axes.keys(),axis=>[axis,axisLabel(axis)]))}
   }
 }
+
+// Allocation belongs to a single destination. Memberships remain untouched.
+export function planPage(candidates,source,files=false){
+  const groups=new Map(), reserved=new Set(), sources=new Set()
+  for(const candidate of candidates){
+    if(!groups.has(candidate.id)) groups.set(candidate.id,{...candidate,streams:[],visible:[]})
+    groups.get(candidate.id).streams.push(candidate.items)
+  }
+  function* members(group){
+    for(const stream of group.streams) yield* stream
+  }
+  const plan=[...groups.values()].sort((a,b)=>a.priority-b.priority)
+  const iterators=plan.map(members)
+  for(let turn=0;turn<12;turn++){
+    for(const [index,group] of plan.entries()){
+      const iterator=iterators[index]
+      for(let next=iterator.next();!next.done;next=iterator.next()){
+        const rows=next.value.filter(r=>!r.removed&&!r.excluded&&source(r))
+        if(!rows.length) continue
+        const target=files?rows[0].id:displayKey(rows[0])
+        if(reserved.has(target)||rows.some(row=>sources.has(row.id))) continue
+        reserved.add(target)
+        for(const row of rows) sources.add(row.id)
+        group.visible.push(rows)
+        break
+      }
+    }
+  }
+  return plan.filter(group=>group.visible.length)
+}

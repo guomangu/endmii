@@ -45,10 +45,23 @@ try{
     window.fetch=async (input,params={})=>{
       const url=new URL(input.url||input,location.href)
       if(url.origin===location.origin) return native(input,params)
+      if(url.href==='https://static.tvmaze.com/uploads/images/medium_portrait/1/123.jpg'){
+        window.calls.push(url.href)
+        const canvas=document.createElement('canvas')
+        canvas.width=210
+        canvas.height=295
+        const ctx=canvas.getContext('2d')
+        ctx.fillStyle='#324a97'
+        ctx.fillRect(0,0,210,295)
+        ctx.fillStyle='white'
+        ctx.font='bold 40px sans-serif'
+        ctx.fillText('Aube',45,154)
+        return new Response(await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg')))
+      }
       if(url.origin==='https://api.tvmaze.com'){
         window.calls.push(url.href)
         if(window.calls.length===1) await new Promise(resolve=>window.release=resolve)
-        const show={id:123,name:'Aube',premiered:'2011-02-01',genres:['Science','Drama'],summary:'Fiche de test Aube'}
+        const show={id:123,image:{medium:'https://static.tvmaze.com/uploads/images/medium_portrait/1/123.jpg'},name:'Aube',premiered:'2011-02-01',genres:['Science','Drama'],summary:'Fiche de test Aube'}
         return Response.json(url.pathname.startsWith('/search')?[{show}]:show)
       }
       if(url.origin!==origin||params.method!=='GET'||url.pathname.includes('/data/')) {window.denied.push(url.origin);throw Error('Sortie interdite')}
@@ -127,6 +140,7 @@ try{
   assert.equal(await page.getByRole('navigation',{name:'Pages de fichiers'}).count(),0)
   await home.locator('.mc-card').first().waitFor()
   assert.equal(await home.locator('.mc-card').filter({hasText:'Orbite'}).count(),0)
+  await home.locator('.mc-card img').first().waitFor({timeout:10000})
   await home.locator('summary').filter({hasText:/^Fiches et illustrations en ligne$/}).click()
   await home.getByRole('button',{name:'Désactiver les associations automatiques'}).click()
   await home.locator('summary').filter({hasText:/^Identifier mes médias$/}).waitFor()
@@ -173,6 +187,7 @@ try{
   const verified=home.locator('.mc-rail[aria-label="Vérifiés"] .mc-card[data-verified]').filter({hasText:'Aube'})
   await verified.waitFor()
   assert.equal(await verified.count(),1)
+  await verified.locator('img').waitFor({timeout:10000})
   await capture('automatique',verified)
   await page.setViewportSize({width:1366,height:900})
   await page.click('#nav-files')
@@ -182,7 +197,7 @@ try{
   await progress.getByText('Analyse terminée · 1 / 1 fichier').waitFor({timeout:8000})
   assert.equal(await progress.getByText('Autoriser les fiches automatiques').count(),0)
   assert.deepEqual(await page.evaluate(()=>window.denied),[])
-  assert.deepEqual(await page.evaluate(()=>window.calls),['https://api.tvmaze.com/search/shows?q=Aube','https://api.tvmaze.com/shows/123?embed%5B%5D=episodes&embed%5B%5D=cast'])
+  assert.deepEqual(await page.evaluate(()=>window.calls),['https://api.tvmaze.com/search/shows?q=Aube','https://api.tvmaze.com/shows/123?embed%5B%5D=episodes&embed%5B%5D=cast','https://static.tvmaze.com/uploads/images/medium_portrait/1/123.jpg'])
   assert.deepEqual(errors,[])
-  console.log('OK · 16 000 entrées, 16 épisodes, 2 appels TVmaze simulés')
+  console.log('OK · 16 000 entrées, 16 épisodes, 2 appels TVmaze et une affiche simulés')
 }finally{await browser.close()}

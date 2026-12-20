@@ -103,9 +103,9 @@ export async function createArtCache(session,key,identity,db=catalogBackend(iden
   return {save,read,purge}
 }
 
-// The view only reads encrypted local illustrations. No URL from the network
+// Read the local cache before asking the authorized loader. No URL from the network
 // or a file name can become an image source.
-export function artworkView(session){
+export function artworkView(session,load){
   let pending, generation=0
   const shared=new Map(), urls=new Set(), observers=new Set()
   const cache=()=>pending??=session.openCatalogArt()
@@ -127,7 +127,15 @@ export function artworkView(session){
     async function draw(){
       if(!valid()) return
       if(!shared.has(ref)){
-        const request=cache().then(db=>db.read(row.id,row.editorial)).then(blob=>{
+        const request=cache().then(async db=>{
+          let blob=await db.read(row.id,row.editorial)
+          if(!blob && load && valid()){
+            const result=await load(row,valid)
+            if(!result?.active()) return
+            blob=result.blob
+            if(result.save) await db.save(row.id,row.editorial,blob,result.active).catch(()=>false)
+            if(!result.active()) return
+          }
           if(!blob || token!==generation || !allowed(row)) return
           const url=URL.createObjectURL(blob)
           urls.add(url)
