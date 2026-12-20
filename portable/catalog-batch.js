@@ -11,14 +11,14 @@ export function* plans(groups,config,allowed,goal){
     if(saved && list.some(r=>r.editorial && creditUrl(r.editorial)!==creditUrl(saved))) continue
     if(saved && (goal==='essential'||goal==='summary'&&saved.summary)) continue
     const service=saved?.provider || (row.type==='series'?'TVmaze':['film','music'].includes(row.type)?'Wikidata':null)
-    if(!service||!config.providers.includes(service.toLowerCase())) continue
+    if(!['TVmaze','Wikidata'].includes(service)||!config.providers.includes(service.toLowerCase())) continue
     const term=saved?String(saved.id):queryTitle(row.type==='music'?row.album:row.title)
     if(!term||!saved&&(!row.type||row.type==='unknown'||list.some(r=>r.review||r.conflicts?.length))) continue
     yield {list:[...list],service,term,saved,kind:row.type,groupId:row.group||row.id}
   }
 }
 
-export function batchPanel(container,{session,groups,config,allowed,taskId,signal,accept,goal}){
+export function batchPanel(container,{session,groups,config,allowed,taskId,signal,accept,goal,enqueue}){
   const node=(parent,tag,text)=>{
     const el=document.createElement(tag)
     el.textContent=text
@@ -65,6 +65,7 @@ export function batchPanel(container,{session,groups,config,allowed,taskId,signa
         const selected=choices.filter(c=>c.input.checked)
         if(!selected.length){info.textContent='Sélectionnez au moins une demande.';return}
         run.disabled=true
+        later.disabled=true
         next.disabled=true
         for(const c of choices) c.input.disabled=true
         const control=new AbortController()
@@ -111,6 +112,30 @@ export function batchPanel(container,{session,groups,config,allowed,taskId,signa
           next.disabled=false
         }
       })
+      const later=button(container,'Autoriser les demandes cochées avec reprise pendant 24 h',async()=>{
+        const selected=choices.filter(c=>c.input.checked)
+        if(!selected.length){info.textContent='Sélectionnez au moins une demande.';return}
+        run.disabled=later.disabled=next.disabled=true
+        let sent=0
+        try{
+          for(const c of selected){
+            if(!alive() || !c.list.every(allowed)) break
+            await enqueue({id:crypto.randomUUID(),taskId,groupId:c.groupId,provider:c.service.toLowerCase(),
+              kind:c.kind,term:c.term,ids:c.list.map(row=>row.id),saved:c.saved})
+            c.input.checked=false
+            c.input.disabled=true
+            sent++
+          }
+        }catch{
+          if(alive()) info.textContent='Enregistrement interrompu après '+sent+' demande(s).'
+          return
+        }finally{
+          run.disabled=later.disabled=next.disabled=false
+        }
+        if(alive()) info.textContent=sent+' demande(s) enregistrée(s). Consultez Recherches différées pour les arrêter.'
+      })
+      later.hidden=!enqueue
+      if(enqueue) node(container,'small','Avec reprise, les services cochés pourront recevoir ces demandes pendant 24 h après déverrouillage, même après avoir quitté la fiche.')
       const next=button(container,'Examiner les groupes suivants',page)
       next.hidden=choices.length<max
     }

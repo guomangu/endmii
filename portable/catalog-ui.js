@@ -4,8 +4,9 @@ import {compareRows} from './catalog-engine.js'
 import {createJob} from './catalog-job.js'
 import {batchPanel} from './catalog-batch.js'
 import {settings,profiles,matchesFacets,requestPlan} from './catalog-plan.js'
-import {providerMatrix,wikipediaCredit} from './catalog-additional.js'
-import {onlinePanel,clearOnline,creditUrl,configureOnline,onlineStats,purgeOnline,readKnownEpisodes} from './catalog-online.js'
+import {resumeSearches,syncKnowledge} from './catalog-transport.js'
+import {providerMatrix,wikipediaCredit,renderAdditionalCredit} from './catalog-additional.js'
+import {queryTitle,onlinePanel,clearOnline,creditUrl,configureOnline,onlineStats,purgeOnline,readKnownEpisodes} from './catalog-online.js'
 
 function el(tag,label='',cls=''){
   const node=document.createElement(tag)
@@ -42,7 +43,7 @@ export function mount(session,actions){
   let config=settings(), applied, taskId, savedViews=[], planLists, knownEpisodes=new Map()
   let excluded=new Set(), undo=[], queue=[], online=false, pendingSave=false
   const queueSet=new Set()
-  function enqueue(list){
+  function enqueuePlayback(list){
     for(const row of list) if(source(row) && !queueSet.has(row.id)) queueSet.add(row.id)
     queue=[...queueSet]
     render()
@@ -221,6 +222,106 @@ export function mount(session,actions){
       for(const row of delta) updateRow(row)
     }
   }
+  let deferred, opening, intents=[], suspending=false
+  const deferredPanel=el('details','','mc-config mc-deferred')
+  // Only use live, authorized index fields. Neither the active section nor a
+  // mounted card is a condition for an explicitly authorized 24-hour retry.
+  function resolveIntent(intent){
+    if(!online || closed || suspending || session.locked || session.signal.aborted ||
+      !intent || !taskId || intent.taskId!==taskId || !config.providers.includes(intent.provider) ||
+      !['tvmaze','wikidata'].includes(intent.provider) || !intent.ids?.length) return false
+    const wanted=new Set(intent.ids)
+    const list=available && !loading && revision===session.revision?
+      intent.ids.map(id=>byId.get(id)):rows.filter(row=>wanted.has(row.id))
+    if(list.length!==wanted.size || list.some(row=>!row)) return false
+    const lookup=id=>session.catalogEntry?session.catalogEntry(id):actions.index()?.get(id)
+    let known=false
+    for(const row of list){
+      if(!allowed(row) || row.pinned || row.removed || review(row) || row.rejectedGroups?.length ||
+        row.type!==intent.kind || key(row)!==intent.groupId) return false
+      let file=lookup(row.id)
+      if(!file || file.name!==row.name || (file.parent||'')!==(row.parent||'') ||
+        (row.size!=null && row.size!==file.size) || (row.revision!=null && row.revision!==file.revision)) return false
+      let depth=0
+      while(file){
+        if(excluded.has(file.parent||'')) return false
+        if(!file.parent) break
+        if(++depth>256 || !session.hasEntry(file.parent)) return false
+        file=lookup(file.parent)
+        if(!file) return false
+      }
+      if(intent.saved){
+        if(!creditUrl(intent.saved) || String(intent.saved.id)!==intent.term ||
+          intent.saved.provider?.toLowerCase()!==intent.provider) return false
+        if(row.editorial){
+          if(creditUrl(row.editorial)!==creditUrl(intent.saved) ||
+            row.editorial.selectedAt!==intent.saved.selectedAt) return false
+          known=true
+        }
+      }else if(row.editorial || queryTitle(row.type==='music'?row.album:row.title)!==intent.term) return false
+    }
+    return (!intent.saved||known) && (intent.kind==='series'?intent.provider==='tvmaze':
+      ['film','music'].includes(intent.kind) && intent.provider==='wikidata')
+  }
+  async function connectQueue(){
+    if(!opening) opening=resumeSearches(session,{resolve:resolveIntent,change:list=>{
+      if(closed) return
+      intents=list
+      paintQueue()
+    }}).then(async value=>{
+      if(closed){await value.close();return}
+      deferred=value
+      return value
+    }).catch(error=>{opening=null;throw error})
+    return opening
+  }
+  async function enqueue(intent){
+    if(!resolveIntent(intent)) throw new Error('Choix périmé.')
+    const service=await connectQueue()
+    if(!service || !resolveIntent(intent)) throw new Error('Choix périmé.')
+    await service.add(intent)
+  }
+  async function stopSearches(){
+    suspending=true
+    batchController?.abort()
+    clearOnline()
+    try{
+      const service=deferred || (opening && await opening)
+      await service?.cancelAll()
+    }finally{suspending=false}
+  }
+  function paintQueue(){
+    if(closed) return
+    const visible=intents.filter(resolveIntent)
+    const heading=el('summary','Recherches différées')
+    deferredPanel.replaceChildren(heading,el('p',visible.length+' demande(s) · Reprise autorisée pendant 24 h maximum.'))
+    if(!visible.length) return
+    deferredPanel.append(button('Annuler toutes les recherches',stopSearches))
+    for(const intent of visible){
+      const section=el('article')
+      const status={waiting:'En attente',running:'Recherche en cours',done:'Terminée',failed:'Échec'}
+      section.append(el('strong',intent.term+' · '+intent.provider),el('p',status[intent.status]||'En attente'))
+      if(intent.status==='waiting' && intent.retryAt && Number.isFinite(new Date(intent.retryAt).getTime())) section.append(el('small','Nouvel essai · '+new Date(intent.retryAt).toLocaleString('fr')))
+      if(intent.reason){
+        const reason={network:'Réseau indisponible',interrupted:'Interruption',budget:'Plafond atteint',storage:'Stockage indisponible',denied:'Autorisation refusée',limit:'Service temporairement limité'}
+        section.append(el('p',reason[intent.reason]||'Opération interrompue'))
+      }
+      if(intent.status==='done' && !intent.results?.length) section.append(el('p','Aucun résultat.'))
+      for(const item of intent.results||[]){
+        if(!creditUrl(item)) continue
+        section.append(el('p',[item.name,item.year].filter(Boolean).join(' · ')),credit(item),
+          button('Associer ce résultat',async()=>{
+            if(!resolveIntent(intent) || !intents.some(entry=>entry.id===intent.id)) return stale()
+            const list=intent.ids.map(id=>byId.get(id))
+            if(!list.every(row=>row && source(row))) return stale()
+            await associate(list,{...item,selectedAt:Date.now()})
+            await deferred?.cancel(intent.id)
+          }))
+      }
+      section.append(button(['failed','done'].includes(intent.status)?'Effacer cette recherche':'Annuler cette recherche',()=>deferred?.cancel(intent.id)))
+      deferredPanel.append(section)
+    }
+  }
   const job=createJob(session,{onError:actions.report,onChange:data=>{
     if(closed) return
     const scanning=progress.status==='running'
@@ -243,6 +344,7 @@ export function mount(session,actions){
       applied=policy
     }
     invalidate(data.delta)
+    if(intents.length) deferred?.wake().catch(()=>{if(!closed) actions.report()})
     status()
     if(progress.status==='running'){
       if(!body.querySelector('.mc-card') && groups.size && tab==='Accueil' && !search.value && !filter.selectedIndex && !timer) schedule()
@@ -614,6 +716,11 @@ export function mount(session,actions){
     type.focus()
   }
   function credit(item){
+    if(!['Wikidata','TVmaze'].includes(item.provider)){
+      const parent=el('span')
+      renderAdditionalCredit(parent,item)
+      return parent
+    }
     const link=el('a',item.provider==='Wikidata'?'Wikidata · CC0':'TVmaze · CC BY-SA')
     link.href=creditUrl(item)
     link.target='_blank'
@@ -729,6 +836,12 @@ export function mount(session,actions){
     if(first.author) details.append(el('p','Auteur · '+first.author))
     if(first.narrator) details.append(el('p','Narration · '+first.narrator))
     if(first.composer) details.append(el('p','Composition · '+first.composer))
+    if(first.composerEditorial){
+      const composer=first.composerEditorial
+      details.append(el('h4','Compositeur · '+(composer.name||first.composer||'')),
+        el('p',composer.summary||''),credit(composer),
+        button('Retirer les informations du compositeur',()=>forget(list,'composerEditorial')))
+    }
     const links=el('div','','actions')
     if(first.artist && first.type==='music') links.append(button(first.artist,()=>showArtist(first.artist)))
     for(const name of new Set([first.collection,first.saga,item?.saga])) if(name) links.append(button(name,()=>related(name)))
@@ -816,7 +929,7 @@ export function mount(session,actions){
       }))
     }
     if(list.length>1) tools.append(button('Corriger le groupe',()=>edit(list)))
-    tools.append(button('Ajouter à la file',()=>enqueue(list)),
+    tools.append(button('Ajouter à la file',()=>enqueuePlayback(list)),
       button('Actualiser',()=>job.start(list.map(r=>r.id))),
       button('Réidentifier',()=>reidentify(list)))
     if(session.access==='owner') tools.append(button('Ajouter à une liste',()=>playlist(list)))
@@ -838,7 +951,7 @@ export function mount(session,actions){
         }))
       }
     }
-    const query=first.type==='music'?first.album:first.title
+    const query=audio(first.type)?first.album||first.title:first.title
     knownEpisodes=new Map()
     if(first.editorial?.provider==='TVmaze' && creditUrl(first.editorial)){
       const valid=()=>!closed && !home.hidden && tools.isConnected && source(first) && session.revision===revision
@@ -849,18 +962,19 @@ export function mount(session,actions){
         for(const node of body.querySelectorAll('[data-episode]')) fillEpisode(node)
       }).catch(()=>{})
     }
-    if(['music','series','film'].includes(first.type) && !review(first) && query){
+    if(['music','series','film','audiobook'].includes(first.type) && !review(first) && query){
       const panel=el('div')
       body.append(panel)
       panel.append(button(first.pinned?'Permettre les actualisations':'Ne jamais actualiser',()=>
         save(list.map(row=>({...row,manual:true,pinned:!first.pinned})),list)))
       if(confirmed.size>1) panel.append(el('p','Plusieurs identités confirmées. Séparez ces versions avant toute recherche.'))
       else if(!online) panel.append(el('p','Mode local activé. Modifiez le choix « Sur cet appareil » pour proposer une recherche.'))
-      else if(!config.providers.includes(first.type==='series'?'tvmaze':'wikidata')) panel.append(el('p','Fournisseur désactivé.'))
+      else if(first.type==='film' && !config.providers.includes('wikidata')) panel.append(el('p','Fournisseur désactivé.'))
       else if(list.some(row=>row.pinned)) panel.append(el('p','Cette fiche est épinglée.'))
       else if(list.some(privateFolder)) panel.append(el('p','Recherche en ligne désactivée pour ce dossier.'))
       else onlinePanel(panel,query,session.signal,item=>associate(list,item),first.type,
-        art.forRow(first),first.editorial,{session,groupId:key(first),taskId})
+        art.forRow(first),first.editorial,{session,groupId:key(first),taskId,ids:list.map(row=>row.id),enqueue,
+          composer:first.composer,acceptComposer:item=>save(list.map(row=>({...row,manual:true,composerEditorial:item})),list)})
     }
     const groups=new Map()
     for(const row of list){
@@ -991,7 +1105,7 @@ export function mount(session,actions){
     for(const episode of row.editorial?.episodes||[]) panel.append(el('p',[episode.title,episode.date].filter(Boolean).join(' · ')))
     if(row.edition || row.date) panel.append(el('small',[row.edition,row.date].filter(Boolean).join(' · ')))
     const controls=el('div','','actions')
-    controls.append(button('Dans la file',()=>enqueue([row])),button('Lire',()=>play([row]),'primary'),
+    controls.append(button('Dans la file',()=>enqueuePlayback([row])),button('Lire',()=>play([row]),'primary'),
       button('Afficher dans Fichiers',()=>{if(source(row)) actions.reveal(file)}),
       button('Corriger l’identification',()=>edit([row])),
       button('Isoler cette version',()=>save([separate(row)],[row])),
@@ -1007,6 +1121,7 @@ export function mount(session,actions){
       const next=new Set(excluded)
       if(next.has(folder)) next.delete(folder)
       else next.add(folder)
+      await stopSearches()
       await job.save([],{excludedFolders:[...next]})
     }))
     panel.append(privacy)
@@ -1036,6 +1151,7 @@ export function mount(session,actions){
     configureOnline(session,settings())
     applied=undefined
     try{
+      await stopSearches()
       await job.save([],{onlineConfig:settings(next,availableServices),
         metadataTaskId:taskId||crypto.randomUUID()})
     }catch(error){
@@ -1156,7 +1272,7 @@ export function mount(session,actions){
             if(online && value.limit && !signal.aborted){
               const batch=el('div')
               overview.append(batch)
-              batchPanel(batch,{session,groups:selected(),config,allowed,taskId,signal,goal:goal.value,
+              batchPanel(batch,{session,groups:selected(),config,allowed,taskId,signal,enqueue,goal:goal.value,
                 accept:async(list,item)=>{
                   if(!list.length || !list.every(allowed) || !current(list)) return stale()
                   await associate(list,item)
@@ -1192,11 +1308,13 @@ export function mount(session,actions){
       }
     }
     function refresh(){estimate();refreshReport()}
+    if(online){paintQueue();panel.append(deferredPanel)}
     panel.append(button('Actualiser le bilan',refresh))
     if(online) panel.append(button('Nouvelle sélection',async()=>{
       if(!window.confirm('Clore la sélection actuelle et commencer une nouvelle tâche ? Les limites sur 24 h restent inchangées.')) return
       batchController?.abort()
       clearOnline()
+      await stopSearches()
       await job.save([],{metadataTaskId:crypto.randomUUID()})
     }))
     panel.ontoggle=refresh
@@ -1256,6 +1374,11 @@ export function mount(session,actions){
     }
     privacyPanel()
     monitoringPanel()
+
+    if(session.access==='owner') nav.append(button('Synchroniser les réponses',async()=>{
+      const result=await syncKnowledge(session)
+      if(!closed) nav.append(el('small',result.imported+' importées · '+result.exported+' exportées · '+result.purged+' purgées'))
+    }))
     if(session.access==='owner') nav.append(button('Synchroniser',async()=>{
       await job.sync()
       if(!closed) nav.append(el('small','Synchronisation terminée'))
@@ -1558,9 +1681,13 @@ export function mount(session,actions){
     }
   }
   return {
-    load:()=>job.load(),
+    async load(){
+      await job.load()
+      if(!closed && online) await connectQueue().catch(()=>actions.report())
+    },
     start:roots=>job.start(roots),
     refresh(){
+      if(intents.length) deferred?.wake().catch(()=>{if(!closed) actions.report()})
       if(home.hidden){
         batchController?.abort()
         reset()
@@ -1570,6 +1697,6 @@ export function mount(session,actions){
         nav.replaceChildren()
       }else if(!available || revision!==session.revision) render()
     },
-    close(){closed=true;batchController?.abort();configureOnline(session,settings());knownEpisodes.clear();savedViews=[];planLists=null;reset();clearTimeout(timer);art.clear();clearOnline();job.close();rows=[];removed=[];rules=[];undo=[];queue=[];queueSet.clear()}
+    close(){closed=true;deferred?.close().catch(()=>{});intents=[];deferredPanel.replaceChildren();batchController?.abort();configureOnline(session,settings());knownEpisodes.clear();savedViews=[];planLists=null;reset();clearTimeout(timer);art.clear();clearOnline();job.close();rows=[];removed=[];rules=[];undo=[];queue=[];queueSet.clear()}
   }
 }
