@@ -846,6 +846,11 @@ class Session {
     this.#active()
     return createArtCache(this,this.#key,{...this.#localIndexIdentity(),nativeProfile:this.#uploadProfile})
   }
+  async openCatalogKnowledge(){
+    const {createKnowledge}=await import('./catalog-knowledge.js')
+    this.#active()
+    return createKnowledge(this,this.#key,{...this.#localIndexIdentity(),nativeProfile:this.#uploadProfile})
+  }
   async openMediaCatalog(){
     const {createCatalog}=await import('./catalog-store.js')
     this.#active()
