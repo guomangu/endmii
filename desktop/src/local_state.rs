@@ -361,6 +361,7 @@ pub(crate) fn attach_in(view: &WebView, root: &str, directory: std::path::PathBu
         .replace("__ROOT__", root);
     let expected = root.to_owned();
     let weak = view.downgrade();
+    let covers = std::sync::Arc::new(std::sync::Mutex::new(crate::cover_index::Route::default()));
     manager.connect_script_message_received(Some("guuuLocalState"), move |_, message| {
         let Some(view) = weak.upgrade() else { return };
         if view.uri().as_deref() != Some(expected.as_str()) {
@@ -383,11 +384,18 @@ pub(crate) fn attach_in(view: &WebView, root: &str, directory: std::path::PathBu
         let weak = view.downgrade();
         let expected = expected.clone();
         let directory = directory.clone();
+        let covers = covers.clone();
         glib::MainContext::default().spawn_local(async move {
-            let result = gio::spawn_blocking(move || execute(&directory, req))
-                .await
-                .ok()
-                .flatten();
+            let result = gio::spawn_blocking(move || match req.op.as_str() {
+                "coverIndex" | "coverNext" => covers
+                    .try_lock()
+                    .ok()?
+                    .step(&req.key, req.op == "coverNext"),
+                _ => execute(&directory, req),
+            })
+            .await
+            .ok()
+            .flatten();
             let Some(view) = weak
                 .upgrade()
                 .filter(|v| v.uri().as_deref() == Some(expected.as_str()))

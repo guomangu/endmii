@@ -7,7 +7,7 @@ import {createScheduler} from './catalog-scheduler.js'
 
 const origins={
   itunes:['https://itunes.apple.com'],
-  coverart:[], // external link on the confirmed edition only; no HTTP adapter
+  coverart:['https://coverartarchive.org'],
   bnf:['https://catalogue.bnf.fr'],
   openlibrary:['https://openlibrary.org'],
   openopus:['https://api.openopus.org'],
@@ -100,7 +100,10 @@ export async function onlineRequest(session,input,init={}){
   const c=contexts.get(session), {provider,url}=input
   if(!enabled(session,provider) || !input.groupId || !input.taskId || !session.id ||
      typeof input.allowed!=='function' || !input.allowed()) throw error('denied')
-  if(provider==='coverart'||provider==='itunes'&&(input.interactiveOnly!==true||input.deferred||
+  if(provider==='coverart' && (!identifiedClient()||typeof globalThis.guuuCoverIndex!=='function'||
+      input.interactiveOnly!==true||input.deferred||input.image||input.operation!=='details'||
+      input.kind!=='music'||url!=='https://coverartarchive.org/release/'+input.releaseId)) throw error('denied')
+  if(provider==='itunes'&&(input.interactiveOnly!==true||input.deferred||
       input.image||input.operation!=='search'||!verifyShopUrl(url,input.kind))) throw error('denied')
   if(specialist(provider) && (input.interactiveOnly!==true||input.deferred||
       (input.operation!=='search'&&!(provider==='musicbrainz'&&input.operation==='details'))||
@@ -171,6 +174,24 @@ async function execute(session,c,spec){
     // One foreground store query. No replay, projection, validators or result
     // persistence. Only the anonymous device budget is updated.
     if(provider==='itunes') return await send()
+    if(provider==='coverart'){
+      const scheduler=c.scheduler??=createScheduler()
+      for(let hop=0;hop<3;hop++){
+        check()
+        const res=await scheduler.run(spec,async transportSignal=>{
+          transportSignal.throwIfAborted()
+          check()
+          const {body,status,retry}=await globalThis.guuuCoverIndex(spec.releaseId,hop>0)
+          transportSignal.throwIfAborted()
+          const headers={'Cache-Control':'no-store','Content-Type':'application/json'}
+          if(retry) headers['Retry-After']=retry
+          return new Response(body?JSON.stringify(body):null,{status,headers})
+        })
+        check()
+        if(![301,302,303,307,308].includes(res.status)) return res
+      }
+      throw error('invalid')
+    }
     const db=await knowledge(session,c)
     for(let i=0;;i++){
       check()

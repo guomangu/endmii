@@ -15,6 +15,7 @@ mod export;
 mod journal;
 mod keyring;
 mod launch;
+mod cover_index;
 mod local_state;
 mod metadata;
 mod mpris;

@@ -552,7 +552,17 @@ mod tests {
     #[test]
     #[ignore = "Accès réel explicite à MusicBrainz, affichage GTK isolé"]
     fn private_webkit_musicbrainz_live() {
-        if std::env::var("ENDMII_LIVE_MUSICBRAINZ").as_deref() != Ok("1") {
+        live_service("ENDMII_LIVE_MUSICBRAINZ", include_str!("musicbrainz_live.js"));
+    }
+
+    #[test]
+    #[ignore = "Accès réel explicite à Cover Art Archive, affichage GTK isolé"]
+    fn private_webkit_cover_live() {
+        live_service("ENDMII_LIVE_COVER", include_str!("cover_live.js"));
+    }
+
+    fn live_service(flag: &str, script: &'static str) {
+        if std::env::var(flag).as_deref() != Ok("1") {
             eprintln!("Contrôle réseau désactivé");
             return;
         }
@@ -577,7 +587,7 @@ mod tests {
                 return;
             }
             view.evaluate_javascript(
-                include_str!("musicbrainz_live.js"),
+                script,
                 None,
                 None,
                 None::<&gio::Cancellable>,

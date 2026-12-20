@@ -65,16 +65,49 @@ export function shopPanel(parent,{kind,title,existing,enabled,request,allowed,si
   if(signal.aborted || !allowed()) return ()=>{}
   const root=append(parent,'div','')
   root.className='mc-shop'
-  let active,disposed=false
+  let active,cover,disposed=false
   function dispose(){
     disposed=true
+    cover?.abort()
     active?.abort()
     root.remove()
     signal.removeEventListener('abort',dispose)
   }
   signal.addEventListener('abort',dispose,{once:true})
   if(enabled('coverart') && kind==='music' && existing?.provider==='MusicBrainz' &&
-     typeof existing.id==='string' && releaseId.test(existing.id)) covers(root,existing)
+     typeof existing.id==='string' && releaseId.test(existing.id)){
+    covers(root,existing)
+    if(typeof globalThis.guuuCoverIndex==='function'){
+      const releaseId=existing.id
+      const section=append(root,'details','')
+      append(section,'summary','Vérifier la disponibilité auprès de Cover Art Archive')
+      append(section,'p','Le service et Internet Archive recevront votre IP et l’identifiant public '+releaseId+
+        '. Jusqu’à trois appels, redirections comprises. Aucune image téléchargée.')
+      const status=append(section,'p','')
+      status.setAttribute('role','status')
+      const run=button(section,'Autoriser la consultation de l’index',async()=>{
+        const ctrl=cover=new AbortController()
+        const live=()=>!disposed&&section.open&&!ctrl.signal.aborted&&!signal.aborted&&root.isConnected&&allowed()&&enabled('coverart')
+        if(!live()) return
+        run.disabled=true
+        status.textContent='Consultation en cours…'
+        try{
+          const res=await request({provider:'coverart',kind,releaseId,operation:'details',interactiveOnly:true,
+            url:'https://coverartarchive.org/release/'+releaseId,signal:ctrl.signal,allowed:live})
+          if(!live()) return
+          if(res.status===404){status.textContent='Aucun index pour cette édition.';return}
+          if(!res.ok) throw Error()
+          const {count,front,back}=await res.json()
+          if(live()) status.textContent='Images approuvées · '+count+' · Recto · '+(front?'oui':'non')+' · Verso · '+(back?'oui':'non')
+        }catch(e){
+          if(live()) status.textContent=e.code==='budget'?'Budget insuffisant.':'Index indisponible.'
+        }finally{if(cover===ctrl) run.disabled=false}
+      })
+      section.ontoggle=()=>{
+        if(!section.open){cover?.abort();status.textContent='';run.disabled=false}
+      }
+    }
+  }
   if(!enabled('itunes') || !['music','film','series','audiobook'].includes(kind)) return dispose
   let url
   try{url=shopQuery(kind,title)}catch{return dispose}
