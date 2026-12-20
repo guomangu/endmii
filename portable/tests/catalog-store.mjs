@@ -204,3 +204,48 @@ test('Publication conditionnelle quand deux fenêtres ont validé la même tête
   assert.equal(writes,1)
   assert.equal((await a.load()).rows.length,1)
 })
+test('paged load awaits each callback and revalidates visibility before delivery',async()=>{
+  const f=fixture(), c=await f.open()
+  const rows=Array.from({length:260},(_,i)=>({id:String(i)}))
+  for(const {id} of rows) f.ids.add(id)
+  await c.save(rows,{checkpoint:{processed:260}})
+  const pages=[]
+  const result=await c.load({immutable:true,onPage:async page=>{
+    await Promise.resolve()
+    assert.ok(Object.isFrozen(page[0]))
+    pages.push(page)
+    f.ids.delete('257')
+  }})
+  assert.deepEqual(pages.map(page=>page.length),[256,3])
+  assert.deepEqual(result,{rows:[],state:{checkpoint:{processed:260}}})
+  await assert.rejects(c.load({onPage:()=>f.controller.abort()}),/fermé/)
+})
+test('unlisted ancestor pages are verified before changing the local head',async()=>{
+  const remote=exchange()
+  const a=await fixture(remote).open(), b=await fixture(remote).open()
+  await a.save([film,{id:'b'}])
+  await a.save([{...film,season:2}])
+  await a.save([{...film,season:3}])
+  await a.sync()
+  const paths=remote.list()
+  remote.list=()=>[paths[0]]
+  const get=remote.get
+  remote.get=k=>k===paths[1]?null:get(k)
+  await assert.rejects(b.sync(),/incomplet/)
+  assert.deepEqual((await b.load()).rows,[])
+  remote.get=get
+  const expected=[{...film,season:3},{id:'b'}]
+  assert.deepEqual((await b.sync()).rows,expected)
+  remote.list=()=>[]
+  assert.deepEqual((await b.sync()).rows,expected)
+})
+test('segment budget uses encoded bytes and a rejected row preserves the checkpoint',async()=>{
+  const f=fixture(), c=await f.open()
+  const note='é'.repeat(1100000)
+  await c.save([{id:'a',note},{id:'b',note}],{cursor:2})
+  assert.equal((await f.db.keys()).length,3)
+  await assert.rejects(c.save([{id:'b',note:note+note}],{cursor:3}),{code:'CATALOG_ROW_TOO_LARGE'})
+  const result=await c.load()
+  assert.equal(result.state.cursor,2)
+  assert.equal(result.rows[1].note.length,note.length)
+})

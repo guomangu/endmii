@@ -3,7 +3,8 @@
 import {randomId,sha256,seal,unseal} from './crypto.js'
 import {catalogBackend} from './local-index.js'
 
-const encode=value=>new TextEncoder().encode(JSON.stringify(value))
+const encoder=new TextEncoder()
+const encode=value=>encoder.encode(JSON.stringify(value))
 const decode=bytes=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
 const valid=id=>typeof id==='string' && /^[a-f0-9]{64}$/.test(id)
 const check=ok=>{if(!ok) throw new Error('Catalogue invalide ou incompatible.')}
@@ -105,7 +106,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
   }
   // A row supersedes only versions actually seen by its writer. Keep siblings
   // until the user resolves them. Independent imports may arrive out of order.
-  function apply(target,id,ops,retired){
+  function apply(target,id,ops,retired,seen){
     check(Array.isArray(ops) && ops.length<=256)
     for(const {row,parents,fields} of ops){
       check(typeof row?.id==='string' && row.id && Array.isArray(parents) && parents.every(valid))
@@ -117,9 +118,9 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
       for(const parent of parents){
         if(choices instanceof Map) choices.delete(parent)
         else if(choices?.id===parent) choices=undefined
-        retired.add(parent+row.id)
+        if(seen && !seen.has(parent)) retired.add(parent+row.id)
       }
-      if(!retired.has(id+row.id)){
+      if(!retired?.size || !retired.delete(id+row.id)){
         if(!choices) choices={id,row}
         else {
           if(!(choices instanceof Map)) choices=new Map([[choices.id,choices.row]])
@@ -146,8 +147,27 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     }
     return rows
   }
-  function view(options){
-    return {rows:lookup(live.keys(),options),state:structuredClone(state),...(recovered?{recovered:true}:{})}
+  async function view(options){
+    const result={rows:[],state:structuredClone(state),...(recovered?{recovered:true}:{})}
+    if(!options?.onPage){
+      result.rows=lookup(live.keys(),options)
+      return result
+    }
+    // Never present provisional rows from a corrupted generation. Each
+    // callback gets a fresh rights check, including after an asynchronous UI yield.
+    let ids=[]
+    const deliver=async()=>{
+      const rows=lookup(ids,options)
+      if(rows.length) await options.onPage(rows)
+      active()
+      ids=[]
+    }
+    for(const id of live.keys()){
+      ids.push(id)
+      if(ids.length===256) await deliver()
+    }
+    if(ids.length) await deliver()
+    return result
   }
   async function manifest(name=headKey){
     return decodeHead(await db.get(name))
@@ -162,11 +182,12 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     return value
   }
   async function replay(ids,children){
-    const target=new Map(), retired=new Set()
+    const target=new Map(), retired=new Set(), seen=new Set()
     for(const id of ids){
       const record=await readPage(id)
       const ops=await unpack(record?.active?.cipher,id)
-      apply(target,id,ops,retired)
+      apply(target,id,ops,retired,seen)
+      seen.add(id)
       if(children) for(const {parents} of ops) for(const parent of parents){
         if(!children.has(parent)) children.set(parent,new Set())
         children.get(parent).add(id)
@@ -256,7 +277,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
       }
       changed.set(row.id,op)
     }
-    const ops=[...changed.values()], batches=[]
+    const batches=[]
     function validate(){
       active()
       if(automatic && revision!==undefined && session.revision!==revision)
@@ -265,11 +286,26 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     }
     validate()
     try{
-      for(let i=0;i<ops.length;i+=256){
-        const id=randomId(), batch=ops.slice(i,i+256)
+      let batch=[], size=2
+      const flush=async()=>{
+        const id=randomId()
         await write(await pageKey(id),await pack(batch,id))
         batches.push([id,batch])
+        batch=[]
+        size=2
       }
+      for(const op of changed.values()){
+        // UTF-8 bytes include escaped characters. Count commas and array
+        // delimiters before allocating the full encrypted segment.
+        const cost=encode(op).length+1
+        if(cost+2>=limit-30) throw Object.assign(
+          new Error('Une fiche dépasse la capacité du catalogue. Le dernier lot validé est conservé.'),
+          {code:'CATALOG_ROW_TOO_LARGE'})
+        if(batch.length===256 || size+cost>=limit-30) await flush()
+        batch.push(op)
+        size+=cost
+      }
+      if(batch.length) await flush()
       await publish(pages.concat(batches.map(([id])=>id)),sent,cursor??state,validate)
     }catch(error){
       // Only new private segments may be reclaimed. A lock may have raced a
@@ -281,7 +317,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
       }
       throw error
     }
-    for(const [id,batch] of batches) apply(live,id,batch,new Set())
+    for(const [id,batch] of batches) apply(live,id,batch)
   }
   async function sync(options){
     if(!remote) throw new Error('Synchronisation réservée au propriétaire.')
@@ -295,9 +331,25 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
       const id=path.slice(prefix.length)
       check(valid(id) && path===prefix+id)
       uploaded.add(id)
+    }
+    // A partial listing can contain a newer page without its ancestors.
+    // Follow authenticated dependency IDs strictly inside the catalogue.
+    // Set iteration visits appended IDs as well, including multi-hop gaps.
+    const listedCount=uploaded.size
+    for(const id of uploaded){
       if(known.has(id) || sent.has(id)) continue
-      const bytes=await remote.get(path,limit)
-      await unpack(bytes,id)
+      active()
+      const bytes=await remote.get(prefix+id,limit)
+      if(!bytes) throw new Error('Catalogue distant incomplet. Réessayez la synchronisation.')
+      const ops=await unpack(bytes,id)
+      check(Array.isArray(ops) && ops.length<=256)
+      for(const {parents} of ops){
+        check(Array.isArray(parents) && parents.every(valid))
+        for(const parent of parents){
+          if(!known.has(parent) && !sent.has(parent)) uploaded.add(parent)
+          check(uploaded.size<=listedCount+4096)
+        }
+      }
       await write(await pageKey(id),bytes)
       known.add(id)
     }
