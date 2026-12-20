@@ -5,6 +5,7 @@ const clean=s=>s.normalize('NFC').replace(/[\u202a-\u202e\u2066-\u2069]/g,'').re
 const generic=/^(?:films?|videos?|vidéos?|downloads?|téléchargements?|series|séries|divers|archives|vrac|anime|music|musique|audio|backup|4k|à trier)$/i
 const seasonName=/^(?:season|saison|staffel|temporada|s) ?(\d{1,3})$/i
 const discName=/^(?:disc|disk|cd|disque) ?(\d{1,3})$/i
+const episodePattern=/(?:^| )(?:s(?:aison|eason)?|staffel|temporada) ?(\d{1,3}) ?(?:épisode|episode|ep|e) ?(\d+)|(?:^| )(\d{1,2})x(\d{1,3})\b|(?:^| )ep? ?(\d+)\b/i
 const audio=/^(?:mp3|m4a|aac|wav|ogg|oga|opus|flac|aiff|wma|m4b)$/
 const video=/^(?:mp4|m4v|mov|webm|mkv|ogv|avi|wmv|mpg|mpeg|m2ts|flv)$/
 const aux=/^(?:srt|vtt|ass|ssa|sub|nfo|jpg|jpeg|png|webp|m3u8?|cue)$/
@@ -26,7 +27,7 @@ export function project(e){
   }
   if(e?.knownTags){
     row.knownTags={}
-    for(const k of ['album','albumArtist','artist','title','year','track','disc']){
+    for(const k of ['album','albumArtist','artist','author','narrator','composer','edition','title','year','track','disc']){
       const value=e.knownTags[k]
       if(['track','disc','year'].includes(k)){
         const n=typeof value==='number'?value:string(value,12)
@@ -36,6 +37,35 @@ export function project(e){
     }
   }
   return row
+}
+
+// Explicit context only. A long track or a bare date alone is not a podcast.
+function spoken(row,folders,label,tags){
+  const names=folders.map(f=>clean(string(f.name,1024)))
+  const section=names.findIndex(n=>/^(?:podcasts?|livres? audio|audiobooks?)$/i.test(n))
+  if(section<0&&!/\.m4b$/i.test(row.name)) return false
+  const podcast=/^podcast/i.test(names[section]||'')
+  const part=/^(?:partie|part|tome|vol(?:ume)?) (\d{1,3})$/i.exec(names[0])
+  const chapter=/^(?:(?:chapitre|chapter|ch|ep|épisode) ?)?(\d{1,3})(?: - | |$)(.*)$/i.exec(label)
+  const date=/^((?:19|20)\d\d)[ -](\d\d)[ -](\d\d)(?: - | |$)(.*)$/.exec(label)
+  const offset=part?1:0
+  const album=tags.album||(section>offset?names[offset]:'')
+  Object.assign(row,{type:podcast?'podcast':'audiobook',album,title:tags.title||date?.[4]||chapter?.[2]||label})
+  if(date){
+    const value=date.slice(1,4).join('-'), ms=Date.parse(value)
+    if(!Number.isFinite(ms)||new Date(ms).toISOString().slice(0,10)!==value){
+      row.reason='Date incohérente'
+      return true
+    }
+    row.date=value
+  }
+  if(part) row.disc=+part[1]
+  if(tags.track||chapter) row.track=Number(tags.track||chapter[1])
+  if(!album||generic.test(album)||(!row.date&&!row.track&&!tags.title)) return true
+  row.group=JSON.stringify([row.type,folders[offset]?.id||row.id,key(album),key(tags.author||'')])
+  row.review=false
+  row.reason='Dossier et numérotation explicites'
+  return true
 }
 
 function classify(e,folders,stem,isAudio){
@@ -54,12 +84,17 @@ function classify(e,folders,stem,isAudio){
   }
   if(isAudio){
     const tags=e.knownTags||{}, disc=discName.exec(parent)
+    for(const field of ['author','narrator','composer','artist']) if(tags[field]) row[field]=tags[field]
+    if(spoken(row,folders,label,tags)) return row
     const folder=disc?above:parent, performer=disc?third:above
     const full=/^(.+?) - (.+?) - (\d{1,3}) - (.+)$/.exec(label)
     const number=/^(?:(\d)-)?(\d{1,3})(?: sur \d+)?(?: (?:- )?(.+))?$/.exec(label)
     const parts=number?.[3]?.split(' - ')||[]
     const album=tags.album||full?.[2]||(!generic.test(folder)?folder:'')
     const albumArtist=tags.albumArtist||full?.[1]||(!generic.test(performer)?performer:'')
+    const edition=tags.edition||/\b(?:deluxe|remaster(?:ed)?|édition limitée|réédition|anniversary edition)\b/i.exec(album)?.[0]
+    if(edition) row.edition=edition
+    if(/^(?:various artists|artistes divers|compilation|divers artistes)$/i.test(albumArtist)) row.compilation=true
     const credit=parts.length>1?parts.shift():''
     const artist=tags.artist||credit||albumArtist||(!tags.album?album:'')
     const title=tags.title||full?.[4]||parts.join(' - ')||label
@@ -79,12 +114,12 @@ function classify(e,folders,stem,isAudio){
     }
     if(!album||!albumArtist&&!parts.length) return row
     group('music',title)
-    row.group=JSON.stringify(['album',folders[disc?1:0]?.id??(full||tags.albumArtist?'':e.id),key(album),key(albumArtist),row.year??null])
+    row.group=JSON.stringify(['album',folders[disc?1:0]?.id??(full||tags.albumArtist?'':e.id),key(album),key(albumArtist),row.year??null,key(edition||'')])
     return row
   }
   if(/\b(?:trailer|bonus|ova|oad|teaser|extrait|bande annonce)\b/i.test(label)) return group('bonus',label,e.id)
   const season=seasonName.exec(parent)
-  const series=/(?:^| )(?:s(?:aison|eason)?|staffel|temporada) ?(\d{1,3}) ?(?:épisode|episode|ep|e) ?(\d+)|(?:^| )(\d{1,2})x(\d{1,3})\b|(?:^| )ep? ?(\d+)\b/i.exec(label)
+  const series=episodePattern.exec(label)
   const numeric=/^\d{1,3}$/.test(label)
   if(series||season&&numeric){
     const n=series?.[1]??series?.[3]
@@ -171,9 +206,25 @@ function contextualize(row,stem,context){
   }
 }
 
-export function* analyzeSteps(entries,roots=null,batch=100){
+// Private comparison token, stored inside the encrypted record. It records
+// only the dependencies used by classify/contextualize, never content equality.
+function dependencies(e,folders,stem,context){
+  const b=context.series.get(e.parent)
+  let series=null
+  if(b?.mixed) series='mixed'
+  else if(b){
+    const label=clean(stem.replace(technical,' ')).replace(/\(\s*\)|\[\s*\]/g,'').trim()
+    const match=episodePattern.exec(label)
+    const n=Number(match?.[2]??match?.[4]??match?.[5]??label)
+    series=[b.title,b.season,b.numbers.size>=3,b.numbers.get(n)]
+  }
+  const ids=context.sidecars.size?context.sidecars.get(JSON.stringify([e.parent,key(stem)])):null
+  return JSON.stringify([2,e,folders.map(f=>[f.id,string(f.name,1024)]),series,ids?.length<=8?ids.slice().sort():null])
+}
+
+export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
   const index=new Map(), state=new Map(), selected=roots==null?null:new Set(roots)
-  const counts={examined:0,classified:0,review:0,unknown:0,ignored:0,auxiliary:0,errors:0}
+  const counts={examined:0,reused:0,classified:0,review:0,unknown:0,ignored:0,auxiliary:0,errors:0}
   let rows=[],partial=false,i=0
   batch=Number.isSafeInteger(batch)&&batch>0?batch:100
   const page=()=>({rows,partial,counts:{...counts}})
@@ -228,9 +279,19 @@ export function* analyzeSteps(entries,roots=null,batch=100){
     const folders=[]
     for(let f=index.get(e.parent);f&&folders.length<3;f=index.get(f.parent)) folders.push(f)
     const stem=name.slice(0,-ext.length-1)
+    const token=dependencies(safe,folders,stem,context)
+    const previous=reuse?.get(e.id)?.signature
+    const category=typeof previous==='string'?previous.split(':',1)[0]:''
+    if(['unknown','review','classified'].includes(category)&&previous===category+':'+token){
+      counts.reused++
+      counts[category]++
+      continue
+    }
     const row=classify(safe,folders,stem,audio.test(ext))
     contextualize(row,stem,context)
-    counts[row.type==='unknown'?'unknown':row.review?'review':'classified']++
+    const status=row.type==='unknown'?'unknown':row.review?'review':'classified'
+    row.signature=status+':'+token
+    counts[status]++
     rows.push(row)
   }
   yield page()
@@ -238,7 +299,7 @@ export function* analyzeSteps(entries,roots=null,batch=100){
 
 const natural=new Intl.Collator('fr',{numeric:true})
 export function compareRows(a,b){
-  return natural.compare(a.group,b.group)||(a.season??Infinity)-(b.season??Infinity)||
+  return natural.compare(a.group,b.group)||natural.compare(a.date||'',b.date||'')||(a.season??Infinity)-(b.season??Infinity)||
     (a.episodes?.[0]??Infinity)-(b.episodes?.[0]??Infinity)||(a.disc??1)-(b.disc??1)||
     (a.track??Infinity)-(b.track??Infinity)||natural.compare(a.title,b.title)||(a.id<b.id?-1:a.id>b.id?1:0)
 }
