@@ -65,3 +65,39 @@ test('Lecture de versions RC29 par position et édition',()=>{
     assert.equal(queue([songs]).length,2)
   }
 })
+test('La résolution mesurée et les langues déclarées priment sur les indices du nom',()=>{
+  const {rows}=analyze([{id:'v',name:'Orbite (2020) 2160p VOSTFR.mkv',media:{width:1280,height:720,duration:31}}])
+  const index=createIndex([rows],()=>({languages:['de','en']}))
+  assert.deepEqual(index.values('resolution'),['720p'])
+  assert.deepEqual(index.values('language'),['de','en'])
+  assert.deepEqual(index.values('hint'),['2160p','VOSTFR'])
+  assert.deepEqual(index.view({filters:{resolution:'4K'}}),[])
+  const hints=createIndex([[{id:'a',indications:[{value:'4K'}],audioLanguageHint:'Français'}]])
+  assert.deepEqual(hints.values('resolution'),[])
+  assert.deepEqual(hints.values('language'),[])
+})
+test('Faits multiples, indices animés et exclusion persistante',()=>{
+  const row={id:'i',anime:true,animeEvidence:'folder',editorial:{facts:[
+    {property:'P1080',value:'Confins'},{property:'P1080',value:'B'},
+    {property:'P57',value:'Lina'},{property:'P161',value:'Camille'},
+    {property:'P364',value:'Anglais'}],universes:['Confins','B']},
+    exclusions:{universe:['b']},artist:'X, Y',artists:['X','Y']}
+  const index=createIndex([[row]])
+  assert.deepEqual(index.values('anime'),['Oui'])
+  assert.deepEqual(index.evidence('i','anime','Oui'),['folder'])
+  assert.deepEqual(index.values('universe'),['Confins'])
+  assert.deepEqual(index.values('actor'),['Camille'])
+  assert.deepEqual(index.values('director'),['Lina'])
+  assert.deepEqual(index.values('originalLanguage'),['Anglais'])
+  assert.deepEqual(index.values('artist'),['X','Y'])
+  assert.deepEqual(index.values('language'),[])
+})
+test('Refus de fusion et retrait depuis un index antérieur',()=>{
+  const rows=['a','b'].map(id=>({id,group:'X',type:'film',title:'Orbite',tag:id}))
+  rows[0].rejectedGroups=['X']
+  const index=createIndex([rows])
+  assert.equal(index.view()[0].lists.length,2)
+  assert.equal(queue([rows]).length,2)
+  index.update({...rows[1],removed:true})
+  assert.deepEqual(index.values('tag'),['a'])
+})
