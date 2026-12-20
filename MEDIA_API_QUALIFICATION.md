@@ -41,7 +41,7 @@ Références primaires consultées le 20 décembre 2026. Les cadences indiquées
 Depuis la racine du projet sous Bash, avec les dépendances de tests/browser et un ZIP extrait dans WEB.
 
 ```bash
-node --test portable/tests/{account,access-file,direct-sharing,links,opening,journal-index,refresh-rights,artwork,security,parallel-upload,share-pages,share-table,transfer-limits,transfers,catalog-job,catalog-integration,catalog-art,catalog-relations,catalog-online,catalog-store,catalog-engine,catalog-corpus,catalog-additional,catalog-api,catalog-batch,catalog-knowledge,catalog-scheduler}.mjs desktop/src/local_state.test.mjs
+node --test portable/tests/{account,access-file,direct-sharing,links,opening,journal-index,refresh-rights,artwork,security,parallel-upload,share-pages,share-table,transfer-limits,transfers,catalog-job,catalog-integration,catalog-art,catalog-relations,catalog-online,catalog-store,catalog-engine,catalog-corpus,catalog-additional,catalog-api,catalog-batch,catalog-transport,catalog-knowledge,catalog-scheduler}.mjs desktop/src/local_state.test.mjs
 CATALOG_SCHEDULER_BROWSER=1 node --test portable/tests/catalog-scheduler.mjs
 CATALOG_WEB_DIR="$WEB" node portable/tests/catalog-browser.mjs
 CATALOG_WEB_DIR="$WEB" node portable/tests/catalog-idb-browser.mjs
@@ -49,3 +49,21 @@ python3 -B -m unittest discover -s packaging -p 'test_*.py'
 ```
 
 Le [test WebKitGTK](desktop/src/README.md) nécessite un affichage et un bus de session isolés. Les tests de fournisseurs utilisent des réponses synthétiques. Aucun coffre personnel ni identifiant externe nécessaire.
+
+## Résultats de la révision 30
+
+Code de production `71cb0fa`, scénarios `9cdd995`, arbre portable après revue documentaire `6de4438`. Inventaire depuis la révision 28 avec `git diff --name-status 82fd6d3 HEAD`. Guides relus pour la racine, portable, tests, bureau, adaptateur natif et assemblage.
+
+| Essai | Résultat et limites |
+|---|---|
+| A01, A11, A14, A17 | BrowserOS Neo sur une page locale de neuf fichiers et sept groupes. Zéro départ en mode local et après activation sans confirmation, six groupes admissibles. Chromium intercepte le témoin et ne détecte aucune lecture de média pendant l’analyse avec import. Retrait de l’autorisation et réponses non conservables simulés. |
+| A02 à A06 | 80 abonnés sur le transport simulé donnent une recherche et un chargement de liste, puis zéro départ supplémentaire après réouverture sur le même appareil. Deux onglets partagent une recherche. Les éditions et filtres corrélés sont vérifiés séparément. Les 11 000 fichiers du test de planification ne mesurent pas du trafic réel. |
+| A07, A10, A15, A16 | Contrôles de réponses incomplètes, d’erreurs métier, de revalidation 304 avec et sans corps, et de retraitement local. GraphQL et SRU restent désactivés. Aucune preuve de couverture exhaustive des pages d’un fournisseur. |
+| A08, A09, A12, A13 | Horloge injectée pour les 429 et 503, quota insuffisant et interruptions simulés. 100 réservations dans deux onglets Chromium sous IndexedDB sans dépassement de cadence observé. |
+| A18 | Plan sur 100 000 entrées. Mesures du rendu dans le rapport précédent. Lecture, transfert et défilement intensif n’ont pas été mesurés ensemble sur téléphone. |
+
+194 tests Node réussis. L’exécution complémentaire de huit tests d’ordonnancement inclut Chromium. Les deux parcours du ZIP final passent, dont cinq largeurs et le zoom tactile simulé à 200 %. Captures locales dans `target/catalog/fiche.png`, `plan.png`, `media-360.png` et `media-1366.png`. L’affiche noire est un JPEG synthétique.
+
+Les 13 contrôles d’assemblage Python passent. Rust donne 81 succès et 7 tests ignorés par défaut. Le test FFmpeg `bridge::window_over_authenticated_ranges` a échoué une fois sans diagnostic détaillé puis réussi avec la suite en série et trois répétitions parallèles. Le test isolé de réouverture du catalogue sous WebKitGTK vérifie aussi deux mises à jour concurrentes du registre natif.
+
+Les quatre empreintes de `target/media-30/SHA256SUMS` sont validées. Le ZIP vérifié contient 106 ressources. SHA-256 `a81418996bcbad269d15d26725595274711a5a95410b6b48e0d74cddbda599bc`. Les fichiers RPM, DEB et archive Linux ont été comparés aux sources de construction. Le RPM non signé extrait affiche la connexion dans Xvfb avec un profil temporaire. Aucun paquet installé ou publié. Les fournisseurs réels n’ont pas été sollicités par la recette automatisée.

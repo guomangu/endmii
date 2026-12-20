@@ -1,6 +1,6 @@
 # Endmii • Métadonnées gratuites, quotas et rotation des API
 
-**Spécification d’implémentation pour l’agent autonome · v1.0 · 20 décembre 2026**  
+**Spécification d’implémentation pour l’agent autonome · v1.0 · 20 décembre 2026**
 Cible [Endmii](https://github.com/guomangu/endmii) · RPM Fedora, Web, PWA, smartphone et ordinateur · Complément au cahier des charges du Media Center
 
 ## 1. Décision d’architecture
@@ -455,4 +455,3 @@ Injecter une horloge contrôlable, un transport simulé, une fausse base chiffr�
 **Preuves à remettre.** Révision réellement modifiée, tableau de compatibilité par client et fournisseur, date de vérification des politiques, tests reproductibles, compteurs avant/après, captures d’une fiche et du panneau de suivi, limites connues et procédure de désactivation. Séparer résultats de simulation, essais réseau ponctuels et comportement vérifié sur matériel réel.
 
 **Condition finale de livraison.** À catalogue valide et périmètre inchangé, une nouvelle analyse n’effectue aucune requête éditoriale inutile. Un changement de rangement réutilise les connaissances existantes. Une nouvelle donnée autorisée est sauvegardée une fois, liée aux bons éléments, disponible dans les filtres et présentée à l’endroit où elle aide l’utilisateur.
-
