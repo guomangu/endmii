@@ -65,3 +65,22 @@ test('T06 — dimensions JPEG contrôlées avant décodage',async()=>{
   assert.ok(!validJpeg(header))
   assert.ok(!validJpeg(header.slice(0,5)))
 })
+test('Wikidata — discriminants locaux, crédits bornés, aucun chemin',async()=>{
+  const {creditUrl}=await import('../catalog-online.js')
+  const api=provider(async(url,{headers})=>{
+    const params=new URL(url)
+    assert.equal(params.origin,'https://www.wikidata.org')
+    assert.match(headers['Api-User-Agent'],/^Endmii\//)
+    assert.equal(params.searchParams.get('search'),'Les dunes')
+    return Response.json({search:[
+      {label:'Les dunes',id:'Q42',description:'film de 1991'},
+      {label:'Les dunes',id:'Q52',description:'album de 2020'},
+      {label:'Les dunes',id:'Q62',description:'commune française'}
+    ]})
+  },skip)
+  const films=await api.search('Les dunes','film')
+  assert.deepEqual(films.map(r=>r.year),['1991'])
+  assert.deepEqual((await api.search('Les dunes','music')).map(r=>r.year),['2020'])
+  assert.equal(creditUrl({provider:'Wikidata',id:'Q42'}),'https://www.wikidata.org/wiki/Q42')
+  assert.equal(creditUrl({provider:'Wikidata',id:'Q42?private'}),'')
+})

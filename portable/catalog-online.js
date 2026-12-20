@@ -1,10 +1,10 @@
 // One explicit query per consent. No dependency on the Drive or its credentials.
 const messages = {
   title:'Titre insuffisant pour une recherche.',
-  denied:'Accès refusé par TVmaze.',
-  limit:'Limite TVmaze atteinte. Réessayez plus tard.',
-  invalid:'Réponse TVmaze invalide.',
-  network:'TVmaze indisponible. Réessayez plus tard.',
+  denied:'Accès refusé par le fournisseur.',
+  limit:'Limite de requêtes atteinte. Réessayez plus tard.',
+  invalid:'Réponse éditoriale invalide.',
+  network:'Service indisponible. Réessayez plus tard.',
   cancelled:'Autorisation retirée.'
 }
 function failure(code){ return Object.assign(new Error(messages[code]),{code}) }
@@ -47,6 +47,26 @@ export function validJpeg(bytes){
   }
   return false
 }
+const wikidata='https://www.wikidata.org/w/api.php'
+function wikiCandidates(raw,kind){
+  if(!Array.isArray(raw?.search)||raw.search.length>20) throw failure('invalid')
+  const expected=kind==='music'?/\b(?:album|compilation|ep|mixtape)\b/i:/\b(?:film|movie|long métrage|court métrage)\b/i
+  const items=[]
+  for(const entry of raw.search){
+    if(!/^Q[1-9]\d{0,14}$/.test(entry?.id)||typeof entry.label!=='string'||entry.label.length>240)
+      throw failure('invalid')
+    if(typeof entry.description!=='string'||!expected.test(entry.description)) continue
+    const summary=entry.description.slice(0,600)
+    items.push({id:entry.id,name:entry.label,summary,year:summary.match(/\b(?:19|20)\d{2}\b/)?.[0]||''})
+    if(items.length===5) break
+  }
+  return items
+}
+export function creditUrl(item){
+  if(item?.provider==='Wikidata' && /^Q[1-9]\d{0,14}$/.test(item.id)) return 'https://www.wikidata.org/wiki/'+item.id
+  if(item?.provider==='TVmaze' && Number.isSafeInteger(item.id) && item.id>0) return 'https://www.tvmaze.com/shows/'+item.id
+  return ''
+}
 function candidates(raw){
   if(!Array.isArray(raw) || raw.length>50) throw failure('invalid')
   return raw.slice(0,5).map(({show})=>{
@@ -69,19 +89,21 @@ let nextRequest=0
 export function provider(request=fetch,wait=delay){
   const control=new AbortController(), {signal}=control, pending=new Map(), cache=new Map()
   let denied=false, retryAt=0, tail=Promise.resolve()
-  async function load(url,image){
+  async function load(url,image,kind){
+    const wiki=url.startsWith(wikidata+'?')
+    const headers=wiki?{'Api-User-Agent':'Endmii/0.1 (https://github.com/guomangu/endmii)'}:{}
     for(let i=0;i<4;i++){
       signal.throwIfAborted()
       if(denied) throw failure('denied')
       if(retryAt>Date.now()) throw failure('limit')
       await wait(Math.max(0,nextRequest-Date.now()),signal)
       signal.throwIfAborted()
-      nextRequest=Date.now()+550
+      nextRequest=Date.now()+(wiki?1100:550)
       const abort=new AbortController(), timer=setTimeout(()=>abort.abort(),9000)
       const stop=()=>abort.abort()
       signal.addEventListener('abort',stop,{once:true})
       try{
-        const res=await request(url,{signal:abort.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'})
+        const res=await request(url,{headers,signal:abort.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'})
         signal.throwIfAborted()
         if([401,403].includes(res.status)){denied=true;throw failure('denied')}
         if(res.status===429){
@@ -99,7 +121,10 @@ export function provider(request=fetch,wait=delay){
           if(!validJpeg(new Uint8Array(await blob.arrayBuffer()))) throw failure('invalid')
           return blob
         }
-        try{return candidates(JSON.parse(await blob.text()))}catch{throw failure('invalid')}
+        try{
+          const payload=JSON.parse(await blob.text())
+          return wiki?wikiCandidates(payload,kind):candidates(payload)
+        }catch{throw failure('invalid')}
       }catch(error){
         if(signal.aborted) throw failure('cancelled')
         if(Object.hasOwn(messages,error.code)&&error.code!=='network') throw error
@@ -108,25 +133,30 @@ export function provider(request=fetch,wait=delay){
       await wait(800*2**i+Math.random()*300,signal)
     }
   }
-  function queue(url,image=false){
+  function queue(url,image=false,kind='series'){
+    const key=kind+'|'+url
     if(signal.aborted) return Promise.reject(failure('cancelled'))
-    const hit=cache.get(url)
+    const hit=cache.get(key)
     if(hit?.expires>Date.now()) return Promise.resolve(hit.data)
-    if(pending.has(url)) return pending.get(url)
-    const result=tail.then(()=>load(url,image)).then(data=>{
+    if(pending.has(key)) return pending.get(key)
+    const result=tail.then(()=>load(url,image,kind)).then(data=>{
       if(signal.aborted) throw failure('cancelled')
       if(cache.size>=12) cache.delete(cache.keys().next().value)
-      cache.set(url,{data,expires:Date.now()+(data.length===0?60000:900000)})
+      cache.set(key,{data,expires:Date.now()+(data.length===0?60000:900000)})
       return data
-    }).finally(()=>pending.delete(url))
-    pending.set(url,result)
+    }).finally(()=>pending.delete(key))
+    pending.set(key,result)
     tail=result.catch(()=>{})
     return result
   }
   return {
-    search(title){
+    search(title,kind='series'){
       const q=queryTitle(title)
       if(!q) return Promise.reject(failure('title'))
+      if(kind==='film'||kind==='music'){
+        const params=new URLSearchParams({action:'wbsearchentities',language:'fr',uselang:'fr',format:'json',origin:'*',limit:'20',search:q})
+        return queue(wikidata+'?'+params,false,kind)
+      }
       return queue('https://api.tvmaze.com/search/shows?q='+encodeURIComponent(q))
     },
     poster(url){return posterPattern.test(url)?queue(url,true):Promise.reject(failure('invalid'))},
@@ -136,7 +166,8 @@ export function provider(request=fetch,wait=delay){
 
 const active=new Set()
 export function clearOnline(){for(const close of active) close()}
-export function onlinePanel(container,title,signal,accept){
+export function onlinePanel(container,title,signal,accept,kind='series'){
+  const tv=kind==='series', service=tv?'TVmaze':'Wikidata'
   const q=queryTitle(title)
   if(!q || signal?.aborted) return
   const add=(parent,tag,text)=>{
@@ -165,7 +196,7 @@ export function onlinePanel(container,title,signal,accept){
   function consent(){
     button(container,'Compléter en ligne',()=>{
       container.replaceChildren()
-      add(container,'p','TVmaze recevra uniquement le titre « '+q+' » et votre adresse IP. Les affiches sont facultatives. Les données envoyées ne peuvent pas être rappelées.')
+      add(container,'p',service+' recevra le titre « '+q+' » et votre adresse IP. '+(tv?'Les affiches sont facultatives. ':'')+'Les données envoyées ne peuvent pas être rappelées.')
       button(container,'Sur cet appareil',()=>{container.replaceChildren();consent()})
       button(container,'Autoriser cette recherche',start)
     })
@@ -177,27 +208,27 @@ export function onlinePanel(container,title,signal,accept){
     signal?.addEventListener('abort',close,{once:true})
     observer=new MutationObserver(()=>{if(!valid()) close()})
     observer.observe(document.body,{childList:true,subtree:true})
-    button(container,'Retirer l’autorisation',()=>{close();onlinePanel(container,q,signal,accept)})
+    button(container,'Retirer l’autorisation',()=>{close();onlinePanel(container,q,signal,accept,kind)})
     const status=add(container,'p','Recherche…')
     status.setAttribute('role','status')
     try{
-      const data=await api.search(q)
+      const data=await api.search(q,kind)
       if(!valid()) return
-      status.textContent=data.length?'Suggestions TVmaze · CC BY-SA':'Aucune série trouvée.'
+      status.textContent=data.length?(tv?'Suggestions TVmaze · CC BY-SA':'Suggestions Wikidata · CC0'):'Aucun résultat compatible.'
       for(const item of data){
         const row=add(container,'article','')
-        const link=add(row,'a',item.name+' '+item.year+' · TVmaze')
-        link.href='https://www.tvmaze.com/shows/'+item.id
+        const link=add(row,'a',item.name+' '+item.year+' · '+service)
+        link.href=creditUrl({provider:service,id:item.id})
         link.target='_blank'
         link.rel='noopener noreferrer'
         add(row,'p',item.summary)
-        if(accept) button(row,'Associer cette fiche à la série',async event=>{
+        if(accept) button(row,tv?'Associer cette fiche à la série':'Associer cette fiche',async event=>{
           if(!valid()) return
           const btn=event.currentTarget
           btn.disabled=true
           try{
             const {id,name,year,summary}=item
-            await accept({id,name,year,summary,provider:'TVmaze',selectedAt:Date.now()})
+            await accept({id,name,year,summary,provider:service,selectedAt:Date.now()})
           }catch{
             if(valid()){btn.disabled=false;status.textContent='Enregistrement impossible.'}
           }
