@@ -57,3 +57,11 @@ test('T06 — origine et taille des affiches',async()=>{
   await assert.rejects(p.poster('https://static.tvmaze.com/uploads/images/medium_portrait/1/2.jpg'),{code:'invalid'})
   assert.equal(calls,1)
 })
+test('T06 — dimensions JPEG contrôlées avant décodage',async()=>{
+  const {validJpeg}=await import('../catalog-online.js')
+  const header=[255,216,255,194,0,8,8,1,39,0,210,3]
+  assert.ok(validJpeg(header))
+  header[7]=120
+  assert.ok(!validJpeg(header))
+  assert.ok(!validJpeg(header.slice(0,5)))
+})

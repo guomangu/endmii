@@ -31,6 +31,22 @@ async function bounded(response,limit){
     chunks.push(value)
   }
 }
+// Bound the decoded surface before passing the response to the browser.
+export function validJpeg(bytes){
+  if(bytes[0]!==255 || bytes[1]!==216) return false
+  let i=2
+  while(i+9<bytes.length && bytes[i++]===255){
+    const tag=bytes[i++], length=bytes[i]*256+bytes[i+1]
+    if(length<2 || i+length>bytes.length) return false
+    if([192,193,194].includes(tag)){
+      const h=bytes[i+3]*256+bytes[i+4], w=bytes[i+5]*256+bytes[i+6]
+      return length>=8 && h>0 && h<=1200 && w>0 && w<=800
+    }
+    if(tag===218) return false
+    i+=length
+  }
+  return false
+}
 function candidates(raw){
   if(!Array.isArray(raw) || raw.length>50) throw failure('invalid')
   return raw.slice(0,5).map(({show})=>{
@@ -79,7 +95,10 @@ export function provider(request=fetch,wait=delay){
         if(!res.ok || type!==(image?'image/jpeg':'application/json')) throw failure('invalid')
         const blob=await bounded(res,image?512000:1000000)
         signal.throwIfAborted()
-        if(image) return blob
+        if(image){
+          if(!validJpeg(new Uint8Array(await blob.arrayBuffer()))) throw failure('invalid')
+          return blob
+        }
         try{return candidates(JSON.parse(await blob.text()))}catch{throw failure('invalid')}
       }catch(error){
         if(signal.aborted) throw failure('cancelled')
@@ -117,7 +136,7 @@ export function provider(request=fetch,wait=delay){
 
 const active=new Set()
 export function clearOnline(){for(const close of active) close()}
-export function onlinePanel(container,title,signal){
+export function onlinePanel(container,title,signal,accept){
   const q=queryTitle(title)
   if(!q || signal?.aborted) return
   const add=(parent,tag,text)=>{
@@ -158,7 +177,7 @@ export function onlinePanel(container,title,signal){
     signal?.addEventListener('abort',close,{once:true})
     observer=new MutationObserver(()=>{if(!valid()) close()})
     observer.observe(document.body,{childList:true,subtree:true})
-    button(container,'Retirer l’autorisation',()=>{close();onlinePanel(container,q,signal)})
+    button(container,'Retirer l’autorisation',()=>{close();onlinePanel(container,q,signal,accept)})
     const status=add(container,'p','Recherche…')
     status.setAttribute('role','status')
     try{
@@ -172,6 +191,17 @@ export function onlinePanel(container,title,signal){
         link.target='_blank'
         link.rel='noopener noreferrer'
         add(row,'p',item.summary)
+        if(accept) button(row,'Associer cette fiche à la série',async event=>{
+          if(!valid()) return
+          const btn=event.currentTarget
+          btn.disabled=true
+          try{
+            const {id,name,year,summary}=item
+            await accept({id,name,year,summary,provider:'TVmaze',selectedAt:Date.now()})
+          }catch{
+            if(valid()){btn.disabled=false;status.textContent='Enregistrement impossible.'}
+          }
+        })
         if(item.poster) button(row,'Charger cette affiche depuis TVmaze',async event=>{
           const btn=event.currentTarget
           btn.disabled=true
