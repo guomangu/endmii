@@ -1,0 +1,105 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {matchesFacets,requestPlan,settings} from '../catalog-plan.js'
+import {entityDetails,seriesDetails} from '../catalog-editorial.js'
+import {providerMatrix} from '../catalog-additional.js'
+import {linkWork,memberships} from '../catalog-relations.js'
+
+const enabled=settings({enabled:true,profile:'standard',providers:['tvmaze','wikidata'],limits:{group:2}})
+function plan(groups,config=enabled,permit=()=>true){
+  const iterator=requestPlan(groups,config,permit)
+  let result
+  do{result=iterator.next()}while(!result.done)
+  return result.value
+}
+
+// MEDIA_API.md controlled model, not an HTTP measurement. Each work has a
+// stable identity, two successful calls and a complete reusable response.
+function corpus(type,count,start=0){
+  return Array.from({length:count},(_,i)=>{
+    const group=type+'-'+(i+start)
+    return Array.from({length:type==='series'?50:12},(_,n)=>({
+      id:group+'-'+n,type,group,title:group,album:group,parent:'folder-'+group
+    }))
+  })
+}
+test('A02–A04 · 11 000 fichiers, 600 groupes, trois sélections puis reprise, déplacement et ajouts',()=>{
+  const groups=[...corpus('series',100),...corpus('music',500)]
+  const {files,eligible,providers}=plan(groups)
+  assert.deepEqual([files,eligible,...providers.values()],[11000,600,100,500])
+  const prior=new Map()
+  function simulate(input){
+    const missing=input.filter(group=>!prior.has(group[0].group))
+    const tasks=[]
+    const size=Math.floor(enabled.limits.task/enabled.limits.group)
+    for(let i=0;i<missing.length;i+=size){
+      const selection=missing.slice(i,i+size)
+      const result=plan(selection)
+      assert.equal(result.eligible,selection.length)
+      tasks.push(result.limit)
+      for(const rows of selection) prior.set(rows[0].group,{id:prior.size+1})
+    }
+    const hydrated=input.map(rows=>rows.map(row=>({...row,editorial:prior.get(row.group)})))
+    assert.equal(plan(hydrated).local,input.length)
+    assert.equal(plan(hydrated).limit,0)
+    return tasks
+  }
+  const tasks=simulate(groups)
+  assert.deepEqual(tasks,[500,500,200])
+  const departures=tasks.reduce((a,b)=>a+b,0)
+  assert.equal(departures,1200)
+  assert.equal((100*(1-departures/files)).toFixed(2),'89.09')
+  assert.deepEqual(simulate(groups),[])
+  const moved=groups.slice(100,140).map(rows=>rows.map(row=>({...row,parent:'new-'+row.parent})))
+  assert.deepEqual(simulate(moved),[])
+  assert.deepEqual(simulate([...moved,...corpus('music',5,500)]),[10])
+})
+
+test('A01/A11/A17 · confidentialité, ambiguïtés et fournisseurs restreints',()=>{
+  const [series]=corpus('series',1)
+  assert.equal(plan([series],settings()).limit,0)
+  assert.equal(plan([series],enabled,()=>false).limit,0)
+  const blocked=plan([[{...series[0],review:true}],[{type:'unknown'}],[{...series[0],pinned:true}]])
+  assert.deepEqual([blocked.eligible,blocked.limit],[0,0])
+  const available=providerMatrix.filter(p=>p.enabled).map(p=>p.id)
+  assert.deepEqual(settings({enabled:true,providers:['anilist','openlibrary']},available).providers,[])
+})
+
+test('A05 · une piste commune à deux éditions conserve son choix manuel',()=>{
+  const original={id:'a',group:'first',type:'music',album:'Nuit',manual:true,edition:'1990',editorial:{id:'Q1'}}
+  const second={...original,id:'b',group:'second',edition:'2020',editorial:{id:'Q2'}}
+  const linked=linkWork(original,second,{additional:true})
+  assert.deepEqual(memberships(linked),[{group:'first',edition:'1990'},{group:'second',edition:'2020'}])
+  assert.deepEqual(linked.editorial,{id:'Q1'})
+  assert.deepEqual(second.editorial,{id:'Q2'})
+})
+
+test('A06 · une même version doit satisfaire langue technique et résolution mesurée',()=>{
+  const row={editorial:{language:'French'},indications:[{value:'2160p'}]}
+  const terms=[['language',['fr']],['quality',['4K']]]
+  const versions=[{media:{width:3840},language:'en'},{media:{width:1920},language:'fra'}]
+  assert.equal(versions.some(file=>matchesFacets(row,file,terms)),false)
+  assert.ok(matchesFacets(row,{media:{width:3840},languages:['français']},terms))
+  assert.ok(matchesFacets(row,versions[0],[['original',['fr']]]))
+  assert.ok(matchesFacets(row,{},[['quality',['?']]]))
+})
+
+test('A07/A15/A16 · réextraction locale et liste partielle sans épisodes inventés',()=>{
+  const stored={id:1,name:'Nord',genres:['Drame',null],_embedded:{episodes:[
+    {season:1,number:1,name:'Un'},null,{season:1,number:3,name:'Trois'}]}}
+  const details=seriesDetails(structuredClone(stored))
+  assert.deepEqual(details.genres,['Drame'])
+  assert.deepEqual(details.episodes.map(e=>e.number),[1,3])
+  assert.equal(details.episodes.find(e=>e.number===2),undefined)
+  const labels={fr:{value:'La nuit'},en:{value:'Night'}}
+  assert.equal(entityDetails({id:'Q42',labels}).name,'La nuit')
+})
+
+test('A18 · la planification rend la main sur un groupe de 100 000 sources',()=>{
+  const row={type:'series',title:'Nord'}
+  const it=requestPlan([Array(100000).fill(row)],enabled,()=>true)
+  let steps=0,result
+  while(!(result=it.next()).done) steps++
+  assert.ok(steps>=100)
+  assert.deepEqual([result.value.files,result.value.eligible,result.value.limit],[100000,1,2])
+})
