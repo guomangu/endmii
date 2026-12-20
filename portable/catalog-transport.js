@@ -4,6 +4,10 @@ import {sha256} from './crypto.js'
 import {createScheduler} from './catalog-scheduler.js'
 
 const origins={
+  bnf:['https://catalogue.bnf.fr'],
+  openlibrary:['https://openlibrary.org'],
+  openopus:['https://api.openopus.org'],
+  musicbrainz:['https://musicbrainz.org'],
   tvmaze:['https://api.tvmaze.com','https://static.tvmaze.com'],
   wikidata:['https://www.wikidata.org'],
   wikipedia:['https://fr.wikipedia.org'],
@@ -141,7 +145,7 @@ async function execute(session,c,spec){
 
     check()
     const headers=new Headers()
-    if(provider!=='tvmaze' && !spec.image) headers.set('Api-User-Agent','Endmii/0.1 (https://github.com/guomangu/endmii)')
+    if(['wikidata','wikipedia','commons'].includes(provider) && !spec.image) headers.set('Api-User-Agent','Endmii/0.1 (https://github.com/guomangu/endmii)')
     for(const [name,value] of new Headers(validators)){
       if(['if-none-match','if-modified-since'].includes(name)) headers.set(name,value)
     }
@@ -166,10 +170,16 @@ async function execute(session,c,spec){
           return send(headers,recovery,i>0)
         })
         check()
+        if(spec.deferred && [429,500,502,503,504].includes(response.status)){
+          const header=response.headers.get('Retry-After')
+          const at=header&&/^\d+$/.test(header)?Date.now()+1000*Number(header):Date.parse(header)
+          const limit=response.status===429
+          throw Object.assign(error(limit?'limit':'network'),{retryAt:at||(limit?Date.now()+60000:undefined)})
+        }
         if(![500,502,503,504].includes(response.status)||i>=2) return response
       }catch(reason){
         check()
-        if(i>=2||reason.code!=='network') throw reason
+        if(spec.deferred||i>=2||reason.code!=='network') throw reason
       }
       await delay(5000*2**i*(1+Math.random()/5),signal)
     }
@@ -178,4 +188,44 @@ async function execute(session,c,spec){
     c.errors++
     throw reason
   }
+}
+
+export async function syncKnowledge(session){
+  if(session.access!=='owner'||session.signal.aborted) throw error('denied')
+  if(!contexts.has(session)) configureOnline(session)
+  const db=await knowledge(session,contexts.get(session))
+  return db.sync()
+}
+
+export async function resumeSearches(session,{resolve,change}){
+  const [{createResume},{queryTitle,scopedProvider,creditUrl}]=await Promise.all([
+    import('./catalog-resume.js'),import('./catalog-online.js')
+  ])
+  const providers={tvmaze:'TVmaze',wikidata:'Wikidata'}
+  function valid(intent){
+    if(!enabled(session,intent.provider)||!Object.hasOwn(providers,intent.provider)||
+      !intent.ids.every(id=>session.hasEntry(id))||!resolve(intent)) return false
+    if(intent.saved) return intent.saved.provider===providers[intent.provider]&&
+      !!creditUrl(intent.saved)&&String(intent.saved.id)===intent.term
+    return (intent.provider==='tvmaze'?intent.kind==='series':['film','music'].includes(intent.kind))&&
+      !!intent.term&&queryTitle(intent.term)===intent.term
+  }
+  async function run(intent,signal){
+    const {saved,kind,term,taskId,groupId,provider}=intent
+    const allowed=()=>!signal.aborted&&valid(intent)
+    if(!allowed()) throw error('denied')
+    const api=scopedProvider(session,{taskId,groupId,signal,allowed,deferred:true})
+    try{
+      const data=saved?[await api.details(saved)]:await api.search(term,kind)
+      if(!allowed()||!api.canSave()) throw error('denied')
+      return data.map(({poster,...fields})=>{
+        const values=Object.fromEntries(Object.entries(fields).filter(([,v])=>
+          v!=null&&v!==''&&(!Array.isArray(v)||v.length)))
+        const item={...saved,...values,provider:providers[provider],enriched:!!saved||!!fields.enriched}
+        if(!creditUrl(item)) throw error('invalid')
+        return item
+      })
+    }finally{api.close()}
+  }
+  return createResume(session,{resolve:valid,run,change})
 }

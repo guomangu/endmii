@@ -1,4 +1,4 @@
-import {additionalPanel} from './catalog-additional.js'
+import {additionalPanel,additionalCreditUrl} from './catalog-additional.js'
 import {enabled,onlineRequest} from './catalog-transport.js'
 export {onlineStats,configureOnline,purgeOnline,readKnownEpisodes,onlineRequest} from './catalog-transport.js'
 import {commonsFile,commonsPreview,wikiId,seriesDetails,entityDetails,related} from './catalog-editorial.js'
@@ -72,7 +72,7 @@ function wikiCandidates(raw,kind){
 export function creditUrl(item){
   if(item?.provider==='Wikidata' && wikiId(item.id)) return 'https://www.wikidata.org/wiki/'+item.id
   if(item?.provider==='TVmaze' && Number.isSafeInteger(item.id) && item.id>0) return 'https://www.tvmaze.com/shows/'+item.id
-  return ''
+  return additionalCreditUrl(item)
 }
 function candidates(raw){
   if(!Array.isArray(raw) || raw.length>50) throw failure('invalid')
@@ -137,7 +137,7 @@ export function provider(request=()=>Promise.reject(failure('denied')),wait=dela
           const value=res.headers.get('Retry-After')
           const ms=value && /^\d+$/.test(value)?Number(value)*1000:Date.parse(value)-Date.now()
           retryAt.set(origin,Date.now()+Math.max(1000,ms||60000))
-          throw failure('limit')
+          throw Object.assign(failure('limit'),{retryAt:retryAt.get(origin)})
         }
         if(res.status>=500) throw failure('network')
         const type=res.headers.get('content-type')?.split(';')[0]
@@ -165,6 +165,7 @@ export function provider(request=()=>Promise.reject(failure('denied')),wait=dela
       }catch(error){
         if(signal.aborted) throw failure('cancelled')
         if(Object.hasOwn(messages,error.code)&&error.code!=='network') throw error
+        if(managed&&error.code==='network') throw error
         if(managed||i===2) throw failure('network')
       }finally{clearTimeout(timer);signal.removeEventListener('abort',stop)}
       await wait(5000*2**i*(1+Math.random()/5),signal)
@@ -199,7 +200,7 @@ export function provider(request=()=>Promise.reject(failure('denied')),wait=dela
       return queue('https://api.tvmaze.com/search/shows?q='+encodeURIComponent(q))
     },
     async details(item){
-      if(!creditUrl(item)) throw failure('invalid')
+      if(!['TVmaze','Wikidata'].includes(item?.provider)||!creditUrl(item)) throw failure('invalid')
       if(item.provider==='TVmaze'){
         const data=await queue('https://api.tvmaze.com/shows/'+item.id+'?embed%5B%5D=episodes&embed%5B%5D=cast',false,'details')
         if(data.id!==item.id) throw failure('invalid')
@@ -227,9 +228,9 @@ export function provider(request=()=>Promise.reject(failure('denied')),wait=dela
   }
 }
 
-export function scopedProvider(session,{taskId,groupId,allowed,signal}){
+export function scopedProvider(session,{taskId,groupId,allowed,signal,deferred=false}){
   const api=provider((url,init,meta)=>onlineRequest(session,
-    {...meta,url,taskId,groupId,allowed,signal},init),delay,true)
+    {...meta,url,taskId,groupId,allowed,signal,deferred},init),delay,true)
   const close=()=>api.close()
   signal?.addEventListener('abort',close,{once:true})
   return {...api,close(){
@@ -264,11 +265,12 @@ export function onlinePanel(host,title,signal,accept,kind='series',art,existing,
     node.onclick=action
     return node
   }
-  const disposeExtra=additionalPanel(host,{title:q,kind,signal,accept,request,allowed,enabled:permit,existing})
+  const disposeExtra=additionalPanel(host,{title:q,kind,composer:context.composer,signal,accept,request,allowed,enabled:permit,existing})
   if(disposeExtra){
     const cleanup=()=>{active.delete(cleanup);disposeExtra()}
     active.add(cleanup)
   }
+  if(kind==='audiobook') return
   if(!permit(tv?'tvmaze':'wikidata')){
     add(container,'small',service+' désactivé dans le plan.')
     return
@@ -290,6 +292,20 @@ export function onlinePanel(host,title,signal,accept,kind='series',art,existing,
       add(container,'p',service+' recevra le titre « '+q+' » et votre adresse IP. '+(tv?'Les affiches sont facultatives. ':'')+'Les données envoyées ne peuvent pas être rappelées.')
       button(container,'Sur cet appareil',()=>{container.replaceChildren();consent()})
       button(container,'Autoriser cette recherche',()=>start())
+      if(context.enqueue && context.ids?.length && ['series','film','music'].includes(kind)){
+        add(container,'p','La reprise automatique reste autorisée 24 h sur cet appareil, y compris à la réouverture. Annulez-la dans Plan et suivi.')
+        button(container,'Autoriser avec reprise automatique',async event=>{
+          if(!allowed()) return
+          const btn=event.currentTarget
+          btn.disabled=true
+          try{
+            await context.enqueue({id:crypto.randomUUID(),ids:context.ids,taskId,groupId,kind,provider:tv?'tvmaze':'wikidata',term:q})
+            if(allowed()) container.replaceChildren(document.createTextNode('Recherche enregistrée dans Plan et suivi.'))
+          }catch{
+            if(allowed()){btn.disabled=false;add(container,'p','Reprise indisponible. Vérifiez le plan et les autorisations.')}
+          }
+        })
+      }
       if(existing?.provider===service&&creditUrl(existing)) button(container,'Actualiser la fiche par son identifiant public',()=>start(existing))
     })
   }

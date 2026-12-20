@@ -841,6 +841,11 @@ class Session {
       yield structuredClone(entry)
     }
   }
+  async openResumeStore(){
+    const {createResumeStore}=await import('./catalog-resume-store.js')
+    this.#active()
+    return createResumeStore(this,this.#key,{...this.#localIndexIdentity(),nativeProfile:this.#uploadProfile})
+  }
   async openCatalogArt(){
     const {createArtCache}=await import('./catalog-art.js')
     this.#active()
@@ -859,6 +864,14 @@ class Session {
   }
   get trash(){return this.#access==='owner'?structuredClone(this.#projection().trash):[]}
   hasEntry(id){return this.#visible.has(id)}
+  catalogEntry(id){
+    this.#active()
+    if(!this.hasEntry(id)) return
+    const {entries}=this.#projection()
+    this.#index ??= folderIndex(entries)
+    this.#index.byId ??= new Map(entries.map(row=>[row.id,row]))
+    return structuredClone(this.#index.byId.get(id))
+  }
   view() {
     const {trash,...view}=this.#projection()
     return structuredClone(this.#access==='owner' ? view : {...view,profiles:[]})
