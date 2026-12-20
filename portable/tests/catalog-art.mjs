@@ -1,0 +1,81 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createArtCache} from '../catalog-art.js'
+import {createMemoryIndexBackend} from '../local-index.js'
+import {provider} from '../catalog-online.js'
+
+const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+const identity={profileId:'device',prefix:'prefix',origin:'localhost'}
+const jpg=new Blob([Uint8Array.of(255,216,255,194,0,8,8,1,39,0,210,3)],{type:'image/jpeg'})
+const ref=id=>({id,provider:'TVmaze'})
+function fixture(){
+  const controller=new AbortController(), ids=new Set(['a'])
+  const session={access:'owner',signal:controller.signal,hasEntry:id=>ids.has(id)}
+  const db=createMemoryIndexBackend()
+  return {controller,db,ids,open:(scope=identity)=>createArtCache(session,key,scope,db,2)}
+}
+test('T01 T08 — cache chiffré plafonné, éviction et relecture hors réseau',async()=>{
+  const {open,controller,db,ids}=fixture()
+  const a=await open()
+  assert.equal(await a.save('a',ref(1),jpg),true)
+  const b=await open()
+  assert.equal((await b.read('a',ref(1))).size,jpg.size)
+  assert.equal(await (await open({...identity,profileId:'other'})).read('a',ref(1)),undefined)
+  await b.save('a',ref(2),jpg)
+  await b.save('a',ref(3),jpg)
+  assert.equal(await a.read('a',ref(1)),undefined)
+  assert.equal(db._raw.size,3)
+  for(const [id,item] of db._raw){
+    assert.match(id,/^guuu\.index\.v1\.[a-f0-9]{64}$/)
+    assert.ok(!Buffer.from(item.active.cipher).includes('tvmaze'))
+    assert.ok(!Buffer.from(item.active.cipher).includes(Buffer.from(await jpg.arrayBuffer())))
+  }
+  ids.clear()
+  await assert.rejects(a.read('a',ref(3)))
+  ids.add('a')
+  controller.abort()
+  await assert.rejects(a.save('a',ref(4),jpg))
+})
+test('Cache facultatif — quota, retrait en vol et mauvais format',async()=>{
+  const {open,db}=fixture()
+  const cache=await open()
+  assert.equal(await cache.save('a',ref(1),jpg,()=>false),false)
+  assert.equal(await cache.save('a',ref(2),new Blob(['bad'])),false)
+  assert.equal(db._raw.size,0)
+  await cache.save('a',ref(1),jpg)
+  db.set=async()=>{throw new DOMException('quota','QuotaExceededError')}
+  await assert.rejects(cache.save('a',ref(2),jpg),{name:'QuotaExceededError'})
+  assert.equal(db._raw.size,0)
+})
+test('Détails série — requête groupée, validation de la série et des épisodes',async()=>{
+  let calls=0
+  const p=provider(async url=>{
+    calls++
+    assert.match(url,/\/shows\/23\?embed/)
+    return Response.json({id:23,name:'Ciel',language:'French',genres:['Drama'],_embedded:{
+      cast:[{person:{name:'A'},character:{name:'B'}}],
+      episodes:[{number:2,season:0,name:'Retour'},{number:-1,season:1,name:'Invalide'}]}})
+  },async()=>{})
+  const [a,b]=await Promise.all([p.details(ref(23)),p.details(ref(23))])
+  assert.equal(calls,1)
+  assert.deepEqual(a,b)
+  assert.equal(a.cast[0].role,'B')
+  assert.deepEqual(a.episodes,[{season:0,number:2,title:'Retour',date:''}])
+  await assert.rejects(p.details(ref(-1)),{code:'invalid'})
+})
+test('Wikidata — une seule requête complémentaire pour les crédits et la saga',async()=>{
+  const calls=[]
+  const claim=id=>[{mainsnak:{datavalue:{value:{id}}}}]
+  const p=provider(async url=>{
+    const ids=new URL(url).searchParams.get('ids')
+    calls.push(ids)
+    if(ids==='Q1') return Response.json({entities:{Q1:{id:'Q1',labels:{fr:{value:'Ciel'}},
+      claims:{P179:claim('Q2'),P161:claim('Q3'),P175:claim('https://localhost/')}}}})
+    return Response.json({entities:{Q2:{labels:{fr:{value:'Saga'}}},Q3:{labels:{en:{value:'Lily'}},descriptions:{fr:{value:'Comédienne'}}}}})
+  },async()=>{})
+  const result=await p.details({provider:'Wikidata',id:'Q1'})
+  assert.deepEqual(calls,['Q1','Q2|Q3'])
+  assert.equal(result.saga,'Saga')
+  assert.equal(result.cast[0].bio,'Comédienne')
+  assert.equal(result.cast[0].name,'Lily')
+})
