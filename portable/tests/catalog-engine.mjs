@@ -118,3 +118,32 @@ test('éditions de compilation séparées',()=>{
   assert.ok(rows.every(r=>r.compilation&&r.artist==='A'))
   assert.equal(groups(rows),2)
 })
+test('dates explicites, calendrier, numérotations contradictoires',()=>{
+  const scan=name=>analyze([{id:'p',folder:true,name:'Journal'},{id:'a',parent:'p',name}]).rows[0]
+  const dated=scan('Journal.2024-02-29.mkv')
+  assert.equal(dated.date,'2024-02-29')
+  assert.equal(dated.type,'series')
+  assert.equal(dated.episodes,undefined)
+  assert.ok(scan('Journal.2023-02-29.mkv').review)
+  assert.ok(scan('Journal.S01E02.S02E03.mkv').review)
+  assert.ok(scan('La.Rive.1999.2003.mkv').review)
+})
+test('arcs et parties triés sans conversion de numéros',()=>{
+  const dirs=[{id:'p',folder:true,name:'Soleil'},{id:'a',parent:'p',folder:true,name:'Arc Hiver'}]
+  const list=analyze([...dirs,...['112','09'].map(id=>({id,parent:'a',name:id+'.mkv'}))]).rows
+  assert.deepEqual(list.map(r=>[r.arc,r.absolute,r.season]),[['Hiver',9,undefined],['Hiver',112,undefined]])
+  const parts=analyze(['B','A'].map(id=>({id,name:'Vent.2020.Part.'+id+'.mkv'}))).rows
+  assert.deepEqual(parts.map(r=>r.part),['A','B'])
+  assert.equal(groups(parts),1)
+  assert.equal(analyze([{id:'a',name:'CD2 04 - Soleil.mp3'}]).rows[0].disc,2)
+})
+test('alias local réversible et indications positionnées',()=>{
+  const name='[www.example.com] AmÃ©lie.2001.HDR10+.DTS.5.1 (copie).mkv'
+  const [row]=analyze([{id:'a',name}]).rows
+  assert.equal(row.name,name)
+  assert.equal(row.title,'AmÃ©lie')
+  assert.deepEqual(row.aliases,['Amélie'])
+  assert.equal(row.score,row.evidence.length)
+  assert.equal(row.indications.length,3)
+  for(const {value,offset} of row.indications) assert.ok(name.startsWith(value,offset))
+})
