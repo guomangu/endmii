@@ -36,7 +36,7 @@ Dans **Médias → Plan et suivi**, choisissez **Gérer les sources** pour ouvri
 
 ### Rappel de la RC28
 
-- **Media Center** — classement virtuel, correction des associations et reprise des recherches autorisées pendant 24 h. Les originaux restent à leur emplacement.
+- **[Media Center V2](MEDIA_V2.md)** — dans Médias → Organiser, explorez les œuvres par univers, genre, artiste ou saison. Enregistrez vos vues hors ligne et corrigez les associations depuis les fiches. Les originaux restent à leur emplacement.
 - **Second appareil** — le propriétaire peut synchroniser séparément les décisions et les réponses réutilisables. Les autorisations restent locales.
 - **Métadonnées** — consultation ponctuelle des éditions et pistes MusicBrainz et de l’index Cover Art Archive dans le Drive GTK identifié. iTunes France propose des liens texte sur demande. Voir le [bilan des API](MEDIA_API_QUALIFICATION.md).
 - **Transferts Linux** — lors d’une reprise après saturation du disque, le client vérifie les octets déjà écrits avant de poursuivre. Voir aussi les [changements précédents](releases/v0.1.0-rc27/).

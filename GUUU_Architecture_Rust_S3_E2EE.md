@@ -358,6 +358,8 @@ Les références documentent les composants. Leur combinaison dans GUUU reste à
 
 ## Media Center
 
+La V2 doit permettre de retrouver une œuvre dans plusieurs groupes, de changer de classement hors ligne et de réexaminer les anciens résultats sans perdre les choix humains. La [recette V2](MEDIA_V2.md) distingue les résultats établis des limites de qualification.
+
 La [spécification V1](MEDIA_CENTER.md) complète les exigences du Drive pour la médiathèque virtuelle.
 
 Les [recommandations sur les fournisseurs et les quotas](MEDIA_API.md) précisent la confidentialité, le réemploi des réponses et les limites des recherches facultatives.

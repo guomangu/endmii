@@ -510,6 +510,10 @@ Le profil transféré reste en mémoire tant que la connexion propriétaire n’
 
 ## Catalogue virtuel
 
+Dans [Médias V2](../MEDIA_V2.md), `catalog-organize.js` compose les catégories, préréglages et filtres. `catalog-views.js` indexe les sources autorisées et renvoie des références par groupe. Les tags et les exclusions sont des décisions de catalogue. Les vues enregistrées restent dans le manifeste local chiffré du profil. Après une modification, suivre la [recette du dossier de tests](tests/README.md#media-center).
+
+Le classement automatique utilise la signature 6. Lors d’une reprise RC29, `catalog-job.js` conserve les références de la génération antérieure et `catalog-store.js` les protège de la compaction. La restauration s’effectue par nouvelles opérations sur les sources encore compatibles. La fermeture invalide les URL d’illustration partagées.
+
 La file de `catalog-resume.js` utilise le stockage chiffré de `catalog-resume-store.js`. Après déverrouillage, `app.js` consulte la file avant de charger le catalogue en arrière-plan si une demande est en attente. `catalog-ui.js` recoupe chaque demande avec les droits et la sélection courante. `catalog-knowledge.js` échange uniquement les projections admissibles sous `catalog/knowledge-v1/`. `catalog-specialists.js` limite les recherches ponctuelles aux notices bibliographiques, aux compositeurs et aux éditions. Voir les [contrôles de reprise](tests/README.md#media-center).
 
 Le [guide API](../MEDIA_API_QUALIFICATION.md) documente les services compatibles. `catalog-plan.js` évalue les filtres locaux et les plafonds. `catalog-batch.js` demande une confirmation par sélection. `catalog-additional.js` traite les alternatives explicites et le crédit Wikipédia. Les appels passent par `catalog-transport.js` pour vérifier la session, `catalog-knowledge.js` pour réutiliser les projections chiffrées et `catalog-scheduler.js` pour réserver chaque départ. `catalog-native-ledger.js` conserve les compteurs anonymes du Drive GTK. Les tests de transport remplacent le réseau.

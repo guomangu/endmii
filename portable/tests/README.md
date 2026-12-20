@@ -245,6 +245,8 @@ Avec la prévisualisation locale active, `node portable/tests/parallel-picker-br
 
 ## Media Center
 
+Depuis la racine, lancer les commandes de [qualification V2](../../MEDIA_V2.md). `catalog-recognition.mjs` couvre les packs et dossiers mixtes. `orbite.json` alimente les contrôles de versions et de groupes de `catalog-views.mjs`. `catalog-views-bench.mjs` vérifie le partage des références. `catalog-parity.mjs` peut recevoir un module lexical externe, sans importer de médias. `catalog-v2-browser.mjs` intercepte les ressources locales et produit les captures dans `target/qa-v2/`, hors Git. Les tests de migration et de réemploi sont dans `catalog-job.mjs` et `catalog-knowledge.mjs`.
+
 Exécuter `node --test portable/tests/catalog-{resume,resume-integration,knowledge}.mjs` pour la file, les délais de serveur et les appareils simulés. Le scénario `catalog-browser.mjs` vérifie les écritures chiffrées de reprise avant ouverture de Médias. `node portable/tests/catalog-specialists-browser.mjs` simule les services ponctuels sans réseau réel. Le scénario accepte également CATALOG_WEB_DIR.
 
 Pour la [recette des API](../../MEDIA_API_QUALIFICATION.md), lancer aussi les contrôles ci-dessous. Les tests supplémentaires vérifient les fournisseurs admissibles, le partage de requêtes, le cache chiffré, les réservations de deux onglets et la révocation. Les captures de la fiche et du panneau sont générées dans target/catalog.
