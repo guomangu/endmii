@@ -1,3 +1,4 @@
+import {createCastReader} from './cast-range.js'
 import {installWebSender} from './cast-web.js'
 import {observePlayback,nativeEvent,playbackIntent} from './playback-log.js'
 import * as background from './background.js'
@@ -573,9 +574,9 @@ export function openCastDialog({player=null,statusEl=null}={}){
   const view=active
   const media=view && player && view.player===player ? {
     kind:player.tagName==='VIDEO'?'video':'audio',mime:format(view.entry),size:view.entry.size,
-    read:()=>view.session.read(view.entry.id)
+    readRange:createCastReader(view.session,view.entry)
   } : null
-  const eligible=media && media.size>0 && media.size<=16*1024**2 && ['video/mp4','audio/mp4','audio/mpeg'].includes(media.mime)
+  const eligible=media && media.size>0 && Number.isSafeInteger(media.size) && ['video/mp4','audio/mp4','audio/mpeg'].includes(media.mime)
   const report=msg=>{
     statesEl.textContent=msg
     if(statusEl) statusEl.textContent=msg
@@ -664,7 +665,7 @@ export function openCastDialog({player=null,statusEl=null}={}){
       const pick=button('Diffuser',async()=>{
         if(!eligible || view!==active) return
         report('Appareil sélectionné · '+rec.label)
-        if(!confirm('Autoriser '+rec.label+' à lire ce fichier ? GUUU le déchiffre ici et le transmet en clair sur le réseau privé par HTTP pendant 15 minutes au maximum. Arrêtez depuis Diffuser. Les données reçues ne peuvent pas être rappelées.')) return report('Sélection annulée.')
+        if(!confirm('Autoriser '+rec.label+' à lire ce fichier ? GUUU le déchiffre ici et le transmet en clair sur le réseau privé par HTTP à la demande. Gardez le lecteur et le coffre ouverts. Arrêtez depuis Diffuser. Les données reçues ne peuvent pas être rappelées.')) return report('Sélection annulée.')
         pick.disabled=true
         report('Connexion à '+rec.label+'…')
         try{
@@ -696,7 +697,7 @@ export function openCastDialog({player=null,statusEl=null}={}){
     if(info.source.compatible && typeof player.webkitShowPlaybackTargetPicker==='function'){
       controls.append(button('AirPlay',()=>player.webkitShowPlaybackTargetPicker()))
     }
-    if(!eligible) controls.append(element('p','Relais expérimental limité aux MP4, M4A et MP3 de 16 Mio maximum.'))
+    if(!eligible) controls.append(element('p','Le relais accepte les MP4, M4A et MP3 non vides.'))
     if(!info.source.compatible) controls.append(element('p','Source locale. La recopie d’écran du système est distincte de la lecture distante. DLNA nécessite un pont local.'))
     if(eligible && media.mime==='video/mp4') installWebSender(controls,media,view.cancel.signal,report)
   }
