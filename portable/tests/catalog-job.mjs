@@ -129,3 +129,34 @@ test('Un échec de démarrage du worker bascule sur le traitement fractionné',a
     else globalThis.Worker=original
   }
 })
+
+test('Une source masquée puis autorisée retrouve son retrait et sa décision sans réapparition automatique',async()=>{
+  const db=createMemoryIndexBackend()
+  const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+  let view
+  const files=[{id:'one',name:'Orbite.2020.mp4'},{id:'two',name:'Nord.S02E01.mkv'}]
+  const session={signal:new AbortController().signal,access:'owner',entries:files,
+    hasEntry:id=>session.entries.some(e=>e.id===id),
+    openMediaCatalog:()=>createCatalog(session,key,{profileId:'a',prefix:'test',origin:'local'},null,db)}
+  const open=()=>createJob(session,{onError:assert.fail,onChange:data=>{view=data}})
+  let job=open()
+  await job.start()
+  const [movie,show]=view.rows
+  await job.save([{...movie,removed:true},{...show,title:'Choisi',manual:true}])
+  assert.equal(view.removed.length,1)
+  job.close()
+  session.entries=[]
+  job=open()
+  await job.load()
+  assert.deepEqual(view.removed,[])
+  assert.deepEqual(view.rows,[])
+  session.entries=files
+  await job.start()
+  assert.equal(view.removed.length,1)
+  assert.equal(view.rows.length,1)
+  assert.equal(view.rows[0].title,'Choisi')
+  await job.save([{...view.removed[0],removed:false}])
+  assert.equal(view.rows.length,2)
+  assert.deepEqual(view.removed,[])
+  job.close()
+})
