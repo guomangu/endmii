@@ -71,6 +71,10 @@ test('SEC-01 • masquage des valeurs saisies sans cacher les champs ordinaires'
   const revealed=['#password','#local-password','#accessKey','#secretKey','#paste-link-url',
     '[autocomplete=current-password]','[autocomplete=new-password]']
   const field=(selector,value)=>({type:'text',value,matches:query=>query.split(',').includes(selector)})
+  const marked=[],removed=[]
+  const locator=id=>({id,evaluateAll:(fn,attr)=>fn([{
+    setAttribute:key=>marked.push([id,key]),removeAttribute:key=>removed.push(key)
+  }],attr)})
   const fields={
     evaluateAll:(fn,pattern)=>fn([
       field('#username','Exemple'),
@@ -83,13 +87,16 @@ test('SEC-01 • masquage des valeurs saisies sans cacher les champs ordinaires'
       ...revealed.map(selector=>field(selector,'')),
       field('#search','Ordinaire')
     ],pattern),
-    nth:index=>index
+    nth:locator
   }
   let mask
   await captureScreen({
-    locator:selector=>selector.startsWith('input')?fields:'sensitive-elements',
-    getByText:pattern=>pattern.test('GUUU_PRIVATE_CANARY_text'),
-    screenshot:options=>{mask=options.mask}
-  },{mask:['existing']})
+    isClosed:()=>false,
+    locator:selector=>selector.startsWith('input')?fields:locator('sensitive-elements'),
+    getByText:pattern=>locator(pattern.test('GUUU_PRIVATE_CANARY_text')),
+    screenshot:options=>{mask=options.mask.map(item=>item.id);assert.ok(options.style.includes(marked[0][1]))}
+  },{mask:[locator('existing')]})
+  assert.deepEqual(marked.map(([id])=>id),mask)
+  assert.deepEqual(removed,[marked[0][1]])
   assert.deepEqual(mask,['existing',true,'sensitive-elements','sensitive-elements',1,2,3,5,6,7,8,9,10,11,12])
 })

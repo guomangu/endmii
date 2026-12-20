@@ -89,3 +89,11 @@ Les quatre empreintes de `target/media-32/SHA256SUMS` ont été contrôlées. Le
 Le lot publié de référence se trouve dans [releases/v0.1.0-rc28](releases/v0.1.0-rc28/). Les quatre fichiers ont été reconstruits après correction de la reprise Linux, avec 111 ressources Web et contrôle des empreintes. Le nouveau ZIP passe les quatre scénarios Chromium du catalogue. Le RPM extrait ouvre le Drive sous Xvfb. La CI ajoute les tests du catalogue et ces quatre scénarios sans consultation réelle de fournisseur.
 
 Le banc de compatibilité entre RC17 (`20e72f0`) et `e6270a0` passe pour les coffres v1 et v2 sur S3 simulé. RC17 refuse le profil migré sans accès distant, puis le candidat rouvre ce profil et compare le contenu téléchargé. RC17 relit la copie de profil antérieure. Les sauvegardes, invitations, liens directs et kits passent aussi. Les scénarios physiques et l’audit de sécurité indépendant restent hors de cette qualification.
+
+## RC29 · Sources et compatibilité
+
+La [RC29](releases/v0.1.0-rc29/) remplace le libellé générique « désactivé » dans le bilan. Les autorisations restent locales. Le parcours Chromium du ZIP ouvre **Gérer les sources**, active TVmaze et Wikidata, ajoute la BnF sans requête, puis vérifie la persistance après verrouillage et rechargement. BrowserOS Neo a confirmé les statuts et le bouton sur une session témoin. Le clic est validé par Chromium.
+
+Pour les deux formats de coffre, les ZIP RC28 et RC29 ont été alternés dans Chromium avec le même profil temporaire. Après la création dans la RC28, chaque client a téléchargé le fichier de 4 194 381 octets pour comparaison intégrale. Aucune écriture distante lors des réouvertures. Un contrôle direct du moteur a relu cinq blocs par fichier de 16 777 253 octets créés avec chacune des RC17, RC27 et RC28, en v1 puis v2, avec comparaison du contenu et des objets inchangés. Le banc RC17 complet passe également sur `acceede`.
+
+Un catalogue simulé de 2 500 films de 1 Go a été classé et rouvert hors réseau. Ce volume de 2,5 To correspond aux tailles déclarées. Ces essais n’accèdent à aucun stockage personnel et ne garantissent pas la disponibilité des objets ou des clés d’un coffre réel. La limite existante de 2 Tio par fichier reste inchangée.
