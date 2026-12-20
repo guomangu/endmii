@@ -1,4 +1,4 @@
-import {identifiedClient} from "./catalog-specialists.js"
+import {identifiedClient,specialistPanel} from "./catalog-specialists.js"
 export {additionalCreditUrl,renderAdditionalCredit} from "./catalog-specialists.js"
 import {wikiId} from './catalog-editorial.js'
 
@@ -8,12 +8,12 @@ export const providerMatrix=Object.freeze([
   ['wikidata','Wikidata',true,'Identités et relations · CC0'],
   ['wikipedia','Wikipédia FR',true,'Extrait sur demande après identification · CC BY-SA'],
   ['itunes','iTunes',false,'Usage promotionnel à valider'],
-  ['musicbrainz','MusicBrainz',false,'Identification User-Agent non garantie dans le Drive Web'],
+  ['musicbrainz','MusicBrainz',identifiedClient(),identifiedClient()?'Éditions · usage non commercial':'Requiert le Drive GTK identifié'],
   ['coverart','Cover Art Archive',false,'Droits et redirections des images à confirmer'],
-  ['openopus','Open Opus',false,'Identification de l’œuvre classique à confirmer'],
+  ['openopus','Open Opus',true,'Compositeur confirmé sur la fiche musicale'],
   ['anilist','AniList',false,'Hors lots et rotation, réutilisation restreinte'],
-  ['openlibrary','Open Library',false,'Consultation ponctuelle, édition non confirmée'],
-  ['bnf','BnF SRU',false,'Notice et politique d’usage intensif à valider']
+  ['openlibrary','Open Library',true,'Livre audio · recherche ponctuelle de l’œuvre'],
+  ['bnf','BnF SRU',true,'Livre audio · notice bibliographique sur demande']
 ].map(([id,label,enabled,reason])=>Object.freeze({id,label,enabled,reason})))
 
 const api=(host,params)=>'https://'+host+'/w/api.php?'+new URLSearchParams({
@@ -88,7 +88,12 @@ export async function seriesOptions(title,request){
     .map(e=>({provider:'Wikidata',id:e.id,name:e.label,summary:e.description.slice(0,600)}))}
 }
 
-export function additionalPanel(container,{title,kind,signal,accept,request,allowed,enabled,existing}){
+export function additionalPanel(container,options){
+  const stop=specialistPanel(container,options)
+  const close=wikimediaPanel(container,options)
+  if(stop||close) return ()=>{stop?.();close?.()}
+}
+function wikimediaPanel(container,{title,kind,signal,accept,request,allowed,enabled,existing}){
   if(!enabled?.('wikidata')||!request) return
   const intro=existing?.provider==='Wikidata'&&wikiId(existing.id)&&enabled('wikipedia')
   if(!intro && (existing?.id || kind!=='series' || !title)) return

@@ -7,7 +7,7 @@ const page={pageid:123,ns:0,pageprops:{wikibase_item:'Q84'},extract:'Une ville.'
 const result=p=>({query:{pages:[p]}})
 test('Les services hors rotation ne sont pas activables par la fiche',()=>{
   assert.equal(providerMatrix.length,10)
-  assert.deepEqual(providerMatrix.filter(p=>p.enabled).map(p=>p.id),['tvmaze','wikidata','wikipedia'])
+  assert.deepEqual(providerMatrix.filter(p=>p.enabled).map(p=>p.id),['tvmaze','wikidata','wikipedia','openopus','openlibrary','bnf'])
 })
 test('Identité confirmée, origine fixe et conservation interdite sur no-store',async()=>{
   for(const policy of ['no-store','public']){
