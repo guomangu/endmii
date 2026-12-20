@@ -1,0 +1,53 @@
+// Explicitly selected provider records only. No raw HTML, arbitrary links,
+// source names, or unbounded lists are retained from provider responses.
+const text=(value,n=140)=>typeof value==='string'?value.slice(0,n).replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g,' ').trim():''
+const date=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)?value:''
+export const wikiId=value=>typeof value==='string'&&/^Q[1-9]\d{0,14}$/.test(value)
+const compact=value=>Object.fromEntries(Object.entries(value).filter(([,v])=>Array.isArray(v)?v.length:v!=null&&v!==''))
+export function seriesDetails(raw){
+  if(!Number.isSafeInteger(raw?.id)||raw.id<=0||!text(raw.name)) throw Error('Série invalide')
+  const {cast=[],episodes=[]}=raw._embedded||{}
+  if(!Array.isArray(cast)||!Array.isArray(episodes)) throw Error('Détails invalides')
+  return compact({
+    language:text(raw.language),country:text((raw.network||raw.webChannel)?.country?.name),
+    genres:Array.isArray(raw.genres)?raw.genres.slice(0,12).map(g=>text(g,50)).filter(Boolean):[],
+    dates:[date(raw.premiered),date(raw.ended)].filter(Boolean).join(' – '),
+    cast:cast.slice(0,24).map(c=>({name:text(c?.person?.name,90),role:text(c?.character?.name,90),
+      bio:[date(c?.person?.birthday),text(c?.person?.country?.name,60)].filter(Boolean).join(' · ')})).filter(c=>c.name),
+    episodes:episodes.slice(0,2000).filter(e=>Number.isSafeInteger(e?.season)&&e.season>=0&&e.season<1000&&
+      Number.isSafeInteger(e.number)&&e.number>=0&&e.number<10000).map(e=>({
+        season:e.season,number:e.number,title:text(e.name),date:date(e.airdate)}))
+  })
+}
+function translated(values,n){
+  return text(values?.fr?.value,n)||text(values?.en?.value,n)
+}
+function values(entity,key){
+  const claims=entity?.claims?.[key]
+  return Array.isArray(claims)?claims.slice(0,60).filter(c=>c?.rank!=='deprecated')
+    .map(c=>c?.mainsnak?.datavalue?.value).filter(Boolean):[]
+}
+function references(entity,key){
+  return values(entity,key).map(v=>v.id).filter(wikiId)
+}
+// Fetch only the bounded set of public identifiers needed by this card.
+export function related(entity){
+  return [...new Set(['P179','P364','P495','P175','P136','P57','P161','P658']
+    .flatMap(key=>references(entity,key).slice(0,key==='P658'?30:12)))].slice(0,48)
+}
+export function entityDetails(entity,people={}){
+  if(!wikiId(entity?.id)||!translated(entity.labels)) throw Error('Entité invalide')
+  const label=id=>translated(people[id]?.labels,90)
+  const names=k=>references(entity,k).map(label).filter(Boolean)
+  const cast=[]
+  for(const [key,role] of [['P57','Réalisation'],['P161','Interprétation'],['P175','Artiste']]){
+    for(const id of references(entity,key).slice(0,12)){
+      if(label(id)) cast.push({name:label(id),role,bio:translated(people[id]?.descriptions,160)})
+    }
+  }
+  const time=values(entity,'P577')[0]||values(entity,'P569')[0]
+  const year=time?.precision>=9?/^\+(\d{4})-/.exec(time.time)?.[1]:''
+  return compact({id:entity.id,name:translated(entity.labels),summary:translated(entity.descriptions,600),
+    year,dates:year,cast,genres:names('P136'),saga:names('P179')[0],
+    artist:names('P175').join(', '),country:names('P495')[0],language:names('P364')[0],tracks:names('P658')})
+}

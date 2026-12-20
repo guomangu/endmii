@@ -1,3 +1,4 @@
+import {wikiId,seriesDetails,entityDetails,related} from './catalog-editorial.js'
 // One explicit query per consent. No dependency on the Drive or its credentials.
 const messages = {
   title:'Titre insuffisant pour une recherche.',
@@ -50,10 +51,10 @@ export function validJpeg(bytes){
 const wikidata='https://www.wikidata.org/w/api.php'
 function wikiCandidates(raw,kind){
   if(!Array.isArray(raw?.search)||raw.search.length>20) throw failure('invalid')
-  const expected=kind==='music'?/\b(?:album|compilation|ep|mixtape)\b/i:/\b(?:film|movie|long métrage|court métrage)\b/i
+  const expected=kind==='artist'?/musicien|artiste|chanteu|groupe|composit|music|singer|band|rapper|rappeu|auteur|interprète/i:kind==='music'?/\b(?:album|compilation|ep|mixtape)\b/i:/\b(?:film|movie|long métrage|court métrage)\b/i
   const items=[]
   for(const entry of raw.search){
-    if(!/^Q[1-9]\d{0,14}$/.test(entry?.id)||typeof entry.label!=='string'||entry.label.length>240)
+    if(!wikiId(entry?.id)||typeof entry.label!=='string'||entry.label.length>240)
       throw failure('invalid')
     if(typeof entry.description!=='string'||!expected.test(entry.description)) continue
     const summary=entry.description.slice(0,600)
@@ -63,7 +64,7 @@ function wikiCandidates(raw,kind){
   return items
 }
 export function creditUrl(item){
-  if(item?.provider==='Wikidata' && /^Q[1-9]\d{0,14}$/.test(item.id)) return 'https://www.wikidata.org/wiki/'+item.id
+  if(item?.provider==='Wikidata' && wikiId(item.id)) return 'https://www.wikidata.org/wiki/'+item.id
   if(item?.provider==='TVmaze' && Number.isSafeInteger(item.id) && item.id>0) return 'https://www.tvmaze.com/shows/'+item.id
   return ''
 }
@@ -72,7 +73,7 @@ function candidates(raw){
   return raw.slice(0,5).map(({show})=>{
     if(!Number.isSafeInteger(show?.id)||show.id<1||typeof show.name!=='string'||!show.name.trim()||show.name.length>240)
       throw failure('invalid')
-    return {name:show.name,id:show.id,year:/^\d{4}-/.test(show.premiered)?show.premiered.slice(0,4):'',
+    return {...seriesDetails(show),name:show.name,id:show.id,year:/^\d{4}-/.test(show.premiered)?show.premiered.slice(0,4):'',
       summary:typeof show.summary==='string'?show.summary.slice(0,2000).replace(/<[^>]*>/g,'').slice(0,600):'',
       poster:posterPattern.test(show.image?.medium)?show.image.medium:null}
   })
@@ -85,37 +86,45 @@ function delay(ms,signal){
     signal.addEventListener('abort',cancel,{once:true})
   })
 }
-let nextRequest=0
+const clocks=new Map()
+function wikiUrl(ids,claims){
+  const params=new URLSearchParams({action:'wbgetentities',ids:ids.join('|'),languages:'fr|en',
+    props:(claims?'claims|':'')+'labels|descriptions',format:'json',origin:'*'})
+  return wikidata+'?'+params
+}
 export function provider(request=fetch,wait=delay){
   const control=new AbortController(), {signal}=control, pending=new Map(), cache=new Map()
-  let denied=false, retryAt=0, tail=Promise.resolve()
+  const denied=new Set(), retryAt=new Map()
+  let tail=Promise.resolve()
   async function load(url,image,kind){
     const wiki=url.startsWith(wikidata+'?')
+    const origin=new URL(url).origin
     const headers=wiki?{'Api-User-Agent':'Endmii/0.1 (https://github.com/guomangu/endmii)'}:{}
     for(let i=0;i<4;i++){
       signal.throwIfAborted()
-      if(denied) throw failure('denied')
-      if(retryAt>Date.now()) throw failure('limit')
-      await wait(Math.max(0,nextRequest-Date.now()),signal)
+      if(denied.has(origin)) throw failure('denied')
+      if(retryAt.get(origin)>Date.now()) throw failure('limit')
+      const slot=Math.max(Date.now(),clocks.get(origin)||0)
+      if(wait===delay) clocks.set(origin,slot+(wiki?1100:550))
+      await wait(slot-Date.now(),signal)
       signal.throwIfAborted()
-      nextRequest=Date.now()+(wiki?1100:550)
       const abort=new AbortController(), timer=setTimeout(()=>abort.abort(),9000)
       const stop=()=>abort.abort()
       signal.addEventListener('abort',stop,{once:true})
       try{
         const res=await request(url,{headers,signal:abort.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'})
         signal.throwIfAborted()
-        if([401,403].includes(res.status)){denied=true;throw failure('denied')}
+        if([401,403].includes(res.status)){denied.add(origin);throw failure('denied')}
         if(res.status===429){
           const value=res.headers.get('Retry-After')
           const ms=value && /^\d+$/.test(value)?Number(value)*1000:Date.parse(value)-Date.now()
-          retryAt=Date.now()+Math.max(1000,ms||60000)
+          retryAt.set(origin,Date.now()+Math.max(1000,ms||60000))
           throw failure('limit')
         }
         if(res.status>=500) throw failure('network')
         const type=res.headers.get('content-type')?.split(';')[0]
         if(!res.ok || type!==(image?'image/jpeg':'application/json')) throw failure('invalid')
-        const blob=await bounded(res,image?512000:1000000)
+        const blob=await bounded(res,image?512000:kind==='details'||kind==='entities'?3000000:1000000)
         signal.throwIfAborted()
         if(image){
           if(!validJpeg(new Uint8Array(await blob.arrayBuffer()))) throw failure('invalid')
@@ -123,6 +132,11 @@ export function provider(request=fetch,wait=delay){
         }
         try{
           const payload=JSON.parse(await blob.text())
+          if(kind==='entities'){
+            if(!payload?.entities||typeof payload.entities!=='object'||Array.isArray(payload.entities)) throw failure('invalid')
+            return payload.entities
+          }
+          if(kind==='details') return candidates([{show:payload}])[0]
           return wiki?wikiCandidates(payload,kind):candidates(payload)
         }catch{throw failure('invalid')}
       }catch(error){
@@ -153,11 +167,24 @@ export function provider(request=fetch,wait=delay){
     search(title,kind='series'){
       const q=queryTitle(title)
       if(!q) return Promise.reject(failure('title'))
-      if(kind==='film'||kind==='music'){
+      if(['film','music','artist'].includes(kind)){
         const params=new URLSearchParams({action:'wbsearchentities',language:'fr',uselang:'fr',format:'json',origin:'*',limit:'20',search:q})
         return queue(wikidata+'?'+params,false,kind)
       }
       return queue('https://api.tvmaze.com/search/shows?q='+encodeURIComponent(q))
+    },
+    async details(item){
+      if(!creditUrl(item)) throw failure('invalid')
+      if(item.provider==='TVmaze'){
+        const data=await queue('https://api.tvmaze.com/shows/'+item.id+'?embed%5B%5D=episodes&embed%5B%5D=cast',false,'details')
+        if(data.id!==item.id) throw failure('invalid')
+        return data
+      }
+      const root=(await queue(wikiUrl([item.id],true),false,'entities'))[item.id]
+      if(root?.id!==item.id) throw failure('invalid')
+      const ids=related(root)
+      const records=ids.length?await queue(wikiUrl(ids,false),false,'entities'):{}
+      try{return entityDetails(root,records)}catch{throw failure('invalid')}
     },
     poster(url){return posterPattern.test(url)?queue(url,true):Promise.reject(failure('invalid'))},
     close(){control.abort();cache.clear();pending.clear()}
@@ -166,7 +193,7 @@ export function provider(request=fetch,wait=delay){
 
 const active=new Set()
 export function clearOnline(){for(const close of active) close()}
-export function onlinePanel(container,title,signal,accept,kind='series'){
+export function onlinePanel(container,title,signal,accept,kind='series',art,existing){
   const tv=kind==='series', service=tv?'TVmaze':'Wikidata'
   const q=queryTitle(title)
   if(!q || signal?.aborted) return
@@ -198,21 +225,23 @@ export function onlinePanel(container,title,signal,accept,kind='series'){
       container.replaceChildren()
       add(container,'p',service+' recevra le titre « '+q+' » et votre adresse IP. '+(tv?'Les affiches sont facultatives. ':'')+'Les données envoyées ne peuvent pas être rappelées.')
       button(container,'Sur cet appareil',()=>{container.replaceChildren();consent()})
-      button(container,'Autoriser cette recherche',start)
+      button(container,'Autoriser cette recherche',()=>start())
+      if(creditUrl(existing)) button(container,'Actualiser la fiche par son identifiant public',()=>start(existing))
     })
   }
-  async function start(){
+  async function start(selected){
+    if(signal?.aborted || !container.isConnected) return
     container.replaceChildren()
     api=provider()
     active.add(close)
     signal?.addEventListener('abort',close,{once:true})
     observer=new MutationObserver(()=>{if(!valid()) close()})
     observer.observe(document.body,{childList:true,subtree:true})
-    button(container,'Retirer l’autorisation',()=>{close();onlinePanel(container,q,signal,accept,kind)})
+    button(container,'Retirer l’autorisation',()=>{close();onlinePanel(container,q,signal,accept,kind,art,existing)})
     const status=add(container,'p','Recherche…')
     status.setAttribute('role','status')
     try{
-      const data=await api.search(q,kind)
+      const data=selected?[await api.details(selected)]:await api.search(q,kind)
       if(!valid()) return
       status.textContent=data.length?(tv?'Suggestions TVmaze · CC BY-SA':'Suggestions Wikidata · CC0'):'Aucun résultat compatible.'
       for(const item of data){
@@ -222,19 +251,44 @@ export function onlinePanel(container,title,signal,accept,kind='series'){
         link.target='_blank'
         link.rel='noopener noreferrer'
         add(row,'p',item.summary)
+        const extra=add(row,'p','')
+        let enriched=!!selected
+        function describe(){
+          extra.textContent=[item.dates,item.country,item.genres?.join(', '),item.artist,item.saga,
+            item.cast?.length?item.cast.length+' crédits':'',item.episodes?.length?item.episodes.length+' épisodes':''].filter(Boolean).join(' · ')
+        }
+        describe()
+        if(!selected) button(row,'Compléter avec les crédits via les identifiants publics',async event=>{
+          if(!valid()) return
+          const btn=event.currentTarget
+          btn.disabled=true
+          try{
+            const next=await api.details({...item,provider:service})
+            if(!valid()) return
+            Object.assign(item,next)
+            enriched=true
+            describe()
+            btn.remove()
+          }catch(error){
+            if(valid()){extra.textContent=messages[error.code]||messages.network;btn.disabled=false;btn.textContent='Reprendre les échecs'}
+          }
+        })
         if(accept) button(row,tv?'Associer cette fiche à la série':'Associer cette fiche',async event=>{
           if(!valid()) return
           const btn=event.currentTarget
           btn.disabled=true
           try{
-            const {id,name,year,summary}=item
-            await accept({id,name,year,summary,provider:service,selectedAt:Date.now()})
+            const previous=existing?.id===item.id && existing.provider===service?existing:{}
+            const fields=Object.fromEntries(Object.entries(item).filter(([k,v])=>k!=='poster' && v!=null && v!=='' && (!Array.isArray(v)||v.length)))
+            await accept({...previous,...fields,provider:service,selectedAt:Date.now(),enriched:enriched||!!previous.enriched})
           }catch{
             if(valid()){btn.disabled=false;status.textContent='Enregistrement impossible.'}
           }
         })
         if(item.poster) button(row,'Charger cette affiche depuis TVmaze',async event=>{
+          if(!valid()) return
           const btn=event.currentTarget
+          if(navigator.connection?.saveData&&!window.confirm('Le mode économie de données est actif. Charger cette affiche ?')) return
           btn.disabled=true
           try{
             const blob=await api.poster(item.poster)
@@ -246,11 +300,24 @@ export function onlinePanel(container,title,signal,accept,kind='series'){
             if(!img.naturalWidth||img.naturalWidth>800||img.naturalHeight>1200) throw failure('invalid')
             img.alt=item.name
             img.width=160
-            if(valid()) btn.replaceWith(img)
+            if(valid()){
+              btn.replaceWith(img)
+              if(art){
+                const saved=await art.save({id:item.id,provider:service},blob,valid).catch(()=>false)
+                if(valid()) add(row,'small',saved?'Affiche enregistrée sur cet appareil.':'Affiche disponible pour cette consultation.')
+              }
+            }
           }catch{if(valid()) btn.textContent='Affiche indisponible'}
         })
       }
-    }catch(error){if(valid()) status.textContent=messages[error.code]||messages.network}
+    }catch(error){
+      if(valid()){
+        status.textContent=messages[error.code]||messages.network
+        if(!['denied','cancelled'].includes(error.code)) button(container,'Reprendre les échecs',()=>{
+          if(valid()){close();start(selected)}
+        })
+      }
+    }
   }
   consent()
   return close
