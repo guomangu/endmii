@@ -160,3 +160,59 @@ test('Une source masquée puis autorisée retrouve son retrait et sa décision s
   assert.deepEqual(view.removed,[])
   job.close()
 })
+
+test('Pages autorisées et notifications incrémentales sans recopie des vues',async()=>{
+  const entries=Array.from({length:4501},(_,i)=>({id:String(i),name:'Soleil '+i+'.2024.mkv'}))
+  let active=true,view,initial,checks=0,changes=0
+  const session={entries,signal:new AbortController().signal,revision:1,hasEntry:id=>{
+    checks++
+    return active || id!=='0'
+  },openMediaCatalog:()=>({
+    async load({onPage}){
+      await onPage([{...entries[0],title:'Décision',manual:true}])
+      await onPage([{id:'removed',removed:true}])
+      return {rows:[],state:{}}
+    },
+    close(){},save(){}
+  })}
+  const job=createJob(session,{onError:assert.fail,onChange:data=>{
+    if(!view){assert.equal(data.delta,null);initial=data.rows}
+    else if(data.delta){
+      assert.equal(data.rows,initial)
+      assert.ok(data.delta.length<=2000)
+      changes+=data.delta.length
+    }
+    view=data
+  }})
+  await job.start()
+  assert.equal(view.rows.length,entries.length)
+  assert.equal(view.rows[0].title,'Décision')
+  assert.equal(view.removed.length,1)
+  assert.equal(changes,entries.length)
+  assert.ok(checks<entries.length*3)
+  await job.save([{...view.rows[1],removed:true}])
+  assert.equal(view.removed.length,2)
+  assert.equal(view.delta.length,1)
+  active=false
+  session.revision++
+  await job.save([],{})
+  assert.equal(view.delta,null)
+  assert.ok(view.rows.every(row=>row.id!=='0'))
+  job.close()
+  assert.equal(initial.length,0)
+})
+
+test('Un chargement paginé interrompu ne publie aucune vue partielle',async()=>{
+  const events=[],errors=[]
+  const session={signal:new AbortController().signal,openMediaCatalog:()=>({
+    async load({onPage}){
+      await onPage([{id:'a',title:'Privé'}])
+      throw Error('segment absent')
+    },close(){}
+  })}
+  const job=createJob(session,{onError:e=>errors.push(e),onChange:e=>events.push(e)})
+  await job.load()
+  assert.equal(events.length,0)
+  assert.equal(errors.length,1)
+  job.close()
+})

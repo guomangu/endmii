@@ -11,7 +11,7 @@ function refreshSource(prev,row){
     return row
   }
   const next={...prev}
-  for(const key of ['name','parent','media','size','knownTags','mime','revision','modified','importedAt','signature','sidecarCandidates']){
+  for(const key of ['name','parent','media','size','knownTags','mime','revision','modified','importedAt','signature','sidecarCandidates','sidecarOverflow']){
     if(key in row) next[key]=row[key]
     else delete next[key]
   }
@@ -89,31 +89,86 @@ async function* batches(session,roots,batch,signal,rows,useWorker=true){
   }
 }
 
+// A signed offset addresses one of the two stable view arrays. Publishing
+// another 500 sources does not copy or enumerate the previous 100,000.
+function catalogRows(){
+  const offsets=new Map()
+  const visible=[],removed=[]
+  const listFor=position=>position<0?removed:visible
+  const positionOf=(list,index)=>list===removed?~index:index
+  const indexOf=position=>position<0?~position:position
+  function drop(id){
+    const position=offsets.get(id)
+    if(position===undefined) return
+    const list=listFor(position), index=indexOf(position)
+    const last=list.pop()
+    if(index<list.length){
+      list[index]=last
+      offsets.set(last.id,position)
+    }
+    offsets.delete(id)
+  }
+  return {visible,removed,
+    has:id=>offsets.has(id),
+    get(id){
+      const offset=offsets.get(id)
+      if(offset!==undefined) return listFor(offset)[indexOf(offset)]
+    },
+    set(row){
+      const position=offsets.get(row.id), list=row.removed?removed:visible
+      if(position!==undefined && listFor(position)===list) list[indexOf(position)]=row
+      else{
+        if(position!==undefined) drop(row.id)
+        offsets.set(row.id,positionOf(list,list.length))
+        list.push(row)
+      }
+    },
+    revalidate(allowed){
+      let changed=false
+      for(const id of offsets.keys()) if(!allowed(id)){drop(id);changed=true}
+      return changed
+    },
+    clear(){
+      offsets.clear()
+      visible.length=removed.length=0
+    }
+  }
+}
+
 export function createJob(session,{onChange,onError}){
   let store, opening, pending=Promise.resolve(), closed=false, running
-  const rows=new Map()
+  let rows=catalogRows()
+  const changed=new Map()
+  let publishedRevision=session.revision
   let batchLimit=Infinity
   const lifetime=new AbortController()
   let state={}, progress={status:'idle',processed:0,total:null,partial:false}
   const active=()=>!closed&&!session.signal.aborted
   const allowed=id=>!session.hasEntry||session.hasEntry(id)
+  function apply(row){
+    if(!allowed(row.id)) return
+    rows.set(row)
+    changed.set(row.id,row)
+  }
   function recoverMissing(part){
     if(!store.lookup) return
     const missing=[]
     for(const row of part) if(!rows.has(row.id)) missing.push(row.id)
-    if(missing.length) for(const row of store.lookup(missing,{immutable:true})) if(allowed(row.id)) rows.set(row.id,row)
+    if(missing.length) for(const row of store.lookup(missing,{immutable:true})) apply(row)
   }
-  function emit(){
+  function emit(reset=false){
     if(!active()) return
-    const visible=[],removed=[]
-    for(const [id,row] of rows){
-      // Drop the cleartext view on revocation. A later authorised analysis
-      // consults the store before attempting to replace any saved decision.
-      if(!allowed(id)){rows.delete(id);continue}
-      if(row.removed) removed.push(row)
-      else visible.push(row)
+    // Revisit old permissions on each index generation, on interruption,
+    // or when a provider offers no generation counter. New rows were checked
+    // immediately before publication.
+    if(!reset && (publishedRevision!==session.revision ||
+       progress.status==='paused' || session.revision===undefined)){
+      if(rows.revalidate(allowed)) reset=true
     }
-    onChange({rows:visible,removed,state:{...state},progress:{...progress}})
+    publishedRevision=session.revision
+    const delta=reset?null:Array.from(changed.values())
+    changed.clear()
+    onChange({rows:rows.visible,removed:rows.removed,delta,state:{...state},progress:{...progress}})
   }
   function serial(fn,propagate=false){
     const result=pending.then(async()=>{
@@ -122,20 +177,43 @@ export function createJob(session,{onChange,onError}){
     pending=result.catch(error=>{if(!propagate&&active()&&error.name!=='AbortError') onError(error)})
     return propagate?result:pending
   }
-  function hydrate(data){
+  async function hydrate(read){
+    const next=catalogRows()
+    let lastYield=Date.now()
+    const onPage=async page=>{
+      lifetime.signal.throwIfAborted()
+      for(const row of page) if(allowed(row.id)) next.set(row)
+      if(Date.now()-lastYield>=12){
+        await tick()
+        lastYield=Date.now()
+      }
+    }
+    const before=session.revision
+    const data=await read({immutable:true,onPage})
+    if(!active()) return
+    // Older stores and explicit sync return rows directly.
+    for(let i=0;i<data.rows.length;i+=500) await onPage(data.rows.slice(i,i+500))
+    if(!active()) return
+    if(session.revision!==before || session.revision===undefined) next.revalidate(allowed)
     rows.clear()
-    for(const row of data.rows) if(allowed(row.id)) rows.set(row.id,row)
+    rows=next
     state=data.state??{}
     progress=state.checkpoint?{...state.checkpoint,status:'paused'}:{status:'idle',processed:0,total:null,partial:false}
-    emit()
+    emit(true)
   }
   function load(){
     if(!opening) opening=serial(async()=>{
       const db=await openCatalog(session)
       if(!active()){db.close();return}
-      store=db
-      const data=await store.load({immutable:true})
-      if(active()) hydrate(data)
+      try{
+        await hydrate(options=>db.load(options))
+        if(active()) store=db
+        else db.close()
+      }catch(error){
+        db.close()
+        opening=undefined
+        throw error
+      }
     })
     return opening
   }
@@ -152,7 +230,7 @@ export function createJob(session,{onChange,onError}){
     }
     if(!active()) return
     state=next
-    for(const r of delta) rows.set(r.id,r)
+    for(const r of delta) apply(r)
   }
   function interrupt(){
     running?.abort()
@@ -214,7 +292,7 @@ export function createJob(session,{onChange,onError}){
             check()
             progress=next
             dirty||=delta.length>0
-            if((!shown&&dirty)||Date.now()-last>Math.min(2000,250+rows.size/50)){
+            if((!shown&&dirty)||changed.size>=2000||Date.now()-last>350){
               emit()
               last=Date.now()
               shown||=dirty
@@ -252,6 +330,7 @@ export function createJob(session,{onChange,onError}){
     interrupt()
     store?.close()
     rows.clear()
+    changed.clear()
     state={}
     session.signal.removeEventListener('abort',close)
   }
@@ -275,8 +354,7 @@ export function createJob(session,{onChange,onError}){
     save(delta,patch={}){return serial(async()=>{await commit(delta,patch);emit()},true)},
     sync(){return serial(async()=>{
       if(running) throw new Error('Suspendez l’analyse avant la synchronisation.')
-      const data=await store.sync({immutable:true})
-      if(active()) hydrate(data)
+      await hydrate(options=>store.sync(options))
     },true)}
   }
 }
