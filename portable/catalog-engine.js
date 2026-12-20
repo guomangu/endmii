@@ -11,8 +11,9 @@ const episodePattern=/(?:^| )(?:s(?:aison|eason)?|staffel|temporada) ?(\d{1,3}) 
 const audio=/^(?:mp3|m4a|aac|wav|ogg|oga|opus|flac|aiff|wma|m4b)$/
 const video=/^(?:mp4|m4v|mov|webm|mkv|ogv|avi|wmv|mpg|mpeg|m2ts|flv)$/
 const aux=/^(?:srt|vtt|ass|ssa|sub|nfo|jpg|jpeg|png|webp|m3u8?|cue)$/
-const technical=/\b(?:2160p|1080[pi]|720p|480p|\d{3,4}x\d{3,4}|WEB[- .]?DL|Blu[- ]?Ray|HEVC|[hx]26[45]|AV1|HDR10(?:\+(?!\w)|\b)|VOSTFR|MULTi|DTS|FLAC|\d{2,3}kbps)(?!\w)/gi
+const technical=/(?<![\p{L}\p{N}])(?:4k|2160p|1080[pi]|720p|480p|\d{3,4}x\d{3,4}|WEB[- .]?DL|Blu[- ]?Ray|HEVC|[hx]26[45]|AV1|HDR10(?:\+(?!\w)|\b)|VOSTFR|MULTi|DTS|FLAC|\d{2,3}kbps)(?![\p{L}\p{N}])/giu
 
+const dub=/(?<![\p{L}\p{N}])vf[fi]?(?![\p{L}\p{N}])/giu
 const arcName=/^arc (.+)$/i
 const datePattern=/(?:^| )((?:19|20)\d\d)[ -](\d\d)[ -](\d\d)(?= |$)/
 const channel=/(?<=\b(?:DTS|AAC|AC3|DD)[ ._-])[257]\.1\b/gi
@@ -131,6 +132,12 @@ function absoluteSeries(row,stem,context,group,neighbours){
   if(match[3]) row.releaseRevision=+match[3]
   const release=/^\[([^\]]{1,64})\]/.exec(stem)
   if(release) row.releaseGroup=release[1]
+  // The range alone is not evidence of animation. Require a release
+  // group, dual French distribution and a long absolute run together.
+  if(end-start>=20&&/^\[[^\]]{1,64}\]/.test(context)&&/\bvf[fi]?\b/i.test(context)&&/\bvostfr\b/i.test(context)){
+    row.anime=true
+    row.animeEvidence='release'
+  }
   return group('series',title,row.year)
 }
 
@@ -157,10 +164,27 @@ function classify(e,folders,stem,isAudio,neighbours){
   }
   const indications=Array.from(stem.matchAll(technical),m=>({value:m[0],offset:m.index}))
   for(const m of stem.matchAll(channel)) indications.push({value:m[0],offset:m.index})
-  if(indications.length) row.indications=indications
-  const label=labelFor(stem)
-  if(!(isAudio&&e.knownTags?.title)&&(!label||/^(?:(?:img|vid|dsc|pxl|mov) ?\d+.*|download|track ?\d+|video|vidéo|[\da-f-]{24,})$/i.test(label))) return row
+  const isVideo=video.test(e.name.split('.').pop().toLowerCase())
+  if(isVideo){
+    for(const m of stem.matchAll(dub)){
+      indications.push({value:m[0],offset:m.index})
+      row.audioLanguageHint='Français'
+    }
+    if(indications.some(h=>/^vostfr$/i.test(h.value))) row.subtitleLanguageHint='Français'
+  }
+  if(indications.length) row.indications=indications.sort((a,b)=>a.offset-b.offset)
+  const label=labelFor(isVideo?stem.replace(dub,' '):stem)
+  if(/^(?:(?:img|vid|dsc|pxl|mov|mvimg|screenshot|capture d’écran) ?[- ]?\d+.*|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}(?: .*|$))$/i.test(label)){
+    row.personal=true
+    row.reason='Nom personnel ou opaque, classement local'
+    return row
+  }
+  if(!(isAudio&&e.knownTags?.title)&&(!label||/^(?:download|track ?\d+|video|vidéo|[\da-f-]{24,})$/i.test(label))) return row
   function group(type,title,...parts){
+    if(type==='series'&&folders.some(f=>/^anim[ée]s?$/i.test(clean(string(f.name,1024))))){
+      row.anime=true
+      row.animeEvidence='folder'
+    }
     return Object.assign(row,{type,title,group:JSON.stringify([type,key(title),...parts]),review:false,reason:'Classement local probable'})
   }
   if(/\.(?:cbz|cbr|epub)$/i.test(e.name)) return illustrated(row,stem,folders,group)
@@ -187,7 +211,11 @@ function classify(e,folders,stem,isAudio,neighbours){
     if(tags.year) row.year=Number(tags.year)
     if(!album && /^\d+$/.test(label)) return row
     Object.assign(row,{album,artist,albumArtist,title})
-    if(artist) row.artists=artist.split(/ +(?:feat\.?|ft\.?|featuring) +/i).filter(Boolean)
+    const credits=artist.split(/ +(?:feat\.?|ft\.?|featuring) +/i).filter(Boolean)
+    const guest=/[ (\[]+(?:feat\.?|ft\.?|featuring) +([^\])]+)[\])]?$/i.exec(title)
+    if(guest) credits.push(guest[1].trim())
+    if(credits.length) row.artists=[...new Set(credits)]
+    if(/\bremix\b/i.test(title)) row.mix='remix'
     if((tags.track&&number&&+tags.track!==+number[2])||
        (tags.disc&&disc&&+tags.disc!==+disc[1])||
        (disc&&number?.[1]&&+disc[1]!==+number[1])||
@@ -351,7 +379,7 @@ function dependencies(e,folders,stem,context){
   const ids=context.sidecars.size?context.sidecars.get(JSON.stringify([e.parent,key(stem)])):null
   // The token is keyed by source id in the caller's map. No hash collisions,
   // no repeated field names or duplicated immediate parent id in every record.
-  return JSON.stringify([4,e.parent,e.name,e.size,e.mime,e.modified,e.revision,e.importedAt,e.media,
+  return JSON.stringify([5,e.parent,e.name,e.size,e.mime,e.modified,e.revision,e.importedAt,e.media,
     e.knownTags,e.partial,...folders.map((f,i)=>i?[f.id,string(f.name,1024)]:string(f.name,1024)),
     series,ids?.length<=8?ids.slice().sort():ids?'overflow':null])
 }
