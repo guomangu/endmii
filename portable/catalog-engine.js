@@ -93,6 +93,7 @@ function classify(e,folders,stem,isAudio){
       }
     }
     if(n!=null||season) row.season=Number(n??season[1])
+    else { row.reason='Saison à confirmer'; return row }
     if(season&&row.season!==+season[1]){ row.reason='Saisons contradictoires'; return row }
     if(!title||!prefix&&generic.test(title)) return row
     return group('series',title,folders[season?1:0]?.id||'')
