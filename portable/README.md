@@ -1,6 +1,6 @@
 # GUUU portable
 
-Dans la version de travail, **Plan et suivi → Gérer les sources** ouvre les autorisations sans les modifier. Le bilan distingue le mode local, le choix du profil et les services indisponibles sur ce client.
+Dans la RC29, **Plan et suivi → Gérer les sources** ouvre les autorisations sans les modifier. Le bilan distingue le mode local, le choix du profil et les services indisponibles sur ce client.
 
 Pour les exports Linux par ajout non atomique, `export-files.js` conserve les deux positions possibles avant fermeture. La reprise vérifie le préfixe et les octets partiels. Les écritures transactionnelles du navigateur conservent la validation après fermeture.
 
