@@ -572,9 +572,17 @@ export function openCastDialog({player=null,statusEl=null}={}){
   controls.className='actions'
   let abortScan, poll
   const view=active
-  const media=view && player && view.player===player ? {
+  if(view && player && view.player===player && !view.cancel.signal.aborted && !view.castReader){
+    view.castReader=createCastReader(view.session,view.entry)
+    view.cancel.signal.addEventListener('abort',()=>{
+      void coord.stopSession()
+      view.castReader.clear()
+      view.castReader=null
+    },{once:true})
+  }
+  const media=view?.castReader && player && view.player===player ? {
     kind:player.tagName==='VIDEO'?'video':'audio',mime:format(view.entry),size:view.entry.size,
-    readRange:createCastReader(view.session,view.entry)
+    readRange:view.castReader
   } : null
   const eligible=media && media.size>0 && Number.isSafeInteger(media.size) && ['video/mp4','audio/mp4','audio/mpeg'].includes(media.mime)
   const report=msg=>{
