@@ -86,3 +86,55 @@ test('Wikimedia sitelinks, namespace, backlink and business errors survive trans
     assert.deepEqual(await (await c.resolve(request,denied)).json(),payload)
   }
 })
+function exchange(){
+  const pages=new Map()
+  const remote={
+    list:prefix=>[...pages.keys()].filter(k=>k.startsWith(prefix)),
+    get:path=>pages.get(path),put:(path,value)=>{assert.ok(!pages.has(path));pages.set(path,value)}
+  }
+  async function device(name,access='owner'){
+    const session={id:'a',access,signal:new AbortController().signal}
+    return createKnowledge(session,key,{...identity,origin:name},createMemoryIndexBackend(),remote)
+  }
+  return {pages,device}
+}
+test('A03–04 encrypted owner exchange across isolated profiles without editorial access',async()=>{
+  const {pages,device}=exchange()
+  const a=await device('web'), b=await device('rpm')
+  const search={...spec,url:'https://api.tvmaze.com/search/shows?q=Secret',kind:'series'}
+  await a.resolve(spec,()=>fresh())
+  await a.resolve(search,()=>Response.json([{show:series}]))
+  assert.equal(pages.size,0)
+  assert.deepEqual(await a.sync(),{exported:2,imported:0,purged:0})
+  assert.equal(pages.size,1)
+  for(const [path,value] of pages){
+    assert.match(path,/^catalog\/knowledge-v1\/\d+\/[a-f0-9]{64}$/)
+    assert.ok(!Buffer.from(value).includes('Private Name'))
+  }
+  assert.equal((await b.sync()).imported,2)
+  assert.equal((await (await b.resolve(search,denied)).json())[0].show.id,123)
+  assert.equal((await (await b.resolve(spec,denied)).json()).id,123)
+  assert.equal((await b.readEpisodes(123,'a',()=>true)).length,2)
+  assert.equal((await b.sync()).exported,0)
+  assert.equal(pages.size,1)
+  await a.purge('tvmaze')
+  await a.sync()
+  assert.equal((await b.sync()).purged,2)
+  assert.deepEqual(await b.readEpisodes(123,'a',()=>true),[])
+  const c=await device('pwa')
+  assert.equal((await c.sync()).imported,0)
+  const guest=await device('guest','reader')
+  await assert.rejects(guest.sync(),{code:'denied'})
+})
+test('unshareable and expired projections never leave the device',async()=>{
+  const {device,pages}=exchange()
+  for(const [i,cc] of ['no-store','max-age=0','private','no-cache'].entries()){
+    const db=await device('device'+i)
+    await db.resolve(spec,()=>fresh({'cache-control':cc}))
+    assert.equal((await db.sync()).exported,0)
+  }
+  const db=await device('other')
+  await db.resolve({...spec,scope:'alternate'},()=>fresh())
+  assert.equal((await db.sync()).exported,0)
+  assert.equal(pages.size,0)
+})

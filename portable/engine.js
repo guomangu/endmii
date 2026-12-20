@@ -849,7 +849,8 @@ class Session {
   async openCatalogKnowledge(){
     const {createKnowledge}=await import('./catalog-knowledge.js')
     this.#active()
-    return createKnowledge(this,this.#key,{...this.#localIndexIdentity(),nativeProfile:this.#uploadProfile})
+    return createKnowledge(this,this.#key,{...this.#localIndexIdentity(),nativeProfile:this.#uploadProfile},
+      undefined,this.#access==='owner' ? this.#store : null)
   }
   async openMediaCatalog(){
     const {createCatalog}=await import('./catalog-store.js')
