@@ -244,9 +244,9 @@ export function provider(request=()=>Promise.reject(failure('denied')),wait=dela
   }
 }
 
-export function scopedProvider(session,{taskId,groupId,allowed,signal,deferred=false}){
+export function scopedProvider(session,{taskId,groupId,allowed,signal,deferred=false,onTransfer}){
   const api=provider((url,init,meta)=>onlineRequest(session,
-    {...meta,url,taskId,groupId,allowed,signal,deferred},init),delay,true)
+    {...meta,url,taskId,groupId,allowed,signal,deferred,onTransfer},init),delay,true)
   const close=()=>api.close()
   signal?.addEventListener('abort',close,{once:true})
   return {...api,close(){

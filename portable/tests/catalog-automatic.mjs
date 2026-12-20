@@ -41,7 +41,18 @@ test('148 épisodes, doublons et rejeu depuis le cache chiffré',async t=>{
   const {urls,saved,run}=await fixture(t,url=>url.pathname.startsWith('/search')?[{show}]:show)
   const rows=Array.from({length:148},(_,i)=>({...series,id:String(i),absolute:i+1}))
   for(let i=0;i<2;i++){
-    const result=await run([rows.slice(0,40),rows,rows])
+    const events=[]
+    const result=await run([rows.slice(0,40),rows,rows],{progress:event=>events.push(event)})
+    assert.equal(result.total,1)
+    assert.equal(result.processed,1)
+    assert.equal(result.sent,i===0?2:0)
+    assert.equal(result.hits,i===0?0:2)
+    assert.equal(result.active+result.queued,0)
+    if(i===0){
+      assert.ok(events.some(e=>e.queued===1))
+      assert.deepEqual(events.filter(e=>e.active).map(e=>e.sent),[1,2])
+    }
+    assert.ok(events.every(e=>!JSON.stringify(e).includes(series.title)))
     assert.equal(result.files,148)
     assert.equal(result.matched,1)
   }
@@ -140,4 +151,16 @@ test('Série sans année · insuffisance de preuves, noms privés et années loc
   await run([[undated(1,'Vacances'),undated(2,'Vacances')]])
   await run([[undated(1),undated(2)],[{...series,manual:true}]])
   assert.deepEqual(urls,[])
+})
+
+test('Révocation pendant la recherche · aucun détail, aucune écriture',async t=>{
+  const {urls,saved,run}=await fixture(t,(_url,session)=>{
+    configureOnline(session,{...config,automatic:false})
+    return [{show}]
+  })
+  const result=await run([[series]])
+  assert.equal(urls.length,1)
+  assert.equal(result.sent,1)
+  assert.equal(result.files,0)
+  assert.equal(saved.length,0)
 })
