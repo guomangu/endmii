@@ -7,6 +7,14 @@ import {base,origin,storage,unexpected,objects} from './mock-s3.mjs'
 const browser=await launchFixture({loopback:true})
 try{
   const page=await browser.newPage({serviceWorkers:'block',viewport:{width:1366,height:900}})
+  const poster='https://static.tvmaze.com/uploads/images/medium_portrait/1/10.jpg'
+  const jpeg=Buffer.from(await page.evaluate(()=>{
+    const canvas=document.createElement('canvas')
+    canvas.width=48
+    canvas.height=72
+    return canvas.toDataURL('image/jpeg').split(',')[1]
+  }),'base64')
+  let images=0
   const attempts=[], external=[], sync=[]
   const bundle=process.env.CATALOG_WEB_DIR
   let syncing=false
@@ -25,9 +33,13 @@ try{
       return route.fulfill({json:{search:[{label:'Orbite',id:'Q42',description:'film de 2020'}]},
         headers:{'access-control-allow-origin':'*'}})
     }
+    if(req.url()===poster){
+      images++
+      return route.fulfill({body:jpeg,contentType:'image/jpeg',headers:{'access-control-allow-origin':'*'}})
+    }
     if(url.origin==='https://api.tvmaze.com'){
       external.push(req.url())
-      return route.fulfill({json:[{show:{id:123,name:'Nord',summary:'<p>Synopsis fictif</p>'}}],headers:{'access-control-allow-origin':'*'}})
+      return route.fulfill({json:[{show:{id:123,name:'Nord',image:{medium:poster},summary:'<p>Synopsis fictif</p>'}}],headers:{'access-control-allow-origin':'*'}})
     }
     if(watching && url.origin===origin){
       if(syncing && (url.searchParams.get('prefix')||url.pathname).includes('/catalog/v1/')){
@@ -106,6 +118,9 @@ try{
     else assert.ok(await home.isHidden())
   }
   assert.deepEqual(external,[])
+  await home.getByText('Sur cet appareil',{exact:true}).click()
+  await home.getByText('Proposer les recherches en ligne').click()
+  await home.getByText('Fiches et illustrations en ligne',{exact:true}).waitFor()
   await nord.click()
   await home.getByText('Compléter en ligne').click()
   assert.deepEqual(external,[])
@@ -115,6 +130,10 @@ try{
   assert.equal(await home.getByText('Synopsis fictif').count(),0)
   await home.getByText('Compléter en ligne').click()
   await home.getByText('Autoriser cette recherche').click()
+  assert.equal(images,0)
+  await home.getByText('Charger cette affiche depuis TVmaze').click()
+  await home.getByText('Affiche enregistrée sur cet appareil.',{exact:true}).waitFor()
+  assert.equal(images,1)
   await home.getByText('Associer cette fiche à la série').click()
   await nord.click()
   await home.getByText('Synopsis fictif').waitFor()
@@ -145,6 +164,10 @@ try{
   await nord.click()
   await home.getByText('Synopsis fictif').waitFor()
   assert.equal(external.length,2)
+  const cached=home.locator('.mc-feature img')
+  await cached.waitFor()
+  assert.equal(await cached.evaluate(img=>img.naturalWidth),48)
+  assert.equal(images,1)
   // A reidentification preview must not silently overwrite validated metadata.
   const action=name=>home.getByRole('button',{name,exact:true})
   await action('Réidentifier').click()
