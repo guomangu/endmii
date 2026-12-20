@@ -50,101 +50,166 @@ struct Stream {
     bridge: Bridge,
 }
 
-type Reader = Box<dyn Fn(u64, usize) -> std::io::Result<Vec<u8>> + Send + Sync>;
-type Ranges = Arc<Mutex<std::collections::HashMap<String, mpsc::SyncSender<String>>>>;
-
-fn range_bytes(data: &str, len: usize) -> std::io::Result<Vec<u8>> {
-    if data.len() != 2 * len || len == 0 || len > 262144 {
-        return Err(std::io::ErrorKind::InvalidData.into());
+type SendFrame = (String, mpsc::SyncSender<()>);
+struct Secure {
+    id: String,
+    tx: Option<mpsc::SyncSender<SendFrame>>,
+    child: std::process::Child,
+}
+impl Drop for Secure {
+    fn drop(&mut self) {
+        self.tx.take();
+        // Closing stdin asks the controller to quit the TV application.
+        for _ in 0..20 {
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
-    hex::decode(data).map_err(|_| std::io::ErrorKind::InvalidData.into())
 }
 
-fn portable_command(state: &Casting, op: &str, p: &Value, reader: Reader) -> Reply<Value> {
+fn app_id() -> Option<String> {
+    let source = std::env::var("GUUU_CAST_APP_ID")
+        .ok()
+        .or_else(|| std::fs::read_to_string("/etc/guuu/cast-app-id").ok())?;
+    let id = source.trim();
+    (id.len() == 8
+        && id.bytes().all(|c| c.is_ascii_hexdigit())
+        && !id.eq_ignore_ascii_case("CC1AD845"))
+    .then(|| id.to_ascii_uppercase())
+}
+
+fn secure(
+    state: &Casting,
+    op: &str,
+    payload: &Value,
+    deliver: impl Fn(String, Value) + Send + 'static,
+) -> Reply<Value> {
+    use std::io::{BufRead, BufReader, Write};
+    let id = payload["id"].as_str().ok_or(FAILED)?;
+    if id.len() != 36
+        || !id.bytes().enumerate().all(|(i, b)| {
+            if matches!(i, 8 | 13 | 18 | 23) {
+                b == b'-'
+            } else {
+                b.is_ascii_hexdigit()
+            }
+        })
+    {
+        return Err(FAILED.into());
+    }
     let mut cast = state.lock().map_err(|_| FAILURE)?;
-    let id = p["id"].as_str().ok_or(FAILED)?;
-    if id.len() != 32 || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
+    if op == "secure-close" {
+        if cast.secure.as_ref().is_some_and(|s| s.id == id) {
+            cast.secure = None;
+        }
+        return Ok(json!(true));
+    }
+    if op == "secure-send" {
+        let session = cast.secure.as_ref().filter(|s| s.id == id).ok_or(FAILED)?;
+        let msg = &payload["message"];
+        if msg["id"] != id || !matches!(msg["type"].as_str(), Some("hello" | "pair" | "packet")) {
+            return Err(FAILED.into());
+        }
+        let line = msg.to_string();
+        if line.len() > 60000 {
+            return Err(FAILED.into());
+        }
+        let (ack, done) = mpsc::sync_channel(1);
+        session
+            .tx
+            .as_ref()
+            .ok_or(FAILED)?
+            .try_send((line, ack))
+            .map_err(|_| FAILED)?;
+        done.recv_timeout(Duration::from_secs(5))
+            .map_err(|_| FAILED)?;
+        return Ok(json!(true));
+    }
+    let app = app_id().ok_or(
+        "Configurez GUUU_CAST_APP_ID ou /etc/guuu/cast-app-id pour la diffusion sécurisée.",
+    )?;
+    let route = payload["route"].as_str().ok_or(FAILED)?;
+    if cast
+        .discovered
+        .is_none_or(|t| t.elapsed() > Duration::from_secs(180))
+    {
         return Err(FAILED.into());
     }
-    if op == "control" && cast.portable_id.as_deref() != Some(id) {
-        return Err(FAILED.into());
-    }
-    match op {
-        "start" => {
-            let route = p["route"].as_str().ok_or(FAILED)?;
-            let mime = ["video/mp4", "audio/mpeg", "audio/mp4"]
-                .into_iter()
-                .find(|m| Some(*m) == p["mime"].as_str())
-                .ok_or(FAILED)?;
-            let size = p["size"]
-                .as_u64()
-                .filter(|n| (1..=2_u64 << 40).contains(n))
-                .ok_or(FAILED)?;
-            if p["consent"] != true || !cast.devices.iter().any(|d| d.public.id == route) {
-                return Err(FAILED.into());
-            }
-            if cast
-                .discovered
-                .is_none_or(|t| t.elapsed() > Duration::from_secs(180))
+    let device = cast
+        .devices
+        .iter()
+        .find(|d| d.public.id == route && d.public.protocol == "Cast" && d.address.is_private())
+        .ok_or(FAILED)?
+        .private
+        .clone();
+    cast.secure = None;
+    let python = resolve_python().ok_or(FAILED)?;
+    let mut child = Command::new(python)
+        .env_clear()
+        .args(["-I", "-B", "-u", "-c", include_str!("cast_secure.py")])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| FAILED)?;
+    let mut input = child.stdin.take().ok_or(FAILED)?;
+    let mut output = BufReader::new(child.stdout.take().ok_or(FAILED)?);
+    let (tx, rx) = mpsc::sync_channel::<SendFrame>(1);
+    let session = Secure {
+        id: id.to_owned(),
+        tx: Some(tx),
+        child,
+    };
+    writeln!(input, "{}", json!({"id":id,"device":device,"appId":app})).map_err(|_| FAILED)?;
+    let (ready, wait) = mpsc::sync_channel(1);
+    let sid = id.to_owned();
+    std::thread::spawn(move || {
+        let mut first = true;
+        loop {
+            let mut line = String::new();
+            if !matches!(
+                output.by_ref().take(60001).read_line(&mut line),
+                Ok(1..=60000)
+            ) || !line.ends_with('\n')
             {
-                return Err(FAILED.into());
+                break;
             }
-            let receiver = cast
-                .devices
-                .iter()
-                .find(|d| d.public.id == route)
-                .ok_or(FAILED)?;
-            let target = receiver.private.clone();
-            let address = receiver.address;
-            cast.stop()?;
-            let deadline = Deadline::unlimited();
-            let (bridge, url) = Bridge::portable_cast(
-                size,
-                reader,
-                mime,
-                address,
-                target["protocol"] == "Cast",
-                deadline,
-            )?;
-            let generation = Arc::new(());
-            let tx = controls(state, deadline, generation.clone())?;
-            send(json!({"action":"start","device":target,"url":url,"mime":mime}))?;
-            let actions = tx.clone();
-            let player = crate::mpris::Player::start(move |name| {
-                let _ = actions.try_send(name.to_owned());
-            });
-            cast.playing = Some(Stream {
-                bridge,
-                target,
-                deadline,
-                paused: false,
-                generation,
-                player,
-                _keep_timer: tx,
-                inhibitor: inhibit(),
-            });
-            cast.portable_id = Some(id.to_owned());
-            return Ok(json!({"sessionId":id,"state":"loading"}));
+            let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+                break;
+            };
+            if first {
+                if msg["ready"] != true || ready.send(()).is_err() {
+                    break;
+                }
+                first = false;
+            } else if msg["id"] == sid && msg["type"].is_string() {
+                deliver(sid.clone(), msg);
+            }
         }
-        "control" if p["action"] == "position" => {
-            cast.expire();
-            let stream = cast.playing.as_ref().ok_or(FAILED)?;
-            return invoke(json!({"action":"position","device":stream.target}))
-                .map_err(|_| FAILED.into());
+        if !first {
+            deliver(sid.clone(), json!({"id":sid,"type":"error"}));
         }
-        "control" => cast.apply(
-            p["action"].as_str().ok_or(FAILED)?,
-            p["value"].as_f64().unwrap_or_default(),
-            send,
-        )?,
-        _ => return Err(FAILED.into()),
-    }
+    });
+    wait.recv_timeout(Duration::from_secs(20))
+        .map_err(|_| FAILED)?;
+    std::thread::spawn(move || {
+        for (line, ack) in rx {
+            if writeln!(input, "{line}").is_err() || ack.send(()).is_err() {
+                break;
+            }
+        }
+    });
+    cast.secure = Some(session);
     Ok(json!(true))
 }
 
 #[derive(Default)]
 pub struct Cast {
-    portable_id: Option<String>,
+    secure: Option<Secure>,
     devices: Vec<Device>,
     discovered: Option<Instant>,
     playing: Option<Stream>,
@@ -281,7 +346,6 @@ fn inhibit() -> Option<std::process::ChildStdin> {
 impl Cast {
     fn expire(&mut self) {
         if self.playing.as_ref().is_some_and(|s| s.deadline.expired()) {
-            self.portable_id = None;
             self.expired = true;
             self.playing = None;
         }
@@ -302,7 +366,7 @@ impl Cast {
     fn stop(&mut self) -> Reply<()> {
         self.expire();
         self.expired = false;
-        self.portable_id = None;
+        self.secure = None;
         if let Some(stream) = self.playing.take() {
             let Stream {
                 target,
@@ -490,13 +554,8 @@ pub fn attach(view: &webkit2gtk::WebView, root: &str) {
     let weak = view.downgrade();
     let state: Casting = Arc::new(Mutex::new(self::Cast::default()));
 
-    let ranges = Ranges::default();
     let closed = state.clone();
-    let outstanding = ranges.clone();
     view.connect_destroy(move |_| {
-        if let Ok(mut map) = outstanding.lock() {
-            map.clear();
-        }
         let closed = closed.clone();
         std::thread::spawn(move || clear(&closed));
     });
@@ -509,7 +568,7 @@ pub fn attach(view: &webkit2gtk::WebView, root: &str) {
             return;
         };
         let raw = value.to_str();
-        if raw.len() > 526336 {
+        if raw.len() > 65536 {
             return;
         }
         let Ok(req) = serde_json::from_str::<BridgeReq>(&raw) else {
@@ -527,37 +586,10 @@ pub fn attach(view: &webkit2gtk::WebView, root: &str) {
         let id = req.id;
         let op = req.op;
         let payload = req.payload;
-        // Range replies must not wait on Cast: the receiver may read during start.
-        if op == "range" {
-            if let Ok(mut map) = ranges.lock()
-                && let Some(tx) = map.remove(&id)
-            {
-                let _ = tx.try_send(payload.as_str().unwrap_or_default().into());
-            }
-            return;
-        }
-        let ranges = ranges.clone();
         let target = glib::SendWeakRef::from(view.downgrade());
         let origin = expected.clone();
-        let session = payload["id"].as_str().unwrap_or_default().to_owned();
-        let reader: Reader = Box::new(move |offset, length| {
-            use std::io::ErrorKind;
-            if length == 0 || length > 262144 {
-                return Err(ErrorKind::InvalidInput.into());
-            }
-            let mut random = [0; 16];
-            getrandom::fill(&mut random).map_err(|_| ErrorKind::Other)?;
-            let ticket = hex::encode(random);
-            let (tx, rx) = mpsc::sync_channel(1);
-            {
-                let mut map = ranges.lock().map_err(|_| ErrorKind::Other)?;
-                if map.len() >= 8 {
-                    return Err(ErrorKind::WouldBlock.into());
-                }
-                map.insert(ticket.clone(), tx);
-            }
-            let script =
-                format!("window.guuuCastRead?.('{session}','{ticket}',{offset},{length});");
+        let deliver = move |session: String, message: Value| {
+            let script = format!("window.guuuSecureMessage?.('{session}',{message});");
             let target = target.clone();
             let origin = origin.clone();
             glib::MainContext::default().spawn(async move {
@@ -567,10 +599,7 @@ pub fn attach(view: &webkit2gtk::WebView, root: &str) {
                     view.evaluate_javascript(&script, None, None, gio::Cancellable::NONE, |_| {});
                 }
             });
-            let data = rx.recv_timeout(Duration::from_secs(30));
-            ranges.lock().map_err(|_| ErrorKind::Other)?.remove(&ticket);
-            range_bytes(&data.map_err(|_| ErrorKind::TimedOut)?, length)
-        });
+        };
         let state = state.clone();
         let weak = view.downgrade();
         let expected = expected.clone();
@@ -605,17 +634,14 @@ pub fn attach(view: &webkit2gtk::WebView, root: &str) {
                         Err(msg) => json!({"error": "discover-failed", "message": msg}),
                     }
                 }
-                "start" | "control" => match portable_command(&state, &op, &payload, reader) {
-                    Ok(value) => json!({"value":value}),
-                    Err(_) => json!({"error":"failed","message":FAILED}),
-                },
+                "secure-open" | "secure-send" | "secure-close" => {
+                    match secure(&state, &op, &payload, deliver) {
+                        Ok(value) => json!({"value":value}),
+                        Err(msg) => json!({"error":"secure-failed","message":msg}),
+                    }
+                }
                 "stop" => {
                     if let Ok(mut cast) = state.lock() {
-                        if let Some(id) = payload["id"].as_str()
-                            && cast.portable_id.as_deref() != Some(id)
-                        {
-                            return json!({"value":false});
-                        }
                         let _ = cast.stop();
                     }
                     json!({"value": true})
@@ -653,61 +679,8 @@ pub async fn cast_start(
     consent: bool,
     minutes: Option<u16>,
 ) -> Reply<()> {
-    crate::run(move || {
-        let limit = duration(minutes)?;
-        if !consent {
-            return Err("Accord explicite requis.".into());
-        }
-        let state = app.state::<Casting>();
-        let mut cast = state.lock().map_err(|_| FAILURE)?;
-        let session = app.state::<Session>().inner().clone();
-        unlocked(&session)?;
-        if cast
-            .discovered
-            .is_none_or(|t| t.elapsed() > Duration::from_secs(180))
-        {
-            return Err("Relancez la recherche de récepteurs.".into());
-        }
-        let receiver = cast
-            .devices
-            .iter()
-            .find(|d| d.public.id == device)
-            .ok_or(FAILED)?;
-        let target = receiver.private.clone();
-        let address = receiver.address;
-        cast.stop()?;
-        let deadline = Deadline::new(limit);
-        let (bridge, url, mime) = Bridge::cast(
-            session,
-            &id,
-            page,
-            address,
-            target["protocol"] == "Cast",
-            deadline,
-        )?;
-        let generation = Arc::new(());
-        let tx = controls(state.inner(), deadline, generation.clone())?;
-        if deadline.expired() {
-            return Err("Diffusion expirée.".into());
-        }
-        send(json!({"action":"start","device":target,"url":url,"mime":mime}))?;
-        let actions = tx.clone();
-        let player = crate::mpris::Player::start(move |name| {
-            let _ = actions.try_send(name.to_owned());
-        });
-        cast.playing = Some(Stream {
-            bridge,
-            target,
-            deadline,
-            paused: false,
-            generation,
-            player,
-            _keep_timer: tx,
-            inhibitor: inhibit(),
-        });
-        Ok(())
-    })
-    .await
+    let _ = (app, id, device, page, consent, minutes);
+    Err("Diffusion en clair désactivée. Utilisez le Drive sécurisé.".into())
 }
 
 fn control(action: &str, value: f64) -> Reply<f64> {
@@ -809,19 +782,9 @@ fn cast_commands_follow_only_the_current_stream() {
 }
 
 #[test]
-fn cast_portable_checks_ranges_consent_and_size() {
-    assert_eq!(range_bytes("0102", 2).unwrap(), vec![1, 2]);
-    assert!(range_bytes("0102", 1).is_err());
-    assert!(range_bytes("ZZ", 1).is_err());
+fn cast_refuses_unpaired_or_stale_session() {
     let state = Casting::default();
-    let device = parse(json!({"ip":"192.168.1.7","name":"TV","protocol":"DLNA"})).unwrap();
-    let mut p =
-        json!({"id":"a".repeat(32),"route":device.public.id,"mime":"video/mp4","size":(5_u64<<30)});
-    state.lock().unwrap().devices.push(device);
-    let start = |p: &Value| portable_command(&state, "start", p, Box::new(|_, _| panic!()));
-    assert!(start(&p).is_err());
-    p["consent"] = json!(true);
-    assert!(start(&p).is_err()); // no fresh discovery
-    p["size"] = json!(u64::MAX);
-    assert!(start(&p).is_err());
+    let p = json!({"id":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","route":"tv"});
+    assert!(secure(&state, "secure-open", &p, |_, _| {}).is_err());
+    assert!(secure(&state, "secure-send", &p, |_, _| {}).is_err());
 }
