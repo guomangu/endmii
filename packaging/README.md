@@ -146,3 +146,5 @@ Tout échec bloque le lot. Ce script ne construit, ne signe, n’installe et ne 
 Après construction, comparer les ressources servies, octet par octet, avec `python3 packaging/verify-served.py ARCHIVE.zip https://exemple.org/portable/`. Le script affiche le SHA-256 du ZIP et renvoie un échec en cas d’écart, de redirection ou d’erreur réseau. Il ne consulte pas le cache du téléphone.
 
 Le RPM Fedora 44 demande PyChromecast pour le canal Cast local. Vérifier la transaction avec `dnf --assumeno install ./guuu-0.1.0-27.fc44.x86_64.rpm`. Configurer le [récepteur TV](../web/cast/README.md) avant l’essai. L’ancien relais HTTP est désactivé.
+
+Pour le scanner TV, le prévol accepte uniquement le module autonome `cast-camera.js` dont l’empreinte est épinglée. Tout changement exige une revue du clic utilisateur, du refus du microphone, de la durée d’accès et de l’absence de stockage ou d’envoi d’image. Une copie sous un autre nom et une modification des permissions sont rejetées dans `test_preflight.py`.
