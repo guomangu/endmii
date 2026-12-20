@@ -14,50 +14,47 @@ use std::{
 // Instant résiste aux corrections de l’heure. L’échéance civile inclut
 // la veille sous Linux. Une seule limite dépassée retire l’accès.
 #[derive(Clone, Copy)]
-pub(crate) struct Deadline {
-    monotonic: Instant,
-    wall: SystemTime,
+pub(crate) enum Deadline {
+    Timed(Instant, SystemTime),
+    UntilStopped,
 }
 impl Deadline {
     pub(crate) fn new(limit: Duration) -> Self {
-        Self {
-            monotonic: Instant::now() + limit,
-            wall: SystemTime::now() + limit,
-        }
+        Self::Timed(Instant::now() + limit, SystemTime::now() + limit)
+    }
+    pub(crate) fn unlimited() -> Self {
+        Self::UntilStopped
     }
     pub(crate) fn expired(self) -> bool {
-        Instant::now() >= self.monotonic || SystemTime::now() >= self.wall
+        matches!(self, Self::Timed(monotonic,wall) if Instant::now() >= monotonic || SystemTime::now() >= wall)
     }
     pub(crate) fn wait(self) -> Duration {
-        self.monotonic
-            .saturating_duration_since(Instant::now())
-            .min(Duration::from_secs(1))
+        let tick = Duration::from_secs(1);
+        match self {
+            Self::Timed(monotonic, _) => monotonic
+                .saturating_duration_since(Instant::now())
+                .min(tick),
+            Self::UntilStopped => tick,
+        }
     }
 }
 #[test]
 fn cast_expires_on_either_clock() {
-    let future = Deadline::new(Duration::from_secs(120));
-    assert!(!future.expired());
-    assert!(
-        Deadline {
-            wall: SystemTime::now(),
-            ..future
-        }
-        .expired()
-    );
-    assert!(
-        Deadline {
-            monotonic: Instant::now(),
-            ..future
-        }
-        .expired()
-    );
+    let delay = Duration::from_secs(120);
+    assert!(!Deadline::new(delay).expired());
+    assert!(Deadline::Timed(Instant::now() + delay, SystemTime::now()).expired());
+    assert!(Deadline::Timed(Instant::now(), SystemTime::now() + delay).expired());
+    assert!(!Deadline::unlimited().expired());
+    assert_eq!(Deadline::unlimited().wait(), Duration::from_secs(1));
 }
+
+type PortableReader = Box<dyn Fn(u64, usize) -> io::Result<Vec<u8>> + Send + Sync>;
 
 pub(crate) trait MediaReader: Read + Seek + Send {}
 impl<T: Read + Seek + Send> MediaReader for T {}
 
 enum Source {
+    Portable(PortableReader),
     Rendered(zeroize::Zeroizing<Vec<u8>>),
     Local(Session, String),
     Remote(Mutex<Box<dyn MediaReader>>),
@@ -263,16 +260,16 @@ impl Bridge {
     }
 
     pub fn portable_cast(
-        bytes: zeroize::Zeroizing<Vec<u8>>,
+        size: u64,
+        reader: PortableReader,
         mime: &'static str,
         receiver: Ipv4Addr,
         google: bool,
         deadline: Deadline,
     ) -> Reply<(Self, String)> {
         let local = route(receiver).map_err(|_| "Récepteur hors réseau privé")?;
-        let size = bytes.len() as u64;
         Self::bind(
-            Source::Rendered(bytes),
+            Source::Portable(reader),
             mime,
             size,
             local,
@@ -523,8 +520,14 @@ impl Stream {
         }
         while offset < end {
             self.active()?;
-            let len = (end - offset).min(512 * 1024) as usize;
+            let cap = if matches!(&self.source, Source::Portable(_)) {
+                256 * 1024
+            } else {
+                512 * 1024
+            };
+            let len = (end - offset).min(cap) as usize;
             let block = match &self.source {
+                Source::Portable(reader) => reader(offset, len)?,
                 Source::Rendered(bytes) => bytes[offset as usize..offset as usize + len].to_vec(),
                 Source::Local(session, id) => {
                     let session = session.lock().map_err(|_| io::Error::other(FAILURE))?;
@@ -542,6 +545,7 @@ impl Stream {
                         .map_err(|_| io::Error::other(FAILURE))?
                 }
             };
+            let block = zeroize::Zeroizing::new(block);
             if block.len() != len {
                 return Err(io::ErrorKind::UnexpectedEof.into());
             }
@@ -796,4 +800,42 @@ pub fn serve_web(
         headers.select(stream.total)
     });
     stream.respond(client,"Connection: close\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'none'; frame-ancestors 'none'\r\nCross-Origin-Resource-Policy: same-origin\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nAccept-Ranges: bytes\r\n",parsed)
+}
+
+#[test]
+fn cast_portable_large_seek_reads_only_requested_range() -> io::Result<()> {
+    let start = 5_u64 << 30;
+    let size = start + 262145;
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let log = calls.clone();
+    let (bridge, _) = Bridge::bind(
+        Source::Portable(Box::new(move |offset, len| {
+            log.lock().unwrap().push((offset, len));
+            Ok(vec![42; len])
+        })),
+        "video/mp4",
+        size,
+        Ipv4Addr::LOCALHOST,
+        Some(Ipv4Addr::LOCALHOST),
+        false,
+        Deadline::unlimited(),
+    )?;
+    let host = &bridge.video.host;
+    let mut client = TcpStream::connect(host)?;
+    client.set_read_timeout(Some(Duration::from_secs(5)))?;
+    write!(
+        client,
+        "GET {} HTTP/1.1\r\nHost: {host}\r\nRange: bytes={start}-\r\n\r\n",
+        bridge.video.path
+    )?;
+    let mut response = String::new();
+    client.read_to_string(&mut response)?;
+    let (head, body) = response.split_once("\r\n\r\n").unwrap();
+    assert!(head.starts_with("HTTP/1.1 206"));
+    assert_eq!(body, "*".repeat(262145));
+    assert_eq!(
+        *calls.lock().unwrap(),
+        vec![(start, 262144), (start + 262144, 1)]
+    );
+    Ok(())
 }
