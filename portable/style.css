@@ -608,3 +608,27 @@ aside,.tools{gap:.6rem}
   #drive #sections,#drive .toolbar{grid-template-columns:minmax(0,1fr)}
   #destinations{grid-template-columns:repeat(4,minmax(44px,1fr)) minmax(78px,1.3fr);overflow-x:auto}
 }
+
+/* Médiathèque virtuelle */
+#catalog-home,#catalog-progress{margin-block:1rem;padding-block:1rem;border-block:1px solid var(--line);container-type:inline-size}
+#catalog-home h2,#catalog-home h3{margin-block:.6rem}
+#catalog-home input[type=search]{width:100%;margin-bottom:.75rem;background:var(--search)}
+#catalog-home .actions,#catalog-progress .actions{gap:.4rem;margin-block:.6rem}
+#catalog-home button,#catalog-progress button,#drive .catalog-entry,#catalog-start{min-height:44px}
+#catalog-home summary{min-height:44px;padding:.7rem;cursor:pointer}
+.mc-grid,.mc-rail{display:grid;gap:12px;padding:4px 4px 12px;grid-template-columns:repeat(auto-fill,minmax(min(135px,100%),1fr))}
+.mc-rail{display:flex;overflow-x:auto;scroll-snap-type:x proximity;overscroll-behavior-inline:contain}
+.mc-rail .mc-card{flex:0 0 clamp(114px,41cqi,165px);scroll-snap-align:start}
+#catalog-home .mc-card{display:flex;flex-direction:column;align-items:stretch;justify-content:start;padding:0;text-align:start;border:none;background:transparent;color:var(--ink);gap:.5rem}
+.mc-card b{display:flex;align-items:end;aspect-ratio:2/3;border-radius:14px;padding:.8rem;background:linear-gradient(145deg,#445aa1,#202342 82%);color:white;font-size:1.07rem;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.mc-card[data-type=music] b{aspect-ratio:1;background:linear-gradient(135deg,#9b4758,#401935 84%)}
+.mc-card[data-type=series] b{background:linear-gradient(145deg,#197071,#133042 84%)}
+.mc-card[data-type=unknown] b{background:linear-gradient(135deg,#695645,#302925 84%)}
+.mc-card:hover b{box-shadow:inset 0 0 0 3px var(--accent)}
+.mc-card small,.mc-version small{color:var(--muted);unicode-bidi:plaintext}
+.mc-version{padding:.8rem;border-bottom:1px solid var(--line);unicode-bidi:plaintext}
+.mc-version p{margin-block:.25rem}
+.mc-edit{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:.8rem}
+.mc-edit label{display:grid;gap:.3rem}
+.mc-edit p{grid-column:1/-1}
+#catalog-home :focus-visible,#catalog-progress :focus-visible{outline:3px solid var(--accent);outline-offset:1px}
