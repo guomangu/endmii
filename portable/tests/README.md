@@ -253,3 +253,5 @@ node portable/tests/catalog-browser.mjs
 Le test moteur lit les cas M01 à M20 dans MEDIA_CENTER.md. Le banc produit uniquement des entrées en mémoire. La suite Chromium utilise un coffre simulé et enregistre deux captures dans target/catalog, exclu de Git. Le témoin GET volontaire doit être intercepté avant la période pendant laquelle tout accès S3 fait échouer le scénario. La [qualification](../../MEDIA_QUALIFICATION.md) précise les limites de ces preuves.
 
 Pour tester le ZIP Web sans serveur, extraire le paquet dans un dossier vide puis lancer `CATALOG_WEB_DIR=/chemin/absolu/du/dossier node portable/tests/catalog-browser.mjs`. Playwright sert les fichiers locaux, simule TVmaze puis autorise uniquement les objets de catalogue pendant la phase de synchronisation.
+
+Le relevé [catalog-measures.csv](catalog-measures.csv) correspond au moteur de la révision 57ec4f1. Pour le renouveler, conserver la sortie CSV du banc après la première ligne JSON. Une durée de premier groupe vide correspond à une abstention sur tout le jeu.

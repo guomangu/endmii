@@ -16,7 +16,7 @@ Dans **Fichiers**, ouvrez le dossier à classer ou sélectionnez plusieurs élé
 
 Dans **Bibliothèque**, choisissez **Sélectionner plusieurs fichiers** pour corriger un groupe. Vérifiez l’aperçu puis validez. Pour séparer des versions, ouvrez leur fiche et choisissez **Isoler cette version**. **Retirer de Médias** conserve le fichier original et mémorise le retrait. L’annulation immédiate reste disponible dans la vue. Seul le propriétaire peut lancer **Synchroniser** pour échanger les lots chiffrés avec un autre appareil du même coffre. Chaque appareil doit lancer cette action.
 
-Une fiche série peut être complétée auprès de TVmaze après confirmation du titre envoyé. Le chargement de chaque affiche demande un geste supplémentaire. Pour arrêter le module et retrouver la vue classique sans effacer le catalogue, décochez **Activer la médiathèque sur cet appareil** dans **Paramètres → Apparence**. Voir le [rapport de qualification](MEDIA_QUALIFICATION.md) avant tout essai sur données réelles.
+Après confirmation du titre envoyé, TVmaze propose des séries et Wikidata des films ou albums. Dans la fiche, ouvrez **Confidentialité du dossier** pour exclure le dossier et ses descendants des recherches en ligne. Le chargement de chaque affiche demande un geste supplémentaire. Pour arrêter le module et retrouver la vue classique sans effacer le catalogue, décochez **Activer la médiathèque sur cet appareil** dans **Paramètres → Apparence**. Voir le [rapport de qualification](MEDIA_QUALIFICATION.md) avant tout essai sur données réelles.
 
 ## Nouveautés de la RC27
 
