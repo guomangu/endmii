@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-20T22:54:16+01:00_
+_Dernière mise à jour : 2026-12-20T23:01:40+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -34,5 +34,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - 741207d, DNF neuf et mise à jour validés en conteneurs Fedora 44 et 45, arbre et empreintes validés avec pont GTK sur hôte. Bubblewrap imbriqué indisponible. Reprendre le dialogue depuis le menu Wayland physique et les essais sur Windows, téléphone et stockage de qualification dès disponibilité.
 - [-] **Audit RC27 · Qualification Android, TV et livraison** (`BLOCKED` — 2026-12-20T19:20:31+01:00)
   - Pas d’ID ni de TV ou téléphone de qualification disponibles. Héberger le récepteur GUUU HTTPS, enregistrer son ID Google Cast, configurer séparément le RPM 27 et le site Web. Vérifier association, débit, confidentialité LAN et arrêt sur TV réelle, depuis Chrome Android, PWA et Fedora. Aucun repli en clair.
-- [ ] **104 · Media Center V2, reconnaissance, groupes et métadonnées** (`IN_PROGRESS` — 2026-12-20T22:54:16+01:00)
-  - Reconnaissance, groupes, migration, enrichissement et accueil intégrés. Chromium et BrowserOS ont confirmé la correction Hunter. Finaliser personnalisation, ergonomie et qualification des paquets.
+- [ ] **104 · Media Center V2, reconnaissance, groupes et métadonnées** (`IN_PROGRESS` — 2026-12-20T23:01:40+01:00)
+  - 453 tests réussis, kit local 34 vérifié, 164 comparaisons lexicales. Compléter les axes utilisateur et les groupes significatifs puis revérifier la livraison.
