@@ -1,5 +1,6 @@
 """Offline screening of local GUUU packages and explicitly named synthetic logs."""
 import argparse
+import hashlib
 from html.parser import HTMLParser
 from pathlib import Path
 import re
@@ -45,6 +46,11 @@ class Page(HTMLParser):
             self.policy.append(values.get('content') or '')
 
 
+# Only this reviewed standalone module may ask for the rear camera on click.
+# Review any change to permissions, output or track lifetime before updating.
+TV_CAMERA_SHA256 = 'd0b602399681075222f6b74b29abf10a05abe23c423fdfe083f834ac76d0e098'
+
+
 def audit(archive, apk=False):
     entries = archive.infolist()
     require(0 < len(entries) <= 4096 and sum(e.file_size for e in entries) <= LIMIT, 'volume')
@@ -66,7 +72,10 @@ def audit(archive, apk=False):
                 require('android.permission.RECORD_AUDIO'.encode(enc) not in data, 'microphone')
         if name.lower().endswith(('.js', '.mjs')):
             require(not REMOTE.search(data), 'script externe')
-            require(not re.search(rb'\b(?:getUserMedia|getDisplayMedia|importScripts)\b|\bcaches\s*[.\[]', data), 'capture ou cache')
+            if b'getUserMedia' in data:
+                require(re.fullmatch(r'(?:g[a-f0-9]{20}-)?cast-camera[.]js', name.removeprefix(base))
+                        and hashlib.sha256(data).hexdigest() == TV_CAMERA_SHA256, 'capture non approuvée')
+            require(not re.search(rb'\b(?:getDisplayMedia|importScripts)\b|\bcaches\s*[.\[]', data), 'capture ou cache')
         if name.lower().endswith(('.htm', '.html')):
             require(name == base+'index.html' and not windows, 'page inattendue')
     notice = (ROOT / 'portable/LICENSE.hash-wasm').read_bytes()

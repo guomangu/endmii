@@ -21,6 +21,13 @@ class Preflight(unittest.TestCase):
     def test_web(self):
         check(self.files)
 
+    def test_camera_is_pinned(self):
+        name = next(n for n in self.files if n.endswith('cast-camera.js'))
+        with self.assertRaises(ValueError):
+            check({**self.files, name:self.files[name].replace(b'audio:false', b'audio:true')})
+        with self.assertRaises(ValueError):
+            check({**self.files, 'app.js':self.files[name]})
+
     def test_bad_web(self):
         for name, data in [
             ('private.log', b'x'), (MARK+'name', b'x'), ('../test', b'x'),

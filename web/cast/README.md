@@ -1,11 +1,14 @@
-# Streaming Chromecast depuis Chrome Android et la PWA
+# Diffusion locale chiffrée vers une TV Google Cast
 
-La diffusion exige un Chromecast ou une TV Google Cast et un navigateur compatible. Le téléphone et la TV doivent pouvoir communiquer. Le lecteur envoie le MP4 H.264/AAC à la demande. Aucun film ni identifiant S3 n’est publié. Le coffre doit rester ouvert au premier plan. La suspension de Chrome par Android peut interrompre la diffusion.
+Le client actif lit les blocs du coffre et les rechiffre avant leur sortie vers la TV. Fedora utilise directement PyChromecast et l’adresse IPv4 privée du récepteur. Chrome Android et la PWA utilisent le canal de messages Google Cast du navigateur, sans ordinateur auxiliaire. Aucun serveur GUUU ne reçoit le film. Le stockage S3 peut rester distant. Le lancement dépend du service Cast et du téléchargement du logiciel du récepteur. Il ne s’agit pas d’un mode hors connexion.
 
-## Préparation par l’hébergeur
+## Installer le récepteur
 
-1. Réserver trois origines HTTPS de confiance, une pour le coffre, une pour l’émetteur, une pour le récepteur. Enregistrer l’URL complète de `receiver.html` dans la [console Cast](https://cast.google.com/publish/) comme récepteur Web personnalisé. Pour un essai avant publication, enregistrer le Chromecast de test. Utiliser l’identifiant d’application attribué par Google.
-2. Depuis la racine du dépôt avec les dépendances UI installées, exécuter les commandes ci-dessous avec les deux origines réelles sans barre finale et l’ID attribué. Le chemin du coffre peut être un sous-dossier, par exemple /portable/. Le répertoire de sortie doit être neuf.
+1. Dans le kit, servir le contenu de receiver sur une origine HTTPS dédiée de confiance. Servir aussi les .mjs avec un type JavaScript. Enregistrer l’URL complète de receiver.html comme récepteur Web personnalisé dans la [console Cast](https://cast.google.com/publish/). En test, enregistrer le Chromecast auprès de Google. Conserver l’ID attribué, formé de huit caractères hexadécimaux.
+2. Sur Fedora 44, utiliser le RPM de test révision 27 avec PyChromecast 13.1. Renseigner l’ID dans /etc/guuu/cast-app-id (texte seul) ou définir GUUU_CAST_APP_ID avant le lancement de GUUU. Ouvrir Mon Drive. Aucune page de l’émetteur Web n’est nécessaire sur ce parcours.
+3. Pour Chrome Android et la PWA, utiliser deux autres origines HTTPS de confiance distinctes pour le coffre et l’émetteur. Dans sender/sender.js, remplacer REPLACE_ME par l’ID attribué et https://vault.invalid par l’origine du coffre sans chemin. Servir sender.html à la racine de l’origine émettrice. Dans le ZIP Web extrait, insérer dans le head de index.html la balise `<meta name="guuu-cast-origin" content="https://emetteur.example">` avec la véritable origine. Limiter frame-ancestors de l’émetteur au coffre et autoriser la présentation dans le cadre. Le SDK distant ne doit pas être chargé dans le coffre. Déployer l’ensemble des modules de la même génération.
+
+Depuis le dépôt avec les dépendances UI installées, les commandes suivantes préparent les trois répertoires. Remplacer les valeurs d’exemple et choisir des destinations neuves.
 
 ```bash
 python3 packaging/static-zip.py /tmp/client-guuu.zip
@@ -13,13 +16,16 @@ python3 web/cast/prepare.py /tmp/client-guuu.zip /tmp/guuu-tv \
   --vault https://coffre.example --sender https://emetteur.example --app-id ABCD1234
 ```
 
-3. Servir les contenus de vault, sender et receiver sur leurs origines respectives. L’émetteur doit servir /sender.html à la racine. Servir les .mjs et .js en JavaScript. Autoriser uniquement le coffre dans frame-ancestors de l’émetteur et autoriser la présentation dans le cadre. Le SDK distant est limité aux origines de diffusion. Le ZIP Web ordinaire ne contient aucune inscription Cast et n’active pas le bouton.
-4. Dans Chrome Android puis la PWA, ouvrir un MP4, toucher **Diffuser**, **Chromecast · lecture en streaming** puis **Sélectionner un Chromecast**. Vérifier la progression sur TV, la pause, la reprise et le saut temporel. Fermer le panneau Web ou verrouiller pour arrêter. Les données déjà reçues par la TV ne peuvent pas être effacées à distance.
+## Associer et lire
 
-## Fonctionnement et limites
+Sur le même réseau local, ouvrir le MP4 H.264/AAC puis **Diffuser**. Sélectionner la TV. Saisir dans le coffre les huit groupes affichés sur la TV ou scanner le QR depuis GUUU si le navigateur le permet. Ne jamais communiquer ce secret à un tiers ou le saisir sur le site d’un autre service. L’association est renouvelée à chaque séance. Garder le coffre et le panneau ouverts au premier plan. La mise en veille du téléphone peut interrompre la connexion.
 
-Le récepteur demande les plages de son démultiplexeur MediaBunny 1.66.8. Chaque réponse de 256 Kio au plus est protégée par AES-GCM et fractionnée en messages de 24 Kio. Une seule plage est en transit. La clé de session est enveloppée pour la clé RSA temporaire du récepteur. L’émetteur relaie cette clé publique et doit être de confiance. Il n’y a pas d’authentification indépendante de la TV. Les tampons MediaSource sont purgés au fil de la lecture. Aucun délai absolu. Une demande sans réponse pendant 45 secondes ou une perte de contact de 60 secondes interrompt la lecture.
+Le code aléatoire de 128 bits est créé uniquement par la TV. Le QR inclut l’identifiant public de séance et ce secret. HKDF-SHA-256 produit une clé AES-GCM par sens. Les messages chiffrés portent un numéro strictement croissant. Les demandes de plage, commandes, positions et données sont authentifiées. Le client refuse toute lecture avant la confirmation chiffrée de la TV. Le canal Cast transporte l’identifiant de séance, les signaux d’association et de fermeture, puis les trames chiffrées. La taille et la cadence des trames restent observables.
 
-Lancer `node --test web/cast/test.mjs` depuis la racine avec FFmpeg et Chromium. Le test utilise un MP4 réel avec un espace virtuel de 5 Gio avant son index et un SDK simulé. Le débit du canal Cast, la compatibilité MSE et la lecture prolongée sont à mesurer sur le modèle de TV visé.
+Chaque demande porte sur 256 Kio au maximum, transmis par trames de 24 Kio. MediaBunny et MediaSource travaillent dans le récepteur. Aucune limite de durée du film. Le code expire après trois minutes. Une lecture sans réponse pendant 45 secondes ou une perte de contact de 60 secondes interrompt le récepteur. Arrêter, fermer ou verrouiller coupe les nouveaux envois. Le client ne peut pas effacer les données déjà reçues par une TV. Le coffre et le logiciel servi à la TV doivent être de confiance. Un navigateur compromis, une TV compromise ou la photographie du code sortent de ce modèle.
 
-Références Google consultées le 20 décembre 2026, [Web Sender](https://developers.google.com/cast/docs/web_sender), [messages du récepteur CAF v3](https://developers.google.com/cast/docs/reference/web_receiver/cast.framework.CastReceiverOptions) et [session émettrice](https://developers.google.com/cast/docs/reference/web_sender/cast.framework.CastSession).
+## Validation
+
+Depuis la racine, lancer `node --test web/cast/test.mjs portable/tests/cast.mjs` avec Chromium et FFmpeg. Les transports sont simulés. Pour la recette réelle, vérifier le SDK sur Chrome Android et en PWA, la lecture continue d’un film, la charge réseau, le saut, les coupures et la révocation. Aucun repli DLNA, AirPlay ou HTTP en clair.
+
+Références du 20 décembre 2026, [Web Sender](https://developers.google.com/cast/docs/web_sender), [Receiver CAF](https://developers.google.com/cast/docs/web_receiver/core_features), [Web Crypto](https://www.w3.org/TR/WebCryptoAPI/) et [PyChromecast 13.1](https://github.com/home-assistant-libs/pychromecast/tree/13.1.0).

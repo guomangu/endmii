@@ -492,10 +492,12 @@ Le test recherche des marqueurs synthétiques dans les ressources servies, les m
 
 `app.js` capture la destination, le compte et la sélection. `transfers.js` conserve les chemins relatifs et les répertoires connus. `engine.js` valide l’arborescence avant envoi et conserve la reprise par profil. Le [pont GTK](../desktop/src/README.md) ne reçoit aucun chemin arbitraire. Sur le Web, une sélection sans hiérarchie est refusée. Comparer les homonymes, le fichier vide et les répertoires avec `node portable/tests/directory-picker-browser.mjs` et le [banc natif](../tests/native/README.md).
 
-## Diffusion expérimentale
+## Diffusion chiffrée
 
-`viewer.js` demande l’accord avant de transmettre le fichier au pont Linux. `cast.js` sérialise les sessions et coupe le relais à la fermeture du lecteur. Sur réseau privé de confiance uniquement, le lecteur déchiffre les blocs demandés et le pont sert les plages en HTTP clair pour MP4, M4A ou MP3. La durée du film et sa taille ne sont plus plafonnées par le relais. Le plafond du coffre reste de 2 Tio. Les copies reçues sont irrévocables. La progression du récepteur doit être contrôlée sur TV.
+`viewer.js` réserve la diffusion aux MP4 compatibles avec le [récepteur GUUU](../web/cast/README.md). `cast-web.js` gère l’association locale sur le pont Fedora ou dans le navigateur. `cast-channel.js` protège les deux sens du dialogue. `cast-range.js` lit au plus 256 Kio par demande avec un bloc de 4 Mio en cache. Fermer le panneau ou verrouiller termine la session. Ni repli en clair ni durée maximale pour le film.
 
-Le [récepteur Web Cast](../web/cast/README.md) lit les MP4 par plages chiffrées de 256 Kio au plus. Garder le coffre et le panneau de diffusion ouverts au premier plan. La lecture se coupe si le récepteur perd le contact pendant une minute. AirPlay direct exige une source réseau lisible et le sélecteur Safari. Un blob ou une URL du service worker ne convient pas. DLNA requiert le pont local. Exécuter `node --test portable/tests/cast.mjs web/cast/test.mjs`.
+Exécuter `node --test portable/tests/cast.mjs web/cast/test.mjs` et `node portable/tests/cast-range-browser.mjs`. Vérifier ensuite les appareils physiques et le débit sur le réseau cible.
+
+## Migration de profil
 
 Le profil transféré reste en mémoire tant que la connexion propriétaire n’a pas abouti. Si le repère v2 manque sur la nouvelle origine, conserver une sauvegarde indépendante puis contrôler le journal et confirmer explicitement le remplacement local. Le test HTTPS `tests/static-pwa.mjs` vérifie ce parcours.

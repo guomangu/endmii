@@ -39,7 +39,7 @@ for(const mode of ['web','fedora','wrong']) test(mode+' · appairage, MP4 réel 
       }
       return route.fulfill({body})
     }
-    const files={'cast-channel.js':'portable/cast-channel.js','qr.js':'portable/qr.js','cast-web.js':'portable/cast-web.js','remux.js':'portable/remux.js','mediabunny.min.mjs':'ui/node_modules/mediabunny/dist/bundles/mediabunny.min.mjs','receiver.js':'web/cast/receiver.js'}
+    const files={'cast-camera.js':'portable/cast-camera.js','cast-channel.js':'portable/cast-channel.js','qr.js':'portable/qr.js','cast-web.js':'portable/cast-web.js','remux.js':'portable/remux.js','mediabunny.min.mjs':'ui/node_modules/mediabunny/dist/bundles/mediabunny.min.mjs','receiver.js':'web/cast/receiver.js'}
     if(!files[name]) return route.abort()
     await route.fulfill({path:files[name],contentType:'text/javascript'})
   })
@@ -47,6 +47,12 @@ for(const mode of ['web','fedora','wrong']) test(mode+' · appairage, MP4 réel 
   await page.evaluate(async ({size,mode})=>{
     const {installWebSender,startSecureCast}=await import('/cast-web.js')
     window.blocks=[]
+    window.capture=[]
+    window.BarcodeDetector=class {}
+    navigator.mediaDevices.getUserMedia=async options=>{
+      capture.push(options)
+      throw new DOMException('Denied','NotAllowedError')
+    }
     window.controller=new AbortController()
     const media={size,async readRange(start,length){
       blocks.push([start,length])
@@ -107,6 +113,11 @@ for(const mode of ['web','fedora','wrong']) test(mode+' · appairage, MP4 réel 
   try{
     await page.waitForSelector('[data-tv-code]',{timeout:5000})
     assert.equal(await page.evaluate(()=>blocks.length),0)
+    assert.deepEqual(await page.evaluate(()=>capture),[])
+    if(mode==='web'){
+      await page.getByText('Scanner le QR de la TV').click()
+      assert.deepEqual(await page.evaluate(()=>capture),[{audio:false,video:{facingMode:'environment'}}])
+    }
     const code=await frame.textContent('strong')
     await page.fill('[data-tv-code]',mode==='wrong'?'0'.repeat(32):code)
     await page.getByText('Associer et diffuser',{exact:true}).click()

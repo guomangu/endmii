@@ -105,15 +105,9 @@ Le verrouillage, la fermeture ou `stop_companion` interrompent le service. Les o
 
 Vérifier sur un profil isolé l’annulation des deux dialogues, le refus d’un fichier partagé, le refus de doublon après connexion et la purge au verrouillage.
 
-## Diffusion locale contrôlée
+## Diffusion locale chiffrée
 
-`Bridge::cast` ouvre un port temporaire sur l’adresse IPv4 privée choisie par le routage local et filtre les connexions par adresse du récepteur. Le lien aléatoire expire après 30 minutes par défaut, 3 heures sur choix explicite, ou 12 heures exclusivement depuis Tauri. Le pont et le contrôleur vérifient la même échéance sur horloge monotone et civile, y compris pendant une réponse en cours. Le flux HTTP reste en clair sur le réseau. Utiliser uniquement un réseau de confiance et conserver le lien privé. Le retrait du pont interrompt la lecture sans rappeler les données déjà reçues.
-
-La page 0 sert les médias et images. Les PDF et extraits de texte utilisent des pages PNG à partir de 1. Le texte extrait est réparti en 30 lignes de 90 caractères au maximum, sans conservation de la mise en page bureautique. Les polices disponibles peuvent limiter le rendu. Tester sans récepteur physique avec `cargo test --locked cast_` sur la boucle locale.
-
-`cast.rs` lance le code intégré de `cast.py` via Python isolé, sans environnement hérité. Deux descripteurs anonymes transportent la demande et le résultat. Vue reçoit un choix opaque, le nom et le protocole. Les adresses de contrôle restent dans le processus natif et son assistant temporaire. Chaque commande ouvre une nouvelle session. Tester sans découverte via `cargo test --locked cast_`. Le [guide du bureau](../README.md#diffusion-locale) précise les dépendances et limites.
-
-Le pont accepte les noms d’en-tête DLNA pointés et annonce les plages d’octets. Pour le protocole Cast uniquement, il autorise l’origine exacte `https://www.gstatic.com` retenue dans [Chromium](https://chromium.googlesource.com/chromium/src/%2B/6af465608b6ef27cda484ef482addd0bf9fea4be/chrome/android/java/src/org/chromium/chrome/browser/media/remote/MediaUrlResolver.java). Voir aussi les [contraintes CORS des récepteurs Web](https://developers.google.com/cast/docs/web_receiver/basic) consultées le 16 décembre 2026. Vérifier la compatibilité effective sur chaque récepteur. Les autres origines distantes et les récepteurs personnalisés ne sont pas pris en charge.
+Le pont WebKit alimente le contrôleur Cast local avec des messages déjà chiffrés. L’ancien démarrage de `Bridge::cast` est inaccessible depuis les commandes du bureau. Les lecteurs locaux sur boucle locale restent distincts. Tester `python3 -B desktop/src/cast_secure_test.py` et `cargo test --locked cast`.
 
 ## Métadonnées locales
 
@@ -143,7 +137,6 @@ web.rs sert uniquement la boucle locale. Le bureau ne publie aucune route de rel
 
 Après construction de l’interface et du moteur, exécuter `cargo test --locked background` avec Node installé. Vérifier les liens refusés, le contrôle d’annulation prioritaire, le verrou détenu par le processus Node factice et l’état interrompu après sa sortie. Sur un profil isolé, vérifier aussi l’annulation du sélecteur et la réouverture de la fenêtre.
 
-Pendant la diffusion, `cast.rs` reçoit les commandes système de `mpris.rs` sur une file bornée propre au flux. Le retrait du pont libère les commandes et la demande temporaire à systemd-inhibit. Les commandes de l’ancienne diffusion sont ignorées. Seul Tauri interroge `cast_status`. Le dispatch HTTP reste limité aux durées de 30 et 180 minutes. Vérifier `cargo test --locked cast` et les tests de `dispatch` sans récepteur réel.
 
 Le module [launch.rs](launch.rs) accepte exactement `--drive`, `--drive guuu://open` ou `guuu://open` pour lancer `portable_window::standalone` avant Tauri. La boucle GTK se termine avec la fenêtre et n’accède à aucun profil historique. Vérifier le refus des variantes avec chemin, fragment ou argument supplémentaire ainsi que la conservation des commandes backup et restore.
 

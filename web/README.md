@@ -20,4 +20,4 @@ Le dossier produit reste privé. Pour relire la page en local, lancer `python3 -
 
 Vérifier le lien **Vérifier la signature** et les quatre téléchargements avec `tests/browser/static.mjs`. Le guide Mon Drive reste une page de distribution sans formulaire de connexion.
 
-Le [lecteur Cast par plages](cast/README.md) est hébergé séparément et exclu de la distribution. Vérifier le transport simulé avec `node --test web/cast/test.mjs`.
+Le [lecteur Cast chiffré](cast/README.md) est hébergé séparément et exclu de la distribution. Vérifier le transport simulé avec `node --test web/cast/test.mjs`.

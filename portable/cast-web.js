@@ -1,3 +1,4 @@
+import {scanTV} from './cast-camera.js'
 import {channel} from './cast-channel.js'
 
 function button(label,action){
@@ -78,46 +79,28 @@ function pairing(box,id,signal,submit,report){
   input.placeholder='XXXX XXXX …'
   input.setAttribute('data-tv-code','')
   label.append(input)
-  let stream
-  const release=()=>{stream?.getTracks().forEach(track=>track.stop());stream=null}
-  signal.addEventListener('abort',release,{once:true})
+  const camera=new AbortController()
+  signal.addEventListener('abort',()=>camera.abort(),{once:true})
   const validate=()=>{
     const code=input.value.toLowerCase().replace(/[\s-]/g,'')
     if(!/^[a-f0-9]{32}$/.test(code)) return report('Saisissez les 32 caractères du téléviseur.')
     input.value=''
-    release()
+    camera.abort()
     submit(code)
   }
   input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();validate()}}
   box.replaceChildren(label,button('Associer et diffuser',validate))
-  if(globalThis.BarcodeDetector && navigator.mediaDevices?.getUserMedia){
-    const scan=button('Scanner le QR de la TV',async()=>{
+  if(globalThis.BarcodeDetector && navigator.mediaDevices){
+    const scan=button('Scanner le QR de la TV',async event=>{
       scan.disabled=true
-      const video=document.createElement('video')
-      video.muted=true
-      video.playsInline=true
-      video.style.maxWidth='100%'
       try{
-        const reader=new BarcodeDetector({formats:['qr_code']})
-        stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})
-        if(signal.aborted || !box.contains(scan)) return
-        video.srcObject=stream
-        box.append(video)
-        await video.play()
-        while(stream && !signal.aborted && box.contains(scan)){
-          const values=await reader.detect(video)
-          if(!stream || signal.aborted) return
-          const prefix='GUUU-TV:'+id+':'
-          const match=values.find(v=>v.rawValue.startsWith(prefix))
-          if(match){
-            input.value=match.rawValue.slice(prefix.length)
-            validate()
-            return
-          }
-          await new Promise(resolve=>setTimeout(resolve,200))
+        const code=await scanTV(event,box,id,camera.signal)
+        if(code && !camera.signal.aborted){
+          input.value=code
+          validate()
         }
-      }catch{if(!signal.aborted) report('Caméra indisponible. Saisissez le code de la TV.')}
-      finally{release();video.remove();scan.disabled=false}
+      }catch{if(!camera.signal.aborted) report('Caméra indisponible. Saisissez le code de la TV.')}
+      finally{scan.disabled=false}
     })
     box.append(scan)
   }

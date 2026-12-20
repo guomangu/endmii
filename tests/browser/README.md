@@ -23,7 +23,6 @@ L’aperçu Vue démarre deux fois par largeur, avec un fragment invalide puis s
 
 Dans Réglages, vérifier la sélection des thèmes sombre et clair, la fermeture par Échap puis par le bouton Fermer et la persistance du choix après rechargement. L’aperçu ne doit proposer ni connexion S3 active ni choix de fichier de configuration.
 
-À chaque largeur et dans chaque thème, ouvrir Diffusion locale et vérifier le message de restriction au bureau. Les sélecteurs doivent être vides, le consentement décoché et les commandes de découverte et de démarrage désactivées. Les contrôles de page et de lecture sont absents sans contenu ni session. Vérifier la largeur du dialogue et sa fermeture par le bouton puis par Échap. Vérifier la présence des durées de 30 et 180 minutes et l’absence de l’option 12 heures dans l’aperçu Web. Le test ne lance aucune recherche réseau.
 
 À 320 et 1440 pixels, `preview.mjs` appelle `cast.mjs` avec un pont Tauri Linux simulé. Le panneau de diffusion chiffrée permet de rejoindre Mon Drive sans aucune commande de découverte ou de diffusion en clair.
 

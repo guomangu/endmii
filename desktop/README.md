@@ -100,23 +100,9 @@ Choisir un fichier déjà importé dans le profil et l’espace de destination. 
 
 Les [pièces jointes](src/README.md#pièces-jointes-partagées) acceptent les formats audio et vidéo du lecteur jusqu’à 50 Gio, les images prises en charge et les PDF jusqu’à 16 Mio, les fichiers TXT, MD, JSON, CSV et LOG UTF-8 jusqu’à 2 Mio. Ces plafonds ne garantissent pas la lecture de tous les codecs ni le débit du fournisseur. Les documents Office restent réservés aux aperçus individuels.
 
-## Diffusion locale
+## Diffusion locale chiffrée
 
-Fonction facultative du bureau. Installer dans un environnement Python de confiance les versions vérifiées dans [DECISION.md](../DECISION.md). Définir `GUUU_CAST_PYTHON` avec le chemin absolu de son exécutable avant de lancer le bureau.
-
-```sh
-python3 -m venv "$HOME/.local/share/guuu-cast"
-export GUUU_CAST_PYTHON="$HOME/.local/share/guuu-cast/bin/python"
-"$GUUU_CAST_PYTHON" -m pip install PyChromecast==14.1.1 async-upnp-client==0.49.2 pyatv==0.18.0
-```
-
-Ouvrir **Diffuser**, puis **Rechercher sur le réseau local**. Les résultats restent valides trois minutes. Choisir un récepteur identifié sans ambiguïté et un contenu du coffre. Une copie S3 est lue à distance. Les images et médias sont servis dans leur format original. Pour PDF, texte et extraction Office, seule la page demandée est rendue en PNG. Le contenu déchiffré circule en HTTP sur le réseau privé. Le filtrage IP et le jeton ne protègent pas contre l’écoute du trafic. Ne pas utiliser sur un réseau partagé non fiable.
-
-Fermer le dialogue laisse la diffusion active. Rouvrir **Diffusion active** pour régler le volume, avancer, suspendre ou arrêter. Le pont se coupe au bout de 30 minutes par défaut, de 3 heures sur choix explicite ou de 12 heures sur choix explicite dans l’application Fedora. Verrouiller le coffre ou déconnecter S3 coupe également le pont. La durée continue de s’écouler en pause.
-
-Réduire la fenêtre permet de continuer à diffuser. Si le bureau prend en charge MPRIS, les commandes système proposent la lecture, la pause et l’arrêt sans afficher le nom du fichier. Sans bus de session, utiliser les commandes GUUU. Pendant la lecture, GUUU demande à systemd-inhibit de retarder la veille automatique si le système l’autorise. Cette demande prend fin à la pause ou au retrait du flux. Une veille forcée ou une perte du réseau peut interrompre la diffusion.
-
-Un récepteur peut conserver ce qu’il a déjà reçu. Les commandes et codecs disponibles varient selon le modèle. Cibles prévues : Google Cast, DLNA MediaRenderer et anciens récepteurs AirPlay HTTP sans appairage. Le volume AirPlay est indisponible. Les appareils qui exigent un appairage, un transcodage ou des autorisations supplémentaires peuvent refuser la lecture.
+Le bouton **Diffuser** du bureau ouvre Mon Drive. Choisir le MP4 du coffre S3 et associer la TV depuis le lecteur du Drive. Le RPM révision 27 utilise PyChromecast et le [récepteur sécurisé](../web/cast/README.md). Configurer GUUU_CAST_APP_ID ou /etc/guuu/cast-app-id. Le client Fedora ne charge pas l’émetteur Web. Garder la fenêtre et le panneau ouverts. Le partage HTTP des fichiers du profil local est désactivé.
 
 ## Métadonnées et recherches
 
@@ -158,4 +144,4 @@ Installer `libsecret` sous Fedora ou `libsecret-tools` sous Debian et utiliser u
 
 Une fermeture normale conserve le choix. Le verrouillage suspend la reprise automatique. L’ancien enregistrement nécessite une conversion manuelle, son mot de passe ne revient jamais dans la page. En cas d’échec de suppression, vérifier les entrées **GUUU Drive** dans le trousseau système.
 
-Pour la diffusion depuis le Drive WebKit, consulter le [contrat du relais temporaire](src/README.md). La recette exige un téléviseur sur réseau privé.
+Pour la diffusion depuis le Drive WebKit, consulter le [contrat du pont chiffré](src/README.md). La recette exige un téléviseur sur réseau privé.
