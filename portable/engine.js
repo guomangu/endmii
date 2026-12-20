@@ -832,6 +832,19 @@ class Session {
     return this.#cached ??= projectAll([...this.#events.values()])
   }
   get entries() { return structuredClone(this.#projection().entries) }
+  *catalogEntries(){
+    this.#active()
+    for(const entry of this.#projection().entries){
+      this.#active()
+      yield structuredClone(entry)
+    }
+  }
+  async openMediaCatalog(){
+    const {createCatalog}=await import('./catalog-store.js')
+    this.#active()
+    return createCatalog(this,this.#key,this.#localIndexIdentity(),
+      this.#access==='owner' ? this.#store : null)
+  }
   get trash(){return this.#access==='owner'?structuredClone(this.#projection().trash):[]}
   hasEntry(id){return this.#visible.has(id)}
   view() {
