@@ -1,7 +1,7 @@
 import {captureScreen} from './capture.mjs'
 import {chromium} from 'playwright'
 import {execFileSync} from 'node:child_process'
-import {mkdir,mkdtemp,rm,readFile} from 'node:fs/promises'
+import {mkdir,mkdtemp,rm,readFile,cp} from 'node:fs/promises'
 import {strict as assert} from 'node:assert'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {join} from 'node:path'
@@ -33,13 +33,14 @@ async function exercise({storage,objects,base,origin,unexpected}){
   const filename='Rapport fictif – décembre.txt',buffer=Buffer.from('Exemple de migration entre deux clients GUUU.')
   for(const version of [1,2]){
     const dir=await mkdtemp(join(work,'browser-'))
+    const original=dir+'-before-migration'
     let context,saved
     objects.clear()
     try{
-      for(const [index,rev] of [rc,next,rc,next].entries()){
-        const width=[1280,390,768,320][index]
+      for(const [index,rev] of [rc,next,rc,next,rc].entries()){
+        const width=[1280,390,768,320,768][index]
         const count={read:0,write:0,bytes:0}
-        context=await chromium.launchPersistentContext(dir,{viewport:{width,height:844},serviceWorkers:'block',args:['--host-resolver-rules=MAP * ~NOTFOUND']})
+        context=await chromium.launchPersistentContext(index===4?original:dir,{viewport:{width,height:844},serviceWorkers:'block',args:['--host-resolver-rules=MAP * ~NOTFOUND']})
         context.setDefaultTimeout(15000)
         const page=context.pages()[0]
         page.on('pageerror',err=>unexpected.push(err.name))
@@ -81,6 +82,19 @@ async function exercise({storage,objects,base,origin,unexpected}){
           await page.click('#unlock')
         }
         const row=page.locator('.entry').filter({hasText:filename})
+        if(index===2){
+          // RC17 only understands v1 journal anchors. A migrated profile must
+          // fail closed there, without invalidating the current client.
+          await page.getByText('Mot de passe incorrect ou profil local indisponible.',{exact:true}).waitFor()
+          assert.equal(await page.isVisible('#drive'),false)
+          assert.deepEqual(count,{read:0,write:0,bytes:0})
+          assert.deepEqual(objects,saved)
+          assert.deepEqual(unexpected,[])
+          await context.close()
+          context=null
+          console.log({version,index,legacyProfileRejected:true})
+          continue
+        }
         await row.waitFor()
         const ready=Date.now()-start
         await captureScreen(page,{path:join(output,'v'+version+'-'+index+'-'+rev+'.png')})
@@ -100,6 +114,7 @@ async function exercise({storage,objects,base,origin,unexpected}){
         console.log({version,index,rev,width,ready,...count})
         await context.close()
         context=null
+        if(index===0) await cp(dir,original,{recursive:true})
       }
     }finally{await context?.close();await rm(dir,{recursive:true,force:true})}
   }
