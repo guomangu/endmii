@@ -146,7 +146,10 @@ export async function onlineRequest(session,input,init={}){
       const name='editorial-'+await sha256(key)
       return locks.request(name,{signal:control.signal},run)
     }).finally(()=>{if(c.flights.get(key)===operation) c.flights.delete(key)})
-  }else c.joined++
+  }else{
+    c.joined++
+    spec.onTransfer?.('merged')
+  }
   return new Promise((resolve,reject)=>{
     const detach=()=>{
       operation.subscribers.delete(spec)
@@ -174,10 +177,12 @@ async function execute(session,c,spec){
       if(['if-none-match','if-modified-since'].includes(name)) headers.set(name,value)
     }
     const scheduler=c.scheduler??=createScheduler()
+    spec.onTransfer?.('queued')
     return scheduler.run({...spec,retry,operation:recovery?'recover':spec.operation},async transportSignal=>{
       // Subscribers can disappear independently. The scheduler owns this
       // request's lifetime and checks the remaining consents at departure.
       const timeout=AbortSignal.timeout(10000)
+      spec.onTransfer?.('sent')
       return fetch(url,{headers,credentials:'omit',cache:'no-store',redirect:'error',
         signal:AbortSignal.any([transportSignal,timeout]),referrerPolicy:'no-referrer'})
     })
@@ -215,6 +220,7 @@ async function execute(session,c,spec){
           return send(headers,recovery,i>0)
         })
         check()
+        if(!sent&&!spec.image) spec.onTransfer?.('hits')
         if(spec.deferred && [429,500,502,503,504].includes(response.status)){
           const header=response.headers.get('Retry-After')
           const at=header&&/^\d+$/.test(header)?Date.now()+1000*Number(header):Date.parse(header)

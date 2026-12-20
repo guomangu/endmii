@@ -333,6 +333,14 @@ export function createJob(session,{onChange,onError}){
     }catch(e){
       if(active()&&!signal.aborted){
         const quota=e.code==='CATALOG_QUOTA'||e.name==='QuotaExceededError'
+        if(!quota&&session.revision!==revision){
+          // Keep the committed signatures, folder scope and pause control.
+          // A remote publication invalidates only the uncommitted snapshot.
+          await new Promise(resolve=>setTimeout(resolve,350))
+          if(!active()||signal.aborted||running!==control) return
+          running=undefined
+          return start(roots)
+        }
         if(quota) batchLimit=Math.max(10,Math.floor(batch/2))
         const message=quota?'Stockage plein. Libérez de l’espace puis reprenez avec des lots plus petits.':
           session.revision!==revision?'Index modifié. Reprenez l’analyse.':'Lot non enregistré. Reprenez l’analyse.'

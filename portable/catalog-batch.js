@@ -204,7 +204,8 @@ async function verifiedDetails(api,id,kind,valid,required){
 }
 
 export async function autoEnrich({session,groups,config,allowed,taskId,signal,accept,progress=()=>{}}){
-  const stats={examined:0,requested:0,matched:0,files:0,ambiguous:0,errors:0,stopped:false}
+  const stats={examined:0,requested:0,matched:0,files:0,ambiguous:0,errors:0,stopped:false,
+    total:0,processed:0,sent:0,hits:0,merged:0,active:0,queued:0}
   const active=()=>config?.enabled&&config.automatic===true&&session.access==='owner'&&
     !session.locked&&!session.signal.aborted&&!signal?.aborted
   if(!active()||!taskId) return stats
@@ -230,17 +231,28 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       start=performance.now()
     }
   }
+  stats.total=actions.size
+  progress({...stats})
+  // Automatic requests run serially. Track each departure (including
+  // retries) here, never by subtracting concurrent session-wide counters.
+  function onTransfer(event){
+    if(!active()) return
+    stats.active=Number(event==='sent')
+    stats.queued=Number(event==='queued')
+    if(event!=='queued') stats[event]++
+    progress({...stats})
+  }
   const paused=new Set()
   for(const {id,provider,list} of actions.values()){
-    if(paused.has(provider)) continue
+    if(paused.has(provider)){stats.processed++;continue}
     if(!active()){stats.stopped=true;break}
     const required=id.year?null:positions(list)
-    if(required&&(required.size<2||dated.has(id.name))){stats.ambiguous++;continue}
+    if(required&&(required.size<2||dated.has(id.name))){stats.ambiguous++;stats.processed++;continue}
     const valid=()=>active()&&automaticEnabled(session,provider)&&
       list.every(row=>allowed(row)&&automaticIdentity(row)?.key===id.key)
-    if(!valid()) continue
+    if(!valid()){stats.processed++;continue}
     const row=list[0]
-    const api=scopedProvider(session,{taskId,groupId:row.group||row.id,allowed:valid,signal})
+    const api=scopedProvider(session,{taskId,groupId:row.group||row.id,allowed:valid,signal,onTransfer})
     try{
       stats.requested++
       const item=await verifiedDetails(api,id,row.type,valid,required)
@@ -264,6 +276,8 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       }
     }finally{
       api.close()
+      stats.active=stats.queued=0
+      stats.processed++
       progress({...stats})
     }
   }

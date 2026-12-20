@@ -261,3 +261,28 @@ test('RC29 · restauration après synchronisation et réouverture, sans écraser
   assert.equal(view.state.previousCatalog,null)
   job.close()
 })
+
+test('Révision distante en cours de scan · reprise dans le dossier seul et conservation des lots',async()=>{
+  const entries=[{id:'p',name:'Sélection',folder:true},{id:'out',name:'Hors sélection (2024).mkv'},
+    ...Array.from({length:600},(_,i)=>({id:String(i),parent:'p',name:'Film '+i+' (2023).mkv'}))]
+  let view,changed=false
+  const session={entries,signal:new AbortController().signal,revision:1,openMediaCatalog:()=>({
+    load:()=>({rows:[]}),close(){},save(){}
+  })}
+  const job=createJob(session,{onError:assert.fail,onChange:data=>{
+    view=data
+    if(!changed&&data.rows.length){
+      changed=true
+      entries.push({id:'new',parent:'p',name:'Arrivée (2024).mkv'})
+      session.revision++
+    }
+  }})
+  await job.start(['p'])
+  assert.equal(view.progress.status,'done')
+  assert.deepEqual(view.progress.roots,['p'])
+  assert.ok(view.progress.counts.reused>0)
+  assert.equal(view.rows.length,601)
+  assert.ok(view.rows.some(r=>r.id==='new'))
+  assert.ok(!view.rows.some(r=>r.id==='out'))
+  job.close()
+})

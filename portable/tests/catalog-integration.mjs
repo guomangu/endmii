@@ -75,9 +75,9 @@ test('T07/T09 — import simulé modifiant la révision pendant une analyse',asy
   a.session.revision++
   gate.release()
   await scan
-  assert.equal(a.view.progress.status,'paused')
-  assert.deepEqual(a.view.rows,[])
-  await a.job.resume()
+  assert.equal(a.view.progress.status,'done')
+  assert.deepEqual(a.errors,[])
+  assert.ok(a.views.every(v=>v.progress.status!=='paused'))
   assert.deepEqual(a.view.rows.map(r=>r.id).sort(),['a','b'])
   await a.job.start()
   assert.equal(a.view.rows.length,2)
