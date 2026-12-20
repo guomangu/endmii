@@ -1,4 +1,4 @@
-import {linkWork,separate,canLink,memberships,setEdition,unlinkWork} from './catalog-relations.js'
+import {displayKey,groupStats,relatedSources,linkWork,separate,canLink,memberships,setEdition,unlinkWork} from './catalog-relations.js'
 import {artworkView} from './catalog-art.js'
 import {compareRows} from './catalog-engine.js'
 import {createJob} from './catalog-job.js'
@@ -41,7 +41,6 @@ export function mount(session,actions){
     render()
   }
   function queuePanel(){
-    const byId=new Map(rows.map(row=>[row.id,row]))
     const items=queue.map(id=>byId.get(id)).filter(row=>row && source(row))
     if(!items.length) return
     const panel=el('details'), controls=el('div','','actions')
@@ -84,8 +83,140 @@ export function mount(session,actions){
   }
   const allowed=r=>!closed && !session.locked && session.hasEntry(r.id)
   const source=r=>allowed(r) && actions.index()?.get(r.id)
+  // The landing page reads bounded windows of these maps. Appending a batch
+  // touches only its groups, even when the visible index already has 500k rows.
+  let extras=0, ambiguous=new Set(), sidecars=new Map()
+  let byId=new Map(), groups=new Map(), shelves=new Map(), secondary=new Map()
+  let revision, build=0, loading=false, available=false, recentDirty=false, recentTop=[]
+  let catalogVersion=0, queryToken=0, queryCache, activeEdit=false, pendingRender=false
+  const cardIdentity=new WeakMap()
+  function shelf(name){
+    if(!shelves.has(name)) shelves.set(name,new Map())
+    return shelves.get(name)
+  }
+  function updateRow(row){
+    const previous=byId.get(row.id)
+    if(previous===row && !row.removed) return
+    if(previous){
+      const id=displayKey(previous), list=groups.get(id)
+      const position=list.indexOf(previous)
+      if(position>=0) list.splice(position,1)
+      if(!list.length) groups.delete(id)
+      byId.delete(row.id)
+      if(previous.type==='bonus') extras--
+      if(previous.sidecarCandidates) sidecars.delete(row.id)
+      shelf('Reprendre').delete(row.id)
+      for(const relation of previous.relations||[]) secondary.get(relation.group)?.delete(row.id)
+      for(const name of [types[previous.type],'À identifier','Favoris','À suivre','Ajouts récents']) shelf(name).delete(id)
+      if(recentTop.some(item=>item.id===id)) recentDirty=true
+      if(list.length) for(const item of list) classify(item,id,list)
+    }
+    if(row.removed || !source(row)) return
+    const id=displayKey(row)
+    let list=groups.get(id)
+    if(!list) groups.set(id,list=[])
+    list.push(row)
+    byId.set(row.id,row)
+    if(row.type==='bonus') extras++
+    if(row.sidecarCandidates) sidecars.set(row.id,row)
+    for(const relation of row.relations||[]){
+      if(!secondary.has(relation.group)) secondary.set(relation.group,new Map())
+      secondary.get(relation.group).set(row.id,row)
+    }
+    classify(row,id,list)
+  }
+  function classify(row,id,list){
+    const file=source(row)
+    if(!file) return
+    if(list.length===1 || !shelf(types[row.type]).has(id)) shelf(types[row.type]).set(id,list)
+    if(review(row)) shelf('À identifier').set(id,list)
+    if(file.favorite) shelf('Favoris').set(id,list)
+    if(file.resume>0) shelf('Reprendre').set(row.id,[row])
+    if(row.type==='series' && row.watched) shelf('À suivre').set(id,list)
+    if(file.importedAt){
+      const at=typeof file.importedAt==='number'?file.importedAt:Date.parse(file.importedAt)
+      if(at>0 && at<=Date.now() && at>(shelf('Ajouts récents').get(id)?.at||0)){
+        const item={id,at,list}
+        shelf('Ajouts récents').set(id,item)
+        retainRecent(item)
+      }
+    }
+  }
+  function retainRecent(item){
+    if(recentTop.length===12 && item.at<=recentTop[11].at) return
+    const previous=recentTop.findIndex(other=>other.id===item.id)
+    if(previous>=0) recentTop.splice(previous,1)
+    let i=recentTop.length
+    while(i>0 && recentTop[i-1].at<item.at) i--
+    recentTop.splice(i,0,item)
+    recentTop.length=Math.min(12,recentTop.length)
+  }
+  function reset(){
+    build++
+    extras=0
+    ambiguous=new Set()
+    sidecars=new Map()
+    byId=new Map()
+    groups=new Map()
+    shelves=new Map()
+    secondary=new Map()
+    recentTop=[]
+    recentDirty=loading=false
+    queryToken++
+    queryCache=undefined
+    available=false
+  }
+  function rebuild(){
+    reset()
+    revision=session.revision
+    if(closed || home.hidden) return
+    available=true
+    const token=build
+    let offset=0
+    function step(later=false){
+      if(token!==build || closed || session.revision!==revision) return
+      const start=performance.now()
+      while(offset<rows.length){
+        updateRow(rows[offset++])
+        if(offset%128===0 && performance.now()-start>6) break
+      }
+      loading=offset<rows.length
+      catalogVersion++
+      if(loading) setTimeout(()=>step(true),0)
+      if(later && !loading) schedule()
+    }
+    step()
+  }
+  function schedule(){
+    if(home.hidden || closed || detail || activeEdit) return
+    if(progress.status==='running' && (tab!=='Accueil' || search.value || filter.selectedIndex ||
+      Object.values(facets).some(field=>field.value))) return
+    if(body.contains(document.activeElement) || nav.contains(document.activeElement)){
+      pendingRender=true
+      return
+    }
+    pendingRender=false
+    render()
+  }
+  function invalidate(delta){
+    if(home.hidden || delta==null || !available || revision!==session.revision){
+      rebuild()
+      return
+    }
+    if(delta.length){
+      let work=0
+      for(const row of delta){
+        const before=byId.get(row.id)
+        if(before) work+=groups.get(displayKey(before))?.length||0
+        if(work>4096 || delta.length>4096) return rebuild()
+      }
+      catalogVersion++
+      for(const row of delta) updateRow(row)
+    }
+  }
   const job=createJob(session,{onError:actions.report,onChange:data=>{
     if(closed) return
+    const scanning=progress.status==='running'
     rows=data.rows
     removed=data.removed||[]
     rules=(data.state?.folderRules||[]).filter(rule=>rule.parent && session.hasEntry(rule.parent))
@@ -93,10 +224,17 @@ export function mount(session,actions){
     excluded=new Set(data.state?.excludedFolders||[])
     undo=(data.state?.undo||[]).filter(op=>op.before.every(allowed))
     online=data.state?.onlineMode
+    invalidate(data.delta)
     status()
     if(progress.status==='running'){
-      timer??=setTimeout(()=>{timer=null;if(!detail) render()},350)
-    }else render()
+      if(!body.querySelector('.mc-card') && groups.size && tab==='Accueil' && !search.value && !filter.selectedIndex && !timer) schedule()
+      else timer??=setTimeout(()=>{timer=null;schedule()},450)
+    }else{
+      clearTimeout(timer)
+      timer=null
+      if(scanning && data.delta!=null && session.revision===revision) schedule()
+      else render()
+    }
   }})
   function button(label,fn,cls=''){
     const b=el('button',label,cls)
@@ -125,10 +263,23 @@ export function mount(session,actions){
       line.append(el('small',c.classified+' classés · '+c.review+' à vérifier · '+c.unknown+' inconnus · '+c.auxiliary+' annexes · '+c.ignored+' écartés · '+c.errors+' erreurs'))
     }
     if(!online && !reduced && status==='done') line.append(el('small','Sur cet appareil · Aucune recherche externe automatique. Options en ligne dans Médias.'))
+    const active=bar.contains(document.activeElement)?document.activeElement.textContent:null
     bar.replaceChildren(line)
+    if(active) Array.from(line.querySelectorAll('button')).find(item=>item.textContent===active)?.focus({preventScroll:true})
   }
   const refreshStatus=status
-  const search=el('input'), nav=el('div','','actions'), body=el('div')
+  const search=el('input'), nav=el('div','','actions mc-nav'), body=el('div','','mc-body')
+  nav.setAttribute('role','navigation')
+  nav.setAttribute('aria-label','Rubriques de la médiathèque')
+  body.addEventListener('keydown',event=>{
+    const card=event.target.closest('.mc-card')
+    if(!card || event.altKey || event.ctrlKey || event.metaKey) return
+    const direction={ArrowRight:'nextElementSibling',ArrowLeft:'previousElementSibling'}[event.key]
+    if(direction && card[direction]){
+      event.preventDefault()
+      card[direction].focus()
+    }
+  })
   search.type='search'
   search.placeholder='Titre, artiste, album, année…'
   search.setAttribute('aria-label','Rechercher dans la médiathèque')
@@ -155,12 +306,14 @@ export function mount(session,actions){
   }
   criteria.append(button('Effacer les filtres',()=>{resetFilters();change(tab)}))
   home.replaceChildren(el('h2','Médiathèque'),search,filter,advanced,nav,body)
+  home.addEventListener('focusout',()=>{
+    if(pendingRender) queueMicrotask(()=>{if(pendingRender) schedule()})
+  },{signal:session.signal})
   function change(name){
-    tab=name;detail=null;page=0;render()
+    tab=name;detail=null;page=0;lastCard=null;render()
   }
   function current(list){
-    const index=new Map([...rows,...removed].map(row=>[row.id,row]))
-    return list.every(row=>allowed(row) && JSON.stringify(row)===JSON.stringify(index.get(row.id)))
+    return list.every(row=>allowed(row) && JSON.stringify(row)===JSON.stringify(row.removed?removed.find(item=>item.id===row.id):byId.get(row.id)))
   }
   function stale(){
     const warning=el('p','Le classement a changé. Vérifiez la fiche avant de recommencer.')
@@ -243,6 +396,7 @@ export function mount(session,actions){
       body.replaceChildren(el('p','Limitez la correction à 200 sources. Utilisez la sélection dans Bibliothèque.'),button('Retour à la bibliothèque',()=>change('Bibliothèque')))
       return
     }
+    activeEdit=true
     const first=list[0], form=el('form','','mc-edit')
     const fields={}
     const type=el('select')
@@ -458,7 +612,7 @@ export function mount(session,actions){
     function append(){
       more.remove()
       for(const row of available.slice(offset,offset+24)){
-        const card=button('',()=>{detail=key(row);render()},'mc-card')
+        const card=button('',()=>{detail=displayKey(row);render()},'mc-card')
         card.dataset.type='music'
         const cover=el('b',title(row))
         card.append(cover,el('small',[row.year,row.edition,row.compilation?'Compilation':''].filter(Boolean).join(' · ')))
@@ -477,15 +631,12 @@ export function mount(session,actions){
     body.append(group)
     if(creditUrl(first.editorial)) poster.className='mc-cover'
     art.show(poster,first)
-    const episodes=new Set()
-    let seconds=0, measured=0
-    for(const row of list){
-      for(const n of row.episodes||[]) episodes.add(row.season+'-'+n)
-      const duration=source(row)?.media?.duration
-      if(duration>0){seconds+=duration;measured++}
-    }
+    const stats=groupStats(list)
+    const {duration:seconds,durationsKnown:measured,episodes}=stats
     const facts=[types[first.type],first.year,first.edition,first.compilation?'Compilation':'',
-      episodes.size?episodes.size+' épisode(s) disponibles ici':'',
+      episodes?episodes+' épisode(s) disponibles ici':'',
+      stats.tracks?stats.tracks+' piste(s)':'',
+      stats.sizesKnown?stats.bytes.toLocaleString('fr')+' octets sur '+stats.sizesKnown+' fichier(s)':'',
       measured?Math.round(seconds/60)+' min mesurées sur '+measured+' source(s)':'']
     details.append(el('p',facts.filter(Boolean).join(' · ')))
     if(first.author) details.append(el('p','Auteur · '+first.author))
@@ -528,10 +679,34 @@ export function mount(session,actions){
     const first=list[0]
     const back=button('← Retour',()=>{
       detail=null;render()
-      body.querySelectorAll('.mc-card')[lastCard]?.focus()
+
     })
     body.append(back,el('h3',title(first)))
     describe(list)
+    if(extras || sidecars.size || list.some(row=>row.sidecarOverflow)){
+      const folders=new Set(list.map(r=>r.parent))
+      const context=extras?rows:sidecars.values()
+      function* local(){
+        for(const row of context) if(folders.has(row.parent) && source(row)) yield row
+      }
+      const result=relatedSources(local())
+      ambiguous=result.ambiguous
+      const bonus=result.bonuses.get(detail)
+      if(bonus?.length){
+        const panel=el('details')
+        panel.append(el('summary','Bonus possibles · '+bonus.length))
+        let offset=0
+        const more=button('Voir plus de bonus',append)
+        function append(){
+          more.remove()
+          for(const row of bonus.slice(offset,offset+20)) panel.append(version(row))
+          offset+=20
+          if(offset<bonus.length) panel.append(more)
+        }
+        panel.ontoggle=()=>{if(panel.open && !offset) append()}
+        body.append(panel)
+      }
+    }
     const tools=el('div','','actions')
     if(audio(first.type)){
       tools.append(button('Lire dans l’ordre',()=>play(list),'primary'),button('Mélanger',()=>{
@@ -658,6 +833,12 @@ export function mount(session,actions){
     }
     panel.append(el('p',path.join(' / ')),el('small',[file.size!=null?file.size.toLocaleString('fr')+' octets':'',row.reason].filter(Boolean).join(' · ')))
     if(file.media) panel.append(el('p','Mesuré · '+Math.round(file.media.duration)+' s'+(file.media.width?' · '+file.media.width+' × '+file.media.height:'')))
+    const neighbors=(row.sidecarCandidates||[]).filter(id=>session.hasEntry(id))
+      .map(id=>actions.index()?.get(id)).filter(entry=>entry && entry.parent===file.parent)
+    if(row.sidecarOverflow || neighbors.length){
+      panel.append(el('p',(row.sidecarOverflow || ambiguous.has(row.id)?'Annexes ambiguës':'Annexes possibles par nom')+
+        (neighbors.length?' · '+neighbors.map(entry=>entry.name).join(' · '):'')))
+    }
     const details=[row.arc,row.part?'Partie '+row.part:'',row.absolute!=null?'Numéro absolu '+row.absolute:''].filter(Boolean)
     if(details.length) panel.append(el('p',details.join(' · ')))
     if(row.evidence?.length){
@@ -710,6 +891,9 @@ export function mount(session,actions){
   function render(){
     art.clear()
     if(closed || home.hidden) return
+    if(!available || session.revision!==revision) rebuild()
+    activeEdit=pendingRender=false
+    queryToken++
     nav.replaceChildren()
     for(const name of ['Accueil','Films','Séries','Musique','Artistes','Bibliothèque','À identifier']){
       const item=button(name,()=>change(name))
@@ -775,19 +959,23 @@ export function mount(session,actions){
     }))
     clearOnline()
     body.replaceChildren()
-    const groups=new Map(), term=strip(search.value.trim())
-    for(const r of rows){
-      if(!source(r)) continue
-      const id=key(r)
-      if(!groups.has(id)) groups.set(id,[])
-      groups.get(id).push(r)
+    if(loading){
+      const notice=el('small','Chargement progressif de la médiathèque…')
+      notice.setAttribute('role','status')
+      nav.append(notice)
     }
+    const term=strip(search.value.trim())
     if(detail && groups.has(detail)){
-      const primary=groups.get(detail)
+      const primary=groups.get(detail).filter(source)
+      if(!primary.length){detail=null;return render()}
       showDetail(primary)
       // Secondary editions remain distinct from the main group for bulk changes.
-      const linked=rows.filter(row=>row.type===primary[0].type && key(row)!==detail && source(row) &&
-        row.relations?.length && memberships(row).some(rel=>rel.group===detail))
+      const linkedIds=new Set()
+      if(secondary.size) for(const group of new Set(primary.map(key))){
+        for(const row of secondary.get(group)?.values()||[]) if(row.type===primary[0].type &&
+          displayKey(row)!==detail && source(row) && memberships(row).some(rel=>rel.group===group)) linkedIds.add(row)
+      }
+      const linked=[...linkedIds]
       if(linked.length){
         const panel=el('details')
         panel.append(el('summary','Autres éditions liées · '+linked.length))
@@ -796,7 +984,7 @@ export function mount(session,actions){
         function append(){
           more.remove()
           for(const row of linked.slice(offset,offset+30)){
-            const link=memberships(row).find(rel=>rel.group===detail)
+            const link=memberships(row).find(rel=>primary.some(item=>key(item)===rel.group))
             panel.append(el('strong',link.edition||title(row)),version(row))
           }
           offset+=30
@@ -832,10 +1020,40 @@ export function mount(session,actions){
         default:return true
       }
     }
-    const lists=[...groups.values()].filter(list=>list.some(r=>accepts(r) && (!term ||
-      matchesText(strip([r.title,r.artist,r.album,r.year,r.name,r.arc,r.part,r.absolute,r.date,r.aliases?.join(' '),r.saga,r.collection,r.author,r.edition,r.narrator,r.composer,r.editorial?.saga,r.editorial?.genres?.join(' '),r.editorial?.language,r.editorial?.cast?.map(p=>p.name).join(' '),r.editorial?.name,r.indications?.map(i=>i.value).join(' ')].join(' ')),term))))
-    for(const list of lists) list.sort(compareRows)
-    lists.sort((a,b)=>compareRows(a[0],b[0]))
+    const filtered=!!term || terms.length>0 || filter.selectedIndex!==0
+    const fastHome=tab==='Accueil' && !filtered
+    const fastCategory=!filtered && Object.values(types).includes(tab)
+    const lists=[]
+    if(!fastHome && !fastCategory){
+      const fingerprint=JSON.stringify([catalogVersion,term,terms,filter.value])
+      if(queryCache?.fingerprint===fingerprint) return draw(queryCache.lists)
+      const iterator=groups.values(), token=queryToken
+      const searching=el('p','Recherche dans la médiathèque…')
+      searching.setAttribute('role','status')
+      body.append(searching)
+      function step(){
+        if(closed || token!==queryToken || session.revision!==revision || home.hidden) return
+        const start=performance.now()
+        let count=0
+        while(true){
+          const {value:list,done}=iterator.next()
+          if(done){
+            queryCache={fingerprint,lists}
+            searching.remove()
+            draw(lists)
+            return
+          }
+          if(!filtered || list.some(r=>source(r) && accepts(r) && (!term ||
+            matchesText(strip([r.title,r.artist,r.album,r.year,r.name,r.arc,r.part,r.absolute,r.date,r.aliases?.join(' '),r.saga,r.collection,r.author,r.edition,r.narrator,r.composer,r.editorial?.saga,r.editorial?.genres?.join(' '),r.editorial?.language,r.editorial?.cast?.map(p=>p.name).join(' '),r.editorial?.name,r.indications?.map(i=>i.value).join(' ')].join(' ')),term)))) lists.push(list)
+          if(++count%64===0 && performance.now()-start>6){
+            setTimeout(step,0)
+            return
+          }
+        }
+      }
+      step()
+    }else draw(lists)
+    function draw(lists){
     if(tab==='Artistes'){
       const artists=new Map()
       for(const list of lists) for(const row of list){
@@ -856,22 +1074,29 @@ export function mount(session,actions){
       return
     }
     const matches=(list,label)=>label==='Bibliothèque' || (label==='À identifier'?list.some(review):types[list[0].type]===label)
-    function cards(label,items,rail){
+    function cards(label,items,rail,total=items.length,windowed=false){
       if(!items.length) return
       const heading=el('div','','actions'), line=el('div','',rail?'mc-rail':'mc-grid')
-      heading.append(el('h3',label+' · '+items.length))
-      if(rail && items.length>2){
-        heading.append(button('←',()=>line.scrollBy(-line.clientWidth,0)),button('→',()=>line.scrollBy(line.clientWidth,0)))
-        if(items.length>12) heading.append(button('Tout voir',()=>change(label)))
+      heading.append(el('h3',label+' · '+total))
+      if(rail && total>2){
+        for(const direction of [-1,1]){
+          const arrow=button(direction<0?'←':'→',()=>line.scrollBy(direction*line.clientWidth,0))
+          arrow.setAttribute('aria-label',label+(direction<0?' · précédent':' · suivant'))
+          heading.append(arrow)
+        }
+        if(total>12) heading.append(button('Tout voir',()=>change(label)))
       }
       const start=rail?0:page*24
-      for(const list of items.slice(start,start+(rail?12:24))){
+      line.setAttribute('aria-label',label)
+      line.setAttribute('role','group')
+      for(const list of windowed?items:items.slice(start,start+(rail?12:24))){
         const row=list[0]
         const card=button('',()=>{
-          lastCard=[...body.querySelectorAll('.mc-card')].indexOf(card)
-          detail=key(row);render()
+          lastCard={id:displayKey(row),label,scroll:line.scrollLeft,y:window.scrollY}
+          detail=displayKey(row);render()
           body.querySelector('button')?.focus()
         },'mc-card')
+        cardIdentity.set(card,{id:displayKey(row),label})
         card.dataset.type=row.type
         if(label==='Reprendre'){
           card.onclick=()=>play([row])
@@ -892,14 +1117,15 @@ export function mount(session,actions){
       }
       body.append(heading,line)
       if(!rail && page) body.append(button('Précédent',()=>{page--;render()}))
-      if(!rail && start+24<items.length) body.append(button('Suivant',()=>{page++;render()}))
+      if(!rail && start+24<total) body.append(button('Suivant',()=>{page++;render()}))
     }
     const resume=()=>lists.flatMap(list=>list.filter(r=>source(r).resume>0).map(r=>[r]))
-    function following(){
+    function following(candidatesList=lists){
       const result=[]
-      for(const list of lists){
+      for(const list of candidatesList){
+        if(!list[0]) continue
         if(list[0].type!=='series') continue
-        const seen=list.filter(r=>r.watched && !review(r) && r.season>0 && r.episodes?.length).at(-1)
+        const seen=list.filter(r=>r.watched && !review(r) && r.season>0 && r.episodes?.length).sort(compareRows).at(-1)
         if(!seen) continue
         const next=seen.episodes.at(-1)+1
         const candidates=list.filter(r=>r.season===seen.season && r.episodes?.includes(next))
@@ -972,7 +1198,36 @@ export function mount(session,actions){
       picker.ontoggle=()=>{if(picker.open && !offset) more()}
       if(items.length) body.append(picker)
     }
-    if(tab==='Accueil'){
+    function windowOf(map,offset,limit){
+      const window=[]
+      for(const list of map.values()){
+        if(offset-->0) continue
+        if(source(list[0])) window.push(list)
+        if(window.length===limit) break
+      }
+      return window
+    }
+    if(fastHome){
+      const rail=name=>{
+        const items=shelf(name)
+        cards(name,windowOf(items,0,12),true,items.size,true)
+      }
+      rail('Reprendre')
+      cards('À suivre',following(shelf('À suivre').values()),true)
+      if(groups.size>2){
+        if(recentDirty){
+          recentTop=[]
+          for(const item of shelf('Ajouts récents').values()) retainRecent(item)
+          recentDirty=false
+        }
+        cards('Ajouts récents',recentTop.map(item=>item.list),true,shelf('Ajouts récents').size,true)
+      }
+      rail('Favoris')
+      for(const name of ['Films','Séries','Musique','Podcasts','Livres audio','Bonus','À identifier']) rail(name)
+    }else if(fastCategory){
+      const items=shelf(tab)
+      cards(tab,windowOf(items,page*24,24),false,items.size,true)
+    }else if(tab==='Accueil'){
       cards('Reprendre',resume(),true)
       cards('À suivre',following(),true)
       if(lists.length>2) cards('Ajouts récents',recent(),true)
@@ -980,11 +1235,32 @@ export function mount(session,actions){
       for(const label of ['Films','Séries','Musique','Podcasts','Livres audio','Bonus','À identifier']) cards(label,lists.filter(list=>matches(list,label)),true)
     }else cards(tab,tab==='Reprendre'?resume():tab==='Favoris'?favorites():tab==='À suivre'?following():tab==='Ajouts récents'?recent():lists.filter(list=>matches(list,tab)),false)
     if(!body.childElementCount) body.append(el('p','Aucun résultat dans cette rubrique.'))
+    if(lastCard && !detail){
+      const target=Array.from(body.querySelectorAll('.mc-card')).find(node=>{
+        const identity=cardIdentity.get(node)
+        return identity?.id===lastCard.id && identity.label===lastCard.label
+      })
+      if(target){
+        target.parentElement.scrollLeft=lastCard.scroll
+        target.focus({preventScroll:true})
+        window.scrollTo(0,lastCard.y)
+      }
+      lastCard=null
+    }
+    }
   }
   return {
     load:()=>job.load(),
     start:roots=>job.start(roots),
-    refresh(){art.clear();clearOnline();if(home.hidden) body.replaceChildren();else render()},
-    close(){closed=true;clearTimeout(timer);art.clear();clearOnline();job.close();rows=[];removed=[];rules=[];undo=[];queue=[];queueSet.clear()}
+    refresh(){
+      if(home.hidden){
+        reset()
+        art.clear()
+        clearOnline()
+        body.replaceChildren()
+        nav.replaceChildren()
+      }else if(!available || revision!==session.revision) render()
+    },
+    close(){closed=true;reset();clearTimeout(timer);art.clear();clearOnline();job.close();rows=[];removed=[];rules=[];undo=[];queue=[];queueSet.clear()}
   }
 }
