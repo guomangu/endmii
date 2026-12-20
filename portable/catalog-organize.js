@@ -1,19 +1,48 @@
 import {AXES,createIndex,queue} from './catalog-views.js'
 
+const defaults=['universe','saga','collection','anime','genre','scene','artist','album','director','actor','country','studio','tag']
+const presets={
+  cinema:['Cinéphile',{groupBy:'director',subgroupBy:'genre',filters:{type:['Films']},sort:'year'}],
+  series:['Séries et animés',{groupBy:'series',subgroupBy:'season',filters:{type:['Séries']},sort:'episode'}],
+  music:['Musique',{groupBy:'genre',subgroupBy:'artist',filters:{type:['Musique']},sort:'track'}],
+  reading:['Lecture',{groupBy:'author',subgroupBy:'collection',filters:{type:['Livres','Mangas','Livres audio']}}],
+  family:['Famille',{groupBy:'tag',subgroupBy:'genre'}],
+  personal:['Fichiers personnels',{groupBy:'folder',sort:'recent'}],
+  technical:['Technique',{groupBy:'resolution',subgroupBy:'codec'}]
+}
+const toggle=(items=[],key)=>items.includes(key)?items.filter(item=>item!==key):[key,...items]
+const firstPage=()=>window.matchMedia('(max-width: 640px)').matches?4:6
+
 // Keep references to authorized rows only until the next catalog invalidation.
 export function organizer({el,button,source,refresh,play,enqueue,saveView}){
-  let state={}, selected='', limit=6, cached, open=false
+  let state={}, selected='', limit=firstPage(), cached, open=false, trail=[], categoriesOpen=false
   const panel=el('details','','mc-organize')
   const summary=el('summary','Organiser'), controls=el('div','','mc-organizer')
   panel.append(summary,controls)
   panel.ontoggle=()=>{
     if(panel.open){open=true;refresh()}else open=false
   }
-  function apply(patch){
+  function visit(patch){
+    trail.push({state,selected,limit})
+    apply(patch,true)
+  }
+  function back(){
+    const previous=trail.pop()
+    state=previous.state
+    selected=previous.selected
+    limit=previous.limit
+    refresh()
+  }
+  function apply(patch,keep=false){
+    if(!keep) trail=[]
     state=patch
     selected=''
-    limit=6
+    limit=firstPage()
     refresh()
+  }
+  function preferences(){
+    const {order,pinAxes,collapseAxes,hideAxes,pinned,hidden}=state
+    return {order,pinAxes,collapseAxes,hideAxes,pinned,hidden}
   }
   function select(label,options,value,change){
     const wrapper=el('label',label), field=el('select')
@@ -24,6 +53,44 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
     controls.append(wrapper)
     return field
   }
+  function available(index){
+    const options=defaults.filter(axis=>AXES[axis] && index.values(axis).length)
+    return [...new Set([...(state.order||[]).filter(axis=>options.includes(axis)),...options])]
+  }
+  function categories(index){
+    const axes=available(index)
+    if(!axes.length || state.groupBy) return
+    const box=el('div','','mc-categories')
+    const expand=button('Catégories de l’accueil',()=>{
+      categoriesOpen=!categoriesOpen
+      box.hidden=!categoriesOpen
+      expand.setAttribute('aria-expanded',String(categoriesOpen))
+    })
+    box.hidden=!categoriesOpen
+    expand.setAttribute('aria-expanded',String(categoriesOpen))
+    controls.append(expand,box)
+    for(const [i,key] of axes.entries()){
+      const row=el('div','','actions')
+      row.append(el('strong',AXES[key]))
+      function action(label,fn,disabled=false){
+        const item=button(label,fn)
+        item.setAttribute('aria-label',label+' · '+AXES[key])
+        item.disabled=disabled
+        row.append(item)
+      }
+      function move(delta){
+        const order=axes.slice()
+        order.splice(i,1)
+        order.splice(i+delta,0,key)
+        apply({...state,order})
+      }
+      action('Monter',()=>move(-1),i===0)
+      action('Descendre',()=>move(1),i===axes.length-1)
+      for(const [field,on,off] of [['pinAxes','Épingler','Désépingler'],['collapseAxes','Réduire','Développer'],['hideAxes','Masquer','Afficher']])
+        action(state[field]?.includes(key)?off:on,()=>apply({...state,[field]:toggle(state[field],key)}))
+      box.append(row)
+    }
+  }
   function configure(index){
     controls.replaceChildren()
     const axes={}
@@ -33,6 +100,10 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
     }
     const change=key=>value=>apply({...state,[key]:value})
     select('Grouper par',{'':'Automatique',none:'Aucun',...axes},state.groupBy||'',groupBy=>apply({...state,groupBy,subgroupBy:''}))
+    const choices=Object.fromEntries(Object.entries(presets).map(([id,[label]])=>[id,label]))
+    select('Préréglage',{'':'Personnalisé',...choices},state.preset||'',key=>{
+      apply({...preferences(),preset:key,...presets[key]?.[1]})
+    })
     if(state.groupBy && state.groupBy!=='none'){
       const second={...axes}
       delete second[state.groupBy]
@@ -61,6 +132,7 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
         apply({...state,[key]:map})
       }))
     }
+    categories(index)
     controls.append(button('Enregistrer cette vue',saveView),button('Réinitialiser',()=>apply({})))
   }
   function links(list,save,clear){
@@ -105,17 +177,26 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
     if(!cached || cached.lists!==lists) cached={lists,index:createIndex(lists instanceof Map?lists.values():lists,source)}
     const {index}=cached
     if(open) configure(index)
-    if(auto && !Object.keys(state).length){
+    if(trail.length) body.append(button('← Vue précédente',back))
+    if(auto && !state.groupBy && !selected){
       const links=el('div','','actions')
-      for(const [key,name] of Object.entries({universe:'Univers',saga:'Sagas',genre:'Genres',director:'Réalisation',country:'Pays',actor:'Distribution',studio:'Studios'})){
-        if(index.values(key).length) links.append(button(name,()=>apply({groupBy:key})))
+      for(const [key,name] of Object.entries({universe:'Univers',saga:'Sagas',anime:'Animés',genre:'Genres',director:'Réalisation',country:'Pays',actor:'Distribution',studio:'Studios'})){
+        if(AXES[key] && index.values(key).length && !state.hideAxes?.includes(key))
+          links.append(button(name,()=>visit(key==='anime'?{groupBy:'series',filters:{anime:['Oui']},sort:'episode'}:{groupBy:key})))
       }
       if(links.childElementCount) body.append(links)
     }
-    const axes=['universe','saga','collection','genre','scene','artist','album','director','actor','country','studio','tag']
+    const axes=available(index).filter(axis=>!state.hideAxes?.includes(axis))
+    const priority=axis=>Number(!!state.pinAxes?.includes(axis))
+    axes.sort((a,b)=>priority(b)-priority(a))
+    const axisOf=new Map()
     const settings={sortGroups:'count',missing:!!state.groupBy,...state}
     let groups=state.groupBy ? index.view(settings) :
-      axes.filter(axis=>AXES[axis] && index.values(axis).length).flatMap(groupBy=>index.view({...settings,groupBy}))
+      axes.flatMap(groupBy=>{
+        const entries=index.view({...settings,groupBy})
+        for(const entry of entries) axisOf.set(entry,groupBy)
+        return entries
+      })
     const pinned=state.pinned||[], hidden=state.hidden||[]
     if(!state.groupBy){
       groups=groups.filter(g=>!hidden.includes(g.id)).sort((a,b)=>Number(pinned.includes(b.id))-Number(pinned.includes(a.id)))
@@ -132,7 +213,7 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
     }
     function show(group){
       const visit=()=>{selected=group.id;refresh()}
-      if(state.layout==='tiles') body.append(button(group.label+' · '+group.lists.length,visit,'mc-tile'))
+      if(state.layout==='tiles' || state.collapseAxes?.includes(axisOf.get(group))) body.append(button(group.label+' · '+group.lists.length,visit,'mc-tile'))
       else{
         cards(group.label,group.lists,true,group.lists.length,false,visit)
         const tools=el('div','','actions')
@@ -147,9 +228,9 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
       actions(current)
       if(current.children?.length){
         for(const child of current.children.slice(0,limit)){
-          const visit=()=>apply({...state,groupBy:'none',subgroupBy:'',filters:{...state.filters,[state.groupBy]:[current.value],[state.subgroupBy]:[child.value]}})
-          cards(child.label,child.lists,true,child.lists.length,false,visit)
-          body.append(button('Tout voir · '+child.label,visit))
+          const openChild=()=>visit({...state,groupBy:'none',subgroupBy:'',filters:{...state.filters,[state.groupBy]:[current.value],[state.subgroupBy]:[child.value]}})
+          cards(child.label,child.lists,true,child.lists.length,false,openChild)
+          body.append(button('Tout voir · '+child.label,openChild))
           actions(child)
         }
         if(current.children.length>limit) body.append(button('Autres sous-groupes',()=>{limit+=6;refresh()}))
@@ -163,12 +244,12 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
       return all?.lists||[]
     }
     if(!active && !auto) return false
-    if(state.groupBy) body.append(button('← Accueil de la rubrique',()=>apply({})))
+    if(state.groupBy && !trail.length) body.append(button('← Accueil de la rubrique',()=>apply(preferences())))
     if(groups.length){
       for(const group of groups.slice(0,limit)) show(group)
       if(groups.length>limit) body.append(button('Autres groupes · '+(groups.length-limit),()=>{limit+=6;refresh()}))
     }else if(active) body.append(el('p','Aucun résultat pour cette vue.'))
     return active?index.view({...settings,groupBy:'none',subgroupBy:''})[0]?.lists||[]:false
   }
-  return {panel,draw,links,apply,get selected(){return selected},get state(){return state},reset(){state={};selected='';cached=null;limit=6},invalidate(){cached=null}}
+  return {panel,draw,links,apply,get selected(){return selected},get state(){return state},reset(){trail=[];state={};selected='';cached=null;limit=firstPage()},invalidate(){cached=null}}
 }

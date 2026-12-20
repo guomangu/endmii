@@ -698,3 +698,13 @@ aside,.tools{gap:.6rem}
 #catalog-home .mc-compact .mc-card{flex-direction:row;align-items:center;gap:1rem}
 #catalog-home .mc-compact .mc-card b::before,#catalog-home .mc-compact .mc-card img{display:none}
 #catalog-home .mc-compact .mc-card b{aspect-ratio:auto;background:var(--search);color:var(--ink)}
+.mc-categories{grid-column:1/-1}
+.mc-categories strong{flex:1 1 8rem}
+.mc-categories .actions{padding-block:.5rem;border-bottom:1px solid var(--line)}
+#catalog-home .mc-organizer button,#catalog-home .mc-body button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+@container (max-width:640px){
+  #catalog-home .mc-organizer{max-height:62dvh;overflow-y:auto;overscroll-behavior:contain}
+  #catalog-home .mc-organizer select{font-size:1rem}
+  #catalog-home .mc-categories strong{flex-basis:100%}
+  #catalog-home .mc-categories button{flex:1 1 7rem}
+}
