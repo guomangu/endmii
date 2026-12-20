@@ -203,14 +203,15 @@ export function createJob(session,{onChange,onError}){
   }
   function load(){
     if(!opening) opening=serial(async()=>{
-      const db=await openCatalog(session)
-      if(!active()){db.close();return}
+      let db
       try{
+        db=await openCatalog(session)
+        if(!active()){db.close();return}
         await hydrate(options=>db.load(options))
         if(active()) store=db
         else db.close()
       }catch(error){
-        db.close()
+        db?.close()
         opening=undefined
         throw error
       }

@@ -216,3 +216,18 @@ test('Un chargement paginé interrompu ne publie aucune vue partielle',async()=>
   assert.equal(errors.length,1)
   job.close()
 })
+
+test('Une indisponibilité initiale du cache ne condamne pas les relances',async()=>{
+  let count=0,current
+  const errors=[]
+  const session={signal:new AbortController().signal,entries:[],openMediaCatalog:()=>{
+    if(!count++) throw Error('indisponible')
+    return {load:()=>({rows:[],state:{}}),save(){},close(){}}
+  }}
+  const job=createJob(session,{onError:error=>errors.push(error),onChange:view=>{current=view}})
+  await job.load()
+  assert.equal(errors.length,1)
+  await job.start()
+  assert.equal(current.progress.status,'done')
+  job.close()
+})
