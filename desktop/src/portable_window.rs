@@ -516,6 +516,26 @@ mod tests {
                 const data=await reopened.load();
                 if(data.rows.length!==2||data.rows.some(r=>r.title!=='Horizon')) throw Error('restore');
                 reopened.close();
+                document.title='catalog-absolute';
+                const folder={id:'pack',folder:true,name:'[Refrain] Hunter x Hunter (2011) (01-148) VF VOSTFR [1080p]',parent:''};
+                const pack=[folder,...Array.from({length:10},(_,i)=>({id:'h'+i,parent:folder.id,
+                  name:'[Refrain] Hunter x Hunter (2011) - '+String(i+1).padStart(2,'0')+' VF VOSTFR [1080p].mkv'}))];
+                entries.push(...pack);
+                for(const row of pack) index.set(row.id,row);
+                const next=mount(session,{index:()=>index,report:e=>{document.title='failed-pack-'+e?.message}});
+                await next.load();
+                await next.start(null);
+                const cards=[...host.querySelectorAll('.mc-card')];
+                const series=cards.find(card=>card.textContent.includes('Hunter x Hunter'));
+                if(!series) throw Error('missing-series');
+                series.click();
+                if(!host.textContent.includes('Numérotation absolue · 10 source')) throw Error('positions');
+                next.close();
+                const verify=await session.openMediaCatalog();
+                const positions=(await verify.load()).rows.filter(row=>row.parent===folder.id);
+                if(positions.length!==10||new Set(positions.map(r=>r.group)).size!==1||
+                   positions.map(r=>r.absolute).sort((a,b)=>a-b).join(',')!=='1,2,3,4,5,6,7,8,9,10') throw Error('pack-restore');
+                verify.close();
                 const {nativeLedger}=await import(new URL('./catalog-native-ledger.js',location.href).href);
                 const empty=()=>({generation:0,starts:[],families:{},tasks:{}});
                 const write=s=>({write:true,count:++s.generation});

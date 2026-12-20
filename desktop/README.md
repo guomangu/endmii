@@ -151,3 +151,5 @@ Installer `libsecret` sous Fedora ou `libsecret-tools` sous Debian et utiliser u
 Une fermeture normale conserve le choix. Le verrouillage suspend la reprise automatique. L’ancien enregistrement nécessite une conversion manuelle, son mot de passe ne revient jamais dans la page. En cas d’échec de suppression, vérifier les entrées **GUUU Drive** dans le trousseau système.
 
 Pour la diffusion depuis le Drive WebKit, consulter le [contrat du pont chiffré](src/README.md). La recette exige un téléviseur sur réseau privé.
+
+Pour le [Media Center V2](../MEDIA_V2.md), contrôler la reprise des saisons et des numéros absolus avec le [test WebKitGTK isolé](src/README.md).
