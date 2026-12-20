@@ -671,3 +671,12 @@ aside,.tools{gap:.6rem}
   #catalog-home .mc-body>.actions>h3{flex-basis:100%}
   #catalog-home .mc-card b{font-size:1rem;padding:.65rem}
 }
+#catalog-home .mc-config[open]{flex:1 0 100%;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:1rem}
+.mc-config summary{font-weight:600}
+.mc-config>label{padding-block:.25rem}
+.mc-config>label input[type=checkbox]{flex:0 0 1.35rem}
+.mc-config .mc-edit{margin-block:1rem}
+.mc-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr) minmax(min(90px,100%),1fr));gap:.5rem .75rem}
+.mc-facts dt{color:var(--muted)}
+.mc-facts dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+@container(max-width:320px){.mc-facts{grid-template-columns:minmax(0,1fr) auto}}
