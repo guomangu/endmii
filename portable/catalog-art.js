@@ -89,7 +89,18 @@ export async function createArtCache(session,key,identity,db=catalogBackend(iden
       if(bytes.length===entry.size&&validJpeg(bytes)) return new Blob([bytes],{type:'image/jpeg'})
     })
   }
-  return {save,read}
+  function purge(){
+    return serial(async()=>{
+      if(!key||session.signal.aborted) throw Error('Coffre verrouillé.')
+      await db.del(head)
+      // Also evict any orphaned slot left by an interrupted image publication.
+      for(let slot=0;slot<capacity;slot++){
+        session.signal.throwIfAborted()
+        await db.del(await address(slot))
+      }
+    })
+  }
+  return {save,read,purge}
 }
 
 // The view only reads encrypted local illustrations. No URL from the network

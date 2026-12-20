@@ -143,7 +143,13 @@ export function createJob(session,{onChange,onError}){
     if(!active()) return
     const next={...state,...patch}
     if(delta.some(row=>!allowed(row.id)||row.conflicts?.length)) throw new Error('Droit retiré ou choix en conflit.')
-    await store.save(delta,next,{...options,immutable:true})
+    const write=()=>store.save(delta,next,{...options,immutable:true})
+    try{await write()}catch(error){
+      if(!session.openCatalogArt || error.code!=='CATALOG_QUOTA' || !active()) throw error
+      try{await (await session.openCatalogArt()).purge()}catch{throw error}
+      if(!active()) return
+      await write()
+    }
     if(!active()) return
     state=next
     for(const r of delta) rows.set(r.id,r)

@@ -115,3 +115,14 @@ test('Illustrations Wikimedia — refus des origines et licences incompatibles, 
     assert.equal(paths.length,ok?3:2)
   }
 })
+test('La purge explicite conserve le catalogue et les autres profils',async()=>{
+  const {db,open}=fixture()
+  const a=await open(),b=await open({...identity,profileId:'b'})
+  await a.save('a',ref(1),jpg)
+  await b.save('a',ref(1),jpg)
+  db._raw.set('witness',42)
+  await a.purge()
+  assert.equal(await a.read('a',ref(1)),undefined)
+  assert.equal((await b.read('a',ref(1))).size,jpg.size)
+  assert.equal(db._raw.get('witness'),42)
+})

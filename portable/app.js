@@ -2420,15 +2420,17 @@ $('playlist-form').onsubmit=event=>{
   },ids.length===1?'Fichier ajouté à la liste.':ids.length+' fichiers ajoutés à la liste.')
 }
 
-$('purge-artwork').onclick=()=>{
+$('purge-artwork').onclick=async()=>{
   const session=available(), status=$('purge-artwork-status')
-  if(!session || session.access!=='owner' || !confirm('Vider les pochettes en cache pour ce compte sur cet appareil ? Les fichiers originaux et les transferts resteront intacts.')) return
+  if(!session || session.access!=='owner' || !confirm('Vider les pochettes et les affiches en cache pour ce compte sur cet appareil ? Les fichiers originaux et les transferts resteront intacts.')) return
   if(current!==session || session.locked) return
   try{
-    if(!purgeArtwork(session)) throw new Error()
+    if(!await purgeArtwork(session)) throw new Error()
+    if(session.openCatalogArt) await (await session.openCatalogArt()).purge()
+    if(current!==session || session.locked) return
     status.textContent='Cache des pochettes vidé pour ce compte.'
   }catch{
-    status.textContent='Nettoyage non confirmé. Vérifiez le stockage local.'
+    if(current===session && !session.locked) status.textContent='Nettoyage non confirmé. Vérifiez le stockage local.'
   }
 }
 
