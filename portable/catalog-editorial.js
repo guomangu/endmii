@@ -42,8 +42,15 @@ export function related(entity,legacy=false){
   if(legacy || ids.length<=48) return ids.slice(0,48)
   return [...new Set(Array.from({length:30},(_,i)=>lists.map(list=>list[i])).flat().filter(Boolean))].slice(0,48)
 }
+// Only explicit instance-of statements can attest a type. Leave
+// unrecognized subclasses undecided instead of guessing from a description.
+const kinds=new Map([['Q11424','film'],['Q482994','music'],['Q208569','music'],
+  ['Q5398426','series'],['Q5','other'],['Q16521','other'],['Q188451','other']])
 export function entityDetails(entity,people={}){
   if(!wikiId(entity?.id)||!translated(entity.labels)) throw Error('Entité invalide')
+  const instanceOf=[...new Set(references(entity,'P31'))]
+  const types=new Set(instanceOf.map(id=>kinds.get(id)).filter(Boolean))
+  const verifiedType=types.size>1?'conflict':types.values().next().value
   const label=id=>translated(people[id]?.labels,90)
   function names(key){
     const labels=references(entity,key).slice(0,key==='P658'?30:12).map(label).filter(Boolean)
@@ -64,7 +71,7 @@ export function entityDetails(entity,people={}){
   }
   const time=values(entity,'P577')[0]||values(entity,'P569')[0]
   const year=time?.precision>=9?/^\+(\d{4})-/.exec(time.time)?.[1]:''
-  return compact({id:entity.id,name:translated(entity.labels),summary:translated(entity.descriptions,600),
+  return compact({id:entity.id,instanceOf,verifiedType,name:translated(entity.labels),summary:translated(entity.descriptions,600),
     year,dates:year,cast,genres:names('P136'),saga:names('P179')[0],
     facts,universes:names('P1080'),studios:names('P272'),directors:names('P57'),artists:names('P175'),sagas:names('P179'),
     countries:names('P495'),languages:names('P364'),

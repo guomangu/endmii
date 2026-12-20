@@ -117,3 +117,15 @@ test('G23 · valeurs secondaires conservées pour les facettes et les anciens le
   assert.equal(editorial.country,'Nom Q2')
   assert.ok(matchesFacets({editorial},{},[['country',['Nom Q3']],['original',['Nom Q3']],['genre',['Nom Q4']]]))
 })
+
+test('Wikidata · classes attestées, inconnues, contradictoires et obsolètes',()=>{
+  const read=(...ids)=>entityDetails({id:'Q42',labels:{mul:{value:'Exemple'}},claims:{P31:[
+    ...ids.map(id=>({mainsnak:{datavalue:{value:{id}}}})),
+    {rank:'deprecated',mainsnak:{datavalue:{value:{id:'Q5'}}}}]}}).verifiedType
+  assert.equal(read('Q11424'),'film')
+  assert.equal(read('Q482994','Q208569'),'music')
+  assert.equal(read('Q5398426'),'series')
+  assert.equal(read('Q5'),'other')
+  assert.equal(read('Q11424','Q5398426'),'conflict')
+  assert.equal(read('Q123'),undefined)
+})
