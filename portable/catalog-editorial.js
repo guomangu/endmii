@@ -20,7 +20,7 @@ export function seriesDetails(raw){
   })
 }
 function translated(values,n){
-  return text(values?.fr?.value,n)||text(values?.en?.value,n)
+  return text(values?.fr?.value,n)||text(values?.en?.value,n)||text(values?.mul?.value,n)
 }
 function values(entity,key){
   const claims=entity?.claims?.[key]
@@ -53,7 +53,7 @@ export function entityDetails(entity,people={}){
   for(const [property,role] of Object.entries(roles)){
     for(const id of new Set(references(entity,property).slice(0,property==='P658'?30:12))){
       const labels=people[id]?.labels
-      if(label(id)) facts.push({id,property,role,value:label(id),language:text(labels?.fr?.value)?'fr':'en'})
+      if(label(id)) facts.push({id,property,role,value:label(id),language:text(labels?.fr?.value)?'fr':text(labels?.en?.value)?'en':'mul'})
     }
   }
   const cast=[]

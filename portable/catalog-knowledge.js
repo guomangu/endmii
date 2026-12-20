@@ -16,7 +16,7 @@ const hosts={bnf:'catalogue.bnf.fr',openlibrary:'openlibrary.org',openopus:'api.
 const allowedKeys={
   wikipedia:'query pages pageid ns pageprops wikibase_item disambiguation title extract',
   tvmaze:'show id name premiered ended summary image medium language network webChannel country genres _embedded episodes cast person character birthday season number airdate',
-  wikidata:'sitelinks frwiki title search id label description entities labels descriptions value fr en claims P18 P1080 P272 P179 P364 P495 P175 P136 P57 P161 P658 P577 P569 mainsnak datavalue rank precision time',
+  wikidata:'sitelinks frwiki title search id label description entities labels descriptions value fr en mul claims P18 P1080 P272 P179 P364 P495 P175 P136 P57 P161 P658 P577 P569 mainsnak datavalue rank precision time',
   commons:'query pages imageinfo thumbwidth thumbheight thumburl extmetadata LicenseShortName Restrictions value',
 }
 function projection(provider,data,url){
@@ -63,14 +63,20 @@ async function bounded(response,check){
 function policy(headers,now){
   const cc=headers.get('cache-control')||''
   const vary=headers.get('vary')||''
-  const forbidden=/\bno-store\b/i.test(cc) || vary.split(',').some(k=>k.trim()&&!/^(origin|accept-encoding)$/i.test(k.trim()))
+  const dimensions=vary.split(',').map(k=>k.trim().toLowerCase()).filter(Boolean)
+  const forbidden=/\bno-store\b/i.test(cc) || dimensions.includes('*')
+  // A representation varying on credentials or client identity cannot be
+  // replayed. Keep neither its body nor validators. Public facts from an
+  // anonymous Wikidata query can still populate an explicitly authorized card.
+  const unkeyed=dimensions.some(k=>!['origin','accept-encoding'].includes(k))
+  const privateOnly=/\bprivate\b/i.test(cc)
   const age=Math.max(0,Number(headers.get('age'))||0)*1000
   const date=Date.parse(headers.get('date'))
   const max=/\bmax-age\s*=\s*"?(\d+)/i.exec(cc)
   const expires=Date.parse(headers.get('expires'))
   const window=max ? Number(max[1])*1000 : Number.isFinite(expires)?expires-(date||now):DAY
   const ttl=/\bno-cache\b/i.test(cc)?0:Math.min(DAY,window)-Math.max(age,now-(date||now))
-  return {forbidden,until:now+Math.max(0,ttl)}
+  return {forbidden,unkeyed,privateOnly,until:now+Math.max(0,ttl)}
 }
 const response=(body,headers)=>new Response(JSON.stringify(body),{headers:{'content-type':'application/json',...headers}})
 const projectedHeaders=['etag','last-modified','cache-control','expires','vary']
@@ -196,9 +202,9 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
     if(res.status!==200 && res.status!==304) return res
     const merged=new Headers(res.status===304?cached.headers:{})
     res.headers.forEach((value,k)=>merged.set(k,value))
-    const now=Date.now(), {forbidden,until}=policy(merged,now)
+    const now=Date.now(), {forbidden,unkeyed,privateOnly,until}=policy(merged,now)
     const kept=Object.fromEntries(projectedHeaders.filter(k=>merged.has(k)).map(k=>[k,merged.get(k)]))
-    if(forbidden){
+    if(forbidden || (unkeyed && !['wikidata','bnf'].includes(spec.provider))){
       counts.noStore++
       if(cached) await local(spec,()=>update(spec,cached.digest,null))
       if(res.status===304) return response(cached.body,{'cache-control':'no-store'})
@@ -223,8 +229,12 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
       }catch{throw invalid()}
       if(!body) throw invalid()
     }
+    if(unkeyed || until<=now && privateOnly){
+      if(cached) await local(spec,()=>update(spec,cached.digest,null))
+      return response(body,kept)
+    }
     const show=spec.provider==='tvmaze' && body._embedded?.episodes ? await sha256(partition+'|'+body.id) : undefined
-    await local(spec,()=>update(spec,digest,{digest,body,headers:kept,until,observedAt:now,provider:spec.provider,show,portable}))
+    await local(spec,()=>update(spec,digest,{digest,body,headers:kept,until,observedAt:now,provider:spec.provider,show,portable:portable&&!privateOnly}))
     return response(body,kept)
   }
   async function readEpisodes(showId,scope,allowed){
