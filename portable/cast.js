@@ -58,6 +58,28 @@ export function createNativeCastAdapter(bridge=globalThis.guuuCast){
       void protocols
       return bridge('discover',{seconds})
     },
+    async start(route,{mediaDescriptor:media,token:id,signal}){
+      if(!media.read || !Number.isSafeInteger(media.size) || media.size<=0 || media.size>16*1024**2 ||
+        !['video/mp4','audio/mp4','audio/mpeg'].includes(media.mime)) throw new Error('Format ou taille incompatible.')
+      const blob=await media.read()
+      signal.throwIfAborted()
+      if(blob.size!==media.size) throw new Error('Taille modifiée.')
+      try{
+        await bridge('prepare',{route,id,mime:media.mime,size:media.size,consent:true})
+        const hex=Array.from({length:256},(_,i)=>i.toString(16).padStart(2,'0'))
+        for(let offset=0;offset<blob.size;offset+=24576){
+          const bytes=new Uint8Array(await blob.slice(offset,offset+24576).arrayBuffer())
+          signal.throwIfAborted()
+          await bridge('append',{id,offset,data:Array.from(bytes,x=>hex[x]).join('')})
+        }
+        signal.throwIfAborted()
+        return await bridge('start',{id})
+      }catch(error){
+        await bridge('stop',{}).catch(()=>{})
+        throw error
+      }
+    },
+    control(id,action,value){ return bridge('control',{id,action,value}) },
     async stop(){
       return bridge('stop',{})
     }
@@ -280,17 +302,36 @@ export function createCastCoordinator({adapter=null, now=Date.now}={}){
   }
   function unlinkRoute(routeId){ userLinks.delete(routeId) }
 
-  async function startSession({receiver, mediaDescriptor, mediaId, consentGiven=false, forcedProtocol=null, ttlMs=15*60*1000}){
+  let queue=Promise.resolve(), generation=0, pending, timer
+  function startSession(options){
+    const epoch=generation
+    const result=queue.then(async()=>{
+      if(epoch!==generation) throw Object.assign(new Error('Diffusion annulée.'),{code:'cancelled'})
+      pending=new AbortController()
+      try{return await begin(options,pending.signal)}finally{pending=null}
+    })
+    queue=result.catch(()=>{})
+    return result
+  }
+
+  async function begin({receiver, mediaDescriptor, mediaId, consentGiven=false, forcedProtocol=null, ttlMs=15*60*1000},signal){
     const routes=selectRoutesForMedia(receiver,mediaDescriptor,{forcedProtocol,now:now()})
     if(!routes.length){
       throw Object.assign(new Error('Aucune route compatible disponible pour ce média.'),{code:'no-compatible-route'})
     }
+    if(!consentGiven) throw Object.assign(new Error('Accord requis.'),{code:'consent-required'})
+    await closeActive()
+    signal.throwIfAborted()
     let lastError=null
     for(const route of routes){
       const lease=createRelayLease({mediaId,routeId:route.routeId,consentGiven,ttlMs,now})
       try{
         if(!adapter?.start) throw Object.assign(new Error('Moteur de diffusion indisponible.'),{code:'unavailable'})
-        const remote=await adapter.start(route.routeId,{mediaId,mediaDescriptor,token:lease.token,expiresAt:lease.expiresAt})
+        const remote=await adapter.start(route.routeId,{mediaId,mediaDescriptor,token:lease.token,expiresAt:lease.expiresAt,signal})
+        if(signal.aborted || now()>=lease.expiresAt){
+          await adapter.stop?.(remote?.sessionId)
+          throw Object.assign(new Error('Diffusion annulée.'),{code:'cancelled'})
+        }
         // Never declare 'playing' on an empty or unconfirmed response (F08 / V2-07).
         const state=remote?.confirmed===true || remote?.state==='playing' ? 'playing'
           : remote?.state==='loading' ? 'loading'
@@ -302,12 +343,14 @@ export function createCastCoordinator({adapter=null, now=Date.now}={}){
           lease,
           state
         }
+        timer=setTimeout(()=>stopSession(),Math.max(0,lease.expiresAt-now()))
+        timer.unref?.()
         return activeSession
       }catch(err){
         lease.revoke()
         lastError=err
         // Never bypass PIN refusal, user cancellation, or forced protocol choice (U05).
-        if(['pin-refused','cancelled','consent-required'].includes(err?.code) || forcedProtocol) throw err
+        if(signal.aborted || ['pin-refused','cancelled','consent-required'].includes(err?.code) || forcedProtocol) throw err
       }
     }
     throw lastError || new Error('Connexion au récepteur impossible.')
@@ -327,8 +370,18 @@ export function createCastCoordinator({adapter=null, now=Date.now}={}){
     return adapter?.control?.(sessionId,action,value)
   }
 
-  async function stopSession(sessionId=activeSession?.sessionId){
+  function stopSession(sessionId){
+    if(sessionId && activeSession?.sessionId!==sessionId) return Promise.resolve()
+    generation++
+    pending?.abort()
+    const result=closeActive(sessionId)
+    queue=Promise.all([queue,result]).then(()=>{})
+    return result
+  }
+
+  async function closeActive(sessionId){
     if(!activeSession || (sessionId && activeSession.sessionId!==sessionId)) return
+    clearTimeout(timer)
     const current=activeSession
     activeSession=null
     current.lease.revoke()

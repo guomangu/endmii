@@ -262,6 +262,27 @@ impl Bridge {
         .0
     }
 
+    pub fn portable_cast(
+        bytes: zeroize::Zeroizing<Vec<u8>>,
+        mime: &'static str,
+        receiver: Ipv4Addr,
+        google: bool,
+        deadline: Deadline,
+    ) -> Reply<(Self, String)> {
+        let local = route(receiver).map_err(|_| "Récepteur hors réseau privé")?;
+        let size = bytes.len() as u64;
+        Self::bind(
+            Source::Rendered(bytes),
+            mime,
+            size,
+            local,
+            Some(receiver),
+            google,
+            deadline,
+        )
+        .map_err(|_| FAILURE.into())
+    }
+
     pub fn cast(
         session: Session,
         id: &str,
