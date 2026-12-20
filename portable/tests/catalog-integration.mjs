@@ -118,3 +118,23 @@ test('T03/T06 — panne de publication locale, conservation du dernier lot et an
   assert.equal(reopened.view.progress.status,'idle')
   assert.deepEqual(reopened.view.rows.map(r=>r.id),['a'])
 })
+
+test('T08/T10 — révocation, aperçu refusé et retour des droits sans perte de la correction',async()=>{
+  const a=device(undefined,'one',[entry('a','Nord'),entry('b','Sud')])
+  await a.job.start()
+  const manual={...a.view.rows.find(row=>row.id==='a'),manual:true,title:'Classement privé'}
+  await a.job.save([manual])
+  const revoked=a.session.entries.shift()
+  a.session.revision++
+  const from=a.views.length
+  await a.job.start(['b'])
+  assert.deepEqual(a.view.rows.map(row=>row.id),['b'])
+  assert.deepEqual(await a.job.start(['a'],{preview:true}),[])
+  await assert.rejects(a.job.save([{...manual,title:'Résultat tardif'}]))
+  assert.ok(a.views.slice(from).every(view=>![...view.rows,...view.removed].some(row=>row.id==='a')))
+  a.session.entries.push(revoked)
+  a.session.revision++
+  await a.job.start(['a'])
+  assert.equal(a.view.rows.find(row=>row.id==='a').title,manual.title)
+  assert.deepEqual(a.errors,[])
+})

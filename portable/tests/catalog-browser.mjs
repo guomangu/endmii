@@ -17,12 +17,38 @@ try{
   let images=0
   const attempts=[], external=[], sync=[]
   const bundle=process.env.CATALOG_WEB_DIR
+  const uploadGate=Promise.withResolvers()
+  let holding=false, guarded=false
+  const forbidden=[]
   let syncing=false
   let watching=false
   page.on('pageerror',error=>unexpected.push(error.message))
-  await page.route('**/*',route=>{
+  // A local block decode can bypass the network monitor. Record attempts
+  // independently even during ordinary vault unlock and journal publication.
+  await page.addInitScript(()=>{
+    window.blockReads=0
+    const decrypt=SubtleCrypto.prototype.decrypt
+    SubtleCrypto.prototype.decrypt=async function(algorithm,...args){
+      if(algorithm.additionalData && /(?:^|\/)data\//.test(new TextDecoder().decode(algorithm.additionalData))){
+        window.blockReads++
+        throw new Error('Déchiffrement de contenu interdit')
+      }
+      return decrypt.call(this,algorithm,...args)
+    }
+  })
+  await page.route('**/*',async route=>{
     const req=route.request()
     const url=new URL(req.url())
+    if(url.origin===origin && url.pathname.includes('/data/')){
+      if(holding && req.method()==='PUT'){
+        await uploadGate.promise
+        return storage(route)
+      }
+      if(guarded && req.method()!=='PUT'){
+        forbidden.push(req.method())
+        return route.abort()
+      }
+    }
     if(bundle && req.url().startsWith(base)){
       const name=url.pathname.slice('/portable/'.length)||'index.html'
       if(!/^[a-zA-Z0-9._-]+$/.test(name) || name.includes('..')) return route.abort()
@@ -73,9 +99,39 @@ try{
   // Isolated positive control. The route aborts before the mocked bucket can respond.
   await page.evaluate(url=>fetch(url).catch(()=>{}),origin+'/data/control')
   assert.deepEqual(attempts.splice(0),['GET'])
+  assert.equal(await page.evaluate(async()=>{
+    const aad=new TextEncoder().encode('vault/data/test/0')
+    await crypto.subtle.decrypt({name:'AES-GCM',additionalData:aad},null,new Uint8Array()).catch(()=>{})
+    const n=window.blockReads
+    window.blockReads=0
+    return n
+  }),1)
+  // T07: hold only the encrypted PUT, not its queue. Analysis must finish
+  // independently and must not include the uncommitted sidecar.
+  watching=false
+  guarded=true
+  holding=true
+  if(await page.locator('#upload-files').isHidden()) await page.click('#import-toggle')
+  const concurrent=page.waitForEvent('filechooser')
+  await page.click('#upload-files')
+  const pendingPut=page.waitForRequest(r=>r.method()==='PUT' && r.url().startsWith(origin+'/') && r.url().includes('/data/'))
+  const extra='Nord.S01E02.fr.srt'
+  await (await concurrent).setFiles({name:extra,mimeType:'application/octet-stream',buffer:Buffer.from('additional')})
+  await pendingPut
+  await page.waitForSelector('#transfer-list [data-state="running"]',{state:'attached'})
+  watching=true
   await page.click('#catalog-start')
   const progress=page.locator('#catalog-progress')
   await progress.getByText(/Analyse terminée/).waitFor()
+  await progress.getByText(/\b1 annexe/).waitFor()
+  assert.equal(await page.locator('#entries .entry').filter({hasText:extra}).count(),0)
+  assert.deepEqual(attempts,[])
+  holding=false
+  watching=false
+  uploadGate.resolve()
+  await page.locator('#entries .entry').filter({hasText:extra}).first().waitFor()
+  names.push(extra)
+  watching=true
   await progress.getByText('Voir dans Médias').click()
   const home=page.locator('#catalog-home')
   const nord=home.locator('.mc-card').filter({hasText:'Nord'})
@@ -178,6 +234,7 @@ try{
   assert.equal(await home.textContent(),'')
   assert.equal(await progress.textContent(),'')
   watching=false
+  assert.equal(await page.evaluate(()=>window.blockReads),0)
   await page.reload()
   await connect('login')
   await page.waitForSelector('#drive')
@@ -248,6 +305,8 @@ try{
   await page.setViewportSize({width:360,height:800})
   assert.equal(external.length,3)
   assert.deepEqual(attempts,[])
+  assert.equal(await page.evaluate(()=>window.blockReads),0)
+  assert.deepEqual(forbidden,[])
   assert.deepEqual(unexpected,[])
-  console.log('Catalogue Chromium — témoin intercepté, 0 accès S3 pendant analyse et navigation, 5 largeurs, tactile hors ligne à 200 %, retour clavier, correction collective annulée, désactivation et réactivation, 5 originaux, retrait du consentement, verrouillage et réouverture.')
+  console.log('Catalogue Chromium — témoin intercepté, 0 accès S3 pendant analyse et navigation, 5 largeurs, tactile hors ligne à 200 %, retour clavier, correction collective annulée, désactivation et réactivation, 6 originaux avec import concurrent, retrait du consentement, verrouillage et réouverture.')
 }finally{await browser.close()}
