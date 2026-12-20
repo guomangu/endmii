@@ -1215,12 +1215,25 @@ export function mount(session,actions){
       },'primary'))
     }
     nav.append(consent)
+    return consent
   }
-  function monitoringPanel(){
+  function monitoringPanel(consent){
     const panel=el('details','','mc-config'), report=el('div'), overview=el('div'), goal=el('select')
     goal.setAttribute('aria-label','Objectif du plan')
     for(const [id,label] of Object.entries({essential:'Identités manquantes',summary:'Sans résumé',image:'Sans référence d’image',refresh:'Toutes les fiches'})) goal.add(new Option(label,id))
-    panel.append(el('summary','Plan et suivi'),el('h3','Plan local'),goal,overview,el('h3','Consommation observée'),report)
+    const count=online?config.providers.length:0
+    const explanation=!online?'Mode local · aucune recherche en ligne. Activez les recherches dans les réglages pour choisir vos sources.':
+      count===0?'Recherches en ligne activées, aucune source autorisée. Cochez les sources souhaitées et appliquez vos choix.':
+      count+' source'+(count===1?' autorisée':'s autorisées')+' sur '+availableServices.length+' disponibles sur cet appareil.'
+    const manage=button('Gérer les sources',()=>{
+      panel.open=false
+      consent.open=true
+      const summary=consent.querySelector('summary')
+      summary.focus({preventScroll:true})
+      summary.scrollIntoView({block:'start'})
+    })
+    panel.append(el('summary','Plan et suivi'),el('h3','Sources de métadonnées'),el('p',explanation),manage,
+      el('h3','Plan local'),goal,overview,el('h3','Consommation observée'),report)
     let generation=0
     function estimate(){
       batchController?.abort()
@@ -1294,7 +1307,8 @@ export function mount(session,actions){
       report.replaceChildren(meters,el('p','Les compteurs de session ne mesurent pas les prévols ou redirections invisibles au navigateur.'))
       for(const {id,label,enabled,reason} of services){
         const service=el('details'), counts=stats.byProvider?.[id]??stats.byProvider?.get?.(id)
-        service.append(el('summary',label+' · '+(config.providers.includes(id)?'autorisé':'désactivé')))
+        const status=!enabled?'indisponible':!online?'mode local':config.providers.includes(id)?'autorisé':'non autorisé'
+        service.append(el('summary',label+' · '+status))
         service.append(el('p',reason||'Illustrations liées à Wikidata'))
         if(enabled){
           service.append(el('p','Départs observés · '+(counts?.sent??counts??0)))
@@ -1371,8 +1385,7 @@ export function mount(session,actions){
       }
       nav.append(panel)
     }
-    privacyPanel()
-    monitoringPanel()
+    monitoringPanel(privacyPanel())
 
     if(session.access==='owner') nav.append(button('Synchroniser les réponses',async()=>{
       const result=await syncKnowledge(session)
