@@ -2,7 +2,7 @@
 
 ## Préversion disponible
 
-La [RC22](v0.1.0-rc22/) regroupe les cinq distributions Linux, Windows et Web avec leur manifeste. Android reste sur la RC17. La préversion partielle ne valide pas le lot complet ci-dessous.
+La [RC28](v0.1.0-rc28/) contient le RPM Fedora, le DEB Debian, l’archive Linux et le ZIP Web avec leur manifeste SHA-256. Windows reste sur la RC22 et Android sur la RC17. Le contrôle de lot complet ci-dessous concerne les six plateformes.
 
 ## Préparer un lot complet avec Android
 

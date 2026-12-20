@@ -117,7 +117,7 @@ Pour le passage complet, prévoir Node 22, tar, Playwright et Chromium déjà in
 bash packaging/validate-upgrade.sh
 ```
 
-Le script lance successivement `upgrade.mjs` puis `backups.mjs`. Un échec arrête la séquence. Le premier banc alterne RC17 et le candidat sur des profils Chromium temporaires avec coffres v1 et v2. Le second contrôle la restauration, les kits, une invitation historique et un partage direct sur stockage simulé. Les deux utilisent les archives des commits. Aucun serveur à démarrer. Les captures restent sous `target/upgrade/`. Conserver les deux empreintes et le résultat de chaque banc. Ce contrôle ne signe ni ne publie de paquet et ne remplace pas la mise à niveau native sur appareil.
+Le script lance successivement `upgrade.mjs` puis `backups.mjs`. Un échec arrête la séquence. Le premier banc alterne RC17 et le candidat sur des profils Chromium temporaires avec coffres v1 et v2. Le profil local migré est refusé par RC17, puis rouvert par le candidat. Une copie antérieure doit toujours fonctionner sous RC17. Le second contrôle la restauration, les kits, une invitation historique et un partage direct sur stockage simulé. Les deux utilisent les archives des commits. Aucun serveur à démarrer. Les captures restent sous `target/upgrade/`. Conserver les deux empreintes et le résultat de chaque banc. Ce contrôle ne signe ni ne publie de paquet et ne remplace pas la mise à niveau native sur appareil.
 
 ## Contrôle final du lot RC22
 

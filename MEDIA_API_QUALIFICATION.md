@@ -83,3 +83,9 @@ Inventaire avec `git diff --name-status 3cb55e1 HEAD`. Guides relus pour la raci
 211 tests Node, huit contrôles supplémentaires de l’ordonnanceur et 13 tests Python réussis. Rust donne 82 succès et neuf tests ignorés par défaut. Réouverture GTK testée séparément sous Xvfb. Le contrôle rustfmt est ciblé sur les quatre fichiers Rust modifiés, des écarts antérieurs subsistent ailleurs dans le bureau.
 
 Les quatre empreintes de `target/media-32/SHA256SUMS` ont été contrôlées. Les 111 ressources du ZIP sont comparées à la reconstruction Git. Quatre parcours Chromium sur ce ZIP couvrent la réservation entre onglets, les connecteurs, la boutique et le catalogue à cinq largeurs avec zoom tactile simulé à 200 %. Aucune lecture des originaux pendant l’analyse et la navigation. L’exécutable extrait du RPM affiche la connexion sous Xvfb. DEB et archive Linux contrôlés par comparaison de fichiers. Aucun paquet installé ou publié. Les appareils physiques, la PWA installée et les politiques d’un bucket réel restent à qualifier séparément.
+
+## Livraison RC28
+
+Le lot publié de référence se trouve dans [releases/v0.1.0-rc28](releases/v0.1.0-rc28/). Les quatre fichiers ont été reconstruits après correction de la reprise Linux, avec 111 ressources Web et contrôle des empreintes. Le nouveau ZIP passe les quatre scénarios Chromium du catalogue. Le RPM extrait ouvre le Drive sous Xvfb. La CI ajoute les tests du catalogue et ces quatre scénarios sans consultation réelle de fournisseur.
+
+Le banc de compatibilité entre RC17 (`20e72f0`) et `e6270a0` passe pour les coffres v1 et v2 sur S3 simulé. RC17 refuse le profil migré sans accès distant, puis le candidat rouvre ce profil et compare le contenu téléchargé. RC17 relit la copie de profil antérieure. Les sauvegardes, invitations, liens directs et kits passent aussi. Les scénarios physiques et l’audit de sécurité indépendant restent hors de cette qualification.
