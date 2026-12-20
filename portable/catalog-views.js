@@ -7,6 +7,7 @@ export const AXES=Object.freeze({
   series:'Série',season:'Saison',arc:'Arc',artist:'Artiste',albumArtist:'Artiste de l’album',
   album:'Album',scene:'Scène',composer:'Composition',author:'Auteur',narrator:'Narration',
   disc:'Disque',folder:'Dossier',resolution:'Résolution mesurée',hint:'Indication du nom',anime:'Animés',tag:'Étiquette',favorite:'Favoris',
+  event:'Événement',module:'Module',lesson:'Leçon',date:'Date',extension:'Extension',
   studio:'Studio',theme:'Thème',edition:'Édition',releaseGroup:'Équipe',codec:'Codec'
 })
 const order=new Intl.Collator('fr',{numeric:true})
@@ -123,6 +124,7 @@ export function createIndex(lists,source=r=>r,localAxes){
     else if(Array.isArray(row.favorite)) add('favorite',row.favorite)
     if(row.type==='series') add('series',row.title)
     add('genre',row.genres)
+    add('extension',/\.([a-z0-9]{1,12})$/i.exec(row.name||file.name)?.[1].toLowerCase())
     if(row.anime===true) add('anime','Oui',row.animeEvidence==='folder'?'folder':'local')
     const width=file.media?.width??row.media?.width
     add('resolution',width>0?(width>=3840?'4K':width>=1920?'1080p':width>=1280?'720p':'SD'):row.quality??row.resolution)
@@ -159,6 +161,7 @@ export function createIndex(lists,source=r=>r,localAxes){
     let ids
     for(const map of [filters,require,exclude]) for(const [axis,choices] of Object.entries(map)){
       const dict=axes.get(axis)
+      if(!dict&&map===exclude&&isAxis(axis)) continue
       if(!dict) return []
       const tests=array(choices).map(x=>x===null?n=>!slots.get(n).tags.some(t=>t.axis===axis):dict.get(key(x))?.members)
       if(!ids&&map===filters&&tests.length===1&&typeof tests[0]!=='function'){
