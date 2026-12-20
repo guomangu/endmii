@@ -1,4 +1,4 @@
-import {wikiId,seriesDetails,entityDetails,related} from './catalog-editorial.js'
+import {commonsFile,commonsPreview,wikiId,seriesDetails,entityDetails,related} from './catalog-editorial.js'
 // One explicit query per consent. No dependency on the Drive or its credentials.
 const messages = {
   title:'Titre insuffisant pour une recherche.',
@@ -97,7 +97,7 @@ export function provider(request=fetch,wait=delay){
   const denied=new Set(), retryAt=new Map()
   let tail=Promise.resolve()
   async function load(url,image,kind){
-    const wiki=url.startsWith(wikidata+'?')
+    const wiki=url.startsWith(wikidata+'?')||kind==='commons'
     const origin=new URL(url).origin
     const headers=wiki?{'Api-User-Agent':'Endmii/0.1 (https://github.com/guomangu/endmii)'}:{}
     for(let i=0;i<4;i++){
@@ -132,6 +132,11 @@ export function provider(request=fetch,wait=delay){
         }
         try{
           const payload=JSON.parse(await blob.text())
+          if(kind==='commons'){
+            const url=commonsPreview(payload)
+            if(!url) throw failure('invalid')
+            return {url}
+          }
           if(kind==='entities'){
             if(!payload?.entities||typeof payload.entities!=='object'||Array.isArray(payload.entities)) throw failure('invalid')
             return payload.entities
@@ -186,6 +191,17 @@ export function provider(request=fetch,wait=delay){
       const records=ids.length?await queue(wikiUrl(ids,false),false,'entities'):{}
       try{return entityDetails(root,records)}catch{throw failure('invalid')}
     },
+    async illustration(id){
+      if(!wikiId(id)) throw failure('invalid')
+      const entry=(await queue(wikiUrl([id],true),false,'entities'))[id]
+      const file=entry?.id===id?commonsFile(entry):undefined
+      if(!file) throw failure('invalid')
+      const params=new URLSearchParams({action:'query',prop:'imageinfo',titles:'File:'+file,
+        iiprop:'url|extmetadata',iiextmetadatafilter:'LicenseShortName|Restrictions',
+        iiurlwidth:'330',format:'json',formatversion:'2',origin:'*'})
+      const {url}=await queue('https://commons.wikimedia.org/w/api.php?'+params,false,'commons')
+      return queue(url,true)
+    },
     poster(url){return posterPattern.test(url)?queue(url,true):Promise.reject(failure('invalid'))},
     close(){control.abort();cache.clear();pending.clear()}
   }
@@ -219,7 +235,7 @@ export function onlinePanel(container,title,signal,accept,kind='series',art,exis
     for(const url of urls) URL.revokeObjectURL(url)
     container.replaceChildren()
   }
-  const valid=()=>active.has(close)&&container.isConnected&&!signal?.aborted
+  const valid=()=>active.has(close)&&container.isConnected&&!signal?.aborted&&(!art?.allowed||art.allowed())
   function consent(){
     button(container,'Compléter en ligne',()=>{
       container.replaceChildren()
@@ -230,7 +246,7 @@ export function onlinePanel(container,title,signal,accept,kind='series',art,exis
     })
   }
   async function start(selected){
-    if(signal?.aborted || !container.isConnected) return
+    if(signal?.aborted || !container.isConnected || (art?.allowed&&!art.allowed())) return
     container.replaceChildren()
     api=provider()
     active.add(close)
@@ -246,7 +262,7 @@ export function onlinePanel(container,title,signal,accept,kind='series',art,exis
       status.textContent=data.length?(tv?'Suggestions TVmaze · CC BY-SA':'Suggestions Wikidata · CC0'):'Aucun résultat compatible.'
       for(const item of data){
         const row=add(container,'article','')
-        const link=add(row,'a',item.name+' '+item.year+' · '+service)
+        const link=add(row,'a',item.name+' '+(item.year||'')+' · '+service)
         link.href=creditUrl({provider:service,id:item.id})
         link.target='_blank'
         link.rel='noopener noreferrer'
@@ -265,7 +281,7 @@ export function onlinePanel(container,title,signal,accept,kind='series',art,exis
           try{
             const next=await api.details({...item,provider:service})
             if(!valid()) return
-            Object.assign(item,next)
+            for(const [k,v] of Object.entries(next)) if(v!=null && v!=='' && (!Array.isArray(v)||v.length)) item[k]=v
             enriched=true
             describe()
             btn.remove()
@@ -285,13 +301,13 @@ export function onlinePanel(container,title,signal,accept,kind='series',art,exis
             if(valid()){btn.disabled=false;status.textContent='Enregistrement impossible.'}
           }
         })
-        if(item.poster) button(row,'Charger cette affiche depuis TVmaze',async event=>{
+        if(item.poster||!tv) button(row,tv?'Charger cette affiche depuis TVmaze':'Chercher une image libre sur Wikimedia Commons',async event=>{
           if(!valid()) return
           const btn=event.currentTarget
           if(navigator.connection?.saveData&&!window.confirm('Le mode économie de données est actif. Charger cette affiche ?')) return
           btn.disabled=true
           try{
-            const blob=await api.poster(item.poster)
+            const blob=await (tv?api.poster(item.poster):api.illustration(item.id))
             if(!valid()) return
             const img=new Image()
             img.src=URL.createObjectURL(blob)

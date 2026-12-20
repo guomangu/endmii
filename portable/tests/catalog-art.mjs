@@ -98,3 +98,20 @@ test('Segments GTK séparés et lecture compatible avec la révision 28',async()
   assert.ok(entries.has('guuu.catalog.v1.'+id+'.'+'b'.repeat(64)))
   await assert.rejects(native.get('../escape'))
 })
+test('Illustrations Wikimedia — refus des origines et licences incompatibles, aucun traceur',async()=>{
+  for(const [origin,license,ok] of [['https://upload.wikimedia.org','CC0',true],['https://invalid.example','CC0',false],['https://upload.wikimedia.org','inconnu',false]]){
+    const paths=[]
+    const api=provider(async url=>{
+      paths.push(url)
+      if(paths.length===1) return Response.json({entities:{Q84:{id:'Q84',claims:{P18:[{mainsnak:{datavalue:{value:'Exemple.jpg'}}}]}}}})
+      if(paths.length===2) return Response.json({query:{pages:[{imageinfo:[{
+        thumburl:origin+'/wikipedia/commons/a/a9/Exemple.jpg?utm_source=tracking',thumbwidth:330,thumbheight:350,
+        extmetadata:{LicenseShortName:{value:license}}}]}]}})
+      assert.equal(url,'https://upload.wikimedia.org/wikipedia/commons/a/a9/Exemple.jpg')
+      return new Response(jpg)
+    },async()=>{})
+    if(ok) assert.equal((await api.illustration('Q84')).size,jpg.size)
+    else await assert.rejects(api.illustration('Q84'),{code:'invalid'})
+    assert.equal(paths.length,ok?3:2)
+  }
+})

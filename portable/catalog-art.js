@@ -140,7 +140,7 @@ export function artworkView(session){
   }
   return {clear,show,forRow(row){
     const token=generation
-    return {save:async(item,blob,live)=>{
+    return {allowed:()=>allowed(row)&&generation===token,save:async(item,blob,live)=>{
       const valid=()=>allowed(row)&&generation===token&&live()
       if(!valid()) return false
       return (await cache()).save(row.id,item,blob,valid)

@@ -51,3 +51,20 @@ export function entityDetails(entity,people={}){
     year,dates:year,cast,genres:names('P136'),saga:names('P179')[0],
     artist:names('P175').join(', '),country:names('P495')[0],language:names('P364')[0],tracks:names('P658')})
 }
+
+// Wikimedia filenames can only be obtained from a public item's statements.
+export function commonsFile(entity){
+  return values(entity,'P18').find(v=>typeof v==='string' && v.length<=200 &&
+    /^[\p{L}\p{M}\p{N} ()_',.\-]+\.jpe?g$/iu.test(v))
+}
+export function commonsPreview(data){
+  const info=data?.query?.pages?.[0]?.imageinfo?.[0]
+  if(!['CC0','Public domain','CC0 1.0'].includes(info?.extmetadata?.LicenseShortName?.value)||
+    info.extmetadata.Restrictions?.value||!(info.thumbwidth>0&&info.thumbwidth<=800&&info.thumbheight>0&&info.thumbheight<=1200))
+    return
+  const url=new URL(info.thumburl)
+  if(url.origin!=='https://upload.wikimedia.org'||url.username||url.password||
+    !/^\/wikipedia\/commons\/(?:thumb\/)?[a-f0-9]\/[a-f0-9]{2}\/[^/]+(?:\/[^/]+)?\.jpe?g$/i.test(url.pathname)||
+    /%(?:2f|5c|00)/i.test(url.pathname)) return
+  return url.origin+url.pathname
+}
