@@ -614,6 +614,7 @@
       <div class="category-body">
     <details id="opening-report" hidden><summary>Mesures locales de l’ouverture</summary><output id="opening-values"></output></details>
       <strong>GUUU <span id="app-version"></span></strong>
+      <details id="client-diagnostic"><summary>Diagnostic du client</summary><small id="client-capabilities"></small></details>
       <small id="platform-name"></small>
       <small>Consultez le guide et les versions publiées depuis le dépôt officiel guomangu/endmii sur GitHub. Vérifiez la somme SHA-256 avant installation. Les notices de licences accompagnent la distribution.</small>
       </div>
@@ -636,7 +637,12 @@
       <button id="cancel-paste">Annuler</button>
     </div>
     <div id="clipboard-result" role="status"></div>
+    <div id="import-return" hidden>
+      <small>Pour importer, revenez dans un dossier de Mon Drive. Les transferts en cours seront conservés.</small>
+      <button id="return-folder">Revenir au dossier pour importer</button>
+    </div>
     <div id="imports">
+      <small id="import-busy" hidden>Import indisponible pendant cette opération. Attendez la fin de la tâche ou fermez le dialogue.</small>
       <div class="actions">
         <button id="import-toggle" class="primary" aria-expanded="false" aria-controls="import-options"><span aria-hidden="true">＋</span> Nouveau</button>
         <button id="migrate" hidden>Migrer</button>
@@ -652,6 +658,7 @@
       <div class="actions">
         <small id="import-feedback" role="status"></small>
         <small id="import-alternative" hidden>Si votre appareil le permet, glissez le dossier dans le Drive.</small>
+        <button id="retry-picker" hidden>Relancer la sélection</button>
         <button id="cancel-picker" hidden>Annuler la sélection</button>
       </div>
     </div>

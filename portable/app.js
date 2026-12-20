@@ -36,7 +36,13 @@ function preview(...args){
   return viewer ? viewer.preview(...args) : Promise.reject(new VaultError('Lecteur indisponible. Rechargez GUUU.'))
 }
 function download(...args){
-  return viewer ? viewer.download(...args) : Promise.reject(new VaultError('Téléchargement indisponible. Rechargez GUUU.'))
+  return import('./download.js').catch(()=>{
+    throw Object.assign(new Error('Module de téléchargement indisponible. Rechargez GUUU.'),{code:'module'})
+  }).then(module=>module.download(...args))
+}
+function downloadFailure(reason){
+  return ['rights','space','network','size','io','module'].includes(reason?.code)
+    ? reason.message+' ['+reason.code+']' : 'Téléchargement impossible. Vérifiez la connexion et les droits d’écriture du navigateur.'
 }
 function closeViewer(){
   return viewer?.closeViewer() ?? Promise.resolve()
@@ -62,7 +68,7 @@ const keyring=nativeKeyring && ((operation,data)=>{
 // The Windows launcher renews the server lease while the page is alive.
 // Preload optional code in case a long sleep interrupts that lease.
 if(location.hostname==='127.0.0.1' && !keyring) window.addEventListener('load',()=>{
-  const modules=[prepareViewer(),import('./vault-backup.js'),import('./zip-export.js')]
+  const modules=[prepareViewer(),import('./download.js'),import('./vault-backup.js'),import('./zip-export.js')]
   if(windowsLauncher) modules.push(import('./trust.js'),import('./avi.js'),import('./bunny.js'),import('./decoders.js'),import('./pgs.js'))
   void Promise.allSettled(modules)
 },{once:true})
@@ -120,6 +126,7 @@ const tasks=new Map(), taskDismissals=new Map()
 function working(value) {
   if(value) tasks.get('sample')?.abort()
   busy = value
+  $('import-busy').hidden=!value
   $('owner-tools').inert=$('migration-form').inert=value
   $('windows-import').inert=$('windows-export').inert=value
   $('local-login').inert=$('auto-setting').inert=value
@@ -1814,6 +1821,13 @@ function render(){
     $('playlists').append(link)
   }
   $('imports').hidden=!local || current.access==='reader'
+  $('import-return').hidden=local || current.access==='reader'
+  $('return-folder').onclick=()=>{
+    if(!available()) return
+    navigate(sections[0],parent)
+    expandImport(true)
+    $('upload-files').focus()
+  }
   renderClipboard()
   for(const node of $('sections').children) node.setAttribute('aria-pressed',String((trash || !query) && node.textContent===section))
   const kindFilter=$('filter').value
@@ -2176,6 +2190,8 @@ async function pickImport(directory){
   const clear=()=>{
     if(fileTarget!==request) return
     fileTarget=null
+    $('retry-picker').hidden=true
+    $('retry-picker').onclick=null
     $('cancel-picker').hidden=true
     $('cancel-picker').onclick=null
     $('upload-files').disabled=$('upload-folder').disabled=false
@@ -2193,6 +2209,12 @@ async function pickImport(directory){
     const selection=native?window.guuuPickDirectory({signal}):pickInput(directory?'folders':'files',signal)
     expandImport(false)
     $('upload-files').disabled=$('upload-folder').disabled=true
+    $('retry-picker').hidden=native
+    $('retry-picker').onclick=()=>{
+      if(fileTarget!==request || !available()) return
+      request.cancel()
+      void pickImport(directory)
+    }
     $('cancel-picker').hidden=false
     $('cancel-picker').onclick=()=>{
       feedback.textContent='Sélection annulée avant envoi.'
@@ -2218,7 +2240,6 @@ async function pickImport(directory){
       label='Import · '+plan.root
     }
     // The queue owns the native handle until completion, including pauses.
-    clear()
     queueFor(session).enqueue(label,async(control,report)=>{
       if(native){
         control.signal.addEventListener('abort',request.cancel,{once:true,signal})
@@ -2231,8 +2252,10 @@ async function pickImport(directory){
       }
       verifyTarget()
       return session.upload(folder,files,report,directory?{...control,directories}:control)
-    },release)
+    },release,{kind:'import'})
     queued=true
+    clear()
+    expandImport(true)
   }catch(reason){
     if(fileTarget!==request || signal.aborted) return
     $('import-alternative').hidden=!directory || reason?.name==='AbortError'
@@ -2442,7 +2465,7 @@ installDrop(document.querySelector('.workspace'),()=>!fileTarget && available() 
     const folder=parent
     const session=current
     queueFor(session).enqueue(batchLabel('Import',roots),
-      (control,report)=>uploadDrop(session,folder,roots,report,control))
+      (control,report)=>uploadDrop(session,folder,roots,report,control),undefined,{kind:'import'})
   })
 const syncHandle=synchronize(()=>!tasks.size && !isPlaying() && !$('settings').open && !$('category-media').open && !$('category-appearance').open && available(),()=>{
   applyPreferences()
@@ -2988,6 +3011,20 @@ const transferStates={
   queued:'En attente',running:'En cours',paused:'En pause',cancelling:'Annulation…',
   complete:'Terminé',failed:'Échec',cancelled:'Annulé'
 }
+$('client-diagnostic').ontoggle=()=>{
+  const ua=navigator.userAgent
+  const browser=/Edg/.test(ua)?'Edge':/Firefox|FxiOS/.test(ua)?'Firefox':/Chrome|CriOS/.test(ua)?'Chrome ou Chromium':/Safari/.test(ua)?'Safari':'Autre navigateur'
+  const mode=location.origin==='https://appassets.androidplatform.net'?'APK':matchMedia('(display-mode: standalone)').matches || navigator.standalone?'PWA':'Web'
+  const capability=(label,value)=>label+' '+(value?'disponible':'indisponible')
+  $('client-capabilities').textContent=[
+    $('app-version').textContent,browser,mode,
+    capability('Écriture de fichier',window.showSaveFilePicker),
+    capability('Export de dossier',window.guuuDirectoryPicker || window.showDirectoryPicker),
+    capability('Import de dossier',window.guuuPickDirectory || 'webkitdirectory' in $('folders')),
+    capability('Lecture',viewer),
+    'Erreurs de rendu des transferts : '+(queues.get(current)?.renderErrors || 0)
+  ].join(' · ')
+}
 let fileTarget
 function lockSession(session) {
   sharedLinks.delete(session)
@@ -3006,7 +3043,7 @@ function queueFor(session) {
       notifyTransfer(job,job.state)
       if(!queues.has(session) || current!==session || $('drive').hidden) return
       const changed=job.row?.dataset.state!==job.state
-      if(job.state==='removed') job.row.remove()
+      if(job.state==='removed') job.row?.remove()
       else updateJob(job)
       if(!changed) return
       if(!job.execute && job.label.startsWith('Archive ZIP')) $('account-wait').textContent=''
@@ -3019,7 +3056,12 @@ function queueFor(session) {
           void syncHandle.onBatchComplete?.(session)
         }
       }
-    },isPlaying,()=>syncHandle.onBatchGroup?.(session))
+    },isPlaying,()=>syncHandle.onBatchGroup?.(session),()=>{
+      if(current!==session || $('drive').hidden) return
+      $('transfer-list').replaceChildren()
+      for(const job of queue.jobs) delete job.row
+      showQueue(session,true)
+    })
     queues.set(session,queue)
   }
   return queues.get(session)
@@ -3087,10 +3129,12 @@ function showQueue(session,expand=false) {
     updateJob(job)
     if(job.row.parentNode!==list) list.append(job.row)
   }
-  const pending=jobs.filter(job=>job.execute).length
+  const count=state=>jobs.filter(job=>job.state===state).length
+  const running=count('running')+tasks.size
+  const stopping=count('cancelling')
   const failures=jobs.filter(job=>job.state==='failed').length
   const activity=!$('sample-task').hidden || !$('reconnect-task').hidden
-  $('transfer-summary').textContent=(activity?'Transferts et tâches · ':'Transferts · ')+(pending+tasks.size)+' en cours ou en attente'+(failures?' · '+failures+' en échec':'')
+  $('transfer-summary').textContent=(activity?'Transferts et tâches · ':'Transferts · ')+running+' en cours · '+count('paused')+' en pause · '+count('queued')+' en attente'+(stopping?' · '+stopping+' en arrêt':'')+(failures?' · '+failures+' en échec':'')
   $('transfers').hidden=!jobs.length && !activity
   if(expand) $('transfers').open=true
   transferNotice()
@@ -3330,25 +3374,33 @@ function configureSelection(visible,byId) {
       const pick=picker()
       if(!pick){
         if(android) return error('Sélecteur Android indisponible. Rouvrez GUUU puis réessayez.')
-        queueFor(session).enqueue(batchLabel('Archive ZIP',entries),async control=>{
-          const {exportZip}=await import('./zip-export.js')
-          await control.wait()
-          const blob=await exportZip(session,entries,control)
-          await control.wait()
-          if(ticket!==pickerGeneration || current!==session || session.locked || $('drive').hidden)
-            throw new VaultError('Compte changé. Relancez le téléchargement ZIP depuis le compte initial.')
-          saveBackup(blob,'GUUU-sélection.zip')
+        const {planZip,exportZip}=await import('./zip-export.js').catch(()=>{
+          throw new VaultError('Module ZIP indisponible. Rechargez GUUU. [module]')
         })
+        if(ticket!==pickerGeneration || current!==session || session.locked || $('drive').hidden) return
+        const lots=planZip(session,entries)
+        if(lots.length>1 && !window.confirm('Télécharger '+lots.length+' archives ZIP séparées ? Autorisez les téléchargements multiples dans votre navigateur.')) return
+        for(const [index,lot] of lots.entries()){
+          const suffix=lots.length>1?'-'+(index+1)+'-sur-'+lots.length:''
+          queueFor(session).enqueue(batchLabel('Archive ZIP'+suffix,entries),async control=>{
+            await control.wait()
+            const blob=await exportZip(session,entries,control,lot)
+            await control.wait()
+            if(ticket!==pickerGeneration || current!==session || session.locked || $('drive').hidden)
+              throw new VaultError('Compte changé. Relancez le téléchargement ZIP depuis le compte initial.')
+            saveBackup(blob,'GUUU-sélection'+suffix+'.zip')
+          },undefined,{kind:'zip'})
+        }
       }else{
         const root=await pick.call(window,{mode:'readwrite'})
         if(!root || ticket!==pickerGeneration || current!==session || session.locked || $('drive').hidden) return root?.release?.()
         queueFor(session).enqueue(batchLabel('Téléchargement',entries),
-          control=>exportFiles(session,entries,root,control), root.release)
+          control=>exportFiles(session,entries,root,control), root.release,{kind:'export'})
       }
       resetSelection()
       render()
     } catch(reason) {
-      if(reason.name!=='AbortError' && current===session) error('Dossier inaccessible. Autorisez l’écriture dans un dossier local.')
+      if(reason.name!=='AbortError' && current===session) error(reason instanceof ExportError || reason instanceof VaultError ? reason.message : 'Dossier inaccessible. Autorisez l’écriture dans un dossier local.')
     }
   }
 }
@@ -3379,7 +3431,7 @@ async function downloadOne(entry) {
     await download(session,entry,controller)
   } catch(reason) {
     if(!controller.signal.aborted && current===session && reason.name!=='AbortError')
-      error('Téléchargement impossible. Vérifiez la connexion et les droits d’écriture du navigateur.')
+      error(downloadFailure(reason))
   } finally {
     if(singleDownload===controller) {
       singleDownload=null
@@ -4224,7 +4276,7 @@ function renderGuest(session){
       if(alive()) status.textContent=''
     }catch(reason){
       if(alive()) status.textContent=reason.code==='denied' || (entry && denied(entry.id))?refusal:task.signal.aborted || reason.name==='AbortError'?'Téléchargement annulé.':
-        reason instanceof ExportError?reason.message:'Téléchargement impossible. Vérifiez la connexion et la validité du lien.'
+        reason instanceof ExportError?reason.message:entry?downloadFailure(reason):'Téléchargement impossible. Vérifiez la connexion et la validité du lien.'
     }finally{
       if(guestDownload===task){
         guestDownload=null
