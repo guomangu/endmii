@@ -40,3 +40,16 @@ test('Pause, fermeture, reprise, correction, actualisation et retrait virtuel',a
   assert.deepEqual(errors,[])
   job.close()
 })
+
+test('Les refus de sauvegarde et de synchronisation sont transmis à la vue',async()=>{
+  const session={signal:new AbortController().signal,hasEntry:id=>id==='a',openMediaCatalog:()=>({
+    load:()=>({rows:[]}),close(){},save(){throw Error('quota')},sync(){throw Error('offline')}
+  })}
+  const job=createJob(session,{onError:assert.fail,onChange(){}})
+  await job.load()
+  await assert.rejects(job.save([{id:'b'}]),/Droit/)
+  await assert.rejects(job.save([{id:'a',conflicts:[{}]}]),/conflit/)
+  await assert.rejects(job.save([{id:'a'}]),/quota/)
+  await assert.rejects(job.sync(),/offline/)
+  job.close()
+})

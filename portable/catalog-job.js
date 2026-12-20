@@ -88,7 +88,8 @@ export function createJob(session,{onChange,onError}){
   async function commit(delta,patch){
     if(!active()) return
     const next={...state,...patch}
-    const valid=delta.filter(r=>allowed(r.id))
+    if(delta.some(row=>!allowed(row.id)||row.conflicts?.length)) throw new Error('Droit retiré ou choix en conflit.')
+    const valid=delta
     await store.save(valid,next)
     if(!active()) return
     state=next
@@ -101,6 +102,7 @@ export function createJob(session,{onChange,onError}){
   async function start(roots=null){
     await load()
     if(!active()||!store) return
+    if(running && JSON.stringify(roots)===JSON.stringify(progress.roots)) return
     interrupt()
     const control=running=new AbortController(), {signal}=control
     const revision=session.revision
@@ -113,8 +115,7 @@ export function createJob(session,{onChange,onError}){
     let error
     try{
       await serial(async()=>{
-        check()
-        try{await commit([],{checkpoint:progress});emit()}catch(e){error=e}
+        try{check();await commit([],{checkpoint:progress});emit()}catch(e){error=e}
       })
       if(error) throw error
       let last=0, shown=false
@@ -126,7 +127,7 @@ export function createJob(session,{onChange,onError}){
             const delta=[]
             for(const row of part.rows){
               const prev=rows.get(row.id)
-              if(prev?.removed) continue
+              if(prev?.removed||prev?.conflicts?.length) continue
               const updated=prev?.manual?{...row,...prev,parent:row.parent,name:row.name}:row
               if(!prev||JSON.stringify(prev)!==JSON.stringify(updated)) delta.push(updated)
             }
@@ -140,8 +141,8 @@ export function createJob(session,{onChange,onError}){
         if(error) throw error
       }
       await serial(async()=>{
-        check()
         try{
+          check()
           await commit([],{checkpoint:null})
           check()
           progress={...progress,status:'done',total:progress.partial?null:progress.processed}
