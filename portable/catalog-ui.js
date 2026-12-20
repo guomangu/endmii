@@ -843,7 +843,7 @@ export function mount(session,actions){
     if(details.length) panel.append(el('p',details.join(' · ')))
     if(row.evidence?.length){
       const notes=el('details')
-      notes.append(el('summary','Indices de classement'+(row.score!=null?' · '+row.score+' concordants':'')))
+      notes.append(el('summary','Indices de classement'+(row.score!=null?' · '+row.score+(row.score===1?' indice':' indices'):'')))
       for(const reason of row.evidence.slice(0,20)) notes.append(el('p',reason))
       panel.append(notes)
     }

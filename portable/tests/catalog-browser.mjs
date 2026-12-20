@@ -128,8 +128,24 @@ try{
   assert.deepEqual(attempts,[])
   holding=false
   watching=false
+  // Wait for the Drive's post-upload journal poll, which is independent
+  // of the catalogue and can finish after the new row first appears.
+  // Source GET/HEAD/decrypt are still forbidden throughout this interval.
+  await page.evaluate(()=>{
+    const label=document.getElementById('perf-index-status')
+    window.afterUpload=new Promise(resolve=>{
+      const observer=new MutationObserver(()=>{
+        if(/À jour|Contrôle complet requis/.test(label.textContent)){
+          observer.disconnect()
+          resolve()
+        }
+      })
+      observer.observe(label,{childList:true})
+    })
+  })
   uploadGate.resolve()
   await page.locator('#entries .entry').filter({hasText:extra}).first().waitFor()
+  await page.waitForFunction(()=>window.afterUpload.then(()=>true),null,{timeout:10000})
   names.push(extra)
   watching=true
   await progress.getByText('Voir dans Médias').click()
@@ -304,7 +320,14 @@ try{
     const r=el.getBoundingClientRect()
     return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el
   }))
-  await back.tap({timeout:5000})
+  const tap=await back.evaluate(el=>{
+    const rect=el.getBoundingClientRect()
+    const {offsetLeft,offsetTop,width,height}=visualViewport
+    const x=rect.x+rect.width/2-offsetLeft, y=rect.y+rect.height/2-offsetTop
+    return {x,y,width,height}
+  })
+  assert.ok(tap.x>0&&tap.y>0&&tap.x<tap.width&&tap.y<tap.height)
+  await page.touchscreen.tap(tap.x,tap.y)
   await nord.waitFor()
   await cdp.send('Emulation.setPageScaleFactor',{pageScaleFactor:1})
   await cdp.send('Emulation.clearDeviceMetricsOverride')
@@ -315,5 +338,5 @@ try{
   assert.equal(await page.evaluate(()=>window.blockReads),0)
   assert.deepEqual(forbidden,[])
   assert.deepEqual(unexpected,[])
-  console.log('Catalogue Chromium — témoin intercepté, 0 accès S3 pendant analyse et navigation, 5 largeurs, tactile hors ligne à 200 %, retour clavier, correction collective annulée, désactivation et réactivation, 6 originaux avec import concurrent, retrait du consentement, verrouillage et réouverture.')
+  console.log('Catalogue Chromium — témoin intercepté, 0 lecture source pendant analyse et navigation, 5 largeurs, tactile hors ligne à 200 %, retour clavier, correction collective annulée, désactivation et réactivation, 6 originaux avec import concurrent, retrait du consentement, verrouillage et réouverture.')
 }finally{await browser.close()}
