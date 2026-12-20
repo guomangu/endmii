@@ -230,3 +230,5 @@ Le [modèle expérimental de pages](../../DECISION.md#pages-de-partage-expérime
 Pour reproduire le collage du code seul dans le ZIP extrait, utiliser `GUUU_TEST_WEB_ROOT=/chemin/extrait node portable/tests/direct-pairing-browser.mjs`. Le double intercepte les origines avant la navigation et vérifie le refus, le rapprochement des deux appareils puis la reconnexion. La prévisualisation utilise le préfixe de la génération du ZIP.
 
 Tester la montée en charge avec `node --test portable/tests/large-opening.mjs` sur 4 748 événements simulés, sans stockage externe.
+
+`node --test portable/tests/transfer-limits.mjs` vérifie les deux sens de transfert, la rétention après 1 000 lots et les limites ZIP et fichier individuel.

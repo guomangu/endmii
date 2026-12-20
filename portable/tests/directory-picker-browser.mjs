@@ -12,7 +12,7 @@ await page.route('**/*',route=>{
   return storage(route)
 })
 const choose=async(id='upload-folder')=>{
-  await page.click('#import-toggle')
+  if(!await page.isVisible('#'+id)) await page.click('#import-toggle')
   await page.click('#'+id)
 }
 const expectFeedback=async text=>page.locator('#import-feedback').filter({hasText:text}).waitFor()
@@ -96,8 +96,19 @@ try{
   await page.evaluate(()=>mock.resume())
   await page.waitForFunction(()=>mock.closed===1 && mock.aborted)
   assert.equal(writes,before)
-  const wait=page.waitForEvent('filechooser')
+  // A provider can return focus without dispatching change or cancel.
+  await page.evaluate(()=>{
+    const click=HTMLInputElement.prototype.click
+    HTMLInputElement.prototype.click=function(){
+      HTMLInputElement.prototype.click=click
+      window.stalePicker=this
+    }
+  })
   await choose('upload-files')
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+  const wait=page.waitForEvent('filechooser')
+  await page.click('#retry-picker')
+  await page.evaluate(()=>stalePicker.dispatchEvent(new Event('cancel')))
   await (await wait).setFiles({name:'libre.txt',mimeType:'text/plain',buffer:Buffer.from('x')})
   await page.locator('.entry .open').filter({hasText:'libre.txt'}).waitFor()
   await mode('tree')
@@ -120,6 +131,7 @@ try{
   await choose()
   await confirm(4)
   assert.equal(await page.evaluate(()=>mock.closed),5)
+  await page.locator('.entry .open').filter({hasText:'Vide'}).nth(1).waitFor()
   assert.equal(await page.locator('.entry .open').filter({hasText:'Vide'}).count(),2)
   await page.locator('.entry .open').filter({hasText:'Essai GUUU'}).click()
   for(const name of ['Musique','Vidéos','Vide','notes.txt'])
