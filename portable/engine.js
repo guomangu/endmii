@@ -865,6 +865,13 @@ class Session {
   }
   get trash(){return this.#access==='owner'?structuredClone(this.#projection().trash):[]}
   hasEntry(id){return this.#visible.has(id)}
+  // A folder or search page contains only a subset. Expose one detached
+  // snapshot of the authorized tree without cloning playlists or history.
+  catalogIndex(){
+    this.#active()
+    const {entries}=this.#projection()
+    return new Map(structuredClone(entries).map(entry=>[entry.id,entry]))
+  }
   catalogEntry(id){
     this.#active()
     if(!this.hasEntry(id)) return
