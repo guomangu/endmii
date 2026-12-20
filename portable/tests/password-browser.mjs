@@ -13,8 +13,9 @@ const fields={url:origin,region:'eu-west-4',username:'demo-owner',
 const browser=await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1']})
 const stores=[],gets=[]
 let requests=0,mode='ok'
-async function device(available=true,url=site){
-  const page=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}})
+async function device(available=true,url=site,context){
+  context??=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}})
+  const page=await context.newPage()
   page.setDefaultTimeout(15000)
   page.on('pageerror',err=>unexpected.push(err.name))
   await page.route('**/*',async route=>{
@@ -52,7 +53,7 @@ async function device(available=true,url=site){
     Object.defineProperty(navigator,'credentials',{value:{store:v=>call('store',v),get:v=>call('get',v)}})
   },available)
   await page.goto(url)
-  await page.waitForSelector('#remember-direct')
+  await page.waitForSelector('#remember-direct',{state:'attached'})
   return page
 }
 async function inspect(page){
@@ -165,8 +166,18 @@ try{
   await page.reload()
   await page.waitForSelector('#drive')
   assert.deepEqual(gets.at(-1),{password:true,mediation:'silent'})
+  // Two tabs share the same origin, profile and persisted grant.
+  const second=await device(true,site,page.context())
+  await second.waitForSelector('#drive')
+  assert.deepEqual(gets.slice(5),Array(2).fill({password:true,mediation:'silent'}))
   await page.click('#lock')
   await page.waitForSelector('#local-login')
+  await second.waitForSelector('#local-login')
+  assert.ok(await second.isHidden('#drive'))
+  await second.reload()
+  await second.waitForSelector('#local-login')
+  assert.equal(gets.length,7)
+  await second.close()
   await page.reload()
   await page.waitForSelector('#local-login')
   await page.fill('#local-password',fields.password)
@@ -174,7 +185,7 @@ try{
   await page.waitForSelector('#drive')
   await page.reload()
   await page.waitForSelector('#local-login')
-  assert.equal(gets.length,6)
+  assert.equal(gets.length,7)
   // Another device receives only the encrypted kit, never the consent.
   await page.close()
   const fresh=await device()
@@ -200,5 +211,5 @@ try{
   assert.equal(await fresh.inputValue('#local-password'),'')
   assert.equal(stores.length,3)
   assert.deepEqual(unexpected,[])
-  console.log('Gestionnaire HTTPS simulé OK · absence, consentement, refus, correspondance et remplissage à la demande')
+  console.log('Gestionnaire HTTPS simulé OK · absence, consentement, refus, correspondance et remplissage à la demande et verrouillage inter-onglets')
 }finally{await browser.close()}
