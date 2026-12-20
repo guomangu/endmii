@@ -71,13 +71,9 @@ Sur un profil de bureau de test déverrouillé, **Connecter S3** ouvre le dialog
 
 Seules les connexions temporaires offrent **Déconnecter**. Leur retrait interrompt le compagnon et la lecture. Le verrouillage retire toutes les connexions temporaires. Si la destination mémorisée manque, les imports restent suspendus jusqu’au rétablissement ou au choix explicite d’une autre destination. Sans connexion disponible, sélectionner **Import local uniquement** pour abandonner la préférence manquante.
 
-## Diffusion locale
+## Diffusion chiffrée
 
-Dans le bureau déverrouillé, **Diffuser** ouvre `CastPanel.vue`. Choisir un fichier du coffre et, pour les documents, une page à partir de 1. Seule la commande **Rechercher sur le réseau local** déclenche `cast_discover`. Vérifier le récepteur et le protocole. Sur un réseau de confiance, consentir explicitement à la diffusion en clair vers l’adresse IP du récepteur. Toute modification de la durée, du fichier, de la page ou de la destination invalide le consentement.
-
-Une fois la diffusion lancée, rouvrir **Diffusion active** pour régler le volume de 0 à 100, demander une position en secondes, lire, suspendre ou arrêter. Le récepteur peut refuser une commande. Fermer le dialogue laisse la session active. Les commandes Pause, Reprendre et Arrêter restent dans la barre du Drive. Sur le bureau, `cast_status` vérifie la diffusion active toutes les 1,5 s. Lorsque le système expose les contrôles MPRIS, réduire GUUU et tester aussi ces commandes depuis le système. Garder GUUU ouvert. Sans bus de session, les commandes internes restent disponibles. La suspension de la machine ou la perte du réseau peut interrompre la diffusion.
-
-La durée par défaut est de 30 minutes. Choisir 3 heures ou, sur le bureau, 12 heures impose un nouvel accord. Vérifier la réinitialisation à 30 minutes après arrêt ou expiration, puis la coupure au verrouillage et à la déconnexion S3. En aperçu web, contrôler le dialogue clair et sombre et l’inactivité de la découverte, sans lancer de recherche réseau.
+Dans le bureau déverrouillé, **Diffuser** ouvre `CastPanel.vue`. Ce panneau dirige vers Mon Drive sans transmettre de fichier ni lancer de découverte réseau. Le lecteur local ne propose plus de sortie distante. Vérifier avec `npm run build`, puis tester **Ouvrir Mon Drive**, **Fermer** et Échap. Dans le Drive, ouvrir un film MP4 du coffre S3, choisir **Diffuser** et vérifier le récepteur compatible.
 
 ## Métadonnées
 
@@ -133,5 +129,3 @@ Pour reproduire [portable/qr.js](../portable/qr.js), exécuter `npm ci`, `npm ru
 ## Lecteur portable
 
 Pour reproduire [portable/bunny.js](../portable/bunny.js), exécuter `npm ci`, `npm run build:bunny` puis `git diff --exit-code -- ../portable/bunny.js`. Le point d’entrée `bunny.mjs` sélectionne les exports de [Mediabunny 1.66.8](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz). `build-bunny.mjs` génère un module ES autonome depuis le paquet non modifié. La licence MPL-2.0 et le lien vers les sources sont inclus dans le fichier distribué. Le lecteur ne contacte aucun CDN. Conserver ces notices et l’accès aux sources lors des mises à jour.
-
-Dans `CastPanel.vue`, la recherche manuelle de 2, 3 ou 5 secondes distingue chaque protocole, ses erreurs et ses appareils détectés. Un résultat de découverte ne garantit pas la lecture. Vérifier avec `npm run build` et le scénario navigateur cast.
