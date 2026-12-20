@@ -87,6 +87,9 @@ function delay(ms,signal){
   })
 }
 const clocks=new Map()
+// Retry-After applies to the origin even if the user reopens a sheet.
+// Retain no search terms or account data across panels.
+const cooldowns=new WeakMap()
 function wikiUrl(ids,claims){
   const params=new URLSearchParams({action:'wbgetentities',ids:ids.join('|'),languages:'fr|en',
     props:(claims?'claims|':'')+'labels|descriptions',format:'json',origin:'*'})
@@ -94,7 +97,8 @@ function wikiUrl(ids,claims){
 }
 export function provider(request=fetch,wait=delay){
   const control=new AbortController(), {signal}=control, pending=new Map(), cache=new Map()
-  const denied=new Set(), retryAt=new Map()
+  const denied=new Set(), retryAt=cooldowns.get(request) || new Map()
+  cooldowns.set(request,retryAt)
   let tail=Promise.resolve()
   async function load(url,image,kind){
     const wiki=url.startsWith(wikidata+'?')||kind==='commons'
@@ -108,6 +112,7 @@ export function provider(request=fetch,wait=delay){
       if(wait===delay) clocks.set(origin,slot+(wiki?1100:550))
       await wait(slot-Date.now(),signal)
       signal.throwIfAborted()
+      if(retryAt.get(origin)>Date.now()) throw failure('limit')
       const abort=new AbortController(), timer=setTimeout(()=>abort.abort(),9000)
       const stop=()=>abort.abort()
       signal.addEventListener('abort',stop,{once:true})

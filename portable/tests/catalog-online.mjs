@@ -84,3 +84,16 @@ test('Wikidata — discriminants locaux, crédits bornés, aucun chemin',async()
   assert.equal(creditUrl({provider:'Wikidata',id:'Q42'}),'https://www.wikidata.org/wiki/Q42')
   assert.equal(creditUrl({provider:'Wikidata',id:'Q42?private'}),'')
 })
+test('T06 — fermer une fiche ne contourne pas Retry-After',async()=>{
+  let calls=0
+  const request=async()=>{
+    calls++
+    return new Response('',{status:429,headers:{'Retry-After':'60'}})
+  }
+  for(const name of ['Nord','Sud']){
+    const api=provider(request,skip)
+    await assert.rejects(api.search(name),{code:'limit'})
+    api.close()
+  }
+  assert.equal(calls,1)
+})
