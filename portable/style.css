@@ -687,3 +687,14 @@ aside,.tools{gap:.6rem}
 .mc-shop a{display:flex;align-items:center;min-height:44px;color:var(--accent);text-decoration:underline;overflow-wrap:anywhere;unicode-bidi:plaintext}
 .mc-shop button{margin:.25rem .4rem .25rem 0}
 .mc-shop p{unicode-bidi:plaintext;margin-block:.6rem}
+
+#catalog-home .mc-organize{margin-block:.6rem;border:1px solid var(--line);border-radius:12px}
+.mc-organize summary{font-weight:650;overflow-wrap:anywhere}
+.mc-organizer{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.8rem;padding:.8rem;align-items:end}
+.mc-organizer label{display:grid;gap:.35rem;min-width:0}
+.mc-organizer select{width:100%;min-width:0;min-height:44px}
+#catalog-home .mc-tile{min-height:6rem;width:min(100%,14rem);margin:.25rem;overflow-wrap:anywhere}
+#catalog-home .mc-compact .mc-grid{display:flex;flex-direction:column}
+#catalog-home .mc-compact .mc-card{flex-direction:row;align-items:center;gap:1rem}
+#catalog-home .mc-compact .mc-card b::before,#catalog-home .mc-compact .mc-card img{display:none}
+#catalog-home .mc-compact .mc-card b{aspect-ratio:auto;background:var(--search);color:var(--ink)}
