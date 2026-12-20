@@ -104,3 +104,16 @@ test('A18 · la planification rend la main sur un groupe de 100 000 sources',()=
   assert.ok(steps>=100)
   assert.deepEqual([result.value.files,result.value.eligible,result.value.limit],[100000,1,2])
 })
+
+test('G23 · valeurs secondaires conservées pour les facettes et les anciens lecteurs',()=>{
+  const record=id=>({id,labels:{fr:{value:'Nom '+id}}})
+  const claims={}
+  for(const key of ['P57','P136','P495','P364','P179','P175']){
+    claims[key]=(key==='P136'?['Q2','Q3','Q4']:['Q2','Q3']).map(id=>({mainsnak:{datavalue:{value:{id}}}}))
+  }
+  const editorial=entityDetails({...record('Q1'),claims},{Q2:record('Q2'),Q3:record('Q3'),Q4:record('Q4')})
+  for(const key of ['directors','countries','languages','artists','sagas'])
+    assert.deepEqual(editorial[key],['Nom Q2','Nom Q3'])
+  assert.equal(editorial.country,'Nom Q2')
+  assert.ok(matchesFacets({editorial},{},[['country',['Nom Q3']],['original',['Nom Q3']],['genre',['Nom Q4']]]))
+})

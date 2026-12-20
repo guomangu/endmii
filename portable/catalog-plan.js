@@ -33,9 +33,9 @@ export function matchesFacets(row,file,terms,folder){
     const value=id==='folder'?folder:
       id==='genre'?row.editorial?.genres:
       id==='language'?(file.languages??file.language??row.languages??row.language??row.knownTags?.language):
-      id==='original'?row.editorial?.language:
+      id==='original'?row.editorial?.languages??row.editorial?.language:
       id==='provider'?row.editorial?.provider:
-      id==='country'?row.editorial?.country:
+      id==='country'?row.editorial?.countries??row.editorial?.country:
       id==='hint'?row.indications?.map(x=>x.value):
       id==='quality'?file.media?.width>0?(file.media.width>=3840?'4K':file.media.width>=1920?'1080p':file.media.width>=1280?'720p':'SD'):null:
       id==='year'?row.year:row.edition
@@ -44,27 +44,41 @@ export function matchesFacets(row,file,terms,folder){
   return true
 }
 
+export function ambiguousSource(row){
+  return !!(row.review || row.conflicts?.length || row.type==='unknown')
+}
+export function eligibleSource(row){
+  return !ambiguousSource(row) && !row.removed && !row.pinned && !row.rejectedGroups?.length
+}
+
 export function* requestPlan(groups,config,allowed,goal='essential'){
-  const counts={groups:0,files:0,local:0,excluded:0,review:0,eligible:0,limit:0,types:new Map(),providers:new Map()}
+  const counts={groups:0,files:0,isolated:0,local:0,excluded:0,review:0,eligible:0,limit:0,types:new Map(),providers:new Map()}
   let work=0
   for(const list of groups){
     if(!list.length) continue
-    let blocked=false, sufficient=true, ambiguous=false
-    const first=list[0]
+    let first, sufficient=true, ambiguous=false
     for(const row of list){
-      if(!allowed(row) || row.pinned || row.rejectedGroups?.length) blocked=true
-      if(row.review || row.conflicts?.length || row.type==='unknown') ambiguous=true
+      if(++work%500===0) yield
+      if(!eligibleSource(row) || !allowed(row)){
+        counts.isolated++
+        ambiguous ||= ambiguousSource(row)
+        continue
+      }
+      first ??= row
       const item=row.editorial
       if(!(goal==='summary'?item?.summary:goal==='image'?item?.image:goal==='refresh'?false:item?.id)) sufficient=false
-      if(++work%500===0) yield
     }
     counts.groups++
     counts.files+=list.length
+    if(!first){
+      if(ambiguous) counts.review++
+      else counts.excluded++
+      continue
+    }
     counts.types.set(first.type,(counts.types.get(first.type)||0)+1)
-    if(ambiguous){counts.review++;continue}
     if(sufficient){counts.local++;continue}
     const provider=first.type==='series'?'tvmaze':['music','film'].includes(first.type)?'wikidata':null
-    if(blocked || !provider || !config.enabled || !config.providers.includes(provider) || !config.limits.providers ||
+    if(!provider || !config.enabled || !config.providers.includes(provider) || !config.limits.providers ||
       !(first.type==='music'?first.album:first.title)){counts.excluded++;continue}
     counts.eligible++
     counts.providers.set(provider,(counts.providers.get(provider)||0)+1)

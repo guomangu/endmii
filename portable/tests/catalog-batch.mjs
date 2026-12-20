@@ -61,3 +61,17 @@ test('A08/A12 · intention opaque durable avant départ, puis compte rendu sans 
   assert.equal(scheduler.stats().limited,1)
   scheduler.close()
 })
+
+test('G21 · le plan et le lot isolent les épisodes ambigus sans exposer leurs titres',async()=>{
+  const {requestPlan,settings}=await import('../catalog-plan.js')
+  const rows=Array.from({length:100},(_,n)=>({...series,id:String(n)}))
+  const input=[[{...series,title:'Privé',review:true},{...series,pinned:true},
+    {...series,rejectedGroups:['g']},{...series,conflicts:[{}]},...rows]]
+  const iterator=requestPlan(input,settings(config),()=>true)
+  const {eligible,files,isolated}=iterator.next().value
+  assert.deepEqual([eligible,files,isolated],[1,104,4])
+  const jobs=[...plans(input,config,()=>true,'essential')].filter(Boolean)
+  assert.equal(jobs.length,1)
+  assert.equal(jobs[0].term,'Horizon')
+  assert.deepEqual(jobs[0].list,rows)
+})
