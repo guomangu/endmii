@@ -20,7 +20,8 @@ try{
   const uploadGate=Promise.withResolvers()
   let holding=false, guarded=false
   const forbidden=[]
-  let syncing=false
+  let syncing=false, syncingKnowledge=false
+  const knowledgeRequests=[]
   let watching=false
   page.on('pageerror',error=>unexpected.push(error.message))
   // A local block decode can bypass the network monitor. Record attempts
@@ -68,6 +69,10 @@ try{
       return route.fulfill({json:[{show:{id:123,name:'Nord',image:{medium:poster},summary:'<p>Synopsis fictif</p>'}}],headers:{'access-control-allow-origin':'*'}})
     }
     if(watching && url.origin===origin){
+      if(syncingKnowledge && (url.searchParams.get('prefix')||url.pathname).includes('/catalog/knowledge-v1/')){
+        knowledgeRequests.push(req.method())
+        return storage(route)
+      }
       if(syncing && (url.searchParams.get('prefix')||url.pathname).includes('/catalog/v1/')){
         sync.push(req.method())
         return storage(route)
@@ -251,6 +256,50 @@ try{
   await plan.getByText('Associer à ce groupe').waitFor()
   assert.deepEqual(external,['https://api.tvmaze.com/search/shows?q=Nord'])
   await togglePlan.click()
+  // Explicitly permit an offline retry. A cached candidate is not a decision.
+  const queue=plan.locator('details.mc-deferred')
+  async function showQueue(){
+    if(!await plan.evaluate(node=>node.open)) await togglePlan.click()
+    if(!await queue.evaluate(node=>node.open)) await queue.getByText('Recherches différées',{exact:true}).click()
+  }
+  await page.context().setOffline(true)
+  await page.waitForFunction(()=>!navigator.onLine)
+  for(const cancellation of ['Annuler cette recherche','Annuler toutes les recherches',null]){
+    await nord.click()
+    await home.getByText('Compléter en ligne',{exact:true}).click()
+    await home.getByText('Autoriser avec reprise automatique',{exact:true}).click()
+    await home.getByText('Recherche enregistrée dans Plan et suivi.',{exact:true}).waitFor()
+    await showQueue()
+    await queue.getByText('En attente',{exact:true}).waitFor()
+    await queue.getByText(/Nord · tvmaze/i).waitFor()
+    assert.equal(external.length,1)
+    if(cancellation){
+      await queue.getByText(cancellation,{exact:true}).click()
+      await queue.getByText(/^0 demande/).waitFor()
+      await togglePlan.click()
+      await home.getByText('← Retour',{exact:true}).click()
+    }
+  }
+  await page.click('#lock')
+  await page.waitForSelector('#access')
+  assert.equal(await home.textContent(),'')
+  assert.deepEqual(attempts,[])
+  assert.equal(await page.evaluate(()=>window.blockReads),0)
+  watching=false
+  await page.context().setOffline(false)
+  await page.reload()
+  await connect('login')
+  await page.waitForSelector('#drive')
+  watching=true
+  await page.click('#nav-media')
+  await nord.waitFor()
+  await showQueue()
+  await queue.getByText('Terminée',{exact:true}).waitFor()
+  await queue.getByRole('button',{name:'Associer ce résultat',exact:true}).waitFor()
+  assert.deepEqual(external,['https://api.tvmaze.com/search/shows?q=Nord'])
+  await queue.getByText('Effacer cette recherche',{exact:true}).click()
+  await queue.getByText(/^0 demande/).waitFor()
+  await togglePlan.click()
   await nord.click()
   assert.equal(await home.getByText('Synopsis fictif').count(),0)
   await home.getByText('Compléter en ligne').click()
@@ -270,6 +319,18 @@ try{
   await home.getByText('Synopsis fictif').waitFor()
   assert.deepEqual(external,['https://api.tvmaze.com/search/shows?q=Nord'])
   await home.getByText('← Retour',{exact:true}).click()
+  syncingKnowledge=true
+  await home.getByRole('button',{name:'Synchroniser les réponses',exact:true}).click()
+  await home.getByText(/importées · [1-9]\d* exportées · \d+ purgées/).waitFor()
+  syncingKnowledge=false
+  assert.ok(knowledgeRequests.includes('GET') && knowledgeRequests.includes('PUT'))
+  const segments=[...objects].filter(([name])=>name.includes('/catalog/knowledge-v1/'))
+  assert.ok(segments.length>0)
+  for(const [name,data] of segments){
+    assert.match(name,/catalog\/knowledge-v1\/\d+\/[a-f0-9]{64}$/)
+    assert.ok(!data.includes('Synopsis fictif')&&!data.includes('Nord')&&!data.includes('api.tvmaze.com'))
+  }
+  assert.equal(external.length,1)
   syncing=true
   await home.getByText('Synchroniser',{exact:true}).click()
   await home.getByText('Synchronisation terminée').waitFor()
