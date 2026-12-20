@@ -52,3 +52,62 @@ test('G13 G14 G15 · crédits, supports distincts, noms personnels',()=>{
   assert.equal(new Set([r.track,r.book,r.comic,r.anime].map(x=>x.group)).size,4)
   assert.ok(r.vid.review&&r.img.review)
 })
+
+test('G11 · corpus mixte indépendant, 148 épisodes et 384 voisins de huit familles',()=>{
+  const families=[
+    ['film',n=>'À la dérive '+n+' (2019).mkv'],
+    ['series',n=>'Небо S00E'+n+'.mp4'],
+    ['series',n=>'星空 S02E'+n+'.mkv'],
+    ['unknown',n=>'VID_20240703_'+n+'.mp4'],
+    ['bonus',n=>'OVA spécial '+n+'.mkv'],
+    ['music',n=>'Nora - Aube - '+n+' - Rivage.mp3'],
+    ['manga',n=>'銀河 Vol.3 Ch.'+n+'.5.cbz'],
+    ['book',n=>'Lumière T'+n+'.epub']
+  ]
+  const labels=new Map()
+  const mixed=families.flatMap(([type,name],i)=>Array.from({length:48},(_,j)=>{
+    const id=i+'-'+j
+    labels.set(id,type)
+    return file(id,name(j+1),'p')
+  }))
+  const data=[pack,...mixed,...episodes]
+  const {rows}=analyze(data)
+  assert.equal(rows.length,532)
+  const target=rows.filter(r=>r.title==='Hunter x Hunter')
+  assert.equal(target.length,148)
+  assert.ok(target.every(r=>r.anime===true&&r.animeEvidence==='release'))
+  for(const row of rows.filter(r=>labels.has(r.id))){
+    assert.equal(row.type,labels.get(row.id),row.name)
+    assert.notEqual(row.group,target[0].group)
+    assert.ok(!row.anime)
+  }
+  assert.deepEqual([...analyzeSteps(data.reverse(),null,13)].flatMap(p=>p.rows).sort(compareRows),rows)
+})
+
+test('Indices de diffusion, mesures contradictoires et animation explicite',()=>{
+  const {rows}=analyze([folder('a','Animés'),file('s','Ciel S01E01.VOSTFR.mkv','a'),
+    {id:'f',name:'Dune (2021).4K.VF.mkv',media:{width:1280,height:720,duration:50}},
+    folder('r','Nord (2020) (01-148)'),file('n','Nord - 01.mkv','r')])
+  const r=Object.fromEntries(rows.map(row=>[row.id,row]))
+  assert.equal(r.s.animeEvidence,'folder')
+  assert.equal(r.s.subtitleLanguageHint,'Français')
+  assert.equal(r.s.audioLanguageHint,undefined)
+  assert.equal(r.f.title,'Dune')
+  assert.equal(r.f.media.width,1280)
+  assert.equal(r.f.audioLanguageHint,'Français')
+  assert.equal(r.f.language,undefined)
+  assert.deepEqual(r.f.indications.map(i=>i.value),['4K','VF'])
+  assert.ok(!r.n.anime)
+})
+
+test('G13 G14 G15 · invités, tomes, chapitres et identifiants opaques',()=>{
+  const {rows}=analyze([folder('a','AC/DC'),folder('b','Album','a'),folder('d','Disc 2','b'),
+    file('x','01 - Rivage (feat. Nora).flac','d'),file('y','02 - Rivage Remix.mp3','d'),
+    folder('book','Orbite'),folder('vol','Tome 03','book'),file('z','Chapitre 012.cbz','vol'),
+    file('p','eabdf344-04bb-41da-93cf-a83be2d11b92 (2019).mkv'),file('v','Screenshot_20250102.mp4')])
+  const r=Object.fromEntries(rows.map(row=>[row.id,row]))
+  assert.deepEqual(r.x.artists,['AC/DC','Nora'])
+  assert.equal(r.y.mix,'remix')
+  assert.deepEqual([r.z.title,r.z.volume,r.z.chapter],['Orbite',3,12])
+  assert.ok([r.p,r.v].every(row=>row.personal&&row.review&&row.type==='unknown'))
+})
