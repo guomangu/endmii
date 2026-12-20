@@ -223,7 +223,12 @@ try{
     await page.locator('#catalog-enable').setChecked(enable)
     await page.click('#nav-media')
     if(enable) await nord.waitFor()
-    else assert.ok(await home.isHidden())
+    else {
+      assert.ok(await home.isHidden())
+      await page.locator("#catalog-turn-on").waitFor()
+      await page.click("#catalog-files")
+      await page.locator("#entries .entry").first().waitFor()
+    }
   }
   assert.deepEqual(external,[])
   // A01/A06: local filtering cannot turn a name hint into a measured resolution.
@@ -344,8 +349,11 @@ try{
   await home.getByText('Synopsis fictif').waitFor()
   assert.deepEqual(external,['https://api.tvmaze.com/search/shows?q=Nord'])
   await home.getByText('← Retour',{exact:true}).click()
+  const manage=home.locator('details.mc-manage')
+  const openManagement=async()=>{if(!await manage.evaluate(node=>node.open)) await manage.locator('summary').first().click()}
+  await openManagement()
   syncingKnowledge=true
-  await home.getByRole('button',{name:'Synchroniser les réponses',exact:true}).click()
+  await home.getByRole('button',{name:'Partager les fiches téléchargées entre mes appareils',exact:true}).click()
   await home.getByText(/importées · [1-9]\d* exportées · \d+ purgées/).waitFor()
   syncingKnowledge=false
   assert.ok(knowledgeRequests.includes('GET') && knowledgeRequests.includes('PUT'))
@@ -356,8 +364,9 @@ try{
     assert.ok(!data.includes('Synopsis fictif')&&!data.includes('Nord')&&!data.includes('api.tvmaze.com'))
   }
   assert.equal(external.length,1)
+  await openManagement()
   syncing=true
-  await home.getByText('Synchroniser',{exact:true}).click()
+  await home.getByText('Synchroniser mes classements',{exact:true}).click()
   await home.getByText('Synchronisation terminée').waitFor()
   syncing=false
   assert.ok(sync.includes('PUT'))
