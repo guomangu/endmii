@@ -62,7 +62,8 @@ test('A01/A11/A17 · confidentialité, ambiguïtés et fournisseurs restreints',
   const blocked=plan([[{...series[0],review:true}],[{type:'unknown'}],[{...series[0],pinned:true}]])
   assert.deepEqual([blocked.eligible,blocked.limit],[0,0])
   const available=providerMatrix.filter(p=>p.enabled).map(p=>p.id)
-  assert.deepEqual(settings({enabled:true,providers:['anilist','itunes']},available).providers,[])
+  assert.deepEqual(settings({enabled:true,providers:['anilist','itunes','coverart']},available).providers,['itunes','coverart'])
+  assert.equal(plan([series],settings({enabled:true,providers:['itunes','coverart']},available)).limit,0)
 })
 
 test('A05 · une piste commune à deux éditions conserve son choix manuel',()=>{

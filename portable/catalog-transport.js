@@ -1,10 +1,13 @@
 // Service URLs are always constructed by a connector. Anonymous requests
 // never inherit the Drive's headers, authorization, credentials or referrer.
 import {specialist,identifiedClient} from './catalog-specialists.js'
+import {verifyShopUrl} from './catalog-shop.js'
 import {sha256} from './crypto.js'
 import {createScheduler} from './catalog-scheduler.js'
 
 const origins={
+  itunes:['https://itunes.apple.com'],
+  coverart:[], // external link on the confirmed edition only; no HTTP adapter
   bnf:['https://catalogue.bnf.fr'],
   openlibrary:['https://openlibrary.org'],
   openopus:['https://api.openopus.org'],
@@ -97,6 +100,8 @@ export async function onlineRequest(session,input,init={}){
   const c=contexts.get(session), {provider,url}=input
   if(!enabled(session,provider) || !input.groupId || !input.taskId || !session.id ||
      typeof input.allowed!=='function' || !input.allowed()) throw error('denied')
+  if(provider==='coverart'||provider==='itunes'&&(input.interactiveOnly!==true||input.deferred||
+      input.image||input.operation!=='search'||!verifyShopUrl(url,input.kind))) throw error('denied')
   if(specialist(provider) && (input.interactiveOnly!==true||input.deferred||
       (input.operation!=='search'&&!(provider==='musicbrainz'&&input.operation==='details'))||
       provider==='musicbrainz'&&!identifiedClient())) throw error('denied')
@@ -163,6 +168,9 @@ async function execute(session,c,spec){
     })
   }
   try{
+    // One foreground store query. No replay, projection, validators or result
+    // persistence. Only the anonymous device budget is updated.
+    if(provider==='itunes') return await send()
     const db=await knowledge(session,c)
     for(let i=0;;i++){
       check()

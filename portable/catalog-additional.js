@@ -1,3 +1,4 @@
+import {shopPanel} from './catalog-shop-panel.js'
 import {identifiedClient,specialistPanel} from "./catalog-specialists.js"
 export {additionalCreditUrl,renderAdditionalCredit} from "./catalog-specialists.js"
 import {wikiId} from './catalog-editorial.js'
@@ -7,11 +8,11 @@ export const providerMatrix=Object.freeze([
   ['tvmaze','TVmaze',true,'Séries et épisodes · CC BY-SA'],
   ['wikidata','Wikidata',true,'Identités et relations · CC0'],
   ['wikipedia','Wikipédia FR',true,'Extrait sur demande après identification · CC BY-SA'],
-  ['itunes','iTunes',false,'Usage promotionnel à valider'],
+  ['itunes','iTunes',true,'Boutique française · recherche textuelle ponctuelle, sans conservation'],
   ['musicbrainz','MusicBrainz',identifiedClient(),identifiedClient()?'Éditions · usage non commercial':'Requiert le Drive GTK identifié'],
-  ['coverart','Cover Art Archive',false,'Droits et redirections des images à confirmer'],
+  ['coverart','Cover Art Archive',true,'Disponibilité selon MusicBrainz · consultation externe sans téléchargement de pochette'],
   ['openopus','Open Opus',true,'Compositeur confirmé sur la fiche musicale'],
-  ['anilist','AniList',false,'Hors lots et rotation, réutilisation restreinte'],
+  ['anilist','AniList',false,'Suivi de séries · les conditions excluent les services concurrents sans autorisation'],
   ['openlibrary','Open Library',true,'Livre audio · recherche ponctuelle de l’œuvre'],
   ['bnf','BnF SRU',true,'Livre audio · notice bibliographique sur demande']
 ].map(([id,label,enabled,reason])=>Object.freeze({id,label,enabled,reason})))
@@ -89,9 +90,10 @@ export async function seriesOptions(title,request){
 }
 
 export function additionalPanel(container,options){
+  const shop=shopPanel(container,options)
   const stop=specialistPanel(container,options)
   const close=wikimediaPanel(container,options)
-  if(stop||close) return ()=>{stop?.();close?.()}
+  if(shop||stop||close) return ()=>{shop?.();stop?.();close?.()}
 }
 function wikimediaPanel(container,{title,kind,signal,accept,request,allowed,enabled,existing}){
   if(!enabled?.('wikidata')||!request) return
