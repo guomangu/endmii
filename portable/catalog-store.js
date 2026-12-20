@@ -31,7 +31,12 @@ export async function createCatalog(session,key,identity,remote,db=defaultIndexB
   active()
   session.signal.addEventListener('abort',close,{once:true})
   function serial(fn){
-    const job=chain.then(()=>{active();return fn()})
+    const job=chain.then(()=>{active();return fn()}).catch(error=>{
+      if(error.name==='QuotaExceededError' || /quota/i.test(error.message)){
+        throw Object.assign(new Error('Espace local insuffisant. Libérez de la place puis reprenez au dernier lot enregistré.'),{code:'CATALOG_QUOTA'})
+      }
+      throw error
+    })
     chain=job.catch(()=>{})
     return job
   }
@@ -118,7 +123,7 @@ export async function createCatalog(session,key,identity,remote,db=defaultIndexB
     loaded=true
     return view()
   }
-  async function publish(ids,uploaded,cursor){
+  async function publish(ids,uploaded,cursor,validate=active){
     const commit=async()=>{
       if((await manifest())?.generation!==generation)
         throw new Error('Catalogue modifié ailleurs. Rouvrez Médias.')
@@ -128,7 +133,9 @@ export async function createCatalog(session,key,identity,remote,db=defaultIndexB
         await db.set(backupKey,previous)
       }
       const next=randomId()
-      await write(scope,await pack({version:1,generation:next,pages:ids,sent:[...uploaded],state:cursor},scope))
+      const cipher=await pack({version:1,generation:next,pages:ids,sent:[...uploaded],state:cursor},scope)
+      validate()
+      await write(scope,cipher)
       generation=next
       pages=ids
       sent=uploaded
@@ -137,26 +144,51 @@ export async function createCatalog(session,key,identity,remote,db=defaultIndexB
     const locks=globalThis.navigator?.locks
     return locks ? locks.request(headKey,commit) : commit()
   }
-  async function save(rows,cursor){
+  async function save(rows,cursor,{automatic=false,revision}={}){
     if(!loaded) await load()
     if(recovered) throw new Error('Catalogue restauré en lecture seule. Vérifiez la sauvegarde.')
     const changed=new Map()
     for(const row of rows){
       check(typeof row?.id==='string' && session.hasEntry(row.id))
       const versions=live.get(row.id)
-      if(row.conflicts?.length) continue
+      if(row.conflicts?.length) throw new Error('Choix en conflit.')
+      if(automatic && versions){
+        for(const previous of versions.values()){
+          if(previous.removed || (previous.manual && (!row.manual || versions.size>1 ||
+            ['title','group','type','season','episodes','album','artist','disc','track','editorial'].some(
+              field=>previous[field]!==undefined && JSON.stringify(previous[field])!==JSON.stringify(row[field]))))){
+            throw new Error('Décision protégée. Rouvrez Médias.')
+          }
+        }
+      }
       if(versions?.size===1 && JSON.stringify(versions.values().next().value)===JSON.stringify(row)) continue
       changed.set(row.id,{row,parents:[...(versions?.keys() || [])]})
     }
     const ops=[...changed.values()], batches=[]
-    for(let i=0;i<ops.length;i+=256){
-      const id=randomId(), batch=ops.slice(i,i+256)
-      await write(id,await pack(batch,id))
-      batches.push([id,batch])
+    function validate(){
+      active()
+      if(automatic && revision!==undefined && session.revision!==revision)
+        throw new Error('Index modifié. Reprenez l’analyse.')
+      for(const id of changed.keys()) check(session.hasEntry(id))
     }
-    active()
-    for(const id of changed.keys()) check(session.hasEntry(id))
-    await publish(pages.concat(batches.map(([id])=>id)),sent,cursor??state)
+    validate()
+    try{
+      for(let i=0;i<ops.length;i+=256){
+        const id=randomId(), batch=ops.slice(i,i+256)
+        await write(id,await pack(batch,id))
+        batches.push([id,batch])
+      }
+      await publish(pages.concat(batches.map(([id])=>id)),sent,cursor??state,validate)
+    }catch(error){
+      // Only new private segments may be reclaimed. A lock may have raced a
+      // successful head commit, so never delete in that case.
+      if(!closed && !session.signal.aborted){
+        for(const [id] of batches){
+          try{await db.del(local(id))}catch{}
+        }
+      }
+      throw error
+    }
     for(const [id,batch] of batches) apply(live,id,batch,new Set())
   }
   async function sync(){
@@ -191,8 +223,8 @@ export async function createCatalog(session,key,identity,remote,db=defaultIndexB
     return view()
   }
   return {close,load:()=>serial(load),sync:()=>serial(sync),
-    save:(rows,cursor)=>{
-      const copy=structuredClone([rows,cursor])
+    save:(rows,cursor,options)=>{
+      const copy=structuredClone([rows,cursor,options])
       return serial(()=>save(...copy))
     }}
 }

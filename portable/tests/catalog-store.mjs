@@ -38,7 +38,7 @@ test('atomic publication and stale tabs',async()=>{
   await assert.rejects(b.save([],{cursor:0}),/ailleurs/)
   const set=f.db.set
   f.db.set=async(k,v)=>{if(f.db._raw.has(k)) throw Error('quota');await set(k,v)}
-  await assert.rejects(a.save([{id:'b'}],{cursor:2}),/quota/)
+  await assert.rejects(a.save([{id:'b'}],{cursor:2}),/Espace local/)
   assert.deepEqual(await b.load(),{rows:[film],state:{cursor:1}})
   for(const r of f.db._raw.values()) r.active.cipher[14]^=1
   await assert.rejects(a.load())
@@ -71,4 +71,34 @@ test('previous validated generation is read-only after damaged publication',asyn
   f.db._raw.get(head).active.cipher[14]^=1
   assert.deepEqual(await c.load(),{recovered:true,rows:[film],state:{cursor:1}})
   await assert.rejects(c.save([],{}),/lecture seule/)
+})
+test('quota restores staged space and retains last checkpoint until retry',async()=>{
+  const f=fixture(), c=await f.open()
+  await c.save([film],{cursor:1})
+  const head=(await f.db.keys()).at(-1)
+  await c.save([],{cursor:2})
+  const keys=await f.db.keys(), set=f.db.set
+  f.db.set=async(k,v)=>{
+    if(k===head) throw new DOMException('Full','QuotaExceededError')
+    return set(k,v)
+  }
+  await assert.rejects(c.save([{id:'b'}],{cursor:3}),{code:'CATALOG_QUOTA'})
+  assert.deepEqual(await f.db.keys(),keys)
+  assert.deepEqual(await c.load(),{rows:[film],state:{cursor:2}})
+  f.db.set=set
+  await c.save([{id:'b'}],{cursor:3})
+  assert.deepEqual(await c.load(),{rows:[film,{id:'b'}],state:{cursor:3}})
+})
+test('manual decisions survive partial views and stale automatic batches',async()=>{
+  const f=fixture(), c=await f.open()
+  await c.save([film])
+  f.ids.delete('a')
+  assert.deepEqual((await c.load()).rows,[])
+  await c.save([{id:'b'}])
+  f.ids.add('a')
+  await assert.rejects(c.save([{...film,title:'stale'}],{}, {automatic:true}),/protégée/)
+  await assert.rejects(c.save([{...film,parent:'other'}],{}, {automatic:true,revision:1}),/Index modifié/)
+  assert.deepEqual((await c.load()).rows,[film,{id:'b'}])
+  await c.save([{...film,parent:'other'}],{}, {automatic:true})
+  assert.deepEqual((await c.load()).rows[0],{...film,parent:'other'})
 })
