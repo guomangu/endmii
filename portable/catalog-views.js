@@ -13,6 +13,22 @@ const order=new Intl.Collator('fr',{numeric:true})
 const array=x=>Array.isArray(x)?x:[x]
 const clean=x=>typeof x==='string'||Number.isFinite(x)?String(x).normalize('NFC').trim().replace(/\s+/g,' '):''
 const key=x=>clean(x).toLowerCase()
+// Dynamic axes live only in manual tags of accessible rows. Never evaluate
+// a user-defined name as a row field, selector or property path.
+const builtins=Object.freeze(Object.keys(AXES))
+export function customAxis(name){
+  if(typeof name!=='string'||name.length>128||/[\p{Cc}\p{Cf}]/u.test(name)) return ''
+  const id=key(name.normalize('NFKC')).normalize('NFC')
+  return /^[\p{L}\p{N}][\p{L}\p{M}\p{N} '&’-]{0,47}$/u.test(id)?'custom:'+id:''
+}
+export function isAxis(axis){
+  return typeof axis==='string'&&(Object.hasOwn(AXES,axis)||
+    axis.startsWith('custom:')&&customAxis(axis.slice(7))===axis)
+}
+export function axisLabel(axis){
+  if(!isAxis(axis)) return ''
+  return AXES[axis]??axis.slice(7).replace(/^./u,c=>c.toUpperCase())
+}
 const date=x=>typeof x==='number'?x:Date.parse(x)||0
 const titles={film:'Films',music:'Musique',series:'Séries',unknown:'À identifier',book:'Livres',manga:'Mangas',podcast:'Podcasts',audiobook:'Livres audio'}
 const numeric=(a,b)=>a-b||0
@@ -46,7 +62,7 @@ export function queue(lists){
   return [...result.values()]
 }
 
-export function createIndex(lists,source=r=>r){
+export function createIndex(lists,source=r=>r,localAxes){
   const axes=new Map(Object.keys(AXES).map(axis=>[axis,new Map()]))
   const byId=new Map(), slots=new Map()
   let next=0
@@ -55,7 +71,11 @@ export function createIndex(lists,source=r=>r){
     if(!item) return
     for(const entry of item.tags){
       entry.members.delete(n)
-      if(!entry.members.size) axes.get(entry.axis).delete(entry.key)
+      if(!entry.members.size){
+        const dict=axes.get(entry.axis)
+        dict.delete(entry.key)
+        if(!dict.size&&!Object.hasOwn(AXES,entry.axis)) axes.delete(entry.axis)
+      }
     }
     byId.delete(id)
     slots.delete(n)
@@ -68,11 +88,12 @@ export function createIndex(lists,source=r=>r){
     const n=next++, tags=[], e=row.editorial||{}
     byId.set(row.id,n)
     slots.set(n,{row,card,tags,file})
-    function add(axis,values,origin='local'){
+    function add(axis,values,origin='local',denied){
       if(values==null) return
       for(const value of array(values)){
         const label=clean(value), k=key(label)
-        if(!k||row.exclusions?.[axis]!=null&&array(row.exclusions[axis]).some(x=>key(x)===k)) continue
+        if(!k||(denied?denied.has(k):row.exclusions?.[axis]!=null&&array(row.exclusions[axis]).some(x=>key(x)===k))) continue
+        if(!axes.has(axis)) axes.set(axis,new Map())
         const dict=axes.get(axis)
         let entry=dict.get(k)
         if(!entry) dict.set(k,entry={axis,key:k,value:label,members:new Map()})
@@ -81,10 +102,21 @@ export function createIndex(lists,source=r=>r){
         entry.members.set(n,(prev||0)|({local:1,editorial:2,manual:4,folder:8})[origin])
       }
     }
-    for(const axis of axes.keys()){
+    for(const axis of builtins){
       if(axis==='artist'&&row.artists?.length) add(axis,row.artists)
       else if(!['folder','type','favorite','anime','language','resolution'].includes(axis)) add(axis,row[axis])
       add(axis,row.tags?.[axis],'manual')
+    }
+    // With a private overlay, ignore custom axes in synchronized catalogue rows.
+    const personal=localAxes==null?row:Object.hasOwn(localAxes,row.id)?localAxes[row.id]:null
+    let count=0
+    for(const axis in personal?.tags){
+      if(!Object.hasOwn(personal.tags,axis)||!axis.startsWith('custom:')||!isAxis(axis)) continue
+      if(++count>64) break
+      const excluded=array(personal.exclusions?.[axis])
+      if(excluded.length>128) continue
+      const labels=array(personal.tags[axis]).slice(0,128).filter(x=>typeof x==='string'&&x.length<=80)
+      add(axis,labels,'manual',new Set(excluded.map(key)))
     }
     add('type',Object.hasOwn(titles,row.type)?titles[row.type]:row.type)
     if(file.favorite===true||row.favorite===true) add('favorite','Oui')
@@ -123,16 +155,19 @@ export function createIndex(lists,source=r=>r){
     const mask=axes.get(axis)?.get(key(value))?.members.get(byId.get(id))||0
     return ['local','editorial','manual','folder'].filter((_,i)=>mask&(1<<i))
   }
-  function view({groupBy,subgroupBy,filters={},exclude={},sort='title',sortGroups,missing=true}={}){
+  function view({groupBy,subgroupBy,filters={},exclude={},require={},sort='title',sortGroups,missing=true}={}){
     let ids
-    for(const map of [filters,exclude]) for(const [axis,choices] of Object.entries(map)){
+    for(const map of [filters,require,exclude]) for(const [axis,choices] of Object.entries(map)){
       const dict=axes.get(axis)
       if(!dict) return []
       const tests=array(choices).map(x=>x===null?n=>!slots.get(n).tags.some(t=>t.axis===axis):dict.get(key(x))?.members)
       if(!ids&&map===filters&&tests.length===1&&typeof tests[0]!=='function'){
         ids=Array.from(tests[0]?.keys()||[])
       }else if(tests.length){
-        ids=(ids||[...slots.keys()]).filter(n=>tests.some(t=>typeof t==='function'?t(n):t?.has(n))===(map===filters))
+        ids=(ids||[...slots.keys()]).filter(n=>{
+          const matches=t=>typeof t==='function'?t(n):t?.has(n)
+          return map===require?tests.every(matches):tests.some(matches)===(map===filters)
+        })
       }
     }
     function groups(axis,scope,path,sub){
@@ -150,9 +185,10 @@ export function createIndex(lists,source=r=>r){
       const result=[]
       for(const [tag,members] of buckets){
         const cards=new Map()
-        let recent=0
+        let recent=0, manual=false
         for(const n of members){
           const {row,card,file}=slots.get(n)
+          if(tag?.members.get(n)&4) manual=true
           if(!cards.has(card)) cards.set(card,[])
           cards.get(card).push(row)
           if(sortGroups==='recent') recent=Math.max(recent,date(file.importedAt))
@@ -164,7 +200,7 @@ export function createIndex(lists,source=r=>r){
         const branch=[...path,axis||'none',tag?.key??null]
         const value=tag?.value??null
         let children
-        result.push({id:JSON.stringify(branch),value,label:flat?'Tous':axis==='anime'&&value==='Oui'?'Animés':AXES[axis]+' · '+(value??'À préciser'),lists,recent,
+        result.push({id:JSON.stringify(branch),value,manual,label:flat?'Tous':axis==='anime'&&value==='Oui'?'Animés':axisLabel(axis)+' · '+(value??'À préciser'),lists,recent,
           get children(){ return children??=sub&&sub!=='none'?groups(sub,members,branch):[] }})
       }
       return result.sort((a,b)=>((sortGroups||sort)==='count'?b.lists.length-a.lists.length:
@@ -178,5 +214,7 @@ export function createIndex(lists,source=r=>r){
     }
     return false
   }
-  return {values,view,evidence,update,remove,hasFacet}
+  return {values,view,evidence,update,remove,hasFacet,
+    get axes(){return Object.fromEntries(Array.from(axes.keys(),axis=>[axis,axisLabel(axis)]))}
+  }
 }
