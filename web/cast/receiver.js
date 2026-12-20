@@ -101,4 +101,4 @@ async function receive({senderId,data:m}){
 }
 let queue=Promise.resolve()
 context.addCustomMessageListener(ns,event=>{queue=queue.then(()=>receive(event)).catch(fail)})
-context.start({customNamespaces:{[ns]:cast.framework.system.MessageType.JSON}})
+context.start({disableIdleTimeout:true,customNamespaces:{[ns]:cast.framework.system.MessageType.JSON}})

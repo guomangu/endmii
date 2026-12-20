@@ -421,13 +421,20 @@ def cast_discovery(seconds):
 
 
 def cast_command(target, action, request, value):
-    from pychromecast import CastInfo, Chromecast, HostServiceInfo
+    import pychromecast as library
     from pychromecast.const import CAST_TYPE_CHROMECAST
     ip, port = target["ip"], target["port"]
     require(0 < port < 65536)
-    info = CastInfo({HostServiceInfo(ip, port)}, UUID(target["uuid"]), None,
-                    target["name"], ip, port, CAST_TYPE_CHROMECAST, None)
-    cast = Chromecast(info, tries=1, timeout=3, retry_wait=0.1)
+    legacy = not hasattr(library, "HostServiceInfo")
+    if legacy:
+        # Fedora 44 ships PyChromecast 13.1 with single-argument callbacks.
+        host = (ip, port, UUID(target["uuid"]), None, target["name"])
+        cast = library.get_chromecast_from_host(host, tries=1, timeout=3, retry_wait=0.1)
+    else:
+        info = library.CastInfo({library.HostServiceInfo(ip, port)}, UUID(target["uuid"]), None,
+                                target["name"], ip, port, CAST_TYPE_CHROMECAST, None)
+        cast = library.Chromecast(info, tries=1, timeout=3, retry_wait=0.1)
+    timeout = {} if legacy else {"timeout": 3}
     try:
         cast.wait(timeout=4)
         media = cast.media_controller
@@ -435,7 +442,9 @@ def cast_command(target, action, request, value):
             done = threading.Event()
             accepted = []
 
-            def loaded(ok, response):
+            def loaded(ok, response=None):
+                if legacy:
+                    response, ok = ok, True
                 accepted.append(ok and response and response.get("type") == "MEDIA_STATUS")
                 done.set()
 
@@ -443,7 +452,7 @@ def cast_command(target, action, request, value):
                              stream_type="BUFFERED", callback_function=loaded)
             require(done.wait(6) and accepted[0])
         elif action == "volume":
-            cast.set_volume(value, timeout=3)
+            cast.set_volume(value, **timeout)
         else:
             media.update_status()
             media.block_until_active(timeout=3)
@@ -451,9 +460,9 @@ def cast_command(target, action, request, value):
             if action == "position":
                 return media.status.current_time if media.status.player_state == "PLAYING" else None
             if action == "seek":
-                media.seek(value, timeout=3)
+                media.seek(value, **timeout)
             else:
-                getattr(media, action)(timeout=3)
+                getattr(media, action)(**timeout)
         return True
     finally:
         cast.disconnect(timeout=2)
