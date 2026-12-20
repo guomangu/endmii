@@ -28,14 +28,22 @@ function test(id,value,term){
   if(id==='language' || id==='original') return values.some(item=>language(item)===language(term))
   return values.some(item=>item.includes(term))
 }
+function membership(row,axis,folder){
+  const e=row.editorial, genre=axis==='genre'
+  const canonical=x=>String(x??'').normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase()
+  const denied=new Set([row.exclusions?.[axis]].flat().map(canonical))
+  const facts=e?.facts?.filter(f=>f?.property===(genre?'P136':'P495')).map(f=>f.value)
+  const inferred=genre&&row.type==='music'&&/^rap$/i.test(row.folderName||folder)?'Rap':null
+  return [row[axis],row.tags?.[axis],facts,inferred,...(genre?[row.genres,e?.genres]:[e?.countries,e?.country])]
+    .flat().filter(x=>x!=null&&!denied.has(canonical(x)))
+}
 export function matchesFacets(row,file,terms,folder){
   for(const [id,alternatives] of terms){
     const value=id==='folder'?folder:
-      id==='genre'?row.editorial?.genres:
+      id==='genre'||id==='country'?membership(row,id,folder):
       id==='language'?(file.languages??file.language??row.languages??row.language??row.knownTags?.language):
       id==='original'?row.editorial?.languages??row.editorial?.language:
       id==='provider'?row.editorial?.provider:
-      id==='country'?row.editorial?.countries??row.editorial?.country:
       id==='hint'?row.indications?.map(x=>x.value):
       id==='quality'?file.media?.width>0?(file.media.width>=3840?'4K':file.media.width>=1920?'1080p':file.media.width>=1280?'720p':'SD'):null:
       id==='year'?row.year:row.edition

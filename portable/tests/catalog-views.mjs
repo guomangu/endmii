@@ -145,3 +145,22 @@ test('Axes privés par profil et ET intra-axe sur une même version',()=>{
   assert.deepEqual(index.view({require})[0].lists,[[rows[0][0]]])
   assert.deepEqual(index.view({require,exclude:{[mood]:'Douce'}}),[])
 })
+import {matchesFacets} from '../catalog-plan.js'
+test('Axes locaux issus des noms et des dossiers',()=>{
+  const {rows}=analyze([{id:'f',folder:true,name:'Vacances'},{id:'a',parent:'f',name:'VID_20240229_120000.MP4'},
+    {id:'m',folder:true,name:'Module 1'},{id:'l',parent:'m',name:'Leçon 07.mkv'}])
+  const index=createIndex(rows.map(r=>[r]))
+  for(const [axis,value] of Object.entries({lesson:'7',module:'1',date:'2024-02-29',event:'Vacances'}))
+    assert.deepEqual(index.values(axis),[value])
+  assert.deepEqual(index.values('extension'),['mkv','mp4'])
+  const lost={[customAxis('Projet')]:'Ancien'}
+  assert.equal(index.view({exclude:lost})[0].lists.length,2)
+  assert.deepEqual(index.view({require:lost}),[])
+})
+test('Genres et pays · filtres classiques et vues concordent après refus',()=>{
+  const row={id:'a',tags:{genre:['Jazz'],country:['Italie']},editorial:{genres:['Rap'],countries:['Japon','France']},
+    exclusions:{genre:['rap'],country:['france']}}
+  const index=createIndex([[row]])
+  for(const [axis,value] of [['genre','Jazz'],['genre','Rap'],['country','France'],['country','Japon'],['country','Italie']])
+    assert.equal(matchesFacets(row,{},[[axis,[value]]]),index.values(axis).includes(value))
+})
