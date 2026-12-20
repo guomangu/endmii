@@ -5,7 +5,7 @@ import {openCatalog} from './catalog-store.js'
 // describe the current index, never an older version of the same source.
 function refreshSource(prev,row){
   if(!prev?.manual && !prev?.pinned && !prev?.editorial && !prev?.rejectedGroups?.includes(row.group)){
-    if(prev) for(const key of ['watched','artistEditorial','saga','edition','collection','relations','rejectedGroups']){
+    if(prev) for(const key of ['watched','tags','exclusions','artistEditorial','saga','edition','collection','relations','rejectedGroups']){
       if(key in prev) row[key]=prev[key]
     }
     return row

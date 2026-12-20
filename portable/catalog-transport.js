@@ -80,6 +80,13 @@ export async function purgeOnline(session,provider){
   const db=await knowledge(session,c)
   await db.purge(provider)
 }
+export async function cachedEntities(session,url,allowed){
+  const c=contexts.get(session)
+  if(!c || !allowed() || session.locked) return
+  const db=await knowledge(session,c)
+  const response=await db.resolve({scope:session.id,provider:'wikidata',url,allowed,cacheOnly:true})
+  if(response && allowed()) return (await response.json()).entities
+}
 export async function readKnownEpisodes(session,item,allowed){
   const c=contexts.get(session)
   if(!c || !allowed() || item?.provider!=='TVmaze' || !Number.isSafeInteger(item.id)) return []

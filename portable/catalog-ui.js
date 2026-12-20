@@ -7,7 +7,7 @@ import {batchPanel} from './catalog-batch.js'
 import {settings,profiles,matchesFacets,requestPlan,eligibleSource} from './catalog-plan.js'
 import {resumeSearches,syncKnowledge} from './catalog-transport.js'
 import {providerMatrix,wikipediaCredit,renderAdditionalCredit} from './catalog-additional.js'
-import {queryTitle,onlinePanel,clearOnline,creditUrl,configureOnline,onlineStats,purgeOnline,readKnownEpisodes} from './catalog-online.js'
+import {localDetails,queryTitle,onlinePanel,clearOnline,creditUrl,configureOnline,onlineStats,purgeOnline,readKnownEpisodes} from './catalog-online.js'
 
 function el(tag,label='',cls=''){
   const node=document.createElement(tag)
@@ -966,6 +966,28 @@ export function mount(session,actions){
       }
     }
     const targets=list.filter(row=>eligibleSource(row) && source(row) && !privateFolder(row))
+    const reusable=targets.filter(row=>row.editorial?.provider==='Wikidata' && creditUrl(row.editorial))
+    if(reusable.length && confirmed.size===1){
+      const valid=()=>!closed && tools.isConnected && !home.hidden && revision===session.revision &&
+        reusable.every(row=>source(row) && byId.get(row.id)===row)
+      const fields=['facts','universes','studios','countries','languages','directors','artists','sagas','genres']
+      void localDetails(session,reusable[0].editorial,valid).then(data=>{
+        if(!data || !valid()) return
+        const changed=[], before=[]
+        for(const row of reusable){
+          const editorial={...row.editorial}
+          for(const key of fields) if(data[key]?.length && !editorial[key]?.length) editorial[key]=data[key]
+          if(JSON.stringify(editorial)!==JSON.stringify(row.editorial)){
+            changed.push({...row,editorial})
+            before.push(row)
+          }
+        }
+        if(changed.length) tools.append(button('Compléter les groupes depuis le cache',()=>{
+          if(!valid()) return stale()
+          return save(changed,before)
+        }))
+      }).catch(()=>{}) // An absent or unreadable cache leaves the original record usable.
+    }
     const candidate=targets.find(row=>creditUrl(row.editorial))||targets[0]||first
     const query=audio(candidate.type)?candidate.album||candidate.title:candidate.title
     knownEpisodes=new Map()

@@ -138,3 +138,30 @@ test('unshareable and expired projections never leave the device',async()=>{
   assert.equal((await db.sync()).exported,0)
   assert.equal(pages.size,0)
 })
+
+test('Wikidata · groupes issus du cache autorisé seul, origine et langue, sans fuite de profil',async()=>{
+  const {localDetails}=await import('../catalog-online.js')
+  const {configureOnline}=await import('../catalog-transport.js')
+  const f=fixture(), db=await f.open()
+  const session={id:'a',signal:f.controller.signal,openCatalogKnowledge:()=>db}
+  configureOnline(session,{enabled:false})
+  const item={provider:'Wikidata',id:'Q1'}
+  assert.equal(await localDetails(session,item,()=>true),undefined)
+  const record=(id,value)=>({id,labels:{fr:{value}}})
+  const claims={}
+  for(const [key,id] of [['P1080','Q2'],['P272','Q3']])
+    claims[key]=[{mainsnak:{datavalue:{value:{id}}}}]
+  const root={...record('Q1','Orbite'),claims}
+  for(const entities of [{Q1:root},{Q2:record('Q2','Confins'),Q3:record('Q3','Studio A')}]){
+    const params=new URLSearchParams({action:'wbgetentities',ids:Object.keys(entities).join('|'),languages:'fr|en',
+      props:(entities.Q1?'claims|':'')+'labels|descriptions',format:'json',origin:'*'})
+    await db.resolve({...spec,provider:'wikidata',url:'https://www.wikidata.org/w/api.php?'+params},()=>Response.json({entities}))
+  }
+  const data=await localDetails(session,item,()=>true)
+  assert.deepEqual(data.universes,['Confins'])
+  assert.deepEqual(data.studios,['Studio A'])
+  assert.deepEqual(data.facts[0],{id:'Q2',property:'P1080',role:'Univers',value:'Confins',language:'fr'})
+  session.id='other'
+  assert.equal(await localDetails(session,item,()=>true),undefined)
+  f.controller.abort()
+})

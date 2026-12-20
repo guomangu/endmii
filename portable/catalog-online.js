@@ -1,5 +1,5 @@
 import {additionalPanel,additionalCreditUrl} from './catalog-additional.js'
-import {enabled,onlineRequest} from './catalog-transport.js'
+import {enabled,onlineRequest,cachedEntities} from './catalog-transport.js'
 export {onlineStats,configureOnline,purgeOnline,readKnownEpisodes,onlineRequest} from './catalog-transport.js'
 import {commonsFile,commonsPreview,wikiId,seriesDetails,entityDetails,related} from './catalog-editorial.js'
 // One explicit query per consent. No dependency on the Drive or its credentials.
@@ -100,6 +100,20 @@ function wikiUrl(ids,claims){
   const params=new URLSearchParams({action:'wbgetentities',ids:ids.join('|'),languages:'fr|en',
     props:(claims?'claims|':'')+'labels|descriptions',format:'json',origin:'*'})
   return wikidata+'?'+params
+}
+// Rebuild only from unexpired responses for this profile. A missing page
+// never becomes an implicit permission to contact Wikidata.
+export async function localDetails(session,item,allowed){
+  if(item?.provider!=='Wikidata' || !wikiId(item.id)) return
+  const root=(await cachedEntities(session,wikiUrl([item.id],true),allowed))?.[item.id]
+  if(root?.id!==item.id) return
+  const ids=related(root)
+  if(!ids.length) return
+  let records=await cachedEntities(session,wikiUrl(ids,false),allowed)
+  const old=related(root,true)
+  if(!records && old.length && old.join()!==ids.join())
+    records=await cachedEntities(session,wikiUrl(old,false),allowed)
+  if(records && allowed()) return entityDetails(root,records)
 }
 // A mock transport is injectable in tests. Production callers must supply
 // the configured session adapter, so a missing policy cannot fall back to fetch.

@@ -31,9 +31,16 @@ function references(entity,key){
   return values(entity,key).map(v=>v.id).filter(wikiId)
 }
 // Fetch only the bounded set of public identifiers needed by this card.
-export function related(entity){
-  return [...new Set(['P57','P136','P495','P179','P364','P175','P161','P658']
-    .flatMap(key=>references(entity,key).slice(0,key==='P658'?30:12)))].slice(0,48)
+const roles={P179:'Saga',P364:'Langue originale',P495:'Pays',P175:'Artiste',P136:'Genre',
+  P57:'Réalisation',P161:'Interprétation',P658:'Piste',P1080:'Univers',P272:'Production'}
+export function related(entity,legacy=false){
+  const keys=Object.keys(roles)
+  if(legacy) keys.splice(8)
+  const lists=keys.map(k=>references(entity,k).slice(0,k==='P658'?30:12))
+  // Preserve RC29 cache keys when possible, and share the budget fairly for large records.
+  const ids=[...new Set(lists.flat())]
+  if(legacy || ids.length<=48) return ids.slice(0,48)
+  return [...new Set(Array.from({length:30},(_,i)=>lists.map(list=>list[i])).flat().filter(Boolean))].slice(0,48)
 }
 export function entityDetails(entity,people={}){
   if(!wikiId(entity?.id)||!translated(entity.labels)) throw Error('Entité invalide')
@@ -41,6 +48,13 @@ export function entityDetails(entity,people={}){
   function names(key){
     const labels=references(entity,key).slice(0,key==='P658'?30:12).map(label).filter(Boolean)
     return key==='P658'?labels:[...new Set(labels)]
+  }
+  const facts=[]
+  for(const [property,role] of Object.entries(roles)){
+    for(const id of new Set(references(entity,property).slice(0,property==='P658'?30:12))){
+      const labels=people[id]?.labels
+      if(label(id)) facts.push({id,property,role,value:label(id),language:text(labels?.fr?.value)?'fr':'en'})
+    }
   }
   const cast=[]
   for(const [key,role] of [['P57','Réalisation'],['P161','Interprétation'],['P175','Artiste']]){
@@ -52,7 +66,7 @@ export function entityDetails(entity,people={}){
   const year=time?.precision>=9?/^\+(\d{4})-/.exec(time.time)?.[1]:''
   return compact({id:entity.id,name:translated(entity.labels),summary:translated(entity.descriptions,600),
     year,dates:year,cast,genres:names('P136'),saga:names('P179')[0],
-    directors:names('P57'),artists:names('P175'),sagas:names('P179'),
+    facts,universes:names('P1080'),studios:names('P272'),directors:names('P57'),artists:names('P175'),sagas:names('P179'),
     countries:names('P495'),languages:names('P364'),
     artist:names('P175').join(', '),country:names('P495')[0],language:names('P364')[0],tracks:names('P658')})
 }
