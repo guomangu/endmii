@@ -186,20 +186,35 @@ export function specialistPanel(parent,{kind,title,composer,enabled,request,allo
           if(id==='musicbrainz'){
             const load=add(card,'button','Demander les pistes de cette édition à MusicBrainz')
             load.type='button'
+            const feedback=add(card,'small','')
+            feedback.setAttribute('role','status')
             load.onclick=async()=>{
               if(!valid()) return
               load.disabled=true
+              feedback.textContent='Chargement des pistes…'
               try{
                 const url='https://musicbrainz.org/ws/2/release/'+item.id+'?inc=recordings&fmt=json'
                 const response=await request({provider:id,url,operation:'details',kind,signal:ctrl.signal,allowed:valid,interactiveOnly:true})
+                if(response.status===503||response.status===429)
+                  throw Object.assign(Error('Limite MusicBrainz'),{code:'limit'})
                 verify(response.ok)
                 const data=specialistProjection(id,await response.json()).notices[0]
                 verify(data?.id===item.id&&data.tracks?.length)
                 if(!valid()) return
                 add(card,'p',data.tracks.join(' · '))
-                if(!/no-store/i.test(response.headers.get('cache-control')||'')) item.tracks=data.tracks
+                feedback.textContent=''
+                if(!/no-store/i.test(response.headers.get('cache-control')||'')){
+                  item.tracks=data.tracks
+                  if(data.coverArt) item.coverArt=data.coverArt
+                }
                 else add(card,'small','Pistes temporaires, sans enregistrement.')
-              }catch{if(valid()) add(card,'p','Pistes indisponibles pour cette édition.')}
+              }catch(error){
+                if(!valid()) return
+                feedback.textContent=error.code==='limit'?'MusicBrainz limite les demandes. Réessayez après le délai du service.':
+                  error.code==='budget'?'Budget de la sélection atteint.':'Pistes indisponibles pour cette édition.'
+                load.disabled=['budget','denied'].includes(error.code)
+                if(!load.disabled) load.textContent='Réessayer les pistes de cette édition'
+              }
             }
           }
           const choose=add(card,'button',id==='openopus'?'Confirmer le compositeur':'Associer cette notice')

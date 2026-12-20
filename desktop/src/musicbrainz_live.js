@@ -23,7 +23,8 @@
         throw Error('unexpected request')
       const res=await onlineRequest(session,{...spec,taskId:'live',groupId:'public'})
       log.push(spec.operation+'='+res.status)
-      if(!res.ok) throw Error(log.join(' '))
+      if(!res.ok) throw Error(log.join(' ')+' retry='+(res.headers.get('Retry-After')||'unknown')+
+        (spec.operation==='details'?' mbid='+url.pathname.split('/').pop():''))
       return res
     }catch(error){failure=error;throw error}
   }
@@ -43,6 +44,8 @@
   host.querySelector('button').click()
   const card=await until(()=>[...host.querySelectorAll('article')].find(el=>
     el.querySelector('strong')?.textContent.toLowerCase()==='abbey road'))
+  // Leave time between search and the explicit confirmation of the edition.
+  await new Promise(resolve=>setTimeout(resolve,8000))
   const buttons=[...card.querySelectorAll('button')]
   buttons.find(b=>b.textContent.includes('pistes')).click()
   await until(()=>card.querySelectorAll('p').length>1)
