@@ -22,7 +22,8 @@ async function fixture(t,respond){
     urls.push(url)
     return Response.json(respond(new URL(url),session))
   })
-  const run=(groups,options)=>autoEnrich({session,groups,config,allowed:()=>true,taskId:'auto',
+  const taskId=crypto.randomUUID()
+  const run=(groups,options)=>autoEnrich({session,groups,config,allowed:()=>true,taskId,
     signal:controller.signal,accept:(list,item)=>saved.push({list,item}),...options})
   return {urls,saved,run,session}
 }
@@ -107,4 +108,36 @@ test('Homonyme non daté · la date et la classe de la fiche doivent corroborer 
   })
   await run([[{id:'voyage',type:'film',title:'Voyage',year:2020}]])
   assert.equal(saved[0]?.item.id,'Q1')
+})
+
+const undated=(n,title='Horizon')=>({...series,id:String(n),year:undefined,title,
+  name:title+'.S01E0'+n+'.mkv',season:1,episodes:[n]})
+test('Série sans année · deux positions distinctes et catalogue concordant',async t=>{
+  const episodes=[1,2].map(number=>({season:1,number}))
+  const {urls,run,saved}=await fixture(t,url=>url.pathname.startsWith('/search')?[{show}]:{...show,_embedded:{episodes}})
+  const result=await run([[undated(1),undated(2)]])
+  assert.equal(result.files,2)
+  assert.equal(urls.length,2)
+  assert.equal(saved[0].item.year,'2011')
+  assert.ok(urls.every(url=>!url.includes('S01')))
+})
+test('Série sans année · refus des homonymes, même si une seule adaptation possède les épisodes',async t=>{
+  const {run,urls}=await fixture(t,()=>[{show},{show:{...show,id:145,premiered:'1999-02-01'}}])
+  assert.equal((await run([[undated(1),undated(2)]])).ambiguous,1)
+  assert.equal(urls.length,1)
+})
+test('Série sans année · une seule position incompatible bloque le lot entier',async t=>{
+  const episodes=[1,2].map(number=>({season:1,number}))
+  const {run,saved}=await fixture(t,url=>url.pathname.startsWith('/search')?[{show}]:{...show,_embedded:{episodes}})
+  const result=await run([[undated(1),undated(2),undated(3)]])
+  assert.equal(result.ambiguous,1)
+  assert.equal(saved.length,0)
+})
+test('Série sans année · insuffisance de preuves, noms privés et années locales concurrentes',async t=>{
+  const {run,urls}=await fixture(t,()=>[])
+  await run([[undated(1),{...undated(1),id:'copy'}]])
+  await run([[undated(1),{...undated(2),name:'S01E02.mkv'}]])
+  await run([[undated(1,'Vacances'),undated(2,'Vacances')]])
+  await run([[undated(1),undated(2)],[{...series,manual:true}]])
+  assert.deepEqual(urls,[])
 })
