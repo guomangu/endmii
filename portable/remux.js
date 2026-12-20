@@ -74,10 +74,10 @@ export function createBlockReader(session,entry,signal,prefix=new Map(),scan=()=
 
 export async function openRemux(session,entry,player,signal,options={}){
   if(/\.avi$/i.test(entry.name)) return (await import('./avi.js')).openAvi(session,entry,player,signal,options)
-  const remote=typeof options.readRange==='function' && /\.mp4$/i.test(entry.name)
+  const remote=typeof options.readRange==='function'
   check((remote || /\.mkv$/i.test(entry.name)) && globalThis.MediaSource && Number.isSafeInteger(entry.size) && entry.size>0)
   const {prefix=new Map(),onError=()=>{}}=options
-  const {CustomSource,Input,MATROSKA,MP4,EncodedPacketSink,EncodedVideoPacketSource,EncodedAudioPacketSource,
+  const {CustomSource,Input,MATROSKA,WEBM,MP4,EncodedPacketSink,EncodedVideoPacketSource,EncodedAudioPacketSource,
     Output,Mp4OutputFormat,NullTarget,AudioSample,AudioSampleSource}=options.library || await import('./bunny.js')
   const life=new AbortController()
   let input,run,url,duration,captionsReader
@@ -126,6 +126,7 @@ export async function openRemux(session,entry,player,signal,options={}){
   session.signal?.addEventListener('abort',close,{once:true})
   async function describe(track,kind){
     const codec=await track.getCodec()
+    options.onCodec?.(codec)
     // Decode unsupported cinema audio locally. Probe the actual encoder
     // and MSE combination before exposing a selectable language.
     if(kind==='audio' && ['dts','ac3','eac3','mp3'].includes(codec) && globalThis.AudioEncoder){
@@ -143,11 +144,16 @@ export async function openRemux(session,entry,player,signal,options={}){
     if(!codec || !format.getSupportedCodecs().includes(codec) || !MediaSource.isTypeSupported(mime)) return null
     const decoderConfig=await track.getDecoderConfig()
     if(!decoderConfig) return null
+    if(remote && kind==='video' && globalThis.cast?.framework?.CastReceiverContext){
+      const ctx=cast.framework.CastReceiverContext.getInstance()
+      if(ctx.canDisplayType && !ctx.canDisplayType('video/mp4',parameter,
+        decoderConfig.codedWidth,decoderConfig.codedHeight)) return null
+    }
     return {track,kind,codec,mime,decoderConfig}
   }
   try{
     active()
-    input=new Input({formats:[remote?MP4:MATROSKA],source:new CustomSource({
+    input=new Input({formats:[/\.mp4$/i.test(entry.name)?MP4:entry.name.endsWith('.webm')?WEBM:MATROSKA],source:new CustomSource({
       getSize:()=>entry.size,read,maxCacheSize:2*PART,prefetchProfile:'fileSystem'
     })})
     const [videoTrack]=await input.getVideoTracks()
@@ -341,7 +347,14 @@ export async function openRemux(session,entry,player,signal,options={}){
       },{once:true,signal:local})
       player.src=url
     }
-    if(remote) return {audio,subtitles:[],duration,start,close}
+    if(remote){
+      const preferred=tracks.findIndex(info=>!info.convert)
+      if(preferred>0){
+        tracks.unshift(...tracks.splice(preferred,1))
+        audio.unshift(...audio.splice(preferred,1))
+      }
+      return {audio,subtitles:[],duration,start,close}
+    }
     const {createPgs}=await import('./pgs.js')
     active()
     captionsReader=captions(player,duration,createPgs,life.signal)

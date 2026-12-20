@@ -103,7 +103,7 @@ function event(target,name,signal){
   })
 }
 
-export async function openAvi(session,entry,player,signal,{prefix=new Map(),onError}={}){
+export async function openAvi(session,entry,player,signal,{prefix=new Map(),onError,library,readRange,onCodec}={}){
   if(!globalThis.VideoEncoder || !globalThis.MediaSource)return null
   const blocks=new Map()
   let pendingPrefetch=0,run,url
@@ -115,6 +115,17 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
     }
     pendingPrefetch++
     const promise=(async()=>{
+      if(readRange){
+        const data=new Uint8Array(Math.min(part,entry.size-i*part))
+        for(let at=0;at<data.length;at+=262144){
+          abort.throwIfAborted()
+          const length=Math.min(262144,data.length-at)
+          const chunk=await readRange(i*part+at,length,abort)
+          check(chunk.length===length)
+          data.set(chunk,at)
+        }
+        return data
+      }
       let data
       for await(const chunk of bufferedChunks(session,entry.id,i,{signal:abort},prefix,entry.size)){
         data=chunk;break
@@ -134,7 +145,7 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
       const i=Math.floor(offset/part)
       const data=await fetchBlock(i,abort)
       abort.throwIfAborted()
-      for(let nextIdx=i+1;nextIdx<=i+2 && nextIdx*part<entry.size && pendingPrefetch<2;nextIdx++){
+      for(let nextIdx=i+1;!readRange && nextIdx<=i+2 && nextIdx*part<entry.size && pendingPrefetch<2;nextIdx++){
         if(!blocks.has(nextIdx)) fetchBlock(nextIdx,signal)
       }
       check(data.length>offset%part)
@@ -145,11 +156,12 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
     return result
   }
   const {start,end,video,audio,fps,duration}=inspect(await bytes(0,Math.min(part,entry.size),signal))
+  onCodec?.(video.codec)
   check(end<=entry.size)
   const {windowSeconds,...encoding}=aviVideoProfile(video.width,video.height,fps)
   const mime='video/webm; codecs="vp8'+(audio.length?',opus':'')+'"'
   if(!MediaSource.isTypeSupported(mime))return null
-  const {WebMOutputFormat,VideoSampleSource,AudioSampleSource,VideoSample,AudioSample,Output,NullTarget}=await import('./bunny.js')
+  const {WebMOutputFormat,VideoSampleSource,AudioSampleSource,VideoSample,AudioSample,Output,NullTarget}=library || await import('./bunny.js')
   const needsDecoder=video.codec!=='jpeg'||audio.some(track=>track.mp3)
   const decoder=needsDecoder?(await import('./decoders.js')).decoder:null
   // Use only verified idx1 chunk addresses. Unindexed files restart at movi.

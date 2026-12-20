@@ -1,3 +1,4 @@
+import {castContainer} from './cast-range.js'
 import {scanTV} from './cast-camera.js'
 import {channel} from './cast-channel.js'
 
@@ -157,7 +158,7 @@ export function startSecureCast(controls,media,signal,report,{origin,route,done}
     report('Vérification du téléviseur…')
     try{
       keys=await channel(id,code)
-      await send({type:'begin',size:media.size})
+      await send({type:'begin',version:2,size:media.size})
     }catch{fail()}
   }
   function showControls(){
@@ -192,6 +193,13 @@ export function startSecureCast(controls,media,signal,report,{origin,route,done}
       life.signal.throwIfAborted()
       touch(60000)
       if(state==='auth' && m.type==='ready'){
+        const length=Math.min(4096,media.size)
+        const container=castContainer(await media.readRange(0,length,life.signal))
+        if(!container) return stop('En-tête vidéo inconnu ou incomplet. Lecture locale conservée.')
+        if(m.version===2){
+          if(!m.containers?.includes(container)) return stop('Format indisponible sur cette TV. Lecture locale conservée.')
+          await send({type:'format',container})
+        }else if(container!=='mp4') return stop('Mettez à jour le récepteur GUUU pour ce format.')
         state='playing'
         heartbeat=setInterval(()=>send({type:'ping'}).catch(fail),10000)
         report('Téléviseur associé. Chargement chiffré…')
@@ -199,6 +207,10 @@ export function startSecureCast(controls,media,signal,report,{origin,route,done}
         return
       }
       if(state!=='playing') throw Error()
+      if(m.type==='unsupported'){
+        const codec=/^[a-z0-9_-]{1,16}$/i.test(m.codec)?m.codec:'inconnu'
+        return stop('Codec ou conteneur incompatible ('+codec+'). Continuez la lecture locale.')
+      }
       if(m.type==='pong') return
       if(m.type==='position'){
         const t=m.time

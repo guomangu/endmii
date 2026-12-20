@@ -44,3 +44,16 @@ export function createCastReader(session,entry){
   readRange.clear=()=>{clear();session.signal?.removeEventListener('abort',clear)}
   return readRange
 }
+
+// Inspect only the authenticated prefix. The demuxer validates tracks on TV.
+export function castContainer(bytes){
+  if(bytes.length<12) return null
+  const head=String.fromCharCode(...bytes.subarray(0,4096))
+  if(head.startsWith('RIFF') && head.slice(8,12)==='AVI ') return 'avi'
+  if(head.slice(4,8)==='ftyp') return 'mp4'
+  if(head.startsWith('\x1aE\xdf\xa3')){
+    if(head.includes('matroska')) return 'mkv'
+    if(head.includes('webm')) return 'webm'
+  }
+  return null
+}
