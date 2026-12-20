@@ -49,6 +49,15 @@ export function normalizeNativeBatch(raw,{now=Date.now,ttlMs=180000}={}){
 // Adapter wrapping the Fedora Drive native WebKitGTK bridge (window.guuuCast).
 export function createNativeCastAdapter(bridge=globalThis.guuuCast){
   if(typeof bridge!=='function') return null
+  let current
+  function revoke(id){
+    if(current?.id!==id || !current) return
+    const {controller,signal,abort}=current
+    current=null
+    signal.removeEventListener('abort',abort)
+    controller.abort()
+    globalThis.guuuCastReader(id,null)
+  }
   return {
     native:true,
     async capabilities(){
@@ -59,28 +68,35 @@ export function createNativeCastAdapter(bridge=globalThis.guuuCast){
       return bridge('discover',{seconds})
     },
     async start(route,{mediaDescriptor:media,token:id,signal}){
-      if(!media.read || !Number.isSafeInteger(media.size) || media.size<=0 || media.size>16*1024**2 ||
+      if(typeof media.readRange!=='function' || !Number.isSafeInteger(media.size) || media.size<=0 ||
         !['video/mp4','audio/mp4','audio/mpeg'].includes(media.mime)) throw new Error('Format ou taille incompatible.')
-      const blob=await media.read()
+      if(typeof globalThis.guuuCastReader!=='function') throw new Error('Mettez à jour le pont de diffusion.')
       signal.throwIfAborted()
-      if(blob.size!==media.size) throw new Error('Taille modifiée.')
+      const controller=new AbortController()
+      const abort=()=>revoke(id)
+      current={id,controller,signal,abort}
+      signal.addEventListener('abort',abort,{once:true})
       try{
-        await bridge('prepare',{route,id,mime:media.mime,size:media.size,consent:true})
-        const hex=Array.from({length:256},(_,i)=>i.toString(16).padStart(2,'0'))
-        for(let offset=0;offset<blob.size;offset+=24576){
-          const bytes=new Uint8Array(await blob.slice(offset,offset+24576).arrayBuffer())
-          signal.throwIfAborted()
-          await bridge('append',{id,offset,data:Array.from(bytes,x=>hex[x]).join('')})
-        }
-        signal.throwIfAborted()
-        return await bridge('start',{id})
+        globalThis.guuuCastReader(id,async(offset,length)=>{
+          controller.signal.throwIfAborted()
+          if(!Number.isSafeInteger(offset) || offset<0 || !Number.isSafeInteger(length) ||
+            length<=0 || length>256*1024 || offset>media.size-length) throw new RangeError('Plage invalide.')
+          const bytes=await media.readRange(offset,length,controller.signal)
+          controller.signal.throwIfAborted()
+          if(!(bytes instanceof Uint8Array) || bytes.length!==length) throw new Error('Plage incomplète.')
+          return bytes
+        })
+        const result=await bridge('start',{route,id,mime:media.mime,size:media.size,consent:true})
+        return {...result,sessionId:id}
       }catch(error){
+        revoke(id)
         await bridge('stop',{id}).catch(()=>{})
         throw error
       }
     },
     control(id,action,value){ return bridge('control',{id,action,value}) },
     async stop(id){
+      revoke(id)
       return bridge('stop',{id})
     }
   }
@@ -132,9 +148,9 @@ export function diagnoseCastCapabilities(player){
   }
 }
 
-// Revocable, time-limited local relay lease for E2EE media casting.
+// Revocable, optionally time-limited local relay lease for E2EE media casting.
 // Requires explicit user consent before any unencrypted LAN transport.
-export function createRelayLease({mediaId, routeId='', sessionId='', ttlMs=15*60*1000, consentGiven=false, now=Date.now}){
+export function createRelayLease({mediaId, routeId='', sessionId='', ttlMs=Infinity, consentGiven=false, now=Date.now}){
   if(!consentGiven){
     throw Object.assign(new Error('Accord explicite requis avant toute diffusion sur le réseau local.'),{code:'consent-required'})
   }
@@ -314,7 +330,7 @@ export function createCastCoordinator({adapter=null, now=Date.now}={}){
     return result
   }
 
-  async function begin({receiver, mediaDescriptor, mediaId, consentGiven=false, forcedProtocol=null, ttlMs=15*60*1000},signal){
+  async function begin({receiver, mediaDescriptor, mediaId, consentGiven=false, forcedProtocol=null, ttlMs=Infinity},signal){
     const routes=selectRoutesForMedia(receiver,mediaDescriptor,{forcedProtocol,now:now()})
     if(!routes.length){
       throw Object.assign(new Error('Aucune route compatible disponible pour ce média.'),{code:'no-compatible-route'})
@@ -343,8 +359,10 @@ export function createCastCoordinator({adapter=null, now=Date.now}={}){
           lease,
           state
         }
-        timer=setTimeout(()=>stopSession(),Math.max(0,lease.expiresAt-now()))
-        timer.unref?.()
+        if(Number.isFinite(lease.expiresAt)){
+          timer=setTimeout(()=>stopSession(),Math.max(0,lease.expiresAt-now()))
+          timer.unref?.()
+        }
         return activeSession
       }catch(err){
         lease.revoke()
