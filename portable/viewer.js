@@ -1,13 +1,15 @@
 import {observePlayback,nativeEvent,playbackIntent} from './playback-log.js'
 import * as background from './background.js'
 background.observeNative?.(nativeEvent)
-import {notifyVideo,notifyTransfer,notifyMedia,nativeApp,pulse} from './background.js'
+import {notifyVideo,notifyMedia,nativeApp,pulse} from './background.js'
 import {keepVideoAwake} from './screen-wake.js'
 import {openRemux} from './remux.js'
 import {inspectMp4} from './mp4.js'
 import {openRange} from './media-range.js'
 import { attachSubtitles } from './subtitles.js'
 import { diagnoseCastCapabilities, createCastCoordinator, createNativeCastAdapter } from './cast.js'
+import {download} from './download.js'
+export {download}
 const limit = 256 * 1024 ** 2
 import {format,kind,media,filterQueue,prefetch,discardPrefix,bufferedChunks} from './play-queue.js'
 let active
@@ -152,73 +154,6 @@ async function stream(view, source, current) {
   if (!current() || signal.aborted) return
   if (size !== entry.size) throw new Error()
   source.endOfStream()
-}
-
-export async function download(session, entry, outside) {
-  if (session.access === 'inbox' || session.locked || session.signal?.aborted) return
-  // Downloads started in the file list belong to its account, not the dialog.
-  const controller = outside || new AbortController()
-  const {signal} = controller
-  const task = {cancel:()=>controller.abort()}
-  const release = () => notifyTransfer(task,'complete')
-  signal.addEventListener('abort',release,{once:true})
-  notifyTransfer(task,'running')
-  function check() {
-    session.fileSignal?.(entry.id)?.throwIfAborted()
-    pulse()
-    if (session.locked || signal.aborted) throw new DOMException('Téléchargement interrompu', 'AbortError')
-  }
-  let writer
-  try {
-    check()
-    const name = entry.name.replace(/[\\/\x00-\x1f]/g, '_')
-    if (entry.size > limit) {
-      if (!window.showSaveFilePicker) throw new Error(window.guuuDirectoryPicker || window.showDirectoryPicker ?
-        'Au-delà de 256 Mio, utilisez Sélectionner puis Télécharger dans un dossier depuis le Drive.' :
-        'Au-delà de 256 Mio, utilisez un navigateur avec accès aux fichiers, comme Chrome sur ordinateur.')
-      const handle = await window.showSaveFilePicker({ suggestedName: name })
-      check()
-      writer = await handle.createWritable()
-      check()
-      let size = 0
-      for await (const chunk of session.chunks(entry.id,0,{signal})) {
-        check()
-        size += chunk.length
-        if (size > entry.size) throw new Error('Taille incorrecte')
-        await writer.write(chunk)
-      }
-      check()
-      if (size !== entry.size) throw new Error('Fichier incomplet')
-      await writer.close()
-      writer = null
-    } else {
-      let file
-      if (!outside) file = await session.read(entry.id)
-      else {
-        const blocks = []
-        for await (const chunk of session.chunks(entry.id,0,{signal})) {
-          check()
-          blocks.push(chunk)
-        }
-        check()
-        file = new Blob(blocks)
-      }
-      check()
-      if (file.size !== entry.size) throw new Error('Fichier incomplet')
-      const link = element('a')
-      link.download = name
-      const url = URL.createObjectURL(file.slice(0, file.size, 'application/octet-stream'))
-      link.href = url
-      document.body.append(link)
-      link.click()
-      link.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
-    }
-  } finally {
-    signal.removeEventListener('abort',release)
-    release()
-    if (writer) await writer.abort().catch(() => {})
-  }
 }
 
 // A failed remux can leave holes in the prefetched prefix. Keep the same
@@ -928,7 +863,7 @@ async function play(session,entry,state,mini,reuse) {
       status.textContent = 'Téléchargement transmis au navigateur.'
     } catch (error) {
       status.textContent = error.name === 'AbortError' ? 'Téléchargement annulé.' :
-        (entry.size > limit && !window.showSaveFilePicker) ? error.message : 'Échec du téléchargement. Vérifiez la connexion et les droits d’écriture.'
+        error.name === 'DownloadError' ? error.message : 'Échec du téléchargement. Vérifiez la connexion et les droits d’écriture.'
     } finally { save.disabled = false }
   })
   actions.append(save)
