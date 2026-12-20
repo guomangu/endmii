@@ -206,6 +206,10 @@ export function mount(session,actions){
     if(home.hidden || closed || detail || activeEdit) return
     if(progress.status==='running' && (tab!=='Accueil' || search.value || filter.selectedIndex ||
       Object.values(facets).some(field=>field.value))) return
+    if(!body.querySelector('.mc-card') && groups.size && tab==='Accueil' && !loading && progress.status!=='running'){
+      render()
+      return
+    }
     if(body.contains(document.activeElement) || nav.contains(document.activeElement) ||
       home.querySelector('.mc-config[open],.mc-organize[open]') || home.getBoundingClientRect().top < -120){
       if(body.childElementCount){pendingRender=true;showUpdates();return}
@@ -446,18 +450,30 @@ export function mount(session,actions){
   function status(){
     const {status,processed,total,partial}=progress
     bar.hidden=!status || status==='idle'
+    bar.dataset.status=status||'idle'
+    if(status!=='done') bar.removeAttribute('data-expanded')
     const line=el('div','','actions')
     const summary=el('strong',({running:'Analyse en cours',paused:'Analyse suspendue',done:'Analyse terminée'}[status]||'Médias')+
       ' · '+(processed||0)+(total!=null && !partial?' / '+total:'')+' fichiers examinés'+(partial?' · Couverture partielle':''))
     summary.setAttribute('role','status')
     if(progress.error) summary.append(' · '+progress.error)
-    line.append(summary,button(reduced?'Développer':'Réduire',()=>{reduced=!reduced;refreshStatus()}))
+    if(status==='done'){
+      const expanded=bar.hasAttribute('data-expanded')
+      const toggle=button(expanded?'Réduire':'Bilan',()=>{
+        bar.toggleAttribute('data-expanded',!expanded)
+        refreshStatus()
+      },'mc-report-toggle')
+      toggle.setAttribute('aria-expanded',String(expanded))
+      line.append(toggle)
+      reduced=false
+    }
+    line.append(summary,button(reduced?'Développer':'Réduire',()=>{reduced=!reduced;refreshStatus()},'mc-reduce'))
     if(!reduced){
       if(status==='running') line.append(button('Suspendre',()=>job.pause()))
       if(status==='paused') line.append(button('Reprendre',()=>job.resume()))
       if(['running','paused'].includes(status)) line.append(button('Annuler',()=>job.cancel()))
       else line.append(button('Fermer',()=>{bar.hidden=true}))
-      if(home.hidden) line.append(button('Voir dans Médias',actions.show))
+      if(home.hidden) line.append(button('Voir dans Médias',actions.show,'mc-show'))
     }
     if(!reduced && progress.counts){
       const c=progress.counts
@@ -1606,7 +1622,15 @@ export function mount(session,actions){
     }
     detail=null
     if(!groups.size){
-      body.append(el('p','Votre médiathèque est vide. Choisissez un dossier dans Fichiers et sélectionnez Récupérer les métadonnées.'),button('Choisir un dossier',actions.files,'primary'))
+      if(progress.status==='running' || loading) body.append(el('p','Recherche des premiers médias…'))
+      else{
+        const start=el('section','','mc-welcome')
+        start.append(el('h2','Retrouvez vos films, séries et albums'),
+          el('p','Le classement utilise les noms des fichiers et des dossiers. Vos originaux restent à leur place.'))
+        if(progress.status!=='paused') start.append(button('Classer tous les fichiers',()=>job.start(null),'primary'))
+        start.append(button('Choisir un dossier',actions.files))
+        body.append(start)
+      }
       return
     }
     const terms=Object.entries(facets).map(([id,input])=>[id,input.value.split(',').map(term=>term.trim()).filter(Boolean)]).filter(([,terms])=>terms.length)
@@ -1827,14 +1851,14 @@ export function mount(session,actions){
     const custom=Object.keys(organize.state).length>0
     const base=fastHome?(groups.size>3000 && !organize.panel.open && !custom && !organize.selected?null:groups):scoped
     if(!fastCategory && !loading && progress.status!=='running' && (tab==='Accueil' || organize.panel.open || custom)){
-      const organized=organize.draw(base,body,cards,tab==='Accueil')
+      const organized=base && organize.draw(base,body,cards,tab==='Accueil')
       if(organized) planLists=organized
       if(!organized) standard()
     }else standard()
     function standard(){
     if(fastHome){
       const picks=shelf('Vérifiés')
-      if(picks.size && !organize.panel.open && !custom){
+      if(picks.size && groups.size<=3000 && !organize.panel.open && !custom){
         const row=picks.values().next().value?.find(r=>isVerified(r) && source(r))
         if(row){
           const hero=el('article','','mc-feature')
@@ -1853,6 +1877,11 @@ export function mount(session,actions){
         const items=shelf(name)
         cards(name,windowOf(items,0,12),true,items.size,true)
       }
+      if(groups.size>3000 && picks.size){
+        const prior=Array.from(body.childNodes)
+        rail('Vérifiés')
+        body.append(...prior)
+      }
       rail('Reprendre')
       cards('À suivre',following(shelf('À suivre').values()),true)
       if(groups.size>2){
@@ -1867,6 +1896,7 @@ export function mount(session,actions){
       if(!body.childElementCount && shelf('À identifier').size && !Object.values(types).some(name=>name!=='Non identifiés'&&shelf(name).size))
         body.append(button('Voir les médias à identifier',()=>change('À identifier')))
       for(const name of ['Films','Séries','Musique','Podcasts','Livres audio','Livres','Mangas','Bonus']) rail(name)
+      if(!base) organize.draw(null,body,cards,true)
     }else if(fastCategory){
       const items=shelf(tab)
       cards(tab,windowOf(items,page*24,24),false,items.size,true)
