@@ -75,13 +75,13 @@ export function createNativeCastAdapter(bridge=globalThis.guuuCast){
         signal.throwIfAborted()
         return await bridge('start',{id})
       }catch(error){
-        await bridge('stop',{}).catch(()=>{})
+        await bridge('stop',{id}).catch(()=>{})
         throw error
       }
     },
     control(id,action,value){ return bridge('control',{id,action,value}) },
-    async stop(){
-      return bridge('stop',{})
+    async stop(id){
+      return bridge('stop',{id})
     }
   }
 }

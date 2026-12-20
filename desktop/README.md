@@ -157,3 +157,5 @@ La fenêtre privée WebKitGTK reçoit le [pont du trousseau](src/README.md) avan
 Installer `libsecret` sous Fedora ou `libsecret-tools` sous Debian et utiliser un service Secret Service avec une collection par défaut persistante et protégée. Seul `/usr/bin/secret-tool` est appelé. La première case conserve les profils chiffrés sans mot de passe, indépendamment du port de la fenêtre privée. La seconde autorise une entrée distincte par génération du profil. Toute application autorisée à lire ce trousseau peut alors ouvrir le coffre.
 
 Une fermeture normale conserve le choix. Le verrouillage suspend la reprise automatique. L’ancien enregistrement nécessite une conversion manuelle, son mot de passe ne revient jamais dans la page. En cas d’échec de suppression, vérifier les entrées **GUUU Drive** dans le trousseau système.
+
+Pour la diffusion depuis le Drive WebKit, consulter le [contrat du relais temporaire](src/README.md). La recette exige un téléviseur sur réseau privé.

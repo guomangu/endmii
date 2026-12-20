@@ -65,6 +65,9 @@ fn portable_command(state: &Casting, op: &str, p: &Value) -> Reply<Value> {
     if id.len() != 32 || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Err(FAILED.into());
     }
+    if op == "control" && cast.portable_id.as_deref() != Some(id) {
+        return Err(FAILED.into());
+    }
     match op {
         "prepare" => {
             let route = p["route"].as_str().ok_or(FAILED)?;
@@ -156,6 +159,7 @@ fn portable_command(state: &Casting, op: &str, p: &Value) -> Reply<Value> {
                 _keep_timer: tx,
                 inhibitor: inhibit(),
             });
+            cast.portable_id = Some(id.to_owned());
             return Ok(json!({"sessionId":id,"state":"loading"}));
         }
         "control" if p["action"] == "position" => {
@@ -177,6 +181,7 @@ fn portable_command(state: &Casting, op: &str, p: &Value) -> Reply<Value> {
 #[derive(Default)]
 pub struct Cast {
     upload: Option<Upload>,
+    portable_id: Option<String>,
     devices: Vec<Device>,
     discovered: Option<Instant>,
     playing: Option<Stream>,
@@ -313,6 +318,7 @@ fn inhibit() -> Option<std::process::ChildStdin> {
 impl Cast {
     fn expire(&mut self) {
         if self.playing.as_ref().is_some_and(|s| s.deadline.expired()) {
+            self.portable_id = None;
             self.expired = true;
             self.playing = None;
         }
@@ -333,6 +339,8 @@ impl Cast {
     fn stop(&mut self) -> Reply<()> {
         self.expire();
         self.expired = false;
+        self.upload = None;
+        self.portable_id = None;
         if let Some(stream) = self.playing.take() {
             let Stream {
                 target,
@@ -589,7 +597,12 @@ pub fn attach(view: &webkit2gtk::WebView, root: &str) {
                 }
                 "stop" => {
                     if let Ok(mut cast) = state.lock() {
-                        cast.upload = None;
+                        if let Some(id) = payload["id"].as_str()
+                            && cast.portable_id.as_deref() != Some(id)
+                            && !cast.upload.as_ref().is_some_and(|u| u.id == id)
+                        {
+                            return json!({"value":false});
+                        }
                         let _ = cast.stop();
                     }
                     json!({"value": true})
@@ -780,4 +793,31 @@ fn cast_commands_follow_only_the_current_stream() {
     assert!(!cast.status().system);
     cast.stop().unwrap();
     assert_eq!(cast.status().state, "stopped");
+}
+
+#[test]
+fn cast_portable_checks_consent_offsets_size_and_revocation() {
+    let state = Casting::default();
+    let device = parse(json!({"ip":"192.168.1.7","name":"TV","protocol":"DLNA"})).unwrap();
+    let id = "a".repeat(32);
+    let mut p = json!({"id":id,"route":device.public.id,"mime":"video/mp4","size":3});
+    state.lock().unwrap().devices.push(device);
+    assert!(portable_command(&state, "prepare", &p).is_err());
+    p["consent"] = json!(true);
+    portable_command(&state, "prepare", &p).unwrap();
+    for invalid in [
+        json!({"id":id,"offset":1,"data":"00"}),
+        json!({"id":id,"offset":0,"data":"00000000"}),
+    ] {
+        assert!(portable_command(&state, "append", &invalid).is_err());
+    }
+    portable_command(
+        &state,
+        "append",
+        &json!({"id":id,"offset":0,"data":"010203"}),
+    )
+    .unwrap();
+    clear(&state);
+    assert!(state.lock().unwrap().upload.is_none());
+    assert!(portable_command(&state, "start", &p).is_err());
 }
