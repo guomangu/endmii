@@ -41,7 +41,7 @@ def assets():
     if result.keys() != runtime:
         raise ValueError("Inventaire Web incomplet ou inattendu")
     versions = re.findall(rb'<meta name="guuu-version" content="([^"]+)">', result["index.html"])
-    if versions != [b"0.1.0-rc30"]:
+    if versions != [b"0.1.0-rc31"]:
         raise ValueError("Version du client Web incompatible avec la RC30")
     manifest = json.loads(result["manifest.webmanifest"])
     if any(manifest[key] != "./" for key in ("id", "scope", "start_url")):
