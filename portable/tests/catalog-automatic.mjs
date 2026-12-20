@@ -164,3 +164,15 @@ test('Révocation pendant la recherche · aucun détail, aucune écriture',async
   assert.equal(result.files,0)
   assert.equal(saved.length,0)
 })
+
+test('Une fiche vérifiée complète aussi les épisodes nus du même groupe sans envoyer de nom de dossier',async t=>{
+  const episodes=[1,2,3].map(number=>({season:1,number}))
+  const {urls,run,saved}=await fixture(t,url=>url.pathname.startsWith('/search')?[{show}]:{...show,_embedded:{episodes}})
+  const bare={...undated(3),name:'03 - Retour.mkv'}
+  const result=await run([[bare,undated(1),undated(2),{...bare,id:'other',group:'g2'},
+    {...bare,id:'manual',manual:true},{...bare,id:'missing',episodes:[4]}]])
+  assert.equal(result.files,3)
+  assert.deepEqual(saved[0].list.map(r=>r.id).sort(),['1','2','3'])
+  assert.equal(urls.length,2)
+  assert.ok(urls.every(url=>!url.includes('Retour')))
+})

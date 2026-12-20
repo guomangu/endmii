@@ -151,7 +151,7 @@ export function batchPanel(container,{session,groups,config,allowed,taskId,signa
 // guesses (translations, folder aliases, track names) are ever submitted.
 const normalized=value=>typeof value==='string'?value.normalize('NFC').trim()
   .toLowerCase().replace(/’/g,"'").replace(/×/g,'x').replace(/\s+/g,' '):''
-function automaticIdentity(row){
+function automaticIdentity(row,localOnly=false){
   if(!eligibleSource(row)||row.manual||row.editorial||row.personal||row.veto||row.separated||
     row.relations?.length||row.partial||row.compilation||row.excluded||row.rejected||
     !['series','film','music'].includes(row.type)) return
@@ -168,7 +168,7 @@ function automaticIdentity(row){
   const provider=row.type==='series'?'TVmaze':'Wikidata'
   const year=undated?'':String(row.year), name=normalized(term)
   // Never send a folder inferred from bare episode numbers or personal paths.
-  if(undated&&(!row.name||!normalized(row.name.replace(/[._]+/g,' ')).startsWith(name+' '))) return
+  if(undated&&!localOnly&&(!row.name||!normalized(row.name.replace(/[._]+/g,' ')).startsWith(name+' '))) return
   return {provider,term,year,name,artist,key:JSON.stringify([row.type,name,year,artist,undated?row.group:null])}
 }
 
@@ -209,7 +209,7 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
   const active=()=>config?.enabled&&config.automatic===true&&session.access==='owner'&&
     !session.locked&&!session.signal.aborted&&!signal?.aborted
   if(!active()||!taskId) return stats
-  const seen=new Set(), actions=new Map(), dated=new Set()
+  const seen=new Set(), actions=new Map(), siblings=new Map(), dated=new Set()
   let start=performance.now()
   for(const group of groups){
     if(!active()) break
@@ -219,7 +219,20 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       stats.examined++
       if(row.type==='series'&&row.year!=null) dated.add(normalized(row.title))
       const id=automaticIdentity(row)
-      if(!id||!allowed(row)) continue
+      if(!id){
+        // Never start a lookup from a folder. A bare episode may inherit a
+        // verified identity locally after two named positions corroborate it.
+        if(row.type==='series'&&row.year==null&&row.group&&allowed(row)&&
+          /^(?:s\d{1,3}e|e(?:p(?:isode)?)? ?)?\d{1,3}(?:[ ._-]|$)/i.test(row.name||'')){
+          const local=automaticIdentity(row,true)
+          if(local){
+            if(!siblings.has(local.key)) siblings.set(local.key,[])
+            siblings.get(local.key).push(row)
+          }
+        }
+        continue
+      }
+      if(!allowed(row)) continue
       const provider=id.provider.toLowerCase()
       if(!config.providers.includes(provider)||!automaticEnabled(session,provider)) continue
       if(!actions.has(id.key)) actions.set(id.key,{id,provider,list:[]})
@@ -258,6 +271,13 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       const item=await verifiedDetails(api,id,row.type,valid,required)
       if(!valid()) continue
       if(!item){ stats.ambiguous++; continue }
+      if(required&&siblings.has(id.key)){
+        const verified=new Set(item.episodes.map(ep=>ep.season+':'+ep.number))
+        for(const row of siblings.get(id.key)){
+          if(allowed(row)&&automaticIdentity(row,true)?.key===id.key&&
+             row.episodes.every(n=>verified.has(row.season+':'+n))) list.push(row)
+        }
+      }
       if(await accept(list,item)!==false){
         stats.matched++
         stats.files+=list.length
