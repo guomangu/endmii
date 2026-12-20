@@ -102,7 +102,7 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
       body.append(button('Explorer les groupes',()=>{panel.open=true}))
       return false
     }
-    if(!cached || cached.lists!==lists) cached={lists,index:createIndex(lists,source)}
+    if(!cached || cached.lists!==lists) cached={lists,index:createIndex(lists instanceof Map?lists.values():lists,source)}
     const {index}=cached
     if(open) configure(index)
     if(auto && !Object.keys(state).length){
@@ -146,7 +146,10 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
       body.append(button('← Tous les groupes',()=>{selected='';refresh()}))
       actions(current)
       if(current.children?.length){
-        for(const child of current.children.slice(0,limit)){cards(child.label,child.lists,true,child.lists.length,false,()=>apply({...state,groupBy:state.subgroupBy,subgroupBy:'',filters:{...state.filters,[state.groupBy]:[current.value],[state.subgroupBy]:[child.value]}}))
+        for(const child of current.children.slice(0,limit)){
+          const visit=()=>apply({...state,groupBy:'none',subgroupBy:'',filters:{...state.filters,[state.groupBy]:[current.value],[state.subgroupBy]:[child.value]}})
+          cards(child.label,child.lists,true,child.lists.length,false,visit)
+          body.append(button('Tout voir · '+child.label,visit))
           actions(child)
         }
         if(current.children.length>limit) body.append(button('Autres sous-groupes',()=>{limit+=6;refresh()}))
@@ -167,5 +170,5 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView}){
     }else if(active) body.append(el('p','Aucun résultat pour cette vue.'))
     return active?index.view({...settings,groupBy:'none',subgroupBy:''})[0]?.lists||[]:false
   }
-  return {panel,draw,links,apply,get state(){return state},reset(){state={};selected='';cached=null;limit=6},invalidate(){cached=null}}
+  return {panel,draw,links,apply,get selected(){return selected},get state(){return state},reset(){state={};selected='';cached=null;limit=6},invalidate(){cached=null}}
 }

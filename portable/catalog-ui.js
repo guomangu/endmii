@@ -214,6 +214,7 @@ export function mount(session,actions){
       return
     }
     if(delta.length){
+      organize.invalidate()
       let work=0
       for(const row of delta){
         const before=byId.get(row.id)
@@ -476,6 +477,7 @@ export function mount(session,actions){
   },{signal:session.signal})
   function change(name){
     organize.reset()
+    body.classList.remove('mc-compact')
     tab=name;detail=null;page=0;lastCard=null;render()
   }
   function current(list){
@@ -1677,7 +1679,7 @@ export function mount(session,actions){
     }
     const scoped=tab==='Accueil'?lists:tab==='Favoris'?favorites():tab==='Reprendre'?resume():tab==='À suivre'?following():tab==='Ajouts récents'?recent():lists.filter(list=>matches(list,tab))
     const custom=Object.keys(organize.state).length>0
-    const base=fastHome?(groups.size>3000 && !organize.panel.open && !custom?null:[...groups.values()]):scoped
+    const base=fastHome?(groups.size>3000 && !organize.panel.open && !custom && !organize.selected?null:groups):scoped
     if(!fastCategory && !loading && progress.status!=='running' && (tab==='Accueil' || organize.panel.open || custom)){
       const organized=organize.draw(base,body,cards,tab==='Accueil')
       if(organized) planLists=organized
