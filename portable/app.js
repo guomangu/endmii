@@ -980,12 +980,12 @@ if($('local-rebaseline-ack') && $('local-rebaseline-apply')){
     $('local-password').value=''
     working(true); error(); progress('Établissement d’une nouvelle référence v2…')
     try{
-      const config=await unlockProfile(row.id,password,row.generation)
+      const config=await unlockProfile(row.id,password,row.generation,row)
       const nextAnchor=await rebaselineJournalAnchor(config,password,{
         profileId:row.id,reference:config.reference,
         onProgress:msg=>{ if(ticket===generation) progress(msg) }
       })
-      await replaceProfileAnchor(row.id,password,row.generation,nextAnchor)
+      await replaceProfileAnchor(row.id,password,row.generation,nextAnchor,row)
       if($('local-diag-result')) $('local-diag-result').textContent='Nouvelle référence v2 enregistrée ('+nextAnchor.count+' événements). Vous pouvez maintenant vous connecter.'
       if($('local-rebaseline')) $('local-rebaseline').hidden=true
       if($('local-retry')) $('local-retry').hidden=false
