@@ -31,3 +31,36 @@ test('explicit cross-folder grouping, isolation and editions',()=>{
   assert.equal(canLink(song,{...target,removed:true}),false)
   assert.throws(()=>linkWork(song,{...target,type:'film'}))
 })
+
+import {displayKey,groupStats,relatedSources} from '../catalog-relations.js'
+import {analyze,compareRows} from '../catalog-engine.js'
+
+const confirmed={id:'a',parent:'p',group:'work1',type:'series',title:'Nord',manual:true,
+  season:1,episodes:[1,2],editorial:{provider:'TVmaze',id:123,selectedAt:12345}}
+const other={...confirmed,id:'b',parent:'q',group:'work2',season:0,episodes:[1]}
+
+test('editorial confirmation across folders, no silent veto bypass',()=>{
+  assert.equal(displayKey(confirmed),displayKey(other))
+  assert.equal([confirmed,other].sort(compareRows)[0],other)
+  for(const patch of [{edition:'Longue'},{review:true},{manual:false},{rejectedGroups:['work1']},
+    {conflicts:[{}]},{group:'b'},{editorial:{provider:'TVmaze',id:123}},{removed:true}]){
+    assert.notEqual(displayKey(confirmed),displayKey({...other,...patch}))
+  }
+  assert.notEqual(displayKey(confirmed),displayKey(separate(other)))
+  assert.equal(confirmed.group,'work1')
+})
+test('distinct sources and episodes; technical duration counted once per source',()=>{
+  const file={...confirmed,size:0,media:{duration:42}}
+  assert.deepEqual(groupStats([file,file,other,{...other,id:'c',removed:true}]),
+    {sources:2,bytes:0,sizesKnown:1,duration:42,durationsKnown:1,seasons:2,episodes:3,discs:0,tracks:0})
+})
+test('bonus hints require a unique local work and ambiguous subtitles are surfaced',()=>{
+  const files=['Orbite.2000.mkv','Orbite.2000.mp4','Orbite.2000.fr.srt','Orbite.trailer.mp4','Orbite.2000.teaser.mp4']
+  const scan=()=>analyze(files.map((name,i)=>({name,id:String(i)}))).rows
+  const list=scan(), k=displayKey(list.find(r=>r.type==='film'))
+  const {bonuses,ambiguous}=relatedSources(list)
+  assert.deepEqual(ambiguous,new Set(['0','1']))
+  assert.equal(bonuses.get(k).length,2)
+  files.push('Orbite.2020.mp4')
+  assert.deepEqual(relatedSources(scan()).bonuses.get(k).map(r=>r.id),['4'])
+})

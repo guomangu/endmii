@@ -1,3 +1,5 @@
+import {displayKey} from './catalog-relations.js'
+
 // Pure data boundary. Only values known to the authorised index cross it.
 const string=(s,n=512)=>typeof s==='string' && s.length<=n ? s : ''
 const key=s=>s.normalize('NFC').toLowerCase()
@@ -261,6 +263,7 @@ function contextualize(row,stem,context){
   if(context.sidecars.size){
     const ids=context.sidecars.get(JSON.stringify([row.parent,key(stem)]))
     if(ids?.length<=8) row.sidecarCandidates=ids.slice().sort()
+    else if(ids) row.sidecarOverflow=true
   }
 }
 
@@ -281,7 +284,7 @@ function dependencies(e,folders,stem,context){
   // no repeated field names or duplicated immediate parent id in every record.
   return JSON.stringify([3,e.parent,e.name,e.size,e.mime,e.modified,e.revision,e.importedAt,e.media,
     e.knownTags,e.partial,...folders.map((f,i)=>i?[f.id,string(f.name,1024)]:string(f.name,1024)),
-    series,ids?.length<=8?ids.slice().sort():null])
+    series,ids?.length<=8?ids.slice().sort():ids?'overflow':null])
 }
 
 export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
@@ -376,7 +379,7 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
 
 const natural=new Intl.Collator('fr',{numeric:true})
 export function compareRows(a,b){
-  return natural.compare(a.group,b.group)||(a.season??Infinity)-(b.season??Infinity)||
+  return natural.compare(displayKey(a),displayKey(b))||(a.season??Infinity)-(b.season??Infinity)||
     natural.compare(a.arc||'',b.arc||'')||(a.absolute??Infinity)-(b.absolute??Infinity)||
     natural.compare(a.part||'',b.part||'')||
     (a.episodes?.[0]??Infinity)-(b.episodes?.[0]??Infinity)||natural.compare(a.date||'',b.date||'')||(a.disc??1)-(b.disc??1)||
