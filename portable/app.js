@@ -1772,7 +1772,44 @@ function displayDate(value){
   return Number.isFinite(value) && Math.abs(value)<=8640000000000000?entryDate.format(value):'Date inconnue'
 }
 const byName=new Intl.Collator('fr',{numeric:true})
-let mediaCenter, mediaLoading, mediaIndex
+let mediaCenter, mediaLoading, mediaIndex, mediaRevision, mediaStatus
+let mediaGeneration=0
+function catalogIndex(session){
+  if(current!==session||session.locked||!catalogEnabled.checked) return
+  if(!mediaIndex||mediaRevision!==session.revision){
+    mediaIndex=session.catalogIndex?.()??new Map(session.view().entries.map(e=>[e.id,e]))
+    mediaRevision=session.revision
+  }
+  return mediaIndex
+}
+const transferText=document.createTextNode('Transferts')
+const mediaTransfer=text('span','','catalog-transfer')
+mediaTransfer.id='catalog-transfer'
+const mediaMeter=document.createElement('progress')
+mediaMeter.id='catalog-meter'
+mediaMeter.setAttribute('aria-label','Progression de la médiathèque')
+mediaTransfer.hidden=mediaMeter.hidden=true
+$('transfer-summary').replaceChildren(transferText,mediaTransfer,mediaMeter)
+function mediaProgress(state,refresh=true){
+  mediaStatus=state
+  mediaTransfer.hidden=mediaMeter.hidden=!state
+  const count=n=>Number.isSafeInteger(n)&&n>=0?n:0
+  const phase=state?.phase
+  const label={analysis:'Classement',online:'Métadonnées',done:'Analyse terminée',error:'Analyse interrompue'}[phase]
+  const done=count(state?.processed??state?.examined)
+  const total=count(state?.total)
+  mediaTransfer.textContent=state?' · '+(label||'Médias')+(total?' · '+done+' / '+total:'')+
+    (phase!=='analysis'&&state.sent!=null?' · API · '+count(state.sent)+' requêtes envoyées · '+count(state.hits)+
+      ' réponses en cache · '+count(state.matched)+' associations'+
+      (state.active?' · '+count(state.active)+' en cours':'')+
+      (state.queued?' · '+count(state.queued)+' en attente':'')+
+      (state.errors?' · '+count(state.errors)+' erreurs':''):''):''
+  if(total||phase==='done'){
+    mediaMeter.max=total||1
+    mediaMeter.value=phase==='done'?mediaMeter.max:done
+  }else mediaMeter.removeAttribute('value')
+  if(refresh&&current) showQueue(current)
+}
 const catalogEnabled=$('catalog-enable')
 try{catalogEnabled.checked=localStorage.getItem('guuu:catalog-disabled')!=='1'}catch{}
 $('catalog-turn-on').onclick=()=>{
@@ -1786,7 +1823,9 @@ catalogEnabled.onchange=()=>{
   if(current) render()
 }
 function releaseCatalog(){
+  mediaGeneration++
   mediaCenter?.close()
+  if(mediaStatus) mediaProgress(null,false)
   mediaCenter=mediaLoading=mediaIndex=undefined
   for(const id of ['catalog-home','catalog-progress']){
     $(id).replaceChildren()
@@ -1807,11 +1846,15 @@ async function restoreSearches(session){
 async function catalogAction(roots){
   const session=current
   if(!catalogEnabled.checked || !session || session.access==='inbox') return
+  const epoch=mediaGeneration
   try{
     mediaLoading??=import('./catalog-ui.js').then(async ({mount})=>{
-      if(!catalogEnabled.checked || session!==current || session.locked) return
+      if(epoch!==mediaGeneration || !catalogEnabled.checked || session!==current || session.locked) return
       mediaCenter=mount(session,{
-        index:()=>mediaIndex,
+        index:()=>epoch===mediaGeneration?catalogIndex(session):undefined,
+        mediaProgress:state=>{
+          if(epoch===mediaGeneration&&current===session&&!session.locked) mediaProgress(state)
+        },
         show:()=>visitDestination('media'),
         files:()=>visitDestination('files'),
         reveal:entry=>{
@@ -1829,15 +1872,36 @@ async function catalogAction(roots){
       await mediaCenter.load()
     })
     await mediaLoading
-    if(session===current && !session.locked && roots!==undefined) await mediaCenter.start(roots)
+    if(epoch===mediaGeneration && session===current && !session.locked && roots!==undefined) await mediaCenter.start(roots)
   }catch{
-    if(current===session){
+    if(epoch===mediaGeneration && current===session){
       releaseCatalog()
       error('Médiathèque indisponible. Vos fichiers restent accessibles.')
     }
   }
 }
+// Preserve the entry being read, not a stale absolute pixel offset. Only
+// inspect the current window (40/150 rows), never the complete Drive.
+let renderedRevision
+function driveAnchor(){
+  const root=$('entries')
+  if(root.hidden||!root.childElementCount) return
+  const rows=Array.from(root.querySelectorAll('.entry'))
+  const bounds=rows.map(node=>node.getBoundingClientRect())
+  const i=bounds.findIndex(rect=>rect.bottom>0&&rect.top<innerHeight)
+  if(i<0) return
+  const heights=new Map(), expanded=new Set(), mounted=new Set()
+  for(let n=0;n<rows.length;n++){
+    const id=rowIds.get(rows[n])
+    if(bounds[n].height>0) heights.set(id,bounds[n].height)
+    if(rows[n].hasAttribute('data-mounted')) mounted.add(id)
+    if(rows[n].hasAttribute('data-expanded')) expanded.add(id)
+  }
+  return {id:rowIds.get(rows[i]),top:bounds[i].top,heights,expanded,mounted}
+}
 function render(){
+  const anchor=current.revision!==renderedRevision?driveAnchor():null
+  renderedRevision=current.revision
   releaseImages()
   viewer?.reconcileViewer(current)
   if(parent && current.hasEntry && !current.hasEntry(parent)) parent=''
@@ -1872,7 +1936,7 @@ function render(){
   if(mediaOnly) $('tag-filters').hidden=true
   else renderTags(entries,folderView?.tags || results?.tags)
   const byId=new Map(entries.map(e=>[e.id,e]))
-  if(section==="Médias") mediaIndex=byId
+  if(mediaOnly){mediaIndex=byId;mediaRevision=current.revision}
   mediaCenter?.refresh()
   const locations=trash?new Map(data.entries.filter(item=>item.folder).map(item=>[item.id,item])):null
   const trail=folderView?.trail || []
@@ -1944,6 +2008,12 @@ function render(){
   const limit=matchMedia('(max-width: 640px)').matches ? 40 : 150
   const key=JSON.stringify([current.connectionId,parent,section,playlist,query,sort.value,$('filter').value,[...selectedTags]])
   configureSelection(visible,byId)
+  let pin=key===pageKey&&anchor
+  if(pin){
+    const at=visible.findIndex(e=>e.id===pin.id)
+    if(at<0) pin=null
+    else if(at<pageOffset||at>=pageOffset+limit) pageOffset=Math.floor(at/limit)*limit
+  }
   if(key!==pageKey || pageOffset>=visible.length) pageOffset=0
   pageKey=key
   function showPage(offset){
@@ -1955,10 +2025,15 @@ function render(){
     const rows=document.createDocumentFragment()
     const page=visible.slice(offset,offset+limit)
     rowWindow=entryWindow(root,page.length>24 && !trash && !selecting && current.access!=='inbox',current.signal)
-    let restoreFocus
+    let restoreFocus, pinnedRow
     for(const e of page){
       const row=text('article','','entry')
       rowIds.set(row,e.id)
+      if(pin){
+        if(e.id===pin.id) pinnedRow=row
+        if(pin.expanded.has(e.id)) row.setAttribute('data-expanded','')
+        if(pin.heights.has(e.id)) row.style.minHeight=pin.heights.get(e.id)+'px'
+      }
       if(e.id===focusedId) restoreFocus=row
       if(selecting) {
         const input=document.createElement('input')
@@ -2028,7 +2103,7 @@ function render(){
           }
         }
         if(!e.folder) row.append(button('Télécharger',()=>downloadOne(e),'download'))
-        if(catalogEnabled.checked && (section===sections[0] || query)) row.append(button('Récupérer les métadonnées',()=>catalogAction([e.id]),'catalog-entry'))
+        if(catalogEnabled.checked && (section===sections[0] || query)) row.append(button(e.folder?'Analyser ce dossier':'Analyser ce fichier',()=>catalogAction([e.id]),'catalog-entry'))
         const secondary=row.querySelector('button:not(.open,.favorite,.approve)')
         if(secondary){
           const more=button('⋯',()=>{
@@ -2073,6 +2148,26 @@ function render(){
       const target=same || restoreFocus.querySelector('input,button')
       target?.focus({preventScroll:true})
     }
+    if(pinnedRow){
+      for(const row of root.children) if(pin.mounted.has(rowIds.get(row))) rowWindow.mount(row)
+      rowWindow.mount(pinnedRow)
+      const top=pin.top
+      const align=()=>{
+        const delta=pinnedRow.getBoundingClientRect().top-top
+        if(Math.abs(delta)>.5) window.scrollBy({top:delta,behavior:'instant'})
+      }
+      align()
+      // The window observer may still add controls above the anchor. Allow
+      // two frames to settle but never fight an ongoing user gesture.
+      const controller=new AbortController()
+      for(const name of ['wheel','touchmove','keydown','pointerdown'])
+        window.addEventListener(name,()=>controller.abort(),{signal:controller.signal,passive:true})
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        if(!controller.signal.aborted&&pinnedRow.isConnected) align()
+        controller.abort()
+      }))
+    }
+    pin=null
     if(globalThis.guuuDiagnostics===true && root.hasAttribute('data-windowed')){
       const windowAtRender=rowWindow
       requestAnimationFrame(()=>requestAnimationFrame(()=>{
@@ -3229,11 +3324,11 @@ function showQueue(session,expand=false) {
     if(job.row.parentNode!==list) list.append(job.row)
   }
   const count=state=>jobs.filter(job=>job.state===state).length
-  const running=count('running')+tasks.size
+  const running=count('running')+tasks.size+Number(['analysis','online'].includes(mediaStatus?.phase))
   const stopping=count('cancelling')
   const failures=jobs.filter(job=>job.state==='failed').length
-  const activity=!$('sample-task').hidden || !$('reconnect-task').hidden
-  $('transfer-summary').textContent=(activity?'Transferts et tâches · ':'Transferts · ')+running+' en cours · '+count('paused')+' en pause · '+count('queued')+' en attente'+(stopping?' · '+stopping+' en arrêt':'')+(failures?' · '+failures+' en échec':'')
+  const activity=!!mediaStatus || !$('sample-task').hidden || !$('reconnect-task').hidden
+  transferText.data=(activity?'Transferts et tâches · ':'Transferts · ')+running+' en cours · '+count('paused')+' en pause · '+count('queued')+' en attente'+(stopping?' · '+stopping+' en arrêt':'')+(failures?' · '+failures+' en échec':'')
   $('transfers').hidden=!jobs.length && !activity
   if(expand) $('transfers').open=true
   transferNotice()
