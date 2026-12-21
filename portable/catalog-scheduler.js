@@ -1,3 +1,4 @@
+import {dailyLimit} from './catalog-plan.js'
 import {verifyShopUrl} from './catalog-shop.js'
 import {nativeLedger} from './catalog-native-ledger.js'
 
@@ -45,10 +46,10 @@ function browserLedger(){
       }
     })
   }
-  return async change=>{
+  return async (change,readOnly=false)=>{
     const db=await open()
     return new Promise((resolve,reject)=>{
-      const tx=db.transaction('rate','readwrite'), store=tx.objectStore('rate')
+      const tx=db.transaction('rate',readOnly?'readonly':'readwrite'), store=tx.objectStore('rate')
       const req=store.get(1)
       let result,error
       req.onsuccess=()=>{
@@ -69,6 +70,18 @@ async function token(...parts){
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
   return Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('')
 }
+function usage(starts,value,now){
+  const limit=dailyLimit(value)
+  const recent=starts.filter(r=>!r.image&&r.time>now-day)
+  const used=recent.length
+  // Lowering the cap may require multiple expirations. Zero is a deliberate pause.
+  const retryAt=limit>0&&used>=limit?recent.sort((a,b)=>a.time-b.time)[used-limit].time+day:undefined
+  return {used,limit,retryAt}
+}
+export async function dailyUsage(limit,{ledger=defaultLedger,now=Date.now}={}){
+  try{return await ledger(state=>usage(state.starts,limit,now()),true)}
+  catch{throw failure('storage')}
+}
 function debit(state,s,taskId,groupId,now){
   const [groupMax,taskMax,providerMax]=profiles[s.profile]
   const cap=(name,max)=>Number.isSafeInteger(s.limits?.[name])?Math.min(max,s.limits[name]):max
@@ -87,14 +100,8 @@ function debit(state,s,taskId,groupId,now){
     if(state.starts.reduce((n,r)=>n+r.bytes,0)+imageMax>cap('imageBytes',25*1024**2)) throw budget('image')
   }else{
     if(task.spent>=cap('task',taskMax)) throw budget('task')
-    const daily=cap('daily',1000)
-    const metadata=state.starts.filter(r=>!r.image)
-    if(metadata.length>=daily){
-      // A lowered limit can require several reservations to expire.
-      // A zero limit is a policy choice, with no scheduled reopening.
-      const times=metadata.map(r=>r.time).sort((a,b)=>a-b)
-      throw budget('daily',daily>0?times[times.length-daily]+day:undefined)
-    }
+    const {used,limit,retryAt}=usage(state.starts,s.limits?.daily,now)
+    if(used>=limit) throw budget('daily',retryAt)
     if(group.spent>=cap('group',groupMax)||s.profile==='economy'&&group[kind])
       throw budget('group')
     if(!group.providers.includes(s.provider)){

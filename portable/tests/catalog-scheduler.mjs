@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createScheduler,createMemoryLedger} from '../catalog-scheduler.js'
+import {settings,dailyMax} from '../catalog-plan.js'
+import {createScheduler,createMemoryLedger,dailyUsage} from '../catalog-scheduler.js'
 
 const hosts={tvmaze:'api.tvmaze.com',wikidata:'www.wikidata.org',wikipedia:'fr.wikipedia.org',
   commons:'upload.wikimedia.org',musicbrainz:'musicbrainz.org'}
@@ -195,4 +196,29 @@ test('RC41 · 12 groupes TVmaze et 44 Wikidata épuisés, huit autres libres sur
   assert.equal(next.stats().sent,64)
   await assert.rejects(next.run(spec(65,'tvmaze',{taskId:'new-selection',limits:{daily:240}}),ok),
     {code:'budget',scope:'daily'})
+})
+
+test('Budget local · lecture sans débit, plafond relevé et cumul conservé',async()=>{
+  const ledger=createMemoryLedger(),now=()=>Date.UTC(2026,11,21,18),day=86400000
+  const limits=daily=>settings({profile:'standard',limits:{daily}}).limits
+  assert.equal(limits().daily,1000)
+  assert.equal(limits(-2).daily,0)
+  assert.equal(limits(dailyMax+1).daily,dailyMax)
+  assert.equal(limits(0.5).daily,1000)
+  const starts=Array.from({length:1000},(_,i)=>({time:now()-1000-i,image:false}))
+  starts.push({time:now(),image:true},{time:now()-day,image:false})
+  await ledger(state=>{state.starts=structuredClone(starts);return {write:true}})
+  const read=value=>dailyUsage(value,{ledger,now})
+  const retryAt=now()+day-1999
+  assert.deepEqual(await read(),{used:1000,limit:1000,retryAt})
+  assert.deepEqual(await read(0),{used:1000,limit:0,retryAt:undefined})
+  assert.equal((await read(1)).retryAt,now()+day-1000)
+  assert.deepEqual(await ledger(state=>state.starts),starts)
+  const scheduler=createScheduler({ledger,now})
+  await assert.rejects(scheduler.run(spec(),ok),{code:'budget',scope:'daily',retryAt})
+  assert.equal(scheduler.stats().sent,0)
+  await scheduler.run(spec(2,'wikidata',{limits:limits(1200)}),ok)
+  assert.deepEqual(await read(1200),{used:1001,limit:1200,retryAt:undefined})
+  assert.equal(scheduler.stats().sent,1)
+  scheduler.close()
 })

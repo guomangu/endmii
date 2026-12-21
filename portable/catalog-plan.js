@@ -1,17 +1,24 @@
 import {technicalLabels} from './catalog-technical.js'
 // Local projections only. No transport, credentials or file handles enter the planner.
 const MiB=1024**2
+// A rolling device budget, independent of provider pacing and task limits.
+const dailyDefault=1000
+// desktop/src/local_state.rs reads at most 6 MiB per device record. Allocate
+// one quarter to 24h of metadata starts (512 bytes per JSON entry including
+// base64 overhead), leaving room for image starts, task groups and leases.
+export const dailyMax=Math.floor(6*MiB/4/512)
+export const dailyLimit=value=>Number.isSafeInteger(value)?Math.max(0,Math.min(value,dailyMax)):dailyDefault
 export const profiles={
-  economy:{group:2,task:100,providers:1,daily:1000,imageBytes:25*MiB},
-  standard:{group:3,task:500,providers:2,daily:1000,imageBytes:25*MiB},
-  rich:{group:5,task:5,providers:3,daily:1000,imageBytes:25*MiB}
+  economy:{group:2,task:100,providers:1,daily:dailyDefault,imageBytes:25*MiB},
+  standard:{group:3,task:500,providers:2,daily:dailyDefault,imageBytes:25*MiB},
+  rich:{group:5,task:5,providers:3,daily:dailyDefault,imageBytes:25*MiB}
 }
 export function settings(input,available=['tvmaze','wikidata','commons','wikipedia']){
   const profile=Object.hasOwn(profiles,input?.profile)?input.profile:'economy'
   const limits={}
   for(const [name,max] of Object.entries(profiles[profile])){
     const limit=input?.limits?.[name]
-    limits[name]=Number.isSafeInteger(limit)?Math.max(0,Math.min(limit,max)):max
+    limits[name]=name==='daily'?dailyLimit(limit):Number.isSafeInteger(limit)?Math.max(0,Math.min(limit,max)):max
   }
   const enabled=input?.enabled===true
   const providers=Array.isArray(input?.providers)?available.filter(id=>input.providers.includes(id)):[]
