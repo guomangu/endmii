@@ -148,8 +148,8 @@ test('S09–10 · P179 non traduit et P1545 par appartenance, ambiguïtés sans 
     qualifiers:{P1545:values.map(value=>({datavalue:{value}}))}})
   const details=entityDetails({id:'Q1',labels:{fr:{value:'Film'}},claims:{P179:[
     membership('Q2'),membership('Q3','2'),membership('Q4','1','2'),membership('Q5','II'),
-    {...membership('Q6','3'),rank:'deprecated'}]}},{Q3:{labels:{fr:{value:'Les Astres'}}}})
-  assert.deepEqual(details.sagaRelations,[{id:'Q2'},{id:'Q3',label:'Les Astres',language:'fr',rank:2},
+    {...membership('Q6','3'),rank:'deprecated'}]}},{Q3:{labels:{fr:{value:'Les Astres'}},descriptions:{fr:{value:'Cycle de films'}}}})
+  assert.deepEqual(details.sagaRelations,[{id:'Q2'},{id:'Q3',label:'Les Astres',summary:'Cycle de films',language:'fr',rank:2},
     {id:'Q4',rawRanks:['1','2']},{id:'Q5',rawRanks:['II']}])
 })
 

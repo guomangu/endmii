@@ -115,7 +115,7 @@ export function entityDetails(entity,people={}){
   const sagaRelations=[...relations].map(([id,ranks])=>{
     const rank=ranks.length===1&&/^0*[1-9]\d{0,6}$/.test(ranks[0])?Number(ranks[0]):undefined
     const fact=facts.find(f=>f.id===id&&f.property==='P179')
-    return compact({id,label:label(id),language:fact?.language,rank,rawRanks:rank?undefined:ranks})
+    return compact({id,label:label(id),summary:translated(people[id]?.descriptions,600),language:fact?.language,rank,rawRanks:rank?undefined:ranks})
   })
   const cast=[]
   for(const [key,role] of [['P57','Réalisation'],['P161','Interprétation'],['P175','Artiste']]){

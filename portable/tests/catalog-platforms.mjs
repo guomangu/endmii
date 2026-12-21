@@ -40,8 +40,10 @@ async function scenario(role,publisher,automatic){
       const claim=value=>({mainsnak:{datavalue:{value}}})
       if(q.get('ids')==='Q42') return Response.json({entities:{Q42:{id:'Q42',labels:{fr:{value:'Aube'}},
         descriptions:{fr:{value:'Résumé synthétique'}},claims:{P31:[claim({id:'Q11424'})],
-          P577:[claim({precision:11,time:'+2023-01-01T00:00:00Z'}),claim({precision:11,time:'+2019-01-01T00:00:00Z'})],P57:[claim({id:'Q7'})]}}}})
-      if(q.get('ids')==='Q7') return Response.json({entities:{Q7:{id:'Q7',labels:{fr:{value:'Cinéaste fictif'}}}}})
+          P577:[claim({precision:11,time:'+2023-01-01T00:00:00Z'}),claim({precision:11,time:'+2019-01-01T00:00:00Z'})],P57:[claim({id:'Q7'})],P179:[claim({id:'Q8'})],P272:[claim({id:'Q9'})]}}}})
+      if(q.get('ids')?.split('|').sort().join('|')==='Q7|Q8|Q9') return Response.json({entities:{
+        Q8:{id:'Q8',labels:{fr:{value:'Horizons'}},descriptions:{fr:{value:'Cycle fictif'}}},
+        Q9:{id:'Q9',labels:{fr:{value:'Studio fictif'}}},Q7:{id:'Q7',labels:{fr:{value:'Cinéaste fictif'}}}}})
       throw Error('unexpected query')
     }
     const {mount}=await import('./catalog-ui.js')
@@ -68,19 +70,20 @@ async function scenario(role,publisher,automatic){
     await seed.save(automatic&&sends?analyze(entries).rows:[],state)
     seed.close()
     let last,failed=false
-    const view=mount(session,{index:()=>index,mediaProgress:e=>last=e,report:()=>{failed=true}})
+    const view=mount(session,{index:()=>index,mediaProgress:e=>last=e,report:error=>{failed=String(error?.stack||error||'unknown')}})
     await view.load()
     if(sends&&!automatic) await view.start(['a'])
     if(automatic&&sends){
       for(let i=0;i<150&&!failed&&!['done','partial','failed'].includes(last?.phase);i++)
         await new Promise(resolve=>setTimeout(resolve,200))
       if(last?.origin!=='auto'||last.phase!=='done'||last.matched!==1)
-        throw Error('automatic '+last?.phase+' '+last?.summary)
+        throw Error('automatic '+last?.phase+' '+last?.summary+' '+failed)
     }
     const verify=row=>{
       if(requests.length!==(automatic&&sends?3:0)||scans!==Number(sends)) throw Error('unexpected replay '+requests.length+' '+scans)
       const item=row?.editorial
       if(automatic&&(!item?.automatic||item.id!=='Q42'||item.provider!=='Wikidata'||item.summary!=='Résumé synthétique'||
+        item.sagaRelations?.[0]?.summary!=='Cycle fictif'||item.studios?.[0]!=='Studio fictif'||
         item.directors?.[0]!=='Cinéaste fictif'||String(item.year)!=='2019'||row.conflicts?.length)) throw Error('metadata parity '+JSON.stringify(item))
     }
     const initial=await session.openMediaCatalog()
