@@ -306,7 +306,7 @@ async function verifiedDetails(api,id,kind,valid,required,choose,list,report){
 
 export async function autoEnrich({session,groups,config,allowed,taskId,signal,accept,choose,reason,
   evaluations,confirming=false,progress=()=>{}}){
-  const stats={reasons:{},examined:0,requested:0,matched:0,files:0,ambiguous:0,errors:0,stopped:false,
+  const stats={reasons:{},examined:0,requested:0,matched:0,files:0,ambiguous:0,errors:0,deferred:0,failures:{},stopped:false,
     works:0,total:0,processed:0,sent:0,hits:0,merged:0,active:0,queued:0}
   const codes=new Set(['private','protected','unsupported','incomplete','denied','ambiguous','missing','partial','error'])
   function report(code){
@@ -375,10 +375,9 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
     if(event!=='queued') stats[event]++
     progress({...stats})
   }
-  const paused=new Set()
+  const paused=new Map()
   for(const {id,provider,list,conflict} of queue){
     if(conflict){report('ambiguous');stats.ambiguous++;stats.processed++;continue}
-    if(paused.has(provider)){report('error');stats.processed++;continue}
     if(!active()){stats.stopped=true;break}
     if(!id.saved&&!id.year&&provider==='wikidata'&&new Set(list.map(row=>normalized(row.knownTags.title))).size<2){
       report('incomplete')
@@ -414,6 +413,13 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       if(evaluations.size>=512) evaluations.delete(evaluations.keys().next().value)
       evaluations.set(digest,{reason,until,options})
     }
+    // A cached decision or a conflict never needs the suspended provider.
+    if(paused.has(provider)){
+      if(paused.get(provider)) stats.deferred++
+      else report('denied')
+      stats.processed++
+      continue
+    }
     const api=scopedProvider(session,{taskId,groupId:row.group||row.id,allowed:valid,signal,deferred:true,onTransfer})
     try{
       stats.requested++
@@ -445,23 +451,31 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
         stats.files+=changed.length
       }
     }catch(error){
-      if(active()){
-        const denied=error.code==='denied'
-        report(denied?'denied':'error')
-        stats.errors++
-        if(denied||['invalid','storage','cancelled'].includes(error.code))
-          stats.blocked=(stats.blocked||0)+1
-      }
-      if(active()&&['network','limit','budget'].includes(error.code)){
-        stats.retryAt=Math.max(stats.retryAt||0,error.retryAt||Date.now()+60000)
-      }
-      if(active()&&error.code==='budget'&&error.groupOnly) continue
-      if(active()&&['limit','denied','network'].includes(error.code)){
-        paused.add(provider)
+      if(!active()){stats.stopped=true;break}
+      const code=error?.code
+      const cause=code==='budget'?
+        (error.groupOnly||error.scope==='group'?'groupBudget':error.scope==='task'?'taskBudget':
+          error.scope==='daily'?'dailyBudget':'budget'):
+        ['network','limit','storage','invalid','denied','cancelled'].includes(code)?code:'unknown'
+      const failures=stats.failures[provider]||{}
+      stats.failures={...stats.failures,[provider]:{...failures,[cause]:(failures[cause]||0)+1}}
+      report(cause==='denied'?'denied':'error')
+      stats.errors++
+      // Group and task quotas do not refill on a one-minute timer.
+      const deadline=Number.isSafeInteger(error?.retryAt)&&error.retryAt>Date.now()?error.retryAt:0
+      const retry=cause==='network'||cause==='limit'||(cause==='dailyBudget'&&deadline>0)
+      if(retry){
+        stats.retryAt=Math.max(stats.retryAt||0,deadline||Date.now()+60000)
+        stats.deferred++
+      }else stats.blocked=(stats.blocked||0)+1
+      if(cause==='groupBudget') continue
+      if(['limit','denied','network'].includes(cause)){
+        paused.set(provider,retry)
         stats.stopped=true
         continue
       }
-      if(!active()||['budget','storage','cancelled'].includes(error.code)){
+      if(['budget','storage','cancelled'].includes(code)){
+        if(retry) stats.deferred+=stats.total-stats.processed-1
         stats.stopped=true
         break
       }

@@ -471,3 +471,31 @@ for(const type of ['film','music']){
     assert.equal(urls.length,2)
   })
 }
+
+test('RC40 · 51 décisions dont 45 budgets de groupe épuisés, sans minuteur de reprise',async t=>{
+  const {urls,run,session}=await fixture(t,()=>[])
+  configureOnline(session,settings({...config,limits:{group:0}}))
+  const rows=Array.from({length:51},(_,i)=>({...series,id:String(i),group:'g'+i,title:'Horizon '+i}))
+  let left=6
+  const evaluations={get:()=>left-->0?{reason:'missing',until:Date.now()+60000}:undefined}
+  const stats=await run([rows],{evaluations})
+  assert.equal(stats.total,51)
+  assert.equal(stats.processed,51)
+  assert.equal(stats.errors,45)
+  assert.equal(stats.blocked,45)
+  assert.equal(stats.deferred,0)
+  assert.equal(stats.retryAt,undefined)
+  assert.deepEqual(stats.failures,{tvmaze:{groupBudget:45}})
+  assert.equal(urls.length,0)
+})
+
+test('Un échec réseau suspend le fournisseur sans inventer des erreurs supplémentaires',async t=>{
+  const {urls,run}=await fixture(t,()=>{throw new TypeError('Horizon')})
+  const rows=Array.from({length:5},(_,i)=>({...series,id:String(i),group:'g'+i,title:'Horizon '+i}))
+  const result=await run([rows])
+  assert.equal(result.errors,1)
+  assert.equal(result.deferred,5)
+  assert.deepEqual(result.failures,{tvmaze:{network:1}})
+  assert.equal(urls.length,1)
+  assert.ok(result.retryAt>Date.now())
+})
