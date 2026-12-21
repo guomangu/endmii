@@ -744,8 +744,7 @@ export function mount(session,actions){
         finalNote=result.blocked?'Publication partielle · sources en attente de droits':
           !ready?'Catalogue enregistré · affichage en attente':result.received||result.settingsChanged||result.localChanged?'Catalogue reçu du coffre':
           remoteCatalog?'Catalogue publié':'Partage désactivé'
-        if(deferredRun?.stage==='waiting') finalNote+=' · Analyse partielle en attente'+
-          (deferredRun.retryAt?' · reprise à partir du '+new Date(deferredRun.retryAt).toLocaleString('fr-FR'):'')
+        if(deferredRun?.stage==='waiting') finalNote+=' · '+waitingNote(deferredRun)
         notify(run,phase,{...result,summary:finalNote})
         status()
       }catch(error){
@@ -789,6 +788,11 @@ export function mount(session,actions){
   const signatureForRun=()=>JSON.stringify([taskId,applied,revision,scanRoots])
   const combine=(a,b)=>a===null||b===null?null:[...new Set([...(a||[]),...b])]
   const alive=run=>!closed&&!session.locked&&activeRun===run&&!run.cancelled
+  function waitingNote(run){
+    const count=run.remaining
+    return 'Analyse partielle en attente'+(count?' · '+count+(count===1?' recherche reportée':' recherches reportées'):'')+
+      (run.retryAt?' · reprise à partir du '+new Date(run.retryAt).toLocaleString('fr-FR'):'')
+  }
   function retry(run){
     clearTimeout(retryTimer)
     deferredRun=run
@@ -966,10 +970,9 @@ export function mount(session,actions){
       growth('series','série'),growth('episodes','épisode'),
       network?'Synchronisation en attente':'',
       postponed?postponed+(postponed===1?' recherche reportée':' recherches reportées'):'',
-      stats?.blocked?stats.blocked+' recherche(s) bloquée(s)':'',
-
+      stats?.blocked?stats.blocked+(stats.blocked===1?' recherche bloquée':' recherches bloquées'):'',
       !online||!config.automatic?'Enrichissement en ligne désactivé':''].filter(Boolean).join(' · ')
-    const next=delayed?{id:run.id,roots:combine(pending?.roots,roots),stage:'waiting',network,
+    const next=delayed?{id:run.id,remaining:postponed,roots:combine(pending?.roots,roots),stage:'waiting',network,
       revision:session.revision,version:1,attempt:run.attempt+1,
       retryAt:Math.max(stats?.retryAt||0,Date.now()+(changed?1800:Math.min(900000,15000*2**Math.min(6,run.attempt))))}:undefined
     const waiting=next||((pending&&pending.id!==run.id&&JSON.stringify(pending.roots)!==JSON.stringify(roots))?pending:undefined)
@@ -1006,6 +1009,7 @@ export function mount(session,actions){
     }
     if(!available){
       deferredRun=data.state?.analysisRun||undefined
+      if(deferredRun?.stage==='waiting') finalNote=waitingNote(deferredRun)
       if(data.state?.queuedRoots!==undefined)
         deferredRun={...deferredRun,roots:combine(deferredRun?.roots,data.state.queuedRoots),retryAt:0}
     }
@@ -1840,7 +1844,7 @@ export function mount(session,actions){
       if(g.ambiguous) ambiguous++
       duplicates+=Math.max(0,g.duplicates-(old?.duplicates||0))
     }
-    return after.size?[created+(created===1?' saga créée':' sagas créées'),expanded+(expanded===1?' enrichie':' enrichies'),
+    return created||expanded||ordered||ambiguous||duplicates?[created+(created===1?' saga créée':' sagas créées'),expanded+(expanded===1?' enrichie':' enrichies'),
       ordered+(ordered===1?' réordonnée':' réordonnées'),ambiguous+(ambiguous===1?' ambiguë':' ambiguës'),
       duplicates+(duplicates===1?' variante regroupée':' variantes regroupées')].join(' · '):''
   }
