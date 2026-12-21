@@ -4,15 +4,16 @@ import {displayKey} from './catalog-relations.js'
 const string=(s,n=512)=>typeof s==='string' && s.length<=n ? s : ''
 const key=s=>s.normalize('NFC').toLowerCase()
 const clean=s=>s.normalize('NFC').replace(/[\u202a-\u202e\u2066-\u2069]/g,'').replace(/[._\s]+/g,' ').trim()
-const generic=/^(?:films?|videos?|vidéos?|downloads?|téléchargements?|series|séries|divers|archives|vrac|anime|music|musique|audio|backup|4k|à trier)$/i
+const generic=/^(?:films?|videos?|vidéos?|downloads?|téléchargements?|series|séries|divers|archives|vrac|anim[ée]s?|shows?|tv|music|musique|audio|backup|4k|à trier)$/i
 const seasonName=/^(?:season|saison|staffel|temporada|s) ?(\d{1,3})$/i
 const extraFolder=/^(?:extras?|bonus|trailers?|teasers?|featurettes?|behind the scenes|deleted scenes|making of|coulisses|scènes coupées|samples?|interviews)$/i
 function seasonFolder(name,show){
+  name=labelFor(name).replace(/ +[-–—]$/,'')
   const simple=seasonName.exec(name)
   if(simple) return simple
   // A repeated show name followed by a season and its broadcast year.
-  const part=/^(.+?) +[-–—] +(?:season|saison|staffel|temporada|s) ?(\d{1,3})(?: \((?:19|20)\d\d\))?$/i.exec(name)
-  if(part&&show&&key(part[1])===key(show)) return [name,part[2]]
+  const part=/^(.+?) +(?:[-–—] +)?(?:season|saison|staffel|temporada|s) ?(\d{1,3})(?: \((?:19|20)\d\d\))?$/i.exec(name)
+  if(part&&show&&key(part[1])===key(show.replace(/ \((?:19|20)\d\d\)$/,""))) return [name,part[2]]
 }
 const discName=/^(?:disc|disk|cd|disque) ?(\d{1,3})$/i
 const episodePattern=/(?:^| )(?:s(?:aison|eason)?|staffel|temporada) ?(\d{1,3}) ?(?:épisode|episode|ep|e) ?(\d+)|(?:^| )(\d{1,2})x(\d{1,3})\b|(?:^| )(?:épisode|episode|ep?) ?(\d+)\b/i
@@ -347,16 +348,21 @@ function classify(e,folders,stem,isAudio,neighbours){
   }
   const series=episodePattern.exec(label)
   const numeric=/^\d{1,3}$/.test(label)
-  const numbered=season&&/^(\d{1,3}) +[-–—] +(?=\p{L})/u.exec(label)
+  // The folder supplies the season, never a conflicting show identity.
+  const ownTitle=contextTitle?.replace(/ \((?:19|20)\d\d\)$/,'')
+  const matchesShow=value=>ownTitle&&!generic.test(ownTitle)&&comparable(value)===comparable(ownTitle)
+  const named=!series&&season&&/^(.+?) +[-–—] +(\d{1,3})(?: +[-–—] +(.+))?$/.exec(label)
+  const numbered=named&&matchesShow(named[1])?[null,named[2]]:season&&/^(\d{1,3}) +[-–—] +(?=\p{L})/u.exec(label)
   if(series||season&&numeric||numbered){
     const n=series?.[1]??series?.[3]
     const first=Number(series?.[2]??series?.[4]??series?.[5]??numbered?.[1]??label)
     const prefix=series?label.slice(0,series.index).trim().replace(/ +[-–—]$/,''):''
-    const title=prefix||contextTitle
+    const title=matchesShow(prefix)?contextTitle:prefix||contextTitle
     const suffix=series?label.slice(series.index+series[0].length):''
     const episodes=episodeNumbers(first,suffix)
     if(!episodes){ row.reason='Numérotation multiple incohérente'; return row }
     if(n!=null&&season&&+n!==+season[1]){ row.reason='Saisons contradictoires'; return row }
+    if(named&&numbered&&named[3]) row.episodeTitle=named[3]
     row.episodes=episodes
     if(n!=null||season) row.season=Number(n??season[1])
     else { row.reason='Saison à confirmer'; return row }
@@ -485,7 +491,7 @@ function contextualize(row,stem,context){
 
 // Private comparison token, stored inside the encrypted record. It records
 // only the dependencies used by classify/contextualize, never content equality.
-export const grammarVersion=name=>audio.test((name||'').split('.').pop().toLowerCase())?9:10
+export const grammarVersion=name=>audio.test((name||'').split('.').pop().toLowerCase())?9:11
 function dependencies(e,folders,stem,context){
   const b=candidateOf(context.series.get(e.parent))
   let series=null
@@ -501,7 +507,7 @@ function dependencies(e,folders,stem,context){
   // no repeated field names or duplicated immediate parent id in every record.
   return JSON.stringify([grammarVersion(e.name),e.parent,e.name,e.size,e.mime,e.modified,e.revision,e.importedAt,e.media,
     e.knownTags,e.partial,...folders.map((f,i)=>i?[f.id,string(f.name,1024)]:string(f.name,1024)),
-    series,...(context.absolute.has(e.parent)&&grammarVersion(e.name)===10?[candidateOf(context.absolute.get(e.parent))]:[]),ids?.length<=8?ids.slice().sort():ids?'overflow':null])
+    series,...(context.absolute.has(e.parent)&&grammarVersion(e.name)!==9?[candidateOf(context.absolute.get(e.parent))]:[]),ids?.length<=8?ids.slice().sort():ids?'overflow':null])
 }
 
 export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
