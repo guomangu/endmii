@@ -145,3 +145,26 @@ test('G03 · cinq apparitions, une lecture et une URL, retrait en cours de charg
   controller.abort()
   await assert.rejects(fetch(seen[0]))
 })
+
+test('V3 · seconde visite des 84 cartes, quota réduit et révocation avant éviction',async t=>{
+  const {db,controller}=fixture()
+  const session={access:'owner',signal:controller.signal,hasEntry:()=>true}
+  const cache=await createArtCache(session,key,identity,db)
+  const thumb=new Blob([jpg,new Uint8Array(32000-jpg.size)],{type:'image/jpeg'})
+  for(let i=1;i<=84;i++) assert.ok(await cache.save('a',ref(i),thumb))
+  const hits=async()=> {
+    let count=0
+    for(let i=1;i<=84;i++) if(await cache.read('a',ref(i))) count++
+    return count
+  }
+  assert.equal(await hits(),84)
+  Object.defineProperty(navigator,'storage',{configurable:true,value:{estimate:async()=>({quota:4000000,usage:3900000})}})
+  t.after(()=>{delete navigator.storage})
+  const limited=await createArtCache(session,key,identity,db)
+  assert.equal(await limited.save('a',ref(85),thumb,()=>false),false)
+  assert.equal(await hits(),84)
+  assert.equal(await limited.save('a',ref(85),thumb),false)
+  assert.equal(await hits(),84)
+  await cache.purge()
+  assert.equal(db._raw.size,0)
+})

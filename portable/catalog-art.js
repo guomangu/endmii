@@ -5,11 +5,24 @@ import {catalogBackend} from './local-index.js'
 import {validJpeg,creditUrl} from './catalog-online.js'
 
 const encode=new TextEncoder(), decode=new TextDecoder('utf-8',{fatal:true})
-export async function createArtCache(session,key,identity,db=catalogBackend(identity),capacity=48){
+export async function createArtCache(session,key,identity,db=catalogBackend(identity),capacity=globalThis.guuuLocalState?48:192){
   const scope=await sha256(JSON.stringify(['art-v1',identity.profileId,identity.prefix,identity.origin,session.access]))
   const address=async slot=>'guuu.index.v1.'+await sha256(scope+'|'+slot)
   const head=await address('directory')
   const aad=ref=>'GUUU-catalog-art-v1|'+scope+'|'+ref
+  // Keep the address space stable across visits, even when free space changes.
+  // Reserve at most a tenth of free origin storage for new artwork.
+  let budget
+  async function imageBudget(){
+    if(globalThis.guuuLocalState) return 1536000
+    const cap=8192000
+    try{
+      const {usage,quota}=await globalThis.navigator.storage.estimate()
+      if(Number.isFinite(quota)&&Number.isFinite(usage))
+        return Math.max(0,Math.min(cap,Math.floor((quota-usage)/10)))
+    }catch{ /* Optional browser estimate. Quota errors still fail closed. */ }
+    return cap
+  }
   let chain=Promise.resolve()
   const check=id=>{
     if(!key||session.signal.aborted||!session.hasEntry(id)) throw new Error('Illustration indisponible.')
@@ -46,8 +59,10 @@ export async function createArtCache(session,key,identity,db=catalogBackend(iden
       if(!ref||blob.type!=='image/jpeg'||blob.size>512000) return false
       const bytes=new Uint8Array(await blob.arrayBuffer())
       if(!validJpeg(bytes)) return false
+      const maxBytes=await (budget??=imageBudget())
+      if(!valid() || bytes.length>maxBytes) return false
       const items=(await directory()).filter(x=>x.ref!==ref)
-      const maxBytes=globalThis.guuuLocalState?1536000:8192000
+      if(!valid()) return false
       let total=items.reduce((sum,x)=>sum+x.size,bytes.length)
       while(items.length>=capacity||total>maxBytes){
         const old=items.shift()
