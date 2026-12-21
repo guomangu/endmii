@@ -155,3 +155,38 @@ test('Événements locaux, dates ambiguës, leçons et contradiction de saison',
   assert.deepEqual([r.l.module,r.l.lesson,r.l.season],[1,7,undefined])
   assert.ok(r.bad.review&&!r.bad.episodes)
 })
+
+test('RC43 · positions multiples et séparateur de multiplication',()=>{
+  const read=name=>analyze([file('v','Aube.'+name+'.mkv')]).rows[0]
+  for(const [name,episodes] of [['1x02x03',[2,3]],['1×02',[2]]]){
+    const row=read(name)
+    assert.deepEqual([row.type,row.title,row.season,row.episodes],['series','Aube',1,episodes])
+  }
+  for(const name of ['1920x1080','4K','1080p','1x03x02','1x02x02']){
+    const row=read(name)
+    assert.ok(row.review&&!row.episodes&&!row.absolute,name)
+  }
+})
+
+test('RC43 · animation, résolution isolée et révision de diffusion',async()=>{
+  const {automaticIdentity}=await import('../catalog-batch.js')
+  const read=(name,dir='Orbite Saison 02')=>analyze([folder('a','Animés'),folder('d',dir,'a'),file('v',name+'.mkv','d')]).rows[0]
+  for(const name of ['480','576','720','1080','4K','VID_20240229_120000']){
+    const row=read(name)
+    assert.ok(!row.episodes&&!row.absolute,name)
+    assert.equal(automaticIdentity(row),undefined,name)
+  }
+  const first=read('01','Orbite S02 480p')
+  assert.deepEqual([first.title,first.season,first.episodes],['Orbite',2,[1]])
+  assert.equal(automaticIdentity(first),undefined)
+  assert.equal(read('01','Orbite [480p]').title,'Orbite')
+  const revised=read('Soleil - [12v2] - Nuit','Soleil')
+  assert.deepEqual([revised.title,revised.absolute,revised.releaseRevision],['Soleil',12,2])
+})
+
+test('RC43 · une piste collée à l’artiste ne masque pas un conflit de tags',()=>{
+  const [track]=analyze([file('a','01-Artiste - Chanson.mp3')]).rows
+  assert.deepEqual([track.track,track.artist,track.title],[1,'Artiste','Chanson'])
+  const [conflict]=analyze([{id:'b',name:'Artiste - Album - 03 - Titre.mp3',knownTags:{track:5}}]).rows
+  assert.equal(conflict.review,true)
+})
