@@ -117,7 +117,7 @@ export function projectEditorial(list,item){
       const proof=row.providerPosition
       const mapped=proof?.mapping==='verified'&&proof.provider===item.provider&&
         proof.showId===item.id&&Number.isSafeInteger(row.absolute)&&proof.absolute===row.absolute&&ids.get(proof.episodeId)
-      editorial.episodes=mapped?[mapped]:(row.episodes||[]).map(n=>positions.get(row.season+':'+n)).filter(Boolean)
+      editorial.episodes=mapped?[mapped]:row.absolute!=null?[]:(row.episodes||[]).map(n=>positions.get(row.season+':'+n)).filter(Boolean)
     }
     return {...row,editorial}
   })

@@ -151,10 +151,10 @@ export function batchPanel(container,{session,groups,config,allowed,taskId,signa
 // guesses (translations, folder aliases, track names) are ever submitted.
 const normalized=value=>typeof value==='string'?value.normalize('NFC').trim()
   .toLowerCase().replace(/’/g,"'").replace(/×/g,'x').replace(/\s+/g,' '):''
-function automaticIdentity(row,localOnly=false){
+export function automaticIdentity(row,localOnly=false){
   const saved=row.editorial
   if(saved&&!(saved.automatic===true&&saved.schema!==3&&row.type==='series'&&saved.provider==='TVmaze'&&creditUrl(saved))) return
-  if(!eligibleSource(row)||row.manual||row.personal||row.veto||row.separated||
+  if(!eligibleSource(row)||row.workConflict||row.manual||row.personal||row.veto||row.separated||
     row.relations?.length||row.partial||row.compilation||row.excluded||row.rejected||
     !['series','film','music'].includes(row.type)) return
   const undated=row.type==='series'&&row.year==null
@@ -174,7 +174,7 @@ function automaticIdentity(row,localOnly=false){
   const provider=row.type==='series'?'TVmaze':'Wikidata'
   const year=undated||albumWithoutYear?'':String(row.year), name=normalized(term)
   // Never send a folder inferred from bare episode numbers or personal paths.
-  if(undated&&!localOnly&&(!row.name||!normalized(row.name.replace(/[._]+/g,' ')).startsWith(name+' '))) return
+  if((undated||row.type==='series'&&row.seriesRoot)&&!localOnly&&(!row.name||!normalized(row.name.replace(/[._]+/g,' ')).startsWith(name+' '))) return
   return {provider,term,year,name,artist,saved,key:JSON.stringify([row.type,name,year,artist,undated||albumWithoutYear?row.group:null,saved?.id])}
 }
 

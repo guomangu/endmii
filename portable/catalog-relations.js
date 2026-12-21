@@ -78,7 +78,69 @@ export function isVerified(row){
   return (row.type==='film'||row.type==='music')&&item.provider==='Wikidata'&&/^Q[1-9]\d{0,14}$/.test(item.id)
 }
 
+// Resolve authorised rows together, never by traversing provider edges.
+// group survives storage and rescans. Only the view gets a partition key
+// when a local component contains incompatible editions or adaptations.
+export function resolveWorks(rows){
+  const result=new Map(),components=new Map(),roots=new Map()
+  for(const row of rows){
+    result.set(row.id,row)
+    if(!['series','film','music'].includes(row.type)||row.removed||!usable(row.group)||row.group===row.id) continue
+    const local=row.group
+    if(row.veto||row.separated||rejected(row,local)){
+      result.set(row.id,{...row,workIdentity:row.id})
+      continue
+    }
+    if(!components.has(local)) components.set(local,[])
+    components.get(local).push(row)
+  }
+  for(const [local,list] of components){
+    if(list.length<2&&!isVerified(list[0])) continue
+    const proofs=new Set(),years=new Set(),editions=new Set()
+    for(const row of list){
+      if(row.year) years.add(String(row.year))
+      editions.add(normalized(row.edition))
+      if(!isVerified(row)) continue
+      proofs.add(JSON.stringify([row.editorial.provider,row.editorial.id]))
+      if(row.editorial.year) years.add(String(row.editorial.year))
+    }
+    const conflict=proofs.size>1||years.size>1||editions.size>1
+    if(!conflict&&proofs.size===1&&list[0].type==='series'&&
+      list.every(row=>!row.review&&!row.personal&&!row.excluded&&!row.conflicts?.length&&
+        !row.relations?.length&&!row.rejectedGroups?.length&&(!row.editorial||isVerified(row)))){
+      const external=confirmedKey(list.find(isVerified))
+      if(external!==local){
+        if(!roots.has(external)) roots.set(external,[])
+        roots.get(external).push(list)
+      }
+    }
+    if(!conflict&&(!proofs.size||list.every(isVerified))) continue
+    for(const row of list){
+      if(!conflict&&displayKey(row)===local) continue
+      const item=isVerified(row)?row.editorial:null
+      const workIdentity=conflict?JSON.stringify(['partition',local,row.type,item?.provider,item?.id,
+        String(row.year||item?.year||''),normalized(row.edition)]):local
+      result.set(row.id,{...row,workIdentity,workConflict:conflict})
+    }
+  }
+  // Share one card across separate roots only on direct, compatible proof.
+  // Never write this alias back or copy the remote data to local episodes.
+  for(const [workIdentity,lists] of roots){
+    if(lists.length<2) continue
+    for(const list of lists) for(const row of list) result.set(row.id,{...row,workIdentity})
+  }
+  return result
+}
+
 export function displayKey(row){
+  if(row.workIdentity) return row.workIdentity
+  // A file verified by TVmaze and its unverified neighbours retain the
+  // same physical series identity, including absolute-only episodes.
+  if(row.type==='series'&&(row.seriesRoot||row.absolute!=null)) return key(row)
+  return confirmedKey(row)
+}
+
+function confirmedKey(row){
   const local=key(row), item=row.editorial
   if(!isVerified(row)||row.relations?.length||local===row.id||!usable(local)||
     local.startsWith('["manual",')) return local
