@@ -141,7 +141,7 @@ export function progressState(event,previous){
     technical:'Pistes vidéo',inventory:'Analyse des fichiers',analysis:'Classement',online:'Métadonnées',enrich:'Métadonnées',
     publish:'Enregistrement et publication',project:'Mise à jour de la médiathèque',
     present:'Affichage des résultats',received:'Catalogue reçu du coffre',
-    waiting:'Analyse en attente',paused:'Analyse suspendue',cancelled:'Analyse annulée',
+    waiting:'Analyse en attente',paused:'Analyse suspendue',cancelled:'Analyse arrêtée · fiches enregistrées conservées',
     failed:'Analyse interrompue',error:'Analyse interrompue',partial:'Analyse partielle',
     done:complete?'Analyse terminée':'Analyse partielle'
   }[phase]||'Médiathèque'
