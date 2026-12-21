@@ -290,3 +290,65 @@ test('V3 · album sans année, artiste et deux pistes concordantes, aucun titre 
   assert.equal(saved[0].item.year,'2022')
   assert.ok(urls.every(url=>!url.includes('Nord')&&!url.includes('Sud')))
 })
+
+import {displayKey,resolveWorks} from '../catalog-relations.js'
+import {createCatalog,openCatalog} from '../catalog-store.js'
+test('V5 MIX · une série stable au rechargement chiffré, sans position inventée',async t=>{
+  const entry={...show,name:'Bleach',_embedded:{episodes:[{id:158524,season:2008,number:14}]}}
+  const {urls,saved,run,session}=await fixture(t,url=>url.pathname.startsWith('/search')?[{show:entry}]:entry)
+  const {rows}=analyze([...tree,...['Bleach - 167 - Titre','Bleach - 168 - Titre','169']
+    .map((name,i)=>({name:name+'.mkv',id:'mix'+i,parent:'b'}))])
+  const local=rows[0].group
+  assert.deepEqual(rows.map(r=>r.absolute),[167,168,169])
+  assert.equal((await run([rows])).matched,1)
+  assert.equal(urls.length,2)
+  assert.ok(urls.every(url=>!url.includes('169')&&!url.includes('Titre')))
+  const {list,item}=saved[0]
+  const enriched=new Map(projectEditorial(list,item).map(r=>[r.id,r]))
+  const mixed=rows.map(row=>enriched.get(row.id)||row)
+  const db=createMemoryIndexBackend(),profile={profileId:'mix',origin:'localhost',prefix:'test'}
+  const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+  session.hasEntry=id=>rows.some(r=>r.id===id)
+  session.openMediaCatalog=()=>createCatalog(session,key,profile,null,db)
+  const store=await openCatalog(session)
+  await store.save(rows)
+  await store.save([...enriched.values()],{}, {automatic:true})
+  store.close()
+  const restored=await openCatalog(session)
+  const after=(await restored.load()).rows
+  restored.close()
+  for(const scope of [rows,mixed,after]){
+    assert.equal(scope.length,3)
+    assert.deepEqual(new Set(scope.map(displayKey)),new Set([local]))
+    assert.ok(scope.every(row=>!row.providerPosition&&!row.editorial?.episodes?.length))
+  }
+  assert.equal(after.filter(row=>row.editorial?.id===show.id).length,2)
+  assert.equal((await run([after])).requested,0)
+  assert.equal(urls.length,2)
+})
+test('V5 · des adaptations incompatibles ne fusionnent pas par un voisin local',()=>{
+  const base={...series,seriesRoot:'root',absolute:168}
+  const named={...base,editorial:{automatic:true,provider:'TVmaze',id:123}}
+  const bare={...base,id:'c'}
+  for(const patch of [{editorial:{...named.editorial,id:456}},{edition:'live'},{year:2009}]){
+    const other={...named,id:'b',...patch}
+    const resolved=[...resolveWorks([named,bare,other]).values()]
+    assert.equal(new Set(resolved.map(displayKey)).size,3)
+    assert.ok(resolved.every(row=>row.workConflict&&row.group===base.group))
+    assert.equal(new Set([...resolveWorks([bare,named]).values()].map(displayKey)).size,1)
+  }
+  assert.equal(named.workConflict,undefined)
+  const stale={...base,season:1,episodes:[2]}
+  assert.deepEqual(projectEditorial([stale],{...named.editorial,episodes:[{season:1,number:2}]})[0].editorial.episodes,[])
+})
+
+test('V5 · seules les racines autorisées et directement corroborées partagent leur carte',()=>{
+  const first={...series,seriesRoot:'one',editorial:{automatic:true,provider:'TVmaze',id:123}}
+  const second={...first,id:'b',group:'g2',seriesRoot:'two'}
+  const bare={...second,id:'c',editorial:undefined}
+  const keys=rows=>new Set([...resolveWorks(rows).values()].map(displayKey))
+  assert.equal(keys([first,second,bare]).size,1)
+  assert.equal(keys([first,bare]).size,2)
+  assert.equal(keys([first,{...second,veto:true},bare]).size,3)
+  assert.equal(keys([first,{...second,edition:'Longue'},bare]).size,3)
+})
