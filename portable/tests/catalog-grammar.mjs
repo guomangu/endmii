@@ -113,3 +113,14 @@ test('Un dossier technique ou un coffret mixte ne valide pas une séquence nue',
     assert.ok(analyze(entries).rows.every(r=>r.type==='unknown'))
   }
 })
+
+test('Le nom intégral de diffusion répété précède le numéro, la contradiction de saison reste locale',()=>{
+  const name='Astres - Saison 02 (2005) MULTi 1080p x265'
+  const entries=[folder('Animés'),folder(name,'Animés'),folder('Saison 1',name),
+    file(name+' - 01',name),file('02','Saison 1'),file('03','Saison 1')]
+  const rows=analyze(entries).rows
+  assert.equal(new Set(rows.map(r=>r.group)).size,3)
+  const first=rows.find(r=>!r.review)
+  assert.deepEqual([first.title,first.season,first.episodes,first.year],['Astres',2,[1],2005])
+  assert.equal(rows.filter(r=>r.review&&!r.season&&!r.episodes).length,2)
+})

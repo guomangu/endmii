@@ -330,18 +330,26 @@ function classify(e,folders,stem,isAudio,neighbours,sequence){
     row.reason='Saisons contradictoires'
     return row
   }
-  if(show&&!neighbours){
-    const bare=/^(?:(?:e|ep|épisode|episode) *)?(\d{1,4})(?:v\d{1,2})?$/iu.exec(label)
-    const position=bare&&+bare[1]
+  if(show){
+    // Compare the full raw directory before stripping season and release
+    // suffixes. A number in the release name is not the episode.
+    const raw=separators(clean(stem))
+    const directory=separators(rawTitle)
+    const repeated=key(raw.slice(0,directory.length))===key(directory)&&
+      /^ *- *(\d{1,4})(?:v(\d{1,2}))?(?: +- +(.+))?$/u.exec(raw.slice(directory.length))
+    const bare=!neighbours&&/^(?:(?:e|ep|épisode|episode) *)?(\d{1,4})(?:v\d{1,2})?$/iu.exec(label)
+    const position=Number(repeated?.[1]||bare?.[1])
     if(position&&!resolution(position)&&!(position>=1800&&position<=2099)){
-      row.folderOnly=true
+      if(!repeated) row.folderOnly=true
+      if(repeated?.[2]) row.releaseRevision=+repeated[2]
+      if(repeated?.[3]) row.episodeTitle=packLabel(repeated[3])
       if(sequence) row.sequence=true
+      const result=localSeries()
       if(season||show.season!=null){
         row.episodes=[position]
         row.season=season?+season[1]:show.season
       }else row.absolute=position
-      const result=localSeries()
-      if(!sequence&&!season&&!arc&&show.season==null){
+      if(!repeated&&!sequence&&!season&&!arc&&show.season==null){
         result.review=true
         result.reason='Série proposée par le dossier, position à confirmer'
       }
