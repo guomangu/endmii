@@ -1,5 +1,4 @@
-// Presentation only. Every invocation rebuilds authorized memberships. The
-// previous assignment contains IDs only and cannot restore a revoked source.
+// Each authorized work appears once per group. Memberships are rebuilt on every projection.
 import {displayKey} from './catalog-relations.js'
 
 const labels={
@@ -19,7 +18,7 @@ const isolate=r=>r.separated||r.veto||r.rejectedGroups?.includes(r.group)
 const identity=r=>JSON.stringify([r.type,isolate(r)?r.id:displayKey(r)])
 const year=([r])=>Number(r.year||r.editorial?.year)||Infinity
 
-export function projectPage(lists,source=r=>r,{query='',filter='',limits={},pinned=[],reserved=new Map()}={}){
+export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[]}={}){
   const words=search(query).split(' ').filter(Boolean)
   const works=new Map(), seen=new Set(), files=new Map()
   for(const list of lists) for(const row of list){
@@ -116,7 +115,7 @@ export function projectPage(lists,source=r=>r,{query='',filter='',limits={},pinn
   }
   const filters=[{id:'',label:'Tous'},...kinds.filter(id=>types.has(id)).map(id=>({id,label:labels[id]})),
     ...[...options.values()].sort((a,b)=>order.compare(a.label,b.label))]
-  const families=[], candidates=[]
+  const families=[]
   const pins=new Set(pinned)
   for(const [id,label] of Object.entries(labels)){
     if(!axes.has(id)) continue
@@ -129,46 +128,7 @@ export function projectPage(lists,source=r=>r,{query='',filter='',limits={},pinn
     groups.sort((a,b)=>Number(b.pinned)-Number(a.pinned)||Number(a.id===id+':all')-Number(b.id===id+':all')||
       b.total-a.total||order.compare(a.label,b.label))
     families.push({id,label,groups})
-    const panels=groups.slice(0,limits[id]??10)
-    // Keep the entire destination, but do not compete with its own themes.
-    const covered=new Set()
-    if(panels.some(g=>g.id===id+':all')){
-      for(const g of panels) if(g.id!==id+':all' && (g.pinned||g.total>=2)){
-        for(const list of g.items) covered.add(list)
-      }
-    }
-    for(const g of panels){
-      if(g.total<2 && !g.pinned && g.id!==id+':all' && id!=='resume' && id!=='favorite') continue
-      const pool=g.id===id+':all' && covered.size?g.items.filter(list=>!covered.has(list)):g.items
-      candidates.push({g,pool,priority:id==='resume'?0:g.pinned?1:['country','language','resolution'].includes(id)?4:g.id===id+':all'?3:2,cursor:0})
-    }
+    for(const g of groups) g.visible=g.items.slice(0,10)
   }
-  candidates.sort((a,b)=>a.priority-b.priority||a.g.total-b.g.total)
-  const assigned=new Map()
-  function take(g,list){
-    if(assigned.has(list[0].id)||g.visible.length>=10) return false
-    for(const row of list) assigned.set(row.id,g.id)
-    g.visible.push(list)
-    return true
-  }
-  if(reserved.size) for(const {g} of candidates){
-    for(const list of g.items) if(list.some(row=>reserved.get(row.id)===g.id)) take(g,list)
-  }
-  for(const {g,pool,priority} of candidates){
-    if(priority>1) break
-    for(const list of pool){
-      if(g.visible.length===10) break
-      take(g,list)
-    }
-  }
-  for(let turn=0;turn<10;turn++) for(const entry of candidates){
-    const {g}=entry
-    if(g.visible.length>turn) continue
-    while(entry.cursor<entry.pool.length) if(take(g,entry.pool[entry.cursor++])) break
-  }
-  for(const {g} of candidates){
-    const selected=new Set(g.visible)
-    g.visible=g.items.filter(list=>selected.has(list))
-  }
-  return {families,filters,items,reserved:assigned}
+  return {families,filters,items}
 }

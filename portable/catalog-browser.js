@@ -13,7 +13,7 @@ export function createBrowser({home,body,button,el,source,opaque,art,representat
   erase.setAttribute('aria-label','Effacer la recherche')
   bar.append(query,erase)
   home.prepend(summary,bar)
-  const initial=()=>({limits:{},filter:'',reserved:new Map(),sort:'',term:'',page:0})
+  const initial=()=>({limits:{},filter:'',sort:'',term:'',page:0})
   let state=initial(), cached, observer, tracker, timer, positions=new Map()
   const trail=[], token=crypto.randomUUID()
   const controller=new AbortController()
@@ -82,7 +82,7 @@ export function createBrowser({home,body,button,el,source,opaque,art,representat
     state=initial()
   }
   function refilter(filter){
-    state={...state,filter,page:0,reserved:new Map(),limits:{}}
+    state={...state,filter,page:0,limits:{}}
     render()
   }
   query.oninput=()=>{
@@ -151,18 +151,7 @@ export function createBrowser({home,body,button,el,source,opaque,art,representat
       body.append(more)
     }
   }
-  function pagination(container,items,append){
-    let end=0
-    const more=button('Afficher plus de groupes',next,'mc-more')
-    function next(){
-      more.remove()
-      for(const item of items.slice(end,end+50)) append(item)
-      end+=50
-      if(end<items.length) container.append(more)
-    }
-    next()
-  }
-  function panel(section,f,g,offsets){
+  function panel(section,f,g,offsets,lifetime=tracker.signal){
     const visit=b=>open({family:f.id,group:g.id},b)
     const box=el('article','','mc-panel'), head=el('div','','mc-panel-head')
     const h=el('h3'), line=el('div','','mc-rail')
@@ -196,7 +185,7 @@ export function createBrowser({home,body,button,el,source,opaque,art,representat
         if(line.childElementCount) for(const arrow of controls) arrow.hidden=line.scrollWidth<=line.clientWidth+1
       }
       requestAnimationFrame(measure)
-      window.addEventListener('resize',measure,{signal:tracker.signal})
+      window.addEventListener('resize',measure,{signal:lifetime})
     }
     if(observer){
       const id=line.dataset.group
@@ -218,17 +207,8 @@ export function createBrowser({home,body,button,el,source,opaque,art,representat
     head.append(name,el('small',f.groups.length+(f.groups.length>1?' groupes':' groupe')))
     section.append(head)
     body.append(section)
-    const limit=state.limits[f.id]||10, empty=[]
-    for(const g of f.groups.slice(0,limit)){
-      if(g.visible.length) panel(section,f,g,offsets)
-      else empty.push(g)
-    }
-    if(empty.length){
-      const index=el(empty.length>3?'details':'div','','mc-compact')
-      if(empty.length>3) index.append(el('summary',empty.length+' autres groupes'))
-      for(const g of empty) index.append(action(g.label+' · '+g.total,g.id,b=>open({family:f.id,group:g.id},b)))
-      section.append(index)
-    }
+    const limit=state.limits[f.id]||10
+    for(const g of f.groups.slice(0,limit)) panel(section,f,g,offsets)
     if(limit<f.groups.length) section.append(action('Afficher 10 groupes de plus','expand:'+f.id,b=>{
       const y=b.getBoundingClientRect().top
       state.limits={...state.limits,[f.id]:limit+10}
@@ -239,8 +219,8 @@ export function createBrowser({home,body,button,el,source,opaque,art,representat
     },'mc-more'))
     return section
   }
-  function directory(f){
-    const tools=el('div','','mc-tools'), input=el('input'), sort=el('select'), list=el('div','','mc-directory')
+  function directory(f,offsets){
+    const tools=el('div','','mc-tools'), input=el('input'), sort=el('select'), list=el('div','','mc-directory mc-family')
     input.type='search'
     input.placeholder='Rechercher un groupe'
     input.setAttribute('aria-label',input.placeholder)
@@ -250,7 +230,12 @@ export function createBrowser({home,body,button,el,source,opaque,art,representat
     if(state.sort) sort.value=state.sort
     tools.append(input,sort)
     body.append(tools,list)
+    let session
+    tracker.signal.addEventListener('abort',()=>session?.abort(),{once:true})
     function draw(){
+      session?.abort()
+      session=new AbortController()
+      observer?.disconnect()
       state.term=input.value
       state.sort=sort.value
       list.replaceChildren()
@@ -258,21 +243,28 @@ export function createBrowser({home,body,button,el,source,opaque,art,representat
       if(sort.value==='Nom') matches.sort((a,b)=>a.label.localeCompare(b.label,'fr'))
       if(sort.value==='Effectif') matches.sort((a,b)=>b.total-a.total)
       if(!matches.length) list.append(el('p','Aucun groupe trouvé.'))
-      pagination(list,matches,g=>{
-        const node=action('',g.id,b=>open({group:g.id},b))
-        node.append(el('strong',g.label),el('small',String(g.total)))
-        list.append(node)
-      })
+      let end=0
+      const more=button('Afficher plus de groupes',()=>{
+        state.page++
+        append()
+      },'mc-more')
+      function append(){
+        more.remove()
+        const until=(state.page+1)*10
+        for(const g of matches.slice(end,until)) panel(list,f,g,offsets,session.signal)
+        end=until
+        if(end<matches.length) list.append(more)
+      }
+      append()
     }
-    input.oninput=sort.onchange=draw
+    input.oninput=sort.onchange=()=>{state.page=0;draw()}
     draw()
   }
   function draw(lists,offsets,unknown,version){
     positions=offsets
-    const key=JSON.stringify([version,state.filter,state.limits,query.value])
+    const key=JSON.stringify([version,state.filter,query.value])
     if(cached?.key!==key) cached={key,plan:projectPage(lists,source,{...state,query:query.value})}
     const {plan}=cached
-    state.reserved=plan.reserved
     erase.hidden=!query.value
     const sections=[]
     const filters=el('div','','mc-filters')
@@ -312,18 +304,16 @@ export function createBrowser({home,body,button,el,source,opaque,art,representat
       grid(items,g?.id||'library')
     }else if(f){
       body.append(el('h2',f.label+' · '+f.groups.length))
-      directory(f)
+      directory(f,offsets)
     }else{
-      if(plan.items.length<=4) grid(plan.items,'small')
       for(const item of plan.families){
         const jump=action(item.label,'jump:'+item.id,b=>{
-          if(plan.items.length<=4) return open({family:item.id},b)
           const target=sections.find(entry=>entry.jump===b)?.section
           target?.scrollIntoView()
           target?.querySelector('button')?.focus({preventScroll:true})
         })
         summary.append(jump)
-        if(plan.items.length>4) sections.push({jump,section:family(item,offsets)})
+        sections.push({jump,section:family(item,offsets)})
       }
     }
     const footer=el('div','','mc-footer')
