@@ -48,7 +48,8 @@ async function verify(browser,width,count){
       if(!sagas.has(saga)) sagas.set(saga,add(saga,container,true))
       add(name+'.'+year+'.mkv',sagas.get(saga))
     }
-    for(let i=1;i<=24;i++) add('Orbite '+i+'.2022.mkv')
+    for(let i=1;i<=38;i++) add('Orbite '+i+'.2022.mkv')
+    add('Scary Movie 5 (2013).mkv')
     const index=new Map(files.map(file=>[file.id,file]))
     const {mount}=await import('/catalog-ui.js')
     const {createCatalog}=await import('/catalog-store.js')
@@ -62,11 +63,13 @@ async function verify(browser,width,count){
     const store=await session.openMediaCatalog()
     const {rows,state}=await store.load()
     const updated=[]
-    for(const row of rows) if(row.title.startsWith('Orbite ')){
+    for(const row of rows) if(row.title.startsWith('Orbite ')||row.title==='Scary Movie 5'){
+      const n=row.title==='Scary Movie 5'?0:Number(row.title.slice(7))
+      const countries=[n<22?'États-Unis':['France','Japon','Italie','Chine','Suède','Canada','Belgique'][n%7]]
       const genres=['Aventure']
       if(Number(row.title.slice(7))<=7) genres.push('Thriller')
       if(['Orbite 1','Orbite 2'].includes(row.title)) genres.push('Comédie dramatique')
-      updated.push({...row,editorial:{genres}})
+      updated.push({...row,editorial:{genres,countries,studios:['Studio '+n%3]}})
     }
     for(const row of rows) if(sagas.get('Jason Bourne')===row.parent){
       updated.push({...row,editorial:{provider:'Wikidata',id:'Q'+row.year,
@@ -89,6 +92,17 @@ async function verify(browser,width,count){
   const ordered=await page.locator('.mc-family[data-family=film] .mc-rail').evaluateAll(lines=>
     lines.map(line=>line.getAttribute('aria-label')).filter(label=>['Thriller','Aventure','Comédie dramatique'].includes(label)))
   assert.deepEqual(ordered,['Aventure','Thriller','Comédie dramatique'])
+  const countries=page.locator('.mc-family[data-family=country]')
+  const us=countries.locator('.mc-rail[aria-label="États-Unis"]')
+  await us.scrollIntoViewIfNeeded()
+  await us.locator('.mc-card').first().waitFor()
+  assert.match(await countries.locator('.mc-family-head').innerText(),/39 titres\s*·\s*8 groupes/)
+  const names=await us.locator('.mc-card > span').allTextContents()
+  assert.deepEqual(names.sort(),['Scary Movie 5',...Array.from({length:21},(_,i)=>'Orbite '+(i+1))].sort())
+  await us.locator('.mc-card').first().focus()
+  await page.keyboard.press('End')
+  await page.waitForFunction(()=>document.activeElement?.dataset.index==='21'&&document.activeElement.closest('.mc-rail').scrollLeft>0)
+  assert.ok(await us.locator('.mc-card').last().evaluate(el=>el===document.activeElement))
   const genre=page.locator('.mc-rail[aria-label="Comédie dramatique"]')
   await genre.scrollIntoViewIfNeeded()
   await genre.locator('.mc-card').first().waitFor()
@@ -96,11 +110,11 @@ async function verify(browser,width,count){
   const adventure=page.locator('.mc-rail[aria-label="Aventure"]')
   await adventure.scrollIntoViewIfNeeded()
   await adventure.locator('.mc-card').first().waitFor()
-  assert.equal(await adventure.locator('.mc-card').count(),24)
+  assert.equal(await adventure.locator('.mc-card').count(),39)
   assert.ok(await adventure.evaluate(el=>el.scrollWidth>el.clientWidth))
   await adventure.locator('.mc-card').first().focus()
   await page.keyboard.press('End')
-  await page.waitForFunction(()=>document.activeElement?.dataset.index==='23'&&document.activeElement.closest('.mc-rail').scrollLeft>0)
+  await page.waitForFunction(()=>document.activeElement?.dataset.index==='38'&&document.activeElement.closest('.mc-rail').scrollLeft>0)
   await sagas.scrollIntoViewIfNeeded()
   await sagas.locator('.mc-saga-card').first().waitFor()
   assert.equal(await sagas.count(),1)

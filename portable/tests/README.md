@@ -63,7 +63,7 @@ La suite `catalog-store.mjs` simule deux appareils, leur réouverture et des ré
 
 ## Autres parcours
 
-Pour les rangées complètes, lancer `node --test portable/tests/catalog-{page,relations,grammar,job}.mjs` puis `node portable/tests/catalog-rails-browser.mjs`. Vérifier notamment la dernière série, le retour aux cartes et l’ouverture de chacune des sagas. Contrôler les liens vers les studios, les réalisateurs et les genres, la provenance du texte et le retour à la saga.
+Pour les rangées complètes, lancer `node --test portable/tests/catalog-{page,relations,grammar,job}.mjs` puis `node portable/tests/catalog-rails-browser.mjs`. Vérifier notamment le dernier des 22 films américains parmi 39 films de 8 pays sans ouvrir la grille, la dernière série, le retour aux cartes et l’ouverture de chacune des sagas. Contrôler les liens vers les studios, les réalisateurs et les genres, la provenance du texte et le retour à la saga.
 
 Lancer `node --test portable/tests/catalog-{summary,automatic,page}.mjs` puis `node portable/tests/catalog-anime-browser.mjs` pour vérifier 108 sources, 36 séries et sept identités admissibles à une recherche. Les titres sont fictifs.
 

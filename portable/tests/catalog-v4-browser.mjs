@@ -112,9 +112,10 @@ async function verify(browser,width){
     Object.fromEntries(nodes.map(el=>[el.getAttribute('aria-label'),el.querySelectorAll('.mc-card').length])))
   assert.deepEqual(genres,{'Science-fiction':52,Drame:51})
   const unique=async()=>{
-    const ids=await page.locator('.mc-card:not(.mc-family[data-family=film] .mc-card)').evaluateAll(nodes=>nodes.map(el=>el.dataset.target))
-    assert.ok(ids.length)
-    assert.equal(new Set(ids).size,ids.length)
+    const groups=await page.locator('.mc-rail,.mc-grid').evaluateAll(nodes=>nodes.map(el=>
+      [...el.querySelectorAll('.mc-card')].map(card=>card.dataset.target)))
+    assert.ok(groups.some(ids=>ids.length))
+    for(const ids of groups) assert.equal(new Set(ids).size,ids.length)
   }
   await unique()
   const sagas=page.locator('.mc-family[data-family=saga] .mc-rail')
