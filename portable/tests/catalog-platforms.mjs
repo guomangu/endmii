@@ -12,11 +12,12 @@ assert.match(serial||'',/^emulator-\d+$/)
 const adb=(...args)=>execFileSync('adb',['-s',serial,...args],{encoding:'utf8',timeout:15000})
 assert.equal(adb('shell','getprop','ro.kernel.qemu').trim(),'1')
 const vault=new Map(),reports=new Map(),token='/'+randomUUID()+'/'
-const automatic=process.argv[3]
+const mixed=process.argv[3]==='mixed'
+const automatic=mixed?undefined:process.argv[3]
 const publisher=automatic||'web'
 const roles=['web','fedora','android']
 assert.ok(roles.includes(publisher))
-async function scenario(role,publisher,automatic){
+async function scenario(role,publisher,automatic,mixed){
   const report=async state=>{
     const result=await fetch('report',{method:'POST',body:JSON.stringify({role,state})})
     return result.text()
@@ -51,13 +52,28 @@ async function scenario(role,publisher,automatic){
     const key=await crypto.subtle.importKey('raw',new Uint8Array(32),'AES-GCM',false,['encrypt','decrypt'])
     const identity={profileId:crypto.randomUUID(),origin:location.origin,prefix:'synthetic'}
     const entries=[{id:'a',name:'Films',folder:true,parent:''},{id:'v',name:automatic?'2019 Aube MULTI 1080p BluRay x265 AC3-Dam.mkv':'Aube.2019.mkv',parent:'a',size:500000000}]
+    if(mixed){
+      entries[0].name='Animes'
+      entries.pop()
+      entries.push({id:'pack',folder:true,parent:'a',name:'ghost in the shell (1995-2015) - 4 movies, 2 complete series, 4 ovas - 720p dual audio x264'})
+      let parent='pack'
+      for(let i=0;i<9;i++){
+        const id='nested'+i
+        entries.push({id,parent,folder:true,name:i===8?'b. stand alone complex (2002-06)':'Volume '+i})
+        parent=id
+      }
+      entries.push({id:'special',parent,name:'ghost in the shell (s.a.c) - the laughing man ova (2005 - 720p dual audio).mkv'},
+        {id:'film',parent:'pack',name:'Ghost in the Shell.1995.mkv'})
+      for(let n=1;n<=3;n++) entries.push({id:'episode'+n,parent,name:'Ghost in the Shell S.A.C S01E0'+n+'.mkv'})
+      entries.reverse()
+    }
     const index=new Map(entries.map(e=>[e.id,e]))
     const remote={
       async list(prefix){return (await fetch('list?'+encodeURIComponent(prefix),{cache:'no-store'})).json()},
-      async get(path){return new Uint8Array(await (await fetch('blob?'+encodeURIComponent(path),{cache:'no-store'})).arrayBuffer())},
+      async get(path){received++;return new Uint8Array(await (await fetch('blob?'+encodeURIComponent(path),{cache:'no-store'})).arrayBuffer())},
       async put(path,body){if(!(await fetch('blob?'+encodeURIComponent(path),{method:'PUT',body})).ok) throw Error('put')}
     }
-    let scans=0,reads=0
+    let scans=0,reads=0,received=0
     // A single authenticated block with video, audio and subtitle TrackEntry elements.
     async function* chunks(){
       reads++
@@ -81,7 +97,8 @@ async function scenario(role,publisher,automatic){
     await seed.save(automatic&&sends?analyze(entries).rows:[],state)
     seed.close()
     let last,failed=false
-    const view=mount(session,{index:()=>index,mediaProgress:e=>last=e,report:error=>{failed=String(error?.stack||error||'unknown')}})
+    let playback
+    const view=mount(session,{play:(files,selected)=>{playback=[files.map(f=>f.id).join(','),selected?.id]},index:()=>index,mediaProgress:e=>last=e,report:error=>{failed=String(error?.stack||error||'unknown')}})
     await view.load()
     if(sends&&!automatic) await view.start(['a'])
     if(automatic&&sends){
@@ -89,6 +106,36 @@ async function scenario(role,publisher,automatic){
         await new Promise(resolve=>setTimeout(resolve,200))
       if(last?.origin!=='auto'||last.phase!=='done'||last.matched!==1)
         throw Error('automatic '+last?.phase+' '+last?.summary+' '+failed)
+    }
+    if(mixed){
+      const db=await session.openMediaCatalog()
+      const {rows}=await db.load()
+      db.close()
+      if(!sends&&!received) throw Error('missing remote read')
+      if(rows.length!==5||rows.some(r=>r.sagaHint?.anchor!=='pack'||r.conflicts?.length)||
+        Number(rows.find(r=>r.id==='special')?.year)!==2005||requests.length||scans!==Number(sends))
+        throw Error('mixed catalogue '+JSON.stringify(rows.map(r=>[r.type,r.id,r.sagaHint?.anchor])))
+      const find=async selector=>{
+        for(let i=0;i<100;i++){
+          const node=document.querySelector(selector)
+          if(node) return node
+          await new Promise(resolve=>setTimeout(resolve,30))
+        }
+        throw Error('missing '+selector)
+      }
+      const saga=await find('.mc-saga-card')
+      if(!/ghost in the shell/i.test(saga.textContent)) throw Error('wrong saga')
+      saga.click()
+      const series=await find('.mc-grid .mc-card[data-type="series"]')
+      if(document.querySelectorAll('.mc-grid .mc-card').length!==3) throw Error('wrong work count')
+      series.click()
+      await find('.mc-version')
+      const row=document.querySelectorAll('.mc-version')[1]
+      const play=[...row.querySelectorAll('button')].find(b=>b.textContent==='Lire')
+      play.click()
+      if(playback?.[0]!=='episode1,episode2,episode3'||playback[1]!=='episode2') throw Error('play order '+playback)
+      await report('done')
+      return
     }
     const verify=row=>{
       if(requests.length!==(automatic&&sends?3:0)||scans!==Number(sends)) throw Error('unexpected replay '+requests.length+' '+scans)
@@ -153,7 +200,7 @@ const server=createServer(async(req,res)=>{
   const name=path.slice(token.length)
   if(['web','fedora','android'].includes(name)){
     res.setHeader('Content-Type','text/html')
-    return res.end(`<!doctype html><meta charset="utf-8"><main id="catalog-home"></main><aside id="catalog-progress"></aside><script type="module">(${scenario})('${name}','${publisher}',${!!automatic})</script>`)
+    return res.end(`<!doctype html><meta charset="utf-8"><main id="catalog-home"></main><aside id="catalog-progress"></aside><script type="module">(${scenario})('${name}','${publisher}',${!!automatic},${mixed})</script>`)
   }
   if(/^[a-z0-9-]+\.js$/.test(name)){
     res.setHeader('Content-Type','text/javascript')
@@ -170,6 +217,7 @@ const server=createServer(async(req,res)=>{
   if(name==='report'){
     const {role,state}=JSON.parse(data)
     if(state!=='waiting'){reports.set(role,state);console.log(role,state)}
+    if(mixed) return res.end()
     if(role==='fedora'&&!edited&&reports.size===3){edited=true;return res.end('edit')}
     if(!second&&role==='android'&&reports.size===3&&[...reports.values()].every(s=>s==='first')){
       second=true
@@ -218,8 +266,9 @@ Gtk.main()`,url+'fedora'],{stdio:'inherit'})
   await wait(()=>reports.has(publisher))
   for(const role of roles) if(role!==publisher) await launch(role)
   await wait(()=>reports.size===3&&[...reports.values()].every(s=>s==='done'))
-  assert.ok(vault.size>=3)
-  for(const bytes of vault.values()) assert.ok(!['Aurore','Crépuscule','Cinéaste fictif','Résumé synthétique'].some(text=>bytes.includes(text)))
+  if(mixed) assert.ok(vault.size>=1) // One publication, without the two manual edits.
+  else assert.ok(vault.size>=3)
+  for(const bytes of vault.values()) assert.ok(!['ghost in the shell','the laughing man','Aurore','Crépuscule','Cinéaste fictif','Résumé synthétique'].some(text=>bytes.includes(text)))
 }finally{
   gtk?.kill()
   server.close()
