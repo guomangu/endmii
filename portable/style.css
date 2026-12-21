@@ -1130,3 +1130,10 @@ body:has(#drive:not([hidden])[data-destination=media] #catalog-home.mc-v4:not([h
 @container(max-width:540px){
   #catalog-home.mc-v4 .mc-saga-facets strong{flex-basis:100%}
 }
+
+/* Leave a responsive footprint until an observed rail gets its actual height. */
+#catalog-home.mc-v4 .mc-rail:empty{height:calc(var(--poster) * 1.5 + 4.5rem)}
+#catalog-home.mc-v4[data-center=Musique] .mc-rail:empty{height:calc(var(--poster) + 4.5rem)}
+#catalog-home.mc-v4[data-center=Images] .mc-rail:empty{height:calc(var(--poster) * .75 + 4.5rem)}
+#catalog-home.mc-v4 .mc-single .mc-rail:empty{height:7rem}
+#catalog-home.mc-v4 .mc-family[data-family=saga] .mc-rail:empty{height:15rem}

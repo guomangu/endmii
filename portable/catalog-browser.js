@@ -40,7 +40,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
   function capture(){
     const node=document.activeElement
     return {state,query:query.value,y:window.scrollY,x:summary.scrollLeft,
-      focus:node?.dataset?.focus,rails:new Map(rails().map(line=>[line.dataset.group,line.childElementCount?line.scrollLeft:positions.get(line.dataset.group)||0]))}
+      focus:node?.dataset?.focus,focusRail:node?.closest('.mc-rail')?.dataset.group,rails:new Map(rails().map(line=>[line.dataset.group,line.childElementCount?line.scrollLeft:positions.get(line.dataset.group)||0]))}
   }
   function restore(){
     const snapshot=trail.pop()
@@ -50,7 +50,10 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     visit(state.detail,state.legacy)
     summary.scrollLeft=snapshot.x
     for(const rail of rails()){
-      rail.scrollLeft=snapshot.rails.get(rail.dataset.group)||0
+      const id=rail.dataset.group
+      positions.set(id,snapshot.rails.get(id)||0)
+      if(id===snapshot.focusRail) rail.onviewport?.(true)
+      rail.scrollLeft=positions.get(id)
       rail.syncWindow?.()
     }
     const node=[...home.querySelectorAll('[data-focus]')].find(n=>n.dataset.focus===snapshot.focus)
@@ -186,7 +189,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     for(const list of group.items){
       for(const row of list){
         const item=row.editorial
-        if(!(item?.poster||item?.image)||!workAsset(item)||!source(row)) continue
+        if(!(item?.poster||item?.image||item?.commonsTitle)||!workAsset(item)||!source(row)) continue
         if(!preview||row.id===group.coverId) preview=row
       }
       if(preview&&(!group.coverId||preview.id===group.coverId)) break
@@ -262,6 +265,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
         if(node) nodes.push(node)
       }
       if(last<size) nodes.push(spacer(size-last))
+      for(const [i,node] of existing) if(i<first||i>=last) art.release?.(node)
       line.replaceChildren(...nodes)
       if(nodes.includes(focused)) focused.focus({preventScroll:true})
       start=first
@@ -314,7 +318,10 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     line.setAttribute('aria-label',g.label)
     line.setAttribute('role','group')
     if(g.visible.length>1) for(const direction of [-1,1]){
-      const arrow=button(direction<0?'←':'→',()=>line.scrollBy({left:direction*line.clientWidth*.85,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'}),'mc-arrow')
+      const arrow=button(direction<0?'←':'→',()=>{
+        draw()
+        line.scrollBy({left:direction*line.clientWidth*.85,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+      },'mc-arrow')
       arrow.setAttribute('aria-label',g.label+(direction<0?' · précédent':' · suivant'))
       head.append(arrow)
     }
@@ -344,19 +351,21 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
       resize.observe(line)
       lifetime.addEventListener('abort',()=>resize.disconnect(),{once:true})
     }
-    draw()
     if(observer){
       const id=line.dataset.group
       line.onviewport=visible=>{
+        if(lifetime.aborted||!line.isConnected) return
         if(visible) draw()
         else if(line.childElementCount && !line.contains(document.activeElement)){
           offsets.set(id,line.scrollLeft)
           line.style.height=line.offsetHeight+'px'
+          art.release?.(line)
           line.replaceChildren()
         }
       }
+      head.addEventListener('focusin',draw,{signal:lifetime})
       observer.observe(line)
-    }
+    }else draw()
   }
   function panels(section,f,groups,offsets,lifetime){
     const links=el('div','','mc-compact')
@@ -427,6 +436,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
       observer?.disconnect()
       state.term=input.value
       state.sort=sort.value
+      for(const rail of list.querySelectorAll('.mc-rail')) art.release?.(rail)
       list.replaceChildren()
       const matches=f.groups.filter(g=>g.label.toLowerCase().includes(input.value.toLowerCase().trim()))
       if(sort.value==='Nom') matches.sort((a,b)=>a.label.localeCompare(b.label,'fr')||a.id.localeCompare(b.id,'fr'))
