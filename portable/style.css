@@ -1078,3 +1078,36 @@ body:has(#drive:not([hidden])[data-destination=media] #catalog-home.mc-v4:not([h
 .mc-scan-folders li :is(strong,span){flex:1 1 14rem;min-width:0;white-space:normal}
 .mc-scan-folders li span{color:var(--muted)}
 #drive:has(#catalog-home:not([hidden])) #catalog-progress[data-status=done]:not([data-expanded]) .mc-scan-folders{display:none}
+
+/* A saga represents the collection, not an individual film. */
+#catalog-home.mc-v4 .mc-rail-spacer{pointer-events:none;scroll-snap-align:none}
+#catalog-home.mc-v4 .mc-family[data-family=saga] .mc-rail .mc-saga-card{
+  flex:0 0 min(82%,clamp(170px,25cqi,220px));min-width:0;display:flex
+}
+#catalog-home.mc-v4 .mc-family[data-family=saga] .mc-saga-card b{
+  width:100%;height:auto;aspect-ratio:8/5;border-radius:14px;
+  background:radial-gradient(ellipse at 12% 0%,hsl(var(--hue) 65% 55% / .65),transparent 82%),
+    linear-gradient(132deg,hsl(var(--hue) 38% 28%),hsl(calc(var(--hue) + 32) 42% 13%))
+}
+#catalog-home.mc-v4 .mc-family .mc-saga-card b::before{
+  display:flex;align-items:center;padding:0 0 0 .22em;letter-spacing:-.06em;
+  font:800 clamp(66px,8cqi,90px)/1 system-ui,sans-serif;color:#ffffffc9;
+  background:repeating-linear-gradient(124deg,transparent 0 17px,#ffffff0b 17px 18px)
+}
+#catalog-home.mc-v4 .mc-saga-card b::after{
+  content:"";position:absolute;inset:14% 10% 12% auto;aspect-ratio:2/3;border-radius:6px;
+  transform:rotate(9deg);border:1px solid #ffffff47;background:linear-gradient(150deg,#ffffff38,#ffffff09);
+  box-shadow:-7px 4px #ffffff30,-14px 8px #ffffff1a
+}
+#catalog-home.mc-v4 .mc-saga-card b img{
+  position:absolute;inset:14% 10% auto auto;z-index:1;width:auto;height:74%;aspect-ratio:2/3;
+  transform:rotate(9deg);border-radius:6px
+}
+#catalog-home.mc-v4 .mc-family .mc-saga-card>span{font-size:1.04rem;line-height:1.25}
+#catalog-home.mc-v4 .mc-family:is([data-family=saga],[data-family=series],[data-family=anime]) .mc-card>span{
+  -webkit-line-clamp:2;overflow-wrap:anywhere
+}
+#catalog-home.mc-v4 .mc-family :is(.mc-card[data-type=series],.mc-card[data-type=film]) b::before{
+  display:grid;place-items:center;padding:0;color:#ffffff87;letter-spacing:-.04em
+}
+#catalog-home.mc-v4 .mc-family .mc-card:not(.mc-saga-card) b:has(img)::before{display:none}
