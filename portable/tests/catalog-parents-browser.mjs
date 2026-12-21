@@ -1,0 +1,93 @@
+import {launchFixture} from './launch-fixture.mjs'
+import assert from 'node:assert/strict'
+import {fileURLToPath} from 'node:url'
+import {deepFiles} from './deep-fixture.mjs'
+
+const files=deepFiles()
+for(const [id,pos] of [['c','S02E01'],['b','S01E02'],['a','S01E01']]){
+  files.push({id,parent:'anime',name:'Fullmetal Alchemist.2003.'+pos+'.mkv'})
+}
+
+async function setup(files){
+    const {createMemoryIndexBackend}=await import('/local-index.js')
+    const {mount}=await import('/catalog-ui.js')
+    const {createCatalog}=await import('/catalog-store.js')
+    const db=createMemoryIndexBackend(),index=new Map(files.map(f=>[f.id,f]))
+    const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+    const session={access:'owner',revision:1,signal:new AbortController().signal,entries:files,hasEntry:id=>index.has(id),
+      openMediaCatalog:()=>createCatalog(session,key,{profileId:'device',prefix:'test',origin:'localhost'},null,db)}
+    const view=mount(session,{index:()=>index,report:e=>{throw e},
+      play:(entries,selected=entries[0])=>{window.result=[entries.map(e=>e.id),selected.id]}})
+    await view.load()
+    await view.start(null)
+    window.revoke=()=>{index.delete('c');session.revision++;view.refresh()}
+}
+const html='<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/style.css"><main id="catalog-home"></main><aside id="catalog-progress"></aside>'+
+  '<script type="module">await ('+setup.toString()+')('+JSON.stringify(files)+')</script>'
+if(process.argv.includes('--html')){console.log(html);process.exit(0)}
+
+async function verify(browser,width){
+  const context=await browser.newContext({viewport:{width,height:800}})
+  const requests=[]
+  const page=await context.newPage()
+  const origin='http://127.0.0.1:1420'
+  await context.route('**/*',route=>{
+    const url=new URL(route.request().url())
+    if(url.origin===origin){
+      if(url.pathname==='/') return route.fulfill({contentType:'text/html',body:html})
+      if(/^\/[a-z0-9-]+\.(js|css)$/.test(url.pathname))
+        return route.fulfill({path:fileURLToPath(new URL('..'+url.pathname,import.meta.url))})
+    }
+    requests.push(url.origin)
+    return route.abort()
+  })
+  const errors=[];page.on("pageerror",err=>errors.push(err.message));page.setDefaultTimeout(7000)
+  await page.goto(origin)
+
+  const home=page.locator('#catalog-home')
+  const button=(node,name)=>node.getByRole('button',{name,exact:true})
+  const back=()=>button(home,'← Retour').first().click()
+  const episodes=home.locator('.mc-parent-units')
+  const current=episodes.locator('.mc-version[aria-current=true]')
+  const cards=home.locator('.mc-card').filter({hasText:/fullmetal/i})
+  const verifyEpisode=async()=>{
+    await episodes.locator('h2').filter({hasText:'Toute la série'}).waitFor()
+    assert.equal(await episodes.locator('.mc-version').count(),3)
+    assert.equal(await current.count(),1)
+    assert.match(await current.innerText(),/S01E02|Ép. 2/i)
+    await button(current,'Lire').click()
+    assert.deepEqual(await page.evaluate(()=>window.result),[['a','b','c'],'b'])
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  }
+  await cards.first().click()
+  const detail=button(home.locator('.mc-units .mc-version'),'Voir la fiche')
+  await detail.nth(1).click()
+  await verifyEpisode()
+  await back()
+  await detail.nth(1).waitFor()
+  await back()
+  await home.locator('.mc-saga-card').filter({hasText:/ghost in the shell/i}).first().click()
+  const works=home.locator('.mc-grid .mc-card')
+  await works.filter({hasText:/laughing man/i}).click()
+  const saga=home.locator('.mc-parent-saga')
+  await saga.locator('button').filter({hasText:/stand alone/i}).first().click()
+  await detail.nth(1).waitFor()
+  await back()
+  await saga.first().waitFor()
+  await page.reload()
+  await button(home,'Gérer la bibliothèque').click()
+  await home.getByText('Filtres de bibliothèque',{exact:true}).click()
+  await home.getByLabel('Par fichier',{exact:true}).check()
+  await cards.filter({hasText:'S01E02'}).first().click()
+  await verifyEpisode()
+  await page.evaluate(()=>window.revoke())
+  await page.waitForFunction(()=>document.querySelectorAll(".mc-parent-units .mc-version").length<3)
+  assert.deepEqual(errors,[])
+  assert.deepEqual(requests,[])
+  console.log(width,'px · fiche épisode, série, saga, retour, lecture et révocation OK')
+  await context.close()
+}
+const browser=await launchFixture()
+try{for(const width of [1366,390]) await verify(browser,width)}
+finally{await browser.close()}
+
