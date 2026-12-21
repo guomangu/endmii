@@ -305,7 +305,9 @@ async function verifiedDetails(api,id,kind,valid,required,choose,list,report){
 }
 
 export async function autoEnrich({session,groups,config,allowed,taskId,signal,accept,choose,reason,
-  evaluations,confirming=false,progress=()=>{}}){
+  evaluations,confirming=false,probe=false,progress=()=>{}}){
+  // Inspect the same queue on unlock without submitting or reporting a search.
+  if(probe){progress=()=>{};choose=undefined}
   const stats={reasons:{},examined:0,requested:0,matched:0,files:0,ambiguous:0,errors:0,deferred:0,failures:{},stopped:false,
     works:0,total:0,processed:0,sent:0,hits:0,merged:0,active:0,queued:0}
   const codes=new Set(['private','protected','unsupported','incomplete','denied','ambiguous','missing','partial','error'])
@@ -432,6 +434,7 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       stats.processed++
       continue
     }
+    if(probe) return {pending:true}
     const api=scopedProvider(session,{taskId,groupId:row.group||row.id,allowed:valid,signal,deferred:true,onTransfer})
     try{
       stats.requested++
