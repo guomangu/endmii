@@ -1,6 +1,6 @@
 # GUUU portable
 
-Les rangées de genres vidéo permettent de parcourir chaque œuvre du genre, même si elle figure déjà ailleurs. `catalog-browser.js` conserve le défilement horizontal natif, les flèches lorsque les cartes débordent, le clavier et la fenêtre virtuelle au-delà de 120 cartes. `catalog-page.js` répartit les cartes entre les autres rubriques. `catalog-relations.js` réunit les épisodes compatibles en utilisant les dossiers accessibles, y compris pour les anciens catalogues.
+Chaque rangée permet de parcourir les œuvres de son groupe dans l’ordre du catalogue. Un même film peut figurer dans plusieurs pays, genres ou studios, une seule fois par groupe. Dans `catalog-browser.js`, chaque rangée garde sa position horizontale et chaque carte associe son groupe et son œuvre pour retrouver le focus au retour. Le défilement natif, les flèches et le clavier donnent accès à la dernière œuvre, y compris au-delà de 120 cartes grâce à la fenêtre virtuelle. `catalog-relations.js` réunit les épisodes compatibles en utilisant les dossiers accessibles, y compris pour les anciens catalogues.
 
 Les épingles restent prioritaires avant le tri par nombre décroissant de titres. La fiche de saga présente le résumé fourni par `catalog-page.js`, sa provenance et les raccourcis vers les groupes disponibles de réalisation, de studios et de genres. Ouvrir la fiche ne contacte aucun service externe. Le lien Wikidata, lorsqu’il existe, demande une action explicite.
 
