@@ -552,3 +552,31 @@ test('Wikidata · une réponse rejetée est localisée sans exposer la recherche
   assert.equal(result.blocked,1)
   assert.equal(result.matched,0)
 })
+
+test('46 films · une recherche Wikidata invalide laisse les quatre associations intactes',async t=>{
+  let clock=Date.now()
+  t.mock.method(Date,'now',()=>clock)
+  const claim=value=>({mainsnak:{datavalue:{value}}})
+  const {run,urls,saved}=await fixture(t,url=>{
+    clock+=8000 // advance only the test clock between simulated responses
+    const term=url.searchParams.get('search')
+    if(term){
+      const index=Number(term.split(' ')[1])
+      if(index===3) return {search:[{id:'bad'}]}
+      return {search:index<=5?[{id:'Q'+index,label:term,description:'film de 2022'}]:[]}
+    }
+    const id=url.searchParams.get('ids')
+    return {entities:{[id]:{id,labels:{fr:{value:'Orbite '+id.slice(1)}},claims:{
+      P31:[claim({id:'Q11424'})],P577:[claim({precision:11,time:'+2022-01-01T00:00:00Z'})]}}}}
+  })
+  const groups=Array.from({length:46},(_,i)=>[{id:'v'+i,group:'g'+i,type:'film',title:'Orbite '+(i+1),year:2022}])
+  const stats=await run(groups)
+  assert.equal(stats.processed,46)
+  assert.equal(stats.sent,50)
+  assert.equal(urls.length,50)
+  assert.equal(stats.matched,4)
+  assert.deepEqual(saved.map(x=>x.item.id),['Q1','Q2','Q4','Q5'])
+  assert.deepEqual(stats.failures,{wikidata:{invalidSearch:1}})
+  assert.equal(stats.blocked,1)
+  assert.equal(stats.errors,1)
+})
