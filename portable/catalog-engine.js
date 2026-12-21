@@ -656,7 +656,7 @@ function contextualize(row,stem,context){
 
 // Private comparison token, stored inside the encrypted record. It records
 // only the dependencies used by classify/contextualize, never content equality.
-export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?12:17
+export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?13:17
 export const groupingVersion=1
 export const sagaVersion=2
 const sagaContainer=/^(?:sagas?|franchises?|collections?|cycles?)$/iu

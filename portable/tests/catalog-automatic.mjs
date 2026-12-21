@@ -553,10 +553,14 @@ test('Wikidata · une réponse rejetée est localisée sans exposer la recherche
   assert.equal(result.matched,0)
 })
 
-test('46 films · une recherche Wikidata invalide laisse les quatre associations intactes',async t=>{
-  // Move past the shared ledger window left by earlier cases.
-  let clock=Date.now()+120000
+// The synthetic device ledger survives between fixtures in this process.
+let clock=0
+function advanceLedger(t){
+  clock=Math.max(clock,Date.now())+120000
   t.mock.method(Date,'now',()=>clock)
+}
+test('46 films · une recherche Wikidata invalide laisse les quatre associations intactes',async t=>{
+  advanceLedger(t)
   const claim=value=>({mainsnak:{datavalue:{value}}})
   const {run,urls,saved}=await fixture(t,url=>{
     clock+=8000 // advance only the test clock between simulated responses
@@ -583,8 +587,7 @@ test('46 films · une recherche Wikidata invalide laisse les quatre associations
 })
 
 test('RC43 · accents du titre, type et année vérifiés avant association',async t=>{
-  let clock=Date.now()+120000
-  t.mock.method(Date,'now',()=>clock)
+  advanceLedger(t)
   const claim=value=>({mainsnak:{datavalue:{value}}})
   const {saved,run}=await fixture(t,url=>{
     clock+=8000
