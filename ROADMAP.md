@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-21T02:33:56+01:00_
+_Dernière mise à jour : 2026-12-21T02:39:30+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -42,3 +42,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Prévoir la conversion vidéo progressive côté émetteur quand la TV refuse le codec, avec générations de segments et reprise à une image clé. Étudier la mutualisation persistante des fiches, la couverture Commons automatique et la migration simultanée de deux appareils. Isoler les neuf ouvertures IndexedDB du lanceur Windows simulé, reproductibles sur RC31.
 - [-] **108b · Revue complémentaire de Médias dans BrowserOS Neo** (`BLOCKED` — 2026-12-21T01:33:05+01:00)
   - Connexion MCP locale sur le port 9010 indisponible malgré le processus actif. Reprendre le parcours Médias avec un seul onglet de test dès le rétablissement du dialogue BrowserOS Neo. Captures Chromium dans target/qa-v4.
+- [ ] **111 · Publication GitHub RC35** (`IN_PROGRESS` — 2026-12-21T02:39:30+01:00)
+  - Publier main et la préversion cumulative Linux 40 et Web avec manifeste, vérifier le téléchargement.
