@@ -1,0 +1,55 @@
+"""Isolated publication rehearsal. All generated data lives inside a new directory."""
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from threading import Thread
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/'gateway'))
+sys.dont_write_bytecode = True
+from publications import Registry, hash_token, serve
+
+
+def main():
+    with TemporaryDirectory(dir=ROOT) as folder:
+        path = Path(folder)
+        owner = secrets.token_urlsafe(32)
+        start = int(time.time())
+        env = {k: os.environ[k] for k in ('PATH','HOME','PLAYWRIGHT_BROWSERS_PATH') if k in os.environ}
+        env.update(TMPDIR=folder, AWS_EC2_METADATA_DISABLED='true')
+        def run(*cmd, **extra):
+            subprocess.run(cmd, cwd=ROOT, check=True, env=env|extra, timeout=240)
+
+        def read(key, size):
+            assert key.startswith('permanent/v1/')
+            with (path/key).open('rb') as f:
+                return f.read(size+1)
+
+        for phase, days in [('owner',0), ('guest',8), ('guest',30), ('guest',365),
+                            ('revoke',365), ('denied',366)]:
+            registry = Registry(path/'registry', read, {hash_token('owner','',owner)},
+                                clock=lambda: start+days*86400)
+            with serve(registry, {'https://app.invalid'}, 0) as server:
+                worker = Thread(target=server.serve_forever, daemon=True)
+                worker.start()
+                try:
+                    run('node','scripts/pub-http.mjs', phase, str(server.server_port),
+                        **({'TEST_OWNER':owner} if phase=='owner' else {}))
+                finally:
+                    server.shutdown()
+                    worker.join()
+            print(json.dumps(dict(phase=phase, day=days, result='ok')), flush=True)
+        run('python3','-B','-m','unittest','discover','-s','gateway')
+        run('node','--test','portable/tests/pub-destination.test.mjs')
+        run('node','portable/tests/publication-store.mjs')
+        run('node','tests/pub-compat.mjs','--browser')
+        print(json.dumps(dict(result='ok', destination='synthetic', relay='loopback')))
+
+
+if __name__ == '__main__':
+    main()
