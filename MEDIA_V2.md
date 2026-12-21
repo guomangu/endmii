@@ -1,6 +1,6 @@
-# Media Center · RC43 Web, Fedora et Android
+# Media Center · RC44 Web, Fedora et Android
 
-## Collections après RC43
+## Collections RC44
 
 La grammaire vidéo 18 reconnaît une année initiale suivie du titre dans une intégrale ou devant des indications de diffusion reconnues. Le nom du dossier ne fournit jamais une année commune aux films. Les fichiers NFO et les affiches restent des annexes. Une fiche traduite peut correspondre à un titre anglais si la recherche et la fiche permettent de le vérifier avec le type film et la même année. Les choix manuels restent prioritaires.
 
