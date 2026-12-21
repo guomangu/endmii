@@ -93,3 +93,18 @@ class TestPublication(unittest.TestCase):
         self.reg.backup(backup)
         lines = [json.dumps(dict(key=k,size=len(v))) for k,v in self.data.items()]
         self.assertEqual(inventory(backup,lines,Decimal(1))['active']['bytes'],500)
+
+        with self.assertRaises(ValueError):
+            inventory(backup,[],Decimal(1))
+        with self.assertRaises(ValueError):
+            inventory(backup,[lines[0].replace('500}', '501}')],Decimal(1))
+        import sqlite3
+        with self.assertRaises(sqlite3.IntegrityError):
+            inventory(backup,lines+lines,Decimal(1))
+        from publication_backup import snapshot
+        copy = self.path/'snapshot'
+        snapshot(self.reg.db, copy)
+        self.assertEqual(copy.stat().st_mode & 0o777,0o600)
+        with self.assertRaises(FileExistsError):
+            snapshot(self.reg.db, copy)
+        self.assertEqual(inventory(copy,lines,Decimal(1))['active']['objects'],1)

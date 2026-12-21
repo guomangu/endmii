@@ -23,7 +23,7 @@ try{
   const owner=await profile()
   const kit=await owner.evaluate(async()=>{
     const objects=new Map()
-    let refs,root
+    let refs,root,active=0,peak=0,checkpoint,fetches=0
     window.fetch=async(url,{body})=>{
       const data=JSON.parse(body)
       switch(url.split('/').pop()){
@@ -35,19 +35,34 @@ try{
           const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
           return Response.json({verified:true,catalogDigest:btoa(String.fromCharCode(...hash)).replaceAll('+','-').replaceAll('/','_').slice(0,-1)})
         }
+        case 'status':return Response.json({version:1,state:'committed'})
         case 'commit':root=refs.at(-1);return Response.json({version:1})
         case 'open':return Response.json({version:1,rootId:root.objectId,...root})
-        case 'object':return new Response(objects.get(data.objectId))
+        case 'object':fetches++;return new Response(objects.get(data.objectId))
         default:throw Error()
       }
     }
     const origin='https://relay.invalid'
-    const record=await api.publish({origin,token:'test',phrase,entries:[{id:'a',path:'été.txt',size:4194305}],
-      read:(_,a,b)=>new Uint8Array(b-a).fill(a?2:1),check:()=>{},save:db.save,put:(_,id,b)=>objects.set(id,b)})
+    const options={origin,token:'test',phrase,entries:[{id:'a',path:'été.txt',size:4194305},{id:'b',path:'b',size:1},{id:'c',path:'c',size:0}],
+      read:async(_,a,b)=>{
+        peak=Math.max(peak,++active)
+        await new Promise(resolve=>setTimeout(resolve,10))
+        active--
+        return new Uint8Array(b-a).fill(a?2:1)
+      },check:()=>{},save:r=>{
+        if(r.commit)checkpoint=structuredClone(r)
+        return db.save(r)
+      },put:(_,id,b)=>objects.set(id,b)}
+    const record=await api.publish(options)
+    if(peak!==2)throw Error('concurrency')
+    const resumed=await api.publish({...options,previous:checkpoint,phrase:'',put:()=>{throw Error('duplicate')}})
+    if(resumed.fragment!==record.fragment||resumed.version!==1)throw Error('resume')
+    fetches=0
     const guest=await api.openPublication(record.fragment,origin,phrase)
+    if(fetches!==2 || guest.entries.map(e=>e.path).join()!=='été.txt,b,c')throw Error('lazy index/order')
     const chunk=await guest.read(guest.entries[0],4194303,4194305)
     if(chunk.join()!=='1,2')throw Error('range')
-    objects.get(refs[0].objectId)[20]^=1
+    objects.get(refs.find(r=>r.size===4194304+29).objectId)[20]^=1
     if(await guest.read(guest.entries[0],0,1).then(()=>true,()=>false))throw Error('corruption')
     return db.exportKit(record.id,phrase+'kit')
   })

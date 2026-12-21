@@ -145,3 +145,11 @@ un export JSONL indépendant avec une ligne par clé unique de permanent/v1/
 avec le tarif par Go de la période. Les catégories inactive et unknown sont
 des candidats orphelins, susceptibles de refléter un décalage des instantanés.
 Ne jamais les utiliser comme autorisation de suppression.
+
+Pour sauvegarder le registre seul, lancer depuis ce dossier
+`python3 publication_backup.py /chemin/registry.sqlite /prive/nouvelle.sqlite`.
+Choisir un emplacement neuf dans un répertoire privé. La commande utilise
+l’API SQLite, refuse un écrasement et contrôle l’intégrité de la copie. En cas
+d’échec, écarter la sortie incomplète. Maintenir le témoin courant séparément.
+L’inventaire refuse les doublons, les tailles discordantes et les exports où
+manque un objet actif. Refaire alors les deux instantanés au repos.
