@@ -38,5 +38,11 @@ test('La dernière recherche, un report ou une ancienne tentative ne clôturent 
   assert.equal(progressState({...done,errors:1}).complete,false)
   assert.equal(progressState({...done,attempt:1},base),null)
   assert.equal(progressState({...done,sequence:2},base),null)
-  assert.equal(progressState(done,{...base,phase:'cancelled'}),null)
+  for(const phase of ['cancelled','failed','paused','partial','received','done']){
+    const retired={...base,phase}
+    assert.equal(progressState(done,retired),null)
+    assert.equal(progressState({...base,sequence:1,attempt:3},retired).active,true)
+  }
+  for(const key of ['blocked','remaining','pending'])
+    assert.equal(progressState({...done,[key]:1}).complete,false)
 })
