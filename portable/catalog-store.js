@@ -43,16 +43,85 @@ function protectedFields(previous,row){
     (!after?.fields?.[field]?.locked || !equal(before[field],after[field]) ||
       before.id!==after.id || before.provider!==after.provider))
 }
+// Automatic deltas describe fields actually changed by this writer.
+// Identifiers are scoped to one verified parent, never shared across works.
+const technical=new Set(['checkedAt','recheckAt','fields','coverage','fieldCoverage','history'])
+function cardChanges(previous,current){
+  return Object.keys(current||{}).filter(k=>!technical.has(k)&&!equal(previous?.[k],current[k]))
+}
+function memberKey(field,item){
+  if(!item||typeof item!=='object') return JSON.stringify(item)
+  if(field==='episodes') return JSON.stringify([item.season,item.number])
+  if(field==='trackDetails') return JSON.stringify([item.edition,item.disc,item.number])
+  if(field==='sagaRelations') return JSON.stringify([item.id])
+  if(field==='cast') return JSON.stringify([item.personId||item.id||item.name?.trim().toLowerCase(),item.roleId||item.role?.trim().toLowerCase()])
+  return JSON.stringify(item)
+}
+function combineList(field,a,b){
+  const values=new Map()
+  for(const entry of [...a,...b]){
+    const id=memberKey(field,entry)
+    const previous=values.get(id)
+    if(!previous||equal(previous,entry)){values.set(id,entry);continue}
+    const merged={...previous}
+    for(const [k,v] of Object.entries(entry)){
+      if(v==null||v==='') continue
+      if(merged[k]!=null&&merged[k]!==''&&!equal(v,merged[k])) return
+      merged[k]=v
+    }
+    values.set(id,merged)
+  }
+  return [...values.values()]
+}
+function combineCards(a,b,left,right){
+  if(!a?.id||a.id!==b?.id||!a.provider||a.provider!==b.provider) return
+  const card={...a},fields={...a.fields}
+  let conflict=false
+  for(const k of Object.keys(b)){
+    if(technical.has(k)||k==='__proto__'||b[k]==null||b[k]==='') continue
+    const l=fields[k],r=b.fields?.[k]
+    const touched=left.has(k),changed=right.has(k)
+    if(l?.locked||(!changed&&touched&&!r?.locked)) continue
+    if(!r?.locked&&Array.isArray(a[k])&&Array.isArray(b[k])){
+      const merged=combineList(k,a[k],b[k])
+      if(!merged){conflict=true;continue}
+      card[k]=merged
+    }else if(!r?.locked&&changed===touched&&a[k]!=null&&a[k]!==''&&!equal(a[k],b[k])){
+      conflict=true
+      continue
+    }else if(changed||r?.locked||a[k]==null||a[k]==='') card[k]=b[k]
+    if(r&&(changed||r.locked||!l)) fields[k]=r
+  }
+  if(Object.keys(fields).length) card.fields=fields
+  if(a.fieldCoverage||b.fieldCoverage){
+    card.fieldCoverage={...a.fieldCoverage}
+    for(const [k,v] of Object.entries(b.fieldCoverage||{})) card.fieldCoverage[k]=!!(v||card.fieldCoverage[k])
+  }
+  if(b.coverage==='partial') card.coverage='partial'
+  return {card,conflict}
+}
 function resolve(choices){
   if(!(choices instanceof Map)) return choices.row
   const rank=r=>r.removed?1:r.manual?2:0
   const [[,first],...others]=[...choices].sort(([a,x],[b,y])=>rank(y)-rank(x)||a.localeCompare(b))
   if(!others.length) return first
   const base=provenance.get(first), result={...first}, conflicts=[]
-  const touched=new Set(base?.fields)
+  const touched=new Set(base?.fields), cardTouched=new Set(base?.card??cardChanges(null,first.editorial))
   for(const [,other] of others){
     if(equal(first,other)) continue
     const delta=provenance.get(other)
+    const sameSource=['group','type','season','episodes','absolute','album','edition','disc','track',
+      'providerPosition','searchRefused','exclusions','relations','rejectedGroups'].every(k=>equal(result[k],other[k]))
+    if((!base||!delta||base.parent!==delta.parent)&&sameSource&&!first.removed&&!other.removed&&
+      result.editorial?.automatic&&other.editorial?.automatic&&
+      decisions.every(k=>k==='editorial'||equal(result[k],other[k]))){
+      const combined=combineCards(result.editorial,other.editorial,new Set(),new Set())
+      if(combined){
+        result.editorial=combined.card
+        if(combined.conflict) conflicts.push(other)
+        continue
+      }
+    }
     if(!base || !delta || base.parent!==delta.parent || first.removed || other.removed){
       if((rank(other) && decisions.some(k=>!equal(first[k],other[k]))) ||
          (!first.removed && !other.removed && !sameCard(first.editorial,other.editorial))) conflicts.push(other)
@@ -67,12 +136,21 @@ function resolve(choices){
     // identity, source position, or consent while the request was in flight.
     const reattached=(touched.has('editorial')||delta.fields.includes('editorial')) &&
       !sameCard(result.editorial,other.editorial) &&
-      ['group','type','season','episodes','absolute','album','edition','disc','track',
-       'providerPosition','searchRefused','exclusions','relations','rejectedGroups'].some(k=>!equal(result[k],other[k]))
-    const divergent=incompatible || opposite || reattached || delta.fields.some(k=>touched.has(k) &&
+      !sameSource
+    const additions=new Set(delta.card??cardChanges(null,other.editorial))
+    const both=!reattached&&!sameCard(result.editorial,other.editorial)&&
+      result.editorial?.automatic&&other.editorial?.automatic&&
+      combineCards(result.editorial,other.editorial,cardTouched,additions)
+    const divergent=incompatible || opposite || reattached || delta.fields.some(k=>!(both&&k==='editorial')&&touched.has(k) &&
       !(k==='editorial'?sameCard(result[k],other[k]):equal(result[k],other[k])))
     if(divergent){conflicts.push(other);continue}
+    if(both){
+      result.editorial=both.card
+      if(both.conflict) conflicts.push(other)
+      for(const field of additions) cardTouched.add(field)
+    }
     for(const k of delta.fields){
+      if(both&&k==='editorial'){touched.add(k);continue}
       if(Object.hasOwn(other,k)) result[k]=other[k]
       else delete result[k]
       touched.add(k)
@@ -176,13 +254,16 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
   // until the user resolves them. Independent imports may arrive out of order.
   function apply(target,id,ops,retired,seen){
     check(Array.isArray(ops) && ops.length<=256)
-    for(const {row,parents,fields,membership=[],policy=[]} of ops){
+    for(const {row,parents,fields,membership=[],policy=[],cardDelta} of ops){
       check(typeof row?.id==='string' && row.id && Array.isArray(parents) && parents.every(valid))
       if(fields!==undefined){
         check(parents.length===1 && Array.isArray(fields) && fields.every(k=>decisions.includes(k)))
         check(Array.isArray(membership) && membership.every(k=>membershipFields.includes(k)))
         check(Array.isArray(policy) && policy.every(k=>k==='searchRefused'))
-        provenance.set(row,{parent:parents[0],fields:fields.concat(membership,policy)})
+        const previous=single(target.get(row.id))
+        const delta=cardDelta?.version===1&&Array.isArray(cardDelta.fields)?cardDelta.fields:
+          target.get(row.id)?.id===parents[0]?cardChanges(previous?.editorial,row.editorial):undefined
+        provenance.set(row,{parent:parents[0],fields:fields.concat(membership,policy),card:delta})
       }
       let choices=target.get(row.id)
       for(const parent of parents){
@@ -390,6 +471,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
         // retain them and conflicting provider versions remain reviewable.
         const delta=automatic ? (equal(previous.editorial,row.editorial)?[]:['editorial'])
           : decisions.filter(k=>!equal(previous[k],row[k]))
+        if(delta.includes('editorial')) op.cardDelta={version:1,fields:cardChanges(previous.editorial,row.editorial)}
         op.fields=delta.filter(k=>!membershipFields.includes(k) && k!=='searchRefused')
         if(delta.includes('searchRefused')) op.policy=['searchRefused']
         const membership=delta.filter(k=>membershipFields.includes(k))
@@ -439,15 +521,125 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     }
     for(const [id,batch] of batches) apply(live,id,batch)
   }
+  // The settings log has its own authenticated namespace. It never contains
+  // a grant to contact a third party, local history, UI state or API tokens.
+  const settingsPrefix='catalog/settings-v1/'
+  const policies=new Map()
+  async function preferences(options){
+    const paths=await remote.list(settingsPrefix)
+    active()
+    const superseded=new Set()
+    for(const path of paths){
+      if(!path.startsWith(settingsPrefix)||policies.has(path)) continue
+      check(valid(path.slice(settingsPrefix.length)))
+      const record=await unpack(await remote.get(path,limit),path)
+      check(record.version===1&&typeof record.shared==='boolean'&&Array.isArray(record.parents)&&
+        record.parents.every(id=>valid(id)))
+      policies.set(path,record)
+    }
+    for(const record of policies.values()) for(const id of record.parents) superseded.add(settingsPrefix+id)
+    const heads=[...policies.keys()].filter(k=>!superseded.has(k)).sort()
+    const previous=heads.length?heads.every(k=>policies.get(k).shared):undefined
+    const writing=!options.receiveOnly&&typeof options.shared==='boolean'
+    const shared=writing&&(previous!==false||options.forcePolicy)?options.shared:previous
+    if(!shared&&!writing) return {state,shared}
+    const next={...state}
+    const config={shared}
+    if(shared){
+      for(const field of ['excludedFolders','folderRules','savedViews']){
+        const allowed=item=>field==='savedViews'?item?.shared===true:
+          session.hasEntry(field==='folderRules'?item?.parent:item)
+        const local=state[field]||[]
+        const incoming=heads.flatMap(k=>policies.get(k)[field]||[]).filter(allowed)
+        const merged=new Map()
+        for(const item of [...local,...incoming]){
+          const key=field==='savedViews'?item.title:field==='folderRules'?item.parent:item
+          if(!merged.has(key)) merged.set(key,item)
+        }
+        if(merged.size) next[field]=[...merged.values()]
+        config[field]=[...merged.values()].filter(allowed)
+      }
+    }
+    if(writing){
+      const last=policies.get(heads[0])
+      const record={version:1,parents:heads.map(k=>k.slice(settingsPrefix.length)),...config}
+      if(heads.length!==1||!equal({...last,parents:record.parents},record)){
+        const path=settingsPrefix+randomId(),bytes=await pack(record,path)
+        active()
+        if(config.folderRules?.some(r=>!session.hasEntry(r.parent))||
+           config.excludedFolders?.some(id=>!session.hasEntry(id))) throw new Error('Droits modifiés.')
+        await remote.put(path,bytes)
+        active()
+        policies.set(path,record)
+      }
+    }
+    return {shared,state:next}
+  }
+
+  // Split mixed unpublished pages locally first. Rebase *all* affected
+  // descendants before publishing any page, including after a crash.
+  async function partition(uploaded){
+    const mapping=new Map(),next=[],blocked=new Set()
+    for(const id of pages){
+      if(sent.has(id)||uploaded.has(id)){next.push(id);continue}
+      const ops=await readBatch(id)
+      const good=[],held=[]
+      let rewrite=false
+      for(const op of ops){
+        const parents=op.parents.map(parent=>mapping.get(parent)?.get(op.row.id)||parent)
+        if(!equal(parents,op.parents)) rewrite=true
+        const batch=session.hasEntry(op.row.id)&&!parents.some(p=>blocked.has(p))?good:held
+        batch.push({...op,parents})
+      }
+      if(!rewrite&&(!held.length||!good.length)){
+        next.push(id)
+        if(held.length) blocked.add(id)
+        continue
+      }
+      const replacements=new Map()
+      mapping.set(id,replacements)
+      for(const batch of [good,held]){
+        if(!batch.length) continue
+        const replacement=randomId()
+        await write(await pageKey(replacement),await pack(batch,replacement))
+        next.push(replacement)
+        if(batch===held) blocked.add(replacement)
+        for(const op of batch) replacements.set(op.row.id,replacement)
+      }
+    }
+    if(mapping.size){
+      const target=await replay(next)
+      const cursor=state.previousCatalog?{...state,previousCatalog:[...new Set(state.previousCatalog.flatMap(id=>
+        mapping.has(id)?[...mapping.get(id).values()]:[id]))]}:state
+      await publish(next,sent,cursor)
+      live=target
+    }
+    return blocked
+  }
   async function sync(options){
     if(!remote) throw new Error('Synchronisation réservée au propriétaire.')
     if(!loaded) await load(undefined,false)
     if(recovered) throw new Error('Catalogue restauré en lecture seule. Vérifiez la sauvegarde.')
-    const known=new Set(pages)
+    const managed=options?.receiveOnly===true||typeof options?.shared==='boolean'
+    const initial=generation
+    if(managed&&(await manifest())?.generation!==generation) await load(undefined,false)
+    if(recovered) throw new Error('Catalogue restauré en lecture seule.')
+    const settings=managed?await preferences(options):{shared:true,state}
+    const info={shared:settings.shared,received:0,published:0,blocked:0}
+    const result=async()=>{
+      if(!managed) return view(options)
+      info.revision=await sha256([...sent].sort().join(''))
+      info.unchanged=generation===initial&&!info.received
+      if(info.unchanged&&options.onPage&&options.skipUnchanged) return {rows:[],state:structuredClone(state),sync:info}
+      const data=await view(options)
+      return {...data,sync:info}
+    }
+    if(!settings.shared) return result()
     const listed=await remote.list(prefix)
     active()
     const uploaded=new Set()
     for(const path of listed){
+      if(path.startsWith(settingsPrefix)) continue
       const id=path.slice(prefix.length)
       check(valid(id) && path===prefix+id)
       uploaded.add(id)
@@ -455,6 +647,13 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     // A partial listing can contain a newer page without its ancestors.
     // Follow authenticated dependency IDs strictly inside the catalogue.
     // Set iteration visits appended IDs as well, including multi-hop gaps.
+    const pending=!options?.receiveOnly&&pages.some(id=>!sent.has(id)&&!uploaded.has(id))
+    const blocked=pending?await partition(uploaded):new Set()
+    info.blocked=blocked.size
+    const known=new Set(pages)
+    const cursor={...settings.state}
+    if(state.previousCatalog) cursor.previousCatalog=state.previousCatalog
+    if(managed&&!pending&&equal(state,cursor)&&[...uploaded].every(id=>sent.has(id))) return result()
     const listedCount=uploaded.size
     for(const id of uploaded){
       if(known.has(id) || sent.has(id)) continue
@@ -472,15 +671,19 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
       }
       await write(await pageKey(id),bytes)
       known.add(id)
+      info.received++
     }
     const children=new Map(), target=await replay(known,children)
     for(const id of pages){
-      if(sent.has(id) || uploaded.has(id)) continue
+      if(options?.receiveOnly||sent.has(id)||uploaded.has(id)||blocked.has(id)) continue
       const bytes=(await readPage(id)).active.cipher
       const ops=await unpack(bytes,id)
-      if(ops.some(({row})=>!session.hasEntry(row.id)))
-        throw new Error('Synchronisation en attente. Accès à certaines sources non confirmé.')
+      if(ops.some(({row,parents})=>!session.hasEntry(row.id)||parents.some(p=>!sent.has(p)&&!uploaded.has(p)))){
+        info.blocked++
+        continue
+      }
       await remote.put(prefix+id,bytes)
+      info.published++
       active()
       uploaded.add(id)
     }
@@ -497,9 +700,29 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
       if(!known.has(parent) && !sent.has(parent)) for(const id of descendants) retain.add(id)
     }
     for(const id of retain) for(const child of children.get(id) || []) retain.add(child)
-    await publish([...known].filter(id=>retain.has(id)),new Set([...sent,...uploaded]),state)
+    for(const id of pages) if(!sent.has(id)&&!uploaded.has(id)) retain.add(id)
+    await publish([...known].filter(id=>retain.has(id)),new Set([...sent,...uploaded]),managed?cursor:state)
     live=target
-    return view(options)
+    // Materialize a compatible join once, citing every visible sibling. The
+    // normal save path checkpoints it before transport so retries reuse its ID.
+    if(managed&&!options.receiveOnly&&!info.blocked&&!options.joined){
+      const merged=[]
+      for(const [id,versions] of target){
+        if(!(versions instanceof Map)||!session.hasEntry(id)) continue
+        const row=resolve(versions)
+        if(!row.conflicts?.length&&!row.removed) merged.push(row)
+      }
+      if(merged.length){
+        await save(merged,state)
+        const joined=await sync({...options,joined:true})
+        joined.sync.received+=info.received
+        joined.sync.published+=info.published
+        joined.sync.unchanged=false
+        return joined
+      }
+    }
+    if(info.blocked&&!managed) throw Object.assign(new Error('Synchronisation en attente. Accès à certaines sources non confirmé.'),{code:'CATALOG_ACCESS'})
+    return result()
   }
   function previousRows(){
     return serial(async()=>{
@@ -523,7 +746,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     for(const [id,versions] of live) if(!session.hasEntry(id)&&!resolve(versions).removed) count++
     return count
   }
-  return {close,lookup,unavailableCount,previousRows,snapshot:()=>{active();return pages.slice()},load:options=>serial(()=>load(options)),sync:options=>serial(()=>sync(options)),
+  return {remoteAvailable:!!remote,close,lookup,unavailableCount,previousRows,snapshot:()=>{active();return pages.slice()},load:options=>serial(()=>load(options)),sync:options=>serial(()=>sync(options)),
     save:(rows,cursor,options)=>{
       const copy=options?.immutable ? [rows.map(freeze),structuredClone(cursor),{...options}] : structuredClone([rows,cursor,options])
       return serial(()=>save(...copy))
