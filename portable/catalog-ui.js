@@ -547,7 +547,7 @@ export function mount(session,actions){
       autoStatus.textContent='Recherche des fiches…'
       const report=(stats,phase='online')=>{
         if(!valid()) return
-        const summary=phase==='done'?reportText(stats,linked,localTitles):'Recherche des fiches · '+stats.processed+' / '+stats.total
+        const summary=phase==='done'?reportText(stats,linked,localTitles):'Recherche des fiches · '+stats.processed+' / '+stats.total+(stats.total>1?' recherches':' recherche')
         if(phase!=='done') notify(task,'enrich',{...stats,summary:transferSummary({...stats,phase},scanWorks)})
         if(!valid()) return
         autoStatus.textContent=results.textContent=summary
@@ -651,7 +651,9 @@ export function mount(session,actions){
     if(history.at(-1)?.runId===run.id&&history.at(-1).phase===phase) history.pop()
     history.push(entry)
     if(history.length>96) history.shift()
+    const changed=lastPhase!==phase
     lastPhase=phase
+    if(changed&&run===activeRun&&progress.status==='done'&&['enrich','publish','project','present'].includes(phase)) status()
     actions.mediaProgress?.(event)
   }
   function journal(){
@@ -1247,7 +1249,7 @@ export function mount(session,actions){
         line.append(results)
         const labels={added:'nouveaux',reused:'réutilisés',moved:'déplacés',modified:'modifiés',conflicts:'conflits',removed:'retirés',reclassified:'reclassés'}
         const changes=Object.entries(labels).filter(([k])=>Number.isSafeInteger(c[k])).map(([k,label])=>c[k]+' '+label)
-        if(changes.length) line.append(el('small',changes.join(' · ')))
+        if(changes.length) line.append(el('small','Classement local · '+changes.join(' · ')))
         if(!loading) line.append(reasons())
         if(!loading&&progress.roots?.length===1&&actions.index()?.get(progress.roots[0])?.folder)
           line.append(folderReport())
