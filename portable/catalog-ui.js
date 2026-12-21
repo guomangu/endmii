@@ -459,14 +459,34 @@ export function mount(session,actions){
     results.textContent=autoStatus.textContent=''
     runSignature=undefined
   }
+  function canSchedule(){
+    return !initializing&&!activeRun&&!background&&!deferredRun&&progress.status!=='paused'&&
+      rescan===undefined&&!refreshing&&scanRoots!==undefined&&owner()&&!loading&&available&&online&&config.automatic&&
+      groups.size&&progress.status!=='running'&&!automaticController&&revision===session.revision&&
+      !(quotaSelection&&!evaluations.size&&scannedRevision===session.revision)
+  }
   function scheduleAutomatic(){
-    if(initializing||activeRun||background||deferredRun||progress.status==='paused') return
-    if(rescan!==undefined || refreshing || scanRoots===undefined || session.access!=='owner' || closed || loading || !available || !online || !config.automatic ||
-      !groups.size || progress.status==='running' || automaticController) return
+    if(!canSchedule()) return
     const signature=signatureForRun()
     if(signature===runSignature) return
     clearTimeout(automaticTimer)
-    automaticTimer=setTimeout(()=>runAutomatic(signature),350)
+    automaticTimer=setTimeout(()=>checkAutomatic(signature).catch(actions.report),350)
+  }
+  // Inspect the same candidates and durable decisions as the actual run.
+  // The probe never contacts a provider or reserves a budget.
+  async function checkAutomatic(signature){
+    if(!canSchedule()||signature===runSignature||signature!==signatureForRun()) return
+    runSignature=signature
+    const version=projectionVersion
+    const current=()=>canSchedule()&&runSignature===signature&&signature===signatureForRun()&&version===projectionVersion
+    const {candidates,eligible}=automaticScope(current)
+    const result=await autoEnrich({session,evaluations,groups:candidates(),config,allowed:eligible,
+      taskId,signal:session.signal,probe:true})
+    if(!current()){
+      if(runSignature===signature&&!activeRun){runSignature=undefined;scheduleAutomatic()}
+      return
+    }
+    if(result?.pending) await start(scanRoots,undefined,'auto')
   }
   function included(row,scope){
     if(!scope||scope.has('')) return true
@@ -478,6 +498,24 @@ export function mount(session,actions){
     }
     return false
   }
+  function automaticScope(valid,choice){
+    const scope=scanRoots===null?null:new Set(scanRoots)
+    const eligible=row=>valid() && row && byId.get(row.id)===row && included(row,scope) && source(row) &&
+      source(row).name===row.name && (source(row).parent||'')===(row.parent||'') && !privateFolder(row) &&
+      !refusedWork(row) && refreshPlan(row).allowed && !review(row) && !row.rejectedGroups?.length
+    // Snapshot the keys, because updating a row can remove and reinsert its group.
+    const ids=[...groups.keys()]
+    function* candidates(){
+      if(choice){yield choice.rows;return}
+      for(const id of ids){
+        if(!valid()) return
+        const list=groups.get(id)
+        const selected=list?.filter(row=>source(row)&&included(row,scope))
+        if(selected?.length) yield selected
+      }
+    }
+    return {eligible,candidates,scope}
+  }
   async function runAutomatic(signature,choice){
     if(rescan!==undefined || refreshing || closed || !online || !config.automatic || session.locked ||
       loading || progress.status==='running' || automaticController || revision!==session.revision) return
@@ -487,13 +525,10 @@ export function mount(session,actions){
     const controller=automaticController=new AbortController()
     if(!activeRun) status()
     const {signal}=controller
-    const scope=scanRoots===null?null:new Set(scanRoots)
     let linked=0,localTitles=0
     const startedRevision=revision
     const valid=()=>!closed && !signal.aborted && online && config.automatic && startedRevision===session.revision
-    const eligible=row=>valid() && row && byId.get(row.id)===row && included(row,scope) && source(row) &&
-      source(row).name===row.name && (source(row).parent||'')===(row.parent||'') && !privateFolder(row) &&
-      !refusedWork(row) && refreshPlan(row).allowed && !review(row) && !row.rejectedGroups?.length
+    const {eligible,candidates,scope}=automaticScope(valid,choice)
     try{
       autoStatus.textContent='Recherche des fiches…'
       const report=(stats,phase='online')=>{
@@ -517,17 +552,6 @@ export function mount(session,actions){
             }))
           }
           autoStatus.append(picker)
-        }
-      }
-      // Snapshot the keys, because updating a row can remove and reinsert its group.
-      const ids=[...groups.keys()]
-      function* candidates(){
-        if(choice){yield choice.rows;return}
-        for(const id of ids){
-          if(!valid()) return
-          const list=groups.get(id)
-          const selected=list?.filter(row=>source(row)&&included(row,scope))
-          if(selected?.length) yield selected
         }
       }
       const result=await autoEnrich({session,evaluations,confirming:!!choice,groups:candidates(),config,allowed:eligible,taskId,signal,
@@ -556,7 +580,7 @@ export function mount(session,actions){
       if(result) report(result,'done')
       if(!activeRun&&valid()&&result){
         if(remoteCatalog) await exchange()
-        if(await present(valid,task)&&valid()) notify(task,result.errors||result.stopped?'partial':'done',result)
+        if(await present(valid,task)&&valid()) notify(task,result.errors||result.blocked||result.deferred||result.stopped?'partial':'done',result)
       }
       return result
     }catch{
@@ -594,7 +618,7 @@ export function mount(session,actions){
   let policyPending=false, sharing, localTimer, channel, pullTimer, background=false, queryPending, detailPending
   const lifetime=new AbortController()
   const phaseLabel=phase=>progressState({phase}).label
-  const origins={user:'Analyse demandée',drive:'Modifications du Drive',remote:'Catalogue distant',
+  const origins={auto:'Analyse automatique',user:'Analyse demandée',drive:'Modifications du Drive',remote:'Catalogue distant',
     local:'Modification locale',resume:'Reprise',choice:'Choix de fiche'}
   function operation(origin,previous){
     return {id:previous?.id||crypto.randomUUID(),origin,attempt:previous?.attempt||0,
@@ -605,7 +629,7 @@ export function mount(session,actions){
     const event={...stats,runId:run.id,origin:run.origin,phase,attempt:run.attempt,sequence:++run.sequence,
       revision:session.revision,generation:projectionVersion}
     if(run.origin==='resume'&&phase==='partial') event.summary=origins.resume+' · '+(event.summary||phaseLabel(phase))
-    if(run.origin==='drive') event.summary=origins.drive+' · '+(event.summary||phaseLabel(phase))
+    if(['auto','drive'].includes(run.origin)) event.summary=origins[run.origin]+' · '+(event.summary||phaseLabel(phase))
     const entry={diagnosis:failureSummary(stats),decoded:decoded-run.decoded,at:Date.now(),elapsed:Date.now()-run.started,runId:run.id,origin:run.origin,
       attempt:run.attempt,sequence:run.sequence,phase,input:run.input,output:session.revision,generation:projectionVersion}
     for(const key of ['processed','examined','total','matched','hits','sent','published','received','blocked','added','remaining','works','decoded'])
@@ -2444,10 +2468,13 @@ export function mount(session,actions){
       await job.load()
       await openSharing()
       if(closed||session.locked) return
-      // Unlock restores a projection. automaticRoots is a scope, not an
-      // instruction to replay a completed batch on every owner connection.
-      runSignature=signatureForRun()
+      if(online) await connectQueue().catch(()=>actions.report())
+      if(closed||session.locked) return
       initializing=false
+      if(quotaSelection&&!deferredRun&&online&&config.automatic&&owner()){
+        finalNote='Analyse partielle · quota de la sélection atteint'
+        status()
+      }
       if(!deferredRun&&progress.status!=='paused'&&scannedRevision!=null&&
         scannedRevision!==session.revision&&(followed===null||followed?.length)&&owner()){
         clearTimeout(rescan)
@@ -2457,7 +2484,7 @@ export function mount(session,actions){
         },1800)
       }
       if(!closed&&deferredRun&&deferredRun.stage!=='paused') retry({...deferredRun,retryAt:deferredRun.retryAt||Date.now()})
-      if(!closed && online) await connectQueue().catch(()=>actions.report())
+      scheduleAutomatic()
     },
     start,
     refresh(){
