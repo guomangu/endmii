@@ -363,3 +363,19 @@ test('36 œuvres locales restent comptées quand seules sept recherches sont aut
   assert.deepEqual([stats.examined,stats.works,stats.total,stats.processed],[108,36,7,7])
   assert.equal(urls.length,7)
 })
+
+test('Préfixe de diffusion · une seule recherche publique pour six MP4, aucune adresse transmise',async t=>{
+  const {urls,run,saved}=await fixture(t,url=>url.pathname.startsWith('/search')?[{show}]:show)
+  const files=[{id:'p',folder:true,name:'Animes'},{id:'s',folder:true,name:'Horizon',parent:'p'}]
+  for(let n=1;n<=6;n++){
+    const name='[Studio-Exemple] Horizon '+(n===5?'- ':'')+'0'+n+(n===2?'v2':'')+' vostfr HD.Test@example.invalid'
+    for(const suffix of ['.mp4','.nfo','-thumb.jpg','-poster.jpg']) files.push({id:n+suffix,parent:'s',name:name+suffix})
+  }
+  const {rows}=analyze(files,['s'])
+  assert.deepEqual(rows.map(row=>row.absolute),[1,2,3,4,5,6])
+  const result=await run([rows])
+  assert.deepEqual([result.works,result.total,result.matched,saved[0]?.list.length],[1,1,1,6])
+  assert.equal(urls.length,2)
+  assert.equal(new URL(urls[0]).searchParams.get('q'),'Horizon')
+  assert.ok(urls.every(url=>!/studio|example|vostfr|mp4|%40/i.test(url)))
+})

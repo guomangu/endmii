@@ -180,7 +180,14 @@ export function automaticIdentity(row,localOnly=false){
   const provider=row.type==='series'?'TVmaze':'Wikidata'
   const year=undated||albumWithoutYear?'':String(row.year), name=normalized(term)
   // Never send a folder inferred from bare episode numbers or personal paths.
-  if((undated||row.type==='series'&&row.seriesRoot)&&!confirmed&&!localOnly&&(!row.name||!normalized(row.name.replace(/[._]+/g,' ')).startsWith(name+' '))) return
+  if((undated||row.type==='series'&&row.seriesRoot)&&!confirmed&&!localOnly){
+    // Strip only a bounded release tag. The actual title must follow it
+    // and be delimited from both longer names and unrelated folder aliases.
+    const stem=normalized((row.name||'').replace(/^\s*\[[^\]\r\n]{1,64}\]\s*/u,'').replace(/[._]+/g,' '))
+    const explicit=normalized(term.replace(/[._]+/g,' '))
+    if(!stem.startsWith(explicit+' ')&&
+      !(stem.startsWith(explicit)&&/^[-–—]\d{1,4}(?:v\d+)?(?:[-–— ]|$)/i.test(stem.slice(explicit.length)))) return
+  }
   return {provider,term,year,name,artist,saved,key:JSON.stringify([row.type,name,year,artist,undated||albumWithoutYear?row.group:null,saved?.id])}
 }
 
