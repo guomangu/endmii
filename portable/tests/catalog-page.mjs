@@ -1,15 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {projectPage} from '../catalog-page.js'
+import {projectPage,allocate} from '../catalog-page.js'
 
 const film=i=>({type:'film',id:String(i),title:'Film '+i,group:'f'+i,genre:'Thème '+i%13})
 const all=p=>p.families.flatMap(f=>f.groups)
 const displayed=p=>all(p).flatMap(g=>g.visible).flat()
 const check=p=>{
   for(const g of all(p)){
-    assert.deepEqual(g.visible,g.items.slice(0,10))
+    assert.ok(g.visible.length<=10 && g.visible.every(item=>g.items.includes(item)))
     assert.equal(new Set(g.items.flat().map(row=>row.id)).size,g.items.flat().length)
   }
+  assert.equal(new Set(displayed(p).map(r=>r.id)).size,displayed(p).length)
   assert.equal(new Set(all(p).map(g=>g.id)).size,all(p).length)
 }
 
@@ -29,7 +30,7 @@ test('V4 · facettes complètes, homonymes, exclusions et révocation',()=>{
     editorial:{facts:[{property:'P57',id:'Q'+i,value:'Lina'}]}}])
   const p=projectPage(lists)
   check(p)
-  assert.equal(displayed(p).length,12)
+  assert.equal(displayed(p).length,2)
   assert.equal(p.families.find(f=>f.id==='director').groups.length,2)
   assert.equal(all(p).filter(g=>g.items.flat().includes(lists[0][0])).length,6)
   assert.equal(projectPage(lists,undefined,{query:'lina',filter:'resolution:4k'}).items.length,2)
@@ -59,33 +60,36 @@ test('V4 · une adaptation par carte, compilation et sous-genres attestés seule
 test('V4 · une reprise par œuvre préserve les autres groupes',()=>{
   const lists=Array.from({length:6},(_,i)=>[{...film(i),resume:1,saga:'Cycle'}])
   const p=projectPage(lists)
-  assert.equal(p.families[0].groups[0].visible.length,6)
-  assert.equal(p.families[1].groups[0].visible.length,6)
+  assert.ok(p.families[0].groups[0].visible.length)
+  assert.equal(displayed(p).length,6)
   assert.equal(p.families[1].groups[0].total,6)
   check(p)
 })
-test('V4 · une saga reste visible face aux facettes de qualité et pays',()=>{
+test('V4 · une saga conserve son ordre face aux facettes de qualité et pays',()=>{
   const lists=Array.from({length:3},(_,i)=>[{...film(i),year:2024-i,saga:'Cycle',quality:'4K',country:'France'}])
   const p=projectPage(lists)
-  assert.ok(p.families[0].groups[0].visible.length>0)
+  assert.equal(p.families[0].groups[0].total,3)
   assert.equal(p.families[0].groups[0].items[0][0].year,2022)
   check(p)
 })
-test('V4 · Tous les titres affiche dix œuvres même si elles ont un genre',()=>{
+test('V4 · Tous les titres complète le genre sans répéter ses œuvres',()=>{
   const themed=Array.from({length:14},(_,i)=>[{...film(i),genre:'Drame'}])
   const general=p=>all(p).find(g=>g.id==='film:all')
   const page=projectPage(themed)
   assert.equal(general(page).total,14)
-  assert.equal(general(page).visible.length,10)
-  assert.equal(displayed(page).length,20)
+  check(page)
+  assert.equal(displayed(page).length,14)
   const mixed=projectPage([...themed,[film(14)],[{...film(15),genre:null}]])
   assert.equal(general(mixed).items.length,16)
   check(mixed)
 })
-test('V4 · une œuvre seule en 720p reste visible dans chaque groupe',()=>{
+test('V4 · une œuvre seule en 720p reste accessible sur une autre page',()=>{
   const page=projectPage([[{...film(1),quality:'720p',saga:'Cycle'}]])
-  assert.equal(page.families.find(f=>f.id==='resolution').groups[0].visible[0][0].id,'1')
   check(page)
+  assert.equal(displayed(page).length,1)
+  const quality=page.families.find(f=>f.id==='resolution').groups
+  allocate(quality)
+  assert.equal(quality[0].visible[0][0].id,'1')
 })
 
 test('Dossiers · retrouver des œuvres distinctes par leur parent, sans réunir les homonymes',()=>{
@@ -96,4 +100,29 @@ test('Dossiers · retrouver des œuvres distinctes par leur parent, sans réunir
   const cycle=page.families.find(f=>f.id==='folder').groups.filter(g=>g.label==='Cycle')
   assert.deepEqual(cycle.map(g=>g.items.flat().map(r=>r.id)),[['0','1'],['2']])
   assert.equal(page.items.length,3)
+})
+
+test('Une seule affiche par œuvre après extension puis réallocation de l’annuaire',()=>{
+  const lists=Array.from({length:250},(_,i)=>[{...film(i),tags:{saga:['Cycle '+i%24,'Ensemble']}}])
+  const p=projectPage(lists)
+  check(p)
+  const groups=p.families.find(f=>f.id==='saga').groups
+  assert.ok(groups.slice(10).every(g=>!g.visible.length))
+  allocate(all(p))
+  check(p)
+  assert.ok(groups.slice(10).some(g=>g.visible.length))
+  allocate(groups)
+  check({families:[{groups}]})
+})
+
+test('Images · accès par année, format et dossier sans répéter de photo',()=>{
+  const lists=['a.JPG','b.png','c.jpg'].map((name,i)=>[{type:'image',title:name,name,id:String(i),group:name,year:2025,parent:'album'}])
+  const options={folderById:id=>({id,folder:true,name:'Voyage'})}
+  const page=projectPage(lists,undefined,options)
+  check(page)
+  assert.equal(displayed(page).length,3)
+  for(const [id,label,total] of [['image','Tous les titres',3],['folder','Voyage',3],['format','JPG',2],['year','2025',3]]){
+    assert.equal(page.families.find(f=>f.id===id).groups.find(g=>g.label===label).total,total)
+  }
+  assert.equal(projectPage(lists,undefined,{...options,filter:'format:jpg'}).items.length,2)
 })

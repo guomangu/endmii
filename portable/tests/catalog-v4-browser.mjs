@@ -108,7 +108,17 @@ async function verify(browser,width){
   await screen('page',true)
   const rails=await page.locator('.mc-rail').evaluateAll(nodes=>nodes.map(el=>[...el.querySelectorAll('.mc-card')].map(card=>card.dataset.target)))
   for(const ids of rails) assert.ok(ids.length && new Set(ids).size===ids.length)
-  assert.equal(await page.locator('.mc-rail[aria-label="720p"] .mc-card').filter({hasText:'Orbite'}).count(),1)
+  const unique=async()=>{
+    const ids=await page.locator('.mc-card').evaluateAll(nodes=>nodes.map(el=>el.dataset.target))
+    assert.ok(ids.length)
+    assert.equal(new Set(ids).size,ids.length)
+  }
+  await unique()
+  if(width===390){
+    await button('Afficher 10 groupes de plus').first().click()
+    await unique()
+    await page.evaluate(()=>scrollTo(0,0))
+  }
   await page.setViewportSize({width,height:800})
   assert.ok((await first.boundingBox()).y<710)
   const scrollable=await page.evaluate(()=>{
@@ -122,7 +132,9 @@ async function verify(browser,width){
   if(scrollable) await page.waitForFunction(()=>[...document.querySelectorAll('.mc-panel .mc-rail')].some(el=>el.scrollLeft>0))
   await screen('balayage')
   await button('Animés',shortcuts).click()
-  const bleach=page.locator('.mc-rail[aria-label="Tous les titres"] .mc-card').filter({hasText:'Bleach'})
+  const bleach=cards('Bleach')
+  await search.fill('Bleach')
+  await page.waitForFunction(()=>document.querySelectorAll('.mc-card').length===1 && document.querySelector('.mc-card').textContent.includes('Bleach'))
   await bleach.scrollIntoViewIfNeeded()
   await screen('animes')
   const anchor=await bleach.boundingBox()
@@ -137,7 +149,7 @@ async function verify(browser,width){
   else await button('← Retour').click()
   await bleach.waitFor()
   await page.waitForFunction(({x,y})=>{
-    const button=[...document.querySelectorAll('.mc-rail[aria-label="Tous les titres"] .mc-card')].find(el=>el.textContent.includes('Bleach'))
+    const button=[...document.querySelectorAll('.mc-rail .mc-card')].find(el=>el.textContent.includes('Bleach'))
     if(!button) return false
     const box=button.getBoundingClientRect()
     return Math.abs(x-box.x)<6 && Math.abs(y-box.y)<6 && document.activeElement===button
@@ -149,13 +161,14 @@ async function verify(browser,width){
     const cards=[...document.querySelectorAll('.mc-card')]
     return cards.length && cards.every(el=>el.textContent.includes('Hunter'))
   })
-  await search.fill('')
-  await button('Tous',filters).click()
+  await unique()
+  await button('Effacer les filtres',filters).click()
   await shortcuts.waitFor()
   const family=label=>page.locator('.mc-family-head h2 button').filter({hasText:label})
   for(const [label,group] of [['Univers','Les Confins'],['Réalisateurs','Lina Morel']]){
     await family(label).click()
-    await page.locator('.mc-directory .mc-panel h3 button').filter({hasText:group}).click()
+    await unique()
+    await button('Voir tout · '+group,page.locator('.mc-directory')).click()
     await cards('Orbite').waitFor()
     assert.equal(await cards('Orbite').count(),1)
     await page.goBack()
@@ -163,12 +176,14 @@ async function verify(browser,width){
     await page.goBack()
     await family(label).waitFor()
   }
-  await button('Qualité',shortcuts).click()
+  await family('Qualité').click()
   const quality=page.locator('.mc-rail[aria-label="720p"] .mc-card').filter({hasText:'Orbite'})
   await quality.scrollIntoViewIfNeeded()
   await screen('qualite')
+  await page.goBack()
+  await shortcuts.waitFor()
   await search.fill('Brumes')
-  const show=page.locator('.mc-rail[aria-label="Tous les titres"] .mc-card').filter({hasText:'Brumes'})
+  const show=page.locator('.mc-rail .mc-card').filter({hasText:'Brumes'})
   await show.waitFor()
   await show.click()
   await page.locator('.mc-jumps').waitFor()
@@ -183,8 +198,7 @@ async function verify(browser,width){
   await search.fill('aucune-correspondance-possible')
   await page.waitForFunction(()=>!document.querySelector('.mc-card'))
   await screen('vide')
-  await search.fill('')
-  await button('Animés',shortcuts).click()
+  await search.fill('Bleach')
   await bleach.waitFor()
   if(width===320){
     await page.evaluate(()=>document.documentElement.style.fontSize='200%')
