@@ -251,7 +251,7 @@ async function verifiedDetails(api,id,kind,valid,required,choose,list,report){
   if(!selected){report('ambiguous');return}
   const candidate={...selected,provider:id.provider}
   if(!creditUrl(candidate)) return
-  const details=await api.details(candidate)
+  const details=await api.details(candidate,{allowPartialFilm:kind==='film'})
   if(!valid()||!api.canSave()||details.id!==candidate.id||normalized(details.name)!==normalized(id.saved?.name||id.term)) return
   if(required){
     if(!details.year&&!id.saved?.year){report('missing');return}
@@ -375,6 +375,10 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
     if(event!=='queued') stats[event]++
     progress({...stats})
   }
+  function recordFailure(provider,cause){
+    const failures=stats.failures[provider]||{}
+    stats.failures={...stats.failures,[provider]:{...failures,[cause]:(failures[cause]||0)+1}}
+  }
   const paused=new Map()
   for(const {id,provider,list,conflict} of queue){
     if(conflict){report('ambiguous');stats.ambiguous++;stats.processed++;continue}
@@ -399,6 +403,13 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
         list.map(r=>[r.id,r.signature,r.providerPosition,r.editorial?.checkedAt]).sort((a,b)=>a[0].localeCompare(b[0]))]))
       if(!valid()){stats.processed++;continue}
       const prior=evaluations.get(digest)
+      if(prior?.taskId===taskId&&['groupBudget','taskBudget'].includes(prior.reason)){
+        recordFailure(provider,prior.reason)
+        stats.blocked=(stats.blocked||0)+1
+        stats.processed++
+        if(prior.reason==='taskBudget'){stats.stopped=true;break}
+        continue
+      }
       if(!confirming&&prior&&(prior.reason==='ambiguous'||prior.until>Date.now())){
         if(prior.options?.length) await choose?.(list.slice(),prior.options)
         if(prior.reason==='ambiguous'){stats.ambiguous++;report('ambiguous')}
@@ -407,11 +418,11 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
         continue
       }
     }
-    const remember=(reason,until,options)=>{
+    const remember=(reason,until,options,taskId)=>{
       if(!digest||!valid()) return
       evaluations.delete(digest)
       if(evaluations.size>=512) evaluations.delete(evaluations.keys().next().value)
-      evaluations.set(digest,{reason,until,options})
+      evaluations.set(digest,{reason,until,options,...(taskId?{taskId}:{})})
     }
     // A cached decision or a conflict never needs the suspended provider.
     if(paused.has(provider)){
@@ -457,8 +468,8 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
         (error.groupOnly||error.scope==='group'?'groupBudget':error.scope==='task'?'taskBudget':
           error.scope==='daily'?'dailyBudget':'budget'):
         ['network','limit','storage','invalid','denied','cancelled'].includes(code)?code:'unknown'
-      const failures=stats.failures[provider]||{}
-      stats.failures={...stats.failures,[provider]:{...failures,[cause]:(failures[cause]||0)+1}}
+      recordFailure(provider,cause)
+      if(cause==='groupBudget'||cause==='taskBudget') remember(cause,0,undefined,taskId)
       report(cause==='denied'?'denied':'error')
       stats.errors++
       // Group and task quotas do not refill on a one-minute timer.

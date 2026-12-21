@@ -477,7 +477,8 @@ test('RC40 · 51 décisions dont 45 budgets de groupe épuisés, sans minuteur d
   configureOnline(session,settings({...config,limits:{group:0}}))
   const rows=Array.from({length:51},(_,i)=>({...series,id:String(i),group:'g'+i,title:'Horizon '+i}))
   let left=6
-  const evaluations={get:()=>left-->0?{reason:'missing',until:Date.now()+60000}:undefined}
+  const evaluations=new Map()
+  evaluations.get=key=>left-->0?{reason:'missing',until:Date.now()+60000}:Map.prototype.get.call(evaluations,key)
   const stats=await run([rows],{evaluations})
   assert.equal(stats.total,51)
   assert.equal(stats.processed,51)
@@ -498,4 +499,33 @@ test('Un échec réseau suspend le fournisseur sans inventer des erreurs supplé
   assert.deepEqual(result.failures,{tvmaze:{network:1}})
   assert.equal(urls.length,1)
   assert.ok(result.retryAt>Date.now())
+})
+
+test('RC41 · un quota de libellés conserve le film vérifié sans inventer ses crédits',async t=>{
+  const claim=value=>({mainsnak:{datavalue:{value}}})
+  const {saved,run,urls,session}=await fixture(t,url=>url.searchParams.get('action')==='wbsearchentities'?
+    {search:[{id:'Q1',label:'Orbite',description:'film français'}]}:
+    {entities:{Q1:{id:'Q1',labels:{fr:{value:'Orbite'}},claims:{
+      P31:[claim({id:'Q11424'})],P577:[claim({precision:11,time:'+2022-01-01T00:00:00Z'})],P57:[claim({id:'Q2'})]}}}})
+  const limited=settings({...config,limits:{group:2}})
+  configureOnline(session,limited)
+  const result=await run([[{id:'a',type:'film',title:'Orbite',year:2022}]],{config:limited})
+  assert.equal(urls.length,2)
+  assert.equal(result.matched,1)
+  assert.equal(saved[0].item.coverage,'partial')
+  assert.equal(saved[0].item.directors?.length||0,0)
+})
+
+for(const limit of ['group','task']) test('RC41 · réemploi du plafond '+limit+' uniquement dans la même tâche',async t=>{
+  const {urls,run,session}=await fixture(t,()=>[])
+  configureOnline(session,settings({...config,limits:{[limit]:0}}))
+  const evaluations=new Map()
+  assert.equal((await run([[series]],{evaluations})).requested,1)
+  const again=await run([[series]],{evaluations})
+  assert.equal(again.requested,0)
+  assert.equal(again.errors,0)
+  assert.equal(again.blocked,1)
+  assert.equal(again.failures.tvmaze[limit+'Budget'],1)
+  assert.equal((await run([[series]],{evaluations,taskId:crypto.randomUUID()})).requested,1)
+  assert.equal(urls.length,0)
 })
