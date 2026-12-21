@@ -203,3 +203,10 @@ test('Collections synthétiques · tailles réelles et formats mixtes',()=>{
     '1995 - Toy Story/video.mkv','Toy Story 2 (1999) (1080p BluRay x265)/video.mkv'])
   assert.deepEqual(rows.slice().sort((a,b)=>a.year-b.year).map(r=>[r.title,r.year,automaticIdentity(r)]),[['Toy Story',1995,undefined],['Toy Story 2',1999,undefined]])
 })
+
+test('Années en double · conflit, répétition et titre commençant par une année',()=>{
+  const {rows}=collection('Cinéma Collection',[
+    '1995 - Toy Story (1996).mkv','1995 Toy Story (1995) 1080p BluRay x265.mkv',
+    '2001 A Space Odyssey (1968).mkv','1995 - Toy Story AC3-Dam.mkv'])
+  assert.deepEqual(rows.map(row=>automaticIdentity(row)?.term).filter(Boolean).sort(),['2001 A Space Odyssey','Toy Story'])
+})

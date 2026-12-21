@@ -222,14 +222,14 @@ const filmExtra=/^(?:web|nf|amzn|dsnp|hdlight|xvid|divx|subfor?ces|hevc|hdr(?:10
 function leadingFilm(source,pack){
   const match=/^(?:(\d{1,2})[ .]+(?:-[ .]+)?)?\(?((?:18|19|20)\d\d)\)?[ .]+(?:-[ .]+)?(.+)$/u.exec(source.replace(trackerPrefix,''))
   if(!match||match[1]&&!pack) return
-  const [,,year,tail]=match
-  const rest=tail.replace(/\s+\(((?:18|19|20)\d\d)\)$/u,(suffix,date)=>date===year?'':suffix)
+  const [,,year,rest]=match
   if(!/^[\p{L}\p{N}]/u.test(rest)) return
   // Probe at most one suffix. Unrecognised tokens must not enter the query.
   const technicalStart=/(?:[ .]+-)?[ .]+(?=[(\[]?(?:multi|french|vostfr|vff|truefrench|eng|bluray|blu-ray|web-?dl|webrip|dvdrip|bdrip|[48]k|(?:480|720|1080|2160|4320)[pi]|[hx]\.?26[45])\b)/iu.exec(rest)
   if(!technicalStart&&!pack) return
   if(technicalStart&&!filmSuffix(rest.slice(technicalStart.index).trim())) return
   const title=clean(technicalStart?rest.slice(0,technicalStart.index):rest)
+    .replace(/\s+\(((?:18|19|20)\d\d)\)$/u,(suffix,date)=>date===year?'':suffix)
   if(!/\p{L}/u.test(title)||/\b(?:18|19|20)\d\d\b|[\[\]@/\\]|\b(?:sample|trailer|bonus|ova|track|movie|video|disc|s\d+e\d+|avi|mkv|aac|ac3|hevc|hdr)\b/iu.test(title)) return
   return title+' ('+year+')'
 }
@@ -550,6 +550,12 @@ function classify(e,folders,stem,isAudio,neighbours,sequence){
   if(!dated){ row.title=film||label; row.reason=unconfirmedVideo; return row }
   row.year=Number(dated[2])
   const numberedTitle=/\(\d{4}\)$/u.test(film)&&/\p{L}.* \d{4}$/u.test(dated[1])&&!/[-–—] \d{4}$/u.test(dated[1])
+  // Distinguish a conflicting collection prefix from a numeric film title.
+  if(/^(?:18|19|20)\d\d [-–—] /u.test(dated[1])&&collection(parent)){
+    row.reason='Plusieurs années possibles'
+    delete row.year
+    return row
+  }
   if(!numberedTitle&&/\b(?:18|19|20)\d\d\b/.test(dated[1])&&!/^\d{4}(?: |$)/.test(dated[1])){
     row.reason='Plusieurs années possibles'
     return row
