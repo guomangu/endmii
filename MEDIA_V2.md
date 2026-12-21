@@ -1,6 +1,6 @@
-# Media Center · RC53 Web, Fedora et Android
+# Media Center · RC54 Web, Fedora et Android
 
-## Navigation entre les fiches après RC53
+## Navigation entre les fiches en RC54
 
 **Voir la fiche** ouvre un épisode ou une piste. **Toute la série** ou **Tout l’album** affiche les médias accessibles sous la fiche. Le média choisi est repéré dans sa rangée. **Lire** démarre sur ce média et suit la liste ordonnée, y compris les épisodes hors écran. **Retour** retrouve les saisons et les pages déjà ouvertes. Les actions individuelles restent limitées au fichier choisi.
 
