@@ -77,6 +77,19 @@ function combineCards(a,b,left,right){
   if(!a?.id||a.id!==b?.id||!a.provider||a.provider!==b.provider) return
   const card={...a},fields={...a.fields}
   let conflict=false
+  // A locked absence is also a manual decision. Opposing locks must
+  // remain reviewable regardless of the ordering of concurrent batches.
+  for(const k of ['name','summary','genres','cast','directors','artists','country','language','dates','poster','episodes','tracks']){
+    const proof=b.fields?.[k]
+    if(!proof?.locked) continue
+    if(fields[k]?.locked){
+      if(!equal(a[k],b[k])) conflict=true
+      continue
+    }
+    fields[k]=proof
+    if(Object.hasOwn(b,k)) card[k]=b[k]
+    else delete card[k]
+  }
   for(const k of Object.keys(b)){
     if(technical.has(k)||k==='__proto__'||b[k]==null||b[k]==='') continue
     const l=fields[k],r=b.fields?.[k]

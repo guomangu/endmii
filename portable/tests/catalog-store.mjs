@@ -463,3 +463,38 @@ test('Manual saga order survives a concurrent unrelated edit',async()=>{
   await a.sync()
   assert.deepEqual((await b.sync()).rows,[{...film,collectionIndex:3,watched:true}])
 })
+
+test('Deux verrous manuels contradictoires sur une fiche automatique restent à arbitrer',async()=>{
+  const remote=exchange(),fa=fixture(remote),a=await fa.open(),b=await fixture(remote).open(),c=await fixture(remote).open()
+  const row={id:'a',group:'Orbite',type:'series',editorial:{id:123,provider:'TVmaze',automatic:true}}
+  await a.save([row])
+  await a.sync()
+  await b.sync()
+  for(const [client,summary] of [[a,'Alpha'],[b,'Bravo']])
+    await client.save([{...row,manual:true,editorial:{...row.editorial,summary,fields:{summary:{locked:true}}}}])
+  await b.sync()
+  const [result]=(await a.sync()).rows
+  assert.equal(result.review,true)
+  assert.deepEqual([result,...result.conflicts].map(r=>r.editorial.summary).sort(),['Alpha','Bravo'])
+  assert.deepEqual((await b.sync()).rows,[result])
+  assert.deepEqual((await c.sync()).rows,[result])
+  a.close()
+  assert.deepEqual((await (await fa.open()).load()).rows,[result])
+})
+
+test('Une absence verrouillée résiste à une fiche automatique concurrente',async()=>{
+  const remote=exchange(),a=await fixture(remote).open(),b=await fixture(remote).open()
+  const row={id:'a',group:'Orbite',type:'series',editorial:{id:123,provider:'TVmaze',automatic:true}}
+  await a.save([row])
+  await a.sync()
+  await b.sync()
+  await a.save([{...row,editorial:{...row.editorial,fields:{summary:{locked:true}}}}])
+  await b.save([{...row,editorial:{...row.editorial,summary:'Service',genres:['SF']}}],{},{automatic:true})
+  await b.sync()
+  const [result]=(await a.sync()).rows
+  assert.equal(result.conflicts,undefined)
+  assert.equal(result.editorial.summary,undefined)
+  assert.equal(result.editorial.fields.summary.locked,true)
+  assert.deepEqual(result.editorial.genres,['SF'])
+  assert.deepEqual((await b.sync()).rows,[result])
+})
