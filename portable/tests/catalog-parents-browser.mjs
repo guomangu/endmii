@@ -23,10 +23,19 @@ async function setup(files){
     const {createMemoryIndexBackend}=await import('/local-index.js')
     const {mount}=await import('/catalog-ui.js')
     const {createCatalog}=await import('/catalog-store.js')
+    const last=files.find(f=>f.id==='b25'&&f.parent==='bond')
+    let jpeg
+    if(last){
+      jpeg=await new Promise(resolve=>document.createElement('canvas').toBlob(resolve,'image/jpeg'))
+      files.push({id:'cover',parent:'bond',name:last.name.replace(/\.mkv$/,'-poster.jpg'),size:jpeg.size})
+    }
     const db=createMemoryIndexBackend(),index=new Map(files.map(f=>[f.id,f]))
     const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
     const session={access:'owner',revision:1,signal:new AbortController().signal,entries:files,hasEntry:id=>index.has(id),
       openMediaCatalog:()=>createCatalog(session,key,{profileId:'device',prefix:'test',origin:'localhost'},null,db)}
+    if(jpeg) session.chunks=async function*(id){
+      if(id==='cover') yield new Uint8Array(await jpeg.arrayBuffer())
+    }
     const view=mount(session,{index:()=>index,report:e=>{throw e},
       play:(entries,selected=entries[0])=>{window.result=[entries.map(e=>e.id),selected.id]}})
     await view.load()
@@ -116,6 +125,13 @@ async function verify(browser,width){
   assert.equal(await bonds.count(),26)
   assert.equal(await bonds.locator('.mc-film-cover').count(),26)
   assert.ok(await saga.locator('.mc-film-rail').evaluate(el=>el.scrollWidth>el.clientWidth))
+  const poster=bonds.last().locator('.mc-film-cover img')
+  assert.equal(await poster.count(),0)
+  await bonds.last().scrollIntoViewIfNeeded()
+  await poster.waitFor()
+  assert.ok(await poster.evaluate(img=>img.naturalWidth>0&&img.clientWidth>0))
+  await bonds.first().scrollIntoViewIfNeeded()
+  await poster.waitFor({state:'detached'})
   assert.match(await bonds.first().innerText(),/1962/)
   assert.equal(await bonds.first().getAttribute('aria-current'),'true')
   await button(bonds.nth(1),'Lire').click()
