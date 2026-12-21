@@ -1011,7 +1011,7 @@ export function mount(session,actions){
       'Épisodes reliés à une fiche distante · '+result.linked,'Illustration · '+yes(result.image)].join(' — ')))
     if(result.blockers.length) why.append(el('p',result.blockers.join(' · ')))
     if(first.workConflict) why.open=true
-    const candidates=list.filter(row=>row.folderOnly&&!row.confirmedTitle&&row.type==='series'&&!review(row)&&
+    const candidates=list.filter(row=>row.folderOnly&&row.confirmedTitle!==publicIdentity(row)&&row.type==='series'&&!review(row)&&
       !row.workConflict&&!row.manual&&!row.personal&&!row.pinned&&!row.separated&&!row.veto&&!row.rejectedGroups?.length&&
       !row.editorial&&byId.get(row.id)===row&&queryTitle(row.title)&&included(row,scope)&&!privateFolder(row))
     if(session.access==='owner'&&online&&config.automatic&&config.providers.includes('tvmaze')&&
@@ -1234,6 +1234,7 @@ export function mount(session,actions){
     }
     if(row.date) panel.append(el('small',row.date))
     const evidence=[row.reason,...(row.warnings||[]),row.suggestion,...(row.evidence||[])].filter(x=>typeof x==='string')
+    if(row.suggestion?.title) evidence.push('Rattachement proposé · '+row.suggestion.title)
     if(Number.isFinite(row.score)) evidence.push('Score local '+row.score)
     if(evidence.length) panel.append(el('small',[...new Set(evidence)].join(' · ')))
     const controls=el('div','','actions')
@@ -1379,15 +1380,14 @@ export function mount(session,actions){
       if(scanRoots!==undefined && !detail) nav.querySelector('.mc-config')?.append(button('Réparer ce dossier',async()=>{
         const snapshot=revision, roots=scanRoots, version=projectionVersion
         const valid=()=>!closed&&!session.locked&&snapshot===session.revision&&roots===scanRoots&&version===projectionVersion
-        const {previewProgressively}=await import('./catalog-job.js')
-        if(!valid()) return
-        const previous=new Map([...rows,...removed].map(row=>[row.id,row]))
-        const report=await previewProgressively(session.catalogEntries?.()??session.entries,roots,previous,valid)
+        const report=await job.previewRepair(roots,valid)
         if(!report||!valid()) return
         const {changes,preserved,added,recovered,missing,reclassified,merged,split,review}=report
         const panel=el('section')
-        panel.append(el('p',added+' ajouts sans historique · '+recovered+' récupérations · '+missing+' disparitions observées · '+
+        panel.append(el('p',added+' ajouts sans historique · '+recovered+' récupérations · '+missing+' sources indisponibles dans le catalogue · '+
           reclassified+' réanalyses · '+merged+' regroupements · '+split+' scissions · '+preserved+' décisions protégées · '+review+' à confirmer'))
+        if(report.linksToCheck) panel.append(el('p',report.linksToCheck+' liens à vérifier. Les rattachements manuels sont conservés.'))
+        if(report.truncated) panel.append(el('p','Historique des fichiers ignorés incomplet.'))
         if(report.partial) panel.append(el('p','Index incomplet, disparitions non évaluées.'))
         const label=r=>r?[title(r),r.arc,r.absolute??r.episodes?.join(', ')].filter(Boolean).join(' · '):'Ajout'
         for(const row of changes.slice(0,20)) panel.append(el('p',label(row.before)+' → '+label(row.after)+(row.protected?' · protégé':'')))

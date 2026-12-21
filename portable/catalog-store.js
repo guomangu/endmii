@@ -407,7 +407,13 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
       return rows
     })
   }
-  return {close,lookup,previousRows,snapshot:()=>{active();return pages.slice()},load:options=>serial(()=>load(options)),sync:options=>serial(()=>sync(options)),
+  function unavailableCount(){
+    active()
+    let count=0
+    for(const [id,versions] of live) if(!session.hasEntry(id)&&!resolve(versions).removed) count++
+    return count
+  }
+  return {close,lookup,unavailableCount,previousRows,snapshot:()=>{active();return pages.slice()},load:options=>serial(()=>load(options)),sync:options=>serial(()=>sync(options)),
     save:(rows,cursor,options)=>{
       const copy=options?.immutable ? [rows.map(freeze),structuredClone(cursor),{...options}] : structuredClone([rows,cursor,options])
       return serial(()=>save(...copy))

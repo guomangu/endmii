@@ -567,7 +567,12 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
   const counts={examined:0,reused:0,classified:0,review:0,unknown:0,ignored:0,auxiliary:0,errors:0}
   let rows=[],partial=false,i=0
   batch=Number.isSafeInteger(batch)&&batch>0?batch:100
-  const page=()=>({rows,partial,counts:{...counts}})
+  let skipped=[]
+  function page(){
+    const result={rows,partial,counts:{...counts}}
+    if(skipped.length){result.skipped=skipped;skipped=[]}
+    return result
+  }
   for(const raw of entries){
     if(++i%batch===0) yield {...page(),rows:[]}
     if(!raw?.id||raw.invalid||index.has(raw.id)){
@@ -615,6 +620,7 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
     const diagnostic=!ext&&!classifiable&&!!absoluteLabel(name)?.prefix
     const blocked=safe.formatConflict||suspicious&&['audio','video'].includes(family)
     if(!diagnostic&&!classifiable&&!blocked&&name&&!/^(?:epub|cbz|cbr)$/.test(ext)){
+      skipped.push(e.id)
       if(['tmp','part','crdownload'].includes(ext)) counts.ignored++
       else counts.unknown++
       continue

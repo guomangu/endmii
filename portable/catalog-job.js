@@ -51,7 +51,7 @@ export function legacySource(row){
 
 // An absent row alone cannot prove whether RC35 ever saw this file.
 function* repairSteps(entries,roots,previousMap,previousInventory){
-  const changes=[],forward=new Map(),reverse=new Map(),present=new Set()
+  const references=[],changes=[],forward=new Map(),reverse=new Map(),present=new Set()
   const counts={added:0,recovered:0,missing:0,reclassified:0,merged:0,split:0,preserved:0,review:0}
   function link(map,a,b){
     if(!a||!b) return
@@ -69,6 +69,7 @@ function* repairSteps(entries,roots,previousMap,previousInventory){
       if(before?.removed&&!before.rollback) continue
       const locked=!!before&&protectedSource(before,row.group)
       const after=locked?before:refreshSource(before,row)
+      if(before?.relations?.length) references.push(before)
       link(forward,before?.group,after.group)
       link(reverse,after.group,before?.group)
       if(before?.signature===row.signature) continue
@@ -82,14 +83,20 @@ function* repairSteps(entries,roots,previousMap,previousInventory){
   if(!partial) for(const [id,row] of previousMap) if(!row.removed&&!present.has(id)) counts.missing++
   for(const set of forward.values()) if(set.size>1) counts.split++
   for(const set of reverse.values()) if(set.size>1) counts.merged++
-  return {changes,...counts,partial}
+  // Never redirect a manual link through a split, a refusal or a merged adaptation.
+  let linksToCheck=0
+  for(const row of references) for(const {group} of row.relations){
+    const targets=forward.get(group)
+    if(targets&&(targets.size!==1||!targets.has(group))||!targets&&roots==null&&!partial) linksToCheck++
+  }
+  return {changes,...counts,partial,linksToCheck}
 }
 export function previewRepair(entries,roots,previousMap=new Map(),previousInventory){
   const steps=repairSteps(entries,roots,previousMap,previousInventory)
   for(;;){const step=steps.next();if(step.done) return step.value}
 }
-export async function previewProgressively(entries,roots,previousMap,valid){
-  const steps=repairSteps(entries,roots,previousMap)
+export async function previewProgressively(entries,roots,previousMap,valid,previousInventory){
+  const steps=repairSteps(entries,roots,previousMap,previousInventory)
   let start=Date.now()
   while(valid()){
     const step=steps.next()
@@ -363,12 +370,19 @@ export function createJob(session,{onChange,onError}){
         }catch(e){error=e}
       })
       if(error) throw error
+      // Bounded encrypted evidence for files skipped on the last completed scan.
+      const skipped=new Set()
+      let truncated=false
       let last=0, shown=false, dirty=false
       for await(const part of batches(session,roots,batch,signal,rows)){
         check()
         await serial(async()=>{
           try{
             check()
+            for(const id of part.skipped||[]){
+              if(skipped.size<4096&&id.length<=128) skipped.add(id)
+              else truncated=true
+            }
             recoverMissing(part.rows)
             const delta=[]
             for(const row of part.rows){
@@ -396,7 +410,7 @@ export function createJob(session,{onChange,onError}){
       await serial(async()=>{
         try{
           check()
-          await commit([],{checkpoint:null},scan)
+          await commit([],{checkpoint:null,skippedIds:[...skipped].filter(allowed),skippedTruncated:truncated},scan)
           check()
           progress={...progress,status:'done',total:progress.partial?null:progress.processed}
           emit()
@@ -435,6 +449,16 @@ export function createJob(session,{onChange,onError}){
   }
   session.signal.addEventListener('abort',close,{once:true})
   return {load,start,close,
+    async previewRepair(roots,valid){
+      if(!active()||!valid()) return
+      const previous=new Map([...rows.visible,...rows.removed].map(row=>[row.id,row]))
+      const report=await previewProgressively(session.catalogEntries?.()??session.entries,roots,previous,
+        ()=>active()&&valid(),new Set(state.skippedIds||[]))
+      if(!report||!active()||!valid()) return
+      report.truncated=!!state.skippedTruncated
+      if(!report.partial) report.missing=Math.max(report.missing,store?.unavailableCount?.()||0)
+      return report
+    },
     finishMigration(restore){
       return serial(async()=>{
         if(running || !state.previousCatalog) throw new Error('Migration indisponible.')
