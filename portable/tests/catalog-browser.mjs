@@ -132,7 +132,7 @@ try{
   const nord=home.locator('.mc-card').filter({hasText:'Nord'})
   await nord.waitFor()
   assert.equal(await home.locator('.mc-card').count(),2)
-  assert.match(await nord.innerText(),/2 fichiers/)
+  assert.match(await nord.innerText(),/2 épisodes/)
   await progress.getByText('Fermer',{exact:true}).click()
   await mkdir('target/catalog',{recursive:true})
   for(const width of [1366,1920,768,390,360]){
@@ -151,6 +151,8 @@ try{
   assert.ok(await nord.evaluate(el=>el===document.activeElement))
   assert.equal(await home.locator('.mc-manage,.mc-proposals').count(),0)
   assert.equal(await home.getByText('Plan et suivi',{exact:true}).count(),0)
+  const manage=home.getByRole('button',{name:'Gérer la bibliothèque',exact:true})
+  await manage.click()
   await nord.click()
   page.once('dialog',dialog=>dialog.accept())
   await home.getByText('Retirer de Médias',{exact:true}).first().click()
@@ -175,6 +177,7 @@ try{
       await page.locator("#entries .entry").first().waitFor()
     }
   }
+  if(await manage.isVisible()) await manage.click()
   // A01/A06: local filtering cannot turn a name hint into a measured resolution.
   await home.getByText('Filtres de bibliothèque',{exact:true}).click()
   const byFile=home.getByLabel('Par fichier',{exact:true})
@@ -194,7 +197,7 @@ try{
   await home.getByText('← Retour',{exact:true}).click()
   await home.getByText('Identifier mes médias',{exact:true}).click()
   await home.getByText('Autoriser les fiches automatiques',{exact:true}).click()
-  await home.locator('.mc-auto').filter({hasText:/0 fiches associées/}).waitFor({timeout:5000})
+  await home.locator('.mc-auto').filter({hasText:/0 requête API · 0 fiche/}).waitFor({timeout:5000})
   assert.deepEqual(forbidden,[])
   await home.getByText('Fiches et illustrations en ligne',{exact:true}).click()
   await home.getByRole('button',{name:'Désactiver les associations automatiques'}).click()

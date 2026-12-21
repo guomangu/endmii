@@ -116,8 +116,9 @@ async function verify(browser,width,upgrade){
   await page.getByRole('button',{name:'← Retour',exact:true}).click()
   await cards('Bleach').waitFor()
   if(upgrade){
+    await page.getByRole('button',{name:'Gérer la bibliothèque',exact:true}).click()
     await page.getByRole('button',{name:'Restaurer le catalogue précédent',exact:true}).click()
-    await cards('Bleach').waitFor({state:'detached'})
+    await page.locator('.mc-card:not([data-type="unknown"])').filter({hasText:'Bleach'}).waitFor({state:'detached'})
     await cards('Orbite').waitFor()
     await page.evaluate(()=>window.runScan('/',false))
     await cards('Bleach').waitFor()

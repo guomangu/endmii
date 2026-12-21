@@ -8,7 +8,7 @@ const app='https://drive.example.org/portable/'
 const root=process.env.CATALOG_WEB_DIR || fileURLToPath(new URL('../',import.meta.url))
 const browser=await launchFixture()
 const ambiguous=process.argv.includes('--ambiguous')
-await mkdir('target/qa-rc31',{recursive:true})
+await mkdir('target/qa-v4',{recursive:true})
 try{
   const page=await browser.newPage({viewport:{width:1366,height:900},serviceWorkers:'block'})
   const errors=[]
@@ -96,6 +96,7 @@ try{
   })
   await manualWeb(page,s3)
   const home=page.locator('#catalog-home'),progress=page.locator('#catalog-progress')
+  const manage=home.getByRole('button',{name:'Gérer la bibliothèque',exact:true})
   const rows=page.locator('#entries .entry')
   await rows.first().waitFor()
   console.log('Drive ouvert')
@@ -130,12 +131,13 @@ try{
   await transfer.waitFor()
   assert.match(await transfer.innerText(),/1 requête/)
   assert.ok(await home.isHidden())
-  await page.screenshot({path:'target/qa-rc31/transfer.png'})
+  await page.screenshot({path:'target/qa-v4/transfer.png'})
   await page.evaluate(()=>window.release())
   if(ambiguous){
     await progress.locator('.mc-results').filter({hasText:'plusieurs correspondances'}).waitFor({timeout:5000})
     assert.equal(await page.evaluate(()=>window.calls.length),1)
     await page.click('#nav-media')
+    await manage.click()
     await home.getByText('Choisir la série · Aube',{exact:true}).click()
     await home.getByRole('button',{name:/TVmaze 123$/}).click()
     await home.locator('.mc-auto').filter({hasText:'1 fiche'}).waitFor({timeout:10000})
@@ -156,6 +158,8 @@ try{
   assert.equal(await page.getByRole('navigation',{name:'Pages de fichiers'}).count(),0)
   await home.locator('.mc-card').first().waitFor()
   assert.equal(await home.locator('.mc-card').filter({hasText:'Orbite'}).count(),0)
+  await home.locator('.mc-grid .mc-card img').first().waitFor({timeout:10000})
+  await manage.click()
   assert.match(await home.locator('.mc-auto').innerText(),/16 fichiers.*1 œuvre.*2 requêtes.*1 fiche/)
   await home.locator('.mc-card img').first().waitFor({timeout:10000})
   await home.locator('summary').filter({hasText:/^Fiches et illustrations en ligne$/}).click()
@@ -166,12 +170,14 @@ try{
   await progress.getByText(/Analyse terminée.*1[5-6]\d{3}/).waitFor()
   await page.click('#nav-media')
   await home.locator('.mc-card').first().waitFor()
+  if(!await manage.isVisible()) await home.getByRole('button',{name:'Retour aux médias',exact:true}).click()
+  await manage.waitFor()
   console.log('Catalogue prêt')
   async function capture(stage,card){
     for(const width of [1366,390]){
       await page.setViewportSize({width,height:900})
       await page.evaluate(()=>window.scrollTo(0,0))
-      await page.screenshot({path:'target/qa-rc31/'+stage+'-'+width+'.png'})
+      await page.screenshot({path:'target/qa-v4/'+stage+'-'+width+'.png'})
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
       const box=await card.boundingBox()
       console.log(stage,width,box)
@@ -190,7 +196,9 @@ try{
   await page.click('#nav-media')
   await home.waitFor()
   // Compare the screen position of the same DOM node, not scrollY.
-  const anchor=await home.locator('.mc-rail').last().locator('.mc-card').first().elementHandle()
+  const rail=home.locator('.mc-rail').last()
+  await rail.scrollIntoViewIfNeeded()
+  const anchor=await rail.locator('.mc-card').first().elementHandle()
   const start=await anchor.evaluate(node=>{
     node.scrollIntoView({block:'center'})
     return node.getBoundingClientRect().top
@@ -201,7 +209,8 @@ try{
   assert.ok(end!==null && Math.abs(start-end)<5,JSON.stringify({start,end}))
   const updates=home.getByRole('button',{name:'Afficher les nouveautés'})
   if(await updates.isVisible()) await updates.click()
-  const verified=home.locator('.mc-rail[aria-label="Vérifiés"] .mc-card[data-verified]').filter({hasText:'Aube'})
+  const verified=home.locator('.mc-card[data-verified]').filter({hasText:'Aube'})
+  await home.locator('.mc-searchbar input[type=search]').fill('Aube')
   await verified.waitFor()
   assert.equal(await verified.count(),1)
   await verified.locator('img').waitFor({timeout:10000})
