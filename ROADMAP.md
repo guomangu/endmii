@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-21T01:21:30+01:00_
+_Dernière mise à jour : 2026-12-21T01:33:57+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -40,5 +40,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - RC32 locale c845696. Reprendre sur TV avec ID Cast enregistré, PWA installée, téléphone et trousseaux réels. Site public inaccessible lors du contrôle. Vérifier les codecs, l’autonomie et les deux profils sur ces cibles. Voir MEDIA_V2.md.
 - [ ] **107 · Écarts techniques de l’audit V3** (`PENDING` — 2026-12-21T01:11:58+01:00)
   - Prévoir la conversion vidéo progressive côté émetteur quand la TV refuse le codec, avec générations de segments et reprise à une image clé. Étudier la mutualisation persistante des fiches, la couverture Commons automatique et la migration simultanée de deux appareils. Isoler les neuf ouvertures IndexedDB du lanceur Windows simulé, reproductibles sur RC31.
-- [ ] **108 · Médias V4 — Accueil et navigation** (`IN_PROGRESS` — 2026-12-21T01:21:30+01:00)
-  - Repenser Médias en bibliothèque par familles, avec recherche, filtres, répertoires, groupes complets et restauration de navigation. Préserver les parcours RC32, le Drive et les droits locaux.
+- [-] **108b · Revue complémentaire de Médias dans BrowserOS Neo** (`BLOCKED` — 2026-12-21T01:33:05+01:00)
+  - Connexion MCP locale sur le port 9010 indisponible malgré le processus actif. Reprendre le parcours Médias avec un seul onglet de test dès le rétablissement du dialogue BrowserOS Neo. Captures Chromium dans target/qa-v4.
