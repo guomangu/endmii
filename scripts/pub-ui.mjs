@@ -16,7 +16,7 @@ let mutations=0
 try{
   const page=await browser.newPage({serviceWorkers:'block'})
   page.on('dialog',d=>d.accept())
-  await page.route('**/*',async route=>{
+  const intercept=async route=>{
     const r=route.request(),url=new URL(r.url())
     if(url.origin===source){
       if(r.method()!=='GET'){mutations++;return route.abort()}
@@ -43,7 +43,8 @@ try{
       headers:{Authorization:r.headers().authorization,Origin:app,'Content-Type':'application/json'},body:r.postDataBuffer()})
     await route.fulfill({status:response.status,body:Buffer.from(await response.arrayBuffer()),
       headers:{'access-control-allow-origin':app,'content-type':response.headers.get('content-type')}})
-  })
+  }
+  await page.route('**/*',intercept)
   await page.goto(app)
   await page.evaluate(async({source,reference})=>{
     const {open}=await import('./engine.js')
@@ -62,5 +63,32 @@ try{
   }
   assert.ok((await page.getByLabel('Adresse privée').inputValue()).startsWith(app+'/#pub1='))
   assert.equal(mutations,0)
-  console.log(JSON.stringify({ownerUI:true,mutations}))
+  const address=await page.getByLabel('Adresse privée').inputValue()
+  await page.context().close()
+  const guest=await browser.newPage({serviceWorkers:'block',acceptDownloads:true})
+  guest.setDefaultTimeout(12000)
+  guest.on('dialog',d=>d.accept())
+  const violations=[]
+  await guest.route('**/*',async route=>{
+    const u=new URL(route.request().url())
+    if(u.origin===app && route.request().method()==='GET'){
+      const path=u.pathname==='/'?'/index.html':u.pathname
+      if(!/^\/[a-z0-9-]+\.(js|html|css|png|webmanifest)$/.test(path))return route.abort()
+      const types={js:'text/javascript',html:'text/html',css:'text/css',png:'image/png',webmanifest:'application/manifest+json'}
+      return route.fulfill({contentType:types[path.split('.').pop()],body:await readFile('portable'+path)})
+    }
+    if(u.origin===origin && /^\/portable\/publications\/v1\/(open|object)$/.test(u.pathname))return intercept(route)
+    violations.push(u.origin)
+    return route.abort()
+  })
+  await guest.goto(address)
+  await guest.locator('.guest-folder').filter({hasText:'Privé'}).click()
+  assert.equal(new URL(guest.url()).hash,'')
+  await guest.locator('#guest-files').filter({hasText:'été.txt'}).waitFor()
+  const pending=guest.waitForEvent('download')
+  await guest.locator('.guest-download').click()
+  const download=await pending
+  assert.equal(await readFile(await download.path(),'utf8'),'Échantillon 1')
+  assert.deepEqual(violations,[])
+  console.log(JSON.stringify({ownerUI:true,mutations,guestUI:true,download:true}))
 }finally{await browser.close()}
