@@ -1,3 +1,4 @@
+import {workAsset} from './catalog-art.js'
 import {technicalLabels} from './catalog-technical.js'
 import {projectPage,allocate,homeGroups} from './catalog-page.js'
 import {displayKey,isVerified,groupStats} from './catalog-relations.js'
@@ -179,7 +180,24 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
       node.append(el('small',token[1]==='entity'?token[2]:group.local?
         'Dossier · '+title(group.items[0][0]):'Étiquette'))
     }
-    // A member's poster is not an explicitly chosen collection cover.
+    // Select only from the current, authorized projection. Never turn a
+    // folder label into a search or persist a member as the saga's cover.
+    let preview
+    for(const list of group.items){
+      for(const row of list){
+        const item=row.editorial
+        if(!(item?.poster||item?.image)||!workAsset(item)||!source(row)) continue
+        if(!preview||row.id===group.coverId) preview=row
+      }
+      if(preview&&(!group.coverId||preview.id===group.coverId)) break
+    }
+    if(preview) art.show(poster,preview,'work',state=>{
+      if(state!=='affichée') return
+      const explicit=preview.id===group.coverId
+      const name=(preview.manual?title(preview):preview.editorial.name)||title(preview)
+      node.dataset.preview=explicit?'cover':'member'
+      node.setAttribute('aria-description',(explicit?'Couverture · ':'Aperçu · affiche de ')+name)
+    })
     return node
   }
   function sagaSummary(summary,families){
