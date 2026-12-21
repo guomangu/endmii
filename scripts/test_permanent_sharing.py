@@ -37,6 +37,8 @@ def main():
             with (path/key).open('rb') as f:
                 return f.read(size+1)
 
+        run('bash','packaging/web.sh',folder)
+        run('python3','-B','-m','zipfile','-e',str(path/'guuu-web.zip'),str(path/'web'))
         for phase, days in [('owner',0), ('guest',8), ('guest',30), ('guest',365),
                             ('revoke',365), ('denied',366)]:
             registry = Registry(path/'registry', read, {hash_token('owner','',owner)},

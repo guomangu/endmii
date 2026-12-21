@@ -67,7 +67,13 @@ try{
   await page.context().close()
   const guest=await browser.newPage({serviceWorkers:'block',acceptDownloads:true})
   guest.setDefaultTimeout(12000)
-  guest.on('dialog',d=>d.accept())
+  let approved=false
+  guest.on('dialog',async d=>{
+    assert.equal(d.type(),'confirm')
+    assert.ok(d.message().includes(origin))
+    approved=true
+    await d.accept()
+  })
   const violations=[]
   await guest.route('**/*',async route=>{
     const u=new URL(route.request().url())
@@ -75,9 +81,9 @@ try{
       const path=u.pathname==='/'?'/index.html':u.pathname
       if(!/^\/[a-z0-9-]+\.(js|html|css|png|webmanifest)$/.test(path))return route.abort()
       const types={js:'text/javascript',html:'text/html',css:'text/css',png:'image/png',webmanifest:'application/manifest+json'}
-      return route.fulfill({contentType:types[path.split('.').pop()],body:await readFile('portable'+path)})
+      return route.fulfill({contentType:types[path.split('.').pop()],body:await readFile(join(dir,'web',path))})
     }
-    if(u.origin===origin && /^\/portable\/publications\/v1\/(open|object)$/.test(u.pathname))return intercept(route)
+    if(approved && u.origin===origin && /^\/portable\/publications\/v1\/(open|object)$/.test(u.pathname))return intercept(route)
     violations.push(u.origin)
     return route.abort()
   })
@@ -89,6 +95,9 @@ try{
   await guest.locator('.guest-download').click()
   const download=await pending
   assert.equal(await readFile(await download.path(),'utf8'),'Échantillon 1')
+  assert.ok(approved)
   assert.deepEqual(violations,[])
+  assert.deepEqual(await guest.evaluate(()=>caches.keys()),[])
+  assert.ok(await guest.evaluate(()=>!document.documentElement.outerHTML.includes('#pub1=')))
   console.log(JSON.stringify({ownerUI:true,mutations,guestUI:true,download:true}))
 }finally{await browser.close()}

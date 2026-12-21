@@ -19,3 +19,5 @@ distante n’est déduite des signatures observées. Les deux dernières options
 activent [les mesures et les fichiers volumineux](../tests/README.md).
 La suite simule aussi une interruption après sauvegarde d’un fichier complet,
 un changement avant activation et la reprise sur la même adresse.
+
+Le profil invité de pub-ui.mjs charge le ZIP Web construit depuis les sources Git, avec ses noms de ressources versionnés. Le test refuse tout contact avant confirmation de l’origine et vérifie le téléchargement, le DOM, le fragment et CacheStorage.

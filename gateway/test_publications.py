@@ -164,3 +164,39 @@ class TestPublication(unittest.TestCase):
         self.assertEqual(stale.exception.status,409)
         with self.assertRaises(Error):
             self.call('object',version=2,objectId=oid)
+
+    def test_separate_owner_and_publication(self):
+        self.call('commit',**self.draft())
+        pid=uid()
+        second=secrets.token_urlsafe(32)
+        self.reg.owners.add(hash_token('owner','',second))
+        create=dict(id=pid,readHash=hash_token('read',pid,self.read),
+                    manageHash=hash_token('manage',pid,self.manage),requestId=uid())
+        self.reg.call('create',create,second)
+        for op,body,token in [
+                ('create',create,self.owner),
+                ('open',dict(id=self.pid),hash_token('read',self.pid,self.read)),
+                ('open',dict(id=self.pid),self.manage),
+                ('revoke',dict(id=self.pid,requestId=uid()),self.read),
+                ('object',dict(id=self.pid,version=1,objectId=uid()),self.read)]:
+            with self.assertRaises(Error) as denied:
+                self.reg.call(op,body,token)
+            self.assertEqual(denied.exception.status,404)
+        self.assertEqual(self.call('open')['version'],1)
+
+    def test_quota_abort_and_replay(self):
+        self.call('commit',**self.draft())
+        rid=uid()
+        b=self.call('begin',expectedVersion=1,requestId=rid)
+        self.assertEqual(b,self.call('begin',expectedVersion=1,requestId=rid))
+        with self.assertRaises(Error) as collision:
+            self.call('begin',expectedVersion=0,requestId=rid)
+        self.assertEqual(collision.exception.status,409)
+        self.reg.limits['bytes']=501
+        with self.assertRaises(Error) as full:
+            self.call('catalog',attempt=b['attempt'],page=0,
+                      objects=[dict(objectId=uid(),role='root',size=500,digest=digest(b'test'))])
+        self.assertEqual(full.exception.status,429)
+        self.assertEqual(self.call('status',attempt=b['attempt'])['total'],0)
+        self.call('abort',attempt=b['attempt'])
+        self.assertEqual(self.call('open')['version'],1)
