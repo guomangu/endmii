@@ -2158,17 +2158,18 @@ export function mount(session,actions){
     }
   }
   function budgetText({used,limit,retryAt},showTime=true){
+    if(limit==='auto') return 'Mode automatique · '+used+' requêtes sur 24 h · aucun plafond quotidien local'
     return 'Budget local sur 24 h · '+used+' / '+limit+' requêtes'+
       (!limit?' · recherches suspendues':showTime&&retryAt?' · prochaine disponibilité le '+new Date(retryAt).toLocaleString('fr-FR'):'')
   }
   function budgetControls(consent){
     const label=el('label','Budget local sur 24 h '), input=el('input'), usage=el('p')
     input.type='number'
-    input.required=true
+    input.placeholder='Automatique'
     input.min='0'
     input.max=String(dailyMax)
     input.step='1'
-    input.value=String(config.limits.daily)
+    input.value=config.limits.daily==='auto'?'':String(config.limits.daily)
     input.setAttribute('aria-label','Budget local sur 24 h')
     usage.setAttribute('role','status')
     label.append(input)
@@ -2178,11 +2179,11 @@ export function mount(session,actions){
         usage.textContent='Attendez la fin de l’analyse en cours.'
         return
       }
-      const daily=input.valueAsNumber
-      if(daily===config.limits.daily) return
+      const daily=input.value===''?'auto':input.valueAsNumber
+      if(daily===config.limits.daily&&(daily==='auto'||config.limits.dailyCustom)) return
       apply.disabled=true
       const pending=deferredRun
-      const onlineConfig=settings({...config,limits:{...config.limits,daily}},availableServices)
+      const onlineConfig=settings({...config,limits:{...config.limits,daily,dailyCustom:daily!=='auto'}},availableServices)
       try{
         // Preserve permissions, task credits, evaluations and the shared ledger.
         await job.save([],{onlineConfig})
@@ -2201,7 +2202,7 @@ export function mount(session,actions){
         }
       }finally{apply.disabled=false}
     })
-    consent.append(label,apply,usage,el('small','Les requêtes de métadonnées de tous les comptes et services sont comptées sur ce client pendant 24 h glissantes. De 0 (pause) à '+dailyMax+'. Les limites des services restent applicables.'))
+    consent.append(label,apply,usage,el('small','Laissez le champ vide pour le mode automatique sans plafond quotidien local. Un nombre de 0 (pause) à '+dailyMax+' limite les requêtes de métadonnées sur 24 h glissantes, tous comptes confondus sur ce client. Les délais des services restent applicables.'))
     consent.addEventListener('toggle',async()=>{
       if(!consent.open||!owner()) return
       try{
