@@ -111,3 +111,17 @@ test('Suffixes techniques · aucune fuite de capture, nom privé, numéro ou tex
   assert.equal(series.type,'series')
   assert.deepEqual(series.episodes,[2])
 })
+
+test('Films · les suffixes composés ne masquent ni le titre ni une mention inconnue',()=>{
+  for(const suffix of ['MULTi.VFF.1080p.BluRay.x265.AC3.PROPER-BZBDR',
+    'VFF-ENG.AC3.BluRay.1080p.x264.GHT','VF2-ENG.AC3.BluRay.1080p.x264.GHT',
+    'MULTi.VFF-VFQ-VOA.AC3.1080p.HDLight.x264.GHT','FRENCH.DVDRiP',
+    '1080p.WEB.EAC3.5.1.Atmos.H264-FRQC','1080p.Blu-Ray.H.264.AAC.5.1']){
+    const [row]=collection('Films',['Aube.2011.'+suffix+'.mkv']).rows
+    assert.deepEqual([row.type,row.year,automaticIdentity(row)?.term],['film',2011,'Aube'],suffix)
+  }
+  for(const suffix of ['1080p.x264-Private','1080p.x264.Vacances','VF2-SECRET.1080p','WEB.AAC']){
+    const [row]=collection('Films',['Aube.2011.'+suffix+'.mkv']).rows
+    assert.equal(automaticIdentity(row),undefined,suffix)
+  }
+})

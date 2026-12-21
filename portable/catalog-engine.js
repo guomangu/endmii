@@ -215,13 +215,19 @@ function calendarDate(year,month,day){
 // Strip a release suffix only if every token after the year is accounted
 // for. Unknown text may be part of a title or a private description.
 function filmLabel(stem,label){
-  const match=/(?:^|[ ._])\(?(?:18|19|20)\d\d\)?[ ._]+(.+)$/u.exec(stem)
-  if(!match||!/(?:^|[ ._])(?:2160p|1080[pi]|720p|480p|blu[- .]?ray|web[- .]?dl|[hx]\.?26[45])\b/iu.test(match[1])) return label
-  const tokens=match[1].replace(/\b([hx])\.(26[45])\b/giu,'$1$2')
-    .replace(/(?<=\b(?:[hx]26[45]|aac|ac3|dts|hevc|av1))-[a-z0-9]{2,24}$/iu,'')
-    .replace(/\b(?:ddp?|e?ac3|aac|dts)[ ._-]?[257]\.1\b/giu,'AAC').split(/[ ._]+/u)
-  if(tokens.some(t=>!/^(?:multi|vf[fiq]?|vostfr|french|truefrench|eng|fre|2160p|1080[pi]|720p|480p|bluray|web-?dl|webrip|bdrip|[hx]26[45]|hevc|hdr(?:10)?|av1|ddp?|e?ac3|aac|dts|atmos|proper|repack|10bit)$/iu.test(t))) return label
-  return packLabel(stem.slice(0,-match[1].length))
+  const match=/^(.+[ ._]\(?(?:18|19|20)\d\d\)?)[ ._]+(.+)$/u.exec(stem)
+  if(!match) return label
+  const tokens=match[2].replace(/\b([hx])\.(26[45])\b/giu,'$1$2')
+    .replace(/\bblu[- .]ray\b/giu,'bluray')
+    .replace(/\bweb[ .]dl\b/giu,'webdl')
+    .replace(/\b(?:ddp?|e?ac3|aac|dts)[ ._-]?[257]\.1\b/giu,'AAC')
+    .replace(/(?<=\b(?:[hx]26[45]|aac|e?ac3|dts|hevc|av1|proper|repack))-(?!private\b|prive\b|perso\b|vacances\b)[a-z0-9]{2,24}$/iu,'')
+    .replace(/(?<=\b[hx]26[45])\.GHT$/iu,'').split(/[ ._]+/u)
+  const video=/^(?:2160p|1080[pi]|720p|480p|bluray|web-?dl|webrip|bdrip|dvdrip|[hx]26[45])$/iu
+  const language=/^(?:multi|vf[fiq2]?|voa?|vostfr|french|truefrench|eng|fre)(?:-(?:vf[fiq2]?|voa?|eng|fre))*$/iu
+  const extra=/^(?:web|hdlight|hevc|hdr(?:10)?|av1|ddp?|e?ac3|aac|dts|atmos|proper|repack|10bit)$/iu
+  if(!tokens.some(t=>video.test(t))||tokens.some(t=>!video.test(t)&&!language.test(t)&&!extra.test(t))) return label
+  return packLabel(match[1])
 }
 
 function classify(e,folders,stem,isAudio,neighbours,sequence){
