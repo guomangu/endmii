@@ -67,6 +67,29 @@ export function scanSummary(rows,index,roots,allowed,breakdown=false,identities)
   return {episodes:episodes.size,works:works.size,series:series.size,files,unknown,bonus,folders}
 }
 
+// Only render known aggregate counters. Provider responses may contain user data.
+const providers={tvmaze:'TVmaze',wikidata:'Wikidata'}
+const causes={
+  network:'réseau indisponible',limit:'limite du fournisseur',budget:'quota local atteint',
+  groupBudget:'quota par œuvre atteint',taskBudget:'quota de l’analyse atteint',dailyBudget:'quota quotidien atteint',
+  denied:'accès refusé',storage:'stockage local indisponible',invalid:'réponse invalide',
+  cancelled:'annulation',unknown:'cause indéterminée'
+}
+export function failureSummary(stats){
+  const parts=[]
+  for(const [id,name] of Object.entries(providers)){
+    const failures=stats?.failures?.[id]
+    if(!failures) continue
+    const details=[]
+    for(const [code,label] of Object.entries(causes)){
+      const n=failures[code]
+      if(Number.isSafeInteger(n)&&n>0) details.push(label+' ('+n+')')
+    }
+    if(details.length) parts.push(name+' — '+details.join(', '))
+  }
+  return parts.join(' · ')
+}
+
 // The denominator is a queue of provider lookups, never the number of local works.
 export function transferSummary(stats,works=stats.works){
   const count=n=>Number.isSafeInteger(n)&&n>=0?n:0
@@ -81,6 +104,8 @@ export function transferSummary(stats,works=stats.works){
   if(stats.matched||stats.phase==='done') parts.push(amount(stats.matched,'association'))
   if(stats.queued) parts.push(count(stats.queued)+' en attente')
   if(stats.errors) parts.push(amount(stats.errors,'erreur'))
+  const details=failureSummary(stats)
+  if(details) parts.push(details)
   return parts.join(' · ')
 }
 
@@ -94,7 +119,7 @@ export function progressState(event,previous){
     if(attempt<last||attempt===last&&(sequence<=(previous.sequence??-1)||
       ['cancelled','failed','paused','partial','received','done'].includes(previous.phase))) return null
   }
-  const complete=phase==='done'&&!event.stopped&&!event.errors&&!event.partial&&!event.pending&&!event.blocked&&!event.remaining
+  const complete=phase==='done'&&!event.stopped&&!event.errors&&!event.partial&&!event.pending&&!event.blocked&&!event.remaining&&!event.deferred
   const active=['sync','pull','analysis','inventory','online','enrich','publish','project','present'].includes(phase)
   const label={
     sync:'Synchronisation du coffre',pull:'Synchronisation du coffre',
