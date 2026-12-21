@@ -131,3 +131,32 @@ test('Trois analyses partielles de la même série cumulent les fiches sans perd
   assert.equal(last.editorial.language,'Français')
   assert.equal(last.editorial.fieldCoverage.episodes,true)
 })
+
+test('Arrêter puis rouvrir conserve la fiche enregistrée et permet de la compléter',async()=>{
+  const {createJob}=await import('../catalog-job.js')
+  const {createCatalog}=await import('../catalog-store.js')
+  const db=createMemoryIndexBackend()
+  const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+  const entries=[{id:'a',parent:'',name:'Orbite.2011.S01E01.mkv'}]
+  let view
+  function open(){
+    const controller=new AbortController()
+    const session={entries,signal:controller.signal,access:'owner',hasEntry:id=>id==='a',
+      openMediaCatalog:()=>createCatalog(session,key,{profileId:'device',prefix:'a',origin:'local'},null,db)}
+    return createJob(session,{onError:e=>{throw e},onChange:data=>{view=data}})
+  }
+  const first=open()
+  await first.start()
+  assert.equal(await first.saveAutomatic(projectEditorial(view.rows,item),()=>true),true)
+  await first.cancel()
+  first.close()
+  const next=open()
+  await next.load()
+  assert.equal(view.rows[0].editorial.summary,item.summary)
+  await next.start()
+  const update={...item,summary:'',checkedAt:2,genres:['Drame']}
+  assert.equal(await next.saveAutomatic(projectEditorial(view.rows,update),()=>true),true)
+  assert.equal(view.rows[0].editorial.summary,item.summary)
+  assert.deepEqual(view.rows[0].editorial.genres,['Drame'])
+  next.close()
+})

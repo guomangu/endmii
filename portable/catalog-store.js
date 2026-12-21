@@ -723,8 +723,6 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     // Keep every page with a live version and every descendant needed to
     // retire a row on those pages. S3 remains append-only. Sent IDs prevent
     // replay of compacted segments even when listings are out of order.
-    // During a reversible reclassification the original immutable segments
-    // and their descendants must survive local sync compaction.
     const retain=new Set()
     for(const versions of target.values()) for(const id of keys(versions)) retain.add(id)
     // A provider can expose a child before its parent. Retain the child's
