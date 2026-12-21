@@ -55,7 +55,11 @@ export async function centerGroups(name,index,known,removed,allowed,current){
     }
     rows.push(row)
   }
-  for(const row of resolveWorks(rows).values()){
+  const folderById=id=>{
+    const folder=index.get(id)
+    if(folder?.folder&&allowed(folder)&&!folder.trash&&!folder.trashed&&!folder.pending&&!folder.temporary&&!folder.excluded) return folder
+  }
+  for(const row of resolveWorks(rows,folderById).values()){
     const id=displayKey(row)
     if(!groups.has(id)) groups.set(id,[])
     groups.get(id).push(row)

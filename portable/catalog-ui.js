@@ -4,7 +4,7 @@ import {centerGroups} from './catalog-centers.js'
 import {createBrowser} from './catalog-browser.js'
 import {planPage} from './catalog-views.js'
 import {organizer} from './catalog-organize.js'
-import {resolveWorks,isVerified,displayKey,groupStats,relatedSources,memberships} from './catalog-relations.js'
+import {seriesComponent,resolveWorks,isVerified,displayKey,groupStats,relatedSources,memberships} from './catalog-relations.js'
 import {artworkView} from './catalog-art.js'
 import {compareRows} from './catalog-engine.js'
 import {createJob} from './catalog-job.js'
@@ -243,11 +243,21 @@ export function mount(session,actions){
     available=false
   }
   const components=new Map(), verifiedSeries=new Set()
+  // Read only the current authorised tree. Legacy episode folders can
+  // have different stored IDs while belonging to the same series.
+  const folderForGrouping=id=>{
+    const folder=source({id})
+    if(folder?.folder&&!folder.trash&&!folder.trashed&&!folder.pending&&!folder.temporary&&!folder.excluded) return folder
+  }
+  const componentKey=row=>seriesComponent(row,folderForGrouping)
   function indexComponent(row){
-    if(!row.group||row.removed||!source(row)) return
-    if(!components.has(row.group)) components.set(row.group,new Map())
-    components.get(row.group).set(row.id,row)
-    if(row.type==='series'&&isVerified(row)) verifiedSeries.add(row.group)
+    if(row.removed||!source(row)) return
+    const id=componentKey(row)
+    if(!id) return
+    if(!components.has(id)) components.set(id,new Map())
+    components.get(id).set(row.id,row)
+    if(row.type==='series'&&isVerified(row)) verifiedSeries.add(id)
+    return id
   }
   function rebuild(){
     reset()
@@ -256,7 +266,7 @@ export function mount(session,actions){
     available=true
     components.clear()
     verifiedSeries.clear()
-    const projected=resolveWorks(rows.filter(row=>source(row)))
+    const projected=resolveWorks(rows.filter(row=>source(row)),folderForGrouping)
     const token=build
     let offset=0
     function step(later=false){
@@ -316,13 +326,14 @@ export function mount(session,actions){
       const touched=new Set()
       for(const row of delta){
         const old=byId.get(row.id)
-        if(old?.group){
-          touched.add(old.group)
-          components.get(old.group)?.delete(row.id)
+        const previous=old&&componentKey(old)
+        if(previous){
+          touched.add(previous)
+          components.get(previous)?.delete(row.id)
         }
-        indexComponent(row)
-        if(row.group) touched.add(row.group)
-        if(!row.group||row.removed||!source(row)) updateRow(row)
+        const current=indexComponent(row)
+        if(current) touched.add(current)
+        else updateRow(row)
       }
       // Reconsider direct provider links across distinct physical roots as well.
       if([...touched].some(group=>verifiedSeries.has(group))){
@@ -337,9 +348,9 @@ export function mount(session,actions){
           }
           if(!verified) verifiedSeries.delete(group)
         }
-        for(const row of resolveWorks(pool).values()){
+        for(const row of resolveWorks(pool,folderForGrouping).values()){
           const before=byId.get(row.id)
-          if(touched.has(row.group)||before?.workIdentity!==row.workIdentity||before?.workConflict!==row.workConflict)
+          if(touched.has(componentKey(row))||before?.workIdentity!==row.workIdentity||before?.workConflict!==row.workConflict)
             updateRow(row)
         }
         return
@@ -347,7 +358,7 @@ export function mount(session,actions){
       for(const group of touched){
         const members=components.get(group)
         if(!members?.size){components.delete(group);continue}
-        for(const row of resolveWorks(members.values()).values()){
+        for(const row of resolveWorks(members.values(),folderForGrouping).values()){
           const before=byId.get(row.id)
           if(before?.workIdentity&&before.workIdentity===row.workIdentity&&
              before.workConflict===row.workConflict&&JSON.stringify(before)===JSON.stringify(row)) continue
