@@ -11,7 +11,7 @@ export function workAsset(item){
     if(!owner||item.provider!=='TVmaze'||!Number.isSafeInteger(item.episodeId)||item.episodeId<=0) return
     return JSON.stringify(['episode',2,owner,item.episodeId,item.poster,'medium'])
   }
-  return owner && JSON.stringify(['work',2,owner,item.poster||item.image||null,'medium'])
+  return owner && JSON.stringify(['work',2,owner,item.poster||item.image||item.commonsTitle||null,'medium'])
 }
 
 const encode=new TextEncoder(), decode=new TextDecoder('utf-8',{fatal:true})
@@ -133,12 +133,29 @@ export async function createArtCache(session,key,identity,db=catalogBackend(iden
 // or a file name can become an image source.
 export function artworkView(session,load,local,onDecoded){
   let pending, generation=0
-  const shared=new Map(), urls=new Set(), observers=new Set()
+  const shared=new Map(), urls=new Set(), targets=new WeakMap(), queue=new Set()
+  let observer,running=0
+  function pump(){
+    while(running<4&&queue.size){
+      const job=queue.values().next().value
+      queue.delete(job)
+      running++
+      job().catch(()=>{}).finally(()=>{running--;pump()})
+    }
+  }
+  function release(root){
+    for(const node of [root,...root.querySelectorAll('b')]){
+      observer?.unobserve(node)
+      targets.get(node)?.(false)
+      targets.delete(node)
+    }
+  }
   const cache=()=>pending??=session.openCatalogArt()
   function clear(){
     generation++
-    for(const observer of observers) observer.disconnect()
-    observers.clear()
+    observer?.disconnect()
+    observer=undefined
+    queue.clear()
     for(const url of urls) URL.revokeObjectURL(url)
     urls.clear()
     shared.clear()
@@ -153,15 +170,17 @@ export function artworkView(session,load,local,onDecoded){
       item={provider:'TVmaze',id:item.id,episodeId:episode.id,poster:episode.image}
     }
     const remote=(scope==='work'||scope==='episode') && workAsset(item)
-    report(remote&&(item.poster||item.image)?'référencée':'absente')
+    report(remote&&(item.poster||item.image||item.commonsTitle)?'référencée':'absente')
     if(!allowed(row)) return
     const token=generation
-    const valid=()=>generation===token&&node.isConnected&&allowed(row)
+    let near=false,image,epoch=0
+    const valid=()=>near&&generation===token&&node.isConnected&&allowed(row)
     const preview=scope==='source' && local?.(row,valid)
     const ref=remote || (preview && 'local:'+row.id)
     if(!ref) return
     async function draw(){
       if(!valid()) return
+      const attempt=epoch
       if(!shared.has(ref)){
         const request=(async()=>{
           if(!remote){
@@ -187,10 +206,20 @@ export function artworkView(session,load,local,onDecoded){
         })()
         shared.set(ref,request)
         const release=()=>{if(shared.get(ref)===request) shared.delete(ref)}
-        request.then(url=>{if(!url) release()},release)
+        request.then(url=>{
+          if(!url) return release()
+          // Decoded elements retain their image when its object URL is revoked.
+          if(urls.size>96){
+            const oldest=urls.values().next().value
+            urls.delete(oldest)
+            URL.revokeObjectURL(oldest)
+            for(const [key,entry] of shared) if(entry.url===oldest) shared.delete(key)
+          }
+          request.url=url
+        },release)
       }
       const url=await shared.get(ref)
-      if(!url || !valid()) return
+      if(!url || !valid() || attempt!==epoch) return
       report('disponible')
       const img=new Image()
       img.src=url
@@ -201,20 +230,29 @@ export function artworkView(session,load,local,onDecoded){
         'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;mask-image:linear-gradient(black 50%,transparent)':
         'max-width:100%;height:auto;border-radius:12px'
       await img.decode()
-      if(valid()){node.prepend(img);onDecoded?.();report('affichée')}
+      if(valid()&&attempt===epoch){image=img;node.prepend(img);onDecoded?.();report('affichée')}
     }
-    const start=()=>draw().catch(()=>{})
-    if(!globalThis.IntersectionObserver){queueMicrotask(start);return}
-    const observer=new IntersectionObserver(events=>{
-      if(!events.some(e=>e.isIntersecting)) return
-      observer.disconnect()
-      observers.delete(observer)
-      start()
-    },{rootMargin:'180px'})
-    observers.add(observer)
+    const activate=visible=>{
+      if(near===visible||generation!==token) return
+      near=visible
+      epoch++
+      if(!near){
+        queue.delete(draw)
+        image?.remove()
+        image=undefined
+        return
+      }
+      queue.add(draw)
+      pump()
+    }
+    targets.set(node,activate)
+    if(!globalThis.IntersectionObserver){queueMicrotask(()=>activate(true));return}
+    observer??=new IntersectionObserver(events=>{
+      for(const entry of events) targets.get(entry.target)?.(entry.isIntersecting)
+    },{rootMargin:'540px 320px',scrollMargin:'0px 320px'})
     observer.observe(node)
   }
-  return {clear,show,forRow(row){
+  return {clear,release,show,forRow(row){
     const token=generation
     return {allowed:()=>allowed(row)&&generation===token,save:async(item,blob,live)=>{
       const valid=()=>allowed(row)&&generation===token&&live()
