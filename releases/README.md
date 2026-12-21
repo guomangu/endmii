@@ -2,7 +2,7 @@
 
 ## Préversion disponible
 
-La [RC38](v0.1.0-rc38/) contient le RPM Fedora, le DEB Debian, l’archive Linux et le ZIP Web avec leur manifeste SHA-256. Windows reste sur la RC22 et Android sur la RC17. Le contrôle de lot complet ci-dessous concerne les six plateformes.
+La [RC39](v0.1.0-rc39/) contient le RPM Fedora 44 x86-64, le ZIP Web, l’APK Android signé et leur manifeste SHA-256. Retrouvez Debian et l’archive Linux dans la [RC38](v0.1.0-rc38/) et Windows dans la [RC22](v0.1.0-rc22/). Le contrôle de lot complet ci-dessous concerne les six plateformes.
 
 ## Préparer un lot complet avec Android
 

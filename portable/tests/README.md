@@ -16,6 +16,8 @@ node portable/tests/catalog-storage-bench.mjs
 Les tests automatiques Wikidata simulent un film et un album déjà identifiés. Ils vérifient l’ajout d’un genre sans recherche de titre, la conservation du résumé et l’absence de requête au passage suivant.
 
 Le premier parcours Chromium passe par le bouton du Drive avec un ajout distant et une réponse TVmaze retardée. Le second contrôle les lignes chiffrées sur trois passages, les cartes de fichier et leur détail (miniature propre à E02, aucune image sur E03, retour au fichier sélectionné), la reconnexion, la réouverture et le refus étendu aux nouveaux épisodes. Les vues de 390 et 1 366 pixels simulent deux largeurs de navigateur. Les captures locales sont générées sous `target/qa-v4/`, hors Git. Le test de charge compare les signatures classées encore valides sur 100 000 fichiers. Ces scénarios n’utilisent ni compte utilisateur ni fournisseur réel.
+La suite `catalog-store.mjs` simule deux appareils, leur réouverture et des réponses simultanées sur un épisode réaffecté. Elle contrôle aussi les verrous et la stabilité de la génération à contenu et point de reprise identiques.
+
 
 ## Autres parcours
 

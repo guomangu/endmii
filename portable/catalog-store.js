@@ -27,6 +27,22 @@ function freeze(value){
   }
   return value
 }
+// Timestamps describe the check, not a competing editorial decision.
+function sameCard(a,b){
+  if(!a?.automatic||!b?.automatic) return equal(a,b)
+  const content=({checkedAt,recheckAt,fields,...card})=>[card,
+    Object.entries(fields||{}).map(([field,entry])=>{
+      const {at,...proof}=entry||{}
+      return [field,proof]
+    })]
+  return equal(content(a),content(b))
+}
+function protectedFields(previous,row){
+  const before=previous.editorial, after=row.editorial
+  return Object.entries(before?.fields||{}).some(([field,proof])=>proof?.locked &&
+    (!after?.fields?.[field]?.locked || !equal(before[field],after[field]) ||
+      before.id!==after.id || before.provider!==after.provider))
+}
 function resolve(choices){
   if(!(choices instanceof Map)) return choices.row
   const rank=r=>r.removed?1:r.manual?2:0
@@ -38,7 +54,8 @@ function resolve(choices){
     if(equal(first,other)) continue
     const delta=provenance.get(other)
     if(!base || !delta || base.parent!==delta.parent || first.removed || other.removed){
-      if(rank(other) && decisions.some(k=>!equal(first[k],other[k]))) conflicts.push(other)
+      if((rank(other) && decisions.some(k=>!equal(first[k],other[k]))) ||
+         (!first.removed && !other.removed && !sameCard(first.editorial,other.editorial))) conflicts.push(other)
       continue
     }
     const relationFields=['relations','rejectedGroups','group','type']
@@ -46,7 +63,14 @@ function resolve(choices){
       relationFields.some(k=>touched.has(k)) && relationFields.some(k=>!equal(result[k],other[k]))
     const opposite=delta.fields.some(k=>membershipFields.includes(k)) &&
       membershipFields.some(k=>touched.has(k)) && membershipFields.some(k=>!equal(result[k],other[k]))
-    const divergent=incompatible || opposite || delta.fields.some(k=>touched.has(k) && !equal(result[k],other[k]))
+    // Never attach a late card to a sibling that changed the verified
+    // identity, source position, or consent while the request was in flight.
+    const reattached=(touched.has('editorial')||delta.fields.includes('editorial')) &&
+      !sameCard(result.editorial,other.editorial) &&
+      ['group','type','season','episodes','absolute','album','edition','disc','track',
+       'providerPosition','searchRefused','exclusions','relations','rejectedGroups'].some(k=>!equal(result[k],other[k]))
+    const divergent=incompatible || opposite || reattached || delta.fields.some(k=>touched.has(k) &&
+      !(k==='editorial'?sameCard(result[k],other[k]):equal(result[k],other[k])))
     if(divergent){conflicts.push(other);continue}
     for(const k of delta.fields){
       if(Object.hasOwn(other,k)) result[k]=other[k]
@@ -300,6 +324,11 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
       const previous=await db.get(headKey)
       if((await decodeHead(previous))?.generation!==generation)
         throw new Error('Catalogue modifié ailleurs. Rouvrez Médias.')
+      // Even an idempotent retry must detect a stale tab before returning.
+      if(uploaded===sent && ids.length===pages.length && ids.every((id,i)=>pages[i]===id) && equal(cursor,state)){
+        validate()
+        return
+      }
       let expired=[]
       if(generation){
         // Keep both the current and fallback generations readable. Only
@@ -339,13 +368,13 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
       if(row.conflicts?.length) throw new Error('Choix en conflit.')
       if(automatic && versions){
         for(const previous of [resolve(versions)]){
-          if((previous.removed && !previous.rollback) || previous.conflicts?.length ||
+          if((previous.removed && !previous.rollback) || previous.conflicts?.length || protectedFields(previous,row) ||
             !equal(previous.searchRefused,row.searchRefused) ||
             (previous.searchRefused && !equal(previous.editorial,row.editorial)) ||
             membershipFields.some(k=>!equal(previous[k],row[k])) ||
             !equal(previous.relations,row.relations) || !equal(previous.rejectedGroups,row.rejectedGroups) ||
             (previous.manual && (!row.manual ||
-            ['tags','exclusions','title','group','type','season','episodes','absolute','arc','arcIndex','episodeTitle','providerPosition','album','artist','disc','track','editorial','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups'].some(
+            ['tags','exclusions','title','year','group','type','season','episodes','absolute','arc','arcIndex','episodeTitle','providerPosition','album','artist','disc','track','editorial','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups'].some(
               field=>protectedEdit(previous,row,field))))){
             throw new Error('Décision protégée. Rouvrez Médias.')
           }
@@ -357,7 +386,10 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
         const previous=single(versions)
         // RC29 validates fields against a closed list. Keep V2 deltas in
         // a sibling property it can ignore while still reading the full row.
-        const delta=automatic ? [] : decisions.filter(k=>!equal(previous[k],row[k]))
+        // Include automatic card changes so a simultaneous user edit can
+        // retain them and conflicting provider versions remain reviewable.
+        const delta=automatic ? (equal(previous.editorial,row.editorial)?[]:['editorial'])
+          : decisions.filter(k=>!equal(previous[k],row[k]))
         op.fields=delta.filter(k=>!membershipFields.includes(k) && k!=='searchRefused')
         if(delta.includes('searchRefused')) op.policy=['searchRefused']
         const membership=delta.filter(k=>membershipFields.includes(k))
