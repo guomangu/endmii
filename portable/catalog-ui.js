@@ -1579,23 +1579,34 @@ export function mount(session,actions){
       'Recherche automatique · '+yes(result.automatic),'Fiche obtenue · '+yes(result.record),
       'Épisodes reliés à une fiche distante · '+result.linked].join(' — ')),imageState)
     if(result.blockers.length) why.append(el('p',result.blockers.join(' · ')))
-    for(const name of sagaNames(first)){
+    const membershipsForWork=sagaNames(first).length?sagaGroups(groups.values()).filter(g=>
+      g.items.some(work=>work.some(row=>row.id===first.id))):[]
+    for(const group of membershipsForWork){
+      const {id,label:name,local,ambiguous}=group
       const hint=first.sagaHint
-      why.append(el('p',['Saga',name,hint?.label===name?hint.reason:'Métadonnées',
-        first.collectionIndex??hint?.rank].filter(Boolean).join(' · ')))
+      const order=first.sagaOrders?.[id]??first.collectionIndex
+      const evidence=local?hint?.reason||name:name+' · métadonnées'
+      why.append(el('p',['Saga',evidence,order?'Ordre manuel '+order:'',
+        ambiguous?'Rangs contradictoires à vérifier':''].filter(Boolean).join(' · ')))
       if(session.access!=='owner') continue
       const position=el('input')
       position.type='number'
       position.min='1'
-      position.value=first.collectionIndex??''
+      position.max=String(Number.MAX_SAFE_INTEGER)
+      position.value=order??''
       position.setAttribute('aria-label','Ordre dans la collection · '+name)
+      const apply=value=>save(list.map(row=>{
+        const sagaOrders={...row.sagaOrders}
+        if(value==null) delete sagaOrders[id]
+        else sagaOrders[id]=value
+        return {...row,sagaOrders}
+      }),list)
       why.append(position,button('Appliquer l’ordre',async()=>{
-        if(!position.reportValidity()) return
-        await save(list.map(row=>({...row,collectionIndex:position.value?Number(position.value):undefined})),list)
-      }),button('Retirer de '+name,()=>save(list.map(row=>({...row,exclusions:{
-        ...row.exclusions,saga:[...new Set([...(row.exclusions?.saga||[]),name])]
-      }})),list)))
+        if(position.reportValidity()) await apply(position.value?Number(position.value):null)
+      }),button('Retirer de '+name,()=>apply(false)))
     }
+    if(!membershipsForWork.length&&first.sagaHint)
+      why.append(el('p',first.sagaHint.label+' · appartenance écartée ou indices de collection insuffisants'))
     if(first.workConflict) why.open=true
     for(const row of list){
       const conflicts=row.editorial?.positionConflicts

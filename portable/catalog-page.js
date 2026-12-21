@@ -70,13 +70,15 @@ export function sagaGroups(lists){
   }
   function put(type,id,label,list,row,rank,language){
     const token=JSON.stringify(['saga',type,id])
+    if(row.sagaOrders?.[token]===false) return
     const g=ensure(groups,token,()=>({id:token,label,local:type==='folder',members:new Map(),priority:-1}))
     const priority=language==='fr'?3:label===id?0:language==='en'?2:1
     if(priority>g.priority||priority===g.priority&&stable(label,g.label)<0){g.label=label;g.priority=priority}
     const m=ensure(g.members,list,()=>({manual:new Set(),local:new Set(),remote:new Set()}))
-    if(validRank(row.collectionIndex)) m.manual.add(row.collectionIndex)
+    const manual=row.sagaOrders?.[token]??row.collectionIndex
+    if(validRank(manual)) m.manual.add(manual)
     if(validRank(rank)) m.remote.add(rank)
-    if(validRank(row.sagaHint?.rank)) m.local.add(row.sagaHint.rank)
+    if(type==='folder'&&validRank(row.sagaHint?.rank)) m.local.add(row.sagaHint.rank)
   }
   for(const {list,row,hint,refs,names} of entries){
     const local=branches.has(hint?.anchor)
@@ -100,10 +102,11 @@ export function sagaGroups(lists){
   const result=[]
   for(const g of groups.values()){
     const items=[...g.members.keys()],rank=new Map(),seen=new Set()
-    const field=[...g.members.values()].some(m=>m.local.size)?'local':'remote'
-    let ambiguous=false
+    const localRanks=[...g.members.values()].flatMap(m=>[...m.local])
+    const consistent=new Set(localRanks).size===localRanks.length&&[...g.members.values()].every(m=>m.local.size<=1)
+    let ambiguous=!consistent
     for(const [list,m] of g.members){
-      const selected=m.manual.size?m.manual:m[field]
+      const selected=m.manual.size?m.manual:consistent&&localRanks.length?m.local:m.remote
       if(selected.size!==1){ambiguous||=selected.size>1;continue}
       const n=selected.values().next().value
       ambiguous||=seen.has(n)

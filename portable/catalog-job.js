@@ -3,7 +3,7 @@ import {openCatalog} from './catalog-store.js'
 
 // Classification stays under the user's control. Technical observations
 // describe the current index, never an older version of the same source.
-const personalFields=['watched','tags','exclusions','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups','favorite','history','resume','progress','providerChoice','confirmedTitle','searchRefused','editorialHistory','collectionIndex']
+const personalFields=['watched','tags','exclusions','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups','favorite','history','resume','progress','providerChoice','confirmedTitle','searchRefused','editorialHistory','collectionIndex','sagaOrders']
 function protectedSource(row,group){
   return !!(row.manual||row.pinned||row.separated||row.veto||row.conflicts?.length||
     row.rejectedGroups?.includes(group)||row.editorial&&!row.editorial.automatic)

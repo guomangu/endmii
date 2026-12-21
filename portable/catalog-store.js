@@ -11,7 +11,7 @@ const check=ok=>{if(!ok) throw new Error('Catalogue invalide ou incompatible.')}
 const prefix='catalog/v1/'
 const limit=4*1024*1024
 const membershipFields=['tags','exclusions']
-const decisions=['collectionIndex','searchRefused',...membershipFields,'title','group','type','season','episodes','absolute','arc','arcIndex','episodeTitle','providerPosition','album','artist','disc','track','editorial','year','watched','removed','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups']
+const decisions=['sagaOrders','collectionIndex','searchRefused',...membershipFields,'title','group','type','season','episodes','absolute','arc','arcIndex','episodeTitle','providerPosition','album','artist','disc','track','editorial','year','watched','removed','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups']
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 // A delta is evidence only for siblings sharing the very same parent. Older
 // clients omit it, so their differing manual choices stay explicit conflicts.
@@ -254,7 +254,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
   // until the user resolves them. Independent imports may arrive out of order.
   function apply(target,id,ops,retired,seen){
     check(Array.isArray(ops) && ops.length<=256)
-    for(const {row,parents,fields,membership=[],policy=[],cardDelta,positionChanged} of ops){
+    for(const {row,parents,fields,membership=[],policy=[],cardDelta,positionChanged,sagaChanged} of ops){
       check(typeof row?.id==='string' && row.id && Array.isArray(parents) && parents.every(valid))
       if(fields!==undefined){
         check(parents.length===1 && Array.isArray(fields) && fields.every(k=>decisions.includes(k)))
@@ -263,7 +263,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
         const previous=single(target.get(row.id))
         const delta=cardDelta?.version===1&&Array.isArray(cardDelta.fields)?cardDelta.fields:
           target.get(row.id)?.id===parents[0]?cardChanges(previous?.editorial,row.editorial):undefined
-        provenance.set(row,{parent:parents[0],fields:fields.concat(membership,policy,positionChanged===true?['collectionIndex']:[]),card:delta})
+        provenance.set(row,{parent:parents[0],fields:fields.concat(membership,policy,positionChanged===true?['collectionIndex']:[],sagaChanged===true?['sagaOrders']:[]),card:delta})
       }
       let choices=target.get(row.id)
       for(const parent of parents){
@@ -471,9 +471,10 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
         // retain them and conflicting provider versions remain reviewable.
         const delta=automatic ? (equal(previous.editorial,row.editorial)?[]:['editorial'])
           : decisions.filter(k=>!equal(previous[k],row[k]))
+        if(!automatic&&!equal(previous.sagaOrders,row.sagaOrders)) op.sagaChanged=true
         if(!automatic&&!equal(previous.collectionIndex,row.collectionIndex)) op.positionChanged=true
         if(delta.includes('editorial')) op.cardDelta={version:1,fields:cardChanges(previous.editorial,row.editorial)}
-        op.fields=delta.filter(k=>k!=='collectionIndex' && !membershipFields.includes(k) && k!=='searchRefused')
+        op.fields=delta.filter(k=>k!=='sagaOrders'&&k!=='collectionIndex' && !membershipFields.includes(k) && k!=='searchRefused')
         if(delta.includes('searchRefused')) op.policy=['searchRefused']
         const membership=delta.filter(k=>membershipFields.includes(k))
         if(membership.length) op.membership=membership

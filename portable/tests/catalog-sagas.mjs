@@ -80,3 +80,16 @@ test('Priorité du rang manuel et séparation des indices incompatibles',()=>{
   rows[1].exclusions={saga:['Les Astres']}
   assert.equal(groups(rows)[0].total,2)
 })
+test('Un ordre manuel et un retrait ne concernent que la saga choisie',()=>{
+  const rows=tree().sort((a,b)=>a.sagaHint.rank-b.sagaHint.rank)
+  rows.forEach((row,i)=>{row.editorial={sagaRelations:[{id:'Q42',label:'Autre',rank:3-i}]}})
+  const folder=groups(rows).find(g=>g.local)
+  assert.ok(folder)
+  const order=()=>Object.fromEntries(groups(rows).map(g=>[g.label,g.items.map(([r])=>r.title)]))
+  assert.deepEqual(order().Autre,titles.slice().reverse())
+  rows[0].sagaOrders={[folder.id]:4}
+  assert.deepEqual(order()['Les Astres'],[titles[1],titles[2],titles[0]])
+  rows[0].sagaOrders[folder.id]=false
+  assert.deepEqual(order()['Les Astres'],titles.slice(1))
+  assert.deepEqual(order().Autre,titles.slice().reverse())
+})
