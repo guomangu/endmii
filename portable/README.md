@@ -1,5 +1,7 @@
 # GUUU portable
 
+Chaque analyse complète le catalogue existant. **Arrêter l’analyse** interrompt les recherches et conserve les métadonnées déjà enregistrées. **Annuler la modification** reste disponible pour revenir sur une correction manuelle.
+
 Dans **Gérer la bibliothèque**, ouvrez **Fiches et illustrations en ligne** ou **Identifier mes médias** pour régler le budget de métadonnées. Le compteur local additionne les départs de tous les comptes et services sur ce client pendant les 24 dernières heures. Par défaut, le mode automatique respecte le rythme et les délais des services sans plafond quotidien local. Saisissez un nombre pour fixer un plafond ou zéro pour suspendre les recherches réseau. Pour rétablir le mode automatique, videz le champ et choisissez **Appliquer le budget**. Le changement conserve les consentements et dépenses existantes. Une attente due uniquement au budget local est réévaluée sans contourner les reports des services.
 
 Une collection mixte explicite peut réunir films, séries et OVA. Chaque série reste une œuvre dont les épisodes sont accessibles depuis sa carte. Dans `catalog-page.js`, la projection vérifie la chaîne des dossiers accessibles avant de réutiliser un indice mixte reçu du catalogue chiffré. Dans `catalog-ui.js`, `unitGroups` ordonne les épisodes de la fiche et de la file. Le lecteur reçoit la liste complète et le fichier de départ. Le test `tests/catalog-sagas.mjs` couvre la réouverture et le retrait des droits.

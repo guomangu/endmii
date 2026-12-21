@@ -466,7 +466,7 @@ export function mount(session,actions){
   // unknown. Remember the completed local pass even if the owner rolls back.
   let scannedParser
   function needsReclassification(scope){
-    return scannedParser!==parserStamp&&!previousCatalog&&!quotaSelection&&rows.some(row=>{
+    return scannedParser!==parserStamp&&!quotaSelection&&rows.some(row=>{
       if(!legacySource(row)||row.removed||row.rollback||row.personal||row.excluded||row.separated||
          row.veto||row.conflicts?.length||row.rejectedGroups?.length||refusedWork(row)) return false
       const file=source(row)
@@ -613,7 +613,6 @@ export function mount(session,actions){
       }
     }
   }
-  let previousCatalog=false
   let scanWorks, scanRoots, rescan, askConsent=false, decided=false, refreshing=false
   const prompt=el('section','','mc-consent')
   const analysis=el('div','','actions')
@@ -1109,7 +1108,6 @@ export function mount(session,actions){
 
     removed=(data.removed||[]).filter(row=>!row.rollback)
     rules=(data.state?.folderRules||[]).filter(rule=>rule.parent && session.hasEntry(rule.parent))
-    previousCatalog=!!data.state?.previousCatalog
     scannedParser=data.state?.scannedParser
     policyPending=!!data.state?.policyPending
     preference=data.state?.remoteCatalog
@@ -1291,8 +1289,12 @@ export function mount(session,actions){
     if(!reduced){
       if(status==='running') line.append(button('Suspendre',()=>{job.pause();return job.checkpoint({analysisRun:{roots:progress.roots,stage:'paused'}})}))
       if(status==='paused') line.append(button('Reprendre',()=>start(progress.roots,undefined,'resume')))
-      if(['running','paused'].includes(status)||activeRun&&!finalNote||deferredRun) line.append(button('Annuler',abandon))
-      else line.append(button('Fermer',()=>{bar.hidden=true}))
+      if(['running','paused'].includes(status)||activeRun&&!finalNote||deferredRun){
+        const stop=button('Arrêter l’analyse',abandon)
+        stop.title='Les métadonnées déjà enregistrées seront conservées.'
+        stop.setAttribute('aria-description',stop.title)
+        line.append(stop)
+      }else line.append(button('Fermer',()=>{bar.hidden=true}))
       if(quotaSelection&&!busy&&!deferredRun&&online&&config.automatic&&owner()){
         const selection=quotaSelection
         line.append(button('Nouvelle analyse de cette sélection',()=>{
@@ -2305,12 +2307,6 @@ export function mount(session,actions){
     shortcuts.replaceChildren()
     if(browsing) shortcuts.append(...nav.children)
     privacyPanel()
-    if(session.access==='owner' && !loading && progress.status!=='running'){
-      const recovery=browsing?shortcuts:nav
-      if(previousCatalog) recovery.append(button('Restaurer le catalogue précédent',()=>job.finishMigration(true)),
-        button('Valider le nouveau catalogue',()=>job.finishMigration(false)))
-
-    }
     clearOnline()
     body.replaceChildren()
     if(loading){
