@@ -1,4 +1,4 @@
-// Film genres are full rails. Other previews share a page-wide allocation.
+// Each rail projects its own ordered set of works.
 import {displayKey,resolveWorks} from './catalog-relations.js'
 
 const labels={
@@ -308,68 +308,20 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
   return {families,filters,items,pending}
 }
 
-// The projection shares one list object per work across all memberships.
-// Allocate the entire logical page before mounting any of its rails.
+// Memberships are already unique per work. Share each ordered list with its
+// rail and let the browser virtualize the cards independently of other rails.
 export function allocate(groups){
-  const priority=g=>g.id.startsWith('["resume",')?0:g.pinned?1:/^\["(?:folder|resolution|language|format)",/.test(g.id)?3:2
-  // The complete series rails own their titles before any overlapping facets.
-  const owner=new Map(), genreWorks=new Set()
-  const rows=groups.filter(group=>{
-    // Genre membership is many-to-many. The same film may appear once
-    // in each genre and still have a resume or favorite shortcut.
-    if(group.id.startsWith('["film",')){
-      group.visible=group.items
-      for(const work of group.items) genreWorks.add(work)
-      return false
-    }
-    if(group.id!=='anime:all'&&group.id!=='series:all') return true
-    group.visible=group.items.filter(work=>!owner.has(work))
-    for(const work of group.visible) owner.set(work,null)
-    return false
-  }).sort((a,b)=>priority(a)-priority(b)||
-    a.items.length-b.items.length||Number(a.id.endsWith(':all'))-Number(b.id.endsWith(':all')))
-  // Find an augmenting path for each first card. A previous group may
-  // exchange its card but can never lose its only preview.
-  for(const start of rows){
-    start.visible=[]
-    const queue=[start], via=new Map([[start,null]])
-    search: for(const group of queue){
-      for(const work of group.items){
-        if(group.id==='film:all'&&genreWorks.has(work)) continue
-        const previous=owner.get(work)
-        if(previous===null) continue
-        if(previous){
-          if(!via.has(previous)){
-            via.set(previous,[group,work])
-            queue.push(previous)
-          }
-          continue
-        }
-        let next=work, current=group
-        while(current){
-          owner.set(next,current)
-          if(current===start) break
-          ;[current,next]=via.get(current)
-        }
-        break search
-      }
-    }
+  let catalogue
+  for(const group of groups){
+    group.visible=group.items
+    if(group.id==='film:all') catalogue=group
   }
-  for(const [work,group] of owner) if(group) group.visible.push(work)
-  // Fill remaining slots fairly without rescanning large groups.
-  const cursor=new Map()
-  for(let turn=1;turn<10;turn++) for(const group of rows){
-    if(group.visible.length!==turn) continue
-    let i=cursor.get(group)||0
-    while(i<group.items.length && (owner.has(group.items[i])||
-      group.id==='film:all'&&genreWorks.has(group.items[i]))) i++
-    if(i===group.items.length) continue
-    const work=group.items[i]
-    owner.set(work,group)
-    group.visible.push(work)
-    cursor.set(group,i+1)
+  // Keep the compact shortcut only when the displayed genres cover every
+  // film. A partial "Tous les titres" rail would contradict its counter.
+  if(!catalogue||catalogue.pinned) return
+  const covered=new Set()
+  for(const group of groups){
+    if(group.id.startsWith('["film",')) for(const work of group.items) covered.add(work)
   }
-  for(const group of rows){
-    if(group.visible.length>1) group.visible=group.items.filter(work=>owner.get(work)===group)
-  }
+  if(catalogue.items.every(work=>covered.has(work))) catalogue.visible=[]
 }
