@@ -189,7 +189,7 @@ async function verify(browser,width){
   await page.goBack()
   await shortcuts.waitFor()
   await search.fill('Brumes')
-  const show=page.locator('.mc-rail .mc-card').filter({hasText:'Brumes'})
+  const show=page.locator('.mc-family[data-family=series] .mc-rail .mc-card').filter({hasText:'Brumes'}).first()
   await show.waitFor()
   await show.click()
   await page.locator('.mc-jumps').waitFor()
