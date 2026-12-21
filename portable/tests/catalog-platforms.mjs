@@ -36,7 +36,7 @@ async function scenario(role){
     const seed=await session.openMediaCatalog()
     await seed.load()
     const state={remoteCatalog:true,consentChosen:true}
-    if(role==='android') state.analysisRun={id:crypto.randomUUID(),stage:'waiting',roots:['a'],attempt:1,retryAt:Date.now()+3600000}
+    if(role==='android') state.analysisRun={id:crypto.randomUUID(),stage:'waiting',remaining:45,roots:['a'],attempt:1,retryAt:Date.now()+3600000}
     await seed.save([],state)
     seed.close()
     let last,failed=false
@@ -46,14 +46,14 @@ async function scenario(role){
     const card=()=>document.querySelector('.mc-card')?.textContent||''
     if(!card().includes('Aube')) throw Error('initial card '+card()+' '+last?.phase)
     if(role!=='web'&&last?.phase!=='received') throw Error('missing receipt')
-    let command=await report('ready')
+    let target='Aurore',command=await report('ready')
     for(let i=0;i<200;i++){
       if(command==='edit'){
         const button=text=>[...document.querySelectorAll('button,summary')].find(b=>b.textContent===text)
         document.querySelector('.mc-card').click()
         button('Corriger l’identification').click()
         const input=document.querySelector('[aria-label="Titre corrigé"]')||[...document.querySelectorAll('label')].find(l=>l.textContent.includes('Titre corrigé'))?.querySelector('input')
-        input.value='Aurore'
+        input.value=target
         input.dispatchEvent(new Event('input',{bubbles:true}))
         button('Enregistrer le titre').click()
         document.activeElement.blur()
@@ -62,12 +62,18 @@ async function scenario(role){
       if(command==='pull') dispatchEvent(new Event('pageshow'))
       await new Promise(resolve=>setTimeout(resolve,200))
       if(failed) throw Error('catalog error')
-      if(card().includes('Aurore')){
+      if(card().includes(target)){
         const check=await session.openMediaCatalog()
         const {rows,state}=await check.load()
         check.close()
-        if(rows.length!==1||rows[0].title!=='Aurore'||scans!==Number(role==='web')) throw Error('parity')
+        if(rows.length!==1||rows[0].title!==target||scans!==Number(role==='web')) throw Error('parity')
         if(role==='android'&&state.analysisRun?.attempt!==1) throw Error('lost retry')
+        if(target==='Aurore'){
+          if(role==='android'&&!document.querySelector('#catalog-progress').textContent.includes('45 recherches reportées')) throw Error('lost count')
+          target='Crépuscule'
+          command=await report('first')
+          continue
+        }
         await report('done')
         return
       }
@@ -76,7 +82,7 @@ async function scenario(role){
     throw Error('timeout '+last?.phase)
   }catch(e){await report('error '+e.message+' '+e.stack?.slice(0,200))}
 }
-let edited=false
+let edited=false,second=false
 const server=createServer(async(req,res)=>{
   const path=req.url.split('?')[0],key=decodeURIComponent(req.url.split('?')[1]||'')
   res.setHeader('Cache-Control','no-store')
@@ -102,7 +108,12 @@ const server=createServer(async(req,res)=>{
     const {role,state}=JSON.parse(data)
     if(state!=='waiting'){reports.set(role,state);console.log(role,state)}
     if(role==='fedora'&&!edited&&reports.size===3){edited=true;return res.end('edit')}
-    return res.end(reports.get('fedora')==='done'?'pull':'')
+    if(!second&&role==='android'&&reports.size===3&&[...reports.values()].every(s=>s==='first')){
+      second=true
+      return res.end('edit')
+    }
+    const pull=second?reports.get('android')==='done':reports.get('fedora')==='first'&&reports.get(role)!=='first'
+    return res.end(pull?'pull':'')
   }
   res.writeHead(404).end()
 })
@@ -138,7 +149,7 @@ Gtk.main()`,url+'fedora'],{stdio:'inherit'})
   adb('shell','am','start','-W','-a','android.intent.action.VIEW','-d',url+'android','-p','org.chromium.webview_shell')
   await wait(()=>reports.size===3&&[...reports.values()].every(s=>s==='done'))
   assert.ok(vault.size>=3)
-  for(const bytes of vault.values()) assert.ok(!bytes.includes('Aurore'))
+  for(const bytes of vault.values()) assert.ok(!bytes.includes('Aurore')&&!bytes.includes('Crépuscule'))
 }finally{
   gtk?.kill()
   server.close()
