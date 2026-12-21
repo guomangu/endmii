@@ -3,6 +3,13 @@
 const text=(value,n=140)=>typeof value==='string'?value.slice(0,n).replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g,' ').trim():''
 const date=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)?value:''
 export const wikiId=value=>typeof value==='string'&&/^Q[1-9]\d{0,14}$/.test(value)
+// Unlabelled Wikidata items cannot attest a title. Keep validating the
+// envelope and identifiers before excluding them from both cache and search.
+export function wikiSearchRows(rows){
+  if(!Array.isArray(rows)||rows.length>20||!rows.every(item=>wikiId(item?.id)&&
+    (item.label==null||typeof item.label==='string'&&item.label.length<=240))) return
+  return rows.filter(item=>item.label?.trim())
+}
 const compact=value=>Object.fromEntries(Object.entries(value).filter(([,v])=>Array.isArray(v)?v.length:v!=null&&v!==''))
 export function validPosition(e){
   return Number.isSafeInteger(e?.season)&&e.season>=0&&e.season<10000&&

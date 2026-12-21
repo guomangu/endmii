@@ -73,6 +73,7 @@ const causes={
   network:'réseau indisponible',limit:'limite du fournisseur',budget:'quota local atteint',
   groupBudget:'quota par œuvre atteint',taskBudget:'quota de l’analyse atteint',dailyBudget:'quota quotidien atteint',
   denied:'accès refusé',storage:'stockage local indisponible',invalid:'réponse invalide',
+  invalidSearch:'résultats de recherche invalides',invalidEntity:'fiche invalide',invalidLabels:'libellés associés invalides',
   cancelled:'annulation',unknown:'cause indéterminée'
 }
 export function failureSummary(stats){

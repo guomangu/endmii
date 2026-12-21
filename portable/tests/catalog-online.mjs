@@ -106,3 +106,19 @@ test('Le choix automatique examine aussi les homonymes au-delà des cinq suggest
   assert.equal(all.filter(item=>item.name==='Rivages').length,2)
   api.close()
 })
+
+test('Wikidata · candidat sans libellé, limites et rejet par étape',async()=>{
+  const entry={id:'Q42',label:'Orbites',description:'film de 2010'}
+  const api=data=>provider(async()=>Response.json(data),skip)
+  const items=await api({search:[{id:'Q1'},entry]}).search('Orbites','film')
+  assert.deepEqual(items.map(i=>i.id),['Q42'])
+  for(const search of [[{id:'bad'},entry],[{id:'Q1',label:2}],Array(21).fill(entry)])
+    await assert.rejects(api({search}).search('Orbites','film'),{code:'invalid',stage:'invalidSearch'})
+  for(const code of ['ratelimited','maxlag'])
+    await assert.rejects(api({error:{code}}).search('Orbites','film'),e=>e.code==='limit'&&e.retryAt>Date.now())
+  const film={id:'Q42',provider:'Wikidata'}
+  await assert.rejects(api({entities:null}).details(film),{code:'invalid',stage:'invalidEntity'})
+  const root={id:'Q42',claims:{P57:[{mainsnak:{datavalue:{value:{id:'Q2'}}}}]}}
+  const p=provider(async url=>Response.json(url.includes('claims')?{entities:{Q42:root}}:{}),skip)
+  await assert.rejects(p.details(film),{code:'invalid',stage:'invalidLabels'})
+})

@@ -472,7 +472,9 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
         (error.groupOnly||error.scope==='group'?'groupBudget':error.scope==='task'?'taskBudget':
           error.scope==='daily'?'dailyBudget':'budget'):
         ['network','limit','storage','invalid','denied','cancelled'].includes(code)?code:'unknown'
-      recordFailure(provider,cause)
+      const diagnosis=provider==='wikidata'&&cause==='invalid'?
+        (['invalidSearch','invalidLabels'].includes(error.stage)?error.stage:'invalidEntity'):cause
+      recordFailure(provider,diagnosis)
       if(cause==='groupBudget'||cause==='taskBudget') remember(cause,0,undefined,taskId)
       report(cause==='denied'?'denied':'error')
       stats.errors++

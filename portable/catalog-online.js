@@ -1,7 +1,7 @@
 import {additionalPanel,additionalCreditUrl} from './catalog-additional.js'
 import {enabled,onlineRequest,cachedEntities} from './catalog-transport.js'
 export {onlineStats,configureOnline,purgeOnline,readKnownEpisodes,onlineRequest} from './catalog-transport.js'
-import {commonsFile,commonsPreview,wikiId,seriesDetails,entityDetails,related} from './catalog-editorial.js'
+import {commonsFile,commonsPreview,wikiSearchRows,wikiId,seriesDetails,entityDetails,related} from './catalog-editorial.js'
 // One explicit query per consent. No dependency on the Drive or its credentials.
 const messages = {
   storage:'Stockage indisponible. Reprenez après vérification de l’espace disponible.',
@@ -56,12 +56,11 @@ export function validJpeg(bytes){
 }
 const wikidata='https://www.wikidata.org/w/api.php'
 function wikiCandidates(raw,kind){
-  if(!Array.isArray(raw?.search)||raw.search.length>20) throw failure('invalid')
+  const rows=wikiSearchRows(raw?.search)
+  if(!rows||raw.error||raw.errors) throw failure('invalid')
   const expected=kind==='artist'?/musicien|artiste|chanteu|groupe|composit|music|singer|band|rapper|rappeu|auteur|interprète/i:kind==='music'?/\b(?:album|compilation|ep|mixtape)\b/i:/\b(?:film|movie|long métrage|court métrage)\b/i
   const items=[]
-  for(const entry of raw.search){
-    if(!wikiId(entry?.id)||typeof entry.label!=='string'||entry.label.length>240)
-      throw failure('invalid')
+  for(const entry of rows){
     if(typeof entry.description!=='string'||!expected.test(entry.description)) continue
     const summary=entry.description.slice(0,600)
     items.push({id:entry.id,name:entry.label,summary,year:summary.match(/\b(?:19|20)\d{2}\b/)?.[0]||''})
@@ -171,6 +170,12 @@ export function provider(request=()=>Promise.reject(failure('denied')),wait=dela
         }
         try{
           const payload=JSON.parse(await blob.text())
+          if(wiki&&['maxlag','ratelimited'].includes(payload?.error?.code)){
+            const at=Date.now()+60000
+            retryAt.set(origin,at)
+            throw Object.assign(failure('limit'),{retryAt:at})
+          }
+          if(wiki&&(payload?.error||payload?.errors)) throw failure('invalid')
           if(kind==='commons'){
             const url=commonsPreview(payload)
             if(!url) throw failure('invalid')
@@ -182,7 +187,7 @@ export function provider(request=()=>Promise.reject(failure('denied')),wait=dela
           }
           if(kind==='details') return candidates([{show:payload}])[0]
           return wiki?wikiCandidates(payload,kind):candidates(payload)
-        }catch{throw failure('invalid')}
+        }catch(error){if(error.code==='limit') throw error;throw failure('invalid')}
       }catch(error){
         if(signal.aborted) throw failure('cancelled')
         if(Object.hasOwn(messages,error.code)&&error.code!=='network') throw error
@@ -198,7 +203,13 @@ export function provider(request=()=>Promise.reject(failure('denied')),wait=dela
     const hit=cache.get(key)
     if(hit?.expires>Date.now()) return Promise.resolve(hit.data)
     if(pending.has(key)) return pending.get(key)
-    const result=tail.then(()=>load(url,image,kind)).then(data=>{
+    const result=tail.then(()=>load(url,image,kind)).catch(error=>{
+      if(error.code==='invalid'&&url.startsWith(wikidata+'?')){
+        error.stage=kind!=='entities'?'invalidSearch':
+          new URL(url).searchParams.get('props')?.includes('claims')?'invalidEntity':'invalidLabels'
+      }
+      throw error
+    }).then(data=>{
       if(signal.aborted) throw failure('cancelled')
       if(transient||managed) return data
       if(cache.size>=12) cache.delete(cache.keys().next().value)

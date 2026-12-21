@@ -543,3 +543,12 @@ test('Connexion · la vérification locale respecte les décisions et ne dépens
   assert.deepEqual(urls,[])
   assert.deepEqual(saved,[])
 })
+
+test('Wikidata · une réponse rejetée est localisée sans exposer la recherche',async t=>{
+  const {run}=await fixture(t,()=>({search:[{id:'invalid',label:'Nom confidentiel'}]}))
+  const result=await run([[{id:'a',type:'film',title:'Orbite',year:2022}]])
+  assert.deepEqual(result.failures,{wikidata:{invalidSearch:1}})
+  assert.equal(result.errors,1)
+  assert.equal(result.blocked,1)
+  assert.equal(result.matched,0)
+})

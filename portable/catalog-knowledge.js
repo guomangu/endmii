@@ -3,7 +3,7 @@
 import {specialist,specialistProjection,parseSru} from './catalog-specialists.js'
 import {seal,unseal,sha256,randomId} from './crypto.js'
 import {catalogBackend} from './local-index.js'
-import {wikiId,seriesDetails,commonsPreview,validPosition} from './catalog-editorial.js'
+import {wikiSearchRows,wikiId,seriesDetails,commonsPreview,validPosition} from './catalog-editorial.js'
 
 const DAY=86400000, MAX=3000000
 const encoder=new TextEncoder()
@@ -31,7 +31,9 @@ function projection(provider,data,url){
     }
   }else if(provider==='wikidata'){
     if(Array.isArray(data.search)){
-      if(data.search.length>20 || !data.search.every(x=>wikiId(x?.id)&&typeof x.label==='string'&&x.label.length<=240)) return
+      const search=wikiSearchRows(data.search)
+      if(!search) return
+      data={...data,search}
     }else if(!data.entities || !Object.keys(data.entities).length ||
       !Object.entries(data.entities).every(([id,item])=>wikiId(id)&&item?.id===id)) return
   }else if(provider==='wikipedia'){

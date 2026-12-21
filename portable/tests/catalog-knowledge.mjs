@@ -201,3 +201,13 @@ test('Échange par phases · une seule lecture, consentement par service et rév
   assert.equal((await b.sync({mode:'import',providers})).imported,1)
   await assert.rejects(a.sync({mode:'export',allowed:()=>false,providers}),{name:'AbortError'})
 })
+
+test('Wikidata · la projection conserve les autres candidats sans inventer de libellé',async()=>{
+  const db=await fixture().open()
+  const lookup={...spec,kind:'film',provider:'wikidata',url:'https://www.wikidata.org/w/api.php?action=wbsearchentities&search=Orbite'}
+  const item={id:'Q7',label:'Orbite',description:'film'}
+  const result=await db.resolve(lookup,()=>Response.json({search:[{id:'Q1'},item]}))
+  assert.deepEqual((await result.json()).search,[item])
+  await assert.rejects(db.resolve({...lookup,url:lookup.url+'s'},()=>Response.json({search:[{id:'x'},item]})),{code:'invalid'})
+  db.close()
+})
