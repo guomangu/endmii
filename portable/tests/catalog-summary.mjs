@@ -73,3 +73,9 @@ test('Budget glissant local et éventuelle limite du fournisseur restent distinc
   stats.failures.wikidata={limit:1}
   assert.match(transferSummary({...stats,sent:1,errors:1}),/1 requête API · 0 association · 1 erreur · Budget local sur 24 h atteint · Wikidata — limite du fournisseur/)
 })
+
+test('L’arrêt conserve les fiches enregistrées',()=>{
+  const state=progressState({phase:'cancelled'})
+  assert.equal(state.label,'Analyse arrêtée · fiches enregistrées conservées')
+  assert.equal(state.active,false)
+})

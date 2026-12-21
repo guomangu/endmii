@@ -18,7 +18,7 @@ test('Aperçu de réparation, partitions, ajouts sans historique, décisions et 
   assert.equal(await previewProgressively(entries,null,before,()=>false),undefined)
 })
 
-test('Retour RC35 chiffré, nouvelle source réactivée au scan et second passage stable',async()=>{
+test('Migration cumulative, conservation des nouvelles sources et du titre choisi',async()=>{
   const db=createMemoryIndexBackend()
   const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
   const session={signal:new AbortController().signal,revision:1,access:'owner',entries,
@@ -33,10 +33,10 @@ test('Retour RC35 chiffré, nouvelle source réactivée au scan et second passag
   assert.equal(view.rows.length,entries.length)
   const keep=view.rows.find(r=>r.id==='1')
   await job.save([{...keep,manual:true,title:'Titre choisi'}])
-  await job.finishMigration(true)
-  assert.deepEqual(view.rows.map(r=>r.title).sort(),['Avant','Titre choisi'])
+  assert.equal(view.state.previousCatalog,undefined)
   await job.start()
   assert.equal(view.rows.length,entries.length)
+  assert.equal(view.rows.find(r=>r.id==='1').title,'Titre choisi')
   const restored=view.rows.find(r=>r.id==='0')
   assert.deepEqual([restored.resume,restored.favorite,restored.watched,restored.tags.genre],[70,true,true,['Noir']])
   await job.start()
