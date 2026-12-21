@@ -163,3 +163,24 @@ test('Une série pour les dossiers de diffusion par épisode et saison, adaptati
   })]).rows
   assert.notEqual(adaptations[0].group,adaptations[1].group)
 })
+
+test('Fullmetal Alchemist · deux saisons par série, sans confondre Brotherhood',()=>{
+  const titles=['Fullmetal Alchemist','Fullmetal Alchemist Brotherhood']
+  const entries=[folder('Animes')]
+  for(const title of titles){
+    entries.push(folder(title,'Animes'))
+    for(const season of [1,2]){
+      const id=title+'/'+season
+      entries.push({name:'Saison '+season,id,parent:title,folder:true})
+      for(const episode of [1,2]) entries.push(file(title+'.S0'+season+'E0'+episode+'.1080p',id))
+    }
+  }
+  const {rows}=analyze(entries)
+  const groups=titles.map(title=>{
+    const series=rows.filter(row=>row.type==='series'&&row.title===title)
+    assert.deepEqual(series.map(row=>row.season).sort(),[1,1,2,2])
+    assert.equal(new Set(series.map(row=>row.group)).size,1)
+    return series[0].group
+  })
+  assert.notEqual(groups[0],groups[1])
+})
