@@ -1971,7 +1971,7 @@ async function catalogAction(roots){
           if(page) page.querySelector('.open')?.focus()
           else { $('search').value=entry.name; render() }
         },
-        play:entries=>run(s=>preview(s,entries[0],entries)),
+        play:(entries,selected=entries[0])=>run(s=>preview(s,selected,entries)),
         playlist:entries=>addToPlaylist(entries[0],entries),
         report:()=>error('Médiathèque indisponible. Vos fichiers restent accessibles.')
       })
