@@ -68,7 +68,7 @@ async function verify(browser,width){
       const {rows,state}=await store.load()
 
       await store.save(rows.map(row=>{
-        if(row.id==='f')return {...row,manual:true,tags:{resolution:['720p'],saga:['Chroniques stellaires'],genre:['Science-fiction'],universe:['Les Confins'],director:['Lina Morel']}}
+        if(row.id==='f')return {...row,manual:true,media:{width:1280},tags:{resolution:['4K'],saga:['Chroniques stellaires'],genre:['Science-fiction'],universe:['Les Confins'],director:['Lina Morel']}}
         if(!row.id.startsWith('m')) return {...row,tags:{genre:['Aventure']}}
         const i=+row.id.slice(1),title=titles[i]
         const type=kind(i)

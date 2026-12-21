@@ -27,7 +27,7 @@ test('V4 · tailles et extensions, les groupes complets restent accessibles',()=
   }
 })
 test('V4 · facettes complètes, homonymes, exclusions et révocation',()=>{
-  const lists=[1,2].map(i=>[{...film(i),saga:'Suite',universe:'Monde',director:'Lina',quality:'4K',genre:'Drame',
+  const lists=[1,2].map(i=>[{...film(i),saga:'Suite',universe:'Monde',director:'Lina',media:{width:3840},genre:'Drame',
     editorial:{facts:[{property:'P57',id:'Q'+i,value:'Lina'}]}}])
   const p=projectPage(lists)
   check(p)
@@ -67,7 +67,7 @@ test('V4 · une reprise par œuvre préserve les autres groupes',()=>{
   check(p)
 })
 test('V4 · une saga conserve son ordre face aux facettes de qualité et pays',()=>{
-  const lists=Array.from({length:3},(_,i)=>[{...film(i),year:2024-i,saga:'Cycle',quality:'4K',country:'France'}])
+  const lists=Array.from({length:3},(_,i)=>[{...film(i),year:2024-i,saga:'Cycle',media:{width:3840},country:'France'}])
   const p=projectPage(lists)
   assert.equal(p.families[0].groups[0].total,3)
   assert.equal(p.families[0].groups[0].items[0][0].year,2022)
@@ -85,7 +85,7 @@ test('V4 · Tous les titres complète le genre sans répéter ses œuvres',()=>{
   check(mixed)
 })
 test('V4 · une œuvre seule en 720p reste accessible sur une autre page',()=>{
-  const page=projectPage([[{...film(1),quality:'720p',saga:'Cycle'}]])
+  const page=projectPage([[{...film(1),media:{width:1280},saga:'Cycle'}]])
   check(page)
   assert.equal(new Set(displayed(page)).size,1)
   const quality=page.families.find(f=>f.id==='resolution').groups
@@ -147,7 +147,7 @@ test('36 animés dont 7 enrichis restent accessibles sans doublon par rangée',(
 test('Les séries ont une rangée complète même sous de nombreuses facettes et au-delà de 48 titres',()=>{
   const works=Array.from({length:252},(_,i)=>[{
     id:'v'+i,group:'series'+i,type:'series',title:'Série '+i,season:1,episodes:[1],
-    genre:'Genre '+i%24,quality:'720p',year:2022,resume:20,saga:'Cycle '+i%25
+    genre:'Genre '+i%24,media:{width:1280},year:2022,resume:20,saga:'Cycle '+i%25
   }])
   const page=projectPage(works)
   const rail=page.families.find(f=>f.id==='series').catalogue
