@@ -214,3 +214,25 @@ test('Une image TVmaze d’épisode ne partage aucun emplacement avec la série 
   assert.equal(await cache.read('a',{...item,episodeId:102}),undefined)
   assert.equal(await cache.read('a',{...item,id:22}),undefined)
 })
+
+test('Une carte Wikidata sans image déclarée ne relance pas la recherche en défilant',async t=>{
+  const {artworkView}=await import('../catalog-art.js')
+  const controller=new AbortController(),requests=[],shown=[]
+  globalThis.Image=class {style={};async decode(){}}
+  t.after(()=>{controller.abort();delete globalThis.Image})
+  const art=artworkView({signal:controller.signal,hasEntry:()=>true,
+    openCatalogArt:async()=>({read:async id=>id==='old'?jpg:null})},
+    async row=>{requests.push(row.id);return {blob:jpg,active:()=>true}})
+  const show=(id,commonsTitle)=>art.show({isConnected:true,prepend:()=>shown.push(id)},
+    {id,editorial:{id:id==='old'?'Q2':'Q1',provider:'Wikidata',commonsTitle}},'work')
+  for(let i=0;i<3;i++){
+    art.clear()
+    show('none')
+    await new Promise(resolve=>setImmediate(resolve))
+  }
+  show('old')
+  show('declared','Exemple.jpg')
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual(requests,['declared'])
+  assert.deepEqual(shown.sort(),['declared','old'])
+})

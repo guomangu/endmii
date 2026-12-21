@@ -237,6 +237,9 @@ export function artworkView(session,load,local,onDecoded,posterFor){
           }
           const db=await cache()
           let blob=await db.read(row.id,item)
+          // A missing Wikidata P18 is not a reason to fetch the entity again
+          // on every visit. Legacy covers remain readable from encrypted storage.
+          if(!blob && item.provider==='Wikidata' && !item.commonsTitle) return
           if(!blob && load && valid()){
             const result=await load(row,valid,item)
             if(!result?.active()) return
