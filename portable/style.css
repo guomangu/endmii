@@ -1139,14 +1139,26 @@ body:has(#drive:not([hidden])[data-destination=media] #catalog-home.mc-v4:not([h
 #catalog-home.mc-v4 .mc-family[data-family=saga] .mc-rail:empty{height:15rem}
 
 /* Groupes parents d’une fiche individuelle. */
-#catalog-home :is(.mc-parent-units,.mc-parent-saga){min-width:0;max-width:100%;margin-block:1.5rem;overflow-wrap:anywhere}
+#catalog-home :is(.mc-parent-units,.mc-parent-saga,.mc-parent-folder){min-width:0;max-width:100%;margin-block:1.5rem;overflow-wrap:anywhere}
 #catalog-home .mc-parent-units>h2{font-size:clamp(1.2rem,3cqi,1.6rem);margin-block:.5rem 1rem}
 #catalog-home.mc-v4 .mc-parent-units .mc-version[aria-current=true]{
   background:var(--soft);outline:2px solid var(--accent);outline-offset:-2px;border-radius:16px;padding:1rem
 }
 #catalog-home .mc-parent-units .mc-version[aria-current=true]>strong:first-child{color:var(--accent)}
 #catalog-home .mc-parent-units .mc-version>*{min-width:0;max-width:100%}
-#catalog-home .mc-parent-saga .mc-strip-head h3{min-width:0}
-#catalog-home .mc-parent-saga .mc-saga-links button{
-  max-width:min(85%,22rem);min-height:44px;white-space:normal;overflow-wrap:anywhere;text-align:start
+#catalog-home :is(.mc-parent-saga,.mc-parent-folder) .mc-strip-head h3{min-width:0}
+#catalog-home .mc-film-rail{overscroll-behavior-inline:contain}
+#catalog-home.mc-v4 .mc-film-rail>.mc-film-card{
+  width:min(78%,14rem);padding:.75rem;gap:.5rem;align-items:stretch;min-width:0
 }
+#catalog-home .mc-film-cover{
+  position:relative;display:grid;place-items:center;isolation:isolate;overflow:hidden;aspect-ratio:2/3;
+  border-radius:12px;background:linear-gradient(145deg,#315575,#172433);color:#b6ddff
+}
+#catalog-home .mc-film-cover:empty::before{content:attr(data-mark);font-size:4rem;line-height:1}
+#catalog-home .mc-film-cover img{mask-image:none!important}
+#catalog-home .mc-film-card[aria-current=true]{outline:2px solid var(--accent);outline-offset:-2px}
+#catalog-home .mc-film-card[aria-current=true]>small:last-of-type{color:var(--accent);font-weight:600}
+#catalog-home .mc-film-card .actions{margin-top:auto;flex-wrap:wrap}
+#catalog-home .mc-film-card .actions button{min-height:44px;flex:auto;max-width:100%;white-space:normal}
+#catalog-home .mc-film-rail button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
