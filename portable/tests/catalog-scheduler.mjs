@@ -150,3 +150,29 @@ if(process.env.CATALOG_SCHEDULER_BROWSER==='1') test('A13 Chromium avec deux ong
   assert.equal(state.starts.length,100)
   assert.ok(!JSON.stringify(state).includes('api.tvmaze.com'))
 })
+
+test('RC40 · les plafonds de groupe et de tâche ne rouvrent pas après une minute',async()=>{
+  const {open,advance}=bench()
+  const item=spec(1,'tvmaze',{limits:{group:1,task:2}})
+  await open().run(item,ok)
+  advance(60000)
+  await assert.rejects(open().run(item,ok),{code:'budget',scope:'group',groupOnly:true,retryAt:undefined})
+  await open().run({...item,groupId:'other'},ok)
+  await assert.rejects(open().run({...item,groupId:'third'},ok),{code:'budget',scope:'task',retryAt:undefined})
+})
+
+test('RC40 · fenêtre journalière partagée, limite abaissée et arrêt explicite',async()=>{
+  const {open,advance,now}=bench()
+  await open().run(spec(1),ok)
+  advance(60000)
+  const second=now()
+  await open().run(spec(2),ok)
+  const item=spec(3,'tvmaze',{taskId:'other',limits:{daily:1}})
+  const retryAt=second+86400000
+  await assert.rejects(open().run(item,ok),{code:'budget',scope:'daily',retryAt})
+  advance(retryAt-now()-1)
+  await assert.rejects(open().run(item,ok),{code:'budget',scope:'daily',retryAt})
+  advance(1)
+  await open().run(item,ok)
+  await assert.rejects(open().run({...item,limits:{daily:0}},ok),{code:'budget',scope:'daily',retryAt:undefined})
+})
