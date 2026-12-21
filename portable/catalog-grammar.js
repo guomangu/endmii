@@ -3,7 +3,7 @@ export const separators=s=>s.normalize('NFKC').replace(/[\u2010-\u2015\u2212]/gu
 export const comparable=s=>separators(s).toLowerCase().replace(/×/gu,'x').replace(/[’‘]/gu,"'")
 export const datedTitle=/^(.+?) \(((?:19|20)\d\d)\)$/
 export const genre=/^(?:rap|rock|jazz|hip[- ]?hop|pop|classique|metal|métal|reggae|électro|electro|blues|soul|r&b|country|techno|dance)$/iu
-export const resolution=n=>[720,1080,2160,4320].includes(n)
+export const resolution=n=>[480,576,720,1080,2160,4320].includes(n)
 const marker=/^(?:(?:e|ep|épisode|episode) *)?(?:\[(\d{1,4})\]|(\d{1,4}))(?:v(\d{1,2}))?(?: *- *| +|$)(.*)$/iu
 const separator=/^(?: *- *| +)/
 export function positionAfterTitle(name,context,range=false){
@@ -14,7 +14,8 @@ export function positionAfterTitle(name,context,range=false){
     const rest=name.slice(title.length)
     const gap=title&&separator.exec(rest)?.[0]
     if(title&&!gap) continue
-    const match=marker.exec(rest.slice(gap.length))
+    const candidate=rest.slice(gap.length).replace(/^\[(\d{1,4})v(\d{1,2})\](?= |-|$)/iu,'[$1]v$2')
+    const match=marker.exec(candidate)
     if(!match) continue
     const position=Number(match[1]||match[2])
     if(!position||!range&&(position>=1800&&position<=2099||resolution(position))) continue
@@ -65,7 +66,7 @@ export function animeDirectory(name){
   const year=label.match(/\(((?:19|20)\d\d)\)/)?.[1]
   const season=label.match(/ +(?:- *)?\(?(?:saison|season|s) *(\d{1,3})\)?(?= |$)/i)
   const title=label.replace(/^\[[^\]]{1,64}\] +/,'')
-    .replace(/ +(?:- *)?(?:\(?(?:saison|season|s) *\d{1,3}\)?|int[ée]grale?|\((?:19|20)\d\d(?: *- *\d{4})?\)|\[?(?:720p|1080p|2160p|vostfr|multi|bdrip|bluray|vf)\]?)(?= |$).*$/iu,'')
+    .replace(/ +(?:- *)?(?:\(?(?:saison|season|s) *\d{1,3}\)?|int[ée]grale?|\((?:19|20)\d\d(?: *- *\d{4})?\)|\[?(?:480p|576p|720p|1080p|2160p|4320p|vostfr|multi|bdrip|bluray|vf)\]?)(?= |$).*$/iu,'')
     .replace(/ +-$/,'').trim()
   if(!title||/^(?:saison|season|s|disc|partie|part|arc|volume|vol|lot|disque) *\d+\b|^(?:vf|vostfr|hd|4k|\d+p|extras?|bonus|films?|movies|ovas?|sp[ée]ciaux|private|priv[ée])$/iu.test(title)) return
   return {title,season:season?+season[1]:undefined,year:year?+year:undefined}
