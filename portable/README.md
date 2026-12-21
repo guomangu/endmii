@@ -2,6 +2,8 @@
 
 Les rangées de genres vidéo permettent de parcourir chaque œuvre du genre, même si elle figure déjà ailleurs. `catalog-browser.js` conserve le défilement horizontal natif, les flèches lorsque les cartes débordent, le clavier et la fenêtre virtuelle au-delà de 120 cartes. `catalog-page.js` répartit les cartes entre les autres rubriques. `catalog-relations.js` réunit les épisodes compatibles en utilisant les dossiers accessibles, y compris pour les anciens catalogues.
 
+Les épingles restent prioritaires avant le tri par nombre décroissant de titres. La fiche de saga présente le résumé fourni par `catalog-page.js`, sa provenance et les raccourcis vers les groupes disponibles de réalisation, de studios et de genres. Ouvrir la fiche ne contacte aucun service externe. Le lien Wikidata, lorsqu’il existe, demande une action explicite.
+
 Dans `catalog-ui.js`, le bilan actualise son en-tête à chaque phase et distingue le compteur de recherches du détail « Classement local ».
 
 `catalog-summary.js` compte les œuvres locales de la sélection et détaille les sous-dossiers directs. `catalog-batch.js` comptabilise séparément les recherches possibles, les appels et les fiches. Un dossier peut contenir plusieurs œuvres. Dans le bilan, les types inconnus de l’inventaire incluent les fichiers hors catalogue. Les fichiers à identifier concernent le catalogue actif. Les indices insuffisants sont comptés par fichier ou groupe de recherche. Ces compteurs ne s’additionnent pas. Les erreurs locales restent distinctes des diagnostics des services en ligne.
