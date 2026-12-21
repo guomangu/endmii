@@ -949,7 +949,7 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
       const f=chain.pop()
       if(f.excluded||f.trash||f.trashed||f.pending||f.temporary) scope=0
       else if(scope&&selected?.has(f.id)) scope=2
-      if(scope&&f.folder&&!f.partial){
+      if(scope===2&&f.folder&&!f.partial){
         const hint=mixedCollection(f)||mixedFolders.get(f.parent)
         if(hint) mixedFolders.set(f.id,hint)
       }
@@ -984,9 +984,11 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
     // Classification consumes the conflict flag, not the titles of unrelated siblings.
     const neighbour=candidateOf(context.absolute.get(safe.parent))
     const conflict=family==='video'&&neighbour!==undefined&&(neighbour.mixed||!folders.slice(0,3).some(f=>coreTitle(string(f.name,1024))===neighbour))
-    const saga=family==='video'&&!diagnostic&&!blocked?sagaEvidence(folders,stem,videoCounts.get(e.parent)>1):undefined
+    // Ancestors outside this scan can inform the title, never membership.
+    const scoped=selected?folders.filter(f=>state.get(f.id)===2):folders
+    const saga=family==='video'&&!diagnostic&&!blocked?sagaEvidence(scoped,stem,videoCounts.get(e.parent)>1):undefined
     const mixed=family==='video'&&!diagnostic&&!blocked&&mixedFolders.get(e.parent)
-    const token=dependencies(safe,folders,stem,context,proof,conflict)+(family==='video'?':s'+sagaVersion+(saga?.genericName&&saga.multiple?':mixed':''):'')+(mixed?JSON.stringify([mixed.anchor,mixed.label]):'')
+    const token=dependencies(safe,folders,stem,context,proof,conflict)+(family==='video'?':s'+sagaVersion+(saga?.genericName&&saga.multiple?':mixed':''):'')+(mixed?JSON.stringify([mixed.anchor,mixed.label]):saga?JSON.stringify([saga.anchor,saga.explicit]):'')
     const previous=reuse?.get(e.id)?.signature
     const category=typeof previous==='string'?previous.split(':',1)[0]:''
     if(category==='classified'&&previous===category+':'+token){
