@@ -1649,6 +1649,15 @@ async function run(action,success='',backupMode=''){
 // credentials. render() rechecks folder, selection and pagination on return.
 const views=new Map(), backStack=[]
 const destination=()=>$('drive').dataset.destination
+const libraryTop=document.createElement('button')
+libraryTop.type='button'
+libraryTop.className='mc-brand-link'
+libraryTop.setAttribute('aria-label','GUUU · Haut de la médiathèque')
+libraryTop.onclick=()=>{
+  window.scrollTo(0,0)
+  $('catalog-home').querySelector('.mc-summary:not([hidden]) button,button:not([hidden])')?.focus({preventScroll:true})
+}
+document.querySelector('.top .brand')?.append(libraryTop)
 const toolsView=name=>name==='settings' || name==='shares'
 function sectionDestination(label){
   if(['Favoris','Récents','Reprendre','Historique'].includes(label)) return 'home'
@@ -1870,6 +1879,7 @@ function mediaProgress(state,refresh=true){
   mediaTransfer.hidden=mediaMeter.hidden=!state
   const count=n=>Number.isSafeInteger(n)&&n>=0?n:0
   const phase=state?.phase
+  mediaTransfer.toggleAttribute('data-complete',phase==='done' && !state.stopped && !state.errors)
   const label=phase==='done' && state.sent!=null?
     state.stopped?'Recherche interrompue':state.matched?'Fiches associées':'Aucune fiche associée':
     {analysis:'Classement',online:'Métadonnées',done:'Classement terminé',error:'Analyse interrompue'}[phase]
