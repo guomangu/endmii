@@ -6,7 +6,7 @@ Lancer `node --test portable/tests/catalog-{collections,automatic,knowledge,onli
 
 ## Connexion et analyse
 
-Depuis la racine, lancer `node portable/tests/catalog-login-browser.mjs` avec Chromium et Playwright. Le test compare les phases, les requêtes simulées et la série associée au démarrage et via la commande Analyser. Il vérifie également la reprise à budget constant, le retour après épuisement, la relance volontaire et un changement du Drive. Le coffre chiffré est synthétique. Le test intercepte toutes les requêtes.
+Depuis la racine, lancer `node portable/tests/catalog-login-browser.mjs` avec Chromium et Playwright. Le test compare les phases, les requêtes simulées et la série associée au démarrage et via la commande Analyser. Il vérifie également la reprise à budget constant, le retour après épuisement, la relance volontaire et un changement du Drive. Une fiche inconnue à la version 16 de la grammaire vidéo est également réexaminée une seule fois après mise à jour. Le coffre chiffré est synthétique. Le test intercepte toutes les requêtes.
 
 ## Échanges entre trois moteurs
 
@@ -19,6 +19,8 @@ dbus-run-session -- xvfb-run -a node portable/tests/catalog-platforms.mjs emulat
 ```
 
 Le premier test utilise un registre de crédits synthétique et 65 œuvres. Le deuxième contrôle le changement de tâche et la reprise. Le troisième expose les modules du client et un coffre synthétique en mémoire uniquement sur la boucle locale avec un préfixe aléatoire. Il crée puis retire une redirection adb. Chromium lance une analyse, GTK modifie un titre et Android le corrige pendant une attente. Le test exige les mêmes données et cartes sur les trois profils, sans nouvelle analyse. Le retour au premier plan est simulé. `catalog-multi-browser.mjs` mesure séparément le délai périodique réel.
+
+Pour tester chaque moteur comme source de la fiche, ajouter successivement `web`, `fedora` et `android` comme dernier argument à la commande `catalog-platforms.mjs`. Le profil choisi ouvre une sélection autorisée et interroge un fournisseur simulé. Le titre nettoyé, l’année de première sortie, l’identifiant, le résumé et la réalisation doivent être reçus par les trois moteurs. Deux corrections manuelles successives doivent conserver les métadonnées. Le test exige trois appels sur le profil émetteur et aucun sur les deux autres. Quand Android reçoit la fiche, le test maintient aussi une file en attente.
 
 ## Catalogue partagé
 

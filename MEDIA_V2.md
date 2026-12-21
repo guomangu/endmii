@@ -1,5 +1,11 @@
 # Media Center · RC42 Web, Fedora et Android
 
+## Corrections en développement après RC42
+
+Au déverrouillage d’un profil propriétaire qui a autorisé l’analyse automatique, les anciennes fiches à reclasser peuvent déclencher un nouvel inventaire de la sélection, même si le Drive est inchangé. Le classement reconnaît davantage de suffixes techniques après une année. Une réédition placée en tête des réponses ne détermine plus à elle seule l’année de sortie. Le client privilégie le rang préféré puis l’année précise la plus ancienne de ce rang.
+
+En cas de modification simultanée, un champ verrouillé peut rester volontairement vide. Deux modifications verrouillées incompatibles sont présentées comme conflit. La [recette sur trois moteurs](portable/tests/README.md#échanges-entre-trois-moteurs) vérifie que les associations et leurs métadonnées survivent aux corrections de titre.
+
 ## Recherches et publication
 
 **Nouveautés de la RC42.** Si vous avez autorisé la recherche automatique, ouvrir la session propriétaire vérifie localement les fiches de la sélection. Quand une recherche est nécessaire, le client utilise le même parcours que **Analyser** dans Fichiers. Il actualise le Drive, classe les fichiers, enrichit les fiches, publie et affiche le bilan. Une reprise conserve les crédits déjà consommés. Une sélection bloquée par un plafond fixe peut être relancée avec **Nouvelle analyse de cette sélection**, dans les limites de l’appareil.
