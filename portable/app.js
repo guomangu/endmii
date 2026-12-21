@@ -1877,15 +1877,18 @@ mediaMeter.setAttribute('aria-label','Progression de la médiathèque')
 mediaTransfer.hidden=mediaMeter.hidden=true
 $('transfer-summary').replaceChildren(transferText,mediaTransfer,mediaMeter)
 let progressState
-const retiredRuns=new Set()
+const retiredRuns=new Map()
 function mediaProgress(state,refresh=true){
-  if(state?.runId&&retiredRuns.has(state.runId)) return
+  if(state?.runId&&retiredRuns.has(state.runId)){
+    if((state.attempt??0)<=retiredRuns.get(state.runId)) return
+    retiredRuns.delete(state.runId)
+  }
   const view=state&&progressState(state,mediaStatus)
   if(state&&!view) return
   if(!state) retiredRuns.clear()
   else if(mediaStatus?.runId&&state.runId!==mediaStatus.runId){
-    retiredRuns.add(mediaStatus.runId)
-    if(retiredRuns.size>128) retiredRuns.delete(retiredRuns.values().next().value)
+    retiredRuns.set(mediaStatus.runId,mediaStatus.attempt??0)
+    if(retiredRuns.size>128) retiredRuns.delete(retiredRuns.keys().next().value)
   }
   mediaStatus=state&&{...state,active:view.active}
   mediaTransfer.hidden=!state
