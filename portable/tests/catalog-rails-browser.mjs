@@ -84,6 +84,7 @@ async function verify(browser,width,count){
   const sagas=page.locator('.mc-family[data-family=saga] .mc-rail')
   const series=page.locator('.mc-family[data-family=series] .mc-rail')
   const cards=series.locator('.mc-card')
+  await sagas.scrollIntoViewIfNeeded()
   await sagas.locator('.mc-saga-card').first().waitFor()
   const ordered=await page.locator('.mc-family[data-family=film] .mc-rail').evaluateAll(lines=>
     lines.map(line=>line.getAttribute('aria-label')).filter(label=>['Thriller','Aventure','Comédie dramatique'].includes(label)))
