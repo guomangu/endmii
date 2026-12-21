@@ -217,27 +217,48 @@ function calendarDate(year,month,day){
 const filmVideo=/^(?:4k|8k|4320p|2160p|1080[pi]|720p|480p|bluray|web-?dl|webrip|bdrip|brrip|hdrip|hdtv|dvdrip|[hx]26[45])$/iu
 const filmLanguage=/^(?:multi|vf[fiq2]?|voa?|vostfr|french|truefrench|eng|fre|fr|en)(?:-(?:vf[fiq2]?|voa?|eng|fre|fr|en))*$/iu
 const filmExtra=/^(?:web|nf|amzn|dsnp|hdlight|xvid|divx|subfor?ces|hevc|hdr(?:10\+?)?|sdr|av[1c]|ddp?|e?ac3|aac|dts(?:-hd)?|ma|atmos|truehd|flac|uhd|remux|dolby|vision|dv|proper|repack|(?:8|10|12)bits?)$/iu
-function filmLabel(stem,label){
+// Accept a leading year only with a real title and a verified release
+// suffix or named collection. Never extract the year from the directory.
+function leadingFilm(source,pack){
+  const match=/^(?:(\d{1,2})[ .]+(?:-[ .]+)?)?\(?((?:18|19|20)\d\d)\)?[ .]+(?:-[ .]+)?(.+)$/u.exec(source.replace(trackerPrefix,''))
+  if(!match||match[1]&&!pack) return
+  const [,rank,year,rest]=match
+  if(!/^[\p{L}\p{N}]/u.test(rest)) return
+  // Probe at most one suffix. Unrecognised tokens must not enter the query.
+  const technicalStart=/(?:[ .]+-)?[ .]+(?=[(\[]?(?:multi|french|vostfr|vff|truefrench|eng|bluray|blu-ray|web-?dl|webrip|dvdrip|bdrip|[48]k|(?:480|720|1080|2160|4320)[pi]|[hx]\.?26[45])\b)/iu.exec(rest)
+  if(!technicalStart&&!pack) return
+  if(technicalStart&&!filmSuffix(rest.slice(technicalStart.index).trim())) return
+  const title=clean(technicalStart?rest.slice(0,technicalStart.index):rest)
+  if(!/\p{L}/u.test(title)||/\b(?:18|19|20)\d\d\b|[\[\]@/\\]|\b(?:sample|trailer|bonus|ova|track|movie|video|disc|s\d+e\d+|avi|mkv|aac|ac3|hevc|hdr)\b/iu.test(title)) return
+  return title+' ('+year+')'
+}
+function filmLabel(stem,label,pack){
   const source=separators(stem).replace(/_/g,' ').replace(/\[((?:18|19|20)\d\d)\]/gu,'($1)')
+  const leading=leadingFilm(source,pack)
+  if(leading) return leading
   const match=/^(.+[ .]\(?(?:18|19|20)\d\d\)?)[ .]+(.+)$/u.exec(source)
-  if(!match) return label
+  return match&&filmSuffix(match[2])?packLabel(match[1]):label
+}
+function filmSuffix(suffix){
   // A file identifier is only a suffix, never a trusted association.
-  const tail=match[2].replace(/(?:\[(?:[a-f0-9]{8}|imdb-tt\d{6,10})\]|\{(?:imdb-tt\d{6,10}|tmdb-\d{1,10})\})$/iu,'').trim()
-  if(!tail) return packLabel(match[1])
+  const tail=suffix.replace(/(?:\[(?:[a-f0-9]{8}|imdb-tt\d{6,10})\]|\{(?:imdb-tt\d{6,10}|tmdb-\d{1,10})\})$/iu,'').trim()
+  if(!tail) return true
   const tokens=tail.replace(/-?\[[a-z0-9-]{2,24}\.[a-z]{2,8}\]$/iu,'')
+    .replace(/\[[1257]\.[01]\]/gu,' ')
     .replace(/\[([^\[\]]{1,64})\]/gu,' $1 ')
+    .replace(/^\(([^()]{1,140})\)$/u,'$1')
+    .replace(/\b((?:8|10|12)bits?|aac[ .]?[257]\.1) +tigole$/iu,'$1')
     .replace(/\b([hx])\.(26[45])\b/giu,'$1$2')
     .replace(/\bblu[- .]ray\b/giu,'bluray')
     .replace(/\bweb[ .]dl\b/giu,'webdl')
     .replace(/\b(ddp?|e?ac3|aac|dts|truehd|ma)[ .-]?[1257]\.[01]\b/giu,'$1')
-    .replace(/(?<=\b(?:[hx]26[45]|aac|e?ac3|dts|hevc|av1|proper|repack|ma|atmos))-(?!private\b|prive\b|perso\b|vacances\b)[a-z0-9]{2,24}$/iu,'')
+    .replace(/(?<=\b(?:[hx]26[45]|aac|e?ac3|dts|hevc|av1|proper|repack|ma|atmos|xvid|divx))-(?!private\b|prive\b|perso\b|vacances\b)[a-z0-9]{2,24}$/iu,'')
     .replace(/(?<=\b[hx]26[45])\.GHT$/iu,'')
     .replace(/(?<=\b1080p)[ .]SubZero$/iu,'')
     .replace(/(?<=\bac3)[ .]mHDgz$/iu,'')
     .replace(/(?<=\bdvdrip)[ .]avi[ .]mpeg[ .]fr[ .]diablo$/iu,'')
     .split(/[ .]+/u).filter(t=>t&&t!=='-')
-  if(!tokens.some(t=>filmVideo.test(t))||tokens.some(t=>!filmVideo.test(t)&&!filmLanguage.test(t)&&!filmExtra.test(t))) return label
-  return packLabel(match[1])
+  return tokens.some(t=>filmVideo.test(t))&&tokens.every(t=>filmVideo.test(t)||filmLanguage.test(t)||filmExtra.test(t))
 }
 
 const unconfirmedVideo='Vidéo sans identité confirmée'
@@ -515,7 +536,7 @@ function classify(e,folders,stem,isAudio,neighbours,sequence){
   }
   const cut=/\b(?:director['’]?s cut|extended(?: cut)?|édition longue|remaster(?:ed)?|montage cinéma)\b/i.exec(label)
   if(cut) row.edition=cut[0]
-  const movie=filmLabel(stem,label)
+  const movie=filmLabel(stem,label,collection(parent))
   let film=cut?movie.replace(cut[0],'').trim().replace(/ -$/,''):movie
   const part=/ (?:cd|disc|disque|part|partie) ?(\d{1,2}|[a-d])$/i.exec(film)
   if(part){
@@ -656,7 +677,7 @@ function contextualize(row,stem,context){
 
 // Private comparison token, stored inside the encrypted record. It records
 // only the dependencies used by classify/contextualize, never content equality.
-export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?13:17
+export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?13:18
 export const groupingVersion=1
 export const sagaVersion=2
 const sagaContainer=/^(?:sagas?|franchises?|collections?|cycles?)$/iu
@@ -710,7 +731,8 @@ function sagaEvidence(folders,stem,multiple){
   const member=pack&&!offset&&!genericName?collectionMember(stem):undefined
   const position=offset?numbered:direct
   const localTitle=position&&rankOf(position[1])&&(!offset||genericName)&&!dated?position[2]:undefined
-  let rank=member?.rank||rankOf(prefix?.[1]||position?.[1]||'')
+  const beforeYear=pack&&!offset&&/^(\d{1,2})[ ._]+(?:-[ ._]+)?\(?(?:18|19|20)\d\d\)?[ ._]/u.exec(stem)
+  let rank=member?.rank||rankOf(prefix?.[1]||position?.[1]||beforeYear?.[1]||'')
   if(!offset){
     const named=/^(.+?)\s+(?:(?:volet|chapitre)\s+)?(\d{1,3}|[ivx]+)(?:\s|$)/iu.exec(labelFor(stem))
     if(named&&comparable(named[1])===comparable(label)) rank=rankOf(named[2])
