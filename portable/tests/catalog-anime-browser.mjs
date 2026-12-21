@@ -62,14 +62,21 @@ async function verify(browser,width,fixture){
     const eligible=new Set(rows.filter(r=>automaticIdentity(r)).map(r=>r.group))
     return {titles,sources:rows.length,eligible:eligible.size}
   },fixture)
+  const checkCards=async expected=>{
+    const groups=await page.locator('.mc-rail,.mc-grid').evaluateAll(nodes=>nodes.map(node=>
+      [...node.querySelectorAll('.mc-card')].map(card=>[card.dataset.target,card.querySelector('span').textContent])))
+    for(const group of groups) assert.equal(new Set(group.map(([id])=>id)).size,group.length)
+    const titles=new Map(groups.flat())
+    assert.deepEqual([...titles.values()].sort(),expected.slice().sort())
+  }
   if(fixture){
     assert.equal(result.sources,6)
     await page.evaluate(()=>window.reopen())
     await context.setOffline(true)
     const card=page.locator('.mc-card')
     await card.first().waitFor()
-    assert.deepEqual(await card.locator(':scope > span').allTextContents(),['Ajin'])
-    await card.click()
+    await checkCards(['Ajin'])
+    await card.first().click()
     await page.locator('.mc-version').first().waitFor()
     const labels=await page.locator('.mc-version .mc-number').allTextContents()
     assert.deepEqual(labels.map(name=>Number(name.match(/\d+/)?.[0])),[1,2,3,4,5,6])
@@ -84,8 +91,9 @@ async function verify(browser,width,fixture){
   assert.equal(result.eligible,7)
   const progress=page.locator('#catalog-progress')
   assert.match(await progress.locator('strong[role=status]').innerText(),/36 œuvres en local/)
-  await progress.getByText('Détail par dossier',{exact:true}).click()
-  const folders=progress.locator('li')
+  const summary=page.getByText('Détail par dossier',{exact:true})
+  await summary.click()
+  const folders=summary.locator('..').locator('li')
   await folders.first().waitFor()
   assert.equal(await folders.count(),36)
   assert.deepEqual((await folders.locator('strong').allTextContents()).sort(),result.titles.sort())
@@ -93,10 +101,7 @@ async function verify(browser,width,fixture){
   await context.setOffline(true)
   const all=page.getByRole('button',{name:'Animés · Voir 36 titres',exact:true})
   await all.waitFor()
-  const check=async()=>{
-    const names=await page.locator('.mc-card > span').allTextContents()
-    assert.deepEqual(names.sort(),result.titles.sort())
-  }
+  const check=()=>checkCards(result.titles)
   await check()
   await all.click()
   await page.locator('.mc-grid .mc-card').first().waitFor()

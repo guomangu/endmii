@@ -122,8 +122,11 @@ try{
       const cards=home.locator('.mc-card')
       await cards.first().waitFor()
       if(type==='image') await cards.first().locator('img').waitFor()
-      const ids=await cards.evaluateAll(all=>all.map(card=>card.dataset.target))
-      assert.equal(ids.length,new Set(ids).size)
+      const groups=await home.locator('.mc-rail,.mc-grid').evaluateAll(nodes=>nodes.map(node=>
+        [...node.querySelectorAll('.mc-card')].map(card=>card.dataset.target)))
+      for(const group of groups) assert.equal(group.length,new Set(group).size)
+      const ids=new Set(groups.flat())
+      assert.equal(ids.size,12)
       assert.ok(await cards.evaluateAll((all,t)=>all.every(c=>c.dataset.type===t),type))
       assert.equal(await page.locator('#entries .entry').count(),0)
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
@@ -149,7 +152,7 @@ try{
       await cards.first().waitFor()
       await home.locator('.mc-searchbar input').fill('zzzintrouvable')
       await home.getByText(/Aucun résultat/).waitFor()
-      console.log(width,name,ids.length)
+      console.log(width,name,ids.size)
     }
   }
   await page.click('#nav-media')
