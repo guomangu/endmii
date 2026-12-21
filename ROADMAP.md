@@ -44,3 +44,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Corpus ZIP de l’audit absent et aucune installation personnelle de test disponible dans cette recette isolée. Reprendre avec le kit original et un profil de qualification autorisé pour la PWA installée, le RPM installé et les métadonnées réelles. Comparatif synthétique et limites dans MEDIA_V2.md.
 - [-] **RC39 · Qualification sur bibliothèque représentative et appareils** (`BLOCKED` — 2026-12-21T15:47:28+01:00)
   - Aucune copie de test représentative autorisée ni téléphone Android connecté. Reprendre avec une copie restaurable, un stockage de test et trois installations Web, Fedora et Android. Vérifier les fournisseurs, les visuels, les conflits et le retour arrière décrits dans MEDIA_V2.md.
+- [ ] **RC53 · Publication Web, Fedora et Android du budget de métadonnées** (`IN_PROGRESS` — 2026-12-21T20:35:39+01:00)
+  - Contrôle global, paquets, signature, mise à jour depuis RC47 et publication GitHub sur main.
