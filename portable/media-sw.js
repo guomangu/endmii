@@ -1,6 +1,6 @@
 // Stateless by design. Only the requesting window can resolve its own URL.
 const scope=new URL(self.registration.scope).pathname
-// Worker version 0.1.0-rc32. Never activate an update over a running player.
+// Worker version 0.1.0-rc33. Never activate an update over a running player.
 const supported=scope.length<=300 && /^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(scope) &&
   (self.location.protocol==='https:' || scope==='/portable/') && self.location.pathname===scope+'media-sw.js'
 const documents=[scope,scope+'index.html']

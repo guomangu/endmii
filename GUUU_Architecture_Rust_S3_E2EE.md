@@ -360,6 +360,8 @@ Les références documentent les composants. Leur combinaison dans GUUU reste à
 
 ## Media Center
 
+L’onglet Médias V4 présente d’abord les œuvres du profil actif. Le sommaire rejoint une famille et les filtres réduisent le catalogue. Chaque groupe donne accès à son effectif complet, même si certaines affiches sont réservées ailleurs sur la page. La navigation doit préserver la recherche, la position et le focus, sans déclencher de lecture des originaux. Les outils de gestion restent accessibles en retrait. Fichiers conserve son fonctionnement propre.
+
 La V3 conserve les appartenances multiples et affiche chaque œuvre une seule fois par page. L’analyse des noms et des dossiers doit préserver les arcs, les numéros absolus et les titres locaux sans déduire une saison officielle. Les fiches et illustrations en ligne exigent un consentement distinct. La reprise des anciens résultats doit rester réversible et protéger les choix humains.
 
 La connexion automatique exige un profil validé et un accord explicite. Le verrouillage suspend les ouvertures silencieuses jusqu’à réactivation. La diffusion TV doit examiner les pistes des conteneurs courants par plages bornées, préserver le canal chiffré et laisser la lecture locale disponible en cas d’incompatibilité. La [recette V2](MEDIA_V2.md) distingue les résultats établis des limites de qualification.
