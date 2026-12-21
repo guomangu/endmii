@@ -1,6 +1,12 @@
-# Media Center · RC44 Web, Fedora et Android
+# Media Center · RC45 Web, Fedora et Android
 
-## Rangées après la RC44
+## Collections RC45
+
+La grammaire vidéo 20 retire les dimensions reconnues des titres de films et accepte les numéros sur trois chiffres dans une intégrale datée. Les titres sans date fiable restent locaux. Pour une sélection autorisée, la nouvelle grammaire permet un reclassement à la connexion.
+
+Pour les fichiers One Pace sous One Piece Kai, la plage entre crochets sert à ordonner les chapitres. « Zou 01 » désigne le premier épisode local de cet arc. Les numéros identiques de deux arcs restent distincts dans la liste de lecture. Aucun épisode de diffusion n’est déduit de ces chapitres.
+
+## Rangées RC45
 
 Chaque groupe conserve sa liste ordonnée de titres distincts. Un film peut figurer dans plusieurs pays ou studios. Le bouton « Voir tout » reste disponible pour la grille. La limite de dix groupes par famille avant « Afficher 10 groupes de plus » ne limite pas le nombre de cartes par rangée.
 
