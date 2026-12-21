@@ -498,3 +498,40 @@ test('Une absence verrouillée résiste à une fiche automatique concurrente',as
   assert.deepEqual(result.editorial.genres,['SF'])
   assert.deepEqual((await b.sync()).rows,[result])
 })
+
+test('Deux clients complètent chacun la moitié d’un épisode double et le troisième reçoit une fiche complète',async()=>{
+  const remote=exchange(),a=await fixture(remote).open(),b=await fixture(remote).open(),c=await fixture(remote).open()
+  const row={id:'a',type:'series',group:'Orbite',season:1,episodes:[1,2],
+    editorial:{automatic:true,provider:'TVmaze',id:123,name:'Orbite',fieldCoverage:{episodes:false},coverage:'partial'}}
+  await a.save([row])
+  await a.sync()
+  await b.sync()
+  for(const [client,number] of [[a,1],[b,2]]){
+    const episodes=[{season:1,number,id:number,showId:123,title:'Volet '+number}]
+    await client.save([{...row,editorial:{...row.editorial,episodes}}],{},{automatic:true})
+  }
+  await b.sync()
+  await a.sync()
+  for(const client of [a,b,c]){
+    const [result]=(await client.sync()).rows
+    assert.equal(result.conflicts,undefined)
+    assert.deepEqual(result.editorial.episodes.map(ep=>ep.number),[1,2])
+    assert.equal(result.editorial.fieldCoverage.episodes,true)
+    assert.equal(result.editorial.coverage,undefined)
+  }
+})
+
+test('Un résumé volontairement absent ne figure pas parmi les métadonnées confirmées après synchronisation',async()=>{
+  const remote=exchange(),a=await fixture(remote).open(),b=await fixture(remote).open()
+  const row={id:'a',type:'film',group:'Orbite',editorial:{automatic:true,provider:'Wikidata',id:'Q42',fieldCoverage:{summary:false}}}
+  await a.save([row])
+  await a.sync()
+  await b.sync()
+  await a.save([{...row,editorial:{...row.editorial,fields:{summary:{locked:true}}}}])
+  await b.save([{...row,editorial:{...row.editorial,summary:'Service',genres:['SF'],fieldCoverage:{summary:true,genres:true}}}],{},{automatic:true})
+  await b.sync()
+  const [result]=(await a.sync()).rows
+  assert.equal(result.editorial.summary,undefined)
+  assert.equal(result.editorial.fieldCoverage.summary,false)
+  assert.equal(result.editorial.fieldCoverage.genres,true)
+})

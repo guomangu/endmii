@@ -1,6 +1,7 @@
 // A local encrypted head publishes immutable batches and the resume cursor together.
 // Only the owner exchanges batches and selected shared settings.
 import {randomId,sha256,seal,unseal} from './crypto.js'
+import {updateCoverage} from './catalog-editorial.js'
 import {catalogBackend} from './local-index.js'
 
 const encoder=new TextEncoder()
@@ -73,7 +74,7 @@ function combineList(field,a,b){
   }
   return [...values.values()]
 }
-function combineCards(a,b,left,right){
+function combineCards(a,b,left,right,row){
   if(!a?.id||a.id!==b?.id||!a.provider||a.provider!==b.provider) return
   const card={...a},fields={...a.fields}
   let conflict=false
@@ -106,11 +107,8 @@ function combineCards(a,b,left,right){
     if(r&&(changed||r.locked||!l)) fields[k]=r
   }
   if(Object.keys(fields).length) card.fields=fields
-  if(a.fieldCoverage||b.fieldCoverage){
-    card.fieldCoverage={...a.fieldCoverage}
-    for(const [k,v] of Object.entries(b.fieldCoverage||{})) card.fieldCoverage[k]=!!(v||card.fieldCoverage[k])
-  }
   if(b.coverage==='partial') card.coverage='partial'
+  if(a.fieldCoverage||b.fieldCoverage) updateCoverage(card,row)
   return {card,conflict}
 }
 function resolve(choices){
@@ -128,7 +126,7 @@ function resolve(choices){
     if((!base||!delta||base.parent!==delta.parent)&&sameSource&&!first.removed&&!other.removed&&
       result.editorial?.automatic&&other.editorial?.automatic&&
       decisions.every(k=>k==='editorial'||equal(result[k],other[k]))){
-      const combined=combineCards(result.editorial,other.editorial,new Set(),new Set())
+      const combined=combineCards(result.editorial,other.editorial,new Set(),new Set(),result)
       if(combined){
         result.editorial=combined.card
         if(combined.conflict) conflicts.push(other)
@@ -153,7 +151,7 @@ function resolve(choices){
     const additions=new Set(delta.card??cardChanges(null,other.editorial))
     const both=!reattached&&!sameCard(result.editorial,other.editorial)&&
       result.editorial?.automatic&&other.editorial?.automatic&&
-      combineCards(result.editorial,other.editorial,cardTouched,additions)
+      combineCards(result.editorial,other.editorial,cardTouched,additions,result)
     const divergent=incompatible || opposite || reattached || delta.fields.some(k=>!(both&&k==='editorial')&&touched.has(k) &&
       !(k==='editorial'?sameCard(result[k],other[k]):equal(result[k],other[k])))
     if(divergent){conflicts.push(other);continue}

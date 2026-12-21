@@ -245,6 +245,23 @@ function evidenceFor(old,card,row){
   return fields
 }
 
+// Recompute from the actual retained values after a projection or a merge.
+// Combining the two clients’ flags can resurrect a locked absence or miss
+// an episode pair assembled from two individually incomplete responses.
+export function updateCoverage(card,row){
+  const count=row.absolute!=null?1:new Set(row.episodes||[]).size
+  const selected=row.type==='series'&&count?episodeIndex(card)(row):[]
+  const complete=count>0&&selected.length===count&&selected.every(ep=>ep.title)&&!card.positionConflicts?.length
+  card.fieldCoverage={...card.fieldCoverage,identity:true,summary:!!card.summary,genres:!!card.genres?.length,
+    credits:!!(card.cast?.length||card.directors?.length||card.artists?.length),
+    illustration:!!(card.poster||card.image),episodes:complete}
+  if(count&&row.type==='series'){
+    if(!complete||card.truncated) card.coverage='partial'
+    else delete card.coverage
+    if(complete&&selected.length===card.episodes.length&&!card.fields?.episodes?.locked) card.episodes=selected
+  }
+}
+
 export function projectEditorial(list,item){
   const select=episodeIndex(item)
   return list.map(row=>{
@@ -286,15 +303,7 @@ export function projectEditorial(list,item){
     }
     if(item.automatic&&item.fieldCoverage){
       editorial.fields=evidenceFor(old,editorial,row)
-      const count=row.absolute!=null?1:new Set(row.episodes||[]).size
-      const complete=count>0&&editorial.episodes?.length===count&&editorial.episodes.every(ep=>ep.title)&&!editorial.positionConflicts?.length
-      editorial.fieldCoverage={identity:true,summary:!!editorial.summary,genres:!!editorial.genres?.length,
-        credits:!!(editorial.cast?.length||editorial.directors?.length||editorial.artists?.length),
-        illustration:!!(editorial.poster||editorial.image),episodes:complete}
-      if(count&&row.type==='series'){
-        if(!complete||editorial.truncated) editorial.coverage='partial'
-        else delete editorial.coverage
-      }
+      updateCoverage(editorial,row)
       if(old){
         const changed=['name','year','summary','language','country','poster','dates'].filter(k=>old[k]&&old[k]!==editorial[k])
         if(changed.length) editorial.history=[...(old.history||[]),Object.fromEntries(changed.map(k=>[k,old[k]]))].slice(-5)
