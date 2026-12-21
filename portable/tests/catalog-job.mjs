@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {grammarVersion} from '../catalog-engine.js'
 import {createJob} from '../catalog-job.js'
 import {createCatalog} from '../catalog-store.js'
 import {createMemoryIndexBackend} from '../local-index.js'
@@ -295,7 +296,7 @@ test('Trois révisions distantes en cours de scan · reprise dans le dossier seu
   job.close()
 })
 
-for(const [release,version] of [['RC31',9],['RC33',10]]) test(release+' · position révisée et restauration sans perdre la série ni la progression',async()=>{
+for(const [release,version] of [['RC31',9],['RC33',10],['RC41',15]]) test(release+' · position révisée et restauration sans perdre la série ni la progression',async()=>{
   const db=createMemoryIndexBackend()
   const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
   const entries=[{id:'p',folder:true,name:'Orbite'},{id:'a',parent:'p',name:'Orbite - 169 - Retour.mkv'}]
@@ -310,7 +311,7 @@ for(const [release,version] of [['RC31',9],['RC33',10]]) test(release+' · posit
   const job=createJob(session,{onError:assert.fail,onChange:data=>{view=data}})
   await job.start()
   const [row]=view.rows
-  assert.ok(row.signature.startsWith("classified:[15,"))
+  assert.ok(row.signature.startsWith('classified:['+grammarVersion(row.name)+','))
   assert.deepEqual([row.absolute,row.watched,row.editorial.id,row.editorial.episodes],[169,true,5,[]])
   await job.finishMigration(true)
   assert.equal(view.rows[0].absolute,168)
