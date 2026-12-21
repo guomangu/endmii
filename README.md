@@ -4,11 +4,11 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 **Une application GUUU et un stockage S3 suffisent.** Le site Web permet aux personnes sans application d’ouvrir les liens dans leur navigateur. Vous pouvez héberger vous-même cette interface statique.
 
-[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC35](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc35) · [Fichiers sur main](releases/v0.1.0-rc35/) · [Guide technique](DEVELOPPEMENT.md)
+[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC38](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc38) · [Fichiers sur main](releases/v0.1.0-rc38/) · [Guide technique](DEVELOPPEMENT.md)
 
-> **La RC35 est une préversion Linux (révision 40) et Web.** Windows reste sur la RC22 et Android sur la RC17 signée. Le site public peut servir une version antérieure. Commencez avec des fichiers de test et gardez une copie indépendante de vos données.
+> **La RC38 est une préversion Linux (révision 43) et Web.** Windows reste sur la RC22 et Android sur la RC17 signée. Le site public peut servir une version antérieure. Commencez avec des fichiers de test et gardez une copie indépendante de vos données.
 
-**Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC38 en qualification locale. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
+**Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC38. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
 
 ## Médiathèque
 
@@ -90,18 +90,18 @@ Les versions RC17 proposent encore une reconstruction manuelle de l’index. Sur
 <a id="installation"></a>
 ## Télécharger et installer
 
-La [RC35](releases/v0.1.0-rc35/) propose les paquets Linux (révision 40) et l’archive Web avec leurs empreintes. Windows reste disponible sur la [RC22](releases/v0.1.0-rc22/) et Android sur la [RC17](releases/v0.1.0-rc17/) signée.
+La [RC38](releases/v0.1.0-rc38/) propose les paquets Linux (révision 43) et l’archive Web avec leurs empreintes. Windows reste disponible sur la [RC22](releases/v0.1.0-rc22/) et Android sur la [RC17](releases/v0.1.0-rc17/) signée.
 
 | Plateforme | Fichier ou accès | Installation |
 |---|---|---|
 | Android 9 et plus | [APK RC17](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc17/guuu-android.apk) | Transférez le fichier sur le téléphone. Ouvrez-le depuis Fichiers. Autorisez ponctuellement cette source si nécessaire, installez puis retirez cette autorisation. Gardez Android System WebView à jour. |
 | Windows x64 | [Archive ZIP RC22](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc22/guuu-windows-x86_64.zip) | Extrayez tout le ZIP. Lancez **guuu-windows.exe**. Le navigateur ouvre une adresse locale. **guuu.exe** est l’outil en ligne de commande. |
-| Fedora 44 et 45 x86-64 | [RPM RC35](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc35/guuu-0.1.0-40.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
-| Debian 13 amd64 | [DEB RC35](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc35/guuu_0.1.0-40_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
-| Linux x86-64 | [Archive Linux RC35](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc35/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
-| Navigateur et site autonome | [Accès immédiat](https://guuu.fr/portable/) · [ZIP RC35](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc35/guuu-web.zip) | [Servir le contenu du ZIP sous HTTPS](#web-autonome) pour un navigateur ou une installation PWA. |
+| Fedora 44 et 45 x86-64 | [RPM RC38](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc38/guuu-0.1.0-43.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
+| Debian 13 amd64 | [DEB RC38](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc38/guuu_0.1.0-43_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
+| Linux x86-64 | [Archive Linux RC38](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc38/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
+| Navigateur et site autonome | [Accès immédiat](https://guuu.fr/portable/) · [ZIP RC38](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc38/guuu-web.zip) | [Servir le contenu du ZIP sous HTTPS](#web-autonome) pour un navigateur ou une installation PWA. |
 
-**Avec la RC35, révision 40**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
+**Avec la RC38, révision 43**, le menu Fedora et Debian ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
 
 **Vidéo sous Linux.** Cliquez sur l’icône dans le coin supérieur gauche de la vidéo. Le lecteur agrandit la fenêtre en conservant la surface de lecture et les sous-titres. Déplacez le pointeur pour retrouver les commandes. Échap revient au lecteur en fenêtre.
 
