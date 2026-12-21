@@ -176,3 +176,23 @@ test('RC40 · fenêtre journalière partagée, limite abaissée et arrêt explic
   await open().run(item,ok)
   await assert.rejects(open().run({...item,limits:{daily:0}},ok),{code:'budget',scope:'daily',retryAt:undefined})
 })
+
+test('RC41 · 12 groupes TVmaze et 44 Wikidata épuisés, huit autres libres sur la même tâche',async()=>{
+  const {open}=bench()
+  const items=Array.from({length:64},(_,i)=>spec(i,i<12?'tvmaze':'wikidata'))
+  const first=open()
+  for(const item of items.slice(0,56)){
+    for(let i=0;i<3;i++) await first.run(item,ok)
+  }
+  first.close()
+  const resumed=open()
+  for(const item of items.slice(0,56))
+    await assert.rejects(resumed.run(item,ok),{code:'budget',scope:'group'})
+  for(const item of items.slice(56)) await resumed.run(item,ok)
+  assert.equal(resumed.stats().sent,8)
+  const next=open()
+  for(const item of items) await next.run({...item,taskId:'new-selection'},ok)
+  assert.equal(next.stats().sent,64)
+  await assert.rejects(next.run(spec(65,'tvmaze',{taskId:'new-selection',limits:{daily:240}}),ok),
+    {code:'budget',scope:'daily'})
+})
