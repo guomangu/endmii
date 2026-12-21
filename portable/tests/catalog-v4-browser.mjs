@@ -108,8 +108,11 @@ async function verify(browser,width){
   await screen('page',true)
   const rails=await page.locator('.mc-rail').evaluateAll(nodes=>nodes.map(el=>[...el.querySelectorAll('.mc-card')].map(card=>card.dataset.target)))
   for(const ids of rails) assert.ok(ids.length && new Set(ids).size===ids.length)
+  const genres=await page.locator('.mc-family[data-family=film] .mc-rail').evaluateAll(nodes=>
+    Object.fromEntries(nodes.map(el=>[el.getAttribute('aria-label'),el.querySelectorAll('.mc-card').length])))
+  assert.deepEqual(genres,{'Science-fiction':52,Drame:51})
   const unique=async()=>{
-    const ids=await page.locator('.mc-card').evaluateAll(nodes=>nodes.map(el=>el.dataset.target))
+    const ids=await page.locator('.mc-card:not(.mc-family[data-family=film] .mc-card)').evaluateAll(nodes=>nodes.map(el=>el.dataset.target))
     assert.ok(ids.length)
     assert.equal(new Set(ids).size,ids.length)
   }
