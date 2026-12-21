@@ -1,4 +1,12 @@
-# Media Center · RC47 Web, Fedora et Android
+# Media Center · RC53 Web, Fedora et Android
+
+## Pauses et budget
+
+Sous **Gérer la bibliothèque**, ouvrez **Fiches et illustrations en ligne** ou **Identifier mes médias**. Le champ **Budget local sur 24 h** vide active le mode automatique. Un nombre fixe votre plafond, zéro suspend les recherches réseau. Validez avec **Appliquer le budget**. Le compteur est commun aux comptes sur ce client. La synchronisation des fiches reste disponible même à zéro.
+
+La RC53 retire le plafond quotidien automatique de 1 000 requêtes de la RC47. Le rythme de chaque service et les limites par œuvre et analyse restent actifs. Une limitation HTTP 429 ou un signal MediaWiki de surcharge suspend les requêtes concernées. Le client respecte le délai reçu ou ralentit progressivement si le délai manque. Les autres fournisseurs autorisés peuvent poursuivre leurs recherches. Une attente enregistrée en RC47 peut conserver son échéance initiale car son motif est inconnu.
+
+Les affiches locales et en cache sont réutilisées sans relancer une recherche Wikidata pour chaque carte dépourvue de référence d’image.
 
 ## Coffrets mixtes et lecture en série
 
