@@ -614,9 +614,9 @@ function contextualize(row,stem,context){
 
 // Private comparison token, stored inside the encrypted record. It records
 // only the dependencies used by classify/contextualize, never content equality.
-export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?12:15
+export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?12:16
 export const groupingVersion=1
-export const sagaVersion=1
+export const sagaVersion=2
 const sagaContainer=/^(?:sagas?|franchises?|collections?|cycles?)$/iu
 const genericBranch=/^(?:films?|movies?|cinéma|vidéos?|downloads?|téléchargements?|séries?|animés?|saison.*|season.*|s\d+|action|drame|comédie|aventure|thriller|horreur|science.fiction|fantastique|animation|\d{4}|\d+p|[248]k|vf|vostfr)$/iu
 function rankOf(value){
@@ -625,25 +625,37 @@ function rankOf(value){
   const digits={X:10,V:5,I:1},roman=value.toUpperCase()
   return [...roman].reduce((n,c,i)=>n+(digits[c]<digits[roman[i+1]]?-1:1)*digits[c],0)
 }
+const trackerPrefix=/^\[\s*(?:www\.)?[\w.-]+\.(?:com|net|org|fr|io|to)\s*\]\s*/iu
+const numberedFilm=/^(0\d{1,2}|[1-9]\d?(?=\s*[-–—.:]))\s*(?:[-–—.:]\s*|\s+)(\p{L}.*)$/u
+function collection(name){
+  const title=clean(string(name,1024).replace(trackerPrefix,''))
+  const marker=/\s+(?:[-–—]\s*)?(?:int[ée]grale|collection|hexalogie|trilogie|quadrilogie|saga|franchise)(?:$|\s|[-–—])/iu.exec(title)
+  if(marker) return title.slice(0,marker.index).trim()
+}
 function sagaEvidence(folders,stem,multiple){
   if(!folders.length) return
   const parent=string(folders[0].name,1024).trim()
   const prefix=/^(?:(?:volet|chapitre)\s+)?(\d{1,3}|[ivx]+)\s*[-–—.:]\s*(.+)$/iu.exec(parent)
-  const dated=datedTitle.exec(prefix?.[2]||parent)
-  const offset=prefix||dated?1:0, anchor=folders[offset]
+  const numbered=numberedFilm.exec(parent)
+  const dated=datedTitle.exec(prefix?.[2]||numbered?.[2]||parent)
+  const offset=!collection(parent)&&(prefix||dated||numbered)?1:0, anchor=folders[offset]
   if(!anchor) return
-  const label=string(anchor.name,1024).trim()
+  const pack=collection(anchor.name)
+  const label=pack||string(anchor.name,1024).replace(trackerPrefix,'').trim()
   if(!label||sagaContainer.test(label)||genericBranch.test(label)) return
-  const explicit=sagaContainer.test(folders[offset+1]?.name?.trim())
+  const explicit=!!pack||sagaContainer.test(folders[offset+1]?.name?.trim())
   const genericName=/^(?:vidéo|video|movie|main|\d{1,3})$/iu.test(labelFor(stem))
-  let rank=rankOf(prefix?.[1]||'')
+  const direct=!offset&&numberedFilm.exec(packLabel(stem.replace(trackerPrefix,'')))
+  const position=offset?numbered:direct
+  const localTitle=position&&rankOf(position[1])&&(!offset||genericName)&&!dated?position[2]:undefined
+  let rank=rankOf(prefix?.[1]||position?.[1]||'')
   if(!offset){
     const named=/^(.+?)\s+(?:(?:volet|chapitre)\s+)?(\d{1,3}|[ivx]+)(?:\s|$)/iu.exec(labelFor(stem))
     if(named&&comparable(named[1])===comparable(label)) rank=rankOf(named[2])
     if(explicit&&genericName) rank=rankOf(labelFor(stem))
   }
   if(!explicit&&!rank) return
-  return {anchor:anchor.id,label,rank,explicit,dated:dated&&[dated[1],Number(dated[2])],genericName,multiple,
+  return {anchor:anchor.id,label,rank,explicit,localTitle,direct:!!direct,dated:dated&&[dated[1],Number(dated[2])],genericName,multiple,
     branch:folders[0].id,reason:label+(rank?' · volet '+rank:'')+' · d’après vos dossiers'}
 }
 function attachSaga(row,proof){
@@ -660,10 +672,21 @@ function attachSaga(row,proof){
     row.group=JSON.stringify(['film',key(row.title),proof.branch,row.year,key(row.edition||'')])
   }
   if(!['unknown','film'].includes(row.type)) return
-  const {dated,genericName,multiple,branch,...hint}=proof
+  const {dated,genericName,multiple,branch,localTitle,direct,...hint}=proof
+  if(row.type==='film'&&direct){
+    const cleaned=numberedFilm.exec(row.title.replace(trackerPrefix,''))?.[2]
+    if(cleaned){
+      row.title=cleaned
+      row.group=JSON.stringify(['film',key(row.title),branch,row.year,key(row.edition||'')])
+    }
+  }
   if(row.type==='unknown'){
-    if(!genericName||multiple&&dated) return
-    if(dated){
+    if(localTitle&&(!genericName||!multiple)&&!row.warnings?.length&&!/\b(?:S\d+E\d+|episode|épisode|bonus|trailer)\b/iu.test(localTitle)){
+      row.title=localTitle
+      row.review=false
+      row.reason='Titre numéroté local · fiche publique à confirmer'
+    }else if(!genericName||multiple&&dated) return
+    else if(dated){
       row.title=dated[0]
       row.year=dated[1]
       row.review=false
