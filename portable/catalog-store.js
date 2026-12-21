@@ -11,7 +11,7 @@ const check=ok=>{if(!ok) throw new Error('Catalogue invalide ou incompatible.')}
 const prefix='catalog/v1/'
 const limit=4*1024*1024
 const membershipFields=['tags','exclusions']
-const decisions=[...membershipFields,'title','group','type','season','episodes','absolute','arc','arcIndex','episodeTitle','providerPosition','album','artist','disc','track','editorial','year','watched','removed','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups']
+const decisions=['searchRefused',...membershipFields,'title','group','type','season','episodes','absolute','arc','arcIndex','episodeTitle','providerPosition','album','artist','disc','track','editorial','year','watched','removed','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups']
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 // A delta is evidence only for siblings sharing the very same parent. Older
 // clients omit it, so their differing manual choices stay explicit conflicts.
@@ -54,7 +54,47 @@ function resolve(choices){
       touched.add(k)
     }
   }
+  // A concurrent edit cannot implicitly re-enable online lookups.
+  if([...choices.values()].some(row=>row.searchRefused)) result.searchRefused=true
   return conflicts.length ? {...result,review:true,conflicts} : result
+}
+// The v1 journal is the immutable encrypted snapshot and wire format. A
+// local projection can always be discarded independently of newer decisions.
+// Intern only identical work versions in a batch, never merely a public ID.
+function normalizeBatch(ops){
+  const works=[],references=new Map()
+  const sources=ops.map(op=>{
+    const row=op.row, card=row.editorial
+    if(!card || !card.provider || !card.id || row.removed) return {op}
+    const {episodes,...common}=card
+    const owner=JSON.stringify([row.type,row.group||row.id,row.separated?row.id:null,card.provider,card.id])
+    const version=JSON.stringify([owner,common])
+    if(!references.has(version)){
+      references.set(version,works.length)
+      works.push({owner,common,coverage:common.coverage??'unknown',
+        ...(common.poster?{art:{scope:'work',owner,provider:common.provider,ref:common.poster,version:1}}:{})})
+    }
+    // Positions remain specific to the source. Never infer a track edition
+    // or an episode association from a shared work.
+    return {op:{...op,row:{...row,editorial:null}},work:references.get(version),
+      order:Object.keys(card),episodes}
+  })
+  return {version:1,works,sources}
+}
+function expandBatch(batch){
+  check(batch.version===1 && Array.isArray(batch.sources) && batch.sources.length<=256)
+  return batch.sources.map(({op,work,order,episodes})=>{
+    if(work===undefined) return op
+    const {common}=batch.works[work]
+    const editorial=Object.fromEntries(order.map(k=>[k,k==='episodes'?episodes:common[k]]))
+    return {...op,row:{...op.row,editorial}}
+  })
+}
+function protectedEdit(previous,row,k){
+  const a=previous[k],b=row[k]
+  if(k==='editorial' && a?.automatic===true && b?.automatic===true &&
+    a.provider && a.provider===b.provider && a.id && a.id===b.id && !previous.searchRefused) return false
+  return a!==undefined && !equal(a,b)
 }
 export async function openCatalog(session){return session.openMediaCatalog()}
 
@@ -64,6 +104,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
   // Older caches used the remote object ID directly. Never reclaim these
   // shared keys. New local copies belong to exactly one encrypted manifest.
   const pageKey=id=>sha256(scope+':'+id)
+  const projectionKey=id=>sha256(scope+':works-v1:'+id)
   const readPage=async id=>await db.get(local(await pageKey(id))) ?? await db.get(local(id))
   const headKey=local(scope), backupKey=local(await sha256(scope+"-previous"))
   const aad=id=>'GUUU-media-v1|'+JSON.stringify([identity.prefix,session.access,id])
@@ -111,12 +152,13 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
   // until the user resolves them. Independent imports may arrive out of order.
   function apply(target,id,ops,retired,seen){
     check(Array.isArray(ops) && ops.length<=256)
-    for(const {row,parents,fields,membership=[]} of ops){
+    for(const {row,parents,fields,membership=[],policy=[]} of ops){
       check(typeof row?.id==='string' && row.id && Array.isArray(parents) && parents.every(valid))
       if(fields!==undefined){
         check(parents.length===1 && Array.isArray(fields) && fields.every(k=>decisions.includes(k)))
         check(Array.isArray(membership) && membership.every(k=>membershipFields.includes(k)))
-        provenance.set(row,{parent:parents[0],fields:fields.concat(membership)})
+        check(Array.isArray(policy) && policy.every(k=>k==='searchRefused'))
+        provenance.set(row,{parent:parents[0],fields:fields.concat(membership,policy)})
       }
       let choices=target.get(row.id)
       for(const parent of parents){
@@ -185,11 +227,43 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
       value.pages.every(valid) && Array.isArray(value.sent) && value.sent.every(valid))
     return value
   }
+  async function readBatch(id){
+    const cipher=(await readPage(id))?.active?.cipher
+    check(cipher instanceof Uint8Array && cipher.length<=limit)
+    const address=await projectionKey(id)
+    let context
+    try{
+      const cached=await db.get(local(address))
+      if(cached){
+        // Bind to the exact snapshot, including its authentication tag.
+        context=address+':'+await sha256(cipher)
+        return expandBatch(await unpack(cached.active?.cipher,context))
+      }
+    }catch{active()}
+    const ops=await unpack(cipher,id)
+    check(Array.isArray(ops) && ops.length<=256)
+    if(!ops.some(op=>op?.row?.editorial?.provider) || !ops.every(op=>session.hasEntry(op.row.id))) return ops
+    const batch=normalizeBatch(ops)
+    if(!batch.works.length) return ops
+    try{
+      context??=address+':'+await sha256(cipher)
+      const bytes=await pack(batch,context)
+      const restored=expandBatch(await unpack(bytes,context))
+      check(equal(restored,ops))
+      if(!ops.every(op=>session.hasEntry(op.row.id))) return ops
+      await write(address,bytes)
+      return restored
+    }catch{
+      // Quota, interruption or an incompatible projection never invalidates
+      // the source snapshot. Retry independently on a subsequent replay.
+      active()
+      return ops
+    }
+  }
   async function replay(ids,children){
     const target=new Map(), retired=new Set(), seen=new Set()
     for(const id of ids){
-      const record=await readPage(id)
-      const ops=await unpack(record?.active?.cipher,id)
+      const ops=await readBatch(id)
       apply(target,id,ops,retired,seen)
       seen.add(id)
       if(children) for(const {parents} of ops) for(const parent of parents){
@@ -248,6 +322,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
       sent=uploaded
       state=cursor
       for(const id of expired){
+        try{await db.del(local(await projectionKey(id)))}catch{}
         try{await db.del(local(await pageKey(id)))}catch{}
       }
     }
@@ -265,11 +340,13 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
       if(automatic && versions){
         for(const previous of [resolve(versions)]){
           if((previous.removed && !previous.rollback) || previous.conflicts?.length ||
+            !equal(previous.searchRefused,row.searchRefused) ||
+            (previous.searchRefused && !equal(previous.editorial,row.editorial)) ||
             membershipFields.some(k=>!equal(previous[k],row[k])) ||
             !equal(previous.relations,row.relations) || !equal(previous.rejectedGroups,row.rejectedGroups) ||
             (previous.manual && (!row.manual ||
             ['tags','exclusions','title','group','type','season','episodes','absolute','arc','arcIndex','episodeTitle','providerPosition','album','artist','disc','track','editorial','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups'].some(
-              field=>previous[field]!==undefined && JSON.stringify(previous[field])!==JSON.stringify(row[field]))))){
+              field=>protectedEdit(previous,row,field))))){
             throw new Error('Décision protégée. Rouvrez Médias.')
           }
         }
@@ -281,7 +358,8 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
         // RC29 validates fields against a closed list. Keep V2 deltas in
         // a sibling property it can ignore while still reading the full row.
         const delta=automatic ? [] : decisions.filter(k=>!equal(previous[k],row[k]))
-        op.fields=delta.filter(k=>!membershipFields.includes(k))
+        op.fields=delta.filter(k=>!membershipFields.includes(k) && k!=='searchRefused')
+        if(delta.includes('searchRefused')) op.policy=['searchRefused']
         const membership=delta.filter(k=>membershipFields.includes(k))
         if(membership.length) op.membership=membership
       }

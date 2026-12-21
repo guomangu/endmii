@@ -262,3 +262,42 @@ test('Les décisions de groupe résistent au reclassement et aux refus concurren
   await b.sync()
   assert.equal((await a.sync()).rows[0].conflicts.length,1)
 })
+
+test('Projection chiffrée par œuvre, panne de migration et reprise sans perte de décision',async()=>{
+  const f=fixture(), c=await f.open()
+  const rows=['a','b'].map((id,i)=>({id,group:'Orbite',type:'series',manual:true,
+    editorial:{provider:'tvmaze',id:10,poster:'private',episodes:[{number:i+1}],title:'Orbite'}}))
+  await c.save(rows,{cursor:2})
+  const before=await f.db.keys(), write=f.db.set
+  f.db.set=async()=>{throw new DOMException('Full','QuotaExceededError')}
+  assert.deepEqual((await c.load()).rows,rows)
+  assert.deepEqual(await f.db.keys(),before)
+  f.db.set=write
+  assert.deepEqual((await c.load()).rows,rows)
+  const caches=(await f.db.keys()).filter(id=>!before.includes(id))
+  assert.equal(caches.length,1)
+  const cipher=f.db._raw.get(caches[0]).active.cipher
+  assert.ok(!Buffer.from(cipher).includes('Orbite'))
+  assert.deepEqual((await c.load()).rows,rows)
+  const correction={...rows[1],title:'Mon titre'}
+  await c.save([correction])
+  cipher[14]^=1
+  assert.deepEqual((await c.load()).rows,[rows[0],correction])
+  assert.deepEqual((await c.load()).rows,[rows[0],correction])
+})
+test('Titre manuel, identité stable et refus concurrent sont protégés',async()=>{
+  const remote=exchange(), a=await fixture(remote).open(), b=await fixture(remote).open()
+  const editorial={automatic:true,provider:'tvmaze',id:10}
+  const row={...film,editorial}
+  await a.save([row])
+  await a.save([{...row,editorial:{...editorial,genres:['SF']}}],{}, {automatic:true})
+  await assert.rejects(a.save([{...row,editorial:{...editorial,id:11}}],{}, {automatic:true}),/protégée/)
+  await a.sync()
+  await b.sync()
+  await a.save([{...row,searchRefused:true}])
+  await b.save([{...row,title:'Correction'}])
+  await b.sync()
+  const [result]=(await a.sync()).rows
+  assert.equal(result.searchRefused,true)
+  await assert.rejects(a.save([row],{}, {automatic:true}),/protégée/)
+})
