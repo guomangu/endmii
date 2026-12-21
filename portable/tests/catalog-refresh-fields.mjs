@@ -93,3 +93,25 @@ test('Album confirmé · une piste restante reçoit le genre sans envoyer ses ta
   assert.deepEqual(projected[0].editorial.artists,['Astre'])
   assert.deepEqual(projected[0].editorial.genres,['Jazz'])
 })
+
+test('Le profil distingue une lacune actualisable d’un champ non fourni ou sans correspondance',async()=>{
+  const {coverageProfile}=await import('../catalog-batch.js')
+  const complete={...item,genres:['Drame'],cast:[{name:'Orion'}]}
+  const missing={...row,editorial:complete}
+  assert.equal(refreshPlan(missing).priority,2)
+  assert.equal(coverageProfile(missing).illustration,'missing')
+  const [checked]=projectEditorial([row],complete)
+  assert.equal(coverageProfile(checked).illustration,'notProvided')
+  assert.equal(refreshPlan(checked).priority,3)
+  assert.equal(coverageProfile({...checked,absolute:10}).absolute,'unavailable')
+  assert.equal(coverageProfile({...checked,type:'music',track:3,knownTags:{title:'Orbite'}}).track,'missing')
+})
+
+test('Un écart technique du fournisseur garde une échéance et ne devient pas un homonyme',async t=>{
+  const {run}=await setup(t,()=>({id:44,name:'Autre',premiered:'2011-02-01'}))
+  const evaluations=new Map()
+  await run([{...row,editorial:item}],evaluations)
+  const [entry]=evaluations.values()
+  assert.equal(entry.reason,'incomplete')
+  assert.ok(Number.isFinite(entry.until))
+})

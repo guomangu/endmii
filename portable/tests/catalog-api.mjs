@@ -142,3 +142,36 @@ test('Une piste exige le bon disque, une position explicite et un titre local co
   assert.equal(other.editorial.sourceTrack,undefined)
   assert.equal(projectEditorial([source],{...item,trackDetails:[...item.trackDetails,...item.trackDetails]})[0].editorial.sourceTrack,undefined)
 })
+
+test('S09–10 · P179 non traduit et P1545 par appartenance, ambiguïtés sans rang forcé',()=>{
+  const membership=(id,...values)=>({mainsnak:{datavalue:{value:{id}}},
+    qualifiers:{P1545:values.map(value=>({datavalue:{value}}))}})
+  const details=entityDetails({id:'Q1',labels:{fr:{value:'Film'}},claims:{P179:[
+    membership('Q2'),membership('Q3','2'),membership('Q4','1','2'),membership('Q5','II'),
+    {...membership('Q6','3'),rank:'deprecated'}]}},{Q3:{labels:{fr:{value:'Les Astres'}}}})
+  assert.deepEqual(details.sagaRelations,[{id:'Q2'},{id:'Q3',label:'Les Astres',language:'fr',rank:2},
+    {id:'Q4',rawRanks:['1','2']},{id:'Q5',rawRanks:['II']}])
+})
+
+test('Un crédit gagne sa biographie, les autres rôles et les homonymes restent distincts',async()=>{
+  const {mergeFields}=await import('../catalog-editorial.js')
+  const a={name:'Lune',role:'Nord',bio:''}
+  const b={...a,bio:'Paris',personId:4,roleId:5}, c={...b,role:'Sud',roleId:6}
+  assert.deepEqual(mergeFields({cast:[a]},{cast:[b,c]}).cast,[b,c])
+  const d={...b,personId:7}
+  assert.deepEqual(mergeFields({cast:[b]},{cast:[d]}).cast,[b,d])
+  const list=Array.from({length:256},(_,i)=>({...b,personId:i+10}))
+  const changed=mergeFields({cast:list},{cast:[{...list[255],bio:'Rome'},d]})
+  assert.equal(changed.cast[255].bio,'Rome')
+  assert.equal(changed.coverage,'partial')
+})
+
+test('Une source au-delà des 2 000 positions reste documentée sans annoncer la complétude globale',async()=>{
+  const {projectEditorial}=await import('../catalog-editorial.js')
+  const episodes=Array.from({length:2001},(_,i)=>({id:i+1,name:'Ép. '+(i+1),season:1,number:i+1}))
+  const item={id:123,provider:'TVmaze',automatic:true,fieldCoverage:{},...seriesDetails({id:123,name:'Aube',_embedded:{episodes}})}
+  const [last]=projectEditorial([{type:'series',episodes:[2001],season:1}],item)
+  assert.equal(last.editorial.episodes.length,1)
+  assert.equal(last.editorial.episodes[0].title,'Ép. 2001')
+  assert.equal(last.editorial.coverage,'partial')
+})

@@ -241,11 +241,11 @@ async function execute(session,c,spec){
   }
 }
 
-export async function syncKnowledge(session){
+export async function syncKnowledge(session,options){
   if(session.access!=='owner'||session.signal.aborted) throw error('denied')
   if(!contexts.has(session)) configureOnline(session)
   const db=await knowledge(session,contexts.get(session))
-  return db.sync()
+  return db.sync(options)
 }
 
 export async function resumeSearches(session,{resolve,change}){
