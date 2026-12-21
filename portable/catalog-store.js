@@ -410,10 +410,16 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     sent=new Set(head?.sent)
     generation=head?.generation
     state=head?.state || {}
+    // RC53 pinned a pre-migration snapshot. Keep the live head and resume cursor.
+    delete state.previousCatalog
     loaded=true
     if(display) return view(options)
   }
   async function publish(ids,uploaded,cursor,validate=active){
+    if(cursor&&Object.hasOwn(cursor,'previousCatalog')){
+      cursor={...cursor}
+      delete cursor.previousCatalog
+    }
     const commit=async()=>{
       const previous=await db.get(headKey)
       if((await decodeHead(previous))?.generation!==generation)
@@ -638,9 +644,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     }
     if(mapping.size){
       const target=await replay(next)
-      const cursor=state.previousCatalog?{...state,previousCatalog:[...new Set(state.previousCatalog.flatMap(id=>
-        mapping.has(id)?[...mapping.get(id).values()]:[id]))]}:state
-      await publish(next,sent,cursor)
+      await publish(next,sent,state)
       live=target
     }
     return blocked
@@ -682,7 +686,6 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     info.blocked=blocked.size
     const known=new Set(pages)
     const cursor={...settings.state}
-    if(state.previousCatalog) cursor.previousCatalog=state.previousCatalog
     if(managed&&!pending&&equal(state,cursor)&&[...uploaded].every(id=>sent.has(id))) return result()
     const listedCount=uploaded.size
     for(const id of uploaded){
@@ -722,7 +725,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     // replay of compacted segments even when listings are out of order.
     // During a reversible reclassification the original immutable segments
     // and their descendants must survive local sync compaction.
-    const retain=new Set(state.previousCatalog||[])
+    const retain=new Set()
     for(const versions of target.values()) for(const id of keys(versions)) retain.add(id)
     // A provider can expose a child before its parent. Retain the child's
     // dependency until its parent is seen, or an older choice might reappear.
@@ -754,29 +757,13 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     if(info.blocked&&!managed) throw Object.assign(new Error('Synchronisation en attente. Accès à certaines sources non confirmé.'),{code:'CATALOG_ACCESS'})
     return result()
   }
-  function previousRows(){
-    return serial(async()=>{
-      active()
-      const ids=state.previousCatalog
-      check(Array.isArray(ids) && ids.every(valid))
-      const previous=await replay(ids)
-      active()
-      const rows=[]
-      for(const [id,versions] of previous){
-        if(!session.hasEntry(id)) continue
-        const row=resolve(versions)
-        if(!row.manual && !row.removed && !row.conflicts?.length) rows.push(row)
-      }
-      return rows
-    })
-  }
   function unavailableCount(){
     active()
     let count=0
     for(const [id,versions] of live) if(!session.hasEntry(id)&&!resolve(versions).removed) count++
     return count
   }
-  return {remoteAvailable:!!remote,close,lookup,unavailableCount,previousRows,snapshot:()=>{active();return pages.slice()},load:options=>serial(()=>load(options)),sync:options=>serial(()=>sync(options)),
+  return {remoteAvailable:!!remote,close,lookup,unavailableCount,snapshot:()=>{active();return pages.slice()},load:options=>serial(()=>load(options)),sync:options=>serial(()=>sync(options)),
     save:(rows,cursor,options)=>{
       const copy=options?.immutable ? [rows.map(freeze),structuredClone(cursor),{...options}] : structuredClone([rows,cursor,options])
       return serial(()=>save(...copy))
