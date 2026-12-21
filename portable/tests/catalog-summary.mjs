@@ -26,3 +26,17 @@ test('Le bilan déduplique les versions et conserve les épisodes doubles et abs
   const result=scanSummary(rows,new Map(rows.map(row=>[row.id,row])),null,()=>true)
   assert.deepEqual([result.files,result.works,result.episodes],[3,1,3])
 })
+
+import {progressState} from '../catalog-summary.js'
+test('La dernière recherche, un report ou une ancienne tentative ne clôturent pas une analyse',()=>{
+  const base={runId:'a',attempt:2,sequence:3,processed:3,total:3,phase:'enrich'}
+  assert.match(progressState(base).summary,/3 \/ 3 recherches/)
+  for(const phase of ['sync','inventory','enrich','publish','project','present','waiting','partial','paused','cancelled','failed','received'])
+    assert.equal(progressState({...base,phase}).complete,false,phase)
+  const done={...base,phase:'done',sequence:4}
+  assert.equal(progressState(done,base).complete,true)
+  assert.equal(progressState({...done,errors:1}).complete,false)
+  assert.equal(progressState({...done,attempt:1},base),null)
+  assert.equal(progressState({...done,sequence:2},base),null)
+  assert.equal(progressState(done,{...base,phase:'cancelled'}),null)
+})
