@@ -30,3 +30,17 @@ test('Les décisions locales et la séparation des types sont conservées',async
   assert.equal(images.size,1)
   assert.equal(images.get('drive:img')[0].year,2020)
 })
+
+test('Une projection provisoire reste identifiable et une fiche automatique suit le nouveau classement',async()=>{
+  const provisional=[...(await select('Vidéos')).values()][0][0]
+  assert.equal(provisional.analysisState,'Provisoire')
+  const saved={...provisional,group:'obsolete',signature:'classified:[3,0]',warnings:['ancienne'],
+    evidence:['ancienne'],watched:true,editorial:{automatic:true,id:77}}
+  delete saved.analysisState
+  const projected=[...(await select('Vidéos',new Map([[saved.id,saved]]))).values()].flat().find(r=>r.id===saved.id)
+  assert.equal(projected.group,provisional.group)
+  assert.equal(projected.warnings,undefined)
+  assert.deepEqual(projected.evidence,provisional.evidence)
+  assert.equal(projected.watched,true)
+  assert.equal(projected.editorial.id,77)
+})

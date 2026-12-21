@@ -7,9 +7,10 @@ import {randomId,sha256} from '../crypto.js'
 for(const version of [1,2]) test('Deux clients et publication interrompue v'+version,async t=>{
   const config={url:'https://demo.s3.example.invalid',region:'eu-west-1',username:'demo',accessKey:'demo',secretKey:randomId()}
   const password=randomId(),objects=new Map(),sessions=[]
-  let interrupted=false
+  let interrupted=false,offline=false
   t.mock.method(globalThis,'fetch',async()=>assert.fail('Réseau interdit'))
   t.mock.method(S3.prototype,'list',async(prefix,visit,onPage)=>{
+    if(offline) throw new TypeError('offline')
     const paths=[...objects.keys()].filter(k=>k.startsWith(prefix)).sort()
     if(onPage){
       const sizes=paths.map(k=>objects.get(k).length)
@@ -49,7 +50,15 @@ for(const version of [1,2]) test('Deux clients et publication interrompue v'+ver
   assert.equal(count('/heads/'),1)
   await b.mkdir('','delta')
   names.push('delta')
-  await a.refresh()
+  const sync=a.refreshCatalogIndex()
+  assert.equal(sync,a.refreshCatalogIndex())
+  const snapshot=await sync
+  assert.ok(snapshot.at>0 && !snapshot.partial)
+  assert.ok([...a.catalogEntries()].some(entry=>entry.name==='delta'))
+  offline=true
+  assert.deepEqual(await a.refreshCatalogIndex(),{partial:true,at:snapshot.at})
+  offline=false
+  assert.equal((await a.refreshCatalogIndex()).partial,false)
   interrupted=true
   await assert.rejects(a.buildJournalIndex(),/interruption/)
   interrupted=false

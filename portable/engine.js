@@ -1267,6 +1267,24 @@ class Session {
       return snapshot.entries
     })
   }
+  #catalogRefresh
+  #snapshotAt=0
+  refreshCatalogIndex(){
+    // Commit the incremental journal before exposing its revision to the scanner.
+    // Avoid cloning the complete Drive merely to discard the returned entries.
+    return this.#catalogRefresh??=this.#serial(async()=>{
+      this.#active()
+      try{
+        await this.#refresh()
+        return {partial:false,at:this.#snapshotAt}
+      }catch(error){
+        this.#active()
+        if(!(error instanceof TypeError || error instanceof S3Error &&
+          ([0,408,429].includes(error.status)||error.status>=500))) throw error
+        return {partial:true,at:this.#snapshotAt}
+      }
+    }).finally(()=>{this.#catalogRefresh=undefined})
+  }
   refresh(progress,verifySources=false,signal) {
     return this.#serial(async()=>{
       signal?.throwIfAborted()
@@ -1291,6 +1309,7 @@ class Session {
   }
   #commit({next,clock,hashes,entries,view}) {
     this.#active()
+    this.#snapshotAt=Date.now()
     if(next===this.#events && this.#index && view===this.#cached) return
     for(const [id,event] of next){
       if(!this.#events.has(id)) this.#trackSelection(event)

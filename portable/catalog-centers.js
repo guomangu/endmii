@@ -1,13 +1,10 @@
+import {refreshSource} from './catalog-job.js'
 // A local view over authorized Drive entries. Nothing here is saved or sent to a provider.
 import {analyzeSteps} from './catalog-engine.js'
 import {displayKey,resolveWorks} from './catalog-relations.js'
 import {guestCategory} from './guest-selection.js'
 
 const kinds={Images:'image',Musique:'unknown',Vidéos:'unknown'}
-function protectedRow(row){
-  return row.type==='bonus'||row.manual||row.pinned||row.separated||row.veto||row.editorial||row.edition||row.conflicts?.length||
-    row.rejectedGroups?.length||row.relations?.length||row.tags||row.exclusions||row.artistEditorial||row.saga||row.collection
-}
 export async function centerGroups(name,index,known,removed,allowed,current){
   const groups=new Map(), files=new Map(), candidates=[], ignored=new Set(removed.map(row=>row.id))
   const inferred=new Map(), rows=[]
@@ -42,10 +39,10 @@ export async function centerGroups(name,index,known,removed,allowed,current){
     if(saved?.removed||saved?.excluded) continue
     const fresh=inferred.get(file.id)
     let row=saved||fresh
-    if(saved&&fresh&&!protectedRow(saved)&&(saved.signature||saved.type==='unknown'&&fresh.type!=='unknown')){
-      row={...fresh,watched:saved.watched,favorite:saved.favorite}
+    if(saved&&fresh&&(saved.signature||saved.type==='unknown'&&fresh.type!=='unknown')){
+      row=refreshSource(saved,fresh)
     }
-    if(!saved && row?.type==='unknown') row={...row,category:name,analysisState:'Non analysé'}
+    if(!saved && row) row={...row,category:name,analysisState:row.type==='unknown'?'Non analysé':'Provisoire'}
     if(!row||kind==='image'){
       const date=new Date(file.modified||file.importedAt)
       row={id:file.id,parent:file.parent,type:kind,category:name,group:'drive:'+file.id,

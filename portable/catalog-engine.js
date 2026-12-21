@@ -615,6 +615,7 @@ function contextualize(row,stem,context){
 // Private comparison token, stored inside the encrypted record. It records
 // only the dependencies used by classify/contextualize, never content equality.
 export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?12:15
+export const groupingVersion=1
 function dependencies(e,folders,stem,context,proof){
   const b=candidateOf(context.series.get(e.parent))
   let series=null
@@ -628,7 +629,7 @@ function dependencies(e,folders,stem,context,proof){
   const ids=context.sidecars.size?context.sidecars.get(JSON.stringify([e.parent,key(stem)])):null
   // The token is keyed by source id in the caller's map. No hash collisions,
   // no repeated field names or duplicated immediate parent id in every record.
-  return JSON.stringify([grammarVersion(e.name),e.parent,e.name,e.size,e.mime,e.modified,e.revision,e.importedAt,e.media,
+  return JSON.stringify([grammarVersion(e.name),groupingVersion,e.parent,e.name,e.size,e.mime,e.modified,e.revision,e.importedAt,e.media,
     e.knownTags,e.partial,e.formatConflict,proof.sequence,proof.warning,...folders.map((f,i)=>i?[f.id,string(f.name,1024)]:string(f.name,1024)),
     series,...(context.absolute.has(e.parent)&&grammarVersion(e.name)!==12?[candidateOf(context.absolute.get(e.parent))]:[]),ids?.length<=8?ids.slice().sort():ids?'overflow':null])
 }
@@ -703,7 +704,7 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
     const token=dependencies(safe,folders,stem,context,proof)
     const previous=reuse?.get(e.id)?.signature
     const category=typeof previous==='string'?previous.split(':',1)[0]:''
-    if(['unknown','review','classified'].includes(category)&&previous===category+':'+token){
+    if(category==='classified'&&previous===category+':'+token){
       counts.reused++
       counts[category]++
       continue

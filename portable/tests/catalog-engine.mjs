@@ -89,14 +89,14 @@ test('réutilisation et invalidation ciblées par voisin, annexe, nom et tag',()
   const rows=analyze(files).rows
   const reuse=new Map(rows.map(({id,signature})=>[id,{signature}]))
   const delta=()=>[...analyzeSteps(files,null,2,reuse)]
-  assert.equal(delta().at(-1).counts.reused,5)
-  assert.deepEqual(delta().flatMap(p=>p.rows),[])
+  assert.equal(delta().at(-1).counts.reused,3)
+  assert.deepEqual(delta().flatMap(p=>p.rows.map(r=>r.id)),['3','a'])
   files.push({id:'s',name:'Ciel.S01E01.fr.srt',parent:'p'})
-  assert.deepEqual(delta().flatMap(p=>p.rows.map(r=>r.id)),['0'])
+  assert.deepEqual(delta().flatMap(p=>p.rows.map(r=>r.id)),['0','3','a'])
   files.push({id:'4',name:'Ciel.S01E02.mkv',parent:'p'})
   assert.ok(delta().flatMap(p=>p.rows).some(r=>r.id==='3'&&!r.suggestion))
   files[4].name='Autre'
-  assert.equal(delta().at(-1).counts.reused,1)
+  assert.equal(delta().at(-1).counts.reused,0)
   files[5].knownTags={artist:'A'}
   assert.equal(delta().at(-1).counts.reused,0)
 })

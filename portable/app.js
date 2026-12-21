@@ -1968,7 +1968,10 @@ async function catalogAction(roots){
       await mediaCenter.load()
     })
     await mediaLoading
-    if(epoch===mediaGeneration && session===current && !session.locked && roots!==undefined) await mediaCenter.start(roots)
+    if(epoch===mediaGeneration && session===current && !session.locked && roots!==undefined){
+      await mediaCenter.start(roots)
+      if(epoch===mediaGeneration && current===session && !session.locked && renderedRevision!==session.revision) render()
+    }
   }catch{
     if(epoch===mediaGeneration && current===session){
       releaseCatalog()

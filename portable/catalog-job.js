@@ -3,26 +3,27 @@ import {openCatalog} from './catalog-store.js'
 
 // Classification stays under the user's control. Technical observations
 // describe the current index, never an older version of the same source.
-const personalFields=['watched','tags','exclusions','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups','favorite','history','resume','progress','providerChoice','confirmedTitle']
+const personalFields=['watched','tags','exclusions','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups','favorite','history','resume','progress','providerChoice','confirmedTitle','searchRefused','editorialHistory']
 function protectedSource(row,group){
   return !!(row.manual||row.pinned||row.separated||row.veto||row.conflicts?.length||
     row.rejectedGroups?.includes(group)||row.editorial&&!row.editorial.automatic)
 }
-function refreshSource(prev,row){
+export function refreshSource(prev,row){
   // Automatic metadata belongs to the identity that was verified. Treat a
   // renamed or reclassified source as new, preserving personal decisions.
   const changedIdentity=prev?.editorial?.automatic===true&&
     (row.review||row.personal||['type','title','year','album','albumArtist'].some(k=>prev[k]!==row[k]))
-  if(!prev?.manual && !prev?.pinned && !prev?.separated && !prev?.veto && (!prev?.editorial||changedIdentity) && !prev?.rejectedGroups?.includes(row.group)){
+  if(!prev || (!protectedSource(prev,row.group) && (!prev.editorial||changedIdentity))){
     if(prev) for(const key of personalFields){
       if(key in prev) row[key]=prev[key]
     }
+    if(changedIdentity) row.editorialHistory=[...(prev.editorialHistory||[]),prev.editorial]
     return row
   }
   const next={...prev}
-  if(!protectedSource(prev,row.group)&&prev.editorial?.automatic&&row.type==='series'&&!prev.rejectedGroups?.includes(row.group)){
-    const fields=['season','episodes','absolute','episodeTitle','arc','arcIndex','releaseRevision','seriesRoot','group','anime','evidence','score','reason','warnings','suggestion','review','folderOnly','sequence']
-    if(fields.slice(0,3).some(k=>JSON.stringify(prev[k])!==JSON.stringify(row[k]))){
+  if(!protectedSource(prev,row.group)&&prev.editorial?.automatic){
+    const fields=['season','episodes','absolute','episodeTitle','arc','arcIndex','releaseRevision','seriesRoot','group','anime','evidence','score','reason','warnings','suggestion','review','folderOnly','sequence','genre','aliases','track','disc','artist','part','date','expectedRange']
+    if(row.type==='series'&&fields.slice(0,3).some(k=>JSON.stringify(prev[k])!==JSON.stringify(row[k]))){
       next.editorial={...prev.editorial,episodes:[],coverage:'partial'}
       delete next.editorial.schema
       delete next.providerPosition

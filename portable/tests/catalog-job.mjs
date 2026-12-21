@@ -317,3 +317,15 @@ for(const [release,version] of [['RC31',9],['RC33',10]]) test(release+' · posit
   assert.equal(view.rows[0].editorial.episodes[0].id,2)
   job.close()
 })
+
+test('Reclassement musical et changement d’identité sans transfert de fiche',async()=>{
+  const {refreshSource}=await import('../catalog-job.js')
+  const before={id:'a',title:'Ciel',type:'music',genre:'Ancien',track:3,group:'avant',favorite:true,
+    editorial:{automatic:true,id:'Q10'},searchRefused:true,warnings:['avant']}
+  const after=refreshSource(before,{id:'a',title:'Ciel',type:'music',genre:'Jazz',track:4,group:'après'})
+  assert.deepEqual([after.genre,after.track,after.group,after.warnings,after.favorite],['Jazz',4,'après',undefined,true])
+  const renamed=refreshSource(after,{id:'a',title:'Terre',type:'music'})
+  assert.equal(renamed.editorial,undefined)
+  assert.deepEqual(renamed.editorialHistory,[before.editorial])
+  assert.equal(renamed.searchRefused,true)
+})
