@@ -462,6 +462,7 @@ export function mount(session,actions){
     runSignature=signature
     if(!choice) suggestions.clear()
     const controller=automaticController=new AbortController()
+    if(!activeRun) status()
     const {signal}=controller
     const scope=scanRoots===null?null:new Set(scanRoots)
     let linked=0,localTitles=0
@@ -542,6 +543,7 @@ export function mount(session,actions){
     }finally{
       if(automaticController===controller){
         automaticController=null
+        if(!activeRun&&!closed) status()
         if(pendingRender) schedule()
       }
     }
@@ -782,10 +784,11 @@ export function mount(session,actions){
   function status(){
     const {status,processed,total,partial}=progress
     bar.hidden=!status || status==='idle'
-    bar.dataset.status=status==='done'&&activeRun&&!finalNote?'running':status||'idle'
+    const busy=automaticController||activeRun&&!finalNote
+    bar.dataset.status=status==='done'&&busy?'running':status||'idle'
     if(status!=='done') bar.removeAttribute('data-expanded')
     const line=el('div','','actions')
-    const summary=el('strong',({running:'Analyse en cours',paused:'Analyse suspendue',done:finalNote||(activeRun?'Analyse en cours':'Analyse terminée')}[status]||'Médias')+
+    const summary=el('strong',({running:'Analyse en cours',paused:'Analyse suspendue',done:busy?'Analyse en cours':finalNote||'Analyse terminée'}[status]||'Médias')+
       ' · '+(processed||0)+(total!=null && !partial?' / '+total:'')+' fichiers examinés'+(partial?' · Couverture partielle':''))
     summary.setAttribute('role','status')
     if(progress.error) summary.append(' · '+progress.error)
@@ -1509,6 +1512,9 @@ export function mount(session,actions){
       render()
       throw error
     }
+    // Consent may arrive after a short local inventory has already finished.
+    if(next.automatic && !activeRun && scanRoots!==undefined && progress.status==='done')
+      await start(scanRoots)
   }
   function consentControls(container){
     if(session.access!=='owner') return
