@@ -63,7 +63,8 @@ try{
       if(url.origin==='https://api.tvmaze.com'){
         window.calls.push(url.href)
         if(window.calls.length===1) await new Promise(resolve=>window.release=resolve)
-        const show={id:123,image:{medium:'https://static.tvmaze.com/uploads/images/medium_portrait/1/123.jpg'},name:'Aube',premiered:'2011-02-01',genres:['Science','Drama'],summary:'Fiche de test Aube'}
+        const show={id:123,image:{medium:'https://static.tvmaze.com/uploads/images/medium_portrait/1/123.jpg'},name:'Aube',premiered:'2011-02-01',genres:['Science','Drama'],summary:'Fiche de test Aube',
+          _embedded:{cast:Array.from({length:8},(_,i)=>({person:{name:'Interprète '+i},character:{name:'Personnage '+i}}))}}
         return Response.json(url.pathname.startsWith('/search')?window.ambiguous?[{show:{...show,id:122}},{show}]:[{show}]:show)
       }
       if(url.origin!==origin||params.method!=='GET'||url.pathname.includes('/data/')) {window.denied.push(url.origin);throw Error('Sortie interdite')}
@@ -99,6 +100,12 @@ try{
   const manage=home.getByRole('button',{name:'Gérer la bibliothèque',exact:true})
   const rows=page.locator('#entries .entry')
   await rows.first().waitFor()
+  const menu=()=>page.locator('#destinations button').evaluateAll(nodes=>nodes.map(node=>{
+    const rect=node.getBoundingClientRect()
+    return [node.textContent,rect.x,rect.width,rect.height]
+  }))
+  const initialMenu=await menu()
+  assert.equal(initialMenu.length,5)
   console.log('Drive ouvert')
   async function publish(){
     await page.evaluate(()=>window.publish())
@@ -153,6 +160,7 @@ try{
   assert.ok(await home.isHidden())
   await page.click('#nav-media')
   await home.waitFor()
+  assert.deepEqual(await menu(),initialMenu)
   assert.equal(await page.locator('#entries').isVisible(),false)
   assert.equal(await rows.count(),0)
   assert.equal(await page.getByRole('navigation',{name:'Pages de fichiers'}).count(),0)
@@ -215,6 +223,22 @@ try{
   assert.equal(await verified.count(),1)
   await verified.locator('img').waitFor({timeout:10000})
   await capture('automatique',verified)
+  await verified.first().click()
+  for(const width of [390,1366]){
+    await page.setViewportSize({width,height:900})
+    await home.getByText('Personnage 0',{exact:true}).first().waitFor({timeout:4000})
+    for(const cls of ['mc-cast','mc-episodes']){
+      const rail=home.locator('.'+cls).first()
+      assert.ok(await rail.evaluate(node=>node.scrollWidth>node.clientWidth))
+      await rail.locator('..').getByRole('button',{name:/^Suivant ·/}).click()
+      await page.waitForFunction(cls=>document.querySelector('.'+cls).scrollLeft>0,cls)
+      await rail.evaluate(node=>node.scrollLeft=0)
+    }
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    await page.evaluate(()=>window.scrollTo(0,0))
+    await page.screenshot({path:'target/qa-v4/distribution-'+width+'.png'})
+  }
+  await home.locator('[data-media-back]').first().click()
   await page.setViewportSize({width:1366,height:900})
   await page.click('#nav-files')
   await page.click('#select-files')
