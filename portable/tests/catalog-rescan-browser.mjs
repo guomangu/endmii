@@ -60,9 +60,9 @@ async function verify(browser,width){
       try{return (await store.load()).rows.sort((a,b)=>a.id.localeCompare(b.id))}
       finally{store.close()}
     }
-    const now=Date.now()
+    const now=Date.now
     let age=0
-    Date.now=()=>now+age
+    Date.now=()=>now()+age
     window.expire=()=>{age+=9*86400000}
     window.details=0
     window.searches=0
