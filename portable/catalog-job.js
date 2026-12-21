@@ -265,7 +265,7 @@ export function createJob(session,{onChange,onError}){
     pending=result.catch(error=>{if(!propagate&&active()&&error.name!=='AbortError') onError(error)})
     return propagate?result:pending
   }
-  async function hydrate(read){
+  async function hydrate(read,keepProgress=false){
     const next=catalogRows()
     let lastYield=Date.now()
     const onPage=async page=>{
@@ -286,7 +286,7 @@ export function createJob(session,{onChange,onError}){
     rows.clear()
     rows=next
     state=data.state??{}
-    progress=state.checkpoint?{...state.checkpoint,status:'paused'}:{status:'idle',processed:0,total:null,partial:false}
+    if(!keepProgress) progress=state.checkpoint?{...state.checkpoint,status:'paused'}:{status:'idle',processed:0,total:null,partial:false}
     emit(true)
   }
   function load(){
@@ -326,6 +326,9 @@ export function createJob(session,{onChange,onError}){
   function interrupt(){
     running?.abort()
     running=undefined
+  }
+  function checkpoint(patch){
+    return serial(async()=>{if(store&&active()) await commit([],patch,{automatic:true,revision:session.revision})},true)
   }
   async function start(roots=null,{preview=false}={}){
     await load()
@@ -374,6 +377,7 @@ export function createJob(session,{onChange,onError}){
       // Bounded encrypted evidence for files skipped on the last completed scan.
       const skipped=new Set()
       let truncated=false
+      const changes={added:0,moved:0,modified:0,conflicts:0,removed:0,reclassified:0}
       let last=0, shown=false, dirty=false
       for await(const part of batches(session,roots,batch,signal,rows)){
         check()
@@ -388,12 +392,17 @@ export function createJob(session,{onChange,onError}){
             const delta=[]
             for(const row of part.rows){
               const prev=rows.get(row.id)
-              if((prev?.removed&&!prev.rollback)||prev?.conflicts?.length) continue
+              if(prev?.removed&&!prev.rollback){changes.removed++;continue}
+              if(prev?.conflicts?.length){changes.conflicts++;continue}
+              if(!prev) changes.added++
+              else if(prev.parent!==row.parent||prev.name!==row.name) changes.moved++
+              else if(prev.size!==row.size||prev.revision!==row.revision) changes.modified++
+              else if(prev.signature!==row.signature) changes.reclassified++
               const updated=refreshSource(prev,row)
               if(state.previousCatalog&&(!prev||prev.rollback||prev.addedInMigration)) updated.addedInMigration=true
               if(!prev||JSON.stringify(prev)!==JSON.stringify(updated)) delta.push(updated)
             }
-            const next={...progress,processed:part.counts.examined,counts:part.counts,partial:part.partial}
+            const next={...progress,processed:part.counts.examined,counts:{...part.counts,...changes},partial:part.partial}
             if(delta.length) await commit(delta,{checkpoint:next},scan)
             check()
             progress=next
@@ -449,7 +458,7 @@ export function createJob(session,{onChange,onError}){
     session.signal.removeEventListener('abort',close)
   }
   session.signal.addEventListener('abort',close,{once:true})
-  return {load,start,close,
+  return {load,start,close,checkpoint,
     async previewRepair(roots,valid){
       if(!active()||!valid()) return
       const previous=new Map([...rows.visible,...rows.removed].map(row=>[row.id,row]))
@@ -519,7 +528,7 @@ export function createJob(session,{onChange,onError}){
     save(delta,patch={}){return serial(async()=>{await commit(delta,patch);emit()},true)},
     sync(){return serial(async()=>{
       if(running) throw new Error('Suspendez l’analyse avant la synchronisation.')
-      await hydrate(options=>store.sync(options))
+      await hydrate(options=>store.sync(options),true)
     },true)}
   }
 }
