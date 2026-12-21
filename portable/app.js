@@ -1427,9 +1427,10 @@ function activate(session,folderId){
   if(start==='home' || start==='media') markDestination(start)
   navigate(start==='home'?'Récents':start==='media'?'Médias':undefined,folderId)
   document.dispatchEvent(new CustomEvent('portable-active',{detail:session}))
-  // Loading the Drive must not depend on the catalogue. Inspect the small
-  // encrypted outbox first, even if Files is the default landing page.
-  if(!mediaLoading && catalogEnabled.checked && session.access!=='inbox' && session.openResumeStore)
+  // The owner can receive shared metadata without opening Media or scanning.
+  if(!mediaLoading && catalogEnabled.checked && session.access==='owner' && session.openMediaCatalog)
+    void catalogAction()
+  else if(!mediaLoading && catalogEnabled.checked && session.access!=='inbox' && session.openResumeStore)
     void restoreSearches(session)
   $('migrate').disabled=session.access!=='owner'
   if(session.access!=='owner') $('migrate').hidden=true
@@ -1875,23 +1876,27 @@ mediaMeter.id='catalog-meter'
 mediaMeter.setAttribute('aria-label','Progression de la médiathèque')
 mediaTransfer.hidden=mediaMeter.hidden=true
 $('transfer-summary').replaceChildren(transferText,mediaTransfer,mediaMeter)
+let progressState
+const retiredRuns=new Set()
 function mediaProgress(state,refresh=true){
-  mediaStatus=state
-  mediaTransfer.hidden=mediaMeter.hidden=!state
-  const count=n=>Number.isSafeInteger(n)&&n>=0?n:0
-  const phase=state?.phase
-  mediaTransfer.toggleAttribute('data-complete',phase==='done' && !state.stopped && !state.errors)
-  const label={analysis:'Classement',online:'Métadonnées',done:'Classement terminé',error:'Analyse interrompue'}[phase]
-  const done=count(state?.processed??state?.examined)
-  const total=count(state?.total)
-  const local=state?.works==null?'':count(state.works)+' œuvre'+(state.works>1?'s':'')+' en local'
-  const files=total?done+' / '+total+' fichiers':''
-  mediaTransfer.textContent=state?' · '+(state.summary||[local,label,files].filter(Boolean).join(' · ')):''
-  mediaMeter.hidden=!state || phase==='done' && state.sent!=null && (!total || state.stopped)
-  if(total||phase==='done'){
-    mediaMeter.max=total||1
-    mediaMeter.value=phase==='done'&&!state.stopped?mediaMeter.max:done
-  }else mediaMeter.removeAttribute('value')
+  if(state?.runId&&retiredRuns.has(state.runId)) return
+  const view=state&&progressState(state,mediaStatus)
+  if(state&&!view) return
+  if(!state) retiredRuns.clear()
+  else if(mediaStatus?.runId&&state.runId!==mediaStatus.runId){
+    retiredRuns.add(mediaStatus.runId)
+    if(retiredRuns.size>128) retiredRuns.delete(retiredRuns.values().next().value)
+  }
+  mediaStatus=state&&{...state,active:view.active}
+  mediaTransfer.hidden=!state
+  mediaTransfer.toggleAttribute('data-complete',!!view?.complete)
+  mediaTransfer.textContent=view?' · '+view.summary:''
+  mediaMeter.hidden=!(view?.active||view?.complete)
+  mediaMeter.max=100
+  if(view?.complete) mediaMeter.value=100
+  else mediaMeter.removeAttribute('value')
+  if(view) mediaMeter.setAttribute('aria-valuetext',view.summary)
+  else mediaMeter.removeAttribute('aria-valuetext')
   if(refresh&&current) showQueue(current)
 }
 const catalogEnabled=$('catalog-enable')
@@ -1904,6 +1909,7 @@ $('catalog-files').onclick=()=>visitDestination('files')
 catalogEnabled.onchange=()=>{
   try{localStorage.setItem('guuu:catalog-disabled',catalogEnabled.checked?'0':'1')}catch{}
   if(!catalogEnabled.checked) releaseCatalog()
+  else if(current?.access==='owner') void catalogAction()
   if(current) render()
 }
 function releaseCatalog(){
@@ -1932,7 +1938,8 @@ async function catalogAction(roots){
   if(!catalogEnabled.checked || !session || session.access==='inbox') return
   const epoch=mediaGeneration
   try{
-    mediaLoading??=import('./catalog-ui.js').then(async ({mount})=>{
+    mediaLoading??=Promise.all([import('./catalog-ui.js'),import('./catalog-summary.js')]).then(async ([{mount},summary])=>{
+      progressState=summary.progressState
       if(epoch!==mediaGeneration || !catalogEnabled.checked || session!==current || session.locked) return
       mediaCenter=mount(session,{
         center:()=>centers.has(section)?section:'',
@@ -3426,11 +3433,11 @@ function showQueue(session,expand=false) {
     if(job.row.parentNode!==list) list.append(job.row)
   }
   const count=state=>jobs.filter(job=>job.state===state).length
-  const running=count('running')+tasks.size+Number(['analysis','online'].includes(mediaStatus?.phase))
+  const running=count('running')+tasks.size+Number(!!mediaStatus?.active)
   const stopping=count('cancelling')
   const failures=jobs.filter(job=>job.state==='failed').length
   const activity=!!mediaStatus || !$('sample-task').hidden || !$('reconnect-task').hidden
-  const mediaOnly=mediaStatus&&running===Number(['analysis','online'].includes(mediaStatus.phase))&&
+  const mediaOnly=mediaStatus&&running===Number(!!mediaStatus.active)&&
     !count('paused')&&!count('queued')&&!stopping&&!failures&&$('sample-task').hidden&&$('reconnect-task').hidden
   transferText.data=mediaOnly?'Transferts':(activity?'Transferts et tâches · ':'Transferts · ')+running+' en cours · '+count('paused')+' en pause · '+count('queued')+' en attente'+(stopping?' · '+stopping+' en arrêt':'')+(failures?' · '+failures+' en échec':'')
   $('transfers').hidden=!jobs.length && !activity

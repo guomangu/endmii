@@ -83,3 +83,34 @@ export function transferSummary(stats,works=stats.works){
   if(stats.errors) parts.push(amount(stats.errors,'erreur'))
   return parts.join(' · ')
 }
+
+// An operation count measures its phase only. The global meter remains
+// indeterminate until the coordinator acknowledges publication and rendering.
+export function progressState(event,previous){
+  if(!event) return null
+  const {runId,attempt=0,sequence=0,phase}=event
+  if(previous?.runId && previous.runId===runId){
+    const last=previous.attempt??0
+    if(attempt<last||attempt===last&&(sequence<=(previous.sequence??-1)||
+      ['cancelled','failed','done'].includes(previous.phase))) return null
+  }
+  const complete=phase==='done'&&!event.stopped&&!event.errors&&!event.partial&&!event.pending
+  const active=['sync','pull','analysis','inventory','online','enrich','publish','project','present'].includes(phase)
+  const label={
+    sync:'Synchronisation du coffre',pull:'Synchronisation du coffre',
+    inventory:'Analyse des fichiers',analysis:'Classement',online:'Métadonnées',enrich:'Métadonnées',
+    publish:'Enregistrement et publication',project:'Mise à jour de la médiathèque',
+    present:'Affichage des résultats',received:'Catalogue reçu du coffre',
+    waiting:'Analyse en attente',paused:'Analyse suspendue',cancelled:'Analyse annulée',
+    failed:'Analyse interrompue',error:'Analyse interrompue',partial:'Analyse partielle',
+    done:complete?'Analyse terminée':'Analyse partielle'
+  }[phase]||'Médiathèque'
+  const count=n=>Number.isSafeInteger(n)&&n>=0?n:0
+  const total=count(event.total),done=count(event.processed??event.examined)
+  const research=['online','enrich'].includes(phase)
+  const files=['analysis','inventory'].includes(phase)
+  const counter=(research||files)&&total?done+' / '+total+(research?' recherches traitées':' fichiers'):''
+  const provided=phase==='done'&&!complete?'':event.summary
+  const summary=provided?.includes(label)?provided:[label,provided||counter].filter(Boolean).join(' · ')
+  return {label,summary,active,complete}
+}
