@@ -120,7 +120,7 @@ export async function createArtCache(session,key,identity,db=catalogBackend(iden
 
 // Read the local cache before asking the authorized loader. No URL from the network
 // or a file name can become an image source.
-export function artworkView(session,load){
+export function artworkView(session,load,local){
   let pending, generation=0
   const shared=new Map(), urls=new Set(), observers=new Set()
   const cache=()=>pending??=session.openCatalogArt()
@@ -135,14 +135,25 @@ export function artworkView(session,load){
   session.signal.addEventListener('abort',clear,{once:true})
   const allowed=row=>!session.signal.aborted&&session.hasEntry(row.id)
   function show(node,row){
-    const ref=creditUrl(row.editorial)
-    if(!ref||!allowed(row)) return
+    const remote=creditUrl(row.editorial)
+    if(!allowed(row)) return
     const token=generation
     const valid=()=>generation===token&&node.isConnected&&allowed(row)
+    const preview=!remote && local?.(row,valid)
+    const ref=remote || (preview && 'local:'+row.id)
+    if(!ref) return
     async function draw(){
       if(!valid()) return
       if(!shared.has(ref)){
-        const request=cache().then(async db=>{
+        const request=(async()=>{
+          if(!remote){
+            const blob=await preview()
+            if(!blob||!valid()) return
+            const url=URL.createObjectURL(blob)
+            urls.add(url)
+            return url
+          }
+          const db=await cache()
           let blob=await db.read(row.id,row.editorial)
           if(!blob && load && valid()){
             const result=await load(row,valid)
@@ -155,7 +166,7 @@ export function artworkView(session,load){
           const url=URL.createObjectURL(blob)
           urls.add(url)
           return url
-        })
+        })()
         shared.set(ref,request)
         request.catch(()=>{if(shared.get(ref)===request) shared.delete(ref)})
       }

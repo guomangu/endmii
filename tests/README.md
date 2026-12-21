@@ -7,7 +7,7 @@ Depuis la racine, `node --test tests/native-boundaries.mjs desktop/src/keyring.t
 
 Le parcours Chromium [windows-browser.mjs](../portable/tests/windows-browser.mjs) de `ci.sh` contrôle l’export du profil chiffré, le changement de port, l’import et l’oubli. Compléter avec les [tests du lanceur](../windows/README.md) et les [contrôles de distribution](../DEVELOPPEMENT.md#qualification-rc17).
 
-Le [test HTTPS à froid](browser/README.md#ouverture-à-froid-via-https) mesure aussi le coût des requêtes CORS.
+Le [test HTTPS à froid](browser/README.md#ouverture-à-froid-via-https) mesure aussi le coût des requêtes CORS et vérifie le passage au centre Vidéos.
 Le [test WebKitGTK](native/README.md#vidéo-du-drive-sous-webkitgtk) vérifie le flux MKV dans le moteur du bureau Linux. Le [banc de médias courts](native/README.md#médias-courts) compare le témoin local et le lecteur Drive.
 `ci.sh` inclut les tests Node de sous-titres PGS, de tri, de prélecture et de sélection MP4. Avec le serveur de test et Chromium, `portable/tests/mp4-browser.mjs` vérifie le changement de fréquence réelle en mémoire et par plages. Le test `portable/tests/remux-browser.mjs` génère un MKV avec espace réservé de 2 Gio et un AVI, puis mesure la fréquence des pistes après déplacement. Voir [les parcours du client](../portable/tests/README.md) et [l’installation Web](../DEVELOPPEMENT.md#installation-et-débit).
 

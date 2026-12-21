@@ -1,3 +1,4 @@
+import {centerGroups} from './catalog-centers.js'
 import {createBrowser} from './catalog-browser.js'
 import {planPage} from './catalog-views.js'
 import {organizer} from './catalog-organize.js'
@@ -30,13 +31,14 @@ function matchesText(text,term){
   }
   return false
 }
-const types={book:'Livres',manga:'Mangas',film:'Films',series:'Séries',music:'Musique',podcast:'Podcasts',audiobook:'Livres audio',unknown:'Non identifiés',bonus:'Bonus'}
+const types={image:'Images',book:'Livres',manga:'Mangas',film:'Films',series:'Séries',music:'Musique',podcast:'Podcasts',audiobook:'Livres audio',unknown:'Non identifiés',bonus:'Bonus'}
 const audio=type=>['music','podcast','audiobook'].includes(type)
 const title=r=>audio(r.type) && r.album || r.title || r.name
 const review=r=>r.review || r.conflicts?.length || r.type==='unknown'
 const key=r=>r.group || r.id
 export function mount(session,actions){
   const home=document.getElementById('catalog-home'), bar=document.getElementById('catalog-progress')
+  let center=actions.center?.()||'', selection
   let rows=[], progress={}, closed=false, reduced=false, page=0, tab='Accueil', detail, timer, lastCard
   const posterAttempts=new Set()
   const art=artworkView(session,async(row,valid)=>{
@@ -55,7 +57,10 @@ export function mount(session,actions){
       if(active()) autoStatus.append(' · Affiche indisponible ('+({budget:'quota',network:'réseau',limit:'limite du fournisseur'}[error.code]||'image refusée')+')')
       else posterAttempts.delete(ref)
     }finally{api.close()}
-  })
+  },actions.localArt && ((row,valid)=>{
+    const file=source(row)
+    if(center && file && (file.thumbnail||audio(row.type))) return ()=>actions.localArt(file,valid)
+  }))
   let removed=[], rules=[]
   const services=[...providerMatrix,{id:'commons',label:'Wikimedia Commons',enabled:true}]
   const availableServices=services.filter(item=>item.enabled).map(item=>item.id)
@@ -917,6 +922,7 @@ export function mount(session,actions){
       const people=horizontalList(body,'Distribution','mc-cast')
       for(const person of item.cast.slice(0,40)){
         const card=el('div'), actor=button(person.name,()=>related(person.name))
+        actor.dataset.initials=person.name.trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('').toUpperCase()
         if(person.role) actor.append(el('small',person.role))
         card.append(actor)
         if(person.bio) card.append(el('p',person.bio))
@@ -948,20 +954,27 @@ export function mount(session,actions){
     body.append(back)
     describe(list)
     if(!managing) body.append(browse.memberships(list))
-    const links=organize.links(list,save,()=>{resetFilters();search.value='';tab='Bibliothèque'})
-    if(!managing) links.querySelector('summary').textContent='Modifier les groupes'
-    body.append(links)
-    if(session.access==='owner'){
-      const edit=el('details'), input=el('input')
-      input.value=title(first)
-      input.maxLength=180
-      input.setAttribute('aria-label','Titre corrigé')
-      edit.append(el('summary','Corriger l’identification'),input,button('Enregistrer le titre',()=>{
-        const value=input.value.trim()
-        if(!value || !input.reportValidity()) return
-        return save(list.map(row=>({...row,manual:true,[audio(row.type)&&row.album?'album':'title']:value})),list)
-      }))
-      if(list.length<=200 && !list.some(row=>row.conflicts?.length)) body.append(edit)
+    if(first.type==='image'){
+      body.append(button('Ouvrir l’image',()=>play(list),'primary'),
+        button('Afficher dans Fichiers',()=>{if(source(first)) actions.reveal(source(first))}))
+      return
+    }
+    if(list.every(row=>byId.get(row.id)===row)){
+      const links=organize.links(list,save,()=>{resetFilters();search.value='';tab='Bibliothèque'})
+      if(!managing) links.querySelector('summary').textContent='Modifier les groupes'
+      body.append(links)
+      if(session.access==='owner'){
+        const edit=el('details'), input=el('input')
+        input.value=title(first)
+        input.maxLength=180
+        input.setAttribute('aria-label','Titre corrigé')
+        edit.append(el('summary','Corriger l’identification'),input,button('Enregistrer le titre',()=>{
+          const value=input.value.trim()
+          if(!value || !input.reportValidity()) return
+          return save(list.map(row=>({...row,manual:true,[audio(row.type)&&row.album?'album':'title']:value})),list)
+        }))
+        if(list.length<=200 && !list.some(row=>row.conflicts?.length)) body.append(edit)
+      }
     }
     if(extras || sidecars.size || list.some(row=>row.sidecarOverflow)){
       const folders=new Set(list.flatMap(r=>r.seriesRoot?[r.parent,r.seriesRoot]:[r.parent]))
@@ -998,7 +1011,7 @@ export function mount(session,actions){
         play(shuffled)
       }))
     }
-    tools.append(button('Ajouter à la file',()=>enqueuePlayback(list)))
+    if(list.every(row=>byId.get(row.id)===row)) tools.append(button('Ajouter à la file',()=>enqueuePlayback(list)))
     if(session.access==='owner') tools.append(button('Ajouter à une liste',()=>playlist(list)))
     body.append(tools)
     knownEpisodes=new Map()
@@ -1067,11 +1080,15 @@ export function mount(session,actions){
         const label=name+' · '+count+(count===1?' source':' sources')
         const section=items.length>1?horizontalList(panel,label,'mc-episodes'):el('div')
         if(items.length===1) panel.append(el('h3',label),section)
-        if(groups.size>1) jumps.append(button(name,()=>{
-          panel.tabIndex=-1
-          panel.focus({preventScroll:true})
-          panel.scrollIntoView({block:'start'})
-        }))
+        if(groups.size>1){
+          const jump=button(name,()=>{
+            for(const other of jumps.children) other.setAttribute('aria-current',String(other===jump))
+            panel.tabIndex=-1
+            panel.focus({preventScroll:true})
+            panel.scrollIntoView({block:'start'})
+          })
+          jumps.append(jump)
+        }
         let offset=0
         const more=button('Voir la suite',append)
         section.append(more)
@@ -1123,7 +1140,10 @@ export function mount(session,actions){
     const file=source(row), panel=el('article','','mc-version')
     if(!file) return panel
     const number=row.episodes?.length?'Ép. '+row.episodes.join(', '):row.absolute!=null?'Ép. '+row.absolute:row.track?'Piste '+row.track:''
-    panel.append(el('strong',[number,row.artist,row.episodeTitle||row.title].filter(Boolean).join(' · ')))
+    const heading=el('strong')
+    if(number) heading.append(el('span',number+' · ','mc-number'))
+    heading.append([row.artist,row.episodeTitle||row.title].filter(Boolean).join(' · '))
+    panel.append(heading)
     if(file.media?.duration) panel.append(el('small',Math.round(file.media.duration/60)+' min'))
     const details=[managing&&row.arc,managing&&row.absolute!=null?'Numéro absolu '+row.absolute:'',row.part?'Partie '+row.part:'',row.edition||row.quality].filter(Boolean)
     if(details.length) panel.append(el('p',details.join(' · ')))
@@ -1143,6 +1163,12 @@ export function mount(session,actions){
     }
     if(row.date) panel.append(el('small',row.date))
     const controls=el('div','','actions')
+    if(byId.get(row.id)!==row){
+      controls.append(button('Lire',()=>play([row]),'primary'),
+        button('Afficher dans Fichiers',()=>{if(source(row)) actions.reveal(file)}))
+      panel.append(controls)
+      return panel
+    }
     const options=el('details','','mc-source-options')
     options.append(el('summary','Plus d’options'))
     controls.append(button('Lire',()=>play([row]),'primary'),button('Dans la file',()=>enqueuePlayback([row])))
@@ -1296,8 +1322,32 @@ export function mount(session,actions){
       ;(browsing?shortcuts:nav).append(notice)
     }
     const term=strip(search.value.trim())
-    if(detail && groups.has(detail)){
-      const primary=groups.get(detail).filter(source)
+    let active=groups
+    if(center && browsing){
+      home.dataset.center=center
+      if(selection?.version!==projectionVersion){
+        const job=selection={version:projectionVersion}
+        const valid=()=>!closed && !session.locked && selection===job && projectionVersion===job.version
+        centerGroups(center,actions.index(),byId,removed,allowed,valid).then(result=>{
+          if(!valid()||!result) return
+          job.groups=result
+          render()
+        }).catch(()=>{if(valid()) actions.report()})
+      }
+      if(!selection.groups){
+        body.append(el('p','Préparation de la sélection…'))
+        return
+      }
+      active=selection.groups
+      if(!detail){
+        const header=el('div','','mc-center-head')
+        const noun=center==='Images'?' image':' titre'
+        header.append(el('h2',center),el('small',active.size+noun+(active.size>1?'s':'')))
+        body.append(header)
+      }
+    }else delete home.dataset.center
+    if(detail && active.has(detail)){
+      const primary=active.get(detail).filter(source)
       if(!primary.length){detail=null;return render()}
       showDetail(primary)
       // Secondary editions remain distinct from the main group for bulk changes.
@@ -1327,7 +1377,11 @@ export function mount(session,actions){
       return
     }
     detail=null
-    if(!groups.size){
+    if(!active.size){
+      if(center && browsing){
+        body.append(el('p','Aucun contenu dans cette catégorie.'),button('Ouvrir Fichiers',actions.files))
+        return
+      }
       if(progress.status==='running' || loading) body.append(el('p','Recherche des premiers médias…'))
       else{
         const welcome=el('section','','mc-welcome')
@@ -1340,7 +1394,7 @@ export function mount(session,actions){
       return
     }
     if(browsing){
-      browse.draw(groups.values(),railOffsets,shelf('À identifier').size,projectionVersion)
+      browse.draw(active.values(),railOffsets,center?0:shelf('À identifier').size,projectionVersion)
       return
     }
     const terms=Object.entries(facets).map(([id,input])=>[id,input.value.split(',').map(term=>term.trim()).filter(Boolean)]).filter(([,terms])=>terms.length)
@@ -1610,10 +1664,25 @@ export function mount(session,actions){
     refresh(){
       if(intents.length) deferred?.wake().catch(()=>{if(!closed) actions.report()})
       if(closed || session.locked) return
+      const next=actions.center?.()||''
+      if(center!==next){
+        center=next
+        selection=undefined
+        detail=null
+        managing=false
+        tab='Accueil'
+        browse.reset()
+        body.replaceChildren()
+      }
       const changed=revision!==session.revision
       if(changed){
         // Keep mounted cards during append-only updates. Revoke stale content immediately.
-        const revoked=rows.some(row=>!allowed(row))
+        let revoked=rows.some(row=>!allowed(row))
+        if(!revoked && selection?.groups){
+          for(const list of selection.groups.values()){
+            if(list.some(row=>!allowed(row))){revoked=true;break}
+          }
+        }
         stopAutomatic()
         rebuild()
         if(revoked){
@@ -1652,6 +1721,6 @@ export function mount(session,actions){
         }
       }else if(!body.childElementCount || !available) render()
     },
-    close(){closed=true;browse.close();home.replaceChildren();bar.replaceChildren();clearTimeout(rescan);actions.mediaProgress?.(null);stopAutomatic();deferred?.close().catch(()=>{});intents=[];configureOnline(session,settings());knownEpisodes.clear();personalAxes={};savedViews=[];reset();clearTimeout(timer);art.clear();clearOnline();job.close();rows=[];removed=[];rules=[];undo=[];queue=[];queueSet.clear()}
+    close(){closed=true;selection=undefined;browse.close();home.replaceChildren();bar.replaceChildren();clearTimeout(rescan);actions.mediaProgress?.(null);stopAutomatic();deferred?.close().catch(()=>{});intents=[];configureOnline(session,settings());knownEpisodes.clear();personalAxes={};savedViews=[];reset();clearTimeout(timer);art.clear();clearOnline();job.close();rows=[];removed=[];rules=[];undo=[];queue=[];queueSet.clear()}
   }
 }

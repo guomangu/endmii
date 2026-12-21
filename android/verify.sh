@@ -28,7 +28,7 @@ badging=$("$tools/aapt" dump badging "$apk")
 permissions=$("$tools/aapt" dump permissions "$apk")
 manifest=$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)
 files=$("$tools/aapt" list "$apk")
-grep -Fq "versionCode='34' versionName='0.1.0-rc34'" <<<"$badging" || fail 'version inattendue'
+grep -Fq "versionCode='35' versionName='0.1.0-rc35'" <<<"$badging" || fail 'version inattendue'
 component_prefix=''
 if [[ ${GUUU_ISOLATED_TEST:-0} == 1 ]]; then
     component_prefix=app.guuu.android
@@ -117,7 +117,7 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
     for name, path in expected.items():
         if path.is_symlink() or apk.read(name) != path.read_bytes():
             sys.exit('APK GUUU : ressource différente du client portable ' + name)
-    if b'<meta name="guuu-version" content="0.1.0-rc34"' not in apk.read('assets/index.html'):
+    if b'<meta name="guuu-version" content="0.1.0-rc35"' not in apk.read('assets/index.html'):
         sys.exit('APK GUUU : version du client embarqué incorrecte')
 PYTHON
 printf 'GUUU Android vérifié : API 28 à cible 36, huit permissions autorisées, trois services et un récepteur privés, manifeste, ressources, alignement et signature valides.\n'

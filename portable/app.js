@@ -99,6 +99,7 @@ const $ = id => document.getElementById(id)
 const accounts = new Map()
 const categories = ['Images','Musique','Vidéos','Documents','Autres']
 const trashSection='Corbeille'
+const centers=new Set(['Images','Musique','Vidéos'])
 const sections = ['Mon Drive','Favoris','Récents','Reprendre','Historique',...categories,trashSection]
 let current, pending, hook, parent = '', section = sections[0], generation = 0, busy = false
 const text = (tag, value, cls) => {
@@ -1943,6 +1944,18 @@ async function catalogAction(roots){
     mediaLoading??=import('./catalog-ui.js').then(async ({mount})=>{
       if(epoch!==mediaGeneration || !catalogEnabled.checked || session!==current || session.locked) return
       mediaCenter=mount(session,{
+        center:()=>centers.has(section)?section:'',
+        async localArt(entry,valid){
+          if(!valid()) return
+          if(entry.thumbnail){
+            if(!thumbnails.has(session)) thumbnails.set(session,thumbnailQueue(session))
+            return thumbnails.get(session)(entry.id,valid)
+          }
+          if(category(entry)==='Musique'){
+            const {artwork}=await import('./artwork.js')
+            if(valid()) return artwork(session,entry,{signal:session.signal,cacheOnly:true})
+          }
+        },
         index:()=>epoch===mediaGeneration?catalogIndex(session):undefined,
         mediaProgress:state=>{
           if(epoch===mediaGeneration&&current===session&&!session.locked) mediaProgress(state)
@@ -2001,7 +2014,7 @@ function render(){
   $('trash-help').hidden=!trash
   $('search').placeholder=trash?'Rechercher dans la corbeille':'Rechercher dans Drive'
   $('search').setAttribute('aria-label',trash?'Rechercher dans la corbeille':'Rechercher dans tout le compte')
-  let mediaOnly=section==='Médias' && current.access!=='inbox'
+  let mediaOnly=(section==='Médias'||centers.has(section)) && current.access!=='inbox'
   if(mediaOnly) $('search').value=''
   const query=normalize($('search').value.trim())
   // Selection can span folders and needs all descendants for playback/export.
@@ -2016,7 +2029,7 @@ function render(){
   const history=new Map()
   for(const item of played) history.set(item.id, Math.max(item.at,history.get(item.id)||0))
   const local=!query && section===sections[0]
-  mediaOnly=section==='Médias' && current.access!=='inbox'
+  mediaOnly=(section==='Médias'||centers.has(section)) && current.access!=='inbox'
   $('catalog-home').hidden=!mediaOnly || !catalogEnabled.checked
   $('catalog-off').hidden=!mediaOnly || catalogEnabled.checked
   $('search').parentElement.hidden=mediaOnly
@@ -2284,7 +2297,10 @@ const paths=[
   'M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7'
 ]
 for(const [index,label] of sections.entries()) {
-  const item=button(label,()=>navigate(label))
+  const item=button(label,()=>{
+    navigate(label)
+    if(centers.has(label)) window.scrollTo(0,0)
+  })
   const icon=document.createElementNS('http://www.w3.org/2000/svg','svg')
   const path=document.createElementNS(icon.namespaceURI,'path')
   path.setAttribute('d',paths[index])

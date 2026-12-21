@@ -81,6 +81,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     trail.length=0
     query.value=''
     state=initial()
+    positions=new Map()
   }
   function refilter(filter){
     state={...state,filter,page:0,limits:{}}
@@ -118,7 +119,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     const episodes=row.type==='series'?groupStats(list).episodes:0
     const info=[row.year||row.editorial?.year,audio?(row.albumArtist||row.artist):'',
       episodes?episodes+' épisode'+(episodes>1?'s':''):'',row.quality].filter(Boolean)
-    node.append(poster,el('span',name),el('small',info.slice(0,2).join(' · ')||types[row.type]))
+    node.append(poster,el('span',name),el('small',info.slice(0,2).join(' · ')||(home.dataset.center?file.name.split('.').pop().toUpperCase():types[row.type])))
     if(resume){
       const f=source(resume)
       if(f.media?.duration){
@@ -223,6 +224,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     const section=el('section','','mc-family'), head=el('div','','mc-family-head')
     const name=el('h2')
     name.append(action(f.label,'family:'+f.id,b=>open({family:f.id,group:null},b)))
+    if(home.dataset.center===f.label && f.groups.length===1) head.hidden=true
     head.append(name,el('small',f.groups.length+(f.groups.length>1?' groupes':' groupe')))
     section.append(head)
     body.append(section)
@@ -284,10 +286,13 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     const key=JSON.stringify([version,state.filter,query.value])
     if(cached?.key!==key) cached={key,plan:projectPage(lists,source,{...state,folderById,query:query.value})}
     const {plan}=cached
+    const center=home.dataset.center
+    query.placeholder=center?'Rechercher · '+center:'Rechercher un titre, un groupe, un artiste…'
     erase.hidden=!query.value
     const sections=[]
     const filters=el('div','','mc-filters')
     for(const filter of plan.filters){
+      if(center && filter.label===center && !state.filter) continue
       const b=button(filter.label,()=>{refilter(filter.id);window.scrollTo(0,0)})
       b.setAttribute('aria-pressed',String(filter.id===state.filter))
       filters.append(b)
@@ -298,6 +303,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
       previous.dataset.mediaBack='true'
       body.append(previous)
     }
+    filters.hidden=!!center&&!query.value&&!state.filter&&filters.childElementCount<=2
     body.append(filters)
     tracker=new AbortController()
     observer=null
@@ -348,7 +354,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     const find=button('',()=>{query.scrollIntoView({block:'center'});query.focus()},'mc-find')
     find.setAttribute('aria-label','Rechercher')
     summary.append(find)
-    summary.hidden=!summary.firstElementChild || summary.childElementCount===1
+    summary.hidden=summary.childElementCount<=(center?2:1)
     let current
     function track(){
       const bottom=summary.getBoundingClientRect().bottom+12

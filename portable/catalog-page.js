@@ -1,4 +1,4 @@
-// Each authorized work appears once per group. Memberships are rebuilt on every projection.
+// Each authorized work appears at most once on the current page. Memberships are rebuilt on every projection.
 import {displayKey} from './catalog-relations.js'
 
 const labels={
