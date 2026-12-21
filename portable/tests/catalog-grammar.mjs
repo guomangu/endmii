@@ -1,0 +1,81 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {analyze,analyzeSteps} from '../catalog-engine.js'
+
+const folder=(name,parent='')=>({id:name,name,parent,folder:true})
+const file=(name,parent='')=>({id:name,name:name+'.mkv',parent})
+const rowsOf=entries=>Object.fromEntries(analyze(entries).rows.map(r=>[r.id,r]))
+
+test('Un arc conserve titre, version et année en présence de tirets Unicode',()=>{
+  const arc='01: Départ'
+  const root='Soleil (2017)'
+  const names=['[Groupe] Soleil‐12v2‐Nuit','Soleil_13_Jour','Soleil.14.Matin.1080p','Soleil E15']
+  const rows=analyze([folder('Animés'),folder(root,'Animés'),folder(arc,root),...names.map(n=>file(n,arc))]).rows
+  assert.deepEqual(rows.map(r=>r.absolute),[12,13,14,15])
+  assert.equal(rows[0].releaseRevision,2)
+  assert.equal(rows[0].episodeTitle,'Nuit')
+  assert.ok(rows.every(r=>r.year===2017&&r.title==='Soleil'&&r.arc==='Départ'))
+})
+
+test('Un groupe daté avec plage conserve les titres et rejette les contradictions',()=>{
+  const root='[Studio] Lune (2018) [01-12] VF VOSTFR [1080p]'
+  const proper='[Studio] Lune (2018) - 02 - Étoile VF VOSTFR [1080p]'
+  const entries=[folder(root),file(proper,root),file('Lune (2016) - 03',root),file('Lune - 13',root)]
+  const r=rowsOf(entries)
+  assert.equal(r[proper].episodeTitle,'Étoile')
+  assert.deepEqual(r[proper].expectedRange,[1,12])
+  assert.equal(r['Lune (2016) - 03'].review,true)
+  assert.equal(r['Lune - 13'].review,true)
+})
+
+test('Une plage et deux voisins sont requis pour interpréter le nombre 720',()=>{
+  const root='Altitude (2020) (01-999)'
+  const sources=[folder(root),file('719',root),file('720',root)]
+  assert.ok(rowsOf(sources)['720'].review)
+  sources.push(file('721',root))
+  assert.equal(rowsOf(sources)['720'].absolute,720)
+  assert.ok(rowsOf([folder('Animés'),folder('Altitude','Animés'),file('720','Altitude')])['720'].review)
+})
+
+test('Durées de la même édition, sans vote du candidat, et invalidation incrémentale',()=>{
+  const episode=(n,duration,width=1280)=>({...file('Nuit.S01E0'+n),media:{duration,width,height:720}})
+  const entries=[episode(1,1430),episode(2,1440),episode(3,1420),episode(4,1400),episode(5,2860),episode(6,1400,1920)]
+  const before=rowsOf(entries)
+  assert.equal(before['Nuit.S01E05'].warnings,undefined)
+  const reuse=new Map(Object.entries(before))
+  entries.push(episode(7,1430))
+  const pages=Array.from(analyzeSteps(entries,null,2,reuse))
+  const changed=pages.flatMap(p=>p.rows)
+  assert.deepEqual(changed.find(r=>r.id==='Nuit.S01E05').warnings,['Épisode double possible'])
+  assert.equal(changed.length,2)
+  assert.deepEqual(rowsOf([episode(8,20)])['Nuit.S01E08'].warnings,['Extrait possible'])
+})
+
+test('Une suite nue exige un contexte et perd son affectation en présence de concurrents',()=>{
+  const entries=[folder('Animés'),folder('Lune','Animés'),...['167','168','169'].map(n=>file(n,'Lune'))]
+  const before=rowsOf(entries)
+  assert.ok(Object.values(before).every(r=>r.sequence&&r.title==='Lune'))
+  entries.push(file('Autre - 123 - Début','Lune'))
+  const changes=Array.from(analyzeSteps(entries,null,1,new Map(Object.entries(before)))).flatMap(p=>p.rows)
+  assert.equal(changes.filter(r=>r.review).length,4)
+})
+
+test('Un nom MIME sans extension conserve le dernier marqueur et les conflits restent visibles',()=>{
+  const entries=[{id:'mime',name:'[Team] Rêve.S01E02',mime:'video/mp4'},
+    {id:'conflict',name:'Rêve.S01E03.mkv',mime:'audio/mpeg'}]
+  const rows=rowsOf(entries)
+  assert.deepEqual(rows.mime.episodes,[2])
+  assert.equal(rows.mime.title,'Rêve')
+  assert.ok(rows.conflict.review)
+})
+
+test('Les dossiers de genres ne créent aucun album, les tags explicites restent prioritaires',()=>{
+  const entries=[folder('Rap'),{id:'one',name:'A - Nuit.mp3',parent:'Rap'},
+    {id:'two',name:'02 - B - Jour.aiff',parent:'Rap'},
+    {id:'tag',name:'03 - A - Midi.flac',parent:'Rap',knownTags:{albumArtist:'A',album:'Horizon'}}]
+  const {one,two,tag}=rowsOf(entries)
+  assert.deepEqual([one.artist,two.artist,two.title,two.track,two.genre],['A','B','Jour',2,'Rap'])
+  assert.ok(!one.album&&!two.album)
+  assert.notEqual(one.group,two.group)
+  assert.equal(tag.album,'Horizon')
+})

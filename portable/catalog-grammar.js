@@ -1,0 +1,56 @@
+// Display names stay intact. These transforms apply only to a comparison copy.
+export const separators=s=>s.normalize('NFKC').replace(/[\u2010-\u2015\u2212]/gu,'-').replace(/[\u200b\u200e\u200f\ufeff]/gu,'')
+export const comparable=s=>separators(s).toLowerCase().replace(/×/gu,'x').replace(/[’‘]/gu,"'")
+export const datedTitle=/^(.+?) \(((?:19|20)\d\d)\)$/
+export const genre=/^(?:rap|rock|jazz|hip[- ]?hop|pop|classique|metal|métal|reggae|électro|electro|blues|soul|r&b|country|techno|dance)$/iu
+export const resolution=n=>[720,1080,2160,4320].includes(n)
+const marker=/^(?:(?:e|ep|épisode|episode) *)?(?:\[(\d{1,4})\]|(\d{1,4}))(?:v(\d{1,2}))?(?: *- *| +|$)(.*)$/iu
+const separator=/^(?: *- *| +)/
+export function positionAfterTitle(name,context,range=false){
+  const dated=datedTitle.exec(context)
+  const canonical=comparable(name)
+  for(const title of dated?[context,dated[1],'']:[context,'']){
+    if(!canonical.startsWith(comparable(title))) continue
+    const rest=name.slice(title.length)
+    const gap=title&&separator.exec(rest)?.[0]
+    if(title&&!gap) continue
+    const match=marker.exec(rest.slice(gap.length))
+    if(!match) continue
+    const position=Number(match[1]||match[2])
+    if(!position||!range&&(position>=1800&&position<=2099||resolution(position))) continue
+    if(!range&&title&&gap===' '&&!match[4]&&!/^[eé\[]/iu.test(rest.trim())) continue
+    if(!title&&!range&&!match[4]&&/^[eé]/iu.test(rest)) continue
+    return {prefix:title,position,suffix:match[4],revision:Number(match[3])}
+  }
+}
+
+function median(sorted){
+  const n=sorted.length
+  return (sorted[n>>1]+sorted[(n-1)>>1])/2
+}
+// For an existing sample only three leave-one-out medians are possible.
+// Cache their sorted deviations, then remove the candidate by rank.
+function without(sorted,value){
+  let low=0,high=sorted.length
+  while(low<high){
+    const mid=(low+high)>>1
+    if(sorted[mid]<value) low=mid+1
+    else high=mid
+  }
+  const at=i=>sorted[i+(i>=low?1:0)]
+  return (at((sorted.length-1)>>1)+at((sorted.length-2)>>1))/2
+}
+export function atypical(cohort,value,member){
+  if(!value||!cohort||cohort.values.length<5+Number(member)) return false
+  if(!cohort.cache){
+    cohort.values.sort((a,b)=>a-b)
+    cohort.cache=new Map()
+  }
+  const center=member?without(cohort.values,value):median(cohort.values)
+  if(!cohort.cache.has(center)) cohort.cache.set(center,cohort.values.map(v=>Math.abs(center-v)).sort((a,b)=>a-b))
+  const deviations=cohort.cache.get(center)
+  const gap=Math.abs(value-center)
+  const mad=member?without(deviations,gap):median(deviations)
+  if(gap<=Math.max(center*.35,4*mad)) return false
+  return value<center?'short':value/center<2.2&&value/center>1.8?'double':'long'
+}
