@@ -12,13 +12,38 @@ assert.match(serial||'',/^emulator-\d+$/)
 const adb=(...args)=>execFileSync('adb',['-s',serial,...args],{encoding:'utf8',timeout:15000})
 assert.equal(adb('shell','getprop','ro.kernel.qemu').trim(),'1')
 const vault=new Map(),reports=new Map(),token='/'+randomUUID()+'/'
-async function scenario(role){
+const automatic=process.argv[3]
+const publisher=automatic||'web'
+const roles=['web','fedora','android']
+assert.ok(roles.includes(publisher))
+async function scenario(role,publisher,automatic){
   const report=async state=>{
     const result=await fetch('report',{method:'POST',body:JSON.stringify({role,state})})
     return result.text()
   }
   try{
     const {createCatalog}=await import('./catalog-store.js')
+    const {createKnowledge}=await import('./catalog-knowledge.js')
+    const {createResumeStore}=await import('./catalog-resume-store.js')
+    const {analyze}=await import('./catalog-engine.js')
+    const sends=role===publisher
+    const waiting=role==='android'&&!sends
+    const requests=[]
+    const local=window.fetch.bind(window)
+    window.fetch=async (input,options)=>{
+      const url=new URL(input,location.href)
+      if(url.origin===location.origin) return local(input,options)
+      requests.push(url.hostname)
+      if(!automatic||!sends||url.origin!=='https://www.wikidata.org') throw Error('unexpected request')
+      const q=url.searchParams
+      if(q.get('search')==='Aube') return Response.json({search:[{id:'Q42',label:'Aube',description:'film de 2019'}]})
+      const claim=value=>({mainsnak:{datavalue:{value}}})
+      if(q.get('ids')==='Q42') return Response.json({entities:{Q42:{id:'Q42',labels:{fr:{value:'Aube'}},
+        descriptions:{fr:{value:'Résumé synthétique'}},claims:{P31:[claim({id:'Q11424'})],
+          P577:[claim({precision:11,time:'+2019-01-01T00:00:00Z'})],P57:[claim({id:'Q7'})]}}}})
+      if(q.get('ids')==='Q7') return Response.json({entities:{Q7:{id:'Q7',labels:{fr:{value:'Cinéaste fictif'}}}}})
+      throw Error('unexpected query')
+    }
     const {mount}=await import('./catalog-ui.js')
     const key=await crypto.subtle.importKey('raw',new Uint8Array(32),'AES-GCM',false,['encrypt','decrypt'])
     const identity={profileId:crypto.randomUUID(),origin:location.origin,prefix:'synthetic'}
@@ -30,22 +55,40 @@ async function scenario(role){
       async put(path,body){if(!(await fetch('blob?'+encodeURIComponent(path),{method:'PUT',body})).ok) throw Error('put')}
     }
     let scans=0
-    const session={access:'owner',signal:new AbortController().signal,entries,revision:1,hasEntry:id=>index.has(id),
+    const session={id:'synthetic',openCatalogKnowledge:()=>createKnowledge(session,key,identity),
+      openResumeStore:()=>createResumeStore(session,key,identity),access:'owner',signal:new AbortController().signal,entries,revision:1,hasEntry:id=>index.has(id),
       openMediaCatalog:()=>createCatalog(session,key,identity,remote),
       async refreshCatalogIndex(){scans++;return {at:Date.now()}}}
     const seed=await session.openMediaCatalog()
     await seed.load()
     const state={remoteCatalog:true,consentChosen:true}
-    if(role==='android') state.analysisRun={id:crypto.randomUUID(),stage:'waiting',remaining:45,roots:['a'],attempt:1,retryAt:Date.now()+3600000}
-    await seed.save([],state)
+    if(automatic&&sends) Object.assign(state,{metadataTaskId:crypto.randomUUID(),automaticRoots:['a'],followedRoots:['a'],
+      onlineConfig:{profile:'standard',enabled:true,automatic:true,providers:['wikidata']}})
+    if(waiting) state.analysisRun={id:crypto.randomUUID(),stage:'waiting',remaining:45,roots:['a'],attempt:1,retryAt:Date.now()+3600000}
+    await seed.save(automatic&&sends?analyze(entries).rows:[],state)
     seed.close()
     let last,failed=false
     const view=mount(session,{index:()=>index,mediaProgress:e=>last=e,report:()=>{failed=true}})
     await view.load()
-    if(role==='web') await view.start(['a'])
+    if(sends&&!automatic) await view.start(['a'])
+    if(automatic&&sends){
+      for(let i=0;i<150&&!failed&&!['done','partial','failed'].includes(last?.phase);i++)
+        await new Promise(resolve=>setTimeout(resolve,200))
+      if(last?.origin!=='auto'||last.phase!=='done'||last.matched!==1)
+        throw Error('automatic '+last?.phase+' '+last?.summary)
+    }
+    const verify=row=>{
+      if(requests.length!==(automatic&&sends?3:0)||scans!==Number(sends)) throw Error('unexpected replay '+requests.length+' '+scans)
+      const item=row?.editorial
+      if(automatic&&(!item?.automatic||item.id!=='Q42'||item.provider!=='Wikidata'||item.summary!=='Résumé synthétique'||
+        item.directors?.[0]!=='Cinéaste fictif'||String(item.year)!=='2019'||row.conflicts?.length)) throw Error('metadata parity '+JSON.stringify(item))
+    }
+    const initial=await session.openMediaCatalog()
+    verify((await initial.load()).rows[0])
+    initial.close()
     const card=()=>document.querySelector('.mc-card')?.textContent||''
     if(!card().includes('Aube')) throw Error('initial card '+card()+' '+last?.phase)
-    if(role!=='web'&&last?.phase!=='received') throw Error('missing receipt')
+    if(!sends&&last?.phase!=='received') throw Error('missing receipt')
     let target='Aurore',command=await report('ready')
     for(let i=0;i<200;i++){
       if(command==='edit'){
@@ -66,10 +109,11 @@ async function scenario(role){
         const check=await session.openMediaCatalog()
         const {rows,state}=await check.load()
         check.close()
-        if(rows.length!==1||rows[0].title!==target||scans!==Number(role==='web')) throw Error('parity')
-        if(role==='android'&&state.analysisRun?.attempt!==1) throw Error('lost retry')
+        if(rows.length!==1||rows[0].title!==target) throw Error('parity')
+        verify(rows[0])
+        if(waiting&&state.analysisRun?.attempt!==1) throw Error('lost retry')
         if(target==='Aurore'){
-          if(role==='android'&&!document.querySelector('#catalog-progress').textContent.includes('45 recherches reportées')) throw Error('lost count')
+          if(waiting&&!document.querySelector('#catalog-progress').textContent.includes('45 recherches reportées')) throw Error('lost count')
           target='Crépuscule'
           command=await report('first')
           continue
@@ -90,7 +134,7 @@ const server=createServer(async(req,res)=>{
   const name=path.slice(token.length)
   if(['web','fedora','android'].includes(name)){
     res.setHeader('Content-Type','text/html')
-    return res.end(`<!doctype html><meta charset="utf-8"><main id="catalog-home"></main><aside id="catalog-progress"></aside><script type="module">(${scenario})('${name}')</script>`)
+    return res.end(`<!doctype html><meta charset="utf-8"><main id="catalog-home"></main><aside id="catalog-progress"></aside><script type="module">(${scenario})('${name}','${publisher}',${!!automatic})</script>`)
   }
   if(/^[a-z0-9-]+\.js$/.test(name)){
     res.setHeader('Content-Type','text/javascript')
@@ -132,9 +176,10 @@ async function wait(condition){
 try{
   const page=await browser.newPage()
   page.on('pageerror',console.error)
-  await page.goto(url+'web')
-  await wait(()=>reports.has('web'))
-  gtk=spawn('python3',['-c',`import gi,sys
+  const launch=async role=>{
+    if(role==='web') return page.goto(url+'web')
+    if(role==='fedora'){
+      gtk=spawn('python3',['-c',`import gi,sys
 gi.require_version("WebKit2","4.1")
 gi.require_version("Gtk","3.0")
 from gi.repository import Gtk,WebKit2
@@ -144,12 +189,18 @@ window.add(view)
 window.show_all()
 view.load_uri(sys.argv[1])
 Gtk.main()`,url+'fedora'],{stdio:'inherit'})
-  adb('reverse','--no-rebind','tcp:'+port,'tcp:'+port)
-  reverse=true
-  adb('shell','am','start','-W','-a','android.intent.action.VIEW','-d',url+'android','-p','org.chromium.webview_shell')
+      return
+    }
+    adb('reverse','--no-rebind','tcp:'+port,'tcp:'+port)
+    reverse=true
+    adb('shell','am','start','-W','-a','android.intent.action.VIEW','-d',url+'android','-p','org.chromium.webview_shell')
+  }
+  await launch(publisher)
+  await wait(()=>reports.has(publisher))
+  for(const role of roles) if(role!==publisher) await launch(role)
   await wait(()=>reports.size===3&&[...reports.values()].every(s=>s==='done'))
   assert.ok(vault.size>=3)
-  for(const bytes of vault.values()) assert.ok(!bytes.includes('Aurore')&&!bytes.includes('Crépuscule'))
+  for(const bytes of vault.values()) assert.ok(!['Aurore','Crépuscule','Cinéaste fictif','Résumé synthétique'].some(text=>bytes.includes(text)))
 }finally{
   gtk?.kill()
   server.close()
