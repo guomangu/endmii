@@ -47,7 +47,10 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     query.value=snapshot.query
     visit(state.detail,state.legacy)
     summary.scrollLeft=snapshot.x
-    for(const rail of rails()) rail.scrollLeft=snapshot.rails.get(rail.dataset.group)||0
+    for(const rail of rails()){
+      rail.scrollLeft=snapshot.rails.get(rail.dataset.group)||0
+      rail.syncWindow?.()
+    }
     const node=[...home.querySelectorAll('[data-focus]')].find(n=>n.dataset.focus===snapshot.focus)
     node?.focus({preventScroll:true})
     window.scrollTo(0,snapshot.y)
@@ -112,7 +115,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     for(const c of name) hue=(hue*31+c.codePointAt(0))%360
     node.style.setProperty('--hue',String(hue))
     node.dataset.art=String(hue%4)
-    const poster=el('b',Array.from(name).slice(0,35).join(''))
+    const poster=el('b')
     poster.dataset.mark=Array.from(name)[0]||''
     poster.setAttribute('aria-hidden','true')
     const resume=list.find(r=>source(r)?.resume>0)
@@ -153,8 +156,95 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
       body.append(more)
     }
   }
+  function sagaCard(group){
+    const id='saga:'+group.id
+    const node=action('',id,b=>open({family:'saga',group:group.id},b),'mc-card mc-saga-card')
+    node.dataset.target=opaque(id)
+    node.dataset.type='saga'
+    const poster=el('b')
+    poster.dataset.mark=Array.from(group.label)[0]||''
+    poster.setAttribute('aria-hidden','true')
+    let hue=0
+    for(const c of group.label) hue=(hue*31+c.codePointAt(0))%360
+    node.style.setProperty('--hue',String(hue))
+    node.dataset.art=String(hue%4)
+    node.append(poster,el('span',group.label),el('small',group.total+(group.total===1?' titre':' titres')))
+    for(const list of group.items){
+      const cover=list.find(row=>source(row)&&row.editorial?.poster&&isVerified(row))
+      if(cover){art.show(poster,cover);break}
+    }
+    return node
+  }
+  // Two inert spacers keep a continuous native scrollbar for large libraries.
+  function railContent(line,g,lifetime){
+    const size=g.visible.length
+    const make=i=>{
+      const node=g.sagas?sagaCard(g.visible[i]):card(g.visible[i],g.id)
+      if(node) node.dataset.index=String(i)
+      return node
+    }
+    const large=size>120
+    let start=-1,end=-1,stride=0,gap=0
+    const spacer=n=>{
+      const node=el('div','','mc-rail-spacer')
+      node.setAttribute('aria-hidden','true')
+      node.style.flex='0 0 '+(stride*n-gap)+'px'
+      return node
+    }
+    function paint(index,force=false){
+      if(!large&&line.childElementCount) return
+      if(!force&&index>=start+8&&index<end-16) return
+      const first=large?Math.max(0,Math.min(index-24,size-72)):0
+      const last=large?first+72:size
+      if(!force&&first===start&&line.childElementCount) return
+      const left=line.scrollLeft
+      const existing=new Map([...line.querySelectorAll('.mc-card')].map(n=>[Number(n.dataset.index),n]))
+      const focused=document.activeElement
+      const nodes=[]
+      if(first) nodes.push(spacer(first))
+      for(let i=first;i<last;i++){
+        const node=existing.get(i)||make(i)
+        if(node) nodes.push(node)
+      }
+      if(last<size) nodes.push(spacer(size-last))
+      line.replaceChildren(...nodes)
+      if(nodes.includes(focused)) focused.focus({preventScroll:true})
+      start=first
+      end=last
+      line.scrollLeft=left
+    }
+    function resize(){
+      if(!line.childElementCount) line.append(make(0))
+      gap=parseFloat(getComputedStyle(line).columnGap)||0
+      stride=line.querySelector('.mc-card').getBoundingClientRect().width+gap
+      if(stride) paint(Math.floor(line.scrollLeft/stride),true)
+    }
+    if(large){
+      line.syncWindow=()=>{if(line.childElementCount&&stride) paint(Math.floor(line.scrollLeft/stride))}
+      line.addEventListener('scroll',line.syncWindow,{signal:lifetime})
+      window.addEventListener('resize',()=>{if(line.childElementCount) resize()},{signal:lifetime})
+    }
+    line.addEventListener('keydown',event=>{
+      const node=event.target.closest('.mc-card')
+      if(!node) return
+      const current=Number(node.dataset.index)
+      const target={Home:0,End:size-1,ArrowLeft:current-1,ArrowRight:current+1}[event.key]
+      if(!Number.isInteger(target)||event.altKey||event.ctrlKey||event.metaKey) return
+      event.stopPropagation()
+      event.preventDefault()
+      if(target<0||target>=size) return
+      if(large&&(target<start||target>=end)){
+        line.scrollLeft=target*stride
+        paint(target)
+      }
+      const next=line.querySelector('[data-index="'+target+'"]')
+      next?.focus({preventScroll:true})
+      next?.scrollIntoView({block:'nearest',inline:'nearest'})
+    },{signal:lifetime})
+    return ()=>large?resize():paint(0,true)
+  }
   function panel(section,f,g,offsets,lifetime=tracker.signal){
-    const visit=b=>open({family:f.id,group:g.id},b)
+    const visit=b=>open({family:f.id,group:g.sagas?null:g.id},b)
     const box=el('article','','mc-panel'), head=el('div','','mc-panel-head')
     const h=el('h3'), line=el('div','','mc-rail')
     box.dataset.cards=String(g.visible.length)
@@ -163,7 +253,8 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     h.append(action(g.label,g.id,visit))
     const all=action('Voir tout','all:'+g.id,visit)
     all.setAttribute('aria-label','Voir tout · '+g.label)
-    head.append(h,el('small',String(g.total)),all)
+    if(g.sagas&&state.family==='saga') head.append(el('small',g.total+' saga'+(g.total===1?'':'s')))
+    else head.append(h,el('small',String(g.total)),all)
     line.dataset.group=opaque(g.id)
     line.setAttribute('aria-label',g.label)
     line.setAttribute('role','group')
@@ -174,11 +265,13 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     }
     box.append(head,line)
     section.append(box)
+    const mount=railContent(line,g,lifetime)
     const draw=()=>{
       if(line.childElementCount) return
       line.style.height=''
-      fill(line,g.visible,g.id)
+      mount()
       line.scrollLeft=offsets.get(line.dataset.group)||0
+      line.syncWindow?.()
     }
     draw()
     if(g.visible.length>1){
@@ -223,8 +316,9 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
   const titleCount=f=>f.titles+(f.titles===1?' titre':' titres')
   const familyCount=f=>titleCount(f)+' · '+f.groups.length+(f.groups.length===1?' groupe':' groupes')
   function family(f,offsets){
-    f={...f,groups:homeGroups(f)}
+    if(f.id!=='saga') f={...f,groups:homeGroups(f)}
     const section=el('section','','mc-family'), head=el('div','','mc-family-head')
+    section.dataset.family=f.id
     const name=el('h2')
     name.append(action(f.label,'family:'+f.id,b=>open({family:f.id,group:null},b)))
     if(home.dataset.center===f.label && f.groups.length===1) head.hidden=true
@@ -237,6 +331,10 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     }else head.append(el('small',familyCount(f)))
     section.append(head)
     body.append(section)
+    if(f.id==='saga'){
+      panel(section,f,{id:'saga:rail',sagas:true,label:'Toutes les sagas',visible:f.groups,total:f.groups.length},offsets)
+      return section
+    }
     const limit=state.limits[f.id]||10
     panels(section,f,f.groups.slice(0,limit),offsets)
     if(limit<f.groups.length) section.append(action('Afficher 10 groupes de plus','expand:'+f.id,b=>{
@@ -271,6 +369,10 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
       if(sort.value==='Nom') matches.sort((a,b)=>a.label.localeCompare(b.label,'fr'))
       if(sort.value==='Effectif') matches.sort((a,b)=>b.total-a.total)
       if(!matches.length) list.append(el('p','Aucun groupe trouvé.'))
+      if(f.id==='saga'){
+        if(matches.length) panel(list,f,{id:'saga:directory',sagas:true,label:'Toutes les sagas',visible:matches,total:matches.length},offsets,session.signal)
+        return
+      }
       const shown=matches.slice(0,(state.page+1)*10)
       allocate(shown)
       panels(list,f,shown,offsets,session.signal)
@@ -351,7 +453,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
           target?.querySelector('button')?.focus({preventScroll:true})
         })
         summary.append(jump)
-        if(pages[index].some(g=>g.visible.length)) sections.push({jump,section:family(item,offsets)})
+        if(item.id==='saga'||pages[index].some(g=>g.visible.length)) sections.push({jump,section:family(item,offsets)})
         else body.append(action(item.label+' · '+titleCount(item),'compact:'+item.id,
           b=>open({family:item.id,group:item.catalogue?.id||null},b),'mc-group-link'))
       }
