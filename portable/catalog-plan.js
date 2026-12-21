@@ -94,3 +94,36 @@ export function* requestPlan(groups,config,allowed,goal='essential'){
   counts.limit=Math.min(counts.eligible*config.limits.group,config.limits.task,config.limits.daily)
   return counts
 }
+
+// No transport here. Only the batch dispatcher supplies actual request/cache totals.
+export function diagnosis(list,config,allowed,identity){
+  const linked=new Set(), blockers=new Set()
+  let manual=false,automatic=false,identified=false,record=false,image=false
+  for(const row of list){
+    identified||=!ambiguousSource(row)
+    record||=!!row.editorial?.id
+    image||=!!(row.editorial?.poster||row.editorial?.image)
+    for(const ep of row.editorial?.episodes||[]){
+      if(ep.id==null||ep.showId!=null&&ep.showId!==row.editorial.id) continue
+      const proof=row.providerPosition
+      if(row.season===ep.season&&row.episodes?.includes(ep.number)||
+         proof?.mapping==='verified'&&proof.provider===row.editorial.provider&&proof.showId===row.editorial.id&&
+         proof.episodeId===ep.id&&proof.absolute===row.absolute&&Number.isSafeInteger(row.absolute))
+        linked.add(JSON.stringify([row.editorial.provider,row.editorial.id,ep.id]))
+    }
+    const provider=row.type==='series'?'tvmaze':['film','music'].includes(row.type)?'wikidata':null
+    if(!allowed(row)||row.personal) blockers.add('Confidentialité ou périmètre')
+    else if(row.workConflict||row.conflicts?.length) blockers.add('Identités contradictoires')
+    else if(row.veto||row.separated||row.rejectedGroups?.length||row.pinned) blockers.add('Décision protégée')
+    else if(!provider||!config.enabled||!config.providers.includes(provider)) blockers.add('Service indisponible ou désactivé')
+    else if(!config.limits.providers||!config.limits.daily||!config.limits.group||!config.limits.task) blockers.add('Limite de recherche')
+    else if(!eligibleSource(row)||!(row.type==='music'?row.album:row.title)) blockers.add('Identification à confirmer')
+    else{
+      manual=true
+      if(!config.automatic) blockers.add('Mode automatique désactivé')
+      else if(identity(row)) automatic=true
+      else blockers.add(row.editorial?'Fiche conservée':'Preuves insuffisantes pour une recherche automatique')
+    }
+  }
+  return {identified,manual,automatic,record,image,linked:linked.size,blockers:[...blockers]}
+}

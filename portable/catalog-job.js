@@ -300,6 +300,8 @@ export function createJob(session,{onChange,onError}){
   }
   async function commit(delta,patch,options){
     if(!active()) return
+    if(delta.some(row=>row.workIdentity!==undefined||row.workConflict!==undefined))
+      delta=delta.map(({workIdentity,workConflict,...row})=>row)
     const next={...state,...patch}
     if(delta.some(row=>!allowed(row.id)||row.conflicts?.length)) throw new Error('Droit retiré ou choix en conflit.')
     const write=()=>store.save(delta,next,{...options,immutable:true})

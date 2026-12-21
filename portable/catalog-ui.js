@@ -1,13 +1,14 @@
+import {describeFormat} from './catalog-format.js'
 import {centerGroups} from './catalog-centers.js'
 import {createBrowser} from './catalog-browser.js'
 import {planPage} from './catalog-views.js'
 import {organizer} from './catalog-organize.js'
-import {isVerified,displayKey,groupStats,relatedSources,memberships} from './catalog-relations.js'
+import {resolveWorks,isVerified,displayKey,groupStats,relatedSources,memberships} from './catalog-relations.js'
 import {artworkView} from './catalog-art.js'
 import {compareRows} from './catalog-engine.js'
 import {createJob} from './catalog-job.js'
-import {autoEnrich} from './catalog-batch.js'
-import {settings,matchesFacets} from './catalog-plan.js'
+import {autoEnrich,automaticIdentity} from './catalog-batch.js'
+import {diagnosis,settings,matchesFacets} from './catalog-plan.js'
 import {resumeSearches} from './catalog-transport.js'
 import {providerMatrix,wikipediaCredit,renderAdditionalCredit} from './catalog-additional.js'
 import {scopedProvider,queryTitle,clearOnline,creditUrl,configureOnline,readKnownEpisodes} from './catalog-online.js'
@@ -34,7 +35,7 @@ function matchesText(text,term){
 const types={image:'Images',book:'Livres',manga:'Mangas',film:'Films',series:'Séries',music:'Musique',podcast:'Podcasts',audiobook:'Livres audio',unknown:'Non identifiés',bonus:'Bonus'}
 const audio=type=>['music','podcast','audiobook'].includes(type)
 const title=r=>audio(r.type) && r.album || r.title || r.name
-const review=r=>r.review || r.conflicts?.length || r.type==='unknown'
+const review=r=>r.workConflict || r.review || r.conflicts?.length || r.type==='unknown'
 const key=r=>r.group || r.id
 export function mount(session,actions){
   const home=document.getElementById('catalog-home'), bar=document.getElementById('catalog-progress')
@@ -227,6 +228,7 @@ export function mount(session,actions){
     extras=0
     ambiguous=new Set()
     sidecars=new Map()
+    components.clear()
     byId=new Map()
     groups=new Map()
     shelves=new Map()
@@ -237,18 +239,28 @@ export function mount(session,actions){
     queryCache=undefined
     available=false
   }
+  const components=new Map()
+  function indexComponent(row){
+    if(!row.group||row.removed||!source(row)) return
+    if(!components.has(row.group)) components.set(row.group,new Map())
+    components.get(row.group).set(row.id,row)
+  }
   function rebuild(){
     reset()
     revision=session.revision
     if(closed) return
     available=true
+    components.clear()
+    const projected=resolveWorks(rows.filter(row=>source(row)))
     const token=build
     let offset=0
     function step(later=false){
       if(token!==build || closed || session.revision!==revision) return
       const start=performance.now()
       while(offset<rows.length){
-        updateRow(rows[offset++])
+        const row=rows[offset++]
+        indexComponent(row)
+        updateRow(projected.get(row.id)||row)
         if(offset%128===0 && performance.now()-start>6) break
       }
       loading=offset<rows.length
@@ -288,7 +300,28 @@ export function mount(session,actions){
         if(work>4096 || delta.length>4096) return rebuild()
       }
       catalogVersion++
-      for(const row of delta) updateRow(row)
+      if(loading) return rebuild()
+      const touched=new Set()
+      for(const row of delta){
+        const old=byId.get(row.id)
+        if(old?.group){
+          touched.add(old.group)
+          components.get(old.group)?.delete(row.id)
+        }
+        indexComponent(row)
+        if(row.group) touched.add(row.group)
+        if(!row.group||row.removed||!source(row)) updateRow(row)
+      }
+      for(const group of touched){
+        const members=components.get(group)
+        if(!members?.size){components.delete(group);continue}
+        for(const row of resolveWorks(members.values()).values()){
+          const before=byId.get(row.id)
+          if(before?.workIdentity&&before.workIdentity===row.workIdentity&&
+             before.workConflict===row.workConflict&&JSON.stringify(before)===JSON.stringify(row)) continue
+          updateRow(row)
+        }
+      }
     }
   }
   let deferred, opening, intents=[], suspending=false
@@ -496,7 +529,7 @@ export function mount(session,actions){
     const scanning=progress.status==='running'
     rows=data.rows
 
-    removed=data.removed||[]
+    removed=(data.removed||[]).filter(row=>!row.rollback)
     rules=(data.state?.folderRules||[]).filter(rule=>rule.parent && session.hasEntry(rule.parent))
     previousCatalog=!!data.state?.previousCatalog
     progress=data.progress
@@ -953,6 +986,17 @@ export function mount(session,actions){
     back.dataset.mediaBack='true'
     body.append(back)
     describe(list)
+    const why=el('details','','mc-source-options')
+    why.append(el('summary','Pourquoi ce classement ?'))
+    const scope=scanRoots==null?null:new Set(scanRoots)
+    const result=diagnosis(list,config,row=>scanRoots!==undefined&&included(row,scope)&&!privateFolder(row),automaticIdentity)
+    const yes=value=>value?'oui':'non'
+    why.append(el('p',['Identification locale · '+yes(result.identified),'Recherche manuelle · '+yes(result.manual),
+      'Recherche automatique · '+yes(result.automatic),'Fiche obtenue · '+yes(result.record),
+      'Épisodes associés · '+result.linked,'Illustration · '+yes(result.image)].join(' — ')))
+    if(result.blockers.length) why.append(el('p',result.blockers.join(' · ')))
+    if(first.workConflict) why.open=true
+    body.append(why)
     if(!managing) body.append(browse.memberships(list))
     if(first.type==='image'){
       body.append(button('Ouvrir l’image',()=>play(list),'primary'),
@@ -1011,7 +1055,7 @@ export function mount(session,actions){
         play(shuffled)
       }))
     }
-    if(list.every(row=>byId.get(row.id)===row)) tools.append(button('Ajouter à la file',()=>enqueuePlayback(list)))
+    if(list.every(row=>byId.get(row.id)===row&&describeFormat(source(row)).playable)) tools.append(button('Ajouter à la file',()=>enqueuePlayback(list)))
     if(session.access==='owner') tools.append(button('Ajouter à une liste',()=>playlist(list)))
     body.append(tools)
     knownEpisodes=new Map()
@@ -1162,16 +1206,21 @@ export function mount(session,actions){
       panel.append(el('p',[position,episode.title,episode.date].filter(Boolean).join(' · ')))
     }
     if(row.date) panel.append(el('small',row.date))
+    const evidence=[row.reason,...(row.warnings||[]),row.suggestion,...(row.evidence||[])].filter(x=>typeof x==='string')
+    if(Number.isFinite(row.score)) evidence.push('Score local '+row.score)
+    if(evidence.length) panel.append(el('small',[...new Set(evidence)].join(' · ')))
     const controls=el('div','','actions')
+    const playable=describeFormat(file).playable||['book','manga'].includes(row.type)
     if(byId.get(row.id)!==row){
-      controls.append(button('Lire',()=>play([row]),'primary'),
+      if(playable) controls.append(button('Lire',()=>play([row]),'primary'))
+      controls.append(
         button('Afficher dans Fichiers',()=>{if(source(row)) actions.reveal(file)}))
       panel.append(controls)
       return panel
     }
     const options=el('details','','mc-source-options')
     options.append(el('summary','Plus d’options'))
-    controls.append(button('Lire',()=>play([row]),'primary'),button('Dans la file',()=>enqueuePlayback([row])))
+    if(playable) controls.append(button('Lire',()=>play([row]),'primary'),button('Dans la file',()=>enqueuePlayback([row])))
     const secondary=managing?controls:options
     secondary.append(button('Afficher dans Fichiers',()=>{if(source(row)) actions.reveal(file)}),
       button('Retirer de Médias',()=>{
@@ -1300,16 +1349,22 @@ export function mount(session,actions){
     if(session.access==='owner' && !loading && progress.status!=='running'){
       if(previousCatalog) nav.append(button('Restaurer le catalogue précédent',()=>job.finishMigration(true)),
         button('Valider le nouveau catalogue',()=>job.finishMigration(false)))
-      if(scanRoots!==undefined && !detail && groups.size) nav.querySelector('.mc-config')?.append(button('Réparer ce dossier',async()=>{
-        const snapshot=revision, roots=scanRoots
-        const {previewRepair}=await import('./catalog-job.js')
-        if(closed || snapshot!==session.revision || roots!==scanRoots) return
-        const {changes,preserved}=previewRepair([...session.catalogEntries?.()??session.entries],roots,byId)
+      if(scanRoots!==undefined && !detail) nav.querySelector('.mc-config')?.append(button('Réparer ce dossier',async()=>{
+        const snapshot=revision, roots=scanRoots, version=projectionVersion
+        const valid=()=>!closed&&!session.locked&&snapshot===session.revision&&roots===scanRoots&&version===projectionVersion
+        const {previewProgressively}=await import('./catalog-job.js')
+        if(!valid()) return
+        const previous=new Map([...rows,...removed].map(row=>[row.id,row]))
+        const report=await previewProgressively(session.catalogEntries?.()??session.entries,roots,previous,valid)
+        if(!report||!valid()) return
+        const {changes,preserved,added,recovered,missing,reclassified,merged,split,review}=report
         const panel=el('section')
-        panel.append(el('p',changes.length+' changements possibles · '+preserved+' décisions protégées'))
-        const label=r=>[title(r),r.arc,r.absolute??r.episodes?.join(', ')].filter(Boolean).join(' · ')
+        panel.append(el('p',added+' ajouts sans historique · '+recovered+' récupérations · '+missing+' disparitions observées · '+
+          reclassified+' réanalyses · '+merged+' regroupements · '+split+' scissions · '+preserved+' décisions protégées · '+review+' à confirmer'))
+        if(report.partial) panel.append(el('p','Index incomplet, disparitions non évaluées.'))
+        const label=r=>r?[title(r),r.arc,r.absolute??r.episodes?.join(', ')].filter(Boolean).join(' · '):'Ajout'
         for(const row of changes.slice(0,20)) panel.append(el('p',label(row.before)+' → '+label(row.after)+(row.protected?' · protégé':'')))
-        if(changes.length) panel.append(button('Relancer cette analyse',()=>snapshot===session.revision&&roots===scanRoots?start(roots):stale()))
+        if(changes.some(row=>!row.protected)) panel.append(button('Relancer cette analyse',()=>valid()?start(roots):stale()))
         panel.append(button('Fermer l’aperçu',()=>panel.remove()))
         nav.append(panel)
       }))
@@ -1394,7 +1449,7 @@ export function mount(session,actions){
       return
     }
     if(browsing){
-      browse.draw(active.values(),railOffsets,center?0:shelf('À identifier').size,projectionVersion)
+      browse.draw(active.values(),railOffsets,center?[...active.values()].filter(list=>list.some(review)).length:shelf('À identifier').size,projectionVersion)
       return
     }
     const terms=Object.entries(facets).map(([id,input])=>[id,input.value.split(',').map(term=>term.trim()).filter(Boolean)]).filter(([,terms])=>terms.length)
