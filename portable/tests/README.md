@@ -1,6 +1,6 @@
 # Vérification du client portable
 
-Depuis la racine avec le commit a302211 disponible, lancer `node portable/tests/catalog-upgrade-browser.mjs`. Chromium vérifie la migration depuis les modules RC31, la restauration, le reclassement, la création à neuf et le retour hors ligne aux deux largeurs. Les captures synthétiques restent sous `target/qa-rc32/`, hors Git. Compléter par les scénarios de consentement et de diffusion ci-dessous.
+Depuis la racine avec le commit a302211 disponible, lancer `node portable/tests/catalog-upgrade-browser.mjs`. Chromium vérifie la migration depuis les modules RC31, la restauration, le reclassement, la création à neuf, le choix de version, la diffusion vérifiée et le retour hors ligne aux deux largeurs. Les captures synthétiques restent sous `target/qa-rc32/`, hors Git. Compléter par les scénarios de consentement et de diffusion ci-dessous.
 
 Depuis la racine, `node portable/tests/relaunch.mjs` impose un envoi séquentiel pour interrompre la connexion après un seul bloc confirmé et vérifier la reprise après réouverture. Compléter avec `node --test portable/tests/parallel-upload.mjs` pour les transferts concurrents.
 

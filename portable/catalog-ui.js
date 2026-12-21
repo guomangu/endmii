@@ -942,29 +942,69 @@ export function mount(session,actions){
     }
     const units=el('div')
     body.append(units)
-    if(list.some(row=>row.arc)){
-      tools.append(button('Par arcs',()=>drawUnits(true)),button('Tous les épisodes',()=>drawUnits(false)))
+    const positions=new Map()
+    for(const row of list){
+      const episode=verifiedBroadcast(row)
+      if(episode) positions.set(row,episode)
     }
-    drawUnits(true)
-    function drawUnits(arcs){
+    const hasArcs=list.some(row=>row.arc)
+    if(hasArcs) tools.append(button('Par arcs',()=>drawUnits('arcs')))
+    if(hasArcs || positions.size) tools.append(button('Tous les épisodes',()=>drawUnits('all')))
+    if(positions.size) tools.append(button('Ordre de diffusion',()=>drawUnits('broadcast')))
+    drawUnits('arcs')
+    function drawUnits(mode){
       units.replaceChildren()
-      const groups=new Map()
-      const ordered=list.slice().sort((a,b)=>(arcs?(a.arcIndex??Infinity)-(b.arcIndex??Infinity):0)||
-        (a.absolute??Infinity)-(b.absolute??Infinity)||compareRows(a,b))
+      const groups=new Map(), slots=new Map()
+      const arcs=mode==='arcs', broadcast=mode==='broadcast'
+      const ordered=list.slice().sort((a,b)=>{
+        const x=positions.get(a), y=positions.get(b)
+        if(broadcast && (x||y)){
+          if(!x || !y) return x?-1:1
+          if(x.season!==y.season || x.number!==y.number) return x.season-y.season||x.number-y.number
+        }
+        return (arcs?(a.arcIndex??Infinity)-(b.arcIndex??Infinity):0)||
+          (a.absolute??Infinity)-(b.absolute??Infinity)||compareRows(a,b)
+      })
       for(const row of ordered){
-        const label=arcs && row.arc?[row.arcIndex!=null?'Arc '+String(row.arcIndex).padStart(2,'0'):'Arc',row.arc].join(' · '):row.season!=null?'Saison '+row.season:row.absolute!=null?'Numérotation absolue':row.disc!=null?(row.type==='audiobook'?'Partie ':'Disque ')+row.disc:row.edition||'Versions'
+        const episode=positions.get(row)
+        const label=broadcast?(episode?'Diffusion '+episode.season:'Épisodes à confirmer'):
+          arcs && row.arc?[row.arcIndex!=null?'Arc '+String(row.arcIndex).padStart(2,'0'):'Arc',row.arc].join(' · '):row.season!=null?'Saison '+row.season:row.absolute!=null?'Numérotation absolue':row.disc!=null?(row.type==='audiobook'?'Partie ':'Disque ')+row.disc:row.edition||'Versions'
         if(!groups.has(label)) groups.set(label,[])
-        groups.get(label).push(row)
+        const slot=row.type==='series' && row.absolute!=null && !review(row) && !row.separated?
+          JSON.stringify([label,row.group,row.absolute,episode?.id]):null
+        if(slot && slots.has(slot)) slots.get(slot).push(row)
+        else{
+          const versions=[row]
+          groups.get(label).push(versions)
+          if(slot) slots.set(slot,versions)
+        }
       }
       for(const [name,items] of groups){
         const section=el('details')
         section.open=groups.size===1 || items===groups.values().next().value
-        section.append(el('summary',name+' · '+items.length+' source(s) disponibles ici'))
+        section.append(el('summary',name+' · '+items.reduce((sum,rows)=>sum+rows.length,0)+' source(s) disponibles ici'))
         let offset=0
         const more=button('Voir la suite',append)
         section.append(more)
         function append(){
-          for(const row of items.slice(offset,offset+30)) section.insertBefore(version(row),more)
+          for(const rows of items.slice(offset,offset+30)){
+            const first=rows[0]
+            if(rows.length===1){section.insertBefore(version(first),more);continue}
+            const box=el('div'), select=el('select'), current=el('div')
+            select.setAttribute('aria-label','Version de l’épisode '+first.absolute)
+            for(const [i,row] of rows.entries()){
+              const file=source(row)
+              const text=['Version '+(i+1),row.edition,row.quality,file?.name?.split('.').pop()?.toUpperCase()].filter(Boolean)
+              select.add(new Option(text.join(' · '),row.id))
+            }
+            select.onchange=()=>{
+              const row=rows[select.selectedIndex]
+              if(row && source(row)) current.replaceChildren(version(row))
+            }
+            select.onchange()
+            box.append(select,current)
+            section.insertBefore(box,more)
+          }
           offset+=30
           more.hidden=offset>=items.length
         }
@@ -982,6 +1022,15 @@ export function mount(session,actions){
     const entry=knownEpisodes.get(node.dataset.episode)
     if(entry) node.textContent=[entry.name,entry.airdate,'TVmaze · CC BY-SA'].filter(Boolean).join(' · ')
   }
+  function verifiedBroadcast(row){
+    const proof=row.providerPosition, item=row.editorial
+    if(row.type!=='series' || item?.provider!=='TVmaze' || proof?.mapping!=='verified' ||
+      proof.provider!==item.provider || proof.showId!==item.id || !Number.isSafeInteger(row.absolute) ||
+      proof.absolute!==row.absolute || !Number.isSafeInteger(proof.episodeId)) return
+    const entries=item.episodes?.filter(e=>e.id===proof.episodeId && (e.showId==null || e.showId===item.id) &&
+      Number.isInteger(e.season) && Number.isInteger(e.number))
+    if(entries?.length===1) return entries[0]
+  }
   function version(row){
     const file=source(row), panel=el('article','','mc-version')
     if(!file) return panel
@@ -997,12 +1046,11 @@ export function mount(session,actions){
       fillEpisode(text)
       panel.append(text)
     }
+    const mapped=verifiedBroadcast(row)
+    if(row.absolute!=null && row.editorial?.provider==='TVmaze' && !mapped) panel.append(el('small','Épisode à confirmer'))
     for(const episode of row.editorial?.episodes||[]){
-      const proof=row.providerPosition
-      const verified=proof?.mapping==='verified' && proof.provider===row.editorial.provider &&
-        proof.showId===row.editorial.id && proof.episodeId===episode.id && Number.isSafeInteger(episode.id) &&
-        Number.isSafeInteger(row.absolute) && proof.absolute===row.absolute
-      const position=verified?proof.provider+' '+episode.season+'×'+episode.number:''
+      if(row.absolute!=null && !row.episodes?.length && mapped!==episode) continue
+      const position=mapped===episode?'TVmaze '+episode.season+'×'+episode.number:''
       panel.append(el('p',[position,episode.title,episode.date].filter(Boolean).join(' · ')))
     }
     if(row.edition || row.date) panel.append(el('small',[row.edition,row.date].filter(Boolean).join(' · ')))

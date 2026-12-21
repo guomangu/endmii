@@ -738,6 +738,7 @@ aside,.tools{gap:.6rem}
 #catalog-home .mc-feature p{color:white;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;max-width:60ch}
 .mc-feature small{color:#d7e8f6}
 .mc-feature .mc-cover{max-width:min(28cqi,175px)}
+#catalog-home .mc-feature button:not(.primary){background:#fff;color:#101428}
 #catalog-home .mc-feature .primary{background:white;color:#101428;border:0;border-radius:2rem;padding-inline:1.4rem}
 #catalog-home .mc-body>.actions>h3{font-size:clamp(1.12rem,2.1cqi,1.55rem);line-height:1.2}
 #catalog-home .mc-rail .mc-card{flex-basis:clamp(120px,37cqi,164px)}

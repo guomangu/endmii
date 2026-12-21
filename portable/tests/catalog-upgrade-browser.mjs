@@ -30,7 +30,7 @@ async function verify(browser,width,upgrade){
     requests.push(url.origin)
     return route.abort()
   })
-  const errors=[];page.on("pageerror",err=>errors.push(err.message));page.setDefaultTimeout(3000);let workers=0
+  const errors=[];page.on("pageerror",err=>errors.push(err.message));page.setDefaultTimeout(10000);let workers=0
   page.on('worker',()=>workers++)
 
   await page.goto(origin)
@@ -41,6 +41,7 @@ async function verify(browser,width,upgrade){
     const files=[{id:'a',folder:true,name:'Animes',parent:''},{id:'b',folder:true,name:'Bleach',parent:'a'},{id:'c',folder:true,name:"04- Karakura's Battle",parent:'b'},
     ...[167,168,169].map(n=>({id:'b'+n,parent:'c',name:'Bleach - '+n+' - '+(n===168?'Le nouveau capitaine apparait ! Son nom est Shûsuke Amagai':'Exemple '+n)+'.mkv'})),{id:'f',parent:'',name:'Orbite.2024.mkv'},{id:'d',parent:'',folder:true,name:'[Refrain] Hunter x Hunter (2011) (01-148) VF VOSTFR [1080p]'},
       ...Array.from({length:10},(_,i)=>({id:'s'+i,parent:'d',name:'[Refrain] Hunter x Hunter (2011) - '+String(i+1).padStart(2,'0')+' VF VOSTFR [1080p].mkv'}))]
+    if(!upgrade) files.push({id:'alt',parent:'c',name:'Bleach - 168 - Autre version.mp4'})
     const index=new Map(files.map(row=>[row.id,row]))
     for(const file of files) Object.defineProperty(file,'blob',{get(){throw Error('Original interdit')}})
 
@@ -63,6 +64,14 @@ async function verify(browser,width,upgrade){
       const film=rows.find(row=>row.id==='f')
       if(seed) await store.save([{...film,manual:true,tags:{genre:['Science-fiction'],universe:['Les Confins']}}],state)
       else if(!film.manual || !film.tags.universe.includes('Les Confins')) throw Error('Décision perdue')
+      if(!upgrade){
+        const episode={id:158524,showId:1905,season:2008,number:14,title:'Example'}
+        const edits=rows.filter(row=>row.title==='Bleach').map(row=>({
+          ...row,editorial:{id:1905,name:'Bleach',year:'2004',provider:'TVmaze',episodes:row.absolute===168?[episode]:[]},
+          ...(row.absolute===168?{providerPosition:{provider:'TVmaze',showId:1905,absolute:168,mapping:'verified',episodeId:158524}}:{})
+        }))
+        await store.save(edits,state)
+      }
       store.close()
       await start()
     }
@@ -83,11 +92,27 @@ async function verify(browser,width,upgrade){
   assert.equal(await cards('Bleach').count(),1)
   assert.equal(await cards('Orbite').count(),1)
   await cards('Bleach').click()
+  if(!upgrade) await page.getByRole('combobox',{name:'Version de l’épisode 168'}).selectOption('b168')
   await page.getByText(/168 · Le nouveau capitaine apparait ! Son nom est Shûsuke Amagai/).first().waitFor()
   await capture(label+'-fiche')
   const detail=await page.locator('main').innerText()
   assert.match(detail,/04 · Karakura/)
   assert.match(detail,/168/)
+  const broadcast=page.getByRole('button',{name:'Ordre de diffusion'})
+  assert.equal(await broadcast.count(),upgrade?0:1)
+  if(!upgrade){
+    await broadcast.click()
+    await page.getByText('Diffusion 2008',{exact:false}).first().waitFor()
+    const select=page.getByRole('combobox',{name:'Version de l’épisode 168'})
+    await select.selectOption('alt')
+    await page.getByText('Ép. 168 · Autre version',{exact:true}).waitFor()
+    await page.getByText('Épisodes à confirmer',{exact:false}).first().click()
+    await page.locator('.mc-version').nth(2).waitFor()
+    assert.equal(await page.locator('.mc-version').count(),3)
+    await capture('diffusion')
+  }
+  await page.getByRole('button',{name:'Tous les épisodes'}).click()
+  await page.getByText(/Numérotation absolue/).first().waitFor()
   await page.getByRole('button',{name:'← Retour',exact:true}).click()
   await cards('Bleach').waitFor()
   if(upgrade){

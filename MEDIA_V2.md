@@ -1,4 +1,4 @@
-# Media Center · RC31 Web et Linux 36
+# Media Center · RC32 Web et Linux 37
 
 ## Du dossier aux œuvres
 
@@ -7,6 +7,33 @@ Dans **Fichiers**, ouvrir le dossier puis choisir **Analyser ce dossier**. Le pr
 Le premier compteur progresse en fichiers examinés. La phase suivante compte les groupes à traiter. Les requêtes HTTP partent séparément, parfois plusieurs pour une œuvre, parfois aucune si le résultat est déjà disponible. Un bilan à zéro nouvelle association lors d’un second passage ne supprime pas les fiches du premier.
 
 Dans **Médias**, parcourir les œuvres ou ouvrir **Vérifiés**. Les corrections manuelles et les réglages techniques des fournisseurs ont quitté cette vue. Les anciennes associations et exclusions restent protégées. Pour arrêter les nouvelles recherches, ouvrir **Fiches et illustrations en ligne** et désactiver les associations automatiques. Les analyses explicites n’envoient aucun fichier média aux fournisseurs.
+
+## Recette V3
+
+Départ sur `a302211603c6f329e5265fc21b3c5fa76990cc1b000f0d6203d0bcacfd32022a`. La RC31 présentait Orbite trois fois et Hunter deux fois sur la page synthétique. Les trois épisodes absolus n’affichaient aucune carte Bleach sur cette page. La RC32 présente une carte par œuvre et conserve les destinations des groupes.
+
+Avec **Analyser ce dossier**, une branche numérotée concordant avec la série garde son numéro d’arc. Le suffixe du fichier fournit le titre de l’épisode. **Par arcs** et **Tous les épisodes** utilisent les données locales. Une correspondance vérifiée permet aussi **Ordre de diffusion**. Les épisodes non reliés restent accessibles. Le sélecteur de versions change le fichier proposé pour une même position absolue.
+
+Dans le panneau des fiches de Médias, **Réparer ce dossier** affiche les changements et les décisions protégées avant relance. Contrôler les résultats avant **Valider le nouveau catalogue**. La restauration concerne les sources éligibles de la génération sauvegardée encore présentes et inchangées. Les choix humains et les suppressions restent prioritaires.
+
+| Défauts | Vérification depuis la racine |
+|---|---|
+| C1–C3 | `catalog-automatic.mjs` et `catalog-folders.mjs` couvrent les arcs, les permutations, les sources ambiguës, les saisons et les bonus. |
+| C4–C5 | `catalog-automatic.mjs` couvre les positions manquantes, l’année de diffusion et les correspondances contradictoires. |
+| C6, C11 | `catalog-job.mjs` et `catalog-upgrade-browser.mjs` vérifient la reprise RC31, la fiche, le retour, la restauration et la conservation d’une décision manuelle. |
+| C7 | `catalog-art.mjs` et `catalog-drive-browser.mjs` couvrent l’affiche, le quota, la révocation et la réouverture. |
+| C8–C9, C14 | `catalog-views.mjs`, `catalog-v2-browser.mjs` et `catalog-views-bench.mjs` contrôlent les appartenances, l’unicité, la navigation et la taille du catalogue. |
+| C10, C12–C13 | `catalog-automatic.mjs` et `catalog-drive-browser.mjs` vérifient le bilan, les homonymes, les critères musicaux et la projection. Le stockage conserve des champs partagés répétés par source. |
+| F, G | `auto-login.mjs`, `password-browser.mjs`, `keyring-browser.mjs` et `policies-browser.mjs` utilisent des gestionnaires simulés. |
+| H | [Recette Cast](web/cast/README.md#validation) avec décodage Chromium et transport simulé. |
+
+Les fichiers de test du tableau sont sous [portable/tests](portable/tests/README.md). Les captures de la reprise à 390 et 1 366 px sont régénérées sous `target/qa-rc32`. Les fichiers vidéo sont représentés par des entrées synthétiques dont la lecture est interdite.
+
+Le 21 décembre 2026, le parcours public Chromium avec le seul titre « Bleach » a produit une intention, deux réponses HTTP 200 de [TVmaze](https://www.tvmaze.com/api), une fiche (1905), 366 épisodes et une image HTTP 200 réutilisée hors ligne. La position 2008×14 porte l’identifiant 158524. La liaison avec 168 repose sur une preuve synthétique dans le test. Aucune conversion universelle des positions par rang n’est supposée. Attribution des données TVmaze sous CC BY-SA.
+
+Sur Node 22.23.4, les cinq tailles 2 999, 3 000, 3 001, 16 000 et 100 000 donnent sept genres et 84 cartes planifiées. À 100 000, une exécution a mesuré 1 069 ms de construction, 129 ms de préparation et un pic cumulé du processus de 216 680 Kio. Ces mesures excluent le DOM. Pour 84 vignettes synthétiques de 32 000 octets, le deuxième passage relit 84 entrées contre 48 avant adaptation, sans éviction au lieu de 36. Les limites par octets et les refus du stockage priment.
+
+Le comparatif RC32 reproduit les résultats RC31 ci-dessous, ainsi que 432 noms correctement classés par les deux moteurs. La référence locale ne mesure ni les fiches ni les affiches ni la navigation du serveur complet. La PWA installée, les trousseaux physiques, les téléphones et les téléviseurs restent à qualifier. Le scénario Windows simulé de la RC31 ouvre neuf fois IndexedDB malgré une attente de zéro. Vérifier séparément le lanceur natif avant de conclure sur ce point.
 
 ## Essais RC31
 
@@ -37,11 +64,11 @@ node portable/tests/catalog-families.mjs "$out"
 
 Le corpus précédent de 432 cas reste couvert. Le regroupement local accepte les saisons préfixées du titre correspondant et les épisodes numérotés avec sous-titre. Une fiche confirmée par deux positions nommées peut enrichir localement les épisodes numérotés du même groupe si leurs positions existent chez le fournisseur. Les fichiers isolés ambigus ne suffisent pas à déclencher cet envoi.
 
-Une même source peut apparaître dans plusieurs rangées. La file dédoublonne les cibles reconnues par édition et position. Une appartenance commune ne prouve aucune identité. Une vidéo au titre incertain reste accessible sans être envoyée aux services. Les demandes en ligne exigent une autorisation. Sur une fiche Wikidata compatible, **Compléter les groupes depuis le cache** apparaît si des données valides peuvent remplir des champs absents sans requête.
+Une œuvre conserve ses appartenances dans plusieurs groupes. La V3 réserve une seule carte par page. La file dédoublonne les cibles reconnues par édition et position. Une appartenance commune ne prouve aucune identité. Une vidéo au titre incertain reste accessible sans être envoyée aux services. Les demandes en ligne exigent une autorisation. Sur une fiche Wikidata compatible, **Compléter les groupes depuis le cache** apparaît si des données valides peuvent remplir des champs absents sans requête.
 
 ## Données
 
-Le format chiffré du catalogue reste v1. La signature de classement 9 tient compte du contexte et des collisions. Un numéro absolu, la plage attendue, l’arc, une saison et les épisodes sont des champs distincts. La plage annoncée ne crée aucune source. Le classement Animés peut provenir du dossier ou d’une hypothèse sur le lot de diffusion. Les indications du nom restent distinctes des mesures.
+Le format chiffré du catalogue reste v1. La signature passe à 10 pour les vidéos et reste à 9 pour les extensions audio. Un numéro absolu, la plage attendue, l’arc, une saison et les épisodes sont des champs distincts. La plage annoncée ne crée aucune source. Le classement Animés peut provenir du dossier ou d’une hypothèse sur le lot de diffusion. Les indications du nom restent distinctes des mesures.
 
 Le [dictionnaire des axes](portable/catalog-views.js) associe chaque valeur à des sources autorisées et à ses preuves locales, éditoriales, manuelles ou de dossier. Les champs `tags` et `exclusions` portent les décisions. Les axes privés restent dans `localAxes` sur cet appareil. Le manifeste local contient jusqu’à 100 définitions dans `savedViews` et, pendant une migration, `previousCatalog`. Les numéros internes de l’index ne sont pas synchronisés. Une révocation invalide la projection.
 
