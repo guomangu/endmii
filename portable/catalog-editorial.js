@@ -9,7 +9,7 @@ export function wikiSearchRows(rows){
   if(!Array.isArray(rows)||rows.length>20||!rows.every(item=>wikiId(item?.id)&&
     (item.label==null||typeof item.label==='string'&&item.label.length<=240))) return
   return rows.filter(item=>item.label?.trim()).map(({id,label,description,match})=>({
-    id,label,description,...(typeof match?.text==='string'&&match.text.length<=140?{match:{text:text(match.text)}}:{})
+    id,label,...(typeof description==='string'?{description:description.slice(0,600)}:{}),...(typeof match?.text==='string'&&match.text.length<=140?{match:{text:text(match.text)}}:{})
   }))
 }
 const compact=value=>Object.fromEntries(Object.entries(value).filter(([,v])=>Array.isArray(v)?v.length:v!=null&&v!==''))

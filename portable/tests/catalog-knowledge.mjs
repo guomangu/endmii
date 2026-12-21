@@ -211,3 +211,14 @@ test('Wikidata · la projection conserve les autres candidats sans inventer de l
   await assert.rejects(db.resolve({...lookup,url:lookup.url+'s'},()=>Response.json({search:[{id:'x'},item]})),{code:'invalid'})
   db.close()
 })
+
+test('Wikidata · conserver seulement le libellé de correspondance utile dans le cache',async()=>{
+  const f=fixture(), c=await f.open()
+  const request={...spec,provider:'wikidata',url:'https://www.wikidata.org/w/api.php?action=wbsearchentities&search=Example'}
+  const row={id:'Q22',label:'Exemple',description:'film de 1985'}
+  await c.resolve(request,()=>Response.json({text:'hors projection',search:[
+    {...row,match:{text:'Example',language:'en',extra:'hors projection'}},
+    {...row,id:'Q23',match:{text:'X'.repeat(141)}}]}))
+  assert.deepEqual(await (await c.resolve(request,denied)).json(),{search:[
+    {...row,match:{text:'Example'}},{...row,id:'Q23'}]})
+})
