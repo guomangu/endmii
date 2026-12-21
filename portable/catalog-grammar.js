@@ -54,3 +54,19 @@ export function atypical(cohort,value,member){
   if(gap<=Math.max(center*.35,4*mad)) return false
   return value<center?'short':value/center<2.2&&value/center>1.8?'double':'long'
 }
+
+// A library may contain one directory per season instead of one per show.
+// Parse only recognised distribution suffixes. A pack of several works
+// cannot supply an identity to every descendant.
+export function animeDirectory(name){
+  if(/\.trickplay$|\b(?:movies|films|series|séries|ovas)\b.*\b(?:movies|films|series|séries|ovas)\b/iu.test(name)) return
+  const label=separators(name).replace(/[._\s]+/g,' ').trim()
+  if(/\(\d{1,4} *- *\d{1,4}\)/.test(label)&&!/\(\d{4} *- *\d{4}\)/.test(label)) return
+  const year=label.match(/\(((?:19|20)\d\d)\)/)?.[1]
+  const season=label.match(/ +(?:- *)?\(?(?:saison|season|s) *(\d{1,3})\)?(?= |$)/i)
+  const title=label.replace(/^\[[^\]]{1,64}\] +/,'')
+    .replace(/ +(?:- *)?(?:\(?(?:saison|season|s) *\d{1,3}\)?|int[ée]grale?|\((?:19|20)\d\d(?: *- *\d{4})?\)|\[?(?:720p|1080p|2160p|vostfr|multi|bdrip|bluray|vf)\]?)(?= |$).*$/iu,'')
+    .replace(/ +-$/,'').trim()
+  if(!title||/^(?:saison|season|s|disc|partie|part|arc|volume|vol|lot|disque) *\d+\b|^(?:vf|vostfr|hd|4k|\d+p|extras?|bonus|films?|movies|ovas?|sp[ée]ciaux|private|priv[ée])$/iu.test(title)) return
+  return {title,season:season?+season[1]:undefined,year:year?+year:undefined}
+}

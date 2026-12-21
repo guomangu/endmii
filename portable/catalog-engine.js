@@ -1,5 +1,5 @@
 import {audio,video,describeFormat} from './catalog-format.js'
-import {separators,comparable,datedTitle,genre,positionAfterTitle,resolution,atypical} from './catalog-grammar.js'
+import {animeDirectory,separators,comparable,datedTitle,genre,positionAfterTitle,resolution,atypical} from './catalog-grammar.js'
 import {displayKey} from './catalog-relations.js'
 
 // Pure data boundary. Only values known to the authorised index cross it.
@@ -313,18 +313,65 @@ function classify(e,folders,stem,isAudio,neighbours,sequence){
   if(arc) row.arc=arc[1]
   const season=seasonFolder(arc?above:parent,arc?third:above)
   const base=(arc?1:0)+(season?1:0)
-  const contextTitle=[parent,above,third][base]
+  const rawTitle=[parent,above,third][base]
+  const library=folders[base+1]
+  const mixed=animation&&rawTitle&&(/ trickplay$/iu.test(rawTitle)||/\b(?:movies|films|series|séries|ovas)\b.*\b(?:movies|films|series|séries|ovas)\b/iu.test(rawTitle))
+  const show=!mixed&&animation&&rawTitle&&!generic.test(rawTitle)&&/^anim[ée]s?$/i.test(clean(string(library?.name,1024)))&&animeDirectory(rawTitle)
+  const contextTitle=mixed?'':show?show.title+(show.year?' ('+show.year+')':''):rawTitle
+  function localSeries(){
+    const result=group('series',show.title,folders[base].id)
+    // Keep the physical root for related sources, share the library key
+    // only when the file agrees with the folder or supplies no title.
+    result.group=JSON.stringify(['series',key(show.title),library.id,show.year??null])
+    if(show.year) result.year=show.year
+    return result
+  }
+  if(show&&season&&show.season!=null&&+season[1]!==show.season){
+    row.reason='Saisons contradictoires'
+    return row
+  }
+  if(show&&!neighbours){
+    const bare=/^(?:(?:e|ep|épisode|episode) *)?(\d{1,4})(?:v\d{1,2})?$/iu.exec(label)
+    const position=bare&&+bare[1]
+    if(position&&!resolution(position)&&!(position>=1800&&position<=2099)){
+      row.folderOnly=true
+      if(sequence) row.sequence=true
+      if(season||show.season!=null){
+        row.episodes=[position]
+        row.season=season?+season[1]:show.season
+      }else row.absolute=position
+      const result=localSeries()
+      if(!sequence&&!season&&!arc&&show.season==null){
+        result.review=true
+        result.reason='Série proposée par le dossier, position à confirmer'
+      }
+      return result
+    }
+  }
   if(!season&&contextTitle){
     const packed=absoluteSeries(row,stem,contextTitle,group,neighbours,sequence)
     if(packed) return packed
     const absolute=absoluteLabel(stem,contextTitle)
     if(absolute&&!generic.test(contextTitle)&&
-      (absolute.prefix||!neighbours&&(arc&&animation||sequence&&animation))){
+      (absolute.prefix||!neighbours&&(arc&&animation||sequence&&animation||show&&absolute.suffix))){
       if(!absolute.prefix) row.folderOnly=true
       if(!absolute.prefix&&sequence) row.sequence=true
       row.absolute=absolute.position
       if(absolute.suffix) row.episodeTitle=absolute.suffix
       if(absolute.revision) row.releaseRevision=absolute.revision
+      if(show){
+        if(show.season!=null){
+          row.episodes=[row.absolute]
+          row.season=show.season
+          delete row.absolute
+        }
+        const result=localSeries()
+        if(!absolute.prefix&&!sequence&&!arc&&show.season==null){
+          result.review=true
+          result.reason='Série proposée par le dossier, position à confirmer'
+        }
+        return result
+      }
       const dated=datedTitle.exec(contextTitle)
       if(dated){
         row.year=+dated[2]
@@ -376,10 +423,14 @@ function classify(e,folders,stem,isAudio,neighbours,sequence){
     if(n!=null&&season&&+n!==+season[1]){ row.reason='Saisons contradictoires'; return row }
     if(named&&numbered&&named[3]) row.episodeTitle=named[3]
     row.episodes=episodes
-    if(n!=null||season) row.season=Number(n??season[1])
+    if(n!=null||season||show?.season!=null) row.season=Number(n??season?.[1]??show.season)
     else { row.reason='Saison à confirmer'; return row }
     if(!title||!prefix&&generic.test(title)) return row
     if(!prefix&&!(named&&matchesShow(named[1]))) row.folderOnly=true
+    if(show&&(title===contextTitle||matchesShow(title))){
+      if(show.season!=null&&row.season!==show.season){row.reason='Saisons contradictoires';return row}
+      return localSeries()
+    }
     const dated=datedTitle.exec(title)
     if(dated){
       row.year=+dated[2]
@@ -545,7 +596,7 @@ function contextualize(row,stem,context){
 
 // Private comparison token, stored inside the encrypted record. It records
 // only the dependencies used by classify/contextualize, never content equality.
-export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?12:13
+export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?12:14
 function dependencies(e,folders,stem,context,proof){
   const b=candidateOf(context.series.get(e.parent))
   let series=null
