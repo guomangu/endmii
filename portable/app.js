@@ -7,7 +7,7 @@ import {createWindowsProfiles,maxProfileBytes,decodeProfile} from './windows-pro
 import {exportWebProfile,importWebProfile,authorizeAuto,setProfileBridge,listProfiles,prepareProfile,saveProfile,unlockProfile,forgetProfile,setAuto,touchProfile,watchProfile,flushProfile,replaceProfileAnchor,rotateProfilePassword} from './local-profiles.js'
 import {androidProfiles} from './android-profiles.js'
 import {defaultSort,compareEntries,normalizeSearch as normalize} from './sort.js'
-import {decodeAccessFile,inspectIncoming,readQR,encodeAccessFile} from './access-file.js'
+import {decodeAccessFile,inspectIncoming as inspectLegacy,readQR,encodeAccessFile} from './access-file.js'
 import {defaultOrigin,parseLink,defaultLinkRoute,validateLaunchBase,restoreContext,accessCode,launchUrl,useLinkProfile,bindLinkStorage,persistLinkRoute,forgetLinkProfile,newLinkRoute,setLinkRoute,resetLinkOrigin,linkOriginPersistent} from './link-origin.js'
 import {confirmCreationOrigin,desktopAction,receivedAccess,startPair,receiveAccess,stopHandoff,qr} from './handoff.js'
 import {join,approve,ShareError} from './sharing.js'
@@ -4716,15 +4716,26 @@ function closePasteLink(){
   $('paste-link-form').reset()
   $('paste-link-status').textContent=''
 }
+async function inspectIncoming(url){
+  if(typeof url==='string' && /^(?:https:\/\/[^?#]+)?#pub1=/.test(url)){
+    const fragment=url.slice(url.indexOf('#'))
+    const {publicationOrigin}=await import('./publication.js')
+    return {fragment,origin:publicationOrigin(fragment),webBase:url.slice(0,url.indexOf('#')),kind:'link'}
+  }
+  return inspectLegacy(url)
+}
 function dispatchLink(fragment,incoming){
   linkReceived=true
   localView(false)
-  if(fragment.startsWith('#link=')){
+  if(fragment.startsWith('#pub1=')){
+    void openGuest(fragment,'',{original:(incoming.webBase || location.origin+location.pathname)+fragment})
+  }else if(fragment.startsWith('#link=')){
     if(!incoming || incoming.fromPage) desktopAction('guest',fragment,incoming?.webBase)
     void openGuest(fragment,'',incoming)
   }else receiveAccess(fragment,login,incoming)
 }
 function confirmIncoming({origin,webBase,direct,fragment}){
+  if(fragment.startsWith('#pub1=')) return true // guest() confirms before the first request.
   if(direct) return fragment.startsWith('#pair=') ||
     confirm('Ouvrir ce partage directement sur le stockage S3 '+origin+' ? Ce serveur verra votre adresse IP. Continuez uniquement si vous reconnaissez cette adresse.')
   return confirm((webBase?'Site d’émission · '+webBase+'\n':'')+'Contacter le service de partage avancé '+origin+' ? Il verra votre adresse IP. Continuez uniquement si vous lui faites confiance.')
@@ -4744,7 +4755,7 @@ async function acceptIncoming(url,fromPage=false){
 }
 function dispatchPageLink(fragment){
   linkReceived=true
-  if(fragment.startsWith('#pub1=')){void openGuest(fragment);return}
+  if(fragment.startsWith('#pub1=')){localView(false);void openGuest(fragment);return}
   try{void acceptIncoming(pageAddress(fragment),true)}
   catch{error('Lien GUUU invalide. Vérifiez le site et le chemin du lien original.')}
 }
@@ -4948,8 +4959,8 @@ $('paste-link-form').onsubmit=async event=>{
 window.guuuReceiveLink=url=>{
   if(location.origin!=='https://appassets.androidplatform.net' || window!==window.top) return false
   try{
-    const link=parseLink(url)
     if(!url.startsWith('https://guuu.fr/s/#')) return false
+    const link=url.startsWith('https://guuu.fr/s/#pub1=')?{fragment:url.slice(url.indexOf('#'))}:parseLink(url)
     if(waiting || !availableForLink() || $('paste-link-dialog').open || hasSecretInput()){
       // Android expects a synchronous receipt. Only acknowledge a request
       // retained in this window. Full validation precedes any action.
@@ -4974,6 +4985,7 @@ $('defer-link').onclick=()=>{
 }
 function pageAddress(fragment){
   if(location.search) throw Error()
+  if(fragment.startsWith('#pub1=')) return location.origin+location.pathname+fragment
   if(fragment.startsWith('#code=')){
     if(!/^#code=GUUU[12][.][A-Za-z0-9_-]+$/.test(fragment)) throw Error()
     return fragment.slice(6)

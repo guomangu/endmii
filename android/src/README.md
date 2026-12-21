@@ -39,3 +39,7 @@ Le catalogue refuse la reprise automatique sur Android. La lecture utilise [Atom
 Exécuter `node --test portable/tests/local-profiles.mjs` depuis la racine pour le port simulé. Sur appareil de test, modifier un dossier, fermer immédiatement et rouvrir avec le mot de passe seul. Contrôler aussi le délai avec un port bloqué, puis une interruption de processus pendant l’écriture. Le test simulé ne valide pas le Keystore matériel.
 
 Pour `https://guuu.fr/s/#code=`, `AppLink.java` filtre le domaine et la représentation canonique. Le routeur portable vérifie ensuite le ticket intérieur. Aucun autre domaine n’est enregistré. Pour une adresse personnalisée, privilégier le collage dans l’application. Tester avec `bash tests/app-link.sh` puis une intention froide et chaude dans un profil de test. WebView utilise la saisie manuelle lorsque la détection QR native est indisponible.
+
+Le filtre officiel accepte aussi les enveloppes `#pub1=` en base64url canonique.
+Le module portable vérifie le schéma avant de proposer le relais à confirmer.
+Une réception pendant un transfert utilise la file temporaire existante.
