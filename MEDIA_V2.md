@@ -4,6 +4,14 @@ Les rangées **Sagas** et **Séries** permettent de parcourir chaque collection 
 
 Le bilan de **Fichiers → Analyser ce dossier** sépare les œuvres locales des recherches en ligne. **Détail par dossier** indique les titres associés aux sous-dossiers directs et les sources à identifier. Plusieurs saisons peuvent appartenir à la même série. Un dossier vide ou technique ne crée aucune œuvre. Dans Médias, le nombre de titres de la rubrique Animés ouvre la grille complète.
 
+## Vérifier les rangées en RC38
+
+Après ouverture, contrôler la rangée **Séries** puis relancer **Analyser ce dossier** pour recalculer les anciens regroupements vidéo. Les dossiers d’épisode ou de saison doivent correspondre à la numérotation du fichier. Deux séries homonymes rangées dans des bibliothèques indépendantes ne sont pas fusionnées sur leur seul titre.
+
+Sur quatre arborescences simulées de *Inside No 9*, les 18 épisodes répartis en trois saisons donnent une fiche au lieu de 18 ou 3 en RC37. Le test Chromium `node portable/tests/catalog-rails-browser.mjs` vérifie les rangées de 52 et 300 séries, les sagas, le retour et le clavier aux largeurs de 390 et 1 366 pixels.
+
+Au-delà de 120 cartes, le défilement renouvelle une fenêtre de 72 cartes. En essai synthétique local sur 50 000 titres, la dernière carte est accessible. Le premier rendu a pris 1,87 s contre 1,43 s en RC37, qui limitait la rangée aux 48 premières cartes. Ces mesures ponctuelles dépendent de la machine.
+
 ## Vérifier le classement des animés en RC37
 
 Dans **Transferts**, « 36 œuvres en local · Recherches en ligne 7 / 7 » indique que les sept recherches prévues sont terminées. Les requêtes API et les réponses réutilisées depuis le cache se comptent séparément. Une fiche complète peut demander plusieurs appels. Le classement local reste disponible hors ligne. Pour lire le détail dans Médias, développer **Bilan**, puis **Détail par dossier** après l’analyse d’un dossier.
