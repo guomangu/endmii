@@ -6,7 +6,7 @@ import {createBrowser} from './catalog-browser.js'
 import {planPage} from './catalog-views.js'
 import {organizer} from './catalog-organize.js'
 import {seriesComponent,resolveWorks,isVerified,displayKey,groupStats,relatedSources,memberships} from './catalog-relations.js'
-import {artworkView,workAsset} from './catalog-art.js'
+import {artworkView,workAsset,videoPosters} from './catalog-art.js'
 import {compareRows} from './catalog-engine.js'
 import {createJob,legacySource,parserStamp} from './catalog-job.js'
 import {refreshPlan,autoEnrich,automaticIdentity,publicIdentity} from './catalog-batch.js'
@@ -72,7 +72,7 @@ export function mount(session,actions){
       scanRoots!==undefined && included(row,scanRoots===null?null:new Set(scanRoots)) && !privateFolder(row)
     if(!commons&&(!poster || provider!=='TVmaze') || !active() || posterAttempts.has(ref) || retryPoster.get(ref)>Date.now()) return
     posterAttempts.add(ref)
-    const api=scopedProvider(session,{taskId,groupId:row.group||row.id,allowed:active,signal:session.signal})
+    const api=scopedProvider(session,{taskId,groupId:commons?'commons:'+item.id:row.group||row.id,allowed:active,signal:session.signal})
     try{
       const blob=await (commons?api.illustration(item.id):item.episodeId?api.episodeImage(poster):api.poster(poster))
       retryPoster.delete(ref)
@@ -84,7 +84,7 @@ export function mount(session,actions){
   },actions.localArt && ((row,valid)=>{
     const file=source(row)
     if(file && (file.thumbnail||audio(row.type))) return ()=>actions.localArt(file,valid)
-  }),()=>{decoded++})
+  }),()=>{decoded++},videoPosters(session,()=>actions.index(),privateFolder))
   let removed=[], rules=[]
   const services=[...providerMatrix,{id:'commons',label:'Wikimedia Commons',enabled:true}]
   const availableServices=services.filter(item=>item.enabled).map(item=>item.id)
@@ -991,13 +991,16 @@ export function mount(session,actions){
       stats=await runAutomatic(signatureForRun())
     }
     if(!alive(run)) return
+    let unmeasured=0
     if(run.origin==='user'&&owner()&&!network&&typeof session.chunks==='function'){
       const scope=roots===null?null:new Set(roots)
       const current=()=>alive(run)&&owner()&&session.revision===generation
       const eligible=row=>current()&&allowed(row)&&included(row,scope)&&!privateFolder(row)&&!row.personal&&
-        !row.excluded&&!row.partial&&!row.removed&&!row.conflicts?.length&&source(row)?.name===row.name
+        !row.excluded&&!row.partial&&!row.removed&&!row.formatConflict&&!row.conflicts?.length&&source(row)?.name===row.name&&
+        source(row).size===row.size&&(source(row).parent||'')===(row.parent||'')
       const videos=rows.filter(row=>row.technical?.version!==1&&Number.isSafeInteger(row.size)&&row.size>=1024&&
         /\.(mkv|webm|mp4|mov|m4v|avi)$/i.test(row.name)&&eligible(row))
+      unmeasured=videos.length
       const controller=run.inspection=new AbortController()
       const stop=()=>controller.abort()
       lifetime.signal.addEventListener('abort',stop,{once:true})
@@ -1013,12 +1016,15 @@ export function mount(session,actions){
               const technical=await inspectVideo(session,row,controller.signal)
               if(technical.width||technical.audio.length||technical.subtitles.length) batch.push({row,technical})
               failures=0
-            }catch{failures=controller.signal.aborted?3:failures+1}
+            }catch(error){
+              // A damaged header must not prevent inspection of the next video.
+              failures=controller.signal.aborted?3:error.code==='HEADER'||error instanceof RangeError?0:failures+1
+            }
             finally{clearTimeout(timeout)}
             processed++
           }
-          if(batch.length&&current()) await job.saveAutomatic(batch.map(({row,technical})=>({...row,technical})),
-            ()=>batch.every(({row})=>eligible(row)&&byId.get(row.id)===row))
+          if(batch.length&&current()&&await job.saveAutomatic(batch.map(({row,technical})=>({...row,technical})),
+            ()=>batch.every(({row})=>eligible(row)&&byId.get(row.id)===row))) unmeasured-=batch.length
           await ready()
         }
       }finally{lifetime.signal.removeEventListener('abort',stop)}
@@ -1051,6 +1057,7 @@ export function mount(session,actions){
     }
     const note=[incomplete?'Analyse partielle':'Analyse terminée',
       remoteCatalog?(network||blocked||problem?'Publication en attente':'Publication confirmée'):'Catalogue local',
+      unmeasured?'En-têtes vidéo non lus · '+unmeasured:'',
       problem,blocked?blocked+' lot(s) en attente de droits':'',sagas,
       snapshot?'Instantané du Drive · '+date:'',
       growth('series','série'),growth('episodes','épisode'),
@@ -1983,7 +1990,7 @@ export function mount(session,actions){
     panel.append(heading)
     if(file.media?.duration) panel.append(el('small',Math.round(file.media.duration/60)+' min'))
     const {quality,languages}=technicalLabels(row,file)
-    const details=[managing&&row.arc,managing&&row.absolute!=null&&!row.sourceChapters?'Numéro absolu '+row.absolute:'',row.part?'Partie '+row.part:'',row.edition,quality,...languages].filter(Boolean)
+    const details=[managing&&row.arc,managing&&row.absolute!=null&&!row.sourceChapters?'Numéro absolu '+row.absolute:'',row.part?'Partie '+row.part:'',row.edition,quality,row.technical?.width&&row.technical?.height?row.technical.width+' × '+row.technical.height:'',...languages].filter(Boolean)
     if(details.length) panel.append(el('p',details.join(' · ')))
     if(row.type==='series') for(const number of row.episodes||[]){
       if(row.editorial?.episodes?.some(e=>e.season===row.season && e.number===number)) continue

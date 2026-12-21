@@ -129,9 +129,43 @@ export async function createArtCache(session,key,identity,db=catalogBackend(iden
   return {save,read,purge}
 }
 
+// Only a unique companion in the same authorized folder can illustrate a video.
+export function videoPosters(session,index,privateFolder){
+  let revision,posters
+  const key=(entry,stem)=>JSON.stringify([entry.parent,stem.normalize('NFC').toLowerCase()])
+  return row=>{
+    if(session.access!=='owner'||!session.chunks||!['film','anime','series'].includes(row.type)) return
+    const entries=index(),file=entries?.get(row.id)
+    if(!file||!session.hasEntry(row.id)||privateFolder(row)) return
+    if(!posters||revision!==session.revision){
+      revision=session.revision
+      posters=new Map()
+      for(const entry of entries.values()){
+        const match=!entry.folder&&/^(.+)-poster\.jpe?g$/i.exec(entry.name)
+        if(!match) continue
+        const id=key(entry,match[1])
+        posters.set(id,posters.has(id)?null:entry)
+      }
+    }
+    const poster=posters.get(key(file,file.name.replace(/\.[^.]+$/,'')))
+    if(!poster||poster.partial||poster.excluded||poster.trash||poster.trashed||poster.pending||poster.temporary||!session.hasEntry(poster.id)||!(poster.size>0&&poster.size<=2*1024**2)) return
+    const version=session.revision
+    return async valid=>{
+      const active=()=>valid()&&session.revision===version&&session.hasEntry(poster.id)&&!privateFolder(row)
+      const {safeCover}=await import('./audio-tags.js')
+      if(!active()) return
+      for await(const bytes of session.chunks(poster.id,0,{signal:session.signal,mediaRange:true})){
+        try{if(active()&&bytes.length===poster.size) return safeCover(bytes)}
+        finally{bytes.fill(0)}
+        break
+      }
+    }
+  }
+}
+
 // Read the local cache before asking the authorized loader. No URL from the network
 // or a file name can become an image source.
-export function artworkView(session,load,local,onDecoded){
+export function artworkView(session,load,local,onDecoded,posterFor){
   let pending, generation=0
   const shared=new Map(), urls=new Set(), targets=new WeakMap(), queue=new Set()
   let observer,running=0
@@ -175,14 +209,25 @@ export function artworkView(session,load,local,onDecoded){
     const token=generation
     let near=false,image,epoch=0
     const valid=()=>near&&generation===token&&node.isConnected&&allowed(row)
+    const companion=scope==='work'&&posterFor?.(row)
     const preview=scope==='source' && local?.(row,valid)
-    const ref=remote || (preview && 'local:'+row.id)
+    const ref=companion?'poster:'+row.id:remote || (preview && 'local:'+row.id)
     if(!ref) return
-    async function draw(){
+    async function draw(retry=true){
       if(!valid()) return
       const attempt=epoch
       if(!shared.has(ref)){
         const request=(async()=>{
+          if(companion){
+            const blob=await companion(valid).catch(()=>undefined)
+            if(!valid()) return
+            if(blob){
+              const url=URL.createObjectURL(blob)
+              urls.add(url)
+              return url
+            }
+            if(!remote) return
+          }
           if(!remote){
             const blob=await preview()
             if(!blob||!valid()) return
@@ -204,6 +249,7 @@ export function artworkView(session,load,local,onDecoded){
           urls.add(url)
           return url
         })()
+        request.current=valid
         shared.set(ref,request)
         const release=()=>{if(shared.get(ref)===request) shared.delete(ref)}
         request.then(url=>{
@@ -216,9 +262,13 @@ export function artworkView(session,load,local,onDecoded){
             for(const [key,entry] of shared) if(entry.url===oldest) shared.delete(key)
           }
           request.url=url
+          delete request.current
         },release)
       }
-      const url=await shared.get(ref)
+      const request=shared.get(ref)
+      const url=await request
+      // Another instance may have scrolled away during the shared read.
+      if(!url&&retry&&valid()&&attempt===epoch&&!request.current()) return draw(false)
       if(!url || !valid() || attempt!==epoch) return
       report('disponible')
       const img=new Image()
@@ -252,7 +302,7 @@ export function artworkView(session,load,local,onDecoded){
     },{rootMargin:'540px 320px',scrollMargin:'0px 320px'})
     observer.observe(node)
   }
-  return {clear,release,show,forRow(row){
+  return {clear,release,show,posterFor,forRow(row){
     const token=generation
     return {allowed:()=>allowed(row)&&generation===token,save:async(item,blob,live)=>{
       const valid=()=>allowed(row)&&generation===token&&live()

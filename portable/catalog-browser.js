@@ -185,19 +185,25 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     }
     // Select only from the current, authorized projection. Never turn a
     // folder label into a search or persist a member as the saga's cover.
-    let preview
+    let preview,cached
     for(const list of group.items){
       for(const row of list){
         const item=row.editorial
-        if(!(item?.poster||item?.image||item?.commonsTitle)||!workAsset(item)||!source(row)) continue
+        if(!source(row)) continue
+        if(!art.posterFor?.(row)&&(!(item?.poster||item?.image||item?.commonsTitle)||!workAsset(item))){
+          // Earlier Wikidata records could have an encrypted cover but no P18 field.
+          if(item?.provider==='Wikidata'&&workAsset(item)) cached??=row
+          continue
+        }
         if(!preview||row.id===group.coverId) preview=row
       }
       if(preview&&(!group.coverId||preview.id===group.coverId)) break
     }
+    preview??=cached
     if(preview) art.show(poster,preview,'work',state=>{
       if(state!=='affichée') return
       const explicit=preview.id===group.coverId
-      const name=(preview.manual?title(preview):preview.editorial.name)||title(preview)
+      const name=(preview.manual?title(preview):preview.editorial?.name)||title(preview)
       node.dataset.preview=explicit?'cover':'member'
       node.setAttribute('aria-description',(explicit?'Couverture · ':'Aperçu · affiche de ')+name)
     })

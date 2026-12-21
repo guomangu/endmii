@@ -70,11 +70,12 @@ test('Wikidata — une seule requête complémentaire pour les crédits et la sa
     const ids=new URL(url).searchParams.get('ids')
     calls.push(ids)
     if(ids==='Q1') return Response.json({entities:{Q1:{id:'Q1',labels:{fr:{value:'Ciel'}},
-      claims:{P179:claim('Q2'),P161:claim('Q3'),P175:claim('https://localhost/')}}}})
+      claims:{P18:[{mainsnak:{datavalue:{value:'Ciel.jpg'}}}],P179:claim('Q2'),P161:claim('Q3'),P175:claim('https://localhost/')}}}})
     return Response.json({entities:{Q2:{labels:{fr:{value:'Saga'}}},Q3:{labels:{en:{value:'Lily'}},descriptions:{fr:{value:'Comédienne'}}}}})
   },async()=>{})
   const result=await p.details({provider:'Wikidata',id:'Q1'})
   assert.deepEqual(calls,['Q1','Q2|Q3'])
+  assert.equal(result.commonsTitle,'Ciel.jpg')
   assert.equal(result.saga,'Saga')
   assert.equal(result.cast[0].bio,'Comédienne')
   assert.equal(result.cast[0].name,'Lily')

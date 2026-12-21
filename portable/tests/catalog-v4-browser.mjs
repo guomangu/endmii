@@ -112,6 +112,7 @@ async function verify(browser,width){
     Object.fromEntries(nodes.map(el=>[el.getAttribute('aria-label'),el.querySelectorAll('.mc-card').length])))
   assert.deepEqual(genres,{'Science-fiction':52,Drame:51})
   const unique=async()=>{
+    await page.locator('.mc-rail .mc-card,.mc-grid .mc-card').first().waitFor({state:'attached'})
     const groups=await page.locator('.mc-rail,.mc-grid').evaluateAll(nodes=>nodes.map(el=>
       [...el.querySelectorAll('.mc-card')].map(card=>card.dataset.target)))
     assert.ok(groups.some(ids=>ids.length))

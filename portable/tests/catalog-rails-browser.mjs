@@ -23,6 +23,34 @@ async function verify(browser,width,count){
   const errors=[];page.on("pageerror",err=>errors.push(err.message));page.setDefaultTimeout(12000);let workers=0
   page.on('worker',()=>workers++)
   await page.goto(origin)
+  if(width===1366&&count===300){
+    // Use real observation, authenticated-block interface, JPEG parsing and decode.
+    await page.evaluate(async()=>{
+      const {artworkView,videoPosters}=await import('/catalog-art.js')
+      const jpeg=await new Promise(resolve=>document.createElement('canvas').toBlob(resolve,'image/jpeg'))
+      const row={type:'film',id:'v',parent:'p',name:'2023.Elemental.mkv'}
+      const entries=new Map([['v',row],['p1',{id:'p1',parent:'p',name:'2023.Elemental-poster.jpg',size:jpeg.size}]])
+      const controller=new AbortController()
+      window.posterReads=0
+      const session={access:'owner',revision:1,hasEntry:id=>entries.has(id),signal:controller.signal,
+        async *chunks(){window.posterReads++;yield new Uint8Array(await jpeg.arrayBuffer())}}
+      const art=artworkView(session,null,null,null,videoPosters(session,()=>entries,()=>false))
+      const box=document.createElement('b')
+      box.id='test-poster'
+      box.style.cssText='display:block;width:180px;height:240px;position:absolute;top:5000px'
+      document.body.append(box)
+      art.show(box,row,'work')
+      window.closeTestPoster=()=>{controller.abort();box.remove();scrollTo(0,0)}
+    })
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
+    assert.equal(await page.evaluate(()=>window.posterReads),0)
+    for(const y of [3900,0,4900]){
+      await page.evaluate(top=>scrollTo({top,behavior:'instant'}),y)
+      await page.waitForFunction(visible=>!!document.querySelector('#test-poster img')===visible,!!y)
+    }
+    assert.equal(await page.evaluate(()=>window.posterReads),1)
+    await page.evaluate(()=>window.closeTestPoster())
+  }
   const firstPaint=await page.evaluate(async count=>{
     const {createMemoryIndexBackend}=await import('/local-index.js')
     const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])

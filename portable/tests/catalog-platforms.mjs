@@ -57,8 +57,18 @@ async function scenario(role,publisher,automatic){
       async get(path){return new Uint8Array(await (await fetch('blob?'+encodeURIComponent(path),{cache:'no-store'})).arrayBuffer())},
       async put(path,body){if(!(await fetch('blob?'+encodeURIComponent(path),{method:'PUT',body})).ok) throw Error('put')}
     }
-    let scans=0
-    const session={id:'synthetic',openCatalogKnowledge:()=>createKnowledge(session,key,identity),
+    let scans=0,reads=0
+    // A single authenticated block with video, audio and subtitle TrackEntry elements.
+    async function* chunks(){
+      reads++
+      const bytes=new Uint8Array(4*1024**2)
+      bytes.set([0x1a,0x45,0xdf,0xa3,0x80,0x18,0x53,0x80,0x67,0xac,0x16,0x54,0xae,0x6b,0xa7,
+        0xae,0x8d,0x83,0x81,1,0xe0,0x88,0xb0,0x82,5,0,0xba,0x82,2,208,
+        0xae,0x8a,0x83,0x81,2,0x22,0xb5,0x9c,0x83,102,114,97,
+        0xae,0x8a,0x83,0x81,17,0x22,0xb5,0x9c,0x83,101,110,103])
+      yield bytes
+    }
+    const session={chunks,id:'synthetic',openCatalogKnowledge:()=>createKnowledge(session,key,identity),
       openResumeStore:()=>createResumeStore(session,key,identity),access:'owner',signal:new AbortController().signal,entries,revision:1,hasEntry:id=>index.has(id),
       openMediaCatalog:()=>createCatalog(session,key,identity,remote),
       async refreshCatalogIndex(){scans++;return {at:Date.now()}}}
@@ -82,6 +92,9 @@ async function scenario(role,publisher,automatic){
     }
     const verify=row=>{
       if(requests.length!==(automatic&&sends?3:0)||scans!==Number(sends)) throw Error('unexpected replay '+requests.length+' '+scans)
+      if(reads!==Number(!automatic&&sends)) throw Error('unexpected media reads '+reads)
+      if(!automatic&&(row?.technical?.width!==1280||row.technical.audio[0]!=='fra'||row.technical.subtitles[0]!=='eng'))
+        throw Error('track parity '+JSON.stringify(row?.technical))
       const item=row?.editorial
       if(automatic&&(!item?.automatic||item.id!=='Q42'||item.provider!=='Wikidata'||item.summary!=='Résumé synthétique'||
         item.country!=='États-Unis'||item.countries?.join('|')!=='États-Unis|France'||

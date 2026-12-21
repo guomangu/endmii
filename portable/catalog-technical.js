@@ -1,12 +1,12 @@
 // Display only dimensions and track tags read from the media. A filename,
 // editorial language or the presence of a sidecar does not attest a track.
-const names=new Intl.DisplayNames(['fr'],{type:'language',fallback:'none'})
+const names=Intl.DisplayNames&&new Intl.DisplayNames(['fr'],{type:'language',fallback:'none'})
 const aliases={fre:'fr',ger:'de',dut:'nl',chi:'zh',gre:'el',rum:'ro',cze:'cs'}
 function language(code){
   if(typeof code!=='string'||!/^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3}$/i.test(code)) return
   const base=code.toLowerCase().split('-')[0]
   if(['und','mul','zxx','mis'].includes(base)) return
-  try{return names.of(aliases[base]||base)}catch{return}
+  try{return names?names.of(aliases[base]||base):base}catch{return}
 }
 export function technicalLabels(row,file=row){
   const info=row.technical
@@ -29,7 +29,7 @@ export function technicalLabels(row,file=row){
 const blockSize=4*1024**2
 const tag=(b,i)=>String.fromCharCode(...b.subarray(i,i+4))
 const view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength)
-const check=ok=>{if(!ok) throw Error('En-tête incomplet')}
+const check=ok=>{if(!ok) throw Object.assign(Error('En-tête incomplet'),{code:'HEADER'})}
 function add(info,type,code){
   const values=info[type]
   if(values&&values.length<32&&language(code)&&!values.includes(code)) values.push(code)
