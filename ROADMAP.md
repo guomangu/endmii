@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-21T15:28:36+01:00_
+_Dernière mise à jour : 2026-12-21T15:45:01+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -44,5 +44,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Corpus ZIP de l’audit absent et aucune installation personnelle de test disponible dans cette recette isolée. Reprendre avec le kit original et un profil de qualification autorisé pour la PWA installée, le RPM installé et les métadonnées réelles. Comparatif synthétique et limites dans MEDIA_V2.md.
 - [-] **Médias · Recette complémentaire de l’audit RC38 sur RC39** (`BLOCKED` — 2026-12-21T15:23:35+01:00)
   - Code intégré et 605 tests Node réussis. Reprendre la recette visuelle à 390 et 1366 px avec BrowserOS Neo connecté et Chromium Playwright autorisé. Le MCP est absent et le lancement Chromium échoue avec EPERM. Voir portable/tests/README.md.
-- [ ] **RC39 · Catalogue partagé, fin fiable et sagas** (`IN_PROGRESS` — 2026-12-21T15:28:36+01:00)
-  - Intégrer les sagas, la convergence des appareils, le suivi des phases et la recette T01–T12 et S01–S12.
+- [ ] **RC39 · Catalogue partagé, fin fiable et sagas** (`IN_PROGRESS` — 2026-12-21T15:45:01+01:00)
+  - Quatre branches intégrées. BrowserOS, parité Chromium A/B/C et reprise à 100 000 sources vérifiés. Contrôler le rendu retardé, les builds finaux et la documentation.
