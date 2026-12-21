@@ -6,7 +6,7 @@ import {launchFixture} from './launch-fixture.mjs'
 const browser=await launchFixture()
 try{
   const traces=[]
-  for(const mode of ['quota','manual','login']){
+  for(const mode of ['migration','quota','manual','login']){
     const page=await browser.newPage()
     const origin='http://127.0.0.1:1420',errors=[]
     page.setDefaultTimeout(10000)
@@ -35,6 +35,10 @@ try{
       const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
       const identity={profileId:'device',prefix:'test',origin:'localhost'}
       const entries=[{id:'a',folder:true,name:'Séries',parent:''},{id:'v',name:'Aube (2011) S01E01.mkv',parent:'a'}]
+      if(mode==='migration'){
+        entries[0].name='Films'
+        entries[1].name='Aube.2011.MULTi.VFF.1080p.BluRay.x265.AC3-GROUP.mkv'
+      }
       const session={id:'synthetic',signal:new AbortController().signal,revision:1,access:'owner',entries,
         hasEntry:id=>entries.some(e=>e.id===id),
         refreshCatalogIndex:async()=>{scans++;return {at:Date.now()}},
@@ -42,11 +46,16 @@ try{
         openCatalogKnowledge:()=>createKnowledge(session,key,identity,db),
         openMediaCatalog:()=>createCatalog(session,key,identity,null,db)}
       const {rows}=analyze(entries,['a'])
+      if(mode==='migration'){
+        const {id,parent,name,signature}=rows[0]
+        rows[0]={id,parent,name,signature:signature.replace(/^classified:\[\d+,/,'unknown:[16,'),
+          title:'Aube 2011 AC3-GROUP',type:'unknown',review:true,group:'source:'+id}
+      }
       const taskId=crypto.randomUUID()
       const seed=await session.openMediaCatalog()
       await seed.load()
       await seed.save(rows,{metadataTaskId:taskId,automaticRoots:mode==='manual'?undefined:['a'],followedRoots:['a'],
-        onlineConfig:{profile:'standard',enabled:true,automatic:true,providers:['tvmaze']}})
+        onlineConfig:{profile:'standard',enabled:true,automatic:true,providers:mode==='migration'?['wikidata']:['tvmaze']}})
       seed.close()
       if(mode==='quota'){
         const task=await sha256(JSON.stringify(['task',session.id,taskId]))
@@ -76,6 +85,7 @@ try{
         requests.push(String(input))
         sent++
         const url=new URL(input)
+        if(mode==='migration'&&url.origin==='https://www.wikidata.org') return Response.json({search:[]})
         if(url.origin!=='https://api.tvmaze.com') throw Error('unexpected provider')
         const show={name:'Aube',id:321,premiered:'2011-01-01'}
         return Response.json(url.pathname.startsWith('/search')?[{show}]:
@@ -106,6 +116,21 @@ try{
       await unlock(mode==="quota")
       if(mode==='manual') await view.start(['a'])
     },mode)
+    if(mode==='migration'){
+      await page.waitForFunction(()=>eventsSeen.at(-1)?.phase==='done')
+      const inspect=()=>page.evaluate(()=>({scans,requests}))
+      const before=await inspect()
+      assert.equal(before.scans,1)
+      assert.equal(before.requests.length,1)
+      assert.equal(new URL(before.requests[0]).searchParams.get('search'),'Aube')
+      await page.evaluate(()=>unlock(false))
+      await page.waitForTimeout(2100)
+      assert.deepEqual(await inspect(),before)
+      assert.deepEqual(errors,[])
+      await page.close()
+      console.log('Reclassement RC42 unique à la connexion OK')
+      continue
+    }
     if(mode!=='quota'){
       await page.waitForFunction(()=>eventsSeen.at(-1)?.phase==='done')
       const trace=await page.evaluate(async()=>({requests,scans,series:(await inspectTask()).series,
