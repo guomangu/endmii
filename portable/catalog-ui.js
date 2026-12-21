@@ -7,7 +7,7 @@ import {resolveWorks,isVerified,displayKey,groupStats,relatedSources,memberships
 import {artworkView} from './catalog-art.js'
 import {compareRows} from './catalog-engine.js'
 import {createJob} from './catalog-job.js'
-import {autoEnrich,automaticIdentity} from './catalog-batch.js'
+import {autoEnrich,automaticIdentity,publicIdentity} from './catalog-batch.js'
 import {diagnosis,settings,matchesFacets} from './catalog-plan.js'
 import {resumeSearches} from './catalog-transport.js'
 import {providerMatrix,wikipediaCredit,renderAdditionalCredit} from './catalog-additional.js'
@@ -311,6 +311,21 @@ export function mount(session,actions){
         indexComponent(row)
         if(row.group) touched.add(row.group)
         if(!row.group||row.removed||!source(row)) updateRow(row)
+      }
+      // Reconsider direct provider links across distinct physical roots as well.
+      if(delta.some(row=>row.type==='series'&&(isVerified(row)||byId.get(row.id)?.editorial))||
+         [...touched].some(group=>[...(components.get(group)?.values()||[])].some(r=>r.type==='series'&&isVerified(r)))){
+        const pool=[]
+        for(const [group,members] of components){
+          if(touched.has(group)||[...members.values()].some(r=>r.type==='series'&&isVerified(r)))
+            pool.push(...members.values())
+        }
+        for(const row of resolveWorks(pool).values()){
+          const before=byId.get(row.id)
+          if(touched.has(row.group)||before?.workIdentity!==row.workIdentity||before?.workConflict!==row.workConflict)
+            updateRow(row)
+        }
+        return
       }
       for(const group of touched){
         const members=components.get(group)
@@ -996,6 +1011,18 @@ export function mount(session,actions){
       'Épisodes associés · '+result.linked,'Illustration · '+yes(result.image)].join(' — ')))
     if(result.blockers.length) why.append(el('p',result.blockers.join(' · ')))
     if(first.workConflict) why.open=true
+    const candidates=list.filter(row=>row.folderOnly&&!row.confirmedTitle&&row.type==='series'&&!review(row)&&
+      !row.workConflict&&!row.manual&&!row.personal&&!row.pinned&&!row.separated&&!row.veto&&!row.rejectedGroups?.length&&
+      !row.editorial&&byId.get(row.id)===row&&queryTitle(row.title)&&included(row,scope)&&!privateFolder(row))
+    if(session.access==='owner'&&online&&config.automatic&&config.providers.includes('tvmaze')&&
+       scanRoots!==undefined&&candidates.length&&candidates.every(row=>row.title===first.title)){
+      why.open=true
+      why.append(button('Autoriser la recherche TVmaze du titre « '+queryTitle(first.title)+' »',async()=>{
+        if(automaticController||!online||!config.automatic||!current(candidates)) return stale()
+        stopAutomatic()
+        await save(candidates.map(row=>({...row,confirmedTitle:publicIdentity(row)})),candidates)
+      }))
+    }
     body.append(why)
     if(!managing) body.append(browse.memberships(list))
     if(first.type==='image'){

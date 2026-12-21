@@ -3,7 +3,7 @@ import {openCatalog} from './catalog-store.js'
 
 // Classification stays under the user's control. Technical observations
 // describe the current index, never an older version of the same source.
-const personalFields=['watched','tags','exclusions','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups','favorite','history','resume','progress','providerChoice']
+const personalFields=['watched','tags','exclusions','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups','favorite','history','resume','progress','providerChoice','confirmedTitle']
 function protectedSource(row,group){
   return !!(row.manual||row.pinned||row.separated||row.veto||row.conflicts?.length||
     row.rejectedGroups?.includes(group)||row.editorial&&!row.editorial.automatic)
@@ -21,7 +21,7 @@ function refreshSource(prev,row){
   }
   const next={...prev}
   if(!protectedSource(prev,row.group)&&prev.editorial?.automatic&&row.type==='series'&&!prev.rejectedGroups?.includes(row.group)){
-    const fields=['season','episodes','absolute','episodeTitle','arc','arcIndex','releaseRevision','seriesRoot','group','anime','evidence','score','reason','warnings','suggestion','review']
+    const fields=['season','episodes','absolute','episodeTitle','arc','arcIndex','releaseRevision','seriesRoot','group','anime','evidence','score','reason','warnings','suggestion','review','folderOnly','sequence']]
     if(fields.slice(0,3).some(k=>JSON.stringify(prev[k])!==JSON.stringify(row[k]))){
       next.editorial={...prev.editorial,episodes:[],coverage:'partial'}
       delete next.editorial.schema
