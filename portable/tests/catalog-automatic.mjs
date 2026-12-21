@@ -352,3 +352,14 @@ test('V5 · seules les racines autorisées et directement corroborées partagent
   assert.equal(keys([first,{...second,veto:true},bare]).size,3)
   assert.equal(keys([first,{...second,edition:'Longue'},bare]).size,3)
 })
+
+test('36 œuvres locales restent comptées quand seules sept recherches sont autorisées',async t=>{
+  const {run,urls}=await fixture(t,()=>[])
+  const groups=Array.from({length:36},(_,i)=>[1,2,3].map(n=>({
+    ...series,id:i+'-'+n,group:'local-'+i,title:'Aube '+i,absolute:n,
+    name:(i<7?'Aube '+i+' - ':'')+n+'.mkv',folderOnly:i>=7
+  })))
+  const stats=await run(groups)
+  assert.deepEqual([stats.examined,stats.works,stats.total,stats.processed],[108,36,7,7])
+  assert.equal(urls.length,7)
+})
