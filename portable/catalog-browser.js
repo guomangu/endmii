@@ -166,6 +166,8 @@ export function createBrowser({home,body,button,el,source,opaque,art,representat
     const visit=b=>open({family:f.id,group:g.id},b)
     const box=el('article','','mc-panel'), head=el('div','','mc-panel-head')
     const h=el('h3'), line=el('div','','mc-rail')
+    box.dataset.cards=String(g.visible.length)
+    if(g.visible.length<=3) box.classList.add('mc-short')
     if(g.total===1 && f.id!=='resume') box.classList.add('mc-single')
     h.append(action(g.label,g.id,visit))
     const all=action('Voir tout','all:'+g.id,visit)
