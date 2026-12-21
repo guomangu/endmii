@@ -581,3 +581,22 @@ test('46 films · une recherche Wikidata invalide laisse les quatre associations
   assert.equal(stats.blocked,1)
   assert.equal(stats.errors,1)
 })
+
+test('RC43 · accents du titre, type et année vérifiés avant association',async t=>{
+  let clock=Date.now()+120000
+  t.mock.method(Date,'now',()=>clock)
+  const claim=value=>({mainsnak:{datavalue:{value}}})
+  const {saved,run}=await fixture(t,url=>{
+    clock+=8000
+    const params=url.searchParams
+    const n=params.get('search')?.slice(-1)||params.get('ids').slice(1)
+    const label='À l’école '+n,id='Q'+n
+    const entry={id,label,description:'film de 2001'}
+    if(params.get('search')) return {search:n==='4'?[entry,{...entry,id:'Q9'}]:[entry]}
+    return {entities:{[id]:{id,labels:{fr:{value:label}},claims:{
+      P31:n==='2'?[]:[claim({id:'Q11424'})],P577:[claim({precision:11,time:n==='3'?'+2002-01-01T00:00:00Z':'+2001-01-01T00:00:00Z'})]}}}}
+  })
+  const stats=await run([1,2,3,4].map(n=>[{id:'v'+n,group:'g'+n,type:'film',title:"A L'Ecole "+n,year:2001}]))
+  assert.equal(stats.matched,1)
+  assert.deepEqual(saved.map(x=>x.item.id),['Q1'])
+})

@@ -125,3 +125,47 @@ test('Films · les suffixes composés ne masquent ni le titre ni une mention inc
     assert.equal(automaticIdentity(row),undefined,suffix)
   }
 })
+
+test('RC43 · les volets conservent leur ordre sans polluer le titre soumis',()=>{
+  const {rows,sagas}=collection('[ Torrent9.cz ] Harry Potter Saga MULTI 1080p SubZero',[
+    "Harry Potter 1 A L'Ecole Des Sorciers 2001 1080P HDRiP MULTI VFF AC3 SUBFOCES X264-SubZero.mkv",
+    'Harry Potter 2 Et La Chambre Des Secrets 2002 1080P HDRiP MULTI VFF AC3 SUBFORCES X264-SubZero.mkv'])
+  assert.deepEqual(rows.sort((a,b)=>a.year-b.year).map(row=>[row.type,row.year,row.sagaHint?.rank,automaticIdentity(row)?.term]),[
+    ['film',2001,1,"Harry Potter A L'Ecole Des Sorciers"],
+    ['film',2002,2,'Harry Potter Et La Chambre Des Secrets']])
+  assert.equal(sagas[0].items.length,2)
+  assert.equal(collection('Exemple Saga',['Exemple 2 (2002).mkv']).rows[0].title,'Exemple 2')
+})
+
+test('RC43 · neuf intégrales, 140 fichiers synthétiques avec titres et années propres',()=>{
+  for(const [folder,n,suffix] of [
+    ['Resident.Evil.Collection',5,'MULTi.VFF.1080p.BluRay.x265.AC3.PROPER-BZBDR'],
+    ['Star.Wars.Hexalogie.1977-2005',6,'MULTi.1080p.BluRay.x264-LOST'],
+    ['The Ultimate Matrix Collection (1999-2003)',4,'VFF-ENG AC3 BluRay 1080p x264.GHT'],
+    ['Harry Potter Saga',8,'MULTI 1080p SubZero'],
+    ['The Hunger Games Integral (2012-2015)',4,'VF2-ENG AC3 BluRay 1080p x264.GHT'],
+    ['Fast and Furious Integrale',9,'FRENCH DVDRiP'],
+    ['Terminator Intégrale',6,''],
+    ['Walt Disney - Intégrale de 95 Animations de 1937 à 2007',95,'DVDRIP AVI MPEG FR Diablo'],
+    ['La Momie Trilogie',3,'1080p x264 ac3 mHDgz']
+  ]){
+    const paths=Array.from({length:n},(_,i)=>'Aventure '+(i+1)+' ('+(1937+i%70)+')'+(suffix?' '+suffix:'')+'.avi')
+    const {rows,sagas}=collection('[ Exemple.com ] '+folder+' '+suffix,paths)
+    assert.equal(rows.length,n)
+    assert.equal(sagas[0]?.items.length,n,folder)
+    for(const row of rows) assert.equal(automaticIdentity(row)?.term,row.name.split(' (')[0],row.name)
+  }
+})
+test('RC43 · date en préfixe et titres locaux sans année',()=>{
+  const {rows}=collection('Orbite Collection',['01 - 1937 - Aube.avi','[1977] Horizon.mkv','[003] Soleil (1981).mkv','1. La nuit.avi','Le matin.avi','sample.avi','VID_20201212.mp4'])
+  const byName=new Map(rows.map(row=>[row.title,row]))
+  for(const [name,year] of [['Aube',1937],['Horizon',1977],['Soleil',1981]]){
+    assert.equal(byName.get(name)?.year,year)
+    assert.equal(automaticIdentity(byName.get(name)).term,name)
+  }
+  for(const name of ['La nuit','Le matin']){
+    assert.equal(byName.get(name)?.type,'film')
+    assert.equal(automaticIdentity(byName.get(name)),undefined)
+  }
+  assert.equal(rows.filter(row=>automaticIdentity(row)).length,3)
+})

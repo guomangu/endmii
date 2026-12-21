@@ -226,13 +226,14 @@ function filmLabel(stem,label){
     .replace(/(?<=\b1080p)[ ._]SubZero$/iu,'')
     .replace(/(?<=\bac3)[ ._]mHDgz$/iu,'')
     .replace(/(?<=\bdvdrip)[ ._]avi[ ._]mpeg[ ._]fr[ ._]diablo$/iu,'').split(/[ ._]+/u)
-  const video=/^(?:2160p|1080[pi]|720p|480p|bluray|web-?dl|webrip|bdrip|dvdrip|[hx]26[45])$/iu
+  const video=/^(?:2160p|1080[pi]|720p|480p|bluray|web-?dl|webrip|bdrip|hdrip|dvdrip|[hx]26[45])$/iu
   const language=/^(?:multi|vf[fiq2]?|voa?|vostfr|french|truefrench|eng|fre)(?:-(?:vf[fiq2]?|voa?|eng|fre))*$/iu
-  const extra=/^(?:web|hdlight|xvid|divx|hevc|hdr(?:10)?|av1|ddp?|e?ac3|aac|dts|atmos|proper|repack|10bit)$/iu
+  const extra=/^(?:web|hdlight|xvid|divx|subfor?ces|hevc|hdr(?:10)?|av1|ddp?|e?ac3|aac|dts|atmos|proper|repack|10bit)$/iu
   if(!tokens.some(t=>video.test(t))||tokens.some(t=>!video.test(t)&&!language.test(t)&&!extra.test(t))) return label
   return packLabel(match[1])
 }
 
+const unconfirmedVideo='Vidéo sans identité confirmée'
 function classify(e,folders,stem,isAudio,neighbours,sequence){
   const row={...e,type:'unknown',title:clean(stem)||'Nom trop complexe',group:'source:'+e.id,review:true,reason:'Indices insuffisants'}
   const [parent='',above='',third='']=folders.map(f=>clean(string(f.name,1024)))
@@ -506,7 +507,7 @@ function classify(e,folders,stem,isAudio,neighbours,sequence){
   const parentYear=datedTitle.exec(parent)
   if(parentYear&&comparable(parentYear[1])===comparable(film)) film=parent
   const dated=/^(.+?)(?: [-–—])? \(?((?:18|19|20)\d\d)\)?$/.exec(film)
-  if(!dated){ row.title=film||label; row.reason='Vidéo sans identité confirmée'; return row }
+  if(!dated){ row.title=film||label; row.reason=unconfirmedVideo; return row }
   row.year=Number(dated[2])
   if(/\b(?:18|19|20)\d\d\b/.test(dated[1])&&!/^\d{4}(?: |$)/.test(dated[1])){
     row.reason='Plusieurs années possibles'
@@ -723,6 +724,15 @@ function attachSaga(row,proof){
     row.reason='Nom personnel ou opaque, classement local'
     return
   }
+  // The ordinal is part of the local ordering. Strip it only when the
+  // collection name agrees with the prefix and a subtitle follows.
+  if(row.type==='film'&&hint.explicit&&hint.rank){
+    const numbered=/^(.+?) (\d{1,3}) ((?:et|à|a|and) .+)$/iu.exec(row.title)
+    if(numbered&&Number(numbered[2])===hint.rank&&comparable(numbered[1])===comparable(hint.label)){
+      row.title=numbered[1]+' '+numbered[3]
+      row.group=JSON.stringify(['film',key(row.title),branch,row.year,key(row.edition||'')])
+    }
+  }
   if(row.type==='film'&&hint.explicit){
     const cleaned=row.title.replace(/^\[\d{1,3}\]\s*(?:[-–—]\s*)?(?=\p{L})/u,'')
     if(cleaned!==row.title){
@@ -738,7 +748,7 @@ function attachSaga(row,proof){
     }
   }
   if(row.type==='unknown'){
-    if(member&&row.reason==='Vidéo sans identité confirmée'&&!row.warnings?.length){
+    if(member&&row.reason===unconfirmedVideo&&!row.warnings?.length){
       row.title=member.name
       if(member.year) row.year=member.year
       row.review=false

@@ -236,7 +236,11 @@ async function verifiedDetails(api,id,kind,valid,required,choose,list,report){
   // five suggestions displayed in the manual picker.
   const found=id.saved?[id.saved]:await api.search(id.term,kind,{all:true})
   if(!valid()||!api.canSave()) return
-  const compatible=id.saved?found:found.filter(item=>normalized(item.name)===id.name&&(!id.year||!item.year||String(item.year)===id.year))
+  // Accent tolerance is confined to dated films. Keep all homonyms in
+  // contention and require explicit film type and year on a relaxed match.
+  const fold=value=>value.normalize('NFD').replace(/([a-z])\p{M}+/gu,'$1')
+  const sameTitle=name=>name===id.name||kind==='film'&&id.year&&fold(name)===fold(id.name)
+  const compatible=id.saved?found:found.filter(item=>sameTitle(normalized(item.name))&&(!id.year||!item.year||String(item.year)===id.year))
   const dated=compatible.filter(item=>item.year && String(item.year)===id.year)
   const corroborate=id.provider==='Wikidata'&&dated.length>0&&dated.length<compatible.length
   const matches=corroborate?dated:compatible
@@ -252,7 +256,11 @@ async function verifiedDetails(api,id,kind,valid,required,choose,list,report){
   const candidate={...selected,provider:id.provider}
   if(!creditUrl(candidate)) return
   const details=await api.details(candidate,{allowPartialFilm:kind==='film'})
-  if(!valid()||!api.canSave()||details.id!==candidate.id||normalized(details.name)!==normalized(id.saved?.name||id.term)) return
+  if(!valid()||!api.canSave()||details.id!==candidate.id) return
+  const name=normalized(details.name)
+  if(id.saved?name!==normalized(id.saved.name||id.term):!sameTitle(name)) return
+  if(!id.saved&&(name!==id.name||normalized(candidate.name)!==id.name)&&
+     (details.verifiedType!=='film'||String(details.year)!==id.year)) return
   if(required){
     if(!details.year&&!id.saved?.year){report('missing');return}
     if(details.year&&(!/^(?:19|20)\d\d$/.test(details.year)||candidate.year&&candidate.year!==details.year)) return
