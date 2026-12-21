@@ -362,3 +362,5 @@ Le test moteur lit les cas M01 à M20 dans MEDIA_CENTER.md. Le banc produit uniq
 Pour tester le ZIP Web sans serveur, extraire le paquet dans un dossier vide puis lancer `CATALOG_WEB_DIR=/chemin/absolu/du/dossier node portable/tests/catalog-browser.mjs`. Playwright sert les fichiers locaux, simule TVmaze puis autorise uniquement les objets de catalogue pendant la phase de synchronisation.
 
 Le relevé [catalog-measures.csv](catalog-measures.csv) mesure le moteur seul. [Le débit](catalog-throughput.csv) couvre aussi le chiffrement en mémoire. [Le rendu](catalog-render.csv) utilise Chromium avec un worker et compte les tâches longues. Pour un essai court de rendu, définir CATALOG_LIMIT=10000. Pour le renouveler, conserver la sortie CSV du banc après la première ligne JSON. Une durée de premier groupe vide correspond à une abstention sur tout le jeu.
+
+Exécuter `node --test portable/tests/catalog-backpressure.mjs` depuis la racine pour vérifier les cinq reports Wikidata, la poursuite de TVmaze et la persistance du délai. `catalog-platforms.mjs` vérifie la réception des fiches avec zéro budget réseau local de métadonnées.
