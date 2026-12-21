@@ -55,6 +55,11 @@ async function verify(browser,width){
     await seed.save([],{metadataTaskId:crypto.randomUUID(),consentChosen:true,
       onlineConfig:{profile:'standard',enabled:true,automatic:true,providers:['tvmaze']}})
     seed.close()
+    window.readTask=async()=>{
+      const store=await session.openMediaCatalog()
+      try{return (await store.load()).state.metadataTaskId}
+      finally{store.close()}
+    }
     window.readRows=async()=>{
       const store=await session.openMediaCatalog()
       try{return (await store.load()).rows.sort((a,b)=>a.id.localeCompare(b.id))}
@@ -115,7 +120,7 @@ async function verify(browser,width){
   })
   await page.evaluate(()=>Promise.all([scan(),scan()]))
   const state=()=>page.evaluate(async()=>({syncs,details,searches,steps,rows:await readRows()}))
-  const first=await state()
+  const first=await state(),firstTask=await page.evaluate(()=>readTask())
   assert.equal(first.syncs,1,JSON.stringify(first))
   assert.equal(first.rows.length,2)
   assert.equal(first.rows[0].editorial?.episodes[0]?.title,'Titre 1',JSON.stringify(first))
@@ -125,6 +130,7 @@ async function verify(browser,width){
   assert.ok(!(await state()).steps.includes('done'))
   await page.evaluate(()=>{release();return running})
   const second=await state()
+  assert.notEqual(await page.evaluate(()=>readTask()),firstTask)
   assert.equal(second.searches,1)
   assert.equal(second.details,2)
   assert.deepEqual(second.rows.map(r=>r.editorial.episodes[0]?.title),['Titre 1','Titre 2'])
@@ -185,10 +191,12 @@ async function verify(browser,width){
     assert.equal(await home.locator('.mc-card:focus b').innerText(),filename)
   }
   await page.evaluate(()=>{window.offline=true;return scan()})
+  const pendingTask=await page.evaluate(()=>readTask())
   assert.deepEqual(await page.evaluate(()=>scanOther()),['a','c'])
   await page.evaluate(()=>reopen())
   await page.evaluate(()=>{window.offline=false;dispatchEvent(new Event('online'))})
   await page.waitForFunction(()=>syncs===8&&steps.at(-1)==='done')
+  assert.equal(await page.evaluate(()=>readTask()),pendingTask)
   await page.getByText('Fichiers à vérifier et exclusions',{exact:true}).click()
   await page.getByText('Aucun motif à signaler.',{exact:true}).waitFor()
   const before=await state()
