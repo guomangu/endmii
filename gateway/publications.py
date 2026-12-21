@@ -134,12 +134,23 @@ class Registry:
         require(len(data) == row['size'] and digest(data) == row['digest'], 503)
         return data
 
+    def authorized_owner(self, token):
+        try:
+            valid(token,32)
+        except Error:
+            raise Error(404)
+        owner = hash_token('owner','',token)
+        require(sum(hmac.compare_digest(owner,x) for x in self.owners)>0,404)
+        return owner
+
     def call(self, op, body, token=''):
         require(not self.suspended, 503)
+        require(op in ('capabilities','create','begin','catalog','verify','commit','status','open','object','abort','revoke','renew'),404)
         if op == 'capabilities':
             if body:
                 fields(body, "destinationHash")
-                require(hash_token("owner","",token) in self.owners and self.destination_hash and self.destination_hash==body["destinationHash"],404)
+                self.authorized_owner(token)
+                require(self.destination_hash and self.destination_hash==body["destinationHash"],404)
             else:
                 fields(body, "")
             return dict(enabled=True, creation=self.creation, versions=[1], maxPage=1000)
@@ -155,11 +166,12 @@ class Registry:
             q = db.execute
             pub = q('SELECT * FROM publications WHERE id=?',(pid,)).fetchone()
             if op == 'create':
-                owner = hash_token('owner','',token)
-                require(any(hmac.compare_digest(owner,x) for x in self.owners),404)
+                owner = self.authorized_owner(token)
                 require(not pub or (pub['owner']==owner and not pub['revoked']),404)
             else:
                 require(pub and hmac.compare_digest(pub[role+'_hash'], hash_token(role,pid,token)),404)
+                if role=='manage' and op not in ('revoke','status','abort'):
+                    require(sum(hmac.compare_digest(pub['owner'],x) for x in self.owners)>0,404)
                 require(not pub['revoked'] or op=='revoke',404)
                 owner = pub['owner']
             if op in ('create','begin','commit','revoke'):
@@ -210,7 +222,8 @@ class Registry:
                 require(q("SELECT count(*) FROM attempts a JOIN publications p ON p.id=a.pid WHERE owner=? AND state='draft' AND updated>?",(owner,now-86400)).fetchone()[0]<self.limits['drafts'],429)
                 a = secrets.token_urlsafe(16)
                 q("INSERT INTO attempts VALUES(?,?,?,'draft',?,NULL)",(a,pid,version,now))
-                return save(dict(attempt=a,version=version+1))
+                return save(dict(attempt=a,version=version+1,expiresAt=now+86400,
+                                 limits={k:self.limits[k] for k in ('objects','bytes')}))
             else:
                 if op=='status' and 'attempt' not in body:
                     fields(body,'id')
@@ -221,7 +234,14 @@ class Registry:
                 active = attempt['state']=='draft' and attempt['updated']>now-86400
                 if op=='status':
                     fields(body,'id attempt')
-                    return dict(version=version,state='expired' if not active and attempt['state']=='draft' else attempt['state'],catalogDigest=attempt['stamp'])
+                    size,checked = q('SELECT coalesce(sum(size),0),coalesce(sum(size*verified),0) FROM membership JOIN objects USING(pid,oid) WHERE a=?',(a,)).fetchone()
+                    return dict(version=version,state='expired' if not active and attempt['state']=='draft' else attempt['state'],
+                                catalogDigest=attempt['stamp'],bytes=checked,total=size,expiresAt=attempt['updated']+86400)
+                if op=='renew':
+                    fields(body,'id attempt')
+                    require(active and attempt['base']==version,409)
+                    q('UPDATE attempts SET updated=? WHERE id=?',(now,a))
+                    return dict(expiresAt=now+86400)
                 require(active and attempt['base']==version,409)
                 q('UPDATE attempts SET updated=? WHERE id=?',(now,a))
                 if op=='abort':
@@ -405,6 +425,9 @@ def main():
     path = Path(env('CREDENTIALS_FILE'))
     require(path.stat().st_mode & 0o777 == 0o600)
     creds = json.loads(path.read_text(),object_pairs_hook=unique)
+    fields(creds,'access secret owners')
+    require(all(type(creds[k]) is str and creds[k].strip() for k in ('access','secret')))
+    require(type(creds['owners']) is list)
     endpoint = env('ENDPOINT')
     require(re.fullmatch(r'https://[a-zA-Z0-9.-]+',endpoint))
     bucket = env('BUCKET')

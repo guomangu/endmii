@@ -108,3 +108,59 @@ class TestPublication(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             snapshot(self.reg.db, copy)
         self.assertEqual(inventory(copy,lines,Decimal(1))['active']['objects'],1)
+
+    def test_rotation_suspension_and_revocation_during_read(self):
+        self.call('commit',**self.draft())
+        oid = self.call('open')['rootId']
+        attempt = self.draft(1)
+        first = self.reg.reader
+        self.reg.reader = lambda key,n: bytes(first(key,n))
+        self.assertEqual(len(self.call('object',version=1,objectId=oid)),500)
+        self.reg.suspended = True
+        with self.assertRaises(Error) as block:
+            self.call('open')
+        self.assertEqual(block.exception.status,503)
+        self.reg.suspended = False
+        self.reg.creation = False
+        self.assertEqual(self.call('open')['version'],1)
+        with self.assertRaises(Error):
+            self.call('commit',**attempt)
+        self.reg.creation = True
+        def revoke(key,n):
+            self.call('revoke',requestId=uid())
+            return first(key,n)
+        self.reg.reader = revoke
+        with self.assertRaises(Error) as denied:
+            self.call('object',version=1,objectId=oid)
+        self.assertEqual(denied.exception.status,404)
+        with self.assertRaises(Error):
+            self.call('commit',**attempt)
+        self.reg=self.start()
+        with self.assertRaises(Error):
+            self.call('open')
+
+    def test_renew_and_owner_disabled(self):
+        body=self.draft()
+        a=body['attempt']
+        self.now+=86399
+        self.assertEqual(self.call('renew',attempt=a)['expiresAt'],self.now+86400)
+        self.now+=120
+        self.assertEqual(self.call('status',attempt=a)['bytes'],500)
+        self.reg.owners=set()
+        with self.assertRaises(Error):
+            self.call('commit',**body)
+        self.assertTrue(self.call('revoke',requestId=uid())['revoked'])
+
+    def test_corruption_and_stale_request(self):
+        self.call('commit',**self.draft())
+        oid=self.call('open')['rootId']
+        self.data[next(iter(self.data))]=bytes(500)
+        with self.assertRaises(Error) as corrupted:
+            self.call('object',version=1,objectId=oid)
+        self.assertEqual(corrupted.exception.status,503)
+        self.call('commit',**self.draft(1))
+        with self.assertRaises(Error) as stale:
+            self.call('object',version=1,objectId=oid)
+        self.assertEqual(stale.exception.status,409)
+        with self.assertRaises(Error):
+            self.call('object',version=2,objectId=oid)

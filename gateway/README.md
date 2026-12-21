@@ -153,3 +153,10 @@ l’API SQLite, refuse un écrasement et contrôle l’intégrité de la copie. 
 d’échec, écarter la sortie incomplète. Maintenir le témoin courant séparément.
 L’inventaire refuse les doublons, les tailles discordantes et les exports où
 manque un objet actif. Refaire alors les deux instantanés au repos.
+
+La route de gestion `renew` accepte `id` et `attempt` avant expiration et
+prolonge le brouillon de 24 heures. `status` avec tentative indique le nombre
+d’octets vérifiés et réservés. Retirer une empreinte propriétaire du fichier
+puis redémarrer interdit les nouvelles écritures de ce propriétaire. Les
+lectures actives, la consultation, l’annulation et la révocation restent
+possibles avec les droits correspondants.
