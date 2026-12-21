@@ -48,6 +48,7 @@ async function verify(browser,width,count){
       if(!sagas.has(saga)) sagas.set(saga,add(saga,container,true))
       add(name+'.'+year+'.mkv',sagas.get(saga))
     }
+    for(let i=1;i<=24;i++) add('Orbite '+i+'.2022.mkv')
     const index=new Map(files.map(file=>[file.id,file]))
     const {mount}=await import('/catalog-ui.js')
     const {createCatalog}=await import('/catalog-store.js')
@@ -61,6 +62,11 @@ async function verify(browser,width,count){
     const store=await session.openMediaCatalog()
     const {rows,state}=await store.load()
     const updated=[]
+    for(const row of rows) if(row.title.startsWith('Orbite ')){
+      const genres=['Aventure']
+      if(['Orbite 1','Orbite 2'].includes(row.title)) genres.push('Comédie dramatique')
+      updated.push({...row,editorial:{genres}})
+    }
     // Simulate RC37 on mobile, where the release directory was part of the key.
     if(innerWidth===390) for(const row of rows) if(row.title==='Inside No 9'){
       updated.push({...row,seriesRoot:row.parent,group:JSON.stringify(['series','inside no 9',row.parent])})
@@ -73,6 +79,16 @@ async function verify(browser,width,count){
   const series=page.locator('.mc-family[data-family=series] .mc-rail')
   const cards=series.locator('.mc-card')
   await sagas.locator('.mc-saga-card').first().waitFor()
+  const genre=page.locator('.mc-rail[aria-label="Comédie dramatique"]')
+  await genre.scrollIntoViewIfNeeded()
+  assert.deepEqual((await genre.locator('.mc-card > span').allTextContents()).sort(),['Orbite 1','Orbite 2'])
+  const adventure=page.locator('.mc-rail[aria-label="Aventure"]')
+  await adventure.scrollIntoViewIfNeeded()
+  assert.equal(await adventure.locator('.mc-card').count(),24)
+  assert.ok(await adventure.evaluate(el=>el.scrollWidth>el.clientWidth))
+  await adventure.locator('.mc-card').first().focus()
+  await page.keyboard.press('End')
+  await page.waitForFunction(()=>document.activeElement?.dataset.index==='23'&&document.activeElement.closest('.mc-rail').scrollLeft>0)
   assert.equal(await sagas.count(),1)
   assert.deepEqual((await sagas.locator('.mc-saga-card > span').allTextContents()).sort(),['Jason Bourne','Le Transporteur'])
   await sagas.getByText('Jason Bourne',{exact:true}).click()
