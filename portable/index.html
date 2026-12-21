@@ -313,6 +313,7 @@
 </main>
 <details id="transfers" hidden>
   <summary id="transfer-summary">Transferts</summary>
+  <button type="button" id="catalog-jump" aria-controls="catalog-progress">Suivi de la médiathèque</button>
   <small>Verrouiller ou déconnecter interrompt la file GUUU de ce compte. Les téléchargements déjà transmis au système peuvent continuer.</small>
   <small>Gardez la page ouverte. La pause prend effet entre deux blocs. Les fichiers déjà enregistrés sont conservés.</small>
   <div id="background-tasks">
@@ -640,7 +641,6 @@
       <button id="cancel-paste">Annuler</button>
     </div>
     <div id="clipboard-result" role="status"></div>
-    <div id="catalog-progress" hidden></div>
     <section id="catalog-off" hidden>
       <h2>Médiathèque désactivée</h2>
       <p>Activez le classement local pour retrouver vos films, vos séries et votre musique.</p>
@@ -706,6 +706,7 @@
       <div id="tag-options" role="group" aria-labelledby="tag-title"></div>
     </section>
     <div id="entries"></div>
+    <section id="catalog-progress" tabindex="-1" aria-label="Suivi de la médiathèque" hidden></section>
   </section>
 </main>
 <dialog id="paste-link-dialog" aria-labelledby="paste-link-title">

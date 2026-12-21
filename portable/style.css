@@ -916,7 +916,11 @@ body > #catalog-home.mc-v4{padding-inline:clamp(16px,3vw,44px)}
   #catalog-home.mc-v4 .mc-summary button{font-size:.94rem}
 }
 
-/* Completed reports stay below the library, active transfers keep their place. */
+/* The full report follows the workspace content. Transfers keeps the active meter. */
+#catalog-jump{display:none}
+body:has(#drive:not([hidden]) #catalog-progress:not([hidden])) #catalog-jump{display:inline-flex}
+#catalog-progress{scroll-margin-block-start:5rem;overflow-wrap:anywhere}
+#catalog-home .mc-management:has(>[hidden]:only-child){display:none}
 #drive:has(#catalog-home.mc-v4:not([hidden])) .workspace{display:flex;flex-direction:column}
 #drive:has(#catalog-home.mc-v4:not([hidden])) #catalog-home.mc-v4{width:100%}
 #drive:has(#catalog-home.mc-v4:not([hidden])) #catalog-progress[data-status=done]{order:1}

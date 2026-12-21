@@ -1,3 +1,4 @@
+import {technicalLabels} from './catalog-technical.js'
 import {failureSummary,progressState,scanSummary,transferSummary} from './catalog-summary.js'
 import {describeFormat} from './catalog-format.js'
 import {centerGroups} from './catalog-centers.js'
@@ -631,6 +632,12 @@ export function mount(session,actions){
   let history=[], lastSync=0, remoteRevision='', preference, lastPhase, appVisible=!home.hidden
   let policyPending=false, sharing, localTimer, channel, pullTimer, background=false, queryPending, detailPending
   const lifetime=new AbortController()
+  document.getElementById('catalog-jump')?.addEventListener('click',()=>{
+    if(bar.hidden) return
+    document.getElementById('transfers').open=false
+    bar.focus({preventScroll:true})
+    bar.scrollIntoView({block:'start'})
+  },{signal:lifetime.signal})
   const phaseLabel=phase=>progressState({phase}).label
   const origins={auto:'Analyse automatique',user:'Analyse demandée',drive:'Modifications du Drive',remote:'Catalogue distant',
     local:'Modification locale',resume:'Reprise',choice:'Choix de fiche'}
@@ -1378,9 +1385,11 @@ export function mount(session,actions){
     },600)
   }
   advanced.insertBefore(filter,criteria)
-  toolbar.append(search,organize.panel,advanced)
+  toolbar.append(search,advanced)
+  const management=el('div','','mc-tools mc-management')
+  management.append(organize.panel)
   const shortcuts=el('div','','mc-shortcuts')
-  home.replaceChildren(categories,toolbar,nav,autoStatus,updates,body,shortcuts)
+  home.replaceChildren(categories,toolbar,updates,body,management,nav,autoStatus,shortcuts)
   let managing=false
   const browse=createBrowser({play,home,body,button,el,source,opaque,art,representative,title,types,render,signal:session.signal,
     folderById:id=>!excluded.has(id) && source({id}),
@@ -1874,7 +1883,7 @@ export function mount(session,actions){
             select.setAttribute('aria-label','Version de l’épisode '+first.absolute)
             for(const [i,row] of rows.entries()){
               const file=source(row)
-              const text=['Version '+(i+1),row.edition,row.quality,file?.name?.split('.').pop()?.toUpperCase()].filter(Boolean)
+              const text=['Version '+(i+1),row.edition,technicalLabels(row,file).quality,file?.name?.split('.').pop()?.toUpperCase()].filter(Boolean)
               select.add(new Option(text.join(' · '),row.id))
             }
             select.onchange=()=>{
@@ -1939,7 +1948,8 @@ export function mount(session,actions){
     heading.append([row.artist,row.episodeTitle||row.title].filter(Boolean).join(' · '))
     panel.append(heading)
     if(file.media?.duration) panel.append(el('small',Math.round(file.media.duration/60)+' min'))
-    const details=[managing&&row.arc,managing&&row.absolute!=null&&!row.sourceChapters?'Numéro absolu '+row.absolute:'',row.part?'Partie '+row.part:'',row.edition||row.quality].filter(Boolean)
+    const {quality,languages}=technicalLabels(row,file)
+    const details=[managing&&row.arc,managing&&row.absolute!=null&&!row.sourceChapters?'Numéro absolu '+row.absolute:'',row.part?'Partie '+row.part:'',row.edition,quality,...languages].filter(Boolean)
     if(details.length) panel.append(el('p',details.join(' · ')))
     if(row.type==='series') for(const number of row.episodes||[]){
       if(row.editorial?.episodes?.some(e=>e.season===row.season && e.number===number)) continue
@@ -2088,7 +2098,7 @@ export function mount(session,actions){
 
     const browsing=!managing && tab==='Accueil'
     browse.mode(browsing,detail)
-    for(const node of [categories,toolbar,nav,autoStatus]) node.hidden=browsing
+    for(const node of [categories,toolbar,management,nav,autoStatus]) node.hidden=browsing
     const tabScroll=categories.scrollLeft
     categories.replaceChildren()
     organize.panel.hidden=!!detail || tab==='Artistes'
