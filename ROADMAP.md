@@ -42,7 +42,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Prévoir la conversion vidéo progressive côté émetteur quand la TV refuse le codec, avec générations de segments et reprise à une image clé. Étudier la mutualisation persistante des fiches, la couverture Commons automatique et la migration simultanée de deux appareils. Isoler les neuf ouvertures IndexedDB du lanceur Windows simulé, reproductibles sur RC31.
 - [-] **112b · Recette V5 sur installation et corpus d’origine** (`BLOCKED` — 2026-12-21T03:11:33+01:00)
   - Corpus ZIP de l’audit absent et aucune installation personnelle de test disponible dans cette recette isolée. Reprendre avec le kit original et un profil de qualification autorisé pour la PWA installée, le RPM installé et les métadonnées réelles. Comparatif synthétique et limites dans MEDIA_V2.md.
-- [ ] **RC39 · Catalogue partagé, fin fiable et sagas** (`IN_PROGRESS` — 2026-12-21T15:45:01+01:00)
-  - Quatre branches intégrées. BrowserOS, parité Chromium A/B/C et reprise à 100 000 sources vérifiés. Contrôler le rendu retardé, les builds finaux et la documentation.
 - [-] **RC39 · Qualification sur bibliothèque représentative et appareils** (`BLOCKED` — 2026-12-21T15:47:28+01:00)
   - Aucune copie de test représentative autorisée ni téléphone Android connecté. Reprendre avec une copie restaurable, un stockage de test et trois installations Web, Fedora et Android. Vérifier les fournisseurs, les visuels, les conflits et le retour arrière décrits dans MEDIA_V2.md.
