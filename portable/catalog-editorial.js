@@ -22,6 +22,7 @@ export function seriesDetails(raw){
     episodes:episodes.slice(0,2000).filter(validPosition).map(e=>({
         ...(Number.isSafeInteger(e.id)&&e.id>0?{id:e.id,showId:raw.id}:{}),
         ...(e.type==='significant_special'||e.type==='insignificant_special'?{special:true}:{}),
+        ...(Number.isSafeInteger(e.id)&&e.id>0&&/^https:\/\/static\.tvmaze\.com\/uploads\/images\/medium_landscape\/\d{1,8}\/\d{1,12}\.jpg$/.test(e.image?.medium)?{image:e.image.medium}:{}),
         season:e.season,number:e.number,title:text(e.name),date:date(e.airdate)}))
   })
 }
@@ -101,9 +102,24 @@ export function commonsPreview(data){
   return url.origin+url.pathname
 }
 
-// A verified mapping belongs to one adaptation and one local position.
-// A collision remains unresolved even if both entries have the same title.
-export function projectEditorial(list,item){
+
+const present=v=>v!=null&&v!==''&&(!Array.isArray(v)||v.length>0)
+const same=(a,b)=>a?.id!=null&&a.id===b?.id&&a.provider===b.provider
+export function mergeFields(previous,update){
+  const merged={...previous}
+  for(const [key,value] of Object.entries(update)){
+    if(!present(value)) continue
+    const old=previous?.[key]
+    if(Array.isArray(value)&&Array.isArray(old)&&!['episodes','dates'].includes(key)){
+      const retained=new Map(old.map(v=>[JSON.stringify(v),v]))
+      for(const entry of value) retained.set(JSON.stringify(entry),entry)
+      merged[key]=[...retained.values()].slice(0,256)
+    }else merged[key]=value
+  }
+  return merged
+}
+
+function episodeIndex(item){
   const ids=new Map(),positions=new Map()
   const add=(map,key,value)=>map.set(key,map.has(key)?null:value)
   for(const ep of item.episodes||[]){
@@ -111,13 +127,46 @@ export function projectEditorial(list,item){
     if(Number.isSafeInteger(ep.id)&&ep.id>0) add(ids,ep.id,ep)
     add(positions,ep.season+':'+ep.number,ep)
   }
+  return (row)=>{
+    const proof=row.providerPosition
+    const mapped=proof?.mapping==='verified'&&proof.provider===item.provider&&
+      proof.showId===item.id&&Number.isSafeInteger(row.absolute)&&proof.absolute===row.absolute&&ids.get(proof.episodeId)
+    return mapped?[mapped]:row.absolute!=null?[]:[...new Set(row.episodes||[])].map(n=>positions.get(row.season+':'+n))
+      .filter(ep=>ep&&(!ep.id||ids.get(ep.id)===ep))
+  }
+}
+
+export function projectEditorial(list,item){
+  const select=episodeIndex(item)
   return list.map(row=>{
-    const editorial={...item}
-    if(item.episodes){
-      const proof=row.providerPosition
-      const mapped=proof?.mapping==='verified'&&proof.provider===item.provider&&
-        proof.showId===item.id&&Number.isSafeInteger(row.absolute)&&proof.absolute===row.absolute&&ids.get(proof.episodeId)
-      editorial.episodes=mapped?[mapped]:row.absolute!=null?[]:(row.episodes||[]).map(n=>positions.get(row.season+':'+n)).filter(Boolean)
+    const old=same(row.editorial,item)?row.editorial:undefined
+    const editorial=mergeFields(old,item)
+    if(item.episodes||old?.episodes||row.type==='series'){
+      const retained=old?episodeIndex(old)(row):[]
+      const episodes=new Map(retained.map(ep=>[ep.season+':'+ep.number,ep]))
+      for(const ep of select(row)){
+        const key=ep.season+':'+ep.number, previous=episodes.get(key)
+        if(previous?.id&&ep.id&&previous.id!==ep.id) continue
+        episodes.set(key,mergeFields(previous,ep))
+      }
+      editorial.episodes=[...episodes.values()]
+    }
+    if(item.automatic&&item.fieldCoverage){
+      const count=row.absolute!=null?1:new Set(row.episodes||[]).size
+      const complete=count>0&&editorial.episodes?.length===count
+      editorial.fieldCoverage={identity:true,summary:!!editorial.summary,genres:!!editorial.genres?.length,
+        credits:!!(editorial.cast?.length||editorial.directors?.length||editorial.artists?.length),
+        illustration:!!(editorial.poster||editorial.image),episodes:complete}
+      if(count&&row.type==='series'){
+        if(!complete) editorial.coverage='partial'
+        else delete editorial.coverage
+      }
+      if(old){
+        const changed=['summary','language','country','poster','dates'].filter(k=>old[k]&&old[k]!==editorial[k])
+        if(changed.length) editorial.history=[...(old.history||[]),Object.fromEntries(changed.map(k=>[k,old[k]]))].slice(-5)
+        const content=({checkedAt,recheckAt,...fields})=>JSON.stringify(fields)
+        if(content(old)===content(editorial)) return row
+      }
     }
     return {...row,editorial}
   })

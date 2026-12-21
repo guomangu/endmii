@@ -1,3 +1,4 @@
+import {projectEditorial} from './catalog-editorial.js'
 import {workKey} from './catalog-summary.js'
 import {eligibleSource} from './catalog-plan.js'
 import {queryTitle,scopedProvider,creditUrl} from './catalog-online.js'
@@ -155,14 +156,28 @@ const normalized=value=>typeof value==='string'?value.normalize('NFC').trim()
 export function publicIdentity(row){
   return JSON.stringify([row.group,row.seriesRoot,row.type,row.title,row.year])
 }
+const projectionVersion=4
+export function refreshPlan(row,now=Date.now()){
+  const saved=row.editorial
+  const denied=reason=>({allowed:false,reason,due:false,priority:Infinity})
+  if(row.searchRefused||row.personal||row.excluded) return denied('private')
+  if(!eligibleSource(row)||row.workConflict||row.veto||row.separated||row.relations?.length||
+    row.partial||row.compilation||row.rejected||!['series','film','music'].includes(row.type)) return denied('protected')
+  if(!saved) return row.manual?denied('protected'):{allowed:true,due:true,priority:0,reason:'new'}
+  if(saved.automatic!==true||saved.provider!==(row.type==='series'?'TVmaze':'Wikidata')||!creditUrl(saved)) return denied('protected')
+  const positions=row.type==='series'&&row.absolute==null&&(row.episodes||[]).some(n=>
+    !saved.episodes?.some(ep=>ep.season===row.season&&ep.number===n&&ep.title))
+  const missing=!saved.summary||!saved.genres?.length||!(saved.cast?.length||saved.directors?.length||saved.artists?.length)
+  const priority=positions?1:missing?2:3
+  const expires=Number(saved.checkedAt)+(priority===3?7*86400000:900000)
+  const due=saved.projectionVersion!==projectionVersion||!Number.isFinite(expires)||expires<=now||saved.recheckAt<=now
+  return {allowed:true,due,priority,reason:due?(positions?'position':missing?'missing':'stale'):'fresh'}
+}
 export function automaticIdentity(row,localOnly=false){
   const confirmed=row.folderOnly&&row.confirmedTitle===publicIdentity(row)
   if(row.folderOnly&&!confirmed&&!localOnly) return
   const saved=row.editorial
-  if(saved&&!(saved.automatic===true&&saved.schema!==3&&row.type==='series'&&saved.provider==='TVmaze'&&creditUrl(saved))) return
-  if(!eligibleSource(row)||row.workConflict||row.manual||row.personal||row.veto||row.separated||
-    row.relations?.length||row.partial||row.compilation||row.excluded||row.rejected||
-    !['series','film','music'].includes(row.type)) return
+  if(!refreshPlan(row).allowed) return
   const undated=row.type==='series'&&row.year==null
   const albumWithoutYear=row.type==='music'&&row.year==null
   if(albumWithoutYear&&(!row.knownTags?.title||!row.knownTags.albumArtist||
@@ -188,7 +203,7 @@ export function automaticIdentity(row,localOnly=false){
     if(!stem.startsWith(explicit+' ')&&
       !(stem.startsWith(explicit)&&/^[-–—]\d{1,4}(?:v\d+)?(?:[-–— ]|$)/i.test(stem.slice(explicit.length)))) return
   }
-  return {provider,term,year,name,artist,saved,key:JSON.stringify([row.type,name,year,artist,undated?row.workIdentity||row.group:albumWithoutYear?row.group:null,saved?.id])}
+  return {provider,term,year,name,artist,saved,key:JSON.stringify([row.type,name,year,artist,row.workIdentity||row.group])}
 }
 
 function positions(list){
@@ -202,7 +217,7 @@ async function verifiedDetails(api,id,kind,valid,required,choose,list,report){
   // five suggestions displayed in the manual picker.
   const found=id.saved?[id.saved]:await api.search(id.term,kind,{all:true})
   if(!valid()||!api.canSave()) return
-  const compatible=found.filter(item=>normalized(item.name)===id.name&&(!id.year||!item.year||String(item.year)===id.year))
+  const compatible=id.saved?found:found.filter(item=>normalized(item.name)===id.name&&(!id.year||!item.year||String(item.year)===id.year))
   const dated=compatible.filter(item=>item.year && String(item.year)===id.year)
   const corroborate=id.provider==='Wikidata'&&dated.length>0&&dated.length<compatible.length
   const matches=corroborate?dated:compatible
@@ -218,7 +233,7 @@ async function verifiedDetails(api,id,kind,valid,required,choose,list,report){
   const candidate={...selected,provider:id.provider}
   if(!creditUrl(candidate)) return
   const details=await api.details(candidate)
-  if(!valid()||!api.canSave()||details.id!==candidate.id||normalized(details.name)!==id.name) return
+  if(!valid()||!api.canSave()||details.id!==candidate.id||normalized(details.name)!==normalized(id.saved?.name||id.term)) return
   if(required){
     if(!/^(?:19|20)\d\d$/.test(details.year)||candidate.year&&candidate.year!==details.year) return
     const actual=new Set((details.episodes||[]).map(ep=>ep.season+':'+ep.number))
@@ -232,7 +247,22 @@ async function verifiedDetails(api,id,kind,valid,required,choose,list,report){
   }else if(String(details.year)!==id.year) return
   if(id.provider==='Wikidata'&&(corroborate||details.verifiedType)&&details.verifiedType!==kind) return
   if(id.artist&&![...(details.artists||[]),details.artist].some(name=>normalized(name)===id.artist)) return
-  const item={...id.saved,...details,provider:id.provider,automatic:true,enriched:true,schema:3}
+  const item={...details,provider:id.provider,automatic:true,enriched:true,schema:3,projectionVersion,checkedAt:Date.now()}
+  if(Number.isFinite(api.validUntil())) item.recheckAt=api.validUntil()
+  if(kind==='series'&&[...positions(list)].some(key=>!details.episodes?.some(ep=>ep.season+':'+ep.number===key))) item.coverage='partial'
+  // Only share uncontested work-level values among authorized members.
+  // Never borrow positions, individual titles, images or manual overrides.
+  for(const field of ['summary','language','country','genres','cast','directors','artists','sagas','studios','poster']){
+    if(item[field]?.length) continue
+    const values=new Map()
+    for(const row of list){
+      const saved=row.editorial
+      if(row.manual||saved?.id!==item.id||saved.provider!==item.provider||!saved[field]?.length) continue
+      values.set(JSON.stringify(saved[field]),saved[field])
+      if(values.size>1) break
+    }
+    if(values.size===1) item[field]=values.values().next().value
+  }
   if(matches.length>1) item.selectedAt=Date.now()
   item.fieldCoverage={
     identity:true,summary:!!item.summary,genres:!!item.genres?.length,
@@ -286,8 +316,13 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       if(!allowed(row)){report(reason?.(row)||'denied');continue}
       const provider=id.provider.toLowerCase()
       if(!config.providers.includes(provider)||!automaticEnabled(session,provider)){report('denied');continue}
-      if(!actions.has(id.key)) actions.set(id.key,{id,provider,list:[]})
-      actions.get(id.key).list.push(row)
+      if(!actions.has(id.key)) actions.set(id.key,{id,provider,list:[],priority:Infinity})
+      const action=actions.get(id.key)
+      const plan=refreshPlan(row)
+      if(plan.due) action.priority=Math.min(action.priority,plan.priority)
+      if(id.saved&&action.id.saved&&id.saved.id!==action.id.saved.id) action.conflict=true
+      if(id.saved) action.id=id
+      action.list.push(row)
     }
     if(performance.now()-start>10){
       progress({...stats})
@@ -295,7 +330,8 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       start=performance.now()
     }
   }
-  stats.total=actions.size
+  const queue=[...actions.values()].filter(action=>Number.isFinite(action.priority)).sort((a,b)=>a.priority-b.priority)
+  stats.total=queue.length
   progress({...stats})
   // Automatic requests run serially. Track each departure (including
   // retries) here, never by subtracting concurrent session-wide counters.
@@ -307,7 +343,8 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
     progress({...stats})
   }
   const paused=new Set()
-  for(const {id,provider,list} of actions.values()){
+  for(const {id,provider,list,conflict} of queue){
+    if(conflict){report('ambiguous');stats.ambiguous++;stats.processed++;continue}
     if(paused.has(provider)){report('error');stats.processed++;continue}
     if(!active()){stats.stopped=true;break}
     if(!id.year&&provider==='wikidata'&&new Set(list.map(row=>normalized(row.knownTags.title))).size<2){
@@ -321,7 +358,7 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       list.every(row=>allowed(row)&&automaticIdentity(row)?.key===id.key)
     if(!valid()){report('denied');stats.processed++;continue}
     const row=list[0]
-    const api=scopedProvider(session,{taskId,groupId:row.group||row.id,allowed:valid,signal,onTransfer})
+    const api=scopedProvider(session,{taskId,groupId:row.group||row.id,allowed:valid,signal,deferred:true,onTransfer})
     try{
       stats.requested++
       let failure='ambiguous'
@@ -336,12 +373,17 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
              row.episodes?.every(n=>verified.has(row.season+':'+n))) list.push(row)
         }
       }
-      if(await accept(list,item)!==false){
+      const projected=projectEditorial(list,item)
+      const changed=list.filter((row,index)=>row!==projected[index])
+      if(changed.length&&await accept(changed,item)!==false){
         stats.matched++
-        stats.files+=list.length
+        stats.files+=changed.length
       }
     }catch(error){
       if(active()){report(error.code==='denied'?'denied':'error');stats.errors++}
+      if(active()&&['network','limit','budget'].includes(error.code)){
+        stats.retryAt=Math.max(stats.retryAt||0,error.retryAt||Date.now()+60000)
+      }
       if(active()&&error.code==='budget'&&error.groupOnly) continue
       if(active()&&['limit','denied','network'].includes(error.code)){
         paused.add(provider)

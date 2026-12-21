@@ -394,3 +394,26 @@ test('RC37 · dossiers de diffusion distincts, une seule recherche pour la séri
   const result=await run([resolved])
   assert.deepEqual([result.works,result.total,result.matched,urls.length,saved[0]?.list.length],[1,1,1,2,3])
 })
+
+import {refreshPlan} from '../catalog-batch.js'
+test('Rescan · deux réponses partielles puis projection identique, sans recherche de titre',async t=>{
+  const first={...show,summary:'Résumé',_embedded:{episodes:[{id:21,season:1,number:1,name:'Début'}]}}
+  const second={...show,_embedded:{episodes:[{id:22,season:1,number:2,name:'Suite'}]},genres:['Mystère']}
+  const initial=await fixture(t,url=>url.pathname.startsWith('/search')?[{show}]:first)
+  const rows=[1,2].map(n=>({...series,id:String(n),season:1,episodes:[n]}))
+  await initial.run([rows])
+  const prior=projectEditorial(rows,initial.saved[0].item)
+  assert.equal(prior[1].editorial.coverage,'partial')
+  assert.equal(refreshPlan({...prior[1],searchRefused:true}).allowed,false)
+  const stale=prior.map(row=>({...row,editorial:{...row.editorial,checkedAt:1}}))
+  assert.equal(refreshPlan(stale[1]).priority,1)
+  const next=await fixture(t,()=>second)
+  await next.run([stale])
+  assert.deepEqual(next.urls.map(url=>new URL(url).pathname),['/shows/123'])
+  const enriched=projectEditorial(stale,next.saved[0].item)
+  assert.deepEqual(enriched.map(row=>row.editorial.episodes[0].title),['Début','Suite'])
+  assert.ok(enriched.every(row=>row.editorial.summary==='Résumé'&&row.editorial.genres.includes('Mystère')))
+  assert.equal((await next.run([enriched])).requested,0)
+  const repeated=projectEditorial(enriched,{...next.saved[0].item,checkedAt:Date.now()+1000})
+  assert.ok(repeated.every((row,i)=>row===enriched[i]))
+})

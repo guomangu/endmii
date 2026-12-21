@@ -1,3 +1,4 @@
+import {projectEditorial} from './catalog-editorial.js'
 import {seriesContainer} from './catalog-grammar.js'
 // Confirmed links reference group IDs only. No path, source title or artwork
 // from another branch is copied to the source by adding a secondary edition.
@@ -44,7 +45,13 @@ export function linkWork(row,target,{edition='',additional=false}={}){
   if(row.type==='music') next.album=target.album || target.title
   else next.title=target.title
   if(target.year!=null) next.year=target.year
-  if(target.editorial) next.editorial=target.editorial
+  if(row.editorial&&(!target.editorial||row.editorial.provider!==target.editorial.provider||row.editorial.id!==target.editorial.id)){
+    next.editorialHistory=[...(row.editorialHistory||[]),row.editorial].slice(-5)
+    delete next.providerPosition
+    delete next.editorial
+    next.workConflict=true
+  }
+  else if(target.editorial) next.editorial=projectEditorial([next],target.editorial)[0].editorial
   else delete next.editorial
   return next
 }
