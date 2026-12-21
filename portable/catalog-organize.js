@@ -247,7 +247,8 @@ export function organizer({el,button,source,refresh,play,enqueue,saveView,localA
       })
     const pinned=state.pinned||[], hidden=state.hidden||[]
     if(!state.groupBy){
-      groups=groups.filter(g=>!hidden.includes(g.id) && (axisOf.get(g)!=='genre' || g.manual || g.lists.length>1 || pinned.includes(g.id))).sort((a,b)=>Number(pinned.includes(b.id))-Number(pinned.includes(a.id)))
+      groups=groups.filter(g=>!hidden.includes(g.id) && (axisOf.get(g)!=='genre' || g.manual || g.lists.length>1 || pinned.includes(g.id))).sort((a,b)=>Number(pinned.includes(b.id))-Number(pinned.includes(a.id))||
+        (settings.sortGroups==='count'?b.lists.length-a.lists.length:0))
     }
     const active=state.sort || state.groupBy || Object.keys(state.filters||{}).length || Object.keys(state.exclude||{}).length || Object.keys(state.require||{}).length || state.layout==='grid' || state.layout==='compact'
     const current=groups.find(g=>g.id===selected)
