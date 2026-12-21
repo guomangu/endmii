@@ -51,7 +51,7 @@ export function mount(session,actions){
       const blob=await api.poster(poster)
       if(active()) return {blob,save:api.canSave(),active}
     }catch(error){
-      if(active()) autoStatus.textContent+=' · Affiche indisponible ('+({budget:'quota',network:'réseau',limit:'limite du fournisseur'}[error.code]||'image refusée')+')'
+      if(active()) autoStatus.append(' · Affiche indisponible ('+({budget:'quota',network:'réseau',limit:'limite du fournisseur'}[error.code]||'image refusée')+')')
       else posterAttempts.delete(ref)
     }finally{api.close()}
   })
@@ -59,7 +59,29 @@ export function mount(session,actions){
   const services=[...providerMatrix,{id:'commons',label:'Wikimedia Commons',enabled:true}]
   const availableServices=services.filter(item=>item.enabled).map(item=>item.id)
   let automaticController, automaticTimer, writingAutomatic=false, runSignature
-  const autoStatus=el('small','','mc-auto')
+  const autoStatus=el('div','','mc-auto')
+  const results=el('small','','mc-results')
+  const suggestions=new Map()
+  const reasonLabels={
+    private:'dossier privé ou hors sélection',protected:'décision ou fiche conservée',incomplete:'identification incomplète',
+    unsupported:'format sans recherche automatique',denied:'service non autorisé',ambiguous:'plusieurs correspondances',
+    missing:'aucun résultat confirmé',error:'service indisponible',partial:'couverture partielle',
+    limit:'limite du fournisseur',budget:'quota atteint',network:'réseau indisponible',storage:'stockage indisponible',
+    cached:'réponse en cache',unmapped:'sans numéro fournisseur vérifié'
+  }
+  function reportText(stats,linked,localTitles){
+    const amount=(n,unit)=>n+' '+unit+(n>1?'s':'')
+    const summary=[amount(stats.examined,'fichier'),amount(stats.total,'œuvre'),amount(stats.sent,'requête')+' API',amount(stats.matched,'fiche')]
+    if(linked) summary.push(linked+(linked===1?' épisode lié':' épisodes liés'))
+    if(localTitles) summary.push(localTitles+(localTitles===1?' titre local conservé':' titres locaux conservés'))
+    if(stats.hits) summary.push(amount(stats.hits,'réponse')+' en cache')
+    for(const [code,n] of Object.entries(stats.reasons||{})){
+      if(n>0 && Object.hasOwn(reasonLabels,code)) summary.push(reasonLabels[code]+' ('+n+')')
+    }
+    if(stats.stopped) summary.push('Recherche interrompue')
+    if(!stats.requested) summary.push('Aucune recherche lancée. Vérifiez le classement et les autorisations.')
+    return summary.join(' · ')
+  }
   autoStatus.setAttribute('role','status')
   const emptyAxes=Object.freeze({})
   let personalAxes=emptyAxes
@@ -190,6 +212,7 @@ export function mount(session,actions){
     recentTop.length=Math.min(12,recentTop.length)
   }
   function reset(){
+    if(suggestions.size){suggestions.clear();autoStatus.replaceChildren()}
     organize.rebuild([])
     build++
     extras=0
@@ -324,7 +347,8 @@ export function mount(session,actions){
     clearTimeout(automaticTimer)
     automaticController?.abort()
     automaticController=null
-    autoStatus.textContent=''
+    suggestions.clear()
+    results.textContent=autoStatus.textContent=''
     runSignature=undefined
   }
   function scheduleAutomatic(){
@@ -345,13 +369,15 @@ export function mount(session,actions){
     }
     return false
   }
-  async function runAutomatic(signature){
+  async function runAutomatic(signature,choice){
     if(rescan!==undefined || refreshing || closed || !online || !config.automatic || session.locked ||
       loading || progress.status==='running' || automaticController || revision!==session.revision) return
     runSignature=signature
+    if(!choice) suggestions.clear()
     const controller=automaticController=new AbortController()
     const {signal}=controller
     const scope=scanRoots===null?null:new Set(scanRoots)
+    let linked=0,localTitles=0
     const startedRevision=revision
     const valid=()=>!closed && !signal.aborted && online && config.automatic && startedRevision===session.revision
     const eligible=row=>valid() && row && byId.get(row.id)===row && included(row,scope) && source(row) &&
@@ -361,15 +387,34 @@ export function mount(session,actions){
       autoStatus.textContent='Recherche des fiches…'
       const report=(stats,phase='online')=>{
         if(!valid()) return
-        const {examined,matched,ambiguous,errors}=stats
+        const summary=phase==='done'?reportText(stats,linked,localTitles):'Recherche des fiches · '+stats.processed+' / '+stats.total
         actions.mediaProgress?.({...stats,phase})
-        if(valid()) autoStatus.textContent=matched+(matched===1?' fiche associée':' fiches associées')+' · '+examined+(examined===1?' fichier examiné':' fichiers examinés')+
-          (ambiguous?' · '+ambiguous+' à vérifier':'')+(errors?' · '+errors+' erreurs':'')+
-          (phase==='done'?' · '+stats.requested+' recherches'+(!stats.requested?' · Aucune recherche autorisée ou nécessaire. Vérifiez le classement, les exclusions et les fiches existantes.':''):'')
+        if(!valid()) return
+        autoStatus.textContent=results.textContent=summary
+        if(phase!=='done') return
+        if(suggestions.size) results.append(' · Choisissez la série dans Médias.')
+        for(const [key,entry] of suggestions){
+          if(!entry.rows.every(eligible)){suggestions.delete(key);continue}
+          const picker=el('details')
+          picker.append(el('summary','Choisir la série · '+title(entry.rows[0])))
+          for(const candidate of entry.candidates){
+            const name=[candidate.name,candidate.year,'TVmaze '+candidate.id].filter(Boolean).join(' · ')
+            picker.append(button(name,async()=>{
+              if(automaticController || runSignature!==signature || !entry.rows.every(eligible)) return stale()
+              suggestions.delete(key)
+              await runAutomatic(signature,{rows:entry.rows,id:candidate.id})
+            }))
+          }
+          autoStatus.append(picker)
+        }
+        if(stats.stopped || stats.errors) autoStatus.append(button('Réessayer les recherches',()=>{
+          if(valid() && runSignature===signature) return runAutomatic(signature)
+        }))
       }
       // Snapshot the keys, because updating a row can remove and reinsert its group.
       const ids=[...groups.keys()]
       function* candidates(){
+        if(choice){yield choice.rows;return}
         for(const id of ids){
           if(!valid()) return
           const list=groups.get(id)
@@ -377,12 +422,25 @@ export function mount(session,actions){
         }
       }
       const result=await autoEnrich({session,groups:candidates(),config,allowed:eligible,taskId,signal,
+        reason:row=>!included(row,scope)||privateFolder(row)?'private':undefined,
+        choose:(list,candidates)=>{
+          if(!list.length || !list.every(eligible)) return null
+          if(choice && candidates.some(item=>item.id===choice.id)) return choice.id
+          if(suggestions.size<30) suggestions.set(list[0].id,{rows:list.slice(),candidates})
+          return null
+        },
         progress:report,accept:async(list,item)=>{
-          if(!list.length || !list.every(eligible)) return false
+          if(!list.length || !list.every(eligible) || choice && choice.id!==item.id) return false
           writingAutomatic=true
           try{
             const {projectEditorial}=await import('./catalog-editorial.js')
-            return await job.saveAutomatic(projectEditorial(list,item),()=>list.every(eligible) && current(list))
+            const projected=projectEditorial(list,item)
+            const saved=await job.saveAutomatic(projected,()=>list.every(eligible) && current(list))
+            if(saved) for(const row of projected){
+              linked+=row.editorial.episodes?.length||0
+              if(row.episodeTitle && !row.editorial.episodes?.length) localTitles++
+            }
+            return saved
           }finally{writingAutomatic=false}
         }})
       if(result) report(result,'done')
@@ -514,6 +572,10 @@ export function mount(session,actions){
     }
     if(!reduced && progress.counts){
       const c=progress.counts
+      if(status==='done'){
+        if(!online && !config.automatic) results.textContent='Classement local uniquement · recherches en ligne désactivées.'
+        line.append(results)
+      }
       line.append(el('small',c.classified+' classés · '+c.review+' à vérifier · '+c.unknown+' inconnus · '+c.auxiliary+' annexes · '+c.ignored+' écartés · '+c.errors+' erreurs'))
     }
 
@@ -756,6 +818,10 @@ export function mount(session,actions){
     fact('Statut',item?.status)
     fact('Diffusion',item?.dates)
     fact('Source',item?.provider||'Index local')
+    if(item?.fieldCoverage){
+      const fields={identity:'identité',summary:'résumé',genres:'genres',credits:'crédits',illustration:'affiche référencée',episodes:'liste des épisodes'}
+      fact('Données confirmées',Object.keys(fields).filter(key=>item.fieldCoverage[key]===true).map(key=>fields[key]))
+    }
     const stamp=item?.observedAt||item?.selectedAt
     if(stamp && Number.isFinite(new Date(stamp).getTime())) fact('Date de référence',new Date(stamp).toLocaleDateString('fr'))
     if(item?.rating!=null && item.ratingScale) fact('Note · '+item.provider,item.rating+' / '+item.ratingScale)
@@ -931,7 +997,14 @@ export function mount(session,actions){
       fillEpisode(text)
       panel.append(text)
     }
-    for(const episode of row.editorial?.episodes||[]) panel.append(el('p',[episode.title,episode.date].filter(Boolean).join(' · ')))
+    for(const episode of row.editorial?.episodes||[]){
+      const proof=row.providerPosition
+      const verified=proof?.mapping==='verified' && proof.provider===row.editorial.provider &&
+        proof.showId===row.editorial.id && proof.episodeId===episode.id && Number.isSafeInteger(episode.id) &&
+        Number.isSafeInteger(row.absolute) && proof.absolute===row.absolute
+      const position=verified?proof.provider+' '+episode.season+'×'+episode.number:''
+      panel.append(el('p',[position,episode.title,episode.date].filter(Boolean).join(' · ')))
+    }
     if(row.edition || row.date) panel.append(el('small',[row.edition,row.date].filter(Boolean).join(' · ')))
     const controls=el('div','','actions')
     controls.append(button('Dans la file',()=>enqueuePlayback([row])),button('Lire',()=>play([row]),'primary'),
