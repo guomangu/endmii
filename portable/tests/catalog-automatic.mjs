@@ -620,3 +620,16 @@ test('Film traduit · confirmer le titre anglais dans la fiche et contrôler ann
   assert.equal(stats.matched,1)
   assert.deepEqual(saved.map(x=>x.item.id),['Q1'])
 })
+
+test('À échéance, les œuvres sans fiche puis les fiches les moins fournies passent en tête',async t=>{
+  advanceLedger(t)
+  const {urls,run}=await fixture(t,url=>{
+    clock+=8000
+    return url.pathname.startsWith('/search')?[]:{...show,id:Number(url.pathname.split('/').pop())}
+  })
+  const works=[1,2,3,4].map(n=>[{...series,id:'row'+n,group:'g'+n,...(n===4?{}:{
+    editorial:{provider:'TVmaze',id:n,automatic:true,name:'Horizon',year:'2011',checkedAt:n===2?10:1,
+      ...(n===1?{summary:'Résumé',genres:['Drame'],cast:[{name:'Actrice'}]}:{})}})}])
+  await run(works)
+  assert.deepEqual(urls.map(url=>new URL(url).pathname),['/search/shows','/shows/3','/shows/2','/shows/1'])
+})

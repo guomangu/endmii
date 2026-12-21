@@ -171,6 +171,19 @@ export function coverageProfile(row){
     track:field('tracks',card.sourceTrack,music&&!!row.track&&!!row.knownTags?.title)
   }
 }
+// Compare works, not the number of episodes or cast members. Do not penalize
+// a locked field or one the provider explicitly cannot supply.
+function missingShare(row,plan){
+  if(!row.editorial) return 1
+  const states=Object.values(plan.profile).filter(s=>s==='present'||s==='missing')
+  const card=row.editorial
+  for(const key of ['country','language',...(row.type==='film'?['studios','directors']:[])]){
+    if(card.fields?.[key]?.locked||card.fields?.[key]?.state==='notProvided') continue
+    states.push(card[key]?.length?'present':'missing')
+  }
+  if(plan.priority===1) states.push('missing')
+  return states.length?states.filter(s=>s==='missing').length/states.length:0
+}
 export function refreshPlan(row,now=Date.now()){
   const saved=row.editorial
   const denied=reason=>({allowed:false,reason,due:false,priority:Infinity})
@@ -361,10 +374,14 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       if(!allowed(row)){report(reason?.(row)||'denied');continue}
       const provider=id.provider.toLowerCase()
       if(!config.providers.includes(provider)||!automaticEnabled(session,provider)){report('denied');continue}
-      if(!actions.has(id.key)) actions.set(id.key,{id,provider,list:[],priority:Infinity})
+      if(!actions.has(id.key)) actions.set(id.key,{id,provider,list:[],priority:Infinity,missing:0,checked:Infinity})
       const action=actions.get(id.key)
       const plan=refreshPlan(row)
-      if(plan.due) action.priority=Math.min(action.priority,plan.priority)
+      if(plan.due){
+        action.priority=Math.min(action.priority,plan.priority)
+        action.missing=Math.max(action.missing,missingShare(row,plan))
+        action.checked=Math.min(action.checked,Number(row.editorial?.checkedAt)||0)
+      }
       if(id.saved&&action.id.saved&&id.saved.id!==action.id.saved.id) action.conflict=true
       if(id.saved) action.id=id
       action.list.push(row)
@@ -375,7 +392,8 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       start=performance.now()
     }
   }
-  const queue=[...actions.values()].filter(action=>Number.isFinite(action.priority)).sort((a,b)=>a.priority-b.priority)
+  const queue=[...actions.values()].filter(action=>Number.isFinite(action.priority)).sort((a,b)=>
+    Number(a.priority!==0)-Number(b.priority!==0)||b.missing-a.missing||a.checked-b.checked||a.priority-b.priority)
   stats.total=queue.length
   progress({...stats})
   // Automatic requests run serially. Track each departure (including
