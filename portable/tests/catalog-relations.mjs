@@ -32,7 +32,7 @@ test('explicit cross-folder grouping, isolation and editions',()=>{
   assert.throws(()=>linkWork(song,{...target,type:'film'}))
 })
 
-import {displayKey,groupStats,relatedSources} from '../catalog-relations.js'
+import {displayKey,groupStats,relatedSources,parentMedia} from '../catalog-relations.js'
 import {analyze,compareRows} from '../catalog-engine.js'
 
 const confirmed={id:'a',parent:'p',group:'work1',type:'series',title:'Nord',manual:true,
@@ -154,4 +154,27 @@ test('RC37 · dossiers de diffusion distincts, une seule fiche sans réécriture
   folder('alt','Inside No 9','library')
   folder('s3','Saison 3','alt')
   assert.equal(keys(rows).size,2)
+})
+
+test('Une fiche isolée retrouve sa série ou son album sans élargir les droits',()=>{
+  for(const type of ['series','music']){
+    const first={...song,type}, next={...first,id:'2'}, hidden={...first,id:'3'}
+    const list=[first,next,next,hidden,{...first,id:'4',removed:true},{...first,id:'5',excluded:true}]
+    const groups=new Map([[displayKey(first),list]])
+    const source=row=>row.id!=='3'
+    const {siblings}=parentMedia(first,groups,source)
+    assert.deepEqual(siblings,[first,next])
+    assert.equal(list.length,6)
+    assert.deepEqual(parentMedia(hidden,groups,source),{siblings:[],sagas:[]})
+    assert.deepEqual(parentMedia(first,new Map(),source).siblings,[first])
+  }
+})
+
+test('Saga parente · ordre conservé, aucun doublon, groupe révoqué ou œuvre courante',()=>{
+  const film=id=>({id,type:'film',group:id})
+  const first=film('a'), a=[first], b=[film('b')], c=[film('c')], d=[film('d')], stale=[film('e')]
+  const groups=new Map([a,b,c,d].map(list=>[displayKey(list[0]),list]))
+  const saga={id:'s',label:'Saga',items:[c,a,d,stale,b,c]}
+  const result=parentMedia(first,groups,row=>row.id!=='d',[saga,{...saga,items:[b,c]}])
+  assert.deepEqual(result,{siblings:a,sagas:[{id:'s',label:'Saga',items:[c,b]}]})
 })

@@ -254,3 +254,37 @@ export function relatedSources(rows){
   }
   return {bonuses,ambiguous}
 }
+
+// The detail may show only one file. Resolve its parent from the current
+// catalogue, never from a title, a folder or the filtered search results.
+export function parentMedia(first,groups,source,membershipsForWork=[]){
+  const siblings=[], sagas=[]
+  const visible=row=>!row.removed&&!row.excluded&&source(row)
+  if(!visible(first)) return {siblings,sagas}
+  const current=displayKey(first)
+  if(['series','music','podcast','audiobook'].includes(first.type)){
+    const seen=new Set()
+    for(const row of groups.get(current)||[]){
+      if(row.type!==first.type||seen.has(row.id)||displayKey(row)!==current||!visible(row)) continue
+      seen.add(row.id)
+      siblings.push(row.id===first.id?first:row)
+    }
+    if(!seen.has(first.id)) siblings.length=0
+  }
+  if(!siblings.length) siblings.push(first)
+  for(const group of membershipsForWork){
+    const items=[], seen=new Set([current])
+    let belongs=false
+    for(const work of group.items){
+      if(!work.length) continue
+      const id=displayKey(work[0])
+      if(id===current&&work.some(row=>row.id===first.id)) belongs=true
+      if(seen.has(id)||groups.get(id)!==work) continue
+      seen.add(id)
+      const rows=work.filter(visible)
+      if(rows.length) items.push(rows)
+    }
+    if(belongs&&items.length) sagas.push({id:group.id,label:group.label,items})
+  }
+  return {siblings,sagas}
+}
