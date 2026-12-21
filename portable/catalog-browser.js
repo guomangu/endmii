@@ -1,3 +1,4 @@
+import {technicalLabels} from './catalog-technical.js'
 import {projectPage,allocate,homeGroups} from './catalog-page.js'
 import {displayKey,isVerified,groupStats} from './catalog-relations.js'
 
@@ -121,7 +122,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     const resume=list.find(r=>source(r)?.resume>0)
     const episodes=row.type==='series'?groupStats(list).episodes:0
     const info=[row.year||row.editorial?.year,audio?(row.albumArtist||row.artist):'',
-      episodes?episodes+' épisode'+(episodes>1?'s':''):'',row.quality].filter(Boolean)
+      episodes?episodes+' épisode'+(episodes>1?'s':''):'',technicalLabels(row,file).quality].filter(Boolean)
     node.append(poster,el('span',name),el('small',info.slice(0,2).join(' · ')||(home.dataset.center?file.name.split('.').pop().toUpperCase():types[row.type])))
     if(resume){
       const f=source(resume)
