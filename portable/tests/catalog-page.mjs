@@ -8,12 +8,10 @@ const displayed=p=>all(p).flatMap(g=>g.visible).flat()
 const genre=g=>g.id.startsWith('["film",')
 const check=p=>{
   for(const g of all(p)){
-    if(genre(g)&&g.visible.length) assert.deepEqual(g.visible,g.items)
-    else assert.ok(g.visible.length<=10 && g.visible.every(item=>g.items.includes(item)))
+    if(g.visible.length) assert.deepEqual(g.visible,g.items)
+    assert.equal(new Set(g.visible).size,g.visible.length)
     assert.equal(new Set(g.items.flat().map(row=>row.id)).size,g.items.flat().length)
   }
-  const previews=all(p).filter(g=>!genre(g)).flatMap(g=>g.visible)
-  assert.equal(new Set(previews).size,previews.length)
   assert.equal(new Set(all(p).map(g=>g.id)).size,all(p).length)
 }
 
@@ -105,7 +103,7 @@ test('Dossiers · retrouver des œuvres distinctes par leur parent, sans réunir
   assert.equal(page.items.length,3)
 })
 
-test('Aperçus hors genres uniques après extension puis réallocation de l’annuaire',()=>{
+test('Rangées complètes après extension puis réallocation de l’annuaire',()=>{
   const lists=Array.from({length:250},(_,i)=>[{...film(i),tags:{saga:['Cycle '+i%24,'Ensemble']}}])
   const p=projectPage(lists)
   check(p)
@@ -113,7 +111,7 @@ test('Aperçus hors genres uniques après extension puis réallocation de l’an
   assert.ok(groups.slice(10).every(g=>!g.visible.length))
   allocate(all(p))
   check(p)
-  assert.ok(groups.slice(10).some(g=>g.visible.length))
+  assert.ok(groups.slice(10).every(g=>g.visible.length===g.total))
   allocate(groups)
   check({families:[{groups}]})
 })
@@ -123,14 +121,14 @@ test('Images · accès par année, format et dossier sans répéter de photo',()
   const options={folderById:id=>({id,folder:true,name:'Voyage'})}
   const page=projectPage(lists,undefined,options)
   check(page)
-  assert.equal(displayed(page).length,3)
+  assert.equal(new Set(displayed(page)).size,3)
   for(const [id,label,total] of [['image','Tous les titres',3],['folder','Voyage',3],['format','JPG',2],['year','2025',3]]){
     assert.equal(page.families.find(f=>f.id===id).groups.find(g=>g.label===label).total,total)
   }
   assert.equal(projectPage(lists,undefined,{...options,filter:'format:jpg'}).items.length,2)
 })
 
-test('36 animés dont 7 enrichis restent accessibles sans dupliquer les cartes entre familles',()=>{
+test('36 animés dont 7 enrichis restent accessibles sans doublon par rangée',()=>{
   const works=Array.from({length:36},(_,i)=>[1,2].map(n=>({
     type:'series',anime:true,id:i+'-'+n,group:'local'+i,title:'Série '+i,
     season:1,episodes:[n],...(i<7?{editorial:{provider:'TVmaze',id:i+1,name:'Série '+i}}:{})
@@ -140,7 +138,8 @@ test('36 animés dont 7 enrichis restent accessibles sans dupliquer les cartes e
   assert.equal(anime.titles,36)
   assert.equal(anime.catalogue.items.length,36)
   const cards=all(page).flatMap(g=>g.visible)
-  assert.equal(cards.length,36)
+  check(page)
+  assert.equal(anime.catalogue.visible.length,36)
   assert.equal(new Set(cards.map(([r])=>r.group)).size,36)
   assert.ok(cards.every(list=>list.length===2))
 })
@@ -153,7 +152,8 @@ test('Les séries ont une rangée complète même sous de nombreuses facettes et
   const page=projectPage(works)
   const rail=page.families.find(f=>f.id==='series').catalogue
   assert.equal(rail.visible.length,252)
-  assert.equal(displayed(page).length,252)
+  check(page)
+  assert.equal(page.families.find(f=>f.id==='resolution').groups[0].visible.length,252)
   assert.equal(new Set(displayed(page).map(row=>row.id)).size,252)
   assert.equal(page.families.find(f=>f.id==='saga').groups.length,25)
 })
@@ -193,4 +193,23 @@ test('Synthèse de saga limitée aux œuvres visibles et liens de groupes réels
   assert.equal(local.source,null)
   assert.equal(local.description,'1 œuvre dans la médiathèque (2001).')
   assert.deepEqual(local.directors.map(d=>d.label),['Nom 1'])
+})
+
+test('Pays · 39 titres, 8 groupes et les 22 films américains disponibles dès l’accueil',()=>{
+  const countries=['France','Italie','Belgique','Espagne','Allemagne','Japon','Canada']
+  const lists=Array.from({length:39},(_,i)=>[{
+    ...film(i),title:i===11?'Scary Movie 5':'Film '+i,quality:'1080p',studio:'Studio '+i%4,
+    editorial:{countries:i<22?['États-Unis',countries[i%7]]:[countries[i%7]]}
+  }])
+  const page=projectPage(lists)
+  const family=page.families.find(f=>f.id==='country')
+  assert.equal(family.titles,39)
+  assert.equal(family.groups.length,8)
+  const us=family.groups[0]
+  assert.equal(us.label,'États-Unis')
+  assert.equal(us.total,22)
+  assert.deepEqual(us.visible.map(([r])=>r.id),lists.slice(0,22).map(([r])=>r.id))
+  for(const g of family.groups) assert.deepEqual(g.visible,g.items)
+  allocate(family.groups)
+  assert.deepEqual(us.visible,us.items)
 })
