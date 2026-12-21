@@ -256,10 +256,14 @@ export function relatedSources(rows){
 }
 
 // The detail may show only one file. Resolve its parent from the current
-// catalogue, never from a title, a folder or the filtered search results.
+// catalogue. A shared folder is a navigation aid, never an identity.
 export function parentMedia(first,groups,source,membershipsForWork=[]){
   const siblings=[], sagas=[]
-  const visible=row=>!row.removed&&!row.excluded&&source(row)
+  function visible(row){
+    if(row.removed||row.excluded) return
+    const file=source(row)
+    if(file&&!file.trashed&&!file.trash&&!file.excluded&&!file.temporary&&!file.pending) return file
+  }
   if(!visible(first)) return {siblings,sagas}
   const current=displayKey(first)
   if(['series','music','podcast','audiobook'].includes(first.type)){
@@ -273,18 +277,38 @@ export function parentMedia(first,groups,source,membershipsForWork=[]){
   }
   if(!siblings.length) siblings.push(first)
   for(const group of membershipsForWork){
-    const items=[], seen=new Set([current])
+    const items=[], seen=new Set()
     let belongs=false
     for(const work of group.items){
       if(!work.length) continue
       const id=displayKey(work[0])
-      if(id===current&&work.some(row=>row.id===first.id)) belongs=true
       if(seen.has(id)||groups.get(id)!==work) continue
       seen.add(id)
       const rows=work.filter(visible)
+      if(id===current&&rows.some(row=>row.id===first.id)) belongs=true
       if(rows.length) items.push(rows)
     }
-    if(belongs&&items.length) sagas.push({id:group.id,label:group.label,items})
+    if(belongs&&items.length>1) sagas.push({id:group.id,label:group.label,items})
+  }
+  if(first.type==='film'&&!sagas.length){
+    // Read the current Drive parent, not a cached classification from before a move.
+    const parent=visible(first)?.parent
+    const folder=parent&&visible({id:parent})
+    if(folder?.folder&&clean(folder.name)){
+      const items=[]
+      let belongs=false
+      for(const [id,work] of groups){
+        const rows=work.filter(row=>row.type==='film'&&visible(row)?.parent===parent&&displayKey(row)===id)
+        if(!rows.length) continue
+        if(id===current&&rows.some(row=>row.id===first.id)) belongs=true
+        items.push(rows)
+      }
+      if(belongs&&items.length>1){
+        const natural=new Intl.Collator('fr',{numeric:true,sensitivity:'base'})
+        items.sort(([a],[b])=>natural.compare(a.title||a.name,b.title||b.name)||natural.compare(a.id,b.id))
+        sagas.push({folder:true,id:JSON.stringify(['folder',parent]),label:clean(folder.name),items})
+      }
+    }
   }
   return {siblings,sagas}
 }
