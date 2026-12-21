@@ -63,4 +63,5 @@ test('Les quotas locaux restent distincts des erreurs de requête',()=>{
   assert.doesNotMatch(transferSummary(stats),/erreur/)
   assert.match(transferSummary(stats),/quota par œuvre atteint .*45/)
   assert.match(transferSummary({...stats,errors:46,failures:{...stats.failures,wikidata:{network:1}}}),/1 erreur ·/)
+  assert.match(transferSummary({...stats,errors:1,cachedBlocks:45,failures:{...stats.failures,wikidata:{network:1}}}),/1 erreur ·/)
 })

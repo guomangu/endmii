@@ -405,6 +405,7 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       const prior=evaluations.get(digest)
       if(prior?.taskId===taskId&&['groupBudget','taskBudget'].includes(prior.reason)){
         recordFailure(provider,prior.reason)
+        stats.cachedBlocks=(stats.cachedBlocks||0)+1
         stats.blocked=(stats.blocked||0)+1
         stats.processed++
         if(prior.reason==='taskBudget'){stats.stopped=true;break}

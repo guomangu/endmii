@@ -105,7 +105,8 @@ export function transferSummary(stats,works=stats.works){
   if(stats.queued) parts.push(count(stats.queued)+' en attente')
   // A local spending cap prevented a request from leaving this device.
   // Show its own diagnosis, without counting it again as an API failure.
-  let errors=count(stats.errors)
+  // Memoized caps appear in failures without throwing a new exception.
+  let errors=count(stats.errors)+count(stats.cachedBlocks)
   for(const provider of Object.keys(providers)){
     const failures=stats.failures?.[provider]
     for(const key of ['budget','taskBudget','groupBudget','dailyBudget']) errors-=count(failures?.[key])
