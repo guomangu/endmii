@@ -4,11 +4,11 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 **Une application GUUU et un stockage S3 suffisent.** Le site Web permet aux personnes sans application d’ouvrir les liens dans leur navigateur. Vous pouvez héberger vous-même cette interface statique.
 
-[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC39](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc39) · [Fichiers sur main](releases/v0.1.0-rc39/) · [Guide technique](DEVELOPPEMENT.md)
+[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC40](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc40) · [Fichiers sur main](releases/v0.1.0-rc40/) · [Guide technique](DEVELOPPEMENT.md)
 
-> **La RC39 est une préversion pour Fedora, le Web et Android.** Le site public peut servir une version antérieure. Commencez avec des fichiers de test et gardez une copie indépendante de vos données.
+> **La RC40 est une préversion pour Fedora, le Web et Android.** Le site public peut servir une version antérieure. Commencez avec des fichiers de test et gardez une copie indépendante de vos données.
 
-**Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC39. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
+**Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC40. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
 
 ## Médiathèque
 
@@ -18,7 +18,7 @@ Dans **Médias**, parcourez les familles du sommaire, filtrez les affiches puis 
 2. Au premier scan, choisissez **Autoriser les fiches automatiques** pour envoyer des titres à TVmaze et Wikidata depuis cet appareil. Ces services voient votre adresse IP. Les originaux restent dans le coffre. **Rester hors ligne** conserve le classement par dossiers et noms.
 3. Ouvrez **Médias** pour parcourir les œuvres. La barre des transferts indique le classement, les recherches en ligne et les résultats réutilisés. Vous pouvez continuer à naviguer pendant ce temps.
 
-**Branche de développement après RC39** — Dans **Médias → Gérer la bibliothèque**, le propriétaire peut synchroniser son catalogue chiffré. Un autre appareil autorisé reçoit les fiches sans lancer de recherche externe. Le bilan distingue analyse locale, publication et réception. Les dossiers numérotés d’une saga servent à ordonner les films, même si les fichiers portent tous le nom `video.mkv`. Voir le [guide du catalogue partagé](MEDIA_V2.md#catalogue-partagé-et-sagas).
+**Nouveautés RC40** — Dans **Médias → Gérer la bibliothèque**, le propriétaire peut synchroniser son catalogue chiffré. Un autre appareil autorisé reçoit les fiches sans lancer de recherche externe. Le bilan distingue analyse locale, publication et réception. Les dossiers numérotés d’une saga servent à ordonner les films, même si les fichiers portent tous le nom `video.mkv`. Voir le [guide du catalogue partagé](MEDIA_V2.md#catalogue-partagé-et-sagas).
 
 L’analyse actualise le Drive avant de parcourir les sous-dossiers. Si le réseau est indisponible, **Analyse partielle** signale le report. La reprise est automatique au retour du réseau dans une session ouverte. Le bilan distingue les fichiers, les œuvres et les épisodes. Dans la version de développement, les ajouts sont comptés même si un autre épisode disparaît. Ouvrez **Fichiers à vérifier et exclusions** pour comprendre les écarts.
 
@@ -94,26 +94,26 @@ Les versions RC17 proposent encore une reconstruction manuelle de l’index. Sur
 <a id="installation"></a>
 ## Télécharger et installer
 
-La [RC39](releases/v0.1.0-rc39/) regroupe le RPM Fedora (révision 44), le ZIP Web et l’APK Android signé (code 39). Debian et l’archive Linux restent sur la [RC38](releases/v0.1.0-rc38/) et Windows sur la [RC22](releases/v0.1.0-rc22/).
+La [RC40](releases/v0.1.0-rc40/) regroupe le RPM Fedora (révision 45), le ZIP Web et l’APK Android signé (code 40). Debian et l’archive Linux restent sur la [RC38](releases/v0.1.0-rc38/) et Windows sur la [RC22](releases/v0.1.0-rc22/).
 
 | Plateforme | Fichier ou accès | Installation |
 |---|---|---|
-| Android 9 et plus | [APK RC39](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc39/guuu-android.apk) | Transférez le fichier sur le téléphone. Ouvrez-le depuis Fichiers. Autorisez ponctuellement cette source si nécessaire, installez puis retirez cette autorisation. Gardez Android System WebView à jour. |
+| Android 9 et plus | [APK RC40](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc40/guuu-android.apk) | Transférez le fichier sur le téléphone. Ouvrez-le depuis Fichiers. Autorisez ponctuellement cette source si nécessaire, installez puis retirez cette autorisation. Gardez Android System WebView à jour. |
 | Windows x64 | [Archive ZIP RC22](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc22/guuu-windows-x86_64.zip) | Extrayez tout le ZIP. Lancez **guuu-windows.exe**. Le navigateur ouvre une adresse locale. **guuu.exe** est l’outil en ligne de commande. |
-| Fedora 44 et 45 x86-64 | [RPM RC39](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc39/guuu-0.1.0-44.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
+| Fedora 44 et 45 x86-64 | [RPM RC40](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc40/guuu-0.1.0-45.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
 | Debian 13 amd64 | [DEB RC38](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc38/guuu_0.1.0-43_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
 | Linux x86-64 | [Archive Linux RC38](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc38/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
-| Navigateur et site autonome | [Accès immédiat](https://guuu.fr/portable/) · [ZIP RC39](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc39/guuu-web.zip) | [Servir le contenu du ZIP sous HTTPS](#web-autonome) pour un navigateur ou une installation PWA. |
+| Navigateur et site autonome | [Accès immédiat](https://guuu.fr/portable/) · [ZIP RC40](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc40/guuu-web.zip) | [Servir le contenu du ZIP sous HTTPS](#web-autonome) pour un navigateur ou une installation PWA. |
 
-Le menu Fedora (RC39) ou Debian (RC38) ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
+Le menu Fedora (RC40) ou Debian (RC38) ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
 
 **Vidéo sous Linux.** Cliquez sur l’icône dans le coin supérieur gauche de la vidéo. Le lecteur agrandit la fenêtre en conservant la surface de lecture et les sous-titres. Déplacez le pointeur pour retrouver les commandes. Échap revient au lecteur en fenêtre.
 
 Le formulaire **Se connecter** d’un profil portable est distinct du coffre local historique. Sur Android, Windows et le Web, ce client s’ouvre directement. Vous pouvez l’utiliser sans bureau Linux actif. Le site distribue les fichiers de l’interface. Les requêtes de stockage vont de votre appareil à votre fournisseur.
 
-**Mise à jour Android.** La RC39 (code de version 39) conserve le certificat de la RC17, différent de celui de la RC8. Si Android refuse la mise à jour, vérifiez d’abord que vous pouvez rouvrir le coffre depuis un autre appareil. Une désinstallation peut effacer les réglages locaux. Gardez vos accès, vos kits et vos clés de récupération hors du téléphone.
+**Mise à jour Android.** La RC40 (code de version 40) conserve le certificat de la RC17, différent de celui de la RC8. Si Android refuse la mise à jour, vérifiez d’abord que vous pouvez rouvrir le coffre depuis un autre appareil. Une désinstallation peut effacer les réglages locaux. Gardez vos accès, vos kits et vos clés de récupération hors du téléphone.
 
-**Vérifier le téléchargement.** Comparez l’empreinte au manifeste de la version choisie. Utilisez [SHA256SUMS RC39](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc39/SHA256SUMS) pour Fedora, le Web et Android, [RC38](releases/v0.1.0-rc38/SHA256SUMS) pour Debian et l’archive Linux ou [RC22](releases/v0.1.0-rc22/SHA256SUMS) pour Windows.
+**Vérifier le téléchargement.** Comparez l’empreinte au manifeste de la version choisie. Utilisez [SHA256SUMS RC40](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc40/SHA256SUMS) pour Fedora, le Web et Android, [RC38](releases/v0.1.0-rc38/SHA256SUMS) pour Debian et l’archive Linux ou [RC22](releases/v0.1.0-rc22/SHA256SUMS) pour Windows.
 
 ```powershell
 Get-FileHash .\guuu-windows-x86_64.zip -Algorithm SHA256
@@ -122,7 +122,7 @@ Get-FileHash .\guuu-windows-x86_64.zip -Algorithm SHA256
 ```bash
 sha256sum guuu-android.apk
 # Depuis le répertoire contenant le paquet de votre distribution
-sudo dnf install ./guuu-0.1.0-44.fc44.x86_64.rpm
+sudo dnf install ./guuu-0.1.0-45.fc44.x86_64.rpm
 # ou, sur Debian
 sudo apt install ./guuu_0.1.0-43_amd64.deb
 ```

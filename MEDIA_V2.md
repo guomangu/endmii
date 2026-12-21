@@ -1,10 +1,10 @@
-# Media Center · RC39 Web, Fedora et Android
+# Media Center · RC40 Web, Fedora et Android
 
 Les rangées **Sagas** et **Séries** permettent de parcourir chaque collection ou série horizontalement. Une carte de saga ouvre les œuvres associées. Une carte de série ouvre ses saisons et ses épisodes. Chaque œuvre garde ses différentes sources. Les séparations manuelles et les adaptations incompatibles restent distinctes.
 
 Le bilan de **Fichiers → Analyser ce dossier** sépare les œuvres locales des recherches en ligne. **Détail par dossier** indique les titres associés aux sous-dossiers directs et les sources à identifier. Plusieurs saisons peuvent appartenir à la même série. Un dossier vide ou technique ne crée aucune œuvre. Dans Médias, le nombre de titres de la rubrique Animés ouvre la grille complète.
 
-## Réanalyse dans la branche de développement après RC39
+## Réanalyse dans la RC40
 
 Le bilan compare les identités avant et après le scan. Si E02 arrive pendant que E01 disparaît, le bilan indique un épisode ajouté même si le total reste stable. En mode **Par fichier**, le détail conserve le nom et la miniature de la version sélectionnée.
 
@@ -12,7 +12,7 @@ Une réponse partielle sur une œuvre déjà identifiée peut compléter ses gen
 
 ## Catalogue partagé et sagas
 
-Ces changements concernent la branche de développement après RC39. Pour un nouveau coffre, le partage chiffré est activé entre propriétaires. Pour un ancien profil contenant des données locales, utilisez **Gérer la bibliothèque → Identifier mes médias → Synchroniser le catalogue chiffré entre mes appareils** pour publier ces données. Un refus est conservé. L’autorisation de contacter les fournisseurs se décide sur chaque appareil. Les règles de dossier, exclusions et vues marquées comme partagées suivent le coffre. Gardez une sauvegarde chiffrée avant une migration.
+Ces changements concernent la RC40. Pour un nouveau coffre, le partage chiffré est activé entre propriétaires. Pour un ancien profil contenant des données locales, utilisez **Gérer la bibliothèque → Identifier mes médias → Synchroniser le catalogue chiffré entre mes appareils** pour publier ces données. Un refus est conservé. L’autorisation de contacter les fournisseurs se décide sur chaque appareil. Les règles de dossier, exclusions et vues marquées comme partagées suivent le coffre. Gardez une sauvegarde chiffrée avant une migration.
 
 Le **Journal des opérations** du bilan distingue l’inventaire, les recherches, la publication, la projection et la réception. Le compteur des requêtes peut atteindre son total avant la fin. Un champ en cours de modification retarde le remplacement de la fiche. Une image peut apparaître ensuite. Les étapes sont conservées en mémoire jusqu’à la fermeture du catalogue. Les appareils propriétaires au premier plan contrôlent le coffre toutes les 45 secondes. Une source sans droit confirmé reste en attente, les autres peuvent être publiées.
 
