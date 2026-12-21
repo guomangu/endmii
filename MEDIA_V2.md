@@ -1,8 +1,8 @@
-# Media Center · RC54 Web, Fedora et Android
+# Media Center · RC55 Web, Fedora et Android
 
 ## Films associés
 
-Après la RC54, la fiche du film présente les œuvres de sa saga dans une rangée horizontale. Si aucune saga ne contient d’autre œuvre accessible, la rangée reprend les films du même dossier direct par ordre alphabétique naturel. Elle ne crée pas de saga et ne modifie pas le classement.
+Dans la RC55, la fiche du film présente les œuvres de sa saga dans une rangée horizontale. Si aucune saga ne contient d’autre œuvre accessible, la rangée reprend les films du même dossier direct par ordre alphabétique naturel. Elle ne crée pas de saga et ne modifie pas le classement.
 
 La carte **Fiche ouverte** indique le film courant. **Voir la fiche** ouvre une autre œuvre. **Retour** rétablit la position et les cartes déjà affichées. **Lire** démarre au titre choisi dans l’ordre de la rangée. Les séries d’une saga mixte gardent leur ordre d’épisodes. Les affiches sont chargées à proximité de l’écran.
 
