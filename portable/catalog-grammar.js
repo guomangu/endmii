@@ -70,3 +70,16 @@ export function animeDirectory(name){
   if(!title||/^(?:saison|season|s|disc|partie|part|arc|volume|vol|lot|disque) *\d+\b|^(?:vf|vostfr|hd|4k|\d+p|extras?|bonus|films?|movies|ovas?|sp[ée]ciaux|private|priv[ée])$/iu.test(title)) return
   return {title,season:season?+season[1]:undefined,year:year?+year:undefined}
 }
+
+// A release directory is transparent only for a matching numbered source.
+// Keep the show itself, editions and competing titles as physical boundaries.
+export function seriesContainer(name,title,season,episode){
+  if(typeof name!=='string'||name.length>1024||!Number.isInteger(season)) return false
+  const normalize=s=>comparable(s).replace(/[._\s]+/g,' ').trim()
+  const label=normalize(name).replace(/^\[[^\]]{1,64}\] */,'')
+  const m=/^(?:(.+?) +(?:- *)?)?(?:(?:s(?:aison|eason)?|staffel|temporada) *(\d{1,3})(?: *(?:épisode|episode|ep|e) *(\d{1,4}))?|(\d{1,2})x(\d{1,3}))(?= |$)/u.exec(label)
+  if(!m||Number(m[2]??m[4])!==season||m[1]&&normalize(title)!==m[1]) return false
+  const number=m[3]??m[5]
+  if(number!=null) return Number(number)===episode
+  return /^(?: (?:french|vostfr|multi|vf[fi]?|4k|\d{3,4}p|web-?dl|webrip|hdtv|bluray|[hx]26[45]|hevc|aac|-))*$/.test(label.slice(m[0].length))
+}
