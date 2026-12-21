@@ -350,7 +350,7 @@ export async function open(config,password,{journalAnchor=config?.journalAnchor,
       if(!repairDescriptor) throw Object.assign(new VaultError('Création v2 incomplète. Confirmez la publication du descripteur manquant.'),{code:'missing_descriptor'})
       await publishDescriptor(store,prefix)
     }
-    const session = new Session(sessionToken, id, coordinates, prefix, key, recovery, store, controller, envelope.slice(), 'owner', coordinates, await connection(normalized,prefix,'owner'))
+    const session = new Session(sessionToken, id, coordinates, prefix, key, recovery, store, controller, envelope.slice(), 'owner', coordinates, await connection(normalized,prefix,'owner'),create)
     onProgress('Inventaire du journal chiffré…')
     mark('keyReadyMs')
     await session.initializeJournal(onProgress,anchor ? undefined : onFolder,metrics,skipIndex || create || recover || kit,anchor,{anchorProfileId,anchorBackend,trustFile})
@@ -791,7 +791,8 @@ class Session {
     return {used,reserved,writeLimit:MAX_WRITE_EVENTS,readLimit:MAX_READ,remaining,nearLimit:used+reserved>=MAX_WRITE_EVENTS*0.9}
   }
   #key; #store; #controller; #prefix; #events = new Map(); #clock = 0; #queue = Promise.resolve()
-  constructor(token,id,{url,region,username,reference},prefix,key,recovery,store,controller,envelope,access,config,connectionId) {
+  constructor(token,id,{url,region,username,reference},prefix,key,recovery,store,controller,envelope,access,config,connectionId,created=false) {
+    this.newVault=created
     this.#connectionId=connectionId
     this.#access=access
     this.#config=config

@@ -3,7 +3,7 @@ import {openCatalog} from './catalog-store.js'
 
 // Classification stays under the user's control. Technical observations
 // describe the current index, never an older version of the same source.
-const personalFields=['watched','tags','exclusions','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups','favorite','history','resume','progress','providerChoice','confirmedTitle','searchRefused','editorialHistory']
+const personalFields=['watched','tags','exclusions','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups','favorite','history','resume','progress','providerChoice','confirmedTitle','searchRefused','editorialHistory','collectionIndex']
 function protectedSource(row,group){
   return !!(row.manual||row.pinned||row.separated||row.veto||row.conflicts?.length||
     row.rejectedGroups?.includes(group)||row.editorial&&!row.editorial.automatic)
@@ -33,7 +33,7 @@ export function refreshSource(prev,row){
       else delete next[key]
     }
   }
-  for(const key of ['name','parent','media','size','knownTags','mime','revision','modified','importedAt','signature','sidecarCandidates','sidecarOverflow']){
+  for(const key of ['sagaHint','name','parent','media','size','knownTags','mime','revision','modified','importedAt','signature','sidecarCandidates','sidecarOverflow']){
     if(key in row) next[key]=row[key]
     else delete next[key]
   }
@@ -227,7 +227,7 @@ function catalogRows(){
   }
 }
 
-export function createJob(session,{onChange,onError}){
+export function createJob(session,{onChange,onError,onLocalCommit}){
   let store, opening, pending=Promise.resolve(), closed=false, running
   let rows=catalogRows()
   const changed=new Map()
@@ -283,6 +283,7 @@ export function createJob(session,{onChange,onError}){
     const before=session.revision
     const data=await read({immutable:true,onPage})
     if(!active()) return
+    if(keepProgress && data.sync?.unchanged && before===publishedRevision) return data.sync
     // Older stores and explicit sync return rows directly.
     for(let i=0;i<data.rows.length;i+=500) await onPage(data.rows.slice(i,i+500))
     if(!active()) return
@@ -292,6 +293,7 @@ export function createJob(session,{onChange,onError}){
     state=data.state??{}
     if(!keepProgress) progress=state.checkpoint?{...state.checkpoint,status:'paused'}:{status:'idle',processed:0,total:null,partial:false}
     emit(true)
+    return data.sync
   }
   function load(){
     if(!opening) opening=serial(async()=>{
@@ -326,6 +328,9 @@ export function createJob(session,{onChange,onError}){
     if(!active()) return
     state=next
     for(const r of delta) apply(r)
+    if(delta.length||['remoteCatalog','folderRules','excludedFolders','savedViews'].some(field=>field in patch))
+      onLocalCommit?.(patch)
+
   }
   function interrupt(){
     running?.abort()
@@ -530,9 +535,10 @@ export function createJob(session,{onChange,onError}){
       },true)
     },
     save(delta,patch={}){return serial(async()=>{await commit(delta,patch);emit()},true)},
-    sync(){return serial(async()=>{
+    get remoteAvailable(){return store?.remoteAvailable!==false&&!!store?.sync},
+    sync(flags={}){return serial(async()=>{
       if(running) throw new Error('Suspendez l’analyse avant la synchronisation.')
-      await hydrate(options=>store.sync(options),true)
+      return hydrate(options=>store.sync({...options,...flags,skipUnchanged:publishedRevision===session.revision}),true)
     },true)}
   }
 }

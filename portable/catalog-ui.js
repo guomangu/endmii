@@ -10,7 +10,8 @@ import {compareRows} from './catalog-engine.js'
 import {createJob} from './catalog-job.js'
 import {refreshPlan,autoEnrich,automaticIdentity,publicIdentity} from './catalog-batch.js'
 import {diagnosis,settings,matchesFacets} from './catalog-plan.js'
-import {resumeSearches} from './catalog-transport.js'
+import {sagaGroups,sagaNames} from './catalog-page.js'
+import {resumeSearches,syncKnowledge} from './catalog-transport.js'
 import {providerMatrix,wikipediaCredit,renderAdditionalCredit} from './catalog-additional.js'
 import {scopedProvider,queryTitle,clearOnline,creditUrl,configureOnline,readKnownEpisodes} from './catalog-online.js'
 
@@ -304,7 +305,7 @@ export function mount(session,actions){
       if(later && !loading){
         if(progress.status==='done'&&!bar.hidden){
           status()
-          if(!activeRun&&!automaticController) actions.mediaProgress?.({phase:'done',works:scanWorks,examined:progress.processed,total:progress.total})
+
         }
         schedule()
         scheduleAutomatic()
@@ -457,7 +458,7 @@ export function mount(session,actions){
     runSignature=undefined
   }
   function scheduleAutomatic(){
-    if(activeRun||deferredRun||progress.status==='paused') return
+    if(activeRun||background||deferredRun||progress.status==='paused') return
     if(rescan!==undefined || refreshing || scanRoots===undefined || session.access!=='owner' || closed || loading || !available || !online || !config.automatic ||
       !groups.size || progress.status==='running' || automaticController) return
     const signature=signatureForRun()
@@ -480,6 +481,7 @@ export function mount(session,actions){
       loading || progress.status==='running' || automaticController || revision!==session.revision) return
     runSignature=signature
     if(!choice) suggestions.clear()
+    const task=activeRun||operation('choice')
     const controller=automaticController=new AbortController()
     if(!activeRun) status()
     const {signal}=controller
@@ -495,7 +497,7 @@ export function mount(session,actions){
       const report=(stats,phase='online')=>{
         if(!valid()) return
         const summary=phase==='done'?reportText(stats,linked,localTitles):'Recherche des fiches · '+stats.processed+' / '+stats.total
-        if(!activeRun||phase!=='done') actions.mediaProgress?.({...stats,phase,summary:transferSummary({...stats,phase},scanWorks)})
+        if(phase!=='done') notify(task,'enrich',{...stats,summary:transferSummary({...stats,phase},scanWorks)})
         if(!valid()) return
         autoStatus.textContent=results.textContent=summary
         if(phase!=='done') return
@@ -550,11 +552,15 @@ export function mount(session,actions){
         }})
       if(valid()&&evaluations.size) await job.checkpoint({evaluations:[...evaluations]})
       if(result) report(result,'done')
+      if(!activeRun&&valid()&&result){
+        if(remoteCatalog) await exchange()
+        if(await present(valid,task)&&valid()) notify(task,result.errors||result.stopped?'partial':'done',result)
+      }
       return result
     }catch{
       if(valid()){
         autoStatus.textContent='Recherche interrompue. Vos fichiers restent disponibles.'
-        actions.mediaProgress?.({phase:'error'})
+        if(!activeRun) notify(task,'failed')
         return {errors:1}
       }
     }finally{
@@ -580,6 +586,193 @@ export function mount(session,actions){
     prompt.hidden=false
     bar.hidden=false
   }
+  // Only the coordinator can acknowledge a complete analysis. The trace never
+  // stores the display text, source IDs, network addresses or search strings.
+  let history=[], lastSync=0, remoteRevision='', preference, lastPhase, appVisible=!home.hidden
+  let sharing, localTimer, channel, pullTimer, background=false, queryPending, detailPending
+  const lifetime=new AbortController()
+  const labels={sync:'Synchronisation du coffre',inventory:'Analyse des fichiers',enrich:'Métadonnées',
+    publish:'Enregistrement et publication',project:'Mise à jour de la médiathèque',
+    present:'Affichage des résultats',received:'Catalogue reçu du coffre',paused:'Analyse suspendue',
+    cancelled:'Analyse annulée',partial:'Analyse partielle',failed:'Analyse interrompue',done:'Analyse terminée'}
+  const origins={user:'Analyse demandée',drive:'Modifications du Drive',remote:'Catalogue distant',
+    local:'Modification locale',resume:'Reprise',choice:'Choix de fiche'}
+  function operation(origin,previous){
+    return {id:previous?.id||crypto.randomUUID(),origin,attempt:previous?.attempt||0,
+      sequence:0,started:Date.now(),input:session.revision}
+  }
+  function notify(run,phase,stats={}){
+    if(closed||session.locked||!run||run.cancelled&&phase!=='cancelled') return
+    const event={...stats,runId:run.id,origin:run.origin,phase,attempt:run.attempt,sequence:++run.sequence,
+      revision:session.revision,generation:projectionVersion}
+    if(run.origin==='drive') event.summary=origins.drive+' · '+(event.summary||labels[phase])
+    const entry={at:Date.now(),elapsed:Date.now()-run.started,runId:run.id,origin:run.origin,
+      attempt:run.attempt,sequence:run.sequence,phase,input:run.input,output:session.revision,generation:projectionVersion}
+    for(const key of ['processed','examined','total','matched','hits','sent','published','received','blocked','added','remaining','works','decoded'])
+      if(Number.isSafeInteger(stats[key])) entry[key]=stats[key]
+    if(history.at(-1)?.runId===run.id&&history.at(-1).phase===phase) history.pop()
+    history.push(entry)
+    if(history.length>96) history.shift()
+    lastPhase=phase
+    actions.mediaProgress?.(event)
+  }
+  function journal(){
+    const report=el('details','','mc-history')
+    report.append(el('summary','Journal des opérations'))
+    report.ontoggle=()=>{
+      if(!report.open) return
+      const log=el('ol')
+      for(const row of history.slice().reverse()){
+        const counters=Object.entries({examined:'fichiers',added:'ajouts',matched:'fiches',hits:'réponses réutilisées',
+          published:'publications',received:'lots reçus',remaining:'en attente',blocked:'bloqués',decoded:'images'})
+          .filter(([k])=>row[k]!=null).map(([k,label])=>row[k]+' '+label)
+        log.append(el('li',[new Date(row.at).toLocaleTimeString('fr-FR'),origins[row.origin],labels[row.phase],
+          row.runId.slice(0,8)+' · essai '+(row.attempt+1)+' · étape '+row.sequence,
+          'Drive '+row.input+' → '+row.output,'projection '+row.generation,row.elapsed+' ms',...counters].join(' · ')))
+      }
+      report.replaceChildren(report.firstChild,log)
+    }
+    return report
+  }
+  const visible=()=>!home.hidden&&!document.hidden
+  function frame(){
+    return new Promise(resolve=>{
+      let id
+      const finish=()=>{
+        cancelAnimationFrame(id)
+        document.removeEventListener('visibilitychange',finish)
+        lifetime.signal.removeEventListener('abort',finish)
+        resolve()
+      }
+      document.addEventListener('visibilitychange',finish,{once:true})
+      lifetime.signal.addEventListener('abort',finish,{once:true})
+      id=requestAnimationFrame(finish)
+    })
+  }
+  async function present(valid,run){
+    while(valid()&&loading&&session.revision===revision) await new Promise(resolve=>setTimeout(resolve,16))
+    if(!valid()||session.revision!==revision) return false
+    if(!visible()){pendingRender=true;return true}
+    let announced=false
+    while(valid()&&visible()&&(body.contains(document.activeElement)||nav.contains(document.activeElement)||
+      home.querySelector('.mc-config[open],.mc-organize[open]'))){
+      if(!announced){
+        announced=true
+        notify(run,'present',{summary:'Catalogue enregistré · affichage en attente'})
+        status()
+      }
+      await new Promise(resolve=>setTimeout(resolve,80))
+    }
+    if(!valid()||session.revision!==revision) return false
+    if(!visible()){pendingRender=true;return true}
+    clearTimeout(updateTimer)
+    const scroll=window.scrollY
+    const offsets=Array.from(body.querySelectorAll('.mc-episodes,.mc-cast'),rail=>rail.scrollLeft)
+    render()
+    const version=projectionVersion
+    while(valid()&&visible()&&version===projectionVersion&&session.revision===revision){
+      const token=queryToken
+      if(selection?.error&&center&&selection.version===version) throw Error('Projection indisponible')
+      await frame()
+      if(token!==queryToken||queryPending===queryToken||detailPending||
+        center&&selection?.version===version&&!selection.groups) continue
+      if(!valid()||!visible()) break
+      body.querySelectorAll('.mc-episodes,.mc-cast').forEach((rail,i)=>{if(i<offsets.length) rail.scrollLeft=offsets[i]})
+      window.scrollTo(0,scroll)
+      await frame()
+      if(token===queryToken&&version===projectionVersion&&session.revision===revision&&valid()){
+        home.dataset.catalogGeneration=String(version)
+        pendingRender=false
+        return true
+      }
+    }
+    if(!visible()) pendingRender=true
+    return valid()&&!visible()&&session.revision===revision
+  }
+  const owner=()=>!closed&&!session.locked&&session.access==='owner'
+  function cause(error){
+    if(error?.code==='denied'||[401,403].includes(error?.status)) return 'Accès au catalogue refusé'
+    if(error?.name==='QuotaExceededError'||error?.code==='CATALOG_QUOTA') return 'Stockage local plein'
+    if(error?.code==='network'||error?.status===0||error?.status>=500||error?.name==='TypeError') return 'Réseau indisponible'
+    return 'Synchronisation à vérifier'
+  }
+  async function exchange(forcePolicy=false){
+    if(!owner()||!job.remoteAvailable||preference===false&&!forcePolicy) return
+    const discovery=preference===undefined
+    const fresh=discovery&&!rows.length&&!removed.length
+    const allow=remoteCatalog||fresh&&session.newVault
+    const result=await job.sync(forcePolicy?{shared:remoteCatalog,forcePolicy:true}:
+      allow?{shared:true}:{receiveOnly:true})
+    if(!owner()||!result) return result
+    if(result.shared===true&&fresh){
+      await job.checkpoint({remoteCatalog:true})
+      preference=remoteCatalog=true
+    }
+    if(result.shared===false&&remoteCatalog&&!forcePolicy){
+      preference=remoteCatalog=false
+      await job.checkpoint({remoteCatalog:false})
+    }
+    if(result.shared){
+      lastSync=Date.now()
+      remoteRevision=String(result.revision??'')
+    }
+    if(result.published) channel?.postMessage('published')
+    return result
+  }
+  function receive(origin='remote',force=false){
+    if(!owner()||!job.remoteAvailable||activeRun||automaticController||deferredRun||preference===false&&!force) return
+    if(sharing) return sharing
+    const run=operation(origin)
+    const valid=()=>owner()&&!activeRun
+    background=true
+    sharing=(async()=>{
+      try{
+        const result=await exchange(force)
+        if(!valid()||!result||!result.received&&!result.published&&!result.blocked&&!force) return
+        const ready=await present(valid,run)
+        if(!valid()) return
+        const phase=result.blocked||!ready?'partial':'received'
+        finalNote=result.blocked?'Publication partielle · sources en attente de droits':
+          !ready?'Catalogue enregistré · affichage en attente':result.received?'Catalogue reçu du coffre':
+          remoteCatalog?'Catalogue publié':'Partage désactivé'
+        notify(run,phase,{...result,summary:finalNote})
+        status()
+      }catch(error){
+        if(valid()&&(remoteCatalog||force)){
+          finalNote=cause(error)+' · synchronisation en attente'
+          notify(run,'partial',{summary:finalNote})
+          status()
+        }
+      }finally{
+        background=false
+        sharing=undefined
+      }
+    })()
+    return sharing
+  }
+  function scheduleUpload(patch){
+    if(activeRun||!owner()||!remoteCatalog||'remoteCatalog' in patch) return
+    clearTimeout(localTimer)
+    localTimer=setTimeout(()=>receive('local'),250)
+  }
+  function foreground(){
+    if(!visible()||!owner()) return
+    if(pendingRender&&!activeRun&&!background) schedule()
+    receive()
+  }
+  async function openSharing(){
+    if(!owner()||!job.remoteAvailable) return
+    if(globalThis.BroadcastChannel&&session.connectionId){
+      try{
+        channel=new BroadcastChannel('guuu-catalog-'+session.connectionId)
+        channel.onmessage=event=>{if(event.data==='published') receive()}
+      }catch{}
+    }
+    document.addEventListener('visibilitychange',foreground,{signal:lifetime.signal})
+    window.addEventListener('pageshow',foreground,{signal:lifetime.signal})
+    pullTimer=setInterval(()=>{if(visible()) receive()},45000)
+    await receive()
+  }
   let activeRun, queuedRun, retryTimer, deferredRun, followed, remoteCatalog=false, finalNote=''
   const signatureForRun=()=>JSON.stringify([taskId,applied,revision,scanRoots])
   const combine=(a,b)=>a===null||b===null?null:[...new Set([...(a||[]),...b])]
@@ -597,9 +790,10 @@ export function mount(session,actions){
   function reconnect(){
     if(deferredRun?.network && !activeRun && !closed&&!session.locked)
       start(deferredRun.roots,deferredRun).catch(actions.report)
+    else receive()
   }
   window.addEventListener('online',reconnect)
-  function start(roots,previous){
+  function start(roots,previous,origin=previous?'resume':'user'){
     if(closed||session.locked) return
     roots=roots===null?null:[...new Set(roots)].sort()
     if(activeRun){
@@ -610,11 +804,18 @@ export function mount(session,actions){
       }
       return activeRun.promise
     }
-    const run=activeRun={id:previous?.id||crypto.randomUUID(),roots,attempt:previous?.attempt||0}
-    run.promise=execute(run).finally(()=>{
+    const run=activeRun={...operation(origin,previous),roots}
+    run.promise=execute(run).catch(error=>{
+      if(!alive(run)) return
+      finalNote='Analyse interrompue · '+cause(error)
+      progress={...progress,status:'paused',error:finalNote}
+      notify(run,'failed',{summary:finalNote})
+      status()
+      actions.report()
+    }).finally(()=>{
       if(activeRun!==run) return
       activeRun=undefined
-      if(!run.cancelled&&finalNote&&!deferredRun) scheduleAutomatic()
+      if(!run.cancelled&&lastPhase==='done'&&!deferredRun) runSignature=signatureForRun()
       if(queuedRun!==undefined){
         const next=queuedRun
         queuedRun=undefined
@@ -624,7 +825,8 @@ export function mount(session,actions){
     return run.promise
   }
   async function abandon(){
-    if(activeRun) activeRun.cancelled=true
+    if(activeRun){activeRun.cancelled=true;notify(activeRun,'cancelled')}
+    else notify(operation('user'),'cancelled')
     queuedRun=undefined
     retry()
     stopAutomatic()
@@ -647,7 +849,9 @@ export function mount(session,actions){
     showConsent()
     const checkpoint=(stage,patch={})=>job.checkpoint({...patch,analysisRun:{
       id:run.id,roots:combine(pending?.roots,roots),stage,revision:session.revision,attempt:run.attempt,version:1}})
-    actions.mediaProgress?.({phase:'analysis',summary:'Synchronisation du dossier…'})
+    notify(run,'sync')
+    if(sharing) await sharing
+    if(!alive(run)) return
     await checkpoint('sync',{queuedRoots:queuedRun})
     const snapshot=await session.refreshCatalogIndex?.()
     if(!alive(run)) return
@@ -661,16 +865,33 @@ export function mount(session,actions){
       finalNote='Analyse partielle · En attente du premier instantané du Drive'
       progress={status:'done',partial:true,processed:0,roots}
       status()
-      actions.mediaProgress?.({phase:'partial',summary:finalNote})
+      notify(run,'partial',{summary:finalNote})
       return
     }
-    const exchange=async()=>{
-      if(remoteCatalog&&!network&&session.access==='owner'){
-        try{await job.sync()}catch{network=true}
+    let problem='',blocked=0,published=0,received=0
+    const reconcile=async()=>{
+      if(!network&&owner()&&preference!==false){
+        try{
+          const info=await exchange()
+          if(!info) return
+          blocked=info.blocked||0
+          published+=info.published||0
+          received+=info.received||0
+        }catch(error){
+          if(!remoteCatalog) return
+          problem=cause(error)
+          if(problem==='Réseau indisponible') network=true
+        }
       }
     }
-    await exchange()
+    const cache=async mode=>{
+      const allowed=()=>alive(run)&&owner()&&remoteCatalog&&online&&config.automatic&&!network
+      if(allowed()) await syncKnowledge(session,{mode,allowed,providers:config.providers}).catch(()=>{})
+    }
+    await reconcile()
     if(!alive(run)) return
+    const beforeSagas=sagaSnapshot()
+    notify(run,'inventory')
     // A one-off selection of files must never subscribe its parent folder.
     const folders=roots?.filter(id=>!id||actions.index()?.get(id)?.folder)
     if(roots===null||folders.length) followed=combine(followed,roots===null?null:folders)
@@ -679,7 +900,8 @@ export function mount(session,actions){
     const baseline={series:new Set(),episodes:new Set()}
     scanSummary(rows,actions.index(),roots,allowed,false,baseline)
     await job.start(roots)
-    if(!alive(run)||progress.status!=='done'){if(progress.error) actions.mediaProgress?.({phase:'error'});return}
+    if(!alive(run)) return
+    if(progress.status!=='done'){notify(run,progress.error?'failed':'paused');return}
     const ready=async()=>{
       while(alive(run)&&loading&&session.revision===revision) await new Promise(resolve=>setTimeout(resolve,16))
     }
@@ -688,18 +910,29 @@ export function mount(session,actions){
     const generation=revision
     let stats
     if(online&&config.automatic&&groups.size&&session.access==='owner'&&!network){
+      notify(run,'enrich')
       await checkpoint('enrich')
+      await cache('import')
       if(!alive(run)) return
       stats=await runAutomatic(signatureForRun())
     }
     if(!alive(run)) return
+    notify(run,'publish')
     await checkpoint('publish')
-    await exchange()
+    if(!alive(run)) return
+    await reconcile()
+    if(stats?.sent) await cache('export')
+    if(!alive(run)) return
+    notify(run,'project',{published,received,blocked})
     await ready()
     if(!alive(run)) return
-    const changed=generation!==session.revision
+    const sagas=sagaDelta(beforeSagas,sagaSnapshot())
+    notify(run,'present')
+    const shown=await present(()=>alive(run),run)
+    if(!alive(run)) return
+    const changed=!shown||generation!==session.revision
     const delayed=network||changed||stats?.retryAt>Date.now()||stats?.errors>(stats?.blocked||0)
-    const incomplete=delayed||progress.partial||stats?.blocked>0
+    const incomplete=!!(delayed||progress.partial||stats?.blocked||stats?.stopped||problem||blocked||queuedRun!==undefined)
     const date=snapshot?.at?new Date(snapshot.at).toLocaleString('fr-FR'):'date inconnue'
     const after={series:new Set(),episodes:new Set()}
     scanSummary(rows,actions.index(),roots,allowed,false,after)
@@ -712,6 +945,8 @@ export function mount(session,actions){
     const postponed=delayed&&stats?Math.max(0,(stats.reasons?.error||stats.errors||0)-
       (stats.blocked||0)+(stats.total||0)-(stats.processed||0)):0
     const note=[incomplete?'Analyse partielle':'Analyse terminée',
+      remoteCatalog?(network||blocked||problem?'Publication en attente':'Publication confirmée'):'Catalogue local',
+      problem,blocked?blocked+' lot(s) en attente de droits':'',sagas,
       snapshot?'Instantané du Drive · '+date:'',
       growth('series','série'),growth('episodes','épisode'),
       network?'Synchronisation en attente':'',
@@ -723,19 +958,18 @@ export function mount(session,actions){
       revision:session.revision,version:1,attempt:run.attempt+1,
       retryAt:Math.max(stats?.retryAt||0,Date.now()+(changed?1800:Math.min(900000,15000*2**Math.min(6,run.attempt))))}:undefined
     const waiting=next||((pending&&pending.id!==run.id&&JSON.stringify(pending.roots)!==JSON.stringify(roots))?pending:undefined)
-    await job.checkpoint({analysisRun:waiting||null})
+    await job.checkpoint({analysisRun:waiting||null,lastSync,remoteRevision})
     if(!alive(run)) return
     retry(waiting)
-    finalNote=note
-    status()
+    if(queuedRun!==undefined) return
+    const stale=changed||generation!==session.revision
+    finalNote=stale?'Analyse partielle · nouvelle révision du Drive':note
     const summary=stats?transferSummary({...stats,phase:'done'},scanWorks):[scanWorks!=null?scanWorks+' œuvre(s) en local':'',progress.processed+' fichiers'].filter(Boolean).join(' · ')
-    actions.mediaProgress?.({...stats,phase:incomplete?'partial':'done',works:scanWorks,summary:summary+' · '+note})
-    if(detail&&!home.hidden){
-      pendingRender=true
-      showUpdates()
-    }else schedule()
+    notify(run,incomplete||stale?'partial':'done',{...stats,works:scanWorks,published,received,
+      added:progress.counts?.added,remaining:postponed+blocked,summary:summary+' · '+finalNote})
+    status()
   }
-  const job=createJob(session,{onError:actions.report,onChange:data=>{
+  const job=createJob(session,{onLocalCommit:scheduleUpload,onError:actions.report,onChange:data=>{
     if(closed) return
     const scanning=progress.status==='running'
     rows=data.rows
@@ -744,7 +978,9 @@ export function mount(session,actions){
     removed=(data.removed||[]).filter(row=>!row.rollback)
     rules=(data.state?.folderRules||[]).filter(rule=>rule.parent && session.hasEntry(rule.parent))
     previousCatalog=!!data.state?.previousCatalog
-    remoteCatalog=data.state?.remoteCatalog===true
+    preference=data.state?.remoteCatalog
+    remoteCatalog=preference===true
+    if(!lastSync){lastSync=data.state?.lastSync||0;remoteRevision=data.state?.remoteRevision||''}
     if(followed===undefined){
       const prior=data.state?.automaticRoots
       followed=data.state?.followedRoots!==undefined?data.state.followedRoots:
@@ -782,6 +1018,7 @@ export function mount(session,actions){
     updateRefusals(data.delta)
     invalidate(data.delta)
     if(intents.length) deferred?.wake().catch(()=>{if(!closed) actions.report()})
+    if(background&&!activeRun) return
     if(writingAutomatic && data.delta?.length && data.delta.every(row=>row.editorial?.automatic)){
       pendingRender=true
       return
@@ -789,13 +1026,13 @@ export function mount(session,actions){
     status()
     if(progress.status==='running'){
       stopAutomatic()
-      actions.mediaProgress?.({phase:'analysis',examined:progress.processed,total:progress.total})
+      notify(activeRun,'inventory',{examined:progress.processed,total:progress.total})
       if(!body.querySelector('.mc-card') && groups.size && tab==='Accueil' && !search.value && !filter.selectedIndex && !timer) schedule()
       else if(!body.querySelector('.mc-card')) timer??=setTimeout(()=>{timer=null;schedule()},450)
     }else{
       clearTimeout(timer)
       timer=null
-      if(scanning&&!activeRun) actions.mediaProgress?.({phase:progress.error?'error':'done',works:scanWorks,examined:progress.processed,total:progress.total})
+      if(activeRun&&!scanning) return
       scheduleAutomatic()
       if(scanning && !refreshing && !detail && !home.hidden && !loading && window.scrollY<100) render()
       else if(scanning || refreshing) schedule()
@@ -884,12 +1121,12 @@ export function mount(session,actions){
   }
   function status(){
     const {status,processed,total,partial}=progress
-    bar.hidden=!status || status==='idle'
+    bar.hidden=(!status||status==='idle')&&!finalNote&&!activeRun
     const busy=automaticController||activeRun&&!finalNote
-    bar.dataset.status=status==='done'&&busy?'running':status||'idle'
+    bar.dataset.status=busy?'running':finalNote&&lastPhase?lastPhase:status||'idle'
     if(status!=='done') bar.removeAttribute('data-expanded')
     const line=el('div','','actions')
-    const summary=el('strong',({running:'Analyse en cours',paused:'Analyse suspendue',done:busy?'Analyse en cours':finalNote||'Analyse terminée'}[status]||'Médias')+
+    const summary=el('strong',({running:'Analyse en cours',paused:'Analyse suspendue',done:busy?(lastPhase==='present'?'Catalogue enregistré · affichage en attente':labels[lastPhase]||'Analyse en cours'):finalNote||'Catalogue local'}[status]||finalNote||'Médias')+
       ' · '+(processed||0)+(total!=null && !partial?' / '+total:'')+' fichiers examinés'+(partial?' · Couverture partielle':''))
     summary.setAttribute('role','status')
     if(progress.error) summary.append(' · '+progress.error)
@@ -934,6 +1171,9 @@ export function mount(session,actions){
       line.append(el('small',c.classified+' classés · '+c.review+' à vérifier · '+c.unknown+' inconnus · '+c.auxiliary+' annexes · '+c.ignored+' écartés · '+c.errors+' erreurs'))
     }
 
+    if(!reduced&&history.length) line.append(journal())
+    if(lastSync&&!reduced) line.append(el('small','Dernière synchronisation · '+new Date(lastSync).toLocaleString('fr-FR')+
+      (remoteRevision?' · révision '+remoteRevision.slice(0,12):'')))
     const active=analysis.contains(document.activeElement)?document.activeElement.textContent:null
     analysis.replaceChildren(...line.childNodes)
     showConsent()
@@ -1003,10 +1243,14 @@ export function mount(session,actions){
     const label=el('label','Nom de la collection dynamique'), name=el('input')
     name.maxLength=80
     label.append(name)
+    const shareLabel=el('label'),share=el('input')
+    share.type='checkbox'
+    shareLabel.append(share,' Partager cette vue avec mes appareils')
+    if(remoteCatalog) saved.append(shareLabel)
     saved.append(label,button('Enregistrer cette vue',async()=>{
       const title=name.value.trim()
       if(!title){name.focus();return}
-      const item={title,organization:organize.state,tab,term:search.value.slice(0,200),filter:filter.value,perFile:fileMode.checked,
+      const item={title,...(remoteCatalog&&share.checked?{shared:true}:{}),organization:organize.state,tab,term:search.value.slice(0,200),filter:filter.value,perFile:fileMode.checked,
         facets:Object.fromEntries(Object.entries(facets).map(([id,input])=>[id,input.value]))}
       const others=savedViews.filter(v=>v.title!==title)
       name.setCustomValidity(others.length>=100?'Supprimez une vue avant d’en ajouter une autre.':'')
@@ -1052,7 +1296,7 @@ export function mount(session,actions){
   const shortcuts=el('div','','mc-shortcuts')
   home.replaceChildren(categories,toolbar,nav,autoStatus,updates,body,shortcuts)
   let managing=false
-  const browse=createBrowser({home,body,button,el,source,opaque,art,representative,title,types,render,signal:session.signal,
+  const browse=createBrowser({play,home,body,button,el,source,opaque,art,representative,title,types,render,signal:session.signal,
     folderById:id=>!excluded.has(id) && source({id}),
     visit(id,legacy){
       detail=id
@@ -1275,7 +1519,7 @@ export function mount(session,actions){
     }
     const links=el('div','','actions')
     if(first.artist && first.type==='music') links.append(button(first.artist,()=>showArtist(first.artist)))
-    for(const name of new Set([first.collection,first.saga,item?.saga])) if(name) links.append(button(name,()=>related(name)))
+    for(const name of new Set([...sagaNames(first),item?.saga])) if(name) links.append(button(name,()=>related(name)))
     details.append(links,info)
     if(!creditUrl(item)) return
     const values=[item.name,item.language,item.country,item.dates,...(item.genres||[])].filter(Boolean)
@@ -1326,6 +1570,23 @@ export function mount(session,actions){
       'Recherche automatique · '+yes(result.automatic),'Fiche obtenue · '+yes(result.record),
       'Épisodes reliés à une fiche distante · '+result.linked].join(' — ')),imageState)
     if(result.blockers.length) why.append(el('p',result.blockers.join(' · ')))
+    for(const name of sagaNames(first)){
+      const hint=first.sagaHint
+      why.append(el('p',['Saga',name,hint?.label===name?hint.reason:'Métadonnées',
+        first.collectionIndex??hint?.rank].filter(Boolean).join(' · ')))
+      if(session.access!=='owner') continue
+      const position=el('input')
+      position.type='number'
+      position.min='1'
+      position.value=first.collectionIndex??''
+      position.setAttribute('aria-label','Ordre dans la collection · '+name)
+      why.append(position,button('Appliquer l’ordre',async()=>{
+        if(!position.reportValidity()) return
+        await save(list.map(row=>({...row,collectionIndex:position.value?Number(position.value):undefined})),list)
+      }),button('Retirer de '+name,()=>save(list.map(row=>({...row,exclusions:{
+        ...row.exclusions,saga:[...new Set([...(row.exclusions?.saga||[]),name])]
+      }})),list)))
+    }
     if(first.workConflict) why.open=true
     for(const row of list){
       const conflicts=row.editorial?.positionConflicts
@@ -1433,11 +1694,11 @@ export function mount(session,actions){
     if(first.editorial?.provider==='TVmaze' && creditUrl(first.editorial)){
       const valid=()=>!closed && !home.hidden && tools.isConnected && source(first) && session.revision===revision
       const placeholders=knownEpisodes
-      void readKnownEpisodes(session,first.editorial,valid).then(entries=>{
+      const pending=detailPending=readKnownEpisodes(session,first.editorial,valid).then(entries=>{
         if(!valid() || knownEpisodes!==placeholders) return
         for(const entry of entries||[]) placeholders.set(entry.season+'-'+entry.number,entry)
         for(const node of body.querySelectorAll('[data-episode]')) fillEpisode(node)
-      }).catch(()=>{})
+      }).catch(()=>{}).finally(()=>{if(detailPending===pending) detailPending=undefined})
     }
     const units=el('div','','mc-units')
     body.append(units)
@@ -1533,6 +1794,25 @@ export function mount(session,actions){
         append()
       }
     }
+  }
+  function sagaSnapshot(){
+    return new Map(sagaGroups(groups.values()).map(g=>[g.id,{
+      keys:g.items.map(list=>displayKey(list[0])),ambiguous:g.ambiguous||g.disambiguate,
+      duplicates:g.items.reduce((n,list)=>n+Math.max(0,list.length-1),0)
+    }]))
+  }
+  function sagaDelta(before,after){
+    let created=0,expanded=0,ordered=0,ambiguous=0,duplicates=0
+    for(const [id,g] of after){
+      const old=before.get(id)
+      if(!old) created++
+      else if(g.keys.length>old.keys.length) expanded++
+      else if(g.keys.length===old.keys.length&&g.keys.some((k,i)=>old.keys[i]!==k)) ordered++
+      if(g.ambiguous) ambiguous++
+      duplicates+=Math.max(0,g.duplicates-(old?.duplicates||0))
+    }
+    return after.size?[created+' sagas créées',expanded+' enrichies',ordered+' réordonnées',
+      ambiguous+' ambiguës',duplicates+' variantes regroupées'].join(' · '):''
   }
   function play(list){
     const entries=list.map(source)
@@ -1672,8 +1952,15 @@ export function mount(session,actions){
       toggle.type='checkbox'
       toggle.checked=remoteCatalog
       toggle.disabled=!!activeRun&&!finalNote
-      toggle.onchange=()=>job.save([],{remoteCatalog:toggle.checked}).catch(actions.report)
-      label.append(toggle,' Synchroniser le catalogue chiffré avec le coffre lors des analyses')
+      toggle.onchange=async()=>{
+        try{
+          const enabled=toggle.checked
+          await job.save([],{remoteCatalog:enabled})
+          await receive('local',true)
+        }catch{actions.report()}
+      }
+      label.append(toggle,' Synchroniser le catalogue chiffré entre mes appareils')
+      if(preference===undefined) consent.append(el('p','Activez le partage pour publier les fiches locales sur ce coffre. Les autorisations de recherche restent propres à cet appareil.'))
       consent.append(label)
       if(online&&config.automatic&&config.providers.includes('wikidata')){
         const pics=el('label'), box=el('input')
@@ -1688,6 +1975,7 @@ export function mount(session,actions){
     nav.append(consent)
   }
   function render(){
+    detailPending=undefined
     art.clear()
     if(closed || home.hidden) return
     if(!available || session.revision!==revision) rebuild()
@@ -1771,7 +2059,7 @@ export function mount(session,actions){
           if(!valid()||!result) return
           job.groups=result
           render()
-        }).catch(()=>{if(valid()) actions.report()})
+        }).catch(()=>{if(valid()){job.error=true;actions.report()}})
       }
       if(!selection.groups){
         body.append(el('p','Préparation de la sélection…'))
@@ -1859,6 +2147,7 @@ export function mount(session,actions){
       const fingerprint=JSON.stringify([catalogVersion,term,terms,filter.value,fileMode.checked])
       if(queryCache?.fingerprint===fingerprint) return draw(queryCache.lists)
       const iterator=groups.values(), token=queryToken
+      queryPending=token
       const searching=el('p','Recherche dans la médiathèque…')
       searching.setAttribute('role','status')
       body.append(searching)
@@ -1870,6 +2159,7 @@ export function mount(session,actions){
           const {value:list,done}=iterator.next()
           if(done){
             queryCache={fingerprint,lists}
+            queryPending=undefined
             searching.remove()
             draw(lists)
             return
@@ -1877,7 +2167,7 @@ export function mount(session,actions){
           if(!filtered) lists.push(list)
           else{
             const hits=list.filter(r=>source(r) && accepts(r) && (!term ||
-            matchesText(strip([r.title,r.artist,r.album,r.year,r.name,r.arc,r.part,r.absolute,r.date,r.aliases?.join(' '),r.saga,r.collection,r.author,r.edition,r.narrator,r.composer,r.editorial?.saga,r.editorial?.genres?.join(' '),r.editorial?.language,r.editorial?.cast?.map(p=>p.name).join(' '),r.editorial?.name,r.indications?.map(i=>i.value).join(' ')].join(' ')),term)))
+            matchesText(strip([r.title,r.artist,r.album,r.year,r.name,r.arc,r.part,r.absolute,r.date,r.aliases?.join(' '),...sagaNames(r),r.author,r.edition,r.narrator,r.composer,r.editorial?.saga,r.editorial?.genres?.join(' '),r.editorial?.language,r.editorial?.cast?.map(p=>p.name).join(' '),r.editorial?.name,r.indications?.map(i=>i.value).join(' ')].join(' ')),term)))
             if(fileMode.checked) for(const row of hits) lists.push([row])
             else if(hits.length) lists.push(hits)
           }
@@ -2008,7 +2298,7 @@ export function mount(session,actions){
       for(const category of ['Podcasts','Livres audio','Livres','Mangas','Bonus','Favoris']) if(lists.some(list=>
         category==='Favoris'?list.some(row=>source(row).favorite):matches(list,category))) categories.append(button(category,()=>change(category)))
       const collections=new Set()
-      for(const list of lists) for(const row of list) for(const value of [row.saga,row.collection,row.editorial?.saga]) if(value) collections.add(value)
+      for(const list of lists) for(const row of list) for(const value of sagaNames(row)) if(value) collections.add(value)
       if(collections.size){
         const select=el('select')
         select.setAttribute('aria-label','Sagas et collections')
@@ -2098,11 +2388,16 @@ export function mount(session,actions){
   return {
     async load(){
       await job.load()
+      await openSharing()
       if(!closed&&deferredRun&&deferredRun.stage!=='paused') retry({...deferredRun,retryAt:deferredRun.retryAt||Date.now()})
       if(!closed && online) await connectQueue().catch(()=>actions.report())
     },
     start,
     refresh(){
+      if(appVisible===home.hidden){
+        appVisible=!home.hidden
+        if(appVisible) foreground()
+      }
       if(intents.length) deferred?.wake().catch(()=>{if(!closed) actions.report()})
       if(closed || session.locked) return
       const next=actions.center?.()||''
@@ -2140,7 +2435,7 @@ export function mount(session,actions){
           clearTimeout(rescan)
           rescan=setTimeout(()=>{
             rescan=undefined
-            if(!closed&&!session.locked&&!activeRun) start(followed).catch(actions.report)
+            if(!closed&&!session.locked&&!activeRun) start(followed,undefined,'drive').catch(actions.report)
           },1800)
         }
         if(!loading){schedule();scheduleAutomatic()}
@@ -2157,6 +2452,6 @@ export function mount(session,actions){
         }
       }else if(!body.childElementCount || !available) render()
     },
-    close(){closed=true;window.removeEventListener('online',reconnect);clearTimeout(retryTimer);clearTimeout(updateTimer);selection=undefined;browse.close();home.replaceChildren();bar.replaceChildren();clearTimeout(rescan);actions.mediaProgress?.(null);stopAutomatic();deferred?.close().catch(()=>{});intents=[];configureOnline(session,settings());knownEpisodes.clear();personalAxes={};savedViews=[];reset();clearTimeout(timer);art.clear();clearOnline();job.close();rows=[];removed=[];rules=[];undo=[];queue=[];queueSet.clear()}
+    close(){closed=true;lifetime.abort();channel?.close();clearInterval(pullTimer);clearTimeout(localTimer);window.removeEventListener('online',reconnect);clearTimeout(retryTimer);clearTimeout(updateTimer);selection=undefined;browse.close();home.replaceChildren();bar.replaceChildren();clearTimeout(rescan);actions.mediaProgress?.(null);stopAutomatic();deferred?.close().catch(()=>{});intents=[];configureOnline(session,settings());knownEpisodes.clear();personalAxes={};savedViews=[];reset();clearTimeout(timer);art.clear();clearOnline();job.close();rows=[];removed=[];rules=[];undo=[];queue=[];queueSet.clear()}
   }
 }
