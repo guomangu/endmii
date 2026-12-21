@@ -65,3 +65,11 @@ test('Les quotas locaux restent distincts des erreurs de requête',()=>{
   assert.match(transferSummary({...stats,errors:46,failures:{...stats.failures,wikidata:{network:1}}}),/1 erreur ·/)
   assert.match(transferSummary({...stats,errors:1,cachedBlocks:45,failures:{...stats.failures,wikidata:{network:1}}}),/1 erreur ·/)
 })
+
+test('Budget glissant local et éventuelle limite du fournisseur restent distincts',()=>{
+  const stats={phase:'done',works:5,total:5,processed:1,errors:0,deferred:5,dailyBudget:true,failures:{local:{dailyBudget:5}}}
+  assert.equal(transferSummary(stats),'5 œuvres en local · 0 requête API · 0 association · Budget local sur 24 h atteint')
+  assert.equal(failureSummary({failures:{wikidata:{dailyBudget:1}}}),'Budget local sur 24 h atteint')
+  stats.failures.wikidata={limit:1}
+  assert.match(transferSummary({...stats,sent:1,errors:1}),/1 requête API · 0 association · 1 erreur · Budget local sur 24 h atteint · Wikidata — limite du fournisseur/)
+})

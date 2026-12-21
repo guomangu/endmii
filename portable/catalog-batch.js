@@ -502,13 +502,26 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
         ['network','limit','storage','invalid','denied','cancelled'].includes(code)?code:'unknown'
       const diagnosis=provider==='wikidata'&&cause==='invalid'?
         (['invalidSearch','invalidLabels'].includes(error.stage)?error.stage:'invalidEntity'):cause
+      if(cause==='dailyBudget'){
+        // This reservation never left the device. The same rolling budget
+        // covers every provider, including the unexamined tail of the queue.
+        const remaining=stats.total-stats.processed
+        stats.dailyBudget=true
+        stats.failures={...stats.failures,local:{dailyBudget:remaining}}
+        if(Number.isSafeInteger(error.retryAt)&&error.retryAt>0){
+          stats.dailyDeferred=remaining
+          stats.deferred+=remaining
+          stats.retryAt=Math.max(stats.retryAt||0,error.retryAt)
+        }else stats.blocked=(stats.blocked||0)+remaining
+        break
+      }
       recordFailure(provider,diagnosis)
       if(cause==='groupBudget'||cause==='taskBudget') remember(cause,0,undefined,taskId)
       report(cause==='denied'?'denied':'error')
       stats.errors++
       // Group and task quotas do not refill on a one-minute timer.
       const deadline=Number.isSafeInteger(error?.retryAt)&&error.retryAt>Date.now()?error.retryAt:0
-      const retry=cause==='network'||cause==='limit'||(cause==='dailyBudget'&&deadline>0)
+      const retry=cause==='network'||cause==='limit'
       if(retry){
         stats.retryAt=Math.max(stats.retryAt||0,deadline||Date.now()+60000)
         stats.deferred++
@@ -520,7 +533,6 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
         continue
       }
       if(['budget','storage','cancelled'].includes(code)){
-        if(retry) stats.deferred+=stats.total-stats.processed-1
         stats.stopped=true
         break
       }

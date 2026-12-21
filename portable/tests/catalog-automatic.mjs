@@ -633,3 +633,24 @@ test('À échéance, les œuvres sans fiche puis les fiches les moins fournies p
   await run(works)
   assert.deepEqual(urls.map(url=>new URL(url).pathname),['/search/shows','/shows/3','/shows/2','/shows/1'])
 })
+
+test('RC47 · cinq films reportés par le budget local, aucune erreur de fournisseur',async t=>{
+  const {urls,run,session}=await fixture(t,()=>({search:[]}))
+  const groups=['Aube','Orbite','Mars','Lune','Midi'].map((title,i)=>[{id:'v'+i,group:'g'+i,type:'film',title,year:2020}])
+  // Seed the common device ledger before lowering this profile's allowance.
+  await run([groups[0]])
+  const sent=urls.length
+  assert.equal(sent,1)
+  for(const daily of [1,0]){
+    const limited=settings({...config,limits:{daily}})
+    configureOnline(session,limited)
+    const stats=await run(groups.slice(1).concat([groups[0]]),{config:limited})
+    assert.equal(urls.length,sent)
+    assert.equal(stats.sent,0)
+    assert.equal(stats.errors,0)
+    assert.equal(stats.stopped,false)
+    assert.deepEqual(stats.failures,{local:{dailyBudget:5}})
+    assert.equal(daily?stats.deferred:stats.blocked,5)
+    assert.equal(!!(stats.retryAt>Date.now()),!!daily)
+  }
+})
