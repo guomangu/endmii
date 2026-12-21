@@ -699,11 +699,14 @@ export function mount(session,actions){
     await ready()
     if(!alive(run)) return
     const changed=generation!==session.revision
-    const delayed=network||changed||stats?.retryAt>Date.now()||stats?.errors>0
+    const delayed=network||changed||stats?.retryAt>Date.now()||stats?.errors>(stats?.blocked||0)
+    const incomplete=delayed||progress.partial||stats?.blocked>0
     const date=snapshot?.at?new Date(snapshot.at).toLocaleString('fr-FR'):'date inconnue'
-    const note=[delayed||progress.partial?'Analyse partielle':'Analyse terminée',
+    const note=[incomplete?'Analyse partielle':'Analyse terminée',
       snapshot?'Instantané du Drive · '+date:'',
       network?'Synchronisation en attente':'',
+      stats?.blocked?stats.blocked+' recherche(s) bloquée(s)':'',
+      stats?.retryAt>Date.now()?'Nouvel essai à partir du '+new Date(stats.retryAt).toLocaleString('fr-FR'):'',
       !online||!config.automatic?'Enrichissement en ligne désactivé':''].filter(Boolean).join(' · ')
     const next=delayed?{id:run.id,roots:combine(pending?.roots,roots),stage:'waiting',network,
       revision:session.revision,version:1,attempt:run.attempt+1,
@@ -715,7 +718,7 @@ export function mount(session,actions){
     finalNote=note
     status()
     const summary=stats?transferSummary({...stats,phase:'done'},scanWorks):[scanWorks!=null?scanWorks+' œuvre(s) en local':'',progress.processed+' fichiers'].filter(Boolean).join(' · ')
-    actions.mediaProgress?.({...stats,phase:delayed||progress.partial?'partial':'done',works:scanWorks,summary:summary+' · '+note})
+    actions.mediaProgress?.({...stats,phase:incomplete?'partial':'done',works:scanWorks,summary:summary+' · '+note})
     schedule()
   }
   const job=createJob(session,{onError:actions.report,onChange:data=>{

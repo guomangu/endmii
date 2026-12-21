@@ -367,7 +367,7 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       const {sha256}=await import('./crypto.js')
       digest=await sha256(JSON.stringify([projectionVersion,id.key,id.saved?.id,
         list.map(r=>[r.id,r.signature,r.providerPosition,r.editorial?.checkedAt]).sort((a,b)=>a[0].localeCompare(b[0]))]))
-      if(!valid()) continue
+      if(!valid()){stats.processed++;continue}
       const prior=evaluations.get(digest)
       if(!confirming&&prior&&(prior.reason==='ambiguous'||prior.until>Date.now())){
         if(prior.options?.length) await choose?.(list.slice(),prior.options)
@@ -413,7 +413,13 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
         stats.files+=changed.length
       }
     }catch(error){
-      if(active()){report(error.code==='denied'?'denied':'error');stats.errors++}
+      if(active()){
+        const denied=error.code==='denied'
+        report(denied?'denied':'error')
+        stats.errors++
+        if(denied||['invalid','storage','cancelled'].includes(error.code))
+          stats.blocked=(stats.blocked||0)+1
+      }
       if(active()&&['network','limit','budget'].includes(error.code)){
         stats.retryAt=Math.max(stats.retryAt||0,error.retryAt||Date.now()+60000)
       }
