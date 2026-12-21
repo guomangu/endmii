@@ -301,3 +301,78 @@ test('Titre manuel, identité stable et refus concurrent sont protégés',async(
   assert.equal(result.searchRefused,true)
   await assert.rejects(a.save([row],{}, {automatic:true}),/protégée/)
 })
+test('Deux enrichissements concurrents contradictoires restent visibles après réouverture',async()=>{
+  const remote=exchange(), fa=fixture(remote), a=await fa.open(), b=await fixture(remote).open()
+  const row={id:'a',type:'series',group:'Orbite',editorial:{automatic:true,provider:'tvmaze',id:10}}
+  await a.save([row])
+  await a.sync()
+  await b.sync()
+  for(const [client,summary] of [[a,'alpha'],[b,'beta']])
+    await client.save([{...row,editorial:{...row.editorial,summary}}],{}, {automatic:true})
+  await b.sync()
+  await a.sync()
+  a.close()
+  const restored=await fa.open()
+  const [result]=(await restored.load()).rows
+  assert.equal(result.review,true)
+  assert.deepEqual([result,...result.conflicts].map(r=>r.editorial.summary).sort(),['alpha','beta'])
+  assert.deepEqual((await b.sync()).rows,[result])
+  await assert.rejects(restored.save([row],{},{automatic:true}),/protégée/)
+})
+
+test('Un lot identique ne republie pas la génération et détecte toujours un autre onglet',async()=>{
+  const f=fixture(), a=await f.open(), b=await f.open()
+  await a.save([film],{cursor:1})
+  const snapshot=structuredClone(f.db._raw)
+  await a.save([film],{cursor:1},{automatic:true})
+  assert.deepEqual(f.db._raw,snapshot)
+  await b.load()
+  await b.save([],{cursor:2})
+  await assert.rejects(a.save([film],{cursor:1},{automatic:true}),/ailleurs/)
+})
+
+test('Le stockage revalide les verrous de champ et l’année manuelle avant publication',async()=>{
+  const f=fixture(), a=await f.open()
+  const editorial={automatic:true,provider:'tvmaze',id:10,summary:'Personnel',fields:{summary:{locked:true}}}
+  const row={...film,year:2020,editorial}
+  await a.save([row])
+  for(const patch of [{year:2021},{editorial:{...editorial,summary:'Autre'}},{editorial:{...editorial,fields:{}}}])
+    await assert.rejects(a.save([{...row,...patch}],{},{automatic:true}),/protégée/)
+  const enriched={...row,editorial:{...editorial,genres:['SF']}}
+  await a.save([enriched],{},{automatic:true})
+  assert.deepEqual((await a.load()).rows,[enriched])
+})
+
+test('Une réponse simultanée ne rejoint pas automatiquement un épisode réaffecté',async()=>{
+  const remote=exchange(), a=await fixture(remote).open(), b=await fixture(remote).open()
+  const row={id:'a',type:'series',group:'Orbite',season:1,episodes:[1]}
+  await a.save([row])
+  await a.sync()
+  await b.sync()
+  const card={automatic:true,provider:'tvmaze',id:10,episodes:[{season:1,number:1}]}
+  await a.save([{...row,editorial:card}],{},{automatic:true})
+  await b.save([{...row,manual:true,episodes:[2]}])
+  await b.sync()
+  const [result]=(await a.sync()).rows
+  assert.deepEqual(result.episodes,[2])
+  assert.equal(result.editorial,undefined)
+  assert.deepEqual(result.conflicts[0].editorial,card)
+})
+
+test('Deux vérifications simultanées du même contenu ne créent pas de conflit de date',async()=>{
+  const remote=exchange(), a=await fixture(remote).open(), b=await fixture(remote).open()
+  const row={id:'a',type:'series',group:'Orbite'}
+  await a.save([row])
+  await a.sync()
+  await b.sync()
+  for(const [client,at] of [[a,100],[b,200]]){
+    const editorial={automatic:true,provider:'tvmaze',id:10,summary:'Orbite',checkedAt:at,
+      fields:{summary:{state:'present',at}}}
+    await client.save([{...row,editorial}],{},{automatic:true})
+  }
+  await b.sync()
+  const [result]=(await a.sync()).rows
+  assert.equal(result.conflicts,undefined)
+  assert.equal(result.editorial.summary,'Orbite')
+  assert.deepEqual((await b.sync()).rows,[result])
+})
