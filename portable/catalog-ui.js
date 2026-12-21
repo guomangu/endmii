@@ -1,3 +1,4 @@
+import {createBrowser} from './catalog-browser.js'
 import {planPage} from './catalog-views.js'
 import {organizer} from './catalog-organize.js'
 import {isVerified,displayKey,groupStats,relatedSources,memberships} from './catalog-relations.js'
@@ -151,7 +152,9 @@ export function mount(session,actions){
     if(!shelves.has(name)) shelves.set(name,new Map())
     return shelves.get(name)
   }
+  let projectionVersion=0
   function updateRow(row){
+    projectionVersion++
     const previous=byId.get(row.id)
     if(previous===row && !row.removed) return
     if(previous){
@@ -212,6 +215,7 @@ export function mount(session,actions){
     recentTop.length=Math.min(12,recentTop.length)
   }
   function reset(){
+    projectionVersion++
     if(suggestions.size){suggestions.clear();autoStatus.replaceChildren()}
     organize.rebuild([])
     build++
@@ -681,11 +685,23 @@ export function mount(session,actions){
   function showUpdates(){updates.hidden=false}
   advanced.insertBefore(filter,criteria)
   toolbar.append(search,organize.panel,advanced)
-  home.replaceChildren(categories,toolbar,nav,autoStatus,updates,body)
+  const shortcuts=el('div','','mc-shortcuts')
+  home.replaceChildren(categories,toolbar,nav,autoStatus,updates,body,shortcuts)
+  let managing=false
+  const browse=createBrowser({home,body,button,el,source,opaque,art,representative,title,types,render,signal:session.signal,
+    visit(id,legacy){
+      detail=id
+      managing=!!legacy
+      tab=legacy||'Accueil'
+      page=0
+      lastCard=null
+      render()
+    }})
   home.addEventListener('focusout',()=>{
     if(pendingRender) queueMicrotask(()=>{if(pendingRender) schedule()})
   },{signal:session.signal})
   function change(name){
+    if(name!=='Accueil') managing=true
     organize.reset()
     body.classList.remove('mc-compact')
     tab=name;detail=null;page=0;lastCard=null;render()
@@ -886,12 +902,27 @@ export function mount(session,actions){
     list.sort(compareRows)
     const first=representative(list)
     const back=button('← Retour',()=>{
+      if(!managing && browse.hasHistory) return browse.back()
       detail=null;render()
 
     })
+    back.dataset.mediaBack='true'
     body.append(back,el('h3',title(first)))
     describe(list)
-    body.append(organize.links(list,save,()=>{resetFilters();search.value='';tab='Bibliothèque'}))
+    const links=organize.links(list,save,()=>{resetFilters();search.value='';tab='Bibliothèque'})
+    body.append(links)
+    if(session.access==='owner'){
+      const edit=el('details'), input=el('input')
+      input.value=title(first)
+      input.maxLength=180
+      input.setAttribute('aria-label','Titre corrigé')
+      edit.append(el('summary','Corriger l’identification'),input,button('Enregistrer le titre',()=>{
+        const value=input.value.trim()
+        if(!value || !input.reportValidity()) return
+        return save(list.map(row=>({...row,manual:true,[audio(row.type)&&row.album?'album':'title']:value})),list)
+      }))
+      if(list.length<=200 && !list.some(row=>row.conflicts?.length)) body.append(edit)
+    }
     if(extras || sidecars.size || list.some(row=>row.sidecarOverflow)){
       const folders=new Set(list.flatMap(r=>r.seriesRoot?[r.parent,r.seriesRoot]:[r.parent]))
       const context=extras?rows:sidecars.values()
@@ -1130,6 +1161,9 @@ export function mount(session,actions){
     queryToken++
     nav.replaceChildren()
 
+    const browsing=!managing && tab==='Accueil'
+    browse.mode(browsing,detail)
+    for(const node of [categories,toolbar,nav,autoStatus]) node.hidden=browsing
     const tabScroll=categories.scrollLeft
     categories.replaceChildren()
     organize.panel.hidden=!!detail || tab==='Artistes'
@@ -1137,6 +1171,11 @@ export function mount(session,actions){
       const item=button(name,()=>change(name))
       item.setAttribute('aria-pressed',String(tab===name))
       categories.append(item)
+    }
+    if(!browsing && !detail){
+      const back=button('Retour aux médias',()=>{if(browse.hasHistory) browse.back();else{managing=false;change('Accueil')}})
+      back.dataset.mediaBack='true'
+      categories.prepend(back)
     }
     categories.scrollLeft=tabScroll
     if(undo.length){
@@ -1167,6 +1206,8 @@ export function mount(session,actions){
       panel.ontoggle=()=>{if(panel.open && !offset) append()}
       nav.append(panel)
     }
+    shortcuts.replaceChildren()
+    if(browsing) shortcuts.append(...nav.children)
     privacyPanel()
     if(session.access==='owner' && !loading && progress.status!=='running'){
       if(previousCatalog) nav.append(button('Restaurer le catalogue précédent',()=>job.finishMigration(true)),
@@ -1190,7 +1231,7 @@ export function mount(session,actions){
     if(loading){
       const notice=el('small','Chargement progressif de la médiathèque…')
       notice.setAttribute('role','status')
-      nav.append(notice)
+      ;(browsing?shortcuts:nav).append(notice)
     }
     const term=strip(search.value.trim())
     if(detail && groups.has(detail)){
@@ -1229,11 +1270,15 @@ export function mount(session,actions){
       else{
         const welcome=el('section','','mc-welcome')
         welcome.append(el('h2','Retrouvez vos films, séries et albums'),
-          el('p','Le classement utilise les noms des fichiers et des dossiers. Vos originaux restent à leur place.'))
+          el('p','Dans Fichiers, choisissez « Analyser ce dossier » pour classer vos titres et récupérer les métadonnées. Vos originaux restent à leur place.'))
         if(progress.status!=='paused') welcome.append(button('Classer tous les fichiers',()=>start(null),'primary'))
         welcome.append(button('Choisir un dossier',actions.files))
         body.append(welcome)
       }
+      return
+    }
+    if(browsing){
+      browse.draw(groups.values(),railOffsets,shelf('À identifier').size,projectionVersion)
       return
     }
     const terms=Object.entries(facets).map(([id,input])=>[id,input.value.split(',').map(term=>term.trim()).filter(Boolean)]).filter(([,terms])=>terms.length)
@@ -1510,6 +1555,7 @@ export function mount(session,actions){
         stopAutomatic()
         rebuild()
         if(revoked){
+          browse.reset()
           art.clear()
           clearOnline()
           body.replaceChildren()
@@ -1533,15 +1579,17 @@ export function mount(session,actions){
         if(!loading){schedule();scheduleAutomatic()}
       }
       if(home.hidden){
+        browse.mode(false)
         if(body.childElementCount){
           art.clear()
           clearOnline()
           body.replaceChildren()
           nav.replaceChildren()
+          shortcuts.replaceChildren()
           categories.replaceChildren()
         }
       }else if(!body.childElementCount || !available) render()
     },
-    close(){closed=true;clearTimeout(rescan);actions.mediaProgress?.(null);stopAutomatic();deferred?.close().catch(()=>{});intents=[];configureOnline(session,settings());knownEpisodes.clear();personalAxes={};savedViews=[];reset();clearTimeout(timer);art.clear();clearOnline();job.close();rows=[];removed=[];rules=[];undo=[];queue=[];queueSet.clear()}
+    close(){closed=true;browse.close();home.replaceChildren();bar.replaceChildren();clearTimeout(rescan);actions.mediaProgress?.(null);stopAutomatic();deferred?.close().catch(()=>{});intents=[];configureOnline(session,settings());knownEpisodes.clear();personalAxes={};savedViews=[];reset();clearTimeout(timer);art.clear();clearOnline();job.close();rows=[];removed=[];rules=[];undo=[];queue=[];queueSet.clear()}
   }
 }
