@@ -635,10 +635,13 @@ test('À échéance, les œuvres sans fiche puis les fiches les moins fournies p
 })
 
 test('RC47 · cinq films reportés par le budget local, aucune erreur de fournisseur',async t=>{
+  advanceLedger(t)
+  clock+=24*60*60*1000
   const {urls,run,session}=await fixture(t,()=>({search:[]}))
   const groups=['Aube','Orbite','Mars','Lune','Midi'].map((title,i)=>[{id:'v'+i,group:'g'+i,type:'film',title,year:2020}])
-  // Seed the common device ledger before lowering this profile's allowance.
+  // Expire previous fixtures' rolling ledger before seeding one request.
   await run([groups[0]])
+  clock+=8000
   const sent=urls.length
   assert.equal(sent,1)
   for(const daily of [1,0]){
