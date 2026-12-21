@@ -679,6 +679,7 @@ export function mount(session,actions){
     if(roots===null||folders.length) followed=combine(followed,roots===null?null:folders)
     await checkpoint('inventory',{automaticRoots:roots,followedRoots:followed})
     if(!alive(run)) return
+    const baseline=scanSummary(rows,actions.index(),roots,allowed)
     await job.start(roots)
     if(!alive(run)||progress.status!=='done'){if(progress.error) actions.mediaProgress?.({phase:'error'});return}
     const ready=async()=>{
@@ -702,8 +703,14 @@ export function mount(session,actions){
     const delayed=network||changed||stats?.retryAt>Date.now()||stats?.errors>(stats?.blocked||0)
     const incomplete=delayed||progress.partial||stats?.blocked>0
     const date=snapshot?.at?new Date(snapshot.at).toLocaleString('fr-FR'):'date inconnue'
+    const after=scanSummary(rows,actions.index(),roots,allowed)
+    const growth=(key,label)=>{
+      const added=after[key]-baseline[key]
+      return added>0?'+'+added+' '+label+(added>1?'s':''):''
+    }
     const note=[incomplete?'Analyse partielle':'Analyse terminée',
       snapshot?'Instantané du Drive · '+date:'',
+      growth('series','série'),growth('episodes','épisode'),
       network?'Synchronisation en attente':'',
       stats?.blocked?stats.blocked+' recherche(s) bloquée(s)':'',
       stats?.retryAt>Date.now()?'Nouvel essai à partir du '+new Date(stats.retryAt).toLocaleString('fr-FR'):'',
@@ -719,7 +726,10 @@ export function mount(session,actions){
     status()
     const summary=stats?transferSummary({...stats,phase:'done'},scanWorks):[scanWorks!=null?scanWorks+' œuvre(s) en local':'',progress.processed+' fichiers'].filter(Boolean).join(' · ')
     actions.mediaProgress?.({...stats,phase:incomplete?'partial':'done',works:scanWorks,summary:summary+' · '+note})
-    schedule()
+    if(detail&&!home.hidden){
+      pendingRender=true
+      showUpdates()
+    }else schedule()
   }
   const job=createJob(session,{onError:actions.report,onChange:data=>{
     if(closed) return
@@ -1024,10 +1034,12 @@ export function mount(session,actions){
     updates.hidden=false
     clearTimeout(updateTimer)
     updateTimer=setTimeout(()=>{
-      if(closed||!pendingRender||detail||home.hidden||body.contains(document.activeElement)||
+      if(closed||!pendingRender||home.hidden||body.contains(document.activeElement)||
          nav.contains(document.activeElement)||home.querySelector('.mc-config[open],.mc-organize[open]')) return
       const y=window.scrollY
+      const offsets=Array.from(body.querySelectorAll('.mc-episodes,.mc-cast'),rail=>rail.scrollLeft)
       render()
+      body.querySelectorAll('.mc-episodes,.mc-cast').forEach((rail,i)=>{rail.scrollLeft=offsets[i]||0})
       window.scrollTo(0,y)
     },600)
   }
@@ -1047,7 +1059,7 @@ export function mount(session,actions){
       render()
     }})
   home.addEventListener('focusout',()=>{
-    if(pendingRender) queueMicrotask(()=>{if(pendingRender) schedule()})
+    if(pendingRender) queueMicrotask(()=>{if(pendingRender) detail?showUpdates():schedule()})
   },{signal:session.signal})
   function change(name){
     if(name!=='Accueil') managing=true
