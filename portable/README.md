@@ -568,3 +568,13 @@ Depuis `app.js`, la commande charge `catalog-ui.js` à la demande. `catalog-job.
 La projection 6 de `catalog-batch.js` sollicite les détails par identifiant déjà confirmé. Une date manquante ne contredit pas une année validée. Un champ verrouillé reste propre à sa source. `catalog-editorial.js` signale un identifiant déplacé entre deux épisodes du même fichier et suit une renumérotation uniquement sur correspondance absolue vérifiée. Le cache chiffré de `catalog-knowledge.js` transmet son échéance initiale à `catalog-online.js`, y compris lors d’une relecture locale. Vérifier depuis la racine avec `node portable/tests/catalog-refresh-fields.mjs`.
 
 Les cartes Wikidata sans référence d’image réutilisent les illustrations locales ou en cache. Leur affichage ne lance aucune recherche distante pour retrouver une référence absente.
+
+### Publication autonome facultative
+
+Le bouton de partage et les paramètres chargent à la demande `pub-ui.js`.
+`publicationContext` fournit la sélection figée et un lecteur GET/LIST sans
+rafraîchissement du Drive. La vérification relit le journal entier. Un changement
+concurrent impose une nouvelle sélection. Le lecteur invité adapte les plages
+à `chunks` et au lecteur existant. Les clés et les liens restent dans le registre
+distinct après fermeture. Valider avec les scénarios de publication et
+`node --test portable/tests/guest-selection.mjs` depuis la racine.
