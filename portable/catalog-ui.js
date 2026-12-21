@@ -390,13 +390,13 @@ export function mount(session,actions){
       }
     }
   }
-  let deferred, opening, intents=[], suspending=false
+  let deferred, opening, intents=[], suspending=false, queueTaskId, scannedRevision, initializing=true, quotaSelection
 
   // Only use live, authorized index fields. Neither the active section nor a
   // mounted card is a condition for an explicitly authorized 24-hour retry.
   function resolveIntent(intent){
     if(!online || closed || suspending || session.locked || session.signal.aborted ||
-      !intent || !taskId || intent.taskId!==taskId || !config.providers.includes(intent.provider) ||
+      !intent || !taskId || intent.taskId!==(queueTaskId||taskId) || !config.providers.includes(intent.provider) ||
       !['tvmaze','wikidata'].includes(intent.provider) || !intent.ids?.length) return false
     const wanted=new Set(intent.ids)
     const list=available && !loading && revision===session.revision?
@@ -460,7 +460,7 @@ export function mount(session,actions){
     runSignature=undefined
   }
   function scheduleAutomatic(){
-    if(activeRun||background||deferredRun||progress.status==='paused') return
+    if(initializing||activeRun||background||deferredRun||progress.status==='paused') return
     if(rescan!==undefined || refreshing || scanRoots===undefined || session.access!=='owner' || closed || loading || !available || !online || !config.automatic ||
       !groups.size || progress.status==='running' || automaticController) return
     const signature=signatureForRun()
@@ -604,6 +604,7 @@ export function mount(session,actions){
     if(closed||session.locked||!run||run.cancelled&&phase!=='cancelled') return
     const event={...stats,runId:run.id,origin:run.origin,phase,attempt:run.attempt,sequence:++run.sequence,
       revision:session.revision,generation:projectionVersion}
+    if(run.origin==='resume'&&phase==='partial') event.summary=origins.resume+' · '+(event.summary||phaseLabel(phase))
     if(run.origin==='drive') event.summary=origins.drive+' · '+(event.summary||phaseLabel(phase))
     const entry={diagnosis:failureSummary(stats),decoded:decoded-run.decoded,at:Date.now(),elapsed:Date.now()-run.started,runId:run.id,origin:run.origin,
       attempt:run.attempt,sequence:run.sequence,phase,input:run.input,output:session.revision,generation:projectionVersion}
@@ -857,6 +858,7 @@ export function mount(session,actions){
     rescan=undefined
     const roots=run.roots
     const pending=deferredRun
+    quotaSelection=undefined
     retry()
     scanWorks=undefined
     scanRoots=roots
@@ -870,9 +872,13 @@ export function mount(session,actions){
     if(!alive(run)) return
     // A user-initiated selection has its own budget. A resumed selection,
     // a Drive refresh or a consent change must keep the original ledger.
-    const newSelection=run.origin==='user'&&!pending&&progress.status!=='paused'&&online&&!intents.length
+    const newSelection=run.origin==='user'&&!pending&&progress.status!=='paused'&&online
     const metadataTaskId=newSelection?crypto.randomUUID():taskId
-    await checkpoint('sync',{queuedRoots:queuedRun,metadataTaskId})
+    // A separate deferred proposal keeps the consent and credits that
+    // created it, even after a later selection starts its own analysis.
+    const queuedTask=intents.length?(queueTaskId||taskId):undefined
+    await checkpoint('sync',{queuedRoots:queuedRun,metadataTaskId,queueTaskId:queuedTask})
+    queueTaskId=queuedTask
     if(newSelection) taskId=metadataTaskId
     const snapshot=await session.refreshCatalogIndex?.()
     if(!alive(run)) return
@@ -976,11 +982,16 @@ export function mount(session,actions){
       revision:session.revision,version:1,attempt:run.attempt+1,
       retryAt:Math.max(stats?.retryAt||0,Date.now()+(changed?1800:Math.min(900000,15000*2**Math.min(6,run.attempt))))}:undefined
     const waiting=next||((pending&&pending.id!==run.id&&JSON.stringify(pending.roots)!==JSON.stringify(roots))?pending:undefined)
-    await job.checkpoint({analysisRun:waiting||null,lastSync,remoteRevision})
+    const exhausted=Object.values(stats?.failures||{}).some(f=>f.groupBudget||f.taskBudget)
+    const offer=exhausted&&!waiting&&config.limits.group>0&&config.limits.task>0&&config.limits.providers>0
+    if(!waiting&&!changed&&!network) scannedRevision=generation
+    await job.checkpoint({analysisRun:waiting||null,lastSync,remoteRevision,scannedRevision,
+      quotaSelection:offer?{roots}:null})
     if(!alive(run)) return
     retry(waiting)
     if(queuedRun!==undefined) return
     const stale=changed||generation!==session.revision
+    quotaSelection=offer&&!stale?{roots}:undefined
     finalNote=stale?'Analyse partielle · nouvelle révision du Drive':note
     if(waiting?.retryAt) finalNote+=' · Nouvel essai à partir du '+new Date(waiting.retryAt).toLocaleString('fr-FR')
     const summary=stats?transferSummary({...stats,phase:'done'},scanWorks):[scanWorks!=null?scanWorks+' œuvre(s) en local':'',progress.processed+' fichiers'].filter(Boolean).join(' · ')
@@ -1008,6 +1019,8 @@ export function mount(session,actions){
         prior===null?null:prior?.filter(id=>!id||actions.index()?.get(id)?.folder)
     }
     if(!available){
+      scannedRevision=data.state?.scannedRevision
+      quotaSelection=data.state?.quotaSelection
       deferredRun=data.state?.analysisRun||undefined
       if(deferredRun?.stage==='waiting') finalNote=waitingNote(deferredRun)
       if(data.state?.queuedRoots!==undefined)
@@ -1019,6 +1032,7 @@ export function mount(session,actions){
     config=settings(data.state?.onlineConfig||{profile:'standard'},availableServices)
     if(taskId!==data.state?.metadataTaskId) stopAutomatic()
     taskId=data.state?.metadataTaskId
+    queueTaskId=data.state?.queueTaskId
     decided=data.state?.consentChosen===true
     if(scanRoots===undefined && (data.state?.automaticRoots===null || Array.isArray(data.state?.automaticRoots)))
       scanRoots=data.state.automaticRoots
@@ -1176,6 +1190,12 @@ export function mount(session,actions){
       if(status==='paused') line.append(button('Reprendre',()=>start(progress.roots,undefined,'resume')))
       if(['running','paused'].includes(status)||activeRun&&!finalNote||deferredRun) line.append(button('Annuler',abandon))
       else line.append(button('Fermer',()=>{bar.hidden=true}))
+      if(quotaSelection&&!busy&&!deferredRun&&online&&config.automatic&&owner()){
+        const selection=quotaSelection
+        line.append(button('Nouvelle analyse de cette sélection',()=>{
+          if(quotaSelection===selection&&!activeRun&&owner()) return start(selection.roots)
+        }))
+      }
       if(home.hidden) line.append(button('Voir dans Médias',actions.show,'mc-show'))
     }
     if(!reduced && progress.counts){
@@ -2423,6 +2443,19 @@ export function mount(session,actions){
     async load(){
       await job.load()
       await openSharing()
+      if(closed||session.locked) return
+      // Unlock restores a projection. automaticRoots is a scope, not an
+      // instruction to replay a completed batch on every owner connection.
+      runSignature=signatureForRun()
+      initializing=false
+      if(!deferredRun&&progress.status!=='paused'&&scannedRevision!=null&&
+        scannedRevision!==session.revision&&(followed===null||followed?.length)&&owner()){
+        clearTimeout(rescan)
+        rescan=setTimeout(()=>{
+          rescan=undefined
+          if(owner()&&!activeRun&&!deferredRun) start(followed,undefined,'drive').catch(actions.report)
+        },1800)
+      }
       if(!closed&&deferredRun&&deferredRun.stage!=='paused') retry({...deferredRun,retryAt:deferredRun.retryAt||Date.now()})
       if(!closed && online) await connectQueue().catch(()=>actions.report())
     },
@@ -2465,11 +2498,11 @@ export function mount(session,actions){
           detail=null
           nav.replaceChildren()
         }
-        if((followed===null||followed?.length)&&!activeRun&&progress.status!=='paused'){
+        if(!initializing&&!deferredRun&&(followed===null||followed?.length)&&!activeRun&&progress.status!=='paused'){
           clearTimeout(rescan)
           rescan=setTimeout(()=>{
             rescan=undefined
-            if(!closed&&!session.locked&&!activeRun) start(followed,undefined,'drive').catch(actions.report)
+            if(!closed&&!session.locked&&!activeRun&&!deferredRun) start(followed,undefined,'drive').catch(actions.report)
           },1800)
         }
         if(!loading){schedule();scheduleAutomatic()}
