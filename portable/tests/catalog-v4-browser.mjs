@@ -32,9 +32,14 @@ async function verify(browser,width){
       ...Array.from({length:10},(_,i)=>({id:'s'+i,parent:'d',name:'[Refrain] Hunter x Hunter (2011) - '+String(i+1).padStart(2,'0')+' VF VOSTFR [1080p].mkv'}))]
 
     const titles=['Poussière de lune','Jusqu’au solstice','La Mer de verre','Les Éclats du jour','Aurore boréale','Les Voyageurs','Nord magnétique','Lune rouge','Le Dernier Signal','Horizons','Les Passagers','Nuit blanche','Altitude','Soleil levant','Ligne de fuite','Le Cinquième hiver','Marée basse','Rivages','Sur le fil','La Source','Départ de nuit','Terre promise','Traverse','Vertige','Retour au large','Hors du temps','Au loin','Dérive','Météores','Le Pacte','Fleurs sauvages','La Passerelle','Bivouac','Les Silences','Le rêve des oiseaux','Montagnes bleues','Villa Clara','Trajectoires']
+    const places=['Équinoxe','Le Phare','Le Jardin','L’Archipel','La Lisière','Les Reflets','Le Royaume','Souvenirs','L’Île','Le Rivage','La Traversée','La Chambre','Les Routes','L’Appel','La Rose','Les Lueurs','Le Secret','La Promesse','Le Retour','L’Écho']
+    for(const suffix of ['de la nuit','des sables','de l’aube','du nord','des glaces','de minuit','du silence','de septembre']){
+      for(const name of places) titles.push(name+' '+suffix)
+    }
+    const kind=i=>i<22 || i>=38&&i<118?'film':i<32 || i>=118&&i<168?'series':'music'
     for(const [i,title] of titles.entries()){
-      const type=i<22?'film':i<32?'series':'music'
-      files.push({id:'m'+i,parent:'',name:title+(type==='music'?'.flac':type==='series'?'.S01E01.mkv':'.'+(1985+i)+'.mkv'),media:{width:i%3===0?3840:1920}})
+      const type=kind(i)
+      files.push({id:'m'+i,parent:'',name:title+(type==='music'?'.flac':type==='series'?'.S01E01.mkv':'.'+(1985+i%37)+'.mkv'),media:{width:i%3===0?3840:1920}})
     }
     const index=new Map(files.map(row=>[row.id,row]))
     for(const file of files) Object.defineProperty(file,'blob',{get(){throw Error('Original interdit')}})
@@ -60,15 +65,15 @@ async function verify(browser,width){
         if(row.id==='f')return {...row,manual:true,tags:{resolution:['4K'],saga:['Chroniques stellaires'],genre:['Science-fiction'],universe:['Les Confins'],director:['Lina Morel']}}
         if(!row.id.startsWith('m')) return {...row,tags:{genre:['Aventure']}}
         const i=+row.id.slice(1),title=titles[i]
-        const type=i<22?'film':i<32?'series':'music'
+        const type=kind(i)
         const tags={genre:[type==='film'?(i%2?'Drame':'Science-fiction'):type==='series'?'Aventure':'Jazz'],country:[i%2?'France':'Japon']}
-        if(i<10) tags.saga=['Chroniques stellaires']
-        if(i>=10&&i<14) tags.saga=['Les Terres du nord']
-        if(i>=12&&i<20)tags.universe=['Les Confins']
-        if(i<5) tags.director=['Lina Morel']
+        if(i<10||i>=38&&i<62) tags.saga=['Chroniques stellaires']
+        if(i>=10&&i<14||i>=62&&i<84) tags.saga=['Les Terres du nord']
+        if(i>=12&&i<20||i>=84&&i<100)tags.universe=['Les Confins']
+        if(i<5||i>=100&&i<118) tags.director=['Lina Morel']
         if(i<14) tags.studio=['Studio Horizon']
         if(type==='music') tags.artist=[i%2?'Alba':'Léon']
-        return {...row,manual:true,review:false,title,type,anime:i>=22&&i<29,year:1985+i,group:'test-'+i,tags,...(type==='music'?{album:title,artist:tags.artist[0]}:{})}
+        return {...row,manual:true,review:false,title,type,anime:i>=22&&i<29||i>=118&&i<147,year:1985+i%37,group:'test-'+i,tags,...(type==='music'?{album:title,artist:tags.artist[0]}:{})}
       }),state)
       store.close()
       await start()
@@ -90,9 +95,26 @@ async function verify(browser,width){
   await first.waitFor()
   await page.evaluate(()=>document.fonts.ready)
   await screen('accueil')
+  // Full-height viewport mounts all recycled panels for a complete capture.
+  const fullHeight=await page.evaluate(()=>document.documentElement.scrollHeight)
+  await page.setViewportSize({width,height:fullHeight})
+  await page.waitForFunction(()=>[...document.querySelectorAll('.mc-panel .mc-rail')].every(el=>el.childElementCount))
   await screen('page',true)
-  assert.ok((await first.boundingBox()).y<710)
+  const ids=await page.locator('.mc-card').evaluateAll(nodes=>nodes.map(el=>el.dataset.target))
+  assert.equal(new Set(ids).size,ids.length)
   assert.equal(await cards('Orbite').count(),1)
+  await page.setViewportSize({width,height:800})
+  assert.ok((await first.boundingBox()).y<710)
+  const scrollable=await page.evaluate(()=>{
+    const rail=[...document.querySelectorAll('.mc-panel .mc-rail')].find(el=>el.scrollWidth>el.clientWidth+20)
+    if(!rail) return false
+    rail.scrollIntoView({block:'center'})
+    rail.scrollLeft=rail.scrollWidth
+    return true
+  })
+  if(width<1000) assert.ok(scrollable)
+  if(scrollable) await page.waitForFunction(()=>[...document.querySelectorAll('.mc-panel .mc-rail')].some(el=>el.scrollLeft>0))
+  await screen('balayage')
   await button('Animés',shortcuts).click()
   const bleach=cards('Bleach')
   await bleach.scrollIntoViewIfNeeded()
@@ -117,7 +139,7 @@ async function verify(browser,width){
   assert.equal(await cards('Hunter').count(),1)
   await search.fill('')
   await button('Tous',filters).click()
-  await cards('Orbite').waitFor()
+  await shortcuts.waitFor()
   const family=label=>page.locator('.mc-family-head h2 button').filter({hasText:label})
   for(const [label,group] of [['Univers','Les Confins'],['Réalisateurs','Lina Morel']]){
     await family(label).click()
@@ -133,6 +155,7 @@ async function verify(browser,width){
   await page.waitForFunction(()=>!document.querySelector('.mc-card'))
   await screen('vide')
   await search.fill('')
+  await button('Animés',shortcuts).click()
   await bleach.waitFor()
   if(width===320){
     await page.evaluate(()=>document.documentElement.style.fontSize='200%')
