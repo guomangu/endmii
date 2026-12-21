@@ -39,7 +39,7 @@ export async function centerGroups(name,index,known,removed,allowed,current){
     if(saved?.removed||saved?.excluded) continue
     const fresh=inferred.get(file.id)
     let row=saved||fresh
-    if(saved&&fresh&&(saved.signature||saved.type==='unknown'&&fresh.type!=='unknown')){
+    if(saved&&fresh&&saved.type!=='bonus'&&!saved.manual&&!saved.pinned&&(saved.signature||saved.type==='unknown'&&fresh.type!=='unknown')){
       row=refreshSource(saved,fresh)
     }
     if(!saved && row) row={...row,category:name,analysisState:row.type==='unknown'?'Non analysé':'Provisoire'}

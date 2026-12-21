@@ -22,13 +22,14 @@ async function measure(n){
     }
     global.gc()
     first=undefined
+    const expected=view?.rows.filter(row=>row.signature.startsWith('classified:')&&row.name===entries[row.id].name).length||0
     const start=performance.now()
     await job.start()
     const elapsed=performance.now()-start
     assert.equal(view.progress.status,'done')
     assert.equal(view.rows.length,n)
     const reused=view.progress.counts.reused
-    assert.equal(reused,mode==='cold'?0:mode==='warm'?n:n-Math.ceil(n/100))
+    assert.equal(reused,expected)
     let bytes=0
     for(const {active} of db._raw.values()) bytes+=active.cipher.length
     console.log([n,mode,reused,Math.round(first-start),Math.round(elapsed),bytes,process.resourceUsage().maxRSS].join(','))

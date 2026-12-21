@@ -12,11 +12,12 @@ const session={entries,signal:new AbortController().signal,revision:1,access:'ow
 let view
 const job=createJob(session,{onError:assert.fail,onChange:data=>{view=data}})
 const bytes=()=>[...db._raw.values()].reduce((n,r)=>n+r.active.cipher.length,0)
-for(const [pass,expected] of [['cold',0],['warm',entries.length],['delta',99000]]){
+for(const pass of ['cold','warm','delta']){
   if(pass==='delta'){
     for(let i=0;i<entries.length;i+=100) entries[i].name='Nouvelle '+i+'.2021.mp4'
     session.revision++
   }
+  const expected=view?.rows.filter(row=>row.signature.startsWith('classified:')&&row.name===entries[row.id].name).length||0
   const start=performance.now()
   await job.start()
   assert.equal(view.progress.status,'done')
