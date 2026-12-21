@@ -137,7 +137,7 @@ test('G03 · cinq apparitions, une lecture et une URL, retrait en cours de charg
   const art=artworkView({signal:controller.signal,hasEntry:id=>allowed.has(id),
     openCatalogArt:async()=>({read:async()=>{reads++;allowed.delete('b');return jpg}})})
   const card={isConnected:true,prepend:image=>seen.push(image.src)}
-  for(const id of ['a','b','a','a','a','a']) art.show(card,{id,editorial:ref(1)})
+  for(const id of ['a','b','a','a','a','a']) art.show(card,{id,editorial:ref(1)},'work')
   await new Promise(resolve=>setImmediate(resolve))
   assert.equal(reads,1)
   assert.equal(seen.length,5)
@@ -167,4 +167,38 @@ test('V3 · seconde visite des 84 cartes, quota réduit et révocation avant év
   assert.equal(await hits(),84)
   await cache.purge()
   assert.equal(db._raw.size,0)
+})
+
+test('Une source sans miniature ne consulte jamais l’affiche de l’œuvre, même déjà affichée',async t=>{
+  const {artworkView}=await import('../catalog-art.js')
+  const seen=[], controller=new AbortController(), local=[]
+  let reads=0
+  globalThis.Image=class {style={};async decode(){}}
+  t.after(()=>{delete globalThis.Image;controller.abort()})
+  const art=artworkView({signal:controller.signal,hasEntry:()=>true,
+    openCatalogArt:async()=>({read:async()=>{reads++;return jpg}})},null,
+    row=>async()=>{local.push(row.id);return row.id==='a'?jpg:null})
+  const card={isConnected:true,prepend:image=>seen.push(image.src)}
+  const row={id:'a',editorial:ref(1)}
+  const tick=()=>new Promise(resolve=>setImmediate(resolve))
+  art.show(card,row,'source')
+  art.show(card,{...row,id:'b'},'source')
+  await tick()
+  assert.equal(reads,0)
+  assert.deepEqual(local,['a','b'])
+  assert.equal(seen.length,1)
+  art.show(card,row,'work')
+  await tick()
+  assert.equal(reads,1)
+  assert.notEqual(seen[0],seen[1])
+  art.show(card,{...row,id:'b'},'source')
+  await tick()
+  assert.equal(seen.length,2)
+  assert.deepEqual(local,['a','b','b'])
+})
+
+test('Une nouvelle illustration de la même œuvre ne réutilise pas l’ancienne variante',async()=>{
+  const cache=await fixture().open()
+  await cache.save('a',{...ref(1),poster:'a'},jpg)
+  assert.equal(await cache.read('a',{...ref(1),poster:'b'}),undefined)
 })

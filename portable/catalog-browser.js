@@ -133,7 +133,8 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
         node.append(meter)
       }
     }
-    art.show(poster,row)
+    if(resume && (group==='resume:all'||group.startsWith('["resume",'))) art.show(poster,resume,'source')
+    else art.show(poster,row,['image','unknown','bonus'].includes(row.type)?'source':'work')
     return node
   }
   function fill(line,items,id){
@@ -169,10 +170,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     node.style.setProperty('--hue',String(hue))
     node.dataset.art=String(hue%4)
     node.append(poster,el('span',group.label),el('small',group.total+(group.total===1?' titre':' titres')))
-    for(const list of group.items){
-      const cover=list.find(row=>source(row)&&row.editorial?.poster&&isVerified(row))
-      if(cover){art.show(poster,cover);break}
-    }
+    // A member's poster is not an explicitly chosen collection cover.
     return node
   }
   // Two inert spacers keep a continuous native scrollbar for large libraries.

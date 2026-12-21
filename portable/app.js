@@ -1944,7 +1944,7 @@ async function catalogAction(roots){
           }
           if(category(entry)==='Musique'){
             const {artwork}=await import('./artwork.js')
-            if(valid()) return artwork(session,entry,{signal:session.signal,cacheOnly:true})
+            if(valid()) return artwork(session,entry,{signal:session.signal,cacheOnly:true,embeddedOnly:true})
           }
         },
         index:()=>epoch===mediaGeneration?catalogIndex(session):undefined,

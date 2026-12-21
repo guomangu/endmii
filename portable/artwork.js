@@ -69,7 +69,7 @@ export function purgeArtwork(session){
   return session.artworkCache?.purge() ?? true
 }
 
-export async function artwork(session,entry,{signal,cacheOnly=false,onTags,file,localOnly=false}={}){
+export async function artwork(session,entry,{signal,cacheOnly=false,embeddedOnly=false,onTags,file,localOnly=false}={}){
   if(!session || !entry || entry.folder || session.access==='inbox') return null
   const revision=session.artworkRevision ?? session.revision
   let memory
@@ -85,15 +85,16 @@ export async function artwork(session,entry,{signal,cacheOnly=false,onTags,file,
     memory=sessions.get(session)
     const key=JSON.stringify([entry.id,entry.modified,entry.size,entry.parent,revision])
     const cached=memory.get(key)
-    if(cached){tags=cached.tags;return cached.image}
+    if(cached){tags=cached.tags;return embeddedOnly&&!cached.embedded?null:cached.image}
     if(!session.artworkCache && cacheOnly) return null
     const other=neighbor(session,entry)
     const slot=[key,other?.id,other?.modified,other?.size,2]
     const stored=await session.artworkCache?.read(slot)
     if(!active()) return null
-    let image=null
+    let image=null,embedded=false
     if(stored){
       tags=stored.tags
+      embedded=stored.embedded===true
       if(stored.jpeg) image=safeCover(Uint8Array.from(atob(stored.jpeg),c=>c.charCodeAt(0))) || null
     }else{
       if(cacheOnly || running>=2 || (!file && !session.chunks)) return null
@@ -105,6 +106,7 @@ export async function artwork(session,entry,{signal,cacheOnly=false,onTags,file,
       tags=parsed
       if(!active() || stop.aborted) return null
       let bytes=cover && await thumbnailBytes(cover)
+      embedded=!!bytes
       if(!bytes && other && !localOnly && active() && !stop.aborted){
         const picture=safeCover(await block(session,other,stop,0))
         if(picture) bytes=await thumbnailBytes(picture)
@@ -112,12 +114,12 @@ export async function artwork(session,entry,{signal,cacheOnly=false,onTags,file,
       if(!active() || stop.aborted) return null
       if(localOnly && !bytes && other) return null
       if(bytes) image=new Blob([bytes],{type:'image/jpeg'})
-      if(session.artworkCache) void session.artworkCache.write(slot,{tags,jpeg:bytes?base64(bytes):null})
+      if(session.artworkCache) void session.artworkCache.write(slot,{tags,embedded,jpeg:bytes?base64(bytes):null})
     }
     if(!active()) return null
-    memory.set(key,{tags,image})
+    memory.set(key,{tags,image,embedded})
     if(memory.size>32) memory.delete(memory.keys().next().value)
-    return image
+    return embeddedOnly&&!embedded?null:image
   }catch{return null}
   finally{
     if(claimed) running--

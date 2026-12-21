@@ -4,6 +4,12 @@ import {sha256,seal,unseal} from './crypto.js'
 import {catalogBackend} from './local-index.js'
 import {validJpeg,creditUrl} from './catalog-online.js'
 
+// Legacy references are work-only. A changed asset has a distinct authenticated slot.
+export function workAsset(item){
+  const owner=creditUrl(item)
+  return owner && JSON.stringify(['work',2,owner,item.poster||item.image||null,'medium'])
+}
+
 const encode=new TextEncoder(), decode=new TextDecoder('utf-8',{fatal:true})
 export async function createArtCache(session,key,identity,db=catalogBackend(identity),capacity=globalThis.guuuLocalState?48:192){
   const scope=await sha256(JSON.stringify(['art-v1',identity.profileId,identity.prefix,identity.origin,session.access]))
@@ -55,7 +61,7 @@ export async function createArtCache(session,key,identity,db=catalogBackend(iden
   function save(id,item,blob,valid=()=>true){
     return serial(async()=>{
       check(id)
-      const ref=creditUrl(item)
+      const ref=workAsset(item)
       if(!ref||blob.type!=='image/jpeg'||blob.size>512000) return false
       const bytes=new Uint8Array(await blob.arrayBuffer())
       if(!validJpeg(bytes)) return false
@@ -92,14 +98,15 @@ export async function createArtCache(session,key,identity,db=catalogBackend(iden
   function read(id,item){
     return serial(async()=>{
       check(id)
-      const ref=creditUrl(item)
+      const ref=workAsset(item)
       if(!ref) return
-      const entry=(await directory()).find(x=>x.ref===ref)
+      const items=await directory()
+      const entry=items.find(x=>x.ref===ref)||items.find(x=>x.ref===creditUrl(item))
       if(!entry) return
       const record=await db.get(await address(entry.slot))
       const cipher=record?.active?.cipher
       if(!cipher||cipher.length>512029) return
-      const bytes=await unseal(key,cipher,aad(ref))
+      const bytes=await unseal(key,cipher,aad(entry.ref))
       check(id)
       if(bytes.length===entry.size&&validJpeg(bytes)) return new Blob([bytes],{type:'image/jpeg'})
     })
@@ -134,12 +141,13 @@ export function artworkView(session,load,local){
   }
   session.signal.addEventListener('abort',clear,{once:true})
   const allowed=row=>!session.signal.aborted&&session.hasEntry(row.id)
-  function show(node,row){
-    const remote=creditUrl(row.editorial)
+  function show(node,row,scope,report=()=>{}){
+    const remote=scope==='work' && workAsset(row.editorial)
+    report(remote&&(row.editorial.poster||row.editorial.image)?'référencée':'absente')
     if(!allowed(row)) return
     const token=generation
     const valid=()=>generation===token&&node.isConnected&&allowed(row)
-    const preview=!remote && local?.(row,valid)
+    const preview=scope==='source' && local?.(row,valid)
     const ref=remote || (preview && 'local:'+row.id)
     if(!ref) return
     async function draw(){
@@ -168,10 +176,12 @@ export function artworkView(session,load,local){
           return url
         })()
         shared.set(ref,request)
-        request.catch(()=>{if(shared.get(ref)===request) shared.delete(ref)})
+        const release=()=>{if(shared.get(ref)===request) shared.delete(ref)}
+        request.then(url=>{if(!url) release()},release)
       }
       const url=await shared.get(ref)
       if(!url || !valid()) return
+      report('disponible')
       const img=new Image()
       img.src=url
       img.alt=''
@@ -181,7 +191,7 @@ export function artworkView(session,load,local){
         'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;mask-image:linear-gradient(black 50%,transparent)':
         'max-width:100%;height:auto;border-radius:12px'
       await img.decode()
-      if(valid()) node.prepend(img)
+      if(valid()){node.prepend(img);report('affichée')}
     }
     const start=()=>draw().catch(()=>{})
     if(!globalThis.IntersectionObserver){queueMicrotask(start);return}

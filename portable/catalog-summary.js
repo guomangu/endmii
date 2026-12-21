@@ -10,7 +10,7 @@ export function workKey(row){
 export function scanSummary(rows,index,roots,allowed,breakdown=false){
   const selected=new Set(roots||[])
   const all=!roots||selected.has('')
-  const works=new Set(), series=new Set(), folders=new Map(), branches=new Map()
+  const episodes=new Set(), works=new Set(), series=new Set(), folders=new Map(), branches=new Map()
   const valid=file=>file&&allowed(file)&&!file.trashed&&!file.trash&&!file.pending&&!file.excluded&&!file.temporary
   const root=selected.size===1?[...selected][0]:null
   if(breakdown&&root&&valid(index.get(root))){
@@ -46,7 +46,11 @@ export function scanSummary(rows,index,roots,allowed,breakdown=false){
     const key=workKey(row)
     if(key){
       works.add(key)
-      if(row.type==='series') series.add(key)
+      if(row.type==='series'){
+        series.add(key)
+        for(const n of row.episodes||[]) episodes.add(JSON.stringify([key,'season',row.season,n]))
+        if(!row.episodes?.length&&row.absolute!=null) episodes.add(JSON.stringify([key,'absolute',row.arc,row.absolute]))
+      }
       if(part) part.works.set(key,row.album||row.title||file.name)
     }else if(row.type==='bonus'){
       bonus++
@@ -56,7 +60,7 @@ export function scanSummary(rows,index,roots,allowed,breakdown=false){
       if(part) part.unknown++
     }
   }
-  return {works:works.size,series:series.size,files,unknown,bonus,folders}
+  return {episodes:episodes.size,works:works.size,series:series.size,files,unknown,bonus,folders}
 }
 
 // The denominator is a queue of provider lookups, never the number of local works.
