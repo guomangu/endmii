@@ -1606,7 +1606,7 @@ export function mount(session,actions){
     parent.append(head,rail)
     return rail
   }
-  function describe(list,imageState){
+  function describe(list,imageState,playFrom){
     const first=representative(list), item=first.editorial, group=el('div','','mc-feature')
     const poster=el('div'), details=el('div')
     group.append(poster,details)
@@ -1634,7 +1634,7 @@ export function mount(session,actions){
     if(resume){
       const file=source(resume)
       const num=resume.absolute??resume.episodes?.[0]
-      details.append(button(num?'Reprendre · Ép. '+num:'Reprendre la lecture',()=>play([resume]),'primary'))
+      details.append(button(num?'Reprendre · Ép. '+num:'Reprendre la lecture',()=>playFrom(resume),'primary'))
       if(file.media?.duration>0){
         const meter=el('progress')
         meter.max=file.media.duration
@@ -1696,7 +1696,25 @@ export function mount(session,actions){
     back.dataset.mediaBack='true'
     body.append(back)
     const imageState=el('p')
-    describe(list,imageState)
+    // Use the entire displayed grouping, including cards behind “Voir la suite”.
+    // Never reconstruct an episode order from the Drive or from mounted DOM nodes.
+    let playbackSlots=[]
+    const choices=new Map()
+    function playFrom(selected){
+      if(selected.type!=='series') return play([selected])
+      const entries=[]
+      let current
+      for(const versions of playbackSlots){
+        const row=versions.includes(selected)?selected:choices.get(versions)||versions[0]
+        const file=source(row)
+        if(!file||row.removed||row.excluded||row.partial||!describeFormat(file).playable) continue
+        if(row===selected) current=file
+        entries.push(file)
+      }
+      if(!current) return stale()
+      return actions.play(entries,current)
+    }
+    describe(list,imageState,playFrom)
     const why=el('details','','mc-source-options')
     why.append(el('summary','Pourquoi ce classement ?'))
     const scope=scanRoots==null?null:new Set(scanRoots)
@@ -1895,6 +1913,8 @@ export function mount(session,actions){
           if(slot) slots.set(slot,versions)
         }
       }
+      playbackSlots=[...groups.values()].flat()
+      choices.clear()
       const jumps=el('nav','','mc-strip mc-jumps')
       jumps.setAttribute('aria-label','Accès aux groupes de la fiche')
       if(groups.size>1) units.append(jumps)
@@ -1919,7 +1939,7 @@ export function mount(session,actions){
         function append(){
           for(const rows of items.slice(offset,offset+30)){
             const first=rows[0]
-            if(rows.length===1){section.insertBefore(version(first),more);continue}
+            if(rows.length===1){section.insertBefore(version(first,playFrom),more);continue}
             const box=el('div'), select=el('select'), current=el('div')
             select.setAttribute('aria-label','Version de l’épisode '+first.absolute)
             for(const [i,row] of rows.entries()){
@@ -1929,7 +1949,10 @@ export function mount(session,actions){
             }
             select.onchange=()=>{
               const row=rows[select.selectedIndex]
-              if(row && source(row)) current.replaceChildren(version(row))
+              if(row && source(row)){
+                choices.set(rows,row)
+                current.replaceChildren(version(row,playFrom))
+              }
             }
             select.onchange()
             box.append(select,current)
@@ -1980,7 +2003,7 @@ export function mount(session,actions){
       Number.isInteger(e.season) && Number.isInteger(e.number))
     if(entries?.length===1) return entries[0]
   }
-  function version(row){
+  function version(row,playFrom=item=>play([item])){
     const file=source(row), panel=el('article','','mc-version')
     if(!file) return panel
     const number=row.episodes?.length?'Ép. '+row.episodes.join(', '):row.absolute!=null?'Ép. '+row.absolute:row.track?'Piste '+row.track:''
@@ -2021,7 +2044,7 @@ export function mount(session,actions){
     const controls=el('div','','actions')
     const playable=describeFormat(file).playable||['book','manga'].includes(row.type)
     if(byId.get(row.id)!==row){
-      if(playable) controls.append(button('Lire',()=>play([row]),'primary'))
+      if(playable) controls.append(button('Lire',()=>playFrom(row),'primary'))
       controls.append(
         button('Afficher dans Fichiers',()=>{if(source(row)) actions.reveal(file)}))
       panel.append(controls)
@@ -2029,7 +2052,7 @@ export function mount(session,actions){
     }
     const options=el('details','','mc-source-options')
     options.append(el('summary','Plus d’options'))
-    if(playable) controls.append(button('Lire',()=>play([row]),'primary'),button('Dans la file',()=>enqueuePlayback([row])))
+    if(playable) controls.append(button('Lire',()=>playFrom(row),'primary'),button('Dans la file',()=>enqueuePlayback([row])))
     const secondary=managing?controls:options
     secondary.append(button('Afficher dans Fichiers',()=>{if(source(row)) actions.reveal(file)}),
       button('Retirer de Médias',()=>{
