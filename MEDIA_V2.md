@@ -35,6 +35,12 @@ Sur Node 22.23.4, les cinq tailles 2 999, 3 000, 3 001, 16 000 et 100 000 donnen
 
 Le comparatif RC32 reproduit les résultats RC31 ci-dessous, ainsi que 432 noms correctement classés par les deux moteurs. La référence locale ne mesure ni les fiches ni les affiches ni la navigation du serveur complet. La PWA installée, les trousseaux physiques, les téléphones et les téléviseurs restent à qualifier. Le scénario Windows simulé de la RC31 ouvre neuf fois IndexedDB malgré une attente de zéro. Vérifier séparément le lanceur natif avant de conclure sur ce point.
 
+### État du candidat local
+
+Sur le code portable c845696, 495 tests Node, 13 tests d’emballage et la reprise depuis RC17 passent. Le ZIP vérifié contient 113 ressources. Le test du Drive sur ce ZIP traite 16 000 entrées simulées. Les quatre chemins HTTPS ont passé les tests du service worker. WebKitGTK a chargé puis rouvert le catalogue en environnement isolé. Les six scénarios du kit Cast assemblé ont passé le transport simulé. Le premier lancement de la sélection d’homonymes sous forte charge a dépassé le délai, la relance isolée a réussi.
+
+Paquets non signés et empreintes sous `target/v3/lot`. Le serveur public n’a pas répondu au contrôle de version. Aucun déploiement effectué. La conversion vidéo côté émetteur, la récupération automatique des images Commons et la qualification simultanée de deux appareils de générations différentes restent ouvertes. Les tests de migration utilisent des données synthétiques.
+
 ## Essais RC31
 
 Le 21 décembre 2026, BrowserOS Neo a reproduit la perte du repère de lecture sur un journal synthétique de 16 000 entrées. L’insertion distante déplaçait la liste d’un article à défilement constant. Après correction, la même ligne reste à 48,66 pixels du haut de la fenêtre. La navigation Médias ne rend aucune ligne du Drive. Sur 16 épisodes, la recherche simulée effectue deux requêtes TVmaze après autorisation depuis Fichiers. Le test de reprise couvre trois révisions successives et 603 fichiers. Le test réel sur les exemples publics Dark, Interstellar et Abbey Road a retrouvé les trois fiches. Ces essais n’utilisent aucun média personnel.

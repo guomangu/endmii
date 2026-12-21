@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-21T01:06:27+01:00_
+_Dernière mise à jour : 2026-12-21T01:11:58+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -36,5 +36,7 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Pas d’ID ni de TV ou téléphone de qualification disponibles. Héberger le récepteur GUUU HTTPS, enregistrer son ID Google Cast, configurer séparément le RPM 27 et le site Web. Vérifier association, débit, confidentialité LAN et arrêt sur TV réelle, depuis Chrome Android, PWA et Fedora. Aucun repli en clair.
 - [-] **105 · Media Center V2, qualification sur appareils et parité complète** (`BLOCKED` — 2026-12-21T00:22:06+01:00)
   - Comparer le serveur UniversalMediaCenter complet une fois configuré sur corpus commun, puis tester un téléphone et une installation Fedora. Déjà vérifiés en RC31 : API publiques, trois modules de référence hors base, six racines, 108 positions et 24 bonus. Voir MEDIA_V2.md.
-- [ ] **106 · RC32 — Catalogue V3, connexion et Cast** (`IN_PROGRESS` — 2026-12-21T01:06:27+01:00)
-  - Lots A–H intégrés localement. Vérifier les paquets Linux 37, la PWA et la restauration RC31 sur le candidat final. Voir MEDIA_V2.md.
+- [-] **106 · RC32 — Catalogue V3, connexion et Cast** (`BLOCKED` — 2026-12-21T01:11:58+01:00)
+  - RC32 locale c845696. Reprendre sur TV avec ID Cast enregistré, PWA installée, téléphone et trousseaux réels. Site public inaccessible lors du contrôle. Vérifier les codecs, l’autonomie et les deux profils sur ces cibles. Voir MEDIA_V2.md.
+- [ ] **107 · Écarts techniques de l’audit V3** (`PENDING` — 2026-12-21T01:11:58+01:00)
+  - Prévoir la conversion vidéo progressive côté émetteur quand la TV refuse le codec, avec générations de segments et reprise à une image clé. Étudier la mutualisation persistante des fiches, la couverture Commons automatique et la migration simultanée de deux appareils. Isoler les neuf ouvertures IndexedDB du lanceur Windows simulé, reproductibles sur RC31.
