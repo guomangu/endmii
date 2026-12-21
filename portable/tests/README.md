@@ -1,5 +1,21 @@
 # Vérification du client portable
 
+## Catalogue partagé
+
+Depuis la racine, utiliser Node avec Web Crypto et Chromium comme pour la [réanalyse](#réanalyse-du-catalogue). Les trois contextes Playwright ont des bases indépendantes. Le stockage distant et les fournisseurs sont simulés. Le parcours ordinaire attend réellement le contrôle périodique de 45 secondes. Le mode sagas retarde la réponse du centre Vidéos et vérifie l’ordre à l’écran sur A, B mobile et C reconnecté. Le test de compatibilité prend en argument le répertoire extrait du ZIP RC29.
+
+```bash
+node --test portable/tests/catalog-{sagas,api,store,summary,job,knowledge,refresh-fields}.mjs
+node portable/tests/catalog-multi-browser.mjs
+node portable/tests/catalog-multi-browser.mjs --sagas
+node portable/tests/catalog-compat.mjs target/rc29/web
+for n in 1000 10000 100000; do
+  node --expose-gc --max-old-space-size=3200 portable/tests/catalog-multi-bench.mjs --measure "$n"
+done
+```
+
+Le banc démarre un processus par volume et rouvre le catalogue à chaque passage. Il mesure le pic mémoire cumulé du processus et les octets de contenu chiffré hors en-têtes et réponses de listage. Les fournisseurs sont désactivés. Voir les [résultats et limites](../../MEDIA_V2.md#catalogue-partagé-et-sagas).
+
 ## Réanalyse du catalogue
 
 Depuis la racine du projet, avec Chromium et Playwright installés dans [tests/browser](../../tests/browser/README.md), exécuter les commandes suivantes.
@@ -8,7 +24,6 @@ Depuis la racine du projet, avec Chromium et Playwright installés dans [tests/b
 node --test portable/tests/catalog-{api,art,automatic,centers,engine,job,knowledge,relations,store,summary}.mjs portable/tests/{concurrent,audit-rc38,catalog-refresh-fields}.mjs
 node portable/tests/catalog-drive-browser.mjs --rescan
 node portable/tests/catalog-rescan-browser.mjs
-node portable/tests/catalog-multi-browser.mjs
 node portable/tests/catalog-drive-browser.mjs --ambiguous
 node portable/tests/catalog-drive-browser.mjs
 node portable/tests/catalog-storage-bench.mjs

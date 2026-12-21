@@ -521,6 +521,12 @@ Le profil transféré reste en mémoire tant que la connexion propriétaire n’
 
 ## Catalogue virtuel
 
+Le coordinateur `catalog-ui.js` attend le dernier envoi, la sélection du centre et le rendu visible avant de valider la fin via `catalog-summary.js`. Le journal de session conserve au plus 96 étapes sans titres ni chemins. Une nouvelle arrivée possède son propre identifiant. Le propriétaire reçoit les changements à l’ouverture, au retour au premier plan, à la reconnexion et toutes les 45 secondes au premier plan. La notification entre onglets ne transporte aucune fiche.
+
+`catalog-store.js` utilise les lots immuables `catalog/v1/` et les paramètres chiffrés `catalog/settings-v1/`. Chaque profil conserve les références de sa dernière configuration pour distinguer suppression et ajout hors ligne. Les champs de provenance facultatifs préservent la lecture RC29. `catalog-knowledge.js` limite les échanges aux fournisseurs autorisés. Les images décodées par `catalog-art.js` restent indépendantes de la jauge de fin.
+
+`catalog-engine.js` produit les indices de dossier. `catalog-page.js` résout les appartenances par branche, entité ou étiquette. Les choix `sagaOrders` sont indexés par appartenance. La [recette multi-instance](tests/README.md#catalogue-partagé) couvre la fusion, le rendu et la reprise.
+
 Dans [Médias V2](../MEDIA_V2.md), `catalog-organize.js` compose les catégories, préréglages et filtres. `catalog-views.js` indexe les sources autorisées et renvoie des références par groupe. Son plan de page réserve les œuvres une fois par destination. Les autres liens restent accessibles par les axes. Les affiches TVmaze visibles passent par le cache chiffré puis, sur accord et dans le périmètre analysé, par le transport soumis aux quotas. Les tags et les exclusions sont des décisions de catalogue. Les axes personnels et les vues enregistrées restent dans le manifeste local chiffré du profil. Après une modification, suivre la [recette du dossier de tests](tests/README.md#media-center).
 
 La signature sépare grammaire (15 vidéo, 12 audio) et regroupement (1). Les inconnus et les cas à revoir repassent dans le moteur. `refreshSource` sert au catalogue et aux centres. Lors d’une reprise RC29, `catalog-job.js` conserve les références de la génération antérieure et `catalog-store.js` les protège de la compaction. La restauration s’effectue par nouvelles opérations sur les sources encore compatibles. La fermeture invalide les URL d’illustration partagées.

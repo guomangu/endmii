@@ -3,6 +3,7 @@
 import {launchFixture} from './launch-fixture.mjs'
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
+const sagas=process.argv.includes('--sagas')
 const browser=await launchFixture()
 const vault=new Map(),requests=[],errors=[]
 let release,blocked=false
@@ -18,6 +19,8 @@ async function instance(name,offline=false){
     if(url.origin===origin){
       if(url.pathname==='/') return route.fulfill({contentType:'text/html',body:
         '<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/style.css"><main id="catalog-home"></main><aside id="catalog-progress"></aside>'})
+      if(sagas&&!url.search&&url.pathname==='/catalog-centers.js') return route.fulfill({contentType:'text/javascript',body:
+        "import {centerGroups as real} from './catalog-centers.js?real';export async function centerGroups(...args){const result=await real(...args);if(window.gate){window.waiting=true;await window.gate}return result}"})
       if(/^\/[a-z0-9-]+\.(js|css)$/.test(url.pathname))
         return route.fulfill({path:fileURLToPath(new URL('..'+url.pathname,import.meta.url))})
     }
@@ -41,7 +44,7 @@ async function instance(name,offline=false){
     vault.set(path,data)
   })
   await page.goto(origin)
-  await page.evaluate(async({name,offline})=>{
+  await page.evaluate(async({name,offline,sagas})=>{
     const {createMemoryIndexBackend}=await import('/local-index.js')
     const key=await crypto.subtle.importKey('raw',new Uint8Array(32),'AES-GCM',false,['encrypt','decrypt'])
     const db=createMemoryIndexBackend(), controller=new AbortController()
@@ -53,6 +56,14 @@ async function instance(name,offline=false){
     const identity={profileId:name,prefix:'test',origin:'localhost'}
     const files=[{id:'a',folder:true,name:'Vidéos',parent:''},
       ...['Aube','Matin','Soir'].map((title,i)=>({id:'v'+i,parent:'a',thumbnail:i===0,name:title+' (2011).mkv'}))]
+    if(sagas){
+      files.splice(1)
+      files.push({id:'s',folder:true,name:'Sagas',parent:'a'},{id:'cycle',folder:true,name:'Les Astres',parent:'s'})
+      for(const [i,title] of ['Aube (2019)','Zénith (2011)','Crépuscule (2022)'].entries()){
+        files.push({id:'dir'+i,parent:'cycle',folder:true,name:'0'+(i+1)+' - '+title},
+          {id:'v'+i,parent:'dir'+i,name:'video.mkv'})
+      }
+    }
     window.steps=[]
     window.scans=0
     const remote={
@@ -94,7 +105,7 @@ async function instance(name,offline=false){
     let view
     window.openView=async()=>{
       view?.close()
-      view=mount(session,{localArt,index:()=>new Map(files.map(f=>[f.id,f])),
+      view=mount(session,{center:()=>sagas?'Vidéos':'',localArt,index:()=>new Map(files.map(f=>[f.id,f])),
         mediaProgress:s=>{
           if(!s) return
           steps.push(s)
@@ -104,10 +115,39 @@ async function instance(name,offline=false){
     window.scan=()=>view.start(['a'])
     window.online=()=>{offline=false;dispatchEvent(new Event('online'))}
     await openView()
-  },{name,offline})
+  },{name,offline,sagas})
   return {page,traffic}
 }
-try{
+async function sagaParity(){
+  release()
+  const {page:a}=await instance('A')
+  await a.evaluate(()=>{window.gate=new Promise(resolve=>window.releaseCenter=resolve);window.startScan=scan()})
+  await a.waitForFunction(()=>window.waiting&&steps.at(-1)?.phase==='present')
+  await a.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+  assert.equal(await a.evaluate(()=>steps.at(-1).phase),'present')
+  await a.evaluate(()=>{window.releaseCenter();return window.startScan})
+  assert.equal(await a.evaluate(()=>steps.at(-1).phase),'done')
+  const {page:b}=await instance('B'),{page:c}=await instance('C',true)
+  await c.evaluate(()=>online())
+  for(const page of [a,b,c]){
+    if(page!==a){
+      await page.waitForFunction(()=>steps.at(-1)?.phase==='received')
+      assert.equal(await page.evaluate(()=>scans),0)
+    }
+    if(page===b) await page.setViewportSize({width:390,height:800})
+    const card=page.locator('.mc-saga-card')
+    await card.waitFor()
+    assert.equal(await card.count(),1)
+    assert.match(await card.innerText(),/Les Astres/)
+    await card.click()
+    const titles=await page.locator('.mc-card span').allTextContents()
+    assert.deepEqual(titles,['Aube','Zénith','Crépuscule'])
+  }
+  assert.deepEqual(requests,[])
+  assert.deepEqual(errors,[])
+  console.log('Sagas sur A/B/C · centre retardé, ordre, mobile et reconnexion')
+}
+async function ordinary(){
   const {page:a,traffic}=await instance('A')
   const first=a.evaluate(()=>scan())
   await a.waitForFunction(()=>steps.at(-1)?.phase==='publish')
@@ -203,4 +243,5 @@ try{
   assert.deepEqual(requests,[])
   assert.deepEqual(errors,[])
   console.log('Multi-instance · publication, réception, reconnexion, correction et parité')
-}finally{release();await browser.close()}
+}
+try{await (sagas?sagaParity():ordinary())}finally{release();await browser.close()}

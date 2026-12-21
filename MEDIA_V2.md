@@ -10,12 +10,60 @@ Le bilan compare les identités avant et après le scan. Si E02 arrive pendant q
 
 Une réponse partielle sur une œuvre déjà identifiée peut compléter ses genres ou ses crédits. Le catalogue garde les champs verrouillés et conserve les versions incompatibles de deux appareils pour vérification. La date de contrôle seule ne crée pas de conflit. Les recherches restent soumises aux autorisations et aux délais des fournisseurs.
 
+## Catalogue partagé et sagas
+
+Ces changements concernent la branche de développement après RC39. Pour un nouveau coffre, le partage chiffré est activé entre propriétaires. Pour un ancien profil contenant des données locales, utilisez **Gérer la bibliothèque → Identifier mes médias → Synchroniser le catalogue chiffré entre mes appareils** pour publier ces données. Un refus est conservé. L’autorisation de contacter les fournisseurs se décide sur chaque appareil. Les règles de dossier, exclusions et vues marquées comme partagées suivent le coffre. Gardez une sauvegarde chiffrée avant une migration.
+
+Le **Journal des opérations** du bilan distingue l’inventaire, les recherches, la publication, la projection et la réception. Le compteur des requêtes peut atteindre son total avant la fin. Un champ en cours de modification retarde le remplacement de la fiche. Une image peut apparaître ensuite. Les étapes sont conservées en mémoire jusqu’à la fermeture du catalogue. Les appareils propriétaires au premier plan contrôlent le coffre toutes les 45 secondes. Une source sans droit confirmé reste en attente, les autres peuvent être publiées.
+
+Dans **Sagas**, ouvrez une collection pour retrouver ses œuvres ou choisir **Lire la saga**. Dans **Pourquoi ce classement ?**, vous pouvez modifier l’ordre ou retirer une œuvre de la collection concernée. Les indices viennent des dossiers, des étiquettes et des relations publiques. Un titre déduit uniquement d’un dossier ne déclenche pas d’envoi automatique.
+
+### Recette du code portable df5d9dc
+
+Les 629 tests Node ont réussi sans échec ni omission. La [procédure](portable/tests/README.md#catalogue-partagé) utilise des données synthétiques. Les deux scripts externes cités par l’audit n’étaient pas joints. Les cas sont reconstruits dans le dépôt.
+
+| Cas | Vérification locale |
+| --- | --- |
+| T01 à T03, T10 et T11 | Trois profils Chromium avec bases distinctes. Réouverture après purge du cache HTTP, réception sans analyse, reconnexion, comparaison des lignes, des vues et des cartes. Correction reçue en 44,55 à 44,87 s sur les deux dernières exécutions avec deux listages, une lecture de 542 octets et aucune écriture du récepteur. |
+| T04 et T05 | Ajouts concurrents dans les deux ordres, correction manuelle, retrait de droits, lots mixtes et republication après retour des droits. |
+| T06 et T07 | Dernier envoi suspendu plus de cinq secondes, focus dans un champ, centre Vidéos retardé. Aucun signal de fin avant libération. |
+| T08 et T09 | Panne, quota, refus, erreurs fournisseur et reprise répartis entre tests de stockage, transport et navigateur. Mesure des positions avant et après décodage différé d’une miniature. |
+| T12 | Aller-retour avec le client Web RC29 extrait et stockage de test commun. Reprise et restauration des décisions dans les tests de migration. Banc détaillé ci-dessous. |
+| S01 à S12 | Moteur, projection, P179 et ordre. BrowserOS Neo a reconnu trois fichiers génériques auparavant inconnus. La seconde analyse les a réutilisés. Chromium a retrouvé Aube, Zénith et Crépuscule dans cet ordre sur A, B mobile et C reconnecté. |
+| Web | ZIP contrôlé, 119 ressources. PWA HTTPS testée à la racine et sous trois préfixes, hors connexion et après migration du profil. |
+| Fedora | Test isolé WebKitGTK `private_webkit_media_center` sous Xvfb avec ressources embarquées. |
+| Android | APK de test compilé, signature éphémère, ressources, alignement, permissions et manifeste contrôlés. |
+
+### Charge du catalogue chiffré en mémoire
+
+Node 22.23.4, stockage simulé, fournisseurs désactivés et aucun appel API. Le pic RSS est cumulatif par taille. Les octets excluent les réponses de listage et les en-têtes HTTP. L’interruption survient après modification d’un nom et validation du premier lot. Les essais ne mesurent ni la latence S3 ni le décodage de médias.
+
+| Sources initiales | Passage | Durée ms | Pic Kio | Réutilisées | LIST | GET | PUT | Octets lus | Octets envoyés |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1000 | Initial | 240 | 81708 | 0 | 4 | 0 | 6 | 0 | 428723 |
+| 1000 | Identique | 85 | 83064 | 1000 | 4 | 1 | 0 | 123 | 0 |
+| 1000 | +100 | 132 | 87892 | 1000 | 4 | 1 | 1 | 123 | 43430 |
+| 1000 | Interrompu | 102 | 89980 | 298 | 2 | 1 | 0 | 123 | 0 |
+| 1000 | Restauration | 157 | 97204 | 1100 | 4 | 1 | 1 | 123 | 523 |
+| 10000 | Initial | 1249 | 140736 | 0 | 4 | 0 | 42 | 0 | 4328603 |
+| 10000 | Identique | 493 | 142336 | 9700 | 4 | 1 | 0 | 123 | 0 |
+| 10000 | +100 | 606 | 142336 | 9700 | 4 | 1 | 1 | 123 | 43930 |
+| 10000 | Interrompu | 358 | 142336 | 298 | 2 | 1 | 0 | 123 | 0 |
+| 10000 | Restauration | 597 | 148820 | 9800 | 4 | 1 | 1 | 123 | 523 |
+| 100000 | Initial | 10296 | 381500 | 0 | 4 | 0 | 402 | 0 | 43849403 |
+| 100000 | Identique | 3083 | 391712 | 99700 | 4 | 1 | 0 | 123 | 0 |
+| 100000 | +100 | 4570 | 394292 | 99700 | 4 | 1 | 1 | 123 | 44430 |
+| 100000 | Interrompu | 2958 | 396292 | 298 | 2 | 1 | 0 | 123 | 0 |
+| 100000 | Restauration | 4885 | 405772 | 99800 | 4 | 1 | 1 | 123 | 523 |
+
+**Limites** — Les mesures ne qualifient pas un corpus réel ou un fournisseur S3 réel. Restent à vérifier sur une copie autorisée les éditions complexes, l’historique long, les crédits et les visuels de fournisseurs réels, la parité complète entre installations Fedora et Android et la restauration de cette copie. L’index compact des publications par écrivain reste une piste pour les grands historiques. Le client liste toujours les journaux immuables. Aucune suppression distante des anciens lots.
+
 ## Réanalyser un dossier
 
 **Analyser ce dossier** lance le même parcours à chaque passage. Le Drive récupère les événements publiés, puis inventorie les descendants accessibles. Les fichiers classés et inchangés peuvent conserver leur classement. Les fiches incomplètes sont réexaminées même sans ajout. Une réponse partielle conserve les informations déjà vérifiées.
 
 - **Analyse partielle** indique une étape reportée. Le bilan affiche la date de l’instantané si elle est connue. Gardez le coffre ouvert pour la reconnexion automatique. Après fermeture, déverrouillez le même profil. **Annuler** supprime la reprise de la tâche.
-- Dans **Gérer la bibliothèque**, le propriétaire peut activer la synchronisation du catalogue chiffré. Elle est désactivée par défaut. Le réglage des fiches en ligne est indépendant. Les images Commons nécessitent un accord supplémentaire.
+- Dans **Gérer la bibliothèque**, le propriétaire peut activer la synchronisation du catalogue chiffré. Sur un coffre existant sans choix enregistré, activez-la pour publier vos données locales. Le réglage des fiches en ligne est indépendant. Les images Commons nécessitent un accord supplémentaire.
 - Dans **Pourquoi ce classement ?**, choisissez **Ne plus rechercher cette œuvre** pour empêcher un nouvel envoi. Retirer une fiche seule permet une identification ultérieure. Les homonymes restent à confirmer.
 - Une affiche de série illustre l’œuvre. Une image d’épisode accompagne uniquement la position confirmée. Pour une version, une piste ou un fichier, seule une image de la source est admise. Une piste Wikidata exige une position explicite et un titre local concordant.
 
