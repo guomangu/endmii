@@ -62,7 +62,7 @@ async function scenario(role,publisher,automatic){
     const seed=await session.openMediaCatalog()
     await seed.load()
     const state={remoteCatalog:true,consentChosen:true}
-    if(automatic&&sends) Object.assign(state,{metadataTaskId:crypto.randomUUID(),automaticRoots:['a'],followedRoots:['a'],
+    if(automatic) Object.assign(state,{metadataTaskId:crypto.randomUUID(),automaticRoots:['a'],followedRoots:['a'],
       onlineConfig:{profile:'standard',enabled:true,automatic:true,providers:['wikidata']}})
     if(waiting) state.analysisRun={id:crypto.randomUUID(),stage:'waiting',remaining:45,roots:['a'],attempt:1,retryAt:Date.now()+3600000}
     await seed.save(automatic&&sends?analyze(entries).rows:[],state)
