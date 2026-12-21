@@ -443,3 +443,31 @@ test('Un verrou de champ protège la valeur et une collision de position suspend
   assert.equal(after.editorial.positionConflicts[0].id,2)
   assert.equal(refreshPlan(after).reason,'ambiguous')
 })
+
+for(const type of ['film','music']){
+  test('Rescan Wikidata · '+(type==='film'?'film':'album')+' enrichi par identifiant, sans renvoyer le titre',async t=>{
+    const row={id:'a',type,year:2022,...(type==='film'?{title:'Orbite'}:{album:'Orbite',albumArtist:'Astre'})}
+    const claim=value=>({mainsnak:{datavalue:{value}}})
+    const entity=(id,value)=>({id,labels:{fr:{value}}})
+    const {urls,run,saved}=await fixture(t,url=>{
+      const ids=url.searchParams.get('ids')
+      if(ids==='Q1') return {entities:{Q1:{...entity('Q1','Orbite'),claims:{
+        P31:[claim({id:type==='film'?'Q11424':'Q482994'})],
+        P577:[claim({precision:11,time:'+2022-01-01T00:00:00Z'})],
+        P136:[claim({id:'Q3'})],
+        ...(type==='music'?{P175:[claim({id:'Q2'})]}:{})
+      }}}}
+      return {entities:{Q2:entity('Q2','Astre'),Q3:entity('Q3','Fiction')}}
+    })
+    const prior=projectEditorial([row],{provider:'Wikidata',id:'Q1',name:'Orbite',automatic:true,
+      year:'2022',summary:'Présentation initiale',checkedAt:1,schema:3})
+    assert.equal((await run([prior])).matched,1)
+    assert.equal(urls.length,2)
+    assert.ok(urls.every(url=>new URL(url).searchParams.get('action')==='wbgetentities'&&!url.includes('Orbite')))
+    const result=projectEditorial(prior,saved[0].item)
+    assert.deepEqual(result[0].editorial.genres,['Fiction'])
+    assert.equal(result[0].editorial.summary,'Présentation initiale')
+    assert.equal((await run([result])).requested,0)
+    assert.equal(urls.length,2)
+  })
+}
