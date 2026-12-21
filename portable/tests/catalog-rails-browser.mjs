@@ -53,7 +53,8 @@ async function verify(browser,width,count){
     const index=new Map(files.map(file=>[file.id,file]))
     const {mount}=await import('/catalog-ui.js')
     const {createCatalog}=await import('/catalog-store.js')
-    const session={access:'owner',revision:1,signal:controller.signal,entries:files,hasEntry:id=>index.has(id),
+    const image=await new Promise(resolve=>document.createElement('canvas').toBlob(resolve,'image/jpeg'))
+    const session={openCatalogArt:async()=>({read:async(_,item)=>item.poster?image:null}),access:'owner',revision:1,signal:controller.signal,entries:files,hasEntry:id=>index.has(id),
       openMediaCatalog:()=>createCatalog(session,key,{profileId:'device',prefix:'test',origin:'localhost'},null,db)}
     const open=()=>mount(session,{index:()=>index,report:e=>{throw e}})
     const scan=open()
@@ -73,6 +74,7 @@ async function verify(browser,width,count){
     }
     for(const row of rows) if(sagas.get('Jason Bourne')===row.parent){
       updated.push({...row,editorial:{provider:'Wikidata',id:'Q'+row.year,
+        ...(row.year===2004?{poster:'Aperçu.jpg'}:{}),
         summary:'Résumé du film seul',directors:['Camille Test'],studios:['Studio Test'],genres:['Espionnage'],
         sagaRelations:[{id:'Q321',label:'Jason Bourne',summary:'Une saga d’espionnage synthétique.'}]}})
     }
@@ -84,11 +86,20 @@ async function verify(browser,width,count){
     store.close()
     await open().load()
   },count)
+  assert.ok(await page.locator('#catalog-home .mc-body').evaluate(body=>
+    ['.mc-nav','.mc-organize'].every(selector=>{
+      const control=document.querySelector('#catalog-home '+selector)
+      return control&&Boolean(body.compareDocumentPosition(control)&Node.DOCUMENT_POSITION_FOLLOWING)
+    })))
   const sagas=page.locator('.mc-family[data-family=saga] .mc-rail')
   const series=page.locator('.mc-family[data-family=series] .mc-rail')
   const cards=series.locator('.mc-card')
   await sagas.scrollIntoViewIfNeeded()
   await sagas.locator('.mc-saga-card').first().waitFor()
+  const preview=sagas.locator('.mc-saga-card[data-preview=member]')
+  await preview.locator('img').waitFor()
+  assert.equal(await preview.getAttribute('aria-description'),'Aperçu · affiche de La Mort dans la peau')
+  assert.equal(await sagas.locator('.mc-saga-card img').count(),1)
   const ordered=await page.locator('.mc-family[data-family=film] .mc-rail').evaluateAll(lines=>
     lines.map(line=>line.getAttribute('aria-label')).filter(label=>['Thriller','Aventure','Comédie dramatique'].includes(label)))
   assert.deepEqual(ordered,['Aventure','Thriller','Comédie dramatique'])
