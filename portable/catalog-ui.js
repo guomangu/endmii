@@ -1008,7 +1008,7 @@ export function mount(session,actions){
     const yes=value=>value?'oui':'non'
     why.append(el('p',['Identification locale · '+yes(result.identified),'Recherche manuelle · '+yes(result.manual),
       'Recherche automatique · '+yes(result.automatic),'Fiche obtenue · '+yes(result.record),
-      'Épisodes associés · '+result.linked,'Illustration · '+yes(result.image)].join(' — ')))
+      'Épisodes reliés à une fiche distante · '+result.linked,'Illustration · '+yes(result.image)].join(' — ')))
     if(result.blockers.length) why.append(el('p',result.blockers.join(' · ')))
     if(first.workConflict) why.open=true
     const candidates=list.filter(row=>row.folderOnly&&!row.confirmedTitle&&row.type==='series'&&!review(row)&&
