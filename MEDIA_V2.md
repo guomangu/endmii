@@ -1,8 +1,8 @@
-# Media Center · RC40 Web, Fedora et Android
+# Media Center · RC41 Web, Fedora et Android
 
 ## Recherches et publication
 
-Correctif de développement après la RC40 publiée. Une analyse peut publier le catalogue et ne trouver aucune nouvelle association. Une autre instance doit encore recevoir les changements. Le bilan distingue les requêtes réellement émises, les réponses en cache, les recherches bloquées et les reports avec une date de reprise.
+Depuis la RC41, le catalogue continue de recevoir les corrections pendant les reports de recherche. Une analyse peut publier le catalogue et ne trouver aucune nouvelle association. Une autre instance doit encore recevoir les changements. Le bilan distingue les requêtes réellement émises, les réponses en cache, les recherches bloquées et les reports avec une date de reprise.
 
 - **Quota par œuvre ou par analyse atteint** — Le client cesse de réessayer automatiquement pour cette tâche. Après sa fin, une nouvelle analyse demandée dans Fichiers dispose de son propre budget sous réserve des limites de l’appareil. Les reprises et les changements de consentement conservent les dépenses.
 - **Quota quotidien atteint** — L’échéance dépend des requêtes déjà parties dans les dernières 24 heures. Une limite fixée à zéro ne génère pas de minuteur.
