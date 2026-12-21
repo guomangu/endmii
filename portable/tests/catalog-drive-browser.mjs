@@ -275,12 +275,18 @@ try{
   assert.ok(end!==null && Math.abs(start-end)<5,JSON.stringify({start,end}))
   const updates=home.getByRole('button',{name:'Afficher les nouveautés'})
   if(await updates.isVisible()) await updates.click()
-  const verified=home.locator('.mc-card[data-verified]').filter({hasText:'Aube'})
+  const copies=home.locator('.mc-card[data-verified]').filter({hasText:'Aube'})
+  const verified=copies.first()
   await home.locator('.mc-searchbar input[type=search]').fill('Aube')
   // Aube is already on screen before the delayed search replaces the panels.
   await home.locator('.mc-filters').getByRole('button',{name:'Effacer les filtres'}).waitFor({timeout:5000})
   await verified.waitFor()
-  assert.equal(await verified.count(),1)
+  const memberships=await copies.evaluateAll(cards=>cards.map(card=>({
+    target:card.dataset.target,group:card.closest('.mc-rail').dataset.group
+  })))
+  assert.ok(memberships.length>1)
+  assert.equal(new Set(memberships.map(m=>m.target)).size,1)
+  assert.equal(new Set(memberships.map(m=>m.group)).size,memberships.length)
   await verified.locator('img').waitFor({timeout:10000})
   await capture('automatique',verified)
   await verified.first().click()
