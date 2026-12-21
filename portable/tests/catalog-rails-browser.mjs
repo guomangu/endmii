@@ -93,7 +93,13 @@ async function verify(browser,width,count){
     }
     try{
       await open().load()
-      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+      // IntersectionObserver can dispatch later than the second animation frame.
+      const deadline=performance.now()+12000
+      while(!document.querySelector('#catalog-home .mc-rail .mc-card')){
+        if(performance.now()>deadline) throw Error('Aucune carte montée dans les rangées')
+        await new Promise(resolve=>requestAnimationFrame(resolve))
+      }
+      await new Promise(resolve=>requestAnimationFrame(resolve))
       const panels=[...document.querySelectorAll('.mc-panel')]
       return {created:buttons.filter(node=>node.classList.contains('mc-card')).length,
         total:panels.reduce((n,p)=>n+Number(p.dataset.cards),0),
