@@ -52,16 +52,26 @@ async function verify(browser,width){
     }
     const view=await start()
     await view.start(['a'])
-    view.close()
+    window.reopen=async()=>{
+      view.close()
+      await start()
+    }
     const store=await session.openMediaCatalog()
     const {rows}=await store.load()
     store.close()
     const eligible=new Set(rows.filter(r=>automaticIdentity(r)).map(r=>r.group))
-    await start()
     return {titles,sources:rows.length,eligible:eligible.size}
   })
   assert.equal(result.sources,108)
   assert.equal(result.eligible,7)
+  const progress=page.locator('#catalog-progress')
+  assert.match(await progress.locator('strong[role=status]').innerText(),/36 œuvres en local/)
+  await progress.getByText('Détail par dossier',{exact:true}).click()
+  const folders=progress.locator('li')
+  await folders.first().waitFor()
+  assert.equal(await folders.count(),36)
+  assert.deepEqual((await folders.locator('strong').allTextContents()).sort(),result.titles.sort())
+  await page.evaluate(()=>window.reopen())
   await context.setOffline(true)
   const all=page.getByRole('button',{name:'Animés · Voir 36 titres',exact:true})
   await all.waitFor()
