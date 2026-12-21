@@ -1025,3 +1025,32 @@ body:has(#drive:not([hidden])[data-destination=media] #catalog-home.mc-v4:not([h
   }
   #catalog-home.mc-v4 .mc-family:has(.mc-short + .mc-short)>:not(.mc-short){grid-column:1/-1}
 }
+
+/* Fiche de l’œuvre et unités de lecture. */
+#catalog-home.mc-v4 .mc-feature{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(14px,2.4cqi,30px);align-items:start}
+#catalog-home.mc-v4 .mc-feature h2{margin:0 0 .4rem;font-size:clamp(1.45rem,3cqi,2.8rem)}
+#catalog-home.mc-v4 .mc-feature p{display:block;color:var(--muted);max-width:68ch}
+#catalog-home.mc-v4 .mc-feature progress{display:block;width:min(100%,240px);height:8px;margin:.6rem 0}
+#catalog-home.mc-v4 .mc-feature .actions:empty{display:none}
+#catalog-home.mc-v4 .mc-feature .mc-detail-cover{
+  display:grid;place-items:center;position:relative;overflow:hidden;width:clamp(68px,21cqi,156px);
+  background:repeating-radial-gradient(circle at 100% 0%,transparent 0 11px,#ffffff21 12px 13px,transparent 14px 18px),
+  linear-gradient(150deg,hsl(var(--hue) 52% 43%),hsl(calc(var(--hue) + 42) 57% 19%))
+}
+#catalog-home.mc-v4 .mc-detail-cover::before{content:attr(data-mark);font-size:clamp(2rem,10cqi,6rem);font-weight:900;color:#fff9;text-transform:uppercase}
+#catalog-home.mc-v4 .mc-detail-cover img{position:absolute;inset:0;width:100%!important;height:100%!important;object-fit:cover}
+#catalog-home.mc-v4 .mc-detail-cover.mc-square{aspect-ratio:1}
+#catalog-home.mc-v4 .mc-modes{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:1rem}
+#catalog-home.mc-v4 .mc-modes button{border-radius:2rem}
+#catalog-home.mc-v4 .mc-units>details{margin-top:1rem;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:.4rem 1rem}
+#catalog-home.mc-v4 .mc-units>details>summary{padding-block:.75rem;font-size:1.04rem}
+#catalog-home.mc-v4 .mc-version{margin:0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr;gap:.5rem}
+#catalog-home.mc-v4 .mc-version .actions{gap:.4rem}
+#catalog-home.mc-v4 .mc-version p{margin:0}
+#catalog-home.mc-v4 .mc-source-options summary{color:var(--muted);font-size:.92rem;padding:.65rem 0}
+#catalog-home.mc-v4 .mc-version .primary{background:var(--accent);color:#082230;border-color:transparent;padding-inline:1.45rem}
+@container(min-width:840px){
+  #catalog-home.mc-v4 .mc-version{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+  #catalog-home.mc-v4 .mc-version>*{grid-column:1}
+  #catalog-home.mc-v4 .mc-version>.actions{grid-column:2;grid-row:1}
+}

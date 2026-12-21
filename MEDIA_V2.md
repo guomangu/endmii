@@ -1,4 +1,10 @@
-# Media Center · RC32 Web et Linux 37
+# Media Center · RC33 Web et Linux 38
+
+## Parcourir Médias
+
+Le sommaire propose les familles présentes dans la bibliothèque. Chaque œuvre apparaît une seule fois par page. Les répertoires conservent toutes ses appartenances. La recherche et les filtres réduisent la sélection. Ouvrir une fiche puis revenir replace le focus sur la carte consultée. Sur Android le bouton système suit ce parcours. Les commandes secondaires de la fiche sont dans **Plus d’options**. Pour corriger le classement, ouvrir **Gérer la bibliothèque**.
+
+La recette automatisée est décrite dans [les tests du client](portable/tests/README.md). Les mesures des versions précédentes restent identifiées ci-dessous.
 
 ## Du dossier aux œuvres
 

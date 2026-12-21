@@ -849,16 +849,37 @@ export function mount(session,actions){
     const poster=el('div'), details=el('div')
     group.append(poster,details)
     body.append(group)
-    if(creditUrl(first.editorial)) poster.className='mc-cover'
+    const name=(!first.manual&&item?.name)||title(first)
+    poster.className='mc-cover mc-detail-cover'
+    poster.setAttribute('aria-hidden','true')
+    poster.dataset.mark=Array.from(name||'')[0]||''
+    let hue=0
+    for(const c of name||'') hue=(hue*31+c.codePointAt(0))%360
+    poster.style.setProperty('--hue',String(hue))
+    if(audio(first.type)) poster.classList.add('mc-square')
     art.show(poster,first)
     const stats=groupStats(list)
     const {duration:seconds,durationsKnown:measured,episodes}=stats
-    const facts=[types[first.type],first.year,first.edition,first.compilation?'Compilation':'',
-      episodes?episodes+' épisode(s) disponibles ici':'',
-      stats.tracks?stats.tracks+' piste(s)':'',
-      stats.sizesKnown?stats.bytes.toLocaleString('fr')+' octets sur '+stats.sizesKnown+' fichier(s)':'',
-      measured?Math.round(seconds/60)+' min mesurées sur '+measured+' source(s)':'']
-    details.append(el('p',facts.filter(Boolean).join(' · ')))
+    const info=information(first)
+    const facts=[first.anime?'Animé':types[first.type],first.year||item?.year,first.edition,first.compilation?'Compilation':'',
+      episodes?episodes+(episodes===1?' épisode':' épisodes'):'',
+      stats.tracks?stats.tracks+(stats.tracks===1?' piste':' pistes'):'',
+      measured?Math.round(seconds/60)+' min':'']
+    details.append(el('h2',name),el('p',facts.filter(Boolean).join(' · ')))
+    if(stats.sizesKnown) info.append(el('p',stats.bytes.toLocaleString('fr')+' octets · '+stats.sizesKnown+(stats.sizesKnown===1?' fichier':' fichiers')))
+    const resume=list.find(row=>source(row)?.resume>0)
+    if(resume){
+      const file=source(resume)
+      const num=resume.absolute??resume.episodes?.[0]
+      details.append(button(num?'Reprendre · Ép. '+num:'Reprendre la lecture',()=>play([resume]),'primary'))
+      if(file.media?.duration>0){
+        const meter=el('progress')
+        meter.max=file.media.duration
+        meter.value=file.resume
+        meter.setAttribute('aria-label','Progression de lecture')
+        details.append(meter)
+      }
+    }
     if(item?.coverage==='partial') details.append(el('p','Couverture partielle du fournisseur.'))
     if(first.author) details.append(el('p','Auteur · '+first.author))
     if(first.narrator) details.append(el('p','Narration · '+first.narrator))
@@ -872,7 +893,7 @@ export function mount(session,actions){
     const links=el('div','','actions')
     if(first.artist && first.type==='music') links.append(button(first.artist,()=>showArtist(first.artist)))
     for(const name of new Set([first.collection,first.saga,item?.saga])) if(name) links.append(button(name,()=>related(name)))
-    details.append(links,information(first))
+    details.append(links,info)
     if(!creditUrl(item)) return
     const values=[item.name,item.language,item.country,item.dates,...(item.genres||[])].filter(Boolean)
     details.append(el('p',values.join(' · ')),el('p',item.summary||''),credit(item))
@@ -892,7 +913,7 @@ export function mount(session,actions){
       for(const name of item.tracks.slice(0,200)) tracks.append(el('p',name))
       details.append(tracks)
     }
-    details.append(button('Retirer la fiche en ligne',()=>forget(list,'editorial')))
+    info.append(button('Retirer la fiche en ligne',()=>forget(list,'editorial')))
   }
   function representative(list){
     const rank=row=>isVerified(row)?row.editorial.poster?3:2:row.editorial?1:0
@@ -907,7 +928,7 @@ export function mount(session,actions){
 
     })
     back.dataset.mediaBack='true'
-    body.append(back,el('h3',title(first)))
+    body.append(back)
     describe(list)
     const links=organize.links(list,save,()=>{resetFilters();search.value='';tab='Bibliothèque'})
     body.append(links)
@@ -971,7 +992,7 @@ export function mount(session,actions){
         for(const node of body.querySelectorAll('[data-episode]')) fillEpisode(node)
       }).catch(()=>{})
     }
-    const units=el('div')
+    const units=el('div','','mc-units')
     body.append(units)
     const positions=new Map()
     for(const row of list){
@@ -979,11 +1000,19 @@ export function mount(session,actions){
       if(episode) positions.set(row,episode)
     }
     const hasArcs=list.some(row=>row.arc)
-    if(hasArcs) tools.append(button('Par arcs',()=>drawUnits('arcs')))
-    if(hasArcs || positions.size) tools.append(button('Tous les épisodes',()=>drawUnits('all')))
-    if(positions.size) tools.append(button('Ordre de diffusion',()=>drawUnits('broadcast')))
-    drawUnits('arcs')
+    const modes=el('div','','mc-modes')
+    function addMode(id,label){
+      const option=button(label,()=>drawUnits(id))
+      option.dataset.mode=id
+      modes.append(option)
+    }
+    if(hasArcs) addMode('arcs','Par arcs')
+    if(hasArcs || positions.size) addMode('all','Tous les épisodes')
+    if(positions.size) addMode('broadcast','Ordre de diffusion')
+    if(modes.childElementCount) units.before(modes)
+    drawUnits(hasArcs?'arcs':'all')
     function drawUnits(mode){
+      for(const option of modes.children) option.setAttribute('aria-pressed',String(option.dataset.mode===mode))
       units.replaceChildren()
       const groups=new Map(), slots=new Map()
       const arcs=mode==='arcs', broadcast=mode==='broadcast'
@@ -1013,7 +1042,8 @@ export function mount(session,actions){
       for(const [name,items] of groups){
         const section=el('details')
         section.open=groups.size===1 || items===groups.values().next().value
-        section.append(el('summary',name+' · '+items.reduce((sum,rows)=>sum+rows.length,0)+' source(s) disponibles ici'))
+        const count=items.reduce((sum,rows)=>sum+rows.length,0)
+        section.append(el('summary',name+' · '+count+(count===1?' source':' sources')))
         let offset=0
         const more=button('Voir la suite',append)
         section.append(more)
@@ -1068,7 +1098,7 @@ export function mount(session,actions){
     const number=row.episodes?.length?'Ép. '+row.episodes.join(', '):row.absolute!=null?'Ép. '+row.absolute:row.track?'Piste '+row.track:''
     panel.append(el('strong',[number,row.artist,row.episodeTitle||row.title].filter(Boolean).join(' · ')))
     if(file.media?.duration) panel.append(el('small',Math.round(file.media.duration/60)+' min'))
-    const details=[row.arc,row.part?'Partie '+row.part:'',row.absolute!=null?'Numéro absolu '+row.absolute:''].filter(Boolean)
+    const details=[managing&&row.arc,managing&&row.absolute!=null?'Numéro absolu '+row.absolute:'',row.part?'Partie '+row.part:'',row.edition||row.quality].filter(Boolean)
     if(details.length) panel.append(el('p',details.join(' · ')))
     if(row.type==='series') for(const number of row.episodes||[]){
       if(row.editorial?.episodes?.some(e=>e.season===row.season && e.number===number)) continue
@@ -1084,10 +1114,13 @@ export function mount(session,actions){
       const position=mapped===episode?'TVmaze '+episode.season+'×'+episode.number:''
       panel.append(el('p',[position,episode.title,episode.date].filter(Boolean).join(' · ')))
     }
-    if(row.edition || row.date) panel.append(el('small',[row.edition,row.date].filter(Boolean).join(' · ')))
+    if(row.date) panel.append(el('small',row.date))
     const controls=el('div','','actions')
-    controls.append(button('Dans la file',()=>enqueuePlayback([row])),button('Lire',()=>play([row]),'primary'),
-      button('Afficher dans Fichiers',()=>{if(source(row)) actions.reveal(file)}),
+    const options=el('details','','mc-source-options')
+    options.append(el('summary','Plus d’options'))
+    controls.append(button('Lire',()=>play([row]),'primary'),button('Dans la file',()=>enqueuePlayback([row])))
+    const secondary=managing?controls:options
+    secondary.append(button('Afficher dans Fichiers',()=>{if(source(row)) actions.reveal(file)}),
       button('Retirer de Médias',()=>{
         if(window.confirm('Retirer cette version de Médias ? Le fichier original reste dans le Drive.')) return save([{...row,removed:true}],[row])
       }))
@@ -1103,13 +1136,15 @@ export function mount(session,actions){
       await stopSearches()
       await job.save([],{excludedFolders:[...next]})
     }))
-    panel.append(privacy)
+    if(managing) panel.append(privacy)
+    else options.append(privacy)
     if(file.resume>0) panel.append(el('p','Reprise à '+Math.floor(file.resume/60)+' min '+Math.floor(file.resume%60)+' s'))
     if(row.type==='series' && (row.absolute!=null || row.season>0 && row.episodes?.length) && !review(row)){
       controls.append(button(row.watched?'Marquer à revoir':'Marquer comme vu',()=>save([{...row,watched:!row.watched}],[row])))
     }
     if(row.artist && row.type==='music') controls.append(button(row.artist,()=>showArtist(row.artist)))
     panel.append(controls)
+    if(!managing) panel.append(options)
     return panel
   }
   async function persistPolicy(next){
