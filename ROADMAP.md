@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-21T02:56:40+01:00_
+_Dernière mise à jour : 2026-12-21T03:11:33+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -44,3 +44,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Connexion MCP locale sur le port 9010 indisponible malgré le processus actif. Reprendre le parcours Médias avec un seul onglet de test dès le rétablissement du dialogue BrowserOS Neo. Captures Chromium dans target/qa-v4.
 - [ ] **112 · Médias V5 — fiabilité de la chaîne complète** (`IN_PROGRESS` — 2026-12-21T02:56:40+01:00)
   - Audit V5 : formats et abstention, identité et grammaire, enrichissement et migration, interface et qualification RC36.
+- [-] **112b · Recette V5 sur installation et corpus d’origine** (`BLOCKED` — 2026-12-21T03:11:33+01:00)
+  - Corpus ZIP de l’audit absent et aucune installation personnelle de test disponible dans cette recette isolée. Reprendre avec le kit original et un profil de qualification autorisé pour la PWA installée, le RPM installé et les métadonnées réelles. Comparatif synthétique et limites dans MEDIA_V2.md.
