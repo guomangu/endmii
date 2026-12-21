@@ -119,7 +119,7 @@ export async function localDetails(session,item,allowed){
 // A mock transport is injectable in tests. Production callers must supply
 // the configured session adapter, so a missing policy cannot fall back to fetch.
 export function provider(request=()=>Promise.reject(failure('denied')),wait=delay,managed=false){
-  let transient=false
+  let transient=false, validUntil=Infinity
   const control=new AbortController(), {signal}=control, pending=new Map(), cache=new Map()
   const denied=new Set(), retryAt=cooldowns.get(request) || new Map()
   cooldowns.set(request,retryAt)
@@ -131,12 +131,12 @@ export function provider(request=()=>Promise.reject(failure('denied')),wait=dela
     for(let i=0;i<(managed?1:3);i++){
       signal.throwIfAborted()
       if(denied.has(origin)) throw failure('denied')
-      if(retryAt.get(origin)>Date.now()) throw failure('limit')
+      if(retryAt.get(origin)>Date.now()) throw Object.assign(failure('limit'),{retryAt:retryAt.get(origin)})
       const slot=Math.max(Date.now(),clocks.get(origin)||0)
       if(!managed&&wait===delay) clocks.set(origin,slot+(wiki?1100:550))
       if(!managed) await wait(slot-Date.now(),signal)
       signal.throwIfAborted()
-      if(retryAt.get(origin)>Date.now()) throw failure('limit')
+      if(retryAt.get(origin)>Date.now()) throw Object.assign(failure('limit'),{retryAt:retryAt.get(origin)})
       const abort=new AbortController(), timer=managed?null:setTimeout(()=>abort.abort(),9000)
       const stop=()=>abort.abort()
       signal.addEventListener('abort',stop,{once:true})
@@ -145,6 +145,10 @@ export function provider(request=()=>Promise.reject(failure('denied')),wait=dela
           provider:url.startsWith(wikidata+'?')?'wikidata':origin.endsWith('.wikimedia.org')?'commons':'tvmaze',
           operation:image?'image':kind==='details'||kind==='entities'||kind==='commons'?'details':'search',kind,image
         })
+        const maxAge=/\bmax-age=(\d+)/i.exec(res.headers.get('cache-control')||'')
+        const expires=Date.parse(res.headers.get('expires'))
+        if(maxAge) validUntil=Math.min(validUntil,Date.now()+1000*Math.max(0,Number(maxAge[1])-Number(res.headers.get('age')||0)))
+        else if(Number.isFinite(expires)) validUntil=Math.min(validUntil,expires)
         if(/(?:no-store|no-cache)/i.test(res.headers.get('cache-control')||'')) transient=true
         signal.throwIfAborted()
         if([401,403].includes(res.status)){denied.add(origin);throw failure('denied')}
@@ -196,7 +200,7 @@ export function provider(request=()=>Promise.reject(failure('denied')),wait=dela
       if(signal.aborted) throw failure('cancelled')
       if(transient||managed) return data
       if(cache.size>=12) cache.delete(cache.keys().next().value)
-      cache.set(key,{data,expires:Date.now()+(data.length===0?60000:900000)})
+      cache.set(key,{data,expires:Math.min(validUntil,Date.now()+(data.length===0?60000:900000))})
       return data
     }).finally(()=>pending.delete(key))
     pending.set(key,result)
@@ -205,6 +209,7 @@ export function provider(request=()=>Promise.reject(failure('denied')),wait=dela
   }
   return {
     canSave:()=>!transient,
+    validUntil:()=>validUntil,
     search(title,kind='series',{all=false}={}){
       const select=promise=>all?promise:promise.then(items=>items.slice(0,5))
       const q=queryTitle(title)
