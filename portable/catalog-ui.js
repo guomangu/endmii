@@ -7,7 +7,7 @@ import {organizer} from './catalog-organize.js'
 import {seriesComponent,resolveWorks,isVerified,displayKey,groupStats,relatedSources,memberships} from './catalog-relations.js'
 import {artworkView,workAsset} from './catalog-art.js'
 import {compareRows} from './catalog-engine.js'
-import {createJob} from './catalog-job.js'
+import {createJob,legacySource,parserStamp} from './catalog-job.js'
 import {refreshPlan,autoEnrich,automaticIdentity,publicIdentity} from './catalog-batch.js'
 import {diagnosis,settings,matchesFacets} from './catalog-plan.js'
 import {sagaGroups,sagaNames} from './catalog-page.js'
@@ -460,10 +460,22 @@ export function mount(session,actions){
     results.textContent=autoStatus.textContent=''
     runSignature=undefined
   }
+  // The provider probe cannot recognize a film that the old parser left
+  // unknown. Remember the completed local pass even if the owner rolls back.
+  let scannedParser
+  function needsReclassification(scope){
+    return scannedParser!==parserStamp&&!previousCatalog&&!quotaSelection&&rows.some(row=>{
+      if(!legacySource(row)||row.removed||row.rollback||row.personal||row.excluded||row.separated||
+         row.veto||row.conflicts?.length||row.rejectedGroups?.length||refusedWork(row)) return false
+      const file=source(row)
+      return file&&file.name===row.name&&(file.parent||'')===(row.parent||'')&&
+        included(row,scope)&&!privateFolder(row)
+    })
+  }
   function canSchedule(){
     return !initializing&&!activeRun&&!background&&!deferredRun&&progress.status!=='paused'&&
       rescan===undefined&&!refreshing&&scanRoots!==undefined&&owner()&&!loading&&available&&online&&config.automatic&&
-      groups.size&&progress.status!=='running'&&!automaticController&&revision===session.revision&&
+      rows.length&&progress.status!=='running'&&!automaticController&&revision===session.revision&&
       !(quotaSelection&&!evaluations.size&&scannedRevision===session.revision)
   }
   function scheduleAutomatic(){
@@ -480,7 +492,8 @@ export function mount(session,actions){
     runSignature=signature
     const version=projectionVersion
     const current=()=>canSchedule()&&runSignature===signature&&signature===signatureForRun()&&version===projectionVersion
-    const {candidates,eligible}=automaticScope(current)
+    const {candidates,eligible,scope}=automaticScope(current)
+    if(needsReclassification(scope)&&current()) return start(scanRoots,undefined,'auto')
     const result=await autoEnrich({session,evaluations,groups:candidates(),config,allowed:eligible,
       taskId,signal:session.signal,probe:true})
     if(!current()){
@@ -1009,8 +1022,11 @@ export function mount(session,actions){
     const waiting=next||((pending&&pending.id!==run.id&&JSON.stringify(pending.roots)!==JSON.stringify(roots))?pending:undefined)
     const exhausted=Object.values(stats?.failures||{}).some(f=>f.groupBudget||f.taskBudget)
     const offer=exhausted&&!waiting&&config.limits.group>0&&config.limits.task>0&&config.limits.providers>0
-    if(!waiting&&!changed&&!network) scannedRevision=generation
-    await job.checkpoint({analysisRun:waiting||null,lastSync,remoteRevision,scannedRevision,
+    if(!waiting&&!changed&&!network){
+      scannedRevision=generation
+      if(!progress.partial) scannedParser=parserStamp
+    }
+    await job.checkpoint({analysisRun:waiting||null,lastSync,remoteRevision,scannedRevision,scannedParser,
       quotaSelection:offer?{roots}:null})
     if(!alive(run)) return
     retry(waiting)
@@ -1034,6 +1050,7 @@ export function mount(session,actions){
     removed=(data.removed||[]).filter(row=>!row.rollback)
     rules=(data.state?.folderRules||[]).filter(rule=>rule.parent && session.hasEntry(rule.parent))
     previousCatalog=!!data.state?.previousCatalog
+    scannedParser=data.state?.scannedParser
     policyPending=!!data.state?.policyPending
     preference=data.state?.remoteCatalog
     remoteCatalog=preference===true

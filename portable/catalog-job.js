@@ -44,6 +44,7 @@ export function refreshSource(prev,row){
   return next
 }
 
+export const parserStamp=JSON.stringify([grammarVersion('film.mkv'),grammarVersion('track.mp3'),groupingVersion])
 export function legacySource(row){
   // RC38 signatures had a string parent (or null) directly after the grammar.
   const match=/^(?:classified|review|unknown):\[(\d+),(?:(\d+),)?/.exec(row.signature)
@@ -504,7 +505,7 @@ export function createJob(session,{onChange,onError,onLocalCommit}){
           }
         }
         if(running || revision!==session.revision) throw new Error('Index modifié.')
-        await commit(delta,{previousCatalog:null,checkpoint:null},{automatic:true,revision})
+        await commit(delta,{previousCatalog:null,checkpoint:null,...(restore?{scannedParser:parserStamp}:{})},{automatic:true,revision})
         progress={...progress,status:'idle'}
         emit()
       },true)
