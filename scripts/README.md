@@ -1,0 +1,7 @@
+# Recette des publications
+
+Depuis la racine du dépôt, lancer `python3 -B scripts/test_permanent_sharing.py` avec Python 3.11+, Node 22 et le Chromium Playwright de [tests/browser](../tests/browser/README.md). Installer les dépendances depuis le verrou npm de ce dossier. L’historique Git doit contenir le commit RC55 utilisé par [la comparaison des profils](../tests/pub-compat.mjs).
+
+Chaque étape de `pub-http.mjs` utilise un nouveau processus Chromium. Playwright intercepte les origines fictives et transmet les POST à la passerelle Python sur la boucle locale. Le registre SQLite est rouvert avec une horloge simulée à chaque étape. La destination est un dossier temporaire en création exclusive. Le test vérifie les octets à cheval sur deux blocs, puis le refus après révocation. Le programme affiche les résultats JSON par étape et sort en erreur dès un échec. Le dossier temporaire privé est supprimé à la sortie.
+
+La suite contrôle aussi la destination simulée, le kit, les profils et les tests de passerelle. Elle ne qualifie ni les droits du fournisseur, ni TLS, ni les paquets natifs.
