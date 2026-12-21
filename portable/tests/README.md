@@ -8,6 +8,7 @@ Depuis la racine du projet, avec Chromium et Playwright installés dans [tests/b
 node --test portable/tests/catalog-{api,art,automatic,centers,engine,job,knowledge,relations,store,summary}.mjs portable/tests/{concurrent,audit-rc38,catalog-refresh-fields}.mjs
 node portable/tests/catalog-drive-browser.mjs --rescan
 node portable/tests/catalog-rescan-browser.mjs
+node portable/tests/catalog-multi-browser.mjs
 node portable/tests/catalog-drive-browser.mjs --ambiguous
 node portable/tests/catalog-drive-browser.mjs
 node portable/tests/catalog-storage-bench.mjs
