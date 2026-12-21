@@ -46,18 +46,27 @@ export function destination(source,config){
     if(actual.length!==bytes.length || !actual.every((b,i)=>b===bytes[i]))
       throw Object.assign(new Error('Objet différent sur la destination.'),{status:412})
   }
+  // Local receipt, encrypted together with the operator-approved settings.
+  const receipt=async()=>btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest(
+    'SHA-256',new TextEncoder().encode(JSON.stringify(['probe-v1',source.url,source.region,
+      source.accessKey,target.url,target.region,target.accessKey,target.secretKey]))))))
+  let approved=config.proof
   return Object.freeze({
     async probe(signal){
+      approved=null
       const path='/permanent/v1/'+randomId()+'/'+randomId()
       const bytes=crypto.getRandomValues(new Uint8Array(64))
       if(await request('PUT',path,bytes,signal)===412 ||
          await request('PUT',path,new Uint8Array(64),signal)!==412)
         throw new Error('Création conditionnelle non confirmée. Publication désactivée.')
       await verify(path,bytes,signal)
+      approved=await receipt()
+      return approved
     },
     async put(id,objectId,input,signal){
       if(!valid(id)||!valid(objectId)||!(input instanceof Uint8Array)||!input.length||input.length>4194304+1024)
         throw new Error('Objet de publication invalide.')
+      if(!approved || approved!==await receipt()) throw new Error('Vérifiez la destination avant de publier.')
       const path='/permanent/v1/'+id+'/'+objectId
       const bytes=new Uint8Array(input)
       if(await request('PUT',path,bytes,signal)===412) await verify(path,bytes,signal)
