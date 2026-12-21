@@ -9,7 +9,7 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.1.0-rc23"
+VERSION = "0.1.0-rc56"
 BINARIES = ("guuu-windows.exe", "guuu.exe")
 NAMES = (*BINARIES, "LICENCES.txt", "VERSION.txt", "protocol.ps1", "LISEZ-MOI.txt", "SHA256SUMS")
 STAMP = (1980, 1, 1, 0, 0, 0)
