@@ -1,4 +1,4 @@
-# Media Center · RC38 Web et Linux 43
+# Media Center · RC39 Web, Fedora et Android
 
 Les rangées **Sagas** et **Séries** permettent de parcourir chaque collection ou série horizontalement. Une carte de saga ouvre les œuvres associées. Une carte de série ouvre ses saisons et ses épisodes. Chaque œuvre garde ses différentes sources. Les séparations manuelles et les adaptations incompatibles restent distinctes.
 
