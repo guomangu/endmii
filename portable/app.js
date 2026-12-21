@@ -1889,13 +1889,14 @@ function mediaProgress(state,refresh=true){
   const amount=(n,word)=>count(n)+' '+word+(count(n)>1?'s':'')
   const details=[]
   if(state?.sent!=null&&phase!=='analysis'){
+    if(state.works!=null) details.push(amount(state.works,'œuvre')+' en local')
     if(state.sent) details.push(amount(state.sent,'requête')+' API')
     if(state.hits) details.push(amount(state.hits,'fiche')+' en cache')
     if(state.matched) details.push(amount(state.matched,'association'))
     if(state.queued) details.push(count(state.queued)+' en attente')
     if(state.errors) details.push(amount(state.errors,'erreur'))
   }
-  mediaTransfer.textContent=state?' · '+[label||'Médias',total?done+' / '+total:'',...details].filter(Boolean).join(' · '):''
+  mediaTransfer.textContent=state?' · '+[label||'Médias',total?done+' / '+total+(state.sent!=null?' recherches':''):'',...details].filter(Boolean).join(' · '):''
   mediaMeter.hidden=!state || phase==='done' && state.sent!=null && (!total || state.stopped)
   if(total||phase==='done'){
     mediaMeter.max=total||1

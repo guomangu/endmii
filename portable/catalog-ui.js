@@ -1,3 +1,4 @@
+import {scanSummary} from './catalog-summary.js'
 import {describeFormat} from './catalog-format.js'
 import {centerGroups} from './catalog-centers.js'
 import {createBrowser} from './catalog-browser.js'
@@ -78,7 +79,8 @@ export function mount(session,actions){
   }
   function reportText(stats,linked,localTitles){
     const amount=(n,unit)=>n+' '+unit+(n>1?'s':'')
-    const summary=[amount(stats.examined,'fichier'),amount(stats.total,'œuvre'),amount(stats.sent,'requête')+' API',amount(stats.matched,'fiche')]
+    const summary=[amount(stats.examined,'fichier'),amount(stats.works,'œuvre')+' en local',amount(stats.sent,'requête')+' API',amount(stats.matched,'fiche')]
+    summary.push(amount(stats.total,'recherche')+' en ligne prévue'+(stats.total>1?'s':''))
     if(linked) summary.push(linked+(linked===1?' épisode lié':' épisodes liés'))
     if(localTitles) summary.push(localTitles+(localTitles===1?' titre local conservé':' titres locaux conservés'))
     if(stats.hits) summary.push(amount(stats.hits,'réponse')+' en cache')
@@ -269,7 +271,7 @@ export function mount(session,actions){
       loading=offset<rows.length
       catalogVersion++
       if(loading) setTimeout(()=>step(true),0)
-      if(later && !loading){schedule();scheduleAutomatic()}
+      if(later && !loading){if(progress.status==='done'&&!bar.hidden) status();schedule();scheduleAutomatic()}
     }
     step()
   }
@@ -425,7 +427,7 @@ export function mount(session,actions){
     automaticTimer=setTimeout(()=>runAutomatic(signature),350)
   }
   function included(row,scope){
-    if(!scope) return true
+    if(!scope||scope.has('')) return true
     let file=source(row)
     for(let depth=0;file && depth<256;depth++){
       if(scope.has(file.id)) return true
@@ -483,7 +485,8 @@ export function mount(session,actions){
         for(const id of ids){
           if(!valid()) return
           const list=groups.get(id)
-          if(list?.length) yield list.slice()
+          const selected=list?.filter(row=>source(row)&&included(row,scope))
+          if(selected?.length) yield selected
         }
       }
       const result=await autoEnrich({session,groups:candidates(),config,allowed:eligible,taskId,signal,
@@ -607,6 +610,44 @@ export function mount(session,actions){
     b.onclick=async()=>{try{if(!closed) await fn()}catch{if(!closed) actions.report()}}
     return b
   }
+  function localSummary(breakdown=false){
+    return scanSummary(byId.values(),actions.index(),progress.roots,allowed,breakdown)
+  }
+  function folderReport(){
+    const report=el('details','','mc-scan-folders')
+    report.append(el('summary','Détail par dossier'))
+    report.ontoggle=()=>{
+      if(!report.open||!report.isConnected||closed||session.locked||revision!==session.revision) return
+      const {folders}=localSummary(true)
+      const list=el('ul')
+      report.replaceChildren(report.firstChild,list)
+      if(!folders.size) list.append(el('li','Aucun sous-dossier accessible.'))
+      const ordered=[...folders].sort((a,b)=>a[1].name.localeCompare(b[1].name,'fr',{numeric:true}))
+      let offset=0
+      const next=button('Afficher la suite',append)
+      function append(){
+        if(closed||session.locked||revision!==session.revision) return
+        next.remove()
+        for(const [id,part] of ordered.slice(offset,offset+50)){
+          const item=el('li')
+          const titles=[...part.works.values()].slice(0,3)
+          if(part.works.size>3) titles.push('+'+(part.works.size-3))
+          if(part.unknown) titles.push(part.unknown+' à identifier')
+          if(part.bonus) titles.push(part.bonus+' bonus')
+          item.append(el('strong',part.name),el('span',titles.join(' · ')||'Aucune source classée'))
+          if(actions.reveal) item.append(button('Dans Fichiers',()=>{
+            const file=actions.index()?.get(id)
+            if(file&&allowed(file)&&session.revision===revision) actions.reveal(file)
+          }))
+          list.append(item)
+        }
+        offset+=50
+        if(ordered.length>offset) report.append(next)
+      }
+      append()
+    }
+    return report
+  }
   function status(){
     const {status,processed,total,partial}=progress
     bar.hidden=!status || status==='idle'
@@ -618,6 +659,12 @@ export function mount(session,actions){
     summary.setAttribute('role','status')
     if(progress.error) summary.append(' · '+progress.error)
     if(status==='done'){
+      if(!loading&&revision===session.revision){
+        const local=localSummary()
+        summary.append(' · '+local.works+' œuvre'+(local.works>1?'s':'')+' en local'+
+          (local.series?' dont '+local.series+' série'+(local.series>1?'s':''):'')+
+          (local.unknown?' · '+local.unknown+' à identifier':'')+(local.bonus?' · '+local.bonus+' bonus':''))
+      }
       const expanded=bar.hasAttribute('data-expanded')
       const toggle=button(expanded?'Réduire':'Bilan',()=>{
         bar.toggleAttribute('data-expanded',!expanded)
@@ -640,6 +687,8 @@ export function mount(session,actions){
       if(status==='done'){
         if(!online && !config.automatic) results.textContent='Classement local uniquement · recherches en ligne désactivées.'
         line.append(results)
+        if(!loading&&progress.roots?.length===1&&actions.index()?.get(progress.roots[0])?.folder)
+          line.append(folderReport())
       }
       line.append(el('small',c.classified+' classés · '+c.review+' à vérifier · '+c.unknown+' inconnus · '+c.auxiliary+' annexes · '+c.ignored+' écartés · '+c.errors+' erreurs'))
     }
@@ -1780,6 +1829,7 @@ export function mount(session,actions){
         stopAutomatic()
         rebuild()
         if(revoked){
+          bar.querySelector('.mc-scan-folders')?.remove()
           browse.reset()
           art.clear()
           clearOnline()

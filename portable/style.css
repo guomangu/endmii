@@ -1070,3 +1070,11 @@ body:has(#drive:not([hidden])[data-destination=media] #catalog-home.mc-v4:not([h
   #catalog-home.mc-v4 .mc-card b{transition:transform .16s ease}
   #catalog-home.mc-v4 .mc-card:hover b{transform:translateY(-2px)}
 }
+
+#catalog-progress .mc-scan-folders{flex-basis:100%;min-width:0;overflow-wrap:anywhere}
+.mc-scan-folders summary{cursor:pointer;padding:.6rem 0;font-weight:600}
+.mc-scan-folders ul{padding:0;list-style:none;max-height:45vh;overflow:auto}
+.mc-scan-folders li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.45rem 0;border-top:1px solid var(--line)}
+.mc-scan-folders li :is(strong,span){flex:1 1 14rem;min-width:0;white-space:normal}
+.mc-scan-folders li span{color:var(--muted)}
+#drive:has(#catalog-home:not([hidden])) #catalog-progress[data-status=done]:not([data-expanded]) .mc-scan-folders{display:none}

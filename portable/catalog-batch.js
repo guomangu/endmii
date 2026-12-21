@@ -1,3 +1,4 @@
+import {workKey} from './catalog-summary.js'
 import {eligibleSource} from './catalog-plan.js'
 import {queryTitle,scopedProvider,creditUrl} from './catalog-online.js'
 import {automaticEnabled} from './catalog-transport.js'
@@ -236,7 +237,7 @@ async function verifiedDetails(api,id,kind,valid,required,choose,list,report){
 
 export async function autoEnrich({session,groups,config,allowed,taskId,signal,accept,choose,reason,progress=()=>{}}){
   const stats={reasons:{},examined:0,requested:0,matched:0,files:0,ambiguous:0,errors:0,stopped:false,
-    total:0,processed:0,sent:0,hits:0,merged:0,active:0,queued:0}
+    works:0,total:0,processed:0,sent:0,hits:0,merged:0,active:0,queued:0}
   const codes=new Set(['private','protected','unsupported','incomplete','denied','ambiguous','missing','partial','error'])
   function report(code){
     if(!codes.has(code)) code='incomplete'
@@ -245,7 +246,7 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
   const active=()=>config?.enabled&&config.automatic===true&&session.access==='owner'&&
     !session.locked&&!session.signal.aborted&&!signal?.aborted
   if(!active()||!taskId) return stats
-  const seen=new Set(), actions=new Map(), siblings=new Map(), dated=new Set()
+  const seen=new Set(), localWorks=new Set(), actions=new Map(), siblings=new Map(), dated=new Set()
   let start=performance.now()
   for(const group of groups){
     if(!active()) break
@@ -253,6 +254,9 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       if(seen.has(row.id)) continue
       seen.add(row.id)
       stats.examined++
+      const work=workKey(row)
+      if(work) localWorks.add(work)
+      stats.works=localWorks.size
       if(row.type==='series'&&row.year!=null) dated.add(normalized(row.title))
       const id=automaticIdentity(row)
       if(!id){
