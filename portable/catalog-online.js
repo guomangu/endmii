@@ -222,7 +222,7 @@ export function provider(request=()=>Promise.reject(failure('denied')),wait=dela
       }
       return select(queue('https://api.tvmaze.com/search/shows?q='+encodeURIComponent(q)))
     },
-    async details(item){
+    async details(item,{allowPartialFilm=false}={}){
       if(!['TVmaze','Wikidata'].includes(item?.provider)||!creditUrl(item)) throw failure('invalid')
       if(item.provider==='TVmaze'){
         const data=await queue('https://api.tvmaze.com/shows/'+item.id+'?embed%5B%5D=episodes&embed%5B%5D=cast',false,'details')
@@ -232,7 +232,19 @@ export function provider(request=()=>Promise.reject(failure('denied')),wait=dela
       const root=(await queue(wikiUrl([item.id],true),false,'entities'))[item.id]
       if(root?.id!==item.id) throw failure('invalid')
       const ids=related(root)
-      const records=ids.length?await queue(wikiUrl(ids,false),false,'entities'):{}
+      let records={}
+      if(ids.length){
+        try{records=await queue(wikiUrl(ids,false),false,'entities')}
+        catch(error){
+          // The optional labels request did not leave this device. Keep
+          // only a typed, dated film, still subject to caller verification.
+          if(!allowPartialFilm||error.code!=='budget'||!error.groupOnly) throw error
+          let primary
+          try{primary=entityDetails(root)}catch{throw failure('invalid')}
+          if(primary.verifiedType!=='film'||!primary.year) throw error
+          return {...primary,coverage:'partial'}
+        }
+      }
       try{return entityDetails(root,records)}catch{throw failure('invalid')}
     },
     async illustration(id){
