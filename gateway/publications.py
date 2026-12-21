@@ -67,8 +67,10 @@ CREATE TABLE membership(a TEXT,page INTEGER,pos INTEGER,pid TEXT,oid TEXT,
  PRIMARY KEY(a,oid),FOREIGN KEY(pid,oid) REFERENCES objects,
  FOREIGN KEY(a,page) REFERENCES pages);
 CREATE INDEX ordered ON membership(a,page,pos);
+CREATE INDEX by_object ON membership(pid,oid);
 CREATE TABLE revisions(pid TEXT REFERENCES publications,version INTEGER,a TEXT REFERENCES attempts,
  root TEXT,PRIMARY KEY(pid,version),FOREIGN KEY(pid,root) REFERENCES objects);
+CREATE INDEX by_attempt ON revisions(a);
 CREATE TABLE requests(owner TEXT,op TEXT,rid TEXT,hash TEXT,result TEXT,
  PRIMARY KEY(owner,op,rid));
 """
@@ -86,7 +88,7 @@ class Registry:
         self.limits = LIMITS | (limits or {})
         self.lock = threading.Lock()
         self.counts = Counter()
-        self.jobs = set()
+        self.jobs = {}
         self.missing = {}
         if not directory.exists():
             directory.mkdir(mode=0o700)
@@ -281,46 +283,48 @@ class Registry:
         return dict(page=page)
 
     def verify(self,q,a):
-        rows = q('SELECT o.* FROM membership m JOIN objects o USING(pid,oid) WHERE a=? ORDER BY page,pos',(a,))
-        sha = hashlib.sha256()
-        pending = []
-        roots = total = 0
-        for row in rows:
-            roots += row['role']=='root'
-            if row['verified']:
-                total += row['size']
-            elif len(pending)<128:
-                pending.append(row)
-            sha.update('{oid}:{size}:{digest}:{role}\n'.format(**row).encode())
+        join = ' FROM membership m JOIN objects o USING(pid,oid) WHERE a=?'
+        with self.lock:
+            if a in self.jobs:
+                return dict(verified=False,missing=[],bytes=self.jobs[a],catalogDigest=None)
+        pending = q('SELECT o.*'+join+' AND verified=0 LIMIT 128',(a,)).fetchall()
+        total,roots = q("SELECT sum(size*verified),sum(role='root')"+join,(a,)).fetchone()
         require(roots==1,409)
         stamp = None
         if not pending:
+            sha = hashlib.sha256()
+            for row in q('SELECT o.*'+join+' ORDER BY page,pos',(a,)):
+                sha.update('{oid}:{size}:{digest}:{role}\n'.format(**row).encode())
             stamp = base64.urlsafe_b64encode(sha.digest()).decode().rstrip('=')
             q('UPDATE attempts SET stamp=? WHERE id=?',(stamp,a))
         with self.lock:
             missing = self.missing.pop(a,[])
             if pending and a not in self.jobs:
                 require(len(self.jobs)<4,429)
-                self.jobs.add(a)
+                self.jobs[a] = total
                 threading.Thread(target=self.check_batch,args=(a,pending),daemon=True).start()
         return dict(verified=not pending,missing=missing,bytes=total,catalogDigest=stamp)
 
     def check_batch(self,a,rows):
         failed = []
         try:
+            verified = []
             for row in rows:
                 try:
                     self.load(row)
                 except Exception:
                     failed.append(row['oid'])
-                    continue
-                with self.transaction() as db:
-                    if not db.execute("SELECT 1 FROM attempts WHERE id=? AND state='draft'",(a,)).fetchone():
-                        break
-                    db.execute('UPDATE objects SET verified=1 WHERE pid=? AND oid=?',(row['pid'],row['oid']))
+                else:
+                    verified.append((row['pid'],row['oid']))
+                if len(verified)>=16 or row is rows[-1]:
+                    with self.transaction() as db:
+                        if not db.execute("SELECT 1 FROM attempts WHERE id=? AND state='draft'",(a,)).fetchone():
+                            break
+                        db.executemany('UPDATE objects SET verified=1 WHERE pid=? AND oid=?',verified)
+                        verified.clear()
         finally:
             with self.lock:
-                self.jobs.discard(a)
+                self.jobs.pop(a,None)
                 if failed and len(self.missing)<128:
                     self.missing[a] = failed
 

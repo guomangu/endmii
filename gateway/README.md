@@ -137,3 +137,11 @@ simultanées par lien), ips (32 requêtes par IP). Les versions retirées compte
 dans le quota. Aucun nettoyage. Les contrôles de vérification portent sur
 128 objets à la fois, quatre tâches simultanées. Interroger verify jusqu’à
 verified ou erreur. Tester par `python3 -B -m unittest discover -s gateway`.
+
+Pour évaluer les coûts sans donner de droit de liste au service, fournir
+un export JSONL indépendant avec une ligne par clé unique de permanent/v1/
+(champs key et size en octets). Exécuter dans gateway
+`python3 publication_inventory.py sauvegarde.sqlite export.jsonl 0.01`
+avec le tarif par Go de la période. Les catégories inactive et unknown sont
+des candidats orphelins, susceptibles de refléter un décalage des instantanés.
+Ne jamais les utiliser comme autorisation de suppression.
