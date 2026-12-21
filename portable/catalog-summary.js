@@ -103,7 +103,14 @@ export function transferSummary(stats,works=stats.works){
   if(stats.hits) parts.push(amount(stats.hits,'réponse')+' en cache')
   if(stats.matched||stats.phase==='done') parts.push(amount(stats.matched,'association'))
   if(stats.queued) parts.push(count(stats.queued)+' en attente')
-  if(stats.errors) parts.push(amount(stats.errors,'erreur'))
+  // A local spending cap prevented a request from leaving this device.
+  // Show its own diagnosis, without counting it again as an API failure.
+  let errors=count(stats.errors)
+  for(const provider of Object.keys(providers)){
+    const failures=stats.failures?.[provider]
+    for(const key of ['budget','taskBudget','groupBudget','dailyBudget']) errors-=count(failures?.[key])
+  }
+  if(errors>0) parts.push(amount(errors,'erreur'))
   const details=failureSummary(stats)
   if(details) parts.push(details)
   return parts.join(' · ')

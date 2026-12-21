@@ -57,3 +57,10 @@ test('Les reports ne gonflent pas les erreurs et les causes restent anonymes',()
   assert.equal(failureSummary({failures:{wikidata:{taskBudget:1}}}),'Wikidata — quota de l’analyse atteint (1)')
   assert.equal(failureSummary({}), '')
 })
+
+test('Les quotas locaux restent distincts des erreurs de requête',()=>{
+  const stats={phase:'done',works:65,processed:51,total:51,errors:45,failures:{tvmaze:{groupBudget:45}}}
+  assert.doesNotMatch(transferSummary(stats),/erreur/)
+  assert.match(transferSummary(stats),/quota par œuvre atteint .*45/)
+  assert.match(transferSummary({...stats,errors:46,failures:{...stats.failures,wikidata:{network:1}}}),/1 erreur ·/)
+})
