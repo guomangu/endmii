@@ -16,6 +16,8 @@ Le test de collections distingue les MKV Bond et Pixar des annexes. Il couvre au
 
 Depuis la racine, lancer `node portable/tests/catalog-login-browser.mjs` avec Chromium et Playwright. Le test compare les phases, les requêtes simulées et la série associée au démarrage et via la commande Analyser. Il vérifie également la reprise à budget constant, le retour après épuisement, la relance volontaire et un changement du Drive. Une fiche inconnue à la version 16 de la grammaire vidéo est également réexaminée une seule fois après mise à jour. Le coffre chiffré est synthétique. Le test intercepte toutes les requêtes.
 
+Lancer `node portable/tests/catalog-budget-browser.mjs` pour simuler cinq films reportés sans appel réseau. La hausse du budget local de 1 à 2 doit autoriser une seule requête avec la même tâche et les mêmes fournisseurs.
+
 ## Échanges entre trois moteurs
 
 Exécuter depuis la racine sur Fedora avec Playwright, Python PyGObject, GTK 3, WebKit2 4.1, Xvfb et adb. Utiliser uniquement un émulateur Android jetable démarré avec le navigateur de test AOSP `org.chromium.webview_shell`. Remplacer le numéro de série par celui du simulateur de test.
