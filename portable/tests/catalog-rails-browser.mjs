@@ -23,7 +23,7 @@ async function verify(browser,width,count){
   const errors=[];page.on("pageerror",err=>errors.push(err.message));page.setDefaultTimeout(12000);let workers=0
   page.on('worker',()=>workers++)
   await page.goto(origin)
-  await page.evaluate(async count=>{
+  const firstPaint=await page.evaluate(async count=>{
     const {createMemoryIndexBackend}=await import('/local-index.js')
     const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
     const db=createMemoryIndexBackend(), controller=new AbortController()
@@ -54,7 +54,7 @@ async function verify(browser,width,count){
     const {mount}=await import('/catalog-ui.js')
     const {createCatalog}=await import('/catalog-store.js')
     const image=await new Promise(resolve=>document.createElement('canvas').toBlob(resolve,'image/jpeg'))
-    const session={openCatalogArt:async()=>({read:async(_,item)=>item.poster?image:null}),access:'owner',revision:1,signal:controller.signal,entries:files,hasEntry:id=>index.has(id),
+    const session={openCatalogArt:async()=>({read:async(_,item)=>item.poster||item.commonsTitle?image:null}),access:'owner',revision:1,signal:controller.signal,entries:files,hasEntry:id=>index.has(id),
       openMediaCatalog:()=>createCatalog(session,key,{profileId:'device',prefix:'test',origin:'localhost'},null,db)}
     const open=()=>mount(session,{index:()=>index,report:e=>{throw e}})
     const scan=open()
@@ -74,7 +74,7 @@ async function verify(browser,width,count){
     }
     for(const row of rows) if(sagas.get('Jason Bourne')===row.parent){
       updated.push({...row,editorial:{provider:'Wikidata',id:'Q'+row.year,
-        ...(row.year===2004?{poster:'Aperçu.jpg'}:{}),
+        ...(row.year===2004?(count>150?{commonsTitle:'Aperçu.jpg'}:{poster:'Aperçu.jpg'}):{}),
         summary:'Résumé du film seul',directors:['Camille Test'],studios:['Studio Test'],genres:['Espionnage'],
         sagaRelations:[{id:'Q321',label:'Jason Bourne',summary:'Une saga d’espionnage synthétique.'}]}})
     }
@@ -84,8 +84,25 @@ async function verify(browser,width,count){
     }
     if(updated.length) await store.save(updated,state)
     store.close()
-    await open().load()
+    // Count even detached cards to catch eager rendering followed by eviction.
+    const buttons=[],create=document.createElement
+    document.createElement=function(...args){
+      const node=create.apply(this,args)
+      if(args[0]==='button') buttons.push(node)
+      return node
+    }
+    try{
+      await open().load()
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+      const panels=[...document.querySelectorAll('.mc-panel')]
+      return {created:buttons.filter(node=>node.classList.contains('mc-card')).length,
+        total:panels.reduce((n,p)=>n+Number(p.dataset.cards),0),
+        eager:panels.reduce((n,p)=>n+Math.min(Number(p.dataset.cards),72),0)}
+    }finally{document.createElement=create}
   },count)
+  console.log('Premier rendu',width,count,firstPaint)
+  assert.ok(firstPaint.created>0)
+  if(count>150) assert.ok(firstPaint.created<firstPaint.eager,JSON.stringify(firstPaint))
   assert.ok(await page.locator('#catalog-home .mc-body').evaluate(body=>
     ['.mc-nav','.mc-organize'].every(selector=>{
       const control=document.querySelector('#catalog-home '+selector)
@@ -110,10 +127,26 @@ async function verify(browser,width,count){
   assert.match(await countries.locator('.mc-family-head').innerText(),/39 titres\s*·\s*8 groupes/)
   const names=await us.locator('.mc-card > span').allTextContents()
   assert.deepEqual(names.sort(),['Scary Movie 5',...Array.from({length:21},(_,i)=>'Orbite '+(i+1))].sort())
+  if(count>150){
+    await us.evaluate(rail=>{
+      for(const y of [0,document.documentElement.scrollHeight,0]) scrollTo({top:y,behavior:'instant'})
+      rail.scrollIntoView({block:'center',behavior:'instant'})
+    })
+    await us.locator('.mc-card').first().waitFor()
+    assert.equal(await us.locator('.mc-card').count(),22)
+  }
   await us.locator('.mc-card').first().focus()
   await page.keyboard.press('End')
   await page.waitForFunction(()=>document.activeElement?.dataset.index==='21'&&document.activeElement.closest('.mc-rail').scrollLeft>0)
   assert.ok(await us.locator('.mc-card').last().evaluate(el=>el===document.activeElement))
+  if(count>150){
+    await page.keyboard.press('Enter')
+    await page.locator('.mc-version').first().waitFor()
+    await page.goBack()
+    await page.waitForFunction(()=>document.activeElement?.dataset.index==='21'&&
+      document.activeElement.closest('.mc-rail')?.getAttribute('aria-label')==='États-Unis')
+    assert.ok(await us.evaluate(rail=>rail.scrollLeft>0))
+  }
   const genre=page.locator('.mc-rail[aria-label="Comédie dramatique"]')
   await genre.scrollIntoViewIfNeeded()
   await genre.locator('.mc-card').first().waitFor()
