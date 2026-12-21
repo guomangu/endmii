@@ -219,6 +219,8 @@ try{
   if(await updates.isVisible()) await updates.click()
   const verified=home.locator('.mc-panel').filter({hasText:'Tous les titres'}).locator('.mc-card[data-verified]').filter({hasText:'Aube'})
   await home.locator('.mc-searchbar input[type=search]').fill('Aube')
+  // Aube is already on screen before the delayed search replaces the panels.
+  await home.locator('.mc-filters').getByRole('button',{name:'Effacer les filtres'}).waitFor({timeout:5000})
   await verified.waitFor()
   assert.equal(await verified.count(),1)
   await verified.locator('img').waitFor({timeout:10000})
