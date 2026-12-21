@@ -115,3 +115,19 @@ test('Un écart technique du fournisseur garde une échéance et ne devient pas 
   assert.equal(entry.reason,'incomplete')
   assert.ok(Number.isFinite(entry.until))
 })
+
+test('Trois analyses partielles de la même série cumulent les fiches sans perdre les épisodes',async()=>{
+  const {refreshSource}=await import('../catalog-job.js')
+  const source={...row,episodes:[1,2]}
+  const second={...ep,id:74,number:2,title:'Retour'}
+  const [first]=projectEditorial([source],{...item,genres:['Drame']})
+  const [next]=projectEditorial([refreshSource(structuredClone(first),{...source})],
+    {...item,checkedAt:2,summary:'',genres:['Action'],episodes:[second]})
+  const [last]=projectEditorial([refreshSource(structuredClone(next),{...source})],
+    {...item,checkedAt:3,summary:'',episodes:[],genres:[],language:'Français'})
+  assert.deepEqual(last.editorial.episodes,[ep,second])
+  assert.equal(last.editorial.summary,item.summary)
+  assert.deepEqual(last.editorial.genres,['Drame','Action'])
+  assert.equal(last.editorial.language,'Français')
+  assert.equal(last.editorial.fieldCoverage.episodes,true)
+})

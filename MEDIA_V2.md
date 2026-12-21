@@ -169,7 +169,7 @@ La recette automatisée est décrite dans [les tests du client](portable/tests/R
 
 ## Du dossier aux œuvres
 
-Une fiche explique son classement, les restrictions de recherche et les épisodes effectivement associés. **Analyser ce dossier** présente les changements dans le bilan. Une entrée absente de l’ancien index est indiquée sans historique. La restauration du catalogue précédent garde les décisions personnelles et ne déplace aucun fichier.
+Une fiche explique son classement, les restrictions de recherche et les épisodes effectivement associés. **Analyser ce dossier** présente les changements dans le bilan. Une entrée absente de l’ancien index est indiquée sans historique. Chaque analyse complète les fiches déjà identifiées. Arrêter une analyse conserve les résultats enregistrés. Une réponse partielle ne vide pas les champs absents.
 
 Dans **Fichiers**, ouvrir le dossier puis choisir **Analyser ce dossier**. Le propriétaire peut autoriser la recherche automatique dès le premier scan ou conserver le classement local. Le choix reste propre à cet appareil. La recherche fonctionne tant que le coffre est ouvert, y compris si Médias reste fermé. Un nouveau scan définit le périmètre à suivre.
 
@@ -225,13 +225,13 @@ Départ sur `a302211603c6f329e5265fc21b3c5fa76990cc1b000f0d6203d0bcacfd32022a`. 
 
 Avec **Analyser ce dossier**, une branche numérotée concordant avec la série garde son numéro d’arc. Le suffixe du fichier fournit le titre de l’épisode. **Par arcs** et **Tous les épisodes** utilisent les données locales. Une correspondance vérifiée permet aussi **Ordre de diffusion**. Les épisodes non reliés restent accessibles. Le sélecteur de versions change le fichier proposé pour une même position absolue.
 
-Les reclassements fiables sont appliqués par **Analyser ce dossier**. Le bilan permet de les vérifier. La restauration concerne les sources éligibles de la génération sauvegardée encore présentes et inchangées. Les choix humains et les suppressions restent prioritaires.
+Les reclassements fiables sont appliqués par **Analyser ce dossier**. Le bilan permet de les vérifier. Le passage à un nouveau parseur conserve le catalogue courant sans proposer de restauration globale. Les choix humains et les suppressions restent prioritaires.
 
 | Défauts | Vérification depuis la racine |
 |---|---|
 | C1–C3 | `catalog-automatic.mjs` et `catalog-folders.mjs` couvrent les arcs, les permutations, les sources ambiguës, les saisons et les bonus. |
 | C4–C5 | `catalog-automatic.mjs` couvre les positions manquantes, l’année de diffusion et les correspondances contradictoires. |
-| C6, C11 | `catalog-job.mjs` et `catalog-upgrade-browser.mjs` vérifient la reprise RC31, la fiche, le retour, la restauration et la conservation d’une décision manuelle. |
+| C6, C11 | `catalog-job.mjs` et `catalog-upgrade-browser.mjs` vérifient la reprise RC31, la fiche, la navigation et la conservation d’une décision manuelle. |
 | C7 | `catalog-art.mjs` et `catalog-drive-browser.mjs` couvrent l’affiche, le quota, la révocation et la réouverture. |
 | C8–C9, C14 | `catalog-views.mjs`, `catalog-v2-browser.mjs` et `catalog-views-bench.mjs` contrôlent les appartenances, l’unicité, la navigation et la taille du catalogue. |
 | C10, C12–C13 | `catalog-automatic.mjs` et `catalog-drive-browser.mjs` vérifient le bilan, les homonymes, les critères musicaux et la projection. Le stockage conserve des champs partagés répétés par source. |

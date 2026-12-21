@@ -1,5 +1,7 @@
 # GUUU · Guide utilisateur
 
+**Version de travail après RC53** — Chaque analyse complète les fiches de la même œuvre. **Arrêter l’analyse** conserve les enrichissements déjà enregistrés.
+
 **Nouveautés RC53** — [Pauses des services et budget de métadonnées](MEDIA_V2.md#pauses-et-budget). Laissez le budget vide pour le mode automatique.
 
 **Collections** — [Coffrets mixtes et lecture en série](MEDIA_V2.md#coffrets-mixtes-et-lecture-en-série). Pour actualiser une collection, analysez le dossier du coffret complet.
