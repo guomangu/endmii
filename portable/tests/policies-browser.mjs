@@ -43,11 +43,12 @@ function native({cap,op,data}){
   loads++
   return secret??null
 }
-let browser,page
+let browser,page,context
 async function start(){
- await browser?.close()
- browser=await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND']})
- page=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}})
+ await page?.close()
+ browser??=await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND']})
+ context??=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}})
+ page=await context.newPage()
  page.setDefaultTimeout(15000)
  page.on('pageerror',e=>unexpected.push(e.name))
  await page.route('**/*',route=>{
@@ -165,6 +166,9 @@ async function rotate(snapshot){
 }
 try{
 for(const policy of ['none','manual','automatic']){
+ // Each policy gets an isolated device. Reopening its window retains the encrypted v2 anchor.
+ await context?.close()
+ context=undefined
  objects.clear();profiles=[];secret=undefined;blocked=false;loads=0
  await start()
  await create(policy,fields.username)
