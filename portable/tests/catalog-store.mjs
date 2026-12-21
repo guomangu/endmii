@@ -434,3 +434,32 @@ test('T02 · changement de tête locale et refus distant sans publication involo
   assert.equal((await a.sync({shared:true})).sync.shared,false)
   assert.equal((await b.sync({receiveOnly:true})).sync.shared,false)
 })
+
+test('Shared settings follow edits and deletions without republishing stale local snapshots',async()=>{
+  const remote=exchange(),a=await fixture(remote).open(),b=await fixture(remote).open()
+  const view={title:'Films',shared:true,term:'Alpha'}
+  await a.save([],{savedViews:[view],excludedFolders:['a']})
+  const first=await a.sync({shared:true})
+  await b.sync({receiveOnly:true})
+  await a.save([],{...first.state,savedViews:[{...view,term:'Beta'}],excludedFolders:[]})
+  const second=await a.sync({shared:true})
+  const changed=await b.sync({shared:true})
+  assert.equal(changed.state.savedViews[0].term,'Beta')
+  assert.deepEqual(changed.state.excludedFolders,[])
+  await a.save([],{...second.state,savedViews:[]})
+  await a.sync({shared:true})
+  const count=remote.pages.size
+  assert.deepEqual((await b.sync({shared:true})).state.savedViews,[])
+  assert.equal(remote.pages.size,count)
+})
+
+test('Manual saga order survives a concurrent unrelated edit',async()=>{
+  const remote=exchange(),a=await fixture(remote).open(),b=await fixture(remote).open()
+  await a.save([film],{})
+  await a.sync()
+  await b.sync()
+  await a.save([{...film,collectionIndex:3}],{})
+  await b.save([{...film,watched:true}],{})
+  await a.sync()
+  assert.deepEqual((await b.sync()).rows,[{...film,collectionIndex:3,watched:true}])
+})

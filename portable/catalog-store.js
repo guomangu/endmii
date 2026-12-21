@@ -1,5 +1,5 @@
 // A local encrypted head publishes immutable batches and the resume cursor together.
-// Remote sync is explicit. Only the owner can exchange batches, never local UI state.
+// Only the owner exchanges batches and selected shared settings.
 import {randomId,sha256,seal,unseal} from './crypto.js'
 import {catalogBackend} from './local-index.js'
 
@@ -11,7 +11,7 @@ const check=ok=>{if(!ok) throw new Error('Catalogue invalide ou incompatible.')}
 const prefix='catalog/v1/'
 const limit=4*1024*1024
 const membershipFields=['tags','exclusions']
-const decisions=['searchRefused',...membershipFields,'title','group','type','season','episodes','absolute','arc','arcIndex','episodeTitle','providerPosition','album','artist','disc','track','editorial','year','watched','removed','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups']
+const decisions=['collectionIndex','searchRefused',...membershipFields,'title','group','type','season','episodes','absolute','arc','arcIndex','episodeTitle','providerPosition','album','artist','disc','track','editorial','year','watched','removed','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups']
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 // A delta is evidence only for siblings sharing the very same parent. Older
 // clients omit it, so their differing manual choices stay explicit conflicts.
@@ -254,7 +254,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
   // until the user resolves them. Independent imports may arrive out of order.
   function apply(target,id,ops,retired,seen){
     check(Array.isArray(ops) && ops.length<=256)
-    for(const {row,parents,fields,membership=[],policy=[],cardDelta} of ops){
+    for(const {row,parents,fields,membership=[],policy=[],cardDelta,positionChanged} of ops){
       check(typeof row?.id==='string' && row.id && Array.isArray(parents) && parents.every(valid))
       if(fields!==undefined){
         check(parents.length===1 && Array.isArray(fields) && fields.every(k=>decisions.includes(k)))
@@ -263,7 +263,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
         const previous=single(target.get(row.id))
         const delta=cardDelta?.version===1&&Array.isArray(cardDelta.fields)?cardDelta.fields:
           target.get(row.id)?.id===parents[0]?cardChanges(previous?.editorial,row.editorial):undefined
-        provenance.set(row,{parent:parents[0],fields:fields.concat(membership,policy),card:delta})
+        provenance.set(row,{parent:parents[0],fields:fields.concat(membership,policy,positionChanged===true?['collectionIndex']:[]),card:delta})
       }
       let choices=target.get(row.id)
       for(const parent of parents){
@@ -471,8 +471,9 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
         // retain them and conflicting provider versions remain reviewable.
         const delta=automatic ? (equal(previous.editorial,row.editorial)?[]:['editorial'])
           : decisions.filter(k=>!equal(previous[k],row[k]))
+        if(!automatic&&!equal(previous.collectionIndex,row.collectionIndex)) op.positionChanged=true
         if(delta.includes('editorial')) op.cardDelta={version:1,fields:cardChanges(previous.editorial,row.editorial)}
-        op.fields=delta.filter(k=>!membershipFields.includes(k) && k!=='searchRefused')
+        op.fields=delta.filter(k=>k!=='collectionIndex' && !membershipFields.includes(k) && k!=='searchRefused')
         if(delta.includes('searchRefused')) op.policy=['searchRefused']
         const membership=delta.filter(k=>membershipFields.includes(k))
         if(membership.length) op.membership=membership
@@ -550,16 +551,29 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
         const allowed=item=>field==='savedViews'?item?.shared===true:
           session.hasEntry(field==='folderRules'?item?.parent:item)
         const local=state[field]||[]
-        const incoming=heads.flatMap(k=>policies.get(k)[field]||[]).filter(allowed)
-        const merged=new Map()
-        for(const item of [...local,...incoming]){
-          const key=field==='savedViews'?item.title:field==='folderRules'?item.parent:item
-          if(!merged.has(key)) merged.set(key,item)
+        // A retained head acts as the base for removals and offline edits.
+        // Never send a private view, including one shadowing a shared title.
+        const id=item=>field==='savedViews'?item.title:field==='folderRules'?item.parent:item
+        const index=items=>new Map(items.map(item=>[id(item),item]))
+        const records=paths=>index(paths.flatMap(path=>policies.get(path)?.[field]||[]).filter(allowed))
+        const base=records((state.settingsHeads||[]).map(k=>settingsPrefix+k))
+        const incoming=records(heads),ours=index(local.filter(allowed))
+        const merged=new Map(incoming)
+        for(const [k,item] of ours){
+          if(!base.has(k)||!equal(item,base.get(k))) merged.set(k,item)
         }
-        if(merged.size) next[field]=[...merged.values()]
-        config[field]=[...merged.values()].filter(allowed)
+        for(const [k,item] of base){
+          if(!ours.has(k)&&equal(incoming.get(k),item)) merged.delete(k)
+        }
+        const privateItems=local.filter(item=>!allowed(item))
+        const hidden=index(privateItems)
+        // Keep wire order deterministic across profiles.
+        config[field]=[...merged.keys()].sort().map(k=>merged.get(k))
+        if(local.length||config[field].length)
+          next[field]=privateItems.concat(config[field].filter(item=>!hidden.has(id(item))))
       }
     }
+    if(shared) next.settingsHeads=heads.map(k=>k.slice(settingsPrefix.length))
     if(writing){
       const last=policies.get(heads[0])
       const record={version:1,parents:heads.map(k=>k.slice(settingsPrefix.length)),...config}
@@ -571,6 +585,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
         await remote.put(path,bytes)
         active()
         policies.set(path,record)
+        if(shared) next.settingsHeads=[path.slice(settingsPrefix.length)]
       }
     }
     return {shared,state:next}

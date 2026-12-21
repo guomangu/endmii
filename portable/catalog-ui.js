@@ -589,7 +589,7 @@ export function mount(session,actions){
   // Only the coordinator can acknowledge a complete analysis. The trace never
   // stores the display text, source IDs, network addresses or search strings.
   let history=[], lastSync=0, remoteRevision='', preference, lastPhase, appVisible=!home.hidden
-  let sharing, localTimer, channel, pullTimer, background=false, queryPending, detailPending
+  let policyPending=false, sharing, localTimer, channel, pullTimer, background=false, queryPending, detailPending
   const lifetime=new AbortController()
   const phaseLabel=phase=>progressState({phase}).label
   const origins={user:'Analyse demandée',drive:'Modifications du Drive',remote:'Catalogue distant',
@@ -721,6 +721,7 @@ export function mount(session,actions){
     return result
   }
   function receive(origin='remote',force=false){
+    force||=policyPending
     if(!owner()||!job.remoteAvailable||activeRun||automaticController||deferredRun||preference===false&&!force) return
     if(sharing) return force?sharing.then(()=>receive(origin,true)):sharing
     const run=operation(origin)
@@ -730,6 +731,10 @@ export function mount(session,actions){
     sharing=(async()=>{
       try{
         const result=await exchange(force)
+        if(force&&result&&policyPending&&result.shared===remoteCatalog){
+          await job.checkpoint({policyPending:false})
+          policyPending=false
+        }
         if(!valid()||!result||!result.received&&!result.published&&!result.blocked&&result.unchanged&&!force) return
         const ready=await present(valid,run)
         if(!valid()) return
@@ -758,7 +763,7 @@ export function mount(session,actions){
     localTimer=setTimeout(()=>receive('local'),250)
   }
   function foreground(){
-    if(!visible()||!owner()) return
+    if(document.hidden||!owner()) return
     if(pendingRender&&!activeRun&&!background) schedule()
     receive()
   }
@@ -772,7 +777,7 @@ export function mount(session,actions){
     }
     document.addEventListener('visibilitychange',foreground,{signal:lifetime.signal})
     window.addEventListener('pageshow',foreground,{signal:lifetime.signal})
-    pullTimer=setInterval(()=>{if(visible()) receive()},45000)
+    pullTimer=setInterval(()=>{if(!document.hidden) receive()},45000)
     await receive()
     scheduleAutomatic()
   }
@@ -981,6 +986,7 @@ export function mount(session,actions){
     removed=(data.removed||[]).filter(row=>!row.rollback)
     rules=(data.state?.folderRules||[]).filter(rule=>rule.parent && session.hasEntry(rule.parent))
     previousCatalog=!!data.state?.previousCatalog
+    policyPending=!!data.state?.policyPending
     preference=data.state?.remoteCatalog
     remoteCatalog=preference===true
     if(!lastSync){lastSync=data.state?.lastSync||0;remoteRevision=data.state?.remoteRevision||''}
@@ -1959,7 +1965,7 @@ export function mount(session,actions){
       toggle.onchange=async()=>{
         try{
           const enabled=toggle.checked
-          await job.save([],{remoteCatalog:enabled})
+          await job.save([],{remoteCatalog:enabled,policyPending:true})
           await receive('local',true)
         }catch{actions.report()}
       }
