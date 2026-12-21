@@ -616,7 +616,7 @@ function contextualize(row,stem,context){
 // only the dependencies used by classify/contextualize, never content equality.
 export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?12:15
 export const groupingVersion=1
-function dependencies(e,folders,stem,context,proof){
+function dependencies(e,folders,stem,context,proof,conflict){
   const b=candidateOf(context.series.get(e.parent))
   let series=null
   if(b?.mixed) series=['mixed',repeatedPosition(e,stem,context)]
@@ -631,7 +631,7 @@ function dependencies(e,folders,stem,context,proof){
   // no repeated field names or duplicated immediate parent id in every record.
   return JSON.stringify([grammarVersion(e.name),groupingVersion,e.parent,e.name,e.size,e.mime,e.modified,e.revision,e.importedAt,e.media,
     e.knownTags,e.partial,e.formatConflict,proof.sequence,proof.warning,...folders.map((f,i)=>i?[f.id,string(f.name,1024)]:string(f.name,1024)),
-    series,...(context.absolute.has(e.parent)&&grammarVersion(e.name)!==12?[candidateOf(context.absolute.get(e.parent))]:[]),ids?.length<=8?ids.slice().sort():ids?'overflow':null])
+    series,conflict,ids?.length<=8?ids.slice().sort():ids?'overflow':null])
 }
 
 export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
@@ -701,7 +701,10 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
     if(family!=='video') for(let f=index.get(e.parent);f&&folders.length<3;f=index.get(f.parent)) folders.push(f)
     const stem=mediaStem(name,ext)
     const proof=family==='video'?diagnostics(context,safe,stem):{}
-    const token=dependencies(safe,folders,stem,context,proof)
+    // Classification consumes the conflict flag, not the titles of unrelated siblings.
+    const neighbour=candidateOf(context.absolute.get(safe.parent))
+    const conflict=family==='video'&&neighbour!==undefined&&(neighbour.mixed||!folders.slice(0,3).some(f=>coreTitle(string(f.name,1024))===neighbour))
+    const token=dependencies(safe,folders,stem,context,proof,conflict)
     const previous=reuse?.get(e.id)?.signature
     const category=typeof previous==='string'?previous.split(':',1)[0]:''
     if(category==='classified'&&previous===category+':'+token){
@@ -709,8 +712,6 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
       counts[category]++
       continue
     }
-    const neighbour=candidateOf(context.absolute.get(safe.parent))
-    const conflict=neighbour!==undefined&&(neighbour.mixed||!folders.slice(0,3).some(f=>coreTitle(string(f.name,1024))===neighbour))
     const row=diagnostic||blocked?{...safe,title:name,group:'source:'+safe.id,type:'unknown',review:true,
       reason:safe.formatConflict?'Extension et type incompatibles':blocked?'Double extension suspecte':'Type vidéo à confirmer'}:
       classify(safe,folders,stem,family==='audio',conflict||context.series.has(safe.parent),proof.sequence)
