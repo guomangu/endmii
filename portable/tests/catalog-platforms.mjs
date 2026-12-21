@@ -98,7 +98,7 @@ async function scenario(role,publisher,automatic,mixed){
     seed.close()
     let last,failed=false
     let playback
-    const view=mount(session,{play:(files,selected)=>{playback=[files.map(f=>f.id).join(','),selected?.id]},index:()=>index,mediaProgress:e=>last=e,report:error=>{failed=String(error?.stack||error||'unknown')}})
+    const view=mount(session,{play:(files,selected=files[0])=>{playback=[files.map(f=>f.id).join(','),selected?.id]},index:()=>index,mediaProgress:e=>last=e,report:error=>{failed=String(error?.stack||error||'unknown')}})
     await view.load()
     if(sends&&!automatic) await view.start(['a'])
     if(automatic&&sends){
@@ -128,6 +128,11 @@ async function scenario(role,publisher,automatic,mixed){
       saga.click()
       const series=await find('.mc-grid .mc-card[data-type="series"]')
       if(document.querySelectorAll('.mc-grid .mc-card').length!==3) throw Error('wrong work count')
+      const order=[...document.querySelectorAll('.mc-grid .mc-card')].flatMap(card=>card===series?
+        ['episode1','episode2','episode3']:/laughing man/i.test(card.textContent)?['special']:['film'])
+      const playSaga=[...document.querySelectorAll('button')].find(b=>b.textContent==='Lire la saga')
+      playSaga.click()
+      if(playback?.[0]!==order.join(',')||playback[1]!==order[0]) throw Error('saga playback '+playback)
       series.click()
       await find('.mc-version')
       const row=document.querySelectorAll('.mc-version')[1]

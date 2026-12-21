@@ -31,7 +31,7 @@ async function verify(browser,width){
     const session={access:'owner',revision:1,signal:new AbortController().signal,entries:files,hasEntry:id=>index.has(id),
       openMediaCatalog:()=>createCatalog(session,key,{profileId:'device',prefix:'test',origin:'localhost'},null,db)}
     const view=mount(session,{index:()=>index,report:e=>{throw e},
-      play:(entries,selected)=>{window.result=[entries.map(e=>e.id),selected.id]}})
+      play:(entries,selected=entries[0])=>{window.result=[entries.map(e=>e.id),selected.id]}})
     await view.load()
     await view.start(null)
   },deepFiles())
@@ -40,6 +40,10 @@ async function verify(browser,width){
   await works.first().waitFor()
   assert.equal(await works.count(),3)
   assert.equal(await works.filter({hasText:/laughing man/i}).count(),1)
+  const order=await works.evaluateAll(cards=>cards.flatMap(card=>card.dataset.type==='series'?
+    ['ep1','ep2','ep3']:/laughing man/i.test(card.textContent)?['ova']:['film']))
+  await page.getByRole('button',{name:'Lire la saga',exact:true}).click()
+  assert.deepEqual(await page.evaluate(()=>window.result),[order,order[0]])
   await works.filter({hasText:'3 épisodes'}).click()
   const play=page.locator('.mc-units').getByRole('button',{name:'Lire',exact:true})
   await play.nth(1).click()

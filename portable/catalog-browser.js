@@ -4,7 +4,7 @@ import {projectPage,allocate,homeGroups} from './catalog-page.js'
 import {displayKey,isVerified,groupStats} from './catalog-relations.js'
 
 // Browser history carries an opaque cursor only. Titles and positions stay in this mount.
-export function createBrowser({home,body,button,el,source,folderById,opaque,art,representative,title,types,render,visit,play,signal}){
+export function createBrowser({home,body,button,el,source,folderById,opaque,art,representative,title,types,render,visit,playSaga,signal}){
   const summary=el('nav','','mc-summary'), bar=el('div','','mc-searchbar')
   const query=el('input')
   query.type='search'
@@ -518,7 +518,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
       if(state.sort==='Titre') items.sort(([a],[b])=>title(a).localeCompare(title(b),'fr',{numeric:true})||tie(a,b))
       if(state.sort==='Année') items.sort(([a],[b])=>(a.year||Infinity)-(b.year||Infinity)||tie(a,b))
       if(state.sort==='Ajout récent') items.sort(([a],[b])=>new Date(source(b).importedAt||0)-new Date(source(a).importedAt||0)||tie(a,b))
-      if(play&&f?.id==='saga') body.append(button('Lire la saga',()=>play(items.map(representative))))
+      if(playSaga&&f?.id==='saga') body.append(button('Lire la saga',()=>playSaga(items)))
       grid(items,g?.id||'library')
     }else if(f){
       body.append(el('h2',f.label+' · '+familyCount(f)))

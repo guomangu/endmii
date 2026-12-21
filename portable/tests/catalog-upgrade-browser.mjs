@@ -53,7 +53,8 @@ async function verify(browser,width,upgrade){
       const session={access:'owner',revision:1,signal:controller.signal,entries:files,hasEntry:id=>index.has(id),
         openMediaCatalog:()=>createCatalog(session,key,{profileId:'device',prefix:'test',origin:'localhost'},null,db)}
       const start=async()=>{
-        view=mount(session,{index:()=>index,report:e=>{throw e}})
+        view=mount(session,{index:()=>index,report:e=>{throw e},
+          play:(files,selected)=>{window.played=[files.map(f=>f.id),selected.id]}})
         await view.load()
       }
       await start()
@@ -89,9 +90,17 @@ async function verify(browser,width,upgrade){
   await cards('Bleach').first().waitFor()
   const label=upgrade?'migration':'neuf'
   await capture(label)
-  assert.equal(await cards('Bleach').count(),1)
-  assert.equal(await cards('Orbite').count(),1)
-  await cards('Bleach').click()
+  // A work can appear in several families but only once per rail.
+  for(const name of ['Bleach','Orbite']){
+    const result=await cards(name).evaluateAll(nodes=>({
+      works:new Set(nodes.map(n=>n.dataset.target)).size,
+      rails:new Set(nodes.map(n=>n.closest('.mc-rail'))).size,
+      count:nodes.length
+    }))
+    assert.equal(result.works,1)
+    assert.equal(result.rails,result.count)
+  }
+  await cards('Bleach').first().click()
   if(!upgrade) await page.getByRole('combobox',{name:'Version de l’épisode 168'}).selectOption('b168')
   await page.getByText(/168 · Le nouveau capitaine apparait ! Son nom est Shûsuke Amagai/).first().waitFor()
   await capture(label+'-fiche')
@@ -109,19 +118,24 @@ async function verify(browser,width,upgrade){
     await page.getByText('Épisodes à confirmer',{exact:false}).first().click()
     await page.locator('.mc-version').nth(2).waitFor()
     assert.equal(await page.locator('.mc-version').count(),3)
+    const read=page.locator('.mc-version').getByRole('button',{name:'Lire',exact:true})
+    await read.nth(1).click()
+    assert.deepEqual(await page.evaluate(()=>window.played),[['alt','b167','b169'],'b167'])
+    await page.getByRole('button',{name:'Lire dans l’ordre',exact:true}).click()
+    assert.deepEqual(await page.evaluate(()=>window.played),[['alt','b167','b169'],'alt'])
     await capture('diffusion')
   }
   await page.getByRole('button',{name:'Tous les épisodes'}).click()
   await page.getByText(/Numérotation absolue/).first().waitFor()
   await page.getByRole('button',{name:'← Retour',exact:true}).click()
-  await cards('Bleach').waitFor()
+  await cards('Bleach').first().waitFor()
   if(upgrade){
     await page.getByRole('button',{name:'Gérer la bibliothèque',exact:true}).click()
     await page.getByRole('button',{name:'Restaurer le catalogue précédent',exact:true}).click()
     await page.locator('.mc-card:not([data-type="unknown"])').filter({hasText:'Bleach'}).waitFor({state:'detached'})
     await page.locator('.mc-card').filter({hasText:'Orbite'}).first().waitFor()
     await page.evaluate(()=>window.runScan('/',false))
-    await cards('Bleach').waitFor()
+    await cards('Bleach').first().waitFor()
   }
   assert.ok(workers>0)
   assert.deepEqual(errors,[])

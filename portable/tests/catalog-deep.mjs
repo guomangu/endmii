@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {analyze} from '../catalog-engine.js'
 import {deepFiles} from './deep-fixture.mjs'
+import {createJob,legacySource} from '../catalog-job.js'
+import {createCatalog} from '../catalog-store.js'
+import {createMemoryIndexBackend} from '../local-index.js'
 
 test('Coffret mixte dans les deux ordres, OVA autonome et série distincte',()=>{
   for(const files of [deepFiles(),deepFiles().reverse()]){
@@ -46,4 +49,30 @@ test('Films datés du coffret mixte sans faux épisode ni reclassement des bande
     assert.ok(!row.episodes?.length&&row.absolute==null)
     assert.ok(!rows.find(row=>row.id===year+' - Trailer')?.sagaHint)
   }
+})
+
+test('RC46 · sortie des bonus sans perdre la reprise, les mesures ni une décision manuelle',async()=>{
+  const db=createMemoryIndexBackend()
+  const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+  const entries=deepFiles(),file=entries.find(e=>e.id==='ova')
+  const session={access:'owner',revision:1,entries,signal:new AbortController().signal,
+    hasEntry:id=>entries.some(e=>e.id===id),
+    openMediaCatalog:()=>createCatalog(session,key,{profileId:'device',prefix:'a',origin:'local'},null,db)}
+  const technical={version:1,width:1280,height:720,audio:['jpn'],subtitles:['fra']}
+  const previous={...file,type:'bonus',title:'Avant',signature:'classified:[20,1]',resume:2367,technical}
+  assert.ok(legacySource(previous))
+  const store=await session.openMediaCatalog()
+  await store.save([previous,{...entries.find(e=>e.id==='film'),type:'film',title:'Titre choisi',manual:true,signature:'classified:[20,1]'}],{})
+  store.close()
+  let view
+  const job=createJob(session,{onError:assert.fail,onChange:data=>{view=data}})
+  await job.start(['pack'])
+  const ova=view.rows.find(r=>r.id==='ova')
+  assert.deepEqual([ova.type,ova.year,ova.resume,ova.sagaHint?.anchor],['film',2005,2367,'pack'])
+  assert.deepEqual(ova.technical,technical)
+  assert.ok(!legacySource(ova))
+  assert.equal(view.rows.find(r=>r.id==='film').title,'Titre choisi')
+  await job.start(['pack'])
+  assert.equal(view.progress.counts.reused,5)
+  job.close()
 })

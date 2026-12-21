@@ -1432,7 +1432,7 @@ export function mount(session,actions){
   const shortcuts=el('div','','mc-shortcuts')
   home.replaceChildren(categories,toolbar,updates,body,management,nav,autoStatus,shortcuts)
   let managing=false
-  const browse=createBrowser({play,home,body,button,el,source,opaque,art,representative,title,types,render,signal:session.signal,
+  const browse=createBrowser({playSaga,home,body,button,el,source,opaque,art,representative,title,types,render,signal:session.signal,
     folderById:id=>!excluded.has(id) && source({id}),
     visit(id,legacy){
       detail=id
@@ -1685,6 +1685,58 @@ export function mount(session,actions){
     const rank=row=>isVerified(row)?row.editorial.poster?3:2:row.editorial?1:0
     return list.reduce((best,row)=>rank(row)>rank(best)||rank(row)===rank(best)&&row.id<best.id?row:best)
   }
+  function unitGroups(list,mode,positions){
+    const groups=new Map(), slots=new Map()
+    const arcs=mode==='arcs', broadcast=mode==='broadcast'
+    const ordered=list.slice().sort((a,b)=>{
+      const x=positions.get(a), y=positions.get(b)
+      if(broadcast && (x||y)){
+        if(!x || !y) return x?-1:1
+        if(x.season!==y.season || x.number!==y.number) return x.season-y.season||x.number-y.number
+      }
+      return (a.sourceChapters?.[0]??Infinity)-(b.sourceChapters?.[0]??Infinity)||
+        (arcs?(a.arcIndex??Infinity)-(b.arcIndex??Infinity):0)||
+        (a.absolute??Infinity)-(b.absolute??Infinity)||compareRows(a,b)
+    })
+    for(const row of ordered){
+      const episode=positions.get(row)
+      const label=broadcast?(episode?'Diffusion '+episode.season:'Épisodes à confirmer'):
+        arcs && row.arc?[row.arcIndex!=null?'Arc '+String(row.arcIndex).padStart(2,'0'):'Arc',row.arc].join(' · '):row.season!=null?'Saison '+row.season:row.absolute!=null?'Numérotation absolue':row.disc!=null?(row.type==='audiobook'?'Partie ':'Disque ')+row.disc:row.edition||'Versions'
+      if(!groups.has(label)) groups.set(label,[])
+      const slot=row.type==='series' && row.absolute!=null && !review(row) && !row.separated?
+        JSON.stringify([label,row.group,row.arc,row.absolute,episode?.id]):null
+      if(slot && slots.has(slot)) slots.get(slot).push(row)
+      else{
+        const versions=[row]
+        groups.get(label).push(versions)
+        if(slot) slots.set(slot,versions)
+      }
+    }
+    return groups
+  }
+  function playableRows(playbackSlots,choices,selected){
+    const unique=new Map()
+    for(const versions of playbackSlots){
+      const row=versions.includes(selected)?selected:choices?.get(versions)||versions[0]
+      const file=source(row)
+      if(!file||row.removed||row.excluded||row.partial||!describeFormat(file).playable) continue
+      unique.set(row.id,row)
+    }
+    return [...unique.values()]
+  }
+  function playSaga(items){
+    const slots=[]
+    for(const list of items){
+      const first=representative(list)
+      if(first.type!=='series'){slots.push([first]);continue}
+      const positions=new Map(list.map(row=>[row,verifiedBroadcast(row)]))
+      const groups=unitGroups(list,list.some(row=>row.arc)?'arcs':'all',positions)
+      for(const group of groups.values()) for(const versions of group) slots.push(versions)
+    }
+    const rows=playableRows(slots)
+    if(!rows.length) return stale()
+    return play(rows)
+  }
   function showDetail(list){
     list.sort(compareRows)
     const first=representative(list)
@@ -1702,14 +1754,7 @@ export function mount(session,actions){
     const choices=new Map()
     function orderedRows(selected){
       if(first.type!=='series') return list
-      const unique=new Map()
-      for(const versions of playbackSlots){
-        const row=versions.includes(selected)?selected:choices.get(versions)||versions[0]
-        const file=source(row)
-        if(!file||row.removed||row.excluded||row.partial||!describeFormat(file).playable) continue
-        unique.set(row.id,row)
-      }
-      return [...unique.values()]
+      return playableRows(playbackSlots,choices,selected)
     }
     function playFrom(selected){
       if(selected&&selected.type!=='series') return play([selected])
@@ -1898,32 +1943,7 @@ export function mount(session,actions){
     function drawUnits(mode){
       for(const option of modes.children) option.setAttribute('aria-pressed',String(option.dataset.mode===mode))
       units.replaceChildren()
-      const groups=new Map(), slots=new Map()
-      const arcs=mode==='arcs', broadcast=mode==='broadcast'
-      const ordered=list.slice().sort((a,b)=>{
-        const x=positions.get(a), y=positions.get(b)
-        if(broadcast && (x||y)){
-          if(!x || !y) return x?-1:1
-          if(x.season!==y.season || x.number!==y.number) return x.season-y.season||x.number-y.number
-        }
-        return (a.sourceChapters?.[0]??Infinity)-(b.sourceChapters?.[0]??Infinity)||
-          (arcs?(a.arcIndex??Infinity)-(b.arcIndex??Infinity):0)||
-          (a.absolute??Infinity)-(b.absolute??Infinity)||compareRows(a,b)
-      })
-      for(const row of ordered){
-        const episode=positions.get(row)
-        const label=broadcast?(episode?'Diffusion '+episode.season:'Épisodes à confirmer'):
-          arcs && row.arc?[row.arcIndex!=null?'Arc '+String(row.arcIndex).padStart(2,'0'):'Arc',row.arc].join(' · '):row.season!=null?'Saison '+row.season:row.absolute!=null?'Numérotation absolue':row.disc!=null?(row.type==='audiobook'?'Partie ':'Disque ')+row.disc:row.edition||'Versions'
-        if(!groups.has(label)) groups.set(label,[])
-        const slot=row.type==='series' && row.absolute!=null && !review(row) && !row.separated?
-          JSON.stringify([label,row.group,row.arc,row.absolute,episode?.id]):null
-        if(slot && slots.has(slot)) slots.get(slot).push(row)
-        else{
-          const versions=[row]
-          groups.get(label).push(versions)
-          if(slot) slots.set(slot,versions)
-        }
-      }
+      const groups=unitGroups(list,mode,positions)
       playbackSlots=[...groups.values()].flat()
       choices.clear()
       const jumps=el('nav','','mc-strip mc-jumps')
@@ -2231,6 +2251,10 @@ export function mount(session,actions){
       const notice=el('small','Chargement progressif de la médiathèque…')
       notice.setAttribute('role','status')
       ;(browsing?shortcuts:nav).append(notice)
+      // A time-sliced rebuild can expose only 128 entries on its first turn.
+      // Rendering that prefix bypasses rail virtualization and discards every
+      // card on the next turn. Let rebuild() schedule the complete projection.
+      if(browsing&&!detail) return
     }
     const term=strip(search.value.trim())
     let active=groups

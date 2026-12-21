@@ -51,6 +51,10 @@ async function verify(browser,width,count){
     assert.equal(await page.evaluate(()=>window.posterReads),1)
     await page.evaluate(()=>window.closeTestPoster())
   }
+  // Exercise a time-sliced rebuild on a slower device, not just a warm desktop.
+  const cpu=count===300&&width===1366&&!process.argv.includes('--firefox')?
+    await context.newCDPSession(page):null
+  await cpu?.send('Emulation.setCPUThrottlingRate',{rate:4})
   const firstPaint=await page.evaluate(async count=>{
     const {createMemoryIndexBackend}=await import('/local-index.js')
     const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
@@ -134,6 +138,7 @@ async function verify(browser,width,count){
         eager:panels.reduce((n,p)=>n+Math.min(Number(p.dataset.cards),72),0)}
     }finally{document.createElement=create}
   },count)
+  await cpu?.send('Emulation.setCPUThrottlingRate',{rate:1})
   console.log('Premier rendu',width,count,firstPaint)
   assert.ok(firstPaint.created>0)
   if(count>150) assert.ok(firstPaint.created<firstPaint.eager,JSON.stringify(firstPaint))
