@@ -212,6 +212,18 @@ function calendarDate(year,month,day){
   return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===value?value:null
 }
 
+// Strip a release suffix only if every token after the year is accounted
+// for. Unknown text may be part of a title or a private description.
+function filmLabel(stem,label){
+  const match=/(?:^|[ ._])\(?(?:18|19|20)\d\d\)?[ ._]+(.+)$/u.exec(stem)
+  if(!match||!/(?:^|[ ._])(?:2160p|1080[pi]|720p|480p|blu[- .]?ray|web[- .]?dl|[hx]\.?26[45])\b/iu.test(match[1])) return label
+  const tokens=match[1].replace(/\b([hx])\.(26[45])\b/giu,'$1$2')
+    .replace(/(?<=\b(?:[hx]26[45]|aac|ac3|dts|hevc|av1))-[a-z0-9]{2,24}$/iu,'')
+    .replace(/\b(?:ddp?|e?ac3|aac|dts)[ ._-]?[257]\.1\b/giu,'AAC').split(/[ ._]+/u)
+  if(tokens.some(t=>!/^(?:multi|vf[fiq]?|vostfr|french|truefrench|eng|fre|2160p|1080[pi]|720p|480p|bluray|web-?dl|webrip|bdrip|[hx]26[45]|hevc|hdr(?:10)?|av1|ddp?|e?ac3|aac|dts|atmos|proper|repack|10bit)$/iu.test(t))) return label
+  return packLabel(stem.slice(0,-match[1].length))
+}
+
 function classify(e,folders,stem,isAudio,neighbours,sequence){
   const row={...e,type:'unknown',title:clean(stem)||'Nom trop complexe',group:'source:'+e.id,review:true,reason:'Indices insuffisants'}
   const [parent='',above='',third='']=folders.map(f=>clean(string(f.name,1024)))
@@ -475,7 +487,8 @@ function classify(e,folders,stem,isAudio,neighbours,sequence){
   }
   const cut=/\b(?:director['’]?s cut|extended(?: cut)?|édition longue|remaster(?:ed)?|montage cinéma)\b/i.exec(label)
   if(cut) row.edition=cut[0]
-  let film=cut?label.replace(cut[0],'').trim():label
+  const movie=filmLabel(stem,label)
+  let film=cut?movie.replace(cut[0],'').trim():movie
   const part=/ (?:cd|disc|disque|part|partie) ?(\d{1,2}|[a-d])$/i.exec(film)
   if(part){
     row.part=part[1].toUpperCase()
@@ -614,7 +627,7 @@ function contextualize(row,stem,context){
 
 // Private comparison token, stored inside the encrypted record. It records
 // only the dependencies used by classify/contextualize, never content equality.
-export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?12:16
+export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?12:17
 export const groupingVersion=1
 export const sagaVersion=2
 const sagaContainer=/^(?:sagas?|franchises?|collections?|cycles?)$/iu
@@ -626,7 +639,7 @@ function rankOf(value){
   return [...roman].reduce((n,c,i)=>n+(digits[c]<digits[roman[i+1]]?-1:1)*digits[c],0)
 }
 const trackerPrefix=/^\[\s*(?:www\.)?[\w.-]+\.[a-z]{2,12}\s*\]\s*/iu
-const numberedFilm=/^(0\d{1,2}|[1-9]\d?(?=\s*[-–—.:]))\s*(?:[-–—.:]\s*|\s+)(\p{L}.*)$/u
+const numberedFilm=/^(0\d|(?:0\d\d|[1-9]\d?)(?=\s*[-–—.:]))\s*(?:[-–—.:]\s*|\s+)(\p{L}.*)$/u
 function collection(name){
   const title=clean(string(name,1024).replace(trackerPrefix,''))
   const marker=/\s+(?:[-–—]\s*)?(?:int[ée]grale?|collection|hexalogie|trilogie|quadrilogie|pentalogie|(?:la )?saga|franchise)(?:$|\s|[-–—])/iu.exec(title)
