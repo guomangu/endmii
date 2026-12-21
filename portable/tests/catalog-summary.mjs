@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {scanSummary,transferSummary} from '../catalog-summary.js'
+import {scanSummary,transferSummary,failureSummary} from '../catalog-summary.js'
 
 test('Le bilan distingue dossiers, saisons partagées, annexes et fichiers sans identité',()=>{
   const folders=['root','s1','s2','empty','sample.trickplay','private','inner','bonus']
@@ -43,6 +43,17 @@ test('La dernière recherche, un report ou une ancienne tentative ne clôturent 
     assert.equal(progressState(done,retired),null)
     assert.equal(progressState({...base,sequence:1,attempt:3},retired).active,true)
   }
-  for(const key of ['blocked','remaining','pending'])
+  for(const key of ['blocked','remaining','pending','deferred'])
     assert.equal(progressState({...done,[key]:1}).complete,false)
+})
+
+test('Les reports ne gonflent pas les erreurs et les causes restent anonymes',()=>{
+  const stats={phase:'done',works:65,processed:51,total:51,errors:1,deferred:45,
+    failures:{tvmaze:{network:1,body:'Titre privé'},wikidata:{limit:-1,invalid:'secret'},secret:{network:45}}}
+  assert.equal(failureSummary(stats),'TVmaze — réseau indisponible (1)')
+  assert.equal(transferSummary(stats),'65 œuvres en local · Recherches en ligne 51 / 51 · 0 association · 1 erreur · TVmaze — réseau indisponible (1)')
+  assert.equal(failureSummary({failures:{wikidata:{budget:2,denied:1}}}),
+    'Wikidata — quota local atteint (2), accès refusé (1)')
+  assert.equal(failureSummary({failures:{wikidata:{taskBudget:1}}}),'Wikidata — quota de l’analyse atteint (1)')
+  assert.equal(failureSummary({}), '')
 })
