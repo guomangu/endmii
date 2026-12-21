@@ -79,7 +79,7 @@ async function verify(browser,width,upgrade){
   },upgrade)
   await context.setOffline(true)
   const capture=name=>page.screenshot({path:output+'/'+name+'-'+width+'.png',fullPage:true})
-  const cards=name=>page.locator('.mc-panel').filter({has:page.getByRole('button',{name:'Tous les titres',exact:true})}).locator('.mc-card').filter({hasText:name})
+  const cards=name=>page.locator('.mc-card').filter({hasText:name})
   await page.locator('.mc-card').first().waitFor()
   if(upgrade){
     await capture('rc31')
