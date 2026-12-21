@@ -1,4 +1,5 @@
 // Each rail projects its own ordered set of works.
+import {technicalLabels} from './catalog-technical.js'
 import {displayKey,resolveWorks} from './catalog-relations.js'
 
 const labels={
@@ -40,7 +41,7 @@ export function sagaNames(row){
 }
 const stable=(a,b)=>a<b?-1:a>b?1:0
 const validRank=n=>Number.isSafeInteger(n)&&n>0
-export function sagaGroups(lists,descriptions=new Map()){
+export function sagaGroups(lists,descriptions=new Map(),pins=new Set()){
   const branches=new Map(),groups=new Map(),entries=[],byLabel=new Map(),byPublic=new Map()
   function ensure(map,id,create){
     if(!map.has(id)) map.set(id,create())
@@ -77,6 +78,19 @@ export function sagaGroups(lists,descriptions=new Map()){
       })
     }
     const g=ensure(groups,token,()=>({id:token,label,local:type==='folder',members:new Map(),priority:-1}))
+    if(type==='entity'){
+      const hint=row.sagaHint
+      const token=hint&&JSON.stringify(['saga','folder',hint.anchor])
+      const folder=groups.get(token)
+      // Only a qualified label with a complete folder name is evidence.
+      // Exact homonyms may identify distinct adaptations.
+      const name=sagaKey(folder?.label),qualified=sagaKey(label)
+      const candidate=folder?.members.has(list)&&name&&name!==qualified&&
+        (' '+qualified+' ').includes(' '+name+' ')?token:null
+      if(g.container===undefined) g.container=candidate
+      else if(g.container!==candidate) g.container=null
+      if(row.sagaOrders?.[g.id]!=null) g.container=null
+    }
     const priority=language==='fr'?3:label===id?0:language==='en'?2:1
     if(priority>g.priority||priority===g.priority&&stable(label,g.label)<0){g.label=label;g.priority=priority}
     const m=ensure(g.members,list,()=>({manual:new Set(),local:new Set(),remote:new Set()}))
@@ -98,6 +112,11 @@ export function sagaGroups(lists,descriptions=new Map()){
       if(local&&k===sagaKey(hint.label)&&byLabel.get(k).size===1) continue
       put('label',k,label,list,row)
     }
+  }
+  // The folder already exposes every member. Keep its title, order and
+  // summary independent of subset metadata. Never hide a cross-folder saga.
+  for(const [id,g] of groups){
+    if(g.container&&!pins.has(id)) groups.delete(id)
   }
   const homonyms=new Map()
   for(const g of groups.values()){
@@ -168,7 +187,8 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
     return groups.get(id)
   }
   const descriptions=new Map(),links=new Map()
-  const sagas=sagaGroups(works.values(),descriptions),selected=new Set()
+  const pins=new Set(pinned)
+  const sagas=sagaGroups(works.values(),descriptions,pins),selected=new Set()
   let pending=0
   for(const list of works.values()){
     const first=list[0]
@@ -219,7 +239,9 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
         const axis=properties[fact.property]
         if(axis && axis!=='saga' && /^Q\d+$/.test(fact.id)) add(axis,fact.value,'wikidata:'+fact.id)
       }
+      const video=['film','series','anime','bonus','unknown'].includes(kind)
       for(const axis of ['genre','universe','studio','director','artist','country','resolution','language']){
+        if(video&&(axis==='resolution'||axis==='language')) continue
         add(axis,row.tags?.[axis])
         add(axis,row[axis])
       }
@@ -241,19 +263,15 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
         if(credit.role==='Réalisation') add('director',credit.name)
         if(credit.role==='Artiste') add('artist',credit.name)
       }
-      add('language',file.languages||file.language||row.languages||row.lang)
-      if(row.audioLanguageHint==='Français') add('language','VF indiquée')
-      if(row.subtitleLanguageHint==='Français') add('language','Sous-titres VOSTFR indiqués')
+      if(video){
+        const {quality,languages}=technicalLabels(row,file)
+        add('resolution',quality)
+        add('language',languages)
+      }else add('language',file.languages||file.language||row.languages||row.lang)
       if(kind==='image'){
         if(/^[1-9]\d{3}$/.test(row.year)) add('year',String(row.year))
         const extension=/\.([a-z0-9]{1,12})$/i.exec(file.name)?.[1]
         if(extension) add('format',extension.toUpperCase())
-      }else{
-        const width=file.media?.width??row.media?.width
-        const hint=row.indications?.find(h=>/^(?:[248]k|\d{3,4}p)$/i.test(h.value))?.value
-        if(width>0) add('resolution',width>=3840?'4K':width>=1920?'1080p':width>=1280?'720p':'SD')
-        else if(hint) add('resolution',hint.replace(/k$/,'K').replace(/P$/,'p')+' indiqué')
-        else add('resolution',row.quality)
       }
       if(file.resume>0) add('resume',labels.resume)
       if(file.favorite===true||row.favorite===true||row.favorite?.includes?.('Oui')) add('favorite',labels.favorite)
@@ -286,7 +304,6 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
   const filters=[{id:'',label:'Tous'},...kinds.filter(id=>types.has(id)).map(id=>({id,label:labels[id]})),
     ...[...options.values()].sort((a,b)=>order.compare(a.label,b.label))]
   const families=[]
-  const pins=new Set(pinned)
   for(const [id,label] of Object.entries(labels)){
     if(!axes.has(id)) continue
     const groups=[...axes.get(id).values()]
