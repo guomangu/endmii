@@ -295,7 +295,7 @@ test('Trois révisions distantes en cours de scan · reprise dans le dossier seu
   job.close()
 })
 
-test('RC31 · position révisée et restauration sans perdre la série ni la progression',async()=>{
+for(const [release,version] of [['RC31',9],['RC33',10]]) test(release+' · position révisée et restauration sans perdre la série ni la progression',async()=>{
   const db=createMemoryIndexBackend()
   const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
   const entries=[{id:'p',folder:true,name:'Orbite'},{id:'a',parent:'p',name:'Orbite - 169 - Retour.mkv'}]
@@ -303,13 +303,14 @@ test('RC31 · position révisée et restauration sans perdre la série ni la pro
     hasEntry:id=>entries.some(e=>e.id===id),
     openMediaCatalog:()=>createCatalog(session,key,{profileId:'device',prefix:'a',origin:'local'},null,db)}
   const first=await session.openMediaCatalog()
-  await first.save([{...entries[1],type:'series',title:'Orbite',signature:'classified:[9,0]',watched:true,
+  await first.save([{...entries[1],type:'series',title:'Orbite',signature:'classified:['+version+',0]',watched:true,
     absolute:168,editorial:{id:5,automatic:true,episodes:[{id:2}]}}],{})
   first.close()
   let view
   const job=createJob(session,{onError:assert.fail,onChange:data=>{view=data}})
   await job.start()
   const [row]=view.rows
+  assert.ok(row.signature.startsWith("classified:[11,"))
   assert.deepEqual([row.absolute,row.watched,row.editorial.id,row.editorial.episodes],[169,true,5,[]])
   await job.finishMigration(true)
   assert.equal(view.rows[0].absolute,168)
