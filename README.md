@@ -2,6 +2,8 @@
 
 **Version de travail après RC53** — Chaque analyse complète les fiches de la même œuvre. **Arrêter l’analyse** conserve les enrichissements déjà enregistrés.
 
+**Depuis une série ou un album**, choisissez **Voir la fiche** sur un épisode ou une piste. Retrouvez le groupe complet sous la fiche et les autres œuvres de la saga lorsqu’elle est identifiée.
+
 **Nouveautés RC53** — [Pauses des services et budget de métadonnées](MEDIA_V2.md#pauses-et-budget). Laissez le budget vide pour le mode automatique.
 
 **Collections** — [Coffrets mixtes et lecture en série](MEDIA_V2.md#coffrets-mixtes-et-lecture-en-série). Pour actualiser une collection, analysez le dossier du coffret complet.

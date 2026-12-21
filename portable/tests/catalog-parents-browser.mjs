@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url'
 import {deepFiles} from './deep-fixture.mjs'
 
 const files=deepFiles()
+for(let i=1;i<=65;i++) files.push({id:'long'+i,parent:'anime',name:'Horizon.2012.S01E'+String(i).padStart(2,'0')+'.mkv'})
 for(const [id,pos] of [['c','S02E01'],['b','S01E02'],['a','S01E01']]){
   files.push({id,parent:'anime',name:'Fullmetal Alchemist.2003.'+pos+'.mkv'})
 }
@@ -74,6 +75,21 @@ async function verify(browser,width){
   await detail.nth(1).waitFor()
   await back()
   await saga.first().waitFor()
+  await page.reload()
+  await home.locator('.mc-card').filter({hasText:'Horizon'}).first().click()
+  const units=home.locator('.mc-units')
+  const more=button(units,'Voir la suite')
+  await more.click()
+  await button(units.locator('.mc-version'),'Voir la fiche').nth(48).click()
+  await current.waitFor()
+  assert.match(await current.innerText(),/Ép. 49/)
+  await button(current,'Lire').click()
+  assert.equal(await page.evaluate(()=>window.result[0].length),65)
+  await button(episodes,'Voir les précédents').click()
+  await button(episodes,'Voir les précédents').click()
+  assert.equal(await episodes.locator('.mc-version').count(),65)
+  await back()
+  assert.equal(await units.locator('.mc-version').count(),60)
   await page.reload()
   await button(home,'Gérer la bibliothèque').click()
   await home.getByText('Filtres de bibliothèque',{exact:true}).click()

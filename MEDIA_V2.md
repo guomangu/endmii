@@ -1,5 +1,9 @@
 # Media Center · RC53 Web, Fedora et Android
 
+## Navigation entre les fiches après RC53
+
+**Voir la fiche** ouvre un épisode ou une piste. **Toute la série** ou **Tout l’album** affiche les médias accessibles sous la fiche. Le média choisi est repéré dans sa rangée. **Lire** démarre sur ce média et suit la liste ordonnée, y compris les épisodes hors écran. **Retour** retrouve les saisons et les pages déjà ouvertes. Les actions individuelles restent limitées au fichier choisi.
+
 ## Pauses et budget
 
 Sous **Gérer la bibliothèque**, ouvrez **Fiches et illustrations en ligne** ou **Identifier mes médias**. Le champ **Budget local sur 24 h** vide active le mode automatique. Un nombre fixe votre plafond, zéro suspend les recherches réseau. Validez avec **Appliquer le budget**. Le compteur est commun aux comptes sur ce client. La synchronisation des fiches reste disponible même à zéro.

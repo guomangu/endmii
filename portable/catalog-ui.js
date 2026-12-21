@@ -1751,12 +1751,15 @@ export function mount(session,actions){
     return play(rows)
   }
   const detailTrail=[]
-  function showDetail(list,active){
+  function showDetail(list,active,restored){
+    // Remember only window boundaries and ordering, never retained DOM or media.
+    let modeShown
+    const windows=new Map()
     function visitRelative(row,single){
       const id=displayKey(row)
       if(!source(row)||!active.get(id)?.includes(row)) return stale()
       if(detailTrail.length>=32) detailTrail.shift()
-      detailTrail.push({detail,lastCard,y:window.scrollY,offsets:[...body.querySelectorAll('.mc-strip')].map(node=>node.scrollLeft)})
+      detailTrail.push({detail,lastCard,modeShown,windows,y:window.scrollY,offsets:[...body.querySelectorAll('.mc-strip')].map(node=>node.scrollLeft)})
       detail=id
       lastCard=single?{source:row.id,perFile:true}:null
       render()
@@ -1770,7 +1773,7 @@ export function mount(session,actions){
       if(previous){
         detail=previous.detail
         lastCard=previous.lastCard
-        render()
+        render(previous)
         body.querySelectorAll('.mc-strip').forEach((node,i)=>{node.scrollLeft=previous.offsets[i]||0})
         window.scrollTo(0,previous.y)
         return
@@ -1997,8 +2000,11 @@ export function mount(session,actions){
     if(hasArcs || positions.size) addMode('all','Tous les épisodes')
     if(positions.size) addMode('broadcast','Ordre de diffusion')
     if(modes.childElementCount) units.before(modes)
-    drawUnits(hasArcs?'arcs':'all')
-    function drawUnits(mode){
+    const previousMode=restored?.modeShown
+    drawUnits([...modes.children].some(b=>b.dataset.mode===previousMode)?previousMode:hasArcs?'arcs':'all',restored?.windows)
+    function drawUnits(mode,prior){
+      modeShown=mode
+      windows.clear()
       for(const option of modes.children) option.setAttribute('aria-pressed',String(option.dataset.mode===mode))
       units.replaceChildren()
       if(isolated) units.append(el('h2',(first.type==='series'?'Toute la série · ':'Tout l’album · ')+title(first)))
@@ -2034,7 +2040,9 @@ export function mount(session,actions){
           jumps.append(jump)
         }
         const selected=isolated?items.findIndex(slot=>slot.includes(first)):-1
-        let start=selected>29?Math.max(0,selected-2):0,offset=start
+        const saved=prior?.get(name)
+        const reuse=saved&&saved.start<items.length&&(selected<0||selected>=saved.start&&selected<saved.end)
+        let start=reuse?saved.start:selected>29?selected-2:0,offset=start
         const more=button('Voir la suite',append)
         const earlier=button('Voir les précédents',()=>{
           const anchor=earlier.nextElementSibling
@@ -2042,6 +2050,7 @@ export function mount(session,actions){
           const end=start
           start=Math.max(0,start-30)
           insert(start,end,anchor)
+          windows.set(name,{start,end:offset})
           earlier.hidden=!start
           section.scrollLeft+=anchor.getBoundingClientRect().left-x
         })
@@ -2074,10 +2083,12 @@ export function mount(session,actions){
         function append(){
           insert(offset,offset+30,more)
           offset+=30
+          windows.set(name,{start,end:offset})
           more.hidden=offset>=items.length
         }
         units.append(panel)
         append()
+        while(reuse&&offset<saved.end&&offset<items.length) append()
         if(selected>=0){
           const node=section.querySelector('[aria-current=true]')
           if(node) section.scrollLeft+=node.getBoundingClientRect().left-section.getBoundingClientRect().left
@@ -2321,7 +2332,7 @@ export function mount(session,actions){
     budgetControls(consent)
     nav.append(consent)
   }
-  function render(){
+  function render(restored){
     detailPending=undefined
     if(!detail) detailTrail.length=0
     art.clear()
@@ -2423,7 +2434,7 @@ export function mount(session,actions){
       // A file card owns its detail, including its preview and edit actions.
       const primary=active.get(detail).filter(row=>source(row)&&(!lastCard?.perFile||lastCard.source===row.id))
       if(!primary.length){detail=null;return render()}
-      showDetail(primary,active)
+      showDetail(primary,active,restored?.detail===detail?restored:null)
       // Secondary editions remain distinct from the main group for bulk changes.
       const linkedIds=new Set()
       if(secondary.size) for(const group of new Set(primary.map(key))){

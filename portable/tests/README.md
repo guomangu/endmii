@@ -366,3 +366,5 @@ Pour tester le ZIP Web sans serveur, extraire le paquet dans un dossier vide pui
 Le relevé [catalog-measures.csv](catalog-measures.csv) mesure le moteur seul. [Le débit](catalog-throughput.csv) couvre aussi le chiffrement en mémoire. [Le rendu](catalog-render.csv) utilise Chromium avec un worker et compte les tâches longues. Pour un essai court de rendu, définir CATALOG_LIMIT=10000. Pour le renouveler, conserver la sortie CSV du banc après la première ligne JSON. Une durée de premier groupe vide correspond à une abstention sur tout le jeu.
 
 Exécuter `node --test portable/tests/catalog-backpressure.mjs` depuis la racine pour vérifier les cinq reports Wikidata, la poursuite de TVmaze et la persistance du délai. `catalog-platforms.mjs` vérifie la réception des fiches avec zéro budget réseau local de métadonnées.
+
+Dans `catalog-parents-browser.mjs`, vérifier aussi le retour depuis le 49ᵉ épisode d’une saison de 65. `catalog-player-browser.mjs` contrôle le lecteur réel depuis la série et depuis la fiche individuelle.
