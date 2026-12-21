@@ -1700,19 +1700,29 @@ export function mount(session,actions){
     // Never reconstruct an episode order from the Drive or from mounted DOM nodes.
     let playbackSlots=[]
     const choices=new Map()
-    function playFrom(selected){
-      if(selected.type!=='series') return play([selected])
-      const entries=[]
-      let current
+    function orderedRows(selected){
+      if(first.type!=='series') return list
+      const unique=new Map()
       for(const versions of playbackSlots){
         const row=versions.includes(selected)?selected:choices.get(versions)||versions[0]
         const file=source(row)
         if(!file||row.removed||row.excluded||row.partial||!describeFormat(file).playable) continue
-        if(row===selected) current=file
-        entries.push(file)
+        unique.set(row.id,row)
       }
-      if(!current) return stale()
-      return actions.play(entries,current)
+      return [...unique.values()]
+    }
+    function playFrom(selected){
+      if(selected&&selected.type!=='series') return play([selected])
+      const ordered=orderedRows(selected)
+      const index=selected?ordered.indexOf(selected):0
+      if(index<0||!ordered.length) return stale()
+      const entries=ordered.map(source)
+      return actions.play(entries,entries[index])
+    }
+    function applyOrder(action){
+      const ordered=orderedRows()
+      if(!ordered.length) return stale()
+      return action(ordered)
     }
     describe(list,imageState,playFrom)
     const why=el('details','','mc-source-options')
@@ -1852,8 +1862,9 @@ export function mount(session,actions){
         play(shuffled)
       }))
     }
-    if(list.every(row=>byId.get(row.id)===row&&describeFormat(source(row)).playable)) tools.append(button('Ajouter à la file',()=>enqueuePlayback(list)))
-    if(session.access==='owner') tools.append(button('Ajouter à une liste',()=>playlist(list)))
+    if(first.type==='series') tools.append(button('Lire dans l’ordre',()=>playFrom(),'primary'))
+    if(list.every(row=>byId.get(row.id)===row&&describeFormat(source(row)).playable)) tools.append(button('Ajouter à la file',()=>applyOrder(enqueuePlayback)))
+    if(session.access==='owner') tools.append(button('Ajouter à une liste',()=>applyOrder(playlist)))
     body.append(tools)
     knownEpisodes=new Map()
     if(first.editorial?.provider==='TVmaze' && creditUrl(first.editorial)){
