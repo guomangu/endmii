@@ -1,5 +1,22 @@
 # Vérification du client portable
 
+## Réanalyse du catalogue
+
+Depuis la racine du projet, avec Chromium et Playwright installés dans [tests/browser](../../tests/browser/README.md), exécuter les commandes suivantes.
+
+```bash
+node --test portable/tests/catalog-{api,art,automatic,centers,engine,job,knowledge,relations,store,summary}.mjs portable/tests/concurrent.mjs
+node portable/tests/catalog-drive-browser.mjs --rescan
+node portable/tests/catalog-rescan-browser.mjs
+node portable/tests/catalog-drive-browser.mjs --ambiguous
+node portable/tests/catalog-drive-browser.mjs
+node portable/tests/catalog-storage-bench.mjs
+```
+
+Le premier parcours Chromium passe par le bouton du Drive avec un ajout distant et une réponse TVmaze retardée. Le second contrôle les lignes chiffrées sur trois passages, les cartes de fichier, la reconnexion, la réouverture et le refus étendu aux nouveaux épisodes. Les vues de 390 et 1 366 pixels simulent deux largeurs de navigateur. Les captures locales sont générées sous `target/qa-v4/`, hors Git. Le test de charge compare les signatures classées encore valides sur 100 000 fichiers. Ces scénarios n’utilisent ni compte utilisateur ni fournisseur réel.
+
+## Autres parcours
+
 Pour les rangées complètes, lancer `node --test portable/tests/catalog-{page,relations,grammar,job}.mjs` puis `node portable/tests/catalog-rails-browser.mjs`. Vérifier notamment la dernière série, le retour aux cartes et l’ouverture de chacune des sagas.
 
 Lancer `node --test portable/tests/catalog-{summary,automatic,page}.mjs` puis `node portable/tests/catalog-anime-browser.mjs` pour vérifier 108 sources, 36 séries et sept identités admissibles à une recherche. Les titres sont fictifs.

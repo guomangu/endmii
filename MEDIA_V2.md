@@ -4,6 +4,17 @@ Les rangées **Sagas** et **Séries** permettent de parcourir chaque collection 
 
 Le bilan de **Fichiers → Analyser ce dossier** sépare les œuvres locales des recherches en ligne. **Détail par dossier** indique les titres associés aux sous-dossiers directs et les sources à identifier. Plusieurs saisons peuvent appartenir à la même série. Un dossier vide ou technique ne crée aucune œuvre. Dans Médias, le nombre de titres de la rubrique Animés ouvre la grille complète.
 
+## Réanalyser un dossier
+
+**Analyser ce dossier** lance le même parcours à chaque passage. Le Drive récupère les événements publiés, puis inventorie les descendants accessibles. Les fichiers classés et inchangés peuvent conserver leur classement. Les fiches incomplètes sont réexaminées même sans ajout. Une réponse partielle conserve les informations déjà vérifiées.
+
+- **Analyse partielle** indique une étape reportée. Le bilan affiche la date de l’instantané si elle est connue. Gardez le coffre ouvert pour la reconnexion automatique. Après fermeture, déverrouillez le même profil. **Annuler** supprime la reprise de la tâche.
+- Dans **Gérer la bibliothèque**, le propriétaire peut activer la synchronisation du catalogue chiffré. Elle est désactivée par défaut. Le réglage des fiches en ligne est indépendant. Les images Commons nécessitent un accord supplémentaire.
+- Dans **Pourquoi ce classement ?**, choisissez **Ne plus rechercher cette œuvre** pour empêcher un nouvel envoi. Retirer une fiche seule permet une identification ultérieure. Les homonymes restent à confirmer.
+- Une affiche de série illustre l’œuvre. Une image d’épisode accompagne uniquement la position confirmée. Pour une version, une piste ou un fichier, seule une image de la source est admise. Une piste Wikidata exige une position explicite et un titre local concordant.
+
+La [recette automatisée](portable/tests/README.md#réanalyse-du-catalogue) utilise des données simulées. Les clients déjà publiés sous le nom RC38 conservent le comportement de leur version.
+
 ## Vérifier les rangées en RC38
 
 Après ouverture, contrôler la rangée **Séries** puis relancer **Analyser ce dossier** pour recalculer les anciens regroupements vidéo. Les dossiers d’épisode ou de saison doivent correspondre à la numérotation du fichier. Deux séries homonymes rangées dans des bibliothèques indépendantes ne sont pas fusionnées sur leur seul titre.
@@ -28,7 +39,7 @@ La recette automatisée est décrite dans [les tests du client](portable/tests/R
 
 ## Du dossier aux œuvres
 
-Une fiche explique son classement, les restrictions de recherche et les épisodes effectivement associés. Sur l’accueil de Médias ou dans ses réglages, **Réparer ce dossier** présente les changements avant analyse. Une entrée absente de l’ancien index est indiquée sans historique. La restauration du catalogue précédent garde les décisions personnelles et ne déplace aucun fichier.
+Une fiche explique son classement, les restrictions de recherche et les épisodes effectivement associés. **Analyser ce dossier** présente les changements dans le bilan. Une entrée absente de l’ancien index est indiquée sans historique. La restauration du catalogue précédent garde les décisions personnelles et ne déplace aucun fichier.
 
 Dans **Fichiers**, ouvrir le dossier puis choisir **Analyser ce dossier**. Le propriétaire peut autoriser la recherche automatique dès le premier scan ou conserver le classement local. Le choix reste propre à cet appareil. La recherche fonctionne tant que le coffre est ouvert, y compris si Médias reste fermé. Un nouveau scan définit le périmètre à suivre.
 
@@ -84,7 +95,7 @@ Départ sur `a302211603c6f329e5265fc21b3c5fa76990cc1b000f0d6203d0bcacfd32022a`. 
 
 Avec **Analyser ce dossier**, une branche numérotée concordant avec la série garde son numéro d’arc. Le suffixe du fichier fournit le titre de l’épisode. **Par arcs** et **Tous les épisodes** utilisent les données locales. Une correspondance vérifiée permet aussi **Ordre de diffusion**. Les épisodes non reliés restent accessibles. Le sélecteur de versions change le fichier proposé pour une même position absolue.
 
-Dans le panneau des fiches de Médias, **Réparer ce dossier** affiche les changements et les décisions protégées avant relance. Contrôler les résultats avant **Valider le nouveau catalogue**. La restauration concerne les sources éligibles de la génération sauvegardée encore présentes et inchangées. Les choix humains et les suppressions restent prioritaires.
+Les reclassements fiables sont appliqués par **Analyser ce dossier**. Le bilan permet de les vérifier. La restauration concerne les sources éligibles de la génération sauvegardée encore présentes et inchangées. Les choix humains et les suppressions restent prioritaires.
 
 | Défauts | Vérification depuis la racine |
 |---|---|
