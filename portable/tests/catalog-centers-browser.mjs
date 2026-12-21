@@ -116,7 +116,7 @@ try{
   const home=page.locator('#catalog-home')
   for(const width of [1366,390,320]){
     await page.setViewportSize({width,height:900})
-    for(const [name,type] of [['Images','image'],['Musique','music'],['Vidéos','film']]){
+    for(const [name,type] of [['Images','image'],['Musique','music'],['Vidéos','unknown']]){
       await page.locator('#sections').getByRole('button',{name,exact:true}).click()
       await home.locator('.mc-center-head h2').getByText(name,{exact:true}).waitFor()
       const cards=home.locator('.mc-card')
@@ -128,6 +128,12 @@ try{
       assert.equal(await page.locator('#entries .entry').count(),0)
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
       await page.screenshot({path:'target/qa-centers/'+width+'-'+type+'.png'})
+      if(type==='unknown'){
+        await home.locator('.mc-footer').getByRole('button',{name:'À identifier · 12',exact:true}).click()
+        await home.getByRole('heading',{name:'À identifier · Titres à vérifier · 12'}).waitFor()
+        await home.locator('[data-media-back]').first().click()
+        await cards.first().waitFor()
+      }
       await cards.first().click()
       await home.getByRole('button',{name:type==='image'?'Ouvrir l’image':'Lire',exact:true}).first().waitFor()
       if(type==='image' && width===1366){

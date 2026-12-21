@@ -1,4 +1,4 @@
-import {projectPage,allocate} from './catalog-page.js'
+import {projectPage,allocate,homeGroups} from './catalog-page.js'
 import {displayKey,isVerified,groupStats} from './catalog-relations.js'
 
 // Browser history carries an opaque cursor only. Titles and positions stay in this mount.
@@ -221,6 +221,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     next.focus({preventScroll:true})
   }
   function family(f,offsets){
+    f={...f,groups:homeGroups(f)}
     const section=el('section','','mc-family'), head=el('div','','mc-family-head')
     const name=el('h2')
     name.append(action(f.label,'family:'+f.id,b=>open({family:f.id,group:null},b)))
@@ -332,7 +333,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
       directory(f,offsets)
     }else{
       // Allocate before mounting rails so offscreen cards stay reserved.
-      const pages=plan.families.map(item=>item.groups.slice(0,state.limits[item.id]||10))
+      const pages=plan.families.map(item=>homeGroups(item).slice(0,state.limits[item.id]||10))
       allocate(pages.flat())
       for(const [index,item] of plan.families.entries()){
         const jump=action(item.label,'jump:'+item.id,b=>{
@@ -343,11 +344,15 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
         })
         summary.append(jump)
         if(pages[index].some(g=>g.visible.length)) sections.push({jump,section:family(item,offsets)})
+        else body.append(action(item.label+' · '+item.groups.length,'compact:'+item.id,
+          b=>open({family:item.id,group:null},b),'mc-group-link'))
       }
     }
     const footer=el('div','','mc-footer')
     if(!state.library) footer.append(action('Toute la bibliothèque','library',b=>open({family:null,group:null,library:true},b)))
-    if(unknown) footer.append(action('À identifier','unknown',b=>open({legacy:'À identifier'},b)))
+    if(center && plan.pending) footer.append(action('À identifier · '+plan.pending,'unknown',
+      b=>open({family:'unknown',group:'unknown:all',library:false,filter:''},b)))
+    else if(!center && unknown) footer.append(action('À identifier','unknown',b=>open({legacy:'À identifier'},b)))
     footer.append(action('Gérer la bibliothèque','manage',b=>open({legacy:'Accueil'},b)),
       button('Haut de page',()=>window.scrollTo(0,0)))
     body.append(footer)

@@ -1,14 +1,14 @@
 // Each authorized work appears at most once on the current page. Memberships are rebuilt on every projection.
-import {displayKey} from './catalog-relations.js'
+import {displayKey,resolveWorks} from './catalog-relations.js'
 
 const labels={
   resume:'Reprendre',saga:'Sagas',universe:'Univers',series:'Séries',anime:'Animés',
   film:'Films',studio:'Studios',director:'Réalisateurs',music:'Musique',artist:'Artistes',
-  image:'Images',year:'Années',format:'Formats',
+  image:'Images',bonus:'Bonus',unknown:'À identifier',year:'Années',format:'Formats',
   manga:'Mangas',podcast:'Podcasts',audiobook:'Livres audio',book:'Livres',
-  country:'Pays',language:'Langues audio',resolution:'Qualité',favorite:'Favoris',folder:'Dossiers'
+  country:'Pays',language:'Langues',resolution:'Qualité',favorite:'Favoris',folder:'Dossiers'
 }
-const kinds=['film','series','anime','music','image','manga','podcast','audiobook','book']
+const kinds=['film','series','anime','music','image','manga','podcast','audiobook','book','bonus','unknown']
 const properties={P179:'saga',P1080:'universe',P272:'studio',P57:'director',P175:'artist',P495:'country',P136:'genre'}
 const order=new Intl.Collator('fr',{numeric:true,sensitivity:'base'})
 const values=x=>x==null?[]:Array.isArray(x)?x:[x]
@@ -17,17 +17,21 @@ const key=x=>text(x).toLowerCase()
 const search=x=>text(x).normalize('NFD').replace(/\p{M}/gu,'').replace(/×/g,'x').toLowerCase()
 const isolate=r=>r.separated||r.veto||r.rejectedGroups?.includes(r.group)
 const identity=r=>JSON.stringify([r.type,isolate(r)?r.id:displayKey(r)])
+const structural=/^(?:mon drive|drive|vf|vostfr|(?:[248]k|\d{3,4}p)(?: uhd)?)$/i
+export const homeGroups=f=>f.id==='folder'?f.groups.filter(g=>!g.structural||g.pinned):f.groups
 const year=([r])=>Number(r.year||r.editorial?.year)||Infinity
 
 export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],folderById}={}){
   const words=search(query).split(' ').filter(Boolean)
-  const works=new Map(), seen=new Set(), files=new Map()
+  const works=new Map(), seen=new Map(), files=new Map()
   for(const list of lists) for(const row of list){
     if(row.removed||row.excluded||seen.has(row.id)) continue
     const file=source(row)
     if(!file||file.trash||file.trashed||file.excluded) continue
-    seen.add(row.id)
-    files.set(row,file)
+    seen.set(row.id,row)
+    files.set(row.id,file)
+  }
+  for(const row of resolveWorks(seen.values()).values()){
     const id=identity(row)
     if(!works.has(id)) works.set(id,[])
     works.get(id).push(row)
@@ -39,15 +43,20 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
     if(!groups.has(id)) groups.set(id,{id,label,items:[],visible:[],total:0})
     return groups.get(id)
   }
+  let pending=0
   for(const list of works.values()){
     const first=list[0]
     const kind=first.type==='series' && list.some(r=>r.anime||r.editorial?.genres?.includes('Anime'))?'anime':first.type
     const memberships=new Map(), matches=new Set([kind]), terms=[]
+    if(kind==='unknown'||list.some(r=>r.review||r.conflicts?.length)){
+      matches.add('unknown')
+      pending++
+    }
     if(kind==='anime') matches.add('series')
     if(words.length) terms.push(labels[kind])
     const parents=new Set()
     for(const row of list){
-      const file=files.get(row), e=row.editorial||{}, identified=new Set()
+      const file=files.get(row.id), e=row.editorial||{}, identified=new Set()
       if(words.length) terms.push(row.title,row.album,row.artist,row.name,row.episodeTitle,row.arc,e.name,...values(row.aliases))
       function add(axis,input,entity){
         for(const v of values(input)){
@@ -77,6 +86,7 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
         const folder=folderById(parent)
         if(!folder?.folder || folder.trash || folder.trashed || folder.excluded) break
         add('folder',folder.name,'folder:'+parent)
+        if(kind==='music' && /^rap$/i.test(text(folder.name))) add('genre','Rap')
         parent=folder.parent
       }
       for(const fact of e.facts||[]){
@@ -109,13 +119,18 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
         if(credit.role==='Artiste') add('artist',credit.name)
       }
       add('language',file.languages||file.language||row.languages||row.lang)
+      if(row.audioLanguageHint==='Français') add('language','VF indiquée')
+      if(row.subtitleLanguageHint==='Français') add('language','Sous-titres VOSTFR indiqués')
       if(kind==='image'){
         if(/^[1-9]\d{3}$/.test(row.year)) add('year',String(row.year))
         const extension=/\.([a-z0-9]{1,12})$/i.exec(file.name)?.[1]
         if(extension) add('format',extension.toUpperCase())
       }else{
         const width=file.media?.width??row.media?.width
-        add('resolution',width>0?(width>=3840?'4K':width>=1920?'1080p':width>=1280?'720p':'SD'):row.quality)
+        const hint=row.indications?.find(h=>/^(?:[248]k|\d{3,4}p)$/i.test(h.value))?.value
+        if(width>0) add('resolution',width>=3840?'4K':width>=1920?'1080p':width>=1280?'720p':'SD')
+        else if(hint) add('resolution',hint.replace(/k$/,'K').replace(/P$/,'p')+' indiqué')
+        else add('resolution',row.quality)
       }
       if(file.resume>0) add('resume',labels.resume)
       if(file.favorite===true||row.favorite===true||row.favorite?.includes?.('Oui')) add('favorite',labels.favorite)
@@ -124,11 +139,13 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
       const haystack=search(terms.filter(Boolean).join(' '))
       if(!words.every(word=>haystack.includes(word))) continue
     }
+    if(matches.has('unknown')) types.add('unknown')
     types.add(kind)
     if(kind==='anime') types.add('series')
     if(filter&&!matches.has(filter)) continue
     items.push(list)
-    if(kinds.includes(kind)) group(kind,'Tous les titres',kind+':all').items.push(list)
+    if(matches.has('unknown')) group('unknown','Titres à vérifier','unknown:all').items.push(list)
+    if(kind!=='unknown'&&kinds.includes(kind)) group(kind,'Tous les titres',kind+':all').items.push(list)
     for(const [id,{family,label}] of memberships) group(family,label,id).items.push(list)
   }
   const filters=[{id:'',label:'Tous'},...kinds.filter(id=>types.has(id)).map(id=>({id,label:labels[id]})),
@@ -139,6 +156,7 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
     if(!axes.has(id)) continue
     const groups=[...axes.get(id).values()]
     for(const g of groups){
+      if(id==='folder') g.structural=structural.test(g.label)
       g.total=g.items.length
       g.pinned=pins.has(g.id)
       if(id==='saga') g.items.sort((a,b)=>(a[0].collectionIndex??Infinity)-(b[0].collectionIndex??Infinity)||year(a)-year(b))
@@ -147,14 +165,14 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
       b.total-a.total||order.compare(a.label,b.label))
     families.push({id,label,groups})
   }
-  allocate(families.flatMap(f=>f.groups.slice(0,10)))
-  return {families,filters,items}
+  allocate(families.flatMap(f=>homeGroups(f).slice(0,10)))
+  return {families,filters,items,pending}
 }
 
 // The projection shares one list object per work across all memberships.
 // Allocate the entire logical page before mounting any of its rails.
 export function allocate(groups){
-  const priority=g=>g.id.startsWith('["resume",')?0:g.pinned?1:2
+  const priority=g=>g.id.startsWith('["resume",')?0:g.pinned?1:/^\["(?:folder|resolution|language|format)",/.test(g.id)?3:2
   const rows=groups.slice().sort((a,b)=>priority(a)-priority(b)||
     a.items.length-b.items.length||Number(a.id.endsWith(':all'))-Number(b.id.endsWith(':all')))
   const owner=new Map()
