@@ -16,7 +16,7 @@ Depuis la racine du projet, définir `lot` et `bin_win` comme chemins absolus du
 (
   set -eu
   python3 -B windows/verify.py "$lot/guuu-windows-x86_64.zip" --binaries "$bin_win"
-  (cd "$lot" && sha256sum guuu-0.1.0-13.fc44.x86_64.rpm guuu_0.1.0-13_amd64.deb \
+  (cd "$lot" && sha256sum guuu-0.1.0-56.fc44.x86_64.rpm guuu_0.1.0-56_amd64.deb \
     guuu-0.1.0-linux-x86_64.tar.gz guuu-web.zip guuu-windows-x86_64.zip guuu-android.apk > SHA256SUMS)
   python3 -B packaging/release.py "$lot" --windows-binaries "$bin_win"
 )

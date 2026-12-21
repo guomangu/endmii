@@ -1,4 +1,4 @@
-"""Read-only final inventory gate for our own RC22 build outputs."""
+"""Read-only final inventory gate for our own RC56 build outputs."""
 import argparse
 import hashlib
 import os
@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = 'guuu-web.zip'
 WINDOWS = 'guuu-windows-x86_64.zip'
 ANDROID = 'guuu-android.apk'
-LINUX_WEB = ('guuu-0.1.0-17.fc44.x86_64.rpm', 'guuu_0.1.0-17_amd64.deb',
+LINUX_WEB = ('guuu-0.1.0-56.fc44.x86_64.rpm', 'guuu_0.1.0-56_amd64.deb',
              'guuu-0.1.0-linux-x86_64.tar.gz', WEB)
 PACKAGES = (*LINUX_WEB, WINDOWS, ANDROID)
 SUMS = 'SHA256SUMS'
@@ -22,7 +22,7 @@ SUMS = 'SHA256SUMS'
 
 def inventory(folder):
     if {p.name for p in folder.iterdir()} != {*PACKAGES, SUMS}:
-        raise ValueError('Inventaire RC22 incomplet ou inattendu')
+        raise ValueError('Inventaire RC56 incomplet ou inattendu')
     for name in (*PACKAGES, SUMS):
         info = (folder / name).lstat()
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not info.st_size:
@@ -71,7 +71,7 @@ def verify(folder, binaries):
     sums = inventory(folder)
     env = {k:v for k,v in os.environ.items() if not k.startswith('GUUU_')}
     env.update(GUUU_VERIFY_RELEASE='1', GUUU_ISOLATED_TEST='0', PYTHONDONTWRITEBYTECODE='1')
-    with tempfile.TemporaryDirectory(prefix='guuu-rc22-') as tmp:
+    with tempfile.TemporaryDirectory(prefix='guuu-rc56-') as tmp:
         stage = Path(tmp)
         linux = stage / 'linux-web'
         linux.mkdir()
@@ -101,5 +101,5 @@ if __name__ == '__main__':
     try:
         verify(args.lot, args.windows_binaries)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        raise SystemExit(f'Lot RC22 refusé : {error}') from None
-    print('RC22 : six distributions et leurs empreintes vérifiées.')
+        raise SystemExit(f'Lot RC56 refusé : {error}') from None
+    print('RC56 : six distributions et leurs empreintes vérifiées.')
