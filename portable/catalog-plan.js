@@ -2,7 +2,7 @@ import {technicalLabels} from './catalog-technical.js'
 // Local projections only. No transport, credentials or file handles enter the planner.
 const MiB=1024**2
 // A rolling device budget, independent of provider pacing and task limits.
-const dailyDefault=1000
+const dailyDefault='auto'
 // desktop/src/local_state.rs reads at most 6 MiB per device record. Allocate
 // one quarter to 24h of metadata starts (512 bytes per JSON entry including
 // base64 overhead), leaving room for image starts, task groups and leases.
@@ -20,6 +20,9 @@ export function settings(input,available=['tvmaze','wikidata','commons','wikiped
     const limit=input?.limits?.[name]
     limits[name]=name==='daily'?dailyLimit(limit):Number.isSafeInteger(limit)?Math.max(0,Math.min(limit,max)):max
   }
+  // RC47 persisted the previous default even when no ceiling was chosen.
+  if(limits.daily===1000&&input?.limits?.dailyCustom!==true) limits.daily=dailyDefault
+  if(limits.daily!==dailyDefault&&input?.limits?.dailyCustom===true) limits.dailyCustom=true
   const enabled=input?.enabled===true
   const providers=Array.isArray(input?.providers)?available.filter(id=>input.providers.includes(id)):[]
   return {profile,enabled,limits,providers:enabled?providers:[],...(enabled&&input.automatic===true?{automatic:true}:{})}
@@ -99,7 +102,8 @@ export function* requestPlan(groups,config,allowed,goal='essential'){
     counts.eligible++
     counts.providers.set(provider,(counts.providers.get(provider)||0)+1)
   }
-  counts.limit=Math.min(counts.eligible*config.limits.group,config.limits.task,config.limits.daily)
+  counts.limit=Math.min(counts.eligible*config.limits.group,config.limits.task,
+    config.limits.daily===dailyDefault?Infinity:config.limits.daily)
   return counts
 }
 
