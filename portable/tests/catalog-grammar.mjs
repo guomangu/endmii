@@ -134,3 +134,11 @@ test('Variantes de bibliothèque et série explicite hors collection',()=>{
   assert.equal(named.title,'Aurore')
   assert.equal(named.type,'series')
 })
+
+test('Le crédit de diffusion ne devient pas un titre d’épisode',()=>{
+  const files=['[Studio] Aurore 01v2 vostfr HD.Test@example.invalid','Aurore - 02 - Le retour HD.Test@example.invalid','Aurore - 03 - Le monde en HD']
+  const rows=analyze([folder('Animes'),folder('Aurore','Animes'),...files.map(name=>file(name,'Aurore'))]).rows
+  assert.deepEqual(rows.map(r=>r.absolute),[1,2,3])
+  assert.equal(rows[0].releaseRevision,2)
+  assert.deepEqual(rows.map(r=>r.episodeTitle),[undefined,'Le retour','Le monde en HD'])
+})

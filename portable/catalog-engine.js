@@ -704,6 +704,13 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
     const row=diagnostic||blocked?{...safe,title:name,group:'source:'+safe.id,type:'unknown',review:true,
       reason:safe.formatConflict?'Extension et type incompatibles':blocked?'Double extension suspecte':'Type vidéo à confirmer'}:
       classify(safe,folders,stem,family==='audio',conflict||context.series.has(safe.parent),proof.sequence)
+    // Strip a trailing distribution credit only after identifying the
+    // position. Its presence can separate a plain number from the title.
+    if(row.episodeTitle){
+      const title=row.episodeTitle.replace(/(?:^| +)(?:(?:full +)?hd +)?[\w+-]+@[\w-]+(?: +[\w-]+)* +(?:com|org|net|fr|invalid)$/iu,'').trim()
+      if(title) row.episodeTitle=title
+      else delete row.episodeTitle
+    }
     if(!blocked) contextualize(row,stem,context)
     if(proof.warning) row.warnings=[proof.warning]
     const evidence=[]
