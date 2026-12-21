@@ -856,7 +856,7 @@ body > #catalog-home.mc-v4{padding-inline:clamp(16px,3vw,44px)}
 }
 #catalog-home.mc-v4 :is(.mc-family-head,.mc-panel-head) button:hover{color:var(--accent)}
 #catalog-home.mc-v4 .mc-panel{
-  border-radius:18px;border:1px solid #ffffff0f;background:linear-gradient(115deg,#2b323e,#232a33);margin-bottom:18px;
+  min-width:0;border-radius:18px;border:1px solid #ffffff0f;background:linear-gradient(115deg,#2b323e,#232a33);margin-bottom:18px;
   padding:2px clamp(12px,1.5cqi,20px) 12px
 }
 #catalog-home.mc-v4 .mc-panel-head{margin-bottom:0}
@@ -909,7 +909,6 @@ body > #catalog-home.mc-v4{padding-inline:clamp(16px,3vw,44px)}
 @container(max-width:680px){
   #catalog-home.mc-v4 .mc-panel-head{gap:.35rem}
   #catalog-home.mc-v4 .mc-panel-head h3{font-size:1rem}
-  #catalog-home.mc-v4 .mc-panel-head .mc-arrow{display:none}
   #catalog-home.mc-v4 .mc-family-head{margin-bottom:.55rem}
   #catalog-home.mc-v4 .mc-panel{border-radius:14px}
   #catalog-home.mc-v4 .mc-rail .mc-card{flex-basis:clamp(112px,34cqi,128px)}

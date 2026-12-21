@@ -264,29 +264,37 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     line.setAttribute('aria-label',g.label)
     line.setAttribute('role','group')
     if(g.visible.length>1) for(const direction of [-1,1]){
-      const arrow=button(direction<0?'←':'→',()=>line.scrollBy({left:direction*line.clientWidth*.85,behavior:'smooth'}),'mc-arrow')
+      const arrow=button(direction<0?'←':'→',()=>line.scrollBy({left:direction*line.clientWidth*.85,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'}),'mc-arrow')
       arrow.setAttribute('aria-label',g.label+(direction<0?' · précédent':' · suivant'))
       head.append(arrow)
     }
     box.append(head,line)
     section.append(box)
     const mount=railContent(line,g,lifetime)
+    let measure
     const draw=()=>{
       if(line.childElementCount) return
       line.style.height=''
       mount()
       line.scrollLeft=offsets.get(line.dataset.group)||0
       line.syncWindow?.()
+      requestAnimationFrame(()=>measure?.())
+    }
+    if(g.visible.length>1){
+      const [previous,next]=head.querySelectorAll('.mc-arrow')
+      measure=()=>{
+        if(!line.childElementCount) return
+        const range=line.scrollWidth-line.clientWidth
+        previous.hidden=next.hidden=range<=1
+        previous.disabled=line.scrollLeft<=1
+        next.disabled=line.scrollLeft>=range-1
+      }
+      line.addEventListener('scroll',measure,{signal:lifetime})
+      const resize=new ResizeObserver(measure)
+      resize.observe(line)
+      lifetime.addEventListener('abort',()=>resize.disconnect(),{once:true})
     }
     draw()
-    if(g.visible.length>1){
-      const controls=head.querySelectorAll('.mc-arrow')
-      const measure=()=>{
-        if(line.childElementCount) for(const arrow of controls) arrow.hidden=line.scrollWidth<=line.clientWidth+1
-      }
-      requestAnimationFrame(measure)
-      window.addEventListener('resize',measure,{signal:lifetime})
-    }
     if(observer){
       const id=line.dataset.group
       line.onviewport=visible=>{
