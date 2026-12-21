@@ -12,11 +12,12 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'gateway'))
 sys.dont_write_bytecode = True
-from publications import Registry, hash_token, serve
+from publications import Registry, hash_token, serve, digest
 
 
 def main():
-    with TemporaryDirectory(dir=ROOT) as folder:
+    (ROOT/'target').mkdir(exist_ok=True)
+    with TemporaryDirectory(dir=ROOT/'target') as folder:
         path = Path(folder)
         owner = secrets.token_urlsafe(32)
         start = int(time.time())
@@ -33,11 +34,13 @@ def main():
         for phase, days in [('owner',0), ('guest',8), ('guest',30), ('guest',365),
                             ('revoke',365), ('denied',366)]:
             registry = Registry(path/'registry', read, {hash_token('owner','',owner)},
-                                clock=lambda: start+days*86400)
+                                destination_hash=digest(b'https://s3.eu-west-1.amazonaws.com/private'), clock=lambda: start+days*86400)
             with serve(registry, {'https://app.invalid'}, 0) as server:
                 worker = Thread(target=server.serve_forever, daemon=True)
                 worker.start()
                 try:
+                    if phase=='owner':
+                        run('node','scripts/pub-ui.mjs',str(server.server_port),TEST_OWNER=owner)
                     run('node','scripts/pub-http.mjs', phase, str(server.server_port),
                         **({'TEST_OWNER':owner} if phase=='owner' else {}))
                 finally:
