@@ -1,4 +1,4 @@
-import {progressState,scanSummary,transferSummary} from './catalog-summary.js'
+import {failureSummary,progressState,scanSummary,transferSummary} from './catalog-summary.js'
 import {describeFormat} from './catalog-format.js'
 import {centerGroups} from './catalog-centers.js'
 import {createBrowser} from './catalog-browser.js'
@@ -107,8 +107,10 @@ export function mount(session,actions){
     if(localTitles) summary.push(localTitles+(localTitles===1?' titre local conservé':' titres locaux conservés'))
     if(stats.hits) summary.push(amount(stats.hits,'réponse')+' en cache')
     for(const [code,n] of Object.entries(stats.reasons||{})){
-      if(n>0 && Object.hasOwn(reasonLabels,code)) summary.push(reasonLabels[code]+' ('+n+')')
+      if(n>0 && !(code==='error'&&stats.failures) && Object.hasOwn(reasonLabels,code)) summary.push(reasonLabels[code]+' ('+n+')')
     }
+    const failures=failureSummary(stats)
+    if(failures) summary.push(failures)
     if(stats.stopped) summary.push('Recherche interrompue')
     if(!stats.requested) summary.push('Aucune nouvelle requête nécessaire ou autorisée.')
     return summary.join(' · ')
@@ -603,7 +605,7 @@ export function mount(session,actions){
     const event={...stats,runId:run.id,origin:run.origin,phase,attempt:run.attempt,sequence:++run.sequence,
       revision:session.revision,generation:projectionVersion}
     if(run.origin==='drive') event.summary=origins.drive+' · '+(event.summary||phaseLabel(phase))
-    const entry={decoded:decoded-run.decoded,at:Date.now(),elapsed:Date.now()-run.started,runId:run.id,origin:run.origin,
+    const entry={diagnosis:failureSummary(stats),decoded:decoded-run.decoded,at:Date.now(),elapsed:Date.now()-run.started,runId:run.id,origin:run.origin,
       attempt:run.attempt,sequence:run.sequence,phase,input:run.input,output:session.revision,generation:projectionVersion}
     for(const key of ['processed','examined','total','matched','hits','sent','published','received','blocked','added','remaining','works','decoded'])
       if(Number.isSafeInteger(stats[key])) entry[key]=stats[key]
@@ -625,7 +627,7 @@ export function mount(session,actions){
           .filter(([k])=>row[k]!=null).map(([k,label])=>row[k]+' '+label)
         log.append(el('li',[new Date(row.at).toLocaleTimeString('fr-FR'),origins[row.origin],phaseLabel(row.phase),
           row.runId.slice(0,8)+' · essai '+(row.attempt+1)+' · étape '+row.sequence,
-          'Drive '+row.input+' → '+row.output,'projection '+row.generation,row.elapsed+' ms',...counters].join(' · ')))
+          'Drive '+row.input+' → '+row.output,'projection '+row.generation,row.elapsed+' ms',...counters,...(row.diagnosis?[row.diagnosis]:[])].join(' · ')))
       }
       report.replaceChildren(report.firstChild,log)
     }
@@ -722,7 +724,7 @@ export function mount(session,actions){
   }
   function receive(origin='remote',force=false){
     force||=policyPending
-    if(!owner()||!job.remoteAvailable||activeRun||automaticController||deferredRun||preference===false&&!force) return
+    if(!owner()||!job.remoteAvailable||activeRun||automaticController||preference===false&&!force) return
     if(sharing) return force?sharing.then(()=>receive(origin,true)):sharing
     const run=operation(origin)
     const valid=()=>owner()&&!activeRun
@@ -742,6 +744,8 @@ export function mount(session,actions){
         finalNote=result.blocked?'Publication partielle · sources en attente de droits':
           !ready?'Catalogue enregistré · affichage en attente':result.received||result.settingsChanged||result.localChanged?'Catalogue reçu du coffre':
           remoteCatalog?'Catalogue publié':'Partage désactivé'
+        if(deferredRun?.stage==='waiting') finalNote+=' · Analyse partielle en attente'+
+          (deferredRun.retryAt?' · reprise à partir du '+new Date(deferredRun.retryAt).toLocaleString('fr-FR'):'')
         notify(run,phase,{...result,summary:finalNote})
         status()
       }catch(error){
@@ -860,7 +864,12 @@ export function mount(session,actions){
     notify(run,'sync')
     if(sharing) await sharing
     if(!alive(run)) return
-    await checkpoint('sync',{queuedRoots:queuedRun})
+    // A user-initiated selection has its own budget. A resumed selection,
+    // a Drive refresh or a consent change must keep the original ledger.
+    const newSelection=run.origin==='user'&&!pending&&progress.status!=='paused'&&online&&!intents.length
+    const metadataTaskId=newSelection?crypto.randomUUID():taskId
+    await checkpoint('sync',{queuedRoots:queuedRun,metadataTaskId})
+    if(newSelection) taskId=metadataTaskId
     const snapshot=await session.refreshCatalogIndex?.()
     if(!alive(run)) return
     let network=!!snapshot?.partial
@@ -939,7 +948,8 @@ export function mount(session,actions){
     const shown=await present(()=>alive(run),run)
     if(!alive(run)) return
     const changed=!shown||generation!==session.revision
-    const delayed=network||changed||stats?.retryAt>Date.now()||stats?.errors>(stats?.blocked||0)
+    const postponed=stats?.deferred??Math.max(0,(stats?.errors||0)-(stats?.blocked||0))
+    const delayed=network||changed||postponed>0
     const incomplete=!!(delayed||progress.partial||stats?.blocked||stats?.stopped||problem||blocked||queuedRun!==undefined)
     const date=snapshot?.at?new Date(snapshot.at).toLocaleString('fr-FR'):'date inconnue'
     const after={series:new Set(),episodes:new Set()}
@@ -949,9 +959,6 @@ export function mount(session,actions){
       for(const identity of after[key]) if(!baseline[key].has(identity)) added++
       return '+'+added+' '+label+(added>1?'s':'')
     }
-    // Count failed or unprocessed lookups, excluding permanent refusals.
-    const postponed=delayed&&stats?Math.max(0,(stats.reasons?.error||stats.errors||0)-
-      (stats.blocked||0)+(stats.total||0)-(stats.processed||0)):0
     const note=[incomplete?'Analyse partielle':'Analyse terminée',
       remoteCatalog?(network||blocked||problem?'Publication en attente':'Publication confirmée'):'Catalogue local',
       problem,blocked?blocked+' lot(s) en attente de droits':'',sagas,
@@ -960,7 +967,7 @@ export function mount(session,actions){
       network?'Synchronisation en attente':'',
       postponed?postponed+(postponed===1?' recherche reportée':' recherches reportées'):'',
       stats?.blocked?stats.blocked+' recherche(s) bloquée(s)':'',
-      stats?.retryAt>Date.now()?'Nouvel essai à partir du '+new Date(stats.retryAt).toLocaleString('fr-FR'):'',
+
       !online||!config.automatic?'Enrichissement en ligne désactivé':''].filter(Boolean).join(' · ')
     const next=delayed?{id:run.id,roots:combine(pending?.roots,roots),stage:'waiting',network,
       revision:session.revision,version:1,attempt:run.attempt+1,
@@ -972,9 +979,11 @@ export function mount(session,actions){
     if(queuedRun!==undefined) return
     const stale=changed||generation!==session.revision
     finalNote=stale?'Analyse partielle · nouvelle révision du Drive':note
+    if(waiting?.retryAt) finalNote+=' · Nouvel essai à partir du '+new Date(waiting.retryAt).toLocaleString('fr-FR')
     const summary=stats?transferSummary({...stats,phase:'done'},scanWorks):[scanWorks!=null?scanWorks+' œuvre(s) en local':'',progress.processed+' fichiers'].filter(Boolean).join(' · ')
     notify(run,incomplete||stale?'partial':'done',{...stats,works:scanWorks,published,received,
       added:progress.counts?.added,remaining:postponed+blocked,summary:summary+' · '+finalNote})
+    if(failureSummary(stats)) finalNote+=' · '+failureSummary(stats)
     status()
   }
   const job=createJob(session,{onLocalCommit:scheduleUpload,onError:actions.report,onChange:data=>{
@@ -1160,7 +1169,7 @@ export function mount(session,actions){
     line.append(summary,button(reduced?'Développer':'Réduire',()=>{reduced=!reduced;refreshStatus()},'mc-reduce'))
     if(!reduced){
       if(status==='running') line.append(button('Suspendre',()=>{job.pause();return job.checkpoint({analysisRun:{roots:progress.roots,stage:'paused'}})}))
-      if(status==='paused') line.append(button('Reprendre',()=>start(progress.roots)))
+      if(status==='paused') line.append(button('Reprendre',()=>start(progress.roots,undefined,'resume')))
       if(['running','paused'].includes(status)||activeRun&&!finalNote||deferredRun) line.append(button('Annuler',abandon))
       else line.append(button('Fermer',()=>{bar.hidden=true}))
       if(home.hidden) line.append(button('Voir dans Médias',actions.show,'mc-show'))
@@ -1949,7 +1958,7 @@ export function mount(session,actions){
     }
     // Consent may arrive after a short local inventory has already finished.
     if(next.automatic && !activeRun && scanRoots!==undefined && progress.status==='done')
-      await start(scanRoots)
+      await start(scanRoots,undefined,'choice')
   }
   function consentControls(container){
     if(session.access!=='owner') return
