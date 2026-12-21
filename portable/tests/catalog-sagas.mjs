@@ -132,3 +132,37 @@ test('James Bond · 26 films dans une intégrale, deux sous-ensembles Wikidata d
   assert.equal(local.total,25)
   assert.equal(local.items.at(-1)[0].id,'0')
 })
+
+test('Une collection mixte chiffrée conserve ses œuvres et dépend des dossiers accessibles',async()=>{
+  const {createCatalog}=await import('../catalog-store.js')
+  const {createMemoryIndexBackend}=await import('../local-index.js')
+  const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+  const db=createMemoryIndexBackend()
+  const controller=new AbortController()
+  const session={access:'owner',signal:controller.signal,hasEntry:()=>true}
+  const open=()=>createCatalog(session,key,{profileId:'device',prefix:'vault',origin:'localhost'},null,db)
+  const sagaHint={mixed:true,explicit:true,anchor:'pack',label:'Ghost in the Shell'}
+  const rows=['film','ova','SAC','SAC','Arise'].map((group,i)=>({
+    id:String(i),parent:group,group,title:group,sagaHint,type:i<2?'film':'series',episodes:i<2?[]:[i]
+  }))
+  const write=await open()
+  await write.load()
+  await write.save(rows,{})
+  write.close()
+  const read=await open()
+  const restored=(await read.load()).rows
+  const tree=new Map(rows.map(r=>[r.parent,{folder:true,parent:'middle'}]))
+  tree.set('middle',{folder:true,parent:'pack'})
+  tree.set('pack',{folder:true,parent:''})
+  const project=()=>projectPage(restored.map(r=>[r]),r=>r,{folderById:id=>tree.get(id)})
+  const saga=()=>project().families.find(f=>f.id==='saga')?.groups[0]
+  assert.equal(saga().total,4)
+  assert.equal(saga().items.find(([r])=>r.group==='SAC').length,2)
+  tree.get('SAC').parent='other'
+  assert.equal(saga().total,3)
+  tree.get('middle').excluded=true
+  assert.equal(saga(),undefined)
+  assert.equal(project().items.length,4)
+  read.close()
+  controller.abort()
+})

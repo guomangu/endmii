@@ -35,13 +35,13 @@ function tags(row){
   return [row.saga,row.collection,row.tags?.saga,row.tags?.collection,e.sagas,e.saga].flatMap(values)
 }
 const accepts=(row,label)=>!values(row.exclusions?.saga).some(v=>sagaKey(v)===sagaKey(label))
-export function sagaNames(row){
-  return [...new Set([row.sagaHint?.label,...tags(row),...relations(row).map(f=>f.label||f.id)]
+export function sagaNames(row,includeFolder=true){
+  return [...new Set([includeFolder&&row.sagaHint?.label,...tags(row),...relations(row).map(f=>f.label||f.id)]
     .filter(label=>label&&accepts(row,label)))]
 }
 const stable=(a,b)=>a<b?-1:a>b?1:0
 const validRank=n=>Number.isSafeInteger(n)&&n>0
-export function sagaGroups(lists,descriptions=new Map(),pins=new Set()){
+export function sagaGroups(lists,descriptions=new Map(),pins=new Set(),hiddenHints=new Set()){
   const branches=new Map(),groups=new Map(),entries=[],byLabel=new Map(),byPublic=new Map()
   function ensure(map,id,create){
     if(!map.has(id)) map.set(id,create())
@@ -49,7 +49,7 @@ export function sagaGroups(lists,descriptions=new Map(),pins=new Set()){
   }
   for(const list of lists) for(const row of list){
     if(row.removed||row.excluded||row.veto||row.separated) continue
-    const hint=accepts(row,row.sagaHint?.label)?row.sagaHint:null
+    const hint=!hiddenHints.has(row.id)&&accepts(row,row.sagaHint?.label)?row.sagaHint:null
     if(hint){
       const b=ensure(branches,hint.anchor,()=>({label:hint.label,items:new Set(),ranks:new Map(),entities:new Set(),explicit:hint.explicit}))
       b.items.add(list)
@@ -79,7 +79,7 @@ export function sagaGroups(lists,descriptions=new Map(),pins=new Set()){
     }
     const g=ensure(groups,token,()=>({id:token,label,local:type==='folder',members:new Map(),priority:-1}))
     if(type==='entity'){
-      const hint=row.sagaHint
+      const hint=hiddenHints.has(row.id)?null:row.sagaHint
       const token=hint&&JSON.stringify(['saga','folder',hint.anchor])
       const folder=groups.get(token)
       // Only a qualified label with a complete folder name is evidence.
@@ -188,7 +188,22 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
   }
   const descriptions=new Map(),links=new Map()
   const pins=new Set(pinned)
-  const sagas=sagaGroups(works.values(),descriptions,pins),selected=new Set()
+  // The encrypted catalogue and Drive index can arrive at different times.
+  // Never reuse a mixed collection label across a moved or inaccessible branch.
+  const hiddenHints=new Set()
+  if(folderById) for(const row of seen.values()){
+    const hint=row.sagaHint
+    if(!hint?.mixed) continue
+    let parent=files.get(row.id).parent
+    hiddenHints.add(row.id)
+    for(let depth=0;parent&&depth<256;depth++){
+      const folder=folderById(parent)
+      if(!folder?.folder||folder.trash||folder.trashed||folder.excluded||folder.pending||folder.temporary) break
+      if(parent===hint.anchor){hiddenHints.delete(row.id);break}
+      parent=folder.parent
+    }
+  }
+  const sagas=sagaGroups(works.values(),descriptions,pins,hiddenHints),selected=new Set()
   let pending=0
   for(const list of works.values()){
     const first=list[0]
@@ -203,7 +218,7 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
     const parents=new Set()
     for(const row of list){
       const file=files.get(row.id), e=row.editorial||{}, identified=new Set()
-      if(words.length) terms.push(...sagaNames(row),row.title,row.album,row.artist,row.name,row.episodeTitle,row.arc,e.name,...values(row.aliases))
+      if(words.length) terms.push(...sagaNames(row,!hiddenHints.has(row.id)),row.title,row.album,row.artist,row.name,row.episodeTitle,row.arc,e.name,...values(row.aliases))
       function add(axis,input,entity){
         for(const v of values(input)){
           const label=text(v)
