@@ -34,7 +34,7 @@ async function verify(browser,width){
     const {createArtCache}=await import('/catalog-art.js')
     const identity={profileId:'device',prefix:'test',origin:'localhost'}
     const files=[{id:'a',folder:true,name:'Vidéos',parent:''},{id:'b',folder:true,name:'Séries',parent:'a'}]
-    const add=n=>files.push({id:'v'+n,parent:'b',thumbnail:n===1,name:'Aube (2011) S01E0'+n+'.mkv'})
+    const add=n=>files.push({id:'v'+n,parent:'b',thumbnail:n===2,name:'Aube (2011) S01E0'+n+'.mkv'})
     add(1)
     window.steps=[]
     window.offline=false
@@ -145,11 +145,27 @@ async function verify(browser,width){
   await home.getByLabel('Par fichier',{exact:true}).check()
   const cards=home.locator('.mc-card').filter({hasText:'Aube (2011) S01E'})
   await cards.nth(2).waitFor()
-  const local=cards.filter({hasText:'S01E01'}).locator('img')
-  await cards.filter({hasText:"S01E01"}).scrollIntoViewIfNeeded()
+  const local=cards.filter({hasText:'S01E02'}).locator('img')
+  await cards.filter({hasText:"S01E02"}).scrollIntoViewIfNeeded()
   await local.waitFor()
   assert.equal(await local.evaluate(img=>img.naturalWidth),123)
   assert.equal(await cards.locator('img').count(),1)
+  // E02 owns a local thumbnail. E03 must not borrow it or the show's poster.
+  for(const episode of ['02','03']){
+    const filename='Aube (2011) S01E'+episode+'.mkv'
+    await cards.filter({hasText:filename}).click()
+    assert.equal(await home.locator('.mc-feature h2').innerText(),filename)
+    const cover=home.locator('.mc-detail-cover img')
+    if(episode==='02'){
+      await cover.waitFor()
+      assert.equal(await cover.evaluate(img=>img.naturalWidth),123)
+    }else{
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+      assert.equal(await cover.count(),0)
+    }
+    await home.locator('[data-media-back]').click()
+    assert.equal(await home.locator('.mc-card:focus b').innerText(),filename)
+  }
   await page.evaluate(()=>{window.offline=true;return scan()})
   assert.deepEqual(await page.evaluate(()=>scanOther()),['a','c'])
   await page.evaluate(()=>reopen())
