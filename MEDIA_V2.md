@@ -1,14 +1,22 @@
-# Media Center · RC42 Web, Fedora et Android
+# Media Center · RC43 Web, Fedora et Android
 
-## Corrections en développement après RC42
+## Reconnaissance et synchronisation RC43
 
 Au déverrouillage d’un profil propriétaire qui a autorisé l’analyse automatique, les anciennes fiches à reclasser peuvent déclencher un nouvel inventaire de la sélection, même si le Drive est inchangé. Le classement reconnaît davantage de suffixes techniques après une année. Une réédition placée en tête des réponses ne détermine plus à elle seule l’année de sortie. Le client privilégie le rang préféré puis l’année précise la plus ancienne de ce rang.
 
 En cas de modification simultanée, un champ verrouillé peut rester volontairement vide. Deux modifications verrouillées incompatibles sont présentées comme conflit. La [recette sur trois moteurs](portable/tests/README.md#échanges-entre-trois-moteurs) vérifie que les associations et leurs métadonnées survivent aux corrections de titre.
 
+### Audit du parseur
+
+Les deux exemples de films numérotés transmis pour la RC43 perdaient leur année au milieu des mentions de qualité et de sous-titres. Les tests vérifient les titres, les années 2001 et 2002 et les positions 1 et 2 dans la même saga. Le numéro est retiré du titre soumis uniquement lorsque le contexte du dossier et la forme du sous-titre le permettent. Un titre numérique ou un numéro de suite légitime peut rester dans le titre. Une différence d’accent exige une fiche de film datée concordante et une candidature sans ambiguïté.
+
+Les tests de [collections et métadonnées](portable/tests/README.md#collections-et-métadonnées) incluent des noms Unicode, des chaînes techniques, des éditions, des années multiples, des pistes et des numéros d’épisodes. Ils contrôlent aussi les abstentions. Les noms de capture et les libellés privés reconnus ne doivent pas déclencher de recherche automatique. Excluez les dossiers personnels, car un nom banal ne permet pas de reconnaître toutes les données privées.
+
+Les neuf dossiers du signalement sont représentés par 140 fichiers synthétiques. Leurs titres et années sont construits pour le test. Seuls deux noms de fichiers individuels ont été fournis. Les résultats ne mesurent donc pas la couverture des 233 fichiers à identifier sur le coffre réel.
+
 ## Recherches et publication
 
-**Nouveautés de la RC42.** Si vous avez autorisé la recherche automatique, ouvrir la session propriétaire vérifie localement les fiches de la sélection. Quand une recherche est nécessaire, le client utilise le même parcours que **Analyser** dans Fichiers. Il actualise le Drive, classe les fichiers, enrichit les fiches, publie et affiche le bilan. Une reprise conserve les crédits déjà consommés. Une sélection bloquée par un plafond fixe peut être relancée avec **Nouvelle analyse de cette sélection**, dans les limites de l’appareil.
+**Depuis la RC42.** Si vous avez autorisé la recherche automatique, ouvrir la session propriétaire vérifie localement les fiches de la sélection. Quand une recherche est nécessaire, le client utilise le même parcours que **Analyser** dans Fichiers. Il actualise le Drive, classe les fichiers, enrichit les fiches, publie et affiche le bilan. Une reprise conserve les crédits déjà consommés. Une sélection bloquée par un plafond fixe peut être relancée avec **Nouvelle analyse de cette sélection**, dans les limites de l’appareil.
 
 Les 64 recherches dont 8 requêtes API et 56 blocages sont reproductibles avec 12 quotas TVmaze et 44 quotas Wikidata déjà consommés. Ces compteurs ne permettent pas de déterminer à eux seuls quel événement a lancé le traitement.
 

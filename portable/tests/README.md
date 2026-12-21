@@ -2,7 +2,7 @@
 
 ## Collections et métadonnées
 
-Lancer `node --test portable/tests/catalog-{collections,automatic,knowledge,online,summary}.mjs`. Les jeux synthétiques couvrent les préfixes de diffusion, les séries de 95 vidéos avec ou sans titre et année, les captures personnelles et la distinction entre ordre local et identité publique. Le scénario de 46 films avance une horloge simulée entre les réponses et exige 50 départs, 4 associations conservées et 1 rejet localisé.
+Lancer `node --test portable/tests/catalog-{chaos,collections,recognition,automatic,knowledge,online,summary}.mjs`. Le test `catalog-chaos.mjs` examine 2 400 variantes puis inverse leur ordre avec une analyse par blocs. Les assertions portent sur le titre réellement admissible, l’année et les regroupements. Les jeux synthétiques couvrent les préfixes de diffusion, les séries de 95 vidéos avec ou sans titre et année, les captures personnelles et la distinction entre ordre local et identité publique. Le scénario de 46 films avance une horloge simulée entre les réponses et exige 50 départs, 4 associations conservées et 1 rejet localisé.
 
 ## Connexion et analyse
 
