@@ -71,13 +71,18 @@ export function scanSummary(rows,index,roots,allowed,breakdown=false,identities)
 const providers={tvmaze:'TVmaze',wikidata:'Wikidata'}
 const causes={
   network:'réseau indisponible',limit:'limite du fournisseur',budget:'quota local atteint',
-  groupBudget:'quota par œuvre atteint',taskBudget:'quota de l’analyse atteint',dailyBudget:'quota quotidien atteint',
+  groupBudget:'quota par œuvre atteint',taskBudget:'quota de l’analyse atteint',
   denied:'accès refusé',storage:'stockage local indisponible',invalid:'réponse invalide',
   invalidSearch:'résultats de recherche invalides',invalidEntity:'fiche invalide',invalidLabels:'libellés associés invalides',
   cancelled:'annulation',unknown:'cause indéterminée'
 }
 export function failureSummary(stats){
   const parts=[]
+  // Previous summaries attached this local cap to the first provider tried.
+  if(['local',...Object.keys(providers)].some(id=>{
+    const n=stats?.failures?.[id]?.dailyBudget
+    return Number.isSafeInteger(n)&&n>0
+  })) parts.push('Budget local sur 24 h atteint')
   for(const [id,name] of Object.entries(providers)){
     const failures=stats?.failures?.[id]
     if(!failures) continue
@@ -98,9 +103,10 @@ export function transferSummary(stats,works=stats.works){
   const parts=[]
   if(works!=null) parts.push(amount(works,'œuvre')+' en local')
   if(stats.stopped) parts.push('Recherche interrompue')
-  if(stats.total) parts.push((stats.total===1?'Recherche en ligne':'Recherches en ligne')+' '+count(stats.processed)+' / '+count(stats.total))
+  if(stats.dailyBudget) parts.push(amount(stats.sent,'requête')+' API')
+  else if(stats.total) parts.push((stats.total===1?'Recherche en ligne':'Recherches en ligne')+' '+count(stats.processed)+' / '+count(stats.total))
   else parts.push(stats.phase==='done'?'Aucune recherche en ligne':'Préparation des recherches')
-  if(stats.sent) parts.push(amount(stats.sent,'requête')+' API')
+  if(stats.sent&&!stats.dailyBudget) parts.push(amount(stats.sent,'requête')+' API')
   if(stats.hits) parts.push(amount(stats.hits,'réponse')+' en cache')
   if(stats.matched||stats.phase==='done') parts.push(amount(stats.matched,'association'))
   if(stats.queued) parts.push(count(stats.queued)+' en attente')
