@@ -10,7 +10,8 @@ import {artworkView,workAsset,videoPosters} from './catalog-art.js'
 import {compareRows} from './catalog-engine.js'
 import {createJob,legacySource,parserStamp} from './catalog-job.js'
 import {refreshPlan,autoEnrich,automaticIdentity,publicIdentity} from './catalog-batch.js'
-import {diagnosis,settings,matchesFacets} from './catalog-plan.js'
+import {dailyUsage} from './catalog-scheduler.js'
+import {dailyMax,diagnosis,settings,matchesFacets} from './catalog-plan.js'
 import {sagaGroups,sagaNames} from './catalog-page.js'
 import {resumeSearches,syncKnowledge} from './catalog-transport.js'
 import {providerMatrix,wikipediaCredit,renderAdditionalCredit} from './catalog-additional.js'
@@ -112,7 +113,7 @@ export function mount(session,actions){
     for(const [code,n] of Object.entries(stats.reasons||{})){
       if(n>0 && !(code==='error'&&failures) && Object.hasOwn(reasonLabels,code)) summary.push(reasonLabels[code]+' ('+n+')')
     }
-    if(failures) summary.push('Services en ligne · '+failures)
+    if(failures) summary.push(stats.dailyBudget?failures:'Services en ligne · '+failures)
     if(stats.stopped) summary.push('Recherche interrompue')
     if(!stats.requested) summary.push('Aucune nouvelle requête nécessaire ou autorisée.')
     return summary.join(' · ')
@@ -838,13 +839,13 @@ export function mount(session,actions){
   const alive=run=>!closed&&!session.locked&&activeRun===run&&!run.cancelled
   function waitingNote(run){
     const count=run.remaining
-    return 'Analyse partielle en attente'+(count?' · '+count+(count===1?' recherche reportée':' recherches reportées'):'')+
+    return (run.dailyBudget?'Analyse en attente du budget local sur 24 h':'Analyse partielle en attente')+(count?' · '+count+(count===1?' recherche reportée':' recherches reportées'):'')+
       (run.retryAt?' · reprise à partir du '+new Date(run.retryAt).toLocaleString('fr-FR'):'')
   }
   function retry(run){
     clearTimeout(retryTimer)
     deferredRun=run
-    if(!run||closed) return
+    if(!run||closed||run.dailyBudget&&!config.limits.daily) return
     const delay=Math.max(0,run.retryAt-Date.now())
     retryTimer=setTimeout(()=>{
       if(Date.now()<run.retryAt) return retry(run)
@@ -1065,9 +1066,12 @@ export function mount(session,actions){
       postponed?postponed+(postponed===1?' recherche reportée':' recherches reportées'):'',
       stats?.blocked?stats.blocked+(stats.blocked===1?' recherche bloquée':' recherches bloquées'):'',
       !online||!config.automatic?'Enrichissement en ligne désactivé':''].filter(Boolean).join(' · ')
-    const next=delayed?{id:run.id,remaining:postponed,roots:combine(pending?.roots,roots),stage:'waiting',network,
+    // Only a purely local delay may be advanced by a budget change.
+    const dailyBudget=!!stats?.dailyBudget&&!network&&!changed&&!stats.stopped&&
+      !stats.errors&&(postponed===stats.dailyDeferred||(!config.limits.daily&&!postponed))
+    const next=delayed||dailyBudget?{dailyBudget,id:run.id,remaining:postponed,roots:combine(pending?.roots,roots),stage:'waiting',network,
       revision:session.revision,version:1,attempt:run.attempt+1,
-      retryAt:Math.max(stats?.retryAt||0,Date.now()+(changed?1800:Math.min(900000,15000*2**Math.min(6,run.attempt))))}:undefined
+      retryAt:dailyBudget&&!config.limits.daily?0:Math.max(stats?.retryAt||0,Date.now()+(changed?1800:Math.min(900000,15000*2**Math.min(6,run.attempt))))}:undefined
     const waiting=next||((pending&&pending.id!==run.id&&JSON.stringify(pending.roots)!==JSON.stringify(roots))?pending:undefined)
     const exhausted=Object.values(stats?.failures||{}).some(f=>f.groupBudget||f.taskBudget)
     const offer=exhausted&&!waiting&&config.limits.group>0&&config.limits.task>0&&config.limits.providers>0
@@ -1083,6 +1087,13 @@ export function mount(session,actions){
     const stale=changed||generation!==session.revision
     quotaSelection=offer&&!stale?{roots}:undefined
     finalNote=stale?'Analyse partielle · nouvelle révision du Drive':note
+    if(stats?.dailyBudget){
+      try{
+        const usage=await dailyUsage(config.limits.daily)
+        if(!alive(run)) return
+        finalNote+=' · '+budgetText(usage,false)
+      }catch{if(!alive(run)) return}
+    }
     if(waiting?.retryAt) finalNote+=' · Nouvel essai à partir du '+new Date(waiting.retryAt).toLocaleString('fr-FR')
     const summary=stats?transferSummary({...stats,phase:'done'},scanWorks):[scanWorks!=null?scanWorks+' œuvre(s) en local':'',progress.processed+' fichiers'].filter(Boolean).join(' · ')
     notify(run,incomplete||stale?'partial':'done',{...stats,works:scanWorks,published,received,
@@ -2146,6 +2157,59 @@ export function mount(session,actions){
         button('Rester hors ligne',()=>persistPolicy({...config,enabled:false,automatic:false})))
     }
   }
+  function budgetText({used,limit,retryAt},showTime=true){
+    return 'Budget local sur 24 h · '+used+' / '+limit+' requêtes'+
+      (!limit?' · recherches suspendues':showTime&&retryAt?' · prochaine disponibilité le '+new Date(retryAt).toLocaleString('fr-FR'):'')
+  }
+  function budgetControls(consent){
+    const label=el('label','Budget local sur 24 h '), input=el('input'), usage=el('p')
+    input.type='number'
+    input.required=true
+    input.min='0'
+    input.max=String(dailyMax)
+    input.step='1'
+    input.value=String(config.limits.daily)
+    input.setAttribute('aria-label','Budget local sur 24 h')
+    usage.setAttribute('role','status')
+    label.append(input)
+    const apply=button('Appliquer le budget',async()=>{
+      if(!owner()||!input.isConnected||!input.reportValidity()) return
+      if(activeRun||automaticController){
+        usage.textContent='Attendez la fin de l’analyse en cours.'
+        return
+      }
+      const daily=input.valueAsNumber
+      if(daily===config.limits.daily) return
+      apply.disabled=true
+      const pending=deferredRun
+      const onlineConfig=settings({...config,limits:{...config.limits,daily}},availableServices)
+      try{
+        // Preserve permissions, task credits, evaluations and the shared ledger.
+        await job.save([],{onlineConfig})
+        if(!owner()||activeRun||pending!==deferredRun||!online||!config.automatic) return
+        if(pending?.dailyBudget&&pending.stage==='waiting'){
+          const state=await dailyUsage(daily)
+          if(!owner()||activeRun||pending!==deferredRun) return
+          if(daily&&!state.retryAt) await start(pending.roots,pending)
+          else{
+            const waiting={...pending,retryAt:state.retryAt||0}
+            retry(waiting)
+            finalNote=waitingNote(waiting)+' · '+budgetText(state,false)
+            await job.checkpoint({analysisRun:waiting})
+            render()
+          }
+        }
+      }finally{apply.disabled=false}
+    })
+    consent.append(label,apply,usage,el('small','Les requêtes de métadonnées de tous les comptes et services sont comptées sur ce client pendant 24 h glissantes. De 0 (pause) à '+dailyMax+'. Les limites des services restent applicables.'))
+    consent.addEventListener('toggle',async()=>{
+      if(!consent.open||!owner()) return
+      try{
+        const state=await dailyUsage(config.limits.daily)
+        if(usage.isConnected&&owner()) usage.textContent=budgetText(state)
+      }catch{usage.textContent='Compteur local indisponible.'}
+    })
+  }
   function privacyPanel(){
     if(session.access!=='owner') return
     const consent=el('details','','mc-config')
@@ -2176,6 +2240,7 @@ export function mount(session,actions){
         consent.append(pics)
       }
     }
+    budgetControls(consent)
     nav.append(consent)
   }
   function render(){

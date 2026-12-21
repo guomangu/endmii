@@ -1,5 +1,7 @@
 # GUUU portable
 
+Dans **Gérer la bibliothèque**, ouvrez **Fiches et illustrations en ligne** ou **Identifier mes médias** pour régler le budget de métadonnées. Le compteur local additionne les départs de tous les comptes et services sur ce client pendant les 24 dernières heures. Zéro suspend les recherches réseau. Le changement conserve les consentements et dépenses existantes. Une attente due uniquement au budget local est réévaluée sans contourner les reports des services.
+
 Dans la RC47, une collection mixte explicite peut réunir films, séries et OVA. Chaque série reste une œuvre dont les épisodes sont accessibles depuis sa carte. Dans `catalog-page.js`, la projection vérifie la chaîne des dossiers accessibles avant de réutiliser un indice mixte reçu du catalogue chiffré. Dans `catalog-ui.js`, `unitGroups` ordonne les épisodes de la fiche et de la file. Le lecteur reçoit la liste complète et le fichier de départ. Le test `tests/catalog-sagas.mjs` couvre la réouverture et le retrait des droits.
 
 Depuis la RC46, `catalog-technical.js` lit des blocs authentifiés pendant une analyse explicite. `catalog-job.js` conserve les observations tant que la source reste identique. `catalog-art.js` partage un observateur par vue, anticipe les affiches proches de l’écran, limite les traitements simultanés à quatre et les URL temporaires à 96. Tester les [parcours de défilement et de synchronisation](tests/README.md).
