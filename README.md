@@ -1,5 +1,7 @@
 # GUUU · Guide utilisateur
 
+**Version de travail après RC45** — [Analyse des pistes, affiches et préchargement](MEDIA_V2.md#après-la-rc45--version-de-travail). Ces changements locaux ne figurent pas dans les téléchargements RC45.
+
 **Médiathèque RC45** — Le client distingue mieux les titres, années et numéros de volet dans les intégrales. Pour actualiser une sélection, utilisez **Analyser** dans Fichiers. Le [bilan](MEDIA_V2.md#recherches-et-publication) sépare le classement local et les recherches en ligne.
 
 **Rangées complètes** — Les rangées de pays, studios et réalisateurs permettent de parcourir tous leurs titres horizontalement, même si les mêmes œuvres figurent ailleurs.

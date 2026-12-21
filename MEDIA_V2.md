@@ -1,5 +1,15 @@
 # Media Center · RC45 Web, Fedora et Android
 
+## Après la RC45 · version de travail
+
+**Analyser** lit les en-têtes vidéo des fichiers du propriétaire dans la sélection. Cette étape peut consommer du trafic Drive, jusqu’à trois blocs de 4 Mio par vidéo. Elle ne se déclenche pas à la connexion. Les mesures réussies sont conservées dans le catalogue et peuvent être reçues sur les autres appareils autorisés quand le partage du catalogue est actif.
+
+La catégorie de qualité dépend de la largeur mesurée. La fiche précise aussi les dimensions lues, par exemple 1 920 × 804. MKV, WebM, MP4 et MOV peuvent fournir les langues de leurs pistes audio et de sous-titres. Seules les dimensions sont lues dans les AVI. Une langue absente, une piste externe ou un en-tête inaccessible peuvent laisser la fiche incomplète. Les codes déclarés ne garantissent pas la langue réellement parlée.
+
+Les recherches autorisées traitent les nouvelles œuvres puis les fiches les moins complètes parmi celles à actualiser. Les verrous, délais et quotas restent applicables. Une saga de dossier peut regrouper ses sous-ensembles automatiques sans supprimer les informations des films.
+
+Une affiche locale unique du même dossier, par exemple `2023.Elemental-poster.jpg` pour `2023.Elemental.mkv`, peut illustrer une œuvre ou sa saga. Les images en ligne restent soumises aux autorisations de l’appareil. Les nouvelles autorisations automatiques incluent Wikimedia Commons. Pour un profil existant, vérifiez **Autoriser les images de Wikimedia Commons** dans la gestion en bas de page. Seuls les JPEG compatibles du domaine public ou sous CC0 sont admis depuis Commons. Une carte sans image disponible conserve son titre.
+
 ## Collections RC45
 
 La grammaire vidéo 20 retire les dimensions reconnues des titres de films et accepte les numéros sur trois chiffres dans une intégrale datée. Les titres sans date fiable restent locaux. Pour une sélection autorisée, la nouvelle grammaire permet un reclassement à la connexion.

@@ -1,10 +1,12 @@
 # GUUU portable
 
+Dans la version de travail, `catalog-technical.js` lit des blocs authentifiés pendant une analyse explicite. `catalog-job.js` conserve les observations tant que la source reste identique. `catalog-art.js` partage un observateur par vue, anticipe les affiches proches de l’écran, limite les traitements simultanés à quatre et les URL temporaires à 96. Tester les [parcours de défilement et de synchronisation](tests/README.md).
+
 Chaque rangée permet de parcourir les œuvres de son groupe dans l’ordre du catalogue. Un même film peut figurer dans plusieurs pays, genres ou studios, une seule fois par groupe. Sur les grandes pages, `catalog-browser.js` utilise `IntersectionObserver` dès le premier affichage pour ne monter que les rangées proches de la zone visible. Les cartes retirées libèrent leurs images. Chaque rangée garde sa position horizontale et chaque carte associe son groupe et son œuvre pour retrouver le focus au retour. Le défilement natif, les flèches et le clavier donnent accès à la dernière œuvre, y compris au-delà de 120 cartes grâce à la fenêtre virtuelle. `catalog-relations.js` réunit les épisodes compatibles en utilisant les dossiers accessibles, y compris pour les anciens catalogues.
 
 Les groupes vidéo de qualité et de langues utilisent les mesures du fichier et les pistes identifiées. Une mention dans le nom du fichier ne confirme ni la définition ni la langue. Les commandes de suivi restent accessibles pendant l’analyse. Les options de gestion et les détails de l’inventaire se trouvent en bas de page.
 
-Les épingles restent prioritaires avant le tri par nombre décroissant de titres. La fiche de saga présente le résumé fourni par `catalog-page.js`, sa provenance et les raccourcis vers les groupes disponibles de réalisation, de studios et de genres. Ouvrir la fiche ne contacte aucun service externe. Le lien Wikidata, lorsqu’il existe, demande une action explicite.
+Les épingles restent prioritaires avant le tri par nombre décroissant de titres. La fiche de saga présente le résumé fourni par `catalog-page.js`, sa provenance et les raccourcis vers les groupes disponibles de réalisation, de studios et de genres. Le texte de présentation est local. Le chargement des illustrations suit le consentement de l’appareil. Le lien Wikidata, lorsqu’il existe, demande une action explicite.
 
 Dans `catalog-ui.js`, le bilan actualise son en-tête à chaque phase et distingue le compteur de recherches du détail « Classement local ».
 
