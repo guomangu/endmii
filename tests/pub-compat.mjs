@@ -8,13 +8,14 @@ import {pathToFileURL} from 'node:url'
 const base='b00323638cb29ce3488945f10e7e7ee7afe43b262f5d1a601d96c22cacc550c5'
 const hash=b=>createHash('sha256').update(b).digest('hex')
 const [,script,mode,root]=process.argv
-if(!mode || mode==='--bench'){
+if(!mode || mode==='--bench' || mode==='--browser'){
   const tmp=mkdtempSync(join(tmpdir(),'guuu-compat-'))
   try{
     const archive=execFileSync('git',['archive',base,'portable'],{maxBuffer:128*1024**2})
     execFileSync('tar',['-xf','-','-C',tmp],{input:archive})
     const run=(mode,path,input)=>execFileSync(process.execPath,[script,mode,path],{input,encoding:'utf8'})
     const fixture=run('create',tmp)
+    if(mode==='--browser') await (await import('./pub-profile.mjs')).profiles(tmp,JSON.parse(fixture))
     const read=path=>JSON.parse(run('read',path,fixture))
     const original=read(tmp)
     const current=read(process.cwd())
