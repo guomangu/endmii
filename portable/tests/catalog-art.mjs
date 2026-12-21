@@ -202,3 +202,14 @@ test('Une nouvelle illustration de la même œuvre ne réutilise pas l’ancienn
   await cache.save('a',{...ref(1),poster:'a'},jpg)
   assert.equal(await cache.read('a',{...ref(1),poster:'b'}),undefined)
 })
+
+test('Une image TVmaze d’épisode ne partage aucun emplacement avec la série ou un autre épisode',async()=>{
+  const {open}=fixture(),cache=await open()
+  const item={...ref(21),episodeId:101,poster:'https://static.tvmaze.com/uploads/images/medium_landscape/1/1.jpg'}
+  await cache.save('a',ref(21),jpg)
+  assert.equal(await cache.read('a',item),undefined)
+  await cache.save('a',item,jpg)
+  assert.equal((await cache.read('a',item)).size,jpg.size)
+  assert.equal(await cache.read('a',{...item,episodeId:102}),undefined)
+  assert.equal(await cache.read('a',{...item,id:22}),undefined)
+})

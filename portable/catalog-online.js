@@ -244,6 +244,7 @@ export function provider(request=()=>Promise.reject(failure('denied')),wait=dela
       const {url}=await queue('https://commons.wikimedia.org/w/api.php?'+params,false,'commons')
       return queue(url,true)
     },
+    episodeImage(url){return /^https:\/\/static\.tvmaze\.com\/uploads\/images\/medium_landscape\/\d{1,8}\/\d{1,12}\.jpg$/.test(url)?queue(url,true):Promise.reject(failure('invalid'))},
     poster(url){return posterPattern.test(url)?queue(url,true):Promise.reject(failure('invalid'))},
     close(){control.abort();cache.clear();pending.clear()}
   }

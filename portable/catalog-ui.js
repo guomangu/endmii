@@ -43,17 +43,18 @@ export function mount(session,actions){
   let center=actions.center?.()||'', selection
   let rows=[], progress={}, closed=false, reduced=false, page=0, tab='Accueil', detail, timer, lastCard
   const posterAttempts=new Set(), retryPoster=new Map()
-  const art=artworkView(session,async(row,valid)=>{
-    const {poster,provider}=row.editorial
-    const ref=workAsset(row.editorial)
+  const art=artworkView(session,async(row,valid,item)=>{
+    const {poster,provider}=item
+    const commons=provider==='Wikidata'&&config.providers.includes('commons')&&config.providers.includes('wikidata')
+    const ref=workAsset(item)
     const active=()=>!row.searchRefused && valid() && session.access==='owner' && !session.locked && !closed && online && config.automatic &&
-      config.providers.includes('tvmaze') && byId.get(row.id)===row && revision===session.revision &&
+      (commons||config.providers.includes('tvmaze')) && byId.get(row.id)===row && revision===session.revision &&
       scanRoots!==undefined && included(row,scanRoots===null?null:new Set(scanRoots)) && !privateFolder(row)
-    if(!poster || provider!=='TVmaze' || !active() || posterAttempts.has(ref) || retryPoster.get(ref)>Date.now()) return
+    if(!commons&&(!poster || provider!=='TVmaze') || !active() || posterAttempts.has(ref) || retryPoster.get(ref)>Date.now()) return
     posterAttempts.add(ref)
     const api=scopedProvider(session,{taskId,groupId:row.group||row.id,allowed:active,signal:session.signal})
     try{
-      const blob=await api.poster(poster)
+      const blob=await (commons?api.illustration(item.id):item.episodeId?api.episodeImage(poster):api.poster(poster))
       retryPoster.delete(ref)
       if(active()) return {blob,save:api.canSave(),active}
     }catch(error){
@@ -1514,7 +1515,11 @@ export function mount(session,actions){
     for(const episode of row.editorial?.episodes||[]){
       if(row.absolute!=null && !row.episodes?.length && mapped!==episode) continue
       const position=mapped===episode?'TVmaze '+episode.season+'×'+episode.number:''
-      panel.append(el('p',[position,episode.title,episode.date].filter(Boolean).join(' · ')))
+      const caption=el('p',[position,episode.title,episode.date].filter(Boolean).join(' · '))
+      panel.append(caption)
+      if(!fileMode.checked&&!review(row)&&episode.image&&(mapped===episode||
+        row.absolute==null&&row.season===episode.season&&row.episodes?.includes(episode.number)))
+        art.show(caption,row,'episode',undefined,episode)
     }
     if(row.date) panel.append(el('small',row.date))
     const evidence=[row.reason,...(row.warnings||[]),row.suggestion,...(row.evidence||[])].filter(x=>typeof x==='string')
@@ -1608,6 +1613,15 @@ export function mount(session,actions){
       toggle.onchange=()=>job.save([],{remoteCatalog:toggle.checked}).catch(actions.report)
       label.append(toggle,' Synchroniser le catalogue chiffré avec le coffre lors des analyses')
       consent.append(label)
+      if(online&&config.automatic&&config.providers.includes('wikidata')){
+        const pics=el('label'), box=el('input')
+        box.type='checkbox'
+        box.checked=config.providers.includes('commons')
+        box.onchange=()=>persistPolicy({...config,providers:box.checked?
+          [...config.providers,'commons']:config.providers.filter(id=>id!=='commons')}).catch(actions.report)
+        pics.append(box,' Autoriser les images de Wikimedia Commons pour les œuvres Wikidata')
+        consent.append(pics)
+      }
     }
     nav.append(consent)
   }

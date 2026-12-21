@@ -7,6 +7,10 @@ import {validJpeg,creditUrl} from './catalog-online.js'
 // Legacy references are work-only. A changed asset has a distinct authenticated slot.
 export function workAsset(item){
   const owner=creditUrl(item)
+  if(item?.episodeId!=null){
+    if(!owner||item.provider!=='TVmaze'||!Number.isSafeInteger(item.episodeId)||item.episodeId<=0) return
+    return JSON.stringify(['episode',2,owner,item.episodeId,item.poster,'medium'])
+  }
   return owner && JSON.stringify(['work',2,owner,item.poster||item.image||null,'medium'])
 }
 
@@ -101,7 +105,7 @@ export async function createArtCache(session,key,identity,db=catalogBackend(iden
       const ref=workAsset(item)
       if(!ref) return
       const items=await directory()
-      const entry=items.find(x=>x.ref===ref)||items.find(x=>x.ref===creditUrl(item))
+      const entry=items.find(x=>x.ref===ref)||(!item.episodeId&&items.find(x=>x.ref===creditUrl(item)))
       if(!entry) return
       const record=await db.get(await address(entry.slot))
       const cipher=record?.active?.cipher
@@ -141,9 +145,15 @@ export function artworkView(session,load,local){
   }
   session.signal.addEventListener('abort',clear,{once:true})
   const allowed=row=>!session.signal.aborted&&session.hasEntry(row.id)
-  function show(node,row,scope,report=()=>{}){
-    const remote=scope==='work' && workAsset(row.editorial)
-    report(remote&&(row.editorial.poster||row.editorial.image)?'référencée':'absente')
+  function show(node,row,scope,report=()=>{},episode){
+    let item=row.editorial
+    if(scope==='episode'){
+      if(!episode?.image||!episode.id||item?.provider!=='TVmaze'||item.id!==episode.showId||
+        !item.episodes?.includes(episode)||item.positionConflicts?.length) return
+      item={provider:'TVmaze',id:item.id,episodeId:episode.id,poster:episode.image}
+    }
+    const remote=(scope==='work'||scope==='episode') && workAsset(item)
+    report(remote&&(item.poster||item.image)?'référencée':'absente')
     if(!allowed(row)) return
     const token=generation
     const valid=()=>generation===token&&node.isConnected&&allowed(row)
@@ -162,12 +172,12 @@ export function artworkView(session,load,local){
             return url
           }
           const db=await cache()
-          let blob=await db.read(row.id,row.editorial)
+          let blob=await db.read(row.id,item)
           if(!blob && load && valid()){
-            const result=await load(row,valid)
+            const result=await load(row,valid,item)
             if(!result?.active()) return
             blob=result.blob
-            if(result.save) await db.save(row.id,row.editorial,blob,result.active).catch(()=>false)
+            if(result.save) await db.save(row.id,item,blob,result.active).catch(()=>false)
             if(!result.active()) return
           }
           if(!blob || token!==generation || !allowed(row)) return
