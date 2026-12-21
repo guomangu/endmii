@@ -114,11 +114,13 @@ async function verify(browser,width){
     assert.equal(new Set(ids).size,ids.length)
   }
   await unique()
-  if(width===390){
-    await button('Afficher 10 groupes de plus').first().click()
-    await unique()
-    await page.evaluate(()=>scrollTo(0,0))
-  }
+  const sagas=page.locator('.mc-family[data-family=saga] .mc-rail')
+  assert.equal(await sagas.count(),1)
+  const collections=sagas.locator('.mc-saga-card')
+  assert.deepEqual((await collections.locator(':scope > span').allTextContents()).sort(),['Chroniques stellaires','Les Terres du nord'])
+  const [left,right]=await collections.evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()))
+  assert.ok(right.x>left.x&&Math.abs(right.y-left.y)<2)
+  await unique()
   await page.setViewportSize({width,height:800})
   assert.ok((await first.boundingBox()).y<710)
   const scrollable=await page.evaluate(()=>{
