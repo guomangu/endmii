@@ -6,7 +6,7 @@ Le client actif lit les blocs du coffre et les rechiffre avant leur sortie vers 
 
 1. Dans le kit, servir le contenu de receiver sur une origine HTTPS dédiée de confiance. Servir aussi les .mjs avec un type JavaScript. Enregistrer l’URL complète de receiver.html comme récepteur Web personnalisé dans la [console Cast](https://cast.google.com/publish/). En test, enregistrer le Chromecast auprès de Google. Conserver l’ID attribué, formé de huit caractères hexadécimaux.
 2. Sur Fedora 44, utiliser le RPM de test révision 27 avec PyChromecast 13.1. Renseigner l’ID dans /etc/guuu/cast-app-id (texte seul) ou définir GUUU_CAST_APP_ID avant le lancement de GUUU. Ouvrir Mon Drive. Aucune page de l’émetteur Web n’est nécessaire sur ce parcours.
-3. Pour Chrome Android et la PWA, utiliser deux autres origines HTTPS de confiance distinctes pour le coffre et l’émetteur. Dans sender/sender.js, remplacer REPLACE_ME par l’ID attribué et https://vault.invalid par l’origine du coffre sans chemin. Servir sender.html à la racine de l’origine émettrice. Dans le ZIP Web extrait, insérer dans le head de index.html la balise `<meta name="guuu-cast-origin" content="https://emetteur.example">` avec la véritable origine. Limiter frame-ancestors de l’émetteur au coffre et autoriser la présentation dans le cadre. Le SDK distant ne doit pas être chargé dans le coffre. Déployer l’ensemble des modules de la même génération.
+3. Pour Chrome Android et la PWA, utiliser deux autres origines HTTPS de confiance distinctes pour le coffre et l’émetteur. Dans le fichier source `web/cast/sender.js` avant assemblage manuel, remplacer REPLACE_ME par l’ID attribué et https://vault.invalid par l’origine du coffre sans chemin. Servir sender.html à la racine de l’origine émettrice. Dans le ZIP Web extrait, insérer dans le head de index.html la balise `<meta name="guuu-cast-origin" content="https://emetteur.example">` avec la véritable origine. Limiter frame-ancestors de l’émetteur au coffre et autoriser la présentation dans le cadre. Le SDK distant ne doit pas être chargé dans le coffre. Déployer l’ensemble des modules de la même génération.
 
 Depuis le dépôt avec les dépendances UI installées, les commandes suivantes préparent les trois répertoires. Remplacer les valeurs d’exemple et choisir des destinations neuves.
 
@@ -15,6 +15,8 @@ python3 packaging/static-zip.py /tmp/client-guuu.zip
 python3 web/cast/prepare.py /tmp/client-guuu.zip /tmp/guuu-tv \
   --vault https://coffre.example --sender https://emetteur.example --app-id ABCD1234
 ```
+
+Le script applique lui-même les paramètres de l’émetteur. Les pages HTML restent à la racine de chaque origine et doivent être revalidées à chaque ouverture (`Cache-Control: no-cache`). Publier les répertoires de scripts versionnés avant les pages et conserver la génération précédente pendant les séances en cours. Tester les changements de dépendances avec `python3 -B -m unittest discover -s web/cast`.
 
 ## Associer et lire
 

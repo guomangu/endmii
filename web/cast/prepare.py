@@ -1,5 +1,6 @@
 """Build separate static origins from a verified Web release and Cast registration."""
 import argparse
+import hashlib
 from pathlib import Path
 import re
 import shutil
@@ -15,6 +16,24 @@ def origin(text):
     if not re.fullmatch(r'https://[a-z0-9.-]+(?::[0-9]+)?', text):
         raise argparse.ArgumentTypeError('Origine HTTPS exacte sans chemin requise')
     return text
+
+
+def version_scripts(folder, role):
+    """Keep the registered URL stable while changing the entire module graph."""
+    page = folder/f'{role}.html'
+    html = page.read_text()
+    source = f'src="{role}.js"'
+    if html.count(source) != 1 or not (folder/f'{role}.js').is_file():
+        raise ValueError('Point d’entrée Cast introuvable')
+    scripts = sorted(p for p in folder.iterdir() if p.suffix in ('.js', '.mjs'))
+    digest = hashlib.sha256()
+    for path in scripts:
+        digest.update(path.name.encode() + b'\0' + hashlib.sha256(path.read_bytes()).digest())
+    assets = folder/('g' + digest.hexdigest()[:20])
+    assets.mkdir()
+    for path in scripts:
+        path.rename(assets/path.name)
+    page.write_text(html.replace(source, f'src="{assets.name}/{role}.js"'))
 
 
 def main():
@@ -49,6 +68,10 @@ def main():
     shutil.copyfile(ROOT/'portable/remux.js',out/'remux.js')
     for asset in ('cast-channel.js','qr.js','avi.js','play-queue.js','decoders.js'):
         shutil.copyfile(ROOT/'portable'/asset,out/asset)
+
+
+    for role in ('sender', 'receiver'):
+        version_scripts(args.output/role, role)
 
 
 if __name__ == '__main__':
