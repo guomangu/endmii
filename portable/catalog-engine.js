@@ -701,7 +701,7 @@ function contextualize(row,stem,context){
 
 // Private comparison token, stored inside the encrypted record. It records
 // only the dependencies used by classify/contextualize, never content equality.
-export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?13:20
+export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?13:21
 export const groupingVersion=1
 export const sagaVersion=2
 const sagaContainer=/^(?:sagas?|franchises?|collections?|cycles?)$/iu
@@ -738,6 +738,48 @@ function collectionMember(stem){
     /^(?:[a-f0-9-]{16,}|(?:img|vid|dsc|mov|pxl|mvimg)\s*\d.*)$/iu.test(name)||
     /\b(?:privé|private|vacances|anniversaire|mariage|famille|confidentiel|réunion|personnel|capture|screenshot|épisode|episode|s\d+e\d+)\b/iu.test(name)) return
   return {name,rank,year:prefix?Number(prefix[1]||prefix[2]):undefined}
+}
+// Mixed box sets describe membership, never a shared series identity.
+// Propagate only this small anchor through the authorized ancestor walk.
+function mixedCollection(folder){
+  const name=clean(string(folder.name,1024).replace(trackerPrefix,''))
+  const match=/^(.{2,120}?) (?:\((?:19|20)\d\d *[-–—] *(?:19|20)?\d\d\) *)?[-–—] (\d{1,3} .+)$/iu.exec(name)
+  if(!match||generic.test(match[1])||genericBranch.test(match[1])||sagaContainer.test(match[1])) return
+  const kinds=new Set()
+  for(const [,kind] of match[2].matchAll(/\b[1-9]\d{0,2} (?:complete |complètes? )?(movies?|films?|s[ée]ries?|ovas?|oads?)\b/giu))
+    kinds.add(/^s/i.test(kind)?'series':/^o/i.test(kind)?'ova':'film')
+  if(kinds.size<2) return
+  return {anchor:folder.id,label:match[1],mixed:true,explicit:true,reason:match[1]+' · coffret mixte'}
+}
+function attachMixed(row,hint,stem,folders){
+  if(row.personal||row.partial||row.formatConflict||folders.some(f=>extraFolder.test(clean(string(f.name,1024))))) return
+  const prefix=comparable(hint.label)
+  if(row.type==='unknown'&&row.reason===unconfirmedVideo&&row.parent!==hint.anchor){
+    const episode=/^(.{2,120}?) [-–—] (\d{2,3}) [-–—] (.{1,120})$/u.exec(packLabel(stem))
+    if(episode&&Number(episode[2])&&!resolution(+episode[2])&&comparable(episode[1]).startsWith(prefix+' ')){
+      row.title=episode[1]
+      row.absolute=Number(episode[2])
+      row.episodeTitle=episode[3]
+      row.seriesRoot=row.parent
+      row.type='series'
+      row.reason='Épisode numéroté dans un coffret mixte'
+      row.review=false
+      row.group=JSON.stringify(['series',key(row.title),row.parent])
+    }
+  }
+  if(row.type==='bonus'&&!/\b(?:trailer|bonus|teaser|extrait|bande annonce)\b/i.test(stem)){
+    // Only a named, dated special is a standalone work. Keep the date
+    // from the file and never use the range advertised by the pack.
+    const ova=/^(.{2,150}?)\s+(?:ova|oad)\s*\(((?:19|20)\d\d)(?:\s*[-–—][^()]*)?\)$/iu.exec(stem.trim())
+    if(ova&&comparable(ova[1]).startsWith(prefix+' ')){
+      row.title=ova[1].trim()
+      row.year=Number(ova[2])
+      row.type='film'
+      row.reason='OVA datée dans un coffret mixte'
+      row.group=JSON.stringify(['film',key(row.title),row.parent,row.year,key(row.edition||'')])
+    }
+  }
+  if(['film','series'].includes(row.type)) row.sagaHint=hint
 }
 function sagaEvidence(folders,stem,multiple){
   if(!folders.length) return
@@ -887,7 +929,7 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
     index.set(raw.id,raw)
   }
   if(selected) for(const id of selected) if(id&&!index.has(id)) partial=true
-  const ancestors=new Map(), videoCounts=new Map()
+  const ancestors=new Map(), mixedFolders=new Map(), videoCounts=new Map()
   const context={numeric:new Map(),sizes:new Map(),durations:new Map(),absolute:new Map(),series:new Map(),positions:new Map(),sidecars:new Map()}
   // 0 unavailable, 1 authorised outside selection, 2 in selection.
   for(const e of index.values()){
@@ -907,6 +949,10 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
       const f=chain.pop()
       if(f.excluded||f.trash||f.trashed||f.pending||f.temporary) scope=0
       else if(scope&&selected?.has(f.id)) scope=2
+      if(scope&&f.folder&&!f.partial){
+        const hint=mixedCollection(f)||mixedFolders.get(f.parent)
+        if(hint) mixedFolders.set(f.id,hint)
+      }
       state.set(f.id,scope)
     }
     if(scope&&!e.folder){
@@ -939,7 +985,8 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
     const neighbour=candidateOf(context.absolute.get(safe.parent))
     const conflict=family==='video'&&neighbour!==undefined&&(neighbour.mixed||!folders.slice(0,3).some(f=>coreTitle(string(f.name,1024))===neighbour))
     const saga=family==='video'&&!diagnostic&&!blocked?sagaEvidence(folders,stem,videoCounts.get(e.parent)>1):undefined
-    const token=dependencies(safe,folders,stem,context,proof,conflict)+(family==='video'?':s'+sagaVersion+(saga?.genericName&&saga.multiple?':mixed':''):'')
+    const mixed=family==='video'&&!diagnostic&&!blocked&&mixedFolders.get(e.parent)
+    const token=dependencies(safe,folders,stem,context,proof,conflict)+(family==='video'?':s'+sagaVersion+(saga?.genericName&&saga.multiple?':mixed':''):'')+(mixed?JSON.stringify([mixed.anchor,mixed.label]):'')
     const previous=reuse?.get(e.id)?.signature
     const category=typeof previous==='string'?previous.split(':',1)[0]:''
     if(category==='classified'&&previous===category+':'+token){
@@ -959,7 +1006,8 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
     }
     if(!blocked) contextualize(row,stem,context)
     if(proof.warning) row.warnings=[proof.warning]
-    attachSaga(row,saga)
+    if(mixed) attachMixed(row,mixed,stem,folders)
+    else attachSaga(row,saga)
     const evidence=[]
     if(row.folderOnly) evidence.push('titre issu du dossier')
     if(row.sequence) evidence.push('séquence voisine')
