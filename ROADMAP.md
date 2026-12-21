@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-21T19:54:57+01:00_
+_Dernière mise à jour : 2026-12-21T19:59:31+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -44,5 +44,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Corpus ZIP de l’audit absent et aucune installation personnelle de test disponible dans cette recette isolée. Reprendre avec le kit original et un profil de qualification autorisé pour la PWA installée, le RPM installé et les métadonnées réelles. Comparatif synthétique et limites dans MEDIA_V2.md.
 - [-] **RC39 · Qualification sur bibliothèque représentative et appareils** (`BLOCKED` — 2026-12-21T15:47:28+01:00)
   - Aucune copie de test représentative autorisée ni téléphone Android connecté. Reprendre avec une copie restaurable, un stockage de test et trois installations Web, Fedora et Android. Vérifier les fournisseurs, les visuels, les conflits et le retour arrière décrits dans MEDIA_V2.md.
-- [ ] **RC46 · Collections mixtes profondes et ordre des épisodes dans le lecteur** (`IN_PROGRESS` — 2026-12-21T19:54:57+01:00)
-  - Reproduire Ghost in the Shell, regrouper sans fusionner les œuvres, aligner la file sur les épisodes affichés et contrôler la synchronisation.
+- [ ] **RC46 · Collections mixtes profondes et ordre des épisodes dans le lecteur** (`IN_PROGRESS` — 2026-12-21T19:59:31+01:00)
+  - 148 tests QA et revue BrowserOS Neo réussis. Enchaînement réel de 27 épisodes vérifié. Contrôles de migration et synchronisation croisée en cours.
