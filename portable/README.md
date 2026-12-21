@@ -5,7 +5,7 @@ Dans Médias, `catalog-page.js` calcule les familles, les appartenances et les a
 `app.js` lance le classement sur le dossier ou la sélection, affiche sa progression dans les transferts en masquant les compteurs vides et conserve le repère visible pendant les changements du journal. `catalog-ui.js` tient compte du périmètre et du choix local pour les appels de `catalog-batch.js`. Le bilan distingue fichiers, œuvres recherchées, appels et fiches associées. En cas d’homonymie, ouvrir « Choisir la série » depuis les outils de Médias pour confirmer un candidat TVmaze. Le numéro de diffusion associé à un épisode absolu nécessite une correspondance vérifiée. Les anciens choix restent protégés. Voir [les parcours de contrôle](tests/README.md).
 
 
-Le client RC35 déclare sa version dans `index.html` et renouvelle `media-sw.js` sans forcer une activation pendant la lecture. Le ZIP versionne les dépendances par leur contenu. `auto-login.js` limite le consentement Web à une origine et à la génération du profil. Vérifier le verrouillage dans deux onglets avant de distribuer une mise à jour.
+Le client RC36 déclare sa version dans `index.html` et renouvelle `media-sw.js` sans forcer une activation pendant la lecture. Le ZIP versionne les dépendances par leur contenu. `auto-login.js` limite le consentement Web à une origine et à la génération du profil. Vérifier le verrouillage dans deux onglets avant de distribuer une mise à jour.
 
 Pour les exports Linux par ajout non atomique, `export-files.js` conserve les deux positions possibles avant fermeture. La reprise vérifie le préfixe et les octets partiels. Les écritures transactionnelles du navigateur conservent la validation après fermeture.
 

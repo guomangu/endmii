@@ -1,4 +1,4 @@
-# Media Center · RC35 Web et Linux 40
+# Media Center · RC36 Web et Linux 41
 
 ## Parcourir Médias
 
@@ -7,6 +7,8 @@ Le sommaire propose les familles présentes dans la bibliothèque. Chaque œuvre
 La recette automatisée est décrite dans [les tests du client](portable/tests/README.md). Les mesures des versions précédentes restent identifiées ci-dessous.
 
 ## Du dossier aux œuvres
+
+Une fiche explique son classement, les restrictions de recherche et les épisodes effectivement associés. Dans les réglages de Médias, **Réparer ce dossier** présente les changements avant analyse. Une entrée absente de l’ancien index est indiquée sans historique. La restauration du catalogue précédent garde les décisions personnelles et ne déplace aucun fichier.
 
 Dans **Fichiers**, ouvrir le dossier puis choisir **Analyser ce dossier**. Le propriétaire peut autoriser la recherche automatique dès le premier scan ou conserver le classement local. Le choix reste propre à cet appareil. La recherche fonctionne tant que le coffre est ouvert, y compris si Médias reste fermé. Un nouveau scan définit le périmètre à suivre.
 
