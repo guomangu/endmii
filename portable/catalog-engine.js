@@ -133,6 +133,8 @@ const coreTitle=s=>comparable(packLabel(s).replace(/ \((?:19|20)\d\d\)(?: \(\d+ 
 function absoluteLabel(stem,context){
   const name=packLabel(stem)
   if(datePattern.test(name)||/^\d\d[ -]\d\d[ -](?:19|20)\d\d$/.test(name)||/(?:^| )(?:s\d+ ?e\d+|\d{1,2}x\d+)\b/i.test(name)) return
+  // A numbered film followed by its release year is not a series vote.
+  if(/\d +\((?:18|19|20)\d\d\)$/.test(name)) return
   if(context) return positionAfterTitle(name,packLabel(context))
   const prefix=/^(.+?)(?: *- *| +)(?:(?:e|ep|épisode|episode) *)?\[?\d{1,4}\]?(?:v\d{1,2})?(?: *- *| +|$)/iu.exec(name)?.[1]
   if(prefix) return positionAfterTitle(name,prefix)
