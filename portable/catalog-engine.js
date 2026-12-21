@@ -222,10 +222,13 @@ function filmLabel(stem,label){
     .replace(/\bweb[ .]dl\b/giu,'webdl')
     .replace(/\b(?:ddp?|e?ac3|aac|dts)[ ._-]?[257]\.1\b/giu,'AAC')
     .replace(/(?<=\b(?:[hx]26[45]|aac|e?ac3|dts|hevc|av1|proper|repack))-(?!private\b|prive\b|perso\b|vacances\b)[a-z0-9]{2,24}$/iu,'')
-    .replace(/(?<=\b[hx]26[45])\.GHT$/iu,'').split(/[ ._]+/u)
+    .replace(/(?<=\b[hx]26[45])\.GHT$/iu,'')
+    .replace(/(?<=\b1080p)[ ._]SubZero$/iu,'')
+    .replace(/(?<=\bac3)[ ._]mHDgz$/iu,'')
+    .replace(/(?<=\bdvdrip)[ ._]avi[ ._]mpeg[ ._]fr[ ._]diablo$/iu,'').split(/[ ._]+/u)
   const video=/^(?:2160p|1080[pi]|720p|480p|bluray|web-?dl|webrip|bdrip|dvdrip|[hx]26[45])$/iu
   const language=/^(?:multi|vf[fiq2]?|voa?|vostfr|french|truefrench|eng|fre)(?:-(?:vf[fiq2]?|voa?|eng|fre))*$/iu
-  const extra=/^(?:web|hdlight|hevc|hdr(?:10)?|av1|ddp?|e?ac3|aac|dts|atmos|proper|repack|10bit)$/iu
+  const extra=/^(?:web|hdlight|xvid|divx|hevc|hdr(?:10)?|av1|ddp?|e?ac3|aac|dts|atmos|proper|repack|10bit)$/iu
   if(!tokens.some(t=>video.test(t))||tokens.some(t=>!video.test(t)&&!language.test(t)&&!extra.test(t))) return label
   return packLabel(match[1])
 }
@@ -502,7 +505,7 @@ function classify(e,folders,stem,isAudio,neighbours,sequence){
   }
   const parentYear=datedTitle.exec(parent)
   if(parentYear&&comparable(parentYear[1])===comparable(film)) film=parent
-  const dated=/^(.+?) \(?((?:18|19|20)\d\d)\)?$/.exec(film)
+  const dated=/^(.+?)(?: [-–—])? \(?((?:18|19|20)\d\d)\)?$/.exec(film)
   if(!dated){ row.title=film||label; row.reason='Vidéo sans identité confirmée'; return row }
   row.year=Number(dated[2])
   if(/\b(?:18|19|20)\d\d\b/.test(dated[1])&&!/^\d{4}(?: |$)/.test(dated[1])){
@@ -653,6 +656,23 @@ function collection(name){
   const prefix=/^(?:int[ée]grale?|pentalogie|trilogie|quadrilogie|hexalogie)\s+(.+)$/iu.exec(title)
   if(prefix) return prefix[1].split(/\s+(?:\d{3,4}[pi]|blu[- ]?ray|x26[45]|multi|dvdrip)\b/iu,1)[0].trim()
 }
+// Only a collection marker supplies context. A directory's years and
+// advertised number of films never identify a particular file.
+function collectionMember(stem){
+  const raw=stem.replace(trackerPrefix,'').trim()
+  const ordinal=/^(?:\[(\d{1,3})\]|(\d{1,3})\.(?=\s))\s*(?:[-–—]\s*)?(.+)$/u.exec(raw)
+  const title=packLabel(ordinal?.[3]||raw)
+  const numbered=numberedFilm.exec(title)||/^(\d{1,3})\s+[-–—]\s+((?:18|19|20)\d\d\s+[-–—]\s+.+)$/u.exec(title)
+  const rank=rankOf(ordinal?.[1]||ordinal?.[2]||numbered?.[1]||'')
+  const value=numbered?.[2]||title
+  const prefix=/^(?:\(((?:18|19|20)\d\d)\)\s+(?:[-–—]\s*)?|((?:18|19|20)\d\d)\s+[-–—]\s+)(\p{L}.*)$/u.exec(value)
+  const name=prefix?.[3]||value
+  if(!/\p{L}{2}/u.test(name)||name.length>120||/[\[\]@/\\]|\b(?:18|19|20)\d\d\b/iu.test(name)||
+    /^(?:file|fichier|track|movie|main|film|sample|disc|cd|vidéo|video|bonus|trailer|part|partie|download|untitled|inconnu)(?:\s*\d*)$/iu.test(name)||
+    /^(?:[a-f0-9-]{16,}|(?:img|vid|dsc|mov|pxl|mvimg)\s*\d.*)$/iu.test(name)||
+    /\b(?:privé|private|vacances|anniversaire|mariage|famille|confidentiel|réunion|personnel|capture|screenshot|épisode|episode|s\d+e\d+)\b/iu.test(name)) return
+  return {name,rank,year:prefix?Number(prefix[1]||prefix[2]):undefined}
+}
 function sagaEvidence(folders,stem,multiple){
   if(!folders.length) return
   const parent=string(folders[0].name,1024).trim()
@@ -667,16 +687,17 @@ function sagaEvidence(folders,stem,multiple){
   const explicit=!!pack||sagaContainer.test(folders[offset+1]?.name?.trim())
   const genericName=/^(?:vidéo|video|movie|main|\d{1,3})$/iu.test(labelFor(stem))
   const direct=!offset&&numberedFilm.exec(packLabel(stem.replace(trackerPrefix,'')))
+  const member=pack&&!offset&&!genericName?collectionMember(stem):undefined
   const position=offset?numbered:direct
   const localTitle=position&&rankOf(position[1])&&(!offset||genericName)&&!dated?position[2]:undefined
-  let rank=rankOf(prefix?.[1]||position?.[1]||'')
+  let rank=member?.rank||rankOf(prefix?.[1]||position?.[1]||'')
   if(!offset){
     const named=/^(.+?)\s+(?:(?:volet|chapitre)\s+)?(\d{1,3}|[ivx]+)(?:\s|$)/iu.exec(labelFor(stem))
     if(named&&comparable(named[1])===comparable(label)) rank=rankOf(named[2])
     if(explicit&&genericName) rank=rankOf(labelFor(stem))
   }
   if(!explicit&&!rank) return
-  return {anchor:anchor.id,label,rank,explicit,localTitle,direct:!!direct,dated:dated&&[dated[1],Number(dated[2])],genericName,multiple,
+  return {anchor:anchor.id,label,rank,explicit,member,localTitle,direct:!!direct,dated:dated&&[dated[1],Number(dated[2])],genericName,multiple,
     branch:folders[0].id,reason:label+(rank?' · volet '+rank:'')+' · d’après vos dossiers'}
 }
 function attachSaga(row,proof){
@@ -693,7 +714,7 @@ function attachSaga(row,proof){
     row.group=JSON.stringify(['film',key(row.title),proof.branch,row.year,key(row.edition||'')])
   }
   if(!['unknown','film'].includes(row.type)) return
-  const {dated,genericName,multiple,branch,localTitle,direct,...hint}=proof
+  const {dated,genericName,multiple,branch,member,localTitle,direct,...hint}=proof
   if(localTitle&&/^(?:img|vid|dsc|pxl|mov|mvimg|screenshot|capture d’écran) ?[- ]?\d/iu.test(localTitle)){
     row.personal=true
     row.type='unknown'
@@ -701,6 +722,13 @@ function attachSaga(row,proof){
     row.review=true
     row.reason='Nom personnel ou opaque, classement local'
     return
+  }
+  if(row.type==='film'&&hint.explicit){
+    const cleaned=row.title.replace(/^\[\d{1,3}\]\s*(?:[-–—]\s*)?(?=\p{L})/u,'')
+    if(cleaned!==row.title){
+      row.title=cleaned
+      row.group=JSON.stringify(['film',key(row.title),branch,row.year,key(row.edition||'')])
+    }
   }
   if(row.type==='film'&&direct){
     const cleaned=numberedFilm.exec(row.title.replace(trackerPrefix,''))?.[2]
@@ -710,7 +738,12 @@ function attachSaga(row,proof){
     }
   }
   if(row.type==='unknown'){
-    if(localTitle&&(!genericName||!multiple)&&!row.warnings?.length&&!/\b(?:S\d+E\d+|episode|épisode|bonus|trailer)\b/iu.test(localTitle)){
+    if(member&&row.reason==='Vidéo sans identité confirmée'&&!row.warnings?.length){
+      row.title=member.name
+      if(member.year) row.year=member.year
+      row.review=false
+      row.reason=member.year?'Film daté dans une collection':'Titre local dans une collection · année à confirmer'
+    }else if(localTitle&&(!genericName||!multiple)&&!row.warnings?.length&&!/\b(?:S\d+E\d+|episode|épisode|bonus|trailer)\b/iu.test(localTitle)){
       row.title=localTitle
       row.review=false
       row.reason='Titre numéroté local · fiche publique à confirmer'
@@ -726,7 +759,7 @@ function attachSaga(row,proof){
     }else return
     delete row.absolute
     row.type='film'
-    row.folderOnly=true
+    if(!member?.year) row.folderOnly=true
     row.group=JSON.stringify(['film',key(row.title),branch,row.year,key(row.edition||'')])
   }
   if(dated&&(row.year!==dated[1]||comparable(row.title)!==comparable(dated[0]))){
