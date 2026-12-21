@@ -21,7 +21,7 @@ function refreshSource(prev,row){
   }
   const next={...prev}
   if(!protectedSource(prev,row.group)&&prev.editorial?.automatic&&row.type==='series'&&!prev.rejectedGroups?.includes(row.group)){
-    const fields=['season','episodes','absolute','episodeTitle','arc','arcIndex','releaseRevision','seriesRoot','group','anime','evidence','score','reason','warnings','suggestion','review','folderOnly','sequence']]
+    const fields=['season','episodes','absolute','episodeTitle','arc','arcIndex','releaseRevision','seriesRoot','group','anime','evidence','score','reason','warnings','suggestion','review','folderOnly','sequence']
     if(fields.slice(0,3).some(k=>JSON.stringify(prev[k])!==JSON.stringify(row[k]))){
       next.editorial={...prev.editorial,episodes:[],coverage:'partial'}
       delete next.editorial.schema
