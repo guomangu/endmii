@@ -5,7 +5,7 @@ import {createBrowser} from './catalog-browser.js'
 import {planPage} from './catalog-views.js'
 import {organizer} from './catalog-organize.js'
 import {seriesComponent,resolveWorks,isVerified,displayKey,groupStats,relatedSources,memberships} from './catalog-relations.js'
-import {artworkView} from './catalog-art.js'
+import {artworkView,workAsset} from './catalog-art.js'
 import {compareRows} from './catalog-engine.js'
 import {createJob} from './catalog-job.js'
 import {autoEnrich,automaticIdentity,publicIdentity} from './catalog-batch.js'
@@ -42,26 +42,27 @@ export function mount(session,actions){
   const home=document.getElementById('catalog-home'), bar=document.getElementById('catalog-progress')
   let center=actions.center?.()||'', selection
   let rows=[], progress={}, closed=false, reduced=false, page=0, tab='Accueil', detail, timer, lastCard
-  const posterAttempts=new Set()
+  const posterAttempts=new Set(), retryPoster=new Map()
   const art=artworkView(session,async(row,valid)=>{
     const {poster,provider}=row.editorial
-    const ref=creditUrl(row.editorial)
-    const active=()=>valid() && session.access==='owner' && !session.locked && !closed && online && config.automatic &&
+    const ref=workAsset(row.editorial)
+    const active=()=>!row.searchRefused && valid() && session.access==='owner' && !session.locked && !closed && online && config.automatic &&
       config.providers.includes('tvmaze') && byId.get(row.id)===row && revision===session.revision &&
       scanRoots!==undefined && included(row,scanRoots===null?null:new Set(scanRoots)) && !privateFolder(row)
-    if(!poster || provider!=='TVmaze' || !active() || posterAttempts.has(ref)) return
+    if(!poster || provider!=='TVmaze' || !active() || posterAttempts.has(ref) || retryPoster.get(ref)>Date.now()) return
     posterAttempts.add(ref)
     const api=scopedProvider(session,{taskId,groupId:row.group||row.id,allowed:active,signal:session.signal})
     try{
       const blob=await api.poster(poster)
+      retryPoster.delete(ref)
       if(active()) return {blob,save:api.canSave(),active}
     }catch(error){
       if(active()) autoStatus.append(' · Affiche indisponible ('+({budget:'quota',network:'réseau',limit:'limite du fournisseur'}[error.code]||'image refusée')+')')
-      else posterAttempts.delete(ref)
-    }finally{api.close()}
+      if(active()) retryPoster.set(ref,Math.max(Date.now()+30000,Number(error.retryAt)||0))
+    }finally{posterAttempts.delete(ref);api.close()}
   },actions.localArt && ((row,valid)=>{
     const file=source(row)
-    if(center && file && (file.thumbnail||audio(row.type))) return ()=>actions.localArt(file,valid)
+    if(file && (file.thumbnail||audio(row.type))) return ()=>actions.localArt(file,valid)
   }))
   let removed=[], rules=[]
   const services=[...providerMatrix,{id:'commons',label:'Wikimedia Commons',enabled:true}]
@@ -382,7 +383,7 @@ export function mount(session,actions){
     const lookup=id=>session.catalogEntry?session.catalogEntry(id):actions.index()?.get(id)
     let known=false
     for(const row of list){
-      if(!allowed(row) || row.pinned || row.removed || review(row) || row.rejectedGroups?.length ||
+      if(!allowed(row) || row.searchRefused || row.pinned || row.removed || review(row) || row.rejectedGroups?.length ||
         row.type!==intent.kind || key(row)!==intent.groupId) return false
       let file=lookup(row.id)
       if(!file || file.name!==row.name || (file.parent||'')!==(row.parent||'') ||
@@ -683,6 +684,7 @@ export function mount(session,actions){
         scanWorks=local.works
         summary.append(' · '+local.works+' œuvre'+(local.works>1?'s':'')+' en local'+
           (local.series?' dont '+local.series+' série'+(local.series>1?'s':''):'')+
+          (local.episodes?' · '+local.episodes+' épisode'+(local.episodes>1?'s':''):'')+
           (local.unknown?' · '+local.unknown+' à identifier':'')+(local.bonus?' · '+local.bonus+' bonus':''))
       }
       const expanded=bar.hasAttribute('data-expanded')
@@ -707,6 +709,9 @@ export function mount(session,actions){
       if(status==='done'){
         if(!online && !config.automatic) results.textContent='Classement local uniquement · recherches en ligne désactivées.'
         line.append(results)
+        const labels={added:'nouveaux',reused:'réutilisés',moved:'déplacés',modified:'modifiés',conflicts:'conflits',removed:'retirés',reclassified:'reclassés'}
+        const changes=Object.entries(labels).filter(([k])=>Number.isSafeInteger(c[k])).map(([k,label])=>c[k]+' '+label)
+        if(changes.length) line.append(el('small',changes.join(' · ')))
         if(!loading&&progress.roots?.length===1&&actions.index()?.get(progress.roots[0])?.folder)
           line.append(folderReport())
       }
@@ -911,7 +916,7 @@ export function mount(session,actions){
       biography(info,item)
       info.append(el('p',item.summary||''),credit(item),
         button('Retirer la biographie',()=>forget(entries,'artistEditorial')))
-      art.show(info,subject)
+      art.show(info,subject,'work')
     }
     const albums=new Map()
     for(const row of entries){
@@ -931,7 +936,7 @@ export function mount(session,actions){
         const cover=el('b',title(row))
         card.append(cover,el('small',[row.year,row.edition,row.compilation?'Compilation':''].filter(Boolean).join(' · ')))
         grid.append(card)
-        art.show(cover,row)
+        art.show(cover,row,'work')
       }
       offset+=24
       if(offset<available.length) body.append(more)
@@ -989,7 +994,7 @@ export function mount(session,actions){
     parent.append(head,rail)
     return rail
   }
-  function describe(list){
+  function describe(list,imageState){
     const first=representative(list), item=first.editorial, group=el('div','','mc-feature')
     const poster=el('div'), details=el('div')
     group.append(poster,details)
@@ -1002,7 +1007,8 @@ export function mount(session,actions){
     for(const c of name||'') hue=(hue*31+c.codePointAt(0))%360
     poster.style.setProperty('--hue',String(hue))
     if(audio(first.type)) poster.classList.add('mc-square')
-    art.show(poster,first)
+    art.show(poster,first,fileMode.checked||['image','unknown','bonus'].includes(first.type)?'source':'work',
+      state=>{imageState.textContent='Illustration · '+state})
     const stats=groupStats(list)
     const {duration:seconds,durationsKnown:measured,episodes}=stats
     const info=information(first)
@@ -1077,18 +1083,28 @@ export function mount(session,actions){
     })
     back.dataset.mediaBack='true'
     body.append(back)
-    describe(list)
+    const imageState=el('p')
+    describe(list,imageState)
     const why=el('details','','mc-source-options')
     why.append(el('summary','Pourquoi ce classement ?'))
     const scope=scanRoots==null?null:new Set(scanRoots)
     const result=diagnosis(list,config,row=>scanRoots!==undefined&&included(row,scope)&&!privateFolder(row),automaticIdentity)
     const yes=value=>value?'oui':'non'
-    why.append(el('p',['Identification locale · '+yes(result.identified),'Recherche manuelle · '+yes(result.manual),
+    why.append(el('p',['Identification locale · '+yes(result.identified),
       'Recherche automatique · '+yes(result.automatic),'Fiche obtenue · '+yes(result.record),
-      'Épisodes reliés à une fiche distante · '+result.linked,'Illustration · '+yes(result.image)].join(' — ')))
+      'Épisodes reliés à une fiche distante · '+result.linked].join(' — ')),imageState)
     if(result.blockers.length) why.append(el('p',result.blockers.join(' · ')))
     if(first.workConflict) why.open=true
-    const candidates=list.filter(row=>row.folderOnly&&row.confirmedTitle!==publicIdentity(row)&&row.type==='series'&&!review(row)&&
+    if(session.access==='owner'&&list.every(row=>byId.get(row.id)===row)){
+      const refused=list.some(row=>row.searchRefused)
+      why.append(button(refused?'Autoriser à nouveau la recherche de cette œuvre':'Ne plus rechercher cette œuvre',async()=>{
+        if(!current(list)) return stale()
+        stopAutomatic()
+        art.clear()
+        await save(list.map(row=>({...row,searchRefused:!refused})),list)
+      }))
+    }
+    const candidates=list.filter(row=>!row.searchRefused&&row.folderOnly&&row.confirmedTitle!==publicIdentity(row)&&row.type==='series'&&!review(row)&&
       !row.workConflict&&!row.manual&&!row.personal&&!row.pinned&&!row.separated&&!row.veto&&!row.rejectedGroups?.length&&
       !row.editorial&&byId.get(row.id)===row&&queryTitle(row.title)&&included(row,scope)&&!privateFolder(row))
     if(session.access==='owner'&&online&&config.automatic&&config.providers.includes('tvmaze')&&
@@ -1455,27 +1471,7 @@ export function mount(session,actions){
       const recovery=browsing?shortcuts:nav
       if(previousCatalog) recovery.append(button('Restaurer le catalogue précédent',()=>job.finishMigration(true)),
         button('Valider le nouveau catalogue',()=>job.finishMigration(false)))
-      const repairHost=browsing?shortcuts:nav.querySelector('.mc-config')
-      if(scanRoots!==undefined && !detail) repairHost?.append(button('Réparer ce dossier',async()=>{
-        const snapshot=revision, roots=scanRoots, version=projectionVersion
-        const valid=()=>!closed&&!session.locked&&snapshot===session.revision&&roots===scanRoots&&version===projectionVersion
-        const report=await job.previewRepair(roots,valid)
-        if(!report||!valid()) return
-        const {changes,preserved,added,recovered,missing,reclassified,merged,split,review}=report
-        const panel=el('section')
-        panel.append(el('p',added+' ajouts sans historique · '+recovered+' récupérations · '+missing+' sources indisponibles dans le catalogue · '+
-          reclassified+' réanalyses · '+merged+' regroupements · '+split+' scissions · '+preserved+' décisions protégées · '+review+' à confirmer'))
-        if(report.linksToCheck) panel.append(el('p',report.linksToCheck+' liens à vérifier. Les rattachements manuels sont conservés.'))
-        if(report.truncated) panel.append(el('p','Historique des fichiers ignorés incomplet.'))
-        if(report.partial) panel.append(el('p','Index incomplet, disparitions non évaluées.'))
-        const label=r=>r?[title(r),r.arc,r.absolute??r.episodes?.join(', ')].filter(Boolean).join(' · '):'Ajout'
-        for(const row of changes.slice(0,20)) panel.append(el('p',label(row.before)+' → '+label(row.after)+(row.protected?' · protégé':'')))
-        if(changes.some(row=>!row.protected)) panel.append(button('Relancer cette analyse',()=>valid()?start(roots):stale()))
-        panel.append(button('Fermer l’aperçu',()=>panel.remove()))
-        recovery.querySelector('[data-repair]')?.remove()
-        panel.dataset.repair='true'
-        recovery.append(panel)
-      }))
+
     }
     clearOnline()
     body.replaceChildren()
@@ -1686,7 +1682,7 @@ export function mount(session,actions){
         if(label==='À suivre') card.onclick=()=>play([row])
         card.append(el('b',fileMode.checked?row.name:row.editorial?.name||title(row)),el('small',[episode,row.year,row.artist,list.length>1?list.length+' fichiers':types[row.type]].filter(Boolean).join(' · ')))
         line.append(card)
-        art.show(card.querySelector('b'),row)
+        art.show(card.querySelector('b'),row,fileMode.checked||['Reprendre','À suivre'].includes(label)||['image','unknown','bonus'].includes(row.type)?'source':'work')
       }
       body.append(heading,line)
       if(rail && railOffsets.has(line.dataset.group)) line.scrollLeft=railOffsets.get(line.dataset.group)

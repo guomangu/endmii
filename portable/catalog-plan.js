@@ -112,7 +112,8 @@ export function diagnosis(list,config,allowed,identity){
         linked.add(JSON.stringify([row.editorial.provider,row.editorial.id,ep.id]))
     }
     const provider=row.type==='series'?'tvmaze':['film','music'].includes(row.type)?'wikidata':null
-    if(!allowed(row)||row.personal) blockers.add('Confidentialité ou périmètre')
+    if(row.searchRefused) blockers.add('Recherche refusée pour cette œuvre')
+    else if(!allowed(row)||row.personal) blockers.add('Confidentialité ou périmètre')
     else if(row.workConflict||row.conflicts?.length) blockers.add('Identités contradictoires')
     else if(row.veto||row.separated||row.rejectedGroups?.length||row.pinned) blockers.add('Décision protégée')
     else if(!provider||!config.enabled||!config.providers.includes(provider)) blockers.add('Service indisponible ou désactivé')

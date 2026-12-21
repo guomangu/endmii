@@ -20,3 +20,9 @@ test('Transferts sépare les recherches des œuvres locales et des associations'
   assert.equal(text,'36 œuvres en local · Recherches en ligne 7 / 7 · 7 requêtes API · 2 réponses en cache · 2 associations')
   assert.match(transferSummary({phase:'done',works:36,total:0}),/^36 œuvres en local · Aucune recherche en ligne/)
 })
+
+test('Le bilan déduplique les versions et conserve les épisodes doubles et absolus',()=>{
+  const rows=[[1,2],[2],[]].map((episodes,n)=>({id:String(n),type:'series',group:'g',season:1,absolute:2,episodes}))
+  const result=scanSummary(rows,new Map(rows.map(row=>[row.id,row])),null,()=>true)
+  assert.deepEqual([result.files,result.works,result.episodes],[3,1,3])
+})
