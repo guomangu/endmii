@@ -137,7 +137,7 @@ export function entityDetails(entity,people={}){
   // A birth date may describe an artist but cannot establish a release.
   const year=statementYear(entity,'P577')
   const dates=year||(instanceOf.includes('Q5')?statementYear(entity,'P569'):undefined)
-  return compact({id:entity.id,instanceOf,verifiedType,name:translated(entity.labels),
+  return compact({id:entity.id,commonsTitle:commonsFile(entity),instanceOf,verifiedType,name:translated(entity.labels),
     englishTitle:verifiedType==='film'&&entity.labels.en?.value!==translated(entity.labels)?text(entity.labels.en?.value):undefined,summary:translated(entity.descriptions,600),
     year,dates,cast,sagaRelations,genres:names('P136'),saga:names('P179')[0],
     facts,universes:names('P1080'),studios:names('P272'),directors:names('P57'),artists:names('P175'),sagas:names('P179'),

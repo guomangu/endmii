@@ -11,6 +11,7 @@ function protectedSource(row,group){
 export function refreshSource(prev,row){
   // Automatic metadata belongs to the identity that was verified. Treat a
   // renamed or reclassified source as new, preserving personal decisions.
+  if(prev?.technical && ['id','size','revision','modified'].every(k=>prev[k]===row[k])) row.technical=prev.technical
   const changedIdentity=prev?.editorial?.automatic===true&&
     (row.review||row.personal||['type','title','year','album','albumArtist'].some(k=>prev[k]!==row[k]))
   if(!prev || (!protectedSource(prev,row.group) && (!prev.editorial||changedIdentity))){
@@ -33,7 +34,7 @@ export function refreshSource(prev,row){
       else delete next[key]
     }
   }
-  for(const key of ['sagaHint','name','parent','media','size','knownTags','mime','revision','modified','importedAt','signature','sidecarCandidates','sidecarOverflow']){
+  for(const key of ['technical','sagaHint','name','parent','media','size','knownTags','mime','revision','modified','importedAt','signature','sidecarCandidates','sidecarOverflow']){
     if(key in row) next[key]=row[key]
     else delete next[key]
   }

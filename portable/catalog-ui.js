@@ -1,4 +1,4 @@
-import {technicalLabels} from './catalog-technical.js'
+import {technicalLabels,inspectVideo} from './catalog-technical.js'
 import {failureSummary,progressState,scanSummary,transferSummary} from './catalog-summary.js'
 import {describeFormat} from './catalog-format.js'
 import {centerGroups} from './catalog-centers.js'
@@ -68,7 +68,7 @@ export function mount(session,actions){
     const commons=provider==='Wikidata'&&config.providers.includes('commons')&&config.providers.includes('wikidata')
     const ref=workAsset(item)
     const active=()=>!refusedWork(row) && valid() && session.access==='owner' && !session.locked && !closed && online && config.automatic &&
-      (commons||config.providers.includes('tvmaze')) && byId.get(row.id)===row && revision===session.revision &&
+      (commons||config.providers.includes('tvmaze')) && byId.has(row.id) && byId.get(row.id).editorial===row.editorial && revision===session.revision &&
       scanRoots!==undefined && included(row,scanRoots===null?null:new Set(scanRoots)) && !privateFolder(row)
     if(!commons&&(!poster || provider!=='TVmaze') || !active() || posterAttempts.has(ref) || retryPoster.get(ref)>Date.now()) return
     posterAttempts.add(ref)
@@ -120,7 +120,7 @@ export function mount(session,actions){
   autoStatus.setAttribute('role','status')
   const emptyAxes=Object.freeze({})
   let personalAxes=emptyAxes
-  let config=settings(), applied, taskId, savedViews=[], knownEpisodes=new Map()
+  let commonsChoice, config=settings(), applied, taskId, savedViews=[], knownEpisodes=new Map()
   let excluded=new Set(), undo=[], queue=[], online=false, pendingSave=false
   const queueSet=new Set()
   function enqueuePlayback(list){
@@ -660,7 +660,7 @@ export function mount(session,actions){
     if(history.length>96) history.shift()
     const changed=lastPhase!==phase
     lastPhase=phase
-    if(changed&&run===activeRun&&progress.status==='done'&&['enrich','publish','project','present'].includes(phase)) status()
+    if(changed&&run===activeRun&&progress.status==='done'&&['technical','enrich','publish','project','present'].includes(phase)) status()
     actions.mediaProgress?.(event)
   }
   function journal(){
@@ -889,7 +889,7 @@ export function mount(session,actions){
     return run.promise
   }
   async function abandon(){
-    if(activeRun){activeRun.cancelled=true;notify(activeRun,'cancelled')}
+    if(activeRun){activeRun.inspection?.abort();activeRun.cancelled=true;notify(activeRun,'cancelled')}
     else notify(operation('user'),'cancelled')
     queuedRun=undefined
     retry()
@@ -991,6 +991,39 @@ export function mount(session,actions){
       stats=await runAutomatic(signatureForRun())
     }
     if(!alive(run)) return
+    if(run.origin==='user'&&owner()&&!network&&typeof session.chunks==='function'){
+      const scope=roots===null?null:new Set(roots)
+      const current=()=>alive(run)&&owner()&&session.revision===generation
+      const eligible=row=>current()&&allowed(row)&&included(row,scope)&&!privateFolder(row)&&!row.personal&&
+        !row.excluded&&!row.partial&&!row.removed&&!row.conflicts?.length&&source(row)?.name===row.name
+      const videos=rows.filter(row=>row.technical?.version!==1&&Number.isSafeInteger(row.size)&&row.size>=1024&&
+        /\.(mkv|webm|mp4|mov|m4v|avi)$/i.test(row.name)&&eligible(row))
+      const controller=run.inspection=new AbortController()
+      const stop=()=>controller.abort()
+      lifetime.signal.addEventListener('abort',stop,{once:true})
+      let failures=0,processed=0
+      try{
+        for(let i=0;i<videos.length&&current()&&failures<3;i+=12){
+          const batch=[]
+          for(const row of videos.slice(i,i+12)){
+            if(!eligible(row)||failures>=3) break
+            notify(run,'technical',{processed,total:videos.length,summary:'Pistes vidéo · '+processed+' / '+videos.length})
+            const timeout=setTimeout(stop,30000)
+            try{
+              const technical=await inspectVideo(session,row,controller.signal)
+              if(technical.width||technical.audio.length||technical.subtitles.length) batch.push({row,technical})
+              failures=0
+            }catch{failures=controller.signal.aborted?3:failures+1}
+            finally{clearTimeout(timeout)}
+            processed++
+          }
+          if(batch.length&&current()) await job.saveAutomatic(batch.map(({row,technical})=>({...row,technical})),
+            ()=>batch.every(({row})=>eligible(row)&&byId.get(row.id)===row))
+          await ready()
+        }
+      }finally{lifetime.signal.removeEventListener('abort',stop)}
+    }
+    if(!alive(run)) return
     notify(run,'publish')
     await checkpoint('publish')
     if(!alive(run)) return
@@ -1084,6 +1117,7 @@ export function mount(session,actions){
     if(taskId!==data.state?.metadataTaskId) stopAutomatic()
     taskId=data.state?.metadataTaskId
     queueTaskId=data.state?.queueTaskId
+    commonsChoice=data.state?.commonsChoice
     decided=data.state?.consentChosen===true
     if(scanRoots===undefined && (data.state?.automaticRoots===null || Array.isArray(data.state?.automaticRoots)))
       scanRoots=data.state.automaticRoots
@@ -2017,7 +2051,7 @@ export function mount(session,actions){
     if(!managing) panel.append(options)
     return panel
   }
-  async function persistPolicy(next){
+  async function persistPolicy(next,choice=commonsChoice){
     stopAutomatic()
     clearOnline()
     art.clear()
@@ -2028,7 +2062,7 @@ export function mount(session,actions){
     try{
       await stopSearches()
       evaluations.clear()
-      await job.save([],{evaluations:[],consentChosen:true,onlineConfig:settings(next,availableServices),
+      await job.save([],{evaluations:[],consentChosen:true,commonsChoice:choice,onlineConfig:settings(next,availableServices),
         metadataTaskId:taskId||crypto.randomUUID()})
     }catch(error){
       config=settings()
@@ -2046,8 +2080,8 @@ export function mount(session,actions){
       container.append(el('p','Les fiches sont recherchées automatiquement sur cet appareil. Les dossiers exclus restent privés.'),
         button('Désactiver les associations automatiques',()=>persistPolicy({...config,enabled:false,automatic:false})))
     }else{
-      container.append(el('p','Autoriser TVmaze et Wikidata à recevoir les titres reconnus de cette sélection et des prochaines analyses sur cet appareil ? Ces services voient votre adresse IP. Aucun fichier ni chemin de dossier n’est envoyé.'),
-        button('Autoriser les fiches automatiques',()=>persistPolicy({...config,enabled:true,automatic:true,providers:['tvmaze','wikidata']}),'primary'),
+      container.append(el('p','Autoriser TVmaze et Wikidata à recevoir les titres reconnus de cette sélection et des prochaines analyses sur cet appareil ? Les images peuvent provenir de TVmaze et de Wikimedia Commons. Ces services voient votre adresse IP. Aucun fichier ni chemin de dossier n’est envoyé.'),
+        button('Autoriser les fiches automatiques',()=>persistPolicy({...config,enabled:true,automatic:true,providers:commonsChoice===false?['tvmaze','wikidata']:['tvmaze','wikidata','commons']}),'primary'),
         button('Rester hors ligne',()=>persistPolicy({...config,enabled:false,automatic:false})))
     }
   }
@@ -2076,7 +2110,7 @@ export function mount(session,actions){
         box.type='checkbox'
         box.checked=config.providers.includes('commons')
         box.onchange=()=>persistPolicy({...config,providers:box.checked?
-          [...config.providers,'commons']:config.providers.filter(id=>id!=='commons')}).catch(actions.report)
+          [...config.providers,'commons']:config.providers.filter(id=>id!=='commons')},box.checked).catch(actions.report)
         pics.append(box,' Autoriser les images de Wikimedia Commons pour les œuvres Wikidata')
         consent.append(pics)
       }

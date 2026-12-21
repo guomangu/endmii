@@ -1,3 +1,4 @@
+import {technicalLabels} from './catalog-technical.js'
 // Local projections only. No transport, credentials or file handles enter the planner.
 const MiB=1024**2
 export const profiles={
@@ -25,7 +26,7 @@ function language(value){
 function test(id,value,term){
   const values=(Array.isArray(value)?value:[value]).map(normalize).filter(Boolean)
   if(term==='?' || term==='inconnu') return values.length===0
-  if(id==='language' || id==='original') return values.some(item=>language(item)===language(term))
+  if(id==='language' || id==='original') return values.some(item=>language(term.includes('·')?item:item.split('·').pop())===language(term))
   return values.some(item=>item.includes(term))
 }
 function membership(row,axis,folder){
@@ -41,11 +42,11 @@ export function matchesFacets(row,file,terms,folder){
   for(const [id,alternatives] of terms){
     const value=id==='folder'?folder:
       id==='genre'||id==='country'?membership(row,id,folder):
-      id==='language'?(file.languages??file.language??row.languages??row.language??row.knownTags?.language):
+      id==='language'?(row.technical?technicalLabels(row,file).languages:file.languages??file.language??row.languages??row.language??row.knownTags?.language):
       id==='original'?row.editorial?.languages??row.editorial?.language:
       id==='provider'?row.editorial?.provider:
       id==='hint'?row.indications?.map(x=>x.value):
-      id==='quality'?file.media?.width>0?(file.media.width>=3840?'4K':file.media.width>=1920?'1080p':file.media.width>=1280?'720p':'SD'):null:
+      id==='quality'?technicalLabels(row,file).quality:
       id==='year'?row.year:row.edition
     if(!alternatives.some(term=>test(id,value,normalize(term)))) return false
   }

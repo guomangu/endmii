@@ -129,10 +129,10 @@ export function progressState(event,previous){
       ['cancelled','failed','paused','partial','received','done'].includes(previous.phase))) return null
   }
   const complete=phase==='done'&&!event.stopped&&!event.errors&&!event.partial&&!event.pending&&!event.blocked&&!event.remaining&&!event.deferred
-  const active=['sync','pull','analysis','inventory','online','enrich','publish','project','present'].includes(phase)
+  const active=['sync','pull','analysis','inventory','online','enrich','technical','publish','project','present'].includes(phase)
   const label={
     sync:'Synchronisation du coffre',pull:'Synchronisation du coffre',
-    inventory:'Analyse des fichiers',analysis:'Classement',online:'Métadonnées',enrich:'Métadonnées',
+    technical:'Pistes vidéo',inventory:'Analyse des fichiers',analysis:'Classement',online:'Métadonnées',enrich:'Métadonnées',
     publish:'Enregistrement et publication',project:'Mise à jour de la médiathèque',
     present:'Affichage des résultats',received:'Catalogue reçu du coffre',
     waiting:'Analyse en attente',paused:'Analyse suspendue',cancelled:'Analyse annulée',

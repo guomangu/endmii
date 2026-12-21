@@ -1,3 +1,4 @@
+import {technicalLabels} from './catalog-technical.js'
 import {displayKey,isVerified} from './catalog-relations.js'
 // One transient index per authorized profile snapshot. Revoke via remove()
 // or discard on lock. No Drive reads, stored manifests, or global card cache.
@@ -138,8 +139,8 @@ export function createIndex(lists,source=r=>r,localAxes){
     if(row.type==='series' && e.provider==='TVmaze' && e.genres?.includes('Anime')) add('anime','Oui','editorial')
     else if(row.anime===true && (row.animeEvidence==='folder'||!e.genres?.length)) add('anime','Oui',row.animeEvidence==='folder'?'folder':'local')
     const width=file.media?.width??row.media?.width
-    add('resolution',width>0?(width>=3840?'4K':width>=1920?'1080p':width>=1280?'720p':'SD'):row.quality??row.resolution)
-    add('language',file.languages??file.language??row.languages??row.language??row.knownTags?.language??row.lang)
+    add('resolution',row.technical?technicalLabels(row,file).quality:width>0?(width>=3840?'4K':width>=1920?'1080p':width>=1280?'720p':'SD'):row.quality??row.resolution)
+    add('language',row.technical?technicalLabels(row,file).languages:file.languages??file.language??row.languages??row.language??row.knownTags?.language??row.lang)
     for(const fact of e.facts||[]){
       const axis=factAxes.get(fact?.property)
       if(axis) add(axis,fact.value,'editorial')
