@@ -210,3 +210,13 @@ test('Années en double · conflit, répétition et titre commençant par une an
     '2001 A Space Odyssey (1968).mkv','1995 - Toy Story AC3-Dam.mkv'])
   assert.deepEqual(rows.map(row=>automaticIdentity(row)?.term).filter(Boolean).sort(),['2001 A Space Odyssey','Toy Story'])
 })
+
+test('Année initiale · Movie dans un titre et vidéos personnelles',()=>{
+  const {rows}=collection('Cinéma Collection',[
+    '2013 Scary Movie 5 MULTI 1080p BluRay x265 AC3-Dam.mkv',
+    '2014_The_Lego_Movie_1080p_BluRay_x265.mkv',
+    '2013 Movie 5 1080p BluRay x265.mkv','2013 Home Movie 1080p BluRay x265.mkv',
+    '2013 My Movie 1080p BluRay x265.mkv'])
+  const matches=rows.filter(row=>automaticIdentity(row)).map(row=>[row.year,automaticIdentity(row).term]).sort()
+  assert.deepEqual(matches,[[2013,'Scary Movie 5'],[2014,'The Lego Movie']])
+})

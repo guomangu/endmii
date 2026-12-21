@@ -230,7 +230,9 @@ function leadingFilm(source,pack){
   if(technicalStart&&!filmSuffix(rest.slice(technicalStart.index).trim())) return
   const title=clean(technicalStart?rest.slice(0,technicalStart.index):rest)
     .replace(/\s+\(((?:18|19|20)\d\d)\)$/u,(suffix,date)=>date===year?'':suffix)
-  if(!/\p{L}/u.test(title)||/\b(?:18|19|20)\d\d\b|[\[\]@/\\]|\b(?:sample|trailer|bonus|ova|track|movie|video|disc|s\d+e\d+|avi|mkv|aac|ac3|hevc|hdr)\b/iu.test(title)) return
+  // Movie can be part of the title. Keep generic and personal recordings out.
+  if(/^(?:movie|my movie|home movies?)(?:[ -]*\d+)*$|\bhome movies?\b/iu.test(title)) return
+  if(!/\p{L}/u.test(title)||/\b(?:18|19|20)\d\d\b|[\[\]@/\\]|\b(?:sample|trailer|bonus|ova|track|video|disc|s\d+e\d+|avi|mkv|aac|ac3|hevc|hdr)\b/iu.test(title)) return
   return title+' ('+year+')'
 }
 function filmLabel(stem,label,pack){
@@ -684,7 +686,8 @@ function contextualize(row,stem,context){
 
 // Private comparison token, stored inside the encrypted record. It records
 // only the dependencies used by classify/contextualize, never content equality.
-export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?13:18
+export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?13:
+  /(?:^|[^\p{L}\p{N}])movie(?![\p{L}\p{N}])/iu.test(name)?19:18
 export const groupingVersion=1
 export const sagaVersion=2
 const sagaContainer=/^(?:sagas?|franchises?|collections?|cycles?)$/iu

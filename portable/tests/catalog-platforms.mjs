@@ -40,8 +40,9 @@ async function scenario(role,publisher,automatic){
       const claim=value=>({mainsnak:{datavalue:{value}}})
       if(q.get('ids')==='Q42') return Response.json({entities:{Q42:{id:'Q42',labels:{fr:{value:'Aube'}},
         descriptions:{fr:{value:'Résumé synthétique'}},claims:{P31:[claim({id:'Q11424'})],
-          P577:[claim({precision:11,time:'+2023-01-01T00:00:00Z'}),claim({precision:11,time:'+2019-01-01T00:00:00Z'})],P57:[claim({id:'Q7'})],P179:[claim({id:'Q8'})],P272:[claim({id:'Q9'})]}}}})
-      if(q.get('ids')?.split('|').sort().join('|')==='Q7|Q8|Q9') return Response.json({entities:{
+          P577:[claim({precision:11,time:'+2023-01-01T00:00:00Z'}),claim({precision:11,time:'+2019-01-01T00:00:00Z'})],P57:[claim({id:'Q7'})],P179:[claim({id:'Q8'})],P272:[claim({id:'Q9'})],P495:[claim({id:'Q30'}),claim({id:'Q142'})]}}}})
+      if(q.get('ids')?.split('|').sort().join('|')==='Q142|Q30|Q7|Q8|Q9') return Response.json({entities:{
+        Q30:{id:'Q30',labels:{fr:{value:'États-Unis'}}},Q142:{id:'Q142',labels:{fr:{value:'France'}}},
         Q8:{id:'Q8',labels:{fr:{value:'Horizons'}},descriptions:{fr:{value:'Cycle fictif'}}},
         Q9:{id:'Q9',labels:{fr:{value:'Studio fictif'}}},Q7:{id:'Q7',labels:{fr:{value:'Cinéaste fictif'}}}}})
       throw Error('unexpected query')
@@ -83,6 +84,8 @@ async function scenario(role,publisher,automatic){
       if(requests.length!==(automatic&&sends?3:0)||scans!==Number(sends)) throw Error('unexpected replay '+requests.length+' '+scans)
       const item=row?.editorial
       if(automatic&&(!item?.automatic||item.id!=='Q42'||item.provider!=='Wikidata'||item.summary!=='Résumé synthétique'||
+        item.country!=='États-Unis'||item.countries?.join('|')!=='États-Unis|France'||
+        item.facts?.filter(f=>f.property==='P495').map(f=>f.id).join('|')!=='Q30|Q142'||
         item.sagaRelations?.[0]?.summary!=='Cycle fictif'||item.studios?.[0]!=='Studio fictif'||
         item.directors?.[0]!=='Cinéaste fictif'||String(item.year)!=='2019'||row.conflicts?.length)) throw Error('metadata parity '+JSON.stringify(item))
     }

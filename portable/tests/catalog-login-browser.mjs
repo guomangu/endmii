@@ -37,7 +37,7 @@ try{
       const entries=[{id:'a',folder:true,name:'Séries',parent:''},{id:'v',name:'Aube (2011) S01E01.mkv',parent:'a'}]
       if(mode==='migration'){
         entries[0].name='Films'
-        entries[1].name='2011 Aube MULTI 1080p BluRay x265 AC3-Dam.mkv'
+        entries[1].name='2013 Scary Movie 5 MULTI 1080p BluRay x265 AC3-Dam.mkv'
       }
       const session={id:'synthetic',signal:new AbortController().signal,revision:1,access:'owner',entries,
         hasEntry:id=>entries.some(e=>e.id===id),
@@ -48,8 +48,8 @@ try{
       const {rows}=analyze(entries,['a'])
       if(mode==='migration'){
         const {id,parent,name,signature}=rows[0]
-        rows[0]={id,parent,name,signature:signature.replace(/^classified:\[\d+,/,'unknown:[17,'),
-          title:'Aube 2011 AC3-GROUP',type:'unknown',review:true,group:'source:'+id}
+        rows[0]={id,parent,name,signature:signature.replace(/^classified:\[\d+,/,'unknown:[18,'),
+          title:'2013 Scary Movie 5 AC3-Dam',type:'unknown',review:true,group:'source:'+id}
       }
       const taskId=crypto.randomUUID()
       const seed=await session.openMediaCatalog()
@@ -122,13 +122,13 @@ try{
       const before=await inspect()
       assert.equal(before.scans,1)
       assert.equal(before.requests.length,1)
-      assert.equal(new URL(before.requests[0]).searchParams.get('search'),'Aube')
+      assert.equal(new URL(before.requests[0]).searchParams.get('search'),'Scary Movie 5')
       await page.evaluate(()=>unlock(false))
       await page.waitForTimeout(2100)
       assert.deepEqual(await inspect(),before)
       assert.deepEqual(errors,[])
       await page.close()
-      console.log('Reclassement RC43 unique à la connexion OK')
+      console.log('Reclassement RC44 unique à la connexion OK')
       continue
     }
     if(mode!=='quota'){

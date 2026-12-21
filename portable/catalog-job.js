@@ -44,7 +44,7 @@ export function refreshSource(prev,row){
   return next
 }
 
-export const parserStamp=JSON.stringify([grammarVersion('film.mkv'),grammarVersion('track.mp3'),groupingVersion])
+export const parserStamp=JSON.stringify([grammarVersion('film.mkv'),grammarVersion('track.mp3'),groupingVersion,grammarVersion('movie.mkv')])
 export function legacySource(row){
   // RC38 signatures had a string parent (or null) directly after the grammar.
   const match=/^(?:classified|review|unknown):\[(\d+),(?:(\d+),)?/.exec(row.signature)
