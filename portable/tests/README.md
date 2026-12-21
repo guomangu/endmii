@@ -4,7 +4,7 @@
 
 Lancer `node --test portable/tests/catalog-{chaos,collections,recognition,automatic,knowledge,online,summary}.mjs`. Le test `catalog-chaos.mjs` examine 2 400 variantes puis inverse leur ordre avec une analyse par blocs. Les assertions portent sur le titre réellement admissible, l’année et les regroupements. Les jeux synthétiques couvrent les préfixes de diffusion, les séries de 95 vidéos avec ou sans titre et année, les captures personnelles et la distinction entre ordre local et identité publique. Le scénario de 46 films avance une horloge simulée entre les réponses et exige 50 départs, 4 associations conservées et 1 rejet localisé.
 
-Le test de collections distingue deux MKV Bond et quatre annexes. Les lots de 26 et 28 œuvres sont synthétiques. La migration depuis la grammaire 17 est couverte par `catalog-login-browser.mjs`. Dans `catalog-platforms.mjs`, contrôler également le studio et la description P179 après chaque transfert et correction.
+Le test de collections distingue deux MKV Bond et quatre annexes. Les lots de 26 et 28 œuvres sont synthétiques. La migration ciblée depuis la grammaire 18 pour un titre contenant « Movie » est couverte par `catalog-login-browser.mjs`. Dans `catalog-platforms.mjs`, contrôler également les identifiants et libellés des deux pays, le studio et la description P179 après chaque transfert et correction.
 
 ## Connexion et analyse
 

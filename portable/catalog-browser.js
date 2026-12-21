@@ -489,7 +489,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
       body.append(el('h2',f.label+' · '+familyCount(f)))
       directory(f,offsets)
     }else{
-      // Allocate before mounting rails so offscreen cards stay reserved.
+      // Check genre coverage before mounting the current page of rails.
       const pages=plan.families.map(item=>homeGroups(item).slice(0,state.limits[item.id]||10))
       allocate(pages.flat())
       for(const [index,item] of plan.families.entries()){
