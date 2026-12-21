@@ -1110,3 +1110,19 @@ body:has(#drive:not([hidden])[data-destination=media] #catalog-home.mc-v4:not([h
   display:grid;place-items:center;padding:0;color:#ffffff87;letter-spacing:-.04em
 }
 #catalog-home.mc-v4 .mc-family .mc-card:not(.mc-saga-card) b:has(img)::before{display:none}
+#catalog-home.mc-v4 .mc-saga-card .mc-saga-preview{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  overflow:hidden;overflow-wrap:anywhere;white-space:normal;line-height:1.35;color:var(--muted)
+}
+#catalog-home.mc-v4 .mc-saga-summary{
+  margin-block:.75rem 1rem;padding:clamp(.8rem,2cqi,1.4rem);border-radius:16px;
+  background:var(--panel);border:1px solid var(--line);overflow-wrap:anywhere
+}
+#catalog-home.mc-v4 .mc-saga-summary p{margin:0 0 .4rem;max-width:76ch;line-height:1.55}
+#catalog-home.mc-v4 .mc-saga-summary a{display:inline-flex;align-items:center;min-height:44px;color:var(--accent)}
+#catalog-home.mc-v4 .mc-saga-facets{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;margin-top:.85rem}
+#catalog-home.mc-v4 .mc-saga-facets strong{flex-basis:8rem}
+#catalog-home.mc-v4 .mc-saga-facets button{max-width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+@container(max-width:540px){
+  #catalog-home.mc-v4 .mc-saga-facets strong{flex-basis:100%}
+}

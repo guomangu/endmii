@@ -170,6 +170,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     node.style.setProperty('--hue',String(hue))
     node.dataset.art=String(hue%4)
     node.append(poster,el('span',group.label),el('small',group.total+(group.total===1?' titre':' titres')))
+    if(group.summary?.description) node.append(el('small',group.summary.description,'mc-saga-preview'))
     if(group.local) node.append(el('small','D’après vos dossiers'))
     if(group.ambiguous) node.append(el('small','Ordre à confirmer'))
     if(group.disambiguate){
@@ -179,6 +180,36 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     }
     // A member's poster is not an explicitly chosen collection cover.
     return node
+  }
+  function sagaSummary(summary,families){
+    if(!summary) return
+    const box=el('section','','mc-saga-summary')
+    box.setAttribute('aria-label','Présentation de la saga')
+    if(summary.description) box.append(el('p',summary.description))
+    if(/^https:\/\/www\.wikidata\.org\/wiki\/Q[1-9]\d{0,14}$/.test(summary.source)){
+      const link=el('a','Source · Wikidata')
+      link.href=summary.source
+      link.target='_blank'
+      link.rel='noopener noreferrer'
+      box.append(link)
+    }else if(summary.description) box.append(el('small','Synthèse du catalogue'))
+    const destinations=new Map()
+    for(const family of families) for(const group of family.groups) destinations.set(group.id,family.id)
+    for(const [axis,label] of [['directors','Réalisation'],['studios','Studios'],['genres','Genres']]){
+      const row=el('div','','mc-saga-facets')
+      row.dataset.axis=axis
+      row.setAttribute('role','group')
+      row.setAttribute('aria-label',label)
+      for(const item of summary[axis]||[]){
+        const family=destinations.get(item.id)
+        if(family) row.append(action(item.label,'facet:'+item.id,b=>open({family,group:item.id},b),'mc-group-link'))
+      }
+      if(row.childElementCount){
+        row.prepend(el('strong',label))
+        box.append(row)
+      }
+    }
+    if(box.childElementCount) body.append(box)
   }
   // Two inert spacers keep a continuous native scrollbar for large libraries.
   function railContent(line,g,lifetime){
@@ -441,6 +472,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     }else if(state.library || g){
       const items=(g?.items||plan.items).slice()
       body.append(el('h2',(g?f.label+' · '+g.label:'Toute la bibliothèque')+' · '+items.length))
+      if(f?.id==='saga') sagaSummary(g?.summary,plan.families)
       const sort=el('select')
       sort.setAttribute('aria-label','Trier les œuvres')
       for(const text of ['Ordre proposé','Titre','Année','Ajout récent']) sort.add(new Option(text,text))
