@@ -1,6 +1,6 @@
 # Vérification du client portable
 
-Le test `node portable/tests/catalog-parents-browser.mjs` couvre aussi la saga James Bond et les 36 cartes d’un dossier de films. Pour la revue locale, `--html --films` produit le scénario synthétique à servir avec les ressources portables.
+Le test `node portable/tests/catalog-parents-browser.mjs` couvre aussi les 26 cartes du scénario James Bond, le chargement différé du JPEG final et les 36 cartes d’un dossier de films. Pour la revue locale, `--html --films` produit le scénario synthétique à servir avec les ressources portables.
 
 Pour la navigation depuis un épisode ou une œuvre vers sa série ou sa saga, lancer `node portable/tests/catalog-parents-browser.mjs`. L’option `--html` écrit une page synthétique sur la sortie standard à servir à la racine des ressources portables locales.
 
@@ -35,6 +35,8 @@ dbus-run-session -- xvfb-run -a node portable/tests/catalog-platforms.mjs emulat
 Le premier test utilise un registre de crédits synthétique et 65 œuvres. Le deuxième contrôle le changement de tâche et la reprise. Le troisième expose les modules du client et un coffre synthétique en mémoire uniquement sur la boucle locale avec un préfixe aléatoire. Il crée puis retire une redirection adb. Chromium lance une analyse, GTK modifie un titre et Android le corrige pendant une attente. Le test exige les mêmes données et cartes sur les trois profils, sans nouvelle analyse. Le retour au premier plan est simulé. `catalog-multi-browser.mjs` mesure séparément le délai périodique réel.
 
 Pour tester chaque moteur comme source de la fiche, ajouter successivement `web`, `fedora` et `android` comme dernier argument à la commande `catalog-platforms.mjs`. Les trois profils autorisent la recherche automatique. Le profil choisi ouvre une sélection autorisée et interroge un fournisseur simulé. Le titre nettoyé, l’année de première sortie, l’identifiant, le résumé et la réalisation doivent être reçus par les trois moteurs. Deux corrections manuelles successives doivent conserver les métadonnées. Le test exige trois appels sur le profil émetteur et aucun sur les deux autres. Quand Android reçoit la fiche, le test maintient aussi une file en attente.
+
+Avec l’argument `mixed`, vérifier aussi la navigation de la série vers le film associé et la file ordonnée dans les trois moteurs. Les tests `catalog-store.mjs` couvrent les mises à jour concurrentes d’un épisode double et la protection d’un résumé volontairement absent.
 
 ## Catalogue partagé
 

@@ -1,5 +1,7 @@
 # GUUU · Guide utilisateur
 
+**Version de travail après RC54** — Sous la fiche d’un film, parcourez les cartes de la saga ou, à défaut, celles du dossier parent. **Lire** démarre au film choisi. [Navigation et synchronisation](MEDIA_V2.md#films-associés).
+
 **Nouveautés RC54** — Chaque analyse complète les fiches de la même œuvre. **Arrêter l’analyse** conserve les enrichissements déjà enregistrés.
 
 **Depuis une série ou un album**, choisissez **Voir la fiche** sur un épisode ou une piste. Retrouvez le groupe complet sous la fiche et les autres œuvres de la saga lorsqu’elle est identifiée.
