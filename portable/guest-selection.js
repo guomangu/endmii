@@ -1,17 +1,11 @@
 import {compareEntries,matchesSearch,normalizeSearch} from './sort.js'
 import {media} from './play-queue.js'
 
-const categories = ['Images','Musique','Vidéos','Documents','Autres']
-const types = [
-  /\.(png|jpe?g|gif|webp|heic|avif|bmp|tiff?|svg)$/i,
-  /\.(mp3|wav|ogg|oga|opus|flac|m4a|aac|wma)$/i,
-  /\.(webm|mp4|mov|m4v|mkv|avi|ogv)$/i,
-  /\.(pdf|txt|md|docx?|pptx?|xlsx?|od[tsp]|json|csv|log|srt|vtt)$/i
-]
+import {describeFormat} from './catalog-format.js'
+
+const categories={image:'Images',audio:'Musique',video:'Vidéos',document:'Documents',other:'Autres'}
 export function guestCategory(entry) {
-  if(entry.folder) return 'Dossiers'
-  const index = ['image/','audio/','video/'].findIndex(prefix=>entry.type?.startsWith(prefix))
-  return categories[index >= 0 ? index : types.findIndex(re=>re.test(entry.name))] || 'Autres'
+  return entry.folder?'Dossiers':categories[describeFormat(entry).family]
 }
 
 function check(ok){
