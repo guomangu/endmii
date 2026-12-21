@@ -1,8 +1,8 @@
-# Media Center · RC33 Web et Linux 38
+# Media Center · RC34 Web et Linux 39
 
 ## Parcourir Médias
 
-Le sommaire propose les familles présentes dans la bibliothèque. Chaque œuvre apparaît une seule fois par page. Les répertoires conservent toutes ses appartenances. La recherche et les filtres réduisent la sélection. Ouvrir une fiche puis revenir replace le focus sur la carte consultée. Sur Android le bouton système suit ce parcours. Les commandes secondaires de la fiche sont dans **Plus d’options**. Pour corriger le classement, ouvrir **Gérer la bibliothèque**.
+Le sommaire propose les familles présentes dans la bibliothèque. Chaque œuvre apparaît une fois par groupe. **Dossiers** relie les titres par leur dossier parent et ses ancêtres accessibles. Deux dossiers homonymes restent distincts. Les dossiers de saison peuvent préciser une numérotation compatible sans remplacer une identification contradictoire. Les répertoires conservent toutes ses appartenances. La recherche et les filtres réduisent la sélection. Ouvrir une fiche puis revenir replace le focus sur la carte consultée. Sur Android le bouton système suit ce parcours. Les rôles disponibles sont visibles dans **Distribution**. Utiliser les raccourcis de saison, puis les flèches ou le balayage pour parcourir les épisodes. Les commandes secondaires de la fiche sont dans **Plus d’options**. Pour corriger le classement, ouvrir **Gérer la bibliothèque**.
 
 La recette automatisée est décrite dans [les tests du client](portable/tests/README.md). Les mesures des versions précédentes restent identifiées ci-dessous.
 

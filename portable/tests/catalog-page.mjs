@@ -87,3 +87,13 @@ test('V4 · une œuvre seule en 720p reste visible dans chaque groupe',()=>{
   assert.equal(page.families.find(f=>f.id==='resolution').groups[0].visible[0][0].id,'1')
   check(page)
 })
+
+test('Dossiers · retrouver des œuvres distinctes par leur parent, sans réunir les homonymes',()=>{
+  const folders=new Map([['a',{name:'Cycle',folder:true}],['b',{name:'Cycle',folder:true}],
+    ['s',{name:'Saison 1',parent:'a',folder:true}],['x',{name:'Privé',folder:true,excluded:true}]])
+  const lists=['a','s','b','x'].map((parent,i)=>[{...film(i),parent}])
+  const page=projectPage(lists,undefined,{folderById:id=>folders.get(id),query:'Cycle'})
+  const cycle=page.families.find(f=>f.id==='folder').groups.filter(g=>g.label==='Cycle')
+  assert.deepEqual(cycle.map(g=>g.items.flat().map(r=>r.id)),[['0','1'],['2']])
+  assert.equal(page.items.length,3)
+})

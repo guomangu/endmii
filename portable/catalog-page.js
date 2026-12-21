@@ -5,7 +5,7 @@ const labels={
   resume:'Reprendre',saga:'Sagas',universe:'Univers',series:'Séries',anime:'Animés',
   film:'Films',studio:'Studios',director:'Réalisateurs',music:'Musique',artist:'Artistes',
   manga:'Mangas',podcast:'Podcasts',audiobook:'Livres audio',book:'Livres',
-  country:'Pays',language:'Langues audio',resolution:'Qualité',favorite:'Favoris'
+  country:'Pays',language:'Langues audio',resolution:'Qualité',favorite:'Favoris',folder:'Dossiers'
 }
 const kinds=['film','series','anime','music','manga','podcast','audiobook','book']
 const properties={P179:'saga',P1080:'universe',P272:'studio',P57:'director',P175:'artist',P495:'country',P136:'genre'}
@@ -18,7 +18,7 @@ const isolate=r=>r.separated||r.veto||r.rejectedGroups?.includes(r.group)
 const identity=r=>JSON.stringify([r.type,isolate(r)?r.id:displayKey(r)])
 const year=([r])=>Number(r.year||r.editorial?.year)||Infinity
 
-export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[]}={}){
+export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],folderById}={}){
   const words=search(query).split(' ').filter(Boolean)
   const works=new Map(), seen=new Set(), files=new Map()
   for(const list of lists) for(const row of list){
@@ -44,6 +44,7 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[]}={})
     const memberships=new Map(), matches=new Set([kind]), terms=[]
     if(kind==='anime') matches.add('series')
     if(words.length) terms.push(labels[kind])
+    const parents=new Set()
     for(const row of list){
       const file=files.get(row), e=row.editorial||{}, identified=new Set()
       if(words.length) terms.push(row.title,row.album,row.artist,row.name,row.episodeTitle,row.arc,e.name,...values(row.aliases))
@@ -66,6 +67,16 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[]}={})
           const id=JSON.stringify([family,entity?'entity':'label',entity||normalized])
           memberships.set(id,{family,label})
         }
+      }
+      // Preserve physical membership separately from inferred metadata.
+      // Only resolve authorized folders, never put their names in provider queries.
+      let parent=file.parent
+      for(let depth=0;folderById && parent && !parents.has(parent) && depth<256;depth++){
+        parents.add(parent)
+        const folder=folderById(parent)
+        if(!folder?.folder || folder.trash || folder.trashed || folder.excluded) break
+        add('folder',folder.name,'folder:'+parent)
+        parent=folder.parent
       }
       for(const fact of e.facts||[]){
         const axis=properties[fact.property]

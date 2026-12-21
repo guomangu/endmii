@@ -2,7 +2,7 @@ import {projectPage} from './catalog-page.js'
 import {displayKey,isVerified,groupStats} from './catalog-relations.js'
 
 // Browser history carries an opaque cursor only. Titles and positions stay in this mount.
-export function createBrowser({home,body,button,el,source,opaque,art,representative,title,types,render,visit,signal}){
+export function createBrowser({home,body,button,el,source,folderById,opaque,art,representative,title,types,render,visit,signal}){
   const summary=el('nav','','mc-summary'), bar=el('div','','mc-searchbar')
   const query=el('input')
   query.type='search'
@@ -66,6 +66,7 @@ export function createBrowser({home,body,button,el,source,opaque,art,representat
     trail.push(snapshot)
     state={...state,page:0,term:'',sort:'',detail:null,legacy:null,...patch}
     try{history.pushState({catalog:token,depth:trail.length},'')}catch{}
+    if(patch.filter==='') query.value=''
     visit(state.detail,state.legacy)
     body.querySelector('button')?.focus({preventScroll:true})
     window.scrollTo(0,0)
@@ -263,7 +264,7 @@ export function createBrowser({home,body,button,el,source,opaque,art,representat
   function draw(lists,offsets,unknown,version){
     positions=offsets
     const key=JSON.stringify([version,state.filter,query.value])
-    if(cached?.key!==key) cached={key,plan:projectPage(lists,source,{...state,query:query.value})}
+    if(cached?.key!==key) cached={key,plan:projectPage(lists,source,{...state,folderById,query:query.value})}
     const {plan}=cached
     erase.hidden=!query.value
     const sections=[]
@@ -344,5 +345,18 @@ export function createBrowser({home,body,button,el,source,opaque,art,representat
     window.addEventListener('scroll',track,{signal:tracker.signal,passive:true})
     track()
   }
-  return {mode,draw,reset,close,back,stop,get hasHistory(){return !!trail.length}}
+  function memberships(list){
+    const row=el('nav','','mc-strip mc-memberships')
+    row.setAttribute('aria-label','Groupes de cette œuvre')
+    for(const f of projectPage([list],source,{folderById}).families){
+      for(const g of f.groups){
+        if(g.id===f.id+':all'||f.id==='resume'||f.id==='favorite') continue
+        const chip=action(g.label,'member:'+g.id,b=>open({family:f.id,group:g.id,library:false,filter:''},b))
+        chip.setAttribute('aria-label',f.label+' · '+g.label)
+        row.append(chip)
+      }
+    }
+    return row
+  }
+  return {mode,draw,reset,close,back,stop,memberships,get hasHistory(){return !!trail.length}}
 }

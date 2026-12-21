@@ -689,6 +689,7 @@ export function mount(session,actions){
   home.replaceChildren(categories,toolbar,nav,autoStatus,updates,body,shortcuts)
   let managing=false
   const browse=createBrowser({home,body,button,el,source,opaque,art,representative,title,types,render,signal:session.signal,
+    folderById:id=>!excluded.has(id) && source({id}),
     visit(id,legacy){
       detail=id
       managing=!!legacy
@@ -946,7 +947,9 @@ export function mount(session,actions){
     back.dataset.mediaBack='true'
     body.append(back)
     describe(list)
+    if(!managing) body.append(browse.memberships(list))
     const links=organize.links(list,save,()=>{resetFilters();search.value='';tab='Bibliothèque'})
+    if(!managing) links.querySelector('summary').textContent='Modifier les groupes'
     body.append(links)
     if(session.access==='owner'){
       const edit=el('details'), input=el('input')

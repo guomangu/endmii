@@ -1005,8 +1005,6 @@ body:has(#drive:not([hidden])[data-destination=media] #catalog-home.mc-v4:not([h
 #catalog-home.mc-v4 .mc-detail-cover.mc-square{aspect-ratio:1}
 #catalog-home.mc-v4 .mc-modes{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:1rem}
 #catalog-home.mc-v4 .mc-modes button{border-radius:2rem}
-#catalog-home.mc-v4 .mc-units>details{margin-top:1rem;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:.4rem 1rem}
-#catalog-home.mc-v4 .mc-units>details>summary{padding-block:.75rem;font-size:1.04rem}
 #catalog-home.mc-v4 .mc-version{margin:0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr;gap:.5rem}
 #catalog-home.mc-v4 .mc-version .actions{gap:.4rem}
 #catalog-home.mc-v4 .mc-version p{margin:0}
@@ -1028,7 +1026,9 @@ body:has(#drive:not([hidden])[data-destination=media] #catalog-home.mc-v4:not([h
 #catalog-home .mc-cast small{color:var(--muted)}
 #catalog-home .mc-cast p{max-height:7rem;overflow:auto}
 #catalog-home .mc-jumps{margin-top:1rem;position:sticky;top:0;background:var(--bg);z-index:1}
-#catalog-home .mc-jumps button{border-radius:2rem}
+#catalog-home :is(.mc-jumps,.mc-memberships) button{border-radius:2rem}
+#catalog-home .mc-memberships:empty{display:none}
+#catalog-home .mc-memberships button{background:var(--soft);color:var(--accent)}
 #catalog-home .mc-unit-group{scroll-margin-top:5rem;min-width:0}
 #catalog-home .mc-episodes>:not(button){width:min(92%,20rem);border-radius:14px;padding:.9rem;background:var(--panel);overflow-wrap:anywhere;border:1px solid var(--line)}
 #catalog-home .mc-episodes .mc-version{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem;border:0;padding:0}

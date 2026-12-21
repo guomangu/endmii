@@ -79,11 +79,11 @@ async function verify(browser,width,upgrade){
   },upgrade)
   await context.setOffline(true)
   const capture=name=>page.screenshot({path:output+'/'+name+'-'+width+'.png',fullPage:true})
-  const cards=name=>page.locator('.mc-card').filter({hasText:name})
+  const cards=name=>page.locator('.mc-panel').filter({has:page.getByRole('button',{name:'Tous les titres',exact:true})}).locator('.mc-card').filter({hasText:name})
   await page.locator('.mc-card').first().waitFor()
   if(upgrade){
     await capture('rc31')
-    assert.equal(await cards('Bleach').count(),0)
+    assert.equal(await page.locator('.mc-card').filter({hasText:'Bleach'}).count(),0)
     await page.evaluate(()=>window.runScan('/',false))
   }
   await cards('Bleach').first().waitFor()
@@ -119,7 +119,7 @@ async function verify(browser,width,upgrade){
     await page.getByRole('button',{name:'Gérer la bibliothèque',exact:true}).click()
     await page.getByRole('button',{name:'Restaurer le catalogue précédent',exact:true}).click()
     await page.locator('.mc-card:not([data-type="unknown"])').filter({hasText:'Bleach'}).waitFor({state:'detached'})
-    await cards('Orbite').waitFor()
+    await page.locator('.mc-card').filter({hasText:'Orbite'}).first().waitFor()
     await page.evaluate(()=>window.runScan('/',false))
     await cards('Bleach').waitFor()
   }

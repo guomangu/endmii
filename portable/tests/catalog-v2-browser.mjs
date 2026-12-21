@@ -55,7 +55,7 @@ async function verify(browser,width){
   })
   await context.setOffline(true)
   const cards=name=>page.locator('.mc-card').filter({hasText:name})
-  await cards('Orbite').first().waitFor(); assert.equal(await cards('Orbite').count(),1)
+  await cards('Orbite').first().waitFor(); assert.equal(await page.locator('.mc-panel').filter({hasText:'Les Confins'}).locator('.mc-card').filter({hasText:'Orbite'}).count(),1)
   const manage=page.getByRole('button',{name:'Gérer la bibliothèque',exact:true})
   await manage.click()
   for(const [axis,label] of [['Genres','Science-fiction'],['Univers','Les Confins']]){

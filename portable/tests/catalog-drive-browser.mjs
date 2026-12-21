@@ -230,7 +230,7 @@ try{
     for(const cls of ['mc-cast','mc-episodes']){
       const rail=home.locator('.'+cls).first()
       assert.ok(await rail.evaluate(node=>node.scrollWidth>node.clientWidth))
-      await rail.locator('..').getByRole('button',{name:/^Suivant ·/}).click()
+      await rail.locator('xpath=preceding-sibling::div[1]').getByRole('button',{name:/^Suivant ·/}).click()
       await page.waitForFunction(cls=>document.querySelector('.'+cls).scrollLeft>0,cls)
       await rail.evaluate(node=>node.scrollLeft=0)
     }
