@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {analyze} from '../catalog-engine.js'
+import {analyze,analyzeSteps} from '../catalog-engine.js'
+import {projectPage} from '../catalog-page.js'
 import {deepFiles} from './deep-fixture.mjs'
 import {createJob,legacySource} from '../catalog-job.js'
 import {createCatalog} from '../catalog-store.js'
@@ -75,4 +76,34 @@ test('RC46 · sortie des bonus sans perdre la reprise, les mesures ni une décis
   await job.start(['pack'])
   assert.equal(view.progress.counts.reused,5)
   job.close()
+})
+
+for(const depth of [0,1,3,9,24,48]) test('Coffret de 4 films, 2 séries et 4 OVA · profondeur '+depth,()=>{
+  const entries=deepFiles().filter(e=>['drive','anime','pack'].includes(e.id))
+  let parent='pack'
+  for(let i=0;i<depth;i++){
+    const id='n'+i
+    entries.push({name:'Étage '+i,id,parent,folder:true})
+    parent=id
+  }
+  const video=(name,p=parent)=>entries.push({name,id:'f'+entries.length,parent:p})
+  for(let i=0;i<4;i++){
+    video('Ghost in the Shell - Movie '+(i+1)+' ('+(1995+i)+' - 720p dual audio).mkv')
+    video('Ghost in the Shell (S.A.C) - Special '+(i+1)+' OVA ('+(2005+i)+' - 720p dual audio).mkv')
+  }
+  for(const show of ['Stand Alone Complex','Arise']){
+    entries.push({name:show,id:show,parent,folder:true})
+    for(let i=1;i<=26;i++)video('Ghost in the Shell '+show+' S01E'+String(i).padStart(2,'0')+'.mkv',show)
+  }
+  entries.reverse()
+  const index=new Map(entries.map(e=>[e.id,e]))
+  const {rows}=analyze(entries,['pack'])
+  const {families}=projectPage([rows],row=>index.get(row.id),{folderById:id=>index.get(id)})
+  const groups=families.find(f=>f.id==='saga')?.groups
+  const reuse=new Map(rows.map(r=>[r.id,r]))
+  const count=[...analyzeSteps(entries,['pack'],25,reuse)].at(-1).counts
+  assert.equal(groups?.length,1)
+  assert.equal(groups[0].total,10)
+  assert.equal(groups[0].items.filter(list=>list.length===26).length,2)
+  assert.equal(count.reused,60)
 })

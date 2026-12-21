@@ -1,6 +1,6 @@
 # GUUU portable
 
-Une collection mixte explicite peut réunir films, séries et OVA. Chaque série reste une œuvre dont les épisodes sont accessibles depuis sa carte. Dans `catalog-page.js`, la projection vérifie la chaîne des dossiers accessibles avant de réutiliser un indice mixte reçu du catalogue chiffré. Le test `tests/catalog-sagas.mjs` couvre la réouverture et le retrait des droits.
+Dans la version de travail, une collection mixte explicite peut réunir films, séries et OVA. Chaque série reste une œuvre dont les épisodes sont accessibles depuis sa carte. Dans `catalog-page.js`, la projection vérifie la chaîne des dossiers accessibles avant de réutiliser un indice mixte reçu du catalogue chiffré. Dans `catalog-ui.js`, `unitGroups` ordonne les épisodes de la fiche et de la file. Le lecteur reçoit la liste complète et le fichier de départ. Le test `tests/catalog-sagas.mjs` couvre la réouverture et le retrait des droits.
 
 Dans la RC46, `catalog-technical.js` lit des blocs authentifiés pendant une analyse explicite. `catalog-job.js` conserve les observations tant que la source reste identique. `catalog-art.js` partage un observateur par vue, anticipe les affiches proches de l’écran, limite les traitements simultanés à quatre et les URL temporaires à 96. Tester les [parcours de défilement et de synchronisation](tests/README.md).
 

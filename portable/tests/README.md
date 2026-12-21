@@ -1,5 +1,7 @@
 # Vérification du client portable
 
+Pour la file du lecteur, lancer `node portable/tests/catalog-player-browser.mjs` avec FFmpeg et libvpx. La vidéo WebM passe du 24ᵉ au 25ᵉ épisode, puis le test vérifie les deux boutons de navigation. `catalog-upgrade-browser.mjs` exerce le choix de version en ordre de diffusion. Pour la synchronisation profonde, utiliser le rôle `mixed` avec la commande multi-plateforme ci-dessous. La publication unique doit rendre la même saga et les mêmes files sur les trois moteurs.
+
 Lancer `node --test portable/tests/catalog-deep.mjs` puis `node portable/tests/catalog-deep-browser.mjs` pour contrôler le coffret mixte dans les deux ordres, la sélection limitée et la lecture au milieu de la série sur ordinateur et mobile.
 
 Lancer `node --test portable/tests/catalog-{viewport,art,format}.mjs` puis `node portable/tests/catalog-rails-browser.mjs`. Le parcours Chromium défile vers un JPEG local, repart hors écran puis revient. Il exige zéro lecture au départ et une seule lecture au total. Le scénario sans argument de rôle de `catalog-platforms.mjs` vérifie qu’un seul appareil lit le bloc Matroska synthétique et que les trois obtiennent les mêmes dimensions et langues.

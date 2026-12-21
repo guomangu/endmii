@@ -1,5 +1,7 @@
 # GUUU · Guide utilisateur
 
+**Version de travail après RC46** — [Coffrets mixtes et lecture en série](MEDIA_V2.md#coffrets-mixtes-et-lecture-en-série). Les paquets RC46 publiés précèdent ces corrections.
+
 **Nouveautés RC46** — [Analyse des pistes, affiches et préchargement](MEDIA_V2.md#médiathèque-rc46). Les réglages et le bilan détaillé se trouvent en bas de page.
 
 **Médiathèque RC46** — Le client distingue mieux les titres, années et numéros de volet dans les intégrales. Pour actualiser une sélection, utilisez **Analyser** dans Fichiers. Le [bilan](MEDIA_V2.md#recherches-et-publication) sépare le classement local et les recherches en ligne.

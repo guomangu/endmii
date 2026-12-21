@@ -1,5 +1,11 @@
 # Media Center · RC46 Web, Fedora et Android
 
+## Coffrets mixtes et lecture en série
+
+Dans la version de travail après RC46, sélectionnez dans Fichiers le dossier qui annonce le coffret complet, puis **Analyser ce dossier**. Les dossiers qui dénombrent plusieurs catégories (films, séries, OVA) peuvent former une seule saga, même si les fichiers sont répartis en profondeur. L’analyse d’une seule sous-branche ne déduit pas la saga du nom d’un parent hors sélection. Un OVA nommé et daté peut avoir sa propre fiche. Les bandes-annonces restent des bonus.
+
+Dans la fiche d’une série, **Lire** démarre à l’épisode choisi et **Lire dans l’ordre** au premier. Le lecteur suit les groupes affichés, y compris les épisodes après « Voir la suite ». Une version choisie remplace les autres pour la même position. **Lire la saga** suit le tri des œuvres et développe chaque série dans son ordre par défaut. Les épisodes indisponibles sont écartés.
+
 ## Médiathèque RC46
 
 **Analyser** lit les en-têtes vidéo des fichiers du propriétaire dans la sélection. Cette étape peut consommer du trafic Drive, jusqu’à trois blocs de 4 Mio par vidéo. Elle ne se déclenche pas à la connexion. Les mesures réussies sont conservées dans le catalogue et peuvent être reçues sur les autres appareils autorisés quand le partage du catalogue est actif.
