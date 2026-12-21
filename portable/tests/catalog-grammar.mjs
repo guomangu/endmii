@@ -124,3 +124,13 @@ test('Le nom intégral de diffusion répété précède le numéro, la contradic
   assert.deepEqual([first.title,first.season,first.episodes,first.year],['Astres',2,[1],2005])
   assert.equal(rows.filter(r=>r.review&&!r.season&&!r.episodes).length,2)
 })
+
+test('Variantes de bibliothèque et série explicite hors collection',()=>{
+  for(const name of ['Animes','Animés','Anime','Animation japonaise','Anime VF']){
+    const [row]=analyze([folder(name),folder('Aurore',name),file('01','Aurore')]).rows
+    assert.ok(row.anime&&row.title==='Aurore'&&row.review)
+  }
+  const [named]=analyze([folder('Mes programmes'),file('Aurore.S01E02','Mes programmes')]).rows
+  assert.equal(named.title,'Aurore')
+  assert.equal(named.type,'series')
+})
