@@ -220,13 +220,21 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     window.scrollBy(0,next.getBoundingClientRect().top-y)
     next.focus({preventScroll:true})
   }
+  const titleCount=f=>f.titles+(f.titles===1?' titre':' titres')
+  const familyCount=f=>titleCount(f)+' · '+f.groups.length+(f.groups.length===1?' groupe':' groupes')
   function family(f,offsets){
     f={...f,groups:homeGroups(f)}
     const section=el('section','','mc-family'), head=el('div','','mc-family-head')
     const name=el('h2')
     name.append(action(f.label,'family:'+f.id,b=>open({family:f.id,group:null},b)))
     if(home.dataset.center===f.label && f.groups.length===1) head.hidden=true
-    head.append(name,el('small',f.groups.length+(f.groups.length>1?' groupes':' groupe')))
+    head.append(name)
+    if(f.catalogue){
+      const all=action(titleCount(f),'titles:'+f.id,b=>open({family:f.id,group:f.catalogue.id},b),'mc-group-link')
+      all.setAttribute('aria-label',f.label+' · Voir '+titleCount(f))
+      head.append(all)
+      if(f.groups.length>1) head.append(el('small',f.groups.length+' groupes'))
+    }else head.append(el('small',familyCount(f)))
     section.append(head)
     body.append(section)
     const limit=state.limits[f.id]||10
@@ -329,7 +337,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
       if(state.sort==='Ajout récent') items.sort(([a],[b])=>new Date(source(b).importedAt||0)-new Date(source(a).importedAt||0))
       grid(items,g?.id||'library')
     }else if(f){
-      body.append(el('h2',f.label+' · '+f.groups.length))
+      body.append(el('h2',f.label+' · '+familyCount(f)))
       directory(f,offsets)
     }else{
       // Allocate before mounting rails so offscreen cards stay reserved.
@@ -344,8 +352,8 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
         })
         summary.append(jump)
         if(pages[index].some(g=>g.visible.length)) sections.push({jump,section:family(item,offsets)})
-        else body.append(action(item.label+' · '+item.groups.length,'compact:'+item.id,
-          b=>open({family:item.id,group:null},b),'mc-group-link'))
+        else body.append(action(item.label+' · '+titleCount(item),'compact:'+item.id,
+          b=>open({family:item.id,group:item.catalogue?.id||null},b),'mc-group-link'))
       }
     }
     const footer=el('div','','mc-footer')

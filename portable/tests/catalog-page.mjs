@@ -126,3 +126,18 @@ test('Images · accès par année, format et dossier sans répéter de photo',()
   }
   assert.equal(projectPage(lists,undefined,{...options,filter:'format:jpg'}).items.length,2)
 })
+
+test('36 animés dont 7 enrichis restent accessibles sans dupliquer les cartes entre familles',()=>{
+  const works=Array.from({length:36},(_,i)=>[1,2].map(n=>({
+    type:'series',anime:true,id:i+'-'+n,group:'local'+i,title:'Série '+i,
+    season:1,episodes:[n],...(i<7?{editorial:{provider:'TVmaze',id:i+1,name:'Série '+i}}:{})
+  })))
+  const page=projectPage(works)
+  const anime=page.families.find(f=>f.id==='anime')
+  assert.equal(anime.titles,36)
+  assert.equal(anime.catalogue.items.length,36)
+  const cards=all(page).flatMap(g=>g.visible)
+  assert.equal(cards.length,36)
+  assert.equal(new Set(cards.map(([r])=>r.group)).size,36)
+  assert.ok(cards.every(list=>list.length===2))
+})
