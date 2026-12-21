@@ -146,7 +146,57 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
     groups.sort((a,b)=>Number(b.pinned)-Number(a.pinned)||Number(a.id===id+':all')-Number(b.id===id+':all')||
       b.total-a.total||order.compare(a.label,b.label))
     families.push({id,label,groups})
-    for(const g of groups) g.visible=g.items.slice(0,10)
   }
+  allocate(families.flatMap(f=>f.groups.slice(0,10)))
   return {families,filters,items}
+}
+
+// The projection shares one list object per work across all memberships.
+// Allocate the entire logical page before mounting any of its rails.
+export function allocate(groups){
+  const priority=g=>g.id.startsWith('["resume",')?0:g.pinned?1:2
+  const rows=groups.slice().sort((a,b)=>priority(a)-priority(b)||
+    a.items.length-b.items.length||Number(a.id.endsWith(':all'))-Number(b.id.endsWith(':all')))
+  const owner=new Map()
+  // Find an augmenting path for each first card. A previous group may
+  // exchange its card but can never lose its only preview.
+  for(const start of rows){
+    start.visible=[]
+    const queue=[start], via=new Map([[start,null]])
+    search: for(const group of queue){
+      for(const work of group.items){
+        const previous=owner.get(work)
+        if(previous){
+          if(!via.has(previous)){
+            via.set(previous,[group,work])
+            queue.push(previous)
+          }
+          continue
+        }
+        let next=work, current=group
+        while(current){
+          owner.set(next,current)
+          if(current===start) break
+          ;[current,next]=via.get(current)
+        }
+        break search
+      }
+    }
+  }
+  for(const [work,group] of owner) group.visible.push(work)
+  // Fill remaining slots fairly without rescanning large groups.
+  const cursor=new Map()
+  for(let turn=1;turn<10;turn++) for(const group of rows){
+    if(group.visible.length!==turn) continue
+    let i=cursor.get(group)||0
+    while(i<group.items.length && owner.has(group.items[i])) i++
+    if(i===group.items.length) continue
+    const work=group.items[i]
+    owner.set(work,group)
+    group.visible.push(work)
+    cursor.set(group,i+1)
+  }
+  for(const group of rows){
+    if(group.visible.length>1) group.visible=group.items.filter(work=>owner.get(work)===group)
+  }
 }
