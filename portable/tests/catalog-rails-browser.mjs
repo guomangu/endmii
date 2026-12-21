@@ -40,11 +40,14 @@ async function verify(browser,width,count){
       add(label+'.mkv',add(label,series,true))
     }
     for(let i=1;i<count;i++) add('Horizon '+i+'.S01E01.mkv',root)
-    const sagas=new Map()
+    const sagas=new Map(),container=add('Sagas','',true)
     for(const [name,year,saga] of [
       ['La Mémoire dans la peau',2002,'Jason Bourne'],['La Mort dans la peau',2004,'Jason Bourne'],
       ['Le Transporteur',2002,'Le Transporteur'],['Le Transporteur 2',2005,'Le Transporteur']
-    ]) sagas.set(add(name+'.'+year+'.mkv'),saga)
+    ]){
+      if(!sagas.has(saga)) sagas.set(saga,add(saga,container,true))
+      add(name+'.'+year+'.mkv',sagas.get(saga))
+    }
     const index=new Map(files.map(file=>[file.id,file]))
     const {mount}=await import('/catalog-ui.js')
     const {createCatalog}=await import('/catalog-store.js')
@@ -57,12 +60,12 @@ async function verify(browser,width,count){
     scan.close()
     const store=await session.openMediaCatalog()
     const {rows,state}=await store.load()
-    const updated=rows.filter(row=>sagas.has(row.id)).map(row=>({...row,manual:true,tags:{saga:[sagas.get(row.id)]}}))
+    const updated=[]
     // Simulate RC37 on mobile, where the release directory was part of the key.
     if(innerWidth===390) for(const row of rows) if(row.title==='Inside No 9'){
       updated.push({...row,seriesRoot:row.parent,group:JSON.stringify(['series','inside no 9',row.parent])})
     }
-    await store.save(updated,state)
+    if(updated.length) await store.save(updated,state)
     store.close()
     await open().load()
   },count)

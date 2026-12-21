@@ -131,6 +131,8 @@ export function createIndex(lists,source=r=>r,localAxes){
     if(file.favorite===true||row.favorite===true) add('favorite','Oui')
     else if(Array.isArray(row.favorite)) add('favorite',row.favorite)
     if(row.type==='series') add('series',verifiedName||row.title,verifiedName?'editorial':'local')
+    if(row.sagaHint&&!row.separated&&!row.veto) add('saga',row.sagaHint.label,'folder')
+    for(const relation of e.sagaRelations||[]) add('saga',relation.label||relation.id,'editorial')
     add('genre',row.genres)
     add('extension',/\.([a-z0-9]{1,12})$/i.exec(row.name||file.name)?.[1].toLowerCase())
     if(row.type==='series' && e.provider==='TVmaze' && e.genres?.includes('Anime')) add('anime','Oui','editorial')
