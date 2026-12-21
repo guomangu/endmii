@@ -1,5 +1,7 @@
 # GUUU portable
 
+Depuis une série ou un album, **Voir la fiche** ouvre un épisode ou une piste. La liste ordonnée du groupe apparaît sous la fiche, avec le média sélectionné et des commandes pour parcourir les longues listes. **Lire** démarre à cet endroit. Les autres œuvres des sagas sont accessibles plus bas. **Retour** retrouve la fiche précédente.
+
 Chaque analyse complète le catalogue existant. **Arrêter l’analyse** interrompt les recherches et conserve les métadonnées déjà enregistrées. **Annuler la modification** reste disponible pour revenir sur une correction manuelle.
 
 Dans **Gérer la bibliothèque**, ouvrez **Fiches et illustrations en ligne** ou **Identifier mes médias** pour régler le budget de métadonnées. Le compteur local additionne les départs de tous les comptes et services sur ce client pendant les 24 dernières heures. Par défaut, le mode automatique respecte le rythme et les délais des services sans plafond quotidien local. Saisissez un nombre pour fixer un plafond ou zéro pour suspendre les recherches réseau. Pour rétablir le mode automatique, videz le champ et choisissez **Appliquer le budget**. Le changement conserve les consentements et dépenses existantes. Une attente due uniquement au budget local est réévaluée sans contourner les reports des services.

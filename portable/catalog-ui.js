@@ -5,7 +5,7 @@ import {centerGroups} from './catalog-centers.js'
 import {createBrowser} from './catalog-browser.js'
 import {planPage} from './catalog-views.js'
 import {organizer} from './catalog-organize.js'
-import {seriesComponent,resolveWorks,isVerified,displayKey,groupStats,relatedSources,memberships} from './catalog-relations.js'
+import {parentMedia,seriesComponent,resolveWorks,isVerified,displayKey,groupStats,relatedSources,memberships} from './catalog-relations.js'
 import {artworkView,workAsset,videoPosters} from './catalog-art.js'
 import {compareRows} from './catalog-engine.js'
 import {createJob,legacySource,parserStamp} from './catalog-job.js'
@@ -1750,10 +1750,31 @@ export function mount(session,actions){
     if(!rows.length) return stale()
     return play(rows)
   }
-  function showDetail(list){
+  const detailTrail=[]
+  function showDetail(list,active){
+    function visitRelative(row,single){
+      const id=displayKey(row)
+      if(!source(row)||!active.get(id)?.includes(row)) return stale()
+      if(detailTrail.length>=32) detailTrail.shift()
+      detailTrail.push({detail,lastCard,y:window.scrollY,offsets:[...body.querySelectorAll('.mc-strip')].map(node=>node.scrollLeft)})
+      detail=id
+      lastCard=single?{source:row.id,perFile:true}:null
+      render()
+      body.querySelector('[data-media-back]')?.focus()
+      window.scrollTo(0,0)
+    }
     list.sort(compareRows)
     const first=representative(list)
     const back=button('← Retour',()=>{
+      const previous=detailTrail.pop()
+      if(previous){
+        detail=previous.detail
+        lastCard=previous.lastCard
+        render()
+        body.querySelectorAll('.mc-strip').forEach((node,i)=>{node.scrollLeft=previous.offsets[i]||0})
+        window.scrollTo(0,previous.y)
+        return
+      }
       if(!managing && browse.hasHistory) return browse.back()
       detail=null;render()
 
@@ -1766,11 +1787,11 @@ export function mount(session,actions){
     let playbackSlots=[]
     const choices=new Map()
     function orderedRows(selected){
-      if(first.type!=='series') return list
+      if(first.type!=='series'&&!isolated) return list
       return playableRows(playbackSlots,choices,selected)
     }
     function playFrom(selected){
-      if(selected&&selected.type!=='series') return play([selected])
+      if(selected&&selected.type!=='series'&&!isolated) return play([selected])
       const ordered=orderedRows(selected)
       const index=selected?ordered.indexOf(selected):0
       if(index<0||!ordered.length) return stale()
@@ -1778,7 +1799,7 @@ export function mount(session,actions){
       return actions.play(entries,entries[index])
     }
     function applyOrder(action){
-      const ordered=orderedRows()
+      const ordered=isolated?list:orderedRows()
       if(!ordered.length) return stale()
       return action(ordered)
     }
@@ -1792,8 +1813,11 @@ export function mount(session,actions){
       'Recherche automatique · '+yes(result.automatic),'Fiche obtenue · '+yes(result.record),
       'Épisodes reliés à une fiche distante · '+result.linked].join(' — ')),imageState)
     if(result.blockers.length) why.append(el('p',result.blockers.join(' · ')))
-    const membershipsForWork=sagaNames(first).length?sagaGroups(groups.values()).filter(g=>
+    const membershipsForWork=sagaNames(first).length?sagaGroups(active.values()).filter(g=>
       g.items.some(work=>work.some(row=>row.id===first.id))):[]
+    const {siblings,sagas}=parentMedia(first,active,source,membershipsForWork)
+    const isolated=list.length===1&&siblings.length>1
+    const unitsList=isolated?siblings:list
     for(const group of membershipsForWork){
       const {id,label:name,local,ambiguous}=group
       const hint=first.sagaHint
@@ -1911,7 +1935,7 @@ export function mount(session,actions){
     }
     const tools=el('div','','actions')
     if(audio(first.type)){
-      tools.append(button('Lire dans l’ordre',()=>play(list),'primary'),button('Mélanger',()=>{
+      tools.append(button('Lire dans l’ordre',()=>isolated?playFrom():play(list),'primary'),button('Mélanger',()=>{
         const shuffled=list.slice()
         for(let i=shuffled.length-1;i>0;i--){
           const j=Math.floor(Math.random()*(i+1))
@@ -1935,13 +1959,34 @@ export function mount(session,actions){
       }).catch(()=>{}).finally(()=>{if(detailPending===pending) detailPending=undefined})
     }
     const units=el('div','','mc-units')
+    if(isolated){
+      units.classList.add('mc-parent-units')
+      body.append(version(first,playFrom))
+    }
     body.append(units)
+    for(const saga of sagas){
+      const panel=el('section','','mc-parent-saga')
+      const rail=horizontalList(panel,'Dans la saga · '+saga.label,'mc-saga-links')
+      let offset=0
+      const more=button('Voir la suite',append)
+      function append(){
+        more.remove()
+        for(const work of saga.items.slice(offset,offset+30)){
+          const row=representative(work)
+          rail.append(button(title(row),()=>visitRelative(row,false)))
+        }
+        offset+=30
+        if(offset<saga.items.length) rail.append(more)
+      }
+      append()
+      body.append(panel)
+    }
     const positions=new Map()
-    for(const row of list){
+    for(const row of unitsList){
       const episode=verifiedBroadcast(row)
       if(episode) positions.set(row,episode)
     }
-    const hasArcs=list.some(row=>row.arc)
+    const hasArcs=unitsList.some(row=>row.arc)
     const modes=el('div','','mc-modes')
     function addMode(id,label){
       const option=button(label,()=>drawUnits(id))
@@ -1956,7 +2001,18 @@ export function mount(session,actions){
     function drawUnits(mode){
       for(const option of modes.children) option.setAttribute('aria-pressed',String(option.dataset.mode===mode))
       units.replaceChildren()
-      const groups=unitGroups(list,mode,positions)
+      if(isolated) units.append(el('h2',(first.type==='series'?'Toute la série · ':'Tout l’album · ')+title(first)))
+      function unit(row){
+        const panel=version(row,playFrom)
+        if(isolated&&row===first){
+          panel.setAttribute('aria-current','true')
+          panel.prepend(el('strong',first.type==='series'?'Épisode sélectionné':'Piste sélectionnée'))
+        }else if(unitsList.length>1&&(row.type==='series'||audio(row.type))){
+          panel.append(button('Voir la fiche',()=>visitRelative(row,true)))
+        }
+        return panel
+      }
+      const groups=unitGroups(unitsList,mode,positions)
       playbackSlots=[...groups.values()].flat()
       choices.clear()
       const jumps=el('nav','','mc-strip mc-jumps')
@@ -1977,13 +2033,24 @@ export function mount(session,actions){
           })
           jumps.append(jump)
         }
-        let offset=0
+        const selected=isolated?items.findIndex(slot=>slot.includes(first)):-1
+        let start=selected>29?Math.max(0,selected-2):0,offset=start
         const more=button('Voir la suite',append)
+        const earlier=button('Voir les précédents',()=>{
+          const anchor=earlier.nextElementSibling
+          const x=anchor.getBoundingClientRect().left
+          const end=start
+          start=Math.max(0,start-30)
+          insert(start,end,anchor)
+          earlier.hidden=!start
+          section.scrollLeft+=anchor.getBoundingClientRect().left-x
+        })
+        if(start) section.append(earlier)
         section.append(more)
-        function append(){
-          for(const rows of items.slice(offset,offset+30)){
+        function insert(from,to,before){
+          for(const rows of items.slice(from,to)){
             const first=rows[0]
-            if(rows.length===1){section.insertBefore(version(first,playFrom),more);continue}
+            if(rows.length===1){section.insertBefore(unit(first),before);continue}
             const box=el('div'), select=el('select'), current=el('div')
             select.setAttribute('aria-label','Version de l’épisode '+first.absolute)
             for(const [i,row] of rows.entries()){
@@ -1991,22 +2058,30 @@ export function mount(session,actions){
               const text=['Version '+(i+1),row.edition,technicalLabels(row,file).quality,file?.name?.split('.').pop()?.toUpperCase()].filter(Boolean)
               select.add(new Option(text.join(' · '),row.id))
             }
+            if(isolated&&rows.some(row=>row.id===list[0].id)) select.value=list[0].id
             select.onchange=()=>{
               const row=rows[select.selectedIndex]
               if(row && source(row)){
                 choices.set(rows,row)
-                current.replaceChildren(version(row,playFrom))
+                current.replaceChildren(unit(row))
               }
             }
             select.onchange()
             box.append(select,current)
-            section.insertBefore(box,more)
+            section.insertBefore(box,before)
           }
+        }
+        function append(){
+          insert(offset,offset+30,more)
           offset+=30
           more.hidden=offset>=items.length
         }
         units.append(panel)
         append()
+        if(selected>=0){
+          const node=section.querySelector('[aria-current=true]')
+          if(node) section.scrollLeft+=node.getBoundingClientRect().left-section.getBoundingClientRect().left
+        }
       }
     }
   }
@@ -2248,6 +2323,7 @@ export function mount(session,actions){
   }
   function render(){
     detailPending=undefined
+    if(!detail) detailTrail.length=0
     art.clear()
     if(closed || home.hidden) return
     if(!available || session.revision!==revision) rebuild()
@@ -2347,7 +2423,7 @@ export function mount(session,actions){
       // A file card owns its detail, including its preview and edit actions.
       const primary=active.get(detail).filter(row=>source(row)&&(!lastCard?.perFile||lastCard.source===row.id))
       if(!primary.length){detail=null;return render()}
-      showDetail(primary)
+      showDetail(primary,active)
       // Secondary editions remain distinct from the main group for bulk changes.
       const linkedIds=new Set()
       if(secondary.size) for(const group of new Set(primary.map(key))){
@@ -2375,6 +2451,7 @@ export function mount(session,actions){
       return
     }
     detail=null
+    detailTrail.length=0
     if(!active.size){
       if(center && browsing){
         body.append(el('p','Aucun contenu dans cette catégorie.'),button('Ouvrir Fichiers',actions.files))
