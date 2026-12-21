@@ -60,6 +60,24 @@ export function related(entity,legacy=false){
   if(legacy || ids.length<=48) return ids.slice(0,48)
   return [...new Set(Array.from({length:30},(_,i)=>lists.map(list=>list[i])).flat().filter(Boolean))].slice(0,48)
 }
+// Ignore statement order. Prefer dates of preferred rank, then the earliest
+// precise release within that rank, even if a later reissue appears first.
+function statementYear(entity,property){
+  const statements=entity.claims?.[property]
+  if(!Array.isArray(statements)) return
+  let preferred,normal
+  for(const claim of statements.slice(0,60)){
+    if(claim?.rank==='deprecated') continue
+    const time=claim?.mainsnak?.datavalue?.value
+    if(!Number.isInteger(time?.precision)||time.precision<9||time.precision>14) continue
+    const year=/^\+(\d{4})-/.exec(time.time)?.[1]
+    if(!year) continue
+    if(claim.rank==='preferred'){
+      if(!preferred||year<preferred) preferred=year
+    }else if(!normal||year<normal) normal=year
+  }
+  return preferred||normal
+}
 // Only explicit instance-of statements can attest a type. Leave
 // unrecognized subclasses undecided instead of guessing from a description.
 const kinds=new Map([['Q11424','film'],['Q482994','music'],['Q208569','music'],
@@ -114,10 +132,11 @@ export function entityDetails(entity,people={}){
     if(position&&label(id)) trackDetails.push({id,parent:entity.id,disc:Number(position[1]||1),
       number:Number(position[2]),title:label(id)})
   }
-  const time=values(entity,'P577')[0]||values(entity,'P569')[0]
-  const year=time?.precision>=9?/^\+(\d{4})-/.exec(time.time)?.[1]:''
+  // A birth date may describe an artist but cannot establish a release.
+  const year=statementYear(entity,'P577')
+  const dates=year||(instanceOf.includes('Q5')?statementYear(entity,'P569'):undefined)
   return compact({id:entity.id,instanceOf,verifiedType,name:translated(entity.labels),summary:translated(entity.descriptions,600),
-    year,dates:year,cast,sagaRelations,genres:names('P136'),saga:names('P179')[0],
+    year,dates,cast,sagaRelations,genres:names('P136'),saga:names('P179')[0],
     facts,universes:names('P1080'),studios:names('P272'),directors:names('P57'),artists:names('P175'),sagas:names('P179'),
     countries:names('P495'),languages:names('P364'),
     artist:names('P175').join(', '),country:names('P495')[0],language:names('P364')[0],tracks:names('P658'),trackDetails})

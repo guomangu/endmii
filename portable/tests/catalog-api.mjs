@@ -175,3 +175,16 @@ test('Une source au-delà des 2 000 positions reste documentée sans annoncer la
   assert.equal(last.editorial.episodes[0].title,'Ép. 2001')
   assert.equal(last.editorial.coverage,'partial')
 })
+
+test('Dates Wikidata · une réédition, un rang déprécié ou une naissance ne déterminent pas le film',()=>{
+  const claim=(value,rank='normal')=>({rank,mainsnak:{datavalue:{value}}})
+  const date=(year,rank,precision=11)=>claim({time:'+'+year+'-01-01T00:00:00Z',precision},rank)
+  const read=claims=>entityDetails({id:'Q42',labels:{fr:{value:'Aube'}},claims})
+  const releases=[date(2023),date(2019),date(1999,'deprecated'),date(1980,'normal',8)]
+  assert.equal(read({P577:releases}).year,'2019')
+  assert.equal(read({P577:releases.reverse()}).year,'2019')
+  assert.equal(read({P577:[...releases,date(2021,'preferred')]}).year,'2021')
+  const birth={P569:[date(2019)]}
+  assert.equal(read(birth).year,undefined)
+  assert.equal(read({...birth,P31:[claim({id:'Q5'})]}).dates,'2019')
+})
