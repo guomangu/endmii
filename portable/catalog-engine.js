@@ -289,7 +289,8 @@ function classify(e,folders,stem,isAudio,neighbours,sequence){
     if(spoken(row,folders,label,tags)) return row
     const folder=disc?above:parent, performer=disc?third:above
     const full=/^(.+?) - (.+?) - (\d{1,3}) - (.+)$/.exec(label)
-    const number=/^(?:(?:(?:cd|disc|disque) ?)?(\d{1,2})[- ])?(\d{1,3})(?: sur \d+)?(?: (?:- )?(.+))?$/i.exec(label)
+    const trackLabel=label.replace(/^(\d{1,3}) *- *(?=\p{L})/u,'$1 - ')
+    const number=/^(?:(?:(?:cd|disc|disque) ?)?(\d{1,2})[- ])?(\d{1,3})(?: sur \d+)?(?: (?:- )?(.+))?$/i.exec(trackLabel)
     const parts=(number?.[3]||(!full&&!number&&label.includes(' - ')?label:'')).split(' - ').filter(Boolean)
     if(genre.test(folder)||genre.test(performer)) row.genre=genre.test(folder)?folder:performer
     const album=tags.album||full?.[2]||(!generic.test(folder)&&!genre.test(folder)?folder:'')
@@ -313,6 +314,9 @@ function classify(e,folders,stem,isAudio,neighbours,sequence){
     if(credits.length) row.artists=[...new Set(credits)]
     if(/\bremix\b/i.test(title)) row.mix='remix'
     if((tags.track&&number&&+tags.track!==+number[2])||
+       (tags.track&&full&&+tags.track!==+full[3])||
+       (tags.disc&&number?.[1]&&+tags.disc!==+number[1])||
+       (tags.albumArtist&&full&&comparable(tags.albumArtist)!==comparable(full[1]))||
        (tags.disc&&disc&&+tags.disc!==+disc[1])||
        (disc&&number?.[1]&&+disc[1]!==+number[1])||
        (tags.album&&full&&key(tags.album)!==key(full[2]))){
@@ -436,19 +440,25 @@ function classify(e,folders,stem,isAudio,neighbours,sequence){
     }
     row.date=value
   }
-  const series=episodePattern.exec(label)
+  // Convert compact repeated positions to the existing bounded E-list grammar.
+  const episodeLabel=label.replace(/(?:^| )\d{1,2}(?:[x×]\d{1,3})+\b/giu,
+    value=>value.replace(/^( ?)(\d{1,2})/u,'$1S$2').replace(/[x×]/giu,'E'))
+  const revision=/(?:^| )s\d{1,3}e\d{1,4}v([1-9]\d?)$/iu.exec(episodeLabel)
+  if(revision) row.releaseRevision=Number(revision[1])
+  const positionLabel=revision?episodeLabel.slice(0,-revision[1].length-1):episodeLabel
+  const series=episodePattern.exec(positionLabel)
   const numeric=/^\d{1,3}$/.test(label)
   // The folder supplies the season, never a conflicting show identity.
   const ownTitle=contextTitle?.replace(/ \((?:19|20)\d\d\)$/,'')
   const matchesShow=value=>ownTitle&&!generic.test(ownTitle)&&comparable(value)===comparable(ownTitle)
   const named=!series&&season&&/^(.+?) +[-–—] +(\d{1,3})(?: +[-–—] +(.+))?$/.exec(label)
   const numbered=named&&matchesShow(named[1])?[null,named[2]]:season&&/^(\d{1,3}) +[-–—] +(?=\p{L})/u.exec(label)
-  if(series||season&&numeric||numbered){
+  if(series||season&&numeric&&!resolution(Number(label))||numbered){
     const n=series?.[1]??series?.[3]
     const first=Number(series?.[2]??series?.[4]??series?.[5]??numbered?.[1]??label)
-    const prefix=series?label.slice(0,series.index).trim().replace(/ +[-–—]$/,''):''
+    const prefix=series?positionLabel.slice(0,series.index).trim().replace(/ +[-–—]$/,''):''
     const title=matchesShow(prefix)?contextTitle:prefix||contextTitle
-    const suffix=series?label.slice(series.index+series[0].length):''
+    const suffix=series?positionLabel.slice(series.index+series[0].length):''
     const episodes=episodeNumbers(first,suffix)
     if(!episodes){ row.reason='Numérotation multiple incohérente'; return row }
     if(n!=null&&season&&+n!==+season[1]){ row.reason='Saisons contradictoires'; return row }
