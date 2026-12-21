@@ -125,3 +125,33 @@ test('Un alias inter-dossiers expire si une preuve est retirée du périmètre',
   const remaining=resolveWorks([cards.get('a'),cards.get('c')])
   assert.notEqual(displayKey(remaining.get('a')),displayKey(remaining.get('c')))
 })
+
+test('RC37 · dossiers de diffusion distincts, une seule fiche sans réécriture des décisions',()=>{
+  const folders=new Map()
+  const folder=(id,name,parent='')=>folders.set(id,{id,name,parent,folder:true})
+  const get=id=>folders.get(id)
+  folder('library','Séries')
+  folder('show','Inside No. 9','library')
+  const rows=[]
+  for(let season=1;season<=3;season++){
+    folder('s'+season,'Saison '+season,'show')
+    for(let n=1;n<=6;n++){
+      const id=season+'-'+n, root='release'+id
+      folder(root,'Inside.No.9.S0'+season+'E0'+n+'.MULTi.1080p.WEB-DL.x264','s'+season)
+      rows.push(Object.freeze({id,group:JSON.stringify(['series','inside no 9',root]),
+        type:'series',title:'Inside No 9',season,episodes:[n],seriesRoot:root,parent:root}))
+    }
+  }
+  const keys=(rows,lookup=get)=>new Set([...resolveWorks(rows,lookup).values()].map(displayKey))
+  assert.equal(keys(rows).size,1)
+  assert.equal(keys(resolveWorks(rows,get).values(),()=>undefined).size,1)
+  assert.equal(keys(rows,()=>undefined).size,18)
+  for(const patch of [{manual:true},{rejectedGroups:['old']},{year:2009},{edition:'US'},{season:4},{veto:true}]){
+    assert.equal(keys([{...rows[0],...patch},...rows.slice(1)]).size,2)
+  }
+  const edited=rows.slice(0,2).map((row,i)=>({...row,editorial:{id:5+i,provider:'TVmaze',automatic:true}}))
+  assert.equal(keys(edited).size,2)
+  folder('alt','Inside No 9','library')
+  folder('s3','Saison 3','alt')
+  assert.equal(keys(rows).size,2)
+})
