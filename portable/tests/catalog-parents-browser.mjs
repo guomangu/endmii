@@ -13,6 +13,9 @@ const films=[{id:'bond',name:'james bond - intégrale des 26 films (1962 - 2015)
   {id:'films',name:'Films',parent:'',folder:true}]
 for(const [i,title] of ['Dr No','From Russia With Love','Goldfinger'].entries())
   films.push({id:'b'+i,parent:'bond',name:(1962+i)+' '+title+' MULTI 1080p BluRay x265 AC3-Dam.mkv'})
+// Complete the 26-title collection with synthetic films in reverse order.
+for(let i=25;i>=3;i--) films.push({id:'b'+i,parent:'bond',
+  name:(1962+i*2)+' Mission '+String.fromCharCode(65+i)+' Horizon MULTI 1080p.mkv'})
 for(let i=35;i>=0;i--) films.push({id:'f'+i,parent:'films',
   name:(i===0?'Aube':'Rivage du Lac '+String.fromCharCode(65+i%26)+'a')+'.'+(1980+i)+'.mkv'})
 
@@ -110,12 +113,13 @@ async function verify(browser,width){
   await works.filter({hasText:/Dr No/i}).first().click()
   const bonds=saga.locator('.mc-film-rail .mc-film-card')
   await bonds.nth(2).waitFor()
-  assert.equal(await bonds.count(),3)
-  assert.equal(await bonds.locator('.mc-film-cover').count(),3)
+  assert.equal(await bonds.count(),26)
+  assert.equal(await bonds.locator('.mc-film-cover').count(),26)
+  assert.ok(await saga.locator('.mc-film-rail').evaluate(el=>el.scrollWidth>el.clientWidth))
   assert.match(await bonds.first().innerText(),/1962/)
   assert.equal(await bonds.first().getAttribute('aria-current'),'true')
   await button(bonds.nth(1),'Lire').click()
-  assert.deepEqual(await page.evaluate(()=>window.result),[['b0','b1','b2'],'b1'])
+  assert.deepEqual(await page.evaluate(()=>window.result),[Array.from({length:26},(_,i)=>'b'+i),'b1'])
   await button(bonds.nth(1),'Voir la fiche').click()
   assert.equal(await bonds.nth(1).getAttribute('aria-current'),'true')
   await back()
