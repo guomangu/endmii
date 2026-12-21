@@ -163,7 +163,9 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
     }
     groups.sort((a,b)=>Number(b.pinned)-Number(a.pinned)||Number(a.id===id+':all')-Number(b.id===id+':all')||
       b.total-a.total||order.compare(a.label,b.label))
-    families.push({id,label,groups})
+    const catalogue=groups.find(g=>g.id===id+':all')
+    const titles=catalogue?.total??new Set(groups.flatMap(g=>g.items)).size
+    families.push({id,label,groups,titles,catalogue})
   }
   allocate(families.flatMap(f=>homeGroups(f).slice(0,10)))
   return {families,filters,items,pending}
@@ -213,6 +215,17 @@ export function allocate(groups){
     owner.set(work,group)
     group.visible.push(work)
     cursor.set(group,i+1)
+  }
+  // Keep the first grid page of series reachable in the rail, after sharing
+  // previews fairly with all other sections. Never duplicate a reserved card.
+  for(const group of rows){
+    if(group.id!=='anime:all'&&group.id!=='series:all') continue
+    for(const work of group.items){
+      if(group.visible.length>=48) break
+      if(owner.has(work)) continue
+      owner.set(work,group)
+      group.visible.push(work)
+    }
   }
   for(const group of rows){
     if(group.visible.length>1) group.visible=group.items.filter(work=>owner.get(work)===group)
