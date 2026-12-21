@@ -2,6 +2,8 @@
 
 **Médiathèque RC43** — Le client distingue mieux les titres, années et numéros de volet dans les intégrales. Pour actualiser une sélection, utilisez **Analyser** dans Fichiers. Le [bilan](MEDIA_V2.md#recherches-et-publication) sépare le classement local et les recherches en ligne.
 
+**Version de développement après RC43** — Dans Médias → Vidéos, faites défiler les genres horizontalement. Ouvrez une saga pour lire sa présentation et explorer les autres œuvres du même studio, du même réalisateur ou du même genre. [Détails et limites](MEDIA_V2.md#collections-après-rc43).
+
 GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre stockage S3. Un **bucket** est un conteneur de stockage. Un **espace GUUU** est un coffre chiffré dans ce conteneur. Plusieurs espaces peuvent partager un bucket si le fournisseur sait isoler leurs droits.
 
 **Une application GUUU et un stockage S3 suffisent.** Le site Web permet aux personnes sans application d’ouvrir les liens dans leur navigateur. Vous pouvez héberger vous-même cette interface statique.

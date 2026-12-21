@@ -1,5 +1,13 @@
 # Media Center · RC43 Web, Fedora et Android
 
+## Collections après RC43
+
+La grammaire vidéo 18 reconnaît une année initiale suivie du titre dans une intégrale ou devant des indications de diffusion reconnues. Le nom du dossier ne fournit jamais une année commune aux films. Les fichiers NFO et les affiches restent des annexes. Une fiche traduite peut correspondre à un titre anglais si la recherche et la fiche permettent de le vérifier avec le type film et la même année. Les choix manuels restent prioritaires.
+
+La présentation de saga utilise la description de la relation Wikidata P179 déjà reçue. À défaut, le catalogue indique le nombre d’œuvres et les années connues. Les liens de réalisation, de studio et de genre viennent des œuvres disponibles. Ouvrir la saga ne lance aucune recherche. Une ancienne fiche peut attendre son prochain enrichissement avant de fournir la description.
+
+Les groupes les plus fournis passent en tête, en conservant les raccourcis de reprise et les épingles. Les volets gardent leur ordre de lecture. Un film peut figurer dans plusieurs rangées de genres.
+
 ## Reconnaissance et synchronisation RC43
 
 Au déverrouillage d’un profil propriétaire qui a autorisé l’analyse automatique, les anciennes fiches à reclasser peuvent déclencher un nouvel inventaire de la sélection, même si le Drive est inchangé. Le classement reconnaît davantage de suffixes techniques après une année. Une réédition placée en tête des réponses ne détermine plus à elle seule l’année de sortie. Le client privilégie le rang préféré puis l’année précise la plus ancienne de ce rang.

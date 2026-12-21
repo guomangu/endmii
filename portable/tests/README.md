@@ -4,6 +4,8 @@
 
 Lancer `node --test portable/tests/catalog-{chaos,collections,recognition,automatic,knowledge,online,summary}.mjs`. Le test `catalog-chaos.mjs` examine 2 400 variantes puis inverse leur ordre avec une analyse par blocs. Les assertions portent sur le titre réellement admissible, l’année et les regroupements. Les jeux synthétiques couvrent les préfixes de diffusion, les séries de 95 vidéos avec ou sans titre et année, les captures personnelles et la distinction entre ordre local et identité publique. Le scénario de 46 films avance une horloge simulée entre les réponses et exige 50 départs, 4 associations conservées et 1 rejet localisé.
 
+Le test de collections distingue deux MKV Bond et quatre annexes. Les lots de 26 et 28 œuvres sont synthétiques. La migration depuis la grammaire 17 est couverte par `catalog-login-browser.mjs`. Dans `catalog-platforms.mjs`, contrôler également le studio et la description P179 après chaque transfert et correction.
+
 ## Connexion et analyse
 
 Depuis la racine, lancer `node portable/tests/catalog-login-browser.mjs` avec Chromium et Playwright. Le test compare les phases, les requêtes simulées et la série associée au démarrage et via la commande Analyser. Il vérifie également la reprise à budget constant, le retour après épuisement, la relance volontaire et un changement du Drive. Une fiche inconnue à la version 16 de la grammaire vidéo est également réexaminée une seule fois après mise à jour. Le coffre chiffré est synthétique. Le test intercepte toutes les requêtes.
