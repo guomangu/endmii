@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-21T14:49:05+01:00_
+_Dernière mise à jour : 2026-12-21T14:49:40+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -42,5 +42,3 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Prévoir la conversion vidéo progressive côté émetteur quand la TV refuse le codec, avec générations de segments et reprise à une image clé. Étudier la mutualisation persistante des fiches, la couverture Commons automatique et la migration simultanée de deux appareils. Isoler les neuf ouvertures IndexedDB du lanceur Windows simulé, reproductibles sur RC31.
 - [-] **112b · Recette V5 sur installation et corpus d’origine** (`BLOCKED` — 2026-12-21T03:11:33+01:00)
   - Corpus ZIP de l’audit absent et aucune installation personnelle de test disponible dans cette recette isolée. Reprendre avec le kit original et un profil de qualification autorisé pour la PWA installée, le RPM installé et les métadonnées réelles. Comparatif synthétique et limites dans MEDIA_V2.md.
-- [ ] **RC38 · Réanalyse, enrichissement et illustrations du Media Center** (`IN_PROGRESS` — 2026-12-21T14:42:05+01:00)
-  - Lots fusionnés et vérifiés par QA. En cours de validation globale, revue documentaire, contrôles des illustrations et du bilan.
