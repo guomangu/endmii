@@ -640,7 +640,8 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
     if(managed&&(await manifest())?.generation!==generation) await load(undefined,false)
     if(recovered) throw new Error('Catalogue restauré en lecture seule.')
     const settings=managed?await preferences(options):{shared:true,state}
-    const info={shared:settings.shared,received:0,published:0,blocked:0}
+    const settingsChanged=['excludedFolders','folderRules','savedViews'].some(field=>!equal(settings.state[field],state[field]))
+    const info={shared:settings.shared,received:0,published:0,blocked:0,settingsChanged,localChanged:generation!==initial}
     const result=async()=>{
       if(!managed) return view(options)
       info.revision=await sha256([...sent].sort().join(''))

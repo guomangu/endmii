@@ -735,12 +735,12 @@ export function mount(session,actions){
           await job.checkpoint({policyPending:false})
           policyPending=false
         }
-        if(!valid()||!result||!result.received&&!result.published&&!result.blocked&&result.unchanged&&!force) return
+        if(!valid()||!result||!result.received&&!result.published&&!result.blocked&&!result.settingsChanged&&!result.localChanged&&!force) return
         const ready=await present(valid,run)
         if(!valid()) return
         const phase=result.blocked||!ready?'partial':'received'
         finalNote=result.blocked?'Publication partielle · sources en attente de droits':
-          !ready?'Catalogue enregistré · affichage en attente':result.received?'Catalogue reçu du coffre':
+          !ready?'Catalogue enregistré · affichage en attente':result.received||result.settingsChanged||result.localChanged?'Catalogue reçu du coffre':
           remoteCatalog?'Catalogue publié':'Partage désactivé'
         notify(run,phase,{...result,summary:finalNote})
         status()
