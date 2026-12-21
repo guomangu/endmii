@@ -1,3 +1,5 @@
+import {audio,video,describeFormat} from './catalog-format.js'
+import {separators,comparable,datedTitle,genre,positionAfterTitle,resolution,atypical} from './catalog-grammar.js'
 import {displayKey} from './catalog-relations.js'
 
 // Pure data boundary. Only values known to the authorised index cross it.
@@ -5,7 +7,7 @@ const string=(s,n=512)=>typeof s==='string' && s.length<=n ? s : ''
 const key=s=>s.normalize('NFC').toLowerCase()
 const clean=s=>s.normalize('NFC').replace(/[\u202a-\u202e\u2066-\u2069]/g,'').replace(/[._\s]+/g,' ').trim()
 const generic=/^(?:films?|videos?|vidéos?|downloads?|téléchargements?|series|séries|divers|archives|vrac|anim[ée]s?|shows?|tv|music|musique|audio|backup|4k|à trier)$/i
-const seasonName=/^(?:season|saison|staffel|temporada|s) ?(\d{1,3})$/i
+const seasonName=/^(?:season|saison|staffel|temporada|s) ?(\d{1,3})(?: *[-–—:] *.+)?$/i
 const extraFolder=/^(?:extras?|bonus|trailers?|teasers?|featurettes?|behind the scenes|deleted scenes|making of|coulisses|scènes coupées|samples?|interviews)$/i
 function seasonFolder(name,show){
   name=labelFor(name).replace(/ +[-–—]$/,'')
@@ -17,8 +19,6 @@ function seasonFolder(name,show){
 }
 const discName=/^(?:disc|disk|cd|disque) ?(\d{1,3})$/i
 const episodePattern=/(?:^| )(?:s(?:aison|eason)?|staffel|temporada) ?(\d{1,3}) ?(?:épisode|episode|ep|e) ?(\d+)|(?:^| )(\d{1,2})x(\d{1,3})\b|(?:^| )(?:épisode|episode|ep?) ?(\d+)\b/i
-const audio=/^(?:mp3|m4a|aac|wav|ogg|oga|opus|flac|aiff|wma|m4b)$/
-const video=/^(?:mp4|m4v|mov|webm|mkv|ogv|avi|wmv|mpg|mpeg|m2ts|flv)$/
 const aux=/^(?:srt|vtt|ass|ssa|sub|nfo|jpg|jpeg|png|webp|m3u8?|cue)$/
 const technical=/(?<![\p{L}\p{N}])(?:4k|2160p|1080[pi]|720p|480p|\d{3,4}x\d{3,4}|WEB[- .]?DL|Blu[- ]?Ray|HEVC|[hx]26[45]|AV1|HDR10(?:\+(?!\w)|\b)|VOSTFR|MULTi|DTS|FLAC|\d{2,3}kbps)(?![\p{L}\p{N}])/giu
 
@@ -52,7 +52,9 @@ export function project(e){
   for(const field of ['modified','revision','importedAt']){
     if(Number.isFinite(e?.[field])||string(e?.[field])) row[field]=e[field]
   }
-  if(string(e?.mime||e?.type,128)) row.mime=e.mime||e.type
+  const format=describeFormat(row.name?e:row)
+  if(string(format.mime,128)) row.mime=format.mime
+  if(e?.formatConflict||format.conflict) row.formatConflict=true
   if(e?.media){
     const {duration,width,height}=e.media
     if([duration,width,height].every(x=>Number.isFinite(x)&&x>=0)) row.media={duration,width,height}
@@ -109,7 +111,7 @@ function videoParents(index,id,cache){
     while(id&&!cache.has(id)){
       const f=index.get(id)
       chain.push(id)
-      if(!/^(?:qualité|sous[- ]titres(?: .*)?|vf|vostfr|multi|à trier|4k|hd|full hd|)$/i.test(labelFor(string(f.name,1024)))) break
+      if(!/^(?:lot [a-z0-9]{1,3}|disque ?[0-9]{1,3}|qualité|sous[- ]titres(?: .*)?|vf|vostfr|multi|à trier|4k|hd|full hd|)$/i.test(labelFor(string(f.name,1024)))) break
       id=f.parent
     }
     const folder=cache.has(id)?cache.get(id):index.get(id)
@@ -123,39 +125,36 @@ function videoParents(index,id,cache){
 
 // Normalize only complete numeric bracket pairs. Do not treat a codec,
 // resolution or release label as an episode number.
-const packLabel=name=>labelFor(name)
+const packLabel=name=>labelFor(separators(name).replace(dub,' '))
   .replace(/\[((?:19|20)\d{2}|\d{1,4} *[-–—] *\d{1,4})\]/g,'($1)')
-  .replace(/^\[[^\]]{1,64}\] */,'').replace(/(?: +(?:vf|vff|vfi|vo))+$/i,'').trim()
-const comparable=s=>key(s).replace(/×/g,'x')
-const ordinal=/^(?:arc\s+)?(\d{1,3})\s*[-_–—]\s*(.+)$/iu
+  .replace(/^\[(?!\d{1,4}\])[^\]]{1,64}\] */,'').replace(/(?: +(?:vf|vff|vfi|vo))+$/i,'').trim()
+const ordinal=/^(?:arc\s+)?(\d{1,3})\s*[-_–—:]\s*(.+)$/iu
+const coreTitle=s=>comparable(packLabel(s).replace(/ \((?:19|20)\d\d\)(?: \(\d+ *- *\d+\))?$/,''))
 function absoluteLabel(stem,context){
-  const name=stem.normalize('NFC').trim()
-  for(const match of name.matchAll(/(?:^|\s+[-–—]\s+)(?:\[(\d{1,4})\]|(\d{1,4}))(?:v(\d{1,2}))?(?=\s+[-–—]\s+|$)/giu)){
-    const position=Number(match[1]||match[2])
-    if(!position||position>=1800&&position<=2099||[720,1080,2160,4320].includes(position)) continue
-    const prefix=clean(name.slice(0,match.index))
-    if(prefix&&context&&comparable(prefix)!==comparable(context)) continue
-    const suffix=name.slice(match.index+match[0].length).replace(/^\s+[-–—]\s+/u,'').trim()
-    if(suffix||prefix) return {prefix,position,suffix,revision:Number(match[3])}
-  }
+  const name=packLabel(stem)
+  if(datePattern.test(name)||/^\d\d[ -]\d\d[ -](?:19|20)\d\d$/.test(name)||/(?:^| )(?:s\d+ ?e\d+|\d{1,2}x\d+)\b/i.test(name)) return
+  if(context) return positionAfterTitle(name,packLabel(context))
+  const prefix=/^(.+?)(?: *- *| +)(?:(?:e|ep|épisode|episode) *)?\[?\d{1,4}\]?(?:v\d{1,2})?(?: *- *| +|$)/iu.exec(name)?.[1]
+  if(prefix) return positionAfterTitle(name,prefix)
 }
 
-function absoluteSeries(row,stem,context,group,neighbours){
-  const pack=/^(.+?) \(((?:19|20)\d\d)\) \((\d{1,4}) *[-–—] *(\d{1,4})\)$/.exec(packLabel(context))
+function absoluteSeries(row,stem,context,group,neighbours,sequence){
+  const pack=/^(.+?) \(((?:19|20)\d\d)\) \((\d{1,4}) *- *(\d{1,4})\)$/.exec(packLabel(context))
   if(!pack||generic.test(pack[1])) return
-  const match=/^(?:(.+?) (?:- )?)?(?:e|ep|épisode)? *(\d{1,4})(?:v(\d{1,2}))?$/i.exec(packLabel(stem))
-  if(!match) return
   const [,title,year,start,end]=pack
-  const prefix=match[1]||'', position=+match[2]
-  if(prefix&&comparable(prefix)!==comparable(title)&&comparable(prefix)!==comparable(title+' ('+year+')')) return
-  if(+start>+end||position<+start||position>+end||(!prefix&&neighbours)){
+  const match=positionAfterTitle(packLabel(stem),title+' ('+year+')',true)
+  if(!match) return
+  const {prefix,position,suffix,revision}=match
+  if(+start>+end||position<+start||position>+end||(!prefix&&neighbours)||resolution(position)&&!sequence){
     row.reason='Position hors plage ou contexte concurrent'
     return row
   }
+  if(!prefix) row.folderOnly=true
+  if(suffix) row.episodeTitle=suffix
+  if(revision) row.releaseRevision=revision
   row.year=+year
   row.absolute=position
   row.expectedRange=[+start,+end]
-  if(match[3]) row.releaseRevision=+match[3]
   const release=/^\[([^\]]{1,64})\]/.exec(stem)
   if(release) row.releaseGroup=release[1]
   // The range alone is not evidence of animation. Require a release
@@ -210,7 +209,7 @@ function calendarDate(year,month,day){
   return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===value?value:null
 }
 
-function classify(e,folders,stem,isAudio,neighbours){
+function classify(e,folders,stem,isAudio,neighbours,sequence){
   const row={...e,type:'unknown',title:clean(stem)||'Nom trop complexe',group:'source:'+e.id,review:true,reason:'Indices insuffisants'}
   const [parent='',above='',third='']=folders.map(f=>clean(string(f.name,1024)))
   if(!stem || e.size===0 || /\.(exe|bat|cmd|js|scr|zip|pdf)$/i.test(stem)){
@@ -219,7 +218,7 @@ function classify(e,folders,stem,isAudio,neighbours){
   }
   const indications=Array.from(stem.matchAll(technical),m=>({value:m[0],offset:m.index}))
   for(const m of stem.matchAll(channel)) indications.push({value:m[0],offset:m.index})
-  const isVideo=/^video\//i.test(e.mime)||video.test(e.name.split('.').pop().toLowerCase())
+  const isVideo=describeFormat(e).family==='video'
   if(isVideo){
     for(const m of stem.matchAll(dub)){
       indications.push({value:m[0],offset:m.index})
@@ -228,7 +227,9 @@ function classify(e,folders,stem,isAudio,neighbours){
     if(indications.some(h=>/^vostfr$/i.test(h.value))) row.subtitleLanguageHint='Français'
   }
   if(indications.length) row.indications=indications.sort((a,b)=>a.offset-b.offset)
-  const label=labelFor(isVideo?stem.replace(dub,' '):stem)
+  const label=isVideo?packLabel(stem):labelFor(separators(stem))
+  const release=isVideo&&/^\[([^\]]{1,64})\]/.exec(stem)
+  if(release&&!/^\d+$/.test(release[1])) row.releaseGroup=release[1]
   if(/^(?:(?:img|vid|dsc|pxl|mov|mvimg|screenshot|capture d’écran) ?[- ]?\d+.*|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}(?: .*|$))$/i.test(label)){
     row.personal=true
     const capture=/\b((?:19|20)\d\d)[ -]?(\d\d)[ -]?(\d\d)\b/.exec(label)
@@ -264,9 +265,10 @@ function classify(e,folders,stem,isAudio,neighbours){
     const folder=disc?above:parent, performer=disc?third:above
     const full=/^(.+?) - (.+?) - (\d{1,3}) - (.+)$/.exec(label)
     const number=/^(?:(?:(?:cd|disc|disque) ?)?(\d{1,2})[- ])?(\d{1,3})(?: sur \d+)?(?: (?:- )?(.+))?$/i.exec(label)
-    const parts=number?.[3]?.split(' - ')||[]
-    const album=tags.album||full?.[2]||(!generic.test(folder)?folder:'')
-    const albumArtist=tags.albumArtist||full?.[1]||(!generic.test(performer)?performer:'')
+    const parts=(number?.[3]||(!full&&!number&&label.includes(' - ')?label:'')).split(' - ').filter(Boolean)
+    if(genre.test(folder)||genre.test(performer)) row.genre=genre.test(folder)?folder:performer
+    const album=tags.album||full?.[2]||(!generic.test(folder)&&!genre.test(folder)?folder:'')
+    const albumArtist=tags.albumArtist||full?.[1]||(!generic.test(performer)&&!genre.test(performer)?performer:'')
     const edition=tags.edition||/\b(?:deluxe|remaster(?:ed)?|édition limitée|réédition|anniversary edition)\b/i.exec(album)?.[0]
     if(edition) row.edition=edition
     if(/^(?:various artists|artistes divers|compilation|divers artistes)$/i.test(albumArtist)) row.compilation=true
@@ -292,6 +294,7 @@ function classify(e,folders,stem,isAudio,neighbours){
       row.reason='Indications musicales contradictoires'
       return row
     }
+    if(!album&&artist&&title&&(credit||tags.title)) return group('music',title,e.id)
     if(!album||!albumArtist&&!parts.length) return row
     group('music',title)
     row.group=JSON.stringify(['album',folders[disc?1:0]?.id??(full||tags.albumArtist?'':e.id),key(album),key(albumArtist),row.year??null,key(edition||'')])
@@ -300,7 +303,7 @@ function classify(e,folders,stem,isAudio,neighbours){
   if(isVideo&&extraFolder.test(parent)&&folders[1]) row.seriesRoot=folders[1].id
   if(/\b(?:trailer|bonus|ova|oad|teaser|extrait|bande annonce)\b/i.test(label)) return group('bonus',label,e.id)
   if(isVideo&&extraFolder.test(parent)&&!/^(?:series|séries|shows|tv|anime)$/i.test(above)) return group('bonus',label,e.id)
-  const branch=ordinal.exec(string(folders[0]?.name,1024).trim())
+  const branch=ordinal.exec(separators(string(folders[0]?.name,1024)).trim())
   const animation=folders.some(f=>/^anim[ée]s?$/i.test(clean(string(f.name,1024))))
   const arc=branch&&above&&!generic.test(above)&&
     (animation||absoluteLabel(stem,above)?.prefix||/^arc /i.test(parent))?[null,clean(branch[2])]:arcName.exec(parent)
@@ -310,14 +313,21 @@ function classify(e,folders,stem,isAudio,neighbours){
   const base=(arc?1:0)+(season?1:0)
   const contextTitle=[parent,above,third][base]
   if(!season&&contextTitle){
-    const packed=absoluteSeries(row,stem,contextTitle,group,neighbours)
+    const packed=absoluteSeries(row,stem,contextTitle,group,neighbours,sequence)
     if(packed) return packed
     const absolute=absoluteLabel(stem,contextTitle)
-    if(absolute&&!generic.test(contextTitle)&&!episodePattern.test(label)&&
-      (absolute.prefix||arc&&animation&&!neighbours)){
+    if(absolute&&!generic.test(contextTitle)&&
+      (absolute.prefix||!neighbours&&(arc&&animation||sequence&&animation))){
+      if(!absolute.prefix) row.folderOnly=true
+      if(!absolute.prefix&&sequence) row.sequence=true
       row.absolute=absolute.position
       if(absolute.suffix) row.episodeTitle=absolute.suffix
       if(absolute.revision) row.releaseRevision=absolute.revision
+      const dated=datedTitle.exec(contextTitle)
+      if(dated){
+        row.year=+dated[2]
+        return group('series',dated[1],row.year)
+      }
       return group('series',contextTitle,folders[base].id)
     }
   }
@@ -367,7 +377,8 @@ function classify(e,folders,stem,isAudio,neighbours){
     if(n!=null||season) row.season=Number(n??season[1])
     else { row.reason='Saison à confirmer'; return row }
     if(!title||!prefix&&generic.test(title)) return row
-    const dated=/^(.+?) \(((?:19|20)\d\d)\)$/.exec(title)
+    if(!prefix&&!(named&&matchesShow(named[1]))) row.folderOnly=true
+    const dated=datedTitle.exec(title)
     if(dated){
       row.year=+dated[2]
       return group('series',dated[1],row.year)
@@ -385,7 +396,8 @@ function classify(e,folders,stem,isAudio,neighbours){
   }
   if(numeric){
     row.absolute=Number(label)
-    if(arc&&contextTitle&&!generic.test(contextTitle)&&!neighbours){
+    if(arc&&contextTitle&&!generic.test(contextTitle)&&!neighbours&&row.absolute&&!resolution(row.absolute)){
+      row.folderOnly=true
       return group('series',contextTitle,folders[base]?.id||'')
     }
     return row
@@ -398,6 +410,8 @@ function classify(e,folders,stem,isAudio,neighbours){
     row.part=part[1].toUpperCase()
     film=film.slice(0,part.index).trim()
   }
+  const parentYear=datedTitle.exec(parent)
+  if(parentYear&&comparable(parentYear[1])===comparable(film)) film=parent
   const dated=/^(.+?) \(?((?:18|19|20)\d\d)\)?$/.exec(film)
   if(!dated){ row.title=film||label; row.reason='Vidéo sans identité confirmée'; return row }
   row.year=Number(dated[2])
@@ -410,12 +424,15 @@ function classify(e,folders,stem,isAudio,neighbours){
 
 // Only explicit names vote. Keep one candidate per folder and abstain on
 // disagreement. Never derive new evidence from a suggested association.
-function observe(context,e){
-  const name=string(e.name,1024)
+function mediaStem(name,ext){
+  return audio.test(ext)||video.test(ext)||/^(?:epub|cbz|cbr)$/.test(ext)?name.slice(0,-ext.length-1):name
+}
+function observe(context,e,selected){
+  const name=string(e.name,1024).trimEnd()
   const dot=name.lastIndexOf('.')
-  if(dot<1||e.size===0) return
+  if(e.size===0) return
   const ext=name.slice(dot+1).toLowerCase(), base=key(name.slice(0,dot))
-  if(aux.test(ext)){
+  if(dot>0&&aux.test(ext)){
     const stripped=base.replace(/(?:[. _-](?:fr|fra|fre|en|eng|de|es|it|forced|sdh|commentary))+$/i,'')
     for(const stem of new Set([base,stripped])){
       const k=JSON.stringify([e.parent||'',stem])
@@ -425,17 +442,31 @@ function observe(context,e){
     }
     return
   }
-  if(!video.test(ext)) return
-  const stem=name.slice(0,dot)
+  const format=describeFormat(e)
+  if(format.family!=='video'||!format.classifiable||e.formatConflict) return
+  const stem=mediaStem(name,format.extension)
   const absolute=absoluteLabel(stem)
-  if(absolute?.prefix&&absolute.suffix){
-    const parent=e.parent||''
-    const title=comparable(absolute.prefix)
-    const nuclei=context.absolute.get(parent)||new Set()
+  const folder=e.parent||''
+  const pos=absolute?.position||Number(/^(\d{1,4})(?:v\d+)?$/i.exec(packLabel(stem))?.[1])
+  if(selected&&pos){
+    const nums=context.numeric.get(folder)||new Set()
+    nums.add(pos)
+    context.numeric.set(folder,nums)
+  }
+  if(selected&&absolute?.prefix){
+    const title=coreTitle(absolute.prefix)
+    const nuclei=context.absolute.get(folder)||new Set()
     nuclei.add(title)
-    context.absolute.set(parent,nuclei)
+    context.absolute.set(folder,nuclei)
   }
   const parsed=namedEpisodes(stem)
+  if(selected&&e.media){
+    const bucketKey=editionKey(e,parsed,absolute)
+    if(bucketKey){
+      if(e.media.duration>0&&Number.isFinite(e.media.duration)) sample(context.durations,bucketKey,e.media.duration)
+      if(e.media.width>0&&e.media.height>0&&Number.isSafeInteger(e.size)&&e.size>0) sample(context.sizes,bucketKey,e.size)
+    }
+  }
   if(!parsed) return
   const {title,season,numbers}=parsed, parent=e.parent||''
   const nuclei=context.series.get(parent)||new Map()
@@ -452,8 +483,29 @@ function observe(context,e){
   context.series.set(parent,nuclei)
 }
 
+function sample(index,key,value){
+  const cohort=index.get(key)||{values:[]}
+  cohort.values.push(value)
+  index.set(key,cohort)
+}
+function editionKey(e,parsed,abs){
+  const title=parsed?.title||abs?.prefix
+  if(title&&(!parsed||parsed.numbers.length===1)) return JSON.stringify([e.parent||'',comparable(title),parsed?.season,e.media?.width,e.media?.height])
+}
+function diagnostics(context,e,stem){
+  const nums=context.numeric.get(e.parent)
+  const n=Number(/^(\d{1,4})(?:v\d+)?$/i.exec(packLabel(stem))?.[1])
+  const sequence=!!(n&&nums&&nums.has(n)&&(nums.has(n-1)&&nums.has(n+1)||!resolution(n)&&
+    (nums.has(n-1)&&nums.has(n-2)||nums.has(n+1)&&nums.has(n+2))))
+  const duration=e.media?.duration
+  const bucket=e.media&&editionKey(e,namedEpisodes(stem),absoluteLabel(stem))
+  const trend=duration&&atypical(context.durations.get(bucket),duration,true)
+  const size=e.media?.width&&e.media.height&&atypical(context.sizes.get(bucket),e.size,true)
+  const warning=duration>0&&duration<60||trend==='short'?'Extrait possible':trend==='double'?'Épisode double possible':trend?'Durée atypique':size?'Taille atypique à définition égale':''
+  return {sequence,warning}
+}
 function namedEpisodes(stem){
-  const match=/^(.+?) s(\d{1,3}) ?e(\d+)(.*)$/i.exec(clean(stem))
+  const match=/^(.+?) s(\d{1,3}) ?e(\d+)(.*)$/i.exec(packLabel(stem))
   if(!match) return null
   const numbers=episodeNumbers(+match[3],match[4])
   return numbers&&{title:match[1].replace(/ +[-–—]$/,''),season:+match[2],numbers}
@@ -491,8 +543,8 @@ function contextualize(row,stem,context){
 
 // Private comparison token, stored inside the encrypted record. It records
 // only the dependencies used by classify/contextualize, never content equality.
-export const grammarVersion=name=>audio.test((name||'').split('.').pop().toLowerCase())?9:11
-function dependencies(e,folders,stem,context){
+export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?12:13
+function dependencies(e,folders,stem,context,proof){
   const b=candidateOf(context.series.get(e.parent))
   let series=null
   if(b?.mixed) series=['mixed',repeatedPosition(e,stem,context)]
@@ -506,8 +558,8 @@ function dependencies(e,folders,stem,context){
   // The token is keyed by source id in the caller's map. No hash collisions,
   // no repeated field names or duplicated immediate parent id in every record.
   return JSON.stringify([grammarVersion(e.name),e.parent,e.name,e.size,e.mime,e.modified,e.revision,e.importedAt,e.media,
-    e.knownTags,e.partial,...folders.map((f,i)=>i?[f.id,string(f.name,1024)]:string(f.name,1024)),
-    series,...(context.absolute.has(e.parent)&&grammarVersion(e.name)!==9?[candidateOf(context.absolute.get(e.parent))]:[]),ids?.length<=8?ids.slice().sort():ids?'overflow':null])
+    e.knownTags,e.partial,e.formatConflict,proof.sequence,proof.warning,...folders.map((f,i)=>i?[f.id,string(f.name,1024)]:string(f.name,1024)),
+    series,...(context.absolute.has(e.parent)&&grammarVersion(e.name)!==12?[candidateOf(context.absolute.get(e.parent))]:[]),ids?.length<=8?ids.slice().sort():ids?'overflow':null])
 }
 
 export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
@@ -528,7 +580,7 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
   }
   if(selected) for(const id of selected) if(id&&!index.has(id)) partial=true
   const ancestors=new Map()
-  const context={absolute:new Map(),series:new Map(),positions:new Map(),sidecars:new Map()}
+  const context={numeric:new Map(),sizes:new Map(),durations:new Map(),absolute:new Map(),series:new Map(),positions:new Map(),sidecars:new Map()}
   // 0 unavailable, 1 authorised outside selection, 2 in selection.
   for(const e of index.values()){
     if(++i%batch===0){ yield page(); rows=[] }
@@ -549,7 +601,7 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
       else if(scope&&selected?.has(f.id)) scope=2
       state.set(f.id,scope)
     }
-    if(scope&&!e.folder) observe(context,e)
+    if(scope&&!e.folder) observe(context,e,scope===2)
   }
   for(const e of index.values()){
     if(++i%batch===0){ yield page(); rows=[] }
@@ -557,21 +609,21 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
     if(e.partial) partial=true
     if(e.folder) continue
     counts.examined++
-    const safe=project(e), name=safe.name
-    const ext=/\.([a-z0-9]{1,10})$/i.exec(name)?.[1]?.toLowerCase()||''
+    const safe=project(e), name=safe.name.trimEnd()
+    const {extension:ext,family,classifiable,suspicious}=describeFormat(safe)
     if(aux.test(ext)){ counts.auxiliary++; continue }
-    const noExtension=!ext&&!!name
-    const inferred=noExtension&&/^video\/(?:mp4|webm|x-matroska|x-msvideo|mpeg|quicktime)$/i.test(safe.mime)
-    const diagnostic=noExtension&&!inferred&&!!absoluteLabel(name)?.prefix
-    if(!diagnostic&&!inferred&&name&&!audio.test(ext)&&!video.test(ext)&&!/^(?:epub|cbz|cbr)$/.test(ext)){
+    const diagnostic=!ext&&!classifiable&&!!absoluteLabel(name)?.prefix
+    const blocked=safe.formatConflict||suspicious&&['audio','video'].includes(family)
+    if(!diagnostic&&!classifiable&&!blocked&&name&&!/^(?:epub|cbz|cbr)$/.test(ext)){
       if(['tmp','part','crdownload'].includes(ext)) counts.ignored++
       else counts.unknown++
       continue
     }
-    const folders=inferred||video.test(ext)?videoParents(index,e.parent,ancestors):[]
-    if(!inferred&&!video.test(ext)) for(let f=index.get(e.parent);f&&folders.length<3;f=index.get(f.parent)) folders.push(f)
-    const stem=noExtension?name:name.slice(0,-ext.length-1)
-    const token=dependencies(safe,folders,stem,context)
+    const folders=family==='video'?videoParents(index,e.parent,ancestors):[]
+    if(family!=='video') for(let f=index.get(e.parent);f&&folders.length<3;f=index.get(f.parent)) folders.push(f)
+    const stem=mediaStem(name,ext)
+    const proof=family==='video'?diagnostics(context,safe,stem):{}
+    const token=dependencies(safe,folders,stem,context,proof)
     const previous=reuse?.get(e.id)?.signature
     const category=typeof previous==='string'?previous.split(':',1)[0]:''
     if(['unknown','review','classified'].includes(category)&&previous===category+':'+token){
@@ -580,10 +632,16 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
       continue
     }
     const neighbour=candidateOf(context.absolute.get(safe.parent))
-    const conflict=neighbour!==undefined&&(neighbour.mixed||!folders.slice(0,3).some(f=>comparable(clean(string(f.name,1024)))===neighbour))
-    const row=diagnostic?{...safe,title:name,group:"source:"+safe.id,type:"unknown",review:true,reason:"Type vidéo à confirmer"}:classify(safe,folders,stem,audio.test(ext),conflict||context.series.has(safe.parent))
-    contextualize(row,stem,context)
+    const conflict=neighbour!==undefined&&(neighbour.mixed||!folders.slice(0,3).some(f=>coreTitle(string(f.name,1024))===neighbour))
+    const row=diagnostic||blocked?{...safe,title:name,group:'source:'+safe.id,type:'unknown',review:true,
+      reason:safe.formatConflict?'Extension et type incompatibles':blocked?'Double extension suspecte':'Type vidéo à confirmer'}:
+      classify(safe,folders,stem,family==='audio',conflict||context.series.has(safe.parent),proof.sequence)
+    if(!blocked) contextualize(row,stem,context)
+    if(proof.warning) row.warnings=[proof.warning]
     const evidence=[]
+    if(row.folderOnly) evidence.push('titre issu du dossier')
+    if(row.sequence) evidence.push('séquence voisine')
+    if(row.genre) evidence.push('genre musical')
     if(row.absolute!=null) evidence.push('numéro absolu')
     if(row.year) evidence.push('année')
     if(row.season!=null) evidence.push('saison')
@@ -596,7 +654,10 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
     if(row.track!=null) evidence.push('numéro de piste')
     if(row.edition) evidence.push('édition')
     if(evidence.length) row.evidence=evidence
-    row.score=evidence.length
+    // A ranking aid, never a probability or permission to query a provider.
+    row.score=row.type==='series'?
+      (row.folderOnly?0:4)+(row.absolute||row.episodes?.length?3:0)+
+      (row.sequence?2:0)+(row.anime||row.arc||row.expectedRange?2:0):evidence.length
     const variants=aliases(row.title)
     if(variants.length) row.aliases=variants
     const status=row.type==='unknown'?'unknown':row.review?'review':'classified'
