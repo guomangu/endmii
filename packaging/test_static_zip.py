@@ -6,6 +6,7 @@ import re
 import sys
 import tempfile
 import unittest
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,6 +18,17 @@ class StaticZipTest(unittest.TestCase):
         result = subprocess.run([sys.executable, SCRIPT, *args], cwd=ROOT, capture_output=True)
         self.assertEqual(result.returncode == 0, success, result.stderr.decode())
         return result.stdout.decode()
+
+    def test_shared_client_version(self):
+        manifest = ElementTree.parse(ROOT / "android/AndroidManifest.xml").getroot()
+        android = "{http://schemas.android.com/apk/res/android}"
+        version = manifest.attrib[android + "versionName"]
+        html = (ROOT / "portable/index.html").read_text(encoding="utf-8")
+        worker = (ROOT / "portable/media-sw.js").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'<meta name="guuu-version" content="([^"]+)"', html), [version])
+        self.assertIn(f"// Worker version {version}.", worker)
+        if "-rc" in version:
+            self.assertEqual(manifest.attrib[android + "versionCode"], version.rsplit("-rc", 1)[1])
 
     def test_assets_and_reproducibility(self):
         target = ROOT / "target"
