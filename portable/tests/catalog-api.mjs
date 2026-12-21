@@ -129,3 +129,16 @@ test('Wikidata · classes attestées, inconnues, contradictoires et obsolètes',
   assert.equal(read('Q11424','Q5398426'),'conflict')
   assert.equal(read('Q123'),undefined)
 })
+
+test('Une piste exige le bon disque, une position explicite et un titre local concordant',async()=>{
+  const {projectEditorial}=await import('../catalog-editorial.js')
+  const claim={mainsnak:{datavalue:{value:{id:'Q22'}}},qualifiers:{P1545:[{datavalue:{value:'2-3'}}]}}
+  const item={provider:'Wikidata',...entityDetails({id:'Q11',labels:{fr:{value:'Album'}},claims:{P658:[claim]}},
+    {Q22:{labels:{fr:{value:'Ciel'}}}})}
+  const source={type:'music',track:3,disc:2,edition:'Longue',knownTags:{title:'Ciel'}}
+  const [yes,no,other]=projectEditorial([source,{...source,disc:1},{...source,knownTags:{title:'Autre'}}],item)
+  assert.deepEqual(yes.editorial.sourceTrack,{id:'Q22',parent:'Q11',disc:2,number:3,title:'Ciel',edition:'Longue'})
+  assert.equal(no.editorial.sourceTrack,undefined)
+  assert.equal(other.editorial.sourceTrack,undefined)
+  assert.equal(projectEditorial([source],{...item,trackDetails:[...item.trackDetails,...item.trackDetails]})[0].editorial.sourceTrack,undefined)
+})

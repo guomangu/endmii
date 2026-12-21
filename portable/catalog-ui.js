@@ -1558,6 +1558,9 @@ export function mount(session,actions){
         row.absolute==null&&row.season===episode.season&&row.episodes?.includes(episode.number)))
         art.show(caption,row,'episode',undefined,episode)
     }
+    const track=row.editorial?.sourceTrack
+    if(track&&row.type==='music'&&track.parent===row.editorial.id&&track.edition===(row.edition||'')&&
+      track.disc===(row.disc||1)&&track.number===row.track) panel.append(el('p',track.title+' · Wikidata'))
     if(row.date) panel.append(el('small',row.date))
     const evidence=[row.reason,...(row.warnings||[]),row.suggestion,...(row.evidence||[])].filter(x=>typeof x==='string')
     if(row.suggestion?.title) evidence.push('Rattachement proposé · '+row.suggestion.title)

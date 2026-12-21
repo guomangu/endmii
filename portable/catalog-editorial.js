@@ -76,13 +76,24 @@ export function entityDetails(entity,people={}){
       if(label(id)) cast.push({name:label(id),role,bio:translated(people[id]?.descriptions,160)})
     }
   }
+  // P658 ordering in the response is arbitrary. Only one explicit P1545
+  // qualifier can support a local disc / track association.
+  const trackDetails=[]
+  const claims=entity.claims?.P658
+  for(const claim of Array.isArray(claims)?claims.slice(0,30):[]){
+    const id=claim?.mainsnak?.datavalue?.value?.id, order=claim?.qualifiers?.P1545
+    if(claim?.rank==='deprecated'||!wikiId(id)||!Array.isArray(order)||order.length!==1) continue
+    const position=/^(?:([1-9]\d?)[.-])?([1-9]\d{0,2})$/.exec(order[0]?.datavalue?.value)
+    if(position&&label(id)) trackDetails.push({id,parent:entity.id,disc:Number(position[1]||1),
+      number:Number(position[2]),title:label(id)})
+  }
   const time=values(entity,'P577')[0]||values(entity,'P569')[0]
   const year=time?.precision>=9?/^\+(\d{4})-/.exec(time.time)?.[1]:''
   return compact({id:entity.id,instanceOf,verifiedType,name:translated(entity.labels),summary:translated(entity.descriptions,600),
     year,dates:year,cast,genres:names('P136'),saga:names('P179')[0],
     facts,universes:names('P1080'),studios:names('P272'),directors:names('P57'),artists:names('P175'),sagas:names('P179'),
     countries:names('P495'),languages:names('P364'),
-    artist:names('P175').join(', '),country:names('P495')[0],language:names('P364')[0],tracks:names('P658')})
+    artist:names('P175').join(', '),country:names('P495')[0],language:names('P364')[0],tracks:names('P658'),trackDetails})
 }
 
 // Wikimedia filenames can only be obtained from a public item's statements.
@@ -173,6 +184,18 @@ export function projectEditorial(list,item){
         episodes.set(key,mergeFields(previous,ep))
       }
       editorial.episodes=[...episodes.values()]
+    }
+    if(row.type==='music'&&item.provider==='Wikidata'){
+      const normalized=value=>String(value||'').trim().normalize('NFC').toLowerCase()
+      const edition=row.edition||'',disc=row.disc||1
+      const matches=(editorial.trackDetails||[]).filter(t=>t.parent===item.id&&t.number===row.track&&t.disc===disc)
+      const title=normalized(row.knownTags?.title)
+      const prior=old?.sourceTrack
+      if(prior&&(prior.edition!==edition||prior.disc!==disc||prior.number!==row.track||
+        title&&normalized(prior.title)!==title)) delete editorial.sourceTrack
+      if(matches.length===1&&title&&normalized(matches[0].title)===title&&
+        (!editorial.sourceTrack||editorial.sourceTrack.id===matches[0].id))
+        editorial.sourceTrack={...matches[0],edition}
     }
     if(item.automatic&&item.fieldCoverage){
       editorial.fields=evidenceFor(old,editorial,row)

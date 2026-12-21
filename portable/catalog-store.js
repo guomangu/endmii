@@ -66,7 +66,7 @@ function normalizeBatch(ops){
   const sources=ops.map(op=>{
     const row=op.row, card=row.editorial
     if(!card || !card.provider || !card.id || row.removed) return {op}
-    const {episodes,...common}=card
+    const {episodes,sourceTrack,...common}=card
     const owner=JSON.stringify([row.type,row.group||row.id,row.separated?row.id:null,card.provider,card.id])
     const version=JSON.stringify([owner,common])
     if(!references.has(version)){
@@ -77,16 +77,16 @@ function normalizeBatch(ops){
     // Positions remain specific to the source. Never infer a track edition
     // or an episode association from a shared work.
     return {op:{...op,row:{...row,editorial:null}},work:references.get(version),
-      order:Object.keys(card),episodes}
+      order:Object.keys(card),episodes,sourceTrack}
   })
   return {version:1,works,sources}
 }
 function expandBatch(batch){
   check(batch.version===1 && Array.isArray(batch.sources) && batch.sources.length<=256)
-  return batch.sources.map(({op,work,order,episodes})=>{
+  return batch.sources.map(({op,work,order,episodes,sourceTrack})=>{
     if(work===undefined) return op
     const {common}=batch.works[work]
-    const editorial=Object.fromEntries(order.map(k=>[k,k==='episodes'?episodes:common[k]]))
+    const editorial=Object.fromEntries(order.map(k=>[k,k==='episodes'?episodes:k==='sourceTrack'?sourceTrack:common[k]]))
     return {...op,row:{...op.row,editorial}}
   })
 }
