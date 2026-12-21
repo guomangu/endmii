@@ -15,9 +15,9 @@ function collection(name,paths){
       parent=id
     }
   }
-  const rows=analyze(files).rows
+  const {rows,counts}=analyze(files)
   const sagas=projectPage(rows.map(r=>[r])).families.find(f=>f.id==='saga')?.groups||[]
-  return {rows,sagas}
+  return {rows,sagas,counts}
 }
 
 for(const [name,label] of [
@@ -168,4 +168,38 @@ test('RC43 · date en préfixe et titres locaux sans année',()=>{
     assert.equal(automaticIdentity(byName.get(name)),undefined)
   }
   assert.equal(rows.filter(row=>automaticIdentity(row)).length,3)
+})
+
+test('Bond · deux MKV datés, doublons NFO et affiche',()=>{
+  const {rows,counts}=collection('james bond - intégrale des 26 films (1962 - 2015)',[
+    '1985 A View To A Kill MULTI 1080p BluRay x265 AC3-Dam.mkv',
+    '1985 a view to a kill multi 1080p bluray x265 ac3-dam.nfo',
+    '1985 A View To A Kill MULTI 1080p BluRay x265 AC3-Dam.nfo',
+    '1987 the living daylights multi 1080p bluray x265 ac3-dam-poster.jpg',
+    '1987 The Living Daylights MULTI 1080p BluRay x265 AC3-Dam.mkv',
+    '1987 the living daylights multi 1080p bluray x265 ac3-dam.nfo'
+  ])
+  assert.equal(counts.auxiliary,4)
+  assert.equal(counts.classified,2)
+  assert.deepEqual(rows.map(r=>[automaticIdentity(r)?.term,r.year,r.sagaHint?.label]),[
+    ['A View To A Kill',1985,'james bond'],['The Living Daylights',1987,'james bond']])
+})
+
+test('Collections synthétiques · tailles réelles et formats mixtes',()=>{
+  for(const [folder,n,start] of [['The Pixar-Disney Animations Collection (1995-2024)',28,1995],
+    ['james bond - intégrale des 26 films (1962 - 2015)',26,1962]]){
+    const paths=Array.from({length:n},(_,i)=>{
+      const year=start+i,title='Aventure '+(i+1)
+      return [year+' '+title+' MULTI 1080p BluRay x265 AC3-Dam',
+        year+' '+title+' (1080p BluRay x265 HEVC 10bit AAC 5.1 Tigole)',
+        title+' ('+year+') [1080p] [BluRay] [5.1] [YTS.MX]',
+        year+' - '+title+' ('+year+')'][i%4]+'.mkv'
+    })
+    const {rows,counts}=collection(folder,paths)
+    assert.equal(counts.classified,n)
+    for(const row of rows) assert.equal(automaticIdentity(row)?.term,'Aventure '+(row.year-start+1),row.name)
+  }
+  const {rows}=collection('The Pixar-Disney Animations Collection (1995-2024)',[
+    '1995 - Toy Story/video.mkv','Toy Story 2 (1999) (1080p BluRay x265)/video.mkv'])
+  assert.deepEqual(rows.slice().sort((a,b)=>a.year-b.year).map(r=>[r.title,r.year,automaticIdentity(r)]),[['Toy Story',1995,undefined],['Toy Story 2',1999,undefined]])
 })

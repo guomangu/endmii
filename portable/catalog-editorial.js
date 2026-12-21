@@ -8,7 +8,9 @@ export const wikiId=value=>typeof value==='string'&&/^Q[1-9]\d{0,14}$/.test(valu
 export function wikiSearchRows(rows){
   if(!Array.isArray(rows)||rows.length>20||!rows.every(item=>wikiId(item?.id)&&
     (item.label==null||typeof item.label==='string'&&item.label.length<=240))) return
-  return rows.filter(item=>item.label?.trim())
+  return rows.filter(item=>item.label?.trim()).map(({id,label,description,match})=>({
+    id,label,description,...(typeof match?.text==='string'&&match.text.length<=140?{match:{text:text(match.text)}}:{})
+  }))
 }
 const compact=value=>Object.fromEntries(Object.entries(value).filter(([,v])=>Array.isArray(v)?v.length:v!=null&&v!==''))
 export function validPosition(e){
@@ -135,7 +137,8 @@ export function entityDetails(entity,people={}){
   // A birth date may describe an artist but cannot establish a release.
   const year=statementYear(entity,'P577')
   const dates=year||(instanceOf.includes('Q5')?statementYear(entity,'P569'):undefined)
-  return compact({id:entity.id,instanceOf,verifiedType,name:translated(entity.labels),summary:translated(entity.descriptions,600),
+  return compact({id:entity.id,instanceOf,verifiedType,name:translated(entity.labels),
+    englishTitle:verifiedType==='film'&&entity.labels.en?.value!==translated(entity.labels)?text(entity.labels.en?.value):undefined,summary:translated(entity.descriptions,600),
     year,dates,cast,sagaRelations,genres:names('P136'),saga:names('P179')[0],
     facts,universes:names('P1080'),studios:names('P272'),directors:names('P57'),artists:names('P175'),sagas:names('P179'),
     countries:names('P495'),languages:names('P364'),

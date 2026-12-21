@@ -47,7 +47,7 @@ async function scenario(role,publisher,automatic){
     const {mount}=await import('./catalog-ui.js')
     const key=await crypto.subtle.importKey('raw',new Uint8Array(32),'AES-GCM',false,['encrypt','decrypt'])
     const identity={profileId:crypto.randomUUID(),origin:location.origin,prefix:'synthetic'}
-    const entries=[{id:'a',name:'Films',folder:true,parent:''},{id:'v',name:automatic?'[ Exemple.org ] Aube.2019.MULTi.VFF.1080p.BluRay.x265.AC3.PROPER-BZBDR.mkv':'Aube.2019.mkv',parent:'a',size:500000000}]
+    const entries=[{id:'a',name:'Films',folder:true,parent:''},{id:'v',name:automatic?'2019 Aube MULTI 1080p BluRay x265 AC3-Dam.mkv':'Aube.2019.mkv',parent:'a',size:500000000}]
     const index=new Map(entries.map(e=>[e.id,e]))
     const remote={
       async list(prefix){return (await fetch('list?'+encodeURIComponent(prefix),{cache:'no-store'})).json()},

@@ -240,7 +240,8 @@ async function verifiedDetails(api,id,kind,valid,required,choose,list,report){
   // contention and require explicit film type and year on a relaxed match.
   const fold=value=>value.normalize('NFD').replace(/([a-z])\p{M}+/gu,'$1')
   const sameTitle=name=>name===id.name||kind==='film'&&id.year&&fold(name)===fold(id.name)
-  const compatible=id.saved?found:found.filter(item=>sameTitle(normalized(item.name))&&(!id.year||!item.year||String(item.year)===id.year))
+  const compatible=id.saved?found:found.filter(item=>(sameTitle(normalized(item.name))||
+    kind==='film'&&id.year&&item.matchedTitle&&normalized(item.matchedTitle)===id.name)&&(!id.year||!item.year||String(item.year)===id.year))
   const dated=compatible.filter(item=>item.year && String(item.year)===id.year)
   const corroborate=id.provider==='Wikidata'&&dated.length>0&&dated.length<compatible.length
   const matches=corroborate?dated:compatible
@@ -258,7 +259,8 @@ async function verifiedDetails(api,id,kind,valid,required,choose,list,report){
   const details=await api.details(candidate,{allowPartialFilm:kind==='film'})
   if(!valid()||!api.canSave()||details.id!==candidate.id) return
   const name=normalized(details.name)
-  if(id.saved?name!==normalized(id.saved.name||id.term):!sameTitle(name)) return
+  if(id.saved?name!==normalized(id.saved.name||id.term):!sameTitle(name)&&
+    !(kind==='film'&&id.year&&details.englishTitle&&normalized(details.englishTitle)===id.name)) return
   if(!id.saved&&(name!==id.name||normalized(candidate.name)!==id.name)&&
      (details.verifiedType!=='film'||String(details.year)!==id.year)) return
   if(required){

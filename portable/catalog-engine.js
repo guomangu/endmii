@@ -222,7 +222,8 @@ const filmExtra=/^(?:web|nf|amzn|dsnp|hdlight|xvid|divx|subfor?ces|hevc|hdr(?:10
 function leadingFilm(source,pack){
   const match=/^(?:(\d{1,2})[ .]+(?:-[ .]+)?)?\(?((?:18|19|20)\d\d)\)?[ .]+(?:-[ .]+)?(.+)$/u.exec(source.replace(trackerPrefix,''))
   if(!match||match[1]&&!pack) return
-  const [,rank,year,rest]=match
+  const [,,year,tail]=match
+  const rest=tail.replace(/\s+\(((?:18|19|20)\d\d)\)$/u,(suffix,date)=>date===year?'':suffix)
   if(!/^[\p{L}\p{N}]/u.test(rest)) return
   // Probe at most one suffix. Unrecognised tokens must not enter the query.
   const technicalStart=/(?:[ .]+-)?[ .]+(?=[(\[]?(?:multi|french|vostfr|vff|truefrench|eng|bluray|blu-ray|web-?dl|webrip|dvdrip|bdrip|[48]k|(?:480|720|1080|2160|4320)[pi]|[hx]\.?26[45])\b)/iu.exec(rest)
@@ -708,6 +709,7 @@ function collectionMember(stem){
   const value=numbered?.[2]||title
   const prefix=/^(?:\(((?:18|19|20)\d\d)\)\s+(?:[-–—]\s*)?|((?:18|19|20)\d\d)\s+[-–—]\s+)(\p{L}.*)$/u.exec(value)
   const name=prefix?.[3]||value
+  if(prefix&&/\b(?:ac3|aac|hevc|hdr|multi|bluray|[hx]26[45]|\d{3,4}[pi])\b/iu.test(name)) return
   if(!/\p{L}{2}/u.test(name)||name.length>120||/[\[\]@/\\]|\b(?:18|19|20)\d\d\b/iu.test(name)||
     /^(?:file|fichier|track|movie|main|film|sample|disc|cd|vidéo|video|bonus|trailer|part|partie|download|untitled|inconnu)(?:\s*\d*)$/iu.test(name)||
     /^(?:[a-f0-9-]{16,}|(?:img|vid|dsc|mov|pxl|mvimg)\s*\d.*)$/iu.test(name)||
@@ -719,7 +721,9 @@ function sagaEvidence(folders,stem,multiple){
   const parent=string(folders[0].name,1024).trim()
   const prefix=/^(?:(?:volet|chapitre)\s+)?(\d{1,3}|[ivx]+)\s*[-–—.:]\s*(.+)$/iu.exec(parent)
   const numbered=numberedFilm.exec(parent)
-  const dated=datedTitle.exec(prefix?.[2]||numbered?.[2]||parent)
+  const folderTitle=prefix?.[2]||numbered?.[2]||parent
+  const dated=datedTitle.exec(folderTitle)||(folders[1]&&collection(folders[1].name)&&
+    datedTitle.exec(filmLabel(folderTitle,folderTitle,true)))
   const offset=!collection(parent)&&(prefix||dated||numbered)?1:0, anchor=folders[offset]
   if(!anchor) return
   const pack=collection(anchor.name)

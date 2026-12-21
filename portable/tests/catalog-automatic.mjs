@@ -603,3 +603,20 @@ test('RC43 · accents du titre, type et année vérifiés avant association',asy
   assert.equal(stats.matched,1)
   assert.deepEqual(saved.map(x=>x.item.id),['Q1'])
 })
+
+test('Film traduit · confirmer le titre anglais dans la fiche et contrôler année et type',async t=>{
+  advanceLedger(t)
+  const claim=value=>({mainsnak:{datavalue:{value}}})
+  const {saved,run}=await fixture(t,url=>{
+    clock+=8000
+    const params=url.searchParams
+    const n=params.get('search')?.slice(-1)||params.get('ids').slice(1)
+    const label='Titre français '+n,id='Q'+n,english='English title '+n
+    if(params.get('search')) return {search:[{id,label,description:'film de 1985',match:{text:english}}]}
+    return {entities:{[id]:{id,labels:{fr:{value:label},en:{value:n==='2'?'Other':english}},claims:{
+      P31:n==='4'?[]:[claim({id:'Q11424'})],P577:[claim({precision:11,time:n==='3'?'+1986-01-01T00:00:00Z':'+1985-01-01T00:00:00Z'})]}}}}
+  })
+  const stats=await run([1,2,3,4].map(n=>[{id:'v'+n,group:'g'+n,type:'film',title:'English title '+n,year:1985}]))
+  assert.equal(stats.matched,1)
+  assert.deepEqual(saved.map(x=>x.item.id),['Q1'])
+})

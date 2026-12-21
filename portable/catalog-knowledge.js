@@ -16,7 +16,7 @@ const hosts={bnf:'catalogue.bnf.fr',openlibrary:'openlibrary.org',openopus:'api.
 const allowedKeys={
   wikipedia:'query pages pageid ns pageprops wikibase_item disambiguation title extract',
   tvmaze:'show id name premiered ended summary image medium language network webChannel country genres _embedded episodes cast person character birthday season number airdate type',
-  wikidata:'sitelinks frwiki title search id label description entities labels descriptions value fr en mul claims P31 P18 P1080 P272 P179 P364 P495 P175 P136 P57 P161 P658 qualifiers P1545 P577 P569 mainsnak datavalue rank precision time',
+  wikidata:'sitelinks frwiki title search match text id label description entities labels descriptions value fr en mul claims P31 P18 P1080 P272 P179 P364 P495 P175 P136 P57 P161 P658 qualifiers P1545 P577 P569 mainsnak datavalue rank precision time',
   commons:'query pages imageinfo thumbwidth thumbheight thumburl extmetadata LicenseShortName Restrictions value',
 }
 function projection(provider,data,url){

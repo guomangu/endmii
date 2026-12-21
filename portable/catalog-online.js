@@ -63,7 +63,7 @@ function wikiCandidates(raw,kind){
   for(const entry of rows){
     if(typeof entry.description!=='string'||!expected.test(entry.description)) continue
     const summary=entry.description.slice(0,600)
-    items.push({id:entry.id,name:entry.label,summary,year:summary.match(/\b(?:19|20)\d{2}\b/)?.[0]||''})
+    items.push({id:entry.id,name:entry.label,...(kind==='film'&&entry.match?.text?{matchedTitle:entry.match.text}:{}),summary,year:summary.match(/\b(?:19|20)\d{2}\b/)?.[0]||''})
   }
   return items
 }
