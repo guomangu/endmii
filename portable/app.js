@@ -1870,7 +1870,9 @@ function mediaProgress(state,refresh=true){
   mediaTransfer.hidden=mediaMeter.hidden=!state
   const count=n=>Number.isSafeInteger(n)&&n>=0?n:0
   const phase=state?.phase
-  const label={analysis:'Classement',online:'Métadonnées',done:'Analyse terminée',error:'Analyse interrompue'}[phase]
+  const label=phase==='done' && state.sent!=null?
+    state.stopped?'Recherche interrompue':state.matched?'Fiches associées':'Aucune fiche associée':
+    {analysis:'Classement',online:'Métadonnées',done:'Classement terminé',error:'Analyse interrompue'}[phase]
   const done=count(state?.processed??state?.examined)
   const total=count(state?.total)
   const amount=(n,word)=>count(n)+' '+word+(count(n)>1?'s':'')
@@ -1883,9 +1885,10 @@ function mediaProgress(state,refresh=true){
     if(state.errors) details.push(amount(state.errors,'erreur'))
   }
   mediaTransfer.textContent=state?' · '+[label||'Médias',total?done+' / '+total:'',...details].filter(Boolean).join(' · '):''
+  mediaMeter.hidden=!state || phase==='done' && state.sent!=null && (!total || state.stopped)
   if(total||phase==='done'){
     mediaMeter.max=total||1
-    mediaMeter.value=phase==='done'?mediaMeter.max:done
+    mediaMeter.value=phase==='done'&&!state.stopped?mediaMeter.max:done
   }else mediaMeter.removeAttribute('value')
   if(refresh&&current) showQueue(current)
 }

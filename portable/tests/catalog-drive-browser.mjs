@@ -7,6 +7,7 @@ import {mkdir} from 'node:fs/promises'
 const app='https://drive.example.org/portable/'
 const root=process.env.CATALOG_WEB_DIR || fileURLToPath(new URL('../',import.meta.url))
 const browser=await launchFixture()
+const ambiguous=process.argv.includes('--ambiguous')
 await mkdir('target/qa-rc31',{recursive:true})
 try{
   const page=await browser.newPage({viewport:{width:1366,height:900},serviceWorkers:'block'})
@@ -26,6 +27,7 @@ try{
     const interval=window.setInterval
     window.setInterval=(callback,ms,...args)=>interval(callback,ms===30000?3500:ms,...args)
   })
+  if(ambiguous) await page.addInitScript(()=>{window.ambiguous=true})
   await page.goto(app)
   await page.waitForSelector('#connect')
   await page.check('#remember-direct')
@@ -62,7 +64,7 @@ try{
         window.calls.push(url.href)
         if(window.calls.length===1) await new Promise(resolve=>window.release=resolve)
         const show={id:123,image:{medium:'https://static.tvmaze.com/uploads/images/medium_portrait/1/123.jpg'},name:'Aube',premiered:'2011-02-01',genres:['Science','Drama'],summary:'Fiche de test Aube'}
-        return Response.json(url.pathname.startsWith('/search')?[{show}]:show)
+        return Response.json(url.pathname.startsWith('/search')?window.ambiguous?[{show:{...show,id:122}},{show}]:[{show}]:show)
       }
       if(url.origin!==origin||params.method!=='GET'||url.pathname.includes('/data/')) {window.denied.push(url.origin);throw Error('Sortie interdite')}
       const stem=url.searchParams.get('prefix')
@@ -130,7 +132,21 @@ try{
   assert.ok(await home.isHidden())
   await page.screenshot({path:'target/qa-rc31/transfer.png'})
   await page.evaluate(()=>window.release())
+  if(ambiguous){
+    await progress.locator('.mc-results').filter({hasText:'plusieurs correspondances'}).waitFor({timeout:5000})
+    assert.equal(await page.evaluate(()=>window.calls.length),1)
+    await page.click('#nav-media')
+    await home.getByText('Choisir la série · Aube',{exact:true}).click()
+    await home.getByRole('button',{name:/TVmaze 123$/}).click()
+    await home.locator('.mc-auto').filter({hasText:'1 fiche'}).waitFor({timeout:10000})
+    assert.equal(await home.getByText('Choisir la série · Aube',{exact:true}).count(),0)
+    await home.locator('.mc-card img').first().waitFor({timeout:10000})
+    assert.deepEqual(await page.evaluate(()=>window.calls.filter(url=>url.includes('/shows/'))),['https://api.tvmaze.com/shows/123?embed%5B%5D=episodes&embed%5B%5D=cast'])
+    assert.deepEqual(errors,[])
+    console.log('OK · ambiguïté TVmaze et confirmation unique')
+  }else{
   await transfer.filter({hasText:/2 requêtes.*1 association/}).waitFor()
+  await progress.locator('.mc-results').filter({hasText:/16 fichiers.*1 œuvre.*2 requêtes.*1 fiche/}).waitFor({timeout:2000})
   assert.ok(await page.locator('#catalog-meter').evaluate(el=>el.value===el.max))
   assert.ok(await home.isHidden())
   await page.click('#nav-media')
@@ -140,6 +156,7 @@ try{
   assert.equal(await page.getByRole('navigation',{name:'Pages de fichiers'}).count(),0)
   await home.locator('.mc-card').first().waitFor()
   assert.equal(await home.locator('.mc-card').filter({hasText:'Orbite'}).count(),0)
+  assert.match(await home.locator('.mc-auto').innerText(),/16 fichiers.*1 œuvre.*2 requêtes.*1 fiche/)
   await home.locator('.mc-card img').first().waitFor({timeout:10000})
   await home.locator('summary').filter({hasText:/^Fiches et illustrations en ligne$/}).click()
   await home.getByRole('button',{name:'Désactiver les associations automatiques'}).click()
@@ -200,4 +217,5 @@ try{
   assert.deepEqual(await page.evaluate(()=>window.calls),['https://api.tvmaze.com/search/shows?q=Aube','https://api.tvmaze.com/shows/123?embed%5B%5D=episodes&embed%5B%5D=cast','https://static.tvmaze.com/uploads/images/medium_portrait/1/123.jpg'])
   assert.deepEqual(errors,[])
   console.log('OK · 16 000 entrées, 16 épisodes, 2 appels TVmaze et une affiche simulés')
+  }
 }finally{await browser.close()}
