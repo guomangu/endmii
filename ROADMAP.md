@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-21T14:42:05+01:00_
+_Dernière mise à jour : 2026-12-21T14:49:05+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -40,8 +40,6 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - RC32 locale c845696. Reprendre sur TV avec ID Cast enregistré, PWA installée, téléphone et trousseaux réels. Site public inaccessible lors du contrôle. Vérifier les codecs, l’autonomie et les deux profils sur ces cibles. Voir MEDIA_V2.md.
 - [ ] **107 · Écarts techniques de l’audit V3** (`PENDING` — 2026-12-21T01:11:58+01:00)
   - Prévoir la conversion vidéo progressive côté émetteur quand la TV refuse le codec, avec générations de segments et reprise à une image clé. Étudier la mutualisation persistante des fiches, la couverture Commons automatique et la migration simultanée de deux appareils. Isoler les neuf ouvertures IndexedDB du lanceur Windows simulé, reproductibles sur RC31.
-- [-] **108b · Revue complémentaire de Médias dans BrowserOS Neo** (`BLOCKED` — 2026-12-21T01:33:05+01:00)
-  - Connexion MCP locale sur le port 9010 indisponible malgré le processus actif. Reprendre le parcours Médias avec un seul onglet de test dès le rétablissement du dialogue BrowserOS Neo. Captures Chromium dans target/qa-v4.
 - [-] **112b · Recette V5 sur installation et corpus d’origine** (`BLOCKED` — 2026-12-21T03:11:33+01:00)
   - Corpus ZIP de l’audit absent et aucune installation personnelle de test disponible dans cette recette isolée. Reprendre avec le kit original et un profil de qualification autorisé pour la PWA installée, le RPM installé et les métadonnées réelles. Comparatif synthétique et limites dans MEDIA_V2.md.
 - [ ] **RC38 · Réanalyse, enrichissement et illustrations du Media Center** (`IN_PROGRESS` — 2026-12-21T14:42:05+01:00)
