@@ -145,7 +145,9 @@ export function provider(request=()=>Promise.reject(failure('denied')),wait=dela
           provider:url.startsWith(wikidata+'?')?'wikidata':origin.endsWith('.wikimedia.org')?'commons':'tvmaze',
           operation:image?'image':kind==='details'||kind==='entities'||kind==='commons'?'details':'search',kind,image
         })
-        const maxAge=/\bmax-age=(\d+)/i.exec(res.headers.get('cache-control')||'')
+        const deadline=res.headers.get('x-guuu-valid-until')
+        if(managed&&deadline&&Number.isSafeInteger(Number(deadline))) validUntil=Math.min(validUntil,Number(deadline))
+        const maxAge=/\bmax-age\s*=\s*"?([0-9]+)/i.exec(res.headers.get('cache-control')||'')
         const expires=Date.parse(res.headers.get('expires'))
         if(maxAge) validUntil=Math.min(validUntil,Date.now()+1000*Math.max(0,Number(maxAge[1])-Number(res.headers.get('age')||0)))
         else if(Number.isFinite(expires)) validUntil=Math.min(validUntil,expires)

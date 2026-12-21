@@ -79,6 +79,9 @@ function policy(headers,now){
   return {forbidden,unkeyed,privateOnly,until:now+Math.max(0,ttl)}
 }
 const response=(body,headers)=>new Response(JSON.stringify(body),{headers:{'content-type':'application/json',...headers}})
+// Preserve the original deadline across local replay, including imported
+// projections that intentionally carry no HTTP validators.
+const projectedResponse=(body,headers,until)=>response(body,{...headers,'x-guuu-valid-until':String(until)})
 const projectedHeaders=['etag','last-modified','cache-control','expires','vary']
 
 export async function createKnowledge(session,key,identity,db=catalogBackend(identity),remote=null){
@@ -184,7 +187,7 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
     if(cached?.until>Date.now()){
       counts.hits++
       if(cached.body?.length===0 || cached.body.search?.length===0) counts.negative++
-      return response(cached.body,cached.headers)
+      return projectedResponse(cached.body,cached.headers,cached.until)
     }
     if(spec.cacheOnly) return null
     counts.misses++
@@ -231,11 +234,11 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
     }
     if(unkeyed || until<=now && privateOnly){
       if(cached) await local(spec,()=>update(spec,cached.digest,null))
-      return response(body,kept)
+      return projectedResponse(body,kept,until)
     }
     const show=spec.provider==='tvmaze' && body._embedded?.episodes ? await sha256(partition+'|'+body.id) : undefined
     await local(spec,()=>update(spec,digest,{digest,body,headers:kept,until,observedAt:now,provider:spec.provider,show,portable:portable&&!privateOnly}))
-    return response(body,kept)
+    return projectedResponse(body,kept,until)
   }
   async function readEpisodes(showId,scope,allowed){
     const spec={scope,allowed}

@@ -156,7 +156,7 @@ const normalized=value=>typeof value==='string'?value.normalize('NFC').trim()
 export function publicIdentity(row){
   return JSON.stringify([row.group,row.seriesRoot,row.type,row.title,row.year])
 }
-const projectionVersion=5
+const projectionVersion=6
 export function refreshPlan(row,now=Date.now()){
   const saved=row.editorial
   const denied=reason=>({allowed:false,reason,due:false,priority:Infinity})
@@ -166,9 +166,13 @@ export function refreshPlan(row,now=Date.now()){
     row.partial||row.compilation||row.rejected||!['series','film','music'].includes(row.type)) return denied('protected')
   if(!saved) return row.manual?denied('protected'):{allowed:true,due:true,priority:0,reason:'new'}
   if(saved.automatic!==true||saved.provider!==(row.type==='series'?'TVmaze':'Wikidata')||!creditUrl(saved)) return denied('protected')
-  const positions=row.type==='series'&&row.absolute==null&&(row.episodes||[]).some(n=>
-    !saved.episodes?.some(ep=>ep.season===row.season&&ep.number===n&&ep.title))
-  const missing=!saved.summary||!saved.genres?.length||!(saved.cast?.length||saved.directors?.length||saved.artists?.length)
+  const proof=row.providerPosition
+  const positions=row.type==='series'&&!saved.fields?.episodes?.locked&&(row.absolute==null?
+    (row.episodes||[]).some(n=>!saved.episodes?.some(ep=>ep.season===row.season&&ep.number===n&&ep.title)):
+    proof?.mapping==='verified'&&proof.provider===saved.provider&&proof.showId===saved.id&&proof.absolute===row.absolute&&
+      !saved.episodes?.some(ep=>ep.id===proof.episodeId&&ep.title))
+  const missing=!saved.summary&&!saved.fields?.summary?.locked||!saved.genres?.length&&!saved.fields?.genres?.locked||
+    !(saved.cast?.length||saved.directors?.length||saved.artists?.length)&&!saved.fields?.cast?.locked
   const priority=positions?1:missing?2:3
   const expires=Number(saved.checkedAt)+(priority===3?7*86400000:900000)
   const due=saved.projectionVersion!==projectionVersion||!Number.isFinite(expires)||expires<=now||saved.recheckAt<=now
@@ -236,19 +240,32 @@ async function verifiedDetails(api,id,kind,valid,required,choose,list,report){
   const details=await api.details(candidate)
   if(!valid()||!api.canSave()||details.id!==candidate.id||normalized(details.name)!==normalized(id.saved?.name||id.term)) return
   if(required){
-    if(!/^(?:19|20)\d\d$/.test(details.year)||candidate.year&&candidate.year!==details.year) return
+    if(!details.year&&!id.saved?.year){report('missing');return}
+    if(details.year&&(!/^(?:19|20)\d\d$/.test(details.year)||candidate.year&&candidate.year!==details.year)) return
     const actual=new Set((details.episodes||[]).map(ep=>ep.season+':'+ep.number))
-    if(!id.saved&&required.size&&![...required].some(key=>actual.has(key))) return
+    if(!id.saved&&required.size&&![...required].some(key=>actual.has(key))){report('missing');return}
     if([...required].some(key=>!actual.has(key))) details.coverage='partial'
   }else if(kind==='music'&&!id.year){
-    if(details.verifiedType!=='music'||!/^([12]\d{3})$/.test(details.year)) return
-    const tracks=new Set((details.tracks||[]).map(name=>normalized(name)))
-    const concordant=new Set(list.map(row=>normalized(row.knownTags.title)).filter(name=>name&&tracks.has(name)))
-    if(concordant.size<2) return
-  }else if(String(details.year)!==id.year) return
+    if(details.year&&id.saved?.year&&String(details.year)!==String(id.saved.year)) return
+    if(!id.saved){
+      if(!details.verifiedType||!details.year){report('missing');return}
+      if(details.verifiedType!=='music'||!/^([12]\d{3})$/.test(details.year)) return
+      const tracks=new Set((details.tracks||[]).map(name=>normalized(name)))
+      const concordant=new Set(list.map(row=>normalized(row.knownTags.title)).filter(name=>name&&tracks.has(name)))
+      if(concordant.size<2){report('missing');return}
+    }
+  }else if(details.year){
+    if(String(details.year)!==id.year) return
+  }else if(!id.saved||String(id.saved.year)!==id.year){report('missing');return}
   if(id.provider==='Wikidata'&&(corroborate||details.verifiedType)&&details.verifiedType!==kind) return
-  if(id.artist&&![...(details.artists||[]),details.artist].some(name=>normalized(name)===id.artist)) return
+  if(id.artist){
+    const artists=record=>[...(record?.artists||[]),record?.artist].map(normalized).filter(Boolean)
+    const evidence=artists(details)
+    if(evidence.length&&!evidence.includes(id.artist)) return
+    if(!evidence.length&&!artists(id.saved).includes(id.artist)){report('missing');return}
+  }
   const item={...details,provider:id.provider,automatic:true,enriched:true,schema:3,projectionVersion,checkedAt:Date.now()}
+  if(!item.year&&id.saved?.year) item.year=id.saved.year
   if(Number.isFinite(api.validUntil())) item.recheckAt=api.validUntil()
   if(kind==='series'&&[...positions(list)].some(key=>!details.episodes?.some(ep=>ep.season+':'+ep.number===key))) item.coverage='partial'
   // Only share uncontested work-level values among authorized members.
@@ -258,7 +275,7 @@ async function verifiedDetails(api,id,kind,valid,required,choose,list,report){
     const values=new Map()
     for(const row of list){
       const saved=row.editorial
-      if(row.manual||saved?.id!==item.id||saved.provider!==item.provider||!saved[field]?.length) continue
+      if(row.manual||saved?.fields?.[field]?.locked||saved?.id!==item.id||saved.provider!==item.provider||!saved[field]?.length) continue
       values.set(JSON.stringify(saved[field]),saved[field])
       if(values.size>1) break
     }
@@ -349,7 +366,7 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
     if(conflict){report('ambiguous');stats.ambiguous++;stats.processed++;continue}
     if(paused.has(provider)){report('error');stats.processed++;continue}
     if(!active()){stats.stopped=true;break}
-    if(!id.year&&provider==='wikidata'&&new Set(list.map(row=>normalized(row.knownTags.title))).size<2){
+    if(!id.saved&&!id.year&&provider==='wikidata'&&new Set(list.map(row=>normalized(row.knownTags.title))).size<2){
       report('incomplete')
       stats.processed++
       continue
@@ -392,10 +409,10 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       const item=await verifiedDetails(api,id,row.type,valid,required,select,list,code=>{failure=code})
       if(!valid()) continue
       if(!item){
-        if(api.canSave()) remember(failure,Date.now()+900000,options)
+        if(api.canSave()) remember(failure,Math.min(Date.now()+900000,api.validUntil()),options)
         report(failure); stats.ambiguous++; continue
       }
-      if(item.coverage==='partial') report('partial')
+
       if(required&&siblings.has(id.key)){
         const verified=new Set((item.episodes||[]).map(ep=>ep.season+':'+ep.number))
         for(const row of siblings.get(id.key)){
@@ -404,6 +421,7 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
         }
       }
       const projected=projectEditorial(list,item)
+      if(projected.some(r=>r.editorial?.coverage==='partial')) report('partial')
       const changed=list.filter((row,index)=>row!==projected[index])
       if(!changed.length){
         const ttl=list.some(r=>refreshPlan(r).priority<3)?900000:7*86400000
