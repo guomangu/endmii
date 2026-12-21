@@ -55,7 +55,7 @@ export function queue(lists){
   const result=new Map()
   for(const list of lists) for(const row of list){
     const position=row.type==='series'&&(row.absolute!=null||row.episodes?.length)?
-      [row.season,row.episodes,row.absolute]:row.type==='music'&&row.track!=null?
+      [row.season,row.episodes,row.absolute,row.absolute!=null?row.arc:null]:row.type==='music'&&row.track!=null?
       [row.disc??1,row.track,row.title]:row.type==='film'?[row.part]:null
     const target=isolated(row)?row.id:row.recordingId??row.episodeId??row.workId??(position&&displayKey(row))??row.id
     const id=JSON.stringify([row.type,target,row.edition,position])

@@ -220,3 +220,45 @@ test('Année initiale · Movie dans un titre et vidéos personnelles',()=>{
   const matches=rows.filter(row=>automaticIdentity(row)).map(row=>[row.year,automaticIdentity(row).term]).sort()
   assert.deepEqual(matches,[[2013,'Scary Movie 5'],[2014,'The Lego Movie']])
 })
+
+test('RC45 · les dimensions ne font pas partie du titre Pixar',()=>{
+  const {rows,counts}=collection('The Pixar-Disney Animations Collection (1995-2024)',[
+    '2022.Turning.Red.1920x1036.BDRip.x264.DTS-HD.MA.mkv',
+    '2022.Turning.Red.1920x1036.BDRip.x264.DTS-HD.MA.nfo',
+    '2023.Elemental.1920x1036.BDRip.x264.DTS-HD.MA-poster.jpg',
+    '2023.Elemental.1920x1036.BDRip.x264.DTS-HD.MA.mkv',
+    '2023.Elemental.1920x1036.BDRip.x264.DTS-HD.MA.nfo',
+    '2024.Inside.Out.2.1920x804.BDRip.x264.DTS-HD.MA-poster.jpg'])
+  assert.equal(counts.auxiliary,4)
+  assert.deepEqual(rows.map(r=>[r.year,automaticIdentity(r)?.term]).sort(),[[2022,'Turning Red'],[2023,'Elemental']])
+  const [sequel]=collection('Animation Collection',['2024.Inside.Out.2.1920x804.BDRip.x264.DTS-HD.MA.mkv']).rows
+  assert.equal(automaticIdentity(sequel)?.term,'Inside Out 2')
+})
+
+test('RC45 · 95 animations datées numérotées sur trois chiffres',()=>{
+  const folder='[ Torrent911.com ] Walt Disney - Intégrale de 95 Animations de 1937 à 2007 DVDRIP AVI MPEG FR Diablo'
+  const {rows,counts}=collection(folder,Array.from({length:95},(_,i)=>
+    String(i+1).padStart(3,'0')+'.'+(1937+i%71)+'.Aventure.'+(i+1)+'.DVDRIP.AVI.MPEG.FR.Diablo.avi'))
+  assert.equal(counts.classified,95)
+  for(const row of rows) assert.equal(automaticIdentity(row)?.term,'Aventure '+row.sagaHint?.rank,row.name)
+})
+
+test('RC45 · One Pace, chapitres distincts des numéros locaux par arc',async()=>{
+  const {queue}=await import('../catalog-views.js')
+  const files=['Animes','One_Piece_Kai','One Piece Kai'].map((name,i)=>({name,id:String(i+1),parent:i?String(i):'',folder:true}))
+  const stem='[One Pace][801-803] Zou 01 [720p][E70913D9]'
+  const names=[stem+'.mkv',stem+'.nfo',stem+'-poster.jpg','[One Pace][804-805] Zou 02 [720p][12345678].mkv',
+    '[One Pace][900-902] Autre Arc 01 [1080p][AABBCCDD].mkv']
+  const {rows,counts}=analyze([...files,...names.map((name,i)=>({id:'v'+i,parent:'3',name}))])
+  assert.equal(counts.auxiliary,2)
+  assert.equal(counts.classified,3)
+  assert.equal(new Set(rows.map(r=>r.group)).size,1)
+  assert.equal(queue([rows]).length,3)
+  assert.deepEqual(rows.map(r=>[r.arc,r.absolute,r.sourceChapters]),[['Zou',1,[801,803]],['Zou',2,[804,805]],['Autre Arc',1,[900,902]]])
+  for(const row of rows){
+    assert.equal(row.title,'One Piece Kai')
+    assert.ok(row.anime&&row.type==='series')
+    assert.equal(row.episodes,undefined)
+    assert.equal(automaticIdentity(row),undefined)
+  }
+})

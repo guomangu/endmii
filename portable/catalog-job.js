@@ -22,7 +22,7 @@ export function refreshSource(prev,row){
   }
   const next={...prev}
   if(!protectedSource(prev,row.group)&&prev.editorial?.automatic){
-    const fields=['season','episodes','absolute','episodeTitle','arc','arcIndex','releaseRevision','seriesRoot','group','anime','evidence','score','reason','warnings','suggestion','review','folderOnly','sequence','genre','aliases','track','disc','artist','part','date','expectedRange']
+    const fields=['season','episodes','absolute','episodeTitle','arc','arcIndex','sourceChapters','releaseRevision','seriesRoot','group','anime','evidence','score','reason','warnings','suggestion','review','folderOnly','sequence','genre','aliases','track','disc','artist','part','date','expectedRange']
     if(row.type==='series'&&fields.slice(0,3).some(k=>JSON.stringify(prev[k])!==JSON.stringify(row[k]))){
       next.editorial={...prev.editorial,episodes:[],coverage:'partial'}
       delete next.editorial.schema
@@ -44,7 +44,7 @@ export function refreshSource(prev,row){
   return next
 }
 
-export const parserStamp=JSON.stringify([grammarVersion('film.mkv'),grammarVersion('track.mp3'),groupingVersion,grammarVersion('movie.mkv')])
+export const parserStamp=JSON.stringify([grammarVersion('film.mkv'),grammarVersion('track.mp3'),groupingVersion])
 export function legacySource(row){
   // RC38 signatures had a string parent (or null) directly after the grammar.
   const match=/^(?:classified|review|unknown):\[(\d+),(?:(\d+),)?/.exec(row.signature)

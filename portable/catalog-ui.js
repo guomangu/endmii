@@ -1827,7 +1827,8 @@ export function mount(session,actions){
           if(!x || !y) return x?-1:1
           if(x.season!==y.season || x.number!==y.number) return x.season-y.season||x.number-y.number
         }
-        return (arcs?(a.arcIndex??Infinity)-(b.arcIndex??Infinity):0)||
+        return (a.sourceChapters?.[0]??Infinity)-(b.sourceChapters?.[0]??Infinity)||
+          (arcs?(a.arcIndex??Infinity)-(b.arcIndex??Infinity):0)||
           (a.absolute??Infinity)-(b.absolute??Infinity)||compareRows(a,b)
       })
       for(const row of ordered){
@@ -1836,7 +1837,7 @@ export function mount(session,actions){
           arcs && row.arc?[row.arcIndex!=null?'Arc '+String(row.arcIndex).padStart(2,'0'):'Arc',row.arc].join(' · '):row.season!=null?'Saison '+row.season:row.absolute!=null?'Numérotation absolue':row.disc!=null?(row.type==='audiobook'?'Partie ':'Disque ')+row.disc:row.edition||'Versions'
         if(!groups.has(label)) groups.set(label,[])
         const slot=row.type==='series' && row.absolute!=null && !review(row) && !row.separated?
-          JSON.stringify([label,row.group,row.absolute,episode?.id]):null
+          JSON.stringify([label,row.group,row.arc,row.absolute,episode?.id]):null
         if(slot && slots.has(slot)) slots.get(slot).push(row)
         else{
           const versions=[row]
@@ -1938,7 +1939,7 @@ export function mount(session,actions){
     heading.append([row.artist,row.episodeTitle||row.title].filter(Boolean).join(' · '))
     panel.append(heading)
     if(file.media?.duration) panel.append(el('small',Math.round(file.media.duration/60)+' min'))
-    const details=[managing&&row.arc,managing&&row.absolute!=null?'Numéro absolu '+row.absolute:'',row.part?'Partie '+row.part:'',row.edition||row.quality].filter(Boolean)
+    const details=[managing&&row.arc,managing&&row.absolute!=null&&!row.sourceChapters?'Numéro absolu '+row.absolute:'',row.part?'Partie '+row.part:'',row.edition||row.quality].filter(Boolean)
     if(details.length) panel.append(el('p',details.join(' · ')))
     if(row.type==='series') for(const number of row.episodes||[]){
       if(row.editorial?.episodes?.some(e=>e.season===row.season && e.number===number)) continue
@@ -2366,6 +2367,13 @@ export function mount(session,actions){
         if(list[0].type!=='series') continue
         const seen=list.filter(r=>r.watched && !review(r) && r.season>0 && r.episodes?.length).sort(compareRows).at(-1)
         if(!seen){
+          if(list.some(r=>r.sourceChapters)){
+            const ordered=list.filter(r=>r.sourceChapters&&!review(r)).sort(compareRows)
+            const last=ordered.filter(r=>r.watched).at(-1)
+            const next=last&&ordered.find(r=>r.sourceChapters[0]>last.sourceChapters[1])
+            if(next&&!source(next).resume) result.push([next])
+            continue
+          }
           const last=list.reduce((n,r)=>r.watched&&!review(r)?Math.max(n,r.absolute||0):n,0)
           if(last){
             const next=list.filter(r=>r.absolute===last+1 && !review(r) && !r.watched && !source(r).resume)
