@@ -3336,6 +3336,82 @@ class Session {
     if(event.op==='playlist') this.#playlistRevision++
   }
   // A list edit changes the proposed share without invalidating artwork or copies.
+  async publicationContext(ids=[],cancel){
+    this.#owner()
+    const revision=this.shareRevision
+    const signal=AbortSignal.any([this.signal,cancel].filter(Boolean))
+    const validate=()=>{
+      this.#owner()
+      signal.throwIfAborted()
+      check(this.shareRevision===revision,'Drive modifié. Confirmez à nouveau la sélection.')
+    }
+    const {publicationStore}=await import('./publication.js')
+    validate()
+    const {url,region,accessKey}=this.#config
+    const registry=await publicationStore(this.#key,JSON.stringify([url,region,this.#prefix,this.id]))
+    validate()
+    const byId=new Map(), children=new Map(), entries=[]
+    for(const item of this.entries){
+      byId.set(item.id,item)
+      if(!children.has(item.parent)) children.set(item.parent,[])
+      children.get(item.parent).push(item)
+    }
+    const roots=new Set(ids)
+    function visit(item,path,depth){
+      check(depth<64 && item.name && !/[\/\\]/.test(item.name) && !['.','..'].includes(item.name))
+      path+=item.name
+      entries.push({id:item.id,path,folder:item.folder,size:item.size,type:item.type})
+      if(item.folder) for(const child of children.get(item.id)||[]) visit(child,path+'/',depth+1)
+    }
+    for(const id of roots){
+      check(byId.has(id),'Sélection incomplète.')
+      let parent=byId.get(id).parent,depth=0
+      while(parent && !roots.has(parent)){
+        check(++depth<64 && byId.get(parent)?.folder)
+        parent=byId.get(parent).parent
+      }
+      if(!parent) visit(byId.get(id),'',0)
+    }
+    const store=this.#guardReads(this.#store.withSignal(signal))
+    const reader={get:(...args)=>store.get(...args),list:(...args)=>store.list(...args)}
+    const unchanged=async()=>{
+      validate()
+      await this.#checkEnvelope(reader)
+      const keys=await reader.list('journal/')
+      validate()
+      check(keys.length===this.#events.size && keys.every(path=>this.#events.has(path.slice(8))),
+        'Journal modifié. Synchronisez le Drive puis confirmez la sélection.')
+      for(let i=0;i<keys.length;i+=6) await Promise.all(keys.slice(i,i+6).map(async path=>{
+        validate()
+        const bytes=await reader.get(path,16384)
+        check(bytes && await sha256(bytes)===this.#hashes.get(path.slice(8)),'Journal modifié.')
+      }))
+      validate()
+    }
+    const selected=new Set(entries.filter(e=>!e.folder).map(e=>e.id))
+    const read=async({id},start,end,stop)=>{
+      validate()
+      stop?.throwIfAborted()
+      const file=this.#events.get(id)
+      check(selected.has(id) && integer(start) && integer(end) && start<=end && end<=file.size && end-start<=PART)
+      const result=new Uint8Array(end-start)
+      if(end===start) return result
+      let offset=Math.floor(start/PART)*PART
+      try{
+        for await(const bytes of this.#chunks(file,offset/PART,undefined,reader)){
+          try{
+            validate()
+            stop?.throwIfAborted()
+            result.set(bytes.subarray(Math.max(0,start-offset),end-offset),Math.max(0,offset-start))
+            offset+=bytes.length
+            if(offset>=end) return result
+          }finally{bytes.fill(0)}
+        }
+        throw new VaultError('Lecture incomplète.')
+      }catch(error){result.fill(0);throw error}
+    }
+    return {signal,registry,source:{url,region,accessKey},entries,check:unchanged,read,validate}
+  }
   get shareRevision(){return this.#treeRevision+this.#playlistRevision}
   async shareLink(ids,options={}) {
     this.#owner()

@@ -88,7 +88,7 @@ function logOpening(stats){
   return metrics
 }
 function takeLink(){
-  if(!/^#(code|link|access|pair)=/.test(location.hash)) return ''
+  if(!/^#(pub1|code|link|access|pair)=/.test(location.hash)) return ''
   const fragment=location.hash
   history.replaceState(null,'',location.pathname+location.search)
   return fragment
@@ -4243,11 +4243,22 @@ $('link-revoke').onclick=async()=>{
   }
 }
 $('share-selection').onclick=()=>shareSelection([...selection])
+async function publications(ids=[]){
+  const owner=current
+  if(!canShare() || busy) return
+  try{
+    const ui=await import('./pub-ui.js')
+    if(owner===current && canShare()) await ui.manage(owner,ids)
+  }catch{error('Module de publication indisponible.')}
+}
 function shareSelection(ids,label='',previous,paged=false){
   if(!canShare() || busy || !ids.length) return
   const session=current
   const expectedRevision=session.shareRevision
   const outdated='Le contenu du Drive a changé. Fermez puis rouvrez le partage pour vérifier la sélection et confirmer à nouveau.'
+  const roots=[...ids]
+  $('pub-batch').onclick=()=>{$('batch-dialog').close();void publications(roots)}
+  $('pub-new').onclick=()=>{closeLink();void publications(roots)}
   let scope
   try{scope=previewShare(session.entries,ids,paged);ids=scope.roots}
   catch(reason){
@@ -4273,7 +4284,7 @@ function shareSelection(ids,label='',previous,paged=false){
       return
     }
     if($('link-dialog').open) $('link-status').textContent=message
-    else error(message)
+    else if(confirm(message+' Ouvrir le mode autonome pour cette sélection ?')) void publications(roots)
     return
   }
   const name=label || session.entries.find(entry=>entry.id===ids[0])?.name || ''
@@ -4424,6 +4435,8 @@ function clearGuest(){
   $('guest').hidden=$('guest-form').hidden=$('guest-play').hidden=true
   $('guest-form').reset()
   $('guest-form').onsubmit=$('guest-play').onclick=null
+  $('pub-copy').hidden=true
+  $('pub-copy').onclick=null
   $('guest-info').textContent=$('guest-status').textContent=''
   $('guest-library').hidden=$('guest-cancel').hidden=true
   $('guest-search').value=''
@@ -4449,7 +4462,9 @@ async function openGuest(fragment,phrase='',incoming){
   const request=guestRequest=new AbortController()
   try{
     const ready=prepareViewer()
-    const session=await openLink(fragment,phrase,request.signal,async url=>{
+    const session=fragment.startsWith('#pub1=')?
+      await (await import('./pub-ui.js')).guest(fragment,phrase,request.signal):
+      await openLink(fragment,phrase,request.signal,async url=>{
       if(request.signal.aborted) return false
       return confirm('Ce partage utilise un stockage tiers. La lecture ou le téléchargement révélera votre adresse IP à '+new URL(url).origin+'. Autoriser cette connexion ?')
     },incoming)
@@ -4473,6 +4488,11 @@ async function openGuest(fragment,phrase='',incoming){
         }
       }
     }
+    if(session.autonomous){
+      const address=incoming?.original || location.origin+location.pathname+fragment
+      $('pub-copy').hidden=false
+      $('pub-copy').onclick=()=>navigator.clipboard.writeText(address).catch(()=>{$('guest-status').textContent='Copie impossible.'})
+    }
     fragment=phrase=''
     guestSession=session
     received.unshift({...summary,owner,origin:incoming?.origin,direct:incoming?.direct})
@@ -4482,13 +4502,13 @@ async function openGuest(fragment,phrase='',incoming){
       clearGuest()
       void closeViewer().catch(()=>{})
       $('guest').hidden=false
-      $('guest-status').textContent=session.revoked?
+      $('guest-status').textContent=session.autonomous?'Accès interrompu. Rouvrez le lien pour vérifier la version.':session.revoked?
         'Lien révoqué. Lecture et transferts GUUU interrompus ici. Vérifiez les téléchargements déjà transmis au système.':
         'Partage expiré ou fermé.'
     }
     if(session.signal.aborted || session.expires<=Date.now()) return expire()
     session.signal.addEventListener('abort',expire,{once:true})
-    guestExpiry=setTimeout(expire,session.expires-Date.now())
+    if(!session.autonomous) guestExpiry=setTimeout(expire,session.expires-Date.now())
     try{renderGuest(session)}
     catch{clearGuest();$('guest').hidden=false;$('guest-status').textContent='Structure du partage invalide.'}
   }catch(reason){
@@ -4724,6 +4744,7 @@ async function acceptIncoming(url,fromPage=false){
 }
 function dispatchPageLink(fragment){
   linkReceived=true
+  if(fragment.startsWith('#pub1=')){void openGuest(fragment);return}
   try{void acceptIncoming(pageAddress(fragment),true)}
   catch{error('Lien GUUU invalide. Vérifiez le site et le chemin du lien original.')}
 }
@@ -4809,6 +4830,10 @@ async function inspectPaste(file,scan=false){
   }
   const raw=pasted.value.trim()
   if(!file && !raw) return
+  if(!file && /^(?:https:\/\/[^?#]+)?#pub1=/.test(raw)){
+    info.textContent='Partage autonome · vérifiez le relais lors de l’ouverture.'
+    return
+  }
   try{
     if(file && !scan){
       const kind=await guuuKind(file)
@@ -4887,6 +4912,13 @@ $('paste-link-form').onsubmit=async event=>{
   let link,original
   const revision=++pasteGeneration, ticket=generation
   try{
+    const raw=pasted.value.trim()
+    if(/^(?:https:\/\/[^?#]+)?#pub1=/.test(raw)){
+      closePasteLink()
+      if(connected) $('drive').hidden=$('refresh').hidden=true
+      void openGuest(raw.slice(raw.indexOf('#')),'',{original:raw})
+      return
+    }
     original=candidate()
     link=await inspectIncoming(original)
     if(revision!==pasteGeneration || ticket!==generation || busy || !$('paste-link-dialog').open ||
@@ -5076,6 +5108,8 @@ function displayOrigin(){
   $('link-origin-relay').textContent=route?.requiresConsent?'Aucun relais choisi. Le partage direct reste disponible.':''
 }
 function openOrigin(){
+  $('pub-settings').hidden=!canShare()
+  $('pub-settings').onclick=()=>{closeOrigin();void publications()}
   displayOrigin()
   $('link-origin-dialog').showModal()
 }

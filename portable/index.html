@@ -65,6 +65,7 @@
   <button class="desktop-open" type="button" hidden>Copier et ouvrir GUUU</button>
   <div id="guest-status" role="status"></div>
   <section id="guest-library" hidden aria-label="Contenu du partage">
+    <button id="pub-copy" hidden>Copier l’adresse privée</button>
     <small id="guest-info"></small>
     <nav id="guest-sections" class="actions" aria-label="Rubriques du partage"></nav>
     <div class="guest-tools">
@@ -733,6 +734,7 @@
 </dialog>
 <dialog id="link-origin-dialog" aria-labelledby="link-origin-title">
   <h2 id="link-origin-title">Partage et connexion</h2>
+  <button id="pub-settings" hidden>Partages autonomes · paramètres et kits</button>
   <form id="link-origin-form" autocomplete="off" novalidate>
     <small id="link-scope">Pour vos nouveaux partages et associations. Une demande reçue conserve toujours sa destination.</small>
     <strong id="link-origin-current"></strong>
@@ -785,6 +787,7 @@
   <button id="handoff-close">Fermer</button>
 </dialog>
 <dialog id="batch-dialog" aria-labelledby="batch-title">
+  <button id="pub-batch" type="button">Permanent autonome · copie chiffrée</button>
   <h2 id="batch-title">Préparer des liens indépendants</h2>
   <p>Choisissez un lot en lecture seule. Vous pourrez régler sa durée et vérifier la sélection avant publication. Les autres lots ne seront pas publiés.</p>
   <div id="batch-list"></div><form method="dialog"><button>Annuler</button></form>
@@ -793,6 +796,7 @@
   <h2 id="link-title" tabindex="-1">Partager par lien</h2>
   <button type="button" id="view-received" hidden>Reçus</button>
   <form id="link-form" autocomplete="off">
+    <button id="pub-new" type="button">Permanent autonome · copie chiffrée</button>
     <strong id="link-summary"></strong>
     <label><input id="link-relay-mode" type="checkbox" autocomplete="off" aria-describedby="link-mode-help">Service de partage avancé</label>
     <small id="link-mode-help"></small>
