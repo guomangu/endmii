@@ -79,3 +79,37 @@ test('Les dossiers de genres ne créent aucun album, les tags explicites restent
   assert.notEqual(one.group,two.group)
   assert.equal(tag.album,'Horizon')
 })
+
+test('36 dossiers animés gardent leurs titres et leurs sources même avec un épisode isolé',()=>{
+  const entries=[folder('Animés')]
+  for(let i=0;i<36;i++){
+    const title='Aurore '+String.fromCharCode(65+i%26)+(i<26?' nord':' sud')
+    const root=title+(i%3===0?' - iNTEGRALE (2010) MULTi 1080p 10bits':i%3===1?' (s2)':'')
+    const name=i<7?title+' - 01 - Début':i%2?'01':'[Studio] 01 [720p]'
+    entries.push(folder(root,'Animés'),{...file(name,root),id:String(i)})
+  }
+  const {rows}=analyze(entries,['Animés'])
+  assert.equal(rows.length,36)
+  assert.equal(new Set(rows.map(r=>r.group)).size,36)
+  assert.ok(rows.every(r=>r.anime&&r.type==='series'&&r.title.startsWith('Aurore ')))
+  assert.ok(rows.filter(r=>+r.id>=7).every(r=>r.folderOnly))
+  assert.ok(rows.some(r=>r.review))
+})
+
+test('Les dossiers saisonniers partagent une œuvre et distinguent les adaptations et les collections',()=>{
+  const dirs=['Orbite (s1)','Orbite - Saison 02','Orbite Saison 1 720p (2003)','Atlas (1995-2015) - 4 movies, 2 complete series, 4 ovas','Vidéos']
+  const entries=[folder('Animes'),...dirs.flatMap((name,i)=>[folder(name,'Animes'),{...file('01',name),id:String(i)}])]
+  const [a,b,c,d,e]=analyze(entries).rows.sort((x,y)=>x.id-y.id)
+  assert.equal(a.group,b.group)
+  assert.deepEqual([a.season,b.season,c.season,c.year],[1,2,1,2003])
+  assert.notEqual(c.group,a.group)
+  assert.equal(d.type,'unknown')
+  assert.equal(e.type,'unknown')
+})
+
+test('Un dossier technique ou un coffret mixte ne valide pas une séquence nue',()=>{
+  for(const name of ['Orbite.trickplay','Univers - 4 movies, 2 complete series, 4 ovas']){
+    const entries=[folder('Animes'),folder(name,'Animes'),...['01','02','03'].map(n=>file(n,name))]
+    assert.ok(analyze(entries).rows.every(r=>r.type==='unknown'))
+  }
+})
