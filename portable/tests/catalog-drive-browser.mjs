@@ -157,6 +157,11 @@ try{
   assert.doesNotMatch(await outcome.innerText(),/Analyse terminée/)
   const transfer=page.locator('#transfer-summary #catalog-transfer')
   await transfer.waitFor()
+  const meter=page.locator('#catalog-meter')
+  assert.equal(await meter.getAttribute('value'),null)
+  assert.equal(await transfer.getAttribute('data-complete'),null)
+  assert.match(await meter.getAttribute('aria-valuetext'),/Métadonnées/)
+
   assert.match(await transfer.innerText(),/1 œuvre en local.*Recherche en ligne 0 \/ 1.*1 requête/)
   assert.ok(await home.isHidden())
   await page.screenshot({path:'target/qa-v4/transfer.png'})
@@ -164,6 +169,8 @@ try{
   if(rescan){
     const done=()=>outcome.filter({hasText:/Analyse terminée.*2 (?:\/ 2 )?fichiers/}).waitFor({timeout:10000})
     await done()
+    assert.equal(await meter.getAttribute('value'),'100')
+    assert.equal(await transfer.getAttribute('data-complete'),'')
     const again=async()=>{
       if(!await folder.locator('.catalog-entry').isVisible()) await folder.locator('.more').click()
       await page.evaluate(()=>{
@@ -206,7 +213,8 @@ try{
   }else{
   await transfer.filter({hasText:/2 requêtes.*1 association/}).waitFor()
   await progress.locator('.mc-results').filter({hasText:/16 fichiers.*1 œuvre.*2 requêtes.*1 fiche/}).waitFor({timeout:2000})
-  assert.ok(await page.locator('#catalog-meter').evaluate(el=>el.value===el.max))
+  await page.locator('#catalog-transfer[data-complete]').waitFor()
+  assert.ok(await meter.evaluate(el=>el.value===el.max))
   assert.ok(await home.isHidden())
   await page.click('#nav-media')
   await home.waitFor()
