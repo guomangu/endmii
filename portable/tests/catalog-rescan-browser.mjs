@@ -85,8 +85,18 @@ async function verify(browser,width){
         _embedded:{episodes:[{season:1,number:n,id:100+n,name:'Titre '+n}]}},
         {headers:{'Cache-Control':'max-age=60'}})
     }
-    const view=mount(session,{index:()=>new Map(files.map(f=>[f.id,f])),
+    const openView=()=>mount(session,{index:()=>new Map(files.map(f=>[f.id,f])),
       localArt:()=>picture(123),mediaProgress:s=>steps.push(s?.phase),report:()=>steps.push('failure')})
+    let view=openView()
+    window.reopen=async()=>{view.close();view=openView();await view.load()}
+    window.scanOther=async()=>{
+      files.push({id:'c',folder:true,name:'Autre',parent:''})
+      session.revision++
+      await view.start(['c'])
+      const store=await session.openMediaCatalog()
+      try{return (await store.load()).state.analysisRun.roots}
+      finally{store.close()}
+    }
     await view.load()
     window.scan=()=>view.start(['a'])
   })
@@ -127,6 +137,13 @@ async function verify(browser,width){
   await local.waitFor()
   assert.equal(await local.evaluate(img=>img.naturalWidth),123)
   assert.equal(await cards.locator('img').count(),1)
+  await page.evaluate(()=>{window.offline=true;return scan()})
+  assert.deepEqual(await page.evaluate(()=>scanOther()),['a','c'])
+  await page.evaluate(()=>reopen())
+  await page.evaluate(()=>{window.offline=false;dispatchEvent(new Event('online'))})
+  await page.waitForFunction(()=>syncs===8&&steps.at(-1)==='done')
+  await page.getByText('Fichiers à vérifier et exclusions',{exact:true}).click()
+  await page.getByText('Aucun motif à signaler.',{exact:true}).waitFor()
   assert.deepEqual(errors,[])
   assert.deepEqual(requests,[])
   assert.ok(workers>0)

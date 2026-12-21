@@ -586,8 +586,11 @@ export function mount(session,actions){
     if(closed||session.locked) return
     roots=roots===null?null:[...new Set(roots)].sort()
     if(activeRun){
-      if(JSON.stringify(roots)!==JSON.stringify(activeRun.roots))
+      if(JSON.stringify(roots)!==JSON.stringify(activeRun.roots)){
         queuedRun=queuedRun===undefined?roots:combine(queuedRun,roots)
+        // Persist a pending scope even if the vault closes during network I/O.
+        job.checkpoint({queuedRoots:queuedRun}).catch(actions.report)
+      }
       return activeRun.promise
     }
     const run=activeRun={id:previous?.id||crypto.randomUUID(),roots,attempt:previous?.attempt||0}
@@ -610,7 +613,8 @@ export function mount(session,actions){
     stopAutomatic()
     finalNote=''
     await job.cancel()
-    await job.checkpoint({analysisRun:null})
+    await job.checkpoint({analysisRun:null,queuedRoots:undefined,automaticRoots:undefined})
+    scanRoots=undefined
   }
   async function execute(run){
     stopAutomatic()
@@ -625,12 +629,24 @@ export function mount(session,actions){
     askConsent=session.access==='owner' && !decided && !config.automatic
     showConsent()
     const checkpoint=(stage,patch={})=>job.checkpoint({...patch,analysisRun:{
-      id:run.id,roots,stage,revision:session.revision,attempt:run.attempt,version:1}})
+      id:run.id,roots:combine(pending?.roots,roots),stage,revision:session.revision,attempt:run.attempt,version:1}})
     actions.mediaProgress?.({phase:'analysis',summary:'Synchronisation du dossier…'})
-    await checkpoint('sync')
+    await checkpoint('sync',{queuedRoots:queuedRun})
     const snapshot=await session.refreshCatalogIndex?.()
     if(!alive(run)) return
     let network=!!snapshot?.partial
+    if(network&&!snapshot.at&&!actions.index()?.size){
+      const waiting={id:run.id,roots:combine(pending?.roots,roots),stage:'waiting',network,
+        attempt:run.attempt+1,retryAt:Date.now()+Math.min(900000,15000*2**Math.min(6,run.attempt))}
+      await job.checkpoint({analysisRun:waiting})
+      if(!alive(run)) return
+      retry(waiting)
+      finalNote='Analyse partielle · En attente du premier instantané du Drive'
+      progress={status:'done',partial:true,processed:0,roots}
+      status()
+      actions.mediaProgress?.({phase:'partial',summary:finalNote})
+      return
+    }
     const exchange=async()=>{
       if(remoteCatalog&&!network&&session.access==='owner'){
         try{await job.sync()}catch{network=true}
@@ -638,7 +654,9 @@ export function mount(session,actions){
     }
     await exchange()
     if(!alive(run)) return
-    followed=combine(followed,roots)
+    // A one-off selection of files must never subscribe its parent folder.
+    const folders=roots?.filter(id=>!id||actions.index()?.get(id)?.folder)
+    if(roots===null||folders.length) followed=combine(followed,roots===null?null:folders)
     await checkpoint('inventory',{automaticRoots:roots,followedRoots:followed})
     if(!alive(run)) return
     await job.start(roots)
@@ -689,8 +707,16 @@ export function mount(session,actions){
     rules=(data.state?.folderRules||[]).filter(rule=>rule.parent && session.hasEntry(rule.parent))
     previousCatalog=!!data.state?.previousCatalog
     remoteCatalog=data.state?.remoteCatalog===true
-    if(followed===undefined) followed=data.state?.followedRoots===undefined?data.state?.automaticRoots:data.state.followedRoots
-    if(!available&&data.state?.analysisRun) deferredRun=data.state.analysisRun
+    if(followed===undefined){
+      const prior=data.state?.automaticRoots
+      followed=data.state?.followedRoots!==undefined?data.state.followedRoots:
+        prior===null?null:prior?.filter(id=>!id||actions.index()?.get(id)?.folder)
+    }
+    if(!available){
+      deferredRun=data.state?.analysisRun||undefined
+      if(data.state?.queuedRoots!==undefined)
+        deferredRun={...deferredRun,roots:combine(deferredRun?.roots,data.state.queuedRoots),retryAt:0}
+    }
     progress=data.progress
     excluded=new Set(data.state?.excludedFolders||[])
     undo=(data.state?.undo||[]).filter(op=>op.before.every(allowed))
@@ -781,6 +807,42 @@ export function mount(session,actions){
     }
     return report
   }
+  function reasons(){
+    const report=el('details','','mc-scan-reasons')
+    report.append(el('summary','Fichiers à vérifier et exclusions'))
+    report.ontoggle=()=>{
+      if(!report.open||closed||session.locked||revision!==session.revision) return
+      const list=el('ul'),scope=progress.roots===null?null:new Set(progress.roots)
+      const live=actions.index()
+      const iterator=live.values()
+      const withdrawn=new Set(removed.map(row=>row.id))
+      const more=button('Afficher la suite',append)
+      report.replaceChildren(report.firstChild,list)
+      function append(){
+        if(!report.isConnected||closed||session.locked||revision!==session.revision) return
+        more.remove()
+        let shown=0
+        for(let i=0;i<2000&&shown<40;i++){
+          const {done,value:file}=iterator.next()
+          if(done){
+            if(!list.childElementCount) list.append(el('li','Aucun motif à signaler.'))
+            return
+          }
+          if(file.folder||!allowed(file)||!included(file,scope)) continue
+          const row=byId.get(file.id)
+          const reason=withdrawn.has(file.id)?'Retrait volontaire':
+            file.excluded||file.pending||file.temporary?'Source exclue ou en attente':
+            file.partial?'Source incomplète':!row?'Annexe ou format non classé':
+            row.conflicts?.length?'Décisions en conflit':row.searchRefused?'Recherche refusée':
+            privateFolder(row)?'Dossier privé':row.review||row.type==='unknown'?row.reason||'À identifier':''
+          if(reason){list.append(el('li',file.name+' · '+reason));shown++}
+        }
+        report.append(more)
+      }
+      append()
+    }
+    return report
+  }
   function status(){
     const {status,processed,total,partial}=progress
     bar.hidden=!status || status==='idle'
@@ -793,7 +855,7 @@ export function mount(session,actions){
     summary.setAttribute('role','status')
     if(progress.error) summary.append(' · '+progress.error)
     if(status==='done'){
-      if(!loading&&revision===session.revision){
+      if(progress.counts&&!loading&&revision===session.revision){
         const local=localSummary()
         scanWorks=local.works
         summary.append(' · '+local.works+' œuvre'+(local.works>1?'s':'')+' en local'+
@@ -826,6 +888,7 @@ export function mount(session,actions){
         const labels={added:'nouveaux',reused:'réutilisés',moved:'déplacés',modified:'modifiés',conflicts:'conflits',removed:'retirés',reclassified:'reclassés'}
         const changes=Object.entries(labels).filter(([k])=>Number.isSafeInteger(c[k])).map(([k,label])=>c[k]+' '+label)
         if(changes.length) line.append(el('small',changes.join(' · ')))
+        if(!loading) line.append(reasons())
         if(!loading&&progress.roots?.length===1&&actions.index()?.get(progress.roots[0])?.folder)
           line.append(folderReport())
       }
@@ -1983,6 +2046,7 @@ export function mount(session,actions){
         stopAutomatic()
         rebuild()
         if(revoked){
+          bar.querySelector('.mc-scan-reasons')?.remove()
           bar.querySelector('.mc-scan-folders')?.remove()
           browse.reset()
           art.clear()
@@ -1991,7 +2055,7 @@ export function mount(session,actions){
           detail=null
           nav.replaceChildren()
         }
-        if(followed!==undefined&&!activeRun&&progress.status!=='paused'){
+        if((followed===null||followed?.length)&&!activeRun&&progress.status!=='paused'){
           clearTimeout(rescan)
           rescan=setTimeout(()=>{
             rescan=undefined
