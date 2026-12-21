@@ -134,11 +134,21 @@ async function scenario(role,publisher,automatic,mixed){
       playSaga.click()
       if(playback?.[0]!==order.join(',')||playback[1]!==order[0]) throw Error('saga playback '+playback)
       series.click()
-      await find('.mc-version')
-      const row=document.querySelectorAll('.mc-version')[1]
+      await find('.mc-units .mc-version')
+      const row=document.querySelectorAll('.mc-units .mc-version')[1]
       const play=[...row.querySelectorAll('button')].find(b=>b.textContent==='Lire')
       play.click()
       if(playback?.[0]!=='episode1,episode2,episode3'||playback[1]!=='episode2') throw Error('play order '+playback)
+      const cards=()=>Array.from(document.querySelectorAll('.mc-parent-saga .mc-film-card'))
+      const special=cards().find(node=>/laughing man/i.test(node.textContent))
+      if(!special||cards().length!==3) throw Error('missing related works')
+      const choose=(node,label)=>Array.from(node.querySelectorAll('button')).find(b=>b.textContent===label).click()
+      choose(special,'Voir la fiche')
+      const current=await find('.mc-parent-saga .mc-film-card[aria-current=true]')
+      if(!/laughing man/i.test(current.textContent)||cards().length!==3) throw Error('wrong current film')
+      choose(current,'Lire')
+      if(playback?.[0]!==order.join(',')||playback[1]!=='special') throw Error('film playback '+playback)
+      if(requests.length) throw Error('unexpected online request from related cards')
       await report('done')
       return
     }
