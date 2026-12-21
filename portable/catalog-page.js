@@ -129,9 +129,18 @@ export function projectPage(lists,source=r=>r,{query='',filter='',limits={},pinn
     groups.sort((a,b)=>Number(b.pinned)-Number(a.pinned)||Number(a.id===id+':all')-Number(b.id===id+':all')||
       b.total-a.total||order.compare(a.label,b.label))
     families.push({id,label,groups})
-    for(const g of groups.slice(0,limits[id]??10)){
+    const panels=groups.slice(0,limits[id]??10)
+    // Keep the entire destination, but do not compete with its own themes.
+    const covered=new Set()
+    if(panels.some(g=>g.id===id+':all')){
+      for(const g of panels) if(g.id!==id+':all' && (g.pinned||g.total>=2)){
+        for(const list of g.items) covered.add(list)
+      }
+    }
+    for(const g of panels){
       if(g.total<2 && !g.pinned && g.id!==id+':all' && id!=='resume' && id!=='favorite') continue
-      candidates.push({g,priority:id==='resume'?0:g.pinned?1:['country','language','resolution'].includes(id)?4:g.id===id+':all'?3:2,cursor:0})
+      const pool=g.id===id+':all' && covered.size?g.items.filter(list=>!covered.has(list)):g.items
+      candidates.push({g,pool,priority:id==='resume'?0:g.pinned?1:['country','language','resolution'].includes(id)?4:g.id===id+':all'?3:2,cursor:0})
     }
   }
   candidates.sort((a,b)=>a.priority-b.priority||a.g.total-b.g.total)
@@ -145,9 +154,9 @@ export function projectPage(lists,source=r=>r,{query='',filter='',limits={},pinn
   if(reserved.size) for(const {g} of candidates){
     for(const list of g.items) if(list.some(row=>reserved.get(row.id)===g.id)) take(g,list)
   }
-  for(const {g,priority} of candidates){
+  for(const {g,pool,priority} of candidates){
     if(priority>1) break
-    for(const list of g.items){
+    for(const list of pool){
       if(g.visible.length===10) break
       take(g,list)
     }
@@ -155,7 +164,7 @@ export function projectPage(lists,source=r=>r,{query='',filter='',limits={},pinn
   for(let turn=0;turn<10;turn++) for(const entry of candidates){
     const {g}=entry
     if(g.visible.length>turn) continue
-    while(entry.cursor<g.total) if(take(g,g.items[entry.cursor++])) break
+    while(entry.cursor<entry.pool.length) if(take(g,entry.pool[entry.cursor++])) break
   }
   for(const {g} of candidates){
     const selected=new Set(g.visible)
