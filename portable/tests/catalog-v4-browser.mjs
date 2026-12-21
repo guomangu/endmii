@@ -41,6 +41,12 @@ async function verify(browser,width){
       const type=kind(i)
       files.push({id:'m'+i,parent:'',name:title+(type==='music'?'.flac':type==='series'?'.S01E01.mkv':'.'+(1985+i%37)+'.mkv'),media:{width:i%3===0?3840:1920}})
     }
+    files.push({id:'saga',parent:'',folder:true,name:'Brumes (2020)'})
+    for(let n=1;n<=6;n++){
+      const parent='season'+n
+      files.push({id:parent,parent:'saga',folder:true,name:'Saison '+n})
+      for(let ep=1;ep<=7;ep++) files.push({id:parent+'-'+ep,parent,name:'Brumes - 0'+ep+' - Voyage.mkv'})
+    }
     const index=new Map(files.map(row=>[row.id,row]))
     for(const file of files) Object.defineProperty(file,'blob',{get(){throw Error('Original interdit')}})
 
@@ -157,6 +163,23 @@ async function verify(browser,width){
     await page.goBack()
     await family(label).waitFor()
   }
+  await button('Qualité',shortcuts).click()
+  const quality=page.locator('.mc-rail[aria-label="720p"] .mc-card').filter({hasText:'Orbite'})
+  await quality.scrollIntoViewIfNeeded()
+  await screen('qualite')
+  await search.fill('Brumes')
+  const show=page.locator('.mc-rail[aria-label="Tous les titres"] .mc-card').filter({hasText:'Brumes'})
+  await show.waitFor()
+  await show.click()
+  await page.locator('.mc-jumps').waitFor()
+  assert.equal(await page.locator('.mc-episodes').count(),6)
+  assert.equal(await page.locator('.mc-episodes .mc-version').count(),42)
+  await button('Saison 5',page.locator('.mc-jumps')).click()
+  const chosen=page.locator('.mc-unit-group').nth(4)
+  assert.ok(await chosen.evaluate(node=>document.activeElement===node))
+  await screen('saisons')
+  await button('← Retour').click()
+  await show.waitFor()
   await search.fill('aucune-correspondance-possible')
   await page.waitForFunction(()=>!document.querySelector('.mc-card'))
   await screen('vide')
