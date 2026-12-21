@@ -535,7 +535,7 @@ Le profil transféré reste en mémoire tant que la connexion propriétaire n’
 
 ## Catalogue virtuel
 
-Après déverrouillage, `catalog-ui.js` vérifie localement la sélection autorisée via `autoEnrich({probe:true})`. Si la grammaire a évolué, une ancienne source classable dans la sélection peut déclencher un nouvel inventaire avant toute recherche. La version traitée reste mémorisée après restauration du catalogue. Une demande admissible passe par le même inventaire, enrichissement et bilan que le bouton manuel. Une reprise automatique conserve ses crédits. Vérifier avec `node portable/tests/catalog-login-browser.mjs` depuis la racine.
+Après déverrouillage, `catalog-ui.js` vérifie localement la sélection autorisée via `autoEnrich({probe:true})`. Si la grammaire a évolué, une ancienne source classable dans la sélection peut déclencher un nouvel inventaire avant toute recherche. Une fois l’analyse terminée, la version du parseur est mémorisée pour éviter de retraiter le même catalogue. Une demande admissible passe par le même inventaire, enrichissement et bilan que le bouton manuel. Une reprise automatique conserve ses crédits. Vérifier avec `node portable/tests/catalog-login-browser.mjs` depuis la racine.
 
 Le crédit de recherche est attaché à la sélection dans `catalog-ui.js`. Les reprises conservent `metadataTaskId`. Le journal de `catalog-scheduler.js` applique les limites de groupe, de tâche et d’appareil. `catalog-batch.js` sépare les refus de départ et les reports temporaires. `catalog-summary.js` ne rend que des compteurs et des causes connues. Une attente `analysisRun` n’interdit pas la réception. Voir les [tests de convergence](tests/README.md#échanges-entre-trois-moteurs).
 
