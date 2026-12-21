@@ -208,7 +208,7 @@ export function automaticIdentity(row,localOnly=false){
     row.episodes.some(n=>!Number.isSafeInteger(n)||n<0||n>9999))) return
   const term=queryTitle(row.type==='music'?row.album:row.title)
   if(!term||/^(?:img|vid|dsc|pxl|mov|screenshot|capture|download|track|video|vidéo|film|album|série|unknown|inconnu|untitled|sans titre)(?:[ -]*\d+)*$/i.test(term)||
-    /\b(?:privé[es]*|private|personnel(?:le)?s?|vacances|anniversaire|mariage|famille|confidentiel|réunion|enregistrement)\b/iu.test(term)) return
+    /(?:^|[^\p{L}\p{N}])(?:prive[es]*|private|personnel(?:le)?s?|vacances|anniversaire|mariage|famille|confidentiel(?:le)?s?|reunion|enregistrement|screen[ -]?(?:recording|capture|shot)|(?:zoom|teams)[ -]meeting)(?![\p{L}\p{N}])/iu.test(term.normalize('NFD').replace(/\p{M}/gu,''))) return
   const artist=row.type==='music'?normalized(row.albumArtist):''
   if(row.type==='music'&&!artist) return
   const provider=row.type==='series'?'TVmaze':'Wikidata'

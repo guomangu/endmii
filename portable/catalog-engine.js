@@ -214,22 +214,29 @@ function calendarDate(year,month,day){
 
 // Strip a release suffix only if every token after the year is accounted
 // for. Unknown text may be part of a title or a private description.
+const filmVideo=/^(?:4k|8k|4320p|2160p|1080[pi]|720p|480p|bluray|web-?dl|webrip|bdrip|brrip|hdrip|hdtv|dvdrip|[hx]26[45])$/iu
+const filmLanguage=/^(?:multi|vf[fiq2]?|voa?|vostfr|french|truefrench|eng|fre|fr|en)(?:-(?:vf[fiq2]?|voa?|eng|fre|fr|en))*$/iu
+const filmExtra=/^(?:web|nf|amzn|dsnp|hdlight|xvid|divx|subfor?ces|hevc|hdr(?:10\+?)?|sdr|av[1c]|ddp?|e?ac3|aac|dts(?:-hd)?|ma|atmos|truehd|flac|uhd|remux|dolby|vision|dv|proper|repack|(?:8|10|12)bits?)$/iu
 function filmLabel(stem,label){
-  const match=/^(.+[ ._]\(?(?:18|19|20)\d\d\)?)[ ._]+(.+)$/u.exec(stem)
+  const source=separators(stem).replace(/_/g,' ').replace(/\[((?:18|19|20)\d\d)\]/gu,'($1)')
+  const match=/^(.+[ .]\(?(?:18|19|20)\d\d\)?)[ .]+(.+)$/u.exec(source)
   if(!match) return label
-  const tokens=match[2].replace(/\b([hx])\.(26[45])\b/giu,'$1$2')
+  // A file identifier is only a suffix, never a trusted association.
+  const tail=match[2].replace(/(?:\[(?:[a-f0-9]{8}|imdb-tt\d{6,10})\]|\{(?:imdb-tt\d{6,10}|tmdb-\d{1,10})\})$/iu,'').trim()
+  if(!tail) return packLabel(match[1])
+  const tokens=tail.replace(/-?\[[a-z0-9-]{2,24}\.[a-z]{2,8}\]$/iu,'')
+    .replace(/\[([^\[\]]{1,64})\]/gu,' $1 ')
+    .replace(/\b([hx])\.(26[45])\b/giu,'$1$2')
     .replace(/\bblu[- .]ray\b/giu,'bluray')
     .replace(/\bweb[ .]dl\b/giu,'webdl')
-    .replace(/\b(?:ddp?|e?ac3|aac|dts)[ ._-]?[257]\.1\b/giu,'AAC')
-    .replace(/(?<=\b(?:[hx]26[45]|aac|e?ac3|dts|hevc|av1|proper|repack))-(?!private\b|prive\b|perso\b|vacances\b)[a-z0-9]{2,24}$/iu,'')
+    .replace(/\b(ddp?|e?ac3|aac|dts|truehd|ma)[ .-]?[1257]\.[01]\b/giu,'$1')
+    .replace(/(?<=\b(?:[hx]26[45]|aac|e?ac3|dts|hevc|av1|proper|repack|ma|atmos))-(?!private\b|prive\b|perso\b|vacances\b)[a-z0-9]{2,24}$/iu,'')
     .replace(/(?<=\b[hx]26[45])\.GHT$/iu,'')
-    .replace(/(?<=\b1080p)[ ._]SubZero$/iu,'')
-    .replace(/(?<=\bac3)[ ._]mHDgz$/iu,'')
-    .replace(/(?<=\bdvdrip)[ ._]avi[ ._]mpeg[ ._]fr[ ._]diablo$/iu,'').split(/[ ._]+/u)
-  const video=/^(?:2160p|1080[pi]|720p|480p|bluray|web-?dl|webrip|bdrip|hdrip|dvdrip|[hx]26[45])$/iu
-  const language=/^(?:multi|vf[fiq2]?|voa?|vostfr|french|truefrench|eng|fre)(?:-(?:vf[fiq2]?|voa?|eng|fre))*$/iu
-  const extra=/^(?:web|hdlight|xvid|divx|subfor?ces|hevc|hdr(?:10)?|av1|ddp?|e?ac3|aac|dts|atmos|proper|repack|10bit)$/iu
-  if(!tokens.some(t=>video.test(t))||tokens.some(t=>!video.test(t)&&!language.test(t)&&!extra.test(t))) return label
+    .replace(/(?<=\b1080p)[ .]SubZero$/iu,'')
+    .replace(/(?<=\bac3)[ .]mHDgz$/iu,'')
+    .replace(/(?<=\bdvdrip)[ .]avi[ .]mpeg[ .]fr[ .]diablo$/iu,'')
+    .split(/[ .]+/u).filter(t=>t&&t!=='-')
+  if(!tokens.some(t=>filmVideo.test(t))||tokens.some(t=>!filmVideo.test(t)&&!filmLanguage.test(t)&&!filmExtra.test(t))) return label
   return packLabel(match[1])
 }
 
@@ -498,7 +505,7 @@ function classify(e,folders,stem,isAudio,neighbours,sequence){
   const cut=/\b(?:director['’]?s cut|extended(?: cut)?|édition longue|remaster(?:ed)?|montage cinéma)\b/i.exec(label)
   if(cut) row.edition=cut[0]
   const movie=filmLabel(stem,label)
-  let film=cut?movie.replace(cut[0],'').trim():movie
+  let film=cut?movie.replace(cut[0],'').trim().replace(/ -$/,''):movie
   const part=/ (?:cd|disc|disque|part|partie) ?(\d{1,2}|[a-d])$/i.exec(film)
   if(part){
     row.part=part[1].toUpperCase()
@@ -509,7 +516,8 @@ function classify(e,folders,stem,isAudio,neighbours,sequence){
   const dated=/^(.+?)(?: [-–—])? \(?((?:18|19|20)\d\d)\)?$/.exec(film)
   if(!dated){ row.title=film||label; row.reason=unconfirmedVideo; return row }
   row.year=Number(dated[2])
-  if(/\b(?:18|19|20)\d\d\b/.test(dated[1])&&!/^\d{4}(?: |$)/.test(dated[1])){
+  const numberedTitle=/\(\d{4}\)$/u.test(film)&&/\p{L}.* \d{4}$/u.test(dated[1])&&!/[-–—] \d{4}$/u.test(dated[1])
+  if(!numberedTitle&&/\b(?:18|19|20)\d\d\b/.test(dated[1])&&!/^\d{4}(?: |$)/.test(dated[1])){
     row.reason='Plusieurs années possibles'
     return row
   }
