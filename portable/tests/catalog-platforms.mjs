@@ -1,0 +1,148 @@
+// Use only a disposable Android 15 emulator running the AOSP WebView shell.
+import {createServer} from 'node:http'
+import {readFile} from 'node:fs/promises'
+import {spawn,execFileSync} from 'node:child_process'
+import {randomUUID} from 'node:crypto'
+import {setTimeout as delay} from 'node:timers/promises'
+import assert from 'node:assert/strict'
+import {launchFixture} from './launch-fixture.mjs'
+
+const serial=process.argv[2]
+assert.match(serial||'',/^emulator-\d+$/)
+const adb=(...args)=>execFileSync('adb',['-s',serial,...args],{encoding:'utf8',timeout:15000})
+assert.equal(adb('shell','getprop','ro.kernel.qemu').trim(),'1')
+const vault=new Map(),reports=new Map(),token='/'+randomUUID()+'/'
+async function scenario(role){
+  const report=async state=>{
+    const result=await fetch('report',{method:'POST',body:JSON.stringify({role,state})})
+    return result.text()
+  }
+  try{
+    const {createCatalog}=await import('./catalog-store.js')
+    const {mount}=await import('./catalog-ui.js')
+    const key=await crypto.subtle.importKey('raw',new Uint8Array(32),'AES-GCM',false,['encrypt','decrypt'])
+    const identity={profileId:crypto.randomUUID(),origin:location.origin,prefix:'synthetic'}
+    const entries=[{id:'a',name:'Films',folder:true,parent:''},{id:'v',name:'Aube.2019.mkv',parent:'a',size:500000000}]
+    const index=new Map(entries.map(e=>[e.id,e]))
+    const remote={
+      async list(prefix){return (await fetch('list?'+encodeURIComponent(prefix),{cache:'no-store'})).json()},
+      async get(path){return new Uint8Array(await (await fetch('blob?'+encodeURIComponent(path),{cache:'no-store'})).arrayBuffer())},
+      async put(path,body){if(!(await fetch('blob?'+encodeURIComponent(path),{method:'PUT',body})).ok) throw Error('put')}
+    }
+    let scans=0
+    const session={access:'owner',signal:new AbortController().signal,entries,revision:1,hasEntry:id=>index.has(id),
+      openMediaCatalog:()=>createCatalog(session,key,identity,remote),
+      async refreshCatalogIndex(){scans++;return {at:Date.now()}}}
+    const seed=await session.openMediaCatalog()
+    await seed.load()
+    const state={remoteCatalog:true,consentChosen:true}
+    if(role==='android') state.analysisRun={id:crypto.randomUUID(),stage:'waiting',roots:['a'],attempt:1,retryAt:Date.now()+3600000}
+    await seed.save([],state)
+    seed.close()
+    let last,failed=false
+    const view=mount(session,{index:()=>index,mediaProgress:e=>last=e,report:()=>{failed=true}})
+    await view.load()
+    if(role==='web') await view.start(['a'])
+    const card=()=>document.querySelector('.mc-card')?.textContent||''
+    if(!card().includes('Aube')) throw Error('initial card '+card()+' '+last?.phase)
+    if(role!=='web'&&last?.phase!=='received') throw Error('missing receipt')
+    let command=await report('ready')
+    for(let i=0;i<200;i++){
+      if(command==='edit'){
+        const button=text=>[...document.querySelectorAll('button,summary')].find(b=>b.textContent===text)
+        document.querySelector('.mc-card').click()
+        button('Corriger l’identification').click()
+        const input=document.querySelector('[aria-label="Titre corrigé"]')||[...document.querySelectorAll('label')].find(l=>l.textContent.includes('Titre corrigé'))?.querySelector('input')
+        input.value='Aurore'
+        input.dispatchEvent(new Event('input',{bubbles:true}))
+        button('Enregistrer le titre').click()
+        document.activeElement.blur()
+        command=await report('edited')
+      }
+      if(command==='pull') dispatchEvent(new Event('pageshow'))
+      await new Promise(resolve=>setTimeout(resolve,200))
+      if(failed) throw Error('catalog error')
+      if(card().includes('Aurore')){
+        const check=await session.openMediaCatalog()
+        const {rows,state}=await check.load()
+        check.close()
+        if(rows.length!==1||rows[0].title!=='Aurore'||scans!==Number(role==='web')) throw Error('parity')
+        if(role==='android'&&state.analysisRun?.attempt!==1) throw Error('lost retry')
+        await report('done')
+        return
+      }
+      command=await report('waiting')
+    }
+    throw Error('timeout '+last?.phase)
+  }catch(e){await report('error '+e.message+' '+e.stack?.slice(0,200))}
+}
+let edited=false
+const server=createServer(async(req,res)=>{
+  const path=req.url.split('?')[0],key=decodeURIComponent(req.url.split('?')[1]||'')
+  res.setHeader('Cache-Control','no-store')
+  if(!path.startsWith(token)) return res.writeHead(404).end()
+  const name=path.slice(token.length)
+  if(['web','fedora','android'].includes(name)){
+    res.setHeader('Content-Type','text/html')
+    return res.end(`<!doctype html><meta charset="utf-8"><main id="catalog-home"></main><aside id="catalog-progress"></aside><script type="module">(${scenario})('${name}')</script>`)
+  }
+  if(/^[a-z0-9-]+\.js$/.test(name)){
+    res.setHeader('Content-Type','text/javascript')
+    try{return res.end(await readFile(new URL('../'+name,import.meta.url)))}catch{return res.writeHead(404).end()}
+  }
+  const chunks=[]
+  for await(const b of req) chunks.push(b)
+  const data=Buffer.concat(chunks)
+  if(name==='list') return res.end(JSON.stringify([...vault.keys()].filter(k=>k.startsWith(key))))
+  if(name==='blob'){
+    if(req.method==='PUT'){vault.set(key,data);return res.end()}
+    return res.end(vault.get(key))
+  }
+  if(name==='report'){
+    const {role,state}=JSON.parse(data)
+    if(state!=='waiting'){reports.set(role,state);console.log(role,state)}
+    if(role==='fedora'&&!edited&&reports.size===3){edited=true;return res.end('edit')}
+    return res.end(reports.get('fedora')==='done'?'pull':'')
+  }
+  res.writeHead(404).end()
+})
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+const port=server.address().port,url='http://127.0.0.1:'+port+token
+const browser=await launchFixture({loopback:true})
+let gtk,reverse
+async function wait(condition){
+  for(let i=0;i<200;i++){
+    if([...reports.values()].some(s=>s.startsWith('error'))) break
+    if(condition()) return
+    await delay(250)
+  }
+  throw Error(JSON.stringify([...reports]))
+}
+try{
+  const page=await browser.newPage()
+  page.on('pageerror',console.error)
+  await page.goto(url+'web')
+  await wait(()=>reports.has('web'))
+  gtk=spawn('python3',['-c',`import gi,sys
+gi.require_version("WebKit2","4.1")
+gi.require_version("Gtk","3.0")
+from gi.repository import Gtk,WebKit2
+window=Gtk.Window()
+view=WebKit2.WebView.new_with_context(WebKit2.WebContext.new_ephemeral())
+window.add(view)
+window.show_all()
+view.load_uri(sys.argv[1])
+Gtk.main()`,url+'fedora'],{stdio:'inherit'})
+  adb('reverse','--no-rebind','tcp:'+port,'tcp:'+port)
+  reverse=true
+  adb('shell','am','start','-W','-a','android.intent.action.VIEW','-d',url+'android','-p','org.chromium.webview_shell')
+  await wait(()=>reports.size===3&&[...reports.values()].every(s=>s==='done'))
+  assert.ok(vault.size>=3)
+  for(const bytes of vault.values()) assert.ok(!bytes.includes('Aurore'))
+}finally{
+  gtk?.kill()
+  server.close()
+  server.closeAllConnections()
+  await browser.close()
+  if(reverse) adb('reverse','--remove','tcp:'+port)
+}
