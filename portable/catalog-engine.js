@@ -625,12 +625,14 @@ function rankOf(value){
   const digits={X:10,V:5,I:1},roman=value.toUpperCase()
   return [...roman].reduce((n,c,i)=>n+(digits[c]<digits[roman[i+1]]?-1:1)*digits[c],0)
 }
-const trackerPrefix=/^\[\s*(?:www\.)?[\w.-]+\.(?:com|net|org|fr|io|to)\s*\]\s*/iu
+const trackerPrefix=/^\[\s*(?:www\.)?[\w.-]+\.[a-z]{2,12}\s*\]\s*/iu
 const numberedFilm=/^(0\d{1,2}|[1-9]\d?(?=\s*[-–—.:]))\s*(?:[-–—.:]\s*|\s+)(\p{L}.*)$/u
 function collection(name){
   const title=clean(string(name,1024).replace(trackerPrefix,''))
-  const marker=/\s+(?:[-–—]\s*)?(?:int[ée]grale|collection|hexalogie|trilogie|quadrilogie|saga|franchise)(?:$|\s|[-–—])/iu.exec(title)
+  const marker=/\s+(?:[-–—]\s*)?(?:int[ée]grale?|collection|hexalogie|trilogie|quadrilogie|pentalogie|(?:la )?saga|franchise)(?:$|\s|[-–—])/iu.exec(title)
   if(marker) return title.slice(0,marker.index).trim()
+  const prefix=/^(?:int[ée]grale?|pentalogie|trilogie|quadrilogie|hexalogie)\s+(.+)$/iu.exec(title)
+  if(prefix) return prefix[1].split(/\s+(?:\d{3,4}[pi]|blu[- ]?ray|x26[45]|multi|dvdrip)\b/iu,1)[0].trim()
 }
 function sagaEvidence(folders,stem,multiple){
   if(!folders.length) return
@@ -673,6 +675,14 @@ function attachSaga(row,proof){
   }
   if(!['unknown','film'].includes(row.type)) return
   const {dated,genericName,multiple,branch,localTitle,direct,...hint}=proof
+  if(localTitle&&/^(?:img|vid|dsc|pxl|mov|mvimg|screenshot|capture d’écran) ?[- ]?\d/iu.test(localTitle)){
+    row.personal=true
+    row.type='unknown'
+    row.group='source:'+row.id
+    row.review=true
+    row.reason='Nom personnel ou opaque, classement local'
+    return
+  }
   if(row.type==='film'&&direct){
     const cleaned=numberedFilm.exec(row.title.replace(trackerPrefix,''))?.[2]
     if(cleaned){

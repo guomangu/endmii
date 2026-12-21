@@ -21,6 +21,12 @@ function collection(name,paths){
 }
 
 for(const [name,label] of [
+  ['[ Torrent9.cz ] Harry Potter Saga MULTI 1080p SubZero','Harry Potter'],
+  ['[ Torrent911.cc ] The Hunger Games Integral (2012-2015) VF2-ENG','The Hunger Games'],
+  ['[ www.Torrent9.Red ] Twilight La Saga Complete 2008-2012','Twilight'],
+  ['[ www.Torrent9.EC ] Jurassic Park Quadrilogie 1080p','Jurassic Park'],
+  ['[ Torrent911.io ] Pentalogie La planete des singes 1080p x264 ac3 mHDgz','La planete des singes'],
+  ['Integrale Transformer 1080p X264 AC3-mHDgz','Transformer'],
   ['[ Torrent911.com ] Terminator Intégrale','Terminator'],
   ['[ OxTorrent.com ] Star.Wars.Hexalogie.1977-2005.MULTi.1080p.BluRay.x264-LOST','Star Wars'],
   ['james bond - intégrale des 26 films (1962 - 2015)','james bond'],
@@ -55,4 +61,13 @@ test('Aucune requête fondée sur un nom personnel ou un titre absent',()=>{
   const {rows}=collection('Marvel',['01 Famille (2001)/video.mkv','02 Vacances (2002)/video.mkv','video.mkv'])
   for(const row of rows) assert.equal(automaticIdentity(row),undefined)
   assert.ok(rows.every(r=>r.title!=='Marvel'))
+})
+
+test('Les captures numérotées restent personnelles dans une collection',()=>{
+  const {rows}=collection('Exemple Collection',['01 - VID_20200101.mkv','02 - IMG_20220402 (2022).mp4'])
+  for(const row of rows){
+    assert.equal(row.personal,true)
+    assert.equal(row.sagaHint,undefined)
+    assert.equal(automaticIdentity(row),undefined)
+  }
 })
