@@ -92,9 +92,9 @@ export function progressState(event,previous){
   if(previous?.runId && previous.runId===runId){
     const last=previous.attempt??0
     if(attempt<last||attempt===last&&(sequence<=(previous.sequence??-1)||
-      ['cancelled','failed','done'].includes(previous.phase))) return null
+      ['cancelled','failed','paused','partial','received','done'].includes(previous.phase))) return null
   }
-  const complete=phase==='done'&&!event.stopped&&!event.errors&&!event.partial&&!event.pending
+  const complete=phase==='done'&&!event.stopped&&!event.errors&&!event.partial&&!event.pending&&!event.blocked&&!event.remaining
   const active=['sync','pull','analysis','inventory','online','enrich','publish','project','present'].includes(phase)
   const label={
     sync:'Synchronisation du coffre',pull:'Synchronisation du coffre',
