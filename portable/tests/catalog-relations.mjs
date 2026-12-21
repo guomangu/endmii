@@ -81,3 +81,47 @@ test('RC30 · identités automatiques et explicites compatibles, veto conservé'
   assert.equal(displayKey(release),displayKey({...release,group:'other'}))
   assert.notEqual(displayKey(release),displayKey({...release,edition:'live'}))
 })
+
+import {resolveWorks} from '../catalog-relations.js'
+
+test('36 racines sous Animés, deux saisons, sept fiches partielles et 36 cartes',()=>{
+  const files=[{name:'Animés',id:'root',folder:true}]
+  for(let i=0;i<36;i++){
+    const parent='p'+i
+    files.push({parent:'root',id:parent,name:'Étoile '+String.fromCharCode(65+i%26)+(i<26?' bleue':' verte'),folder:true})
+    for(const n of [1,2]){
+      const season=parent+'s'+n
+      files.push({id:season,parent,name:'Saison '+n,folder:true})
+      for(const e of [1,2,3]) files.push({id:season+'e'+e,parent:season,name:'0'+e+'.mkv'})
+    }
+  }
+  const {rows}=analyze(files)
+  assert.equal(rows.length,216)
+  for(const row of rows){
+    assert.equal(row.type,'series')
+    const i=Number(row.id.match(/^p(\d+)/)[1])
+    if(i<7&&row.id.endsWith('s1e1')) row.editorial={provider:'TVmaze',id:i+1,automatic:true}
+  }
+  const keys=new Map()
+  for(const row of resolveWorks(rows).values()){
+    const k=displayKey(row)
+    if(!keys.has(k)) keys.set(k,[])
+    keys.get(k).push(row)
+  }
+  assert.equal(keys.size,36)
+  for(const list of keys.values()){
+    assert.equal(list.length,6)
+    assert.equal(new Set(list.map(r=>r.id.split('s')[0])).size,1)
+  }
+})
+
+test('Un alias inter-dossiers expire si une preuve est retirée du périmètre',()=>{
+  const first={...confirmed,seriesRoot:'p'}
+  const second={...other,seriesRoot:'q'}
+  const bare={...second,id:'c',editorial:undefined,manual:false}
+  const cards=resolveWorks([first,second,bare])
+  assert.equal(new Set([...cards.values()].map(displayKey)).size,1)
+  assert.equal(resolveWorks(cards.values()).get('a'),cards.get('a'))
+  const remaining=resolveWorks([cards.get('a'),cards.get('c')])
+  assert.notEqual(displayKey(remaining.get('a')),displayKey(remaining.get('c')))
+})
