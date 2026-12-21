@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-21T20:05:46+01:00_
+_Dernière mise à jour : 2026-12-21T20:08:20+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -44,5 +44,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Corpus ZIP de l’audit absent et aucune installation personnelle de test disponible dans cette recette isolée. Reprendre avec le kit original et un profil de qualification autorisé pour la PWA installée, le RPM installé et les métadonnées réelles. Comparatif synthétique et limites dans MEDIA_V2.md.
 - [-] **RC39 · Qualification sur bibliothèque représentative et appareils** (`BLOCKED` — 2026-12-21T15:47:28+01:00)
   - Aucune copie de test représentative autorisée ni téléphone Android connecté. Reprendre avec une copie restaurable, un stockage de test et trois installations Web, Fedora et Android. Vérifier les fournisseurs, les visuels, les conflits et le retour arrière décrits dans MEDIA_V2.md.
-- [ ] **RC47 · Publication Web, Fedora et Android des coffrets mixtes et files de lecture** (`IN_PROGRESS` — 2026-12-21T20:05:46+01:00)
-  - Compiler les trois clients, contrôler la mise à niveau et publier les paquets sur GitHub.
+- [ ] **RC47 · Publication Web, Fedora et Android des coffrets mixtes et files de lecture** (`IN_PROGRESS` — 2026-12-21T20:08:20+01:00)
+  - Quatre fusions intégrées. 15 tests d’emballage, revue BrowserOS, Chromium, PWA et mise à jour Android émulée validés. Contrôles Fedora et publication restants.
