@@ -7,10 +7,14 @@ export function workKey(row){
   return JSON.stringify([row.type,isolated?row.id:displayKey(row)])
 }
 
-export function scanSummary(rows,index,roots,allowed,breakdown=false){
+export function scanSummary(rows,index,roots,allowed,breakdown=false,identities){
   const selected=new Set(roots||[])
   const all=!roots||selected.has('')
-  const episodes=new Set(), works=new Set(), series=new Set(), folders=new Map(), branches=new Map()
+  // Keep the optional identity sets in memory only for the duration of a scan.
+  const {episodes=new Set(),series=new Set()}=identities||{}
+  episodes.clear()
+  series.clear()
+  const works=new Set(), folders=new Map(), branches=new Map()
   const valid=file=>file&&allowed(file)&&!file.trashed&&!file.trash&&!file.pending&&!file.excluded&&!file.temporary
   const root=selected.size===1?[...selected][0]:null
   if(breakdown&&root&&valid(index.get(root))){
