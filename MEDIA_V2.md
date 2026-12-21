@@ -1,8 +1,8 @@
-# Media Center · RC41 Web, Fedora et Android
+# Media Center · RC42 Web, Fedora et Android
 
 ## Recherches et publication
 
-**Version de développement après RC41.** Si vous avez autorisé la recherche automatique, ouvrir la session propriétaire vérifie localement les fiches de la sélection. Quand une recherche est nécessaire, le client utilise le même parcours que **Analyser** dans Fichiers. Il actualise le Drive, classe les fichiers, enrichit les fiches, publie et affiche le bilan. Une reprise conserve les crédits déjà consommés. Une sélection bloquée par un plafond fixe peut être relancée avec **Nouvelle analyse de cette sélection**, dans les limites de l’appareil.
+**Nouveautés de la RC42.** Si vous avez autorisé la recherche automatique, ouvrir la session propriétaire vérifie localement les fiches de la sélection. Quand une recherche est nécessaire, le client utilise le même parcours que **Analyser** dans Fichiers. Il actualise le Drive, classe les fichiers, enrichit les fiches, publie et affiche le bilan. Une reprise conserve les crédits déjà consommés. Une sélection bloquée par un plafond fixe peut être relancée avec **Nouvelle analyse de cette sélection**, dans les limites de l’appareil.
 
 Les 64 recherches dont 8 requêtes API et 56 blocages sont reproductibles avec 12 quotas TVmaze et 44 quotas Wikidata déjà consommés. Ces compteurs ne permettent pas de déterminer à eux seuls quel événement a lancé le traitement.
 

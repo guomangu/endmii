@@ -2,7 +2,7 @@
 
 ## Préversion disponible
 
-La [RC41](v0.1.0-rc41/) contient le RPM Fedora 44 x86-64, le ZIP Web, l’APK Android signé et leur manifeste SHA-256. Retrouvez Debian et l’archive Linux dans la [RC38](v0.1.0-rc38/) et Windows dans la [RC22](v0.1.0-rc22/). Le contrôle de lot complet ci-dessous concerne les six plateformes.
+La [RC42](v0.1.0-rc42/) contient le RPM Fedora 44 x86-64, le ZIP Web, l’APK Android signé et leur manifeste SHA-256. Retrouvez Debian et l’archive Linux dans la [RC38](v0.1.0-rc38/) et Windows dans la [RC22](v0.1.0-rc22/). Le contrôle de lot complet ci-dessous concerne les six plateformes.
 
 ## Préparer un lot complet avec Android
 
