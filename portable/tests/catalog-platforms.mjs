@@ -40,14 +40,14 @@ async function scenario(role,publisher,automatic){
       const claim=value=>({mainsnak:{datavalue:{value}}})
       if(q.get('ids')==='Q42') return Response.json({entities:{Q42:{id:'Q42',labels:{fr:{value:'Aube'}},
         descriptions:{fr:{value:'Résumé synthétique'}},claims:{P31:[claim({id:'Q11424'})],
-          P577:[claim({precision:11,time:'+2019-01-01T00:00:00Z'})],P57:[claim({id:'Q7'})]}}}})
+          P577:[claim({precision:11,time:'+2023-01-01T00:00:00Z'}),claim({precision:11,time:'+2019-01-01T00:00:00Z'})],P57:[claim({id:'Q7'})]}}}})
       if(q.get('ids')==='Q7') return Response.json({entities:{Q7:{id:'Q7',labels:{fr:{value:'Cinéaste fictif'}}}}})
       throw Error('unexpected query')
     }
     const {mount}=await import('./catalog-ui.js')
     const key=await crypto.subtle.importKey('raw',new Uint8Array(32),'AES-GCM',false,['encrypt','decrypt'])
     const identity={profileId:crypto.randomUUID(),origin:location.origin,prefix:'synthetic'}
-    const entries=[{id:'a',name:'Films',folder:true,parent:''},{id:'v',name:'Aube.2019.mkv',parent:'a',size:500000000}]
+    const entries=[{id:'a',name:'Films',folder:true,parent:''},{id:'v',name:automatic?'[ Exemple.org ] Aube.2019.MULTi.VFF.1080p.BluRay.x265.AC3.PROPER-BZBDR.mkv':'Aube.2019.mkv',parent:'a',size:500000000}]
     const index=new Map(entries.map(e=>[e.id,e]))
     const remote={
       async list(prefix){return (await fetch('list?'+encodeURIComponent(prefix),{cache:'no-store'})).json()},
