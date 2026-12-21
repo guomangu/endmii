@@ -1,3 +1,4 @@
+import {seriesContainer} from './catalog-grammar.js'
 // Confirmed links reference group IDs only. No path, source title or artwork
 // from another branch is copied to the source by adding a secondary edition.
 const key=row=>row.group || row.id
@@ -78,10 +79,35 @@ export function isVerified(row){
   return (row.type==='film'||row.type==='music')&&item.provider==='Wikidata'&&/^Q[1-9]\d{0,14}$/.test(item.id)
 }
 
+// RC37 used the nearest folder for explicit season/episode names.
+// Recover only links proved by the physical ancestry, never by title alone.
+export function seriesComponent(row,folderById){
+  const local=row.group
+  if(row.type!=='series'||!row.seriesRoot||row.manual||row.pinned||row.review||row.personal||
+    row.removed||row.excluded||row.veto||row.separated||row.conflicts?.length||
+    row.relations?.length||row.rejectedGroups?.length||row.year||!row.title||
+    !Number.isSafeInteger(row.season)||!Number.isSafeInteger(row.episodes?.[0])) return local
+  const title=normalized(row.title)
+  if(local!==JSON.stringify(['series',title,row.seriesRoot])) return local
+  let root=row.seriesRoot
+  for(let depth=0;depth<4;depth++){
+    const folder=folderById?.(root)
+    if(!folder||!folder.folder||folder.excluded||folder.trash||folder.trashed||folder.pending||folder.temporary){
+      // A filtered view may receive a previously resolved local alias
+      // without permission to display the folder labels.
+      return row.workIdentity?.startsWith('["series",')?row.workIdentity:local
+    }
+    if(!seriesContainer(folder.name,row.title,row.season,row.episodes[0])) break
+    if(!folder.parent){root='';break}
+    root=folder.parent
+  }
+  return root===row.seriesRoot?local:JSON.stringify(['series',title,root])
+}
+
 // Resolve authorised rows together, never by traversing provider edges.
 // group survives storage and rescans. Only the view gets a partition key
 // when a local component contains incompatible editions or adaptations.
-export function resolveWorks(rows){
+export function resolveWorks(rows,folderById){
   const result=new Map(),components=new Map(),roots=new Map()
   // A projection may be fed back by a filtered center. Recompute aliases
   // from current evidence only, keeping references for unchanged cards.
@@ -94,7 +120,8 @@ export function resolveWorks(rows){
     }
     result.set(row.id,row)
     if(!['series','film','music'].includes(row.type)||row.removed||!usable(row.group)||row.group===row.id) continue
-    const local=row.group
+    const local=seriesComponent(projected.get(row.id)||row,folderById)
+    if(local!==row.group) result.set(row.id,{...row,workIdentity:local})
     if(row.veto||row.separated||rejected(row,local)){
       result.set(row.id,{...row,workIdentity:row.id})
       continue
