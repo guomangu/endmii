@@ -1737,29 +1737,40 @@ export function mount(session,actions){
     }
     return [...unique.values()]
   }
-  function playSaga(items){
+  function playableWorkRow(row){
+    const file=source(row)
+    return file&&!row.partial&&!row.removed&&!row.excluded&&describeFormat(file).playable
+  }
+  function playSaga(items,selectedWork,selectedRow){
     const slots=[]
     for(const list of items){
       const first=representative(list)
-      if(first.type!=='series'){slots.push([first]);continue}
+      if(first.type!=='series'){
+        const chosen=list===selectedWork&&selectedRow&&playableWorkRow(selectedRow)?selectedRow:first
+        const row=playableWorkRow(chosen)?chosen:list.find(playableWorkRow)
+        if(row) slots.push([row])
+        continue
+      }
       const positions=new Map(list.map(row=>[row,verifiedBroadcast(row)]))
       const groups=unitGroups(list,list.some(row=>row.arc)?'arcs':'all',positions)
       for(const group of groups.values()) for(const versions of group) slots.push(versions)
     }
     const rows=playableRows(slots)
-    if(!rows.length) return stale()
-    return play(rows)
+    const selected=selectedWork?rows.find(row=>selectedWork.includes(row)):rows[0]
+    if(!selected) return stale()
+    return actions.play(rows.map(source),source(selected))
   }
   const detailTrail=[]
   function showDetail(list,active,restored){
     // Remember only window boundaries and ordering, never retained DOM or media.
     let modeShown
+    const filmWindows=new Map()
     const windows=new Map()
     function visitRelative(row,single){
       const id=displayKey(row)
       if(!source(row)||!active.get(id)?.includes(row)) return stale()
       if(detailTrail.length>=32) detailTrail.shift()
-      detailTrail.push({detail,lastCard,modeShown,windows,y:window.scrollY,offsets:[...body.querySelectorAll('.mc-strip')].map(node=>node.scrollLeft)})
+      detailTrail.push({detail,lastCard,modeShown,windows,filmWindows,y:window.scrollY,offsets:[...body.querySelectorAll('.mc-strip')].map(node=>node.scrollLeft)})
       detail=id
       lastCard=single?{source:row.id,perFile:true}:null
       render()
@@ -1968,21 +1979,65 @@ export function mount(session,actions){
     }
     body.append(units)
     for(const saga of sagas){
-      const panel=el('section','','mc-parent-saga')
-      const rail=horizontalList(panel,'Dans la saga · '+saga.label,'mc-saga-links')
-      let offset=0
+      const panel=el('section','',saga.folder?'mc-parent-folder':'mc-parent-saga')
+      const label=(saga.folder?'Dans le dossier · ':'Dans la saga · ')+saga.label
+      const rail=horizontalList(panel,label,'mc-episodes mc-film-rail')
+      body.append(panel)
+      const works=saga.items
+      const selected=works.findIndex(work=>work.some(row=>row.id===first.id))
+      const prior=restored?.filmWindows?.get(saga.id)
+      const reuse=prior&&prior.start<=selected&&selected<prior.end
+      let start=reuse?prior.start:selected>=30?selected-2:0
+      let end=start
+      const earlier=button('Voir les précédents',()=>{
+        const anchor=earlier.nextElementSibling
+        const x=anchor.getBoundingClientRect().left
+        const previous=start
+        start=Math.max(0,start-30)
+        insert(start,previous,anchor)
+        earlier.hidden=!start
+        rail.scrollLeft+=anchor.getBoundingClientRect().left-x
+      })
       const more=button('Voir la suite',append)
+      if(start) rail.append(earlier)
+      rail.append(more)
       function append(){
-        more.remove()
-        for(const work of saga.items.slice(offset,offset+30)){
-          const row=representative(work)
-          rail.append(button(title(row),()=>visitRelative(row,false)))
+        const from=end
+        end=Math.min(works.length,end+30)
+        insert(from,end,more)
+        more.hidden=end===works.length
+      }
+      function insert(from,to,before){
+        for(let i=from;i<to;i++){
+          const work=works[i]
+          const row=i===selected?first:representative(work)
+          if(!source(row)) continue
+          const card=el('article','','mc-version mc-film-card')
+          const cover=el('b','','mc-film-cover')
+          const name=(!row.manual&&row.editorial?.name)||title(row)
+          cover.dataset.mark=Array.from(name)[0]||''
+          cover.setAttribute('aria-hidden','true')
+          card.append(cover,el('strong',name))
+          const year=row.year||row.editorial?.year
+          if(year) card.append(el('small',String(year)))
+          const controls=el('div','','actions')
+          if(i===selected){
+            card.setAttribute('aria-current','true')
+            card.append(el('small','Fiche ouverte'))
+          }else controls.append(button('Voir la fiche',()=>visitRelative(row,false)))
+          if(work.some(playableWorkRow)){
+            controls.append(button('Lire',()=>playSaga(works,work,row),'primary'))
+          }
+          card.append(controls)
+          rail.insertBefore(card,before)
+          art.show(cover,row,'work')
         }
-        offset+=30
-        if(offset<saga.items.length) rail.append(more)
+        filmWindows.set(saga.id,{start,end})
       }
       append()
-      body.append(panel)
+      while(reuse&&end<Math.min(prior.end,works.length)) append()
+      const current=rail.querySelector('[aria-current=true]')
+      if(current&&!reuse) rail.scrollLeft+=current.getBoundingClientRect().left-rail.getBoundingClientRect().left
     }
     const positions=new Map()
     for(const row of unitsList){
