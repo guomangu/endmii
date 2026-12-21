@@ -10,6 +10,7 @@ const rules={coverart:[2250,30,60000],itunes:[5000,12,60000],openopus:[3000,20,6
 const profiles={economy:[2,100,2],standard:[3,500,2],rich:[5,5,3]}
 const day=86400000, leaseMs=30000, imageMax=512000
 const failure=(code,retryAt)=>Object.assign(new Error(code),{code,retryAt})
+const budget=(scope,retryAt)=>Object.assign(failure('budget',retryAt),{scope,groupOnly:scope==='group'})
 const abort=()=>new DOMException('Annulé','AbortError')
 const empty=()=>({families:{},starts:[],tasks:{},generation:0})
 function delay(ms,signal){
@@ -82,15 +83,22 @@ function debit(state,s,taskId,groupId,now){
   const group=task.groups[groupId]??={spent:0,providers:[],search:0,detail:0}
   const kind=/search/i.test(s.operation)?'search':'detail'
   if(s.image){
-    if(s.profile==='economy'&&s.limited&&!s.explicit) throw failure('budget')
-    if(state.starts.reduce((n,r)=>n+r.bytes,0)+imageMax>cap('imageBytes',25*1024**2)) throw failure('budget')
+    if(s.profile==='economy'&&s.limited&&!s.explicit) throw budget('image')
+    if(state.starts.reduce((n,r)=>n+r.bytes,0)+imageMax>cap('imageBytes',25*1024**2)) throw budget('image')
   }else{
-    if(task.spent>=cap('task',taskMax)||
-      state.starts.filter(r=>!r.image).length>=cap('daily',1000)) throw failure('budget')
+    if(task.spent>=cap('task',taskMax)) throw budget('task')
+    const daily=cap('daily',1000)
+    const metadata=state.starts.filter(r=>!r.image)
+    if(metadata.length>=daily){
+      // A lowered limit can require several reservations to expire.
+      // A zero limit is a policy choice, with no scheduled reopening.
+      const times=metadata.map(r=>r.time).sort((a,b)=>a-b)
+      throw budget('daily',daily>0?times[times.length-daily]+day:undefined)
+    }
     if(group.spent>=cap('group',groupMax)||s.profile==='economy'&&group[kind])
-      throw Object.assign(failure('budget'),{groupOnly:true})
+      throw budget('group')
     if(!group.providers.includes(s.provider)){
-      if(group.providers.length>=cap('providers',providerMax)) throw Object.assign(failure('budget'),{groupOnly:true})
+      if(group.providers.length>=cap('providers',providerMax)) throw budget('group')
       group.providers.push(s.provider)
     }
     group[kind]++
@@ -285,7 +293,7 @@ export function createScheduler({request=fetch,now=Date.now,wait=delay,ledger=de
       let url
       try{ url=new URL(spec.url) }catch{throw failure('invalid')}
       if(url.protocol!=='https:'||url.password||url.username||!hosts[spec.provider].includes(url.host)) throw failure('invalid')
-      if(spec.image&&spec.profile==='economy'&&spec.limited&&!spec.explicit) throw failure('budget')
+      if(spec.image&&spec.profile==='economy'&&spec.limited&&!spec.explicit) throw budget('image')
       if(spec.provider==='coverart' && (!spec.interactiveOnly||spec.deferred||spec.operation!=='details'||spec.image||
          !/^https:\/\/coverartarchive\.org\/release\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(spec.url))) throw failure('invalid')
       if(spec.provider==='itunes'&&(spec.image||spec.operation!=='search'||
