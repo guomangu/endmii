@@ -142,12 +142,30 @@ async function verify(browser,width){
   const home=page.locator('#catalog-home')
   await home.getByRole('button',{name:'Gérer la bibliothèque',exact:true}).click()
   await home.getByText('Filtres de bibliothèque',{exact:true}).click()
+  // T09. Keep a visible thumbnail behind a real decode barrier during scrolling.
+  await page.evaluate(()=>{
+    const decode=HTMLImageElement.prototype.decode
+    const gate=new Promise(resolve=>window.releaseImage=resolve)
+    HTMLImageElement.prototype.decode=async function(){
+      await decode.call(this)
+      if(this.naturalWidth===123){window.imageWaiting=true;await gate}
+    }
+  })
   await home.getByLabel('Par fichier',{exact:true}).check()
   const cards=home.locator('.mc-card').filter({hasText:'Aube (2011) S01E'})
   await cards.nth(2).waitFor()
   const local=cards.filter({hasText:'S01E02'}).locator('img')
   await cards.filter({hasText:"S01E02"}).scrollIntoViewIfNeeded()
+  await page.waitForFunction(()=>window.imageWaiting)
+  assert.equal(await local.count(),0)
+  const geometry=()=>cards.evaluateAll(nodes=>nodes.map(node=>{
+    const rect=node.getBoundingClientRect()
+    return [node.querySelector('b').innerText,rect.left+scrollX,rect.top+scrollY,rect.width,rect.height]
+  }))
+  const initial=await geometry()
+  await page.evaluate(()=>{scrollBy(0,40);releaseImage()})
   await local.waitFor()
+  assert.deepEqual(await geometry(),initial)
   assert.equal(await local.evaluate(img=>img.naturalWidth),123)
   assert.equal(await cards.locator('img').count(),1)
   // E02 owns a local thumbnail. E03 must not borrow it or the show's poster.

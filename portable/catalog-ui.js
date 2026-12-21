@@ -753,6 +753,7 @@ export function mount(session,actions){
       }finally{
         background=false
         sharing=undefined
+        scheduleAutomatic()
       }
     })()
     return sharing
@@ -779,7 +780,6 @@ export function mount(session,actions){
     window.addEventListener('pageshow',foreground,{signal:lifetime.signal})
     pullTimer=setInterval(()=>{if(!document.hidden) receive()},45000)
     await receive()
-    scheduleAutomatic()
   }
   let activeRun, queuedRun, retryTimer, deferredRun, followed, remoteCatalog=false, finalNote=''
   const signatureForRun=()=>JSON.stringify([taskId,applied,revision,scanRoots])
@@ -823,7 +823,7 @@ export function mount(session,actions){
     }).finally(()=>{
       if(activeRun!==run) return
       activeRun=undefined
-      if(!run.cancelled&&lastPhase==='done'&&!deferredRun) runSignature=signatureForRun()
+      if(!run.cancelled&&lastPhase==='done'&&!deferredRun&&queuedRun===undefined) scheduleAutomatic()
       if(queuedRun!==undefined){
         const next=queuedRun
         queuedRun=undefined
