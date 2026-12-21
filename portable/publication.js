@@ -1,7 +1,7 @@
 import {seal,unseal,createKeys,unlockKeys} from './crypto.js'
 import {bounded} from './s3.js'
 
-const BLOCK=4194304, PAGE=524288
+const BLOCK=4194304, PAGE=524288, INDEX=1024
 const encode=s=>new TextEncoder().encode(s)
 const pack=o=>encode(JSON.stringify(o))
 function assert(ok,msg='Publication invalide ou incomplète'){
@@ -144,7 +144,13 @@ export async function publish({origin,token,put,entries,read,check,save,phrase='
   await check()
   const id=previous?.id??rand(), key=previous?.key??rand(32), manage=previous?.manage??rand(32)
   const reader=previous?decode(previous.fragment).read:rand(32)
-  assert(!previous || previous.origin===origin && decode(previous.fragment).id===id && !phrase)
+  if(previous){
+    const link=decode(previous.fragment)
+    assert(!previous.revoked && previous.origin===origin && link.origin===origin && link.id===id && !phrase)
+    assert(typeof link.key!=='string'||link.key===key)
+    raw(manage,32)
+    raw(previous.createId,16)
+  }
   const fragment=previous?.fragment??'#pub1='+b64(pack({v:1,origin,id,read:reader,
     key:phrase?await lock(raw(key,32),phrase,'pub1:link:'+id):key}))
   const master=await aes(raw(key,32))
@@ -161,7 +167,7 @@ export async function publish({origin,token,put,entries,read,check,save,phrase='
       const guest=await openPublication(fragment,origin,'',signal,key)
       assert(guest.rootId===previous.commit.rootId && guest.version===state.version)
       const recovered={...previous,version:state.version,unverified:false}
-      delete recovered.attempt;delete recovered.commit
+      delete recovered.attempt;delete recovered.commit;delete recovered.beginId
       await save(recovered)
       return recovered
     }
@@ -173,7 +179,7 @@ export async function publish({origin,token,put,entries,read,check,save,phrase='
     readHash:await digest(encode('pub1:read:'+id+':'+reader)),
     manageHash:await digest(encode('pub1:manage:'+id+':'+manage))},token)
   const expectedVersion=record.version
-  record.beginId=rand()
+  record.beginId=previous?.beginId && !previous.attempt ? previous.beginId : rand()
   await save(record)
   const {attempt,version}=await call('begin',{expectedVersion,requestId:record.beginId})
   raw(attempt,16);assert(version===expectedVersion+1)
@@ -197,21 +203,45 @@ export async function publish({origin,token,put,entries,read,check,save,phrase='
     pages.push(await upload('page',await seal(master,pack(page),context(id,version,'page',pages.length))))
     page=[];length=2
   }
-  for(const e of entries){
+  const controller=new AbortController()
+  signal=signal?AbortSignal.any([signal,controller.signal]):controller.signal
+  async function transfer(e){
     const file={id:rand(),path:e.path,size:e.size,type:typeOf(e.type),folder:!!e.folder,key:rand(32),blocks:[]}
     const fk=await aes(raw(file.key,32))
+    const indexed=e.size>BLOCK
+    let batch=[]
+    if(indexed)file.index=[]
     for(let start=0;start<e.size;start+=BLOCK){
       signal?.throwIfAborted()
       const end=Math.min(e.size,start+BLOCK),bytes=await read(e,start,end,signal)
       assert(bytes.length===end-start)
-      file.blocks.push(await upload('data',await seal(fk,bytes,context(id,version,file.id,file.blocks.length))))
+      const ref=await upload('data',await seal(fk,bytes,context(id,version,file.id,start/BLOCK)))
+      if(indexed){
+        batch.push(ref)
+        if(batch.length===INDEX || end===e.size){
+          const aad=context(id,version,'index:'+file.id,file.index.length)
+          file.index.push(await upload('page',await seal(fk,pack(batch),aad)))
+          batch=[]
+        }
+      }else file.blocks.push(ref)
       done+=bytes.length
       progress?.(done)
     }
-    const n=pack(file).length+1
-    assert(n+2<=PAGE,'Fichier trop volumineux pour cette version.')
-    if(length+n>PAGE)await flush()
-    page.push(file);length+=n
+    return file
+  }
+  // A failed sibling must stop before a new attempt can start.
+  for(let i=0;i<entries.length;i+=2){
+    const pair=await Promise.allSettled(entries.slice(i,i+2).map(e=>transfer(e).catch(error=>{
+      controller.abort(error)
+      throw error
+    })))
+    signal.throwIfAborted()
+    for(const {value:file} of pair){
+      const n=pack(file).length+1
+      assert(n+2<=PAGE,'Fichier trop volumineux pour cette version.')
+      if(length+n>PAGE)await flush()
+      page.push(file);length+=n
+    }
   }
   await flush()
   const root=pack({v:1,id,version,pages,total,count:entries.length})
@@ -238,11 +268,11 @@ export async function publish({origin,token,put,entries,read,check,save,phrase='
     await call('status',{attempt})
     assert((await call('commit',record.commit)).version===version)
   }
-  delete record.attempt;delete record.commit
+  delete record.attempt;delete record.commit;delete record.beginId
   record.version=version;record.unverified=true
   await save(record)
   try{
-    const guest=await openPublication(fragment,origin,phrase,signal,key)
+    const guest=await openPublication(fragment,origin,phrase,signal,previous?key:undefined)
     assert(guest.version===version && guest.rootId===rootId)
   }catch{throw new Error('Activation à vérifier. Conservez le kit de gestion.')}
   record.unverified=false
@@ -288,10 +318,14 @@ export async function openPublication(fragment,approvedOrigin,phrase='',signal,o
     const items=parse(await get(page,master,context(id,version,'page',index),signal))
     assert(Array.isArray(items) && items.length)
     for(const file of items){
-      exact(file,'id path size type folder key blocks')
+      exact(file,'id path size type folder key blocks'+(file.index?' index':''))
       const {id,path,size,type,folder,key,blocks}=file
       raw(id,16);raw(key,32)
-      assert(typeof folder==='boolean' && type===typeOf(type) && Array.isArray(blocks) && blocks.length===Math.ceil(size/BLOCK))
+      assert(typeof folder==='boolean' && type===typeOf(type) && Array.isArray(blocks))
+      if(file.index){
+        assert(size>BLOCK && !blocks.length && Array.isArray(file.index) && file.index.length===Math.ceil(size/BLOCK/INDEX))
+        for(const ref of file.index)unique(ref,'page',PAGE)
+      }else assert(blocks.length===Math.ceil(size/BLOCK))
       blocks.forEach((b,i)=>{
         unique(b,'data',BLOCK)
         assert(b.size===Math.min(BLOCK,size-i*BLOCK)+29)
@@ -303,13 +337,30 @@ export async function openPublication(fragment,approvedOrigin,phrase='',signal,o
   assert(entries.length===root.count && validate(entries)===root.total)
   fresh()
   storage?.setItem(pin,String(version))
+  // Keep only one decrypted block table, never the payload.
+  let cache
+  async function blockRef(f,k,i,s){
+    if(!f.index)return f.blocks[i]
+    const n=Math.floor(i/INDEX),ref=f.index[n]
+    if(cache?.ref===ref)return cache.batch[i%INDEX]
+    const batch=parse(await get(ref,k,context(id,version,'index:'+f.id,n),s))
+    assert(Array.isArray(batch) && batch.length===Math.min(INDEX,Math.ceil(f.size/BLOCK)-n*INDEX))
+    const ids=new Set()
+    batch.forEach((b,j)=>{
+      validateRef(b,'data',BLOCK)
+      assert(!ids.has(b.objectId) && !seen.has(b.objectId) && b.size===Math.min(BLOCK,f.size-(n*INDEX+j)*BLOCK)+29)
+      ids.add(b.objectId)
+    })
+    cache={ref,batch}
+    return batch[i%INDEX]
+  }
   async function read(entry,start,end,s=signal){
     const f=files.get(entry.id)
     assert(f && !f.folder && Number.isSafeInteger(start) && Number.isSafeInteger(end)
       && start>=0 && end>=start && end<=f.size && end-start<=BLOCK*4,'Plage invalide.')
     const k=await aes(raw(f.key,32)),out=new Uint8Array(end-start)
     for(let i=Math.floor(start/BLOCK);i*BLOCK<end;i++){
-      const chunk=await get(f.blocks[i],k,context(id,version,f.id,i),s)
+      const chunk=await get(await blockRef(f,k,i,s),k,context(id,version,f.id,i),s)
       out.set(chunk.subarray(Math.max(0,start-i*BLOCK),end-i*BLOCK),Math.max(0,i*BLOCK-start))
     }
     return out
