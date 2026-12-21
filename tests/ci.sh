@@ -56,6 +56,7 @@ node portable/tests/endurance.mjs playlist-short
     python3 -B -m zipfile -e "$zip" "$web"
     node portable/tests/catalog-v5-browser.mjs
     node portable/tests/catalog-anime-browser.mjs
+    node portable/tests/catalog-rails-browser.mjs
     for suite in centers-browser idb-browser shop-browser specialists-browser browser drive-browser; do
         CATALOG_WEB_DIR="$web" node "portable/tests/catalog-$suite.mjs"
     done

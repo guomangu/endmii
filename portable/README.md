@@ -1,5 +1,7 @@
 # GUUU portable
 
+Dans les rangées de Séries et Sagas, `catalog-browser.js` gère le défilement et la navigation. `catalog-page.js` réserve les cartes uniques. `catalog-relations.js` réunit les épisodes compatibles en utilisant les dossiers accessibles, y compris pour les anciens catalogues.
+
 `catalog-summary.js` compte les œuvres locales de la sélection et détaille les sous-dossiers directs. `catalog-batch.js` comptabilise séparément les recherches possibles, les appels et les fiches. Le code de projection ne doit pas assumer une correspondance entre un dossier et une œuvre.
 
 Le moteur partage l’admission physique de `catalog-format.js` avec les centres. `catalog-grammar.js` traite les positions et les écarts de durée. `catalog-relations.js` arbitre les identités en mémoire. `catalog-job.js` conserve un historique local chiffré limité aux 4 096 premiers identifiants ignorés du dernier scan pour aider à la réparation. Voir [les tests V5](tests/README.md).
@@ -9,7 +11,7 @@ Dans Médias, `catalog-page.js` calcule les familles, les appartenances et les a
 `app.js` lance le classement sur le dossier ou la sélection, affiche sa progression dans les transferts en masquant les compteurs vides et conserve le repère visible pendant les changements du journal. `catalog-ui.js` tient compte du périmètre et du choix local pour les appels de `catalog-batch.js`. Le bilan distingue fichiers, œuvres recherchées, appels et fiches associées. En cas d’homonymie, ouvrir « Choisir la série » depuis les outils de Médias pour confirmer un candidat TVmaze. Le numéro de diffusion associé à un épisode absolu nécessite une correspondance vérifiée. Les anciens choix restent protégés. Voir [les parcours de contrôle](tests/README.md).
 
 
-Le client RC37 déclare sa version dans `index.html` et renouvelle `media-sw.js` sans forcer une activation pendant la lecture. Le ZIP versionne les dépendances par leur contenu. `auto-login.js` limite le consentement Web à une origine et à la génération du profil. Vérifier le verrouillage dans deux onglets avant de distribuer une mise à jour.
+Le client RC38 déclare sa version dans `index.html` et renouvelle `media-sw.js` sans forcer une activation pendant la lecture. Le ZIP versionne les dépendances par leur contenu. `auto-login.js` limite le consentement Web à une origine et à la génération du profil. Vérifier le verrouillage dans deux onglets avant de distribuer une mise à jour.
 
 Pour les exports Linux par ajout non atomique, `export-files.js` conserve les deux positions possibles avant fermeture. La reprise vérifie le préfixe et les octets partiels. Les écritures transactionnelles du navigateur conservent la validation après fermeture.
 

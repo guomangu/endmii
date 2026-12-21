@@ -1,5 +1,7 @@
 # Vérification du client portable
 
+Pour les rangées complètes, lancer `node --test portable/tests/catalog-{page,relations,grammar,job}.mjs` puis `node portable/tests/catalog-rails-browser.mjs`. Vérifier notamment la dernière série, le retour aux cartes et l’ouverture de chacune des sagas.
+
 Lancer `node --test portable/tests/catalog-{summary,automatic,page}.mjs` puis `node portable/tests/catalog-anime-browser.mjs` pour vérifier 108 sources, 36 séries et sept identités admissibles à une recherche. Les titres sont fictifs.
 
 Pour Médias V5, lancer `node --test portable/tests/catalog-{v5,grammar,format,repair,job,automatic,page}.mjs` puis `node portable/tests/catalog-v5-browser.mjs`. Le jeu reconstitué à partir de l’audit et les 14 entrées de contrôle sont synthétiques. `V5_REFERENCE` accepte une URL locale de répertoire de modules de référence. Le scénario Chromium vérifie la réouverture puis la sélection hors ligne de la bonne source, sans décoder la vidéo.
