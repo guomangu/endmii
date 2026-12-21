@@ -107,3 +107,28 @@ test('Effectifs des familles et sagas, épingles et ordre des films',()=>{
   assert.deepEqual(pinned.families[0].groups.map(g=>g.total),[2,3])
   assert.deepEqual(pinned.families[0].groups[1].items.map(([r])=>r.year),[2016,2017,2018])
 })
+
+test('James Bond · 26 films dans une intégrale, deux sous-ensembles Wikidata de 13 et 12 titres',()=>{
+  const labels=['film de James Bond','film de James Bond produit par EON Productions']
+  const rows=Array.from({length:26},(_,i)=>{
+    const n=i<13?0:1
+    return {id:String(i),group:'film'+i,type:'film',title:'Film '+i,year:1962+i,
+      sagaHint:{anchor:'bond',label:'james bond',rank:i+1,explicit:true},
+      editorial:i===25?undefined:{sagaRelations:[{id:'Q'+(n+1),label:labels[n],rank:26-i}],sagas:[labels[n]]}}
+  })
+  const before=structuredClone(rows)
+  const result=groups(rows.slice().reverse())
+  assert.deepEqual(result.map(g=>[g.label,g.total]),[['james bond',26]])
+  assert.deepEqual(result[0].items.map(([r])=>r.id),rows.map(r=>r.id))
+  assert.deepEqual(rows,before)
+  const outside=rows.map(({sagaHint,...r})=>r)
+  assert.deepEqual(groups(outside).map(g=>g.total),[13,12])
+  const publicId=groups(outside)[0].id
+  const pinned=projectPage(rows.map(r=>[r]),undefined,{pinned:[publicId]})
+  assert.equal(pinned.families.find(f=>f.id==='saga').groups[0].id,publicId)
+  rows[25].exclusions={saga:['James Bond']}
+  rows[0].sagaOrders={[result[0].id]:30}
+  const local=groups(rows).find(g=>g.local)
+  assert.equal(local.total,25)
+  assert.equal(local.items.at(-1)[0].id,'0')
+})

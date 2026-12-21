@@ -26,6 +26,8 @@ Pour tester chaque moteur comme source de la fiche, ajouter successivement `web`
 
 ## Catalogue partagé
 
+Vérifier dans `catalog-sagas.mjs` que les 26 films de James Bond restent ensemble malgré deux sous-ensembles de 13 et 12 titres. Contrôler les épingles, les retraits et l’ordre manuel. Les tests de format distinguent les mesures et les pistes identifiées des indications de nom de fichier. Vérifier également l’accès aux détails de gestion en bas de page.
+
 Depuis la racine, utiliser Node avec Web Crypto et Chromium comme pour la [réanalyse](#réanalyse-du-catalogue). Les trois contextes Playwright ont des bases indépendantes. Le stockage distant et les fournisseurs sont simulés. Le parcours ordinaire attend réellement le contrôle périodique de 45 secondes. Le mode sagas retarde la réponse du centre Vidéos et vérifie l’ordre à l’écran sur A, B mobile et C reconnecté. Le test de compatibilité prend en argument le répertoire extrait du ZIP RC29.
 
 ```bash
