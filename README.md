@@ -420,6 +420,8 @@ Sur le Web, utilisez HTTPS et autorisez les service workers de ce site. En leur 
 <a id="partage"></a>
 ## Partager avec un ami
 
+Le [guide du partage autonome](PARTAGE_AUTONOME.md) compare les trois modes. La copie chiffrée permanente reste facultative et désactivée sans configuration. Voir la [qualification locale](PARTAGE_RECETTE.md) avant tout essai.
+
 ### Ouvrir un code, un lien ou un fichier
 
 Un **code d’accès** est un secret long. Collez-le tel quel dans GUUU sans visiter le site d’envoi. Le code court affiché sur deux appareils sert seulement à comparer les appareils. Une phrase additionnelle, si elle existe, reste nécessaire pour déchiffrer le partage.

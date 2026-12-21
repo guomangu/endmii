@@ -369,3 +369,7 @@ La connexion automatique exige un profil validé et un accord explicite. Le verr
 La [spécification V1](MEDIA_CENTER.md) complète les exigences du Drive pour la médiathèque virtuelle.
 
 Les [recommandations sur les fournisseurs et les quotas](MEDIA_API.md) précisent la confidentialité, le réemploi des réponses et les limites des recherches facultatives.
+
+## Partage autonome facultatif
+
+Publier explicitement une sélection en lecture seule sur une destination privée distincte. Le même lien doit fonctionner à J+30 propriétaire hors ligne, sans identifiant S3 chez le proche. Exiger zéro mutation source, une activation atomique vérifiée, une révocation définitive et la restauration du kit sur un profil vierge du même compte. Garder le mode direct par défaut et les anciens liens. Aucun déploiement ni migration automatique. Voir le [guide](PARTAGE_AUTONOME.md) et la [recette](PARTAGE_RECETTE.md).
