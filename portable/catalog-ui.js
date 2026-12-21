@@ -6,7 +6,7 @@ import {createBrowser} from './catalog-browser.js'
 import {planPage} from './catalog-views.js'
 import {organizer} from './catalog-organize.js'
 import {parentMedia,seriesComponent,resolveWorks,isVerified,displayKey,groupStats,relatedSources,memberships} from './catalog-relations.js'
-import {artworkView,workAsset,videoPosters} from './catalog-art.js'
+import {coverHue,artworkView,workAsset,videoPosters} from './catalog-art.js'
 import {compareRows} from './catalog-engine.js'
 import {createJob,legacySource,parserStamp} from './catalog-job.js'
 import {refreshPlan,autoEnrich,automaticIdentity,publicIdentity} from './catalog-batch.js'
@@ -1628,9 +1628,7 @@ export function mount(session,actions){
     poster.className='mc-cover mc-detail-cover'
     poster.setAttribute('aria-hidden','true')
     poster.dataset.mark=Array.from(name||'')[0]||''
-    let hue=0
-    for(const c of name||'') hue=(hue*31+c.codePointAt(0))%360
-    poster.style.setProperty('--hue',String(hue))
+    poster.style.setProperty('--hue',String(coverHue(name)))
     if(audio(first.type)) poster.classList.add('mc-square')
     art.show(poster,first,fileMode.checked||['image','unknown','bonus'].includes(first.type)?'source':'work',
       state=>{imageState.textContent='Illustration · '+state})
@@ -2015,6 +2013,7 @@ export function mount(session,actions){
           const card=el('article','','mc-version mc-film-card')
           const cover=el('b','','mc-film-cover')
           const name=(!row.manual&&row.editorial?.name)||title(row)
+          cover.style.setProperty('--hue',String(coverHue(name)))
           cover.dataset.mark=Array.from(name)[0]||''
           cover.setAttribute('aria-hidden','true')
           card.append(cover,el('strong',name))

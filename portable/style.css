@@ -1153,7 +1153,8 @@ body:has(#drive:not([hidden])[data-destination=media] #catalog-home.mc-v4:not([h
 }
 #catalog-home .mc-film-cover{
   position:relative;display:grid;place-items:center;isolation:isolate;overflow:hidden;aspect-ratio:2/3;
-  border-radius:12px;background:linear-gradient(145deg,#315575,#172433);color:#b6ddff
+  border-radius:12px;color:#ffffffb8;
+  background:linear-gradient(0deg,#070e1bbc,transparent 68%),linear-gradient(145deg,hsl(var(--hue,212) 52% 43%),hsl(calc(var(--hue,212) + 42) 57% 21%))
 }
 #catalog-home .mc-film-cover:empty::before{content:attr(data-mark);font-size:4rem;line-height:1}
 #catalog-home .mc-film-cover img{mask-image:none!important}

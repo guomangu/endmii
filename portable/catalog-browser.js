@@ -1,4 +1,4 @@
-import {workAsset} from './catalog-art.js'
+import {coverHue,workAsset} from './catalog-art.js'
 import {technicalLabels} from './catalog-technical.js'
 import {projectPage,allocate,homeGroups} from './catalog-page.js'
 import {displayKey,isVerified,groupStats} from './catalog-relations.js'
@@ -116,8 +116,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     node.dataset.target=opaque(id)
     node.dataset.type=row.type
     if(isVerified(row)) node.dataset.verified='true'
-    let hue=0
-    for(const c of name) hue=(hue*31+c.codePointAt(0))%360
+    const hue=coverHue(name)
     node.style.setProperty('--hue',String(hue))
     node.dataset.art=String(hue%4)
     const poster=el('b')
@@ -170,8 +169,7 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     const poster=el('b')
     poster.dataset.mark=Array.from(group.label)[0]||''
     poster.setAttribute('aria-hidden','true')
-    let hue=0
-    for(const c of group.label) hue=(hue*31+c.codePointAt(0))%360
+    const hue=coverHue(group.label)
     node.style.setProperty('--hue',String(hue))
     node.dataset.art=String(hue%4)
     node.append(poster,el('span',group.label),el('small',group.total+(group.total===1?' titre':' titres')))

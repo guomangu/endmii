@@ -163,6 +163,13 @@ export function videoPosters(session,index,privateFolder){
   }
 }
 
+// Give each title the same fallback colour on the home page and in a detail.
+export function coverHue(name){
+  let hue=0
+  for(const c of name||'') hue=(hue*31+c.codePointAt(0))%360
+  return hue
+}
+
 // Read the local cache before asking the authorized loader. No URL from the network
 // or a file name can become an image source.
 export function artworkView(session,load,local,onDecoded,posterFor){
