@@ -67,8 +67,10 @@ CREATE TABLE membership(a TEXT,page INTEGER,pos INTEGER,pid TEXT,oid TEXT,
  PRIMARY KEY(a,oid),FOREIGN KEY(pid,oid) REFERENCES objects,
  FOREIGN KEY(a,page) REFERENCES pages);
 CREATE INDEX ordered ON membership(a,page,pos);
+CREATE INDEX by_object ON membership(pid,oid);
 CREATE TABLE revisions(pid TEXT REFERENCES publications,version INTEGER,a TEXT REFERENCES attempts,
  root TEXT,PRIMARY KEY(pid,version),FOREIGN KEY(pid,root) REFERENCES objects);
+CREATE INDEX by_attempt ON revisions(a);
 CREATE TABLE requests(owner TEXT,op TEXT,rid TEXT,hash TEXT,result TEXT,
  PRIMARY KEY(owner,op,rid));
 """

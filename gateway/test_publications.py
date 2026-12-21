@@ -85,3 +85,11 @@ class TestPublication(unittest.TestCase):
     def test_server(self):
         with serve(self.reg,set(),0) as server:
             self.assertEqual(server.server_address[0],'127.0.0.1')
+
+    def test_inventory(self):
+        from publication_inventory import inventory, Decimal, json
+        self.call('commit',**self.draft())
+        backup = self.path/'inventory'
+        self.reg.backup(backup)
+        lines = [json.dumps(dict(key=k,size=len(v))) for k,v in self.data.items()]
+        self.assertEqual(inventory(backup,lines,Decimal(1))['active']['bytes'],500)
