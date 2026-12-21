@@ -329,3 +329,15 @@ test('Reclassement musical et changement d’identité sans transfert de fiche',
   assert.deepEqual(renamed.editorialHistory,[before.editorial])
   assert.equal(renamed.searchRefused,true)
 })
+
+test('Une RC38 sans version de regroupement est sauvegardée avant reclassement',async()=>{
+  const {legacySource}=await import('../catalog-job.js')
+  const {analyze}=await import('../catalog-engine.js')
+  for(const name of ['Ciel (2011) S01E01.mkv','Musique.mp3']){
+    const [row]=analyze([{id:'a',name,parent:''}]).rows
+    assert.equal(legacySource(row),false)
+    const previous={...row,signature:row.signature.replace(',1,""',',""')}
+    assert.equal(legacySource(previous),true)
+    assert.equal(legacySource({...previous,manual:true}),false)
+  }
+})

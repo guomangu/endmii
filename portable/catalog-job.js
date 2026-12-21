@@ -1,4 +1,4 @@
-import {project,analyzeSteps,grammarVersion} from './catalog-engine.js'
+import {project,analyzeSteps,grammarVersion,groupingVersion} from './catalog-engine.js'
 import {openCatalog} from './catalog-store.js'
 
 // Classification stays under the user's control. Technical observations
@@ -17,7 +17,7 @@ export function refreshSource(prev,row){
     if(prev) for(const key of personalFields){
       if(key in prev) row[key]=prev[key]
     }
-    if(changedIdentity) row.editorialHistory=[...(prev.editorialHistory||[]),prev.editorial]
+    if(changedIdentity) row.editorialHistory=[...(prev.editorialHistory||[]),prev.editorial].slice(-5)
     return row
   }
   const next={...prev}
@@ -45,8 +45,12 @@ export function refreshSource(prev,row){
 }
 
 export function legacySource(row){
-  const version=/^(?:classified|review|unknown):\[(\d+),/.exec(row.signature)?.[1]
-  return version>=3&&version<grammarVersion(row.name)&&!row.manual&&!row.pinned&&
+  // RC38 signatures had a string parent (or null) directly after the grammar.
+  const match=/^(?:classified|review|unknown):\[(\d+),(?:(\d+),)?/.exec(row.signature)
+  if(!match) return false
+  const version=Number(match[1]),current=grammarVersion(row.name)
+  const outdated=version<current||version===current&&Number(match[2]||0)<groupingVersion
+  return version>=3&&outdated&&!row.manual&&!row.pinned&&
     (!row.editorial||row.editorial.automatic===true)
 }
 
