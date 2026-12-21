@@ -1,4 +1,4 @@
-import {projectPage} from './catalog-page.js'
+import {projectPage,allocate} from './catalog-page.js'
 import {displayKey,isVerified,groupStats} from './catalog-relations.js'
 
 // Browser history carries an opaque cursor only. Titles and positions stay in this mount.
@@ -201,6 +201,24 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
       observer.observe(line)
     }
   }
+  function panels(section,f,groups,offsets,lifetime){
+    const links=el('div','','mc-compact')
+    for(const g of groups){
+      if(g.visible.length) panel(section,f,g,offsets,lifetime)
+      else{
+        const link=action(g.label+' · '+g.total,g.id,b=>open({family:f.id,group:g.id},b),'mc-group-link')
+        link.setAttribute('aria-label','Voir tout · '+g.label)
+        links.append(link)
+      }
+    }
+    if(links.childElementCount) section.append(links)
+  }
+  function focusAdded(group,y){
+    const next=[...body.querySelectorAll('[data-focus]')].find(n=>n.dataset.focus===opaque('focus:'+group.id))
+    if(!next) return
+    window.scrollBy(0,next.getBoundingClientRect().top-y)
+    next.focus({preventScroll:true})
+  }
   function family(f,offsets){
     const section=el('section','','mc-family'), head=el('div','','mc-family-head')
     const name=el('h2')
@@ -209,14 +227,12 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     section.append(head)
     body.append(section)
     const limit=state.limits[f.id]||10
-    for(const g of f.groups.slice(0,limit)) panel(section,f,g,offsets)
+    panels(section,f,f.groups.slice(0,limit),offsets)
     if(limit<f.groups.length) section.append(action('Afficher 10 groupes de plus','expand:'+f.id,b=>{
       const y=b.getBoundingClientRect().top
       state.limits={...state.limits,[f.id]:limit+10}
       render()
-      const current=[...body.querySelectorAll('.mc-family')].find(n=>n.firstChild.textContent.startsWith(f.label))
-      const next=current?.querySelectorAll('article')[limit]
-      if(next){window.scrollBy(0,next.getBoundingClientRect().top-y);next.querySelector('button')?.focus({preventScroll:true})}
+      focusAdded(f.groups[limit],y)
     },'mc-more'))
     return section
   }
@@ -244,19 +260,21 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
       if(sort.value==='Nom') matches.sort((a,b)=>a.label.localeCompare(b.label,'fr'))
       if(sort.value==='Effectif') matches.sort((a,b)=>b.total-a.total)
       if(!matches.length) list.append(el('p','Aucun groupe trouvé.'))
-      let end=0
-      const more=button('Afficher plus de groupes',()=>{
-        state.page++
-        append()
-      },'mc-more')
-      function append(){
-        more.remove()
-        const until=(state.page+1)*10
-        for(const g of matches.slice(end,until)) panel(list,f,g,offsets,session.signal)
-        end=until
-        if(end<matches.length) list.append(more)
+      const shown=matches.slice(0,(state.page+1)*10)
+      allocate(shown)
+      panels(list,f,shown,offsets,session.signal)
+      if(shown.length<matches.length){
+        const more=button('Afficher plus de groupes',()=>{
+          const y=more.getBoundingClientRect().top
+          for(const rail of list.querySelectorAll('.mc-rail')){
+            if(rail.childElementCount) offsets.set(rail.dataset.group,rail.scrollLeft)
+          }
+          state.page++
+          draw()
+          focusAdded(matches[shown.length],y)
+        },'mc-more')
+        list.append(more)
       }
-      append()
     }
     input.oninput=sort.onchange=()=>{state.page=0;draw()}
     draw()
@@ -307,14 +325,18 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
       body.append(el('h2',f.label+' · '+f.groups.length))
       directory(f,offsets)
     }else{
-      for(const item of plan.families){
+      // Allocate before mounting rails so offscreen cards stay reserved.
+      const pages=plan.families.map(item=>item.groups.slice(0,state.limits[item.id]||10))
+      allocate(pages.flat())
+      for(const [index,item] of plan.families.entries()){
         const jump=action(item.label,'jump:'+item.id,b=>{
           const target=sections.find(entry=>entry.jump===b)?.section
-          target?.scrollIntoView()
+          if(!target) return open({family:item.id,group:null},b)
+          target.scrollIntoView()
           target?.querySelector('button')?.focus({preventScroll:true})
         })
         summary.append(jump)
-        sections.push({jump,section:family(item,offsets)})
+        if(pages[index].some(g=>g.visible.length)) sections.push({jump,section:family(item,offsets)})
       }
     }
     const footer=el('div','','mc-footer')
