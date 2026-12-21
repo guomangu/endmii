@@ -333,7 +333,9 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
       if(output.state!=='finalized')await output.cancel()
     }
   }
-  return {duration,audio,subtitles:[],close,async start(choice=0,sub=-1,time=0){
+  return {duration,audio,subtitles:[],close,offer:{
+    video:'vp8',width:video.width,height:video.height,audio:audio.map(()=>'opus'),mode:'video'
+  },async start(choice=0,sub=-1,time=0){
     signal.throwIfAborted()
     stop()
     run=new AbortController()
@@ -348,6 +350,7 @@ export async function openAvi(session,entry,player,signal,{prefix=new Map(),onEr
     let generation
     const feed=position=>{
       generation?.abort()
+      if(readRange && generation) blocks.clear()
       generation=new AbortController()
       const local=AbortSignal.any([abort,generation.signal])
       async function restart(){
