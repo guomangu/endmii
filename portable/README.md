@@ -2,7 +2,7 @@
 
 Dans les rangées de Séries et Sagas, `catalog-browser.js` gère le défilement et la navigation. `catalog-page.js` réserve les cartes uniques. `catalog-relations.js` réunit les épisodes compatibles en utilisant les dossiers accessibles, y compris pour les anciens catalogues.
 
-`catalog-summary.js` compte les œuvres locales de la sélection et détaille les sous-dossiers directs. `catalog-batch.js` comptabilise séparément les recherches possibles, les appels et les fiches. Le code de projection ne doit pas assumer une correspondance entre un dossier et une œuvre.
+`catalog-summary.js` compte les œuvres locales de la sélection et détaille les sous-dossiers directs. `catalog-batch.js` comptabilise séparément les recherches possibles, les appels et les fiches. Un dossier peut contenir plusieurs œuvres. Dans le bilan, les types inconnus de l’inventaire incluent les fichiers hors catalogue. Les fichiers à identifier concernent le catalogue actif. Les indices insuffisants sont comptés par fichier ou groupe de recherche. Ces compteurs ne s’additionnent pas. Les erreurs locales restent distinctes des diagnostics des services en ligne.
 
 Le moteur partage l’admission physique de `catalog-format.js` avec les centres. `catalog-grammar.js` traite les positions et les écarts de durée. `catalog-relations.js` arbitre les identités en mémoire. `catalog-job.js` conserve un historique local chiffré limité aux 4 096 premiers identifiants ignorés du dernier scan pour aider à la réparation. Voir [les tests V5](tests/README.md).
 

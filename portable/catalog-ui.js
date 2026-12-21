@@ -93,12 +93,13 @@ export function mount(session,actions){
   const results=el('small','','mc-results')
   const suggestions=new Map()
   const reasonLabels={
-    private:'dossier privé ou hors sélection',protected:'décision ou fiche conservée',incomplete:'identification incomplète',
+    private:'dossier privé ou hors sélection',protected:'décision ou fiche conservée',incomplete:'indices insuffisants pour la recherche en ligne',
     unsupported:'format sans recherche automatique',denied:'service non autorisé',ambiguous:'plusieurs correspondances',
     missing:'aucun résultat confirmé',error:'service indisponible',partial:'couverture partielle',
     limit:'limite du fournisseur',budget:'quota atteint',network:'réseau indisponible',storage:'stockage indisponible',
     cached:'réponse en cache',unmapped:'sans numéro fournisseur vérifié'
   }
+  const unidentified=n=>n+(n===1?' fichier à identifier':' fichiers à identifier')+' dans le catalogue'
   function reportText(stats,linked,localTitles){
     const amount=(n,unit)=>n+' '+unit+(n>1?'s':'')
     const summary=[amount(stats.examined,'fichier'),amount(stats.works,'œuvre')+' en local',amount(stats.sent,'requête')+' API',amount(stats.matched,'fiche')+(stats.matched>1?' enrichies':' enrichie')]
@@ -106,11 +107,11 @@ export function mount(session,actions){
     if(linked) summary.push(linked+(linked===1?' épisode lié':' épisodes liés'))
     if(localTitles) summary.push(localTitles+(localTitles===1?' titre local conservé':' titres locaux conservés'))
     if(stats.hits) summary.push(amount(stats.hits,'réponse')+' en cache')
-    for(const [code,n] of Object.entries(stats.reasons||{})){
-      if(n>0 && !(code==='error'&&stats.failures) && Object.hasOwn(reasonLabels,code)) summary.push(reasonLabels[code]+' ('+n+')')
-    }
     const failures=failureSummary(stats)
-    if(failures) summary.push(failures)
+    for(const [code,n] of Object.entries(stats.reasons||{})){
+      if(n>0 && !(code==='error'&&failures) && Object.hasOwn(reasonLabels,code)) summary.push(reasonLabels[code]+' ('+n+')')
+    }
+    if(failures) summary.push('Services en ligne · '+failures)
     if(stats.stopped) summary.push('Recherche interrompue')
     if(!stats.requested) summary.push('Aucune nouvelle requête nécessaire ou autorisée.')
     return summary.join(' · ')
@@ -1127,7 +1128,7 @@ export function mount(session,actions){
           const item=el('li')
           const titles=[...part.works.values()].slice(0,3)
           if(part.works.size>3) titles.push('+'+(part.works.size-3))
-          if(part.unknown) titles.push(part.unknown+' à identifier')
+          if(part.unknown) titles.push(unidentified(part.unknown))
           if(part.bonus) titles.push(part.bonus+' bonus')
           item.append(el('strong',part.name),el('span',titles.join(' · ')||'Aucune source classée'))
           if(actions.reveal) item.append(button('Dans Fichiers',()=>{
@@ -1197,7 +1198,7 @@ export function mount(session,actions){
         summary.append(' · '+local.works+' œuvre'+(local.works>1?'s':'')+' en local'+
           (local.series?' dont '+local.series+' série'+(local.series>1?'s':''):'')+
           (local.episodes?' · '+local.episodes+' épisode'+(local.episodes>1?'s':''):'')+
-          (local.unknown?' · '+local.unknown+' à identifier':'')+(local.bonus?' · '+local.bonus+' bonus':''))
+          (local.unknown?' · '+unidentified(local.unknown):'')+(local.bonus?' · '+local.bonus+' bonus':''))
       }
       const expanded=bar.hasAttribute('data-expanded')
       const toggle=button(expanded?'Réduire':'Bilan',()=>{
@@ -1234,7 +1235,7 @@ export function mount(session,actions){
         if(!loading&&progress.roots?.length===1&&actions.index()?.get(progress.roots[0])?.folder)
           line.append(folderReport())
       }
-      line.append(el('small',c.classified+' classés · '+c.review+' à vérifier · '+c.unknown+' inconnus · '+c.auxiliary+' annexes · '+c.ignored+' écartés · '+c.errors+' erreurs'))
+      line.append(el('small','Inventaire local · '+c.classified+' classés · '+c.review+' à vérifier · '+c.unknown+' de type inconnu (y compris hors catalogue) · '+c.auxiliary+' annexes · '+c.ignored+' écartés · '+c.errors+(c.errors===1?' erreur locale':' erreurs locales')))
     }
 
     if(!reduced&&history.length) line.append(journal())
