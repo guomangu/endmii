@@ -1,5 +1,9 @@
 # Vérification du client portable
 
+## Connexion et analyse
+
+Depuis la racine, lancer `node portable/tests/catalog-login-browser.mjs` avec Chromium et Playwright. Le test compare les phases, les requêtes simulées et la série associée au démarrage et via la commande Analyser. Il vérifie également la reprise à budget constant, le retour après épuisement, la relance volontaire et un changement du Drive. Le coffre chiffré est synthétique. Le test intercepte toutes les requêtes.
+
 ## Échanges entre trois moteurs
 
 Exécuter depuis la racine sur Fedora avec Playwright, Python PyGObject, GTK 3, WebKit2 4.1, Xvfb et adb. Utiliser uniquement un émulateur Android jetable démarré avec le navigateur de test AOSP `org.chromium.webview_shell`. Remplacer le numéro de série par celui du simulateur de test.

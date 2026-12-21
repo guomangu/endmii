@@ -529,3 +529,17 @@ for(const limit of ['group','task']) test('RC41 · réemploi du plafond '+limit+
   assert.equal((await run([[series]],{evaluations,taskId:crypto.randomUUID()})).requested,1)
   assert.equal(urls.length,0)
 })
+
+test('Connexion · la vérification locale respecte les décisions et ne dépense aucun crédit',async t=>{
+  const {urls,saved,run}=await fixture(t,()=>[])
+  const options={probe:true,progress:()=>assert.fail('progression prématurée'),choose:()=>assert.fail('choix prématuré')}
+  assert.equal((await run([[series]],options)).pending,true)
+  assert.equal((await run([[series]],{...options,allowed:()=>false})).pending,undefined)
+  const evaluations=new Map()
+  evaluations.get=()=>({reason:'ambiguous',options:[show]})
+  assert.equal((await run([[series]],{...options,evaluations})).pending,undefined)
+  evaluations.get=()=>({reason:'missing',until:Date.now()-1})
+  assert.equal((await run([[series]],{...options,evaluations})).pending,true)
+  assert.deepEqual(urls,[])
+  assert.deepEqual(saved,[])
+})
