@@ -6,6 +6,10 @@
 
 Les 64 recherches dont 8 requêtes API et 56 blocages sont reproductibles avec 12 quotas TVmaze et 44 quotas Wikidata déjà consommés. Ces compteurs ne permettent pas de déterminer à eux seuls quel événement a lancé le traitement.
 
+Le bilan distingue l’inventaire de tous les fichiers, les fichiers à identifier dans le catalogue et les indices insuffisants pour interroger un fournisseur. Un titre local peut être lisible sans avoir d’année confirmée. Un numéro seul donne une position provisoire à vérifier. Les dates d’une intégrale ne deviennent jamais les dates de sortie des films.
+
+Une réponse Wikidata rejetée est localisée à l’étape de recherche, de lecture de la fiche ou des libellés associés. Un candidat sans libellé est ignoré. Une erreur sur une recherche laisse les associations déjà validées disponibles. Une publication confirmée peut donc accompagner un bilan partiel.
+
 Depuis la RC41, le catalogue continue de recevoir les corrections pendant les reports de recherche. Une analyse peut publier le catalogue et ne trouver aucune nouvelle association. Une autre instance doit encore recevoir les changements. Le bilan distingue les requêtes réellement émises, les réponses en cache, les recherches bloquées et les reports avec une date de reprise.
 
 - **Quota par œuvre ou par analyse atteint** — Le client cesse de réessayer automatiquement pour cette tâche. Après sa fin, une nouvelle analyse demandée dans Fichiers dispose de son propre budget sous réserve des limites de l’appareil. Les reprises et les changements de consentement conservent les dépenses.

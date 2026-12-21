@@ -1,5 +1,9 @@
 # Vérification du client portable
 
+## Collections et métadonnées
+
+Lancer `node --test portable/tests/catalog-{collections,automatic,knowledge,online,summary}.mjs`. Les jeux synthétiques couvrent les préfixes de diffusion, les séries de 95 vidéos avec ou sans titre et année, les captures personnelles et la distinction entre ordre local et identité publique. Le scénario de 46 films avance une horloge simulée entre les réponses et exige 50 départs, 4 associations conservées et 1 rejet localisé.
+
 ## Connexion et analyse
 
 Depuis la racine, lancer `node portable/tests/catalog-login-browser.mjs` avec Chromium et Playwright. Le test compare les phases, les requêtes simulées et la série associée au démarrage et via la commande Analyser. Il vérifie également la reprise à budget constant, le retour après épuisement, la relance volontaire et un changement du Drive. Le coffre chiffré est synthétique. Le test intercepte toutes les requêtes.

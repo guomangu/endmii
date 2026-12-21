@@ -71,3 +71,18 @@ test('Les captures numérotées restent personnelles dans une collection',()=>{
     assert.equal(automaticIdentity(row),undefined)
   }
 })
+
+test('95 vidéos · distinguer un titre local, un film daté et un simple numéro',()=>{
+  const folder='[ Torrent911.com ] Walt Disney - Intégrale de 95 Animations de 1937 à 2007 DVDRIP AVI MPEG FR Diablo'
+  for(const style of ['number','date','only']){
+    const paths=Array.from({length:95},(_,i)=>{
+      const title=style==='only'?'':' - Aventure '+(i+1)
+      const date=style==='date'?' ('+(1937+i%70)+')':''
+      return String(i+1).padStart(2,'0')+title+date+'.avi'
+    })
+    const {rows,sagas}=collection(folder,paths)
+    assert.equal(sagas[0].items.length,95)
+    assert.equal(rows.filter(row=>row.review).length,style==='only'?95:0)
+    assert.equal(rows.filter(row=>automaticIdentity(row)).length,style==='date'?95:0)
+  }
+})
