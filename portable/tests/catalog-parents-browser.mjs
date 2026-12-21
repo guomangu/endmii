@@ -14,7 +14,7 @@ const films=[{id:'bond',name:'james bond - intégrale des 26 films (1962 - 2015)
 for(const [i,title] of ['Dr No','From Russia With Love','Goldfinger'].entries())
   films.push({id:'b'+i,parent:'bond',name:(1962+i)+' '+title+' MULTI 1080p BluRay x265 AC3-Dam.mkv'})
 for(let i=35;i>=0;i--) films.push({id:'f'+i,parent:'films',
-  name:(i===0?'Aube':'Rivage '+String.fromCharCode(65+i%26))+'.'+(1980+i)+'.mkv'})
+  name:(i===0?'Aube':'Rivage du Lac '+String.fromCharCode(65+i%26)+'a')+'.'+(1980+i)+'.mkv'})
 
 async function setup(files){
     const {createMemoryIndexBackend}=await import('/local-index.js')
@@ -30,7 +30,7 @@ async function setup(files){
     await view.start(null)
     window.revoke=(id='c')=>{index.delete(id);session.revision++;view.refresh()}
 }
-const renderHtml=files=>'<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/style.css"><main id="catalog-home"></main><aside id="catalog-progress"></aside>'+
+const renderHtml=files=>'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/style.css"><main id="catalog-home"></main><aside id="catalog-progress"></aside>'+
   '<script type="module">await ('+setup.toString()+')('+JSON.stringify(files)+')</script>'
 if(process.argv.includes('--html')){console.log(renderHtml(process.argv.includes('--films')?films:files));process.exit(0)}
 
