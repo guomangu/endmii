@@ -2,7 +2,7 @@ import {projectPage,allocate,homeGroups} from './catalog-page.js'
 import {displayKey,isVerified,groupStats} from './catalog-relations.js'
 
 // Browser history carries an opaque cursor only. Titles and positions stay in this mount.
-export function createBrowser({home,body,button,el,source,folderById,opaque,art,representative,title,types,render,visit,signal}){
+export function createBrowser({home,body,button,el,source,folderById,opaque,art,representative,title,types,render,visit,play,signal}){
   const summary=el('nav','','mc-summary'), bar=el('div','','mc-searchbar')
   const query=el('input')
   query.type='search'
@@ -170,6 +170,13 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
     node.style.setProperty('--hue',String(hue))
     node.dataset.art=String(hue%4)
     node.append(poster,el('span',group.label),el('small',group.total+(group.total===1?' titre':' titres')))
+    if(group.local) node.append(el('small','D’après vos dossiers'))
+    if(group.ambiguous) node.append(el('small','Ordre à confirmer'))
+    if(group.disambiguate){
+      const token=JSON.parse(group.id)
+      node.append(el('small',token[1]==='entity'?token[2]:group.local?
+        'Dossier · '+title(group.items[0][0]):'Étiquette'))
+    }
     // A member's poster is not an explicitly chosen collection cover.
     return node
   }
@@ -364,8 +371,8 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
       state.sort=sort.value
       list.replaceChildren()
       const matches=f.groups.filter(g=>g.label.toLowerCase().includes(input.value.toLowerCase().trim()))
-      if(sort.value==='Nom') matches.sort((a,b)=>a.label.localeCompare(b.label,'fr'))
-      if(sort.value==='Effectif') matches.sort((a,b)=>b.total-a.total)
+      if(sort.value==='Nom') matches.sort((a,b)=>a.label.localeCompare(b.label,'fr')||a.id.localeCompare(b.id,'fr'))
+      if(sort.value==='Effectif') matches.sort((a,b)=>b.total-a.total||a.id.localeCompare(b.id,'fr'))
       if(!matches.length) list.append(el('p','Aucun groupe trouvé.'))
       if(f.id==='saga'){
         if(matches.length) panel(list,f,{id:'saga:directory',sagas:true,label:'Toutes les sagas',visible:matches,total:matches.length},offsets,session.signal)
@@ -432,9 +439,11 @@ export function createBrowser({home,body,button,el,source,folderById,opaque,art,
       if(state.sort) sort.value=state.sort
       sort.onchange=()=>{state.sort=sort.value;state.page=0;render()}
       body.append(sort)
-      if(state.sort==='Titre') items.sort(([a],[b])=>title(a).localeCompare(title(b),'fr'))
-      if(state.sort==='Année') items.sort(([a],[b])=>(a.year||Infinity)-(b.year||Infinity))
-      if(state.sort==='Ajout récent') items.sort(([a],[b])=>new Date(source(b).importedAt||0)-new Date(source(a).importedAt||0))
+      const tie=(a,b)=>a.id.localeCompare(b.id,'fr')
+      if(state.sort==='Titre') items.sort(([a],[b])=>title(a).localeCompare(title(b),'fr',{numeric:true})||tie(a,b))
+      if(state.sort==='Année') items.sort(([a],[b])=>(a.year||Infinity)-(b.year||Infinity)||tie(a,b))
+      if(state.sort==='Ajout récent') items.sort(([a],[b])=>new Date(source(b).importedAt||0)-new Date(source(a).importedAt||0)||tie(a,b))
+      if(play&&f?.id==='saga') body.append(button('Lire la saga',()=>play(items.map(representative))))
       grid(items,g?.id||'library')
     }else if(f){
       body.append(el('h2',f.label+' · '+familyCount(f)))

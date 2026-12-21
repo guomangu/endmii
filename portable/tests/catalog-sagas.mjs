@@ -1,0 +1,82 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {analyze} from '../catalog-engine.js'
+import {projectPage} from '../catalog-page.js'
+
+const titles=['Aube','Zénith','Crépuscule']
+function tree(kind='normal',root='a',container='Sagas'){
+  const files=[]
+  function add(id,name,parent='',folder=true){
+    files.push({id:root+id,name,parent:parent?root+parent:'',folder})
+  }
+  add('base',container)
+  add('anchor','Les Astres','base')
+  titles.forEach((title,i)=>{
+    const rank=i+1,year=[2019,2011,2022][i]
+    if(kind==='numeric') return add('f'+i,'0'+rank+'.mkv','anchor',false)
+    const name=title+' ('+year+')'
+    add('d'+i,(kind==='roman'?['I','II','III'][i]:'0'+rank)+' - '+name,'anchor')
+    add('tech'+i,'1080p','d'+i)
+    add('f'+i,kind==='generic'?'video.mkv':title+'.'+year+'.mkv','tech'+i,false)
+    add('sub'+i,'video.fr.srt','tech'+i,false)
+  })
+  return analyze(files).rows
+}
+const groups=(rows,query='')=>projectPage(rows.map(r=>[r]),r=>r,{query}).families.find(f=>f.id==='saga')?.groups||[]
+for(const [id,kind] of [['S01','normal'],['S02','generic'],['S03','numeric'],['S04','roman']]){
+  test(id+' · ordre physique sans métadonnées publiques',()=>{
+    const rows=tree(kind).reverse()
+    if(kind==='roman') for(const row of rows) row.tags={saga:['Les Astres']}
+    const g=groups(rows)
+    assert.equal(g.length,1)
+    assert.equal(g[0].total,3)
+    assert.deepEqual(g[0].items.map(([r])=>r.title),kind==='numeric'?['Volet 1','Volet 2','Volet 3']:titles)
+    if(kind==='numeric'||kind==='generic') assert.ok(rows.every(r=>r.folderOnly))
+    assert.equal(groups(rows,'zenith')[0]?.total,kind==='numeric'?undefined:1)
+  })
+}
+test('S05 · rapprochement sans transfert d’identifiant',()=>{
+  const rows=tree()
+  rows[0].editorial={sagaRelations:[{id:'Q1',label:'Les Astres'}]}
+  rows[1].saga='Les Astres'
+  assert.equal(groups(rows).length,1)
+  assert.equal(rows[1].editorial,undefined)
+})
+test('S06 · aucun faux positif numérique ni regroupement arbitraire',()=>{
+  assert.equal(groups(tree('numeric','a','Films')).length,0)
+  assert.equal(groups(tree('normal','a','Films')).length,1)
+  const files=[{id:'p',name:'Films',folder:true},...titles.map((title,i)=>({id:String(i),parent:'p',name:title+'.2020.mkv'}))]
+  assert.equal(groups(analyze(files).rows).length,0)
+})
+test('S07 · ordre invariant si les dates coïncident',()=>{
+  const rows=tree().map(({sagaHint,...r})=>({...r,saga:'Cycle',year:2020}))
+  assert.deepEqual(groups(rows),groups([...rows].reverse()))
+})
+test('S08 et S12 · langue locale et entités homonymes',()=>{
+  const rows=tree().map(({sagaHint,...r},i)=>({...r,editorial:{sagaRelations:[
+    {id:i===2?'Q2':'Q1',label:i===0?'Stars':'Astres',language:i===0?'en':'fr'}]}}))
+  const g=groups(rows)
+  assert.equal(g.length,2)
+  assert.ok(g.every(x=>x.label==='Astres'&&x.disambiguate))
+})
+test('S11 · deux branches homonymes et étiquette transversale',()=>{
+  const rows=[...tree(),...tree('normal','b')]
+  assert.equal(groups(rows).length,2)
+  assert.deepEqual(groups(rows.map(r=>({...r,tags:{saga:['Les Astres']}}))).map(g=>g.total),[6,3,3])
+})
+test('S12 · deux homonymes dans une même branche restent identifiables',()=>{
+  const rows=tree()
+  rows.slice(0,2).forEach((row,i)=>row.editorial={sagaRelations:[{id:'Q'+(i+1),label:'Les Astres'}]})
+  const g=groups(rows)
+  assert.deepEqual(g.map(x=>x.total),[3,1,1])
+  assert.ok(g.every(x=>x.disambiguate))
+})
+test('Priorité du rang manuel et séparation des indices incompatibles',()=>{
+  const rows=tree().sort((a,b)=>a.sagaHint.rank-b.sagaHint.rank)
+  rows.forEach((row,i)=>row.editorial={sagaRelations:[{id:'Q42',label:'Les Astres',rank:3-i}]})
+  rows[0].collectionIndex=10
+  delete rows[1].sagaHint.rank
+  assert.deepEqual(groups(rows)[0].items.map(([r])=>r.title),['Crépuscule','Aube','Zénith'])
+  rows[1].exclusions={saga:['Les Astres']}
+  assert.equal(groups(rows)[0].total,2)
+})

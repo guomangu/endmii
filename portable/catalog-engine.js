@@ -112,7 +112,7 @@ function videoParents(index,id,cache){
     while(id&&!cache.has(id)){
       const f=index.get(id)
       chain.push(id)
-      if(!/^(?:lot [a-z0-9]{1,3}|disque ?[0-9]{1,3}|qualité|sous[- ]titres(?: .*)?|vf|vostfr|multi|à trier|4k|hd|full hd|)$/i.test(labelFor(string(f.name,1024)))) break
+      if(!/^(?:lot [a-z0-9]{1,3}|disque ?[0-9]{1,3}|qualité|sous[- ]titres(?: .*)?|vf|vostfr|multi|à trier|[248]k|\d{3,4}p|hd|full hd|)$/i.test(labelFor(string(f.name,1024)))) break
       id=f.parent
     }
     const folder=cache.has(id)?cache.get(id):index.get(id)
@@ -616,6 +616,74 @@ function contextualize(row,stem,context){
 // only the dependencies used by classify/contextualize, never content equality.
 export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?12:15
 export const groupingVersion=1
+export const sagaVersion=1
+const sagaContainer=/^(?:sagas?|franchises?|collections?|cycles?)$/iu
+const genericBranch=/^(?:films?|movies?|cinéma|vidéos?|downloads?|téléchargements?|séries?|animés?|saison.*|season.*|s\d+|action|drame|comédie|aventure|thriller|horreur|science.fiction|fantastique|animation|\d{4}|\d+p|[248]k|vf|vostfr)$/iu
+function rankOf(value){
+  if(/^\d{1,3}$/.test(value)) return Number(value)||undefined
+  if(!/^(?=.)X{0,3}(?:IX|IV|V?I{0,3})$/i.test(value)) return
+  const digits={X:10,V:5,I:1},roman=value.toUpperCase()
+  return [...roman].reduce((n,c,i)=>n+(digits[c]<digits[roman[i+1]]?-1:1)*digits[c],0)
+}
+function sagaEvidence(folders,stem,multiple){
+  if(!folders.length) return
+  const parent=string(folders[0].name,1024).trim()
+  const prefix=/^(?:(?:volet|chapitre)\s+)?(\d{1,3}|[ivx]+)\s*[-–—.:]\s*(.+)$/iu.exec(parent)
+  const dated=datedTitle.exec(prefix?.[2]||parent)
+  const offset=prefix||dated?1:0, anchor=folders[offset]
+  if(!anchor) return
+  const label=string(anchor.name,1024).trim()
+  if(!label||sagaContainer.test(label)||genericBranch.test(label)) return
+  const explicit=sagaContainer.test(folders[offset+1]?.name?.trim())
+  const genericName=/^(?:vidéo|video|movie|main|\d{1,3})$/iu.test(labelFor(stem))
+  let rank=rankOf(prefix?.[1]||'')
+  if(!offset){
+    const named=/^(.+?)\s+(?:(?:volet|chapitre)\s+)?(\d{1,3}|[ivx]+)(?:\s|$)/iu.exec(labelFor(stem))
+    if(named&&comparable(named[1])===comparable(label)) rank=rankOf(named[2])
+    if(explicit&&genericName) rank=rankOf(labelFor(stem))
+  }
+  if(!explicit&&!rank) return
+  return {anchor:anchor.id,label,rank,explicit,dated:dated&&[dated[1],Number(dated[2])],genericName,multiple,
+    branch:folders[0].id,reason:label+(rank?' · volet '+rank:'')+' · d’après vos dossiers'}
+}
+function attachSaga(row,proof){
+  if(!proof||row.personal||row.partial) return
+  // A dated sequel under its matching franchise can look like an absolute episode.
+  if(row.type==='series'&&proof.explicit&&proof.rank&&row.absolute===proof.rank&&
+    !row.episodes&&!row.anime&&/^(?:19|20)\d{2}$/.test(row.episodeTitle)){
+    row.year=Number(row.episodeTitle)
+    row.title+=' '+row.absolute
+    delete row.absolute
+    delete row.episodeTitle
+    delete row.seriesRoot
+    row.type='film'
+    row.group=JSON.stringify(['film',key(row.title),proof.branch,row.year,key(row.edition||'')])
+  }
+  if(!['unknown','film'].includes(row.type)) return
+  const {dated,genericName,multiple,branch,...hint}=proof
+  if(row.type==='unknown'){
+    if(!genericName||multiple&&dated) return
+    if(dated){
+      row.title=dated[0]
+      row.year=dated[1]
+      row.review=false
+      row.reason='Film identifié localement · fiche publique à confirmer'
+    }else if(hint.explicit&&hint.rank){
+      row.title='Volet '+hint.rank
+      row.reason='Position provisoire · titre à confirmer'
+    }else return
+    delete row.absolute
+    row.type='film'
+    row.folderOnly=true
+    row.group=JSON.stringify(['film',key(row.title),branch,row.year,key(row.edition||'')])
+  }
+  if(dated&&(row.year!==dated[1]||comparable(row.title)!==comparable(dated[0]))){
+    row.warnings=[...(row.warnings||[]),'Titre ou année incompatible avec le dossier']
+    return
+  }
+  if(dated) row.group=JSON.stringify(['film',key(row.title),branch,row.year,key(row.edition||'')])
+  row.sagaHint=hint
+}
 function dependencies(e,folders,stem,context,proof,conflict){
   const b=candidateOf(context.series.get(e.parent))
   let series=null
@@ -656,7 +724,7 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
     index.set(raw.id,raw)
   }
   if(selected) for(const id of selected) if(id&&!index.has(id)) partial=true
-  const ancestors=new Map()
+  const ancestors=new Map(), videoCounts=new Map()
   const context={numeric:new Map(),sizes:new Map(),durations:new Map(),absolute:new Map(),series:new Map(),positions:new Map(),sidecars:new Map()}
   // 0 unavailable, 1 authorised outside selection, 2 in selection.
   for(const e of index.values()){
@@ -678,7 +746,10 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
       else if(scope&&selected?.has(f.id)) scope=2
       state.set(f.id,scope)
     }
-    if(scope&&!e.folder) observe(context,e,scope===2)
+    if(scope&&!e.folder){
+      observe(context,e,scope===2)
+      if(e.parent&&describeFormat(e).family==='video') videoCounts.set(e.parent,(videoCounts.get(e.parent)||0)+1)
+    }
   }
   for(const e of index.values()){
     if(++i%batch===0){ yield page(); rows=[] }
@@ -704,7 +775,8 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
     // Classification consumes the conflict flag, not the titles of unrelated siblings.
     const neighbour=candidateOf(context.absolute.get(safe.parent))
     const conflict=family==='video'&&neighbour!==undefined&&(neighbour.mixed||!folders.slice(0,3).some(f=>coreTitle(string(f.name,1024))===neighbour))
-    const token=dependencies(safe,folders,stem,context,proof,conflict)
+    const saga=family==='video'&&!diagnostic&&!blocked?sagaEvidence(folders,stem,videoCounts.get(e.parent)>1):undefined
+    const token=dependencies(safe,folders,stem,context,proof,conflict)+(family==='video'?':s'+sagaVersion+(saga?.genericName&&saga.multiple?':mixed':''):'')
     const previous=reuse?.get(e.id)?.signature
     const category=typeof previous==='string'?previous.split(':',1)[0]:''
     if(category==='classified'&&previous===category+':'+token){
@@ -724,6 +796,7 @@ export function* analyzeSteps(entries,roots=null,batch=100,reuse=null){
     }
     if(!blocked) contextualize(row,stem,context)
     if(proof.warning) row.warnings=[proof.warning]
+    attachSaga(row,saga)
     const evidence=[]
     if(row.folderOnly) evidence.push('titre issu du dossier')
     if(row.sequence) evidence.push('séquence voisine')

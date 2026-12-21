@@ -23,6 +23,101 @@ export const homeGroups=f=>f.id==='saga'?[]:
   f.id==='folder'?f.groups.filter(g=>!g.structural||g.pinned):f.groups
 const year=([r])=>Number(r.year||r.editorial?.year)||Infinity
 
+const sagaKey=x=>search(x).replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+function relations(row){
+  const e=row.editorial||{}
+  return [...values(e.sagaRelations),...values(e.facts).filter(f=>f.property==='P179')
+    .map(f=>({...f,label:f.value}))].filter(f=>/^Q\d+$/.test(f.id))
+}
+function tags(row){
+  const e=row.editorial||{}
+  return [row.saga,row.collection,row.tags?.saga,row.tags?.collection,e.sagas,e.saga].flatMap(values)
+}
+const accepts=(row,label)=>!values(row.exclusions?.saga).some(v=>sagaKey(v)===sagaKey(label))
+export function sagaNames(row){
+  return [...new Set([row.sagaHint?.label,...tags(row),...relations(row).map(f=>f.label||f.id)]
+    .filter(label=>label&&accepts(row,label)))]
+}
+const stable=(a,b)=>a<b?-1:a>b?1:0
+const validRank=n=>Number.isSafeInteger(n)&&n>0
+export function sagaGroups(lists){
+  const branches=new Map(),groups=new Map(),entries=[],byLabel=new Map(),byPublic=new Map()
+  function ensure(map,id,create){
+    if(!map.has(id)) map.set(id,create())
+    return map.get(id)
+  }
+  for(const list of lists) for(const row of list){
+    if(row.removed||row.excluded||row.veto||row.separated) continue
+    const hint=accepts(row,row.sagaHint?.label)?row.sagaHint:null
+    if(hint){
+      const b=ensure(branches,hint.anchor,()=>({label:hint.label,items:new Set(),ranks:new Map(),entities:new Set(),explicit:hint.explicit}))
+      b.items.add(list)
+      if(validRank(hint.rank)) b.ranks.set(hint.rank,list)
+    }
+    const refs=relations(row).filter(f=>accepts(row,f.label||f.id))
+    const names=tags(row).filter(label=>text(label)&&accepts(row,label))
+    if(hint||refs.length||names.length) entries.push({list,row,hint,refs,names})
+  }
+  for(const [id,b] of branches){
+    if(b.items.size<2||!b.explicit&&b.ranks.size<2){branches.delete(id);continue}
+    ensure(byLabel,sagaKey(b.label),()=>new Set()).add(id)
+  }
+  for(const {hint,refs} of entries) if(branches.has(hint?.anchor)){
+    for(const f of refs) if(sagaKey(f.label)===sagaKey(hint.label)){
+      branches.get(hint.anchor).entities.add(f.id)
+      ensure(byPublic,f.id,()=>new Set()).add(hint.anchor)
+    }
+  }
+  function put(type,id,label,list,row,rank,language){
+    const token=JSON.stringify(['saga',type,id])
+    const g=ensure(groups,token,()=>({id:token,label,local:type==='folder',members:new Map(),priority:-1}))
+    const priority=language==='fr'?3:label===id?0:language==='en'?2:1
+    if(priority>g.priority||priority===g.priority&&stable(label,g.label)<0){g.label=label;g.priority=priority}
+    const m=ensure(g.members,list,()=>({manual:new Set(),local:new Set(),remote:new Set()}))
+    if(validRank(row.collectionIndex)) m.manual.add(row.collectionIndex)
+    if(validRank(rank)) m.remote.add(rank)
+    if(validRank(row.sagaHint?.rank)) m.local.add(row.sagaHint.rank)
+  }
+  for(const {list,row,hint,refs,names} of entries){
+    const local=branches.has(hint?.anchor)
+    if(local) put('folder',hint.anchor,hint.label,list,row)
+    for(const f of refs){
+      if(local&&branches.get(hint.anchor).entities.size===1&&byPublic.get(f.id)?.has(hint.anchor)) put('folder',hint.anchor,hint.label,list,row,f.rank)
+      else put('entity','wikidata:'+f.id,f.label||f.id,list,row,f.rank,f.language)
+    }
+    for(const label of names){
+      const k=sagaKey(label)
+      if(refs.some(f=>sagaKey(f.label)===k)) continue
+      if(local&&k===sagaKey(hint.label)&&byLabel.get(k).size===1) continue
+      put('label',k,label,list,row)
+    }
+  }
+  const homonyms=new Map()
+  for(const g of groups.values()){
+    const k=sagaKey(g.label)
+    homonyms.set(k,(homonyms.get(k)||0)+1)
+  }
+  const result=[]
+  for(const g of groups.values()){
+    const items=[...g.members.keys()],rank=new Map(),seen=new Set()
+    const field=[...g.members.values()].some(m=>m.local.size)?'local':'remote'
+    let ambiguous=false
+    for(const [list,m] of g.members){
+      const selected=m.manual.size?m.manual:m[field]
+      if(selected.size!==1){ambiguous||=selected.size>1;continue}
+      const n=selected.values().next().value
+      ambiguous||=seen.has(n)
+      seen.add(n)
+      rank.set(list,n)
+    }
+    items.sort((a,b)=>(rank.get(a)??Infinity)-(rank.get(b)??Infinity)||year(a)-year(b)||
+      order.compare(a[0].title||'',b[0].title||'')||stable(identity(a[0]),identity(b[0])))
+    result.push({id:g.id,label:g.label,items,local:g.local,ambiguous,
+      disambiguate:homonyms.get(sagaKey(g.label))>1})
+  }
+  return result
+}
+
 export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],folderById}={}){
   const words=search(query).split(' ').filter(Boolean)
   const works=new Map(), seen=new Map(), files=new Map()
@@ -45,6 +140,7 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
     if(!groups.has(id)) groups.set(id,{id,label,items:[],visible:[],total:0})
     return groups.get(id)
   }
+  const sagas=sagaGroups(works.values()),selected=new Set()
   let pending=0
   for(const list of works.values()){
     const first=list[0]
@@ -59,7 +155,7 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
     const parents=new Set()
     for(const row of list){
       const file=files.get(row.id), e=row.editorial||{}, identified=new Set()
-      if(words.length) terms.push(row.title,row.album,row.artist,row.name,row.episodeTitle,row.arc,e.name,...values(row.aliases))
+      if(words.length) terms.push(...sagaNames(row),row.title,row.album,row.artist,row.name,row.episodeTitle,row.arc,e.name,...values(row.aliases))
       function add(axis,input,entity){
         for(const v of values(input)){
           const label=text(v)
@@ -93,15 +189,12 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
       }
       for(const fact of e.facts||[]){
         const axis=properties[fact.property]
-        if(axis && /^Q\d+$/.test(fact.id)) add(axis,fact.value,'wikidata:'+fact.id)
+        if(axis && axis!=='saga' && /^Q\d+$/.test(fact.id)) add(axis,fact.value,'wikidata:'+fact.id)
       }
-      for(const axis of ['genre','saga','universe','studio','director','artist','country','resolution','language']){
+      for(const axis of ['genre','universe','studio','director','artist','country','resolution','language']){
         add(axis,row.tags?.[axis])
         add(axis,row[axis])
       }
-      add('saga',row.collection)
-      add('saga',row.tags?.collection)
-      add('saga',e.sagas||e.saga)
       add('universe',e.universes||e.universe)
       add('studio',e.studios)
       add('director',e.directors)
@@ -146,9 +239,14 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
     if(kind==='anime') types.add('series')
     if(filter&&!matches.has(filter)) continue
     items.push(list)
+    selected.add(list)
     if(matches.has('unknown')) group('unknown','Titres à vérifier','unknown:all').items.push(list)
     if(kind!=='unknown'&&kinds.includes(kind)) group(kind,'Tous les titres',kind+':all').items.push(list)
     for(const [id,{family,label}] of memberships) group(family,label,id).items.push(list)
+  }
+  for(const saga of sagas){
+    const items=saga.items.filter(list=>selected.has(list))
+    if(items.length) Object.assign(group('saga',saga.label,saga.id),saga,{items})
   }
   const filters=[{id:'',label:'Tous'},...kinds.filter(id=>types.has(id)).map(id=>({id,label:labels[id]})),
     ...[...options.values()].sort((a,b)=>order.compare(a.label,b.label))]
@@ -161,10 +259,9 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
       if(id==='folder') g.structural=structural.test(g.label)
       g.total=g.items.length
       g.pinned=pins.has(g.id)
-      if(id==='saga') g.items.sort((a,b)=>(a[0].collectionIndex??Infinity)-(b[0].collectionIndex??Infinity)||year(a)-year(b))
     }
     groups.sort((a,b)=>Number(b.pinned)-Number(a.pinned)||Number(a.id===id+':all')-Number(b.id===id+':all')||
-      b.total-a.total||order.compare(a.label,b.label))
+      b.total-a.total||order.compare(a.label,b.label)||stable(a.id,b.id))
     const catalogue=groups.find(g=>g.id===id+':all')
     const titles=catalogue?.total??new Set(groups.flatMap(g=>g.items)).size
     families.push({id,label,groups,titles,catalogue})
