@@ -310,7 +310,7 @@ for(const [release,version] of [['RC31',9],['RC33',10]]) test(release+' · posit
   const job=createJob(session,{onError:assert.fail,onChange:data=>{view=data}})
   await job.start()
   const [row]=view.rows
-  assert.ok(row.signature.startsWith("classified:[11,"))
+  assert.ok(row.signature.startsWith("classified:[13,"))
   assert.deepEqual([row.absolute,row.watched,row.editorial.id,row.editorial.episodes],[169,true,5,[]])
   await job.finishMigration(true)
   assert.equal(view.rows[0].absolute,168)

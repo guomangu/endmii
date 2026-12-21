@@ -264,7 +264,7 @@ export async function createCatalog(session,key,identity,remote,db=catalogBacken
       if(row.conflicts?.length) throw new Error('Choix en conflit.')
       if(automatic && versions){
         for(const previous of [resolve(versions)]){
-          if(previous.removed || previous.conflicts?.length ||
+          if((previous.removed && !previous.rollback) || previous.conflicts?.length ||
             membershipFields.some(k=>!equal(previous[k],row[k])) ||
             !equal(previous.relations,row.relations) || !equal(previous.rejectedGroups,row.rejectedGroups) ||
             (previous.manual && (!row.manual ||

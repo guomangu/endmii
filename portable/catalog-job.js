@@ -3,20 +3,25 @@ import {openCatalog} from './catalog-store.js'
 
 // Classification stays under the user's control. Technical observations
 // describe the current index, never an older version of the same source.
+const personalFields=['watched','tags','exclusions','artistEditorial','composerEditorial','saga','edition','collection','relations','rejectedGroups','favorite','history','resume','progress','providerChoice']
+function protectedSource(row,group){
+  return !!(row.manual||row.pinned||row.separated||row.veto||row.conflicts?.length||
+    row.rejectedGroups?.includes(group)||row.editorial&&!row.editorial.automatic)
+}
 function refreshSource(prev,row){
   // Automatic metadata belongs to the identity that was verified. Treat a
   // renamed or reclassified source as new, preserving personal decisions.
   const changedIdentity=prev?.editorial?.automatic===true&&
     (row.review||row.personal||['type','title','year','album','albumArtist'].some(k=>prev[k]!==row[k]))
-  if(!prev?.manual && !prev?.pinned && (!prev?.editorial||changedIdentity) && !prev?.rejectedGroups?.includes(row.group)){
-    if(prev) for(const key of ['watched','tags','exclusions','artistEditorial','saga','edition','collection','relations','rejectedGroups']){
+  if(!prev?.manual && !prev?.pinned && !prev?.separated && !prev?.veto && (!prev?.editorial||changedIdentity) && !prev?.rejectedGroups?.includes(row.group)){
+    if(prev) for(const key of personalFields){
       if(key in prev) row[key]=prev[key]
     }
     return row
   }
   const next={...prev}
-  if(!prev.manual&&!prev.pinned&&prev.editorial?.automatic&&row.type==='series'&&!prev.rejectedGroups?.includes(row.group)){
-    const fields=['season','episodes','absolute','episodeTitle','arc','arcIndex','releaseRevision','seriesRoot','group','anime','evidence','score']
+  if(!protectedSource(prev,row.group)&&prev.editorial?.automatic&&row.type==='series'&&!prev.rejectedGroups?.includes(row.group)){
+    const fields=['season','episodes','absolute','episodeTitle','arc','arcIndex','releaseRevision','seriesRoot','group','anime','evidence','score','reason','warnings','suggestion','review']
     if(fields.slice(0,3).some(k=>JSON.stringify(prev[k])!==JSON.stringify(row[k]))){
       next.editorial={...prev.editorial,episodes:[],coverage:'partial'}
       delete next.editorial.schema
@@ -44,20 +49,53 @@ export function legacySource(row){
     (!row.editorial||row.editorial.automatic===true)
 }
 
-export function previewRepair(entries,roots,previousMap=new Map()){
-  const changes=[]
-  let preserved=0
-  for(const page of analyzeSteps(entries,roots)){
+// An absent row alone cannot prove whether RC35 ever saw this file.
+function* repairSteps(entries,roots,previousMap,previousInventory){
+  const changes=[],forward=new Map(),reverse=new Map(),present=new Set()
+  const counts={added:0,recovered:0,missing:0,reclassified:0,merged:0,split:0,preserved:0,review:0}
+  function link(map,a,b){
+    if(!a||!b) return
+    if(!map.has(a)) map.set(a,new Set())
+    map.get(a).add(b)
+  }
+  function* inventory(){
+    for(const entry of entries){present.add(entry?.id);yield entry}
+  }
+  let partial=false
+  for(const page of analyzeSteps(inventory(),roots,500)){
+    partial||=page.partial
     for(const row of page.rows){
       const before=previousMap.get(row.id)
-      if(!before||before.removed||before.signature===row.signature) continue
-      const locked=!!(before.manual||before.pinned||before.conflicts?.length||
-        before.rejectedGroups?.includes(row.group)||before.editorial&&!before.editorial.automatic)
-      if(locked) preserved++
-      changes.push({id:row.id,before,after:locked?before:refreshSource(before,row),protected:locked})
+      if(before?.removed&&!before.rollback) continue
+      const locked=!!before&&protectedSource(before,row.group)
+      const after=locked?before:refreshSource(before,row)
+      link(forward,before?.group,after.group)
+      link(reverse,after.group,before?.group)
+      if(before?.signature===row.signature) continue
+      const kind=locked?'preserved':before&&!before.rollback?'reclassified':previousInventory?.has(row.id)||before?.rollback?'recovered':'added'
+      counts[kind]++
+      if(after.review||after.type==='unknown') counts.review++
+      changes.push({id:row.id,before,after,kind,protected:locked})
     }
+    yield
   }
-  return {changes,preserved}
+  if(!partial) for(const [id,row] of previousMap) if(!row.removed&&!present.has(id)) counts.missing++
+  for(const set of forward.values()) if(set.size>1) counts.split++
+  for(const set of reverse.values()) if(set.size>1) counts.merged++
+  return {changes,...counts,partial}
+}
+export function previewRepair(entries,roots,previousMap=new Map(),previousInventory){
+  const steps=repairSteps(entries,roots,previousMap,previousInventory)
+  for(;;){const step=steps.next();if(step.done) return step.value}
+}
+export async function previewProgressively(entries,roots,previousMap,valid){
+  const steps=repairSteps(entries,roots,previousMap)
+  let start=Date.now()
+  while(valid()){
+    const step=steps.next()
+    if(step.done) return step.value
+    if(Date.now()-start>=10){await tick();start=Date.now()}
+  }
 }
 
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0))
@@ -333,8 +371,9 @@ export function createJob(session,{onChange,onError}){
             const delta=[]
             for(const row of part.rows){
               const prev=rows.get(row.id)
-              if(prev?.removed||prev?.conflicts?.length) continue
+              if((prev?.removed&&!prev.rollback)||prev?.conflicts?.length) continue
               const updated=refreshSource(prev,row)
+              if(state.previousCatalog&&(!prev||prev.rollback||prev.addedInMigration)) updated.addedInMigration=true
               if(!prev||JSON.stringify(prev)!==JSON.stringify(updated)) delta.push(updated)
             }
             const next={...progress,processed:part.counts.examined,counts:part.counts,partial:part.partial}
@@ -399,14 +438,20 @@ export function createJob(session,{onChange,onError}){
         if(running || !state.previousCatalog) throw new Error('Migration indisponible.')
         const revision=session.revision, delta=[]
         if(restore){
-          for(const prior of await store.previousRows()){
+          const snapshot=await store.previousRows()
+          const priorIds=new Set(snapshot.map(row=>row.id))
+          for(const row of rows.visible){
+            if(row.addedInMigration&&!priorIds.has(row.id)&&!protectedSource(row,row.group)&&allowed(row.id))
+              delta.push({...row,removed:true,rollback:true,signature:null})
+          }
+          for(const prior of snapshot){
             const current=rows.get(prior.id)
-            if(!legacySource(prior) || !current || current.removed || current.manual ||
+            if(!legacySource(prior) || !current || current.separated || current.veto || current.removed || current.manual ||
               current.pinned || current.editorial&&!current.editorial.automatic || current.conflicts?.length ||
               current.rejectedGroups?.includes(prior.group) || !allowed(prior.id)) continue
             if(['name','parent','revision','size'].some(k=>current[k]!==prior[k])) continue
             const restored={...prior}
-            for(const field of ['watched','tags','exclusions','relations','rejectedGroups']){
+            for(const field of personalFields){
               if(field in current) restored[field]=current[field]
               else delete restored[field]
             }

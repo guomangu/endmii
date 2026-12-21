@@ -15,6 +15,7 @@ const invitation=await encodeInvitation({
 },phrase)
 const buffer=Buffer.from(await invitation.arrayBuffer())
 const browser=await chromium.launch({args:['--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1']})
+let stage='ouverture'
 try {
   const page=await browser.newPage({viewport:{width:320,height:780},serviceWorkers:'block'})
   let unexpected=0
@@ -29,6 +30,7 @@ try {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   const field=id=>page.locator('#join-'+id)
   async function check(origin,value,consent,pattern){
+    stage=pattern.source
     await field('file').setInputFiles({name:'invitation.guuuinvite',mimeType:'application/octet-stream',buffer})
     await field('phrase').fill(value)
     await field('url').fill(origin)
@@ -48,10 +50,11 @@ try {
   await check(url,phrase,false,/accord/)
   await check('https://other.invalid',phrase,true,/correspond pas/)
   await check(url,randomId(),true,/illisible/)
+  stage='fermeture'
   await page.click('#join-controls summary')
-  await page.waitForFunction(()=>!document.querySelector('#join-phrase').value)
+  await page.waitForFunction(()=>!document.querySelector('#join-file').files.length)
   for(const id of ['file','phrase','accessKey','secretKey']) assert.ok(await field(id).evaluate(el=>el.value===''))
   console.log('Invitation hors réseau, contrôle du consentement, de l’origine et de la phrase OK')
 } catch {
-  throw Error('Échec du contrôle local des invitations (détails sensibles masqués).')
+  throw Error('Échec du contrôle local des invitations · '+stage+' (détails sensibles masqués).')
 } finally { await browser.close() }
