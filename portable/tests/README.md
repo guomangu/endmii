@@ -13,6 +13,8 @@ node portable/tests/catalog-drive-browser.mjs
 node portable/tests/catalog-storage-bench.mjs
 ```
 
+La suite `catalog-store.mjs` simule deux appareils, leur réouverture et des réponses simultanées sur un épisode réaffecté. Elle contrôle aussi les verrous et la stabilité de la génération à contenu et point de reprise identiques.
+
 Le premier parcours Chromium passe par le bouton du Drive avec un ajout distant et une réponse TVmaze retardée. Le second contrôle les lignes chiffrées sur trois passages, les cartes de fichier, la reconnexion, la réouverture et le refus étendu aux nouveaux épisodes. Les vues de 390 et 1 366 pixels simulent deux largeurs de navigateur. Les captures locales sont générées sous `target/qa-v4/`, hors Git. Le test de charge compare les signatures classées encore valides sur 100 000 fichiers. Ces scénarios n’utilisent ni compte utilisateur ni fournisseur réel.
 
 ## Autres parcours
