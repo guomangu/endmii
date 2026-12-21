@@ -1,5 +1,15 @@
 # Media Center · RC40 Web, Fedora et Android
 
+## Recherches et publication
+
+Correctif de développement après la RC40 publiée. Une analyse peut publier le catalogue et ne trouver aucune nouvelle association. Une autre instance doit encore recevoir les changements. Le bilan distingue les requêtes réellement émises, les réponses en cache, les recherches bloquées et les reports avec une date de reprise.
+
+- **Quota par œuvre ou par analyse atteint** — Le client cesse de réessayer automatiquement pour cette tâche. Après sa fin, une nouvelle analyse demandée dans Fichiers dispose de son propre budget sous réserve des limites de l’appareil. Les reprises et les changements de consentement conservent les dépenses.
+- **Quota quotidien atteint** — L’échéance dépend des requêtes déjà parties dans les dernières 24 heures. Une limite fixée à zéro ne génère pas de minuteur.
+- **Réseau ou limite du fournisseur** — Le bilan attribue l’échec au service concerné et distingue les autres recherches reportées. Les échanges du catalogue restent actifs pendant l’attente.
+
+Le signalement de 65 œuvres, 51 recherches et 45 erreurs est reproductible avec 45 quotas de groupe épuisés. Le bilan initial ne permet pas de confirmer la cause sur le coffre réel. La [recette multiplateforme](portable/tests/README.md#échanges-entre-trois-moteurs) vérifie que la correction publiée depuis Fedora arrive sur Android malgré 45 reports, puis que celle d’Android arrive sur le Web et Fedora. Le stockage de test reçoit des lots chiffrés. L’essai utilise Chromium, WebKitGTK et WebView 124 sur émulateur Android 15 avec IndexedDB. Il ne couvre ni un téléphone physique, ni un serveur S3 réel, ni les trois applications installées ensemble.
+
 Les rangées **Sagas** et **Séries** permettent de parcourir chaque collection ou série horizontalement. Une carte de saga ouvre les œuvres associées. Une carte de série ouvre ses saisons et ses épisodes. Chaque œuvre garde ses différentes sources. Les séparations manuelles et les adaptations incompatibles restent distinctes.
 
 Le bilan de **Fichiers → Analyser ce dossier** sépare les œuvres locales des recherches en ligne. **Détail par dossier** indique les titres associés aux sous-dossiers directs et les sources à identifier. Plusieurs saisons peuvent appartenir à la même série. Un dossier vide ou technique ne crée aucune œuvre. Dans Médias, le nombre de titres de la rubrique Animés ouvre la grille complète.

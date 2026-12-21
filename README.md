@@ -1,5 +1,7 @@
 # GUUU · Guide utilisateur
 
+**Correctif local après RC40** — Dans le [bilan de la médiathèque](MEDIA_V2.md#recherches-et-publication), « Publication confirmée » indique que les fiches du catalogue ont été envoyées au coffre. Le compteur des recherches inclut les décisions locales. Les appareils peuvent échanger leurs corrections pendant une attente des fournisseurs.
+
 GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre stockage S3. Un **bucket** est un conteneur de stockage. Un **espace GUUU** est un coffre chiffré dans ce conteneur. Plusieurs espaces peuvent partager un bucket si le fournisseur sait isoler leurs droits.
 
 **Une application GUUU et un stockage S3 suffisent.** Le site Web permet aux personnes sans application d’ouvrir les liens dans leur navigateur. Vous pouvez héberger vous-même cette interface statique.

@@ -1,5 +1,17 @@
 # Vérification du client portable
 
+## Échanges entre trois moteurs
+
+Exécuter depuis la racine sur Fedora avec Playwright, Python PyGObject, GTK 3, WebKit2 4.1, Xvfb et adb. Utiliser uniquement un émulateur Android jetable démarré avec le navigateur de test AOSP `org.chromium.webview_shell`. Remplacer le numéro de série par celui du simulateur de test.
+
+```bash
+node portable/tests/catalog-budget-browser.mjs
+node portable/tests/catalog-rescan-browser.mjs
+dbus-run-session -- xvfb-run -a node portable/tests/catalog-platforms.mjs emulator-5594
+```
+
+Le premier test utilise un registre de crédits synthétique et 65 œuvres. Le deuxième contrôle le changement de tâche et la reprise. Le troisième expose les modules du client et un coffre synthétique en mémoire uniquement sur la boucle locale avec un préfixe aléatoire. Il crée puis retire une redirection adb. Chromium lance une analyse, GTK modifie un titre et Android le corrige pendant une attente. Le test exige les mêmes données et cartes sur les trois profils, sans nouvelle analyse. Le retour au premier plan est simulé. `catalog-multi-browser.mjs` mesure séparément le délai périodique réel.
+
 ## Catalogue partagé
 
 Depuis la racine, utiliser Node avec Web Crypto et Chromium comme pour la [réanalyse](#réanalyse-du-catalogue). Les trois contextes Playwright ont des bases indépendantes. Le stockage distant et les fournisseurs sont simulés. Le parcours ordinaire attend réellement le contrôle périodique de 45 secondes. Le mode sagas retarde la réponse du centre Vidéos et vérifie l’ordre à l’écran sur A, B mobile et C reconnecté. Le test de compatibilité prend en argument le répertoire extrait du ZIP RC29.

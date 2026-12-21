@@ -521,6 +521,8 @@ Le profil transféré reste en mémoire tant que la connexion propriétaire n’
 
 ## Catalogue virtuel
 
+Le crédit de recherche est attaché à la sélection dans `catalog-ui.js`. Les reprises conservent `metadataTaskId`. Le journal de `catalog-scheduler.js` applique les limites de groupe, de tâche et d’appareil. `catalog-batch.js` sépare les refus de départ et les reports temporaires. `catalog-summary.js` ne rend que des compteurs et des causes connues. Une attente `analysisRun` n’interdit pas la réception. Voir les [tests de convergence](tests/README.md#échanges-entre-trois-moteurs).
+
 Le coordinateur `catalog-ui.js` attend le dernier envoi, la sélection du centre et le rendu visible avant de valider la fin via `catalog-summary.js`. Le journal de session conserve au plus 96 étapes sans titres ni chemins. Une nouvelle arrivée possède son propre identifiant. Le propriétaire reçoit les changements à l’ouverture, au retour au premier plan, à la reconnexion et toutes les 45 secondes au premier plan. La notification entre onglets ne transporte aucune fiche.
 
 `catalog-store.js` utilise les lots immuables `catalog/v1/` et les paramètres chiffrés `catalog/settings-v1/`. Chaque profil conserve les références de sa dernière configuration pour distinguer suppression et ajout hors ligne. Les champs de provenance facultatifs préservent la lecture RC29. `catalog-knowledge.js` limite les échanges aux fournisseurs autorisés. Les images décodées par `catalog-art.js` restent indépendantes de la jauge de fin.
