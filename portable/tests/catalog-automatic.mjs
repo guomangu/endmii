@@ -554,7 +554,8 @@ test('Wikidata · une réponse rejetée est localisée sans exposer la recherche
 })
 
 test('46 films · une recherche Wikidata invalide laisse les quatre associations intactes',async t=>{
-  let clock=Date.now()
+  // Move past the shared ledger window left by earlier cases.
+  let clock=Date.now()+120000
   t.mock.method(Date,'now',()=>clock)
   const claim=value=>({mainsnak:{datavalue:{value}}})
   const {run,urls,saved}=await fixture(t,url=>{
