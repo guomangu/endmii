@@ -1,5 +1,5 @@
 import {audio,video,describeFormat} from './catalog-format.js'
-import {animeDirectory,separators,comparable,datedTitle,genre,positionAfterTitle,resolution,atypical} from './catalog-grammar.js'
+import {seriesContainer,animeDirectory,separators,comparable,datedTitle,genre,positionAfterTitle,resolution,atypical} from './catalog-grammar.js'
 import {displayKey} from './catalog-relations.js'
 
 // Pure data boundary. Only values known to the authorised index cross it.
@@ -445,7 +445,16 @@ function classify(e,folders,stem,isAudio,neighbours,sequence){
       row.year=+dated[2]
       return group('series',dated[1],row.year)
     }
-    return group('series',title,folders[base]?.id||'')
+    let root=base
+    if(prefix&&n!=null){
+      while(root<folders.length&&seriesContainer(folders[root].name,title,row.season,first)) root++
+      const ancestor=datedTitle.exec(clean(string(folders[root]?.name,1024)))
+      if(ancestor&&comparable(ancestor[1])===comparable(title)){
+        row.year=+ancestor[2]
+        return group('series',ancestor[1],row.year)
+      }
+    }
+    return group('series',title,folders[root]?.id||'')
   }
   if(date){
     const prefix=label.slice(0,date.index).trim().replace(/ -$/,'')
@@ -605,7 +614,7 @@ function contextualize(row,stem,context){
 
 // Private comparison token, stored inside the encrypted record. It records
 // only the dependencies used by classify/contextualize, never content equality.
-export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?12:14
+export const grammarVersion=name=>audio.test((name||'').trimEnd().split('.').pop().toLowerCase())?12:15
 function dependencies(e,folders,stem,context,proof){
   const b=candidateOf(context.series.get(e.parent))
   let series=null

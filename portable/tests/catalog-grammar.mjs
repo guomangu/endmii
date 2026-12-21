@@ -142,3 +142,24 @@ test('Le crédit de diffusion ne devient pas un titre d’épisode',()=>{
   assert.equal(rows[0].releaseRevision,2)
   assert.deepEqual(rows.map(r=>r.episodeTitle),[undefined,'Le retour','Le monde en HD'])
 })
+
+test('Une série pour les dossiers de diffusion par épisode et saison, adaptations distinctes',()=>{
+  const entries=[folder('Séries'),folder('Inside No. 9','Séries')]
+  for(const season of [1,2,3]){
+    const pack='Inside.No.9.S0'+season+'.FRENCH.1080p.WEB-DL'
+    entries.push(folder(pack,'Inside No. 9'))
+    for(let i=1;i<=6;i++){
+      const label='Inside.No.9.S0'+season+'E0'+i+'.MULTi.1080p.WEB-DL.x264'
+      entries.push(folder(label,pack),{...file(label,label),id:'source'+label})
+    }
+  }
+  const rows=analyze(entries).rows
+  assert.equal(rows.length,18)
+  assert.equal(new Set(rows.map(r=>r.group)).size,1)
+  assert.ok(rows.every(r=>r.title==='Inside No 9'&&r.seriesRoot==='Inside No. 9'))
+  const adaptations=analyze([folder('Séries'),...[2013,2020].flatMap(year=>{
+    const dir='Utopia ('+year+')'
+    return [folder(dir,'Séries'),{...file('Utopia.S01E01',dir),id:String(year)}]
+  })]).rows
+  assert.notEqual(adaptations[0].group,adaptations[1].group)
+})
