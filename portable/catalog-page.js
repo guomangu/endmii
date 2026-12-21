@@ -1,4 +1,4 @@
-// Each authorized work appears at most once on the current page. Memberships are rebuilt on every projection.
+// Film genres are full rails. Other previews share a page-wide allocation.
 import {displayKey,resolveWorks} from './catalog-relations.js'
 
 const labels={
@@ -278,8 +278,15 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
 export function allocate(groups){
   const priority=g=>g.id.startsWith('["resume",')?0:g.pinned?1:/^\["(?:folder|resolution|language|format)",/.test(g.id)?3:2
   // The complete series rails own their titles before any overlapping facets.
-  const owner=new Map()
+  const owner=new Map(), genreWorks=new Set()
   const rows=groups.filter(group=>{
+    // Genre membership is many-to-many. The same film may appear once
+    // in each genre and still have a resume or favorite shortcut.
+    if(group.id.startsWith('["film",')){
+      group.visible=group.items
+      for(const work of group.items) genreWorks.add(work)
+      return false
+    }
     if(group.id!=='anime:all'&&group.id!=='series:all') return true
     group.visible=group.items.filter(work=>!owner.has(work))
     for(const work of group.visible) owner.set(work,null)
@@ -293,6 +300,7 @@ export function allocate(groups){
     const queue=[start], via=new Map([[start,null]])
     search: for(const group of queue){
       for(const work of group.items){
+        if(group.id==='film:all'&&genreWorks.has(work)) continue
         const previous=owner.get(work)
         if(previous===null) continue
         if(previous){
@@ -318,7 +326,8 @@ export function allocate(groups){
   for(let turn=1;turn<10;turn++) for(const group of rows){
     if(group.visible.length!==turn) continue
     let i=cursor.get(group)||0
-    while(i<group.items.length && owner.has(group.items[i])) i++
+    while(i<group.items.length && (owner.has(group.items[i])||
+      group.id==='film:all'&&genreWorks.has(group.items[i]))) i++
     if(i===group.items.length) continue
     const work=group.items[i]
     owner.set(work,group)
