@@ -5,12 +5,15 @@ import {projectPage,allocate} from '../catalog-page.js'
 const film=i=>({type:'film',id:String(i),title:'Film '+i,group:'f'+i,genre:'Thème '+i%13})
 const all=p=>p.families.flatMap(f=>f.groups)
 const displayed=p=>all(p).flatMap(g=>g.visible).flat()
+const genre=g=>g.id.startsWith('["film",')
 const check=p=>{
   for(const g of all(p)){
-    assert.ok(g.visible.length<=10 && g.visible.every(item=>g.items.includes(item)))
+    if(genre(g)&&g.visible.length) assert.deepEqual(g.visible,g.items)
+    else assert.ok(g.visible.length<=10 && g.visible.every(item=>g.items.includes(item)))
     assert.equal(new Set(g.items.flat().map(row=>row.id)).size,g.items.flat().length)
   }
-  assert.equal(new Set(displayed(p).map(r=>r.id)).size,displayed(p).length)
+  const previews=all(p).filter(g=>!genre(g)).flatMap(g=>g.visible)
+  assert.equal(new Set(previews).size,previews.length)
   assert.equal(new Set(all(p).map(g=>g.id)).size,all(p).length)
 }
 
@@ -30,7 +33,7 @@ test('V4 · facettes complètes, homonymes, exclusions et révocation',()=>{
     editorial:{facts:[{property:'P57',id:'Q'+i,value:'Lina'}]}}])
   const p=projectPage(lists)
   check(p)
-  assert.equal(displayed(p).length,2)
+  assert.equal(new Set(displayed(p)).size,2)
   assert.equal(p.families.find(f=>f.id==='director').groups.length,2)
   assert.equal(all(p).filter(g=>g.items.flat().includes(lists[0][0])).length,6)
   assert.equal(projectPage(lists,undefined,{query:'lina',filter:'resolution:4k'}).items.length,2)
@@ -61,7 +64,7 @@ test('V4 · une reprise par œuvre préserve les autres groupes',()=>{
   const lists=Array.from({length:6},(_,i)=>[{...film(i),resume:1,saga:'Cycle'}])
   const p=projectPage(lists)
   assert.ok(p.families[0].groups[0].visible.length)
-  assert.equal(displayed(p).length,6)
+  assert.equal(new Set(displayed(p)).size,6)
   assert.equal(p.families[1].groups[0].total,6)
   check(p)
 })
@@ -86,7 +89,7 @@ test('V4 · Tous les titres complète le genre sans répéter ses œuvres',()=>{
 test('V4 · une œuvre seule en 720p reste accessible sur une autre page',()=>{
   const page=projectPage([[{...film(1),quality:'720p',saga:'Cycle'}]])
   check(page)
-  assert.equal(displayed(page).length,1)
+  assert.equal(new Set(displayed(page)).size,1)
   const quality=page.families.find(f=>f.id==='resolution').groups
   allocate(quality)
   assert.equal(quality[0].visible[0][0].id,'1')
@@ -102,7 +105,7 @@ test('Dossiers · retrouver des œuvres distinctes par leur parent, sans réunir
   assert.equal(page.items.length,3)
 })
 
-test('Une seule affiche par œuvre après extension puis réallocation de l’annuaire',()=>{
+test('Aperçus hors genres uniques après extension puis réallocation de l’annuaire',()=>{
   const lists=Array.from({length:250},(_,i)=>[{...film(i),tags:{saga:['Cycle '+i%24,'Ensemble']}}])
   const p=projectPage(lists)
   check(p)
@@ -153,4 +156,19 @@ test('Les séries ont une rangée complète même sous de nombreuses facettes et
   assert.equal(displayed(page).length,252)
   assert.equal(new Set(displayed(page).map(row=>row.id)).size,252)
   assert.equal(page.families.find(f=>f.id==='saga').groups.length,25)
+})
+
+test('Deux genres entièrement superposés conservent leurs 140 films et leurs exclusions',()=>{
+  const works=Array.from({length:140},(_,i)=>[{...film(i),genre:['Comédie dramatique','Comédie'],resume:20}])
+  const project=()=>projectPage(works).families.find(f=>f.id==='film')
+  const family=project()
+  for(const g of family.groups.filter(genre)){
+    assert.equal(g.total,140)
+    assert.deepEqual(g.visible,g.items)
+  }
+  assert.equal(family.catalogue.visible.length,0)
+  works[0][0].exclusions={genre:['Comédie']}
+  const filtered=project()
+  assert.equal(filtered.groups.find(g=>g.label==='Comédie').visible.length,139)
+  assert.equal(filtered.groups.find(g=>g.label==='Comédie dramatique').visible.length,140)
 })
