@@ -8,13 +8,55 @@ La recette automatisée est décrite dans [les tests du client](portable/tests/R
 
 ## Du dossier aux œuvres
 
-Une fiche explique son classement, les restrictions de recherche et les épisodes effectivement associés. Dans les réglages de Médias, **Réparer ce dossier** présente les changements avant analyse. Une entrée absente de l’ancien index est indiquée sans historique. La restauration du catalogue précédent garde les décisions personnelles et ne déplace aucun fichier.
+Une fiche explique son classement, les restrictions de recherche et les épisodes effectivement associés. Sur l’accueil de Médias ou dans ses réglages, **Réparer ce dossier** présente les changements avant analyse. Une entrée absente de l’ancien index est indiquée sans historique. La restauration du catalogue précédent garde les décisions personnelles et ne déplace aucun fichier.
 
 Dans **Fichiers**, ouvrir le dossier puis choisir **Analyser ce dossier**. Le propriétaire peut autoriser la recherche automatique dès le premier scan ou conserver le classement local. Le choix reste propre à cet appareil. La recherche fonctionne tant que le coffre est ouvert, y compris si Médias reste fermé. Un nouveau scan définit le périmètre à suivre.
 
 Le premier compteur progresse en fichiers examinés. La phase suivante compte les groupes à traiter. Les requêtes HTTP partent séparément, parfois plusieurs pour une œuvre, parfois aucune si le résultat est déjà disponible. Un bilan à zéro nouvelle association lors d’un second passage ne supprime pas les fiches du premier.
 
 Dans **Médias**, parcourir les œuvres ou ouvrir **Vérifiés**. Les corrections manuelles et les réglages techniques des fournisseurs ont quitté cette vue. Les anciennes associations et exclusions restent protégées. Pour arrêter les nouvelles recherches, ouvrir **Fiches et illustrations en ligne** et désactiver les associations automatiques. Les analyses explicites n’envoient aucun fichier média aux fournisseurs.
+
+## Recette locale V5
+
+Le kit ZIP mentionné dans l’audit n’était pas disponible. Les 35 tests de [catalog-v5.mjs](portable/tests/catalog-v5.mjs) reconstituent les cas décrits et ajoutent des témoins. Ils passent à 14/35 sur RC35 et 35/35 sur la version locale. Pour reproduire la comparaison depuis la racine du dépôt, utiliser un répertoire temporaire et le même test des deux côtés.
+
+```bash
+ref=$(mktemp -d)
+git archive e75b294 portable | tar -xf - -C "$ref"
+cp portable/tests/catalog-v5.mjs "$ref/portable/tests/"
+node --test "$ref/portable/tests/catalog-v5.mjs" # échecs attendus sur RC35
+V5_REFERENCE="file://$ref/portable/" node --test portable/tests/catalog-v5.mjs
+node portable/tests/catalog-v5-browser.mjs
+```
+
+| Contrôle indépendant | RC35 | RC36 |
+|---|---:|---:|
+| Sources autorisées visibles | 13/14 | 14/14 |
+| Identités correctes parmi les classées | 4/13 | 11/11 |
+| Abstentions parmi les sources visibles | 0/13 | 3/14 |
+| Séries fragmentées | 3/4 | 0/4 |
+| Groupes réunis à tort | 0/12 | 0/9 |
+| Unités et identités correctes | 2/8 | 8/8 |
+| Groupes accessibles | 12/12 | 9/9 |
+
+Les dénominateurs sont ceux du petit inventaire synthétique de contrôle, sans extrapolation au coffre. Le contrôle par cause couvre le nom et le dossier (B03 à B13, H02, S04), les formats admis (B14 à B16, A03), le classement incertain et les bonus (X01 à X04), les artistes et albums (A01 à A04). Les deux séries H01 et H02 ont chacune 148 positions dans une seule œuvre. [Le scénario MIX](portable/tests/catalog-automatic.mjs) contrôle la fiche partielle après réouverture et le réemploi sans requête. [Le retour RC35](portable/tests/catalog-repair.mjs) contrôle les décisions et les ajouts.
+
+Le parcours Drive sur stockage simulé passe par Fichiers, l’analyse hors ligne, Médias, Bleach et l’arc 04. L’épisode 168 est accessible. Le scénario automatisé de Vidéos vérifie la source remise au lecteur en 390 et 1 366 px, sans décoder le film.
+
+### Mesures ponctuelles en millisecondes
+
+Chromium sous Linux, catalogue synthétique chiffré en mémoire, fenêtre 1 366 × 850. La migration inclut le chargement du catalogue RC35, le rejeu inclut sa réouverture. La dernière colonne mesure la recherche après coupure réseau, capture comprise. Le rejeu réutilise toutes les signatures. Les exécutions concurrentes rendent ces durées indicatives.
+
+| Ressources | Titres | Scan neuf | Migration | Rejeu après migration | Recherche hors ligne après migration |
+|---|---:|---:|---:|---:|---:|
+| Web source | 3 001 | — | 186 | 95 | 241 |
+| Web source | 50 000 | — | 2 791 | 1 330 | 401 |
+| ZIP HTTPS avec service worker | 3 001 | 117 | 145 | 90 | 213 |
+| ZIP HTTPS avec service worker | 50 000 | 1 482 | 3 309 | 1 304 | 470 |
+| Serveur du binaire extrait du RPM | 3 001 | 233 | 355 | 174 | 283 |
+| Serveur du binaire extrait du RPM | 50 000 | 2 069 | 3 740 | 1 232 | 394 |
+
+Le premier affichage Web sans analyse préalable passe de 868 à 1 557 ms sur 50 000 titres. Ce surcoût reste à réduire. Le contrôle WebKitGTK natif porte séparément sur le classement, la réouverture et les positions. Aucun RPM installé, aucune PWA installée, aucun coffre personnel et aucun fournisseur distant réel n’ont servi aux mesures. Le cache fournisseur froid puis chaud est simulé séparément. La revue BrowserOS Neo reste en attente du rétablissement du serveur MCP.
 
 ## Recette V3
 
@@ -82,7 +124,7 @@ Une œuvre conserve ses appartenances dans plusieurs groupes. La V3 réserve une
 
 ## Données
 
-Le format chiffré du catalogue reste v1. La signature passe à 10 pour les vidéos et reste à 9 pour les extensions audio. Un numéro absolu, la plage attendue, l’arc, une saison et les épisodes sont des champs distincts. La plage annoncée ne crée aucune source. Le classement Animés peut provenir du dossier ou d’une hypothèse sur le lot de diffusion. Les indications du nom restent distinctes des mesures.
+Le format chiffré du catalogue reste v1. La signature passe à 13 pour les vidéos et à 12 pour les extensions audio. Un numéro absolu, la plage attendue, l’arc, une saison et les épisodes sont des champs distincts. La plage annoncée ne crée aucune source. Le classement Animés peut provenir du dossier ou d’une hypothèse sur le lot de diffusion. Les indications du nom restent distinctes des mesures.
 
 Le [dictionnaire des axes](portable/catalog-views.js) associe chaque valeur à des sources autorisées et à ses preuves locales, éditoriales, manuelles ou de dossier. Les champs `tags` et `exclusions` portent les décisions. Les axes privés restent dans `localAxes` sur cet appareil. Le manifeste local contient jusqu’à 100 définitions dans `savedViews` et, pendant une migration, `previousCatalog`. Les numéros internes de l’index ne sont pas synchronisés. Une révocation invalide la projection.
 
