@@ -9,6 +9,13 @@ for(const [id,pos] of [['c','S02E01'],['b','S01E02'],['a','S01E01']]){
   files.push({id,parent:'anime',name:'Fullmetal Alchemist.2003.'+pos+'.mkv'})
 }
 
+const films=[{id:'bond',name:'james bond - intégrale des 26 films (1962 - 2015)',parent:'',folder:true},
+  {id:'films',name:'Films',parent:'',folder:true}]
+for(const [i,title] of ['Dr No','From Russia With Love','Goldfinger'].entries())
+  films.push({id:'b'+i,parent:'bond',name:(1962+i)+' '+title+' MULTI 1080p BluRay x265 AC3-Dam.mkv'})
+for(let i=35;i>=0;i--) films.push({id:'f'+i,parent:'films',
+  name:(i===0?'Aube':'Rivage '+String.fromCharCode(65+i%26))+'.'+(1980+i)+'.mkv'})
+
 async function setup(files){
     const {createMemoryIndexBackend}=await import('/local-index.js')
     const {mount}=await import('/catalog-ui.js')
@@ -21,11 +28,11 @@ async function setup(files){
       play:(entries,selected=entries[0])=>{window.result=[entries.map(e=>e.id),selected.id]}})
     await view.load()
     await view.start(null)
-    window.revoke=()=>{index.delete('c');session.revision++;view.refresh()}
+    window.revoke=(id='c')=>{index.delete(id);session.revision++;view.refresh()}
 }
-const html='<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/style.css"><main id="catalog-home"></main><aside id="catalog-progress"></aside>'+
+const renderHtml=files=>'<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/style.css"><main id="catalog-home"></main><aside id="catalog-progress"></aside>'+
   '<script type="module">await ('+setup.toString()+')('+JSON.stringify(files)+')</script>'
-if(process.argv.includes('--html')){console.log(html);process.exit(0)}
+if(process.argv.includes('--html')){console.log(renderHtml(process.argv.includes('--films')?films:files));process.exit(0)}
 
 async function verify(browser,width){
   const context=await browser.newContext({viewport:{width,height:800}})
@@ -35,7 +42,7 @@ async function verify(browser,width){
   await context.route('**/*',route=>{
     const url=new URL(route.request().url())
     if(url.origin===origin){
-      if(url.pathname==='/') return route.fulfill({contentType:'text/html',body:html})
+      if(['/', '/films'].includes(url.pathname)) return route.fulfill({contentType:'text/html',body:renderHtml(url.pathname==='/'?files:films)})
       if(/^\/[a-z0-9-]+\.(js|css)$/.test(url.pathname))
         return route.fulfill({path:fileURLToPath(new URL('..'+url.pathname,import.meta.url))})
     }
@@ -71,7 +78,7 @@ async function verify(browser,width){
   const works=home.locator('.mc-grid .mc-card')
   await works.filter({hasText:/laughing man/i}).click()
   const saga=home.locator('.mc-parent-saga')
-  await saga.locator('button').filter({hasText:/stand alone/i}).first().click()
+  await button(saga.locator('.mc-film-card').filter({hasText:/stand alone/i}).first(),'Voir la fiche').click()
   await detail.nth(1).waitFor()
   await back()
   await saga.first().waitFor()
@@ -98,9 +105,42 @@ async function verify(browser,width){
   await verifyEpisode()
   await page.evaluate(()=>window.revoke())
   await page.waitForFunction(()=>document.querySelectorAll(".mc-parent-units .mc-version").length<3)
+  await page.goto(origin+'/films')
+  await home.locator('.mc-saga-card').filter({hasText:/james bond/i}).first().click()
+  await works.filter({hasText:/Dr No/i}).first().click()
+  const bonds=saga.locator('.mc-film-rail .mc-film-card')
+  await bonds.nth(2).waitFor()
+  assert.equal(await bonds.count(),3)
+  assert.equal(await bonds.locator('.mc-film-cover').count(),3)
+  assert.match(await bonds.first().innerText(),/1962/)
+  assert.equal(await bonds.first().getAttribute('aria-current'),'true')
+  await button(bonds.nth(1),'Lire').click()
+  assert.deepEqual(await page.evaluate(()=>window.result),[['b0','b1','b2'],'b1'])
+  await button(bonds.nth(1),'Voir la fiche').click()
+  assert.equal(await bonds.nth(1).getAttribute('aria-current'),'true')
+  await back()
+  assert.equal(await bonds.first().getAttribute('aria-current'),'true')
+  await page.reload()
+  await home.locator('.mc-searchbar input[type=search]').fill('Aube')
+  await home.locator('.mc-card').filter({hasText:/Aube/}).first().click()
+  const rail=home.locator('.mc-parent-folder .mc-film-rail')
+  const movies=rail.locator('.mc-film-card')
+  await movies.first().waitFor()
+  assert.equal(await movies.count(),30)
+  assert.ok(await rail.evaluate(el=>el.scrollWidth>el.clientWidth))
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  await button(rail,'Voir la suite').click()
+  assert.equal(await movies.count(),36)
+  await button(movies.last(),'Voir la fiche').click()
+  await back()
+  assert.equal(await movies.count(),36)
+  assert.ok(await rail.evaluate(el=>el.scrollLeft>0))
+  await page.evaluate(()=>window.revoke('f1'))
+  await page.waitForFunction(()=>!document.querySelector('.mc-parent-folder')||
+    !document.querySelector('.mc-parent-folder').innerText.includes('1981'))
   assert.deepEqual(errors,[])
   assert.deepEqual(requests,[])
-  console.log(width,'px · fiche épisode, série, saga, retour, lecture et révocation OK')
+  console.log(width,'px · fiche épisode, série, saga, dossier, retour, lecture et révocation OK')
   await context.close()
 }
 const browser=await launchFixture()
