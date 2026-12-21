@@ -121,6 +121,8 @@ export function mergeFields(previous,update){
   for(const [key,value] of Object.entries(update)){
     if(!present(value)) continue
     const old=previous?.[key]
+    // A partial response may omit either endpoint of the series run.
+    if(key==='dates'&&typeof old==='string'&&old.includes(' – ')&&!String(value).includes(' – ')) continue
     if(Array.isArray(value)&&Array.isArray(old)&&!['episodes','dates'].includes(key)){
       const retained=new Map(old.map(v=>[JSON.stringify(v),v]))
       for(const entry of value) retained.set(JSON.stringify(entry),entry)
@@ -176,7 +178,15 @@ export function projectEditorial(list,item){
       const episodes=new Map(retained.map(ep=>[ep.season+':'+ep.number,ep]))
       for(const ep of select(row)){
         const key=ep.season+':'+ep.number, previous=episodes.get(key)
-        if(previous?.id&&ep.id&&previous.id!==ep.id){
+        const byId=ep.id&&retained.find(old=>old.id===ep.id)
+        // A verified absolute mapping follows the ID even after renumbering.
+        // For a double episode, a move between its two slots is ambiguous.
+        if(byId&&byId!==previous&&row.absolute!=null){
+          episodes.delete(byId.season+':'+byId.number)
+          episodes.set(key,mergeFields(byId,ep))
+          continue
+        }
+        if(byId&&byId!==previous||previous?.id&&ep.id&&previous.id!==ep.id){
           const conflicts=(editorial.positionConflicts||[]).filter(entry=>entry.id!==ep.id)
           editorial.positionConflicts=[...conflicts,ep].slice(-20)
           continue
@@ -200,7 +210,7 @@ export function projectEditorial(list,item){
     if(item.automatic&&item.fieldCoverage){
       editorial.fields=evidenceFor(old,editorial,row)
       const count=row.absolute!=null?1:new Set(row.episodes||[]).size
-      const complete=count>0&&editorial.episodes?.length===count
+      const complete=count>0&&editorial.episodes?.length===count&&editorial.episodes.every(ep=>ep.title)&&!editorial.positionConflicts?.length
       editorial.fieldCoverage={identity:true,summary:!!editorial.summary,genres:!!editorial.genres?.length,
         credits:!!(editorial.cast?.length||editorial.directors?.length||editorial.artists?.length),
         illustration:!!(editorial.poster||editorial.image),episodes:complete}
@@ -209,7 +219,7 @@ export function projectEditorial(list,item){
         else delete editorial.coverage
       }
       if(old){
-        const changed=['summary','language','country','poster','dates'].filter(k=>old[k]&&old[k]!==editorial[k])
+        const changed=['name','year','summary','language','country','poster','dates'].filter(k=>old[k]&&old[k]!==editorial[k])
         if(changed.length) editorial.history=[...(old.history||[]),Object.fromEntries(changed.map(k=>[k,old[k]]))].slice(-5)
         const content=({checkedAt,recheckAt,...fields})=>JSON.stringify(fields)
         if(content(old)===content(editorial)) return row
