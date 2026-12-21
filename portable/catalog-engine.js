@@ -6,7 +6,8 @@ import {displayKey} from './catalog-relations.js'
 const string=(s,n=512)=>typeof s==='string' && s.length<=n ? s : ''
 const key=s=>s.normalize('NFC').toLowerCase()
 const clean=s=>s.normalize('NFC').replace(/[\u202a-\u202e\u2066-\u2069]/g,'').replace(/[._\s]+/g,' ').trim()
-const generic=/^(?:films?|videos?|vidéos?|downloads?|téléchargements?|series|séries|divers|archives|vrac|anim[ée]s?|shows?|tv|music|musique|audio|backup|4k|à trier)$/i
+const animeLibrary=/^(?:anim[ée]s?|animation japonaise)(?: (?:vf|vostfr|multi))*$/iu
+const generic=/^(?:films?|videos?|vidéos?|downloads?|téléchargements?|series|séries|divers|archives|vrac|(?:anim[ée]s?|animation japonaise)(?: (?:vf|vostfr|multi))*|shows?|tv|music|musique|audio|backup|4k|à trier)$/i
 const seasonName=/^(?:season|saison|staffel|temporada|s) ?(\d{1,3})(?: *[-–—:] *.+)?$/i
 const extraFolder=/^(?:extras?|bonus|trailers?|teasers?|featurettes?|behind the scenes|deleted scenes|making of|coulisses|scènes coupées|samples?|interviews)$/i
 function seasonFolder(name,show){
@@ -246,7 +247,7 @@ function classify(e,folders,stem,isAudio,neighbours,sequence){
   if(!(isAudio&&e.knownTags?.title)&&(!label||/^(?:download|track ?\d+|video|vidéo|[\da-f-]{24,})$/i.test(label))) return row
   function group(type,title,...parts){
     if(type==='series'&&parts[0]&&typeof parts[0]==='string') row.seriesRoot=parts[0]
-    if(type==='series'&&folders.some(f=>/^anim[ée]s?$/i.test(clean(string(f.name,1024))))){
+    if(type==='series'&&folders.some(f=>animeLibrary.test(clean(string(f.name,1024))))){
       row.anime=true
       row.animeEvidence='folder'
     }
@@ -306,7 +307,7 @@ function classify(e,folders,stem,isAudio,neighbours,sequence){
   if(/\b(?:trailer|bonus|ova|oad|teaser|extrait|bande annonce)\b/i.test(label)) return group('bonus',label,e.id)
   if(isVideo&&extraFolder.test(parent)&&!/^(?:series|séries|shows|tv|anime)$/i.test(above)) return group('bonus',label,e.id)
   const branch=ordinal.exec(separators(string(folders[0]?.name,1024)).trim())
-  const animation=folders.some(f=>/^anim[ée]s?$/i.test(clean(string(f.name,1024))))
+  const animation=folders.some(f=>animeLibrary.test(clean(string(f.name,1024))))
   const arc=branch&&above&&!generic.test(above)&&
     (animation||absoluteLabel(stem,above)?.prefix||/^arc /i.test(parent))?[null,clean(branch[2])]:arcName.exec(parent)
   if(branch&&arc) row.arcIndex=+branch[1]
@@ -316,7 +317,7 @@ function classify(e,folders,stem,isAudio,neighbours,sequence){
   const rawTitle=[parent,above,third][base]
   const library=folders[base+1]
   const mixed=animation&&rawTitle&&(/ trickplay$/iu.test(rawTitle)||/\b(?:movies|films|series|séries|ovas)\b.*\b(?:movies|films|series|séries|ovas)\b/iu.test(rawTitle))
-  const show=!mixed&&animation&&rawTitle&&!generic.test(rawTitle)&&/^anim[ée]s?$/i.test(clean(string(library?.name,1024)))&&animeDirectory(rawTitle)
+  const show=!mixed&&animation&&rawTitle&&!generic.test(rawTitle)&&animeLibrary.test(clean(string(library?.name,1024)))&&animeDirectory(rawTitle)
   const contextTitle=mixed?'':show?show.title+(show.year?' ('+show.year+')':''):rawTitle
   function localSeries(){
     const result=group('series',show.title,folders[base].id)
