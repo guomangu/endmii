@@ -305,7 +305,11 @@ final class Portable {
         backPending = true;
         view.evaluateJavascript("(()=>{if(document.fullscreenElement){document.exitFullscreen();return true}"
             + "const button=document.querySelector('dialog.guuu-viewer[open] #viewer-close');"
-            + "if(!button)return false;button.click();return true})()", result -> {
+            + "if(button){button.click();return true}"
+            + "if(document.querySelector('dialog[open]'))return false;"
+            + "const media=document.querySelector('#drive[data-destination=media]:not([hidden]) #catalog-home:not([hidden]) button[data-media-back=true]');"
+            + "if(!media||media.disabled||!media.getClientRects().length)return false;"
+            + "media.click();return true})()", result -> {
                 backPending = false;
                 if (!closed && !"true".equals(result)) owner.moveTaskToBack(true);
             });
