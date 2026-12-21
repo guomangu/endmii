@@ -172,3 +172,25 @@ test('Deux genres entièrement superposés conservent leurs 140 films et leurs e
   assert.equal(filtered.groups.find(g=>g.label==='Comédie').visible.length,139)
   assert.equal(filtered.groups.find(g=>g.label==='Comédie dramatique').visible.length,140)
 })
+
+test('Synthèse de saga limitée aux œuvres visibles et liens de groupes réels',()=>{
+  const rows=[1,2,3].map(i=>[{...film(i),year:2000+i,editorial:{
+    sagaRelations:[{id:'Q42',label:'Astres',summary:i===2?'Cycle de films':undefined},
+      {id:'Q99',label:'Autre',summary:'Autre description'}],
+    studios:['Studio'],directors:['Nom '+i],genres:['Drame']
+  }}])
+  const page=query=>all(projectPage(rows,r=>r.id==='3'?null:r,{query}))
+  const summary=groups=>groups.find(g=>g.label==='Astres').summary
+  const groups=page(''),s=summary(groups)
+  assert.equal(s.description,'Cycle de films')
+  assert.equal(s.source,'https://www.wikidata.org/wiki/Q42')
+  assert.equal(s.directors.length,2)
+  assert.equal(s.studios.length,1)
+  assert.ok(s.genres.some(g=>g.label==='Drame'))
+  for(const link of [...s.directors,...s.studios,...s.genres])
+    assert.equal(groups.find(g=>g.id===link.id).label,link.label)
+  const local=summary(page('Film 1'))
+  assert.equal(local.source,null)
+  assert.equal(local.description,'1 œuvre dans la médiathèque (2001).')
+  assert.deepEqual(local.directors.map(d=>d.label),['Nom 1'])
+})
