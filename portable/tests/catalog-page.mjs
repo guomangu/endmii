@@ -198,8 +198,11 @@ test('Synthèse de saga limitée aux œuvres visibles et liens de groupes réels
 test('Pays · 39 titres, 8 groupes et les 22 films américains disponibles dès l’accueil',()=>{
   const countries=['France','Italie','Belgique','Espagne','Allemagne','Japon','Canada']
   const lists=Array.from({length:39},(_,i)=>[{
-    ...film(i),title:i===11?'Scary Movie 5':'Film '+i,quality:'1080p',studio:'Studio '+i%4,
-    editorial:{countries:i<22?['États-Unis',countries[i%7]]:[countries[i%7]]}
+    ...film(i),title:i===21?'Scary Movie 5':'Film '+i,year:2013,genre:'Comédie',
+    // RC44 reserved 21 cards for these other groups, leaving only Scary Movie 5.
+    editorial:{countries:[i<22?'États-Unis':countries[i%7]],
+      ...(i<7?{studios:['Studio '+i]}:i<14?{directors:['Réalisateur '+i]}:
+        i<21?{universes:['Univers '+i]}:{})}
   }])
   const page=projectPage(lists)
   const family=page.families.find(f=>f.id==='country')

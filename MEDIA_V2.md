@@ -1,5 +1,11 @@
 # Media Center · RC44 Web, Fedora et Android
 
+## Rangées après la RC44
+
+Chaque groupe conserve sa liste ordonnée de titres distincts. Un film peut figurer dans plusieurs pays ou studios. Le bouton « Voir tout » reste disponible pour la grille. La limite de dix groupes par famille avant « Afficher 10 groupes de plus » ne limite pas le nombre de cartes par rangée.
+
+Le test de régression de 39 titres répartis entre huit pays reproduit le cas où 21 des 22 films américains étaient réservés à d’autres groupes. Les tests de synchronisation contrôlent également les deux pays d’une coproduction après réception et correction.
+
 ## Collections RC44
 
 La grammaire vidéo 18 reconnaît une année initiale suivie du titre dans une intégrale ou devant des indications de diffusion reconnues. Le nom du dossier ne fournit jamais une année commune aux films. Les fichiers NFO et les affiches restent des annexes. Une fiche traduite peut correspondre à un titre anglais si la recherche et la fiche permettent de le vérifier avec le type film et la même année. Les choix manuels restent prioritaires.
