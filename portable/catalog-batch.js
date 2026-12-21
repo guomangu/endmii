@@ -156,10 +156,11 @@ const normalized=value=>typeof value==='string'?value.normalize('NFC').trim()
 export function publicIdentity(row){
   return JSON.stringify([row.group,row.seriesRoot,row.type,row.title,row.year])
 }
-const projectionVersion=4
+const projectionVersion=5
 export function refreshPlan(row,now=Date.now()){
   const saved=row.editorial
   const denied=reason=>({allowed:false,reason,due:false,priority:Infinity})
+  if(row.editorial?.positionConflicts?.length) return denied('ambiguous')
   if(row.searchRefused||row.personal||row.excluded) return denied('private')
   if(!eligibleSource(row)||row.workConflict||row.veto||row.separated||row.relations?.length||
     row.partial||row.compilation||row.rejected||!['series','film','music'].includes(row.type)) return denied('protected')
@@ -272,7 +273,8 @@ async function verifiedDetails(api,id,kind,valid,required,choose,list,report){
   return item
 }
 
-export async function autoEnrich({session,groups,config,allowed,taskId,signal,accept,choose,reason,progress=()=>{}}){
+export async function autoEnrich({session,groups,config,allowed,taskId,signal,accept,choose,reason,
+  evaluations,confirming=false,progress=()=>{}}){
   const stats={reasons:{},examined:0,requested:0,matched:0,files:0,ambiguous:0,errors:0,stopped:false,
     works:0,total:0,processed:0,sent:0,hits:0,merged:0,active:0,queued:0}
   const codes=new Set(['private','protected','unsupported','incomplete','denied','ambiguous','missing','partial','error'])
@@ -358,13 +360,41 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       list.every(row=>allowed(row)&&automaticIdentity(row)?.key===id.key)
     if(!valid()){report('denied');stats.processed++;continue}
     const row=list[0]
+    // Scope all negative decisions to exactly the authorized membership and
+    // projection. A new member or changed position must be examined again.
+    let digest
+    if(evaluations){
+      const {sha256}=await import('./crypto.js')
+      digest=await sha256(JSON.stringify([projectionVersion,id.key,id.saved?.id,
+        list.map(r=>[r.id,r.signature,r.providerPosition,r.editorial?.checkedAt]).sort((a,b)=>a[0].localeCompare(b[0]))]))
+      if(!valid()) continue
+      const prior=evaluations.get(digest)
+      if(!confirming&&prior&&(prior.reason==='ambiguous'||prior.until>Date.now())){
+        if(prior.options?.length) await choose?.(list.slice(),prior.options)
+        if(prior.reason==='ambiguous'){stats.ambiguous++;report('ambiguous')}
+        else if(prior.reason==='missing') report('missing')
+        stats.processed++
+        continue
+      }
+    }
+    const remember=(reason,until,options)=>{
+      if(!digest||!valid()) return
+      evaluations.delete(digest)
+      if(evaluations.size>=512) evaluations.delete(evaluations.keys().next().value)
+      evaluations.set(digest,{reason,until,options})
+    }
     const api=scopedProvider(session,{taskId,groupId:row.group||row.id,allowed:valid,signal,deferred:true,onTransfer})
     try{
       stats.requested++
       let failure='ambiguous'
-      const item=await verifiedDetails(api,id,row.type,valid,required,choose,list,code=>{failure=code})
+      let options
+      const select=choose&&((rows,choices)=>{options=choices;return choose(rows,choices)})
+      const item=await verifiedDetails(api,id,row.type,valid,required,select,list,code=>{failure=code})
       if(!valid()) continue
-      if(!item){ report(failure); stats.ambiguous++; continue }
+      if(!item){
+        if(api.canSave()) remember(failure,Date.now()+900000,options)
+        report(failure); stats.ambiguous++; continue
+      }
       if(item.coverage==='partial') report('partial')
       if(required&&siblings.has(id.key)){
         const verified=new Set((item.episodes||[]).map(ep=>ep.season+':'+ep.number))
@@ -375,7 +405,10 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       }
       const projected=projectEditorial(list,item)
       const changed=list.filter((row,index)=>row!==projected[index])
-      if(changed.length&&await accept(changed,item)!==false){
+      if(!changed.length){
+        const ttl=list.some(r=>refreshPlan(r).priority<3)?900000:7*86400000
+        remember('unchanged',Math.min(Date.now()+ttl,item.recheckAt??Infinity))
+      }else if(await accept(changed,item)!==false){
         stats.matched++
         stats.files+=changed.length
       }

@@ -136,6 +136,25 @@ function episodeIndex(item){
   }
 }
 
+// A check with no new business value is tracked by the scheduler, separately
+// from this per-field evidence for the last accepted value.
+function evidenceFor(old,card,row){
+  const fields={...old?.fields}
+  for(const key of ['name','summary','genres','cast','directors','artists','country','language','dates','poster','episodes','tracks']){
+    if(key==='episodes'&&row.type!=='series'||key==='tracks'&&row.type!=='music') continue
+    const locked=!!old?.fields?.[key]?.locked
+    if(locked){
+      if(key in old) card[key]=old[key]
+      else delete card[key]
+      continue
+    }
+    if(fields[key]&&JSON.stringify(old[key])===JSON.stringify(card[key])) continue
+    fields[key]={provider:card.provider,id:card.id,at:card.checkedAt,version:card.projectionVersion,
+      state:present(card[key])?'present':'notProvided',locked:false}
+  }
+  return fields
+}
+
 export function projectEditorial(list,item){
   const select=episodeIndex(item)
   return list.map(row=>{
@@ -146,12 +165,17 @@ export function projectEditorial(list,item){
       const episodes=new Map(retained.map(ep=>[ep.season+':'+ep.number,ep]))
       for(const ep of select(row)){
         const key=ep.season+':'+ep.number, previous=episodes.get(key)
-        if(previous?.id&&ep.id&&previous.id!==ep.id) continue
+        if(previous?.id&&ep.id&&previous.id!==ep.id){
+          const conflicts=(editorial.positionConflicts||[]).filter(entry=>entry.id!==ep.id)
+          editorial.positionConflicts=[...conflicts,ep].slice(-20)
+          continue
+        }
         episodes.set(key,mergeFields(previous,ep))
       }
       editorial.episodes=[...episodes.values()]
     }
     if(item.automatic&&item.fieldCoverage){
+      editorial.fields=evidenceFor(old,editorial,row)
       const count=row.absolute!=null?1:new Set(row.episodes||[]).size
       const complete=count>0&&editorial.episodes?.length===count
       editorial.fieldCoverage={identity:true,summary:!!editorial.summary,genres:!!editorial.genres?.length,

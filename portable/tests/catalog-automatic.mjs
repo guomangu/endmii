@@ -417,3 +417,29 @@ test('Rescan · deux réponses partielles puis projection identique, sans recher
   const repeated=projectEditorial(enriched,{...next.saved[0].item,checkedAt:Date.now()+1000})
   assert.ok(repeated.every((row,i)=>row===enriched[i]))
 })
+
+test('Une ambiguïté attend le choix sans renvoyer le titre à chaque analyse',async t=>{
+  const {run,urls}=await fixture(t,()=>[{show},{show:{...show,id:145}}])
+  const evaluations=new Map(), options=[]
+  const choose=(_,items)=>{options.push(items.map(item=>item.id))}
+  await run([[series]],{evaluations,choose})
+  const again=await run([[series]],{evaluations:new Map(structuredClone([...evaluations])),choose})
+  assert.equal(again.requested,0)
+  assert.equal(urls.length,1)
+  assert.deepEqual(options,[[123,145],[123,145]])
+})
+
+test('Un verrou de champ protège la valeur et une collision de position suspend la mise à jour',()=>{
+  const item={provider:'TVmaze',id:123,automatic:true,checkedAt:10,projectionVersion:5,
+    fieldCoverage:{},summary:'Ancien',episodes:[{id:1,showId:123,season:1,number:1,title:'Début'}]}
+  const [before]=projectEditorial([{...series,season:1,episodes:[1]}],item)
+  before.editorial.fields.summary.locked=true
+  const [after]=projectEditorial([before],{...item,checkedAt:20,summary:'Nouveau',genres:['Drame'],
+    episodes:[{...item.episodes[0],id:2,title:'Autre'}]})
+  assert.equal(after.editorial.summary,'Ancien')
+  assert.equal(after.editorial.fields.summary.at,10)
+  assert.equal(after.editorial.fields.genres.at,20)
+  assert.equal(after.editorial.episodes[0].id,1)
+  assert.equal(after.editorial.positionConflicts[0].id,2)
+  assert.equal(refreshPlan(after).reason,'ambiguous')
+})

@@ -67,6 +67,7 @@ export function mount(session,actions){
   let removed=[], rules=[]
   const services=[...providerMatrix,{id:'commons',label:'Wikimedia Commons',enabled:true}]
   const availableServices=services.filter(item=>item.enabled).map(item=>item.id)
+  let evaluations=new Map()
   let automaticController, automaticTimer, writingAutomatic=false, runSignature
   const autoStatus=el('div','','mc-auto')
   const results=el('small','','mc-results')
@@ -510,7 +511,7 @@ export function mount(session,actions){
           if(selected?.length) yield selected
         }
       }
-      const result=await autoEnrich({session,groups:candidates(),config,allowed:eligible,taskId,signal,
+      const result=await autoEnrich({session,evaluations,confirming:!!choice,groups:candidates(),config,allowed:eligible,taskId,signal,
         reason:row=>!included(row,scope)||privateFolder(row)?'private':undefined,
         choose:(list,candidates)=>{
           if(!list.length || !list.every(eligible)) return null
@@ -532,6 +533,7 @@ export function mount(session,actions){
             return saved
           }finally{writingAutomatic=false}
         }})
+      if(valid()&&evaluations.size) await job.checkpoint({evaluations:[...evaluations]})
       if(result) report(result,'done')
       return result
     }catch{
@@ -702,6 +704,7 @@ export function mount(session,actions){
     if(closed) return
     const scanning=progress.status==='running'
     rows=data.rows
+    if(!available&&data.state?.evaluations) evaluations=new Map(data.state.evaluations)
 
     removed=(data.removed||[]).filter(row=>!row.rollback)
     rules=(data.state?.folderRules||[]).filter(rule=>rule.parent && session.hasEntry(rule.parent))
@@ -1568,7 +1571,8 @@ export function mount(session,actions){
     applied=undefined
     try{
       await stopSearches()
-      await job.save([],{consentChosen:true,onlineConfig:settings(next,availableServices),
+      evaluations.clear()
+      await job.save([],{evaluations:[],consentChosen:true,onlineConfig:settings(next,availableServices),
         metadataTaskId:taskId||crypto.randomUUID()})
     }catch(error){
       config=settings()
