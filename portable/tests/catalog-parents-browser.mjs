@@ -90,4 +90,3 @@ async function verify(browser,width){
 const browser=await launchFixture()
 try{for(const width of [1366,390]) await verify(browser,width)}
 finally{await browser.close()}
-
