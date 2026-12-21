@@ -30,6 +30,17 @@ class StaticZipTest(unittest.TestCase):
         if "-rc" in version:
             self.assertEqual(manifest.attrib[android + "versionCode"], version.rsplit("-rc", 1)[1])
 
+        verifier = (ROOT / "android/verify.sh").read_text(encoding="utf-8")
+        code = manifest.attrib[android + "versionCode"]
+        self.assertIn(f"versionCode='{code}' versionName='{version}'", verifier)
+        self.assertIn(f'<meta name="guuu-version" content="{version}"', verifier)
+
+    def test_linux_package_revision(self):
+        rpm = (ROOT / "packaging/rpm.sh").read_text(encoding="utf-8")
+        deb = (ROOT / "packaging/deb.sh").read_text(encoding="utf-8")
+        revision, = re.findall(r"^Release: (\d+)\.fc\d+$", rpm, re.M)
+        self.assertEqual(re.findall(r"^Version: \$version-(\d+)$", deb, re.M), [revision])
+
     def test_assets_and_reproducibility(self):
         target = ROOT / "target"
         target.mkdir(exist_ok=True)
