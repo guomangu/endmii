@@ -201,24 +201,51 @@ test('RC41 · 12 groupes TVmaze et 44 Wikidata épuisés, huit autres libres sur
 test('Budget local · lecture sans débit, plafond relevé et cumul conservé',async()=>{
   const ledger=createMemoryLedger(),now=()=>Date.UTC(2026,11,21,18),day=86400000
   const limits=daily=>settings({profile:'standard',limits:{daily}}).limits
-  assert.equal(limits().daily,1000)
+  assert.equal(limits().daily,'auto')
   assert.equal(limits(-2).daily,0)
   assert.equal(limits(dailyMax+1).daily,dailyMax)
-  assert.equal(limits(0.5).daily,1000)
+  assert.equal(limits(0.5).daily,'auto')
   const starts=Array.from({length:1000},(_,i)=>({time:now()-1000-i,image:false}))
   starts.push({time:now(),image:true},{time:now()-day,image:false})
   await ledger(state=>{state.starts=structuredClone(starts);return {write:true}})
   const read=value=>dailyUsage(value,{ledger,now})
   const retryAt=now()+day-1999
-  assert.deepEqual(await read(),{used:1000,limit:1000,retryAt})
+  assert.deepEqual(await read(),{used:1000,limit:'auto',retryAt:undefined})
   assert.deepEqual(await read(0),{used:1000,limit:0,retryAt:undefined})
   assert.equal((await read(1)).retryAt,now()+day-1000)
   assert.deepEqual(await ledger(state=>state.starts),starts)
   const scheduler=createScheduler({ledger,now})
-  await assert.rejects(scheduler.run(spec(),ok),{code:'budget',scope:'daily',retryAt})
+  await assert.rejects(scheduler.run(spec(1,'tvmaze',{limits:{daily:1000}}),ok),{code:'budget',scope:'daily',retryAt})
   assert.equal(scheduler.stats().sent,0)
   await scheduler.run(spec(2,'wikidata',{limits:limits(1200)}),ok)
   assert.deepEqual(await read(1200),{used:1001,limit:1200,retryAt:undefined})
   assert.equal(scheduler.stats().sent,1)
+  scheduler.close()
+})
+test('MediaWiki · pause partagée sur erreur JSON 200 et reprise après Retry-After',async()=>{
+  for(const payload of [{error:{code:'maxlag'}},{errors:[{code:'ratelimited'}]}]){
+    const {open,now,advance}=bench(),first=open(),start=now()
+    const result=await first.run(spec(1,'wikidata'),async()=>Response.json(payload,{headers:{'Retry-After':'180'}}))
+    assert.equal(result.status,429)
+    first.close()
+    const next=open()
+    await assert.rejects(next.run(spec(2,'commons'),ok),{code:'limit',retryAt:start+180000})
+    await next.run(spec(3),ok)
+    advance(180000)
+    const valid=await next.run(spec(4,'wikidata'),async()=>Response.json({search:[{label:'maxlag'}]}))
+    assert.equal(valid.status,200)
+    next.close()
+  }
+})
+test('Automatique au-delà de 1000, puis plafond manuel sans remise à zéro',async()=>{
+  const ledger=createMemoryLedger(),now=()=>Date.UTC(2026,11,21,18)
+  await ledger(state=>{
+    state.starts=Array.from({length:1000},(_,i)=>({time:now()-2000+i,image:false,bytes:0}))
+    return {write:true}
+  })
+  const scheduler=createScheduler({ledger,now})
+  await scheduler.run(spec(),ok)
+  assert.equal(await ledger(state=>state.starts.length),1)
+  assert.deepEqual(await dailyUsage(1000,{ledger,now}),{used:1001,limit:1000,retryAt:now()+86400000-1999})
   scheduler.close()
 })

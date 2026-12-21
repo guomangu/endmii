@@ -92,7 +92,7 @@ async function scenario(role,publisher,automatic,mixed){
     await seed.load()
     const state={remoteCatalog:true,consentChosen:true}
     if(automatic) Object.assign(state,{metadataTaskId:crypto.randomUUID(),automaticRoots:['a'],followedRoots:['a'],
-      onlineConfig:{profile:'standard',enabled:true,automatic:true,providers:['wikidata']}})
+      onlineConfig:{profile:'standard',enabled:true,automatic:true,limits:{daily:sends?1200:0},providers:['wikidata']}})
     if(waiting) state.analysisRun={id:crypto.randomUUID(),stage:'waiting',remaining:45,roots:['a'],attempt:1,retryAt:Date.now()+3600000}
     await seed.save(automatic&&sends?analyze(entries).rows:[],state)
     seed.close()
@@ -155,7 +155,12 @@ async function scenario(role,publisher,automatic,mixed){
         item.directors?.[0]!=='Cinéaste fictif'||String(item.year)!=='2019'||row.conflicts?.length)) throw Error('metadata parity '+JSON.stringify(item))
     }
     const initial=await session.openMediaCatalog()
-    verify((await initial.load()).rows[0])
+    function verifyLocal(state){
+      if(automatic&&state.onlineConfig?.limits?.daily!==(sends?1200:0)) throw Error('local budget overwritten')
+    }
+    const snapshot=await initial.load()
+    verify(snapshot.rows[0])
+    verifyLocal(snapshot.state)
     initial.close()
     const card=()=>document.querySelector('.mc-card:not(.mc-saga-card)')?.textContent||''
     if(!card().includes('Aube')) throw Error('initial card '+card()+' '+last?.phase)
@@ -182,6 +187,7 @@ async function scenario(role,publisher,automatic,mixed){
         check.close()
         if(rows.length!==1||rows[0].title!==target) throw Error('parity')
         verify(rows[0])
+        verifyLocal(state)
         if(waiting&&state.analysisRun?.attempt!==1) throw Error('lost retry')
         if(target==='Aurore'){
           if(waiting&&!document.querySelector('#catalog-progress').textContent.includes('45 recherches reportées')) throw Error('lost count')

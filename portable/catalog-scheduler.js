@@ -70,22 +70,34 @@ async function token(...parts){
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
   return Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('')
 }
-function usage(starts,value,now){
+function usage({starts,times=[]},value,now){
   const limit=dailyLimit(value)
-  const recent=starts.filter(r=>!r.image&&r.time>now-day)
+  const recent=times.filter(t=>t>now-day)
+  for(const r of starts) if(!r.image&&r.time>now-day) recent.push(r.time)
   const used=recent.length
   // Lowering the cap may require multiple expirations. Zero is a deliberate pause.
-  const retryAt=limit>0&&used>=limit?recent.sort((a,b)=>a.time-b.time)[used-limit].time+day:undefined
+  const retryAt=limit!=='auto'&&limit>0&&used>=limit?recent.sort((a,b)=>a-b)[used-limit]+day:undefined
   return {used,limit,retryAt}
 }
 export async function dailyUsage(limit,{ledger=defaultLedger,now=Date.now}={}){
-  try{return await ledger(state=>usage(state.starts,limit,now()),true)}
+  try{return await ledger(state=>usage(state,limit,now()),true)}
   catch{throw failure('storage')}
 }
 function debit(state,s,taskId,groupId,now){
   const [groupMax,taskMax,providerMax]=profiles[s.profile]
   const cap=(name,max)=>Number.isSafeInteger(s.limits?.[name])?Math.min(max,s.limits[name]):max
   state.starts=state.starts.filter(r=>r.time>now-day)
+  // Only timestamps are needed for completed metadata debits. Keep exact
+  // expirations when switching from automatic pacing to a manual budget.
+  if(state.times) state.times=state.times.filter(t=>t>now-day)
+  if(state.starts.length>512){
+    const active=new Set(Object.values(state.families).filter(f=>f.lease>now).map(f=>f.generation))
+    state.starts=state.starts.filter(r=>{
+      if(r.image||active.has(r.generation)) return true
+      ;(state.times??=[]).push(r.time)
+      return false
+    })
+  }
   // Expire only inactive tasks, never silently reset while a selection is live.
   if(!state.sweep||now>=state.sweep){
     for(const [id,value] of Object.entries(state.tasks)) if(value.last<now-90*day) delete state.tasks[id]
@@ -100,8 +112,10 @@ function debit(state,s,taskId,groupId,now){
     if(state.starts.reduce((n,r)=>n+r.bytes,0)+imageMax>cap('imageBytes',25*1024**2)) throw budget('image')
   }else{
     if(task.spent>=cap('task',taskMax)) throw budget('task')
-    const {used,limit,retryAt}=usage(state.starts,s.limits?.daily,now)
-    if(used>=limit) throw budget('daily',retryAt)
+    if(dailyLimit(s.limits?.daily)!=='auto'){
+      const {used,limit,retryAt}=usage(state,s.limits?.daily,now)
+      if(used>=limit) throw budget('daily',retryAt)
+    }
     if(group.spent>=cap('group',groupMax)||s.profile==='economy'&&group[kind])
       throw budget('group')
     if(!group.providers.includes(s.provider)){
@@ -245,7 +259,7 @@ export function createScheduler({request=fetch,now=Date.now,wait=delay,ledger=de
         throw failure('network')
       })
       status=response.status
-      if(status===429) counters.limited++
+
       if(status===503) counters.unavailable++
       if(status===304) counters.notModified++
       header=response.headers.get('Retry-After')
@@ -253,6 +267,18 @@ export function createScheduler({request=fetch,now=Date.now,wait=delay,ledger=de
       signal.throwIfAborted()
       bytes=blob?.size||0
       counters.bytes+=bytes
+      // MediaWiki can signal backpressure inside an HTTP 200. Normalize
+      // before the cache sees it and before releasing the shared lease.
+      if(status===200&&families[s.provider]==='wikimedia'&&!s.image&&blob){
+        const text=await blob.text()
+        if(/ratelimited|maxlag/.test(text)){
+          let data
+          try{data=JSON.parse(text)}catch{}
+          const limited=e=>e?.code==='ratelimited'||e?.code==='maxlag'
+          if(limited(data?.error)||Array.isArray(data?.errors)&&data.errors.some(limited)) status=429
+        }
+      }
+      if(status===429) counters.limited++
       return ()=>new Response(blob,{status,headers:response.headers})
     }finally{
       counters.active--
