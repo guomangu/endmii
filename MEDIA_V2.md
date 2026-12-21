@@ -1,6 +1,6 @@
-# Media Center · RC45 Web, Fedora et Android
+# Media Center · RC46 Web, Fedora et Android
 
-## Après la RC45 · version de travail
+## Médiathèque RC46
 
 **Analyser** lit les en-têtes vidéo des fichiers du propriétaire dans la sélection. Cette étape peut consommer du trafic Drive, jusqu’à trois blocs de 4 Mio par vidéo. Elle ne se déclenche pas à la connexion. Les mesures réussies sont conservées dans le catalogue et peuvent être reçues sur les autres appareils autorisés quand le partage du catalogue est actif.
 
