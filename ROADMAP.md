@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-21T22:19:37+01:00_
+_Dernière mise à jour : 2026-12-21T22:30:48+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -44,5 +44,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Corpus ZIP de l’audit absent et aucune installation personnelle de test disponible dans cette recette isolée. Reprendre avec le kit original et un profil de qualification autorisé pour la PWA installée, le RPM installé et les métadonnées réelles. Comparatif synthétique et limites dans MEDIA_V2.md.
 - [-] **RC39 · Qualification sur bibliothèque représentative et appareils** (`BLOCKED` — 2026-12-21T15:47:28+01:00)
   - Aucune copie de test représentative autorisée ni téléphone Android connecté. Reprendre avec une copie restaurable, un stockage de test et trois installations Web, Fedora et Android. Vérifier les fournisseurs, les visuels, les conflits et le retour arrière décrits dans MEDIA_V2.md.
-- [ ] **Partage autonome · publication chiffrée rétrocompatible** (`IN_PROGRESS` — 2026-12-21T22:19:37+01:00)
-  - Quatre workers intégrés, parcours Chromium et J+365 simulé passés. Contrôler la réutilisation, la reprise et le retour arrière avant qualification locale.
+- [-] **Partage autonome · qualification externe avant activation** (`BLOCKED` — 2026-12-21T22:30:48+01:00)
+  - Aucun bucket jetable ni couple de droits réels provisionné pour cette mission hors production. Reprendre avec ressources isolées expressément autorisées, témoin répliqué et proxy HTTPS de laboratoire, puis vérifier restauration et clients installés. Garder la création désactivée. Voir PARTAGE_RECETTE.md.
