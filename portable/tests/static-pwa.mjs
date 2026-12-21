@@ -193,8 +193,11 @@ async function migration(browser){
   const descriptor={url,region:'eu-west-1',accessKey:'demo',prefix:'guuu/v2/'+'d'.repeat(64)+'/',
     id,issued:Math.floor(Date.now()/1000)*1000,ttl:3600,signature:'c'.repeat(64)}
   const link=await directShareUrl(next,id,seed,descriptor,'1')
-  const untouched=requests
+  // Owner catalogue discovery can still be reading settings after unlock.
+  // End that document before measuring the guest's pre-consent traffic.
   await page.goto('about:blank')
+  assert.deepEqual(objects,saved)
+  const untouched=requests
   page.once('dialog',d=>d.accept())
   await page.goto(link)
   await page.waitForSelector('#guest-phrase')
