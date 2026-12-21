@@ -18,7 +18,7 @@ Dans **Médias**, parcourez les familles du sommaire, filtrez les affiches puis 
 2. Au premier scan, choisissez **Autoriser les fiches automatiques** pour envoyer des titres à TVmaze et Wikidata depuis cet appareil. Ces services voient votre adresse IP. Les originaux restent dans le coffre. **Rester hors ligne** conserve le classement par dossiers et noms.
 3. Ouvrez **Médias** pour parcourir les œuvres. La barre des transferts indique le classement, les recherches en ligne et les résultats réutilisés. Vous pouvez continuer à naviguer pendant ce temps.
 
-L’analyse actualise le Drive avant de parcourir les sous-dossiers. Si le réseau est indisponible, **Analyse partielle** signale le report. La reprise est automatique au retour du réseau dans une session ouverte. Le bilan distingue les fichiers, les œuvres et les épisodes. Ouvrez **Fichiers à vérifier et exclusions** pour comprendre les écarts.
+L’analyse actualise le Drive avant de parcourir les sous-dossiers. Si le réseau est indisponible, **Analyse partielle** signale le report. La reprise est automatique au retour du réseau dans une session ouverte. Le bilan distingue les fichiers, les œuvres et les épisodes. Dans la version de développement, les ajouts sont comptés même si un autre épisode disparaît. Ouvrez **Fichiers à vérifier et exclusions** pour comprendre les écarts.
 
 En mode **Par fichier**, seule une image propre au fichier peut apparaître. Une carte sans miniature garde son titre et ses commandes. Les nouveautés s’affichent dès la fin de l’interaction avec la vue. Un titre incertain reste local. Les options de confidentialité permettent de désactiver les recherches ou d’exclure un dossier. Voir [le guide du catalogue](MEDIA_V2.md).
 

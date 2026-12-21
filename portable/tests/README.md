@@ -5,7 +5,7 @@
 Depuis la racine du projet, avec Chromium et Playwright installés dans [tests/browser](../../tests/browser/README.md), exécuter les commandes suivantes.
 
 ```bash
-node --test portable/tests/catalog-{api,art,automatic,centers,engine,job,knowledge,relations,store,summary}.mjs portable/tests/concurrent.mjs
+node --test portable/tests/catalog-{api,art,automatic,centers,engine,job,knowledge,relations,store,summary}.mjs portable/tests/{concurrent,audit-rc38,catalog-refresh-fields}.mjs
 node portable/tests/catalog-drive-browser.mjs --rescan
 node portable/tests/catalog-rescan-browser.mjs
 node portable/tests/catalog-drive-browser.mjs --ambiguous
@@ -13,11 +13,13 @@ node portable/tests/catalog-drive-browser.mjs
 node portable/tests/catalog-storage-bench.mjs
 ```
 
+La reproduction `audit-rc38.mjs` vérifie les passages successifs sur Horizon, la conservation d’E01 et la séparation des images de source et d’œuvre avec un cache en mémoire.
+
 Les tests automatiques Wikidata simulent un film et un album déjà identifiés. Ils vérifient l’ajout d’un genre sans recherche de titre, la conservation du résumé et l’absence de requête au passage suivant.
 
 Le premier parcours Chromium passe par le bouton du Drive avec un ajout distant et une réponse TVmaze retardée. Le second contrôle les lignes chiffrées sur trois passages, les cartes de fichier et leur détail (miniature propre à E02, aucune image sur E03, retour au fichier sélectionné), la reconnexion, la réouverture et le refus étendu aux nouveaux épisodes. Les vues de 390 et 1 366 pixels simulent deux largeurs de navigateur. Les captures locales sont générées sous `target/qa-v4/`, hors Git. Le test de charge compare les signatures classées encore valides sur 100 000 fichiers. Ces scénarios n’utilisent ni compte utilisateur ni fournisseur réel.
-La suite `catalog-store.mjs` simule deux appareils, leur réouverture et des réponses simultanées sur un épisode réaffecté. Elle contrôle aussi les verrous et la stabilité de la génération à contenu et point de reprise identiques.
 
+La suite `catalog-store.mjs` simule deux appareils, leur réouverture et des réponses simultanées sur un épisode réaffecté. Elle contrôle aussi les verrous et la stabilité de la génération à contenu et point de reprise identiques.
 
 ## Autres parcours
 

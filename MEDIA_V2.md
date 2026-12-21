@@ -4,6 +4,12 @@ Les rangées **Sagas** et **Séries** permettent de parcourir chaque collection 
 
 Le bilan de **Fichiers → Analyser ce dossier** sépare les œuvres locales des recherches en ligne. **Détail par dossier** indique les titres associés aux sous-dossiers directs et les sources à identifier. Plusieurs saisons peuvent appartenir à la même série. Un dossier vide ou technique ne crée aucune œuvre. Dans Médias, le nombre de titres de la rubrique Animés ouvre la grille complète.
 
+## Réanalyse dans la branche de développement après RC39
+
+Le bilan compare les identités avant et après le scan. Si E02 arrive pendant que E01 disparaît, le bilan indique un épisode ajouté même si le total reste stable. En mode **Par fichier**, le détail conserve le nom et la miniature de la version sélectionnée.
+
+Une réponse partielle sur une œuvre déjà identifiée peut compléter ses genres ou ses crédits. Le catalogue garde les champs verrouillés et conserve les versions incompatibles de deux appareils pour vérification. La date de contrôle seule ne crée pas de conflit. Les recherches restent soumises aux autorisations et aux délais des fournisseurs.
+
 ## Réanalyser un dossier
 
 **Analyser ce dossier** lance le même parcours à chaque passage. Le Drive récupère les événements publiés, puis inventorie les descendants accessibles. Les fichiers classés et inchangés peuvent conserver leur classement. Les fiches incomplètes sont réexaminées même sans ajout. Une réponse partielle conserve les informations déjà vérifiées.
