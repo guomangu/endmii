@@ -156,7 +156,21 @@ const normalized=value=>typeof value==='string'?value.normalize('NFC').trim()
 export function publicIdentity(row){
   return JSON.stringify([row.group,row.seriesRoot,row.type,row.title,row.year])
 }
-const projectionVersion=6
+const projectionVersion=7
+export function coverageProfile(row){
+  const card=row.editorial||{},series=row.type==='series',music=row.type==='music'
+  const field=(key,value,applicable=true)=>!applicable?'unavailable':card.fields?.[key]?.locked?'locked':
+    value?'present':card.fields?.[key]?.state==='notProvided'?'notProvided':'missing'
+  return {
+    summary:field('summary',card.summary),
+    genres:field('genres',card.genres?.length),
+    credits:field('cast',card.cast?.length||card.directors?.length||card.artists?.length),
+    illustration:field('poster',card.poster||card.image,series),
+    absolute:field('episodes',card.episodes?.some(ep=>ep.id===row.providerPosition?.episodeId&&ep.title),
+      series&&row.absolute!=null&&row.providerPosition?.mapping==='verified'),
+    track:field('tracks',card.sourceTrack,music&&!!row.track&&!!row.knownTags?.title)
+  }
+}
 export function refreshPlan(row,now=Date.now()){
   const saved=row.editorial
   const denied=reason=>({allowed:false,reason,due:false,priority:Infinity})
@@ -171,12 +185,12 @@ export function refreshPlan(row,now=Date.now()){
     (row.episodes||[]).some(n=>!saved.episodes?.some(ep=>ep.season===row.season&&ep.number===n&&ep.title)):
     proof?.mapping==='verified'&&proof.provider===saved.provider&&proof.showId===saved.id&&proof.absolute===row.absolute&&
       !saved.episodes?.some(ep=>ep.id===proof.episodeId&&ep.title))
-  const missing=!saved.summary&&!saved.fields?.summary?.locked||!saved.genres?.length&&!saved.fields?.genres?.locked||
-    !(saved.cast?.length||saved.directors?.length||saved.artists?.length)&&!saved.fields?.cast?.locked
+  const profile=coverageProfile(row)
+  const missing=Object.values(profile).includes('missing')
   const priority=positions?1:missing?2:3
   const expires=Number(saved.checkedAt)+(priority===3?7*86400000:900000)
   const due=saved.projectionVersion!==projectionVersion||!Number.isFinite(expires)||expires<=now||saved.recheckAt<=now
-  return {allowed:true,due,priority,reason:due?(positions?'position':missing?'missing':'stale'):'fresh'}
+  return {allowed:true,due,priority,profile,reason:due?(positions?'position':missing?'missing':'stale'):'fresh'}
 }
 export function automaticIdentity(row,localOnly=false){
   const confirmed=row.folderOnly&&row.confirmedTitle===publicIdentity(row)
@@ -234,7 +248,7 @@ async function verifiedDetails(api,id,kind,valid,required,choose,list,report){
     if(!valid()) return
     selected=matches.slice(0,3).find(entry=>entry.id===choice)
   }
-  if(!selected) return
+  if(!selected){report('ambiguous');return}
   const candidate={...selected,provider:id.provider}
   if(!creditUrl(candidate)) return
   const details=await api.details(candidate)
@@ -389,7 +403,7 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
       if(!confirming&&prior&&(prior.reason==='ambiguous'||prior.until>Date.now())){
         if(prior.options?.length) await choose?.(list.slice(),prior.options)
         if(prior.reason==='ambiguous'){stats.ambiguous++;report('ambiguous')}
-        else if(prior.reason==='missing') report('missing')
+        else if(['missing','incomplete'].includes(prior.reason)) report(prior.reason)
         stats.processed++
         continue
       }
@@ -403,7 +417,7 @@ export async function autoEnrich({session,groups,config,allowed,taskId,signal,ac
     const api=scopedProvider(session,{taskId,groupId:row.group||row.id,allowed:valid,signal,deferred:true,onTransfer})
     try{
       stats.requested++
-      let failure='ambiguous'
+      let failure='incomplete'
       let options
       const select=choose&&((rows,choices)=>{options=choices;return choose(rows,choices)})
       const item=await verifiedDetails(api,id,row.type,valid,required,select,list,code=>{failure=code})

@@ -272,19 +272,25 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
     if(!body) return
     return {provider,digest,observedAt,until,body}
   }
-  async function sync(){
+  // The export phase reuses only timestamps from the last successful import.
+  // Never retain decrypted payloads or treat an interrupted read as complete.
+  let cursor
+  async function sync({mode='both',allowed=()=>true,providers}={}){
+    const permits=id=>shareable.has(id)&&(!providers||providers.includes(id))
     if(!remote || session.access!=='owner') throw Object.assign(Error('Synchronisation réservée au propriétaire.'),{code:'denied'})
-    const spec={allowed:()=>true,importing:true}
+    const spec={allowed,importing:true}
     check(spec)
     const now=Date.now(), day=Math.floor(now/DAY)
     const root='catalog/knowledge-v1/'
     const context=path=>JSON.stringify(['editorial-v1',identity.prefix,'owner',path])
     const result={imported:0,exported:0,purged:0}
-    const received=new Map(), tombstones={}
+    const prior=mode==='export'&&cursor?.day===day&&cursor.policy===JSON.stringify(providers)?cursor:null
+    const received=new Map(), tombstones={...prior?.tombstones}
+    const knownRemote=new Map(prior?.known)
     const cap=4*1024*1024
     let bytes=0, objects=0
     // Freshness never exceeds one day. Old immutable S3 objects are ignored.
-    for(const date of [day-1,day]){
+    for(const date of prior?[]:[day-1,day]){
       const folder=root+date+'/'
       check(spec)
       for(const path of await remote.list(folder)){
@@ -296,16 +302,17 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
         const batch=decode(await unseal(key,cipher,context(path)))
         if(batch.version!==1 || !Array.isArray(batch.entries) || batch.entries.length>256) throw invalid()
         for(const [provider,at] of Object.entries(batch.purges||{})){
-          if(shareable.has(provider)&&Number.isSafeInteger(at)&&at<=now)
+          if(permits(provider)&&Number.isSafeInteger(at)&&at<=now)
             tombstones[provider]=Math.max(tombstones[provider]||0,at)
         }
         for(const candidate of batch.entries){
           const value=transferable(candidate,now)
-          if(value && value.observedAt>(received.get(value.digest)?.observedAt||0)) received.set(value.digest,value)
+          if(value && permits(value.provider) && value.observedAt>(received.get(value.digest)?.observedAt||0)) received.set(value.digest,value)
         }
       }
     }
     const before=await directory()
+    for(const [digest,entry] of received) knownRemote.set(digest,entry.observedAt)
     for(const [provider,at] of Object.entries(tombstones)){
       if(at>(before.purges[provider]||0)){
         await local(spec,()=>update(spec,null,null,provider,at))
@@ -315,7 +322,7 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
     const {rows,purges}=await directory()
     const outgoing={}
     for(const [provider,at] of Object.entries(purges)){
-      if(shareable.has(provider) && at>now-DAY && at>(tombstones[provider]||0)) outgoing[provider]=at
+      if(permits(provider) && at>now-DAY && at>(tombstones[provider]||0)) outgoing[provider]=at
     }
     let entries=[], size=0
     async function flush(){
@@ -326,27 +333,30 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
       const cipher=await seal(key,payload,context(path))
       check(spec)
       await remote.put(path,cipher)
+      check(spec)
+      for(const entry of entries) knownRemote.set(entry.digest,entry.observedAt)
+      Object.assign(tombstones,outgoing)
       result.exported+=entries.length
       entries=[]
       size=0
     }
     for(const row of rows){
       check(spec)
-      if(!shareable.has(row.provider) || row.observedAt<now-DAY) continue
+      if(mode==='import'||!permits(row.provider) || row.observedAt<now-DAY) continue
       const record=await db.get(address(row.id))
       if(!record) continue
       const localValue=await decrypt(record,row.id)
       if(!localValue.portable || /\b(private|no-store|no-cache)\b/i.test(localValue.headers?.['cache-control']||'') ||
          (localValue.headers?.vary && !/^accept-encoding$/i.test(localValue.headers.vary.trim()))) continue
       const value=transferable(localValue,now)
-      if(!value || value.observedAt<=(received.get(value.digest)?.observedAt||0)) continue
+      if(!value || value.observedAt<=(knownRemote.get(value.digest)||0)) continue
       const length=encode(value).length+1
       if(length>cap-2048) throw invalid()
-      if(size+length>cap-2048) await flush()
+      if(entries.length>=256||size+length>cap-2048) await flush()
       size+=length
       entries.push(value)
     }
-    if(entries.length || (Object.keys(outgoing).length && !result.exported)) await flush()
+    if(mode!=='import'&&(entries.length || (Object.keys(outgoing).length && !result.exported))) await flush()
     const partition=await privacy({scope:identity.profileId})
     const known=new Map(rows.map(row=>[row.digest,row.observedAt]))
     for(const entry of [...received.values()].sort((a,b)=>a.observedAt-b.observedAt).slice(-256)){
@@ -356,6 +366,7 @@ export async function createKnowledge(session,key,identity,db=catalogBackend(ide
       result.imported++
     }
     check(spec)
+    cursor={day,policy:JSON.stringify(providers),known:knownRemote,tombstones}
     return result
   }
   return {resolve,readEpisodes,purge,sync,close,stats:()=>({...counts})}

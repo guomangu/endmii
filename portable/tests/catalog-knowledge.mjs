@@ -96,7 +96,7 @@ function exchange(){
     const session={id:'a',access,signal:new AbortController().signal}
     return createKnowledge(session,key,{...identity,origin:name},createMemoryIndexBackend(),remote)
   }
-  return {pages,device}
+  return {pages,device,remote}
 }
 test('A03–04 encrypted owner exchange across isolated profiles without editorial access',async()=>{
   const {pages,device}=exchange()
@@ -183,4 +183,21 @@ test('Wikidata · libellés mul dans une projection publique non rejouable, sans
   assert.equal(api.canSave(),true)
   assert.deepEqual(await f.db.keys(),[])
   api.close()
+})
+
+test('Échange par phases · une seule lecture, consentement par service et révocation',async()=>{
+  const {device,remote}=exchange()
+  const a=await device('web'),b=await device('mobile')
+  let lists=0
+  const read=remote.list
+  remote.list=path=>{lists++;return read(path)}
+  const providers=['tvmaze']
+  await a.sync({mode:'import',providers})
+  await a.resolve(spec,()=>fresh())
+  assert.equal((await a.sync({mode:'export',providers})).exported,1)
+  assert.equal((await a.sync({mode:'export',providers})).exported,0)
+  assert.equal(lists,2)
+  assert.equal((await b.sync({mode:'import',providers:[]})).imported,0)
+  assert.equal((await b.sync({mode:'import',providers})).imported,1)
+  await assert.rejects(a.sync({mode:'export',allowed:()=>false,providers}),{name:'AbortError'})
 })

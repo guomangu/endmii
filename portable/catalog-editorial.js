@@ -16,10 +16,14 @@ export function seriesDetails(raw){
     language:text(raw.language),country:text((raw.network||raw.webChannel)?.country?.name),
     genres:Array.isArray(raw.genres)?raw.genres.slice(0,12).map(g=>text(g,50)).filter(Boolean):[],
     dates:[date(raw.premiered),date(raw.ended)].filter(Boolean).join(' – '),
-    cast:cast.slice(0,24).map(c=>({name:text(c?.person?.name,90),role:text(c?.character?.name,90),
+    truncated:cast.length>24||episodes.length>2000||episodes.some(e=>!validPosition(e))||undefined,
+    cast:cast.slice(0,24).map(c=>({
+      ...(Number.isSafeInteger(c?.person?.id)&&c.person.id>0?{personId:c.person.id}:{}),
+      ...(Number.isSafeInteger(c?.character?.id)&&c.character.id>0?{roleId:c.character.id}:{}),
+      name:text(c?.person?.name,90),role:text(c?.character?.name,90),
       bio:[date(c?.person?.birthday),text(c?.person?.country?.name,60)].filter(Boolean).join(' · ')})).filter(c=>c.name),
-    coverage:episodes.length>2000||episodes.some(e=>!validPosition(e))?'partial':undefined,
-    episodes:episodes.slice(0,2000).filter(validPosition).map(e=>({
+    coverage:cast.length>24||episodes.length>2000||episodes.some(e=>!validPosition(e))?'partial':undefined,
+    episodes:episodes.slice(0,20000).filter(validPosition).map(e=>({
         ...(Number.isSafeInteger(e.id)&&e.id>0?{id:e.id,showId:raw.id}:{}),
         ...(e.type==='significant_special'||e.type==='insignificant_special'?{special:true}:{}),
         ...(Number.isSafeInteger(e.id)&&e.id>0&&/^https:\/\/static\.tvmaze\.com\/uploads\/images\/medium_landscape\/\d{1,8}\/\d{1,12}\.jpg$/.test(e.image?.medium)?{image:e.image.medium}:{}),
@@ -70,10 +74,26 @@ export function entityDetails(entity,people={}){
       if(label(id)) facts.push({id,property,role,value:label(id),language:text(labels?.fr?.value)?'fr':text(labels?.en?.value)?'en':'mul'})
     }
   }
+  // The relation survives a missing translation. Never guess a rank from
+  // statement order, or choose arbitrarily between competing qualifiers.
+  const relations=new Map()
+  for(const claim of Array.isArray(entity.claims?.P179)?entity.claims.P179.slice(0,60):[]){
+    const id=claim?.mainsnak?.datavalue?.value?.id
+    if(!wikiId(id)||claim.rank==='deprecated') continue
+    const qualifiers=claim.qualifiers?.P1545
+    if(!relations.has(id)) relations.set(id,[])
+    if(Array.isArray(qualifiers)) for(const q of qualifiers.slice(0,12))
+      relations.get(id).push(text(q?.datavalue?.value,48))
+  }
+  const sagaRelations=[...relations].map(([id,ranks])=>{
+    const rank=ranks.length===1&&/^0*[1-9]\d{0,6}$/.test(ranks[0])?Number(ranks[0]):undefined
+    const fact=facts.find(f=>f.id===id&&f.property==='P179')
+    return compact({id,label:label(id),language:fact?.language,rank,rawRanks:rank?undefined:ranks})
+  })
   const cast=[]
   for(const [key,role] of [['P57','Réalisation'],['P161','Interprétation'],['P175','Artiste']]){
     for(const id of references(entity,key).slice(0,12)){
-      if(label(id)) cast.push({name:label(id),role,bio:translated(people[id]?.descriptions,160)})
+      if(label(id)) cast.push({personId:id,roleId:key,name:label(id),role,bio:translated(people[id]?.descriptions,160)})
     }
   }
   // P658 ordering in the response is arbitrary. Only one explicit P1545
@@ -90,7 +110,7 @@ export function entityDetails(entity,people={}){
   const time=values(entity,'P577')[0]||values(entity,'P569')[0]
   const year=time?.precision>=9?/^\+(\d{4})-/.exec(time.time)?.[1]:''
   return compact({id:entity.id,instanceOf,verifiedType,name:translated(entity.labels),summary:translated(entity.descriptions,600),
-    year,dates:year,cast,genres:names('P136'),saga:names('P179')[0],
+    year,dates:year,cast,sagaRelations,genres:names('P136'),saga:names('P179')[0],
     facts,universes:names('P1080'),studios:names('P272'),directors:names('P57'),artists:names('P175'),sagas:names('P179'),
     countries:names('P495'),languages:names('P364'),
     artist:names('P175').join(', '),country:names('P495')[0],language:names('P364')[0],tracks:names('P658'),trackDetails})
@@ -116,6 +136,34 @@ export function commonsPreview(data){
 
 const present=v=>v!=null&&v!==''&&(!Array.isArray(v)||v.length>0)
 const same=(a,b)=>a?.id!=null&&a.id===b?.id&&a.provider===b.provider
+const normalized=value=>String(value??'').normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase()
+function mergeList(key,old,update){
+  const retained=new Map()
+  const labels=new Map()
+  const creditLabel=v=>JSON.stringify([normalized(v.name),normalized(v.role)])
+  if(key==='cast') for(const v of [...old,...update]){
+    if(v.personId==null) continue
+    const label=creditLabel(v), identity=JSON.stringify([v.personId,v.roleId??normalized(v.role)])
+    if(!labels.has(label)) labels.set(label,identity)
+    else if(labels.get(label)!==identity) labels.set(label,null)
+  }
+  for(const v of [...old,...update]){
+    let id=JSON.stringify(v)
+    if(key==='cast') id=v.personId!=null?JSON.stringify([v.personId,v.roleId??normalized(v.role)]):
+      labels.get(creditLabel(v))||creditLabel(v)
+    if(key==='sagaRelations') id=v.id
+    if(key==='facts') id=JSON.stringify([v.id,v.property,v.language])
+    if(key==='trackDetails') id=JSON.stringify([v.parent,v.disc,v.number,v.id])
+    const prev=retained.get(id)
+    if(prev&&typeof v==='object'){
+      const merged={...prev,...compact(v)}
+      if(key==='sagaRelations'&&v.rawRanks) delete merged.rank
+      if(key==='sagaRelations'&&v.rank) delete merged.rawRanks
+      retained.set(id,merged)
+    }else retained.set(id,v)
+  }
+  return [...retained.values()]
+}
 export function mergeFields(previous,update){
   const merged={...previous}
   for(const [key,value] of Object.entries(update)){
@@ -123,10 +171,10 @@ export function mergeFields(previous,update){
     const old=previous?.[key]
     // A partial response may omit either endpoint of the series run.
     if(key==='dates'&&typeof old==='string'&&old.includes(' – ')&&!String(value).includes(' – ')) continue
-    if(Array.isArray(value)&&Array.isArray(old)&&!['episodes','dates'].includes(key)){
-      const retained=new Map(old.map(v=>[JSON.stringify(v),v]))
-      for(const entry of value) retained.set(JSON.stringify(entry),entry)
-      merged[key]=[...retained.values()].slice(0,256)
+    if(Array.isArray(value)&&(Array.isArray(old)||key==='cast')&&!['episodes','dates'].includes(key)){
+      const retained=mergeList(key,Array.isArray(old)?old:[],value)
+      if(retained.length>256){merged.truncated=true;merged.coverage='partial'}
+      merged[key]=retained.slice(0,256)
     }else merged[key]=value
   }
   return merged
@@ -215,7 +263,7 @@ export function projectEditorial(list,item){
         credits:!!(editorial.cast?.length||editorial.directors?.length||editorial.artists?.length),
         illustration:!!(editorial.poster||editorial.image),episodes:complete}
       if(count&&row.type==='series'){
-        if(!complete) editorial.coverage='partial'
+        if(!complete||editorial.truncated) editorial.coverage='partial'
         else delete editorial.coverage
       }
       if(old){
