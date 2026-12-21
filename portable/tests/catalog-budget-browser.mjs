@@ -1,10 +1,11 @@
-// RC40. Reopen a persistent task with 45 exhausted groups in a fresh browser profile.
+// RC40 and RC41. Reopen a persistent task in a fresh browser profile per scenario.
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 import {launchFixture} from './launch-fixture.mjs'
 
 const browser=await launchFixture()
-try{
+async function check(scenario){
+  const {tag,total,blocked,tv}=scenario
   const page=await browser.newPage()
   const origin='http://127.0.0.1:1420'
   let requests=0
@@ -24,7 +25,7 @@ try{
     return route.abort()
   })
   await page.goto(origin)
-  const result=await page.evaluate(async()=>{
+  const result=await page.evaluate(async({total,blocked,tv})=>{
     const {autoEnrich}=await import('./catalog-batch.js')
     const {transferSummary}=await import('./catalog-summary.js')
     const {settings}=await import('./catalog-plan.js')
@@ -36,16 +37,16 @@ try{
     const identity={profileId:'device',prefix:'test',origin:'localhost'}
     const session={id:'synthetic',signal:new AbortController().signal,access:'owner',
       openCatalogKnowledge:()=>createKnowledge(session,key,identity,db)}
-    const config=settings({profile:'standard',enabled:true,automatic:true,providers:['tvmaze']})
+    const config=settings({profile:'standard',enabled:true,automatic:true,providers:['tvmaze','wikidata']})
     configureOnline(session,config)
-    const groups=Array.from({length:51},(_,i)=>[{id:'v'+i,type:'series',group:'g'+i,title:'Horizon '+i,year:2011}])
-    for(let i=0;i<14;i++) groups.push([{id:'p'+i,group:'local'+i,type:'series',title:'Local '+i,year:2011,manual:true}])
+    const groups=Array.from({length:total},(_,i)=>[{id:'v'+i,type:i>=tv&&i<blocked?'film':'series',group:'g'+i,title:'Horizon '+i,year:2011}])
+    for(let i=0;i<65-total;i++) groups.push([{id:'p'+i,group:'local'+i,type:'series',title:'Local '+i,year:2011,manual:true}])
     const taskId=crypto.randomUUID()
     const task=await sha256(JSON.stringify(['task',session.id,taskId]))
     const spent={}
-    for(const [row] of groups.slice(0,45)){
+    for(const [row] of groups.slice(0,blocked)){
       const id=await sha256(JSON.stringify(['group',session.id,taskId,row.group]))
-      spent[id]={spent:3,providers:['tvmaze'],search:1,detail:2}
+      spent[id]={spent:3,providers:[row.type==='film'?'wikidata':'tvmaze'],search:1,detail:2}
     }
     await new Promise((resolve,reject)=>{
       const req=indexedDB.open('endmii-editorial-rate-v1',1)
@@ -54,7 +55,7 @@ try{
       req.onsuccess=()=>{
         const tx=req.result.transaction('rate','readwrite')
         tx.objectStore('rate').put({families:{},generation:0,starts:[],tasks:{
-          [task]:{spent:135,last:Date.now(),groups:spent}}},1)
+          [task]:{spent:3*blocked,last:Date.now(),groups:spent}}},1)
         tx.oncomplete=()=>{req.result.close();resolve()}
         tx.onabort=()=>reject(tx.error)
       }
@@ -66,22 +67,32 @@ try{
     // A distinct explicit selection has its own budget. No automatic task reset.
     const next=await run(crypto.randomUUID(),groups.slice(0,1))
     return {first,next,summary}
-  })
+  },scenario)
   const {first,next,summary}=result
   assert.deepEqual(unexpected,[])
   assert.equal(first.works,65)
-  assert.equal(first.total,51,JSON.stringify(first))
-  assert.equal(first.processed,51)
-  assert.equal(first.errors,45,JSON.stringify(first))
-  assert.equal(first.blocked,45)
+  assert.equal(first.total,total,JSON.stringify(first))
+  assert.equal(first.processed,total)
+  assert.equal(first.errors,blocked,JSON.stringify(first))
+  assert.equal(first.blocked,blocked)
   assert.equal(first.deferred,0)
   assert.equal(first.retryAt,undefined)
-  assert.equal(first.failures.tvmaze.groupBudget,45)
-  assert.match(summary,/TVmaze.*quota par œuvre.*45/)
+  assert.equal(first.failures.tvmaze.groupBudget,tv)
+  assert.ok(summary.includes('TVmaze — quota par œuvre atteint ('+tv+')'))
+  if(blocked>tv){
+    assert.equal(first.failures.wikidata.groupBudget,blocked-tv)
+    assert.ok(summary.includes('Wikidata — quota par œuvre atteint ('+(blocked-tv)+')'))
+  }
+  assert.equal(first.matched,0)
   assert.doesNotMatch(summary,/Horizon|https?:/)
-  assert.equal(first.sent,6)
+  assert.equal(first.sent,total-blocked)
   assert.equal(next.sent,1)
   assert.equal(next.errors,0)
-  assert.equal(requests,7)
-  console.log('RC40 ·',summary,'· nouvelle sélection autorisée')
+  assert.equal(requests,total-blocked+1)
+  console.log(tag,'·',summary,'· nouvelle sélection autorisée')
+  await page.context().close()
+}
+try{
+  await check({tag:'RC40',total:51,blocked:45,tv:45})
+  await check({tag:'RC41',total:64,blocked:56,tv:12})
 }finally{await browser.close()}
