@@ -131,7 +131,7 @@ export async function createArtCache(session,key,identity,db=catalogBackend(iden
 
 // Read the local cache before asking the authorized loader. No URL from the network
 // or a file name can become an image source.
-export function artworkView(session,load,local){
+export function artworkView(session,load,local,onDecoded){
   let pending, generation=0
   const shared=new Map(), urls=new Set(), observers=new Set()
   const cache=()=>pending??=session.openCatalogArt()
@@ -201,7 +201,7 @@ export function artworkView(session,load,local){
         'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;mask-image:linear-gradient(black 50%,transparent)':
         'max-width:100%;height:auto;border-radius:12px'
       await img.decode()
-      if(valid()){node.prepend(img);report('affichée')}
+      if(valid()){node.prepend(img);onDecoded?.();report('affichée')}
     }
     const start=()=>draw().catch(()=>{})
     if(!globalThis.IntersectionObserver){queueMicrotask(start);return}

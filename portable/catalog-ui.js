@@ -1,4 +1,4 @@
-import {scanSummary,transferSummary} from './catalog-summary.js'
+import {progressState,scanSummary,transferSummary} from './catalog-summary.js'
 import {describeFormat} from './catalog-format.js'
 import {centerGroups} from './catalog-centers.js'
 import {createBrowser} from './catalog-browser.js'
@@ -61,6 +61,7 @@ export function mount(session,actions){
     }
   }
   const posterAttempts=new Set(), retryPoster=new Map()
+  let decoded=0
   const art=artworkView(session,async(row,valid,item)=>{
     const {poster,provider}=item
     const commons=provider==='Wikidata'&&config.providers.includes('commons')&&config.providers.includes('wikidata')
@@ -82,7 +83,7 @@ export function mount(session,actions){
   },actions.localArt && ((row,valid)=>{
     const file=source(row)
     if(file && (file.thumbnail||audio(row.type))) return ()=>actions.localArt(file,valid)
-  }))
+  }),()=>{decoded++})
   let removed=[], rules=[]
   const services=[...providerMatrix,{id:'commons',label:'Wikimedia Commons',enabled:true}]
   const availableServices=services.filter(item=>item.enabled).map(item=>item.id)
@@ -302,10 +303,9 @@ export function mount(session,actions){
       loading=offset<rows.length
       catalogVersion++
       if(loading) setTimeout(()=>step(true),0)
-      if(later && !loading){
+      if(later && !loading&&!background&&!activeRun){
         if(progress.status==='done'&&!bar.hidden){
           status()
-
         }
         schedule()
         scheduleAutomatic()
@@ -591,22 +591,19 @@ export function mount(session,actions){
   let history=[], lastSync=0, remoteRevision='', preference, lastPhase, appVisible=!home.hidden
   let sharing, localTimer, channel, pullTimer, background=false, queryPending, detailPending
   const lifetime=new AbortController()
-  const labels={sync:'Synchronisation du coffre',inventory:'Analyse des fichiers',enrich:'Métadonnées',
-    publish:'Enregistrement et publication',project:'Mise à jour de la médiathèque',
-    present:'Affichage des résultats',received:'Catalogue reçu du coffre',paused:'Analyse suspendue',
-    cancelled:'Analyse annulée',partial:'Analyse partielle',failed:'Analyse interrompue',done:'Analyse terminée'}
+  const phaseLabel=phase=>progressState({phase}).label
   const origins={user:'Analyse demandée',drive:'Modifications du Drive',remote:'Catalogue distant',
     local:'Modification locale',resume:'Reprise',choice:'Choix de fiche'}
   function operation(origin,previous){
     return {id:previous?.id||crypto.randomUUID(),origin,attempt:previous?.attempt||0,
-      sequence:0,started:Date.now(),input:session.revision}
+      sequence:0,decoded,started:Date.now(),input:session.revision}
   }
   function notify(run,phase,stats={}){
     if(closed||session.locked||!run||run.cancelled&&phase!=='cancelled') return
     const event={...stats,runId:run.id,origin:run.origin,phase,attempt:run.attempt,sequence:++run.sequence,
       revision:session.revision,generation:projectionVersion}
-    if(run.origin==='drive') event.summary=origins.drive+' · '+(event.summary||labels[phase])
-    const entry={at:Date.now(),elapsed:Date.now()-run.started,runId:run.id,origin:run.origin,
+    if(run.origin==='drive') event.summary=origins.drive+' · '+(event.summary||phaseLabel(phase))
+    const entry={decoded:decoded-run.decoded,at:Date.now(),elapsed:Date.now()-run.started,runId:run.id,origin:run.origin,
       attempt:run.attempt,sequence:run.sequence,phase,input:run.input,output:session.revision,generation:projectionVersion}
     for(const key of ['processed','examined','total','matched','hits','sent','published','received','blocked','added','remaining','works','decoded'])
       if(Number.isSafeInteger(stats[key])) entry[key]=stats[key]
@@ -626,7 +623,7 @@ export function mount(session,actions){
         const counters=Object.entries({examined:'fichiers',added:'ajouts',matched:'fiches',hits:'réponses réutilisées',
           published:'publications',received:'lots reçus',remaining:'en attente',blocked:'bloqués',decoded:'images'})
           .filter(([k])=>row[k]!=null).map(([k,label])=>row[k]+' '+label)
-        log.append(el('li',[new Date(row.at).toLocaleTimeString('fr-FR'),origins[row.origin],labels[row.phase],
+        log.append(el('li',[new Date(row.at).toLocaleTimeString('fr-FR'),origins[row.origin],phaseLabel(row.phase),
           row.runId.slice(0,8)+' · essai '+(row.attempt+1)+' · étape '+row.sequence,
           'Drive '+row.input+' → '+row.output,'projection '+row.generation,row.elapsed+' ms',...counters].join(' · ')))
       }
@@ -654,7 +651,8 @@ export function mount(session,actions){
     if(!valid()||session.revision!==revision) return false
     if(!visible()){pendingRender=true;return true}
     let announced=false
-    while(valid()&&visible()&&(body.contains(document.activeElement)||nav.contains(document.activeElement)||
+    while(valid()&&visible()&&((body.contains(document.activeElement)||nav.contains(document.activeElement))&&
+      (detail||document.activeElement.matches('input,textarea,select,[contenteditable=true]'))||
       home.querySelector('.mc-config[open],.mc-organize[open]'))){
       if(!announced){
         announced=true
@@ -666,6 +664,7 @@ export function mount(session,actions){
     if(!valid()||session.revision!==revision) return false
     if(!visible()){pendingRender=true;return true}
     clearTimeout(updateTimer)
+    const focus=document.activeElement?.dataset.focus
     const scroll=window.scrollY
     const offsets=Array.from(body.querySelectorAll('.mc-episodes,.mc-cast'),rail=>rail.scrollLeft)
     render()
@@ -678,6 +677,8 @@ export function mount(session,actions){
         center&&selection?.version===version&&!selection.groups) continue
       if(!valid()||!visible()) break
       body.querySelectorAll('.mc-episodes,.mc-cast').forEach((rail,i)=>{if(i<offsets.length) rail.scrollLeft=offsets[i]})
+      if(focus&&document.activeElement===document.body)
+        Array.from(home.querySelectorAll('[data-focus]')).find(el=>el.dataset.focus===focus)?.focus({preventScroll:true})
       window.scrollTo(0,scroll)
       await frame()
       if(token===queryToken&&version===projectionVersion&&session.revision===revision&&valid()){
@@ -721,14 +722,15 @@ export function mount(session,actions){
   }
   function receive(origin='remote',force=false){
     if(!owner()||!job.remoteAvailable||activeRun||automaticController||deferredRun||preference===false&&!force) return
-    if(sharing) return sharing
+    if(sharing) return force?sharing.then(()=>receive(origin,true)):sharing
     const run=operation(origin)
     const valid=()=>owner()&&!activeRun
+    clearTimeout(automaticTimer)
     background=true
     sharing=(async()=>{
       try{
         const result=await exchange(force)
-        if(!valid()||!result||!result.received&&!result.published&&!result.blocked&&!force) return
+        if(!valid()||!result||!result.received&&!result.published&&!result.blocked&&result.unchanged&&!force) return
         const ready=await present(valid,run)
         if(!valid()) return
         const phase=result.blocked||!ready?'partial':'received'
@@ -772,6 +774,7 @@ export function mount(session,actions){
     window.addEventListener('pageshow',foreground,{signal:lifetime.signal})
     pullTimer=setInterval(()=>{if(visible()) receive()},45000)
     await receive()
+    scheduleAutomatic()
   }
   let activeRun, queuedRun, retryTimer, deferredRun, followed, remoteCatalog=false, finalNote=''
   const signatureForRun=()=>JSON.stringify([taskId,applied,revision,scanRoots])
@@ -1126,7 +1129,7 @@ export function mount(session,actions){
     bar.dataset.status=busy?'running':finalNote&&lastPhase?lastPhase:status||'idle'
     if(status!=='done') bar.removeAttribute('data-expanded')
     const line=el('div','','actions')
-    const summary=el('strong',({running:'Analyse en cours',paused:'Analyse suspendue',done:busy?(lastPhase==='present'?'Catalogue enregistré · affichage en attente':labels[lastPhase]||'Analyse en cours'):finalNote||'Catalogue local'}[status]||finalNote||'Médias')+
+    const summary=el('strong',({running:'Analyse en cours',paused:'Analyse suspendue',done:busy?(lastPhase==='present'?'Catalogue enregistré · affichage en attente':phaseLabel(lastPhase)||'Analyse en cours'):finalNote||'Catalogue local'}[status]||finalNote||'Médias')+
       ' · '+(processed||0)+(total!=null && !partial?' / '+total:'')+' fichiers examinés'+(partial?' · Couverture partielle':''))
     summary.setAttribute('role','status')
     if(progress.error) summary.append(' · '+progress.error)
@@ -1811,8 +1814,9 @@ export function mount(session,actions){
       if(g.ambiguous) ambiguous++
       duplicates+=Math.max(0,g.duplicates-(old?.duplicates||0))
     }
-    return after.size?[created+' sagas créées',expanded+' enrichies',ordered+' réordonnées',
-      ambiguous+' ambiguës',duplicates+' variantes regroupées'].join(' · '):''
+    return after.size?[created+(created===1?' saga créée':' sagas créées'),expanded+(expanded===1?' enrichie':' enrichies'),
+      ordered+(ordered===1?' réordonnée':' réordonnées'),ambiguous+(ambiguous===1?' ambiguë':' ambiguës'),
+      duplicates+(duplicates===1?' variante regroupée':' variantes regroupées')].join(' · '):''
   }
   function play(list){
     const entries=list.map(source)
