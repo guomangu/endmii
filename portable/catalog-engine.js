@@ -505,6 +505,7 @@ function classify(e,folders,stem,isAudio,neighbours,sequence){
     return row
   }
   if(numeric){
+    if(resolution(Number(label))) return row
     row.absolute=Number(label)
     if(arc&&contextTitle&&!generic.test(contextTitle)&&!neighbours&&row.absolute&&!resolution(row.absolute)){
       row.folderOnly=true
