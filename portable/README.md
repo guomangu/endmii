@@ -521,6 +521,8 @@ Le profil transféré reste en mémoire tant que la connexion propriétaire n’
 
 ## Catalogue virtuel
 
+Après déverrouillage, `catalog-ui.js` vérifie localement la sélection autorisée via `autoEnrich({probe:true})`. Une demande admissible passe par le même inventaire, enrichissement et bilan que le bouton manuel. Une reprise automatique conserve ses crédits. Vérifier avec `node portable/tests/catalog-login-browser.mjs` depuis la racine.
+
 Le crédit de recherche est attaché à la sélection dans `catalog-ui.js`. Les reprises conservent `metadataTaskId`. Le journal de `catalog-scheduler.js` applique les limites de groupe, de tâche et d’appareil. `catalog-batch.js` sépare les refus de départ et les reports temporaires. `catalog-summary.js` ne rend que des compteurs et des causes connues. Une attente `analysisRun` n’interdit pas la réception. Voir les [tests de convergence](tests/README.md#échanges-entre-trois-moteurs).
 
 Le coordinateur `catalog-ui.js` attend le dernier envoi, la sélection du centre et le rendu visible avant de valider la fin via `catalog-summary.js`. Le journal de session conserve au plus 96 étapes sans titres ni chemins. Une nouvelle arrivée possède son propre identifiant. Le propriétaire reçoit les changements à l’ouverture, au retour au premier plan, à la reconnexion et toutes les 45 secondes au premier plan. La notification entre onglets ne transporte aucune fiche.
