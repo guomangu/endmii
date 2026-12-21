@@ -2,6 +2,14 @@
 
 Le bilan de **Fichiers → Analyser ce dossier** sépare les œuvres locales des recherches en ligne. **Détail par dossier** indique les titres associés aux sous-dossiers directs et les sources à identifier. Plusieurs saisons peuvent appartenir à la même série. Un dossier vide ou technique ne crée aucune œuvre. Dans Médias, le nombre de titres de la rubrique Animés ouvre la grille complète.
 
+## Vérifier le classement des animés en RC37
+
+Dans **Transferts**, « 36 œuvres en local · Recherches en ligne 7 / 7 » indique que les sept recherches prévues sont terminées. Les requêtes API et les réponses réutilisées depuis le cache se comptent séparément. Une fiche complète peut demander plusieurs appels. Le classement local reste disponible hors ligne. Pour lire le détail dans Médias, développer **Bilan**, puis **Détail par dossier** après l’analyse d’un dossier.
+
+[Le test Chromium](portable/tests/catalog-anime-browser.mjs) couvre 108 vidéos réparties entre 36 séries dont sept seulement avec titre explicite. Après réouverture hors ligne, l’accès par le nombre de titres présente les 36 œuvres une seule fois. [Le test de recherche](portable/tests/catalog-automatic.mjs) vérifie que le préfixe de diffusion et l’adresse du distributeur ne font pas partie du titre envoyé.
+
+La reproduction Ajin avec six noms MP4 et des annexes simulées passe de six inconnus en RC35 à une série de six positions en RC37. La révision du deuxième épisode est conservée. Le passage par un catalogue chiffré de test, son second scan et la restauration ont été vérifiés sans lecture vidéo. Ces contrôles ne permettent pas de prédire le nombre exact d’œuvres dans une collection réelle.
+
 ## Parcourir Médias
 
 Le sommaire propose les familles présentes dans la bibliothèque. Chaque œuvre apparaît une seule fois sur la page, toutes rangées confondues. Un groupe sans aperçu disponible reste accessible via le sommaire ou un lien. La page du groupe contient tous ses titres. Les trois raccourcis du menu Médias ouvrent des sélections locales, y compris avant toute analyse. Images utilise les miniatures disponibles et l’année de modification ou d’import, sans déduire une date de prise de vue. **Dossiers** relie les titres par leur dossier parent et ses ancêtres accessibles. Deux dossiers homonymes restent distincts. Les dossiers de saison peuvent préciser une numérotation compatible sans remplacer une identification contradictoire. Les répertoires conservent toutes ses appartenances. La recherche et les filtres réduisent la sélection. Ouvrir une fiche puis revenir replace le focus sur la carte consultée. Sur Android le bouton système suit ce parcours. Les rôles disponibles sont visibles dans **Distribution**. Utiliser les raccourcis de saison, puis les flèches ou le balayage pour parcourir les épisodes. Les commandes secondaires de la fiche sont dans **Plus d’options**. Pour corriger le classement, ouvrir **Gérer la bibliothèque**.
