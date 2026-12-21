@@ -170,11 +170,29 @@ test('Une fiche isolée retrouve sa série ou son album sans élargir les droits
   }
 })
 
-test('Saga parente · ordre conservé, aucun doublon, groupe révoqué ou œuvre courante',()=>{
+test('Saga parente · œuvre courante à sa place, sans doublon ni groupe révoqué',()=>{
   const film=id=>({id,type:'film',group:id})
   const first=film('a'), a=[first], b=[film('b')], c=[film('c')], d=[film('d')], stale=[film('e')]
   const groups=new Map([a,b,c,d].map(list=>[displayKey(list[0]),list]))
   const saga={id:'s',label:'Saga',items:[c,a,d,stale,b,c]}
   const result=parentMedia(first,groups,row=>row.id!=='d',[saga,{...saga,items:[b,c]}])
-  assert.deepEqual(result,{siblings:a,sagas:[{id:'s',label:'Saga',items:[c,b]}]})
+  assert.deepEqual(result,{siblings:a,sagas:[{id:'s',label:'Saga',items:[c,a,b]}]})
+})
+
+test('Dossier direct · ordre naturel, variantes, déplacements, révocation et priorité à la saga',()=>{
+  const movie=(id,title)=>({id,title,group:title,type:'film',parent:'d'})
+  const a=[movie('a','Film 10')], b=[movie('b','Film 2'),movie('v','Film 2')]
+  const c=[movie('c','Autre')], d=[{...movie('s','Série'),type:'series'}]
+  const groups=new Map([a,b,c,d].map(work=>[displayKey(work[0]),work]))
+  const files=new Map([...groups.values()].flat().map(row=>[row.id,{...row}]))
+  files.set('d',{id:'d',name:'Films',folder:true})
+  files.get('c').parent='elsewhere'
+  const project=(sagas=[])=>parentMedia(a[0],groups,row=>files.get(row.id),sagas).sagas
+  assert.deepEqual(project(),[{id:'["folder","d"]',label:'Films',items:[b,a],folder:true}])
+  files.get('v').trashed=true
+  assert.deepEqual(project()[0].items,[[b[0]],a])
+  const saga={id:'saga',label:'Collection',items:[a,c]}
+  assert.deepEqual(project([saga]),[saga])
+  files.delete('d')
+  assert.deepEqual(project(),[])
 })
