@@ -64,8 +64,14 @@ async function verify(browser,width,count){
     const updated=[]
     for(const row of rows) if(row.title.startsWith('Orbite ')){
       const genres=['Aventure']
+      if(Number(row.title.slice(7))<=7) genres.push('Thriller')
       if(['Orbite 1','Orbite 2'].includes(row.title)) genres.push('Comédie dramatique')
       updated.push({...row,editorial:{genres}})
+    }
+    for(const row of rows) if(sagas.get('Jason Bourne')===row.parent){
+      updated.push({...row,editorial:{provider:'Wikidata',id:'Q'+row.year,
+        summary:'Résumé du film seul',directors:['Camille Test'],studios:['Studio Test'],genres:['Espionnage'],
+        sagaRelations:[{id:'Q321',label:'Jason Bourne',summary:'Une saga d’espionnage synthétique.'}]}})
     }
     // Simulate RC37 on mobile, where the release directory was part of the key.
     if(innerWidth===390) for(const row of rows) if(row.title==='Inside No 9'){
@@ -79,6 +85,9 @@ async function verify(browser,width,count){
   const series=page.locator('.mc-family[data-family=series] .mc-rail')
   const cards=series.locator('.mc-card')
   await sagas.locator('.mc-saga-card').first().waitFor()
+  const ordered=await page.locator('.mc-family[data-family=film] .mc-rail').evaluateAll(lines=>
+    lines.map(line=>line.getAttribute('aria-label')).filter(label=>['Thriller','Aventure','Comédie dramatique'].includes(label)))
+  assert.deepEqual(ordered,['Aventure','Thriller','Comédie dramatique'])
   const genre=page.locator('.mc-rail[aria-label="Comédie dramatique"]')
   await genre.scrollIntoViewIfNeeded()
   assert.deepEqual((await genre.locator('.mc-card > span').allTextContents()).sort(),['Orbite 1','Orbite 2'])
@@ -95,6 +104,19 @@ async function verify(browser,width,count){
   const films=page.locator('.mc-grid .mc-card > span')
   await films.first().waitFor()
   assert.deepEqual(await films.allTextContents(),['La Mémoire dans la peau','La Mort dans la peau'])
+  const summary=page.locator('.mc-saga-summary')
+  await summary.waitFor()
+  assert.match(await summary.innerText(),/Une saga d’espionnage synthétique/)
+  assert.doesNotMatch(await summary.innerText(),/Résumé du film seul/)
+  assert.equal(await summary.locator('a').getAttribute('href'),'https://www.wikidata.org/wiki/Q321')
+  for(const [axis,label] of [['directors','Camille Test'],['studios','Studio Test'],['genres','Espionnage']]){
+    await summary.locator('[data-axis='+axis+'] button').filter({hasText:label}).click()
+    await page.locator('.mc-body h2').filter({hasText:label}).waitFor()
+    assert.deepEqual((await films.allTextContents()).sort(),['La Mort dans la peau','La Mémoire dans la peau'])
+    await page.goBack()
+    await summary.waitFor()
+    assert.deepEqual(await films.allTextContents(),['La Mémoire dans la peau','La Mort dans la peau'])
+  }
   await page.goBack()
   await series.scrollIntoViewIfNeeded()
   await cards.first().waitFor()
