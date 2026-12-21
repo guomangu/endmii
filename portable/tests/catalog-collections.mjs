@@ -86,3 +86,28 @@ test('95 vidéos · distinguer un titre local, un film daté et un simple numér
     assert.equal(rows.filter(row=>automaticIdentity(row)).length,style==='date'?95:0)
   }
 })
+
+for(const name of ['[ Torrent911.cc ] Aube.2011.MULTi.VFF.1080p.BluRay.x265.AC3-GROUP.mkv',
+  'Aube.2011.1080p.WEB-DL.DDP5.1.H.264-SCENE.mkv']){
+  test('Film daté · seul le titre nettoyé est admissible · '+name,()=>{
+    const [row]=collection('Films',[name]).rows
+    assert.deepEqual([row.type,row.title,row.year],['film','Aube',2011])
+    assert.equal(automaticIdentity(row)?.term,'Aube')
+  })
+}
+
+test('Un préfixe 007 fait partie du titre',()=>{
+  const [row]=collection('Marvel',['007 Spectre (2015).mkv']).rows
+  assert.equal(row.title,'007 Spectre')
+  assert.equal(automaticIdentity(row)?.term,'007 Spectre')
+})
+
+test('Suffixes techniques · aucune fuite de capture, nom privé, numéro ou texte inconnu',()=>{
+  const file=title=>'[ Torrent911.cc ] '+title+'.2011.MULTi.VFF.1080p.BluRay.x265.AC3-GROUP.mkv'
+  const {rows}=collection('Films',[file('VID_20200101'),file('Vacances'),file('01'),'Aube.2011.1080p.Vacances.mkv'])
+  assert.equal(rows.length,4)
+  for(const row of rows) assert.equal(automaticIdentity(row),undefined,row.name)
+  const [series]=collection('Séries',[file('Aube.S01E02')]).rows
+  assert.equal(series.type,'series')
+  assert.deepEqual(series.episodes,[2])
+})
