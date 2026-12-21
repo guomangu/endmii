@@ -83,7 +83,15 @@ export function isVerified(row){
 // when a local component contains incompatible editions or adaptations.
 export function resolveWorks(rows){
   const result=new Map(),components=new Map(),roots=new Map()
-  for(const row of rows){
+  // A projection may be fed back by a filtered center. Recompute aliases
+  // from current evidence only, keeping references for unchanged cards.
+  const projected=new Map()
+  for(let row of rows){
+    if(row.workIdentity!==undefined||row.workConflict!==undefined){
+      projected.set(row.id,row)
+      const {workIdentity,workConflict,...source}=row
+      row=source
+    }
     result.set(row.id,row)
     if(!['series','film','music'].includes(row.type)||row.removed||!usable(row.group)||row.group===row.id) continue
     const local=row.group
@@ -128,6 +136,11 @@ export function resolveWorks(rows){
   for(const [workIdentity,lists] of roots){
     if(lists.length<2) continue
     for(const list of lists) for(const row of list) result.set(row.id,{...row,workIdentity})
+  }
+  for(const [id,before] of projected){
+    const after=result.get(id)
+    if(after.workIdentity===before.workIdentity&&after.workConflict===before.workConflict)
+      result.set(id,before)
   }
   return result
 }
