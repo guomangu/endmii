@@ -58,3 +58,20 @@ export function scanSummary(rows,index,roots,allowed,breakdown=false){
   }
   return {works:works.size,series:series.size,files,unknown,bonus,folders}
 }
+
+// The denominator is a queue of provider lookups, never the number of local works.
+export function transferSummary(stats,works=stats.works){
+  const count=n=>Number.isSafeInteger(n)&&n>=0?n:0
+  const amount=(n,word)=>count(n)+' '+word+(count(n)>1?'s':'')
+  const parts=[]
+  if(works!=null) parts.push(amount(works,'œuvre')+' en local')
+  if(stats.stopped) parts.push('Recherche interrompue')
+  if(stats.total) parts.push((stats.total===1?'Recherche en ligne':'Recherches en ligne')+' '+count(stats.processed)+' / '+count(stats.total))
+  else parts.push(stats.phase==='done'?'Aucune recherche en ligne':'Préparation des recherches')
+  if(stats.sent) parts.push(amount(stats.sent,'requête')+' API')
+  if(stats.hits) parts.push(amount(stats.hits,'réponse')+' en cache')
+  if(stats.matched||stats.phase==='done') parts.push(amount(stats.matched,'association'))
+  if(stats.queued) parts.push(count(stats.queued)+' en attente')
+  if(stats.errors) parts.push(amount(stats.errors,'erreur'))
+  return parts.join(' · ')
+}

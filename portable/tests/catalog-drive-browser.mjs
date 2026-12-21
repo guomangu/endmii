@@ -136,7 +136,7 @@ try{
   await page.waitForFunction(()=>window.release!==undefined,null,{timeout:15000})
   const transfer=page.locator('#transfer-summary #catalog-transfer')
   await transfer.waitFor()
-  assert.match(await transfer.innerText(),/1 requête/)
+  assert.match(await transfer.innerText(),/1 œuvre en local.*Recherche en ligne 0 \/ 1.*1 requête/)
   assert.ok(await home.isHidden())
   await page.screenshot({path:'target/qa-v4/transfer.png'})
   await page.evaluate(()=>window.release())

@@ -792,11 +792,11 @@ aside,.tools{gap:.6rem}
 #catalog-transfer{overflow-wrap:anywhere}
 #catalog-meter{display:block;width:100%;margin:.25rem 0 0;height:.5rem}
 #transfers:not([open]) #transfer-summary:has(#catalog-transfer:not([hidden])){
-  height:4rem;overflow:hidden;position:relative;padding-bottom:1rem
+  min-height:4rem;position:relative;padding-bottom:1rem
 }
 #transfers:not([open]) #catalog-meter{position:absolute;inset:auto 0 .4rem}
 @media(max-width:850px){
-  #transfers:not([open]) #transfer-summary:has(#catalog-transfer:not([hidden])){height:5.25rem}
+  #transfers:not([open]) #transfer-summary:has(#catalog-transfer:not([hidden])){min-height:5.25rem}
   #catalog-home .mc-nav:has(.mc-config:not([open]):only-child){margin-block:0}
 }
 

@@ -1,4 +1,4 @@
-import {scanSummary} from './catalog-summary.js'
+import {scanSummary,transferSummary} from './catalog-summary.js'
 import {describeFormat} from './catalog-format.js'
 import {centerGroups} from './catalog-centers.js'
 import {createBrowser} from './catalog-browser.js'
@@ -271,7 +271,14 @@ export function mount(session,actions){
       loading=offset<rows.length
       catalogVersion++
       if(loading) setTimeout(()=>step(true),0)
-      if(later && !loading){if(progress.status==='done'&&!bar.hidden) status();schedule();scheduleAutomatic()}
+      if(later && !loading){
+        if(progress.status==='done'&&!bar.hidden){
+          status()
+          if(!automaticController) actions.mediaProgress?.({phase:'done',works:scanWorks,examined:progress.processed,total:progress.total})
+        }
+        schedule()
+        scheduleAutomatic()
+      }
     }
     step()
   }
@@ -455,7 +462,7 @@ export function mount(session,actions){
       const report=(stats,phase='online')=>{
         if(!valid()) return
         const summary=phase==='done'?reportText(stats,linked,localTitles):'Recherche des fiches · '+stats.processed+' / '+stats.total
-        actions.mediaProgress?.({...stats,phase})
+        actions.mediaProgress?.({...stats,phase,summary:transferSummary({...stats,phase},scanWorks)})
         if(!valid()) return
         autoStatus.textContent=results.textContent=summary
         if(phase!=='done') return
@@ -525,7 +532,7 @@ export function mount(session,actions){
     }
   }
   let previousCatalog=false
-  let scanRoots, rescan, askConsent=false, decided=false, refreshing=false
+  let scanWorks, scanRoots, rescan, askConsent=false, decided=false, refreshing=false
   const prompt=el('section','','mc-consent')
   const analysis=el('div','','actions')
   bar.replaceChildren(prompt,analysis)
@@ -542,6 +549,7 @@ export function mount(session,actions){
   async function start(roots){
     stopAutomatic()
     if(progress.status==='running') roots=progress.roots===null || roots===null?null:[...new Set([...progress.roots,...roots])]
+    scanWorks=undefined
     scanRoots=roots
     askConsent=session.access==='owner' && !decided && !config.automatic
     clearTimeout(rescan)
@@ -597,7 +605,7 @@ export function mount(session,actions){
     }else{
       clearTimeout(timer)
       timer=null
-      if(scanning) actions.mediaProgress?.({phase:progress.error?'error':'done',examined:progress.processed,total:progress.total})
+      if(scanning) actions.mediaProgress?.({phase:progress.error?'error':'done',works:scanWorks,examined:progress.processed,total:progress.total})
       scheduleAutomatic()
       if(scanning && !refreshing && !detail && !home.hidden && !loading && window.scrollY<100) render()
       else if(scanning || refreshing) schedule()
@@ -661,6 +669,7 @@ export function mount(session,actions){
     if(status==='done'){
       if(!loading&&revision===session.revision){
         const local=localSummary()
+        scanWorks=local.works
         summary.append(' · '+local.works+' œuvre'+(local.works>1?'s':'')+' en local'+
           (local.series?' dont '+local.series+' série'+(local.series>1?'s':''):'')+
           (local.unknown?' · '+local.unknown+' à identifier':'')+(local.bonus?' · '+local.bonus+' bonus':''))

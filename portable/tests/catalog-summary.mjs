@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {scanSummary} from '../catalog-summary.js'
+import {scanSummary,transferSummary} from '../catalog-summary.js'
 
 test('Le bilan distingue dossiers, saisons partagées, annexes et fichiers sans identité',()=>{
   const folders=['root','s1','s2','empty','sample.trickplay','private','inner','bonus']
@@ -13,4 +13,10 @@ test('Le bilan distingue dossiers, saisons partagées, annexes et fichiers sans 
   assert.deepEqual([result.files,result.works,result.series,result.unknown,result.bonus],[4,1,1,1,1])
   assert.deepEqual([...result.folders.keys()],['s1','s2','empty','sample.trickplay','bonus'])
   assert.deepEqual([...result.folders.values()].map(part=>part.files),[2,1,0,0,1])
+})
+
+test('Transferts sépare les recherches des œuvres locales et des associations',()=>{
+  const text=transferSummary({phase:'done',works:36,processed:7,total:7,sent:7,hits:2,matched:2})
+  assert.equal(text,'36 œuvres en local · Recherches en ligne 7 / 7 · 7 requêtes API · 2 réponses en cache · 2 associations')
+  assert.match(transferSummary({phase:'done',works:36,total:0}),/^36 œuvres en local · Aucune recherche en ligne/)
 })
