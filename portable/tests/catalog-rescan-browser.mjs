@@ -128,6 +128,12 @@ async function verify(browser,width){
   await page.evaluate(()=>{expire();steps.length=0;window.running=scan()})
   await page.waitForFunction(()=>window.release!==undefined)
   assert.ok(!(await state()).steps.includes('done'))
+  const progress=page.locator('#catalog-progress')
+  const visible=await progress.innerText()
+  assert.match(visible,/Recherche des fiches · 0 \/ 1 recherche\b/)
+  assert.match(visible,/Classement local · 0 nouveaux · 2 réutilisés/)
+  // Copying the panel as plain text must not concatenate the two counters.
+  assert.doesNotMatch(await progress.textContent(),/Recherche des fiches · 0 \/ 10 nouveaux/)
   await page.evaluate(()=>{release();return running})
   const second=await state()
   assert.notEqual(await page.evaluate(()=>readTask()),firstTask)
