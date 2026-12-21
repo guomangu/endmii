@@ -18,7 +18,9 @@ const search=x=>text(x).normalize('NFD').replace(/\p{M}/gu,'').replace(/×/g,'x'
 const isolate=r=>r.separated||r.veto||r.rejectedGroups?.includes(r.group)
 const identity=r=>JSON.stringify([r.type,isolate(r)?r.id:displayKey(r)])
 const structural=/^(?:mon drive|drive|vf|vostfr|(?:[248]k|\d{3,4}p)(?: uhd)?)$/i
-export const homeGroups=f=>f.id==='folder'?f.groups.filter(g=>!g.structural||g.pinned):f.groups
+export const homeGroups=f=>f.id==='saga'?[]:
+  f.id==='series'||f.id==='anime'?[f.catalogue]:
+  f.id==='folder'?f.groups.filter(g=>!g.structural||g.pinned):f.groups
 const year=([r])=>Number(r.year||r.editorial?.year)||Infinity
 
 export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],folderById}={}){
@@ -31,7 +33,7 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
     seen.set(row.id,row)
     files.set(row.id,file)
   }
-  for(const row of resolveWorks(seen.values()).values()){
+  for(const row of resolveWorks(seen.values(),folderById).values()){
     const id=identity(row)
     if(!works.has(id)) works.set(id,[])
     works.get(id).push(row)
@@ -175,9 +177,15 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
 // Allocate the entire logical page before mounting any of its rails.
 export function allocate(groups){
   const priority=g=>g.id.startsWith('["resume",')?0:g.pinned?1:/^\["(?:folder|resolution|language|format)",/.test(g.id)?3:2
-  const rows=groups.slice().sort((a,b)=>priority(a)-priority(b)||
-    a.items.length-b.items.length||Number(a.id.endsWith(':all'))-Number(b.id.endsWith(':all')))
+  // The complete series rails own their titles before any overlapping facets.
   const owner=new Map()
+  const rows=groups.filter(group=>{
+    if(group.id!=='anime:all'&&group.id!=='series:all') return true
+    group.visible=group.items.filter(work=>!owner.has(work))
+    for(const work of group.visible) owner.set(work,null)
+    return false
+  }).sort((a,b)=>priority(a)-priority(b)||
+    a.items.length-b.items.length||Number(a.id.endsWith(':all'))-Number(b.id.endsWith(':all')))
   // Find an augmenting path for each first card. A previous group may
   // exchange its card but can never lose its only preview.
   for(const start of rows){
@@ -186,6 +194,7 @@ export function allocate(groups){
     search: for(const group of queue){
       for(const work of group.items){
         const previous=owner.get(work)
+        if(previous===null) continue
         if(previous){
           if(!via.has(previous)){
             via.set(previous,[group,work])
@@ -203,7 +212,7 @@ export function allocate(groups){
       }
     }
   }
-  for(const [work,group] of owner) group.visible.push(work)
+  for(const [work,group] of owner) if(group) group.visible.push(work)
   // Fill remaining slots fairly without rescanning large groups.
   const cursor=new Map()
   for(let turn=1;turn<10;turn++) for(const group of rows){
@@ -215,17 +224,6 @@ export function allocate(groups){
     owner.set(work,group)
     group.visible.push(work)
     cursor.set(group,i+1)
-  }
-  // Keep the first grid page of series reachable in the rail, after sharing
-  // previews fairly with all other sections. Never duplicate a reserved card.
-  for(const group of rows){
-    if(group.id!=='anime:all'&&group.id!=='series:all') continue
-    for(const work of group.items){
-      if(group.visible.length>=48) break
-      if(owner.has(work)) continue
-      owner.set(work,group)
-      group.visible.push(work)
-    }
   }
   for(const group of rows){
     if(group.visible.length>1) group.visible=group.items.filter(work=>owner.get(work)===group)

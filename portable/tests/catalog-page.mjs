@@ -141,3 +141,16 @@ test('36 animés dont 7 enrichis restent accessibles sans dupliquer les cartes e
   assert.equal(new Set(cards.map(([r])=>r.group)).size,36)
   assert.ok(cards.every(list=>list.length===2))
 })
+
+test('Les séries ont une rangée complète même sous de nombreuses facettes et au-delà de 48 titres',()=>{
+  const works=Array.from({length:252},(_,i)=>[{
+    id:'v'+i,group:'series'+i,type:'series',title:'Série '+i,season:1,episodes:[1],
+    genre:'Genre '+i%24,quality:'720p',year:2022,resume:20,saga:'Cycle '+i%25
+  }])
+  const page=projectPage(works)
+  const rail=page.families.find(f=>f.id==='series').catalogue
+  assert.equal(rail.visible.length,252)
+  assert.equal(displayed(page).length,252)
+  assert.equal(new Set(displayed(page).map(row=>row.id)).size,252)
+  assert.equal(page.families.find(f=>f.id==='saga').groups.length,25)
+})
