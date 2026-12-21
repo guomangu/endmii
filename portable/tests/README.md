@@ -1,5 +1,7 @@
 # Vérification du client portable
 
+Pour Médias V4, lancer `node --test portable/tests/catalog-page.mjs` puis `node portable/tests/catalog-v4-browser.mjs`. La projection couvre les appartenances et l’unicité jusqu’à 50 000 entrées. Le parcours Chromium contrôle les familles, les filtres et les retours hors ligne à 320, 390, 768 et 1 366 px. Les captures restent dans `target/qa-v4/` hors Git. Les tests historiques ouvrent **Gérer la bibliothèque** pour couvrir les actions avancées.
+
 Depuis la racine avec le commit a302211 disponible, lancer `node portable/tests/catalog-upgrade-browser.mjs`. Chromium vérifie la migration depuis les modules RC31, la restauration, le reclassement, la création à neuf, le choix de version, la diffusion vérifiée et le retour hors ligne aux deux largeurs. Les captures synthétiques restent sous `target/qa-rc32/`, hors Git. Compléter par les scénarios de consentement et de diffusion ci-dessous.
 
 Depuis la racine, `node portable/tests/relaunch.mjs` impose un envoi séquentiel pour interrompre la connexion après un seul bloc confirmé et vérifier la reprise après réouverture. Compléter avec `node --test portable/tests/parallel-upload.mjs` pour les transferts concurrents.
