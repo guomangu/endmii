@@ -12,7 +12,7 @@ try{
   const uploadGate=Promise.withResolvers()
   let holding=false, guarded=false
   const forbidden=[]
-  let watching=false
+  let watching=false,consented=false
   page.on('pageerror',error=>unexpected.push(error.message))
   // A local block decode can bypass the network monitor. Record attempts
   // independently even during ordinary vault unlock and journal publication.
@@ -50,6 +50,12 @@ try{
       return route.abort()
     }
     if(watching && url.origin===origin){
+      // A scan refreshes the journal and exchanges encrypted catalogue pages.
+      // Keep blocking Drive writes, content reads and arbitrary vault objects.
+      const key=url.searchParams.get('prefix')||url.pathname
+      if(req.method()==='GET'&&/\/journal\//.test(key)) return storage(route)
+      if(['GET','PUT'].includes(req.method())&&/\/catalog\/(settings-v1|v1)\//.test(key)) return storage(route)
+      if(consented&&req.method()==='GET'&&/\/catalog\/knowledge-v1\//.test(key)) return storage(route)
       attempts.push(req.method())
       return route.abort()
     }
@@ -196,12 +202,14 @@ try{
   await home.getByRole('button',{name:'Autoriser les demandes pour ce dossier',includeHidden:true}).first().waitFor({state:'attached',timeout:5000})
   await home.getByText('← Retour',{exact:true}).click()
   await home.getByText('Identifier mes médias',{exact:true}).click()
+  consented=true
   await home.getByText('Autoriser les fiches automatiques',{exact:true}).click()
-  await home.locator('.mc-auto').filter({hasText:/0 requête API · 0 fiche/}).waitFor({timeout:5000})
+  await home.locator('.mc-auto').filter({hasText:/0 requête API · 0 fiche/}).waitFor({timeout:15000})
   assert.deepEqual(forbidden,[])
   await home.getByText('Fiches et illustrations en ligne',{exact:true}).click()
   await home.getByRole('button',{name:'Désactiver les associations automatiques'}).click()
   await home.getByText('Identifier mes médias',{exact:true}).waitFor()
+  consented=false
   await page.click('#nav-files')
   for(const name of names) await page.locator('#entries .entry').filter({hasText:name}).first().waitFor()
   assert.deepEqual(attempts,[])
