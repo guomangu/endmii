@@ -117,3 +117,7 @@ Le scénario T16 passe d’une piste dont le cache répond tardivement au morcea
 Le groupe Chromium de `ci.sh` inclut la sélection de dossier. Avec Firefox installé par Playwright, `GUUU_TEST_FIREFOX=1` ajoute six parcours de partage, association, transfert de profil et sélection de dossier. Voir les [tests portables](../portable/tests/README.md#codes-consentement-et-grands-partages).
 
 La CI exerce aussi le collage GUUU2 depuis une origine locale vers le ZIP extrait avec S3 simulé et les cas AVI, MKV et reprise du lecteur. Pour reproduire le collage, exécuter `GUUU_TEST_WEB_ROOT=/chemin/du/zip-extrait node portable/tests/direct-pairing-browser.mjs`. Définir aussi `GUUU_TEST_SENDER_ROOT` pour utiliser les modules d’un ancien Drive.
+
+### Retour au client RC55
+
+Depuis la racine avec Node 22, Git et tar, lancer `node tests/pub-compat.mjs --bench`. Le dépôt doit contenir le commit local SHA-256 `b003236`. Un processus lance ses modules extraits par git archive dans un répertoire temporaire et prépare deux comptes fictifs v1 et v2. Trois processus relisent les mêmes objets avec le moteur historique, le moteur courant et le moteur historique. Les inventaires SHA-256 et les octets en clair sont contrôlés. Fetch est interdit, les appels sont comptés à l’interface S3 simulée. Ce test ne couvre ni IndexedDB ni le pont natif. L’option de mesure alterne dix ouvertures par moteur et échoue au-delà de 10 % de régression médiane.
