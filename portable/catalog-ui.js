@@ -99,7 +99,7 @@ export function mount(session,actions){
   }
   function reportText(stats,linked,localTitles){
     const amount=(n,unit)=>n+' '+unit+(n>1?'s':'')
-    const summary=[amount(stats.examined,'fichier'),amount(stats.works,'œuvre')+' en local',amount(stats.sent,'requête')+' API',amount(stats.matched,'fiche')]
+    const summary=[amount(stats.examined,'fichier'),amount(stats.works,'œuvre')+' en local',amount(stats.sent,'requête')+' API',amount(stats.matched,'fiche')+(stats.matched>1?' enrichies':' enrichie')]
     summary.push(amount(stats.total,'recherche')+' en ligne prévue'+(stats.total>1?'s':''))
     if(linked) summary.push(linked+(linked===1?' épisode lié':' épisodes liés'))
     if(localTitles) summary.push(localTitles+(localTitles===1?' titre local conservé':' titres locaux conservés'))
@@ -108,7 +108,7 @@ export function mount(session,actions){
       if(n>0 && Object.hasOwn(reasonLabels,code)) summary.push(reasonLabels[code]+' ('+n+')')
     }
     if(stats.stopped) summary.push('Recherche interrompue')
-    if(!stats.requested) summary.push('Aucune recherche lancée. Vérifiez le classement et les autorisations.')
+    if(!stats.requested) summary.push('Aucune nouvelle requête nécessaire ou autorisée.')
     return summary.join(' · ')
   }
   autoStatus.setAttribute('role','status')
@@ -514,9 +514,6 @@ export function mount(session,actions){
           }
           autoStatus.append(picker)
         }
-        if(stats.stopped || stats.errors) autoStatus.append(button('Réessayer les recherches',()=>{
-          if(valid() && runSignature===signature) return runAutomatic(signature)
-        }))
       }
       // Snapshot the keys, because updating a row can remove and reinsert its group.
       const ids=[...groups.keys()]
@@ -679,7 +676,8 @@ export function mount(session,actions){
     if(roots===null||folders.length) followed=combine(followed,roots===null?null:folders)
     await checkpoint('inventory',{automaticRoots:roots,followedRoots:followed})
     if(!alive(run)) return
-    const baseline=scanSummary(rows,actions.index(),roots,allowed)
+    const baseline={series:new Set(),episodes:new Set()}
+    scanSummary(rows,actions.index(),roots,allowed,false,baseline)
     await job.start(roots)
     if(!alive(run)||progress.status!=='done'){if(progress.error) actions.mediaProgress?.({phase:'error'});return}
     const ready=async()=>{
@@ -703,15 +701,21 @@ export function mount(session,actions){
     const delayed=network||changed||stats?.retryAt>Date.now()||stats?.errors>(stats?.blocked||0)
     const incomplete=delayed||progress.partial||stats?.blocked>0
     const date=snapshot?.at?new Date(snapshot.at).toLocaleString('fr-FR'):'date inconnue'
-    const after=scanSummary(rows,actions.index(),roots,allowed)
+    const after={series:new Set(),episodes:new Set()}
+    scanSummary(rows,actions.index(),roots,allowed,false,after)
     const growth=(key,label)=>{
-      const added=after[key]-baseline[key]
-      return added>0?'+'+added+' '+label+(added>1?'s':''):''
+      let added=0
+      for(const identity of after[key]) if(!baseline[key].has(identity)) added++
+      return '+'+added+' '+label+(added>1?'s':'')
     }
+    // Count failed or unprocessed lookups, excluding permanent refusals.
+    const postponed=delayed&&stats?Math.max(0,(stats.reasons?.error||stats.errors||0)-
+      (stats.blocked||0)+(stats.total||0)-(stats.processed||0)):0
     const note=[incomplete?'Analyse partielle':'Analyse terminée',
       snapshot?'Instantané du Drive · '+date:'',
       growth('series','série'),growth('episodes','épisode'),
       network?'Synchronisation en attente':'',
+      postponed?postponed+(postponed===1?' recherche reportée':' recherches reportées'):'',
       stats?.blocked?stats.blocked+' recherche(s) bloquée(s)':'',
       stats?.retryAt>Date.now()?'Nouvel essai à partir du '+new Date(stats.retryAt).toLocaleString('fr-FR'):'',
       !online||!config.automatic?'Enrichissement en ligne désactivé':''].filter(Boolean).join(' · ')
@@ -1061,6 +1065,9 @@ export function mount(session,actions){
   home.addEventListener('focusout',()=>{
     if(pendingRender) queueMicrotask(()=>{if(pendingRender) detail?showUpdates():schedule()})
   },{signal:session.signal})
+  home.addEventListener('toggle',event=>{
+    if(pendingRender&&!event.target.open&&event.target.matches('.mc-config,.mc-organize')) showUpdates()
+  },{capture:true,signal:session.signal})
   function change(name){
     if(name!=='Accueil') managing=true
     organize.reset()
@@ -1224,7 +1231,7 @@ export function mount(session,actions){
     const poster=el('div'), details=el('div')
     group.append(poster,details)
     body.append(group)
-    const name=(!first.manual&&item?.name)||title(first)
+    const name=lastCard?.perFile?source(first).name:(!first.manual&&item?.name)||title(first)
     poster.className='mc-cover mc-detail-cover'
     poster.setAttribute('aria-hidden','true')
     poster.dataset.mark=Array.from(name||'')[0]||''
@@ -1779,7 +1786,8 @@ export function mount(session,actions){
       }
     }else delete home.dataset.center
     if(detail && active.has(detail)){
-      const primary=active.get(detail).filter(source)
+      // A file card owns its detail, including its preview and edit actions.
+      const primary=active.get(detail).filter(row=>source(row)&&(!lastCard?.perFile||lastCard.source===row.id))
       if(!primary.length){detail=null;return render()}
       showDetail(primary)
       // Secondary editions remain distinct from the main group for bulk changes.
@@ -1932,7 +1940,7 @@ export function mount(session,actions){
       for(const list of windowed?items:items.slice(start,start+(rail?12:24))){
         const row=['Reprendre','À suivre'].includes(label)?list[0]:representative(list)
         const card=button('',()=>{
-          lastCard={id:displayKey(row),label:id,source:row.id,scroll:line.scrollLeft,y:window.scrollY}
+          lastCard={id:displayKey(row),label:id,source:row.id,perFile:fileMode.checked,scroll:line.scrollLeft,y:window.scrollY}
           detail=displayKey(row);render()
           body.querySelector('button')?.focus()
         },'mc-card')
@@ -2076,7 +2084,7 @@ export function mount(session,actions){
     if(lastCard && !detail){
       const target=Array.from(body.querySelectorAll('.mc-card')).find(node=>{
         const identity=cardIdentity.get(node)
-        return identity && (identity.id===lastCard.id && identity.label===lastCard.label || identity.source===lastCard.source)
+        return identity && (identity.source===lastCard.source || !lastCard.perFile && identity.id===lastCard.id && identity.label===lastCard.label)
       })
       if(target){
         target.parentElement.scrollLeft=lastCard.scroll
