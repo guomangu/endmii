@@ -176,7 +176,8 @@ export function artworkView(session,load,local){
       img.src=url
       img.alt=''
       img.width=180
-      img.style.cssText=node.tagName==='B'?
+      // Saga covers are placed inside a landscape collection tile by the stylesheet.
+      if(!node.parentElement?.classList.contains('mc-saga-card')) img.style.cssText=node.tagName==='B'?
         'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;mask-image:linear-gradient(black 50%,transparent)':
         'max-width:100%;height:auto;border-radius:12px'
       await img.decode()

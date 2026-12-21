@@ -379,3 +379,18 @@ test('Préfixe de diffusion · une seule recherche publique pour six MP4, aucune
   assert.equal(new URL(urls[0]).searchParams.get('q'),'Horizon')
   assert.ok(urls.every(url=>!/studio|example|vostfr|mp4|%40/i.test(url)))
 })
+
+test('RC37 · dossiers de diffusion distincts, une seule recherche pour la série réconciliée',async t=>{
+  const episodes=[1,2,3].map(number=>({season:1,number}))
+  const {urls,run,saved}=await fixture(t,url=>url.pathname.startsWith('/search')?[{show}]:{...show,_embedded:{episodes}})
+  const folders=new Map([['root',{id:'root',folder:true,name:'Horizon',parent:''}]])
+  const rows=episodes.map(({number})=>{
+    const folder='release'+number
+    const name='Horizon.S01E0'+number+'.1080p'
+    folders.set(folder,{id:folder,folder:true,name,parent:'root'})
+    return {...undated(number),name:name+'.mkv',seriesRoot:folder,parent:folder,group:JSON.stringify(['series','horizon',folder])}
+  })
+  const resolved=[...resolveWorks(rows,id=>folders.get(id)).values()]
+  const result=await run([resolved])
+  assert.deepEqual([result.works,result.total,result.matched,urls.length,saved[0]?.list.length],[1,1,1,2,3])
+})

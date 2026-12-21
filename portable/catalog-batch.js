@@ -188,7 +188,7 @@ export function automaticIdentity(row,localOnly=false){
     if(!stem.startsWith(explicit+' ')&&
       !(stem.startsWith(explicit)&&/^[-–—]\d{1,4}(?:v\d+)?(?:[-–— ]|$)/i.test(stem.slice(explicit.length)))) return
   }
-  return {provider,term,year,name,artist,saved,key:JSON.stringify([row.type,name,year,artist,undated||albumWithoutYear?row.group:null,saved?.id])}
+  return {provider,term,year,name,artist,saved,key:JSON.stringify([row.type,name,year,artist,undated?row.workIdentity||row.group:albumWithoutYear?row.group:null,saved?.id])}
 }
 
 function positions(list){
