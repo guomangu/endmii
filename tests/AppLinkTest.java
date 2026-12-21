@@ -45,6 +45,16 @@ public final class AppLinkTest {
 
     public static void main(String[] args) throws Exception {
         if (args.length > 0) manifest(args[0]);
+        String zeros = ENCODE.encodeToString(new byte[32]);
+        String body = "{\"v\":1,\"origin\":\"https://relay.invalid\",\"id\":\"" + ENCODE.encodeToString(new byte[16])
+            + "\",\"read\":\"" + zeros + "\",\"key\":\"" + zeros + "\"}";
+        String pub = BASE + "pub1=" + ENCODE.encodeToString(body.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        if (!AppLink.accepts(pub)) throw new AssertionError("v1 publication rejected");
+        reject(pub + "=");
+        reject(pub.replace("guuu.fr", "other.invalid"));
+        reject(pub.replace("pub1=", "pub2="));
+        reject(BASE + "pub1=e30");
+        reject(BASE + "pub1=%41");
         if (!AppLink.launchOnly("guuu://open")) throw new AssertionError("Missing empty launch");
         reject("guuu://open");
         for (String invalid : new String[]{null, "", "guuu://open/", "guuu://open?", "guuu://open#",

@@ -81,6 +81,22 @@ final class AppLink {
 
     static boolean accepts(String url) {
         if (url == null || url.length() > 2712) return false;
+        String publication = "https://guuu.fr/s/#pub1=";
+        if (url.startsWith(publication)) {
+            // Route only the canonical v1 envelope. Portable verifies the
+            // fields and asks permission before contacting any relay.
+            String encoded = url.substring(publication.length());
+            try {
+                byte[] bytes = Base64.getUrlDecoder().decode(encoded);
+                if (!Base64.getUrlEncoder().withoutPadding().encodeToString(bytes).equals(encoded)) return false;
+                String json = new String(bytes, StandardCharsets.US_ASCII);
+                return json.startsWith("{\"v\":1,\"origin\":\"https://") && json.endsWith("}")
+                    && json.contains(",\"id\":\"") && json.contains(",\"read\":\"")
+                    && json.contains(",\"key\":");
+            } catch (IllegalArgumentException invalid) {
+                return false;
+            }
+        }
         String prefix = "https://guuu.fr/s/#code=";
         if (url.startsWith(prefix)) {
             // The native filter admits only a canonical envelope for our verified

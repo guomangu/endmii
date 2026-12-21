@@ -63,6 +63,8 @@ class StaticZipTest(unittest.TestCase):
             expected = sorted(n for n in names if n == "LICENSE.hash-wasm" or n.endswith((".js", ".css", ".png", ".webmanifest", ".html")))
             with ZipFile(first) as archive:
                 self.assertGreater(archive.getinfo("index.html").date_time[0], 1980)
+                for asset in ("pub-ui.js", "pub-destination.js", "publication.js"):
+                    self.assertIn(asset, expected)
                 html = archive.read("index.html")
                 prefix = re.search(rb'src="\./(g[0-9a-f]{20}-)app\.js"', html)[1].decode()
                 def public(name):

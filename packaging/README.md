@@ -148,3 +148,7 @@ Après construction, comparer les ressources servies, octet par octet, avec `pyt
 Le RPM Fedora 44 demande PyChromecast pour le canal Cast local. Vérifier la transaction avec `dnf --assumeno install ./guuu-0.1.0-55.fc44.x86_64.rpm`. Configurer le [récepteur TV](../web/cast/README.md) avant l’essai. L’ancien relais HTTP est désactivé.
 
 Pour le scanner TV, le prévol accepte uniquement le module autonome `cast-camera.js` dont l’empreinte est épinglée. Tout changement exige une revue du clic utilisateur, du refus du microphone, de la durée d’accès et de l’absence de stockage ou d’envoi d’image. Une copie sous un autre nom et une modification des permissions sont rejetées dans `test_preflight.py`.
+
+`python3 -B packaging/test_static_zip.py` compare les trois modules du partage
+autonome aux sources Git dans le ZIP. Le service worker média ne traite que ses
+plages locales et la navigation hors ligne, sans cache des réponses du relais.
