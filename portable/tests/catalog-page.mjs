@@ -6,8 +6,10 @@ const film=i=>({type:'film',id:String(i),title:'Film '+i,group:'f'+i,genre:'Thè
 const all=p=>p.families.flatMap(f=>f.groups)
 const displayed=p=>all(p).flatMap(g=>g.visible).flat()
 const check=p=>{
-  const cards=displayed(p)
-  assert.equal(new Set(cards.map(row=>row.id)).size,cards.length)
+  for(const g of all(p)){
+    assert.deepEqual(g.visible,g.items.slice(0,10))
+    assert.equal(new Set(g.items.flat().map(row=>row.id)).size,g.items.flat().length)
+  }
   assert.equal(new Set(all(p).map(g=>g.id)).size,all(p).length)
 }
 
@@ -19,10 +21,7 @@ test('V4 · tailles et extensions, les groupes complets restent accessibles',()=
     assert.equal(all(page).find(g=>g.id==='film:all')?.total||0,size)
     check(page)
     if(size) assert.ok(displayed(page).length)
-    const expanded=projectPage(lists,undefined,{limits:{film:20},reserved:page.reserved})
-    check(expanded)
-    for(const [id,group] of page.reserved) assert.equal(expanded.reserved.get(id),group)
-    if(size>=3000) assert.equal(expanded.families[0].groups.length,14)
+    if(size>=3000) assert.equal(page.families[0].groups.length,14)
   }
 })
 test('V4 · facettes complètes, homonymes, exclusions et révocation',()=>{
@@ -30,15 +29,15 @@ test('V4 · facettes complètes, homonymes, exclusions et révocation',()=>{
     editorial:{facts:[{property:'P57',id:'Q'+i,value:'Lina'}]}}])
   const p=projectPage(lists)
   check(p)
-  assert.equal(displayed(p).length,2)
+  assert.equal(displayed(p).length,12)
   assert.equal(p.families.find(f=>f.id==='director').groups.length,2)
   assert.equal(all(p).filter(g=>g.items.flat().includes(lists[0][0])).length,6)
   assert.equal(projectPage(lists,undefined,{query:'lina',filter:'resolution:4k'}).items.length,2)
-  const next=projectPage(lists,r=>r.id==='1'?r:null,{reserved:p.reserved})
-  assert.deepEqual(displayed(next).map(r=>r.id),['1'])
+  const next=projectPage(lists,r=>r.id==='1'?r:null)
+  assert.deepEqual([...new Set(displayed(next).map(r=>r.id))],['1'])
   lists[0][0].exclusions={genre:['DRAME']}
   assert.equal(projectPage(lists,undefined,{filter:'genre:drame'}).items.length,1)
-  assert.deepEqual(projectPage(lists,()=>null,{reserved:p.reserved}).families,[])
+  assert.deepEqual(projectPage(lists,()=>null).families,[])
 })
 test('V4 · une adaptation par carte, compilation et sous-genres attestés seulement',()=>{
   const show={type:'series',anime:true,title:'Hunter × Hunter',group:'2011'}
@@ -57,11 +56,11 @@ test('V4 · une adaptation par carte, compilation et sous-genres attestés seule
   assert.ok(!all(p).some(g=>g.label==='Rap espagnol'))
   check(p)
 })
-test('V4 · une reprise par œuvre prime sur les groupes concurrents',()=>{
+test('V4 · une reprise par œuvre préserve les autres groupes',()=>{
   const lists=Array.from({length:6},(_,i)=>[{...film(i),resume:1,saga:'Cycle'}])
   const p=projectPage(lists)
   assert.equal(p.families[0].groups[0].visible.length,6)
-  assert.equal(p.families[1].groups[0].visible.length,0)
+  assert.equal(p.families[1].groups[0].visible.length,6)
   assert.equal(p.families[1].groups[0].total,6)
   check(p)
 })
@@ -72,16 +71,19 @@ test('V4 · une saga reste visible face aux facettes de qualité et pays',()=>{
   assert.equal(p.families[0].groups[0].items[0][0].year,2022)
   check(p)
 })
-test('V4 · Tous les titres reste complet mais réserve uniquement les œuvres sans rangée',()=>{
+test('V4 · Tous les titres affiche dix œuvres même si elles ont un genre',()=>{
   const themed=Array.from({length:14},(_,i)=>[{...film(i),genre:'Drame'}])
   const general=p=>all(p).find(g=>g.id==='film:all')
   const page=projectPage(themed)
   assert.equal(general(page).total,14)
-  assert.equal(general(page).visible.length,0)
-  assert.equal(displayed(page).length,10)
+  assert.equal(general(page).visible.length,10)
+  assert.equal(displayed(page).length,20)
   const mixed=projectPage([...themed,[film(14)],[{...film(15),genre:null}]])
   assert.equal(general(mixed).items.length,16)
-  assert.deepEqual(general(mixed).visible.map(([row])=>row.id),['14','15'])
-  assert.equal(general(projectPage([[film(0)]])).visible.length,1)
   check(mixed)
+})
+test('V4 · une œuvre seule en 720p reste visible dans chaque groupe',()=>{
+  const page=projectPage([[{...film(1),quality:'720p',saga:'Cycle'}]])
+  assert.equal(page.families.find(f=>f.id==='resolution').groups[0].visible[0][0].id,'1')
+  check(page)
 })

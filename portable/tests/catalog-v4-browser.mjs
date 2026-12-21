@@ -62,7 +62,7 @@ async function verify(browser,width){
       const {rows,state}=await store.load()
 
       await store.save(rows.map(row=>{
-        if(row.id==='f')return {...row,manual:true,tags:{resolution:['4K'],saga:['Chroniques stellaires'],genre:['Science-fiction'],universe:['Les Confins'],director:['Lina Morel']}}
+        if(row.id==='f')return {...row,manual:true,tags:{resolution:['720p'],saga:['Chroniques stellaires'],genre:['Science-fiction'],universe:['Les Confins'],director:['Lina Morel']}}
         if(!row.id.startsWith('m')) return {...row,tags:{genre:['Aventure']}}
         const i=+row.id.slice(1),title=titles[i]
         const type=kind(i)
@@ -100,9 +100,9 @@ async function verify(browser,width){
   await page.setViewportSize({width,height:fullHeight})
   await page.waitForFunction(()=>[...document.querySelectorAll('.mc-panel .mc-rail')].every(el=>el.childElementCount))
   await screen('page',true)
-  const ids=await page.locator('.mc-card').evaluateAll(nodes=>nodes.map(el=>el.dataset.target))
-  assert.equal(new Set(ids).size,ids.length)
-  assert.equal(await cards('Orbite').count(),1)
+  const rails=await page.locator('.mc-rail').evaluateAll(nodes=>nodes.map(el=>[...el.querySelectorAll('.mc-card')].map(card=>card.dataset.target)))
+  for(const ids of rails) assert.ok(ids.length && new Set(ids).size===ids.length)
+  assert.equal(await page.locator('.mc-rail[aria-label="720p"] .mc-card').filter({hasText:'Orbite'}).count(),1)
   await page.setViewportSize({width,height:800})
   assert.ok((await first.boundingBox()).y<710)
   const scrollable=await page.evaluate(()=>{
@@ -116,7 +116,7 @@ async function verify(browser,width){
   if(scrollable) await page.waitForFunction(()=>[...document.querySelectorAll('.mc-panel .mc-rail')].some(el=>el.scrollLeft>0))
   await screen('balayage')
   await button('Animés',shortcuts).click()
-  const bleach=cards('Bleach')
+  const bleach=page.locator('.mc-rail[aria-label="Tous les titres"] .mc-card').filter({hasText:'Bleach'})
   await bleach.scrollIntoViewIfNeeded()
   await screen('animes')
   const anchor=await bleach.boundingBox()
@@ -127,7 +127,7 @@ async function verify(browser,width){
   else await button('← Retour').click()
   await bleach.waitFor()
   await page.waitForFunction(({x,y})=>{
-    const button=[...document.querySelectorAll('.mc-card')].find(el=>el.textContent.includes('Bleach'))
+    const button=[...document.querySelectorAll('.mc-rail[aria-label="Tous les titres"] .mc-card')].find(el=>el.textContent.includes('Bleach'))
     if(!button) return false
     const box=button.getBoundingClientRect()
     return Math.abs(x-box.x)<6 && Math.abs(y-box.y)<6 && document.activeElement===button
@@ -135,15 +135,17 @@ async function verify(browser,width){
   await screen('retour')
   await button('Animés',filters).click()
   await search.fill('Hunter x Hunter')
-  await page.waitForFunction(()=>document.querySelectorAll('.mc-card').length===1)
-  assert.equal(await cards('Hunter').count(),1)
+  await page.waitForFunction(()=>{
+    const cards=[...document.querySelectorAll('.mc-card')]
+    return cards.length && cards.every(el=>el.textContent.includes('Hunter'))
+  })
   await search.fill('')
   await button('Tous',filters).click()
   await shortcuts.waitFor()
   const family=label=>page.locator('.mc-family-head h2 button').filter({hasText:label})
   for(const [label,group] of [['Univers','Les Confins'],['Réalisateurs','Lina Morel']]){
     await family(label).click()
-    await page.locator('.mc-directory button').filter({hasText:group}).click()
+    await page.locator('.mc-directory .mc-panel h3 button').filter({hasText:group}).click()
     await cards('Orbite').waitFor()
     assert.equal(await cards('Orbite').count(),1)
     await page.goBack()
