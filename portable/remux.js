@@ -80,18 +80,19 @@ export async function openRemux(session,entry,player,signal,options={}){
   const {CustomSource,Input,MATROSKA,WEBM,MP4,EncodedPacketSink,EncodedVideoPacketSource,EncodedAudioPacketSource,
     Output,Mp4OutputFormat,NullTarget,AudioSample,AudioSampleSource}=options.library || await import('./bunny.js')
   const life=new AbortController()
-  let input,run,url,duration,captionsReader
+  let input,run,url,duration,captionsReader,feedSignal
   const active=()=>{life.signal.throwIfAborted();signal?.throwIfAborted();check(!session.locked)}
   const block=createBlockReader(session,entry,life.signal,prefix,(data,i)=>captionsReader?.scan(data,i))
   async function read(start,end){
     active()
     check(Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&start>=0&&end<=entry.size&&
       start<end&&end-start<=4*PART)
+    const requestSignal=feedSignal||life.signal
     const data=new Uint8Array(end-start)
     for(let n=start;n<end;){
       if(remote){
         const length=Math.min(256*1024,end-n)
-        const bytes=await options.readRange(n,length,life.signal)
+        const bytes=await options.readRange(n,length,requestSignal)
         active()
         check(bytes.byteLength===length)
         data.set(bytes,n-start)
@@ -322,6 +323,7 @@ export async function openRemux(session,entry,player,signal,options={}){
             generation?.abort()
             generation=new AbortController()
             const cancel=AbortSignal.any([local,generation.signal])
+            if(options.cancelRanges) feedSignal=cancel
             // A seek may overlap remove(). Let the outstanding operation
             // finish before handing each buffer to the latest generation.
             Promise.all(streams.map(async({info,buffer})=>{
@@ -353,7 +355,10 @@ export async function openRemux(session,entry,player,signal,options={}){
         tracks.unshift(...tracks.splice(preferred,1))
         audio.unshift(...audio.splice(preferred,1))
       }
-      return {audio,subtitles:[],duration,start,close}
+      return {audio,subtitles:[],duration,start,close,offer:{
+        video:video.codec,width:video.decoderConfig.codedWidth,height:video.decoderConfig.codedHeight,
+        audio:tracks.map(t=>t.codec),mode:tracks[0]?.convert?'audio':'remux'
+      }}
     }
     const {createPgs}=await import('./pgs.js')
     active()

@@ -41,6 +41,10 @@ for(const mode of ['web','fedora','wrong','mkv','avi','webm']) test(mode+' · ap
       return route.fulfill({body})
     }
     const files={'cast-range.js':'portable/cast-range.js','avi.js':'portable/avi.js','play-queue.js':'portable/play-queue.js','decoders.js':'portable/decoders.js','cast-camera.js':'portable/cast-camera.js','cast-channel.js':'portable/cast-channel.js','qr.js':'portable/qr.js','cast-web.js':'portable/cast-web.js','remux.js':'portable/remux.js','mediabunny.min.mjs':'ui/node_modules/mediabunny/dist/bundles/mediabunny.min.mjs','receiver.js':'web/cast/receiver.js'}
+    if(mode==='fedora' && name==='receiver.js') return route.fulfill({
+      body:await readFile(files[name],'utf8')+'\nwindow.testRead=readRange',
+      contentType:'text/javascript'
+    })
     if(!files[name]) return route.abort()
     await route.fulfill({path:files[name],contentType:'text/javascript'})
   })
@@ -55,7 +59,14 @@ for(const mode of ['web','fedora','wrong','mkv','avi','webm']) test(mode+' · ap
       throw new DOMException('Denied','NotAllowedError')
     }
     window.controller=new AbortController()
-    const media={size,async readRange(start,length){
+    const media={size,async readRange(start,length,signal){
+      if(mode==='fedora' && start===123 && length===7){
+        window.stalled=true
+        return new Promise((_,reject)=>signal.addEventListener('abort',()=>{
+          window.cancelled=true
+          reject(signal.reason)
+        },{once:true}))
+      }
       blocks.push([start,length])
       return new Uint8Array(await (await fetch('/film?'+start+','+(start+length))).arrayBuffer())
     }}
@@ -131,6 +142,7 @@ for(const mode of ['web','fedora','wrong','mkv','avi','webm']) test(mode+' · ap
       return
     }
     await frame.waitForFunction(()=>document.querySelector('video').currentTime>0.3,null,{timeout:15000,polling:100})
+    assert.match(await page.evaluate(()=>window.report),/320×180/)
     await page.getByText('Pause TV',{exact:true}).click()
     await page.fill('input[type=number]','36')
     await page.getByText('Aller à',{exact:true}).click()
@@ -140,6 +152,19 @@ for(const mode of ['web','fedora','wrong','mkv','avi','webm']) test(mode+' · ap
       const video=document.querySelector('video')
       return video.webkitAudioDecodedByteCount>0 && video.webkitVideoDecodedByteCount>0
     }), 'audio et vidéo décodés')
+    if(mode==='fedora'){
+      // Suspend a real request and verify cancellation crosses the channel.
+      await page.evaluate(()=>{
+        window.job=new AbortController()
+        window.result=testRead(123,7,job.signal).catch(e=>e.name)
+      })
+      await page.waitForFunction(()=>window.stalled,null,{timeout:5000})
+      await page.evaluate(()=>job.abort())
+      await page.waitForFunction(()=>window.cancelled,null,{timeout:3000})
+      assert.equal(await page.evaluate(()=>window.result),'AbortError')
+      assert.equal(await page.evaluate(async()=>new TextDecoder().decode(
+        await testRead(4,4,new AbortController().signal))),'ftyp')
+    }
     const blocks=await page.evaluate(()=>window.blocks)
     assert.ok(blocks.length>1 && blocks.every(([,n])=>n<=262144))
     assert.ok(blocks.some(([offset])=>offset>=gap))

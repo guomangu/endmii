@@ -118,7 +118,7 @@ export function startSecureCast(controls,media,signal,report,{origin,route,done}
   const box=document.createElement('div'),dialog=controls.closest('dialog')
   const cancel=button('Arrêter la diffusion',()=>stop('Diffusion arrêtée.'))
   const transport=route?nativeLink(route,id,receive):webLink(origin,id,controls,receive,life.signal)
-  let state='connecting',keys,serial=0,last,heartbeat,watchdog
+  let sequenced=false,request,selected,trackInfo='',state='connecting',keys,serial=0,last,heartbeat,watchdog
   let outgoing=Promise.resolve(),incoming=Promise.resolve()
   const touch=delay=>{
     clearTimeout(watchdog)
@@ -158,7 +158,7 @@ export function startSecureCast(controls,media,signal,report,{origin,route,done}
     report('Vérification du téléviseur…')
     try{
       keys=await channel(id,code)
-      await send({type:'begin',version:2,size:media.size})
+      await send({type:'begin',version:2,sequenced:true,size:media.size})
     }catch{fail()}
   }
   function showControls(){
@@ -197,6 +197,7 @@ export function startSecureCast(controls,media,signal,report,{origin,route,done}
         const container=castContainer(await media.readRange(0,length,life.signal))
         if(!container) return stop('En-tête vidéo inconnu ou incomplet. Lecture locale conservée.')
         if(m.version===2){
+          sequenced=m.sequenced===true
           if(!m.containers?.includes(container)) return stop('Format indisponible sur cette TV. Lecture locale conservée.')
           await send({type:'format',container})
         }else if(container!=='mp4') return stop('Mettez à jour le récepteur GUUU pour ce format.')
@@ -211,24 +212,55 @@ export function startSecureCast(controls,media,signal,report,{origin,route,done}
         const codec=/^[a-z0-9_-]{1,16}$/i.test(m.codec)?m.codec:'inconnu'
         return stop('Codec ou conteneur incompatible ('+codec+'). Continuez la lecture locale.')
       }
+      if(sequenced && m.type==='tracks'){
+        const codec=value=>typeof value==='string' && /^[a-z0-9_-]{1,16}$/i.test(value)
+        if(selected || !codec(m.video) || !Array.isArray(m.audio) || m.audio.length>64 || !m.audio.every(codec) ||
+          !['remux','audio','video'].includes(m.mode) || ![m.width,m.height].every(v=>Number.isSafeInteger(v)&&v>0&&v<=65536)) throw Error()
+        selected=true
+        trackInfo=' · '+m.width+'×'+m.height+' · '+[m.video,m.audio[0]].filter(Boolean).join('/')
+        report('Pistes TV'+trackInfo)
+        return send({type:'select',index:0})
+      }
+      if(sequenced && m.type==='cancel'){
+        if(m.seq!==serial) throw Error()
+        request?.abort()
+        return
+      }
       if(m.type==='pong') return
       if(m.type==='position'){
         const t=m.time
         if(!Number.isFinite(t) || t<0) throw Error()
         const moving=m.playing && t>last && t-last<5
         if(moving) media.onPlaying?.()
-        report((moving?'Lecture sécurisée · ':'Position TV · ')+Math.floor(t)+' s')
+        report((moving?'Lecture sécurisée · ':'Position TV · ')+Math.floor(t)+' s'+trackInfo)
         last=t
         return
       }
       if(m.type!=='read' || m.seq!==++serial || !Number.isSafeInteger(m.offset) || m.offset<0 ||
         !Number.isInteger(m.length) || m.length<1 || m.length>262144 || m.offset>media.size-m.length) throw Error()
-      const bytes=await media.readRange(m.offset,m.length,life.signal)
-      if(bytes.length!==m.length) throw Error()
-      for(let pos=0;pos<bytes.length;pos+=24576){
-        await send(bytes.subarray(pos,pos+24576))
-      }
+      if(!sequenced) return transfer(m,life.signal)
+      request?.abort()
+      request=new AbortController()
+      const signal=AbortSignal.any([request.signal,life.signal])
+      // Keep receiving authenticated cancellation while storage is pending.
+      transfer(m,signal).catch(()=>{if(!signal.aborted) fail()})
     }).catch(fail)
+  }
+  async function transfer(m,signal){
+    const bytes=await media.readRange(m.offset,m.length,signal)
+    if(bytes.length!==m.length) throw Error()
+    const limit=sequenced?24572:24576
+    for(let pos=0;pos<bytes.length;pos+=limit){
+      signal.throwIfAborted()
+      const chunk=bytes.subarray(pos,pos+limit)
+      if(!sequenced) await send(chunk)
+      else{
+        const frame=new Uint8Array(chunk.length+4)
+        new DataView(frame.buffer).setUint32(0,m.seq)
+        frame.set(chunk,4)
+        await send(frame)
+      }
+    }
   }
   activeStop=stop
   controls.append(box,cancel)
