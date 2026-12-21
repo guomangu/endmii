@@ -40,7 +40,7 @@ export function sagaNames(row){
 }
 const stable=(a,b)=>a<b?-1:a>b?1:0
 const validRank=n=>Number.isSafeInteger(n)&&n>0
-export function sagaGroups(lists){
+export function sagaGroups(lists,descriptions=new Map()){
   const branches=new Map(),groups=new Map(),entries=[],byLabel=new Map(),byPublic=new Map()
   function ensure(map,id,create){
     if(!map.has(id)) map.set(id,create())
@@ -68,9 +68,14 @@ export function sagaGroups(lists){
       ensure(byPublic,f.id,()=>new Set()).add(hint.anchor)
     }
   }
-  function put(type,id,label,list,row,rank,language){
+  function put(type,id,label,list,row,rank,language,relation){
     const token=JSON.stringify(['saga',type,id])
     if(row.sagaOrders?.[token]===false) return
+    if(text(relation?.summary)&&/^Q[1-9]\d{0,14}$/.test(relation.id)){
+      ensure(descriptions,token,()=>new Map()).set(list,{
+        description:text(relation.summary),source:'https://www.wikidata.org/wiki/'+relation.id
+      })
+    }
     const g=ensure(groups,token,()=>({id:token,label,local:type==='folder',members:new Map(),priority:-1}))
     const priority=language==='fr'?3:label===id?0:language==='en'?2:1
     if(priority>g.priority||priority===g.priority&&stable(label,g.label)<0){g.label=label;g.priority=priority}
@@ -84,8 +89,8 @@ export function sagaGroups(lists){
     const local=branches.has(hint?.anchor)
     if(local) put('folder',hint.anchor,hint.label,list,row)
     for(const f of refs){
-      if(local&&branches.get(hint.anchor).entities.size===1&&byPublic.get(f.id)?.has(hint.anchor)) put('folder',hint.anchor,hint.label,list,row,f.rank)
-      else put('entity','wikidata:'+f.id,f.label||f.id,list,row,f.rank,f.language)
+      if(local&&branches.get(hint.anchor).entities.size===1&&byPublic.get(f.id)?.has(hint.anchor)) put('folder',hint.anchor,hint.label,list,row,f.rank,undefined,f)
+      else put('entity','wikidata:'+f.id,f.label||f.id,list,row,f.rank,f.language,f)
     }
     for(const label of names){
       const k=sagaKey(label)
@@ -121,6 +126,25 @@ export function sagaGroups(lists){
   return result
 }
 
+function sagaSummary(items,descriptions,links){
+  const fields={directors:new Map(),studios:new Map(),genres:new Map()}
+  let publicSummary,first=Infinity,last=0
+  for(const list of items){
+    publicSummary??=descriptions?.get(list)
+    const date=year(list)
+    if(Number.isInteger(date)&&date>=1000&&date<=9999){
+      first=Math.min(first,date)
+      last=Math.max(last,date)
+    }
+    for(const [field,{label,id}] of links.get(list)||[]) fields[field].set(id,{label,id})
+  }
+  const years=last?' ('+first+(first===last?'':'–'+last)+')':''
+  return {
+    ...publicSummary||{description:items.length+(items.length===1?' œuvre':' œuvres')+' dans la médiathèque'+years+'.',source:null},
+    directors:[...fields.directors.values()],studios:[...fields.studios.values()],genres:[...fields.genres.values()]
+  }
+}
+
 export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],folderById}={}){
   const words=search(query).split(' ').filter(Boolean)
   const works=new Map(), seen=new Map(), files=new Map()
@@ -143,7 +167,8 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
     if(!groups.has(id)) groups.set(id,{id,label,items:[],visible:[],total:0})
     return groups.get(id)
   }
-  const sagas=sagaGroups(works.values()),selected=new Set()
+  const descriptions=new Map(),links=new Map()
+  const sagas=sagaGroups(works.values(),descriptions),selected=new Set()
   let pending=0
   for(const list of works.values()){
     const first=list[0]
@@ -176,7 +201,7 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
           const family=axis==='genre'?kind:axis
           if(!Object.hasOwn(labels,family)) continue
           const id=JSON.stringify([family,entity?'entity':'label',entity||normalized])
-          memberships.set(id,{family,label})
+          memberships.set(id,{family,label,axis})
         }
       }
       // Preserve physical membership separately from inferred metadata.
@@ -245,11 +270,18 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
     selected.add(list)
     if(matches.has('unknown')) group('unknown','Titres à vérifier','unknown:all').items.push(list)
     if(kind!=='unknown'&&kinds.includes(kind)) group(kind,'Tous les titres',kind+':all').items.push(list)
-    for(const [id,{family,label}] of memberships) group(family,label,id).items.push(list)
+    for(const [id,{family,label,axis}] of memberships){
+      const target=group(family,label,id)
+      target.items.push(list)
+      if(sagas.length&&['director','studio','genre'].includes(axis)){
+        if(!links.has(list)) links.set(list,[])
+        links.get(list).push([axis+'s',target])
+      }
+    }
   }
   for(const saga of sagas){
     const items=saga.items.filter(list=>selected.has(list))
-    if(items.length) Object.assign(group('saga',saga.label,saga.id),saga,{items})
+    if(items.length) Object.assign(group('saga',saga.label,saga.id),saga,{items,summary:sagaSummary(items,descriptions.get(saga.id),links)})
   }
   const filters=[{id:'',label:'Tous'},...kinds.filter(id=>types.has(id)).map(id=>({id,label:labels[id]})),
     ...[...options.values()].sort((a,b)=>order.compare(a.label,b.label))]
