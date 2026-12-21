@@ -30,7 +30,7 @@ node --test desktop/src/keyring.test.mjs
 node --test tests/background.mjs
 node portable/tests/catalog-folders.mjs
 node portable/tests/catalog-families.mjs
-node --test desktop/src/local_state.test.mjs portable/tests/catalog-{v5,format,grammar,repair,page,job,automatic,integration,art,relations,online,store,engine,corpus,additional,api,batch,resume,resume-integration,shop,cover-metadata,transport,knowledge,scheduler}.mjs
+node --test desktop/src/local_state.test.mjs portable/tests/catalog-{summary,v5,format,grammar,repair,page,job,automatic,integration,art,relations,online,store,engine,corpus,additional,api,batch,resume,resume-integration,shop,cover-metadata,transport,knowledge,scheduler}.mjs
 node --test tests/native-boundaries.mjs
 node --test portable/tests/{security,avi-quality,remux-flow,viewer-container}.mjs
 node --test portable/tests/{range-resume,playback-cycle}.mjs
@@ -55,6 +55,7 @@ node portable/tests/endurance.mjs playlist-short
     web="$stage/extracted"
     python3 -B -m zipfile -e "$zip" "$web"
     node portable/tests/catalog-v5-browser.mjs
+    node portable/tests/catalog-anime-browser.mjs
     for suite in centers-browser idb-browser shop-browser specialists-browser browser drive-browser; do
         CATALOG_WEB_DIR="$web" node "portable/tests/catalog-$suite.mjs"
     done

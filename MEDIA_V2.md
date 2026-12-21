@@ -1,4 +1,6 @@
-# Media Center · RC36 Web et Linux 41
+# Media Center · RC37 Web et Linux 42
+
+Le bilan de **Fichiers → Analyser ce dossier** sépare les œuvres locales des recherches en ligne. **Détail par dossier** indique les titres associés aux sous-dossiers directs et les sources à identifier. Plusieurs saisons peuvent appartenir à la même série. Un dossier vide ou technique ne crée aucune œuvre. Dans Médias, le nombre de titres de la rubrique Animés ouvre la grille complète.
 
 ## Parcourir Médias
 
@@ -124,7 +126,7 @@ Une œuvre conserve ses appartenances dans plusieurs groupes. La V3 réserve une
 
 ## Données
 
-Le format chiffré du catalogue reste v1. La signature passe à 13 pour les vidéos et à 12 pour les extensions audio. Un numéro absolu, la plage attendue, l’arc, une saison et les épisodes sont des champs distincts. La plage annoncée ne crée aucune source. Le classement Animés peut provenir du dossier ou d’une hypothèse sur le lot de diffusion. Les indications du nom restent distinctes des mesures.
+Le format chiffré du catalogue reste v1. La signature passe à 14 pour les vidéos et à 12 pour les extensions audio. Un numéro absolu, la plage attendue, l’arc, une saison et les épisodes sont des champs distincts. La plage annoncée ne crée aucune source. Le classement Animés peut provenir du dossier ou d’une hypothèse sur le lot de diffusion. Les indications du nom restent distinctes des mesures.
 
 Le [dictionnaire des axes](portable/catalog-views.js) associe chaque valeur à des sources autorisées et à ses preuves locales, éditoriales, manuelles ou de dossier. Les champs `tags` et `exclusions` portent les décisions. Les axes privés restent dans `localAxes` sur cet appareil. Le manifeste local contient jusqu’à 100 définitions dans `savedViews` et, pendant une migration, `previousCatalog`. Les numéros internes de l’index ne sont pas synchronisés. Une révocation invalide la projection.
 
