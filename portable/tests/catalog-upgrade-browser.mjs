@@ -131,16 +131,15 @@ async function verify(browser,width,upgrade){
   await cards('Bleach').first().waitFor()
   if(upgrade){
     await page.getByRole('button',{name:'Gérer la bibliothèque',exact:true}).click()
-    await page.getByRole('button',{name:'Restaurer le catalogue précédent',exact:true}).click()
-    await page.locator('.mc-card:not([data-type="unknown"])').filter({hasText:'Bleach'}).waitFor({state:'detached'})
-    await page.locator('.mc-card').filter({hasText:'Orbite'}).first().waitFor()
+    assert.equal(await page.getByRole('button',{name:/Restaurer le catalogue précédent|Valider le nouveau catalogue/,includeHidden:true}).count(),0)
     await page.evaluate(()=>window.runScan('/',false))
     await cards('Bleach').first().waitFor()
+    await cards('Orbite').first().waitFor()
   }
   assert.ok(workers>0)
   assert.deepEqual(errors,[])
   assert.deepEqual(requests,[])
-  console.log(label,width,'· arc 04, épisode 168 et retour vérifiés')
+  console.log(label,width,'· arc 04, épisode 168 et réanalyse vérifiés')
   await context.close()
 }
 const browser=await launchFixture()

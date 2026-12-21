@@ -233,7 +233,7 @@ test('Une indisponibilité initiale du cache ne condamne pas les relances',async
   job.close()
 })
 
-test('RC29 · restauration après synchronisation et réouverture, sans écraser un choix récent',async()=>{
+test('RC29 · continuité après synchronisation et réouverture, sans écraser un choix récent',async()=>{
   const db=createMemoryIndexBackend(), remotePages=new Map()
   const remote={list:async()=>[...remotePages.keys()],put:async(k,v)=>remotePages.set(k,v),get:async k=>remotePages.get(k)}
   const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
@@ -248,7 +248,7 @@ test('RC29 · restauration après synchronisation et réouverture, sans écraser
   const open=()=>createJob(session,{onError:assert.fail,onChange:data=>{view=data}})
   let job=open()
   await job.start()
-  assert.ok(view.state.previousCatalog.length)
+  assert.equal(view.state.previousCatalog,undefined)
   assert.ok(view.rows.every(row=>row.type==='series'))
   await job.save([{...view.rows.find(r=>r.id==='b'),manual:true,title:'Correction'}])
   await job.sync()
@@ -256,10 +256,11 @@ test('RC29 · restauration après synchronisation et réouverture, sans écraser
   entries.pop()
   job=open()
   await job.load()
-  await job.finishMigration(true)
-  assert.deepEqual(view.rows.map(r=>r.title).sort(),['Avant','Correction'])
+  assert.equal(job.finishMigration,undefined)
+  await job.start()
+  assert.deepEqual(view.rows.map(r=>r.title).sort(),['Correction','Orbite'])
   assert.ok(view.rows.every(r=>r.watched))
-  assert.equal(view.state.previousCatalog,null)
+  assert.equal(view.state.previousCatalog,undefined)
   job.close()
 })
 
@@ -296,7 +297,7 @@ test('Trois révisions distantes en cours de scan · reprise dans le dossier seu
   job.close()
 })
 
-for(const [release,version] of [['RC31',9],['RC33',10],['RC41',15]]) test(release+' · position révisée et restauration sans perdre la série ni la progression',async()=>{
+for(const [release,version] of [['RC31',9],['RC33',10],['RC41',15]]) test(release+' · position révisée et nouvelle analyse sans perdre la série ni la progression',async()=>{
   const db=createMemoryIndexBackend()
   const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
   const entries=[{id:'p',folder:true,name:'Orbite'},{id:'a',parent:'p',name:'Orbite - 169 - Retour.mkv'}]
@@ -313,9 +314,9 @@ for(const [release,version] of [['RC31',9],['RC33',10],['RC41',15]]) test(releas
   const [row]=view.rows
   assert.ok(row.signature.startsWith('classified:['+grammarVersion(row.name)+','))
   assert.deepEqual([row.absolute,row.watched,row.editorial.id,row.editorial.episodes],[169,true,5,[]])
-  await job.finishMigration(true)
-  assert.equal(view.rows[0].absolute,168)
-  assert.equal(view.rows[0].editorial.episodes[0].id,2)
+  await job.start()
+  const [again]=view.rows
+  assert.deepEqual([again.absolute,again.watched,again.editorial.id,again.editorial.episodes],[169,true,5,[]])
   job.close()
 })
 
