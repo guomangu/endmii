@@ -1,5 +1,7 @@
 # GUUU · Guide utilisateur
 
+**Nouveauté RC56** — Le [partage permanent autonome](PARTAGE_AUTONOME.md) permet de lire une sélection publiée quand le propriétaire est hors ligne. Le relais et la copie chiffrée nécessitent une configuration séparée. Cette option expérimentale reste désactivée par défaut. Les anciens liens restent utilisables.
+
 **Nouveautés RC55** — Sous la fiche d’un film, parcourez les cartes de la saga ou, à défaut, celles du dossier parent. **Lire** démarre au film choisi. [Navigation et synchronisation](MEDIA_V2.md#films-associés).
 
 **Analyses cumulatives** — Chaque analyse complète les fiches de la même œuvre. **Arrêter l’analyse** conserve les enrichissements déjà enregistrés.
@@ -22,11 +24,11 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 **Une application GUUU et un stockage S3 suffisent.** Le site Web permet aux personnes sans application d’ouvrir les liens dans leur navigateur. Vous pouvez héberger vous-même cette interface statique.
 
-[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC55](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc55) · [Fichiers sur main](releases/v0.1.0-rc55/) · [Guide technique](DEVELOPPEMENT.md)
+[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC56](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc56) · [Fichiers sur main](releases/v0.1.0-rc56/) · [Guide technique](DEVELOPPEMENT.md)
 
-> **La RC55 est une préversion pour Fedora, le Web et Android.** Le site public peut servir une version antérieure. Commencez avec des fichiers de test et gardez une copie indépendante de vos données.
+> **La RC56 est une préversion pour Linux, Windows, le Web et Android.** Le site public peut servir une version antérieure. Commencez avec des fichiers de test et gardez une copie indépendante de vos données.
 
-**Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC55. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
+**Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC56. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
 
 ## Médiathèque
 
@@ -112,26 +114,26 @@ Les versions RC17 proposent encore une reconstruction manuelle de l’index. Sur
 <a id="installation"></a>
 ## Télécharger et installer
 
-La [RC55](releases/v0.1.0-rc55/) regroupe le RPM Fedora (révision 55), le ZIP Web et l’APK Android signé (code 55). Debian et l’archive Linux restent sur la [RC38](releases/v0.1.0-rc38/) et Windows sur la [RC22](releases/v0.1.0-rc22/).
+La [RC56](releases/v0.1.0-rc56/) réunit les six distributions. Le RPM et le DEB portent la révision 56, et l’APK signé le code 56.
 
 | Plateforme | Fichier ou accès | Installation |
 |---|---|---|
-| Android 9 et plus | [APK RC55](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc55/guuu-android.apk) | Transférez le fichier sur le téléphone. Ouvrez-le depuis Fichiers. Autorisez ponctuellement cette source si nécessaire, installez puis retirez cette autorisation. Gardez Android System WebView à jour. |
-| Windows x64 | [Archive ZIP RC22](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc22/guuu-windows-x86_64.zip) | Extrayez tout le ZIP. Lancez **guuu-windows.exe**. Le navigateur ouvre une adresse locale. **guuu.exe** est l’outil en ligne de commande. |
-| Fedora 44 et 45 x86-64 | [RPM RC55](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc55/guuu-0.1.0-55.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
-| Debian 13 amd64 | [DEB RC38](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc38/guuu_0.1.0-43_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
-| Linux x86-64 | [Archive Linux RC38](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc38/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
-| Navigateur et site autonome | [Accès immédiat](https://guuu.fr/portable/) · [ZIP RC55](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc55/guuu-web.zip) | [Servir le contenu du ZIP sous HTTPS](#web-autonome) pour un navigateur ou une installation PWA. |
+| Android 9 et plus | [APK RC56](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc56/guuu-android.apk) | Transférez le fichier sur le téléphone. Ouvrez-le depuis Fichiers. Autorisez ponctuellement cette source si nécessaire, installez puis retirez cette autorisation. Gardez Android System WebView à jour. |
+| Windows x64 | [Archive ZIP RC56](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc56/guuu-windows-x86_64.zip) | Extrayez tout le ZIP. Lancez **guuu-windows.exe**. Le navigateur ouvre une adresse locale. **guuu.exe** est l’outil en ligne de commande. |
+| Fedora 44 et 45 x86-64 | [RPM RC56](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc56/guuu-0.1.0-56.fc44.x86_64.rpm) | Ouvrez le RPM dans le gestionnaire de logiciels, puis lancez GUUU depuis le menu des applications. |
+| Debian 13 amd64 | [DEB RC56](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc56/guuu_0.1.0-56_amd64.deb) | Installez le paquet avec le gestionnaire de logiciels, puis lancez GUUU. |
+| Linux x86-64 | [Archive Linux RC56](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc56/guuu-0.1.0-linux-x86_64.tar.gz) | Extrayez le dossier et lancez `./guuu-0.1.0/usr/bin/guuu-desktop --drive`. Vérifiez les [bibliothèques système requises](packaging/USAGE.md). |
+| Navigateur et site autonome | [Accès immédiat](https://guuu.fr/portable/) · [ZIP RC56](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc56/guuu-web.zip) | [Servir le contenu du ZIP sous HTTPS](#web-autonome) pour un navigateur ou une installation PWA. |
 
-Le menu Fedora (RC55) ou Debian (RC38) ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
+Le menu Fedora (RC56) ou Debian (RC56) ouvre directement le Drive intégré. L’action **Bureau complet** garde les outils locaux. Pour diagnostiquer une ancienne installation Fedora, comparez `command -v guuu-desktop` et `/usr/bin/guuu-desktop`. Un fichier personnel `~/.local/share/applications/guuu.desktop` peut masquer le lanceur du paquet. Pour tester la version du paquet, ouvrez `/usr/bin/guuu-desktop --drive`.
 
 **Vidéo sous Linux.** Cliquez sur l’icône dans le coin supérieur gauche de la vidéo. Le lecteur agrandit la fenêtre en conservant la surface de lecture et les sous-titres. Déplacez le pointeur pour retrouver les commandes. Échap revient au lecteur en fenêtre.
 
 Le formulaire **Se connecter** d’un profil portable est distinct du coffre local historique. Sur Android, Windows et le Web, ce client s’ouvre directement. Vous pouvez l’utiliser sans bureau Linux actif. Le site distribue les fichiers de l’interface. Les requêtes de stockage vont de votre appareil à votre fournisseur.
 
-**Mise à jour Android.** La RC55 (code de version 55) conserve le certificat de la RC17, différent de celui de la RC8. Si Android refuse la mise à jour, vérifiez d’abord que vous pouvez rouvrir le coffre depuis un autre appareil. Une désinstallation peut effacer les réglages locaux. Gardez vos accès, vos kits et vos clés de récupération hors du téléphone.
+**Mise à jour Android.** La RC56 (code de version 56) conserve le certificat de la RC17, différent de celui de la RC8. Si Android refuse la mise à jour, vérifiez d’abord que vous pouvez rouvrir le coffre depuis un autre appareil. Une désinstallation peut effacer les réglages locaux. Gardez vos accès, vos kits et vos clés de récupération hors du téléphone.
 
-**Vérifier le téléchargement.** Comparez l’empreinte au manifeste de la version choisie. Utilisez [SHA256SUMS RC55](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc55/SHA256SUMS) pour Fedora, le Web et Android, [RC38](releases/v0.1.0-rc38/SHA256SUMS) pour Debian et l’archive Linux ou [RC22](releases/v0.1.0-rc22/SHA256SUMS) pour Windows.
+**Vérifier le téléchargement.** Comparez chaque fichier au [manifeste SHA256SUMS de la RC56](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc56/SHA256SUMS).
 
 ```powershell
 Get-FileHash .\guuu-windows-x86_64.zip -Algorithm SHA256
@@ -140,9 +142,9 @@ Get-FileHash .\guuu-windows-x86_64.zip -Algorithm SHA256
 ```bash
 sha256sum guuu-android.apk
 # Depuis le répertoire contenant le paquet de votre distribution
-sudo dnf install ./guuu-0.1.0-55.fc44.x86_64.rpm
+sudo dnf install ./guuu-0.1.0-56.fc44.x86_64.rpm
 # ou, sur Debian
-sudo apt install ./guuu_0.1.0-43_amd64.deb
+sudo apt install ./guuu_0.1.0-56_amd64.deb
 ```
 
 <a id="web-autonome"></a>
