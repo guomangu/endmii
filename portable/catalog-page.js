@@ -302,6 +302,9 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
     families.push({id,label,groups,titles,catalogue})
   }
   allocate(families.flatMap(f=>homeGroups(f).slice(0,10)))
+  // Keep preview allocation independent of display order. Ties follow the labels above.
+  families.sort((a,b)=>Number(b.id==='resume')-Number(a.id==='resume')||
+    Number(b.groups[0].pinned)-Number(a.groups[0].pinned)||b.titles-a.titles)
   return {families,filters,items,pending}
 }
 

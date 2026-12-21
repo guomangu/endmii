@@ -93,3 +93,17 @@ test('Un ordre manuel et un retrait ne concernent que la saga choisie',()=>{
   assert.deepEqual(order()['Les Astres'],titles.slice(1))
   assert.deepEqual(order().Autre,titles.slice().reverse())
 })
+test('Effectifs des familles et sagas, épingles et ordre des films',()=>{
+  const lists=Array.from({length:6},(_,i)=>[{
+    id:String(i),group:String(i),type:'film',title:'Film '+i,year:2020-i,
+    saga:i<2?'Alpha':i<5?'Zénith':undefined
+  }])
+  const page=projectPage(lists)
+  const sagas=page.families.find(f=>f.id==='saga')
+  assert.equal(page.families[0].id,'film')
+  assert.deepEqual(sagas.groups.map(g=>g.total),[3,2])
+  const pinned=projectPage(lists,undefined,{pinned:[sagas.groups[1].id]})
+  assert.equal(pinned.families[0].id,'saga')
+  assert.deepEqual(pinned.families[0].groups.map(g=>g.total),[2,3])
+  assert.deepEqual(pinned.families[0].groups[1].items.map(([r])=>r.year),[2016,2017,2018])
+})
