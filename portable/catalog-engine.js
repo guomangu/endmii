@@ -767,16 +767,24 @@ function attachMixed(row,hint,stem,folders){
       row.group=JSON.stringify(['series',key(row.title),row.parent])
     }
   }
-  if(row.type==='bonus'&&!/\b(?:trailer|bonus|teaser|extrait|bande annonce)\b/i.test(stem)){
-    // Only a named, dated special is a standalone work. Keep the date
-    // from the file and never use the range advertised by the pack.
-    const ova=/^(.{2,150}?)\s+(?:ova|oad)\s*\(((?:19|20)\d\d)(?:\s*[-–—][^()]*)?\)$/iu.exec(stem.trim())
-    if(ova&&comparable(ova[1]).startsWith(prefix+' ')){
-      row.title=ova[1].trim()
-      row.year=Number(ova[2])
-      row.type='film'
-      row.reason='OVA datée dans un coffret mixte'
-      row.group=JSON.stringify(['film',key(row.title),row.parent,row.year,key(row.edition||'')])
+  // Some releases put the date and encoding together in one pair of
+  // parentheses. Accept a technical suffix, never a second date or a range.
+  if((row.type==='bonus'||row.type==='unknown'&&row.reason===unconfirmedVideo)&&
+    !/\b(?:trailer|bonus|teaser|extrait|bande[ ._-]annonce|sample|extras?|[ée]pisode|s\d+e\d+)\b/i.test(stem)){
+    const dated=/^(.{2,150}?)\s*\(((?:19|20)\d\d)(?:\s*[-–—]\s*((?:480|576|720|1080|1440|2160)[pi](?:[ ._-]+(?:dual|audio|multi|vostfr|vf|eng|jpn|[hx]26[45]|hevc|aac|bluray))*))?\)$/iu.exec(stem.trim())
+    if(dated){
+      const special=/\s+(?:ova|oad)$/iu.test(dated[1])
+      const title=dated[1].replace(/\s+(?:ova|oad)$/iu,'').trim()
+      const name=comparable(title)
+      if((special||row.type==='unknown'&&dated[3])&&(name.startsWith(prefix+' ')||!special&&name===prefix)&&
+        !/ [-–—] \d{2,3}(?: [-–—]|$)/u.test(title)){
+        row.title=title
+        row.year=Number(dated[2])
+        row.type='film'
+        row.review=false
+        row.reason=special?'OVA datée dans un coffret mixte':'Film daté dans un coffret mixte'
+        row.group=JSON.stringify(['film',key(row.title),row.parent,row.year,key(row.edition||'')])
+      }
     }
   }
   if(['film','series'].includes(row.type)) row.sagaHint=hint
