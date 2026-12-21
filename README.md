@@ -12,6 +12,8 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 ## Médiathèque
 
+**Version de travail RC32** · Les liens de téléchargement en tête de page correspondent encore à la RC31. Dans la RC32, une œuvre apparaît une seule fois à l’accueil. Les boutons **Tout voir** donnent accès à chaque groupe complet. Sur une série organisée en arcs, passez de **Par arcs** à **Tous les épisodes** sans relancer la recherche. Pour réexaminer un ancien classement, ouvrez le panneau des fiches dans Médias et choisissez **Réparer ce dossier**. Avant validation, **Restaurer le catalogue précédent** permet de revenir sur les reclassements automatiques admissibles.
+
 1. Dans **Fichiers**, ouvrez le dossier et choisissez **Analyser ce dossier**. Vous pouvez aussi analyser une sélection.
 2. Au premier scan, choisissez **Autoriser les fiches automatiques** pour envoyer des titres à TVmaze et Wikidata depuis cet appareil. Ces services voient votre adresse IP. Les originaux restent dans le coffre. **Rester hors ligne** conserve le classement par dossiers et noms.
 3. Ouvrez **Médias** pour parcourir les œuvres. La barre des transferts indique le classement, les recherches en ligne et les résultats réutilisés. Vous pouvez continuer à naviguer pendant ce temps.
@@ -133,12 +135,14 @@ sudo apt install ./guuu_0.1.0-17_amd64.deb
 <a id="connexion"></a>
 ## Créer ou rouvrir mon coffre
 
-**RC18 · appareil personnel uniquement**
+**Appareil personnel uniquement**
 
 - Pour une connexion ponctuelle, laissez **Sauvegarder les identifiants sur cet appareil** décoché.
 - Avec **Sauvegarder les identifiants sur cet appareil**, GUUU protège les paramètres S3 avec votre mot de passe. À la prochaine ouverture, sélectionnez le coffre si nécessaire, saisissez son mot de passe puis choisissez **Se connecter**. Le stockage doit rester accessible.
 - Après vérification du coffre, sur un appareil compatible, vérifiez le compte et le serveur affichés. Choisissez **Garder la saisie manuelle** pour conserver uniquement le profil chiffré, ou cochez **Sauvegarder le mot de passe** puis confirmez. Ce choix concerne ce compte sur cet appareil et ne figure pas dans le profil exporté.
 - Sur le Web et en PWA HTTPS, confirmez également la demande dans le gestionnaire du navigateur. Sur un profil déjà enregistré, cette option se trouve aussi sur l’écran de déverrouillage et dans **Paramètres → Sécurité**.
+- Dans la RC32 Web ou PWA HTTPS, **Me connecter automatiquement sur cet appareil** autorise une tentative silencieuse au démarrage pour le profil vérifié. Un mot de passe déjà sauvegardé ne donne pas cet accord. Le navigateur peut exiger une intervention. Désactivez ce choix dans **Paramètres → Sécurité**. Un autre navigateur ou une autre origine dispose de ses propres réglages.
+- **Verrouiller** suspend la connexion automatique. Après sélection du profil, laissez la réactivation décochée pour une seule ouverture ou cochez **Réactiver la connexion automatique après ce déverrouillage**. Sur un appareil partagé, laissez cette option désactivée.
 - Au retour, sélectionnez le profil. **Remplir avec le gestionnaire** vous laisse vérifier la saisie avant de cliquer sur **Se connecter**. **Déverrouiller avec le gestionnaire** lance aussi la connexion après votre accord. Si le champ est déjà rempli, utilisez directement **Se connecter**. Le navigateur décide de la conservation et peut synchroniser le mot de passe. Si la fonction est absente ou refusée, utilisez le remplissage habituel ou la saisie manuelle. Pour retirer la copie du gestionnaire, supprimez aussi son entrée dans les paramètres du navigateur.
 - Dans l’APK Android, la sauvegarde des accès S3 laisse le mot de passe à saisir. Pour utiliser le gestionnaire Web sur Android, ouvrez le site HTTPS dans un navigateur compatible.
 - Sur le bureau Linux avec un [trousseau disponible](desktop/README.md), **Sauvegarder le mot de passe** autorise aussi l’ouverture automatique. Toute personne ayant accès à votre session déverrouillée peut alors lire vos fichiers. Fermer la fenêtre conserve ce choix. Utilisez **Verrouiller** pour imposer une saisie manuelle avant une nouvelle reprise.
@@ -381,7 +385,7 @@ Dans la RC17, la prélecture prépare jusqu’à 12 blocs de 4 Mio du titre suiv
 
 Dans la RC28, un import et un export peuvent progresser ensemble. Suspendre un lot démarré conserve sa place dans son sens. Un téléchargement individuel reste indépendant. Si le sélecteur ne répond plus, utilisez la relance ou annulez la sélection. Consultez le diagnostic dans Paramètres → À propos.
 
-**Diffusion TV chiffrée.** Ouvrez un film MP4 du Drive puis **Diffuser** sur Fedora 44 (RPM de test révision 27), Chrome Android ou la PWA. Choisissez le téléviseur et associez-le avec le QR ou les huit groupes affichés à l’écran. Gardez le panneau ouvert au premier plan. Le [récepteur GUUU pour Google Cast](web/cast/README.md) doit être configuré. Sans association, aucune plage du film n’est envoyée.
+**Diffusion TV chiffrée.** Ouvrez une vidéo du Drive et choisissez **Diffuser**. Le nouveau récepteur RC32 accepte l’analyse des conteneurs MP4, MKV, AVI et WebM. Le résultat dépend des codecs du téléviseur et de la capacité du récepteur à convertir les pistes. Les essais ont utilisé Chromium avec un transport simulé. En cas de refus, revenez à la lecture locale. Choisissez le téléviseur et associez-le avec le QR ou les huit groupes affichés à l’écran. Gardez le panneau ouvert au premier plan. Le [récepteur GUUU pour Google Cast](web/cast/README.md) doit être configuré. Sans association, aucune plage du film n’est envoyée.
 
 **Tri dans la RC18.** L’historique, les vidéos, les images, la musique, les documents et les autres fichiers affichent les dernières lectures en premier, à la seconde près. Les fichiers jamais ouverts viennent ensuite. Ouvrez **Trier par** pour inverser l’ordre ou choisir le nom, la taille, le type ou la date de modification. **Récents** conserve par défaut la date de modification. Une liste personnalisée garde son ordre de lecture.
 

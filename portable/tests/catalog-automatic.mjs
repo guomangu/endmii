@@ -249,3 +249,44 @@ test('R06 · la correspondance vérifiée est liée à une adaptation et une pos
   assert.deepEqual(projectEditorial(rows,item).map(r=>r.editorial.episodes),[[ep],[],[],[]])
   assert.deepEqual(projectEditorial(rows,{...item,episodes:[ep,ep]})[0].editorial.episodes,[])
 })
+
+test('V3 · diagnostics anonymes et arbitrage unique entre adaptations',async t=>{
+  const remake={...show,id:145,premiered:'1999-02-01'}
+  const {run,saved,urls}=await fixture(t,url=>url.pathname.startsWith('/search')?[{show},{show:remake}]:
+    {...remake,_embedded:{episodes:[{season:1,number:1}]}})
+  let choices=0
+  const result=await run([[undated(1),undated(2),{...undated(3),manual:true},{...undated(4),personal:true}]],{
+    choose:(list,items)=>{
+      assert.equal(list.length,2)
+      assert.deepEqual(items.map(i=>i.id),[123,145])
+      choices++
+      return items[1].id
+    }
+  })
+  assert.equal(choices,1)
+  assert.equal(urls.length,2)
+  assert.equal(saved[0].item.id,145)
+  assert.equal(saved[0].item.fieldCoverage.identity,true)
+  assert.equal(saved[0].item.fieldCoverage.illustration,false)
+  assert.deepEqual(result.reasons,{protected:1,private:1,partial:1})
+  assert.ok(!JSON.stringify(result).includes('Horizon'))
+})
+
+test('V3 · album sans année, artiste et deux pistes concordantes, aucun titre de piste envoyé',async t=>{
+  const claim=value=>({mainsnak:{datavalue:{value}}})
+  const entity=(id,value)=>({id,labels:{fr:{value}}})
+  const {urls,run,saved}=await fixture(t,url=>{
+    const params=url.searchParams
+    if(params.get('action')==='wbsearchentities') return {search:[{id:'Q1',label:'Orbite',description:'album musical'}]}
+    if(params.get('ids')==='Q1') return {entities:{Q1:{...entity('Q1','Orbite'),claims:{
+      P31:[claim({id:'Q482994'})],P577:[claim({precision:11,time:'+2022-01-01T00:00:00Z'})],
+      P175:[claim({id:'Q2'})],P658:[claim({id:'Q3'}),claim({id:'Q4'})]}}}}
+    return {entities:{Q2:entity('Q2','Astre'),Q3:entity('Q3','Nord'),Q4:entity('Q4','Sud')}}
+  })
+  const rows=['Nord','Sud'].map(title=>({id:title,type:'music',album:'Orbite',albumArtist:'Astre',
+    knownTags:{album:'Orbite',albumArtist:'Astre',title}}))
+  assert.equal((await run([[rows[0]]])).requested,0)
+  const result=await run([rows]); assert.equal(result.matched,1,JSON.stringify({result,urls}))
+  assert.equal(saved[0].item.year,'2022')
+  assert.ok(urls.every(url=>!url.includes('Nord')&&!url.includes('Sud')))
+})

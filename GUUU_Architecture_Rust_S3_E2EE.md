@@ -360,7 +360,9 @@ Les références documentent les composants. Leur combinaison dans GUUU reste à
 
 ## Media Center
 
-La V2 doit permettre de retrouver une œuvre dans plusieurs groupes, de changer de classement hors ligne et de réexaminer les anciens résultats sans perdre les choix humains. La [recette V2](MEDIA_V2.md) distingue les résultats établis des limites de qualification.
+La V3 conserve les appartenances multiples et affiche chaque œuvre une seule fois par page. L’analyse des noms et des dossiers doit préserver les arcs, les numéros absolus et les titres locaux sans déduire une saison officielle. Les fiches et illustrations en ligne exigent un consentement distinct. La reprise des anciens résultats doit rester réversible et protéger les choix humains.
+
+La connexion automatique exige un profil validé et un accord explicite. Le verrouillage suspend les ouvertures silencieuses jusqu’à réactivation. La diffusion TV doit examiner les pistes des conteneurs courants par plages bornées, préserver le canal chiffré et laisser la lecture locale disponible en cas d’incompatibilité. La [recette V2](MEDIA_V2.md) distingue les résultats établis des limites de qualification.
 
 La [spécification V1](MEDIA_CENTER.md) complète les exigences du Drive pour la médiathèque virtuelle.
 
