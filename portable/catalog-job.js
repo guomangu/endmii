@@ -377,10 +377,8 @@ export function createJob(session,{onChange,onError,onLocalCommit}){
       await serial(async()=>{
         try{
           check()
-          const patch={checkpoint:progress}
-          if(!state.previousCatalog && store.snapshot && rows.visible.some(legacySource))
-            patch.previousCatalog=store.snapshot()
-          await commit([],patch,scan)
+          // A scan advances the current catalogue. Keep committed batches on interruption.
+          await commit([],{checkpoint:progress},scan)
           emit()
         }catch(e){error=e}
       })
@@ -410,7 +408,6 @@ export function createJob(session,{onChange,onError,onLocalCommit}){
               else if(prev.size!==row.size||prev.revision!==row.revision) changes.modified++
               else if(prev.signature!==row.signature) changes.reclassified++
               const updated=refreshSource(prev,row)
-              if(state.previousCatalog&&(!prev||prev.rollback||prev.addedInMigration)) updated.addedInMigration=true
               if(!prev||JSON.stringify(prev)!==JSON.stringify(updated)) delta.push(updated)
             }
             const next={...progress,processed:part.counts.examined,counts:{...part.counts,...changes},partial:part.partial}
@@ -479,37 +476,6 @@ export function createJob(session,{onChange,onError,onLocalCommit}){
       report.truncated=!!state.skippedTruncated
       if(!report.partial) report.missing=Math.max(report.missing,store?.unavailableCount?.()||0)
       return report
-    },
-    finishMigration(restore){
-      return serial(async()=>{
-        if(running || !state.previousCatalog) throw new Error('Migration indisponible.')
-        const revision=session.revision, delta=[]
-        if(restore){
-          const snapshot=await store.previousRows()
-          const priorIds=new Set(snapshot.map(row=>row.id))
-          for(const row of rows.visible){
-            if(row.addedInMigration&&!priorIds.has(row.id)&&!protectedSource(row,row.group)&&allowed(row.id))
-              delta.push({...row,removed:true,rollback:true,signature:null})
-          }
-          for(const prior of snapshot){
-            const current=rows.get(prior.id)
-            if(!legacySource(prior) || !current || current.separated || current.veto || current.removed || current.manual ||
-              current.pinned || current.editorial&&!current.editorial.automatic || current.conflicts?.length ||
-              current.rejectedGroups?.includes(prior.group) || !allowed(prior.id)) continue
-            if(['name','parent','revision','size'].some(k=>current[k]!==prior[k])) continue
-            const restored={...prior}
-            for(const field of personalFields){
-              if(field in current) restored[field]=current[field]
-              else delete restored[field]
-            }
-            delta.push(restored)
-          }
-        }
-        if(running || revision!==session.revision) throw new Error('Index modifié.')
-        await commit(delta,{previousCatalog:null,checkpoint:null,...(restore?{scannedParser:parserStamp}:{})},{automatic:true,revision})
-        progress={...progress,status:'idle'}
-        emit()
-      },true)
     },
     pause(){
       if(!running) return
