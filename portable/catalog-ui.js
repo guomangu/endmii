@@ -42,12 +42,29 @@ export function mount(session,actions){
   const home=document.getElementById('catalog-home'), bar=document.getElementById('catalog-progress')
   let center=actions.center?.()||'', selection
   let rows=[], progress={}, closed=false, reduced=false, page=0, tab='Accueil', detail, timer, lastCard
+  // The refusal belongs to a local work, including future files. Keep isolated
+  // editions separate even when they point to the same provider identifier.
+  const refusedSources=new Map(),refusedGroups=new Set()
+  const policyKey=row=>JSON.stringify([row.type,row.separated||row.veto?row.id:key(row),row.edition||''])
+  const refusedWork=row=>row.searchRefused||refusedGroups.has(policyKey(row))
+  function updateRefusals(delta){
+    if(!delta){refusedSources.clear();refusedGroups.clear()}
+    let changed=false
+    for(const row of delta||[...rows,...removed]){
+      if(row.searchRefused){refusedSources.set(row.id,policyKey(row));changed=true}
+      else if(refusedSources.delete(row.id)) changed=true
+    }
+    if(changed){
+      refusedGroups.clear()
+      for(const identity of refusedSources.values()) refusedGroups.add(identity)
+    }
+  }
   const posterAttempts=new Set(), retryPoster=new Map()
   const art=artworkView(session,async(row,valid,item)=>{
     const {poster,provider}=item
     const commons=provider==='Wikidata'&&config.providers.includes('commons')&&config.providers.includes('wikidata')
     const ref=workAsset(item)
-    const active=()=>!row.searchRefused && valid() && session.access==='owner' && !session.locked && !closed && online && config.automatic &&
+    const active=()=>!refusedWork(row) && valid() && session.access==='owner' && !session.locked && !closed && online && config.automatic &&
       (commons||config.providers.includes('tvmaze')) && byId.get(row.id)===row && revision===session.revision &&
       scanRoots!==undefined && included(row,scanRoots===null?null:new Set(scanRoots)) && !privateFolder(row)
     if(!commons&&(!poster || provider!=='TVmaze') || !active() || posterAttempts.has(ref) || retryPoster.get(ref)>Date.now()) return
@@ -385,7 +402,7 @@ export function mount(session,actions){
     const lookup=id=>session.catalogEntry?session.catalogEntry(id):actions.index()?.get(id)
     let known=false
     for(const row of list){
-      if(!allowed(row) || row.searchRefused || row.pinned || row.removed || review(row) || row.rejectedGroups?.length ||
+      if(!allowed(row) || refusedWork(row) || row.pinned || row.removed || review(row) || row.rejectedGroups?.length ||
         row.type!==intent.kind || key(row)!==intent.groupId) return false
       let file=lookup(row.id)
       if(!file || file.name!==row.name || (file.parent||'')!==(row.parent||'') ||
@@ -472,7 +489,7 @@ export function mount(session,actions){
     const valid=()=>!closed && !signal.aborted && online && config.automatic && startedRevision===session.revision
     const eligible=row=>valid() && row && byId.get(row.id)===row && included(row,scope) && source(row) &&
       source(row).name===row.name && (source(row).parent||'')===(row.parent||'') && !privateFolder(row) &&
-      refreshPlan(row).allowed && !review(row) && !row.rejectedGroups?.length
+      !refusedWork(row) && refreshPlan(row).allowed && !review(row) && !row.rejectedGroups?.length
     try{
       autoStatus.textContent='Recherche des fiches…'
       const report=(stats,phase='online')=>{
@@ -745,6 +762,7 @@ export function mount(session,actions){
       configureOnline(session,config)
       applied=policy
     }
+    updateRefusals(data.delta)
     invalidate(data.delta)
     if(intents.length) deferred?.wake().catch(()=>{if(!closed) actions.report()})
     if(writingAutomatic && data.delta?.length && data.delta.every(row=>row.editorial?.automatic)){
@@ -837,7 +855,7 @@ export function mount(session,actions){
           const reason=withdrawn.has(file.id)?'Retrait volontaire':
             file.excluded||file.pending||file.temporary?'Source exclue ou en attente':
             file.partial?'Source incomplète':!row?'Annexe ou format non classé':
-            row.conflicts?.length?'Décisions en conflit':row.searchRefused?'Recherche refusée':
+            row.conflicts?.length?'Décisions en conflit':refusedWork(row)?'Recherche refusée':
             privateFolder(row)?'Dossier privé':row.review||row.type==='unknown'?row.reason||'À identifier':''
           if(reason){list.append(el('li',file.name+' · '+reason));shown++}
         }
@@ -1287,16 +1305,35 @@ export function mount(session,actions){
       'Épisodes reliés à une fiche distante · '+result.linked].join(' — ')),imageState)
     if(result.blockers.length) why.append(el('p',result.blockers.join(' · ')))
     if(first.workConflict) why.open=true
+    for(const row of list){
+      const conflicts=row.editorial?.positionConflicts
+      if(!conflicts?.length) continue
+      why.open=true
+      why.append(el('p','Identifiants d’épisode contradictoires · '+row.name))
+      if(session.access!=='owner'||byId.get(row.id)!==row) continue
+      for(const ep of conflicts){
+        const label=[ep.season+'×'+ep.number,ep.title,'TVmaze '+ep.id].join(' · ')
+        why.append(button('Confirmer '+label,async()=>{
+          if(!current([row])||ep.showId!==row.editorial.id) return stale()
+          const editorial={...row.editorial,episodes:row.editorial.episodes.map(old=>
+            old.season===ep.season&&old.number===ep.number?ep:old),
+            positionConflicts:conflicts.filter(other=>other.season!==ep.season||other.number!==ep.number)}
+          await save([{...row,editorial,editorialHistory:[...(row.editorialHistory||[]),row.editorial].slice(-5)}],[row])
+        }))
+      }
+    }
     if(session.access==='owner'&&list.every(row=>byId.get(row.id)===row)){
-      const refused=list.some(row=>row.searchRefused)
+      const refused=list.some(refusedWork)
       why.append(button(refused?'Autoriser à nouveau la recherche de cette œuvre':'Ne plus rechercher cette œuvre',async()=>{
         if(!current(list)) return stale()
         stopAutomatic()
         art.clear()
-        await save(list.map(row=>({...row,searchRefused:!refused})),list)
+        const keys=new Set(list.map(policyKey))
+        const members=[...byId.values()].filter(row=>keys.has(policyKey(row))&&source(row))
+        await save(members.map(row=>({...row,searchRefused:!refused})),members)
       }))
     }
-    const candidates=list.filter(row=>!row.searchRefused&&row.folderOnly&&row.confirmedTitle!==publicIdentity(row)&&row.type==='series'&&!review(row)&&
+    const candidates=list.filter(row=>!refusedWork(row)&&row.folderOnly&&row.confirmedTitle!==publicIdentity(row)&&row.type==='series'&&!review(row)&&
       !row.workConflict&&!row.manual&&!row.personal&&!row.pinned&&!row.separated&&!row.veto&&!row.rejectedGroups?.length&&
       !row.editorial&&byId.get(row.id)===row&&queryTitle(row.title)&&included(row,scope)&&!privateFolder(row))
     if(session.access==='owner'&&online&&config.automatic&&config.providers.includes('tvmaze')&&

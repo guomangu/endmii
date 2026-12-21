@@ -98,6 +98,19 @@ async function verify(browser,width){
       finally{store.close()}
     }
     await view.load()
+    window.refuseAndAdd=async()=>{
+      view.close()
+      const store=await session.openMediaCatalog()
+      const {rows,state}=await store.load()
+      await store.save(rows.map(row=>({...row,searchRefused:true})),state)
+      store.close()
+      add(4)
+      session.revision++
+      expire()
+      view=openView()
+      await view.load()
+      await view.start(['a'])
+    }
     window.scan=()=>view.start(['a'])
   })
   await page.evaluate(()=>Promise.all([scan(),scan()]))
@@ -144,6 +157,12 @@ async function verify(browser,width){
   await page.waitForFunction(()=>syncs===8&&steps.at(-1)==='done')
   await page.getByText('Fichiers à vérifier et exclusions',{exact:true}).click()
   await page.getByText('Aucun motif à signaler.',{exact:true}).waitFor()
+  const before=await state()
+  await page.evaluate(()=>refuseAndAdd())
+  const after=await state()
+  assert.equal(after.rows.length,4)
+  assert.equal(after.details,before.details)
+  assert.equal(after.searches,before.searches)
   assert.deepEqual(errors,[])
   assert.deepEqual(requests,[])
   assert.ok(workers>0)
