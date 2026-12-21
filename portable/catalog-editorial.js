@@ -74,8 +74,8 @@ export function entityDetails(entity,people={}){
       if(label(id)) facts.push({id,property,role,value:label(id),language:text(labels?.fr?.value)?'fr':text(labels?.en?.value)?'en':'mul'})
     }
   }
-  // The relation survives a missing translation. Never guess a rank from
-  // statement order, or choose arbitrarily between competing qualifiers.
+  // Keep untranslated relations. Statement order cannot determine rank.
+  // Preserve competing qualifiers without selecting one arbitrarily.
   const relations=new Map()
   for(const claim of Array.isArray(entity.claims?.P179)?entity.claims.P179.slice(0,60):[]){
     const id=claim?.mainsnak?.datavalue?.value?.id
