@@ -89,14 +89,14 @@ async function scenario(role,publisher,automatic){
     const initial=await session.openMediaCatalog()
     verify((await initial.load()).rows[0])
     initial.close()
-    const card=()=>document.querySelector('.mc-card')?.textContent||''
+    const card=()=>document.querySelector('.mc-card:not(.mc-saga-card)')?.textContent||''
     if(!card().includes('Aube')) throw Error('initial card '+card()+' '+last?.phase)
     if(!sends&&last?.phase!=='received') throw Error('missing receipt')
     let target='Aurore',command=await report('ready')
     for(let i=0;i<200;i++){
       if(command==='edit'){
         const button=text=>[...document.querySelectorAll('button,summary')].find(b=>b.textContent===text)
-        document.querySelector('.mc-card').click()
+        document.querySelector('.mc-card:not(.mc-saga-card)').click()
         button('Corriger l’identification').click()
         const input=document.querySelector('[aria-label="Titre corrigé"]')||[...document.querySelectorAll('label')].find(l=>l.textContent.includes('Titre corrigé'))?.querySelector('input')
         input.value=target
