@@ -802,49 +802,15 @@ aside,.tools{gap:.6rem}
   #catalog-home .mc-nav:has(.mc-config:not([open]):only-child){margin-block:0}
 }
 
-/* Médiathèque V4. The workspace shares the Drive shell but never its grid. */
-body:has(#drive:not([hidden])[data-destination=media] #catalog-home.mc-v4:not([hidden])),
+/* Médiathèque V4. Conserver la grille et les destinations du Drive. */
 body:has(> #catalog-home.mc-v4:not([hidden])),#catalog-home.mc-v4{
   color-scheme:dark;--bg:#1d2127;--panel:#262c35;--ink:#edeef2;--muted:#a8b4c6;
   --line:#39424f;--accent:#38bdf8;--soft:#133d54;--search:#2a313c;--alert:#ffadc3;
   color:var(--ink);background:var(--bg)
 }
-body:has(#drive:not([hidden])[data-destination=media] #catalog-home.mc-v4:not([hidden])) .top{
-  padding:3px clamp(16px,3vw,44px);background:#1c2129;border-bottom:1px solid var(--line)
-}
-#drive[data-destination=media]:has(#catalog-home.mc-v4:not([hidden])){
-  display:grid;max-width:1400px;grid-template-columns:minmax(0,1fr);padding:0 clamp(16px,3vw,44px) calc(var(--nav-height) + 1rem);gap:0
-}
-#drive:has(#catalog-home.mc-v4:not([hidden])) .workspace{padding:0;border-radius:0;background:transparent}
+#drive:has(#catalog-home.mc-v4:not([hidden])) .workspace{padding:0;background:transparent}
+#drive #catalog-home.mc-v4{border-radius:16px;padding:0 clamp(12px,2vw,26px) 2rem}
 #drive:has(#catalog-home.mc-v4:not([hidden])) #heading{position:absolute;clip-path:inset(50%);width:1px;height:1px;margin:0;overflow:hidden}
-#drive:has(#catalog-home.mc-v4:not([hidden])) aside{position:static;padding:0;max-height:none;overflow:visible;margin:0}
-#drive:has(#catalog-home.mc-v4:not([hidden])) .lists summary{color:var(--muted);font-size:.9rem}
-@media(min-width:851px){
-  #drive[data-destination=media]:has(#catalog-home.mc-v4:not([hidden])){grid-template-columns:minmax(0,1fr) auto;align-items:center}
-  #drive:has(#catalog-home.mc-v4:not([hidden])) .workspace{grid-column:1/-1;align-self:start}
-  #drive:has(#catalog-home.mc-v4:not([hidden])) #destinations{
-    position:static;display:flex;align-items:center;overflow:auto;scrollbar-width:thin;
-    background:none;box-shadow:none;padding:3px 0;border-radius:0;margin-right:8px
-  }
-  #drive:has(#catalog-home.mc-v4:not([hidden])) #destinations button{
-    flex:none;flex-direction:row;padding:.45rem .7rem;gap:.45rem;font-size:.95rem
-  }
-  #drive:has(#catalog-home.mc-v4:not([hidden])) #destinations button[aria-current=page]{color:var(--accent)}
-  #drive:has(#catalog-home.mc-v4:not([hidden])) aside{
-    display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:40vw
-  }
-  #drive:has(#catalog-home.mc-v4:not([hidden])) aside .active-account{font-size:0;gap:0}
-  #drive:has(#catalog-home.mc-v4:not([hidden])) #account{width:clamp(110px,13vw,200px);font-size:.91rem;text-overflow:ellipsis}
-  #drive:has(#catalog-home.mc-v4:not([hidden])) aside :is(.session-action,#destination-back){
-    display:grid;place-items:center;flex:none;width:44px;padding:0;font-size:0
-  }
-  #drive:has(#catalog-home.mc-v4:not([hidden])) #destination-back::before{font-size:1.35rem;margin:0}
-  #drive:has(#catalog-home.mc-v4:not([hidden])) .session-action svg{display:block}
-  #drive:has(#catalog-home.mc-v4:not([hidden])) .session-action span{display:none}
-  #drive:has(#catalog-home.mc-v4:not([hidden])) aside:not(:has(.lists[open])) #sections{display:none}
-  #drive:has(#catalog-home.mc-v4:not([hidden])) .lists summary::after{content:" et raccourcis"}
-  #drive:has(#catalog-home.mc-v4:not([hidden])) aside :is(.lists[open],#sections){flex-basis:100%}
-}
 #catalog-home.mc-v4{max-width:1400px;margin:0 auto;border:0;padding:0 0 2rem;--poster:clamp(116px,12cqi,156px)}
 body > #catalog-home.mc-v4{padding-inline:clamp(16px,3vw,44px)}
 #catalog-home.mc-v4 :is(.mc-summary,.mc-filters){
@@ -931,9 +897,6 @@ body > #catalog-home.mc-v4{padding-inline:clamp(16px,3vw,44px)}
 #catalog-home.mc-v4 .mc-card>span{font-size:.96rem;font-weight:650;margin-top:.25rem}
 #catalog-home.mc-v4 .mc-card>small{font-size:.86rem}
 #catalog-home.mc-v4 progress{accent-color:var(--accent)}
-#catalog-home.mc-v4 .mc-directory{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:12px}
-#catalog-home.mc-v4 .mc-directory button{display:grid;text-align:start;gap:.3rem;min-height:90px;padding:1rem}
-#catalog-home.mc-v4 .mc-directory strong{font-size:1.12rem}
 #catalog-home.mc-v4 .mc-compact{border-bottom:1px solid var(--line);margin-block:.35rem}
 #catalog-home.mc-v4 .mc-compact button{background:none;border:0}
 #catalog-home.mc-v4 .mc-more{display:block;margin:1rem auto;color:var(--accent)}
@@ -980,7 +943,7 @@ body:has(#drive:not([hidden]) #catalog-home.mc-v4:not([hidden])) #transfers:not(
 }
 @media(max-width:850px){
   #drive[data-destination=media]:has(#catalog-home.mc-v4:not([hidden])){
-    grid-template-columns:auto minmax(0,1fr) 44px 44px;gap:6px
+    display:grid;padding:0 16px calc(var(--nav-height) + 1rem);grid-template-columns:auto minmax(0,1fr) 44px 44px;gap:6px
   }
   #drive[data-destination=media]:has(#catalog-home.mc-v4:not([hidden])) aside{display:contents}
   #drive:has(#catalog-home.mc-v4:not([hidden])) .workspace{grid-column:1/-1;min-height:auto}
@@ -1054,3 +1017,19 @@ body:has(#drive:not([hidden])[data-destination=media] #catalog-home.mc-v4:not([h
   #catalog-home.mc-v4 .mc-version>*{grid-column:1}
   #catalog-home.mc-v4 .mc-version>.actions{grid-column:2;grid-row:1}
 }
+
+#catalog-home .mc-strip{display:flex;gap:.8rem;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;padding:.35rem 0 .75rem;align-items:flex-start}
+#catalog-home .mc-strip>*{flex:none;scroll-snap-align:start}
+#catalog-home .mc-strip-head{display:flex;align-items:center;gap:.4rem;margin-top:1rem}
+#catalog-home .mc-strip-head h3{margin:0 auto 0 0}
+#catalog-home .mc-strip-head button{font-size:1.55rem;width:44px;height:44px;border-radius:50%;padding:0}
+#catalog-home .mc-cast>div{width:min(80%,12rem)}
+#catalog-home .mc-cast button{display:grid;text-align:left;width:100%;gap:.25rem;min-height:4.5rem;background:var(--panel)}
+#catalog-home .mc-cast small{color:var(--muted)}
+#catalog-home .mc-cast p{max-height:7rem;overflow:auto}
+#catalog-home .mc-jumps{margin-top:1rem;position:sticky;top:0;background:var(--bg);z-index:1}
+#catalog-home .mc-jumps button{border-radius:2rem}
+#catalog-home .mc-unit-group{scroll-margin-top:5rem;min-width:0}
+#catalog-home .mc-episodes>:not(button){width:min(92%,20rem);border-radius:14px;padding:.9rem;background:var(--panel);overflow-wrap:anywhere;border:1px solid var(--line)}
+#catalog-home .mc-episodes .mc-version{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem;border:0;padding:0}
+#catalog-home .mc-episodes select{max-width:100%;margin-bottom:.6rem}

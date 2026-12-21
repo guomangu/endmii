@@ -844,6 +844,20 @@ export function mount(session,actions){
     panel.append(facts)
     return panel
   }
+  function horizontalList(parent,label,cls){
+    const head=el('div','','mc-strip-head'), rail=el('div','',cls+' mc-strip')
+    rail.setAttribute('role','region')
+    rail.setAttribute('aria-label',label)
+    rail.tabIndex=0
+    head.append(el('h3',label))
+    for(const dir of [-1,1]){
+      const arrow=button(dir<0?'‹':'›',()=>rail.scrollBy({left:dir*rail.clientWidth*.9}))
+      arrow.setAttribute('aria-label',(dir<0?'Précédent · ':'Suivant · ')+label)
+      head.append(arrow)
+    }
+    parent.append(head,rail)
+    return rail
+  }
   function describe(list){
     const first=representative(list), item=first.editorial, group=el('div','','mc-feature')
     const poster=el('div'), details=el('div')
@@ -899,16 +913,18 @@ export function mount(session,actions){
     details.append(el('p',values.join(' · ')),el('p',item.summary||''),credit(item))
     biography(details,item)
     if(item.cast?.length){
-      const people=el('details')
-      people.append(el('summary','Distribution'))
+      const people=horizontalList(body,'Distribution','mc-cast')
       for(const person of item.cast.slice(0,40)){
-        people.append(button([person.name,person.role].filter(Boolean).join(' · '),()=>related(person.name)))
-        if(person.bio) people.append(el('p',person.bio))
+        const card=el('div'), actor=button(person.name,()=>related(person.name))
+        if(person.role) actor.append(el('small',person.role))
+        card.append(actor)
+        if(person.bio) card.append(el('p',person.bio))
+        people.append(card)
       }
-      details.append(people)
     }
     if(item.tracks?.length){
       const tracks=el('details')
+      tracks.open=true
       tracks.append(el('summary','Liste éditoriale des pistes'))
       for(const name of item.tracks.slice(0,200)) tracks.append(el('p',name))
       details.append(tracks)
@@ -1039,11 +1055,20 @@ export function mount(session,actions){
           if(slot) slots.set(slot,versions)
         }
       }
+      const jumps=el('nav','','mc-strip mc-jumps')
+      jumps.setAttribute('aria-label','Accès aux groupes de la fiche')
+      if(groups.size>1) units.append(jumps)
       for(const [name,items] of groups){
-        const section=el('details')
-        section.open=groups.size===1 || items===groups.values().next().value
+        const panel=el('section','','mc-unit-group')
         const count=items.reduce((sum,rows)=>sum+rows.length,0)
-        section.append(el('summary',name+' · '+count+(count===1?' source':' sources')))
+        const label=name+' · '+count+(count===1?' source':' sources')
+        const section=items.length>1?horizontalList(panel,label,'mc-episodes'):el('div')
+        if(items.length===1) panel.append(el('h3',label),section)
+        if(groups.size>1) jumps.append(button(name,()=>{
+          panel.tabIndex=-1
+          panel.focus({preventScroll:true})
+          panel.scrollIntoView({block:'start'})
+        }))
         let offset=0
         const more=button('Voir la suite',append)
         section.append(more)
@@ -1069,9 +1094,8 @@ export function mount(session,actions){
           offset+=30
           more.hidden=offset>=items.length
         }
-        if(section.open) append()
-        section.ontoggle=()=>{if(section.open && !offset) append()}
-        units.append(section)
+        units.append(panel)
+        append()
       }
     }
   }
