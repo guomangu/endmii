@@ -41,9 +41,9 @@ try {
     const record=await page.evaluate(async({origin,token,video})=>{
       const source=Uint8Array.from(atob(video),c=>c.charCodeAt(0))
       const db=await api.publicationStore(new Uint8Array(32),'local-owner')
-      return api.publish({origin,token,entries:[{id:'a',path:'été.txt',size:4194305},
+      const options={origin,token,entries:[{id:'a',path:'été.txt',sourceHash:'1'.repeat(64),size:4194305},
         {id:'d',folder:true,path:'Films',size:0},
-        {id:'b',path:'Films/démo.webm',type:'video/webm',size:source.length}],
+        {id:'b',sourceHash:'2'.repeat(64),path:'Films/démo.webm',type:'video/webm',size:source.length}],
         read:(e,a,b)=>e.id==='b'?source.slice(a,b):new Uint8Array(b-a).fill(a?2:1),check:()=>{},save:db.save,
         put:async(id,oid,bytes)=>{
           const data=await new Promise((resolve,reject)=>{
@@ -53,7 +53,45 @@ try {
             reader.readAsDataURL(new Blob([bytes]))
           })
           await store(id,oid,data)
+        }}
+      let checkpoint,checked=0
+      const encrypted=new Map()
+      const put=async(id,oid,bytes)=>{
+        await options.put(id,oid,bytes)
+        encrypted.set(oid,bytes)
+      }
+      const matches=async(id,ref)=>{
+        checked++
+        const bytes=encrypted.get(ref.objectId)
+        const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
+        return btoa(String.fromCharCode(...hash)).replaceAll('+','-').replaceAll('/','_').slice(0,43)===ref.digest
+      }
+      try{
+        await api.publish({...options,put,matches,save:async r=>{
+          await db.save(r)
+          if(r.staged){checkpoint=structuredClone(r);throw Error('simulated shutdown')}
         }})
+        throw Error('checkpoint not reached')
+      }catch(e){if(e.message!=='simulated shutdown')throw e}
+      const first=await api.publish({...options,matches,previous:checkpoint,read:(e,a,b)=>{
+        if(e.id==='a')throw Error('completed file reread')
+        return options.read(e,a,b)
+      }})
+      if(checked!==3)throw Error('resume digest count')
+      const stale=await api.openPublication(first.fragment,origin)
+      const next={...options,previous:first,read:()=>{throw Error('Unchanged file reread')}}
+      let calls=0
+      try{
+        await api.publish({...next,check:()=>{if(++calls===2)throw Error('selection changed')}})
+        throw Error('Unconfirmed change')
+      }catch(error){if(error.message!=='selection changed')throw error}
+      if((await api.openPublication(first.fragment,origin)).version!==1)throw Error('premature commit')
+      const [saved]=await db.list()
+      const second=await api.publish({...next,previous:saved})
+      if(second.version!==2 || second.fragment!==first.fragment)throw Error('unstable link')
+      try{await stale.read(stale.entries[0],0,1);throw Error('stale read')}
+      catch(e){if(e.status!==409 && !e.message.includes('obsolète'))throw e}
+      return second
     },{origin,token:process.env.TEST_OWNER,video:video.toString('base64')})
     await writeFile(join(dir,'record'),JSON.stringify(record),{mode:0o600})
     await writeFile(join(dir,'fragment'),record.fragment,{mode:0o600})

@@ -63,7 +63,7 @@ CREATE TABLE attempts(id TEXT PRIMARY KEY,pid TEXT REFERENCES publications,base 
 CREATE TABLE objects(pid TEXT REFERENCES publications,oid TEXT,size INTEGER,digest TEXT,
  role TEXT,verified INTEGER DEFAULT 0,PRIMARY KEY(pid,oid));
 CREATE TABLE pages(a TEXT REFERENCES attempts,page INTEGER,hash TEXT,PRIMARY KEY(a,page));
-CREATE TABLE membership(a TEXT,page INTEGER,pos INTEGER,pid TEXT,oid TEXT,
+CREATE TABLE membership(a TEXT,page INTEGER,pos INTEGER,pid TEXT,oid TEXT,checked INTEGER DEFAULT 0,
  PRIMARY KEY(a,oid),FOREIGN KEY(pid,oid) REFERENCES objects,
  FOREIGN KEY(a,page) REFERENCES pages);
 CREATE INDEX ordered ON membership(a,page,pos);
@@ -99,6 +99,9 @@ class Registry:
         require(directory.stat().st_mode & 0o077 == 0 and self.db.is_file()
                 and self.witness.is_file(), 503)
         with self.transaction() as db:
+            if 'checked' not in {r[1] for r in db.execute('PRAGMA table_info(membership)')}:
+                db.execute('ALTER TABLE membership ADD COLUMN checked INTEGER DEFAULT 0')
+                db.execute("UPDATE attempts SET stamp=NULL WHERE state='draft'")
             for left, right in [('publications','guard.head'), ('guard.head','publications')]:
                 require(not db.execute(f'SELECT {"id" if left=="publications" else "pid"},version,revoked FROM {left} EXCEPT SELECT {"pid" if right=="guard.head" else "id"},version,revoked FROM {right} LIMIT 1').fetchone(), 503)
 
@@ -234,7 +237,7 @@ class Registry:
                 active = attempt['state']=='draft' and attempt['updated']>now-86400
                 if op=='status':
                     fields(body,'id attempt')
-                    size,checked = q('SELECT coalesce(sum(size),0),coalesce(sum(size*verified),0) FROM membership JOIN objects USING(pid,oid) WHERE a=?',(a,)).fetchone()
+                    size,checked = q('SELECT coalesce(sum(size),0),coalesce(sum(size*checked),0) FROM membership JOIN objects USING(pid,oid) WHERE a=?',(a,)).fetchone()
                     return dict(version=version,state='expired' if not active and attempt['state']=='draft' else attempt['state'],
                                 catalogDigest=attempt['stamp'],bytes=checked,total=size,expiresAt=attempt['updated']+86400)
                 if op=='renew':
@@ -295,7 +298,7 @@ class Registry:
             else:
                 q('INSERT INTO objects(pid,oid,size,digest,role) VALUES(?,?,?,?,?)',(pid,oid,*spec))
             try:
-                q('INSERT INTO membership VALUES(?,?,?,?,?)',(a,page,pos,pid,oid))
+                q('INSERT INTO membership(a,page,pos,pid,oid) VALUES(?,?,?,?,?)',(a,page,pos,pid,oid))
             except sqlite3.IntegrityError:
                 raise Error(409)
         count,total = q('SELECT count(*),sum(size) FROM objects JOIN publications ON id=pid WHERE owner=?',(owner,)).fetchone()
@@ -307,8 +310,8 @@ class Registry:
         with self.lock:
             if a in self.jobs:
                 return dict(verified=False,missing=[],bytes=self.jobs[a],catalogDigest=None)
-        pending = q('SELECT o.*'+join+' AND verified=0 LIMIT 128',(a,)).fetchall()
-        total,roots = q("SELECT sum(size*verified),sum(role='root')"+join,(a,)).fetchone()
+        pending = q('SELECT o.*'+join+' AND checked=0 LIMIT 128',(a,)).fetchall()
+        total,roots = q("SELECT sum(size*checked),sum(role='root')"+join,(a,)).fetchone()
         require(roots==1,409)
         stamp = None
         if not pending:
@@ -341,6 +344,8 @@ class Registry:
                         if not db.execute("SELECT 1 FROM attempts WHERE id=? AND state='draft'",(a,)).fetchone():
                             break
                         db.executemany('UPDATE objects SET verified=1 WHERE pid=? AND oid=?',verified)
+                        db.executemany('UPDATE membership SET checked=1 WHERE a=? AND pid=? AND oid=?',
+                                       [(a,pid,oid) for pid,oid in verified])
                         verified.clear()
         finally:
             with self.lock:
@@ -396,6 +401,7 @@ def serve(registry, origins, port=8091):
                 self.send_header('Access-Control-Allow-Origin',origin)
                 self.send_header('Access-Control-Allow-Headers','Authorization, Content-Type')
                 self.send_header('Access-Control-Allow-Methods','POST')
+                self.send_header('Access-Control-Expose-Headers','Retry-After')
             if status==429:
                 self.send_header('Retry-After','2')
             self.send_header('Cache-Control','private, no-store')
@@ -416,23 +422,10 @@ def serve(registry, origins, port=8091):
     return Relay(('127.0.0.1',port),API)
 
 
-def main():
-    os.umask(0o077)
-    env = lambda key: os.environ['GUUU_PUBLICATIONS_'+key]
-    require(env('ENABLED')=='1',503)
+def sdk_reader(endpoint,bucket,region,creds):
     from boto3 import client
     from botocore.config import Config
-    path = Path(env('CREDENTIALS_FILE'))
-    require(path.stat().st_mode & 0o777 == 0o600)
-    creds = json.loads(path.read_text(),object_pairs_hook=unique)
-    fields(creds,'access secret owners')
-    require(all(type(creds[k]) is str and creds[k].strip() for k in ('access','secret')))
-    require(type(creds['owners']) is list)
-    endpoint = env('ENDPOINT')
-    require(re.fullmatch(r'https://[a-zA-Z0-9.-]+',endpoint))
-    bucket = env('BUCKET')
-    require(re.fullmatch('[a-z0-9-]{3,63}',bucket))
-    s3 = client('s3',endpoint_url=endpoint,region_name=env('REGION'),
+    s3 = client('s3',endpoint_url=endpoint,region_name=region,
                 aws_access_key_id=creds['access'],aws_secret_access_key=creds['secret'],
                 config=Config(signature_version='s3v4',s3={'addressing_style':'path'},
                               retries={'total_max_attempts':1},connect_timeout=4,read_timeout=12))
@@ -446,6 +439,24 @@ def main():
         with closing(result['Body']) as stream:
             require(result['ContentLength']==size,503)
             return stream.read(size+1)
+    return read
+
+
+def main():
+    os.umask(0o077)
+    env = lambda key: os.environ['GUUU_PUBLICATIONS_'+key]
+    require(env('ENABLED')=='1',503)
+    path = Path(env('CREDENTIALS_FILE'))
+    require(path.stat().st_mode & 0o777 == 0o600)
+    creds = json.loads(path.read_text(),object_pairs_hook=unique)
+    fields(creds,'access secret owners')
+    require(all(type(creds[k]) is str and creds[k].strip() for k in ('access','secret')))
+    require(type(creds['owners']) is list)
+    endpoint = env('ENDPOINT')
+    require(re.fullmatch(r'https://[a-zA-Z0-9.-]+',endpoint))
+    bucket = env('BUCKET')
+    require(re.fullmatch('[a-z0-9-]{3,63}',bucket))
+    read = sdk_reader(endpoint,bucket,env('REGION'),creds)
     reg = Registry(env('DIR'),read,{valid(x,32) for x in creds['owners']},
                    creation=env('CREATE')=='1',suspended=env('SUSPENDED')!='0',
                    destination_hash=digest(f"{endpoint}/{bucket}".encode()), witness=env('WITNESS'),limits=json.loads(os.getenv('GUUU_PUBLICATIONS_LIMITS','{}')))

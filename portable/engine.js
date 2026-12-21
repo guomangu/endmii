@@ -3372,6 +3372,7 @@ class Session {
       }
       if(!parent) visit(byId.get(id),'',0)
     }
+    for(const entry of entries)entry.sourceHash=this.#hashes.get(entry.id)
     const store=this.#guardReads(this.#store.withSignal(signal))
     const reader={get:(...args)=>store.get(...args),list:(...args)=>store.list(...args)}
     const unchanged=async()=>{

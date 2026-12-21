@@ -16,6 +16,12 @@ from publications import Registry, hash_token, serve, digest
 
 
 def main():
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--sdk',action='store_true')
+    parser.add_argument('--volume',action='store_true')
+    parser.add_argument('--bench',action='store_true')
+    args=parser.parse_args()
     (ROOT/'target').mkdir(exist_ok=True)
     with TemporaryDirectory(dir=ROOT/'target') as folder:
         path = Path(folder)
@@ -51,7 +57,13 @@ def main():
         run('node','--test','portable/tests/pub-destination.test.mjs')
         run('node','portable/tests/publication-store.mjs')
         run('node','tests/pub-compat.mjs','--browser')
-        print(json.dumps(dict(result='ok', destination='synthetic', relay='loopback')))
+        if args.sdk:
+            run(sys.executable,'-B','scripts/pub_sdk.py')
+        if args.bench:
+            run('node','tests/pub-compat.mjs','--bench')
+        if args.volume:
+            subprocess.run(['node','tests/pub-volume.mjs'],cwd=ROOT,check=True,env=env)
+        print(json.dumps(dict(result='ok',destination='synthetic',relay='loopback',**vars(args))))
 
 
 if __name__ == '__main__':

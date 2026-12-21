@@ -43,3 +43,22 @@ test('refuse providers ignoring preconditions',async t=>{
   t.mock.method(globalThis,'fetch',async()=>new Response())
   await assert.rejects(destination(source,target).probe(),/conditionnelle/)
 })
+
+test('restart validates ciphertext length and digest before reuse',async t=>{
+  const data=new Map()
+  t.mock.method(globalThis,'fetch',async(url,o)=>{
+    if(o.method==='GET')return data.has(url)?new Response(data.get(url)):new Response(null,{status:404})
+    if(data.has(url))return new Response(null,{status:412})
+    data.set(url,o.body)
+    return new Response()
+  })
+  const transport=destination(source,target)
+  await transport.probe()
+  const bytes=new Uint8Array([5,4,3])
+  const digest=Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('base64url')
+  const ref={objectId:id,size:3,digest}
+  assert.equal(await transport.matches(id,ref),false)
+  await transport.put(id,id,bytes)
+  assert.equal(await transport.matches(id,ref),true)
+  assert.equal(await transport.matches(id,{...ref,digest:'wrong'}),false)
+})

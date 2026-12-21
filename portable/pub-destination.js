@@ -63,6 +63,20 @@ export function destination(source,config){
       approved=await receipt()
       return approved
     },
+    async matches(id,{objectId,size,digest},signal){
+      if(!valid(id)||!valid(objectId)||!Number.isSafeInteger(size)||size<1||size>4194304+1024)
+        throw new Error('Référence de reprise invalide.')
+      if(!approved || approved!==await receipt()) throw new Error('Vérifiez la destination avant de publier.')
+      const path='/permanent/v1/'+id+'/'+objectId
+      try{
+        const bytes=await request('GET',path,{length:size},signal)
+        const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
+        return bytes.length===size && btoa(String.fromCharCode(...hash)).replaceAll('+','-').replaceAll('/','_').slice(0,43)===digest
+      }catch(error){
+        if(error.status===404)return false
+        throw error
+      }
+    },
     async put(id,objectId,input,signal){
       if(!valid(id)||!valid(objectId)||!(input instanceof Uint8Array)||!input.length||input.length>4194304+1024)
         throw new Error('Objet de publication invalide.')

@@ -195,7 +195,9 @@ export async function manage(session,ids=[]){
         requireValue(config && (!previous || (previous.origin===config.origin && !phrase.value)))
         const target=destination(source,config)
         const before=new Set(previous?.paths||[]),after=new Set(entries.map(e=>e.path))
-        const diff=previous?'\nAjouts : '+JSON.stringify([...after].filter(p=>!before.has(p)))+'\nRetraits : '+JSON.stringify([...before].filter(p=>!after.has(p)))+'\nLes fichiers conservés seront revérifiés.':''
+        const prior=new Map(previous?.selection?.map(e=>[e.path,e]))
+        const changed=entries.filter(e=>before.has(e.path) && (!e.sourceHash || prior.get(e.path)?.sourceHash!==e.sourceHash)).map(e=>e.path)
+        const diff=previous?'\nAjouts : '+JSON.stringify([...after].filter(p=>!before.has(p)))+'\nRetraits : '+JSON.stringify([...before].filter(p=>!after.has(p)))+'\nModifiés ou à revérifier : '+JSON.stringify(changed)+'\nLes copies conservées seront vérifiées.':''
         if(!confirm('Publier exactement cette sélection vers '+config.url+' via '+config.origin+' ?'+diff)) return
         const base=previous?.base||config.base
         const save=record=>{
@@ -205,10 +207,14 @@ export async function manage(session,ids=[]){
         pause.hidden=false
         const put=async(...args)=>{await wait();validate();return target.put(...args)}
         const read=async(...args)=>{await wait();return context.read(...args)}
-        const record=await publish({read,check:context.check,entries,signal,origin:config.origin,token:config.token,put,save,
+        const record=await publish({read,check:context.check,entries,signal,origin:config.origin,token:config.token,put,save,matches:target.matches,
           phrase:phrase.value,previous,progress:n=>status.textContent=n+' / '+total+' octets'})
         validate()
         phrase.value=''
+        if(previous){
+          for(const key of ['attempt','staged','commit','beginId'])delete previous[key]
+          Object.assign(previous,record,{base,paths:[...after]})
+        }
         show({...record,base})
         return 'Publication vérifiée. Exportez votre kit.'
       }

@@ -98,7 +98,7 @@ Le frontal peut transmettre `Accept-Encoding` pour les GET et HEAD. Le serveur p
 
 `publications.py` est un processus séparé. Ne jamais le configurer avec le
 stockage source. Préparer l’utilisateur système dédié de `publications.service`,
-un environnement virtuel avec `boto3==1.38.46` et une copie de
+un environnement virtuel avec `boto3==1.45.6 (verrou publications-requirements.txt)` et une copie de
 `publications.env.example` hors racine Web. Le fichier JSON privé 0600 contient
 `access`, `secret` pour la seule lecture GetObject de permanent/v1/ sur la
 destination et `owners`, tableau des empreintes calculées hors ligne par

@@ -372,3 +372,11 @@ Le relevé [catalog-measures.csv](catalog-measures.csv) mesure le moteur seul. [
 Exécuter `node --test portable/tests/catalog-backpressure.mjs` depuis la racine pour vérifier les cinq reports Wikidata, la poursuite de TVmaze et la persistance du délai. `catalog-platforms.mjs` vérifie la réception des fiches avec zéro budget réseau local de métadonnées.
 
 Dans `catalog-parents-browser.mjs`, vérifier aussi le retour depuis le 49ᵉ épisode d’une saison de 65. `catalog-player-browser.mjs` contrôle le lecteur réel depuis la série et depuis la fiche individuelle.
+
+### Partage permanent autonome
+
+`node --test portable/tests/pub-destination.test.mjs` couvre l’isolation, les
+conditions d’écriture, les conflits et les empreintes de reprise.
+`node portable/tests/publication-store.mjs` exerce le kit, les écritures
+concurrentes, les reprises réseau, les plages et la corruption. La
+[recette complète](../../scripts/README.md) ajoute le relais HTTP et Chromium.

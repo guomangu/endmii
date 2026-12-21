@@ -24,12 +24,18 @@ try{
   const kit=await owner.evaluate(async()=>{
     const objects=new Map()
     let refs,root,active=0,peak=0,checkpoint,fetches=0
+    let created,failed=false
     window.fetch=async(url,{body})=>{
       const data=JSON.parse(body)
       switch(url.split('/').pop()){
-        case 'create':return Response.json({})
+        case 'create':
+          if(!created){created=body;return new Response(null,{status:429,headers:{'Retry-After':'0'}})}
+          if(body!==created)throw Error('requestId changed')
+          return Response.json({})
         case 'begin':return Response.json({version:1,attempt:'A'.repeat(22)})
-        case 'catalog':refs=data.objects;return Response.json({})
+        case 'catalog':
+          if(!failed){failed=true;throw TypeError('offline')}
+          refs=data.objects;return Response.json({})
         case 'verify':{
           const bytes=new TextEncoder().encode(refs.map(o=>[o.objectId,o.size,o.digest,o.role].join(':')+'\n').join(''))
           const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
@@ -72,5 +78,16 @@ try{
   await clean.evaluate(s=>db.importKit(s,phrase+'kit'),kit)
   assert.equal(await clean.evaluate(async()=>(await db.list())[0].selection[0].path),'été.txt')
   await assert.rejects(clean.evaluate(s=>db.importKit(s,phrase+'kit'),kit))
+  await clean.evaluate(async()=>{
+    const second=await api.publicationStore(new Uint8Array(32),'scope')
+    const [old]=await second.list()
+    await db.save({...old,revoked:true})
+    for(const write of [()=>second.save(old),()=>second.remove(old.id)]){
+      try{await write();throw Error('stale writer accepted')}
+      catch(error){if(error.status!==409)throw error}
+    }
+    if(!(await db.list())[0].revoked)throw Error('stale writer overwrote revocation')
+    second.close()
+  })
   console.log('Publication, plage interblocs, corruption, kit vierge et doublon OK')
 }finally{await browser.close()}

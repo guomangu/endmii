@@ -578,3 +578,11 @@ concurrent impose une nouvelle sélection. Le lecteur invité adapte les plages
 à `chunks` et au lecteur existant. Les clés et les liens restent dans le registre
 distinct après fermeture. Valider avec les scénarios de publication et
 `node --test portable/tests/guest-selection.mjs` depuis la racine.
+
+`pub-destination.js` réserve les créations conditionnelles au bucket dédié.
+`publication.js` chiffre les blocs et le registre séparé, détecte les écritures
+concurrentes et conserve les références vérifiées avec l’empreinte immuable de
+chaque ajout du journal. Une reprise contrôle les fichiers complets, puis
+recommence les fichiers interrompus avec une autre clé. Le kit exclut les
+identifiants du stockage et le cache des objets réutilisables. Voir le
+[protocole et la recette](../PARTAGE_AUTONOME.md).

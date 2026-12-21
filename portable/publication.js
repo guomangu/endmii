@@ -1,5 +1,5 @@
 import {seal,unseal,createKeys,unlockKeys} from './crypto.js'
-import {bounded} from './s3.js'
+import {bounded,pause,retryDelay} from './s3.js'
 
 const BLOCK=4194304, PAGE=524288, INDEX=1024
 const encode=s=>new TextEncoder().encode(s)
@@ -58,15 +58,31 @@ export const publicationProtected=f=>typeof decode(f).key!=='string'
 
 async function request(origin,route,data,token,signal,max=0){
   originCheck(origin)
-  const response=await fetch(origin+'/portable/publications/v1/'+route,{
-    method:'POST',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',signal,
-    headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data)})
-  if(!response.ok){
-    await response.body?.cancel()
-    throw Object.assign(new Error(response.status===409?'Révision modifiée. Rouvrez le lien.':'Publication indisponible ('+response.status+')'),{status:response.status})
+  const body=JSON.stringify(data)
+  for(let attempt=0;;attempt++){
+    signal?.throwIfAborted()
+    const timeout=AbortSignal.timeout(90000)
+    let response
+    try{
+      response=await fetch(origin+'/portable/publications/v1/'+route,{
+        method:'POST',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',
+        signal:signal?AbortSignal.any([signal,timeout]):timeout,
+        headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body})
+      if(response.ok){
+        const bytes=await bounded(response,max||1048576)
+        return max?bytes:JSON.parse(new TextDecoder().decode(bytes))
+      }
+      await response.body?.cancel()
+    }catch(error){
+      signal?.throwIfAborted()
+      if(response || route==='commit')throw error
+    }
+    // Resolve a lost commit via status before replaying its original requestId.
+    const status=response?.status||0
+    const delay=route==='commit'?null:retryDelay(status,attempt,response?.headers.get('Retry-After'))
+    if(delay===null)throw Object.assign(new Error(status===409?'Révision modifiée. Rouvrez le lien.':'Publication indisponible ('+status+')'),{status})
+    await pause(delay,signal)
   }
-  const bytes=await bounded(response,max||1048576)
-  return max?bytes:JSON.parse(new TextDecoder().decode(bytes))
 }
 
 export async function publicationStore(key,scope){
@@ -79,32 +95,63 @@ export async function publicationStore(key,scope){
     r.onsuccess=()=>resolve(r.result)
     r.onerror=()=>reject(r.error)
   })
-  function run(method,...args){
+  const stamps=new Map()
+  function rows(){
     return new Promise((resolve,reject)=>{
-      const tx=db.transaction('records',method==='getAll'?'readonly':'readwrite')
-      const r=tx.objectStore('records')[method](...args)
+      const tx=db.transaction('records','readonly')
+      const r=tx.objectStore('records').getAll()
       tx.oncomplete=()=>resolve(r.result)
       tx.onabort=()=>reject(tx.error)
     })
   }
-  const list=async()=>Promise.all((await run('getAll')).map(async({id,box})=>{
-    const r=parse(await unseal(key,box,'pub1:local:'+prefix+':'+id))
-    assert(id===r.id)
-    return r
-  }))
+  async function list(){
+    const snapshot=await rows()
+    const records=await Promise.all(snapshot.map(async({id,box})=>{
+      const r=parse(await unseal(key,box,'pub1:local:'+prefix+':'+id))
+      assert(id===r.id)
+      return r
+    }))
+    for(const {id,stamp} of snapshot)if(!stamps.has(id))stamps.set(id,stamp??'legacy')
+    return records
+  }
+  // Hold the transaction only across IndexedDB requests, never across WebCrypto.
+  function replace(id,box,insert=false){
+    const expected=insert?undefined:stamps.get(id)
+    const stamp=rand()
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction('records','readwrite')
+      const store=tx.objectStore('records')
+      const get=store.get(id)
+      let conflict=false
+      get.onsuccess=()=>{
+        const current=get.result?(get.result.stamp??'legacy'):undefined
+        if(current!==expected){conflict=true;tx.abort();return}
+        if(box)store.put({id,box,stamp},id)
+        else store.delete(id)
+      }
+      tx.oncomplete=()=>{
+        if(box)stamps.set(id,stamp)
+        else stamps.delete(id)
+        resolve()
+      }
+      tx.onabort=()=>reject(conflict?Object.assign(new Error('Registre modifié dans une autre fenêtre.'),{status:409}):tx.error)
+    })
+  }
   async function save(r,method='put'){
     const id=r.id
     assert(id==='config'||raw(id,16))
     const box=await seal(key,pack(r),'pub1:local:'+prefix+':'+id)
-    await run(method,{id,box},id)
+    await replace(id,box,method==='add')
   }
   const context='pub1:kit:'+prefix
-  return {list,save,remove:id=>run('delete',id),close:()=>db.close(),
+  return {list,save,remove:id=>replace(id,null),close:()=>db.close(),
     async exportKit(id,phrase){
       raw(id,16)
       const record=(await list()).find(r=>r.id===id)
       assert(record)
-      const bound=await seal(key,pack(record),context)
+      // Cached ciphertext references are an optimisation, never needed for recovery.
+      const {reuse,staged,...portable}=record
+      const bound=await seal(key,pack(portable),context)
       return JSON.stringify({v:1,...await lock(bound,phrase,context)})
     },
     async importKit(s,phrase){
@@ -138,7 +185,7 @@ function validate(entries){
 const typeOf=t=>typeof t==='string' && /^(audio|video|image)\/[a-z0-9.-]{1,60}$/i.test(t)?t:'application/octet-stream'
 const context=(id,v,role,index)=>JSON.stringify(['pub1',id,v,role,index])
 const catalogHash=refs=>digest(encode(refs.map(o=>[o.objectId,o.size,o.digest,o.role].join(':')+'\n').join('')))
-export async function publish({origin,token,put,entries,read,check,save,phrase='',previous,signal,progress}){
+export async function publish({origin,token,put,matches,entries,read,check,save,phrase='',previous,signal,progress}){
   originCheck(origin)
   const total=validate(entries)
   await check()
@@ -154,8 +201,8 @@ export async function publish({origin,token,put,entries,read,check,save,phrase='
   const fragment=previous?.fragment??'#pub1='+b64(pack({v:1,origin,id,read:reader,
     key:phrase?await lock(raw(key,32),phrase,'pub1:link:'+id):key}))
   const master=await aes(raw(key,32))
-  const record={id,origin,key,manage,fragment,version:previous?.version??0,
-    createId:previous?.createId??rand(),selection:entries.map(({id,path,size,folder})=>({id,path,size,folder:!!folder}))}
+  const record={id,origin,key,manage,fragment,reuse:previous?.reuse,version:previous?.version??0,
+    createId:previous?.createId??rand(),selection:entries.map(({id,path,size,folder,sourceHash})=>({id,path,size,folder:!!folder,sourceHash}))}
   const call=(route,data,auth=manage)=>request(origin,route,{id,...data},auth,signal)
   // A lost commit response is resolved before reserving any new attempt.
   if(previous?.attempt){
@@ -185,7 +232,8 @@ export async function publish({origin,token,put,entries,read,check,save,phrase='
   raw(attempt,16);assert(version===expectedVersion+1)
   record.attempt=attempt
   await save(record)
-  const refs=[],pages=[]
+  const refs=[],pages=[],reuse=[]
+  const known=new Map((previous?.reuse||[]).map(r=>[r.source,r]))
   async function upload(role,bytes){
     const hash=await digest(bytes)
     for(let i=0;i<5;i++){
@@ -197,7 +245,8 @@ export async function publish({origin,token,put,entries,read,check,save,phrase='
       return ref
     }
   }
-  let done=0, page=[],length=2
+  const staged=new Map((previous?.staged||[]).map(r=>[r.source,r]))
+  let done=0, page=[],length=2,lastSaved=0
   async function flush(){
     if(!page.length)return
     pages.push(await upload('page',await seal(master,pack(page),context(id,version,'page',pages.length))))
@@ -206,6 +255,30 @@ export async function publish({origin,token,put,entries,read,check,save,phrase='
   const controller=new AbortController()
   signal=signal?AbortSignal.any([signal,controller.signal]):controller.signal
   async function transfer(e){
+    // Source journal add events are immutable. Never infer identity from the name or size.
+    const proven=!e.folder && e.size>0 && /^[a-f0-9]{64}$/.test(e.sourceHash)
+    let old=proven && known.get(e.id)
+    const candidate=proven && matches && staged.get(e.id)
+    if(candidate && candidate.hash===e.sourceHash && candidate.file.revision===version){
+      let intact=true
+      for(const ref of candidate.refs){
+        if(!await matches(id,ref,signal)){intact=false;break}
+      }
+      if(intact)old=candidate
+    }
+    if(old && old.hash===e.sourceHash && old.file.size===e.size && old.file.revision<=version){
+      for(const ref of old.refs)refs.push(ref)
+      reuse.push(old)
+      done+=e.size
+      progress?.(done)
+      return {...old.file,path:e.path,type:typeOf(e.type)}
+    }
+    const owned=[]
+    async function store(role,bytes){
+      const ref=await upload(role,bytes)
+      if(proven)owned.push(ref)
+      return ref
+    }
     const file={id:rand(),path:e.path,size:e.size,type:typeOf(e.type),folder:!!e.folder,key:rand(32),blocks:[]}
     const fk=await aes(raw(file.key,32))
     const indexed=e.size>BLOCK
@@ -215,17 +288,21 @@ export async function publish({origin,token,put,entries,read,check,save,phrase='
       signal?.throwIfAborted()
       const end=Math.min(e.size,start+BLOCK),bytes=await read(e,start,end,signal)
       assert(bytes.length===end-start)
-      const ref=await upload('data',await seal(fk,bytes,context(id,version,file.id,start/BLOCK)))
+      const ref=await store('data',await seal(fk,bytes,context(id,version,file.id,start/BLOCK)))
       if(indexed){
         batch.push(ref)
         if(batch.length===INDEX || end===e.size){
           const aad=context(id,version,'index:'+file.id,file.index.length)
-          file.index.push(await upload('page',await seal(fk,pack(batch),aad)))
+          file.index.push(await store('page',await seal(fk,pack(batch),aad)))
           batch=[]
         }
       }else file.blocks.push(ref)
       done+=bytes.length
       progress?.(done)
+    }
+    if(proven){
+      file.revision=version
+      reuse.push({source:e.id,hash:e.sourceHash,file,refs:owned})
     }
     return file
   }
@@ -242,11 +319,22 @@ export async function publish({origin,token,put,entries,read,check,save,phrase='
       if(length+n>PAGE)await flush()
       page.push(file);length+=n
     }
+    // Only complete files. Interrupted files always restart with a fresh key.
+    if(matches && (done-lastSaved>=BLOCK || (i+2)%128===0)){
+      record.staged=reuse.filter(item=>item.file.revision===version)
+      await save(record)
+      lastSaved=done
+    }
   }
   await flush()
   const root=pack({v:1,id,version,pages,total,count:entries.length})
   assert(root.length<=PAGE)
   const {objectId:rootId}=await upload('root',await seal(master,root,context(id,version,'root',0)))
+  // Once catalogued, only the relay can attest a reusable object.
+  if(record.staged){
+    delete record.staged
+    await save(record)
+  }
   for(let i=0;i<refs.length;i+=1000)
     await call('catalog',{attempt,page:i/1000,objects:refs.slice(i,i+1000)})
   const catalogDigest=await catalogHash(refs)
@@ -256,8 +344,9 @@ export async function publish({origin,token,put,entries,read,check,save,phrase='
     const state=await call('verify',{attempt})
     if(state.verified){assert(state.catalogDigest===catalogDigest);break}
     assert(!state.missing?.length,'Objets manquants.')
-    await new Promise(resolve=>setTimeout(resolve,350))
+    await pause(350,signal)
   }
+  record.reuse=reuse
   record.commit={attempt,rootId,expectedVersion,catalogDigest,requestId:rand()}
   await save(record)
   await check()
@@ -318,7 +407,8 @@ export async function openPublication(fragment,approvedOrigin,phrase='',signal,o
     const items=parse(await get(page,master,context(id,version,'page',index),signal))
     assert(Array.isArray(items) && items.length)
     for(const file of items){
-      exact(file,'id path size type folder key blocks'+(file.index?' index':''))
+      exact(file,'id path size type folder key blocks'+(file.index?' index':'')+(file.revision!==undefined?' revision':''))
+      if(file.revision!==undefined)assert(Number.isSafeInteger(file.revision) && file.revision>=1 && file.revision<=version)
       const {id,path,size,type,folder,key,blocks}=file
       raw(id,16);raw(key,32)
       assert(typeof folder==='boolean' && type===typeOf(type) && Array.isArray(blocks))
@@ -343,7 +433,7 @@ export async function openPublication(fragment,approvedOrigin,phrase='',signal,o
     if(!f.index)return f.blocks[i]
     const n=Math.floor(i/INDEX),ref=f.index[n]
     if(cache?.ref===ref)return cache.batch[i%INDEX]
-    const batch=parse(await get(ref,k,context(id,version,'index:'+f.id,n),s))
+    const batch=parse(await get(ref,k,context(id,f.revision??version,'index:'+f.id,n),s))
     assert(Array.isArray(batch) && batch.length===Math.min(INDEX,Math.ceil(f.size/BLOCK)-n*INDEX))
     const ids=new Set()
     batch.forEach((b,j)=>{
@@ -360,7 +450,7 @@ export async function openPublication(fragment,approvedOrigin,phrase='',signal,o
       && start>=0 && end>=start && end<=f.size && end-start<=BLOCK*4,'Plage invalide.')
     const k=await aes(raw(f.key,32)),out=new Uint8Array(end-start)
     for(let i=Math.floor(start/BLOCK);i*BLOCK<end;i++){
-      const chunk=await get(await blockRef(f,k,i,s),k,context(id,version,f.id,i),s)
+      const chunk=await get(await blockRef(f,k,i,s),k,context(id,f.revision??version,f.id,i),s)
       out.set(chunk.subarray(Math.max(0,start-i*BLOCK),end-i*BLOCK),Math.max(0,i*BLOCK-start))
     }
     return out
