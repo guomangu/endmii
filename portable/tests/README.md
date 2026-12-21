@@ -1,5 +1,7 @@
 # Vérification du client portable
 
+Le test `node portable/tests/catalog-parents-browser.mjs` couvre aussi la saga James Bond et les 36 cartes d’un dossier de films. Pour la revue locale, `--html --films` produit le scénario synthétique à servir avec les ressources portables.
+
 Pour la navigation depuis un épisode ou une œuvre vers sa série ou sa saga, lancer `node portable/tests/catalog-parents-browser.mjs`. L’option `--html` écrit une page synthétique sur la sortie standard à servir à la racine des ressources portables locales.
 
 Pour la file du lecteur, lancer `node portable/tests/catalog-player-browser.mjs` avec FFmpeg et libvpx. La vidéo WebM passe du 24ᵉ au 25ᵉ épisode, puis le test vérifie les deux boutons de navigation. `catalog-upgrade-browser.mjs` exerce le choix de version en ordre de diffusion. Pour la synchronisation profonde, utiliser le rôle `mixed` avec la commande multi-plateforme ci-dessous. La publication unique doit rendre la même saga et les mêmes files sur les trois moteurs.
