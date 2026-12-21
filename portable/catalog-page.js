@@ -4,10 +4,11 @@ import {displayKey} from './catalog-relations.js'
 const labels={
   resume:'Reprendre',saga:'Sagas',universe:'Univers',series:'Séries',anime:'Animés',
   film:'Films',studio:'Studios',director:'Réalisateurs',music:'Musique',artist:'Artistes',
+  image:'Images',year:'Années',format:'Formats',
   manga:'Mangas',podcast:'Podcasts',audiobook:'Livres audio',book:'Livres',
   country:'Pays',language:'Langues audio',resolution:'Qualité',favorite:'Favoris',folder:'Dossiers'
 }
-const kinds=['film','series','anime','music','manga','podcast','audiobook','book']
+const kinds=['film','series','anime','music','image','manga','podcast','audiobook','book']
 const properties={P179:'saga',P1080:'universe',P272:'studio',P57:'director',P175:'artist',P495:'country',P136:'genre'}
 const order=new Intl.Collator('fr',{numeric:true,sensitivity:'base'})
 const values=x=>x==null?[]:Array.isArray(x)?x:[x]
@@ -58,7 +59,7 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
           if(entity) identified.add(token)
           else if(identified.has(token)) continue
           if(words.length) terms.push(label)
-          if(axis==='genre'||axis==='resolution'){
+          if(axis==='genre'||axis==='resolution'||axis==='format'||axis==='year'){
             matches.add(token)
             if(!options.has(token)) options.set(token,{id:token,label})
           }
@@ -108,8 +109,14 @@ export function projectPage(lists,source=r=>r,{query='',filter='',pinned=[],fold
         if(credit.role==='Artiste') add('artist',credit.name)
       }
       add('language',file.languages||file.language||row.languages||row.lang)
-      const width=file.media?.width??row.media?.width
-      add('resolution',width>0?(width>=3840?'4K':width>=1920?'1080p':width>=1280?'720p':'SD'):row.quality)
+      if(kind==='image'){
+        if(/^[1-9]\d{3}$/.test(row.year)) add('year',String(row.year))
+        const extension=/\.([a-z0-9]{1,12})$/i.exec(file.name)?.[1]
+        if(extension) add('format',extension.toUpperCase())
+      }else{
+        const width=file.media?.width??row.media?.width
+        add('resolution',width>0?(width>=3840?'4K':width>=1920?'1080p':width>=1280?'720p':'SD'):row.quality)
+      }
       if(file.resume>0) add('resume',labels.resume)
       if(file.favorite===true||row.favorite===true||row.favorite?.includes?.('Oui')) add('favorite',labels.favorite)
     }
