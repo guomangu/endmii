@@ -1,5 +1,7 @@
 # Tests d’intégration
 
+La CI couvre aussi la reconnaissance V5, les décisions de migration, le parcours Vidéos hors ligne et les trois centres sur le ZIP. Voir [les scénarios du client](../portable/tests/README.md).
+
 `background.mjs` contrôle la reprise des blocs parallèles et les écritures Linux partielles après saturation. `native-boundaries.mjs` autorise uniquement la capture vidéo sans audio du scanner QR TV après clic. La CI exécute aussi les tests du catalogue et les corpus de dossiers et cinq scénarios Chromium sur le ZIP extrait, avec des services simulés.
 Le test de masquage vérifie aussi le marquage temporaire des éléments sensibles et son retrait après capture.
 

@@ -229,6 +229,7 @@ export function mount(session,actions){
     ambiguous=new Set()
     sidecars=new Map()
     components.clear()
+    verifiedSeries.clear()
     byId=new Map()
     groups=new Map()
     shelves=new Map()
@@ -239,11 +240,12 @@ export function mount(session,actions){
     queryCache=undefined
     available=false
   }
-  const components=new Map()
+  const components=new Map(), verifiedSeries=new Set()
   function indexComponent(row){
     if(!row.group||row.removed||!source(row)) return
     if(!components.has(row.group)) components.set(row.group,new Map())
     components.get(row.group).set(row.id,row)
+    if(row.type==='series'&&isVerified(row)) verifiedSeries.add(row.group)
   }
   function rebuild(){
     reset()
@@ -251,6 +253,7 @@ export function mount(session,actions){
     if(closed) return
     available=true
     components.clear()
+    verifiedSeries.clear()
     const projected=resolveWorks(rows.filter(row=>source(row)))
     const token=build
     let offset=0
@@ -313,12 +316,17 @@ export function mount(session,actions){
         if(!row.group||row.removed||!source(row)) updateRow(row)
       }
       // Reconsider direct provider links across distinct physical roots as well.
-      if(delta.some(row=>row.type==='series'&&(isVerified(row)||byId.get(row.id)?.editorial))||
-         [...touched].some(group=>[...(components.get(group)?.values()||[])].some(r=>r.type==='series'&&isVerified(r)))){
+      if([...touched].some(group=>verifiedSeries.has(group))){
         const pool=[]
-        for(const [group,members] of components){
-          if(touched.has(group)||[...members.values()].some(r=>r.type==='series'&&isVerified(r)))
-            pool.push(...members.values())
+        for(const group of new Set([...verifiedSeries,...touched])){
+          const members=components.get(group)
+          if(!members?.size) components.delete(group)
+          let verified=false
+          for(const row of members?.values()||[]){
+            pool.push(row)
+            if(row.type==='series'&&isVerified(row)) verified=true
+          }
+          if(!verified) verifiedSeries.delete(group)
         }
         for(const row of resolveWorks(pool).values()){
           const before=byId.get(row.id)
@@ -1375,9 +1383,11 @@ export function mount(session,actions){
     if(browsing) shortcuts.append(...nav.children)
     privacyPanel()
     if(session.access==='owner' && !loading && progress.status!=='running'){
-      if(previousCatalog) nav.append(button('Restaurer le catalogue précédent',()=>job.finishMigration(true)),
+      const recovery=browsing?shortcuts:nav
+      if(previousCatalog) recovery.append(button('Restaurer le catalogue précédent',()=>job.finishMigration(true)),
         button('Valider le nouveau catalogue',()=>job.finishMigration(false)))
-      if(scanRoots!==undefined && !detail) nav.querySelector('.mc-config')?.append(button('Réparer ce dossier',async()=>{
+      const repairHost=browsing?shortcuts:nav.querySelector('.mc-config')
+      if(scanRoots!==undefined && !detail) repairHost?.append(button('Réparer ce dossier',async()=>{
         const snapshot=revision, roots=scanRoots, version=projectionVersion
         const valid=()=>!closed&&!session.locked&&snapshot===session.revision&&roots===scanRoots&&version===projectionVersion
         const report=await job.previewRepair(roots,valid)
@@ -1393,7 +1403,9 @@ export function mount(session,actions){
         for(const row of changes.slice(0,20)) panel.append(el('p',label(row.before)+' → '+label(row.after)+(row.protected?' · protégé':'')))
         if(changes.some(row=>!row.protected)) panel.append(button('Relancer cette analyse',()=>valid()?start(roots):stale()))
         panel.append(button('Fermer l’aperçu',()=>panel.remove()))
-        nav.append(panel)
+        recovery.querySelector('[data-repair]')?.remove()
+        panel.dataset.repair='true'
+        recovery.append(panel)
       }))
     }
     clearOnline()
