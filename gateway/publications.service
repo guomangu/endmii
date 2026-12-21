@@ -1,0 +1,20 @@
+[Unit]
+Description=GUUU publication relay
+After=network-online.target
+[Service]
+User=guuu-publications
+Group=guuu-publications
+EnvironmentFile=/etc/guuu/publications.env
+ExecStart=/opt/guuu/venv/bin/python -B /opt/guuu/gateway/publications.py
+UMask=0077
+StateDirectory=guuu-publications guuu-witness
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+Restart=on-failure
+RestartSec=10
+TasksMax=96
+[Install]
+WantedBy=multi-user.target

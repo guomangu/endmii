@@ -93,3 +93,47 @@ Sur guuu.fr uniquement, le frontal HTTPS doit transmettre aussi `/.well-known/as
 ## Compression des ressources publiques
 
 Le frontal peut transmettre `Accept-Encoding` pour les GET et HEAD. Le serveur propose gzip sur les fichiers texte publics de `portable/` de 1 Kio à 4 Mio, garde `Cache-Control: no-store` et indique `Vary: Accept-Encoding`. Le cache interne de 64 entrées utilise le chemin et la version du fichier. Les PNG, réponses des liens, requêtes entrantes et données S3 en sont exclus. Lancer `python3 -B -m unittest -q` depuis ce dossier. Après publication, contrôler les en-têtes et comparer les octets décompressés à ceux du fichier installé.
+
+## Relais autonome facultatif
+
+`publications.py` est un processus séparé. Ne jamais le configurer avec le
+stockage source. Préparer l’utilisateur système dédié de `publications.service`,
+un environnement virtuel avec `boto3==1.38.46` et une copie de
+`publications.env.example` hors racine Web. Le fichier JSON privé 0600 contient
+`access`, `secret` pour la seule lecture GetObject de permanent/v1/ sur la
+destination et `owners`, tableau des empreintes calculées hors ligne par
+`hash_token('owner','',token)` pour chaque jeton indépendant de 32 octets
+aléatoires base64url sans remplissage. Aucun jeton brut dans la configuration.
+Préparer un répertoire parent privé 0700, laisser le service créer state.
+Réserver WITNESS à un volume distinct fiable, compatible avec le verrouillage
+SQLite et les transactions attachées. Assurer sa réplication indépendante.
+Le démarrage compare toutes les versions et révocations. Ne jamais restaurer
+ensemble deux copies anciennes. Sans témoin actuel de confiance, maintenir le
+service arrêté. Pour une sauvegarde cohérente appeler Registry.backup sur un
+chemin neuf privé. Tester la restauration hors ligne avant remise en service.
+
+Derrière HTTPS uniquement, configurer nginx sur une origine distincte du client,
+sans journalisation des corps, en-têtes, chemins ni cache en amont.
+
+```nginx
+location ^~ /portable/publications/v1/ {
+    access_log off;
+    client_max_body_size 1m;
+    proxy_cache off;
+    proxy_buffering off;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_pass http://127.0.0.1:8091;
+}
+```
+
+ENABLED=1 autorise le lancement. SUSPENDED=0 ouvre les lectures et révocations.
+CREATE=1 active les publications après qualification. Redémarrer après chaque
+modification, y compris rotation de la clé de lecture. Le journal JSON donne
+statut, octets et latence sans identité. Surveiller 429, 503 (dont refus S3),
+disque, certificat et disponibilité du processus. GUUU_PUBLICATIONS_LIMITS
+accepte un objet JSON avec les plafonds entiers objects (1 million), bytes
+(1 Tio de références cumulées par propriétaire), drafts (64), links (8 lectures
+simultanées par lien), ips (32 requêtes par IP). Les versions retirées comptent
+dans le quota. Aucun nettoyage. Les contrôles de vérification portent sur
+128 objets à la fois, quatre tâches simultanées. Interroger verify jusqu’à
+verified ou erreur. Tester par `python3 -B -m unittest discover -s gateway`.
