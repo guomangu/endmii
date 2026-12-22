@@ -678,3 +678,7 @@ Utiliser [la procédure hors ligne](desktop/README.md#sauvegarde-hors-ligne) pou
 - [Architecture initiale](GUUU_Architecture_Rust_S3_E2EE.md) · [Décisions](DECISION.md) · [Travail restant](ROADMAP.md)
 - [Accès par fichier, lien ou QR dans la RC18](portable/README.md#accès-par-fichier-lien-ou-qr)
 - [Guide du client portable](portable/README.md) · [Android](android/README.md) · [Windows](windows/README.md) · [Linux](desktop/README.md)
+
+## Proposition de conditions d’utilisation
+
+Une proposition de licence communautaire et commerciale est en préparation. Les textes de [licence communautaire](legal/COMMUNITY_LICENSE_DRAFT.md), [contrat commercial type](legal/COMMERCIAL.md), [calcul des redevances](legal/ROYALTIES.md) et [FAQ](legal/FAQ.md) sont des brouillons soumis à validation, sans effet contractuel. Ils ne modifient aucun droit actuel ni les conditions des versions déjà distribuées. Le titulaire des droits, la version de départ, les autorisations sur les contributions et plusieurs choix juridiques et commerciaux restent à confirmer. Consultez les documents de travail avant toute décision d’usage ou de redistribution.
