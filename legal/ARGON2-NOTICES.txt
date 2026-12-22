@@ -1,0 +1,41 @@
+hash-wasm 4.13.0 • complément à portable/LICENSE.hash-wasm
+https://registry.npmjs.org/hash-wasm/-/hash-wasm-4.13.0.tgz
+SHA-256 237a2735a3bb8725603a797fea1ba3e455d70e11f338518a65d42dab60182b68
+
+Le contenu de dist/argon2.umd.min.js (hors blancs périphériques) est présent
+octet pour octet dans portable/argon2.js. Vérification du 22 décembre 2026.
+L’en-tête de src/blake2b.c crédite Samuel Neves, copyright 2012, et offre
+notamment CC0 1.0, option retenue pour ce code de référence.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+src/argon2.c crédite Dani Biró et indique une adaptation du paquet crypto de Go.
+Le fichier ne précise pas le commit initial. Notice amont conservée par précaution.
+https://go.googlesource.com/crypto/+/refs/heads/master/LICENSE
+
+Copyright 2009 The Go Authors.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google LLC nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
