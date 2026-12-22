@@ -13,7 +13,7 @@ Date de proposition : 22 décembre 2026.
 
 ## 2. Permission communautaire
 
-Sous réserve du respect de ce texte, le titulaire propose d’accorder à toute personne, pour le monde entier et pour la durée légale des droits concernés, une permission non exclusive, gratuite et révocable uniquement selon l’article 8, afin de reproduire, installer, exécuter, étudier, adapter et redistribuer gratuitement le Logiciel couvert, en source ou sous forme binaire. L’usage personnel, familial, éducatif, associatif et l’usage professionnel interne sans vente d’accès ou de copies sont gratuits, sans seuil de chiffre d’affaires de l’organisation.
+Sous réserve du respect de ce texte, le titulaire propose d’accorder à toute personne, pour le monde entier et pour la durée légale des droits concernés, une permission non exclusive et gratuite afin de reproduire, installer, exécuter, étudier, adapter, auto-héberger et redistribuer gratuitement le Logiciel couvert, en source ou sous forme binaire, et de le mettre à disposition gratuitement sur un réseau. L’usage personnel, familial, éducatif, associatif et l’usage professionnel interne sans vente d’accès ou de copies sont gratuits, sans seuil de chiffre d’affaires de l’organisation.
 
 Toute redistribution doit conserver les avis de droit d’auteur et le présent texte avec les parties couvertes, signaler les modifications apportées, et ne pas présenter un fork comme une publication officielle d’Endmii. Les modifications privées ne doivent pas être divulguées du seul fait de cette permission. Les droits impératifs prévus par la loi restent réservés.
 
