@@ -1,33 +1,29 @@
-# Notices de composants tiers — inventaire de travail
+# GUUU — droits des tiers et notices RC56
 
-> État documentaire au commit `6654cfff0f140ad75f197c6573d2f83311f79118fc00451e552cbd83d2cc6bac` (tag `v0.1.0-rc56`, 2026-12-21). Cet inventaire est partiel et ne constitue ni un avis juridique ni une preuve de conformité ou de titularité. Il ne remplace pas les notices et licences livrées par composant.
+Revue documentaire du 22 décembre 2026, tag [v0.1.0-rc56](https://github.com/guomangu/endmii/tree/v0.1.0-rc56), commit 6654cff. Les conditions commerciales proposées pour Endmii excluent les éléments tiers. La franchise et la redevance ne limitent pas les permissions accordées séparément par leurs auteurs. Cette page accompagne le dépôt et ne modifie pas les archives historiques.
 
-## Notices présentes dans le dépôt
+## Lecture multimédia
 
-| Composant / preuve dans le dépôt | Version / usage établi | Notice conservée | Limite de l’inventaire |
-|---|---|---|---|
-| `hash-wasm`, `portable/argon2.js` et `portable/LICENSE.hash-wasm` | L’en-tête d’`argon2.js` indique `hash-wasm 4.13.0`; des scripts de packaging incluent la notice dans certaines distributions Web et Android. | Licence MIT conservée dans `portable/LICENSE.hash-wasm`. | Le fichier de notice avertit que des implémentations C embarquées peuvent avoir d’autres licences et demande de contrôler les sources. Vérifier le code embarqué et chaque artefact. |
-| Microsoft `windows-sys` / `windows-link` | `windows/README.md` cite `windows-sys 0.61.2` et `windows-link 0.2.1`; `windows/LICENSE.windows-mit` contient la notice MIT Microsoft. | `windows/LICENSE.windows-mit`. | Confirmer les versions du lockfile de la révision livrée et que cette notice est effectivement incluse dans chaque archive Windows concernée. |
-| `@xmldom/xmldom` | `ui/package.json` fixe `0.9.12`; `ui/transfer/runner.mjs` l’importe. La notice est copiée par le script `ui/transfer/build.mjs`. | `ui/transfer/LICENSE.xmldom` (texte MIT avec notices/copyright des projets amont). | Vérifier les artefacts construits et la correspondance entre la notice et la distribution verrouillée. |
-| `mediabunny` | `ui/package.json` fixe `1.66.8`; `ui/build-bunny.mjs` lit sa notice et `web/cast/prepare.py` copie le bundle et la licence. | Le script assemble `portable/bunny.js`; le chemin `web/cast/LICENSE.mediabunny` est généré par préparation. | La notice générée et le contenu de l’archive finale doivent être vérifiés depuis les dépendances effectivement installées. |
-| `qrcode` et `dijkstrajs` | `ui/package.json` fixe `qrcode 1.5.4`; `ui/build-qr.mjs` assemble des fichiers ciblés et lit `qrcode/license`. | Le script génère `portable/qr.js` avec la notice incorporée. | Vérifier aussi les notices de chaque sous-module embarqué et les artefacts de toutes les plateformes. |
-## Autres dépendances et composants à qualifier
+**FFmpeg 7.1.6** est utilisé sous LGPL 2.1 ou ultérieure selon le [module livré](portable/decoders.js). Il contient le texte intégral de COPYING.LGPLv2.1, identique à celui de [l’archive source officielle](https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz) dont le SHA-256 vérifié est `d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f`.
 
-- Les manifestes Cargo racine, `desktop/` et `windows/` et les manifestes npm identifient de nombreuses dépendances. Les versions directes ne suffisent pas à établir la licence de toutes les dépendances transitives. Produire un inventaire par version verrouillée et cible à partir de `Cargo.lock`, `windows/Cargo.lock`, `ui/package-lock.json` et des archives effectivement construites.
-- `portable/decoders.js` annonce FFmpeg 7.1.6 et `LGPL-2.1-or-later` dans son en-tête. Le script `ui/codecs/build.sh` télécharge l’archive source FFmpeg 7.1.6. Confirmer les options de configuration, composants effectivement compilés/embarqués, obligations de redistribution, sources correspondantes et présence des notices dans les distributions finales.
-- Les pages de packaging documentent FFmpeg, GStreamer, WebKitGTK et des bibliothèques système. Les dépendances installées par l’OS, celles utilisées uniquement pour construire ou tester et celles intégrées aux binaires sont des périmètres distincts; leurs obligations et versions doivent être recensées séparément pour chaque cible.
-- `@fontsource-variable/manrope` figure dans `ui/package.json` et est importé dans `ui/main.ts`. Vérifier le fichier de licence du paquet verrouillé et son inclusion dans les sorties Web, Windows, Linux et Android.
-- Des outils de test et de génération utilisent également des logiciels externes (dont Playwright, FFmpeg, Pycairo et libvpx selon `tests/` et `packaging/README.md`). Les usages de test ne prouvent pas leur inclusion dans les distributions.
+La [configuration](ui/codecs/build.sh) désactive la détection automatique et sélectionne mpeg4, msmpeg4v3, dca, ac3, eac3, mp3, pgssub et dvdsub. Aucune activation explicite de GPL, version3 ou nonfree. Le [script de liaison](ui/codecs/link.sh) lie statiquement avcodec, swresample, swscale et avutil avec le [pont C](ui/codecs/decoder.c) pour wasm32-wasi. Le [générateur](ui/codecs/embed.py) fixe la limite mémoire du module puis incorpore le résultat avec le [pont JavaScript](ui/codecs/decoder.js). Voir les [instructions existantes](ui/codecs/README.md). Cette lecture ne certifie pas les options du binaire historique.
 
-## Contrôle de la RC56
+Les [articles 4 et 6 de la LGPL 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html) demandent notamment de préserver les avis, signaler l’usage de la bibliothèque et permettre la modification pour usage propre et l’ingénierie inverse nécessaire au débogage de ces modifications. Pour une distribution par téléchargement avec liaison statique, la voie proposée est de fournir au même endroit les sources correspondantes, scripts et fichiers objets ou sources nécessaires à une nouvelle liaison avec une bibliothèque modifiée. Vérifier aussi les droits sur le pont et les notices du runtime Zig/WASI. Un lien amont seul ne démontre pas que cette voie est satisfaite. Aucune modification du codec n’est requise pour constituer ce dossier.
 
-Voir les [archives examinées](legal/AUDIT.md), les versions [Cargo](legal/cargo.csv) et [npm](legal/npm.csv). Les listes de résolution incluent des outils et des cibles alternatives. Elles ne constituent pas une liste des composants réellement liés à chaque binaire.
+La [documentation FFmpeg](https://ffmpeg.org/legal.html) distingue les licences du code des éventuels brevets. L’analyse de ces derniers dépend des territoires, des usages et des revendications en vigueur. Aucune autorisation mondiale de brevet n’est déduite de la LGPL.
 
-| Source vérifiée | Action avant une nouvelle distribution |
+**Mediabunny 1.66.8**, bibliothèque de traitement des conteneurs, est sous [MPL 2.0](https://www.mozilla.org/en-US/MPL/2.0/). Le [module](portable/bunny.js) contient la licence complète et indique les [sources amont](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz). Conserver les avis, indiquer comment obtenir les sources des fichiers couverts, modifications comprises, et préserver leurs droits MPL. Le [générateur](ui/build-bunny.mjs) assemble le module. Confirmer la correspondance des sources pour toute modification distribuée.
+
+## Autres composants
+
+| Élément | Preuve et obligations à conserver |
 |---|---|
-| [QR](portable/qr.js) et [générateur](ui/build-qr.mjs) | Maintenir les deux avis MIT de qrcode 1.5.4 et dijkstrajs 1.0.3 avec chaque copie. |
-| [Mediabunny 1.66.8](portable/bunny.js) sous [MPL 2.0](https://www.mozilla.org/en-US/MPL/2.0/FAQ/) | Conserver la licence et indiquer où obtenir les sources des fichiers couverts avec leurs éventuelles modifications. |
-| [Décodeurs FFmpeg](portable/decoders.js) et [construction](ui/codecs/build.sh) | Conserver la LGPL 2.1 ou ultérieure et documenter la reconstruction, les sources exactes et le remplacement du module. Vérifier les [conditions FFmpeg](https://ffmpeg.org/legal.html) pour la configuration livrée. |
-| [Argon2](portable/argon2.js), [XML](ui/transfer/LICENSE.xmldom), [Windows](windows/LICENSE.windows-mit) | Conserver les mentions de copyright et les permissions avec les copies concernées. Examiner séparément les sources C incluses. |
+| hash-wasm 4.13.0 | [MIT](portable/LICENSE.hash-wasm), [compléments Blake2b et Go](legal/ARGON2-NOTICES.txt). La révision Go initiale reste inconnue. |
+| qrcode 1.5.4 et dijkstrajs 1.0.3 | Les deux textes MIT figurent dans [qr.js](portable/qr.js). Conserver droits d’auteur et permissions. |
+| xmldom 0.9.12 | Conserver la [notice MIT](ui/transfer/LICENSE.xmldom) avec les copies concernées. |
+| Manrope 5.3.2 | Paquet Fontsource sous OFL 1.1. Conserver crédit et licence avec la police, respecter les restrictions de vente isolée et de nom réservé le cas échéant. |
+| windows-sys 0.61.2 et windows-link 0.2.1 | [Notice Microsoft MIT](windows/LICENSE.windows-mit) présente dans le ZIP Windows. |
 
-Références consultées le 22 décembre 2026. Pour chaque cible, rapprocher le contenu binaire des sources, des notices et des droits de redistribution. Exclure de la licence Endmii les composants tiers et les fichiers dont la provenance reste incertaine.
+Les [notices JavaScript et polices](legal/JS-NOTICES.txt) complètent les [115 entrées npm](legal/npm.csv). Les [notices Rust](legal/RUST-NOTICES.txt) couvrent 486 des 529 archives tierces contrôlées par empreinte dans [Cargo](legal/cargo.csv). Les 43 entrées en tête restent à rapprocher des dépôts amont à la bonne révision si elles sont redistribuées. Une déclaration de licence peut exister sans fichier séparé. Les trois paquets locaux sont exclus. Outils de développement, bibliothèques système et dépendances pour d’autres cibles ne sont pas nécessairement livrés.
+
+Voir le [contrôle par distribution](legal/AUDIT.md). Avant de revendiquer une couverture complète, établir par cible les bibliothèques effectivement liées et les avis accessibles aux destinataires. Documenter séparément en privé les droits sur les icônes, illustrations et contributions reprises. Un commit Git ne prouve pas la titularité. Les données et images obtenues auprès de services externes restent soumises à leurs propres conditions, indépendamment des licences du logiciel.

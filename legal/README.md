@@ -22,3 +22,5 @@ Guillaume Anguenot se déclare développeur de GUUU et habilité à décider pou
 Consulter les [six distributions RC56](AUDIT.md), les inventaires [Cargo](cargo.csv) et [npm](npm.csv). À chaque changement de verrou, comparer les versions, notices et sources correspondantes aux paquets reconstruits. Avant activation, faire relire les deux textes, fixer le commit et les exclusions, vérifier les liens et les calculs, puis livrer les textes approuvés et notices accessibles sur chaque cible.
 
 Les exceptions légales sont réservées conformément à [l’article L122-6-1](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000044365559). La qualification à code source accessible suit la [définition OSI](https://opensource.org/osd). Le barème est un choix commercial interne.
+
+La [revue des tiers](../THIRD_PARTY_NOTICES.md) relie les preuves RC56 aux notices [Rust](RUST-NOTICES.txt), [JavaScript et polices](JS-NOTICES.txt) et [Argon2](ARGON2-NOTICES.txt). Ces annexes documentaires restent hors des paquets historiques.
