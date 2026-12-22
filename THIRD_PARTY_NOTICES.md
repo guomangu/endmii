@@ -11,8 +11,6 @@
 | `@xmldom/xmldom` | `ui/package.json` fixe `0.9.12`; `ui/transfer/runner.mjs` l’importe. La notice est copiée par le script `ui/transfer/build.mjs`. | `ui/transfer/LICENSE.xmldom` (texte MIT avec notices/copyright des projets amont). | Vérifier les artefacts construits et la correspondance entre la notice et la distribution verrouillée. |
 | `mediabunny` | `ui/package.json` fixe `1.66.8`; `ui/build-bunny.mjs` lit sa notice et `web/cast/prepare.py` copie le bundle et la licence. | Le script assemble `portable/bunny.js`; le chemin `web/cast/LICENSE.mediabunny` est généré par préparation. | La notice générée et le contenu de l’archive finale doivent être vérifiés depuis les dépendances effectivement installées. |
 | `qrcode` et `dijkstrajs` | `ui/package.json` fixe `qrcode 1.5.4`; `ui/build-qr.mjs` assemble des fichiers ciblés et lit `qrcode/license`. | Le script génère `portable/qr.js` avec la notice incorporée. | Vérifier aussi les notices de chaque sous-module embarqué et les artefacts de toutes les plateformes. |
-| Microsoft Windows | Le fichier `windows/LICENSE.windows-mit` contient un texte MIT au nom de Microsoft Corporation; `windows/README.md` décrit son usage avec les crates Windows. | `windows/LICENSE.windows-mit`. | Ne pas étendre cette licence à d’autres composants ni déduire qu’elle couvre l’ensemble du client Windows. |
-
 ## Autres dépendances et composants à qualifier
 
 - Les manifestes Cargo racine, `desktop/` et `windows/` et les manifestes npm identifient de nombreuses dépendances. Les versions directes ne suffisent pas à établir la licence de toutes les dépendances transitives. Produire un inventaire par version verrouillée et cible à partir de `Cargo.lock`, `windows/Cargo.lock`, `ui/package-lock.json` et des archives effectivement construites.
@@ -21,11 +19,15 @@
 - `@fontsource-variable/manrope` figure dans `ui/package.json` et est importé dans `ui/main.ts`. Vérifier le fichier de licence du paquet verrouillé et son inclusion dans les sorties Web, Windows, Linux et Android.
 - Des outils de test et de génération utilisent également des logiciels externes (dont Playwright, FFmpeg, Pycairo et libvpx selon `tests/` et `packaging/README.md`). Les usages de test ne prouvent pas leur inclusion dans les distributions.
 
-## Travail requis avant toute déclaration exhaustive
+## Contrôle de la RC56
 
-1. Capturer `cargo metadata --locked` et l’inventaire npm de production et de développement, avec versions et licences déclarées, puis examiner les dépendances sans licence déclarée ou avec des métadonnées ambiguës.
-2. Pour chaque cible RC réellement distribuée (APK, ZIP Windows, RPM, DEB, archive Linux et ZIP Web), extraire les artefacts et comparer notices, fichiers intégrés et sources correspondantes. Les noms de fichiers seuls ne prouvent pas leur présence dans un artefact publié.
-3. Rechercher l’origine et la licence des fichiers copiés ou modifiés, du code généré/embarqué, des codecs, polices, icônes et binaires; conserver les preuves et notices exigées. Vérifier les versions exactes des tags et archives précédents avant de définir une frontière de droits.
-4. Faire relire les obligations de redistribution et l’interaction avec tout projet de licence Endmii par un juriste compétent avant publication ou mise en vigueur.
+Voir les [archives examinées](legal/AUDIT.md), les versions [Cargo](legal/cargo.csv) et [npm](legal/npm.csv). Les listes de résolution incluent des outils et des cibles alternatives. Elles ne constituent pas une liste des composants réellement liés à chaque binaire.
 
-Ne pas attribuer une licence à Endmii/GUUU à partir de cet inventaire, d’un historique Git, d’un manifeste ou du nom d’un contributeur. Ne pas supprimer ni remplacer une notice tierce existante.
+| Source vérifiée | Action avant une nouvelle distribution |
+|---|---|
+| [QR](portable/qr.js) et [générateur](ui/build-qr.mjs) | Maintenir les deux avis MIT de qrcode 1.5.4 et dijkstrajs 1.0.3 avec chaque copie. |
+| [Mediabunny 1.66.8](portable/bunny.js) sous [MPL 2.0](https://www.mozilla.org/en-US/MPL/2.0/FAQ/) | Conserver la licence et indiquer où obtenir les sources des fichiers couverts avec leurs éventuelles modifications. |
+| [Décodeurs FFmpeg](portable/decoders.js) et [construction](ui/codecs/build.sh) | Conserver la LGPL 2.1 ou ultérieure et documenter la reconstruction, les sources exactes et le remplacement du module. Vérifier les [conditions FFmpeg](https://ffmpeg.org/legal.html) pour la configuration livrée. |
+| [Argon2](portable/argon2.js), [XML](ui/transfer/LICENSE.xmldom), [Windows](windows/LICENSE.windows-mit) | Conserver les mentions de copyright et les permissions avec les copies concernées. Examiner séparément les sources C incluses. |
+
+Références consultées le 22 décembre 2026. Pour chaque cible, rapprocher le contenu binaire des sources, des notices et des droits de redistribution. Exclure de la licence Endmii les composants tiers et les fichiers dont la provenance reste incertaine.
