@@ -2,9 +2,9 @@
 
 **Projet soumis à validation — sans effet contractuel.** Ce texte est une proposition de travail, non une licence applicable. Il ne remplace ni ne modifie les droits accordés par les versions antérieures ou par les titulaires de composants tiers.
 
-Titulaire proposé : `{{TITULAIRE_LEGAL}}` — à confirmer.  
-Logiciel visé proposé : GUUU dans le dépôt Endmii, sous réserve de l’identification des fichiers dont le titulaire détient les droits.  
-Versions visées : `{{VERSIONS_OU_COMMIT_DE_DEPART}}` — à confirmer.  
+Titulaire proposé : `{{TITULAIRE_LEGAL}}` — à confirmer.
+Logiciel visé proposé : GUUU dans le dépôt Endmii, sous réserve de l’identification des fichiers dont le titulaire détient les droits.
+Versions visées : `{{VERSIONS_OU_COMMIT_DE_DEPART}}` — à confirmer.
 Date de proposition : 22 décembre 2026.
 
 ## 1. Définitions
