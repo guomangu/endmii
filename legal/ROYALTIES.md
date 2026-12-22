@@ -10,14 +10,20 @@
 - Taux : 5 % sur la seule portion cumulée dépassant la franchise.
 - Arrondi : décimales exactes puis arrondi au centime; le demi-centime est arrondi au centime supérieur.
 - Montant trimestriel : redevance cumulée depuis janvier moins les montants déjà comptabilisés pour la même année. Les impayés restent suivis séparément.
-- Solde négatif après remboursement : avoir ou report, selon une règle à convenir au contrat.
-- Échéance proposée : déclaration et paiement sous 30 jours après la fin du trimestre, à confirmer.
+- Solde négatif après remboursement : avoir selon les modalités ci-dessous.
+- Échéance proposée : déclaration et paiement sous 30 jours après la fin du trimestre.
 
 ```text
 redevance cumulée = arrondi_centime(0,05 × max(0, recettes admissibles cumulées depuis janvier − 10 000 €))
 ```
 
-Pour une offre groupée, attribuer à GUUU une part documentée, de préférence au prorata des prix de vente séparés publiés. À défaut, les parties devront convenir d’une méthode par écrit. Ne pas compter deux fois une vente. Les sociétés liées, ventes indirectes, dons avec contrepartie, publicité, revendeurs et devises restent à définir.
+Une personne physique ou morale constitue un Exploitant. Deux sociétés sous contrôle commun majoritaire restent distinctes si elles exploitent des offres indépendantes. Pour une même offre sous contrôle commun, le vendeur final agrège les encaissements du groupe et les refacturations internes sont exclues. En revente, seul le vendeur au client final déclare le prix final, sur justificatif de la chaîne de vente. Le mandataire qui encaisse pour autrui rattache la vente au mandant.
+
+Les abonnements, la publicité directement liée au service et les dons donnant droit à un accès ou une copie entrent dans les recettes. Les dons sans contrepartie et les prestations autonomes de conseil, installation et maintenance sans fourniture payante de copie ou d’accès sont exclus. Pour un ensemble, appliquer le prorata des prix séparés HT pratiqués, sinon convenir par écrit de la ventilation avant vente. Convertir chaque encaissement au dernier cours de référence BCE disponible à cette date, sinon au taux bancaire documenté. Arrondir la part en euros au centime, demi-centime vers le haut. Un remboursement documenté corrige l’année de vente au taux initial. Émettre un avoir pour le trop-perçu, imputable sur la prochaine facture ou remboursable sous 30 jours à défaut de facture. Aucun double comptage.
+
+Jusqu’à 10 000 € inclus, l’autorisation commerciale limitée relève de la licence publique définitive. Signer avant tout dépassement prévisible. En cas de dépassement imprévu, suspendre les nouvelles ventes et extensions payantes, prévenir le titulaire sous 10 jours calendaires et demander une régularisation écrite sous 30 jours calendaires après franchissement. Seul un accord signé précisant la date de couverture peut régulariser la période écoulée. Sans accord à cette échéance, cesser les usages excédant la permission publique. Le dépassement ne vaut jamais signature. Un forfait ne remplace la redevance que si un écrit signé le stipule expressément pour des offres et périodes identifiées.
+
+Exemple de remboursement tardif. Sur 20 000 € déjà déclarés, un remboursement de 2 000 € ramène la redevance de 500 € à 400 €. L’avoir de 100 € corrige l’année initiale.
 
 ## Repères annuels
 

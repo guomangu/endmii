@@ -2,7 +2,7 @@
 
 **Projet soumis à validation — sans effet contractuel.** Aucun contributeur ne consent ici à une cession ou licence. Aucun accord n’est demandé ni recueilli par ce fichier.
 
-Version proposée : 1.0 · Titulaire proposé : `{{TITULAIRE_LEGAL}}` · Contact : `{{CONTACT}}` · Date : 22 décembre 2026.
+Version proposée : 1.0 · Titulaire proposé : `Guillaume Anguenot` · Contact : [Demander un contact commercial](https://github.com/guomangu/endmii/issues/new?title=Contact%20commercial) en indiquant uniquement « Contact commercial ». Attendre un canal privé vérifié avant tout échange de coordonnées, justificatifs ou contrats. · Date : 22 décembre 2026.
 
 ## 1. Objet proposé
 
@@ -14,7 +14,7 @@ Le contributeur devrait confirmer qu’il peut accorder les droits proposés, qu
 
 ## 3. Acceptation future
 
-Aucune case de PR, fusion ou historique Git ne vaut consentement au présent brouillon. Un mécanisme d’acceptation distinct, explicite, horodaté et rattaché à une version validée devrait être défini avant toute collecte de contributions. Les refus, retraits avant acceptation et contributions déjà reçues exigent une procédure à définir. Le texte final doit être examiné par les parties et un juriste.
+Aucune case de PR, fusion ou historique Git ne vaut consentement au présent brouillon. Un mécanisme d’acceptation distinct, explicite, horodaté et rattaché à une version validée devrait être défini avant toute collecte de contributions. Conserver hors dépôt la version signée, sa date, les commits visés et les pouvoirs du signataire. En cas de refus ou retrait avant acceptation, exclure la contribution du périmètre commercial sauf autorisation indépendante documentée. Le texte final doit être examiné par les parties et un juriste.
 
 ## 4. Contributions antérieures
 

@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-22T23:22:09+01:00_
+_Dernière mise à jour : 2026-12-22T23:50:05+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -46,5 +46,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucune copie de test représentative autorisée ni téléphone Android connecté. Reprendre avec une copie restaurable, un stockage de test et trois installations Web, Fedora et Android. Vérifier les fournisseurs, les visuels, les conflits et le retour arrière décrits dans MEDIA_V2.md.
 - [-] **Partage autonome · qualification externe avant activation** (`BLOCKED` — 2026-12-21T22:30:48+01:00)
   - Aucun bucket jetable ni couple de droits réels provisionné pour cette mission hors production. Reprendre avec ressources isolées expressément autorisées, témoin répliqué et proxy HTTPS de laboratoire, puis vérifier restauration et clients installés. Garder la création désactivée. Voir PARTAGE_RECETTE.md.
-- [-] **Valider les droits et décider de la mise en vigueur Endmii** (`BLOCKED` — 2026-12-22T23:22:09+01:00)
-  - Bloqué : titulaire légal, pouvoirs, version de départ, droits sur contributions passées, exhaustivité des composants/artefacts et choix juridiques/commerciaux non confirmés. Reprendre après confirmations documentées du titulaire et revue par un juriste; compléter l’inventaire par version et cible avant toute activation.
+- [-] **Valider les droits et décider de la mise en vigueur Endmii** (`BLOCKED` — 2026-12-22T23:50:05+01:00)
+  - Titulaire déclaré et contact GitHub renseignés, barème et droit français proposés. Reprendre après revue juridique, preuve des droits tiers ou exclusion, accès aux notices et sources codecs et validation du périmètre définitif RC57. Voir legal/AUDIT.md.

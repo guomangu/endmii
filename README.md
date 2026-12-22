@@ -1,5 +1,7 @@
 # GUUU · Guide utilisateur
 
+**[Projet de licence à code source accessible](legal/README.md) · 22 décembre 2026** — Sans effet contractuel. À partir de la RC57 si approuvé, usage personnel et professionnel interne, auto-hébergement et redistribution gratuite de forks seraient gratuits sous conditions. La vente de copies ou d’accès bénéficierait de 10 000 € HT par an de recettes admissibles par exploitant. Au-delà, [contrat signé](legal/COMMERCIAL.md) et [5 % sur l’excédent](legal/ROYALTIES.md). [FAQ et contact](legal/FAQ.md#comment-obtenir-un-contrat).
+
 **Nouveauté RC56** — Le [partage permanent autonome](PARTAGE_AUTONOME.md) permet de lire une sélection publiée quand le propriétaire est hors ligne. Le relais et la copie chiffrée nécessitent une configuration séparée. Cette option expérimentale reste désactivée par défaut. Les anciens liens restent utilisables.
 
 **Nouveautés RC55** — Sous la fiche d’un film, parcourez les cartes de la saga ou, à défaut, celles du dossier parent. **Lire** démarre au film choisi. [Navigation et synchronisation](MEDIA_V2.md#films-associés).
@@ -682,7 +684,3 @@ Utiliser [la procédure hors ligne](desktop/README.md#sauvegarde-hors-ligne) pou
 - [Architecture initiale](GUUU_Architecture_Rust_S3_E2EE.md) · [Décisions](DECISION.md) · [Travail restant](ROADMAP.md)
 - [Accès par fichier, lien ou QR dans la RC18](portable/README.md#accès-par-fichier-lien-ou-qr)
 - [Guide du client portable](portable/README.md) · [Android](android/README.md) · [Windows](windows/README.md) · [Linux](desktop/README.md)
-
-## Proposition de conditions d’utilisation
-
-Une proposition de licence communautaire et commerciale est en préparation. Les textes de [licence communautaire](LICENSE.community-draft.md), [contrat commercial type](legal/COMMERCIAL.md), [calcul des redevances](legal/ROYALTIES.md) et [FAQ](legal/FAQ.md) sont des brouillons soumis à validation, sans effet contractuel. Le [projet d’accord de contribution](legal/CLA.md), la [procédure de contribution](CONTRIBUTING.md) et l’[inventaire partiel des notices tierces](THIRD_PARTY_NOTICES.md) documentent les points à examiner. Ces documents ne modifient aucun droit actuel ni les conditions des versions déjà distribuées. Le titulaire des droits, la version de départ, les autorisations sur les contributions et plusieurs choix juridiques et commerciaux restent à confirmer. Consultez les documents de travail avant toute décision d’usage ou de redistribution.
