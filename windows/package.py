@@ -2,6 +2,7 @@
 import hashlib
 from pathlib import Path
 import re
+import runpy
 import struct
 import subprocess
 import sys
@@ -9,9 +10,10 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.1.0-rc56"
+VERSION = "0.1.0-rc57"
+LEGAL = runpy.run_path(str(ROOT.parent / "packaging/legal_files.py"))["files"]()
 BINARIES = ("guuu-windows.exe", "guuu.exe")
-NAMES = (*BINARIES, "LICENCES.txt", "VERSION.txt", "protocol.ps1", "LISEZ-MOI.txt", "SHA256SUMS")
+NAMES = (*BINARIES, "LICENCES.txt", "VERSION.txt", "protocol.ps1", "LISEZ-MOI.txt", *LEGAL, "SHA256SUMS")
 STAMP = (1980, 1, 1, 0, 0, 0)
 
 
@@ -82,7 +84,8 @@ def contents(files):
     files["protocol.ps1"] = source_bytes(ROOT / "protocol.ps1")
     usage = source_bytes(ROOT / "README.md").decode("utf-8").split("## Compilation")[0]
     usage = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", usage)
-    files["LISEZ-MOI.txt"] = (usage + "Archive de test non signée. Licence de distribution non précisée.\n").encode()
+    files["LISEZ-MOI.txt"] = (usage + "Archive de test non signée.\n").encode()
+    files.update(LEGAL)
     files["SHA256SUMS"] = "".join(
         f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in files.items()
     ).encode()
@@ -100,6 +103,8 @@ def verify(path, binaries=None):
         for item in archive.infolist():
             name = item.filename
             limit = (96 if name in BINARIES else 1) * 1024**2
+            if name in LEGAL:
+                limit = len(LEGAL[name])
             if (item.orig_filename != name or item.date_time != STAMP or item.create_system != 0
                     or item.external_attr != 0x20 or item.compress_type != zipfile.ZIP_DEFLATED
                     or item.extra or item.comment or item.flag_bits or not 0 < item.file_size <= limit
