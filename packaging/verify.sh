@@ -7,8 +7,8 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 [[ $# == 1 && -d $1 ]] || die 'Usage : bash packaging/verify.sh OUT'
 out=$(realpath -e -- "$1")
 cd "$(dirname "$0")/.."
-rpm=guuu-0.1.0-56.fc44.x86_64.rpm
-deb=guuu_0.1.0-56_amd64.deb
+rpm=guuu-0.1.0-57.fc44.x86_64.rpm
+deb=guuu_0.1.0-57_amd64.deb
 linux=guuu-0.1.0-linux-x86_64.tar.gz
 web=guuu-web.zip
 packages=("$rpm" "$deb" "$linux" "$web")
@@ -27,8 +27,8 @@ mkdir -p target
 work=$(mktemp -d "$PWD/target/verify.XXXXXXXX")
 trap 'find "$work" -depth -delete' EXIT
 mkdir "$work"/{rpm,deb,linux}
-[[ $(rpm -qp --qf '%{VERSION}-%{RELEASE}.%{ARCH}' "$out/$rpm") == 0.1.0-56.fc44.x86_64 ]] || die 'Version ou architecture RPM incorrecte'
-[[ $(dpkg-deb -f "$out/$deb" Version) == 0.1.0-56 && $(dpkg-deb -f "$out/$deb" Architecture) == amd64 ]] || die 'Version ou architecture DEB incorrecte'
+[[ $(rpm -qp --qf '%{VERSION}-%{RELEASE}.%{ARCH}' "$out/$rpm") == 0.1.0-57.fc44.x86_64 ]] || die 'Version ou architecture RPM incorrecte'
+[[ $(dpkg-deb -f "$out/$deb" Version) == 0.1.0-57 && $(dpkg-deb -f "$out/$deb" Architecture) == amd64 ]] || die 'Version ou architecture DEB incorrecte'
 rpm -qp --requires "$out/$rpm" > "$work/requires"
 for dep in /usr/bin/secret-tool gnome-keyring dbus gstreamer1-plugins-bad-free; do
     grep -Fxq "$dep" "$work/requires" || die "Dépendance RPM absente : $dep"
@@ -56,6 +56,12 @@ files=(usr/bin/guuu-desktop usr/bin/guuu usr/share/icons/hicolor/256x256/apps/gu
        usr/share/applications/guuu.desktop usr/share/doc/guuu/README.md usr/share/doc/guuu/LICENSE.xmldom)
 sources=(target/desktop/release/guuu-desktop target/release/guuu desktop/icon.png
          packaging/guuu.desktop packaging/USAGE.md ui/transfer/LICENSE.xmldom)
+mkdir "$work/legal"
+python3 -B packaging/legal_files.py "$work/legal"
+while IFS= read -r -d '' name; do
+    files+=("usr/share/doc/guuu/$name")
+    sources+=("$work/legal/$name")
+done < <(find "$work/legal" -type f -printf '%P\0')
 for format in rpm deb linux; do
     root=$work/$format
     prefix=''
@@ -79,7 +85,7 @@ for format in rpm deb linux; do
             [[ -x $item ]] || die "Exécutable sans permission : $item"
         fi
     done
-    printf '%s validé, six fichiers identiques aux sources.\n' "$format"
+    printf '%s validé, fichiers et notices identiques aux sources.\n' "$format"
 done
 
 python3 packaging/check-drive.py "$work/deb/usr/bin/guuu-desktop"

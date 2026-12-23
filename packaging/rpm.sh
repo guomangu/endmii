@@ -22,9 +22,9 @@ done
 cat >"$top/SPECS/guuu.spec" <<'SPEC'
 Name: guuu
 Version: %{guuu_version}
-Release: 56.fc44
+Release: 57.fc44
 Summary: GUUU encrypted desktop storage
-License: NOASSERTION
+License: LicenseRef-Endmii-1.0
 ExclusiveArch: x86_64
 %if ! %{guuu_deps}
 AutoReqProv: no
@@ -38,7 +38,7 @@ Requires: gstreamer1-plugins-bad-free
 
 %description
 GUUU desktop application and command-line tools for encrypted storage.
-The licensing status of this local test package is undetermined.
+See /usr/share/doc/guuu/LICENSE and THIRD_PARTY_NOTICES.md for licensing terms.
 
 %install
 mkdir -p "%{buildroot}/usr"
@@ -50,7 +50,7 @@ cp -a -- "$GUUU_STAGE/usr/." "%{buildroot}/usr/"
 /usr/bin/guuu-desktop
 /usr/share/applications/guuu.desktop
 /usr/share/icons/hicolor/256x256/apps/guuu.png
-%doc /usr/share/doc/guuu
+%license /usr/share/doc/guuu
 SPEC
 rpmbuild -bb --target x86_64 \
   --define "_rpmconfigdir ${RPM_CONFIGDIR:-/usr/lib/rpm}" --define "__arch_install_post $check" \
@@ -61,5 +61,5 @@ rpmbuild -bb --target x86_64 \
   --define 'build_mtime_policy clamp_to_source_date_epoch' \
   --define '_rpmfilename %{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}.rpm' \
   "$top/SPECS/guuu.spec"
-name="guuu-$version-56.fc44.x86_64.rpm"
+name="guuu-$version-57.fc44.x86_64.rpm"
 mv -f -- "$top/RPMS/$name" "$2/$name"
