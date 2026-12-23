@@ -20,11 +20,18 @@ try{
     },value)
     return captureScreen(page,{animations:'disabled'})
   }
+  const styles=await page.locator('style').count()
   const first=await shot('AAAA')
   assert.ok(await page.locator('#text').evaluate(el=>el.scrollWidth>el.clientWidth))
   assert.equal(await page.locator('#text').evaluate(el=>getComputedStyle(el).opacity),'1')
   assert.ok(first.equals(await shot('BBBB')))
   await page.locator('#public').evaluate(el=>el.textContent='Visible')
   assert.ok(!first.equals(await shot('BBBB')))
+  // PNG deliberately rejects quality, after the temporary mask is installed.
+  await assert.rejects(captureScreen(page,{type:'png',quality:80}),/quality/i)
+  assert.equal(await page.locator('style').count(),styles)
+  assert.equal(await page.locator('#text').evaluate(el=>getComputedStyle(el).opacity),'1')
+  assert.ok(await page.evaluate(()=>Array.from(document.querySelectorAll('*')).every(node=>
+    node.getAttributeNames().every(name=>!name.startsWith('data-guuu-mask-')))))
   console.log('Masquage Chromium vérifié en mémoire')
 }finally{await browser.close()}
