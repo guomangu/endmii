@@ -31,6 +31,7 @@ install -Dm644 packaging/guuu-portable.desktop "$stage/usr/share/applications/gu
 install -Dm644 desktop/icon.png "$stage/usr/share/icons/hicolor/256x256/apps/guuu.png"
 install -Dm644 packaging/USAGE-portable.md "$stage/usr/share/doc/guuu/README.md"
 install -Dm644 ui/transfer/LICENSE.xmldom "$stage/usr/share/doc/guuu/LICENSE.xmldom"
+python3 -B packaging/legal_files.py "$stage/usr/share/doc/guuu"
 find "$stage" -exec touch -h -d "@$SOURCE_DATE_EPOCH" -- {} +
 tar --sort=name --format=gnu --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH" -C "$work" -cf - "guuu-$version" | gzip -n > "$output/guuu-$version-linux-x86_64.tar.gz"
 bash packaging/web.sh "$output"
