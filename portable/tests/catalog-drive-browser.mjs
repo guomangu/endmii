@@ -131,13 +131,30 @@ try{
   }
   let label
   if(!rescan){
-  const driveAnchor=rows.nth(40)
-  await driveAnchor.evaluate(node=>node.scrollIntoView())
-  await driveAnchor.locator('.open').waitFor()
-  label=await driveAnchor.locator('.open').evaluate(el=>el.childNodes[1].textContent)
-  const top=await driveAnchor.evaluate(node=>node.getBoundingClientRect().top)
+  // Scroll into the virtualized list, then measure the first intersecting row,
+  // which can differ from the initial scroll target once controls are mounted.
+  await rows.nth(40).evaluate(node=>node.scrollIntoView({behavior:'instant'}))
+  const anchor=await page.waitForFunction(()=>{
+    const read=()=>{
+      for(const row of document.querySelectorAll('#entries .entry')){
+        const {top,bottom}=row.getBoundingClientRect()
+        if(bottom<=0 || top>=innerHeight) continue
+        const label=row.querySelector('.open')?.childNodes[1]?.textContent
+        return label && row.hasAttribute('data-mounted') ? {label,top} : null
+      }
+    }
+    const current=scrollY>0 && read()
+    const last=window.testDriveAnchor
+    const frames=current && current.label===last?.label && current.top===last.top ? last.frames+1 : 0
+    window.testDriveAnchor={...current,frames}
+    return frames>=3 && current
+  })
+  const before=await anchor.jsonValue()
+  label=before.label
+  const top=before.top
   await publish()
   await rows.filter({hasText:'AAAA nouveau 16000'}).first().waitFor({state:'attached'})
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
   const moved=rows.filter({hasText:label})
   const after=await moved.evaluate(node=>node.getBoundingClientRect().top)
   assert.ok(Math.abs(after-top)<5,JSON.stringify({label,top,after}))
