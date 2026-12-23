@@ -115,7 +115,7 @@ Vérifier sur un profil isolé l’annulation des deux dialogues, le refus d’u
 
 ## Diffusion locale chiffrée
 
-Le pont WebKit alimente le contrôleur Cast local avec des messages déjà chiffrés. L’ancien démarrage de `Bridge::cast` est inaccessible depuis les commandes du bureau. Les lecteurs locaux sur boucle locale restent distincts. Tester `python3 -B desktop/src/cast_secure_test.py` et `cargo test --locked cast`.
+Le pont WebKit alimente le contrôleur Cast local avec des messages déjà chiffrés. Le relais historique reste désactivé. Ses anciens points de démarrage ont été retirés du pont. Les lecteurs locaux sur boucle locale restent distincts. Tester `python3 -B desktop/src/cast_secure_test.py` et `cargo test --locked cast`.
 
 ## Métadonnées locales
 
