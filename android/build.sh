@@ -24,6 +24,7 @@ work=$(mktemp -d "$parent/.guuu-apk.XXXXXXXX")
 trap 'find "$work" -depth -delete' EXIT
 mkdir -p "$work"/{classes,checks,dex,output,res/drawable-nodpi}
 mkdir "$work/assets"
+python3 -B ../packaging/legal_files.py "$work/assets"
 cp ../portable/*.{html,js,css} ../portable/LICENSE.hash-wasm "$work/assets/"
 cp ../desktop/icon.png "$work/res/drawable-nodpi/guuu.png"
 javac=(java -Xmx160m -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8)

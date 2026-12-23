@@ -28,7 +28,7 @@ badging=$("$tools/aapt" dump badging "$apk")
 permissions=$("$tools/aapt" dump permissions "$apk")
 manifest=$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)
 files=$("$tools/aapt" list "$apk")
-grep -Fq "versionCode='56' versionName='0.1.0-rc56'" <<<"$badging" || fail 'version inattendue'
+grep -Fq "versionCode='57' versionName='0.1.0-rc57'" <<<"$badging" || fail 'version inattendue'
 component_prefix=''
 if [[ ${GUUU_ISOLATED_TEST:-0} == 1 ]]; then
     component_prefix=app.guuu.android
@@ -102,22 +102,28 @@ for flag in allowBackup usesCleartextTraffic debuggable; do
     grep -Eq "^[[:space:]]*A: android:$flag[(]0x[[:xdigit:]]+[)]=[(]type 0x12[)]0x0+$" <<<"$application" ||
         fail "android:$flag doit être explicitement désactivé"
 done
-python3 - "$apk" "$(dirname "$(realpath "$0")")/../portable" <<'PYTHON'
+python3 -B - "$apk" "$(dirname "$(realpath "$0")")/../portable" <<'PYTHON'
 from pathlib import Path
 import sys
 import zipfile
 
-root = Path(sys.argv[2])
+root = Path(sys.argv[2]).resolve()
+sys.path.insert(0, str(root.parent / "packaging"))
+from legal_files import files
+notices = {"assets/" + name: data for name, data in files().items()}
 expected = {'assets/' + p.name: p for p in root.iterdir()
             if p.suffix in {'.html', '.css', '.js'} or p.name == 'LICENSE.hash-wasm'}
 with zipfile.ZipFile(sys.argv[1]) as apk:
     assets = [n for n in apk.namelist() if n.startswith('assets/')]
-    if sorted(assets) != sorted(expected):
+    if sorted(assets) != sorted([*expected, *notices]):
         sys.exit('APK GUUU : liste de ressources différente du client portable')
+    for name, data in notices.items():
+        if apk.read(name) != data:
+            sys.exit("APK GUUU : document de licence différent " + name)
     for name, path in expected.items():
         if path.is_symlink() or apk.read(name) != path.read_bytes():
             sys.exit('APK GUUU : ressource différente du client portable ' + name)
-    if b'<meta name="guuu-version" content="0.1.0-rc56"' not in apk.read('assets/index.html'):
+    if b'<meta name="guuu-version" content="0.1.0-rc57"' not in apk.read('assets/index.html'):
         sys.exit('APK GUUU : version du client embarqué incorrecte')
 PYTHON
 printf 'GUUU Android vérifié : API 28 à cible 36, huit permissions autorisées, trois services et un récepteur privés, manifeste, ressources, alignement et signature valides.\n'
