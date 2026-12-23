@@ -1,0 +1,62 @@
+Endmii Community & Commercial License 1.0
+Licence publique de GUUU — texte du 23 décembre 2026
+Titulaire : Guillaume Anguenot
+
+ENTRÉE EN VIGUEUR DIFFÉRÉE
+
+Cette licence prend effet à la date et à l’heure de publication publique de la release GitHub v0.1.0-rc57 de guomangu/endmii, y compris comme préversion, si son commit contient ce texte dans LICENSE. Un dépôt sur main ou un tag seul ne suffit pas. Elle couvre cette édition de GUUU et chaque édition ultérieure qui reprend expressément cette licence. Elle ne s’applique ni aux versions antérieures, notamment RC56, ni aux recettes antérieures à son entrée en vigueur. Les droits déjà accordés sont préservés.
+
+Contact : https://github.com/guomangu/endmii/issues/new?title=Contact%20commercial
+Indiquer uniquement « Contact commercial ». Échanger ensuite par canal privé vérifié. Ne jamais publier de justificatifs ni de signatures sur GitHub.
+
+1. Définitions
+
+« Logiciel couvert » désigne le code original de GUUU, ses interfaces, ses scripts, sa documentation et les parties correspondantes des binaires de l’édition visée, dans la limite des droits du Titulaire. Les trois icônes relèvent de l’article 3. Les archives historiques, données des utilisateurs et contenus de fournisseurs externes sont exclus. Les composants tiers, fichiers portant leur propre avis et œuvres indépendantes ne sont pas couverts par défaut. « Exploitant » désigne la personne ou l’entité qui exerce les droits commerciaux concernés, selon les règles de regroupement de l’article 4. « Recettes admissibles » désigne les recettes hors taxes encaissées pendant l’année civile au titre de la commercialisation directe du Logiciel couvert, diminuées uniquement des remboursements documentés et selon les articles 4 et 5.
+
+Avant d’exercer les permissions ci-dessous, prendre connaissance du texte intégral et accepter ses conditions. Avant toute commercialisation, l’Exploitant consigne par écrit son acceptation expresse, datée, avec son identité, son représentant habilité le cas échéant, la version du logiciel et celle de la licence. Il conserve cette preuve en privé. Cette acceptation ne remplace pas le contrat exigé au-delà du seuil. Les exceptions légales et droits indépendants restent acquis sans acceptation.
+
+2. Permission communautaire
+
+Sous réserve du respect de ce texte, le Titulaire accorde à toute personne, pour le monde entier et pour la durée légale des droits concernés, une permission non exclusive et gratuite afin de reproduire, installer, exécuter, étudier, adapter, auto-héberger et redistribuer gratuitement le Logiciel couvert, en source ou sous forme binaire, et de le mettre à disposition gratuitement sur un réseau. Les usages personnels, familiaux, éducatifs, associatifs et professionnels internes sans commercialisation directe sont gratuits, sans seuil de chiffre d’affaires de l’organisation.
+
+Toute redistribution doit conserver les avis de droit d’auteur et le présent texte avec les parties couvertes, signaler les modifications apportées, et ne pas présenter un fork comme une publication officielle d’Endmii. Aucune publication des modifications privées n’est exigée. Une adaptation reste soumise à ces conditions pour les parties couvertes. Les composants indépendants conservent leur propre régime. Les droits impératifs prévus par la loi restent réservés.
+
+3. Limites de la marque
+
+Le Titulaire autorise, dans la limite de ses droits, la copie, l’affichage et le redimensionnement de desktop/icon.png, portable/guuu-192.png et portable/guuu-512.png avec GUUU et ses forks clairement identifiés, selon les conditions applicables au logiciel. Un fork indique son propre nom et son origine indépendante. La marque blanche peut remplacer ces visuels en conservant les avis. Les noms Endmii et GUUU peuvent décrire l’origine ou la compatibilité. Aucune exploitation autonome des icônes, cession de marque, présentation comme édition officielle ou suggestion d’approbation n’est autorisée par cette licence.
+
+4. Activités commerciales incluses
+
+Sous les mêmes conditions de territoire, de durée, de conservation des avis et d’identification des modifications qu’à l’article 2, pour un même Exploitant et une même année civile, les activités suivantes bénéficient de la permission commerciale limitée tant que les Recettes admissibles cumulées ne dépassent pas 10 000 € : vendre des copies ou accès, exploiter une instance hébergée ou en marque blanche, vendre un fork, ou proposer un produit groupé intégrant le Logiciel couvert.
+
+Une personne physique ou morale constitue un Exploitant. Deux sociétés sous contrôle commun majoritaire restent distinctes si elles exploitent des offres indépendantes. Pour une même offre sous contrôle commun, le vendeur final agrège les encaissements du groupe et les refacturations internes sont exclues. En revente, seul le vendeur au client final déclare le prix final, sur justificatif de la chaîne de vente. Le mandataire qui encaisse pour autrui rattache la vente au mandant.
+
+Les abonnements, la publicité directement liée au service et les dons donnant droit à un accès ou une copie entrent dans les recettes. Les dons sans contrepartie et les prestations autonomes de conseil, installation et maintenance sans fourniture payante de copie ou d’accès sont exclus. Pour un ensemble, appliquer le prorata des prix séparés HT pratiqués, sinon convenir par écrit de la ventilation avant vente. Convertir chaque encaissement au dernier cours de référence BCE disponible à cette date, sinon au taux bancaire documenté. Arrondir la part en euros au centime, demi-centime vers le haut. Un remboursement documenté corrige l’année de vente au taux initial. Émettre un avoir pour le trop-perçu, imputable sur la prochaine facture ou remboursable sous 30 jours à défaut de facture. Aucun double comptage.
+
+Jusqu’à 10 000 € inclus, l’autorisation commerciale limitée relève de la licence publique définitive. Signer avant tout dépassement prévisible. En cas de dépassement imprévu, suspendre les nouvelles ventes et extensions payantes, prévenir le titulaire sous 10 jours calendaires et demander une régularisation écrite sous 30 jours calendaires après franchissement. Seul un accord signé précisant la date de couverture peut régulariser la période écoulée. Sans accord à cette échéance, cesser les usages excédant la permission publique. Le dépassement ne vaut jamais signature. Un forfait ne remplace la redevance que si un écrit signé le stipule expressément pour des offres et périodes identifiées.
+
+5. Redevance contractuelle
+
+Jusqu’au seuil inclus, la redevance est nulle. Sous contrat et sauf forfait écrit, la redevance annuelle cumulée est égale à 5 % de la seule portion excédant 10 000 € de Recettes admissibles, arrondie au centime selon la règle du demi-centime supérieur. Une seule franchise annuelle s’applique à l’Exploitant pour toutes ses offres concernées. Les montants déjà comptabilisés sur la même année sont déduits du cumul dû. Tout solde négatif est traité par avoir selon le contrat.
+
+Les Recettes admissibles sont exprimées en euros hors taxes et encaissées dans l’année civile. Les salaires, coûts d’hébergement, commissions et autres frais ne sont pas déduits. Les impayés restent suivis séparément. Sous contrat, déclaration et règlement interviennent dans les 30 jours suivant chaque trimestre civil.
+
+6. Contrat commercial distinct
+
+La permission commerciale au-delà de la franchise dépend d’un contrat commercial écrit signé par les parties habilitées. Ce contrat doit identifier les parties, les offres, les droits, le territoire, la durée, les recettes, les déclarations, les paiements, les taxes, les remboursements, la confidentialité, l’audit proportionné, la sortie et le droit applicable. Le modèle public ne vaut pas signature. Les conditions particulières signées priment pour les seuls points expressément visés, sans limiter les droits des tiers.
+
+7. Tiers et contributions
+
+Aucun droit sur un composant tiers n’est accordé au-delà de ses propres conditions. Les avis et licences applicables à ces composants doivent être conservés. Voir THIRD_PARTY_NOTICES.md pour les notices. Les composants tiers seuls ne génèrent aucune redevance Endmii. Aucune concession générale de brevet n’est consentie. La soumission d’une contribution au dépôt relève d’un accord non exclusif distinct, sans effet rétroactif. Aucun transfert de propriété ne résulte de cette licence.
+
+8. Manquement et fin de permission
+
+En cas de manquement identifié par notification écrite, le bénéficiaire dispose de 30 jours calendaires après réception pour corriger et justifier la correction. À défaut, le titulaire peut résilier par écrit pour l’avenir. Le bénéficiaire cesse alors les usages concernés et retire ses distributions, sauf obligation légale ou droit indépendant. Les destinataires antérieurs respectant leurs propres conditions conservent leurs droits. Cette procédure ne prolonge pas l’autorisation commerciale limitée.
+
+9. Garanties et responsabilité
+
+Le logiciel est fourni en l’état, sans engagement de disponibilité, de maintenance ou d’adaptation à un besoin particulier. Conserver des sauvegardes indépendantes. Dans les limites permises, chaque partie répond des dommages directs prévisibles imputables à son manquement. Aucune exclusion ne couvre le dol, la faute lourde, les dommages corporels ou une garantie impérative.
+
+10. Droit applicable
+
+Le droit français s’applique, sous réserve des protections impératives applicables. Les parties recherchent une solution amiable pendant 30 jours après notification écrite, sans faire obstacle aux mesures urgentes ou aux délais légaux. À défaut, les tribunaux compétents selon les règles ordinaires connaissent du litige.

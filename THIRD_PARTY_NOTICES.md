@@ -1,6 +1,6 @@
 # GUUU — droits des tiers et notices RC56
 
-Revue documentaire du 22 décembre 2026, tag [v0.1.0-rc56](https://github.com/guomangu/endmii/tree/v0.1.0-rc56), commit 6654cff. Les conditions commerciales proposées pour Endmii excluent les éléments tiers. La franchise et la redevance ne limitent pas les permissions accordées séparément par leurs auteurs. Cette page accompagne le dépôt et ne modifie pas les archives historiques.
+Revue documentaire du 22 décembre 2026, tag [v0.1.0-rc56](https://github.com/guomangu/endmii/tree/v0.1.0-rc56), commit 6654cff. Les conditions commerciales Endmii 1.0 excluent les éléments tiers. La franchise et la redevance ne limitent pas les permissions accordées séparément par leurs auteurs. Cette page accompagne le dépôt et ne modifie pas les archives historiques.
 
 ## Lecture multimédia
 
