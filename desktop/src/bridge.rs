@@ -2,7 +2,7 @@
 use crate::{FAILURE, LOCKED, Reply, Session, media_type, protocol};
 use std::{
     io::{self, Read, Seek, SeekFrom, Write},
-    net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket},
+    net::{Ipv4Addr, TcpListener, TcpStream},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -16,18 +16,21 @@ use std::{
 #[derive(Clone, Copy)]
 pub(crate) enum Deadline {
     Timed(Instant, SystemTime),
+#[cfg(test)]
     UntilStopped,
 }
 impl Deadline {
     pub(crate) fn new(limit: Duration) -> Self {
         Self::Timed(Instant::now() + limit, SystemTime::now() + limit)
     }
+#[cfg(test)]
     pub(crate) fn unlimited() -> Self {
         Self::UntilStopped
     }
     pub(crate) fn expired(self) -> bool {
         matches!(self, Self::Timed(monotonic,wall) if Instant::now() >= monotonic || SystemTime::now() >= wall)
     }
+#[cfg(test)]
     pub(crate) fn wait(self) -> Duration {
         let tick = Duration::from_secs(1);
         match self {
@@ -48,13 +51,16 @@ fn cast_expires_on_either_clock() {
     assert_eq!(Deadline::unlimited().wait(), Duration::from_secs(1));
 }
 
+#[cfg(test)]
 type PortableReader = Box<dyn Fn(u64, usize) -> io::Result<Vec<u8>> + Send + Sync>;
 
 pub(crate) trait MediaReader: Read + Seek + Send {}
 impl<T: Read + Seek + Send> MediaReader for T {}
 
 enum Source {
+#[cfg(test)]
     Portable(PortableReader),
+#[cfg(test)]
     Rendered(zeroize::Zeroizing<Vec<u8>>),
     Local(Session, String),
     Remote(Mutex<Box<dyn MediaReader>>),
@@ -99,12 +105,13 @@ impl Drop for Bridge {
     }
 }
 
+#[cfg(test)]
 fn route(receiver: Ipv4Addr) -> io::Result<Ipv4Addr> {
     if !receiver.is_private() {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     // UDP connecté sans envoi. Le noyau choisit l'adresse de sortie.
-    let route = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+    let route = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
     route.connect((receiver, 9))?;
     match route.local_addr()?.ip() {
         std::net::IpAddr::V4(ip) if ip.is_private() && ip != receiver => Ok(ip),
@@ -112,16 +119,7 @@ fn route(receiver: Ipv4Addr) -> io::Result<Ipv4Addr> {
     }
 }
 
-fn image_type(name: &str) -> Option<&'static str> {
-    match name.rsplit_once('.')?.1.to_ascii_lowercase().as_str() {
-        "png" => Some("image/png"),
-        "jpg" | "jpeg" => Some("image/jpeg"),
-        "gif" => Some("image/gif"),
-        "webp" => Some("image/webp"),
-        _ => None,
-    }
-}
-
+#[cfg(test)]
 fn text_page(text: &str, page: u32) -> Option<Vec<String>> {
     const ROWS: usize = 30;
     let start = usize::try_from(page.checked_sub(1)?)
@@ -152,6 +150,7 @@ fn text_page(text: &str, page: u32) -> Option<Vec<String>> {
     (!result.is_empty()).then_some(result)
 }
 
+#[cfg(test)]
 fn render_text(bytes: &[u8], page: u32) -> anyhow::Result<Vec<u8>> {
     use gtk::{
         cairo::{Context, FontSlant, FontWeight, Format, ImageSurface},
@@ -257,102 +256,6 @@ impl Bridge {
         )
         .unwrap()
         .0
-    }
-
-    pub fn portable_cast(
-        size: u64,
-        reader: PortableReader,
-        mime: &'static str,
-        receiver: Ipv4Addr,
-        google: bool,
-        deadline: Deadline,
-    ) -> Reply<(Self, String)> {
-        let local = route(receiver).map_err(|_| "Récepteur hors réseau privé")?;
-        Self::bind(
-            Source::Portable(reader),
-            mime,
-            size,
-            local,
-            Some(receiver),
-            google,
-            deadline,
-        )
-        .map_err(|_| FAILURE.into())
-    }
-
-    pub fn cast(
-        session: Session,
-        id: &str,
-        page: u32,
-        receiver: Ipv4Addr,
-        google_cast: bool,
-        deadline: Deadline,
-    ) -> Reply<(Self, String, String)> {
-        let local = route(receiver).map_err(|_| "Récepteur hors réseau privé")?;
-        let guard = session.lock().map_err(|_| FAILURE)?;
-        let drive = guard.as_ref().ok_or(LOCKED)?;
-        let entry = drive
-            .list()
-            .into_iter()
-            .find(|e| !e.folder && e.id == id)
-            .ok_or("Fichier absent")?;
-        let (source, mime, size) = if let Some(mime) = media_type(&entry.name) {
-            if page != 0 || entry.size == 0 {
-                return Err("Page média invalide".into());
-            }
-            let source = if entry.copied {
-                let reader = drive
-                    .remote_reader(id)
-                    .map_err(|_| "Lecture S3 impossible")?;
-                Source::Remote(Mutex::new(Box::new(reader)))
-            } else {
-                Source::Local(session.clone(), id.into())
-            };
-            drop(guard);
-            (source, mime, entry.size)
-        } else {
-            drop(guard);
-            let pdf = entry.name.to_ascii_lowercase().ends_with(".pdf");
-            let kind =
-                crate::allowed(&entry.name, entry.size, pdf).ok_or("Format non pris en charge")?;
-            if (kind == crate::Preview::Image) != (page == 0) {
-                return Err("Numéro de page invalide".into());
-            }
-            let bytes = crate::read_preview(&session, id, entry.copied, pdf)?;
-            let (bytes, mime) = match kind {
-                crate::Preview::Image => (bytes, image_type(&entry.name).ok_or(FAILURE)?),
-                crate::Preview::Pdf => {
-                    let mut frame =
-                        crate::pdf::render(bytes, page).map_err(|_| "Page PDF indisponible")?;
-                    if frame.len() <= 4 {
-                        return Err(FAILURE.into());
-                    }
-                    frame.drain(..4);
-                    (frame, "image/png")
-                }
-                crate::Preview::Text | crate::Preview::Office => {
-                    let text = zeroize::Zeroizing::new(bytes);
-                    (
-                        render_text(&text, page).map_err(|_| "Page de texte indisponible")?,
-                        "image/png",
-                    )
-                }
-                _ => return Err(FAILURE.into()),
-            };
-            let size = bytes.len() as u64;
-            (Source::Rendered(zeroize::Zeroizing::new(bytes)), mime, size)
-        };
-        let (bridge, url) = Self::bind(
-            source,
-            mime,
-            size,
-            local,
-            Some(receiver),
-            google_cast,
-            deadline,
-        )
-        .map_err(|_| FAILURE)?;
-        Ok((bridge, url, mime.into()))
     }
 
     fn bind(
@@ -520,14 +423,14 @@ impl Stream {
         }
         while offset < end {
             self.active()?;
-            let cap = if matches!(&self.source, Source::Portable(_)) {
-                256 * 1024
-            } else {
-                512 * 1024
-            };
+            let cap = 512 * 1024;
+            #[cfg(test)]
+            let cap = if matches!(&self.source, Source::Portable(_)) { 256 * 1024 } else { cap };
             let len = (end - offset).min(cap) as usize;
             let block = match &self.source {
+#[cfg(test)]
                 Source::Portable(reader) => reader(offset, len)?,
+#[cfg(test)]
                 Source::Rendered(bytes) => bytes[offset as usize..offset as usize + len].to_vec(),
                 Source::Local(session, id) => {
                     let session = session.lock().map_err(|_| io::Error::other(FAILURE))?;
