@@ -10,7 +10,7 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.1.0-rc57"
+VERSION = "0.1.0-rc58"
 LEGAL = runpy.run_path(str(ROOT.parent / "packaging/legal_files.py"))["files"]()
 BINARIES = ("guuu-windows.exe", "guuu.exe")
 NAMES = (*BINARIES, "LICENCES.txt", "VERSION.txt", "protocol.ps1", "LISEZ-MOI.txt", *LEGAL, "SHA256SUMS")
