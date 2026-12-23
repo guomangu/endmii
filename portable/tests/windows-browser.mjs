@@ -96,6 +96,17 @@ try{
   await page.click('#connect')
   await page.check('#ack')
   await page.click('#continue')
+  const filename='portability.txt'
+  await page.click('#import-toggle')
+  const chooser=page.waitForEvent('filechooser')
+  await page.click('#upload-files')
+  await (await chooser).setFiles({name:filename,mimeType:'text/plain',buffer:Buffer.from('Windows')})
+  const entry=()=>page.locator('.entry').filter({hasText:filename})
+  await entry().waitFor()
+  const journal=[...objects.keys()].filter(key=>key.includes('/journal/'))
+  assert.equal(journal.length,1)
+  const [event]=journal
+  await page.waitForLoadState('networkidle')
   await openSettings(page,'account')
   const download=page.waitForEvent('download')
   await page.click('#download-windows-profile')
@@ -121,13 +132,28 @@ try{
   await page.click('#unlock')
   await page.locator('#error').filter({hasText:'Mot de passe incorrect'}).waitFor()
   assert.equal(requests,before)
+  // The exported profile must reject an otherwise valid but rolled-back vault.
+  assert.ok(objects.delete(event))
+  await page.fill('#local-password',fields.password)
+  await page.click('#unlock')
+  await page.locator('#error').filter({hasText:'Les données chiffrées du repère local v2 sont absentes ou altérées'}).waitFor()
+  assert.ok(await page.isHidden('#drive'))
+  assert.ok(requests>before)
+  objects.set(event,saved.get(event))
+  assert.deepEqual(objects,saved)
+  await page.reload()
+  await load(buffer)
+  await page.waitForSelector('#local-login')
+  const retry=requests
   await page.fill('#local-password',fields.password)
   await page.click('#unlock')
   const missing=page.locator('#error').filter({hasText:'Les données chiffrées du repère local v2 sont absentes ou altérées'})
   await page.locator('#drive:visible').or(missing).waitFor()
   assert.ok(!await missing.isVisible(),'Le profil Windows importé sur le second port ne retrouve pas son repère local v2')
   assert.ok(await page.isVisible('#drive'))
-  assert.ok(requests>before)
+  await entry().waitFor()
+  assert.ok(requests>retry)
+  await page.waitForLoadState('networkidle')
   const opened=requests
   // Synthetic persisted events exercise the handlers even with BFCache disabled.
   await page.evaluate(()=>{
