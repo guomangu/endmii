@@ -28,8 +28,12 @@ try{
   await page.evaluate(()=>document.addEventListener('portable-active',event=>{window.testSession=event.detail},{once:true}))
   await page.click('#connect')
   await page.check('#ack')
+  // Account creation also initializes encrypted catalog settings after Drive appears.
+  const settingsReady=page.waitForResponse(response=>response.request().method()==='PUT'
+    && response.url().startsWith(origin+'/') && response.url().includes('/catalog/settings-v1/') && response.ok())
   await page.click('#continue')
   await page.waitForSelector('#drive')
+  await settingsReady
   const before=writes
   // The host can return a flat selection even when the directory attribute exists.
   for(const relative of ['', 'Essai/fichier.txt']){
