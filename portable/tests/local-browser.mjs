@@ -21,6 +21,18 @@ async function start(){
   await page.goto(base)
   return page
 }
+// Drive appears before the owner's shared catalog finishes reading its settings.
+// In this empty vault the final catalog listing has no objects to fetch.
+async function openDrive(page,button){
+  const listed=page.waitForResponse(response=>{
+    const url=new URL(response.url())
+    return url.origin===origin && response.request().method()==='GET' &&
+      url.searchParams.get('prefix')?.endsWith('/catalog/v1/') && response.ok()
+  })
+  await page.click(button)
+  await page.waitForSelector('#drive')
+  assert.equal(await (await listed).finished(),null)
+}
 async function profiles(page){
   return page.evaluate(async()=> (await import('./local-profiles.js')).listProfiles())
 }
@@ -35,8 +47,7 @@ try{
   await page.click('#connect')
   await page.check('#ack')
   assert.deepEqual(await profiles(page),[])
-  await page.click('#continue')
-  await page.waitForSelector('#drive')
+  await openDrive(page,'#continue')
   const rows=await profiles(page)
   assert.equal(rows.length,1)
   assert.equal(rows[0].auto,false)
@@ -57,8 +68,7 @@ try{
   assert.equal(await page.isVisible('#drive'),false)
   assert.equal(requests,count)
   await page.fill('#local-password',fields.password)
-  await page.click('#unlock')
-  await page.waitForSelector('#drive')
+  await openDrive(page,'#unlock')
   assert.ok(requests>count)
   const opened=requests
   await page.click('#lock')
