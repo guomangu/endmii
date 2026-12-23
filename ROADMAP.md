@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-23T11:54:03+01:00_
+_Dernière mise à jour : 2026-12-23T12:04:28+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -46,5 +46,3 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucune copie de test représentative autorisée ni téléphone Android connecté. Reprendre avec une copie restaurable, un stockage de test et trois installations Web, Fedora et Android. Vérifier les fournisseurs, les visuels, les conflits et le retour arrière décrits dans MEDIA_V2.md.
 - [-] **Partage autonome · qualification externe avant activation** (`BLOCKED` — 2026-12-21T22:30:48+01:00)
   - Aucun bucket jetable ni couple de droits réels provisionné pour cette mission hors production. Reprendre avec ressources isolées expressément autorisées, témoin répliqué et proxy HTTPS de laboratoire, puis vérifier restauration et clients installés. Garder la création désactivée. Voir PARTAGE_RECETTE.md.
-- [-] **Valider les droits et décider de la mise en vigueur Endmii** (`BLOCKED` — 2026-12-23T11:54:03+01:00)
-  - Décision prise et textes 1.0 finalisés. Effet différé jusqu’à la publication publique de v0.1.0-rc57 contenant LICENSE. À la préparation de cette livraison, revoir les territoires, le périmètre et les documents de chaque paquet, notamment le LISEZ-MOI Windows. Voir legal/README.md.
