@@ -348,7 +348,7 @@ async function signIn(config,password,options,interactive) {
     const onDiagnostics=globalThis.guuuDiagnostics===true || $('opening-metrics').checked
       ? stats=>{opening=logOpening(stats)} : undefined
     const ready=prepareViewer()
-    session = await open(config,password,{...options,journalAnchor:edit?.journalAnchor ?? config.journalAnchor,anchorProfileId:(options.local || edit)?.id,trustFile:options.trustFile,reference:config.reference,onDiagnostics,onFolder:preview?.receive,onProgress:message=>{
+    session = await open(config,password,{...options,windowsLauncher,journalAnchor:edit?.journalAnchor ?? config.journalAnchor,anchorProfileId:(options.local || edit)?.id,trustFile:options.trustFile,reference:config.reference,onDiagnostics,onFolder:preview?.receive,onProgress:message=>{
       if(ticket===generation) progress(message)
     }})
     await ready
