@@ -1,5 +1,7 @@
 # Vérification du client portable
 
+Le test `node portable/tests/catalog-v5-browser.mjs` ouvre « Bleach 3 épisodes » dans le groupe « Bleach » et vérifie hors ligne la lecture de l’épisode 168 à 1 366 et 390 pixels de largeur. La même série apparaît dans plusieurs groupes.
+
 Le test `node portable/tests/catalog-parents-browser.mjs` couvre aussi les 26 cartes du scénario James Bond, le chargement différé du JPEG final et les 36 cartes d’un dossier de films. Pour la revue locale, `--html --films` produit le scénario synthétique à servir avec les ressources portables.
 
 Pour la navigation depuis un épisode ou une œuvre vers sa série ou sa saga, lancer `node portable/tests/catalog-parents-browser.mjs`. L’option `--html` écrit une page synthétique sur la sortie standard à servir à la racine des ressources portables locales.
