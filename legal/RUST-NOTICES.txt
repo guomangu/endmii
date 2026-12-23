@@ -1,7 +1,7 @@
 GUUU — Notices Rust des versions verrouillées dans legal/cargo.csv
 Les trois paquets GUUU locaux sont exclus. Les archives .crate sont contrôlées par SHA-256 avant lecture. Les textes identiques après normalisation des fins de ligne et espaces finaux sont regroupés par chemin source. Les dépendances de compilation et les autres plateformes sont incluses. La présence dans cet inventaire ne démontre pas une liaison au binaire.
 
-À compléter auprès des sources amont avant redistribution des composants concernés
+Archives sans fichier identifié en interne. Voir legal/RUST-SOURCES.md pour les textes retrouvés en amont et les limites par cible.
 - age-0.13.0 (MIT OR Apache-2.0) aucun fichier identifié
 - age-core-0.13.0 (MIT OR Apache-2.0) aucun fichier identifié
 - alloc-stdlib-0.3.0 (BSD-3-Clause) aucun fichier identifié

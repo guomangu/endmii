@@ -5,7 +5,7 @@ Ce dossier regroupe des brouillons de conditions d’utilisation et de contribut
 - [Modèle commercial](COMMERCIAL.md), [calcul proposé](ROYALTIES.md) et [FAQ](FAQ.md) : propositions liées au seuil et à la redevance.
 - [Projet d’accord de contribution](CLA.md) : aucun consentement n’est recueilli.
 
-Le texte communautaire de travail est à la racine dans [LICENSE.community-draft.md](../LICENSE.community-draft.md). Les [notices tierces](../THIRD_PARTY_NOTICES.md) sont un inventaire partiel à compléter. Avant toute mise en vigueur, confirmer les titulaires, les versions visées, les permissions et faire relire les textes par un juriste.
+Le texte communautaire de travail est à la racine dans [LICENSE.community-draft.md](../LICENSE.community-draft.md). Les [notices tierces](../THIRD_PARTY_NOTICES.md) sont un inventaire partiel à compléter. Avant mise en vigueur, vérifier les permissions sur les éléments inclus et faire relire les textes par un juriste.
 
 ## Revue du 22 décembre 2026
 
@@ -24,3 +24,11 @@ Consulter les [six distributions RC56](AUDIT.md), les inventaires [Cargo](cargo.
 Les exceptions légales sont réservées conformément à [l’article L122-6-1](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000044365559). La qualification à code source accessible suit la [définition OSI](https://opensource.org/osd). Le barème est un choix commercial interne.
 
 La [revue des tiers](../THIRD_PARTY_NOTICES.md) relie les preuves RC56 aux notices [Rust](RUST-NOTICES.txt), [JavaScript et polices](JS-NOTICES.txt) et [Argon2](ARGON2-NOTICES.txt). Ces annexes documentaires restent hors des paquets historiques.
+
+## Choix validés par le titulaire
+
+Le modèle retenu pour la RC57 sous réserve d’approbation du texte final autorise les forks gratuits avec conservation des avis et applique 5 % à la seule part des recettes admissibles dépassant 10 000 € HT par exploitant et année civile. Les droits tiers restent indépendants. Les seules parties tierces ne donnent lieu à aucune redevance Endmii. La fusion documentaire ne rend pas les conditions applicables.
+
+Les codecs actuels sont conservés. Pour la prochaine distribution, proposer au même emplacement que les binaires un téléchargement distinct contenant les sources FFmpeg correspondantes, les modifications éventuelles, les scripts, le pont et les éléments nécessaires à une nouvelle liaison, les notices et les instructions de reconstruction. Vérifier la correspondance par cible et l’accès depuis les pages de téléchargement. Aucun kit de sources n’est livré par cette modification documentaire. Examiner les brevets audiovisuels par territoire avant exploitation commerciale internationale.
+
+Le [complément Rust](RUST-SOURCES.md) distingue les preuves par paquet. Consulter aussi [Zig et WASI](WASI.md), les [visuels](VISUELS.md) et les [services externes](SERVICES.md). Les trois icônes restent exclues de la proposition tant que leur provenance n’est pas justifiée. Cette exclusion ne règle pas à elle seule les droits de distribution des images.

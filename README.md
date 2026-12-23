@@ -1,6 +1,6 @@
 # GUUU · Guide utilisateur
 
-**[Projet de licence à code source accessible](legal/README.md) · 22 décembre 2026** — Sans effet contractuel. À partir de la RC57 si approuvé, usage personnel et professionnel interne, auto-hébergement et redistribution gratuite de forks seraient gratuits sous conditions. La vente de copies ou d’accès bénéficierait de 10 000 € HT par an de recettes admissibles par exploitant. Au-delà, [contrat signé](legal/COMMERCIAL.md) et [5 % sur l’excédent](legal/ROYALTIES.md). [FAQ et contact](legal/FAQ.md#comment-obtenir-un-contrat).
+**[Projet de licence à code source accessible](legal/README.md) · 22 décembre 2026** — Sans effet contractuel. À partir de la RC57 si approuvé, usage personnel et professionnel interne, auto-hébergement et redistribution gratuite de forks seraient gratuits sous conditions. La vente de copies ou d’accès bénéficierait de 10 000 € HT par an de recettes admissibles par exploitant. Au-delà, [contrat signé](legal/COMMERCIAL.md) et [5 % sur l’excédent](legal/ROYALTIES.md). [FAQ et contact](legal/FAQ.md#comment-obtenir-un-contrat) · [Licences des codecs et droits tiers](THIRD_PARTY_NOTICES.md).
 
 **Nouveauté RC56** — Le [partage permanent autonome](PARTAGE_AUTONOME.md) permet de lire une sélection publiée quand le propriétaire est hors ligne. Le relais et la copie chiffrée nécessitent une configuration séparée. Cette option expérimentale reste désactivée par défaut. Les anciens liens restent utilisables.
 

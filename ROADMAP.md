@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-22T23:56:12+01:00_
+_Dernière mise à jour : 2026-12-23T02:46:51+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -46,5 +46,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucune copie de test représentative autorisée ni téléphone Android connecté. Reprendre avec une copie restaurable, un stockage de test et trois installations Web, Fedora et Android. Vérifier les fournisseurs, les visuels, les conflits et le retour arrière décrits dans MEDIA_V2.md.
 - [-] **Partage autonome · qualification externe avant activation** (`BLOCKED` — 2026-12-21T22:30:48+01:00)
   - Aucun bucket jetable ni couple de droits réels provisionné pour cette mission hors production. Reprendre avec ressources isolées expressément autorisées, témoin répliqué et proxy HTTPS de laboratoire, puis vérifier restauration et clients installés. Garder la création désactivée. Voir PARTAGE_RECETTE.md.
-- [-] **Valider les droits et décider de la mise en vigueur Endmii** (`BLOCKED` — 2026-12-22T23:56:12+01:00)
-  - Revue documentaire RC56 dans THIRD_PARTY_NOTICES.md. Reprendre après choix du titulaire sur la fourniture des sources de liaison, qualification des 43 notices Rust selon les cibles, justificatifs des actifs, territoires et revue juridique. Aucun changement technique demandé.
+- [-] **Valider les droits et décider de la mise en vigueur Endmii** (`BLOCKED` — 2026-12-23T02:46:51+01:00)
+  - Choix validés, revue documentaire RC56 dans legal/README.md. Reprendre l’activation RC57 après justificatifs des icônes et attributions restantes par cible, kit de sources et liaison, examen des territoires et revue juridique du texte final.
