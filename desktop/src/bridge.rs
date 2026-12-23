@@ -16,21 +16,21 @@ use std::{
 #[derive(Clone, Copy)]
 pub(crate) enum Deadline {
     Timed(Instant, SystemTime),
-#[cfg(test)]
+    #[cfg(test)]
     UntilStopped,
 }
 impl Deadline {
     pub(crate) fn new(limit: Duration) -> Self {
         Self::Timed(Instant::now() + limit, SystemTime::now() + limit)
     }
-#[cfg(test)]
+    #[cfg(test)]
     pub(crate) fn unlimited() -> Self {
         Self::UntilStopped
     }
     pub(crate) fn expired(self) -> bool {
         matches!(self, Self::Timed(monotonic,wall) if Instant::now() >= monotonic || SystemTime::now() >= wall)
     }
-#[cfg(test)]
+    #[cfg(test)]
     pub(crate) fn wait(self) -> Duration {
         let tick = Duration::from_secs(1);
         match self {
@@ -58,9 +58,9 @@ pub(crate) trait MediaReader: Read + Seek + Send {}
 impl<T: Read + Seek + Send> MediaReader for T {}
 
 enum Source {
-#[cfg(test)]
+    #[cfg(test)]
     Portable(PortableReader),
-#[cfg(test)]
+    #[cfg(test)]
     Rendered(zeroize::Zeroizing<Vec<u8>>),
     Local(Session, String),
     Remote(Mutex<Box<dyn MediaReader>>),
@@ -425,12 +425,16 @@ impl Stream {
             self.active()?;
             let cap = 512 * 1024;
             #[cfg(test)]
-            let cap = if matches!(&self.source, Source::Portable(_)) { 256 * 1024 } else { cap };
+            let cap = if matches!(&self.source, Source::Portable(_)) {
+                256 * 1024
+            } else {
+                cap
+            };
             let len = (end - offset).min(cap) as usize;
             let block = match &self.source {
-#[cfg(test)]
+                #[cfg(test)]
                 Source::Portable(reader) => reader(offset, len)?,
-#[cfg(test)]
+                #[cfg(test)]
                 Source::Rendered(bytes) => bytes[offset as usize..offset as usize + len].to_vec(),
                 Source::Local(session, id) => {
                     let session = session.lock().map_err(|_| io::Error::other(FAILURE))?;
