@@ -81,13 +81,12 @@ fn profile<'a>(key: &'a str, value: Option<&str>) -> Option<&'a str> {
         if !hex_id(id, 64) {
             return None;
         }
-        if let Some(generation) = parts.next() {
-            if !key.starts_with("guuu.anchor.v2.")
+        if let Some(generation) = parts.next()
+            && (!key.starts_with("guuu.anchor.v2.")
                 || !hex_id(generation, 64)
-                || parts.next().is_some()
-            {
-                return None;
-            }
+                || parts.next().is_some())
+        {
+            return None;
         }
         if let Some(text) = value {
             if !(40..=48 * 1024 * 1024).contains(&text.len())
