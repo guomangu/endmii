@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-23T12:34:54+01:00_
+_Dernière mise à jour : 2026-12-23T12:38:17+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -46,3 +46,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucune copie de test représentative autorisée ni téléphone Android connecté. Reprendre avec une copie restaurable, un stockage de test et trois installations Web, Fedora et Android. Vérifier les fournisseurs, les visuels, les conflits et le retour arrière décrits dans MEDIA_V2.md.
 - [-] **Partage autonome · qualification externe avant activation** (`BLOCKED` — 2026-12-21T22:30:48+01:00)
   - Aucun bucket jetable ni couple de droits réels provisionné pour cette mission hors production. Reprendre avec ressources isolées expressément autorisées, témoin répliqué et proxy HTTPS de laboratoire, puis vérifier restauration et clients installés. Garder la création désactivée. Voir PARTAGE_RECETTE.md.
+- [-] **RC57 · Réouverture du profil Windows sur un autre port** (`BLOCKED` — 2026-12-23T12:38:17+01:00)
+  - Le test Chromium sur deux ports refuse la réouverture, car le repère local v2 reste lié à la première origine. Reprendre avec autorisation de corriger le produit, préserver les contrôles du journal et vérifier la réouverture puis la suite CI.
