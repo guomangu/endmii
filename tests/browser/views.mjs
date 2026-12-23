@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process'
 import {captureScreen} from './capture.mjs'
 import {chromium} from 'playwright'
 import {storage,base,origin,unexpected} from '../../portable/tests/mock-s3.mjs'
@@ -14,8 +15,27 @@ const types={html:'text/html',js:'text/javascript',css:'text/css',png:'image/png
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex')
 const assets=new Map()
 assert.ok((await lstat(source)).isDirectory(),'Répertoire direct requis')
+// Check the exact legal payload separately from browser resources.
+const documents=new Set()
+if(archive){
+  const cwd=fileURLToPath(new URL('../../packaging/',import.meta.url))
+  const script='import json,hashlib,legal_files; print(json.dumps({n:hashlib.sha256(b).hexdigest() for n,b in legal_files.files().items()}))'
+  const expected=JSON.parse(execFileSync('python3',['-B','-c',script],{cwd,encoding:'utf8'}))
+  const legal=join(source,'legal')
+  assert.ok((await lstat(legal)).isDirectory(),'Dossier legal direct requis')
+  assert.deepEqual((await readdir(legal)).sort(),Object.keys(expected).filter(n=>n.startsWith('legal/')).map(n=>n.slice(6)).sort())
+  documents.add('legal')
+  for(const [name,digest] of Object.entries(expected)){
+    const path=join(source,name)
+    const stat=await lstat(path)
+    assert.ok(stat.isFile() && stat.nlink===1,'Document indirect '+name)
+    assert.equal(hash(await readFile(path)),digest,'Document différent '+name)
+    documents.add(name)
+  }
+}
 // Freeze the bytes before launching Chromium. Never fall back to the checkout.
 for(const name of (await readdir(source)).sort()){
+  if(documents.has(name)) continue
   if(!/^[a-zA-Z0-9_-]+\.(?:js|html|css|png|webmanifest)$/.test(name) && name!=='LICENSE.hash-wasm'){
     assert.ok(!archive,'Contenu inattendu dans le dossier extrait')
     continue

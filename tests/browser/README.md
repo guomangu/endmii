@@ -122,6 +122,8 @@ node tests/browser/capture-test.mjs &&
   node tests/browser/views.mjs "$extrait"
 ```
 
+Avec le ZIP extrait, le test utilise Python 3 et [le manifeste de distribution](../../packaging/legal_files.py) pour comparer chaque document juridique à HEAD et refuser tout ajout dans `legal/`. Ces documents restent distincts des ressources applicatives mesurées par `assetHash`.
+
 Le banc fige en mémoire les ressources du dossier extrait, refuse les liens et ne sert aucun fichier du checkout au navigateur. Les requêtes S3 utilisent uniquement le double de test. Il refuse une capture si des marqueurs privés ou des mots de passe renseignés apparaissent à l’écran. Le worker est désactivé. Les contrôles PWA et ceux des clients Android, Windows et Linux sont séparés.
 
 Dans `target/views-zip/`, vérifier les 35 PNG de connexion, Drive, lecteur, partage et paramètres (30 aux six largeurs et cinq en paysage). Utiliser uniquement une série complète dont les empreintes concordent avec `measures.json`, écrit en fin de parcours. Le relevé contient la version Chromium, la densité, les dimensions CSS, le thème, le débordement horizontal et le SHA-256 de chaque PNG. Comparer `assetHash` à celui de `target/views/measures.json` sur la même révision. Cette empreinte porte sur les noms et empreintes des ressources triées. Conserver séparément le SHA-256 du ZIP.
