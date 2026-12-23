@@ -97,7 +97,7 @@ try{
   await page.reload()
   await page.fill('#local-password',password)
   await page.click('#unlock')
-  await page.locator('#error').filter({hasText:'Journal différent'}).waitFor()
+  await page.locator('#error').filter({hasText:'1 événement(s) connu(s) absent(s) et 0 remplacé(s). Maintenez le blocage'}).waitFor()
   assert.ok(await page.isHidden('#drive'))
   assert.equal((await profiles()).length,1)
   copy.set(event,encrypted)
