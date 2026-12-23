@@ -34,6 +34,6 @@ Le kit RC56 contient les sources, le pont, les scripts de liaison et les instruc
 
 Le [complément Rust](RUST-SOURCES.md) distingue les preuves par paquet. Consulter aussi [Zig et WASI](WASI.md), les [visuels](VISUELS.md) et les [services externes](SERVICES.md). Les trois icônes proviennent d’un dessin ImageMagick réalisé par Codex et de deux redimensionnements vérifiés. L’article 3 autorise leur utilisation avec GUUU et les forks clairement identifiés.
 
-## Vérification à la publication de la RC57
+## Documents de la RC57
 
-Archiver le texte daté avec le tag et l’empreinte du commit, relever l’heure de publication GitHub et vérifier que chaque distribution donne accès au texte et aux notices. Contrôler en particulier le LISEZ-MOI généré par [le conditionnement Windows](../windows/package.py), qui indique encore une licence de distribution non précisée. Les archives RC56 et leurs manifestes restent historiques.
+Les distributions contiennent LICENSE, THIRD_PARTY_NOTICES.md, CONTRIBUTING.md et le dossier legal. Sous Linux, consulter usr/share/doc/guuu. Sous Android, consulter assets dans l’APK. Pour Windows et le Web, ouvrir la racine du ZIP. Les liens vers les sources et les preuves historiques se consultent dans le [dépôt RC57](https://github.com/guomangu/endmii/tree/v0.1.0-rc57). Le fichier LISEZ-MOI.txt de Windows renvoie à la licence Endmii 1.0.

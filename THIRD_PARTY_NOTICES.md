@@ -1,6 +1,6 @@
-# GUUU — droits des tiers et notices RC56
+# GUUU — droits des tiers et notices RC57 et référence RC56
 
-Revue documentaire du 22 décembre 2026, tag [v0.1.0-rc56](https://github.com/guomangu/endmii/tree/v0.1.0-rc56), commit 6654cff. Les conditions commerciales Endmii 1.0 excluent les éléments tiers. La franchise et la redevance ne limitent pas les permissions accordées séparément par leurs auteurs. Cette page accompagne le dépôt et ne modifie pas les archives historiques.
+Les versions verrouillées et les modules multimédias de la RC57 sont ceux de la RC56. La RC57 embarque les notices de ce dossier. Revue documentaire du 22 décembre 2026, tag [v0.1.0-rc56](https://github.com/guomangu/endmii/tree/v0.1.0-rc56), commit 6654cff. Les conditions commerciales Endmii 1.0 excluent les éléments tiers. La franchise et la redevance ne limitent pas les permissions accordées séparément par leurs auteurs. Cette page accompagne le dépôt et ne modifie pas les archives historiques.
 
 ## Lecture multimédia
 

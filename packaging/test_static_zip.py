@@ -6,6 +6,7 @@ import re
 import sys
 import tempfile
 import unittest
+from legal_files import files as legal_files
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
@@ -69,7 +70,9 @@ class StaticZipTest(unittest.TestCase):
                 prefix = re.search(rb'src="\./(g[0-9a-f]{20}-)app\.js"', html)[1].decode()
                 def public(name):
                     return prefix+name if name.endswith((".css", ".js")) and name != "media-sw.js" else name
-                self.assertEqual(archive.namelist(), sorted(map(public, expected)))
+                self.assertEqual(archive.namelist(), sorted([*map(public, expected), *legal_files()]))
+                for name, data in legal_files().items():
+                    self.assertEqual(archive.read(name), data)
                 for name in expected:
                     content = archive.read(public(name))
                     self.assertEqual(content.replace(("./"+prefix).encode(), b"./"),

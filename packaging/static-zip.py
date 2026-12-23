@@ -5,6 +5,7 @@ import io
 import json
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import time
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -41,8 +42,8 @@ def assets():
     if result.keys() != runtime:
         raise ValueError("Inventaire Web incomplet ou inattendu")
     versions = re.findall(rb'<meta name="guuu-version" content="([^"]+)">', result["index.html"])
-    if versions != [b"0.1.0-rc56"]:
-        raise ValueError("Version du client Web incompatible avec la RC56")
+    if versions != [b"0.1.0-rc57"]:
+        raise ValueError("Version du client Web incompatible avec la RC57")
     manifest = json.loads(result["manifest.webmanifest"])
     if any(manifest[key] != "./" for key in ("id", "scope", "start_url")):
         raise ValueError("Portée PWA incompatible avec une installation à la racine")
@@ -59,7 +60,7 @@ def assets():
         size = int(stream.readline().split()[-1])
         if stream.read(size) != result[name] or stream.read(1) != b"\n":
             raise ValueError(f"Ressource modifiée depuis HEAD : {name}")
-    return versioned(result)
+    return versioned(result) | runpy.run_path(str(ROOT / "packaging/legal_files.py"))["files"]()
 
 
 def versioned(files):
@@ -86,7 +87,7 @@ def build(files):
     # Static hosts often use the extracted mtime as their only HTTP validator.
     # A universal 1980 timestamp makes two different documents return 304.
     epoch = int(subprocess.check_output(
-        ["git", "log", "-1", "--format=%ct", "--", "portable", "packaging/static-zip.py"],
+        ["git", "log", "-1", "--format=%ct", "--", "portable", "packaging/static-zip.py", "packaging/legal_files.py", "LICENSE", "THIRD_PARTY_NOTICES.md", "CONTRIBUTING.md", "legal"],
         cwd=ROOT, text=True))
     timestamp = time.gmtime(epoch)[:6]
     output = io.BytesIO()
