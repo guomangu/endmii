@@ -22,7 +22,7 @@ done
 cat >"$top/SPECS/guuu.spec" <<'SPEC'
 Name: guuu
 Version: %{guuu_version}
-Release: 57.fc44
+Release: 58.fc44
 Summary: GUUU encrypted desktop storage
 License: LicenseRef-Endmii-1.0
 ExclusiveArch: x86_64
@@ -61,5 +61,5 @@ rpmbuild -bb --target x86_64 \
   --define 'build_mtime_policy clamp_to_source_date_epoch' \
   --define '_rpmfilename %{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}.rpm' \
   "$top/SPECS/guuu.spec"
-name="guuu-$version-57.fc44.x86_64.rpm"
+name="guuu-$version-58.fc44.x86_64.rpm"
 mv -f -- "$top/RPMS/$name" "$2/$name"

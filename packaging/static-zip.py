@@ -42,8 +42,8 @@ def assets():
     if result.keys() != runtime:
         raise ValueError("Inventaire Web incomplet ou inattendu")
     versions = re.findall(rb'<meta name="guuu-version" content="([^"]+)">', result["index.html"])
-    if versions != [b"0.1.0-rc57"]:
-        raise ValueError("Version du client Web incompatible avec la RC57")
+    if versions != [b"0.1.0-rc58"]:
+        raise ValueError("Version du client Web incompatible avec la RC58")
     manifest = json.loads(result["manifest.webmanifest"])
     if any(manifest[key] != "./" for key in ("id", "scope", "start_url")):
         raise ValueError("Portée PWA incompatible avec une installation à la racine")

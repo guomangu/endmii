@@ -30,7 +30,7 @@ Le contrôleur utilise PyChromecast 13.1. Ouvrir un MP4, choisir Diffuser, puis 
 Garder le panneau ouvert. Aucun mode HTTP de secours.
 
 Paquet local d’essai, non signé. Les sommes SHA-256 permettent de comparer
-les fichiers, sans authentifier leur provenance. La licence Endmii 1.0 prend effet à la publication de la RC57 contenant ce texte. Elle ne couvre pas les éditions antérieures. Voir le fichier LICENSE du tag correspondant sur https://github.com/guomangu/endmii et les avis propres aux composants tiers.
+les fichiers, sans authentifier leur provenance. La licence Endmii 1.0 est en vigueur depuis la publication de la RC57 et s’applique à la RC58. Elle ne couvre pas les éditions antérieures à la RC57. Voir le fichier LICENSE du tag correspondant sur https://github.com/guomangu/endmii et les avis propres aux composants tiers.
 
 Depuis le site, `guuu://open` présente le Drive si le bureau reconnaît le protocole. Collez le code vous-même. Si nécessaire, choisissez **Ouvrir un code, un lien ou un fichier**. Le presse-papiers peut conserver la valeur.
 

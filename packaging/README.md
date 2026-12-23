@@ -1,6 +1,6 @@
 # Assemblage Linux et clients web
 
-Le lot de test Media Center RC57 utilise la révision 57 pour `guuu-0.1.0-57.fc44.x86_64.rpm` et `guuu_0.1.0-57_amd64.deb`. La RC17 conserve la révision 12. Le lot produit aussi l’archive native `guuu-0.1.0-linux-x86_64.tar.gz` et un seul client Web public `guuu-web.zip`. Les quatre noms et empreintes sont réunis dans `SHA256SUMS`. Le Drive intégré utilise WebKitGTK 4.1. Vérifier l’ouverture et la fermeture de sa fenêtre depuis l’accueil du bureau installé. Le répertoire de fiches ne doit jamais entrer dans un paquet.
+Le lot de test Media Center RC58 utilise la révision 58 pour `guuu-0.1.0-58.fc44.x86_64.rpm` et `guuu_0.1.0-58_amd64.deb`. La RC17 conserve la révision 12. Le lot produit aussi l’archive native `guuu-0.1.0-linux-x86_64.tar.gz` et un seul client Web public `guuu-web.zip`. Les quatre noms et empreintes sont réunis dans `SHA256SUMS`. Le Drive intégré utilise WebKitGTK 4.1. Vérifier l’ouverture et la fermeture de sa fenêtre depuis l’accueil du bureau installé. Le répertoire de fiches ne doit jamais entrer dans un paquet.
 
 Depuis la racine du dépôt, partir du build Vue dans `ui/dist` et des binaires Linux x86_64 optimisés dans `target/release/guuu` et `target/desktop/release/guuu-desktop`. Lancer `npm run build` dans `ui/` avant de compiler le bureau. Le moteur `target/transfer/runner.cjs` est intégré au binaire et contrôlé à l’assemblage puis à la vérification des paquets. Seuls les transferts autonomes exigent Node.js 22 ou supérieur dans `/usr/bin/node`. Les métadonnées RPM et DEB proposent `nodejs` via `Suggests`. Le contrôle du DEB vérifie aussi la présence de `python3-venv` dans le même champ. L’assembleur vérifie que le binaire contient les ressources exactes des deux clients. Il ne compile rien et n’installe aucun paquet.
 
@@ -119,12 +119,12 @@ bash packaging/validate-upgrade.sh
 
 Le script lance successivement `upgrade.mjs` puis `backups.mjs`. Un échec arrête la séquence. Le premier banc alterne RC17 et le candidat sur des profils Chromium temporaires avec coffres v1 et v2. Le profil local migré est refusé par RC17, puis rouvert par le candidat. Une copie antérieure doit toujours fonctionner sous RC17. Le second contrôle la restauration, les kits, une invitation historique et un partage direct sur stockage simulé. Les deux utilisent les archives des commits. Aucun serveur à démarrer. Les captures restent sous `target/upgrade/`. Conserver les deux empreintes et le résultat de chaque banc. Ce contrôle ne signe ni ne publie de paquet et ne remplace pas la mise à niveau native sur appareil.
 
-## Contrôle final du lot RC57
+## Contrôle final du lot RC58
 
 Réserver un répertoire neuf hors dépôt aux six fichiers suivants et à `SHA256SUMS`. Copier les fichiers ordinaires sans liens symboliques ni liens physiques multiples. Ne pas y placer les clés, journaux, archives historiques ou exécutables de référence.
 
-- `guuu-0.1.0-57.fc44.x86_64.rpm`
-- `guuu_0.1.0-57_amd64.deb`
+- `guuu-0.1.0-58.fc44.x86_64.rpm`
+- `guuu_0.1.0-58_amd64.deb`
 - `guuu-0.1.0-linux-x86_64.tar.gz`
 - `guuu-web.zip`
 - `guuu-windows-x86_64.zip`
@@ -145,7 +145,7 @@ Tout échec bloque le lot. Ce script ne construit, ne signe, n’installe et ne 
 
 Après construction, comparer les ressources servies, octet par octet, avec `python3 packaging/verify-served.py ARCHIVE.zip https://exemple.org/portable/`. Le script affiche le SHA-256 du ZIP et renvoie un échec en cas d’écart, de redirection ou d’erreur réseau. Il ne consulte pas le cache du téléphone.
 
-Le RPM Fedora 44 demande PyChromecast pour le canal Cast local. Vérifier la transaction avec `dnf --assumeno install ./guuu-0.1.0-57.fc44.x86_64.rpm`. Configurer le [récepteur TV](../web/cast/README.md) avant l’essai. L’ancien relais HTTP est désactivé.
+Le RPM Fedora 44 demande PyChromecast pour le canal Cast local. Vérifier la transaction avec `dnf --assumeno install ./guuu-0.1.0-58.fc44.x86_64.rpm`. Configurer le [récepteur TV](../web/cast/README.md) avant l’essai. L’ancien relais HTTP est désactivé.
 
 Pour le scanner TV, le prévol accepte uniquement le module autonome `cast-camera.js` dont l’empreinte est épinglée. Tout changement exige une revue du clic utilisateur, du refus du microphone, de la durée d’accès et de l’absence de stockage ou d’envoi d’image. Une copie sous un autre nom et une modification des permissions sont rejetées dans `test_preflight.py`.
 
