@@ -1,6 +1,8 @@
 # Complément aux notices Rust RC56
 
-Les 43 archives sans fichier de licence identifié ont été revérifiées contre les empreintes de [cargo.csv](cargo.csv). Les liens pointent sur la révision indiquée dans .cargo_vcs_info.json lorsque le dépôt et la révision sont connus. Les numéros renvoient aux textes amont regroupés en fin de page. Un texte à la racine du dépôt doit être lu avec le manifeste du paquet.
+Les 44 archives sans fichier de licence identifié ont été revérifiées contre les empreintes de [cargo.csv](cargo.csv). Les liens pointent sur la révision indiquée dans .cargo_vcs_info.json lorsque le dépôt et la révision sont connus. Les numéros renvoient aux textes amont regroupés en fin de page. Un texte à la racine du dépôt doit être lu avec le manifeste du paquet.
+
+Les [298 textes extraits](RUST-NOTICES.txt) couvrent 485 paquets. Les 44 autres se répartissent entre 15 paquets avec texte amont ci-dessous, [19 paquets de la famille objc2](RUST-OBJC.md), [neuf paquets à option Apache 2.0](RUST-APACHE.md) et [selectors sous MPL 2.0](RUST-SELECTORS.md). Le tiret dans la colonne Texte indique que le crédit et la licence sont fournis dans ces compléments. Les fichiers Rust copying.rs de objc2-foundation décrivent des opérations de copie et ont été écartés des textes de licence.
 
 Présence dans les graphes Cargo verrouillés, dépendances normales et options par défaut, via cargo tree --locked --offline -e normal. Périmètre étudié : CLI Linux, Bureau Linux, CLI Windows, Windows. Une absence (—) ne tranche pas le cas des outils de compilation, autres options ou autres cibles. Ces graphes ne prouvent pas la composition des binaires.
 
@@ -37,6 +39,7 @@ Les paquets objc2 suivent la note amont sur les SDK Apple. Ne pas étendre cette
 | objc2-core-text-0.3.2 | Zlib OR Apache-2.0 OR MIT | [7b1abfd75](https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md) | 3 (note) | — |
 | objc2-encode-4.1.0 | MIT | [8d214f547](https://github.com/madsmtm/objc2/blob/8d214f5477365ffcbcbb7de058c86ed9a518efb7/LICENSE.md) | 3 (note) | — |
 | objc2-exception-helper-0.1.1 | Zlib OR Apache-2.0 OR MIT | [8d214f547](https://github.com/madsmtm/objc2/blob/8d214f5477365ffcbcbb7de058c86ed9a518efb7/LICENSE.md) | 3 (note) | — |
+| objc2-foundation-0.3.2 | MIT | [7b1abfd75](https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md) | 3 (note) | — |
 | objc2-io-surface-0.3.2 | Zlib OR Apache-2.0 OR MIT | [7b1abfd75](https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md) | 3 (note) | — |
 | objc2-quartz-core-0.3.2 | Zlib OR Apache-2.0 OR MIT | [7b1abfd75](https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md) | 3 (note) | — |
 | objc2-ui-kit-0.3.2 | Zlib OR Apache-2.0 OR MIT | [7b1abfd75](https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md) | 3 (note) | — |
