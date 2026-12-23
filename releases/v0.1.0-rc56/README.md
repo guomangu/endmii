@@ -22,3 +22,9 @@ Conservez une sauvegarde indépendante avant mise à jour. Téléchargez `SHA256
 ## Contrôles de la RC56
 
 Mise à jour et démarrage vérifiés depuis la RC55 sur Android 15 émulé. Paquets Linux contrôlés sans installation. Tests de compatibilité RC17, PWA HTTPS sur quatre chemins, publication et lecture depuis le ZIP avec deux profils Chromium, révocation et restauration sur données synthétiques réussis. Aucun site ni relais de production n’est mis à jour par cette publication.
+
+## Sources du décodeur
+
+[Kit de sources FFmpeg 7.1.6 pour GUUU RC56](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc56/guuu-rc56-ffmpeg-7.1.6-sources.tar.gz) · [SHA-256 du kit](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc56/guuu-rc56-ffmpeg-7.1.6-sources.tar.gz.sha256)
+
+Téléchargement séparé pour la reconstruction. Le manifeste des six distributions reste inchangé.

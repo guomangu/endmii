@@ -28,7 +28,11 @@ Les fichiers du dépôt ci-dessous ont été recherchés comme séquences compl�
 | argon2.js | `6def0c7cd53cce61975671b43e4eb87ee9b9c9265134a9795f9ae7961293c904` |
 | qr.js | `46dddf31993e29c16950f617e58c3154e135b0557041b4c614bebe9784d4d21a` |
 
-Les textes des licences de Mediabunny, qrcode et dijkstrajs correspondent octet pour octet aux fichiers des paquets installés. Pour FFmpeg, le texte LGPL correspond à celui de l’archive source contrôlée. La reconstruction isolée interrompue ne permet pas de conclure à la reproductibilité du binaire.
+Les textes des licences de Mediabunny, qrcode et dijkstrajs correspondent octet pour octet aux fichiers des paquets installés. Pour FFmpeg, le texte LGPL correspond à celui de l’archive source contrôlée. La reconstruction isolée avec Zig 0.13.0, les sources FFmpeg vérifiées et les scripts RC56 a reproduit exactement le SHA-256 de decoders.js ci-dessus. Le fichier config.h généré indique LGPL 2.1 ou ultérieure, avec CONFIG_GPL, CONFIG_VERSION3 et CONFIG_NONFREE à zéro. Les six applications n’ont pas été reconstruites.
+
+[Kit de sources FFmpeg 7.1.6 pour GUUU RC56](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc56/guuu-rc56-ffmpeg-7.1.6-sources.tar.gz) · [SHA-256 du kit](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc56/guuu-rc56-ffmpeg-7.1.6-sources.tar.gz.sha256)
+
+L’archive extraite contient 1 412 fichiers référencés dans son manifeste interne, vérifiés par SHA-256. Le téléchargement GitHub a été comparé à l’empreinte locale `553da7c9718594535f167d924737b8a5218a56231feec2e39a0d7b9353bc7453`. Le fichier de somme du kit est indépendant du manifeste historique des six applications.
 
 ## Avant une nouvelle distribution
 
