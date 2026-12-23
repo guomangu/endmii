@@ -16,10 +16,10 @@ async function start(port){
   page.setDefaultTimeout(15000)
   page.on('pageerror',error=>unexpected.push(error.name))
   await page.addInitScript(()=>{
-    window.databaseOpens=0
+    window.databaseOpens=[]
     const open=IDBFactory.prototype.open
     IDBFactory.prototype.open=function(...args){
-      window.databaseOpens++
+      window.databaseOpens.push(args[0])
       return open.apply(this,args)
     }
   })
@@ -46,8 +46,43 @@ async function start(port){
   return page
 }
 async function checkStorage(page){
-  assert.equal(await page.evaluate(()=>window.databaseOpens),0)
-  assert.deepEqual(await page.evaluate(()=>indexedDB.databases()),[])
+  const allowed={'guuu-local-anchors-v2':'anchors','guuu-local-index-v1':'snapshots'}
+  const opened=await page.evaluate(()=>window.databaseOpens)
+  for(const name of opened) assert.ok(Object.hasOwn(allowed,name))
+  const databases=await page.evaluate(()=>indexedDB.databases())
+  for(const {name} of databases){
+    assert.ok(Object.hasOwn(allowed,name))
+    const {stores,keys,rows}=await page.evaluate(async name=>{
+      const result=req=>new Promise((resolve,reject)=>{
+        req.onsuccess=()=>resolve(req.result)
+        req.onerror=()=>reject(req.error)
+      })
+      const db=await result(indexedDB.open(name))
+      try{
+        const stores=Array.from(db.objectStoreNames)
+        const store=db.transaction(stores[0]).objectStore(stores[0])
+        const [keys,rows]=await Promise.all([result(store.getAllKeys()),result(store.getAll())])
+        return {stores,keys,rows}
+      }finally{db.close()}
+    },name)
+    assert.deepEqual(stores,[allowed[name]])
+    const encrypted=cipher=>assert.ok(cipher?.length>28)
+    for(const row of rows){
+      if(allowed[name]==='anchors'){
+        assert.equal(row.schema,2)
+        if(row.activeGen){
+          assert.equal(row.active.generation,row.activeGen)
+          assert.ok(rows.some(entry=>entry.generation===row.activeGen))
+        }else encrypted(row.cipher)
+      }else{
+        assert.equal(row.schema,1)
+        encrypted(row.active.cipher)
+        if(row.previous) encrypted(row.previous.cipher)
+      }
+    }
+    const saved=JSON.stringify([keys,rows])
+    for(const value of Object.values(fields)) assert.ok(!saved.includes(value))
+  }
   const data=await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]))
   for(const secret of [fields.password,fields.accessKey,fields.secretKey]) assert.ok(!data.includes(secret))
 }
@@ -70,6 +105,7 @@ try{
   assert.deepEqual(Object.keys(profile),['type','version','id','generation','salt','ciphertext'])
   assert.equal(profile.type,'GUUU-windows-profile-v1')
   for(const value of Object.values(fields)) assert.ok(!buffer.includes(value))
+  await page.waitForLoadState('networkidle')
   await checkStorage(page)
   const before=requests,saved=new Map(objects)
   page=await start(31622)
@@ -87,7 +123,10 @@ try{
   assert.equal(requests,before)
   await page.fill('#local-password',fields.password)
   await page.click('#unlock')
-  await page.waitForSelector('#drive')
+  const missing=page.locator('#error').filter({hasText:'Les données chiffrées du repère local v2 sont absentes ou altérées'})
+  await page.locator('#drive:visible').or(missing).waitFor()
+  assert.ok(!await missing.isVisible(),'Le profil Windows importé sur le second port ne retrouve pas son repère local v2')
+  assert.ok(await page.isVisible('#drive'))
   assert.ok(requests>before)
   const opened=requests
   // Synthetic persisted events exercise the handlers even with BFCache disabled.
@@ -104,6 +143,7 @@ try{
   await page.click('#forget-local')
   await page.waitForSelector('#import-windows-profile')
   assert.deepEqual(await list(),[])
+  await page.waitForLoadState('networkidle')
   await checkStorage(page)
   assert.equal(requests,opened)
   assert.deepEqual(objects,saved)

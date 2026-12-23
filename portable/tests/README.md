@@ -1,5 +1,7 @@
 # Vérification du client portable
 
+Le scénario `windows-browser.mjs` interdit le stockage des profils dans IndexedDB et contrôle les magasins d’ancres et d’index chiffrés. Il exige la réouverture sur un second port. La RC57 peut la refuser si le repère local v2 est absent de la nouvelle origine.
+
 Le test `node portable/tests/catalog-v5-browser.mjs` ouvre « Bleach 3 épisodes » dans le groupe « Bleach » et vérifie hors ligne la lecture de l’épisode 168 à 1 366 et 390 pixels de largeur. La même série apparaît dans plusieurs groupes.
 
 Le test `node portable/tests/catalog-parents-browser.mjs` couvre aussi les 26 cartes du scénario James Bond, le chargement différé du JPEG final et les 36 cartes d’un dossier de films. Pour la revue locale, `--html --films` produit le scénario synthétique à servir avec les ressources portables.
