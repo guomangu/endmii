@@ -40,7 +40,7 @@ async function verify(browser,width){
       const session={access:'owner',revision:1,signal:controller.signal,entries:files,hasEntry:id=>index.has(id),
         openMediaCatalog:()=>createCatalog(session,key,{profileId:'device',prefix:'test',origin:'localhost'},null,db)}
       const start=async()=>{
-        view=mount(session,{index:()=>index,center:()=>'Vidéos',play:files=>window.played=files.map(f=>f.id),report:e=>{throw e}})
+        view=mount(session,{index:()=>index,center:()=>'Vidéos',play:(files,selected)=>window.played={queue:files.map(f=>f.id),selected:selected.id},report:e=>{throw e}})
         await view.load()
       }
       await start()
@@ -51,12 +51,13 @@ async function verify(browser,width){
     await runScan()
   })
   await context.setOffline(true)
-  await page.locator('.mc-card').click()
+  await page.getByRole('group',{name:'Bleach',exact:true})
+    .getByRole('button',{name:'Bleach 3 épisodes',exact:true}).click()
   const arc=page.locator('.mc-unit-group').filter({hasText:"Karakura's Battle"})
   await arc.waitFor()
   assert.equal(await arc.locator('.mc-version').count(),3)
   await arc.locator('.mc-version').filter({hasText:'Ép. 168'}).getByRole('button',{name:'Lire',exact:true}).click()
-  assert.deepEqual(await page.evaluate(()=>window.played),['v1'])
+  assert.deepEqual(await page.evaluate(()=>window.played),{queue:['v0','v1','v2'],selected:'v1'})
   assert.deepEqual(errors,[])
   assert.deepEqual(requests,[])
   assert.ok(workers>0)
