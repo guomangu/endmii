@@ -148,8 +148,11 @@ try{
   await noSecrets()
   await openSettings(page,'advanced')
   const categories=page.locator('#account-tools .account-category > summary')
-  assert.equal(await categories.count(),10)
-  assert.equal(new Set(await categories.allTextContents()).size,10)
+  const expectedCategories=[
+    'Mon compte','Mes appareils','Partages','Sauvegarde et restauration','Stockage',
+    'Lecture multimédia','Apparence','Sécurité','Performances','Paramètres avancés','À propos'
+  ]
+  assert.deepEqual((await categories.allTextContents()).sort(),expectedCategories.sort())
   await page.click('#audit-controls > summary')
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.ok(await field('audit-repair').isDisabled())
