@@ -5,7 +5,7 @@ import {legacyId,identityV1,identityV2,parseReference} from './vault-identity.js
 import {indexEligible,inventory,unchanged,usable,readIndex,publishIndex} from './journal-index.js'
 import {loadLocalIndex,saveLocalIndex,clearLocalIndex} from './local-index.js'
 import {createResumeStore} from './catalog-resume-store.js'
-import {saveLocalAnchor,loadLocalAnchor} from './local-anchor.js'
+import {saveLocalAnchor,loadLocalAnchor,defaultAnchorBackend,anchorScopeKey,encodeAnchorPairs,anchorV2Digest} from './local-anchor.js'
 import {matchesSearch} from './sort.js'
 import {sendPairing} from './pairing.js'
 import {parseLink,newLinkRoute} from './link-origin.js'
@@ -240,7 +240,7 @@ function validAnchor(anchor,create,repairDescriptor){
     validId(anchor.digest)
 }
 
-export async function open(config,password,{journalAnchor=config?.journalAnchor,anchorProfileId=config?.anchorProfileId,anchorBackend,trustFile=config?.trustFile,reference=config?.reference,create=false,automatic=false,version,onRecovery,onReference,repairDescriptor=false,recover=false,kit=false,skipIndex=false,signal,onFolder,onDiagnostics,onProgress=()=>{}}={}) {
+export async function open(config,password,{journalAnchor=config?.journalAnchor,anchorProfileId=config?.anchorProfileId,anchorBackend,trustFile=config?.trustFile,reference=config?.reference,create=false,automatic=false,version,onRecovery,onReference,repairDescriptor=false,recover=false,kit=false,skipIndex=false,windowsLauncher=false,signal,onFolder,onDiagnostics,onProgress=()=>{}}={}) {
   check(globalThis.crypto?.subtle,'WebCrypto indisponible. Utilisez une origine HTTPS.')
   check(typeof password === 'string' && password.length <= 4096 && !(create && recover),'Mode de connexion invalide.')
   const anchor=journalAnchor===undefined ? undefined : {...journalAnchor}
@@ -353,7 +353,7 @@ export async function open(config,password,{journalAnchor=config?.journalAnchor,
     const session = new Session(sessionToken, id, coordinates, prefix, key, recovery, store, controller, envelope.slice(), 'owner', coordinates, await connection(normalized,prefix,'owner'),create)
     onProgress('Inventaire du journal chiffré…')
     mark('keyReadyMs')
-    await session.initializeJournal(onProgress,anchor ? undefined : onFolder,metrics,skipIndex || create || recover || kit,anchor,{anchorProfileId,anchorBackend,trustFile})
+    await session.initializeJournal(onProgress,anchor ? undefined : onFolder,metrics,skipIndex || create || recover || kit,anchor,{anchorProfileId,anchorBackend,trustFile,windowsLauncher})
     mark('indexedMs')
     controller.signal.throwIfAborted()
     return session
@@ -953,7 +953,8 @@ class Session {
   }
   initializeJournal(progress,onFolder,metrics,skipIndex=false,anchor,anchorOptions={}) {
     return this.#serial(async()=>{
-      let snapshot=await this.#snapshot(false,undefined,progress,onFolder,metrics,{skipIndex})
+      const windowsV2=anchorOptions.windowsLauncher===true && anchor?.version===2
+      let snapshot=await this.#snapshot(false,undefined,progress,onFolder,metrics,{skipIndex:skipIndex || windowsV2})
       let known
       const ensureFresh=async()=>{
         if(snapshot.localReused>0 || snapshot.indexed>0){
@@ -1004,13 +1005,26 @@ class Session {
         return {missing,replaced,suspectIds}
       }
       if(anchor?.version===2){
-        const loaded=await loadLocalAnchor(this.#key,this.#localAnchorIdentity(anchorOptions.anchorProfileId),{
+        const identity=this.#localAnchorIdentity(anchorOptions.anchorProfileId)
+        const backend=anchorOptions.anchorBackend ?? defaultAnchorBackend()
+        let loaded=await loadLocalAnchor(this.#key,identity,{
           expectedGen:anchor.storeGen,
           expectedDigest:anchor.digest,
           expectedCount:anchor.count,
           allowSuperseded:true,
-          backend:anchorOptions.anchorBackend
+          backend
         })
+        // A new Windows loopback port has an empty origin. Never replace a present
+        // but unreadable anchor or accept a subset, superset or cached journal.
+        if(!loaded && windowsV2 && snapshot.hashes.size===anchor.count){
+          const scope=await anchorScopeKey(identity)
+          if(await backend.get(scope)==null && await backend.get(scope+'.'+anchor.storeGen)==null){
+            const raw=encodeAnchorPairs(snapshot.hashes)
+            try{
+              if(await anchorV2Digest(this.#prefix,raw)===anchor.digest) loaded={hashes:snapshot.hashes}
+            }finally{ raw.fill(0) }
+          }
+        }
         if(!loaded){
           throw changedJournal({
             status:'anchor_missing',
