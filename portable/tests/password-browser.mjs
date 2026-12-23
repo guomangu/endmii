@@ -97,6 +97,12 @@ try{
   await page.click('#connect')
   await page.check('#ack')
   assert.equal(stores.length,0)
+  // The empty catalog's last listing follows consent and can outlive Drive rendering.
+  const listed=page.waitForResponse(response=>{
+    const url=new URL(response.url())
+    return url.origin===origin && response.request().method()==='GET' &&
+      url.searchParams.get('prefix')?.endsWith('/catalog/v1/') && response.ok()
+  })
   await page.click('#continue')
   await consent(page,'accept',fields.url,async()=>{
     assert.equal(stores.length,0)
@@ -108,6 +114,7 @@ try{
   assert.equal(stores.length,1)
   assert.ok(stores[0].id===id && stores[0].password===fields.password)
   assert.deepEqual(Object.keys(stores[0]).sort(),['id','name','password','type'])
+  assert.equal(await (await listed).finished(),null)
   const before=requests
   await page.reload()
   await page.waitForSelector('#browser-fill')
