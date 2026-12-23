@@ -1,3 +1,4 @@
+import {runInNewContext} from 'node:vm'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync,readdirSync} from 'node:fs'
@@ -72,7 +73,13 @@ test('SEC-01 • masquage des valeurs saisies sans cacher les champs ordinaires'
     '[autocomplete=current-password]','[autocomplete=new-password]']
   const field=(selector,value)=>({type:'text',value,matches:query=>query.split(',').includes(selector)})
   const marked=[],removed=[]
-  const locator=id=>({id,evaluateAll:(fn,attr)=>fn([{
+  let style='',frames=0,disposed=false
+  const browser={
+    requestAnimationFrame:callback=>{frames++;callback()},
+    getComputedStyle:()=>({opacity:style.includes(marked[0][1])?'0':'1'})
+  }
+  const evaluate=(fn,...args)=>runInNewContext('('+fn.toString()+')',browser)(...args)
+  const locator=id=>({id,evaluateAll:(fn,attr)=>evaluate(fn,[{
     setAttribute:key=>marked.push([id,key]),removeAttribute:key=>removed.push(key)
   }],attr)})
   const fields={
@@ -92,10 +99,26 @@ test('SEC-01 • masquage des valeurs saisies sans cacher les champs ordinaires'
   let mask
   await captureScreen({
     isClosed:()=>false,
+    evaluate,
+    addStyleTag:({content})=>{
+      assert.match(content,/opacity:0!important/)
+      style=content
+      return {
+        evaluate:fn=>fn({remove:()=>{style=''}}),
+        dispose:()=>{disposed=true}
+      }
+    },
     locator:selector=>selector.startsWith('input')?fields:locator('sensitive-elements'),
     getByText:pattern=>locator(pattern.test('GUUU_PRIVATE_CANARY_text')),
-    screenshot:options=>{mask=options.mask.map(item=>item.id);assert.ok(options.style.includes(marked[0][1]))}
+    screenshot:options=>{
+      assert.equal(frames,2)
+      assert.ok(style.includes(marked[0][1]))
+      mask=options.mask.map(item=>item.id)
+      assert.ok(options.style.includes(marked[0][1]))
+    }
   },{mask:[locator('existing')]})
+  assert.equal(style,'')
+  assert.ok(disposed)
   assert.deepEqual(marked.map(([id])=>id),mask)
   assert.deepEqual(removed,[marked[0][1]])
   assert.deepEqual(mask,['existing',true,'sensitive-elements','sensitive-elements',1,2,3,5,6,7,8,9,10,11,12])
