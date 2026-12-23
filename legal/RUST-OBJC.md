@@ -1,6 +1,6 @@
 # Famille objc2 dans les verrous RC56
 
-Les empreintes SHA-256 des 19 archives crates.io correspondent à [cargo.csv](cargo.csv). Chaque lien de révision pointe vers la note de licence du dépôt à la révision inscrite dans l’archive. Les 18 entrées du [complément](RUST-SOURCES.md) sont complétées par objc2-foundation. Ses fichiers copying.rs traitent de la copie d’objets et ne constituent pas des notices.
+Les empreintes SHA-256 des 19 archives crates.io correspondent à [cargo.csv](cargo.csv). Chaque lien de révision pointe vers la note de licence du dépôt à la révision inscrite dans l’archive. Les 19 entrées du [complément](RUST-SOURCES.md) incluent objc2-foundation. Ses fichiers copying.rs traitent de la copie d’objets et ne constituent pas des notices.
 
 Les crédits proviennent du champ authors de Cargo.toml, sans adresses. Un tiret indique que ce champ manque. Aucune ligne de copyright propre aux paquets n’a été identifiée dans les archives contrôlées. La qualité d’auteur déclaré ne prouve pas la titularité.
 
