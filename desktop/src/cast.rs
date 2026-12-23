@@ -17,6 +17,7 @@ use tauri::Manager;
 
 const FAILED: &str =
     "Diffusion impossible. Vérifiez le récepteur, sa compatibilité et le réseau privé.";
+#[cfg(test)]
 fn duration(minutes: Option<u16>) -> Reply<Duration> {
     match minutes.unwrap_or(30) {
         30 => Ok(Duration::from_secs(1800)),
@@ -42,6 +43,7 @@ struct Device {
 struct Stream {
     target: Value,
     deadline: Deadline,
+    #[cfg(test)]
     generation: Arc<()>,
     paused: bool,
     player: crate::mpris::Player,
@@ -407,6 +409,7 @@ impl Cast {
         self.expire();
         Ok(())
     }
+    #[cfg(test)]
     fn system(&mut self, generation: &Arc<()>, action: &str) {
         self.expire();
         let Some(stream) = self.playing.as_ref() else {
@@ -431,6 +434,7 @@ impl Cast {
 
 // Le callback D-Bus n’attend jamais le réseau ni le mutex du récepteur.
 // Le dernier émetteur est détruit avec le flux, même sans bus de session.
+#[cfg(test)]
 fn controls(
     state: &Casting,
     deadline: Deadline,
@@ -484,9 +488,10 @@ pub fn discover_batch(cast: &mut Cast, seconds: u8) -> Reply<Value> {
     if !matches!(seconds, 2 | 3 | 5) {
         return Err(FAILED.into());
     }
-    let mut found = invoke(json!({"action":"discover","seconds":seconds,"secureOnly":true})).map_err(
-        |_| "Découverte indisponible. Vérifiez Python et les bibliothèques de diffusion.",
-    )?;
+    let mut found = invoke(json!({"action":"discover","seconds":seconds,"secureOnly":true}))
+        .map_err(
+            |_| "Découverte indisponible. Vérifiez Python et les bibliothèques de diffusion.",
+        )?;
     let devices = found["devices"].as_array_mut().ok_or(FAILED)?;
     cast.devices = devices.drain(..).filter_map(parse).take(64).collect();
     cast.discovered = Some(Instant::now());

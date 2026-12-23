@@ -1,5 +1,6 @@
 //! MPRIS facade for one existing cast, never a launcher. Test with:
 //! dbus-run-session -- env GUUU_ISOLATED_MPRIS=1 cargo test --manifest-path desktop/Cargo.toml mpris::tests::isolated_bus -- --ignored --exact
+#[cfg(test)]
 use dbus::{
     Message,
     arg::{ArgType, PropMap, RefArg, Variant},
@@ -7,18 +8,22 @@ use dbus::{
     channel::{MatchingReceiver, Sender},
     message::MatchRule,
 };
-use std::{
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering::SeqCst},
-    },
-    time::Duration,
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering::SeqCst},
 };
+#[cfg(test)]
+use std::time::Duration;
 
+#[cfg(test)]
 const NAME: &str = "org.mpris.MediaPlayer2.GUUU";
+#[cfg(test)]
 const PATH: &str = "/org/mpris/MediaPlayer2";
+#[cfg(test)]
 const ROOT: &str = "org.mpris.MediaPlayer2";
+#[cfg(test)]
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
+#[cfg(test)]
 const PROPS: &str = "org.freedesktop.DBus.Properties";
 
 #[derive(Default)]
@@ -32,13 +37,12 @@ struct State {
 pub struct Player(Arc<State>);
 
 impl Player {
-    pub fn start(handler: impl Fn(&str) + Send + 'static) -> Self {
+    #[cfg(test)]
+    pub fn start(_handler: impl Fn(&str) + Send + 'static) -> Self {
         // Ordinary test suites never open a desktop session, even on Fedora.
-        if cfg!(test) {
-            return Self::default();
-        }
-        Self::spawn(handler)
+        Self::default()
     }
+    #[cfg(test)]
     fn spawn(handler: impl Fn(&str) + Send + 'static) -> Self {
         let player = Self::default();
         let state = player.0.clone();
@@ -64,6 +68,7 @@ impl Drop for Player {
     }
 }
 
+#[cfg(test)]
 fn serve(state: &Arc<State>, handler: impl Fn(&str) + Send + 'static) -> Result<(), dbus::Error> {
     let Ok(address) = std::env::var("DBUS_SESSION_BUS_ADDRESS") else {
         return Ok(());
@@ -118,13 +123,16 @@ fn serve(state: &Arc<State>, handler: impl Fn(&str) + Send + 'static) -> Result<
     Ok(())
 }
 
+#[cfg(test)]
 fn variant(value: impl RefArg + 'static) -> Variant<Box<dyn RefArg>> {
     Variant(Box::new(value))
 }
+#[cfg(test)]
 fn status(paused: bool) -> &'static str {
     if paused { "Paused" } else { "Playing" }
 }
 
+#[cfg(test)]
 fn properties(interface: &str, paused: bool) -> Option<PropMap> {
     let mut props = PropMap::new();
     let mut add = |name: &str, value| {
@@ -165,6 +173,7 @@ fn properties(interface: &str, paused: bool) -> Option<PropMap> {
     Some(props)
 }
 
+#[cfg(test)]
 fn respond(call: &Message, paused: bool, handler: &impl Fn(&str)) -> Message {
     let interface = call.interface();
     let member = call.member();
@@ -208,6 +217,7 @@ fn respond(call: &Message, paused: bool, handler: &impl Fn(&str)) -> Message {
     )
 }
 
+#[cfg(test)]
 fn introspection() -> String {
     let mut xml = String::from(
         r#"<node>
