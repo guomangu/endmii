@@ -1,5 +1,13 @@
 # Qualification des clients GUUU depuis la RC17
 
+## RC58 · Contrôles natifs du 25 décembre 2026
+
+[Lot de référence](releases/v0.1.0-rc58/) au commit b1505a5. [Qualification GitHub Actions](https://github.com/guomangu/endmii/actions/runs/51795253658) avec trois tâches réussies. Les binaires publiés et les codecs sont inchangés. Chaque client en ligne de commande a validé 100 plages sur un corpus synthétique de 1 048 613 octets.
+
+- [Windows Server 2025 x64](https://github.com/guomangu/endmii/actions/runs/51795253658/job/160125665500). ZIP vérifié, serveur local, association puis retrait du protocole, huit tests Rust et un essai DPAPI supplémentaire sur compte vierge (lecture, refus de révision périmée et verrouillage). Edge à 320, 390 et 1440 pixels. Deux instances du lanceur en mode aperçu ont servi le parcours d’export et d’import sur deux ports avec S3 simulé. Le test DPAPI séparé exerce le code Rust du tag. Pas de validation multi-utilisateur ni de stockage S3 réel.
+- [Fedora 44](https://github.com/guomangu/endmii/actions/runs/51795253658/job/160125665197) et [Debian 13](https://github.com/guomangu/endmii/actions/runs/51795253658/job/160125665490). Installation du RPM et du DEB en conteneurs propres, vérification des notices et ouverture de GUUU · Mon Drive sous Xvfb. Sur Ultramarine 44, ouverture du Drive et du bureau depuis l’archive Linux avec un profil isolé. Les exécutables extraits des trois formats sont identiques. Aucun essai multimédia matériel.
+- Android physique en attente. Signature APK et manifeste contrôlés. La mise à niveau depuis la RC57 sur émulateur Android 15 reste la dernière preuve d’exécution. Sur téléphone de test, vérifier la mise à jour sans désinstallation, le profil, la lecture et la reprise après verrouillage.
+
 Le cahier du 18 décembre 2026 définit les scénarios ci-dessous. « À qualifier » indique une preuve encore manquante pour le parcours complet. Les identifiants T01 à T24 de ce tableau sont indépendants des anciens numéros des tests Rust. Consulter la [matrice des clients](DEVELOPPEMENT.md) et les [mesures du Drive](PERFORMANCE_DRIVE.md).
 
 ## RC20

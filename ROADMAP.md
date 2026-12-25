@@ -1,15 +1,13 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-23T15:18:57+01:00_
+_Dernière mise à jour : 2026-12-25T14:54:07+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
 - [-] **6b · Qualification externe** (`BLOCKED` — 2026-12-16T22:09:14+01:00)
   - PUT et DELETE de politique refusés (403). Reprendre T02/T03 sur le seul bucket autorisé avec des identités par préfixe et un audit indépendant.
-- [-] **22 · Essai Android sur téléphone** (`BLOCKED` — 2026-12-16T21:47:12+01:00)
-  - APK signée et vérifiée remise à l’utilisateur pour essai manuel. Reprendre au retour du test sur téléphone.
-- [-] **23 · Qualification Windows native** (`BLOCKED` — 2026-12-16T21:47:34+01:00)
-  - Après retour du téléphone Android, reprendre avec Windows x64 et Edge. Poste actuel Linux uniquement.
+- [-] **22 · Essai Android sur téléphone** (`BLOCKED` — 2026-12-25T14:54:07+01:00)
+  - RC58 signée et vérifiée statiquement, émulateur Android 15 déjà validé. Aucun téléphone disponible. Reprendre sur Android physique autorisé pour mise à jour, lecture, veille et réouverture.
 - [-] **71 · Lecture MKV et AVI, ouverture du Drive et qualification multiplateforme** (`BLOCKED` — 2026-12-17T18:04:05+01:00)
   - Les nouveaux décodeurs sont en place. Qualification du film réel et de Debian, Windows, Android en attente de matériel et de médias représentatifs. Reprendre en cas de retour de test.
 - [ ] **94 · Référence RC17 et compatibilité** (`IN_PROGRESS` — 2026-12-18T14:30:57+01:00)
