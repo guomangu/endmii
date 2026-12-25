@@ -48,12 +48,20 @@ try{
   const recovery=await page.inputValue('#recovery-key')
   assert.match(reference,/^guuu\/v2\/[a-f0-9]{64}\/$/)
   assert.equal(objects.size,0)
+  // Finish the source catalog request before copying the vault and changing origins.
+  const listed=page.waitForResponse(response=>{
+    const url=new URL(response.url())
+    return url.origin===origin && response.request().method()==='GET' &&
+      url.searchParams.get('prefix')===reference+'catalog/v1/' && response.ok()
+  })
   await page.click('#continue')
+  assert.equal(await (await listed).finished(),null)
   await upload('source.txt')
   const descriptor=reference+'vault.json'
   const canonical=JSON.stringify({version:2,id:reference.split('/')[2]})
   assert.equal(objects.get(descriptor).toString(),canonical)
   const copy=new Map([...objects].map(([key,data])=>[key,Buffer.from(data)]))
+  await page.goto('about:blank')
   await page.unroute('**/*',storage)
   let allowWrite=false
   await page.route('**/*',route=>{
@@ -69,7 +77,7 @@ try{
   // Disabling new v2 vaults must still allow repair of an existing vault.
   await page.addInitScript(()=>{globalThis.guuuCreateV2=false})
   copy.delete(descriptor)
-  await page.reload()
+  await page.goto(base)
   await fill(target)
   await page.click('#existing-vault summary')
   await page.fill('#vault-reference',reference)
