@@ -11,4 +11,8 @@ Avant les compilations natives, le workflow construit `guuu-web.zip` dans le dos
 
 Le checkout reste limité à une révision. La [qualification T22](../../tests/README.md#référence-rc17) nécessite aussi l’objet Git RC17 et s’exécute séparément avant diffusion.
 
-Sur la branche de qualification, `rc58.yml` vérifie le ZIP Windows sous Windows Server avec Edge et installe le RPM et le DEB en conteneurs éphémères. Les essais utilisent uniquement les paquets RC58 du dépôt.
+## Qualification native RC58
+
+[rc58.yml](rc58.yml) se déclenche sur `main` et `codex/qualification-rc58` si le workflow, ses tests `tests/browser/rc58-*` ou le lot RC58 changent. On peut aussi le relancer manuellement depuis Actions.
+
+Windows Server vérifie le ZIP avec Edge et exécute les tests Rust et DPAPI sur les sources de la révision sélectionnée. Fedora 44 et Debian 13 installent les paquets de la [RC58](../../releases/v0.1.0-rc58/) dans des conteneurs éphémères. Voir les [résultats et limites](../../QUALIFICATION.md).

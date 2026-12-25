@@ -1,8 +1,12 @@
 name: Qualification native RC58
 on:
   push:
-    branches: [codex/qualification-rc58]
-    paths: ['.github/workflows/rc58.yml']
+    branches: [main, codex/qualification-rc58]
+    paths:
+      - '.github/workflows/rc58.yml'
+      - 'tests/browser/rc58-*'
+      - 'releases/v0.1.0-rc58/**'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
