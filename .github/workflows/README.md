@@ -10,3 +10,5 @@ Le paquet `ffmpeg` est nécessaire pour les tests de pistes audio, dont une conv
 Avant les compilations natives, le workflow construit `guuu-web.zip` dans le dossier temporaire du runner, vérifie les ressources suivies dans Git puis contrôle le SHA-256. Le job passe cette même archive à `tests/ci.sh` via `GUUU_WEB_ZIP`. La suite compare aussi deux constructions et les fichiers extraits. Après vérification des octets contre `HEAD`, Chromium exécute une fois par archive les scénarios PWA, confidentialité et cinq vues. Les captures de `target/views-zip/` restent locales au runner. Aucun paquet ni capture n’est publié par ce workflow.
 
 Le checkout reste limité à une révision. La [qualification T22](../../tests/README.md#référence-rc17) nécessite aussi l’objet Git RC17 et s’exécute séparément avant diffusion.
+
+Sur la branche de qualification, `rc58.yml` vérifie le ZIP Windows sous Windows Server avec Edge et installe le RPM et le DEB en conteneurs éphémères. Les essais utilisent uniquement les paquets RC58 du dépôt.

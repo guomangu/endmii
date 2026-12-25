@@ -1,0 +1,90 @@
+name: Qualification native RC58
+on:
+  push:
+    branches: [codex/qualification-rc58]
+    paths: ['.github/workflows/rc58.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Archive publiée et serveur embarqué
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = 'releases/v0.1.0-rc58'
+          $zip = "$dir/guuu-windows-x86_64.zip"
+          if ((Get-FileHash $zip).Hash -ne '5caa9a0b5499a093394c6422bb85e0ca336b20d732ab1ca9a8a0619e29bcd711') { throw 'SHA-256' }
+          Expand-Archive $zip -DestinationPath dist
+          $p = Start-Process .\dist\guuu-windows.exe -ArgumentList '--self-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Accueil HTTP' }
+          .\dist\guuu.exe 1048613
+          if ($LASTEXITCODE) { throw 'CLI' }
+          .\dist\protocol.ps1 Install
+          .\dist\protocol.ps1 Remove
+      - name: Tests Rust Windows
+        if: always()
+        run: cargo test --locked --manifest-path windows/Cargo.toml
+      - name: Profil local DPAPI et verrouillage
+        if: always()
+        run: ./tests/browser/rc58-dpapi.ps1
+      - name: Edge et lanceur natif
+        if: always()
+        shell: pwsh
+        run: |
+          npm ci --prefix tests/browser --ignore-scripts --no-audit
+          if ($LASTEXITCODE) { throw 'npm' }
+          $script = Get-Content tests/browser/windows.mjs -Raw
+          $script = $script.Replace('env: {}','env: process.env').Replace('chromium.launch({',"chromium.launch({channel:'msedge',")
+          $script = $script.Replace('} catch {','} catch (err) { console.error(err);')
+          Set-Content tests/browser/native.mjs $script
+          node tests/browser/native.mjs "$PWD\dist\guuu-windows.exe"
+          if ($LASTEXITCODE) { throw "Navigation Edge" }
+          node tests/browser/rc58-edge.mjs "$PWD\dist\guuu-windows.exe"
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['fedora:44','debian:13']
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Installation et ouverture sous Xvfb
+        working-directory: releases/v0.1.0-rc58
+        run: |
+          sha256sum -c SHA256SUMS
+          docker run --rm -v "$PWD:/pkg:ro" -w /pkg ${{ matrix.image }} bash -euc '
+            if test -f /etc/fedora-release; then
+              dnf install -y ./*.rpm xorg-x11-server-Xvfb xwininfo util-linux dbus-daemon
+              rpm -q guuu
+            else
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends ./*.deb xvfb x11-utils dbus-x11
+              dpkg-query -W guuu
+            fi
+            guuu 1048613
+            test -s /usr/share/doc/guuu/LICENSE
+            test -s /usr/share/doc/guuu/THIRD_PARTY_NOTICES.md
+            useradd -m tester
+            cd /home/tester
+            export LC_ALL=C.UTF-8 DISPLAY=:95 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
+            Xvfb :95 -screen 0 1280x900x24 -nolisten tcp &
+            sleep 2
+            runuser -u tester -- dbus-run-session -- guuu-desktop --drive &
+            pid=$!
+            for i in {1..40}; do
+              kill -0 "$pid"
+              if xwininfo -root -tree | grep "Mon Drive"; then sleep 4; kill -0 "$pid"; exit 0; fi
+              sleep 1
+            done
+            xwininfo -root -tree
+            exit 1'
