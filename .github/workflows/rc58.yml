@@ -30,6 +30,9 @@ jobs:
       - name: Tests Rust Windows
         if: always()
         run: cargo test --locked --manifest-path windows/Cargo.toml
+      - name: Profil local DPAPI et verrouillage
+        if: always()
+        run: ./tests/browser/rc58-dpapi.ps1
       - name: Edge et lanceur natif
         if: always()
         shell: pwsh
@@ -60,7 +63,7 @@ jobs:
           sha256sum -c SHA256SUMS
           docker run --rm -v "$PWD:/pkg:ro" -w /pkg ${{ matrix.image }} bash -euc '
             if test -f /etc/fedora-release; then
-              dnf install -y ./*.rpm xorg-x11-server-Xvfb xwininfo util-linux
+              dnf install -y ./*.rpm xorg-x11-server-Xvfb xwininfo util-linux dbus-daemon
               rpm -q guuu
             else
               export DEBIAN_FRONTEND=noninteractive
@@ -73,7 +76,7 @@ jobs:
             test -s /usr/share/doc/guuu/THIRD_PARTY_NOTICES.md
             useradd -m tester
             cd /home/tester
-            export DISPLAY=:95 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
+            export LC_ALL=C.UTF-8 DISPLAY=:95 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
             Xvfb :95 -screen 0 1280x900x24 -nolisten tcp &
             sleep 2
             runuser -u tester -- dbus-run-session -- guuu-desktop --drive &

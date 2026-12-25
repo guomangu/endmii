@@ -141,3 +141,5 @@ Le même banc vérifie les kits dans les deux sens, une invitation de lecture hi
 La CI exécute `node portable/tests/relaunch.mjs` sans historique Git. Le test T23 coupe le deuxième bloc, ferme Chromium, réutilise le profil temporaire sous `target/` puis fournit à nouveau le même fichier synthétique au moteur. Il vérifie une seule écriture réussie par bloc et compare les 8 388 645 octets relus. Le profil est supprimé à la fin. Cette reprise après fermeture contrôlée ne couvre ni une panne électrique ni une restauration sans le fichier source.
 
 Sur la branche de qualification RC58, `rc58-edge.mjs` rejoue le scénario de profil avec deux instances du lanceur Windows extrait et Edge. Seul le stockage S3 est simulé. Les instances utilisent le mode aperçu, sans persistance DPAPI.
+
+Sur un compte Windows vierge du runner GitHub uniquement, `rc58-dpapi.ps1` ajoute temporairement un test Rust dans le checkout éphémère. Il vérifie le stockage DPAPI, le rejet d’une révision périmée et le verrouillage. Le ZIP reste inchangé.
