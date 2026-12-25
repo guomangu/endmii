@@ -23,7 +23,7 @@ jobs:
           Expand-Archive $zip -DestinationPath dist
           $p = Start-Process .\dist\guuu-windows.exe -ArgumentList '--self-test' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw 'Accueil HTTP' }
-          .\dist\guuu.exe --help
+          .\dist\guuu.exe 1048613
           if ($LASTEXITCODE) { throw 'CLI' }
           .\dist\protocol.ps1 Install
           .\dist\protocol.ps1 Remove
@@ -41,6 +41,8 @@ jobs:
           $script = $script.Replace('} catch {','} catch (err) { console.error(err);')
           Set-Content tests/browser/native.mjs $script
           node tests/browser/native.mjs "$PWD\dist\guuu-windows.exe"
+          if ($LASTEXITCODE) { throw "Navigation Edge" }
+          node tests/browser/rc58-edge.mjs "$PWD\dist\guuu-windows.exe"
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -66,7 +68,7 @@ jobs:
               apt-get install -y --no-install-recommends ./*.deb xvfb x11-utils dbus-x11
               dpkg-query -W guuu
             fi
-            guuu --help
+            guuu 1048613
             test -s /usr/share/doc/guuu/LICENSE
             test -s /usr/share/doc/guuu/THIRD_PARTY_NOTICES.md
             useradd -m tester
