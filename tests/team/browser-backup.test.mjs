@@ -1,8 +1,8 @@
-import {signAcceptance} from './signatures.mjs'
+import {signAcceptance,signMessage} from './signatures.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
-import {mkdtempSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs'
+import {mkdtempSync,renameSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -12,7 +12,7 @@ import {openStore} from './store.mjs'
 import {backup} from './browser-backup.mjs'
 import {DatabaseSync} from 'node:sqlite'
 
-function fixture(t){
+function fixture(t,mode='save'){
   const root=mkdtempSync(join(tmpdir(),'backup-team-'))
   t.after(()=>rmSync(root,{recursive:true,force:true}))
   const kits=join(root,'kits'),source=join(root,'source'),archive=join(root,'archive'),dest=join(root,'restored')
@@ -37,8 +37,9 @@ function fixture(t){
   const body={...ctx,device:'guest',subject,inviteId}
   const accept=s=>s.accept(guest.token,{...body,proof:signAcceptance(body,guest.token,guest.privateKey)})
   const original=readFileSync(join(source,'team.sqlite'))
-  backup('save',kits,source,archive)
-  assert(readFileSync(join(source,'team.sqlite')).equals(original))
+  backup(mode,kits,source,archive)
+  if(mode==='save')assert(readFileSync(join(source,'team.sqlite')).equals(original))
+  else isolated(source)
   assert(readFileSync(witness).equals(readFileSync(manifest)))
   const restore=()=>backup('restore',kits,archive,dest)
   const activate=()=>backup('activate',kits,dest)
@@ -53,7 +54,7 @@ function isolated(directory){
   }finally{db.close()}
 }
 
-test('Sauvegarde opaque, activation unique et invitations invalidées uniquement dans la copie',t=>{
+test('Sauvegarde opaque non activable, invitations invalidées uniquement dans la copie',t=>{
   const {kits,admin,archive,source,dest,manifest,image,restore,activate,run,accept,ctx,token}=fixture(t)
   const bytes=readFileSync(image)
   assert.deepEqual(readdirSync(archive).sort(),['archive.sqlite','manifest.json'])
@@ -66,26 +67,23 @@ test('Sauvegarde opaque, activation unique et invitations invalidées uniquement
   assert.throws(restore)
   const duplicate=dest+'-other'
   backup('restore',kits,archive,duplicate)
-  activate()
+  assert.throws(activate)
+  isolated(dest)
   assert.throws(()=>backup('activate',kits,duplicate))
   isolated(duplicate)
-  run(dest,s=>{
-    assert(!s.roster(token,ctx).blocked)
-    assert.throws(()=>accept(s),{status:403})
-  })
   run(source,accept)
   assert(readFileSync(image).equals(bytes))
 })
 
 test('Témoin absent, falsifié, remplacé ou expiré et restauration historique',t=>{
-  const {kits,source,archive,dest,witness,restore,activate}=fixture(t)
+  const {kits,archive,dest,witness,restore,activate}=fixture(t,'transfer')
   const bytes=readFileSync(witness)
   restore()
   rmSync(witness)
   assert.throws(activate)
   writeFileSync(witness,JSON.stringify({...JSON.parse(bytes),id:'0'.repeat(64)}),{mode:0o600})
   assert.throws(activate)
-  backup('save',kits,source,dest+'-new')
+  writeFileSync(witness,readFileSync(join(fixture(t,'transfer').archive,'manifest.json')))
   assert.throws(activate)
   isolated(dest)
   writeFileSync(witness,bytes)
@@ -99,7 +97,7 @@ test('Témoin absent, falsifié, remplacé ou expiré et restauration historique
 })
 
 test('Refus des bases et manifestes altérés',t=>{
-  const {manifest,image,dest,restore,activate}=fixture(t)
+  const {manifest,image,dest,restore,activate}=fixture(t,'transfer')
   for(const path of [manifest,image]){
     const bytes=readFileSync(path)
     const damaged=Buffer.from(bytes)
@@ -125,4 +123,57 @@ test('Les reçus de rotation interdisent de réactiver une ancienne paire archiv
   isolated(dest)
   assert.throws(activate)
   isolated(dest)
+})
+
+test('Sauvegarde standard sans source vérifiable, maintien en quarantaine',t=>{
+  const {source,dest,restore,activate}=fixture(t)
+  renameSync(source,source+'-offline')
+  restore()
+  assert.throws(activate)
+  isolated(dest)
+})
+
+test('Retrait sur la source sans rotation, ancienne copie bloquée',t=>{
+  const {source,dest,restore,activate,run,token,ctx}=fixture(t)
+  restore()
+  run(source,s=>{
+    s.revoke(token,{...ctx,target:'bob'})
+    assert.equal(s.roster(token,ctx).blocked,true)
+  })
+  assert.throws(activate)
+  isolated(dest)
+})
+
+test('Une publication ultérieure invalide une copie même sans changement de droits',t=>{
+  const {admin,source,dest,restore,activate,run,token,ctx}=fixture(t)
+  restore()
+  const body={...ctx,channel:'text',operation:'d'.repeat(64),v:1,cipher:Buffer.alloc(48,7).toString('base64')}
+  run(source,s=>{
+    const result=s.append(token,{...body,signature:signMessage(body,admin.privateKey)})
+    assert.equal(result.seq,1)
+    assert.equal(s.roster(token,ctx).blocked,false)
+  })
+  assert.throws(activate)
+  isolated(dest)
+})
+
+test('Transfert planifié, gel durable du relais puis activation sans la source',t=>{
+  const {kits,source,dest,archive,activate,run,token,ctx,accept}=fixture(t)
+  const transfer=archive+'-transfer'
+  backup('transfer',kits,source,transfer)
+  isolated(source)
+  const offline=source+'-offline'
+  renameSync(source,offline)
+  backup('restore',kits,transfer,dest)
+  isolated(dest)
+  const duplicate=dest+'-other'
+  backup('restore',kits,transfer,duplicate)
+  activate()
+  assert.throws(()=>backup('activate',kits,duplicate))
+  isolated(duplicate)
+  run(dest,s=>{
+    assert.equal(s.roster(token,ctx).blocked,false)
+    assert.throws(()=>accept(s),{status:403})
+  })
+  isolated(offline)
 })
