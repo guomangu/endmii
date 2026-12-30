@@ -13,7 +13,7 @@ function context({org,space,doc,device,epoch,generation,channel,operation,v}) {
 
 // Un journal par appareil et document. Par défaut sa durée de vie est celle
 // de la session. Un Map réutilisé permet de rejouer les enveloppes au sync.
-export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys,privateKey,authors,request,outbox=new Map(),canReceive=()=>true}) {
+export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys,privateKey,authors,request,outbox=new Map(),canReceive=()=>true,onReceive}) {
   const channel = 'text'
   const trusted = new Map(authors)
   const ring = new Map(keys)
@@ -144,6 +144,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
           receive(update)
           seen.add(id)
           after++
+          onReceive?.(state.getText(channel).toString())
         }
         if (messages.length < 128) break
       }
