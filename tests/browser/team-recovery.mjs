@@ -31,6 +31,20 @@ function backup(action,...args){
   run('backup',action,kits,...args)
   metrics[action+'Ms']=Math.round(performance.now()-start)
 }
+function interrupt(mode,checkpoint,state,archive){
+  const script=`
+    import {backup} from './tests/team/browser-backup.mjs'
+    const [mode,checkpoint,kits,state,archive]=process.argv.slice(1)
+    await backup(mode,kits,state,archive,step=>{
+      if(step===checkpoint) process.kill(process.pid,'SIGKILL')
+    })
+  `
+  const args=['--input-type=module','-e',script,mode,checkpoint,kits,state]
+  if(archive) args.push(archive)
+  assert.throws(()=>execFileSync(process.execPath,args,{
+    cwd:new URL('../../',import.meta.url),stdio:'pipe',timeout:30000
+  }),error=>error.signal==='SIGKILL' && !error.code,'Arrêt attendu après '+checkpoint)
+}
 async function fingerprint(dir){
   const digest=createHash('sha256')
   for(const entry of (await readdir(dir,{withFileTypes:true})).sort((a,b)=>a.name.localeCompare(b.name))){
@@ -116,7 +130,9 @@ try{
   await alice.click('#snapshot')
   await alice.locator('#snapshot-status').filter({hasText:'Instantané enregistré'}).waitFor()
   await stop()
-  backup('transfer',source,latest)
+  interrupt('transfer','frozen',source,latest)
+  backup('resume-transfer',source,latest)
+  backup('resume-transfer',source,latest)
   server=await startBrowserServer(undefined,{directory:source,create:false})
   await open(adminId,409)
   await stop()
@@ -133,12 +149,21 @@ try{
   server=await startBrowserServer(undefined,{directory:obsolete,create:false})
   await open('admin-1',409)
   await stop()
+  const alternate=join(root,'alternate')
+  backup('restore',latest,alternate)
   backup('restore',latest,destination)
 
   server=await startBrowserServer(undefined,{directory:destination,create:false})
   await open(adminId,409)
   await stop()
-  backup('activate',destination)
+  interrupt('activate','active',destination)
+  assert.throws(()=>backup('resume-activate',alternate),refused)
+  assert.throws(()=>backup('activate',alternate),refused)
+  backup('resume-activate',destination)
+  backup('resume-activate',destination)
+  server=await startBrowserServer(undefined,{directory:alternate,create:false})
+  await open(adminId,409)
+  await stop()
   const start=performance.now()
   server=await startBrowserServer(undefined,{directory:destination,create:false})
   const restored=await open(adminId)
