@@ -34,6 +34,10 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 **Quelle interface utilisez-vous ?** Les parcours ci-dessous décrivent le client portable RC58. Si vous avez installé la RC17, le menu **Gérer le compte** rassemble encore les actions. Consultez le [guide de la RC17](https://github.com/guomangu/endmii/blob/v0.1.0-rc17/README.md) pour retrouver ses libellés. La présence d’une fonction dans ce guide ne garantit pas sa disponibilité dans le téléchargement RC17 ou sur le site public.
 
+## Cloud collaboratif en expérimentation
+
+Le [guide des pilotes locaux](tests/CLOUD_PILOTES.md) présente l’éditeur TXT et Markdown, la [coédition à trois appareils simulés](tests/team/README.md#essai-interactif), les documents riches, les annotations PDF, les projets et l’agenda. Utiliser uniquement des données fictives. Ces outils sont séparés du Drive et ne font pas partie des distributions RC58. Voir les [résultats et limites](tests/CLOUD_QUALIFICATION.md) et le [prévol DOCX](tests/docx/README.md).
+
 ## Médiathèque
 
 Dans **Médias**, parcourez les familles du sommaire, filtrez les affiches puis revenez à votre position après consultation. **Gérer la bibliothèque** regroupe les réglages avancés. Une seule carte représente une œuvre sur toute la page. Pour retrouver les autres appartenances, ouvrez leur rubrique ou utilisez **Voir tout**. Les raccourcis **Images**, **Musique** et **Vidéos** ouvrent chacun une médiathèque filtrée, même avant la première analyse. Les saisons et la distribution se parcourent horizontalement. Sur une série organisée en arcs, passez de **Par arcs** à **Tous les épisodes** sans relancer la recherche. Pour réexaminer un classement ou compléter une fiche, relancez **Analyser ce dossier** depuis le Drive. Vous pouvez conserver le catalogue et les caches.
