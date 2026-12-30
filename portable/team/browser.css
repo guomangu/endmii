@@ -89,3 +89,17 @@ aside{border-top:1px solid #dce4db;padding-top:18px}
 #pdf-info{overflow-wrap:anywhere}
 #workspace.pdf-mode :is(#label,#editor,#help,#download,#count,#transfer,#rich-init,#presence,#comments,.snapshots,.snapshots+p){display:none}
 #pdf-frame{display:block}
+.project-panel{margin-block:1.4rem;overflow-wrap:anywhere}
+.project-panel h2,.project-panel h3,.project-panel h4{margin:1em 0 .5em}
+.project-panel #project-form,.project-panel #project-board>div{padding:14px;background:#eff5f0;border-radius:14px}
+#project-board,#project-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#project-fields label:first-child{grid-column:1/-1}
+#project-fields select{display:block;width:100%;color:inherit;background:white;font:inherit;padding:10px;border:1px solid #abc2b8;border-radius:10px;margin:8px 0 16px}
+.project-panel .project-card{display:block;text-align:left;width:100%;margin-bottom:8px;overflow-wrap:anywhere;white-space:pre-wrap}
+.project-card small{display:block;color:#48645d;font-weight:400;font-size:.85rem}
+#project-conflict,#project-warning{border-inline-start:4px solid #af631f;background:#fff4dc;padding:12px;margin-block:12px}
+#project-conflict p{margin-top:0}
+#project-form button{margin:4px}
+#project-new,#project-save,#project-copy{background:#126151;color:white}
+@media(max-width:720px){#project-board,#project-fields{grid-template-columns:1fr}#project-form button{margin:4px 0;width:100%}}
+#workspace.project-mode :is(#label,#editor,#help,#download,#count,#transfer,#rich-init,#presence,#comments,.snapshots,.snapshots+p){display:none}
