@@ -1,6 +1,6 @@
 # Journal et relais d’équipe
 
-[lib.rs](lib.rs) réserve `initialize`, `append`, `pull` et `revoke` aux appels internes de confiance. Les routes de publication et de lecture utilisent exclusivement `initialize_session`, `append_session` et `pull_session`. Dans la transaction, le condensat de session désigne le sujet et le périmètre autorisés. La publication vérifie la signature Ed25519 selon [web-signatures.mjs](../../portable/team/web-signatures.mjs) contre la clé enrôlée avant toute déduplication.
+[lib.rs](lib.rs) réserve `initialize`, `append`, `pull` et `revoke` aux appels internes de confiance. Toutes les routes du journal et des instantanés exigent une session active. Dans la transaction, le condensat de session désigne le sujet et le périmètre autorisés. La publication vérifie la signature Ed25519 selon [web-signatures.mjs](../../portable/team/web-signatures.mjs) contre la clé enrôlée avant toute déduplication.
 
 Le verrou de ligne par espace sérialise les requêtes. Les séquences du texte et des commentaires sont indépendantes. Un membre actif peut relire les époques antérieures de la génération courante par lots de 1 à 128 messages et au plus 2 Mio de charges brutes. Une reprise identique retrouve sa séquence après contrôle des droits.
 
@@ -27,6 +27,12 @@ L’éditeur et l’administrateur peuvent écrire dans chaque format. Le commen
 En v6 et de v8 à v11, les huit premiers chiffres hexadécimaux de l’identifiant d’opération signé indiquent la dernière séquence `text` observée. PostgreSQL compare cette valeur à la séquence courante dans la transaction d’écriture. Un écart produit 409. Le rejeu exact déjà autorisé et vérifié retrouve sa séquence avant cette comparaison.
 
 Un journal PDF accepte 101 entrées et un projet 4 096, initialisation comprise. Une v10 ne peut pas prendre la dernière place, afin de permettre une v11. Le dépassement produit 507.
+
+## Instantanés Yjs
+
+Un éditeur ou un administrateur envoie à `POST /snapshot` un instantané chiffré v1 du canal `text`, signé avec la clé de son appareil. La charge brute accepte de 29 à 675 000 octets. La transaction vérifie les droits, la génération, l’époque et la signature. La frontière `frontier` doit correspondre à la dernière séquence d’un journal continu et non vide. À frontière et époque identiques, seul le rejeu exact est accepté. Les PDF et projets sont exclus.
+
+`POST /latest` renvoie le dernier instantané de la génération et de l’époque courantes ou `{"snapshot":null}` si aucun ne convient, notamment après révocation de son auteur. Un profil vierge du [client portable](../../portable/team/client.mjs) vérifie la signature, déchiffre puis reconstruit indépendamment le préfixe du journal pour comparer l’état Yjs complet avant adoption. Il reprend ensuite la lecture après la frontière. La [migration 005](../migrations/005.sql) conserve un instantané par génération et canal. Remplacer cet instantané ne supprime aucune opération.
 
 ## Connexion du navigateur
 
