@@ -43,20 +43,24 @@ Les six groupes subissent ensemble un arrêt réel du relais. Chaque éditeur co
 
 Au retour du relais, le [transport](note-http.mjs) exige le refus des 52 anciennes sessions. Il livre la seconde opération avant la première, répète la seconde puis laisse chaque client rejouer sa file. La relecture paginée vérifie les 535 accusés contre les 379 opérations distinctes du journal, dont 15 opérations initiales, 260 en ligne et 104 hors ligne. Les 156 doublons doivent retrouver leur séquence initiale. Des clients neufs vérifient le contenu final. La durée de reprise inclut les rejeux et la convergence des six groupes successifs après renouvellement des sessions.
 
-### Coupure longue avant réutilisation des connexions
+### Coupure longue avec le profil pilot
 
-Sur Linux, PostgreSQL 18.3, Node 22.23.4 et binaire de développement par défaut, le relais est resté arrêté 600,100 s. Les 52 anciennes sessions ont été refusées et les 535 accusés ont été retrouvés sans perte ni doublon dans les six journaux. Après renouvellement et contrôle des refus, le rejeu et la relecture des six groupes ont pris 16,886 s au total. Le tableau donne les p95 en millisecondes avant coupure.
+Sur Linux avec PostgreSQL 18.3 et Node 22.23.4, la recette longue de `0064ba6` a réussi (code 0, cluster arrêté). La coupure réelle a duré **600,101 s**. Le transport a bloqué 52 tentatives hors ligne. Après expiration naturelle, le relais a refusé les 52 anciennes sessions avec le statut 401. Le banc a compté 619 requêtes HTTP avant la coupure et 452 après. Les 52 paires livrées en ordre inverse et les 156 rejeux ont donné 535 accusés pour 379 opérations distinctes, sans perte ni doublon dans les journaux.
 
-| Note | Éditeurs | Saisie | Accusé | Convergence |
-| --- | ---: | ---: | ---: | ---: |
-| 100 Kio | 1 | 4,73 | 104,18 | 253,18 |
-| 100 Kio | 5 | 7,69 | 136,10 | 287,82 |
-| 100 Kio | 20 | 16,15 | 437,43 | 741,49 |
-| 2 Mio | 1 | 5,02 | 91,92 | 235,35 |
-| 2 Mio | 5 | 9,42 | 133,89 | 279,69 |
-| 2 Mio | 20 | 29,55 | 436,86 | 704,19 |
+La reprise a pris **5,868 s**, contre 16,886 s pour le binaire de développement précédent après 600,100 s de coupure. Ce délai couvre le rejeu des six groupes et la relecture sur clients neufs. Il exclut le renouvellement synthétique, le redémarrage, les 52 contrôles de refus et les comparaisons HTTP et SQL finales.
 
-La saisie respecte la cible de 50 ms. **À 20 éditeurs la convergence dépasse la cible de 500 ms** pour les deux tailles. Tous les clients partagent la même machine et le même processus Node. Le délai simulé ne qualifie pas un réseau physique.
+Le tableau donne les p95 en millisecondes avant coupure. Les mesures sont corrélées dans chaque vague, car les auteurs partagent la même fin de synchronisation.
+
+| Note | Éditeurs | Saisie | Accusé | Convergence | Convergence précédente |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 100 Kio | 1 | 2,24 | 80,33 | 155,25 | 253,18 |
+| 100 Kio | 5 | 4,18 | 86,84 | 179,83 | 287,82 |
+| 100 Kio | 20 | 14,58 | 143,52 | 349,71 | 741,49 |
+| 2 Mio | 1 | 2,68 | 92,54 | 167,37 | 235,35 |
+| 2 Mio | 5 | 7,99 | 93,19 | 197,32 | 279,69 |
+| 2 Mio | 20 | 31,04 | 161,28 | 334,55 | 704,19 |
+
+Les six groupes respectent les cibles de 50 ms de saisie et 500 ms de convergence. Les clients partagent une machine et un processus Node. L’aller-retour simulé de 50 ms ne qualifie pas un réseau physique.
 
 Un essai court séparé avec `opt-level = 3` limité au paquet Cargo `curve25519-dalek:4.1.4` du profil de développement a donné 493 et 487 ms de convergence à 20 éditeurs, contre 718 et 688 ms avec les options par défaut. Un autre passage optimisé pendant les essais Chromium a donné 640 et 699 ms. Ces mesures ponctuelles justifient de contrôler la charge de la machine avant de conclure. Ces essais exploratoires précèdent le profil `pilot` actuel.
 
@@ -72,7 +76,7 @@ Sur Linux, PostgreSQL 18.3 et Node 22.23.4, lancer trois fois de suite `bash col
 
 Pour compter les ouvertures, relever `SELECT sessions FROM pg_stat_database WHERE datname='guuu'` depuis la base `postgres` immédiatement avant et après l’appel à `notes.mjs` dans le cluster privé. Sur le code initial, l’écart était de 1 454 sessions pour 1 448 requêtes HTTP. Avec le pool, les trois passages ont chacun ouvert 36 sessions dont quatre pour la préparation et les contrôles SQL et 32 réparties sur les deux lancements du relais. Les ouvertures ont donc baissé d’environ 97,5 %. La mesure inclut la charge système et ne permet pas d’isoler le gain temporel par connexion.
 
-Les mesures intermédiaires de convergence à vingt auteurs sont conservées pour distinguer les effets des changements. Avec le pool, les lectures partagées et l’optimisation de la seule dépendance de vérification, les trois couples valaient 560 / 481, 521 / 526 et 612 / 555 ms. Le profil `pilot` et la réutilisation des imports de clés publiques ont donné 415 / 477, 519 / 439 et 396 / 432 ms. Le calcul exact de `more` sur la frontière verrouillée a ensuite réduit le trafic de 1 447 à 1 071 requêtes sur ces essais. La cible locale de 500 ms tient sur les six mesures finales. Elle ne constitue pas une garantie en production ou sous charge mixte. L’essai de dix minutes ci-dessus reste celui du binaire antérieur.
+Les mesures intermédiaires de convergence à vingt auteurs sont conservées pour distinguer les effets des changements. Avec le pool, les lectures partagées et l’optimisation de la seule dépendance de vérification, les trois couples valaient 560 / 481, 521 / 526 et 612 / 555 ms. Le profil `pilot` et la réutilisation des imports de clés publiques ont donné 415 / 477, 519 / 439 et 396 / 432 ms. Le calcul exact de `more` sur la frontière verrouillée a ensuite réduit le trafic de 1 447 à 1 071 requêtes sur ces essais. La cible locale de 500 ms tient sur les six mesures finales. Elle ne constitue pas une garantie en production ou sous charge mixte.
 
 ## Connexion OIDC
 
