@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-30T18:31:17+01:00_
+_Dernière mise à jour : 2026-12-30T18:34:11+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -44,9 +44,7 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucune copie de test représentative autorisée ni téléphone Android connecté. Reprendre avec une copie restaurable, un stockage de test et trois installations Web, Fedora et Android. Vérifier les fournisseurs, les visuels, les conflits et le retour arrière décrits dans MEDIA_V2.md.
 - [-] **Partage autonome · qualification externe avant activation** (`BLOCKED` — 2026-12-21T22:30:48+01:00)
   - Aucun bucket jetable ni couple de droits réels provisionné pour cette mission hors production. Reprendre avec ressources isolées expressément autorisées, témoin répliqué et proxy HTTPS de laboratoire, puis vérifier restauration et clients installés. Garder la création désactivée. Voir PARTAGE_RECETTE.md.
-- [ ] **Cloud 1 · Versions personnelles** (`IN_PROGRESS` — 2026-12-30T18:31:17+01:00)
-  - Révisions immuables, conflit entre appareils, réponse perdue, restauration et cloisonnement.
-- [ ] **Cloud 2 · Édition TXT et Markdown** (`PENDING` — 2026-12-30T18:29:43+01:00)
+- [ ] **Cloud 2 · Édition TXT et Markdown** (`IN_PROGRESS` — 2026-12-30T18:34:11+01:00)
   - Brouillons chiffrés, export fidèle, archive indépendante et reprise sur profil vierge.
 - [ ] **Cloud 3 · Coédition en équipe** (`PENDING` — 2026-12-30T18:29:43+01:00)
   - Service facultatif, droits, révocation, convergence et isolation des espaces.
