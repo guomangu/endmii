@@ -4,7 +4,7 @@ import {startBrowserServer} from './browser-server.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync,fork} from 'node:child_process'
-import {mkdirSync,existsSync,mkdtempSync,readFileSync,rmSync,statSync,writeFileSync} from 'node:fs'
+import {mkdirSync,existsSync,mkdtempSync,readdirSync,readFileSync,rmSync,statSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {browserState} from './browser-state.mjs'
@@ -143,4 +143,20 @@ test('Kit modifié après publication du dossier de confiance',async t=>{
   assert.equal(await run(f),1)
   assert(readFileSync(file).equals(changed))
   assert(!existsSync(join(f.relay,'team.sqlite')))
+})
+
+test('SIGKILL avant le plan : aucune publication ni reprise implicite',async t=>{
+  const f=await fixture(t)
+  await run(f,'building')
+  const staging=()=>readdirSync(f.root).filter(name=>name.startsWith('.guuu-rebuild-')).sort()
+  const pending=staging()
+  assert.equal(pending.length,2)
+  assert.notEqual(await run(f),0)
+  assert.deepEqual(staging(),pending)
+  for(const path of [f.target,f.relay,f.plan])assert.equal(existsSync(path),false)
+  for(const name of pending){
+    const directory=join(f.root,name,'data')
+    assert.equal(existsSync(join(directory,'team.sqlite')),false)
+    await refused(undefined,{directory,create:false})
+  }
 })

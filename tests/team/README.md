@@ -328,7 +328,7 @@ node tests/team/browser-server.mjs --resume "$nouvel_etat"
 
 Ouvrir l’adresse affichée dans un profil vierge avec le seul fichier `admin-1.json` des **nouveaux** kits. Vérifier le texte et la provenance déclarée, qui indique la version et l’empreinte SHA-256 de l’image SQLite signée. L’espace, le document, les jetons et toutes les clés sont neufs. Les profils de démonstration conservent des noms familiers mais représentent de nouvelles identités. Aucun kit n’est distribué automatiquement. Conserver tous les fichiers sur le poste de confiance et décider séparément de chaque remise de kit. Ne transmettre au relais ni le dossier des kits ni l’archive ni les exports.
 
-Pour le TXT, la nouvelle note commence avec une seule version chiffrée et signée par le nouvel administrateur, limitée à 64 000 unités UTF-16. La limite d’image est de 128 Mio. Les fils historiques restent consultables dans l’archive. Aucun ancien droit, invitation, appareil, curseur, instantané ni opération en attente n’est importé. La récupération est limitée aux données effectivement sauvegardées. Ne pas réutiliser un dossier partiellement créé après un échec.
+Pour le TXT, la nouvelle note commence avec une seule version chiffrée et signée par le nouvel administrateur, limitée à 64 000 unités UTF-16. La limite d’image est de 128 Mio. Les fils historiques restent consultables dans l’archive. Aucun ancien droit, invitation, appareil, curseur, instantané ni opération en attente n’est importé. La récupération est limitée aux données effectivement sauvegardées. Après une interruption, suivre la [procédure de reprise](#reprendre-une-reconstruction-interrompue).
 
 Valider avec `node --test tests/team/browser-history.test.mjs` et le [test sur profil vierge](../browser/README.md#reconstruction-après-perte-du-relais).
 
@@ -413,7 +413,7 @@ Lors d’une nouvelle reconstruction, la provenance renvoie à la dernière arch
 
 ### Reprendre une reconstruction interrompue
 
-Sur le poste privé Linux, conserver les deux dossiers, les fichiers temporaires et le plan chiffré `.<nom-des-kits>.rebuild-plan` placé à côté du dossier des kits. Ne déplacer, modifier ou distribuer aucun fichier. La procédure est la même pour une note texte, un document riche, des annotations PDF ou un projet.
+La publication nécessite Linux, Python 3 avec ctypes et une libc exposant `renameat2`. Sur le poste privé, conserver les deux dossiers, les fichiers temporaires et le plan chiffré `.<nom-des-kits>.rebuild-plan` placé à côté du dossier des kits. Ne déplacer, modifier ou distribuer aucun fichier. La procédure est la même pour une note texte, un document riche, des annotations PDF ou un projet.
 
 Si la commande initiale a été interrompue pendant la publication et que `team.sqlite` est absent, reprendre avec la même source, les mêmes chemins absolus, la même révision et le même port. Utiliser le secours à la place de `$kits` si nécessaire. Le mot de passe est redemandé en privé.
 
@@ -424,6 +424,6 @@ node tests/team/browser-server.mjs --resume "$nouvel_etat"
 
 Le [module de publication](rebuild-publish.mjs) contrôle le plan, les destinations et les empreintes avant de poursuivre. Un chemin occupé par un tiers, une substitution ou un plan altéré entraîne un refus. Le fichier de provisionnement des nouveaux kits ne permet pas d’initialiser un autre serveur. Seule l’image finale est utilisable par le serveur.
 
-Une panne avant l’enregistrement du plan ne laisse aucune destination publiée. Recommencer depuis la sauvegarde avec des chemins vierges. Si `team.sqlite` existe déjà, la reconstruction ne doit pas être relancée. Utiliser la commande du serveur avec `--resume`, vérifier l’empreinte d’origine et le contenu avec le nouveau kit administrateur avant toute remise de kit. En cas de doute sur les fichiers présents, préserver les deux dossiers pour diagnostic hors ligne.
+Une panne avant l’enregistrement du plan ne laisse aucune destination publiée. Les répertoires privés temporaires `.guuu-rebuild-*` peuvent subsister et ne sont jamais repris sans plan. Recommencer depuis la sauvegarde avec des chemins vierges. Si `team.sqlite` existe déjà, la reconstruction ne doit pas être relancée. Utiliser la commande du serveur avec `--resume`, vérifier l’empreinte d’origine et le contenu avec le nouveau kit administrateur avant toute remise de kit. En cas de doute sur les fichiers présents, préserver les deux dossiers pour diagnostic hors ligne.
 
 Les tests `node --test tests/team/rebuild-resume.test.mjs` provoquent des arrêts forcés sur données fictives. Le protocole suppose un poste de confiance et un système de fichiers local assurant le renommage exclusif et la synchronisation sur disque. Il ne protège pas contre une restauration simultanée de tout le poste à un état antérieur.
