@@ -30,6 +30,8 @@ async function mobile(){
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
 }
 async function locked(){
+  await page.waitForLoadState('load')
+  await page.locator('#go-team').waitFor()
   await page.locator('#password').waitFor()
   assert.equal(page.url(),lab.url+'/')
   assert.equal(await page.isVisible('#workspace'),false)
