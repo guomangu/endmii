@@ -4,7 +4,7 @@ import {closeSync,constants,fstatSync,fsyncSync,lstatSync,mkdirSync,openSync,rea
   readdirSync,realpathSync,renameSync,unlinkSync,writeFileSync} from 'node:fs'
 import {dirname,isAbsolute,join,resolve,sep} from 'node:path'
 import {pathToFileURL} from 'node:url'
-import {backupAdmin} from './browser-rotate.mjs'
+import {backupAdmin,withTrustLock} from './browser-rotate.mjs'
 import {capture,install,release} from './browser-archive.mjs'
 
 const max=128*1024*1024
@@ -72,8 +72,10 @@ export function verifyArchive(kits,source){
   return {bytes,doc,epoch,publicKey}
 }
 
+const freezeReceipt=witness=>encode(['GUUU-team-source-frozen-v1',digest(witness)])
+
 export function backup(mode,kits,source,destination){
-  check(['save','restore','activate'].includes(mode))
+  check(['save','transfer','restore','activate'].includes(mode))
   check(mode==='activate' ? destination===undefined : typeof destination==='string')
   // Never create an archive, destination or lock inside another input.
   const paths=mode==='activate'?[kits,source]:[kits,source,destination]
@@ -83,34 +85,46 @@ export function backup(mode,kits,source,destination){
   }
   directory(kits)
   const current=join(kits,'.backup-current.json')
-  const lock=join(kits,'.backup-lock')
-  write(lock,encode({pid:process.pid}))
-  try{
-    sync(kits)
-    if(mode==='save'){
-      const {bytes,doc,epoch,publicKey}=capture(source)
-      const admin=backupAdmin(kits,epoch)
-      check(Buffer.isBuffer(bytes) && bytes.length>0 && bytes.length<=max &&
-        admin.doc===doc && admin.publicKey===publicKey)
+  const origin=join(kits,'.backup-origin.json')
+  return withTrustLock(kits,()=>{
+    if(mode==='save' || mode==='transfer'){
+      // The ordinary manifest authorizes inspection only. The independent
+      // transfer receipt is signed strictly AFTER the source is frozen.
+      check(!readdirSync(kits).includes('.backup-origin.json'))
       if(readdirSync(kits).includes('.backup-current.json')) read(current)
-      const fields={v:1,id:randomBytes(32).toString('hex'),doc,epoch,createdAt:Date.now(),digest:digest(bytes)}
-      const witness=encode({...fields,signature:sign(null,signed(fields),admin.privateKey).toString('base64')})
-      directory(destination,true)
-      write(join(destination,'archive.sqlite'),bytes)
-      write(join(destination,'manifest.json'),witness)
-      sync(destination)
-      sync(dirname(destination))
-      const stage=join(kits,'.backup-'+fields.id+'.tmp')
-      write(stage,witness)
-      renameSync(stage,current)
-      sync(kits)
+      let admin,witness
+      function persist({bytes,doc,epoch,publicKey}){
+        admin=backupAdmin(kits,epoch)
+        check(Buffer.isBuffer(bytes) && bytes.length>0 && bytes.length<=max &&
+          admin.doc===doc && admin.publicKey===publicKey)
+        const fields={v:1,id:randomBytes(32).toString('hex'),doc,epoch,createdAt:Date.now(),digest:digest(bytes)}
+        witness=encode({...fields,signature:sign(null,signed(fields),admin.privateKey).toString('base64')})
+        directory(destination,true)
+        write(join(destination,'archive.sqlite'),bytes)
+        write(join(destination,'manifest.json'),witness)
+        sync(destination)
+        sync(dirname(destination))
+        const stage=join(kits,'.backup-'+fields.id+'.tmp')
+        write(stage,witness)
+        renameSync(stage,current)
+        sync(kits)
+        return true
+      }
+      if(mode==='save') persist(capture(source))
+      else{
+        capture(source,true,persist)
+        write(origin,sign(null,freezeReceipt(witness),admin.privateKey))
+        sync(kits)
+      }
       return
     }
     if(mode==='restore'){
       install(verifyArchive(kits,source).bytes,destination)
       return
     }
-    const manifest=validate(kits,read(current))
+    const witness=read(current)
+    const manifest=validate(kits,witness)
+    check(verify(null,freezeReceipt(witness),manifest.publicKey,read(origin,64)))
     release(source,({bytes,doc,epoch,publicKey})=>{
       const expected=validate(kits,read(current))
       return expected.id===manifest.id && expected.doc===doc && expected.epoch===epoch &&
@@ -118,19 +132,17 @@ export function backup(mode,kits,source,destination){
     })
     // Consume only after the durable release. A crash leaves the lock in
     // place so another destination cannot be automatically activated.
+    unlinkSync(origin)
     unlinkSync(current)
     sync(kits)
-  }finally{
-    unlinkSync(lock)
-    sync(kits)
-  }
+  })
 }
 
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   try{
     check(process.argv.length===(process.argv[2]==='activate'?5:6))
     backup(...process.argv.slice(2))
-    console.log('Opération locale validée.')
+    console.log(process.argv[2]==='transfer'?'Transfert préparé. Source gelée en quarantaine.':'Opération locale validée.')
   }catch{
     console.error('Opération refusée. Vérifiez les dossiers privés, le témoin courant et l’arrêt du relais.')
     process.exitCode=1
