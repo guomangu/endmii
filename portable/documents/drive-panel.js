@@ -35,11 +35,22 @@ export function editCopy(session,entry,isCurrent,onExport) {
         <select id="copy-history"></select>
         <button id="copy-restore">Restaurer cette version</button>
       </div>
+      <fieldset id="copy-archive">
+        <legend>Sauvegarde chiffrée</legend>
+        <p>Toutes les copies locales de ce coffre et toutes leurs versions seront incluses. Enregistrez chaque brouillon, même dans les autres documents, avant de sauvegarder.</p>
+        <div class="actions">
+          <label>Mot de passe distinct de celui du profil
+            <input id="copy-archive-password" type="password" autocomplete="off" minlength="12" placeholder="12 caractères minimum">
+          </label>
+          <button id="copy-backup">Télécharger l’archive</button>
+        </div>
+      </fieldset>
     </div>
     <p id="copy-status" role="status"></p>`
   const get = name => dialog.querySelector('#copy-'+name)
   const editor = get('editor'), password = get('password'), login = get('login')
   const history = get('history'), page = get('page'), status = get('status')
+  const archivePassword = get('archive-password')
   const controller = new AbortController()
   const {signal} = controller
   let copy, codec, dirty = false, unsafe = false, busy = false
@@ -49,7 +60,7 @@ export function editCopy(session,entry,isCurrent,onExport) {
     if (signal.aborted) return
     active = null
     controller.abort()
-    editor.value = password.value = status.textContent = get('title').textContent = ''
+    editor.value = archivePassword.value = password.value = status.textContent = get('title').textContent = ''
     history.replaceChildren()
     dialog.close()
     dialog.replaceChildren()
@@ -149,6 +160,25 @@ export function editCopy(session,entry,isCurrent,onExport) {
     if (!valid()) return
     await onExport()
     report('Copie exportée dans le Drive · '+name)
+  })
+  get('backup').onclick = action(async () => {
+    const secret = archivePassword.value
+    archivePassword.value = ''
+    if (dirty || unsafe) throw new Error('Enregistrez le brouillon avant de sauvegarder.')
+    if (secret.length < 12) throw new Error('Le mot de passe de l’archive doit contenir au moins 12 caractères.')
+    report('Préparation de l’archive chiffrée…')
+    const bytes = await copy.backup(secret)
+    try {
+      if (!valid()) return
+      const link = document.createElement('a')
+      link.download = 'copies-drive.guuu'
+      link.href = URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}))
+      setTimeout(() => URL.revokeObjectURL(link.href),60000)
+      link.click()
+      report('Téléchargement de l’archive chiffrée demandé.')
+    } finally {
+      bytes.fill(0)
+    }
   })
   function dismiss(event) {
     event.preventDefault()
