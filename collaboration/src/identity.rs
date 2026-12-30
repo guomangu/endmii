@@ -22,7 +22,8 @@ pub async fn issue(
     sub: &str,
     proof: &Proof,
     digest: &[u8],
-) -> Result<(String, i64), ()> {
+    snapshot: &str,
+) -> Result<(String, i64, i64), ()> {
     let Proof {
         org,
         space,
@@ -52,12 +53,16 @@ pub async fn issue(
     ).await.map_err(|_| ())?.try_get(0).map_err(|_| ())?;
 
     // Serialize with space-wide revocation before inspecting membership.
-    tx.query_one(
-        "SELECT 1 FROM public.spaces WHERE org=$1 AND space=$2 FOR SHARE",
-        &[org, space],
-    )
-    .await
-    .map_err(|_| ())?;
+    let epoch: i64 = tx
+        .query_one(
+            "SELECT epoch FROM public.spaces WHERE org=$1 AND space=$2 AND NOT rotation_pending
+         AND (rotation_xid IS NULL OR pg_visible_in_snapshot(rotation_xid, $3::text::pg_snapshot))
+         FOR SHARE",
+            &[org, space, &snapshot],
+        )
+        .await
+        .map_err(|_| ())?
+        .get(0);
     let member = tx
         .query_one(
             "SELECT d.public_key,m.role FROM public.devices d
@@ -86,5 +91,5 @@ pub async fn issue(
     ).await.map_err(|_| ())?;
     let expires_at: i64 = expiry.try_get(0).map_err(|_| ())?;
     tx.commit().await.map_err(|_| ())?;
-    Ok((role, expires_at))
+    Ok((role, expires_at, epoch))
 }
