@@ -2,6 +2,7 @@
 mod assets;
 mod identity;
 mod login;
+mod pool;
 mod provider;
 use axum::{
     Json, Router,
@@ -22,11 +23,8 @@ use hyper_util::{rt::TokioIo, service::TowerToHyperService};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{
-    env, fs, os::unix::fs::PermissionsExt, path::Path, process::ExitCode, sync::Arc, time::Duration,
-};
+use std::{env, process::ExitCode, sync::Arc, time::Duration};
 use tokio::{net::TcpListener, sync::Semaphore, time::timeout};
-use tokio_postgres::{Client, Config, NoTls};
 
 const UNAVAILABLE: Status = Status::SERVICE_UNAVAILABLE;
 const INVALID: Status = Status::BAD_REQUEST;
@@ -36,48 +34,14 @@ const SAFE_MAX: i64 = 9_007_199_254_740_991;
 struct Relay {
     host: String,
     socket: String,
+    pool: Arc<pool::Pool>,
     presence: Presence,
     objects: Option<Objects>,
 }
 
 impl Relay {
-    async fn connect(&self) -> Result<Client, Status> {
-        let path = Path::new(&self.socket);
-        if !self.socket.starts_with("/tmp/guuu-pg-")
-            || path.parent() != Some(Path::new("/tmp"))
-            || path.canonicalize().map_err(|_| UNAVAILABLE)? != path
-            || fs::metadata(path)
-                .map_err(|_| UNAVAILABLE)?
-                .permissions()
-                .mode()
-                & 0o777
-                != 0o700
-        {
-            return Err(UNAVAILABLE);
-        }
-        let (db, conn) = Config::new()
-            .host_path(path).user("guuu").dbname("guuu").port(5432)
-            .options("-c statement_timeout=4000 -c lock_timeout=3000 -c idle_in_transaction_session_timeout=5000")
-            .connect(NoTls).await.map_err(|_| UNAVAILABLE)?;
-        tokio::spawn(async move {
-            let _ = conn.await;
-        });
-        let row = db
-            .query_one(
-                "SELECT current_setting('data_directory') = $1
-                AND current_setting('listen_addresses') = ''
-                AND current_setting('unix_socket_directories') = $2
-                AND inet_server_addr() IS NULL
-                AND current_setting('fsync') = 'on'
-                AND to_regclass('public.sessions') IS NOT NULL",
-                &[&format!("{}/data", self.socket), &self.socket],
-            )
-            .await
-            .map_err(|_| UNAVAILABLE)?;
-        if !row.try_get::<_, bool>(0).map_err(|_| UNAVAILABLE)? {
-            return Err(UNAVAILABLE);
-        }
-        Ok(db)
+    async fn connect(&self) -> Result<pool::Lease, Status> {
+        self.pool.checkout(&self.socket).await
     }
 }
 
@@ -383,11 +347,10 @@ async fn serve() -> Result<(), Status> {
         presence: Presence::new(),
         objects: object_store()?,
         host: host.clone(),
+        pool: pool::Pool::new(),
         socket: env::var("PGHOST").map_err(|_| UNAVAILABLE)?,
     };
-    timeout(Duration::from_secs(5), relay.connect())
-        .await
-        .map_err(|_| UNAVAILABLE)??;
+    relay.connect().await?;
     let routes = Router::new()
         .route("/initialize", post(initialize))
         .route("/logout", post(logout))
