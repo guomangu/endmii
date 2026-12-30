@@ -57,6 +57,8 @@ node tests/browser/team-snapshot.mjs
 node tests/browser/team-proof.mjs
 node tests/browser/team-transfer.mjs
 node tests/browser/team-portable.mjs
+node --test tests/browser/team-persistent.test.mjs
+node tests/browser/team-persistent.mjs
 node portable/tests/catalog-folders.mjs
 node portable/tests/catalog-families.mjs
 node --test desktop/src/local_state.test.mjs portable/tests/catalog-{summary,v5,format,grammar,repair,page,job,automatic,integration,art,relations,online,store,engine,corpus,additional,api,batch,resume,resume-integration,shop,cover-metadata,transport,knowledge,scheduler}.mjs
