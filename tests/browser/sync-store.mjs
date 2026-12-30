@@ -30,7 +30,7 @@ function prepare(directory,create){
     const sticky=path==='/tmp' && (stat.mode&0o1000)!==0
     check(stat.isDirectory() && [uid,0,systemOwner].includes(stat.uid))
     // A private home may contain group-writable development directories.
-    if(!privateTree || path===parent) check(!(stat.mode&0o022) || sticky)
+    if(!privateTree || path===parent || stat.uid!==uid) check(!(stat.mode&0o022) || sticky)
     if(stat.uid===uid && !(stat.mode&0o077)) privateTree=true
   }
   if(create) mkdirSync(directory,{mode:0o700})
@@ -90,7 +90,7 @@ export function openSyncStore({directory,create,port}){
       const {port:saved,space,prefix,envelope,checksum}=rows[0]
       check(validPort(saved) && (port===undefined || port===saved))
       check(/^[a-f0-9]{64}$/.test(space) && /^guuu\/v2\/[a-f0-9]{64}\/$/.test(prefix))
-      check(envelope===null || envelope instanceof Uint8Array && envelope.length===184)
+      check(envelope===null || envelope instanceof Uint8Array && envelope.length===184 && Buffer.from(envelope).subarray(0,4).equals(Buffer.from("GUK2")))
       const root=prefix+'documents/v1/'+space+'/'
       const validatePath=path=>{
         check(typeof path==='string' && path.startsWith(root))
@@ -122,7 +122,7 @@ export function openSyncStore({directory,create,port}){
       return envelope===null ? null : Buffer.from(envelope)
     }
     function createEnvelope(bytes){
-      check(bytes instanceof Uint8Array && bytes.length===184)
+      check(bytes instanceof Uint8Array && bytes.length===184 && Buffer.from(bytes).subarray(0,4).equals(Buffer.from("GUK2")))
       return transaction(()=>{
         if(getEnvelope()) return false
         db.prepare('UPDATE manifest SET envelope=? WHERE id=1').run(bytes)
