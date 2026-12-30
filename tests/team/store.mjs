@@ -102,13 +102,13 @@ export function openStore(path){
   function append(token,body){
     return authorized(token,body,(keys,{role,blocked})=>{
       const {device,generation,channel,operation,epoch,v,cipher}=body
-      id(operation)
+      check(typeof operation==='string' && /^[a-f0-9]{64}$/.test(operation))
       check(channels.includes(channel) && v===1)
       check(role==='admin' || role==='editor' || role==='commenter' && channel==='comment',403)
       check(!blocked,409)
-      check(typeof cipher==='string' && cipher.length>0 && cipher.length<=1398104)
+      check(typeof cipher==='string' && cipher.length>0 && cipher.length<=900000)
       const bytes=Buffer.from(cipher,'base64')
-      check(bytes.length<=1024*1024 && bytes.toString('base64')===cipher)
+      check(bytes.length>=29 && bytes.toString('base64')===cipher)
       const group=[...keys,generation,channel]
       const old=db.prepare(`SELECT seq,cipher FROM messages WHERE ${stream} AND epoch=? AND device=? AND operation=?`)
         .get(...group,epoch,device,operation)

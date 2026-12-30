@@ -1,5 +1,7 @@
 # Tests d’intégration
 
+Le [laboratoire de coédition](team/README.md) exécute trois clients Yjs et un relais local isolé sur données fictives. Installation avec `npm ci --prefix tests/team --ignore-scripts`, puis `node --test tests/team/demo.mjs`.
+
 Le [pilote texte](../portable/documents/README.md) se vérifie avec `node --test tests/cloud-text.mjs` puis `node tests/browser/cloud-documents.mjs` sous Chromium. Voir [les parcours](browser/README.md).
 Depuis la racine, `node --test tests/cloud-documents.mjs` contrôle les [versions personnelles](../portable/README.md#versions-personnelles) sur stockage simulé, y compris les courses, la restauration et les coupures.
 
