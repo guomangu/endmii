@@ -848,7 +848,8 @@ async function authenticate(s,data){
       login.hidden=true
       const tab=window.open('about:blank','_blank','popup,width=520,height=660')
       if(!tab) return reject(Error('Fenêtre bloquée'))
-      tab.opener=null
+      // The script-free local issuer enforces a restrictive CSP. Chromium
+      // requires the opener relationship for close() during cross-origin login.
       signal.addEventListener('abort',()=>tab.close(),{once:true})
       resolve(tab)
     }
