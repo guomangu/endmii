@@ -195,6 +195,8 @@ Après installation des modules navigateur, équipe et studio, lancer `node test
 
 Lancer `node tests/browser/team-rich.mjs` pour le [parcours riche](team-rich.mjs). Trois auteurs modifient le même paragraphe et des blocs distincts pendant une coupure. Un lecteur vérifie la convergence et le JSON. Après retrait, Bob conserve sa copie privée et un profil neuf retrouve la version commune.
 
+Lancer `node tests/browser/team-pdf.mjs` pour le [PDF partagé](team-pdf.mjs). Trois auteurs annotent simultanément un PDF fictif. Le test vérifie les pixels, le refus d’une autre révision, la lecture seule, la révocation, la reprise sur un profil neuf et l’absence de texte privé dans les trames.
+
 ### Reprise des profils collaboratifs
 
 Lancer `node tests/browser/team-restart.mjs` avec les mêmes dépendances. Le [test](team-restart.mjs) utilise uniquement des profils persistants temporaires et le [relais de laboratoire](../team/README.md#reprise-des-profils-et-du-relais). Il tue le serveur après validation mais avant remise de l’accusé au client, provoque un arrêt brutal des processus Chromium de test via CDP, puis vérifie le rejeu identique et la convergence. Il intercale une frappe au milieu de deux mises à jour reçues, contrôle le verrou inter-onglets, injecte une exception de quota IndexedDB et vérifie la copie privée après retrait ainsi que la quarantaine après reprise. Une panne électrique réelle n’est pas simulée.
