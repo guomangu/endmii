@@ -1,7 +1,8 @@
-// Four independent plaintext models. Only the real encrypted teamClient talks
-// to the relay. Keep the clients (and their outboxes) alive across its crash.
+// Independent plaintext models. Only the encrypted teamClient talks to Axum.
 import assert from 'node:assert/strict'
 import {teamClient} from '../../portable/team/client.mjs'
+
+import {verifyMessage} from '../../portable/team/web-signatures.mjs'
 
 const small=100*1024,large=2*1024*1024
 function distribution(values){
@@ -16,17 +17,20 @@ function samples(){
 export function clients(groups,request){
   assert.equal(groups.length,4)
   const metrics=new Map([[small,samples()],[large,samples()]])
+  assert.ok(groups.every(group=>group.length===5))
+  return workload(groups,request,metrics,i=>i%2?large:small)
+}
+function workload(groups,request,metrics,size,individual=false){
   const docs=groups.map((configs,i)=>{
-    assert.equal(configs.length,5)
-    const bytes=i%2?large:small
-    const stats=metrics.get(bytes)
+    const bytes=size(i)
+    const stats=metrics.get(individual?i:bytes)
     const chunks=[]
     for(let offset=0;offset<bytes;offset+=512*1024){
       chunks.push(('PRIVATE_LOAD_seed_'+i+'_'+offset+'_').padEnd(Math.min(512*1024,bytes-offset),'x'))
     }
     const peers=configs.map(config=>{
-      const peer={start:null}
-      peer.client=teamClient({...config,async request(route,...args){
+      const peer={start:null,outbox:new Map(),config}
+      peer.client=teamClient({...config,outbox:peer.outbox,async request(route,...args){
         const reply=await request(route,...args)
         if(route==='append' && peer.start!==null) stats.ack.push(performance.now()-peer.start)
         return reply
@@ -64,24 +68,62 @@ export function clients(groups,request){
       }
     }
   }
-  async function edit(doc,peers,timed=false){
+  async function edit(doc,peers,timed=false,queued=1){
     await Promise.all(peers.map(async (peer,author)=>{
       const marker='PRIVATE_LOAD_'+doc.i+'_'+author+'_'+doc.markers.length
       doc.markers.push(marker)
       if(timed)peer.start=performance.now()
       await peer.client.insert(0,marker+'|')
       if(timed)doc.stats.local.push(performance.now()-peer.start)
-      assert.equal(peer.client.pending,1)
+      assert.equal(peer.client.pending,queued)
     }))
   }
+  async function seed(doc){
+    const writer=doc.peers[0].client
+    for(const chunk of doc.chunks)await writer.insert(0,chunk)
+    await writer.sync()
+    await converge(doc)
+  }
   return {
-    async seed(){
+    seed:()=>across(seed),
+    async warm(){
+      // Each measured wave competes on just one document.
+      for(const doc of docs){
+        await seed(doc)
+        for(let wave=0;wave<5;wave++){
+          await edit(doc,doc.peers,true)
+          await converge(doc,true)
+        }
+      }
+    },
+    async offline(){
       await across(async doc=>{
-        const writer=doc.peers[0].client
-        for(const chunk of doc.chunks)await writer.insert(0,chunk)
-        await writer.sync()
-        await converge(doc)
+        await edit(doc,doc.peers)
+        await edit(doc,doc.peers,false,2)
+        await Promise.all(doc.peers.map(async peer=>{
+          const {client,outbox,config}=peer
+          await assert.rejects(client.sync(),{code:'OFFLINE'})
+          assert.equal(outbox.size,2)
+          for(const [id,message] of outbox){
+            assert.ok(id===message.operation && message.device===config.device)
+            assert.ok(!JSON.stringify(message).includes('PRIVATE_LOAD_'))
+            assert.ok(await verifyMessage(message,new Map(config.authors).get(config.device)))
+          }
+          client.close()
+          peer.outbox=structuredClone(outbox)
+        }))
       })
+    },
+    async reconnect(link){
+      for(const doc of docs){
+        await Promise.all(doc.peers.map(async peer=>{
+          const {config,outbox}=peer
+          await link.replay(config,outbox)
+          assert.equal(outbox.size,2)
+          peer.client=teamClient({...config,request,outbox})
+        }))
+        await converge(doc)
+      }
     },
     async round(){
       await across(doc=>edit(doc,doc.peers,true))
@@ -120,12 +162,28 @@ export function clients(groups,request){
       })
     },
     counts:()=>docs.map(count),
-    report:()=>Array.from(metrics,([seedBytes,{local,ack,convergence}])=>{
+    report:()=>Array.from(metrics,([index,{local,ack,convergence}])=>{
+      const dimensions=individual?{seedBytes:size(index),editors:groups[index].length}:{seedBytes:index}
       assert.equal(local.length,ack.length)
       assert.equal(local.length,convergence.length)
-      return {seedBytes,localMs:distribution(local),ackMs:distribution(ack),
+      return {...dimensions,localMs:distribution(local),ackMs:distribution(ack),
         convergenceMs:distribution(convergence),targetsP95Ms:{local:50,convergence:500}}
     }),
     close(){for(const doc of docs)for(const peer of doc.peers)peer.client.close()}
+  }
+}
+
+// Six independent documents share one offline window. The relay sees signed
+// updates in reverse order before the original queues can retry them.
+export function notes(groups,link){
+  assert.deepEqual(groups.map(group=>group.length),[1,5,20,1,5,20])
+  const metrics=new Map(groups.map((_,i)=>[i,samples()]))
+  const run=workload(groups,link.request,metrics,i=>i<3?small:large,true)
+  return {
+    warm:run.warm,offline:run.offline,counts:run.counts,report:run.report,close:run.close,
+    async recover(){
+      await run.reconnect(link)
+      await run.verify()
+    }
   }
 }
