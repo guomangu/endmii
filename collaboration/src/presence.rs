@@ -185,6 +185,24 @@ impl Presence {
         });
         Self(shared)
     }
+    // Same lock order as exchange: space first, then ephemeral cache. A
+    // publication cannot land after the purge, even across the commit boundary.
+    pub async fn revoke(
+        &self,
+        client: &mut Client,
+        digest: &[u8],
+        s: &Scope,
+        target: &str,
+    ) -> Result<(), Error> {
+        let tx = client.transaction().await?;
+        super::revoke_session(&tx, digest, s, target).await?;
+        let mut cache = self.0.lock().await;
+        tx.commit().await?;
+        cache
+            .entries
+            .retain(|entry| entry.packet.org != s.org || entry.packet.space != s.space);
+        Ok(())
+    }
     pub async fn exchange(
         &self,
         client: &mut Client,

@@ -32,12 +32,14 @@ struct Login {
 }
 enum Phase {
     Started {
+        snapshot: String,
         state: String,
         nonce: String,
         verifier: String,
     },
     Verified {
         sub: String,
+        snapshot: String,
         challenge: String,
     },
 }
@@ -133,12 +135,23 @@ async fn start(State(login): State<Arc<Login>>, req: Request) -> Result<Response
     login.check(&req, false)?;
     let bytes = to_bytes(req.into_body(), 64).await.map_err(|_| INVALID)?;
     serde_json::from_slice::<Empty>(&bytes).map_err(|_| INVALID)?;
+    // No scope is declared until finish. Capture visibility before the browser
+    // leaves for the issuer, without keeping a transaction open across HTTP.
+    let snapshot: String = login
+        .relay
+        .connect()
+        .await?
+        .query_one("SELECT pg_current_snapshot()::text", &[])
+        .await
+        .map_err(|_| UNAVAILABLE)?
+        .get(0);
     let id = random();
     let (url, state, nonce, verifier) = login.provider.begin();
     login.save(
         id.clone(),
         Instant::now() + LIFETIME,
         Phase::Started {
+            snapshot,
             state,
             nonce,
             verifier,
@@ -165,6 +178,7 @@ async fn callback(State(login): State<Arc<Login>>, req: Request) -> Result<Respo
         id,
         deadline,
         Phase::Started {
+            snapshot,
             state,
             nonce,
             verifier,
@@ -188,6 +202,7 @@ async fn callback(State(login): State<Arc<Login>>, req: Request) -> Result<Respo
         id,
         deadline,
         Phase::Verified {
+            snapshot,
             sub,
             challenge: challenge.clone(),
         },
@@ -196,7 +211,16 @@ async fn callback(State(login): State<Arc<Login>>, req: Request) -> Result<Respo
 }
 async fn finish(State(login): State<Arc<Login>>, req: Request) -> Result<Response, Status> {
     login.check(&req, false)?;
-    let (_, deadline, Phase::Verified { sub, challenge }) = login.take(&req)? else {
+    let (
+        _,
+        deadline,
+        Phase::Verified {
+            snapshot,
+            sub,
+            challenge,
+        },
+    ) = login.take(&req)?
+    else {
         return Err(DENIED);
     };
     let bytes = to_bytes(req.into_body(), 2048).await.map_err(|_| INVALID)?;
@@ -210,9 +234,9 @@ async fn finish(State(login): State<Arc<Login>>, req: Request) -> Result<Respons
     let remaining = deadline
         .checked_duration_since(Instant::now())
         .ok_or(DENIED)?;
-    let (role, expires_at) = tokio::time::timeout(
+    let (role, expires_at, epoch) = tokio::time::timeout(
         remaining,
-        identity::issue(&mut db, &login.issuer, &sub, &proof, &digest),
+        identity::issue(&mut db, &login.issuer, &sub, &proof, &digest, &snapshot),
     )
     .await
     .map_err(|_| DENIED)?
@@ -223,7 +247,7 @@ async fn finish(State(login): State<Arc<Login>>, req: Request) -> Result<Respons
     );
     Ok(private((
         [(header::SET_COOKIE, clear)],
-        Json(json!({"token":token,"role":role,"expiresAt":expires_at})),
+        Json(json!({"token":token,"role":role,"expiresAt":expires_at,"epoch":epoch})),
     )))
 }
 pub fn install(router: Router, relay: Relay) -> Result<Router, Status> {

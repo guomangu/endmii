@@ -66,6 +66,12 @@ Voir [OpenID Connect Core 1.0, errata 2](https://openid.net/specs/openid-connect
 
 [assets.rs](assets.rs) ne sert que `/team-axum`, `/browser.css` et `/browser.js` lorsque le fournisseur OIDC est configuré et que `GUUU_TEAM_ASSETS` désigne le dossier privé `ui` du cluster de test. Le rôle renvoyé à la connexion provient du membre vérifié en transaction. Les contrôles PostgreSQL restent obligatoires à chaque requête. Voir la [recette interactive](../README.md#essayer-léditeur).
 
+## Retrait et rotation
+
+`POST /revoke` reçoit exactement `org`, `space`, `doc`, `generation`, `epoch` et `target`. Le relais déduit l’appareil administrateur de la session OIDC et refuse le retrait de soi-même. Le verrou de l’espace précède celui des sessions afin de sérialiser le retrait avec les publications. La transaction révoque la cible, augmente l’époque, bloque les accès et supprime toutes les sessions de cet espace. Le relais vide aussi les présences de l’espace avant de renvoyer `200 {}`. Un autre espace reste indépendant.
+
+Seul le poste privé termine la rotation. Le [schéma](../migrations/README.md) interdit de réutiliser une tentative de connexion commencée avant cette validation. Chaque membre restant se reconnecte, puis compare son kit avec `epoch` renvoyé par `/login/finish`. Le retrait ne peut effacer les copies privées et les clés historiques déjà remises.
+
 ## Fin de session
 
 La réponse de `POST /login/finish` inclut `expiresAt`, échéance PostgreSQL exprimée en millisecondes depuis l’époque Unix. La durée est de cinq minutes. Les contrôles côté serveur restent applicables quelle que soit l’horloge du navigateur.

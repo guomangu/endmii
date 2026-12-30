@@ -272,6 +272,7 @@ async fn journal() {
     verify(&mut db).await;
     wire::publish(&mut db).await;
     structured_limits(&mut db).await;
+    pending_rotation(&mut db).await;
     tokio::time::timeout(
         std::time::Duration::from_secs(10),
         expired_while_waiting(&mut db),
@@ -322,6 +323,10 @@ async fn verify(db: &mut Client) {
 #[tokio::test]
 #[ignore = "run after restarting the same temporary cluster"]
 async fn restart() {
+    assert!(matches!(
+        pull(&mut connect().await, &actor("fence", "a", 2), "text", 0, 1).await,
+        Err(Error::Forbidden)
+    ));
     verify(&mut connect().await).await;
     wire::verify(&mut connect().await).await;
 }
@@ -466,4 +471,66 @@ async fn structured_limits(db: &mut Client) {
         ));
         assert_eq!(pull(db, &scope, "text", before, 3).await.unwrap().len(), 2);
     }
+}
+
+// Leave the space frozen for the actual PostgreSQL restart below.
+async fn pending_rotation(db: &mut Client) {
+    db.batch_execute("
+        INSERT INTO organizations VALUES ('fence');
+        INSERT INTO spaces(org,space) VALUES ('fence','shared');
+        INSERT INTO documents(org,space,doc) VALUES ('fence','shared','note');
+        INSERT INTO devices SELECT 'fence',device,subject,public_key FROM devices WHERE org='south';
+        INSERT INTO members(org,space,device,role) SELECT 'fence','shared',device,role FROM members WHERE org='south';
+        INSERT INTO oidc_identities SELECT 'fixture',device,org,subject FROM devices WHERE org='fence';
+        INSERT INTO sessions(digest,org,space,doc,device,subject,expires_at,oidc_issuer,oidc_sub)
+        SELECT decode(repeat(CASE device WHEN 'a' THEN '61' ELSE '62' END,32),'hex'),org,'shared','note',device,subject,
+        clock_timestamp()+interval '1 minute','fixture',device FROM devices WHERE org='fence' AND device IN ('a','b')
+    ").await.unwrap();
+    let mut scope = actor("fence", "a", 1);
+    scope.device.clear();
+    scope.subject.clear();
+    let cache = presence::Presence::new();
+    for (device, target) in [(b'b', "a"), (b'a', "a")] {
+        assert!(matches!(
+            cache.revoke(db, &[device; 32], &scope, target).await,
+            Err(Error::Forbidden)
+        ));
+    }
+    let other = connect().await;
+    let first = db.transaction().await.unwrap();
+    // Capture a login attempt that predates this withdrawal.
+    let before: String = first
+        .query_one("SELECT pg_current_snapshot()::text", &[])
+        .await
+        .unwrap()
+        .get(0);
+    first.commit().await.unwrap();
+    cache.revoke(db, &[b'a'; 32], &scope, "b").await.unwrap();
+    assert!(
+        db.query_opt("SELECT 1 FROM sessions WHERE org='fence' LIMIT 1", &[])
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(matches!(
+        append(db, &actor("fence", "a", 2), &packet(1), None).await,
+        Err(Error::Forbidden)
+    ));
+    let rotation = db.transaction().await.unwrap();
+    rotation
+        .execute(
+            "UPDATE spaces SET rotation_pending=false WHERE org='fence' AND rotation_pending",
+            &[],
+        )
+        .await
+        .unwrap();
+    let during: String = other
+        .query_one("SELECT pg_current_snapshot()::text", &[])
+        .await
+        .unwrap()
+        .get(0);
+    for snapshot in [before, during] {
+        assert!(!rotation.query_one("SELECT pg_visible_in_snapshot(rotation_xid,$1::text::pg_snapshot) FROM spaces WHERE org='fence'", &[&snapshot]).await.unwrap().get::<_,bool>(0));
+    }
+    rotation.rollback().await.unwrap();
 }

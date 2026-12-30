@@ -96,6 +96,21 @@ pub async fn logout(client: &mut Client, digest: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
+// Do not reveal which spaces exist to unknown sessions. The join locks
+// only the space; authorize rechecks the session under its own row lock.
+async fn lock_session_space(tx: &Transaction<'_>, hash: &[u8], s: &Scope) -> Result<(), Error> {
+    tx.query_opt(
+        "SELECT 1 FROM public.spaces p JOIN public.sessions t USING(org,space)
+         WHERE t.digest=$1 AND p.org=$2 AND p.space=$3 AND t.doc=$4
+           AND t.issued_at <= clock_timestamp() AND t.expires_at > clock_timestamp()
+         FOR UPDATE OF p",
+        &[&hash, &s.org, &s.space, &s.doc],
+    )
+    .await?
+    .ok_or(Error::Unauthenticated)?;
+    Ok(())
+}
+
 // Keep the session locked for the full transaction. The subject comes
 // exclusively from the issuer, never from the request.
 async fn authorize(
@@ -109,6 +124,8 @@ async fn authorize(
     if hash.len() != 32 || !s.subject.is_empty() {
         return Err(Error::Unauthenticated);
     }
+    // Always lock space before session: revoke deletes every session under this lock.
+    lock_session_space(tx, hash, s).await?;
     let row = tx
         .query_opt(
             "SELECT subject FROM public.sessions
@@ -195,6 +212,13 @@ fn verify(s: &Scope, op: &Operation, public_key: &[u8]) -> Result<(), Error> {
 
 // One linearization point per space. Always lock it *before* reading
 // membership, including for a duplicate operation or an empty pull.
+async fn lock_space(tx: &Transaction<'_>, s: &Scope) -> Result<i64, Error> {
+    tx.query_opt(
+        "SELECT epoch FROM public.spaces WHERE org=$1 AND space=$2 AND NOT rotation_pending FOR UPDATE",
+        &[&s.org, &s.space],
+    ).await?.ok_or(Error::Forbidden)?.try_get("epoch").map_err(Error::Database)
+}
+
 async fn access(tx: &Transaction<'_>, s: &Scope) -> Result<Access, Error> {
     if ![&s.org, &s.space, &s.doc, &s.device, &s.subject]
         .into_iter()
@@ -206,13 +230,7 @@ async fn access(tx: &Transaction<'_>, s: &Scope) -> Result<Access, Error> {
     }
     tx.batch_execute("SET LOCAL synchronous_commit = on")
         .await?;
-    let space = tx
-        .query_opt(
-            "SELECT epoch FROM public.spaces WHERE org=$1 AND space=$2 FOR UPDATE",
-            &[&s.org, &s.space],
-        )
-        .await?
-        .ok_or(Error::Forbidden)?;
+    let epoch = lock_space(tx, s).await?;
     let member = tx
         .query_opt(
             "SELECT m.role,d.public_key FROM public.members m
@@ -231,9 +249,7 @@ async fn access(tx: &Transaction<'_>, s: &Scope) -> Result<Access, Error> {
         )
         .await?
         .ok_or(Error::Forbidden)?;
-    if s.epoch != space.try_get::<_, i64>("epoch")?
-        || s.generation != doc.try_get::<_, i64>("generation")?
-    {
+    if s.epoch != epoch || s.generation != doc.try_get::<_, i64>("generation")? {
         return Err(Error::Stale);
     }
     Ok(Access {
@@ -554,6 +570,50 @@ pub async fn revoke(client: &mut Client, s: &Scope, target: &str) -> Result<i64,
     }
     let tx = client.transaction().await?;
     let a = access(&tx, s).await?;
+    let epoch = revoke_member(&tx, s, target, a, false).await?;
+    tx.commit().await?;
+    Ok(epoch)
+}
+
+// The issuer-bound session is the only source for the administrator device.
+async fn revoke_session(
+    tx: &Transaction<'_>,
+    digest: &[u8],
+    s: &Scope,
+    target: &str,
+) -> Result<(), Error> {
+    if !valid_id(target) || !s.subject.is_empty() || !s.device.is_empty() {
+        return Err(Error::Invalid);
+    }
+    lock_session_space(tx, digest, s).await?;
+    let mut actor = s.clone();
+    actor.device = tx
+        .query_opt(
+            "SELECT device FROM public.sessions WHERE digest=$1 AND oidc_issuer IS NOT NULL
+         AND org=$2 AND space=$3 AND doc=$4 FOR SHARE",
+            &[&digest, &s.org, &s.space, &s.doc],
+        )
+        .await?
+        .ok_or(Error::Unauthenticated)?
+        .try_get(0)?;
+    let access = authorize(tx, Some(digest), &actor).await?;
+    revoke_member(tx, &actor, target, access, true).await?;
+    check_time(tx, Some(digest)).await?;
+    tx.execute(
+        "DELETE FROM public.sessions WHERE org=$1 AND space=$2",
+        &[&s.org, &s.space],
+    )
+    .await?;
+    Ok(())
+}
+
+async fn revoke_member(
+    tx: &Transaction<'_>,
+    s: &Scope,
+    target: &str,
+    a: Access,
+    pending: bool,
+) -> Result<i64, Error> {
     if a.role != "admin" || s.device == target {
         return Err(Error::Forbidden);
     }
@@ -570,13 +630,12 @@ pub async fn revoke(client: &mut Client, s: &Scope, target: &str) -> Result<i64,
     }
     let epoch = tx
         .query_one(
-            "UPDATE public.spaces SET epoch=epoch+1
+            "UPDATE public.spaces SET epoch=epoch+1,rotation_pending=$3
         WHERE org=$1 AND space=$2 RETURNING epoch",
-            &[&s.org, &s.space],
+            &[&s.org, &s.space, &pending],
         )
         .await?
         .try_get("epoch")?;
-    tx.commit().await?;
     Ok(epoch)
 }
 

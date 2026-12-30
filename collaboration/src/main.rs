@@ -156,6 +156,47 @@ fn authorize(req: &Request, host: &str) -> Result<[u8; 32], Status> {
     Ok(Sha256::digest(token.as_bytes()).into())
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Removal {
+    org: String,
+    space: String,
+    doc: String,
+    generation: i64,
+    epoch: i64,
+    target: String,
+}
+
+async fn revoke(
+    State(relay): State<Relay>,
+    req: Request,
+) -> Result<impl axum::response::IntoResponse, Status> {
+    let digest = authorize(&req, &relay.host)?;
+    let bytes = to_bytes(req.into_body(), 2048)
+        .await
+        .map_err(|_| Status::PAYLOAD_TOO_LARGE)?;
+    let r: Removal = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+    if r.epoch >= SAFE_MAX || r.generation > SAFE_MAX {
+        return Err(INVALID);
+    }
+    let scope = Scope {
+        org: r.org,
+        space: r.space,
+        doc: r.doc,
+        generation: r.generation,
+        epoch: r.epoch,
+        device: String::new(),
+        subject: String::new(),
+    };
+    let mut db = relay.connect().await?;
+    relay
+        .presence
+        .revoke(&mut db, &digest, &scope, &r.target)
+        .await
+        .map_err(status)?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(json!({}))))
+}
+
 async fn logout(
     State(relay): State<Relay>,
     req: Request,
@@ -296,6 +337,7 @@ async fn serve() -> Result<(), Status> {
     let routes = Router::new()
         .route("/initialize", post(initialize))
         .route("/logout", post(logout))
+        .route("/revoke", post(revoke))
         .route("/append", post(append))
         .route("/pull", post(pull))
         .route("/snapshot", post(snapshot))
