@@ -159,6 +159,8 @@ Contrôler les [tests navigateur](../browser/README.md#invitation-nominative) et
 
 ## Rotation sélective
 
+Pour plusieurs invités ou des rôles différents, utiliser la [configuration des membres](#membres-configurables) dès la création.
+
 Utiliser des identités fictives, les dépendances du [pilote navigateur](#trois-profils-chiffrés) et deux dossiers privés inexistants hors dépôt. Le poste chargé du provisionnement doit être de confiance. Les modes historiques ne sont pas convertis.
 
 ```bash
@@ -183,8 +185,37 @@ node tests/team/browser-server.mjs --resume "$etat"
 
 [L’outil local](browser-rotate.mjs) ouvre le registre arrêté sous verrou exclusif, vérifie les droits et prépare les trois nouvelles clés de groupe pour les seuls appareils actifs. Les kits conservent les clés précédentes et l’annuaire des auteurs pour relire les messages. Ne jamais distribuer le dossier complet. Un retrait ne rappelle pas les copies déjà reçues. Pour les saisies non publiées, suivre la [récupération des anciennes files](#reprise-des-profils-et-du-relais).
 
-Conserver le dossier privé des kits en mode 0700 et ses fichiers en mode 0600. L’outil lit l’ensemble des kits initiaux, puis les générations successives. Il contrôle les jetons actifs et les clés publiques du registre. Il prépare les fichiers sous `.pending-N/`, vérifie les reçus Ed25519 `.epoch-N.receipt.json` et publie le dossier `epoch-N/` avant de valider la transaction du relais. Une époque correspond à un retrait. Avec six appareils au plus et sans nouvelle invitation après la première époque, le laboratoire est limité à cinq retraits.
+Conserver le dossier privé des kits en mode 0700 et ses fichiers en mode 0600. L’outil lit l’ensemble des kits initiaux, puis les générations successives. Il contrôle les jetons actifs et les clés publiques du registre. Il prépare les fichiers sous `.pending-N/`, vérifie les reçus Ed25519 `.epoch-N.receipt.json` et publie le dossier `epoch-N/` avant de valider la transaction du relais. Une époque correspond à un retrait. Avec l’invité prédéfini, le laboratoire permet cinq retraits au plus. Avec des [membres configurables](#membres-configurables), la limite dépend du nombre de cartes et l’invitation peut intervenir après rotation.
 
 Si la préparation est interrompue, conserver les deux dossiers, arrêter le relais et reprendre la même commande. Un dossier partiellement rempli est repris si les fichiers déjà créés sont cohérents. Un fichier tronqué, une incohérence de reçu ou un fichier étranger bloquent la reprise sans écrasement. Attendre la confirmation avant de distribuer les kits. Une époque périmée est refusée. Ne pas supprimer de kits ni initialiser un second relais pour contourner un refus. Une restauration ancienne relève de la procédure de quarantaine.
 
 Contrôler le provisionnement avec `node --test tests/team/browser-rotate.test.mjs` puis [tester les profils](../browser/README.md#rotation-sélective).
+
+## Membres configurables
+
+Le [mode sélectif](#rotation-sélective) accepte un annuaire préparé lors de la création du laboratoire. Utiliser uniquement des pseudonymes fictifs. Le dossier de confiance, le registre et les kits exposent les identifiants et les rôles de test aux participants autorisés. Ne jamais employer un nom réel.
+
+```bash
+essai=$(mktemp -d)
+kits="$essai/kits"
+etat="$essai/relais"
+printf '%s\n' '[{"subject":"Atelier-1","role":"editor"},{"subject":"Atelier-2","role":"reader"}]' > "$essai/membres.json"
+node tests/team/browser-kits.mjs --selective "$kits" --members "$essai/membres.json"
+node tests/team/browser-server.mjs --init "$etat" 18772 "$kits/relay.json"
+```
+
+Le fichier JSON décrit un à huit sujets distincts, composés de 1 à 48 lettres ASCII, chiffres, tirets ou traits de soulignement. Le rôle est fixé au provisionnement. Un lecteur (`reader`) peut consulter la note et les discussions. Un commentateur (`commenter`) peut également répondre et ouvrir un fil. Un éditeur (`editor`) peut aussi écrire et publier un instantané. Aucun invité ne reçoit les droits d’administration.
+
+1. Repérer la carte `DEVICE-public.json` du premier sujet. Remplacer `DEVICE` dans les consignes par l’identifiant aléatoire commençant par `g_`. Transmettre uniquement `DEVICE-identity.json` au profil concerné via un canal privé. Il contient la clé de signature individuelle, sans clé de contenu.
+2. Ouvrir le kit administrateur, sélectionner la carte publique, vérifier le sujet et le rôle puis confirmer. Transmettre le fichier téléchargé hors bande. L’invité l’accepte avec son identité privée. Les mêmes règles d’expiration, d’annulation et d’usage unique que pour [l’invitation historique](#inviter-camille) s’appliquent.
+3. Après acceptation, arrêter le relais. Sur le poste de confiance, remplacer `DEVICE` par l’identifiant de la carte et `1` par l’époque courante si nécessaire.
+
+```bash
+node tests/team/browser-rotate.mjs "$kits" "$etat" 1 --issue DEVICE
+node tests/team/browser-server.mjs --resume "$etat"
+```
+
+4. Distribuer hors bande le seul fichier `DEVICE-1.json` de cette émission. Le nouveau membre peut relire l’historique depuis la première époque. Le kit peut donc révéler des échanges antérieurs à son adhésion. Vérifier ce point avant de partager.
+5. Pour retirer cet appareil, suivre la [rotation sélective](#rotation-sélective). Depuis le nouveau kit d’administration, inviter le deuxième sujet et répéter l’émission avec l’époque courante. La carte d’origine reste utilisable pour un appareil jamais admis. Une invitation en attente doit être réémise après rotation. Un appareil révoqué ne peut pas être réinscrit.
+
+Les cinq comptes initiaux restent disponibles. Les invités configurés remplacent l’invité prédéfini. Les rôles sont fixes et l’ajout de cartes à un registre déjà créé n’est pas prévu. Vérifier le [parcours multi-profils](../browser/README.md#membres-configurables).

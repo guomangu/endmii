@@ -231,3 +231,7 @@ Exécuter `node tests/browser/team-invite.mjs` avec les dépendances du pilote �
 ## Rotation sélective
 
 Avec les dépendances du pilote équipe, lancer `node tests/browser/team-rotation.mjs`. Le [parcours](team-rotation.mjs) retire Camille puis Bob et vérifie que les autres profils relisent la note après les relances. Les [consignes de rotation](../team/README.md#rotation-sélective) précisent où conserver et distribuer les kits privés.
+
+## Membres configurables
+
+Avec les dépendances de coédition, exécuter `node tests/browser/team-members.mjs`. Le [test multi-profils](team-members.mjs) vérifie l’adhésion de deux appareils aux droits différents sur des époques successives et la révocation. Voir la [recette des cartes et kits](../team/README.md#membres-configurables).
