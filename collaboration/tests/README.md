@@ -22,6 +22,17 @@ Le banc perd volontairement un accusé de publication puis rejoue la file. Penda
 
 Ce test ne mesure ni un réseau physique, ni une interruption de dix minutes, ni la perte des processus clients. Il ne reproduit pas la charge mixte des médias et des transferts ou la série de 1, 5 puis 20 auteurs sur un seul document. Les cibles de 50 ms en local et 500 ms à distance servent de repères pour le p95.
 
+### Mesure locale de référence
+
+Exécution isolée de `--load` sous Linux avec PostgreSQL 18.3 et Node 22.23.4, sans option de compilation optimisée. Les durées partent du début de l’insertion et incluent respectivement la mise en file locale, la réception de la réponse HTTP à la publication et la fin de synchronisation du dernier auteur de la note. Les mesures de convergence des cinq auteurs partagent donc la même heure de fin. Chaque colonne indique la médiane puis le p95 en millisecondes, par rang supérieur parmi 50 mesures par taille.
+
+| Taille initiale | Insertion locale | Accusé | Convergence |
+| --- | ---: | ---: | ---: |
+| 100 Kio | 13,76 / 15,51 | 140,69 / 196,44 | 365,31 / 377,09 |
+| 2 Mio | 13,86 / 15,60 | 214,41 / 250,93 | 416,34 / 440,60 |
+
+Les 100 insertions mesurées ont pris 2,268 s, soit 44,1 opérations/s, contrôles de convergence inclus. Sur tout le scénario, 510 requêtes ont produit 484 réponses HTTP 200 dont une écartée côté client, quatre refus 401, deux refus 413 et 20 interruptions attendues. Les corps JSON représentent 5 972 847 octets soumis au transport HTTP et 35 679 333 octets reçus, hors en-têtes. Aucune erreur inattendue. La reprise a demandé 643 ms du début du redémarrage PostgreSQL à la convergence des clients conservés. La relecture indépendante a ensuite retrouvé 134 opérations distinctes, amorçage et pannes compris. Ces chiffres varient avec l’ordonnancement et ne constituent pas un seuil bloquant de CI.
+
 ## Connexion OIDC
 
 [oidc.mjs](oidc.mjs) lance un fournisseur synthétique et un relais sur la boucle locale. Chromium suit le parcours avec PKCE S256 et attestation MFA simulée. La preuve de possession de la clé de l’appareil permet une lecture autorisée. Un autre profil, une autre clé, une autre organisation ou un défi déjà consommé doivent échouer. Le retrait du membre bloque la finalisation en attente ainsi que la lecture avec la session existante.
