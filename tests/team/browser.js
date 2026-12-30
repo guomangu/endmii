@@ -1,3 +1,4 @@
+import {signAcceptance} from './web-signatures.mjs'
 import {readTransfer} from '../../portable/documents/team-transfer.js'
 import {teamClient} from './client.mjs'
 import {browserProof} from './browser-proof.mjs'
@@ -29,11 +30,12 @@ async function parse(file) {
   const presence=Object.hasOwn(data,'presenceKeys')
   check(!presence || threads)
   const devices=threads ? [...originalDevices,'commenter'] : originalDevices
+  if (threads && data.authors?.length===6) devices.push('guest')
   const fields=threads?'authors,commentKeys,':'authors,'
   check(Object.keys(data).sort().join(',')===fields+'device,doc,epoch,keys,org,'+(presence?'presenceKeys,':'')+'privateKey,role,space,token')
   const {org,space,doc,device,role,token,epoch,privateKey,authors,keys} = data
   check(org==='atelier' && space==='essai' && hex(doc) && hex(token) && devices.includes(device))
-  check(role===(['reader','admin','commenter'].includes(device)?device:'editor'))
+  check(role===(device==='guest'?'commenter':['reader','admin','commenter'].includes(device)?device:'editor'))
   check(typeof privateKey==='string' && privateKey.length<=512 && privateKey.startsWith('-----BEGIN PRIVATE KEY-----'))
   check(Array.isArray(authors) && authors.length===devices.length)
   for (const entry of authors) {
@@ -41,7 +43,7 @@ async function parse(file) {
     check(typeof entry[1]==='string' && entry[1].length<=512 && entry[1].startsWith('-----BEGIN PUBLIC KEY-----'))
   }
   check(new Map(authors).size===devices.length)
-  check((epoch===1 || (epoch===2 && device!=='bob')) && Array.isArray(keys) && keys.length===epoch)
+  check((epoch===1 || (epoch===2 && device!=='bob' && device!=='guest')) && Array.isArray(keys) && keys.length===epoch)
   const seen=new Set()
   const result={...data,keys:await importRing(keys,epoch,seen)}
   if (threads) result.commentKeys=await importRing(data.commentKeys,epoch,seen)
@@ -67,7 +69,7 @@ async function importRing(keys,epoch,seen) {
   return ring
 }
 async function request(s,route,token,body) {
-  check(active===s && ['append','pull','revoke','rotate','snapshot','latest','initialize','presence'].includes(route))
+  check(active===s && ['invite','cancel','accept','append','pull','revoke','rotate','snapshot','latest','initialize','presence'].includes(route))
   if (route==='presence') check(s.online && !s.blocked && !s.rotating && (body.cipher==='leave' ? s.leaving : s.presence))
   if (route==='initialize') check(s.transfer?.sending && blank(s))
   if (route==='snapshot') check(s.saving && eligible(s))
@@ -430,7 +432,9 @@ function render(s) {
   el('toggle').disabled = !!s.sending || !!s.transfer || s.blocked || s.rotating
   el('snapshot').disabled = s.saving || s.running || !eligible(s)
   el('sync').disabled = !!s.sending || !!s.transfer || !s.online || s.blocked || s.rotating
-  el('revoke').disabled = !!s.sending || !!s.transfer || !s.online || s.blocked || s.rotating || s.dirty || !!s.client.pending
+  el('revoke').disabled = !!s.inviting || !!s.sending || !!s.transfer || !s.online || s.blocked || s.rotating || s.dirty || !!s.client.pending
+  el('revoke-guest').disabled=el('revoke').disabled
+  el('invites').inert=!!s.inviting || s.blocked || s.rotating || !s.online
   editor.readOnly = !!s.sending || !!s.transfer || s.reader || s.blocked || s.rotating
 }
 function stop(s,reason) {
@@ -455,6 +459,10 @@ function close() {
   clearComments()
   snapshotStatus('')
   el('admin').hidden = true
+  for (const id of ['guest-identity','guest-public','invitation','cancel-file']) el(id).value=''
+  el('start').inert=false
+  inviteStatus('accept-status','')
+  inviteStatus('invite-status','')
   editor.value = kit.value = ''
   for (const id of ['device','role','epoch','pending','count']) el(id).textContent=''
   el('workspace').hidden = el('close').hidden = true
@@ -528,8 +536,99 @@ async function tick(s) {
     }
   }
 }
+async function guestFile(id,extra) {
+  const file=el(id).files[0]
+  check(file && file.size>0 && file.size<=8192)
+  const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()))
+  const fields=['org','space','doc','device','epoch','subject',...extra]
+  check(Object.keys(data).length===fields.length && fields.every(k=>Object.hasOwn(data,k)))
+  check(data.org==='atelier' && data.space==='essai' && hex(data.doc) &&
+    data.subject==='Camille-test' && data.device==='guest' && data.epoch===1)
+  if (extra.includes('inviteId')) check(hex(data.inviteId))
+  return data
+}
+function inviteStatus(id,message,error=false) {
+  el(id).textContent=message
+  el(id).dataset.error=String(error)
+}
+async function manageInvite(cancel) {
+  const s=active
+  if (!s?.manage || s.inviting || s.blocked || s.rotating || !s.online) return
+  s.inviting=true
+  render(s)
+  const input=cancel?'cancel-file':'guest-public'
+  try {
+    const data=await guestFile(input,cancel?['inviteId']:['publicKey'])
+    if (s!==active || s.blocked || s.rotating) return
+    await s.manage(data,cancel)
+  } catch(error) {
+    if (s===active) inviteStatus('invite-status',relayError(error) ??
+      'Action non confirmée. Vérifiez le fichier, la clé publique et la connexion.',true)
+  } finally {
+    if (s===active) {
+      el(input).value=''
+      s.inviting=false
+      render(s)
+    }
+  }
+}
+el('invite').onclick=()=>manageInvite(false)
+el('cancel-invite').onclick=()=>manageInvite(true)
+function adminInvites(s,context,token,pinned) {
+  el('invites').hidden=!pinned
+  if (!pinned) return
+  s.manage=async(data,cancel)=>{
+    check(data.doc===context.doc && (cancel || data.publicKey===pinned))
+    if (cancel) {
+      check((await request(s,'cancel',token,{...context,inviteId:data.inviteId})).ok)
+      if (s===active) inviteStatus('invite-status','Invitation annulée.')
+      return
+    }
+    if (!confirm('Inviter Camille-test à lire et commenter pendant cette époque ? Conservez le fichier pour annuler avant acceptation.')) return
+    const {publicKey,...invite}=data
+    invite.inviteId=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('')
+    check((await request(s,'invite',token,{...context,publicKey,target:'guest',subject:data.subject,
+      role:'commenter',inviteId:invite.inviteId})).ok)
+    if (active!==s || s.blocked || s.rotating) return
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(new Blob([JSON.stringify(invite)],{type:'application/json'}))
+    link.download='invitation.json'
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+    inviteStatus('invite-status','Invitation créée. Vérifiez le téléchargement et conservez le fichier.')
+  }
+}
+el('accept').onclick=async()=>{
+  if (active) return
+  const s=active={controller:new AbortController()}
+  el('start').inert=true
+  el('close').hidden=false
+  inviteStatus('accept-status','Vérification…')
+  try {
+    const invite=await guestFile('invitation',['inviteId'])
+    const identity=await guestFile('guest-identity',['token','privateKey','publicKey'])
+    check(identity.doc===invite.doc && hex(identity.token) && typeof identity.privateKey==='string')
+    const body={...invite,generation:1}
+    body.proof=await signAcceptance(body,identity.token,identity.privateKey)
+    check((await request(s,'accept',identity.token,body)).ok)
+    if (s===active) inviteStatus('accept-status','Invitation acceptée. Ouvrez maintenant le kit guest-1.json.')
+  } catch {
+    if (s===active) inviteStatus('accept-status','Invitation refusée ou non confirmée. Vérifiez la clé privée, le destinataire et la validité de l’invitation.',true)
+  } finally {
+    if (s===active) {
+      active=null
+      s.controller.abort()
+      el('guest-identity').value=el('invitation').value=''
+      el('start').inert=false
+      el('close').hidden=true
+    }
+  }
+}
+
 kit.onchange = async () => {
   if (active || !kit.files.length) return
+  el('guest-identity').value=el('invitation').value=''
+  inviteStatus('accept-status','')
   const file=kit.files[0]
   kit.value=''
   kit.disabled=true
@@ -582,8 +681,9 @@ kit.onchange = async () => {
     el('admin').hidden=role!=='admin' || epoch!==1
     if (!el('admin').hidden) {
       const context={org,space,doc,device,epoch,generation:1}
-      s.revoke=async()=>{
-        await request(s,'revoke',token,{...context,target:'bob'})
+      adminInvites(s,context,token,new Map(data.authors).get('guest'))
+      s.revoke=async target=>{
+        await request(s,'revoke',token,{...context,target})
         await request(s,'rotate',token,context)
       }
     }
@@ -632,15 +732,17 @@ el('toggle').onclick=()=>{
   status(active.online?'Reconnexion…':'Hors ligne · modifications locales')
   void tick(active)
 }
-el('revoke').onclick=async()=>{
+el('revoke').onclick=()=>revoke('bob','Bob')
+el('revoke-guest').onclick=()=>revoke('guest','Camille-test')
+async function revoke(target,label){
   const s=active
-  if (!s?.revoke || !confirm('Retirer Bob et passer à la deuxième époque ?')) return
+  if (!s?.revoke || !confirm('Retirer '+label+' et passer à la deuxième époque ?')) return
   clearPresence(s)
   s.rotating=true
   render(s)
   try{
-    await s.revoke()
-    if (s===active) stop(s,'Bob révoqué. Fermez la session et ouvrez le kit de deuxième époque.')
+    await s.revoke(target)
+    if (s===active) stop(s,label+' révoqué. Fermez la session et ouvrez le kit de deuxième époque.')
   }catch(error){
     if(s===active) stop(s,relayError(error) ?? 'Rotation non confirmée. Vérifiez les accès avant de poursuivre.')
   }

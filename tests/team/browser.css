@@ -61,3 +61,6 @@ aside{border-top:1px solid #dce4db;padding-top:18px}
 #presence p{margin:6px 0;font-size:14px}
 #presence-list{display:flex;gap:8px;flex-wrap:wrap;list-style:none;padding:0;margin:0}
 #presence-list li{font-size:14px;padding:4px 10px;background:#e8f1e7;border-radius:14px;overflow-wrap:anywhere}
+#invite-status[data-error=true],#accept-status[data-error=true]{color:#9e3517}
+#invites label{display:block;margin-top:16px}
+#revoke-guest{color:#9e3517;border-color:#b3745b}
