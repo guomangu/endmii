@@ -34,7 +34,7 @@ async function open(context,{hot=false,quota=false,denied=false,kit='reader-1',f
   let latest=0
   page.on('pageerror',error=>errors.push(error.message))
   page.on('request',req=>{
-    if(req.url().endsWith('/pull')) pulls.push(req.postDataJSON().after)
+    if(req.url().endsWith('/pull') && req.postDataJSON().channel==='text') pulls.push(req.postDataJSON().after)
     if(req.url().endsWith('/latest')) latest++
   })
   if(quota) await page.addInitScript(()=>{
