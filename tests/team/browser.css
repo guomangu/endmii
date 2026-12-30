@@ -33,3 +33,6 @@ aside{border-top:1px solid #dce4db;padding-top:18px}
 #revoke{color:#9e3517;border-color:#b3745b}
 :focus-visible{outline:3px solid #b87300;outline-offset:2px}
 @media(max-width:520px){.line h1{width:100%}.line{gap:6px}.line span:last-child{margin-left:0}.line button{flex-grow:1}#start{margin-top:0}}
+#durability{margin:0 0 12px;font-size:14px;font-weight:600}
+#durability:empty{display:none}
+#pending[data-durable=true]{color:#126151}
