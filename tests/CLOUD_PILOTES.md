@@ -62,8 +62,9 @@ Utiliser deux terminaux pour les deux serveurs Web. Conserver les mêmes hôte, 
 ```bash
 node --test tests/cloud-*.mjs tests/team/demo.mjs tests/team/permissions.test.mjs tests/studio/*.test.mjs
 node tests/browser/cloud-documents.mjs
-node --test tests/cloud-rich.mjs
+node --test tests/cloud-rich.mjs tests/cloud-rich-image.mjs tests/cloud-rich-media.mjs
 node tests/browser/cloud-rich.mjs
+node tests/browser/cloud-rich-media.mjs
 node tests/browser/drive-copy.mjs
 node tests/browser/cloud-s3.mjs
 node tests/browser/sync.mjs

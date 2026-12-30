@@ -14,11 +14,19 @@ Depuis la racine, lancer `node --test tests/cloud-{documents,text}.mjs` puis [le
 
 Dans Documents local ou dans les [notes synchronisées](#comparer-deux-versions-dans-le-navigateur), choisir **Nouveau document riche**. Ajouter des titres, paragraphes, listes ou tableaux. Les commentaires sont attachés aux blocs par identifiant. Supprimer un bloc détache ses commentaires. Le [composant visuel](rich-editor.js) traite la saisie comme du texte, sans exécuter le balisage. Attendre la confirmation du brouillon chiffré puis enregistrer une version pour la publier ou l’archiver.
 
-Le [modèle v1](rich.js) est commun au studio et aux deux éditeurs. Le JSON UTF-8 de 2 Mio maximum contient le titre, les blocs et leurs commentaires, y compris les discussions détachées. **L’export JSON est en clair.** Importer un fichier `.guuu.json` ou le `document.json` issu du studio dans Documents local pour en éditer une copie. Le HTML de lecture est également en clair et exclut les commentaires. Les transferts de texte du Drive et vers Équipe restent réservés aux TXT et MD. Liens actifs, images, documents Word et modifications collaboratives de blocs ne sont pas pris en charge.
+Les deux éditeurs utilisent le [modèle versionné](rich.js) et lisent aussi les documents v1 du studio. Le JSON UTF-8 de 2 Mio maximum contient le titre, les blocs et leurs commentaires, y compris les discussions détachées. **L’export JSON est en clair.** Importer un fichier `.guuu.json` ou le `document.json` issu du studio dans Documents local pour en éditer une copie. Le HTML de lecture est également en clair et exclut les commentaires. Les transferts de texte du Drive et vers Équipe restent réservés aux TXT et MD. Les documents Word et la coédition de blocs ne sont pas pris en charge.
 
 Pour tester un conflit, modifier la même version dans deux profils synchronisés. Publier le premier puis le second. Comparer les deux contenus structurés avant de choisir la résolution ou de conserver les deux. Pour la reprise, télécharger l’archive des versions avec un secret distinct, ouvrir Documents local dans un profil vierge et restaurer l’archive. Sélectionner le document, vérifier son historique et ses commentaires, modifier un bloc puis enregistrer une nouvelle version. Les brouillons locaux ne font pas partie de l’archive.
 
 Vérifier le modèle et le parcours avec `node --test tests/cloud-rich.mjs tests/studio/rich.test.mjs` et `node tests/browser/cloud-rich.mjs`.
+
+### Liens et images
+
+Dans un document riche, ajouter un lien HTTPS avec son libellé ou choisir une image locale et saisir un texte alternatif. Vérifier l’aperçu avant de confirmer. Le premier ajout de ce type passe le document en v2. Les anciennes révisions v1 restent disponibles. Le studio historique refuse la v2 sans remplacer sa copie en mémoire.
+
+L’éditeur ne contacte pas les sites liés. Vérifier l’adresse complète dans la demande de confirmation avant de quitter le document. Un lien HTTPS peut mener vers un site malveillant. Le HTML exporté présente les adresses comme texte inerte, sans commentaires. Il contient les images incorporées. Protéger tous les exports en clair.
+
+Le [traitement local](rich-image.js) accepte les PNG et JPEG de 2 Mio maximum, dans la limite de 2 048 pixels par côté et de 2 millions de pixels. Chaque image est réencodée en PNG sans métadonnées source. Le PNG interne est limité à 1 Mio, avec au plus huit images. Le plafond global reste **2 Mio pour le JSON complet**, encodage base64 inclus. Une image peut donc être refusée après conversion. Réduire ses dimensions avant de réessayer. Les images restent dans les versions chiffrées et dans l’archive. Elles ne disposent pas d’une adresse de téléchargement publique.
 
 ## Copie depuis le Drive fictif
 

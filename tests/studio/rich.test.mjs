@@ -44,7 +44,7 @@ test('Export autonome sans contenu actif, références ni commentaires privés',
 
 test('Refus des versions, champs, identifiants et structures ambigus',()=>{
   for(const corrupt of [
-    d=>d.v=2,
+    d=>d.v=3,
     d=>d.html='',
     d=>d.blocks[1].type='html',
     d=>d.blocks[0].style='',
