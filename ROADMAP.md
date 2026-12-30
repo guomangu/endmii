@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-30T23:41:06+01:00_
+_Dernière mise à jour : 2026-12-30T23:44:24+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -50,5 +50,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucun environnement OIDC/MFA, PostgreSQL et S3 de qualification fourni. Reprendre avec identités fictives et infrastructure isolée autorisée, vérifier distribution des clés et réconciliation des droits avant activation.
 - [-] **Cloud · Qualification des distributions** (`BLOCKED` — 2026-12-30T18:54:12+01:00)
   - Appareils Windows et Android, BrowserOS et chaîne de signature non disponibles. Reprendre sur installations autorisées avec la recette tests/CLOUD_QUALIFICATION.md et une revue indépendante.
-- [ ] **Cloud · Annotations PDF dans le navigateur Axum** (`IN_PROGRESS` — 2026-12-30T23:41:06+01:00)
-  - Relier le lecteur isolé et ses outils au relais PostgreSQL sans transfert du PDF, avec vérification de révision et protection au verrouillage.
+- [ ] **Cloud · Plusieurs documents dans un espace Axum** (`IN_PROGRESS` — 2026-12-30T23:44:24+01:00)
+  - Passer entre plusieurs documents accessibles dans le même espace sans relancer le laboratoire, sans mélange de clés, de sessions ou de brouillons.
