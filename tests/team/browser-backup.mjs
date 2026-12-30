@@ -1,5 +1,5 @@
 // Offline only. The relay receives neither the kit directory nor the private key.
-import {createHash,randomBytes,sign,verify} from 'node:crypto'
+import {createHash,createPublicKey,randomBytes,sign,verify} from 'node:crypto'
 import {closeSync,constants,fstatSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,
   readdirSync,realpathSync,renameSync,unlinkSync,writeFileSync} from 'node:fs'
 import {dirname,isAbsolute,join,resolve,sep} from 'node:path'
@@ -47,12 +47,16 @@ function sync(path){
 }
 
 function validate(kits,witness,historical=false){
+  return validateManifest(witness,historical,epoch=>backupAdmin(kits,epoch,historical))
+}
+
+function validateManifest(witness,historical,authority){
   const {v,id,doc,epoch,createdAt,digest,signature}=JSON.parse(witness)
   const fields={v,id,doc,epoch,createdAt,digest}
   check(v===1 && [id,doc,digest].every(value=>typeof value==='string' && /^[0-9a-f]{64}$/.test(value)))
   const now=Date.now()
   check(Number.isSafeInteger(createdAt) && createdAt>0 && createdAt<=now && (historical || now-createdAt<86400000))
-  const admin=backupAdmin(kits,epoch,historical)
+  const admin=authority(epoch,doc)
   check(doc===admin.doc && typeof signature==='string' && signature.length===88 &&
     witness.equals(encode({...fields,signature})) && Buffer.from(signature,'base64').toString('base64')===signature &&
     verify(null,signed(fields),admin.publicKey,Buffer.from(signature,'base64')))
@@ -63,13 +67,30 @@ function validate(kits,witness,historical=false){
 // administrator has rotated keys since. This never authorizes activation.
 export function verifyArchive(kits,source){
   directory(kits)
+  return verifiedImage(source,witness=>validate(kits,witness,true))
+}
+
+export function verifyRescueArchive(archive,publicKey,manifestBase64){
+  check(typeof publicKey==='string' && typeof manifestBase64==='string')
+  const key=createPublicKey(publicKey)
+  check(key.asymmetricKeyType==='ed25519' && key.export({type:'spki',format:'pem'})===publicKey)
+  const {bytes,doc,epoch}=verifiedImage(archive,witness=>{
+    check(witness.toString('base64')===manifestBase64)
+    return validateManifest(witness,true,(_,doc)=>({doc,publicKey}))
+  })
+  return {bytes,doc,epoch,publicKey}
+}
+
+function verifiedImage(source,authenticate){
   directory(source)
   const files=readdirSync(source).sort()
   check(files.length===2 && files[0]==='archive.sqlite' && files[1]==='manifest.json')
-  const {digest:expected,doc,epoch,publicKey}=validate(kits,read(join(source,'manifest.json')),true)
+  const witness=read(join(source,'manifest.json'))
+  const {digest:expected,doc,epoch,publicKey}=authenticate(witness)
+  check(Number.isSafeInteger(epoch) && epoch>=1 && epoch<=13)
   const bytes=read(join(source,'archive.sqlite'),max)
   check(digest(bytes)===expected)
-  return {bytes,doc,epoch,publicKey}
+  return {bytes,doc,epoch,publicKey,manifestBase64:witness.toString('base64')}
 }
 
 const freezeReceipt=witness=>encode(['GUUU-team-source-frozen-v1',digest(witness)])
