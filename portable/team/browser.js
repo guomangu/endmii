@@ -97,7 +97,7 @@ async function importRing(keys,epoch,seen) {
 async function request(s,route,token,body) {
   check(active===s && ['roster','invite','cancel','accept','append','pull','revoke','rotate','snapshot','latest','initialize','presence'].includes(route))
   if (route==='presence') check(s.online && !s.blocked && !s.rotating && (body.cipher==='leave' ? s.leaving : s.presence))
-  if (route==='initialize') check(s.transfer?.sending && blank(s))
+  if (route==='initialize') check((s.transfer?.sending || s.initializing) && blank(s))
   if (route==='snapshot') check(s.saving && eligible(s))
   const response = await fetch('/'+route,{
     method:'POST',credentials:'omit',mode:'same-origin',redirect:'error',cache:'no-store',
@@ -277,6 +277,7 @@ function invalidateSelection() {
   if (el('comment-text').value) commentStatus('Texte modifié. Sélectionnez à nouveau le passage.',true)
 }
 async function pullComments(s) {
+  if(active!==s || s.client.rich) return
   if (active!==s || !s.threads || s.blocked || s.rotating || !s.online || s.dirty || s.composing) return
   try {
     await s.client.syncComments()
@@ -333,7 +334,7 @@ function blank(s) {
     !s.dirty && !s.client.pending && s.client.after===0 && s.client.text==='' && !el('workspace').hidden
 }
 function renderTransfer(s) {
-  const available=blank(s)
+  const available=blank(s) && !s.initializing
   if (!available && !s.transfer && !el('transfer').hidden) {
     clearTransfer(s)
     transferStatus('')
@@ -455,6 +456,7 @@ function render(s) {
   presenceEnabled.disabled=!!s.leaving || !s.online && !s.presence
   renderTransfer(s)
   commentControls(s)
+  richControls(s)
   const pending=s.outbox.size
   const durable=pending>0 && !s.dirty
   el('pending').textContent = String(pending + Number(s.dirty))
@@ -462,7 +464,7 @@ function render(s) {
   el('durability').textContent = s.dirty
     ? 'Saisie non confirmée'
     : durable ? 'Copie locale chiffrée enregistrée' : ''
-  el('count').textContent = editor.value.length+' caractères'
+  el('count').textContent = (s.fields ? richLength(s) : editor.value.length)+' caractères'
   el('toggle').textContent = s.online ? 'Passer hors ligne' : 'Reconnecter'
   el('toggle').disabled = !!s.sending || !!s.transfer || s.blocked || s.rotating
   el('snapshot').disabled = s.saving || s.running || !eligible(s)
@@ -514,6 +516,7 @@ function close() {
   el('start').inert=false
   inviteStatus('accept-status','')
   inviteStatus('invite-status','')
+  resetRich()
   editor.value = kit.value = ''
   for (const id of ['device','role','epoch','pending','count']) el(id).textContent=''
   el('workspace').hidden = el('close').hidden = true
@@ -524,6 +527,7 @@ function close() {
 // Y.Text positions count UTF-16 code units. Compare code points first so a
 // replacement never splits a surrogate pair, including during emoji edits.
 async function stage(s) {
+  if (s.fields) return stageRich(s)
   const before = s.client.text, next = editor.value
   check(before===s.shown && next.isWellFormed() && next.length<=64000)
   if (before!==next) {
@@ -540,6 +544,7 @@ async function stage(s) {
 // asynchronous verification can interleave with a local input event.
 function reflect(s) {
   if (active!==s || s.dirty || s.composing || s.rotating || s.blocked || el('workspace').hidden) return
+  if(s.client.rich) return reflectRich(s)
   const text=s.client.text
   if (editor.value!==text) {
     invalidateSelection()
@@ -552,6 +557,7 @@ function reflect(s) {
 async function tick(s) {
   if (s!==active || s.sending || s.transfer || s.running || s.blocked || s.rotating || s.composing) return
   s.running = true
+  richControls(s)
   commentControls(s)
   el('transfer-preview').disabled=true
   el('snapshot').disabled=true
@@ -826,15 +832,23 @@ kit.onchange = async () => {
     el('role').textContent=roles[role]
     el('epoch').textContent='Époque '+epoch
     editor.value=s.shown=preview ?? s.client.text
-    if (!reason) paintComments(s)
+    if (!reason && !s.client.rich) paintComments(s)
     if (s.refreshRoster) {
       await s.refreshRoster()
       if (active!==s) return
     }
     el('start').hidden=true
     el('workspace').hidden=false
+    if (!reason && s.client.rich) reflectRich(s)
     if (s.blocked) return
     if (reason) {
+      // The private outbox preview wins over a partially replayed journal.
+      resetRich()
+      s.fields=null
+      s.privatePreview=preview
+      editor.value=preview
+      s.threads=s.canShare=s.writer=false
+      clearComments()
       el('admin').hidden=true
       stop(s,reason+' Copie privée en lecture seule. Téléchargez le texte avant de fermer.')
       return
@@ -905,8 +919,9 @@ el('close').onclick=()=>{
 }
 el('download').onclick=()=>{
   const link=document.createElement('a')
-  link.href=URL.createObjectURL(new Blob([editor.value],{type:'text/plain;charset=utf-8'}))
-  link.download='note-partagee.txt'
+  const data=active?.privatePreview ?? (active?.fields ? richText(active) : editor.value)
+  link.href=URL.createObjectURL(new Blob([data],{type:'text/plain;charset=utf-8'}))
+  link.download=active?.fields?'document-partage.json':'note-partagee.txt'
   link.click()
   expireDownload(link.href)
 }
@@ -925,3 +940,145 @@ if (document.documentElement.dataset.teamLab==='local' &&
     location.assign('/')
   }
 }
+
+const richNames={heading:'Titre',paragraph:'Paragraphe',list:'Liste',table:'Tableau'}
+function resetRich(){
+  el('rich-editor').hidden=el('rich-init').hidden=true
+  el('rich-blocks').replaceChildren()
+  el('rich-limit').textContent=''
+  editor.hidden=el('label').hidden=false
+  el('download').textContent='Télécharger une copie TXT'
+}
+function richLength(s){
+  return s.fields.reduce((sum,f)=>sum+f.input.value.length,0)
+}
+function richText(s){
+  const doc=structuredClone(s.client.rich)
+  const blocks=new Map(doc.blocks.map(b=>[b.id,b]))
+  for(const {input,path} of s.fields){
+    const block=blocks.get(path.id)
+    if(block.type==='table') block.rows[path.row][path.column]=input.value
+    else if(block.type==='list') block.items[path.row]=input.value
+    else block.text=input.value
+  }
+  return JSON.stringify(doc)
+}
+function richControls(s){
+  el('rich-init').hidden=!!s.fields || !!s.transfer || !blank(s)
+  el('rich-init').disabled=!s.online || s.running || s.sending
+  if(!s.fields) return
+  const count=richLength(s), blocks=el('rich-blocks').childElementCount
+  el('rich-tools').hidden=s.reader
+  for(const button of el('rich-tools').children)
+    button.disabled=!!(s.sending || s.blocked || s.rotating || s.dirty || s.composing || s.running || blocks>=128)
+  for(const {input} of s.fields) input.readOnly=!!(s.sending || s.reader || s.blocked || s.rotating)
+  el('rich-limit').textContent=blocks+' / 128 blocs · '+count+' / 64 000 caractères'+
+    (count>64000 ? ' · Réduisez votre texte pour reprendre les envois.' : count>=63000 ? ' · Limite proche.' : '')
+}
+function reflectRich(s){
+  if(!s.fields){
+    clearPresence(s)
+    clearComments()
+    s.canShare=s.threads=s.writer=false
+    el('presence').hidden=true
+    el('transfer').hidden=true
+    el('rich-init').hidden=true
+    editor.hidden=el('label').hidden=true
+    editor.value=''
+    el('rich-editor').hidden=false
+    el('download').textContent='Télécharger une copie JSON'
+    s.fields=[]
+  }
+  const blocks=el('rich-blocks')
+  const existing=new Map([...blocks.children].map(box=>[box.dataset.id,box]))
+  const old=new Map(s.fields.map(field=>[JSON.stringify(field.path),field]))
+  s.fields=[]
+  for(const [index,block] of s.client.rich.blocks.entries()){
+    const {id,type}=block
+    const box=existing.get(id) ?? document.createElement('fieldset')
+    const legend=box.firstElementChild ?? document.createElement('legend')
+    legend.textContent=richNames[type]+' '+(index+1)
+    if(!box.firstElementChild) box.append(legend)
+    box.className='rich-block'
+    box.dataset.id=id
+    box.dataset.type=type
+    function field(value,kind,position,suffix){
+      const path={id,...position}
+      const input=old.get(JSON.stringify(path))?.input ?? document.createElement('textarea')
+      if(!input.parentNode){
+        input.className='rich-'+kind
+        input.spellcheck=false
+        input.autocomplete='off'
+        input.rows=kind==='paragraph'?4:2
+        input.oninput=editor.oninput
+        input.oncompositionstart=editor.oncompositionstart
+        input.oncompositionend=editor.oncompositionend
+        box.append(input)
+      }
+      input.setAttribute('aria-label',legend.textContent+suffix)
+      if(input.value!==value){
+        const {selectionStart,selectionEnd}=input
+        input.value=value
+        input.setSelectionRange(selectionStart,selectionEnd)
+      }
+      s.fields.push({input,path,before:value})
+    }
+    if(type==='list') block.items.forEach((text,row)=>field(text,'item',{row},' · Élément '+(row+1)))
+    else if(type==='table') block.rows.forEach((cells,row)=>cells.forEach((text,column)=>
+      field(text,'cell',{row,column},' · Ligne '+(row+1)+', colonne '+(column+1))))
+    else field(block.text,type,{},'')
+    if(blocks.children[index]!==box) blocks.insertBefore(box,blocks.children[index] ?? null)
+  }
+  s.shown=s.client.text
+  richControls(s)
+}
+async function stageRich(s){
+  if(richLength(s)>64000) return
+  // Process deletions first when moving text near the document limit.
+  const changes=s.fields.filter(f=>f.input.value!==f.before)
+  changes.sort((a,b)=>(a.input.value.length-a.before.length)-(b.input.value.length-b.before.length))
+  for(const field of changes){
+    if(s!==active || s.composing || richLength(s)>64000) return
+    const next=field.input.value
+    if(next===field.before) continue
+    check(next.isWellFormed())
+    const a=[...field.before],b=[...next]
+    let i=0,j=a.length,k=b.length
+    while(i<j && i<k && a[i]===b[i]) i++
+    while(j>i && k>i && a[j-1]===b[k-1]){j--;k--}
+    await s.client.editRich({...field.path,index:a.slice(0,i).join('').length,
+      length:a.slice(i,j).join('').length,value:b.slice(i,k).join('')})
+    field.before=next
+  }
+  s.dirty=s.fields.some(f=>f.input.value!==f.before)
+}
+async function richAction(type){
+  const s=active
+  if(!s || s.reader || s.running || s.sending || s.blocked || s.rotating || s.dirty || s.composing || s.transfer) return
+  if(type ? !s.fields : !blank(s) || !s.online) return
+  s.sending=true
+  s.initializing=!type
+  render(s)
+  try{
+    if(type) await s.client.editRich({add:type})
+    else await s.client.initializeRich()
+    if(active!==s) return
+    if(s.online) await s.client.sync()
+    if(active===s) status(s.online?'Synchronisé':'Hors ligne · modifications locales')
+  }catch(error){
+    if(active!==s) return
+    if(error.status===403 || error.status===507 || (type && error.status===409))
+      stop(s,relayError(error)+' Téléchargez votre copie avant de fermer.')
+    else if(error.name==='QuotaExceededError')
+      status('Quota local dépassé. Ajout du bloc non confirmé.',true)
+    else status('Opération non confirmée. Vérifiez le document avant de réessayer.',true)
+  }finally{
+    if(active===s){
+      s.sending=s.initializing=false
+      reflect(s)
+      render(s)
+    }
+  }
+}
+el('rich-init').onclick=()=>richAction()
+for(const type of Object.keys(richNames)) el('rich-add-'+type).onclick=()=>richAction(type)
