@@ -47,15 +47,33 @@ async function sign(data,privateKey) {
   return base64(new Uint8Array(await crypto.subtle.sign('Ed25519',key,data)))
 }
 
-async function verify(encode,body,publicKey) {
+async function verify(encode,body,publicKey,keys) {
   try {
     if (typeof body?.signature!=='string' || body.signature.length!==88) return false
     const bytes = decode64(body.signature)
     if (bytes.length!==64) return false
     const data = encode(body)
-    const key = await importKey(publicKey,'verify')
+    let pending=keys?.get(publicKey)
+    if (!pending) {
+      pending=importKey(publicKey,'verify')
+      if (keys && typeof publicKey==='string' && publicKey.length<=1024) {
+        keys.set(publicKey,pending)
+        pending.catch(()=>{if(keys.get(publicKey)===pending)keys.delete(publicKey)})
+      }
+    }
+    const key=await pending
     return await crypto.subtle.verify('Ed25519',key,bytes,data)
   } catch { return false }
+}
+
+// One directory per client. Only imports are shared, never verification results.
+export function directoryVerifier() {
+  const keys=new Map()
+  return {
+    verifyMessage:(body,pem)=>verify(message,body,pem,keys),
+    verifySnapshot:(body,pem)=>verify(snapshot,body,pem,keys),
+    clear:()=>keys.clear()
+  }
 }
 
 export const signMessage = async (body,key) => sign(message(body),key)

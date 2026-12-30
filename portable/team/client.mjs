@@ -6,7 +6,7 @@ import {descriptionText,editDescription,mergeDescription} from './task-descripti
 import {createProject,addTask,updateTask,commentTask,archiveProject,moveTask} from './tasks.mjs'
 import {validatePdfNotes} from '../documents/pdf-annotations.js'
 import {readRich,createRich,changeRich,checkRichUpdate} from './rich-y.mjs'
-import {signMessage,verifyMessage,signSnapshot,verifySnapshot,base64,decode64} from './web-signatures.mjs'
+import {signMessage,directoryVerifier,signSnapshot,base64,decode64} from './web-signatures.mjs'
 import * as Y from './yjs.mjs'
 import {seal,unseal,randomId,sha256} from '../crypto.js'
 
@@ -118,6 +118,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   const historicalComments=new Map()
   const channel = 'text'
   const trusted = new Map(authors)
+  const {verifyMessage,verifySnapshot,clear:clearPublicKeys}=directoryVerifier()
   const ring = new Map(keys)
   const commentRing = commentKeys instanceof Map ? new Map(commentKeys) : new Map()
   const presenceRing = presenceKeys instanceof Map ? new Map(presenceKeys) : new Map()
@@ -1138,6 +1139,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     source = privateKey = proof = null
     snapshotVerifiedLocally=false
     trusted.clear()
+    clearPublicKeys()
     ring.clear()
     commentRing.clear()
     presenceRing.clear()
