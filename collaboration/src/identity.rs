@@ -23,7 +23,7 @@ pub async fn issue(
     proof: &Proof,
     digest: &[u8],
     snapshot: &str,
-) -> Result<(String, i64, i64), ()> {
+) -> Result<(String, i64, i64, Option<i16>), ()> {
     let Proof {
         org,
         space,
@@ -65,7 +65,7 @@ pub async fn issue(
         .get(0);
     let member = tx
         .query_one(
-            "SELECT d.public_key,m.role FROM public.devices d
+            "SELECT d.public_key,m.role,doc.scoped_login,doc.document_slot FROM public.devices d
          JOIN public.members m USING (org, device)
          JOIN public.documents doc USING (org, space)
          WHERE d.org=$1 AND m.space=$2 AND doc.doc=$3 AND d.device=$4
@@ -74,7 +74,28 @@ pub async fn issue(
         )
         .await
         .map_err(|_| ())?;
-    let key: Vec<u8> = member.try_get(0).map_err(|_| ())?;
+    let signing_key: Vec<u8> = member.try_get(0).map_err(|_| ())?;
+    // The document decides which credential is required. A missing binding
+    // must not turn a scoped login into a legacy device-key login.
+    let key = if member.try_get::<_, bool>(2).map_err(|_| ())? {
+        let login_key: Vec<u8> = tx
+            .query_one(
+                "SELECT public_key FROM public.document_logins
+                 WHERE org=$1 AND space=$2 AND doc=$3 AND device=$4 FOR SHARE",
+                &[org, space, doc, device],
+            )
+            .await
+            .map_err(|_| ())?
+            .try_get(0)
+            .map_err(|_| ())?;
+        if login_key == signing_key {
+            return Err(());
+        }
+        login_key
+    } else {
+        signing_key
+    };
+    let slot: Option<i16> = member.try_get(3).map_err(|_| ())?;
     let role: String = member.try_get(1).map_err(|_| ())?;
     let key =
         VerifyingKey::from_bytes(key.as_slice().try_into().map_err(|_| ())?).map_err(|_| ())?;
@@ -91,5 +112,5 @@ pub async fn issue(
     ).await.map_err(|_| ())?;
     let expires_at: i64 = expiry.try_get(0).map_err(|_| ())?;
     tx.commit().await.map_err(|_| ())?;
-    Ok((role, expires_at, epoch))
+    Ok((role, expires_at, epoch, slot))
 }

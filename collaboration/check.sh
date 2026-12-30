@@ -61,6 +61,7 @@ sql -f migrations/004.sql
 sql -f migrations/005.sql
 sql -f migrations/006.sql
 sql -f migrations/007.sql
+sql -f migrations/008.sql
 if [[ $# == 1 ]]; then
     cargo build --locked --bin guuu-collaboration
     target=$(cargo metadata --format-version=1 --locked --no-deps | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).target_directory")
