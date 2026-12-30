@@ -54,6 +54,16 @@ Les files sont séparées par espace, document, appareil, génération et époqu
 
 Lancer `node tests/browser/team-restart.mjs` après installation de Chromium pour le [test d’interruption](../browser/README.md#reprise-des-profils-collaboratifs).
 
+### Instantanés Yjs vérifiés
+
+Une fois la session synchronisée, un éditeur ou administrateur peut enregistrer un instantané. Une tentative automatique intervient après dix opérations supplémentaires depuis la dernière sauvegarde connue. Le client refuse la sauvegarde si une modification attend encore son accusé ou si la saisie est en cours. Le relais accepte uniquement une séquence continue jusqu’à la dernière opération de texte. Une publication concurrente peut nécessiter une nouvelle synchronisation.
+
+L’instantané contient l’état complet de Yjs chiffré et signé, lié à l’organisation, à l’espace, à la note, à l’auteur, à la génération, au canal, à l’époque et au numéro de la dernière opération incluse. Il est limité à 675 000 octets chiffrés, soit 900 000 caractères base64. Le relais ne conserve que le dernier instantané par flux, compris dans le quota persistant de 32 Mio. Une base précédente sans table d’instantanés reste lisible. Le journal n’est jamais purgé.
+
+À l’ouverture sans opération en attente, le client vérifie l’instantané de l’époque courante. Il reconstruit séparément le préfixe du journal signé et compare l’encodage complet de l’état Yjs octet par octet. Un simple texte identique ne suffit pas. Après validation, il installe l’état puis applique la suite du journal. Si la validation échoue, il reprend depuis le journal sans installer l’état suspect. Une file en attente impose la reprise ordinaire. Ce contrôle ne réduit pas les lectures du journal.
+
+Lancer `node --test tests/team/snapshot.test.mjs` puis `node tests/browser/team-snapshot.mjs` pour le [contrôle de restauration](../browser/README.md#instantanés-yjs).
+
 ## Essai interactif
 
 Après l’installation ci-dessus, exécuter `node tests/team/interactive.mjs` puis ouvrir dans Chromium l’adresse locale affichée. Utiliser une seule page avec des données fictives. Chaque lancement crée trois appareils de test et une nouvelle note vide. Les trois éditeurs partagent la même page, avec un contrôleur qui peut révoquer les appareils. Ils ne représentent pas trois comptes authentifiés.
@@ -81,7 +91,7 @@ Après l’installation ci-dessus, exécuter `node tests/team/interactive.mjs` p
 
 ## Contrat et limites
 
-[client.mjs](client.mjs) applique les [mises à jour Yjs](https://docs.yjs.dev/api/document-updates) 13.6.33, licence [MIT](https://github.com/yjs/yjs/blob/main/LICENSE). Les modifications de texte sont préparées sur une réplique locale maintenue à jour. En cas d’échec de chiffrement ou de file, elle est abandonnée et reconstruite avant la prochaine édition. Le texte visible ne reçoit la modification qu’après mise en file. La file contient les mises à jour chiffrées avec [crypto.js](../../portable/crypto.js). Chaque enveloppe lie organisation, espace, document, génération, canal, appareil, époque, opération et version. Une saisie est limitée à 640 Kio et le message chiffré à 675 000 octets. Le client tire les événements par pages de 128. Le curseur désigne la réception continue des enveloppes validées. Yjs gère les dépendances internes. Aucun instantané ni purge, la reconstruction relit tout le flux.
+[client.mjs](client.mjs) applique les [mises à jour Yjs](https://docs.yjs.dev/api/document-updates) 13.6.33, licence [MIT](https://github.com/yjs/yjs/blob/main/LICENSE). Les modifications de texte sont préparées sur une réplique locale maintenue à jour. En cas d’échec de chiffrement ou de file, elle est abandonnée et reconstruite avant la prochaine édition. Le texte visible ne reçoit la modification qu’après mise en file. La file contient les mises à jour chiffrées avec [crypto.js](../../portable/crypto.js). Chaque enveloppe lie organisation, espace, document, génération, canal, appareil, époque, opération et version. Une saisie est limitée à 640 Kio et le message chiffré à 675 000 octets. Le client tire les événements par pages de 128. Le curseur désigne la réception continue des enveloppes validées. Yjs gère les dépendances internes. Les instantanés sont facultatifs. La vérification indépendante relit le journal, qui reste intégralement conservé.
 
 [relay.mjs](relay.mjs) accepte seulement des POST JSON locaux sans Origin, avec jeton Bearer. [store.mjs](store.mjs) utilise SQLite et des transactions immédiates sur un seul hôte. L’accusé suit la validation de la transaction. Le stockage contient les empreintes des jetons, les métadonnées en clair et les contenus chiffrés. Les lecteurs consultent, les commentateurs écrivent dans le canal de commentaires, les éditeurs écrivent aussi le texte. Seul un administrateur peut retirer un autre appareil ou avancer l’époque. L’initialisation passe par une ligne JSON sur l’entrée standard du processus. Une session HTTP ne conserve aucun droit entre requêtes.
 

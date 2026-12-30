@@ -98,3 +98,20 @@ test('Un texte identique dans un autre état Yjs signé ne constitue pas une res
   await target.sync()
   assert.equal(target.text,source.text)
 })
+
+test('La validation traverse une page entière, puis la rotation impose une nouvelle époque',async t=>{
+  const {source,client,admin,editor,reader,store,query}=await lab(t)
+  for(let i=0;i<128;i++) await source.insert(source.text.length,'a')
+  await source.sync()
+  assert.equal(await source.saveSnapshot(),130)
+  const target=client(reader)
+  assert.equal(await target.restoreSnapshot(),130)
+  assert.equal(target.text,source.text)
+  const {channel,...context}=query
+  store.revoke(admin.token,{...context,target:editor.device})
+  store.rotate(admin.token,context)
+  assert.equal(store.latest(admin.token,{...query,epoch:2}).snapshot,null)
+  assert.throws(()=>store.latest(editor.token,{...query,device:editor.device,epoch:2}),{status:403})
+  await assert.rejects(source.saveSnapshot())
+  assert.equal(source.text,target.text)
+})

@@ -196,3 +196,7 @@ Après installation des modules navigateur, équipe et studio, lancer `node test
 ### Reprise des profils collaboratifs
 
 Lancer `node tests/browser/team-restart.mjs` avec les mêmes dépendances. Le [test](team-restart.mjs) utilise uniquement des profils persistants temporaires et le [relais de laboratoire](../team/README.md#reprise-des-profils-et-du-relais). Il tue le serveur après validation mais avant remise de l’accusé au client, provoque un arrêt brutal des processus Chromium de test via CDP, puis vérifie le rejeu identique et la convergence. Il intercale une frappe au milieu de deux mises à jour reçues, contrôle le verrou inter-onglets, injecte une exception de quota IndexedDB et vérifie la copie privée après retrait ainsi que la quarantaine après reprise. Une panne électrique réelle n’est pas simulée.
+
+## Instantanés Yjs
+
+Après installation des modules équipe, studio et navigateur, lancer `node tests/browser/team-snapshot.mjs`. Le [parcours](team-snapshot.mjs) crée dix opérations, vérifie la sauvegarde automatique signée, ajoute une opération puis redémarre le relais persistant. Un lecteur vierge retrouve la séquence dix puis la modification suivante. Un autre reçoit une copie altérée et récupère le texte depuis le journal. Un éditeur déclenche ensuite la sauvegarde manuelle. Voir les [limites](../team/README.md#instantanés-yjs-vérifiés).
