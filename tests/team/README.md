@@ -9,6 +9,27 @@ node --test tests/team/demo.mjs tests/team/permissions.test.mjs
 
 [demo.mjs](demo.mjs) génère les identités et les clés de test, lance un processus distinct sur un port aléatoire de `127.0.0.1` et supprime son répertoire temporaire à la fin. Ne fournir ni compte, ni fichier personnel, ni configuration de production. Les dépendances npm sont enfermées dans ce dossier et `node_modules/` est exclu de Git. Rien ne rejoint les distributions RC58.
 
+## Trois profils chiffrés
+
+Installer les modules de l’équipe ci-dessus puis exécuter les commandes suivantes sous Linux. Choisir un dossier privé **inexistant**, hors dépôt. Chaque essai utilise de nouveaux kits. Aucun fichier réel ni compte de production.
+
+```bash
+npm ci --prefix tests/studio --ignore-scripts --no-audit
+node tests/team/browser-kits.mjs "$HOME/guuu-kits-essai"
+node tests/team/browser-server.mjs "$HOME/guuu-kits-essai/relay.json"
+```
+
+[La préparation](browser-kits.mjs) génère des identités, des paires Ed25519 et deux clés de contenu de test dans un processus qui termine avant le lancement du serveur. Les fichiers JSON sont en clair dans un dossier privé. `relay.json` contient les rôles, les jetons de test et les clés publiques. Garder les kits individuels séparés du serveur et transmettre chaque kit uniquement à son profil par un canal local de confiance. Ne jamais les publier, les déposer dans le code ou les passer par URL.
+
+1. Ouvrir la même adresse locale dans **trois profils Chromium distincts**. Choisir respectivement `admin-1.json`, `alice-1.json` et `bob-1.json`. Un quatrième profil avec `reader-1.json` peut lire la note.
+2. Saisir une phrase, passer Bob hors ligne puis modifier la fin du texte chez Bob et le début chez Alice. Reconnecter Bob et comparer les trois copies.
+3. Faire une nouvelle saisie hors ligne chez Bob puis retirer son accès depuis le profil administrateur. Bob peut télécharger en clair le texte déjà obtenu. Sa reconnexion doit échouer. Après rotation, fermer les sessions autorisées puis ouvrir les kits `admin-2.json`, `alice-2.json` et éventuellement `reader-2.json`. Ils incluent la clé précédente pour relire l’historique. Ne pas distribuer les kits de seconde époque avant le retrait.
+4. Télécharger les textes utiles avant fermeture. Les modifications en attente restent uniquement en mémoire. Ctrl+C arrête le serveur et détruit le journal temporaire. Supprimer les kits de test après l’essai. Redémarrer avec les mêmes fichiers recréerait les droits initiaux, y compris ceux de Bob.
+
+[Le navigateur](browser.js) utilise Yjs 13.6.33 et [WebCrypto Ed25519](web-signatures.mjs). Il lit le kit localement, chiffre et signe les modifications avant envoi, puis vérifie et déchiffre les messages reçus. [Le serveur](browser-server.mjs) assemble les ressources en mémoire avec esbuild du studio. Il ne sert que la page, sa feuille de style et le module compilé. Le relais SQLite vérifie les signatures indépendamment. Le serveur et le relais ne reçoivent ni clé de contenu ni clé privée via ce protocole. Ils voient les jetons, métadonnées et tailles. Ce laboratoire sur un seul poste suppose un serveur de code et un système local de confiance. Il ne protège pas contre un serveur qui modifierait le JavaScript fourni, un processus lisant les kits sur disque ou un destinataire qui conserverait le contenu reçu.
+
+Lancer `node tests/browser/team-clients.mjs` après installation de Chromium pour le [contrôle à quatre profils](../browser/README.md#coédition-dans-les-navigateurs). La compatibilité des signatures se vérifie avec `node --test tests/team/web-signatures.test.mjs`.
+
 ## Essai interactif
 
 Après l’installation ci-dessus, exécuter `node tests/team/interactive.mjs` puis ouvrir dans Chromium l’adresse locale affichée. Utiliser une seule page avec des données fictives. Chaque lancement crée trois appareils de test et une nouvelle note vide. Les trois éditeurs partagent la même page, avec un contrôleur qui peut révoquer les appareils. Ils ne représentent pas trois comptes authentifiés.
@@ -40,7 +61,7 @@ Après l’installation ci-dessus, exécuter `node tests/team/interactive.mjs` p
 
 [relay.mjs](relay.mjs) accepte seulement des POST JSON locaux sans Origin, avec jeton Bearer. [store.mjs](store.mjs) utilise SQLite et des transactions immédiates sur un seul hôte. L’accusé suit la validation de la transaction. Le stockage contient les empreintes des jetons, les métadonnées en clair et les contenus chiffrés. Les lecteurs consultent, les commentateurs écrivent dans le canal de commentaires, les éditeurs écrivent aussi le texte. Seul un administrateur peut retirer un autre appareil ou avancer l’époque. L’initialisation passe par une ligne JSON sur l’entrée standard du processus. Une session HTTP ne conserve aucun droit entre requêtes.
 
-[signatures.mjs](signatures.mjs) utilise Ed25519 via Node pour signer le contenu chiffré et son contexte, avant attribution du numéro de réception. Le relais et les clients vérifient ces signatures. Le scénario fournit à chaque client un annuaire de confiance distinct par document et entreprise. La signature d’acceptation lie l’appareil, le sujet, la portée, l’époque, l’invitation et le nouveau jeton. L’administrateur doit connaître la clé publique du destinataire. Le service n’établit pas l’identité civile du sujet.
+[signatures.mjs](signatures.mjs) utilise Ed25519 via Node pour signer le contenu chiffré et son contexte, avant attribution du numéro de réception. Le relais les vérifie avec Node et les clients avec WebCrypto. Le scénario fournit à chaque client un annuaire de confiance distinct par document et entreprise. La signature d’acceptation lie l’appareil, le sujet, la portée, l’époque, l’invitation et le nouveau jeton. L’administrateur doit connaître la clé publique du destinataire. Le service n’établit pas l’identité civile du sujet.
 
 [outbox.mjs](outbox.mjs) conserve les enveloppes chiffrées et signées par appareil et génération dans une base SQLite distincte. Les clés et jetons de test sont réinjectés par le scénario. La file par défaut reste volatile si le client ne reçoit pas cette base. Une ancienne époque interdit la republication implicite. La révocation ne peut effacer ce que le destinataire a déjà obtenu.
 

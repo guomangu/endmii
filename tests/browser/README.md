@@ -188,3 +188,7 @@ Depuis la racine, lancer `node tests/browser/sync-restart.mjs` sous Linux. Le te
 ### Archive des notes
 
 Après installation de Chromium, lancer `node tests/browser/sync-archive.mjs` pour la [sauvegarde et la récupération des branches](../../portable/documents/README.md#sauvegarder-les-notes-synchronisées). Deux profils éditent une note. Une publication concurrente puis un verrouillage interrompent chacun une sauvegarde. Le test ferme le laboratoire avant de restaurer l’archive dans Documents vierge, vérifie les refus d’une archive altérée et d’un mot de passe erroné, puis récupère la branche depuis l’historique et vérifie son export texte.
+
+## Coédition dans les navigateurs
+
+Après installation des modules navigateur, équipe et studio, lancer `node tests/browser/team-clients.mjs`. Le [test](team-clients.mjs) provisionne des kits jetables hors serveur et ouvre trois profils auteurs et un lecteur. Il contrôle les trames JSON, la vérification indépendante des signatures, les refus HTTP, la coupure réseau, la convergence, l’export privé et la rotation après retrait de Bob. Les profils et kits temporaires sont supprimés à la fin. Voir la [recette manuelle](../team/README.md#trois-profils-chiffrés).
