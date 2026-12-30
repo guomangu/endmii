@@ -200,3 +200,14 @@ Lancer `node tests/browser/team-restart.mjs` avec les mêmes dépendances. Le [t
 ## Instantanés Yjs
 
 Après installation des modules équipe, studio et navigateur, lancer `node tests/browser/team-snapshot.mjs`. Le [parcours](team-snapshot.mjs) crée dix opérations, vérifie la sauvegarde automatique signée, ajoute une opération puis redémarre le relais persistant. Un lecteur vierge retrouve la séquence dix puis la modification suivante. Un autre reçoit une copie altérée et récupère le texte depuis le journal. Un éditeur déclenche ensuite la sauvegarde manuelle. Voir les [limites](../team/README.md#instantanés-yjs-vérifiés).
+
+## Lecture du journal à froid et à chaud
+
+Lancer `node tests/browser/team-proof.mjs` avec les dépendances navigateur, équipe et studio. Le [test](team-proof.mjs) publie 130 opérations, un instantané puis une opération supplémentaire. Chromium 160.0.8195.19 a effectué les requêtes suivantes avant affichage de la note de 131 opérations.
+
+| Ouverture | Requête de droits et d’instantané | Curseurs demandés à `/pull` |
+|---|---|---|
+| Première validation | 1 appel à `/latest` | 0, 128, 130 |
+| Même profil après redémarrage | 1 appel à `/latest` | 130 |
+
+Le comptage porte sur les requêtes HTTP de reprise avant interrogation périodique. Il ne mesure pas la latence. Chaque lecture peut retourner jusqu’à 128 messages. Le test couvre aussi un autre appareil, un second profil, l’altération d’une preuve, une exception de quota injectée, le remplacement de l’instantané et la révocation du lecteur. Les [limites du cache](../team/README.md#réouverture-avec-preuve-locale) s’appliquent.
