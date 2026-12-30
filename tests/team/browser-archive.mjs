@@ -1,5 +1,5 @@
 // Offline only. The browser server has no release endpoint.
-import {createPublicKey} from 'node:crypto'
+import {createHash,createPublicKey,randomBytes} from 'node:crypto'
 import {closeSync,constants,fstatSync,fsyncSync,lstatSync,mkdtempSync,openSync,
   readSync,rmSync,writeFileSync} from 'node:fs'
 import {dirname,join} from 'node:path'
@@ -81,24 +81,62 @@ function staged(bytes,run){
   }finally{ rmSync(root,{recursive:true,force:true}) }
 }
 
-export function capture(directory){
-  return locked(directory,false,({image,quarantined})=>{
+function original(directory,run){
+  return locked(directory,false,({image,quarantined,store,isolated})=>{
     check(!quarantined())
-    const source=image()
-    return staged(source.bytes,({store,image,isolated})=>{
+    return run(image(),store,isolated)
+  })
+}
+
+export function withOriginal(directory,verify){
+  return original(directory,source=>verify(source))
+}
+
+function checkStamp(db){
+  const rows=db.prepare('SELECT stamp FROM archive_capture LIMIT 2').all()
+  check(rows.length===1 && rows[0].stamp.length===32)
+}
+
+export function capture(directory,freeze=false,beforeFreeze){
+  check(typeof freeze==='boolean' && (!freeze || typeof beforeFreeze==='function'))
+  return original(directory,(source,sourceStore,sourceIsolated)=>{
+    const sourceDigest=createHash('sha256').update(source.bytes).digest('hex')
+    const copy=staged(source.bytes,({db,state,store,image,isolated})=>{
       store.reconcileRestore()
       isolated()
-      const copy=image()
-      check(copy.doc===source.doc && copy.epoch===source.epoch && copy.publicKey===source.publicKey)
-      return copy
+      // Embed the nonce in the constraint as well as the row. The existing
+      // integrity receipt includes the complete sqlite_schema SQL.
+      const nonce=randomBytes(32)
+      db.exec('BEGIN EXCLUSIVE')
+      try{
+        db.exec(`CREATE TABLE archive_capture(stamp BLOB PRIMARY KEY CHECK(stamp=X'${nonce.toString('hex')}')) STRICT`)
+        db.prepare('INSERT INTO archive_capture VALUES(?)').run(nonce)
+        state.changed()
+        db.exec('COMMIT')
+      }catch(error){
+        if(db.isTransaction) db.exec('ROLLBACK')
+        throw error
+      }
+      checkStamp(db)
+      const result=image()
+      check(result.doc===source.doc && result.epoch===source.epoch && result.publicKey===source.publicKey)
+      return {...result,sourceDigest}
     })
+    if(freeze){
+      const saved=beforeFreeze(copy)
+      check(saved!==false && typeof saved?.then!=='function')
+      sourceStore.reconcileRestore()
+      sourceIsolated()
+    }
+    return copy
   })
 }
 
 export function install(bytes,directory){
   check(bytes instanceof Uint8Array && bytes.length>=512 && bytes.length<=max)
   const copy=Buffer.from(bytes)
-  staged(copy,({isolated,image})=>{
+  staged(copy,({db,isolated,image})=>{
+    checkStamp(db)
     isolated()
     check(copy.equals(image().bytes))
   })
@@ -111,8 +149,10 @@ export function release(directory,verify){
     db.exec('BEGIN EXCLUSIVE')
     try{
       isolated()
+      checkStamp(db)
       const input=image()
       check(verify(input)===true && input.bytes.equals(image().bytes))
+      db.exec('DROP TABLE archive_capture')
       check(db.prepare('DELETE FROM quarantine WHERE active=1').run().changes===1)
       state.changed()
       db.exec('COMMIT')
