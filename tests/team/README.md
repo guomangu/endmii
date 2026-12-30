@@ -406,3 +406,5 @@ Chaque opération retenue est chiffrée avec la nouvelle clé et signée par le 
 La reconstruction conserve les limites de taille et de nombre d’opérations du laboratoire. L’ajout de la provenance peut faire dépasser une limite et entraîner un refus. Une archive proche de la limite peut laisser peu de place aux modifications. Ne jamais utiliser un dossier incomplet après interruption.
 
 Tester avec `node --test tests/team/recovery.test.mjs tests/team/browser-structured.test.mjs`, `node tests/browser/team-structured.mjs` et `node tests/browser/team-rebuild-media.mjs`.
+
+Lors d’une nouvelle reconstruction, la provenance renvoie à la dernière archive utilisée. Les attributions déjà historiques restent indicatives. Pour remonter la chaîne des signatures, conserver chaque archive et son secours séparément. Les profils Chromium de `team-structured.mjs` vérifient une seconde perte après édition.
