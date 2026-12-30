@@ -1,7 +1,7 @@
 // Local-only pilot. No Drive cache, remote credentials or network fallback.
 import {createKeys,unlockKeys,randomId,seal,unseal,sha256} from '../crypto.js'
 
-const scope='documents-local-v1'
+const base='documents-local-v1'
 const validId=value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value)
 const draftLimit=2*1024*1024
 const objectName=/^[a-f0-9]{64}\/(head|revisions\/[a-f0-9]{64}|blocks\/[a-f0-9]{64}\/(?:[0-9]|1[0-5]))$/
@@ -9,7 +9,7 @@ const objectName=/^[a-f0-9]{64}\/(head|revisions\/[a-f0-9]{64}|blocks\/[a-f0-9]{
 function check(ok){
   if(!ok) throw Error('Données documentaires locales invalides.')
 }
-function connect(){
+function connect(scope){
   return new Promise((resolve,reject)=>{
     const request=indexedDB.open('guuu-'+scope,1)
     request.onupgradeneeded=()=>{
@@ -20,12 +20,16 @@ function connect(){
   })
 }
 
-export async function openLocal(password){
-  const db=await connect()
+export async function openLocal(password,partition='',active=()=>{}){
+  check(partition==='' || validId(partition))
+  const scope=partition ? base+'-'+partition : base
+  active()
+  const db=await connect(scope)
   const pending=new Set()
   let key,closed=false
   function guard(){
     if(closed) throw Error('Documents verrouillés.')
+    active()
   }
   function close(){
     closed=true
@@ -70,6 +74,7 @@ export async function openLocal(password){
   let space
   try{
     let envelope=await get('profile',scope)
+    guard()
     if(envelope===undefined){
       const created=await createKeys(password,scope)
       // If another tab won initialization, authenticate its envelope instead.
@@ -81,7 +86,9 @@ export async function openLocal(password){
       })
       if(envelope===created.envelope) key=created.key
     }
+    guard()
     key??=await unlockKeys(envelope,password,scope)
+    guard()
     space=await sha256(envelope)
     guard()
   }catch(error){ close(); throw error }
@@ -135,7 +142,7 @@ export async function openLocal(password){
   async function change(id,row){
     await transact('drafts','readwrite',(table,on)=>{
       on(table.get(id),current=>{
-        if(current?.version!==versions.get(id)) throw Error('Brouillon modifié ailleurs. Rouvrez le document.')
+        if(current?.version!==versions.get(id)) throw Object.assign(Error('Brouillon modifié ailleurs. Rouvrez le document.'),{status:409})
         if(row) table.put(row,id)
         else table.delete(id)
       })
