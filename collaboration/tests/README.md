@@ -60,6 +60,20 @@ La saisie respecte la cible de 50 ms. **À 20 éditeurs la convergence dépasse 
 
 Un essai court séparé avec `opt-level = 3` limité au paquet Cargo `curve25519-dalek:4.1.4` du profil de développement a donné 493 et 487 ms de convergence à 20 éditeurs, contre 718 et 688 ms avec les options par défaut. Un autre passage optimisé pendant les essais Chromium a donné 640 et 699 ms. Ces mesures ponctuelles justifient de contrôler la charge de la machine avant de conclure. Ces essais exploratoires précèdent le profil `pilot` actuel.
 
+### Latence à vingt auteurs avec le profil pilot
+
+Sur Linux, PostgreSQL 18.3 et Node 22.23.4, lancer trois fois de suite `bash collaboration/check.sh --notes` sur une machine au repos. Le tableau donne les p95 en millisecondes des trois passages consécutifs, sans nouvelle tentative. Chaque case donne les mesures pour 100 Kio puis 2 Mio, avec 50 ms d’aller-retour simulé. Les tests des clients, les tailles et les cinq vagues restent identiques à la référence.
+
+| Passage | Saisie | Accusé | Convergence |
+| --- | ---: | ---: | ---: |
+| 1 | 9,19 / 28,46 | 133,61 / 165,61 | 277,52 / 289,44 |
+| 2 | 7,92 / 27,10 | 125,15 / 141,84 | 269,74 / 273,61 |
+| 3 | 7,23 / 27,32 | 127,93 / 143,31 | 276,72 / 276,65 |
+
+Pour compter les ouvertures, relever `SELECT sessions FROM pg_stat_database WHERE datname='guuu'` depuis la base `postgres` immédiatement avant et après l’appel à `notes.mjs` dans le cluster privé. Sur le code initial, l’écart était de 1 454 sessions pour 1 448 requêtes HTTP. Avec le pool, les trois passages ont chacun ouvert 36 sessions dont quatre pour la préparation et les contrôles SQL et 32 réparties sur les deux lancements du relais. Les ouvertures ont donc baissé d’environ 97,5 %. La mesure inclut la charge système et ne permet pas d’isoler le gain temporel par connexion.
+
+Les mesures intermédiaires de convergence à vingt auteurs sont conservées pour distinguer les effets des changements. Avec le pool, les lectures partagées et l’optimisation de la seule dépendance de vérification, les trois couples valaient 560 / 481, 521 / 526 et 612 / 555 ms. Le profil `pilot` et la réutilisation des imports de clés publiques ont donné 415 / 477, 519 / 439 et 396 / 432 ms. Le calcul exact de `more` sur la frontière verrouillée a ensuite réduit le trafic de 1 447 à 1 071 requêtes sur ces essais. La cible locale de 500 ms tient sur les six mesures finales. Elle ne constitue pas une garantie en production ou sous charge mixte. L’essai de dix minutes ci-dessus reste celui du binaire antérieur.
+
 ## Connexion OIDC
 
 [oidc.mjs](oidc.mjs) lance un fournisseur synthétique et un relais sur la boucle locale. Chromium suit le parcours avec PKCE S256 et attestation MFA simulée. La preuve de possession de la clé de l’appareil permet une lecture autorisée. Un autre profil, une autre clé, une autre organisation ou un défi déjà consommé doivent échouer. Le retrait du membre bloque la finalisation en attente ainsi que la lecture avec la session existante.
