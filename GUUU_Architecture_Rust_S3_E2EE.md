@@ -373,3 +373,11 @@ Les [recommandations sur les fournisseurs et les quotas](MEDIA_API.md) précisen
 ## Partage autonome facultatif
 
 Publier explicitement une sélection en lecture seule sur une destination privée distincte. Le même lien doit fonctionner à J+30 propriétaire hors ligne, sans identifiant S3 chez le proche. Exiger zéro mutation source, une activation atomique vérifiée, une révocation définitive et la restauration du kit sur un profil vierge du même compte. Garder le mode direct par défaut et les anciens liens. Aucun déploiement ni migration automatique. Voir le [guide](PARTAGE_AUTONOME.md) et la [recette](PARTAGE_RECETTE.md).
+
+## Extension facultative de cloud collaboratif
+
+Après la première version, permettre au propriétaire de conserver des révisions de TXT et Markdown et de les retrouver sur ses appareils sans serveur applicatif. Ne jamais remplacer le fichier source. Préserver les deux contributions après conflit et restaurer sur un profil vierge. Désactiver les écritures sur les cibles dont les préconditions ne sont pas qualifiées.
+
+L’extension d’équipe peut utiliser un service auto-hébergé distinct. Son indisponibilité doit laisser fonctionner le coffre personnel. Séparer strictement invitations nominatives, copies de lecture et accès au stockage. Contrôler les droits par appareil et opération, y compris après reconnexion. Le stockage et le relais ne reçoivent aucun contenu en clair. Ne pas modifier le journal historique pour y inscrire les opérations d’édition.
+
+Qualifier ensuite documents riches et annotations PDF, tâches, projets et agenda, puis la restauration et le fonctionnement en charge. Conditionner DOCX à la licence, à la confidentialité et à la fidélité sur corpus. Toute activation exige des preuves sur la cible concernée. Aucun déploiement, changement de droits ou transfert automatique des données existantes.
