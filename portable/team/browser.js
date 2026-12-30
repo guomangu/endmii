@@ -1345,6 +1345,8 @@ function projectControls(s){
     el('project-name').value=''
     s.projectPanel=projectPanel(el('project-panel'),{
       device:s.device,devices:s.devices,role:s.role,
+      moveTask:(revision,id,status,before)=>submitProject(s,{revision,id,status,before}),
+      saveBoard:(revision,board)=>submitProject(s,{revision,board}),
       taskComments:id=>s.client.taskComments(id),
       commentTask:(id,comment)=>submitProject(s,{id,comment}),
       archiveProject:(revision,archived)=>submitProject(s,{revision,archived}),
@@ -1358,7 +1360,7 @@ function projectControls(s){
   // The journal advances on description edits without changing management fields.
   const version=s.client.after+'-'+writable
   if(version===s.projectView) return
-  s.projectPanel.render(project,writable,s.client.calendar)
+  s.projectPanel.render(project,writable,s.client.calendar,s.client.board)
   s.projectView=version
 }
 async function submitProject(s,change){
@@ -1376,6 +1378,8 @@ async function submitProject(s,change){
     if(!change) await s.client.initializeProject(el('project-name').value.trim())
     else if(archive) await s.client.archiveProject(change.revision,change.archived)
     else if(discussion) await s.client.commentTask(change.id,change.comment)
+    else if(Object.hasOwn(change,'board')) await s.client.saveBoard(change.revision,change.board)
+    else if(Object.hasOwn(change,'before')) await s.client.moveTask(change.revision,change.id,change.status,change.before)
     else if(Object.hasOwn(change,'events')) await s.client.saveCalendar(change.revision,change.events)
     else if(Object.hasOwn(change,'state')) await s.client.saveDescription(change.id,change.state,change.text)
     else if(change.id) await s.client.updateTask(change.id,change.revision,change.input)

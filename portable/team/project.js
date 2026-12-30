@@ -1,3 +1,4 @@
+import {boardPanel} from './board-panel.js'
 import {agendaPanel} from './agenda.js'
 import {viewTasks,progress,stringifyProject} from './tasks.mjs'
 
@@ -22,7 +23,7 @@ function description(task){
     'Priorité '+priorities[task.priority].toLowerCase(),'Ordre '+task.order].join(' · ')
 }
 
-export function projectPanel(root,{device,devices,role,taskComments,commentTask,archiveProject,save,description:readDescription,saveDescription,saveCalendar}){
+export function projectPanel(root,{device,devices,role,saveBoard,moveTask,taskComments,commentTask,archiveProject,save,description:readDescription,saveDescription,saveCalendar}){
   let project,editable=false,editing,busy=false,conflict=false,closed=false,revision
   let available=false,canComment=false
   const meter=node('p','progress')
@@ -125,6 +126,7 @@ export function projectPanel(root,{device,devices,role,taskComments,commentTask,
   root.replaceChildren(title,meter,archive,archiveStatus,create,message,form,node('h3',null,'Mes tâches · '+device),mine,
     node('h3',null,'Tableau'),board,node('h3',null,'Agenda'),calendar)
 
+  const lanes=boardPanel(board,{cards,statuses,moveTask,saveBoard})
   const agenda=agendaPanel(calendar,{cards,save:saveCalendar,device,devices})
 
   function values(){
@@ -380,7 +382,7 @@ export function projectPanel(root,{device,devices,role,taskComments,commentTask,
       parent.append(card)
     }
   }
-  function render(next,writable,events){
+  function render(next,writable,events,layout){
     if(closed) return
     project=next
     available=!!writable && !!project
@@ -390,28 +392,23 @@ export function projectPanel(root,{device,devices,role,taskComments,commentTask,
     controls()
     if(!project) return
     agenda.render(viewTasks(project,'calendar'),events,editable)
+    lanes.render(project,layout,editable)
     if(revision===project.revision) return
     revision=project.revision
     const {done,total}=progress(project)
     meter.textContent=done+' / '+total+' tâches terminées · '+(total?Math.round(100*done/total):0)+' %'
     title.textContent=project.title
-    for(const group of [mine,board]) group.replaceChildren()
+    mine.replaceChildren()
     cards(mine,viewTasks(project,'list',device))
-    const tasks=viewTasks(project,'board')
-    for(const [key,name] of Object.entries(statuses)){
-      const column=node('div')
-      column.append(node('h4',null,name))
-      cards(column,tasks.filter(task=>task.status===key))
-      board.append(column)
-    }
   }
   function clear(){
     closed=true
     busy=false
     project=null
+    lanes.clear()
     agenda.clear()
     reset()
     root.replaceChildren()
   }
-  return {render,clear,remind:agenda.remind,dirty:()=>dirty() || agenda.dirty()}
+  return {render,clear,remind:agenda.remind,dirty:()=>dirty() || lanes.dirty() || agenda.dirty()}
 }
