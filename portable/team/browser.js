@@ -1,3 +1,4 @@
+import {projectPanel} from './project.js'
 import {signAcceptance} from './web-signatures.mjs'
 import {readTransfer,writeTeamRich} from '../documents/team-transfer.js'
 import {teamClient} from './client.mjs'
@@ -277,7 +278,7 @@ function invalidateSelection() {
   if (el('comment-text').value) commentStatus('Texte modifié. Sélectionnez à nouveau le passage.',true)
 }
 async function pullComments(s) {
-  if(active!==s || s.client.pdf || s.client.rich) return
+  if(active!==s || s.client.project || s.client.pdf || s.client.rich) return
   if (active!==s || !s.threads || s.blocked || s.rotating || !s.online || s.dirty || s.composing) return
   try {
     await s.client.syncComments()
@@ -421,7 +422,7 @@ function snapshotStatus(text,error=false,local=false) {
   output.dataset.local=String(local)
 }
 function eligible(s) {
-  return s && s===active && !s.pdfFrame && !s.client.pdf && s.online && !s.blocked && !s.reader && !s.dirty && !s.composing &&
+  return s && s===active && !s.pdfFrame && !s.client.pdf && !s.client.project && s.online && !s.blocked && !s.reader && !s.dirty && !s.composing &&
     !s.sending && !s.rotating && !s.client.pending && s.client.after>0 && !el('workspace').hidden
 }
 async function saveSnapshot(s) {
@@ -453,6 +454,7 @@ function showSource(source) {
 }
 function render(s) {
   pdfControls(s)
+  projectControls(s)
   showSource(s.blocked ? null : s.client.source)
   el('presence').hidden=!s.canShare || s.blocked || s.rotating
   presenceEnabled.disabled=!!s.leaving || !s.online && !s.presence
@@ -495,6 +497,12 @@ function expireDownload(url) {
   },30000)
 }
 function close() {
+  active?.projectPanel?.clear()
+  el('project-panel').replaceChildren()
+  el('project-panel').hidden=el('project-create').hidden=true
+  el('project-create').open=false
+  el('project-name').value=el('project-result').textContent=''
+  el('workspace').classList.remove('project-mode')
   removePdf(active)
   for (const url of downloads) URL.revokeObjectURL(url)
   downloads.clear()
@@ -547,6 +555,7 @@ async function stage(s) {
 // asynchronous verification can interleave with a local input event.
 function reflect(s) {
   if (active!==s || s.dirty || s.composing || s.rotating || s.blocked || el('workspace').hidden) return
+  if(s.client.project) return projectControls(s)
   if(s.client.pdf) return pdfControls(s)
   if(s.client.rich){
     if(s.pdfFrame) removePdf(s)
@@ -587,6 +596,7 @@ async function tick(s) {
   } catch(error) {
     if (s!==active || s.rotating) return
     const reason=relayError(error)
+    if(error.code==='BAD_PROJECT_SUFFIX') return stop(s,'Opération incompatible. Projet partiel en lecture seule.')
     if(error.code==='BAD_PDF_SUFFIX') return stop(s,'Annotation incompatible. Seul le début validé du journal PDF est affiché en lecture seule.')
     if (reason) stop(s,reason+' Téléchargez votre copie avant de fermer.')
     else if (error.name==='QuotaExceededError') stop(s,'Quota local dépassé. Téléchargez votre texte avant de fermer.')
@@ -816,6 +826,13 @@ kit.onchange = async () => {
     try {
       await s.client.sync(); await pullComments(s)
     } catch (error) {
+      if(active===s && error.code==='BAD_PROJECT_SUFFIX' && s.client.project){
+        el('workspace').hidden=false
+        el('start').hidden=true
+        el('admin').hidden=true
+        stop(s,'Opération incompatible. Projet partiel en lecture seule.')
+        return
+      }
       if(active===s && error.code==='BAD_PDF_SUFFIX' && s.client.pdf){
         el('workspace').hidden=false
         el('start').hidden=true
@@ -848,7 +865,7 @@ kit.onchange = async () => {
     el('role').textContent=roles[role]
     el('epoch').textContent='Époque '+epoch
     editor.value=s.shown=preview ?? s.client.text
-    if (!reason && !s.client.rich && !s.client.pdf) paintComments(s)
+    if (!reason && !s.client.rich && !s.client.pdf && !s.client.project) paintComments(s)
     if (s.refreshRoster) {
       await s.refreshRoster()
       if (active!==s) return
@@ -922,7 +939,7 @@ async function revoke(target,label){
 }
 function unfinished() {
   const s=active
-  return s && (s.dirty || s.composing || s.sending || s.inviting || s.saving ||
+  return s && (s.projectPanel?.dirty() || s.dirty || s.composing || s.sending || s.inviting || s.saving ||
     s.transfer?.sending || (s.rotating && !s.blocked) || el('comment-text').value ||
     Array.from(document.querySelectorAll('.reply-text')).some(field=>field.value))
 }
@@ -1282,3 +1299,59 @@ window.addEventListener('message',event=>{
     pdfControls(s)
   }else if(data.kind==='pdf-add' && data.note) void publishPdf(s,data.note)
 })
+
+function projectControls(s){
+  const create=el('project-create')
+  create.hidden=!!s.pdfFrame || !!s.transfer || !blank(s)
+  el('project-init').disabled=!s.online || !!s.sending
+  const project=s.client.project
+  if(!project || s.privatePreview) return
+  if(!s.projectPanel){
+    if(s.pdfFrame) removePdf(s)
+    clearPresence(s)
+    clearComments()
+    s.canShare=s.threads=s.writer=false
+    el('workspace').classList.add('project-mode')
+    el('project-panel').hidden=false
+    el('project-name').value=''
+    s.projectPanel=projectPanel(el('project-panel'),{
+      device:s.device,
+      save:change=>submitProject(s,change)
+    })
+  }
+  const writable=!s.reader && !s.blocked && !s.rotating && s.online
+  const version=project.revision+'-'+writable
+  if(version===s.projectView) return
+  s.projectPanel.render(project,writable)
+  s.projectView=version
+}
+async function submitProject(s,change){
+  check(s===active && s.online && !s.rotating && !s.blocked && !s.reader && !s.sending)
+  if(!change) check(blank(s) && !s.pdfFrame && !s.transfer)
+  s.initializing=!change
+  s.sending=true
+  render(s)
+  try{
+    if(!change) await s.client.initializeProject(el('project-name').value.trim())
+    else if(change.id) await s.client.updateTask(change.id,change.revision,change.input)
+    else await s.client.addTask(change.input)
+    check(active===s)
+  }catch(error){
+    if(active===s && error.status===403) stop(s,'Accès refusé. Conservez votre saisie avant de fermer.')
+    throw error
+  }finally{
+    if(active===s){
+      s.initializing=s.sending=false
+      render(s)
+    }
+  }
+}
+el('project-init').onclick=async()=>{
+  const s=active
+  if(!s || s.sending) return
+  el('project-result').textContent='Création en cours…'
+  try{await submitProject(s)}
+  catch{
+    if(active===s) el('project-result').textContent='Création non confirmée. Vérifiez le nom, la connexion et le contenu de l’espace.'
+  }
+}
