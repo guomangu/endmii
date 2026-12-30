@@ -257,3 +257,7 @@ Lancer `node tests/browser/team-persistent.mjs` avec les dépendances du parcour
 ## Rattachement de deux espaces existants
 
 Lancer `node tests/browser/team-attach.mjs` avec les dépendances du parcours mobile. Le [scénario](team-attach.mjs) vérifie le refus du rattachement implicite et d’une empreinte erronée du kit administrateur (`DOC_HEX64:EMPREINTE_HEX64`), puis conserve le port personnel, deux versions et un brouillon après la liaison explicite. Il compare la sortie de `browser-identity.mjs` au calcul indépendant et vérifie que répéter la même commande de rattachement donne le même résultat. Il laisse volontairement une saisie de test hors ligne pour vérifier que sa file reste sur le port autonome et se synchronise à sa réouverture. Pour un [rattachement manuel](../../portable/team/README.md#rattacher-une-équipe-existante), vider les files avant la bascule.
+
+## Du Drive aux notes et à l’équipe
+
+Avec les dépendances du navigateur, du studio et de la coédition, lancer `node tests/browser/drive-transfer.mjs`. Le [scénario](drive-transfer.mjs) exporte une révision publiée depuis chacun des deux Drive fictifs. Il vérifie les refus, l’aperçu privé, le verrouillage et la confirmation, puis compare les octets téléchargés (BOM et fins de ligne mixtes). Un second profil retrouve la note sans doublon et la partage explicitement dans une équipe vierge.
