@@ -75,6 +75,6 @@ export async function setupLab({registerSession,activate,labOwners}) {
     }
     banner.append(button)
   }
-  status.textContent = 'Essai local · comptes fictifs en mémoire. Exportez avant de recharger.'
+  status.textContent = 'Essai local · comptes fictifs en mémoire. Téléchargez la copie exportée avant de recharger.'
   activate(owners[0])
 }
