@@ -57,7 +57,7 @@ function integer(value,min=1){
 const messageSchema=`CREATE TABLE IF NOT EXISTS messages(
         org TEXT, space TEXT, doc TEXT, generation INTEGER, channel TEXT CHECK(channel IN ('text','comment')),
         seq INTEGER CHECK(seq>0), epoch INTEGER NOT NULL, device TEXT NOT NULL,
-        operation TEXT NOT NULL, v INTEGER NOT NULL CHECK(v=1 OR (channel='text' AND ((v IN (2,3,5,7) AND seq=1) OR (v=4 AND seq>1) OR (v=6 AND seq BETWEEN 2 AND 101) OR (v=8 AND seq BETWEEN 2 AND 4096)))), cipher TEXT NOT NULL, signature TEXT NOT NULL,
+        operation TEXT NOT NULL, v INTEGER NOT NULL CHECK(v=1 OR (channel='text' AND ((v IN (2,3,5,7) AND seq=1) OR (v=4 AND seq>1) OR (v=6 AND seq BETWEEN 2 AND 101) OR (v IN (8,9,10,11) AND seq BETWEEN 2 AND 4096)))), cipher TEXT NOT NULL, signature TEXT NOT NULL,
         PRIMARY KEY(org,space,doc,generation,channel,seq),
         UNIQUE(org,space,doc,generation,channel,epoch,device,operation),
         FOREIGN KEY(org,space,doc,device) REFERENCES devices
@@ -166,10 +166,10 @@ export function openStore(path,persistence){
   }
 
   // The original schema accepts only signed v1 updates. Upgrade it lazily
-  // inside the first successful import transaction, preserving other streams.
-  function allowInitialUpdate(){
+  // inside the first transaction requiring a new version, preserving other streams.
+  function allowVersion(v){
     const {sql}=db.prepare("SELECT sql FROM sqlite_schema WHERE type='table' AND name='messages'").get()
-    if(sql.includes('v IN (2,3,5,7)')) return
+    if(sql.includes(v>=9?'v IN (8,9,10,11)':'v IN (2,3,5,7)')) return
     const snapshots=hasSnapshots()
     db.exec('ALTER TABLE messages RENAME TO prior_messages')
     db.exec(messageSchema)
@@ -196,8 +196,8 @@ export function openStore(path,persistence){
       const {device,generation,channel,operation,epoch,v,cipher}=body
       check(typeof operation==='string' && /^[a-f0-9]{64}$/.test(operation))
       check(initial ? channel==='text' && [2,3,5,7].includes(v) :
-        (channels.includes(channel) && v===1 || channel==='text' && [4,6,8].includes(v)))
-      check(role==='admin' || role==='editor' || role==='commenter' && channel==='comment',403)
+        (channels.includes(channel) && v===1 || channel==='text' && [4,6,8,9,10,11].includes(v)))
+      check(role==='admin' || role==='editor' && v<10 || role==='commenter' && (channel==='comment' || v===9),403)
       check(!blocked,409)
       check(typeof cipher==='string' && cipher.length>0 && cipher.length<=(v>=5?65536:900000))
       const bytes=Buffer.from(cipher,'base64')
@@ -213,17 +213,25 @@ export function openStore(path,persistence){
       }
       if(initial){
         check(!db.prepare(`SELECT 1 FROM messages WHERE ${where} AND generation=? LIMIT 1`).get(...keys,generation),409)
-        allowInitialUpdate()
+        allowVersion(v)
       }else{
         const first=mode(keys,generation)
-        check(v===([3,5,7].includes(first)?first+1:1),409)
+        if(first===7){
+          check(v>=8,409)
+          // The archive operation remains the last entry until an admin
+          // explicitly reopens the project. Never infer state from a client flag.
+          const last=db.prepare(`SELECT v FROM messages WHERE ${stream} ORDER BY seq DESC LIMIT 1`).get(...group)
+          check((last.v===10)===(v===11),409)
+        }else check(v===([3,5].includes(first)?first+1:1),409)
       }
       const {seq}=db.prepare(`SELECT COALESCE(MAX(seq),0)+1 AS seq FROM messages WHERE ${stream}`).get(...group)
       // The signed operation prefix binds a PDF or project change to the observed log.
       // Exact retries have already returned above, even after a later change.
-      if(v===6 || v===8){
+      if(v===6 || v>=8){
         check(parseInt(operation.slice(0,8),16)===seq-1,409)
         check(seq<=(v===6?101:4096),507)
+        if(v===10) check(seq<4096,507)
+        if(v>=9) allowVersion(v)
       }
       db.prepare('INSERT INTO messages(org,space,doc,generation,channel,seq,epoch,device,operation,v,cipher,signature) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
         .run(...group,seq,epoch,device,operation,v,cipher,body.signature)

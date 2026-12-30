@@ -98,8 +98,8 @@ export async function readHistory(kits,archive,revision,password){
           const messages=query.all(channel,after,channel==='text'?limit:counts.comment)
           for(const row of messages){
             const role=roles.get(row.device)
-            check(enrolled.has(row.device) && (role==='admin'||role==='editor'||
-              (role==='commenter' && channel==='comment')))
+            check(enrolled.has(row.device) && (role==='admin'||role==='editor' && row.v<10 ||
+              (role==='commenter' && (channel==='comment'||row.v===9))))
           }
           return {messages}
         }})

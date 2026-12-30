@@ -145,15 +145,18 @@ function validate(db,port,members){
   check(!keys.has('guest') || accepted.has('guest'))
   check(devices.length===roles.size && devices.every(({device,role,len})=>len===32 && roles.get(device)===role))
   const cursors=new Map()
-  let nextVersion=1
+  let nextVersion=1,archived=false
   for(const row of db.prepare('SELECT * FROM messages ORDER BY channel,seq').iterate()){
     const role=roles.get(row.device)
     check(row.channel==='text' || comments && row.channel==='comment')
-    check(role==='admin' || role==='editor' || role==='commenter' && row.channel==='comment')
+    check(role==='admin' || role==='editor' && row.v<10 || role==='commenter' && (row.channel==='comment' || row.v===9))
     if(row.channel==='text' && row.seq===1){
       check([1,2,3,5,7].includes(row.v))
       nextVersion=row.v>=3?row.v+1:1
       if(nextVersion!==1) check(!cursors.has('comment'))
+    }else if(nextVersion===8){
+      check(archived ? row.v===11 : [8,9,10].includes(row.v))
+      archived=row.v===10
     }else check(row.v===nextVersion)
     if(nextVersion===6 || nextVersion===8){
       check(row.seq<=(nextVersion===6?101:4096) && row.cipher.length<=65536 && /^[a-f0-9]{64}$/.test(row.operation))
@@ -180,7 +183,9 @@ function validate(db,port,members){
 function quota(db){
   const {count,size}=db.prepare('SELECT count(*) AS count,coalesce(sum(length(cipher)),0) AS size FROM messages').get()
   const extra=hasSnapshots(db)?db.prepare('SELECT coalesce(sum(length(cipher)),0) AS n FROM snapshots').get().n:0
-  if(count>4096 || size+extra>32*1024*1024) throw Object.assign(Error('Quota du laboratoire atteint.'),{status:507})
+  // Preserve room for one signed reopening even at the storage ceiling.
+  const archived=db.prepare("SELECT v FROM messages WHERE channel='text' ORDER BY seq DESC LIMIT 1").get()?.v===10
+  if(count+(archived?1:0)>4096 || size+extra+(archived?65536:0)>32*1024*1024) throw Object.assign(Error('Quota du laboratoire atteint.'),{status:507})
 }
 
 // These hooks run inside openStore's exclusive connection. A mutation and its
