@@ -352,6 +352,6 @@ Limites de 4 096 opérations, création incluse, 65 536 caractères de charge ch
 
 ### Descriptions Yjs
 
-Le [modèle de description](../../portable/team/task-description.mjs) utilise un Y.Text indépendant pour chaque identifiant de tâche. Les mises à jour empruntent le journal v8 signé et chiffré. Chaque publication consomme une opération du journal, sans changer les révisions des champs de gestion. Utiliser la même version du client sur tous les appareils. Les journaux existants restent lisibles. Un ancien client peut refuser les opérations de description qu’il ne connaît pas.
+Le [modèle de description](../../portable/team/task-description.mjs) utilise un Y.Text indépendant pour chaque identifiant de tâche. Les mises à jour empruntent le journal v8 signé et chiffré. Chaque publication consomme une opération du journal, sans changer les révisions des champs de gestion. Utiliser la même version du client sur tous les appareils. Les journaux existants restent lisibles. Après un accusé perdu, le client relit le journal et peut terminer le premier envoi avant de publier le texte corrigé. Cet état de reprise est limité à la session. Un ancien client peut refuser les opérations de description qu’il ne connaît pas.
 
 Exécuter `node --test tests/team/task-description.test.mjs tests/team/project-description.test.mjs` puis `node tests/browser/team-description.mjs`. Le parcours [à deux appareils](../../portable/team/README.md#description-collaborative) couvre la fusion et l’isolation des tâches.
