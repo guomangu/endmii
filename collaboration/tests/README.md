@@ -41,6 +41,23 @@ Les six groupes subissent ensemble un arrêt réel du relais. Chaque éditeur co
 
 Au retour du relais, le [transport](note-http.mjs) exige le refus des 52 anciennes sessions. Il livre la seconde opération avant la première, répète la seconde puis laisse chaque client rejouer sa file. La relecture paginée vérifie les 535 accusés contre les 379 opérations distinctes du journal, dont 15 opérations initiales, 260 en ligne et 104 hors ligne. Les 156 doublons doivent retrouver leur séquence initiale. Des clients neufs vérifient le contenu final. La durée de reprise inclut les rejeux et la convergence des six groupes successifs après renouvellement des sessions.
 
+### Résultat de la coupure longue
+
+Sur Linux, PostgreSQL 18.3, Node 22.23.4 et binaire de développement par défaut, le relais est resté arrêté 600,100 s. Les 52 anciennes sessions ont été refusées et les 535 accusés ont été retrouvés sans perte ni doublon dans les six journaux. Après renouvellement et contrôle des refus, le rejeu et la relecture des six groupes ont pris 16,886 s au total. Le tableau donne les p95 en millisecondes avant coupure.
+
+| Note | Éditeurs | Saisie | Accusé | Convergence |
+| --- | ---: | ---: | ---: | ---: |
+| 100 Kio | 1 | 4,73 | 104,18 | 253,18 |
+| 100 Kio | 5 | 7,69 | 136,10 | 287,82 |
+| 100 Kio | 20 | 16,15 | 437,43 | 741,49 |
+| 2 Mio | 1 | 5,02 | 91,92 | 235,35 |
+| 2 Mio | 5 | 9,42 | 133,89 | 279,69 |
+| 2 Mio | 20 | 29,55 | 436,86 | 704,19 |
+
+La saisie respecte la cible de 50 ms. **À 20 éditeurs la convergence dépasse la cible de 500 ms** pour les deux tailles. Tous les clients partagent la même machine et le même processus Node. Le délai simulé ne qualifie pas un réseau physique.
+
+Un essai court séparé avec `opt-level = 3` limité au paquet Cargo `curve25519-dalek:4.1.4` du profil de développement a donné 493 et 487 ms de convergence à 20 éditeurs, contre 718 et 688 ms avec les options par défaut. Un autre passage optimisé pendant les essais Chromium a donné 640 et 699 ms. Ces mesures ponctuelles justifient de contrôler la charge de la machine avant de conclure. Les options du dépôt et les contrôles de signature sont inchangés.
+
 ## Connexion OIDC
 
 [oidc.mjs](oidc.mjs) lance un fournisseur synthétique et un relais sur la boucle locale. Chromium suit le parcours avec PKCE S256 et attestation MFA simulée. La preuve de possession de la clé de l’appareil permet une lecture autorisée. Un autre profil, une autre clé, une autre organisation ou un défi déjà consommé doivent échouer. Le retrait du membre bloque la finalisation en attente ainsi que la lecture avec la session existante.
