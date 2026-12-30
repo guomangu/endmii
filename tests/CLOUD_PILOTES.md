@@ -28,6 +28,7 @@ npm run build --prefix tests/studio
 | [Projets et calendrier](studio/README.md#projets-et-agenda) | Garder le serveur du studio sur 8766 | Ouvrir [Projets](http://127.0.0.1:8766/planner.html), déplacer une tâche et exporter le projet JSON puis le calendrier ICS. |
 | [Coédition côté navigateur](team/README.md#trois-profils-chiffrés) | Suivre la préparation des kits hors serveur puis démarrer `tests/team/browser-server.mjs` avec le seul fichier `relay.json`. | Charger un kit local distinct par profil. Vérifier la convergence et le retrait de Bob. |
 | [Commentaires](team/README.md#commentaires-ancrés) | Charger `commenter-1.json` et commenter une sélection | Vérifier la réponse et le détachement après suppression |
+| [Invitation nominative](team/README.md#inviter-camille) | Créer une invitation depuis le profil administrateur puis l’accepter sur un profil distinct | Commenter, retirer l’accès puis ouvrir la nouvelle époque |
 | [Présence temporaire](team/README.md#présence-temporaire) | Activer le partage dans deux profils de test | Vérifier le déplacement du curseur et sa disparition à la coupure |
 | [Copie personnelle vers équipe](../portable/documents/README.md#copier-une-note-vers-une-équipe) | Télécharger la version choisie avec un mot de passe distinct | Prévisualiser sur une note équipe vierge avant confirmation |
 | [Reprise des profils collaboratifs](team/README.md#reprise-des-profils-et-du-relais) | Choisir `--init` dès le premier démarrage et `--resume` après arrêt. | Garder le même profil et le même kit. Après restauration d’un ancien état, utiliser `--restored` pour la quarantaine. |
@@ -62,6 +63,7 @@ node tests/browser/planner.mjs
 node tests/browser/team.mjs
 node tests/browser/team-clients.mjs
 node tests/browser/team-comments.mjs
+node tests/browser/team-invite.mjs
 node tests/browser/team-presence.mjs
 node tests/browser/team-restart.mjs
 node --test tests/team/snapshot.test.mjs

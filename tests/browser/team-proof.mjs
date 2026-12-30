@@ -27,7 +27,7 @@ async function request(route,token,body){
   return res.json()
 }
 
-async function open(context,{hot=false,quota=false,denied=false,kit='reader-1',frontier=130}={}){
+async function open(context,{hot=false,quota=false,denied=false,kit='bob-1',frontier=130}={}){
   const page=await context.newPage()
   page.setDefaultTimeout(12000)
   const pulls=[]
@@ -106,7 +106,7 @@ try{
   await first.close()
   first=await fresh('first')
   const warm=await open(first,{hot:true})
-  await tamper(warm.page,await load('reader-1'))
+  await tamper(warm.page,await load('bob-1'))
   await warm.page.close()
   await (await open(first)).page.close()
   await (await open(first,{hot:true})).page.close()
@@ -119,7 +119,7 @@ try{
   await (await open(first,{frontier:131})).page.close()
   await (await open(first,{frontier:131,hot:true})).page.close()
   const {org,space,doc,device,epoch}=data
-  await request('revoke',data.token,{org,space,doc,device,epoch,generation:1,target:'reader'})
+  await request('revoke',data.token,{org,space,doc,device,epoch,generation:1,target:'bob'})
   await open(first,{denied:true})
   assert.deepEqual(errors,[])
   console.log(JSON.stringify({chromium:first.browser().version(),operations:131,cold:cold.pulls,warm:warm.pulls}))

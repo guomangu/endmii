@@ -223,3 +223,7 @@ Lancer `node tests/browser/team-comments.mjs` avec les mêmes dépendances que p
 ## Présence temporaire
 
 Avec les mêmes dépendances que la coédition, lancer `node tests/browser/team-presence.mjs`. Ce [parcours multi-profils](team-presence.mjs) vérifie le consentement, les positions, l’expiration sans réseau et la confidentialité du [canal temporaire](../team/README.md#présence-temporaire).
+
+## Invitation nominative
+
+Exécuter `node tests/browser/team-invite.mjs` avec les dépendances du pilote équipe. Le [scénario](team-invite.mjs) couvre le refus avant acceptation, l’annulation, l’identité incorrecte, l’usage unique, la reprise du relais et le retrait de l’appareil. La [recette manuelle](../team/README.md#inviter-camille) décrit la distribution des fichiers hors bande.

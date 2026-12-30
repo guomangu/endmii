@@ -133,6 +133,7 @@ try{
   clean(logs)
   // Reproduce the four-device provisioning format used before comments.
   const legacy={...known[4]}
+  legacy.authors=legacy.authors.filter(([device])=>device!=='guest')
   delete legacy.presenceKeys
   await writeFile(path('prior-admin'),JSON.stringify(legacy),{mode:0o600})
   await admin.click('#close')
@@ -142,7 +143,7 @@ try{
   Object.assign(legacy,known[0])
   delete legacy.presenceKeys
   delete legacy.commentKeys
-  legacy.authors=legacy.authors.filter(([device])=>device!=='commenter')
+  legacy.authors=legacy.authors.filter(([device])=>!['guest','commenter'].includes(device))
   await writeFile(join(root,'relay.json'),JSON.stringify(seeds.filter(row=>row.device!=='commenter')),{mode:0o600})
   await writeFile(path('legacy-admin'),JSON.stringify(legacy),{mode:0o600})
   const old=await startBrowserServer(join(root,'relay.json'))
