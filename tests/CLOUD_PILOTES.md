@@ -33,6 +33,7 @@ npm run build --prefix tests/studio
 | [Projets et calendrier](studio/README.md#projets-et-agenda) | Garder le serveur du studio sur 8766 | Ouvrir [Projets](http://127.0.0.1:8766/planner.html), déplacer une tâche et exporter le projet JSON puis le calendrier ICS. |
 | [Coédition côté navigateur](team/README.md#trois-profils-chiffrés) | Suivre la préparation des kits hors serveur puis démarrer `tests/team/browser-server.mjs` avec le seul fichier `relay.json`. | Charger un kit local distinct par profil. Vérifier la convergence et le retrait de Bob. |
 | [Projet partagé](../portable/team/README.md#projet-partagé) | Créer un projet dans une équipe vierge | Attribuer une tâche à un appareil puis la modifier dans deux profils et vérifier la conservation des deux versions. |
+| [Organisation du projet](../portable/team/README.md#organisation-du-projet) | Ouvrir un second profil commentateur | Ajouter une sous-tâche, publier dans la discussion et vérifier la lecture seule après archivage. |
 | [Agenda partagé](../portable/team/README.md#agenda-partagé) | Garder deux profils du projet ouverts | Déplacer une occurrence, réimporter les événements et contrôler la révision sur le second profil. |
 | [Participants et rappels](../portable/team/README.md#participants-et-rappels-locaux) | Renseigner un appareil lecteur | Activer ses rappels puis vérifier la suspension hors connexion. |
 | [Commentaires](team/README.md#commentaires-ancrés) | Charger `commenter-1.json` et commenter une sélection | Vérifier la réponse et le détachement après suppression |
@@ -78,12 +79,13 @@ node tests/browser/studio.mjs
 node tests/browser/planner.mjs
 node tests/browser/team.mjs
 node tests/browser/team-clients.mjs
-node --test tests/team/reminders.test.mjs tests/team/project-calendar.test.mjs tests/team/task-description.test.mjs tests/team/project-description.test.mjs tests/team/project-client.test.mjs tests/team/pdf-client.test.mjs tests/team/rich-y.test.mjs tests/team/rich-client.test.mjs
+node --test tests/team/project-advanced.test.mjs tests/team/reminders.test.mjs tests/team/project-calendar.test.mjs tests/team/task-description.test.mjs tests/team/project-description.test.mjs tests/team/project-client.test.mjs tests/team/pdf-client.test.mjs tests/team/rich-y.test.mjs tests/team/rich-client.test.mjs
 node tests/browser/team-rich.mjs
 node tests/browser/team-pdf.mjs
 node tests/browser/team-project.mjs
 node tests/browser/team-description.mjs
 node tests/browser/team-calendar.mjs
+node tests/browser/team-advanced.mjs
 node tests/browser/team-reminders.mjs
 node tests/browser/team-comments.mjs
 node tests/browser/team-invite.mjs
