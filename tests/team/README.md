@@ -390,7 +390,7 @@ La liste indique le type, les révisions disponibles et l’empreinte de l’ima
 Le [JSON de consultation](history-state.mjs) contient `revision`, `total`, `digest`, `kind` et l’état suivant selon le type.
 
 - **rich** conserve les blocs et textes du modèle riche.
-- **pdf** conserve l’empreinte, le nombre de pages, les annotations et les appareils auteurs dans le même ordre. Le PDF original doit être sauvegardé séparément.
+- **pdf** conserve l’empreinte, les rectangles des pages, les annotations et les appareils auteurs dans le même ordre. Le PDF original doit être sauvegardé séparément.
 - **project** conserve le projet, le tableau, les jalons et l’agenda. Dans `details`, chaque identifiant de tâche donne accès à sa description, ses discussions avec auteurs et son éventuelle référence documentaire. Les notes personnelles, leurs droits et les rappels locaux restent séparés.
 
 **Le fichier exporté est en clair.** Utiliser un nouveau nom JSON dans un dossier privé 0700 sur un système acceptant les liens physiques. La sortie est limitée à 128 Mio et créée en mode 0600 sans écrasement. Les identifiants de tâches, d’appareils et de participants sont sensibles. Le fichier seul ne prouve ni l’origine ni la fraîcheur du contenu. Conserver l’archive signée et protéger le secours sur un support distinct. Les sorties TXT et la reconstruction dans un autre espace restent réservées au journal texte.
