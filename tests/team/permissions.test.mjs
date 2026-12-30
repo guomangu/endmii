@@ -20,8 +20,8 @@ function user(role){
     publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}
   })}
 }
-async function message(user,channel='text',epoch=1){
-  const body={...context(user,epoch),channel,operation:random(),v:1}
+async function message(user,channel='text',epoch=1,v=1){
+  const body={...context(user,epoch),channel,operation:random(),v}
   const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt'])
   const encrypted=await seal(key,new TextEncoder().encode(marker),'lab')
   body.cipher=Buffer.from(encrypted).toString('base64')
@@ -55,12 +55,13 @@ async function lab(t,...users){
     })
     let raw=''
     for await(const chunk of response) raw+=chunk
-    assert.equal(response.statusCode,status)
+    if(Array.isArray(status)) assert.ok(status.includes(response.statusCode))
+    else assert.equal(response.statusCode,status)
     assert.equal(response.headers['cache-control'],'no-store')
     assert.equal(response.headers['access-control-allow-origin'],undefined)
     assert.ok(!raw.includes(marker) && !raw.includes(user.token))
     const result=JSON.parse(raw)
-    if(status!==200) assert.deepEqual(result,{error:status})
+    if(response.statusCode!==200) assert.deepEqual(result,{error:response.statusCode})
     return result
   }
   return {post,restart}
@@ -117,4 +118,45 @@ test('Quarantaine persistante, même si le démarrage fournit des identités',as
   await post('rotate',admin,context(admin),409)
   await restart()
   await post('append',admin,await message(admin),409)
+})
+
+test('Initialisation signée réservée au texte et aux auteurs habilités',async t=>{
+  const admin=user('admin'),editor=user('editor'),reader=user('reader'),commenter=user('commenter')
+  const {post}=await lab(t,admin,editor,reader,commenter)
+  const body=await message(editor,'text',1,2)
+  for(const member of [reader,commenter]) await post('initialize',member,await message(member,'text',1,2),403)
+  await post('initialize',editor,await message(editor,'comment',1,2),400)
+  await post('initialize',editor,await message(editor),400)
+  await post('append',editor,body,400)
+  await post('initialize',editor,{...body,name:marker},400)
+  await post('initialize',editor,{...body,signature:signMessage(body,admin.privateKey)},403)
+  await post('initialize',editor,{...body,signature:signMessage({...body,v:1},editor.privateKey)},403)
+  assert.deepEqual(await post('pull',editor,query(editor),200),{messages:[]})
+  await post('append',commenter,await message(commenter,'comment'),200)
+  await post('initialize',editor,body,409)
+})
+
+test('Une seule initialisation concurrente, rejeu exact après reprise et refus après retrait',async t=>{
+  const admin=user('admin'),editor=user('editor')
+  const {post,restart}=await lab(t,admin,editor)
+  const authors=[admin,editor]
+  const proposals=await Promise.all(authors.map(member=>message(member,'text',1,2)))
+  const results=await Promise.all(authors.map((member,i)=>post('initialize',member,proposals[i],[200,409])))
+  const index=results.findIndex(row=>row.seq===1)
+  assert.notEqual(index,-1)
+  assert.deepEqual(results[1-index],{error:409})
+  const author=authors[index],body=proposals[index]
+  const more=await message(admin)
+  assert.deepEqual(await post('append',admin,more,200),{seq:2})
+  await restart()
+  assert.deepEqual(await post('initialize',author,body,200),{seq:1})
+  await post('initialize',author,{...body,signature:more.signature},403)
+  const changed={...body,cipher:more.cipher}
+  await post('initialize',author,{...changed,signature:signMessage(changed,author.privateKey)},409)
+  const downgrade={...body,v:1}
+  await post('append',author,{...downgrade,signature:signMessage(downgrade,author.privateKey)},409)
+  assert.deepEqual((await post('pull',editor,query(editor),200)).messages,[{...body,seq:1},{...more,seq:2}])
+  await post('revoke',admin,{...context(admin),target:editor.device},200)
+  await post('initialize',editor,proposals[1],403)
+  await post('initialize',admin,proposals[0],409)
 })

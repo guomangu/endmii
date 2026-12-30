@@ -54,6 +54,24 @@ function integer(value,min=1){
   check(Number.isSafeInteger(value) && value>=min)
 }
 
+const messageSchema=`CREATE TABLE IF NOT EXISTS messages(
+        org TEXT, space TEXT, doc TEXT, generation INTEGER, channel TEXT CHECK(channel IN ('text','comment')),
+        seq INTEGER CHECK(seq>0), epoch INTEGER NOT NULL, device TEXT NOT NULL,
+        operation TEXT NOT NULL, v INTEGER NOT NULL CHECK(v=1 OR (v=2 AND seq=1 AND channel='text')), cipher TEXT NOT NULL, signature TEXT NOT NULL,
+        PRIMARY KEY(org,space,doc,generation,channel,seq),
+        UNIQUE(org,space,doc,generation,channel,epoch,device,operation),
+        FOREIGN KEY(org,space,doc,device) REFERENCES devices
+      ) STRICT`
+const snapshotSchema=`CREATE TABLE snapshots(
+        org TEXT NOT NULL, space TEXT NOT NULL, doc TEXT NOT NULL, generation INTEGER NOT NULL,
+        channel TEXT NOT NULL CHECK(channel='text'), frontier INTEGER NOT NULL CHECK(frontier>0),
+        device TEXT NOT NULL, epoch INTEGER NOT NULL, v INTEGER NOT NULL CHECK(v=1),
+        cipher TEXT NOT NULL, signature TEXT NOT NULL,
+        PRIMARY KEY(org,space,doc,generation,channel),
+        FOREIGN KEY(org,space,doc,device) REFERENCES devices,
+        FOREIGN KEY(org,space,doc,generation,channel,frontier) REFERENCES messages
+      ) STRICT`
+
 export function openStore(path,persistence){
   const db=new DatabaseSync(path)
   try{
@@ -90,14 +108,7 @@ export function openStore(path,persistence){
       ) STRICT;
       CREATE UNIQUE INDEX IF NOT EXISTS pending_target ON invitations(org,space,doc,target) WHERE active=1;
       CREATE UNIQUE INDEX IF NOT EXISTS pending_key ON invitations(org,space,doc,publicKey) WHERE active=1;
-      CREATE TABLE IF NOT EXISTS messages(
-        org TEXT, space TEXT, doc TEXT, generation INTEGER, channel TEXT CHECK(channel IN ('text','comment')),
-        seq INTEGER CHECK(seq>0), epoch INTEGER NOT NULL, device TEXT NOT NULL,
-        operation TEXT NOT NULL, v INTEGER NOT NULL CHECK(v=1), cipher TEXT NOT NULL, signature TEXT NOT NULL,
-        PRIMARY KEY(org,space,doc,generation,channel,seq),
-        UNIQUE(org,space,doc,generation,channel,epoch,device,operation),
-        FOREIGN KEY(org,space,doc,device) REFERENCES devices
-      ) STRICT;
+      ${messageSchema};
       PRAGMA user_version=2;
       COMMIT;
     `)
@@ -153,23 +164,51 @@ export function openStore(path,persistence){
     })
   }
 
-  function append(token,body){
+  // The original schema accepts only signed v1 updates. Upgrade it lazily
+  // inside the first successful import transaction, preserving other streams.
+  function allowInitialUpdate(){
+    const {sql}=db.prepare("SELECT sql FROM sqlite_schema WHERE type='table' AND name='messages'").get()
+    if(!sql.includes('CHECK(v=1)')) return
+    const snapshots=hasSnapshots()
+    db.exec('ALTER TABLE messages RENAME TO prior_messages')
+    db.exec(messageSchema)
+    db.exec('INSERT INTO messages SELECT * FROM prior_messages')
+    if(snapshots){
+      db.exec('ALTER TABLE snapshots RENAME TO prior_snapshots')
+      db.exec(snapshotSchema)
+      db.exec('INSERT INTO snapshots SELECT * FROM prior_snapshots; DROP TABLE prior_snapshots')
+    }
+    db.exec('DROP TABLE prior_messages')
+    check(!db.prepare('PRAGMA foreign_key_check').get(),409)
+  }
+
+  function append(token,body){ return write(token,body,false) }
+  function initialize(token,body){ return write(token,body,true) }
+
+  function write(token,body,initial){
     envelope(body,'channel','operation','v','cipher','signature')
     return authorized(token,body,(keys,{role,blocked,publicKey})=>{
       const {device,generation,channel,operation,epoch,v,cipher}=body
       check(typeof operation==='string' && /^[a-f0-9]{64}$/.test(operation))
-      check(channels.includes(channel) && v===1)
+      check(initial ? channel==='text' && v===2 : channels.includes(channel) && v===1)
       check(role==='admin' || role==='editor' || role==='commenter' && channel==='comment',403)
       check(!blocked,409)
       check(typeof cipher==='string' && cipher.length>0 && cipher.length<=900000)
       const bytes=Buffer.from(cipher,'base64')
       check(bytes.length>=29 && bytes.toString('base64')===cipher)
       const group=[...keys,generation,channel]
-      const old=db.prepare(`SELECT seq,cipher FROM messages WHERE ${stream} AND epoch=? AND device=? AND operation=?`)
+      const old=db.prepare(`SELECT seq,cipher,v,signature FROM messages WHERE ${stream} AND epoch=? AND device=? AND operation=?`)
         .get(...group,epoch,device,operation)
-      if(old) check(old.cipher===cipher,409)
+      if(old) check(old.cipher===cipher && old.v===v,409)
       verified(()=>verifyMessage(body,publicKey))
-      if(old) return {seq:old.seq}
+      if(old){
+        check(old.signature===body.signature && (!initial || old.seq===1),409)
+        return {seq:old.seq}
+      }
+      if(initial){
+        check(!db.prepare(`SELECT 1 FROM messages WHERE ${where} AND generation=? LIMIT 1`).get(...keys,generation),409)
+        allowInitialUpdate()
+      }
       const {seq}=db.prepare(`SELECT COALESCE(MAX(seq),0)+1 AS seq FROM messages WHERE ${stream}`).get(...group)
       db.prepare('INSERT INTO messages(org,space,doc,generation,channel,seq,epoch,device,operation,v,cipher,signature) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
         .run(...group,seq,epoch,device,operation,v,cipher,body.signature)
@@ -209,15 +248,7 @@ export function openStore(path,persistence){
       check(frontier===head && total===head,409)
       // Keep the original v2 schema intact until the first authorized write.
       // A failed insert or quota check also rolls back this schema change.
-      if(!hasSnapshots()) db.exec(`CREATE TABLE snapshots(
-        org TEXT NOT NULL, space TEXT NOT NULL, doc TEXT NOT NULL, generation INTEGER NOT NULL,
-        channel TEXT NOT NULL CHECK(channel='text'), frontier INTEGER NOT NULL CHECK(frontier>0),
-        device TEXT NOT NULL, epoch INTEGER NOT NULL, v INTEGER NOT NULL CHECK(v=1),
-        cipher TEXT NOT NULL, signature TEXT NOT NULL,
-        PRIMARY KEY(org,space,doc,generation,channel),
-        FOREIGN KEY(org,space,doc,device) REFERENCES devices,
-        FOREIGN KEY(org,space,doc,generation,channel,frontier) REFERENCES messages
-      ) STRICT`)
+      if(!hasSnapshots()) db.exec(snapshotSchema)
       const previous=db.prepare(`SELECT frontier,epoch,signature FROM snapshots WHERE ${stream}`).get(...group)
       if(previous){
         check(previous.frontier<=frontier && previous.epoch<=epoch,409)
@@ -336,5 +367,5 @@ export function openStore(path,persistence){
       return {blocked:true}
     })
   }
-  return {close:()=>db.close(),seed,append,pull,snapshot,latest,revoke,rotate,invite,cancel,accept,reconcileRestore}
+  return {close:()=>db.close(),seed,append,initialize,pull,snapshot,latest,revoke,rotate,invite,cancel,accept,reconcileRestore}
 }

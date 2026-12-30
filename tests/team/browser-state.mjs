@@ -80,6 +80,7 @@ function validate(db,port){
   const keys=new Map(devices.map(row=>[row.device,row.publicKey]))
   const cursors=new Map()
   for(const row of db.prepare('SELECT * FROM messages ORDER BY channel,seq').iterate()){
+    check(row.v===1 || row.v===2 && row.channel==='text' && row.seq===1 && row.device!=='reader')
     check(row.seq===(cursors.get(row.channel)??0)+1 && verifyMessage(row,keys.get(row.device)))
     cursors.set(row.channel,row.seq)
   }
