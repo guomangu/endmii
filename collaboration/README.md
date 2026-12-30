@@ -21,10 +21,20 @@ Le [script](check.sh) ignore les variables PG héritées. Il crée sous `/tmp` u
 Après installation des dépendances ci-dessus, exécuter `bash collaboration/check.sh --editor` dans un terminal local. Le script affiche l’adresse de la page et le dossier temporaire des kits. Utiliser uniquement des profils de test jetables.
 
 1. Dans un premier profil Chromium, ouvrir l’adresse indiquée et charger `alice-1.json`. Cliquer sur le bouton de connexion puis choisir **alice** dans la fenêtre du fournisseur fictif.
-2. Ouvrir la même adresse dans un second profil et répéter avec `bob-1.json` et **bob**. Modifier la note depuis les deux fenêtres. Pour vérifier la lecture seule, utiliser `reader-1.json` et **reader**.
+2. Ouvrir la même adresse dans un second profil et répéter avec `bob-1.json` et **bob**. Choisir ensemble l’un des formats ci-dessous et modifier le contenu depuis les deux fenêtres. Pour vérifier la lecture seule, utiliser `reader-1.json` et **reader**.
 3. Cliquer sur **Fermer la session** avant de changer de kit. Vérifier la confirmation de déconnexion distante. La reconnexion nécessite une nouvelle authentification. Pour arrêter les deux serveurs et supprimer le cluster et les kits, appuyer sur Entrée dans le terminal. Ne conserver aucune donnée utile dans cet essai.
 
-Le [client Équipe](../portable/team/README.md) utilise ici Axum et PostgreSQL. Les kits contiennent les clés de test sans jeton de session. Ils restent hors des fichiers servis. La file locale peut garder des opérations chiffrées dans IndexedDB. Le cache de preuve accélérée est désactivé pour éviter de conserver une clé locale. Le pilote ne propose ni invitations, ni import, PDF ou projet depuis cet écran. Le parcours SQLite reste disponible séparément.
+Le [client Équipe](../portable/team/README.md) utilise ici Axum et PostgreSQL. Les kits contiennent les clés de test sans jeton de session. Ils restent hors des fichiers servis. La file locale peut garder des opérations chiffrées dans IndexedDB. Le cache de preuve accélérée est désactivé pour éviter de conserver une clé locale. Les invitations, le transfert de notes personnelles et les annotations PDF restent indisponibles sur cet écran. Le parcours SQLite reste disponible séparément.
+
+### Choisir le format
+
+Chaque lancement manuel crée un seul document vierge dans l’espace `essai`. La première publication en fixe le format. Fermer et rouvrir une session conserve ce choix. Pour essayer un autre format, arrêter le banc avec Entrée puis relancer `bash collaboration/check.sh --editor` avec les nouveaux kits. L’arrêt supprime les données du banc précédent.
+
+- **Texte** — écrire directement dans la note.
+- **Document riche** — cliquer sur **Créer un document riche sur cette note vierge**, ajouter un paragraphe puis le modifier à deux. Attendre la synchronisation et comparer les contenus.
+- **Projet** — ouvrir **Créer un projet partagé**, le nommer et confirmer. Créer une tâche attribuée à Alice avec une échéance. Dans son profil, retrouver la même tâche dans Mes tâches, le tableau et l’agenda. Essayer la discussion et créer un événement. En cas de conflit sur une fiche, vérifier les changements distants avant de reprendre la saisie.
+
+Pour contrôler les droits ou retirer un appareil, utiliser le profil d’administration de l’espace `essai`. La session expire après cinq minutes quel que soit le format.
 
 ### Retrait et rotation
 
