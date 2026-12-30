@@ -12,7 +12,7 @@ Le [guide des pilotes](CLOUD_PILOTES.md) regroupe les commandes de lancement et 
 
 Le [studio](studio/README.md) couvre le projet, les échéances, le modèle riche et la copie PDF annotée dans un cadre isolé. Les recettes Node et Chromium sont incluses dans `ci.sh`.
 
-Le [pilote chiffré entre navigateurs](team/README.md#trois-profils-chiffrés) utilise des kits de test hors serveur. La CI contrôle les trames et le retrait d’accès dans quatre profils Chromium.
+Le [pilote chiffré entre navigateurs](team/README.md#trois-profils-chiffrés) utilise des kits de test hors serveur. La CI contrôle les trames et le retrait d’accès dans quatre profils Chromium. [La reprise](browser/README.md#reprise-des-profils-collaboratifs) contrôle les interruptions et le refus de rejeu après retrait.
 
 La [démonstration interactive](team/README.md#essai-interactif) démarre avec `node tests/team/interactive.mjs`. Le [laboratoire de coédition](team/README.md) exécute trois clients Yjs et un relais local isolé sur données fictives. Installation avec `npm ci --prefix tests/team --ignore-scripts`, puis `node --test tests/team/demo.mjs`.
 

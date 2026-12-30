@@ -24,11 +24,35 @@ node tests/team/browser-server.mjs "$HOME/guuu-kits-essai/relay.json"
 1. Ouvrir la même adresse locale dans **trois profils Chromium distincts**. Choisir respectivement `admin-1.json`, `alice-1.json` et `bob-1.json`. Un quatrième profil avec `reader-1.json` peut lire la note.
 2. Saisir une phrase, passer Bob hors ligne puis modifier la fin du texte chez Bob et le début chez Alice. Reconnecter Bob et comparer les trois copies.
 3. Faire une nouvelle saisie hors ligne chez Bob puis retirer son accès depuis le profil administrateur. Bob peut télécharger en clair le texte déjà obtenu. Sa reconnexion doit échouer. Après rotation, fermer les sessions autorisées puis ouvrir les kits `admin-2.json`, `alice-2.json` et éventuellement `reader-2.json`. Ils incluent la clé précédente pour relire l’historique. Ne pas distribuer les kits de seconde époque avant le retrait.
-4. Télécharger les textes utiles avant fermeture. Les modifications en attente restent uniquement en mémoire. Ctrl+C arrête le serveur et détruit le journal temporaire. Supprimer les kits de test après l’essai. Redémarrer avec les mêmes fichiers recréerait les droits initiaux, y compris ceux de Bob.
+4. Télécharger les textes utiles avant fermeture. Attendre « Copie locale chiffrée enregistrée » pour une modification en attente ou la confirmation de synchronisation. En mode éphémère, Ctrl+C détruit le journal et la prochaine origine peut différer. Supprimer les kits de test après l’essai. Redémarrer avec les mêmes fichiers recréerait les droits initiaux, y compris ceux de Bob.
 
 [Le navigateur](browser.js) utilise Yjs 13.6.33 et [WebCrypto Ed25519](web-signatures.mjs). Il lit le kit localement, chiffre et signe les modifications avant envoi, puis vérifie et déchiffre les messages reçus. [Le serveur](browser-server.mjs) assemble les ressources en mémoire avec esbuild du studio. Il ne sert que la page, sa feuille de style et le module compilé. Le relais SQLite vérifie les signatures indépendamment. Le serveur et le relais ne reçoivent ni clé de contenu ni clé privée via ce protocole. Ils voient les jetons, métadonnées et tailles. Ce laboratoire sur un seul poste suppose un serveur de code et un système local de confiance. Il ne protège pas contre un serveur qui modifierait le JavaScript fourni, un processus lisant les kits sur disque ou un destinataire qui conserverait le contenu reçu.
 
 Lancer `node tests/browser/team-clients.mjs` après installation de Chromium pour le [contrôle à quatre profils](../browser/README.md#coédition-dans-les-navigateurs). La compatibilité des signatures se vérifie avec `node --test tests/team/web-signatures.test.mjs`.
+
+### Reprise des profils et du relais
+
+Utiliser le mode persistant dès le premier démarrage pour conserver une origine stable. Préparer **de nouveaux kits** comme indiqué plus haut. Choisir un port local libre et un nouveau dossier privé hors dépôt, distinct des kits. Remplacer le lancement éphémère par la commande suivante.
+
+```bash
+node tests/team/browser-server.mjs --init "$HOME/guuu-relais-test" 18770 "$HOME/guuu-kits-essai/relay.json"
+```
+
+Après Ctrl+C ou un arrêt imprévu, relancer sans réimporter les identités ni rétablir les droits retirés.
+
+```bash
+node tests/team/browser-server.mjs --resume "$HOME/guuu-relais-test"
+```
+
+Ouvrir la même adresse dans le même profil et choisir le même kit. Un seul onglet par appareil et par profil peut écrire. [La file IndexedDB](browser-outbox.mjs) enregistre chaque message signé et chiffré avec une copie privée chiffrée du texte dans une transaction stricte. Une opération sans accusé est renvoyée avec le même identifiant après contrôle des droits. Une opération confirmée est retirée de la file. Limites par file de 4 096 opérations, 8 Mio de messages en base64 et 2 Mio de texte privé en UTF-8. La page limite la saisie à 64 000 unités UTF-16. Le navigateur peut effacer ses données locales. En cas d’échec d’écriture, télécharger immédiatement le texte.
+
+Les files sont séparées par espace, document, appareil, génération et époque. Après retrait ou changement d’époque, rouvrir l’ancien kit dans le profil initial pour télécharger les modifications en attente depuis la copie locale en lecture seule. Aucun envoi de ces modifications n’est autorisé après le refus du relais. Les nouvelles clés n’effacent pas les anciennes files. Les kits restent nécessaires au déchiffrement.
+
+[Le relais persistant](browser-state.mjs) garde dans `team.sqlite` les droits et empreintes de jetons, les messages signés chiffrés, les clés publiques et les métadonnées. Il vérifie droits du répertoire, intégrité, signatures et empreinte à la reprise. Les limites sont de 4 096 messages et 32 Mio de contenu base64. Si l’ouverture échoue, conserver le dossier intact et vérifier son propriétaire, les permissions privées, le port et l’absence de seconde instance. Aucune réparation automatique.
+
+**Après restauration d’une ancienne copie**, utiliser `node tests/team/browser-server.mjs --restored "$HOME/guuu-relais-test"` avant toute ouverture. Cette commande place durablement le relais en quarantaine. Même `--resume` ne la lève pas. Le laboratoire ne peut pas détecter le remplacement par un ancien état complet valide ni une réécriture avec recalcul d’empreinte. Il ne fournit aucune procédure de réconciliation externe.
+
+Lancer `node tests/browser/team-restart.mjs` après installation de Chromium pour le [test d’interruption](../browser/README.md#reprise-des-profils-collaboratifs).
 
 ## Essai interactif
 
