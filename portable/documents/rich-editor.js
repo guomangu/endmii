@@ -1,6 +1,7 @@
-import {createRich,parseRich,stringifyRich,removeBlock,exportHtml} from './rich.js'
+import {createRich,parseRich,stringifyRich,removeBlock,exportHtml,safeLink} from './rich.js'
+import {prepareImage} from './rich-image.js'
 
-const names={heading:'Titre',paragraph:'Paragraphe',list:'Liste',table:'Tableau'}
+const names={heading:'Titre',paragraph:'Paragraphe',list:'Liste',table:'Tableau',link:'Lien',image:'Image'}
 const pageSize=8
 function node(tag,kind,text){
   const el=document.createElement(tag)
@@ -10,13 +11,14 @@ function node(tag,kind,text){
 }
 
 export function richEditor(container,onChange,readOnly=false){
-  let doc, first=0, alert
+  let doc, first=0, alert, draft
   const downloads=new Set()
   container.classList.add('rich-editor')
 
   function clear(){
     for(const url of downloads) URL.revokeObjectURL(url)
     downloads.clear()
+    draft=null
     doc=alert=null
     first=0
     container.hidden=true
@@ -41,12 +43,13 @@ export function richEditor(container,onChange,readOnly=false){
   function issue(){
     alert.textContent='Modification refusée. Vérifiez les caractères et les limites du document (2 Mio maximum).'
   }
-  function change(apply,focus,offset=first){
+  function change(apply,focus,offset=first,confirmed=false){
     const next=value()
     try{
       apply(next)
       stringifyRich(next)
     }catch{ return issue() }
+    if(confirmed) draft=null
     doc=next
     first=Math.min(offset,Math.floor(Math.max(0,doc.blocks.length-1)/pageSize)*pageSize)
     render()
@@ -78,7 +81,116 @@ export function richEditor(container,onChange,readOnly=false){
     }
     return el
   }
+  function imageView(kind,{data,width,height},alt){
+    const img=node('img',kind)
+    img.alt=alt
+    img.width=width
+    img.height=height
+    img.src='data:image/png;base64,'+data
+    return img
+  }
+  function begin(type){
+    if(draft){
+      alert.textContent='Confirmez ou annulez d’abord l’ajout en cours.'
+      draft.querySelector('input').focus()
+      return
+    }
+    const image=type==='image'
+    if(image && doc.blocks.filter(block=>block.type==='image').length>=8){
+      alert.textContent='Un document peut contenir huit images au maximum.'
+      return
+    }
+    alert.textContent=''
+    const panel=draft=node('fieldset','draft')
+    panel.append(node('legend',null,'Ajouter '+(image?'une image':'un lien')))
+    function input(kind,title){
+      const label=node('label',null,title)
+      const control=node('input',kind)
+      control.autocomplete='off'
+      control.spellcheck=false
+      label.append(control)
+      panel.append(label)
+      return control
+    }
+    const desc=input(image?'image-alt':'link-label',image?'Description de l’image':'Texte du lien')
+    const source=input(image?'image-file':'link-url',image?'PNG ou JPEG local, 2 Mio maximum':'Adresse HTTPS')
+    const preview=node('div','preview')
+    preview.setAttribute('aria-live','polite')
+    let prepared,attempt=0
+    const submit=button(type+'-confirm','Confirmer l’ajout',()=>{
+      const text=desc.value.trim()
+      if(!text || text.length>512){
+        alert.textContent='Saisissez un texte de 1 à 512 caractères.'
+        desc.focus()
+        return
+      }
+      const block={id:crypto.randomUUID(),type}
+      if(image){
+        if(!prepared) return
+        Object.assign(block,{alt:text,data:prepared.data,width:prepared.width,height:prepared.height})
+      }else{
+        let url
+        try{ url=safeLink(source.value) }
+        catch{
+          alert.textContent='Adresse refusée. Vérifiez le lien HTTPS.'
+          source.focus()
+          return
+        }
+        Object.assign(block,{label:text,url})
+      }
+      const index=doc.blocks.length
+      change(next=>{
+        next.v=2
+        next.blocks.push(block)
+      },'[data-index="'+index+'"]',Math.floor(index/pageSize)*pageSize,true)
+    })
+    if(image){
+      source.type='file'
+      source.accept='image/png,image/jpeg'
+      submit.disabled=true
+      source.onchange=async()=>{
+        const ticket=++attempt
+        const current=()=>draft===panel && ticket===attempt
+        const guard=()=>{if(!current()) throw new DOMException('Ajout annulé','AbortError')}
+        prepared=null
+        submit.disabled=true
+        alert.textContent=''
+        preview.textContent=''
+        const file=source.files[0]
+        if(!file) return
+        try{
+          preview.textContent='Traitement de l’image…'
+          if(!file.size || file.size>2*1024*1024) throw new RangeError()
+          const result=await prepareImage(file,guard)
+          guard()
+          preview.replaceChildren(imageView('image-preview',result,'Aperçu local'),
+            node('span',null,result.width+' × '+result.height+' pixels'))
+          prepared=result
+          submit.disabled=false
+        }catch{
+          if(!current()) return
+          preview.textContent=''
+          alert.textContent='Image refusée. Choisissez un PNG ou JPEG de 2 Mio et 2 millions de pixels maximum, sans dépasser 2 048 pixels par côté.'
+        }
+      }
+    }else{
+      source.inputMode='url'
+      source.oninput=()=>{
+        try{ preview.textContent=safeLink(source.value) }
+        catch{ preview.textContent='' }
+      }
+    }
+    panel.append(preview,submit,button('cancel','Annuler',()=>{
+      draft=null
+      panel.remove()
+      alert.textContent=''
+      container.querySelector('.rich-add-'+type).focus()
+    }))
+    container.querySelector('.rich-tools').after(panel)
+    desc.focus()
+  }
   function add(type){
+    if(type==='link' || type==='image') return begin(type)
     const block={id:crypto.randomUUID(),type}
     if(type==='list') block.items=['']
     else if(type==='table') block.rows=[['',''],['','']]
@@ -102,13 +214,23 @@ export function richEditor(container,onChange,readOnly=false){
   }
   function renderBlock(block,index){
     const box=node('div','block')
+    box.tabIndex=-1
     box.dataset.type=block.type
     box.dataset.index=index
     const label=names[block.type]+' '+(index+1)
     box.setAttribute('role','group')
     box.setAttribute('aria-label',label)
     box.append(node('span','caption',label))
-    if(block.type==='list'){
+    if(block.type==='link'){
+      const url=safeLink(block.url)
+      box.append(node('p','link-text',block.label),node('bdi','address',url),
+        button('link-open','Ouvrir le lien',()=>{
+          if(confirm('Ouvrir cette adresse dans un nouvel onglet ?\n\n'+url))
+            window.open(url,'_blank','noopener,noreferrer')
+        }))
+    }else if(block.type==='image'){
+      box.append(imageView('image',block,block.alt),node('p','description',block.alt))
+    }else if(block.type==='list'){
       const list=node('ul')
       block.items.forEach((item,i)=>{
         const li=node('li')
@@ -172,10 +294,11 @@ export function richEditor(container,onChange,readOnly=false){
         bar.append(button('add-'+type,'+ '+name,()=>add(type)))
       bar.append(button('export','Exporter en HTML sans commentaires',download))
       container.append(bar)
+      if(draft) container.append(draft)
     }
     if(doc.blocks.length>pageSize){
       const pager=node('div','tools')
-      const move=delta=>{first+=delta;render();container.querySelector('.rich-block textarea').focus()}
+      const move=delta=>{first+=delta;render();container.querySelector('.rich-block').focus()}
       if(first) pager.append(button('previous','Précédents',()=>move(-pageSize)))
       pager.append(node('span',null,'Blocs '+(first+1)+' à '+Math.min(first+pageSize,doc.blocks.length)+' sur '+doc.blocks.length))
       if(first+pageSize<doc.blocks.length) pager.append(button('next','Suivants',()=>move(pageSize)))
