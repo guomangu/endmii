@@ -28,7 +28,7 @@ function status(text,error=false) {
   el('status').dataset.error = String(error)
 }
 function relayError(error) {
-  if (axum && error.status===401) return 'Session expirée. Fermez la session puis reconnectez-vous.'
+  if (axum && error.status===401) return 'Session expirée. Reconnectez-vous.'
   if (error.status===403) return 'Accès refusé.'
   if (error.status===409) return 'Époque expirée, quarantaine ou conflit.'
   if (error.status===507) return 'Quota du relais atteint.'
@@ -104,7 +104,27 @@ async function importRing(keys,epoch,seen) {
   }
   return ring
 }
+// Sign out independently of the aborted editing requests. A late acknowledgement
+// must not change the status of another session or a subsequent login attempt.
+let logoutGeneration=0
+async function revokeSession(token){
+  try {
+    const result=await fetch('/logout',{
+      method:'POST',credentials:'omit',mode:'same-origin',redirect:'error',cache:'no-store',
+      keepalive:true,signal:AbortSignal.timeout(5000),
+      headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:'{}'
+    })
+    return result.status===204
+  } catch { return false }
+}
+function expired(s){
+  if (!axum || !s?.token || active!==s) return false
+  if (Date.now()<s.expiresAt && performance.now()<s.deadline) return false
+  close(true)
+  return true
+}
 async function request(s,route,token,body) {
+  check(!expired(s))
   check(active===s && ['roster','invite','cancel','accept','append','pull','revoke','rotate','snapshot','latest','initialize','presence'].includes(route))
   if (route==='presence') check(s.online && !s.blocked && !s.rotating && (body.cipher==='leave' ? s.leaving : s.presence))
   if (route==='initialize') check((s.transfer?.sending || s.initializing || s.pdfInit) && blank(s))
@@ -114,10 +134,12 @@ async function request(s,route,token,body) {
     signal:AbortSignal.any([s.controller.signal,AbortSignal.timeout(7000)]),
     headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)
   })
+  if (axum && active===s && response.status===401) close(true)
+  check(active===s && !expired(s))
   if (!response.ok) throw Object.assign(Error('Requête refusée'),{status:response.status})
   check(Number(response.headers.get('content-length'))<=120*1024*1024)
   const result = await response.json()
-  check(active===s)
+  check(active===s && !expired(s))
   return result
 }
 
@@ -522,7 +544,11 @@ function expireDownload(url) {
     URL.revokeObjectURL(url)
   },30000)
 }
-function close() {
+function close(timeout=false) {
+  const generation=++logoutGeneration
+  const sessionToken=active?.token
+  const interrupted=axum && sessionToken && unfinished()
+  clearTimeout(active?.expiration)
   preparedLink=null
   el('project-panel').inert=false
   active?.projectPanel?.clear()
@@ -563,7 +589,17 @@ function close() {
   for (const id of ['device','role','epoch','pending','count']) el(id).textContent=''
   el('workspace').hidden = el('close').hidden = true
   el('start').hidden = kit.disabled = false
-  status('Session fermée.')
+  if (!sessionToken) return status('Session fermée.')
+  const message=timeout===true?'Session expirée. Reconnectez-vous.':'Session fermée.'
+  const warning=interrupted?' Saisie non confirmée, la dernière modification peut manquer.':''
+  const pending=message+warning+' Déconnexion distante en attente.'
+  status(pending,!!warning)
+  void revokeSession(sessionToken).then(confirmed=>{
+    if(generation!==logoutGeneration || active) return
+    const notice=confirmed?' Déconnexion confirmée.':' Déconnexion distante non confirmée.'
+    const current=el('status').textContent
+    status((current===pending?message+warning:current)+notice,current!==pending || !!warning || !confirmed)
+  })
 }
 
 // Y.Text positions count UTF-16 code units. Compare code points first so a
@@ -610,6 +646,7 @@ function suspendReminders(s){
 }
 function refreshAfterWake(){
   const s=active
+  if(expired(s)) return
   if(!s?.projectPanel) return
   suspendReminders(s)
   if(!document.hidden && navigator.onLine) void tick(s)
@@ -621,7 +658,7 @@ window.addEventListener('offline',()=>suspendReminders(active))
 window.addEventListener('online',refreshAfterWake)
 
 async function tick(s) {
-  if (s!==active || s.sending || s.transfer || s.running || s.blocked || s.rotating || s.composing) return
+  if (s!==active || expired(s) || s.sending || s.transfer || s.running || s.blocked || s.rotating || s.composing) return
   const generation=s.reminderGeneration, started=Date.now()
   s.running = true
   richControls(s)
@@ -860,10 +897,13 @@ async function authenticate(s,data){
     const response=await fetch('/login/'+route,{
       method:'POST',mode:'same-origin',credentials:'same-origin',cache:'no-store',redirect:'error',
       headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
-      signal:AbortSignal.any([deadline,AbortSignal.timeout(10000)])
+      // A session can already exist when the user closes the login dialog.
+      // Read the late token solely to revoke it; never reopen the editor.
+      signal:route==='finish'?AbortSignal.timeout(10000):AbortSignal.any([deadline,AbortSignal.timeout(10000)])
     })
     if(!response.ok)throw Object.assign(Error('Connexion refusée'),{status:response.status})
     const result=await response.json()
+    if(route==='finish' && deadline.aborted && hex(result.token))void revokeSession(result.token)
     deadline.throwIfAborted()
     return result
   }
@@ -894,14 +934,23 @@ async function authenticate(s,data){
     popup.close()
     const {org,space,doc,device}=data
     const signature=await signLogin({org,space,doc,device},endpoint.origin,challenge,data.privateKey)
-    const {token,role}=await submit('finish',{org,space,doc,device,challenge,signature})
-    check(hex(token) && role===data.role)
+    const started=performance.now()
+    const {token,role,expiresAt}=await submit('finish',{org,space,doc,device,challenge,signature})
+    check(hex(token))
+    s.token=token
+    check(role===data.role && Number.isSafeInteger(expiresAt))
+    s.expiresAt=expiresAt
+    s.deadline=started+300000
+    const delay=Math.min(expiresAt-Date.now(),s.deadline-performance.now())
+    check(delay>0)
+    s.expiration=setTimeout(()=>{if(active===s)close(true)},delay)
     return token
   }finally{popup.close()}
 }
 
 kit.onchange = async () => {
   if (active || !kit.files.length) return
+  ++logoutGeneration
   el('guest-identity').value=el('invitation').value=''
   inviteStatus('accept-status','')
   const file=kit.files[0]
@@ -1092,7 +1141,11 @@ window.addEventListener('beforeunload',event=>{
   if(unfinished()){event.preventDefault();event.returnValue=true}
 })
 
-window.addEventListener('pageshow',event=>{ if(event.persisted) close() })
+window.addEventListener('pageshow',event=>{
+  if(event.persisted && (!axum || active)) close()
+  else expired(active)
+})
+if(axum)window.addEventListener('focus',()=>expired(active))
 const localTeam=document.documentElement.dataset.teamLab==='local' &&
   location.protocol==='http:' && location.hostname==='127.0.0.1' && !!location.port && location.pathname==='/team/'
 let preparedLink=null

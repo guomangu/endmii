@@ -5,6 +5,10 @@ Le client navigateur de coédition réunit l’[interface](browser.html), la [ge
 
 L’[éditeur Équipe sous Axum](../../collaboration/README.md#essayer-léditeur) se teste localement dans deux profils Chromium avec des kits temporaires sans jeton et une connexion OIDC simulée.
 
+Sous Axum, **Fermer la session** efface immédiatement le texte affiché et demande au relais d’invalider uniquement cette session. Si la déconnexion distante n’est pas confirmée, le jeton peut rester valide côté serveur jusqu’à son échéance. Le navigateur verrouille aussi la note à l’échéance de cinq minutes, même hors ligne, et revérifie l’heure au réveil. Le retour par l’historique impose une nouvelle connexion.
+
+Les opérations déjà confirmées dans la file chiffrée restent disponibles après reconnexion avec le même kit, le même profil et la même origine. Une saisie encore en cours au verrouillage peut manquer. Attendre la confirmation locale avant de quitter. Le laboratoire recrée une origine et des kits temporaires à chaque lancement.
+
 Le [pilote PostgreSQL](../../collaboration/README.md) exerce le client v1 par HTTP sur la boucle locale. Un lot de lecture marqué `more: true` impose de poursuivre au dernier numéro reçu, même avec moins de 128 entrées. Une page vide annonçant une suite est invalide. Les relais sans ce champ gardent la pagination historique.
 
 ## Passer de Documents à Équipe
