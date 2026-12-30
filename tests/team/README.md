@@ -118,3 +118,11 @@ Après l’installation ci-dessus, exécuter `node tests/team/interactive.mjs` p
 Le [test des permissions](permissions.test.mjs) exerce les rejets HTTP, les champs inattendus et la reprise de quarantaine. Chaque message persistant doit contenir uniquement les champs du protocole. Ce contrôle ne peut pas empêcher un client autorisé de placer du texte dans un champ permis. Le relais connaît les identifiants, les époques et la taille des messages.
 
 Lancer `node tests/team/load.mjs` séparément sur un hôte disponible. [Le banc](load.mjs) crée un répertoire temporaire par scénario, puis le retire après fermeture de la base. Il émet six lignes JSON. Voir [les mesures et leur portée](../CLOUD_QUALIFICATION.md). Les avertissements de Node sur SQLite sont attendus.
+
+## Initialiser une note vierge
+
+Préparer un nouveau jeu de kits selon [Trois profils chiffrés](#trois-profils-chiffrés). Avec un kit d’administration ou d’édition en ligne, ouvrir le [transfert personnel](../../portable/documents/README.md#copier-une-note-vers-une-équipe) et saisir son mot de passe. Vérifier localement le titre, la révision et le texte, puis confirmer ou annuler. Le laboratoire autorise WebAssembly pour Argon2id. Le fichier reste réutilisable sur une autre équipe avec son mot de passe. La provenance déclarée ne prouve pas l’identité de l’auteur personnel.
+
+La note utilise l’identité et les clés propres aux kits équipe. Le premier message signé v2 chiffre la mise à jour Yjs et la provenance. Le relais réserve cette version à `/initialize`, sous contrôle des droits et dans la transaction qui exige un journal vierge, même si l’éditeur paraît vide. Une réponse perdue déclenche un seul nouvel envoi identique. En cas de doute, conserver le fichier et rouvrir la note pour vérifier la publication. Fermer la session ne rappelle pas une requête déjà transmise. Aucun transfert n’est mis en file hors ligne.
+
+Tester avec `node --test tests/team/initialize.test.mjs tests/team/permissions.test.mjs` puis [le parcours navigateur](../browser/README.md#transfert-personnel).
