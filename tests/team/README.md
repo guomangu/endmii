@@ -403,10 +403,27 @@ Utiliser la [commande de reconstruction](#reconstruire-après-perte-du-relais) a
 
 Chaque opération retenue est chiffrée avec la nouvelle clé et signée par le nouvel administrateur. Les attributions historiques indiquent l’appareil déclaré dans l’archive vérifiée. Les signatures originales restent dans cette archive. Un nom d’appareil identique dans le nouvel espace ne prouve aucune continuité d’identité. Revoir les affectations, les participants et les liens avant de remettre les kits. Une association à une note n’accorde aucun accès à son espace personnel.
 
-Avant publication, la commande relit le nouveau journal et compare son état à la projection vérifiée. Chaque nom de dossier est réservé sans écrasement. Les fichiers sont publiés par liens physiques, le relais après les kits. Une erreur contrôlée annule les fichiers créés. Les deux dossiers ne constituent pas une transaction unique face à une coupure brutale. Dans ce cas, garder les dossiers privés, ne distribuer aucun kit et recommencer depuis l’archive avec deux nouveaux chemins.
+Avant publication, la commande relit le nouveau journal et compare son état à la projection vérifiée. Les deux dossiers complets sont publiés séparément sans écrasement. Le relais ne devient utilisable qu’au dernier renommage de l’image SQLite. En cas d’interruption, suivre la [reprise contrôlée](#reprendre-une-reconstruction-interrompue).
 
 Le client vérifie le préfixe reconstruit entier avant de l’afficher, dans la limite de 32 Mio chiffrés. Les instantanés riches reconstruits sont revérifiés avec le journal sans accélération par preuve locale. La reconstruction conserve les limites de taille et de nombre d’opérations du laboratoire. L’ajout de la provenance peut faire dépasser une limite et entraîner un refus. Une archive proche de la limite peut laisser peu de place aux modifications. Ne jamais utiliser un dossier incomplet après interruption.
 
 Tester avec `node --test tests/team/recovery.test.mjs tests/team/browser-structured.test.mjs`, `node tests/browser/team-structured.mjs` et `node tests/browser/team-rebuild-media.mjs`.
 
 Lors d’une nouvelle reconstruction, la provenance renvoie à la dernière archive utilisée. Les attributions déjà historiques restent indicatives. Pour remonter la chaîne des signatures, conserver chaque archive et son secours séparément. Les profils Chromium de `team-structured.mjs` vérifient une seconde perte après édition.
+
+### Reprendre une reconstruction interrompue
+
+Sur le poste privé Linux, conserver les deux dossiers, les fichiers temporaires et le plan chiffré `.<nom-des-kits>.rebuild-plan` placé à côté du dossier des kits. Ne déplacer, modifier ou distribuer aucun fichier. La procédure est la même pour une note texte, un document riche, des annotations PDF ou un projet.
+
+Si la commande initiale a été interrompue pendant la publication et que `team.sqlite` est absent, reprendre avec la même source, les mêmes chemins absolus, la même révision et le même port. Utiliser le secours à la place de `$kits` si nécessaire. Le mot de passe est redemandé en privé.
+
+```bash
+node tests/team/browser-rebuild.mjs --resume "$kits" "$archive" "$revision" "$nouveaux_kits" "$nouvel_etat" 18773
+node tests/team/browser-server.mjs --resume "$nouvel_etat"
+```
+
+Le [module de publication](rebuild-publish.mjs) contrôle le plan, les destinations et les empreintes avant de poursuivre. Un chemin occupé par un tiers, une substitution ou un plan altéré entraîne un refus. Le fichier de provisionnement des nouveaux kits ne permet pas d’initialiser un autre serveur. Seule l’image finale est utilisable par le serveur.
+
+Une panne avant l’enregistrement du plan ne laisse aucune destination publiée. Recommencer depuis la sauvegarde avec des chemins vierges. Si `team.sqlite` existe déjà, la reconstruction ne doit pas être relancée. Utiliser la commande du serveur avec `--resume`, vérifier l’empreinte d’origine et le contenu avec le nouveau kit administrateur avant toute remise de kit. En cas de doute sur les fichiers présents, préserver les deux dossiers pour diagnostic hors ligne.
+
+Les tests `node --test tests/team/rebuild-resume.test.mjs` provoquent des arrêts forcés sur données fictives. Le protocole suppose un poste de confiance et un système de fichiers local assurant le renommage exclusif et la synchronisation sur disque. Il ne protège pas contre une restauration simultanée de tout le poste à un état antérieur.

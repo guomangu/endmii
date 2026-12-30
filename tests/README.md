@@ -171,3 +171,5 @@ Le [lien entre note et tâche](browser/team-links.mjs) vérifie les accès disti
 Le scénario [rappels locaux](browser/team-reminders.mjs) contrôle la reprise et la révocation avec une horloge pilotée.
 
 La [reconstruction structurée](team/README.md#reconstruction-structurée) vérifie la réouverture et la poursuite du travail dans un espace indépendant.
+
+Le [test de reprise après arrêt forcé](team/rebuild-resume.test.mjs) contrôle la publication des kits et du relais selon la [procédure de reprise](team/README.md#reprendre-une-reconstruction-interrompue).
