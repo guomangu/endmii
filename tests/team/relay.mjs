@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url'
 import {openStore} from './store.mjs'
 
 const limit = 1024 * 1024
-const routes = new Set(['/append','/snapshot','/latest', '/pull', '/revoke', '/rotate', '/invite', '/cancel', '/accept'])
+const routes = new Set(['/append','/initialize','/snapshot','/latest', '/pull', '/revoke', '/rotate', '/invite', '/cancel', '/accept'])
 const decode = bytes => JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes))
 
 // Requests are flat. JSON.parse alone silently drops duplicate names, allowing

@@ -12,7 +12,7 @@ import {startRelay} from './relay.mjs'
 import {browserState} from './browser-state.mjs'
 
 const limit=1024*1024
-const routes=new Set(['/append','/snapshot','/latest','/pull','/revoke','/rotate'])
+const routes=new Set(['/append','/initialize','/snapshot','/latest','/pull','/revoke','/rotate'])
 const one=values=>values?.length===1 ? values[0] : undefined
 function check(ok){
   if(!ok) throw Error('Configuration du laboratoire refusée.')
