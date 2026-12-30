@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url'
 import {browserState} from './browser-state.mjs'
 import {openStore} from './store.mjs'
 
-const roles=new Map(Object.entries({admin:'admin',alice:'editor',bob:'editor',reader:'reader',commenter:'commenter',guest:'commenter'}))
+const baseRoles={admin:'admin',alice:'editor',bob:'editor',reader:'reader',commenter:'commenter'}
 const channels=['keys','commentKeys','presenceKeys']
 const basename=(device,n)=>device+'-'+n+'.json'
 const receipt=n=>'.epoch-'+n+'.receipt.json'
@@ -42,12 +42,16 @@ function signed(kits){
   return Buffer.from(JSON.stringify(['GUUU-selective-kits-v1',kits]))
 }
 function validate(kits,n,admin){
+  const roles=new Map(Object.entries(baseRoles))
+  if(admin.members) for(const member of admin.members) roles.set(member.device,member.role)
+  else roles.set('guest','commenter')
   const names=new Set()
-  const expected=['org','space','doc','device','role','token','privateKey','selective','authors','epoch',...channels].sort().join()
+  const expected=['org','space','doc','device','role','token','privateKey','selective','authors','epoch',...channels,...(admin.members?['members']:[])].sort().join()
   const authors=new Map(admin.authors)
   check(authors.size===roles.size && admin.authors.length===roles.size)
   for(const kit of kits){
     check(Object.keys(kit).sort().join()===expected && kit.selective===true && kit.epoch===n &&
+      JSON.stringify(kit.members)===JSON.stringify(admin.members) &&
       kit.org===admin.org && kit.space===admin.space && kit.doc===admin.doc && hex(kit.doc) &&
       hex(kit.token) && !names.has(kit.device) && roles.get(kit.device)===kit.role &&
       JSON.stringify(kit.authors)===JSON.stringify(admin.authors))
@@ -70,30 +74,51 @@ function validate(kits,n,admin){
   check(names.has('admin'))
 }
 
-export function rotate(kitsDir,stateDir,epoch,beforeCommit=()=>{},beforePublish=()=>{}){
-  check(Number.isInteger(epoch) && epoch>=1 && epoch<6)
+export function rotate(kitsDir,stateDir,epoch,beforeCommit=()=>{},beforePublish=()=>{},issue=null){
+  check(Number.isInteger(epoch) && epoch>=1 && epoch<=13)
   const state=browserState({directory:stateDir,create:false})
   const store=openStore(state.path,state)
   try{
     state.ready()
     check(state.selective)
     const existing=directory(kitsDir)
-    const next=epoch+1
-    const expected=['.pending-'+next,'relay.json','guest-public.json','guest-identity.json',...[...roles.keys()].map(d=>basename(d,1))]
-    for(let n=2;n<=next;n++) expected.push('epoch-'+n,receipt(n))
-    check(existing.every(name=>expected.includes(name)))
-    check(!existing.includes('.pending-'+next) || !existing.includes('epoch-'+next))
-    const initial=[...roles.keys()].map(device=>{
+    const next=issue ? epoch : epoch+1
+    const admin=read(join(kitsDir,'admin-1.json'))
+    const members=admin.members
+    const base=Object.keys(baseRoles)
+    if(members){
+      check(Array.isArray(members) && members.length>=1 && members.length<=8 &&
+        JSON.stringify(members)===JSON.stringify(state.members))
+    }else{
+      check(!issue && !state.members?.length)
+      base.push('guest')
+    }
+    check(next<=base.length+(members?.length??0))
+    const expected=['.pending-'+next,'relay.json',...base.map(d=>basename(d,1))]
+    if(!members) expected.push('guest-public.json','guest-identity.json')
+    const initial=base.map(device=>{
       const kit=read(join(kitsDir,basename(device,1)))
       check(kit.device===device)
       return kit
     })
-    const admin=initial[0]
+    for(const {device,role,subject,publicKey} of members??[]){
+      check(/^g_[a-f0-9]{16}$/.test(device) && ['reader','commenter','editor'].includes(role))
+      expected.push(device+'-public.json',device+'-identity.json')
+      for(let n=1;n<=epoch;n++) expected.push(basename(device,n))
+      const identity=read(join(kitsDir,device+'-identity.json'))
+      check(identity.device===device && identity.role===role && identity.subject===subject &&
+        identity.publicKey===publicKey && new Map(admin.authors).get(device)===publicKey &&
+        identity.epoch===1 && identity.org===admin.org && identity.space===admin.space && identity.doc===admin.doc)
+      initial.push({...admin,device,role,token:identity.token,privateKey:identity.privateKey})
+    }
+    for(let n=2;n<=next;n++) expected.push('epoch-'+n,receipt(n))
+    check(existing.every(name=>expected.includes(name)))
+    check(!existing.includes('.pending-'+next) || !existing.includes('epoch-'+next))
     validate(initial,1,admin)
     const {org,space,doc,device,token}=admin
     const context={org,space,doc,device,epoch,generation:1}
     const roster=store.roster(token,context)
-    check(roster.blocked && roster.epoch===epoch)
+    check(roster.blocked===!issue && roster.epoch===epoch)
     const active=roster.devices.map(row=>{
       const kit=initial.find(k=>k.device===row.device)
       check(kit && row.role===kit.role && new Map(admin.authors).get(row.device)===row.publicKey)
@@ -101,11 +126,21 @@ export function rotate(kitsDir,stateDir,epoch,beforeCommit=()=>{},beforePublish=
       return row.device
     }).sort()
     check(active.includes('admin') && new Set(active).size===active.length)
+    // A newly accepted member gets the verified admin history for the
+    // preceding epoch, never the administrator's token or signing key.
+    function previousKit(history,target){
+      const previous=history.find(k=>k.device===target)
+      if(previous) return previous
+      check(members?.some(member=>member.device===target))
+      const original=initial.find(k=>k.device===target)
+      const previousAdmin=history.find(k=>k.device==='admin')
+      return {...original,epoch:previousAdmin.epoch,...Object.fromEntries(channels.map(field=>[field,previousAdmin[field]]))}
+    }
     let prior=initial
     for(let n=2;n<=next;n++){
       const dest=join(kitsDir,'epoch-'+n)
       const proof=join(kitsDir,receipt(n))
-      if(n===next && !existing.includes('epoch-'+n)){
+      if(!issue && n===next && !existing.includes('epoch-'+n)){
         const stage=join(kitsDir,'.pending-'+n)
         const staging=existing.includes('.pending-'+n)
         const partial=staging?directory(stage):[]
@@ -114,7 +149,7 @@ export function rotate(kitsDir,stateDir,epoch,beforeCommit=()=>{},beforePublish=
         const first=partial.length ? read(join(stage,basename('admin',n))) : null
         const fresh=channels.map(field=>first?first[field][n-1][1]:randomBytes(32).toString('base64'))
         const issued=active.map(device=>{
-          const previous=prior.find(k=>k.device===device)
+          const previous=previousKit(prior,device)
           check(previous)
           const kit={...previous,epoch:n}
           channels.forEach((field,i)=>{kit[field]=[...previous[field],[n,fresh[i]]]})
@@ -146,13 +181,21 @@ export function rotate(kitsDir,stateDir,epoch,beforeCommit=()=>{},beforePublish=
       validate(issued,n,admin)
       check(verify(null,signed(issued),new Map(admin.authors).get('admin'),Buffer.from(read(proof),'base64')))
       for(const kit of issued){
-        const previous=prior.find(k=>k.device===kit.device)
+        const previous=previousKit(prior,kit.device)
         check(previous && kit.token===previous.token && kit.privateKey===previous.privateKey)
         for(const field of channels)
           check(JSON.stringify(kit[field].slice(0,-1))===JSON.stringify(previous[field]))
       }
-      if(n===next) check(JSON.stringify(files)===JSON.stringify(active.map(d=>basename(d,n))))
+      if(!issue && n===next) check(JSON.stringify(files)===JSON.stringify(active.map(d=>basename(d,n))))
       prior=issued
+    }
+    if(issue){
+      check(active.includes(issue) && members.some(member=>member.device===issue))
+      const kit=previousKit(prior,issue)
+      validate([prior.find(k=>k.device==='admin'),kit],epoch,admin)
+      write(join(kitsDir,basename(issue,epoch)),kit)
+      sync(kitsDir)
+      return {device:issue,epoch}
     }
     beforeCommit()
     return store.rotateLocal(token,context)
@@ -161,9 +204,11 @@ export function rotate(kitsDir,stateDir,epoch,beforeCommit=()=>{},beforePublish=
 
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   try{
-    check(process.argv.length===5 && /^[1-5]$/.test(process.argv[4]))
-    rotate(process.argv[2],process.argv[3],Number(process.argv[4]))
-    console.log('Rotation locale validée.')
+    const issue=process.argv.length===7 && process.argv[5]==='--issue'
+    check((process.argv.length===5 || issue) && /^(?:[1-9]|1[0-3])$/.test(process.argv[4]))
+    if(issue) check(/^g_[a-f0-9]{16}$/.test(process.argv[6]))
+    rotate(process.argv[2],process.argv[3],Number(process.argv[4]),undefined,undefined,issue?process.argv[6]:null)
+    console.log(issue?'Kit local délivré.':'Rotation locale validée.')
   }catch{
     console.error('Rotation refusée. Vérifiez les dossiers, le relais arrêté et l’époque actuelle.')
     process.exitCode=1
