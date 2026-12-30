@@ -218,6 +218,8 @@ Le comptage porte sur les requêtes HTTP de reprise avant interrogation périodi
 
 Après installation des dépendances navigateur, studio et équipe, lancer `node tests/browser/team-transfer.mjs`. Le [scénario](team-transfer.mjs) copie une ancienne version Markdown sans modifier la source, vérifie les refus et l’annulation puis confronte deux confirmations et perd un accusé. Un profil vierge relit la note après redémarrage.
 
+Lancer `node tests/browser/team-rich-transfer.mjs` pour le [transfert riche](team-rich-transfer.mjs). Le parcours compare les blocs avant et après édition en équipe, contrôle les refus et le verrouillage, puis vérifie le dédoublonnage du retour dans les notes.
+
 ## Commentaires ancrés
 
 Lancer `node tests/browser/team-comments.mjs` avec les mêmes dépendances que pour la coédition. Le [parcours](team-comments.mjs) contrôle les permissions, la conservation de l’ancrage après insertion, le détachement, les réponses et l’absence de commentaires dans le téléchargement TXT. Voir la [recette manuelle](../team/README.md#commentaires-ancrés).
