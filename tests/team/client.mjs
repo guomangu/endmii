@@ -1,6 +1,6 @@
 import {signMessage,verifyMessage,signSnapshot,verifySnapshot,base64,decode64} from './web-signatures.mjs'
 import * as Y from 'yjs'
-import {seal,unseal,randomId} from '../../portable/crypto.js'
+import {seal,unseal,randomId,sha256} from '../../portable/crypto.js'
 
 function check(ok) {
   if (!ok) throw new Error('Message collaboratif invalide')
@@ -20,7 +20,7 @@ function sameBytes(a,b) {
 
 // Un journal par appareil et document. Par défaut sa durée de vie est celle
 // de la session. Un Map réutilisé permet de rejouer les enveloppes au sync.
-export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys,privateKey,authors,request,outbox=new Map(),canReceive=()=>true,onReceive}) {
+export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys,privateKey,authors,request,role,proof,outbox=new Map(),canReceive=()=>true,onReceive}) {
   const channel = 'text'
   const trusted = new Map(authors)
   const ring = new Map(keys)
@@ -35,7 +35,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     Y.applyUpdate(state,update)
     if (trial) Y.applyUpdate(trial,update)
   }
-  let seen = new Set()
+  let seen = new Set(), snapshotVerifiedLocally=false
   function active() {
     if (!state) throw new Error('Client fermé')
   }
@@ -163,8 +163,8 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     check(epoch===expectedEpoch && !outbox.size && canReceive())
   }
 
-  // Rebuild from signed journal entries alone. Never decode a snapshot as a
-  // Yjs update before comparing it against the complete independently built state.
+  // A cache miss requires rebuilding the entire signed journal prefix and
+  // comparing its canonical state before applying the snapshot to Yjs.
   async function verifyPrefix(frontier,expected,guard) {
     const replay = new Y.Doc(), identities = new Set()
     let cursor = 0
@@ -192,6 +192,53 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     } finally { replay.destroy() }
   }
 
+  // The cache authenticates entries against this exact binding. It is never
+  // an authorization source or a replacement for snapshot signature checks.
+  async function proofBinding(body,guard) {
+    if(!proof || !['admin','editor','reader','commenter'].includes(role)) return null
+    const directory=[...trusted].sort(([a],[b])=>a<b?-1:a>b?1:0)
+    if(!directory.every(([id,pem])=>label(id) && typeof pem==='string')) return null
+    const fields=['org','space','doc','device','epoch','generation','frontier','channel','v','cipher','signature']
+    const digest=await sha256(JSON.stringify(fields.map(field=>body[field])))
+    guard()
+    // Bump with the pinned dependency or any change to the prefix verifier.
+    return JSON.stringify(['GUUU-team-proof-v1','13.6.33',org,space,doc,generation,epoch,
+      channel,device,role,directory,digest])
+  }
+
+  async function cachedPrefix(binding,frontier,guard) {
+    if(!binding) return null
+    guard()
+    try {
+      const entries=await proof.read(binding)
+      guard()
+      if(!Array.isArray(entries) || entries.length!==frontier) return null
+      const identities=new Set()
+      for(const id of entries) {
+        check(typeof id==='string' && id.length<=256 && !identities.has(id))
+        const [version,author,operation]=JSON.parse(id)
+        check(positive(version) && version<=epoch && ring.has(version) &&
+          label(author) && trusted.has(author) &&
+          typeof operation==='string' && /^[a-f0-9]{64}$/.test(operation) &&
+          JSON.stringify([version,author,operation])===id)
+        identities.add(id)
+      }
+      check(identities.size===frontier)
+      return identities
+    } catch {
+      guard()
+      return null
+    }
+  }
+
+  async function remember(binding,identities,guard) {
+    if(!binding) return
+    guard()
+    try { await proof.write(binding,[...identities]) }
+    catch { /* Quota or cache failures never invalidate a verified replay. */ }
+    guard()
+  }
+
   function saveSnapshot() {
     const expectedEpoch=epoch
     const guard=()=>snapshotGuard(expectedEpoch)
@@ -203,7 +250,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       const bytes=Y.encodeStateAsUpdate(state)
       try {
         check(bytes.length+29<=675000)
-        await verifyPrefix(after,bytes,guard)
+        const identities=await verifyPrefix(after,bytes,guard)
         guard()
         body.cipher=base64(await seal(ring.get(epoch),bytes,snapshotContext(body)))
         guard()
@@ -214,6 +261,9 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         const result=await request('snapshot',token,{...body})
         guard()
         check(result.frontier===after)
+        const binding=await proofBinding(body,guard)
+        await remember(binding,identities,guard)
+        guard()
         return after
       } finally { bytes.fill(0) }
     })
@@ -229,6 +279,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       guard()
       if (snapshot===null) return 0
       const body={...snapshot}
+      check(Object.keys(body).length===11)
       check(Object.entries(scope).every(([k,v])=>body[k]===v))
       check(body.v===1 && label(body.device) && body.epoch===epoch && positive(body.frontier))
       check(typeof body.cipher==='string' && body.cipher.length<=900000)
@@ -238,7 +289,10 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       let candidate,mirror
       try {
         guard()
-        const identities=await verifyPrefix(body.frontier,bytes,guard)
+        const binding=await proofBinding(body,guard)
+        const cached=await cachedPrefix(binding,body.frontier,guard)
+        guard()
+        const identities=cached ?? await verifyPrefix(body.frontier,bytes,guard)
         guard()
         candidate=new Y.Doc()
         mirror=new Y.Doc()
@@ -246,6 +300,9 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         Y.applyUpdate(mirror,bytes)
         check(!candidate.store.pendingStructs && !candidate.store.pendingDs)
         check(sameBytes(Y.encodeStateAsUpdate(candidate),bytes))
+        if(!cached) await remember(binding,identities,guard)
+        guard()
+        snapshotVerifiedLocally=!!cached
         state.destroy()
         trial?.destroy()
         state=candidate
@@ -264,6 +321,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
 
   return {
     insert:(index,value) => replace(index,0,value),replace,sync,saveSnapshot,restoreSnapshot,
+    get snapshotVerifiedLocally() { return snapshotVerifiedLocally },
     get text() { active(); return state.getText(channel).toString() },
     get pending() { return outbox.size },
     get after() { return after },
@@ -272,13 +330,15 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       check(positive(next) && next > epoch && key?.algorithm?.name === 'AES-GCM')
       ring.set(next,key)
       epoch = next
+      snapshotVerifiedLocally=false
     },
     close() {
       state?.destroy()
       trial?.destroy()
       trial = null
       state = token = null
-      privateKey = null
+      privateKey = proof = null
+      snapshotVerifiedLocally=false
       trusted.clear()
       ring.clear()
       seen.clear()
