@@ -60,7 +60,6 @@ async function assets(shared){
   const {build}=createRequire(new URL('../studio/package.json',import.meta.url))('esbuild')
   const result=await build({
     absWorkingDir:fileURLToPath(base),entryPoints:['browser.js'],
-    nodePaths:[fileURLToPath(new URL('node_modules',import.meta.url))],
     bundle:true,write:false,platform:'browser',target:'chrome130',format:'esm',
     legalComments:'eof',logLevel:'silent',metafile:true
   })

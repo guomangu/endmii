@@ -10,7 +10,6 @@ Environnement vérifié sous Linux avec Node 22.23.4, npm 10 et Python 3. Le té
 npm ci --prefix tests/browser --ignore-scripts --no-audit
 tests/browser/node_modules/.bin/playwright install chromium --only-shell
 npm ci --prefix portable/team --ignore-scripts --no-audit
-npm ci --prefix tests/team --ignore-scripts --no-audit
 npm ci --prefix tests/studio --ignore-scripts --no-audit
 npm run build --prefix tests/studio
 ```
