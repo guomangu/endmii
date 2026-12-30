@@ -1,3 +1,4 @@
+import {decodeRich} from './rich.js'
 import {createKeys, unlockKeys, seal, unseal, randomId} from '../crypto.js'
 import {openDocuments} from './documents.js'
 import {documentObjects} from './document-objects.js'
@@ -12,6 +13,12 @@ const maxVersions = 4096
 const valid = id => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id)
 function check(ok) {
   if (!ok) throw Error('Archive documentaire invalide, incomplète ou trop volumineuse')
+}
+
+function validateRich(item,bytes) {
+  if (item.format !== 'rich') return
+  check(typeof item.name === 'string' && item.name.toLowerCase().endsWith('.guuu.json'))
+  if (!item.deleted) decodeRich(bytes)
 }
 
 // Every branch must reach the unique original without cycles or missing parents.
@@ -80,6 +87,7 @@ export async function packArchive(local,password) {
       check(versions.length < maxVersions)
       const {bytes,...meta} = await session.read(match[1],match[2])
       parts.push(bytes)
+      validateRich(meta,bytes)
       versions.push({...meta,length:bytes.length})
       size += bytes.length
       check(size <= limit)
@@ -137,7 +145,9 @@ export async function restoreArchive(local,password,bytes) {
     const objects = documentObjects(options)
     const heads = documentHeads({...options,objects})
     for (const item of index.versions) {
-      await objects.write({...item,bytes:plain.subarray(offset,offset+item.length)})
+      const payload = plain.subarray(offset,offset+item.length)
+      validateRich(item,payload)
+      await objects.write({...item,bytes:payload})
       offset += item.length
     }
     for (const chain of chains) {
