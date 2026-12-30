@@ -271,6 +271,7 @@ async fn journal() {
     assert_eq!(rest[0].seq, head + 4);
     verify(&mut db).await;
     wire::publish(&mut db).await;
+    structured_limits(&mut db).await;
     tokio::time::timeout(
         std::time::Duration::from_secs(10),
         expired_while_waiting(&mut db),
@@ -387,4 +388,82 @@ async fn expired_while_waiting(db: &mut Client) {
         wait_for_expiry
     );
     assert!(matches!(result, Err(Error::Unauthenticated)));
+}
+
+async fn structured_limits(db: &mut Client) {
+    let mut scope = actor("south", "a", 1);
+    db.batch_execute(
+        "INSERT INTO documents(org,space,doc) VALUES
+          ('south','shared','comments'), ('south','shared','pdf'), ('south','shared','project'), ('south','shared','reserve')",
+    )
+    .await
+    .unwrap();
+    scope.doc = "comments".into();
+    let comment = Operation {
+        channel: "comment".into(),
+        ..packet(1)
+    };
+    assert_eq!(append(db, &scope, &comment, None).await.unwrap(), 1);
+    let change = |version: i32, head: i64| Operation {
+        version,
+        op: format!("{head:08x}{version:056x}"),
+        ..packet(2)
+    };
+    assert!(matches!(
+        initialize(db, &scope, &change(3, 0)).await,
+        Err(Error::Conflict)
+    ));
+
+    for (doc, initial, edit, before) in [
+        ("pdf", 5, 6, 99_i64),
+        ("project", 7, 8, 4094_i64),
+        ("reserve", 7, 8, 4095_i64),
+    ] {
+        scope.doc = doc.into();
+        let seed = change(initial, 0);
+        assert_eq!(initialize(db, &scope, &seed).await.unwrap(), 1);
+        // Build complete, gap-free fixtures near the limits in one SQL statement.
+        db.execute(
+            "INSERT INTO messages(org,space,doc,generation,channel,seq,epoch,device,op,version,payload,signature,public_key)
+             SELECT org,space,doc,generation,channel,n,epoch,device,
+                    lpad(to_hex(n-1),8,'0') || repeat('0',56),$2,payload,signature,public_key
+             FROM messages CROSS JOIN generate_series(2::bigint,$3) AS n
+             WHERE org='south' AND space='shared' AND doc=$1 AND seq=1",
+            &[&doc,&edit,&before],
+        ).await.unwrap();
+        db.execute(
+            "UPDATE documents SET head=$2 WHERE org='south' AND space='shared' AND doc=$1",
+            &[&doc, &before],
+        )
+        .await
+        .unwrap();
+        if doc == "reserve" {
+            assert!(matches!(
+                append(db, &scope, &change(10, before), None).await,
+                Err(Error::Quota)
+            ));
+            assert_eq!(
+                append(db, &scope, &change(edit, before), None)
+                    .await
+                    .unwrap(),
+                4096
+            );
+            continue;
+        }
+        let op = change(if initial == 7 { 10 } else { edit }, before);
+        assert_eq!(append(db, &scope, &op, None).await.unwrap(), before + 1);
+        assert_eq!(initialize(db, &scope, &seed).await.unwrap(), 1);
+        let next = change(if initial == 7 { 11 } else { edit }, before + 1);
+        assert_eq!(append(db, &scope, &next, None).await.unwrap(), before + 2);
+        assert_eq!(append(db, &scope, &op, None).await.unwrap(), before + 1);
+        assert!(matches!(
+            append(db, &scope, &change(edit, before + 2), None).await,
+            Err(Error::Quota)
+        ));
+        assert!(matches!(
+            append(db, &scope, &change(edit, before - 1), None).await,
+            Err(Error::Conflict)
+        ));
+        assert_eq!(pull(db, &scope, "text", before, 3).await.unwrap().len(), 2);
+    }
 }
