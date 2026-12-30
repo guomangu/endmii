@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-30T22:19:31+01:00_
+_Dernière mise à jour : 2026-12-30T22:24:40+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -50,5 +50,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucun environnement OIDC/MFA, PostgreSQL et S3 de qualification fourni. Reprendre avec identités fictives et infrastructure isolée autorisée, vérifier distribution des clés et réconciliation des droits avant activation.
 - [-] **Cloud · Qualification des distributions** (`BLOCKED` — 2026-12-30T18:54:12+01:00)
   - Appareils Windows et Android, BrowserOS et chaîne de signature non disponibles. Reprendre sur installations autorisées avec la recette tests/CLOUD_QUALIFICATION.md et une revue indépendante.
-- [ ] **Cloud · Convergence des essais Chromium en CI** (`IN_PROGRESS` — 2026-12-30T22:19:31+01:00)
-  - Résoudre la course entre lien et archivage et comparer précisément les pixels des captures masquées sous charge en conservant les exigences de confidentialité.
+- [ ] **Cloud · Authentification OIDC et MFA du pilote** (`IN_PROGRESS` — 2026-12-30T22:24:40+01:00)
+  - Ouvrir une session du relais depuis un fournisseur OIDC de test local avec contrôle du facteur renforcé et de la possession de la clé de l’appareil.
