@@ -168,3 +168,9 @@ Sur un compte Windows vierge du runner GitHub uniquement, `rc58-dpapi.ps1` ajout
 Après préparation de Chromium, lancer `node tests/browser/cloud-s3.mjs`. Deux contextes vierges partagent une clé documentaire éphémère. Le test signe les requêtes pour `docs.s3.example.invalid` puis réécrit cette seule origine vers le [fournisseur en mémoire](s3-provider.mjs). Page et stockage utilisent deux ports HTTP distincts sur 127.0.0.1. Chromium gère les prévols OPTIONS et l’exposition des ETag. Le fournisseur vérifie le corps et la signature SigV4 pour le nom logique. Il ne reproduit ni TLS distant ni IAM.
 
 Le test synchronise les deux auteurs juste avant le remplacement conditionnel. Une seule tête gagne, la branche concurrente reste lisible. Une coupure après écriture doit laisser une seule nouvelle version. La qualification échoue si les préconditions sont ignorées ou l’ETag caché. Les données sont fictives et disparaissent à l’arrêt.
+
+### Résolution de conflits
+
+Lancer `node tests/browser/sync-lab.mjs` pour la [recette à deux fenêtres](../../portable/documents/README.md#comparer-deux-versions-dans-le-navigateur). Le premier navigateur crée une enveloppe chiffrée de 184 octets. Le [serveur local](sync-lab.mjs) accepte cette initialisation une seule fois et ne conserve aucun état sur disque. L’adresse et les données de test sont temporaires.
+
+Après installation de Playwright, lancer `node tests/browser/sync.mjs`. Le test contrôle deux profils dont un écran de 390 pixels, le refus d’une autre origine et d’un mot de passe incorrect, la comparaison périmée, la récupération après fermeture, la copie indépendante, la publication conditionnelle et le verrouillage pendant une lecture.
