@@ -1,6 +1,7 @@
-//! Transactional storage only. The caller authenticates the subject and device,
-//! and verifies the v1 Ed25519 envelope against its enrolled key before append.
-//! Do not expose these functions directly as a network protocol.
+//! Trusted storage calls are separate from the session-authenticated v1 API.
+//! Only append_session and pull_session may be exposed by the test relay.
+use base64::{Engine, engine::general_purpose::STANDARD};
+use ed25519_dalek::{Signature, VerifyingKey};
 use tokio_postgres::{Client, Row, Transaction};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,6 +41,8 @@ pub enum Error {
     Stale,
     Conflict,
     Divergent,
+    Unauthenticated,
+    Signature,
     Database(tokio_postgres::Error),
 }
 
@@ -71,6 +74,76 @@ impl Access {
             self.head
         }
     }
+}
+
+// Keep the session locked for the full transaction. The subject comes
+// exclusively from the issuer, never from the request.
+async fn authorize(
+    tx: &Transaction<'_>,
+    digest: Option<&[u8]>,
+    s: &Scope,
+) -> Result<Access, Error> {
+    let Some(hash) = digest else {
+        return access(tx, s).await;
+    };
+    if hash.len() != 32 || !s.subject.is_empty() {
+        return Err(Error::Unauthenticated);
+    }
+    let row = tx
+        .query_opt(
+            "SELECT subject FROM public.sessions
+         WHERE digest=$1 AND org=$2 AND space=$3 AND doc=$4 AND device=$5
+           AND issued_at <= clock_timestamp() AND expires_at > clock_timestamp()
+         FOR SHARE",
+            &[&hash, &s.org, &s.space, &s.doc, &s.device],
+        )
+        .await?
+        .ok_or(Error::Unauthenticated)?;
+    let mut scope = s.clone();
+    scope.subject = row.try_get("subject")?;
+    let a = access(tx, &scope).await?;
+    check_time(tx, digest).await?;
+    Ok(a)
+}
+
+// A transaction timestamp would remain frozen during lock contention.
+async fn check_time(tx: &Transaction<'_>, digest: Option<&[u8]>) -> Result<(), Error> {
+    if let Some(hash) = digest {
+        let valid: bool = tx
+            .query_one(
+                "SELECT issued_at <= clock_timestamp() AND expires_at > clock_timestamp()
+             FROM public.sessions WHERE digest=$1",
+                &[&hash],
+            )
+            .await?
+            .try_get(0)?;
+        if !valid {
+            return Err(Error::Unauthenticated);
+        }
+    }
+    Ok(())
+}
+
+fn verify(s: &Scope, op: &Operation, public_key: &[u8]) -> Result<(), Error> {
+    let key = VerifyingKey::from_bytes(public_key.try_into().map_err(|_| Error::Signature)?)
+        .map_err(|_| Error::Signature)?;
+    let signature = Signature::from_slice(&op.signature).map_err(|_| Error::Signature)?;
+    let signed = serde_json::to_vec(&(
+        "GUUU-team-message-v1",
+        &s.org,
+        &s.space,
+        &s.doc,
+        &s.device,
+        s.epoch,
+        s.generation,
+        &op.op,
+        &op.channel,
+        op.version,
+        STANDARD.encode(&op.payload),
+    ))
+    .map_err(|_| Error::Invalid)?;
+    key.verify_strict(&signed, &signature)
+        .map_err(|_| Error::Signature)
 }
 
 // One linearization point per space. Always lock it *before* reading
@@ -148,6 +221,27 @@ pub async fn append(
     op: &Operation,
     expected: Option<i64>,
 ) -> Result<i64, Error> {
+    append_inner(client, None, s, op, expected).await
+}
+
+/// The issuer supplies the subject. Pass an empty Scope.subject.
+pub async fn append_session(
+    client: &mut Client,
+    digest: &[u8],
+    s: &Scope,
+    op: &Operation,
+    expected: Option<i64>,
+) -> Result<i64, Error> {
+    append_inner(client, Some(digest), s, op, expected).await
+}
+
+async fn append_inner(
+    client: &mut Client,
+    digest: Option<&[u8]>,
+    s: &Scope,
+    op: &Operation,
+    expected: Option<i64>,
+) -> Result<i64, Error> {
     if op.op.len() != 64
         || !op
             .op
@@ -162,11 +256,14 @@ pub async fn append(
         return Err(Error::Invalid);
     }
     let tx = client.transaction().await?;
-    let a = access(&tx, s).await?;
+    let a = authorize(&tx, digest, s).await?;
     match a.role.as_str() {
         "admin" | "editor" => (),
         "commenter" if op.channel == "comment" => (),
         _ => return Err(Error::Forbidden),
+    }
+    if digest.is_some() {
+        verify(s, op, &a.public_key)?;
     }
     let existing=tx.query_opt("SELECT seq,epoch,device,public_key,op,channel,version,payload,signature
         FROM public.messages WHERE org=$1 AND space=$2 AND doc=$3 AND generation=$4 AND device=$5 AND op=$6 AND channel=$7 AND epoch=$8",
@@ -176,6 +273,7 @@ pub async fn append(
         if prev.epoch != s.epoch || prev.public_key != a.public_key || prev.operation != *op {
             return Err(Error::Divergent);
         }
+        check_time(&tx, digest).await?;
         tx.commit().await?;
         return Ok(prev.seq);
     }
@@ -216,6 +314,7 @@ pub async fn append(
         ],
     )
     .await?;
+    check_time(&tx, digest).await?;
     tx.commit().await?;
     Ok(seq)
 }
@@ -229,11 +328,34 @@ pub async fn pull(
     after: i64,
     limit: i64,
 ) -> Result<Vec<Message>, Error> {
+    pull_inner(client, None, s, channel, after, limit).await
+}
+
+/// The issuer supplies the subject. Pass an empty Scope.subject.
+pub async fn pull_session(
+    client: &mut Client,
+    digest: &[u8],
+    s: &Scope,
+    channel: &str,
+    after: i64,
+    limit: i64,
+) -> Result<Vec<Message>, Error> {
+    pull_inner(client, Some(digest), s, channel, after, limit).await
+}
+
+async fn pull_inner(
+    client: &mut Client,
+    digest: Option<&[u8]>,
+    s: &Scope,
+    channel: &str,
+    after: i64,
+    limit: i64,
+) -> Result<Vec<Message>, Error> {
     if !matches!(channel, "text" | "comment") || after < 0 || !(1..=128).contains(&limit) {
         return Err(Error::Invalid);
     }
     let tx = client.transaction().await?;
-    let a = access(&tx, s).await?;
+    let a = authorize(&tx, digest, s).await?;
     let head = a.cursor(channel);
     if after > head {
         return Err(Error::Conflict);
@@ -271,6 +393,7 @@ pub async fn pull(
     {
         return Err(Error::Conflict);
     }
+    check_time(&tx, digest).await?;
     tx.commit().await?;
     Ok(batch)
 }
