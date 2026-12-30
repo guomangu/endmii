@@ -1,5 +1,5 @@
 // Pilot: one in-memory revision, immutable 4 MiB blocks followed by its manifest.
-import {seal,unseal,sha256} from './crypto.js'
+import {seal,unseal,sha256} from '../crypto.js'
 
 const blockSize=4*1024*1024
 const maxSize=64*1024*1024

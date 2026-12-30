@@ -1,5 +1,5 @@
 // Pilote personnel isolé. Seule une tête confirmée désigne la version courante.
-import {randomId} from './crypto.js'
+import {randomId} from '../crypto.js'
 import {documentObjects} from './document-objects.js'
 import {documentHeads} from './document-heads.js'
 
