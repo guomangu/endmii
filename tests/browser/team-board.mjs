@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
-import {mkdtemp,rm,realpath} from 'node:fs/promises'
+import {mkdtemp,rm,realpath,stat} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join,dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -10,7 +10,13 @@ import {startBrowserServer} from '../team/browser-server.mjs'
 // Keep both synthetic kits and Chromium profiles outside every Git checkout.
 const scratch=await realpath(tmpdir())
 for(let dir=scratch;;dir=dirname(dir)){
-  await assert.rejects(realpath(join(dir,'.git')),{code:'ENOENT'},'TMPDIR doit être hors du dépôt')
+  const git=join(dir,'.git')
+  try{
+    if(!(await stat(git)).isFile()) await stat(join(git,'HEAD'))
+    throw Error('TMPDIR doit être hors du dépôt')
+  }catch(error){
+    if(error.code!=='ENOENT')throw error
+  }
   if(dirname(dir)===dir)break
 }
 process.env.TMPDIR=scratch
