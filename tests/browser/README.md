@@ -1,5 +1,7 @@
 # Aperçu web
 
+Le [projet du studio](../studio/README.md) se teste avec `node tests/browser/planner.mjs` après compilation. Le scénario vérifie les trois vues au clavier, le rôle lecteur, le retour JSON et la répétition du même calendrier depuis un navigateur configuré au Québec.
+
 Le [studio local](../studio/README.md) se vérifie après compilation avec `node tests/browser/studio.mjs`. Les documents et PDF sont synthétiques, les ressources viennent uniquement des fichiers de test.
 
 Depuis la racine, `node tests/browser/cloud-documents.mjs` utilise des contextes Chromium vierges et intercepte toutes les requêtes. Les modules viennent du disque, aucun serveur ni compte réel ne sont nécessaires. Le parcours couvre le brouillon après fermeture, les versions et la restauration d’une archive sur un autre profil. Installer les dépendances et Chromium comme dans `tests/ci.sh`.
