@@ -1,7 +1,8 @@
 import * as pdfjs from 'pdfjs-dist/build/pdf.mjs'
 import * as pdfWorker from 'pdfjs-dist/build/pdf.worker.mjs'
 import {jsPDF} from 'jspdf'
-import {savePdfNotes,openPdfNotes} from '../../portable/documents/pdf-annotations.js'
+import {drawShape,pdfPoint} from './pdf-drawing.js'
+import {savePdfNotes,openPdfNotes,validatePdfNotes} from '../../portable/documents/pdf-annotations.js'
 
 // Keep parsing inside the opaque, network-disabled frame. No worker URL.
 globalThis.pdfjsWorker = pdfWorker
@@ -30,7 +31,7 @@ export function mountPdf(root) {
     return node
   }
   element('h2',null,'Annoter un PDF')
-  element('p',null,'8 Mio et 20 pages maximum. 100 annotations de 120 caractères maximum. L’original et la copie exportée sont en clair. La copie convertit les pages en images JPEG sans texte sélectionnable, formulaires actifs ni signatures valides. Ce procédé ne permet pas de masquer définitivement des données.')
+  element('p',null,'8 Mio et 20 pages maximum. 100 annotations maximum. Chaque commentaire est limité à 120 caractères. L’original et la copie exportée sont en clair. La copie convertit les pages en images JPEG sans texte sélectionnable, formulaires actifs ni signatures valides. Ce procédé ne permet pas de masquer définitivement des données.')
   const bar = element('div')
   bar.className = 'toolbar'
   function field(title,id,tag='input') {
@@ -47,6 +48,11 @@ export function mountPdf(root) {
   const zoom = field('Zoom','zoom','select')
   for (const scale of [1,1.5,2]) zoom.add(new Option(scale*100+' %',String(scale)))
   const rotate = element('button','rotate','Tourner de 90°',bar)
+  const tool=field('Outil','tool','select')
+  tool.add(new Option('Commentaire','note'))
+  tool.add(new Option('Surlignage rectangulaire','highlight'))
+  tool.add(new Option('Tracé libre','ink'))
+  const undo=element('button','undo','Annuler le dernier ajout',bar)
   const comment = field('Commentaire','comment')
   comment.maxLength = 120
   comment.placeholder = 'Saisir puis cliquer sur la page'
@@ -71,6 +77,7 @@ export function mountPdf(root) {
   const lock=element('button','lock','Verrouiller et effacer la session',tools)
   const status = element('p','status','Choisissez un PDF.')
   status.setAttribute('role','status')
+  element('p','instructions','Glissez sur la page pour surligner ou dessiner. Relâchez pour valider, Échap pour abandonner. Pour défiler au doigt, choisissez Commentaire. Limites de 512 points par tracé et 1 200 points au total.')
   const list = element('ol','list')
   const scroller = element('div')
   scroller.className = 'pdf-view'
@@ -79,8 +86,22 @@ export function mountPdf(root) {
   canvas.setAttribute('aria-label','Page PDF à annoter')
   let doc, loadingTask, bytes, hash, view, busy = false, angle = 0
   const notes = [], pages = []
+  let stroke,restoredCount=0
+  canvas.tabIndex=0
+  canvas.setAttribute('aria-describedby','pdf-instructions')
+  function keydown(event){
+    if(event.key==='Escape' && stroke){
+      event.preventDefault()
+      cancelStroke()
+    }
+  }
+  window.addEventListener('keydown',keydown)
+  window.addEventListener('blur',cancelStroke)
   function close(){
     if(closed) return
+    cancelStroke()
+    window.removeEventListener('keydown',keydown)
+    window.removeEventListener('blur',cancelStroke)
     closed=true
     window.removeEventListener('pagehide',close)
     for(const url of downloads) URL.revokeObjectURL(url)
@@ -101,6 +122,8 @@ export function mountPdf(root) {
 
   function controls() {
     if(closed) return
+    undo.disabled=busy || notes.length<=restoredCount
+    tool.disabled=busy || !doc
     file.disabled = busy
     save.disabled = busy || !notes.length
     original.disabled = busy || !bytes
@@ -109,6 +132,7 @@ export function mountPdf(root) {
   controls()
   async function run(work) {
     if (busy || closed) return
+    cancelStroke()
     busy = true
     controls()
     status.textContent = 'Traitement en cours…'
@@ -123,6 +147,7 @@ export function mountPdf(root) {
   }
 
   function drawNote(target,viewport,note) {
+    if(note.type) return drawShape(target,viewport,note)
     const ctx = target.getContext('2d')
     const [x,y] = viewport.convertToViewportPoint(note.x,note.y)
     const scale = viewport.scale
@@ -241,29 +266,122 @@ export function mountPdf(root) {
     angle = (angle+90)%360
     await show()
   })
+  function listNote(note){
+    const text=note.type==='highlight' ? 'Surlignage rectangulaire' :
+      note.type==='ink' ? 'Tracé libre · '+note.points.length+' points' : note.text
+    element('li',null,'Page '+note.page+' · '+text,list)
+  }
+  function add(note){
+    try{
+      validatePdfNotes({hash,pages,notes:[...notes,note]})
+    }catch{
+      status.textContent='Ajout refusé. Vérifiez les dimensions, le nombre de points et la limite de 100 annotations.'
+      return false
+    }
+    drawNote(canvas,view.viewport,note)
+    notes.push(note)
+    listNote(note)
+    controls()
+    return true
+  }
+  undo.onclick=()=>run(async()=>{
+    if(notes.length<=restoredCount) return
+    const removed=notes.pop()
+    list.lastElementChild.remove()
+    page.value=String(removed.page)
+    await show()
+    status.textContent='Dernier ajout annulé · page '+removed.page
+  })
+  tool.onchange=()=>{
+    cancelStroke()
+    canvas.classList.toggle('drawing',tool.value!=='note')
+    status.textContent=tool.value==='note' ? 'Saisissez un commentaire puis cliquez sur la page.' :
+      'Glissez sur la page. Échap annule le geste.'
+  }
+  function restoreSurface(){
+    const ctx=canvas.getContext('2d')
+    ctx.clearRect(0,0,canvas.width,canvas.height)
+    ctx.drawImage(stroke.base,0,0)
+  }
+  function releaseStroke(){
+    const {pointer,base}=stroke
+    stroke=null
+    if(canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer)
+    base.width=base.height=0
+  }
+  function cancelStroke(){
+    if(!stroke) return
+    restoreSurface()
+    releaseStroke()
+    status.textContent='Geste annulé.'
+  }
+  canvas.onpointerdown=event=>{
+    if(closed || busy || !view || stroke || tool.value==='note' || !event.isPrimary || event.button!==0) return
+    if(notes.length>=100){
+      status.textContent='Limite de 100 annotations.'
+      return
+    }
+    event.preventDefault()
+    canvas.focus({preventScroll:true})
+    const start=pdfPoint(canvas,view.viewport,pages[view.n-1],event)
+    const base=document.createElement('canvas')
+    base.width=canvas.width
+    base.height=canvas.height
+    base.getContext('2d').drawImage(canvas,0,0)
+    canvas.setPointerCapture(event.pointerId)
+    stroke={pointer:event.pointerId,base,start,points:[start],type:tool.value}
+  }
+  function updateStroke(event,finish){
+    if(!stroke || stroke.pointer!==event.pointerId) return
+    const {start,points,type}=stroke
+    const [x,y]=pdfPoint(canvas,view.viewport,pages[view.n-1],event)
+    restoreSurface()
+    const note={hash,page:view.n,type}
+    let valid
+    if(type==='highlight'){
+      note.x=Math.min(start[0],x)
+      note.y=Math.min(start[1],y)
+      note.x2=Math.max(start[0],x)
+      note.y2=Math.max(start[1],y)
+      valid=note.x<note.x2 && note.y<note.y2
+    }else{
+      const last=points.at(-1)
+      if(last[0]!==x || last[1]!==y) points.push([x,y])
+      if(points.length>512){
+        releaseStroke()
+        status.textContent='Tracé annulé. Limite de 512 points par tracé.'
+        return
+      }
+      note.points=points
+      valid=points.length>=2
+    }
+    if(!finish){
+      if(valid) drawShape(canvas,view.viewport,note)
+      return
+    }
+    releaseStroke()
+    if(!valid) status.textContent='Glissez sur la page pour créer une annotation.'
+    else if(add(note)) status.textContent=(type==='ink'?'Tracé':'Surlignage')+' ajouté à la page '+note.page+'.'
+  }
+  canvas.onpointermove=event=>updateStroke(event,false)
+  canvas.onpointerup=event=>updateStroke(event,true)
+  canvas.onpointercancel=canvas.onlostpointercapture=event=>{
+    if(stroke?.pointer===event.pointerId) cancelStroke()
+  }
   canvas.onclick = event => {
-    if (busy || !view) return
+    if (busy || !view || tool.value!=='note') return
     const text = comment.value.trim()
     if (!text || notes.length >= 100) {
-      status.textContent = text ? 'Limite de 100 commentaires.' : 'Saisissez un commentaire avant de cliquer.'
+      status.textContent = text ? 'Limite de 100 annotations.' : 'Saisissez un commentaire avant de cliquer.'
       return
     }
     if(text.length>120 || !text.isWellFormed() || /[\x00-\x1f\x7f]/.test(text)){
       status.textContent='Commentaire invalide. Utilisez au maximum 120 caractères sans caractères de contrôle.'
       return
     }
-    const rect = canvas.getBoundingClientRect()
-    const [px,py] = view.viewport.convertToPdfPoint(
-      (event.clientX-rect.left)*canvas.width/rect.width,
-      (event.clientY-rect.top)*canvas.height/rect.height)
-    const [x0,y0,x1,y1]=pages[view.n-1]
-    if(![px,py].every(Number.isFinite)) return
-    const x=Math.max(x0,Math.min(x1,px)), y=Math.max(y0,Math.min(y1,py))
+    const [x,y]=pdfPoint(canvas,view.viewport,pages[view.n-1],event)
     const note = {hash,page:view.n,x,y,text}
-    notes.push(note)
-    controls()
-    drawNote(canvas,view.viewport,note)
-    element('li',null,'Page '+note.page+' · '+text,list)
+    if(!add(note)) return
     comment.value = ''
     status.textContent = 'Commentaire ajouté à la page '+note.page+'.'
   }
@@ -302,7 +420,8 @@ export function mountPdf(root) {
       return
     }finally{data?.fill(0)}
     notes.push(...restored)
-    for(const note of restored) element('li',null,'Page '+note.page+' · '+note.text,list)
+    restoredCount=notes.length
+    for(const note of restored) listNote(note)
     page.value=String(restored[0]?.page ?? 1)
     zoom.value='1'
     await show()
