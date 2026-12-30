@@ -34,7 +34,7 @@ Lancer `node tests/browser/team-clients.mjs` après installation de Chromium pou
 
 ### Reprise des profils et du relais
 
-Pour [rattacher un relais sélectif à Documents](../../portable/team/README.md#rattacher-une-équipe-existante), synchroniser chaque profil sur son port d’origine et arrêter les deux serveurs. Les files ne suivent pas un changement de port. La liaison v2 conserve le port autonome et la clé publique administrateur. Après arrêt du serveur combiné, la commande de reprise autonome ci-dessous permet de retrouver l’origine initiale.
+Pour [rattacher un relais sélectif à Documents](../../portable/team/README.md#rattacher-une-équipe-existante), synchroniser chaque profil sur son port d’origine et arrêter les deux serveurs. Les files ne suivent pas un changement de port. La liaison v2 conserve le port autonome et l’empreinte de la clé publique administrateur. Utiliser [browser-identity.mjs](browser-identity.mjs) sur le poste de confiance. Après arrêt du serveur combiné, la commande de reprise autonome ci-dessous permet de retrouver l’origine initiale.
 
 Utiliser le mode persistant dès le premier démarrage pour conserver une origine stable. Préparer **de nouveaux kits** comme indiqué plus haut. Choisir un port local libre et un nouveau dossier privé hors dépôt, distinct des kits. Remplacer le lancement éphémère par la commande suivante.
 
