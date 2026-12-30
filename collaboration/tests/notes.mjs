@@ -40,7 +40,16 @@ async function run(){
     assert.deepEqual(counts,[8,36,141,11,39,144])
     await network.verify()
     await verifyNotes(groups,counts)
-    return {outageMs,recoveryMs,counts,latency:fleet.report(),http:network.report()}
+    const http=network.report()
+    assert(recoveryMs>0)
+    assert.equal(http.offline,52)
+    assert.equal(http.expired,52)
+    assert.equal(http.reversePairs,52)
+    // 15 seed chunks, 260 live edits, 104 queued edits, 156 replays.
+    assert.equal(http.verified,379)
+    assert.equal(http.duplicates,156)
+    assert.equal(http.acknowledged,535)
+    return {outageMs,recoveryMs,counts,latency:fleet.report(),http}
   }finally{
     try{fleet.close()}finally{await network.close()}
   }
