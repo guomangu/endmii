@@ -1,4 +1,5 @@
 //! Disposable team relay. Only the private test cluster is eligible.
+mod assets;
 mod identity;
 mod login;
 mod provider;
@@ -281,7 +282,8 @@ async fn serve() -> Result<(), Status> {
         .route("/latest", post(latest))
         .route("/presence", post(presence))
         .with_state(relay.clone());
-    let routes = login::install(routes, relay)?;
+    let routes = login::install(routes, relay.clone())?;
+    let routes = assets::install(routes, &relay)?;
     println!("http://{host}");
     let slots = Arc::new(Semaphore::new(16));
     loop {
