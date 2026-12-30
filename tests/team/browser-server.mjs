@@ -162,6 +162,10 @@ async function browserHandler(seedPath,options,shared){
   }
   return {
     port:state?.port??0,
+    attach(port,store){
+      check(state && state.port===port && state.quarantined===false && !state.blocked)
+      store.bindTeam(state.doc,options.create)
+    },
     bind(port){host='127.0.0.1:'+port;url='http://'+host;return url},
     matches:path=>files.has(path)||routes.has(path),
     respond,
@@ -169,10 +173,17 @@ async function browserHandler(seedPath,options,shared){
   }
 }
 
-export async function sharedTeam(seedPath,port){
-  const handler=await browserHandler(seedPath,undefined,true)
-  handler.bind(port)
-  return handler
+export async function sharedTeam(seedPath,port,options,store){
+  check(Boolean(options)===Boolean(store))
+  const handler=await browserHandler(seedPath,options,true)
+  try{
+    if(options) handler.attach(port,store)
+    handler.bind(port)
+    return handler
+  }catch(error){
+    await handler.close()
+    throw error
+  }
 }
 
 export async function startBrowserServer(seedPath,options){

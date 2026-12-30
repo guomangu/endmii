@@ -2,7 +2,7 @@
 import {randomBytes} from 'node:crypto'
 import {once} from 'node:events'
 import {readFile,realpath} from 'node:fs/promises'
-import {isAbsolute} from 'node:path'
+import {isAbsolute,resolve,sep} from 'node:path'
 import {createServer} from 'node:http'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {startProvider} from './s3-provider.mjs'
@@ -25,13 +25,31 @@ function validate(options) {
     throw Error('Options invalides.')
 }
 
+function teamOptions(options,shared) {
+  if (shared === undefined) return
+  const {teamDirectory,teamSeed} = shared
+  const seeded = !options || options.create
+  if (Object.keys(shared).some(k=>!['teamDirectory','teamSeed'].includes(k)) ||
+      (seeded ? typeof teamSeed !== 'string' || !isAbsolute(teamSeed) || resolve(teamSeed)!==teamSeed
+        : teamSeed !== undefined)) throw Error('Options équipe invalides.')
+  if (!options) {
+    if (teamDirectory !== undefined) throw Error('Persistance personnelle requise.')
+    return
+  }
+  const paths = [options.directory,teamDirectory,...(seeded ? [teamSeed] : [])]
+  for (const [i,path] of paths.entries()) {
+    if (typeof path !== 'string' || !isAbsolute(path) || resolve(path)!==path || path===sep ||
+        paths.slice(0,i).some(other=>path===other || path.startsWith(other+sep) || other.startsWith(path+sep)))
+      throw Error('Chemins distincts requis.')
+  }
+  return {directory:teamDirectory,create:options.create,port:options.port}
+}
+
 export async function startSyncLab(options,shared) {
-  let team,markTeamLab
-  if (shared !== undefined && (options !== undefined || typeof shared?.teamSeed !== 'string' ||
-      !isAbsolute(shared.teamSeed) || Object.keys(shared).join() !== 'teamSeed')) throw Error('Options invalides.')
-  let store
+  let team,markTeamLab,store,teamUnavailable=false
+  if (options !== undefined) validate(options)
+  const persistentTeam = teamOptions(options,shared)
   if (options !== undefined) {
-    validate(options)
     const {openSyncStore} = await import('./sync-store.mjs')
     store = openSyncStore(options)
   }
@@ -78,6 +96,8 @@ export async function startSyncLab(options,shared) {
     const type = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html'
     let body = await readFile(file)
     if (team && req.url === '/') body = markTeamLab(body.toString('utf8'))
+    if (teamUnavailable && req.url === '/')
+      body = body.toString('utf8').replace('<html ', '<html data-team-unavailable="true" ')
     if (store && req.url === '/') {
       body = body.toString('utf8')
         .replace('Laboratoire local','Laboratoire local persistant')
@@ -125,14 +145,20 @@ export async function startSyncLab(options,shared) {
     host = '127.0.0.1:'+server.address().port
     url = 'http://'+host
     if (shared) {
-      const api = await import('../team/browser-server.mjs')
-      markTeamLab = api.markTeamLab
-      team = await api.sharedTeam(shared.teamSeed,server.address().port)
+      try {
+        const api = await import('../team/browser-server.mjs')
+        markTeamLab = api.markTeamLab
+        team = await api.sharedTeam(shared.teamSeed,server.address().port,persistentTeam,store)
+      } catch (error) {
+        if (!persistentTeam) throw error
+        teamUnavailable = true
+        process.stderr.write('Équipe indisponible. Seul le laboratoire personnel est ouvert.\n')
+      }
     }
     provider = await startProvider(url,{http:true,persistent:store})
     config = JSON.stringify({baseUrl:provider.baseUrl,
       space:store?.space ?? id(),prefix:store?.prefix ?? 'guuu/v2/'+id()+'/'})
-    return {url,close,provider,...(team ? {closeTeam:team.close} : {})}
+    return {url,close,provider,teamUnavailable,...(team ? {closeTeam:team.close} : {})}
   } catch (error) {
     await close()
     throw error
@@ -151,14 +177,20 @@ function parse(args) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const args = process.argv.slice(2)
-    const lab = args.length === 2 && args[0] === '--team'
-      ? await startSyncLab(undefined,{teamSeed:args[1]})
-      : await startSyncLab(parse(args))
+    const split = args.indexOf('--team')
+    const options = parse(split<0 ? args : args.slice(0,split))
+    let shared
+    if (split>=0) {
+      const rest = args.slice(split+1)
+      if (rest.length !== (options?.create ? 2 : 1)) throw Error('Arguments équipe invalides.')
+      shared = options ? {teamDirectory:rest[0],teamSeed:rest[1]} : {teamSeed:rest[0]}
+    }
+    const lab = await startSyncLab(options,shared)
     process.once('SIGINT',lab.close)
     process.once('SIGTERM',lab.close)
     process.stdout.write(lab.url+'\n')
   } catch {
-    process.stderr.write('Démarrage refusé. Utilisez --init /nouveau/dossier PORT , --resume /dossier/existant ou --team /dossier/relay.json.\n')
+    process.stderr.write('Démarrage refusé. Utilisez --init /nouveau/dossier PORT [--team /équipe /kits/relay.json], --resume /existant [--team /équipe] ou --team /kits/relay.json.\n')
     process.exitCode = 1
   }
 }
