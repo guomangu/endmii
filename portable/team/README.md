@@ -25,6 +25,8 @@ node tests/browser/sync-lab.mjs --team "$travail/kits/relay.json"
 
 L’option `--team` active le parcours local pour cette exécution uniquement. Ouvrir l’adresse affichée, déverrouiller Documents avec un mot de passe fictif et attendre la confirmation du brouillon avant de passer à Équipe. Ouvrir le kit de test `alice-1.json` puis, dans un autre profil, `bob-1.json`. Éditer la note partagée puis revenir à Documents. Chaque bascule verrouille la session quittée. S’authentifier à nouveau pour reprendre son travail. Aucun mot de passe ni kit ne passe automatiquement d’un espace à l’autre. Pour transférer une version, suivre la [procédure de copie explicite](../documents/README.md#copier-une-note-vers-une-équipe).
 
+Après le refus d’un fichier altéré, sélectionner la copie valide, même si elle porte le même nom, puis ressaisir le mot de passe et demander l’aperçu. Si une synchronisation est en cours, Équipe attend la fin de la lecture du journal et vérifie que la destination est toujours vierge avant de déchiffrer la copie. La publication nécessite une confirmation.
+
 La même origine locale héberge les deux pages. Elles partagent la confiance accordée à son code. Le relais et le stockage personnel de cette recette sont temporaires. Un arrêt complet supprime leur contenu et une nouvelle origine ne retrouvera pas les brouillons. Exporter les copies utiles avant l’arrêt. Pour le mode personnel autonome, lancer `node tests/browser/sync-lab.mjs` sans option.
 
 ## Reprendre les deux espaces
