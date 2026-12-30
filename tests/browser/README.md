@@ -1,5 +1,7 @@
 # Aperçu web
 
+Le [parcours documentaire](cloud-documents.mjs) vérifie aussi le verrouillage, les marqueurs IndexedDB, le refus sur profil peuplé et les branches concurrentes. Les [résultats de qualification](../CLOUD_QUALIFICATION.md) précisent les mesures.
+
 Le [projet du studio](../studio/README.md) se teste avec `node tests/browser/planner.mjs` après compilation. Le scénario vérifie les trois vues au clavier, le rôle lecteur, le retour JSON et la répétition du même calendrier depuis un navigateur configuré au Québec.
 
 Le [studio local](../studio/README.md) se vérifie après compilation avec `node tests/browser/studio.mjs`. Les documents et PDF sont synthétiques, les ressources viennent uniquement des fichiers de test.

@@ -4,7 +4,7 @@ Depuis la racine, avec Node 22.23.4 et npm, exécuter le scénario complet. Le m
 
 ```bash
 npm ci --prefix tests/team --ignore-scripts --no-audit
-node --test tests/team/demo.mjs
+node --test tests/team/demo.mjs tests/team/permissions.test.mjs
 ```
 
 [demo.mjs](demo.mjs) génère les identités et les clés de test, lance un processus distinct sur un port aléatoire de `127.0.0.1` et supprime son répertoire temporaire à la fin. Ne fournir ni compte, ni fichier personnel, ni configuration de production. Les dépendances npm sont enfermées dans ce dossier et `node_modules/` est exclu de Git. Rien ne rejoint les distributions RC58.
@@ -21,7 +21,7 @@ node --test tests/team/demo.mjs
 
 ## Contrat et limites
 
-[client.mjs](client.mjs) applique les [mises à jour Yjs](https://docs.yjs.dev/api/document-updates) 13.6.33, licence [MIT](https://github.com/yjs/yjs/blob/main/LICENSE). Les modifications de texte sont préparées sur une copie. La file contient les mises à jour chiffrées avec [crypto.js](../../portable/crypto.js). Chaque enveloppe lie organisation, espace, document, génération, canal, appareil, époque, opération et version. Une saisie est limitée à 640 Kio et le message chiffré à 675 000 octets. Le client tire les événements par pages de 128. Le curseur désigne la réception continue des enveloppes validées. Yjs gère les dépendances internes. Aucun instantané ni purge, la reconstruction relit tout le flux.
+[client.mjs](client.mjs) applique les [mises à jour Yjs](https://docs.yjs.dev/api/document-updates) 13.6.33, licence [MIT](https://github.com/yjs/yjs/blob/main/LICENSE). Les modifications de texte sont préparées sur une réplique locale maintenue à jour. En cas d’échec de chiffrement ou de file, elle est abandonnée et reconstruite avant la prochaine édition. Le texte visible ne reçoit la modification qu’après mise en file. La file contient les mises à jour chiffrées avec [crypto.js](../../portable/crypto.js). Chaque enveloppe lie organisation, espace, document, génération, canal, appareil, époque, opération et version. Une saisie est limitée à 640 Kio et le message chiffré à 675 000 octets. Le client tire les événements par pages de 128. Le curseur désigne la réception continue des enveloppes validées. Yjs gère les dépendances internes. Aucun instantané ni purge, la reconstruction relit tout le flux.
 
 [relay.mjs](relay.mjs) accepte seulement des POST JSON locaux sans Origin, avec jeton Bearer. [store.mjs](store.mjs) utilise SQLite et des transactions immédiates sur un seul hôte. L’accusé suit la validation de la transaction. Le stockage contient les empreintes des jetons, les métadonnées en clair et les contenus chiffrés. Les lecteurs consultent, les commentateurs écrivent dans le canal de commentaires, les éditeurs écrivent aussi le texte. Seul un administrateur peut retirer un autre appareil ou avancer l’époque. L’initialisation passe par une ligne JSON sur l’entrée standard du processus. Une session HTTP ne conserve aucun droit entre requêtes.
 
@@ -32,3 +32,9 @@ node --test tests/team/demo.mjs
 **Restauration.** Après retour à une sauvegarde ancienne, le lanceur doit ajouter `--restored` à la commande du relais. Le test impose la quarantaine durable avant toute écoute et vérifie son maintien au prochain démarrage. Cette procédure ne détecte pas un remplacement silencieux de la base. La réconciliation avec une autorité à jour et la levée de quarantaine restent hors du laboratoire.
 
 **Limites.** Le scénario provisionne les appareils, les clés par époque et le répertoire de vérification. Le relais reste responsable des séquences et des autorisations. OIDC/MFA, distribution et récupération des clés, conservation dans les trousseaux, réplication PostgreSQL et déploiement public restent à qualifier. Le service ne rejoint ni les routes de publication ni le coffre personnel.
+
+## Charge et limites du relais
+
+Le [test des permissions](permissions.test.mjs) exerce les rejets HTTP, les champs inattendus et la reprise de quarantaine. Chaque message persistant doit contenir uniquement les champs du protocole. Ce contrôle ne peut pas empêcher un client autorisé de placer du texte dans un champ permis. Le relais connaît les identifiants, les époques et la taille des messages.
+
+Lancer `node tests/team/load.mjs` séparément sur un hôte disponible. [Le banc](load.mjs) crée un répertoire temporaire par scénario, puis le retire après fermeture de la base. Il émet six lignes JSON. Voir [les mesures et leur portée](../CLOUD_QUALIFICATION.md). Les avertissements de Node sur SQLite sont attendus.
