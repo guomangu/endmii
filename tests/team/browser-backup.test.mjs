@@ -1,0 +1,128 @@
+import {signAcceptance} from './signatures.mjs'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {execFileSync} from 'node:child_process'
+import {mkdtempSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {rotate} from './browser-rotate.mjs'
+import {browserState} from './browser-state.mjs'
+import {openStore} from './store.mjs'
+import {backup} from './browser-backup.mjs'
+import {DatabaseSync} from 'node:sqlite'
+
+function fixture(t){
+  const root=mkdtempSync(join(tmpdir(),'backup-team-'))
+  t.after(()=>rmSync(root,{recursive:true,force:true}))
+  const kits=join(root,'kits'),source=join(root,'source'),archive=join(root,'archive'),dest=join(root,'restored')
+  execFileSync(process.execPath,[fileURLToPath(new URL('./browser-kits.mjs',import.meta.url)),'--selective',kits])
+  const read=name=>JSON.parse(readFileSync(join(kits,name),'utf8'))
+  const admin=read('admin-1.json'),guest=read('guest-identity.json')
+  const {org,space,doc,device,token}=admin
+  const ctx={org,space,doc,device,epoch:1,generation:1}
+  const witness=join(kits,'.backup-current.json')
+  const manifest=join(archive,'manifest.json'),image=join(archive,'archive.sqlite')
+  function run(directory,fn,create=false){
+    const state=browserState(create?{directory,create,port:18765,selective:true}:{directory,create})
+    const store=openStore(state.path,state)
+    try{
+      if(create)for(const {selective,...seed} of read('relay.json'))store.seed(seed)
+      state.ready()
+      fn(store)
+    }finally{store.close()}
+  }
+  const inviteId='c'.repeat(64),{subject,publicKey}=guest
+  run(source,s=>s.invite(token,{...ctx,subject,publicKey,target:'guest',role:'commenter',inviteId}),true)
+  const body={...ctx,device:'guest',subject,inviteId}
+  const accept=s=>s.accept(guest.token,{...body,proof:signAcceptance(body,guest.token,guest.privateKey)})
+  const original=readFileSync(join(source,'team.sqlite'))
+  backup('save',kits,source,archive)
+  assert(readFileSync(join(source,'team.sqlite')).equals(original))
+  assert(readFileSync(witness).equals(readFileSync(manifest)))
+  const restore=()=>backup('restore',kits,archive,dest)
+  const activate=()=>backup('activate',kits,dest)
+  return {root,kits,admin,archive,source,dest,witness,manifest,image,restore,activate,run,accept,ctx,token}
+}
+
+function isolated(directory){
+  const db=new DatabaseSync(join(directory,'team.sqlite'),{readOnly:true})
+  try{
+    assert(db.prepare('SELECT 1 FROM quarantine WHERE active=1').get())
+    assert.equal(db.prepare('SELECT 1 FROM invitations WHERE active=1').get(),undefined)
+  }finally{db.close()}
+}
+
+test('Sauvegarde opaque, activation unique et invitations invalidées uniquement dans la copie',t=>{
+  const {kits,admin,archive,source,dest,manifest,image,restore,activate,run,accept,ctx,token}=fixture(t)
+  const bytes=readFileSync(image)
+  assert.deepEqual(readdirSync(archive).sort(),['archive.sqlite','manifest.json'])
+  const secrets=[token,'PRIVATE KEY',...[...admin.keys,...admin.commentKeys,...admin.presenceKeys].map(([,key])=>key)]
+  for(const file of [bytes,readFileSync(manifest)])for(const secret of secrets)assert(!file.includes(secret))
+  assert.throws(()=>backup('save',kits,source,archive))
+  assert.throws(()=>backup('restore',kits,archive,source))
+  restore()
+  isolated(dest)
+  assert.throws(restore)
+  const duplicate=dest+'-other'
+  backup('restore',kits,archive,duplicate)
+  activate()
+  assert.throws(()=>backup('activate',kits,duplicate))
+  isolated(duplicate)
+  run(dest,s=>{
+    assert(!s.roster(token,ctx).blocked)
+    assert.throws(()=>accept(s),{status:403})
+  })
+  run(source,accept)
+  assert(readFileSync(image).equals(bytes))
+})
+
+test('Témoin absent, falsifié, remplacé ou expiré et restauration historique',t=>{
+  const {kits,source,archive,dest,witness,restore,activate}=fixture(t)
+  const bytes=readFileSync(witness)
+  restore()
+  rmSync(witness)
+  assert.throws(activate)
+  writeFileSync(witness,JSON.stringify({...JSON.parse(bytes),id:'0'.repeat(64)}),{mode:0o600})
+  assert.throws(activate)
+  backup('save',kits,source,dest+'-new')
+  assert.throws(activate)
+  isolated(dest)
+  writeFileSync(witness,bytes)
+  const later=Date.now()+86400001
+  t.mock.method(Date,'now',()=>later)
+  assert.throws(activate)
+  isolated(dest)
+  const old=dest+'-historical'
+  backup('restore',kits,archive,old)
+  isolated(old)
+})
+
+test('Refus des bases et manifestes altérés',t=>{
+  const {manifest,image,dest,restore,activate}=fixture(t)
+  for(const path of [manifest,image]){
+    const bytes=readFileSync(path)
+    const damaged=Buffer.from(bytes)
+    damaged[damaged.length-2]^=1
+    writeFileSync(path,damaged)
+    assert.throws(restore)
+    writeFileSync(path,bytes)
+  }
+  restore()
+  const path=join(dest,'team.sqlite'),bytes=readFileSync(path)
+  bytes[0]^=1
+  writeFileSync(path,bytes)
+  assert.throws(activate)
+})
+
+test('Les reçus de rotation interdisent de réactiver une ancienne paire archive et témoin',t=>{
+  const {kits,source,dest,witness,restore,activate,run,ctx,token}=fixture(t)
+  const bytes=readFileSync(witness)
+  run(source,s=>s.revoke(token,{...ctx,target:'bob'}))
+  rotate(kits,source,1)
+  writeFileSync(witness,bytes,{mode:0o600})
+  restore()
+  isolated(dest)
+  assert.throws(activate)
+  isolated(dest)
+})
