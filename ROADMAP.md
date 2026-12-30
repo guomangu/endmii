@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-30T18:40:09+01:00_
+_Dernière mise à jour : 2026-12-30T18:42:08+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -44,9 +44,7 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucune copie de test représentative autorisée ni téléphone Android connecté. Reprendre avec une copie restaurable, un stockage de test et trois installations Web, Fedora et Android. Vérifier les fournisseurs, les visuels, les conflits et le retour arrière décrits dans MEDIA_V2.md.
 - [-] **Partage autonome · qualification externe avant activation** (`BLOCKED` — 2026-12-21T22:30:48+01:00)
   - Aucun bucket jetable ni couple de droits réels provisionné pour cette mission hors production. Reprendre avec ressources isolées expressément autorisées, témoin répliqué et proxy HTTPS de laboratoire, puis vérifier restauration et clients installés. Garder la création désactivée. Voir PARTAGE_RECETTE.md.
-- [ ] **Cloud 3 · Coédition en équipe** (`IN_PROGRESS` — 2026-12-30T18:40:09+01:00)
-  - Convergence simulée validée. Ajouter reprise persistante, vérification des auteurs et invitations avant qualification.
-- [ ] **Cloud 4 · Documents riches et PDF** (`PENDING` — 2026-12-30T18:29:43+01:00)
+- [ ] **Cloud 4 · Documents riches et PDF** (`IN_PROGRESS` — 2026-12-30T18:42:08+01:00)
   - Annotations par révision, commentaires et exports séparés.
 - [ ] **Cloud 5 · Projets et calendrier** (`PENDING` — 2026-12-30T18:29:43+01:00)
   - Une tâche pour trois vues, gestion des conflits et récurrences.
@@ -54,3 +52,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Charge, restauration indépendante, revue de sécurité et validation par plateforme.
 - [ ] **Cloud 7 · Option DOCX** (`PENDING` — 2026-12-30T18:29:43+01:00)
   - Qualifier la licence, le corpus et le transport avant toute intégration.
+- [-] **Cloud · Qualification du service réel** (`BLOCKED` — 2026-12-30T18:42:07+01:00)
+  - Aucun environnement OIDC/MFA, PostgreSQL et S3 de qualification fourni. Reprendre avec identités fictives et infrastructure isolée autorisée, vérifier distribution des clés et réconciliation des droits avant activation.
