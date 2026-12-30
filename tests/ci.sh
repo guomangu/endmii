@@ -45,7 +45,7 @@ npm run build --prefix tests/studio
 # PDF chiffré v1/v2. Le rendu et les gestes sont vérifiés par la suite Studio.
 node --test tests/cloud-pdf-notes.mjs
 npm test --prefix tests/studio
-node --test tests/team/project-links.test.mjs tests/team/board.test.mjs tests/team/project-board.test.mjs tests/team/project-advanced.test.mjs tests/team/reminders.test.mjs tests/team/project-calendar.test.mjs tests/team/task-description.test.mjs tests/team/project-description.test.mjs tests/team/project-client.test.mjs tests/team/pdf-client.test.mjs tests/team/rich-y.test.mjs tests/team/rich-client.test.mjs tests/team/portable.test.mjs tests/team/demo.mjs tests/team/permissions.test.mjs tests/team/web-signatures.test.mjs tests/team/snapshot.test.mjs tests/team/initialize.test.mjs tests/team/comments.test.mjs tests/team/presence.test.mjs tests/team/browser-rotate.test.mjs tests/team/browser-backup.test.mjs tests/team/browser-history.test.mjs tests/team/browser-rescue.test.mjs
+node --test tests/team/history-state.test.mjs tests/team/browser-structured.test.mjs tests/team/project-links.test.mjs tests/team/board.test.mjs tests/team/project-board.test.mjs tests/team/project-advanced.test.mjs tests/team/reminders.test.mjs tests/team/project-calendar.test.mjs tests/team/task-description.test.mjs tests/team/project-description.test.mjs tests/team/project-client.test.mjs tests/team/pdf-client.test.mjs tests/team/rich-y.test.mjs tests/team/rich-client.test.mjs tests/team/portable.test.mjs tests/team/demo.mjs tests/team/permissions.test.mjs tests/team/web-signatures.test.mjs tests/team/snapshot.test.mjs tests/team/initialize.test.mjs tests/team/comments.test.mjs tests/team/presence.test.mjs tests/team/browser-rotate.test.mjs tests/team/browser-backup.test.mjs tests/team/browser-history.test.mjs tests/team/browser-rescue.test.mjs
 node tests/browser/team.mjs
 node tests/browser/team-clients.mjs
 node tests/browser/team-rich.mjs
@@ -65,6 +65,7 @@ node tests/browser/team-presence.mjs
 node tests/browser/team-restart.mjs
 node tests/browser/team-recovery.mjs
 node tests/browser/team-rebuild.mjs
+node tests/browser/team-structured.mjs
 node tests/browser/team-rebuild.mjs --rescue
 node tests/browser/team-snapshot.mjs
 node tests/browser/team-proof.mjs
