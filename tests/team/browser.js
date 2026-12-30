@@ -23,6 +23,7 @@ function relayError(error) {
   if (error.status===409) return 'Époque expirée, quarantaine ou conflit.'
   if (error.status===507) return 'Quota du relais atteint.'
 }
+const deviceRole=device=>device==='guest'?'commenter':['reader','admin','commenter'].includes(device)?device:'editor'
 async function parse(file) {
   check(file && file.size>0 && file.size<=16384)
   const data = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()))
@@ -31,11 +32,13 @@ async function parse(file) {
   check(!presence || threads)
   const devices=threads ? [...originalDevices,'commenter'] : originalDevices
   if (threads && data.authors?.length===6) devices.push('guest')
+  const selective=data.selective===true
+  if (selective) check(devices.length===6 && presence)
   const fields=threads?'authors,commentKeys,':'authors,'
-  check(Object.keys(data).sort().join(',')===fields+'device,doc,epoch,keys,org,'+(presence?'presenceKeys,':'')+'privateKey,role,space,token')
+  check(Object.keys(data).sort().join(',')===fields+'device,doc,epoch,keys,org,'+(presence?'presenceKeys,':'')+'privateKey,role,'+(selective?'selective,':'')+'space,token')
   const {org,space,doc,device,role,token,epoch,privateKey,authors,keys} = data
   check(org==='atelier' && space==='essai' && hex(doc) && hex(token) && devices.includes(device))
-  check(role===(device==='guest'?'commenter':['reader','admin','commenter'].includes(device)?device:'editor'))
+  check(role===deviceRole(device))
   check(typeof privateKey==='string' && privateKey.length<=512 && privateKey.startsWith('-----BEGIN PRIVATE KEY-----'))
   check(Array.isArray(authors) && authors.length===devices.length)
   for (const entry of authors) {
@@ -43,7 +46,7 @@ async function parse(file) {
     check(typeof entry[1]==='string' && entry[1].length<=512 && entry[1].startsWith('-----BEGIN PUBLIC KEY-----'))
   }
   check(new Map(authors).size===devices.length)
-  check((epoch===1 || (epoch===2 && device!=='bob' && device!=='guest')) && Array.isArray(keys) && keys.length===epoch)
+  check((selective ? Number.isSafeInteger(epoch) && epoch>0 : epoch===1 || (epoch===2 && device!=='bob' && device!=='guest')) && Array.isArray(keys) && keys.length===epoch)
   const seen=new Set()
   const result={...data,keys:await importRing(keys,epoch,seen)}
   if (threads) result.commentKeys=await importRing(data.commentKeys,epoch,seen)
@@ -69,7 +72,7 @@ async function importRing(keys,epoch,seen) {
   return ring
 }
 async function request(s,route,token,body) {
-  check(active===s && ['invite','cancel','accept','append','pull','revoke','rotate','snapshot','latest','initialize','presence'].includes(route))
+  check(active===s && ['roster','invite','cancel','accept','append','pull','revoke','rotate','snapshot','latest','initialize','presence'].includes(route))
   if (route==='presence') check(s.online && !s.blocked && !s.rotating && (body.cipher==='leave' ? s.leaving : s.presence))
   if (route==='initialize') check(s.transfer?.sending && blank(s))
   if (route==='snapshot') check(s.saving && eligible(s))
@@ -433,6 +436,9 @@ function render(s) {
   el('snapshot').disabled = s.saving || s.running || !eligible(s)
   el('sync').disabled = !!s.sending || !!s.transfer || !s.online || s.blocked || s.rotating
   el('revoke').disabled = !!s.inviting || !!s.sending || !!s.transfer || !s.online || s.blocked || s.rotating || s.dirty || !!s.client.pending
+  el('roster-refresh').disabled=!!s.loading || el('revoke').disabled
+  el('roster-target').disabled=el('roster-refresh').disabled
+  el('roster-revoke').disabled=el('roster-refresh').disabled || !s.targets?.has(el('roster-target').value)
   el('revoke-guest').disabled=el('revoke').disabled
   el('invites').inert=!!s.inviting || s.blocked || s.rotating || !s.online
   editor.readOnly = !!s.sending || !!s.transfer || s.reader || s.blocked || s.rotating
@@ -458,6 +464,7 @@ function close() {
   transferStatus('')
   clearComments()
   snapshotStatus('')
+  resetRoster()
   el('admin').hidden = true
   for (const id of ['guest-identity','guest-public','invitation','cancel-file']) el(id).value=''
   el('start').inert=false
@@ -625,6 +632,67 @@ el('accept').onclick=async()=>{
   }
 }
 
+function resetRoster() {
+  el('roster').hidden=el('rotation-help').hidden=true
+  el('roster-target').replaceChildren()
+  el('roster-status').textContent=''
+  el('rotation-command').textContent=el('rotation-path').textContent=''
+}
+function rotationRequired(s,message) {
+  el('rotation-help').hidden=false
+  el('roster-status').textContent=message
+  stop(s,message+' Suivez les instructions de rotation dans Gestion des accès.')
+}
+function setupRoster(s,context,token,authors) {
+  const directory=new Map(authors)
+  const next=context.epoch+1
+  el('roster').hidden=false
+  el('rotation-command').textContent='node tests/team/browser-rotate.mjs DIR_KITS DIR_ETAT '+context.epoch
+  el('rotation-path').textContent='DIR_KITS/epoch-'+next+'/device-'+next+'.json'
+  s.refreshRoster=async()=>{
+    if (s!==active || s.loading || s.rotating || s.blocked || !s.online) return
+    s.loading=true
+    s.targets=new Set()
+    const select=el('roster-target'), previous=select.value
+    select.replaceChildren()
+    render(s)
+    inviteStatus('roster-status','Vérification des accès…')
+    try {
+      const {devices,epoch,blocked}=await request(s,'roster',token,context)
+      if (s!==active || s.blocked || s.rotating) return
+      check(epoch===context.epoch && typeof blocked==='boolean' && Array.isArray(devices))
+      check(devices.length<=directory.size && devices.some(row=>row.device===context.device))
+      const seen=new Set(),options=[]
+      for (const {device,role,publicKey} of devices) {
+        check(!seen.has(device) && directory.has(device) && directory.get(device)===publicKey)
+        check(role===deviceRole(device))
+        seen.add(device)
+        if (device!==context.device) {
+          const name=device==='guest'?'Camille-test (guest)':device
+          options.push(new Option(name+' · '+roles[role],device))
+        }
+      }
+      seen.delete(context.device)
+      s.targets=seen
+      select.replaceChildren(new Option('Choisir un appareil',''),...options)
+      if (seen.has(previous)) select.value=previous
+      if (blocked) rotationRequired(s,'Écritures bloquées. Rotation nécessaire.')
+      else inviteStatus('roster-status',devices.length+' appareils actifs, votre appareil compris.')
+    } catch {
+      if (s===active) inviteStatus('roster-status','Annuaire non vérifié. Actualisez avant tout retrait.',true)
+    } finally {
+      s.loading=false
+      if (active===s) render(s)
+    }
+  }
+}
+el('roster-refresh').onclick=()=>active?.refreshRoster?.()
+el('roster-target').onchange=()=>render(active)
+el('roster-revoke').onclick=()=> {
+  const select=el('roster-target')
+  if (active?.targets?.has(select.value)) void revoke(select.value,select.selectedOptions[0].text)
+}
+
 kit.onchange = async () => {
   if (active || !kit.files.length) return
   el('guest-identity').value=el('invitation').value=''
@@ -678,13 +746,17 @@ kit.onchange = async () => {
     }
     if (active!==s) return
     if (s.restoreFailed) s.attempted=s.client.after
-    el('admin').hidden=role!=='admin' || epoch!==1
+    s.selective=!!data.selective
+    el('admin').hidden=role!=='admin' || (!s.selective && epoch!==1)
+    el('legacy-revoke').hidden=el('revoke-guest').hidden=s.selective
+    el('invites').hidden=true
     if (!el('admin').hidden) {
       const context={org,space,doc,device,epoch,generation:1}
-      adminInvites(s,context,token,new Map(data.authors).get('guest'))
+      if (s.selective) setupRoster(s,context,token,data.authors)
+      if (epoch===1) adminInvites(s,context,token,new Map(data.authors).get('guest'))
       s.revoke=async target=>{
         await request(s,'revoke',token,{...context,target})
-        await request(s,'rotate',token,context)
+        if (!s.selective) await request(s,'rotate',token,context)
       }
     }
     el('device').textContent=device
@@ -692,8 +764,13 @@ kit.onchange = async () => {
     el('epoch').textContent='Époque '+epoch
     editor.value=s.shown=preview ?? s.client.text
     if (!reason) paintComments(s)
+    if (s.refreshRoster) {
+      await s.refreshRoster()
+      if (active!==s) return
+    }
     el('start').hidden=true
     el('workspace').hidden=false
+    if (s.blocked) return
     if (reason) {
       el('admin').hidden=true
       stop(s,reason+' Copie privée en lecture seule. Téléchargez le texte avant de fermer.')
@@ -736,14 +813,17 @@ el('revoke').onclick=()=>revoke('bob','Bob')
 el('revoke-guest').onclick=()=>revoke('guest','Camille-test')
 async function revoke(target,label){
   const s=active
-  if (!s?.revoke || !confirm('Retirer '+label+' et passer à la deuxième époque ?')) return
+  if (!s?.revoke || el('revoke').disabled || (s.selective && !s.targets?.has(target))) return
+  if (!confirm('Retirer '+label+(s.selective?' et bloquer les écritures jusqu’à la rotation hors ligne ?':' et passer à la deuxième époque ?'))) return
   clearPresence(s)
   s.rotating=true
   render(s)
   try{
     await s.revoke(target)
+    if (s===active && s.selective) return rotationRequired(s,label+' révoqué. Écritures bloquées.')
     if (s===active) stop(s,label+' révoqué. Fermez la session et ouvrez le kit de deuxième époque.')
   }catch(error){
+    if (s===active && s.selective) el('rotation-help').hidden=false
     if(s===active) stop(s,relayError(error) ?? 'Rotation non confirmée. Vérifiez les accès avant de poursuivre.')
   }
 }
