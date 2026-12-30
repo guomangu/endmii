@@ -28,13 +28,15 @@ Les versions et brouillons chiffrés dans IndexedDB sont séparés par version d
 
 Utiliser uniquement les profils fictifs. Lancer le [Drive local](#copie-depuis-le-drive-fictif) et [Notes](#comparer-deux-versions-dans-le-navigateur) dans deux terminaux. Choisir le mode persistant pour retrouver les notes après un redémarrage.
 
-1. Dans la copie Drive, enregistrer le brouillon, sélectionner la version voulue dans l’historique et créer le **transfert vers Notes** avec une phrase secrète dédiée d’au moins 12 caractères. Conserver le fichier et le secret séparément. Le secret doit différer de celui du profil local.
+1. Dans la copie Drive, enregistrer le brouillon, sélectionner la version voulue dans l’historique et cliquer sur **Télécharger la version sélectionnée** avec une phrase secrète dédiée d’au moins 12 caractères. Conserver le fichier et le secret séparément. Le secret doit différer de celui du profil local.
 2. Déverrouiller Notes. Choisir le fichier de transfert et saisir son secret. Vérifier le nom, la révision et le texte avant de confirmer la création. Une annulation laisse les notes intactes.
 3. Dans un autre profil, ouvrir le même espace avec son mot de passe puis vérifier la note. Pour poursuivre vers Équipe, utiliser le [second transfert](#copier-une-note-vers-une-équipe), avec un autre secret et une nouvelle confirmation.
 
 Le [fichier de transfert](drive-transfer.js) contient les octets d’une seule révision confirmée, son nom, son format et son identifiant opaque. Il exclut le brouillon, les versions antérieures, le dossier et les clés du Drive. Toute personne détenant le fichier et son secret peut le lire hors ligne. La copie synchronisée conserve le BOM UTF-8 et les fins de ligne TXT ou Markdown, jusqu’à 2 Mio. L’aperçu normalise les retours à la ligne. La copie ultérieure vers Équipe suit ses propres limites de texte.
 
-Si la connexion est interrompue, rouvrir le même espace et recommencer avec la même version. La publication conditionnelle reprend les objets complets et refuse tout écrasement. Une même révision ne crée qu’une note par espace, même si elle est exportée de nouveau. Une autre révision peut créer une note distincte de même nom. Une note supprimée n’est pas réactivée.
+Si la connexion est interrompue, rouvrir le même espace et recommencer avec la même version. La publication conditionnelle reprend les objets complets et refuse tout écrasement. Une même révision ne crée qu’une note par espace, même si elle est exportée de nouveau. Une autre révision peut créer une note distincte de même nom. Une note supprimée n’est pas réactivée. Si deux profils confirment la même révision simultanément et qu’un accusé se perd, chacun peut annoncer la création de la même note. Actualiser la liste pour vérifier le résultat.
+
+Les identifiants de destination dépendent de l’espace et de la révision opaque. Le nom et le contenu ne servent pas d’identifiant. Avant publication du manifeste, un bloc isolé permet de comparer les octets uniquement. Pour une reprise fidèle, conserver le fichier de transfert initial.
 
 ## Adaptateur de versions
 
