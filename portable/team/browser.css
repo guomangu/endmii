@@ -133,3 +133,17 @@ aside{border-top:1px solid #dce4db;padding-top:18px}
 #project-comment-send{background:#126151;color:white}
 #project-progress{font-weight:650}
 #project-archive-status:not(:empty){background:#fff4dc;border-inline-start:4px solid #af631f;padding:12px}
+.project-lane{margin-top:10px;min-height:86px;padding-bottom:10px}
+.project-lane:empty{border:2px dashed #b4c9bf;border-radius:10px}
+.project-row{padding:5px;margin-bottom:10px;border-radius:12px;background:white;border:1px solid #c2d4cf}
+.project-row .project-card{border:none;margin-bottom:0}
+.project-moves{display:flex;align-items:center;justify-content:space-between;gap:2px}
+.project-moves button,.column-left,.column-right{padding:5px;min-width:36px;min-height:38px;font-size:18px}
+.project-drag{cursor:grab;touch-action:none;user-select:none;font-size:24px;padding:0 6px}
+.project-ghost{opacity:.45;background:#cee7db}
+#milestone-form,.milestone{padding:14px;margin-top:10px;border-radius:12px;background:#eff5f0}
+#milestone-tasks{display:block;width:100%;margin:8px 0 12px;padding:8px;border-radius:10px;border:1px solid #abc2b8;font:inherit}
+#milestone-tasks option{white-space:normal;padding:5px}
+#milestone-conflict:not(:empty){color:#933713}
+#milestone-save{background:#126151;color:white}
+@media(max-width:520px){.project-moves button{min-height:44px;min-width:42px}}
