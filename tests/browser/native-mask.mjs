@@ -8,8 +8,9 @@ export async function checkNativeMask(){
     const page=await browser.newPage({offline:true,viewport:{width:480,height:600}})
     const requests=[]
     page.on('request',r=>requests.push(r.url()))
-    await page.setContent(`<style>
-      body{margin:0}input,div{display:block;width:400px;height:28px;box-sizing:border-box;
+    await page.setContent(`<!doctype html><style>
+      body{display:grid;gap:5px;padding:4px;margin:0;background:white}
+      input,div{display:block;width:400px;height:28px;box-sizing:border-box;
         border:0;border-radius:0;padding:0;background:#bedafe;color:black;font:14px monospace}
       </style>
       <div id="existing">Explicit</div><div id="text">GUUU_PRIVATE_CANARY_text</div>
@@ -48,7 +49,7 @@ export async function checkNativeMask(){
       assert.deepEqual(marked,expected)
       const attr=await page.locator('#existing').evaluate(el=>el.getAttributeNames().find(n=>n.startsWith('data-guuu-mask-')))
       assert.match(attr,/^data-guuu-mask-[a-f0-9-]+$/)
-      const rule='['+attr+']{opacity:0!important;transition:none!important}'
+      const rule='['+attr+']{opacity:0!important;clip-path:inset(50%)!important;transition:none!important}'
       assert(options.style.includes(rule))
       assert((await page.locator('style').allTextContents()).includes(rule))
       assert(await page.evaluate(({attr,expected})=>Array.from(document.querySelectorAll('body > *')).every(el=>{
@@ -63,7 +64,8 @@ export async function checkNativeMask(){
         if(!filled)for(const id of revealed)document.getElementById(id).value=''
         window.frameCount=0
       },{filled,revealed})
-      const png=await captureScreen(page,{mask:[page.locator('#existing')],animations:'disabled'})
+      const png=await captureScreen(page,{mask:[page.locator('#existing')],animations:'disabled',
+        ...(filled?{}:{maskColor:'#2871a5'})})
       const pixels=await page.evaluate(async encoded=>{
         const image=await createImageBitmap(new Blob([Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))],{type:'image/png'}))
         const canvas=document.createElement('canvas')
@@ -72,13 +74,27 @@ export async function checkNativeMask(){
         const ctx=canvas.getContext('2d')
         ctx.drawImage(image,0,0)
         image.close()
+        const at=(x,y)=>[...ctx.getImageData(x,y,1,1).data]
         return Array.from(document.querySelectorAll('body > *'),el=>{
-          const {right,top}=el.getBoundingClientRect()
-          return [el.id,[...ctx.getImageData(right-10,top+14,1,1).data]]
+          const {left,right,top,bottom}=el.getBoundingClientRect()
+          // The fifth pixel in each gap must stay white even between two masks.
+          const rim=[1,2].flatMap(d=>[
+            at(left-d,top+14),at(right+d-1,top+14),
+            at(left+20,top-d),at(left+20,bottom+d-1),
+            at(left-d,top-d),at(right+d-1,bottom+d-1)
+          ])
+          return [el.id,at(right-10,top+14),rim,at(left-3,top+14),at(left+20,top-3)]
         })
       },png.toString('base64'))
       assert.equal(pixels.length,18)
-      for(const [id,rgba] of pixels)assert.deepEqual(rgba,expected.includes(id)?[255,0,255,255]:[190,218,254,255],id)
+      const mask=filled?[255,0,255,255]:[40,113,165,255]
+      const white=[255,255,255,255]
+      for(const [id,rgba,rim,...outside] of pixels){
+        const hidden=expected.includes(id)
+        assert.deepEqual(rgba,hidden?mask:[190,218,254,255],id)
+        for(const pixel of rim)assert.deepEqual(pixel,hidden?mask:white,id+' marge')
+        for(const pixel of outside)assert.deepEqual(pixel,white,id+' extérieur')
+      }
       assert.equal(await page.locator('style').count(),1)
       assert.equal(await page.locator('html > div').count(),0)
       assert(await page.evaluate(()=>Array.from(document.querySelectorAll('*')).every(el=>
