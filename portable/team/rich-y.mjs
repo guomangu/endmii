@@ -19,6 +19,60 @@ function text(value){
 }
 const address=(id,n)=>'rich:'+id+':'+n
 
+// Only the deterministic genesis item can carry immutable import metadata.
+const marker='import:'
+function metadata(value){
+  check(typeof value==='string' && value.startsWith(marker) && value.length<=3200)
+  const [v,title]=JSON.parse(value.slice(marker.length))
+  check((v===1 || v===2) && typeof title==='string' && title.length<=512)
+  text(title)
+  check(value===marker+JSON.stringify([v,title]))
+  return {v,title}
+}
+function seedImport(seed,input){
+  check(input && Object.keys(input).sort().join() === 'blocks,comments,title,v' &&
+    Array.isArray(input.comments) && input.comments.length===0 && Array.isArray(input.blocks) &&
+    input.blocks.length>=1 && input.blocks.length<=blockLimit)
+  const {v,title,blocks}=input
+  check(typeof title==='string' && title.length<=512)
+  const header=marker+JSON.stringify([v,title])
+  metadata(header)
+  const seen=new Set(),reserved=new Set(blocks.map(block=>block.id))
+  let next=0,remaining=limit
+  const names=[header],entries=[]
+  for(const block of blocks){
+    const {id,type}=block
+    check(typeof id==='string' && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && !seen.has(id))
+    check(typeof type==='string' && Object.hasOwn(cells,type))
+    seen.add(id)
+    let key=id
+    if(!/^[a-f0-9]{32}$/.test(key)){
+      do{key=(next++).toString(16).padStart(32,'0')}while(reserved.has(key))
+    }
+    names.push(type+':'+key)
+    const fieldName=type==='table'?'rows':type==='list'?'items':'text'
+    check(Object.keys(block).sort().join()===['id','type',fieldName].sort().join())
+    let values
+    if(type==='table'){
+      check(Array.isArray(block.rows) && block.rows.length===2)
+      for(const row of block.rows) check(Array.isArray(row) && row.length===2)
+      values=[...block.rows[0],...block.rows[1]]
+    }else if(type==='list'){
+      check(Array.isArray(block.items) && block.items.length===3)
+      values=block.items
+    }else values=[block.text]
+    for(const [n,value] of values.entries()){
+      text(value)
+      check(!value.includes('\r') && (values.length===1 || value.length<=4096))
+      remaining-=value.length
+      check(remaining>=0)
+      if(value) entries.push([address(key,n),value])
+    }
+  }
+  seed.getArray('rich').push(names)
+  for(const [path,value] of entries) seed.getText(path).insert(0,value)
+}
+
 // An incremental insertion may inherit its parent from a neighbouring item.
 // The caller must additionally apply it on a disposable copy and readRich it.
 export function checkRichUpdate(update){
@@ -30,7 +84,11 @@ export function checkRichUpdate(update){
     const {content,parent}=item
     if(content instanceof Y.ContentAny){
       check((parent===null || parent==='rich') && item.length<=mergedBlocks)
-      for(const value of content.getContent()) check(typeof value==='string' && descriptor.test(value))
+      for(const [i,value] of content.getContent().entries()){
+        if(item.id.client===1 && item.id.clock===0 && i===0 && typeof value==='string' && value.startsWith(marker))
+          metadata(value)
+        else check(typeof value==='string' && descriptor.test(value))
+      }
     }else{
       check(parent===null || (typeof parent==='string' && field.test(parent)))
       if(content instanceof Y.ContentString) text(content.str)
@@ -60,11 +118,18 @@ export function readRich(doc){
   }
   check(!plain || (!plain._start && !plain._map.size))
   const root=doc.getArray('rich')
-  check(root.length>=1 && root.length<=mergedBlocks && root.get(0)===first)
+  check(root.length>=1 && root.length<=mergedBlocks+1)
+  const names=root.toArray()
+  let info={v:1}
+  if(names[0]!==first){
+    check(root._start?.id.client===1 && root._start.id.clock===0)
+    info=metadata(names.shift())
+  }
+  check(names.length>=1 && names.length<=mergedBlocks)
   structure(root,true)
   const seen=new Set(),allowed=new Set(['rich','text'])
   let remaining=mergedLimit
-  const blocks=root.toArray().map(value=>{
+  const blocks=names.map(value=>{
     check(typeof value==='string' && descriptor.test(value))
     const [type,id]=value.split(':')
     check(!seen.has(id))
@@ -86,16 +151,17 @@ export function readRich(doc){
     return {id,type,text:values[0]}
   })
   for(const key of doc.share.keys()) check(allowed.has(key))
-  return {v:1,blocks}
+  return {...info,blocks}
 }
 
-export function createRich(doc){
+export function createRich(doc,input){
   check(readRich(doc)===null && !doc.share.get('text')?._start && !doc.share.get('text')?._map.size)
   // Identical initial operation on every replica, even before the first pull.
   const seed=new Y.Doc()
   try{
     seed.clientID=1
-    seed.getArray('rich').push([first])
+    if(input===undefined) seed.getArray('rich').push([first])
+    else seedImport(seed,input)
     Y.applyUpdate(doc,Y.encodeStateAsUpdate(seed))
   }finally{seed.destroy()}
   return readRich(doc)

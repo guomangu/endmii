@@ -36,10 +36,10 @@ function initialUpdate(text,clientID) {
   } finally { doc.destroy() }
 }
 
-function richInitial(){
+function richInitial(input){
   const doc=new Y.Doc()
   try{
-    createRich(doc)
+    createRich(doc,input)
     return Y.encodeStateAsUpdate(doc)
   }finally{doc.destroy()}
 }
@@ -156,7 +156,14 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     }
     if(message.v===3 || message.v===4){
       checkRichUpdate(update)
-      if(message.v===3) check(sameBytes(update,richInitial()))
+      if(message.v===3){
+        const candidate=new Y.Doc()
+        try{
+          Y.applyUpdate(candidate,update)
+          const doc=readRich(candidate)
+          check(doc && sameBytes(update,richInitial(doc.title===undefined ? undefined : {...doc,comments:[]})))
+        }finally{candidate.destroy()}
+      }
       return {update,rich:true}
     }
     const {structs,ds} = Y.decodeUpdate(update)
@@ -166,7 +173,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     return {update}
   }
 
-  function initialize({name,format,revision,text},structured=false) {
+  function initialize({name,format,revision,text},structured=false,input) {
     const expectedEpoch=epoch
     function guard() {
       active()
@@ -178,7 +185,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       check(sameBytes(Y.encodeStateAsUpdate(state),new Uint8Array([0,0])))
       if(!structured) provenance(name,format,revision,text)
       const body={...scope,device,epoch,operation:randomId(),v:structured?3:2}
-      const bytes=structured ? richInitial() : new TextEncoder().encode(
+      const bytes=structured ? richInitial(input) : new TextEncoder().encode(
         JSON.stringify({update:base64(initialUpdate(text)),name,format,revision}))
       try {
         body.cipher=base64(await seal(ring.get(epoch),bytes,context(body)))
@@ -703,7 +710,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   }
 
   return {
-    initializeRich:()=>initialize({format:'rich'},true),
+    initializeRich:input=>initialize({format:'rich'},true,input),
     editRich:action=>replace(null,null,null,action),
     get rich(){active();return rich ? readRich(state) : null},
     insert:(index,value) => replace(index,0,value),replace:(i,n,v)=>replace(i,n,v),sync,initialize:input=>initialize(input),saveSnapshot,restoreSnapshot,

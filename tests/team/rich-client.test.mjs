@@ -86,3 +86,57 @@ test('File froide structurée et refus du mélange signé sans altérer le docum
   assert.equal(b.text,before)
   assert.equal(b.after,2)
 })
+
+const imported={v:2,title:'Projet été',comments:[],blocks:[
+  {id:'table',type:'table',rows:[['A','B'],['C','D']]},
+  {id:'0'.repeat(32),type:'heading',text:'Résumé'},
+  {id:'liste',type:'list',items:['Pomme','Poire','Orange']},
+  {id:'p',type:'paragraph',text:'Première ligne\nDeuxième ligne'}
+]}
+
+test('Import riche atomique, ordre, titre, réédition et rejeu par instantané',async()=>{
+  const {messages,client}=await fixture()
+  const a=client(),b=client('bob')
+  const results=await Promise.allSettled([a.initializeRich(imported),b.initializeRich(imported)])
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1)
+  assert.equal(results.find(r=>r.status==='rejected').reason.status,409)
+  assert.equal(messages.length,1)
+  assert.doesNotMatch(JSON.stringify(messages),/Projet|Résumé|Orange/)
+  await Promise.all([a.sync(),b.sync()])
+  assert.deepEqual(a.rich,b.rich)
+  assert.equal(a.rich.title,imported.title)
+  assert.equal(a.rich.v,2)
+  assert.equal(a.rich.blocks[1].id,'0'.repeat(32))
+  assert.equal(new Set(a.rich.blocks.map(block=>block.id)).size,4)
+  const values=doc=>doc.blocks.map(({id,...rest})=>rest)
+  assert.deepEqual(values(a.rich),values(imported))
+  await a.editRich({id:a.rich.blocks[0].id,row:0,column:0,index:0,length:1,value:'Essai'})
+  await b.editRich(insert('Nouveau '))
+  await a.sync()
+  await b.sync()
+  await a.sync()
+  assert.deepEqual(a.rich,b.rich)
+  assert.equal(a.rich.blocks[0].rows[0][0],'Essai')
+  assert.equal(a.rich.blocks[1].text,'Nouveau Résumé')
+  await a.saveSnapshot()
+  const c=client('reader')
+  await c.restoreSnapshot()
+  assert.deepEqual(c.rich,a.rich)
+})
+
+test('Refus sans publication des contenus riches non pris en charge',async()=>{
+  const {messages,client}=await fixture()
+  const a=client()
+  const p=imported.blocks[3]
+  for(const patch of [{comments:[{id:'a'}]},{v:3},{title:'x'.repeat(513)},{blocks:[]},
+    {blocks:[p,p]},{blocks:[{...p,type:'image'}]},{blocks:[{...p,type:'link'}]},
+    {blocks:[{...p,text:'a\rb'}]},{blocks:[{...p,text:'X'.repeat(64001)}]},
+    {blocks:[{...imported.blocks[2],items:['a','b']}]},
+    {blocks:[{...imported.blocks[0],rows:[['a'],['b']]}]}])
+    await assert.rejects(a.initializeRich({...imported,...patch}))
+  assert.equal(messages.length,0)
+  await a.initializeRich({...imported,v:1,title:''})
+  await a.sync()
+  assert.equal(a.rich.v,1)
+  assert.equal(a.rich.title,'')
+})
