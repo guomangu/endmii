@@ -65,3 +65,9 @@ Voir [OpenID Connect Core 1.0, errata 2](https://openid.net/specs/openid-connect
 ## Interface locale
 
 [assets.rs](assets.rs) ne sert que `/team-axum`, `/browser.css` et `/browser.js` lorsque le fournisseur OIDC est configuré et que `GUUU_TEAM_ASSETS` désigne le dossier privé `ui` du cluster de test. Le rôle renvoyé à la connexion provient du membre vérifié en transaction. Les contrôles PostgreSQL restent obligatoires à chaque requête. Voir la [recette interactive](../README.md#essayer-léditeur).
+
+## Fin de session
+
+La réponse de `POST /login/finish` inclut `expiresAt`, échéance PostgreSQL exprimée en millisecondes depuis l’époque Unix. La durée est de cinq minutes. Les contrôles côté serveur restent applicables quelle que soit l’horloge du navigateur.
+
+Envoyer `POST /logout` avec le jeton Bearer de la session concernée et le corps JSON `{}`. Le relais refuse les paramètres d’URL et les champs supplémentaires. Il renvoie 204 sans contenu avec `Cache-Control: no-store` après suppression ou si la session est déjà absente. Les autres sessions du même appareil restent actives. Sans confirmation, le navigateur ne peut pas conclure que le serveur a supprimé le jeton.

@@ -156,6 +156,25 @@ fn authorize(req: &Request, host: &str) -> Result<[u8; 32], Status> {
     Ok(Sha256::digest(token.as_bytes()).into())
 }
 
+async fn logout(
+    State(relay): State<Relay>,
+    req: Request,
+) -> Result<impl axum::response::IntoResponse, Status> {
+    let digest = authorize(&req, &relay.host)?;
+    let bytes = to_bytes(req.into_body(), 64)
+        .await
+        .map_err(|_| Status::PAYLOAD_TOO_LARGE)?;
+    let body: Value = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+    if !body.as_object().is_some_and(|fields| fields.is_empty()) {
+        return Err(INVALID);
+    }
+    let mut db = relay.connect().await?;
+    guuu_collaboration::logout(&mut db, &digest)
+        .await
+        .map_err(status)?;
+    Ok((Status::NO_CONTENT, [(header::CACHE_CONTROL, "no-store")]))
+}
+
 async fn append(State(relay): State<Relay>, req: Request) -> Result<Json<Value>, Status> {
     publish(relay, req, false).await
 }
@@ -276,6 +295,7 @@ async fn serve() -> Result<(), Status> {
         .map_err(|_| UNAVAILABLE)??;
     let routes = Router::new()
         .route("/initialize", post(initialize))
+        .route("/logout", post(logout))
         .route("/append", post(append))
         .route("/pull", post(pull))
         .route("/snapshot", post(snapshot))
