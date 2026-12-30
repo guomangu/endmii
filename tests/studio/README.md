@@ -1,4 +1,4 @@
-# Studio local · documents riches et PDF
+# Studio local · documents, PDF et projets
 
 Ce pilote indépendant s’utilise sur des fichiers fictifs. Son contenu reste en mémoire jusqu’à l’export explicite en clair. Les archives chiffrées du pilote TXT, le Drive, le relais d’équipe et les distributions RC58 ne sont pas connectés au studio.
 
@@ -10,7 +10,7 @@ npm run build --prefix tests/studio
 python3 -m http.server 8766 --bind 127.0.0.1 --directory tests/studio
 ```
 
-Ouvrir [le studio](http://127.0.0.1:8766/) sur une origine de test dédiée. Ctrl+C arrête le serveur. L’installation génère `node_modules/` et [build.mjs](build.mjs) produit deux scripts `*.bundle.js`. Ces fichiers locaux sont exclus de Git. Relancer la compilation après modification.
+Ouvrir [le studio](http://127.0.0.1:8766/) sur une origine de test dédiée. Ctrl+C arrête le serveur. L’installation génère `node_modules/` et [build.mjs](build.mjs) produit trois scripts `*.bundle.js`. Ces fichiers locaux sont exclus de Git. Relancer la compilation après modification.
 
 ## Document
 
@@ -26,8 +26,24 @@ Dans l’onglet PDF, choisir un original de 8 Mio et 20 pages au maximum. Saisir
 
 L’export produit un PDF distinct à partir d’images JPEG, dans l’orientation du document. Il perd texte sélectionnable, formulaires, liens, annotations natives, accessibilité et validité des signatures. Il ne réalise aucune caviardisation sécurisée. Le téléchargement de l’original conserve les octets importés, y compris tout contenu actif.
 
+## Projets et agenda
+
+Ouvrir [Projets et agenda](http://127.0.0.1:8766/planner.html). Ajouter une tâche avec responsable et échéance. La liste, le tableau et l’agenda affichent la même tâche. Les actions sont accessibles au clavier par Tab et Entrée. Le statut se change aussi avec la liste déroulante. Le sélecteur de rôle sert à simuler les droits. Aucune identité n’est authentifiée dans cette page.
+
+[Le modèle](tasks.js) rejette une révision périmée, les dates impossibles, les cycles de dépendances et les champs de droits injectés par JSON. Il limite un projet à 1 024 tâches et 2 Mio de JSON. Les commentaires, identifiants et révisions sont conservés à la réouverture. Les contrôles locaux ne remplacent pas une transaction côté service.
+
+Dans **Agenda**, ouvrir **Nouvel événement** pour planifier une journée entière ou une plage horaire à Paris. Les séries saisies depuis la page sont limitées à 52 occurrences. L’import remplace les événements en mémoire après confirmation. Le calendrier ne crée pas de seconde carte pour une échéance de tâche déjà présente dans le projet.
+
+[Le calendrier](calendar.js) traite un sous-ensemble ICS de 1 Mio, 500 événements et 4 096 occurrences au maximum. UID, SUMMARY, DTSTART et DTEND sont obligatoires. Les heures sont flottantes, UTC ou Europe/Paris. Les heures locales ambiguës ou inexistantes ne sont pas interprétées silencieusement. Le moteur prend en charge les règles quotidiennes, hebdomadaires, mensuelles et annuelles avec COUNT de 1 à 512 et INTERVAL de 1 à 52. EXDATE exclut une date. RECURRENCE-ID remplace une occurrence. Deux entrées identiques partagent une occurrence, deux variantes contradictoires sont refusées. Les alarmes, pièces jointes et VTIMEZONE incorporés ne sont pas pris en charge.
+
+**Conserver deux exports.** Le JSON v1 sauvegarde le projet et ses tâches. L’ICS transporte les événements et les échéances. Ce sont des fichiers en clair. Ne pas fermer la page avant l’export. Aucune synchronisation CalDAV, notification à distance, invitation ou réservation de ressources.
+
+Le [scénario Chromium](../browser/planner.mjs) vérifie la navigation au clavier, les trois vues, les droits de lecture, l’export et la réouverture ainsi que l’import répété d’un calendrier depuis un navigateur réglé sur Montréal. [Les tests du modèle](tasks.test.mjs) et [les tests de calendrier](calendar.test.mjs) complètent la recette.
+
 ## Validation
 
 Après installation de Playwright et Chromium comme dans [la CI](../ci.sh), exécuter `npm test --prefix tests/studio`. Les [tests Node](rich.test.mjs) vérifient quotas, schéma, ancrages et texte inerte. [Le parcours Chromium](../browser/studio.mjs) réimporte les deux copies, refuse un PDF invalide, vérifie le cadre opaque, le rendu du texte et les pixels d’une note après rotation et zoom, la suppression de l’action JavaScript dans la copie et les octets de l’original.
 
 Dépendances de laboratoire épinglées le 30 décembre 2026 dans [le verrou npm](package-lock.json). [PDF.js](https://mozilla.github.io/pdf.js/) 6.5.438 (Apache-2.0), [jsPDF](https://github.com/parallax/jsPDF) 4.2.1 (MIT) et [esbuild](https://github.com/evanw/esbuild) 0.28.2 (MIT). Vérifier à nouveau licences, avis et dépendances transitives avant toute distribution.
+
+Pour les projets, [ical.js](https://github.com/kewisch/ical.js) 2.2.1 (MPL-2.0), [Temporal](https://github.com/js-temporal/temporal-polyfill) 0.5.1 (ISC) et [SortableJS](https://github.com/SortableJS/Sortable) 1.15.7 (MIT) sont réservés au laboratoire.
