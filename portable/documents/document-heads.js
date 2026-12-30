@@ -1,4 +1,4 @@
-import {seal, unseal} from './crypto.js'
+import {seal, unseal} from '../crypto.js'
 
 const validId = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
 function check(ok) {
