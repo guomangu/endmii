@@ -4,7 +4,6 @@ import assert from 'node:assert/strict'
 import {execFileSync,spawnSync} from 'node:child_process'
 import {randomBytes,createHash,sign} from 'node:crypto'
 import {existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
-import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {browserState} from './browser-state.mjs'
@@ -15,8 +14,7 @@ import {readHistory} from './browser-history.mjs'
 import {saveRescue} from './browser-rescue.mjs'
 
 async function fixture(t,populate){
-  assert.equal(tmpdir(),"/tmp")
-  const root=mkdtempSync(join(tmpdir(),'structured-team-'))
+  const root=mkdtempSync(join('/tmp','structured-team-'))
   t.after(()=>rmSync(root,{recursive:true,force:true}))
   const kits=join(root,'kits'),directory=join(root,'state'),archive=join(root,'archive')
   const file=join(root,'secours.guuu'),password=randomBytes(18).toString('base64')
@@ -44,6 +42,7 @@ async function fixture(t,populate){
 const cases={
   async rich(c){
     await c.initializeRich()
+    await c.sync()
     await c.editRich({id:c.rich.blocks[0].id,index:0,length:0,value:'Texte structuré'})
     await c.editRich({add:'table'})
     await c.sync()
@@ -117,6 +116,10 @@ for(const [kind,populate] of Object.entries(cases))test('Secours structuré et r
   backup('save',kits,directory,altered)
   corruptSuffix(altered,kit)
   verifyArchive(kits,altered)
+  const denied=join(root,'refused.json')
+  const result=spawnSync(process.execPath,[fileURLToPath(new URL('./browser-history.mjs',import.meta.url)),kits,altered,denied,'1'])
+  assert.equal(result.status,1)
+  assert(!existsSync(denied))
   await assert.rejects(readHistory(kits,altered,1))
   for(const dir of [kits,directory]){
     rmSync(dir,{recursive:true})
