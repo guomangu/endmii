@@ -119,6 +119,7 @@ bind('import',async () => {
   if (!file) return
   if (file.size > 2*1024**2) throw new Error('Document supérieur à 2 Mio.')
   const next = parseRich(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()))
+  if (next.v!==1) throw new Error('Studio accepte uniquement la version 1. Ouvrez ce document v2 dans Notes synchronisées.')
   if (unsaved() && !confirm('Remplacer le document en mémoire ?')) return
   doc = next
   dirty = false
