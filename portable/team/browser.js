@@ -1,5 +1,5 @@
 import {signAcceptance} from './web-signatures.mjs'
-import {readTransfer} from '../../portable/documents/team-transfer.js'
+import {readTransfer} from '../documents/team-transfer.js'
 import {teamClient} from './client.mjs'
 import {browserProof} from './browser-proof.mjs'
 import {openBrowserOutbox} from './browser-outbox.mjs'
@@ -482,7 +482,17 @@ function stop(s,reason) {
   status(reason,true)
   render(s)
 }
+const downloads=new Set()
+function expireDownload(url) {
+  downloads.add(url)
+  setTimeout(()=>{
+    downloads.delete(url)
+    URL.revokeObjectURL(url)
+  },30000)
+}
 function close() {
+  for (const url of downloads) URL.revokeObjectURL(url)
+  downloads.clear()
   const s = active
   clearPresence(s)
   active = null
@@ -650,13 +660,13 @@ function adminInvites(s,context,token,pinned) {
     if (dynamic) el('issue-command').textContent='node tests/team/browser-rotate.mjs DIR_KITS DIR_ETAT '+context.epoch+' --issue '+device
     link.download='invitation.json'
     link.click()
-    setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+    expireDownload(link.href)
     inviteStatus('invite-status','Invitation créée. Vérifiez le téléchargement et conservez le fichier.')
   }
 }
 el('accept').onclick=async()=>{
   if (active) return
-  const s=active={controller:new AbortController()}
+  const s=active={controller:new AbortController(),inviting:true}
   el('start').inert=true
   el('close').hidden=false
   inviteStatus('accept-status','Vérification…')
@@ -880,8 +890,17 @@ async function revoke(target,label){
     if(s===active) stop(s,relayError(error) ?? 'Rotation non confirmée. Vérifiez les accès avant de poursuivre.')
   }
 }
+function unfinished() {
+  const s=active
+  return s && (s.dirty || s.composing || s.sending || s.inviting || s.saving ||
+    s.transfer?.sending || (s.rotating && !s.blocked) || el('comment-text').value ||
+    Array.from(document.querySelectorAll('.reply-text')).some(field=>field.value))
+}
+function canClose() {
+  return !unfinished() || confirm('Une saisie ou une opération reste à confirmer. Fermer malgré le risque de perte ou d’envoi incomplet ?')
+}
 el('close').onclick=()=>{
-  if (active?.dirty && !confirm('La saisie non confirmée sera perdue. Fermer quand même ?')) return
+  if (!canClose()) return
   close()
 }
 el('download').onclick=()=>{
@@ -889,9 +908,20 @@ el('download').onclick=()=>{
   link.href=URL.createObjectURL(new Blob([editor.value],{type:'text/plain;charset=utf-8'}))
   link.download='note-partagee.txt'
   link.click()
-  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+  expireDownload(link.href)
 }
 window.addEventListener('pagehide',close)
 window.addEventListener('beforeunload',event=>{
-  if(active?.dirty){event.preventDefault();event.returnValue=true}
+  if(unfinished()){event.preventDefault();event.returnValue=true}
 })
+
+window.addEventListener('pageshow',event=>{ if(event.persisted) close() })
+if (document.documentElement.dataset.teamLab==='local' &&
+    location.protocol==='http:' && location.hostname==='127.0.0.1' && location.port) {
+  el('go-personal').hidden=false
+  el('go-personal').onclick=()=>{
+    if (!canClose()) return
+    close()
+    location.assign('/')
+  }
+}
