@@ -48,8 +48,8 @@ function teamOptions(options,shared) {
 
 // Offline only. The operator obtains the document ID from a trusted kit.
 // Load SQLite modules on demand so the personal lab remains independent.
-export function attachTeam(directory,teamDirectory,doc) {
-  if (typeof doc !== 'string' || !/^[a-f0-9]{64}$/.test(doc)) throw Error('Document invalide.')
+export function attachTeam(directory,teamDirectory,confirmation) {
+  if (typeof confirmation !== 'string' || !/^[a-f0-9]{64}:[a-f0-9]{64}$/.test(confirmation)) throw Error('Document invalide.')
   const personal = {directory,create:false}
   const team = teamOptions(personal,{teamDirectory})
   const require = createRequire(import.meta.url)
@@ -62,7 +62,7 @@ export function attachTeam(directory,teamDirectory,doc) {
     const relay = openStore(state.path,state)
     try {
       state.ready()
-      if (state.blocked !== false || state.quarantined !== false || state.doc !== doc)
+      if (state.blocked !== false || state.quarantined !== false || confirmation !== state.doc+':'+state.identity.fingerprint)
         throw Error('Rattachement refusé.')
       store.attachTeam(state.identity)
       return {personalPort:store.port,teamPort:state.port}

@@ -30,7 +30,10 @@ function fixture(t){
     try{
       for(const {selective,...seed} of rows)store.seed({...seed,doc:forcedDoc??seed.doc})
       state.ready()
-      return {kits,directory,doc:state.doc,identity:state.identity}
+      const tool=fileURLToPath(new URL('../team/browser-identity.mjs',import.meta.url))
+      const expected=state.doc+':'+state.identity.fingerprint
+      if(!forcedDoc)assert.equal(execFileSync(process.execPath,[tool,join(kits,'admin-1.json')],{encoding:'utf8'}).trim(),expected)
+      return {kits,directory,doc:state.doc,identity:state.identity,expected}
     }finally{store.close()}
   }
   function inspect(fn){
@@ -42,53 +45,60 @@ function fixture(t){
 
 test('Rattachement explicite, idempotent, épinglé au port et à la clé administrateur',async t=>{
   const {team,personal,file,inspect}=fixture(t)
-  const {directory,doc}=team('target')
+  const {directory,doc,expected,identity}=team('target')
   const bytes=readFileSync(file)
   const manifest=()=>inspect(db=>db.prepare('SELECT * FROM manifest').get())
   const before=manifest()
-  await assert.rejects(async()=>attachTeam(personal,directory,'0'.repeat(64)))
+  await assert.rejects(async()=>attachTeam(personal,directory,'0'.repeat(64)+':'+identity.fingerprint))
+  assert(readFileSync(file).equals(bytes))
+  const substituted=team('substitution',18766,doc)
+  await assert.rejects(async()=>attachTeam(personal,substituted.directory,expected))
   assert(readFileSync(file).equals(bytes))
   const relay=readFileSync(join(directory,'team.sqlite'))
-  await attachTeam(personal,directory,doc)
+  await attachTeam(personal,directory,expected)
   assert.deepEqual(manifest(),before)
   const attached=readFileSync(file)
-  await attachTeam(personal,directory,doc)
+  await attachTeam(personal,directory,expected)
   assert(readFileSync(file).equals(attached))
   assert(readFileSync(join(directory,'team.sqlite')).equals(relay))
   const other=team('other'),changed=team('changed',18766,doc)
   for(const target of [other,changed])
-    await assert.rejects(async()=>attachTeam(personal,target.directory,target.doc))
+    await assert.rejects(async()=>attachTeam(personal,target.directory,target.expected))
   assert(readFileSync(file).equals(attached))
   const store=openSyncStore({directory:personal,create:false})
   try{
-    assert.throws(()=>store.bindTeam({...changed.identity,port:18767},false))
-    await assert.rejects(async()=>attachTeam(personal,directory,doc))
+    assert.throws(()=>store.bindTeam({...identity,port:18767},false))
+    await assert.rejects(async()=>attachTeam(personal,directory,expected))
   }finally{store.close()}
+  inspect(db=>db.exec('DROP TABLE team_binding'))
+  await assert.rejects(async()=>attachTeam(personal,directory,expected))
+  openSyncStore({directory:personal,create:false}).close()
 })
 
 test('Quarantaine et corruption refusées avant toute écriture',async t=>{
   const {root,personal,team,file}=fixture(t)
-  const {directory,kits,doc}=team('target')
+  const {directory,kits,expected}=team('target')
   const bytes=readFileSync(file)
   const archive=join(root,'archive'),dest=join(root,'restored')
   backup('save',kits,directory,archive)
   backup('restore',kits,archive,dest)
-  await assert.rejects(async()=>attachTeam(personal,dest,doc))
+  await assert.rejects(async()=>attachTeam(personal,dest,expected))
   writeFileSync(join(directory,'team.sqlite'),'invalid')
-  await assert.rejects(async()=>attachTeam(personal,directory,doc))
+  await assert.rejects(async()=>attachTeam(personal,directory,expected))
   assert(readFileSync(file).equals(bytes))
 })
 
 test('Ancien reçu conservé, refus de réaffectation à une origine différente',async t=>{
   const {personal,team,file,space,prefix,inspect}=fixture(t)
-  const {doc,directory}=team('legacy',18765)
+  const {doc,directory,expected}=team('legacy',18765)
   const checksum=createHash('sha256').update(JSON.stringify(['team-binding-v1',18765,space,prefix,doc])).digest('hex')
   inspect(db=>{
     db.exec('CREATE TABLE team_binding(id INTEGER PRIMARY KEY CHECK(id=1),doc TEXT NOT NULL,checksum TEXT NOT NULL) STRICT')
     db.prepare('INSERT INTO team_binding VALUES(1,?,?)').run(doc,checksum)
   })
   const before=readFileSync(file)
-  await attachTeam(personal,directory,doc)
-  await assert.rejects(async()=>attachTeam(personal,team('other',18766,doc).directory,doc))
+  await attachTeam(personal,directory,expected)
+  const other=team('other',18766,doc)
+  await assert.rejects(async()=>attachTeam(personal,other.directory,other.expected))
   assert(readFileSync(file).equals(before))
 })

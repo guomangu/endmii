@@ -50,20 +50,20 @@ node tests/team/browser-server.mjs --init "$HOME/guuu-equipe" 18770 "$HOME/guuu-
 
 **Avant de changer de port**, dans chaque profil, synchroniser les modifications et attendre que la file soit vide. Télécharger une copie de tout texte refusé ou non confirmé. Les files IndexedDB restent sur leur origine, sans migration automatique. Fermer les onglets et arrêter les deux serveurs avec Ctrl+C.
 
-Lire uniquement l’identifiant public du document depuis un kit administrateur de confiance, obtenu séparément du relais. Adapter le chemin au kit en cours. La commande valide le champ `doc` et masque toute erreur de lecture pour éviter d’afficher le contenu du kit.
+Sur le poste de confiance, obtenir l’identifiant public et l’empreinte de la clé administrateur liée au contexte depuis le kit reçu séparément du relais. Adapter le chemin au kit en cours. Le fichier privé reste sur ce poste.
 
 ```bash
-node -e 'try { const {doc}=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); if(typeof doc!=="string" || !/^[a-f0-9]{64}$/.test(doc)) throw Error(); console.log(doc) } catch { console.error("Kit illisible ou identifiant invalide"); process.exitCode=1 }' "$HOME/guuu-kits/admin-1.json"
+node tests/team/browser-identity.mjs "$HOME/guuu-kits/admin-1.json"
 ```
 
-Vérifier que cet identifiant correspond bien au document attendu. Remplacer `DOC_HEX64` par les 64 chiffres hexadécimaux confirmés. La première commande rattache les dossiers sans écraser une liaison existante. Ne lancer la seconde qu’en cas de succès.
+Vérifier l’identité de l’équipe puis remplacer `DOC:EMPREINTE` par les deux valeurs publiques affichées ensemble. La première commande rattache les dossiers sans écraser une liaison existante. Ne lancer la seconde qu’en cas de succès.
 
 ```bash
-node tests/browser/sync-lab.mjs --attach "$HOME/guuu-personnel" "$HOME/guuu-equipe" DOC_HEX64
+node tests/browser/sync-lab.mjs --attach "$HOME/guuu-personnel" "$HOME/guuu-equipe" DOC:EMPREINTE
 node tests/browser/sync-lab.mjs --resume "$HOME/guuu-personnel" --team "$HOME/guuu-equipe"
 ```
 
-Le parcours combiné utilise le port personnel. Les anciennes liaisons v1 exigent le même port pour les deux espaces. Une nouvelle liaison v2 mémorise aussi la clé publique administrateur et le port d’origine du relais, qui peut différer. L’identifiant public seul ne garantit pas l’identité du relais lors du rattachement initial. Vérifier la provenance des dossiers et des kits avant de les associer.
+Le parcours combiné utilise le port personnel. Les anciennes liaisons v1 exigent le même port pour les deux espaces. Une nouvelle liaison v2 mémorise aussi l’empreinte de la clé publique administrateur et le port d’origine du relais, qui peut différer. La liaison ne détecte pas le retour à une ancienne image complète de cette même équipe. Vérifier la provenance des dossiers et des kits avant de les associer.
 
 Pour retrouver une file restée sur l’ancien port, arrêter le serveur combiné puis lancer `node tests/team/browser-server.mjs --resume "$HOME/guuu-equipe"` avec le profil et le kit d’origine. Ne jamais lancer les deux serveurs sur le même dossier simultanément.
 
