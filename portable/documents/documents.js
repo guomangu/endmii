@@ -1,3 +1,4 @@
+import {decodeRich} from './rich.js'
 // Pilote personnel isolé. Seule une tête confirmée désigne la version courante.
 import {randomId,sha256} from '../crypto.js'
 import {documentObjects} from './document-objects.js'
@@ -67,13 +68,19 @@ export function openDocuments({key,space,store}) {
   async function importOnce({name,format,revision:source,bytes}) {
     guard()
     identifier(source)
-    if (!['txt','md'].includes(format) || !(bytes instanceof Uint8Array) || bytes.length>2*1024*1024)
+    if (!['txt','md','rich'].includes(format) || !(bytes instanceof Uint8Array) || bytes.length>2*1024*1024)
       throw new TypeError('Copie Drive invalide')
     const data = snapshot(bytes)
     try {
+      if (format==='rich') {
+        if (typeof name!=='string' || !name.toLowerCase().endsWith('.guuu.json'))
+          throw new TypeError('Nom de document riche invalide')
+        decodeRich(data)
+      }
+      const origin = format==='rich'?'team-rich':'drive'
       const derive = domain => sha256(JSON.stringify([domain,space,source]))
       const [id,revision] = await Promise.all([
-        derive('GUUU-drive-import-document-v1'),derive('GUUU-drive-import-revision-v1')
+        derive('GUUU-'+origin+'-import-document-v1'),derive('GUUU-'+origin+'-import-revision-v1')
       ])
       guard()
       const current = await heads.get(id)
