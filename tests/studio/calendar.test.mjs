@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {parseCalendar,exportCalendar,expandCalendar} from './calendar.js'
+import {validateCalendar,parseCalendar,exportCalendar,expandCalendar} from './calendar.js'
 
 const event = {uid:'a@example.org',title:'Été, hiver; '+ 'é'.repeat(90),allDay:false,
   zone:'Europe/Paris',start:'2026-03-28T09:00:00',end:'2026-03-28T10:00:00',
@@ -40,4 +40,46 @@ test('refus des actions, des lignes injectées et des séries non bornées',()=>
   assert.throws(()=>parseCalendar('x'.repeat(1048577)))
   assert.throws(()=>roundTrip([{...event,title:'X\r\nURL:danger'}]))
   assert.throws(()=>roundTrip([{...event,start:'2026-03-29T02:00:00',end:'2026-03-29T04:00:00'}]))
+})
+
+test('Validation complète de la série avant affichage ou publication',()=>{
+  for(const day of ['2026-03-28','2026-10-24']){
+    for(const [start,end] of [['02:30','04:00'],['01:30','02:30']]){
+      const invalid={...event,start:day+'T'+start+':00',end:day+'T'+end+':00'}
+      assert.throws(()=>validateCalendar([invalid]))
+      assert.throws(()=>exportCalendar([invalid]))
+      assert.throws(()=>expandCalendar([invalid],'2025-01-01','2025-01-15'))
+    }
+  }
+})
+
+test('Exceptions orphelines et champs non représentables refusés, normalisation indépendante',()=>{
+  const outside='2026-04-04T09:00:00'
+  const moved={...event,rule:null,recurrenceId:outside}
+  assert.throws(()=>validateCalendar([event,moved]))
+  assert.throws(()=>validateCalendar([moved]))
+  for(const extra of [{exdates:[outside]},{alarm:true},{rule:{...event.rule,byday:'TU'}},{title:'\ud800'}])
+    assert.throws(()=>validateCalendar([{...event,...extra}]))
+  const source={...event,rule:{...event.rule},exdates:[event.start]}
+  const [copy]=validateCalendar([source])
+  source.exdates.length=0
+  source.rule.interval=2
+  assert.deepEqual(copy.exdates,[event.start])
+  assert.equal(copy.rule.interval,1)
+  assert.deepEqual(roundTrip([copy]),[copy])
+})
+
+test('Les syntaxes ICS ambiguës ne sont pas corrigées silencieusement',()=>{
+  const source=exportCalendar([{...event,title:'Agenda'}])
+  for(const [before,after] of [
+    ['INTERVAL=1','INTERVAL=0'],['COUNT=3','COUNT=000'],
+    ['SUMMARY:Agenda','SUMMARY:abc\\q'],['SUMMARY:Agenda','SUMMARY:abc,def'],
+    ['SUMMARY:Agenda','SUMMARY:Agenda\r\nSUMMARY:Agenda'],
+    ['DTSTART;TZID=Europe/Paris:20260328T090000','DTSTART;VALUE=DATE:20260328T090000'],
+    ['20260328T090000','20260328T090000,20260329T090000'],
+    ['20260328T090000','20260328T090000Z'],
+    ['20260328T090000','20260328T023000'],
+    ['END:VEVENT','EXDATE;TZID=Europe/Paris:20260404T090000\r\nEND:VEVENT']
+  ]) assert.throws(()=>parseCalendar(source.replace(before,after)),after)
+  assert.deepEqual(roundTrip([]),[])
 })
