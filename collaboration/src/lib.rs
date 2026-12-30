@@ -585,6 +585,22 @@ async fn revoke_session(
     if !valid_id(target) || !s.subject.is_empty() || !s.device.is_empty() {
         return Err(Error::Invalid);
     }
+    let (actor, access) = admin_session(tx, digest, s).await?;
+    revoke_member(tx, &actor, target, access, true).await?;
+    check_time(tx, Some(digest)).await?;
+    tx.execute(
+        "DELETE FROM public.sessions WHERE org=$1 AND space=$2",
+        &[&s.org, &s.space],
+    )
+    .await?;
+    Ok(())
+}
+
+async fn admin_session(
+    tx: &Transaction<'_>,
+    digest: &[u8],
+    s: &Scope,
+) -> Result<(Scope, Access), Error> {
     lock_session_space(tx, digest, s).await?;
     let mut actor = s.clone();
     actor.device = tx
@@ -597,13 +613,50 @@ async fn revoke_session(
         .ok_or(Error::Unauthenticated)?
         .try_get(0)?;
     let access = authorize(tx, Some(digest), &actor).await?;
-    revoke_member(tx, &actor, target, access, true).await?;
-    check_time(tx, Some(digest)).await?;
-    tx.execute(
-        "DELETE FROM public.sessions WHERE org=$1 AND space=$2",
-        &[&s.org, &s.space],
-    )
-    .await?;
+    if access.role != "admin" {
+        return Err(Error::Forbidden);
+    }
+    Ok((actor, access))
+}
+
+pub async fn invite_session(
+    client: &mut Client,
+    digest: &[u8],
+    s: &Scope,
+    code: &str,
+    cancel: bool,
+) -> Result<(), Error> {
+    if s.org != "atelier" || s.space != "essai" || !s.device.is_empty() || !s.subject.is_empty() {
+        return Err(Error::Forbidden);
+    }
+    let tx = client.transaction().await?;
+    admin_session(&tx, digest, s).await?;
+    let query = if cancel {
+        "DELETE FROM public.invitations WHERE org=$1 AND space=$2 AND epoch=$3
+         AND digest=sha256(convert_to($4::text,'UTF8'))"
+    } else {
+        tx.execute(
+            "DELETE FROM public.invitations WHERE org=$1 AND space=$2
+           AND (epoch<>$3 OR expires_at<=clock_timestamp())",
+            &[&s.org, &s.space, &s.epoch],
+        )
+        .await?;
+        "INSERT INTO public.invitations(org,space,epoch,device,subject,public_key,digest)
+         SELECT d.org,$2,$3,d.device,d.subject,d.public_key,sha256(convert_to($4::text,'UTF8'))
+         FROM public.devices d WHERE d.org=$1 AND d.device='guest'
+         AND EXISTS(SELECT FROM public.oidc_identities a WHERE a.org=d.org AND a.subject=d.subject)
+         AND NOT EXISTS(SELECT FROM public.members m WHERE m.org=d.org AND m.space=$2 AND m.device=d.device)
+         ON CONFLICT DO NOTHING"
+    };
+    if tx
+        .execute(query, &[&s.org, &s.space, &s.epoch, &code])
+        .await?
+        != 1
+    {
+        return Err(Error::Forbidden);
+    }
+    check_time(&tx, Some(digest)).await?;
+    tx.commit().await?;
     Ok(())
 }
 
@@ -628,6 +681,11 @@ async fn revoke_member(
     {
         return Err(Error::Forbidden);
     }
+    tx.execute(
+        "DELETE FROM public.invitations WHERE org=$1 AND space=$2",
+        &[&s.org, &s.space],
+    )
+    .await?;
     let epoch = tx
         .query_one(
             "UPDATE public.spaces SET epoch=epoch+1,rotation_pending=$3

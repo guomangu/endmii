@@ -158,6 +158,60 @@ fn authorize(req: &Request, host: &str) -> Result<[u8; 32], Status> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Invitation {
+    org: String,
+    space: String,
+    doc: String,
+    generation: i64,
+    epoch: i64,
+    target: String,
+    role: String,
+    invitation: Option<String>,
+}
+
+async fn invite<const CANCEL: bool>(
+    State(relay): State<Relay>,
+    req: Request,
+) -> Result<impl axum::response::IntoResponse, Status> {
+    let digest = authorize(&req, &relay.host)?;
+    let bytes = to_bytes(req.into_body(), 2048)
+        .await
+        .map_err(|_| Status::PAYLOAD_TOO_LARGE)?;
+    let r: Invitation = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+    if r.epoch >= SAFE_MAX || r.generation > SAFE_MAX {
+        return Err(INVALID);
+    }
+    let scope = Scope {
+        org: r.org,
+        space: r.space,
+        doc: r.doc,
+        generation: r.generation,
+        epoch: r.epoch,
+        device: String::new(),
+        subject: String::new(),
+    };
+    let mut db = relay.connect().await?;
+    if r.target != "guest" || r.role != "commenter" {
+        return Err(Status::FORBIDDEN);
+    }
+    let code = match (CANCEL, r.invitation) {
+        (true, Some(code)) if identity::hex64(&code) => code,
+        (false, None) => login::random(),
+        _ => return Err(INVALID),
+    };
+    guuu_collaboration::invite_session(&mut db, &digest, &scope, &code, CANCEL)
+        .await
+        .map_err(status)?;
+    let result = if CANCEL {
+        json!({})
+    } else {
+        json!({"invitation":code})
+    };
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(result)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Removal {
     org: String,
     space: String,
@@ -337,6 +391,8 @@ async fn serve() -> Result<(), Status> {
     let routes = Router::new()
         .route("/initialize", post(initialize))
         .route("/logout", post(logout))
+        .route("/invite", post(invite::<false>))
+        .route("/cancel", post(invite::<true>))
         .route("/revoke", post(revoke))
         .route("/append", post(append))
         .route("/pull", post(pull))

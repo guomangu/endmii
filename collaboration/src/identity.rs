@@ -29,20 +29,11 @@ pub async fn issue(
         space,
         doc,
         device,
-        challenge,
-        signature,
+        ..
     } = proof;
-    if digest.len() != 32
-        || signature.len() != 88
-        || challenge.len() != 64
-        || !challenge
-            .bytes()
-            .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
-    {
+    if digest.len() != 32 {
         return Err(());
     }
-    let signature =
-        Signature::from_slice(&STANDARD.decode(signature).map_err(|_| ())?).map_err(|_| ())?;
     let tx = db.transaction().await.map_err(|_| ())?;
     tx.batch_execute("SET LOCAL synchronous_commit = on")
         .await
@@ -97,12 +88,7 @@ pub async fn issue(
     };
     let slot: Option<i16> = member.try_get(3).map_err(|_| ())?;
     let role: String = member.try_get(1).map_err(|_| ())?;
-    let key =
-        VerifyingKey::from_bytes(key.as_slice().try_into().map_err(|_| ())?).map_err(|_| ())?;
-    let signed = serde_json::to_vec(&("GUUU-login-v1", issuer, org, space, doc, device, challenge))
-        .map_err(|_| ())?;
-    key.verify_strict(&signed, &signature).map_err(|_| ())?;
-
+    verify(proof, issuer, &key)?;
     let expiry = tx.query_one(
         "INSERT INTO public.sessions
          (digest, org, space, doc, device, subject, oidc_issuer, oidc_sub, issued_at, expires_at)
@@ -113,4 +99,109 @@ pub async fn issue(
     let expires_at: i64 = expiry.try_get(0).map_err(|_| ())?;
     tx.commit().await.map_err(|_| ())?;
     Ok((role, expires_at, epoch, slot))
+}
+
+pub fn hex64(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+}
+
+fn verify(proof: &Proof, issuer: &str, key: &[u8]) -> Result<(), ()> {
+    let Proof {
+        org,
+        space,
+        doc,
+        device,
+        challenge,
+        signature,
+    } = proof;
+    if signature.len() != 88 || !hex64(challenge) {
+        return Err(());
+    }
+    let signature =
+        Signature::from_slice(&STANDARD.decode(signature).map_err(|_| ())?).map_err(|_| ())?;
+    let key = VerifyingKey::from_bytes(key.try_into().map_err(|_| ())?).map_err(|_| ())?;
+    let signed = serde_json::to_vec(&("GUUU-login-v1", issuer, org, space, doc, device, challenge))
+        .map_err(|_| ())?;
+    key.verify_strict(&signed, &signature).map_err(|_| ())?;
+
+    Ok(())
+}
+
+// The invitation reference replaces the document in the login challenge.
+// No document login key is issued by this service.
+pub async fn accept(
+    db: &mut Client,
+    issuer: &str,
+    sub: &str,
+    proof: &Proof,
+    snapshot: &str,
+    presence: &crate::Presence,
+) -> Result<i64, ()> {
+    let Proof {
+        org,
+        space,
+        doc,
+        device,
+        ..
+    } = proof;
+    if org != "atelier" || space != "essai" || device != "guest" || !hex64(doc) {
+        return Err(());
+    }
+    let tx = db.transaction().await.map_err(|_| ())?;
+    tx.batch_execute("SET LOCAL synchronous_commit = on")
+        .await
+        .map_err(|_| ())?;
+    let epoch: i64 = tx
+        .query_one(
+            "SELECT epoch FROM public.spaces WHERE org=$1 AND space=$2 AND NOT rotation_pending
+         AND (rotation_xid IS NULL OR pg_visible_in_snapshot(rotation_xid, $3::text::pg_snapshot))
+         FOR UPDATE",
+            &[org, space, &snapshot],
+        )
+        .await
+        .map_err(|_| ())?
+        .get(0);
+    let key: Vec<u8> = tx
+        .query_one(
+            "SELECT i.public_key FROM public.invitations i
+         JOIN public.devices d USING(org,device,subject,public_key)
+         JOIN public.oidc_identities a USING(org,subject)
+         WHERE i.org=$1 AND i.space=$2 AND i.epoch=$3 AND i.device=$4
+           AND a.issuer=$5 AND a.sub=$6 AND i.digest=sha256(convert_to($7::text,'UTF8'))
+         FOR SHARE",
+            &[org, space, &epoch, device, &issuer, &sub, doc],
+        )
+        .await
+        .map_err(|_| ())?
+        .get(0);
+    verify(proof, issuer, &key)?;
+    // A revoked member still owns its primary key. Never update it.
+    let count = tx
+        .execute(
+            "INSERT INTO public.members(org,space,device,role)
+         SELECT org,space,device,role FROM public.invitations
+         WHERE org=$1 AND space=$2 AND device=$3 AND expires_at>clock_timestamp()
+         ON CONFLICT DO NOTHING",
+            &[org, space, device],
+        )
+        .await
+        .map_err(|_| ())?;
+    if count != 1 {
+        return Err(());
+    }
+    for query in [
+        "UPDATE public.spaces SET epoch=epoch+1,rotation_pending=true WHERE org=$1 AND space=$2",
+        "DELETE FROM public.sessions WHERE org=$1 AND space=$2",
+    ] {
+        tx.execute(query, &[org, space]).await.map_err(|_| ())?;
+    }
+    if tx.execute("DELETE FROM public.invitations WHERE org=$1 AND space=$2 AND expires_at>clock_timestamp()",&[org,space]).await.map_err(|_|())?!=1{return Err(())}
+    presence
+        .commit_membership(tx, org, space)
+        .await
+        .map_err(|_| ())?;
+    Ok(epoch)
 }
