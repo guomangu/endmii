@@ -1,5 +1,5 @@
-//! Trusted storage calls are separate from the session-authenticated v1 API.
-//! Only append_session and pull_session may be exposed by the test relay.
+//! Trusted storage calls are separate from the session-authenticated API.
+//! Only initialize_session, append_session and pull_session may be exposed by the test relay.
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signature, VerifyingKey};
 use tokio_postgres::{Client, Row, Transaction};
@@ -41,6 +41,7 @@ pub enum Error {
     Stale,
     Conflict,
     Divergent,
+    Quota,
     Unauthenticated,
     Signature,
     Database(tokio_postgres::Error),
@@ -221,7 +222,7 @@ pub async fn append(
     op: &Operation,
     expected: Option<i64>,
 ) -> Result<i64, Error> {
-    append_inner(client, None, s, op, expected).await
+    append_inner(client, None, s, op, expected, false).await
 }
 
 /// The issuer supplies the subject. Pass an empty Scope.subject.
@@ -232,7 +233,97 @@ pub async fn append_session(
     op: &Operation,
     expected: Option<i64>,
 ) -> Result<i64, Error> {
-    append_inner(client, Some(digest), s, op, expected).await
+    append_inner(client, Some(digest), s, op, expected, false).await
+}
+
+/// Initialize a previously empty generation, including its comment stream.
+pub async fn initialize(client: &mut Client, s: &Scope, op: &Operation) -> Result<i64, Error> {
+    append_inner(client, None, s, op, None, true).await
+}
+
+pub async fn initialize_session(
+    client: &mut Client,
+    digest: &[u8],
+    s: &Scope,
+    op: &Operation,
+) -> Result<i64, Error> {
+    append_inner(client, Some(digest), s, op, None, true).await
+}
+
+// Both cursors and the format are protected by the document lock obtained
+// during authorization. A key rotation must not reset the format or archive.
+async fn transition(
+    tx: &Transaction<'_>,
+    s: &Scope,
+    access: &Access,
+    op: &Operation,
+    initial: bool,
+) -> Result<(), Error> {
+    let args: &[&(dyn tokio_postgres::types::ToSql + Sync)] =
+        &[&s.org, &s.space, &s.doc, &s.generation];
+    if initial {
+        if access.head != 0
+            || access.comment_head != 0
+            || tx
+                .query_opt(
+                    "SELECT 1 FROM public.messages
+                WHERE org=$1 AND space=$2 AND doc=$3 AND generation=$4 LIMIT 1",
+                    args,
+                )
+                .await?
+                .is_some()
+        {
+            return Err(Error::Conflict);
+        }
+        return Ok(());
+    }
+
+    if access.head == 0 {
+        return if op.version == 1 {
+            Ok(())
+        } else {
+            Err(Error::Conflict)
+        };
+    }
+    let row = tx
+        .query_opt(
+            "SELECT first_msg.version, last_msg.version FROM public.messages first_msg
+         JOIN public.messages last_msg USING (org,space,doc,generation,channel)
+         WHERE org=$1 AND space=$2 AND doc=$3 AND generation=$4
+           AND channel='text' AND first_msg.seq=1 AND last_msg.seq=$5",
+            &[&s.org, &s.space, &s.doc, &s.generation, &access.head],
+        )
+        .await?
+        .ok_or(Error::Conflict)?;
+    let first: i32 = row.try_get(0)?;
+    let last: i32 = row.try_get(1)?;
+    let allowed = match first {
+        1 | 2 => op.version == 1,
+        3 => op.version == 4,
+        5 => op.version == 6,
+        7 => op.version >= 8 && (last == 10) == (op.version == 11),
+        _ => false,
+    };
+    if !allowed {
+        return Err(Error::Conflict);
+    }
+    if op.version == 6 || op.version >= 8 {
+        // The first eight hex digits are part of the signed operation ID.
+        let base = i64::from_str_radix(&op.op[..8], 16).map_err(|_| Error::Invalid)?;
+        if base != access.head {
+            return Err(Error::Conflict);
+        }
+        // Reserve the final project slot for reopening an archived project.
+        let limit = match op.version {
+            6 => 101,
+            10 => 4095,
+            _ => 4096,
+        };
+        if access.head >= limit {
+            return Err(Error::Quota);
+        }
+    }
+    Ok(())
 }
 
 async fn append_inner(
@@ -241,15 +332,20 @@ async fn append_inner(
     s: &Scope,
     op: &Operation,
     expected: Option<i64>,
+    initial: bool,
 ) -> Result<i64, Error> {
+    let valid_route = matches!(
+        (initial, op.channel.as_str(), op.version),
+        (true, "text", 2 | 3 | 5 | 7) | (false, "text", 1 | 4 | 6 | 8..=11) | (false, "comment", 1)
+    );
+    let max_payload = if op.version >= 5 { 49_152 } else { 675_000 };
     if op.op.len() != 64
         || !op
             .op
             .bytes()
             .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
-        || !matches!(op.channel.as_str(), "text" | "comment")
-        || op.version != 1
-        || !(29..=675_000).contains(&op.payload.len())
+        || !valid_route
+        || !(29..=max_payload).contains(&op.payload.len())
         || op.signature.len() != 64
         || expected.is_some_and(|head| head < 0)
     {
@@ -258,8 +354,9 @@ async fn append_inner(
     let tx = client.transaction().await?;
     let a = authorize(&tx, digest, s).await?;
     match a.role.as_str() {
-        "admin" | "editor" => (),
-        "commenter" if op.channel == "comment" => (),
+        "admin" => (),
+        "editor" if op.version < 10 => (),
+        "commenter" if op.channel == "comment" || op.version == 9 => (),
         _ => return Err(Error::Forbidden),
     }
     if digest.is_some() {
@@ -270,7 +367,11 @@ async fn append_inner(
         &[&s.org,&s.space,&s.doc,&s.generation,&s.device,&op.op,&op.channel,&s.epoch]).await?;
     if let Some(row) = existing {
         let prev = decode(row)?;
-        if prev.epoch != s.epoch || prev.public_key != a.public_key || prev.operation != *op {
+        if prev.epoch != s.epoch
+            || prev.public_key != a.public_key
+            || prev.operation != *op
+            || (initial && prev.seq != 1)
+        {
             return Err(Error::Divergent);
         }
         check_time(&tx, digest).await?;
@@ -280,6 +381,7 @@ async fn append_inner(
     if expected.is_some_and(|head| head != a.cursor(&op.channel)) {
         return Err(Error::Conflict);
     }
+    transition(&tx, s, &a, op, initial).await?;
     let seq: i64 = tx
         .query_one(
             if op.channel == "comment" {
