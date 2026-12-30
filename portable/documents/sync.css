@@ -56,3 +56,10 @@ nav button{text-align:left;overflow-wrap:anywhere;border-color:transparent}
   border-radius:6px;
 }
 #team-unavailable strong{font-size:inherit;letter-spacing:normal}
+
+#rich-editor,#rich-remote{overflow-wrap:anywhere;max-width:100%;overflow-x:auto}
+#rich-remote{margin-top:8px;padding:12px;border:1px solid #e3d6b9;border-radius:12px;background:#fdf6e9}
+#cancel-rich{color:#89381a}
+@media(max-width:1080px){
+  #columns.comparing:has(#rich-editor:not([hidden])){grid-template-columns:1fr}
+}
