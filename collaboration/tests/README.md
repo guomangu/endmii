@@ -10,6 +10,8 @@ Les canaux `text` et `comment` ont chacun une séquence continue. Un même appar
 
 [http.mjs](http.mjs) lance deux fois le binaire Axum de test sur une boucle locale éphémère. Les clients portables partagent deux clés de test distinctes pour le texte et les commentaires. Le scénario contrôle les signatures, le rejeu divergent, la portée de session, les refus de rôle et d’origine, la relecture après redémarrage et l’absence de témoins privés dans les traces. Les sessions fictives sont provisionnées dans le cluster temporaire par la recette, sans serveur d’identité. Le retrait et l’expiration sont injectés directement en base.
 
+Une organisation de test dédiée aux versions 1 à 11 contrôle l’initialisation concurrente d’une note, la convergence des modifications Yjs d’un paragraphe, deux annotations PDF concurrentes et un projet avec conflit de révision, commentaire et archivage administratif. Le banc envoie aussi des opérations signées interdites pour vérifier le refus côté relais. Après changement d’époque et redémarrage du relais, un nouveau lecteur relit les quatre journaux et compare leur contenu aux états attendus.
+
 Le scénario de contention bloque une lecture autorisée sur la ligne de l’espace `wire`. Il observe le blocage avec `pg_blocking_pids`, puis attend que `clock_timestamp()` atteigne l’expiration de la session avant de libérer le verrou. La lecture doit alors être refusée sans livrer le message. Le test échoue si ce parcours dépasse dix secondes.
 
 ## Connexion OIDC

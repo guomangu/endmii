@@ -102,6 +102,134 @@ async function refused(route,token,body,codes,headers) {
   confidential(data)
   assert.ok(codes.includes(status),'Refus attendu pour '+route+', reçu '+status)
 }
+// Separate organization so these sessions and epochs cannot affect the
+// original revocation and expiry assertions.
+async function structuredFixture(){
+  const org='journals',space='shared'
+  const docs=['plain','rich','pdf','project']
+  const people=[a,b,member('chief','admin'),member('guest','reader')]
+  const authors=people.map(u=>[u.device,u.publicKey])
+  const tokens=new Map()
+  sql(`INSERT INTO organizations VALUES ('journals');
+    INSERT INTO spaces(org,space) VALUES ('journals','shared');
+    INSERT INTO devices SELECT 'journals',device,subject,public_key FROM devices WHERE org='httpteam';
+    INSERT INTO members(org,space,device,role) SELECT 'journals',space,device,role FROM members WHERE org='httpteam';`)
+  for(const u of people) privateValues.push(u.token)
+  const rings=new Map()
+  for(const doc of docs){
+    const keys=await ring()
+    keys.set(2,(await ring()).get(1))
+    rings.set(doc,keys)
+    const rows=people.map(({device})=>{
+      const token=random()
+      tokens.set(doc+':'+device,token)
+      privateValues.push(token)
+      return `(decode('${digest(token)}','hex'),'journals','shared','${doc}','${device}','u_${device}',clock_timestamp()+interval '5 minutes')`
+    })
+    sql(`INSERT INTO documents(org,space,doc) VALUES ('journals','shared','${doc}');
+      INSERT INTO sessions(digest,org,space,doc,device,subject,expires_at) VALUES ${rows.join(',')};`)
+  }
+  const sessions=[]
+  function open(doc,role,epoch=1){
+    const user=people.find(u=>u.role===role)
+    const token=tokens.get(doc+':'+user.device)
+    const app=teamClient({...user,token,org,space,doc,keys:rings.get(doc),authors,request,epoch})
+    sessions.push(app)
+    return app
+  }
+  const close=()=>sessions.splice(0).forEach(c=>c.close())
+  const pdf={hash:random(),pages:[[0,0,200,100]]}
+  const note={hash:pdf.hash,page:1,x:12,y:31,text:'Annotation privée 614'}
+  const source={name:'Import privé.md',format:'md',revision:random(),text:'Texte privé 312'}
+  const richWords=['Alpha 781','Bravo 293']
+  const projectName='Projet privé 521',taskName='Action privée 412'
+  privateValues.push(pdf.hash,note.text,source.name,source.text,source.revision,...richWords,projectName,taskName)
+  const records={}
+  async function rejectedChange(role,v,head,code){
+    // Re-sign a fresh operation to exercise server authorization and mode
+    // checks even where the ordinary client would refuse it locally.
+    const user=people.find(u=>u.role===role)
+    const body={...sent.find(m=>m.v===8),device:user.device,v,
+      operation:head.toString(16).padStart(8,'0')+random().slice(8)}
+    body.signature=await signMessage(body,user.privateKey)
+    await refused('append',tokens.get('project:'+user.device),body,[code])
+  }
+  async function publish(){
+    try{
+      const plain=open('plain','editor'),other=open('plain','admin')
+      const race=await Promise.allSettled([plain.initialize(source),other.initialize(source)])
+      assert.deepEqual(race.map(r=>r.value??r.reason.status).sort(),[1,409])
+      await plain.sync()
+      assert.equal(plain.text,source.text)
+      await plain.insert(0,'1 ')
+      await plain.sync()
+      const [left,right]=['editor','admin'].map(role=>open('rich',role))
+      await left.initializeRich()
+      await Promise.all([left.sync(),right.sync()])
+      await Promise.all([left,right].map((c,i)=>c.editRich({id:'0'.repeat(32),index:0,length:0,value:richWords[i]})))
+      await Promise.all([left.sync(),right.sync()])
+      await left.sync()
+      await right.sync()
+      assert.deepEqual(left.rich,right.rich)
+      for(const word of richWords) assert(left.rich.blocks[0].text.includes(word))
+      records.rich=left.rich
+      const p=open('pdf','admin'),q=open('pdf','editor')
+      await p.initializePdf(pdf)
+      await q.sync()
+      const results=await Promise.all([p.addPdfNote(note),q.addPdfNote({...note,x:42})])
+      assert.deepEqual(results.sort(),[2,3])
+      await Promise.all([p.sync(),q.sync()])
+      assert.deepEqual(p.pdf,q.pdf)
+      assert.equal(p.pdf.notes.length,2)
+      records.pdf=p.pdf
+      const owner=open('project','admin'),editor=open('project','editor'),commenter=open('project','commenter')
+      await owner.initializeProject(projectName)
+      await owner.addTask({title:taskName})
+      const {id}=owner.project.tasks[0]
+      await editor.sync()
+      const changes=await Promise.allSettled([owner.updateTask(id,1,{status:'doing'}),editor.updateTask(id,1,{priority:'high'})])
+      assert.equal(changes.filter(r=>r.value===3).length,1)
+      assert.equal(changes.find(r=>r.status==='rejected').reason.code,'TASK_CONFLICT')
+      await commenter.sync()
+      await commenter.commentTask(id,remark)
+      await owner.sync()
+      assert.deepEqual(owner.taskComments(id),[{author:b.device,text:remark}])
+      await rejectedChange('commenter',8,4,403)
+      await rejectedChange('reader',9,4,403)
+      await rejectedChange('editor',10,4,403)
+      await rejectedChange('admin',11,4,409)
+      await rejectedChange('admin',6,4,409)
+      await owner.archiveProject(4,true)
+      await rejectedChange('admin',8,5,409)
+      await rejectedChange('commenter',9,5,409)
+      await rejectedChange('editor',11,5,403)
+      assert.equal((await request('append',tokens.get('project:'+b.device),sent.find(m=>m.v===9))).seq,4)
+      await owner.archiveProject(5,false)
+      await owner.updateTask(id,3,{status:'done'})
+      records.project=owner.project
+      assert.equal(records.project.tasks[0].status,'done')
+      sql("UPDATE spaces SET epoch=2 WHERE org='journals'")
+      await refused('append',tokens.get('project:'+b.device),sent.find(m=>m.v===9),[409])
+      plain.setEpoch(2,rings.get('plain').get(2))
+      await plain.insert(0,'2 ')
+      await plain.sync()
+      assert.equal(plain.text,'2 1 '+source.text)
+    }finally{close()}
+  }
+  async function replay(){
+    try{
+      for(const doc of docs){
+        const reader=open(doc,'reader',2)
+        await reader.sync()
+        if(doc==='plain')assert.equal(reader.text,'2 1 '+source.text)
+        else assert.deepEqual(reader[doc],records[doc])
+      }
+      assert.equal(sql("SELECT array_agg(DISTINCT version ORDER BY version)::text FROM messages WHERE org='journals'"),'{1,2,3,4,5,6,7,8,9,10,11}')
+    }finally{close()}
+  }
+  return {publish,replay}
+}
+const structured=await structuredFixture()
 const client=user=>teamClient({...user,keys,commentKeys,authors,request})
 const pull={...scope,device:a.device,generation:1,epoch:1,channel:'text',after:0}
 await withServer(async()=>{
@@ -139,6 +267,7 @@ await withServer(async()=>{
     await refused('pull',a.token,pull,[400,403],{host:'foreign.invalid'})
     await refused('pull',a.token,pull,[400,403],{origin:'https://foreign.invalid'})
   }finally{alice.close();bob.close()}
+  await structured.publish()
 })
 await withServer(async()=>{
   const fresh=client(a)
@@ -160,5 +289,6 @@ await withServer(async()=>{
     assert.equal(sql("SELECT count(*) FROM messages WHERE org='httpother'"),'0')
     assert.equal(sql("SELECT count(*) FROM messages WHERE org='httpteam'"),'2')
   }finally{fresh.close()}
+  await structured.replay()
 })
-console.log('HTTP Axum · client portable, commentaires, signatures, isolation, retrait et expiration vérifiés')
+console.log('HTTP Axum · journaux v1 à v11, client portable, commentaires, signatures, isolation, retrait et expiration vérifiés')
