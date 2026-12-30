@@ -1,4 +1,4 @@
-// Local fixture only. Transform responses in memory, never the distribution.
+// Local fixture only. Only the dedicated HTML entry includes the test bootstrap.
 import {once} from 'node:events'
 import {constants} from 'node:fs'
 import {open,realpath} from 'node:fs/promises'
@@ -20,27 +20,6 @@ function replaceOnce(source,anchor,replacement) {
   return parts.join(replacement)
 }
 
-function instrument(source) {
-  source = replaceOnce(source,'function clearDrive(){','function clearDrive(){\n  closePanel()')
-  const star = "if(current.access==='owner'){\n          const star=button("
-  source = replaceOnce(source,star,`if(current.access==='owner'){
-          const bound=current
-          if(labOwners.has(bound) && eligible(bound,e)){
-            const active=()=>current===bound&&!bound.locked&&!$('drive').hidden
-            row.append(button('Éditer une copie',()=>{
-              if(active()) return editCopy(bound,e,active,()=>render())
-            },'edit-copy'))
-          }
-          const star=button(`)
-  return `import {editCopy,closePanel} from './documents/drive-panel.js'
-import {eligible} from './documents/drive-copy.js'
-import {setupLab} from './lab.js'
-const labOwners=new WeakSet()
-${source}
-await setupLab({registerSession,activate,lock,render,labOwners})
-`
-}
-
 async function read(url) {
   const path = fileURLToPath(url)
   if (await realpath(path) !== path) throw Error('Unexpected path')
@@ -59,24 +38,16 @@ async function serve(req,res,host) {
     return res.writeHead(403).end()
   if (req.method !== 'GET') return res.writeHead(405).end()
   const path = req.url
-  const lab = ['/?documents=1','/app.js?documents=1','/accounts.js?documents=1','/account-kit.js?documents=1'].includes(path)
-  const name = (lab ? path.split('?')[0] : path).slice(1) || 'index.html'
+  const lab = path === '/drive-lab.html'
+  const name = lab || path === '/?documents=1' || path === '/' ? 'index.html' : path.slice(1)
   if (!path.startsWith('/') || !/^(?:[A-Za-z0-9_-]+\.(?:js|html|css|png|webmanifest)|documents\/[A-Za-z0-9_-]+\.(?:js|css))$/.test(name))
     return res.writeHead(404).end()
   const url = name === 'lab.js' ? new URL('./drive-fixture.js',import.meta.url) : new URL(name,portable)
   let body = await read(url)
-  if (lab && name === 'index.html') {
-    // accounts.js must import exactly the same module as the main entrypoint.
-    body = replaceOnce(body.toString(),'src="./app.js"','src="./app.js?documents=1"')
-    body = replaceOnce(body,'src="./accounts.js"','src="./accounts.js?documents=1"')
-    body = replaceOnce(body,'</head>','  <link rel="stylesheet" href="./documents/drive-panel.css">\n</head>')
-  } else if (lab && name === 'accounts.js') {
-    body = replaceOnce(body.toString(),"from './app.js'","from './app.js?documents=1'")
-    body = replaceOnce(body,"from './account-kit.js'","from './account-kit.js?documents=1'")
-  } else if (lab && name === 'account-kit.js') {
-    body = replaceOnce(body.toString(),"import('./app.js')","import('./app.js?documents=1')")
-  } else if (lab && name === 'app.js') {
-    body = instrument(body.toString())
+  if (lab) {
+    body = replaceOnce(body.toString(),'</head>',
+      '  <link rel="stylesheet" href="./documents/drive-panel.css">\n'+
+      '  <script type="module" src="./lab.js" data-drive-lab="v1"></script>\n</head>')
   }
   res.writeHead(200,{'Content-Type':mime[name.split('.').at(-1)]})
   res.end(body)
@@ -107,5 +78,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const lab = await startDriveLab()
   process.once('SIGINT',lab.close)
   process.once('SIGTERM',lab.close)
-  process.stdout.write(lab.url+'/?documents=1\n')
+  process.stdout.write(lab.url+'/drive-lab.html\n')
 }

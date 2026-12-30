@@ -1,10 +1,13 @@
 // Loaded as /lab.js only by the local test launcher. No real credentials.
+import {installDriveLab} from './app.js'
 import {open} from './engine.js'
 import {randomId,sha256} from './crypto.js'
 import {S3} from './s3.js'
 
-export async function setupLab({registerSession,activate,labOwners}) {
-  if (location.hostname!=='127.0.0.1' || location.search!=='?documents=1') return
+if (location.protocol==='http:' && location.hostname==='127.0.0.1' &&
+    location.pathname==='/drive-lab.html' && !location.search &&
+    document.querySelector('script[type="module"][src="./lab.js"][data-drive-lab="v1"]')) {
+  const {register,activate} = await installDriveLab()
   const spaces = new Map()
   function bucket(store) {
     const data = spaces.get(store.origin)
@@ -39,7 +42,7 @@ export async function setupLab({registerSession,activate,labOwners}) {
   document.body.prepend(banner)
   const owners = []
   for (const version of [1,2]) {
-    const origin = 'https://lab'+version+'.s3.example.invalid'
+    const origin = 'https://lab'+version+'-'+randomId().slice(0,16)+'.s3.example.invalid'
     spaces.set(origin,new Map())
     const config = {url:origin,region:'eu-west-1',username:'Démo v'+version,
       accessKey:randomId(),secretKey:randomId()}
@@ -49,8 +52,7 @@ export async function setupLab({registerSession,activate,labOwners}) {
     const sample = new File(['\uFEFF# Démo v'+version+'\r\nNote fictive\n'],'Essai.md',{type:'text/markdown'})
     await session.upload('',[sample,new File(['Texte v'+version],'Note.txt',{type:'text/plain'}),
       new File(['test'],'Exclu.bin')])
-    labOwners.add(session)
-    registerSession(session,config.username)
+    register(session,config.username)
     owners.push(session)
     const button = document.createElement('button')
     button.textContent = 'Rouvrir v'+version
@@ -64,8 +66,7 @@ export async function setupLab({registerSession,activate,labOwners}) {
       button.disabled = true
       try {
         active = await open(config,password,{version,skipIndex:true})
-        labOwners.add(active)
-        registerSession(active,config.username)
+        register(active,config.username)
         watch()
         activate(active)
       } catch {
