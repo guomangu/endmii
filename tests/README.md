@@ -160,3 +160,4 @@ Le [journal PDF partagé](team/README.md) fonctionne uniquement dans le pilote l
 Le [journal des projets](team/README.md#journal-des-projets) teste les tâches, leurs [descriptions Yjs](team/README.md#descriptions-yjs), leurs révisions et les conflits entre profils du laboratoire.
 
 Le [projet partagé](../portable/team/README.md#agenda-partagé) réutilise le moteur du Studio. Le contrôle global de révision et la fusion ICS sont testés dans le client Équipe.
+Le scénario [rappels locaux](browser/team-reminders.mjs) contrôle la reprise et la révocation avec une horloge pilotée.

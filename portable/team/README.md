@@ -109,4 +109,12 @@ Les éditeurs et administrateurs enregistrent une version complète de l’agend
 
 **Le fichier ICS exporté est en clair.** Il contient les événements et les exceptions. Les tâches restent dans le projet. Vérifier l’aperçu avant de fusionner un fichier ICS. Les identités UID et RECURRENCE-ID déjà présentes avec le même contenu ne créent pas de doublons. Une divergence bloque l’import. L’export ne constitue pas une sauvegarde des droits, du journal ou des tâches.
 
-Le [moteur commun au Studio](calendar.mjs) prend en charge les dates sans heure et les horaires UTC, flottants ou Europe/Paris. Les plages ambiguës ou inexistantes à Paris sont refusées, même dans une occurrence ultérieure hors du mois affiché. Les fonctions hors du sous-ensemble accepté, notamment les alarmes, les participants et les définitions VTIMEZONE, ne sont pas importées. Le fichier ICS est limité à 1 Mio, le calendrier à 500 événements et 4 096 occurrences, et la publication à 45 000 octets de JSON pour l’ensemble de l’agenda et sa révision.
+Le [moteur commun au Studio](calendar.mjs) prend en charge les dates sans heure et les horaires UTC, flottants ou Europe/Paris. Les plages ambiguës ou inexistantes à Paris sont refusées, même dans une occurrence ultérieure hors du mois affiché. Les fonctions hors du sous-ensemble accepté, notamment les alarmes VALARM, les participants ATTENDEE et les définitions VTIMEZONE, ne sont pas importées. Le fichier ICS est limité à 1 Mio, le calendrier à 500 événements et 4 096 occurrences, et la publication à 45 000 octets de JSON pour l’ensemble de l’agenda et sa révision.
+
+### Participants et rappels locaux
+
+Dans l’agenda, saisir jusqu’à 32 identifiants d’appareils séparés par des virgules. Respecter la casse du kit. Cette attribution est visible des lecteurs du projet, sans invitation ni modification des droits. L’export ICS en clair inclut ces identifiants dans `X-GUUU-PARTICIPANTS`. Un logiciel tiers peut ignorer ou supprimer ce champ.
+
+Sur un appareil désigné, même lecteur, activer les rappels pour la session. Ils apparaissent dans la page à l’heure prévue (heure flottante interprétée à Paris, journée entière à 9 h à Paris). Après une veille, la page visible attend la synchronisation autorisée et reprend les occurrences depuis l’activation dans la limite des dernières 24 h. Une exception déplacée conserve une identité distincte. Fermer une alerte l’acquitte pour cette échéance dans cet onglet (8 192 acquittements maximum).
+
+Aucun envoi externe ni notification système. Les rappels sont suspendus hors connexion et lors d’un refus d’accès. Désactiver ou verrouiller efface les acquittements et le choix local. Les autres onglets restent indépendants.

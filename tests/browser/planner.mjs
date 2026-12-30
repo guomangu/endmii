@@ -34,7 +34,7 @@ const ics = Buffer.from([
   'BEGIN:VEVENT','UID:fictif-42@example.invalid','DTSTAMP:20260101T120000Z',
   'DTSTART;TZID=Europe/Paris:20260322T090000','DTEND;TZID=Europe/Paris:20260322T100000',
   'RRULE:FREQ=WEEKLY;COUNT=3','EXDATE;TZID=Europe/Paris:20260329T090000',
-  'SUMMARY:'+event,'END:VEVENT','END:VCALENDAR',''
+  'X-GUUU-PARTICIPANTS:alice,bob','SUMMARY:'+event,'END:VEVENT','END:VCALENDAR',''
 ].join('\r\n'))
 try {
   await page.goto(base+'/planner.html')
@@ -82,8 +82,10 @@ try {
   assert.equal(await page.locator('#tasks .event').filter({hasText:'Point quotidien'}).count(),3)
   await page.locator('summary').first().click()
   const calendar = await download('#ics')
+  assert.match(calendar.toString(),/X-GUUU-PARTICIPANTS:alice,bob/)
   await page.setInputFiles('#ics-file',{name:'export.ics',mimeType:'text/calendar',buffer:calendar})
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='Agenda importé.')
+  await page.locator('#tasks .event').filter({hasText:'alice'}).first().waitFor()
   assert.equal(await page.locator('#tasks .event').filter({hasText:'Point quotidien'}).count(),3)
   assert.equal(await page.locator('#tasks article').filter({hasText:title}).count(),1)
   const exported = calendar.toString().replace(/\r?\n[ \t]/g,'')
