@@ -85,7 +85,7 @@ try{
   await p.fill('#team-password',pass)
   const [file]=await Promise.all([p.waitForEvent('download'),p.click('#team-export')])
   const bytes=await readFile(await file.path())
-  assert.deepEqual(lab.provider.objects,before)
+  assert.deepEqual(structuredClone(lab.provider.objects),before)
   assert.equal(await p.inputValue('#editor'),next)
   const reader=await target('reader')
   assert.equal(await reader.isVisible('#transfer'),false)
