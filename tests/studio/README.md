@@ -5,6 +5,7 @@ Ce pilote indépendant s’utilise sur des fichiers fictifs. Son contenu reste e
 Depuis la racine avec Node 22.23.4 et npm, installer les dépendances puis compiler. L’installation requiert le registre npm ou un cache préparé. Aucun accès externe n’est requis ensuite.
 
 ```bash
+npm ci --prefix portable/team --ignore-scripts --no-audit
 npm ci --prefix tests/studio --ignore-scripts --no-audit
 npm run build --prefix tests/studio
 python3 -m http.server 8766 --bind 127.0.0.1 --directory tests/studio
@@ -39,7 +40,7 @@ Ouvrir [Projets et agenda](http://127.0.0.1:8766/planner.html). Ajouter une tâc
 
 Dans **Agenda**, ouvrir **Nouvel événement** pour planifier une journée entière ou une plage horaire à Paris. Les séries saisies depuis la page sont limitées à 52 occurrences. L’import remplace les événements en mémoire après confirmation. Le calendrier ne crée pas de seconde carte pour une échéance de tâche déjà présente dans le projet.
 
-[Le calendrier](calendar.js) traite un sous-ensemble ICS de 1 Mio, 500 événements et 4 096 occurrences au maximum. UID, SUMMARY, DTSTART et DTEND sont obligatoires. Les heures sont flottantes, UTC ou Europe/Paris. Les heures locales ambiguës ou inexistantes ne sont pas interprétées silencieusement. Le moteur prend en charge les règles quotidiennes, hebdomadaires, mensuelles et annuelles avec COUNT de 1 à 512 et INTERVAL de 1 à 52. EXDATE exclut une date. RECURRENCE-ID remplace une occurrence. Deux entrées identiques partagent une occurrence, deux variantes contradictoires sont refusées. Les alarmes, pièces jointes et VTIMEZONE incorporés ne sont pas pris en charge.
+[Le calendrier partagé](../../portable/team/calendar.mjs), réexporté par [calendar.js](calendar.js), traite un sous-ensemble ICS de 1 Mio, 500 événements et 4 096 occurrences au maximum. UID, SUMMARY, DTSTART et DTEND sont obligatoires. Les heures sont flottantes, UTC ou Europe/Paris. Les heures locales ambiguës ou inexistantes ne sont pas interprétées silencieusement. Le moteur prend en charge les règles quotidiennes, hebdomadaires, mensuelles et annuelles avec COUNT de 1 à 512 et INTERVAL de 1 à 52. EXDATE exclut une date. RECURRENCE-ID remplace une occurrence. Deux entrées identiques partagent une occurrence, deux variantes contradictoires sont refusées. Les alarmes, pièces jointes et VTIMEZONE incorporés ne sont pas pris en charge.
 
 **Conserver deux exports.** Le JSON v1 sauvegarde le projet et ses tâches. L’ICS transporte les événements et les échéances. Ce sont des fichiers en clair. Ne pas fermer la page avant l’export. Aucune synchronisation CalDAV, notification à distance, invitation ou réservation de ressources.
 
