@@ -45,6 +45,19 @@
       <ul id="presence-list" aria-label="Appareils présents"></ul>
     </div>
     <p id="durability" role="status"></p>
+    <button id="rich-init" hidden>Créer un document riche sur cette note vierge</button>
+    <div id="rich-editor" hidden>
+      <h2>Document riche partagé</h2>
+      <p>128 blocs et 64 000 caractères maximum. Présence, commentaires et import de texte sont indisponibles dans ce mode.</p>
+      <div class="line" id="rich-tools">
+        <button id="rich-add-heading">+ Titre</button>
+        <button id="rich-add-paragraph">+ Paragraphe</button>
+        <button id="rich-add-list">+ Liste de 3 éléments</button>
+        <button id="rich-add-table">+ Tableau 2 × 2</button>
+      </div>
+      <p id="rich-limit" role="status"></p>
+      <div id="rich-blocks"></div>
+    </div>
     <aside id="transfer" hidden>
       <h2>Importer une copie personnelle</h2>
       <p>Note vierge uniquement. L’aperçu reste privé jusqu’à votre confirmation.</p>

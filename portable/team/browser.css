@@ -72,3 +72,11 @@ aside{border-top:1px solid #dce4db;padding-top:18px}
 
 #go-personal { color:#17564c; background:#eff7f4; border:1px solid #82aaa2 }
 @media(max-width:520px) { #go-personal { flex:1 1 100% } }
+#rich-editor .rich-block{margin:14px 0;padding:12px;border:1px solid #b6cec4;border-radius:14px}
+#rich-editor legend{padding:0 6px;font-weight:600}
+#rich-editor textarea{height:auto;min-height:3rem;margin:6px 0;padding:10px}
+#rich-editor .rich-heading{font-size:1.25rem;font-weight:600}
+#rich-editor .rich-item{border-left:5px solid #6f9988}
+#rich-editor .rich-cell{display:inline-block;width:49%;vertical-align:top}
+#rich-editor .rich-cell:nth-of-type(odd){margin-right:2%}
+@media(max-width:520px){#rich-tools button{flex:1 1 42%}#rich-editor .rich-block{padding:7px}}
