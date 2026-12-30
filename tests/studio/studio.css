@@ -53,3 +53,4 @@ nav a{font-size:14px;color:#116150;font-weight:600;padding:9px;text-underline-of
 #pdf-instructions{font-size:.93rem;color:#355b51}
 #pdf-tool{max-width:100%}
 #pdf-undo{border-color:#95724a}
+#pdf-team-status{padding:.65rem .9rem;border-left:4px solid #116150;background:#def1e7;color:#174b42;overflow-wrap:anywhere}

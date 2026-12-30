@@ -7,7 +7,7 @@ import {savePdfNotes,openPdfNotes,validatePdfNotes} from '../../portable/documen
 // Keep parsing inside the opaque, network-disabled frame. No worker URL.
 globalThis.pdfjsWorker = pdfWorker
 
-export function mountPdf(root) {
+export function mountPdf(root,teamOrigin=null) {
   let closed=false
   const downloads=new Set()
   function guard(){
@@ -75,6 +75,12 @@ export function mountPdf(root) {
   const restore=element('button','restore','Restaurer les annotations',tools)
   element('p',null,'Verrouiller efface immédiatement la session et les saisies. Vérifiez votre sauvegarde avant de verrouiller ou de quitter.',tools)
   const lock=element('button','lock','Verrouiller et effacer la session',tools)
+  const shared=teamOrigin ? element('p','team-status','Ouvrez votre exemplaire du PDF. Seuls son empreinte, ses dimensions et les annotations sont partagés.') : null
+  if(shared){
+    shared.setAttribute('role','status')
+    undo.hidden=archiveLabel.hidden=restore.hidden=true
+    element('p',null,'Les ajouts partagés ne peuvent pas être annulés. Le fichier .guuu reste une sauvegarde pour le studio individuel.',tools)
+  }
   const status = element('p','status','Choisissez un PDF.')
   status.setAttribute('role','status')
   element('p','instructions','Glissez sur la page pour surligner ou dessiner. Relâchez pour valider, Échap pour abandonner. Pour défiler au doigt, choisissez Commentaire. Limites de 512 points par tracé et 1 200 points au total.')
@@ -89,6 +95,60 @@ export function mountPdf(root) {
   let stroke,restoredCount=0
   canvas.tabIndex=0
   canvas.setAttribute('aria-describedby','pdf-instructions')
+  let writable=!teamOrigin,pending=null,queued=null,signature=''
+  function send(message){
+    window.parent.postMessage(message,teamOrigin)
+  }
+  function applyState(){
+    if(!queued || closed || stroke || busy) return
+    const state=queued
+    queued=null
+    const next=JSON.stringify([state.notes,state.authors])
+    if(next===signature) return
+    signature=next
+    notes.splice(0,notes.length,...state.notes)
+    list.replaceChildren()
+    notes.forEach((note,i)=>listNote(note,state.authors[i]))
+    if(view) void run(show)
+    else controls()
+  }
+  function receive(event){
+    if(closed || !hash || event.origin!==teamOrigin || event.source!==window.parent) return
+    const state=event.data
+    if(state?.kind==='pdf-error'){
+      pending=null
+      shared.textContent=typeof state.message==='string' ? state.message.slice(0,500) : 'Partage refusé.'
+      controls()
+      return
+    }
+    if(state?.kind!=='pdf-state' || state.hash!==hash) return
+    try{
+      validatePdfNotes(state)
+      if(JSON.stringify(state.pages)!==JSON.stringify(pages) ||
+        typeof state.writable!=='boolean' || !Array.isArray(state.authors) ||
+        state.authors.length!==state.notes.length ||
+        !Array.from(state.authors).every(author=>typeof author==='string' && author.length<=256)) throw Error()
+    }catch{
+      shared.textContent='État partagé refusé. Vérifiez le PDF et les annotations.'
+      return
+    }
+    if(pending && state.ack===true){
+      if(pending.text && comment.value.trim()===pending.text) comment.value=''
+      pending=null
+    }
+    writable=state.writable
+    if(!writable){
+      cancelStroke()
+      canvas.classList.remove('drawing')
+      tool.value='note'
+    }
+    shared.textContent=!writable ? 'Équipe · lecture seule' :
+      pending ? 'En attente de confirmation…' : 'Équipe · annotations synchronisées'
+    queued=state
+    controls()
+    applyState()
+  }
+  if(teamOrigin) window.addEventListener('message',receive)
   function keydown(event){
     if(event.key==='Escape' && stroke){
       event.preventDefault()
@@ -103,6 +163,10 @@ export function mountPdf(root) {
     window.removeEventListener('keydown',keydown)
     window.removeEventListener('blur',cancelStroke)
     closed=true
+    window.removeEventListener('message',receive)
+    if(teamOrigin && hash) send({kind:'pdf-close'})
+    pending=queued=null
+    signature=''
     window.removeEventListener('pagehide',close)
     for(const url of downloads) URL.revokeObjectURL(url)
     downloads.clear()
@@ -114,7 +178,7 @@ export function mountPdf(root) {
     loadingTask?.destroy().catch(()=>{})
     doc=hash=bytes=view=loadingTask=null
     root.replaceChildren()
-    mountPdf(root)
+    mountPdf(root,teamOrigin)
     root.querySelector('#pdf-status').textContent='PDF verrouillé. Session effacée.'
   }
   lock.onclick=close
@@ -122,12 +186,15 @@ export function mountPdf(root) {
 
   function controls() {
     if(closed) return
-    undo.disabled=busy || notes.length<=restoredCount
-    tool.disabled=busy || !doc
-    file.disabled = busy
-    save.disabled = busy || !notes.length
+    undo.disabled=!!teamOrigin || busy || notes.length<=restoredCount
+    tool.disabled=busy || !doc || !writable || !!pending
+    file.disabled = busy || !!(teamOrigin && doc)
+    save.disabled = busy || !!pending || !notes.length
     original.disabled = busy || !bytes
-    for (const node of [page,zoom,rotate,copy,comment,password,archive,restore]) node.disabled = busy || !doc
+    for (const node of [page,zoom,rotate,copy,password]) node.disabled = busy || !doc
+    if(pending) copy.disabled=true
+    comment.disabled=tool.disabled
+    archive.disabled=restore.disabled=!!teamOrigin || busy || !doc
   }
   controls()
   async function run(work) {
@@ -143,6 +210,7 @@ export function mountPdf(root) {
     } finally {
       busy = false
       controls()
+      applyState()
     }
   }
 
@@ -210,7 +278,7 @@ export function mountPdf(root) {
   file.onchange = () => {
     const input = file.files[0]
     file.value = ''
-    if (!input) return
+    if (!input || (teamOrigin && doc)) return
     if(notes.length || comment.value){
       status.textContent='Remplacement refusé. Sauvegardez les annotations puis verrouillez avant de changer de PDF.'
       return
@@ -259,6 +327,11 @@ export function mountPdf(root) {
       count.textContent = '/ ' + doc.numPages
       page.value = zoom.value = '1'
       await show()
+      guard()
+      if(teamOrigin){
+        shared.textContent='Vérification du PDF auprès de l’équipe…'
+        send({kind:'pdf-open',hash,pages})
+      }
     })
   }
   page.onchange = zoom.onchange = () => run(show)
@@ -266,16 +339,24 @@ export function mountPdf(root) {
     angle = (angle+90)%360
     await show()
   })
-  function listNote(note){
+  function listNote(note,author){
     const text=note.type==='highlight' ? 'Surlignage rectangulaire' :
       note.type==='ink' ? 'Tracé libre · '+note.points.length+' points' : note.text
-    element('li',null,'Page '+note.page+' · '+text,list)
+    element('li',null,'Page '+note.page+' · '+(author ? author+' · ' : '')+text,list)
   }
   function add(note){
+    if(!writable || pending || closed || busy) return false
     try{
       validatePdfNotes({hash,pages,notes:[...notes,note]})
     }catch{
       status.textContent='Ajout refusé. Vérifiez les dimensions, le nombre de points et la limite de 100 annotations.'
+      return false
+    }
+    if(teamOrigin){
+      pending=note
+      shared.textContent='En attente de confirmation…'
+      controls()
+      send({kind:'pdf-add',note})
       return false
     }
     drawNote(canvas,view.viewport,note)
@@ -285,7 +366,7 @@ export function mountPdf(root) {
     return true
   }
   undo.onclick=()=>run(async()=>{
-    if(notes.length<=restoredCount) return
+    if(teamOrigin || notes.length<=restoredCount) return
     const removed=notes.pop()
     list.lastElementChild.remove()
     page.value=String(removed.page)
@@ -306,6 +387,7 @@ export function mountPdf(root) {
   function releaseStroke(){
     const {pointer,base}=stroke
     stroke=null
+    if(queued) queueMicrotask(applyState)
     if(canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer)
     base.width=base.height=0
   }
@@ -316,7 +398,7 @@ export function mountPdf(root) {
     status.textContent='Geste annulé.'
   }
   canvas.onpointerdown=event=>{
-    if(closed || busy || !view || stroke || tool.value==='note' || !event.isPrimary || event.button!==0) return
+    if(!writable || pending || closed || busy || !view || stroke || tool.value==='note' || !event.isPrimary || event.button!==0) return
     if(notes.length>=100){
       status.textContent='Limite de 100 annotations.'
       return
@@ -369,7 +451,7 @@ export function mountPdf(root) {
     if(stroke?.pointer===event.pointerId) cancelStroke()
   }
   canvas.onclick = event => {
-    if (busy || !view || tool.value!=='note') return
+    if (!writable || pending || busy || !view || tool.value!=='note') return
     const text = comment.value.trim()
     if (!text || notes.length >= 100) {
       status.textContent = text ? 'Limite de 100 annotations.' : 'Saisissez un commentaire avant de cliquer.'
@@ -402,6 +484,7 @@ export function mountPdf(root) {
     }finally{data?.fill(0)}
   })
   restore.onclick=()=>run(async()=>{
+    if(teamOrigin) return
     const secret=password.value, source=archive.files[0]
     password.value=archive.value=''
     if(notes.length || comment.value){
