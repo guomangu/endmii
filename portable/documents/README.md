@@ -14,7 +14,7 @@ Depuis la racine, lancer `node --test tests/cloud-{documents,text}.mjs` puis [le
 
 Dans Documents local ou dans les [notes synchronisées](#comparer-deux-versions-dans-le-navigateur), choisir **Nouveau document riche**. Ajouter des titres, paragraphes, listes ou tableaux. Les commentaires sont attachés aux blocs par identifiant. Supprimer un bloc détache ses commentaires. Le [composant visuel](rich-editor.js) traite la saisie comme du texte, sans exécuter le balisage. Attendre la confirmation du brouillon chiffré puis enregistrer une version pour la publier ou l’archiver.
 
-Les deux éditeurs utilisent le [modèle versionné](rich.js) et lisent aussi les documents v1 du studio. Le JSON UTF-8 de 2 Mio maximum contient le titre, les blocs et leurs commentaires, y compris les discussions détachées. **L’export JSON est en clair.** Importer un fichier `.guuu.json` ou le `document.json` issu du studio dans Documents local pour en éditer une copie. Le HTML de lecture est également en clair et exclut les commentaires. Les transferts de texte du Drive et vers Équipe restent réservés aux TXT et MD. Les documents Word et la coédition de blocs ne sont pas pris en charge.
+Les deux éditeurs utilisent le [modèle versionné](rich.js) et lisent aussi les documents v1 du studio. Le JSON UTF-8 de 2 Mio maximum contient le titre, les blocs et leurs commentaires, y compris les discussions détachées. **L’export JSON est en clair.** Importer un fichier `.guuu.json` ou le `document.json` issu du studio dans Documents local pour en éditer une copie. Le HTML de lecture est également en clair et exclut les commentaires. Les transferts du Drive restent réservés aux TXT et MD. Pour la coédition, [copier un document compatible vers Équipe](#transfert-riche-dans-les-deux-sens). Les documents Word ne sont pas pris en charge.
 
 Pour tester un conflit, modifier la même version dans deux profils synchronisés. Publier le premier puis le second. Comparer les deux contenus structurés avant de choisir la résolution ou de conserver les deux. Pour la reprise, télécharger l’archive des versions avec un secret distinct, ouvrir Documents local dans un profil vierge et restaurer l’archive. Sélectionner le document, vérifier son historique et ses commentaires, modifier un bloc puis enregistrer une nouvelle version. Les brouillons locaux ne font pas partie de l’archive.
 
@@ -127,6 +127,14 @@ Si une interruption laisse des blocs sans manifeste, la sauvegarde les laisse su
 Dans le laboratoire de synchronisation, publier le brouillon puis choisir une révision publiée dans l’historique. Saisir un mot de passe distinct de celui du profil, de 12 caractères minimum, et télécharger `copie-equipe.guuu`. Transmettre séparément le fichier et le mot de passe au [pilote équipe](../../tests/team/README.md#initialiser-une-note-vierge). Les deux pilotes peuvent fonctionner successivement.
 
 [Le transfert](team-transfer.js) chiffre sous une clé indépendante le nom, le format TXT ou Markdown, la révision et son texte UTF-8 normalisé en LF sans BOM. Limites de 64 000 unités UTF-16 et 512 Kio par fichier. La source reste intacte. Aucune clé du profil, aucun historique, brouillon ou contenu de branche ne suit la copie. Pour préserver les octets d’origine, utiliser la sauvegarde documentaire.
+
+### Transfert riche dans les deux sens
+
+Depuis une révision publiée dans les notes synchronisées, utiliser le même parcours d’export. La copie contient le titre et les blocs dans leur ordre. Un éditeur ou administrateur ouvre le fichier dans une équipe vierge et vérifie l’aperçu avant confirmation. La création est atomique. En cas de réponse perdue, rouvrir le kit pour vérifier la création avant de réessayer.
+
+Le document doit contenir de 1 à 128 blocs, pour 64 000 unités UTF-16 cumulées hors titre. Les titres, paragraphes, listes de trois éléments et tableaux de deux lignes et deux colonnes sont acceptés. Les autres dimensions, images, liens et commentaires, même détachés, empêchent la copie. Le fichier chiffré doit tenir dans 512 Kio. Conserver la version originale.
+
+Pour le retour, attendre la synchronisation dans Équipe, choisir un mot de passe indépendant et exporter la copie chiffrée. Dans les notes synchronisées, ouvrir le fichier, vérifier l’aperçu et confirmer. Une nouvelle copie apparaît sous le nom `Copie équipe.guuu.json`. Rejouer le même fichier après une interruption ne remplace aucune modification. Un nouvel export est une nouvelle copie indépendante. Les versions et les droits ne sont pas transférés. Les deux espaces restent indépendants après la copie.
 
 La [navigation locale entre Documents et Équipe](../team/README.md) exige l’option `--team` et verrouille chaque session avant de changer d’espace.
 

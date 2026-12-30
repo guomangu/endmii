@@ -59,6 +59,7 @@ node tests/browser/team-rebuild.mjs --rescue
 node tests/browser/team-snapshot.mjs
 node tests/browser/team-proof.mjs
 node tests/browser/team-transfer.mjs
+node tests/browser/team-rich-transfer.mjs
 node tests/browser/drive-transfer.mjs
 node tests/browser/team-portable.mjs
 node --test tests/browser/team-persistent.test.mjs
