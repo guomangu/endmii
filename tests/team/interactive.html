@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="csrf" content="__CSRF__">
+  <title>Coédition · GUUU</title>
+  <link rel="stylesheet" href="interactive.css">
+  <script defer src="interactive.js"></script>
+</head>
+<body>
+<header><strong>GUUU</strong> <span>Laboratoire local</span></header>
+<main>
+  <h1>Une note, trois éditeurs</h1>
+  <p>Écrivez un texte fictif. Déconnectez un éditeur, modifiez sa copie et celle d’un autre, puis reconnectez-le pour observer la fusion.</p>
+  <div class="summary">
+    <span id="status" role="status">Ouverture de la session…</span>
+    <span id="epoch"></span>
+    <button id="refresh">Actualiser</button>
+  </div>
+  <div id="clients"></div>
+  <p class="help">Les trois appareils sont simulés sur ce poste. Le serveur local reçoit les saisies en clair. La révocation coupe les prochains échanges et laisse la copie déjà reçue. Exportez les textes à conserver avant de quitter.</p>
+</main>
+<template id="card">
+  <section>
+    <div class="top"><h2><label></label></h2><span class="badge"></span></div>
+    <textarea maxlength="16000" autocomplete="off" spellcheck="false" disabled placeholder="Saisissez votre texte…"></textarea>
+    <p class="state" role="status"></p>
+    <div class="controls">
+      <button class="toggle" disabled>Passer hors ligne</button>
+      <button class="export" disabled>Exporter TXT</button>
+    </div>
+    <button class="resolve" hidden>Recharger la version du serveur</button>
+    <button class="revoke" disabled>Révoquer l’accès</button>
+  </section>
+</template>
+</body>
+</html>
