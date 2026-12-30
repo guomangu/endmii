@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-30T19:08:40+01:00_
+_Dernière mise à jour : 2026-12-30T19:09:08+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -50,5 +50,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucun environnement OIDC/MFA, PostgreSQL et S3 de qualification fourni. Reprendre avec identités fictives et infrastructure isolée autorisée, vérifier distribution des clés et réconciliation des droits avant activation.
 - [-] **Cloud · Qualification des distributions** (`BLOCKED` — 2026-12-30T18:54:12+01:00)
   - Appareils Windows et Android, BrowserOS et chaîne de signature non disponibles. Reprendre sur installations autorisées avec la recette tests/CLOUD_QUALIFICATION.md et une revue indépendante.
-- [ ] **Cloud · Synchronisation personnelle conditionnelle** (`PENDING` — 2026-12-30T19:08:40+01:00)
-  - Relier le moteur documentaire aux requêtes S3 du client via un fournisseur local isolé. Tester deux profils, conflits, reprise, CORS et refus des préconditions ignorées sans activer de fournisseur externe.
+- [ ] **Cloud · Synchronisation personnelle conditionnelle** (`IN_PROGRESS` — 2026-12-30T19:09:08+01:00)
+  - Deux profils locaux, préconditions S3, conflits, reprise, CORS et refus des fournisseurs non conformes.
