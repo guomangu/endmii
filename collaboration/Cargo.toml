@@ -1,0 +1,10 @@
+[package]
+name = "guuu-collaboration"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license-file = "../LICENSE"
+
+[dependencies]
+tokio-postgres = "0.7"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
