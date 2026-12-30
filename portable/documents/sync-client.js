@@ -2,7 +2,7 @@
 // Chromium's ordinary CORS preflights and response header filtering in place.
 import {createKeys,unlockKeys} from '../crypto.js'
 import {bounded} from '../s3.js'
-import {writeTransfer} from './team-transfer.js'
+import {writeTransfer,teamImport} from './team-transfer.js'
 import {backupSync} from './sync-archive.js'
 import {openDrafts} from './sync-drafts.js'
 import {openDocuments} from './documents.js'
@@ -62,6 +62,12 @@ export async function connect(password,signal){
     guard()
     const {wrapped,scope:profileScope}=archiveContext
     return writeTransfer({docs,wrapped,profileScope,guard},id,revision,candidate)
+  }
+  async function importTeamRich(preview){
+    guard()
+    const result=await docs.importOnce(teamImport(preview))
+    guard()
+    return result
   }
   async function backup(candidate){
     guard()
@@ -125,7 +131,7 @@ export async function connect(password,signal){
     guard()
     drafts=opened
     archiveContext={space,key,wrapped,scope,store,drafts,guard}
-    return {...docs,drafts,lock,backup,transfer}
+    return {...docs,drafts,lock,backup,transfer,importTeamRich}
   }catch(error){
     lock()
     throw error
