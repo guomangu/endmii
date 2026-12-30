@@ -210,7 +210,7 @@ async fn finish(State(login): State<Arc<Login>>, req: Request) -> Result<Respons
     let remaining = deadline
         .checked_duration_since(Instant::now())
         .ok_or(DENIED)?;
-    let role = tokio::time::timeout(
+    let (role, expires_at) = tokio::time::timeout(
         remaining,
         identity::issue(&mut db, &login.issuer, &sub, &proof, &digest),
     )
@@ -223,7 +223,7 @@ async fn finish(State(login): State<Arc<Login>>, req: Request) -> Result<Respons
     );
     Ok(private((
         [(header::SET_COOKIE, clear)],
-        Json(json!({"token":token,"role":role})),
+        Json(json!({"token":token,"role":role,"expiresAt":expires_at})),
     )))
 }
 pub fn install(router: Router, relay: Relay) -> Result<Router, Status> {

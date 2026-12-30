@@ -22,7 +22,7 @@ pub async fn issue(
     sub: &str,
     proof: &Proof,
     digest: &[u8],
-) -> Result<String, ()> {
+) -> Result<(String, i64), ()> {
     let Proof {
         org,
         space,
@@ -77,12 +77,14 @@ pub async fn issue(
         .map_err(|_| ())?;
     key.verify_strict(&signed, &signature).map_err(|_| ())?;
 
-    tx.execute(
+    let expiry = tx.query_one(
         "INSERT INTO public.sessions
          (digest, org, space, doc, device, subject, oidc_issuer, oidc_sub, issued_at, expires_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,statement_timestamp(),statement_timestamp() + interval '5 minutes')",
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,statement_timestamp(),statement_timestamp() + interval '5 minutes')
+         RETURNING floor(extract(epoch FROM expires_at) * 1000)::bigint",
         &[&digest, org, space, doc, device, &subject, &issuer, &sub],
     ).await.map_err(|_| ())?;
+    let expires_at: i64 = expiry.try_get(0).map_err(|_| ())?;
     tx.commit().await.map_err(|_| ())?;
-    Ok(role)
+    Ok((role, expires_at))
 }
