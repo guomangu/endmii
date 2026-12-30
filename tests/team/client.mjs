@@ -18,6 +18,39 @@ function sameBytes(a,b) {
   return a.length===b.length && a.every((byte,i)=>byte===b[i])
 }
 
+function provenance(name,format,revision,text) {
+  check(typeof name==='string' && name.length<=1024 && name.trim() && name.isWellFormed() && !name.includes('\0'))
+  check((format==='txt' || format==='md') && typeof revision==='string' && /^[a-f0-9]{64}$/.test(revision))
+  check(typeof text==='string' && text.length<=64000 && text.isWellFormed() && !text.includes('\0'))
+}
+
+// v2 is a complete, standalone initial string. Re-encoding that string with
+// the same client ID rejects hidden metadata, dependencies and trailing bytes.
+function initialUpdate(text,clientID) {
+  const doc=new Y.Doc()
+  try {
+    if(clientID!==undefined) doc.clientID=clientID
+    if(text) doc.getText('text').insert(0,text)
+    return Y.encodeStateAsUpdate(doc)
+  } finally { doc.destroy() }
+}
+
+function openInitial(bytes) {
+  const plain=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)
+  const {update,name,format,revision}=JSON.parse(plain)
+  check(typeof update==='string' && update.length<=260000 &&
+    plain===JSON.stringify({update,name,format,revision}))
+  const content=decode64(update)
+  const {structs,ds}=Y.decodeUpdate(content)
+  check(!ds.clients.size && structs.length<=1)
+  const [item]=structs
+  check(!item || item.content instanceof Y.ContentString)
+  const text=item ? item.content.str : ''
+  provenance(name,format,revision,text)
+  check(sameBytes(content,initialUpdate(text,item?.id.client)))
+  return content
+}
+
 // Un journal par appareil et document. Par défaut sa durée de vie est celle
 // de la session. Un Map réutilisé permet de rejouer les enveloppes au sync.
 export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys,privateKey,authors,request,role,proof,outbox=new Map(),canReceive=()=>true,onReceive}) {
@@ -35,7 +68,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     Y.applyUpdate(state,update)
     if (trial) Y.applyUpdate(trial,update)
   }
-  let seen = new Set(), snapshotVerifiedLocally=false
+  let seen = new Set(), snapshotVerifiedLocally=false, initialization
   function active() {
     if (!state) throw new Error('Client fermé')
   }
@@ -47,7 +80,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
 
   async function decrypt(message) {
     check(Object.entries(scope).every(([k,v]) => message[k] === v))
-    check(message.v === 1 && label(message.device) && positive(message.epoch) &&
+    check((message.v===1 || (message.v===2 && message.seq===1)) && label(message.device) && positive(message.epoch) &&
       message.epoch <= epoch && ring.has(message.epoch) &&
       typeof message.operation === 'string' && /^[a-f0-9]{64}$/.test(message.operation))
     check(typeof message.cipher === 'string' && message.cipher.length <= 900000)
@@ -56,6 +89,9 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     const bytes = decode64(message.cipher)
     const update = await unseal(ring.get(message.epoch),bytes,context(message))
     active()
+    if (message.v===2) {
+      try { return openInitial(update) } finally { update.fill(0) }
+    }
     const {structs,ds} = Y.decodeUpdate(update)
     // Insertions et suppressions de texte brut uniquement.
     check((ds.clients.size > 0 || structs.length > 0) && structs.every(item =>
@@ -63,8 +99,48 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     return update
   }
 
+  function initialize({name,format,revision,text}) {
+    const expectedEpoch=epoch
+    function guard() {
+      active()
+      check(epoch===expectedEpoch && !after && !seen.size && !outbox.size && !initialization)
+    }
+    return serialize(async()=>{
+      guard()
+      check(sameBytes(Y.encodeStateAsUpdate(state),new Uint8Array([0,0])))
+      provenance(name,format,revision,text)
+      const body={...scope,device,epoch,operation:randomId(),v:2}
+      const update=base64(initialUpdate(text))
+      const bytes=new TextEncoder().encode(JSON.stringify({update,name,format,revision}))
+      try {
+        body.cipher=base64(await seal(ring.get(epoch),bytes,context(body)))
+      } finally { bytes.fill(0) }
+      guard()
+      check(body.cipher.length<=900000)
+      body.signature=await signMessage(body,privateKey)
+      guard()
+      check(await verifyMessage(body,trusted.get(device)))
+      guard()
+      // Reuse the same operation and signature on an ambiguous network failure.
+      // Never put this envelope in the ordinary editable append queue.
+      let result
+      try {
+        result=await request('initialize',token,{...body})
+      } catch(error) {
+        guard()
+        if(error?.name==='AbortError' || (error?.status && error.status<500)) throw error
+        result=await request('initialize',token,{...body})
+      }
+      guard()
+      check(result.seq===1)
+      initialization=body.signature
+      return result.seq
+    })
+  }
+
   function replace(index,length,value) {
     return serialize(async () => {
+      check(!initialization)
       const text = state.getText(channel)
       check(Number.isSafeInteger(index) && index >= 0 && index <= text.length &&
         Number.isSafeInteger(length) && length >= 0 && index+length <= text.length &&
@@ -123,7 +199,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       }
       for (const [id,queued] of outbox) {
         const message = {...queued}
-        check(id === message.operation && message.device === device)
+        check(message.v===1 && id === message.operation && message.device === device)
         const update = await decrypt(message)
         active()
         if (outbox.browser===true && !canReceive()) return
@@ -141,6 +217,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         const {messages} = await request('pull',token,{...scope,device,epoch,after})
         active()
         check(Array.isArray(messages) && messages.length <= 128)
+        if(initialization) check(messages[0]?.signature===initialization)
         for (const entry of messages) {
           const message = {...entry}
           const id = JSON.stringify([message.epoch,message.device,message.operation])
@@ -149,6 +226,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
           active()
           if (!canReceive()) return
           receive(update)
+          initialization=undefined
           seen.add(id)
           after++
           onReceive?.(state.getText(channel).toString())
@@ -160,7 +238,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
 
   function snapshotGuard(expectedEpoch) {
     active()
-    check(epoch===expectedEpoch && !outbox.size && canReceive())
+    check(epoch===expectedEpoch && !outbox.size && !initialization && canReceive())
   }
 
   // A cache miss requires rebuilding the entire signed journal prefix and
@@ -202,7 +280,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     const digest=await sha256(JSON.stringify(fields.map(field=>body[field])))
     guard()
     // Bump with the pinned dependency or any change to the prefix verifier.
-    return JSON.stringify(['GUUU-team-proof-v1','13.6.33',org,space,doc,generation,epoch,
+    return JSON.stringify(['GUUU-team-proof-v2','13.6.33',org,space,doc,generation,epoch,
       channel,device,role,directory,digest])
   }
 
@@ -320,7 +398,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   }
 
   return {
-    insert:(index,value) => replace(index,0,value),replace,sync,saveSnapshot,restoreSnapshot,
+    insert:(index,value) => replace(index,0,value),replace,sync,initialize,saveSnapshot,restoreSnapshot,
     get snapshotVerifiedLocally() { return snapshotVerifiedLocally },
     get text() { active(); return state.getText(channel).toString() },
     get pending() { return outbox.size },
