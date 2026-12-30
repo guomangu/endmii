@@ -1,3 +1,4 @@
+import {interruptedRebuild} from './interrupted-rebuild.mjs'
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import {createHash,randomBytes} from 'node:crypto'
@@ -140,7 +141,7 @@ async function scenario(kind){
     assert.equal(format,kind)
     assert(total>=2)
     assert.equal(digest,createHash('sha256').update(await readFile(join(archive,'archive.sqlite'))).digest('hex'))
-    run('rebuild',credentials,archive,String(total),fresh,destination,String(port))
+    await interruptedRebuild(kind==='rich'?'kits':'directory',[credentials,archive,String(total),fresh,destination,String(port)],{password,traffic,run})
     for(const reopened of [false,true]){
       server=await startBrowserServer(undefined,{directory:destination,create:false})
       const page=await profile('admin-1',fresh)

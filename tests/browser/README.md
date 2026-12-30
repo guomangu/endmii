@@ -268,6 +268,8 @@ Lancer `TMPDIR=/tmp node tests/browser/team-structured.mjs` pour le [projet part
 
 Avec les dépendances de `tests/studio` (jsPDF) et du pilote équipe, lancer `TMPDIR=/tmp node tests/browser/team-rebuild-media.mjs`. Le [parcours Chromium](team-rebuild-media.mjs) reconstruit un document riche puis des annotations après suppression des kits et du relais fictifs. Il vérifie la provenance, les auteurs historiques, les nouvelles modifications et leur conservation après redémarrage. Le PDF synthétique original reste nécessaire et est fourni localement à chaque ouverture.
 
+Les parcours projet, riche et PDF [interrompent la commande de reconstruction](interrupted-rebuild.mjs) par SIGKILL après publication des kits seuls (riche) ou des kits et du répertoire du relais avant activation (projet et PDF). Ils vérifient le refus de démarrage prématuré puis lancent `browser-rebuild.mjs --resume` avec les mêmes arguments et le mot de passe du secours sur l’entrée standard. Le projet subit ensuite une seconde perte complète.
+
 ## Navigation entre notes personnelles et équipe
 
 Avec les dépendances navigateur, équipe et studio, lancer `node tests/browser/team-portable.mjs`. Le [parcours mobile](team-portable.mjs) vérifie que le mode personnel seul masque la navigation vers l’équipe. En mode partagé, il refuse de quitter une saisie en cours, retrouve le brouillon après déverrouillage et vérifie les retours par l’historique du navigateur. Après arrêt du relais d’équipe, la publication personnelle doit rester disponible.
