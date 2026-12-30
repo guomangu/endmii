@@ -249,3 +249,7 @@ Lancer aussi `node tests/browser/team-rebuild.mjs --rescue`. Cette variante cré
 ## Navigation entre notes personnelles et équipe
 
 Avec les dépendances navigateur, équipe et studio, lancer `node tests/browser/team-portable.mjs`. Le [parcours mobile](team-portable.mjs) vérifie que le mode personnel seul masque la navigation vers l’équipe. En mode partagé, il refuse de quitter une saisie en cours, retrouve le brouillon après déverrouillage et vérifie les retours par l’historique du navigateur. Après arrêt du relais d’équipe, la publication personnelle doit rester disponible.
+
+## Reprise des deux espaces persistants
+
+Lancer `node tests/browser/team-persistent.mjs` avec les dépendances du parcours mobile. Le [scénario](team-persistent.mjs) arrête brutalement le serveur, relance les deux espaces à la même adresse et retrouve le brouillon dans le profil initial. Pendant le blocage lié au retrait de Bob, un profil vierge lit la version personnelle publiée sans accès au relais. Après rotation hors ligne, le nouveau kit administrateur retrouve la note collective. Une sauvegarde et un export historique vérifient la récupération après arrêt.
