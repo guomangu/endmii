@@ -5,6 +5,8 @@ const el = id => document.getElementById(id)
 const editor = el('editor'), name = el('name'), versions = el('history')
 const workspace = el('workspace'), login = el('login')
 let controller, docs, current, codec, dirty = false
+// dirty désigne exclusivement les frappes non confirmées par IndexedDB.
+let pending = Promise.resolve(), sequence = 0, hasDraft = false
 const downloads = new Set()
 
 function report(message,error=false) {
@@ -25,6 +27,7 @@ function comparison(text) {
 
 function reset() {
   current = null
+  hasDraft = false
   dirty = false
   name.value = editor.value = ''
   codec = decodeText(new Uint8Array())
@@ -34,6 +37,8 @@ function reset() {
 
 function lock() {
   controller?.abort()
+  sequence++
+  pending = Promise.resolve()
   controller = docs = null
   reset()
   el('list').replaceChildren()
@@ -54,6 +59,9 @@ function action(run) {
     el('lock').hidden = false
     workspace.inert = login.inert = true
     try {
+      await pending
+      signal.throwIfAborted()
+      if (dirty && [create,publish].includes(run)) throw Error('Brouillon non enregistré. Téléchargez votre texte avant de continuer.')
       await run(signal)
     } catch (error) {
       if (!signal.aborted) report(error.message || 'Opération non confirmée.',true)
@@ -65,6 +73,28 @@ function action(run) {
 
 function discard() {
   return !dirty || confirm('Abandonner les modifications non enregistrées ?')
+}
+
+async function newNote(signal) {
+  const draft = await docs.drafts.read('new')
+  signal.throwIfAborted()
+  const restored = draft && decodeText(draft.bytes)
+  reset()
+  if (draft) {
+    codec = restored
+    name.value = draft.name
+    editor.value = restored.text
+    hasDraft = true
+  }
+  for (const button of el('list').children) button.removeAttribute('aria-current')
+  report(draft ? 'Brouillon récupéré' : 'Nouvelle note')
+}
+
+async function clearPublished(signal) {
+  if (!hasDraft) return
+  await docs.drafts.clear(current?.id ?? 'new')
+  signal.throwIfAborted()
+  hasDraft = false
 }
 
 async function inventory(signal) {
@@ -96,8 +126,14 @@ async function show(signal,id,branch,message) {
   if (head.deleted || history[0] !== head.revision) throw Error('La note a changé. Actualisez la liste.')
   const source = branch ? await docs.read(id,branch) : head
   signal.throwIfAborted()
-  const local = decodeText(source.bytes)
-  const remote = branch ? decodeText(head.bytes).text : undefined
+  // Ne jamais renouveler le jeton CAS lors d'une comparaison ou d'un conflit.
+  const draft = branch ? null : await docs.drafts.read(id)
+  signal.throwIfAborted()
+  const stale = draft && draft.parent !== head.revision
+  const local = decodeText(draft?.bytes ?? source.bytes)
+  const remote = branch || stale ? decodeText(head.bytes).text : undefined
+  if (!branch) hasDraft = !!draft
+  if (draft) message = stale ? 'Conflit de versions. Brouillon récupéré.' : 'Brouillon récupéré'
   const options = history.map((rev,i) => new Option('V'+(history.length-i-1)+' · '+rev.slice(0,8),rev))
   for (const rev of branches) {
     const option = new Option('Branche · '+rev.slice(0,8),rev)
@@ -106,7 +142,7 @@ async function show(signal,id,branch,message) {
   }
   versions.replaceChildren(...options)
   versions.value = source.revision
-  current = {id,revision:head.revision}
+  current = {id,revision:head.revision,parent:draft?.parent ?? source.revision}
   name.value = head.name
   codec = local
   editor.value = local.text
@@ -123,12 +159,13 @@ login.onsubmit = action(async signal => {
   const client = await connect(password,signal)
   if (signal.aborted) return client.lock()
   docs = client
-  reset()
+  await newNote(signal)
+  signal.throwIfAborted()
   login.hidden = true
   workspace.hidden = false
   await inventory(signal)
   signal.throwIfAborted()
-  report('Espace ouvert')
+  if (!hasDraft) report('Espace ouvert')
 })
 
 async function create(signal,copy=false) {
@@ -137,6 +174,7 @@ async function create(signal,copy=false) {
   const result = await docs.create({name:base+(copy?' – copie':'')+'.txt',format:'txt',bytes:codec.encode(editor.value)})
   signal.throwIfAborted()
   if (result.status !== 'published') throw Error('Création non confirmée.')
+  await clearPublished(signal)
   await inventory(signal)
   await show(signal,result.id,null,copy ? 'Les deux notes sont conservées' : 'Note créée')
 }
@@ -148,33 +186,52 @@ async function publish(signal) {
   if (result.status === 'conflict') {
     await show(signal,id,result.revision,'Conflit de versions. Votre branche est conservée.')
   } else if (result.status === 'published') {
+    await clearPublished(signal)
     await show(signal,id,null,'Version enregistrée')
   } else throw Error('Publication non confirmée.')
 }
 
 el('create').onclick = action(create)
-el('keep').onclick = action(signal => create(signal,true))
+el('keep').onclick = action(signal => {
+  if (dirty) throw Error('Brouillon non enregistré. Téléchargez votre texte avant de continuer.')
+  return create(signal,true)
+})
 el('save').onclick = el('resolve').onclick = action(publish)
 el('preview').onclick = action(async signal => {
-  if (discard()) await show(signal,current.id,versions.value)
-})
-el('new').onclick = () => {
   if (!discard()) return
-  reset()
-  for (const button of el('list').children) button.removeAttribute('aria-current')
-  report('Nouvelle note')
-  name.focus()
-}
+  if (hasDraft && !confirm('Comparer cette version ? La prochaine saisie ou publication remplacera votre brouillon.')) return
+  await show(signal,current.id,versions.value)
+})
+el('new').onclick = action(async signal => {
+  if (discard()) await newNote(signal)
+})
 el('refresh').onclick = action(async signal => {
   await inventory(signal)
   signal.throwIfAborted()
-  if (current && !dirty && el('compare').hidden) await show(signal,current.id)
+  if (current && !dirty && !hasDraft && el('compare').hidden) await show(signal,current.id)
   else report('Liste actualisée. Votre texte reste inchangé.')
 })
 el('lock').onclick = lock
 name.oninput = editor.oninput = () => {
+  const {signal} = controller
+  const ticket = ++sequence
   dirty = true
-  report('Modifications non enregistrées')
+  report('Modification en cours…')
+  pending = pending.then(async () => {
+    if (signal.aborted || ticket !== sequence) return
+    await docs.drafts.save(current?.id ?? 'new',{
+      parent:current?.parent ?? null,name:name.value,bytes:codec.encode(editor.value)
+    })
+    if (signal.aborted || ticket !== sequence) return
+    hasDraft = true
+    dirty = false
+    report('Brouillon enregistré sur cet appareil')
+  }).catch(error => {
+    if (signal.aborted || ticket !== sequence) return
+    const reason = error.status === 409 ? 'Modification dans un autre onglet.' :
+      error.name === 'QuotaExceededError' ? 'Quota local dépassé.' : 'Stockage local indisponible.'
+    report('Brouillon non enregistré. '+reason+' Téléchargez votre texte.',true)
+  })
 }
 el('download').onclick = () => {
   try {
