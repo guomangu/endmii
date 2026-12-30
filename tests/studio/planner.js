@@ -1,5 +1,5 @@
 import Sortable from 'sortablejs'
-import {createProject,addTask,updateTask,commentTask,viewTasks,progress,parseProject,stringifyProject} from './tasks.js'
+import {createProject,moveTask,addTask,updateTask,commentTask,viewTasks,progress,parseProject,stringifyProject} from './tasks.js'
 import {parseCalendar,exportCalendar,expandCalendar} from './calendar.js'
 
 const el = id => document.getElementById(id)
@@ -59,6 +59,21 @@ function card(task) {
   due.onchange = run(() => change(task,{due:due.value}))
   due.disabled = status.disabled = !editable()
   article.append(heading,status,due)
+  if (view === 'board' && editable()) {
+    const arrows = make('div','')
+    for (const [step,label] of [[-1,'Monter'],[1,'Descendre']]) {
+      const button = make('button',label)
+      button.onclick = run(() => {
+        const neighbor = step<0 ? article.previousElementSibling : article.nextElementSibling
+        if (!neighbor) return
+        const before = step<0 ? neighbor : neighbor.nextElementSibling
+        moveTask(project,task.id,task.revision,task.status,before?.dataset.id ?? null,role())
+        refresh()
+      })
+      arrows.append(button)
+    }
+    article.append(arrows)
+  }
   for (const comment of task.comments) article.append(make('p',comment))
   const comment = make('button','Commenter')
   comment.disabled = role() === 'reader' || project.archived
@@ -82,11 +97,15 @@ function board(tasks) {
     column.append(make('h2',label+' · '+subset.length),lane)
     el('tasks').append(column)
     if (editable()) lanes.push(new Sortable(lane,{
-      group:'tasks',handle:'.grip',sort:false,
+      group:'tasks',handle:'.grip',sort:true,
       onEnd(event) {
         const task = tasks.find(t => t.id === event.item.dataset.id)
         const status = event.to.dataset.status
-        if (task && status !== task.status) queueMicrotask(run(() => change(task,{status})))
+        const before = event.item.nextElementSibling?.dataset.id ?? null
+        if (task) queueMicrotask(run(() => {
+          moveTask(project,task.id,task.revision,status,before,role())
+          refresh()
+        }))
       }
     }))
   }
@@ -102,7 +121,9 @@ function agenda(tasks,match) {
   const end = nextDate(start,true)
   const entries = tasks.filter(t => !t.due || (t.due >= start && t.due < end))
     .map(t => ({date:t.due || 'Sans échéance',item:card(t)}))
+  const known = new Set(project.tasks.map(task=>'task-'+task.id+'@guuu.local'))
   for (const event of expandCalendar(events,start,end)) {
+    if (known.has(event.uid)) continue
     if (!match(event.title)) continue
     const item = make('article',event.title)
     item.className = 'event'
@@ -148,7 +169,7 @@ el('entry').onsubmit = run(() => {
 })
 el('project').onchange = run(() => {
   if (!editable()) throw new Error('Modification refusée.')
-  project = parseProject(stringifyProject({...project,title:el('project').value.trim()}))
+  project = parseProject(stringifyProject({...project,revision:project.revision+1,title:el('project').value.trim()}))
   refresh()
 })
 for (const id of views) el(id).onclick = () => { view = id; render() }
