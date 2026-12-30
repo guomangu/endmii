@@ -34,7 +34,7 @@ npm run build --prefix tests/studio
 | [Présence temporaire](team/README.md#présence-temporaire) | Activer le partage dans deux profils de test | Vérifier le déplacement du curseur et sa disparition à la coupure |
 | [Copie personnelle vers équipe](../portable/documents/README.md#copier-une-note-vers-une-équipe) | Télécharger la version choisie avec un mot de passe distinct | Prévisualiser sur une note équipe vierge avant confirmation |
 | [Reprise des profils collaboratifs](team/README.md#reprise-des-profils-et-du-relais) | Choisir `--init` dès le premier démarrage et `--resume` après arrêt. | Garder le même profil et le même kit. Après restauration d’un ancien état, utiliser `--restored` pour la quarantaine. |
-| [Sauvegarde du relais](team/README.md#sauvegarde-et-reprise) | Arrêter le relais sélectif et conserver le témoin sur le poste de confiance | Tester la restauration en quarantaine avant activation hors ligne |
+| [Sauvegarde du relais](team/README.md#sauvegarde-et-reprise) | Arrêter le relais sélectif et conserver le témoin sur le poste de confiance | Consulter en quarantaine. Seul `transfer` gèle la source et permet la bascule |
 | [Coédition interactive](team/README.md#essai-interactif) | `node tests/team/interactive.mjs` | Ouvrir l’URL affichée. Déconnecter un éditeur, modifier deux copies, reconnecter puis comparer les trois textes. Exporter avant Ctrl+C. |
 | [Tests de coédition](team/README.md) | `node --test tests/team/demo.mjs tests/team/permissions.test.mjs` | Les clients et le relais temporaires se lancent automatiquement. Les assertions contrôlent convergence et refus. |
 
