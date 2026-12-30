@@ -26,10 +26,11 @@
       <button id="sync">Synchroniser</button>
       <span>En attente · <b id="pending">0</b></span>
     </div>
+    <p id="durability" role="status"></p>
     <label for="editor" id="label">Texte de la note</label>
     <textarea id="editor" maxlength="64000" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="help"></textarea>
     <div class="line"><button id="download">Télécharger une copie TXT</button><span id="count"></span></div>
-    <p id="help">Les changements en attente restent dans cet onglet. Synchronisez avant de quitter ou téléchargez une copie en clair.</p>
+    <p id="help">Attendez la confirmation locale avant de fermer. Rouvrez le même kit, dans le même profil et à la même adresse, pour reprendre les envois. Le téléchargement crée une copie en clair.</p>
     <aside id="admin" hidden>
       <h2>Gestion des accès</h2>
       <p>Après le retrait de Bob, fermez la session et chargez les kits de deuxième époque sur les appareils autorisés. Les anciennes copies restent lisibles.</p>

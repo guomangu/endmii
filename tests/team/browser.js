@@ -1,4 +1,5 @@
 import {teamClient} from './client.mjs'
+import {openBrowserOutbox} from './browser-outbox.mjs'
 
 const el = id => document.getElementById(id)
 const editor = el('editor'), kit = el('kit')
@@ -54,13 +55,17 @@ async function request(s,route,token,body) {
   check(Number(response.headers.get('content-length'))<=120*1024*1024)
   const result = await response.json()
   check(active===s)
-  // Leave the remote batch at the relay until the local input has been staged.
-  if (route==='pull' && (s.dirty || !s.online)) return {messages:[]}
   return result
 }
 
 function render(s) {
-  el('pending').textContent = String(s.client.pending + Number(s.dirty))
+  const pending=s.outbox.size
+  const durable=pending>0 && !s.dirty
+  el('pending').textContent = String(pending + Number(s.dirty))
+  el('pending').dataset.durable = String(durable)
+  el('durability').textContent = s.dirty
+    ? 'Saisie non confirmée'
+    : durable ? 'Copie locale chiffrée enregistrée' : ''
   el('count').textContent = editor.value.length+' caractères'
   el('toggle').textContent = s.online ? 'Passer hors ligne' : 'Reconnecter'
   el('toggle').disabled = s.blocked || s.rotating
@@ -80,6 +85,10 @@ function close() {
   clearInterval(s?.timer)
   s?.controller.abort()
   s?.client?.close()
+  s?.outbox?.close()
+  el('pending').dataset.durable = 'false'
+  el('durability').textContent = ''
+  el('admin').hidden = true
   editor.value = kit.value = ''
   for (const id of ['device','role','epoch','pending','count']) el(id).textContent=''
   el('workspace').hidden = el('close').hidden = true
@@ -111,6 +120,7 @@ async function tick(s) {
       staging = true
       await stage(s)
       staging = false
+      if (active===s) render(s)
     }
     if (s!==active || s.dirty || s.composing || s.rotating) return
     if (s.online) await s.client.sync()
@@ -127,6 +137,7 @@ async function tick(s) {
     if (s!==active || s.rotating) return
     if (error.status===403) stop(s,'Accès refusé. Téléchargez votre copie avant de fermer.')
     else if (error.status===409) stop(s,'Époque expirée. Téléchargez votre copie puis ouvrez le nouveau kit.')
+    else if (error.name==='QuotaExceededError') stop(s,'Quota local dépassé. Téléchargez votre texte avant de fermer.')
     else if (staging) stop(s,'Modification interrompue. Téléchargez votre texte avant de rouvrir le kit.')
     else status('Synchronisation interrompue. Nouvelle tentative automatique.',true)
   } finally {
@@ -147,8 +158,21 @@ kit.onchange = async () => {
     if (active!==s) return
     const {org,space,doc,device,epoch,role,token}=data
     s.reader=role==='reader'
-    s.client=teamClient({...data,request:(...args)=>request(s,...args)})
-    await s.client.sync()
+    const outbox=await openBrowserOutbox(data,s.controller.signal)
+    if (s!==active) return outbox.close()
+    s.outbox=outbox
+    s.client=teamClient({...data,outbox,request:(...args)=>request(s,...args),
+      canReceive:()=>!s.dirty && !s.composing && s.online && active===s})
+    let preview,reason
+    try {
+      if (outbox.stale) throw Object.assign(Error('Ancienne époque'),{status:409})
+      await s.client.sync()
+    } catch (error) {
+      if (active!==s || !outbox.size) throw error
+      preview=await outbox.preview()
+      if (typeof preview!=='string') throw error
+      reason=error.status===403?'Accès refusé.':error.status===409?'Époque expirée.':'Reprise interrompue.'
+    }
     if (active!==s) return
     el('admin').hidden=role!=='admin' || epoch!==1
     if (!el('admin').hidden) {
@@ -161,15 +185,22 @@ kit.onchange = async () => {
     el('device').textContent=device
     el('role').textContent=roles[role]
     el('epoch').textContent='Époque '+epoch
-    editor.value=s.shown=s.client.text
+    editor.value=s.shown=preview ?? s.client.text
     el('start').hidden=true
     el('workspace').hidden=false
+    if (reason) {
+      el('admin').hidden=true
+      stop(s,reason+' Copie privée en lecture seule. Téléchargez le texte avant de fermer.')
+      return
+    }
     render(s)
     status('Synchronisé')
     s.timer=setInterval(()=>tick(s),750)
   } catch(error) {
     if (active!==s) return
     close()
+    if (error.code==='BUSY') return status('Kit déjà ouvert dans un autre onglet. Fermez-le avant de réessayer.',true)
+    if (error.name==='QuotaExceededError') return status('Quota local dépassé. Ouverture impossible.',true)
     status(error.status===403?'Accès refusé.':error.status===409?'Époque expirée.':'Kit invalide ou serveur indisponible.',true)
   }
 }
@@ -203,7 +234,7 @@ el('revoke').onclick=async()=>{
   }
 }
 el('close').onclick=()=>{
-  if ((active?.dirty || active?.client?.pending) && !confirm('Fermer et perdre les modifications en attente ?')) return
+  if (active?.dirty && !confirm('La saisie non confirmée sera perdue. Fermer quand même ?')) return
   close()
 }
 el('download').onclick=()=>{
@@ -215,5 +246,5 @@ el('download').onclick=()=>{
 }
 window.addEventListener('pagehide',close)
 window.addEventListener('beforeunload',event=>{
-  if(active?.dirty || active?.client?.pending){event.preventDefault();event.returnValue=true}
+  if(active?.dirty){event.preventDefault();event.returnValue=true}
 })
