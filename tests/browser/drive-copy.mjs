@@ -74,12 +74,61 @@ const change=index=>page.evaluate(i=>{
   account.selectedIndex=i
   account.dispatchEvent(new Event('change'))
 },index)
+async function refused(target){
+  const result=await target.evaluate(async()=>{
+    const {installDriveLab}=await import('./app.js')
+    if(typeof installDriveLab!=='function')return false
+    try{await installDriveLab();return false}
+    catch(error){return error.message==='Laboratoire Drive indisponible.'}
+  })
+  assert.equal(result,true)
+}
+async function ordinary(url,index){
+  const target=await browser.newPage({serviceWorkers:'block'})
+  const requests=[]
+  target.on('pageerror',e=>errors.push(e.message))
+  await target.route('**/*',async route=>{
+    const resource=new URL(route.request().url())
+    if(resource.origin!==new URL(url).origin){
+      errors.push('Origine inattendue')
+      return route.abort()
+    }
+    requests.push(resource.pathname+resource.search)
+    if(resource.origin===app.url)return route.continue()
+    // Fulfil the simulated HTTPS origin from local bytes only.
+    const response=await fetch(app.url+resource.pathname+resource.search)
+    return route.fulfill({status:response.status,contentType:response.headers.get('content-type')||'text/plain',
+      body:Buffer.from(await response.arrayBuffer())})
+  })
+  const response=await target.goto(url)
+  assert((await response.body()).equals(index))
+  await refused(target)
+  assert.equal(await target.locator('#drive-lab,.edit-copy,#copy-editor').count(),0)
+  assert.deepEqual(requests.filter(path=>/^\/(?:lab\.js|documents\/)/.test(path)),[])
+  assert.deepEqual(requests.filter(path=>path.startsWith('/app.js')),['/app.js'])
+  await target.close()
+}
 try{
-  await page.goto(app.url)
-  assert.equal(await page.locator('#drive-lab').count(),0)
-  assert.doesNotMatch(await (await fetch(app.url+'/app.js')).text(),/editCopy|setupLab/)
-  await page.goto(app.url+'/?documents=1')
+  for(const name of ['app.js','accounts.js','account-kit.js','lab.js']){
+    const source=new URL(name==='lab.js'?'./drive-fixture.js':'../../portable/'+name,import.meta.url)
+    const response=await fetch(app.url+'/'+name)
+    assert.equal(response.status,200)
+    assert(Buffer.from(await response.arrayBuffer()).equals(await readFile(source)),name)
+    assert.equal((await fetch(app.url+'/'+name+'?documents=1')).status,404)
+  }
+  const index=await readFile(new URL('../../portable/index.html',import.meta.url))
+  for(const url of [app.url+'/',app.url+'/?documents=1','https://drive.invalid/?documents=1'])
+    await ordinary(url,index)
+  const modules=[]
+  page.on('request',request=>{
+    const {pathname,search}=new URL(request.url())
+    if(pathname==='/app.js'||pathname==='/lab.js')modules.push(pathname+search)
+  })
+  await page.goto(app.url+'/drive-lab.html')
   await page.locator('.edit-copy').first().waitFor()
+  await refused(page)
+  assert.deepEqual(modules.sort(),['/app.js','/lab.js'])
+  assert.equal(await page.locator('#drive-lab').count(),1)
   assert.equal(await page.locator('.edit-copy').count(),2)
   assert.equal(await page.locator('.entry').filter({hasText:'Exclu.bin'}).locator('.edit-copy').count(),0)
   for(const version of [1,2]){
