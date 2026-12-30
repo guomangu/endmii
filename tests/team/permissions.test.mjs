@@ -185,3 +185,36 @@ test('Lecture des deux canaux, commentaire signé seul et retrait durable du com
   await post('pull',commenter,query(commenter,2),403)
   assert.deepEqual((await post('pull',reader,{...query(reader,2),channel:'comment'},200)).messages,[{...note,seq:1}])
 })
+
+test('Présence signée éphémère, départ, expiration et révocation',async t=>{
+  const admin=user('admin'),reader=user('reader'),editor=user('editor'),commenter=user('commenter')
+  const {post,restart}=await lab(t,admin,reader,editor,commenter)
+  const now=Date.now()-1000
+  function heartbeat(member,time,cipher=randomBytes(48).toString('base64'),epoch=1){
+    const body={...context(member,epoch),operation:String(time),v:1,channel:'presence',cipher}
+    return {...body,signature:signMessage(body,member.privateKey)}
+  }
+  const first=heartbeat(reader,now)
+  await post('presence',reader,{...first,signature:signMessage(first,admin.privateKey)},403)
+  await post('presence',reader,{...first,text:marker},400)
+  await post('presence',reader,heartbeat(reader,now-6000),409)
+  await post('presence',reader,heartbeat(reader,now+60000),409)
+  await post('presence',reader,heartbeat(reader,now,'A'.repeat(516)),400)
+  await post('presence',reader,heartbeat(reader,now,'abc'),400)
+  assert.deepEqual(await post('presence',reader,first,200),{messages:[]})
+  await post('presence',reader,first,409)
+  const second=heartbeat(commenter,now)
+  assert.deepEqual(await post('presence',commenter,second,200),{messages:[first]})
+  await post('presence',reader,heartbeat(reader,now+1,'leave'),200)
+  await post('presence',reader,first,409)
+  assert.deepEqual(await post('presence',editor,heartbeat(editor,now),200),{messages:[second]})
+  await restart()
+  assert.deepEqual(await post('presence',admin,heartbeat(admin,now),200),{messages:[]})
+  await post('revoke',admin,{...context(admin),target:reader.device},200)
+  await post('presence',reader,first,403)
+  await post('presence',editor,heartbeat(editor,now+2),409)
+  await post('rotate',admin,context(admin),200)
+  assert.deepEqual(await post('presence',editor,heartbeat(editor,now+3,undefined,2),200),{messages:[]})
+  await restart([],true)
+  await post('presence',editor,heartbeat(editor,now+4,undefined,2),409)
+})

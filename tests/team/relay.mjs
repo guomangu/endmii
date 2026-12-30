@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url'
 import {openStore} from './store.mjs'
 
 const limit = 1024 * 1024
-const routes = new Set(['/append','/initialize','/snapshot','/latest', '/pull', '/revoke', '/rotate', '/invite', '/cancel', '/accept'])
+const routes = new Set(['/presence','/append','/initialize','/snapshot','/latest', '/pull', '/revoke', '/rotate', '/invite', '/cancel', '/accept'])
 const decode = bytes => JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes))
 
 // Requests are flat. JSON.parse alone silently drops duplicate names, allowing
@@ -46,13 +46,14 @@ async function handle(req, res, store, host) {
   if (headers['content-type']?.length !== 1 ||
       !/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type']) ||
       headers['content-encoding']) return send(res,415)
-  if (Number(req.headers['content-length']) > limit) return send(res,413)
+  const cap=req.url==='/presence'?4096:limit
+  if (Number(req.headers['content-length']) > cap) return send(res,413)
   let size = 0, body
   const chunks = []
   try {
     for await (const chunk of req.iterator({destroyOnReturn:false})) {
       size += chunk.length
-      if (size > limit) return send(res,413)
+      if (size > cap) return send(res,413)
       chunks.push(chunk)
     }
     body = parseRequest(Buffer.concat(chunks))
