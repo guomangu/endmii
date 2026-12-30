@@ -606,3 +606,5 @@ Le [transfert chiffré du Drive vers Notes](documents/README.md#transférer-une-
 Le [journal PDF partagé](team/README.md) fonctionne uniquement dans le pilote local avec les kits de test.
 
 Le [projet partagé](team/README.md#projet-partagé) permet de retrouver les tâches et leurs [descriptions collaboratives](team/README.md#description-collaborative) dans trois vues du client Équipe local.
+
+L’[agenda partagé](team/README.md#agenda-partagé) ajoute les séries et leurs exceptions aux échéances du projet local de test.

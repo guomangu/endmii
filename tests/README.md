@@ -158,3 +158,5 @@ Le [transfert Drive vers Notes](../portable/documents/README.md#transférer-une-
 Le [journal PDF partagé](team/README.md) fonctionne uniquement dans le pilote local avec les kits de test.
 
 Le [journal des projets](team/README.md#journal-des-projets) teste les tâches, leurs [descriptions Yjs](team/README.md#descriptions-yjs), leurs révisions et les conflits entre profils du laboratoire.
+
+Le [projet partagé](../portable/team/README.md#agenda-partagé) réutilise le moteur du Studio. Le contrôle global de révision et la fusion ICS sont testés dans le client Équipe.
