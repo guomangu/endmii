@@ -18,6 +18,7 @@ CREATE TABLE documents (
     doc text COLLATE "C" CHECK (doc ~ '^[A-Za-z0-9_-]{1,96}$'),
     generation bigint NOT NULL DEFAULT 1 CHECK (generation > 0),
     head bigint NOT NULL DEFAULT 0 CHECK (head >= 0),
+    comment_head bigint NOT NULL DEFAULT 0 CHECK (comment_head >= 0),
     PRIMARY KEY (org, space, doc),
     FOREIGN KEY (org, space) REFERENCES spaces
 );
@@ -51,13 +52,13 @@ CREATE TABLE messages (
     epoch bigint NOT NULL CHECK (epoch > 0),
     channel text NOT NULL CHECK (channel IN ('text', 'comment')),
     device text COLLATE "C" NOT NULL,
-    op text COLLATE "C" NOT NULL CHECK (op ~ '^[A-Za-z0-9_-]{1,96}$'),
+    op text COLLATE "C" NOT NULL CHECK (op ~ '^[a-f0-9]{64}$'),
     version integer NOT NULL DEFAULT 1 CHECK (version = 1),
-    payload bytea NOT NULL CHECK (octet_length(payload) BETWEEN 1 AND 262144),
+    payload bytea NOT NULL CHECK (octet_length(payload) BETWEEN 29 AND 675000),
     signature bytea NOT NULL CHECK (octet_length(signature) = 64),
     public_key bytea NOT NULL CHECK (octet_length(public_key) = 32),
-    PRIMARY KEY (org, space, doc, generation, seq),
-    UNIQUE (org, space, doc, generation, device, op),
+    PRIMARY KEY (org, space, doc, generation, channel, seq),
+    UNIQUE (org, space, doc, generation, channel, epoch, device, op),
     FOREIGN KEY (org, space, doc) REFERENCES documents,
     FOREIGN KEY (org, space, device) REFERENCES members,
     FOREIGN KEY (org, device, public_key) REFERENCES devices (org, device, public_key)
