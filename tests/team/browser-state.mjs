@@ -8,12 +8,13 @@ import {pathToFileURL} from 'node:url'
 import {verifyMessage,verifySnapshot} from './signatures.mjs'
 
 const filename='team.sqlite'
+const stagingFile='archive-staging.sqlite'
 const validPort=port=>Number.isInteger(port) && port>=1024 && port<=65535
 function check(ok){
   if(!ok) throw Object.assign(Error('État local refusé.'),{status:409})
 }
 
-function prepareFile(directory,create){
+function prepareFile(directory,create,name=filename){
   check(isAbsolute(directory) && resolve(directory)===directory && dirname(directory)!==directory)
   const uid=process.getuid(),system=lstatSync('/').uid
   const parent=dirname(directory)
@@ -34,16 +35,21 @@ function prepareFile(directory,create){
   if(create) mkdirSync(directory,{mode:0o700})
   const dir=lstatSync(directory)
   check(dir.isDirectory() && dir.uid===uid && (dir.mode&0o7777)===0o700)
-  const file=join(directory,filename)
+  const file=join(directory,name)
   if(create) closeSync(openSync(file,constants.O_CREAT|constants.O_EXCL|constants.O_WRONLY|constants.O_NOFOLLOW,0o600))
-  for(const name of readdirSync(directory)){
-    check(name===filename || name===filename+'-journal')
-    const stat=lstatSync(join(directory,name))
+  for(const entry of readdirSync(directory)){
+    check(entry===name || entry===name+'-journal')
+    const stat=lstatSync(join(directory,entry))
     check(stat.isFile() && stat.uid===uid && stat.nlink===1 && (stat.mode&0o7777)===0o600)
   }
   const stat=lstatSync(file)
   check(create || stat.size>0)
   return pathToFileURL(file).href+'?mode=rw'
+}
+
+// A staging image never has the name accepted by the browser server.
+export function reserveImage(directory,staging=false){
+  return prepareFile(directory,true,staging?stagingFile:filename)
 }
 
 function hasSnapshots(db){
@@ -166,14 +172,14 @@ function quota(db){
 
 // These hooks run inside openStore's exclusive connection. A mutation and its
 // integrity receipt commit in the same transaction as the relay's validation.
-export function browserState({directory,create,port,selective=false,members}){
+export function browserState({directory,create,port,selective=false,members},staging=false){
   check(typeof selective==='boolean' && (!selective || create))
   check(typeof create==='boolean' && (create?validPort(port):port===undefined))
   if(members!==undefined){
     check(create && selective)
     members=validateMembers(members)
   }
-  const path=prepareFile(directory,create)
+  const path=prepareFile(directory,create,staging?stagingFile:filename)
   let db,comments=false,initialized=false
   function changed(){
     if(!initialized) return
