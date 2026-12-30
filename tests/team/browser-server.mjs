@@ -31,11 +31,13 @@ async function readSeeds(path){
     const roles=new Map([['admin','admin'],['alice','editor'],['bob','editor'],['reader','reader']])
     if(rows.length===5) roles.set('commenter','commenter')
     const names=['org','space','doc','device','role','token','publicKey']
-    let selective=false
+    let selective=false,members
     for(const row of rows){
       if(row?.device==='admin' && row.selective===true){
         selective=true
         delete row.selective
+        members=row.members
+        delete row.members
       }
       check(row && Object.keys(row).length===names.length &&
         names.every(name=>Object.hasOwn(row,name) && typeof row[name]==='string'))
@@ -44,7 +46,8 @@ async function readSeeds(path){
       check(/^[A-Za-z0-9._~+/-]{16,510}={0,2}$/.test(row.token))
     }
     for(const name of ['publicKey','token']) check(new Set(rows.map(row=>row[name])).size===rows.length)
-    return {rows,selective}
+    if(members!==undefined) check(rows.length===5)
+    return {rows,selective,members}
   }finally{ await file.close() }
 }
 
@@ -67,9 +70,9 @@ export async function startBrowserServer(seedPath,options){
   const files=await assets()
   const resume=options && !options.create
   if(resume) check(seedPath===undefined)
-  const {rows:seeds,selective}=resume ? {rows:[]} : await readSeeds(seedPath)
+  const {rows:seeds,selective,members}=resume ? {rows:[]} : await readSeeds(seedPath)
   check(!selective || options?.create===true)
-  const state=options && browserState({...options,selective})
+  const state=options && browserState({...options,selective,members})
   const relay=await startRelay(state?.path??':memory:',seeds,options?.restored===true,state)
   const comments=state ? state.comments : seeds.length===5
   let url,host
@@ -110,6 +113,13 @@ export async function startBrowserServer(seedPath,options){
       try{ data=JSON.parse(body.toString('utf8')) }catch{ return fail(400) }
       if(req.url==='/revoke'){
         if(data?.device!=='admin' || (!state?.selective && !['bob','guest'].includes(data.target))) return fail(403)
+      }else if(state?.members){
+        if(data?.generation!==1 || (req.url!=='/accept' && data.device!=='admin')) return fail(403)
+        if(req.url!=='/cancel'){
+          const member=state.members.find(m=>m.device===(req.url==='/invite'?data.target:data.device))
+          if(!member || member.subject!==data.subject) return fail(403)
+          if(req.url==='/invite' && (data.role!==member.role || data.publicKey!==member.publicKey)) return fail(403)
+        }
       }else{
         if(!comments || data?.epoch!==1 || data.generation!==1 ||
           data.device!==(req.url==='/accept'?'guest':'admin')) return fail(403)
