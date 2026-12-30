@@ -67,7 +67,23 @@ async function preview(page,bytes,personal=false,fail=false){
   await page.setInputFiles('#'+prefix+'-file',upload(bytes))
   const password=personal?'#team-import-password':'#transfer-password'
   await page.fill(password,personal?back:pass)
-  await page.click('#'+prefix+'-preview')
+  if(personal || fail)await page.click('#'+prefix+'-preview')
+  else{
+    // The second file has the same name. A refresh starts between press and release.
+    const button=page.locator('#transfer-preview')
+    await button.click({trial:true})
+    await button.hover()
+    await page.mouse.down()
+    const held=Promise.withResolvers()
+    const timeout=setTimeout(()=>held.reject(new Error('Relecture du journal absente')),15000)
+    try{
+      await page.route('**/pull',route=>held.resolve(route),{times:1})
+      const route=await held.promise
+      try{
+        await page.mouse.up()
+      }finally{await route.continue()}
+    }finally{clearTimeout(timeout)}
+  }
   await status(page,personal?'team-import-status':'transfer-status',fail?/illisible|incompatible/:/Aperçu privé|Vérifiez le contenu/)
   assert.equal(await page.inputValue(password),'')
   const shown=await page.inputValue('#'+prefix+'-text')

@@ -48,7 +48,8 @@ async function preview(page,buffer,password=pass,fail=false){
   await page.click('#transfer-preview')
   await status(page,fail?/illisible/:/Aperçu privé/,'transfer-status')
   assert.equal(await page.inputValue('#transfer-password'),'')
-  if(!fail)assert.equal(await page.inputValue('#transfer-text'),text)
+  assert.equal(await page.inputValue('#transfer-text'),fail?'':text)
+  assert.equal(await page.isVisible('#transfer-confirm'),!fail)
 }
 try{
   execFileSync(process.execPath,[fileURLToPath(new URL('../team/browser-kits.mjs',import.meta.url)),kits])
