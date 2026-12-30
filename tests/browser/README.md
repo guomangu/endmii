@@ -143,7 +143,7 @@ node tests/browser/capture-test.mjs &&
 
 Avec le ZIP extrait, le test utilise Python 3 et [le manifeste de distribution](../../packaging/legal_files.py) pour comparer chaque document juridique à HEAD et refuser tout ajout dans `legal/`. Ces documents restent distincts des ressources applicatives mesurées par `assetHash`.
 
-Le test de capture contrôle le masquage des textes débordants après deux trames de rendu. Il compare les images octet par octet et vérifie le nettoyage du style et des attributs temporaires même si la capture échoue.
+Le test de capture contrôle le masquage des textes débordants après deux trames de rendu. Il décode chaque PNG en mémoire et compare chaque pixel RGBA à une référence géométrique indépendante de la capture. Il vérifie le nettoyage du style et des attributs temporaires même si la capture échoue.
 
 Le banc fige en mémoire les ressources du dossier extrait, refuse les liens et ne sert aucun fichier du checkout au navigateur. Les requêtes S3 utilisent uniquement le double de test. Il refuse une capture si des marqueurs privés ou des mots de passe renseignés apparaissent à l’écran. Le worker est désactivé. Les contrôles PWA et ceux des clients Android, Windows et Linux sont séparés.
 
@@ -274,7 +274,7 @@ Les parcours projet, riche et PDF [interrompent la commande de reconstruction](i
 
 Avec les dépendances navigateur, équipe et studio, lancer `node tests/browser/team-portable.mjs`. Le [parcours mobile](team-portable.mjs) vérifie que le mode personnel seul masque la navigation vers l’équipe. En mode partagé, il refuse de quitter une saisie en cours, retrouve le brouillon après déverrouillage et vérifie les retours par l’historique du navigateur. Après arrêt du relais d’équipe, la publication personnelle doit rester disponible.
 
-Lancer `TMPDIR=/tmp node tests/browser/team-links.mjs` pour les [liaisons de tâches](team-links.mjs). Un éditeur associe une ancienne révision publiée sans exposer son titre. Le lecteur doit déverrouiller la note avec le mot de passe personnel. Le test couvre aussi l’archivage, le verrouillage, le retrait sans suppression, le refus d’une référence expirée ou d’un autre espace et la révocation pendant une ouverture.
+Lancer `TMPDIR=/tmp node tests/browser/team-links.mjs` pour les [liaisons de tâches](team-links.mjs). Un éditeur associe une ancienne révision publiée sans exposer son titre. Avant l’archivage, le scénario attend que le lien apparaisse chez l’administrateur. Après la réouverture, il attend que l’éditeur puisse à nouveau retirer le lien. Le lecteur doit déverrouiller la note avec le mot de passe personnel. Le test couvre aussi l’archivage, le verrouillage, le retrait sans suppression, le refus d’une référence expirée ou d’un autre espace et la révocation pendant une ouverture.
 
 ## Reprise des deux espaces persistants
 
@@ -317,4 +317,4 @@ node --test --test-name-pattern='SEC-01' tests/native-boundaries.mjs
 node tests/browser/capture-test.mjs --stress
 ```
 
-Le [test sous charge](capture-test.mjs) complète SEC-01. Il vérifie la stabilité binaire malgré le changement des valeurs privées, la variation du texte public et le refus d’un masque neutralisé.
+Le [test sous charge](capture-test.mjs) complète SEC-01. Modifier les valeurs privées doit laisser tous les pixels identiques. Changer la couleur du bloc public doit modifier uniquement ce bloc. Le test contrôle les sept masques, le fond et la zone où le texte privé déborderait. Il refuse un masque neutralisé. En cas d’écart, le diagnostic désigne la région concernée sans révéler de contenu privé. Aucune image du test n’est écrite sur disque.

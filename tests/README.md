@@ -25,7 +25,7 @@ La CI vérifie les rangées de sagas et séries, les compteurs locaux et en lign
 
 `background.mjs` contrôle la reprise des blocs parallèles et les écritures Linux partielles après saturation. `native-boundaries.mjs` vérifie le masquage des champs privés avant capture, le retrait du style après capture et autorise uniquement la capture vidéo sans audio du scanner QR TV après clic. La CI exécute aussi les tests du catalogue et les corpus de dossiers et cinq scénarios Chromium sur le ZIP extrait, avec des services simulés.
 
-Le contrôle **SEC-01** de [native-boundaries.mjs](native-boundaries.mjs) lance Chromium sur une page synthétique hors ligne. Avant `node --test tests/native-boundaries.mjs`, installer Playwright dans `tests/browser` et mettre en cache la version correspondante de Chromium. Voir la [préparation et les essais sous charge](browser/README.md#sec-01-masquage-des-captures).
+Le contrôle **SEC-01** de [native-boundaries.mjs](native-boundaries.mjs) lance Chromium sur une page synthétique hors ligne. Avant `node --test tests/native-boundaries.mjs`, installer Playwright dans `tests/browser` et mettre en cache la version correspondante de Chromium. La CI compare en mémoire tous les pixels RGBA des [captures synthétiques](browser/capture-test.mjs) à une référence indépendante. Voir la [préparation et les essais sous charge](browser/README.md#sec-01-masquage-des-captures).
 
 Depuis la racine, `node --test tests/native-boundaries.mjs desktop/src/keyring.test.mjs` vérifie les garde-fous du microphone, les cinq ports WebView Android et le document principal autorisé pour le trousseau Linux. Les contrôles Android portent sur les sources, à compléter avec `android/verify.sh` sur l’APK final. La CI lance aussi `python3 -B packaging/test_preflight.py` pour contrôler les ressources Web, les scripts externes et des archives synthétiques, puis les [tests de confidentialité](../portable/tests/README.md).
 
@@ -169,7 +169,7 @@ Le [journal des projets](team/README.md#journal-des-projets) teste les tâches, 
 Le [projet partagé](../portable/team/README.md#agenda-partagé) réutilise le moteur du Studio. Le contrôle global de révision et la fusion ICS sont testés dans le client Équipe.
 Le [parcours avancé](browser/team-advanced.mjs) vérifie les dépendances, les discussions et la lecture seule après archivage.
 Le [tableau partagé](browser/team-board.mjs) teste les déplacements au pointeur et au clavier et la progression des jalons.
-Le [lien entre note et tâche](browser/team-links.mjs) vérifie les accès distincts dans le laboratoire combiné.
+Le [test de liaison entre note et tâche](browser/team-links.mjs) vérifie les accès distincts dans le laboratoire combiné. Il attend que l’administrateur voie le lien avant d’archiver le projet.
 Le scénario [rappels locaux](browser/team-reminders.mjs) contrôle la reprise et la révocation avec une horloge pilotée.
 
 La [reconstruction structurée](team/README.md#reconstruction-structurée) vérifie la réouverture et la poursuite du travail dans un espace indépendant.
