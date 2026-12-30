@@ -188,6 +188,16 @@ async function exercise(browser){
   scenario='undeclared role'
   assert.equal((await finish(a,{...extra,role:'admin'})).status,400)
   assert.equal((await finish(a,extra)).status,403)
+  // Isolate freshness from revocation. The member, signing key, and document
+  // stay unchanged while an administrative barrier opens and closes.
+  const beforeRotation=await proof(a,await login(a))
+  sql("UPDATE spaces SET rotation_pending=true WHERE org='oidcteam'")
+  const duringRotation=await proof(a,await login(b))
+  sql("UPDATE spaces SET rotation_pending=false WHERE org='oidcteam'")
+  scenario='rotation barrier'
+  assert.equal((await finish(a,beforeRotation)).status,403)
+  assert.equal((await finish(b,duringRotation)).status,403)
+  assert.equal(sql("SELECT count(*) FROM sessions WHERE org='oidcteam'"),'0')
   const good=await proof(a,await login(a))
   scenario='single use'
   const [x,y]=await Promise.all([finish(a,good),finish(a,good)])
