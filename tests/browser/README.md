@@ -261,3 +261,7 @@ Lancer `node tests/browser/team-attach.mjs` avec les dépendances du parcours mo
 ## Du Drive aux notes et à l’équipe
 
 Avec les dépendances du navigateur, du studio et de la coédition, lancer `node tests/browser/drive-transfer.mjs`. Le [scénario](drive-transfer.mjs) exporte une révision publiée depuis chacun des deux Drive fictifs. Il vérifie les refus, l’aperçu privé, le verrouillage et la confirmation, puis compare les octets téléchargés (BOM et fins de ligne mixtes). Un second profil retrouve la note sans doublon et la partage explicitement dans une équipe vierge.
+
+## Documents riches synchronisés
+
+Lancer `node tests/browser/cloud-rich.mjs` avec Chromium. Le [parcours](cloud-rich.mjs) vérifie les blocs, les commentaires détachés et l’échappement HTML. Deux profils confrontent un brouillon hors ligne à une version publiée. Après arrêt du serveur, un profil Documents vierge restaure la branche, la modifie, refuse un JSON invalide et crée un document autonome.
