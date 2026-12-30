@@ -1,3 +1,4 @@
+import {readDriveTransfer,driveTransferLimit} from './drive-transfer.js'
 import {connect} from './sync-client.js'
 import {decodeText} from './text.js'
 
@@ -38,6 +39,7 @@ function reset() {
 }
 
 function lock() {
+  clearDriveImport()
   controller?.abort()
   sequence++
   pending = Promise.resolve()
@@ -256,6 +258,72 @@ el('download').onclick = () => {
     download(codec.encode(editor.value),filename,'text/plain;charset=utf-8')
   } catch (error) { report(error.message,true) }
 }
+
+let drivePreview
+function driveStatus(text,error=false) {
+  el('drive-status').textContent = text
+  el('drive-status').dataset.error = String(error)
+}
+function clearDriveImport() {
+  drivePreview?.bytes.fill(0)
+  drivePreview = null
+  el('drive-password').value = el('drive-file').value = el('drive-text').value = ''
+  el('drive-name').textContent = el('drive-revision').textContent = ''
+  el('drive-review').hidden = true
+  el('drive-fields').hidden = false
+  driveStatus('')
+}
+el('drive-cancel').onclick = () => {
+  if (!workspace.inert) clearDriveImport()
+}
+el('drive-preview').onclick = action(async signal => {
+  const file = el('drive-file').files[0]
+  const secret = el('drive-password').value
+  el('drive-password').value = ''
+  if (!file || !/\.guuu$/i.test(file.name) || !file.size || file.size > driveTransferLimit ||
+      secret.length < 12 || secret.length > 4096)
+    return driveStatus('Vérifiez le fichier .guuu et le mot de passe de transfert (12 caractères minimum).',true)
+  driveStatus('Vérification de la copie…')
+  let bytes, preview
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer())
+    signal.throwIfAborted()
+    preview = await readDriveTransfer(bytes,secret,()=>signal.throwIfAborted())
+    signal.throwIfAborted()
+    el('drive-text').value = decodeText(preview.bytes).text
+    el('drive-name').textContent = preview.name
+    el('drive-revision').textContent = preview.revision
+    el('drive-file').value = ''
+    el('drive-fields').hidden = true
+    el('drive-review').hidden = false
+    drivePreview = preview
+    driveStatus('Copie vérifiée. Confirmez pour créer une note distincte.')
+  } catch {
+    preview?.bytes.fill(0)
+    if (!signal.aborted) driveStatus('Copie invalide ou mot de passe incorrect.',true)
+  } finally { bytes?.fill(0) }
+})
+el('drive-confirm').onclick = action(async signal => {
+  if (!drivePreview) return
+  if (dirty) return driveStatus('Brouillon non enregistré. Téléchargez votre texte avant de poursuivre.',true)
+  driveStatus('Importation en cours…')
+  let result
+  try {
+    result = await docs.importOnce(drivePreview)
+    signal.throwIfAborted()
+  } catch {
+    if (!signal.aborted) driveStatus('Importation non confirmée. Réessayez avec la même copie.',true)
+    return
+  }
+  clearDriveImport()
+  const message = result.status === 'duplicate'
+    ? 'Déjà importée. Aucune note supplémentaire créée.'
+    : 'Copie importée dans une nouvelle note.'
+  driveStatus(message)
+  await inventory(signal)
+  signal.throwIfAborted()
+  if (!hasDraft && el('compare').hidden) await show(signal,result.id,null,message)
+})
 
 el('team-export').onclick = action(async signal => {
   const status = el('team-status')

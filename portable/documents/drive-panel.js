@@ -35,6 +35,16 @@ export function editCopy(session,entry,isCurrent,onExport) {
         <select id="copy-history"></select>
         <button id="copy-restore">Restaurer cette version</button>
       </div>
+      <fieldset id="copy-transfer-box">
+        <legend>Vers les notes synchronisées</legend>
+        <p>Seule la version sélectionnée dans l’historique sera chiffrée, sans brouillon ni autre version.</p>
+        <div class="actions">
+          <label>Mot de passe distinct du profil
+            <input id="copy-transfer-password" type="password" autocomplete="off" minlength="12" maxlength="4096" placeholder="12 caractères minimum">
+          </label>
+          <button id="copy-transfer">Télécharger la version sélectionnée</button>
+        </div>
+      </fieldset>
       <fieldset id="copy-archive">
         <legend>Sauvegarde chiffrée</legend>
         <p>Toutes les copies locales de ce coffre et toutes leurs versions seront incluses. Enregistrez chaque brouillon, même dans les autres documents, avant de sauvegarder.</p>
@@ -50,6 +60,7 @@ export function editCopy(session,entry,isCurrent,onExport) {
   const get = name => dialog.querySelector('#copy-'+name)
   const editor = get('editor'), password = get('password'), login = get('login')
   const history = get('history'), page = get('page'), status = get('status')
+  const transferPassword = get('transfer-password')
   const archivePassword = get('archive-password')
   const controller = new AbortController()
   const {signal} = controller
@@ -60,7 +71,7 @@ export function editCopy(session,entry,isCurrent,onExport) {
     if (signal.aborted) return
     active = null
     controller.abort()
-    editor.value = archivePassword.value = password.value = status.textContent = get('title').textContent = ''
+    editor.value = transferPassword.value = archivePassword.value = password.value = status.textContent = get('title').textContent = ''
     history.replaceChildren()
     dialog.close()
     dialog.replaceChildren()
@@ -161,6 +172,28 @@ export function editCopy(session,entry,isCurrent,onExport) {
     await onExport()
     report('Copie exportée dans le Drive · '+name)
   })
+  function downloadEncrypted(bytes,filename,message) {
+    try {
+      if (!valid()) return
+      const link = document.createElement('a')
+      link.download = filename
+      link.href = URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}))
+      setTimeout(() => URL.revokeObjectURL(link.href),60000)
+      link.click()
+      report(message)
+    } finally {
+      bytes.fill(0)
+    }
+  }
+  get('transfer').onclick = action(async () => {
+    const secret = transferPassword.value
+    transferPassword.value = ''
+    if (dirty || unsafe) throw new Error('Enregistrez le brouillon avant le transfert.')
+    if (!history.value || secret.length < 12) throw new Error('Sélectionnez une version et utilisez au moins 12 caractères.')
+    report('Chiffrement de la version sélectionnée…')
+    const bytes = await copy.transfer(history.value,secret)
+    downloadEncrypted(bytes,'copie-drive.guuu','Téléchargement de la copie chiffrée demandé.')
+  })
   get('backup').onclick = action(async () => {
     const secret = archivePassword.value
     archivePassword.value = ''
@@ -168,17 +201,7 @@ export function editCopy(session,entry,isCurrent,onExport) {
     if (secret.length < 12) throw new Error('Le mot de passe de l’archive doit contenir au moins 12 caractères.')
     report('Préparation de l’archive chiffrée…')
     const bytes = await copy.backup(secret)
-    try {
-      if (!valid()) return
-      const link = document.createElement('a')
-      link.download = 'copies-drive.guuu'
-      link.href = URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}))
-      setTimeout(() => URL.revokeObjectURL(link.href),60000)
-      link.click()
-      report('Téléchargement de l’archive chiffrée demandé.')
-    } finally {
-      bytes.fill(0)
-    }
+    downloadEncrypted(bytes,'copies-drive.guuu','Téléchargement de l’archive chiffrée demandé.')
   })
   function dismiss(event) {
     event.preventDefault()
