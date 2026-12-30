@@ -243,3 +243,5 @@ Exécuter `node tests/browser/team-recovery.mjs` avec les dépendances de coédi
 ## Reconstruction après perte du relais
 
 Avec les dépendances du pilote équipe, lancer `node tests/browser/team-rebuild.mjs`. Le [parcours sur profil vierge](team-rebuild.mjs) perd le relais de test, sélectionne une révision antérieure et contrôle la provenance, le refus des anciens kits et l’édition dans le nouvel espace. Voir la [procédure hors ligne](../team/README.md#reconstruire-après-perte-du-relais).
+
+Lancer aussi `node tests/browser/team-rebuild.mjs --rescue`. Cette variante crée un fichier de secours chiffré puis supprime les kits et le relais temporaires. Elle vérifie le refus d’un mauvais mot de passe, relit les révisions et les commentaires depuis l’archive, puis contrôle la provenance et l’édition sur un profil vierge. Le secret de test aléatoire est transmis uniquement sur l’entrée standard. La CI exécute les deux parcours.
