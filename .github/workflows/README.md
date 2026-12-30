@@ -2,7 +2,7 @@
 
 `ci.yml` lance les [contrôles automatisés](../../tests/README.md#validation-linux) sur Ubuntu 24.04 à chaque push ou pull request. Le jeton est limité à la lecture du contenu et ses identifiants ne sont pas conservés dans le checkout. Les actions sont fixées à des commits. Le dépôt utilise des objets Git SHA-256. Conserver une version de [checkout compatible](https://github.com/actions/checkout/blob/v6.1.0/src/git-source-provider.ts) et vérifier le format avec `git rev-parse --show-object-format`.
 
-Les versions de Node.js, de Rust et de cargo-audit sont fixées dans le workflow. Les paquets Ubuntu et les bases d’avis de sécurité évoluent. Lors d’une mise à jour, vérifier les deux Cargo.lock et les deux package-lock.json. Aucun scénario nécessitant un trousseau, une session graphique native ou un fournisseur S3 ne doit être lancé dans ce job.
+Les versions de Node.js, de Rust et de cargo-audit sont fixées dans le workflow. Les paquets Ubuntu et les bases d’avis de sécurité évoluent. Lors d’une mise à jour, vérifier les Cargo.lock et les deux package-lock.json. Aucun scénario nécessitant un trousseau, une session graphique native ou un fournisseur S3 ne doit être lancé dans ce job.
 
 Le paquet `ffmpeg` est nécessaire pour les tests de pistes audio, dont une conversion via la boucle locale. Vérifier la disponibilité du [protocole fd de FFmpeg 6.1](https://raw.githubusercontent.com/FFmpeg/FFmpeg/n6.1/doc/protocols.texi) avec `ffmpeg -protocols` et celle de l’encodeur `libopus` avec `ffmpeg -encoders`.
 
@@ -16,3 +16,5 @@ Le checkout reste limité à une révision. La [qualification T22](../../tests/R
 [rc58.yml](rc58.yml) se déclenche sur `main` et `codex/qualification-rc58` si le workflow ou ses tests `tests/browser/rc58-*` changent. On peut aussi le relancer manuellement depuis Actions.
 
 Windows Server vérifie le ZIP avec Edge et exécute les tests Rust et DPAPI sur les sources de la révision sélectionnée. Fedora 44 et Debian 13 installent les paquets de la [RC58](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc58) dans des conteneurs éphémères. Voir les [résultats et limites](../../QUALIFICATION.md).
+
+Le job indépendant `collaboration` compile les [sources PostgreSQL 18.3](https://ftp.postgresql.org/pub/source/v18.3/) après contrôle SHA-256 et lance le [journal Rust](../../collaboration/README.md) sur un cluster temporaire privé. Aucun service système ni port TCP n’est nécessaire.

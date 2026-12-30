@@ -40,3 +40,28 @@ jobs:
         env:
           GUUU_WEB_ZIP: ${{ runner.temp }}/guuu-web.zip
         run: bash tests/ci.sh --online
+
+  collaboration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      RUSTUP_TOOLCHAIN: "1.100.1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Compiler PostgreSQL 18.3 sans installer de service
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 https://ftp.postgresql.org/pub/source/v18.3/postgresql-18.3.tar.bz2 -o pg.tar.bz2
+          echo 'd95663fbbf3a80f81a9d98d895266bdcb74ba274bcc04ef6d76630a72dee016f  pg.tar.bz2' | sha256sum --strict -c -
+          tar -xjf pg.tar.bz2
+          cd postgresql-18.3
+          ./configure --prefix="$RUNNER_TEMP/pg" --without-icu --without-readline
+          make -s -j2
+          make -s install
+          echo "$RUNNER_TEMP/pg/bin" >> "$GITHUB_PATH"
+      - name: Contrôler les transactions et la reprise du journal
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
+          bash collaboration/check.sh
