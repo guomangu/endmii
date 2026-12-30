@@ -256,3 +256,55 @@ test('Invitations limitées, expiration sans blocage et preuve de la clé du des
   }
   assert.throws(()=>store.invite(admin.token,{...invitation,inviteId:random()}),{status:507})
 })
+
+test('Rotation sélective locale après retrait unique, annuaire restreint et quarantaine',async t=>{
+  const {browserState}=await import('./browser-state.mjs')
+  const parent=await mkdtemp(join(tmpdir(),'team-selective-'))
+  const directory=join(parent,'state')
+  const doc=random()
+  const seeds=['admin','alice','bob','reader','commenter'].map(device=>{
+    const {privateKey,...seed}=user(['alice','bob'].includes(device)?'editor':device)
+    return {...seed,org:'atelier',space:'essai',doc,device}
+  })
+  const [admin,editor]=seeds
+  const ctx={org:'atelier',space:'essai',doc,device:'admin',generation:1,epoch:1}
+  const initial=browserState({directory,create:true,port:17020,selective:true})
+  const relay=await startRelay(initial.path,seeds,false,initial)
+  let store
+  t.after(async()=>{
+    store?.close()
+    await rm(parent,{recursive:true,force:true})
+  })
+  async function post(route,data,status,member=admin){
+    const res=await fetch(relay.url+'/'+route,{method:'POST',headers:{
+      Authorization:'Bearer '+member.token,'Content-Type':'application/json'
+    },body:JSON.stringify(data)})
+    assert.equal(res.status,status)
+    return res.json()
+  }
+  try{
+    await post('roster',{...ctx,device:editor.device},403,editor)
+    await post('revoke',{...ctx,target:'admin'},409)
+    await post('revoke',{...ctx,target:'reader'},200)
+    await post('revoke',{...ctx,target:'alice'},409)
+    await post('rotate',ctx,403)
+    await post('rotateLocal',ctx,404)
+    const roster=await post('roster',ctx,200)
+    assert.equal(roster.blocked,true)
+    assert.deepEqual(roster.devices.map(row=>row.device),['admin','alice','bob','commenter'])
+    assert.ok(roster.devices.every(row=>Object.keys(row).sort().join(',')==='device,publicKey,role'))
+  }finally{await relay.close()}
+  const state=browserState({directory,create:false})
+  store=openStore(state.path,state)
+  state.ready()
+  assert.equal(state.selective,true)
+  assert.equal(store.roster(admin.token,ctx).blocked,true)
+  assert.throws(()=>store.rotate(admin.token,ctx),{status:403})
+  assert.throws(()=>store.rotateLocal(editor.token,{...ctx,device:editor.device}),{status:403})
+  assert.deepEqual(store.rotateLocal(admin.token,ctx),{blocked:false,epoch:2})
+  ctx.epoch=2
+  assert.throws(()=>store.rotateLocal(admin.token,ctx),{status:409})
+  store.reconcileRestore()
+  assert.throws(()=>store.roster(admin.token,ctx),{status:409})
+  assert.throws(()=>store.rotateLocal(admin.token,ctx),{status:409})
+})

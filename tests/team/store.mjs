@@ -321,10 +321,25 @@ export function openStore(path,persistence){
     })
   }
 
+  // The durable marker also protects an accidentally reopened raw relay.
+  function selectiveMode(){
+    return !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='selective_mode'").get()
+  }
+
+  function roster(token,body){
+    envelope(body)
+    return authorized(token,body,(keys,{role,blocked,epoch})=>{
+      check(persistence?.selective && role==='admin' && body.device==='admin',403)
+      const devices=db.prepare(`SELECT device,role,publicKey FROM devices WHERE ${where} AND revoked=0 ORDER BY device`).all(...keys)
+      return {blocked:!!blocked,epoch,devices}
+    })
+  }
+
   function revoke(token,body){
     envelope(body,'target')
-    return authorized(token,body,(keys,{role,epoch})=>{
+    return authorized(token,body,(keys,{role,epoch,blocked})=>{
       check(role==='admin',403)
+      if(selectiveMode()) check(!blocked,409)
       check(id(body.target)!==body.device,409)
       const result=db.prepare(`UPDATE devices SET revoked=1 WHERE ${where} AND device=? AND revoked=0`)
         .run(...keys,body.target)
@@ -336,10 +351,14 @@ export function openStore(path,persistence){
     })
   }
 
-  function rotate(token,body){
+  function rotate(token,body){ return advanceEpoch(token,body,false) }
+  function rotateLocal(token,body){ return advanceEpoch(token,body,true) }
+
+  function advanceEpoch(token,body,local){
     envelope(body)
     return authorized(token,body,(keys,{role,blocked,epoch})=>{
       check(role==='admin',403)
+      check(local ? persistence?.selective && body.device==='admin' : !selectiveMode(),403)
       check(blocked,409)
       db.prepare(`UPDATE documents SET epoch=epoch+1,blocked=0 WHERE ${where}`).run(...keys)
       db.prepare(`UPDATE invitations SET active=0 WHERE ${where}`).run(...keys)
@@ -426,5 +445,5 @@ export function openStore(path,persistence){
       return {blocked:true}
     })
   }
-  return {close(){ clearPeers(); db.close() },seed,presence,append,initialize,pull,snapshot,latest,revoke,rotate,invite,cancel,accept,reconcileRestore}
+  return {close(){ clearPeers(); db.close() },seed,presence,append,initialize,pull,snapshot,latest,roster,revoke,rotate,rotateLocal,invite,cancel,accept,reconcileRestore}
 }

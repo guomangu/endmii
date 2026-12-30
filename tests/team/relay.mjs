@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url'
 import {openStore} from './store.mjs'
 
 const limit = 1024 * 1024
-const routes = new Set(['/presence','/append','/initialize','/snapshot','/latest', '/pull', '/revoke', '/rotate', '/invite', '/cancel', '/accept'])
+const routes = new Set(['/roster','/presence','/append','/initialize','/snapshot','/latest', '/pull', '/revoke', '/rotate', '/invite', '/cancel', '/accept'])
 const decode = bytes => JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes))
 
 // Requests are flat. JSON.parse alone silently drops duplicate names, allowing
@@ -46,7 +46,7 @@ async function handle(req, res, store, host) {
   if (headers['content-type']?.length !== 1 ||
       !/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type']) ||
       headers['content-encoding']) return send(res,415)
-  const cap=req.url==='/presence'?4096:limit
+  const cap=['/presence','/roster'].includes(req.url)?4096:limit
   if (Number(req.headers['content-length']) > cap) return send(res,413)
   let size = 0, body
   const chunks = []
