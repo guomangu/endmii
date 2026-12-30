@@ -59,8 +59,21 @@ try {
   const file = buffer=>pdf('file').setInputFiles({name:'fictif.pdf',mimeType:'application/pdf',buffer})
   await pdf('file').waitFor({state:'attached'})
   assert.equal(await pdf('file').evaluate(()=>self.origin),'null')
+  await file(Buffer.from('document invalide'))
+  await pdf('status').getByText(/Opération impossible/).waitFor()
+  assert.ok(await pdf('export').isDisabled())
   await file(original)
   await pdf('canvas').waitFor()
+  const pixels = () => pdf('canvas').evaluate(canvas=>{
+    const data = canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data
+    let dark = 0, yellow = 0
+    for (let i=0;i<data.length;i+=4) {
+      if (data[i]<90 && data[i+1]<90 && data[i+2]<90) dark++
+      if (data[i]>235 && data[i+1]>212 && data[i+2]<194) yellow++
+    }
+    return {dark,yellow}
+  })
+  assert.ok((await pixels()).dark>30,'Le texte du PDF doit être visible')
   await pdf('page').fill('2')
   await pdf('page').press('Tab')
   await pdf('zoom').selectOption('1.5')
@@ -76,7 +89,13 @@ try {
   assert.equal((copy.toString('latin1').match(/\/Type\s*\/Page\b/g)??[]).length,2)
   assert.deepEqual(await download(pdf('original')),original)
   await file(copy)
-  await page.waitForFunction(()=>document.querySelector('#pdf-frame')!==null)
+  await pdf('status').getByText(/Page 1 sur 2/).waitFor()
+  assert.equal((await pixels()).yellow,0)
+  assert.equal(await pdf('list').locator('li').count(),0)
+  await pdf('page').fill('2')
+  await pdf('page').press('Tab')
+  await pdf('status').getByText(/Page 2 sur 2/).waitFor()
+  assert.ok((await pixels()).yellow>500,'Note attendue uniquement en page deux')
   await page.setViewportSize({width:375,height:810})
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.deepEqual(failures,[])
