@@ -305,7 +305,7 @@ L’[enveloppe](browser-rescue.mjs) utilise les primitives GUUU du client portab
 
 Cette procédure part d’une [sauvegarde signée](#sauvegarde-et-reprise) et du dossier de confiance d’origine ou du secours correspondant. Elle reste utilisable sans le relais et après expiration du témoin. Elle ne lève jamais la quarantaine et ne permet pas de retrouver des clés perdues. Les commandes utilisent les chemins absolus `kits` et `archive` décrits plus haut. Exécuter toutes les étapes de préparation sur le poste privé, avec les dépendances du pilote équipe.
 
-**Choisir la révision.** L’[outil de consultation](browser-history.mjs) vérifie l’archive puis rejoue le journal. Un numéro correspond au nombre d’opérations de texte appliquées, pas à une heure. La révision 0 est vide. Pour les exports ci-dessous, remplacer 1 par une révision disponible. Sans numéro, la dernière est utilisée.
+**Choisir la révision.** L’[outil de consultation](browser-history.mjs) vérifie l’archive puis rejoue le journal. Un numéro correspond au nombre d’opérations de texte appliquées, pas à une heure. La révision 0 est vide pour le TXT. Pour les autres formats, voir le [secours des journaux structurés](#secours-des-journaux-structurés). Pour les exports ci-dessous, remplacer 1 par une révision disponible. Sans numéro, la dernière est utilisée.
 
 ```bash
 node tests/team/browser-history.mjs "$kits" "$archive" --list
@@ -373,3 +373,26 @@ Le [parcours du tableau](../../portable/team/README.md#tableau-et-jalons) utilis
 ### Lien vers les notes
 
 Le [lien personnel](../../portable/team/README.md#note-liée-à-une-tâche) est une opération v8 du journal du projet. L’association exige la révision attendue de la tâche. Le relais contrôle le rôle et la frontière du journal sans lire la référence. Tester avec `node --test tests/team/project-links.test.mjs` puis `node tests/browser/team-links.mjs`.
+
+### Secours des journaux structurés
+
+Préparer le [secours indépendant](#préparer-un-secours-indépendant) avant la perte des kits. Sur un poste privé disposant des dépendances verrouillées, utiliser le secours et son mot de passe, ou remplacer `$secours` par le dossier de confiance original. Le relais peut rester hors ligne. L’archive reste en quarantaine.
+
+```bash
+travail=$(mktemp -d)
+node tests/team/browser-history.mjs "$secours" "$archive" --list
+node tests/team/browser-history.mjs "$secours" "$archive" "$travail/etat.json"
+node tests/team/browser-history.mjs "$secours" "$archive" "$travail/premiere.json" 1
+```
+
+La liste indique le type, les révisions disponibles et l’empreinte de l’image. La première révision structurée correspond à l’initialisation. Toute demande relit et vérifie le journal entier avant de retenir la révision choisie. Une lacune, une signature non valide ou une opération incompatible après cette révision bloque aussi l’export.
+
+Le [JSON de consultation](history-state.mjs) contient `revision`, `total`, `digest`, `kind` et l’état suivant selon le type.
+
+- **rich** conserve les blocs et textes du modèle riche.
+- **pdf** conserve l’empreinte, le nombre de pages, les annotations et les appareils auteurs dans le même ordre. Le PDF original doit être sauvegardé séparément.
+- **project** conserve le projet, le tableau, les jalons et l’agenda. Dans `details`, chaque identifiant de tâche donne accès à sa description, ses discussions avec auteurs et son éventuelle référence documentaire. Les notes personnelles, leurs droits et les rappels locaux restent séparés.
+
+**Le fichier exporté est en clair.** Utiliser un nouveau nom JSON dans un dossier privé 0700 sur un système acceptant les liens physiques. La sortie est limitée à 128 Mio et créée en mode 0600 sans écrasement. Les identifiants de tâches, d’appareils et de participants sont sensibles. Le fichier seul ne prouve ni l’origine ni la fraîcheur du contenu. Conserver l’archive signée et protéger le secours sur un support distinct. Les sorties TXT et la reconstruction dans un autre espace restent réservées au journal texte.
+
+Valider avec `node --test tests/team/history-state.test.mjs tests/team/browser-structured.test.mjs` et `node tests/browser/team-structured.mjs`.

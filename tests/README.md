@@ -51,6 +51,8 @@ Après `(cd ui && npm run build)`, exécuter `node --test tests/background.mjs` 
 
 `tests/ci.sh` contrôle la syntaxe et les tests unitaires du pont Linux (`desktop/src/keyring.test.mjs`) puis exécute les [tests portables](../portable/tests/README.md) Node et Chromium. Le serveur local éphémère ne sert que le client portable. Les essais utilisent des doubles S3 et un trousseau simulé, y compris pour les refus, la reprise après troncature et la restauration. Les contrôles système natifs et les essais sur fournisseur réel restent distincts.
 
+Le [secours des journaux structurés](team/README.md#secours-des-journaux-structurés) couvre les documents riches, les annotations PDF et les projets hors ligne.
+
 ## Validation Linux
 
 Les [tests de fiabilité Linux](browser/README.md#fiabilité-linux) couvrent la reprise du port des profils persistants et les captures masquées sous charge.

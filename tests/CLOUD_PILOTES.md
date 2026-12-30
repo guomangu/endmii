@@ -47,6 +47,7 @@ npm run build --prefix tests/studio
 | [Reprise des profils collaboratifs](team/README.md#reprise-des-profils-et-du-relais) | Choisir `--init` dès le premier démarrage et `--resume` après arrêt. | Garder le même profil et le même kit. Après restauration d’un ancien état, utiliser `--restored` pour la quarantaine. |
 | [Sauvegarde du relais](team/README.md#sauvegarde-et-reprise) | Arrêter le relais sélectif et conserver le témoin sur le poste de confiance | Consulter en quarantaine. Seul `transfer` gèle la source et permet la bascule. [Reprendre une interruption](team/README.md#reprendre-un-transfert-interrompu) |
 | [Secours indépendant](team/README.md#préparer-un-secours-indépendant) | Créer une enveloppe hors ligne liée à une sauvegarde | Relire la version choisie après perte du relais et des kits |
+| [Secours structuré](team/README.md#secours-des-journaux-structurés) | Conserver une archive et son secours sur supports séparés | Vérifier le journal entier et lire une révision du projet en JSON hors ligne. |
 | [Perte totale du relais](team/README.md#reconstruire-après-perte-du-relais) | Rejouer la sauvegarde signée sur le poste de confiance et choisir une version | Ouvrir la nouvelle copie avec le nouveau kit administrateur |
 | [Coédition interactive](team/README.md#essai-interactif) | `node tests/team/interactive.mjs` | Ouvrir l’URL affichée. Déconnecter un éditeur, modifier deux copies, reconnecter puis comparer les trois textes. Exporter avant Ctrl+C. |
 | [Tests de coédition](team/README.md) | `node --test tests/team/demo.mjs tests/team/permissions.test.mjs` | Les clients et le relais temporaires se lancent automatiquement. Les assertions contrôlent convergence et refus. |
@@ -81,7 +82,7 @@ node tests/browser/studio.mjs
 node tests/browser/planner.mjs
 node tests/browser/team.mjs
 node tests/browser/team-clients.mjs
-node --test tests/team/project-links.test.mjs tests/team/board.test.mjs tests/team/project-board.test.mjs tests/team/project-advanced.test.mjs tests/team/reminders.test.mjs tests/team/project-calendar.test.mjs tests/team/task-description.test.mjs tests/team/project-description.test.mjs tests/team/project-client.test.mjs tests/team/pdf-client.test.mjs tests/team/rich-y.test.mjs tests/team/rich-client.test.mjs
+node --test tests/team/history-state.test.mjs tests/team/browser-structured.test.mjs tests/team/project-links.test.mjs tests/team/board.test.mjs tests/team/project-board.test.mjs tests/team/project-advanced.test.mjs tests/team/reminders.test.mjs tests/team/project-calendar.test.mjs tests/team/task-description.test.mjs tests/team/project-description.test.mjs tests/team/project-client.test.mjs tests/team/pdf-client.test.mjs tests/team/rich-y.test.mjs tests/team/rich-client.test.mjs
 node tests/browser/team-rich.mjs
 node tests/browser/team-pdf.mjs
 node tests/browser/team-project.mjs
@@ -99,6 +100,7 @@ node tests/browser/team-presence.mjs
 node tests/browser/team-restart.mjs
 node tests/browser/team-recovery.mjs
 node tests/browser/team-rebuild.mjs
+node tests/browser/team-structured.mjs
 node --test tests/team/snapshot.test.mjs
 node tests/browser/team-snapshot.mjs
 node tests/browser/team-proof.mjs
