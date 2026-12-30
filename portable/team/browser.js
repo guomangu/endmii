@@ -1316,11 +1316,14 @@ function projectControls(s){
     el('project-name').value=''
     s.projectPanel=projectPanel(el('project-panel'),{
       device:s.device,
+      description:id=>s.client.description(id),
+      saveDescription:(id,state,text)=>submitProject(s,{id,state,text}),
       save:change=>submitProject(s,change)
     })
   }
   const writable=!s.reader && !s.blocked && !s.rotating && s.online
-  const version=project.revision+'-'+writable
+  // The journal advances on description edits without changing management fields.
+  const version=s.client.after+'-'+writable
   if(version===s.projectView) return
   s.projectPanel.render(project,writable)
   s.projectView=version
@@ -1333,6 +1336,7 @@ async function submitProject(s,change){
   render(s)
   try{
     if(!change) await s.client.initializeProject(el('project-name').value.trim())
+    else if(Object.hasOwn(change,'state')) await s.client.saveDescription(change.id,change.state,change.text)
     else if(change.id) await s.client.updateTask(change.id,change.revision,change.input)
     else await s.client.addTask(change.input)
     check(active===s)

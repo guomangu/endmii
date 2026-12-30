@@ -91,4 +91,12 @@ Sur une note vierge, déplier **Créer un projet partagé**, saisir un nom ficti
 
 Le tableau classe les tâches selon leur état et leur ordre numérique. L’agenda les classe par échéance. La priorité ne change pas l’ordre. Dans chaque vue, ouvrir la même tâche pour modifier ses champs. Si une version concurrente apparaît, comparer les valeurs, conserver la saisie locale comme seconde tâche ou charger la version distante après confirmation. Une copie possède son propre identifiant.
 
-L’enregistrement exige une connexion au relais. Les saisies non confirmées restent dans le formulaire pendant la session. Avant fermeture, conserver séparément celles qui n’ont pas été publiées. Vérifier le tableau après une interruption avant de répéter une création. Le journal ne contient ni événements récurrents ni descriptions collaboratives. Il n’est pas synchronisé avec les projets locaux du Studio.
+L’enregistrement exige une connexion au relais. Les saisies non confirmées restent dans le formulaire pendant la session. Avant fermeture, conserver séparément celles qui n’ont pas été publiées. Vérifier le tableau après une interruption avant de répéter une création. Le journal ne contient pas d’événements récurrents. Il n’est pas synchronisé avec les projets locaux du Studio.
+
+### Description collaborative
+
+Ouvrir une tâche enregistrée et compléter la description. La publier avec la commande dédiée. Les modifications des champs de gestion, comme l’échéance ou le statut, suivent leur propre révision. Les anciennes tâches commencent avec une description vide.
+
+Pour vérifier la fusion, partir du même paragraphe sur deux appareils. Ajouter un préfixe sur le premier et une fin sur le second, puis enregistrer chaque description. Relire le résultat, notamment si les deux auteurs ont remplacé le même passage. Yjs peut conserver deux formulations concurrentes. Les contributions concernent uniquement la tâche ouverte.
+
+Limite de saisie de 12 000 unités UTF-16 par description. Une modification encodée doit tenir dans 32 000 octets. En cas de coupure, laisser la page ouverte, conserver la saisie et vérifier la synchronisation après reconnexion. Les brouillons de description ne sont pas conservés après fermeture. Après un retrait des droits, copier le texte local avant de fermer.

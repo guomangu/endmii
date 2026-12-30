@@ -157,4 +157,4 @@ Le [transfert Drive vers Notes](../portable/documents/README.md#transférer-une-
 
 Le [journal PDF partagé](team/README.md) fonctionne uniquement dans le pilote local avec les kits de test.
 
-Le [journal des projets](team/README.md#journal-des-projets) teste les tâches, leurs révisions et les conflits entre profils du laboratoire.
+Le [journal des projets](team/README.md#journal-des-projets) teste les tâches, leurs [descriptions Yjs](team/README.md#descriptions-yjs), leurs révisions et les conflits entre profils du laboratoire.
