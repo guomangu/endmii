@@ -21,6 +21,7 @@ export function boardPanel(root,{cards,statuses,moveTask,saveBoard}){
   const sorters=[]
   const status=node('p','board-status')
   status.setAttribute('role','status')
+  status.dataset.ack='0'
   const help=node('p','board-help','Glissez une carte ou utilisez ses flèches. Les flèches horizontales déplacent la tâche en fin de colonne voisine.')
   root.before(help,status)
   const milestones=node('div','project-milestones')
@@ -82,6 +83,8 @@ export function boardPanel(root,{cards,statuses,moveTask,saveBoard}){
     title.focus()
   }
   function controls(){
+    root.inert=busy
+    root.setAttribute('aria-busy',String(busy))
     help.hidden=create.hidden=!editable
     create.disabled=busy || !!draft || board?.milestones.length>=128
     title.readOnly=due.readOnly=tasks.disabled=busy || !editable
@@ -107,6 +110,7 @@ export function boardPanel(root,{cards,statuses,moveTask,saveBoard}){
       if(closed) return
       if(focus==='milestone') reset()
       status.textContent='Modification enregistrée.'
+      status.dataset.ack=String(Number(status.dataset.ack)+1)
     }catch{
       if(!closed) status.textContent='Conflit ou enregistrement non confirmé. Vérifiez la version partagée.'
     }finally{
@@ -261,6 +265,8 @@ export function boardPanel(root,{cards,statuses,moveTask,saveBoard}){
   }
   function clear(){
     closed=true
+    root.inert=false
+    root.removeAttribute('aria-busy')
     busy=false
     drag=null
     destroySorters()

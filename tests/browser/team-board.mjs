@@ -68,6 +68,16 @@ async function columns(page,expected){
     return nodes.length===values.length && values.every((value,i)=>nodes[i].dataset.status===value)
   },expected)
 }
+async function acknowledged(page,gesture){
+  const board=page.locator('#project-board[aria-busy="false"]')
+  await board.waitFor()
+  const previous=await page.locator('#board-status').getAttribute('data-ack')
+  assert.match(previous,/^\d+$/)
+  await gesture()
+  await page.locator('#board-status[data-ack="'+(Number(previous)+1)+'"]',
+    {hasText:'Modification enregistrée'}).waitFor()
+  await board.waitFor()
+}
 async function drag(page,target){
   const grip=row(page,child).locator('.project-drag')
   await page.locator('#project-board').evaluate(node=>node.scrollIntoView({block:'center'}))
@@ -82,12 +92,13 @@ async function drag(page,target){
   await page.mouse.move(x,y,{steps:32})
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))))
   await page.mouse.move(x+1,end.y+5,{steps:5})
-  await page.mouse.up()
-  await page.locator("#board-status",{hasText:"Modification enregistrée"}).waitFor()
+  await acknowledged(page,()=>page.mouse.up())
 }
 async function key(button){
-  await button.focus()
-  await button.press('Enter')
+  await acknowledged(button.page(),async()=>{
+    assert(await button.isEnabled())
+    await button.press('Enter')
+  })
 }
 async function locked(page){
   for(const selector of ['#milestone-new','.milestone-edit','.project-right','.project-drag','.column-left']){
@@ -112,7 +123,7 @@ try{
   await admin.fill('#milestone-title',milestone)
   await admin.fill('#milestone-due',due)
   await admin.selectOption('#milestone-tasks',[x,z])
-  await admin.click('#milestone-save')
+  await acknowledged(admin,()=>admin.click('#milestone-save'))
   await progress(a,0)
   // Drop before the first task, then move the same card to an empty lane.
   await drag(a,card(a,parent))
