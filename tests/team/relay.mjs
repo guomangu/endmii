@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url'
 import {openStore} from './store.mjs'
 
 const limit = 1024 * 1024
-const routes = new Set(['/append', '/pull', '/revoke', '/rotate'])
+const routes = new Set(['/append', '/pull', '/revoke', '/rotate', '/invite', '/cancel', '/accept'])
 const decode = bytes => JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes))
 
 function send(res, status, result = {error:status}) {
@@ -48,7 +48,7 @@ async function handle(req, res, store, host) {
   send(res,200,result ?? {})
 }
 
-export async function startRelay(path,seeds=[]) {
+export async function startRelay(path,seeds=[],restored=false) {
   if (!Array.isArray(seeds)) throw Error('Invalid seed list')
   const store = openStore(path)
   let host
@@ -62,6 +62,7 @@ export async function startRelay(path,seeds=[]) {
   server.setTimeout(10000)
   try {
     for (const row of seeds) store.seed(row)
+    if (restored) store.reconcileRestore()
     server.listen(0,'127.0.0.1')
     await once(server,'listening')
     host = '127.0.0.1:' + server.address().port
@@ -79,7 +80,8 @@ export async function startRelay(path,seeds=[]) {
 }
 
 async function main() {
-  if (process.argv.length !== 3) throw Error('Database path required')
+  const restored = process.argv.length === 4 && process.argv[3] === '--restored'
+  if (!restored && process.argv.length !== 3) throw Error('Database path required')
   const parts = []
   let size = 0
   for await (const chunk of process.stdin) {
@@ -90,7 +92,7 @@ async function main() {
     parts.push(part)
     if (newline >= 0) break
   }
-  const relay = await startRelay(process.argv[2],decode(Buffer.concat(parts)))
+  const relay = await startRelay(process.argv[2],decode(Buffer.concat(parts)),restored)
   process.once('SIGTERM',() => relay.close().catch(() => { process.exitCode = 1 }))
   process.stdout.write(relay.url + '\n')
 }
