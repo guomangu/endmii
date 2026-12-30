@@ -93,10 +93,16 @@ try{
   assert(!await reader.isEditable('#project-title'))
   assert(!await reader.isVisible('#project-save'))
   assert.equal(await reader.inputValue('#project-status'),'done')
+  const draft='Saisie locale du membre retiré 517'
+  await card(b,remote).click()
+  await b.fill('#project-title',draft)
   await admin.click('#revoke')
   await admin.locator('#status').filter({hasText:/époque|révoqu|kit/i}).waitFor()
   await b.locator('#status').filter({hasText:/accès refusé/i}).waitFor()
   assert(!await b.isVisible('#project-new'))
+  assert(!await b.isEditable('#project-title'))
+  assert.equal(await b.inputValue('#project-title'),draft)
+  assert(await b.isVisible('#project-warning'))
   const fresh=await profile('alice-2')
   await checkViews(fresh,remote,id)
   await checkViews(fresh,local,second)
@@ -108,7 +114,7 @@ try{
   assert(responses.some(body=>body.includes('"cipher"')))
   assert(frames.some(body=>body.includes('"cipher"')))
   for(const body of [...frames,...responses]){
-    for(const secret of [project,first,local,remote,'2032-04-18','PRIVATE KEY']) assert(!body.includes(secret))
+    for(const secret of [project,first,local,remote,draft,'2032-04-18','PRIVATE KEY']) assert(!body.includes(secret))
   }
   assert.deepEqual(errors,[])
   console.log('Chromium',browser.version(),'projet partagé, trois vues, conflit, copie, lecture seule et rotation OK')
