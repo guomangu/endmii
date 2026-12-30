@@ -1,3 +1,4 @@
+import {checkTaskLink,takeTaskLink,sendTaskLink} from '../documents/task-link.js'
 import {projectPanel} from './project.js'
 import {signAcceptance} from './web-signatures.mjs'
 import {readTransfer,writeTeamRich} from '../documents/team-transfer.js'
@@ -483,6 +484,7 @@ function render(s) {
   editor.readOnly = !!s.pdfFrame || !!s.sending || !!s.transfer || s.reader || s.blocked || s.rotating
 }
 function stop(s,reason) {
+  preparedLink=null
   clearPresence(s)
   s.blocked = true
   clearInterval(s.timer)
@@ -498,6 +500,8 @@ function expireDownload(url) {
   },30000)
 }
 function close() {
+  preparedLink=null
+  el('project-panel').inert=false
   active?.projectPanel?.clear()
   el('project-panel').replaceChildren()
   el('project-panel').hidden=el('project-create').hidden=true
@@ -993,8 +997,11 @@ window.addEventListener('beforeunload',event=>{
 })
 
 window.addEventListener('pageshow',event=>{ if(event.persisted) close() })
-if (document.documentElement.dataset.teamLab==='local' &&
-    location.protocol==='http:' && location.hostname==='127.0.0.1' && location.port) {
+const localTeam=document.documentElement.dataset.teamLab==='local' &&
+  location.protocol==='http:' && location.hostname==='127.0.0.1' && !!location.port && location.pathname==='/team/'
+let preparedLink=null
+if(localTeam){
+  preparedLink=takeTaskLink('team',()=>status('Référence personnelle expirée ou indisponible. Préparez une nouvelle liaison.',true))
   el('go-personal').hidden=false
   el('go-personal').onclick=()=>{
     if (!canClose()) return
@@ -1345,6 +1352,18 @@ function projectControls(s){
     el('project-name').value=''
     s.projectPanel=projectPanel(el('project-panel'),{
       device:s.device,devices:s.devices,role:s.role,
+      links:localTeam ? {
+        ready:()=>!!preparedLink,
+        discard:()=>{preparedLink=null},
+        read:id=>s.client.taskLink(id),
+        attach:async(id,revision,remove)=>{
+          const link=remove?null:preparedLink
+          check(remove || link)
+          await submitProject(s,{id,revision,link})
+          if(!remove && active===s) preparedLink=null
+        },
+        open:(id,revision,link)=>openTaskLink(s,id,revision,link)
+      } : null,
       moveTask:(revision,id,status,before)=>submitProject(s,{revision,id,status,before}),
       saveBoard:(revision,board)=>submitProject(s,{revision,board}),
       taskComments:id=>s.client.taskComments(id),
@@ -1376,6 +1395,20 @@ async function submitProject(s,change){
   render(s)
   try{
     if(!change) await s.client.initializeProject(el('project-name').value.trim())
+    else if(Object.hasOwn(change,'link')){
+      if(change.link) await verifyPersonalSpace(s,change.link)
+      check(active===s && !s.blocked && s.online && !s.rotating && !s.reader)
+      if(change.link){
+        try{
+          check(preparedLink===change.link)
+          checkTaskLink(preparedLink)
+        }catch{
+          preparedLink=null
+          throw Object.assign(Error('Référence expirée.'),{code:'LINK_EXPIRED'})
+        }
+      }
+      await s.client.setTaskLink(change.id,change.revision,change.link)
+    }
     else if(archive) await s.client.archiveProject(change.revision,change.archived)
     else if(discussion) await s.client.commentTask(change.id,change.comment)
     else if(Object.hasOwn(change,'board')) await s.client.saveBoard(change.revision,change.board)
@@ -1402,5 +1435,49 @@ el('project-init').onclick=async()=>{
   try{await submitProject(s)}
   catch{
     if(active===s) el('project-result').textContent='Création non confirmée. Vérifiez le nom, la connexion et le contenu de l’espace.'
+  }
+}
+
+async function verifyPersonalSpace(s,link){
+  check(localTeam && active===s && navigator.onLine && s.online && !s.blocked && !s.rotating)
+  const response=await fetch('/config.json',{credentials:'omit',cache:'no-store',mode:'same-origin',
+    redirect:'error',signal:AbortSignal.any([s.controller.signal,AbortSignal.timeout(7000)])})
+  check(response.ok && Number(response.headers.get('content-length'))<=2048)
+  const {space}=await response.json()
+  if(space!==link.space) throw Object.assign(Error('Espace personnel différent.'),{code:'SPACE_MISMATCH'})
+}
+async function openTaskLink(s,id,revision,link){
+  check(active===s && !s.sending && !s.inviting && !s.saving && link)
+  if(!canClose()) return
+  const {role}=s, archived=s.client.project.archived
+  function guard(){
+    check(active===s && s.online && navigator.onLine && !s.blocked && !s.rotating && s.role===role)
+    check(s.client.project?.archived===archived && !s.controller.signal.aborted)
+    const current=s.client.taskLink(id)
+    check(s.client.project?.tasks.find(task=>task.id===id)?.revision===revision &&
+      current?.space===link.space && current.id===link.id && current.revision===link.revision)
+  }
+  guard()
+  s.sending=true
+  el('project-panel').inert=true
+  render(s)
+  try{
+    await verifyPersonalSpace(s,link)
+    guard()
+    await s.client.sync()
+    guard()
+    try{sendTaskLink('personal',link)}
+    catch{throw Object.assign(Error('Stockage indisponible.'),{code:'LINK_STORAGE'})}
+    close()
+    location.assign('/')
+  }catch(error){
+    if(active===s && error.status===403) stop(s,'Accès refusé. Conservez votre saisie avant de fermer.')
+    throw error
+  }finally{
+    if(active===s){
+      el('project-panel').inert=false
+      s.sending=false
+      render(s)
+    }
   }
 }

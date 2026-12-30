@@ -147,3 +147,9 @@ aside{border-top:1px solid #dce4db;padding-top:18px}
 #milestone-conflict:not(:empty){color:#933713}
 #milestone-save{background:#126151;color:white}
 @media(max-width:520px){.project-moves button{min-height:44px;min-width:42px}}
+#project-link-ready,#project-link-panel{margin-block:14px;padding:14px;border:1px solid #b5cec3;border-radius:12px;background:#f4faf7}
+#project-link-ready p,#project-link-panel p{margin:0 0 8px}
+#project-link-panel h4{margin-top:0}
+#project-link-panel #project-link-result:empty{display:none}
+#project-link-attach{background:#126151;color:white}
+#project-link-remove{color:#983918}
