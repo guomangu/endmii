@@ -75,6 +75,8 @@ node tests/browser/studio.mjs
 node tests/browser/planner.mjs
 node tests/browser/team.mjs
 node tests/browser/team-clients.mjs
+node --test tests/team/rich-y.test.mjs tests/team/rich-client.test.mjs
+node tests/browser/team-rich.mjs
 node tests/browser/team-comments.mjs
 node tests/browser/team-invite.mjs
 node tests/browser/team-rotation.mjs

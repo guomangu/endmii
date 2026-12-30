@@ -68,3 +68,9 @@ Le parcours combiné utilise le port personnel. Les anciennes liaisons v1 exigen
 Pour retrouver une file restée sur l’ancien port, arrêter le serveur combiné puis lancer `node tests/team/browser-server.mjs --resume "$HOME/guuu-equipe"` avec le profil et le kit d’origine. Ne jamais lancer les deux serveurs sur le même dossier simultanément.
 
 Après [préparation du poste](../../tests/CLOUD_PILOTES.md#préparer-le-poste), vérifier avec `node --test tests/team/portable.test.mjs`, `node tests/browser/team-portable.mjs`, `node --test tests/browser/team-persistent.test.mjs`, `node tests/browser/team-persistent.mjs` et `python3 -B packaging/test_static_zip.py`.
+
+## Coédition par blocs
+
+Sur une équipe vierge, l’administrateur ou un éditeur connecté peut initialiser un document riche. Les autres appareils doivent aussi utiliser cette version du client. Ajouter un titre, un paragraphe, une liste de trois éléments ou un tableau de deux lignes et deux colonnes. Pour essayer la fusion, déconnecter un éditeur après synchronisation, saisir à deux endroits du même paragraphe et dans deux cellules différentes puis reconnecter. Attendre la confirmation de la file locale avant de fermer.
+
+Le [modèle structuré](rich-y.mjs) associe les champs à des textes Yjs indépendants. Le format de travail est propre à l’équipe. Le JSON téléchargé est une copie privée en clair. Conserver cette copie en lieu sûr. L’import personnel, la récupération TXT hors ligne, les images, les liens, les commentaires et les curseurs partagés ne sont pas disponibles pour ces documents. Les anciennes notes restent en mode texte.

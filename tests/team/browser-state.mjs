@@ -145,11 +145,16 @@ function validate(db,port,members){
   check(!keys.has('guest') || accepted.has('guest'))
   check(devices.length===roles.size && devices.every(({device,role,len})=>len===32 && roles.get(device)===role))
   const cursors=new Map()
+  let rich=false
   for(const row of db.prepare('SELECT * FROM messages ORDER BY channel,seq').iterate()){
     const role=roles.get(row.device)
     check(row.channel==='text' || comments && row.channel==='comment')
     check(role==='admin' || role==='editor' || role==='commenter' && row.channel==='comment')
-    check(row.v===1 || row.v===2 && row.channel==='text' && row.seq===1)
+    if(row.channel==='text' && row.seq===1){
+      check([1,2,3].includes(row.v))
+      rich=row.v===3
+      if(rich) check(!cursors.has('comment'))
+    }else check(row.v===(rich ? 4 : 1))
     check(row.seq===(cursors.get(row.channel)??0)+1 && verifyMessage(row,keys.get(row.device)))
     cursors.set(row.channel,row.seq)
   }

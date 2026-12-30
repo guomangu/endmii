@@ -104,6 +104,7 @@ export async function readHistory(kits,archive,revision,password){
           return {messages}
         }})
       await client.sync()
+      if(client.rich) throw Error('Document riche non pris en charge par la récupération TXT.')
       check(client.after===limit)
       await client.syncComments()
       const comments=client.comments

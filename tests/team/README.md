@@ -1,4 +1,4 @@
-# Coédition de texte · laboratoire local
+# Coédition de texte et de blocs · laboratoire local
 
 Depuis la racine, avec Node 22.23.4 et npm, exécuter le scénario complet. Le module intégré `node:sqlite` émet un avertissement expérimental sur cette version.
 
@@ -331,3 +331,9 @@ Ouvrir l’adresse affichée dans un profil vierge avec le seul fichier `admin-1
 La nouvelle note commence avec une seule version chiffrée et signée par le nouvel administrateur, limitée à 64 000 unités UTF-16. La limite d’image est de 128 Mio. Les fils historiques restent consultables dans l’archive. Aucun ancien droit, invitation, appareil, curseur, instantané ni opération en attente n’est importé. La récupération est limitée aux données effectivement sauvegardées. Ne pas réutiliser un dossier partiellement créé après un échec.
 
 Valider avec `node --test tests/team/browser-history.test.mjs` et le [test sur profil vierge](../browser/README.md#reconstruction-après-perte-du-relais).
+
+## Journal structuré
+
+Suivre le [parcours par blocs](../../portable/team/README.md#coédition-par-blocs) dans les clients navigateur indépendants. Le relais distingue le format par la version signée de la première opération. Il accepte le texte historique v1 ou son initialisation v2 suivie de v1, ou bien une initialisation structurée v3 suivie exclusivement de v4. La création vérifie le journal vierge dans la transaction. Une saisie texte hors ligne antérieure qui arrive après cette création est refusée. En conserver une copie privée. Le relais observe le format, les tailles et les auteurs sans obtenir les blocs en clair.
+
+Depuis la racine, exécuter `node --test tests/team/{rich-y,rich-client,permissions}.test.mjs` et `node tests/browser/team-rich.mjs`. La sauvegarde opaque conserve le journal. Les outils de lecture et reconstruction TXT refusent les documents riches.
