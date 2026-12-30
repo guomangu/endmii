@@ -42,3 +42,14 @@ Depuis la racine, lancer `node --test tests/cloud-documents.mjs`. L’interface 
 Sous `documents/v1/<espace>/`, chaque connexion écrit une sonde aléatoire sans contenu utilisateur dans `probes/`. Elle exige le refus 412 des doublons et des remplacements périmés, puis contrôle le contenu et les ETag visibles après relecture. Les sondes disparaissent avec le fournisseur en mémoire. Une qualification ponctuelle ne garantit pas le comportement futur. Les blocs et manifestes sont créés sans remplacement. Seule une tête existante accepte une mise à jour avec son ETag fort. Une réponse perdue déclenche une relecture de la tête. En cas de conflit, retrouver la branche par `unpublished(id)` et la lire avant toute résolution.
 
 La méthode dédiée `S3.putDocument` de [s3.js](../s3.js) interdit les autres destinations. Le remplacement de l’enveloppe reste réservé à `putIfMatch`. Le test distribue une clé éphémère aux profils. La gestion des clés, les politiques IAM, un service S3 réel et l’activation dans le client restent hors de cet essai.
+
+## Comparer deux versions dans le navigateur
+
+Depuis la racine, exécuter `node tests/browser/sync-lab.mjs` et ouvrir l’adresse affichée dans deux fenêtres, par exemple une normale et une privée. Utiliser exclusivement du texte fictif. Le premier profil crée l’espace avec un mot de passe de test d’au moins 12 caractères. Saisir ce même mot de passe dans le second. [Le client](sync-client.js) utilise les fonctions de création et d’ouverture d’enveloppe de GUUU. Aucun compte Drive ni profil Documents existant n’est nécessaire.
+
+1. Dans la première fenêtre, créer une note. Dans la seconde, cliquer sur **Actualiser** puis ouvrir la note.
+2. Modifier la note et enregistrer une version dans chaque fenêtre sans actualiser entre les deux écritures. La première version publiée reste courante. La seconde apparaît face au texte du serveur.
+3. Pour créer une copie indépendante, choisir **Garder les deux notes**. Pour intégrer des modifications, ajuster **Votre texte** et choisir **Publier sur la version comparée**. Si la tête a changé, comparer à nouveau. La branche antérieure reste accessible depuis **Historique et branches** puis **Comparer**.
+4. Utiliser **Télécharger mon texte** pour conserver une copie en clair du texte affiché, sans historique. Protéger cette copie. Avant fermeture ou verrouillage, enregistrer ou télécharger les modifications. La saisie en cours ne dispose pas d’un brouillon persistant dans ce pilote.
+
+[La page](sync.html) et [ses actions](sync.js) ne sont servies ensemble que par le [lanceur du laboratoire](../../tests/browser/sync-lab.mjs). Le serveur garde en mémoire l’enveloppe et les objets chiffrés jusqu’à Ctrl+C. Les fenêtres partagent une clé et les mêmes droits. Il n’existe ni récupération du mot de passe, ni authentification individuelle, ni stockage persistant. Ce parcours est distinct du pilote de copies Drive.
