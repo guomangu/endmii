@@ -1,5 +1,7 @@
 # Aperçu web
 
+Le parcours [coédition interactive](team.mjs) démarre le tableau local et le relais de test, puis vérifie les trois éditeurs sous Chromium, la coupure, le retrait d’accès, l’export privé et les refus HTTP. Lancer `node tests/browser/team.mjs` après installation des modules navigateur et équipe.
+
 Le [parcours documentaire](cloud-documents.mjs) vérifie aussi le verrouillage, les marqueurs IndexedDB, le refus sur profil peuplé et les branches concurrentes. Les [résultats de qualification](../CLOUD_QUALIFICATION.md) précisent les mesures.
 
 Le [projet du studio](../studio/README.md) se teste avec `node tests/browser/planner.mjs` après compilation. Le scénario vérifie les trois vues au clavier, le rôle lecteur, le retour JSON et la répétition du même calendrier depuis un navigateur configuré au Québec.

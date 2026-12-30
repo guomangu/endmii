@@ -9,6 +9,21 @@ node --test tests/team/demo.mjs tests/team/permissions.test.mjs
 
 [demo.mjs](demo.mjs) génère les identités et les clés de test, lance un processus distinct sur un port aléatoire de `127.0.0.1` et supprime son répertoire temporaire à la fin. Ne fournir ni compte, ni fichier personnel, ni configuration de production. Les dépendances npm sont enfermées dans ce dossier et `node_modules/` est exclu de Git. Rien ne rejoint les distributions RC58.
 
+## Essai interactif
+
+Après l’installation ci-dessus, exécuter `node tests/team/interactive.mjs` puis ouvrir dans Chromium l’adresse locale affichée. Utiliser une seule page avec des données fictives. Chaque lancement crée trois appareils de test et une nouvelle note vide. Les trois éditeurs partagent la même page, avec un contrôleur qui peut révoquer les appareils. Ils ne représentent pas trois comptes authentifiés.
+
+1. Écrire dans la première carte et vérifier que les deux autres reçoivent le texte.
+2. Passer le deuxième appareil hors ligne. Ajouter un mot à la fin de sa copie. Ajouter un autre mot au début de la première. Reconnecter le deuxième appareil et comparer les trois textes.
+3. Déconnecter le troisième, saisir une modification locale, puis révoquer son accès. Les deux premiers continuent sous la nouvelle époque. Le troisième garde sa copie antérieure et peut l’exporter en TXT. Une révocation est refusée si un autre appareil hors ligne a des écritures en attente. Le reconnecter avant de recommencer.
+4. Les exports sont en clair. Télécharger les copies à conserver avant de couper le processus avec Ctrl+C. Un rechargement retrouve seulement l’état transmis au processus encore actif. Les saisies non envoyées peuvent être perdues.
+
+[Le contrôleur](interactive.mjs) sert trois ressources locales et les commandes JSON sur un port aléatoire de boucle locale. Il vérifie Host, Origin et le jeton anti-CSRF. La page et ce contrôleur ont accès aux trois textes en clair. **Ce mécanisme n’isole pas les utilisateurs du poste les uns des autres.** Un autre processus local peut ouvrir la page. Ne pas partager le port ni y accéder par un proxy.
+
+[La session](session.mjs) transforme les changements en opérations sur trois vrais clients Yjs dans le processus du contrôleur. Le relais tourne dans un processus distinct avec SQLite en mémoire, sans clé privée ni clé de contenu. La coupure suspend les échanges d’un client avec le relais. La page continue de joindre le contrôleur. Les files de ce scénario sont volatiles. Les essais sur disque restent séparés dans la démonstration automatisée.
+
+[Le test Playwright](../browser/team.mjs) se lance avec `node tests/browser/team.mjs` après installation de Chromium et des dépendances du navigateur. Il utilise uniquement de nouvelles sessions de test.
+
 ## Résultats attendus
 
 1. Trois éditeurs travaillent hors ligne. Un accusé est perdu et le processus s’arrête brutalement. Après reprise sur le même SQLite et répétition de l’envoi, chaque texte contient une fois les trois contributions. L’autre entreprise utilise les mêmes noms d’espace, de document et d’appareil sans lire les contributions.

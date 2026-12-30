@@ -6,7 +6,7 @@ Le [guide des pilotes](CLOUD_PILOTES.md) regroupe les commandes de lancement et 
 
 Le [studio](studio/README.md) couvre le projet, les échéances, le modèle riche et la copie PDF annotée dans un cadre isolé. Les recettes Node et Chromium sont incluses dans `ci.sh`.
 
-Le [laboratoire de coédition](team/README.md) exécute trois clients Yjs et un relais local isolé sur données fictives. Installation avec `npm ci --prefix tests/team --ignore-scripts`, puis `node --test tests/team/demo.mjs`.
+La [démonstration interactive](team/README.md#essai-interactif) démarre avec `node tests/team/interactive.mjs`. Le [laboratoire de coédition](team/README.md) exécute trois clients Yjs et un relais local isolé sur données fictives. Installation avec `npm ci --prefix tests/team --ignore-scripts`, puis `node --test tests/team/demo.mjs`.
 
 Le [pilote texte](../portable/documents/README.md) se vérifie avec `node --test tests/cloud-text.mjs` puis `node tests/browser/cloud-documents.mjs` sous Chromium. Voir [les parcours](browser/README.md).
 Depuis la racine, `node --test tests/cloud-documents.mjs` contrôle les [versions personnelles](../portable/README.md#versions-personnelles) sur stockage simulé, y compris les courses, la restauration et les coupures.
