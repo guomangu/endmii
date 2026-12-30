@@ -55,7 +55,7 @@ async function parse(file) {
   const fields=threads?'authors,commentKeys,':'authors,'
   check(Object.keys(data).sort().join(',')===fields+'device,doc,epoch,keys,'+(configurable?'members,':'')+'org,'+(presence?'presenceKeys,':'')+'privateKey,role,'+(selective?'selective,':'')+'space,token')
   const {org,space,doc,device,role,token,epoch,privateKey,authors,keys} = data
-  check(org==='atelier' && space==='essai' && hex(doc) && hex(token) && devices.includes(device))
+  check(org==='atelier' && validSpace(space,selective) && hex(doc) && hex(token) && devices.includes(device))
   check(role===(directory.get(device)?.role ?? deviceRole(device)))
   check(typeof privateKey==='string' && privateKey.length<=512 && privateKey.startsWith('-----BEGIN PRIVATE KEY-----'))
   check(Array.isArray(authors) && authors.length===devices.length)
@@ -441,7 +441,16 @@ async function saveSnapshot(s) {
     if (active===s) render(s)
   }
 }
+function validSpace(space,selective) {
+  return space==='essai' || selective && typeof space==='string' && /^s_[a-f0-9]{32}$/.test(space)
+}
+function showSource(source) {
+  el('provenance').hidden=!source
+  el('source-name').textContent=source?.name ?? ''
+  el('source-revision').textContent=source?.revision ?? ''
+}
 function render(s) {
+  showSource(s.blocked ? null : s.client.source)
   el('presence').hidden=!s.canShare || s.blocked || s.rotating
   presenceEnabled.disabled=!!s.leaving || !s.online && !s.presence
   renderTransfer(s)
@@ -486,6 +495,7 @@ function close() {
   clearTransfer(s)
   transferStatus('')
   clearComments()
+  showSource(null)
   snapshotStatus('')
   el('issue-command').textContent=''
   resetRoster()
@@ -579,7 +589,7 @@ async function guestFile(id,extra) {
     check(guestRole(data.role))
   }
   check(Object.keys(data).length===fields.length && fields.every(k=>Object.hasOwn(data,k)))
-  check(data.org==='atelier' && data.space==='essai' && hex(data.doc) &&
+  check(data.org==='atelier' && validSpace(data.space,true) && hex(data.doc) &&
     (dynamic ? guestName(data.subject) : data.subject==='Camille-test' && data.device==='guest'))
   check(dynamic && invitation ? Number.isSafeInteger(data.epoch) && data.epoch>0 : data.epoch===1)
   if (extra.includes('inviteId')) check(hex(data.inviteId))
@@ -621,7 +631,7 @@ function adminInvites(s,context,token,pinned) {
   s.manage=async(data,cancel)=>{
     const member=dynamic ? s.directory.get(data.device) :
       {device:'guest',role:'commenter',subject:'Camille-test',publicKey:pinned}
-    check(data.doc===context.doc && member && member.subject===data.subject && member.device===data.device)
+    check(data.space===context.space && data.doc===context.doc && member && member.subject===data.subject && member.device===data.device)
     if (!cancel) check(data.publicKey===member.publicKey && (!dynamic || data.role===member.role))
     if (cancel) {
       check((await request(s,'cancel',token,{...context,inviteId:data.inviteId})).ok)
@@ -653,7 +663,7 @@ el('accept').onclick=async()=>{
   try {
     const invite=await guestFile('invitation',['inviteId'])
     const identity=await guestFile('guest-identity',['token','privateKey','publicKey'])
-    check(identity.doc===invite.doc && identity.device===invite.device && identity.subject===invite.subject && hex(identity.token) && typeof identity.privateKey==='string')
+    check(identity.space===invite.space && identity.doc===invite.doc && identity.device===invite.device && identity.subject===invite.subject && hex(identity.token) && typeof identity.privateKey==='string')
     const body={...invite,generation:1}
     body.proof=await signAcceptance(body,identity.token,identity.privateKey)
     check((await request(s,'accept',identity.token,body)).ok)
