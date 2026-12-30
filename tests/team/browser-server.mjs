@@ -12,7 +12,8 @@ import {startRelay} from './relay.mjs'
 import {browserState} from './browser-state.mjs'
 
 const limit=1024*1024
-const routes=new Set(['/presence','/append','/initialize','/snapshot','/latest','/pull','/revoke','/rotate'])
+const invitations=new Set(['/invite','/accept','/cancel'])
+const routes=new Set([...invitations,'/presence','/append','/initialize','/snapshot','/latest','/pull','/revoke','/rotate'])
 const one=values=>values?.length===1 ? values[0] : undefined
 function check(ok){
   if(!ok) throw Error('Configuration du laboratoire refusée.')
@@ -87,7 +88,7 @@ export async function startBrowserServer(seedPath,options){
     if(one(h.origin)!==url || !/^Bearer [A-Za-z0-9._~+/-]{16,510}={0,2}$/.test(auth)) return fail(403)
     if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(one(h['content-type'])) ||
         h['content-encoding']) return fail(415)
-    const cap=req.url==='/presence'?4096:limit
+    const cap=invitations.has(req.url) || ['/presence','/revoke'].includes(req.url) ? 4096 : limit
     if(Number(one(h['content-length']))>cap) return fail(413)
     const chunks=[]
     let size=0
@@ -97,6 +98,18 @@ export async function startBrowserServer(seedPath,options){
       chunks.push(chunk)
     }
     const body=Buffer.concat(chunks)
+    if(invitations.has(req.url) || req.url==='/revoke'){
+      let data
+      try{ data=JSON.parse(body.toString('utf8')) }catch{ return fail(400) }
+      if(req.url==='/revoke'){
+        if(data?.device!=='admin' || !['bob','guest'].includes(data.target)) return fail(403)
+      }else{
+        if(!comments || data?.epoch!==1 || data.generation!==1 ||
+          data.device!==(req.url==='/accept'?'guest':'admin')) return fail(403)
+        if(req.url!=='/cancel' && data.subject!=='Camille-test') return fail(403)
+        if(req.url==='/invite' && (data.target!=='guest' || data.role!=='commenter')) return fail(403)
+      }
+    }
     // Legacy four-device labs have no separately provisioned comment keys.
     if(!comments){
       try{

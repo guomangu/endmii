@@ -6,7 +6,8 @@ import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {startRelay} from './relay.mjs'
-import {signMessage} from './signatures.mjs'
+import {openStore} from './store.mjs'
+import {signAcceptance,signMessage} from './signatures.mjs'
 import {seal} from '../../portable/crypto.js'
 
 const scope={org:'lab',space:'espace',doc:'doc'}
@@ -223,4 +224,35 @@ test('Présence signée éphémère, départ, expiration et révocation',async t
   assert.deepEqual(await post('presence',editor,heartbeat(editor,now+3,undefined,2),200),{messages:[]})
   await restart([],true)
   await post('presence',editor,heartbeat(editor,now+4,undefined,2),409)
+})
+
+test('Invitations limitées, expiration sans blocage et preuve de la clé du destinataire',t=>{
+  const store=openStore(':memory:')
+  t.after(()=>store.close())
+  const admin=user('admin'),guest=user('commenter')
+  const {privateKey,...seed}=admin
+  store.seed(seed)
+  const subject='Camille-test'
+  const invitation={...context(admin),target:guest.device,subject,role:guest.role,publicKey:guest.publicKey,inviteId:random()}
+  assert.throws(()=>store.invite(admin.token,{...invitation,role:'admin'}),{status:403})
+  const now=Date.now()
+  t.mock.method(Date,'now',()=>now)
+  store.invite(admin.token,invitation)
+  const accept=key=>{
+    const body={...context(guest),subject,inviteId:invitation.inviteId}
+    return store.accept(guest.token,{...body,proof:signAcceptance(body,guest.token,key)})
+  }
+  assert.throws(()=>accept(privateKey),{status:403})
+  Date.now.mock.mockImplementation(()=>now+15*60*1000)
+  assert.throws(()=>accept(guest.privateKey),{status:403})
+  invitation.inviteId=random()
+  store.invite(admin.token,invitation)
+  assert.deepEqual(accept(guest.privateKey),{ok:true})
+  assert.throws(()=>accept(guest.privateKey),{status:403})
+  for(let i=2;i<128;i++){
+    const inviteId=random()
+    store.invite(admin.token,{...invitation,target:random(),publicKey:user('commenter').publicKey,inviteId})
+    store.cancel(admin.token,{...context(admin),inviteId})
+  }
+  assert.throws(()=>store.invite(admin.token,{...invitation,inviteId:random()}),{status:507})
 })

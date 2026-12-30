@@ -355,13 +355,24 @@ export function openStore(path,persistence){
       const {device,epoch,generation,role,target}=body
       id(target)
       check(roles.includes(role))
+      check(role!=='admin',403)
+      const issued=db.prepare(`SELECT count(*) AS n FROM invitations WHERE ${where} AND generation=?`)
+        .get(...keys,generation)
+      check(issued.n<128,507)
+      // Add this only on first issuance, after opening and validating old state.
+      if(!db.prepare("SELECT 1 FROM pragma_table_info('invitations') WHERE name='expires'").get())
+        db.exec('ALTER TABLE invitations ADD COLUMN expires INTEGER NOT NULL DEFAULT 0')
+      if(!db.prepare("SELECT 1 FROM pragma_table_info('invitations') WHERE name='accepted'").get())
+        db.exec('ALTER TABLE invitations ADD COLUMN accepted INTEGER NOT NULL DEFAULT 0 CHECK(accepted IN (0,1))')
+      const now=Date.now()
+      db.prepare(`UPDATE invitations SET active=0 WHERE ${where} AND active=1 AND expires<=?`).run(...keys,now)
       const pem=publicPem(body.publicKey)
       check(!db.prepare(`SELECT 1 FROM devices WHERE ${where} AND (device=? OR publicKey=?)`)
         .get(...keys,target,pem),409)
       const added=db.prepare(`INSERT OR IGNORE INTO invitations
-        (digest,org,space,doc,epoch,generation,author,target,subject,role,publicKey)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
-        .run(inviteHash(body.inviteId),...keys,epoch,generation,device,target,subjectHash(body.subject),role,pem)
+        (digest,org,space,doc,epoch,generation,author,target,subject,role,publicKey,expires)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .run(inviteHash(body.inviteId),...keys,epoch,generation,device,target,subjectHash(body.subject),role,pem,now+15*60*1000)
       check(added.changes===1,409)
       return {ok:true}
     })
@@ -387,21 +398,21 @@ export function openStore(path,persistence){
     integer(generation)
     const hash=inviteHash(body.inviteId)
     return transaction(()=>{
-      const invitation=db.prepare(`SELECT i.role,i.publicKey FROM invitations i
+      const invitation=db.prepare(`SELECT i.* FROM invitations i
         JOIN documents d USING(org,space,doc,epoch,generation)
         JOIN devices a USING(org,space,doc)
         WHERE ${where} AND i.digest=? AND i.active=1 AND i.target=? AND i.subject=?
           AND i.epoch=? AND i.generation=? AND d.blocked=0
           AND a.device=i.author AND a.revoked=0 AND a.role='admin'`)
         .get(...keys,hash,device,subjectHash(body.subject),epoch,generation)
-      check(invitation,403)
+      check(invitation && invitation.role!=='admin' && invitation.expires>Date.now(),403)
       const tokenHash=digest(token)
       verified(()=>verifyAcceptance(body,token,invitation.publicKey))
       const result=db.prepare(`INSERT OR IGNORE INTO devices
         (org,space,doc,device,role,digest,publicKey) VALUES(?,?,?,?,?,?,?)`)
         .run(...keys,device,invitation.role,tokenHash,invitation.publicKey)
       check(result.changes===1,409)
-      db.prepare('UPDATE invitations SET active=0 WHERE digest=?').run(hash)
+      db.prepare('UPDATE invitations SET active=0,accepted=1 WHERE digest=?').run(hash)
       return {ok:true}
     })
   }
