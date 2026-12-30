@@ -264,7 +264,9 @@ Avec les dépendances du pilote équipe, lancer `node tests/browser/team-rebuild
 
 Lancer aussi `node tests/browser/team-rebuild.mjs --rescue`. Cette variante crée un fichier de secours chiffré puis supprime les kits et le relais temporaires. Elle vérifie le refus d’un mauvais mot de passe, relit les révisions et les commentaires depuis l’archive, puis contrôle la provenance et l’édition sur un profil vierge. Le secret de test aléatoire est transmis uniquement sur l’entrée standard. La CI exécute les deux parcours.
 
-Lancer `TMPDIR=/tmp node tests/browser/team-structured.mjs` pour le [projet partagé](team-structured.mjs). Après révocation et rotation, Alice complète la tâche. Le scénario supprime les kits et le relais temporaires puis relit le projet, le jalon, l’agenda, la description et les commentaires signés depuis l’archive et le secours chiffré. Il vérifie aussi le refus du mauvais secret et de l’écrasement du JSON privé.
+Lancer `TMPDIR=/tmp node tests/browser/team-structured.mjs` pour le [projet partagé](team-structured.mjs). Après révocation et rotation, Alice complète la tâche. Le scénario supprime les kits et le relais temporaires puis relit le projet, le jalon, l’agenda, la description et les commentaires signés depuis l’archive et le secours chiffré. Il vérifie aussi le refus du mauvais secret et de l’écrasement du JSON privé. Il vérifie également la reconstruction d’un projet éditable.
+
+Avec les dépendances de `tests/studio` (jsPDF) et du pilote équipe, lancer `TMPDIR=/tmp node tests/browser/team-rebuild-media.mjs`. Le [parcours Chromium](team-rebuild-media.mjs) reconstruit un document riche puis des annotations après suppression des kits et du relais fictifs. Il vérifie la provenance, les auteurs historiques, les nouvelles modifications et leur conservation après redémarrage. Le PDF synthétique original reste nécessaire et est fourni localement à chaque ouverture.
 
 ## Navigation entre notes personnelles et équipe
 
