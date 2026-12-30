@@ -1,8 +1,10 @@
 //! Trusted storage calls are separate from the session-authenticated API.
 //! Only session-authenticated operations may be exposed by the test relay.
+pub mod objects;
 pub mod presence;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signature, VerifyingKey};
+use sha2::{Digest, Sha256};
 use tokio_postgres::{Client, Row, Transaction};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,6 +47,7 @@ pub enum Error {
     Quota,
     Unauthenticated,
     Signature,
+    Storage,
     Database(tokio_postgres::Error),
 }
 
@@ -594,12 +597,59 @@ impl Snapshot {
     }
 }
 
+// A versioned, scoped identity prevents one tenant or author from resolving
+// another object's address, even with identical ciphertext.
+fn object_key(s: &Scope, snap: &Snapshot, hash: &[u8]) -> Result<String, Error> {
+    let context = serde_json::to_vec(&(
+        "GUUU-object-snapshot-v1",
+        &s.org,
+        &s.space,
+        &s.doc,
+        s.generation,
+        "text",
+        s.epoch,
+        snap.frontier,
+        &snap.device,
+        &snap.signature,
+        hash,
+    ))
+    .map_err(|_| Error::Storage)?;
+    Ok(format!("snapshots/{:x}.bin", Sha256::digest(context)))
+}
+
 pub async fn snapshot_session(
     client: &mut Client,
     digest: &[u8],
     s: &Scope,
     snap: &Snapshot,
+    objects: Option<&objects::Objects>,
 ) -> Result<(), Error> {
+    if let Some(store) = objects {
+        let hash = Sha256::digest(&snap.payload);
+        // No SQL lock is held while waiting on the object store. A duplicate
+        // of an older inline snapshot needs neither upload nor migration.
+        if snapshot_step(client, digest, s, snap, Some(&hash), false).await? {
+            return Ok(());
+        }
+        store
+            .put_verified(&object_key(s, snap, &hash)?, &snap.payload)
+            .await
+            .map_err(|_| Error::Storage)?;
+        snapshot_step(client, digest, s, snap, Some(&hash), true).await?;
+    } else {
+        snapshot_step(client, digest, s, snap, None, true).await?;
+    }
+    Ok(())
+}
+
+async fn snapshot_step(
+    client: &mut Client,
+    digest: &[u8],
+    s: &Scope,
+    snap: &Snapshot,
+    hash: Option<&[u8]>,
+    publish: bool,
+) -> Result<bool, Error> {
     if snap.device != s.device
         || snap.frontier < 1
         || !(29..=675000).contains(&snap.payload.len())
@@ -643,12 +693,13 @@ pub async fn snapshot_session(
     }
     let previous = tx
         .query_opt(
-            "SELECT frontier,epoch,device,payload,signature FROM public.snapshots
+            "SELECT frontier,epoch,device,payload,signature,object_sha256 FROM public.snapshots
         WHERE org=$1 AND space=$2 AND doc=$3 AND generation=$4 AND channel='text' FOR UPDATE",
             args,
         )
         .await?;
     let mut retry = false;
+    let mut inline_retry = false;
     if let Some(old) = previous {
         let frontier: i64 = old.try_get("frontier")?;
         let epoch: i64 = old.try_get("epoch")?;
@@ -656,39 +707,83 @@ pub async fn snapshot_session(
             return Err(Error::Conflict);
         }
         retry = frontier == snap.frontier && epoch == s.epoch;
+        let old_hash: Option<&[u8]> = old.try_get("object_sha256")?;
+        if old_hash.is_some() && hash.is_none() {
+            return Err(Error::Storage);
+        }
+        inline_retry = retry && old_hash.is_none();
         if retry
             && (old.try_get::<_, String>("device")? != s.device
                 || old.try_get::<_, Vec<u8>>("signature")? != snap.signature
-                || old.try_get::<_, Vec<u8>>("payload")? != snap.payload)
+                || match old_hash {
+                    Some(previous) => Some(previous) != hash,
+                    None => old.try_get::<_, &[u8]>("payload")? != snap.payload,
+                })
         {
             return Err(Error::Conflict);
         }
     }
-    if !retry {
+    if publish && !retry {
+        let inline = hash.is_none().then_some(snap.payload.as_slice());
         tx.execute("INSERT INTO public.snapshots
-            (org,space,doc,generation,channel,frontier,device,epoch,version,payload,signature,public_key)
-            VALUES ($1,$2,$3,$4,'text',$5,$6,$7,1,$8,$9,$10)
+            (org,space,doc,generation,channel,frontier,device,epoch,version,payload,signature,public_key,object_sha256)
+            VALUES ($1,$2,$3,$4,'text',$5,$6,$7,1,$8,$9,$10,$11)
             ON CONFLICT (org,space,doc,generation,channel) DO UPDATE SET
             frontier=excluded.frontier,device=excluded.device,epoch=excluded.epoch,
-            payload=excluded.payload,signature=excluded.signature,public_key=excluded.public_key",
+            payload=excluded.payload,signature=excluded.signature,public_key=excluded.public_key,object_sha256=excluded.object_sha256",
             &[&s.org,&s.space,&s.doc,&s.generation,&snap.frontier,&s.device,&s.epoch,
-              &snap.payload,&snap.signature,&access.public_key]).await?;
+              &inline,&snap.signature,&access.public_key,&hash]).await?;
     }
     check_time(&tx, Some(digest)).await?;
     tx.commit().await?;
-    Ok(())
+    Ok(inline_retry)
 }
 
 pub async fn latest_session(
     client: &mut Client,
     digest: &[u8],
     s: &Scope,
+    objects: Option<&objects::Objects>,
 ) -> Result<Option<Snapshot>, Error> {
+    let Some((mut snap, hash, _)) = read_pointer(client, digest, s).await? else {
+        return Ok(None);
+    };
+    let Some(hash) = hash else {
+        return Ok(Some(snap));
+    };
+    let key = object_key(s, &snap, &hash)?;
+    snap.payload = objects
+        .ok_or(Error::Storage)?
+        .read(&key)
+        .await
+        .map_err(|_| Error::Storage)?;
+    if !(29..=675000).contains(&snap.payload.len()) || Sha256::digest(&snap.payload)[..] != hash {
+        return Err(Error::Storage);
+    }
+    // Recheck rights, author, signature and the exact same pointer after I/O.
+    let Some((current, Some(current_hash), key_bytes)) = read_pointer(client, digest, s).await?
+    else {
+        return Err(Error::Conflict);
+    };
+    if object_key(s, &current, &current_hash)? != key {
+        return Err(Error::Conflict);
+    }
+    snap.verify(s, &key_bytes)?;
+    Ok(Some(snap))
+}
+
+type Pointer = (Snapshot, Option<Vec<u8>>, Vec<u8>);
+
+async fn read_pointer(
+    client: &mut Client,
+    digest: &[u8],
+    s: &Scope,
+) -> Result<Option<Pointer>, Error> {
     let tx = client.transaction().await?;
     let access = authorize(&tx, Some(digest), s).await?;
     let record = tx
         .query_opt(
-            "SELECT p.frontier,p.device,p.payload,p.signature,p.public_key
+            "SELECT p.frontier,p.device,p.payload,p.signature,p.public_key,p.object_sha256
         FROM public.snapshots p
         JOIN public.members m ON m.org=p.org AND m.space=p.space AND m.device=p.device
         JOIN public.devices d ON d.org=p.org AND d.device=p.device AND d.public_key=p.public_key
@@ -712,11 +807,16 @@ pub async fn latest_session(
         let snap = Snapshot {
             device: row.try_get("device")?,
             frontier: row.try_get("frontier")?,
-            payload: row.try_get("payload")?,
+            payload: row
+                .try_get::<_, Option<Vec<u8>>>("payload")?
+                .unwrap_or_default(),
             signature: row.try_get("signature")?,
         };
-        snap.verify(s, row.try_get("public_key")?)?;
-        Some(snap)
+        let hash: Option<Vec<u8>> = row.try_get("object_sha256")?;
+        if hash.is_none() {
+            snap.verify(s, row.try_get("public_key")?)?;
+        }
+        Some((snap, hash, row.try_get("public_key")?))
     } else {
         None
     };
