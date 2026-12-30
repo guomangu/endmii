@@ -393,6 +393,16 @@ Le [JSON de consultation](history-state.mjs) contient `revision`, `total`, `dige
 - **pdf** conserve l’empreinte, les rectangles des pages, les annotations et les appareils auteurs dans le même ordre. Le PDF original doit être sauvegardé séparément.
 - **project** conserve le projet, le tableau, les jalons et l’agenda. Dans `details`, chaque identifiant de tâche donne accès à sa description, ses discussions avec auteurs et son éventuelle référence documentaire. Les notes personnelles, leurs droits et les rappels locaux restent séparés.
 
-**Le fichier exporté est en clair.** Utiliser un nouveau nom JSON dans un dossier privé 0700 sur un système acceptant les liens physiques. La sortie est limitée à 128 Mio et créée en mode 0600 sans écrasement. Les identifiants de tâches, d’appareils et de participants sont sensibles. Le fichier seul ne prouve ni l’origine ni la fraîcheur du contenu. Conserver l’archive signée et protéger le secours sur un support distinct. Les sorties TXT et la reconstruction dans un autre espace restent réservées au journal texte.
+**Le fichier exporté est en clair.** Utiliser un nouveau nom JSON dans un dossier privé 0700 sur un système acceptant les liens physiques. La sortie est limitée à 128 Mio et créée en mode 0600 sans écrasement. Les identifiants de tâches, d’appareils et de participants sont sensibles. Le fichier seul ne prouve ni l’origine ni la fraîcheur du contenu. Conserver l’archive signée et protéger le secours sur un support distinct. La sortie TXT est réservée au journal texte. La reconstruction structurée utilise la sauvegarde signée, jamais le JSON exporté.
 
 Valider avec `node --test tests/team/history-state.test.mjs tests/team/browser-structured.test.mjs` et `node tests/browser/team-structured.mjs`.
+
+### Reconstruction structurée
+
+Utiliser la [commande de reconstruction](#reconstruire-après-perte-du-relais) avec la révision souhaitée ou `latest`. On peut remplacer `$kits` par `$secours`. Choisir deux destinations vierges. Vérifier ensuite la copie dans un profil vierge avec le nouveau kit administrateur. Conserver le PDF source séparément et rouvrir exactement les mêmes octets pour modifier ses annotations.
+
+Chaque opération retenue est chiffrée avec la nouvelle clé et signée par le nouvel administrateur. Les attributions historiques indiquent l’appareil déclaré dans l’archive vérifiée. Les signatures originales restent dans cette archive. Un nom d’appareil identique dans le nouvel espace ne prouve aucune continuité d’identité. Revoir les affectations, les participants et les liens avant de remettre les kits. Une association à une note n’accorde aucun accès à son espace personnel.
+
+La reconstruction conserve les limites de taille et de nombre d’opérations du laboratoire. L’ajout de la provenance peut faire dépasser une limite et entraîner un refus. Une archive proche de la limite peut laisser peu de place aux modifications. Ne jamais utiliser un dossier incomplet après interruption.
+
+Tester avec `node --test tests/team/recovery.test.mjs tests/team/browser-structured.test.mjs`, `node tests/browser/team-structured.mjs` et `node tests/browser/team-rebuild-media.mjs`.
