@@ -217,3 +217,34 @@ test('Sauvegarde synchronisée refuse les changements du contenu ou du brouillon
   await assert.rejects(backupSync(options,secret),/Brouillon/)
   assert.equal(checks,2)
 })
+
+test('Un bloc interrompu sans manifeste ne masque aucune branche complète et reste intact',async t=>{
+  const {backupSync}=await import('../portable/documents/sync-archive.js')
+  const {restoreArchive}=await import('../portable/documents/archive.js')
+  const {createKeys}=await import('../portable/crypto.js')
+  const from=await fixture(t)
+  const client=from.open()
+  const {id,revision}=await client.create(source)
+  const published=await client.update(id,revision,{bytes:encode('tête')})
+  const branch=await client.update(id,revision,{bytes:encode('branche conservée')})
+  const path=[...from.rows.keys()].find(k=>k.includes('/blocks/'))
+  const fragment=path.replace(/\/blocks\/[^/]+\//,'/blocks/'+randomId()+'/')
+  const orphan=path.replace('/'+id+'/','/'+randomId()+'/')
+  from.rows.set(fragment,structuredClone(from.rows.get(path)))
+  from.rows.set(orphan,structuredClone(from.rows.get(path)))
+  const before=structuredClone(from.rows)
+  const scope='essai-'+from.space
+  const {envelope:wrapped}=await createKeys('profil indépendant',scope)
+  const password='archive des révisions'
+  const store={...from.store,list:()=>({keys:[...from.rows.keys()],next:null})}
+  const bytes=await backupSync({...from,wrapped,scope,guard(){},store,drafts:{async assertEmpty(){}}},password)
+  assert.deepEqual(from.rows,before)
+  const to=await fixture(t)
+  const install=entries=>{for(const [key,row] of entries) to.rows.set(key,row)}
+  assert.equal(await restoreArchive({...to,install},password,bytes),1)
+  const recovered=to.open()
+  assert.deepEqual(await recovered.history(id),[published.revision,revision])
+  assert.deepEqual(await recovered.unpublished(id),[branch.revision])
+  assert.deepEqual(await recovered.exportBytes(id,branch.revision),encode('branche conservée'))
+  assert.equal(to.rows.size,from.rows.size-2)
+})
