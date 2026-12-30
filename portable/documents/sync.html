@@ -56,6 +56,26 @@
         <button id="preview">Comparer</button>
       </div>
     </section>
+    <section id="drive-import">
+      <h2>Importer une copie du Drive</h2>
+      <p>Choisissez une version chiffrée depuis le panneau de copie du Drive. Vérifiez son contenu avant de créer une nouvelle note.</p>
+      <div id="drive-fields">
+        <div class="actions">
+          <label>Copie du Drive (.guuu)<input id="drive-file" type="file" accept=".guuu"></label>
+          <label>Mot de passe du transfert<input id="drive-password" type="password" minlength="12" maxlength="4096" autocomplete="off"></label>
+          <button id="drive-preview">Vérifier la copie</button>
+        </div>
+      </div>
+      <div id="drive-review" hidden>
+        <p>Nom <bdi id="drive-name"></bdi><br>Révision <code id="drive-revision"></code></p>
+        <label>Aperçu privé<textarea id="drive-text" readonly autocomplete="off" spellcheck="false"></textarea></label>
+        <div class="actions">
+          <button class="primary" id="drive-confirm">Importer comme nouvelle note</button>
+          <button id="drive-cancel">Annuler</button>
+        </div>
+      </div>
+      <p id="drive-status" role="status"></p>
+    </section>
     <section id="team-copy" hidden>
       <h2>Copier une version vers une équipe</h2>
       <p>Choisissez une version publiée dans l’historique. La copie chiffrée contient son nom, son identifiant de révision et son texte, sans historique ni brouillon. Limite de 64 000 caractères.</p>
