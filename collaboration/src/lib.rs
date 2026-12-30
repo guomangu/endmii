@@ -1,5 +1,6 @@
 //! Trusted storage calls are separate from the session-authenticated API.
-//! Only initialize_session, append_session and pull_session may be exposed by the test relay.
+//! Only session-authenticated operations may be exposed by the test relay.
+pub mod presence;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signature, VerifyingKey};
 use tokio_postgres::{Client, Row, Transaction};
@@ -105,6 +106,33 @@ async fn authorize(
     let a = access(tx, &scope).await?;
     check_time(tx, digest).await?;
     Ok(a)
+}
+
+// Resolve the current peer set under the same space lock as revocation.
+// No presence packet or timestamp is sent to PostgreSQL.
+pub(crate) async fn presence_access(
+    tx: &Transaction<'_>,
+    digest: &[u8],
+    scope: &Scope,
+) -> Result<([u8; 32], std::collections::HashSet<String>), Error> {
+    let access = authorize(tx, Some(digest), scope).await?;
+    let rows = tx
+        .query(
+            "SELECT device FROM public.members
+             WHERE org=$1 AND space=$2 AND NOT revoked LIMIT 129 FOR SHARE",
+            &[&scope.org, &scope.space],
+        )
+        .await?;
+    check_time(tx, Some(digest)).await?;
+    if rows.len() > 128 {
+        return Err(Error::Quota);
+    }
+    let key = access.public_key.try_into().map_err(|_| Error::Signature)?;
+    let devices = rows
+        .iter()
+        .map(|row| row.try_get(0))
+        .collect::<Result<_, _>>()?;
+    Ok((key, devices))
 }
 
 // A transaction timestamp would remain frozen during lock contention.
