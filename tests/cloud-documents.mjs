@@ -180,3 +180,40 @@ test('archive indépendante de deux copies, refus atomique puis récupération d
   assert.deepEqual(await restored.exportBytes(b.id),source.bytes)
   restored.lock()
 })
+
+test('Sauvegarde synchronisée refuse les changements du contenu ou du brouillon durant le chiffrement',async t=>{
+  const {backupSync}=await import('../portable/documents/sync-archive.js')
+  const {createKeys}=await import('../portable/crypto.js')
+  const sourceStore=await fixture(t)
+  const {rows,space,key}=sourceStore
+  const {id}=await sourceStore.open().create(source)
+  const scope='test-archive-'+space
+  const password='mot de passe du profil'
+  const secret='mot de passe de sauvegarde'
+  const {envelope:wrapped}=await createKeys(password,scope)
+  let checks=0,failDraft=false,changed=false
+  const seen=new Set()
+  const options={key,wrapped,scope,space,guard(){},drafts:{
+    async assertEmpty(ids){
+      assert.deepEqual(ids,[id])
+      if(++checks===2 && failDraft) throw Error('Brouillon en cours')
+    }
+  },store:{
+    async list(){return {keys:[...rows.keys()],next:null}},
+    async get(path){
+      const object=structuredClone(rows.get(path))
+      // Simulate a broken backend returning changed bytes with an old ETag.
+      if(changed && seen.has(path)) object.bytes[0]^=1
+      seen.add(path)
+      return object
+    }
+  }}
+  await assert.rejects(backupSync(options,password),/différent/)
+  changed=true
+  await assert.rejects(backupSync(options,secret),{status:409})
+  changed=false
+  failDraft=true
+  checks=0
+  await assert.rejects(backupSync(options,secret),/Brouillon/)
+  assert.equal(checks,2)
+})

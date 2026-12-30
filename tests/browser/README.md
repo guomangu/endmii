@@ -184,3 +184,7 @@ Lancer `node tests/browser/sync-offline.mjs` après préparation de Chromium. Le
 Le [mode persistant](../../portable/documents/README.md#reprendre-le-serveur-après-arrêt) utilise [sync-store.mjs](sync-store.mjs) et deux ports fixes sur 127.0.0.1. Les sondes de qualification sont exclues de la base et de l’inventaire, avec un maximum de 128 sondes en mémoire. Le dossier de données est généré hors dépôt et réservé aux tests.
 
 Depuis la racine, lancer `node tests/browser/sync-restart.mjs` sous Linux. Le test crée des profils et une base temporaires, tue le processus du laboratoire avec SIGKILL, ferme Chromium puis redémarre les deux. Il vérifie le refus du mauvais mot de passe, les deux révisions, le brouillon réservé au profil initial, les permissions, le rejet des liens symboliques et le refus d’un objet altéré. Il ne simule pas une panne électrique.
+
+### Archive des notes
+
+Après installation de Chromium, lancer `node tests/browser/sync-archive.mjs` pour la [sauvegarde et la récupération des branches](../../portable/documents/README.md#sauvegarder-les-notes-synchronisées). Deux profils éditent une note. Une publication concurrente puis un verrouillage interrompent chacun une sauvegarde. Le test ferme le laboratoire avant de restaurer l’archive dans Documents vierge, vérifie les refus d’une archive altérée et d’un mot de passe erroné, puis récupère la branche depuis l’historique et vérifie son export texte.

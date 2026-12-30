@@ -2,6 +2,8 @@
 
 
 Le [test de synchronisation documentaire](browser/README.md#synchronisation-documentaire) complète `node --test tests/cloud-s3-guard.mjs` avec deux profils et un serveur HTTP local. La [résolution dans deux fenêtres](browser/README.md#résolution-de-conflits) se teste avec `node tests/browser/sync.mjs`. Le [test hors ligne](browser/README.md#hors-ligne) contrôle la reprise locale. Le [test de redémarrage](browser/README.md#redémarrage-du-serveur) contrôle le mode persistant facultatif.
+
+Le [parcours de sauvegarde](browser/README.md#archive-des-notes) couvre la restauration d’une branche dans Documents après arrêt du serveur.
 Le [laboratoire Drive](browser/README.md#drive-fictif) vérifie la création et la restauration de copies TXT et Markdown avec deux sessions propriétaires fictives. Le [guide de lancement](CLOUD_PILOTES.md#lancer) précise les limites de conservation.
 
 Le [prévol DOCX](docx/README.md) reconnaît les formats et compare deux copies sans extraction ni conversion. La CI teste le corpus synthétique avec `python3 -B -m unittest discover -s tests/docx`.
