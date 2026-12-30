@@ -1,15 +1,32 @@
 # Journal et relais d’équipe
 
-[lib.rs](lib.rs) réserve `append`, `pull` et `revoke` aux appels internes de confiance. Les routes de publication et de lecture utilisent exclusivement `append_session` et `pull_session`. Dans la transaction, le condensat de session désigne le sujet et le périmètre autorisés. La publication vérifie la signature Ed25519 selon [web-signatures.mjs](../../portable/team/web-signatures.mjs) contre la clé enrôlée avant toute déduplication.
+[lib.rs](lib.rs) réserve `initialize`, `append`, `pull` et `revoke` aux appels internes de confiance. Les routes de publication et de lecture utilisent exclusivement `initialize_session`, `append_session` et `pull_session`. Dans la transaction, le condensat de session désigne le sujet et le périmètre autorisés. La publication vérifie la signature Ed25519 selon [web-signatures.mjs](../../portable/team/web-signatures.mjs) contre la clé enrôlée avant toute déduplication.
 
 Le verrou de ligne par espace sérialise les requêtes. Les séquences du texte et des commentaires sont indépendantes. Un membre actif peut relire les époques antérieures de la génération courante par lots de 1 à 128 messages et au plus 2 Mio de charges brutes. Une reprise identique retrouve sa séquence après contrôle des droits.
 
 [main.rs](main.rs) accepte uniquement le cluster privé de la [recette PostgreSQL](../README.md). Le processus affiche une seule ligne, son URL HTTP sur `127.0.0.1` avec port dynamique. Le pilote utilise une connexion PostgreSQL par requête et limite HTTP à 16 connexions simultanées, une requête par connexion et dix secondes par échange. Aucun corps, jeton ou détail SQL n’est journalisé par le relais.
 
 - Envoyer en POST avec `Content-Type: application/json` et `Authorization: Bearer <jeton>`. Le jeton jetable contient 64 caractères hexadécimaux minuscules. Le champ Host et l’origine si présente doivent correspondre à l’adresse annoncée.
-- `/append` reçoit le message v1 du client et renvoie `seq`. La charge Base64 canonique est limitée à 900 000 caractères pour le texte et 18 000 pour les commentaires.
+- `/initialize` exige une génération vierge sur les deux canaux. `/append` ajoute une opération compatible avec le format initial. Les deux routes renvoient `seq`. La charge Base64 canonique accepte au plus 900 000 caractères sur `text` en v1 à v4, 65 536 en v5 à v11 et 18 000 sur `comment` en v1.
 - `/pull` reçoit le périmètre, le canal, l’appareil, l’époque et le curseur `after`. Tant que `more` est vrai, demander la page suivante après la dernière séquence, même pour une page courte. Une page vide confirme la fin.
 - Une session inconnue, expirée ou hors périmètre produit 401. Les droits insuffisants ou une signature incorrecte produisent 403. Une révision incompatible ou un rejeu divergent produit 409. Après une coupure ou une réponse perdue, reprendre exactement la même opération signée.
+
+## Formats et transitions
+
+Le canal `text` porte le journal principal. Le canal `comment` possède sa propre séquence et accepte uniquement les commentaires v1 des notes. Une rotation de clé conserve les séquences et l’état d’archivage.
+
+| Format | Première écriture | Ajouts sur `text` |
+| --- | --- | --- |
+| Note | v1 par `/append` ou copie v2 par `/initialize` | v1 |
+| Document riche Yjs | v3 par `/initialize` | v4 |
+| Annotations PDF | v5 par `/initialize` | v6 |
+| Projet | v7 par `/initialize` | v8 modification, v9 commentaire de tâche, v10 archivage, v11 réouverture |
+
+L’éditeur et l’administrateur peuvent écrire dans chaque format. Le commentateur peut publier sur `comment` et ajouter une v9 sur un projet actif. Le lecteur ne publie rien. Seul un administrateur peut archiver un projet actif ou rouvrir un projet archivé. Après la v10, seule une nouvelle v11 est admise.
+
+En v6 et de v8 à v11, les huit premiers chiffres hexadécimaux de l’identifiant d’opération signé indiquent la dernière séquence `text` observée. PostgreSQL compare cette valeur à la séquence courante dans la transaction d’écriture. Un écart produit 409. Le rejeu exact déjà autorisé et vérifié retrouve sa séquence avant cette comparaison.
+
+Un journal PDF accepte 101 entrées et un projet 4 096, initialisation comprise. Une v10 ne peut pas prendre la dernière place, afin de permettre une v11. Le dépassement produit 507.
 
 ## Connexion du navigateur
 
