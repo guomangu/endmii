@@ -235,3 +235,7 @@ Avec les dépendances du pilote équipe, lancer `node tests/browser/team-rotatio
 ## Membres configurables
 
 Avec les dépendances de coédition, exécuter `node tests/browser/team-members.mjs`. Le [test multi-profils](team-members.mjs) vérifie l’adhésion de deux appareils aux droits différents sur des époques successives et la révocation. Voir la [recette des cartes et kits](../team/README.md#membres-configurables).
+
+## Reprise sur profils vierges
+
+Exécuter `node tests/browser/team-recovery.mjs` avec les dépendances de coédition. Le [test](team-recovery.mjs) conserve une ancienne archive, retire Bob, effectue une rotation et restaure une seconde archive. Il vérifie le TXT historique, la quarantaine durable, la reprise des commentaires et de l’instantané, le refus de Bob et une nouvelle édition. Les durées indiquées incluent le lancement des outils locaux. Voir les [limites de reprise](../team/README.md#sauvegarde-et-reprise).
