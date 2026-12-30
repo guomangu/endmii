@@ -1,3 +1,4 @@
+import {sendTaskLink,takeTaskLink,checkTaskLink} from './task-link.js'
 import {readTeamRich} from './team-transfer.js'
 import {richEditor} from './rich-editor.js'
 import {createRich,decodeRich,encodeRich} from './rich.js'
@@ -15,6 +16,25 @@ const downloads = new Set()
 const richLocal = richEditor(el('rich-editor'),changed)
 const richRemote = richEditor(el('rich-remote'),()=>{},true)
 let rich = false
+const linkedRich = richEditor(el('linked-rich'),()=>{},true)
+let linkRejected = false
+let incoming = takeTaskLink('personal',()=>{
+  linkRejected = document.documentElement.dataset.teamLab==='local' || document.documentElement.dataset.teamUnavailable==='true'
+})
+
+function linkLogin() {
+  const linked = !!incoming || linkRejected
+  el('login-help').hidden = linked
+  el('task-link-info').hidden = el('cancel-task-link').hidden = !linked
+  el('unlock').disabled = linkRejected
+  el('unlock').textContent = linked ? 'Lire la version liée' : 'Créer ou ouvrir l’espace'
+  if (linkRejected) {
+    el('task-link-info').hidden = true
+    report('Lien expiré ou indisponible. Abandonnez le lien pour ouvrir votre espace.',true)
+  }
+}
+linkLogin()
+el('cancel-task-link').onclick = lock
 
 function content() {
   return rich ? encodeRich(richLocal.value()) : codec.encode(editor.value)
@@ -65,6 +85,12 @@ function reset() {
 }
 
 function lock() {
+  incoming = null
+  linkRejected = false
+  linkLogin()
+  el('linked-text').value = el('linked-name').textContent = el('linked-revision').textContent = ''
+  el('linked-note').hidden = true
+  linkedRich.clear()
   clearTeamImport()
   clearDriveImport()
   controller?.abort()
@@ -193,6 +219,30 @@ login.onsubmit = action(async signal => {
   const password = el('password').value
   el('password').value = ''
   report('Connexion…')
+  if (linkRejected) throw Error('Lien indisponible.')
+  if (incoming) {
+    const link = incoming
+    let linked
+    try {
+      const result = await connect(password,signal,link)
+      linked = result.linked
+      signal.throwIfAborted()
+      checkTaskLink(link)
+      const structured = linked.format==='rich'
+      el('linked-text').hidden = structured
+      if (structured) linkedRich.load(decodeRich(linked.bytes))
+      else el('linked-text').value = decodeText(linked.bytes).text
+      el('linked-name').textContent = linked.name
+      el('linked-revision').textContent = linked.revision
+      login.hidden = true
+      el('linked-note').hidden = false
+      incoming = null
+      report('Version liée ouverte en lecture seule')
+    } catch {
+      if (!signal.aborted) report('Version liée indisponible. Vérifiez le mot de passe et l’accès à cette version publiée.',true)
+    } finally { linked?.bytes.fill(0) }
+    return
+  }
   const client = await connect(password,signal)
   if (signal.aborted) return client.lock()
   docs = client
@@ -507,6 +557,17 @@ const unavailable = document.documentElement.dataset.teamUnavailable === 'true'
 el('team-unavailable').hidden = !unavailable
 if (!unavailable && document.documentElement.dataset.teamLab==='local' &&
     location.protocol==='http:' && location.hostname==='127.0.0.1' && location.port) {
+  el('prepare-task-link').hidden = el('task-link-help').hidden = false
+  el('prepare-task-link').onclick = action(async signal=>{
+    if (!current || dirty || hasDraft) throw Error('Enregistrez le brouillon avant de préparer un lien.')
+    if (!versions.value || versions.selectedOptions[0]?.dataset.branch)
+      throw Error('Sélectionnez une version publiée, hors branche.')
+    const link = await docs.taskLink(current.id,versions.value)
+    signal.throwIfAborted()
+    sendTaskLink('team',link)
+    lock()
+    location.assign('/team/')
+  })
   el('go-team').hidden=false
   el('go-team').onclick=()=>{
     if (!discard()) return

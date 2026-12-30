@@ -63,3 +63,9 @@ nav button{text-align:left;overflow-wrap:anywhere;border-color:transparent}
 @media(max-width:1080px){
   #columns.comparing:has(#rich-editor:not([hidden])){grid-template-columns:1fr}
 }
+
+#linked-note{max-width:850px;margin:auto;overflow-wrap:anywhere}
+#linked-text{min-height:48vh}
+#linked-rich{overflow:auto}
+#task-link-help{margin:0;flex-basis:100%}
+#task-link-info{padding:12px;border-radius:10px;background:#edf6e7}
