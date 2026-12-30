@@ -1,5 +1,6 @@
 // Loopback only. The public directory and synthetic relay credentials stay
 // separate from the browser kits. No static file server or dynamic imports.
+import {createHash} from 'node:crypto'
 import {createServer} from 'node:http'
 import {once} from 'node:events'
 import {constants} from 'node:fs'
@@ -64,7 +65,9 @@ async function assets(shared){
     legalComments:'eof',logLevel:'silent',metafile:true
   })
   check(result.outputFiles.length===1 && Object.values(result.metafile.outputs).every(out=>!out.imports.length))
+  let viewer
   return new Map([
+    ['/team-pdf.html',()=>viewer??=buildViewer(build)],
     [shared?'/team/':'/', ['text/html',shared?markTeamLab(html):html]],
     ['/browser.css',['text/css',await readFile(new URL('browser.css',base))]],
     ['/browser.js',['text/javascript',result.outputFiles[0].contents]]
@@ -92,6 +95,12 @@ async function browserHandler(seedPath,options,shared){
     if(req.method==='GET'){
       const asset=files.get(req.url)
       if(!asset) return fail(404)
+      if(req.url==='/team-pdf.html'){
+        if(one(h['sec-fetch-dest'])!=='iframe') return fail(403)
+        const {body,policy}=await asset()
+        res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':policy})
+        return res.end(body)
+      }
       res.writeHead(200,{'Content-Type':asset[0]+'; charset=utf-8'})
       return res.end(asset[1])
     }
@@ -149,7 +158,7 @@ async function browserHandler(seedPath,options,shared){
     await pipeline(response.body,res)
   }
   function respond(req,res){
-    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
     res.setHeader('Cache-Control','no-store')
     res.setHeader('Connection','close')
     res.setHeader('X-Content-Type-Options','nosniff')
@@ -226,5 +235,23 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   }catch{
     process.stderr.write('Démarrage refusé. Vérifiez les dépendances, les chemins absolus, le port et les droits privés du laboratoire.\n')
     process.exitCode=1
+  }
+}
+
+// Serve an isolated viewer without any runtime subrequests. Only the bundled
+// script and stylesheet identified by these exact hashes may run.
+async function buildViewer(build){
+  const dir=new URL('../studio/',import.meta.url)
+  const [bundle,css]=await Promise.all([build({
+    absWorkingDir:fileURLToPath(dir),entryPoints:['viewer.js'],write:false,bundle:true,
+    platform:'browser',format:'iife',target:'chrome130',legalComments:'eof',
+    define:{'import.meta.url':'document.baseURI'}
+  }),readFile(new URL('studio.css',dir),'utf8')])
+  const code=bundle.outputFiles[0].text
+  check(!/<\/script/i.test(code) && !/<\/style/i.test(css))
+  const hash=text=>"'sha256-"+createHash('sha256').update(text).digest('base64')+"'"
+  return {
+    policy:`default-src 'none'; script-src ${hash(code)} 'wasm-unsafe-eval'; style-src ${hash(css)}; img-src data: blob:; connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; sandbox allow-scripts allow-downloads`,
+    body:`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PDF partagé</title><style>${css}</style><main id="pdf-root"></main><script>${code}</script></html>`
   }
 }

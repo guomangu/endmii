@@ -45,7 +45,16 @@
       <ul id="presence-list" aria-label="Appareils présents"></ul>
     </div>
     <p id="durability" role="status"></p>
-    <button id="rich-init" hidden>Créer un document riche sur cette note vierge</button>
+    <button id="pdf-start" hidden>Partager des annotations PDF</button>
+    <section id="pdf-panel" hidden>
+      <h2>Annotations partagées</h2>
+      <p>Chaque membre ouvre localement le même PDF, à l’octet près. Le PDF reste ici. Les annotations chiffrées sont publiées en ligne et relues par les membres autorisés. Vérifiez l’accusé avant de fermer.</p>
+      <div id="pdf-host"></div>
+      <p id="pdf-info" role="status"></p>
+      <button id="pdf-confirm" hidden>Confirmer cette révision pour toute l’équipe</button>
+      <button id="pdf-cancel" hidden>Revenir à la note vierge</button>
+    </section>
+    <button id="rich-init"  hidden>Créer un document riche sur cette note vierge</button>
     <div id="rich-editor" hidden>
       <h2 id="rich-title">Document riche partagé</h2>
       <p>128 blocs et 64 000 caractères maximum. Présence, commentaires et import de texte sont indisponibles dans ce mode.</p>

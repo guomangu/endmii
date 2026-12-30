@@ -85,3 +85,7 @@ aside{border-top:1px solid #dce4db;padding-top:18px}
 #rich-export-panel{margin-top:1.25rem;border-top:1px solid #b6cec4;padding-top:.6rem}
 #rich-export-status[data-error=true]{color:#962c19}
 @media(max-width:520px){#rich-export{width:100%}}
+#pdf-frame{width:100%;height:78vh;border:1px solid #b7cbc4;border-radius:12px}
+#pdf-info{overflow-wrap:anywhere}
+#workspace.pdf-mode :is(#label,#editor,#help,#download,#count,#transfer,#rich-init,#presence,#comments,.snapshots,.snapshots+p){display:none}
+#pdf-frame{display:block}
