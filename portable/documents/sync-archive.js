@@ -7,7 +7,8 @@ function unchanged(ok){
 }
 
 // Optimistic snapshot, not a transaction across the provider and IndexedDB.
-// Include unpublished branches, deleted heads and complete orphan manifests.
+// Keep every manifest, including unpublished branches. Archive v1 refuses
+// documents without a head rather than silently dropping complete revisions.
 export async function backupSync({space,key,wrapped,scope,store,drafts,guard},password){
   guard()
   let same=true
@@ -37,12 +38,19 @@ export async function backupSync({space,key,wrapped,scope,store,drafts,guard},pa
   }
   const paths=await inventory()
   guard()
-  const ids=[...new Set(paths.map(path=>path.slice(root.length,root.length+64)))]
+  // A failed upload may leave blocks before its manifest is committed. Keep
+  // these paths in the final inventory comparison, but never fetch or erase them.
+  const present=new Set(paths)
+  const included=paths.filter(path=>{
+    const block=/^([a-f0-9]{64})\/blocks\/([a-f0-9]{64})\/(?:[0-9]|1[0-5])$/.exec(path.slice(root.length))
+    return !block || present.has(root+block[1]+'/revisions/'+block[2])
+  })
+  const ids=[...new Set(included.map(path=>path.slice(root.length,root.length+64)))]
   await drafts.assertEmpty(ids)
   guard()
   const rows=[]
   let total=0
-  for(const path of paths){
+  for(const path of included){
     guard()
     const row=await store.get(path)
     guard()
