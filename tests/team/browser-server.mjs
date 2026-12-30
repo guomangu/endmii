@@ -163,8 +163,8 @@ async function browserHandler(seedPath,options,shared){
   return {
     port:state?.port??0,
     attach(port,store){
-      check(state && state.port===port && state.quarantined===false && !state.blocked)
-      store.bindTeam(state.doc,options.create)
+      check(state && (!options.create || state.port===port) && state.quarantined===false && state.blocked===false)
+      store.bindTeam(state.identity,options.create)
     },
     bind(port){host='127.0.0.1:'+port;url='http://'+host;return url},
     matches:path=>files.has(path)||routes.has(path),
