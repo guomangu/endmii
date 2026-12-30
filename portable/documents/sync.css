@@ -38,8 +38,8 @@ nav button{text-align:left;overflow-wrap:anywhere;border-color:transparent}
   textarea{height:28vh}
   .actions>*{flex-grow:1}
 }
-#archive{grid-column:1/-1}
-#archive .actions{align-items:end}
-#archive label{flex:1 1 19rem}
-#archiveStatus:empty{display:none}
-#archiveStatus[data-error=true]{color:#982e16}
+#team-copy,#archive{grid-column:1/-1}
+#team-copy .actions,#archive .actions{align-items:end}
+#team-copy label,#archive label{flex:1 1 19rem}
+#team-status:empty,#archiveStatus:empty{display:none}
+#team-status[data-error=true],#archiveStatus[data-error=true]{color:#982e16}
