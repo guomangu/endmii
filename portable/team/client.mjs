@@ -624,7 +624,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     let prefix=null,cursor=after,stagedBytes=0
     const staged=[],pending=new Set()
     for (;;) {
-      const {messages} = await request('pull',token,{...scope,device,epoch,after:cursor})
+      const {messages,more} = await request('pull',token,{...scope,device,epoch,after:cursor})
       active()
       check(Array.isArray(messages) && messages.length <= 128)
       if(initialization) check(messages[0]?.signature===initialization)
@@ -660,7 +660,8 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         }
         onReceive?.(preview(state))
       }
-      if (messages.length < 128) break
+      if (messages.length < 128 && more !== true) break
+      check(messages.length > 0)
     }
     check(!staged.length)
   }
@@ -716,7 +717,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   async function readComments(expected) {
     for (;;) {
       commentGuard(expected)
-      const {messages}=await request('pull',token,{...commentScope,device,epoch,after:commentAfter})
+      const {messages,more}=await request('pull',token,{...commentScope,device,epoch,after:commentAfter})
       commentGuard(expected)
       check(Array.isArray(messages) && messages.length<=128)
       for(const entry of messages) {
@@ -746,7 +747,8 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
           commentAfter++
         } finally { bytes.fill(0) }
       }
-      if(messages.length<128) return
+      if(messages.length<128 && more!==true) return
+      check(messages.length>0)
     }
   }
 

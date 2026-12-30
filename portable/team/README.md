@@ -2,6 +2,8 @@
 
 Le client navigateur de coédition réunit l’[interface](browser.html), la [gestion de session](browser.js), le [modèle Yjs](client.mjs), les [signatures](web-signatures.mjs), la [file chiffrée](browser-outbox.mjs) et les [preuves locales](browser-proof.mjs). Le navigateur chiffre et signe les contributions. Il utilise le relais local pour la coordination et le journal. Les clés privées restent dans le navigateur pendant la session. Ces fichiers sont hors du ZIP RC58.
 
+Le [pilote PostgreSQL](../../collaboration/README.md) exerce le client v1 par HTTP sur la boucle locale. Un lot de lecture marqué `more: true` impose de poursuivre au dernier numéro reçu, même avec moins de 128 entrées. Une page vide annonçant une suite est invalide. Les relais sans ce champ gardent la pagination historique.
+
 ## Passer de Documents à Équipe
 
 Depuis la racine, utiliser Node 22, un navigateur Chromium et des données fictives. Installer les versions verrouillées. Le dossier généré `node_modules/` reste local. Yjs 13.6.33 est intégré en mémoire par le serveur de test avec esbuild. Aucun téléchargement de code n’est nécessaire pendant l’utilisation.

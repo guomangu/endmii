@@ -52,8 +52,12 @@ start_cluster() {
 start_cluster
 sql -d postgres -c 'CREATE DATABASE guuu'
 sql -f migrations/001.sql
+sql -f migrations/002.sql
 cargo test --locked --test journal
 # An immediate shutdown forces WAL recovery on the next startup.
 pg_ctl -D "$PGDATA" -m immediate -w stop
 start_cluster
 cargo test --locked --test journal -- --ignored --exact restart
+cargo build --locked --bin guuu-collaboration
+target=$(cargo metadata --format-version=1 --locked --no-deps | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).target_directory")
+node tests/http.mjs "$target/debug/guuu-collaboration"
