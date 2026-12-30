@@ -301,7 +301,8 @@ export function openStore(path,persistence){
       }
       verified(()=>verifyMessage(body,publicKey))
       const now=Date.now(),sent=Number(operation),expires=sent+6000
-      check(sent<=now && now<expires,409)
+      // Old packets are invalid, not a change of rights (409 stops editing).
+      check(sent<=now && now<expires,400)
       const group=JSON.stringify(keys),key=JSON.stringify([...keys,device])
       const messages=[]
       for(const [id,peer] of peers){
@@ -311,7 +312,7 @@ export function openStore(path,persistence){
           entry.device!==device && entry.cipher!=='leave') messages.push({...entry})
       }
       const old=peers.get(key)
-      check(!old || old.body.operation<operation,409)
+      check(!old || old.body.operation<operation,400)
       check(old || peers.size<128,507)
       forget(key)
       const timer=setTimeout(()=>forget(key),expires-now).unref()
