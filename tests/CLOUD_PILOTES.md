@@ -21,6 +21,7 @@ npm run build --prefix tests/studio
 | Pilote | Commande | Premier essai |
 |---|---|---|
 | [Conflits entre deux fenêtres](../portable/documents/README.md#comparer-deux-versions-dans-le-navigateur) | `node tests/browser/sync-lab.mjs` | Ouvrir deux fois l’adresse affichée. Créer une note et enregistrer deux modifications concurrentes. Ctrl+C efface toutes les notes. |
+| [Notes persistantes](../portable/documents/README.md#reprendre-le-serveur-après-arrêt) | `node tests/browser/sync-lab.mjs --init "$HOME/guuu-essai-notes" 18765` | Après arrêt, reprendre avec `node tests/browser/sync-lab.mjs --resume "$HOME/guuu-essai-notes"`. |
 | [Drive fictif v1 et v2](../portable/documents/README.md#copie-depuis-le-drive-fictif) | `node tests/browser/drive-lab.mjs` | Ouvrir l’URL imprimée avec `/?documents=1`. Dans Fichiers, choisir **Éditer une copie** sur **Essai.md**. |
 | [TXT et Markdown](../portable/documents/README.md) | `python3 -m http.server 8765 --bind 127.0.0.1 --directory portable` | Ouvrir [Documents](http://127.0.0.1:8765/documents/), créer un profil de test et importer un TXT fictif. |
 | [Documents riches et PDF](studio/README.md) | `python3 -m http.server 8766 --bind 127.0.0.1 --directory tests/studio` | Ouvrir [Studio](http://127.0.0.1:8766/), ajouter un tableau, l’annoter et exporter le JSON. |
@@ -48,6 +49,7 @@ node tests/browser/drive-copy.mjs
 node tests/browser/cloud-s3.mjs
 node tests/browser/sync.mjs
 node tests/browser/sync-offline.mjs
+node tests/browser/sync-restart.mjs
 node tests/browser/studio.mjs
 node tests/browser/planner.mjs
 node tests/browser/team.mjs

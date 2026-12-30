@@ -52,13 +52,29 @@ Depuis la racine, exécuter `node tests/browser/sync-lab.mjs` et ouvrir l’adre
 3. Pour créer une copie indépendante, choisir **Garder les deux notes**. Pour intégrer des modifications, ajuster **Votre texte** et choisir **Publier sur la version comparée**. Si la tête a changé, comparer à nouveau. La branche antérieure reste accessible depuis **Historique et branches** puis **Comparer**.
 4. Utiliser **Télécharger mon texte** pour conserver une copie en clair du texte affiché, sans historique. Protéger cette copie. Avant fermeture ou verrouillage, attendre **Brouillon enregistré sur cet appareil** ou télécharger la saisie si le stockage échoue.
 
-[La page](sync.html) et [ses actions](sync.js) ne sont servies ensemble que par le [lanceur du laboratoire](../../tests/browser/sync-lab.mjs). Le serveur garde en mémoire l’enveloppe et les objets chiffrés jusqu’à Ctrl+C. Les fenêtres partagent une clé et les mêmes droits. Il n’existe ni récupération du mot de passe, ni authentification individuelle, ni stockage serveur persistant. Ce parcours est distinct du pilote de copies Drive.
+[La page](sync.html) et [ses actions](sync.js) ne sont servies ensemble que par le [lanceur du laboratoire](../../tests/browser/sync-lab.mjs). Par défaut, le serveur garde en mémoire l’enveloppe et les objets chiffrés jusqu’à Ctrl+C. Les fenêtres partagent une clé et les mêmes droits. Il n’existe ni récupération du mot de passe, ni authentification individuelle. Ce parcours est distinct du pilote de copies Drive.
 
 
 ### Brouillons hors ligne
 
 Une fois la note ouverte, couper le réseau puis modifier son texte. [Le stockage local](sync-drafts.js) confirme le brouillon après validation de la transaction IndexedDB. Le texte, le nom et la révision de départ sont chiffrés avec la clé de l’espace. Limite de 2 Mio par note. Le profil conserve un brouillon par note et un emplacement pour une nouvelle note. Une écriture provenant d’un onglet périmé échoue, même après effacement du brouillon. En cas d’erreur ou de quota dépassé, télécharger le texte avant de quitter.
 
-Après reconnexion au **même serveur toujours actif**, ouvrir la même adresse dans le même profil et saisir le mot de passe. Une note non publiée réapparaît directement. Pour une note existante, la sélectionner dans la liste. Si une autre personne a publié une version entre-temps, comparer les textes avant de choisir. Le brouillon reste local jusqu’à une publication explicite. Aucune transmission automatique à la reconnexion.
+Après reconnexion au **même serveur actif ou repris**, ouvrir la même adresse dans le même profil et saisir le mot de passe. Une note non publiée réapparaît directement. Pour une note existante, la sélectionner dans la liste. Si une autre personne a publié une version entre-temps, comparer les textes avant de choisir. Le brouillon reste local jusqu’à une publication explicite. Aucune transmission automatique à la reconnexion.
 
-Le lancement à froid et le déverrouillage exigent une connexion. Le verrouillage efface la vue, pas les brouillons confirmés. L’arrêt du serveur supprime l’enveloppe et rend les brouillons inaccessibles, même si les données chiffrées restent sur disque. Exporter les textes à conserver avant Ctrl+C.
+Le lancement à froid et le déverrouillage exigent une connexion. Le verrouillage efface la vue, pas les brouillons confirmés. En mode éphémère, l’arrêt du serveur supprime l’enveloppe et rend les brouillons inaccessibles, même si les données chiffrées restent sur disque. Exporter les textes à conserver avant Ctrl+C.
+
+### Reprendre le serveur après arrêt
+
+Le mode persistant est facultatif. Sur Linux, réserver deux ports consécutifs libres et un **nouveau** dossier hors dépôt, sous un parent personnel accessible en écriture. Depuis la racine, avec Node 22.23.4, exécuter une fois la commande suivante.
+
+```bash
+node tests/browser/sync-lab.mjs --init "$HOME/guuu-essai-notes" 18765
+```
+
+Ouvrir l’adresse affichée, créer un espace de test puis enregistrer une version. Le navigateur chiffre les notes et leur historique avant envoi. Le [stockage SQLite](../../tests/browser/sync-store.mjs) conserve l’enveloppe et les objets chiffrés. Les identifiants opaques, chemins, tailles, empreintes et ports restent visibles. Les sondes de qualification restent en mémoire. Le brouillon demeure exclusivement dans le profil de navigateur. Après Ctrl+C ou une interruption du processus, relancer avec le **même** dossier.
+
+```bash
+node tests/browser/sync-lab.mjs --resume "$HOME/guuu-essai-notes"
+```
+
+Retrouver le même profil, l’adresse exacte et le mot de passe de test. Le premier port sert la page et le suivant le fournisseur local. Sans les deux ports disponibles, libérer les ports avant de reprendre. En cas de refus, vérifier le chemin absolu, le propriétaire, les droits privés et l’absence d’une autre instance. Si l’état est dégradé, conserver le dossier intact et repartir d’une sauvegarde vérifiée. Éviter toute réinitialisation. Le contrôle d’intégrité détecte les altérations accidentelles. Il ne détecte pas le retour à une ancienne base complète ou la falsification avec recalcul des empreintes. Cette persistance de laboratoire ne remplace pas une sauvegarde indépendante et ne résiste pas à un poste compromis.

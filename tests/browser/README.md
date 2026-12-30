@@ -167,14 +167,20 @@ Sur un compte Windows vierge du runner GitHub uniquement, `rc58-dpapi.ps1` ajout
 
 Après préparation de Chromium, lancer `node tests/browser/cloud-s3.mjs`. Deux contextes vierges partagent une clé documentaire éphémère. Le test signe les requêtes pour `docs.s3.example.invalid` puis réécrit cette seule origine vers le [fournisseur en mémoire](s3-provider.mjs). Page et stockage utilisent deux ports HTTP distincts sur 127.0.0.1. Chromium gère les prévols OPTIONS et l’exposition des ETag. Le fournisseur vérifie le corps et la signature SigV4 pour le nom logique. Il ne reproduit ni TLS distant ni IAM.
 
-Le test synchronise les deux auteurs juste avant le remplacement conditionnel. Une seule tête gagne, la branche concurrente reste lisible. Une coupure après écriture doit laisser une seule nouvelle version. La qualification échoue si les préconditions sont ignorées ou l’ETag caché. Les données sont fictives et disparaissent à l’arrêt.
+Le test synchronise les deux auteurs juste avant le remplacement conditionnel. Une seule tête gagne, la branche concurrente reste lisible. Une coupure après écriture doit laisser une seule nouvelle version. La qualification échoue si les préconditions sont ignorées ou l’ETag caché. Dans cette recette, les données sont fictives et disparaissent à l’arrêt.
 
 ### Résolution de conflits
 
-Lancer `node tests/browser/sync-lab.mjs` pour la [recette à deux fenêtres](../../portable/documents/README.md#comparer-deux-versions-dans-le-navigateur). Le premier navigateur crée une enveloppe chiffrée de 184 octets. Le [serveur local](sync-lab.mjs) accepte cette initialisation une seule fois et ne conserve aucun état sur disque. L’adresse et les données de test sont temporaires.
+Lancer `node tests/browser/sync-lab.mjs` pour la [recette à deux fenêtres](../../portable/documents/README.md#comparer-deux-versions-dans-le-navigateur). Le premier navigateur crée une enveloppe chiffrée de 184 octets. Le [serveur local](sync-lab.mjs) accepte cette initialisation une seule fois. Sans option, il ne conserve aucun état sur disque.
 
 Après installation de Playwright, lancer `node tests/browser/sync.mjs`. Le test contrôle deux profils dont un écran de 390 pixels, le refus d’une autre origine et d’un mot de passe incorrect, la comparaison périmée, la récupération après fermeture, la copie indépendante, la publication conditionnelle et le verrouillage pendant une lecture.
 
 ### Hors ligne
 
 Lancer `node tests/browser/sync-offline.mjs` après préparation de Chromium. Le [test](sync-offline.mjs) coupe le réseau d’un profil, ferme la page après confirmation, modifie la note depuis un autre profil puis contrôle la comparaison à la réouverture. Il vérifie aussi les brouillons de nouvelles notes, le refus des onglets périmés, l’isolation des espaces et l’absence de marqueurs en clair. Une exception `QuotaExceededError` est injectée sur une écriture IndexedDB pour contrôler l’avertissement et relire le dernier brouillon confirmé.
+
+### Redémarrage du serveur
+
+Le [mode persistant](../../portable/documents/README.md#reprendre-le-serveur-après-arrêt) utilise [sync-store.mjs](sync-store.mjs) et deux ports fixes sur 127.0.0.1. Les sondes de qualification sont exclues de la base et de l’inventaire, avec un maximum de 128 sondes en mémoire. Le dossier de données est généré hors dépôt et réservé aux tests.
+
+Depuis la racine, lancer `node tests/browser/sync-restart.mjs` sous Linux. Le test crée des profils et une base temporaires, tue le processus du laboratoire avec SIGKILL, ferme Chromium puis redémarre les deux. Il vérifie le refus du mauvais mot de passe, les deux révisions, le brouillon réservé au profil initial, les permissions, le rejet des liens symboliques et le refus d’un objet altéré. Il ne simule pas une panne électrique.
