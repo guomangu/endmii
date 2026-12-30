@@ -1,7 +1,7 @@
 // Recovery to a separate laboratory. Neither server is started.
 import {execFileSync} from 'node:child_process'
-import {closeSync,constants,fsyncSync,linkSync,lstatSync,mkdirSync,mkdtempSync,
-  openSync,readFileSync,readdirSync,realpathSync,rmdirSync,rmSync,unlinkSync} from 'node:fs'
+import {constants,lstatSync,readFileSync,realpathSync} from 'node:fs'
+import {publishRebuild} from './rebuild-publish.mjs'
 import {dirname,isAbsolute,join,resolve,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {isDeepStrictEqual} from 'node:util'
@@ -17,72 +17,28 @@ import {teamClient} from './client.mjs'
 function check(ok){
   if(!ok) throw Error('Reconstruction refusée.')
 }
-function destination(dir,sources){
-  check(isAbsolute(dir) && resolve(dir)===dir && !lstatSync(dir,{throwIfNoEntry:false}))
+function destination(dir,sources,resume){
+  check(isAbsolute(dir) && resolve(dir)===dir && (resume || !lstatSync(dir,{throwIfNoEntry:false})))
   const parent=dirname(dir)
   check(realpathSync(parent)===parent && !sources.some(path=>dir.startsWith(path+sep)))
   const stat=lstatSync(parent)
   check(stat.isDirectory() && stat.uid===process.getuid() && (stat.mode&0o7777)===0o700)
 }
-async function rebuild(old,archive,requested,kits,directory,portText){
-  check(process.argv.length===8 && /^[1-9]\d{3,4}$/.test(portText))
+async function rebuild(resume,old,archive,requested,kits,directory,portText){
+  check(process.argv.length===(resume?9:8) && /^[1-9]\d{3,4}$/.test(portText))
   const port=Number(portText)
   check(port>=1024 && port<=65535 && kits!==directory)
   const number=requested==='latest'?undefined:Number(requested)
   check(number===undefined || (Number.isSafeInteger(number) && number>=0 && String(number)===requested))
-  for(const dir of [kits,directory]) destination(dir,[old,archive])
-  const {history,operations}=await readRecovery(old,archive,number)
-  const temporary=[]
-  function stage(dir){
-    const root=mkdtempSync(join(dirname(dir),'.guuu-rebuild-'))
-    temporary.push(root)
-    return join(root,'data')
-  }
+  for(const dir of [kits,directory]) destination(dir,[old,archive],resume)
+  check(!kits.startsWith(directory+sep) && !directory.startsWith(kits+sep))
+  const {history,operations,key}=await readRecovery(old,archive,number)
   try{
-    const provision=stage(kits),database=stage(directory)
-    await build(history,operations,provision,database,port)
-    publish([[provision,kits],[database,directory]])
+    const {digest,revision}=history
+    await publishRebuild({kits,directory,port,digest,revision,key,resume,
+      build:(provision,database)=>build(history,operations,provision,database,port)})
   }finally{
     for(const op of operations) op.bytes.fill(0)
-    for(const root of temporary) rmSync(root,{recursive:true,force:true})
-  }
-}
-
-function sync(path){
-  const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW)
-  try{fsyncSync(fd)}finally{closeSync(fd)}
-}
-
-// Reserve both names exclusively before exposing any file. Never recursively
-// remove a public destination or remove anything we did not create.
-function publish(pairs){
-  const owned=[]
-  try{
-    for(const [,dir] of pairs){
-      mkdirSync(dir,{mode:0o700})
-      owned.push([dir,lstatSync(dir)])
-    }
-    for(const [source,dir] of pairs){
-      for(const name of readdirSync(source)){
-        const file=join(source,name),target=join(dir,name)
-        const stat=lstatSync(file)
-        check(stat.isFile() && stat.nlink===1 && (stat.mode&0o7777)===0o600)
-        sync(file)
-        linkSync(file,target)
-        owned.push([target,stat])
-        unlinkSync(file)
-      }
-      sync(dir)
-      sync(dirname(dir))
-    }
-  }catch(error){
-    for(const [path,stat] of owned.reverse()){
-      const current=lstatSync(path,{throwIfNoEntry:false})
-      if(current?.ino===stat.ino && current.dev===stat.dev){
-        try{if(stat.isDirectory()) rmdirSync(path); else unlinkSync(path)}catch{}
-      }
-    }
-    throw error
   }
 }
 
@@ -113,7 +69,7 @@ async function build(history,operations,kits,directory,port){
   let key
   try{key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt'])}
   finally{raw.fill(0)}
-  const state=browserState({directory,port,create:true,selective:true})
+  const state=browserState({directory,port,create:true,selective:true},true)
   const store=openStore(state.path,state)
   let client
   try{
@@ -135,9 +91,10 @@ async function build(history,operations,kits,directory,port){
   }finally{client?.close();store.close()}
 }
 try{
-  await rebuild(...process.argv.slice(2))
+  const resume=process.argv[2]==='--resume'
+  await rebuild(resume,...process.argv.slice(resume?3:2))
   console.log('Reconstruction terminée dans un espace indépendant.')
 }catch{
-  console.error('Reconstruction refusée. Vérifiez les sources, la révision et les destinations vierges.')
+  console.error('Reconstruction refusée. Vérifiez les sources, la révision et les destinations. Pour reprendre une publication interrompue, ajoutez --resume avant les mêmes arguments.')
   process.exitCode=1
 }
