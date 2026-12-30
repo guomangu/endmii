@@ -61,6 +61,38 @@ function prepareLayer({nodes,color}){
   }
 }
 
+// Invalidate the entire canvas, including ink outside Chromium's previous
+// glyph damage bounds. Flush the empty surface and then the masked surface
+// separately. visibility:hidden or display:none can blur a focused control.
+async function repaintMaskedPage(){
+  const root=document.documentElement
+  const focus=document.activeElement
+  const x=scrollX,y=scrollY
+  const initial=getComputedStyle(root)
+  const {opacity,clipPath,backgroundColor}=initial
+  const blank=backgroundColor==='rgb(0, 0, 0)'?'rgb(255, 255, 255)':'rgb(0, 0, 0)'
+  const style=document.createElement('style')
+  const freeze=':root{transition:none!important}'
+  const frames=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  const unchanged=()=>document.documentElement===root && document.activeElement===focus &&
+    scrollX===x && scrollY===y
+  try{
+    style.textContent=freeze+':root{opacity:0!important;clip-path:inset(50%)!important;background:'+blank+'!important}'
+    document.head.append(style)
+    await frames()
+    const hidden=getComputedStyle(root)
+    if(!unchanged() || hidden.opacity!=='0' || hidden.clipPath!=='inset(50%)' ||
+        hidden.backgroundColor!==blank) return false
+    style.textContent=freeze
+    await frames()
+    const restored=getComputedStyle(root)
+    return unchanged() && restored.opacity===opacity && restored.clipPath===clipPath &&
+      restored.backgroundColor===backgroundColor
+  }finally{
+    style.remove()
+  }
+}
+
 export async function captureScreen(page,options={}){
   const sensitive=/GUUU_PRIVATE_CANARY_|X-Amz-Signature=|#(?:link|access|pair|invite)=/i
   const fields=page.locator('input:visible, textarea:visible, select:visible')
@@ -102,7 +134,7 @@ export async function captureScreen(page,options={}){
     }finally{
       await Promise.all(nodes.map(node=>node.dispose()))
     }
-    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+    requireMask(await page.evaluate(repaintMaskedPage))
     await verify()
     const image=await page.screenshot({...settings,mask:[marked],style:(settings.style||'')+'\n'+rule})
     await verify()
