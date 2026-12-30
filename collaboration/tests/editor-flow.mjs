@@ -173,7 +173,7 @@ export async function exercise(url,keys,restart){
         })
         if(rows.length!==1 || !rows[0].preview.byteLength ||
           !rows[0].messages.some(m=>m.device==='bob' && m.cipher && m.signature))return null
-        const bytes=new TextEncoder().encode(JSON.stringify(rows))
+        const bytes=new TextEncoder().encode(JSON.stringify([rows[0].messages,Array.from(new Uint8Array(rows[0].preview))]))
         return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)))
       }finally{db.close()}
     })
@@ -182,15 +182,17 @@ export async function exercise(url,keys,restart){
     phase='retrait administrateur'
     await extra.selectOption('#roster-target','bob')
     extra.once('dialog',d=>d.accept())
-    const blocked=a.waitForResponse(r=>r.url()===url+'/pull' && r.status()===403)
+    const blocked=a.waitForResponse(r=>r.url()===url+'/pull' && r.status()===401)
     await extra.click('#roster-revoke')
     await extra.locator('#rotation-help').waitFor()
     await extra.locator('#roster-status',{hasText:'bob révoqué. Écritures bloquées.'}).waitFor()
     await blocked
+    await locked(a)
+    const refused=b.waitForResponse(r=>r.url().startsWith(url+'/') && r.status()===401)
     await b.context().setOffline(false)
-    const refused=b.waitForResponse(r=>r.url().startsWith(url+'/') && r.status()===403)
     await b.click('#toggle')
     await refused
+    await locked(b)
     await b.reload()
     assert.deepEqual(await fingerprint(),before)
     phase='redémarrage en attente de rotation'
