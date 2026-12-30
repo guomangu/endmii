@@ -192,3 +192,7 @@ Après installation de Chromium, lancer `node tests/browser/sync-archive.mjs` po
 ## Coédition dans les navigateurs
 
 Après installation des modules navigateur, équipe et studio, lancer `node tests/browser/team-clients.mjs`. Le [test](team-clients.mjs) provisionne des kits jetables hors serveur et ouvre trois profils auteurs et un lecteur. Il contrôle les trames JSON, la vérification indépendante des signatures, les refus HTTP, la coupure réseau, la convergence, l’export privé et la rotation après retrait de Bob. Les profils et kits temporaires sont supprimés à la fin. Voir la [recette manuelle](../team/README.md#trois-profils-chiffrés).
+
+### Reprise des profils collaboratifs
+
+Lancer `node tests/browser/team-restart.mjs` avec les mêmes dépendances. Le [test](team-restart.mjs) utilise uniquement des profils persistants temporaires et le [relais de laboratoire](../team/README.md#reprise-des-profils-et-du-relais). Il tue le serveur après validation mais avant remise de l’accusé au client, provoque un arrêt brutal des processus Chromium de test via CDP, puis vérifie le rejeu identique et la convergence. Il intercale une frappe au milieu de deux mises à jour reçues, contrôle le verrou inter-onglets, injecte une exception de quota IndexedDB et vérifie la copie privée après retrait ainsi que la quarantaine après reprise. Une panne électrique réelle n’est pas simulée.
