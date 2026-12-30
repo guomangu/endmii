@@ -62,8 +62,11 @@ try{
   await wait(admin,'item',item)
   await wait(a,'cell',cell)
   assert.equal(await field(b,'paragraph').inputValue(),marker+' 🌿')
+  await b.waitForFunction(()=>document.querySelector('#durability').textContent.includes('enregistrée'))
+  // A fresh page must replay the encrypted outbox against the remote prefix.
   await b.context().setOffline(false)
-  await b.click('#sync')
+  await b.reload()
+  await b.setInputFiles('#kit',join(kits,'bob-1.json'))
   const merged='Début '+marker+' 🌿'
   const verify=page=>Promise.all(Object.entries({paragraph:merged,heading,item,cell})
     .map(([name,value])=>wait(page,name,value)))
