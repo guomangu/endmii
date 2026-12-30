@@ -4,8 +4,8 @@ import {closeSync,constants,fstatSync,fsyncSync,lstatSync,mkdirSync,openSync,rea
   readdirSync,realpathSync,renameSync,unlinkSync,writeFileSync} from 'node:fs'
 import {dirname,isAbsolute,join,resolve,sep} from 'node:path'
 import {pathToFileURL} from 'node:url'
-import {backupAdmin,withTrustLock} from './browser-rotate.mjs'
-import {capture,install,release} from './browser-archive.mjs'
+import {backupAdmin,withTrustLock,readFlow,writeFlow} from './browser-rotate.mjs'
+import {capture,install,release,handoffState} from './browser-archive.mjs'
 
 const max=128*1024*1024
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
@@ -74,11 +74,35 @@ export function verifyArchive(kits,source){
 
 const freezeReceipt=witness=>encode(['GUUU-team-source-frozen-v1',digest(witness)])
 
-export function backup(mode,kits,source,destination){
-  check(['save','transfer','restore','activate'].includes(mode))
-  check(mode==='activate' ? destination===undefined : typeof destination==='string')
+// The journal is private to the trusted workstation. Bind a reservation to
+// both the canonical path and the actual SQLite file, not just its contents.
+function binding(directoryPath,file){
+  directory(directoryPath)
+  const stat=lstatSync(join(directoryPath,file),{bigint:true})
+  check(stat.isFile() && stat.nlink===1n)
+  return digest(encode([directoryPath,String(stat.dev),String(stat.ino)]))
+}
+const flowPayload=record=>encode(['GUUU-team-handoff-v1',record])
+function recordFlow(kits,admin,record){
+  const signature=sign(null,flowPayload(record),admin.privateKey).toString('base64')
+  writeFlow(kits,{...record,signature})
+}
+function verifiedFlow(kits){
+  const stored=readFlow(kits)
+  if(stored===null) return null
+  const {signature,...record}=stored
+  const admin=backupAdmin(kits,record.epoch,true)
+  check(record.doc===admin.doc && typeof signature==='string' &&
+    verify(null,flowPayload(record),admin.publicKey,Buffer.from(signature,'base64')))
+  return record
+}
+
+export function backup(mode,kits,source,destination,checkpoint=()=>{}){
+  check(['save','transfer','restore','activate','resume-transfer','resume-activate'].includes(mode))
+  const opening=mode==='activate' || mode==='resume-activate'
+  check(opening ? destination===undefined : typeof destination==='string')
   // Never create an archive, destination or lock inside another input.
-  const paths=mode==='activate'?[kits,source]:[kits,source,destination]
+  const paths=opening?[kits,source]:[kits,source,destination]
   for(const [index,path] of paths.entries()){
     check(isAbsolute(path) && resolve(path)===path)
     check(paths.every((other,i)=>index===i || path!==other && !path.startsWith(other+sep)))
@@ -87,7 +111,13 @@ export function backup(mode,kits,source,destination){
   const current=join(kits,'.backup-current.json')
   const origin=join(kits,'.backup-origin.json')
   return withTrustLock(kits,()=>{
+    if(mode==='restore'){
+      install(verifyArchive(kits,source).bytes,destination)
+      return
+    }
+    let flow=verifiedFlow(kits)
     if(mode==='save' || mode==='transfer'){
+      check(!flow || flow.phase==='done' && flow.target===binding(source,'team.sqlite'))
       // The ordinary manifest authorizes inspection only. The independent
       // transfer receipt is signed strictly AFTER the source is frozen.
       check(!readdirSync(kits).includes('.backup-origin.json'))
@@ -108,39 +138,91 @@ export function backup(mode,kits,source,destination){
         write(stage,witness)
         renameSync(stage,current)
         sync(kits)
+        if(mode==='transfer'){
+          flow={phase:'freezing',doc,epoch,witness:digest(witness),image:fields.digest,
+            source:binding(source,'team.sqlite'),archive:binding(destination,'archive.sqlite')}
+          recordFlow(kits,admin,flow)
+        }
         return true
       }
-      if(mode==='save') persist(capture(source))
+      if(mode==='save') return persist(capture(source))
+      capture(source,true,persist)
+      checkpoint('frozen')
+    }
+    check(flow)
+    if(mode==='transfer' || mode==='resume-transfer'){
+      check(['freezing','frozen'].includes(flow.phase))
+      check(flow.source===binding(source,'team.sqlite') && flow.archive===binding(destination,'archive.sqlite'))
+      const witness=read(current)
+      const manifest=validate(kits,witness)
+      check(flow.witness===digest(witness) && manifest.digest===flow.image &&
+        read(join(destination,'manifest.json')).equals(witness) &&
+        digest(verifyArchive(kits,destination).bytes)===flow.image &&
+        handoffState(source,flow.image)==='frozen')
+      const admin=backupAdmin(kits,flow.epoch)
+      const signature=sign(null,freezeReceipt(witness),admin.privateKey)
+      if(readdirSync(kits).includes('.backup-origin.json')) check(read(origin,64).equals(signature))
       else{
-        capture(source,true,persist)
-        write(origin,sign(null,freezeReceipt(witness),admin.privateKey))
+        check(flow.phase==='freezing')
+        write(origin,signature)
         sync(kits)
       }
+      recordFlow(kits,admin,{...flow,phase:'frozen'})
       return
     }
-    if(mode==='restore'){
-      install(verifyArchive(kits,source).bytes,destination)
+
+    const target=binding(source,'team.sqlite')
+    if(mode==='resume-activate'){
+      check(flow.target===target && ['activating','consuming','done'].includes(flow.phase))
+    }else check(flow.phase==='frozen')
+    const admin=backupAdmin(kits,flow.epoch)
+    const state=handoffState(source,flow.image)
+    if(flow.phase==='done'){
+      check(state==='active')
       return
     }
-    const witness=read(current)
-    const manifest=validate(kits,witness)
-    check(verify(null,freezeReceipt(witness),manifest.publicKey,read(origin,64)))
-    release(source,({bytes,doc,epoch,publicKey})=>{
-      const expected=validate(kits,read(current))
-      return expected.id===manifest.id && expected.doc===doc && expected.epoch===epoch &&
-        expected.publicKey===publicKey && digest(bytes)===expected.digest
-    })
-    // Consume only after the durable release. A crash leaves the lock in
-    // place so another destination cannot be automatically activated.
-    unlinkSync(origin)
-    unlinkSync(current)
-    sync(kits)
+    if(flow.phase!=='consuming'){
+      const witness=read(current)
+      const manifest=validate(kits,witness)
+      check(digest(witness)===flow.witness && manifest.digest===flow.image &&
+        verify(null,freezeReceipt(witness),manifest.publicKey,read(origin,64)))
+      if(state==='ready'){
+        // Reserve before changing the destination. Once reserved, the same
+        // transfer cannot be presented to another restored database.
+        if(flow.phase==='frozen'){
+          flow={...flow,phase:'activating',target}
+          recordFlow(kits,admin,flow)
+        }
+        release(source,({bytes,doc,epoch,publicKey})=>{
+          check(read(current).equals(witness) && binding(source,'team.sqlite')===target)
+          return manifest.doc===doc && manifest.epoch===epoch &&
+            manifest.publicKey===publicKey && digest(bytes)===manifest.digest
+        })
+        checkpoint('active')
+      }else check(state==='active' && flow.phase==='activating')
+      flow={...flow,phase:'consuming'}
+      recordFlow(kits,admin,flow)
+    }
+    check(handoffState(source,flow.image)==='active')
+    const names=readdirSync(kits)
+    if(names.includes('.backup-origin.json')){
+      const witness=read(current)
+      check(digest(witness)===flow.witness && verify(null,freezeReceipt(witness),admin.publicKey,read(origin,64)))
+      unlinkSync(origin)
+      sync(kits)
+    }
+    if(names.includes('.backup-current.json')){
+      check(digest(read(current))===flow.witness)
+      unlinkSync(current)
+      sync(kits)
+    }
+    recordFlow(kits,admin,{...flow,phase:'done'})
   })
 }
 
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   try{
-    check(process.argv.length===(process.argv[2]==='activate'?5:6))
+    check(process.argv.length===(['activate','resume-activate'].includes(process.argv[2])?5:6))
     backup(...process.argv.slice(2))
     console.log(process.argv[2]==='transfer'?'Transfert préparé. Source gelée en quarantaine.':'Opération locale validée.')
   }catch{
