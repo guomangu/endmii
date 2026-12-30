@@ -53,3 +53,5 @@ Après installation de Playwright et Chromium comme dans [la CI](../ci.sh), exé
 Dépendances de laboratoire épinglées le 30 décembre 2026 dans [le verrou npm](package-lock.json). [PDF.js](https://mozilla.github.io/pdf.js/) 6.5.438 (Apache-2.0), [jsPDF](https://github.com/parallax/jsPDF) 4.2.1 (MIT) et [esbuild](https://github.com/evanw/esbuild) 0.28.2 (MIT). Vérifier à nouveau licences, avis et dépendances transitives avant toute distribution.
 
 Pour les projets, [ical.js](https://github.com/kewisch/ical.js) 2.2.1 (MPL-2.0), [Temporal](https://github.com/js-temporal/temporal-polyfill) 0.5.1 (ISC) et [SortableJS](https://github.com/SortableJS/Sortable) 1.15.7 (MIT) sont réservés au laboratoire.
+
+Le Studio affiche et conserve les identifiants du champ ICS `X-GUUU-PARTICIPANTS`. Les rappels locaux se règlent uniquement dans [Équipe](../../portable/team/README.md#participants-et-rappels-locaux).

@@ -359,3 +359,5 @@ Exécuter `node --test tests/team/task-description.test.mjs tests/team/project-d
 ### Agenda partagé
 
 Le [parcours multi-profils](../../portable/team/README.md#agenda-partagé) utilise une révision globale indépendante des tâches. Vérifier le contrôle des conflits et la réouverture avec `node --test tests/studio/calendar.test.mjs tests/team/project-calendar.test.mjs` puis `node tests/browser/team-calendar.mjs`. Une opération v8 signe et chiffre l’ensemble des événements. Les identités existantes doivent être conservées. L’agenda apparaît vide à la lecture des projets antérieurs à son introduction. Utiliser des clients de même version pour écrire et relire les nouvelles opérations.
+
+Le [test des rappels](reminders.test.mjs) vérifie les horaires et les acquittements indépendants avec `node --test tests/team/reminders.test.mjs`. Voir le [parcours des participants](../../portable/team/README.md#participants-et-rappels-locaux).
