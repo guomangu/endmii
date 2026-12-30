@@ -328,7 +328,7 @@ node tests/team/browser-server.mjs --resume "$nouvel_etat"
 
 Ouvrir l’adresse affichée dans un profil vierge avec le seul fichier `admin-1.json` des **nouveaux** kits. Vérifier le texte et la provenance déclarée, qui indique la version et l’empreinte SHA-256 de l’image SQLite signée. L’espace, le document, les jetons et toutes les clés sont neufs. Les profils de démonstration conservent des noms familiers mais représentent de nouvelles identités. Aucun kit n’est distribué automatiquement. Conserver tous les fichiers sur le poste de confiance et décider séparément de chaque remise de kit. Ne transmettre au relais ni le dossier des kits ni l’archive ni les exports.
 
-La nouvelle note commence avec une seule version chiffrée et signée par le nouvel administrateur, limitée à 64 000 unités UTF-16. La limite d’image est de 128 Mio. Les fils historiques restent consultables dans l’archive. Aucun ancien droit, invitation, appareil, curseur, instantané ni opération en attente n’est importé. La récupération est limitée aux données effectivement sauvegardées. Ne pas réutiliser un dossier partiellement créé après un échec.
+Pour le TXT, la nouvelle note commence avec une seule version chiffrée et signée par le nouvel administrateur, limitée à 64 000 unités UTF-16. La limite d’image est de 128 Mio. Les fils historiques restent consultables dans l’archive. Aucun ancien droit, invitation, appareil, curseur, instantané ni opération en attente n’est importé. La récupération est limitée aux données effectivement sauvegardées. Ne pas réutiliser un dossier partiellement créé après un échec.
 
 Valider avec `node --test tests/team/browser-history.test.mjs` et le [test sur profil vierge](../browser/README.md#reconstruction-après-perte-du-relais).
 
@@ -403,7 +403,9 @@ Utiliser la [commande de reconstruction](#reconstruire-après-perte-du-relais) a
 
 Chaque opération retenue est chiffrée avec la nouvelle clé et signée par le nouvel administrateur. Les attributions historiques indiquent l’appareil déclaré dans l’archive vérifiée. Les signatures originales restent dans cette archive. Un nom d’appareil identique dans le nouvel espace ne prouve aucune continuité d’identité. Revoir les affectations, les participants et les liens avant de remettre les kits. Une association à une note n’accorde aucun accès à son espace personnel.
 
-La reconstruction conserve les limites de taille et de nombre d’opérations du laboratoire. L’ajout de la provenance peut faire dépasser une limite et entraîner un refus. Une archive proche de la limite peut laisser peu de place aux modifications. Ne jamais utiliser un dossier incomplet après interruption.
+Avant publication, la commande relit le nouveau journal et compare son état à la projection vérifiée. Chaque nom de dossier est réservé sans écrasement. Les fichiers sont publiés par liens physiques, le relais après les kits. Une erreur contrôlée annule les fichiers créés. Les deux dossiers ne constituent pas une transaction unique face à une coupure brutale. Dans ce cas, garder les dossiers privés, ne distribuer aucun kit et recommencer depuis l’archive avec deux nouveaux chemins.
+
+Le client vérifie le préfixe reconstruit entier avant de l’afficher, dans la limite de 32 Mio chiffrés. Les instantanés riches reconstruits sont revérifiés avec le journal sans accélération par preuve locale. La reconstruction conserve les limites de taille et de nombre d’opérations du laboratoire. L’ajout de la provenance peut faire dépasser une limite et entraîner un refus. Une archive proche de la limite peut laisser peu de place aux modifications. Ne jamais utiliser un dossier incomplet après interruption.
 
 Tester avec `node --test tests/team/recovery.test.mjs tests/team/browser-structured.test.mjs`, `node tests/browser/team-structured.mjs` et `node tests/browser/team-rebuild-media.mjs`.
 
