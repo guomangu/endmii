@@ -1,0 +1,266 @@
+//! Disposable v1 relay. Only the private test cluster is eligible.
+use axum::{
+    Json, Router,
+    body::to_bytes,
+    extract::{Request, State},
+    http::{HeaderMap, StatusCode as Status, header},
+    routing::post,
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use guuu_collaboration::{Error, Operation, Scope, append_session, pull_session};
+use hyper::server::conn::http1;
+use hyper_util::{rt::TokioIo, service::TowerToHyperService};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    env, fs, os::unix::fs::PermissionsExt, path::Path, process::ExitCode, sync::Arc, time::Duration,
+};
+use tokio::{net::TcpListener, sync::Semaphore, time::timeout};
+use tokio_postgres::{Client, Config, NoTls};
+
+const UNAVAILABLE: Status = Status::SERVICE_UNAVAILABLE;
+const INVALID: Status = Status::BAD_REQUEST;
+const SAFE_MAX: i64 = 9_007_199_254_740_991;
+
+#[derive(Clone)]
+struct Relay {
+    host: String,
+    socket: String,
+}
+
+impl Relay {
+    async fn connect(&self) -> Result<Client, Status> {
+        let path = Path::new(&self.socket);
+        if !self.socket.starts_with("/tmp/guuu-pg-")
+            || path.parent() != Some(Path::new("/tmp"))
+            || path.canonicalize().map_err(|_| UNAVAILABLE)? != path
+            || fs::metadata(path)
+                .map_err(|_| UNAVAILABLE)?
+                .permissions()
+                .mode()
+                & 0o777
+                != 0o700
+        {
+            return Err(UNAVAILABLE);
+        }
+        let (db, conn) = Config::new()
+            .host_path(path).user("guuu").dbname("guuu").port(5432)
+            .options("-c statement_timeout=4000 -c lock_timeout=3000 -c idle_in_transaction_session_timeout=5000")
+            .connect(NoTls).await.map_err(|_| UNAVAILABLE)?;
+        tokio::spawn(async move {
+            let _ = conn.await;
+        });
+        let row = db
+            .query_one(
+                "SELECT current_setting('data_directory') = $1
+                AND current_setting('listen_addresses') = ''
+                AND current_setting('unix_socket_directories') = $2
+                AND inet_server_addr() IS NULL
+                AND current_setting('fsync') = 'on'
+                AND to_regclass('public.sessions') IS NOT NULL",
+                &[&format!("{}/data", self.socket), &self.socket],
+            )
+            .await
+            .map_err(|_| UNAVAILABLE)?;
+        if !row.try_get::<_, bool>(0).map_err(|_| UNAVAILABLE)? {
+            return Err(UNAVAILABLE);
+        }
+        Ok(db)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Publish {
+    org: String,
+    space: String,
+    doc: String,
+    device: String,
+    epoch: i64,
+    generation: i64,
+    channel: String,
+    operation: String,
+    v: i32,
+    cipher: String,
+    signature: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Read {
+    org: String,
+    space: String,
+    doc: String,
+    device: String,
+    epoch: i64,
+    generation: i64,
+    channel: String,
+    after: i64,
+}
+
+fn status(error: Error) -> Status {
+    match error {
+        Error::Invalid => INVALID,
+        Error::Unauthenticated => Status::UNAUTHORIZED,
+        Error::Forbidden | Error::Signature => Status::FORBIDDEN,
+        Error::Stale | Error::Conflict | Error::Divergent => Status::CONFLICT,
+        Error::Database(_) => UNAVAILABLE,
+    }
+}
+
+fn one(headers: &HeaderMap, name: header::HeaderName) -> Option<&str> {
+    let mut values = headers.get_all(name).iter();
+    let value = values.next()?.to_str().ok()?;
+    values.next().is_none().then_some(value)
+}
+
+fn authorize(req: &Request, host: &str) -> Result<[u8; 32], Status> {
+    let h = req.headers();
+    if req.uri().query().is_some() || req.uri().authority().is_some() {
+        return Err(INVALID);
+    }
+    if one(h, header::HOST) != Some(host)
+        || (h.contains_key(header::ORIGIN)
+            && one(h, header::ORIGIN) != Some(&format!("http://{host}")))
+    {
+        return Err(Status::FORBIDDEN);
+    }
+    if one(h, header::CONTENT_TYPE) != Some("application/json")
+        || h.contains_key(header::CONTENT_ENCODING)
+    {
+        return Err(Status::UNSUPPORTED_MEDIA_TYPE);
+    }
+    let token = one(h, header::AUTHORIZATION)
+        .and_then(|s| s.strip_prefix("Bearer "))
+        .ok_or(Status::UNAUTHORIZED)?;
+    if token.len() != 64
+        || !token
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+    {
+        return Err(Status::UNAUTHORIZED);
+    }
+    Ok(Sha256::digest(token.as_bytes()).into())
+}
+
+async fn append(State(relay): State<Relay>, req: Request) -> Result<Json<Value>, Status> {
+    let digest = authorize(&req, &relay.host)?;
+    let bytes = to_bytes(req.into_body(), 902_048)
+        .await
+        .map_err(|_| Status::PAYLOAD_TOO_LARGE)?;
+    let p: Publish = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+    if p.epoch > SAFE_MAX
+        || p.generation > SAFE_MAX
+        || p.signature.len() != 88
+        || p.cipher.len()
+            > if p.channel == "comment" {
+                18_000
+            } else {
+                900_000
+            }
+    {
+        return Err(INVALID);
+    }
+    let scope = Scope {
+        org: p.org,
+        space: p.space,
+        doc: p.doc,
+        device: p.device,
+        subject: String::new(),
+        epoch: p.epoch,
+        generation: p.generation,
+    };
+    let op = Operation {
+        op: p.operation,
+        channel: p.channel,
+        version: p.v,
+        payload: STANDARD.decode(p.cipher).map_err(|_| INVALID)?,
+        signature: STANDARD.decode(p.signature).map_err(|_| INVALID)?,
+    };
+    let mut db = relay.connect().await?;
+    let seq = append_session(&mut db, &digest, &scope, &op, None)
+        .await
+        .map_err(status)?;
+    Ok(Json(json!({"seq":seq})))
+}
+
+async fn pull(State(relay): State<Relay>, req: Request) -> Result<Json<Value>, Status> {
+    let digest = authorize(&req, &relay.host)?;
+    let bytes = to_bytes(req.into_body(), 2048)
+        .await
+        .map_err(|_| Status::PAYLOAD_TOO_LARGE)?;
+    let p: Read = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+    if p.epoch > SAFE_MAX || p.generation > SAFE_MAX || p.after > SAFE_MAX {
+        return Err(INVALID);
+    }
+    let scope = Scope {
+        org: p.org,
+        space: p.space,
+        doc: p.doc,
+        device: p.device,
+        subject: String::new(),
+        epoch: p.epoch,
+        generation: p.generation,
+    };
+    let mut db = relay.connect().await?;
+    let rows = pull_session(&mut db, &digest, &scope, &p.channel, p.after, 128)
+        .await
+        .map_err(status)?;
+    let messages:Vec<_>=rows.into_iter().map(|row|{
+        let op=row.operation;
+        json!({"org":scope.org,"space":scope.space,"doc":scope.doc,"generation":scope.generation,
+            "device":row.device,"epoch":row.epoch,"channel":op.channel,"operation":op.op,"v":op.version,
+            "cipher":STANDARD.encode(op.payload),"signature":STANDARD.encode(op.signature),"seq":row.seq})
+    }).collect();
+    Ok(Json(
+        json!({"more":!messages.is_empty(),"messages":messages}),
+    ))
+}
+
+async fn serve() -> Result<(), Status> {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .map_err(|_| UNAVAILABLE)?;
+    let host = listener.local_addr().map_err(|_| UNAVAILABLE)?.to_string();
+    let relay = Relay {
+        host: host.clone(),
+        socket: env::var("PGHOST").map_err(|_| UNAVAILABLE)?,
+    };
+    timeout(Duration::from_secs(5), relay.connect())
+        .await
+        .map_err(|_| UNAVAILABLE)??;
+    let routes = Router::new()
+        .route("/append", post(append))
+        .route("/pull", post(pull))
+        .with_state(relay);
+    println!("http://{host}");
+    let slots = Arc::new(Semaphore::new(16));
+    loop {
+        let permit = slots
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| UNAVAILABLE)?;
+        let (stream, _) = listener.accept().await.map_err(|_| UNAVAILABLE)?;
+        let service = TowerToHyperService::new(routes.clone());
+        tokio::spawn(async move {
+            let _permit = permit;
+            let mut builder = http1::Builder::new();
+            builder
+                .keep_alive(false)
+                .max_headers(32)
+                .max_buf_size(16_384);
+            let conn = builder.serve_connection(TokioIo::new(stream), service);
+            let _ = timeout(Duration::from_secs(10), conn).await;
+        });
+    }
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    match serve().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::FAILURE,
+    }
+}
