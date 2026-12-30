@@ -421,6 +421,50 @@ async function afterRestart(){
   }finally{editor.close();reader.close()}
 }
 const pull={...scope,device:a.device,generation:1,epoch:1,channel:'text',after:0}
+// Observe the actual backends, not merely successful HTTP responses. A
+// transaction dropped on denial may still be finishing its queued rollback.
+async function idlePool(){
+  const until=performance.now()+2000
+  for(;;){
+    const [pids,idle]=sql(`SELECT array_agg(pid ORDER BY pid),
+      bool_and(state='idle' AND xact_start IS NULL)
+      FROM pg_stat_activity WHERE datname='guuu' AND application_name='guuu_relay'`).split('|')
+    const count=pids.match(/[0-9]+/g)?.length??0
+    assert.ok(count>=1 && count<=16,'Nombre de connexions du relais hors limites')
+    if(idle==='t')return pids
+    assert.ok(performance.now()<until,'Transaction PostgreSQL non libérée')
+    await wait(10)
+  }
+}
+async function parallelReads(){
+  const holder=spawn('psql',['-X','-w','-qAt','-v','ON_ERROR_STOP=1','-h',host,'-p','5432','-U','guuu','-d','guuu'],
+    {stdio:['pipe','pipe','ignore']})
+  const closed=once(holder,'close')
+  const lines=createInterface({input:holder.stdout})
+  const locked=once(lines,'line',{signal:AbortSignal.timeout(5000)})
+  try{
+    holder.stdin.write(`BEGIN;
+      SET LOCAL idle_in_transaction_session_timeout='30s';
+      SELECT 1 FROM public.spaces s JOIN public.documents d USING(org,space)
+      WHERE org='httpteam' AND space='shared' AND doc='note' FOR SHARE OF s,d;
+`)
+    assert.equal((await Promise.race([locked,closed.then(()=>[])]))[0],'1')
+    // Two waves of the maximum HTTP concurrency must finish under FOR SHARE.
+    await Promise.all(Array.from({length:32},async()=>{
+      const {messages}=await request('pull',a.token,pull)
+      assert.equal(messages.length,1)
+      assert.ok(messages[0].seq===1 && messages[0].signature===sent[0].signature)
+    }))
+    const pids=await idlePool()
+    await request('pull',a.token,pull)
+    assert.equal(await idlePool(),pids,'Connexion non réutilisée')
+    await refused('pull',b.token,pull,[401,403])
+    await idlePool()
+  }finally{
+    holder.stdin.end('ROLLBACK;\n')
+    assert.equal((await closed)[0],0)
+  }
+}
 const s3=await objects(privateValues,confidential)
 try{
 await withServer(async()=>{
@@ -458,10 +502,21 @@ await withServer(async()=>{
     await refused('pull',a.token,pull,[400,403],{host:'foreign.invalid'})
     await refused('pull',a.token,pull,[400,403],{origin:'https://foreign.invalid'})
   }finally{alice.close();bob.close()}
+  await parallelReads()
   await structured.publish()
   await livePresence()
+  // Restart only PostgreSQL first. The first request on the same relay must
+  // reauthenticate and read the committed ciphertext without any HTTP retry.
+  await restartCluster()
+  const resumed=client(a)
+  try{
+    await resumed.sync()
+    assert.equal(resumed.text,text)
+    assert.equal(resumed.after,1)
+    await refused('pull',b.token,pull,[401,403])
+    await idlePool()
+  }finally{resumed.close()}
 })
-await restartCluster()
 await withServer(async()=>{
   await afterRestart()
   const fresh=client(a)
