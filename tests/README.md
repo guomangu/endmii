@@ -154,3 +154,5 @@ La [copie personnelle vers équipe](browser/README.md#transfert-personnel) est c
 Le [transfert riche](../portable/documents/README.md#transfert-riche-dans-les-deux-sens) crée une copie indépendante. La [navigation locale entre Documents et Équipe](../portable/team/README.md) exige l’option `--team` et verrouille chaque session avant de changer d’espace.
 
 Le [transfert Drive vers Notes](../portable/documents/README.md#transférer-une-version-du-drive-vers-les-notes) est vérifié par `node tests/browser/drive-transfer.mjs` après installation des dépendances des pilotes.
+
+Le [journal PDF partagé](team/README.md) fonctionne uniquement dans le pilote local avec les kits de test.

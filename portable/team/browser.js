@@ -548,7 +548,10 @@ async function stage(s) {
 function reflect(s) {
   if (active!==s || s.dirty || s.composing || s.rotating || s.blocked || el('workspace').hidden) return
   if(s.client.pdf) return pdfControls(s)
-  if(s.client.rich) return reflectRich(s)
+  if(s.client.rich){
+    if(s.pdfFrame) removePdf(s)
+    return reflectRich(s)
+  }
   const text=s.client.text
   if (editor.value!==text) {
     invalidateSelection()
@@ -584,6 +587,7 @@ async function tick(s) {
   } catch(error) {
     if (s!==active || s.rotating) return
     const reason=relayError(error)
+    if(error.code==='BAD_PDF_SUFFIX') return stop(s,'Annotation incompatible. Seul le début validé du journal PDF est affiché en lecture seule.')
     if (reason) stop(s,reason+' Téléchargez votre copie avant de fermer.')
     else if (error.name==='QuotaExceededError') stop(s,'Quota local dépassé. Téléchargez votre texte avant de fermer.')
     else if (staging) stop(s,'Modification interrompue. Téléchargez votre texte avant de rouvrir le kit.')
@@ -812,6 +816,14 @@ kit.onchange = async () => {
     try {
       await s.client.sync(); await pullComments(s)
     } catch (error) {
+      if(active===s && error.code==='BAD_PDF_SUFFIX' && s.client.pdf){
+        el('workspace').hidden=false
+        el('start').hidden=true
+        el('admin').hidden=true
+        openPdf(s)
+        stop(s,'Annotation incompatible. Seul le début validé du journal PDF est affiché en lecture seule.')
+        return
+      }
       if (active!==s || !outbox.size) throw error
       preview=await outbox.preview()
       if (typeof preview!=='string') throw error
@@ -1165,11 +1177,15 @@ function removePdf(s){
   el('pdf-info').textContent=''
   el('pdf-panel').hidden=el('pdf-start').hidden=true
   el('workspace').classList.remove('pdf-mode')
-  if(s) s.pdfFrame=s.localPdf=s.pdfSent=null
+  if(s){
+    if(s.pdfCapabilities) Object.assign(s,s.pdfCapabilities)
+    s.pdfCapabilities=s.pdfFrame=s.localPdf=s.pdfSent=null
+  }
 }
 function openPdf(s){
   clearPresence(s)
   clearComments()
+  s.pdfCapabilities={canShare:s.canShare,threads:s.threads,writer:s.writer}
   s.canShare=s.threads=s.writer=false
   const frame=document.createElement('iframe')
   frame.id='pdf-frame'
@@ -1242,6 +1258,7 @@ async function publishPdf(s,note){
   }catch(error){
     if(s!==active) return
     if(error.status===403) stop(s,relayError(error))
+    if(error.code==='BAD_PDF_SUFFIX') stop(s,'Annotation incompatible. Seul le début validé du journal PDF est affiché en lecture seule.')
     if(local===s.localPdf) sendPdf(s,{kind:'pdf-error',message:
       'Envoi non confirmé. Vérifiez les droits, les limites et la liste avant de réessayer.'})
   }finally{

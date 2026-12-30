@@ -20,6 +20,8 @@ Le [modèle JSON v1](../../portable/documents/rich.js), réexporté par [rich.js
 
 ## PDF
 
+Le [mode Équipe](../../portable/team/README.md#annotations-pdf-partagées) réutilise le rendu isolé. Le studio autonome ne contacte aucun relais.
+
 1. Dans l’onglet PDF, choisir un original de 8 Mio et 20 pages au maximum. Choisir un outil. Pour un commentaire, saisir le texte puis cliquer sur la page. Pour un surlignage, faire glisser le pointeur entre deux coins. Pour dessiner, maintenir le pointeur appuyé pendant le tracé. Échap interrompt le geste. Annuler retire le dernier ajout de la session. Les annotations restaurées restent protégées. La limite de 100 annotations inclut les trois types. Un commentaire accepte 120 unités UTF-16. Un tracé contient de 2 à 512 points, avec un plafond cumulé de 1 200 points. Le zoom et la rotation modifient uniquement l’affichage.
 2. **Avant de verrouiller ou de fermer**, enregistrer les notes avec un mot de passe distinct de 12 caractères minimum. Vérifier le téléchargement de `annotations.guuu` (128 Kio maximum). Conserver séparément le PDF original, ce fichier et le mot de passe. Aucune sauvegarde automatique ni récupération de mot de passe.
 3. Dans une nouvelle session, ouvrir l’original, sélectionner le fichier chiffré, saisir le mot de passe et restaurer. La [couche indépendante](../../portable/documents/pdf-annotations.js) vérifie l’empreinte SHA-256 des octets du PDF, la page et les coordonnées dans le repère PDF. Une copie réencodée ou le PDF annoté ne conviennent pas. Les fichiers v1 de commentaires sont lisibles. La v2 conserve aussi les rectangles et les tracés. Une restauration ne fusionne pas deux jeux de notes.
