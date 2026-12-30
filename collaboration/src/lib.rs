@@ -81,6 +81,21 @@ impl Access {
     }
 }
 
+/// DELETE waits for the row locks held by authorize. Never distinguish
+/// an unknown session from one that was already closed.
+pub async fn logout(client: &mut Client, digest: &[u8]) -> Result<(), Error> {
+    if digest.len() != 32 {
+        return Err(Error::Unauthenticated);
+    }
+    let tx = client.transaction().await?;
+    tx.batch_execute("SET LOCAL synchronous_commit = on")
+        .await?;
+    tx.execute("DELETE FROM public.sessions WHERE digest=$1", &[&digest])
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 // Keep the session locked for the full transaction. The subject comes
 // exclusively from the issuer, never from the request.
 async fn authorize(

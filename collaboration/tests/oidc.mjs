@@ -118,6 +118,7 @@ async function post({page},path,body,bearer){
     const headers={'content-type':'application/json'}
     if(bearer)headers.authorization='Bearer '+bearer
     const response=await fetch(path,{method:'POST',body:JSON.stringify(body),headers})
+    if(response.status===204)return {status:204,cache:response.headers.get('cache-control'),empty:(await response.text())===''}
     return {status:response.status,...(response.ok?await response.json():{})}
   },{path,body,bearer})
 }
@@ -198,9 +199,31 @@ async function exercise(browser){
   assert.equal((await post(a,'/pull',{...pull,org:'oidcother'},session)).status,401)
   assert.equal(sql("SELECT count(*) FROM sessions WHERE org='oidcteam' AND subject='user_alpha'"),'1')
   assert.equal(sql("SELECT expires_at-issued_at=interval '5 minutes' FROM sessions WHERE org='oidcteam'"),'t')
+  const {expiresAt}=x.token?x:y
+  assert(Number.isSafeInteger(expiresAt))
+  assert.equal(Number(sql("SELECT floor(extract(epoch FROM expires_at)*1000) FROM sessions WHERE org='oidcteam'")),expiresAt)
+  const parallel=await finish(a,await proof(a,await login(a)))
+  scenario='targeted logout'
+  assert.equal(parallel.status,200)
+  assert(parallel.token && parallel.token!==session)
+  privateValues.add(parallel.token)
+  assert.equal(sql("SELECT count(*) FROM sessions WHERE org='oidcteam'"),'2')
+  assert.equal((await post(a,'/logout',{})).status,401)
+  assert.equal((await post(a,'/logout',{},'invalid')).status,401)
+  assert.equal((await post(a,'/logout',{device:'alpha'},parallel.token)).status,400)
+  assert.equal((await post(a,'/pull',pull,parallel.token)).status,200)
+  const logout=token=>post(a,'/logout',{},token)
+  const closed={status:204,cache:'no-store',empty:true}
+  for(const reply of await Promise.all([logout(parallel.token),logout(parallel.token)]))
+    assert.deepEqual(reply,closed)
+  assert.deepEqual(await logout(parallel.token),closed)
+  assert.equal((await post(a,'/pull',pull,parallel.token)).status,401)
+  assert.equal((await post(a,'/pull',pull,session)).status,200)
+  assert.equal(sql("SELECT count(*) FROM sessions WHERE org='oidcteam'"),'1')
   scenario='session expiry'
   sql("UPDATE sessions SET issued_at=clock_timestamp()-interval '6 minutes',expires_at=clock_timestamp()-interval '1 minute' WHERE org='oidcteam'")
   assert.equal((await post(a,'/pull',pull,session)).status,401)
+  assert.deepEqual(await logout(session),closed)
   const renewed=await finish(a,await proof(a,await login(a)))
   assert.equal(renewed.status,200)
   privateValues.add(renewed.token)
@@ -236,4 +259,4 @@ try{
   provider.closeAllConnections()
   for(const value of privateValues)assert(!logs.includes(value)&&!urls.some(url=>url.includes(value)),'Secret dans une URL ou une trace')
 }
-console.log('Chromium OIDC · PKCE S256, MFA, profil, signature, portée, usage unique et révocation vérifiés')
+console.log('Chromium OIDC · PKCE S256, MFA, profil, signature, portée, usage unique, déconnexion ciblée et révocation vérifiés')
