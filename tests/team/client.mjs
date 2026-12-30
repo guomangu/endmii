@@ -1,4 +1,4 @@
-import {signMessage,verifyMessage,base64,decode64} from './web-signatures.mjs'
+import {signMessage,verifyMessage,signSnapshot,verifySnapshot,base64,decode64} from './web-signatures.mjs'
 import * as Y from 'yjs'
 import {seal,unseal,randomId} from '../../portable/crypto.js'
 
@@ -9,6 +9,13 @@ const positive = n => Number.isSafeInteger(n) && n > 0
 const label = v => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v)
 function context({org,space,doc,device,epoch,generation,channel,operation,v}) {
   return JSON.stringify(['team',org,space,doc,device,epoch,generation,channel,operation,v])
+}
+
+function snapshotContext({org,space,doc,device,epoch,generation,channel,frontier,v}) {
+  return JSON.stringify(['team-snapshot',org,space,doc,device,epoch,generation,channel,frontier,v])
+}
+function sameBytes(a,b) {
+  return a.length===b.length && a.every((byte,i)=>byte===b[i])
 }
 
 // Un journal par appareil et document. Par défaut sa durée de vie est celle
@@ -28,7 +35,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     Y.applyUpdate(state,update)
     if (trial) Y.applyUpdate(trial,update)
   }
-  const seen = new Set()
+  let seen = new Set()
   function active() {
     if (!state) throw new Error('Client fermé')
   }
@@ -151,8 +158,112 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     })
   }
 
+  function snapshotGuard(expectedEpoch) {
+    active()
+    check(epoch===expectedEpoch && !outbox.size && canReceive())
+  }
+
+  // Rebuild from signed journal entries alone. Never decode a snapshot as a
+  // Yjs update before comparing it against the complete independently built state.
+  async function verifyPrefix(frontier,expected,guard) {
+    const replay = new Y.Doc(), identities = new Set()
+    let cursor = 0
+    try {
+      while (cursor<frontier) {
+        guard()
+        const {messages}=await request('pull',token,{...scope,device,epoch,after:cursor})
+        guard()
+        check(Array.isArray(messages) && messages.length>0 && messages.length<=128)
+        for (const entry of messages) {
+          if (cursor===frontier) break
+          const message={...entry}
+          const id=JSON.stringify([message.epoch,message.device,message.operation])
+          check(message.seq===cursor+1 && !identities.has(id))
+          const update=await decrypt(message)
+          guard()
+          Y.applyUpdate(replay,update)
+          identities.add(id)
+          cursor++
+        }
+      }
+      check(!replay.store.pendingStructs && !replay.store.pendingDs)
+      check(sameBytes(Y.encodeStateAsUpdate(replay),expected))
+      return identities
+    } finally { replay.destroy() }
+  }
+
+  function saveSnapshot() {
+    const expectedEpoch=epoch
+    const guard=()=>snapshotGuard(expectedEpoch)
+    return serialize(async()=>{
+      guard()
+      check(positive(after))
+      check(!state.store.pendingStructs && !state.store.pendingDs)
+      const body={...scope,device,epoch,frontier:after,v:1}
+      const bytes=Y.encodeStateAsUpdate(state)
+      try {
+        check(bytes.length+29<=675000)
+        await verifyPrefix(after,bytes,guard)
+        guard()
+        body.cipher=base64(await seal(ring.get(epoch),bytes,snapshotContext(body)))
+        guard()
+        body.signature=await signSnapshot(body,privateKey)
+        guard()
+        check(await verifySnapshot(body,trusted.get(device)))
+        guard()
+        const result=await request('snapshot',token,{...body})
+        guard()
+        check(result.frontier===after)
+        return after
+      } finally { bytes.fill(0) }
+    })
+  }
+
+  function restoreSnapshot() {
+    const expectedEpoch=epoch
+    const guard=()=>snapshotGuard(expectedEpoch)
+    return serialize(async()=>{
+      guard()
+      check(after===0 && !seen.size && sameBytes(Y.encodeStateAsUpdate(state),new Uint8Array([0,0])))
+      const {snapshot}=await request('latest',token,{...scope,device,epoch})
+      guard()
+      if (snapshot===null) return 0
+      const body={...snapshot}
+      check(Object.entries(scope).every(([k,v])=>body[k]===v))
+      check(body.v===1 && label(body.device) && body.epoch===epoch && positive(body.frontier))
+      check(typeof body.cipher==='string' && body.cipher.length<=900000)
+      check(await verifySnapshot(body,trusted.get(body.device)))
+      guard()
+      const bytes=await unseal(ring.get(epoch),decode64(body.cipher),snapshotContext(body))
+      let candidate,mirror
+      try {
+        guard()
+        const identities=await verifyPrefix(body.frontier,bytes,guard)
+        guard()
+        candidate=new Y.Doc()
+        mirror=new Y.Doc()
+        Y.applyUpdate(candidate,bytes)
+        Y.applyUpdate(mirror,bytes)
+        check(!candidate.store.pendingStructs && !candidate.store.pendingDs)
+        check(sameBytes(Y.encodeStateAsUpdate(candidate),bytes))
+        state.destroy()
+        trial?.destroy()
+        state=candidate
+        trial=mirror
+        candidate=mirror=null
+        seen=identities
+        after=body.frontier
+        return after
+      } finally {
+        candidate?.destroy()
+        mirror?.destroy()
+        bytes.fill(0)
+      }
+    })
+  }
+
   return {
-    insert:(index,value) => replace(index,0,value),replace,sync,
+    insert:(index,value) => replace(index,0,value),replace,sync,saveSnapshot,restoreSnapshot,
     get text() { active(); return state.getText(channel).toString() },
     get pending() { return outbox.size },
     get after() { return after },
