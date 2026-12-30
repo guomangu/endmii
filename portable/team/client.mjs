@@ -1,6 +1,7 @@
+import {createBoard,validateBoard} from './board.mjs'
 import {validateCalendar} from './calendar.mjs'
 import {descriptionText,editDescription,mergeDescription} from './task-description.mjs'
-import {createProject,addTask,updateTask,commentTask,archiveProject} from './tasks.mjs'
+import {createProject,addTask,updateTask,commentTask,archiveProject,moveTask} from './tasks.mjs'
 import {validatePdfNotes} from '../documents/pdf-annotations.js'
 import {readRich,createRich,changeRich,checkRichUpdate} from './rich-y.mjs'
 import {signMessage,verifyMessage,signSnapshot,verifySnapshot,base64,decode64} from './web-signatures.mjs'
@@ -360,6 +361,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     return {revision:calendar.revision+1,events}
   }
 
+  let board=createBoard()
   const taskAuthors=new Map()
   let authorBytes=0
   const sizeOf=value=>new TextEncoder().encode(JSON.stringify(value)).length
@@ -418,6 +420,24 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       if(apply){
         taskAuthors.set(task.id,[...(prior??[]),author])
         authorBytes+=extra
+      }
+      return next
+    }
+    if(fields==='board,revision' || fields==='before,id,revision,status'){
+      check(positive(data.revision))
+      if(data.revision!==project.revision)
+        throw Object.assign(Error('Le projet a changé. Vérifiez le tableau.'),{status:409,code:'PROJECT_CONFLICT'})
+      const next={...project}
+      if(fields==='board,revision'){
+        const validated=validateBoard(data.board,project)
+        next.revision++
+        boundedProject(next)
+        if(apply) board=validated
+      }else{
+        const task=project.tasks.find(item=>item.id===data.id)
+        check(task && (data.before===null || typeof data.before==='string'))
+        moveTask(next,task.id,task.revision,data.status,data.before,'editor')
+        boundedProject(next)
       }
       return next
     }
@@ -1001,6 +1021,9 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     description,saveDescription,
     get calendar(){active();return project && structuredClone(calendar)},
     saveCalendar:(revision,events)=>publishJournal(8,{calendar:events,revision}),
+    get board(){active();return project && structuredClone(board)},
+    saveBoard:(revision,board)=>publishJournal(8,{revision,board}),
+    moveTask:(revision,id,status,before=null)=>publishJournal(8,{revision,id,status,before}),
     get project(){active();return project && structuredClone(project)},
     initializePdf:data=>publishJournal(5,data),
     addPdfNote:note=>publishJournal(6,note),
@@ -1039,7 +1062,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       taskAuthors.clear()
       descriptions.clear()
       localEdits.clear()
-      calendar = project = pdf = null
+      board = calendar = project = pdf = null
       source = privateKey = proof = null
       snapshotVerifiedLocally=false
       trusted.clear()
