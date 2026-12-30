@@ -78,7 +78,7 @@ async function scenario(kind){
     }
     return digest.digest('hex')
   }
-  async function open(id,dir=kits){
+  async function profile(id,dir=kits){
     const page=await browser.newPage()
     page.setDefaultTimeout(12000)
     page.on('pageerror',e=>errors.push(e.message))
