@@ -30,6 +30,8 @@ BEGIN
     FOREACH mutation IN ARRAY ARRAY[
         'frontier=0', 'epoch=0', 'channel=''comment''', 'version=2',
         'signature=substring(signature for 63)', 'payload=substring(payload for 28)',
+        'payload=NULL', 'object_sha256=repeat(''x'',32)::bytea',
+        'payload=NULL,object_sha256=repeat(''x'',31)::bytea',
         'payload=repeat(''x'',675001)::bytea'
     ] LOOP
         BEGIN
@@ -40,5 +42,6 @@ BEGIN
     END LOOP;
     UPDATE snapshots SET payload=repeat('x',29)::bytea WHERE org='wire';
     UPDATE snapshots SET payload=repeat('x',675000)::bytea WHERE org='wire';
+    UPDATE snapshots SET payload=NULL, object_sha256=repeat('x',32)::bytea WHERE org='wire';
 END $$;
 ROLLBACK;
