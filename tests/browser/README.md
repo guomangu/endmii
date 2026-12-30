@@ -294,4 +294,23 @@ Lancer aussi `node tests/browser/cloud-rich-media.mjs` pour les images JPEG norm
 
 Les scénarios qui relancent un serveur à origine fixe utilisent [test-port.mjs](test-port.mjs). Le port et son voisin (fournisseur local) sont choisis hors de la plage éphémère Linux. Des sockets UDP locales coordonnent les processus de test pendant les interruptions TCP. Aucun verrou coopératif ne peut empêcher un programme indépendant de prendre le port TCP entre deux démarrages. Une collision après sélection reste une erreur. Exécuter `node --test tests/browser/team-persistent.test.mjs` pour contrôler le refus puis la reprise sur le port enregistré. Les serveurs éphémères sans redémarrage peuvent écouter directement sur le port 0.
 
-Pour exercer le masquage sous charge, utiliser `node tests/browser/capture-test.mjs --stress`. Chaque comparaison compte. Le contrôle vérifie les pixels des rectangles, la stabilité binaire malgré le changement de valeurs privées, la variation du texte public et le refus d’un masque neutralisé. Les images du test restent en mémoire.
+### SEC-01 Masquage des captures
+
+[Le contrôle natif](../native-boundaries.mjs) appelle [native-mask.mjs](native-mask.mjs) avec Playwright et Chromium. Sur une page synthétique hors ligne, il compare les pixels des champs privés et ordinaires, vérifie les valeurs saisies puis effacées et contrôle le retrait du style et des attributs temporaires. Les captures restent en mémoire. Aucun serveur d’aperçu ni compte réel n’est requis.
+
+Depuis la racine, préparer le poste avec une connexion disponible avant le premier essai.
+
+```sh
+npm ci --prefix tests/browser
+tests/browser/node_modules/.bin/playwright install chromium --only-shell
+```
+
+Hors ligne, conserver Chromium dans le cache Playwright du même utilisateur et les modules installés. Si seul `node_modules` manque et que le cache npm est complet, lancer `npm ci --prefix tests/browser --offline --no-audit`. La suite Node ne télécharge pas le navigateur.
+
+```sh
+node --test tests/native-boundaries.mjs
+node --test --test-name-pattern='SEC-01' tests/native-boundaries.mjs
+node tests/browser/capture-test.mjs --stress
+```
+
+Le [test sous charge](capture-test.mjs) complète SEC-01. Il vérifie la stabilité binaire malgré le changement des valeurs privées, la variation du texte public et le refus d’un masque neutralisé.
