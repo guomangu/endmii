@@ -1,7 +1,7 @@
 import {checkTaskLink,takeTaskLink,sendTaskLink} from '../documents/task-link.js'
 import {projectPanel} from './project.js'
 import {signAcceptance,signLogin} from './web-signatures.mjs'
-import {readTransfer,writeTeamRich} from '../documents/team-transfer.js'
+import {readTransfer,writeTeamRich,writeTeamText} from '../documents/team-transfer.js'
 import {teamClient} from './client.mjs'
 import {browserProof} from './browser-proof.mjs'
 import {openBrowserOutbox} from './browser-outbox.mjs'
@@ -391,8 +391,11 @@ function blank(s) {
     !s.dirty && !s.client.pending && s.client.after===0 && s.client.text==='' && !el('workspace').hidden
 }
 function renderTransfer(s) {
-  const available=!axum && blank(s) && !s.initializing
-  if (!available && !s.transfer && !el('transfer').hidden) {
+  const available=blank(s) && !s.initializing && !s.pdfFrame
+  if (!available && s.transfer && !s.transfer.sending) {
+    clearTransfer(s)
+    transferStatus('Import interrompu. Vérifiez la note et votre accès.',true)
+  } else if (!available && !s.transfer && !el('transfer').hidden) {
     clearTransfer(s)
     transferStatus('')
   }
@@ -411,7 +414,7 @@ el('transfer-cancel').onclick=()=>{
 }
 el('transfer-preview').onclick=async()=>{
   const s=active
-  if (axum || !blank(s) || !s.online || s.initializing || s.transfer) return
+  if (!blank(s) || expired(s) || !s.online || s.initializing || s.pdfFrame || s.transfer) return
   const file=el('transfer-file').files[0]
   const password=el('transfer-password').value
   el('transfer-password').value=''
@@ -424,7 +427,7 @@ el('transfer-preview').onclick=async()=>{
   if (s.running) {
     transferStatus('Vérification de la note…')
     await s.running
-    if (active!==s || transfer!==s.transfer) return
+    if (active!==s || expired(s) || transfer!==s.transfer) return
     if (!blank(s) || !s.online || s.initializing) {
       clearTransfer(s)
       render(s)
@@ -434,9 +437,9 @@ el('transfer-preview').onclick=async()=>{
   transferStatus('Déchiffrement local…')
   try {
     const bytes=new Uint8Array(await file.arrayBuffer())
-    if (active!==s || transfer!==s.transfer) return
+    if (active!==s || expired(s) || transfer!==s.transfer) return
     const preview=await readTransfer(bytes,password)
-    if (active!==s || transfer!==s.transfer) return
+    if (active!==s || expired(s) || transfer!==s.transfer) return
     check(blank(s))
     transfer.preview=preview
     el('transfer-text').value=preview.format==='rich' ? previewRich(preview.rich) : preview.text
@@ -444,10 +447,11 @@ el('transfer-preview').onclick=async()=>{
     el('transfer-revision').textContent=preview.revision
     el('transfer-review').hidden=el('transfer-confirm').hidden=false
     el('transfer-fields').hidden=el('transfer-preview').hidden=true
-    transferStatus('Aperçu privé. Vérifiez le texte avant de confirmer.')
+    const destination=axum ? ' · '+el('current-document').textContent : ''
+    transferStatus('Aperçu privé'+destination+'. Vérifiez le contenu avant de confirmer.')
     render(s)
   } catch {
-    if (active!==s || transfer!==s.transfer) return
+    if (active!==s || expired(s) || transfer!==s.transfer) return
     s.transfer=null
     render(s)
     transferStatus('Transfert illisible. Vérifiez le fichier et le mot de passe.',true)
@@ -455,13 +459,16 @@ el('transfer-preview').onclick=async()=>{
 }
 el('transfer-confirm').onclick=async()=>{
   const s=active, transfer=s?.transfer
-  if (!transfer?.preview || transfer.sending || !blank(s) || !s.online) return
+  if (!transfer?.preview || expired(s) || transfer.sending || !blank(s) || !s.online) return
   transfer.sending=true
   render(s)
   transferStatus('Publication en cours…')
   let message='Copie partagée.', failed=false
   try {
-    if(transfer.preview.format==='rich') await s.client.initializeRich(transfer.preview.rich)
+    if(s.running) await s.running
+    if(active!==s || expired(s) || transfer!==s.transfer) return
+    if(!blank(s) || !s.online) throw Object.assign(Error('Destination indisponible'),{status:409})
+    if(transfer.preview.format==='rich') await s.client.initializeRich(transfer.preview.rich,transfer.preview)
     else await s.client.initialize(transfer.preview)
     if (active!==s) return
     await s.client.sync(); await pullComments(s)
@@ -698,7 +705,10 @@ window.addEventListener('offline',()=>suspendReminders(active))
 window.addEventListener('online',refreshAfterWake)
 
 async function tick(s) {
-  if (s!==active || expired(s) || s.sending || s.transfer || s.running || s.blocked || s.rotating || s.composing) return
+  if (s!==active || expired(s) || s.sending || s.running || s.blocked || s.rotating || s.composing) return
+  // Keep checking the Axum session and destination while the user reviews a
+  // private copy. A revoked session must also clear this preview.
+  if (s.transfer && (!axum || !s.transfer.preview || s.transfer.sending)) return
   const generation=s.reminderGeneration, started=Date.now()
   const poll = Promise.withResolvers()
   s.running = poll.promise
@@ -1259,11 +1269,12 @@ function richText(s){
 function richControls(s){
   el('rich-init').hidden=!!s.fields || !!s.transfer || !blank(s)
   el('rich-init').disabled=!s.online || !!s.sending
+  el('rich-export-panel').hidden=!s.client.after || s.reader || s.blocked || s.rotating ||
+    !!s.pdfFrame || !!s.client.pdf || !!s.client.project || !!s.transfer
+  if(el('rich-export-panel').hidden) el('rich-export-password').value=''
+  el('rich-export').disabled=s.saving || !eligible(s)
   if(!s.fields) return
   const count=richLength(s), blocks=el('rich-blocks').childElementCount
-  el('rich-export-panel').hidden=s.reader || s.blocked || s.rotating
-  if(el('rich-export-panel').hidden) el('rich-export-password').value=''
-  el('rich-export').disabled=s.running || s.sending || s.saving || !eligible(s)
   el('rich-tools').hidden=s.reader
   for(const button of el('rich-tools').children)
     button.disabled=!!(s.sending || s.blocked || s.rotating || s.dirty || s.composing || blocks>=128)
@@ -1401,7 +1412,7 @@ function previewRich({title,blocks}) {
 
 el('rich-export').onclick=async()=>{
   const s=active
-  if(!s?.fields || s.running || s.saving || !eligible(s)) return
+  if(!eligible(s) || expired(s) || s.saving || s.transfer) return
   const password=el('rich-export-password').value
   el('rich-export-password').value=''
   const output=el('rich-export-status')
@@ -1409,7 +1420,7 @@ el('rich-export').onclick=async()=>{
   output.textContent='Vérification de la version partagée…'
   const after=s.client.after
   const guard=()=>{
-    check(active===s && !s.blocked && !s.rotating && !s.reader && s.online &&
+    check(active===s && !expired(s) && !s.blocked && !s.rotating && !s.reader && s.online &&
       !s.dirty && !s.composing && !s.client.pending && s.client.after===after)
   }
   s.sending=true
@@ -1418,10 +1429,14 @@ el('rich-export').onclick=async()=>{
   try{
     if(Array.from(password).length<12 || password.length>4096)
       throw new RangeError()
+    if(s.running) await s.running
+    guard()
     await s.client.sync()
     guard()
     output.textContent='Chiffrement de la copie…'
-    bytes=await writeTeamRich(s.client.rich,password,guard)
+    bytes=s.fields
+      ? await writeTeamRich(s.client.rich,password,guard)
+      : await writeTeamText({text:s.client.text,format:s.client.source?.format==='md'?'md':'txt'},password,guard)
     guard()
     // Recheck authorization and the shared revision after key derivation.
     await s.client.sync()

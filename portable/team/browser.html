@@ -94,14 +94,6 @@
       </div>
       <p id="rich-limit" role="status"></p>
       <div id="rich-blocks"></div>
-      <aside id="rich-export-panel" hidden>
-        <h3>Copier vers mes notes</h3>
-        <p>La copie chiffrée contient le titre et les blocs synchronisés, sans historique ni droits d’accès. Transmettez le mot de passe séparément.</p>
-        <label for="rich-export-password">Mot de passe distinct · 12 caractères minimum</label>
-        <input id="rich-export-password" type="password" autocomplete="off" maxlength="4096">
-        <button id="rich-export">Télécharger la copie chiffrée</button>
-        <p id="rich-export-status" role="status"></p>
-      </aside>
     </div>
     <aside id="transfer" hidden>
       <h2>Importer une copie personnelle</h2>
@@ -132,6 +124,14 @@
     <textarea id="editor" maxlength="64000" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="help"></textarea>
     <div class="line"><button id="download">Télécharger une copie TXT</button><span id="count"></span></div>
     <p id="help">Attendez la confirmation locale avant de fermer. Rouvrez le même kit, dans le même profil et à la même adresse, pour reprendre les envois. Le téléchargement crée une copie en clair.</p>
+    <aside id="rich-export-panel" hidden>
+      <h3>Copier vers mes notes</h3>
+      <p>La copie chiffrée contient le texte ou les blocs synchronisés, sans historique, commentaires ni droits d’accès. Transmettez le mot de passe séparément.</p>
+      <label for="rich-export-password">Mot de passe distinct · 12 caractères minimum</label>
+      <input id="rich-export-password" type="password" autocomplete="off" maxlength="4096">
+      <button id="rich-export">Télécharger la copie chiffrée</button>
+      <p id="rich-export-status" role="status"></p>
+    </aside>
     <aside id="comments" hidden>
       <h2>Commentaires <span id="comment-count"></span></h2>
       <div id="comment-compose">
