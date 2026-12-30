@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {mkdtemp,readFile,rm} from 'node:fs/promises'
-import {createServer} from 'node:net'
-import {once} from 'node:events'
+import {testPort} from './test-port.mjs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -72,10 +71,7 @@ async function restart(epoch){
 }
 try{
   execFileSync(process.execPath,[fileURLToPath(new URL('../team/browser-kits.mjs',import.meta.url)),'--selective',kits])
-  const listener=createServer().listen(0,'127.0.0.1')
-  await once(listener,'listening')
-  const {port}=listener.address()
-  await new Promise(resolve=>listener.close(resolve))
+  const port=await testPort()
   server=await startBrowserServer(kit('relay'),{directory,create:true,port})
   const owner=await open('admin-1')
   const active=await invite(owner)

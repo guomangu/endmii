@@ -2,8 +2,7 @@ import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import {createHash,randomBytes} from 'node:crypto'
 import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises'
-import {createServer} from 'node:net'
-import {once} from 'node:events'
+import {testPort} from './test-port.mjs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -94,10 +93,7 @@ async function stop(){
 }
 try{
   run('kits','--selective',kits)
-  const listener=createServer().listen(0,'127.0.0.1')
-  await once(listener,'listening')
-  const {port}=listener.address()
-  await new Promise(resolve=>listener.close(resolve))
+  const port=await testPort()
   server=await startBrowserServer(kit('relay'),{directory:source,create:true,port})
   const owner=await open('admin-1')
   await owner.fill('#editor',marker)

@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises'
-import {createServer} from 'node:net'
-import {once} from 'node:events'
+import {testPort} from './test-port.mjs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -77,10 +76,7 @@ try{
   const config=join(root,'members.json')
   await writeFile(config,JSON.stringify([{subject:'Test-1',role:'editor'},{subject:'Test-2',role:'reader'}]),{mode:0o600})
   execFileSync(process.execPath,[fileURLToPath(new URL('../team/browser-kits.mjs',import.meta.url)),'--selective',kits,'--members',config])
-  const listener=createServer().listen(0,'127.0.0.1')
-  await once(listener,'listening')
-  const {port}=listener.address()
-  await new Promise(resolve=>listener.close(resolve))
+  const port=await testPort()
   server=await startBrowserServer(kit('relay'),{directory,create:true,port})
   const {members}=await load('admin-1')
   const editor=members.find(m=>m.subject==='Test-1'),reader=members.find(m=>m.subject==='Test-2')

@@ -1,22 +1,13 @@
 // Ne jamais imprimer les exceptions WebDriver ou Playwright (URL de session).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { createServer } from 'node:net';
+import { testPort } from './test-port.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from 'playwright';
 
 const [driver, native, binary] = process.argv.slice(2);
 let phase = 'isolation';
 let child, browser, session, base;
-async function port() {
-  const socket = createServer();
-  socket.listen(0, '127.0.0.1');
-  await once(socket, 'listening');
-  const number = socket.address().port;
-  await new Promise(resolve => socket.close(resolve));
-  return number;
-}
 async function wd(path, data, method = data ? 'POST' : 'GET') {
   const response = await fetch(base + path, {
     method, redirect: 'error', signal: AbortSignal.timeout(30000),
@@ -46,9 +37,9 @@ try {
   assert.match(process.env.HOME, /^\/dev\/shm\/guuu-full\.[a-zA-Z0-9]+$/);
   assert.ok(process.env.DBUS_SESSION_BUS_ADDRESS && process.cwd() === process.env.HOME);
   phase = 'démarrage WebDriver';
-  const outer = await port();
-  let inner = await port();
-  while (inner === outer) inner = await port();
+  const outer = await testPort();
+  let inner = await testPort();
+  while (inner === outer) inner = await testPort();
   base = 'http://127.0.0.1:' + outer;
   child = spawn(driver, ['--port', String(outer), '--native-port', String(inner),
     '--native-driver', native], { detached: true, stdio: 'ignore' });

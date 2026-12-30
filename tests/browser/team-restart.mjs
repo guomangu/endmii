@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {execFileSync,spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {mkdtemp,readFile,readdir,rm,stat,symlink} from 'node:fs/promises'
-import {createServer} from 'node:net'
+import {testPort} from './test-port.mjs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -13,11 +13,7 @@ const kits=join(root,'kits'),state=join(root,'relay')
 const script=name=>fileURLToPath(new URL('../team/'+name+'.mjs',import.meta.url))
 const kit=id=>join(kits,id+'.json')
 const serverPath=script('browser-server')
-const portServer=createServer()
-portServer.listen(0,'127.0.0.1')
-await once(portServer,'listening')
-const port=String(portServer.address().port)
-await new Promise(resolve=>portServer.close(resolve))
+const port=String(await testPort())
 const url='http://127.0.0.1:'+port
 const init=['--init',state,port,kit('relay')],resume=['--resume',state]
 let server
