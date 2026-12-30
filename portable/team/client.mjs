@@ -1,6 +1,6 @@
 import {validateCalendar} from './calendar.mjs'
 import {descriptionText,editDescription,mergeDescription} from './task-description.mjs'
-import {createProject,addTask,updateTask} from './tasks.mjs'
+import {createProject,addTask,updateTask,commentTask,archiveProject} from './tasks.mjs'
 import {validatePdfNotes} from '../documents/pdf-annotations.js'
 import {readRich,createRich,changeRich,checkRichUpdate} from './rich-y.mjs'
 import {signMessage,verifyMessage,signSnapshot,verifySnapshot,base64,decode64} from './web-signatures.mjs'
@@ -148,12 +148,12 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   async function decrypt(message,allowJournal=false) {
     check(Object.entries(scope).every(([k,v]) => message[k] === v))
     const journalEntry=allowJournal && ([5,7].includes(message.v) && message.seq===1 ||
-      ((message.v===6 && message.seq<=101) || (message.v===8 && message.seq<=4096)) && message.seq>1 &&
+      ((message.v===6 && message.seq<=101) || ([8,9,10,11].includes(message.v) && message.seq<=4096)) && message.seq>1 &&
       parseInt(message.operation?.slice(0,8),16)===message.seq-1)
     check((journalEntry || [1,4].includes(message.v) || ([2,3].includes(message.v) && message.seq===1)) && label(message.device) && positive(message.epoch) &&
       message.epoch <= epoch && ring.has(message.epoch) &&
       typeof message.operation === 'string' && /^[a-f0-9]{64}$/.test(message.operation))
-    check(typeof message.cipher === 'string' && message.cipher.length <= ([7,8].includes(message.v)?65536:900000))
+    check(typeof message.cipher === 'string' && message.cipher.length <= ([7,8,9,10,11].includes(message.v)?65536:900000))
     check(await verifyMessage(message,trusted.get(message.device)))
     active()
     const bytes = decode64(message.cipher)
@@ -312,6 +312,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     const base=baseState instanceof Uint8Array ? new Uint8Array(baseState) : baseState
     return serialize(async()=>{
       requireWrite()
+      writableProject()
       check(project?.tasks.some(task=>task.id===id) && (base===null || base instanceof Uint8Array))
       check(typeof nextText==='string')
       check(epoch===expected && canReceive())
@@ -359,7 +360,28 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     return {revision:calendar.revision+1,events}
   }
 
-  function nextProject(data,v,apply=false){
+  const taskAuthors=new Map()
+  let authorBytes=0
+  const sizeOf=value=>new TextEncoder().encode(JSON.stringify(value)).length
+  function taskComments(id){
+    active()
+    const task=project?.tasks.find(item=>item.id===id)
+    check(task)
+    const authors=taskAuthors.get(id) ?? []
+    check(task.comments.length===authors.length)
+    return task.comments.map((text,i)=>({author:authors[i],text}))
+  }
+  function writableProject(){
+    if(project?.archived)
+      throw Object.assign(Error('Projet archivé. Désarchivez-le avant toute modification.'),
+        {status:409,code:'PROJECT_ARCHIVED'})
+  }
+  function boundedProject(next,extra=0){
+    check(sizeOf(next)+authorBytes+extra<=2*1024*1024)
+    return next
+  }
+
+  function nextProject(data,v,apply=false,author=device){
     check(data && Object.getPrototypeOf(data)===Object.prototype)
     const fields=Object.keys(data).sort().join()
     if(v===7){
@@ -368,7 +390,37 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       check(fields==='title' && typeof data.title==='string' && !/[\r\n]/.test(data.title))
       return createProject(data.title)
     }
-    check(v===8 && project && after<4096)
+    check([8,9,10,11].includes(v) && project && after<4096)
+    if(v!==11) writableProject()
+    if(v===10 || v===11){
+      check(fields==='archived,revision' && data.archived===(v===10) && positive(data.revision))
+      if(project.revision!==data.revision || project.archived===data.archived)
+        throw Object.assign(Error('Le projet a changé. Vérifiez sa version.'),{status:409,code:'PROJECT_CONFLICT'})
+      const next={...project}
+      archiveProject(next,data.revision,data.archived,'admin')
+      // Reserve enough space for the longer false literal and a revision carry.
+      if(data.archived){
+        check(after<4095)
+        boundedProject({...next,archived:false,revision:next.revision+1})
+      }
+      return boundedProject(next)
+    }
+    if(v===9){
+      check(fields==='id,text' && typeof data.text==='string' && data.text.trim() && label(author))
+      const task=project.tasks.find(item=>item.id===data.id)
+      check(task)
+      const next={...project}
+      commentTask(next,task.id,task.revision,data.text,'commenter')
+      // Author references are derived from verified signatures, never the payload.
+      const prior=taskAuthors.get(task.id)
+      const extra=sizeOf(author)+1+(prior ? 0 : sizeOf(task.id)+5)
+      boundedProject(next,extra)
+      if(apply){
+        taskAuthors.set(task.id,[...(prior??[]),author])
+        authorBytes+=extra
+      }
+      return next
+    }
     if(fields==='calendar,revision'){
       const next=nextCalendar(data)
       if(apply) calendar=next
@@ -387,6 +439,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     const values=adding ? data.input : data.patch
     check(values && Object.getPrototypeOf(values)===Object.prototype)
     for(const [key,value] of Object.entries(values)){
+      if(key==='parent' || key==='depends') continue
       check(['title','assignee','priority','status','due','order'].includes(key))
       check(key==='order' ? Number.isSafeInteger(value) : typeof value==='string' && !/[\r\n]/.test(value))
     }
@@ -399,24 +452,31 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         throw Object.assign(Error('Cette tâche a changé. Vérifiez la nouvelle version.'),{code:'TASK_CONFLICT',status:409})
       updateTask(next,data.id,data.revision,values)
     }
-    return next
+    return boundedProject(next)
   }
 
   function publishJournal(v,input,edit){
     const expected=epoch
     const data=structuredClone(input)
+    const observed=after
     function guard(){
       active()
       check(epoch===expected && !outbox.size && !initialization && canReceive())
     }
     async function send(){
       guard()
-      requireWrite()
-      check(role==='admin' || role==='editor')
+      requireWrite(v===9)
+      if((v===10 || v===11) && role!=='admin')
+        throw Object.assign(Error('Administration requise.'),{status:403})
+      check(role==='admin' || role==='editor' || (v===9 && role==='commenter'))
       const initial=v===5 || v===7
       const route=initial?'initialize':'append'
       const maxConflicts=4
       for(let attempt=0;attempt<=maxConflicts;attempt++){
+        // Calendar and description changes advance the journal only.
+        // Never repeat an administrative decision on a newer frontier.
+        if((v===10 || v===11) && after!==observed)
+          throw Object.assign(Error('Le projet a changé. Vérifiez sa version.'),{status:409,code:'PROJECT_CONFLICT'})
         if(v>=7) nextProject(data,v)
         else nextPdf(data,v,device)
         const frontier=after
@@ -459,7 +519,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         guard()
         if(edit?.seq) return edit.seq
         if(seen.has(id)) return frontier+1
-        if(failure?.status===409 && v===8 && after>frontier && attempt===maxConflicts)
+        if(failure?.status===409 && v>=8 && after>frontier && attempt===maxConflicts)
           nextProject(data,v)
         if(!failure || failure.status!==409 || initial || attempt===maxConflicts || after<=frontier)
           throw failure ?? Error('Publication non confirmée.')
@@ -481,15 +541,15 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         const {update,origin,rich:isRich=false,data} = await decrypt(message,true)
         active()
         if (!canReceive()) return
-        if(message.v===7 || message.v===8){
+        if([7,8,9,10,11].includes(message.v)){
           try{
-            project=nextProject(data,message.v,true)
+            project=nextProject(data,message.v,true,message.device)
             const edit=localEdits.get(data.id)
             if(edit && message.device===device && data.description===edit.data.description)
               edit.seq=message.seq
           }
           catch(error){
-            if(message.v===8 && project) error.code='BAD_PROJECT_SUFFIX'
+            if(message.v>=8 && project) error.code='BAD_PROJECT_SUFFIX'
             throw error
           }
         }else if(message.v===5 || message.v===6){
@@ -932,6 +992,9 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   }
 
   return {
+    taskComments,
+    commentTask:(id,text)=>publishJournal(9,{id,text}),
+    archiveProject:(revision,archived)=>publishJournal(archived?10:11,{revision,archived}),
     initializeProject:title=>publishJournal(7,{title}),
     addTask:input=>publishJournal(8,{id:randomId().slice(0,32),input}),
     updateTask:(id,revision,patch)=>publishJournal(8,{id,revision,patch}),
@@ -973,6 +1036,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       trial?.destroy()
       trial = null
       state = token = null
+      taskAuthors.clear()
       descriptions.clear()
       localEdits.clear()
       calendar = project = pdf = null

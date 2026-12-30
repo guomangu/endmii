@@ -61,7 +61,7 @@ test('Projet · modifications distinctes concurrentes, droits et isolation des m
   const a=client('admin'),b=client('editor')
   await assert.rejects(a.initializeProject('Projet\rinterdit'))
   await a.initializeProject('Fictif')
-  for(const input of [{title:'X\nY'},{title:'X',parent:null},{title:'X',comments:[]},
+  for(const input of [{title:'X\nY'},{title:'X',parent:'absent'},{title:'X',comments:[]},
     {title:'X',assignee:'\r'},{title:'X',due:'2026-02-29'}]) await assert.rejects(a.addTask(input))
   await a.addTask({title:'Un'})
   await a.addTask({title:'Deux'})
