@@ -63,9 +63,9 @@ async function handle(req, res, store, host) {
   send(res,200,result ?? {})
 }
 
-export async function startRelay(path,seeds=[],restored=false) {
+export async function startRelay(path,seeds=[],restored=false,persistence) {
   if (!Array.isArray(seeds)) throw Error('Invalid seed list')
-  const store = openStore(path)
+  const store = openStore(path,persistence)
   let host
   const server = createServer({requestTimeout:10000,headersTimeout:5000}, (req,res) => {
     handle(req,res,store,host).catch(error => {
@@ -77,8 +77,9 @@ export async function startRelay(path,seeds=[],restored=false) {
   server.setTimeout(10000)
   try {
     // Never replay provisioned identities on a quarantined snapshot.
+    if (!restored) for (const row of seeds) store.seed(row)
+    persistence?.ready()
     if (restored) store.reconcileRestore()
-    else for (const row of seeds) store.seed(row)
     server.listen(0,'127.0.0.1')
     await once(server,'listening')
     host = '127.0.0.1:' + server.address().port

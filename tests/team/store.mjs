@@ -54,13 +54,15 @@ function integer(value,min=1){
   check(Number.isSafeInteger(value) && value>=min)
 }
 
-export function openStore(path){
+export function openStore(path,persistence){
   const db=new DatabaseSync(path)
   try{
+    persistence?.prepare(db)
     // Unsigned fixtures cannot be upgraded by assigning keys retroactively.
     const version=db.prepare('PRAGMA user_version').get().user_version
     check(version===2 || version===0 && !db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table'").get(),409)
-    db.exec(`
+    if(persistence?.resume) check(version===2,409)
+    else db.exec(`
       PRAGMA foreign_keys=ON;
       PRAGMA busy_timeout=5000;
       BEGIN IMMEDIATE;
@@ -105,7 +107,9 @@ export function openStore(path){
     db.exec('BEGIN IMMEDIATE')
     try{
       check(!db.prepare('SELECT 1 FROM quarantine').get(),409)
+      const before=persistence && db.prepare("SELECT total_changes() AS n").get().n
       const result=run()
+      if(persistence && before!==db.prepare("SELECT total_changes() AS n").get().n) persistence.changed(db)
       db.exec('COMMIT')
       return result
     }catch(error){
