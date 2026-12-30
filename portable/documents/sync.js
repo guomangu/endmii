@@ -42,7 +42,7 @@ function lock() {
   controller = docs = null
   reset()
   el('list').replaceChildren()
-  el('password').value = ''
+  el('password').value = el('archivePassword').value = el('archiveStatus').textContent = ''
   for (const url of downloads) URL.revokeObjectURL(url)
   downloads.clear()
   workspace.hidden = el('lock').hidden = true
@@ -233,21 +233,49 @@ name.oninput = editor.oninput = () => {
     report('Brouillon non enregistré. '+reason+' Téléchargez votre texte.',true)
   })
 }
+function download(bytes,filename,type) {
+  const link = document.createElement('a')
+  link.download = filename
+  const url = URL.createObjectURL(new Blob([bytes],{type}))
+  downloads.add(url)
+  link.href = url
+  link.click()
+  setTimeout(() => {
+    downloads.delete(url)
+    URL.revokeObjectURL(url)
+  },60000)
+}
+
 el('download').onclick = () => {
   try {
-    const bytes = codec.encode(editor.value)
-    const link = document.createElement('a')
-    link.download = (name.value.trim().replace(/\.txt$/i,'') || 'note')+'.txt'
-    const url = URL.createObjectURL(new Blob([bytes],{type:'text/plain;charset=utf-8'}))
-    downloads.add(url)
-    link.href = url
-    link.click()
-    setTimeout(() => {
-      downloads.delete(url)
-      URL.revokeObjectURL(url)
-    },60000)
+    const filename = (name.value.trim().replace(/\.txt$/i,'') || 'note')+'.txt'
+    download(codec.encode(editor.value),filename,'text/plain;charset=utf-8')
   } catch (error) { report(error.message,true) }
 }
+
+el('backup').onclick = action(async signal => {
+  const password = el('archivePassword').value
+  el('archivePassword').value = ''
+  const status = el('archiveStatus')
+  status.dataset.error = 'false'
+  try {
+    if (dirty) throw Error('Brouillon non enregistré. Téléchargez votre texte avant de continuer.')
+    if (password.length < 12) throw Error('Le mot de passe de l’archive doit contenir au moins 12 caractères.')
+    status.textContent = 'Préparation de l’archive chiffrée…'
+    const bytes = await docs.backup(password)
+    try {
+      signal.throwIfAborted()
+      download(bytes,'notes.guuu','application/octet-stream')
+      status.textContent = 'Téléchargement de l’archive demandé.'
+      report(status.textContent)
+    } finally { bytes.fill(0) }
+  } catch (error) {
+    if (signal.aborted) return
+    status.dataset.error = 'true'
+    status.textContent = error.message || 'Sauvegarde impossible.'
+    throw error
+  }
+})
 window.addEventListener('pagehide',lock)
 window.addEventListener('beforeunload',event => {
   if (dirty) {

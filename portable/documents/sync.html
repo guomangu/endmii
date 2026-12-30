@@ -49,6 +49,18 @@
         <button id="preview">Comparer</button>
       </div>
     </section>
+    <section id="archive">
+      <h2>Archive chiffrée</h2>
+      <p>Retrouvez toutes les notes synchronisées de cet espace, leur historique et leurs branches complètes dans un profil vierge de Documents.</p>
+      <p>Publiez les brouillons de ce profil avant de sauvegarder. Les brouillons des autres profils ne sont pas inclus.</p>
+      <div class="actions">
+        <label>Mot de passe distinct de celui de l’espace
+          <input id="archivePassword" type="password" autocomplete="off" minlength="12" placeholder="12 caractères minimum">
+        </label>
+        <button id="backup">Télécharger l’archive</button>
+      </div>
+      <p id="archiveStatus" role="status"></p>
+    </section>
   </div>
 </main>
 </body>
