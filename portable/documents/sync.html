@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Notes synchronisées · GUUU</title>
+<link rel="stylesheet" href="/documents/sync.css">
+<script type="module" src="/documents/sync.js"></script>
+</head>
+<body>
+<header><strong>GUUU</strong> Notes <small>Laboratoire local</small><button id="lock" hidden>Verrouiller</button></header>
+<main>
+  <form id="login">
+    <h1>Notes synchronisées</h1>
+    <p>Créez un espace de test ou saisissez le même mot de passe sur un second navigateur pour comparer deux versions.</p>
+    <p>Utilisez uniquement des données fictives. Ce serveur local est temporaire.</p>
+    <label>Mot de passe de test<input id="password" type="password" minlength="12" required autocomplete="off" placeholder="12 caractères minimum"></label>
+    <button class="primary" id="unlock">Créer ou ouvrir l’espace</button>
+  </form>
+  <p id="status" role="status"></p>
+  <div id="workspace" hidden>
+    <aside>
+      <h2>Mes notes</h2>
+      <div class="actions"><button id="new">Nouvelle note</button><button id="refresh">Actualiser</button></div>
+      <nav id="list" aria-label="Notes disponibles"></nav>
+    </aside>
+    <section>
+      <label>Nom de la note<input id="name" maxlength="180" placeholder="Note.txt" autocomplete="off"></label>
+      <p id="warning">Sans enregistrement, vos modifications seront perdues à la fermeture ou au verrouillage.</p>
+      <div id="columns">
+        <label>Votre texte<textarea id="editor" autocomplete="off" spellcheck="false" placeholder="Saisissez un texte fictif…"></textarea></label>
+        <label id="compare" hidden>Version actuelle du serveur<textarea readonly id="remote" spellcheck="false"></textarea></label>
+      </div>
+      <div class="actions">
+        <button id="create" class="primary">Créer la note</button>
+        <button id="save" class="primary" hidden>Enregistrer une version</button>
+        <button id="download">Télécharger mon texte</button>
+      </div>
+      <div id="choices" hidden>
+        <p>Comparez les textes. Vous pouvez corriger le vôtre avant de le publier comme nouvelle version. La version précédente reste dans l’historique.</p>
+        <div class="actions">
+          <button id="keep">Garder les deux notes</button>
+          <button id="resolve" class="primary">Publier sur la version comparée</button>
+        </div>
+      </div>
+      <div class="actions" id="versions" hidden>
+        <label for="history">Historique et branches</label>
+        <select id="history"></select>
+        <button id="preview">Comparer</button>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>
