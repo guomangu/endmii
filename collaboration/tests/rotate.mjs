@@ -1,15 +1,16 @@
-// Trusted workstation for the disposable editor only. No key material goes to
+// Trusted workstation for the disposable editor only. No private key goes to
 // psql. Hold the space lock across validation, issuance and the final barrier.
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
-import {createPrivateKey,createPublicKey,randomBytes} from 'node:crypto'
+import {createPrivateKey,createPublicKey,generateKeyPairSync,randomBytes} from 'node:crypto'
 import {closeSync,constants,fstatSync,fsyncSync,linkSync,lstatSync,mkdtempSync,
   openSync,readFileSync,readdirSync,realpathSync,renameSync,writeFileSync} from 'node:fs'
 import {dirname} from 'node:path'
 import {createInterface} from 'node:readline'
 
 const devices=['alice','bob','reader','admin']
+const slots=[1,2,3,4]
 const channels=['keys','commentKeys','presenceKeys']
 function directory(path){
   assert.equal(realpathSync(path),path)
@@ -28,9 +29,16 @@ function sync(path){
   const fd=openSync(path,constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW)
   try{fsyncSync(fd)}finally{closeSync(fd)}
 }
+function loginHex(kit){
+  const login=createPublicKey(createPrivateKey(kit.loginPrivateKey))
+  assert.equal(login.asymmetricKeyType,'ed25519')
+  return Buffer.from(login.export({format:'jwk'}).x,'base64url').toString('hex')
+}
 function validate(kit,id,epoch,state,active){
-  assert.equal(Object.keys(kit).sort().join(','),'activeDevices,authors,commentKeys,device,doc,epoch,keys,org,presenceKeys,privateKey,role,space')
+  assert.equal(Object.keys(kit).sort().join(','),'activeDevices,authors,commentKeys,device,doc,documentSlot,epoch,keys,loginPrivateKey,org,presenceKeys,privateKey,role,space')
   assert(kit.epoch===epoch && kit.device===id && kit.space==='essai' && kit.org==='atelier' && kit.doc===state.doc)
+  assert.equal(kit.documentSlot,state.slot)
+  assert.equal(loginHex(kit),state.logins[id])
   assert.equal(kit.role,state.members[id].role)
   assert.deepEqual(kit.activeDevices,active)
   const authors=new Map(kit.authors)
@@ -58,56 +66,89 @@ function issue(keys,previous,state){
   assert.deepEqual(Object.keys(members).sort(),[...devices].sort())
   const active=devices.filter(id=>!members[id].revoked)
   assert(active.includes('admin') && active.length===devices.length-previous)
-  const prior=id=>keys+'/'+id+'-'+previous+'.json'
-  const admin=read(prior('admin'))
-  const before=admin.activeDevices
+  assert.deepEqual(state.documents.map(row=>row.slot),slots)
+  const filename=(slot,id,n)=>(slot===1?'':'doc-'+slot+'-')+id+'-'+n+'.json'
+  const base=new Map(),seen=new Set()
+  function checkChannels(kit,index){
+    for(const c of channels){
+      const key=kit[c][index][1]
+      assert(!seen.has(key))
+      seen.add(key)
+    }
+  }
+  const before=read(keys+'/'+filename(1,'admin',previous)).activeDevices
   assert.deepEqual(before,devices.filter(id=>before.includes(id)))
   assert(before.length===active.length+1 && active.every(id=>before.includes(id)))
-  const base=new Map()
-  for(const id of active){
-    const kit=read(prior(id))
-    validate(kit,id,previous,state,before)
-    for(const field of [...channels,'authors'])assert.deepEqual(kit[field],admin[field])
-    base.set(id,kit)
+  for(const document of state.documents){
+    const {slot}=document
+    assert(document.scoped_login && document.generation===1)
+    assert.deepEqual(Object.keys(document.logins).sort(),[...devices].sort())
+    const prior=id=>read(keys+'/'+filename(slot,id,previous))
+    const admin=prior('admin')
+    const scope={...document,members}
+    for(const id of active){
+      const kit=prior(id)
+      validate(kit,id,previous,scope,before)
+      for(const field of [...channels,'authors'])assert.deepEqual(kit[field],admin[field])
+      base.set(filename(slot,id,epoch),{kit,scope})
+    }
+    for(let i=0;i<previous;i++)checkChannels(admin,i)
   }
-  const name=id=>id+'-'+epoch+'.json'
   const stage=keys+'/.rotation-'+epoch
   const files=readdirSync(keys)
-  for(const id of devices)if(!active.includes(id))assert(!files.includes(name(id)))
+  for(const slot of slots)for(const id of devices){
+    if(!active.includes(id))assert(!files.includes(filename(slot,id,epoch)))
+  }
   // A killed process leaves either an unreferenced private scratch directory
   // or a complete generation. Resume only from that exact generation.
   if(!files.includes('.rotation-'+epoch)){
-    assert(active.every(id=>!files.includes(name(id))))
+    assert([...base.keys()].every(name=>!files.includes(name)))
     const tmp=mkdtempSync(keys+'/.preparing-')
-    const rings=Object.fromEntries(channels.map(c=>[c,[...admin[c],[epoch,randomBytes(32).toString('base64')]]]))
-    for(const [id,kit] of base){
-      const value={...kit,...rings,activeDevices:active,epoch}
-      writeFileSync(tmp+'/'+name(id),JSON.stringify(value),{mode:0o600,flag:'wx',flush:true})
+    const rings=new Map()
+    for(const [name,{kit,scope}] of base){
+      if(!rings.has(scope.slot)){
+        rings.set(scope.slot,Object.fromEntries(channels.map(c=>
+          [c,[...kit[c],[epoch,randomBytes(32).toString('base64')]]])))
+      }
+      const loginPrivateKey=generateKeyPairSync('ed25519').privateKey.export({format:'pem',type:'pkcs8'})
+      const value={...kit,...rings.get(scope.slot),activeDevices:active,epoch,loginPrivateKey}
+      writeFileSync(tmp+'/'+name,JSON.stringify(value),{mode:0o600,flag:'wx',flush:true})
     }
     sync(tmp)
     renameSync(tmp,stage)
     sync(keys)
   }
   directory(stage)
-  assert.deepEqual(readdirSync(stage).sort(),active.map(name).sort())
-  const rotated=read(stage+'/'+name('admin'))
-  for(const [id,kit] of base){
-    const path=stage+'/'+name(id)
+  assert.deepEqual(readdirSync(stage).sort(),[...base.keys()].sort())
+  const updates=[]
+  const enrolled=new Set(state.documents.flatMap(doc=>Object.values(doc.logins)))
+  for(const member of Object.values(members)) enrolled.add(member.key)
+  for(const [name,{kit,scope}] of base){
+    const path=stage+'/'+name
     const next=read(path)
-    validate(next,id,epoch,state,active)
+    const key=loginHex(next)
+    assert(!enrolled.has(key))
+    enrolled.add(key)
+    validate(next,kit.device,epoch,{...scope,logins:{[kit.device]:key}},active)
+    // Only locally derived public hex, bounded numeric slots and fixed device
+    // identifiers enter SQL; never serialize a kit or its private fields.
+    updates.push(`(${scope.slot},'${kit.device}',decode('${key}','hex'))`)
+    const rotated=read(stage+'/'+filename(scope.slot,'admin',epoch))
+    if(kit.device==='admin')checkChannels(next,previous)
     const rings={}
     for(const c of channels){
       assert.deepEqual(next[c].slice(0,previous),kit[c])
       rings[c]=rotated[c]
     }
-    assert.deepEqual(next,{...kit,...rings,epoch,activeDevices:active})
-    if(files.includes(name(id))){
-      const source=lstatSync(path),target=lstatSync(keys+'/'+name(id))
+    assert.deepEqual(next,{...kit,...rings,epoch,activeDevices:active,loginPrivateKey:next.loginPrivateKey})
+    if(files.includes(name)){
+      const source=lstatSync(path),target=lstatSync(keys+'/'+name)
       assert(source.dev===target.dev && source.ino===target.ino)
     }
   }
-  for(const id of active)if(!files.includes(name(id)))linkSync(stage+'/'+name(id),keys+'/'+name(id))
+  for(const name of base.keys())if(!files.includes(name))linkSync(stage+'/'+name,keys+'/'+name)
   sync(keys)
+  return updates
 }
 async function rotate(keys,n){
   assert(process.argv.length===4 && /^[123]$/.test(n))
@@ -127,13 +168,28 @@ BEGIN;
 SELECT epoch FROM spaces WHERE org='atelier' AND space='essai' AND rotation_pending AND epoch=${epoch} FOR UPDATE;
 WITH roster AS (SELECT m.device,m.role,m.revoked,encode(d.public_key,'hex') AS key
  FROM members m JOIN devices d USING(org,device)
- WHERE m.org='atelier' AND m.space='essai' FOR SHARE OF m,d)
-SELECT json_build_object('members',(SELECT json_object_agg(device,roster) FROM roster),'doc',
- (SELECT doc FROM documents WHERE org='atelier' AND space='essai' AND generation=1 FOR SHARE));
+ WHERE m.org='atelier' AND m.space='essai' FOR SHARE OF m,d),
+docs AS (SELECT doc,document_slot AS slot,generation,scoped_login FROM documents
+ WHERE org='atelier' AND space='essai' FOR SHARE),
+logins AS (SELECT doc,device,encode(public_key,'hex') AS key FROM document_logins
+ WHERE org='atelier' AND space='essai' FOR SHARE)
+SELECT json_build_object('members',(SELECT json_object_agg(device,roster) FROM roster),
+ 'documents',(SELECT json_agg(row_to_json(record) ORDER BY slot) FROM
+   (SELECT docs.*,(SELECT json_object_agg(device,key) FROM logins WHERE logins.doc=docs.doc) AS logins
+    FROM docs) AS record));
 `)
     assert.equal((await lines.next()).value,host+'/data||t')
     assert.equal((await lines.next()).value,String(epoch))
-    issue(keys,Number(n),JSON.parse((await lines.next()).value))
+    const updates=issue(keys,Number(n),JSON.parse((await lines.next()).value))
+    child.stdin.write(`WITH rotated AS (
+ UPDATE document_logins AS l SET public_key=v.key
+ FROM documents d, (VALUES ${updates.join(',')}) AS v(slot,device,key)
+ WHERE d.org='atelier' AND d.space='essai' AND d.document_slot=v.slot
+ AND l.org=d.org AND l.space=d.space AND l.doc=d.doc AND l.device=v.device
+ RETURNING l.device)
+SELECT count(*) FROM rotated;
+`)
+    assert.equal((await lines.next()).value,String(updates.length))
     child.stdin.end(`UPDATE spaces SET rotation_pending=false WHERE org='atelier' AND space='essai'
  AND rotation_pending AND epoch=${epoch} RETURNING epoch;
 COMMIT;

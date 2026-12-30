@@ -32,19 +32,22 @@ function provision(host,keys,issuer,fixtures){
   assert.equal(created.status,0,'Kits indisponibles')
   try{
     const statements=["BEGIN","INSERT INTO organizations VALUES ('atelier')","INSERT INTO spaces(org,space) VALUES ('atelier','essai')"]
-    // Keep the one-document manual pilot unchanged. Each automated scenario
-    // gets a distinct space and independent channel keys, never a reset.
-    const extra=fixtures.map(kind=>{
+    // Membership and the signing identity belong to the space. Every document
+    // has separate channel keys and a login key for each enrolled device.
+    function document(space,documentSlot,dir){
+      const doc=random()
+      const ring=()=>[[1,randomBytes(32).toString('base64')]]
+      statements.push(`INSERT INTO documents(org,space,doc,scoped_login,document_slot) VALUES ('atelier','${space}','${doc}',true,${documentSlot})`)
+      return {dir,space,doc,documentSlot,keys:ring(),commentKeys:ring(),presenceKeys:ring()}
+    }
+    const documents=[1,2,3,4].map(slot=>document('essai',slot,keys))
+    for(const kind of fixtures){
       const dir=keys+'/'+kind
       mkdirSync(dir,{mode:0o700})
       const space='s_'+randomBytes(16).toString('hex')
-      const doc=random()
-      const ring=()=>[[1,randomBytes(32).toString('base64')]]
-      statements.push(
-        `INSERT INTO spaces(org,space) VALUES ('atelier','${space}')`,
-        `INSERT INTO documents(org,space,doc) VALUES ('atelier','${space}','${doc}')`)
-      return {dir,space,doc,keys:ring(),commentKeys:ring(),presenceKeys:ring()}
-    })
+      statements.push(`INSERT INTO spaces(org,space) VALUES ('atelier','${space}')`)
+      documents.push(document(space,1,dir))
+    }
     for(const device of devices){
       const name=device+'-1.json'
       const kit=JSON.parse(readFileSync(stage+'/'+name,'utf8'))
@@ -56,15 +59,20 @@ function provision(host,keys,issuer,fixtures){
       assert.equal(kit.role,role)
       const key=createPublicKey(new Map(kit.authors).get(device)).export({format:'jwk'})
       const hex=Buffer.from(key.x,'base64url').toString('hex')
-      if(device===devices[0]) statements.push(`INSERT INTO documents(org,space,doc) VALUES ('atelier','essai','${kit.doc}')`)
       statements.push(
         `INSERT INTO devices(org,device,subject,public_key) VALUES ('atelier','${device}','u_${device}',decode('${hex}','hex'))`,
         `INSERT INTO members(org,space,device,role) VALUES ('atelier','essai','${device}','${role}')`,
         `INSERT INTO oidc_identities(issuer,sub,org,subject) VALUES ('${issuer}','${device}','atelier','u_${device}')`)
-      writeFileSync(keys+'/'+name,JSON.stringify(kit),{flag:'wx',mode:0o600})
-      for(const {dir,...scope} of extra){
-        statements.push(`INSERT INTO members(org,space,device,role) VALUES ('atelier','${scope.space}','${device}','${role}')`)
-        writeFileSync(dir+'/'+name,JSON.stringify({...kit,...scope}),{flag:'wx',mode:0o600})
+      for(const {dir,...scope} of documents){
+        const {space,doc,documentSlot}=scope
+        if(space!=='essai') statements.push(`INSERT INTO members(org,space,device,role) VALUES ('atelier','${space}','${device}','${role}')`)
+        const login=generateKeyPairSync('ed25519')
+        const loginPrivateKey=login.privateKey.export({format:'pem',type:'pkcs8'})
+        const publicHex=Buffer.from(login.publicKey.export({format:'jwk'}).x,'base64url').toString('hex')
+        statements.push(`INSERT INTO document_logins(org,space,doc,device,public_key)
+          VALUES ('atelier','${space}','${doc}','${device}',decode('${publicHex}','hex'))`)
+        const prefix=documentSlot===1?'':'doc-'+documentSlot+'-'
+        writeFileSync(dir+'/'+prefix+name,JSON.stringify({...kit,...scope,loginPrivateKey}),{flag:'wx',mode:0o600})
       }
     }
     sql([...statements,'COMMIT'].join(';')+';')
@@ -106,6 +114,9 @@ export async function profiles(structured=false){
       const q=Object.fromEntries(new URLSearchParams(data))
       const ticket=codes.get(q.code)
       assert(ticket && codes.delete(q.code) && ticket.expires>Date.now())
+      // Discard unused alternatives of this chooser only, leaving parallel
+      // logins with their own nonce untouched.
+      for(const [code,other] of codes)if(other.nonce===ticket.nonce)codes.delete(code)
       assert(q.client_id===client && q.grant_type==='authorization_code' && q.redirect_uri===redirect)
       assert(/^[a-zA-Z0-9._~-]{43,128}$/.test(q.code_verifier))
       assert(createHash('sha256').update(q.code_verifier).digest('base64url')===ticket.challenge)
