@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-30T23:25:48+01:00_
+_Dernière mise à jour : 2026-12-30T23:29:01+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -50,5 +50,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucun environnement OIDC/MFA, PostgreSQL et S3 de qualification fourni. Reprendre avec identités fictives et infrastructure isolée autorisée, vérifier distribution des clés et réconciliation des droits avant activation.
 - [-] **Cloud · Qualification des distributions** (`BLOCKED` — 2026-12-30T18:54:12+01:00)
   - Appareils Windows et Android, BrowserOS et chaîne de signature non disponibles. Reprendre sur installations autorisées avec la recette tests/CLOUD_QUALIFICATION.md et une revue indépendante.
-- [ ] **Cloud · Fermeture et expiration des sessions Axum** (`IN_PROGRESS` — 2026-12-30T23:25:48+01:00)
-  - Invalider le jeton côté serveur à la fermeture explicite et protéger la session à expiration sans perdre les opérations locales chiffrées.
+- [ ] **Cloud · Reprise du transfert riche après refus** (`IN_PROGRESS` — 2026-12-30T23:29:01+01:00)
+  - Résoudre le délai de prévisualisation après rejet de fichier altéré sous charge sans affaiblir la vérification des données.
