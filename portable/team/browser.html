@@ -38,6 +38,15 @@
       <button id="sync">Synchroniser</button>
       <span>En attente · <b id="pending">0</b></span>
     </div>
+    <aside id="recovery-info" hidden>
+      <strong>Copie reconstruite · révision <span id="recovery-count"></span></strong>
+      <p>Le nouvel administrateur a signé la copie. Les noms de l’ancien espace indiquent des attributions historiques, sans transfert de droits. Vérifiez responsables et participants avant de distribuer les nouveaux kits.</p>
+      <details>
+        <summary>Origine déclarée et auteurs historiques</summary>
+        <p>Empreinte de l’archive <code id="recovery-digest"></code></p>
+        <ol id="recovery-authors"></ol>
+      </details>
+    </aside>
     <div id="presence" hidden>
       <label><input id="presence-enabled" type="checkbox" autocomplete="off"> Partager ma présence et ma sélection</label>
       <p>Les autres profils voient votre appareil et les positions du curseur ou de la sélection. Ces indications expirent après six secondes.</p>
