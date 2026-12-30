@@ -41,11 +41,12 @@ async function readSeeds(path){
       }
       check(row && Object.keys(row).length===names.length &&
         names.every(name=>Object.hasOwn(row,name) && typeof row[name]==='string'))
-      check(row.org==='atelier' && row.space==='essai' && /^[a-f0-9]{64}$/.test(row.doc) &&
+      check(row.org==='atelier' && row.space===rows[0].space && /^[a-f0-9]{64}$/.test(row.doc) &&
         row.doc===rows[0].doc && roles.get(row.device)===row.role && roles.delete(row.device))
       check(/^[A-Za-z0-9._~+/-]{16,510}={0,2}$/.test(row.token))
     }
     for(const name of ['publicKey','token']) check(new Set(rows.map(row=>row[name])).size===rows.length)
+    check(rows[0].space==='essai' || (selective && /^s_[a-f0-9]{32}$/.test(rows[0].space)))
     if(members!==undefined) check(rows.length===5)
     return {rows,selective,members}
   }finally{ await file.close() }

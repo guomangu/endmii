@@ -44,7 +44,7 @@ function locked(directory,staging,run){
     check(!db.prepare("SELECT 1 FROM sqlite_schema WHERE type IN ('trigger','view')").get())
     const row=db.prepare(`SELECT org,space,doc,epoch,blocked,publicKey FROM documents JOIN devices
       USING(org,space,doc) WHERE device='admin' AND role='admin' AND revoked=0`).get()
-    check(row && row.org==='atelier' && row.space==='essai' && !row.blocked &&
+    check(row && row.org==='atelier' && (row.space==='essai' || /^s_[a-f0-9]{32}$/.test(row.space)) && !row.blocked &&
       Number.isSafeInteger(row.epoch) && row.epoch>0)
     const {doc,epoch,publicKey}=row
     const key=createPublicKey(publicKey)

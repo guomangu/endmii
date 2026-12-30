@@ -4,9 +4,10 @@ import {mkdir,realpath,writeFile,open} from 'node:fs/promises'
 import {dirname,isAbsolute,join,resolve} from 'node:path'
 
 const selective=process.argv[2]==='--selective'
+const fresh=selective && process.argv[4]==='--new-space'
 const custom=selective && process.argv[4]==='--members'
 const directory=process.argv[selective?3:2]
-if(process.argv.length!==(custom?6:selective?4:3) || !isAbsolute(directory) || resolve(directory)!==directory ||
+if(process.argv.length!==(custom?6:fresh?5:selective?4:3) || !isAbsolute(directory) || resolve(directory)!==directory ||
    await realpath(dirname(directory))!==dirname(directory))
   throw Error('Indiquez un nouveau dossier absolu sous un répertoire personnel.')
 const guests=new Map()
@@ -32,7 +33,7 @@ if(custom){
 await mkdir(directory,{mode:0o700})
 const save=(name,value)=>writeFile(join(directory,name+'.json'),JSON.stringify(value),{flag:'wx',mode:0o600})
 const hex=()=>randomBytes(32).toString('hex')
-const scope={org:'atelier',space:'essai',doc:hex()}
+const scope={org:'atelier',space:fresh?'s_'+randomBytes(16).toString('hex'):'essai',doc:hex()}
 const channelKeys=()=>(selective?[1]:[1,2]).map(epoch=>[epoch,randomBytes(32).toString('base64')])
 const keys=channelKeys(),commentKeys=channelKeys(),presenceKeys=channelKeys()
 const identities=['admin','alice','bob','reader','commenter',...guests.keys()].map(device=>({
