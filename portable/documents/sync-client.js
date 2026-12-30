@@ -2,6 +2,7 @@
 // Chromium's ordinary CORS preflights and response header filtering in place.
 import {createKeys,unlockKeys} from '../crypto.js'
 import {bounded} from '../s3.js'
+import {backupSync} from './sync-archive.js'
 import {openDrafts} from './sync-drafts.js'
 import {openDocuments} from './documents.js'
 import {qualifyDocumentStore} from './s3-store.js'
@@ -43,10 +44,11 @@ function attach(baseUrl){
 export async function connect(password,signal){
   check(loopback(location.origin) && signal instanceof AbortSignal)
   const controller=new AbortController()
-  let docs,drafts,detach
+  let docs,drafts,detach,archiveContext
   function lock(){
     if(controller.signal.aborted) return
     signal.removeEventListener('abort',lock)
+    archiveContext=null
     controller.abort()
     docs?.lock()
     try{ drafts?.close() }finally{ detach?.() }
@@ -54,6 +56,12 @@ export async function connect(password,signal){
   function guard(){
     signal.throwIfAborted()
     controller.signal.throwIfAborted()
+  }
+  async function backup(candidate){
+    guard()
+    const result=await backupSync(archiveContext,candidate)
+    guard()
+    return result
   }
   async function request(path,options){
     guard()
@@ -110,7 +118,8 @@ export async function connect(password,signal){
     if(controller.signal.aborted) opened.close()
     guard()
     drafts=opened
-    return {...docs,drafts,lock}
+    archiveContext={space,key,wrapped,scope,store,drafts,guard}
+    return {...docs,drafts,lock,backup}
   }catch(error){
     lock()
     throw error
