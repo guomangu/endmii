@@ -13,15 +13,21 @@ const hex=()=>randomBytes(32).toString('hex')
 const scope={org:'atelier',space:'essai',doc:hex()}
 const channelKeys=()=>[1,2].map(epoch=>[epoch,randomBytes(32).toString('base64')])
 const keys=channelKeys(),commentKeys=channelKeys(),presenceKeys=channelKeys()
-const identities=['admin','alice','bob','reader','commenter'].map(device=>({
-  ...scope,device,role:['admin','reader','commenter'].includes(device)?device:'editor',token:hex(),
+const identities=['admin','alice','bob','reader','commenter','guest'].map(device=>({
+  ...scope,device,role:device==='guest'?'commenter':['admin','reader','commenter'].includes(device)?device:'editor',token:hex(),
   ...generateKeyPairSync('ed25519',{publicKeyEncoding:{type:'spki',format:'pem'},
     privateKeyEncoding:{type:'pkcs8',format:'pem'}})
 }))
 const authors=identities.map(({device,publicKey})=>[device,publicKey])
 for(const {publicKey,...identity} of identities){
-  for(const epoch of identity.device==='bob'?[1]:[1,2]){
+  for(const epoch of ['guest','bob'].includes(identity.device)?[1]:[1,2]){
     await save(identity.device+'-'+epoch,{...identity,authors,keys:keys.slice(0,epoch),commentKeys:commentKeys.slice(0,epoch),presenceKeys:presenceKeys.slice(0,epoch),epoch})
   }
 }
-await save('relay',identities.map(({privateKey,...seed})=>seed))
+// Public directory membership does not grant relay access. Distribute the
+// content kit separately only after acceptance of the test invitation.
+const guest=identities.find(row=>row.device==='guest')
+const card={...scope,device:guest.device,epoch:1,subject:'Camille-test',publicKey:guest.publicKey}
+await save('guest-public',card)
+await save('guest-identity',{...card,token:guest.token,privateKey:guest.privateKey})
+await save('relay',identities.filter(row=>row.device!=='guest').map(({privateKey,...seed})=>seed))

@@ -1,3 +1,8 @@
+import {execFileSync} from 'node:child_process'
+import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {generateKeyPairSync,randomBytes} from 'node:crypto'
@@ -43,4 +48,38 @@ test('Fermer pendant la signature empêche la mise en file',async t=>{
   })
   await assert.rejects(client.insert(0,'texte fictif'),/fermé/)
   assert.equal(outbox.size,0)
+})
+
+test('Invitation de Camille, séparation des kits et preuve compatible avec le relais',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'guuu-guest-'))
+  t.after(()=>rm(root,{recursive:true,force:true}))
+  const directory=join(root,'kits')
+  execFileSync(process.execPath,[fileURLToPath(new URL('./browser-kits.mjs',import.meta.url)),directory])
+  const read=async name=>JSON.parse(await readFile(join(directory,name+'.json'),'utf8'))
+  const guest=await read('guest-1'),card=await read('guest-public'),identity=await read('guest-identity')
+  const seeds=await read('relay')
+  assert.equal(seeds.length,5)
+  assert.ok(seeds.every(row=>row.device!=='guest' && !row.privateKey))
+  assert.equal(guest.role,'commenter')
+  assert.equal(guest.device,'guest')
+  assert.equal(guest.epoch,1)
+  const {org,space,doc,device,epoch,privateKey,token}=guest
+  const publicKey=new Map(guest.authors).get('guest')
+  assert.deepEqual(card,{org,space,doc,device,epoch,subject:'Camille-test',publicKey})
+  assert.deepEqual(identity,{...card,privateKey,token})
+  const files=await readdir(directory)
+  assert.ok(!files.includes('guest-2.json'))
+  for(const file of files.filter(name=>/-[12]\.json$/.test(name))){
+    const kit=await read(file.slice(0,-5))
+    assert.equal(new Map(kit.authors).size,6)
+    assert.deepEqual(kit.authors,guest.authors)
+    for(const field of ['keys','commentKeys','presenceKeys'])
+      assert.deepEqual(guest[field],kit[field].slice(0,1))
+  }
+  const body={org,space,doc,device,epoch,generation:1,subject:card.subject,inviteId:randomBytes(32).toString('hex')}
+  const proof=await web.signAcceptance(body,token,privateKey)
+  assert.equal(proof,node.signAcceptance(body,token,privateKey))
+  assert.ok(node.verifyAcceptance({...body,proof},token,publicKey))
+  assert.equal(node.verifyAcceptance({...body,proof},token+'x',publicKey),false)
+  assert.equal(node.verifyAcceptance({...body,proof,subject:'Autre'},token,publicKey),false)
 })

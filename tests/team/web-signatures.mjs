@@ -62,3 +62,8 @@ export const signMessage = async (body,key) => sign(message(body),key)
 export const verifyMessage = (body,key) => verify(message,body,key)
 export const signSnapshot = async (body,key) => sign(snapshot(body),key)
 export const verifySnapshot = (body,key) => verify(snapshot,body,key)
+
+export async function signAcceptance({org,space,doc,device,epoch,generation,subject,inviteId},token,privateKey) {
+  return sign(payload('GUUU-team-acceptance-v1',
+    [org,space,doc,device,epoch,generation,subject,inviteId,token]),privateKey)
+}
