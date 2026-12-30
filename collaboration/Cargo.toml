@@ -22,7 +22,8 @@ rand = "0.8"
 serde_urlencoded = "0.7"
 rusty-s3 = { version = "0.12", default-features = false, features = ["rustcrypto"] }
 
-# check.sh runs the pilot as a development build. Optimize the hot verification
-# dependency used under the journal lock, keeping debug assertions and checks.
-[profile.dev.package."curve25519-dalek:4.1.4"]
-opt-level = 3
+# Measure the actual relay with optimized code and all development assertions.
+[profile.pilot]
+inherits = "dev"
+debug = 0
+opt-level = 2
