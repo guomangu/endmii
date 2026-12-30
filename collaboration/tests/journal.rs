@@ -1,3 +1,4 @@
+mod wire;
 use guuu_collaboration::*;
 use std::{env, fs, os::unix::fs::PermissionsExt, path::Path};
 use tokio_postgres::{Client, Config, NoTls};
@@ -89,25 +90,26 @@ async fn journal() {
             signature: vec![8; 64],
             ..packet(1)
         },
-        Operation {
-            channel: "comment".into(),
-            ..packet(1)
-        },
     ] {
         assert!(matches!(
             append(&mut db, &a, &divergent, None).await,
             Err(Error::Divergent)
         ));
     }
-    assert!(pull(&mut db, &south, 0, 1).await.unwrap().is_empty());
+    assert!(
+        pull(&mut db, &south, "text", 0, 1)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     let other = Operation {
         payload: vec![5; 32],
         ..packet(1)
     };
     assert_eq!(append(&mut db, &south, &other, Some(0)).await.unwrap(), 1);
-    let mut rows = pull(&mut db, &e, 0, 2).await.unwrap();
+    let mut rows = pull(&mut db, &e, "text", 0, 2).await.unwrap();
     assert_eq!(rows.len(), 2);
-    rows.extend(pull(&mut db, &e, 2, 2).await.unwrap());
+    rows.extend(pull(&mut db, &e, "text", 2, 2).await.unwrap());
     assert_eq!(rows.len(), 3);
     for (i, row) in rows.iter().enumerate() {
         assert_eq!(row.seq, i as i64 + 1);
@@ -129,17 +131,25 @@ async fn journal() {
     }
     for (after, limit) in [(-1, 1), (0, 0), (0, 129), (4, 1)] {
         assert!(matches!(
-            pull(&mut db, &a, after, limit).await,
+            pull(&mut db, &a, "text", after, limit).await,
             Err(Error::Invalid | Error::Conflict)
         ));
     }
     for bad in [
         Operation {
-            payload: vec![0; 262145],
+            op: "A".repeat(64),
             ..packet(2)
         },
         Operation {
-            payload: vec![],
+            op: "a".repeat(63),
+            ..packet(2)
+        },
+        Operation {
+            payload: vec![0; 675001],
+            ..packet(2)
+        },
+        Operation {
+            payload: vec![0; 28],
             ..packet(2)
         },
         Operation {
@@ -165,7 +175,7 @@ async fn journal() {
         ..actor("north", "b", 1)
     };
     assert!(matches!(
-        pull(&mut db, &wrong, 0, 1).await,
+        pull(&mut db, &wrong, "text", 0, 1).await,
         Err(Error::Forbidden)
     ));
     for who in [&wrong, &e, &d] {
@@ -183,7 +193,7 @@ async fn journal() {
         Err(Error::Stale)
     ));
     assert!(matches!(
-        pull(&mut db, &stale, 0, 1).await,
+        pull(&mut db, &stale, "text", 0, 1).await,
         Err(Error::Stale)
     ));
     let comment = Operation {
@@ -194,7 +204,18 @@ async fn journal() {
         append(&mut db, &e, &comment, None).await,
         Err(Error::Forbidden)
     ));
-    assert_eq!(append(&mut db, &d, &comment, Some(3)).await.unwrap(), 4);
+    let shared_id = Operation {
+        channel: "comment".into(),
+        ..packet(1)
+    };
+    assert_eq!(append(&mut db, &a, &shared_id, Some(0)).await.unwrap(), 1);
+    assert_eq!(append(&mut db, &d, &comment, Some(1)).await.unwrap(), 2);
+    assert_eq!(append(&mut db, &d, &comment, Some(1)).await.unwrap(), 2);
+    let minimum = Operation {
+        payload: vec![4; 29],
+        ..packet(2)
+    };
+    assert_eq!(append(&mut db, &a, &minimum, Some(3)).await.unwrap(), 4);
     let cas = packet(3);
     let (left, right) = tokio::join!(
         append(&mut db, &a, &cas, Some(4)),
@@ -219,48 +240,75 @@ async fn journal() {
         Err(Error::Forbidden | Error::Stale) => 5,
         other => panic!("{other:?}"),
     };
-    assert!(matches!(pull(&mut db, &a, 0, 1).await, Err(Error::Stale)));
+    assert!(matches!(
+        pull(&mut db, &a, "text", 0, 1).await,
+        Err(Error::Stale)
+    ));
     assert!(matches!(
         append(&mut db, &a, &first, None).await,
         Err(Error::Stale)
     ));
     let admin = actor("north", "a", 2);
-    let marker = Operation {
-        payload: vec![6; 262144],
-        ..packet(5)
-    };
-    assert_eq!(
-        append(&mut db, &admin, &marker, Some(head)).await.unwrap(),
-        head + 1
-    );
+    for id in 1..=4u8 {
+        let marker = Operation {
+            payload: vec![id; 675000],
+            ..packet(id)
+        };
+        let expected = head + i64::from(id) - 1;
+        assert_eq!(
+            append(&mut db, &admin, &marker, Some(expected))
+                .await
+                .unwrap(),
+            expected + 1
+        );
+    }
+    let page = pull(&mut db, &admin, "text", head, 128).await.unwrap();
+    assert_eq!(page.len(), 3);
+    let rest = pull(&mut db, &admin, "text", page[2].seq, 128)
+        .await
+        .unwrap();
+    assert_eq!(rest.len(), 1);
+    assert_eq!(rest[0].seq, head + 4);
     verify(&mut db).await;
+    wire::publish(&mut db).await;
 }
 async fn verify(db: &mut Client) {
     let revoked = actor("north", "c", 2);
     assert!(matches!(
-        pull(db, &revoked, 0, 1).await,
+        pull(db, &revoked, "text", 0, 1).await,
         Err(Error::Forbidden)
     ));
     assert!(matches!(
         append(db, &revoked, &packet(1), None).await,
         Err(Error::Forbidden)
     ));
-    let rows = pull(db, &actor("north", "b", 2), 0, 128).await.unwrap();
-    assert!((6..=7).contains(&rows.len()));
+    let reader = actor("north", "b", 2);
+    let comments = pull(db, &reader, "comment", 0, 128).await.unwrap();
+    assert_eq!(comments.len(), 2);
+    assert_eq!(comments[0].seq, 1);
+    assert_eq!(comments[1].seq, 2);
+    assert_eq!(comments[1].device, "d");
+    assert_eq!(comments[1].operation.channel, "comment");
+    let mut rows = pull(db, &reader, "text", 0, 128).await.unwrap();
+    let cursor = rows.last().unwrap().seq;
+    rows.extend(pull(db, &reader, "text", cursor, 128).await.unwrap());
+    assert!((9..=10).contains(&rows.len()));
     for (i, row) in rows.iter().enumerate() {
         assert_eq!(row.seq, i as i64 + 1);
-        assert_eq!(row.epoch, if i + 1 == rows.len() { 2 } else { 1 });
+        assert_eq!(row.operation.channel, "text");
+        assert_eq!(row.epoch, if i >= rows.len() - 4 { 2 } else { 1 });
     }
-    assert_eq!(rows[3].operation.channel, "comment");
     let last = rows.last().unwrap();
-    assert_eq!(last.operation.payload, vec![6; 262144]);
+    assert_eq!(last.operation.payload, vec![4; 675000]);
     assert_eq!(
         append(db, &actor("north", "a", 2), &last.operation, Some(0))
             .await
             .unwrap(),
         last.seq
     );
-    let south = pull(db, &actor("south", "c", 1), 0, 128).await.unwrap();
+    let south = pull(db, &actor("south", "c", 1), "text", 0, 128)
+        .await
+        .unwrap();
     assert_eq!(south.len(), 1);
     assert_eq!(south[0].operation.payload, vec![5; 32]);
 }
@@ -268,4 +316,5 @@ async fn verify(db: &mut Client) {
 #[ignore = "run after restarting the same temporary cluster"]
 async fn restart() {
     verify(&mut connect().await).await;
+    wire::verify(&mut connect().await).await;
 }

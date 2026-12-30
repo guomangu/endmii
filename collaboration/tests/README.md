@@ -5,3 +5,5 @@ Lancer depuis la racine du projet `bash collaboration/check.sh`, la recette isol
 Les deux organisations fictives partagent tous les identifiants locaux. Trois auteurs utilisent des connexions indépendantes. Une course de révision doit avoir un seul gagnant. Une publication concurrente au retrait doit soit précéder celui-ci, soit être refusée. Après redémarrage, la recette vérifie la continuité, les permissions, la dernière charge et la déduplication avec une ancienne révision attendue.
 
 Les clés, signatures et charges sont des octets synthétiques. Ces essais contrôlent leur conservation et les contraintes du stockage, sans vérifier de signature cryptographique ni simuler un fournisseur d’identité.
+
+Les canaux `text` et `comment` ont chacun une séquence continue. Un même appareil peut réutiliser un identifiant d’opération sur un autre canal ou à une autre époque. Quatre charges de 675 000 octets vérifient que la lecture renvoie trois éléments puis le quatrième sans trou au curseur suivant.
