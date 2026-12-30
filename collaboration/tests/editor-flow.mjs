@@ -13,7 +13,26 @@ export async function exercise(url,keys,restart){
   const secrets=[marker,prefix,suffix,offline,'PRIVATE KEY']
   const authors=new Set()
   let phase='initialisation',fault=false
-  const path=(id,epoch=1)=>join(keys,id+'-'+epoch+'.json')
+  const path=(id,epoch=1,slot=1)=>join(keys,(slot===1?'':'doc-'+slot+'-')+id+'-'+epoch+'.json')
+  const read=(...args)=>JSON.parse(readFileSync(path(...args),'utf8'))
+  const slots=[1,2,3,4]
+  const channels=['keys','commentKeys','presenceKeys']
+  const drafts=new Map([[2,'Deuxième carnet 2281'],[3,'Troisième carnet 5928']])
+  secrets.push(...drafts.values())
+  const logins=new Set(),rings=new Set()
+  for(const slot of slots){
+    const alice=read('alice',1,slot)
+    assert.equal(alice.documentSlot,slot)
+    for(const field of channels)rings.add(alice[field][0][1])
+    for(const id of ['alice','bob','reader','admin']){
+      const kit=read(id,1,slot)
+      assert(kit.doc===alice.doc && kit.loginPrivateKey!==kit.privateKey)
+      logins.add(kit.loginPrivateKey)
+    }
+  }
+  assert.equal(logins.size,16)
+  assert.equal(rings.size,12)
+  secrets.push(...logins,...rings)
   for(const id of ['alice','bob','reader','admin']){
     const kit=JSON.parse(readFileSync(path(id),'utf8'))
     assert(!Object.hasOwn(kit,'token'))
@@ -41,15 +60,16 @@ export async function exercise(url,keys,restart){
     assert(!await page.isVisible('#guest-identity'))
     return page
   }
-  async function begin(page,id,epoch){
-    await page.setInputFiles('#kit',path(id,epoch))
+  async function begin(page,id,epoch,slot=1,file=path(id,epoch,slot)){
+    await page.selectOption('#document-slot',String(slot))
+    await page.setInputFiles('#kit',file)
     const [popup]=await Promise.all([page.context().waitForEvent('page'),page.click('#oidc-login')])
     await popup.locator('#'+id).waitFor()
     return popup
   }
-  async function login(page,id,subject=id,epoch=1,deny=subject!==id){
+  async function login(page,id,subject=id,epoch=1,deny=subject!==id,slot=1,file){
     phase='connexion '+id
-    const popup=await begin(page,id,epoch)
+    const popup=await begin(page,id,epoch,slot,file)
     const finished=page.waitForResponse(r=>r.url()===url+'/login/finish')
     await popup.click('#'+subject)
     const response=await finished
@@ -60,7 +80,10 @@ export async function exercise(url,keys,restart){
       return
     }
     await page.locator('#editor').waitFor()
-    assert.equal((await response.json()).epoch,epoch)
+    const session=await response.json()
+    assert.equal(session.epoch,epoch)
+    assert.equal(session.documentSlot,slot)
+    assert.equal(await page.innerText('#current-document'),'Document '+slot)
     assert.equal(await page.isVisible('#admin'),id==='admin')
     assert.equal(await page.isVisible('#pdf-start'),id!=='reader' && !await page.inputValue('#editor'))
     for(const selector of ['#revoke','#invites'])assert(!await page.isVisible(selector))
@@ -93,7 +116,9 @@ export async function exercise(url,keys,restart){
     const saved=a.waitForResponse(r=>r.url()===url+'/append' && r.ok())
     await a.fill('#editor',prefix+marker)
     await saved
+    const published=b.waitForResponse(r=>r.url()===url+'/append' && r.ok())
     await b.click('#toggle')
+    const firstAppend=(await published).request().postDataJSON()
     const merged=prefix+marker+suffix
     await Promise.all([text(a,merged),text(b,merged)])
     assert(authors.has('alice')&&authors.has('bob'))
@@ -154,6 +179,38 @@ export async function exercise(url,keys,restart){
     const denied=await a.request.post(url+'/revoke',{headers:{authorization,origin:url},
       data:{org,space,doc,epoch:1,generation:1,target:'bob'}})
     assert.equal(denied.status(),403)
+    phase='documents distincts du même appareil'
+    const second=await profile()
+    await second.selectOption('#document-slot','2')
+    await second.setInputFiles('#kit',path('bob'))
+    await second.locator('#status',{hasText:'Ce kit ne correspond pas au document choisi.'}).waitFor()
+    assert(!await second.isVisible('#oidc-login'))
+    const altered={...read('bob'),doc:read('bob',1,2).doc,documentSlot:2}
+    await login(second,'bob','bob',1,true,2,{
+      name:'doc-2-bob-1.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(altered))
+    })
+    // Queue two unpublished documents under the same origin, device and epoch.
+    for(const [slot,value] of drafts){
+      await login(second,'bob','bob',1,false,slot)
+      assert.equal(await second.inputValue('#editor'),'')
+      await second.click('#toggle')
+      await second.fill('#editor',value)
+      await second.locator('#pending[data-durable="true"]').waitFor({state:'attached'})
+      await lock(second)
+    }
+    await second.reload()
+    for(const slot of [3,2]){
+      await login(second,'bob','bob',1,false,slot)
+      await text(second,drafts.get(slot))
+      await second.locator('#pending[data-durable="false"]').waitFor({state:'attached'})
+      if(slot===3)await lock(second)
+    }
+    await text(b,draft)
+    const pull2=await second.waitForRequest(url+'/pull')
+    const headers={authorization:await pull2.headerValue('authorization'),origin:url}
+    assert.equal((await second.request.post(url+'/pull',{headers,data:pull2.postDataJSON()})).status(),200)
+    assert.equal((await second.request.post(url+'/pull',{headers,data:{...pull2.postDataJSON(),doc}})).status(),401)
+    assert.equal((await second.request.post(url+'/append',{headers,data:firstAppend})).status(),401)
     phase='brouillon privé avant retrait'
     await b.click('#toggle')
     await b.context().setOffline(true)
@@ -184,11 +241,12 @@ export async function exercise(url,keys,restart){
     await extra.selectOption('#roster-target','bob')
     extra.once('dialog',d=>d.accept())
     const blocked=a.waitForResponse(r=>r.url()===url+'/pull' && r.status()===401)
+    const blocked2=second.waitForResponse(r=>r.url()===url+'/pull' && r.status()===401)
     await extra.click('#roster-revoke')
     await extra.locator('#rotation-help').waitFor()
     await extra.locator('#roster-status',{hasText:'bob révoqué. Écritures bloquées.'}).waitFor()
-    await blocked
-    await locked(a)
+    await Promise.all([blocked,blocked2])
+    await Promise.all([locked(a),locked(second)])
     const refused=b.waitForResponse(r=>r.url().startsWith(url+'/') && r.status()===401)
     await b.context().setOffline(false)
     await b.click('#toggle')
@@ -205,7 +263,22 @@ export async function exercise(url,keys,restart){
     const rotate=()=>execFileSync(process.execPath,['tests/rotate.mjs',keys,'1'],{stdio:'pipe'})
     rotate()
     assert.throws(rotate)
-    assert(!existsSync(path('bob',2)))
+    for(const slot of slots){
+      assert(!existsSync(path('bob',2,slot)))
+      for(const id of ['alice','reader','admin']){
+        const next=read(id,2,slot),old=read(id,1,slot)
+        assert(next.doc===old.doc && next.documentSlot===slot && !next.activeDevices.includes('bob'))
+        assert(!logins.has(next.loginPrivateKey))
+        logins.add(next.loginPrivateKey)
+        secrets.push(next.loginPrivateKey)
+        for(const field of channels){
+          assert(next[field][0][1]===old[field][0][1])
+          if(id==='alice')rings.add(next[field][1][1])
+        }
+      }
+    }
+    assert.equal(rings.size,24)
+    secrets.push(...rings)
     for(const id of ['alice','admin','reader']){
       const kit=JSON.parse(readFileSync(path(id,2),'utf8'))
       const old=JSON.parse(readFileSync(path(id),'utf8'))
@@ -224,6 +297,7 @@ export async function exercise(url,keys,restart){
       data:{...session.postDataJSON(),epoch:2}})
     assert.equal(replay.status(),401)
     await login(fresh,'bob','bob',1,true)
+    await login(fresh,'alice','alice',1,true,2)
     const owner=await profile()
     await Promise.all([login(fresh,'alice','alice',2),login(owner,'admin','admin',2)])
     phase='relecture et édition après rotation'
@@ -231,8 +305,15 @@ export async function exercise(url,keys,restart){
     assert.equal(await owner.locator('#roster-target option[value=bob]').count(),0)
     await fresh.fill('#editor',draft+suffix)
     await text(owner,draft+suffix)
+    await lock(fresh)
+    for(const [slot,value] of drafts){
+      await login(fresh,'alice','alice',2,false,slot)
+      await text(fresh,value)
+      await lock(fresh)
+    }
+    await text(owner,draft+suffix)
     assert(!fault)
-    console.log('Chromium Axum · connexion visible, annulation, refus, concurrence, rôles, déconnexion, expiration, reprise, historique, retrait et rotation après redémarrage vérifiés')
+    console.log('Chromium Axum · quatre documents, files isolées, connexion visible, annulation, refus, concurrence, rôles, déconnexion, expiration, reprise, historique, retrait et rotation après redémarrage vérifiés')
   }catch(error){
     const line=error.stack?.match(/editor-flow\.mjs:(\d+)/)?.[1]
     throw Error('Échec éditeur Axum ('+phase+', ligne '+(line??'?')+')')
