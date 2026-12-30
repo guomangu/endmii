@@ -1,7 +1,7 @@
 //! Disposable v1 relay. Only the private test cluster is eligible.
+mod identity;
 mod login;
 mod provider;
-mod identity;
 use axum::{
     Json, Router,
     body::to_bytes,
