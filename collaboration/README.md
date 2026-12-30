@@ -24,7 +24,7 @@ Après installation des dépendances ci-dessus, exécuter `bash collaboration/ch
 2. Ouvrir la même adresse dans un second profil et répéter avec `bob-1.json` et **bob**. Choisir ensemble l’un des formats ci-dessous et modifier le contenu depuis les deux fenêtres. Pour vérifier la lecture seule, utiliser `reader-1.json` et **reader**.
 3. Cliquer sur **Fermer la session** avant de changer de kit. Vérifier la confirmation de déconnexion distante. La reconnexion nécessite une nouvelle authentification. Pour arrêter les deux serveurs et supprimer le cluster et les kits, appuyer sur Entrée dans le terminal. Ne conserver aucune donnée utile dans cet essai.
 
-Le [client Équipe](../portable/team/README.md) utilise ici Axum et PostgreSQL. Les kits contiennent les clés de test sans jeton de session. Ils restent hors des fichiers servis. La file locale peut garder des opérations chiffrées dans IndexedDB. Le cache de preuve accélérée est désactivé pour éviter de conserver une clé locale. Les invitations et le transfert de notes personnelles restent indisponibles sur cet écran. Le parcours SQLite reste disponible séparément.
+Le [client Équipe](../portable/team/README.md) utilise ici Axum et PostgreSQL. Les kits contiennent les clés de test sans jeton de session. Ils restent hors des fichiers servis. La file locale peut garder des opérations chiffrées dans IndexedDB. Le cache de preuve accélérée est désactivé pour éviter de conserver une clé locale. Les invitations restent indisponibles sur cet écran. Le parcours SQLite reste disponible séparément.
 
 ### Choisir le format
 
@@ -38,6 +38,16 @@ Chaque appareil conserve son identité de signature des contributions. Chaque do
 - **Projet** — ouvrir **Créer un projet partagé**, le nommer et confirmer. Créer une tâche attribuée à Alice avec une échéance. Dans son profil, retrouver la même tâche dans Mes tâches, le tableau et l’agenda. Essayer la discussion et créer un événement. En cas de conflit sur une fiche, vérifier les changements distants avant de reprendre la saisie.
 
 Pour contrôler les droits ou retirer un appareil, utiliser le profil d’administration de l’espace `essai`. La session expire après cinq minutes quel que soit le format.
+
+### Copier une note entre les espaces
+
+Lancer séparément `node tests/browser/sync-lab.mjs` et `bash collaboration/check.sh --editor`. Conserver les deux origines locales distinctes et utiliser uniquement des données fictives.
+
+1. Dans Notes, enregistrer la révision TXT, Markdown ou riche à partager. Choisir cette version publiée et télécharger le fichier `.guuu` avec un mot de passe de transfert distinct de celui de l’espace personnel.
+2. Dans Équipe, sélectionner un document vierge, ouvrir le kit correspondant et se connecter comme éditeur ou administrateur. Vérifier la destination et l’aperçu privé avant de confirmer. La première publication réserve le document. Une autre publication ne peut pas le remplacer. La provenance déclarée identifie la version copiée, sans fournir d’accès au coffre.
+3. Pour le retour, attendre la synchronisation, choisir un nouveau mot de passe de transfert et télécharger la copie chiffrée. Dans Notes, vérifier la copie avant de confirmer la création d’un document distinct. Réimporter le même fichier ne crée pas de doublon. Un nouvel export est une nouvelle copie.
+
+Les fichiers transportent un état du contenu, sans historique, fils de discussion, droits ni clés de session. Le texte de travail utilise UTF-8 et des fins de ligne LF. Ce parcours ne conserve pas le BOM ni les séparateurs de ligne du fichier source. Voir les [limites du format riche](../portable/documents/README.md#transfert-riche-dans-les-deux-sens). Le fichier et son mot de passe permettent de lire la copie indépendamment de la session. Un retrait ne peut annuler un téléchargement antérieur.
 
 ### Annotations PDF
 

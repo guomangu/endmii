@@ -3,7 +3,7 @@
 Le client navigateur de coédition réunit l’[interface](browser.html), la [gestion de session](browser.js), le [modèle Yjs](client.mjs), les [signatures](web-signatures.mjs), la [file chiffrée](browser-outbox.mjs) et les [preuves locales](browser-proof.mjs). Le navigateur chiffre et signe les contributions. Il utilise le relais local pour la coordination et le journal. Les clés privées restent dans le navigateur pendant la session. Ces fichiers sont hors du ZIP RC58.
 
 
-L’[éditeur Équipe sous Axum](../../collaboration/README.md#essayer-léditeur) se teste localement dans deux profils Chromium avec des kits temporaires sans jeton et une connexion OIDC simulée.
+L’[éditeur Équipe sous Axum](../../collaboration/README.md#essayer-léditeur) se teste localement dans deux profils Chromium avec des kits temporaires sans jeton et une connexion OIDC simulée. Voir aussi le [transfert chiffré de notes](../../collaboration/README.md#copier-une-note-entre-les-espaces).
 
 Dans l’espace de test Axum, choisir **Document 1** à **Document 4**, puis charger le kit de l’appareil pour ce document et cette époque. À la première époque, Alice ouvre respectivement `alice-1.json`, `doc-2-alice-1.json`, `doc-3-alice-1.json` ou `doc-4-alice-1.json`. Le numéro actif apparaît dans l’en-tête. Attendre la confirmation locale puis utiliser **Fermer la session** pour changer de document. La reconnexion exige le kit correspondant et une nouvelle authentification. Chaque document a sa propre clé de connexion et ses propres clés de chiffrement. Les files chiffrées sont séparées par document, appareil, génération et époque.
 

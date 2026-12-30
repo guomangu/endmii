@@ -67,6 +67,8 @@ try{
     for(const kind of ['rich','project'])await structured(url,join(profile.keys,kind),kind)
     const {pdfFlow}=await import('./pdf-flow.mjs')
     await pdfFlow(url,join(profile.keys,'pdf'))
+    const {transferFlow}=await import('./transfer-flow.mjs')
+    await transferFlow(url,profile.keys)
     const {exercise}=await import('./editor-flow.mjs')
     await exercise(url,profile.keys,restart)
   }
