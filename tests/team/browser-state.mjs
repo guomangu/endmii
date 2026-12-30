@@ -59,6 +59,7 @@ function fingerprint(db,port){
     'SELECT * FROM quarantine',
     'SELECT * FROM documents ORDER BY org,space,doc',
     'SELECT * FROM devices ORDER BY device',
+    'SELECT * FROM invitations ORDER BY digest',
     'SELECT signature,seq,channel FROM messages ORDER BY channel,seq'
   ]) for(const row of db.prepare(sql).iterate()) add(row)
   if(hasSnapshots(db)){
@@ -71,15 +72,30 @@ function validate(db,port){
   const integrity=db.prepare('PRAGMA integrity_check').all()
   check(integrity.length===1 && integrity[0].integrity_check==='ok')
   check(!db.prepare('PRAGMA foreign_key_check').get())
-  check(!db.prepare('SELECT 1 FROM invitations LIMIT 1').get())
   const docs=db.prepare('SELECT * FROM documents LIMIT 2').all()
   check(docs.length===1 && docs[0].generation===1 && /^[a-f0-9]{64}$/.test(docs[0].doc))
-  const devices=db.prepare('SELECT device,publicKey,role,length(digest) AS len FROM devices ORDER BY device LIMIT 6').all()
-  const comments=devices.length===5
+  const devices=db.prepare('SELECT device,publicKey,role,length(digest) AS len FROM devices ORDER BY device LIMIT 7').all()
+  const comments=devices.length>=5
   const roles=new Map([['admin','admin'],['alice','editor'],['bob','editor'],['reader','reader']])
   if(comments) roles.set('commenter','commenter')
+  if(devices.length===6) roles.set('guest','commenter')
   check(devices.length===roles.size && devices.every(({device,role,len})=>len===32 && roles.get(device)===role))
   const keys=new Map(devices.map(row=>[row.device,row.publicKey]))
+  const subject=createHash('sha256').update('Camille-test').digest()
+  const invitations=db.prepare('SELECT * FROM invitations LIMIT 129').all()
+  check(invitations.length<=128)
+  let accepted=false
+  for(const row of invitations){
+    check(comments && row.author==='admin' && row.target==='guest' && row.role==='commenter' &&
+      row.epoch===1 && row.generation===1 && row.digest.length===32 && subject.equals(row.subject) &&
+      Number.isSafeInteger(row.expires) && row.expires>0)
+    if(keys.has('guest')) check(!row.active)
+    if(row.accepted){
+      check(!accepted && row.publicKey===keys.get('guest'))
+      accepted=true
+    }
+  }
+  check(!keys.has('guest') || accepted)
   const cursors=new Map()
   for(const row of db.prepare('SELECT * FROM messages ORDER BY channel,seq').iterate()){
     const role=roles.get(row.device)
