@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; form-action 'none'; base-uri 'none'">
+<title>Documents · GUUU</title>
+<link rel="stylesheet" href="editor.css">
+<script type="module" src="editor.js"></script>
+<header><strong>GUUU</strong> Documents <small>Essai local</small><button id="lock" hidden>Verrouiller</button></header>
+<main>
+  <form id="login">
+    <div class="sheet" aria-hidden="true"></div>
+    <h1>Mes documents</h1>
+    <p>Créez ou ouvrez un profil chiffré dans ce navigateur. Utilisez des textes fictifs pour cet essai, sans connexion au Drive.</p>
+    <label for="password">Mot de passe du profil</label>
+    <input type="password" id="password" autocomplete="off" required minlength="12" placeholder="12 caractères minimum">
+    <button class="primary" id="unlock">Créer ou ouvrir le profil</button>
+    <p>Sans mot de passe, aucune récupération possible. Effacer les données du site supprime le profil.</p>
+  </form>
+  <p role="status" id="status"></p>
+  <div id="workspace" hidden>
+    <aside>
+      <h2>Mes documents</h2>
+      <label for="file">Importer une copie · TXT ou MD, 2 Mio</label>
+      <input type="file" id="file" accept=".txt,.md">
+      <nav id="list" aria-label="Documents"></nav>
+      <details><summary>Archive chiffrée</summary>
+        <label for="archivePassword">Mot de passe distinct de l’archive</label>
+        <input type="password" id="archivePassword" autocomplete="off" placeholder="12 caractères minimum">
+        <button id="backup">Télécharger l’archive</button>
+        <label for="archiveFile">Restaurer dans un profil vide</label>
+        <input type="file" id="archiveFile">
+      </details>
+    </aside>
+    <section>
+      <h1 id="title">Choisissez un texte</h1>
+      <div id="page" hidden>
+        <textarea id="editor" aria-labelledby="title" spellcheck="false" autocomplete="off"></textarea>
+        <div class="row"><button class="primary" id="save">Enregistrer une version</button><button id="export">Exporter le texte</button></div>
+        <div class="row"><label for="history">Historique</label><select id="history"></select><button id="restore">Restaurer cette version</button></div>
+      </div>
+    </section>
+  </div>
+</main>
+</html>
