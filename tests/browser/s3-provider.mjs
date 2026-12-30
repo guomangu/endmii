@@ -1,6 +1,7 @@
 // Fournisseur de test à identifiants fictifs, uniquement sur la boucle locale.
 import {createHash,createHmac,timingSafeEqual,X509Certificate} from 'node:crypto'
-import {createServer} from 'node:https'
+import {createServer as httpsServer} from 'node:https'
+import {createServer as httpServer} from 'node:http'
 import {execFileSync} from 'node:child_process'
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -64,15 +65,18 @@ function list(objects,params) {
     }).join('')+'</ListBucketResult>'
 }
 
-export async function startProvider(origin) {
+export async function startProvider(origin,{http=false}={}) {
   const objects = new Map()
   const state = {ignoreCreate:false,ignoreMatch:false,hideETag:false,loseNextHead:false,preflights:0}
-  const {key,cert,pin} = certificate()
+  const {key,cert,pin} = http ? {} : certificate()
+  const createServer = http ? httpServer : httpsServer
   const server = createServer({key,cert},async (req,res)=>{
     const respond = (status,body) => { res.writeHead(status); res.end(body) }
     try {
       const h = req.headers
-      if (h.origin!==origin || ![host,host+':'+server.address().port].includes(h.host)) return respond(403)
+      const port = server.address().port
+      const allowed = http ? ['127.0.0.1:'+port] : [host,host+':'+port]
+      if (h.origin!==origin || !allowed.includes(h.host)) return respond(403)
       res.setHeader('Access-Control-Allow-Origin',origin)
       res.setHeader('Cache-Control','no-store')
       if (req.method==='OPTIONS') {
@@ -90,7 +94,9 @@ export async function startProvider(origin) {
         chunks.push(chunk)
       }
       const bytes = Buffer.concat(chunks)
-      if (!authorized(req,bytes)) return respond(403)
+      // Le banc HTTP réécrit seulement la destination après signature.
+      const signed = http ? {headers:{...h,host},method:req.method,url:req.url} : req
+      if (!authorized(signed,bytes)) return respond(403)
       const url = new URL(req.url,'https://'+host)
       const path = decodeURIComponent(url.pathname.slice(1))
       if (!path && req.method==='GET' && url.searchParams.get('list-type')==='2') {
@@ -124,7 +130,9 @@ export async function startProvider(origin) {
   })
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
-  return {port:server.address().port,pin,objects,state,close:()=>new Promise(resolve=>{
+  const port = server.address().port
+  const baseUrl = http ? 'http://127.0.0.1:'+port : 'https://'+host
+  return {port,baseUrl,pin,objects,state,close:()=>new Promise(resolve=>{
     server.close(resolve)
     server.closeAllConnections()
   })}
