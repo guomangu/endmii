@@ -34,6 +34,7 @@ Utiliser deux terminaux pour les deux serveurs Web. Conserver les mêmes hôte, 
 
 1. **Documents.** Attendre la confirmation de brouillon. Enregistrer une version avant d’exporter une archive chiffrée avec un mot de passe distinct. Les brouillons ne sont pas dans l’archive. Sur un autre profil de navigateur vierge, créer un profil de destination puis restaurer la copie. Comparer les titres, le nombre de versions et les octets exportés de chaque version attendue. Garder la source tant que ces contrôles ne sont pas terminés.
 2. **Conflit.** Conserver le brouillon et exporter son texte avant toute résolution. Une révision concurrente reste disponible comme branche. Ne restaurer que la version choisie explicitement. Cette opération crée une nouvelle révision.
+   Pour [reprendre une saisie hors ligne](../portable/documents/README.md#brouillons-hors-ligne), conserver le serveur actif et rouvrir la note dans le même profil après reconnexion.
 3. **Studio.** Ouvrir une page vierge avant de réimporter le JSON, puis l’ICS pour les événements. Une importation remplace les événements précédemment ouverts. Garder les PDF originaux et leurs copies séparément. Le HTML de consultation exclut les commentaires.
 4. **Relais.** La démonstration crée ses propres répertoires temporaires. Pour simuler la remise en service d’une sauvegarde ancienne, elle appelle le relais sur une copie avec `--restored`. La quarantaine interdit lectures et écritures. Ne pas lever ce blocage à partir d’une base dont les autorisations peuvent être périmées. Réconcilier d’abord les droits et les époques depuis une autorité à jour. Cette étape reste hors du laboratoire.
 5. **Arrêt du pilote.** Interrompre les serveurs, conserver les exports utiles et rouvrir séparément le client RC58. Aucune migration de données utilisateur ne fait partie du test.
@@ -46,6 +47,7 @@ node tests/browser/cloud-documents.mjs
 node tests/browser/drive-copy.mjs
 node tests/browser/cloud-s3.mjs
 node tests/browser/sync.mjs
+node tests/browser/sync-offline.mjs
 node tests/browser/studio.mjs
 node tests/browser/planner.mjs
 node tests/browser/team.mjs

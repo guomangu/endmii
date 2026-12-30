@@ -50,6 +50,15 @@ Depuis la racine, exécuter `node tests/browser/sync-lab.mjs` et ouvrir l’adre
 1. Dans la première fenêtre, créer une note. Dans la seconde, cliquer sur **Actualiser** puis ouvrir la note.
 2. Modifier la note et enregistrer une version dans chaque fenêtre sans actualiser entre les deux écritures. La première version publiée reste courante. La seconde apparaît face au texte du serveur.
 3. Pour créer une copie indépendante, choisir **Garder les deux notes**. Pour intégrer des modifications, ajuster **Votre texte** et choisir **Publier sur la version comparée**. Si la tête a changé, comparer à nouveau. La branche antérieure reste accessible depuis **Historique et branches** puis **Comparer**.
-4. Utiliser **Télécharger mon texte** pour conserver une copie en clair du texte affiché, sans historique. Protéger cette copie. Avant fermeture ou verrouillage, enregistrer ou télécharger les modifications. La saisie en cours ne dispose pas d’un brouillon persistant dans ce pilote.
+4. Utiliser **Télécharger mon texte** pour conserver une copie en clair du texte affiché, sans historique. Protéger cette copie. Avant fermeture ou verrouillage, attendre **Brouillon enregistré sur cet appareil** ou télécharger la saisie si le stockage échoue.
 
-[La page](sync.html) et [ses actions](sync.js) ne sont servies ensemble que par le [lanceur du laboratoire](../../tests/browser/sync-lab.mjs). Le serveur garde en mémoire l’enveloppe et les objets chiffrés jusqu’à Ctrl+C. Les fenêtres partagent une clé et les mêmes droits. Il n’existe ni récupération du mot de passe, ni authentification individuelle, ni stockage persistant. Ce parcours est distinct du pilote de copies Drive.
+[La page](sync.html) et [ses actions](sync.js) ne sont servies ensemble que par le [lanceur du laboratoire](../../tests/browser/sync-lab.mjs). Le serveur garde en mémoire l’enveloppe et les objets chiffrés jusqu’à Ctrl+C. Les fenêtres partagent une clé et les mêmes droits. Il n’existe ni récupération du mot de passe, ni authentification individuelle, ni stockage serveur persistant. Ce parcours est distinct du pilote de copies Drive.
+
+
+### Brouillons hors ligne
+
+Une fois la note ouverte, couper le réseau puis modifier son texte. [Le stockage local](sync-drafts.js) confirme le brouillon après validation de la transaction IndexedDB. Le texte, le nom et la révision de départ sont chiffrés avec la clé de l’espace. Limite de 2 Mio par note. Le profil conserve un brouillon par note et un emplacement pour une nouvelle note. Une écriture provenant d’un onglet périmé échoue, même après effacement du brouillon. En cas d’erreur ou de quota dépassé, télécharger le texte avant de quitter.
+
+Après reconnexion au **même serveur toujours actif**, ouvrir la même adresse dans le même profil et saisir le mot de passe. Une note non publiée réapparaît directement. Pour une note existante, la sélectionner dans la liste. Si une autre personne a publié une version entre-temps, comparer les textes avant de choisir. Le brouillon reste local jusqu’à une publication explicite. Aucune transmission automatique à la reconnexion.
+
+Le lancement à froid et le déverrouillage exigent une connexion. Le verrouillage efface la vue, pas les brouillons confirmés. L’arrêt du serveur supprime l’enveloppe et rend les brouillons inaccessibles, même si les données chiffrées restent sur disque. Exporter les textes à conserver avant Ctrl+C.
