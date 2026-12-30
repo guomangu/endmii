@@ -23,6 +23,13 @@ test('Texte, blocs riches et annotations sans PDF ni secrets',()=>{
   assert.equal(historyState({text:'Texte',token:hidden}),null)
   const rich={v:2,title:'Titre',blocks:[{id,type:'table',rows:[['A','B'],['C','D']]}]}
   assert.deepEqual(historyState({rich:{...rich,keys:hidden}}),{kind:'rich',rich})
+  const source={name:'Origine.guuu.json',format:'rich',revision:hash}
+  const imported=historyState({rich,source:{...source,privateKey:hidden,token:hidden}})
+  assert.deepEqual(imported,{kind:'rich',rich,source})
+  assert(!JSON.stringify(imported).includes(hidden))
+  for(const patch of [{format:'md'},{name:'../erreur.guuu.json'},{revision:'invalide'}])
+    assert.throws(()=>historyState({rich,source:{...source,...patch}}))
+  assert.throws(()=>historyState({rich:{...rich,title:undefined},source}))
   const pdf={hash,pages:[[0,0,10,20]],notes:[{hash,page:1,x:1,y:2,text:'Avis'}],authors:['alice']}
   const state=historyState({pdf:{...pdf,bytes:Buffer.from(hidden),token:hidden}})
   assert.deepEqual(state,{kind:'pdf',pdf})

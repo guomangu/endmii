@@ -58,7 +58,20 @@ export function historyState(client){
 function projection(client){
   const {rich,pdf,project}=client
   check([rich,pdf,project].filter(Boolean).length<=1)
-  if(rich) return {kind:'rich',rich:richState(rich)}
+  if(rich){
+    const result={kind:'rich',rich:richState(rich)}
+    const source=client.source
+    if(source!=null){
+      // Only the origin authenticated with the initial rich update is exported.
+      const {name,format,revision}=source
+      check(result.rich.title!==undefined && format==='rich' &&
+        typeof revision==='string' && /^[a-f0-9]{64}$/.test(revision) &&
+        typeof name==='string' && name.length<=300 && name.isWellFormed() &&
+        !/[\x00-\x1f/\\]/.test(name) && name.toLowerCase().endsWith('.guuu.json'))
+      result.source={name,format,revision}
+    }
+    return result
+  }
   if(pdf){
     const {hash,pages,notes,authors}=pdf
     validatePdfNotes({hash,pages,notes})
