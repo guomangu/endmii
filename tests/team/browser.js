@@ -5,8 +5,8 @@ import {openBrowserOutbox} from './browser-outbox.mjs'
 
 const el = id => document.getElementById(id)
 const editor = el('editor'), kit = el('kit')
-const devices = ['admin','alice','bob','reader']
-const roles = {admin:'Administration',editor:'Édition',reader:'Lecture seule'}
+const originalDevices = ['admin','alice','bob','reader']
+const roles = {admin:'Administration',editor:'Édition',reader:'Lecture seule',commenter:'Commentaires'}
 const hex = value => typeof value==='string' && /^[a-f0-9]{64}$/.test(value)
 let active
 
@@ -25,10 +25,13 @@ function relayError(error) {
 async function parse(file) {
   check(file && file.size>0 && file.size<=16384)
   const data = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()))
-  check(Object.keys(data).sort().join(',')==='authors,device,doc,epoch,keys,org,privateKey,role,space,token')
+  const threads=Object.hasOwn(data,'commentKeys')
+  const devices=threads ? [...originalDevices,'commenter'] : originalDevices
+  const fields=threads?'authors,commentKeys,':'authors,'
+  check(Object.keys(data).sort().join(',')===fields+'device,doc,epoch,keys,org,privateKey,role,space,token')
   const {org,space,doc,device,role,token,epoch,privateKey,authors,keys} = data
   check(org==='atelier' && space==='essai' && hex(doc) && hex(token) && devices.includes(device))
-  check(role===(device==='reader'?'reader':device==='admin'?'admin':'editor'))
+  check(role===(['reader','admin','commenter'].includes(device)?device:'editor'))
   check(typeof privateKey==='string' && privateKey.length<=512 && privateKey.startsWith('-----BEGIN PRIVATE KEY-----'))
   check(Array.isArray(authors) && authors.length===devices.length)
   for (const entry of authors) {
@@ -37,11 +40,20 @@ async function parse(file) {
   }
   check(new Map(authors).size===devices.length)
   check((epoch===1 || (epoch===2 && device!=='bob')) && Array.isArray(keys) && keys.length===epoch)
+  const seen=new Set()
+  const result={...data,keys:await importRing(keys,epoch,seen)}
+  if (threads) result.commentKeys=await importRing(data.commentKeys,epoch,seen)
+  return result
+}
+async function importRing(keys,epoch,seen) {
+  check(Array.isArray(keys) && keys.length===epoch)
   const ring = new Map()
   for (const entry of keys) {
     check(Array.isArray(entry) && entry.length===2 && entry[0]===ring.size+1)
     const encoded = entry[1]
     check(typeof encoded==='string' && encoded.length===44)
+    check(!seen.has(encoded))
+    seen.add(encoded)
     const binary = atob(encoded)
     check(binary.length===32 && btoa(binary)===encoded)
     const bytes = Uint8Array.from(binary,c=>c.charCodeAt(0))
@@ -49,7 +61,7 @@ async function parse(file) {
       ring.set(entry[0],await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['encrypt','decrypt']))
     } finally { bytes.fill(0) }
   }
-  return {...data,keys:ring}
+  return ring
 }
 async function request(s,route,token,body) {
   check(active===s && ['append','pull','revoke','rotate','snapshot','latest','initialize'].includes(route))
@@ -66,6 +78,138 @@ async function request(s,route,token,body) {
   check(active===s)
   return result
 }
+
+function commentStatus(message,error=false) {
+  el('comment-status').textContent=message
+  el('comment-status').dataset.error=String(error)
+}
+function clearComments() {
+  el('comments').hidden=true
+  el('comment-text').value=''
+  el('comment-count').textContent=''
+  el('comment-list').replaceChildren()
+  commentStatus('')
+}
+function canComment(s) {
+  return active===s && s?.writer && s.online && !s.blocked && !s.rotating && !s.sending &&
+    !s.transfer && !s.dirty && !s.composing && !s.client.pending && s.client.text===editor.value
+}
+function commentControls(s) {
+  if (!s.threads) return
+  if (s.blocked) return clearComments()
+  el('comments').hidden=false
+  el('comment-compose').hidden=!s.writer
+  el('comment-text').disabled=!s.writer || s.sending
+  const disabled=!canComment(s) || s.running
+  el('comment-add').disabled=disabled
+  for (const button of el('comment-list').querySelectorAll('.reply-add')) button.disabled=disabled
+  for (const field of el('comment-list').querySelectorAll('.reply-text')) field.disabled=!!s.sending
+}
+function paragraph({device,text},reply=false) {
+  const line=document.createElement('p')
+  if (reply) line.className='reply'
+  const author=document.createElement('b')
+  author.textContent=device
+  line.append(author,document.createTextNode(' · '+text))
+  return line
+}
+function threadNode(s,thread) {
+  const article=document.createElement('article')
+  article.dataset.id=thread.id
+  const anchor=document.createElement('button')
+  anchor.className='comment-anchor'
+  anchor.onclick=()=>{
+    if (active!==s || s.blocked || editor.value!==s.client.text) return
+    const position=s.client.comments.find(item=>item.id===thread.id)
+    if (!position || position.detached) return
+    editor.focus()
+    editor.setSelectionRange(position.start,position.end)
+  }
+  const replies=document.createElement('div')
+  replies.className='replies'
+  article.append(anchor,paragraph(thread),replies)
+  if (s.writer) {
+    const input=document.createElement('textarea')
+    input.className='reply-text'
+    input.maxLength=2000
+    input.autocomplete='off'
+    input.spellcheck=false
+    input.setAttribute('aria-label','Réponse à '+thread.device)
+    const send=document.createElement('button')
+    send.className='reply-add'
+    send.textContent='Répondre'
+    send.onclick=()=>sendComment(s,input,thread.id)
+    article.append(input,send)
+  }
+  return article
+}
+// Keep each reply field and focus across polls. Only append verified messages.
+function paintComments(s) {
+  if (active!==s || !s.threads || s.blocked || s.rotating || s.dirty || s.composing) return
+  const list=el('comment-list')
+  const nodes=new Map([...list.children].map(node=>[node.dataset.id,node]))
+  const threads=s.client.comments
+  el('comment-count').textContent='('+threads.length+')'
+  for (const thread of threads) {
+    let node=nodes.get(thread.id)
+    if (!node) {
+      node=threadNode(s,thread)
+      list.append(node)
+    }
+    const anchor=node.querySelector('.comment-anchor')
+    node.dataset.detached=String(thread.detached)
+    anchor.disabled=thread.detached
+    anchor.textContent=thread.detached ? 'Passage détaché' :
+      'Voir le passage · '+editor.value.slice(thread.start,Math.min(thread.end,thread.start+80))
+    const replies=node.querySelector('.replies')
+    for (const reply of thread.replies.slice(replies.childElementCount)) replies.append(paragraph(reply,true))
+  }
+}
+function invalidateSelection() {
+  if (editor.selectionStart===editor.selectionEnd) return
+  editor.setSelectionRange(editor.selectionStart,editor.selectionStart)
+  if (el('comment-text').value) commentStatus('Texte modifié. Sélectionnez à nouveau le passage.',true)
+}
+async function pullComments(s) {
+  if (active!==s || !s.threads || s.blocked || s.rotating || !s.online || s.dirty || s.composing) return
+  try {
+    await s.client.syncComments()
+    paintComments(s)
+  } catch(error) {
+    if (active!==s) return
+    if (error.status===403 || error.status===409) throw error
+    commentStatus('Lecture des commentaires interrompue.',true)
+  }
+}
+async function sendComment(s,input,id) {
+  if (!canComment(s) || s.running) return
+  const message=input.value.trim()
+  if (!message || message.length>2000 || !message.isWellFormed())
+    return commentStatus('Saisissez un message de 1 à 2 000 caractères.',true)
+  const start=editor.selectionStart,end=editor.selectionEnd
+  if (!id && end<=start) return commentStatus('Sélectionnez le passage à commenter.',true)
+  s.sending=true
+  render(s)
+  commentStatus('Envoi chiffré…')
+  try {
+    if (id) await s.client.reply(id,message)
+    else await s.client.comment(start,end,message)
+    if (active!==s) return
+    input.value=''
+    commentStatus(id?'Réponse publiée.':'Commentaire publié.')
+    await pullComments(s)
+  } catch(error) {
+    if (active!==s) return
+    if (error.status===403 || error.status===409) stop(s,relayError(error))
+    else commentStatus(relayError(error) ?? 'Envoi non confirmé. Vérifiez le fil avant de réessayer.',true)
+  } finally {
+    if (active===s) {
+      s.sending=false
+      render(s)
+    }
+  }
+}
+el('comment-add').onclick=()=>sendComment(active,el('comment-text'))
 
 function transferStatus(text,error=false) {
   el('transfer-status').textContent=text
@@ -143,14 +287,14 @@ el('transfer-confirm').onclick=async()=>{
   try {
     await s.client.initialize(transfer.preview)
     if (active!==s) return
-    await s.client.sync()
+    await s.client.sync(); await pullComments(s)
   } catch (error) {
     if (active!==s) return
     failed=true
     message='Partage non confirmé. Conservez le fichier chiffré et vérifiez la note avant de réessayer.'
     if (error.status===409) {
       message='Import refusé. La note a changé ou cet accès a expiré. Conservez le fichier chiffré.'
-      try { await s.client.sync() } catch { /* The next poll checks access. */ }
+      try { await s.client.sync(); await pullComments(s) } catch { /* The next poll checks access. */ }
     }
   } finally {
     if (active===s) {
@@ -170,7 +314,7 @@ function snapshotStatus(text,error=false,local=false) {
 }
 function eligible(s) {
   return s && s===active && s.online && !s.blocked && !s.reader && !s.dirty && !s.composing &&
-    !s.rotating && !s.client.pending && s.client.after>0 && !el('workspace').hidden
+    !s.sending && !s.rotating && !s.client.pending && s.client.after>0 && !el('workspace').hidden
 }
 async function saveSnapshot(s) {
   if (!eligible(s) || s.saving || s.running) return
@@ -193,6 +337,7 @@ async function saveSnapshot(s) {
 }
 function render(s) {
   renderTransfer(s)
+  commentControls(s)
   const pending=s.outbox.size
   const durable=pending>0 && !s.dirty
   el('pending').textContent = String(pending + Number(s.dirty))
@@ -202,11 +347,11 @@ function render(s) {
     : durable ? 'Copie locale chiffrée enregistrée' : ''
   el('count').textContent = editor.value.length+' caractères'
   el('toggle').textContent = s.online ? 'Passer hors ligne' : 'Reconnecter'
-  el('toggle').disabled = !!s.transfer || s.blocked || s.rotating
+  el('toggle').disabled = !!s.sending || !!s.transfer || s.blocked || s.rotating
   el('snapshot').disabled = s.saving || s.running || !eligible(s)
-  el('sync').disabled = !!s.transfer || !s.online || s.blocked || s.rotating
-  el('revoke').disabled = !!s.transfer || !s.online || s.blocked || s.rotating || s.dirty || !!s.client.pending
-  editor.readOnly = !!s.transfer || s.reader || s.blocked || s.rotating
+  el('sync').disabled = !!s.sending || !!s.transfer || !s.online || s.blocked || s.rotating
+  el('revoke').disabled = !!s.sending || !!s.transfer || !s.online || s.blocked || s.rotating || s.dirty || !!s.client.pending
+  editor.readOnly = !!s.sending || !!s.transfer || s.reader || s.blocked || s.rotating
 }
 function stop(s,reason) {
   s.blocked = true
@@ -225,6 +370,7 @@ function close() {
   el('durability').textContent = ''
   clearTransfer(s)
   transferStatus('')
+  clearComments()
   snapshotStatus('')
   el('admin').hidden = true
   editor.value = kit.value = ''
@@ -255,6 +401,7 @@ function reflect(s) {
   if (active!==s || s.dirty || s.composing || s.rotating || s.blocked || el('workspace').hidden) return
   const text=s.client.text
   if (editor.value!==text) {
+    invalidateSelection()
     const start=editor.selectionStart, end=editor.selectionEnd
     editor.value=text
     editor.setSelectionRange(start,end)
@@ -262,8 +409,9 @@ function reflect(s) {
   s.shown=text
 }
 async function tick(s) {
-  if (s!==active || s.transfer || s.running || s.blocked || s.rotating || s.composing) return
+  if (s!==active || s.sending || s.transfer || s.running || s.blocked || s.rotating || s.composing) return
   s.running = true
+  commentControls(s)
   el('transfer-preview').disabled=true
   el('snapshot').disabled=true
   let staging = false, synced = false
@@ -276,7 +424,7 @@ async function tick(s) {
     }
     if (s!==active || s.dirty || s.composing || s.rotating) return
     if (s.online) {
-      await s.client.sync()
+      await s.client.sync(); await pullComments(s)
       synced=true
     }
     if (s!==active || s.dirty || s.composing || s.rotating) return
@@ -310,7 +458,9 @@ kit.onchange = async () => {
     const data=await parse(file)
     if (active!==s) return
     const {org,space,doc,device,epoch,role,token}=data
-    s.reader=role==='reader'
+    s.reader=role==='reader' || role==='commenter'
+    s.threads=!!data.commentKeys
+    s.writer=s.threads && role!=='reader'
     const outbox=await openBrowserOutbox(data,s.controller.signal)
     if (s!==active) return outbox.close()
     s.outbox=outbox
@@ -337,7 +487,7 @@ kit.onchange = async () => {
       }
     }
     try {
-      await s.client.sync()
+      await s.client.sync(); await pullComments(s)
     } catch (error) {
       if (active!==s || !outbox.size) throw error
       preview=await outbox.preview()
@@ -358,6 +508,7 @@ kit.onchange = async () => {
     el('role').textContent=roles[role]
     el('epoch').textContent='Époque '+epoch
     editor.value=s.shown=preview ?? s.client.text
+    if (!reason) paintComments(s)
     el('start').hidden=true
     el('workspace').hidden=false
     if (reason) {

@@ -45,3 +45,13 @@ aside{border-top:1px solid #dce4db;padding-top:18px}
 #transfer-confirm{background:#126151;color:white}
 #transfer-status:empty{display:none}
 #transfer-status[data-error=true]{color:#9e3517}
+#comments{margin:18px 0}
+#comment-count{font-size:16px;color:#426059}
+#comments textarea{height:76px;min-height:60px;margin-bottom:8px}
+#comments article{margin:12px 0;background:#f7faf5;border:1px solid #dce4db;border-radius:12px;padding:16px}
+#comments article p{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere;color:#183833}
+#comments .reply{padding-left:14px;border-left:3px solid #bdd6ce}
+.comment-anchor{display:block;text-align:left;margin-bottom:12px;overflow-wrap:anywhere}
+#comment-add{background:#126151;color:white}
+#comment-status[data-error=true]{color:#9e3517}
+#comment-status:empty{display:none}
