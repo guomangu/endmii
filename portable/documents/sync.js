@@ -313,7 +313,9 @@ window.addEventListener('beforeunload',event => {
 })
 
 window.addEventListener('pageshow',event=>{ if(event.persisted) lock() })
-if (document.documentElement.dataset.teamLab==='local' &&
+const unavailable = document.documentElement.dataset.teamUnavailable === 'true'
+el('team-unavailable').hidden = !unavailable
+if (!unavailable && document.documentElement.dataset.teamLab==='local' &&
     location.protocol==='http:' && location.hostname==='127.0.0.1' && location.port) {
   el('go-team').hidden=false
   el('go-team').onclick=()=>{
