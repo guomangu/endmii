@@ -38,11 +38,11 @@ nav button{text-align:left;overflow-wrap:anywhere;border-color:transparent}
   textarea{height:28vh}
   .actions>*{flex-grow:1}
 }
-#drive-import,#team-copy,#archive{grid-column:1/-1}
-#drive-import .actions,#team-copy .actions,#archive .actions{align-items:end}
-#drive-fields label,#team-copy label,#archive label{flex:1 1 19rem}
-#drive-status:empty,#team-status:empty,#archiveStatus:empty{display:none}
-#drive-status[data-error=true],#team-status[data-error=true],#archiveStatus[data-error=true]{color:#982e16}
+#team-import,#drive-import,#team-copy,#archive{grid-column:1/-1}
+#team-import .actions,#drive-import .actions,#team-copy .actions,#archive .actions{align-items:end}
+#team-fields label,#drive-fields label,#team-copy label,#archive label{flex:1 1 19rem}
+#team-import-status:empty,#drive-status:empty,#team-status:empty,#archiveStatus:empty{display:none}
+#team-import-status[data-error=true],#drive-status[data-error=true],#team-status[data-error=true],#archiveStatus[data-error=true]{color:#982e16}
 
 #go-team { color:#17564c; background:#eff7f4; border:1px solid #82aaa2 }
 @media(max-width:520px) { #go-team { flex:1 1 100% } }

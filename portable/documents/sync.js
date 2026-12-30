@@ -1,3 +1,4 @@
+import {readTeamRich} from './team-transfer.js'
 import {richEditor} from './rich-editor.js'
 import {createRich,decodeRich,encodeRich} from './rich.js'
 import {readDriveTransfer,driveTransferLimit} from './drive-transfer.js'
@@ -48,7 +49,8 @@ function comparison(text) {
   el('save').hidden = !current || comparing
   el('versions').hidden = !current
   name.readOnly = !!current
-  el('team-copy').hidden = !current || rich
+  el('team-copy').hidden = !current
+  el('team-rich-help').hidden = !rich
   el('team-password').value = el('team-status').textContent = ''
 }
 
@@ -63,6 +65,7 @@ function reset() {
 }
 
 function lock() {
+  clearTeamImport()
   clearDriveImport()
   controller?.abort()
   sequence++
@@ -371,13 +374,85 @@ el('drive-confirm').onclick = action(async signal => {
   if (!hasDraft && el('compare').hidden) await show(signal,result.id,null,message)
 })
 
+function previewRich({title,blocks}) {
+  const content = blocks.map((block,i) => {
+    const prefix = (i+1)+' · '
+    switch (block.type) {
+      case 'heading': return prefix+'Titre\n'+block.text
+      case 'paragraph': return prefix+'Paragraphe\n'+block.text
+      case 'list': return prefix+'Liste\n'+block.items.map(text=>'• '+text).join('\n')
+      case 'table': return prefix+'Tableau\n'+block.rows.map(row=>row.join('  │  ')).join('\n')
+      default: throw Error('Bloc incompatible.')
+    }
+  })
+  return [title,...content].join('\n\n')
+}
+
+let teamPreview
+function teamStatus(text,error=false) {
+  el('team-import-status').textContent = text
+  el('team-import-status').dataset.error = String(error)
+}
+function clearTeamImport() {
+  teamPreview = null
+  el('team-file').value = el('team-import-password').value = el('team-text').value = ''
+  el('team-review').hidden = true
+  el('team-fields').hidden = false
+  teamStatus('')
+}
+el('team-cancel').onclick = () => {
+  if (!workspace.inert) clearTeamImport()
+}
+el('team-preview').onclick = action(async signal => {
+  const file = el('team-file').files[0]
+  const password = el('team-import-password').value
+  el('team-import-password').value = ''
+  if (!file || !/\.guuu$/i.test(file.name) || !file.size || file.size>512*1024)
+    return teamStatus('Choisissez un fichier .guuu de 512 Kio maximum.',true)
+  teamStatus('Vérification de la copie…')
+  let bytes
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer())
+    signal.throwIfAborted()
+    const preview = await readTeamRich(bytes,password)
+    signal.throwIfAborted()
+    el('team-text').value = previewRich(preview.rich)
+    teamPreview = preview
+    el('team-file').value = ''
+    el('team-fields').hidden = true
+    el('team-review').hidden = false
+    teamStatus('Vérifiez le contenu avant de confirmer.')
+  } catch {
+    if (!signal.aborted) teamStatus('Copie incompatible ou mot de passe incorrect.',true)
+  } finally { bytes?.fill(0) }
+})
+el('team-confirm').onclick = action(async signal => {
+  if (!teamPreview) return
+  if (dirty) return teamStatus('Brouillon non enregistré. Téléchargez votre copie avant de poursuivre.',true)
+  teamStatus('Importation en cours…')
+  let result
+  try {
+    result = await docs.importTeamRich(teamPreview)
+    signal.throwIfAborted()
+  } catch {
+    if (!signal.aborted) teamStatus('Importation non confirmée. Réessayez avec la même copie.',true)
+    return
+  }
+  clearTeamImport()
+  const message = result.status==='duplicate' ? 'Déjà importée. Aucun doublon créé.' : 'Copie importée dans un nouveau document.'
+  teamStatus(message)
+  await inventory(signal)
+  signal.throwIfAborted()
+  if (!hasDraft && el('compare').hidden && !el('rich-editor').querySelector('.rich-draft'))
+    await show(signal,result.id,null,message)
+})
+
 el('team-export').onclick = action(async signal => {
   const status = el('team-status')
   const password = el('team-password').value
   el('team-password').value = ''
   status.dataset.error = 'false'
   try {
-    if (rich) throw Error('Le transfert équipe accepte uniquement les fichiers TXT et Markdown.')
     if (!current || dirty || hasDraft) throw Error('Enregistrez votre brouillon avant le transfert.')
     if (password.length < 12) throw Error('Le mot de passe doit contenir au moins 12 caractères.')
     const revision = versions.value

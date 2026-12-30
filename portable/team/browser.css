@@ -80,3 +80,8 @@ aside{border-top:1px solid #dce4db;padding-top:18px}
 #rich-editor .rich-cell{display:inline-block;width:49%;vertical-align:top}
 #rich-editor .rich-cell:nth-of-type(odd){margin-right:2%}
 @media(max-width:520px){#rich-tools button{flex:1 1 42%}#rich-editor .rich-block{padding:7px}}
+
+#rich-title{overflow-wrap:anywhere;white-space:pre-wrap}
+#rich-export-panel{margin-top:1.25rem;border-top:1px solid #b6cec4;padding-top:.6rem}
+#rich-export-status[data-error=true]{color:#962c19}
+@media(max-width:520px){#rich-export{width:100%}}
