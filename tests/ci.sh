@@ -28,7 +28,8 @@ fi
 node --check desktop/src/keyring.js
 node --test desktop/src/keyring.test.mjs
 node --test tests/background.mjs
-node --test tests/cloud-{conditions,mixed,storage,documents}.mjs
+node --test tests/cloud-{conditions,mixed,storage,documents,text}.mjs
+node tests/browser/cloud-documents.mjs
 node portable/tests/catalog-folders.mjs
 node portable/tests/catalog-families.mjs
 node --test desktop/src/local_state.test.mjs portable/tests/catalog-{summary,v5,format,grammar,repair,page,job,automatic,integration,art,relations,online,store,engine,corpus,additional,api,batch,resume,resume-integration,shop,cover-metadata,transport,knowledge,scheduler}.mjs

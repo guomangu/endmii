@@ -591,4 +591,4 @@ identifiants du stockage et le cache des objets réutilisables. Voir le
 
 ## Versions personnelles
 
-Le [pilote documentaire](documents/README.md) reste isolé des ressources de la RC58. Il fonctionne uniquement sur stockage simulé.
+Le [pilote documentaire](documents/README.md) reste isolé des ressources de la RC58. Ouvrir le pilote local TXT et Markdown depuis les sources sur une origine de test dédiée.

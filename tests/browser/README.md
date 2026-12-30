@@ -1,5 +1,7 @@
 # Aperçu web
 
+Depuis la racine, `node tests/browser/cloud-documents.mjs` utilise des contextes Chromium vierges et intercepte toutes les requêtes. Les modules viennent du disque, aucun serveur ni compte réel ne sont nécessaires. Le parcours couvre le brouillon après fermeture, les versions et la restauration d’une archive sur un autre profil. Installer les dépendances et Chromium comme dans `tests/ci.sh`.
+
 [Captures anonymisées des cinq vues du ZIP](captures/README.md) pour la comparaison T24.
 Le contrôle `node tests/browser/capture-test.mjs` vérifie aussi le masquage du texte qui déborde de son cadre et le retour à l’affichage initial. Les captures masquent temporairement le contenu sensible en plus des rectangles Playwright.
 

@@ -36,7 +36,7 @@ async function fixture(t) {
     }
   }
   const open = (options={}) => openDocuments({key,space,store,...options})
-  return {open,rows,store,space}
+  return {open,rows,store,space,key}
 }
 
 test('Deux clients gardent les deux branches, puis résolution explicite',async t=>{
@@ -127,4 +127,30 @@ test('Cible non qualifiée, chemins invalides et verrouillage',async t=>{
   await assert.rejects(async ()=>creating)
   await assert.rejects(async ()=>a.list())
   assert.equal(rows.size,0)
+})
+
+test('Archive indépendante, refus des données incomplètes avant installation',async t=>{
+  const {packArchive,restoreArchive} = await import('../portable/documents/archive.js')
+  const from = await fixture(t)
+  const to = await fixture(t)
+  const client = from.open()
+  const {id,revision} = await client.create(source)
+  const v1 = await client.update(id,revision,{name:'renommé.txt'})
+  const conflict = await client.update(id,revision,{bytes:encode('branche')})
+  const password = randomId()
+  const input = {...from,snapshot:()=>[...from.rows]}
+  const archive = await packArchive(input,password)
+  const output = {...to,install(rows) {
+    assert.equal(to.rows.size,0)
+    for (const [k,v] of rows) to.rows.set(k,v)
+  }}
+  await assert.rejects(restoreArchive(output,password,archive.slice(0,-1)))
+  await assert.rejects(restoreArchive(output,randomId(),archive))
+  assert.equal(to.rows.size,0)
+  assert.equal(await restoreArchive(output,password,archive),1)
+  assert.deepEqual(await to.open().history(id),[v1.revision,revision])
+  assert.deepEqual(await to.open().unpublished(id),[conflict.revision])
+  assert.deepEqual(await to.open().exportBytes(id,conflict.revision),encode('branche'))
+  from.rows.delete([...from.rows.keys()].find(path=>path.endsWith('/head')))
+  await assert.rejects(packArchive(input,password))
 })

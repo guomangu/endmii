@@ -1,5 +1,6 @@
 # Tests d’intégration
 
+Le [pilote texte](../portable/documents/README.md) se vérifie avec `node --test tests/cloud-text.mjs` puis `node tests/browser/cloud-documents.mjs` sous Chromium. Voir [les parcours](browser/README.md).
 Depuis la racine, `node --test tests/cloud-documents.mjs` contrôle les [versions personnelles](../portable/README.md#versions-personnelles) sur stockage simulé, y compris les courses, la restauration et les coupures.
 
 Depuis la racine, exécuter `node --test tests/cloud-{conditions,mixed,storage}.mjs` dans Bash pour reproduire le lot 0 du cloud collaboratif. La CI simule les écritures concurrentes, la charge mixte et les limites du stockage local sur données synthétiques, sans réseau ni accès à un coffre réel. Voir la [décision](CLOUD_LOT_0.md) et les limites de ces mesures.
