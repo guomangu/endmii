@@ -184,3 +184,4 @@ else
     echo "Hors ligne, audit npm non exécuté."
 fi
 cargo audit --no-fetch --file desktop/Cargo.lock
+cargo audit --no-fetch --file collaboration/Cargo.lock
