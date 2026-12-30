@@ -1,3 +1,4 @@
+import {readTransfer} from '../../portable/documents/team-transfer.js'
 import {teamClient} from './client.mjs'
 import {browserProof} from './browser-proof.mjs'
 import {openBrowserOutbox} from './browser-outbox.mjs'
@@ -51,7 +52,8 @@ async function parse(file) {
   return {...data,keys:ring}
 }
 async function request(s,route,token,body) {
-  check(active===s && ['append','pull','revoke','rotate','snapshot','latest'].includes(route))
+  check(active===s && ['append','pull','revoke','rotate','snapshot','latest','initialize'].includes(route))
+  if (route==='initialize') check(s.transfer?.sending && blank(s))
   if (route==='snapshot') check(s.saving && eligible(s))
   const response = await fetch('/'+route,{
     method:'POST',credentials:'omit',mode:'same-origin',redirect:'error',cache:'no-store',
@@ -63,6 +65,101 @@ async function request(s,route,token,body) {
   const result = await response.json()
   check(active===s)
   return result
+}
+
+function transferStatus(text,error=false) {
+  el('transfer-status').textContent=text
+  el('transfer-status').dataset.error=String(error)
+}
+function clearTransfer(s) {
+  if (s) s.transfer=null
+  for (const id of ['file','password','text']) el('transfer-'+id).value=''
+  for (const id of ['name','revision']) el('transfer-'+id).textContent=''
+  el('transfer-review').hidden=el('transfer-confirm').hidden=true
+  el('transfer-fields').hidden=el('transfer-preview').hidden=false
+}
+function blank(s) {
+  return s && s===active && !s.reader && !s.blocked && !s.rotating && !s.composing &&
+    !s.dirty && !s.client.pending && s.client.after===0 && s.client.text==='' && !el('workspace').hidden
+}
+function renderTransfer(s) {
+  const available=blank(s)
+  if (!available && !s.transfer && !el('transfer').hidden) {
+    clearTransfer(s)
+    transferStatus('')
+  }
+  el('transfer').hidden=!available && !s.transfer
+  el('transfer-preview').disabled=!available || !s.online || s.running || !!s.transfer
+  el('transfer-fields').inert=!!s.transfer
+  el('transfer-confirm').disabled=!s.transfer?.preview || s.transfer.sending
+  el('transfer-cancel').disabled=!!s.transfer?.sending
+}
+el('transfer-cancel').onclick=()=>{
+  const s=active
+  if (!s || s.transfer?.sending) return
+  clearTransfer(s)
+  transferStatus('')
+  render(s)
+}
+el('transfer-preview').onclick=async()=>{
+  const s=active
+  if (!blank(s) || !s.online || s.running || s.transfer) return
+  const file=el('transfer-file').files[0]
+  const password=el('transfer-password').value
+  el('transfer-password').value=''
+  if (!file || !/\.guuu$/i.test(file.name) || !file.size || file.size>512*1024)
+    return transferStatus('Choisissez un fichier .guuu de 512 Kio maximum.',true)
+  const transfer=s.transfer={}
+  render(s)
+  transferStatus('Déchiffrement local…')
+  try {
+    const bytes=new Uint8Array(await file.arrayBuffer())
+    if (active!==s || transfer!==s.transfer) return
+    const preview=await readTransfer(bytes,password)
+    if (active!==s || transfer!==s.transfer) return
+    check(blank(s))
+    transfer.preview=preview
+    el('transfer-text').value=preview.text
+    el('transfer-name').textContent=preview.name
+    el('transfer-revision').textContent=preview.revision
+    el('transfer-review').hidden=el('transfer-confirm').hidden=false
+    el('transfer-fields').hidden=el('transfer-preview').hidden=true
+    transferStatus('Aperçu privé. Vérifiez le texte avant de confirmer.')
+    render(s)
+  } catch {
+    if (active!==s || transfer!==s.transfer) return
+    s.transfer=null
+    render(s)
+    transferStatus('Transfert illisible. Vérifiez le fichier et le mot de passe.',true)
+  }
+}
+el('transfer-confirm').onclick=async()=>{
+  const s=active, transfer=s?.transfer
+  if (!transfer?.preview || transfer.sending || !blank(s) || !s.online) return
+  transfer.sending=true
+  render(s)
+  transferStatus('Publication en cours…')
+  let message='Copie partagée.', failed=false
+  try {
+    await s.client.initialize(transfer.preview)
+    if (active!==s) return
+    await s.client.sync()
+  } catch (error) {
+    if (active!==s) return
+    failed=true
+    message='Partage non confirmé. Conservez le fichier chiffré et vérifiez la note avant de réessayer.'
+    if (error.status===409) {
+      message='Import refusé. La note a changé ou cet accès a expiré. Conservez le fichier chiffré.'
+      try { await s.client.sync() } catch { /* The next poll checks access. */ }
+    }
+  } finally {
+    if (active===s) {
+      clearTransfer(s)
+      reflect(s)
+      render(s)
+      transferStatus(message,failed)
+    }
+  }
 }
 
 function snapshotStatus(text,error=false,local=false) {
@@ -95,6 +192,7 @@ async function saveSnapshot(s) {
   }
 }
 function render(s) {
+  renderTransfer(s)
   const pending=s.outbox.size
   const durable=pending>0 && !s.dirty
   el('pending').textContent = String(pending + Number(s.dirty))
@@ -104,11 +202,11 @@ function render(s) {
     : durable ? 'Copie locale chiffrée enregistrée' : ''
   el('count').textContent = editor.value.length+' caractères'
   el('toggle').textContent = s.online ? 'Passer hors ligne' : 'Reconnecter'
-  el('toggle').disabled = s.blocked || s.rotating
+  el('toggle').disabled = !!s.transfer || s.blocked || s.rotating
   el('snapshot').disabled = s.saving || s.running || !eligible(s)
-  el('sync').disabled = !s.online || s.blocked || s.rotating
-  el('revoke').disabled = !s.online || s.blocked || s.rotating || s.dirty || !!s.client.pending
-  editor.readOnly = s.reader || s.blocked || s.rotating
+  el('sync').disabled = !!s.transfer || !s.online || s.blocked || s.rotating
+  el('revoke').disabled = !!s.transfer || !s.online || s.blocked || s.rotating || s.dirty || !!s.client.pending
+  editor.readOnly = !!s.transfer || s.reader || s.blocked || s.rotating
 }
 function stop(s,reason) {
   s.blocked = true
@@ -125,6 +223,8 @@ function close() {
   s?.outbox?.close()
   el('pending').dataset.durable = 'false'
   el('durability').textContent = ''
+  clearTransfer(s)
+  transferStatus('')
   snapshotStatus('')
   el('admin').hidden = true
   editor.value = kit.value = ''
@@ -162,8 +262,9 @@ function reflect(s) {
   s.shown=text
 }
 async function tick(s) {
-  if (s!==active || s.running || s.blocked || s.rotating || s.composing) return
+  if (s!==active || s.transfer || s.running || s.blocked || s.rotating || s.composing) return
   s.running = true
+  el('transfer-preview').disabled=true
   el('snapshot').disabled=true
   let staging = false, synced = false
   try {

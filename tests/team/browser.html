@@ -27,6 +27,29 @@
       <span>En attente · <b id="pending">0</b></span>
     </div>
     <p id="durability" role="status"></p>
+    <aside id="transfer" hidden>
+      <h2>Importer une copie personnelle</h2>
+      <p>Note vierge uniquement. L’aperçu reste privé jusqu’à votre confirmation.</p>
+      <div id="transfer-fields">
+        <label for="transfer-file">Fichier de transfert GUUU · 512 Kio maximum</label>
+        <input id="transfer-file" type="file" accept=".guuu">
+        <label for="transfer-password">Mot de passe du transfert</label>
+        <input id="transfer-password" type="password" maxlength="4096" autocomplete="off">
+      </div>
+      <div id="transfer-review" hidden>
+        <h2 id="transfer-name"></h2>
+        <p>Révision <code id="transfer-revision"></code></p>
+        <label for="transfer-text">Aperçu privé</label>
+        <textarea id="transfer-text" readonly spellcheck="false" autocomplete="off"></textarea>
+        <p>Confirmer transmet le texte chiffré à l’équipe. Conservez le fichier d’origine jusqu’à vérification.</p>
+      </div>
+      <div class="line">
+        <button id="transfer-preview">Afficher l’aperçu privé</button>
+        <button id="transfer-confirm" hidden>Confirmer le partage</button>
+        <button id="transfer-cancel">Annuler</button>
+      </div>
+    </aside>
+    <p id="transfer-status" role="status"></p>
     <label for="editor" id="label">Texte de la note</label>
     <textarea id="editor" maxlength="64000" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="help"></textarea>
     <div class="line"><button id="download">Télécharger une copie TXT</button><span id="count"></span></div>
