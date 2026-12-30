@@ -1,5 +1,6 @@
 // The authenticated Drive remains the source. Only explicit export creates a Drive file.
 import {randomId,sha256} from '../crypto.js'
+import {packArchive} from './archive.js'
 import {openDocuments} from './documents.js'
 import {openLocal} from './local.js'
 import {decodeText} from './text.js'
@@ -123,6 +124,24 @@ export async function openCopy({session,entry,password,signal,isCurrent}){
       return finish(await docs.restore(id,confirmed,revision))
     })
   }
+  async function backup(archivePassword){
+    try{
+      return await ordered(async()=>{
+        const same=await local.isProfilePassword(archivePassword)
+        guard()
+        if(same) throw Error('Choisissez un mot de passe différent de celui du profil local.')
+        // Check the entire partition for drafts in the snapshot transaction,
+        // without changing the standalone editor's archive policy.
+        const archive=await packArchive({
+          get key(){ guard(); return local.key },
+          space:local.space,
+          snapshot:()=>local.snapshot({requireNoDrafts:true})
+        },archivePassword)
+        guard()
+        return archive
+      })
+    }finally{ archivePassword=null }
+  }
   async function exportToDrive(bytes){
     const copy=snapshot(bytes)
     return ordered(async()=>{
@@ -162,6 +181,6 @@ export async function openCopy({session,entry,password,signal,isCurrent}){
     await read()
     guard()
     return {read:()=>ordered(read),saveDraft,save,history:()=>ordered(()=>docs.history(id)),
-      restore,exportToDrive,close}
+      restore,exportToDrive,backup,close}
   }catch(error){ close(); throw error }
 }
