@@ -11,9 +11,11 @@ import {startBrowserServer} from '../team/browser-server.mjs'
 const root=await mkdtemp(join(tmpdir(),'team-pdf-'))
 const kits=join(root,'kits')
 const errors=[],frames=[],replies=[]
+const profiles=new Map()
 let service,browser
 async function profile(id,width=1280){
   const page=await browser.newPage({viewport:{width,height:850}})
+  profiles.set(id,page)
   page.setDefaultTimeout(15000)
   page.on('pageerror',e=>errors.push(e.message))
   page.on('dialog',d=>d.accept())
@@ -44,15 +46,29 @@ async function open(page,buffer=bytes){
   await pdf(page,'canvas').waitFor()
   assert.equal(await pdf(page,'canvas').evaluate(()=>self.origin),'null')
 }
-async function drag(page,tool,x,y,u,v){
+async function prepare(page,tool,x,y,u=x,v=y){
   await pdf(page,'tool').selectOption(tool)
   const canvas=pdf(page,'canvas')
-  await canvas.evaluate(node=>node.scrollIntoView({block:'center'}))
+  await canvas.waitFor()
+  await canvas.evaluate(node=>node.scrollIntoView({block:'center',inline:'center'}))
+  await canvas.hover({trial:true})
+  const {width,height}=await canvas.evaluate(node=>({width:node.width,height:node.height}))
   const box=await canvas.boundingBox()
-  await page.mouse.move(box.x+x,box.y+y)
-  await page.mouse.down()
-  await page.mouse.move(box.x+u,box.y+v,{steps:12})
-  await page.mouse.up()
+  const point=(px,py)=>{
+    const left=box.x+px*box.width/width,top=box.y+py*box.height/height
+    const viewport=page.viewportSize()
+    assert(left>0 && left<viewport.width && top>0 && top<viewport.height,tool+' hors écran')
+    return [left,top]
+  }
+  const start=point(x,y),end=point(u,v)
+  await page.mouse.move(...start)
+  assert(await canvas.evaluate(node=>node.matches(':hover')),tool+' hors du canevas')
+  assert(await pdf(page,'tool').isEnabled())
+  return async()=>{
+    await page.mouse.down()
+    if(tool!=='note')await page.mouse.move(...end,{steps:12})
+    await page.mouse.up()
+  }
 }
 async function verify(page){
   const list=pdf(page,'list')
@@ -79,11 +95,12 @@ try{
   await Promise.all([open(a),open(b)])
   await Promise.all([admin,a,b].map(page=>state(page,/annotations synchronisées/)))
   await pdf(admin,'comment').fill(note)
-  await Promise.all([
-    pdf(admin,'canvas').click({position:{x:40,y:80}}),
-    drag(a,'highlight',60,180,140,220),
-    drag(b,'ink',150,250,250,250)
+  const gestures=await Promise.all([
+    prepare(admin,'note',40,80),
+    prepare(a,'highlight',60,180,140,220),
+    prepare(b,'ink',150,250,250,250)
   ])
+  await Promise.all(gestures.map(gesture=>gesture()))
   await Promise.all([admin,a,b].map(verify))
   const reader=await profile('reader-1')
   await open(reader,other)
@@ -112,6 +129,12 @@ try{
   }
   assert.deepEqual(errors,[])
   console.log('Chromium',browser.version(),'PDF partagé, trois gestes, contrôle de révision, droits et reprise OK')
+}catch(error){
+  for(const [id,page] of profiles){
+    const info=await Promise.all(['status','team-status'].map(name=>pdf(page,name).allTextContents().catch(()=>[])))
+    console.error(id,{status:info[0],team:info[1],count:await pdf(page,'list').locator('li').count().catch(()=>null)})
+  }
+  throw error
 }finally{
   await browser?.close()
   await service?.close()
