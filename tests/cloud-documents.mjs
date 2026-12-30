@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {openDocuments} from '../portable/documents.js'
+import {openDocuments} from '../portable/documents/documents.js'
 import {randomId} from '../portable/crypto.js'
 
 const encode = text => new TextEncoder().encode(text)
