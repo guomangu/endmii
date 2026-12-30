@@ -46,6 +46,15 @@ async function openTask(page){
   const text=await page.textContent('body')
   for(const secret of [title,password,v0,v1])assert(!text.includes(secret))
 }
+async function archive(page,observer,archived){
+  // The toggle uses a CAS on the local project revision. Match its direction
+  // before clicking and observe the committed state on both independent clients.
+  const action=archived?'Archiver le projet':'Désarchiver le projet'
+  await page.getByRole('button',{name:action,exact:true}).click()
+  await Promise.all([page,observer].map(client=>archived
+    ? client.locator('#project-archive-status',{hasText:'Projet archivé'}).waitFor()
+    : client.locator('#project-new').waitFor()))
+}
 try{
   execFileSync(process.execPath,[fileURLToPath(new URL('../team/browser-kits.mjs',import.meta.url)),kits])
   lab=await startSyncLab(undefined,{teamSeed:join(kits,'relay.json')})
@@ -92,8 +101,11 @@ try{
   await b.locator('#project-link-result',{hasText:'autre espace personnel'}).waitFor()
   assert(b.url()===lab.url+'/team/')
   assert(await b.evaluate(()=>sessionStorage.getItem('guuu.task-link.v1.personal')===null))
-  await admin.click('#project-archive')
-  await a.locator('#project-archive-status',{hasText:'Projet archivé'}).waitFor()
+  // Bob seeing Alice's change does not imply the admin has pulled it yet.
+  await openTask(admin)
+  await admin.locator('#project-link-open').waitFor()
+  await admin.click('#project-cancel')
+  await archive(admin,a,true)
   assert(!await a.isVisible('#project-link-remove'))
   const reader=await profile(true)
   await team(reader,'reader-1')
@@ -119,10 +131,12 @@ try{
   await reader.locator('#password').waitFor()
   assert.equal(await reader.inputValue('#linked-text'),'')
   assert.equal(await reader.textContent('#linked-name'),'')
-  await admin.click('#project-archive')
+  await archive(admin,a,false)
   await a.click('#project-link-remove')
   await a.locator('#project-link-result',{hasText:'Liaison retirée'}).waitFor()
-  await b.locator('#project-link-status',{hasText:'Aucun document associé'}).waitFor()
+  await openTask(admin)
+  await Promise.all([admin,b].map(page=>
+    page.locator('#project-link-status',{hasText:'Aucun document associé'}).waitFor()))
   assert(!await b.isVisible('#project-link-open'))
   await login(reader)
   await reader.locator('#list button',{hasText:title}).click()
@@ -146,7 +160,8 @@ try{
   await openTask(a)
   await a.click('#project-link-attach')
   await a.locator('#project-link-result',{hasText:'Version associée'}).waitFor()
-  await b.locator('#project-link-open').waitFor()
+  await Promise.all([admin,b].map(page=>page.locator('#project-link-open').waitFor()))
+  await admin.click('#project-cancel')
   await b.click('#project-cancel')
   await openTask(b)
   await b.locator('#project-link-open').waitFor()
@@ -155,7 +170,7 @@ try{
   await b.click('#project-link-open')
   const request=await Promise.race([held.promise,new Promise((_,reject)=>setTimeout(()=>reject(Error('Vérification non démarrée')),5000).unref())])
   await admin.click('#revoke')
-  await admin.locator('#status',{hasText:/époque|révoqu|kit/i}).waitFor()
+  await admin.locator('#status',{hasText:'Bob révoqué'}).waitFor()
   const denied=b.waitForResponse(r=>r.status()===403)
   await request.continue()
   await denied
