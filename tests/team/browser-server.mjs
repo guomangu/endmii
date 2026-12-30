@@ -52,23 +52,28 @@ async function readSeeds(path){
   }finally{ await file.close() }
 }
 
-async function assets(){
+export const markTeamLab=html=>html.replace('<html ', '<html data-team-lab="local" ')
+
+async function assets(shared){
+  const base=new URL('../../portable/team/',import.meta.url)
+  const html=await readFile(new URL('browser.html',base),'utf8')
   const {build}=createRequire(new URL('../studio/package.json',import.meta.url))('esbuild')
   const result=await build({
-    absWorkingDir:fileURLToPath(new URL('.',import.meta.url)),entryPoints:['browser.js'],
+    absWorkingDir:fileURLToPath(base),entryPoints:['browser.js'],
+    nodePaths:[fileURLToPath(new URL('node_modules',import.meta.url))],
     bundle:true,write:false,platform:'browser',target:'chrome130',format:'esm',
     legalComments:'eof',logLevel:'silent',metafile:true
   })
   check(result.outputFiles.length===1 && Object.values(result.metafile.outputs).every(out=>!out.imports.length))
   return new Map([
-    ['/', ['text/html',await readFile(new URL('browser.html',import.meta.url))]],
-    ['/browser.css',['text/css',await readFile(new URL('browser.css',import.meta.url))]],
+    [shared?'/team/':'/', ['text/html',shared?markTeamLab(html):html]],
+    ['/browser.css',['text/css',await readFile(new URL('browser.css',base))]],
     ['/browser.js',['text/javascript',result.outputFiles[0].contents]]
   ])
 }
 
-export async function startBrowserServer(seedPath,options){
-  const files=await assets()
+async function browserHandler(seedPath,options,shared){
+  const files=await assets(shared)
   const resume=options && !options.create
   if(resume) check(seedPath===undefined)
   const {rows:seeds,selective,members}=resume ? {rows:[]} : await readSeeds(seedPath)
@@ -76,7 +81,7 @@ export async function startBrowserServer(seedPath,options){
   const state=options && browserState({...options,selective,members})
   const relay=await startRelay(state?.path??':memory:',seeds,options?.restored===true,state)
   const comments=state ? state.comments : seeds.length===5
-  let url,host
+  let url,host,stopped
   async function handle(req,res){
     function fail(status){
       res.writeHead(status,{'Content-Type':'application/json'})
@@ -136,6 +141,7 @@ export async function startBrowserServer(seedPath,options){
     }
     // Forward exact bytes. The relay validates flat envelopes, duplicate
     // fields, signatures, authorization and epoch before any persistence.
+    if(stopped) return fail(503)
     const response=await fetch(relay.url+req.url,{
       method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},
       body,redirect:'error',signal:AbortSignal.timeout(10000)
@@ -143,7 +149,7 @@ export async function startBrowserServer(seedPath,options){
     res.writeHead(response.status,{'Content-Type':'application/json'})
     await pipeline(response.body,res)
   }
-  const server=createServer({requestTimeout:10000,headersTimeout:5000},(req,res)=>{
+  function respond(req,res){
     res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
     res.setHeader('Cache-Control','no-store')
     res.setHeader('Connection','close')
@@ -154,16 +160,34 @@ export async function startBrowserServer(seedPath,options){
       if(res.headersSent) return res.destroy()
       res.writeHead(502,{'Content-Type':'application/json'}).end('{"error":502}')
     })
-  })
+  }
+  return {
+    port:state?.port??0,
+    bind(port){host='127.0.0.1:'+port;url='http://'+host;return url},
+    matches:path=>files.has(path)||routes.has(path),
+    respond,
+    close:()=>stopped??=relay.close()
+  }
+}
+
+export async function sharedTeam(seedPath,port){
+  const handler=await browserHandler(seedPath,undefined,true)
+  handler.bind(port)
+  return handler
+}
+
+export async function startBrowserServer(seedPath,options){
+  const handler=await browserHandler(seedPath,options,false)
+  const server=createServer({requestTimeout:10000,headersTimeout:5000},handler.respond)
+  let url
   server.maxConnections=32
   server.setTimeout(10000)
   try{
-    server.listen(state?.port??0,'127.0.0.1')
+    server.listen(handler.port,'127.0.0.1')
     await once(server,'listening')
-    host='127.0.0.1:'+server.address().port
-    url='http://'+host
+    url=handler.bind(server.address().port)
   }catch(error){
-    await relay.close()
+    await handler.close()
     throw error
   }
   let stopping
@@ -171,7 +195,7 @@ export async function startBrowserServer(seedPath,options){
     return stopping??=new Promise(resolve=>{
       server.close(resolve)
       server.closeAllConnections()
-    }).then(()=>relay.close())
+    }).then(handler.close)
   }
   return {url,close}
 }

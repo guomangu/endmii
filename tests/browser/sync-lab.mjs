@@ -25,7 +25,10 @@ function validate(options) {
     throw Error('Options invalides.')
 }
 
-export async function startSyncLab(options) {
+export async function startSyncLab(options,shared) {
+  let team,markTeamLab
+  if (shared !== undefined && (options !== undefined || typeof shared?.teamSeed !== 'string' ||
+      !isAbsolute(shared.teamSeed) || Object.keys(shared).join() !== 'teamSeed')) throw Error('Options invalides.')
   let store
   if (options !== undefined) {
     validate(options)
@@ -74,6 +77,7 @@ export async function startSyncLab(options) {
     if (await realpath(file) !== file) return reply(403)
     const type = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html'
     let body = await readFile(file)
+    if (team && req.url === '/') body = markTeamLab(body.toString('utf8'))
     if (store && req.url === '/') {
       body = body.toString('utf8')
         .replace('Laboratoire local','Laboratoire local persistant')
@@ -84,6 +88,7 @@ export async function startSyncLab(options) {
   }
 
   const server = createServer({requestTimeout:10000,headersTimeout:5000},(req,res)=>{
+    if (team?.matches(req.url)) return team.respond(req,res)
     res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; "+
       "style-src 'self'; connect-src 'self' "+(provider?.baseUrl ?? '')+
       "; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
@@ -106,7 +111,7 @@ export async function startSyncLab(options) {
         server.close(resolve)
         server.closeAllConnections()
       })
-      await Promise.all([closed,provider?.close()])
+      await Promise.all([closed,provider?.close(),team?.close()])
     } finally {
       envelope = undefined
       if (store) store.close()
@@ -119,10 +124,15 @@ export async function startSyncLab(options) {
     await once(server,'listening')
     host = '127.0.0.1:'+server.address().port
     url = 'http://'+host
+    if (shared) {
+      const api = await import('../team/browser-server.mjs')
+      markTeamLab = api.markTeamLab
+      team = await api.sharedTeam(shared.teamSeed,server.address().port)
+    }
     provider = await startProvider(url,{http:true,persistent:store})
     config = JSON.stringify({baseUrl:provider.baseUrl,
       space:store?.space ?? id(),prefix:store?.prefix ?? 'guuu/v2/'+id()+'/'})
-    return {url,close,provider}
+    return {url,close,provider,...(team ? {closeTeam:team.close} : {})}
   } catch (error) {
     await close()
     throw error
@@ -140,12 +150,15 @@ function parse(args) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const lab = await startSyncLab(parse(process.argv.slice(2)))
+    const args = process.argv.slice(2)
+    const lab = args.length === 2 && args[0] === '--team'
+      ? await startSyncLab(undefined,{teamSeed:args[1]})
+      : await startSyncLab(parse(args))
     process.once('SIGINT',lab.close)
     process.once('SIGTERM',lab.close)
     process.stdout.write(lab.url+'\n')
   } catch {
-    process.stderr.write('Démarrage refusé. Utilisez --init /nouveau/dossier PORT ou --resume /dossier/existant.\n')
+    process.stderr.write('Démarrage refusé. Utilisez --init /nouveau/dossier PORT , --resume /dossier/existant ou --team /dossier/relay.json.\n')
     process.exitCode = 1
   }
 }
