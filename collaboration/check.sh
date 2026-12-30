@@ -8,7 +8,7 @@ for name in "${!PG@}"; do unset "$name"; done
 export TMPDIR=/tmp
 [[ $(postgres --version) == *" 18."* ]] || { echo "PostgreSQL 18 requis" >&2; exit 1; }
 cargo fmt --check
-[[ $# == 0 || ( $# == 1 && ( $1 == --editor || $1 == --load ) ) ]] || exit 2
+[[ $# == 0 || ( $# == 1 && ( $1 == --editor || $1 == --load || $1 == --notes || $1 == --notes-long ) ) ]] || exit 2
 cargo test --locked --lib
 cargo clippy --locked --all-targets -- -D warnings
 
@@ -68,6 +68,14 @@ cargo build --locked --bin guuu-collaboration
 if [[ ${1:-} == --editor ]]; then
     node tests/editor.mjs "$target/debug/guuu-collaboration" --manual
     exit 0
+fi
+# The long outage is opt-in. CI exercises the same path with forced expiry.
+if [[ ${1:-} != --load ]]; then
+    GUUU_CHECK_ID=$(node -p "crypto.randomUUID()")
+    printf %s "$GUUU_CHECK_ID" > "$root/restart-id"
+    GUUU_CHECK_ID="$GUUU_CHECK_ID" node tests/notes.mjs "$target/debug/guuu-collaboration" "${1:---notes}"
+    rm -- "$root/restart-id"
+    if [[ $# == 1 ]]; then exit 0; fi
 fi
 # Each fault injection consumes its own marker, including in the full CI run.
 GUUU_CHECK_ID=$(node -p "crypto.randomUUID()")
