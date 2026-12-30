@@ -26,8 +26,9 @@ async function readSeeds(path){
     check(stat.isFile() && stat.size<=16384 && stat.nlink===1 &&
       stat.uid===process.getuid() && !(stat.mode&0o077))
     const rows=JSON.parse(await file.readFile('utf8'))
-    check(Array.isArray(rows) && rows.length===4)
+    check(Array.isArray(rows) && [4,5].includes(rows.length))
     const roles=new Map([['admin','admin'],['alice','editor'],['bob','editor'],['reader','reader']])
+    if(rows.length===5) roles.set('commenter','commenter')
     const names=['org','space','doc','device','role','token','publicKey']
     for(const row of rows){
       check(row && Object.keys(row).length===names.length &&
@@ -63,6 +64,7 @@ export async function startBrowserServer(seedPath,options){
   const seeds=resume ? [] : await readSeeds(seedPath)
   const state=options && browserState(options)
   const relay=await startRelay(state?.path??':memory:',seeds,options?.restored===true,state)
+  const comments=state ? state.comments : seeds.length===5
   let url,host
   async function handle(req,res){
     function fail(status){
@@ -92,11 +94,18 @@ export async function startBrowserServer(seedPath,options){
       if(size>limit) return fail(413)
       chunks.push(chunk)
     }
+    const body=Buffer.concat(chunks)
+    // Legacy four-device labs have no separately provisioned comment keys.
+    if(!comments){
+      try{
+        if(JSON.parse(body.toString('utf8'))?.channel==='comment') return fail(403)
+      }catch{ return fail(400) }
+    }
     // Forward exact bytes. The relay validates flat envelopes, duplicate
     // fields, signatures, authorization and epoch before any persistence.
     const response=await fetch(relay.url+req.url,{
       method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},
-      body:Buffer.concat(chunks),redirect:'error',signal:AbortSignal.timeout(10000)
+      body,redirect:'error',signal:AbortSignal.timeout(10000)
     })
     res.writeHead(response.status,{'Content-Type':'application/json'})
     await pipeline(response.body,res)

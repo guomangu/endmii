@@ -160,3 +160,28 @@ test('Une seule initialisation concurrente, rejeu exact après reprise et refus 
   await post('initialize',editor,proposals[1],403)
   await post('initialize',admin,proposals[0],409)
 })
+
+test('Lecture des deux canaux, commentaire signé seul et retrait durable du commentateur',async t=>{
+  const admin=user('admin'),editor=user('editor'),reader=user('reader'),commenter=user('commenter')
+  const {post,restart}=await lab(t,admin,editor,reader,commenter)
+  const text=await message(editor)
+  const note=await message(commenter,'comment')
+  await post('append',editor,text,200)
+  await post('append',commenter,note,200)
+  await post('append',commenter,{...note,channel:'text'},403)
+  await post('append',commenter,await message(commenter,'text'),403)
+  await post('append',reader,await message(reader,'comment'),403)
+  await post('append',reader,await message(reader,'text'),403)
+  await restart()
+  for(const member of [reader,commenter]){
+    assert.deepEqual((await post('pull',member,query(member),200)).messages,[{...text,seq:1}])
+    assert.deepEqual((await post('pull',member,{...query(member),channel:'comment'},200)).messages,[{...note,seq:1}])
+  }
+  await post('revoke',admin,{...context(admin),target:commenter.device},200)
+  await post('rotate',admin,context(admin),200)
+  await restart()
+  await post('append',commenter,await message(commenter,'comment',2),403)
+  await post('pull',commenter,{...query(commenter,2),channel:'comment'},403)
+  await post('pull',commenter,query(commenter,2),403)
+  assert.deepEqual((await post('pull',reader,{...query(reader,2),channel:'comment'},200)).messages,[{...note,seq:1}])
+})
