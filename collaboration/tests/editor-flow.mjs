@@ -85,7 +85,9 @@ export async function exercise(url,keys,restart){
     assert.equal(session.documentSlot,slot)
     assert.equal(await page.innerText('#current-document'),'Document '+slot)
     assert.equal(await page.isVisible('#admin'),id==='admin')
-    assert.equal(await page.isVisible('#pdf-start'),id!=='reader' && !await page.inputValue('#editor'))
+    const blank=id!=='reader' && !await page.inputValue('#editor')
+    assert.equal(await page.isVisible('#pdf-start'),blank)
+    assert.equal(await page.isVisible('#transfer'),blank)
     for(const selector of ['#revoke','#invites'])assert(!await page.isVisible(selector))
   }
   async function lock(page){

@@ -46,7 +46,8 @@ export async function structured(url,keys,kind){
     assert.equal((await finished).status(),200)
     await page.locator('#workspace').waitFor()
     assert.equal(await page.isVisible('#pdf-start'),id!=='reader' && !initialized)
-    for(const selector of ['#transfer','#invites','#admin'])assert(!await page.isVisible(selector))
+    assert.equal(await page.isVisible('#transfer'),id!=='reader' && !initialized)
+    for(const selector of ['#invites','#admin'])assert(!await page.isVisible(selector))
   }
   async function profile(id){
     const ctx=await browser.newContext()
