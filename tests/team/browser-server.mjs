@@ -102,7 +102,7 @@ export async function startBrowserServer(seedPath,options){
     await pipeline(response.body,res)
   }
   const server=createServer({requestTimeout:10000,headersTimeout:5000},(req,res)=>{
-    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
     res.setHeader('Cache-Control','no-store')
     res.setHeader('Connection','close')
     res.setHeader('X-Content-Type-Options','nosniff')
