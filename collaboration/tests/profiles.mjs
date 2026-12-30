@@ -8,6 +8,7 @@ import {once} from 'node:events'
 import {fileURLToPath} from 'node:url'
 
 const devices=['alice','bob','reader','admin']
+const identities=[...devices,'guest']
 const random=()=>randomBytes(32).toString('hex')
 const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url')
 const client='guuu-pilot'
@@ -48,6 +49,16 @@ function provision(host,keys,issuer,fixtures){
       statements.push(`INSERT INTO spaces(org,space) VALUES ('atelier','${space}')`)
       documents.push(document(space,1,dir))
     }
+    // Enrol an identity only. Never copy the generator's temporary channel
+    // keys or relay token to the guest identity file.
+    const {org,space,device,privateKey,publicKey}=JSON.parse(readFileSync(stage+'/guest-identity.json','utf8'))
+    assert(org==='atelier' && space==='essai' && device==='guest')
+    const guest=createPublicKey(publicKey)
+    assert.equal(guest.asymmetricKeyType,'ed25519')
+    statements.push(
+      `INSERT INTO devices(org,device,subject,public_key) VALUES ('atelier','guest','u_guest',decode('${Buffer.from(guest.export({format:'jwk'}).x,'base64url').toString('hex')}','hex'))`,
+      `INSERT INTO oidc_identities(issuer,sub,org,subject) VALUES ('${issuer}','guest','atelier','u_guest')`)
+    writeFileSync(keys+'/guest-identity.json',JSON.stringify({org,space,device,privateKey}),{flag:'wx',mode:0o600})
     for(const device of devices){
       const name=device+'-1.json'
       const kit=JSON.parse(readFileSync(stage+'/'+name,'utf8'))
@@ -98,8 +109,8 @@ export async function profiles(structured=false){
         assert(/^[A-Za-z0-9_-]{43}$/.test(q.code_challenge))
         assert([q.state,q.nonce].every(v=>v && /^[A-Za-z0-9_-]{20,128}$/.test(v)))
         for(const [code,row] of codes)if(row.expires<=Date.now())codes.delete(code)
-        assert(codes.size<=124)
-        const buttons=devices.map(sub=>{
+        assert(codes.size+identities.length<=128)
+        const buttons=identities.map(sub=>{
           const code=random()
           codes.set(code,{sub,nonce:q.nonce,challenge:q.code_challenge,expires:Date.now()+120000})
           return `<button id="${sub}" type="submit" name="code" value="${code}">${sub}</button>`
