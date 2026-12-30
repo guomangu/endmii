@@ -29,9 +29,10 @@ fi
 node --check desktop/src/keyring.js
 node --test desktop/src/keyring.test.mjs
 node --test tests/background.mjs
-node --test tests/cloud-{conditions,mixed,storage,documents,text,drive-copy}.mjs
+node --test tests/cloud-{conditions,mixed,storage,documents,text,drive-copy,s3-guard}.mjs
 node tests/browser/cloud-documents.mjs
 node tests/browser/drive-copy.mjs
+node tests/browser/cloud-s3.mjs
 npm ci --prefix tests/studio --ignore-scripts --no-audit
 npm run build --prefix tests/studio
 npm test --prefix tests/studio
