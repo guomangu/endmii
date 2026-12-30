@@ -134,3 +134,11 @@ Dans le tableau, saisir une carte par sa poignée et la déposer à la position 
 Créer un jalon en saisissant son nom, sa date et les tâches à suivre. La date du jalon ne modifie pas les échéances individuelles. La progression est recalculée à partir des tâches terminées. Une même tâche peut contribuer à plusieurs jalons. Limites de 128 jalons, 512 unités UTF-16 par nom et 45 000 octets de JSON pour le tableau et ses associations.
 
 Seuls les éditeurs et administrateurs d’un projet ouvert peuvent publier. Si le projet a changé, vérifier la nouvelle position et les tâches concernées avant de renouveler l’action. Les anciens projets s’ouvrent dans l’ordre À faire, En cours, Terminée, sans jalon. Le laboratoire intègre [SortableJS](https://github.com/SortableJS/Sortable) 1.15.7 (MIT) depuis les dépendances verrouillées.
+
+### Note liée à une tâche
+
+Utiliser le [laboratoire combiné](../../tests/CLOUD_PILOTES.md) sur une seule origine locale. Dans les notes synchronisées, choisir une version publiée dans l’historique et préparer son lien. Les notes se verrouillent avant le passage à Équipe. Charger le kit du projet, ouvrir une tâche existante puis confirmer l’association. Un éditeur ou un administrateur peut remplacer ou retirer le lien tant que le projet est ouvert. Ces actions ne modifient pas la note.
+
+Le journal chiffré conserve une référence par tâche comprenant les identifiants opaques de l’espace personnel, du document et de la révision. Aucun titre de note, contenu, mot de passe ni droit personnel n’est transmis. Les membres peuvent reconnaître la même référence et les anciennes associations restent dans le journal.
+
+Pour consulter cette version, ouvrir le lien depuis la tâche. Le client vérifie à nouveau l’accès au projet en ligne puis verrouille Équipe. Saisir le mot de passe des notes pour une lecture seule de la révision indiquée. Le passage entre pages utilise un élément temporaire du stockage de session de cet onglet, consommé à destination. Un lecteur du projet dépourvu du mot de passe ne peut pas lire la note. Retirer une association ou révoquer un membre ne retire pas un accès personnel déjà détenu.

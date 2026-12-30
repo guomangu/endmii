@@ -164,4 +164,5 @@ Le [journal des projets](team/README.md#journal-des-projets) teste les tâches, 
 Le [projet partagé](../portable/team/README.md#agenda-partagé) réutilise le moteur du Studio. Le contrôle global de révision et la fusion ICS sont testés dans le client Équipe.
 Le [parcours avancé](browser/team-advanced.mjs) vérifie les dépendances, les discussions et la lecture seule après archivage.
 Le [tableau partagé](browser/team-board.mjs) teste les déplacements au pointeur et au clavier et la progression des jalons.
+Le [lien entre note et tâche](browser/team-links.mjs) vérifie les accès distincts dans le laboratoire combiné.
 Le scénario [rappels locaux](browser/team-reminders.mjs) contrôle la reprise et la révocation avec une horloge pilotée.

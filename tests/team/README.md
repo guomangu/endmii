@@ -369,3 +369,7 @@ Tester le [parcours du projet](../../portable/team/README.md#organisation-du-pro
 ### Tableau et jalons
 
 Le [parcours du tableau](../../portable/team/README.md#tableau-et-jalons) utilise des opérations v8 du projet signées et chiffrées. Les déplacements passent par `moveTask`. La configuration des colonnes et les jalons utilisent [board.mjs](../../portable/team/board.mjs). Ces opérations vérifient la révision du projet entier. Exécuter `node --test tests/team/board.test.mjs tests/team/project-board.test.mjs` puis `node tests/browser/team-board.mjs`.
+
+### Lien vers les notes
+
+Le [lien personnel](../../portable/team/README.md#note-liée-à-une-tâche) est une opération v8 du journal du projet. L’association exige la révision attendue de la tâche. Le relais contrôle le rôle et la frontière du journal sans lire la référence. Tester avec `node --test tests/team/project-links.test.mjs` puis `node tests/browser/team-links.mjs`.
