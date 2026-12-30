@@ -14,6 +14,8 @@ async function scenario(){
       display:grid;grid-template-columns:464px;grid-template-rows:repeat(8,32px);font:16px/24px monospace}
     main>*{appearance:none;box-sizing:border-box;border:0;padding:0;margin:0;width:360px;height:24px}
     #public{background:#00f}
+    /* Paint ink on both sides of the safety margin, independent of font bearings. */
+    #text,#pair,[title],[data-private],#handoff-qr{text-shadow:-1px 0 #000,-6px 0 #000}
     #text{width:90px;white-space:nowrap}
   </style><main>
     <div id="public"></div><div id="text"></div><input><div id="pair"></div>
@@ -82,17 +84,27 @@ async function scenario(){
       }
       const {data}=ctx.getImageData(0,0,480,320)
       for(let y=0;y<320;y++){
-        const row=Math.floor((y-8)/32)
-        const inBand=row>=0 && row<=7 && (y-8)%32<24
+        // Seven private boxes at (8,40+32*n), expanded by exactly 2 CSS px
+        // on each side. Keep the public witness and overflow outside intact.
+        const row=Math.floor((y-38)/32)
+        const band=row>=0 && row<7 && (y-38)%32<28
+        const right=row===0?100:370
         for(let x=0;x<480;x++){
-          const inside=inBand && x>=8 && x<(row===1?98:368)
-          const region=inside?(row===0?'public':'mask-'+(row-1)):
-            (inBand && row===1 && x>=98?'overflow':'background')
-          const rgb=inside?(row===0?(changed?0x00ff00:0x0000ff):0xff00ff):0xffffff
+          const witness=y>=8 && y<32 && x>=8 && x<368
+          const masked=band && x>=6 && x<right
+          const region=witness?'public':masked?(x<8?'left-margin-'+row:'mask-'+row):
+            band && x<6?'left-overflow':band && x>=right?'right-overflow':'background'
+          const rgb=witness?(changed?0x00ff00:0x0000ff):masked?0xff00ff:0xffffff
           const i=4*(480*y+x)
           if(data[i]!==rgb>>>16 || data[i+1]!==((rgb>>>8)&255) ||
               data[i+2]!== (rgb&255) || data[i+3]!==255) record(region,x,y)
         }
+      }
+      // Explicit regression probes for the left-edge coordinates seen in CI.
+      for(const y of [117,152,216]){
+        const i=4*(480*y+7)
+        if(data[i]!==255 || data[i+1]!==0 || data[i+2]!==255 || data[i+3]!==255)
+          failures.add('left-edge-7-'+y)
       }
       return [...failures,...mismatches.values()]
     },{encoded:png.toString('base64'),changed})
