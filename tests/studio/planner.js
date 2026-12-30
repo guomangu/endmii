@@ -119,14 +119,22 @@ function nextDate(date,month=false) {
 function agenda(tasks,match) {
   const start = el('month').value+'-01'
   const end = nextDate(start,true)
+  const participants = new Map(events.filter(e=>e.participants && !e.rule && !e.recurrenceId)
+    .map(e=>[e.uid,e.participants]))
   const entries = tasks.filter(t => !t.due || (t.due >= start && t.due < end))
-    .map(t => ({date:t.due || 'Sans échéance',item:card(t)}))
+    .map(t => {
+      const item = card(t)
+      const devices = participants.get('task-'+t.id+'@guuu.local')
+      if (devices) item.append(make('small','Participants · '+devices.join(', ')))
+      return {date:t.due || 'Sans échéance',item}
+    })
   const known = new Set(project.tasks.map(task=>'task-'+task.id+'@guuu.local'))
   for (const event of expandCalendar(events,start,end)) {
-    if (known.has(event.uid)) continue
+    if (known.has(event.uid) && !event.rule && !event.recurrenceId) continue
     if (!match(event.title)) continue
     const item = make('article',event.title)
     item.className = 'event'
+    if (event.participants) item.append(make('small','Participants · '+event.participants.join(', ')))
     if (!event.allDay) item.prepend(make('small',event.start.slice(11,16)+' · '+event.zone))
     entries.push({date:event.start.slice(0,10),item})
   }
@@ -192,6 +200,13 @@ el('ics').onclick = run(() => {
     uid:'task-'+t.id+'@guuu.local',title:t.title,start:t.due,end:nextDate(t.due),allDay:true,zone:'floating'
   }))
   const ids = new Set(dated.map(e => e.uid))
+  // A task deadline wins over its imported all-day copy, but never discard
+  // participants assigned to a particular occurrence of a recurring event.
+  for (const event of events) if (ids.has(event.uid) && event.participants) {
+    if (event.rule || event.recurrenceId)
+      throw Error('Une série avec participants partage l’identifiant d’une tâche. Export annulé.')
+    dated.find(task=>task.uid===event.uid).participants=event.participants
+  }
   download('agenda.ics','text/calendar',exportCalendar([...events.filter(e => !ids.has(e.uid)),...dated]))
 })
 for (const id of ['import','ics-file']) el(id).onchange = run(async () => {
