@@ -95,10 +95,13 @@ test('Les annotations gardent leur auteur et les textes ordinaires refusent le m
   await assert.rejects(text.client().sync())
 })
 
-test('Instantané riche restauré avec provenance et réédition',async t=>{
+for(const imported of [false,true])test('Instantané riche restauré avec provenance et réédition · '+(imported?'copie':'vierge'),async t=>{
   const original=await fixture(t),entries=[]
   const writer=original.client({onVerified:entry=>entries.push(entry)})
-  await writer.initializeRich()
+  const origin={name:'Source.guuu.json',format:'rich',revision:randomId()}
+  const rich={title:'Source',v:1,comments:[],blocks:[{id:'0'.repeat(32),type:'paragraph',text:''}]}
+  if(imported)await writer.initializeRich(rich,{...origin,rich})
+  else await writer.initializeRich()
   await writer.sync()
   await writer.editRich({id:'0'.repeat(32),index:0,length:0,value:'Copie'})
   await writer.sync()
@@ -111,6 +114,7 @@ test('Instantané riche restauré avec provenance et réédition',async t=>{
   const restored=client()
   assert.equal(await restored.restoreSnapshot(),2)
   assert.deepEqual(restored.recovery,c.recovery)
+  assert.deepEqual(restored.source,imported?origin:null)
   await restored.editRich({id:'0'.repeat(32),index:5,length:0,value:' !'})
   await restored.sync()
   assert.equal(restored.rich.blocks[0].text,'Copie !')

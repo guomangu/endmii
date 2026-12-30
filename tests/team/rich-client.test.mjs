@@ -140,3 +140,33 @@ test('Refus sans publication des contenus riches non pris en charge',async()=>{
   assert.equal(a.rich.v,1)
   assert.equal(a.rich.title,'')
 })
+
+test('Provenance riche chiffrée, relecture du journal et preuve locale',async()=>{
+  const {messages,client}=await fixture()
+  const origin={name:'Origine privée.guuu.json',format:'rich',revision:'f'.repeat(64)}
+  const preview={...origin,rich:imported}
+  const a=client()
+  for(const patch of [{name:'../secret.guuu.json'},{format:'md'},{revision:'x'},
+    {rich:{...imported,title:'Autre'}},{extra:'inconnu'}])
+    await assert.rejects(a.initializeRich(imported,{...preview,...patch}))
+  assert.equal(messages.length,0)
+  await a.initializeRich(imported,preview)
+  await a.sync()
+  await a.editRich(insert('Modification '))
+  await a.sync()
+  await a.saveSnapshot()
+  assert.doesNotMatch(JSON.stringify(messages),/Origine|ffffffffff|Projet|Modification/)
+  const b=client('bob')
+  await b.sync()
+  assert.deepEqual(b.source,origin)
+  assert.deepEqual(b.rich,a.rich)
+  const cache=new Map()
+  const proof={read:k=>cache.get(k),write:(k,v)=>cache.set(k,v)}
+  for(const hit of [false,true]){
+    const c=client('reader',{proof})
+    assert.equal(await c.restoreSnapshot(),2)
+    assert.equal(c.snapshotVerifiedLocally,hit)
+    assert.deepEqual(c.source,origin)
+    assert.deepEqual(c.rich,a.rich)
+  }
+})

@@ -32,6 +32,26 @@ function provenance(name,format,revision,text) {
   check(typeof text==='string' && text.length<=64000 && text.isWellFormed() && !text.includes('\0'))
 }
 
+function richOrigin({name,format,revision}) {
+  check(format==='rich' && typeof revision==='string' && /^[a-f0-9]{64}$/.test(revision))
+  check(typeof name==='string' && name.length<=300 && name.isWellFormed() &&
+    !/[\x00-\x1f/\\]/.test(name) && name.toLowerCase().endsWith('.guuu.json'))
+  return Object.freeze({name,format,revision})
+}
+
+// Existing v3 genesis updates always start with a single Yjs client (byte 1).
+// Only imported documents add a canonical, encrypted JSON wrapper (byte 123).
+function importedRich(input,preview){
+  if(preview===undefined) return richInitial(input)
+  check(input && preview && Object.keys(preview).sort().join()==='format,name,revision,rich' &&
+    JSON.stringify(input)===JSON.stringify(preview.rich))
+  const origin=richOrigin(preview)
+  const bytes=richInitial(input)
+  try {
+    return new TextEncoder().encode(JSON.stringify({update:base64(bytes),...origin}))
+  } finally { bytes.fill(0) }
+}
+
 // v2 is a complete, standalone initial string. Re-encoding that string with
 // the same client ID rejects hidden metadata, dependencies and trailing bytes.
 function initialUpdate(text,clientID) {
@@ -167,7 +187,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     const plainBytes = await unseal(ring.get(message.epoch),bytes,context(message))
     active()
     const provenance=unwrapRecovery(plainBytes,message)
-    const update=provenance?.payload ?? plainBytes
+    let update=provenance?.payload ?? plainBytes
     const historical=provenance && {digest:provenance.digest,revision:provenance.revision,author:provenance.author}
     const verified=allowJournal && onVerified && message.v>=3 ? update.slice() : null
     if(journalEntry){
@@ -183,16 +203,27 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       try { return openInitial(update) } finally { update.fill(0) }
     }
     if(message.v===3 || message.v===4){
+      let origin
+      if(message.v===3 && update[0]===123){
+        try{
+          const raw=new TextDecoder('utf8',{fatal:true,ignoreBOM:true}).decode(update)
+          const item=JSON.parse(raw)
+          origin=richOrigin(item)
+          check(typeof item.update==='string' && JSON.stringify({update:item.update,...origin})===raw)
+          update=decode64(item.update)
+        }finally{plainBytes.fill(0)}
+      }
       checkRichUpdate(update)
       if(message.v===3){
         const candidate=new Y.Doc()
         try{
           Y.applyUpdate(candidate,update)
           const doc=readRich(candidate)
+          check(!origin || doc?.title!==undefined)
           check(doc && sameBytes(update,richInitial(doc.title===undefined ? undefined : {...doc,comments:[]})))
         }finally{candidate.destroy()}
       }
-      return {update,rich:true,historical,verified}
+      return {update,origin,rich:true,historical,verified}
     }
     const {structs,ds} = Y.decodeUpdate(update)
     // Insertions et suppressions de texte brut uniquement.
@@ -201,7 +232,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     return {update}
   }
 
-  function initialize({name,format,revision,text},structured=false,input) {
+  function initialize({name,format,revision,text},structured=false,input,preview) {
     const expectedEpoch=epoch
     function guard() {
       active()
@@ -213,7 +244,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       check(sameBytes(Y.encodeStateAsUpdate(state),new Uint8Array([0,0])))
       if(!structured) provenance(name,format,revision,text)
       const body={...scope,device,epoch,operation:randomId(),v:structured?3:2}
-      const bytes=structured ? richInitial(input) : new TextEncoder().encode(
+      const bytes=structured ? importedRich(input,preview) : new TextEncoder().encode(
         JSON.stringify({update:base64(initialUpdate(text)),name,format,revision}))
       try {
         body.cipher=base64(await seal(ring.get(epoch),bytes,context(body)))
@@ -941,7 +972,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     const digest=await sha256(JSON.stringify(fields.map(field=>body[field])))
     guard()
     // Bump with the pinned dependency or any change to the prefix verifier.
-    return JSON.stringify(['GUUU-team-proof-v4','13.6.33',org,space,doc,generation,epoch,
+    return JSON.stringify(['GUUU-team-proof-v5','13.6.33',org,space,doc,generation,epoch,
       channel,device,role,directory,digest])
   }
 
@@ -962,7 +993,8 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         try {
           guard()
           const {name,format,revision}=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
-          provenance(name,format,revision,'')
+          if(format==='rich') richOrigin({name,format,revision})
+          else provenance(name,format,revision,'')
           source=Object.freeze({name,format,revision})
         } finally { bytes.fill(0) }
       }
@@ -1067,6 +1099,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         check(!candidate.store.pendingStructs && !candidate.store.pendingDs)
         check(sameBytes(Y.encodeStateAsUpdate(candidate),bytes))
         const structured=!!readRich(candidate)
+        if(prefix.source) check(structured===(prefix.source.format==='rich'))
         if(structured) validateRichState(candidate)
         if(!cached && !prefix.recovery) await remember(binding,prefix,guard)
         guard()
@@ -1134,7 +1167,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     initializePdf:data=>publishJournal(5,data),
     addPdfNote:note=>publishJournal(6,note),
     get pdf(){active();return pdf && structuredClone(pdf)},
-    initializeRich:input=>initialize({format:'rich'},true,input),
+    initializeRich:(input,preview)=>initialize({format:'rich'},true,input,preview),
     editRich:action=>replace(null,null,null,action),
     get rich(){active();return rich ? readRich(state) : null},
     insert:(index,value) => replace(index,0,value),replace:(i,n,v)=>replace(i,n,v),sync,initialize:input=>initialize(input),saveSnapshot,restoreSnapshot,
