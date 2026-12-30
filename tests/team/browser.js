@@ -50,7 +50,8 @@ async function parse(file) {
   return {...data,keys:ring}
 }
 async function request(s,route,token,body) {
-  check(active===s && ['append','pull','revoke','rotate'].includes(route))
+  check(active===s && ['append','pull','revoke','rotate','snapshot','latest'].includes(route))
+  if (route==='snapshot') check(s.saving && eligible(s))
   const response = await fetch('/'+route,{
     method:'POST',credentials:'omit',mode:'same-origin',redirect:'error',cache:'no-store',
     signal:AbortSignal.any([s.controller.signal,AbortSignal.timeout(7000)]),
@@ -63,6 +64,34 @@ async function request(s,route,token,body) {
   return result
 }
 
+function snapshotStatus(text,error=false) {
+  const output=el('snapshot-status')
+  output.textContent=text
+  output.dataset.error=String(error)
+}
+function eligible(s) {
+  return s && s===active && s.online && !s.blocked && !s.reader && !s.dirty && !s.composing &&
+    !s.rotating && !s.client.pending && s.client.after>0 && !el('workspace').hidden
+}
+async function saveSnapshot(s) {
+  if (!eligible(s) || s.saving || s.running) return
+  s.saving=true
+  s.attempted=s.client.after
+  render(s)
+  snapshotStatus('Création de l’instantané…')
+  try {
+    const seq=await s.client.saveSnapshot()
+    if (active!==s || s.rotating || s.blocked) return
+    s.lastSnapshot=seq
+    snapshotStatus('Instantané enregistré · séquence '+seq)
+  } catch(error) {
+    if (active!==s || s.rotating || s.blocked) return
+    snapshotStatus(relayError(error) ?? 'Instantané non confirmé. Réessayez après synchronisation.',true)
+  } finally {
+    s.saving=false
+    if (active===s) render(s)
+  }
+}
 function render(s) {
   const pending=s.outbox.size
   const durable=pending>0 && !s.dirty
@@ -74,6 +103,7 @@ function render(s) {
   el('count').textContent = editor.value.length+' caractères'
   el('toggle').textContent = s.online ? 'Passer hors ligne' : 'Reconnecter'
   el('toggle').disabled = s.blocked || s.rotating
+  el('snapshot').disabled = s.saving || s.running || !eligible(s)
   el('sync').disabled = !s.online || s.blocked || s.rotating
   el('revoke').disabled = !s.online || s.blocked || s.rotating || s.dirty || !!s.client.pending
   editor.readOnly = s.reader || s.blocked || s.rotating
@@ -93,6 +123,7 @@ function close() {
   s?.outbox?.close()
   el('pending').dataset.durable = 'false'
   el('durability').textContent = ''
+  snapshotStatus('')
   el('admin').hidden = true
   editor.value = kit.value = ''
   for (const id of ['device','role','epoch','pending','count']) el(id).textContent=''
@@ -131,7 +162,8 @@ function reflect(s) {
 async function tick(s) {
   if (s!==active || s.running || s.blocked || s.rotating || s.composing) return
   s.running = true
-  let staging = false
+  el('snapshot').disabled=true
+  let staging = false, synced = false
   try {
     if (s.dirty) {
       staging = true
@@ -140,7 +172,10 @@ async function tick(s) {
       if (active===s) render(s)
     }
     if (s!==active || s.dirty || s.composing || s.rotating) return
-    if (s.online) await s.client.sync()
+    if (s.online) {
+      await s.client.sync()
+      synced=true
+    }
     if (s!==active || s.dirty || s.composing || s.rotating) return
     reflect(s)
     status(s.online ? 'Synchronisé' : 'Hors ligne · modifications locales')
@@ -153,7 +188,11 @@ async function tick(s) {
     else status('Synchronisation interrompue. Nouvelle tentative automatique.',true)
   } finally {
     s.running = false
-    if (active===s) render(s)
+    if (active===s) {
+      render(s)
+      // A rejected automatic attempt is not retried on each idle poll.
+      if (synced && s.client.after-s.lastSnapshot>=10 && s.client.after>s.attempted) void saveSnapshot(s)
+    }
   }
 }
 kit.onchange = async () => {
@@ -161,7 +200,7 @@ kit.onchange = async () => {
   const file=kit.files[0]
   kit.value=''
   kit.disabled=true
-  const s=active={controller:new AbortController(),online:true,dirty:false}
+  const s=active={controller:new AbortController(),online:true,dirty:false,lastSnapshot:0,attempted:0}
   el('close').hidden=false
   status('Ouverture de la note…')
   try {
@@ -174,8 +213,22 @@ kit.onchange = async () => {
     s.outbox=outbox
     s.client=teamClient({...data,outbox,request:(...args)=>request(s,...args),
       onReceive:()=>reflect(s),
-      canReceive:()=>!s.dirty && !s.composing && s.online && active===s})
+      canReceive:()=>!s.rotating && !s.blocked && !s.dirty && !s.composing && s.online && active===s})
     let preview,reason
+    if (outbox.size) {
+      snapshotStatus('Reprise des modifications depuis le journal.')
+    } else {
+      try {
+        const seq=await s.client.restoreSnapshot()
+        if (s!==active) return
+        s.lastSnapshot=seq
+        snapshotStatus(seq ? 'Instantané restauré · séquence '+seq : 'Aucun instantané.')
+      } catch {
+        if (active!==s) return
+        snapshotStatus('Instantané refusé. Relecture du journal.',true)
+        s.restoreFailed=true
+      }
+    }
     try {
       await s.client.sync()
     } catch (error) {
@@ -185,6 +238,7 @@ kit.onchange = async () => {
       reason=relayError(error) ?? 'Reprise interrompue.'
     }
     if (active!==s) return
+    if (s.restoreFailed) s.attempted=s.client.after
     el('admin').hidden=role!=='admin' || epoch!==1
     if (!el('admin').hidden) {
       const context={org,space,doc,device,epoch,generation:1}
@@ -215,7 +269,7 @@ kit.onchange = async () => {
     status(relayError(error) ?? 'Kit invalide ou serveur indisponible.',true)
   }
 }
-editor.oncompositionstart=()=>{if(active) active.composing=true}
+editor.oncompositionstart=()=>{if(active){active.composing=true;render(active)}}
 editor.oncompositionend=()=>{if(active){active.composing=false;void tick(active)}}
 editor.oninput=()=>{
   const s=active
@@ -225,6 +279,7 @@ editor.oninput=()=>{
   render(s)
   void tick(s)
 }
+el('snapshot').onclick=()=>saveSnapshot(active)
 el('sync').onclick=()=>tick(active)
 el('toggle').onclick=()=>{
   active.online=!active.online
