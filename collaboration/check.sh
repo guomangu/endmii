@@ -3,6 +3,7 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
 umask 077
+unset GUUU_S3_ENDPOINT GUUU_S3_ACCESS GUUU_S3_SECRET GUUU_OIDC_ISSUER GUUU_OIDC_JWKS
 for name in "${!PG@}"; do unset "$name"; done
 export TMPDIR=/tmp
 [[ $(postgres --version) == *" 18."* ]] || { echo "PostgreSQL 18 requis" >&2; exit 1; }
@@ -57,6 +58,7 @@ sql -f migrations/002.sql
 sql -f migrations/003.sql
 sql -f migrations/004.sql
 sql -f migrations/005.sql
+sql -f migrations/006.sql
 cargo test --locked --test journal
 sql -f tests/snapshots.sql
 # An immediate shutdown forces WAL recovery on the next startup.

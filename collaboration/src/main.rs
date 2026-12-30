@@ -10,6 +10,7 @@ use axum::{
     routing::post,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
+use guuu_collaboration::objects::Objects;
 use guuu_collaboration::presence::{Packet, Presence};
 use guuu_collaboration::{
     Error, Operation, Scope, Snapshot, append_session, initialize_session, latest_session,
@@ -35,6 +36,7 @@ struct Relay {
     host: String,
     socket: String,
     presence: Presence,
+    objects: Option<Objects>,
 }
 
 impl Relay {
@@ -113,7 +115,7 @@ fn status(error: Error) -> Status {
         Error::Unauthenticated => Status::UNAUTHORIZED,
         Error::Forbidden | Error::Signature => Status::FORBIDDEN,
         Error::Stale | Error::Conflict | Error::Divergent => Status::CONFLICT,
-        Error::Database(_) => UNAVAILABLE,
+        Error::Database(_) | Error::Storage => UNAVAILABLE,
         Error::Quota => Status::INSUFFICIENT_STORAGE,
     }
 }
@@ -240,6 +242,23 @@ async fn pull(State(relay): State<Relay>, req: Request) -> Result<Json<Value>, S
     ))
 }
 
+// Only the explicit synthetic configuration is eligible. Never fall back
+// to the host's credentials or silently accept half a configuration.
+fn object_store() -> Result<Option<Objects>, Status> {
+    let names = ["GUUU_S3_ENDPOINT", "GUUU_S3_ACCESS", "GUUU_S3_SECRET"];
+    if names.iter().all(|name| env::var_os(name).is_none()) {
+        return Ok(None);
+    }
+    let [url, access, secret] = names.map(env::var);
+    let store = Objects::new(
+        &url.map_err(|_| INVALID)?,
+        &access.map_err(|_| INVALID)?,
+        &secret.map_err(|_| INVALID)?,
+    )
+    .map_err(|_| INVALID)?;
+    Ok(Some(store))
+}
+
 async fn serve() -> Result<(), Status> {
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
@@ -247,6 +266,7 @@ async fn serve() -> Result<(), Status> {
     let host = listener.local_addr().map_err(|_| UNAVAILABLE)?.to_string();
     let relay = Relay {
         presence: Presence::new(),
+        objects: object_store()?,
         host: host.clone(),
         socket: env::var("PGHOST").map_err(|_| UNAVAILABLE)?,
     };
@@ -353,7 +373,7 @@ async fn snapshot(State(relay): State<Relay>, req: Request) -> Result<Json<Value
         signature: STANDARD.decode(p.signature).map_err(|_| INVALID)?,
     };
     let mut db = relay.connect().await?;
-    snapshot_session(&mut db, &digest, &scope, &snap)
+    snapshot_session(&mut db, &digest, &scope, &snap, relay.objects.as_ref())
         .await
         .map_err(status)?;
     Ok(Json(json!({"frontier":snap.frontier})))
@@ -378,7 +398,7 @@ async fn latest(State(relay): State<Relay>, req: Request) -> Result<Json<Value>,
         generation: p.generation,
     };
     let mut db = relay.connect().await?;
-    let snapshot=latest_session(&mut db,&digest,&scope).await.map_err(status)?.map(|snap|{
+    let snapshot=latest_session(&mut db,&digest,&scope,relay.objects.as_ref()).await.map_err(status)?.map(|snap|{
         json!({"org":scope.org,"space":scope.space,"doc":scope.doc,"device":snap.device,
             "generation":scope.generation,"epoch":scope.epoch,"frontier":snap.frontier,
             "channel":"text","v":1,"cipher":STANDARD.encode(snap.payload),"signature":STANDARD.encode(snap.signature)})
