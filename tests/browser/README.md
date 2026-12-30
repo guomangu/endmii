@@ -227,3 +227,7 @@ Avec les mêmes dépendances que la coédition, lancer `node tests/browser/team-
 ## Invitation nominative
 
 Exécuter `node tests/browser/team-invite.mjs` avec les dépendances du pilote équipe. Le [scénario](team-invite.mjs) couvre le refus avant acceptation, l’annulation, l’identité incorrecte, l’usage unique, la reprise du relais et le retrait de l’appareil. La [recette manuelle](../team/README.md#inviter-camille) décrit la distribution des fichiers hors bande.
+
+## Rotation sélective
+
+Avec les dépendances du pilote équipe, lancer `node tests/browser/team-rotation.mjs`. Le [parcours](team-rotation.mjs) retire Camille puis Bob et vérifie que les autres profils relisent la note après les relances. Les [consignes de rotation](../team/README.md#rotation-sélective) précisent où conserver et distribuer les kits privés.
