@@ -230,6 +230,8 @@ Le comptage porte sur les requêtes HTTP de reprise avant interrogation périodi
 
 ## Transfert personnel
 
+Après le refus d’un fichier altéré, sélectionner un fichier valide de même nom. Déclencher l’aperçu pendant une lecture du journal d’équipe et vérifier qu’un seul clic suffit pour afficher le nouveau contenu après la lecture, sur une destination toujours vierge. Aucune publication ne doit précéder la confirmation.
+
 Après installation des dépendances navigateur, studio et équipe, lancer `node tests/browser/team-transfer.mjs`. Le [scénario](team-transfer.mjs) copie une ancienne version Markdown sans modifier la source, vérifie les refus et l’annulation puis confronte deux confirmations et perd un accusé. Un profil vierge relit la note après redémarrage.
 
 Lancer `node tests/browser/team-rich-transfer.mjs` pour le [transfert riche](team-rich-transfer.mjs). Le parcours compare les blocs avant et après édition en équipe, contrôle les refus et le verrouillage, puis vérifie le dédoublonnage du retour dans les notes.
