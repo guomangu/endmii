@@ -22,9 +22,15 @@ Après installation des dépendances ci-dessus, exécuter `bash collaboration/ch
 
 1. Dans un premier profil Chromium, ouvrir l’adresse indiquée et charger `alice-1.json`. Cliquer sur le bouton de connexion puis choisir **alice** dans la fenêtre du fournisseur fictif.
 2. Ouvrir la même adresse dans un second profil et répéter avec `bob-1.json` et **bob**. Modifier la note depuis les deux fenêtres. Pour vérifier la lecture seule, utiliser `reader-1.json` et **reader**.
-3. Fermer la session avant de changer de kit. La reconnexion nécessite une nouvelle authentification. Pour arrêter les deux serveurs et supprimer le cluster et les kits, appuyer sur Entrée dans le terminal. Ne conserver aucune donnée utile dans cet essai.
+3. Cliquer sur **Fermer la session** avant de changer de kit. Vérifier la confirmation de déconnexion distante. La reconnexion nécessite une nouvelle authentification. Pour arrêter les deux serveurs et supprimer le cluster et les kits, appuyer sur Entrée dans le terminal. Ne conserver aucune donnée utile dans cet essai.
 
 Le [client Équipe](../portable/team/README.md) utilise ici Axum et PostgreSQL. Les kits contiennent les clés de test sans jeton de session. Ils restent hors des fichiers servis. La file locale peut garder des opérations chiffrées dans IndexedDB. Le cache de preuve accélérée est désactivé pour éviter de conserver une clé locale. Le pilote ne propose ni invitations ni retraits, ni import, PDF ou projet depuis cet écran. Le parcours SQLite reste disponible séparément.
+
+### Fermeture et reprise
+
+Le verrouillage local masque la note sans attendre le serveur. Le relais invalide seulement le jeton présenté à `POST /logout`. Les autres connexions du même appareil restent autorisées. En cas de panne ou de fermeture de l’onglet sans confirmation, considérer que le jeton peut rester utilisable jusqu’à son échéance de cinq minutes. Le navigateur contrôle aussi cette échéance hors ligne et au réveil. Une page suspendue ne peut exécuter ses contrôles qu’à sa reprise.
+
+Avant de quitter, attendre la confirmation de stockage local des modifications hors ligne. Seules les écritures confirmées sont garanties récupérables. Revenir sur la même origine et dans le même profil, sélectionner le même kit et se reconnecter avant l’arrêt du banc. Les opérations chiffrées en attente sont alors reprises. Les fichiers de kit et les copies déjà exportées restent sous le contrôle de leur détenteur.
 
 ## Authentification de laboratoire
 
