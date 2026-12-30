@@ -3,6 +3,7 @@ import {randomBytes} from 'node:crypto'
 import {once} from 'node:events'
 import {readFile,realpath} from 'node:fs/promises'
 import {dirname,isAbsolute,resolve,sep} from 'node:path'
+import {createRequire} from 'node:module'
 import {createServer} from 'node:http'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {startProvider} from './s3-provider.mjs'
@@ -43,6 +44,30 @@ function teamOptions(options,shared) {
       throw Error('Chemins distincts requis.')
   }
   return {directory:teamDirectory,create:options.create,port:options.port}
+}
+
+// Offline only. The operator obtains the document ID from a trusted kit.
+// Load SQLite modules on demand so the personal lab remains independent.
+export function attachTeam(directory,teamDirectory,doc) {
+  if (typeof doc !== 'string' || !/^[a-f0-9]{64}$/.test(doc)) throw Error('Document invalide.')
+  const personal = {directory,create:false}
+  const team = teamOptions(personal,{teamDirectory})
+  const require = createRequire(import.meta.url)
+  const {openSyncStore} = require('./sync-store.mjs')
+  const {browserState} = require('../team/browser-state.mjs')
+  const {openStore} = require('../team/store.mjs')
+  const store = openSyncStore(personal)
+  try {
+    const state = browserState(team)
+    const relay = openStore(state.path,state)
+    try {
+      state.ready()
+      if (state.blocked !== false || state.quarantined !== false || state.doc !== doc)
+        throw Error('Rattachement refusé.')
+      store.attachTeam(state.identity)
+      return {personalPort:store.port,teamPort:state.port}
+    } finally { relay.close() }
+  } finally { store.close() }
 }
 
 export async function startSyncLab(options,shared) {
@@ -177,20 +202,29 @@ function parse(args) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const args = process.argv.slice(2)
-    const split = args.indexOf('--team')
-    const options = parse(split<0 ? args : args.slice(0,split))
-    let shared
-    if (split>=0) {
-      const rest = args.slice(split+1)
-      if (rest.length !== (options?.create ? 2 : 1)) throw Error('Arguments équipe invalides.')
-      shared = options ? {teamDirectory:rest[0],teamSeed:rest[1]} : {teamSeed:rest[0]}
+    if (args[0] === '--attach') {
+      if (args.length !== 4) throw Error('Arguments invalides.')
+      const {personalPort,teamPort} = attachTeam(...args.slice(1))
+      process.stdout.write('Rattachement confirmé. Origine combinée http://127.0.0.1:'+personalPort+
+        ' et origine équipe autonome http://127.0.0.1:'+teamPort+
+        '. Les ports restent inchangés. Les files locales du navigateur restent sur leur origine et ne sont pas migrées.\n')
+    } else {
+      const split = args.indexOf('--team')
+      const options = parse(split<0 ? args : args.slice(0,split))
+      let shared
+      if (split>=0) {
+        const rest = args.slice(split+1)
+        if (rest.length !== (options?.create ? 2 : 1)) throw Error('Arguments équipe invalides.')
+        shared = options ? {teamDirectory:rest[0],teamSeed:rest[1]} : {teamSeed:rest[0]}
+      }
+      const lab = await startSyncLab(options,shared)
+      process.once('SIGINT',lab.close)
+      process.once('SIGTERM',lab.close)
+      process.stdout.write(lab.url+'\n')
     }
-    const lab = await startSyncLab(options,shared)
-    process.once('SIGINT',lab.close)
-    process.once('SIGTERM',lab.close)
-    process.stdout.write(lab.url+'\n')
   } catch {
-    process.stderr.write('Démarrage refusé. Utilisez --init /nouveau/dossier PORT [--team /équipe /kits/relay.json], --resume /existant [--team /équipe] ou --team /kits/relay.json.\n')
+    if (process.argv[2] === '--attach') process.stderr.write('Rattachement refusé. Vérifiez les dossiers hors ligne et le document du kit.\n')
+    else process.stderr.write('Démarrage refusé. Utilisez --init /nouveau/dossier PORT [--team /équipe /kits/relay.json], --resume /existant [--team /équipe] ou --team /kits/relay.json.\n')
     process.exitCode = 1
   }
 }
