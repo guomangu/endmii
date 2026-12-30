@@ -149,19 +149,20 @@ export function openStore(path,persistence){
   }
 
   function authorized(token,body,run){
+    return transaction(()=>withMember(token,body,run))
+  }
+  function withMember(token,body,run){
     const keys=scope(body)
     const {device,epoch,generation}=body
     id(device)
     integer(epoch)
     integer(generation)
-    return transaction(()=>{
-      const member=db.prepare(`SELECT role,epoch,generation,blocked,publicKey FROM devices
-        JOIN documents USING(org,space,doc) WHERE ${where} AND device=? AND digest=? AND revoked=0`)
-        .get(...keys,device,digest(token))
-      check(member,403)
-      check(member.epoch===epoch && member.generation===generation,409)
-      return run(keys,member)
-    })
+    const member=db.prepare(`SELECT role,epoch,generation,blocked,publicKey FROM devices
+      JOIN documents USING(org,space,doc) WHERE ${where} AND device=? AND digest=? AND revoked=0`)
+      .get(...keys,device,digest(token))
+    check(member,403)
+    check(member.epoch===epoch && member.generation===generation,409)
+    return run(keys,member)
   }
 
   // The original schema accepts only signed v1 updates. Upgrade it lazily
@@ -276,6 +277,49 @@ export function openStore(path,persistence){
     })
   }
 
+  // Presence never enters the journal. Keep signed departures until expiry
+  // so an older in-flight heartbeat cannot silently revive an absent peer.
+  const peers=new Map()
+  function forget(key){
+    clearTimeout(peers.get(key)?.timer)
+    peers.delete(key)
+  }
+  function clearPeers(group){
+    for(const [key,peer] of peers) if(!group || peer.group===group) forget(key)
+  }
+  function presence(token,body){
+    envelope(body,'channel','operation','v','cipher','signature')
+    check(!db.prepare('SELECT 1 FROM quarantine').get(),409)
+    return withMember(token,body,(keys,{blocked,publicKey})=>{
+      check(!blocked,409)
+      const {device,epoch,generation,channel,v,operation,cipher}=body
+      check(channel==='presence' && v===1 && typeof operation==='string' && /^[0-9]{13}$/.test(operation))
+      if(cipher!=='leave'){
+        check(typeof cipher==='string' && cipher.length<=512)
+        const bytes=Buffer.from(cipher,'base64')
+        check(bytes.length>=29 && bytes.toString('base64')===cipher)
+      }
+      verified(()=>verifyMessage(body,publicKey))
+      const now=Date.now(),sent=Number(operation),expires=sent+6000
+      check(sent<=now && now<expires,409)
+      const group=JSON.stringify(keys),key=JSON.stringify([...keys,device])
+      const messages=[]
+      for(const [id,peer] of peers){
+        if(peer.expires<=now){ forget(id); continue }
+        const entry=peer.body
+        if(peer.group===group && entry.epoch===epoch && entry.generation===generation &&
+          entry.device!==device && entry.cipher!=='leave') messages.push({...entry})
+      }
+      const old=peers.get(key)
+      check(!old || old.body.operation<operation,409)
+      check(old || peers.size<128,507)
+      forget(key)
+      const timer=setTimeout(()=>forget(key),expires-now).unref()
+      peers.set(key,{group,expires,timer,body:{...body}})
+      return {messages}
+    })
+  }
+
   function revoke(token,body){
     envelope(body,'target')
     return authorized(token,body,(keys,{role,epoch})=>{
@@ -286,6 +330,7 @@ export function openStore(path,persistence){
       check(result.changes===1,409)
       db.prepare(`UPDATE documents SET blocked=1 WHERE ${where}`).run(...keys)
       db.prepare(`UPDATE invitations SET active=0 WHERE ${where} AND author=?`).run(...keys,body.target)
+      clearPeers(JSON.stringify(keys))
       return {epoch,blocked:true}
     })
   }
@@ -297,6 +342,7 @@ export function openStore(path,persistence){
       check(blocked,409)
       db.prepare(`UPDATE documents SET epoch=epoch+1,blocked=0 WHERE ${where}`).run(...keys)
       db.prepare(`UPDATE invitations SET active=0 WHERE ${where}`).run(...keys)
+      clearPeers(JSON.stringify(keys))
       return {epoch:epoch+1,blocked:false}
     })
   }
@@ -364,8 +410,9 @@ export function openStore(path,persistence){
   function reconcileRestore(){
     return transaction(()=>{
       db.exec('UPDATE invitations SET active=0; INSERT INTO quarantine VALUES(1)')
+      clearPeers()
       return {blocked:true}
     })
   }
-  return {close:()=>db.close(),seed,append,initialize,pull,snapshot,latest,revoke,rotate,invite,cancel,accept,reconcileRestore}
+  return {close(){ clearPeers(); db.close() },seed,presence,append,initialize,pull,snapshot,latest,revoke,rotate,invite,cancel,accept,reconcileRestore}
 }
