@@ -43,6 +43,19 @@
     <input type="month" id="month" aria-label="Mois de l’agenda" hidden>
     <input type="search" id="filter" placeholder="Tâche ou responsable" aria-label="Filtrer" autocomplete="off">
   </div>
+  <details id="schedule" hidden>
+    <summary>Nouvel événement</summary>
+    <form id="appointment">
+      <label>Objet<input id="event-title" maxlength="512" required></label>
+      <label>Date<input id="event-date" type="date" required></label>
+      <label>Début à Paris<input id="event-time" type="time" value="09:00" required></label>
+      <label>Fin à Paris<input id="event-end" type="time" value="10:00" required></label>
+      <label><input type="checkbox" id="event-day"> Journée entière</label>
+      <label>Répétition<select id="event-repeat"><option value="">Une fois</option><option value="DAILY">Chaque jour</option><option value="WEEKLY">Chaque semaine</option><option value="MONTHLY">Chaque mois</option></select></label>
+      <label>Occurrences<input id="event-count" type="number" min="1" max="52" value="3" required></label>
+      <button class="primary" id="event-add">Planifier</button>
+    </form>
+  </details>
   <div id="tasks"></div>
 </main>
 </html>
