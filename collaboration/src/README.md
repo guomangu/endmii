@@ -61,3 +61,7 @@ Le [banc Chromium](../tests/oidc.mjs) fournit au processus de test `GUUU_OIDC_IS
 3. Le navigateur signe le défi à usage unique et le périmètre demandé avec sa clé Ed25519, puis appelle `POST /login/finish`. [identity.rs](identity.rs) vérifie en transaction la correspondance entre émetteur, sujet et organisation, les droits du membre et la signature avec la clé enrôlée. Le serveur renvoie un jeton opaque de cinq minutes et ne conserve en base que son condensat avec les données de session.
 
 Voir [OpenID Connect Core 1.0, errata 2](https://openid.net/specs/openid-connect-core-1_0-errata2.html#IDTokenValidation) pour la validation du jeton et [RFC 9700, section 2.1.1](https://www.rfc-editor.org/rfc/rfc9700.html#section-2.1.1) pour PKCE. Le choix des méthodes MFA appartient au contrat local.
+
+## Interface locale
+
+[assets.rs](assets.rs) ne sert que `/team-axum`, `/browser.css` et `/browser.js` lorsque le fournisseur OIDC est configuré et que `GUUU_TEAM_ASSETS` désigne le dossier privé `ui` du cluster de test. Le rôle renvoyé à la connexion provient du membre vérifié en transaction. Les contrôles PostgreSQL restent obligatoires à chaque requête. Voir la [recette interactive](../README.md#essayer-léditeur).

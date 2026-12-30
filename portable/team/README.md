@@ -2,6 +2,9 @@
 
 Le client navigateur de coédition réunit l’[interface](browser.html), la [gestion de session](browser.js), le [modèle Yjs](client.mjs), les [signatures](web-signatures.mjs), la [file chiffrée](browser-outbox.mjs) et les [preuves locales](browser-proof.mjs). Le navigateur chiffre et signe les contributions. Il utilise le relais local pour la coordination et le journal. Les clés privées restent dans le navigateur pendant la session. Ces fichiers sont hors du ZIP RC58.
 
+
+L’[éditeur Équipe sous Axum](../../collaboration/README.md#essayer-léditeur) se teste localement dans deux profils Chromium avec des kits temporaires sans jeton et une connexion OIDC simulée.
+
 Le [pilote PostgreSQL](../../collaboration/README.md) exerce le client v1 par HTTP sur la boucle locale. Un lot de lecture marqué `more: true` impose de poursuivre au dernier numéro reçu, même avec moins de 128 entrées. Une page vide annonçant une suite est invalide. Les relais sans ce champ gardent la pagination historique.
 
 ## Passer de Documents à Équipe

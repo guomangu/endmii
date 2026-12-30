@@ -35,3 +35,7 @@ Le [scénario HTTP](http.mjs) utilise des clients chiffrés éditeur et lecteur,
 Le [fournisseur temporaire](objects.mjs) vit en mémoire sur la boucle locale. Il vérifie indépendamment les signatures SigV4 des requêtes GET et PUT, les chemins opaques et la précondition signée `If-None-Match: *`. Les clés sont aléatoires et limitées à la recette. Aucun compte externe ni service S3 n’est nécessaire.
 
 Le test HTTP ouvre aussi un relais sans configuration S3 pour contrôler la lecture des anciens instantanés PostgreSQL. Il simule la perte de réponse, les conflits 409 et 412, une collision de contenu, une révocation entre le dépôt et sa validation, une panne et une altération. Une lecture refusée laisse le journal complet utilisable. La simulation ne qualifie ni la durabilité physique ni la configuration d’un fournisseur réel.
+
+## Éditeur dans Chromium
+
+[editor.mjs](editor.mjs) prépare avec esbuild les trois ressources de l’interface existante et lance le relais en mode navigateur. [profiles.mjs](profiles.mjs) crée un fournisseur fictif et des kits de test hors de la racine servie. [editor-flow.mjs](editor-flow.mjs) exerce la connexion et l’édition depuis les commandes visibles. Utiliser la [recette interactive](../README.md#essayer-léditeur) pour reproduire le parcours manuellement.

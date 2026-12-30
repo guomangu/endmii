@@ -8,12 +8,23 @@ Sur Linux, utiliser un compte non privilégié avec PostgreSQL 18 (`postgres`, `
 
 ```bash
 npm ci --prefix portable/team --ignore-scripts --no-audit
+npm ci --prefix tests/studio --ignore-scripts --no-audit
 npm ci --prefix tests/browser --ignore-scripts --no-audit
 (cd tests/browser && ./node_modules/.bin/playwright install chromium)
 bash collaboration/check.sh
 ```
 
 Le [script](check.sh) ignore les variables PG héritées. Il crée sous `/tmp` un dossier privé 0700 et un cluster neuf, sans écoute TCP. Seul le socket Unix privé accepte les connexions locales de test sans mot de passe. La recette vérifie l’isolation et la durabilité, applique les [migrations](migrations/README.md), lance les [tests concurrents](tests/README.md), force un arrêt immédiat, puis vérifie la récupération WAL et une [signature du client portable](tests/wire/README.md). Elle [redémarre le cluster](tests/restart.mjs) entre deux lancements du relais HTTP. Des profils vierges vérifient les [instantanés Yjs](src/README.md#instantanés-yjs) des notes et des documents riches puis relisent les éditions suivantes. PostgreSQL garde le journal intégral et détermine quel instantané fait foi. Le [banc S3 local](src/README.md#stockage-objet-local) utilise des identifiants fictifs et teste aussi la lecture des anciens instantanés conservés en base. Ne fournir aucun secret réel. La recette ne contacte aucun service S3 externe et n’active aucun stockage dans le client distribué. Elle exerce enfin la [connexion OIDC sous Chromium](tests/README.md#connexion-oidc) sur la boucle locale. Elle arrête le serveur avant de supprimer le dossier temporaire. Une interruption non interceptable du script peut nécessiter de contrôler ce dossier manuellement. Les produits Cargo sous `target/` sont exclus de Git.
+
+## Essayer l’éditeur
+
+Après installation des dépendances ci-dessus, exécuter `bash collaboration/check.sh --editor` dans un terminal local. Le script affiche l’adresse de la page et le dossier temporaire des kits. Utiliser uniquement des profils de test jetables.
+
+1. Dans un premier profil Chromium, ouvrir l’adresse indiquée et charger `alice-1.json`. Cliquer sur le bouton de connexion puis choisir **alice** dans la fenêtre du fournisseur fictif.
+2. Ouvrir la même adresse dans un second profil et répéter avec `bob-1.json` et **bob**. Modifier la note depuis les deux fenêtres. Pour vérifier la lecture seule, utiliser `reader-1.json` et **reader**.
+3. Fermer la session avant de changer de kit. La reconnexion nécessite une nouvelle authentification. Pour arrêter les deux serveurs et supprimer le cluster et les kits, appuyer sur Entrée dans le terminal. Ne conserver aucune donnée utile dans cet essai.
+
+Le [client Équipe](../portable/team/README.md) utilise ici Axum et PostgreSQL. Les kits contiennent les clés de test sans jeton de session. Ils restent hors des fichiers servis. La file locale peut garder des opérations chiffrées dans IndexedDB. Le cache de preuve accélérée est désactivé pour éviter de conserver une clé locale. Le pilote ne propose ni invitations ni retraits, ni import, PDF ou projet depuis cet écran. Le parcours SQLite reste disponible séparément.
 
 ## Authentification de laboratoire
 
