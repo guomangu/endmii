@@ -61,6 +61,7 @@ node tests/browser/team-clients.mjs
 node tests/browser/team-restart.mjs
 node --test tests/team/snapshot.test.mjs
 node tests/browser/team-snapshot.mjs
+node tests/browser/team-proof.mjs
 node tests/team/load.mjs
 python3 -B packaging/test_preflight.py
 python3 -B packaging/test_release.py
