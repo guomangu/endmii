@@ -8,6 +8,7 @@ import {realpathSync,statSync} from 'node:fs'
 import {request as http} from 'node:http'
 import {createInterface} from 'node:readline'
 import {teamClient} from '../../portable/team/client.mjs'
+import {objects} from './objects.mjs'
 import {restartCluster} from './restart.mjs'
 import {signMessage,signSnapshot} from '../../portable/team/web-signatures.mjs'
 
@@ -55,8 +56,12 @@ function confidential(value) {
   for(const sample of privateValues) assert.ok(!value.includes(sample),'Fuite dans une trame ou dans les traces')
 }
 let origin
-async function withServer(run) {
-  const child=spawn(process.argv[2],[],{stdio:['ignore','pipe','pipe']})
+async function withServer(run,configured=true) {
+  const previousOrigin=origin
+  const env={...process.env}
+  for(const k of Object.keys(env))if(k.startsWith('GUUU_S3_'))delete env[k]
+  if(configured)Object.assign(env,s3.env)
+  const child=spawn(process.argv[2],[],{env,stdio:['ignore','pipe','pipe']})
   const closed=once(child,'close')
   const lines=createInterface({input:child.stdout})
   const ready=once(lines,'line',{signal:AbortSignal.timeout(10000)})
@@ -70,6 +75,7 @@ async function withServer(run) {
     child.kill('SIGTERM')
     const timer=setTimeout(()=>child.kill('SIGKILL'),3000)
     try{await closed}finally{clearTimeout(timer)}
+    origin=previousOrigin
     confidential(logs)
   }
 }
@@ -223,9 +229,13 @@ async function structuredFixture(){
       await owner.updateTask(id,3,{status:'done'})
       records.project=owner.project
       assert.equal(records.project.tasks[0].status,'done')
-      assert.equal(await left.saveSnapshot(),3)
+      // Simultaneous transition to object mode must not strand a legacy row.
+      await withServer(async()=>assert.equal(await left.saveSnapshot(),3),false)
+      assert.equal(s3.events.length,0)
       const previous=await latest('rich',1)
       assert.equal(previous.frontier,3)
+      assert.equal(s3.events.length,0)
+      assert.equal(sql("SELECT payload IS NOT NULL FROM snapshots WHERE org='journals' AND doc='rich'"),'t')
       sql("UPDATE spaces SET epoch=2 WHERE org='journals'")
       await refused('append',tokens.get('project:'+b.device),sent.find(m=>m.v===9),[409])
       plain.setEpoch(2,rings.get('plain').get(2))
@@ -235,12 +245,16 @@ async function structuredFixture(){
       await refused('latest',tokenFor('rich',a.device),{...query('rich',a.device),generation:2},[409])
       for(const app of [left,right]) app.setEpoch(2,rings.get('rich').get(2))
       // Two independently sealed snapshots compete at one exact frontier.
+      s3.fail='lost'
       const contenders=await Promise.allSettled([left.saveSnapshot(),right.saveSnapshot()])
       assert.deepEqual(contenders.map(r=>r.value??r.reason.status).sort(),[3,409])
       const winner=await latest('rich')
       assert.equal(winner.epoch,2)
+      assert(s3.events.includes('lost'))
       const t=tokenFor('rich',winner.device)
       assert.equal((await request('snapshot',t,winner)).frontier,3)
+      assert.deepEqual(s3.events.slice(-2),['PUT412','GET200'])
+      const checked=s3.events.length
       const cipher=(winner.cipher[0]==='A'?'B':'A')+winner.cipher.slice(1)
       await refused('snapshot',t,{...winner,cipher},[403])
       for(const role of ['reader','commenter'])await invalidSnapshot(winner,role,{},403)
@@ -250,12 +264,25 @@ async function structuredFixture(){
         await invalidSnapshot(winner,'editor',{doc,frontier:doc==='pdf'?3:7},409)
         assert.equal(await latest(doc),null)
       }
+      assert.equal(s3.events.length,checked)
       assert.deepEqual(await latest('rich'),winner)
       await left.editRich({id:'0'.repeat(32),index:0,length:0,value:'2 '})
       await left.sync()
       records.rich=left.rich
       await refused('snapshot',t,winner,[409])
+      s3.fail='collision'
+      await assert.rejects(plain.saveSnapshot(),{status:503})
+      assert.deepEqual(s3.events.slice(-2),['PUT412','GET200'])
+      assert.equal(await latest('plain'),null)
+      s3.fail='conflict'
       assert.equal(await plain.saveSnapshot(),2)
+      assert.deepEqual(s3.events.slice(-4),['PUT409','GET404','PUT200','GET200'])
+      const copy=await latest('plain')
+      assert.equal(copy.frontier,2)
+      assert.equal(sql("SELECT count(*) FROM snapshots WHERE org='journals' AND payload IS NULL AND octet_length(object_sha256)=32"),'2')
+      await withServer(async()=>{
+        await assert.rejects(latest('plain'),{status:503})
+      },false)
       await plain.insert(0,'2 ')
       await plain.sync()
       assert.equal(plain.text,'2 1 '+source.text)
@@ -280,7 +307,22 @@ async function structuredFixture(){
         if(doc==='plain')assert.equal(reader.text,'2 1 '+source.text)
         else assert.deepEqual(reader[doc],records[doc])
       }
+      for(const fault of ['down','corrupt']){
+        s3.fail=fault
+        const recovery=open('plain','reader',2)
+        await assert.rejects(recovery.restoreSnapshot(),{status:503})
+        assert.equal(recovery.after,0)
+        await recovery.sync()
+        assert.equal(recovery.text,'2 1 '+source.text)
+        s3.fail=null
+      }
+      const admin=open('plain','admin',2)
+      await admin.sync()
+      s3.onPut=()=>sql("SET lock_timeout='1s'; UPDATE members SET revoked=true WHERE org='journals' AND device='chief'")
+      await assert.rejects(admin.saveSnapshot(),{status:403})
+      assert.equal(s3.onPut,null)
       const old=await latest('plain')
+      assert.equal(old.frontier,2)
       assert.equal(old.device,a.device)
       sql("UPDATE members SET revoked=true WHERE org='journals' AND device='alpha'")
       assert.equal(await latest('plain'),null)
@@ -379,6 +421,8 @@ async function afterRestart(){
   }finally{editor.close();reader.close()}
 }
 const pull={...scope,device:a.device,generation:1,epoch:1,channel:'text',after:0}
+const s3=await objects(privateValues,confidential)
+try{
 await withServer(async()=>{
   const alice=client(a),bob=client(b)
   try{
@@ -441,4 +485,5 @@ await withServer(async()=>{
   }finally{fresh.close()}
   await structured.replay()
 })
-console.log('HTTP Axum · présence éphémère, journaux v1 à v11, instantanés TXT et riches après redémarrage, client portable, commentaires, signatures, isolation, retrait et expiration vérifiés')
+}finally{await s3.close()}
+console.log('HTTP Axum · S3 SigV4, présence éphémère, journaux v1 à v11, instantanés TXT et riches après redémarrage, client portable, commentaires, signatures, isolation, retrait et expiration vérifiés')

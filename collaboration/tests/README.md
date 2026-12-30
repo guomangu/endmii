@@ -29,3 +29,9 @@ Après redémarrage de PostgreSQL et du relais, des clients vierges vérifient l
 ### Présence éphémère
 
 Le [scénario HTTP](http.mjs) utilise des clients chiffrés éditeur et lecteur, une seconde organisation homonyme et deux envois simultanés du même paquet. Il vérifie la sélection relative, le départ signé, les rejeux, les horodatages invalides, la révocation et l’expiration effective côté serveur après six secondes. Les identifiants et versions de lignes des tables applicatives sont comparés avant et après ces échanges. Le redémarrage doit s’achever avant l’expiration du dernier curseur pour distinguer la perte en mémoire de la simple expiration. Aucun paquet de présence n’est conservé dans les résultats.
+
+### Stockage S3 simulé
+
+Le [fournisseur temporaire](objects.mjs) vit en mémoire sur la boucle locale. Il vérifie indépendamment les signatures SigV4 des requêtes GET et PUT, les chemins opaques et la précondition signée `If-None-Match: *`. Les clés sont aléatoires et limitées à la recette. Aucun compte externe ni service S3 n’est nécessaire.
+
+Le test HTTP ouvre aussi un relais sans configuration S3 pour contrôler la lecture des anciens instantanés PostgreSQL. Il simule la perte de réponse, les conflits 409 et 412, une collision de contenu, une révocation entre le dépôt et sa validation, une panne et une altération. Une lecture refusée laisse le journal complet utilisable. La simulation ne qualifie ni la durabilité physique ni la configuration d’un fournisseur réel.
