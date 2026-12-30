@@ -195,6 +195,8 @@ Après installation des modules navigateur, équipe et studio, lancer `node test
 
 Lancer `node tests/browser/team-rich.mjs` pour le [parcours riche](team-rich.mjs). Trois auteurs modifient le même paragraphe et des blocs distincts pendant une coupure. Un lecteur vérifie la convergence et le JSON. Après retrait, Bob conserve sa copie privée et un profil neuf retrouve la version commune.
 
+Lancer `node tests/browser/team-project.mjs` pour le [projet partagé](team-project.mjs). Le test suit une tâche dans la liste personnelle, le tableau et l’agenda. Une modification concurrente est conservée comme copie, puis les profils vérifient l’ordre, les droits, la confidentialité et la reprise après révocation.
+
 Lancer `node tests/browser/team-pdf.mjs` pour le [PDF partagé](team-pdf.mjs). Trois auteurs annotent simultanément un PDF fictif. Le test vérifie les pixels, le refus d’une autre révision, la lecture seule, la révocation, la reprise sur un profil neuf et l’absence de texte privé dans les trames.
 
 ### Reprise des profils collaboratifs
