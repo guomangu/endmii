@@ -588,6 +588,26 @@ export class S3 {
     await this.#request('/' + this.#prefix + relative(key), {}, bytes.slice(), 0)
   }
 
+  // Synthetic document lab only. A failed write must be reconciled by the caller.
+  async putDocument(key, bytes, condition) {
+    check(this.#config.url==='https://docs.s3.example.invalid' && this.#prefix!==discovery)
+    check(bytes instanceof Uint8Array && bytes.length<=MAX)
+    const path=relative(key)
+    check(/^documents\/v1\/[a-f0-9]{64}\/(?:probes\/[a-f0-9]{64}|[a-f0-9]{64}\/(?:head|revisions\/[a-f0-9]{64}|blocks\/[a-f0-9]{64}\/(?:[0-9]|1[0-5])))$/.test(path))
+    check(condition && Object.getPrototypeOf(condition)===Object.prototype &&
+      Reflect.ownKeys(condition).length===1)
+    let ifMatch
+    if(Object.hasOwn(condition,'create')) check(condition.create===true)
+    else {
+      check(Object.hasOwn(condition,'match') && (path.endsWith('/head') || path.includes('/probes/')))
+      ifMatch=condition.match
+      check(typeof ifMatch==='string' && /^"[a-zA-Z0-9._-]{1,128}"$/.test(ifMatch))
+    }
+    const {etag}=await this.#attempt('/'+this.#prefix+path,{},new Uint8Array(bytes),0,
+      false,false,undefined,{ifMatch,withETag:true})
+    return {etag}
+  }
+
   // Conditional replacement reserved for owner account.key password rotation (Audit E3).
   async putIfMatch(key, bytes, etag) {
     check(key === 'account.key', 'Remplacement conditionnel réservé à l’enveloppe du compte.')
