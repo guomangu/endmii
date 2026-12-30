@@ -7,6 +7,7 @@ import {closeSync,constants,fstatSync,fsyncSync,linkSync,lstatSync,unlinkSync,mk
 import {tmpdir} from 'node:os'
 import {dirname,isAbsolute,join,resolve,sep} from 'node:path'
 import {verifyArchive} from './browser-backup.mjs'
+import {openRescue} from './browser-rescue.mjs'
 import {historyState} from './history-state.mjs'
 import {askPassword} from './browser-password.mjs'
 import {teamClient} from './client.mjs'
@@ -51,7 +52,6 @@ export async function readHistory(kits,archive,revision,password){
   const rescue=kits.endsWith('.guuu') && lstatSync(kits).isFile()
   let image
   if(rescue){
-    const {openRescue}=await import('./browser-rescue.mjs')
     image=await openRescue(kits,archive,password??await askPassword())
   }else image=verifyArchive(kits,archive)
   const {bytes,doc,epoch,publicKey}=image
@@ -179,7 +179,7 @@ async function main([kits,archive,output,number,...extra]){
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   try{await main(process.argv.slice(2))}
   catch{
-    console.error('Lecture refusée. Vérifiez l’archive signée, les kits, la révision et le chemin privé du nouveau fichier TXT ou JSON.')
+    console.error('Lecture refusée. Vérifiez l’intégralité du journal signé, le secours ou les kits, la révision et le chemin privé. Les états structurés exigent une sortie JSON.')
     process.exitCode=1
   }
 }
