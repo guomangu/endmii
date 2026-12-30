@@ -183,6 +183,10 @@ async function exercise(browser){
   scenario='wrong browser'
   assert.equal((await finish(b,body)).status,403)
   assert.equal(sql("SELECT count(*) FROM sessions WHERE org IN ('oidcteam','oidcother')"),'0')
+  const extra=await proof(a,await login(a))
+  scenario='undeclared role'
+  assert.equal((await finish(a,{...extra,role:'admin'})).status,400)
+  assert.equal((await finish(a,extra)).status,403)
   const good=await proof(a,await login(a))
   scenario='single use'
   const [x,y]=await Promise.all([finish(a,good),finish(a,good)])
@@ -193,11 +197,19 @@ async function exercise(browser){
   assert.equal((await post(a,'/pull',pull,session)).status,200)
   assert.equal((await post(a,'/pull',{...pull,org:'oidcother'},session)).status,401)
   assert.equal(sql("SELECT count(*) FROM sessions WHERE org='oidcteam' AND subject='user_alpha'"),'1')
+  assert.equal(sql("SELECT expires_at-issued_at=interval '5 minutes' FROM sessions WHERE org='oidcteam'"),'t')
+  scenario='session expiry'
+  sql("UPDATE sessions SET issued_at=clock_timestamp()-interval '6 minutes',expires_at=clock_timestamp()-interval '1 minute' WHERE org='oidcteam'")
+  assert.equal((await post(a,'/pull',pull,session)).status,401)
+  const renewed=await finish(a,await proof(a,await login(a)))
+  assert.equal(renewed.status,200)
+  privateValues.add(renewed.token)
+  assert.equal((await post(a,'/pull',pull,renewed.token)).status,200)
   const stale=await proof(a,await login(a))
   scenario='revocation'
   sql("UPDATE members SET revoked=true WHERE org='oidcteam' AND device='alpha'")
   assert.equal((await finish(a,stale)).status,403)
-  assert.equal((await post(a,'/pull',pull,session)).status,403)
+  assert.equal((await post(a,'/pull',pull,renewed.token)).status,403)
 }
 const child=spawn(process.argv[2],[],{stdio:['ignore','pipe','pipe'],env:{...process.env,
   GUUU_OIDC_ISSUER:issuer,GUUU_OIDC_JWKS:JSON.stringify(jwks)}})
