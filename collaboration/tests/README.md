@@ -12,17 +12,19 @@ Les canaux `text` et `comment` ont chacun une séquence continue. Un même appar
 
 Une organisation de test dédiée aux versions 1 à 11 contrôle l’initialisation concurrente d’une note, la convergence des modifications Yjs d’un paragraphe, deux annotations PDF concurrentes et un projet avec conflit de révision, commentaire et archivage administratif. Le banc envoie aussi des opérations signées interdites pour vérifier le refus côté relais. Après changement d’époque et redémarrage du relais, un nouveau lecteur relit les quatre journaux et compare leur contenu aux états attendus.
 
+Sur le relais actif, 32 lectures doivent aboutir pendant qu’une autre transaction conserve des verrous partagés sur la note et l’espace. Le contrôle des processus PostgreSQL vérifie la borne de 16 connexions, la réutilisation après lecture et l’absence de transaction abandonnée après un refus. La première lecture après redémarrage de PostgreSQL doit réussir sans relance HTTP, puis la recette redémarre le relais.
+
 Le scénario de contention bloque une lecture autorisée sur la ligne de l’espace `wire`. Il observe le blocage avec `pg_blocking_pids`, puis attend que `clock_timestamp()` atteigne l’expiration de la session avant de libérer le verrou. La lecture doit alors être refusée sans livrer le message. Le test échoue si ce parcours dépasse dix secondes.
 
 ## Charge et reprise
 
-Lancer `bash collaboration/check.sh --load` depuis la racine. Le [banc](load.mjs) utilise le binaire de développement, des sessions fictives de cinq minutes et des clés en mémoire. La [fixture PostgreSQL](load-pg.mjs) crée deux organisations avec les mêmes noms d’espace, de documents et d’appareils. Chaque organisation reçoit une note de 100 Kio et une de 2 Mio avant les insertions. Les [20 clients Yjs](load-clients.mjs) signent et chiffrent réellement leurs opérations. Cinq auteurs écrivent par note, pendant cinq vagues simultanées. Le [transport HTTP](load-http.mjs) retarde chaque trajet de 25 ms sur la boucle locale.
+Lancer `bash collaboration/check.sh --load` depuis la racine. Le [banc](load.mjs) utilise le binaire du profil `pilot`, des sessions fictives de cinq minutes et des clés en mémoire. La [fixture PostgreSQL](load-pg.mjs) crée deux organisations avec les mêmes noms d’espace, de documents et d’appareils. Chaque organisation reçoit une note de 100 Kio et une de 2 Mio avant les insertions. Les [20 clients Yjs](load-clients.mjs) signent et chiffrent réellement leurs opérations. Cinq auteurs écrivent par note, pendant cinq vagues simultanées. Le [transport HTTP](load-http.mjs) retarde chaque trajet de 25 ms sur la boucle locale.
 
 Le banc perd volontairement un accusé de publication puis rejoue la file. Pendant une autre vague, un verrou PostgreSQL garantit qu’une écriture est en cours au moment du SIGKILL du relais. Le cluster est arrêté en mode immédiat puis redémarré avec récupération WAL. Les clients conservent leur file en mémoire et se reconnectent au nouveau relais. La vérification relit les notes sur des clients neufs, contrôle les séquences SQL et refuse toute perte, tout doublon ou mélange de contenus. Les refus attendus de périmètre et de taille doivent laisser les lectures valides fonctionner.
 
 Ce test ne mesure ni un réseau physique, ni une interruption de dix minutes, ni la perte des processus clients. Il ne reproduit pas la charge mixte des médias et des transferts ou la série de 1, 5 puis 20 auteurs sur un seul document. Les cibles de 50 ms en local et 500 ms à distance servent de repères pour le p95.
 
-### Mesure locale de référence
+### Référence avant réutilisation des connexions
 
 Exécution isolée de `--load` sous Linux avec PostgreSQL 18.3 et Node 22.23.4, sans option de compilation optimisée. Les durées partent du début de l’insertion et incluent respectivement la mise en file locale, la réception de la réponse HTTP à la publication et la fin de synchronisation du dernier auteur de la note. Les mesures de convergence des cinq auteurs partagent donc la même heure de fin. Chaque colonne indique la médiane puis le p95 en millisecondes, par rang supérieur parmi 50 mesures par taille.
 
@@ -41,7 +43,7 @@ Les six groupes subissent ensemble un arrêt réel du relais. Chaque éditeur co
 
 Au retour du relais, le [transport](note-http.mjs) exige le refus des 52 anciennes sessions. Il livre la seconde opération avant la première, répète la seconde puis laisse chaque client rejouer sa file. La relecture paginée vérifie les 535 accusés contre les 379 opérations distinctes du journal, dont 15 opérations initiales, 260 en ligne et 104 hors ligne. Les 156 doublons doivent retrouver leur séquence initiale. Des clients neufs vérifient le contenu final. La durée de reprise inclut les rejeux et la convergence des six groupes successifs après renouvellement des sessions.
 
-### Résultat de la coupure longue
+### Coupure longue avant réutilisation des connexions
 
 Sur Linux, PostgreSQL 18.3, Node 22.23.4 et binaire de développement par défaut, le relais est resté arrêté 600,100 s. Les 52 anciennes sessions ont été refusées et les 535 accusés ont été retrouvés sans perte ni doublon dans les six journaux. Après renouvellement et contrôle des refus, le rejeu et la relecture des six groupes ont pris 16,886 s au total. Le tableau donne les p95 en millisecondes avant coupure.
 
@@ -56,7 +58,7 @@ Sur Linux, PostgreSQL 18.3, Node 22.23.4 et binaire de développement par défau
 
 La saisie respecte la cible de 50 ms. **À 20 éditeurs la convergence dépasse la cible de 500 ms** pour les deux tailles. Tous les clients partagent la même machine et le même processus Node. Le délai simulé ne qualifie pas un réseau physique.
 
-Un essai court séparé avec `opt-level = 3` limité au paquet Cargo `curve25519-dalek:4.1.4` du profil de développement a donné 493 et 487 ms de convergence à 20 éditeurs, contre 718 et 688 ms avec les options par défaut. Un autre passage optimisé pendant les essais Chromium a donné 640 et 699 ms. Ces mesures ponctuelles justifient de contrôler la charge de la machine avant de conclure. Les options du dépôt et les contrôles de signature sont inchangés.
+Un essai court séparé avec `opt-level = 3` limité au paquet Cargo `curve25519-dalek:4.1.4` du profil de développement a donné 493 et 487 ms de convergence à 20 éditeurs, contre 718 et 688 ms avec les options par défaut. Un autre passage optimisé pendant les essais Chromium a donné 640 et 699 ms. Ces mesures ponctuelles justifient de contrôler la charge de la machine avant de conclure. Ces essais exploratoires précèdent le profil `pilot` actuel.
 
 ## Connexion OIDC
 
