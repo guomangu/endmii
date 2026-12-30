@@ -74,13 +74,14 @@ export async function openBrowserOutbox({org,space,doc,device,epoch,generation=1
       }
     })
   }
-  const scope={org,space,doc,device,epoch,generation,v:1,channel:'text'}
+  const scope={org,space,doc,device,epoch,generation,channel:'text'}
   function message(raw){
     check(Object.entries(scope).every(([k,v])=>raw[k]===v))
-    const {operation,cipher,signature}=raw
+    const {operation,cipher,signature,v}=raw
+    check(v===1 || v===4)
     check(hex(operation) && typeof cipher==='string' && cipher.length<=900000 &&
       typeof signature==='string' && signature.length===88)
-    return Object.freeze({...scope,operation,cipher,signature})
+    return Object.freeze({...scope,operation,cipher,signature,v})
   }
   function validate(messages){
     check(messages.length<=4096 &&

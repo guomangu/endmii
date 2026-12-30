@@ -57,7 +57,7 @@ function integer(value,min=1){
 const messageSchema=`CREATE TABLE IF NOT EXISTS messages(
         org TEXT, space TEXT, doc TEXT, generation INTEGER, channel TEXT CHECK(channel IN ('text','comment')),
         seq INTEGER CHECK(seq>0), epoch INTEGER NOT NULL, device TEXT NOT NULL,
-        operation TEXT NOT NULL, v INTEGER NOT NULL CHECK(v=1 OR (v=2 AND seq=1 AND channel='text')), cipher TEXT NOT NULL, signature TEXT NOT NULL,
+        operation TEXT NOT NULL, v INTEGER NOT NULL CHECK(v=1 OR (channel='text' AND ((v IN (2,3) AND seq=1) OR (v=4 AND seq>1)))), cipher TEXT NOT NULL, signature TEXT NOT NULL,
         PRIMARY KEY(org,space,doc,generation,channel,seq),
         UNIQUE(org,space,doc,generation,channel,epoch,device,operation),
         FOREIGN KEY(org,space,doc,device) REFERENCES devices
@@ -169,7 +169,7 @@ export function openStore(path,persistence){
   // inside the first successful import transaction, preserving other streams.
   function allowInitialUpdate(){
     const {sql}=db.prepare("SELECT sql FROM sqlite_schema WHERE type='table' AND name='messages'").get()
-    if(!sql.includes('CHECK(v=1)')) return
+    if(sql.includes('v IN (2,3)')) return
     const snapshots=hasSnapshots()
     db.exec('ALTER TABLE messages RENAME TO prior_messages')
     db.exec(messageSchema)
@@ -191,7 +191,8 @@ export function openStore(path,persistence){
     return authorized(token,body,(keys,{role,blocked,publicKey})=>{
       const {device,generation,channel,operation,epoch,v,cipher}=body
       check(typeof operation==='string' && /^[a-f0-9]{64}$/.test(operation))
-      check(initial ? channel==='text' && v===2 : channels.includes(channel) && v===1)
+      check(initial ? channel==='text' && (v===2 || v===3) :
+        (channels.includes(channel) && v===1 || channel==='text' && v===4))
       check(role==='admin' || role==='editor' || role==='commenter' && channel==='comment',403)
       check(!blocked,409)
       check(typeof cipher==='string' && cipher.length>0 && cipher.length<=900000)
@@ -209,6 +210,10 @@ export function openStore(path,persistence){
       if(initial){
         check(!db.prepare(`SELECT 1 FROM messages WHERE ${where} AND generation=? LIMIT 1`).get(...keys,generation),409)
         allowInitialUpdate()
+      }else{
+        // A stale offline TXT writer cannot cross a concurrent rich initialization.
+        const first=db.prepare(`SELECT v FROM messages WHERE ${stream} AND seq=1`).get(...keys,generation,'text')
+        check((first?.v===3)===(v===4),409)
       }
       const {seq}=db.prepare(`SELECT COALESCE(MAX(seq),0)+1 AS seq FROM messages WHERE ${stream}`).get(...group)
       db.prepare('INSERT INTO messages(org,space,doc,generation,channel,seq,epoch,device,operation,v,cipher,signature) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
