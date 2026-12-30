@@ -1,0 +1,14 @@
+#copy-panel{width:min(94vw,780px);max-height:92dvh;overflow:auto}
+#copy-panel #copy-title{flex:1;margin:0;font-size:1.4rem;overflow-wrap:anywhere}
+#copy-panel #copy-login{display:flex;align-items:end;gap:.8rem;flex-wrap:wrap}
+#copy-panel #copy-login label{flex:1 1 15rem}
+#copy-panel #copy-editor{box-sizing:border-box;display:block;width:100%;height:38vh;min-height:9rem;resize:vertical;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:1rem;border-radius:12px;font:1.05rem/1.6 system-ui,sans-serif}
+#copy-panel #copy-page .actions{margin-top:1rem}
+#copy-panel #copy-status{font-weight:550;margin-bottom:0;color:var(--accent)}
+#copy-panel #copy-status[data-error=true]{color:var(--alert)}
+@media(max-width:540px){
+  #copy-panel{padding:16px}
+  #copy-panel :is(button,select,input,textarea){font-size:16px;white-space:normal}
+  #copy-panel #copy-page :is(button,select),#copy-panel #copy-open{width:100%}
+  #copy-panel #copy-editor{height:29dvh}
+}
