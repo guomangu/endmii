@@ -27,9 +27,9 @@ node tests/team/browser-kits.mjs --selective "$HOME/guuu-kits"
 node tests/browser/sync-lab.mjs --init "$HOME/guuu-personnel" 18765 --team "$HOME/guuu-equipe" "$HOME/guuu-kits/relay.json"
 ```
 
-La liaison est créée uniquement lors de cette première initialisation. Elle associe le port et l’espace personnel au document d’équipe. Un autre document au même port est refusé. Le contrôle détecte une substitution accidentelle, sans protection contre la réécriture malveillante des bases ni le retour à une ancienne copie intégrale. Pour choisir les membres, utiliser la [configuration des invités](../../tests/team/README.md#membres-configurables) lors de la création des kits.
+Cette initialisation crée une liaison entre l’espace personnel et le document d’équipe. Un autre document au même port est refusé. Le contrôle détecte une substitution accidentelle, sans protection contre la réécriture malveillante des bases ni le retour à une ancienne copie intégrale. Pour choisir les membres, utiliser la [configuration des invités](../../tests/team/README.md#membres-configurables) lors de la création des kits.
 
-Si la création de l’équipe échoue, les notes restent utilisables seules. Une liaison manquante ne se crée jamais en reprise. Ne pas écraser les dossiers partiellement créés. Pour refaire l’essai, exporter les notes utiles et utiliser deux nouveaux dossiers. Si la panne survient après une création réussie, vérifier les permissions, terminer la rotation en attente ou traiter la quarantaine selon le guide du relais.
+Si la création de l’équipe échoue, les notes restent utilisables seules. Une liaison manquante ne se crée jamais en reprise. Ne pas écraser les dossiers partiellement créés. Si les notes sont intactes et sans liaison, suivre la procédure de rattachement ci-dessous. Si la panne survient après une création réussie, vérifier les permissions, terminer la rotation en attente ou traiter la quarantaine selon le guide du relais.
 
 Après arrêt par Ctrl+C, reprendre les deux espaces sur le port enregistré.
 
@@ -38,5 +38,33 @@ node tests/browser/sync-lab.mjs --resume "$HOME/guuu-personnel" --team "$HOME/gu
 ```
 
 Si le relais est indisponible, une alerte reste visible dans Documents, même après verrouillage. Vérifier le chemin, les permissions et l’état du relais avant de reprendre. Ne pas réinitialiser les dossiers. Pour accéder uniquement aux notes sans dépendance au relais, lancer `node tests/browser/sync-lab.mjs --resume "$HOME/guuu-personnel"`. Arrêter le serveur avant toute rotation ou sauvegarde du relais et suivre le [guide équipe](../../tests/team/README.md).
+
+## Rattacher une équipe existante
+
+Utiliser cette procédure uniquement pour un espace personnel persistant **sans liaison** et un relais sélectif. Choisir des chemins absolus privés, séparés et non imbriqués. Si l’équipe existe déjà, conserver ses kits et son état. Sinon, créer uniquement l’équipe dans des dossiers neufs, par exemple sur le port 18770.
+
+```bash
+node tests/team/browser-kits.mjs --selective "$HOME/guuu-kits"
+node tests/team/browser-server.mjs --init "$HOME/guuu-equipe" 18770 "$HOME/guuu-kits/relay.json"
+```
+
+**Avant de changer de port**, dans chaque profil, synchroniser les modifications et attendre que la file soit vide. Télécharger une copie de tout texte refusé ou non confirmé. Les files IndexedDB restent sur leur origine, sans migration automatique. Fermer les onglets et arrêter les deux serveurs avec Ctrl+C.
+
+Lire uniquement l’identifiant public du document depuis un kit administrateur de confiance, obtenu séparément du relais. Adapter le chemin au kit en cours. La commande valide le champ `doc` et masque toute erreur de lecture pour éviter d’afficher le contenu du kit.
+
+```bash
+node -e 'try { const {doc}=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); if(typeof doc!=="string" || !/^[a-f0-9]{64}$/.test(doc)) throw Error(); console.log(doc) } catch { console.error("Kit illisible ou identifiant invalide"); process.exitCode=1 }' "$HOME/guuu-kits/admin-1.json"
+```
+
+Vérifier que cet identifiant correspond bien au document attendu. Remplacer `DOC_HEX64` par les 64 chiffres hexadécimaux confirmés. La première commande rattache les dossiers sans écraser une liaison existante. Ne lancer la seconde qu’en cas de succès.
+
+```bash
+node tests/browser/sync-lab.mjs --attach "$HOME/guuu-personnel" "$HOME/guuu-equipe" DOC_HEX64
+node tests/browser/sync-lab.mjs --resume "$HOME/guuu-personnel" --team "$HOME/guuu-equipe"
+```
+
+Le parcours combiné utilise le port personnel. Les anciennes liaisons v1 exigent le même port pour les deux espaces. Une nouvelle liaison v2 mémorise aussi la clé publique administrateur et le port d’origine du relais, qui peut différer. L’identifiant public seul ne garantit pas l’identité du relais lors du rattachement initial. Vérifier la provenance des dossiers et des kits avant de les associer.
+
+Pour retrouver une file restée sur l’ancien port, arrêter le serveur combiné puis lancer `node tests/team/browser-server.mjs --resume "$HOME/guuu-equipe"` avec le profil et le kit d’origine. Ne jamais lancer les deux serveurs sur le même dossier simultanément.
 
 Après [préparation du poste](../../tests/CLOUD_PILOTES.md#préparer-le-poste), vérifier avec `node --test tests/team/portable.test.mjs`, `node tests/browser/team-portable.mjs`, `node --test tests/browser/team-persistent.test.mjs`, `node tests/browser/team-persistent.mjs` et `python3 -B packaging/test_static_zip.py`.
