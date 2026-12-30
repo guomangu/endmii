@@ -71,9 +71,9 @@ export async function openLocal(password,partition='',active=()=>{}){
     })
   }
   const get=(name,path)=>transact(name,'readonly',(table,on,done)=>on(table.get(path),done))
-  let space
+  let space,envelope
   try{
-    let envelope=await get('profile',scope)
+    envelope=await get('profile',scope)
     guard()
     if(envelope===undefined){
       const created=await createKeys(password,scope)
@@ -182,15 +182,40 @@ export async function openLocal(password,partition='',active=()=>{}){
     check(validId(id))
     return ordered(()=>change(id,null))
   }
-  async function snapshot(){
-    return transact('objects','readonly',(table,on,done)=>{
-      const rows=[]
-      on(table.openCursor(),cursor=>{
-        if(!cursor) return done(rows)
-        rows.push([cursor.key,cursor.value])
-        cursor.continue()
+  async function isProfilePassword(candidate){
+    guard()
+    try{
+      await unlockKeys(envelope,candidate,scope)
+    }catch(error){
+      guard()
+      if(error.name==='OperationError') return false
+      throw error
+    }
+    guard()
+    return true
+  }
+  async function snapshot({requireNoDrafts=false}={}){
+    function read(){
+      const tables=requireNoDrafts ? ['objects','drafts'] : 'objects'
+      return transact(tables,'readonly',(table,on,done)=>{
+        function collect(){
+          const rows=[]
+          on(table.openCursor(),cursor=>{
+            if(!cursor) return done(rows)
+            rows.push([cursor.key,cursor.value])
+            cursor.continue()
+          })
+        }
+        if(!requireNoDrafts) return collect()
+        on(table.transaction.objectStore('drafts').count(),count=>{
+          if(count) throw Object.assign(Error('Enregistrez les brouillons avant la sauvegarde.'),
+            {status:409,code:'DRAFTS_PRESENT'})
+          collect()
+        })
       })
-    })
+    }
+    // Include pending draft encryption in the local ordering before checking IndexedDB.
+    return requireNoDrafts ? ordered(read) : read()
   }
   async function install(rows){
     check(Array.isArray(rows))
@@ -209,5 +234,5 @@ export async function openLocal(password,partition='',active=()=>{}){
       })
     })
   }
-  return {get key(){guard(); return key},space,store,saveDraft,readDraft,clearDraft,close,snapshot,install}
+  return {get key(){guard(); return key},space,store,saveDraft,readDraft,clearDraft,close,snapshot,install,isProfilePassword}
 }
