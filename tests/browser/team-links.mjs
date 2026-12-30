@@ -36,6 +36,7 @@ const team=async(page,id)=>{
   await page.locator('#editor:visible,#project-panel:visible').first().waitFor()
 }
 async function login(page,secret=password){
+  await page.locator('#go-team').waitFor()
   await page.fill('#password',secret)
   await page.click('#unlock')
 }
@@ -145,6 +146,7 @@ try{
   await openTask(a)
   await a.click('#project-link-attach')
   await a.locator('#project-link-result',{hasText:'Version associée'}).waitFor()
+  await b.locator('#project-link-open').waitFor()
   await b.click('#project-cancel')
   await openTask(b)
   await b.locator('#project-link-open').waitFor()
