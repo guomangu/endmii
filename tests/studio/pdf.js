@@ -53,7 +53,7 @@ export function mountPdf(root) {
   const canvas = element('canvas','canvas',null,scroller)
   canvas.hidden = true
   canvas.setAttribute('aria-label','Page PDF à annoter')
-  let doc, bytes, hash, view, busy = false, angle = 0
+  let doc, loadingTask, bytes, hash, view, busy = false, angle = 0
   const notes = []
 
   function controls() {
@@ -153,7 +153,8 @@ export function mountPdf(root) {
         await task.destroy()
         throw error
       }
-      await doc?.destroy()
+      await loadingTask?.destroy()
+      loadingTask = task
       doc = next
       bytes = data
       hash = Array.from(new Uint8Array(digest),b => b.toString(16).padStart(2,'0')).join('')
