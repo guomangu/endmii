@@ -340,6 +340,8 @@ Depuis la racine, exécuter `node --test tests/team/{rich-y,rich-client,permissi
 
 ## Journal PDF
 
+Le [lecteur autonome](../studio/viewer-assets.mjs) est compilé en mémoire au premier chargement de l’iframe. Le pilote Axum utilise le même lecteur.
+
 Suivre le [parcours PDF](../../portable/team/README.md#annotations-pdf-partagées). Le relais accepte une initialisation signée v5 puis au plus 100 ajouts v6 dans le flux principal. Chaque identifiant d’ajout lie la frontière attendue aux huit premiers chiffres hexadécimaux. Le contrôle du rejeu exact précède celui de la frontière. En concurrence, le client relit et revalide le cumul avant de resoumettre après conflit confirmé. Le plafond de 1 200 points reste commun aux auteurs. Les anciens flux texte et structurés sont exclusifs de ce mode.
 
 Le serveur opaque ne peut pas valider la géométrie. Un appareil autorisé modifié peut signer un contenu invalide. Une initialisation invalide empêche l’ouverture. En cas de dépassement authentifié dans une suite, le client limite la consultation au préfixe validé. Les instantanés, la récupération TXT et la modification du PDF original ne sont pas proposés. Les essais synthétiques se lancent avec `node --test tests/team/pdf-client.test.mjs tests/team/permissions.test.mjs` puis `node tests/browser/team-pdf.mjs`.

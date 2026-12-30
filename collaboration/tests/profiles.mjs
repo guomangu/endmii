@@ -122,7 +122,7 @@ export async function profiles(structured=false){
   await once(server,'listening')
   issuer='http://127.0.0.1:'+server.address().port
   const keys=process.env.PGHOST+'/profile-kits'
-  try{provision(process.env.PGHOST,keys,issuer,structured?['rich','project']:[])}catch(error){server.close();throw error}
+  try{provision(process.env.PGHOST,keys,issuer,structured?['rich','project','pdf']:[])}catch(error){server.close();throw error}
   return {issuer,jwks,keys,bind(url){
     assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(url))
     codes.clear()
