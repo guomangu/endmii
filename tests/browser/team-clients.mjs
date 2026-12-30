@@ -135,9 +135,9 @@ try{
   const legacy=known[0]
   delete legacy.commentKeys
   legacy.authors=legacy.authors.filter(([device])=>device!=='commenter')
-  await writeFile(path('legacy-relay'),JSON.stringify(seeds.filter(row=>row.device!=='commenter')),{mode:0o600})
+  await writeFile(join(root,'relay.json'),JSON.stringify(seeds.filter(row=>row.device!=='commenter')),{mode:0o600})
   await writeFile(path('legacy-admin'),JSON.stringify(legacy),{mode:0o600})
-  const old=await startBrowserServer(path('legacy-relay'))
+  const old=await startBrowserServer(join(root,'relay.json'))
   try{
     const page=await browser.newPage()
     page.setDefaultTimeout(10000)
