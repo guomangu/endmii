@@ -1,0 +1,80 @@
+// Loaded as /lab.js only by the local test launcher. No real credentials.
+import {open} from './engine.js'
+import {randomId,sha256} from './crypto.js'
+import {S3} from './s3.js'
+
+export async function setupLab({registerSession,activate,labOwners}) {
+  if (location.hostname!=='127.0.0.1' || location.search!=='?documents=1') return
+  const spaces = new Map()
+  function bucket(store) {
+    const data = spaces.get(store.origin)
+    if (!data) throw Error('Destination de test inconnue')
+    return data
+  }
+  // Keep the real account envelope, journal, file blocks and upload machinery.
+  // Replace only the storage transport on this dedicated page.
+  S3.prototype.list = async function(prefix='',visit,onPage) {
+    const data = bucket(this)
+    const names = [...data.keys()].filter(name=>name.startsWith(prefix)).sort()
+    if (onPage) onPage(names.length,names,names.map(name=>data.get(name).length),
+      await Promise.all(names.map(name=>sha256(data.get(name)))))
+    if (visit) for (const name of names) await visit(name)
+    return names
+  }
+  S3.prototype.get = async function(path,max) {
+    const bytes = bucket(this).get(path)
+    if (bytes && bytes.length>max) throw Error('Lecture hors limite')
+    return bytes?.slice()
+  }
+  S3.prototype.put = async function(path,bytes) {
+    const data = bucket(this)
+    if (data.has(path)) throw Object.assign(Error('Objet existant'),{code:'exists'})
+    data.set(path,bytes.slice())
+  }
+  const banner = document.createElement('aside')
+  banner.id = 'drive-lab'
+  const status = document.createElement('span')
+  status.textContent = 'Préparation de deux Drives fictifs…'
+  banner.append(status)
+  document.body.prepend(banner)
+  const owners = []
+  for (const version of [1,2]) {
+    const origin = 'https://lab'+version+'.s3.example.invalid'
+    spaces.set(origin,new Map())
+    const config = {url:origin,region:'eu-west-1',username:'Démo v'+version,
+      accessKey:randomId(),secretKey:randomId()}
+    const password = randomId()
+    const session = await open(config,password,{version,create:true,onRecovery:()=>true})
+    config.reference = session.reference
+    const sample = new File(['\uFEFF# Démo v'+version+'\r\nNote fictive\n'],'Essai.md',{type:'text/markdown'})
+    await session.upload('',[sample,new File(['Texte v'+version],'Note.txt',{type:'text/plain'}),
+      new File(['test'],'Exclu.bin')])
+    labOwners.add(session)
+    registerSession(session,config.username)
+    owners.push(session)
+    const button = document.createElement('button')
+    button.textContent = 'Rouvrir v'+version
+    button.id = 'reopen-'+version
+    button.disabled = true
+    let active = session
+    const watch = () => active.signal.addEventListener('abort',()=>{button.disabled=false},{once:true})
+    watch()
+    button.onclick = async () => {
+      if (!active.locked) return
+      button.disabled = true
+      try {
+        active = await open(config,password,{version,skipIndex:true})
+        labOwners.add(active)
+        registerSession(active,config.username)
+        watch()
+        activate(active)
+      } catch {
+        button.disabled = false
+        status.textContent = 'Réouverture refusée.'
+      }
+    }
+    banner.append(button)
+  }
+  status.textContent = 'Essai local · comptes fictifs en mémoire. Exportez avant de recharger.'
+  activate(owners[0])
+}
