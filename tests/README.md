@@ -1,5 +1,7 @@
 # Tests d’intégration
 
+
+Le [test de synchronisation documentaire](browser/README.md#synchronisation-documentaire) complète `node --test tests/cloud-s3-guard.mjs` avec deux profils et un serveur HTTP local.
 Le [laboratoire Drive](browser/README.md#drive-fictif) vérifie la création et la restauration de copies TXT et Markdown avec deux sessions propriétaires fictives. Le [guide de lancement](CLOUD_PILOTES.md#lancer) précise les limites de conservation.
 
 Le [prévol DOCX](docx/README.md) reconnaît les formats et compare deux copies sans extraction ni conversion. La CI teste le corpus synthétique avec `python3 -B -m unittest discover -s tests/docx`.

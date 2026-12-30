@@ -10,7 +10,7 @@ import {startProvider} from './s3-provider.mjs'
 const bucket='docs.s3.example.invalid'
 const source=createServer(async(req,res)=>{
   if(req.headers.host!==host || req.method!=='GET') return res.writeHead(403).end()
-  res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; connect-src https://"+bucket)
+  res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; connect-src "+provider.baseUrl)
   if(req.url==='/') return res.writeHead(200,{'Content-Type':'text/html'}).end('<title>Test documentaire</title>')
   if(!/^\/(?:documents\/[a-z0-9-]+|s3|crypto|argon2|native-journal)\.js$/.test(req.url))
     return res.writeHead(404).end()
@@ -25,10 +25,9 @@ const host='127.0.0.1:'+source.address().port
 const origin='http://'+host
 let provider,browser
 try{
-  provider=await startProvider(origin)
-  const {port,state,objects}=provider
-  browser=await chromium.launch({args:['--no-proxy-server','--ignore-certificate-errors-spki-list='+provider.pin,
-    '--host-resolver-rules=MAP '+bucket+' 127.0.0.1:'+port+', MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']})
+  provider=await startProvider(origin,{http:true})
+  const {baseUrl,state,objects}=provider
+  browser=await chromium.launch()
   const config={url:'https://'+bucket,username:'demo',region:'eu-west-1',accessKey:'TESTKEY',secretKey:'TESTSECRET'}
   const space=randomBytes(32).toString('hex')
   const prefix='guuu/v2/'+randomBytes(32).toString('hex')+'/'
@@ -42,7 +41,15 @@ try{
       await gate.promise
     })
     await page.goto(origin)
-    await page.evaluate(async({config,prefix,space,raw})=>{
+    await page.evaluate(async({config,prefix,space,raw,baseUrl})=>{
+      // Redirect only the synthetic signed endpoint. No route interception,
+      // preserving the browser's native OPTIONS and header filtering.
+      const request=window.fetch.bind(window)
+      window.fetch=(url,options)=>{
+        const target=new URL(url)
+        if(target.origin!==config.url) throw Error('Destination interdite')
+        return request(baseUrl+target.pathname+target.search,options)
+      }
       const {qualifyDocumentStore}=await import('/documents/s3-store.js')
       const {openDocuments}=await import('/documents/documents.js')
       const key=await crypto.subtle.importKey('raw',new Uint8Array(raw),'AES-GCM',false,['encrypt','decrypt'])
@@ -63,7 +70,7 @@ try{
       }})
       window.encode=text=>new TextEncoder().encode(text)
       window.text=async(id,revision)=>new TextDecoder().decode(await docs.exportBytes(id,revision))
-    },{config,prefix,space,raw})
+    },{config,prefix,space,raw,baseUrl})
     return page
   }
   const a=await profile(),b=await profile()
