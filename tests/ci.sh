@@ -29,7 +29,7 @@ fi
 node --check desktop/src/keyring.js
 node --test desktop/src/keyring.test.mjs
 node --test tests/background.mjs
-node --test tests/cloud-{conditions,mixed,storage,documents,text,drive-copy,s3-guard,transfer}.mjs
+node --test tests/cloud-{conditions,mixed,storage,documents,text,drive-copy,drive-transfer,import-once,s3-guard,transfer}.mjs
 node tests/browser/cloud-documents.mjs
 node tests/browser/drive-copy.mjs
 node tests/browser/cloud-s3.mjs
@@ -56,6 +56,7 @@ node tests/browser/team-rebuild.mjs --rescue
 node tests/browser/team-snapshot.mjs
 node tests/browser/team-proof.mjs
 node tests/browser/team-transfer.mjs
+node tests/browser/drive-transfer.mjs
 node tests/browser/team-portable.mjs
 node --test tests/browser/team-persistent.test.mjs
 node --test tests/browser/team-attach.test.mjs
