@@ -2,7 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {generateKeyPairSync} from 'node:crypto'
 import {teamClient} from './client.mjs'
-import {verifyMessage} from './signatures.mjs'
+import {openStore} from './store.mjs'
+import {randomId,seal} from '../../portable/crypto.js'
+import {signMessage,verifyMessage} from './signatures.mjs'
 
 const pdf={hash:'a'.repeat(64),pages:[[0,0,200,100]]}
 const note={hash:pdf.hash,page:1,x:12,y:31,text:'annotation privée'}
@@ -84,4 +86,98 @@ test('PDF partagé · bornes, conflit au plafond, signature invalide sans mutati
   await assert.rejects(r.sync())
   assert.equal(r.after,2)
   assert.deepEqual(r.pdf.notes,[ink])
+})
+
+async function journal(t){
+  const store=openStore(':memory:')
+  t.after(()=>store.close())
+  const users=['admin','editor','reader'].map(role=>({
+    org:'atelier',space:'essai',doc:'note',device:role,role,token:randomId(),
+    ...generateKeyPairSync('ed25519',{publicKeyEncoding:{type:'spki',format:'pem'},
+      privateKeyEncoding:{type:'pkcs8',format:'pem'}})
+  }))
+  for(const {privateKey,...row} of users) store.seed(row)
+  const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+  const request=(route,token,body)=>store[route](token,body)
+  function client(role,transport=request){
+    const c=teamClient({...users.find(user=>user.role===role),keys:[[1,key]],
+      authors:users.map(u=>[u.device,u.publicKey]),request:transport})
+    t.after(()=>c.close())
+    return c
+  }
+  // Simulate an incompatible authorized writer. The opaque relay can check
+  // the signature and sequence, but cannot inspect the encrypted geometry.
+  async function incompatible(after,data){
+    const {org,space,doc,device,token,privateKey}=users[0]
+    const v=after?6:5,operation=after.toString(16).padStart(8,'0')+randomId().slice(8)
+    const body={org,space,doc,device,operation,v,epoch:1,generation:1,channel:'text'}
+    const context=JSON.stringify(['team',org,space,doc,device,1,1,'text',operation,v])
+    body.cipher=Buffer.from(await seal(key,Buffer.from(JSON.stringify(data)),context)).toString('base64')
+    body.signature=signMessage(body,privateKey)
+    return request(after?'append':'initialize',token,body)
+  }
+  return {request,client,incompatible}
+}
+
+test('SQLite · à 1024 points deux ajouts concurrents de 176, une seule publication malgré deux accusés perdus',async t=>{
+  const {request,client}=await journal(t)
+  const attempts=[]
+  let conflicts=0
+  function transport(route,token,body){
+    if(route!=='append' || !body.operation.startsWith('00000003')) return request(route,token,body)
+    attempts.push(body)
+    try{request(route,token,body)}
+    catch(error){
+      assert.equal(error.status,409)
+      conflicts++
+      throw error
+    }
+    throw Error('Réponse perdue après validation SQLite')
+  }
+  const a=client('admin',transport),b=client('editor',transport)
+  await a.initializePdf(pdf)
+  await a.addPdfNote(ink)
+  await a.addPdfNote(ink)
+  await b.sync()
+  const additions=[0,1].map(i=>({...ink,points:ink.points.slice(i,i+176)}))
+  const results=await Promise.allSettled([a.addPdfNote(additions[0]),b.addPdfNote(additions[1])])
+  const winner=results.findIndex(r=>r.status==='fulfilled')
+  assert.notEqual(winner,-1)
+  assert.equal(results[winner].value,4)
+  assert.equal(results[1-winner].status,'rejected')
+  assert.match(results[1-winner].reason.message,/Annotations invalides/)
+  assert.equal(conflicts,1)
+  assert.equal(attempts.length,3)
+  const author=['admin','editor'][winner]
+  const retries=attempts.filter(body=>body.device===author)
+  assert.equal(retries.length,2)
+  assert.deepEqual(retries[0],retries[1])
+  const fresh=client('reader')
+  await fresh.sync()
+  assert.equal(fresh.after,4)
+  assert.deepEqual(fresh.pdf,{...pdf,notes:[ink,ink,additions[winner]],authors:['admin','admin',author]})
+  assert.deepEqual(a.pdf,fresh.pdf)
+  assert.deepEqual(b.pdf,fresh.pdf)
+})
+
+test('SQLite · contenu v5 ou v6 signé incompatible, arrêt au dernier préfixe validé',async t=>{
+  const first=await journal(t)
+  await first.incompatible(0,{...pdf,pages:[]})
+  const r=first.client('reader')
+  await assert.rejects(r.sync())
+  assert.equal(r.after,0)
+  assert.equal(r.pdf,null)
+  const second=await journal(t)
+  const a=second.client('admin')
+  await a.initializePdf(pdf)
+  await a.addPdfNote(ink)
+  await a.addPdfNote(ink)
+  await second.incompatible(3,{...ink,points:ink.points.slice(0,177)})
+  await second.incompatible(4,note)
+  const fresh=second.client('reader')
+  for(const client of [a,fresh]){
+    await assert.rejects(client.sync(),/Annotations invalides/)
+    assert.equal(client.after,3)
+    assert.deepEqual(client.pdf.notes,[ink,ink])
+  }
 })
