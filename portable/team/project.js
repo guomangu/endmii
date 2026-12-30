@@ -23,7 +23,7 @@ function description(task){
     'Priorité '+priorities[task.priority].toLowerCase(),'Ordre '+task.order].join(' · ')
 }
 
-export function projectPanel(root,{device,devices,role,saveBoard,moveTask,taskComments,commentTask,archiveProject,save,description:readDescription,saveDescription,saveCalendar}){
+export function projectPanel(root,{device,devices,role,links,saveBoard,moveTask,taskComments,commentTask,archiveProject,save,description:readDescription,saveDescription,saveCalendar}){
   let project,editable=false,editing,busy=false,conflict=false,closed=false,revision
   let available=false,canComment=false
   const meter=node('p','progress')
@@ -110,7 +110,35 @@ export function projectPanel(root,{device,devices,role,saveBoard,moveTask,taskCo
   const result=node('p','comment-status')
   result.setAttribute('role','status')
   discussion.append(node('h4',null,'Discussion'),thread,reply,post,result)
-  form.append(heading,fields,warning,remote,publish,cancel,details,discussion)
+  const ready=node('div','link-ready')
+  const discard=button('link-discard','Abandonner la liaison',()=>{
+    if(!busy && !closed){
+      links.discard()
+      controls()
+    }
+  })
+  ready.append(node('p',null,'Référence personnelle prête. Ouvrez une tâche pour y associer la version choisie. Aucun accès au document n’est accordé.'),discard)
+  const linkBox=node('div','link-panel')
+  const linkStatus=node('p','link-status')
+  const linkResult=node('p','link-result')
+  linkResult.setAttribute('role','status')
+  const attach=button('link-attach','Associer la version',()=>changeLink(false))
+  const remove=button('link-remove','Retirer la liaison',()=>changeLink(true))
+  const follow=button('link-open','Ouvrir dans mes notes',async()=>{
+    if(!available || closed || busy || !editing?.id || follow.disabled) return
+    linkResult.textContent=''
+    try{
+      await links.open(editing.id,editing.revision,links.read(editing.id))
+    }catch(error){
+      if(!closed) linkResult.textContent=error.code==='SPACE_MISMATCH'
+        ? 'Cette référence appartient à un autre espace personnel.'
+        : error.code==='LINK_STORAGE' ? 'Stockage de session indisponible. La session d’équipe reste ouverte.'
+        : 'Ouverture refusée. Vérifiez la connexion, les droits et la version de la tâche.'
+    }
+  })
+  linkBox.append(node('h4',null,'Document personnel'),linkStatus,follow,attach,remove,linkResult)
+  ready.hidden=linkBox.hidden=true
+  form.append(heading,fields,warning,remote,publish,cancel,linkBox,details,discussion)
   let base,composing=false
   text.oncompositionstart=()=>{composing=true;descriptionControls()}
   text.oncompositionend=()=>{composing=false;descriptionControls()}
@@ -123,7 +151,7 @@ export function projectPanel(root,{device,devices,role,saveBoard,moveTask,taskCo
   form.onsubmit=event=>{event.preventDefault();void submit(false)}
   const mine=node('div','mine'), board=node('div','board'), calendar=node('div','calendar')
   root.classList.add('project-panel')
-  root.replaceChildren(title,meter,archive,archiveStatus,create,message,form,node('h3',null,'Mes tâches · '+device),mine,
+  root.replaceChildren(title,meter,archive,archiveStatus,create,ready,message,form,node('h3',null,'Mes tâches · '+device),mine,
     node('h3',null,'Tableau'),board,node('h3',null,'Agenda'),calendar)
 
   const lanes=boardPanel(board,{cards,statuses,moveTask,saveBoard})
@@ -160,6 +188,44 @@ export function projectPanel(root,{device,devices,role,saveBoard,moveTask,taskCo
     reply.readOnly=busy || !canComment
     post.hidden=!canComment
     post.disabled=busy
+  }
+  function linkControls(stale){
+    linkBox.hidden=!links || !editing.id
+    if(linkBox.hidden) return
+    const linked=!!links.read(editing.id)
+    linkStatus.textContent=linked
+      ? 'Version associée. Le mot de passe de votre espace sera demandé après fermeture de la session d’équipe.'
+      : 'Aucun document associé.'
+    attach.hidden=!editable || !links.ready()
+    attach.textContent=linked?'Remplacer la liaison':'Associer la version'
+    remove.hidden=!editable || !linked
+    follow.hidden=!linked
+    follow.disabled=attach.disabled=remove.disabled=busy || !available || !!stale
+  }
+  async function changeLink(removing){
+    if(closed || !editable || busy || !editing?.id || (removing?remove:attach).disabled) return
+    const action=removing?'Retirer cette liaison sans supprimer le document ?':
+      (links.read(editing.id)?'Remplacer la liaison existante':'Associer cette version')+
+      ' ? L’équipe recevra une référence sans titre ni droit d’accès.'
+    if(!confirm(action)) return
+    const {id,revision}=editing
+    busy=true
+    controls()
+    linkResult.textContent='Vérification en cours…'
+    try{
+      await links.attach(id,revision,removing)
+      if(closed) return
+      if(editing.revision===revision) editing.revision++
+      linkResult.textContent=removing?'Liaison retirée.':'Version associée.'
+    }catch(error){
+      if(closed) return
+      linkResult.textContent=error.code==='LINK_EXPIRED'?'Référence expirée. Préparez le lien à nouveau dans vos notes.':
+        error.code==='SPACE_MISMATCH'?'Référence refusée. L’espace personnel a changé.':
+        'Liaison non confirmée. Vérifiez la version distante et vos droits avant de réessayer.'
+    }finally{
+      busy=false
+      if(!closed) controls()
+    }
   }
   async function sendComment(){
     if(closed || busy || !editing?.id || !canComment) return
@@ -245,6 +311,7 @@ export function projectPanel(root,{device,devices,role,saveBoard,moveTask,taskCo
   }
   function reset(){
     editing=null
+    linkResult.textContent=linkStatus.textContent=''
     thread.replaceChildren()
     reply.value=result.textContent=''
     parent.replaceChildren()
@@ -271,6 +338,7 @@ export function projectPanel(root,{device,devices,role,saveBoard,moveTask,taskCo
       text.value=incoming.textContent=state.textContent=''
       composing=false
     }
+    linkResult.textContent=''
     const source=task ?? {title:'',assignee:device,priority:'normal',status:'todo',due:'',order:project.tasks.length}
     for(const [key,el] of Object.entries(inputs)) el.value=source[key]
     relations(source)
@@ -287,6 +355,8 @@ export function projectPanel(root,{device,devices,role,saveBoard,moveTask,taskCo
     archive.disabled=busy || !available
     archive.textContent=project?.archived?'Désarchiver le projet':'Archiver le projet'
     archiveStatus.textContent=project?.archived?'Projet archivé. Tâches, discussions, descriptions et agenda en lecture seule.':''
+    ready.hidden=!links?.ready()
+    discard.disabled=busy
     create.hidden=!editable
     create.disabled=busy
     if(!editing) return
@@ -301,6 +371,7 @@ export function projectPanel(root,{device,devices,role,saveBoard,moveTask,taskCo
       editing.commentCount=current.comments.length
     }
     const stale=editing.id && (!current || current.revision!==editing.revision)
+    linkControls(stale || conflict)
     remote.hidden=!stale && !conflict
     if(!remote.hidden){
       difference.textContent=stale && current
