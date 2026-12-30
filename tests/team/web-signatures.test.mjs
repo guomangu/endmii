@@ -83,3 +83,45 @@ test('Invitation de Camille, séparation des kits et preuve compatible avec le r
   assert.equal(node.verifyAcceptance({...body,proof},token+'x',publicKey),false)
   assert.equal(node.verifyAcceptance({...body,proof,subject:'Autre'},token,publicKey),false)
 })
+
+test('Une importation par client et par auteur, chaque signature reste vérifiée',async t=>{
+  const {privateKey,publicKey}=identity()
+  const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+  const scope={org:'demo',space:'essai',doc:'note',keys:[[1,key]],authors:[['a',publicKey]]}
+  const outbox=new Map()
+  const writer=teamClient({...scope,device:'a',privateKey,outbox})
+  try{
+    await writer.insert(0,'A')
+    await writer.insert(1,'B')
+  }finally{writer.close()}
+  const rows=Array.from(outbox.values(),(row,i)=>({...row,seq:i+1}))
+  // Reuse a well-formed signature on the wrong message after the first import.
+  let forged=true
+  async function request(route,token,{after}){
+    assert.equal(route,'pull')
+    return {messages:rows.slice(after).map(row=>forged && row.seq===2 ?
+      {...row,signature:rows[0].signature}:row)}
+  }
+  const imports=t.mock.method(crypto.subtle,'importKey')
+  const checks=t.mock.method(crypto.subtle,'verify')
+  function counts(expectedImports,expectedChecks){
+    assert.equal(imports.mock.calls.filter(({arguments:args})=>args[0]==='spki').length,expectedImports)
+    assert.equal(checks.mock.callCount(),expectedChecks)
+  }
+  const reader=()=>teamClient({...scope,device:'b',role:'reader',request})
+  const first=reader()
+  t.after(()=>first.close())
+  await assert.rejects(first.sync(),/Message collaboratif invalide/)
+  assert.equal(first.text,'A')
+  assert.equal(first.after,1)
+  counts(1,2)
+  forged=false
+  await first.sync()
+  assert.equal(first.text,'AB')
+  counts(1,3)
+  const second=reader()
+  t.after(()=>second.close())
+  await second.sync()
+  assert.equal(second.text,'AB')
+  counts(2,5)
+})
