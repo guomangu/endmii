@@ -1,18 +1,25 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
-import {mkdtemp,rm} from 'node:fs/promises'
+import {mkdtemp,rm,realpath} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join,dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {chromium} from 'playwright'
 import {startBrowserServer} from '../team/browser-server.mjs'
 
+// Keep both synthetic kits and Chromium profiles outside every Git checkout.
+const scratch=await realpath(tmpdir())
+for(let dir=scratch;;dir=dirname(dir)){
+  await assert.rejects(realpath(join(dir,'.git')),{code:'ENOENT'},'TMPDIR doit être hors du dépôt')
+  if(dirname(dir)===dir)break
+}
+process.env.TMPDIR=scratch
 const root=await mkdtemp(join(tmpdir(),'team-board-'))
 const kits=join(root,'kits')
 const errors=[],frames=[],replies=[]
 let service,browser
 async function profile(id,width=1280){
-  const page=await browser.newPage({viewport:{width,height:850}})
+  const page=await browser.newPage({viewport:{width,height:1350}})
   page.setDefaultTimeout(15000)
   page.on('pageerror',e=>errors.push(e.message))
   page.on('dialog',d=>d.accept())
@@ -55,6 +62,23 @@ async function columns(page,expected){
     return nodes.length===values.length && values.every((value,i)=>nodes[i].dataset.status===value)
   },expected)
 }
+async function drag(page,target){
+  const grip=row(page,child).locator('.project-drag')
+  await page.locator('#project-board').evaluate(node=>node.scrollIntoView({block:'center'}))
+  await grip.hover()
+  const start=await grip.boundingBox(),end=await target.boundingBox()
+  for(const box of [start,end]){
+    assert(box.y>0 && box.y+box.height<page.viewportSize().height)
+  }
+  const x=end.x+end.width/2,y=end.y+end.height/3
+  await page.mouse.down()
+  await page.mouse.move(start.x+start.width/2+10,start.y+start.height/2,{steps:5})
+  await page.mouse.move(x,y,{steps:32})
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))))
+  await page.mouse.move(x+1,end.y+5,{steps:5})
+  await page.mouse.up()
+  await page.locator("#board-status",{hasText:"Modification enregistrée"}).waitFor()
+}
 async function key(button){
   await button.focus()
   await button.press('Enter')
@@ -85,9 +109,9 @@ try{
   await admin.click('#milestone-save')
   await progress(a,0)
   // Drop before the first task, then move the same card to an empty lane.
-  await row(a,child).locator('.project-drag').dragTo(card(a,parent),{targetPosition:{x:15,y:5}})
+  await drag(a,card(a,parent))
   await order(admin,'todo',[z,x,y])
-  await row(a,child).locator('.project-drag').dragTo(lane(a,'doing').locator('.project-lane'))
+  await drag(a,lane(a,'doing').locator('.project-lane'))
   await order(admin,'doing',[z])
   await key(row(admin,prior).locator('.project-up'))
   await order(a,'todo',[y,x])
@@ -120,9 +144,14 @@ try{
   assert.equal(await fresh.inputValue('#milestone-due'),due)
   assert.deepEqual(await fresh.locator('#milestone-tasks').evaluate(el=>Array.from(el.selectedOptions,o=>o.value).sort()),[x,z].sort())
   await fresh.click('#milestone-cancel')
+  await mark(admin).locator(".milestone-edit").click()
+  await admin.fill("#milestone-title","BROUILLON_734")
   await key(row(fresh,child).locator('.project-left'))
   await progress(admin,1)
   await order(admin,'todo',[y,z])
+  await admin.locator("#milestone-conflict",{hasText:/changé/}).waitFor()
+  assert.equal(await admin.inputValue("#milestone-title"),"BROUILLON_734")
+  assert(await admin.isDisabled("#milestone-save"))
   const responses=await Promise.all(replies)
   assert(responses.some(body=>body.includes('"cipher"')))
   for(const body of [...frames,...responses])
