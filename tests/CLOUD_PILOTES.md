@@ -89,6 +89,7 @@ node --test tests/team/snapshot.test.mjs
 node tests/browser/team-snapshot.mjs
 node tests/browser/team-proof.mjs
 node tests/browser/team-transfer.mjs
+node tests/browser/team-rich-transfer.mjs
 node --test tests/cloud-drive-transfer.mjs tests/cloud-import-once.mjs
 node tests/browser/drive-transfer.mjs
 node tests/browser/team-portable.mjs

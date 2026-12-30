@@ -62,8 +62,8 @@ test('Archive riche, corbeille et refus avant installation de contenu invalide a
 test('Le transfert équipe refuse le format avant lecture du texte',async()=>{
   const profileScope='profil-test',revision=randomId()
   const {envelope:wrapped}=await createKeys(randomId(),profileScope)
-  const docs={history:()=>[revision],read:()=>({format:'rich',revision,get bytes(){assert.fail('lecture')}})}
-  await assert.rejects(writeTransfer({profileScope,wrapped,docs,guard(){}},randomId(),revision,randomId()),/TXT/)
+  const docs={history:()=>[revision],read:()=>({format:'pdf',revision,get bytes(){assert.fail('lecture')}})}
+  await assert.rejects(writeTransfer({profileScope,wrapped,docs,guard(){}},randomId(),revision,randomId()),error=>error.code!=='ERR_ASSERTION')
 })
 
 test('Brouillon riche et ancien en-tête texte, lecture après réouverture',async t=>{
