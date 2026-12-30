@@ -188,6 +188,28 @@ try{
     ['Historique · admin · '+note,'Historique · alice · '+reply,'admin · '+added])
   await stop()
   await fingerprint(destination)
+  // A second disaster must preserve both imported authors and new contributions.
+  const nextArchive=join(root,'next-archive'),nextRescue=join(root,'second.guuu')
+  const secondKits=join(root,'second-kits'),secondState=join(root,'second-state')
+  run('backup','save',fresh,destination,nextArchive)
+  run('rescue',fresh,nextArchive,nextRescue)
+  for(const dir of [destination,fresh]){
+    await rm(dir,{recursive:true})
+    await assert.rejects(readdir(dir),{code:'ENOENT'})
+  }
+  run('rebuild',nextRescue,nextArchive,'latest',secondKits,secondState,String(await testPort()))
+  server=await startBrowserServer(undefined,{directory:secondState,create:false})
+  const restored=await open('admin-1',secondKits)
+  assert.equal(await restored.textContent('#recovery-digest'),
+    createHash('sha256').update(await readFile(join(nextArchive,'archive.sqlite'))).digest('hex'))
+  await card(restored).click()
+  assert.equal(await restored.inputValue('#project-status'),'doing')
+  assert.deepEqual(await restored.locator('#project-comments li').allTextContents(),
+    ['Historique · admin · '+note,'Historique · alice · '+reply,'Historique · admin · '+added])
+  await restored.selectOption('#project-status','done')
+  await saveTask(restored)
+  await stop()
+  await fingerprint(secondState)
   assert.equal(await fingerprint(archive),baseline)
   await Promise.all(responses)
   for(const secret of secrets)assert(!traffic.some(frame=>frame?.includes(secret)),'Fuite après reconstruction')
