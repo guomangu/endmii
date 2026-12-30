@@ -20,6 +20,13 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   check([org,space,doc,device].every(label) && positive(epoch) && positive(generation) && ring.has(epoch))
   const scope = {org,space,doc,generation,channel}
   let state = new Y.Doc(), after = 0, tail = Promise.resolve()
+  // Mirror verified updates instead of serializing the entire document for
+  // each keystroke. A failed staging attempt invalidates only the mirror.
+  let trial = new Y.Doc()
+  function receive(update) {
+    Y.applyUpdate(state,update)
+    if (trial) Y.applyUpdate(trial,update)
+  }
   const seen = new Set()
   function active() {
     if (!state) throw new Error('Client fermé')
@@ -60,15 +67,20 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       const message = {...scope,device,epoch,operation:randomId(),v:1}
       // Préparer sur une copie pour ne pas afficher une opération dont
       // le chiffrement ou la mise en file aurait échoué.
-      const trial = new Y.Doc()
       try {
-        Y.applyUpdate(trial,Y.encodeStateAsUpdate(state))
+        if (!trial) {
+          trial = new Y.Doc()
+          Y.applyUpdate(trial,Y.encodeStateAsUpdate(state))
+        }
         let update
-        trial.on('update',bytes => { update = bytes })
-        trial.transact(()=>{
-          if (length) trial.getText(channel).delete(index,length)
-          if (value) trial.getText(channel).insert(index,value)
-        })
+        const collect = bytes => { update = bytes }
+        trial.on('update',collect)
+        try {
+          trial.transact(()=>{
+            if (length) trial.getText(channel).delete(index,length)
+            if (value) trial.getText(channel).insert(index,value)
+          })
+        } finally { trial.off('update',collect) }
         const cipher = await seal(ring.get(message.epoch),update,context(message))
         active()
         check(cipher.length <= 675000)
@@ -77,8 +89,10 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         check(verifyMessage(message,trusted.get(device)))
         outbox.set(message.operation,Object.freeze(message))
         Y.applyUpdate(state,update)
-      } finally {
-        trial.destroy()
+      } catch (error) {
+        trial?.destroy()
+        trial = null
+        throw error
       }
     })
   }
@@ -88,7 +102,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       for (const [id,message] of outbox) {
         check(id === message.operation && message.device === device)
         const update = await decrypt(message)
-        Y.applyUpdate(state,update)
+        receive(update)
         if (message.epoch !== epoch) throw new Error('Opération en attente d’une ancienne époque')
         const result = await request('append',token,{...message})
         active()
@@ -103,7 +117,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
           const id = JSON.stringify([message.epoch,message.device,message.operation])
           check(message.seq === after+1 && !seen.has(id))
           const update = await decrypt(message)
-          Y.applyUpdate(state,update)
+          receive(update)
           seen.add(id)
           after++
         }
@@ -125,6 +139,8 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     },
     close() {
       state?.destroy()
+      trial?.destroy()
+      trial = null
       state = token = null
       privateKey = null
       trusted.clear()
