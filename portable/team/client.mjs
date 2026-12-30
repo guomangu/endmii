@@ -1,3 +1,4 @@
+import {createProject,addTask,updateTask} from './tasks.mjs'
 import {validatePdfNotes} from '../documents/pdf-annotations.js'
 import {readRich,createRich,changeRich,checkRichUpdate} from './rich-y.mjs'
 import {signMessage,verifyMessage,signSnapshot,verifySnapshot,base64,decode64} from './web-signatures.mjs'
@@ -103,9 +104,9 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   // Mirror verified updates instead of serializing the entire document for
   // each keystroke. A failed staging attempt invalidates only the mirror.
   let trial = new Y.Doc()
-  let rich=false, pdf=null
+  let rich=false, pdf=null, project=null
   function preview(doc){
-    if(pdf) return ''
+    if(pdf || project) return ''
     return rich ? JSON.stringify(readRich(doc)) : doc.getText(channel).toString()
   }
   function mirror(){
@@ -142,21 +143,21 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     return task
   }
 
-  async function decrypt(message,allowPdf=false) {
+  async function decrypt(message,allowJournal=false) {
     check(Object.entries(scope).every(([k,v]) => message[k] === v))
-    const pdfEntry=allowPdf && (message.v===5 && message.seq===1 ||
-      message.v===6 && message.seq>1 && message.seq<=101 &&
+    const journalEntry=allowJournal && ([5,7].includes(message.v) && message.seq===1 ||
+      ((message.v===6 && message.seq<=101) || (message.v===8 && message.seq<=4096)) && message.seq>1 &&
       parseInt(message.operation?.slice(0,8),16)===message.seq-1)
-    check((pdfEntry || [1,4].includes(message.v) || ([2,3].includes(message.v) && message.seq===1)) && label(message.device) && positive(message.epoch) &&
+    check((journalEntry || [1,4].includes(message.v) || ([2,3].includes(message.v) && message.seq===1)) && label(message.device) && positive(message.epoch) &&
       message.epoch <= epoch && ring.has(message.epoch) &&
       typeof message.operation === 'string' && /^[a-f0-9]{64}$/.test(message.operation))
-    check(typeof message.cipher === 'string' && message.cipher.length <= 900000)
+    check(typeof message.cipher === 'string' && message.cipher.length <= ([7,8].includes(message.v)?65536:900000))
     check(await verifyMessage(message,trusted.get(message.device)))
     active()
     const bytes = decode64(message.cipher)
     const update = await unseal(ring.get(message.epoch),bytes,context(message))
     active()
-    if(pdfEntry){
+    if(journalEntry){
       try{
         check(update.length<=128*1024)
         const plain=new TextDecoder('utf8',{fatal:true,ignoreBOM:true}).decode(update)
@@ -230,7 +231,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   function replace(index,length,value,action) {
     return serialize(async () => {
       requireWrite()
-      check(!pdf && !initialization && rich===(action!==undefined))
+      check(!pdf && !project && !initialization && rich===(action!==undefined))
       if(!rich){
         const text = state.getText(channel)
         check(Number.isSafeInteger(index) && index >= 0 && index <= text.length &&
@@ -284,7 +285,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   function nextPdf(data,v,author){
     let next
     if(v===5){
-      check(!pdf && !after && !rich && !outbox.size &&
+      check(!pdf && !project && !after && !rich && !outbox.size &&
         sameBytes(Y.encodeStateAsUpdate(state),Uint8Array.of(0,0)))
       check(data && Object.keys(data).sort().join() === 'hash,pages')
       next={hash:data.hash,pages:data.pages,notes:[],authors:[]}
@@ -296,7 +297,38 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     return next
   }
 
-  function publishPdf(v,input){
+  function nextProject(data,v){
+    check(data && Object.getPrototypeOf(data)===Object.prototype)
+    const fields=Object.keys(data).sort().join()
+    if(v===7){
+      check(!project && !pdf && !rich && !after && !outbox.size &&
+        sameBytes(Y.encodeStateAsUpdate(state),Uint8Array.of(0,0)))
+      check(fields==='title' && typeof data.title==='string' && !/[\r\n]/.test(data.title))
+      return createProject(data.title)
+    }
+    check(v===8 && project && project.revision===after && after<4096)
+    check(fields==='id,input' || fields==='id,patch,revision')
+    check(typeof data.id==='string' && /^[a-f0-9]{32}$/.test(data.id))
+    const adding=fields==='id,input'
+    const values=adding ? data.input : data.patch
+    check(values && Object.getPrototypeOf(values)===Object.prototype)
+    for(const [key,value] of Object.entries(values)){
+      check(['title','assignee','priority','status','due','order'].includes(key))
+      check(key==='order' ? Number.isSafeInteger(value) : typeof value==='string' && !/[\r\n]/.test(value))
+    }
+    // The task model commits by replacing its task array and revision only.
+    const next={...project}
+    if(adding) addTask(next,values,'editor',data.id)
+    else{
+      check(positive(data.revision))
+      if(project.tasks.find(t=>t.id===data.id)?.revision!==data.revision)
+        throw Object.assign(Error('Cette tâche a changé. Vérifiez la nouvelle version.'),{code:'TASK_CONFLICT',status:409})
+      updateTask(next,data.id,data.revision,values)
+    }
+    return next
+  }
+
+  function publishJournal(v,input){
     const expected=epoch
     const data=structuredClone(input)
     function guard(){
@@ -307,17 +339,20 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       guard()
       requireWrite()
       check(role==='admin' || role==='editor')
-      const route=v===5?'initialize':'append'
+      const initial=v===5 || v===7
+      const route=initial?'initialize':'append'
       const maxConflicts=4
       for(let attempt=0;attempt<=maxConflicts;attempt++){
-        nextPdf(data,v,device)
+        if(v>=7) nextProject(data,v)
+        else nextPdf(data,v,device)
         const frontier=after
-        const operation=v===5 ? randomId() : frontier.toString(16).padStart(8,'0')+randomId().slice(8)
+        const operation=initial ? randomId() : frontier.toString(16).padStart(8,'0')+randomId().slice(8)
         const body={...scope,device,epoch,operation,v}
         const bytes=new TextEncoder().encode(JSON.stringify(data))
         try{body.cipher=base64(await seal(ring.get(epoch),bytes,context(body)))}
         finally{bytes.fill(0)}
         guard()
+        if(v>=7) check(body.cipher.length<=65536)
         body.signature=await signMessage(body,privateKey)
         guard()
         check(await verifyMessage(body,trusted.get(device)))
@@ -343,8 +378,10 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         await pull()
         guard()
         if(seen.has(id)) return frontier+1
-        if(!failure || failure.status!==409 || v!==6 || attempt===maxConflicts || after<=frontier)
-          throw failure ?? Error('Publication PDF non confirmée.')
+        if(failure?.status===409 && v===8 && after>frontier && attempt===maxConflicts)
+          nextProject(data,v)
+        if(!failure || failure.status!==409 || initial || attempt===maxConflicts || after<=frontier)
+          throw failure ?? Error('Publication non confirmée.')
       }
     })
   }
@@ -362,14 +399,20 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         const {update,origin,rich:isRich=false,data} = await decrypt(message,true)
         active()
         if (!canReceive()) return
-        if(message.v===5 || message.v===6){
+        if(message.v===7 || message.v===8){
+          try{project=nextProject(data,message.v)}
+          catch(error){
+            if(message.v===8 && project) error.code='BAD_PROJECT_SUFFIX'
+            throw error
+          }
+        }else if(message.v===5 || message.v===6){
           try{pdf=nextPdf(data,message.v,message.device)}
           catch(error){
             if(message.v===6 && pdf) error.code='BAD_PDF_SUFFIX'
             throw error
           }
         }else{
-          check(!pdf)
+          check(!pdf && !project)
           receive(update,isRich,message.v===3)
         }
         if(origin) source=origin
@@ -469,14 +512,14 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
 
   function syncComments() {
     const expected=epoch
-    return serialize(()=>rich || pdf ? [] : readComments(expected))
+    return serialize(()=>rich || pdf || project ? [] : readComments(expected))
   }
 
   function sendComment(parent,start,end,text) {
     const expected=epoch
     return serialize(async()=>{
       commentGuard(expected)
-      check(!rich && !pdf)
+      check(!rich && !pdf && !project)
       requireWrite(true)
       commentText(text)
       let payload
@@ -512,7 +555,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
 
   function comments() {
     active()
-    if(rich || pdf) return []
+    if(rich || pdf || project) return []
     const source=state.getText(channel)
     return [...threads.values()].map(({id,device,text,start,end,replies})=>{
       const a=Y.createAbsolutePositionFromRelativePosition(start,state)
@@ -561,7 +604,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
 
   async function exchangePresence(start,end,leave=false) {
     active()
-    check(!pdf)
+    check(!pdf && !project)
     const expected=epoch
     const key=presenceRing.get(epoch)
     check(key?.algorithm?.name==='AES-GCM' && key!==ring.get(epoch) && key!==commentRing.get(epoch))
@@ -607,7 +650,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
 
   function snapshotGuard(expectedEpoch) {
     active()
-    check(!pdf && epoch===expectedEpoch && !outbox.size && !initialization && canReceive())
+    check(!pdf && !project && epoch===expectedEpoch && !outbox.size && !initialization && canReceive())
   }
 
   // A cache miss requires rebuilding the entire signed journal prefix and
@@ -802,8 +845,12 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   }
 
   return {
-    initializePdf:data=>publishPdf(5,data),
-    addPdfNote:note=>publishPdf(6,note),
+    initializeProject:title=>publishJournal(7,{title}),
+    addTask:input=>publishJournal(8,{id:randomId().slice(0,32),input}),
+    updateTask:(id,revision,patch)=>publishJournal(8,{id,revision,patch}),
+    get project(){active();return project && structuredClone(project)},
+    initializePdf:data=>publishJournal(5,data),
+    addPdfNote:note=>publishJournal(6,note),
     get pdf(){active();return pdf && structuredClone(pdf)},
     initializeRich:input=>initialize({format:'rich'},true,input),
     editRich:action=>replace(null,null,null,action),
@@ -836,7 +883,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       trial?.destroy()
       trial = null
       state = token = null
-      pdf = null
+      project = pdf = null
       source = privateKey = proof = null
       snapshotVerifiedLocally=false
       trusted.clear()
