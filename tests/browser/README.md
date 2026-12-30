@@ -20,7 +20,7 @@ Le [studio local](../studio/README.md) se vérifie après compilation avec `node
 Depuis la racine, `node tests/browser/cloud-documents.mjs` utilise des contextes Chromium vierges et intercepte toutes les requêtes. Les modules viennent du disque, aucun serveur ni compte réel ne sont nécessaires. Le parcours couvre le brouillon après fermeture, les versions et la restauration d’une archive sur un autre profil. Installer les dépendances et Chromium comme dans `tests/ci.sh`.
 
 [Captures anonymisées des cinq vues du ZIP](captures/README.md) pour la comparaison T24.
-Le contrôle `node tests/browser/capture-test.mjs` vérifie aussi le masquage du texte qui déborde de son cadre et le retour à l’affichage initial. Les captures masquent temporairement le contenu sensible en plus des rectangles Playwright.
+Le contrôle `node tests/browser/capture-test.mjs` vérifie aussi le masquage du texte qui déborde de son cadre et le retour à l’affichage initial. Voir les [contrôles des bords sous charge](#sec-01-masquage-des-captures).
 
 Pour les captures de `views.mjs`, `rc17.mjs` et `upgrade.mjs`, `capture.mjs` masque les champs de mot de passe renseignés, y compris les champs révélés de connexion, les éléments de récupération et de partage ciblés, les codes et QR d’association, les marqueurs `GUUU_PRIVATE_CANARY_`, les signatures S3 et les fragments `#link=`, `#access=`, `#invite=` et `#pair=` repérés dans le texte, les champs et certains attributs (titre, libellé, adresse, source). Les éléments marqués `data-private` sont aussi couverts. Vérifier le masquage en mémoire avec `node tests/browser/capture-test.mjs`. Utiliser uniquement des données fictives et inspecter les images avant diffusion. Le masque ne reconnaît pas le contenu arbitraire des images ou des vidéos.
 
@@ -302,6 +302,8 @@ Les scénarios qui relancent un serveur à origine fixe utilisent [test-port.mjs
 
 ### SEC-01 Masquage des captures
 
+[La fonction de capture](capture.mjs) applique temporairement une opacité nulle et un découpage CSS aux cibles privées pour supprimer aussi le texte et les ombres qui débordent. En complément des masques Playwright, elle couvre chaque cible d’un rectangle opaque avec une marge de 2 pixels CSS sur les quatre côtés et arrondit les bords vers l’extérieur. Elle vérifie la géométrie et la couleur exacte avant et après la capture, avant toute écriture.
+
 [Le contrôle natif](../native-boundaries.mjs) appelle [native-mask.mjs](native-mask.mjs) avec Playwright et Chromium. Sur une page synthétique hors ligne, il compare les pixels des champs privés et ordinaires, vérifie les valeurs saisies puis effacées et contrôle le retrait du style et des attributs temporaires. Les captures restent en mémoire. Aucun serveur d’aperçu ni compte réel n’est requis.
 
 Depuis la racine, préparer le poste avec une connexion disponible avant le premier essai.
@@ -319,4 +321,4 @@ node --test --test-name-pattern='SEC-01' tests/native-boundaries.mjs
 CI=true GITHUB_ACTIONS=true TMPDIR=/tmp node tests/browser/capture-test.mjs --stress
 ```
 
-Le [test sous charge](capture-test.mjs) complète SEC-01. Chromium affiche en mode standard une grille fixe de 480 × 320 pixels sur un fond explicitement blanc. Modifier les valeurs privées doit laisser tous les pixels identiques. Changer la couleur du bloc public doit modifier uniquement ce bloc. Le test contrôle les sept masques, le fond et la zone où le texte privé déborderait. Il refuse un masque neutralisé. Pour chaque région en échec, le diagnostic anonyme indique le nombre de pixels divergents, les coordonnées du premier écart et les bornes minimale et maximale sur chaque axe. Il ne révèle ni les couleurs observées ni le contenu des champs. Aucune image du test n’est écrite sur disque.
+Le [test sous charge](capture-test.mjs) complète SEC-01. Chromium affiche en mode standard une grille fixe de 480 × 320 pixels sur un fond explicitement blanc. Modifier les valeurs privées doit laisser tous les pixels identiques. Changer la couleur du bloc public doit modifier uniquement ce bloc. Le test compare les 153 600 pixels RGBA à une référence indépendante. Il exige du magenta opaque sur les sept masques et leurs marges, notamment à x = 7 pour y = 117, 152 et 216. Au-delà des marges, le fond doit rester blanc, même à gauche des glyphes avec ombre et à droite du texte trop long. Il refuse un masque neutralisé. Pour chaque région en échec, le diagnostic anonyme indique le nombre de pixels divergents, les coordonnées du premier écart et les bornes minimale et maximale sur chaque axe. Il ne révèle ni les couleurs observées ni le contenu des champs. Aucune image du test n’est écrite sur disque.
