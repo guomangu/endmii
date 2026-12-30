@@ -59,7 +59,7 @@ export function documentHeads({key, space, store, guard, objects}) {
       if ((head?.revision ?? null) !== parent) {
         const known = await contains(head, revision, parent)
         guard()
-        return {status: known ? 'published' : 'conflict', head}
+        return {status: known ? 'published' : 'conflict', head, created:false}
       }
       const generation = (head?.generation ?? 0) + 1
       check(Number.isSafeInteger(generation))
@@ -77,7 +77,10 @@ export function documentHeads({key, space, store, guard, objects}) {
       guard()
       const known = await contains(head, revision, parent)
       guard()
-      if (known) return {status:'published', head}
+      // A competing import may have published this same immutable revision.
+      // Distinguish a refused creation from an acknowledgement lost in transit.
+      if (known) return {status:'published', head,
+        created:parent===null && ![409,412].includes(failure?.status)}
       if (head && head.revision !== parent) return {status:'conflict', head}
       if (failure?.status === 412) return {status:'conflict', head}
       if (failure?.status !== 409 || (parent && !head)) throw failure ?? new Error('Publication indéterminée')
