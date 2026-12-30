@@ -115,6 +115,8 @@ function validate(db,port,members){
   check(!db.prepare('PRAGMA foreign_key_check').get())
   const docs=db.prepare('SELECT * FROM documents LIMIT 2').all()
   check(docs.length===1 && docs[0].generation===1 && /^[a-f0-9]{64}$/.test(docs[0].doc))
+  check(docs[0].org==='atelier' && (docs[0].space==='essai' ||
+    (selectiveMode(db) && /^s_[a-f0-9]{32}$/.test(docs[0].space))))
   const devices=db.prepare('SELECT device,publicKey,role,length(digest) AS len FROM devices ORDER BY device LIMIT 14').all()
   const comments=devices.length>=5
   const roles=new Map([['admin','admin'],['alice','editor'],['bob','editor'],['reader','reader']])
