@@ -1,4 +1,4 @@
-// Persistent, synthetic four-device laboratory only. The relay keeps digests,
+// Persistent, synthetic browser laboratory only. The relay keeps digests,
 // public keys and signed ciphertext. Checksums detect accidental corruption,
 // not a malicious database rewrite or a rollback to a complete older image.
 import {createHash} from 'node:crypto'
@@ -74,13 +74,18 @@ function validate(db,port){
   check(!db.prepare('SELECT 1 FROM invitations LIMIT 1').get())
   const docs=db.prepare('SELECT * FROM documents LIMIT 2').all()
   check(docs.length===1 && docs[0].generation===1 && /^[a-f0-9]{64}$/.test(docs[0].doc))
-  const devices=db.prepare('SELECT device,publicKey,role,length(digest) AS len FROM devices ORDER BY device LIMIT 5').all()
-  check(devices.length===4 && devices.every(({device,role,len},i)=>len===32 &&
-    device===['admin','alice','bob','reader'][i] && role===['admin','editor','editor','reader'][i]))
+  const devices=db.prepare('SELECT device,publicKey,role,length(digest) AS len FROM devices ORDER BY device LIMIT 6').all()
+  const comments=devices.length===5
+  const roles=new Map([['admin','admin'],['alice','editor'],['bob','editor'],['reader','reader']])
+  if(comments) roles.set('commenter','commenter')
+  check(devices.length===roles.size && devices.every(({device,role,len})=>len===32 && roles.get(device)===role))
   const keys=new Map(devices.map(row=>[row.device,row.publicKey]))
   const cursors=new Map()
   for(const row of db.prepare('SELECT * FROM messages ORDER BY channel,seq').iterate()){
-    check(row.v===1 || row.v===2 && row.channel==='text' && row.seq===1 && row.device!=='reader')
+    const role=roles.get(row.device)
+    check(row.channel==='text' || comments && row.channel==='comment')
+    check(role==='admin' || role==='editor' || role==='commenter' && row.channel==='comment')
+    check(row.v===1 || row.v===2 && row.channel==='text' && row.seq===1)
     check(row.seq===(cursors.get(row.channel)??0)+1 && verifyMessage(row,keys.get(row.device)))
     cursors.set(row.channel,row.seq)
   }
@@ -94,6 +99,7 @@ function validate(db,port){
   const metadata=db.prepare('SELECT * FROM browser_state LIMIT 2').all()
   check(metadata.length===1 && validPort(port) && metadata[0].port===port &&
     metadata[0].checksum===fingerprint(db,port))
+  return comments
 }
 
 function quota(db){
@@ -107,14 +113,14 @@ function quota(db){
 export function browserState({directory,create,port}){
   check(typeof create==='boolean' && (create?validPort(port):port===undefined))
   const path=prepareFile(directory,create)
-  let db,initialized=false
+  let db,comments=false,initialized=false
   function changed(){
     if(!initialized) return
     quota(db)
     db.prepare('UPDATE browser_state SET checksum=?').run(fingerprint(db,port))
   }
   return {
-    path,resume:!create,get port(){return port},
+    path,resume:!create,get port(){return port},get comments(){return comments},
     prepare(connection){
       db=connection
       db.exec('PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA locking_mode=EXCLUSIVE; PRAGMA synchronous=FULL; BEGIN EXCLUSIVE; COMMIT')
@@ -128,7 +134,7 @@ export function browserState({directory,create,port}){
         port=db.prepare('SELECT port FROM browser_state').get()?.port
       }
       quota(db)
-      validate(db,port)
+      comments=validate(db,port)
       initialized=true
     },
     changed
