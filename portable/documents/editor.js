@@ -112,15 +112,16 @@ el('file').onchange = action(async () => {
   const file = el('file').files[0]
   el('file').value = ''
   if (!file) return
-  const structured = /\.guuu\.json$/i.test(file.name)
+  const structured = /\.json$/i.test(file.name)
+  const name = structured ? file.name.replace(/(?:\.guuu)?\.json$/i,'.guuu.json') : file.name
   if ((!structured && !/\.(txt|md)$/i.test(file.name)) || file.size > 2*1024**2 ||
-      (structured && (file.name.length>300 || /[\x00-\x1f/\\]/.test(file.name))))
-    throw new Error('Choisissez un TXT, MD ou .guuu.json de 2 Mio maximum.')
+      (structured && (name.length>300 || /[\x00-\x1f/\\]/.test(file.name))))
+    throw new Error('Choisissez un TXT, MD ou JSON du studio de 2 Mio maximum.')
   const bytes = new Uint8Array(await file.arrayBuffer())
   if (structured) decodeRich(bytes)
   else decodeText(bytes)
   const format = structured ? 'rich' : file.name.split('.').pop().toLowerCase()
-  const result = await docs.create({name:file.name,format,bytes})
+  const result = await docs.create({name,format,bytes})
   if (result.status !== 'published') throw new Error('Import non confirmé')
   await inventory()
   await select(result.id,'Copie importée')
