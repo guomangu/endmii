@@ -3,11 +3,12 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
 umask 077
-unset GUUU_S3_ENDPOINT GUUU_S3_ACCESS GUUU_S3_SECRET GUUU_OIDC_ISSUER GUUU_OIDC_JWKS
+unset GUUU_S3_ENDPOINT GUUU_S3_ACCESS GUUU_S3_SECRET GUUU_OIDC_ISSUER GUUU_OIDC_JWKS GUUU_TEAM_ASSETS
 for name in "${!PG@}"; do unset "$name"; done
 export TMPDIR=/tmp
 [[ $(postgres --version) == *" 18."* ]] || { echo "PostgreSQL 18 requis" >&2; exit 1; }
 cargo fmt --check
+[[ $# == 0 || ( $# == 1 && $1 == --editor ) ]] || exit 2
 cargo test --locked --lib
 cargo clippy --locked --all-targets -- -D warnings
 
@@ -59,6 +60,12 @@ sql -f migrations/003.sql
 sql -f migrations/004.sql
 sql -f migrations/005.sql
 sql -f migrations/006.sql
+if [[ $# == 1 ]]; then
+    cargo build --locked --bin guuu-collaboration
+    target=$(cargo metadata --format-version=1 --locked --no-deps | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).target_directory")
+    node tests/editor.mjs "$target/debug/guuu-collaboration" --manual
+    exit 0
+fi
 cargo test --locked --test journal
 sql -f tests/snapshots.sql
 # An immediate shutdown forces WAL recovery on the next startup.
@@ -72,3 +79,4 @@ GUUU_CHECK_ID=$(node -p "crypto.randomUUID()")
 printf %s "$GUUU_CHECK_ID" > "$root/restart-id"
 GUUU_CHECK_ID="$GUUU_CHECK_ID" node tests/http.mjs "$target/debug/guuu-collaboration"
 node tests/oidc.mjs "$target/debug/guuu-collaboration"
+node tests/editor.mjs "$target/debug/guuu-collaboration"

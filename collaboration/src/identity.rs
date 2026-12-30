@@ -22,7 +22,7 @@ pub async fn issue(
     sub: &str,
     proof: &Proof,
     digest: &[u8],
-) -> Result<(), ()> {
+) -> Result<String, ()> {
     let Proof {
         org,
         space,
@@ -58,9 +58,9 @@ pub async fn issue(
     )
     .await
     .map_err(|_| ())?;
-    let key: Vec<u8> = tx
+    let member = tx
         .query_one(
-            "SELECT d.public_key FROM public.devices d
+            "SELECT d.public_key,m.role FROM public.devices d
          JOIN public.members m USING (org, device)
          JOIN public.documents doc USING (org, space)
          WHERE d.org=$1 AND m.space=$2 AND doc.doc=$3 AND d.device=$4
@@ -68,9 +68,9 @@ pub async fn issue(
             &[org, space, doc, device, &subject],
         )
         .await
-        .map_err(|_| ())?
-        .try_get(0)
         .map_err(|_| ())?;
+    let key: Vec<u8> = member.try_get(0).map_err(|_| ())?;
+    let role: String = member.try_get(1).map_err(|_| ())?;
     let key =
         VerifyingKey::from_bytes(key.as_slice().try_into().map_err(|_| ())?).map_err(|_| ())?;
     let signed = serde_json::to_vec(&("GUUU-login-v1", issuer, org, space, doc, device, challenge))
@@ -83,5 +83,6 @@ pub async fn issue(
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,statement_timestamp(),statement_timestamp() + interval '5 minutes')",
         &[&digest, org, space, doc, device, &subject, &issuer, &sub],
     ).await.map_err(|_| ())?;
-    tx.commit().await.map_err(|_| ())
+    tx.commit().await.map_err(|_| ())?;
+    Ok(role)
 }
