@@ -7,7 +7,8 @@ import {realpathSync,statSync} from 'node:fs'
 import {request as http} from 'node:http'
 import {createInterface} from 'node:readline'
 import {teamClient} from '../../portable/team/client.mjs'
-import {signMessage} from '../../portable/team/web-signatures.mjs'
+import {restartCluster} from './restart.mjs'
+import {signMessage,signSnapshot} from '../../portable/team/web-signatures.mjs'
 
 const {PGHOST:host,PGDATA:data}=process.env
 assert.match(host,/^\/tmp\/guuu-pg-[a-zA-Z0-9]+$/)
@@ -154,6 +155,18 @@ async function structuredFixture(){
     body.signature=await signMessage(body,user.privateKey)
     await refused('append',tokens.get('project:'+user.device),body,[code])
   }
+  const tokenFor=(doc,device)=>tokens.get(doc+':'+device)
+  const query=(doc,device,epoch=2)=>({org,space,doc,device,generation:1,epoch,channel:'text'})
+  const latest=async(doc,epoch=2)=>{
+    const device=people.find(u=>u.role==='reader').device
+    return (await request('latest',tokenFor(doc,device),query(doc,device,epoch))).snapshot
+  }
+  async function invalidSnapshot(original,role,patch,status){
+    const user=people.find(u=>u.role===role)
+    const body={...original,...patch,device:user.device}
+    body.signature=await signSnapshot(body,user.privateKey)
+    await refused('snapshot',tokenFor(body.doc,user.device),body,[status])
+  }
   async function publish(){
     try{
       const plain=open('plain','editor'),other=open('plain','admin')
@@ -208,9 +221,39 @@ async function structuredFixture(){
       await owner.updateTask(id,3,{status:'done'})
       records.project=owner.project
       assert.equal(records.project.tasks[0].status,'done')
+      assert.equal(await left.saveSnapshot(),3)
+      const previous=await latest('rich',1)
+      assert.equal(previous.frontier,3)
       sql("UPDATE spaces SET epoch=2 WHERE org='journals'")
       await refused('append',tokens.get('project:'+b.device),sent.find(m=>m.v===9),[409])
       plain.setEpoch(2,rings.get('plain').get(2))
+      assert.equal(await latest('rich'),null)
+      await refused('snapshot',tokenFor('rich',previous.device),previous,[409])
+      await refused('latest',tokenFor('rich',a.device),query('rich',a.device,1),[409])
+      await refused('latest',tokenFor('rich',a.device),{...query('rich',a.device),generation:2},[409])
+      for(const app of [left,right]) app.setEpoch(2,rings.get('rich').get(2))
+      // Two independently sealed snapshots compete at one exact frontier.
+      const contenders=await Promise.allSettled([left.saveSnapshot(),right.saveSnapshot()])
+      assert.deepEqual(contenders.map(r=>r.value??r.reason.status).sort(),[3,409])
+      const winner=await latest('rich')
+      assert.equal(winner.epoch,2)
+      const t=tokenFor('rich',winner.device)
+      assert.equal((await request('snapshot',t,winner)).frontier,3)
+      const cipher=(winner.cipher[0]==='A'?'B':'A')+winner.cipher.slice(1)
+      await refused('snapshot',t,{...winner,cipher},[403])
+      for(const role of ['reader','commenter'])await invalidSnapshot(winner,role,{},403)
+      for(const frontier of [2,4])await invalidSnapshot(winner,'editor',{frontier},409)
+      await invalidSnapshot(winner,'editor',{generation:2},409)
+      for(const doc of ['pdf','project']){
+        await invalidSnapshot(winner,'editor',{doc,frontier:doc==='pdf'?3:7},409)
+        assert.equal(await latest(doc),null)
+      }
+      assert.deepEqual(await latest('rich'),winner)
+      await left.editRich({id:'0'.repeat(32),index:0,length:0,value:'2 '})
+      await left.sync()
+      records.rich=left.rich
+      await refused('snapshot',t,winner,[409])
+      assert.equal(await plain.saveSnapshot(),2)
       await plain.insert(0,'2 ')
       await plain.sync()
       assert.equal(plain.text,'2 1 '+source.text)
@@ -220,10 +263,31 @@ async function structuredFixture(){
     try{
       for(const doc of docs){
         const reader=open(doc,'reader',2)
-        await reader.sync()
+        if(doc==='plain' || doc==='rich'){
+          cursors.length=0
+          const frontier=doc==='plain'?2:3
+          assert.equal(await reader.restoreSnapshot(),frontier)
+          assert.equal(reader.snapshotVerifiedLocally,false)
+          assert.deepEqual(cursors,[['text',0]])
+          if(doc==='plain')assert.equal(reader.text,'1 '+source.text)
+          else assert(!reader.rich.blocks[0].text.startsWith('2 '))
+          await reader.sync()
+          assert.equal(reader.after,frontier+1)
+          assert.deepEqual(cursors[1],['text',frontier])
+        }else await reader.sync()
         if(doc==='plain')assert.equal(reader.text,'2 1 '+source.text)
         else assert.deepEqual(reader[doc],records[doc])
       }
+      const old=await latest('plain')
+      assert.equal(old.device,a.device)
+      sql("UPDATE members SET revoked=true WHERE org='journals' AND device='alpha'")
+      assert.equal(await latest('plain'),null)
+      await refused('latest',tokenFor('plain',a.device),query('plain',a.device),[403])
+      await refused('snapshot',tokenFor('plain',a.device),old,[403])
+      const fallback=open('plain','reader',2)
+      assert.equal(await fallback.restoreSnapshot(),0)
+      await fallback.sync()
+      assert.equal(fallback.text,'2 1 '+source.text)
       assert.equal(sql("SELECT array_agg(DISTINCT version ORDER BY version)::text FROM messages WHERE org='journals'"),'{1,2,3,4,5,6,7,8,9,10,11}')
     }finally{close()}
   }
@@ -269,6 +333,7 @@ await withServer(async()=>{
   }finally{alice.close();bob.close()}
   await structured.publish()
 })
+await restartCluster()
 await withServer(async()=>{
   const fresh=client(a)
   try{
@@ -291,4 +356,4 @@ await withServer(async()=>{
   }finally{fresh.close()}
   await structured.replay()
 })
-console.log('HTTP Axum · journaux v1 à v11, client portable, commentaires, signatures, isolation, retrait et expiration vérifiés')
+console.log('HTTP Axum · journaux v1 à v11, instantanés TXT et riches après redémarrage, client portable, commentaires, signatures, isolation, retrait et expiration vérifiés')
