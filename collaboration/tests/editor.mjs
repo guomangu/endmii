@@ -1,4 +1,4 @@
-// Isolated editor fixture. Only the three bundled assets are served by Axum.
+// Isolated editor fixture. The PDF reader is served only as a sandboxed frame.
 import {createRequire} from 'node:module'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
@@ -9,6 +9,7 @@ import {join} from 'node:path'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {restartCluster} from './restart.mjs'
+import {viewerAssets} from '../../tests/studio/viewer-assets.mjs'
 import {profiles} from './profiles.mjs'
 const manual=process.argv[3]==='--manual'
 const root=process.env.PGHOST
@@ -22,6 +23,9 @@ assert(result.outputFiles.length===1 && Object.values(result.metafile.outputs).e
 await mkdir(ui,{mode:0o700})
 await writeFile(join(ui,'browser.js'),result.outputFiles[0].contents,{flag:'wx',mode:0o600})
 for(const name of ['browser.html','browser.css'])await copyFile(join(src,name),join(ui,name))
+const {code,css}=await viewerAssets(build)
+await writeFile(join(ui,'viewer.js'),code,{flag:'wx',mode:0o600})
+await writeFile(join(ui,'studio.css'),css,{flag:'wx',mode:0o600})
 const profile=await profiles(!manual)
 let child,closed,logs
 async function start(){
@@ -61,6 +65,8 @@ try{
   }else{
     const {structured}=await import('./structured-flow.mjs')
     for(const kind of ['rich','project'])await structured(url,join(profile.keys,kind),kind)
+    const {pdfFlow}=await import('./pdf-flow.mjs')
+    await pdfFlow(url,join(profile.keys,'pdf'))
     const {exercise}=await import('./editor-flow.mjs')
     await exercise(url,profile.keys,restart)
   }

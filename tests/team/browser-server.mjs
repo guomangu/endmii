@@ -1,5 +1,6 @@
 // Loopback only. The public directory and synthetic relay credentials stay
 // separate from the browser kits. No static file server or dynamic imports.
+import {viewerAssets} from '../studio/viewer-assets.mjs'
 import {createHash} from 'node:crypto'
 import {createServer} from 'node:http'
 import {once} from 'node:events'
@@ -242,14 +243,7 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
 // Serve an isolated viewer without any runtime subrequests. Only the bundled
 // script and stylesheet identified by these exact hashes may run.
 async function buildViewer(build){
-  const dir=new URL('../studio/',import.meta.url)
-  const [bundle,css]=await Promise.all([build({
-    absWorkingDir:fileURLToPath(dir),entryPoints:['viewer.js'],write:false,bundle:true,
-    platform:'browser',format:'iife',target:'chrome130',legalComments:'eof',
-    define:{'import.meta.url':'document.baseURI'}
-  }),readFile(new URL('studio.css',dir),'utf8')])
-  const code=bundle.outputFiles[0].text
-  check(!/<\/script/i.test(code) && !/<\/style/i.test(css))
+  const {code,css}=await viewerAssets(build)
   const hash=text=>"'sha256-"+createHash('sha256').update(text).digest('base64')+"'"
   return {
     policy:`default-src 'none'; script-src ${hash(code)} 'wasm-unsafe-eval'; style-src ${hash(css)}; img-src data: blob:; connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; sandbox allow-scripts allow-downloads`,

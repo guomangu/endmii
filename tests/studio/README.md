@@ -21,6 +21,8 @@ Le [modèle JSON v1](../../portable/documents/rich.js), réexporté par [rich.js
 
 ## PDF
 
+Les relais de test [SQLite](../team/browser-server.mjs) et [Axum](../../collaboration/tests/editor.mjs) utilisent [viewer-assets.mjs](viewer-assets.mjs) pour regrouper le lecteur dans un script classique autonome. Les deux intègrent le script et la feuille de style dans une iframe isolée. Le Studio indépendant conserve son propre lancement.
+
 Le [mode Équipe](../../portable/team/README.md#annotations-pdf-partagées) réutilise le rendu isolé. Le studio autonome ne contacte aucun relais.
 
 1. Dans l’onglet PDF, choisir un original de 8 Mio et 20 pages au maximum. Choisir un outil. Pour un commentaire, saisir le texte puis cliquer sur la page. Pour un surlignage, faire glisser le pointeur entre deux coins. Pour dessiner, maintenir le pointeur appuyé pendant le tracé. Échap interrompt le geste. Annuler retire le dernier ajout de la session. Les annotations restaurées restent protégées. La limite de 100 annotations inclut les trois types. Un commentaire accepte 120 unités UTF-16. Un tracé contient de 2 à 512 points, avec un plafond cumulé de 1 200 points. Le zoom et la rotation modifient uniquement l’affichage.
