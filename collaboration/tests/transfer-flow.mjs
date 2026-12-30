@@ -112,7 +112,8 @@ async function roundTrip(browser,url,keys,rich){
     assert.equal(await a.textContent('#transfer-revision'),revision)
     assert.equal(initializations,0)
     await a.click('#transfer-confirm')
-    await Promise.all([shows(a,text),shows(reader,text)])
+    // Both editors can render the text before the sender finishes syncing comments.
+    await Promise.all([shows(a,text),shows(reader,text),status(a,'transfer-status','Copie partagée.')])
     assert.equal(initializations,1)
     assert(!await reader.isEditable(selector))
     assert(!await reader.isVisible('#rich-export'))
