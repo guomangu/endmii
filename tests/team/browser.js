@@ -15,6 +15,11 @@ function status(text,error=false) {
   el('status').textContent = text
   el('status').dataset.error = String(error)
 }
+function relayError(error) {
+  if (error.status===403) return 'Accès refusé.'
+  if (error.status===409) return 'Époque expirée, quarantaine ou conflit.'
+  if (error.status===507) return 'Quota du relais atteint.'
+}
 async function parse(file) {
   check(file && file.size>0 && file.size<=16384)
   const data = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()))
@@ -141,8 +146,8 @@ async function tick(s) {
     status(s.online ? 'Synchronisé' : 'Hors ligne · modifications locales')
   } catch(error) {
     if (s!==active || s.rotating) return
-    if (error.status===403) stop(s,'Accès refusé. Téléchargez votre copie avant de fermer.')
-    else if (error.status===409) stop(s,'Époque expirée. Téléchargez votre copie puis ouvrez le nouveau kit.')
+    const reason=relayError(error)
+    if (reason) stop(s,reason+' Téléchargez votre copie avant de fermer.')
     else if (error.name==='QuotaExceededError') stop(s,'Quota local dépassé. Téléchargez votre texte avant de fermer.')
     else if (staging) stop(s,'Modification interrompue. Téléchargez votre texte avant de rouvrir le kit.')
     else status('Synchronisation interrompue. Nouvelle tentative automatique.',true)
@@ -177,7 +182,7 @@ kit.onchange = async () => {
       if (active!==s || !outbox.size) throw error
       preview=await outbox.preview()
       if (typeof preview!=='string') throw error
-      reason=error.status===403?'Accès refusé.':error.status===409?'Époque expirée.':'Reprise interrompue.'
+      reason=relayError(error) ?? 'Reprise interrompue.'
     }
     if (active!==s) return
     el('admin').hidden=role!=='admin' || epoch!==1
@@ -207,7 +212,7 @@ kit.onchange = async () => {
     close()
     if (error.code==='BUSY') return status('Kit déjà ouvert dans un autre onglet. Fermez-le avant de réessayer.',true)
     if (error.name==='QuotaExceededError') return status('Quota local dépassé. Ouverture impossible.',true)
-    status(error.status===403?'Accès refusé.':error.status===409?'Époque expirée.':'Kit invalide ou serveur indisponible.',true)
+    status(relayError(error) ?? 'Kit invalide ou serveur indisponible.',true)
   }
 }
 editor.oncompositionstart=()=>{if(active) active.composing=true}
@@ -235,8 +240,8 @@ el('revoke').onclick=async()=>{
   try{
     await s.revoke()
     if (s===active) stop(s,'Bob révoqué. Fermez la session et ouvrez le kit de deuxième époque.')
-  }catch{
-    if(s===active) stop(s,'Rotation non confirmée. Vérifiez les accès avant de poursuivre.')
+  }catch(error){
+    if(s===active) stop(s,relayError(error) ?? 'Rotation non confirmée. Vérifiez les accès avant de poursuivre.')
   }
 }
 el('close').onclick=()=>{
