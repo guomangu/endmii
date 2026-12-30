@@ -19,8 +19,8 @@ async function lab(t){
   for(const {privateKey,...seed} of users) store.seed(seed)
   const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
   const request=async(route,token,body)=>store[route](token,body)
-  function client(user,transport=request){
-    const c=teamClient({...user,authors,keys:new Map([[1,key]]),request:transport})
+  function client(user,transport=request,options={}){
+    const c=teamClient({...user,authors,keys:new Map([[1,key]]),request:transport,...options})
     t.after(()=>c.close())
     return c
   }
@@ -34,7 +34,7 @@ async function lab(t){
   assert.equal(await source.saveSnapshot(),2)
   const {snapshot}=store.latest(admin.token,query)
   assert.ok(verifySnapshot(snapshot,admin.publicKey))
-  return {source,snapshot,query,admin,editor,reader,store,request,client,key}
+  return {source,snapshot,query,admin,editor,reader,store,request,client,key,authors}
 }
 
 test('Instantané contrôlé, historique intégral conservé puis suite appliquée une fois',async t=>{
@@ -114,4 +114,101 @@ test('La validation traverse une page entière, puis la rotation impose une nouv
   assert.throws(()=>store.latest(editor.token,{...query,device:editor.device,epoch:2}),{status:403})
   await assert.rejects(source.saveSnapshot())
   assert.equal(source.text,target.text)
+})
+
+function cache(){
+  const rows=new Map()
+  return {rows,async read(binding){return rows.get(binding)??null},async write(binding,ids){rows.set(binding,ids)}}
+}
+
+test('La preuve locale ne court-circuite ni latest ni le contrôle des doublons du suffixe',async t=>{
+  const {client,reader,request,admin,store,query,authors,source}=await lab(t)
+  const proof=cache()
+  const first=client(reader,request,{proof})
+  await first.restoreSnapshot()
+  assert.equal(first.snapshotVerifiedLocally,false)
+  const [binding]=proof.rows.keys()
+  const [,version]=JSON.parse(binding)
+  const {readFile}=await import('node:fs/promises')
+  const pkg=JSON.parse(await readFile(new URL('package.json',import.meta.url)))
+  assert.equal(version,pkg.dependencies.yjs)
+  const replay=store.pull(admin.token,{...query,after:0}).messages[0]
+  const calls=[]
+  const second=client(reader,async(route,token,body)=>{
+    calls.push(route)
+    if(route==='pull') return {messages:[{...replay,seq:body.after+1}]}
+    return request(route,token,body)
+  },{proof,authors:new Map([...authors].reverse())})
+  assert.equal(await second.restoreSnapshot(),2)
+  assert.equal(second.snapshotVerifiedLocally,true)
+  assert.deepEqual(calls,['latest'])
+  await assert.rejects(second.sync())
+  assert.equal(second.after,2)
+  assert.equal(second.text,source.text)
+  const denied=client(reader,async()=>{throw Error('Accès refusé')},{proof})
+  await assert.rejects(denied.restoreSnapshot(),/Accès refusé/)
+  let reads=0
+  const invalid=client(reader,async(...args)=>{
+    const reply=await request(...args)
+    reply.snapshot.signature='x'.repeat(88)
+    return reply
+  },{proof:{read(){reads++;return [...proof.rows.values()][0]}}})
+  await assert.rejects(invalid.restoreSnapshot())
+  assert.equal(reads,0)
+})
+
+test('Les identités incomplètes, corrompues ou étrangères déclenchent une relecture vérifiée',async t=>{
+  const {client,reader,request,source}=await lab(t)
+  const proof=cache()
+  await client(reader,request,{proof}).restoreSnapshot()
+  const [a,b]=[...proof.rows.values()][0]
+  const [epoch,device,operation]=JSON.parse(a)
+  for(const bad of [[a],[a,a],[b,'invalid'],[b,' '+a],[b,JSON.stringify([epoch,'absent',operation])],
+      [b,JSON.stringify([2,device,operation])],[b,JSON.stringify([epoch,device,'?'])],null]){
+    let pulls=0
+    const target=client(reader,async(...args)=>{
+      if(args[0]==='pull') pulls++
+      return request(...args)
+    },{proof:{async read(){return bad},async write(){throw new DOMException('test','QuotaExceededError')}}})
+    await target.restoreSnapshot()
+    assert.equal(pulls,1)
+    assert.equal(target.snapshotVerifiedLocally,false)
+    assert.equal(target.text,source.text)
+  }
+  const broken=client(reader,async(...args)=>args[0]==='pull'?{messages:[]}:request(...args),
+    {proof:{async read(){throw Error('Cache indisponible')}}})
+  await assert.rejects(broken.restoreSnapshot())
+  assert.equal(broken.after,0)
+})
+
+test('La preuve publiée est liée à l’appareil, au rôle, à l’annuaire et à l’instantané exact',async t=>{
+  const {client,reader,admin,request,authors}=await lab(t)
+  const proof=cache()
+  const writer=client(admin,request,{proof})
+  await writer.sync()
+  await writer.insert(0,'Nouveau ')
+  await writer.sync()
+  assert.equal(await writer.saveSnapshot(),3)
+  assert.equal(writer.snapshotVerifiedLocally,false)
+  assert.equal(proof.rows.size,1)
+  const hit=client(admin,request,{proof})
+  await hit.restoreSnapshot()
+  assert.equal(hit.snapshotVerifiedLocally,true)
+  for(const [user,extra] of [[reader,{}],[admin,{role:'editor'}],
+    [admin,{authors:new Map([...authors,['nouveau',reader.publicKey]])}]]){
+    const target=client(user,request,{proof,...extra})
+    await target.restoreSnapshot()
+    assert.equal(target.snapshotVerifiedLocally,false)
+  }
+  assert.equal(proof.rows.size,4)
+  await writer.insert(0,'Encore ')
+  await writer.sync()
+  await writer.saveSnapshot()
+  assert.equal(proof.rows.size,5)
+  const closing=client(admin,request,{proof:{async read(binding){
+    closing.close()
+    return proof.rows.get(binding)
+  }}})
+  await assert.rejects(closing.restoreSnapshot(),/fermé/)
+  assert.equal(closing.snapshotVerifiedLocally,false)
 })
