@@ -49,3 +49,7 @@ nav a{font-size:14px;color:#116150;font-weight:600;padding:9px;text-underline-of
 #pdf-lock{color:#96371a}
 #pdf-root .pdf-view{overflow:auto;max-height:78vh}
 @media(max-width:560px){#pdf-root .toolbar>*,#pdf-storage>*{flex-basis:100%;min-width:0}#pdf-root input{font-size:16px}}
+#pdf-canvas.drawing{touch-action:none;cursor:crosshair;user-select:none}
+#pdf-instructions{font-size:.93rem;color:#355b51}
+#pdf-tool{max-width:100%}
+#pdf-undo{border-color:#95724a}
