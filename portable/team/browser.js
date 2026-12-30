@@ -97,7 +97,7 @@ async function importRing(keys,epoch,seen) {
 async function request(s,route,token,body) {
   check(active===s && ['roster','invite','cancel','accept','append','pull','revoke','rotate','snapshot','latest','initialize','presence'].includes(route))
   if (route==='presence') check(s.online && !s.blocked && !s.rotating && (body.cipher==='leave' ? s.leaving : s.presence))
-  if (route==='initialize') check((s.transfer?.sending || s.initializing) && blank(s))
+  if (route==='initialize') check((s.transfer?.sending || s.initializing || s.pdfInit) && blank(s))
   if (route==='snapshot') check(s.saving && eligible(s))
   const response = await fetch('/'+route,{
     method:'POST',credentials:'omit',mode:'same-origin',redirect:'error',cache:'no-store',
@@ -277,7 +277,7 @@ function invalidateSelection() {
   if (el('comment-text').value) commentStatus('Texte modifié. Sélectionnez à nouveau le passage.',true)
 }
 async function pullComments(s) {
-  if(active!==s || s.client.rich) return
+  if(active!==s || s.client.pdf || s.client.rich) return
   if (active!==s || !s.threads || s.blocked || s.rotating || !s.online || s.dirty || s.composing) return
   try {
     await s.client.syncComments()
@@ -421,7 +421,7 @@ function snapshotStatus(text,error=false,local=false) {
   output.dataset.local=String(local)
 }
 function eligible(s) {
-  return s && s===active && s.online && !s.blocked && !s.reader && !s.dirty && !s.composing &&
+  return s && s===active && !s.pdfFrame && !s.client.pdf && s.online && !s.blocked && !s.reader && !s.dirty && !s.composing &&
     !s.sending && !s.rotating && !s.client.pending && s.client.after>0 && !el('workspace').hidden
 }
 async function saveSnapshot(s) {
@@ -452,6 +452,7 @@ function showSource(source) {
   el('source-revision').textContent=source?.revision ?? ''
 }
 function render(s) {
+  pdfControls(s)
   showSource(s.blocked ? null : s.client.source)
   el('presence').hidden=!s.canShare || s.blocked || s.rotating
   presenceEnabled.disabled=!!s.leaving || !s.online && !s.presence
@@ -476,7 +477,7 @@ function render(s) {
   el('roster-revoke').disabled=el('roster-refresh').disabled || !s.targets?.has(el('roster-target').value)
   el('revoke-guest').disabled=el('revoke').disabled
   el('invites').inert=!!s.inviting || s.blocked || s.rotating || !s.online
-  editor.readOnly = !!s.sending || !!s.transfer || s.reader || s.blocked || s.rotating
+  editor.readOnly = !!s.pdfFrame || !!s.sending || !!s.transfer || s.reader || s.blocked || s.rotating
 }
 function stop(s,reason) {
   clearPresence(s)
@@ -494,6 +495,7 @@ function expireDownload(url) {
   },30000)
 }
 function close() {
+  removePdf(active)
   for (const url of downloads) URL.revokeObjectURL(url)
   downloads.clear()
   const s = active
@@ -545,6 +547,7 @@ async function stage(s) {
 // asynchronous verification can interleave with a local input event.
 function reflect(s) {
   if (active!==s || s.dirty || s.composing || s.rotating || s.blocked || el('workspace').hidden) return
+  if(s.client.pdf) return pdfControls(s)
   if(s.client.rich) return reflectRich(s)
   const text=s.client.text
   if (editor.value!==text) {
@@ -833,7 +836,7 @@ kit.onchange = async () => {
     el('role').textContent=roles[role]
     el('epoch').textContent='Époque '+epoch
     editor.value=s.shown=preview ?? s.client.text
-    if (!reason && !s.client.rich) paintComments(s)
+    if (!reason && !s.client.rich && !s.client.pdf) paintComments(s)
     if (s.refreshRoster) {
       await s.refreshRoster()
       if (active!==s) return
@@ -1154,3 +1157,111 @@ el('rich-export').onclick=async()=>{
     }
   }
 }
+
+// Only this session's opaque viewer can submit a local PDF fingerprint.
+// Do not forward a layer until both the digest and all page boxes match.
+function removePdf(s){
+  el('pdf-host').replaceChildren()
+  el('pdf-info').textContent=''
+  el('pdf-panel').hidden=el('pdf-start').hidden=true
+  el('workspace').classList.remove('pdf-mode')
+  if(s) s.pdfFrame=s.localPdf=s.pdfSent=null
+}
+function openPdf(s){
+  clearPresence(s)
+  clearComments()
+  s.canShare=s.threads=s.writer=false
+  const frame=document.createElement('iframe')
+  frame.id='pdf-frame'
+  frame.title='PDF local et annotations de l’équipe'
+  frame.sandbox='allow-scripts allow-downloads'
+  frame.src='/team-pdf.html'
+  s.pdfFrame=frame
+  el('pdf-host').replaceChildren(frame)
+  el('workspace').classList.add('pdf-mode')
+  el('pdf-panel').hidden=false
+}
+function sendPdf(s,data){
+  if(s===active) s.pdfFrame?.contentWindow?.postMessage(data,'*')
+}
+function matchesPdf(s,layer){
+  return layer && s.localPdf && layer.hash===s.localPdf.hash &&
+    JSON.stringify(layer.pages)===JSON.stringify(s.localPdf.pages)
+}
+function pdfControls(s,ack=false){
+  const layer=s.client.pdf
+  if(s.pdfFrame && !layer && s.client.after) removePdf(s)
+  if(layer && !s.pdfFrame && !s.privatePreview && !s.blocked) openPdf(s)
+  el('pdf-start').hidden=!!s.pdfFrame || !blank(s) || !!s.transfer
+  el('pdf-start').disabled=!s.online || !!s.sending
+  if(!s.pdfFrame) return
+  const allowed=s.online && !s.blocked && !s.rotating && !s.reader
+  el('pdf-cancel').hidden=!!layer || !!s.sending
+  el('pdf-confirm').hidden=!!layer || !s.localPdf || !allowed || !!s.sending
+  if(!s.localPdf) return
+  if(!layer) {
+    el('pdf-info').textContent='Empreinte SHA-256 à confirmer · '+s.localPdf.hash
+    return
+  }
+  if(!matchesPdf(s,layer)){
+    const message='Autre révision. Verrouillez le PDF et choisissez le même original.'
+    el('pdf-info').textContent=message
+    if(!s.pdfSent) sendPdf(s,{kind:'pdf-error',message})
+    s.pdfSent='mismatch'
+    return
+  }
+  const version=s.client.after+'-'+allowed
+  if(version===s.pdfSent && !ack) return
+  s.pdfSent=version
+  el('pdf-info').textContent=layer.notes.length+' / 100 annotations · '+(allowed?'Écriture en ligne':'Lecture seule')
+  sendPdf(s,{kind:'pdf-state',...layer,writable:allowed,ack})
+}
+el('pdf-start').onclick=()=>{
+  const s=active
+  if(!blank(s) || s.pdfFrame || s.sending || s.transfer || !s.online) return
+  openPdf(s)
+  render(s)
+}
+el('pdf-cancel').onclick=()=>{
+  const s=active
+  if(!s?.pdfFrame || s.sending || s.client.pdf) return
+  removePdf(s)
+  render(s)
+}
+async function publishPdf(s,note){
+  const local=s.localPdf
+  if(!local || s.reader || s.sending || s.blocked || s.rotating || !s.online ||
+    (note ? !matchesPdf(s,s.client.pdf) : !blank(s))) return
+  s.sending=true
+  s.pdfInit=!note
+  render(s)
+  try{
+    if(note) await s.client.addPdfNote(note)
+    else await s.client.initializePdf(local)
+    if(s===active && local===s.localPdf) pdfControls(s,true)
+  }catch(error){
+    if(s!==active) return
+    if(error.status===403) stop(s,relayError(error))
+    if(local===s.localPdf) sendPdf(s,{kind:'pdf-error',message:
+      'Envoi non confirmé. Vérifiez les droits, les limites et la liste avant de réessayer.'})
+  }finally{
+    if(s===active){
+      s.sending=s.pdfInit=false
+      render(s)
+    }
+  }
+}
+el('pdf-confirm').onclick=()=>publishPdf(active)
+window.addEventListener('message',event=>{
+  const s=active, data=event.data
+  if(!s?.pdfFrame || event.source!==s.pdfFrame.contentWindow || event.origin!=='null' || !data) return
+  if(data.kind==='pdf-open' && !s.localPdf){
+    if(!/^[0-9a-f]{64}$/.test(data.hash) || !Array.isArray(data.pages) || data.pages.length>20) return
+    s.localPdf={hash:data.hash,pages:data.pages}
+    pdfControls(s)
+  }else if(data.kind==='pdf-close'){
+    s.localPdf=s.pdfSent=null
+    el('pdf-info').textContent=''
+    pdfControls(s)
+  }else if(data.kind==='pdf-add' && data.note) void publishPdf(s,data.note)
+})
