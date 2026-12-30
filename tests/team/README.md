@@ -232,7 +232,7 @@ destination="$HOME/guuu-reprise-1"
 node tests/team/browser-backup.mjs save "$kits" "$etat" "$archive"
 ```
 
-[La commande](browser-backup.mjs) crée `archive.sqlite` et `manifest.json`. Le manifeste signé Ed25519 lie l’empreinte SHA-256, le document, l’époque, la date et un identifiant aléatoire. Le dernier témoin signé remplace atomiquement `.backup-current.json` dans les kits. Ne jamais recopier le manifeste de l’archive vers le poste de confiance.
+[La commande](browser-backup.mjs) crée `archive.sqlite` et `manifest.json`. Le manifeste signé Ed25519 lie l’empreinte SHA-256, le document, l’époque, la date et un identifiant aléatoire. Le dernier témoin signé remplace atomiquement `.backup-current.json` dans les kits. Ne jamais recopier le manifeste de l’archive vers le poste de confiance. La commande `save` laisse le relais source intact. La copie reste exclusivement destinée à la consultation privée et à la restauration en quarantaine. Elle ne peut pas être activée, même en cas de perte de la source.
 
 **Consulter un ancien état.** La signature et l’intégrité restent vérifiables après expiration. [La lecture locale](browser-history.mjs) rejoue les messages de texte avec les clés de l’époque conservées par l’administrateur. Le résultat est un nouveau TXT en clair, sans commentaires, dans un dossier privé. Cette opération n’ouvre aucune écoute.
 
@@ -241,17 +241,27 @@ lecture=$(mktemp -d)
 node tests/team/browser-history.mjs "$kits" "$archive" "$lecture/note.txt"
 ```
 
-**Restaurer et décider de la remise en service.** Arrêter la source et la laisser arrêtée pour éviter deux historiques divergents. La restauration exige un dossier neuf et ne lève pas la quarantaine. Même après relance, aucune lecture ou publication distante n’est autorisée. Ne poursuivre que si le poste de confiance est à jour et qu’aucun retrait ou incident d’accès ne manque à la sauvegarde.
+**Restaurer sans rouvrir les accès.** La commande suivante exige un dossier neuf. La copie reste isolée même après redémarrage. La restauration vérifie la signature et l’intégrité sans exiger de témoin récent.
 
 ```bash
 node tests/team/browser-backup.mjs restore "$kits" "$archive" "$destination"
-# Activation hors ligne, uniquement après contrôle des droits.
-node tests/team/browser-backup.mjs activate "$kits" "$destination"
-node tests/team/browser-server.mjs --resume "$destination"
 ```
 
-L’activation exige le témoin courant de moins de 24 heures, l’égalité exacte des octets restaurés et des reçus de rotation cohérents. Elle refuse une rotation plus récente ou inachevée, même avec l’ancienne archive et son ancien témoin. Elle consomme le témoin après validation durable. Refaire une sauvegarde après reprise. En cas de refus, conserver la quarantaine. En cas de coupure avec `.backup-lock` résiduel, vérifier hors ligne l’état des dossiers et des processus avant toute intervention.
+**Transfert planifié avec arrêt définitif de la source.** Choisir ce parcours séparé uniquement pour basculer vers un nouveau relais. Arrêter la source, vérifier que les accusés sont reçus et que les droits sont à jour. La commande `transfer` crée une nouvelle archive avant de **geler durablement la source** sous verrou SQLite. Elle invalide les invitations en attente. Elle signe ensuite une attestation de gel séparée `.backup-origin.json` sur le poste de confiance. Une sauvegarde ordinaire ne produit jamais cette attestation.
 
-**Pertes possibles.** Les modifications postérieures à la sauvegarde, les files locales, les brouillons et la présence ne sont pas récupérés. Les invitations en attente doivent être recréées. Un témoin local ne détecte ni le retour simultané de tout le poste de confiance et du relais à un état ancien, ni un retrait plus récent jamais enregistré sur ce poste. Après une révocation, achever la rotation et sauvegarder avant de considérer les droits comme récupérables. Ne pas activer si la fraîcheur réelle est incertaine. Aucune garantie contre une horloge locale faussée ou un administrateur compromis.
+```bash
+transfert="$HOME/guuu-transfert-1"
+nouveau="$HOME/guuu-relais-2"
+node tests/team/browser-backup.mjs transfer "$kits" "$etat" "$transfert"
+node tests/team/browser-backup.mjs restore "$kits" "$transfert" "$nouveau"
+node tests/team/browser-backup.mjs activate "$kits" "$nouveau"
+node tests/team/browser-server.mjs --resume "$nouveau"
+```
+
+Attendre la réussite de chaque commande. L’activation hors ligne exige l’attestation de gel, le témoin courant de moins de 24 heures, l’égalité exacte des octets restaurés et des reçus de rotation cohérents. Chaque capture porte une marque aléatoire distincte. Une rotation plus récente ou inachevée interdit l’activation. La validation durable consomme les deux témoins. La source reste en quarantaine. Sauvegarder le nouveau relais après reprise.
+
+Le verrou exclusif `.backup-lock` est commun à la sauvegarde, à la rotation et à la remise des kits. Après une interruption, ne pas supprimer aveuglément le verrou ni réutiliser les répertoires de destination. Vérifier les processus et les états hors ligne. Une coupure entre le gel et la signature, la perte des attestations ou un transfert expiré peuvent empêcher toute remise en service automatique. Le texte reste accessible avec les kits et l’archive signée. Ne jamais lever manuellement la quarantaine.
+
+**Pertes possibles.** Les modifications postérieures à la sauvegarde, les files locales, les brouillons et la présence ne sont pas récupérés. Les invitations en attente doivent être recréées. Un témoin local ne détecte ni le retour simultané de tout le poste de confiance et du relais à un état ancien, ni un retrait plus récent jamais enregistré sur ce poste. Le gel préalable empêche une nouvelle révocation sur la source officielle après émission de l’attestation. Il ne protège pas contre une autre copie active créée en dehors de ce parcours. Ne pas activer si la fraîcheur réelle est incertaine. Aucune garantie contre une horloge locale faussée ou un administrateur compromis.
 
 Le [test Chromium](../browser/README.md#reprise-sur-profils-vierges) a mesuré sur une petite note fictive environ 0,3 s par commande de sauvegarde, restauration et activation, puis 1,1 s pour rouvrir la note sur un profil vierge. Ces mesures locales excluent l’intervention humaine et la distribution des kits. Elles ne fixent aucun délai garanti. Vérifier les refus avec `node --test tests/team/browser-backup.test.mjs`.

@@ -6,7 +6,7 @@ import {mkdtempSync,renameSync,readFileSync,readdirSync,rmSync,writeFileSync} fr
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {rotate} from './browser-rotate.mjs'
+import {rotate,withTrustLock} from './browser-rotate.mjs'
 import {browserState} from './browser-state.mjs'
 import {openStore} from './store.mjs'
 import {backup} from './browser-backup.mjs'
@@ -176,4 +176,16 @@ test('Transfert planifié, gel durable du relais puis activation sans la source'
     assert.throws(()=>accept(s),{status:403})
   })
   isolated(offline)
+})
+
+test('Exclusion entre sauvegarde, transfert, remise de kit et rotation',t=>{
+  const {kits,source,archive}=fixture(t)
+  withTrustLock(kits,()=>{
+    for(const mode of ['save','transfer']) assert.throws(()=>backup(mode,kits,source,archive+'-new'),{code:'EEXIST'})
+    assert.throws(()=>rotate(kits,source,1),{code:'EEXIST'})
+    assert.throws(()=>rotate(kits,source,1,undefined,undefined,'guest'),{code:'EEXIST'})
+  })
+  backup('save',kits,source,archive+'-new')
+  assert.throws(()=>backup('save',kits,source,join(kits,'nested')))
+  assert.throws(()=>backup('restore',kits,archive,join(archive,'nested')))
 })
