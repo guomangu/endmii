@@ -533,3 +533,166 @@ pub async fn revoke(client: &mut Client, s: &Scope, target: &str) -> Result<i64,
     tx.commit().await?;
     Ok(epoch)
 }
+
+/// Opaque v1 snapshot of the text stream (including Yjs rich documents).
+pub struct Snapshot {
+    pub device: String,
+    pub frontier: i64,
+    pub payload: Vec<u8>,
+    pub signature: Vec<u8>,
+}
+
+impl Snapshot {
+    fn verify(&self, s: &Scope, public_key: &[u8]) -> Result<(), Error> {
+        let key = VerifyingKey::from_bytes(public_key.try_into().map_err(|_| Error::Signature)?)
+            .map_err(|_| Error::Signature)?;
+        let sig = Signature::from_slice(&self.signature).map_err(|_| Error::Signature)?;
+        let bytes = serde_json::to_vec(&(
+            "GUUU-team-snapshot-v1",
+            &s.org,
+            &s.space,
+            &s.doc,
+            &self.device,
+            s.epoch,
+            s.generation,
+            self.frontier,
+            "text",
+            1,
+            STANDARD.encode(&self.payload),
+        ))
+        .map_err(|_| Error::Invalid)?;
+        key.verify_strict(&bytes, &sig)
+            .map_err(|_| Error::Signature)
+    }
+}
+
+pub async fn snapshot_session(
+    client: &mut Client,
+    digest: &[u8],
+    s: &Scope,
+    snap: &Snapshot,
+) -> Result<(), Error> {
+    if snap.device != s.device
+        || snap.frontier < 1
+        || !(29..=675000).contains(&snap.payload.len())
+        || snap.signature.len() != 64
+    {
+        return Err(Error::Invalid);
+    }
+    let tx = client.transaction().await?;
+    let access = authorize(&tx, Some(digest), s).await?;
+    if !matches!(access.role.as_str(), "admin" | "editor") {
+        return Err(Error::Forbidden);
+    }
+    let args: &[&(dyn tokio_postgres::types::ToSql + Sync)] =
+        &[&s.org, &s.space, &s.doc, &s.generation];
+    let first = tx
+        .query_opt(
+            "SELECT version FROM public.messages WHERE org=$1 AND space=$2 AND doc=$3
+        AND generation=$4 AND channel='text' AND seq=1",
+            args,
+        )
+        .await?
+        .ok_or(Error::Conflict)?;
+    if !matches!(first.try_get::<_, i32>(0)?, 1..=3) {
+        return Err(Error::Conflict);
+    }
+    snap.verify(s, &access.public_key)?;
+    // Sequence numbers are positive and unique. Count and max together
+    // prove the prefix is contiguous under the same lock used for appends.
+    if snap.frontier != access.head {
+        return Err(Error::Conflict);
+    }
+    let row = tx
+        .query_one(
+            "SELECT count(*),coalesce(max(seq),0) FROM public.messages
+        WHERE org=$1 AND space=$2 AND doc=$3 AND generation=$4 AND channel='text'",
+            args,
+        )
+        .await?;
+    if row.try_get::<_, i64>(0)? != access.head || row.try_get::<_, i64>(1)? != access.head {
+        return Err(Error::Conflict);
+    }
+    let previous = tx
+        .query_opt(
+            "SELECT frontier,epoch,device,payload,signature FROM public.snapshots
+        WHERE org=$1 AND space=$2 AND doc=$3 AND generation=$4 AND channel='text' FOR UPDATE",
+            args,
+        )
+        .await?;
+    let mut retry = false;
+    if let Some(old) = previous {
+        let frontier: i64 = old.try_get("frontier")?;
+        let epoch: i64 = old.try_get("epoch")?;
+        if frontier > snap.frontier || epoch > s.epoch {
+            return Err(Error::Conflict);
+        }
+        retry = frontier == snap.frontier && epoch == s.epoch;
+        if retry
+            && (old.try_get::<_, String>("device")? != s.device
+                || old.try_get::<_, Vec<u8>>("signature")? != snap.signature
+                || old.try_get::<_, Vec<u8>>("payload")? != snap.payload)
+        {
+            return Err(Error::Conflict);
+        }
+    }
+    if !retry {
+        tx.execute("INSERT INTO public.snapshots
+            (org,space,doc,generation,channel,frontier,device,epoch,version,payload,signature,public_key)
+            VALUES ($1,$2,$3,$4,'text',$5,$6,$7,1,$8,$9,$10)
+            ON CONFLICT (org,space,doc,generation,channel) DO UPDATE SET
+            frontier=excluded.frontier,device=excluded.device,epoch=excluded.epoch,
+            payload=excluded.payload,signature=excluded.signature,public_key=excluded.public_key",
+            &[&s.org,&s.space,&s.doc,&s.generation,&snap.frontier,&s.device,&s.epoch,
+              &snap.payload,&snap.signature,&access.public_key]).await?;
+    }
+    check_time(&tx, Some(digest)).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn latest_session(
+    client: &mut Client,
+    digest: &[u8],
+    s: &Scope,
+) -> Result<Option<Snapshot>, Error> {
+    let tx = client.transaction().await?;
+    let access = authorize(&tx, Some(digest), s).await?;
+    let record = tx
+        .query_opt(
+            "SELECT p.frontier,p.device,p.payload,p.signature,p.public_key
+        FROM public.snapshots p
+        JOIN public.members m ON m.org=p.org AND m.space=p.space AND m.device=p.device
+        JOIN public.devices d ON d.org=p.org AND d.device=p.device AND d.public_key=p.public_key
+        JOIN public.messages first_msg ON first_msg.org=p.org AND first_msg.space=p.space
+            AND first_msg.doc=p.doc AND first_msg.generation=p.generation
+            AND first_msg.channel=p.channel AND first_msg.seq=1
+        WHERE p.org=$1 AND p.space=$2 AND p.doc=$3 AND p.generation=$4 AND p.channel='text'
+            AND p.epoch=$5 AND p.version=1 AND p.frontier<=$6 AND first_msg.version IN (1,2,3)
+            AND NOT m.revoked AND m.role IN ('admin','editor') FOR SHARE OF m,d",
+            &[
+                &s.org,
+                &s.space,
+                &s.doc,
+                &s.generation,
+                &s.epoch,
+                &access.head,
+            ],
+        )
+        .await?;
+    let result = if let Some(row) = record {
+        let snap = Snapshot {
+            device: row.try_get("device")?,
+            frontier: row.try_get("frontier")?,
+            payload: row.try_get("payload")?,
+            signature: row.try_get("signature")?,
+        };
+        snap.verify(s, row.try_get("public_key")?)?;
+        Some(snap)
+    } else {
+        None
+    };
+    check_time(&tx, Some(digest)).await?;
+    tx.commit().await?;
+    Ok(result)
+}

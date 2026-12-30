@@ -11,7 +11,8 @@ use axum::{
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use guuu_collaboration::{
-    Error, Operation, Scope, append_session, initialize_session, pull_session,
+    Error, Operation, Scope, Snapshot, append_session, initialize_session, latest_session,
+    pull_session, snapshot_session,
 };
 use hyper::server::conn::http1;
 use hyper_util::{rt::TokioIo, service::TowerToHyperService};
@@ -253,6 +254,8 @@ async fn serve() -> Result<(), Status> {
         .route("/initialize", post(initialize))
         .route("/append", post(append))
         .route("/pull", post(pull))
+        .route("/snapshot", post(snapshot))
+        .route("/latest", post(latest))
         .with_state(relay.clone());
     let routes = login::install(routes, relay)?;
     println!("http://{host}");
@@ -284,4 +287,97 @@ async fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => ExitCode::FAILURE,
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SnapshotRequest {
+    org: String,
+    space: String,
+    doc: String,
+    device: String,
+    epoch: i64,
+    generation: i64,
+    channel: String,
+    frontier: i64,
+    v: i32,
+    cipher: String,
+    signature: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LatestRequest {
+    org: String,
+    space: String,
+    doc: String,
+    device: String,
+    epoch: i64,
+    generation: i64,
+    channel: String,
+}
+
+async fn snapshot(State(relay): State<Relay>, req: Request) -> Result<Json<Value>, Status> {
+    let digest = authorize(&req, &relay.host)?;
+    let bytes = to_bytes(req.into_body(), 902_048)
+        .await
+        .map_err(|_| Status::PAYLOAD_TOO_LARGE)?;
+    let p: SnapshotRequest = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+    if p.epoch > SAFE_MAX
+        || p.generation > SAFE_MAX
+        || p.frontier > SAFE_MAX
+        || p.channel != "text"
+        || p.v != 1
+        || p.signature.len() != 88
+        || p.cipher.len() > 900_000
+    {
+        return Err(INVALID);
+    }
+    let scope = Scope {
+        org: p.org,
+        space: p.space,
+        doc: p.doc,
+        device: p.device,
+        subject: String::new(),
+        epoch: p.epoch,
+        generation: p.generation,
+    };
+    let snap = Snapshot {
+        device: scope.device.clone(),
+        frontier: p.frontier,
+        payload: STANDARD.decode(p.cipher).map_err(|_| INVALID)?,
+        signature: STANDARD.decode(p.signature).map_err(|_| INVALID)?,
+    };
+    let mut db = relay.connect().await?;
+    snapshot_session(&mut db, &digest, &scope, &snap)
+        .await
+        .map_err(status)?;
+    Ok(Json(json!({"frontier":snap.frontier})))
+}
+
+async fn latest(State(relay): State<Relay>, req: Request) -> Result<Json<Value>, Status> {
+    let digest = authorize(&req, &relay.host)?;
+    let bytes = to_bytes(req.into_body(), 2048)
+        .await
+        .map_err(|_| Status::PAYLOAD_TOO_LARGE)?;
+    let p: LatestRequest = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+    if p.epoch > SAFE_MAX || p.generation > SAFE_MAX || p.channel != "text" {
+        return Err(INVALID);
+    }
+    let scope = Scope {
+        org: p.org,
+        space: p.space,
+        doc: p.doc,
+        device: p.device,
+        subject: String::new(),
+        epoch: p.epoch,
+        generation: p.generation,
+    };
+    let mut db = relay.connect().await?;
+    let snapshot=latest_session(&mut db,&digest,&scope).await.map_err(status)?.map(|snap|{
+        json!({"org":scope.org,"space":scope.space,"doc":scope.doc,"device":snap.device,
+            "generation":scope.generation,"epoch":scope.epoch,"frontier":snap.frontier,
+            "channel":"text","v":1,"cipher":STANDARD.encode(snap.payload),"signature":STANDARD.encode(snap.signature)})
+    });
+    Ok(Json(json!({"snapshot":snapshot})))
 }
