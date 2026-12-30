@@ -114,15 +114,22 @@ test('Refus des bases et manifestes altérés',t=>{
 })
 
 test('Les reçus de rotation interdisent de réactiver une ancienne paire archive et témoin',t=>{
-  const {kits,source,dest,witness,restore,activate,run,ctx,token}=fixture(t)
-  const bytes=readFileSync(witness)
-  run(source,s=>s.revoke(token,{...ctx,target:'bob'}))
-  rotate(kits,source,1)
-  writeFileSync(witness,bytes,{mode:0o600})
+  const {kits,archive,dest,witness,restore,activate,run,ctx,token}=fixture(t,'transfer')
+  const origin=join(kits,'.backup-origin.json')
+  const bytes=readFileSync(witness),proof=readFileSync(origin)
   restore()
-  isolated(dest)
-  assert.throws(activate)
-  isolated(dest)
+  activate()
+  run(dest,s=>s.revoke(token,{...ctx,target:'bob'}))
+  rotate(kits,dest,1)
+  // Even rolling back both valid, independent transfer receipts cannot
+  // authorize a previous epoch while the newer rotation receipt exists.
+  writeFileSync(witness,bytes,{mode:0o600})
+  writeFileSync(origin,proof,{mode:0o600})
+  const obsolete=dest+'-old'
+  backup('restore',kits,archive,obsolete)
+  isolated(obsolete)
+  assert.throws(()=>backup('activate',kits,obsolete))
+  isolated(obsolete)
 })
 
 test('Sauvegarde standard sans source vérifiable, maintien en quarantaine',t=>{
