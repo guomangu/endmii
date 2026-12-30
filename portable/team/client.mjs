@@ -1,0 +1,684 @@
+import {signMessage,verifyMessage,signSnapshot,verifySnapshot,base64,decode64} from './web-signatures.mjs'
+import * as Y from './yjs.mjs'
+import {seal,unseal,randomId,sha256} from '../crypto.js'
+
+function check(ok) {
+  if (!ok) throw new Error('Message collaboratif invalide')
+}
+const positive = n => Number.isSafeInteger(n) && n > 0
+const label = v => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v)
+function context({org,space,doc,device,epoch,generation,channel,operation,v}) {
+  return JSON.stringify(['team',org,space,doc,device,epoch,generation,channel,operation,v])
+}
+
+function snapshotContext({org,space,doc,device,epoch,generation,channel,frontier,v}) {
+  return JSON.stringify(['team-snapshot',org,space,doc,device,epoch,generation,channel,frontier,v])
+}
+function sameBytes(a,b) {
+  return a.length===b.length && a.every((byte,i)=>byte===b[i])
+}
+
+function provenance(name,format,revision,text) {
+  check(typeof name==='string' && name.length<=1024 && name.trim() && name.isWellFormed() && !name.includes('\0'))
+  check((format==='txt' || format==='md') && typeof revision==='string' && /^[a-f0-9]{64}$/.test(revision))
+  check(typeof text==='string' && text.length<=64000 && text.isWellFormed() && !text.includes('\0'))
+}
+
+// v2 is a complete, standalone initial string. Re-encoding that string with
+// the same client ID rejects hidden metadata, dependencies and trailing bytes.
+function initialUpdate(text,clientID) {
+  const doc=new Y.Doc()
+  try {
+    if(clientID!==undefined) doc.clientID=clientID
+    if(text) doc.getText('text').insert(0,text)
+    return Y.encodeStateAsUpdate(doc)
+  } finally { doc.destroy() }
+}
+
+function openInitial(bytes) {
+  const plain=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)
+  const {update,name,format,revision}=JSON.parse(plain)
+  check(typeof update==='string' && update.length<=260000 &&
+    plain===JSON.stringify({update,name,format,revision}))
+  const content=decode64(update)
+  const {structs,ds}=Y.decodeUpdate(content)
+  check(!ds.clients.size && structs.length<=1)
+  const [item]=structs
+  check(!item || item.content instanceof Y.ContentString)
+  const text=item ? item.content.str : ''
+  provenance(name,format,revision,text)
+  check(sameBytes(content,initialUpdate(text,item?.id.client)))
+  return {update:content,origin:Object.freeze({name,format,revision})}
+}
+
+function commentText(text) {
+  check(typeof text==='string' && text.length<=2000 && text.trim() && text.isWellFormed() && !text.includes('\0'))
+}
+
+function anchor(text,index,assoc) {
+  return base64(Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text,index,assoc)))
+}
+
+function relative(encoded,assoc) {
+  check(typeof encoded==='string' && encoded.length<=64)
+  const bytes=decode64(encoded)
+  const position=Y.decodeRelativePosition(bytes)
+  const id=position.item
+  check(id && position.assoc===assoc && Number.isSafeInteger(id.client) && id.client>=0 &&
+    Number.isSafeInteger(id.clock) && id.clock>=0 && sameBytes(Y.encodeRelativePosition(position),bytes))
+  return position
+}
+
+// Un journal par appareil et document. Par défaut sa durée de vie est celle
+// de la session. Un Map réutilisé permet de rejouer les enveloppes au sync.
+export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys,commentKeys,presenceKeys,privateKey,authors,request,role,proof,outbox=new Map(),canReceive=()=>true,onReceive}) {
+  const channel = 'text'
+  const trusted = new Map(authors)
+  const ring = new Map(keys)
+  const commentRing = commentKeys instanceof Map ? new Map(commentKeys) : new Map()
+  const presenceRing = presenceKeys instanceof Map ? new Map(presenceKeys) : new Map()
+  const threads = new Map(), commentIds = new Set()
+  let commentAfter = 0
+  function requireWrite(comments=false) {
+    if (role!==undefined && !['editor','admin'].includes(role) && !(comments && role==='commenter'))
+      throw Object.assign(Error('Écriture interdite'),{status:403})
+  }
+  check([org,space,doc,device].every(label) && positive(epoch) && positive(generation) && ring.has(epoch))
+  const scope = {org,space,doc,generation,channel}
+  let state = new Y.Doc(), after = 0, tail = Promise.resolve()
+  // Mirror verified updates instead of serializing the entire document for
+  // each keystroke. A failed staging attempt invalidates only the mirror.
+  let trial = new Y.Doc()
+  function receive(update) {
+    active()
+    Y.applyUpdate(state,update)
+    if (trial) Y.applyUpdate(trial,update)
+  }
+  let seen = new Set(), snapshotVerifiedLocally=false, initialization, source=null
+  function active() {
+    if (!state) throw new Error('Client fermé')
+  }
+  function serialize(fn) {
+    const task = tail.then(() => { active(); return fn() })
+    tail = task.catch(() => {})
+    return task
+  }
+
+  async function decrypt(message) {
+    check(Object.entries(scope).every(([k,v]) => message[k] === v))
+    check((message.v===1 || (message.v===2 && message.seq===1)) && label(message.device) && positive(message.epoch) &&
+      message.epoch <= epoch && ring.has(message.epoch) &&
+      typeof message.operation === 'string' && /^[a-f0-9]{64}$/.test(message.operation))
+    check(typeof message.cipher === 'string' && message.cipher.length <= 900000)
+    check(await verifyMessage(message,trusted.get(message.device)))
+    active()
+    const bytes = decode64(message.cipher)
+    const update = await unseal(ring.get(message.epoch),bytes,context(message))
+    active()
+    if (message.v===2) {
+      try { return openInitial(update) } finally { update.fill(0) }
+    }
+    const {structs,ds} = Y.decodeUpdate(update)
+    // Insertions et suppressions de texte brut uniquement.
+    check((ds.clients.size > 0 || structs.length > 0) && structs.every(item =>
+      item.content instanceof Y.ContentString && (item.parent === null || item.parent === channel)))
+    return {update}
+  }
+
+  function initialize({name,format,revision,text}) {
+    const expectedEpoch=epoch
+    function guard() {
+      active()
+      check(epoch===expectedEpoch && !after && !seen.size && !outbox.size && !initialization)
+    }
+    return serialize(async()=>{
+      guard()
+      requireWrite()
+      check(sameBytes(Y.encodeStateAsUpdate(state),new Uint8Array([0,0])))
+      provenance(name,format,revision,text)
+      const body={...scope,device,epoch,operation:randomId(),v:2}
+      const update=base64(initialUpdate(text))
+      const bytes=new TextEncoder().encode(JSON.stringify({update,name,format,revision}))
+      try {
+        body.cipher=base64(await seal(ring.get(epoch),bytes,context(body)))
+      } finally { bytes.fill(0) }
+      guard()
+      check(body.cipher.length<=900000)
+      body.signature=await signMessage(body,privateKey)
+      guard()
+      check(await verifyMessage(body,trusted.get(device)))
+      guard()
+      // Reuse the same operation and signature on an ambiguous network failure.
+      // Never put this envelope in the ordinary editable append queue.
+      let result
+      try {
+        result=await request('initialize',token,{...body})
+      } catch(error) {
+        guard()
+        if(error?.name==='AbortError' || (error?.status && error.status<500)) throw error
+        result=await request('initialize',token,{...body})
+      }
+      guard()
+      check(result.seq===1)
+      initialization=body.signature
+      return result.seq
+    })
+  }
+
+  function replace(index,length,value) {
+    return serialize(async () => {
+      requireWrite()
+      check(!initialization)
+      const text = state.getText(channel)
+      check(Number.isSafeInteger(index) && index >= 0 && index <= text.length &&
+        Number.isSafeInteger(length) && length >= 0 && index+length <= text.length &&
+        typeof value === 'string' && (length > 0 || value.length > 0) && value.isWellFormed() &&
+        new TextEncoder().encode(value).length <= 640*1024)
+      check(!(index && index < text.length && /[\uDC00-\uDFFF]/.test(text.toString()[index])))
+      check(!(index+length < text.length && /[\uDC00-\uDFFF]/.test(text.toString()[index+length])))
+      const message = {...scope,device,epoch,operation:randomId(),v:1}
+      // Préparer sur une copie pour ne pas afficher une opération dont
+      // le chiffrement ou la mise en file aurait échoué.
+      try {
+        if (!trial) {
+          trial = new Y.Doc()
+          Y.applyUpdate(trial,Y.encodeStateAsUpdate(state))
+        }
+        let update
+        const collect = bytes => { update = bytes }
+        trial.on('update',collect)
+        try {
+          trial.transact(()=>{
+            if (length) trial.getText(channel).delete(index,length)
+            if (value) trial.getText(channel).insert(index,value)
+          })
+        } finally { trial.off('update',collect) }
+        const cipher = await seal(ring.get(message.epoch),update,context(message))
+        active()
+        check(cipher.length <= 675000)
+        message.cipher = base64(cipher)
+        message.signature = await signMessage(message,privateKey)
+        active()
+        check(await verifyMessage(message,trusted.get(device)))
+        active()
+        Object.freeze(message)
+        if (outbox.browser===true) {
+          await outbox.set(message.operation,message,trial.getText(channel).toString())
+          active()
+        } else outbox.set(message.operation,message)
+        Y.applyUpdate(state,update)
+      } catch (error) {
+        trial?.destroy()
+        trial = null
+        throw error
+      }
+    })
+  }
+
+  function sync() {
+    return serialize(async () => {
+      if (outbox.browser===true && outbox.size) {
+        // Revalidate current access before sending any queued ciphertext. This
+        // request only gates replay. The normal pull consumes verified messages.
+        const {messages}=await request('pull',token,{...scope,device,epoch,after})
+        active()
+        check(Array.isArray(messages) && messages.length<=128)
+        if (!canReceive()) return
+      }
+      for (const [id,queued] of outbox) {
+        const message = {...queued}
+        check(message.v===1 && id === message.operation && message.device === device)
+        const {update} = await decrypt(message)
+        active()
+        if (outbox.browser===true && !canReceive()) return
+        receive(update)
+        if (message.epoch !== epoch) throw new Error('Opération en attente d’une ancienne époque')
+        const result = await request('append',token,{...message})
+        active()
+        check(positive(result.seq))
+        if (outbox.browser===true) {
+          await outbox.delete(id)
+          active()
+        } else outbox.delete(id)
+      }
+      for (;;) {
+        const {messages} = await request('pull',token,{...scope,device,epoch,after})
+        active()
+        check(Array.isArray(messages) && messages.length <= 128)
+        if(initialization) check(messages[0]?.signature===initialization)
+        for (const entry of messages) {
+          const message = {...entry}
+          const id = JSON.stringify([message.epoch,message.device,message.operation])
+          check(message.seq === after+1 && !seen.has(id))
+          const {update,origin} = await decrypt(message)
+          active()
+          if (!canReceive()) return
+          receive(update)
+          if(origin) source=origin
+          initialization=undefined
+          seen.add(id)
+          after++
+          onReceive?.(state.getText(channel).toString())
+        }
+        if (messages.length < 128) break
+      }
+    })
+  }
+
+  // Comments have an independent signed stream. Only relative character IDs
+  // enter the encrypted body. Author identity comes from the verified envelope.
+  const commentScope={...scope,channel:'comment'}
+  function commentKey(version) {
+    const key=commentRing.get(version)
+    check(key?.algorithm?.name==='AES-GCM' && key!==ring.get(version))
+    return key
+  }
+
+  function commentGuard(expected) {
+    active()
+    check(epoch===expected)
+  }
+
+  async function readComments(expected) {
+    for (;;) {
+      commentGuard(expected)
+      const {messages}=await request('pull',token,{...commentScope,device,epoch,after:commentAfter})
+      commentGuard(expected)
+      check(Array.isArray(messages) && messages.length<=128)
+      for(const entry of messages) {
+        const body={...entry}
+        const {operation:id,device:author}=body
+        check(Object.entries(commentScope).every(([k,v])=>body[k]===v))
+        check(body.seq===commentAfter+1 && body.v===1 && label(author) &&
+          positive(body.epoch) && body.epoch<=expected &&
+          typeof id==='string' && /^[a-f0-9]{64}$/.test(id) && !commentIds.has(id))
+        check(typeof body.cipher==='string' && body.cipher.length<=18000)
+        check(await verifyMessage(body,trusted.get(author)))
+        commentGuard(expected)
+        const bytes=await unseal(commentKey(body.epoch),decode64(body.cipher),context(body))
+        try {
+          commentGuard(expected)
+          const plain=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)
+          const {parent,start,end,text}=JSON.parse(plain)
+          commentText(text)
+          if(parent===null) {
+            check(plain===JSON.stringify({parent,start,end,text}))
+            threads.set(id,{id,device:author,text,start:relative(start,0),end:relative(end,-1),replies:[]})
+          } else {
+            check(plain===JSON.stringify({parent,text}) && threads.has(parent))
+            threads.get(parent).replies.push({device:author,text})
+          }
+          commentIds.add(id)
+          commentAfter++
+        } finally { bytes.fill(0) }
+      }
+      if(messages.length<128) return
+    }
+  }
+
+  function syncComments() {
+    const expected=epoch
+    return serialize(()=>readComments(expected))
+  }
+
+  function sendComment(parent,start,end,text) {
+    const expected=epoch
+    return serialize(async()=>{
+      commentGuard(expected)
+      requireWrite(true)
+      commentText(text)
+      let payload
+      if(parent===null) {
+        const source=state.getText(channel)
+        check(!outbox.size && Number.isSafeInteger(start) && Number.isSafeInteger(end) &&
+          start>=0 && start<end && end<=source.length)
+        check(source.toString().slice(start,end).isWellFormed())
+        payload={parent,start:anchor(source,start,0),end:anchor(source,end,-1),text}
+      } else {
+        check(threads.has(parent))
+        payload={parent,text}
+      }
+      const body={...commentScope,device,epoch,operation:randomId(),v:1}
+      const bytes=new TextEncoder().encode(JSON.stringify(payload))
+      try {
+        body.cipher=base64(await seal(commentKey(expected),bytes,context(body)))
+      } finally { bytes.fill(0) }
+      commentGuard(expected)
+      body.signature=await signMessage(body,privateKey)
+      commentGuard(expected)
+      check(await verifyMessage(body,trusted.get(device)))
+      commentGuard(expected)
+      const result=await request('append',token,{...body})
+      commentGuard(expected)
+      check(positive(result.seq))
+      await readComments(expected)
+      commentGuard(expected)
+      check(commentIds.has(body.operation))
+      return body.operation
+    })
+  }
+
+  function comments() {
+    active()
+    const source=state.getText(channel)
+    return [...threads.values()].map(({id,device,text,start,end,replies})=>{
+      const a=Y.createAbsolutePositionFromRelativePosition(start,state)
+      const b=Y.createAbsolutePositionFromRelativePosition(end,state)
+      // Replacement text must not inherit a thread after both original
+      // boundary characters were deleted, even if indices still span text.
+      const detached=a?.type!==source || b?.type!==source || a.index>=b.index ||
+        (Y.getItem(state.store,start.item).deleted && Y.getItem(state.store,end.item).deleted)
+      return {id,device,text,detached,start:detached?null:a.index,end:detached?null:b.index,
+        replies:replies.map(reply=>({...reply}))}
+    })
+  }
+
+  // Ephemeral signed positions use neither the text queue nor its sequence.
+  const presenceScope={...scope,channel:'presence'}
+  let lastTime=0
+  function selection(start,end) {
+    if(start===null && end===null) return null
+    const source=state.getText(channel)
+    check(Number.isSafeInteger(start) && Number.isSafeInteger(end) &&
+      start>=0 && start<=end && end<=source.length)
+    const value=source.toString()
+    check(!/[\uDC00-\uDFFF]/.test(value.charAt(start)) && !/[\uDC00-\uDFFF]/.test(value.charAt(end)))
+    if(!source.length) return null
+    if(start===end){
+      const assoc=start===source.length ? -1 : 0
+      return [anchor(source,start,assoc),assoc]
+    }
+    return [anchor(source,start,0),anchor(source,end,-1)]
+  }
+
+  function resolveSelection(pair) {
+    const missing={start:null,end:null}
+    if(pair===null) return missing
+    check(Array.isArray(pair) && pair.length===2)
+    const cursor=pair[1]===0 || pair[1]===-1
+    const first=relative(pair[0],cursor?pair[1]:0)
+    const last=cursor?first:relative(pair[1],-1)
+    const a=Y.createAbsolutePositionFromRelativePosition(first,state)
+    const b=Y.createAbsolutePositionFromRelativePosition(last,state)
+    const source=state.getText(channel)
+    if(a?.type!==source || b?.type!==source || (!cursor && a.index>=b.index) ||
+       (Y.getItem(state.store,first.item).deleted && Y.getItem(state.store,last.item).deleted)) return missing
+    return {start:a.index,end:b.index}
+  }
+
+  async function exchangePresence(start,end,leave=false) {
+    active()
+    const expected=epoch
+    const key=presenceRing.get(epoch)
+    check(key?.algorithm?.name==='AES-GCM' && key!==ring.get(epoch) && key!==commentRing.get(epoch))
+    const pair=leave?null:selection(start,end)
+    for(let attempt=0;Date.now()<=lastTime;attempt++){
+      check(attempt<10)
+      await new Promise(resolve=>setTimeout(resolve,1))
+      commentGuard(expected)
+    }
+    lastTime=Date.now()
+    const body={...presenceScope,device,epoch,operation:String(lastTime),v:1}
+    check(/^\d{13}$/.test(body.operation))
+    body.cipher=leave?'leave':base64(await seal(key,new TextEncoder().encode(JSON.stringify(pair)),context(body)))
+    commentGuard(expected)
+    body.signature=await signMessage(body,privateKey)
+    commentGuard(expected)
+    check(await verifyMessage(body,trusted.get(device)))
+    commentGuard(expected)
+    const {messages}=await request('presence',token,{...body})
+    commentGuard(expected)
+    if(leave) return []
+    check(Array.isArray(messages) && messages.length<=127 && messages.length<=trusted.size)
+    const peers=new Map()
+    for(const entry of messages){
+      const remote={...entry}
+      check(Object.keys(remote).length===11 && Object.entries(presenceScope).every(([k,v])=>remote[k]===v))
+      check(remote.epoch===expected && remote.v===1 && remote.device!==device &&
+        trusted.has(remote.device) && !peers.has(remote.device))
+      check(typeof remote.operation==='string' && /^\d{13}$/.test(remote.operation) &&
+        Number(remote.operation)<=Date.now())
+      check(typeof remote.cipher==='string' && remote.cipher.length<=512)
+      check(await verifyMessage(remote,trusted.get(remote.device)))
+      commentGuard(expected)
+      const expires=Number(remote.operation)+6000
+      if(expires<=Date.now()) continue
+      const bytes=await unseal(key,decode64(remote.cipher),context(remote))
+      commentGuard(expected)
+      peers.set(remote.device,{expires,pair:JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))})
+    }
+    return [...peers].filter(([,p])=>p.expires>Date.now()).map(([device,{expires,pair}])=>
+      ({device,expires,...resolveSelection(pair)}))
+  }
+
+  function snapshotGuard(expectedEpoch) {
+    active()
+    check(epoch===expectedEpoch && !outbox.size && !initialization && canReceive())
+  }
+
+  // A cache miss requires rebuilding the entire signed journal prefix and
+  // comparing its canonical state before applying the snapshot to Yjs.
+  async function verifyPrefix(frontier,expected,guard) {
+    const replay = new Y.Doc(), identities = new Set()
+    let cursor = 0, source=null
+    try {
+      while (cursor<frontier) {
+        guard()
+        const {messages}=await request('pull',token,{...scope,device,epoch,after:cursor})
+        guard()
+        check(Array.isArray(messages) && messages.length>0 && messages.length<=128)
+        for (const entry of messages) {
+          if (cursor===frontier) break
+          const message={...entry}
+          const id=JSON.stringify([message.epoch,message.device,message.operation])
+          check(message.seq===cursor+1 && !identities.has(id))
+          const {update,origin}=await decrypt(message)
+          if(origin) source=origin
+          guard()
+          Y.applyUpdate(replay,update)
+          identities.add(id)
+          cursor++
+        }
+      }
+      check(!replay.store.pendingStructs && !replay.store.pendingDs)
+      check(sameBytes(Y.encodeStateAsUpdate(replay),expected))
+      return {identities,source}
+    } finally { replay.destroy() }
+  }
+
+  // The cache authenticates entries against this exact binding. It is never
+  // an authorization source or a replacement for snapshot signature checks.
+  async function proofBinding(body,guard) {
+    if(!proof || !['admin','editor','reader','commenter'].includes(role)) return null
+    const directory=[...trusted].sort(([a],[b])=>a<b?-1:a>b?1:0)
+    if(!directory.every(([id,pem])=>label(id) && typeof pem==='string')) return null
+    const fields=['org','space','doc','device','epoch','generation','frontier','channel','v','cipher','signature']
+    const digest=await sha256(JSON.stringify(fields.map(field=>body[field])))
+    guard()
+    // Bump with the pinned dependency or any change to the prefix verifier.
+    return JSON.stringify(['GUUU-team-proof-v3','13.6.33',org,space,doc,generation,epoch,
+      channel,device,role,directory,digest])
+  }
+
+  async function cachedPrefix(binding,frontier,guard) {
+    if(!binding) return null
+    guard()
+    try {
+      const entries=await proof.read(binding)
+      guard()
+      if(!Array.isArray(entries) || entries.length<frontier || entries.length>frontier+18) return null
+      let source=null
+      if(entries.length>frontier) {
+        const cipher=entries.slice(frontier).map((chunk,i)=>{
+          check(typeof chunk==='string' && chunk.length<=512 && chunk.startsWith(i+':'))
+          return chunk.slice(chunk.indexOf(':')+1)
+        }).join('')
+        const bytes=await unseal(ring.get(epoch),decode64(cipher),binding)
+        try {
+          guard()
+          const {name,format,revision}=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
+          provenance(name,format,revision,'')
+          source=Object.freeze({name,format,revision})
+        } finally { bytes.fill(0) }
+      }
+      const identities=new Set()
+      for(const id of entries.slice(0,frontier)) {
+        check(typeof id==='string' && id.length<=256 && !identities.has(id))
+        const [version,author,operation]=JSON.parse(id)
+        check(positive(version) && version<=epoch && ring.has(version) &&
+          label(author) && trusted.has(author) &&
+          typeof operation==='string' && /^[a-f0-9]{64}$/.test(operation) &&
+          JSON.stringify([version,author,operation])===id)
+        identities.add(id)
+      }
+      check(identities.size===frontier)
+      return {identities,source}
+    } catch {
+      guard()
+      return null
+    }
+  }
+
+  async function remember(binding,{identities,source},guard) {
+    if(!binding) return
+    guard()
+    try {
+      const entries=[...identities]
+      if(source) {
+        // Keep each proof record within the browser cache's 512-character limit.
+        const bytes=new TextEncoder().encode(JSON.stringify(source))
+        try {
+          const cipher=base64(await seal(ring.get(epoch),bytes,binding))
+          guard()
+          for(let i=0;i<cipher.length;i+=500) entries.push(i/500+':'+cipher.slice(i,i+500))
+        } finally { bytes.fill(0) }
+      }
+      await proof.write(binding,entries)
+    }
+    catch { /* Quota or cache failures never invalidate a verified replay. */ }
+    guard()
+  }
+
+  function saveSnapshot() {
+    const expectedEpoch=epoch
+    const guard=()=>snapshotGuard(expectedEpoch)
+    return serialize(async()=>{
+      guard()
+      requireWrite()
+      check(positive(after))
+      check(!state.store.pendingStructs && !state.store.pendingDs)
+      const body={...scope,device,epoch,frontier:after,v:1}
+      const bytes=Y.encodeStateAsUpdate(state)
+      try {
+        check(bytes.length+29<=675000)
+        const prefix=await verifyPrefix(after,bytes,guard)
+        guard()
+        body.cipher=base64(await seal(ring.get(epoch),bytes,snapshotContext(body)))
+        guard()
+        body.signature=await signSnapshot(body,privateKey)
+        guard()
+        check(await verifySnapshot(body,trusted.get(device)))
+        guard()
+        const result=await request('snapshot',token,{...body})
+        guard()
+        check(result.frontier===after)
+        const binding=await proofBinding(body,guard)
+        await remember(binding,prefix,guard)
+        guard()
+        return after
+      } finally { bytes.fill(0) }
+    })
+  }
+
+  function restoreSnapshot() {
+    const expectedEpoch=epoch
+    const guard=()=>snapshotGuard(expectedEpoch)
+    return serialize(async()=>{
+      guard()
+      check(after===0 && !seen.size && sameBytes(Y.encodeStateAsUpdate(state),new Uint8Array([0,0])))
+      const {snapshot}=await request('latest',token,{...scope,device,epoch})
+      guard()
+      if (snapshot===null) return 0
+      const body={...snapshot}
+      check(Object.keys(body).length===11)
+      check(Object.entries(scope).every(([k,v])=>body[k]===v))
+      check(body.v===1 && label(body.device) && body.epoch===epoch && positive(body.frontier))
+      check(typeof body.cipher==='string' && body.cipher.length<=900000)
+      check(await verifySnapshot(body,trusted.get(body.device)))
+      guard()
+      const bytes=await unseal(ring.get(epoch),decode64(body.cipher),snapshotContext(body))
+      let candidate,mirror
+      try {
+        guard()
+        const binding=await proofBinding(body,guard)
+        const cached=await cachedPrefix(binding,body.frontier,guard)
+        guard()
+        const prefix=cached ?? await verifyPrefix(body.frontier,bytes,guard)
+        guard()
+        candidate=new Y.Doc()
+        mirror=new Y.Doc()
+        Y.applyUpdate(candidate,bytes)
+        Y.applyUpdate(mirror,bytes)
+        check(!candidate.store.pendingStructs && !candidate.store.pendingDs)
+        check(sameBytes(Y.encodeStateAsUpdate(candidate),bytes))
+        if(!cached) await remember(binding,prefix,guard)
+        guard()
+        snapshotVerifiedLocally=!!cached
+        state.destroy()
+        trial?.destroy()
+        state=candidate
+        trial=mirror
+        candidate=mirror=null
+        source=prefix.source
+        seen=prefix.identities
+        after=body.frontier
+        return after
+      } finally {
+        candidate?.destroy()
+        mirror?.destroy()
+        bytes.fill(0)
+      }
+    })
+  }
+
+  return {
+    insert:(index,value) => replace(index,0,value),replace,sync,initialize,saveSnapshot,restoreSnapshot,
+    presence:(start=null,end=null)=>exchangePresence(start,end),
+    leave:()=>exchangePresence(null,null,true),
+    comment:(start,end,text)=>sendComment(null,start,end,text),
+    reply:(id,text)=>sendComment(id,null,null,text),syncComments,
+    get comments() { return comments() },
+    get source() { return source },
+    get snapshotVerifiedLocally() { return snapshotVerifiedLocally },
+    get text() { active(); return state.getText(channel).toString() },
+    get pending() { return outbox.size },
+    get after() { return after },
+    setEpoch(next,key,commentKey,presenceKey) {
+      active()
+      check(positive(next) && next > epoch && key?.algorithm?.name === 'AES-GCM')
+      if (commentKey!==undefined) {
+        check(commentKey?.algorithm?.name==='AES-GCM' && key!==commentKey)
+        commentRing.set(next,commentKey)
+      }
+      if(presenceKey!==undefined) presenceRing.set(next,presenceKey)
+      ring.set(next,key)
+      epoch = next
+      snapshotVerifiedLocally=false
+    },
+    close() {
+      state?.destroy()
+      trial?.destroy()
+      trial = null
+      state = token = null
+      source = privateKey = proof = null
+      snapshotVerifiedLocally=false
+      trusted.clear()
+      ring.clear()
+      commentRing.clear()
+      presenceRing.clear()
+      threads.clear()
+      commentIds.clear()
+      seen.clear()
+    }
+  }
+}
