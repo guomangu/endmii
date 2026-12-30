@@ -147,6 +147,7 @@ function render() {
   for (const id of ['import','ics-file']) el(id).disabled = role() !== 'editor'
   for (const id of views) el(id).setAttribute('aria-pressed',String(id === view))
   el('month').hidden = view !== 'calendar'
+  el('schedule').hidden = view !== 'calendar' || !editable()
   el('tasks').replaceChildren()
   el('tasks').className = view
   const query = el('filter').value.trim().toLowerCase()
@@ -217,3 +218,28 @@ for (const id of ['import','ics-file']) el(id).onchange = run(async () => {
   refresh(calendar ? 'Agenda importé.' : 'Projet importé.')
 })
 render()
+
+el('event-day').onchange = () => {
+  el('event-time').disabled = el('event-end').disabled = el('event-day').checked
+}
+el('appointment').onsubmit = run(() => {
+  if (!editable()) throw new Error('Édition refusée.')
+  const title = el('event-title').value.trim()
+  const date = el('event-date').value
+  const allDay = el('event-day').checked
+  const freq = el('event-repeat').value
+  if (!title) throw new Error('Objet requis.')
+  const event = {
+    uid:crypto.randomUUID()+'@guuu.local',title,allDay,zone:allDay?'floating':'Europe/Paris',
+    start:allDay?date:date+'T'+el('event-time').value+':00',
+    end:allDay?nextDate(date):date+'T'+el('event-end').value+':00',
+    rule:freq?{freq,interval:1,count:el('event-count').valueAsNumber}:null
+  }
+  const next = parseCalendar(exportCalendar([...events,event]))
+  expandCalendar(next,date,nextDate(date))
+  events = next
+  el('month').value = date.slice(0,7)
+  el('event-title').value = el('filter').value = ''
+  el('schedule').open = false
+  refresh('Événement ajouté. Exportez l’ICS pour le conserver.')
+})

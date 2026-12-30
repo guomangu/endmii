@@ -29,3 +29,5 @@ form{background:white;padding:22px;border:1px solid #dce3dc;border-radius:14px;d
   .tools{position:static}
   #tasks article:not(.event){justify-items:start}
 }
+
+#schedule{margin-bottom:18px} #event-day{display:inline;width:auto} #appointment label{min-width:0} #appointment select{display:block}
