@@ -1278,7 +1278,60 @@ function renderProfiles(){
   }
   if(!list.childElementCount) list.append(text('small','Aucune coordonnée enregistrée.'))
 }
+// Only the unbundled loopback fixture can opt in. No account or session
+// accessor is exposed to the entry point, even on the fixture page.
+let driveLab,driveLabStarted=false
+function driveLabPage(){
+  return location.protocol==='http:' && location.hostname==='127.0.0.1' &&
+    Number(location.port)>0 && location.href===location.origin+'/drive-lab.html' &&
+    import.meta.url===location.origin+'/app.js' &&
+    Array.from(document.scripts).some(script=>script.type==='module' &&
+      script.getAttribute('src')==='.'+'/lab.js' && script.src===location.origin+'/lab.js' &&
+      script.dataset.driveLab==='v1')
+}
+export async function installDriveLab(){
+  const refuse=()=>{throw Error('Laboratoire Drive indisponible.')}
+  if(driveLabStarted || !driveLabPage()) refuse()
+  driveLabStarted=true
+  const [{editCopy,closePanel},{eligible}]=await Promise.all([
+    import('./documents/drive-panel.js'),import('./documents/drive-copy.js')
+  ])
+  if(!driveLabPage()) refuse()
+  const owners=new WeakSet()
+  function synthetic(session){
+    if(!driveLabPage() || session?.access!=='owner' || session.locked!==false) return false
+    const {coordinates,version}=session
+    return (version===1 || version===2) && coordinates?.region==='eu-west-1' &&
+      typeof coordinates.url==='string' &&
+      /^https:\/\/lab([12])-[a-f0-9]{16}\.s3\.example\.invalid$/.exec(coordinates.url)?.[1]===String(version) &&
+      coordinates.username==='Démo v'+version
+  }
+  function registered(session){
+    return owners.has(session) && synthetic(session) && accounts.get(session.connectionId)?.session===session
+  }
+  driveLab={closePanel,append(row,entry,session){
+    if(!registered(session) || !eligible(session,entry)) return
+    const active=()=>current===session && registered(session) && !$('drive').hidden
+    row.append(button('Éditer une copie',()=>{
+      if(active()) return editCopy(session,entry,active,()=>{if(active()) render()})
+    },'edit-copy'))
+  }}
+  return Object.freeze({
+    register(session,label){
+      if(!synthetic(session) || label!==session.coordinates.username ||
+        !session.connectionId || owners.has(session) || accounts.has(session.connectionId)) refuse()
+      registerSession(session,label)
+      owners.add(session)
+    },
+    activate(session){
+      if(!registered(session)) refuse()
+      activate(session)
+    }
+  })
+}
+
 function clearDrive(){
+  driveLab?.closePanel()
   for(const name of ['sample','reconnect']){
     clearTimeout(taskDismissals.get(name))
     taskDismissals.delete(name)
@@ -2188,6 +2241,7 @@ function render(){
       row.append(openEntry)
       if(!selecting && current.access!=='inbox') rowWindow.add(row,()=>{
         if(current.access==='owner'){
+          driveLab?.append(row,e,current)
           const star=button(e.favorite?'★':'☆',()=>run(s=>s.favorite(e.id,!e.favorite)),'favorite')
           star.setAttribute('aria-label','Favori · '+e.name)
           star.setAttribute('aria-pressed',String(!!e.favorite))
