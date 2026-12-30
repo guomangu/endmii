@@ -30,6 +30,7 @@ npm run build --prefix tests/studio
 | [Commentaires](team/README.md#commentaires-ancrés) | Charger `commenter-1.json` et commenter une sélection | Vérifier la réponse et le détachement après suppression |
 | [Invitation nominative](team/README.md#inviter-camille) | Créer une invitation depuis le profil administrateur puis l’accepter sur un profil distinct | Commenter, retirer l’accès puis ouvrir la nouvelle époque |
 | [Rotation sélective](team/README.md#rotation-sélective) | Créer le relais persistant et les kits avec `--selective` | Après deux retraits, vérifier l’historique et l’accès des appareils restants |
+| [Membres configurables](team/README.md#membres-configurables) | Définir les cartes via `--members` et remettre les kits après acceptation | Vérifier édition et lecture seule sur deux époques |
 | [Présence temporaire](team/README.md#présence-temporaire) | Activer le partage dans deux profils de test | Vérifier le déplacement du curseur et sa disparition à la coupure |
 | [Copie personnelle vers équipe](../portable/documents/README.md#copier-une-note-vers-une-équipe) | Télécharger la version choisie avec un mot de passe distinct | Prévisualiser sur une note équipe vierge avant confirmation |
 | [Reprise des profils collaboratifs](team/README.md#reprise-des-profils-et-du-relais) | Choisir `--init` dès le premier démarrage et `--resume` après arrêt. | Garder le même profil et le même kit. Après restauration d’un ancien état, utiliser `--restored` pour la quarantaine. |
@@ -66,6 +67,7 @@ node tests/browser/team-clients.mjs
 node tests/browser/team-comments.mjs
 node tests/browser/team-invite.mjs
 node tests/browser/team-rotation.mjs
+node tests/browser/team-members.mjs
 node tests/browser/team-presence.mjs
 node tests/browser/team-restart.mjs
 node --test tests/team/snapshot.test.mjs

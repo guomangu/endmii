@@ -47,6 +47,7 @@ node tests/browser/team-clients.mjs
 node tests/browser/team-comments.mjs
 node tests/browser/team-invite.mjs
 node tests/browser/team-rotation.mjs
+node tests/browser/team-members.mjs
 node tests/browser/team-presence.mjs
 node tests/browser/team-restart.mjs
 node tests/browser/team-snapshot.mjs
