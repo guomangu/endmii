@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {generateKeyPairSync} from 'node:crypto'
-import * as Y from 'yjs'
+import * as Y from '../../portable/team/yjs.mjs'
 import {teamClient} from './client.mjs'
 import {openStore} from './store.mjs'
 import {signSnapshot,verifySnapshot} from './signatures.mjs'
@@ -130,7 +130,7 @@ test('La preuve locale ne court-circuite ni latest ni le contrôle des doublons 
   const [binding]=proof.rows.keys()
   const [,version]=JSON.parse(binding)
   const {readFile}=await import('node:fs/promises')
-  const pkg=JSON.parse(await readFile(new URL('package.json',import.meta.url)))
+  const pkg=JSON.parse(await readFile(new URL('../../portable/team/package.json',import.meta.url)))
   assert.equal(version,pkg.dependencies.yjs)
   const replay=store.pull(admin.token,{...query,after:0}).messages[0]
   const calls=[]
