@@ -11,6 +11,8 @@ node --test tests/team/demo.mjs tests/team/permissions.test.mjs
 
 ## Trois profils chiffrés
 
+Pour retirer des appareils indépendamment, commencer par la [rotation sélective](#rotation-sélective). Le scénario historique ci-dessous prépare les clés suivantes à l’avance et sert à vérifier la compatibilité.
+
 Installer les modules de l’équipe ci-dessus puis exécuter les commandes suivantes sous Linux. Choisir un dossier privé **inexistant**, hors dépôt. Chaque essai utilise de nouveaux kits. Aucun fichier réel ni compte de production.
 
 ```bash
@@ -151,6 +153,36 @@ Utiliser le [relais persistant](#reprise-des-profils-et-du-relais) et de **nouve
 2. Avec `admin-1.json`, choisir `guest-public.json`. Vérifier la carte de Camille et confirmer l’invitation. L’invitation expire après 15 minutes. La limite est de 128 émissions par génération de la note, y compris les invitations annulées et expirées. Conserver le fichier téléchargé pour pouvoir annuler une invitation en attente, même après redémarrage. Remettre une copie au profil de Camille hors bande. Ne jamais publier le fichier ni l’insérer dans une URL.
 3. À l’accueil d’un autre profil, choisir l’identité et l’invitation puis accepter. Le navigateur signe avec Ed25519 le contexte, le sujet fictif, l’identifiant d’invitation et le jeton du nouvel appareil. Le relais valide la signature et consomme l’invitation dans la transaction d’ajout. L’annulation et la réutilisation échouent après acceptation.
 4. Après succès, transmettre séparément `guest-1.json` et ouvrir ce kit. Camille lit la note et son historique, publie des commentaires et peut activer la présence. Elle ne peut ni éditer la note ni administrer les droits. Le kit contient les clés de la première époque et doit rester confidentiel. La signature prouve la possession de la clé du laboratoire, sans vérification d’identité civile.
-5. Depuis l’administration, retirer Camille puis ouvrir `admin-2.json`. Le laboratoire ne prévoit qu’une rotation. Seuls Bob et Camille peuvent faire l’objet d’un retrait via ce pilote. Aucun des deux ne reçoit de kit de seconde époque, même si un seul est retiré. Les copies déjà obtenues ne peuvent pas être rappelées.
+5. En [mode sélectif](#rotation-sélective), poursuivre avec la procédure de rotation hors bande. Dans le mode historique, retirer Camille puis ouvrir `admin-2.json`. Ce mode historique ne prévoit qu’une rotation. Seuls Bob et Camille peuvent faire l’objet d’un retrait via ce pilote. Aucun des deux ne reçoit de kit de seconde époque, même si un seul est retiré. Les copies déjà obtenues ne peuvent pas être rappelées.
 
 Contrôler les [tests navigateur](../browser/README.md#invitation-nominative) et lancer `node --test tests/team/web-signatures.test.mjs tests/team/permissions.test.mjs tests/team/demo.mjs`.
+
+## Rotation sélective
+
+Utiliser des identités fictives, les dépendances du [pilote navigateur](#trois-profils-chiffrés) et deux dossiers privés inexistants hors dépôt. Le poste chargé du provisionnement doit être de confiance. Les modes historiques ne sont pas convertis.
+
+```bash
+kits="$HOME/guuu-kits-selectifs"
+etat="$HOME/guuu-relais-selectif"
+node tests/team/browser-kits.mjs --selective "$kits"
+node tests/team/browser-server.mjs --init "$etat" 18771 "$kits/relay.json"
+```
+
+Le relais doit être persistant. Distribuer séparément à chaque profil son kit d’époque 1. Le provisionnement initial ne crée aucune clé future. Pour inclure Camille, [l’inviter](#inviter-camille) avant le premier retrait. Après acceptation, actualiser la liste des appareils dans le profil administrateur.
+
+1. Attendre la synchronisation des contributions. Avec `admin-1.json`, sélectionner Camille puis confirmer le retrait. L’administrateur ne peut pas se retirer. Le relais bloque les nouvelles publications jusqu’à la rotation.
+2. Arrêter le relais avec Ctrl+C. Sur le poste de confiance, conserver les dossiers à leur emplacement et exécuter ces commandes avec l’époque qui vient de se terminer.
+
+```bash
+node tests/team/browser-rotate.mjs "$kits" "$etat" 1
+node tests/team/browser-server.mjs --resume "$etat"
+```
+
+3. Distribuer chaque fichier de `epoch-2/` à son seul destinataire par un canal privé. Fermer les anciennes sessions et charger les nouveaux kits. Bob peut ouvrir `epoch-2/bob-2.json` et modifier le texte. Camille n’a pas de nouveau kit.
+4. Avec `epoch-2/admin-2.json`, retirer Bob, arrêter le relais puis répéter les commandes avec `2` à la place de `1`. Alice retrouve l’historique avec `epoch-3/alice-3.json`. Aucun kit de cette époque ne doit être transmis à Bob ou Camille.
+
+[L’outil local](browser-rotate.mjs) ouvre le registre arrêté sous verrou exclusif, vérifie les droits et prépare les trois nouvelles clés de groupe pour les seuls appareils actifs. Les kits conservent les clés précédentes et l’annuaire des auteurs pour relire les messages. Ne jamais distribuer le dossier complet. Un retrait ne rappelle pas les copies déjà reçues. Pour les saisies non publiées, suivre la [récupération des anciennes files](#reprise-des-profils-et-du-relais).
+
+Si la préparation est interrompue, conserver les deux dossiers, arrêter le relais et reprendre la même commande. Une époque périmée est refusée. Ne pas supprimer de kits ni initialiser un second relais pour contourner un refus. Une restauration ancienne relève de la procédure de quarantaine.
+
+Contrôler le provisionnement avec `node --test tests/team/browser-rotate.test.mjs` puis [tester les profils](../browser/README.md#rotation-sélective).
