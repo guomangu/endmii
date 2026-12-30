@@ -1,4 +1,7 @@
 //! Disposable v1 relay. Only the private test cluster is eligible.
+mod login;
+mod provider;
+mod identity;
 use axum::{
     Json, Router,
     body::to_bytes,
@@ -233,7 +236,8 @@ async fn serve() -> Result<(), Status> {
     let routes = Router::new()
         .route("/append", post(append))
         .route("/pull", post(pull))
-        .with_state(relay);
+        .with_state(relay.clone());
+    let routes = login::install(routes, relay)?;
     println!("http://{host}");
     let slots = Arc::new(Semaphore::new(16));
     loop {
