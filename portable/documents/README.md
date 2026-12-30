@@ -1,4 +1,4 @@
-# Documents locaux · TXT et Markdown
+# Documents personnels · TXT, Markdown et documents riches
 
 Depuis la racine du projet, lancer `python3 -m http.server 8765 --bind 127.0.0.1 --directory portable` puis ouvrir [Mes documents](http://127.0.0.1:8765/documents/). Réserver cette origine à un profil de navigateur de test. Garder le même hôte et le même port pour retrouver les données. Arrêter le serveur avec Ctrl+C. Cette page autonome reste hors du ZIP Web RC58 et sans accès au Drive.
 
@@ -9,6 +9,16 @@ Depuis la racine du projet, lancer `python3 -m http.server 8765 --bind 127.0.0.1
 [editor.js](editor.js) pilote la page locale. [local.js](local.js) sépare les objets et brouillons chiffrés dans IndexedDB, base `guuu-documents-local-v1`. Toute suppression des données de l’origine efface ce profil. Une transaction échouée ou une fermeture avant confirmation peut perdre la dernière saisie. [archive.js](archive.js) valide l’inventaire, les parents et l’intégrité avant de rechiffrer les versions pour la destination. L’installation est atomique. L’archive v1 est traitée en mémoire et limitée à 128 Mio, 8 Mio d’inventaire et 4 096 révisions.
 
 Depuis la racine, lancer `node --test tests/cloud-{documents,text}.mjs` puis [le test Chromium](../../tests/browser/README.md). Les essais automatisés utilisent des profils éphémères.
+
+## Documents riches
+
+Dans Documents local ou dans les [notes synchronisées](#comparer-deux-versions-dans-le-navigateur), choisir **Nouveau document riche**. Ajouter des titres, paragraphes, listes ou tableaux. Les commentaires sont attachés aux blocs par identifiant. Supprimer un bloc détache ses commentaires. Le [composant visuel](rich-editor.js) traite la saisie comme du texte, sans exécuter le balisage. Attendre la confirmation du brouillon chiffré puis enregistrer une version pour la publier ou l’archiver.
+
+Le [modèle v1](rich.js) est commun au studio et aux deux éditeurs. Le JSON UTF-8 de 2 Mio maximum contient le titre, les blocs et leurs commentaires, y compris les discussions détachées. **L’export JSON est en clair.** Importer un fichier `.guuu.json` dans Documents local pour en éditer une copie. Le HTML de lecture est également en clair et exclut les commentaires. Les transferts de texte du Drive et vers Équipe restent réservés aux TXT et MD. Liens actifs, images, documents Word et modifications collaboratives de blocs ne sont pas pris en charge.
+
+Pour tester un conflit, modifier la même version dans deux profils synchronisés. Publier le premier puis le second. Comparer les deux contenus structurés avant de choisir la résolution ou de conserver les deux. Pour la reprise, télécharger l’archive des versions avec un secret distinct, ouvrir Documents local dans un profil vierge et restaurer l’archive. Sélectionner le document, vérifier son historique et ses commentaires, modifier un bloc puis enregistrer une nouvelle version. Les brouillons locaux ne font pas partie de l’archive.
+
+Vérifier le modèle et le parcours avec `node --test tests/cloud-rich.mjs tests/studio/rich.test.mjs` et `node tests/browser/cloud-rich.mjs`.
 
 ## Copie depuis le Drive fictif
 

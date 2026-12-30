@@ -16,7 +16,7 @@ Ouvrir [le studio](http://127.0.0.1:8766/) sur une origine de test dédiée. Ctr
 
 [studio.js](studio.js) édite des titres, paragraphes, listes et tableaux rectangulaires simples. Séparer les rangées par des retours à la ligne et les cellules par une barre verticale. Valider chaque bloc avec Ajouter ou Modifier avant d’exporter. Les commentaires suivent l’identifiant du bloc. Une suppression détache le fil. Les commentaires ne suivent pas une sélection de caractères.
 
-Le [modèle JSON v1](rich.js) conserve une copie autonome et ses commentaires. Exporter une nouvelle copie à chaque révision à conserver. Le modèle refuse les champs inconnus, les identifiants ambigus et les fichiers dépassant 2 Mio. Au plus 1 024 blocs et 1 024 commentaires. Le HTML de lecture échappe le texte et exclut les commentaires. Aucun import HTML ou DOCX.
+Le [modèle JSON v1](../../portable/documents/rich.js), réexporté par [rich.js](rich.js) et partagé avec les [documents personnels](../../portable/documents/README.md#documents-riches), conserve une copie autonome et ses commentaires. Exporter une nouvelle copie à chaque révision à conserver. Le modèle refuse les champs inconnus, les identifiants ambigus et les fichiers dépassant 2 Mio. Au plus 1 024 blocs et 1 024 commentaires. Le HTML de lecture échappe le texte et exclut les commentaires. Aucun import HTML ou DOCX.
 
 ## PDF
 

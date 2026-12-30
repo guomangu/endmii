@@ -2,10 +2,15 @@ import {openLocal} from './local.js'
 import {openDocuments} from './documents.js'
 import {packArchive,restoreArchive} from './archive.js'
 import {decodeText} from './text.js'
+import {createRich,decodeRich,encodeRich} from './rich.js'
+import {richEditor} from './rich-editor.js'
 import {sha256} from '../crypto.js'
 
 const el = id => document.getElementById(id)
 const editor = el('editor')
+const rich = richEditor(el('rich-editor'),changed)
+const isRich = () => current?.format === 'rich'
+const content = () => isRich() ? encodeRich(rich.value()) : codec.encode(editor.value)
 let local, docs, current, codec, passwordHash
 let pending = Promise.resolve(), sequence = 0, unsafe = false, dirty = false
 
@@ -57,7 +62,10 @@ async function inventory() {
 async function select(id,message) {
   const doc = await docs.read(id)
   const draft = await local.readDraft(id)
-  const text = decodeText(draft?.bytes ?? doc.bytes)
+  if (!['txt','md','rich'].includes(doc.format)) throw Error('Format non pris en charge.')
+  const bytes = draft?.bytes ?? doc.bytes
+  const structured = doc.format === 'rich' ? decodeRich(bytes) : null
+  const text = structured ? null : decodeText(bytes)
   const history = await docs.history(id)
   const branches = await docs.unpublished(id)
   const options = history.map((rev,i) => new Option('V'+(history.length-i-1)+' · '+rev.slice(0,8),rev))
@@ -68,7 +76,11 @@ async function select(id,message) {
   unsafe = false
   dirty = !!draft
   el('title').textContent = doc.name
-  editor.value = text.text
+  editor.hidden = !!structured
+  editor.value = text?.text ?? ''
+  if (structured) rich.load(structured)
+  else rich.clear()
+  el('export').textContent = structured ? 'Exporter le JSON avec commentaires' : 'Exporter le texte'
   el('page').hidden = false
   for (const button of el('list').children) button.setAttribute('aria-current',String(button.dataset.id === id))
   if (draft && draft.parent !== doc.revision) status('Conflit de versions. Exportez le brouillon avant de restaurer une version.',true)
@@ -87,27 +99,42 @@ el('login').onsubmit = action(async () => {
   status('Profil ouvert')
 })
 
+el('new-rich').onclick = action(async () => {
+  const name = 'Document '+crypto.randomUUID().slice(0,8)+'.guuu.json'
+  const bytes = encodeRich(createRich())
+  const result = await docs.create({name,format:'rich',bytes})
+  if (result.status !== 'published') throw Error('Création non confirmée')
+  await inventory()
+  await select(result.id,'Document riche créé')
+})
+
 el('file').onchange = action(async () => {
   const file = el('file').files[0]
   el('file').value = ''
   if (!file) return
-  if (!/\.(txt|md)$/i.test(file.name) || file.size > 2*1024**2)
-    throw new Error('Choisissez un TXT ou MD de 2 Mio maximum.')
+  const structured = /\.guuu\.json$/i.test(file.name)
+  if ((!structured && !/\.(txt|md)$/i.test(file.name)) || file.size > 2*1024**2 ||
+      (structured && (file.name.length>300 || /[\x00-\x1f/\\]/.test(file.name))))
+    throw new Error('Choisissez un TXT, MD ou .guuu.json de 2 Mio maximum.')
   const bytes = new Uint8Array(await file.arrayBuffer())
-  decodeText(bytes)
-  const result = await docs.create({name:file.name,format:file.name.split('.').pop().toLowerCase(),bytes})
+  if (structured) decodeRich(bytes)
+  else decodeText(bytes)
+  const format = structured ? 'rich' : file.name.split('.').pop().toLowerCase()
+  const result = await docs.create({name:file.name,format,bytes})
   if (result.status !== 'published') throw new Error('Import non confirmé')
   await inventory()
   await select(result.id,'Copie importée')
 })
 
-editor.oninput = () => {
+editor.oninput = changed
+function changed() {
+  if (!current || !local) return
   const ticket = ++sequence
   dirty = unsafe = true
   status('Modification en cours…')
   pending = pending.then(async () => {
     if (ticket !== sequence) return
-    await local.saveDraft(current.id,current.revision,codec.encode(editor.value))
+    await local.saveDraft(current.id,current.revision,content())
     if (ticket !== sequence) return
     unsafe = false
     status('Brouillon enregistré')
@@ -123,7 +150,7 @@ async function save(restore=false) {
     if (dirty && !confirm('Remplacer le brouillon par la version sélectionnée ?')) return
     result = await docs.restore(id,current.confirmed,el('history').value)
   } else {
-    result = await docs.update(id,revision,{bytes:codec.encode(editor.value)})
+    result = await docs.update(id,revision,{bytes:content()})
   }
   if (result.status !== 'published') {
     await select(id)
@@ -135,8 +162,8 @@ async function save(restore=false) {
 el('save').onclick = action(save)
 el('restore').onclick = action(() => save(true))
 function downloadText() {
-  download(current.name,codec.encode(editor.value))
-  status('Export du texte demandé')
+  download(current.name,content())
+  status(isRich() ? 'Export du JSON avec commentaires demandé' : 'Export du texte demandé')
 }
 el('export').onclick = action(downloadText)
 
@@ -167,6 +194,8 @@ el('lock').onclick = action(async () => {
   const session = local
   docs = local = current = codec = passwordHash = null
   dirty = unsafe = false
+  sequence++
+  rich.clear()
   editor.value = el('archivePassword').value = ''
   el('list').replaceChildren()
   el('history').replaceChildren()

@@ -29,8 +29,9 @@ fi
 node --check desktop/src/keyring.js
 node --test desktop/src/keyring.test.mjs
 node --test tests/background.mjs
-node --test tests/cloud-{conditions,mixed,storage,documents,text,drive-copy,drive-transfer,import-once,s3-guard,transfer}.mjs
+node --test tests/cloud-{conditions,mixed,storage,documents,text,drive-copy,drive-transfer,rich,import-once,s3-guard,transfer}.mjs
 node tests/browser/cloud-documents.mjs
+node tests/browser/cloud-rich.mjs
 node tests/browser/drive-copy.mjs
 node tests/browser/cloud-s3.mjs
 node tests/browser/sync.mjs
