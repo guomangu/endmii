@@ -156,8 +156,8 @@ el('archiveFile').onchange = action(async () => {
   const file = el('archiveFile').files[0]
   el('archiveFile').value = ''
   if (!file) return
+  if (file.size > 128*1024**2) throw new Error("L’archive dépasse la limite de 128 Mio.")
   await restoreArchive(local,await archivePassword(),new Uint8Array(await file.arrayBuffer()))
-  docs = openDocuments(local)
   await inventory()
   status('Archive restaurée')
 })
