@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-30T23:48:34+01:00_
+_Dernière mise à jour : 2026-12-30T23:54:08+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -50,5 +50,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucun environnement OIDC/MFA, PostgreSQL et S3 de qualification fourni. Reprendre avec identités fictives et infrastructure isolée autorisée, vérifier distribution des clés et réconciliation des droits avant activation.
 - [-] **Cloud · Qualification des distributions** (`BLOCKED` — 2026-12-30T18:54:12+01:00)
   - Appareils Windows et Android, BrowserOS et chaîne de signature non disponibles. Reprendre sur installations autorisées avec la recette tests/CLOUD_QUALIFICATION.md et une revue indépendante.
-- [ ] **Cloud · Transfert de notes entre le coffre et Axum** (`IN_PROGRESS` — 2026-12-30T23:48:34+01:00)
-  - Copier les révisions texte et riches compatibles dans les deux sens via paquet chiffré en vérifiant les droits et la destination.
+- [ ] **Cloud · Invitations nominatives dans le pilote Axum** (`IN_PROGRESS` — 2026-12-30T23:54:08+01:00)
+  - Inviter un membre sur son identité OIDC avec rôle limité, expiration et usage unique. Contrôler la remise de kits et la révocation dans les quatre documents.
