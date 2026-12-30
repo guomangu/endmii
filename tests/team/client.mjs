@@ -33,25 +33,27 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     check(message.v === 1 && label(message.device) && positive(message.epoch) &&
       message.epoch <= epoch && ring.has(message.epoch) &&
       typeof message.operation === 'string' && /^[a-f0-9]{64}$/.test(message.operation))
-    check(typeof message.cipher === 'string' && message.cipher.length <= 4*1024*1024)
+    check(typeof message.cipher === 'string' && message.cipher.length <= 900000)
     const bytes = Buffer.from(message.cipher,'base64')
     check(bytes.toString('base64') === message.cipher)
     const update = await unseal(ring.get(message.epoch),bytes,context(message))
     active()
     const {structs,ds} = Y.decodeUpdate(update)
-    // Ce pilote n'accepte que les insertions de texte brut.
-    check(!ds.clients.size && structs.length > 0 && structs.every(item =>
+    // Insertions et suppressions de texte brut uniquement.
+    check((ds.clients.size > 0 || structs.length > 0) && structs.every(item =>
       item.content instanceof Y.ContentString && (item.parent === null || item.parent === channel)))
     return update
   }
 
-  function insert(index,value) {
+  function replace(index,length,value) {
     return serialize(async () => {
       const text = state.getText(channel)
       check(Number.isSafeInteger(index) && index >= 0 && index <= text.length &&
-        typeof value === 'string' && value.length > 0 && value.isWellFormed() &&
-        Buffer.byteLength(value) <= 2*1024**2)
+        Number.isSafeInteger(length) && length >= 0 && index+length <= text.length &&
+        typeof value === 'string' && (length > 0 || value.length > 0) && value.isWellFormed() &&
+        Buffer.byteLength(value) <= 640*1024)
       check(!(index && index < text.length && /[\uDC00-\uDFFF]/.test(text.toString()[index])))
+      check(!(index+length < text.length && /[\uDC00-\uDFFF]/.test(text.toString()[index+length])))
       const message = {...scope,device,epoch,operation:randomId(),v:1}
       // Préparer sur une copie pour ne pas afficher une opération dont
       // le chiffrement ou la mise en file aurait échoué.
@@ -60,9 +62,13 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         Y.applyUpdate(trial,Y.encodeStateAsUpdate(state))
         let update
         trial.on('update',bytes => { update = bytes })
-        trial.getText(channel).insert(index,value)
+        trial.transact(()=>{
+          if (length) trial.getText(channel).delete(index,length)
+          if (value) trial.getText(channel).insert(index,value)
+        })
         const cipher = await seal(ring.get(message.epoch),update,context(message))
         active()
+        check(cipher.length <= 675000)
         outbox.set(message.operation,Object.freeze({...message,cipher:Buffer.from(cipher).toString('base64')}))
         Y.applyUpdate(state,update)
       } finally {
@@ -88,7 +94,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         active()
         check(Array.isArray(messages) && messages.length <= 128)
         for (const message of messages) {
-          const id = JSON.stringify([message.device,message.operation])
+          const id = JSON.stringify([message.epoch,message.device,message.operation])
           check(message.seq === after+1 && !seen.has(id))
           const update = await decrypt(message)
           Y.applyUpdate(state,update)
@@ -101,7 +107,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   }
 
   return {
-    insert,sync,
+    insert:(index,value) => replace(index,0,value),replace,sync,
     get text() { active(); return state.getText(channel).toString() },
     get pending() { return outbox.size },
     get after() { return after },
