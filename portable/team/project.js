@@ -1,3 +1,4 @@
+import {agendaPanel} from './agenda.js'
 import {viewTasks} from './tasks.mjs'
 
 const statuses={todo:'À faire',doing:'En cours',done:'Terminée'}
@@ -21,7 +22,7 @@ function description(task){
     'Priorité '+priorities[task.priority].toLowerCase(),'Ordre '+task.order].join(' · ')
 }
 
-export function projectPanel(root,{device,save,description:readDescription,saveDescription}){
+export function projectPanel(root,{device,save,description:readDescription,saveDescription,saveCalendar}){
   let project,editable=false,editing,busy=false,conflict=false,closed=false,revision
   const title=node('h2','heading')
   const message=node('p','message')
@@ -101,6 +102,8 @@ export function projectPanel(root,{device,save,description:readDescription,saveD
   root.classList.add('project-panel')
   root.replaceChildren(title,create,message,form,node('h3',null,'Mes tâches · '+device),mine,
     node('h3',null,'Tableau'),board,node('h3',null,'Agenda'),calendar)
+
+  const agenda=agendaPanel(calendar,{cards,save:saveCalendar})
 
   function values(){
     return Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value]))
@@ -258,15 +261,17 @@ export function projectPanel(root,{device,save,description:readDescription,saveD
       parent.append(card)
     }
   }
-  function render(next,writable){
+  function render(next,writable,events){
     if(closed) return
     project=next
     editable=!!writable && !!project && !project.archived
     controls()
-    if(!project || revision===project.revision) return
+    if(!project) return
+    agenda.render(viewTasks(project,'calendar'),events,editable)
+    if(revision===project.revision) return
     revision=project.revision
     title.textContent=project.title
-    for(const group of [mine,board,calendar]) group.replaceChildren()
+    for(const group of [mine,board]) group.replaceChildren()
     cards(mine,viewTasks(project,'list',device))
     const tasks=viewTasks(project,'board')
     for(const [key,name] of Object.entries(statuses)){
@@ -275,20 +280,14 @@ export function projectPanel(root,{device,save,description:readDescription,saveD
       cards(column,tasks.filter(task=>task.status===key))
       board.append(column)
     }
-    let previous
-    for(const task of viewTasks(project,'calendar')){
-      if(previous!==task.due) calendar.append(node('h4',null,date(task.due)))
-      previous=task.due
-      cards(calendar,[task])
-    }
-    if(!calendar.children.length) cards(calendar,[])
   }
   function clear(){
     closed=true
     busy=false
     project=null
+    agenda.clear()
     reset()
     root.replaceChildren()
   }
-  return {render,clear,dirty}
+  return {render,clear,dirty:()=>dirty() || agenda.dirty()}
 }

@@ -9,8 +9,6 @@
   "dependencies": {
     "jspdf": "4.2.1",
     "pdfjs-dist": "6.5.438",
-    "@js-temporal/polyfill": "0.5.1",
-    "ical.js": "2.2.1",
     "sortablejs": "1.15.7"
   },
   "devDependencies": {

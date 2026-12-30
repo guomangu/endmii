@@ -1317,6 +1317,7 @@ function projectControls(s){
     s.projectPanel=projectPanel(el('project-panel'),{
       device:s.device,
       description:id=>s.client.description(id),
+      saveCalendar:(revision,events)=>submitProject(s,{revision,events}),
       saveDescription:(id,state,text)=>submitProject(s,{id,state,text}),
       save:change=>submitProject(s,change)
     })
@@ -1325,7 +1326,7 @@ function projectControls(s){
   // The journal advances on description edits without changing management fields.
   const version=s.client.after+'-'+writable
   if(version===s.projectView) return
-  s.projectPanel.render(project,writable)
+  s.projectPanel.render(project,writable,s.client.calendar)
   s.projectView=version
 }
 async function submitProject(s,change){
@@ -1336,6 +1337,7 @@ async function submitProject(s,change){
   render(s)
   try{
     if(!change) await s.client.initializeProject(el('project-name').value.trim())
+    else if(Object.hasOwn(change,'events')) await s.client.saveCalendar(change.revision,change.events)
     else if(Object.hasOwn(change,'state')) await s.client.saveDescription(change.id,change.state,change.text)
     else if(change.id) await s.client.updateTask(change.id,change.revision,change.input)
     else await s.client.addTask(change.input)

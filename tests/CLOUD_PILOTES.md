@@ -76,11 +76,12 @@ node tests/browser/studio.mjs
 node tests/browser/planner.mjs
 node tests/browser/team.mjs
 node tests/browser/team-clients.mjs
-node --test tests/team/task-description.test.mjs tests/team/project-description.test.mjs tests/team/project-client.test.mjs tests/team/pdf-client.test.mjs tests/team/rich-y.test.mjs tests/team/rich-client.test.mjs
+node --test tests/team/project-calendar.test.mjs tests/team/task-description.test.mjs tests/team/project-description.test.mjs tests/team/project-client.test.mjs tests/team/pdf-client.test.mjs tests/team/rich-y.test.mjs tests/team/rich-client.test.mjs
 node tests/browser/team-rich.mjs
 node tests/browser/team-pdf.mjs
 node tests/browser/team-project.mjs
 node tests/browser/team-description.mjs
+node tests/browser/team-calendar.mjs
 node tests/browser/team-comments.mjs
 node tests/browser/team-invite.mjs
 node tests/browser/team-rotation.mjs
