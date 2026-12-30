@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-30T18:45:43+01:00_
+_Dernière mise à jour : 2026-12-30T18:49:26+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -44,9 +44,7 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucune copie de test représentative autorisée ni téléphone Android connecté. Reprendre avec une copie restaurable, un stockage de test et trois installations Web, Fedora et Android. Vérifier les fournisseurs, les visuels, les conflits et le retour arrière décrits dans MEDIA_V2.md.
 - [-] **Partage autonome · qualification externe avant activation** (`BLOCKED` — 2026-12-21T22:30:48+01:00)
   - Aucun bucket jetable ni couple de droits réels provisionné pour cette mission hors production. Reprendre avec ressources isolées expressément autorisées, témoin répliqué et proxy HTTPS de laboratoire, puis vérifier restauration et clients installés. Garder la création désactivée. Voir PARTAGE_RECETTE.md.
-- [ ] **Cloud 5 · Projets et calendrier** (`IN_PROGRESS` — 2026-12-30T18:45:43+01:00)
-  - Une tâche pour trois vues, gestion des conflits et récurrences.
-- [ ] **Cloud 6 · Qualification du pilote** (`PENDING` — 2026-12-30T18:29:43+01:00)
+- [ ] **Cloud 6 · Qualification du pilote** (`IN_PROGRESS` — 2026-12-30T18:49:26+01:00)
   - Charge, restauration indépendante, revue de sécurité et validation par plateforme.
 - [ ] **Cloud 7 · Option DOCX** (`PENDING` — 2026-12-30T18:29:43+01:00)
   - Qualifier la licence, le corpus et le transport avant toute intégration.
