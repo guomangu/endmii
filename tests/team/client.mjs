@@ -51,12 +51,37 @@ function openInitial(bytes) {
   return content
 }
 
+function commentText(text) {
+  check(typeof text==='string' && text.length<=2000 && text.trim() && text.isWellFormed() && !text.includes('\0'))
+}
+
+function anchor(text,index,assoc) {
+  return base64(Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text,index,assoc)))
+}
+
+function relative(encoded,assoc) {
+  check(typeof encoded==='string' && encoded.length<=64)
+  const bytes=decode64(encoded)
+  const position=Y.decodeRelativePosition(bytes)
+  const id=position.item
+  check(id && position.assoc===assoc && Number.isSafeInteger(id.client) && id.client>=0 &&
+    Number.isSafeInteger(id.clock) && id.clock>=0 && sameBytes(Y.encodeRelativePosition(position),bytes))
+  return position
+}
+
 // Un journal par appareil et document. Par défaut sa durée de vie est celle
 // de la session. Un Map réutilisé permet de rejouer les enveloppes au sync.
-export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys,privateKey,authors,request,role,proof,outbox=new Map(),canReceive=()=>true,onReceive}) {
+export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys,commentKeys,privateKey,authors,request,role,proof,outbox=new Map(),canReceive=()=>true,onReceive}) {
   const channel = 'text'
   const trusted = new Map(authors)
   const ring = new Map(keys)
+  const commentRing = commentKeys instanceof Map ? new Map(commentKeys) : new Map()
+  const threads = new Map(), commentIds = new Set()
+  let commentAfter = 0
+  function requireWrite(comments=false) {
+    if (role!==undefined && !['editor','admin'].includes(role) && !(comments && role==='commenter'))
+      throw Object.assign(Error('Écriture interdite'),{status:403})
+  }
   check([org,space,doc,device].every(label) && positive(epoch) && positive(generation) && ring.has(epoch))
   const scope = {org,space,doc,generation,channel}
   let state = new Y.Doc(), after = 0, tail = Promise.resolve()
@@ -107,6 +132,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     }
     return serialize(async()=>{
       guard()
+      requireWrite()
       check(sameBytes(Y.encodeStateAsUpdate(state),new Uint8Array([0,0])))
       provenance(name,format,revision,text)
       const body={...scope,device,epoch,operation:randomId(),v:2}
@@ -140,6 +166,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
 
   function replace(index,length,value) {
     return serialize(async () => {
+      requireWrite()
       check(!initialization)
       const text = state.getText(channel)
       check(Number.isSafeInteger(index) && index >= 0 && index <= text.length &&
@@ -236,6 +263,114 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     })
   }
 
+  // Comments have an independent signed stream. Only relative character IDs
+  // enter the encrypted body. Author identity comes from the verified envelope.
+  const commentScope={...scope,channel:'comment'}
+  function commentKey(version) {
+    const key=commentRing.get(version)
+    check(key?.algorithm?.name==='AES-GCM' && key!==ring.get(version))
+    return key
+  }
+
+  function commentGuard(expected) {
+    active()
+    check(epoch===expected)
+  }
+
+  async function readComments(expected) {
+    for (;;) {
+      commentGuard(expected)
+      const {messages}=await request('pull',token,{...commentScope,device,epoch,after:commentAfter})
+      commentGuard(expected)
+      check(Array.isArray(messages) && messages.length<=128)
+      for(const entry of messages) {
+        const body={...entry}
+        const {operation:id,device:author}=body
+        check(Object.entries(commentScope).every(([k,v])=>body[k]===v))
+        check(body.seq===commentAfter+1 && body.v===1 && label(author) &&
+          positive(body.epoch) && body.epoch<=expected &&
+          typeof id==='string' && /^[a-f0-9]{64}$/.test(id) && !commentIds.has(id))
+        check(typeof body.cipher==='string' && body.cipher.length<=18000)
+        check(await verifyMessage(body,trusted.get(author)))
+        commentGuard(expected)
+        const bytes=await unseal(commentKey(body.epoch),decode64(body.cipher),context(body))
+        try {
+          commentGuard(expected)
+          const plain=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)
+          const {parent,start,end,text}=JSON.parse(plain)
+          commentText(text)
+          if(parent===null) {
+            check(plain===JSON.stringify({parent,start,end,text}))
+            threads.set(id,{id,device:author,text,start:relative(start,0),end:relative(end,-1),replies:[]})
+          } else {
+            check(plain===JSON.stringify({parent,text}) && threads.has(parent))
+            threads.get(parent).replies.push({device:author,text})
+          }
+          commentIds.add(id)
+          commentAfter++
+        } finally { bytes.fill(0) }
+      }
+      if(messages.length<128) return
+    }
+  }
+
+  function syncComments() {
+    const expected=epoch
+    return serialize(()=>readComments(expected))
+  }
+
+  function sendComment(parent,start,end,text) {
+    const expected=epoch
+    return serialize(async()=>{
+      commentGuard(expected)
+      requireWrite(true)
+      commentText(text)
+      let payload
+      if(parent===null) {
+        const source=state.getText(channel)
+        check(!outbox.size && Number.isSafeInteger(start) && Number.isSafeInteger(end) &&
+          start>=0 && start<end && end<=source.length)
+        check(source.toString().slice(start,end).isWellFormed())
+        payload={parent,start:anchor(source,start,0),end:anchor(source,end,-1),text}
+      } else {
+        check(threads.has(parent))
+        payload={parent,text}
+      }
+      const body={...commentScope,device,epoch,operation:randomId(),v:1}
+      const bytes=new TextEncoder().encode(JSON.stringify(payload))
+      try {
+        body.cipher=base64(await seal(commentKey(expected),bytes,context(body)))
+      } finally { bytes.fill(0) }
+      commentGuard(expected)
+      body.signature=await signMessage(body,privateKey)
+      commentGuard(expected)
+      check(await verifyMessage(body,trusted.get(device)))
+      commentGuard(expected)
+      const result=await request('append',token,{...body})
+      commentGuard(expected)
+      check(positive(result.seq))
+      await readComments(expected)
+      commentGuard(expected)
+      check(commentIds.has(body.operation))
+      return body.operation
+    })
+  }
+
+  function comments() {
+    active()
+    const source=state.getText(channel)
+    return [...threads.values()].map(({id,device,text,start,end,replies})=>{
+      const a=Y.createAbsolutePositionFromRelativePosition(start,state)
+      const b=Y.createAbsolutePositionFromRelativePosition(end,state)
+      // Replacement text must not inherit a thread after both original
+      // boundary characters were deleted, even if indices still span text.
+      const detached=a?.type!==source || b?.type!==source || a.index>=b.index ||
+        (Y.getItem(state.store,start.item).deleted && Y.getItem(state.store,end.item).deleted)
+      return {id,device,text,detached,start:detached?null:a.index,end:detached?null:b.index,
+        replies:replies.map(reply=>({...reply}))}
+    })
+  }
+
   function snapshotGuard(expectedEpoch) {
     active()
     check(epoch===expectedEpoch && !outbox.size && !initialization && canReceive())
@@ -322,6 +457,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     const guard=()=>snapshotGuard(expectedEpoch)
     return serialize(async()=>{
       guard()
+      requireWrite()
       check(positive(after))
       check(!state.store.pendingStructs && !state.store.pendingDs)
       const body={...scope,device,epoch,frontier:after,v:1}
@@ -399,13 +535,20 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
 
   return {
     insert:(index,value) => replace(index,0,value),replace,sync,initialize,saveSnapshot,restoreSnapshot,
+    comment:(start,end,text)=>sendComment(null,start,end,text),
+    reply:(id,text)=>sendComment(id,null,null,text),syncComments,
+    get comments() { return comments() },
     get snapshotVerifiedLocally() { return snapshotVerifiedLocally },
     get text() { active(); return state.getText(channel).toString() },
     get pending() { return outbox.size },
     get after() { return after },
-    setEpoch(next,key) {
+    setEpoch(next,key,commentKey) {
       active()
       check(positive(next) && next > epoch && key?.algorithm?.name === 'AES-GCM')
+      if (commentKey!==undefined) {
+        check(commentKey?.algorithm?.name==='AES-GCM' && key!==commentKey)
+        commentRing.set(next,commentKey)
+      }
       ring.set(next,key)
       epoch = next
       snapshotVerifiedLocally=false
@@ -419,6 +562,9 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       snapshotVerifiedLocally=false
       trusted.clear()
       ring.clear()
+      commentRing.clear()
+      threads.clear()
+      commentIds.clear()
       seen.clear()
     }
   }
