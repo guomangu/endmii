@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-30T19:38:03+01:00_
+_Dernière mise à jour : 2026-12-30T19:41:22+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -50,5 +50,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucun environnement OIDC/MFA, PostgreSQL et S3 de qualification fourni. Reprendre avec identités fictives et infrastructure isolée autorisée, vérifier distribution des clés et réconciliation des droits avant activation.
 - [-] **Cloud · Qualification des distributions** (`BLOCKED` — 2026-12-30T18:54:12+01:00)
   - Appareils Windows et Android, BrowserOS et chaîne de signature non disponibles. Reprendre sur installations autorisées avec la recette tests/CLOUD_QUALIFICATION.md et une revue indépendante.
-- [ ] **Cloud · Reprise accélérée des instantanés** (`IN_PROGRESS` — 2026-12-30T19:38:03+01:00)
-  - Mémoriser localement la preuve de validation et les opérations déjà vues. Rejouer le journal en cas de doute.
+- [ ] **Cloud · Copie personnelle vers équipe** (`IN_PROGRESS` — 2026-12-30T19:41:22+01:00)
+  - Transférer une révision confirmée sans historique ni clé source, avec provenance et protection contre la double initialisation.
