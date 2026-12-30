@@ -64,23 +64,23 @@ sql -f migrations/007.sql
 sql -f migrations/008.sql
 sql -f migrations/009.sql
 target=$(cargo metadata --format-version=1 --locked --no-deps | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).target_directory")
-cargo build --locked --bin guuu-collaboration
+cargo build --profile pilot --locked --bin guuu-collaboration
 if [[ ${1:-} == --editor ]]; then
-    node tests/editor.mjs "$target/debug/guuu-collaboration" --manual
+    node tests/editor.mjs "$target/pilot/guuu-collaboration" --manual
     exit 0
 fi
 # The long outage is opt-in. CI exercises the same path with forced expiry.
 if [[ ${1:-} != --load ]]; then
     GUUU_CHECK_ID=$(node -p "crypto.randomUUID()")
     printf %s "$GUUU_CHECK_ID" > "$root/restart-id"
-    GUUU_CHECK_ID="$GUUU_CHECK_ID" node tests/notes.mjs "$target/debug/guuu-collaboration" "${1:---notes}"
+    GUUU_CHECK_ID="$GUUU_CHECK_ID" node tests/notes.mjs "$target/pilot/guuu-collaboration" "${1:---notes}"
     rm -- "$root/restart-id"
     if [[ $# == 1 ]]; then exit 0; fi
 fi
 # Each fault injection consumes its own marker, including in the full CI run.
 GUUU_CHECK_ID=$(node -p "crypto.randomUUID()")
 printf %s "$GUUU_CHECK_ID" > "$root/restart-id"
-GUUU_CHECK_ID="$GUUU_CHECK_ID" node tests/load.mjs "$target/debug/guuu-collaboration"
+GUUU_CHECK_ID="$GUUU_CHECK_ID" node tests/load.mjs "$target/pilot/guuu-collaboration"
 if [[ ${1:-} == --load ]]; then exit 0; fi
 cargo test --locked --test journal
 sql -f tests/snapshots.sql
@@ -91,6 +91,6 @@ cargo test --locked --test journal -- --ignored --exact restart
 # Bind the forced restart to this disposable cluster and this invocation.
 GUUU_CHECK_ID=$(node -p "crypto.randomUUID()")
 printf %s "$GUUU_CHECK_ID" > "$root/restart-id"
-GUUU_CHECK_ID="$GUUU_CHECK_ID" node tests/http.mjs "$target/debug/guuu-collaboration"
-node tests/oidc.mjs "$target/debug/guuu-collaboration"
-node tests/editor.mjs "$target/debug/guuu-collaboration"
+GUUU_CHECK_ID="$GUUU_CHECK_ID" node tests/http.mjs "$target/pilot/guuu-collaboration"
+node tests/oidc.mjs "$target/pilot/guuu-collaboration"
+node tests/editor.mjs "$target/pilot/guuu-collaboration"
