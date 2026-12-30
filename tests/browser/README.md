@@ -5,6 +5,7 @@
 Depuis la racine, lancer `node tests/browser/drive-lab.mjs` et ouvrir l’URL affichée. Arrêter avec Ctrl+C. Le [serveur](drive-lab.mjs) transforme uniquement les réponses du pilote avec `?documents=1`. À la racine sans option, le HTML et les modules restent inchangés. La [simulation](drive-fixture.js) utilise les enveloppes et journaux du Drive avec un transport S3 en mémoire. Seuls les propriétaires créés par cette simulation reçoivent le bouton. Ne fournir aucun secret réel. Voir les [limites de reprise](../../portable/documents/README.md#copie-depuis-le-drive-fictif).
 
 Après [préparation de Chromium](../CLOUD_PILOTES.md#préparer-le-poste), lancer `node --test tests/cloud-drive-copy.mjs` puis `node tests/browser/drive-copy.mjs`. Vérifier aussi l’absence du bouton sur **Exclu.bin** et la fermeture du panneau au verrouillage.
+Le test ferme le Drive et son serveur avant de restaurer deux copies dans Documents vierge. Il contrôle les versions, le refus des brouillons, du mot de passe réutilisé, des archives altérées et des mots de passe incorrects.
 
 ## Autres parcours
 
