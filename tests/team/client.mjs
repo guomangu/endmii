@@ -71,11 +71,12 @@ function relative(encoded,assoc) {
 
 // Un journal par appareil et document. Par défaut sa durée de vie est celle
 // de la session. Un Map réutilisé permet de rejouer les enveloppes au sync.
-export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys,commentKeys,privateKey,authors,request,role,proof,outbox=new Map(),canReceive=()=>true,onReceive}) {
+export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys,commentKeys,presenceKeys,privateKey,authors,request,role,proof,outbox=new Map(),canReceive=()=>true,onReceive}) {
   const channel = 'text'
   const trusted = new Map(authors)
   const ring = new Map(keys)
   const commentRing = commentKeys instanceof Map ? new Map(commentKeys) : new Map()
+  const presenceRing = presenceKeys instanceof Map ? new Map(presenceKeys) : new Map()
   const threads = new Map(), commentIds = new Set()
   let commentAfter = 0
   function requireWrite(comments=false) {
@@ -371,6 +372,84 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     })
   }
 
+  // Ephemeral signed positions use neither the text queue nor its sequence.
+  const presenceScope={...scope,channel:'presence'}
+  let lastTime=0
+  function selection(start,end) {
+    if(start===null && end===null) return null
+    const source=state.getText(channel)
+    check(Number.isSafeInteger(start) && Number.isSafeInteger(end) &&
+      start>=0 && start<=end && end<=source.length)
+    const value=source.toString()
+    check(!/[\uDC00-\uDFFF]/.test(value.charAt(start)) && !/[\uDC00-\uDFFF]/.test(value.charAt(end)))
+    if(!source.length) return null
+    if(start===end){
+      const assoc=start===source.length ? -1 : 0
+      return [anchor(source,start,assoc),assoc]
+    }
+    return [anchor(source,start,0),anchor(source,end,-1)]
+  }
+
+  function resolveSelection(pair) {
+    const missing={start:null,end:null}
+    if(pair===null) return missing
+    check(Array.isArray(pair) && pair.length===2)
+    const cursor=pair[1]===0 || pair[1]===-1
+    const first=relative(pair[0],cursor?pair[1]:0)
+    const last=cursor?first:relative(pair[1],-1)
+    const a=Y.createAbsolutePositionFromRelativePosition(first,state)
+    const b=Y.createAbsolutePositionFromRelativePosition(last,state)
+    const source=state.getText(channel)
+    if(a?.type!==source || b?.type!==source || (!cursor && a.index>=b.index) ||
+       (Y.getItem(state.store,first.item).deleted && Y.getItem(state.store,last.item).deleted)) return missing
+    return {start:a.index,end:b.index}
+  }
+
+  async function exchangePresence(start,end,leave=false) {
+    active()
+    const expected=epoch
+    const key=presenceRing.get(epoch)
+    check(key?.algorithm?.name==='AES-GCM' && key!==ring.get(epoch) && key!==commentRing.get(epoch))
+    const pair=leave?null:selection(start,end)
+    for(let attempt=0;Date.now()<=lastTime;attempt++){
+      check(attempt<10)
+      await new Promise(resolve=>setTimeout(resolve,1))
+      commentGuard(expected)
+    }
+    lastTime=Date.now()
+    const body={...presenceScope,device,epoch,operation:String(lastTime),v:1}
+    check(/^\d{13}$/.test(body.operation))
+    body.cipher=leave?'leave':base64(await seal(key,new TextEncoder().encode(JSON.stringify(pair)),context(body)))
+    commentGuard(expected)
+    body.signature=await signMessage(body,privateKey)
+    commentGuard(expected)
+    check(await verifyMessage(body,trusted.get(device)))
+    commentGuard(expected)
+    const {messages}=await request('presence',token,{...body})
+    commentGuard(expected)
+    if(leave) return []
+    check(Array.isArray(messages) && messages.length<=127 && messages.length<=trusted.size)
+    const peers=new Map()
+    for(const entry of messages){
+      const remote={...entry}
+      check(Object.keys(remote).length===11 && Object.entries(presenceScope).every(([k,v])=>remote[k]===v))
+      check(remote.epoch===expected && remote.v===1 && remote.device!==device &&
+        trusted.has(remote.device) && !peers.has(remote.device))
+      check(typeof remote.operation==='string' && /^\d{13}$/.test(remote.operation) &&
+        Number(remote.operation)<=Date.now())
+      check(typeof remote.cipher==='string' && remote.cipher.length<=512)
+      check(await verifyMessage(remote,trusted.get(remote.device)))
+      commentGuard(expected)
+      const expires=Number(remote.operation)+6000
+      if(expires<=Date.now()) continue
+      const bytes=await unseal(key,decode64(remote.cipher),context(remote))
+      commentGuard(expected)
+      peers.set(remote.device,{expires,pair:JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))})
+    }
+    return [...peers].filter(([,p])=>p.expires>Date.now()).map(([device,{expires,pair}])=>
+      ({device,expires,...resolveSelection(pair)}))
+  }
+
   function snapshotGuard(expectedEpoch) {
     active()
     check(epoch===expectedEpoch && !outbox.size && !initialization && canReceive())
@@ -535,6 +614,8 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
 
   return {
     insert:(index,value) => replace(index,0,value),replace,sync,initialize,saveSnapshot,restoreSnapshot,
+    presence:(start=null,end=null)=>exchangePresence(start,end),
+    leave:()=>exchangePresence(null,null,true),
     comment:(start,end,text)=>sendComment(null,start,end,text),
     reply:(id,text)=>sendComment(id,null,null,text),syncComments,
     get comments() { return comments() },
@@ -542,13 +623,14 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     get text() { active(); return state.getText(channel).toString() },
     get pending() { return outbox.size },
     get after() { return after },
-    setEpoch(next,key,commentKey) {
+    setEpoch(next,key,commentKey,presenceKey) {
       active()
       check(positive(next) && next > epoch && key?.algorithm?.name === 'AES-GCM')
       if (commentKey!==undefined) {
         check(commentKey?.algorithm?.name==='AES-GCM' && key!==commentKey)
         commentRing.set(next,commentKey)
       }
+      if(presenceKey!==undefined) presenceRing.set(next,presenceKey)
       ring.set(next,key)
       epoch = next
       snapshotVerifiedLocally=false
@@ -563,6 +645,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       trusted.clear()
       ring.clear()
       commentRing.clear()
+      presenceRing.clear()
       threads.clear()
       commentIds.clear()
       seen.clear()
