@@ -95,3 +95,5 @@ Si une interruption laisse des blocs sans manifeste, la sauvegarde les laisse su
 Dans le laboratoire de synchronisation, publier le brouillon puis choisir une révision publiée dans l’historique. Saisir un mot de passe distinct de celui du profil, de 12 caractères minimum, et télécharger `copie-equipe.guuu`. Transmettre séparément le fichier et le mot de passe au [pilote équipe](../../tests/team/README.md#initialiser-une-note-vierge). Les deux pilotes peuvent fonctionner successivement.
 
 [Le transfert](team-transfer.js) chiffre sous une clé indépendante le nom, le format TXT ou Markdown, la révision et son texte UTF-8 normalisé en LF sans BOM. Limites de 64 000 unités UTF-16 et 512 Kio par fichier. La source reste intacte. Aucune clé du profil, aucun historique, brouillon ou contenu de branche ne suit la copie. Pour préserver les octets d’origine, utiliser la sauvegarde documentaire.
+
+La [navigation locale entre Documents et Équipe](../team/README.md) exige l’option `--team` et verrouille chaque session avant de changer d’espace.

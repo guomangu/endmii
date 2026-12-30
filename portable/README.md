@@ -598,3 +598,5 @@ Le [test de synchronisation](documents/README.md#synchronisation-s3-simulée) v�
 La [sauvegarde indépendante](documents/README.md#sauvegarder-les-notes-synchronisées) permet de récupérer les notes et branches dans Documents après arrêt du laboratoire.
 
 Le [transfert chiffré vers une équipe](documents/README.md#copier-une-note-vers-une-équipe) est réservé aux pilotes locaux.
+
+La [navigation locale entre Documents et Équipe](team/README.md) exige l’option `--team` et verrouille chaque session avant de changer d’espace.
