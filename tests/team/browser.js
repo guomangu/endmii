@@ -26,9 +26,11 @@ async function parse(file) {
   check(file && file.size>0 && file.size<=16384)
   const data = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()))
   const threads=Object.hasOwn(data,'commentKeys')
+  const presence=Object.hasOwn(data,'presenceKeys')
+  check(!presence || threads)
   const devices=threads ? [...originalDevices,'commenter'] : originalDevices
   const fields=threads?'authors,commentKeys,':'authors,'
-  check(Object.keys(data).sort().join(',')===fields+'device,doc,epoch,keys,org,privateKey,role,space,token')
+  check(Object.keys(data).sort().join(',')===fields+'device,doc,epoch,keys,org,'+(presence?'presenceKeys,':'')+'privateKey,role,space,token')
   const {org,space,doc,device,role,token,epoch,privateKey,authors,keys} = data
   check(org==='atelier' && space==='essai' && hex(doc) && hex(token) && devices.includes(device))
   check(role===(['reader','admin','commenter'].includes(device)?device:'editor'))
@@ -43,6 +45,7 @@ async function parse(file) {
   const seen=new Set()
   const result={...data,keys:await importRing(keys,epoch,seen)}
   if (threads) result.commentKeys=await importRing(data.commentKeys,epoch,seen)
+  if (presence) result.presenceKeys=await importRing(data.presenceKeys,epoch,seen)
   return result
 }
 async function importRing(keys,epoch,seen) {
@@ -64,7 +67,8 @@ async function importRing(keys,epoch,seen) {
   return ring
 }
 async function request(s,route,token,body) {
-  check(active===s && ['append','pull','revoke','rotate','snapshot','latest','initialize'].includes(route))
+  check(active===s && ['append','pull','revoke','rotate','snapshot','latest','initialize','presence'].includes(route))
+  if (route==='presence') check(s.online && !s.blocked && !s.rotating && (body.cipher==='leave' ? s.leaving : s.presence))
   if (route==='initialize') check(s.transfer?.sending && blank(s))
   if (route==='snapshot') check(s.saving && eligible(s))
   const response = await fetch('/'+route,{
@@ -77,6 +81,80 @@ async function request(s,route,token,body) {
   const result = await response.json()
   check(active===s)
   return result
+}
+
+const presenceEnabled=el('presence-enabled')
+presenceEnabled.checked=false
+function clearPresence(s) {
+  if (s) {
+    clearInterval(s.presence?.timer)
+    clearInterval(s.presence?.expiry)
+    s.presence=null
+  }
+  presenceEnabled.checked=false
+  el('presence-list').replaceChildren()
+  el('presence-status').textContent=''
+}
+function expirePresence() {
+  for (const node of [...el('presence-list').children]) {
+    if (Number(node.dataset.expires)<=Date.now()) node.remove()
+  }
+}
+async function pollPresence(s,p) {
+  if (s!==active || s.presence!==p || p.busy || s.blocked || s.rotating || !s.online) return
+  p.busy=true
+  try {
+    const ready=!s.dirty && !s.composing && !s.client.pending && !s.transfer && editor.value===s.client.text
+    const peers=await s.client.presence(ready?editor.selectionStart:null,ready?editor.selectionEnd:null)
+    if (s!==active || s.presence!==p || !s.online || s.rotating) return
+    const rows=[]
+    for (const {device,start,end,expires} of peers) {
+      if (!Number.isFinite(expires) || expires<=Date.now() || device===el('device').textContent) continue
+      const row=document.createElement('li')
+      row.dataset.device=device
+      row.dataset.expires=String(Math.min(expires,Date.now()+6000))
+      let position='en ligne'
+      if (Number.isInteger(start) && Number.isInteger(end) && start>=0 && end>=start) {
+        position=start===end?'curseur '+start:'sélection '+start+' – '+end
+        row.dataset.start=String(start)
+        row.dataset.end=String(end)
+      }
+      row.textContent=device+' · '+position
+      rows.push(row)
+    }
+    el('presence-list').replaceChildren(...rows)
+    el('presence-status').textContent='Présence active'
+  } catch(error) {
+    if (s!==active || s.presence!==p || s.rotating) return
+    if (error.status===403 || error.status===409) stop(s,relayError(error))
+    else el('presence-status').textContent='Présence momentanément indisponible.'
+  } finally { p.busy=false }
+}
+presenceEnabled.onchange=async()=>{
+  const s=active
+  if (!s?.canShare || s.blocked || s.rotating) return
+  if (presenceEnabled.checked) {
+    const p=s.presence={}
+    p.timer=setInterval(()=>pollPresence(s,p),1500)
+    p.expiry=setInterval(expirePresence,200)
+    el('presence-status').textContent='Activation…'
+    await pollPresence(s,p)
+  } else {
+    clearPresence(s)
+    if (!s.online) return
+    s.leaving=true
+    presenceEnabled.disabled=true
+    try {
+      await s.client.leave()
+    } catch(error) {
+      if (active!==s || s.blocked || s.rotating) return
+      if (error.status===403 || error.status===409) stop(s,relayError(error))
+      else el('presence-status').textContent='Retrait non confirmé. La présence expire après six secondes.'
+    } finally {
+      s.leaving=false
+      if (active===s) render(s)
+    }
+  }
 }
 
 function commentStatus(message,error=false) {
@@ -336,6 +414,8 @@ async function saveSnapshot(s) {
   }
 }
 function render(s) {
+  el('presence').hidden=!s.canShare || s.blocked || s.rotating
+  presenceEnabled.disabled=!!s.leaving || !s.online && !s.presence
   renderTransfer(s)
   commentControls(s)
   const pending=s.outbox.size
@@ -354,6 +434,7 @@ function render(s) {
   editor.readOnly = !!s.sending || !!s.transfer || s.reader || s.blocked || s.rotating
 }
 function stop(s,reason) {
+  clearPresence(s)
   s.blocked = true
   clearInterval(s.timer)
   status(reason,true)
@@ -361,6 +442,7 @@ function stop(s,reason) {
 }
 function close() {
   const s = active
+  clearPresence(s)
   active = null
   clearInterval(s?.timer)
   s?.controller.abort()
@@ -459,6 +541,7 @@ kit.onchange = async () => {
     if (active!==s) return
     const {org,space,doc,device,epoch,role,token}=data
     s.reader=role==='reader' || role==='commenter'
+    s.canShare=!!data.presenceKeys
     s.threads=!!data.commentKeys
     s.writer=s.threads && role!=='reader'
     const outbox=await openBrowserOutbox(data,s.controller.signal)
@@ -541,6 +624,10 @@ el('snapshot').onclick=()=>saveSnapshot(active)
 el('sync').onclick=()=>tick(active)
 el('toggle').onclick=()=>{
   active.online=!active.online
+  if (active.presence) {
+    el('presence-status').textContent=active.online?'Reconnexion…':'Présence suspendue'
+    if (active.online) void pollPresence(active,active.presence)
+  }
   render(active)
   status(active.online?'Reconnexion…':'Hors ligne · modifications locales')
   void tick(active)
@@ -548,6 +635,7 @@ el('toggle').onclick=()=>{
 el('revoke').onclick=async()=>{
   const s=active
   if (!s?.revoke || !confirm('Retirer Bob et passer à la deuxième époque ?')) return
+  clearPresence(s)
   s.rotating=true
   render(s)
   try{

@@ -26,6 +26,12 @@
       <button id="sync">Synchroniser</button>
       <span>En attente · <b id="pending">0</b></span>
     </div>
+    <div id="presence" hidden>
+      <label><input id="presence-enabled" type="checkbox" autocomplete="off"> Partager ma présence et ma sélection</label>
+      <p>Les autres profils voient votre appareil et les positions du curseur ou de la sélection. Ces indications expirent après six secondes.</p>
+      <p id="presence-status" role="status"></p>
+      <ul id="presence-list" aria-label="Appareils présents"></ul>
+    </div>
     <p id="durability" role="status"></p>
     <aside id="transfer" hidden>
       <h2>Importer une copie personnelle</h2>
