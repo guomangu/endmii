@@ -30,6 +30,9 @@ node --test desktop/src/keyring.test.mjs
 node --test tests/background.mjs
 node --test tests/cloud-{conditions,mixed,storage,documents,text}.mjs
 node tests/browser/cloud-documents.mjs
+npm ci --prefix tests/studio --ignore-scripts --no-audit
+npm run build --prefix tests/studio
+npm test --prefix tests/studio
 npm ci --prefix tests/team --ignore-scripts --no-audit
 node --test tests/team/demo.mjs
 node portable/tests/catalog-folders.mjs
