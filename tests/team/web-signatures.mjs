@@ -1,10 +1,17 @@
 // Same signed bytes as signatures.mjs. The relay checks these independently.
 const encoder = new TextEncoder()
-function message({org,space,doc,device,epoch,generation,operation,channel,v,cipher}) {
-  const fields = [org,space,doc,device,epoch,generation,operation,channel,v,cipher]
+function payload(domain,fields) {
   if (!fields.every(value => (typeof value === 'string' && value.length > 0) ||
       (Number.isSafeInteger(value) && value > 0))) throw new TypeError('Champ signé invalide')
-  return encoder.encode(JSON.stringify(['GUUU-team-message-v1',...fields]))
+  return encoder.encode(JSON.stringify([domain,...fields]))
+}
+
+function message({org,space,doc,device,epoch,generation,operation,channel,v,cipher}) {
+  return payload('GUUU-team-message-v1',[org,space,doc,device,epoch,generation,operation,channel,v,cipher])
+}
+
+function snapshot({org,space,doc,device,epoch,generation,frontier,channel,v,cipher}) {
+  return payload('GUUU-team-snapshot-v1',[org,space,doc,device,epoch,generation,frontier,channel,v,cipher])
 }
 
 export function base64(bytes) {
@@ -35,19 +42,23 @@ async function importKey(pem,usage) {
   } finally { bytes.fill(0) }
 }
 
-export async function signMessage(body,privateKey) {
-  const data = message(body)
+async function sign(data,privateKey) {
   const key = await importKey(privateKey,'sign')
   return base64(new Uint8Array(await crypto.subtle.sign('Ed25519',key,data)))
 }
 
-export async function verifyMessage(body,publicKey) {
+async function verify(encode,body,publicKey) {
   try {
     if (typeof body?.signature!=='string' || body.signature.length!==88) return false
     const bytes = decode64(body.signature)
     if (bytes.length!==64) return false
-    const data = message(body)
+    const data = encode(body)
     const key = await importKey(publicKey,'verify')
     return await crypto.subtle.verify('Ed25519',key,bytes,data)
   } catch { return false }
 }
+
+export const signMessage = async (body,key) => sign(message(body),key)
+export const verifyMessage = (body,key) => verify(message,body,key)
+export const signSnapshot = async (body,key) => sign(snapshot(body),key)
+export const verifySnapshot = (body,key) => verify(snapshot,body,key)
