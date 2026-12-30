@@ -156,3 +156,5 @@ Le [transfert riche](../portable/documents/README.md#transfert-riche-dans-les-de
 Le [transfert Drive vers Notes](../portable/documents/README.md#transférer-une-version-du-drive-vers-les-notes) est vérifié par `node tests/browser/drive-transfer.mjs` après installation des dépendances des pilotes.
 
 Le [journal PDF partagé](team/README.md) fonctionne uniquement dans le pilote local avec les kits de test.
+
+Le [journal des projets](team/README.md#journal-des-projets) teste les tâches, leurs révisions et les conflits entre profils du laboratoire.
