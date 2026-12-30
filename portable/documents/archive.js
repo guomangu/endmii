@@ -44,6 +44,7 @@ function validate({v, heads, versions}, size) {
       for (const entry of path) done.add(entry)
     }
   }
+  check(heads.length === docs.size)
   const published = new Set()
   return heads.map(({id,revision,generation,deleted}) => {
     const items = docs.get(id)
