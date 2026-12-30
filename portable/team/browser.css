@@ -69,3 +69,6 @@ aside{border-top:1px solid #dce4db;padding-top:18px}
 #rotation-help{margin-top:16px;padding:16px;background:#f7faf5;overflow-wrap:anywhere}
 #issue-help code{overflow-wrap:anywhere}
 #provenance { overflow-wrap: anywhere; }
+
+#go-personal { color:#17564c; background:#eff7f4; border:1px solid #82aaa2 }
+@media(max-width:520px) { #go-personal { flex:1 1 100% } }

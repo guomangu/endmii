@@ -311,3 +311,15 @@ window.addEventListener('beforeunload',event => {
     event.returnValue = true
   }
 })
+
+window.addEventListener('pageshow',event=>{ if(event.persisted) lock() })
+if (document.documentElement.dataset.teamLab==='local' &&
+    location.protocol==='http:' && location.hostname==='127.0.0.1' && location.port) {
+  el('go-team').hidden=false
+  el('go-team').onclick=()=>{
+    if (!discard()) return
+    if (workspace.inert && !confirm('Une opération est en cours. Quitter sans attendre sa confirmation ?')) return
+    lock()
+    location.assign('/team/')
+  }
+}

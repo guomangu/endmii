@@ -43,3 +43,6 @@ nav button{text-align:left;overflow-wrap:anywhere;border-color:transparent}
 #team-copy label,#archive label{flex:1 1 19rem}
 #team-status:empty,#archiveStatus:empty{display:none}
 #team-status[data-error=true],#archiveStatus[data-error=true]{color:#982e16}
+
+#go-team { color:#17564c; background:#eff7f4; border:1px solid #82aaa2 }
+@media(max-width:520px) { #go-team { flex:1 1 100% } }
