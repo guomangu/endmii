@@ -24,6 +24,13 @@ function relayError(error) {
   if (error.status===507) return 'Quota du relais atteint.'
 }
 const deviceRole=device=>device==='guest'?'commenter':['reader','admin','commenter'].includes(device)?device:'editor'
+const guestId=value=>typeof value==='string' && /^g_[a-f0-9]{16}$/.test(value)
+const guestName=value=>typeof value==='string' && /^[A-Za-z0-9_-]{1,48}$/.test(value)
+const guestRole=value=>['reader','commenter','editor'].includes(value)
+function displayName(device) {
+  const member=active?.directory?.get(device)
+  return member ? member.subject+' ('+device+')' : device
+}
 async function parse(file) {
   check(file && file.size>0 && file.size<=16384)
   const data = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()))
@@ -31,24 +38,40 @@ async function parse(file) {
   const presence=Object.hasOwn(data,'presenceKeys')
   check(!presence || threads)
   const devices=threads ? [...originalDevices,'commenter'] : originalDevices
-  if (threads && data.authors?.length===6) devices.push('guest')
   const selective=data.selective===true
-  if (selective) check(devices.length===6 && presence)
+  const configurable=Object.hasOwn(data,'members')
+  const directory=new Map()
+  if (configurable) {
+    check(selective && presence && Array.isArray(data.members) && data.members.length>=1 && data.members.length<=8)
+    for (const member of data.members) {
+      check(Object.keys(member).sort().join(',')==='device,publicKey,role,subject')
+      check(guestId(member.device) && guestName(member.subject) && guestRole(member.role))
+      check(!directory.has(member.device))
+      directory.set(member.device,member)
+      devices.push(member.device)
+    }
+  } else if (threads && data.authors?.length===6) devices.push('guest')
+  if (selective) check(devices.length>=6 && presence)
   const fields=threads?'authors,commentKeys,':'authors,'
-  check(Object.keys(data).sort().join(',')===fields+'device,doc,epoch,keys,org,'+(presence?'presenceKeys,':'')+'privateKey,role,'+(selective?'selective,':'')+'space,token')
+  check(Object.keys(data).sort().join(',')===fields+'device,doc,epoch,keys,'+(configurable?'members,':'')+'org,'+(presence?'presenceKeys,':'')+'privateKey,role,'+(selective?'selective,':'')+'space,token')
   const {org,space,doc,device,role,token,epoch,privateKey,authors,keys} = data
   check(org==='atelier' && space==='essai' && hex(doc) && hex(token) && devices.includes(device))
-  check(role===deviceRole(device))
+  check(role===(directory.get(device)?.role ?? deviceRole(device)))
   check(typeof privateKey==='string' && privateKey.length<=512 && privateKey.startsWith('-----BEGIN PRIVATE KEY-----'))
   check(Array.isArray(authors) && authors.length===devices.length)
   for (const entry of authors) {
     check(Array.isArray(entry) && entry.length===2 && devices.includes(entry[0]))
     check(typeof entry[1]==='string' && entry[1].length<=512 && entry[1].startsWith('-----BEGIN PUBLIC KEY-----'))
   }
-  check(new Map(authors).size===devices.length)
+  const trusted=new Map(authors)
+  check(trusted.size===devices.length)
+  if (configurable) {
+    check(new Set(trusted.values()).size===devices.length)
+    for (const member of directory.values()) check(member.publicKey===trusted.get(member.device))
+  }
   check((selective ? Number.isSafeInteger(epoch) && epoch>0 : epoch===1 || (epoch===2 && device!=='bob' && device!=='guest')) && Array.isArray(keys) && keys.length===epoch)
   const seen=new Set()
-  const result={...data,keys:await importRing(keys,epoch,seen)}
+  const result={...data,directory,keys:await importRing(keys,epoch,seen)}
   if (threads) result.commentKeys=await importRing(data.commentKeys,epoch,seen)
   if (presence) result.presenceKeys=await importRing(data.presenceKeys,epoch,seen)
   return result
@@ -114,7 +137,7 @@ async function pollPresence(s,p) {
     if (s!==active || s.presence!==p || !s.online || s.rotating) return
     const rows=[]
     for (const {device,start,end,expires} of peers) {
-      if (!Number.isFinite(expires) || expires<=Date.now() || device===el('device').textContent) continue
+      if (!Number.isFinite(expires) || expires<=Date.now() || device===s.device) continue
       const row=document.createElement('li')
       row.dataset.device=device
       row.dataset.expires=String(Math.min(expires,Date.now()+6000))
@@ -124,7 +147,7 @@ async function pollPresence(s,p) {
         row.dataset.start=String(start)
         row.dataset.end=String(end)
       }
-      row.textContent=device+' · '+position
+      row.textContent=displayName(device)+' · '+position
       rows.push(row)
     }
     el('presence-list').replaceChildren(...rows)
@@ -192,7 +215,7 @@ function paragraph({device,text},reply=false) {
   const line=document.createElement('p')
   if (reply) line.className='reply'
   const author=document.createElement('b')
-  author.textContent=device
+  author.textContent=displayName(device)
   line.append(author,document.createTextNode(' · '+text))
   return line
 }
@@ -217,7 +240,7 @@ function threadNode(s,thread) {
     input.maxLength=2000
     input.autocomplete='off'
     input.spellcheck=false
-    input.setAttribute('aria-label','Réponse à '+thread.device)
+    input.setAttribute('aria-label','Réponse à '+displayName(thread.device))
     const send=document.createElement('button')
     send.className='reply-add'
     send.textContent='Répondre'
@@ -464,6 +487,7 @@ function close() {
   transferStatus('')
   clearComments()
   snapshotStatus('')
+  el('issue-command').textContent=''
   resetRoster()
   el('admin').hidden = true
   for (const id of ['guest-identity','guest-public','invitation','cancel-file']) el(id).value=''
@@ -548,9 +572,16 @@ async function guestFile(id,extra) {
   check(file && file.size>0 && file.size<=8192)
   const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()))
   const fields=['org','space','doc','device','epoch','subject',...extra]
+  const dynamic=guestId(data.device)
+  const invitation=extra.includes('inviteId')
+  if (dynamic && !invitation) {
+    fields.push('role')
+    check(guestRole(data.role))
+  }
   check(Object.keys(data).length===fields.length && fields.every(k=>Object.hasOwn(data,k)))
   check(data.org==='atelier' && data.space==='essai' && hex(data.doc) &&
-    data.subject==='Camille-test' && data.device==='guest' && data.epoch===1)
+    (dynamic ? guestName(data.subject) : data.subject==='Camille-test' && data.device==='guest'))
+  check(dynamic && invitation ? Number.isSafeInteger(data.epoch) && data.epoch>0 : data.epoch===1)
   if (extra.includes('inviteId')) check(hex(data.inviteId))
   return data
 }
@@ -582,23 +613,31 @@ async function manageInvite(cancel) {
 el('invite').onclick=()=>manageInvite(false)
 el('cancel-invite').onclick=()=>manageInvite(true)
 function adminInvites(s,context,token,pinned) {
-  el('invites').hidden=!pinned
-  if (!pinned) return
+  const dynamic=s.directory.size>0
+  el('invites').hidden=!pinned && !dynamic
+  if (el('invites').hidden) return
+  el('issue-help').hidden=!dynamic
+  el('issue-command').textContent='node tests/team/browser-rotate.mjs DIR_KITS DIR_ETAT '+context.epoch+' --issue DEVICE'
   s.manage=async(data,cancel)=>{
-    check(data.doc===context.doc && (cancel || data.publicKey===pinned))
+    const member=dynamic ? s.directory.get(data.device) :
+      {device:'guest',role:'commenter',subject:'Camille-test',publicKey:pinned}
+    check(data.doc===context.doc && member && member.subject===data.subject && member.device===data.device)
+    if (!cancel) check(data.publicKey===member.publicKey && (!dynamic || data.role===member.role))
     if (cancel) {
       check((await request(s,'cancel',token,{...context,inviteId:data.inviteId})).ok)
       if (s===active) inviteStatus('invite-status','Invitation annulée.')
       return
     }
-    if (!confirm('Inviter Camille-test à lire et commenter pendant cette époque ? Conservez le fichier pour annuler avant acceptation.')) return
-    const {publicKey,...invite}=data
+    if (!confirm('Inviter '+member.subject+' ('+member.device+') avec le rôle « '+roles[member.role]+' » ? Conservez le fichier pour annuler avant acceptation.')) return
+    const {publicKey,org,space,doc,device,subject}=data
+    const invite={org,space,doc,device,subject,epoch:context.epoch}
     invite.inviteId=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('')
-    check((await request(s,'invite',token,{...context,publicKey,target:'guest',subject:data.subject,
-      role:'commenter',inviteId:invite.inviteId})).ok)
+    check((await request(s,'invite',token,{...context,publicKey,target:device,subject,
+      role:member.role,inviteId:invite.inviteId})).ok)
     if (active!==s || s.blocked || s.rotating) return
     const link=document.createElement('a')
     link.href=URL.createObjectURL(new Blob([JSON.stringify(invite)],{type:'application/json'}))
+    if (dynamic) el('issue-command').textContent='node tests/team/browser-rotate.mjs DIR_KITS DIR_ETAT '+context.epoch+' --issue '+device
     link.download='invitation.json'
     link.click()
     setTimeout(()=>URL.revokeObjectURL(link.href),30000)
@@ -614,11 +653,13 @@ el('accept').onclick=async()=>{
   try {
     const invite=await guestFile('invitation',['inviteId'])
     const identity=await guestFile('guest-identity',['token','privateKey','publicKey'])
-    check(identity.doc===invite.doc && hex(identity.token) && typeof identity.privateKey==='string')
+    check(identity.doc===invite.doc && identity.device===invite.device && identity.subject===invite.subject && hex(identity.token) && typeof identity.privateKey==='string')
     const body={...invite,generation:1}
     body.proof=await signAcceptance(body,identity.token,identity.privateKey)
     check((await request(s,'accept',identity.token,body)).ok)
-    if (s===active) inviteStatus('accept-status','Invitation acceptée. Ouvrez maintenant le kit guest-1.json.')
+    if (s===active) inviteStatus('accept-status',guestId(invite.device)
+      ? 'Invitation acceptée. Demandez le kit de '+invite.subject+' pour l’époque '+invite.epoch+'.'
+      : 'Invitation acceptée. Ouvrez maintenant le kit guest-1.json.')
   } catch {
     if (s===active) inviteStatus('accept-status','Invitation refusée ou non confirmée. Vérifiez la clé privée, le destinataire et la validité de l’invitation.',true)
   } finally {
@@ -665,10 +706,10 @@ function setupRoster(s,context,token,authors) {
       const seen=new Set(),options=[]
       for (const {device,role,publicKey} of devices) {
         check(!seen.has(device) && directory.has(device) && directory.get(device)===publicKey)
-        check(role===deviceRole(device))
+        check(role===(s.directory.get(device)?.role ?? deviceRole(device)))
         seen.add(device)
         if (device!==context.device) {
-          const name=device==='guest'?'Camille-test (guest)':device
+          const name=device==='guest'?'Camille-test (guest)':displayName(device)
           options.push(new Option(name+' · '+roles[role],device))
         }
       }
@@ -707,6 +748,8 @@ kit.onchange = async () => {
     const data=await parse(file)
     if (active!==s) return
     const {org,space,doc,device,epoch,role,token}=data
+    s.directory=data.directory
+    s.device=device
     s.reader=role==='reader' || role==='commenter'
     s.canShare=!!data.presenceKeys
     s.threads=!!data.commentKeys
@@ -753,13 +796,13 @@ kit.onchange = async () => {
     if (!el('admin').hidden) {
       const context={org,space,doc,device,epoch,generation:1}
       if (s.selective) setupRoster(s,context,token,data.authors)
-      if (epoch===1) adminInvites(s,context,token,new Map(data.authors).get('guest'))
+      if (epoch===1 || s.directory.size) adminInvites(s,context,token,new Map(data.authors).get('guest'))
       s.revoke=async target=>{
         await request(s,'revoke',token,{...context,target})
         if (!s.selective) await request(s,'rotate',token,context)
       }
     }
-    el('device').textContent=device
+    el('device').textContent=displayName(device)
     el('role').textContent=roles[role]
     el('epoch').textContent='Époque '+epoch
     editor.value=s.shown=preview ?? s.client.text
