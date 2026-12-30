@@ -1,5 +1,6 @@
 // Only an opaque address, a random CAS token and authenticated ciphertext
 // are persisted. A cleared entry is an encrypted marker with a fresh token.
+import {decodeRich} from './rich.js'
 import {randomId,seal,unseal,sha256} from '../crypto.js'
 
 const scope='guuu-sync-drafts-v1'
@@ -11,14 +12,16 @@ const decoder=new TextDecoder('utf-8',{fatal:true})
 function check(ok){
   if(!ok) throw Error('Brouillon documentaire invalide.')
 }
-function validate(id,parent,name,bytes){
+function validate(id,parent,name,bytes,format){
   check(id==='new' ? parent===null : hex(parent))
   check(typeof name==='string' && name.length<=300 && !/[\ud800-\udfff]/u.test(name))
   check(bytes instanceof Uint8Array && bytes.length<=limit)
+  check(format===undefined || format==='rich')
+  if(format==='rich') decodeRich(bytes)
 }
-function encode(id,{parent,name,bytes}){
-  validate(id,parent,name,bytes)
-  const header=encoder.encode(JSON.stringify([parent,name]))
+function encode(id,{parent,name,bytes,format}){
+  validate(id,parent,name,bytes,format)
+  const header=encoder.encode(JSON.stringify(format===undefined?[parent,name]:[parent,name,format]))
   const plain=new Uint8Array(2+header.length+bytes.length)
   new DataView(plain.buffer).setUint16(0,header.length)
   plain.set(header,2)
@@ -31,10 +34,10 @@ function decode(id,plain){
   const offset=2+new DataView(plain.buffer).getUint16(0)
   check(offset<=plain.length && offset<=2048)
   const header=JSON.parse(decoder.decode(plain.subarray(2,offset)))
-  check(Array.isArray(header) && header.length===2)
-  const [parent,name]=header, bytes=plain.subarray(offset)
-  validate(id,parent,name,bytes)
-  return {parent,name,bytes:bytes.slice()}
+  check(Array.isArray(header) && (header.length===2 || header.length===3 && header[2]==='rich'))
+  const [parent,name,format]=header, bytes=plain.subarray(offset)
+  validate(id,parent,name,bytes,format)
+  return {parent,name,bytes:bytes.slice(),...(format?{format}:{})}
 }
 
 export async function openDrafts({key,space,signal}){

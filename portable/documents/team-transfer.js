@@ -33,7 +33,7 @@ export async function writeTransfer({docs,wrapped,profileScope,guard},id,revisio
   if(!history.includes(revision)) throw Error('Sélectionnez une version publiée, hors branche.')
   const doc=await docs.read(id,revision)
   guard()
-  check(doc.revision===revision && !doc.deleted)
+  check(doc.revision===revision && !doc.deleted && (doc.format==='txt' || doc.format==='md'))
   const item=validate({name:doc.name,format:doc.format,revision,text:decodeText(doc.bytes).text})
   const plain=new TextEncoder().encode(JSON.stringify(item))
   try{
