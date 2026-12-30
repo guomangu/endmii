@@ -176,8 +176,32 @@ test('SQLite · contenu v5 ou v6 signé incompatible, arrêt au dernier préfixe
   await second.incompatible(4,note)
   const fresh=second.client('reader')
   for(const client of [a,fresh]){
-    await assert.rejects(client.sync(),/Annotations invalides/)
+    await assert.rejects(client.sync(),{code:'BAD_PDF_SUFFIX',message:/Annotations invalides/})
     assert.equal(client.after,3)
     assert.deepEqual(client.pdf.notes,[ink,ink])
   }
+})
+
+test('SQLite · trois gestes concurrents, deux conflits successifs puis publication unique',async t=>{
+  const {request,client}=await journal(t)
+  const a=client('admin'),b=client('editor')
+  await a.initializePdf(pdf)
+  const frontiers=[]
+  const c=client('editor',async(route,token,body)=>{
+    if(route==='append'){
+      frontiers.push(parseInt(body.operation.slice(0,8),16))
+      const other=[a,b][frontiers.length-1]
+      if(other){
+        await other.sync()
+        await other.addPdfNote({...note,text:'Concurrent '+frontiers.length})
+      }
+    }
+    return request(route,token,body)
+  })
+  await c.sync()
+  assert.equal(await c.addPdfNote(note),4)
+  assert.deepEqual(frontiers,[1,2,3])
+  const reader=client('reader')
+  await reader.sync()
+  assert.deepEqual(reader.pdf.notes.map(n=>n.text),['Concurrent 1','Concurrent 2',note.text])
 })

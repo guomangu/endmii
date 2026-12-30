@@ -308,7 +308,8 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       requireWrite()
       check(role==='admin' || role==='editor')
       const route=v===5?'initialize':'append'
-      for(let attempt=0;attempt<2;attempt++){
+      const maxConflicts=4
+      for(let attempt=0;attempt<=maxConflicts;attempt++){
         nextPdf(data,v,device)
         const frontier=after
         const operation=v===5 ? randomId() : frontier.toString(16).padStart(8,'0')+randomId().slice(8)
@@ -342,7 +343,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         await pull()
         guard()
         if(seen.has(id)) return frontier+1
-        if(!failure || failure.status!==409 || v!==6 || attempt || after<=frontier)
+        if(!failure || failure.status!==409 || v!==6 || attempt===maxConflicts || after<=frontier)
           throw failure ?? Error('Publication PDF non confirmée.')
       }
     })
@@ -361,8 +362,13 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         const {update,origin,rich:isRich=false,data} = await decrypt(message,true)
         active()
         if (!canReceive()) return
-        if(message.v===5 || message.v===6) pdf=nextPdf(data,message.v,message.device)
-        else{
+        if(message.v===5 || message.v===6){
+          try{pdf=nextPdf(data,message.v,message.device)}
+          catch(error){
+            if(message.v===6 && pdf) error.code='BAD_PDF_SUFFIX'
+            throw error
+          }
+        }else{
           check(!pdf)
           receive(update,isRich,message.v===3)
         }
