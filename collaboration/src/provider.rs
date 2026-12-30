@@ -95,10 +95,9 @@ impl Provider {
         )
     }
 
-    async fn post(&self, req: HttpRequest) -> Result<HttpResponse, io::Error> {
+    async fn post(http: reqwest::Client, req: HttpRequest) -> Result<HttpResponse, io::Error> {
         let bad = |_| io::Error::other("OIDC");
-        let mut response = self
-            .http
+        let mut response = http
             .execute(req.try_into().map_err(bad)?)
             .await
             .map_err(bad)?;
@@ -120,7 +119,7 @@ impl Provider {
             .client
             .exchange_code(AuthorizationCode::new(code.into()))
             .set_pkce_verifier(PkceCodeVerifier::new(verifier.into()))
-            .request_async(&|req| self.post(req))
+            .request_async(&|req| Self::post(self.http.clone(), req))
             .await
             .map_err(|_| ())?;
         let id = response.id_token().ok_or(())?;
