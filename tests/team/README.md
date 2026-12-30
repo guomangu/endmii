@@ -284,9 +284,24 @@ Ces commandes ne convertissent pas une sauvegarde ordinaire en transfert. Elles 
 
 Le [test Chromium](../browser/README.md#reprise-sur-profils-vierges) a mesuré sur une petite note fictive 0,17 s de sauvegarde, 0,16 s de reprise du transfert, 0,17 s de restauration, 0,25 s de reprise de l’activation puis 1,04 s pour rouvrir la note sur un profil vierge. Ces mesures locales excluent l’intervention humaine et la distribution des kits. Elles ne fixent aucun délai garanti. Vérifier les refus avec `node --test tests/team/browser-backup.test.mjs`.
 
+## Préparer un secours indépendant
+
+Sur le poste de confiance, après chaque sauvegarde signée et **avant** de perdre les kits, créer une enveloppe propre à cette image. Les chemins sont absolus. Choisir un emplacement privé neuf, séparé de l’archive. Saisir deux fois une phrase secrète longue et unique au terminal sans écho. Ne jamais la mettre dans une commande, un fichier de configuration ou une variable d’environnement.
+
+```bash
+support=$(mktemp -d)
+secours="$support/secours.guuu"
+node tests/team/browser-rescue.mjs "$kits" "$archive" "$secours"
+node tests/team/browser-history.mjs "$secours" "$archive" --list
+```
+
+Le répertoire temporaire sert à la recette. Conserver durablement sur des supports privés distincts l’archive complète, le secours et le secret. Préserver des dossiers 0700 et fichiers 0600. Vérifier la provenance de ces supports indépendamment avant de leur faire confiance. En cas de perte du relais **et** des kits, définir `kits="$secours"` dans les commandes de consultation et de reconstruction ci-dessous. Elles déchiffrent directement le secours en mémoire et redemandent le secret à chaque exécution. Sans le bon couple archive et secours ou sans le secret, ce parcours est impossible.
+
+L’[enveloppe](browser-rescue.mjs) utilise les primitives GUUU du client portable. Elle conserve le manifeste signé, le contexte, l’annuaire public et les clés de texte et de commentaires des époques sauvegardées. **Donner accès au secours et au secret autorise la lecture hors ligne**, même après révocation. Les clés symétriques extraites pourraient aussi déchiffrer d’autres messages obtenus des mêmes époques. Une rotation protège les époques futures. Aucun jeton de connexion, aucune clé privée de signature ou de présence, aucune autorisation de lever la quarantaine ne sont fournis. La liaison au manifeste refuse une autre sauvegarde mais ne prouve pas que l’image est la plus récente. Les sorties TXT et JSON restent à protéger séparément.
+
 ## Reconstruire après perte du relais
 
-Cette procédure part d’une [sauvegarde signée](#sauvegarde-et-reprise) et du dossier de confiance d’origine. Elle reste utilisable sans le relais et après expiration du témoin. Elle ne lève jamais la quarantaine et ne permet pas de retrouver des clés perdues. Les commandes utilisent les chemins absolus `kits` et `archive` décrits plus haut. Exécuter toutes les étapes de préparation sur le poste privé, avec les dépendances du pilote équipe.
+Cette procédure part d’une [sauvegarde signée](#sauvegarde-et-reprise) et du dossier de confiance d’origine ou du secours correspondant. Elle reste utilisable sans le relais et après expiration du témoin. Elle ne lève jamais la quarantaine et ne permet pas de retrouver des clés perdues. Les commandes utilisent les chemins absolus `kits` et `archive` décrits plus haut. Exécuter toutes les étapes de préparation sur le poste privé, avec les dépendances du pilote équipe.
 
 **Choisir la révision.** L’[outil de consultation](browser-history.mjs) vérifie l’archive puis rejoue le journal. Un numéro correspond au nombre d’opérations de texte appliquées, pas à une heure. La révision 0 est vide. Pour les exports ci-dessous, remplacer 1 par une révision disponible. Sans numéro, la dernière est utilisée.
 
