@@ -1,3 +1,4 @@
+import {validateTaskLink} from '../documents/task-link.js'
 import {createBoard,validateBoard} from './board.mjs'
 import {validateCalendar} from './calendar.mjs'
 import {descriptionText,editDescription,mergeDescription} from './task-description.mjs'
@@ -362,6 +363,12 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   }
 
   let board=createBoard()
+  const taskLinks=new Map()
+  let linkBytes=0
+  function taskLink(id){
+    active()
+    return structuredClone(taskLinks.get(id) ?? null)
+  }
   const taskAuthors=new Map()
   let authorBytes=0
   const sizeOf=value=>new TextEncoder().encode(JSON.stringify(value)).length
@@ -379,7 +386,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         {status:409,code:'PROJECT_ARCHIVED'})
   }
   function boundedProject(next,extra=0){
-    check(sizeOf(next)+authorBytes+extra<=2*1024*1024)
+    check(sizeOf(next)+authorBytes+linkBytes+extra<=2*1024*1024)
     return next
   }
 
@@ -447,6 +454,27 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       return project
     }
     check(typeof data.id==='string' && /^[a-f0-9]{32}$/.test(data.id))
+    if(fields==='id,link,revision'){
+      const task=project.tasks.find(item=>item.id===data.id)
+      check(task && !task.archived && positive(data.revision))
+      if(task.revision!==data.revision)
+        throw Object.assign(Error('Cette tâche a changé. Vérifiez la nouvelle version.'),{code:'TASK_CONFLICT',status:409})
+      const link=data.link===null ? null : validateTaskLink(data.link)
+      const previous=taskLinks.get(task.id)
+      const cost=value=>value ? sizeOf([task.id,value])+1 : 0
+      const extra=cost(link)-cost(previous)
+      // Keep references separate from task fields. Commit the task revision
+      // through the same path as a normal edit, without changing its status.
+      const next={...project}
+      updateTask(next,task.id,task.revision,{status:task.status})
+      boundedProject(next,extra)
+      if(apply){
+        if(link) taskLinks.set(task.id,link)
+        else taskLinks.delete(task.id)
+        linkBytes+=extra
+      }
+      return next
+    }
     if(fields==='description,id'){
       const {id,description}=data
       check(project.tasks.some(task=>task.id===id) && typeof description==='string')
@@ -1012,6 +1040,8 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   }
 
   return {
+    taskLink,
+    setTaskLink:(id,revision,link)=>publishJournal(8,{id,revision,link}),
     taskComments,
     commentTask:(id,text)=>publishJournal(9,{id,text}),
     archiveProject:(revision,archived)=>publishJournal(archived?10:11,{revision,archived}),
@@ -1059,6 +1089,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       trial?.destroy()
       trial = null
       state = token = null
+      taskLinks.clear()
       taskAuthors.clear()
       descriptions.clear()
       localEdits.clear()
