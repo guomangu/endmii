@@ -12,7 +12,7 @@ const random=()=>randomBytes(32).toString('hex')
 const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url')
 const client='guuu-pilot'
 
-function provision(host,keys,issuer){
+function provision(host,keys,issuer,fixtures){
   const stage=host+'/provision'
   const sql=input=>{
     const proc=spawnSync('psql',['-X','-w','-At','-v','ON_ERROR_STOP=1','-h',host,'-p','5432','-U','guuu','-d','guuu'],
@@ -32,6 +32,19 @@ function provision(host,keys,issuer){
   assert.equal(created.status,0,'Kits indisponibles')
   try{
     const statements=["BEGIN","INSERT INTO organizations VALUES ('atelier')","INSERT INTO spaces(org,space) VALUES ('atelier','essai')"]
+    // Keep the one-document manual pilot unchanged. Each automated scenario
+    // gets a distinct space and independent channel keys, never a reset.
+    const extra=fixtures.map(kind=>{
+      const dir=keys+'/'+kind
+      mkdirSync(dir,{mode:0o700})
+      const space='s_'+randomBytes(16).toString('hex')
+      const doc=random()
+      const ring=()=>[[1,randomBytes(32).toString('base64')]]
+      statements.push(
+        `INSERT INTO spaces(org,space) VALUES ('atelier','${space}')`,
+        `INSERT INTO documents(org,space,doc) VALUES ('atelier','${space}','${doc}')`)
+      return {dir,space,doc,keys:ring(),commentKeys:ring(),presenceKeys:ring()}
+    })
     for(const device of devices){
       const name=device+'-1.json'
       const kit=JSON.parse(readFileSync(stage+'/'+name,'utf8'))
@@ -49,12 +62,16 @@ function provision(host,keys,issuer){
         `INSERT INTO members(org,space,device,role) VALUES ('atelier','essai','${device}','${role}')`,
         `INSERT INTO oidc_identities(issuer,sub,org,subject) VALUES ('${issuer}','${device}','atelier','u_${device}')`)
       writeFileSync(keys+'/'+name,JSON.stringify(kit),{flag:'wx',mode:0o600})
+      for(const {dir,...scope} of extra){
+        statements.push(`INSERT INTO members(org,space,device,role) VALUES ('atelier','${scope.space}','${device}','${role}')`)
+        writeFileSync(dir+'/'+name,JSON.stringify({...kit,...scope}),{flag:'wx',mode:0o600})
+      }
     }
     sql([...statements,'COMMIT'].join(';')+';')
   }finally{rmSync(stage,{recursive:true})}
 }
 
-export async function profiles(){
+export async function profiles(structured=false){
   const signer=generateKeyPairSync('rsa',{modulusLength:2048})
   const jwks={keys:[{...signer.publicKey.export({format:'jwk'}),kid:'local',use:'sig',alg:'RS256'}]}
   const codes=new Map()
@@ -105,7 +122,7 @@ export async function profiles(){
   await once(server,'listening')
   issuer='http://127.0.0.1:'+server.address().port
   const keys=process.env.PGHOST+'/profile-kits'
-  try{provision(process.env.PGHOST,keys,issuer)}catch(error){server.close();throw error}
+  try{provision(process.env.PGHOST,keys,issuer,structured?['rich','project']:[])}catch(error){server.close();throw error}
   return {issuer,jwks,keys,bind(url){
     assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(url))
     codes.clear()

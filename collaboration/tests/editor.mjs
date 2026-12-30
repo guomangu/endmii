@@ -22,7 +22,7 @@ assert(result.outputFiles.length===1 && Object.values(result.metafile.outputs).e
 await mkdir(ui,{mode:0o700})
 await writeFile(join(ui,'browser.js'),result.outputFiles[0].contents,{flag:'wx',mode:0o600})
 for(const name of ['browser.html','browser.css'])await copyFile(join(src,name),join(ui,name))
-const profile=await profiles()
+const profile=await profiles(!manual)
 let child,closed,logs
 async function start(){
   child=spawn(process.argv[2],[],{stdio:['ignore','pipe','pipe'],env:{...process.env,
@@ -59,6 +59,8 @@ try{
     const prompt=createInterface({input:process.stdin})
     try{await Promise.race([once(prompt,'line'),once(prompt,'close'),closed])}finally{prompt.close()}
   }else{
+    const {structured}=await import('./structured-flow.mjs')
+    for(const kind of ['rich','project'])await structured(url,join(profile.keys,kind),kind)
     const {exercise}=await import('./editor-flow.mjs')
     await exercise(url,profile.keys,restart)
   }
