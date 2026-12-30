@@ -1,0 +1,20 @@
+.rich-editor{min-width:0;overflow-wrap:anywhere;color:#173934}
+.rich-editor[hidden],.rich-editor .rich-error:empty{display:none}
+.rich-editor .rich-error{color:#932716;font-weight:600}
+.rich-editor textarea{display:block;box-sizing:border-box;width:100%;min-height:0;height:auto;padding:.6rem;margin:.35rem 0 .7rem;resize:vertical;font:inherit;background:white;border:1px solid #9fb5ae;border-radius:.5rem}
+.rich-editor textarea:read-only{background:#f6f6ef}
+.rich-editor .rich-title{font-size:1.3rem;font-weight:700}
+.rich-editor .rich-heading{font-size:1.15rem;font-weight:600}
+.rich-editor .rich-caption{font-size:.88rem;color:#355b51;font-weight:600}
+.rich-editor button{white-space:normal;margin:3px;min-height:42px;max-width:calc(100% - 6px)}
+.rich-editor .rich-tools{display:flex;align-items:center;flex-wrap:wrap;margin:.6rem 0}
+.rich-editor .rich-block,.rich-editor .rich-detached{margin:.9rem 0;padding:clamp(.5rem,2vw,1rem);background:#f1f6f3;border-radius:.8rem}
+.rich-editor .rich-thread{margin:.55rem 0;padding:.7rem;border-inline-start:3px solid #b17b32;background:#fff8e8}
+.rich-editor .rich-remove-block,.rich-editor .rich-remove-comment{color:#942e1a}
+.rich-editor ul{padding-inline-start:1.3rem}
+.rich-editor .rich-scroll{overflow:auto;max-height:60vh;margin:.6rem 0}
+.rich-editor table{width:100%;border-collapse:collapse}
+.rich-editor td{min-width:8rem;border:1px solid #adbfba;padding:2px}
+.rich-editor .rich-cell{margin:0;border-color:transparent}
+.rich-editor :focus-visible{outline:3px solid #99611d;outline-offset:1px}
+@media(max-width:520px){.rich-editor button{flex:1 1 8rem}.rich-editor textarea{font-size:1rem}}
