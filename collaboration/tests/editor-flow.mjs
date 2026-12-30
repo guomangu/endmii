@@ -316,6 +316,7 @@ export async function exercise(url,keys,restart){
     await text(owner,draft+suffix)
     assert(!fault)
     console.log('Chromium Axum · quatre documents, files isolées, connexion visible, annulation, refus, concurrence, rôles, déconnexion, expiration, reprise, historique, retrait et rotation après redémarrage vérifiés')
+    return url
   }catch(error){
     const line=error.stack?.match(/editor-flow\.mjs:(\d+)/)?.[1]
     throw Error('Échec éditeur Axum ('+phase+', ligne '+(line??'?')+')')

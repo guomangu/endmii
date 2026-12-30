@@ -70,7 +70,9 @@ try{
     const {transferFlow}=await import('./transfer-flow.mjs')
     await transferFlow(url,profile.keys)
     const {exercise}=await import('./editor-flow.mjs')
-    await exercise(url,profile.keys,restart)
+    const current=await exercise(url,profile.keys,restart)
+    const {invitationFlow}=await import('./invitation-flow.mjs')
+    await invitationFlow(current,profile.keys)
   }
 }finally{
   try{await stop()}finally{await profile.close()}
