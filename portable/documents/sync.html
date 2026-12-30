@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Notes synchronisées · GUUU</title>
 <link rel="stylesheet" href="/documents/sync.css">
+<link rel="stylesheet" href="/documents/rich-editor.css">
 <script type="module" src="/documents/sync.js"></script>
 </head>
 <body>
@@ -28,23 +29,29 @@
   <div id="workspace" hidden>
     <aside>
       <h2>Mes notes</h2>
-      <div class="actions"><button id="new">Nouvelle note</button><button id="refresh">Actualiser</button></div>
+      <div class="actions"><button id="new">Nouvelle note</button><button id="new-rich">Nouveau document riche</button><button id="refresh">Actualiser</button></div>
       <nav id="list" aria-label="Notes disponibles"></nav>
     </aside>
     <section>
       <label>Nom de la note<input id="name" maxlength="180" placeholder="Note.txt ou Note.md" autocomplete="off"></label>
       <p id="warning">Le brouillon chiffré reste dans ce navigateur. Attendez sa confirmation avant de verrouiller. Enregistrez une version pour la partager.</p>
       <div id="columns">
-        <label>Votre texte<textarea id="editor" autocomplete="off" spellcheck="false" placeholder="Saisissez un texte fictif…"></textarea></label>
-        <label id="compare" hidden>Version actuelle du serveur<textarea readonly id="remote" spellcheck="false"></textarea></label>
+        <label id="local-text">Votre texte<textarea id="editor" autocomplete="off" spellcheck="false" placeholder="Saisissez un texte fictif…"></textarea></label>
+        <div id="rich-editor" hidden></div>
+        <div id="compare" hidden>
+          <label for="remote">Version actuelle du serveur</label>
+          <textarea readonly id="remote" spellcheck="false"></textarea>
+          <div id="rich-remote" hidden></div>
+        </div>
       </div>
       <div class="actions">
         <button id="create" class="primary">Créer la note</button>
         <button id="save" class="primary" hidden>Enregistrer une version</button>
+        <button id="cancel-rich" hidden>Annuler la création</button>
         <button id="download">Télécharger mon texte</button>
       </div>
       <div id="choices" hidden>
-        <p>Comparez les textes. Vous pouvez corriger le vôtre avant de le publier comme nouvelle version. La version précédente reste dans l’historique.</p>
+        <p>Comparez les contenus. Vous pouvez corriger le vôtre avant de le publier comme nouvelle version. La version précédente reste dans l’historique.</p>
         <div class="actions">
           <button id="keep">Garder les deux notes</button>
           <button id="resolve" class="primary">Publier sur la version comparée</button>

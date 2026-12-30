@@ -1,3 +1,5 @@
+import {richEditor} from './rich-editor.js'
+import {createRich,decodeRich,encodeRich} from './rich.js'
 import {readDriveTransfer,driveTransferLimit} from './drive-transfer.js'
 import {connect} from './sync-client.js'
 import {decodeText} from './text.js'
@@ -9,6 +11,25 @@ let controller, docs, current, codec, dirty = false
 // dirty désigne exclusivement les frappes non confirmées par IndexedDB.
 let pending = Promise.resolve(), sequence = 0, hasDraft = false
 const downloads = new Set()
+const richLocal = richEditor(el('rich-editor'),changed)
+const richRemote = richEditor(el('rich-remote'),()=>{},true)
+let rich = false
+
+function content() {
+  return rich ? encodeRich(richLocal.value()) : codec.encode(editor.value)
+}
+function display(isRich,local) {
+  rich = isRich
+  el('local-text').hidden = rich
+  el('remote').hidden = rich
+  el('download').textContent = rich ? 'Télécharger le JSON' : 'Télécharger mon texte'
+  el('create').textContent = rich ? 'Créer le document' : 'Créer la note'
+  name.placeholder = rich ? 'Nom du document riche' : 'Note.txt ou Note.md'
+  codec = rich ? null : local
+  editor.value = rich ? '' : local.text
+  if (rich) richLocal.load(local)
+  else richLocal.clear()
+}
 
 function report(message,error=false) {
   el('status').textContent = message
@@ -17,14 +38,17 @@ function report(message,error=false) {
 
 function comparison(text) {
   const comparing = text !== undefined
-  el('remote').value = text ?? ''
+  el('remote').value = rich ? '' : text ?? ''
+  if (rich && comparing) richRemote.load(text)
+  else richRemote.clear()
+  el('cancel-rich').hidden = !rich || !!current
   el('compare').hidden = el('choices').hidden = !comparing
   el('columns').classList.toggle('comparing',comparing)
   el('create').hidden = !!current
   el('save').hidden = !current || comparing
   el('versions').hidden = !current
   name.readOnly = !!current
-  el('team-copy').hidden = !current
+  el('team-copy').hidden = !current || rich
   el('team-password').value = el('team-status').textContent = ''
 }
 
@@ -33,7 +57,7 @@ function reset() {
   hasDraft = false
   dirty = false
   name.value = editor.value = ''
-  codec = decodeText(new Uint8Array())
+  display(false,decodeText(new Uint8Array()))
   versions.replaceChildren()
   comparison()
 }
@@ -79,19 +103,24 @@ function discard() {
   return !dirty || confirm('Abandonner les modifications non enregistrées ?')
 }
 
-async function newNote(signal) {
+async function newNote(signal,wantRich=false) {
   const draft = await docs.drafts.read('new')
   signal.throwIfAborted()
-  const restored = draft && decodeText(draft.bytes)
+  // A single CAS-protected creation slot is shared by all formats.
+  // Always resume its content instead of granting a new editor its token.
+  const isRich = draft ? draft.format==='rich' : wantRich
+  const local = isRich ? (draft ? decodeRich(draft.bytes) : createRich('Sans titre'))
+    : decodeText(draft?.bytes ?? new Uint8Array())
   reset()
+  display(isRich,local)
   if (draft) {
-    codec = restored
     name.value = draft.name
-    editor.value = restored.text
     hasDraft = true
   }
   for (const button of el('list').children) button.removeAttribute('aria-current')
-  report(draft ? 'Brouillon récupéré' : 'Nouvelle note')
+  if (draft && wantRich && !isRich)
+    report('Brouillon récupéré. Créez cette note avant de commencer un document riche.')
+  else report(draft ? 'Brouillon récupéré' : isRich ? 'Nouveau document riche' : 'Nouvelle note')
 }
 
 async function clearPublished(signal) {
@@ -134,8 +163,10 @@ async function show(signal,id,branch,message) {
   const draft = branch ? null : await docs.drafts.read(id)
   signal.throwIfAborted()
   const stale = draft && draft.parent !== head.revision
-  const local = decodeText(draft?.bytes ?? source.bytes)
-  const remote = branch || stale ? decodeText(head.bytes).text : undefined
+  const isRich = head.format==='rich'
+  if (source.format!==head.format) throw Error('Formats incompatibles.')
+  const local = (isRich ? decodeRich : decodeText)(draft?.bytes ?? source.bytes)
+  const remote = branch || stale ? (isRich ? decodeRich(head.bytes) : decodeText(head.bytes).text) : undefined
   if (!branch) hasDraft = !!draft
   if (draft) message = stale ? 'Conflit de versions. Brouillon récupéré.' : 'Brouillon récupéré'
   const options = history.map((rev,i) => new Option('V'+(history.length-i-1)+' · '+rev.slice(0,8),rev))
@@ -148,8 +179,7 @@ async function show(signal,id,branch,message) {
   versions.value = source.revision
   current = {id,revision:head.revision,parent:draft?.parent ?? source.revision}
   name.value = head.name
-  codec = local
-  editor.value = local.text
+  display(isRich,local)
   dirty = false
   comparison(remote)
   for (const button of el('list').children) button.setAttribute('aria-current',String(button.dataset.id === id))
@@ -173,10 +203,10 @@ login.onsubmit = action(async signal => {
 })
 
 async function create(signal,copy=false) {
-  const format = /\.md$/i.test(name.value.trim()) ? 'md' : 'txt'
-  const base = name.value.trim().replace(/\.(txt|md)$/i,'').trim()
+  const format = rich ? 'rich' : /\.md$/i.test(name.value.trim()) ? 'md' : 'txt'
+  const base = name.value.trim().replace(rich ? /\.guuu\.json$/i : /\.(txt|md)$/i,'').trim()
   if (!base) throw Error('Donnez un nom à la note.')
-  const result = await docs.create({name:base+(copy?' – copie':'')+'.'+format,format,bytes:codec.encode(editor.value)})
+  const result = await docs.create({name:base+(copy?' – copie':'')+(rich?'.guuu.json':'.'+format),format,bytes:content()})
   signal.throwIfAborted()
   if (result.status !== 'published') throw Error('Création non confirmée.')
   await clearPublished(signal)
@@ -186,7 +216,7 @@ async function create(signal,copy=false) {
 
 async function publish(signal) {
   const {id,revision} = current
-  const result = await docs.update(id,revision,{bytes:codec.encode(editor.value)})
+  const result = await docs.update(id,revision,{bytes:content()})
   signal.throwIfAborted()
   if (result.status === 'conflict') {
     await show(signal,id,result.revision,'Conflit de versions. Votre branche est conservée.')
@@ -210,6 +240,15 @@ el('preview').onclick = action(async signal => {
 el('new').onclick = action(async signal => {
   if (discard()) await newNote(signal)
 })
+el('new-rich').onclick = action(async signal => {
+  if (discard()) await newNote(signal,true)
+})
+el('cancel-rich').onclick = action(async signal => {
+  if (current || !rich || !confirm('Supprimer le brouillon de ce nouveau document riche ?')) return
+  if (hasDraft) await docs.drafts.clear('new')
+  signal.throwIfAborted()
+  await newNote(signal)
+})
 el('refresh').onclick = action(async signal => {
   await inventory(signal)
   signal.throwIfAborted()
@@ -217,7 +256,9 @@ el('refresh').onclick = action(async signal => {
   else report('Liste actualisée. Votre texte reste inchangé.')
 })
 el('lock').onclick = lock
-name.oninput = editor.oninput = () => {
+name.oninput = editor.oninput = changed
+function changed() {
+  if (!docs || workspace.inert) return
   const {signal} = controller
   const ticket = ++sequence
   dirty = true
@@ -225,7 +266,8 @@ name.oninput = editor.oninput = () => {
   pending = pending.then(async () => {
     if (signal.aborted || ticket !== sequence) return
     await docs.drafts.save(current?.id ?? 'new',{
-      parent:current?.parent ?? null,name:name.value,bytes:codec.encode(editor.value)
+      parent:current?.parent ?? null,name:name.value,bytes:content(),
+      ...(!current && rich ? {format:'rich'} : {})
     })
     if (signal.aborted || ticket !== sequence) return
     hasDraft = true
@@ -253,6 +295,10 @@ function download(bytes,filename,type) {
 
 el('download').onclick = () => {
   try {
+    if (rich) {
+      const base = name.value.trim().replace(/\.guuu\.json$/i,'') || 'document'
+      return download(content(),base+'.guuu.json','application/json')
+    }
     const filename = /\.md$/i.test(name.value.trim()) ? name.value.trim() :
       (name.value.trim().replace(/\.txt$/i,'') || 'note')+'.txt'
     download(codec.encode(editor.value),filename,'text/plain;charset=utf-8')
@@ -331,6 +377,7 @@ el('team-export').onclick = action(async signal => {
   el('team-password').value = ''
   status.dataset.error = 'false'
   try {
+    if (rich) throw Error('Le transfert équipe accepte uniquement les fichiers TXT et Markdown.')
     if (!current || dirty || hasDraft) throw Error('Enregistrez votre brouillon avant le transfert.')
     if (password.length < 12) throw Error('Le mot de passe doit contenir au moins 12 caractères.')
     const revision = versions.value
