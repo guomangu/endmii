@@ -55,3 +55,9 @@ aside{border-top:1px solid #dce4db;padding-top:18px}
 #comment-add{background:#126151;color:white}
 #comment-status[data-error=true]{color:#9e3517}
 #comment-status:empty{display:none}
+#presence{margin-bottom:18px}
+#presence label{display:flex;align-items:center;gap:10px;cursor:pointer}
+#presence-enabled{width:20px;height:20px;flex:none;accent-color:#126151;margin:0}
+#presence p{margin:6px 0;font-size:14px}
+#presence-list{display:flex;gap:8px;flex-wrap:wrap;list-style:none;padding:0;margin:0}
+#presence-list li{font-size:14px;padding:4px 10px;background:#e8f1e7;border-radius:14px;overflow-wrap:anywhere}
