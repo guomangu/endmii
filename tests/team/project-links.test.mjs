@@ -107,3 +107,43 @@ test('Référence stricte, aucun champ de contenu ni écriture en cas de refus',
   assert.equal(a.after,3)
   assert.equal(a.taskLink(id),null)
 })
+
+test('Passage local dans un seul sens, consommé à la lecture et périmé même en mémoire',async t=>{
+  const {sendTaskLink,takeTaskLink,checkTaskLink}=await import('../../portable/documents/task-link.js')
+  const storage=new Map()
+  const url=new URL('http://127.0.0.1:18543/')
+  const dataset={teamLab:'local'}
+  const globals={location:url,document:{documentElement:{dataset}},sessionStorage:{
+    setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k)??null,removeItem:k=>storage.delete(k)
+  }}
+  for(const [k,v] of Object.entries(globals)){
+    const previous=Object.getOwnPropertyDescriptor(globalThis,k)
+    Object.defineProperty(globalThis,k,{value:v,configurable:true})
+    t.after(()=>{if(previous) Object.defineProperty(globalThis,k,previous)
+      else delete globalThis[k]})
+  }
+  let now=1000
+  t.mock.method(Date,'now',()=>now)
+  const link=reference()
+  assert.throws(()=>sendTaskLink('personal',link))
+  sendTaskLink('team',link)
+  url.pathname='/team/'
+  const prepared=takeTaskLink('team')
+  assert.deepEqual(checkTaskLink(prepared),link)
+  assert.equal(takeTaskLink('team'),null)
+  assert.throws(()=>checkTaskLink(structuredClone(prepared)))
+  sendTaskLink('personal',prepared)
+  now+=300000
+  assert.throws(()=>checkTaskLink(prepared))
+  url.pathname='/'
+  assert.equal(takeTaskLink('personal'),null)
+  assert.equal(storage.size,0)
+  sendTaskLink('team',link)
+  url.pathname='/team/'
+  dataset.teamUnavailable='true'
+  assert.equal(takeTaskLink('team'),null)
+  assert.equal(storage.size,0)
+  delete dataset.teamUnavailable
+  url.hostname='example.invalid'
+  assert.throws(()=>sendTaskLink('personal',link))
+})
