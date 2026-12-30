@@ -1,5 +1,5 @@
 import {agendaPanel} from './agenda.js'
-import {viewTasks} from './tasks.mjs'
+import {viewTasks,progress,stringifyProject} from './tasks.mjs'
 
 const statuses={todo:'À faire',doing:'En cours',done:'Terminée'}
 const priorities={low:'Basse',normal:'Normale',high:'Haute'}
@@ -22,8 +22,15 @@ function description(task){
     'Priorité '+priorities[task.priority].toLowerCase(),'Ordre '+task.order].join(' · ')
 }
 
-export function projectPanel(root,{device,devices,save,description:readDescription,saveDescription,saveCalendar}){
+export function projectPanel(root,{device,devices,role,taskComments,commentTask,archiveProject,save,description:readDescription,saveDescription,saveCalendar}){
   let project,editable=false,editing,busy=false,conflict=false,closed=false,revision
+  let available=false,canComment=false
+  const meter=node('p','progress')
+  const archive=node('button','archive','Archiver le projet')
+  archive.type='button'
+  archive.onclick=toggleArchive
+  const archiveStatus=node('p','archive-status')
+  archiveStatus.setAttribute('role','status')
   const title=node('h2','heading')
   const message=node('p','message')
   message.setAttribute('role','status')
@@ -49,6 +56,10 @@ export function projectPanel(root,{device,devices,save,description:readDescripti
     due:field('due','Échéance'),
     order:field('order','Ordre')
   }
+  const parent=field('parent','Tâche parente',{})
+  const depends=field('depends','Dépendances · sélection multiple',{})
+  depends.multiple=true
+  depends.size=4
   inputs.title.required=true
   inputs.title.maxLength=512
   inputs.assignee.maxLength=128
@@ -87,7 +98,18 @@ export function projectPanel(root,{device,devices,save,description:readDescripti
   incoming.setAttribute('role','status')
   const send=button('description-save','Enregistrer la description',publishDescription)
   details.append(label,hint,incoming,send,state)
-  form.append(heading,fields,warning,remote,publish,cancel,details)
+  const discussion=node('div','discussion')
+  const thread=node('ol','comments')
+  const reply=node('textarea','comment')
+  reply.setAttribute('aria-label','Commentaire sur la tâche')
+  reply.autocomplete='off'
+  reply.spellcheck=false
+  reply.maxLength=4096
+  const post=button('comment-send','Publier le commentaire',sendComment)
+  const result=node('p','comment-status')
+  result.setAttribute('role','status')
+  discussion.append(node('h4',null,'Discussion'),thread,reply,post,result)
+  form.append(heading,fields,warning,remote,publish,cancel,details,discussion)
   let base,composing=false
   text.oncompositionstart=()=>{composing=true;descriptionControls()}
   text.oncompositionend=()=>{composing=false;descriptionControls()}
@@ -100,13 +122,76 @@ export function projectPanel(root,{device,devices,save,description:readDescripti
   form.onsubmit=event=>{event.preventDefault();void submit(false)}
   const mine=node('div','mine'), board=node('div','board'), calendar=node('div','calendar')
   root.classList.add('project-panel')
-  root.replaceChildren(title,create,message,form,node('h3',null,'Mes tâches · '+device),mine,
+  root.replaceChildren(title,meter,archive,archiveStatus,create,message,form,node('h3',null,'Mes tâches · '+device),mine,
     node('h3',null,'Tableau'),board,node('h3',null,'Agenda'),calendar)
 
   const agenda=agendaPanel(calendar,{cards,save:saveCalendar,device,devices})
 
   function values(){
-    return Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value]))
+    return {...Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value])),
+      parent:parent.value || null,depends:Array.from(depends.selectedOptions,option=>option.value).sort()}
+  }
+  function relations(source){
+    parent.replaceChildren(new Option('Aucune',''))
+    depends.replaceChildren()
+    for(const task of project.tasks){
+      if(task.id===source.id) continue
+      const name=task.title+' · '+task.id.slice(0,8)
+      parent.add(new Option(name,task.id))
+      depends.add(new Option(name,task.id,false,source.depends?.includes(task.id)))
+    }
+    parent.value=source.parent ?? ''
+  }
+  function relationText(task){
+    const name=id=>project.tasks.find(t=>t.id===id)?.title ?? id
+    const parts=[]
+    if(task.parent) parts.push('Sous-tâche de '+name(task.parent))
+    if(task.depends.length) parts.push('Dépend de '+task.depends.map(name).join(', '))
+    return parts.join(' · ')
+  }
+  function refreshDiscussion(){
+    discussion.hidden=!editing.id
+    if(discussion.hidden) return
+    const entries=taskComments(editing.id)
+    thread.replaceChildren(...entries.map(({author,text})=>node('li',null,author+' · '+text)))
+    reply.hidden=!canComment && !reply.value
+    reply.readOnly=busy || !canComment
+    post.hidden=!canComment
+    post.disabled=busy
+  }
+  async function sendComment(){
+    if(closed || busy || !editing?.id || !canComment) return
+    if(!reply.value.trim()){
+      result.textContent='Saisissez un commentaire.'
+      return
+    }
+    busy=true
+    controls()
+    result.textContent='Envoi en cours…'
+    try{
+      await commentTask(editing.id,reply.value)
+      if(closed) return
+      reply.value=''
+      result.textContent='Commentaire publié.'
+    }catch{
+      if(!closed) result.textContent='Envoi non confirmé. Vérifiez la discussion avant de réessayer.'
+    }finally{
+      busy=false
+      if(!closed) controls()
+    }
+  }
+  async function toggleArchive(){
+    if(closed || busy || !available || role!=='admin') return
+    busy=true
+    controls()
+    try{
+      await archiveProject(project.revision,!project.archived)
+    }catch{
+      if(!closed) message.textContent='Changement non confirmé. Vérifiez la version du projet.'
+    }finally{
+      busy=false
+      if(!closed) controls()
+    }
   }
   function descriptionDirty(){
     return !!base && (composing || text.value!==base.text)
@@ -151,13 +236,17 @@ export function projectPanel(root,{device,devices,save,description:readDescripti
     }
   }
   function dirty(){
-    return busy || descriptionDirty() || !!editing && JSON.stringify(values())!==editing.original
+    return busy || !!reply.value || descriptionDirty() || !!editing && JSON.stringify(values())!==editing.original
   }
   function latest(){
     return project?.tasks.find(task=>task.id===editing?.id)
   }
   function reset(){
     editing=null
+    thread.replaceChildren()
+    reply.value=result.textContent=''
+    parent.replaceChildren()
+    depends.replaceChildren()
     base=null
     composing=false
     text.value=incoming.textContent=state.textContent=''
@@ -175,13 +264,15 @@ export function projectPanel(root,{device,devices,save,description:readDescripti
       return
     }
     if(!replace){
+      result.textContent=''
       base=null
       text.value=incoming.textContent=state.textContent=''
       composing=false
     }
     const source=task ?? {title:'',assignee:device,priority:'normal',status:'todo',due:'',order:project.tasks.length}
     for(const [key,el] of Object.entries(inputs)) el.value=source[key]
-    editing={id:task?.id,revision:task?.revision,original:JSON.stringify(values())}
+    relations(source)
+    editing={id:task?.id,revision:task?.revision,commentCount:task?.comments.length,original:JSON.stringify(values())}
     heading.textContent=task?'Détails de la tâche':'Nouvelle tâche'
     conflict=false
     message.textContent=''
@@ -190,23 +281,36 @@ export function projectPanel(root,{device,devices,save,description:readDescripti
     inputs.title.focus()
   }
   function controls(){
+    archive.hidden=role!=='admin'
+    archive.disabled=busy || !available
+    archive.textContent=project?.archived?'Désarchiver le projet':'Archiver le projet'
+    archiveStatus.textContent=project?.archived?'Projet archivé. Tâches, discussions, descriptions et agenda en lecture seule.':''
     create.hidden=!editable
     create.disabled=busy
     if(!editing) return
     refreshDescription()
+    refreshDiscussion()
+    parent.disabled=depends.disabled=busy || !editable
     const current=latest()
+    // A comment advances the task revision but never edits management fields.
+    // Only advance our base if every intervening operation was a comment.
+    if(current && current.revision-editing.revision===current.comments.length-editing.commentCount){
+      editing.revision=current.revision
+      editing.commentCount=current.comments.length
+    }
     const stale=editing.id && (!current || current.revision!==editing.revision)
     remote.hidden=!stale && !conflict
     if(!remote.hidden){
       difference.textContent=stale && current
-        ? 'Version distante '+current.revision+' · '+current.title+' · '+description(current)
+        ? 'Version distante '+current.revision+' · '+current.title+' · '+description(current)+' · '+relationText(current)
         : 'Modification concurrente. Votre saisie est conservée. Attendez la version distante ou créez une autre tâche.'
     }
-    reload.disabled=busy || !stale || !current
+    reload.disabled=busy || !editable || !stale || !current
     copy.disabled=busy || !editable
     publish.hidden=!remote.hidden || !editable
     publish.disabled=cancel.disabled=busy
     warning.hidden=editable
+    warning.textContent=canComment?'Champs en lecture seule. Vous pouvez participer à la discussion.':'Lecture seule. Copiez votre saisie avant de fermer ce formulaire.'
     for(const input of Object.values(inputs)){
       if(input.tagName==='SELECT') input.disabled=busy || !editable
       else input.readOnly=busy || !editable
@@ -221,23 +325,36 @@ export function projectPanel(root,{device,devices,save,description:readDescripti
       return
     }
     const request=asCopy || !editing.id ? {input} : {id:editing.id,revision:editing.revision,input}
+    if(input.depends.length>64){
+      message.textContent='Limite de 64 dépendances par tâche.'
+      return
+    }
+    try{
+      const tasks=request.id ? project.tasks.map(task=>task.id===request.id?{...task,...input}:task)
+        : [...project.tasks,{...input,id:crypto.randomUUID().replaceAll('-',''),revision:1,comments:[],archived:false}]
+      stringifyProject({...project,tasks})
+    }catch{
+      message.textContent='Modification refusée. Vérifiez les cycles entre parents et dépendances ainsi que les limites des champs.'
+      return
+    }
     busy=true
     controls()
     message.textContent='Enregistrement en cours…'
     try{
       await save(request)
       if(closed) return
-      if(descriptionDirty()){
+      if(descriptionDirty() || reply.value){
         // A copy only duplicates task fields. Keep the draft on its original ID.
         const task=latest()
         if(task){
           for(const [key,el] of Object.entries(inputs)) el.value=task[key]
-          editing={id:task.id,revision:task.revision,original:JSON.stringify(values())}
+          relations(task)
+          editing={id:task.id,revision:task.revision,commentCount:task.comments.length,original:JSON.stringify(values())}
           conflict=false
         }
         message.textContent=asCopy
-          ? 'Copie créée. La description non publiée reste sur la tâche d’origine.'
-          : 'Champs enregistrés. La description reste à enregistrer séparément.'
+          ? 'Copie créée. Les saisies non publiées restent sur la tâche d’origine.'
+          : 'Champs enregistrés. Publiez séparément votre description ou votre commentaire.'
         return
       }
       reset()
@@ -258,18 +375,25 @@ export function projectPanel(root,{device,devices,save,description:readDescripti
       card.dataset.id=task.id
       card.className='project-card'
       card.append(node('small',null,description(task)))
+      const links=relationText(task)
+      if(links) card.append(node('small',null,links))
       parent.append(card)
     }
   }
   function render(next,writable,events){
     if(closed) return
     project=next
-    editable=!!writable && !!project && !project.archived
+    available=!!writable && !!project
+    editable=available && !project.archived && ['admin','editor'].includes(role)
+    canComment=editable || (available && !project.archived && role==='commenter')
+    if(editing && project && revision!==project.revision) relations({id:editing.id,...values()})
     controls()
     if(!project) return
     agenda.render(viewTasks(project,'calendar'),events,editable)
     if(revision===project.revision) return
     revision=project.revision
+    const {done,total}=progress(project)
+    meter.textContent=done+' / '+total+' tâches terminées · '+(total?Math.round(100*done/total):0)+' %'
     title.textContent=project.title
     for(const group of [mine,board]) group.replaceChildren()
     cards(mine,viewTasks(project,'list',device))
