@@ -65,16 +65,19 @@ export async function openDrafts({key,space,signal}){
 
   // Serialize encryption as well as writes so consecutive keystrokes cannot
   // complete in reverse order. Every other tab has its own observed versions.
+  const addressOf=id=>sha256(JSON.stringify([scope,space,id]))
+  function enqueue(fn){
+    const result=tail.then(()=>{ guard(); return fn() })
+    tail=result.catch(()=>{})
+    return result
+  }
   function ordered(id,fn){
     check(id==='new' || hex(id))
-    const result=tail.then(async()=>{
-      guard()
-      const address=await sha256(JSON.stringify([scope,space,id]))
+    return enqueue(async()=>{
+      const address=await addressOf(id)
       guard()
       return fn(address)
     })
-    tail=result.catch(()=>{})
-    return result
   }
   const aad=(id,version)=>JSON.stringify([scope,space,id,version])
 
@@ -146,5 +149,55 @@ export async function openDrafts({key,space,signal}){
     guard()
     return write(id,new Uint8Array())
   }
-  return {read,save,clear,close}
+  // Do not call read() here. Inspecting a backup must never grant a stale
+  // tab the newer CAS token observed during this independent snapshot.
+  async function assertEmpty(ids){
+    guard()
+    check(Array.isArray(ids))
+    const targets=[...new Set(ids)]
+    check(targets.every(hex))
+    targets.push('new')
+    return enqueue(async()=>{
+      const addresses=await Promise.all(targets.map(addressOf))
+      guard()
+      const rows=await new Promise((resolve,reject)=>{
+        const tx=db.transaction('drafts','readonly')
+        pending=tx
+        const table=tx.objectStore('drafts')
+        const snapshot=[]
+        let i=0
+        function collect(){
+          const index=i++
+          const request=table.getAll(addresses[index],1)
+          request.onsuccess=()=>{
+            if(request.result.length){
+              const row=request.result[0]
+              snapshot.push([targets[index],row])
+              // Only empty authenticated markers are 29 bytes. Stop at
+              // the first other row to avoid buffering many large drafts.
+              if(row?.cipher?.length!==29) return
+            }
+            if(i<addresses.length) collect()
+          }
+        }
+        tx.onabort=()=>{
+          pending=null
+          reject(tx.error || new DOMException('Lecture interrompue.','AbortError'))
+        }
+        tx.oncomplete=()=>{ pending=null; resolve(snapshot) }
+        collect()
+      })
+      guard()
+      for(const [id,row] of rows){
+        check(hex(row?.version) && row.cipher instanceof Uint8Array && row.cipher.length<=limit+2048+29)
+        const plain=await unseal(key,row.cipher,aad(id,row.version))
+        try{
+          guard()
+          if(plain.length) throw Object.assign(Error('Enregistrez les brouillons avant la sauvegarde.'),
+            {status:409,code:'DRAFTS_PRESENT'})
+        }finally{ plain.fill(0) }
+      }
+    })
+  }
+  return {read,save,clear,assertEmpty,close}
 }
