@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Projets · GUUU Studio</title>
+<link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="planner.css">
+<script defer src="planner.bundle.js"></script>
+<header>
+  <a href="index.html">← Studio</a>
+  <strong>GUUU <span>Projets</span></strong>
+  <label>Rôle simulé <select id="role"><option value="editor">Éditeur</option><option value="commenter">Commentateur</option><option value="reader">Lecteur</option></select></label>
+</header>
+<main>
+  <div class="bar">
+    <input aria-label="Nom du projet" id="project" value="Projet" maxlength="160" autocomplete="off">
+    <output id="progress"></output>
+    <details>
+      <summary>Importer ou exporter</summary>
+      <div class="tools">
+        <label>Projet JSON<input type="file" id="import" accept=".json"></label>
+        <button id="json">Exporter JSON</button>
+        <label>Agenda ICS<input type="file" id="ics-file" accept=".ics"></label>
+        <button id="ics">Exporter ICS</button>
+        <small>Le JSON contient les tâches. L’ICS contient les événements et les échéances. Ces fichiers sont en clair.</small>
+      </div>
+    </details>
+  </div>
+  <p role="status" id="status">Essai local sur données fictives. Exportez avant de quitter, rien n’est enregistré automatiquement.</p>
+  <form id="entry" autocomplete="off">
+    <label>Tâche<input id="title" required placeholder="Que faut-il faire ?"></label>
+    <label>Responsable<input id="assignee" placeholder="Moi" value="Moi"></label>
+    <label>Échéance<input id="due" type="date"></label>
+    <button class="primary" id="add">Ajouter</button>
+  </form>
+  <div class="bar views">
+    <nav aria-label="Vues">
+      <button id="list">Mes tâches</button>
+      <button id="board">Tableau</button>
+      <button id="calendar">Agenda</button>
+    </nav>
+    <input type="month" id="month" aria-label="Mois de l’agenda" hidden>
+    <input type="search" id="filter" placeholder="Tâche ou responsable" aria-label="Filtrer" autocomplete="off">
+  </div>
+  <div id="tasks"></div>
+</main>
+</html>
