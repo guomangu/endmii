@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  createProject,addTask,updateTask,viewTasks,progress,commentTask,archiveProject,
+  createProject,moveTask,addTask,updateTask,viewTasks,progress,commentTask,archiveProject,
   stringifyProject,parseProject
 } from './tasks.js'
 
@@ -79,4 +79,16 @@ test('JSON v1 indépendant, quotas, références et refus des droits importés',
   assert.throws(()=>parseProject(source.replace('"v":1','"v":2,"v":1')))
   assert.throws(()=>parseProject(' '.repeat(2097152)+source))
   assert.equal(stringifyProject(p),source)
+})
+
+test('Déplacement atomique au clavier ou par dépôt',()=>{
+  const project=createProject()
+  const a=addTask(project,{title:'A'})
+  const b=addTask(project,{title:'B'})
+  assert.throws(()=>moveTask(project,b.id,1,'todo',a.id,'reader'),{status:403})
+  moveTask(project,b.id,1,'todo',a.id,'editor')
+  assert.deepEqual(viewTasks(project,'board').map(t=>t.title),['B','A'])
+  assert.throws(()=>moveTask(project,a.id,1,'done',null,'editor'),{status:409})
+  moveTask(project,a.id,2,'done',null,'editor')
+  assert.equal(progress(project).done,1)
 })

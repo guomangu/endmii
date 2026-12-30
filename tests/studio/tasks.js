@@ -152,3 +152,22 @@ export function progress(project){
   const tasks=viewTasks(project)
   return {done:tasks.filter(task=>task.status==='done').length,total:tasks.length}
 }
+
+// Change the position and status atomically. Only the affected tasks advance.
+export function moveTask(project,id,revision,status,before,role){
+  writable(project,role)
+  const task=project.tasks[current(project,id,revision)]
+  check(statuses.includes(status) && !task.archived)
+  const lane=viewTasks(project,'board').filter(t=>t.id!==id && t.status===status)
+  const index=before===null ? lane.length : lane.findIndex(t=>t.id===before)
+  check(index>=0,409)
+  lane.splice(index,0,task)
+  const order=new Map(lane.map((item,i)=>[item.id,i]))
+  const tasks=project.tasks.map(item=>{
+    if(!order.has(item.id) || (item.status===status && item.order===order.get(item.id))) return item
+    return freezeTask({...item,order:order.get(item.id),status,revision:item.revision+1})
+  })
+  const next={...project,tasks,revision:project.revision+1}
+  stringifyProject(next)
+  Object.assign(project,next)
+}
