@@ -38,8 +38,8 @@ async function scenario(){
     }
     paint()
   })
-  async function shot(value,changed=false){
-    await page.evaluate(value=>{
+  async function shot(value,changed=false,probes=false){
+    const ready=await page.evaluate(async ({value,probes})=>{
       document.querySelector('#text').textContent='GUUU_PRIVATE_CANARY_'+value
       document.querySelector('input').value='#access='+value
       document.querySelector('#pair').textContent='#pair='+value
@@ -47,7 +47,27 @@ async function scenario(){
       document.querySelector('[data-private]').textContent=value
       document.querySelector('#handoff-qr').textContent=value
       document.querySelector('#password').value=value
-    },value)
+      // Preserve the original glyph-only shots. For a separate repaint test
+      // also paint one-pixel strips beyond the boxes, independent of fonts.
+      const checks=[]
+      if(probes){
+        for(const [selector,x,y] of [['#pair',1,117],['[title]',1,152],['#handoff-qr',1,216],['#text',106,52]]){
+          const field=document.querySelector(selector)
+          field.style.position='relative'
+          const ink=document.createElement('span')
+          ink.style.cssText='position:absolute;top:0;width:1px;height:24px;background:#000'
+          ink.style.left=(x-8)+'px'
+          field.append(ink)
+          checks.push({ink,x,y})
+        }
+      }
+      await document.fonts.ready
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+      // Check exposure without asking the browser for any unmasked bytes.
+      return checks.every(({ink,x,y})=>document.elementFromPoint(x,y)===ink &&
+        getComputedStyle(ink).backgroundColor==='rgb(0, 0, 0)')
+    },{value,probes})
+    assert.ok(ready,'Débordement témoin non exposé')
     const png=await captureScreen(page,{animations:'disabled'})
     const result=await page.evaluate(async ({encoded,changed})=>{
       const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))
@@ -105,6 +125,9 @@ async function scenario(){
         const i=4*(480*y+7)
         if(data[i]!==255 || data[i+1]!==0 || data[i+2]!==255 || data[i+3]!==255)
           failures.add('left-edge-7-'+y)
+        const j=4*(480*y+1)
+        if(data[j]!==255 || data[j+1]!==255 || data[j+2]!==255 || data[j+3]!==255)
+          failures.add('left-overflow-1-'+y)
       }
       return [...failures,...mismatches.values()]
     },{encoded:png.toString('base64'),changed})
@@ -119,6 +142,7 @@ async function scenario(){
   await shot('BBBB')
   await page.locator('#public').evaluate(el=>el.style.backgroundColor='#0f0')
   await shot('BBBB',true)
+  await shot('AAAA',true,true)
   // PNG deliberately rejects quality, after the temporary mask is installed.
   await assert.rejects(captureScreen(page,{type:'png',quality:80}),/quality/i)
   await clean()
