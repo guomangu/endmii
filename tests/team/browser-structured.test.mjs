@@ -1,7 +1,7 @@
 import {DatabaseSync} from "node:sqlite"
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {execFileSync,spawnSync} from 'node:child_process'
+import {execFileSync,spawnSync,spawn} from 'node:child_process'
 import {randomBytes,createHash,sign} from 'node:crypto'
 import {existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
@@ -22,7 +22,7 @@ async function fixture(t,populate){
   const read=name=>JSON.parse(readFileSync(join(kits,name),'utf8'))
   const state=browserState({directory,create:true,port:18765,selective:true})
   const store=openStore(state.path,state)
-  const kit=read('admin-1.json')
+  const kit=read('alice-1.json')
   const ring=async entries=>new Map([[1,await crypto.subtle.importKey('raw',
     Buffer.from(entries[0][1],'base64'),'AES-GCM',false,['encrypt','decrypt'])]])
   const client=teamClient({...kit,keys:await ring(kit.keys),commentKeys:await ring(kit.commentKeys),
@@ -36,7 +36,7 @@ async function fixture(t,populate){
   }finally{client.close();store.close()}
   backup('save',kits,directory,archive)
   await saveRescue(kits,archive,file,password)
-  return {root,kits,directory,archive,file,password,kit,expected}
+  return {root,kits,directory,archive,file,password,kit,expected,signer:read('admin-1.json')}
 }
 
 const cases={
@@ -90,8 +90,52 @@ function corruptSuffix(archive,kit){
   writeFileSync(manifest,JSON.stringify(fields))
 }
 
+const rebuild=fileURLToPath(new URL('./browser-rebuild.mjs',import.meta.url))
+function launch(source,archive,revision,dest,relay,password){
+  return new Promise((resolve,reject)=>{
+    const child=spawn(process.execPath,[rebuild,source,archive,revision,dest,relay,'18766'],
+      {timeout:30000,env:{...process.env,TMPDIR:'/tmp'}})
+    const logs=[]
+    for(const stream of [child.stdout,child.stderr])stream.on('data',chunk=>logs.push(chunk))
+    child.once('error',reject)
+    child.stdin.on('error',error=>{if(error.code!=='EPIPE')reject(error)})
+    child.stdin.end(password+'\n')
+    child.once('close',code=>{
+      if(Buffer.concat(logs).includes(password))reject(Error('Secret exposé'))
+      else resolve(code)
+    })
+  })
+}
+
+async function verifyRebuilt(root,dest,relay,old,original){
+  const admin=JSON.parse(readFileSync(join(dest,'admin-1.json')))
+  assert.equal(admin.role,'admin')
+  assert(admin.doc!==old.doc && admin.space!==old.space && admin.keys[0][1]!==old.keys[0][1])
+  const state=browserState({directory:relay,create:false})
+  const store=openStore(state.path,state)
+  try{
+    state.ready()
+    assert.equal(state.port,18766)
+    const {org,space,doc,device,epoch}=admin
+    const request={org,space,doc,device,epoch,generation:1,channel:'text',after:0}
+    assert.throws(()=>store.pull(old.token,{...request,device:old.device}),{status:403})
+    const {messages}=store.pull(admin.token,request)
+    assert.equal(messages.length,original.revision)
+    assert(messages.every(m=>m.device===device))
+  }finally{store.close()}
+  const next=join(root,'backup-'+original.revision)
+  backup('save',dest,relay,next)
+  const recovered=await readHistory(dest,next)
+  assert.equal(recovered.kind,original.kind)
+  assert.equal(recovered.recovery.digest,original.digest)
+  assert.equal(recovered.recovery.revision,original.revision)
+  assert.deepEqual(recovered.recovery.authors,Array(original.revision).fill(old.device))
+  for(const key of [original.kind,'board','calendar','details'])
+    if(key in original)assert.deepEqual(recovered[key],original[key])
+}
+
 for(const [kind,populate] of Object.entries(cases))test('Secours structuré et refus de conversion : '+kind,async t=>{
-  const {root,kits,directory,archive,file,password,kit,expected}=await fixture(t,populate)
+  const {root,kits,directory,archive,file,password,kit,expected,signer}=await fixture(t,populate)
   const latest=await readHistory(kits,archive)
   assert.equal(latest.kind,kind)
   assert.equal(latest.revision,latest.total)
@@ -108,13 +152,13 @@ for(const [kind,populate] of Object.entries(cases))test('Secours structuré et r
   assert.equal(cli('history',json).status,0)
   assert.deepEqual(JSON.parse(readFileSync(json)),latest)
   assert.equal(cli('history',txt).status,1)
-  assert.equal(cli('rebuild','latest',dest,relay,'18766').status,1)
+  assert.equal(cli('rebuild','0',dest,relay,'18766').status,1)
   for(const path of [txt,dest,relay])assert(!existsSync(path))
 
   // A trusted outer signature must not hide an invalid author signature after the requested revision.
   const altered=join(root,'altered')
   backup('save',kits,directory,altered)
-  corruptSuffix(altered,kit)
+  corruptSuffix(altered,signer)
   verifyArchive(kits,altered)
   const denied=join(root,'refused.json')
   const result=spawnSync(process.execPath,[fileURLToPath(new URL('./browser-history.mjs',import.meta.url)),kits,altered,denied,'1'])
@@ -128,4 +172,18 @@ for(const [kind,populate] of Object.entries(cases))test('Secours structuré et r
   await assert.rejects(readHistory(file,archive,1,randomBytes(18).toString('base64')))
   assert.deepEqual(await readHistory(file,archive,1,password),first)
   assert.deepEqual(await readHistory(file,archive,undefined,password),latest)
+  const forged=join(root,'faux.guuu')
+  const damaged=readFileSync(file)
+  damaged[damaged.length-1]^=1
+  writeFileSync(forged,damaged,{mode:0o600})
+  for(const [source,secret] of [[forged,password],[file,randomBytes(18).toString('base64')]]){
+    assert.equal(await launch(source,archive,'latest',dest,relay,secret),1)
+    assert(!existsSync(dest) && !existsSync(relay))
+  }
+  const run=()=>launch(file,archive,'latest',dest,relay,password)
+  assert.deepEqual((await Promise.all([run(),run()])).sort(),[0,1])
+  await verifyRebuilt(root,dest,relay,kit,latest)
+  const earlier=join(root,'early-kits'),state=join(root,'early-relay')
+  assert.equal(await launch(file,archive,'1',earlier,state,password),0)
+  await verifyRebuilt(root,earlier,state,kit,first)
 })
