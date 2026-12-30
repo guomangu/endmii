@@ -12,10 +12,15 @@
   <button type="button" id="go-team" hidden>Note d’équipe</button>
 </header>
 <main>
+  <p id="team-unavailable" role="alert" hidden>
+    <strong>Équipe indisponible.</strong> Vos notes personnelles restent accessibles.
+    Aucun espace n’a été réinitialisé. Vérifiez le dossier du relais et ses droits d’accès,
+    puis relancez le serveur en mode reprise pour retrouver l’équipe.
+  </p>
   <form id="login">
     <h1>Notes synchronisées</h1>
     <p>Créez un espace de test ou saisissez le même mot de passe sur un second navigateur pour comparer deux versions.</p>
-    <p>Utilisez uniquement des données fictives. Ce serveur local est temporaire.</p>
+    <p>Utilisez uniquement des données fictives.</p>
     <label>Mot de passe de test<input id="password" type="password" minlength="12" required autocomplete="off" placeholder="12 caractères minimum"></label>
     <button class="primary" id="unlock">Créer ou ouvrir l’espace</button>
   </form>
