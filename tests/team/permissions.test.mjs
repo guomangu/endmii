@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {request} from 'node:http'
-import {generateKeyPairSync,randomBytes} from 'node:crypto'
-import {mkdtemp,readFile,rm} from 'node:fs/promises'
+import {generateKeyPairSync,randomBytes,createHash} from 'node:crypto'
+import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {startRelay} from './relay.mjs'
@@ -64,7 +64,11 @@ async function lab(t,...users){
     if(response.statusCode!==200) assert.deepEqual(result,{error:response.statusCode})
     return result
   }
-  return {post,restart}
+  async function disk(){
+    const files=(await readdir(directory)).sort()
+    return Promise.all(files.map(async name=>[name,createHash('sha256').update(await readFile(join(directory,name))).digest('hex')]))
+  }
+  return {post,restart,disk}
 }
 
 test('Relais local réservé au client de test, refus Origin et Host',async t=>{
@@ -188,7 +192,8 @@ test('Lecture des deux canaux, commentaire signé seul et retrait durable du com
 
 test('Présence signée éphémère, départ, expiration et révocation',async t=>{
   const admin=user('admin'),reader=user('reader'),editor=user('editor'),commenter=user('commenter')
-  const {post,restart}=await lab(t,admin,reader,editor,commenter)
+  const {post,restart,disk}=await lab(t,admin,reader,editor,commenter)
+  const before=await disk()
   const now=Date.now()-1000
   function heartbeat(member,time,cipher=randomBytes(48).toString('base64'),epoch=1){
     const body={...context(member,epoch),operation:String(time),v:1,channel:'presence',cipher}
@@ -208,6 +213,7 @@ test('Présence signée éphémère, départ, expiration et révocation',async t
   await post('presence',reader,heartbeat(reader,now+1,'leave'),200)
   await post('presence',reader,first,409)
   assert.deepEqual(await post('presence',editor,heartbeat(editor,now),200),{messages:[second]})
+  assert.deepEqual(await disk(),before)
   await restart()
   assert.deepEqual(await post('presence',admin,heartbeat(admin,now),200),{messages:[]})
   await post('revoke',admin,{...context(admin),target:reader.device},200)
