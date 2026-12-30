@@ -7,6 +7,8 @@ import {closeSync,constants,fstatSync,fsyncSync,lstatSync,mkdtempSync,openSync,r
 import {tmpdir} from 'node:os'
 import {dirname,isAbsolute,join,resolve,sep} from 'node:path'
 import {verifyArchive} from './browser-backup.mjs'
+import {openRescue} from './browser-rescue.mjs'
+import {askPassword} from './browser-password.mjs'
 import {teamClient} from './client.mjs'
 
 function check(ok){
@@ -17,7 +19,7 @@ function privateDirectory(dir){
   const stat=lstatSync(dir)
   check(stat.isDirectory() && stat.uid===process.getuid() && (stat.mode&0o7777)===0o700)
 }
-function adminKit(kits,epoch){
+export function adminKit(kits,epoch){
   const directory=epoch===1?kits:join(kits,'epoch-'+epoch)
   privateDirectory(directory)
   const fd=openSync(join(directory,'admin-'+epoch+'.json'),constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK)
@@ -44,11 +46,16 @@ async function keyRing(keys,epoch){
 
 // Comments have no text frontier. Project the entire conversation onto the
 // selected Yjs prefix, retaining replies even when the anchor is detached.
-export async function readHistory(kits,archive,revision){
+export async function readHistory(kits,archive,revision,password){
   check(revision===undefined || (Number.isSafeInteger(revision) && revision>=0))
-  const {bytes,doc,epoch,publicKey}=verifyArchive(kits,archive)
+  const rescue=kits.endsWith('.guuu') && lstatSync(kits).isFile()
+  let image
+  if(rescue){
+    image=await openRescue(kits,archive,password??await askPassword())
+  }else image=verifyArchive(kits,archive)
+  const {bytes,doc,epoch,publicKey}=image
   check(Number.isSafeInteger(epoch) && epoch>0 && epoch<=13)
-  const admin=adminKit(kits,epoch)
+  const admin=rescue?image.admin:adminKit(kits,epoch)
   const {org,space,authors,device,keys}=admin
   check(admin.doc===doc && admin.epoch===epoch && admin.role==='admin' && device==='admin' &&
     new Map(authors).get(device)===publicKey && keys.length===epoch)
