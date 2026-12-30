@@ -96,14 +96,39 @@ pub async fn logout(client: &mut Client, digest: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
+// Only pulls may share their space and document locks. All other paths
+// acquire FOR UPDATE from the outset, so no lock upgrades are necessary.
+#[derive(Clone, Copy)]
+enum JournalLock {
+    Pull,
+    Exclusive,
+}
+
+impl JournalLock {
+    fn clause(self) -> &'static str {
+        match self {
+            Self::Pull => "FOR SHARE",
+            Self::Exclusive => "FOR UPDATE",
+        }
+    }
+}
+
 // Do not reveal which spaces exist to unknown sessions. The join locks
 // only the space; authorize rechecks the session under its own row lock.
-async fn lock_session_space(tx: &Transaction<'_>, hash: &[u8], s: &Scope) -> Result<(), Error> {
+async fn lock_session_space(
+    tx: &Transaction<'_>,
+    hash: &[u8],
+    s: &Scope,
+    lock: JournalLock,
+) -> Result<(), Error> {
     tx.query_opt(
-        "SELECT 1 FROM public.spaces p JOIN public.sessions t USING(org,space)
+        &format!(
+            "SELECT 1 FROM public.spaces p JOIN public.sessions t USING(org,space)
          WHERE t.digest=$1 AND p.org=$2 AND p.space=$3 AND t.doc=$4
            AND t.issued_at <= clock_timestamp() AND t.expires_at > clock_timestamp()
-         FOR UPDATE OF p",
+         {} OF p",
+            lock.clause()
+        ),
         &[&hash, &s.org, &s.space, &s.doc],
     )
     .await?
@@ -117,15 +142,16 @@ async fn authorize(
     tx: &Transaction<'_>,
     digest: Option<&[u8]>,
     s: &Scope,
+    lock: JournalLock,
 ) -> Result<Access, Error> {
     let Some(hash) = digest else {
-        return access(tx, s).await;
+        return access(tx, s, lock).await;
     };
     if hash.len() != 32 || !s.subject.is_empty() {
         return Err(Error::Unauthenticated);
     }
     // Always lock space before session: revoke deletes every session under this lock.
-    lock_session_space(tx, hash, s).await?;
+    lock_session_space(tx, hash, s, lock).await?;
     let row = tx
         .query_opt(
             "SELECT subject FROM public.sessions
@@ -138,7 +164,7 @@ async fn authorize(
         .ok_or(Error::Unauthenticated)?;
     let mut scope = s.clone();
     scope.subject = row.try_get("subject")?;
-    let a = access(tx, &scope).await?;
+    let a = access(tx, &scope, lock).await?;
     check_time(tx, digest).await?;
     Ok(a)
 }
@@ -150,7 +176,7 @@ pub(crate) async fn presence_access(
     digest: &[u8],
     scope: &Scope,
 ) -> Result<([u8; 32], std::collections::HashSet<String>), Error> {
-    let access = authorize(tx, Some(digest), scope).await?;
+    let access = authorize(tx, Some(digest), scope, JournalLock::Exclusive).await?;
     let rows = tx
         .query(
             "SELECT device FROM public.members
@@ -212,14 +238,21 @@ fn verify(s: &Scope, op: &Operation, public_key: &[u8]) -> Result<(), Error> {
 
 // One linearization point per space. Always lock it *before* reading
 // membership, including for a duplicate operation or an empty pull.
-async fn lock_space(tx: &Transaction<'_>, s: &Scope) -> Result<i64, Error> {
+async fn lock_space(tx: &Transaction<'_>, s: &Scope, lock: JournalLock) -> Result<i64, Error> {
     tx.query_opt(
-        "SELECT epoch FROM public.spaces WHERE org=$1 AND space=$2 AND NOT rotation_pending FOR UPDATE",
+        &format!(
+            "SELECT epoch FROM public.spaces WHERE org=$1 AND space=$2 AND NOT rotation_pending {}",
+            lock.clause()
+        ),
         &[&s.org, &s.space],
-    ).await?.ok_or(Error::Forbidden)?.try_get("epoch").map_err(Error::Database)
+    )
+    .await?
+    .ok_or(Error::Forbidden)?
+    .try_get("epoch")
+    .map_err(Error::Database)
 }
 
-async fn access(tx: &Transaction<'_>, s: &Scope) -> Result<Access, Error> {
+async fn access(tx: &Transaction<'_>, s: &Scope, lock: JournalLock) -> Result<Access, Error> {
     if ![&s.org, &s.space, &s.doc, &s.device, &s.subject]
         .into_iter()
         .all(|field| valid_id(field))
@@ -230,7 +263,7 @@ async fn access(tx: &Transaction<'_>, s: &Scope) -> Result<Access, Error> {
     }
     tx.batch_execute("SET LOCAL synchronous_commit = on")
         .await?;
-    let epoch = lock_space(tx, s).await?;
+    let epoch = lock_space(tx, s, lock).await?;
     let member = tx
         .query_opt(
             "SELECT m.role,d.public_key FROM public.members m
@@ -243,8 +276,11 @@ async fn access(tx: &Transaction<'_>, s: &Scope) -> Result<Access, Error> {
         .ok_or(Error::Forbidden)?;
     let doc = tx
         .query_opt(
-            "SELECT generation,head,comment_head FROM public.documents
-        WHERE org=$1 AND space=$2 AND doc=$3 FOR UPDATE",
+            &format!(
+                "SELECT generation,head,comment_head FROM public.documents
+        WHERE org=$1 AND space=$2 AND doc=$3 {}",
+                lock.clause()
+            ),
             &[&s.org, &s.space, &s.doc],
         )
         .await?
@@ -414,7 +450,7 @@ async fn append_inner(
         return Err(Error::Invalid);
     }
     let tx = client.transaction().await?;
-    let a = authorize(&tx, digest, s).await?;
+    let a = authorize(&tx, digest, s, JournalLock::Exclusive).await?;
     match a.role.as_str() {
         "admin" => (),
         "editor" if op.version < 10 => (),
@@ -519,7 +555,7 @@ async fn pull_inner(
         return Err(Error::Invalid);
     }
     let tx = client.transaction().await?;
-    let a = authorize(&tx, digest, s).await?;
+    let a = authorize(&tx, digest, s, JournalLock::Pull).await?;
     let head = a.cursor(channel);
     if after > head {
         return Err(Error::Conflict);
@@ -569,7 +605,7 @@ pub async fn revoke(client: &mut Client, s: &Scope, target: &str) -> Result<i64,
         return Err(Error::Invalid);
     }
     let tx = client.transaction().await?;
-    let a = access(&tx, s).await?;
+    let a = access(&tx, s, JournalLock::Exclusive).await?;
     let epoch = revoke_member(&tx, s, target, a, false).await?;
     tx.commit().await?;
     Ok(epoch)
@@ -601,7 +637,7 @@ async fn admin_session(
     digest: &[u8],
     s: &Scope,
 ) -> Result<(Scope, Access), Error> {
-    lock_session_space(tx, digest, s).await?;
+    lock_session_space(tx, digest, s, JournalLock::Exclusive).await?;
     let mut actor = s.clone();
     actor.device = tx
         .query_opt(
@@ -612,7 +648,7 @@ async fn admin_session(
         .await?
         .ok_or(Error::Unauthenticated)?
         .try_get(0)?;
-    let access = authorize(tx, Some(digest), &actor).await?;
+    let access = authorize(tx, Some(digest), &actor, JournalLock::Exclusive).await?;
     if access.role != "admin" {
         return Err(Error::Forbidden);
     }
@@ -790,7 +826,7 @@ async fn snapshot_step(
         return Err(Error::Invalid);
     }
     let tx = client.transaction().await?;
-    let access = authorize(&tx, Some(digest), s).await?;
+    let access = authorize(&tx, Some(digest), s, JournalLock::Exclusive).await?;
     if !matches!(access.role.as_str(), "admin" | "editor") {
         return Err(Error::Forbidden);
     }
@@ -912,7 +948,7 @@ async fn read_pointer(
     s: &Scope,
 ) -> Result<Option<Pointer>, Error> {
     let tx = client.transaction().await?;
-    let access = authorize(&tx, Some(digest), s).await?;
+    let access = authorize(&tx, Some(digest), s, JournalLock::Exclusive).await?;
     let record = tx
         .query_opt(
             "SELECT p.frontier,p.device,p.payload,p.signature,p.public_key,p.object_sha256
