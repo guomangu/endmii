@@ -12,7 +12,7 @@ Depuis la racine, lancer `node --test tests/cloud-{documents,text}.mjs` puis [le
 
 ## Couche PDF du studio
 
-Le [module de sauvegarde des annotations](pdf-annotations.js) fournit au [studio isolé](../../tests/studio/README.md#pdf) la lecture et l’écriture chiffrées d’un fichier de notes séparé du PDF. Les coordonnées utilisent les limites des pages de l’original. Aucun rendu PDF, envoi réseau ou rattachement automatique aux notes synchronisées dans ce module.
+Le [module de sauvegarde des annotations](pdf-annotations.js) fournit au [studio isolé](../../tests/studio/README.md#pdf) la lecture et l’écriture chiffrées d’un fichier de notes séparé du PDF. Les coordonnées des commentaires, surlignages et tracés utilisent les limites des pages de l’original. Le format v2 conserve la lecture des fichiers de notes v1. Aucun rendu PDF, envoi réseau ou rattachement automatique aux notes synchronisées dans ce module.
 
 ## Documents riches
 

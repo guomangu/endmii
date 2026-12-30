@@ -41,6 +41,7 @@ node tests/browser/sync-restart.mjs
 node tests/browser/sync-archive.mjs
 npm ci --prefix tests/studio --ignore-scripts --no-audit
 npm run build --prefix tests/studio
+# PDF chiffré v1/v2. Le rendu et les gestes sont vérifiés par la suite Studio.
 node --test tests/cloud-pdf-notes.mjs
 npm test --prefix tests/studio
 npm ci --prefix portable/team --ignore-scripts --no-audit
