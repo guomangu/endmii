@@ -1,7 +1,7 @@
 // Offline provisioning only. The relay never reads this directory.
 import {createPrivateKey,createPublicKey,randomBytes,sign,verify} from 'node:crypto'
 import {closeSync,constants,fstatSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,
-  readdirSync,realpathSync,renameSync,writeFileSync} from 'node:fs'
+  readdirSync,realpathSync,renameSync,unlinkSync,writeFileSync} from 'node:fs'
 import {isAbsolute,join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {browserState} from './browser-state.mjs'
@@ -87,7 +87,7 @@ export function backupAdmin(kitsDir,epoch,historical=false){
     seed.org===admin.org && seed.space===admin.space && seed.doc===admin.doc &&
     JSON.stringify(seed.members)===JSON.stringify(admin.members))
   check(Number.isInteger(epoch) && epoch>=1 && epoch<=admin.authors.length && epoch<=13)
-  const allowed=new Set(['.backup-lock','.backup-current.json','relay.json'])
+  const allowed=new Set(['.backup-lock','.backup-current.json','.backup-origin.json','relay.json'])
   for(const [id] of admin.authors){
     check(typeof id==='string' && /^(?:admin|alice|bob|commenter|reader|guest|g_[a-f0-9]{16})$/.test(id))
     allowed.add(basename(id,1))
@@ -123,7 +123,33 @@ export function backupAdmin(kitsDir,epoch,historical=false){
   return {doc:admin.doc,publicKey,privateKey:admin.privateKey}
 }
 
-export function rotate(kitsDir,stateDir,epoch,beforeCommit=()=>{},beforePublish=()=>{},issue=null){
+// All offline trust-directory operations are synchronous. Never reclaim an
+// existing lock automatically, including one left behind by a killed process.
+export function withTrustLock(kits,run){
+  directory(kits)
+  const path=join(kits,'.backup-lock')
+  const fd=openSync(path,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600)
+  try{
+    const owner=fstatSync(fd,{bigint:true})
+    writeFileSync(fd,JSON.stringify({pid:process.pid}))
+    fsyncSync(fd)
+    sync(kits)
+    try{
+      return run()
+    }finally{
+      const current=lstatSync(path,{bigint:true})
+      check(current.dev===owner.dev && current.ino===owner.ino && current.nlink===1n)
+      unlinkSync(path)
+      sync(kits)
+    }
+  }finally{closeSync(fd)}
+}
+
+export function rotate(...args){
+  return withTrustLock(args[0],()=>rotateLocked(...args))
+}
+
+function rotateLocked(kitsDir,stateDir,epoch,beforeCommit=()=>{},beforePublish=()=>{},issue=null){
   check(Number.isInteger(epoch) && epoch>=1 && epoch<=13)
   const state=browserState({directory:stateDir,create:false})
   const store=openStore(state.path,state)
@@ -143,7 +169,7 @@ export function rotate(kitsDir,stateDir,epoch,beforeCommit=()=>{},beforePublish=
       base.push('guest')
     }
     check(next<=base.length+(members?.length??0))
-    const expected=['.pending-'+next,'.backup-current.json','relay.json',...base.map(d=>basename(d,1))]
+    const expected=['.pending-'+next,'.backup-lock','.backup-current.json','.backup-origin.json','relay.json',...base.map(d=>basename(d,1))]
     if(!members) expected.push('guest-public.json','guest-identity.json')
     const initial=base.map(device=>{
       const kit=read(join(kitsDir,basename(device,1)))
