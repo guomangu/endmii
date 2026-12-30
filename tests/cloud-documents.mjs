@@ -154,3 +154,29 @@ test('Archive indépendante, refus des données incomplètes avant installation'
   from.rows.delete([...from.rows.keys()].find(path=>path.endsWith('/head')))
   await assert.rejects(packArchive(input,password))
 })
+
+test('archive indépendante de deux copies, refus atomique puis récupération des versions',async t=>{
+  const {packArchive,restoreArchive}=await import('../portable/documents/archive.js')
+  const from=await fixture(t)
+  const docs=from.open()
+  const a=await docs.create(source)
+  const b=await docs.create({...source,name:'autre.txt'})
+  await docs.update(a.id,a.revision,{bytes:encode('texte révisé')})
+  const password='archive fictive indépendante'
+  const bytes=await packArchive({...from,snapshot:()=>[...from.rows]},password)
+  docs.lock()
+  from.rows.clear()
+  const to=await fixture(t)
+  to.install=entries=>{for(const [k,v] of entries) to.rows.set(k,v)}
+  const altered=bytes.slice()
+  altered[altered.length-1]^=1
+  await assert.rejects(restoreArchive(to,'autre phrase de test',bytes))
+  await assert.rejects(restoreArchive(to,password,altered))
+  assert.equal(to.rows.size,0)
+  assert.equal(await restoreArchive(to,password,bytes),2)
+  const restored=to.open()
+  assert.deepEqual(await restored.exportBytes(a.id),encode('texte révisé'))
+  assert.deepEqual(await restored.exportBytes(a.id,a.revision),source.bytes)
+  assert.deepEqual(await restored.exportBytes(b.id),source.bytes)
+  restored.lock()
+})

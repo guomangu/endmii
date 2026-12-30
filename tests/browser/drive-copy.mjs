@@ -8,6 +8,51 @@ const browser=await chromium.launch()
 const page=await browser.newPage({viewport:{width:1440,height:970}})
 page.setDefaultTimeout(7000)
 const errors=[]
+const archiveSecret='archive indépendante de test'
+async function backup(secret=archiveSecret){
+  await page.fill('#copy-archive-password',secret)
+  await page.click('#copy-backup')
+}
+async function recover(bytes){
+  const dest=await browser.newPage({serviceWorkers:'block'})
+  dest.setDefaultTimeout(7000)
+  dest.on('pageerror',e=>errors.push(e.message))
+  await dest.route('**/*',route=>{
+    const {origin,pathname}=new URL(route.request().url())
+    if(origin!=='https://documents.invalid'||!/^\/(documents\/[a-z.-]+\.(html|js|css)|(crypto|argon2)\.js)$/.test(pathname))
+      return route.abort()
+    return route.fulfill({path:new URL('../../portable'+pathname,import.meta.url).pathname})
+  })
+  await dest.goto('https://documents.invalid/documents/index.html')
+  await dest.fill('#password','nouveau profil de test')
+  await dest.click('#unlock')
+  async function restore(buffer,password,ok){
+    await dest.fill('#archivePassword',password)
+    await dest.setInputFiles('#archiveFile',{name:'copies-drive.guuu',mimeType:'application/octet-stream',buffer})
+    await dest.waitForFunction(()=>!document.body.inert)
+    if(ok) await dest.getByText('Archive restaurée',{exact:true}).waitFor()
+    else {
+      await dest.waitForSelector('#status[data-error="true"]')
+      assert.equal(await dest.locator('#list button').count(),0)
+    }
+  }
+  const altered=Buffer.from(bytes)
+  altered[altered.length-1]^=1
+  await restore(bytes,'mot de passe incorrect',false)
+  await restore(altered,archiveSecret,false)
+  await restore(bytes,archiveSecret,true)
+  assert.equal(await dest.locator('#list button').count(),2)
+  for(const [file,text,count] of [['Note.txt','brouillon privé',2],['Essai.md','# Démo v1\nNote fictive\n',3]]){
+    await dest.locator('#list button').filter({hasText:file}).click()
+    await dest.waitForFunction(n=>document.querySelector('#history').options.length===n,count)
+    assert.equal(await dest.inputValue('#editor'),text)
+  }
+  await dest.selectOption('#history',{index:1})
+  await dest.click('#restore')
+  await dest.waitForFunction(()=>document.querySelector('#history').options.length===4)
+  assert.equal(await dest.inputValue('#editor'),'# Démo v1\nNote fictive\nmodifié')
+  await dest.close()
+}
 page.on('pageerror',e=>errors.push(e.message))
 await page.route('**/*',route=>{
   if(new URL(route.request().url()).origin===app.url) return route.continue()
@@ -101,10 +146,32 @@ try{
   await edit('Note.txt')
   await status('Brouillon récupéré')
   assert.equal(await editor.inputValue(),'brouillon privé')
+  await backup()
+  await status('Enregistrez le brouillon')
+  await page.click('#copy-close')
+  await edit()
+  await status('Copie locale ouverte')
+  await backup()
+  await page.waitForSelector('#copy-status[data-error="true"]')
+  assert.match(await page.textContent('#copy-status'),/brouillon/i)
+  await page.click('#copy-close')
+  await edit('Note.txt')
+  await status('Brouillon récupéré')
+  await page.click('#copy-save')
+  await status('Version enregistrée')
+  await backup('essai local uniquement')
+  await page.waitForSelector('#copy-status[data-error="true"]')
+  assert.match(await page.textContent('#copy-status'),/distinct|différent/i)
+  const [archive]=await Promise.all([page.waitForEvent('download'),backup()])
+  const bytes=await readFile(await archive.path())
+  assert.equal(bytes.includes('brouillon privé'),false)
+  await page.close()
+  await app.close()
+  await recover(bytes)
   assert.deepEqual(errors,[])
   console.log('Drive local v1/v2, originaux, versions, brouillon, réponses tardives et verrouillage OK')
 }catch(error){
-  console.error(errors,await page.locator('#copy-status').allTextContents())
+  console.error(errors,page.isClosed()?'Documents':await page.locator('#copy-status').allTextContents())
   throw error
 }finally{
   await browser.close()
