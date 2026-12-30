@@ -54,6 +54,7 @@ sql -d postgres -c 'CREATE DATABASE guuu'
 sql -f migrations/001.sql
 sql -f migrations/002.sql
 sql -f migrations/003.sql
+sql -f migrations/004.sql
 cargo test --locked --test journal
 # An immediate shutdown forces WAL recovery on the next startup.
 pg_ctl -D "$PGDATA" -m immediate -w stop

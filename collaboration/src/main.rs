@@ -1,4 +1,4 @@
-//! Disposable v1 relay. Only the private test cluster is eligible.
+//! Disposable team relay. Only the private test cluster is eligible.
 mod identity;
 mod login;
 mod provider;
@@ -10,7 +10,9 @@ use axum::{
     routing::post,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
-use guuu_collaboration::{Error, Operation, Scope, append_session, pull_session};
+use guuu_collaboration::{
+    Error, Operation, Scope, append_session, initialize_session, pull_session,
+};
 use hyper::server::conn::http1;
 use hyper_util::{rt::TokioIo, service::TowerToHyperService};
 use serde::Deserialize;
@@ -109,6 +111,7 @@ fn status(error: Error) -> Status {
         Error::Forbidden | Error::Signature => Status::FORBIDDEN,
         Error::Stale | Error::Conflict | Error::Divergent => Status::CONFLICT,
         Error::Database(_) => UNAVAILABLE,
+        Error::Quota => Status::INSUFFICIENT_STORAGE,
     }
 }
 
@@ -148,6 +151,14 @@ fn authorize(req: &Request, host: &str) -> Result<[u8; 32], Status> {
 }
 
 async fn append(State(relay): State<Relay>, req: Request) -> Result<Json<Value>, Status> {
+    publish(relay, req, false).await
+}
+
+async fn initialize(State(relay): State<Relay>, req: Request) -> Result<Json<Value>, Status> {
+    publish(relay, req, true).await
+}
+
+async fn publish(relay: Relay, req: Request, initial: bool) -> Result<Json<Value>, Status> {
     let digest = authorize(&req, &relay.host)?;
     let bytes = to_bytes(req.into_body(), 902_048)
         .await
@@ -159,6 +170,8 @@ async fn append(State(relay): State<Relay>, req: Request) -> Result<Json<Value>,
         || p.cipher.len()
             > if p.channel == "comment" {
                 18_000
+            } else if p.v >= 5 {
+                65_536
             } else {
                 900_000
             }
@@ -182,9 +195,12 @@ async fn append(State(relay): State<Relay>, req: Request) -> Result<Json<Value>,
         signature: STANDARD.decode(p.signature).map_err(|_| INVALID)?,
     };
     let mut db = relay.connect().await?;
-    let seq = append_session(&mut db, &digest, &scope, &op, None)
-        .await
-        .map_err(status)?;
+    let seq = if initial {
+        initialize_session(&mut db, &digest, &scope, &op).await
+    } else {
+        append_session(&mut db, &digest, &scope, &op, None).await
+    }
+    .map_err(status)?;
     Ok(Json(json!({"seq":seq})))
 }
 
@@ -234,6 +250,7 @@ async fn serve() -> Result<(), Status> {
         .await
         .map_err(|_| UNAVAILABLE)??;
     let routes = Router::new()
+        .route("/initialize", post(initialize))
         .route("/append", post(append))
         .route("/pull", post(pull))
         .with_state(relay.clone());
