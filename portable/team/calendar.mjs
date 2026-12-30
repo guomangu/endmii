@@ -15,12 +15,20 @@ function fields(item,allowed) {
   check(item && Object.getPrototypeOf(item)===Object.prototype &&
     Object.keys(item).every(key=>allowed.includes(key) && item[key]!==undefined))
 }
+// Local device identifiers only. No scheduling or mail transport.
+const participantField='X-GUUU-PARTICIPANTS:'
+function participants(values) {
+  check(Array.isArray(values) && values.length<=32)
+  for (const id of values) check(typeof id==='string' && /^[a-zA-Z0-9_-]{1,128}$/.test(id))
+  check(new Set(values).size===values.length)
+  return [...values].sort()
+}
 function normalize(events) {
   check(Array.isArray(events) && events.length <= 500)
   const unique = new Map()
   let total = 0
   for (const item of events) {
-    fields(item,['uid','title','start','end','allDay','zone','recurrenceId','exdates','rule'])
+    fields(item,['uid','title','start','end','allDay','zone','recurrenceId','exdates','rule','participants'])
     const {uid,title,start,end,allDay,zone='floating',recurrenceId=null,exdates=[],rule=null} = item
     check(typeof uid === 'string' && /^[a-zA-Z0-9@._+:-]{1,255}$/.test(uid))
     check(typeof title === 'string' && title.length <= 512 && title.isWellFormed() && !/[\x00-\x1f\x7f]/.test(title))
@@ -41,6 +49,8 @@ function normalize(events) {
     const key = uid+'|'+recurrenceId
     const event = {uid,title,start,end,allDay,zone,recurrenceId,exdates:[...new Set(exdates)].sort(),
       rule:rule && {freq:rule.freq,count:rule.count,interval:rule.interval}}
+    const devices=participants(item.participants===undefined?[]:item.participants)
+    if (devices.length) event.participants=devices
     if (unique.has(key)) check(JSON.stringify(unique.get(key)) === JSON.stringify(event))
     else total += rule?.count ?? 1
     check(total <= 4096)
@@ -96,6 +106,9 @@ export function parseCalendar(text) {
       check(fields.every(f => !/^(?:COUNT|INTERVAL)=0+$/.test(f)))
       check(new Set(fields.map(f => f.split('=')[0])).size === fields.length)
       check(fields.some(f => f.startsWith('COUNT=')) && fields.some(f => f.startsWith('FREQ=')))
+    } else if (line.startsWith(participantField)) {
+      check(line.length<=participantField.length+32*129-1)
+      participants(line.slice(participantField.length).split(','))
     } else if (line.startsWith('SUMMARY:')) {
       check(/^(?:[^\\,;]|\\[\\,;])*$/.test(line.slice(8)))
     } else if (line.startsWith('UID:')) {
@@ -117,6 +130,7 @@ export function parseCalendar(text) {
       seen.add(name)
       const [value] = values
       if (name === 'summary') event.title = value
+      else if (name === 'x-guuu-participants') event.participants=value.split(',')
       else if (name === 'uid') event.uid = value
       else if (name === 'rrule') event.rule = {freq:value.freq,count:value.count,interval:value.interval ?? 1}
       else if (name !== 'dtstamp') for (const s of values) {
@@ -195,6 +209,7 @@ export function exportCalendar(events) {
     const field = (name,s) => name+prefix+':'+s.replace(/[-:]/g,'')+(zone === 'UTC' ? 'Z' : '')
     lines.push('BEGIN:VEVENT','UID:'+uid,'DTSTAMP:'+stamp,'SUMMARY:'+title.replace(/[\\,;]/g,'\\$&'),
       field('DTSTART',start),field('DTEND',end))
+    if (event.participants) lines.push(participantField+event.participants.join(','))
     if (rule) lines.push('RRULE:FREQ='+rule.freq+';COUNT='+rule.count+';INTERVAL='+rule.interval)
     if (recurrenceId) lines.push(field('RECURRENCE-ID',recurrenceId))
     for (const s of exdates) lines.push(field('EXDATE',s))

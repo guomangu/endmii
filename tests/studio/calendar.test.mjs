@@ -83,3 +83,35 @@ test('Les syntaxes ICS ambiguës ne sont pas corrigées silencieusement',()=>{
   ]) assert.throws(()=>parseCalendar(source.replace(before,after)),after)
   assert.deepEqual(roundTrip([]),[])
 })
+
+test('Participants locaux triés, dédoublonnage des événements et exceptions indépendantes',()=>{
+  const base={...event,participants:['bob_2','Alice-1']}
+  const copy={...base,participants:[...base.participants].reverse()}
+  const moved={...event,rule:null,recurrenceId:event.start,start:'2026-04-01T12:00:00',
+    end:'2026-04-01T13:00:00',participants:['camille']}
+  const ics=exportCalendar([base,copy,moved])
+  assert.match(ics,/X-GUUU-PARTICIPANTS:Alice-1,bob_2\r\n/)
+  assert.doesNotMatch(ics,/ATTENDEE|VALARM/)
+  assert.deepEqual(base.participants,['bob_2','Alice-1'])
+  const events=parseCalendar(ics)
+  assert.equal(events.length,2)
+  const occurrences=expandCalendar(events,'2026-03-01','2026-04-02')
+  assert.deepEqual(occurrences.map(row=>row.participants),[copy.participants,copy.participants,['camille']])
+  assert.throws(()=>validateCalendar([base,{...base,participants:['bob_2']}]))
+  assert.deepEqual(roundTrip([{...event,participants:[]}]),roundTrip([event]))
+  assert(!('participants' in roundTrip([event])[0]))
+  const without=expandCalendar(roundTrip([base,{...moved,participants:[]}]),'2026-04-01','2026-04-02')
+  assert(!('participants' in without[0]))
+})
+
+test('Participants ICS repliés, bornes, rejets de doublons et d’adresses',()=>{
+  const ids=Array.from({length:32},(_,i)=>String(i).padStart(128,'x'))
+  assert.deepEqual(roundTrip([{...event,participants:ids}])[0].participants,[...ids].sort())
+  for(const participants of [null,'alice',['a','a'],[''],['a@b.fr'],['a\nb'],['x'.repeat(129)],[...ids,'extra'],[1]])
+    assert.throws(()=>validateCalendar([{...event,participants}]))
+  const source=exportCalendar([event])
+  const field='X-GUUU-PARTICIPANTS:'
+  for(const line of [field,field+'alice,alice',field+'bob,',field+'a\\,b',field+'a@b',
+    field+'a\r\n'+field+'b',field+[...ids,'extra'].join(','),'ATTENDEE:mailto:a@example.invalid','BEGIN:VALARM'])
+    assert.throws(()=>parseCalendar(source.replace('END:VEVENT',line+'\r\nEND:VEVENT')))
+})
