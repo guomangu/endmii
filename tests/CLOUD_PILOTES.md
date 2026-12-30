@@ -9,6 +9,7 @@ Environnement vérifié sous Linux avec Node 22.23.4, npm 10 et Python 3. Le té
 ```bash
 npm ci --prefix tests/browser --ignore-scripts --no-audit
 tests/browser/node_modules/.bin/playwright install chromium --only-shell
+npm ci --prefix portable/team --ignore-scripts --no-audit
 npm ci --prefix tests/team --ignore-scripts --no-audit
 npm ci --prefix tests/studio --ignore-scripts --no-audit
 npm run build --prefix tests/studio
@@ -21,6 +22,7 @@ npm run build --prefix tests/studio
 | Pilote | Commande | Premier essai |
 |---|---|---|
 | [Conflits entre deux fenêtres](../portable/documents/README.md#comparer-deux-versions-dans-le-navigateur) | `node tests/browser/sync-lab.mjs` | Ouvrir deux fois l’adresse affichée. Créer une note et enregistrer deux modifications concurrentes. Ctrl+C efface toutes les notes. |
+| [Documents et Équipe](../portable/team/README.md) | Ajouter `--team /chemin/vers/relay.json` au laboratoire temporaire | Changer d’espace puis déverrouiller à nouveau Documents |
 | [Notes persistantes](../portable/documents/README.md#reprendre-le-serveur-après-arrêt) | `node tests/browser/sync-lab.mjs --init "$HOME/guuu-essai-notes" 18765` | Après arrêt, reprendre avec `node tests/browser/sync-lab.mjs --resume "$HOME/guuu-essai-notes"`. |
 | [Drive fictif v1 et v2](../portable/documents/README.md#copie-depuis-le-drive-fictif) | `node tests/browser/drive-lab.mjs` | Ouvrir l’URL imprimée avec `/?documents=1`. Dans Fichiers, choisir **Éditer une copie** sur **Essai.md**. |
 | [TXT et Markdown](../portable/documents/README.md) | `python3 -m http.server 8765 --bind 127.0.0.1 --directory portable` | Ouvrir [Documents](http://127.0.0.1:8765/documents/), créer un profil de test et importer un TXT fictif. |
@@ -79,6 +81,7 @@ node --test tests/team/snapshot.test.mjs
 node tests/browser/team-snapshot.mjs
 node tests/browser/team-proof.mjs
 node tests/browser/team-transfer.mjs
+node tests/browser/team-portable.mjs
 node tests/team/load.mjs
 python3 -B packaging/test_preflight.py
 python3 -B packaging/test_release.py
