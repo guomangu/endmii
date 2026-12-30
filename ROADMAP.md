@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-30T23:09:44+01:00_
+_Dernière mise à jour : 2026-12-30T23:12:21+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -50,5 +50,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucun environnement OIDC/MFA, PostgreSQL et S3 de qualification fourni. Reprendre avec identités fictives et infrastructure isolée autorisée, vérifier distribution des clés et réconciliation des droits avant activation.
 - [-] **Cloud · Qualification des distributions** (`BLOCKED` — 2026-12-30T18:54:12+01:00)
   - Appareils Windows et Android, BrowserOS et chaîne de signature non disponibles. Reprendre sur installations autorisées avec la recette tests/CLOUD_QUALIFICATION.md et une revue indépendante.
-- [ ] **Cloud · Fond des captures sous Chromium** (`IN_PROGRESS` — 2026-12-30T23:09:44+01:00)
-  - Diagnostiquer et corriger les écarts de fond relevés dans les contrôles RGBA distants sans affaiblir le masquage.
+- [ ] **Cloud · Instantanés chiffrés sur Axum** (`IN_PROGRESS` — 2026-12-30T23:12:21+01:00)
+  - Publier et relire les instantanés signés depuis PostgreSQL en vérifiant les droits, la frontière et la génération, avec reprise sur profil vierge.
