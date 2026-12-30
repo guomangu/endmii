@@ -34,6 +34,7 @@ npm run build --prefix tests/studio
 | [Présence temporaire](team/README.md#présence-temporaire) | Activer le partage dans deux profils de test | Vérifier le déplacement du curseur et sa disparition à la coupure |
 | [Copie personnelle vers équipe](../portable/documents/README.md#copier-une-note-vers-une-équipe) | Télécharger la version choisie avec un mot de passe distinct | Prévisualiser sur une note équipe vierge avant confirmation |
 | [Reprise des profils collaboratifs](team/README.md#reprise-des-profils-et-du-relais) | Choisir `--init` dès le premier démarrage et `--resume` après arrêt. | Garder le même profil et le même kit. Après restauration d’un ancien état, utiliser `--restored` pour la quarantaine. |
+| [Sauvegarde du relais](team/README.md#sauvegarde-et-reprise) | Arrêter le relais sélectif et conserver le témoin sur le poste de confiance | Tester la restauration en quarantaine avant activation hors ligne |
 | [Coédition interactive](team/README.md#essai-interactif) | `node tests/team/interactive.mjs` | Ouvrir l’URL affichée. Déconnecter un éditeur, modifier deux copies, reconnecter puis comparer les trois textes. Exporter avant Ctrl+C. |
 | [Tests de coédition](team/README.md) | `node --test tests/team/demo.mjs tests/team/permissions.test.mjs` | Les clients et le relais temporaires se lancent automatiquement. Les assertions contrôlent convergence et refus. |
 
@@ -46,7 +47,7 @@ Utiliser deux terminaux pour les deux serveurs Web. Conserver les mêmes hôte, 
 2. **Conflit.** Conserver le brouillon et exporter son texte avant toute résolution. Une révision concurrente reste disponible comme branche. Ne restaurer que la version choisie explicitement. Cette opération crée une nouvelle révision.
    Pour [reprendre une saisie hors ligne](../portable/documents/README.md#brouillons-hors-ligne), conserver le serveur actif et rouvrir la note dans le même profil après reconnexion.
 3. **Studio.** Ouvrir une page vierge avant de réimporter le JSON, puis l’ICS pour les événements. Une importation remplace les événements précédemment ouverts. Garder les PDF originaux et leurs copies séparément. Le HTML de consultation exclut les commentaires.
-4. **Relais.** La démonstration crée ses propres répertoires temporaires. Pour simuler la remise en service d’une sauvegarde ancienne, elle appelle le relais sur une copie avec `--restored`. La quarantaine interdit lectures et écritures. Ne pas lever ce blocage à partir d’une base dont les autorisations peuvent être périmées. Réconcilier d’abord les droits et les époques depuis une autorité à jour. Cette étape reste hors du laboratoire.
+4. **Relais.** La démonstration crée ses propres répertoires temporaires. Pour simuler la remise en service d’une sauvegarde ancienne, elle appelle le relais sur une copie avec `--restored`. La quarantaine interdit lectures et écritures. Ne pas lever ce blocage à partir d’une base dont les autorisations peuvent être périmées. Réconcilier d’abord les droits et les époques depuis une autorité à jour. Une [archive signée du pilote sélectif](team/README.md#sauvegarde-et-reprise) dispose d’une procédure distincte avec témoin indépendant.
 5. **Arrêt du pilote.** Interrompre les serveurs, conserver les exports utiles et rouvrir séparément le client RC58. Aucune migration de données utilisateur ne fait partie du test.
 
 ## Rejouer la qualification
@@ -70,6 +71,7 @@ node tests/browser/team-rotation.mjs
 node tests/browser/team-members.mjs
 node tests/browser/team-presence.mjs
 node tests/browser/team-restart.mjs
+node tests/browser/team-recovery.mjs
 node --test tests/team/snapshot.test.mjs
 node tests/browser/team-snapshot.mjs
 node tests/browser/team-proof.mjs

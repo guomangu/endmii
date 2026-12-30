@@ -2,7 +2,7 @@
 import {createHash,randomBytes,sign,verify} from 'node:crypto'
 import {closeSync,constants,fstatSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,
   readdirSync,realpathSync,renameSync,unlinkSync,writeFileSync} from 'node:fs'
-import {dirname,isAbsolute,join,resolve} from 'node:path'
+import {dirname,isAbsolute,join,resolve,sep} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {backupAdmin} from './browser-rotate.mjs'
 import {capture,install,release} from './browser-archive.mjs'
@@ -75,6 +75,12 @@ export function verifyArchive(kits,source){
 export function backup(mode,kits,source,destination){
   check(['save','restore','activate'].includes(mode))
   check(mode==='activate' ? destination===undefined : typeof destination==='string')
+  // Never create an archive, destination or lock inside another input.
+  const paths=mode==='activate'?[kits,source]:[kits,source,destination]
+  for(const [index,path] of paths.entries()){
+    check(isAbsolute(path) && resolve(path)===path)
+    check(paths.every((other,i)=>index===i || path!==other && !path.startsWith(other+sep)))
+  }
   directory(kits)
   const current=join(kits,'.backup-current.json')
   const lock=join(kits,'.backup-lock')

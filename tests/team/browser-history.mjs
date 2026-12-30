@@ -3,7 +3,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {closeSync,constants,fstatSync,fsyncSync,lstatSync,mkdtempSync,openSync,readFileSync,
   realpathSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {dirname,isAbsolute,join,resolve} from 'node:path'
+import {dirname,isAbsolute,join,resolve,sep} from 'node:path'
 import {verifyArchive} from './browser-backup.mjs'
 import {teamClient} from './client.mjs'
 
@@ -59,6 +59,7 @@ async function readHistory(kits,archive,output){
     await client.sync()
     check(client.after===db.prepare("SELECT count(*) AS n FROM messages WHERE channel='text'").get().n)
     check(isAbsolute(output) && resolve(output)===output && output.endsWith('.txt'))
+    check(!output.startsWith(kits+sep) && !output.startsWith(archive+sep))
     privateDirectory(dirname(output))
     const fd=openSync(output,constants.O_CREAT|constants.O_EXCL|constants.O_WRONLY|constants.O_NOFOLLOW,0o600)
     try{writeFileSync(fd,client.text);fsyncSync(fd)}finally{closeSync(fd)}

@@ -52,7 +52,7 @@ Les files sont séparées par espace, document, appareil, génération et époqu
 
 [Le relais persistant](browser-state.mjs) garde dans `team.sqlite` les droits et empreintes de jetons, les messages signés chiffrés, les clés publiques et les métadonnées. Il vérifie droits du répertoire, intégrité, signatures et empreinte à la reprise. Les limites sont de 4 096 messages et 32 Mio de contenu base64. Si l’ouverture échoue, conserver le dossier intact et vérifier son propriétaire, les permissions privées, le port et l’absence de seconde instance. Aucune réparation automatique.
 
-**Après restauration d’une ancienne copie**, utiliser `node tests/team/browser-server.mjs --restored "$HOME/guuu-relais-test"` avant toute ouverture. Cette commande place durablement le relais en quarantaine. Même `--resume` ne la lève pas. Le laboratoire ne peut pas détecter le remplacement par un ancien état complet valide ni une réécriture avec recalcul d’empreinte. Il ne fournit aucune procédure de réconciliation externe.
+**Après restauration d’une ancienne copie**, utiliser `node tests/team/browser-server.mjs --restored "$HOME/guuu-relais-test"` avant toute ouverture. Cette commande place durablement le relais en quarantaine. Même `--resume` ne la lève pas. Le laboratoire ne peut pas détecter le remplacement par un ancien état complet valide ni une réécriture avec recalcul d’empreinte. Pour les archives signées du pilote sélectif, suivre la [reprise contrôlée](#sauvegarde-et-reprise).
 
 Lancer `node tests/browser/team-restart.mjs` après installation de Chromium pour le [test d’interruption](../browser/README.md#reprise-des-profils-collaboratifs).
 
@@ -111,7 +111,7 @@ Après l’installation ci-dessus, exécuter `node tests/team/interactive.mjs` p
 
 [outbox.mjs](outbox.mjs) conserve les enveloppes chiffrées et signées par appareil et génération dans une base SQLite distincte. Les clés et jetons de test sont réinjectés par le scénario. La file par défaut reste volatile si le client ne reçoit pas cette base. Une ancienne époque interdit la republication implicite. La révocation ne peut effacer ce que le destinataire a déjà obtenu.
 
-**Restauration.** Après retour à une sauvegarde ancienne, le lanceur doit ajouter `--restored` à la commande du relais. Le test impose la quarantaine durable avant toute écoute et vérifie son maintien au prochain démarrage. Cette procédure ne détecte pas un remplacement silencieux de la base. La réconciliation avec une autorité à jour et la levée de quarantaine restent hors du laboratoire.
+**Restauration.** Après retour à une sauvegarde ancienne, le lanceur doit ajouter `--restored` à la commande du relais. Le test impose la quarantaine durable avant toute écoute et vérifie son maintien au prochain démarrage. Cette procédure ne détecte pas un remplacement silencieux de la base. Seules les [archives signées](#sauvegarde-et-reprise) du pilote sélectif ont une procédure d’activation avec témoin de confiance.
 
 **Limites.** Le scénario provisionne les appareils, les clés par époque et le répertoire de vérification. Le relais reste responsable des séquences et des autorisations. OIDC/MFA, distribution et récupération des clés, conservation dans les trousseaux, réplication PostgreSQL et déploiement public restent à qualifier. Le service ne rejoint ni les routes de publication ni le coffre personnel.
 
@@ -219,3 +219,39 @@ node tests/team/browser-server.mjs --resume "$etat"
 5. Pour retirer cet appareil, suivre la [rotation sélective](#rotation-sélective). Depuis le nouveau kit d’administration, inviter le deuxième sujet et répéter l’émission avec l’époque courante. La carte d’origine reste utilisable pour un appareil jamais admis. Une invitation en attente doit être réémise après rotation. Un appareil révoqué ne peut pas être réinscrit.
 
 Les cinq comptes initiaux restent disponibles. Les invités configurés remplacent l’invité prédéfini. Les rôles sont fixes et l’ajout de cartes à un registre déjà créé n’est pas prévu. Vérifier le [parcours multi-profils](../browser/README.md#membres-configurables).
+
+## Sauvegarde et reprise
+
+Cette procédure concerne le [relais sélectif](#rotation-sélective) persistant. Utiliser les chemins absolus `kits` et `etat` du laboratoire. Choisir des dossiers privés distincts et non imbriqués. Le poste de confiance doit conserver les kits, les reçus de rotation et le témoin courant indépendamment des archives. Ne pas le remettre au relais. Les clés privées et les clés des canaux restent nécessaires à la récupération.
+
+**Sauvegarder.** Attendre les accusés de synchronisation, terminer les rotations et arrêter le relais. Utiliser une destination inexistante. L’outil prend un verrou SQLite exclusif et vérifie le registre, les séquences et les signatures. [La copie](browser-archive.mjs) contient déjà la quarantaine et invalide les invitations en attente. Les messages de texte et de commentaires, les instantanés et les droits sont préservés. Le contenu des messages reste chiffré. Les métadonnées, les clés publiques et les empreintes des jetons restent visibles. Limite de 128 Mio pour l’image SQLite.
+
+```bash
+archive="$HOME/guuu-archive-1"
+destination="$HOME/guuu-reprise-1"
+node tests/team/browser-backup.mjs save "$kits" "$etat" "$archive"
+```
+
+[La commande](browser-backup.mjs) crée `archive.sqlite` et `manifest.json`. Le manifeste signé Ed25519 lie l’empreinte SHA-256, le document, l’époque, la date et un identifiant aléatoire. Le dernier témoin signé remplace atomiquement `.backup-current.json` dans les kits. Ne jamais recopier le manifeste de l’archive vers le poste de confiance.
+
+**Consulter un ancien état.** La signature et l’intégrité restent vérifiables après expiration. [La lecture locale](browser-history.mjs) rejoue les messages de texte avec les clés de l’époque conservées par l’administrateur. Le résultat est un nouveau TXT en clair, sans commentaires, dans un dossier privé. Cette opération n’ouvre aucune écoute.
+
+```bash
+lecture=$(mktemp -d)
+node tests/team/browser-history.mjs "$kits" "$archive" "$lecture/note.txt"
+```
+
+**Restaurer et décider de la remise en service.** Arrêter la source et la laisser arrêtée pour éviter deux historiques divergents. La restauration exige un dossier neuf et ne lève pas la quarantaine. Même après relance, aucune lecture ou publication distante n’est autorisée. Ne poursuivre que si le poste de confiance est à jour et qu’aucun retrait ou incident d’accès ne manque à la sauvegarde.
+
+```bash
+node tests/team/browser-backup.mjs restore "$kits" "$archive" "$destination"
+# Activation hors ligne, uniquement après contrôle des droits.
+node tests/team/browser-backup.mjs activate "$kits" "$destination"
+node tests/team/browser-server.mjs --resume "$destination"
+```
+
+L’activation exige le témoin courant de moins de 24 heures, l’égalité exacte des octets restaurés et des reçus de rotation cohérents. Elle refuse une rotation plus récente ou inachevée, même avec l’ancienne archive et son ancien témoin. Elle consomme le témoin après validation durable. Refaire une sauvegarde après reprise. En cas de refus, conserver la quarantaine. En cas de coupure avec `.backup-lock` résiduel, vérifier hors ligne l’état des dossiers et des processus avant toute intervention.
+
+**Pertes possibles.** Les modifications postérieures à la sauvegarde, les files locales, les brouillons et la présence ne sont pas récupérés. Les invitations en attente doivent être recréées. Un témoin local ne détecte ni le retour simultané de tout le poste de confiance et du relais à un état ancien, ni un retrait plus récent jamais enregistré sur ce poste. Après une révocation, achever la rotation et sauvegarder avant de considérer les droits comme récupérables. Ne pas activer si la fraîcheur réelle est incertaine. Aucune garantie contre une horloge locale faussée ou un administrateur compromis.
+
+Le [test Chromium](../browser/README.md#reprise-sur-profils-vierges) a mesuré sur une petite note fictive environ 0,3 s par commande de sauvegarde, restauration et activation, puis 1,1 s pour rouvrir la note sur un profil vierge. Ces mesures locales excluent l’intervention humaine et la distribution des kits. Elles ne fixent aucun délai garanti. Vérifier les refus avec `node --test tests/team/browser-backup.test.mjs`.
