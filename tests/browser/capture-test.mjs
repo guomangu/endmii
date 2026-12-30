@@ -5,9 +5,15 @@ import {captureScreen} from './capture.mjs'
 const browser=await chromium.launch()
 const stress=process.argv.includes('--stress')
 async function scenario(){
-  const page=await browser.newPage({viewport:{width:480,height:320}})
-  await page.setContent(`<style>body{font:16px monospace}div,input{display:block;width:360px;height:24px}#text{width:90px;white-space:nowrap}</style>
-    <div id="public">Public</div><div id="text"></div><input><div id="pair"></div>
+  const page=await browser.newPage({viewport:{width:480,height:320},deviceScaleFactor:1})
+  await page.setContent(`<style>
+    html{background:#fff}
+    body{margin:8px;font:16px monospace;display:grid;grid-auto-rows:32px}
+    div,input{appearance:none;border:0;padding:0;margin:0;width:360px;height:24px}
+    #public{background:#00f}
+    #text{width:90px;white-space:nowrap}
+  </style>
+    <div id="public"></div><div id="text"></div><input><div id="pair"></div>
     <div title="GUUU_PRIVATE_CANARY_title"></div><div data-private></div><div id="handoff-qr"></div><input id="password" type="text">`)
   if(stress) await page.evaluate(()=>{
     // Exercise rasterization independently of the captured surface.
@@ -25,7 +31,7 @@ async function scenario(){
     }
     paint()
   })
-  async function shot(value){
+  async function shot(value,changed=false){
     await page.evaluate(value=>{
       document.querySelector('#text').textContent='GUUU_PRIVATE_CANARY_'+value
       document.querySelector('input').value='#access='+value
@@ -36,7 +42,7 @@ async function scenario(){
       document.querySelector('#password').value=value
     },value)
     const png=await captureScreen(page,{animations:'disabled'})
-    const result=await page.evaluate(async encoded=>{
+    const result=await page.evaluate(async ({encoded,changed})=>{
       const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))
       const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}))
       const canvas=document.createElement('canvas')
@@ -46,25 +52,43 @@ async function scenario(){
       ctx.drawImage(image,0,0)
       image.close()
       const targets=document.querySelectorAll('#text,input,#pair,[title],[data-private],#handoff-qr')
+      // The reference depends only on the fixture contract, never the rendered
+      // DOM bounds or a previous screenshot. Return anonymous diagnostics only.
+      if(canvas.width!==480 || canvas.height!==320) return ['dimensions']
+      const failures=new Set()
+      if(targets.length!==7) failures.add('count')
       for(const [index,element] of targets.entries()){
         const {x,y,width,height}=element.getBoundingClientRect()
-        const {data}=ctx.getImageData(x,y,width,height)
-        for(let i=0;i<data.length;i+=4)
-          if(data[i]!==255 || data[i+1]!==0 || data[i+2]!==255 || data[i+3]!==255)
-            return {index,pixel:i/4}
+        if(x!==8 || y!==40+index*32 || width!==(index===0?90:360) || height!==24)
+          failures.add('geometry-'+index)
       }
-      return targets.length
-    },png.toString('base64'))
-    assert.equal(result,7)
-    return png
+      const {data}=ctx.getImageData(0,0,480,320)
+      for(let y=0;y<320;y++){
+        const row=Math.floor((y-8)/32)
+        const inBand=row>=0 && row<=7 && (y-8)%32<24
+        for(let x=0;x<480;x++){
+          const inside=inBand && x>=8 && x<(row===1?98:368)
+          const region=inside?(row===0?'public':'mask-'+(row-1)):
+            (inBand && row===1 && x>=98?'overflow':'background')
+          const rgb=inside?(row===0?(changed?0x00ff00:0x0000ff):0xff00ff):0xffffff
+          const i=4*(480*y+x)
+          if(data[i]!==rgb>>>16 || data[i+1]!==((rgb>>>8)&255) ||
+              data[i+2]!== (rgb&255) || data[i+3]!==255) failures.add(region)
+        }
+      }
+      return [...failures]
+    },{encoded:png.toString('base64'),changed})
+    assert.deepEqual(result,[])
   }
   const styles=await page.locator('style').count()
-  const first=await shot('AAAA')
+  await shot('AAAA')
   assert.ok(await page.locator('#text').evaluate(el=>el.scrollWidth>el.clientWidth))
   assert.equal(await page.locator('#text').evaluate(el=>getComputedStyle(el).opacity),'1')
-  assert.ok(first.equals(await shot('BBBB')))
-  await page.locator('#public').evaluate(el=>el.textContent='Visible')
-  assert.ok(!first.equals(await shot('BBBB')))
+  // The first two frames must match the same RGBA image exactly. The
+  // third must differ at every public pixel and nowhere else.
+  await shot('BBBB')
+  await page.locator('#public').evaluate(el=>el.style.backgroundColor='#0f0')
+  await shot('BBBB',true)
   // PNG deliberately rejects quality, after the temporary mask is installed.
   await assert.rejects(captureScreen(page,{type:'png',quality:80}),/quality/i)
   await clean()
