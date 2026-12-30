@@ -124,3 +124,12 @@ aside{border-top:1px solid #dce4db;padding-top:18px}
 .agenda-alert{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.6rem;padding:12px;margin-top:10px;background:#fff4dc;border-left:4px solid #af631f}
 .agenda-alert p{flex:1 1 210px}
 #agenda-fields label:has(#agenda-participants){grid-column:1/-1}
+#project-fields label:has(#project-depends){grid-column:1/-1}
+#project-depends option{padding:6px;white-space:normal}
+#project-discussion{border-top:1px solid #bdd2c8;margin-top:18px}
+#project-comments{max-height:20rem;overflow:auto;padding-inline-start:1.6rem}
+#project-comments li{white-space:pre-wrap;overflow-wrap:anywhere;padding:.4rem 0}
+#project-comment{height:7rem;min-height:5rem}
+#project-comment-send{background:#126151;color:white}
+#project-progress{font-weight:650}
+#project-archive-status:not(:empty){background:#fff4dc;border-inline-start:4px solid #af631f;padding:12px}

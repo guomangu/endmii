@@ -822,6 +822,7 @@ kit.onchange = async () => {
     s.directory=data.directory
     s.devices=data.authors.map(([id])=>id)
     s.device=device
+    s.role=role
     s.reader=role==='reader' || role==='commenter'
     s.canShare=!!data.presenceKeys
     s.threads=!!data.commentKeys
@@ -1343,14 +1344,17 @@ function projectControls(s){
     el('project-panel').hidden=false
     el('project-name').value=''
     s.projectPanel=projectPanel(el('project-panel'),{
-      device:s.device,devices:s.devices,
+      device:s.device,devices:s.devices,role:s.role,
+      taskComments:id=>s.client.taskComments(id),
+      commentTask:(id,comment)=>submitProject(s,{id,comment}),
+      archiveProject:(revision,archived)=>submitProject(s,{revision,archived}),
       description:id=>s.client.description(id),
       saveCalendar:(revision,events)=>submitProject(s,{revision,events}),
       saveDescription:(id,state,text)=>submitProject(s,{id,state,text}),
       save:change=>submitProject(s,change)
     })
   }
-  const writable=!s.reader && !s.blocked && !s.rotating && s.online
+  const writable=!s.blocked && !s.rotating && s.online
   // The journal advances on description edits without changing management fields.
   const version=s.client.after+'-'+writable
   if(version===s.projectView) return
@@ -1358,13 +1362,20 @@ function projectControls(s){
   s.projectView=version
 }
 async function submitProject(s,change){
-  check(s===active && s.online && !s.rotating && !s.blocked && !s.reader && !s.sending)
+  check(s===active && s.online && !s.rotating && !s.blocked && !s.sending)
+  const archive=change && Object.hasOwn(change,'archived')
+  const discussion=change && Object.hasOwn(change,'comment')
+  check(!s.reader || (discussion && s.role==='commenter'))
+  if(archive) check(s.role==='admin')
+  else if(change) check(s.client.project && !s.client.project.archived)
   if(!change) check(blank(s) && !s.pdfFrame && !s.transfer)
   s.initializing=!change
   s.sending=true
   render(s)
   try{
     if(!change) await s.client.initializeProject(el('project-name').value.trim())
+    else if(archive) await s.client.archiveProject(change.revision,change.archived)
+    else if(discussion) await s.client.commentTask(change.id,change.comment)
     else if(Object.hasOwn(change,'events')) await s.client.saveCalendar(change.revision,change.events)
     else if(Object.hasOwn(change,'state')) await s.client.saveDescription(change.id,change.state,change.text)
     else if(change.id) await s.client.updateTask(change.id,change.revision,change.input)

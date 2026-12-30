@@ -186,7 +186,7 @@ export function agendaPanel(root,{cards,save,device,devices=[]}){
     cancel.disabled=busy
     confirmImport.disabled=busy || imported?.merged.length===calendar.events.length
     conflict.hidden=!stale
-    reload.disabled=busy
+    reload.disabled=busy || !editable
     copy.hidden=!editable
     copy.disabled=busy
     publish.hidden=!editable || stale
