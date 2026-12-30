@@ -111,6 +111,18 @@ async function stage(s) {
   s.shown = next
   s.dirty = editor.value!==next
 }
+// Update the baseline between verified entries of a batch, before the next
+// asynchronous verification can interleave with a local input event.
+function reflect(s) {
+  if (active!==s || s.dirty || s.composing || s.rotating || s.blocked || el('workspace').hidden) return
+  const text=s.client.text
+  if (editor.value!==text) {
+    const start=editor.selectionStart, end=editor.selectionEnd
+    editor.value=text
+    editor.setSelectionRange(start,end)
+  }
+  s.shown=text
+}
 async function tick(s) {
   if (s!==active || s.running || s.blocked || s.rotating || s.composing) return
   s.running = true
@@ -125,13 +137,7 @@ async function tick(s) {
     if (s!==active || s.dirty || s.composing || s.rotating) return
     if (s.online) await s.client.sync()
     if (s!==active || s.dirty || s.composing || s.rotating) return
-    const text=s.client.text
-    if (editor.value!==text) {
-      const start=editor.selectionStart, end=editor.selectionEnd
-      editor.value=text
-      editor.setSelectionRange(start,end)
-    }
-    s.shown=text
+    reflect(s)
     status(s.online ? 'Synchronisé' : 'Hors ligne · modifications locales')
   } catch(error) {
     if (s!==active || s.rotating) return
@@ -162,10 +168,10 @@ kit.onchange = async () => {
     if (s!==active) return outbox.close()
     s.outbox=outbox
     s.client=teamClient({...data,outbox,request:(...args)=>request(s,...args),
+      onReceive:()=>reflect(s),
       canReceive:()=>!s.dirty && !s.composing && s.online && active===s})
     let preview,reason
     try {
-      if (outbox.stale) throw Object.assign(Error('Ancienne époque'),{status:409})
       await s.client.sync()
     } catch (error) {
       if (active!==s || !outbox.size) throw error
