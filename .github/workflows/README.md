@@ -2,6 +2,8 @@
 
 `ci.yml` lance les [contrôles automatisés](../../tests/README.md#validation-linux) sur Ubuntu 24.04 à chaque push ou pull request. Le jeton est limité à la lecture du contenu et ses identifiants ne sont pas conservés dans le checkout. Les actions sont fixées à des commits. Le dépôt utilise des objets Git SHA-256. Conserver une version de [checkout compatible](https://github.com/actions/checkout/blob/v6.1.0/src/git-source-provider.ts) et vérifier le format avec `git rev-parse --show-object-format`.
 
+Le job indépendant `capture` lance le [test de masquage](../../tests/browser/capture-test.mjs) sous charge dès que son runner Ubuntu est disponible, sans attendre Rust ou PostgreSQL. La commande `node tests/browser/capture-test.mjs --stress` compare les pixels en mémoire et ne publie aucune image. Le même contrôle reste obligatoire dans [la suite Linux](../../tests/ci.sh).
+
 Les versions de Node.js, de Rust et de cargo-audit sont fixées dans le workflow. Les paquets Ubuntu et les bases d’avis de sécurité évoluent. Lors d’une mise à jour, vérifier les Cargo.lock et les deux package-lock.json. Aucun scénario nécessitant un trousseau, une session graphique native ou un fournisseur S3 ne doit être lancé dans ce job.
 
 Le paquet `ffmpeg` est nécessaire pour les tests de pistes audio, dont une conversion via la boucle locale. Vérifier la disponibilité du [protocole fd de FFmpeg 6.1](https://raw.githubusercontent.com/FFmpeg/FFmpeg/n6.1/doc/protocols.texi) avec `ffmpeg -protocols` et celle de l’encodeur `libopus` avec `ffmpeg -encoders`.
