@@ -1,3 +1,4 @@
+import {unwrapRecovery,recordRecovery} from './recovery.mjs'
 import {validateTaskLink} from '../documents/task-link.js'
 import {createBoard,validateBoard} from './board.mjs'
 import {validateCalendar} from './calendar.mjs'
@@ -90,7 +91,11 @@ function relative(encoded,assoc) {
 
 // Un journal par appareil et document. Par défaut sa durée de vie est celle
 // de la session. Un Map réutilisé permet de rejouer les enveloppes au sync.
-export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys,commentKeys,presenceKeys,privateKey,authors,request,role,proof,outbox=new Map(),canReceive=()=>true,onReceive}) {
+export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys,commentKeys,presenceKeys,privateKey,authors,request,role,proof,outbox=new Map(),canReceive=()=>true,onReceive,onVerified,recoveryLimit}) {
+  check(onVerified===undefined || typeof onVerified==='function')
+  check(recoveryLimit===undefined || (role==='reader' && !privateKey && !token && positive(recoveryLimit) && recoveryLimit<=4096))
+  let recovery=null
+  const historicalComments=new Map()
   const channel = 'text'
   const trusted = new Map(authors)
   const ring = new Map(keys)
@@ -159,16 +164,20 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     check(await verifyMessage(message,trusted.get(message.device)))
     active()
     const bytes = decode64(message.cipher)
-    const update = await unseal(ring.get(message.epoch),bytes,context(message))
+    const plainBytes = await unseal(ring.get(message.epoch),bytes,context(message))
     active()
+    const provenance=unwrapRecovery(plainBytes,message)
+    const update=provenance?.payload ?? plainBytes
+    const historical=provenance && {digest:provenance.digest,revision:provenance.revision,author:provenance.author}
+    const verified=allowJournal && onVerified && message.v>=3 ? update.slice() : null
     if(journalEntry){
       try{
         check(update.length<=128*1024)
         const plain=new TextDecoder('utf8',{fatal:true,ignoreBOM:true}).decode(update)
         const data=JSON.parse(plain)
         check(JSON.stringify(data)===plain)
-        return {data}
-      }finally{update.fill(0)}
+        return {data,historical,verified}
+      }finally{plainBytes.fill(0)}
     }
     if (message.v===2) {
       try { return openInitial(update) } finally { update.fill(0) }
@@ -183,7 +192,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
           check(doc && sameBytes(update,richInitial(doc.title===undefined ? undefined : {...doc,comments:[]})))
         }finally{candidate.destroy()}
       }
-      return {update,rich:true}
+      return {update,rich:true,historical,verified}
     }
     const {structs,ds} = Y.decodeUpdate(update)
     // Insertions et suppressions de texte brut uniquement.
@@ -576,48 +585,84 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     return edit ? send() : serialize(send)
   }
 
+  function applyVerified({message,id,decoded}){
+    const {update,origin,rich:isRich=false,data,historical,verified}=decoded
+    const author=historical?.author ?? message.device
+    if([7,8,9,10,11].includes(message.v)){
+      try{
+        project=nextProject(data,message.v,true,author)
+        const edit=localEdits.get(data.id)
+        if(edit && message.device===device && data.description===edit.data.description)
+          edit.seq=message.seq
+      }
+      catch(error){
+        if(message.v>=8 && project) error.code='BAD_PROJECT_SUFFIX'
+        throw error
+      }
+    }else if(message.v===5 || message.v===6){
+      try{pdf=nextPdf(data,message.v,author)}
+      catch(error){
+        if(message.v===6 && pdf) error.code='BAD_PDF_SUFFIX'
+        throw error
+      }
+    }else{
+      check(!pdf && !project)
+      receive(update,isRich,message.v===3)
+    }
+    if(origin) source=origin
+    initialization=undefined
+    seen.add(id)
+    after++
+    if(historical && message.v===9)
+      historicalComments.set(data.id,(historicalComments.get(data.id)??0)+1)
+    if(verified) onVerified({v:message.v,bytes:verified,author})
+  }
+
   async function pull(){
+    // Stage the entire prefix before publication, including across pages.
+    // A truncated response must never make a partial reconstruction editable.
+    let prefix=null,cursor=after,stagedBytes=0
+    const staged=[],pending=new Set()
     for (;;) {
-      const {messages} = await request('pull',token,{...scope,device,epoch,after})
+      const {messages} = await request('pull',token,{...scope,device,epoch,after:cursor})
       active()
       check(Array.isArray(messages) && messages.length <= 128)
       if(initialization) check(messages[0]?.signature===initialization)
       for (const entry of messages) {
         const message = {...entry}
         const id = JSON.stringify([message.epoch,message.device,message.operation])
-        check(message.seq === after+1 && !seen.has(id))
-        const {update,origin,rich:isRich=false,data} = await decrypt(message,true)
+        check(message.seq===++cursor && !seen.has(id) && !pending.has(id))
+        const decoded=await decrypt(message,true)
         active()
         if (!canReceive()) return
-        if([7,8,9,10,11].includes(message.v)){
+        if(decoded.historical){
+          check(!after && !recovery && !initialization)
+          prefix=recordRecovery(prefix,decoded.historical)
+          stagedBytes+=message.cipher.length
+          check(stagedBytes<=32*1024*1024)
+          pending.add(id)
+          staged.push({message,id,decoded})
+          const boundary=Math.min(prefix.revision,recoveryLimit??Infinity)
+          if(cursor<boundary) continue
+          check(cursor===boundary)
           try{
-            project=nextProject(data,message.v,true,message.device)
-            const edit=localEdits.get(data.id)
-            if(edit && message.device===device && data.description===edit.data.description)
-              edit.seq=message.seq
-          }
-          catch(error){
-            if(message.v>=8 && project) error.code='BAD_PROJECT_SUFFIX'
+            for(const record of staged) applyVerified(record)
+            recovery=prefix
+          }catch(error){
+            close()
             throw error
           }
-        }else if(message.v===5 || message.v===6){
-          try{pdf=nextPdf(data,message.v,message.device)}
-          catch(error){
-            if(message.v===6 && pdf) error.code='BAD_PDF_SUFFIX'
-            throw error
-          }
+          staged.length=0
+          pending.clear()
         }else{
-          check(!pdf && !project)
-          receive(update,isRich,message.v===3)
+          check(!staged.length)
+          applyVerified({message,id,decoded})
         }
-        if(origin) source=origin
-        initialization=undefined
-        seen.add(id)
-        after++
         onReceive?.(preview(state))
       }
       if (messages.length < 128) break
     }
+    check(!staged.length)
   }
 
   function sync() {
@@ -852,7 +897,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   // comparing its canonical state before applying the snapshot to Yjs.
   async function verifyPrefix(frontier,expected,guard) {
     const replay = new Y.Doc(), identities = new Set()
-    let cursor = 0, source=null, structured=false
+    let cursor = 0, source=null, structured=false, prefix=null
     try {
       while (cursor<frontier) {
         guard()
@@ -864,7 +909,9 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
           const message={...entry}
           const id=JSON.stringify([message.epoch,message.device,message.operation])
           check(message.seq===cursor+1 && !identities.has(id))
-          const {update,origin,rich:isRich=false}=await decrypt(message)
+          const {update,origin,rich:isRich=false,historical}=await decrypt(message)
+          if(historical) check(cursor===0 || prefix)
+          prefix=recordRecovery(prefix,historical)
           if(!cursor) structured=message.v===3 && isRich
           check(structured===isRich)
           if(origin) source=origin
@@ -877,7 +924,8 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       }
       check(!replay.store.pendingStructs && !replay.store.pendingDs)
       check(sameBytes(Y.encodeStateAsUpdate(replay),expected))
-      return {identities,source}
+      check(!prefix || prefix.authors.length===prefix.revision)
+      return {identities,source,recovery:prefix}
     } finally { replay.destroy() }
   }
 
@@ -978,7 +1026,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         guard()
         check(result.frontier===after)
         const binding=await proofBinding(body,guard)
-        await remember(binding,prefix,guard)
+        if(!prefix.recovery) await remember(binding,prefix,guard)
         guard()
         return after
       } finally { bytes.fill(0) }
@@ -1018,7 +1066,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         check(sameBytes(Y.encodeStateAsUpdate(candidate),bytes))
         const structured=!!readRich(candidate)
         if(structured) validateRichState(candidate)
-        if(!cached) await remember(binding,prefix,guard)
+        if(!cached && !prefix.recovery) await remember(binding,prefix,guard)
         guard()
         snapshotVerifiedLocally=!!cached
         state.destroy()
@@ -1027,6 +1075,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         state=candidate
         trial=mirror
         candidate=mirror=null
+        recovery=prefix.recovery??null
         source=prefix.source
         seen=prefix.identities
         after=body.frontier
@@ -1039,7 +1088,32 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     })
   }
 
+  function close() {
+    state?.destroy()
+    trial?.destroy()
+    trial = null
+    state = token = null
+    recovery=null
+    historicalComments.clear()
+    taskLinks.clear()
+    taskAuthors.clear()
+    descriptions.clear()
+    localEdits.clear()
+    board = calendar = project = pdf = null
+    source = privateKey = proof = null
+    snapshotVerifiedLocally=false
+    trusted.clear()
+    ring.clear()
+    commentRing.clear()
+    presenceRing.clear()
+    threads.clear()
+    commentIds.clear()
+    seen.clear()
+  }
+
   return {
+    get recovery(){active();return structuredClone(recovery)},
+    recoveredComments(id){active();return historicalComments.get(id)??0},
     taskLink,
     setTaskLink:(id,revision,link)=>publishJournal(8,{id,revision,link}),
     taskComments,
@@ -1084,25 +1158,6 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       epoch = next
       snapshotVerifiedLocally=false
     },
-    close() {
-      state?.destroy()
-      trial?.destroy()
-      trial = null
-      state = token = null
-      taskLinks.clear()
-      taskAuthors.clear()
-      descriptions.clear()
-      localEdits.clear()
-      board = calendar = project = pdf = null
-      source = privateKey = proof = null
-      snapshotVerifiedLocally=false
-      trusted.clear()
-      ring.clear()
-      commentRing.clear()
-      presenceRing.clear()
-      threads.clear()
-      commentIds.clear()
-      seen.clear()
-    }
+    close
   }
 }
