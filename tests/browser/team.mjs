@@ -34,11 +34,13 @@ try {
   assert.equal(response.status(),200)
   assert.match(response.headers()['cache-control'],/no-store/)
   assert.ok(response.headers()['content-security-policy'])
-  await page.waitForFunction(()=>!document.querySelector('#editor-0')?.disabled)
+  await page.waitForFunction(()=>document.querySelector('#editor-0')?.disabled===false)
   const csrf = await page.locator('meta[name*="csrf" i]').getAttribute('content')
   assert.ok(csrf && csrf.length>=40 && csrf!=='__CSRF__')
   const headers = {'Content-Type':'application/json','X-CSRF-Token':csrf,Origin:url}
   assert.equal(await post(headers),200)
+  assert.equal(await post({...headers,'Sec-Fetch-Site':'cross-site'}),403)
+  assert.equal(await post(headers,'{"action":"state","action":"state"}'),400)
   for (const change of [{Host:'autre.invalid'}, {Origin:'https://autre.invalid'},
     {Origin:'null'}, {'X-CSRF-Token':'erreur'}])
     assert.equal(await post({...headers,...change}),403)
@@ -74,7 +76,7 @@ try {
   await page.click('#revoke-2')
   await page.waitForFunction(()=>{
     const area = document.querySelector('#editor-2')
-    return area.readOnly || area.disabled
+    return area.readOnly && area.closest('section').dataset.mode==='revoked' && document.querySelector('#epoch').textContent.endsWith('2')
   })
   assert.equal(await post(headers,JSON.stringify({action:'edit',index:2,before:privateCopy,text:'refus'})),403)
   const final = merged+' suite'
