@@ -62,7 +62,8 @@ export async function exercise(url,keys,restart){
     await page.locator('#editor').waitFor()
     assert.equal((await response.json()).epoch,epoch)
     assert.equal(await page.isVisible('#admin'),id==='admin')
-    for(const selector of ['#revoke','#invites','#pdf-start'])assert(!await page.isVisible(selector))
+    assert.equal(await page.isVisible('#pdf-start'),id!=='reader' && !await page.inputValue('#editor'))
+    for(const selector of ['#revoke','#invites'])assert(!await page.isVisible(selector))
   }
   async function lock(page){
     await page.click('#close')

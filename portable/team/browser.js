@@ -1457,7 +1457,7 @@ function pdfControls(s,ack=false){
   const layer=s.client.pdf
   if(s.pdfFrame && !layer && s.client.after) removePdf(s)
   if(layer && !s.pdfFrame && !s.privatePreview && !s.blocked) openPdf(s)
-  el('pdf-start').hidden=axum || !!s.pdfFrame || !blank(s) || !!s.transfer
+  el('pdf-start').hidden=!!s.pdfFrame || !blank(s) || !!s.transfer
   el('pdf-start').disabled=!s.online || !!s.sending
   if(!s.pdfFrame) return
   const allowed=s.online && !s.blocked && !s.rotating && !s.reader
@@ -1486,7 +1486,7 @@ function pdfControls(s,ack=false){
 }
 el('pdf-start').onclick=()=>{
   const s=active
-  if(!blank(s) || s.pdfFrame || s.sending || s.transfer || !s.online) return
+  if(!blank(s) || expired(s) || s.pdfFrame || s.sending || s.transfer || !s.online) return
   openPdf(s)
   render(s)
 }
@@ -1497,6 +1497,7 @@ el('pdf-cancel').onclick=()=>{
   render(s)
 }
 async function publishPdf(s,note){
+  if(!s?.pdfFrame || active!==s || expired(s)) return
   const local=s.localPdf
   if(!local || s.reader || s.sending || s.blocked || s.rotating || !s.online ||
     (note ? !matchesPdf(s,s.client.pdf) : !blank(s))) return
@@ -1504,6 +1505,10 @@ async function publishPdf(s,note){
   s.pdfInit=!note
   render(s)
   try{
+    // A poll can bind another revision or close the session during confirmation.
+    if(s.running) await s.running
+    if(active!==s || expired(s) || local!==s.localPdf || s.blocked || s.rotating || !s.online) return
+    if(note ? !matchesPdf(s,s.client.pdf) : !blank(s)) return
     if(note) await s.client.addPdfNote(note)
     else await s.client.initializePdf(local)
     if(s===active && local===s.localPdf) pdfControls(s,true)
@@ -1523,7 +1528,7 @@ async function publishPdf(s,note){
 el('pdf-confirm').onclick=()=>publishPdf(active)
 window.addEventListener('message',event=>{
   const s=active, data=event.data
-  if(!s?.pdfFrame || event.source!==s.pdfFrame.contentWindow || event.origin!=='null' || !data) return
+  if(!s?.pdfFrame || event.source!==s.pdfFrame.contentWindow || event.origin!=='null' || !data || expired(s)) return
   if(data.kind==='pdf-open' && !s.localPdf){
     if(!/^[0-9a-f]{64}$/.test(data.hash) || !Array.isArray(data.pages) || data.pages.length>20) return
     s.localPdf={hash:data.hash,pages:data.pages}
