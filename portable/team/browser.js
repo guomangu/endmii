@@ -453,7 +453,22 @@ function showSource(source) {
   el('source-name').textContent=source?.name ?? ''
   el('source-revision').textContent=source?.revision ?? ''
 }
+function showRecovery(info){
+  const banner=el('recovery-info')
+  const list=el('recovery-authors')
+  if(info && !banner.hidden && list.childElementCount===info.authors.length) return
+  banner.hidden=!info
+  el('recovery-count').textContent=info?.revision ?? ''
+  el('recovery-digest').textContent=info?.digest ?? ''
+  list.replaceChildren(...(info?.authors ?? []).map(author=>{
+    const item=document.createElement('li')
+    item.textContent=author
+    return item
+  }))
+  if(!info) banner.querySelector('details').open=false
+}
 function render(s) {
+  showRecovery(s.blocked ? null : s.client.recovery)
   pdfControls(s)
   projectControls(s)
   if(!s.online || s.blocked || s.rotating) suspendReminders(s)
@@ -524,6 +539,7 @@ function close() {
   transferStatus('')
   clearComments()
   showSource(null)
+  showRecovery(null)
   snapshotStatus('')
   el('issue-command').textContent=''
   resetRoster()
@@ -1283,6 +1299,9 @@ function pdfControls(s,ack=false){
   if(version===s.pdfSent && !ack) return
   s.pdfSent=version
   el('pdf-info').textContent=layer.notes.length+' / 100 annotations · '+(allowed?'Écriture en ligne':'Lecture seule')
+  const restored=s.client.recovery
+  if(restored) layer.authors=layer.authors.map((name,i)=>
+    i+2<=restored.revision ? 'Historique · '+name : name)
   sendPdf(s,{kind:'pdf-state',...layer,writable:allowed,ack})
 }
 el('pdf-start').onclick=()=>{
@@ -1366,7 +1385,12 @@ function projectControls(s){
       } : null,
       moveTask:(revision,id,status,before)=>submitProject(s,{revision,id,status,before}),
       saveBoard:(revision,board)=>submitProject(s,{revision,board}),
-      taskComments:id=>s.client.taskComments(id),
+      taskComments:id=>{
+        const count=s.client.recoveredComments(id)
+        return s.client.taskComments(id).map(({author,text},i)=>({
+          author:i<count?'Historique · '+author:author,text
+        }))
+      },
       commentTask:(id,comment)=>submitProject(s,{id,comment}),
       archiveProject:(revision,archived)=>submitProject(s,{revision,archived}),
       description:id=>s.client.description(id),
