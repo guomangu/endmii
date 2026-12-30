@@ -1,6 +1,6 @@
 # Tests d’intégration
 
-Le [studio](studio/README.md) couvre le modèle riche et la copie PDF annotée dans un cadre isolé. Les recettes Node et Chromium sont incluses dans `ci.sh`.
+Le [studio](studio/README.md) couvre le projet, les échéances, le modèle riche et la copie PDF annotée dans un cadre isolé. Les recettes Node et Chromium sont incluses dans `ci.sh`.
 
 Le [laboratoire de coédition](team/README.md) exécute trois clients Yjs et un relais local isolé sur données fictives. Installation avec `npm ci --prefix tests/team --ignore-scripts`, puis `node --test tests/team/demo.mjs`.
 

@@ -38,3 +38,4 @@ body:has(#pdf-canvas){padding:16px;overflow-wrap:anywhere}
 #pdf-comment{width:min(100%,640px)}
 #pdf-list{max-width:740px}
 @media(max-width:820px){.grid{grid-template-columns:1fr}header small{display:none}.bar label{width:100%}#import{width:100%}.actions{gap:6px}}
+nav a{font-size:14px;color:#116150;font-weight:600;padding:9px;text-underline-offset:4px}

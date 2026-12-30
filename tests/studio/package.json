@@ -1,8 +1,19 @@
 {
-  "name":"guuu-studio-lab",
-  "private":true,
-  "type":"module",
-  "scripts":{"build":"node build.mjs","test":"node --test rich.test.mjs && node ../browser/studio.mjs"},
-  "dependencies":{"jspdf":"4.2.1","pdfjs-dist":"6.5.438"},
-  "devDependencies":{"esbuild":"0.28.2"}
+  "name": "guuu-studio-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test rich.test.mjs tasks.test.mjs calendar.test.mjs && node ../browser/studio.mjs && node ../browser/planner.mjs"
+  },
+  "dependencies": {
+    "jspdf": "4.2.1",
+    "pdfjs-dist": "6.5.438",
+    "@js-temporal/polyfill": "0.5.1",
+    "ical.js": "2.2.1",
+    "sortablejs": "1.15.7"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
 }
