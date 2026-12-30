@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-30T21:59:48+01:00_
+_Dernière mise à jour : 2026-12-30T22:06:09+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -50,5 +50,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucun environnement OIDC/MFA, PostgreSQL et S3 de qualification fourni. Reprendre avec identités fictives et infrastructure isolée autorisée, vérifier distribution des clés et réconciliation des droits avant activation.
 - [-] **Cloud · Qualification des distributions** (`BLOCKED` — 2026-12-30T18:54:12+01:00)
   - Appareils Windows et Android, BrowserOS et chaîne de signature non disponibles. Reprendre sur installations autorisées avec la recette tests/CLOUD_QUALIFICATION.md et une revue indépendante.
-- [ ] **Cloud · Reconstruction après sinistre des espaces structurés** (`IN_PROGRESS` — 2026-12-30T21:59:48+01:00)
-  - Restaurer une sauvegarde signée de projet, PDF ou document riche dans un espace neuf en conservant les données sans réactiver les accès précédents.
+- [ ] **Cloud · Reprise de reconstruction interrompue** (`PENDING` — 2026-12-30T22:06:09+01:00)
+  - Garantir qu’une coupure au milieu de la publication des kits et du relais ne permet pas d’utiliser un état incomplet. Tester arrêt forcé et reprise sans écrasement.
