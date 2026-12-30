@@ -253,3 +253,7 @@ Avec les dépendances navigateur, équipe et studio, lancer `node tests/browser/
 ## Reprise des deux espaces persistants
 
 Lancer `node tests/browser/team-persistent.mjs` avec les dépendances du parcours mobile. Le [scénario](team-persistent.mjs) arrête brutalement le serveur, relance les deux espaces à la même adresse et retrouve le brouillon dans le profil initial. Pendant le blocage lié au retrait de Bob, un profil vierge lit la version personnelle publiée sans accès au relais. Après rotation hors ligne, le nouveau kit administrateur retrouve la note collective. Une sauvegarde et un export historique vérifient la récupération après arrêt.
+
+## Rattachement de deux espaces existants
+
+Lancer `node tests/browser/team-attach.mjs` avec les dépendances du parcours mobile. Le [scénario](team-attach.mjs) vérifie le refus du rattachement implicite et d’une empreinte erronée du kit administrateur (`DOC_HEX64:EMPREINTE_HEX64`), puis conserve le port personnel, deux versions et un brouillon après la liaison explicite. Il laisse volontairement une saisie de test hors ligne pour vérifier que sa file reste sur le port autonome et se synchronise à sa réouverture. Pour un [rattachement manuel](../../portable/team/README.md#rattacher-une-équipe-existante), vider les files avant la bascule.
