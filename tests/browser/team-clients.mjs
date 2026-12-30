@@ -132,7 +132,15 @@ try{
   for(const reply of replies) clean(reply)
   clean(logs)
   // Reproduce the four-device provisioning format used before comments.
-  const legacy=known[0]
+  const legacy={...known[4]}
+  delete legacy.presenceKeys
+  await writeFile(path('prior-admin'),JSON.stringify(legacy),{mode:0o600})
+  await admin.click('#close')
+  await load(admin,'prior-admin')
+  assert.equal(await admin.isVisible('#presence'),false)
+  assert.equal(await admin.isVisible('#comments'),true)
+  Object.assign(legacy,known[0])
+  delete legacy.presenceKeys
   delete legacy.commentKeys
   legacy.authors=legacy.authors.filter(([device])=>device!=='commenter')
   await writeFile(join(root,'relay.json'),JSON.stringify(seeds.filter(row=>row.device!=='commenter')),{mode:0o600})
@@ -145,6 +153,7 @@ try{
     await page.goto(old.url)
     await load(page,'legacy-admin')
     assert.equal(await page.isVisible('#comments'),false)
+    assert.equal(await page.isVisible('#presence'),false)
     const sent=page.waitForResponse(res=>res.url().endsWith('/append') && res.ok())
     await page.fill('#editor','Ancien profil')
     await sent
