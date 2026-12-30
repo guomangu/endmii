@@ -58,7 +58,7 @@ async function verify(page,expected,personal=false){
 }
 async function download(page,prefix,password){
   await page.fill('#'+prefix+'-password',password)
-  const [file]=await Promise.all([page.waitForEvent('download'),page.click('#'+prefix+'-export')])
+  const [file]=await Promise.all([page.waitForEvent('download'),page.click(prefix==='rich-export'?'#rich-export':'#team-export')])
   assert.equal(await page.inputValue('#'+prefix+'-password'),'')
   return readFile(await file.path())
 }
