@@ -1,11 +1,11 @@
 // Offline recovery of read keys only. No signing key or relay credential.
 import {createPublicKey} from 'node:crypto'
-import {closeSync,constants,fstatSync,fsyncSync,lstatSync,openSync,readFileSync,realpathSync,writeFileSync} from 'node:fs'
+import {closeSync,constants,fstatSync,lstatSync,openSync,readFileSync,realpathSync} from 'node:fs'
 import {dirname,isAbsolute,resolve,sep} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {createKeys,unlockKeys,seal,unseal,sha256} from '../../portable/crypto.js'
 import {verifyArchive,verifyRescueArchive} from './browser-backup.mjs'
-import {adminKit,readHistory} from './browser-history.mjs'
+import {adminKit,readHistory,writePrivateCopy} from './browser-history.mjs'
 import {askPassword} from './browser-password.mjs'
 
 const scope='GUUU-team-rescue-v1'
@@ -58,6 +58,7 @@ function minimal({org,space,doc,epoch,device,role,authors,keys,commentKeys,membe
 export async function saveRescue(kits,archive,output,password){
   pathCheck(output,archive)
   check(!output.startsWith(kits+sep) && !lstatSync(output,{throwIfNoEntry:false}))
+  check(lstatSync(kits).isDirectory())
   const {digest}=await readHistory(kits,archive)
   const verified=verifyArchive(kits,archive)
   const {bytes,doc,epoch,publicKey,manifestBase64}=verified
@@ -70,10 +71,7 @@ export async function saveRescue(kits,archive,output,password){
   finally{plain.fill(0)}
   check(encrypted.length<=limit)
   pathCheck(output,archive)
-  const fd=openSync(output,constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW|constants.O_WRONLY,0o600)
-  try{writeFileSync(fd,encrypted);fsyncSync(fd)}finally{closeSync(fd)}
-  const dir=openSync(dirname(output),constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW)
-  try{fsyncSync(dir)}finally{closeSync(dir)}
+  writePrivateCopy(output,encrypted)
   return {bytes,doc,epoch,publicKey,admin}
 }
 

@@ -1,13 +1,13 @@
 // Offline, explicitly requested plaintext recovery. No relay, no permission changes.
-import {createHash} from 'node:crypto'
+import {createHash,randomUUID} from 'node:crypto'
 import {pathToFileURL} from 'node:url'
 import {DatabaseSync} from 'node:sqlite'
-import {closeSync,constants,fstatSync,fsyncSync,lstatSync,mkdtempSync,openSync,readFileSync,
+import {closeSync,constants,fstatSync,fsyncSync,linkSync,lstatSync,unlinkSync,mkdtempSync,openSync,readFileSync,
   realpathSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {dirname,isAbsolute,join,resolve,sep} from 'node:path'
 import {verifyArchive} from './browser-backup.mjs'
-import {openRescue} from './browser-rescue.mjs'
+import {historyState} from './history-state.mjs'
 import {askPassword} from './browser-password.mjs'
 import {teamClient} from './client.mjs'
 
@@ -51,6 +51,7 @@ export async function readHistory(kits,archive,revision,password){
   const rescue=kits.endsWith('.guuu') && lstatSync(kits).isFile()
   let image
   if(rescue){
+    const {openRescue}=await import('./browser-rescue.mjs')
     image=await openRescue(kits,archive,password??await askPassword())
   }else image=verifyArchive(kits,archive)
   const {bytes,doc,epoch,publicKey}=image
@@ -104,21 +105,27 @@ export async function readHistory(kits,archive,revision,password){
           return {messages}
         }})
       await client.sync()
-      if(client.project) throw Error('Projet non pris en charge par la récupération TXT.')
-      if(client.pdf) throw Error('Annotations PDF non prises en charge par la récupération TXT.')
-      if(client.rich) throw Error('Document riche non pris en charge par la récupération TXT.')
       check(client.after===limit)
+      const projection=historyState(client)
+      if(projection){
+        check(counts.comment===0)
+        return projection
+      }
       await client.syncComments()
       const comments=client.comments
       check(comments.reduce((n,c)=>n+1+c.replies.length,0)===counts.comment)
-      return comments
+      return {text:client.text,comments}
     }
-    let comments=await replay(total)
+    // Always authenticate and apply the suffix before exposing an older prefix.
+    let state=await replay(total)
     if(revision!==total){
+      const kind=state.kind
+      check(!kind || revision>0)
       client.close()
-      comments=await replay(revision)
+      state=await replay(revision)
+      check(state.kind===kind)
     }
-    return {revision,total,digest,text:client.text,comments}
+    return {revision,total,digest,...state}
   }finally{
     client?.close()
     db?.close()
@@ -126,12 +133,36 @@ export async function readHistory(kits,archive,revision,password){
   }
 }
 
+// Publish only a complete, synced file. linkSync fails if the destination
+// already exists, including a dangling symlink, unlike renameSync.
+export function writePrivateCopy(output,content){
+  check(typeof content==='string' || Buffer.isBuffer(content))
+  check(Buffer.byteLength(content)<=128*1024*1024)
+  const parent=dirname(output)
+  privateDirectory(parent)
+  const tmp=join(parent,'.guuu-'+randomUUID())
+  const dir=openSync(parent,constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW)
+  try{
+    const fd=openSync(tmp,constants.O_CREAT|constants.O_EXCL|constants.O_WRONLY|constants.O_NOFOLLOW,0o600)
+    try{
+      try{
+        writeFileSync(fd,content)
+        fsyncSync(fd)
+      }finally{closeSync(fd)}
+      linkSync(tmp,output)
+    }finally{unlinkSync(tmp)}
+    fsyncSync(dir)
+  }finally{closeSync(dir)}
+}
+
 async function main([kits,archive,output,number,...extra]){
   check(output && !extra.length)
   if(output==='--list'){
     check(number===undefined)
-    const {total,digest}=await readHistory(kits,archive)
-    console.log(JSON.stringify({total,digest,revisions:Array.from({length:total+1},(_,i)=>i)}))
+    const {kind,total,digest}=await readHistory(kits,archive)
+    const first=kind?1:0
+    const revisions=Array.from({length:total+1-first},(_,i)=>i+first)
+    console.log(JSON.stringify({kind,total,digest,revisions}))
     return
   }
   check(number===undefined || /^(0|[1-9][0-9]*)$/.test(number))
@@ -139,9 +170,9 @@ async function main([kits,archive,output,number,...extra]){
   check(!output.startsWith(kits+sep) && !output.startsWith(archive+sep))
   privateDirectory(dirname(output))
   const result=await readHistory(kits,archive,number===undefined?undefined:Number(number))
+  check(!result.kind || output.endsWith('.json'))
   const content=output.endsWith('.txt')?result.text:JSON.stringify(result)
-  const fd=openSync(output,constants.O_CREAT|constants.O_EXCL|constants.O_WRONLY|constants.O_NOFOLLOW,0o600)
-  try{writeFileSync(fd,content);fsyncSync(fd)}finally{closeSync(fd)}
+  writePrivateCopy(output,content)
   console.log('Copie historique en clair créée hors ligne.')
 }
 
