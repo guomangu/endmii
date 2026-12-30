@@ -8,7 +8,7 @@ for name in "${!PG@}"; do unset "$name"; done
 export TMPDIR=/tmp
 [[ $(postgres --version) == *" 18."* ]] || { echo "PostgreSQL 18 requis" >&2; exit 1; }
 cargo fmt --check
-[[ $# == 0 || ( $# == 1 && $1 == --editor ) ]] || exit 2
+[[ $# == 0 || ( $# == 1 && ( $1 == --editor || $1 == --load ) ) ]] || exit 2
 cargo test --locked --lib
 cargo clippy --locked --all-targets -- -D warnings
 
@@ -63,20 +63,23 @@ sql -f migrations/006.sql
 sql -f migrations/007.sql
 sql -f migrations/008.sql
 sql -f migrations/009.sql
-if [[ $# == 1 ]]; then
-    cargo build --locked --bin guuu-collaboration
-    target=$(cargo metadata --format-version=1 --locked --no-deps | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).target_directory")
+target=$(cargo metadata --format-version=1 --locked --no-deps | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).target_directory")
+cargo build --locked --bin guuu-collaboration
+if [[ ${1:-} == --editor ]]; then
     node tests/editor.mjs "$target/debug/guuu-collaboration" --manual
     exit 0
 fi
+# Each fault injection consumes its own marker, including in the full CI run.
+GUUU_CHECK_ID=$(node -p "crypto.randomUUID()")
+printf %s "$GUUU_CHECK_ID" > "$root/restart-id"
+GUUU_CHECK_ID="$GUUU_CHECK_ID" node tests/load.mjs "$target/debug/guuu-collaboration"
+if [[ ${1:-} == --load ]]; then exit 0; fi
 cargo test --locked --test journal
 sql -f tests/snapshots.sql
 # An immediate shutdown forces WAL recovery on the next startup.
 pg_ctl -D "$PGDATA" -m immediate -w stop
 start_cluster
 cargo test --locked --test journal -- --ignored --exact restart
-cargo build --locked --bin guuu-collaboration
-target=$(cargo metadata --format-version=1 --locked --no-deps | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).target_directory")
 # Bind the forced restart to this disposable cluster and this invocation.
 GUUU_CHECK_ID=$(node -p "crypto.randomUUID()")
 printf %s "$GUUU_CHECK_ID" > "$root/restart-id"

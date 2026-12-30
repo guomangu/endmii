@@ -14,6 +14,14 @@ Une organisation de test dédiée aux versions 1 à 11 contrôle l’initialisat
 
 Le scénario de contention bloque une lecture autorisée sur la ligne de l’espace `wire`. Il observe le blocage avec `pg_blocking_pids`, puis attend que `clock_timestamp()` atteigne l’expiration de la session avant de libérer le verrou. La lecture doit alors être refusée sans livrer le message. Le test échoue si ce parcours dépasse dix secondes.
 
+## Charge et reprise
+
+Lancer `bash collaboration/check.sh --load` depuis la racine. Le [banc](load.mjs) utilise le binaire de développement, des sessions fictives de cinq minutes et des clés en mémoire. La [fixture PostgreSQL](load-pg.mjs) crée deux organisations avec les mêmes noms d’espace, de documents et d’appareils. Chaque organisation reçoit une note de 100 Kio et une de 2 Mio avant les insertions. Les [20 clients Yjs](load-clients.mjs) signent et chiffrent réellement leurs opérations. Cinq auteurs écrivent par note, pendant cinq vagues simultanées. Le [transport HTTP](load-http.mjs) retarde chaque trajet de 25 ms sur la boucle locale.
+
+Le banc perd volontairement un accusé de publication puis rejoue la file. Pendant une autre vague, un verrou PostgreSQL garantit qu’une écriture est en cours au moment du SIGKILL du relais. Le cluster est arrêté en mode immédiat puis redémarré avec récupération WAL. Les clients conservent leur file en mémoire et se reconnectent au nouveau relais. La vérification relit les notes sur des clients neufs, contrôle les séquences SQL et refuse toute perte, tout doublon ou mélange de contenus. Les refus attendus de périmètre et de taille doivent laisser les lectures valides fonctionner.
+
+Ce test ne mesure ni un réseau physique, ni une interruption de dix minutes, ni la perte des processus clients. Il ne reproduit pas la charge mixte des médias et des transferts ou la série de 1, 5 puis 20 auteurs sur un seul document. Les cibles de 50 ms en local et 500 ms à distance servent de repères pour le p95.
+
 ## Connexion OIDC
 
 [oidc.mjs](oidc.mjs) lance un fournisseur synthétique et un relais sur la boucle locale. Chromium suit le parcours avec PKCE S256 et attestation MFA simulée. La preuve de possession de la clé de l’appareil permet une lecture autorisée. Un autre profil, une autre clé, une autre organisation ou un défi déjà consommé doivent échouer. Le retrait du membre bloque la finalisation en attente ainsi que la lecture avec la session existante.
