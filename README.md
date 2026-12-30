@@ -37,7 +37,7 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 ## Cloud collaboratif en expérimentation
 
 Le [guide des pilotes locaux](tests/CLOUD_PILOTES.md) présente l’éditeur TXT et Markdown, la [coédition chiffrée entre trois profils](tests/team/README.md#trois-profils-chiffrés), les documents riches, les annotations PDF, les projets et l’agenda. Utiliser uniquement des données fictives. Ces outils sont séparés du Drive et ne font pas partie des distributions RC58. Voir les [résultats et limites](tests/CLOUD_QUALIFICATION.md) et le [prévol DOCX](tests/docx/README.md).
-Le [journal PostgreSQL et son relais Axum expérimental](collaboration/README.md) se valide séparément, sans démarrer le client ni la passerelle.
+Le [pilote PostgreSQL et Axum](collaboration/README.md) teste aussi la connexion OIDC dans Chromium avec un fournisseur fictif local, une attestation MFA simulée et une preuve signée par l’appareil.
 
 
 ## Médiathèque
