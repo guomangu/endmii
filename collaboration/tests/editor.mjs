@@ -7,6 +7,8 @@ import {mkdir,copyFile,writeFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
+import {randomUUID} from 'node:crypto'
+import {restartCluster} from './restart.mjs'
 import {profiles} from './profiles.mjs'
 const manual=process.argv[3]==='--manual'
 const root=process.env.PGHOST
@@ -21,17 +23,36 @@ await mkdir(ui,{mode:0o700})
 await writeFile(join(ui,'browser.js'),result.outputFiles[0].contents,{flag:'wx',mode:0o600})
 for(const name of ['browser.html','browser.css'])await copyFile(join(src,name),join(ui,name))
 const profile=await profiles()
-const child=spawn(process.argv[2],[],{stdio:['ignore','pipe','pipe'],env:{...process.env,
+let child,closed,logs
+async function start(){
+  child=spawn(process.argv[2],[],{stdio:['ignore','pipe','pipe'],env:{...process.env,
   GUUU_TEAM_ASSETS:ui,GUUU_OIDC_ISSUER:profile.issuer,GUUU_OIDC_JWKS:JSON.stringify(profile.jwks)}})
-const closed=once(child,'close')
-let logs=''
-for(const pipe of [child.stdout,child.stderr])pipe.on('data',chunk=>{logs+=chunk})
-try{
+  closed=once(child,'close')
+  logs=''
+  for(const pipe of [child.stdout,child.stderr])pipe.on('data',chunk=>{logs+=chunk})
   const lines=createInterface({input:child.stdout})
   const [url]=await Promise.race([once(lines,'line',{signal:AbortSignal.timeout(10000)}),
     closed.then(()=>{throw Error('Relais arrêté avant écoute')})])
   assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(url))
   profile.bind(url)
+  return url
+}
+async function stop(){
+  if(!child)return
+  child.kill('SIGTERM')
+  const timer=setTimeout(()=>child.kill('SIGKILL'),3000)
+  try{await closed}finally{clearTimeout(timer);child=null}
+  assert(/^http:\/\/127\.0\.0\.1:\d+\n$/.test(logs),'Sortie inattendue du relais')
+}
+async function restart(){
+  await stop()
+  process.env.GUUU_CHECK_ID=randomUUID()
+  await writeFile(join(root,'restart-id'),process.env.GUUU_CHECK_ID,{flag:'wx',mode:0o600})
+  restartCluster()
+  return start()
+}
+try{
+  const url=await start()
   if(manual){
     console.log('Équipe locale',url+'/team-axum','Kits temporaires',profile.keys)
     console.log('Choisissez un kit par profil et le même nom chez le fournisseur fictif. Entrée pour fermer.')
@@ -39,11 +60,8 @@ try{
     try{await Promise.race([once(prompt,'line'),once(prompt,'close'),closed])}finally{prompt.close()}
   }else{
     const {exercise}=await import('./editor-flow.mjs')
-    await exercise(url,profile.keys)
+    await exercise(url,profile.keys,restart)
   }
 }finally{
-  child.kill('SIGTERM')
-  const timer=setTimeout(()=>child.kill('SIGKILL'),3000)
-  try{await closed}finally{clearTimeout(timer);await profile.close()}
-  assert(/^http:\/\/127\.0\.0\.1:\d+\n$/.test(logs),'Sortie inattendue du relais')
+  try{await stop()}finally{await profile.close()}
 }
