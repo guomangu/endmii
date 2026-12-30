@@ -83,7 +83,7 @@ function validate(db,port){
 
 function quota(db){
   const {count,size}=db.prepare('SELECT count(*) AS count,coalesce(sum(length(cipher)),0) AS size FROM messages').get()
-  check(count<=4096 && size<=32*1024*1024)
+  if(count>4096 || size>32*1024*1024) throw Object.assign(Error('Quota du laboratoire atteint.'),{status:507})
 }
 
 // These hooks run inside openStore's exclusive connection. A mutation and its

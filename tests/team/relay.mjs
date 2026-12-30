@@ -70,7 +70,7 @@ export async function startRelay(path,seeds=[],restored=false,persistence) {
   const server = createServer({requestTimeout:10000,headersTimeout:5000}, (req,res) => {
     handle(req,res,store,host).catch(error => {
       if (res.headersSent) return res.destroy()
-      send(res,[400,403,409].includes(error?.status) ? error.status : 500)
+      send(res,[400,403,409,507].includes(error?.status) ? error.status : 500)
     })
   })
   server.maxConnections = 32
