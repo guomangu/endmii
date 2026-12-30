@@ -1,5 +1,6 @@
 // The authenticated Drive remains the source. Only explicit export creates a Drive file.
 import {randomId,sha256} from '../crypto.js'
+import {writeDriveTransfer} from './drive-transfer.js'
 import {packArchive} from './archive.js'
 import {openDocuments} from './documents.js'
 import {openLocal} from './local.js'
@@ -124,6 +125,34 @@ export async function openCopy({session,entry,password,signal,isCurrent}){
       return finish(await docs.restore(id,confirmed,revision))
     })
   }
+  async function transfer(revision,secret){
+    async function noDraft(){
+      const draft=await local.readDraft(id)
+      guard()
+      if(draft) throw Error('Enregistrez le brouillon avant le transfert.')
+    }
+    try{
+      return await ordered(async()=>{
+        source()
+        check(typeof secret==='string' && secret.length<=4096 && Array.from(secret).length>=12)
+        await noDraft()
+        const same=await local.isProfilePassword(secret)
+        guard()
+        if(same) throw Error('Choisissez un mot de passe différent de celui du profil local.')
+        const versions=await docs.history(id)
+        guard()
+        if(!versions.includes(revision)) throw Error('Sélectionnez une version confirmée.')
+        const doc=await docs.read(id,revision)
+        guard()
+        check(doc.revision===revision && !doc.deleted && doc.folder===entry.id)
+        const file=await writeDriveTransfer({name:doc.name,format:doc.format,revision,bytes:doc.bytes},secret,guard)
+        guard()
+        await noDraft()
+        source()
+        return file
+      })
+    }finally{secret=null}
+  }
   async function backup(archivePassword){
     try{
       return await ordered(async()=>{
@@ -181,6 +210,6 @@ export async function openCopy({session,entry,password,signal,isCurrent}){
     await read()
     guard()
     return {read:()=>ordered(read),saveDraft,save,history:()=>ordered(()=>docs.history(id)),
-      restore,exportToDrive,backup,close}
+      restore,exportToDrive,backup,transfer,close}
   }catch(error){ close(); throw error }
 }
