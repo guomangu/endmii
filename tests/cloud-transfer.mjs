@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createKeys} from '../portable/crypto.js'
-import {writeTransfer,readTransfer,writeTeamRich,readTeamRich,teamImport} from '../portable/documents/team-transfer.js'
+import {writeTransfer,readTransfer,writeTeamRich,readTeamRich,teamImport,writeTeamText,readTeamCopy} from '../portable/documents/team-transfer.js'
 
 test('Copie personnelle publiée, sans historique, refus des branches et limites',async()=>{
   const password='profil fictif de test',secret='transfert fictif de test'
@@ -90,4 +90,58 @@ test('Aucune suppression silencieuse des contenus incompatibles',async()=>{
     {blocks:Array.from({length:129},(_,i)=>({id:String(i),type:'paragraph',text:''}))}
   ]) await assert.rejects(writeTeamRich({...rich,...patch},secret))
   await assert.rejects(readTeamRich(new Uint8Array(512*1024+1),secret))
+})
+
+import {decodeText} from '../portable/documents/text.js'
+
+test('Retours TXT et Markdown isolés du Drive, du riche et du sens aller',async()=>{
+  const password='secret du profil de test',profileScope='notes-test'
+  const {envelope:wrapped}=await createKeys(password,profileScope)
+  const ctx={wrapped,profileScope,guard(){}}
+  const rows=new Map()
+  const store={simulated:true,qualified:true,get:path=>rows.get(path)??null,
+    put(path,bytes,condition){
+      if(!condition.create || rows.has(path))throw Object.assign(Error('collision'),{status:412})
+      rows.set(path,{bytes,etag:'test'})
+    }}
+  const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+  const docs=openDocuments({key,space:'test',store})
+  for(const format of ['txt','md']){
+    const text='\uFEFF# Témoin privé 🌿\n'
+    const bytes=await writeTeamText({format,text},secret)
+    assert(!Buffer.from(bytes).includes('Témoin privé'))
+    await assert.rejects(readTransfer(bytes,secret))
+    await assert.rejects(readTeamRich(bytes,secret))
+    const preview=await readTeamCopy(bytes,secret,ctx)
+    assert.deepEqual(preview,{id:preview.id,text,format})
+    const file=teamImport(preview)
+    const {id}=await docs.importOnce(file)
+    const current=await docs.read(id)
+    assert.equal(current.name,'Copie équipe.'+format)
+    assert.equal(current.format,format)
+    assert.equal(decodeText(current.bytes).text,text)
+    assert.deepEqual(await docs.importOnce(teamImport(await readTeamCopy(bytes,secret,ctx))),{id,status:'duplicate'})
+    assert.notEqual((await docs.importOnce({...file,origin:undefined})).id,id)
+    await assert.rejects(docs.importOnce(teamImport({...preview,text:'Remplacement'})))
+    bytes[bytes.length-1]^=1
+    await assert.rejects(readTeamCopy(bytes,secret,ctx))
+  }
+  const file=await writeTeamText({format:'txt',text:''},password)
+  await assert.rejects(readTeamCopy(file,password,ctx),/différent/)
+  const richFile=await writeTeamRich(rich,secret)
+  assert.deepEqual(await readTeamCopy(richFile,secret,ctx),await readTeamRich(richFile,secret))
+  await assert.rejects(readTeamCopy(richFile,secret+'!',ctx))
+  await assert.rejects(readTeamCopy(richFile,secret,{...ctx,guard(){throw Error('Verrouillé')}}),/Verrouillé/)
+})
+
+test('Le retour texte refuse les formats, champs et contenus incompatibles',async()=>{
+  for(const patch of [{text:'a\rb'},{text:'\0'},{text:'\uD800'},{text:'x'.repeat(64001)},
+    {format:'rich'},{format:'pdf'},{keys:[]},{comments:[]}]){
+    await assert.rejects(writeTeamText({format:'txt',text:'test',...patch},secret))
+  }
+  await assert.rejects(writeTeamText({format:'txt',text:'test'},'court'))
+  let calls=0
+  await assert.rejects(writeTeamText({format:'md',text:'test'},secret,()=>{
+    if(++calls===2)throw Error('Verrouillé')
+  }),/Verrouillé/)
 })

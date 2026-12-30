@@ -3,7 +3,7 @@ import {checkTaskLink,validateTaskLink} from './task-link.js'
 // Chromium's ordinary CORS preflights and response header filtering in place.
 import {createKeys,unlockKeys} from '../crypto.js'
 import {bounded} from '../s3.js'
-import {writeTransfer,teamImport} from './team-transfer.js'
+import {writeTransfer,readTeamCopy,teamImport} from './team-transfer.js'
 import {backupSync} from './sync-archive.js'
 import {openDrafts} from './sync-drafts.js'
 import {openDocuments} from './documents.js'
@@ -77,7 +77,12 @@ export async function connect(password,signal,link=null){
     const {wrapped,scope:profileScope}=archiveContext
     return writeTransfer({docs,wrapped,profileScope,guard},id,revision,candidate)
   }
-  async function importTeamRich(preview){
+  async function previewTeam(bytes,password){
+    guard()
+    const {wrapped,scope:profileScope}=archiveContext
+    return readTeamCopy(bytes,password,{wrapped,profileScope,guard})
+  }
+  async function importTeam(preview){
     guard()
     const result=await docs.importOnce(teamImport(preview))
     guard()
@@ -162,7 +167,7 @@ export async function connect(password,signal,link=null){
     guard()
     drafts=opened
     archiveContext={space,key,wrapped,scope,store,drafts,guard}
-    return {...docs,drafts,lock,backup,transfer,importTeamRich,taskLink}
+    return {...docs,drafts,lock,backup,transfer,previewTeam,importTeam,taskLink}
   }catch(error){
     lock()
     throw error

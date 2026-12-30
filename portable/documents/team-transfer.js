@@ -5,6 +5,7 @@ import {decodeText} from './text.js'
 const scope='GUUU-personal-to-team-v1'
 const toTeam='GUUU-personal-rich-to-team-v1'
 const fromTeam='GUUU-team-rich-to-personal-v1'
+const textFromTeam='GUUU-team-text-to-personal-v1'
 const limit=512*1024
 function check(ok){
   if(!ok) throw Error('Copie TXT ou Markdown invalide. Limite de 64 000 caractères.')
@@ -54,7 +55,15 @@ function validateReturn({rich,id}){
   return {rich:richDocument(rich),id}
 }
 
-export async function writeTransfer({docs,wrapped,profileScope,guard},id,revision,password){
+function validateTeamText(item){
+  check(Object.keys(item).sort().join(',')==='format,id,text')
+  const {format,id,text}=item
+  check(opaque(id) && (format==='txt' || format==='md'))
+  check(typeof text==='string' && text.length<=64000 && text.isWellFormed() && !/[\0\r]/.test(text))
+  return {format,id,text}
+}
+
+async function distinctPassword({wrapped,profileScope,guard},password){
   guard()
   check(typeof password==='string' && password.length>=12 && password.length<=4096)
   let distinct=false
@@ -65,6 +74,12 @@ export async function writeTransfer({docs,wrapped,profileScope,guard},id,revisio
   }
   guard()
   if(!distinct) throw Error('Choisissez un mot de passe différent de celui de votre espace.')
+}
+
+export async function writeTransfer(context,id,revision,password){
+  const {docs,guard}=context
+  await distinctPassword(context,password)
+  guard()
   const history=await docs.history(id)
   guard()
   if(!history.includes(revision)) throw Error('Sélectionnez une version publiée, hors branche.')
@@ -97,7 +112,7 @@ async function encrypt(item,password,scope,guard){
   }finally{plain.fill(0)}
 }
 
-async function decrypt(bytes,password,direction){
+async function decrypt(bytes,password,direction,fallback){
   check(bytes instanceof Uint8Array && bytes.length>=213 && bytes.length<=limit)
   check(typeof password==='string' && password.length>=12 && password.length<=4096)
   const file=new Uint8Array(bytes)
@@ -107,8 +122,8 @@ async function decrypt(bytes,password,direction){
   catch(error){
     // Preserve the original GUK2 framing and TXT/MD domain. Never retry
     // another direction or reinterpret a successfully unlocked payload.
-    if(direction!==scope || error.name!=='OperationError') throw error
-    direction=toTeam
+    if(!fallback || error.name!=='OperationError') throw error
+    direction=fallback
     key=await unlockKeys(envelope,password,direction)
   }
   const plain=await unseal(key,file.subarray(184),direction)
@@ -116,14 +131,30 @@ async function decrypt(bytes,password,direction){
     const json=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(plain)
     const item=JSON.parse(json)
     if(direction===scope) return validate(item)
-    const result=direction===toTeam?validateRichTransfer(item):validateReturn(item)
+    const result=direction===toTeam?validateRichTransfer(item):
+      direction===textFromTeam?validateTeamText(item):validateReturn(item)
     check(JSON.stringify(result)===json)
     return result
   }finally{plain.fill(0)}
 }
 
-export const readTransfer=(bytes,password)=>decrypt(bytes,password,scope)
+export const readTransfer=(bytes,password)=>decrypt(bytes,password,scope,toTeam)
 export const readTeamRich=(bytes,password)=>decrypt(bytes,password,fromTeam)
+
+export async function readTeamCopy(bytes,password,context){
+  await distinctPassword(context,password)
+  context.guard()
+  const item=await decrypt(bytes,password,fromTeam,textFromTeam)
+  context.guard()
+  return item
+}
+
+export async function writeTeamText(input,password,guard=()=>{}){
+  guard()
+  check(typeof password==='string' && Array.from(password).length>=12 && password.length<=4096)
+  check(Object.keys(input).sort().join(',')==='format,text')
+  return encrypt(validateTeamText({...input,id:randomId()}),password,textFromTeam,guard)
+}
 
 export async function writeTeamRich(rich,password,guard=()=>{}){
   guard()
@@ -133,6 +164,12 @@ export async function writeTeamRich(rich,password,guard=()=>{}){
 }
 
 export function teamImport(preview){
+  if(Object.hasOwn(preview,'format')){
+    const {format,id,text}=validateTeamText(preview)
+    // Protect a leading literal U+FEFF from the text codec's BOM handling.
+    const bytes=new TextEncoder().encode(text.startsWith('\uFEFF')?'\uFEFF'+text:text)
+    return {name:'Copie équipe.'+format,format,revision:id,bytes,origin:'team-text'}
+  }
   const {rich,id}=validateReturn(preview)
   return {name:'Copie équipe.guuu.json',format:'rich',revision:id,bytes:encodeRich(rich)}
 }

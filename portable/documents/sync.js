@@ -1,5 +1,4 @@
 import {sendTaskLink,takeTaskLink,checkTaskLink} from './task-link.js'
-import {readTeamRich} from './team-transfer.js'
 import {richEditor} from './rich-editor.js'
 import {createRich,decodeRich,encodeRich} from './rich.js'
 import {readDriveTransfer,driveTransferLimit} from './drive-transfer.js'
@@ -464,14 +463,14 @@ el('team-preview').onclick = action(async signal => {
   try {
     bytes = new Uint8Array(await file.arrayBuffer())
     signal.throwIfAborted()
-    const preview = await readTeamRich(bytes,password)
+    const preview = await docs.previewTeam(bytes,password)
     signal.throwIfAborted()
-    el('team-text').value = previewRich(preview.rich)
+    el('team-text').value = preview.rich ? previewRich(preview.rich) : preview.text
     teamPreview = preview
     el('team-file').value = ''
     el('team-fields').hidden = true
     el('team-review').hidden = false
-    teamStatus('Vérifiez le contenu avant de confirmer.')
+    teamStatus('Vérifiez le contenu avant de confirmer. Format · '+(preview.rich?'document riche':preview.format.toUpperCase()))
   } catch {
     if (!signal.aborted) teamStatus('Copie incompatible ou mot de passe incorrect.',true)
   } finally { bytes?.fill(0) }
@@ -482,7 +481,7 @@ el('team-confirm').onclick = action(async signal => {
   teamStatus('Importation en cours…')
   let result
   try {
-    result = await docs.importTeamRich(teamPreview)
+    result = await docs.importTeam(teamPreview)
     signal.throwIfAborted()
   } catch {
     if (!signal.aborted) teamStatus('Importation non confirmée. Réessayez avec la même copie.',true)

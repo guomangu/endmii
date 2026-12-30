@@ -65,7 +65,7 @@ export function openDocuments({key,space,store}) {
 
   // The source revision is opaque. Neither a name nor a content hash is a
   // stable identity: two intentionally identical Drive copies remain distinct.
-  async function importOnce({name,format,revision:source,bytes}) {
+  async function importOnce({name,format,revision:source,bytes,origin}) {
     guard()
     identifier(source)
     if (!['txt','md','rich'].includes(format) || !(bytes instanceof Uint8Array) || bytes.length>2*1024*1024)
@@ -77,10 +77,12 @@ export function openDocuments({key,space,store}) {
           throw new TypeError('Nom de document riche invalide')
         decodeRich(data)
       }
-      const origin = format==='rich'?'team-rich':'drive'
+      if (origin!==undefined && (origin!=='team-text' || format==='rich'))
+        throw new TypeError('Origine de copie invalide')
+      const domainPrefix = origin ?? (format==='rich'?'team-rich':'drive')
       const derive = domain => sha256(JSON.stringify([domain,space,source]))
       const [id,revision] = await Promise.all([
-        derive('GUUU-'+origin+'-import-document-v1'),derive('GUUU-'+origin+'-import-revision-v1')
+        derive('GUUU-'+domainPrefix+'-import-document-v1'),derive('GUUU-'+domainPrefix+'-import-revision-v1')
       ])
       guard()
       const current = await heads.get(id)
