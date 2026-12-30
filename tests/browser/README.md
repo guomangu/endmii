@@ -197,6 +197,8 @@ Lancer `node tests/browser/team-rich.mjs` pour le [parcours riche](team-rich.mjs
 
 Lancer `node tests/browser/team-project.mjs` pour le [projet partagé](team-project.mjs). Le test suit une tâche dans la liste personnelle, le tableau et l’agenda. Une modification concurrente est conservée comme copie, puis les profils vérifient l’ordre, les droits, la confidentialité et la reprise après révocation.
 
+Lancer `node tests/browser/team-calendar.mjs` pour l’[agenda partagé](team-calendar.mjs). Deux auteurs vérifient les séries de mars et octobre à Paris, une occurrence déplacée, les journées entières, un conflit et la fusion ICS sans doublon. Un lecteur et un profil neuf retrouvent les événements et l’échéance de tâche.
+
 Lancer `node tests/browser/team-description.mjs` pour les [descriptions de tâches](team-description.mjs). Pendant une coupure, deux profils ajoutent un préfixe et un suffixe. Le test vérifie leur fusion dans le même onglet après reconnexion, la conservation de l’échéance en cours de saisie, l’isolation entre tâches, les droits et la reprise après rotation.
 
 Lancer `node tests/browser/team-pdf.mjs` pour le [PDF partagé](team-pdf.mjs). Trois auteurs annotent simultanément un PDF fictif. Le test vérifie les pixels, le refus d’une autre révision, la lecture seule, la révocation, la reprise sur un profil neuf et l’absence de texte privé dans les trames.
