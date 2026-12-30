@@ -67,3 +67,7 @@ export async function signAcceptance({org,space,doc,device,epoch,generation,subj
   return sign(payload('GUUU-team-acceptance-v1',
     [org,space,doc,device,epoch,generation,subject,inviteId,token]),privateKey)
 }
+
+export function signLogin({org,space,doc,device},issuer,challenge,privateKey) {
+  return sign(payload('GUUU-login-v1',[issuer,org,space,doc,device,challenge]),privateKey)
+}

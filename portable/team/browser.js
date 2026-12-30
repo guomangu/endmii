@@ -1,6 +1,6 @@
 import {checkTaskLink,takeTaskLink,sendTaskLink} from '../documents/task-link.js'
 import {projectPanel} from './project.js'
-import {signAcceptance} from './web-signatures.mjs'
+import {signAcceptance,signLogin} from './web-signatures.mjs'
 import {readTransfer,writeTeamRich} from '../documents/team-transfer.js'
 import {teamClient} from './client.mjs'
 import {browserProof} from './browser-proof.mjs'
@@ -8,6 +8,13 @@ import {openBrowserOutbox} from './browser-outbox.mjs'
 
 const el = id => document.getElementById(id)
 const editor = el('editor'), kit = el('kit')
+const axum=location.protocol==='http:' && location.hostname==='127.0.0.1' &&
+  !!location.port && location.pathname==='/team-axum'
+const login=el('oidc-login')
+if(axum){
+  el('start').querySelector('aside').hidden=true
+  el('warning').textContent='Choisissez un kit de test sans jeton. Les clés privées restent sur cet appareil. La connexion locale utilise un second facteur simulé.'
+}
 const originalDevices = ['admin','alice','bob','reader']
 const roles = {admin:'Administration',editor:'Édition',reader:'Lecture seule',commenter:'Commentaires'}
 const hex = value => typeof value==='string' && /^[a-f0-9]{64}$/.test(value)
@@ -21,6 +28,7 @@ function status(text,error=false) {
   el('status').dataset.error = String(error)
 }
 function relayError(error) {
+  if (axum && error.status===401) return 'Session expirée. Fermez la session puis reconnectez-vous.'
   if (error.status===403) return 'Accès refusé.'
   if (error.status===409) return 'Époque expirée, quarantaine ou conflit.'
   if (error.status===507) return 'Quota du relais atteint.'
@@ -55,9 +63,9 @@ async function parse(file) {
   } else if (threads && data.authors?.length===6) devices.push('guest')
   if (selective) check(devices.length>=6 && presence)
   const fields=threads?'authors,commentKeys,':'authors,'
-  check(Object.keys(data).sort().join(',')===fields+'device,doc,epoch,keys,'+(configurable?'members,':'')+'org,'+(presence?'presenceKeys,':'')+'privateKey,role,'+(selective?'selective,':'')+'space,token')
+  check(Object.keys(data).sort().join(',')===fields+'device,doc,epoch,keys,'+(configurable?'members,':'')+'org,'+(presence?'presenceKeys,':'')+'privateKey,role,'+(selective?'selective,':'')+'space'+(axum?'':',token'))
   const {org,space,doc,device,role,token,epoch,privateKey,authors,keys} = data
-  check(org==='atelier' && validSpace(space,selective) && hex(doc) && hex(token) && devices.includes(device))
+  check(org==='atelier' && validSpace(space,selective) && hex(doc) && (axum ? !selective && epoch===1 : hex(token)) && devices.includes(device))
   check(role===(directory.get(device)?.role ?? deviceRole(device)))
   check(typeof privateKey==='string' && privateKey.length<=512 && privateKey.startsWith('-----BEGIN PRIVATE KEY-----'))
   check(Array.isArray(authors) && authors.length===devices.length)
@@ -336,7 +344,7 @@ function blank(s) {
     !s.dirty && !s.client.pending && s.client.after===0 && s.client.text==='' && !el('workspace').hidden
 }
 function renderTransfer(s) {
-  const available=blank(s) && !s.initializing
+  const available=!axum && blank(s) && !s.initializing
   if (!available && !s.transfer && !el('transfer').hidden) {
     clearTransfer(s)
     transferStatus('')
@@ -530,6 +538,8 @@ function close() {
   clearPresence(s)
   active = null
   clearInterval(s?.timer)
+  login.hidden=true
+  login.onclick=null
   s?.controller.abort()
   s?.client?.close()
   s?.outbox?.close()
@@ -825,6 +835,70 @@ el('roster-revoke').onclick=()=> {
   if (active?.targets?.has(select.value)) void revoke(select.value,select.selectedOptions[0].text)
 }
 
+// Keep the kit in this page. Only the signed challenge goes to the relay.
+async function authenticate(s,data){
+  const {signal}=s.controller
+  status('Kit de '+data.device+' prêt. Connectez-vous dans la fenêtre de test.')
+  login.hidden=false
+  login.focus()
+  const popup=await new Promise((resolve,reject)=>{
+    signal.addEventListener('abort',()=>reject(signal.reason),{once:true})
+    login.onclick=()=>{
+      login.onclick=null
+      login.hidden=true
+      const tab=window.open('about:blank','_blank','popup,width=520,height=660')
+      if(!tab) return reject(Error('Fenêtre bloquée'))
+      tab.opener=null
+      signal.addEventListener('abort',()=>tab.close(),{once:true})
+      resolve(tab)
+    }
+  })
+  const deadline=AbortSignal.any([signal,AbortSignal.timeout(120000)])
+  async function submit(route,body){
+    deadline.throwIfAborted()
+    const response=await fetch('/login/'+route,{
+      method:'POST',mode:'same-origin',credentials:'same-origin',cache:'no-store',redirect:'error',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
+      signal:AbortSignal.any([deadline,AbortSignal.timeout(10000)])
+    })
+    if(!response.ok)throw Object.assign(Error('Connexion refusée'),{status:response.status})
+    const result=await response.json()
+    deadline.throwIfAborted()
+    return result
+  }
+  try{
+    deadline.throwIfAborted()
+    status('Confirmez votre connexion dans la fenêtre de test.')
+    const {url}=await submit('start',{})
+    const endpoint=new URL(url)
+    check(endpoint.protocol==='http:' && endpoint.hostname==='127.0.0.1' &&
+      endpoint.port && !endpoint.username && !endpoint.password && endpoint.pathname==='/authorize')
+    popup.location.replace(url)
+    let challenge
+    for(;;){
+      deadline.throwIfAborted()
+      check(!popup.closed)
+      // Browsers deny access while the provider owns the window.
+      let href
+      try{href=popup.location.href}catch{}
+      if(href===location.origin+'/login/callback' && popup.document.readyState==='complete'){
+        const body=popup.document.querySelector('pre') ?? popup.document.body
+        if(!body?.textContent.trim())throw Object.assign(Error('Connexion refusée'),{status:403})
+        challenge=JSON.parse(body.textContent).challenge
+        check(hex(challenge))
+        break
+      }
+      await new Promise(resolve=>setTimeout(resolve,80))
+    }
+    popup.close()
+    const {org,space,doc,device}=data
+    const signature=await signLogin({org,space,doc,device},endpoint.origin,challenge,data.privateKey)
+    const {token,role}=await submit('finish',{org,space,doc,device,challenge,signature})
+    check(hex(token) && role===data.role)
+    return token
+  }finally{popup.close()}
+}
+
 kit.onchange = async () => {
   if (active || !kit.files.length) return
   el('guest-identity').value=el('invitation').value=''
@@ -838,6 +912,10 @@ kit.onchange = async () => {
   try {
     const data=await parse(file)
     if (active!==s) return
+    if(axum){
+      data.token=await authenticate(s,data)
+      if (active!==s) return
+    }
     const {org,space,doc,device,epoch,role,token}=data
     s.directory=data.directory
     s.devices=data.authors.map(([id])=>id)
@@ -850,7 +928,7 @@ kit.onchange = async () => {
     const outbox=await openBrowserOutbox(data,s.controller.signal)
     if (s!==active) return outbox.close()
     s.outbox=outbox
-    s.client=teamClient({...data,outbox,proof:browserProof(s.controller.signal),request:(...args)=>request(s,...args),
+    s.client=teamClient({...data,outbox,proof:axum?undefined:browserProof(s.controller.signal),request:(...args)=>request(s,...args),
       onReceive:()=>reflect(s),
       canReceive:()=>!s.rotating && !s.blocked && !s.dirty && !s.composing && s.online && active===s})
     let preview,reason
@@ -898,7 +976,7 @@ kit.onchange = async () => {
     if (active!==s) return
     if (s.restoreFailed) s.attempted=s.client.after
     s.selective=!!data.selective
-    el('admin').hidden=role!=='admin' || (!s.selective && epoch!==1)
+    el('admin').hidden=axum || role!=='admin' || (!s.selective && epoch!==1)
     el('legacy-revoke').hidden=el('revoke-guest').hidden=s.selective
     el('invites').hidden=true
     if (!el('admin').hidden) {
@@ -941,6 +1019,7 @@ kit.onchange = async () => {
   } catch(error) {
     if (active!==s) return
     close()
+    if (axum && !s.client) return status(relayError(error) ?? 'Connexion interrompue. Vérifiez le kit et autorisez la fenêtre de connexion avant de réessayer.',true)
     if (error.code==='BUSY') return status('Kit déjà ouvert dans un autre onglet. Fermez-le avant de réessayer.',true)
     if (error.name==='QuotaExceededError') return status('Quota local dépassé. Ouverture impossible.',true)
     status(relayError(error) ?? 'Kit invalide ou serveur indisponible.',true)
@@ -1277,7 +1356,7 @@ function pdfControls(s,ack=false){
   const layer=s.client.pdf
   if(s.pdfFrame && !layer && s.client.after) removePdf(s)
   if(layer && !s.pdfFrame && !s.privatePreview && !s.blocked) openPdf(s)
-  el('pdf-start').hidden=!!s.pdfFrame || !blank(s) || !!s.transfer
+  el('pdf-start').hidden=axum || !!s.pdfFrame || !blank(s) || !!s.transfer
   el('pdf-start').disabled=!s.online || !!s.sending
   if(!s.pdfFrame) return
   const allowed=s.online && !s.blocked && !s.rotating && !s.reader
@@ -1357,7 +1436,7 @@ window.addEventListener('message',event=>{
 
 function projectControls(s){
   const create=el('project-create')
-  create.hidden=!!s.pdfFrame || !!s.transfer || !blank(s)
+  create.hidden=axum || !!s.pdfFrame || !!s.transfer || !blank(s)
   el('project-init').disabled=!s.online || !!s.sending
   const project=s.client.project
   if(!project || s.privatePreview) return
