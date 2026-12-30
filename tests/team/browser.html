@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Note partagée · GUUU</title>
+  <link rel="stylesheet" href="/browser.css">
+  <script type="module" src="/browser.js"></script>
+</head>
+<body>
+<header><strong>GUUU</strong><span>Coédition locale</span><button id="close" hidden>Fermer la session</button></header>
+<main>
+  <section id="start">
+    <p class="tag">Laboratoire de chiffrement</p>
+    <h1>Une note, plusieurs appareils</h1>
+    <p>Utilisez un profil de navigateur par appareil. Ouvrez un kit de test différent dans chacun pour retrouver le même texte.</p>
+    <label for="kit">Kit de cet appareil · JSON</label>
+    <input type="file" id="kit" accept=".json,application/json" aria-describedby="warning">
+    <p id="warning">Le kit contient des clés privées. Gardez-le sur votre appareil et utilisez uniquement des données fictives.</p>
+  </section>
+  <p id="status" role="status">En attente d’un kit de test.</p>
+  <section id="workspace" hidden>
+    <div class="line"><h1>Note partagée</h1><span id="device"></span><span id="role"></span><span id="epoch"></span></div>
+    <div class="line toolbar">
+      <button id="toggle">Passer hors ligne</button>
+      <button id="sync">Synchroniser</button>
+      <span>En attente · <b id="pending">0</b></span>
+    </div>
+    <label for="editor" id="label">Texte de la note</label>
+    <textarea id="editor" maxlength="64000" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="help"></textarea>
+    <div class="line"><button id="download">Télécharger une copie TXT</button><span id="count"></span></div>
+    <p id="help">Les changements en attente restent dans cet onglet. Synchronisez avant de quitter ou téléchargez une copie en clair.</p>
+    <aside id="admin" hidden>
+      <h2>Gestion des accès</h2>
+      <p>Après le retrait de Bob, fermez la session et chargez les kits de deuxième époque sur les appareils autorisés. Les anciennes copies restent lisibles.</p>
+      <button id="revoke">Révoquer Bob</button>
+    </aside>
+  </section>
+</main>
+</body>
+</html>

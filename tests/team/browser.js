@@ -1,0 +1,219 @@
+import {teamClient} from './client.mjs'
+
+const el = id => document.getElementById(id)
+const editor = el('editor'), kit = el('kit')
+const devices = ['admin','alice','bob','reader']
+const roles = {admin:'Administration',editor:'Édition',reader:'Lecture seule'}
+const hex = value => typeof value==='string' && /^[a-f0-9]{64}$/.test(value)
+let active
+
+function check(ok) {
+  if (!ok) throw Error('Données de test invalides')
+}
+function status(text,error=false) {
+  el('status').textContent = text
+  el('status').dataset.error = String(error)
+}
+async function parse(file) {
+  check(file && file.size>0 && file.size<=16384)
+  const data = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()))
+  check(Object.keys(data).sort().join(',')==='authors,device,doc,epoch,keys,org,privateKey,role,space,token')
+  const {org,space,doc,device,role,token,epoch,privateKey,authors,keys} = data
+  check(org==='atelier' && space==='essai' && hex(doc) && hex(token) && devices.includes(device))
+  check(role===(device==='reader'?'reader':device==='admin'?'admin':'editor'))
+  check(typeof privateKey==='string' && privateKey.length<=512 && privateKey.startsWith('-----BEGIN PRIVATE KEY-----'))
+  check(Array.isArray(authors) && authors.length===devices.length)
+  for (const entry of authors) {
+    check(Array.isArray(entry) && entry.length===2 && devices.includes(entry[0]))
+    check(typeof entry[1]==='string' && entry[1].length<=512 && entry[1].startsWith('-----BEGIN PUBLIC KEY-----'))
+  }
+  check(new Map(authors).size===devices.length)
+  check((epoch===1 || (epoch===2 && device!=='bob')) && Array.isArray(keys) && keys.length===epoch)
+  const ring = new Map()
+  for (const entry of keys) {
+    check(Array.isArray(entry) && entry.length===2 && entry[0]===ring.size+1)
+    const encoded = entry[1]
+    check(typeof encoded==='string' && encoded.length===44)
+    const binary = atob(encoded)
+    check(binary.length===32 && btoa(binary)===encoded)
+    const bytes = Uint8Array.from(binary,c=>c.charCodeAt(0))
+    try {
+      ring.set(entry[0],await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['encrypt','decrypt']))
+    } finally { bytes.fill(0) }
+  }
+  return {...data,keys:ring}
+}
+async function request(s,route,token,body) {
+  check(active===s && ['append','pull','revoke','rotate'].includes(route))
+  const response = await fetch('/'+route,{
+    method:'POST',credentials:'omit',mode:'same-origin',redirect:'error',cache:'no-store',
+    signal:AbortSignal.any([s.controller.signal,AbortSignal.timeout(7000)]),
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)
+  })
+  if (!response.ok) throw Object.assign(Error('Requête refusée'),{status:response.status})
+  check(Number(response.headers.get('content-length'))<=120*1024*1024)
+  const result = await response.json()
+  check(active===s)
+  // Leave the remote batch at the relay until the local input has been staged.
+  if (route==='pull' && (s.dirty || !s.online)) return {messages:[]}
+  return result
+}
+
+function render(s) {
+  el('pending').textContent = String(s.client.pending + Number(s.dirty))
+  el('count').textContent = editor.value.length+' caractères'
+  el('toggle').textContent = s.online ? 'Passer hors ligne' : 'Reconnecter'
+  el('toggle').disabled = s.blocked || s.rotating
+  el('sync').disabled = !s.online || s.blocked || s.rotating
+  el('revoke').disabled = !s.online || s.blocked || s.rotating || s.dirty || !!s.client.pending
+  editor.readOnly = s.reader || s.blocked || s.rotating
+}
+function stop(s,reason) {
+  s.blocked = true
+  clearInterval(s.timer)
+  status(reason,true)
+  render(s)
+}
+function close() {
+  const s = active
+  active = null
+  clearInterval(s?.timer)
+  s?.controller.abort()
+  s?.client?.close()
+  editor.value = kit.value = ''
+  for (const id of ['device','role','epoch','pending','count']) el(id).textContent=''
+  el('workspace').hidden = el('close').hidden = true
+  el('start').hidden = kit.disabled = false
+  status('Session fermée.')
+}
+
+// Y.Text positions count UTF-16 code units. Compare code points first so a
+// replacement never splits a surrogate pair, including during emoji edits.
+async function stage(s) {
+  const before = s.client.text, next = editor.value
+  check(before===s.shown && next.isWellFormed() && next.length<=64000)
+  if (before!==next) {
+    const a=[...before], b=[...next]
+    let i=0, j=a.length, k=b.length
+    while (i<j && i<k && a[i]===b[i]) ++i
+    while (j>i && k>i && a[j-1]===b[k-1]) { --j; --k }
+    await s.client.replace(a.slice(0,i).join('').length,a.slice(i,j).join('').length,b.slice(i,k).join(''))
+  }
+  s.shown = next
+  s.dirty = editor.value!==next
+}
+async function tick(s) {
+  if (s!==active || s.running || s.blocked || s.rotating || s.composing) return
+  s.running = true
+  let staging = false
+  try {
+    if (s.dirty) {
+      staging = true
+      await stage(s)
+      staging = false
+    }
+    if (s!==active || s.dirty || s.composing || s.rotating) return
+    if (s.online) await s.client.sync()
+    if (s!==active || s.dirty || s.composing || s.rotating) return
+    const text=s.client.text
+    if (editor.value!==text) {
+      const start=editor.selectionStart, end=editor.selectionEnd
+      editor.value=text
+      editor.setSelectionRange(start,end)
+    }
+    s.shown=text
+    status(s.online ? 'Synchronisé' : 'Hors ligne · modifications locales')
+  } catch(error) {
+    if (s!==active || s.rotating) return
+    if (error.status===403) stop(s,'Accès refusé. Téléchargez votre copie avant de fermer.')
+    else if (error.status===409) stop(s,'Époque expirée. Téléchargez votre copie puis ouvrez le nouveau kit.')
+    else if (staging) stop(s,'Modification interrompue. Téléchargez votre texte avant de rouvrir le kit.')
+    else status('Synchronisation interrompue. Nouvelle tentative automatique.',true)
+  } finally {
+    s.running = false
+    if (active===s) render(s)
+  }
+}
+kit.onchange = async () => {
+  if (active || !kit.files.length) return
+  const file=kit.files[0]
+  kit.value=''
+  kit.disabled=true
+  const s=active={controller:new AbortController(),online:true,dirty:false}
+  el('close').hidden=false
+  status('Ouverture de la note…')
+  try {
+    const data=await parse(file)
+    if (active!==s) return
+    const {org,space,doc,device,epoch,role,token}=data
+    s.reader=role==='reader'
+    s.client=teamClient({...data,request:(...args)=>request(s,...args)})
+    await s.client.sync()
+    if (active!==s) return
+    el('admin').hidden=role!=='admin' || epoch!==1
+    if (!el('admin').hidden) {
+      const context={org,space,doc,device,epoch,generation:1}
+      s.revoke=async()=>{
+        await request(s,'revoke',token,{...context,target:'bob'})
+        await request(s,'rotate',token,context)
+      }
+    }
+    el('device').textContent=device
+    el('role').textContent=roles[role]
+    el('epoch').textContent='Époque '+epoch
+    editor.value=s.shown=s.client.text
+    el('start').hidden=true
+    el('workspace').hidden=false
+    render(s)
+    status('Synchronisé')
+    s.timer=setInterval(()=>tick(s),750)
+  } catch(error) {
+    if (active!==s) return
+    close()
+    status(error.status===403?'Accès refusé.':error.status===409?'Époque expirée.':'Kit invalide ou serveur indisponible.',true)
+  }
+}
+editor.oncompositionstart=()=>{if(active) active.composing=true}
+editor.oncompositionend=()=>{if(active){active.composing=false;void tick(active)}}
+editor.oninput=()=>{
+  const s=active
+  if (!s?.client || editor.readOnly) return
+  s.dirty=true
+  status('Modification locale…')
+  render(s)
+  void tick(s)
+}
+el('sync').onclick=()=>tick(active)
+el('toggle').onclick=()=>{
+  active.online=!active.online
+  render(active)
+  status(active.online?'Reconnexion…':'Hors ligne · modifications locales')
+  void tick(active)
+}
+el('revoke').onclick=async()=>{
+  const s=active
+  if (!s?.revoke || !confirm('Retirer Bob et passer à la deuxième époque ?')) return
+  s.rotating=true
+  render(s)
+  try{
+    await s.revoke()
+    if (s===active) stop(s,'Bob révoqué. Fermez la session et ouvrez le kit de deuxième époque.')
+  }catch{
+    if(s===active) stop(s,'Rotation non confirmée. Vérifiez les accès avant de poursuivre.')
+  }
+}
+el('close').onclick=()=>{
+  if ((active?.dirty || active?.client?.pending) && !confirm('Fermer et perdre les modifications en attente ?')) return
+  close()
+}
+el('download').onclick=()=>{
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([editor.value],{type:'text/plain;charset=utf-8'}))
+  link.download='note-partagee.txt'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+window.addEventListener('pagehide',close)
+window.addEventListener('beforeunload',event=>{
+  if(active?.dirty || active?.client?.pending){event.preventDefault();event.returnValue=true}
+})
