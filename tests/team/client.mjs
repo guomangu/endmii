@@ -1,3 +1,4 @@
+import {signMessage,verifyMessage} from './signatures.mjs'
 import * as Y from 'yjs'
 import {seal,unseal,randomId} from '../../portable/crypto.js'
 
@@ -12,8 +13,9 @@ function context({org,space,doc,device,epoch,generation,channel,operation,v}) {
 
 // Un journal par appareil et document. Par défaut sa durée de vie est celle
 // de la session. Un Map réutilisé permet de rejouer les enveloppes au sync.
-export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys,request,outbox=new Map()}) {
+export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys,privateKey,authors,request,outbox=new Map()}) {
   const channel = 'text'
+  const trusted = new Map(authors)
   const ring = new Map(keys)
   check([org,space,doc,device].every(label) && positive(epoch) && positive(generation) && ring.has(epoch))
   const scope = {org,space,doc,generation,channel}
@@ -34,6 +36,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       message.epoch <= epoch && ring.has(message.epoch) &&
       typeof message.operation === 'string' && /^[a-f0-9]{64}$/.test(message.operation))
     check(typeof message.cipher === 'string' && message.cipher.length <= 900000)
+    check(verifyMessage(message,trusted.get(message.device)))
     const bytes = Buffer.from(message.cipher,'base64')
     check(bytes.toString('base64') === message.cipher)
     const update = await unseal(ring.get(message.epoch),bytes,context(message))
@@ -69,7 +72,10 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         const cipher = await seal(ring.get(message.epoch),update,context(message))
         active()
         check(cipher.length <= 675000)
-        outbox.set(message.operation,Object.freeze({...message,cipher:Buffer.from(cipher).toString('base64')}))
+        message.cipher = Buffer.from(cipher).toString('base64')
+        message.signature = signMessage(message,privateKey)
+        check(verifyMessage(message,trusted.get(device)))
+        outbox.set(message.operation,Object.freeze(message))
         Y.applyUpdate(state,update)
       } finally {
         trial.destroy()
@@ -120,6 +126,8 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     close() {
       state?.destroy()
       state = token = null
+      privateKey = null
+      trusted.clear()
       ring.clear()
       seen.clear()
     }
