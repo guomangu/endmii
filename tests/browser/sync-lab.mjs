@@ -2,7 +2,7 @@
 import {randomBytes} from 'node:crypto'
 import {once} from 'node:events'
 import {readFile,realpath} from 'node:fs/promises'
-import {isAbsolute,resolve,sep} from 'node:path'
+import {dirname,isAbsolute,resolve,sep} from 'node:path'
 import {createServer} from 'node:http'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {startProvider} from './s3-provider.mjs'
@@ -36,7 +36,7 @@ function teamOptions(options,shared) {
     if (teamDirectory !== undefined) throw Error('Persistance personnelle requise.')
     return
   }
-  const paths = [options.directory,teamDirectory,...(seeded ? [teamSeed] : [])]
+  const paths = [options.directory,teamDirectory,...(seeded ? [dirname(teamSeed)] : [])]
   for (const [i,path] of paths.entries()) {
     if (typeof path !== 'string' || !isAbsolute(path) || resolve(path)!==path || path===sep ||
         paths.slice(0,i).some(other=>path===other || path.startsWith(other+sep) || other.startsWith(path+sep)))

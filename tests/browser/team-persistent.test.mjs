@@ -83,5 +83,6 @@ test('Deux équipes même port, aucun rattachement croisé ni recréation',async
   await check(teamDirectory,true)
   const fresh=join(root,'nested')
   await assert.rejects(startSyncLab({...create,directory:fresh},{teamDirectory:join(fresh,'nested'),teamSeed}))
+  await assert.rejects(startSyncLab({...create,directory:fresh},{teamDirectory:join(teamSeed,'..','state'),teamSeed}))
   assert(!existsSync(fresh))
 })
