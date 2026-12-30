@@ -78,3 +78,12 @@ node tests/browser/sync-lab.mjs --resume "$HOME/guuu-essai-notes"
 ```
 
 Retrouver le même profil, l’adresse exacte et le mot de passe de test. Le premier port sert la page et le suivant le fournisseur local. Sans les deux ports disponibles, libérer les ports avant de reprendre. En cas de refus, vérifier le chemin absolu, le propriétaire, les droits privés et l’absence d’une autre instance. Si l’état est dégradé, conserver le dossier intact et repartir d’une sauvegarde vérifiée. Éviter toute réinitialisation. Le contrôle d’intégrité détecte les altérations accidentelles. Il ne détecte pas le retour à une ancienne base complète ou la falsification avec recalcul des empreintes. Cette persistance de laboratoire ne remplace pas une sauvegarde indépendante et ne résiste pas à un poste compromis.
+
+### Sauvegarder les notes synchronisées
+
+Depuis la page de synchronisation ouverte, terminer chaque brouillon du profil en enregistrant une version ou en conservant une copie indépendante. Les brouillons du profil bloquent la sauvegarde, même sur une autre note. Les saisies locales des autres profils sont exclues. Les publier auparavant depuis leur appareil si elles doivent figurer dans l’archive.
+
+1. Choisir un mot de passe de sauvegarde différent de celui de l’espace, d’au moins 12 caractères. Cliquer sur **Télécharger l’archive**. Conserver `notes.guuu` et son mot de passe séparément.
+2. [La sauvegarde](sync-archive.js) rassemble les notes synchronisées, leurs révisions et les branches complètes dans le format chiffré de Documents. Limites de 128 Mio et 4 096 révisions. Elle relit les objets et compare les ETag, les octets et les inventaires. Si une modification est détectée, attendre la fin des écritures puis recommencer. Les contrôles de brouillons encadrent cette opération. Aucune transaction ne couvre simultanément le serveur et les navigateurs.
+3. Après arrêt du serveur, ouvrir [Documents autonome](#documents-locaux--txt-et-markdown) dans un profil vierge, avec un nouveau mot de passe de profil. Déplier **Archive chiffrée**, saisir le mot de passe de sauvegarde et sélectionner `notes.guuu`. Vérifier la liste et les versions.
+4. Ouvrir la note, choisir **Branche** dans **Historique** puis **Restaurer cette version**. La restauration ajoute une version. Utiliser **Exporter le texte** pour récupérer la branche en clair. Conserver la source tant que le contenu n’a pas été vérifié.
