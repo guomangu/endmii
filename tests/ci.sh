@@ -58,6 +58,8 @@ node tests/browser/team-proof.mjs
 node tests/browser/team-transfer.mjs
 node tests/browser/team-portable.mjs
 node --test tests/browser/team-persistent.test.mjs
+node --test tests/browser/team-attach.test.mjs
+node tests/browser/team-attach.mjs
 node tests/browser/team-persistent.mjs
 node portable/tests/catalog-folders.mjs
 node portable/tests/catalog-families.mjs
