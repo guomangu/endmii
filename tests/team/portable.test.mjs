@@ -8,7 +8,7 @@ import {join} from 'node:path'
 test('Le client portable signe, chiffre et relit une opération sans le laboratoire',t=>{
   const root=mkdtempSync(join(tmpdir(),'guuu-portable-'))
   t.after(()=>rmSync(root,{recursive:true,force:true}))
-  for(const path of ['team','crypto.js','argon2.js','documents/pdf-annotations.js']){
+  for(const path of ['team','crypto.js','argon2.js','documents/pdf-annotations.js','documents/task-link.js']){
     cpSync(new URL('../../portable/'+path,import.meta.url),join(root,path),{recursive:true})
   }
   const lock=JSON.parse(readFileSync(join(root,'team/package-lock.json')))
