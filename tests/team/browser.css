@@ -39,3 +39,9 @@ aside{border-top:1px solid #dce4db;padding-top:18px}
 .snapshots{padding-top:16px;border-top:1px solid #dce4db}
 #snapshot-status{margin:0;font-size:14px}
 #snapshot-status[data-error=true]{color:#9e3517}
+#transfer{border:1px solid #cee0d7;background:#f7faf5;padding:16px;border-radius:12px;margin-bottom:16px}
+#transfer h2,#transfer-revision{overflow-wrap:anywhere}
+#transfer-text{height:22vh}
+#transfer-confirm{background:#126151;color:white}
+#transfer-status:empty{display:none}
+#transfer-status[data-error=true]{color:#9e3517}
