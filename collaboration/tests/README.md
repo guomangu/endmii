@@ -25,3 +25,7 @@ Lancer la [recette complète](../README.md#validation-locale) avec les seules do
 Les clients de [la recette HTTP](http.mjs) signent et chiffrent des instantanés de texte et de document riche. Deux auteurs concurrents doivent produire un seul gagnant. Le test refuse les signatures modifiées, les frontières en retard ou en avance, les rôles non autorisés, les générations ou époques périmées et les formats PDF et projet.
 
 Après redémarrage de PostgreSQL et du relais, des clients vierges vérifient le préfixe complet depuis zéro puis relisent la suite à partir de la frontière. Le retrait de l’auteur masque son instantané. Un lecteur autorisé peut toujours relire le journal complet.
+
+### Présence éphémère
+
+Le [scénario HTTP](http.mjs) utilise des clients chiffrés éditeur et lecteur, une seconde organisation homonyme et deux envois simultanés du même paquet. Il vérifie la sélection relative, le départ signé, les rejeux, les horodatages invalides, la révocation et l’expiration effective côté serveur après six secondes. Les identifiants et versions de lignes des tables applicatives sont comparés avant et après ces échanges. Le redémarrage doit s’achever avant l’expiration du dernier curseur pour distinguer la perte en mémoire de la simple expiration. Aucun paquet de présence n’est conservé dans les résultats.
