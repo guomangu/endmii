@@ -27,6 +27,10 @@ node tests/team/browser-kits.mjs --selective "$HOME/guuu-kits"
 node tests/browser/sync-lab.mjs --init "$HOME/guuu-personnel" 18765 --team "$HOME/guuu-equipe" "$HOME/guuu-kits/relay.json"
 ```
 
+La liaison est créée uniquement lors de cette première initialisation. Elle associe le port et l’espace personnel au document d’équipe. Un autre document au même port est refusé. Le contrôle détecte une substitution accidentelle, sans protection contre la réécriture malveillante des bases ni le retour à une ancienne copie intégrale. Pour choisir les membres, utiliser la [configuration des invités](../../tests/team/README.md#membres-configurables) lors de la création des kits.
+
+Si la création de l’équipe échoue, les notes restent utilisables seules. Une liaison manquante ne se crée jamais en reprise. Ne pas écraser les dossiers partiellement créés. Pour refaire l’essai, exporter les notes utiles et utiliser deux nouveaux dossiers. Si la panne survient après une création réussie, vérifier les permissions, terminer la rotation en attente ou traiter la quarantaine selon le guide du relais.
+
 Après arrêt par Ctrl+C, reprendre les deux espaces sur le port enregistré.
 
 ```bash
@@ -35,4 +39,4 @@ node tests/browser/sync-lab.mjs --resume "$HOME/guuu-personnel" --team "$HOME/gu
 
 Si le relais est indisponible, une alerte reste visible dans Documents, même après verrouillage. Vérifier le chemin, les permissions et l’état du relais avant de reprendre. Ne pas réinitialiser les dossiers. Pour accéder uniquement aux notes sans dépendance au relais, lancer `node tests/browser/sync-lab.mjs --resume "$HOME/guuu-personnel"`. Arrêter le serveur avant toute rotation ou sauvegarde du relais et suivre le [guide équipe](../../tests/team/README.md).
 
-Après [préparation du poste](../../tests/CLOUD_PILOTES.md#préparer-le-poste), vérifier avec `node --test tests/team/portable.test.mjs`, `node tests/browser/team-portable.mjs` et `python3 -B packaging/test_static_zip.py`.
+Après [préparation du poste](../../tests/CLOUD_PILOTES.md#préparer-le-poste), vérifier avec `node --test tests/team/portable.test.mjs`, `node tests/browser/team-portable.mjs`, `node --test tests/browser/team-persistent.test.mjs`, `node tests/browser/team-persistent.mjs` et `python3 -B packaging/test_static_zip.py`.
