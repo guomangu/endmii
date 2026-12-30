@@ -33,6 +33,7 @@ npm run build --prefix tests/studio
 | [Projets et calendrier](studio/README.md#projets-et-agenda) | Garder le serveur du studio sur 8766 | Ouvrir [Projets](http://127.0.0.1:8766/planner.html), déplacer une tâche et exporter le projet JSON puis le calendrier ICS. |
 | [Coédition côté navigateur](team/README.md#trois-profils-chiffrés) | Suivre la préparation des kits hors serveur puis démarrer `tests/team/browser-server.mjs` avec le seul fichier `relay.json`. | Charger un kit local distinct par profil. Vérifier la convergence et le retrait de Bob. |
 | [Projet partagé](../portable/team/README.md#projet-partagé) | Créer un projet dans une équipe vierge | Attribuer une tâche à un appareil puis la modifier dans deux profils et vérifier la conservation des deux versions. |
+| [Agenda partagé](../portable/team/README.md#agenda-partagé) | Garder deux profils du projet ouverts | Déplacer une occurrence, réimporter les événements et contrôler la révision sur le second profil. |
 | [Commentaires](team/README.md#commentaires-ancrés) | Charger `commenter-1.json` et commenter une sélection | Vérifier la réponse et le détachement après suppression |
 | [Invitation nominative](team/README.md#inviter-camille) | Créer une invitation depuis le profil administrateur puis l’accepter sur un profil distinct | Commenter, retirer l’accès puis ouvrir la nouvelle époque |
 | [Rotation sélective](team/README.md#rotation-sélective) | Créer le relais persistant et les kits avec `--selective` | Après deux retraits, vérifier l’historique et l’accès des appareils restants |

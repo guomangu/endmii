@@ -91,7 +91,7 @@ Sur une note vierge, déplier **Créer un projet partagé**, saisir un nom ficti
 
 Le tableau classe les tâches selon leur état et leur ordre numérique. L’agenda les classe par échéance. La priorité ne change pas l’ordre. Dans chaque vue, ouvrir la même tâche pour modifier ses champs. Si une version concurrente apparaît, comparer les valeurs, conserver la saisie locale comme seconde tâche ou charger la version distante après confirmation. Une copie possède son propre identifiant.
 
-L’enregistrement exige une connexion au relais. Les saisies non confirmées restent dans le formulaire pendant la session. Avant fermeture, conserver séparément celles qui n’ont pas été publiées. Vérifier le tableau après une interruption avant de répéter une création. Le journal ne contient pas d’événements récurrents. Il n’est pas synchronisé avec les projets locaux du Studio.
+L’enregistrement exige une connexion au relais. Les saisies non confirmées restent dans le formulaire pendant la session. Avant fermeture, conserver séparément celles qui n’ont pas été publiées. Vérifier le tableau après une interruption avant de répéter une création. Le projet ne se synchronise pas avec le Studio local.
 
 ### Description collaborative
 
@@ -100,3 +100,13 @@ Ouvrir une tâche enregistrée et compléter la description. La publier avec la 
 Pour vérifier la fusion, partir du même paragraphe sur deux appareils. Ajouter un préfixe sur le premier et une fin sur le second, puis enregistrer chaque description. Relire le résultat, notamment si les deux auteurs ont remplacé le même passage. Yjs peut conserver deux formulations concurrentes. Les contributions concernent uniquement la tâche ouverte.
 
 Limite de saisie de 12 000 unités UTF-16 par description. Une modification encodée doit tenir dans 32 000 octets. Le résultat fusionné est limité à 36 000 unités et l’état Yjs à 256 Kio par tâche. Réduire une description trop longue avant de la publier. En cas de coupure, laisser la page ouverte, conserver la saisie et vérifier la synchronisation après reconnexion. Les brouillons de description ne sont pas conservés après fermeture. Après un retrait des droits, copier le texte local avant de fermer.
+
+### Agenda partagé
+
+Dans un projet, les échéances de tâches et les événements sont réunis dans l’agenda. Les premières restent modifiables depuis la tâche. Pour un événement, choisir une journée entière avec une date de fin exclusive, ou une plage horaire. Une série peut être quotidienne, hebdomadaire, mensuelle ou annuelle. Déplacer une occurrence crée une exception liée à son heure d’origine.
+
+Les éditeurs et administrateurs enregistrent une version complète de l’agenda chiffré. Vérifier le mois et les heures avant de confirmer. Si un autre membre publie entre-temps, la version locale ne remplace pas sa modification. Une modification des tâches ou de leurs descriptions ne change pas la révision de l’agenda. Garder l’onglet ouvert jusqu’à confirmation et conserver à part toute saisie en attente.
+
+**Le fichier ICS exporté est en clair.** Il contient les événements et les exceptions. Les tâches restent dans le projet. Vérifier l’aperçu avant de fusionner un fichier ICS. Les identités UID et RECURRENCE-ID déjà présentes avec le même contenu ne créent pas de doublons. Une divergence bloque l’import. L’export ne constitue pas une sauvegarde des droits, du journal ou des tâches.
+
+Le [moteur commun au Studio](calendar.mjs) prend en charge les dates sans heure et les horaires UTC, flottants ou Europe/Paris. Les plages ambiguës ou inexistantes à Paris sont refusées, même dans une occurrence ultérieure hors du mois affiché. Les fonctions hors du sous-ensemble accepté, notamment les alarmes, les participants et les définitions VTIMEZONE, ne sont pas importées. Le fichier ICS est limité à 1 Mio, le calendrier à 500 événements et 4 096 occurrences, et la publication à 45 000 octets de JSON pour l’ensemble de l’agenda et sa révision.
