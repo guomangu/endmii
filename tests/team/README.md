@@ -66,7 +66,7 @@ Lancer `node --test tests/team/snapshot.test.mjs` puis `node tests/browser/team-
 
 ### Réouverture avec preuve locale
 
-Après validation indépendante, [le cache du navigateur](browser-proof.mjs) chiffre la liste complète des identités d’opérations vérifiées. Chaque preuve utilise une clé locale AES-GCM 256 non exportable distincte de la clé de groupe. L’adresse et le contexte authentifié dépendent du profil de stockage, de l’appareil, du rôle, de l’annuaire public, du document, du canal, des versions du vérificateur et de Yjs, de la génération, de l’époque et de l’empreinte exacte de l’instantané signé.
+Après validation indépendante, [le cache du navigateur](browser-proof.mjs) chiffre la liste complète des identités d’opérations vérifiées. Chaque preuve utilise une clé locale AES-GCM 256 non exportable distincte de la clé de groupe. Le stockage est isolé par origine et profil. L’adresse et le contexte authentifié dépendent de l’appareil, du rôle, de l’annuaire public, du document, du canal, des versions du vérificateur et de Yjs, de la génération, de l’époque et de l’empreinte exacte de l’instantané signé.
 
 Le relais contrôle toujours les droits lors de la demande du dernier instantané. Le navigateur revérifie la signature et déchiffre l’état. « Preuve locale vérifiée » indique que la liste des opérations précédentes a pu être rétablie sans relire le préfixe. Cette liste permet de refuser un ancien identifiant dans la suite. « Journal revérifié » indique une validation indépendante complète. Une nouvelle preuve ne permet pas d’ignorer une opération locale en attente.
 
