@@ -32,6 +32,8 @@ Le [client Équipe](../portable/team/README.md) utilise ici Axum et PostgreSQL. 
 2. Sur le poste de confiance, ouvrir un autre terminal à la racine du dépôt avec `psql` disponible. Remplacer `DOSSIER_KITS` par le chemin exact affiché au démarrage et lancer `node collaboration/tests/rotate.mjs DOSSIER_KITS 1`. Le nombre désigne l’époque **avant** le retrait. Le [programme de rotation](tests/rotate.mjs) utilise le registre du cluster jetable. Ne jamais distribuer le répertoire complet.
 3. Remettre séparément à chaque membre actif son seul nouveau kit. Se reconnecter avec `alice-2.json` et `admin-2.json`. Vérifier les anciennes éditions puis une nouvelle modification. Aucun kit de deuxième époque ne doit exister pour Bob.
 
+Le dossier privé conserve la génération préparée dans `.rotation-2`. En cas d’interruption avant la validation SQL, relancer la même commande. Elle vérifie les fichiers déjà publiés sans les écraser. Si la validation est déjà faite, toute nouvelle rotation avec le même numéro est refusée. En cas de résultat incertain, contrôler le registre avant toute remise. Les répertoires de travail interrompus sont supprimés avec le cluster. Le pilote se limite à quatre appareils et trois retraits possibles.
+
 Ce laboratoire utilise le même compte système pour plusieurs processus de confiance. Les clés ne transitent pas par l’API du relais. L’isolation du poste privé contre un processus local malveillant reste à établir. Un retrait ne rappelle ni les copies déjà déchiffrées ni les clés passées. Un navigateur hors ligne peut ignorer le retrait jusqu’au prochain contact. Conserver son profil pour préserver les opérations locales chiffrées. Elles ne donnent aucun droit de publication dans la nouvelle époque.
 
 ### Fermeture et reprise
