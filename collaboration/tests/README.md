@@ -7,3 +7,5 @@ Les deux organisations fictives partagent tous les identifiants locaux. Trois au
 Les cas de concurrence utilisent des octets synthétiques. Le [test de compatibilité](wire/README.md) signe séparément un message avec une paire Ed25519 jetable, puis vérifie la signature après redémarrage. Aucun fournisseur d’identité n’est simulé.
 
 Les canaux `text` et `comment` ont chacun une séquence continue. Un même appareil peut réutiliser un identifiant d’opération sur un autre canal ou à une autre époque. Quatre charges de 675 000 octets vérifient que la lecture renvoie trois éléments puis le quatrième sans trou au curseur suivant.
+
+[http.mjs](http.mjs) lance deux fois le binaire Axum de test sur une boucle locale éphémère. Les clients portables partagent deux clés de test distinctes pour le texte et les commentaires. Le scénario contrôle les signatures, le rejeu divergent, la portée de session, les refus de rôle et d’origine, la relecture après redémarrage et l’absence de témoins privés dans les traces. Les sessions fictives sont provisionnées dans le cluster temporaire par la recette, sans serveur d’identité. Le retrait et l’expiration sont injectés directement en base.
