@@ -1,0 +1,206 @@
+// Local-only pilot. No Drive cache, remote credentials or network fallback.
+import {createKeys,unlockKeys,randomId,seal,unseal,sha256} from '../crypto.js'
+
+const scope='documents-local-v1'
+const validId=value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value)
+const draftLimit=2*1024*1024
+const objectName=/^[a-f0-9]{64}\/(head|revisions\/[a-f0-9]{64}|blocks\/[a-f0-9]{64}\/(?:[0-9]|1[0-5]))$/
+
+function check(ok){
+  if(!ok) throw Error('Données documentaires locales invalides.')
+}
+function connect(){
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open('guuu-'+scope,1)
+    request.onupgradeneeded=()=>{
+      for(const name of ['profile','objects','drafts']) request.result.createObjectStore(name)
+    }
+    request.onerror=()=>reject(request.error)
+    request.onsuccess=()=>resolve(request.result)
+  })
+}
+
+export async function openLocal(password){
+  const db=await connect()
+  const pending=new Set()
+  let key,closed=false
+  function guard(){
+    if(closed) throw Error('Documents verrouillés.')
+  }
+  function close(){
+    closed=true
+    key=null
+    for(const tx of pending){
+      try{ tx.abort() }catch{ /* Already committed. */ }
+    }
+    db.close()
+  }
+  db.onversionchange=close
+  db.onclose=close
+
+  // Run every dependent read and write in the same transaction. Crypto runs outside.
+  function transact(name,mode,run){
+    return new Promise((resolve,reject)=>{
+      guard()
+      const tx=db.transaction(name,mode)
+      pending.add(tx)
+      let result,failure
+      function attempt(fn){
+        try{ fn() }catch(error){
+          failure=error
+          tx.abort()
+        }
+      }
+      function on(request,fn){
+        request.onsuccess=()=>attempt(()=>fn(request.result))
+      }
+      tx.onabort=()=>{
+        pending.delete(tx)
+        reject(failure || tx.error || Error('Transaction interrompue.'))
+      }
+      tx.oncomplete=()=>{
+        pending.delete(tx)
+        if(closed) reject(Error('Documents verrouillés.'))
+        else resolve(result)
+      }
+      attempt(()=>run(tx.objectStore(Array.isArray(name)?name[0]:name),on,value=>{result=value}))
+    })
+  }
+  const get=(name,path)=>transact(name,'readonly',(table,on,done)=>on(table.get(path),done))
+  let space
+  try{
+    let envelope=await get('profile',scope)
+    if(envelope===undefined){
+      const created=await createKeys(password,scope)
+      // If another tab won initialization, authenticate its envelope instead.
+      envelope=await transact('profile','readwrite',(table,on,done)=>{
+        on(table.get(scope),current=>{
+          if(current===undefined) table.add(created.envelope,scope)
+          done(current===undefined?created.envelope:current)
+        })
+      })
+      if(envelope===created.envelope) key=created.key
+    }
+    key??=await unlockKeys(envelope,password,scope)
+    space=await sha256(envelope)
+    guard()
+  }catch(error){ close(); throw error }
+  const root='documents/v1/'+space+'/'
+  function validate(path,bytes){
+    check(typeof path==='string' && path.startsWith(root) && objectName.test(path.slice(root.length)))
+    if(bytes!==undefined) check(bytes instanceof Uint8Array && bytes.length>=29 &&
+      bytes.length<=29+4*1024*1024)
+  }
+  const store={
+    simulated:true,qualified:true,
+    async get(path){
+      validate(path)
+      return (await get('objects',path)) ?? null
+    },
+    async put(path,bytes,{create,match}){
+      check(bytes instanceof Uint8Array)
+      validate(path,bytes)
+      check(create===true && match===undefined ||
+        create===undefined && path.endsWith('/head') && typeof match==='string' && match)
+      const row={bytes:new Uint8Array(bytes),etag:'"'+randomId()+'"'}
+      return transact('objects','readwrite',(table,on,done)=>{
+        on(table.get(path),current=>{
+          if(create ? current!==undefined : current?.etag!==match)
+            throw Object.assign(Error('Version locale modifiée.'),{status:412})
+          table.put(row,path)
+          done({etag:row.etag})
+        })
+      })
+    },
+    async list(prefix,cursor){
+      check(typeof prefix==='string' && prefix.startsWith(root) &&
+        (cursor==null || typeof cursor==='string' && cursor.startsWith(prefix)))
+      const range=IDBKeyRange.bound(cursor??prefix,prefix+'\uffff',cursor!=null)
+      return transact('objects','readonly',(table,on,done)=>{
+        on(table.getAllKeys(range,129),keys=>done({keys:keys.slice(0,128),next:keys.length>128?keys[127]:null}))
+      })
+    }
+  }
+
+  // Serialize local edits across asynchronous encryption and compare draft versions
+  // between tabs so closing a stale editor cannot clear another tab's changes.
+  let queue=Promise.resolve()
+  const versions=new Map()
+  function ordered(fn){
+    const result=queue.then(()=>{guard(); return fn()})
+    queue=result.catch(()=>{})
+    return result
+  }
+  const aad=id=>scope+'|draft|'+space+'|'+id
+  async function change(id,row){
+    await transact('drafts','readwrite',(table,on)=>{
+      on(table.get(id),current=>{
+        if(current?.version!==versions.get(id)) throw Error('Brouillon modifié ailleurs. Rouvrez le document.')
+        if(row) table.put(row,id)
+        else table.delete(id)
+      })
+    })
+    versions.set(id,row?.version)
+  }
+  async function saveDraft(id,parent,bytes){
+    guard()
+    check(validId(id) && validId(parent) && bytes instanceof Uint8Array && bytes.length<=draftLimit)
+    const plain=new Uint8Array(64+bytes.length)
+    plain.set(new TextEncoder().encode(parent))
+    plain.set(bytes,64)
+    try{
+      await ordered(async()=>{
+        const cipher=await seal(key,plain,aad(id))
+        await change(id,{version:randomId(),cipher})
+      })
+    }finally{ plain.fill(0) }
+  }
+  async function readDraft(id){
+    check(validId(id))
+    return ordered(async()=>{
+      const row=await get('drafts',id)
+      if(row===undefined){ versions.delete(id); return null }
+      check(validId(row.version) && row.cipher instanceof Uint8Array && row.cipher.length<=draftLimit+64+29)
+      const plain=await unseal(key,row.cipher,aad(id))
+      try{
+        guard()
+        const parent=new TextDecoder().decode(plain.subarray(0,64))
+        check(validId(parent))
+        versions.set(id,row.version)
+        return {parent,bytes:plain.slice(64)}
+      }finally{ plain.fill(0) }
+    })
+  }
+  async function clearDraft(id){
+    check(validId(id))
+    return ordered(()=>change(id,null))
+  }
+  async function snapshot(){
+    return transact('objects','readonly',(table,on,done)=>{
+      const rows=[]
+      on(table.openCursor(),cursor=>{
+        if(!cursor) return done(rows)
+        rows.push([cursor.key,cursor.value])
+        cursor.continue()
+      })
+    })
+  }
+  async function install(rows){
+    check(Array.isArray(rows))
+    const copy=rows.map(([path,{bytes,etag}])=>{
+      check(bytes instanceof Uint8Array && typeof etag==='string' && etag.trim() && etag!=='*')
+      validate(path,bytes)
+      return [path,{bytes:new Uint8Array(bytes),etag}]
+    })
+    return transact(['objects','drafts'],'readwrite',(table,on)=>{
+      on(table.count(),count=>{
+        check(count===0)
+        on(table.transaction.objectStore('drafts').count(),drafts=>{
+          check(drafts===0)
+          for(const [path,row] of copy) table.add(row,path)
+        })
+      })
+    })
+  }
+  return {get key(){guard(); return key},space,store,saveDraft,readDraft,clearDraft,close,snapshot,install}
+}
