@@ -6,15 +6,20 @@ const browser=await chromium.launch()
 const stress=process.argv.includes('--stress')
 async function scenario(){
   const page=await browser.newPage({viewport:{width:480,height:320},deviceScaleFactor:1})
-  await page.setContent(`<style>
-    html{background:#fff}
-    body{margin:8px;font:16px monospace;display:grid;grid-auto-rows:32px}
-    div,input{appearance:none;border:0;padding:0;margin:0;width:360px;height:24px}
+  // Give the fixture its own opaque surface and fixed integer tracks. Keep
+  // overflow visible so a leaking canary cannot be hidden by layout clipping.
+  await page.setContent(`<!doctype html><meta charset="utf-8"><style>
+    html,body{margin:0;padding:0;width:480px;height:320px;background:#fff;color-scheme:only light}
+    main{position:absolute;inset:0;box-sizing:border-box;padding:8px;background:#fff;
+      display:grid;grid-template-columns:464px;grid-template-rows:repeat(8,32px);font:16px/24px monospace}
+    main>*{appearance:none;box-sizing:border-box;border:0;padding:0;margin:0;width:360px;height:24px}
     #public{background:#00f}
     #text{width:90px;white-space:nowrap}
-  </style>
+  </style><main>
     <div id="public"></div><div id="text"></div><input><div id="pair"></div>
-    <div title="GUUU_PRIVATE_CANARY_title"></div><div data-private></div><div id="handoff-qr"></div><input id="password" type="text">`)
+    <div title="GUUU_PRIVATE_CANARY_title"></div><div data-private></div><div id="handoff-qr"></div><input id="password" type="text"></main>`)
+  assert.ok(await page.evaluate(()=>document.compatMode==='CSS1Compat' &&
+    document.documentElement.scrollWidth===480 && document.documentElement.scrollHeight===320))
   if(stress) await page.evaluate(()=>{
     // Exercise rasterization independently of the captured surface.
     const canvas=document.createElement('canvas')
