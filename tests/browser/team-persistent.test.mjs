@@ -103,3 +103,19 @@ test('Réservation interprocessus des deux ports et redémarrage sur la même or
     }
   }
 })
+
+test('Collision HTTP ou fournisseur en reprise : erreur explicite puis même origine et même profil',async t=>{
+  const {create:{port},resume,teamDirectory,check}=await fixture(t)
+  for(const occupied of [port,port+1]){
+    const blocker=createServer().listen(occupied,'127.0.0.1')
+    await once(blocker,'listening')
+    try{
+      await assert.rejects(async()=>{
+        const unexpected=await startSyncLab(resume,{teamDirectory})
+        await unexpected.close()
+      },{code:'EADDRINUSE',port:occupied})
+      assert.equal(blocker.listening,true)
+    }finally{await new Promise(resolve=>blocker.close(resolve))}
+    await check(teamDirectory,true)
+  }
+})
