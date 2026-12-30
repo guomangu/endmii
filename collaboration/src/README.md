@@ -10,7 +10,7 @@ Le serveur HTTP accepte 16 connexions simultanées, une requête par connexion e
 
 - Envoyer en POST avec `Content-Type: application/json` et `Authorization: Bearer <jeton>`. Le jeton jetable contient 64 caractères hexadécimaux minuscules. Le champ Host et l’origine si présente doivent correspondre à l’adresse annoncée.
 - `/initialize` exige une génération vierge sur les deux canaux. `/append` ajoute une opération compatible avec le format initial. Les deux routes renvoient `seq`. La charge Base64 canonique accepte au plus 900 000 caractères sur `text` en v1 à v4, 65 536 en v5 à v11 et 18 000 sur `comment` en v1.
-- `/pull` reçoit le périmètre, le canal, l’appareil, l’époque et le curseur `after`. Tant que `more` est vrai, demander la page suivante après la dernière séquence, même pour une page courte. Une page vide confirme la fin.
+- `/pull` reçoit le périmètre, le canal, l’appareil, l’époque et le curseur `after`. Tant que `more` est vrai, demander la page suivante après la dernière séquence, même pour une page courte. Le relais calcule cette indication à partir de la fin du journal lue sous le même verrou. Une dernière page non vide peut donc déjà indiquer `more: false`. Une nouvelle synchronisation récupère les publications ultérieures.
 - Une session inconnue, expirée ou hors périmètre produit 401. Les droits insuffisants ou une signature incorrecte produisent 403. Une révision incompatible ou un rejeu divergent produit 409. Après une coupure ou une réponse perdue, reprendre exactement la même opération signée.
 
 ## Formats et transitions
