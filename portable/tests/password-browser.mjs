@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import {chromium} from '../../tests/browser/node_modules/playwright/index.mjs'
 import {base,origin,storage,unexpected} from './mock-s3.mjs'
 import {randomId} from '../crypto.js'
+import {guardRoutes,closeRouted,closeRoutes} from './guarded-routes.mjs'
 
 // Intercept HTTPS locally and replace the browser manager before any app code.
 const site='https://drive.example.invalid/portable/'
@@ -18,7 +19,7 @@ async function device(available=true,url=site,context){
   const page=await context.newPage()
   page.setDefaultTimeout(15000)
   page.on('pageerror',err=>unexpected.push(err.name))
-  await page.route('**/*',async route=>{
+  await guardRoutes(page,async route=>{
     const req=route.request()
     if(req.url().startsWith(url) && req.method()==='GET'){
       const response=await route.fetch({url:req.url().replace(url,base),maxRedirects:0})
@@ -81,7 +82,7 @@ try{
   for(const page of [await device(false),await device(true,'https://appassets.androidplatform.net/portable/')]){
     await page.check('#remember-direct')
     assert.ok(await page.isDisabled('#auto-direct'))
-    await page.close()
+    await closeRouted(page)
   }
   const page=await device()
   await page.selectOption('#mode','create')
@@ -184,7 +185,7 @@ try{
   await second.reload()
   await second.waitForSelector('#local-login')
   assert.equal(gets.length,7)
-  await second.close()
+  await closeRouted(second)
   await page.reload()
   await page.waitForSelector('#local-login')
   await page.fill('#local-password',fields.password)
@@ -194,7 +195,7 @@ try{
   await page.waitForSelector('#local-login')
   assert.equal(gets.length,7)
   // Another device receives only the encrypted kit, never the consent.
-  await page.close()
+  await closeRouted(page)
   const fresh=await device()
   const {password,...coordinates}=fields
   const phrase=randomId()
@@ -216,7 +217,11 @@ try{
   await fresh.reload()
   await fresh.waitForSelector('#local-login')
   assert.equal(await fresh.inputValue('#local-password'),'')
-  assert.equal(stores.length,3)
-  assert.deepEqual(unexpected,[])
-  console.log('Gestionnaire HTTPS simulé OK · absence, consentement, refus, correspondance et remplissage à la demande et verrouillage inter-onglets')
-}finally{await browser.close()}
+}finally{
+  // Finish intercepted requests on every remaining tab before reporting success.
+  await closeRoutes(browser)
+}
+assert.equal(stores.length,3)
+assert.equal(gets.length,7)
+assert.deepEqual(unexpected,[])
+console.log('Gestionnaire HTTPS simulé OK · absence, consentement, refus, correspondance et remplissage à la demande et verrouillage inter-onglets')
