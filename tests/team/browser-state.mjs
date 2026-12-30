@@ -174,6 +174,11 @@ function quota(db){
 
 // These hooks run inside openStore's exclusive connection. A mutation and its
 // integrity receipt commit in the same transaction as the relay's validation.
+export function teamFingerprint({org,space,doc,publicKey}){
+  const input=JSON.stringify(['team-identity-v1',org,space,doc,publicKey])
+  return createHash('sha256').update(input).digest('hex')
+}
+
 export function browserState({directory,create,port,selective=false,members},staging=false){
   check(typeof selective==='boolean' && (!selective || create))
   check(typeof create==='boolean' && (create?validPort(port):port===undefined))
@@ -226,8 +231,7 @@ export function browserState({directory,create,port,selective=false,members},sta
       const key=createPublicKey(admin.publicKey)
       check(key.asymmetricKeyType==='ed25519' && key.export({type:'spki',format:'pem'})===admin.publicKey)
       doc=document.doc
-      const input=JSON.stringify(['team-identity-v1',org,space,doc,admin.publicKey])
-      identity=Object.freeze({doc,port,fingerprint:createHash('sha256').update(input).digest('hex')})
+      identity=Object.freeze({doc,port,fingerprint:teamFingerprint({...document,publicKey:admin.publicKey})})
       blocked=!!document.blocked
       quarantined=!!db.prepare('SELECT 1 FROM quarantine').get()
       initialized=true
