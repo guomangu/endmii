@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import {execFileSync,spawn} from 'node:child_process'
 import {once} from 'node:events'
-import {mkdtemp,readFile,rm} from 'node:fs/promises'
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises'
 import {request} from 'node:http'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {chromium} from 'playwright'
+import {startBrowserServer} from '../team/browser-server.mjs'
 import {verifyMessage} from '../team/signatures.mjs'
 
 const root=await mkdtemp(join(tmpdir(),'team-profiles-'))
@@ -130,6 +131,25 @@ try{
   assert.ok(replies.some(data=>data.includes('"cipher"')))
   for(const reply of replies) clean(reply)
   clean(logs)
+  // Reproduce the four-device provisioning format used before comments.
+  const legacy=known[0]
+  delete legacy.commentKeys
+  legacy.authors=legacy.authors.filter(([device])=>device!=='commenter')
+  await writeFile(path('legacy-relay'),JSON.stringify(seeds.filter(row=>row.device!=='commenter')),{mode:0o600})
+  await writeFile(path('legacy-admin'),JSON.stringify(legacy),{mode:0o600})
+  const old=await startBrowserServer(path('legacy-relay'))
+  try{
+    const page=await browser.newPage()
+    page.setDefaultTimeout(10000)
+    page.on('pageerror',error=>errors.push(error.message))
+    await page.goto(old.url)
+    await load(page,'legacy-admin')
+    assert.equal(await page.isVisible('#comments'),false)
+    const sent=page.waitForResponse(res=>res.url().endsWith('/append') && res.ok())
+    await page.fill('#editor','Ancien profil')
+    await sent
+    await page.close()
+  }finally{await old.close()}
   assert.deepEqual(errors,[])
   console.log('Chromium',browser.version(),'trois auteurs, lecteur, trames signées, reprise et révocation OK')
 }finally{
