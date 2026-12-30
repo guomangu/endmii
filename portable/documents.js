@@ -110,6 +110,37 @@ export function openDocuments({key,space,store}) {
     return [...revisions]
   }
 
+  // Recover complete unpublished revisions after losing the local conflict receipt.
+  // An interrupted write may also leave a complete manifest without a pointer.
+  async function unpublished(id) {
+    guard()
+    identifier(id)
+    const prefix = 'documents/v1/'+space+'/'+id+'/revisions/'
+    const cursors = new Set(), revisions = new Set()
+    let cursor = null
+    do {
+      guard()
+      if (cursors.has(cursor)) throw new Error('Pagination cyclique')
+      cursors.add(cursor)
+      const {keys,next} = await store.list(prefix,cursor)
+      guard()
+      if (!Array.isArray(keys) || (next !== null && (typeof next !== 'string' || !next)))
+        throw new Error('Inventaire incomplet')
+      for (const path of keys) {
+        if (!path.startsWith(prefix)) throw new Error('Chemin documentaire invalide')
+        const revision = path.slice(prefix.length)
+        identifier(revision)
+        revisions.add(revision)
+      }
+      cursor = next
+    } while (cursor !== null)
+    for (const revision of await history(id)) revisions.delete(revision)
+    guard()
+    for (const revision of revisions) await read(id,revision)
+    guard()
+    return [...revisions]
+  }
+
   async function list() {
     guard()
     const result = await heads.list()
@@ -127,5 +158,5 @@ export function openDocuments({key,space,store}) {
   function lock() {
     objects = heads = key = store = null
   }
-  return {create,update,remove,restore,read,list,history,exportBytes,lock}
+  return {create,update,remove,restore,read,list,history,unpublished,exportBytes,lock}
 }
