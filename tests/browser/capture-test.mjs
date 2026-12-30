@@ -56,6 +56,19 @@ async function scenario(){
       // DOM bounds or a previous screenshot. Return anonymous diagnostics only.
       if(canvas.width!==480 || canvas.height!==320) return ['dimensions']
       const failures=new Set()
+      const mismatches=new Map()
+      function record(region,x,y){
+        let area=mismatches.get(region)
+        if(!area){
+          area={region,count:0,first:[x,y],minX:x,minY:y,maxX:x,maxY:y}
+          mismatches.set(region,area)
+        }
+        area.count++
+        area.minX=Math.min(area.minX,x)
+        area.maxX=Math.max(area.maxX,x)
+        area.minY=Math.min(area.minY,y)
+        area.maxY=Math.max(area.maxY,y)
+      }
       if(targets.length!==7) failures.add('count')
       for(const [index,element] of targets.entries()){
         const {x,y,width,height}=element.getBoundingClientRect()
@@ -73,10 +86,10 @@ async function scenario(){
           const rgb=inside?(row===0?(changed?0x00ff00:0x0000ff):0xff00ff):0xffffff
           const i=4*(480*y+x)
           if(data[i]!==rgb>>>16 || data[i+1]!==((rgb>>>8)&255) ||
-              data[i+2]!== (rgb&255) || data[i+3]!==255) failures.add(region)
+              data[i+2]!== (rgb&255) || data[i+3]!==255) record(region,x,y)
         }
       }
-      return [...failures]
+      return [...failures,...mismatches.values()]
     },{encoded:png.toString('base64'),changed})
     assert.deepEqual(result,[])
   }
