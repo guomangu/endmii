@@ -82,7 +82,7 @@ node tests/browser/studio.mjs
 node tests/browser/planner.mjs
 node tests/browser/team.mjs
 node tests/browser/team-clients.mjs
-node --test tests/team/history-state.test.mjs tests/team/browser-structured.test.mjs tests/team/project-links.test.mjs tests/team/board.test.mjs tests/team/project-board.test.mjs tests/team/project-advanced.test.mjs tests/team/reminders.test.mjs tests/team/project-calendar.test.mjs tests/team/task-description.test.mjs tests/team/project-description.test.mjs tests/team/project-client.test.mjs tests/team/pdf-client.test.mjs tests/team/rich-y.test.mjs tests/team/rich-client.test.mjs
+node --test tests/team/recovery.test.mjs tests/team/history-state.test.mjs tests/team/browser-structured.test.mjs tests/team/project-links.test.mjs tests/team/board.test.mjs tests/team/project-board.test.mjs tests/team/project-advanced.test.mjs tests/team/reminders.test.mjs tests/team/project-calendar.test.mjs tests/team/task-description.test.mjs tests/team/project-description.test.mjs tests/team/project-client.test.mjs tests/team/pdf-client.test.mjs tests/team/rich-y.test.mjs tests/team/rich-client.test.mjs
 node tests/browser/team-rich.mjs
 node tests/browser/team-pdf.mjs
 node tests/browser/team-project.mjs
@@ -101,6 +101,7 @@ node tests/browser/team-restart.mjs
 node tests/browser/team-recovery.mjs
 node tests/browser/team-rebuild.mjs
 node tests/browser/team-structured.mjs
+node tests/browser/team-rebuild-media.mjs
 node --test tests/team/snapshot.test.mjs
 node tests/browser/team-snapshot.mjs
 node tests/browser/team-proof.mjs

@@ -169,3 +169,5 @@ Le [parcours avancé](browser/team-advanced.mjs) vérifie les dépendances, les 
 Le [tableau partagé](browser/team-board.mjs) teste les déplacements au pointeur et au clavier et la progression des jalons.
 Le [lien entre note et tâche](browser/team-links.mjs) vérifie les accès distincts dans le laboratoire combiné.
 Le scénario [rappels locaux](browser/team-reminders.mjs) contrôle la reprise et la révocation avec une horloge pilotée.
+
+La [reconstruction structurée](team/README.md#reconstruction-structurée) vérifie la réouverture et la poursuite du travail dans un espace indépendant.

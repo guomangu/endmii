@@ -12,7 +12,7 @@ import {startBrowserServer} from '../team/browser-server.mjs'
 const root=await mkdtemp(join(tmpdir(),'team-structured-'))
 const kits=join(root,'kits'),source=join(root,'source'),archive=join(root,'archive')
 const credentials=join(root,'rescue.guuu'),output=join(root,'project.json')
-const kit=id=>join(kits,id+'.json')
+const kit=(id,dir=kits)=>join(dir,id+'.json')
 const title='Projet_Prive_9284',task='Tache_Privee_9284',milestone='Livraison_9284',event='Reunion_9284'
 const description='Description_Privee_9284',note='Commentaire_9284',reply='Reponse_9284'
 const password=randomBytes(32).toString('hex')
@@ -49,7 +49,7 @@ async function fingerprint(dir){
   }
   return digest.digest('hex')
 }
-async function open(id){
+async function open(id,dir=kits){
   const page=await browser.newPage()
   page.setDefaultTimeout(12000)
   page.on('pageerror',e=>errors.push(e.message))
@@ -64,9 +64,9 @@ async function open(id){
       responses.push(res.body().then(bytes=>traffic.push(bytes)).catch(()=>{}))
   })
   await page.goto(server.url)
-  const data=JSON.parse(await readFile(kit(id)))
+  const data=JSON.parse(await readFile(kit(id,dir)))
   for(const [,key] of [...data.keys,...data.commentKeys,...data.presenceKeys])secrets.push(key,Buffer.from(key,'base64'))
-  await page.setInputFiles('#kit',kit(id))
+  await page.setInputFiles('#kit',kit(id,dir))
   await page.locator('#editor:visible,#project-panel:visible').first().waitFor()
   return page
 }
@@ -132,7 +132,6 @@ try{
   await alice.selectOption('#project-status','done')
   await saveTask(alice)
   await stop()
-  await browser.close()
   run('backup','save',kits,source,archive)
   const baseline=await fingerprint(archive)
   await fingerprint(source)
@@ -163,7 +162,37 @@ try{
   assert.deepEqual(result.board.milestones.map(m=>[m.title,m.due,m.tasks]),[[milestone,'2031-08-19',[id]]])
   assert.deepEqual(result.calendar.events.map(e=>[e.title,e.participants]),[[event,['alice']]])
   assert.deepEqual(result.details,[{id,description,comments:[{author:'admin',text:note},{author:'alice',text:reply}],link:null}])
-  console.log('OK · projet partagé, rotation et secours hors ligne sans kits ni relais')
+  const fresh=join(root,'fresh'),destination=join(root,'rebuilt')
+  run('rebuild',credentials,archive,'latest',fresh,destination,String(await testPort()))
+  const added='Suite privée 9496'
+  secrets.push(added)
+  server=await startBrowserServer(undefined,{directory:destination,create:false})
+  const editor=await open('admin-1',fresh)
+  await editor.locator('#recovery-info').waitFor()
+  assert.equal(await editor.textContent('#recovery-digest'),result.digest)
+  assert.equal(await editor.textContent('#recovery-count'),String(result.total))
+  await editor.locator('#project-milestones .milestone',{hasText:milestone}).waitFor()
+  await card(editor).click()
+  assert.equal(await editor.inputValue('#project-description'),description)
+  assert.equal(await editor.inputValue('#project-status'),'done')
+  await editor.locator('#project-comments li',{hasText:'Historique · alice · '+reply}).waitFor()
+  await comment(editor,added)
+  await editor.selectOption('#project-status','doing')
+  await saveTask(editor)
+  await stop()
+  server=await startBrowserServer(undefined,{directory:destination,create:false})
+  const checked=await open('admin-1',fresh)
+  await card(checked).click()
+  assert.equal(await checked.inputValue('#project-status'),'doing')
+  assert.deepEqual(await checked.locator('#project-comments li').allTextContents(),
+    ['Historique · admin · '+note,'Historique · alice · '+reply,'admin · '+added])
+  await stop()
+  await fingerprint(destination)
+  assert.equal(await fingerprint(archive),baseline)
+  await Promise.all(responses)
+  for(const secret of secrets)assert(!traffic.some(frame=>frame?.includes(secret)),'Fuite après reconstruction')
+  assert.equal(errors.length,0)
+  console.log('OK · projet, rotation, secours, reconstruction et nouvelle édition après redémarrage')
 }finally{
   await browser.close()
   await server?.close()
