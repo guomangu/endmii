@@ -271,6 +271,12 @@ async fn journal() {
     assert_eq!(rest[0].seq, head + 4);
     verify(&mut db).await;
     wire::publish(&mut db).await;
+    tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        expired_while_waiting(&mut db),
+    )
+    .await
+    .expect("session expiry test timed out");
 }
 async fn verify(db: &mut Client) {
     let revoked = actor("north", "c", 2);
@@ -317,4 +323,68 @@ async fn verify(db: &mut Client) {
 async fn restart() {
     verify(&mut connect().await).await;
     wire::verify(&mut connect().await).await;
+}
+
+async fn expired_while_waiting(db: &mut Client) {
+    let mut reader = connect().await;
+    let pid: i32 = reader
+        .query_one("SELECT pg_backend_pid()", &[])
+        .await
+        .unwrap()
+        .get(0);
+    let mut scope = actor("wire", "a", 1);
+    scope.subject.clear();
+    let digest = vec![42u8; 32];
+    db.execute(
+        "INSERT INTO sessions(digest, org, space, doc, device, subject, expires_at)
+         VALUES ($1, 'wire', 'shared', 'note', 'a', 'user_a', clock_timestamp() + interval '1 second')",
+        &[&digest],
+    ).await.unwrap();
+    let lock = db.transaction().await.unwrap();
+    lock.query_one(
+        "SELECT epoch FROM spaces WHERE org='wire' AND space='shared' FOR UPDATE",
+        &[],
+    )
+    .await
+    .unwrap();
+    let wait_for_expiry = async {
+        // Observe contention before waiting for the actual database deadline.
+        loop {
+            let blocked: bool = lock
+                .query_one(
+                    "SELECT pg_backend_pid() = ANY(pg_blocking_pids($1))",
+                    &[&pid],
+                )
+                .await
+                .unwrap()
+                .get(0);
+            if blocked {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        loop {
+            let expired: bool = lock
+                .query_one(
+                    "SELECT expires_at <= clock_timestamp() FROM sessions WHERE digest = $1",
+                    &[&digest],
+                )
+                .await
+                .unwrap()
+                .get(0);
+            if expired {
+                break;
+            }
+            lock.execute(
+                "SELECT pg_sleep(greatest(0, extract(epoch FROM expires_at - clock_timestamp())::float8))
+                 FROM sessions WHERE digest = $1", &[&digest],
+            ).await.unwrap();
+        }
+        lock.commit().await.unwrap();
+    };
+    let (result, ()) = tokio::join!(
+        pull_session(&mut reader, &digest, &scope, "text", 0, 1),
+        wait_for_expiry
+    );
+    assert!(matches!(result, Err(Error::Unauthenticated)));
 }
