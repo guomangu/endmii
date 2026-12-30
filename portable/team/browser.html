@@ -45,6 +45,14 @@
       <ul id="presence-list" aria-label="Appareils présents"></ul>
     </div>
     <p id="durability" role="status"></p>
+    <details id="project-create" hidden>
+      <summary>Créer un projet partagé</summary>
+      <label for="project-name">Nom du projet</label>
+      <input id="project-name" maxlength="512" autocomplete="off">
+      <button id="project-init">Créer le projet sur cette note vierge</button>
+      <p id="project-result" role="status"></p>
+    </details>
+    <section id="project-panel" hidden></section>
     <button id="pdf-start" hidden>Partager des annotations PDF</button>
     <section id="pdf-panel" hidden>
       <h2>Annotations partagées</h2>
