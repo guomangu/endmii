@@ -61,6 +61,26 @@ class OfficeTest(unittest.TestCase):
         else:
             self.fail('Aucune perte de partie signalée')
 
+    def test_refused_markup_and_relationships(self):
+        raw = fixture()
+        changes = [
+            ('word/document.xml', b'<w:document ', b'<!DOCTYPE w:document><w:document '),
+            ('word/document.xml', b'<w:body>', b'<w:body><w:fldSimple/>'),
+            ('word/document.xml', b'<w:body>', b'<w:body>'+b'<w:p>'*128+b'</w:p>'*128),
+            ('_rels/.rels', b'Target="', b'TargetMode="External" Target="'),
+            ('_rels/.rels', b'word/document.xml', b'word/missing.xml'),
+            ('[Content_Types].xml', b'document.main+xml', b'document.macroEnabled.main+xml'),
+        ]
+        for name, old, new in changes:
+            with self.subTest(part=name, insertion=new[:20]):
+                def substitute(path,data):
+                    if path != name:
+                        return data
+                    self.assertIn(old,data)
+                    return data.replace(old,new,1)
+                with self.assertRaises(ValueError):
+                    inspect_docx(rewrite(raw,substitute))
+
     def test_refused_packages(self):
         raw = fixture()
         cases = [
