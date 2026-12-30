@@ -1,8 +1,9 @@
+import {readFlow,writeFlow} from './trust-lock.mjs'
 import {signAcceptance,signMessage} from './signatures.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
-import {mkdtempSync,renameSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs'
+import {cpSync,mkdtempSync,renameSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -195,4 +196,82 @@ test('Exclusion entre sauvegarde, transfert, remise de kit et rotation',t=>{
   backup('save',kits,source,archive+'-new')
   assert.throws(()=>backup('save',kits,source,join(kits,'nested')))
   assert.throws(()=>backup('restore',kits,archive,join(archive,'nested')))
+})
+
+const interrupt=expected=>phase=>{
+  assert.equal(phase,expected)
+  throw Error('Arrêt après validation '+phase)
+}
+
+test('Reprise du gel uniquement sur la source et l’archive réservées',t=>{
+  const {kits,source,archive,dest,activate}=fixture(t)
+  const handoff=archive+'-transfer'
+  assert.throws(()=>backup('resume-transfer',kits,source,archive))
+  assert.throws(()=>backup('transfer',kits,source,handoff,interrupt('frozen')),/Arrêt après validation frozen/)
+  isolated(source)
+  backup('restore',kits,handoff,dest)
+  assert.throws(activate)
+  isolated(dest)
+  assert(!readdirSync(kits).includes('.backup-origin.json'))
+  for(const path of [source,handoff])cpSync(path,path+'-copy',{recursive:true})
+  assert.throws(()=>backup('resume-transfer',kits,source+'-copy',handoff))
+  assert.throws(()=>backup('resume-transfer',kits,source,handoff+'-copy'))
+  assert.throws(()=>backup('resume-transfer',kits,source,archive))
+  assert.throws(()=>backup('save',kits,source,archive+'-new'))
+  backup('resume-transfer',kits,source,handoff)
+  const receipt=join(kits,'.backup-origin.json')
+  const bytes=readFileSync(receipt)
+  backup('resume-transfer',kits,source,handoff)
+  assert(readFileSync(receipt).equals(bytes))
+  rmSync(receipt)
+  assert.throws(activate)
+  isolated(dest)
+  assert.throws(()=>backup('resume-transfer',kits,source,handoff))
+})
+
+test('Réservation exclusive après activation interrompue, refus du remplacement et reprise idempotente',t=>{
+  const {kits,archive,dest,restore,run,token,ctx}=fixture(t,'transfer')
+  restore()
+  const other=dest+'-other'
+  backup('restore',kits,archive,other)
+  assert.throws(()=>backup('activate',kits,dest,undefined,interrupt('active')),/Arrêt après validation active/)
+  const resume=()=>backup('resume-activate',kits,dest)
+  assert.throws(()=>backup('activate',kits,other))
+  assert.throws(()=>backup('resume-activate',kits,other))
+  isolated(other)
+  const target=join(dest,'team.sqlite'),original=dest+'-original.sqlite'
+  renameSync(target,original)
+  cpSync(original,target)
+  assert.throws(resume)
+  rmSync(target)
+  renameSync(original,target)
+  resume()
+  assert(!readdirSync(kits).some(name=>['.backup-current.json','.backup-origin.json'].includes(name)))
+  resume()
+  run(dest,s=>assert.equal(s.roster(token,ctx).blocked,false))
+  assert.throws(()=>backup('resume-activate',kits,other))
+  isolated(other)
+})
+
+test('Journal signé altéré et verrou historique conservé sans déblocage automatique',t=>{
+  const {kits,source,archive,dest,restore,activate}=fixture(t,'transfer')
+  restore()
+  const legacy=join(kits,'.backup-lock')
+  const content='Verrou historique de test'
+  writeFileSync(legacy,content,{mode:0o600})
+  assert.throws(activate,{code:'EEXIST'})
+  assert.throws(()=>backup('resume-transfer',kits,source,archive),{code:'EEXIST'})
+  assert.equal(readFileSync(legacy,'utf8'),content)
+  isolated(dest)
+  rmSync(legacy)
+  withTrustLock(kits,()=>{
+    const flow=readFlow(kits)
+    // Modifier uniquement la signature, tous les autres contrôles restent satisfaits.
+    const signature=Buffer.from(flow.signature,'base64')
+    signature[0]^=1
+    writeFlow(kits,{...flow,signature:signature.toString('base64')})
+  })
+  assert.throws(activate)
+  assert.throws(()=>backup('resume-transfer',kits,source,archive))
+  isolated(dest)
 })
