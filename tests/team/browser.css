@@ -64,3 +64,6 @@ aside{border-top:1px solid #dce4db;padding-top:18px}
 #invite-status[data-error=true],#accept-status[data-error=true]{color:#9e3517}
 #invites label{display:block;margin-top:16px}
 #revoke-guest{color:#9e3517;border-color:#b3745b}
+#roster-target{display:block;max-width:100%;padding:10px;margin:8px 0 14px;border:1px solid #abc2b8;border-radius:10px;font:inherit}
+#roster-revoke,#roster-status[data-error=true]{color:#9e3517}
+#rotation-help{margin-top:16px;padding:16px;background:#f7faf5;overflow-wrap:anywhere}

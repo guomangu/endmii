@@ -100,8 +100,27 @@
         <p id="invite-status" role="status"></p>
         <button id="revoke-guest">Révoquer Camille-test</button>
       </div>
+      <div id="roster" hidden>
+        <h3>Retirer un appareil</h3>
+        <p>Après l’arrivée de Camille-test, actualisez la liste. Un retrait bloque les écritures jusqu’à la rotation des clés. Les anciennes copies restent lisibles.</p>
+        <button id="roster-refresh">Actualiser les accès</button>
+        <p id="roster-status" role="status"></p>
+        <label for="roster-target">Appareil à retirer</label>
+        <select id="roster-target"></select>
+        <button id="roster-revoke">Révoquer cet appareil</button>
+        <div id="rotation-help" hidden>
+          <h3>Rotation hors ligne</h3>
+          <p>Vérifiez le retrait puis arrêtez le relais persistant. Remplacez DIR_KITS et DIR_ETAT par leurs chemins absolus.</p>
+          <code id="rotation-command"></code>
+          <p>Relancez le relais avec <code>node tests/team/browser-server.mjs --resume DIR_ETAT</code>. Transmettez séparément à chaque appareil restant son seul fichier, en remplaçant device par son identifiant.</p>
+          <code id="rotation-path"></code>
+          <p>Fermez les anciennes sessions et ouvrez les nouveaux kits.</p>
+        </div>
+      </div>
+      <div id="legacy-revoke">
       <p>Après un retrait, fermez la session et chargez les kits de deuxième époque sur les appareils autorisés. Les anciennes copies restent lisibles.</p>
       <button id="revoke">Révoquer Bob</button>
+      </div>
     </aside>
   </section>
 </main>
