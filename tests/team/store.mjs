@@ -1,6 +1,7 @@
 // Isolated laboratory only. The relay never receives decryption keys.
 import {DatabaseSync} from 'node:sqlite'
-import {createHash} from 'node:crypto'
+import {createHash,createPublicKey} from 'node:crypto'
+import {verifyAcceptance,verifyMessage} from './signatures.mjs'
 
 const roles=['reader','commenter','editor','admin']
 const channels=['text','comment']
@@ -19,6 +20,28 @@ function digest(token){
   check(typeof token==='string' && token.length>=16 && token.length<=512 && token.isWellFormed(),403)
   return createHash('sha256').update(token).digest()
 }
+function publicPem(value){
+  check(typeof value==='string' && value.length<512 && value.startsWith('-----BEGIN PUBLIC KEY-----'))
+  let key
+  try{ key=createPublicKey(value) }catch{ check(false) }
+  check(key.asymmetricKeyType==='ed25519')
+  const canonical=key.export({type:'spki',format:'pem'})
+  check(canonical.trim()===value.replaceAll('\r\n','\n').trim())
+  return canonical
+}
+function inviteHash(value){
+  check(typeof value==='string' && /^[a-f0-9]{64}$/.test(value))
+  return digest(value)
+}
+function subjectHash(value){
+  check(typeof value==='string' && value.length<=256 && value.isWellFormed() && value.trim())
+  return createHash('sha256').update(value).digest()
+}
+function verified(fn){
+  let valid=false
+  try{ valid=fn()===true }catch{ /* Malformed proof. */ }
+  check(valid,403)
+}
 function integer(value,min=1){
   check(Number.isSafeInteger(value) && value>=min)
 }
@@ -26,9 +49,14 @@ function integer(value,min=1){
 export function openStore(path){
   const db=new DatabaseSync(path)
   try{
+    // Unsigned fixtures cannot be upgraded by assigning keys retroactively.
+    const version=db.prepare('PRAGMA user_version').get().user_version
+    check(version===2 || version===0 && !db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table'").get(),409)
     db.exec(`
       PRAGMA foreign_keys=ON;
       PRAGMA busy_timeout=5000;
+      BEGIN IMMEDIATE;
+      CREATE TABLE IF NOT EXISTS quarantine(active INTEGER PRIMARY KEY CHECK(active=1)) STRICT;
       CREATE TABLE IF NOT EXISTS documents(
         org TEXT, space TEXT, doc TEXT,
         epoch INTEGER NOT NULL DEFAULT 1, generation INTEGER NOT NULL DEFAULT 1,
@@ -39,23 +67,36 @@ export function openStore(path){
         org TEXT, space TEXT, doc TEXT, device TEXT,
         role TEXT NOT NULL CHECK(role IN ('admin','reader','editor','commenter')),
         digest BLOB NOT NULL UNIQUE, revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1)),
+        publicKey TEXT NOT NULL, UNIQUE(org,space,doc,publicKey),
         PRIMARY KEY(org,space,doc,device),
         FOREIGN KEY(org,space,doc) REFERENCES documents
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS invitations(
+        digest BLOB PRIMARY KEY, org TEXT NOT NULL, space TEXT NOT NULL, doc TEXT NOT NULL,
+        epoch INTEGER NOT NULL, generation INTEGER NOT NULL, author TEXT NOT NULL,
+        target TEXT NOT NULL, subject BLOB NOT NULL, role TEXT NOT NULL, publicKey TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+        FOREIGN KEY(org,space,doc,author) REFERENCES devices
+      ) STRICT;
+      CREATE UNIQUE INDEX IF NOT EXISTS pending_target ON invitations(org,space,doc,target) WHERE active=1;
+      CREATE UNIQUE INDEX IF NOT EXISTS pending_key ON invitations(org,space,doc,publicKey) WHERE active=1;
       CREATE TABLE IF NOT EXISTS messages(
         org TEXT, space TEXT, doc TEXT, generation INTEGER, channel TEXT CHECK(channel IN ('text','comment')),
         seq INTEGER CHECK(seq>0), epoch INTEGER NOT NULL, device TEXT NOT NULL,
-        operation TEXT NOT NULL, v INTEGER NOT NULL CHECK(v=1), cipher TEXT NOT NULL,
+        operation TEXT NOT NULL, v INTEGER NOT NULL CHECK(v=1), cipher TEXT NOT NULL, signature TEXT NOT NULL,
         PRIMARY KEY(org,space,doc,generation,channel,seq),
         UNIQUE(org,space,doc,generation,channel,epoch,device,operation),
         FOREIGN KEY(org,space,doc,device) REFERENCES devices
       ) STRICT;
+      PRAGMA user_version=2;
+      COMMIT;
     `)
   }catch(error){ db.close(); throw error }
 
   function transaction(run){
     db.exec('BEGIN IMMEDIATE')
     try{
+      check(!db.prepare('SELECT 1 FROM quarantine').get(),409)
       const result=run()
       db.exec('COMMIT')
       return result
@@ -73,13 +114,14 @@ export function openStore(path){
     id(device)
     check(roles.includes(role))
     const hash=digest(token)
+    const pem=publicPem(body.publicKey)
     return transaction(()=>{
       db.prepare('INSERT OR IGNORE INTO documents(org,space,doc) VALUES(?,?,?)').run(...keys)
-      db.prepare('INSERT OR IGNORE INTO devices(org,space,doc,device,role,digest) VALUES(?,?,?,?,?,?)')
-        .run(...keys,device,role,hash)
+      db.prepare('INSERT OR IGNORE INTO devices(org,space,doc,device,role,digest,publicKey) VALUES(?,?,?,?,?,?,?)')
+        .run(...keys,device,role,hash,pem)
       // Never re-enable a revoked device or silently change an existing credential.
-      check(db.prepare(`SELECT 1 FROM devices WHERE ${where} AND device=? AND role=? AND digest=? AND revoked=0`)
-        .get(...keys,device,role,hash),409)
+      check(db.prepare(`SELECT 1 FROM devices WHERE ${where} AND device=? AND role=? AND digest=? AND publicKey=? AND revoked=0`)
+        .get(...keys,device,role,hash,pem),409)
     })
   }
 
@@ -90,7 +132,7 @@ export function openStore(path){
     integer(epoch)
     integer(generation)
     return transaction(()=>{
-      const member=db.prepare(`SELECT role,epoch,generation,blocked FROM devices
+      const member=db.prepare(`SELECT role,epoch,generation,blocked,publicKey FROM devices
         JOIN documents USING(org,space,doc) WHERE ${where} AND device=? AND digest=? AND revoked=0`)
         .get(...keys,device,digest(token))
       check(member,403)
@@ -100,7 +142,7 @@ export function openStore(path){
   }
 
   function append(token,body){
-    return authorized(token,body,(keys,{role,blocked})=>{
+    return authorized(token,body,(keys,{role,blocked,publicKey})=>{
       const {device,generation,channel,operation,epoch,v,cipher}=body
       check(typeof operation==='string' && /^[a-f0-9]{64}$/.test(operation))
       check(channels.includes(channel) && v===1)
@@ -112,13 +154,12 @@ export function openStore(path){
       const group=[...keys,generation,channel]
       const old=db.prepare(`SELECT seq,cipher FROM messages WHERE ${stream} AND epoch=? AND device=? AND operation=?`)
         .get(...group,epoch,device,operation)
-      if(old){
-        check(old.cipher===cipher,409)
-        return {seq:old.seq}
-      }
+      if(old) check(old.cipher===cipher,409)
+      verified(()=>verifyMessage(body,publicKey))
+      if(old) return {seq:old.seq}
       const {seq}=db.prepare(`SELECT COALESCE(MAX(seq),0)+1 AS seq FROM messages WHERE ${stream}`).get(...group)
-      db.prepare('INSERT INTO messages(org,space,doc,generation,channel,seq,epoch,device,operation,v,cipher) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
-        .run(...group,seq,epoch,device,operation,v,cipher)
+      db.prepare('INSERT INTO messages(org,space,doc,generation,channel,seq,epoch,device,operation,v,cipher,signature) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(...group,seq,epoch,device,operation,v,cipher,body.signature)
       return {seq}
     })
   }
@@ -142,6 +183,7 @@ export function openStore(path){
         .run(...keys,body.target)
       check(result.changes===1,409)
       db.prepare(`UPDATE documents SET blocked=1 WHERE ${where}`).run(...keys)
+      db.prepare(`UPDATE invitations SET active=0 WHERE ${where} AND author=?`).run(...keys,body.target)
       return {epoch,blocked:true}
     })
   }
@@ -151,8 +193,73 @@ export function openStore(path){
       check(role==='admin',403)
       check(blocked,409)
       db.prepare(`UPDATE documents SET epoch=epoch+1,blocked=0 WHERE ${where}`).run(...keys)
+      db.prepare(`UPDATE invitations SET active=0 WHERE ${where}`).run(...keys)
       return {epoch:epoch+1,blocked:false}
     })
   }
-  return {close:()=>db.close(),seed,append,pull,revoke,rotate}
+  function invite(token,body){
+    return authorized(token,body,(keys,admin)=>{
+      check(admin.role==='admin',403)
+      check(!admin.blocked,409)
+      const {device,epoch,generation,role,target}=body
+      id(target)
+      check(roles.includes(role))
+      const pem=publicPem(body.publicKey)
+      check(!db.prepare(`SELECT 1 FROM devices WHERE ${where} AND (device=? OR publicKey=?)`)
+        .get(...keys,target,pem),409)
+      const added=db.prepare(`INSERT OR IGNORE INTO invitations
+        (digest,org,space,doc,epoch,generation,author,target,subject,role,publicKey)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
+        .run(inviteHash(body.inviteId),...keys,epoch,generation,device,target,subjectHash(body.subject),role,pem)
+      check(added.changes===1,409)
+      return {ok:true}
+    })
+  }
+
+  function cancel(token,body){
+    return authorized(token,body,(keys,admin)=>{
+      check(admin.role==='admin',403)
+      const result=db.prepare(`UPDATE invitations SET active=0 WHERE ${where} AND digest=? AND active=1`)
+        .run(...keys,inviteHash(body.inviteId))
+      check(result.changes===1,409)
+      return {ok:true}
+    })
+  }
+
+  function accept(token,body){
+    const keys=scope(body)
+    const {device,epoch,generation}=body
+    id(device)
+    integer(epoch)
+    integer(generation)
+    const hash=inviteHash(body.inviteId)
+    return transaction(()=>{
+      const invitation=db.prepare(`SELECT i.role,i.publicKey FROM invitations i
+        JOIN documents d USING(org,space,doc,epoch,generation)
+        JOIN devices a USING(org,space,doc)
+        WHERE ${where} AND i.digest=? AND i.active=1 AND i.target=? AND i.subject=?
+          AND i.epoch=? AND i.generation=? AND d.blocked=0
+          AND a.device=i.author AND a.revoked=0 AND a.role='admin'`)
+        .get(...keys,hash,device,subjectHash(body.subject),epoch,generation)
+      check(invitation,403)
+      const tokenHash=digest(token)
+      verified(()=>verifyAcceptance(body,token,invitation.publicKey))
+      const result=db.prepare(`INSERT OR IGNORE INTO devices
+        (org,space,doc,device,role,digest,publicKey) VALUES(?,?,?,?,?,?,?)`)
+        .run(...keys,device,invitation.role,tokenHash,invitation.publicKey)
+      check(result.changes===1,409)
+      db.prepare('UPDATE invitations SET active=0 WHERE digest=?').run(hash)
+      return {ok:true}
+    })
+  }
+
+  // The restored database cannot establish that its own permissions are current.
+  // No network route can lift this quarantine, including an old administrator.
+  function reconcileRestore(){
+    return transaction(()=>{
+      db.exec('UPDATE invitations SET active=0; INSERT INTO quarantine VALUES(1)')
+      return {blocked:true}
+    })
+  }
+  return {close:()=>db.close(),seed,append,pull,revoke,rotate,invite,cancel,accept,reconcileRestore}
 }
