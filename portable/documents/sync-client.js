@@ -2,6 +2,7 @@
 // Chromium's ordinary CORS preflights and response header filtering in place.
 import {createKeys,unlockKeys} from '../crypto.js'
 import {bounded} from '../s3.js'
+import {openDrafts} from './sync-drafts.js'
 import {openDocuments} from './documents.js'
 import {qualifyDocumentStore} from './s3-store.js'
 
@@ -42,13 +43,13 @@ function attach(baseUrl){
 export async function connect(password,signal){
   check(loopback(location.origin) && signal instanceof AbortSignal)
   const controller=new AbortController()
-  let docs,detach
+  let docs,drafts,detach
   function lock(){
     if(controller.signal.aborted) return
     signal.removeEventListener('abort',lock)
     controller.abort()
     docs?.lock()
-    detach?.()
+    try{ drafts?.close() }finally{ detach?.() }
   }
   function guard(){
     signal.throwIfAborted()
@@ -104,7 +105,12 @@ export async function connect(password,signal){
     const store=await qualifyDocumentStore({config,prefix,space,signal:controller.signal})
     guard()
     docs=openDocuments({key,space,store})
-    return {...docs,lock}
+    const opened=await openDrafts({key,space,signal:controller.signal})
+    // An abort during IndexedDB initialization may already have run lock().
+    if(controller.signal.aborted) opened.close()
+    guard()
+    drafts=opened
+    return {...docs,drafts,lock}
   }catch(error){
     lock()
     throw error
