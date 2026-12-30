@@ -50,10 +50,18 @@ function hasSnapshots(db){
   return db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='snapshots'").get()
 }
 
+function selectiveMode(db){
+  if(!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='selective_mode'").get()) return false
+  const rows=db.prepare('SELECT enabled FROM selective_mode LIMIT 2').all()
+  check(rows.length===1 && rows[0].enabled===1)
+  return true
+}
+
 function fingerprint(db,port){
   const hash=createHash('sha256')
   const add=value=>hash.update(JSON.stringify(value))
   add(['team-browser-v1',port])
+  if(selectiveMode(db)) add(['selective',1])
   for(const sql of [
     'SELECT type,name,sql FROM sqlite_schema ORDER BY name',
     'SELECT * FROM quarantine',
@@ -126,7 +134,8 @@ function quota(db){
 
 // These hooks run inside openStore's exclusive connection. A mutation and its
 // integrity receipt commit in the same transaction as the relay's validation.
-export function browserState({directory,create,port}){
+export function browserState({directory,create,port,selective=false}){
+  check(typeof selective==='boolean' && (!selective || create))
   check(typeof create==='boolean' && (create?validPort(port):port===undefined))
   const path=prepareFile(directory,create)
   let db,comments=false,initialized=false
@@ -136,7 +145,7 @@ export function browserState({directory,create,port}){
     db.prepare('UPDATE browser_state SET checksum=?').run(fingerprint(db,port))
   }
   return {
-    path,resume:!create,get port(){return port},get comments(){return comments},
+    path,resume:!create,get port(){return port},get comments(){return comments},get selective(){return initialized && selective},
     prepare(connection){
       db=connection
       db.exec('PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA locking_mode=EXCLUSIVE; PRAGMA synchronous=FULL; BEGIN EXCLUSIVE; COMMIT')
@@ -144,6 +153,7 @@ export function browserState({directory,create,port}){
     ready(){
       if(create){
         db.exec('BEGIN EXCLUSIVE; CREATE TABLE browser_state(port INTEGER PRIMARY KEY,checksum TEXT NOT NULL) STRICT')
+        if(selective) db.exec('CREATE TABLE selective_mode(enabled INTEGER PRIMARY KEY CHECK(enabled=1)) STRICT; INSERT INTO selective_mode VALUES(1)')
         db.prepare('INSERT INTO browser_state VALUES(?,?)').run(port,fingerprint(db,port))
         db.exec('COMMIT')
       }else{
@@ -151,6 +161,7 @@ export function browserState({directory,create,port}){
       }
       quota(db)
       comments=validate(db,port)
+      selective=selectiveMode(db)
       initialized=true
     },
     changed

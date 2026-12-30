@@ -13,7 +13,7 @@ import {browserState} from './browser-state.mjs'
 
 const limit=1024*1024
 const invitations=new Set(['/invite','/accept','/cancel'])
-const routes=new Set([...invitations,'/presence','/append','/initialize','/snapshot','/latest','/pull','/revoke','/rotate'])
+const routes=new Set([...invitations,'/roster','/presence','/append','/initialize','/snapshot','/latest','/pull','/revoke','/rotate'])
 const one=values=>values?.length===1 ? values[0] : undefined
 function check(ok){
   if(!ok) throw Error('Configuration du laboratoire refusée.')
@@ -31,7 +31,12 @@ async function readSeeds(path){
     const roles=new Map([['admin','admin'],['alice','editor'],['bob','editor'],['reader','reader']])
     if(rows.length===5) roles.set('commenter','commenter')
     const names=['org','space','doc','device','role','token','publicKey']
+    let selective=false
     for(const row of rows){
+      if(row?.device==='admin' && row.selective===true){
+        selective=true
+        delete row.selective
+      }
       check(row && Object.keys(row).length===names.length &&
         names.every(name=>Object.hasOwn(row,name) && typeof row[name]==='string'))
       check(row.org==='atelier' && row.space==='essai' && /^[a-f0-9]{64}$/.test(row.doc) &&
@@ -39,7 +44,7 @@ async function readSeeds(path){
       check(/^[A-Za-z0-9._~+/-]{16,510}={0,2}$/.test(row.token))
     }
     for(const name of ['publicKey','token']) check(new Set(rows.map(row=>row[name])).size===rows.length)
-    return rows
+    return {rows,selective}
   }finally{ await file.close() }
 }
 
@@ -62,8 +67,9 @@ export async function startBrowserServer(seedPath,options){
   const files=await assets()
   const resume=options && !options.create
   if(resume) check(seedPath===undefined)
-  const seeds=resume ? [] : await readSeeds(seedPath)
-  const state=options && browserState(options)
+  const {rows:seeds,selective}=resume ? {rows:[]} : await readSeeds(seedPath)
+  check(!selective || options?.create===true)
+  const state=options && browserState({...options,selective})
   const relay=await startRelay(state?.path??':memory:',seeds,options?.restored===true,state)
   const comments=state ? state.comments : seeds.length===5
   let url,host
@@ -83,12 +89,13 @@ export async function startBrowserServer(seedPath,options){
     }
     if(req.method!=='POST') return fail(405)
     if(!routes.has(req.url)) return fail(404)
+    if((req.url==='/rotate' && state?.selective) || (req.url==='/roster' && !state?.selective)) return fail(403)
     if(req.url==='/presence' && !comments) return fail(403)
     const auth=one(h.authorization)
     if(one(h.origin)!==url || !/^Bearer [A-Za-z0-9._~+/-]{16,510}={0,2}$/.test(auth)) return fail(403)
     if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(one(h['content-type'])) ||
         h['content-encoding']) return fail(415)
-    const cap=invitations.has(req.url) || ['/presence','/revoke'].includes(req.url) ? 4096 : limit
+    const cap=invitations.has(req.url) || ['/presence','/revoke','/roster'].includes(req.url) ? 4096 : limit
     if(Number(one(h['content-length']))>cap) return fail(413)
     const chunks=[]
     let size=0
@@ -102,7 +109,7 @@ export async function startBrowserServer(seedPath,options){
       let data
       try{ data=JSON.parse(body.toString('utf8')) }catch{ return fail(400) }
       if(req.url==='/revoke'){
-        if(data?.device!=='admin' || !['bob','guest'].includes(data.target)) return fail(403)
+        if(data?.device!=='admin' || (!state?.selective && !['bob','guest'].includes(data.target))) return fail(403)
       }else{
         if(!comments || data?.epoch!==1 || data.generation!==1 ||
           data.device!==(req.url==='/accept'?'guest':'admin')) return fail(403)
