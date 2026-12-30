@@ -1,5 +1,7 @@
 # Tests d’intégration
 
+Le [guide des pilotes](CLOUD_PILOTES.md) regroupe les commandes de lancement et de reprise. La [qualification locale](CLOUD_QUALIFICATION.md) sépare mesures, simulations et cibles encore non vérifiées.
+
 Le [studio](studio/README.md) couvre le projet, les échéances, le modèle riche et la copie PDF annotée dans un cadre isolé. Les recettes Node et Chromium sont incluses dans `ci.sh`.
 
 Le [laboratoire de coédition](team/README.md) exécute trois clients Yjs et un relais local isolé sur données fictives. Installation avec `npm ci --prefix tests/team --ignore-scripts`, puis `node --test tests/team/demo.mjs`.

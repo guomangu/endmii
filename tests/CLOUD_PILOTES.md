@@ -1,0 +1,49 @@
+# Essayer les pilotes locaux GUUU
+
+Utiliser des contenus fictifs et une session de navigateur réservée aux essais. Les pilotes sont indépendants du coffre et des distributions RC58. Ne pas configurer de compte, de clé ou de bucket réel. Les commandes partent de la racine du dépôt.
+
+## Préparer le poste
+
+Environnement vérifié sous Linux avec Node 22.23.4, npm 10 et Python 3. Le téléchargement initial des dépendances nécessite le registre npm et les exécutables Playwright ou un cache préparé. Utiliser un checkout de test. `npm ci` remplace le dossier généré `node_modules` du module concerné.
+
+```bash
+npm ci --prefix tests/browser --ignore-scripts --no-audit
+tests/browser/node_modules/.bin/playwright install chromium --only-shell
+npm ci --prefix tests/team --ignore-scripts --no-audit
+npm ci --prefix tests/studio --ignore-scripts --no-audit
+npm run build --prefix tests/studio
+```
+
+## Lancer
+
+| Pilote | Commande | Premier essai |
+|---|---|---|
+| [TXT et Markdown](../portable/documents/README.md) | `python3 -m http.server 8765 --bind 127.0.0.1 --directory portable` | Ouvrir [Documents](http://127.0.0.1:8765/documents/), créer un profil de test et importer un TXT fictif. |
+| [Documents riches et PDF](studio/README.md) | `python3 -m http.server 8766 --bind 127.0.0.1 --directory tests/studio` | Ouvrir [Studio](http://127.0.0.1:8766/), ajouter un tableau, l’annoter et exporter le JSON. |
+| [Projets et calendrier](studio/README.md#projets-et-agenda) | Garder le serveur du studio sur 8766 | Ouvrir [Projets](http://127.0.0.1:8766/planner.html), déplacer une tâche et exporter le projet JSON puis le calendrier ICS. |
+| [Coédition](team/README.md) | `node --test tests/team/demo.mjs tests/team/permissions.test.mjs` | Les clients et le relais temporaires se lancent automatiquement. Les assertions contrôlent convergence et refus. |
+
+Utiliser deux terminaux pour les deux serveurs Web. Conserver les mêmes hôte, port et profil pour retrouver IndexedDB. Arrêter les serveurs avec Ctrl+C après export. Le studio conserve tout en mémoire et ses exports sont en clair. Les notes PDF disparaissent à l’import suivant. Seule la copie PDF exportée matérialise les annotations.
+
+## Reprendre sans écraser
+
+1. **Documents.** Attendre la confirmation de brouillon. Enregistrer une version avant d’exporter une archive chiffrée avec un mot de passe distinct. Les brouillons ne sont pas dans l’archive. Sur un autre profil de navigateur vierge, créer un profil de destination puis restaurer la copie. Comparer les titres, le nombre de versions et les octets exportés de chaque version attendue. Garder la source tant que ces contrôles ne sont pas terminés.
+2. **Conflit.** Conserver le brouillon et exporter son texte avant toute résolution. Une révision concurrente reste disponible comme branche. Ne restaurer que la version choisie explicitement. Cette opération crée une nouvelle révision.
+3. **Studio.** Ouvrir une page vierge avant de réimporter le JSON, puis l’ICS pour les événements. Une importation remplace les événements précédemment ouverts. Garder les PDF originaux et leurs copies séparément. Le HTML de consultation exclut les commentaires.
+4. **Relais.** La démonstration crée ses propres répertoires temporaires. Pour simuler la remise en service d’une sauvegarde ancienne, elle appelle le relais sur une copie avec `--restored`. La quarantaine interdit lectures et écritures. Ne pas lever ce blocage à partir d’une base dont les autorisations peuvent être périmées. Réconcilier d’abord les droits et les époques depuis une autorité à jour. Cette étape reste hors du laboratoire.
+5. **Arrêt du pilote.** Interrompre les serveurs, conserver les exports utiles et rouvrir séparément le client RC58. Aucune migration de données utilisateur ne fait partie du test.
+
+## Rejouer la qualification
+
+```bash
+node --test tests/cloud-*.mjs tests/team/demo.mjs tests/team/permissions.test.mjs tests/studio/*.test.mjs
+node tests/browser/cloud-documents.mjs
+node tests/browser/studio.mjs
+node tests/browser/planner.mjs
+node tests/team/load.mjs
+python3 -B packaging/test_preflight.py
+python3 -B packaging/test_release.py
+python3 -B packaging/test_static_zip.py
+```
+
+Exécuter la charge seule. Les [résultats et limites](CLOUD_QUALIFICATION.md) concernent uniquement les configurations décrites.
