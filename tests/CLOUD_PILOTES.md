@@ -16,8 +16,11 @@ npm run build --prefix tests/studio
 
 ## Lancer
 
+**Drive fictif** — Ne saisir aucun secret réel. Les comptes et le stockage simulé existent uniquement en mémoire. Aucun envoi vers un fournisseur. Même une copie exportée vers ce Drive disparaît au rechargement. Les données chiffrées d’IndexedDB peuvent subsister mais deviennent inaccessibles depuis les nouveaux comptes. Fermer la session de test et effacer les données de cette origine après l’essai.
+
 | Pilote | Commande | Premier essai |
 |---|---|---|
+| [Drive fictif v1 et v2](../portable/documents/README.md#copie-depuis-le-drive-fictif) | `node tests/browser/drive-lab.mjs` | Ouvrir l’URL imprimée avec `/?documents=1`. Dans Fichiers, choisir **Éditer une copie** sur **Essai.md**. |
 | [TXT et Markdown](../portable/documents/README.md) | `python3 -m http.server 8765 --bind 127.0.0.1 --directory portable` | Ouvrir [Documents](http://127.0.0.1:8765/documents/), créer un profil de test et importer un TXT fictif. |
 | [Documents riches et PDF](studio/README.md) | `python3 -m http.server 8766 --bind 127.0.0.1 --directory tests/studio` | Ouvrir [Studio](http://127.0.0.1:8766/), ajouter un tableau, l’annoter et exporter le JSON. |
 | [Projets et calendrier](studio/README.md#projets-et-agenda) | Garder le serveur du studio sur 8766 | Ouvrir [Projets](http://127.0.0.1:8766/planner.html), déplacer une tâche et exporter le projet JSON puis le calendrier ICS. |

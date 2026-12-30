@@ -107,5 +107,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const lab = await startDriveLab()
   process.once('SIGINT',lab.close)
   process.once('SIGTERM',lab.close)
-  process.stdout.write(lab.url+'\n')
+  process.stdout.write(lab.url+'/?documents=1\n')
 }

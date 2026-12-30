@@ -1,6 +1,6 @@
 # Documents locaux · TXT et Markdown
 
-Depuis la racine du projet, lancer `python3 -m http.server 8765 --bind 127.0.0.1 --directory portable` puis ouvrir [Mes documents](http://127.0.0.1:8765/documents/). Réserver cette origine à un profil de navigateur de test. Garder le même hôte et le même port pour retrouver les données. Arrêter le serveur avec Ctrl+C. Le pilote reste hors du ZIP Web RC58 et sans accès au Drive.
+Depuis la racine du projet, lancer `python3 -m http.server 8765 --bind 127.0.0.1 --directory portable` puis ouvrir [Mes documents](http://127.0.0.1:8765/documents/). Réserver cette origine à un profil de navigateur de test. Garder le même hôte et le même port pour retrouver les données. Arrêter le serveur avec Ctrl+C. Cette page autonome reste hors du ZIP Web RC58 et sans accès au Drive.
 
 1. Créer un profil avec un mot de passe de test de 12 caractères ou plus. Importer une copie fictive TXT ou MD en UTF-8 (2 Mio maximum). Markdown est édité comme texte brut. [text.js](text.js) conserve le BOM et les séparateurs existants. Une nouvelle ligne adopte le premier séparateur rencontré ou LF par défaut.
 2. Modifier le texte et attendre la confirmation du brouillon avant de fermer. Ouvrir à nouveau le profil, sélectionner le document et enregistrer une version. Restaurer une version ajoute une révision. L’export texte crée une copie en clair à protéger.
@@ -9,6 +9,14 @@ Depuis la racine du projet, lancer `python3 -m http.server 8765 --bind 127.0.0.1
 [editor.js](editor.js) pilote la page locale. [local.js](local.js) sépare les objets et brouillons chiffrés dans IndexedDB, base `guuu-documents-local-v1`. Toute suppression des données de l’origine efface ce profil. Une transaction échouée ou une fermeture avant confirmation peut perdre la dernière saisie. [archive.js](archive.js) valide l’inventaire, les parents et l’intégrité avant de rechiffrer les versions pour la destination. L’installation est atomique. L’archive v1 est traitée en mémoire et limitée à 128 Mio, 8 Mio d’inventaire et 4 096 révisions.
 
 Depuis la racine, lancer `node --test tests/cloud-{documents,text}.mjs` puis [le test Chromium](../../tests/browser/README.md). Les essais automatisés utilisent des profils éphémères.
+
+## Copie depuis le Drive fictif
+
+Le [laboratoire](../../tests/browser/README.md#drive-fictif) ouvre deux Drives fictifs v1 et v2. Dans **Fichiers**, choisir **Éditer une copie** sur **Essai.md** ou **Note.txt**. [drive-panel.js](drive-panel.js) demande un mot de passe de test distinct de 12 caractères minimum. Ne saisir aucun secret réel. Seul un propriétaire de test déverrouillé peut ouvrir une copie TXT ou MD UTF-8 de 2 Mio maximum.
+
+[drive-copy.js](drive-copy.js) importe une version indépendante. Modifier le texte, enregistrer une version puis restaurer une version précédente. **Exporter une copie dans le Drive** crée un fichier distinct dans le dossier source du Drive simulé. L’original reste intact. Aucun envoi externe.
+
+Les versions et brouillons chiffrés dans IndexedDB sont séparés par version du coffre, identifiant de session du coffre, identifiant de connexion et empreinte de l’enveloppe. Une rotation de l’enveloppe change cette partition, sans migration automatique. Pour tester la reprise, verrouiller puis utiliser **Rouvrir v1** ou **Rouvrir v2** dans la même page avec le même mot de passe de copie. Recharger recrée les comptes et les Drives en mémoire. Tout travail, y compris les exports dans ces Drives, devient alors inaccessible même si les données chiffrées subsistent dans IndexedDB.
 
 ## Adaptateur de versions
 

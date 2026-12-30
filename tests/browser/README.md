@@ -1,5 +1,13 @@
 # Aperçu web
 
+## Drive fictif
+
+Depuis la racine, lancer `node tests/browser/drive-lab.mjs` et ouvrir l’URL affichée. Arrêter avec Ctrl+C. Le [serveur](drive-lab.mjs) transforme uniquement les réponses du pilote avec `?documents=1`. À la racine sans option, le HTML et les modules restent inchangés. La [simulation](drive-fixture.js) utilise les enveloppes et journaux du Drive avec un transport S3 en mémoire. Seuls les propriétaires créés par cette simulation reçoivent le bouton. Ne fournir aucun secret réel. Voir les [limites de reprise](../../portable/documents/README.md#copie-depuis-le-drive-fictif).
+
+Après [préparation de Chromium](../CLOUD_PILOTES.md#préparer-le-poste), lancer `node --test tests/cloud-drive-copy.mjs` puis `node tests/browser/drive-copy.mjs`. Vérifier aussi l’absence du bouton sur **Exclu.bin** et la fermeture du panneau au verrouillage.
+
+## Autres parcours
+
 Le parcours [coédition interactive](team.mjs) démarre le tableau local et le relais de test, puis vérifie les trois éditeurs sous Chromium, la coupure, le retrait d’accès, l’export privé et les refus HTTP. Lancer `node tests/browser/team.mjs` après installation des modules navigateur et équipe.
 
 Le [parcours documentaire](cloud-documents.mjs) vérifie aussi le verrouillage, les marqueurs IndexedDB, le refus sur profil peuplé et les branches concurrentes. Les [résultats de qualification](../CLOUD_QUALIFICATION.md) précisent les mesures.
