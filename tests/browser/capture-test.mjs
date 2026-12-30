@@ -129,13 +129,20 @@ async function scenario(){
   page.screenshot=async()=>{invoked=true;throw Error('Capture inattendue')}
   try{
     await assert.rejects(captureScreen(page,{}),/Masquage incomplet|capture refusée/i)
+    assert.equal(await page.locator('[data-private]').evaluate(node=>node.style.getPropertyPriority('opacity')),'important')
+    await page.locator('[data-private]').evaluate(node=>{
+      node.style.removeProperty('opacity')
+      node.style.setProperty('clip-path','none','important')
+    })
+    await assert.rejects(captureScreen(page,{}),/Masquage incomplet/)
+    await page.locator('[data-private]').evaluate(node=>node.style.removeProperty('clip-path'))
+    await assert.rejects(captureScreen(page,{maskColor:'#ff00ff80'}),/Masquage incomplet/)
     assert.equal(invoked,false)
   }finally{page.screenshot=original}
-  assert.equal(await page.locator('[data-private]').evaluate(node=>node.style.getPropertyPriority('opacity')),'important')
+  assert.equal(await page.locator('[data-private]').evaluate(node=>node.style.getPropertyPriority('clip-path')),'')
   await clean()
   // An element inserted during paint must invalidate the in-memory result.
   // Never forward a path to the browser, including in the failure case.
-  await page.locator('[data-private]').evaluate(node=>node.style.removeProperty('opacity'))
   let painted=false
   page.screenshot=async options=>{
     assert.ok(!Object.hasOwn(options,'path'))
