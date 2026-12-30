@@ -1,3 +1,4 @@
+import {readRich,createRich,changeRich,checkRichUpdate} from './rich-y.mjs'
 import {signMessage,verifyMessage,signSnapshot,verifySnapshot,base64,decode64} from './web-signatures.mjs'
 import * as Y from './yjs.mjs'
 import {seal,unseal,randomId,sha256} from '../crypto.js'
@@ -33,6 +34,18 @@ function initialUpdate(text,clientID) {
     if(text) doc.getText('text').insert(0,text)
     return Y.encodeStateAsUpdate(doc)
   } finally { doc.destroy() }
+}
+
+function richInitial(){
+  const doc=new Y.Doc()
+  try{
+    createRich(doc)
+    return Y.encodeStateAsUpdate(doc)
+  }finally{doc.destroy()}
+}
+
+function validateRichState(doc){
+  check(!doc.store.pendingStructs && !doc.store.pendingDs && readRich(doc))
 }
 
 function openInitial(bytes) {
@@ -89,10 +102,33 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   // Mirror verified updates instead of serializing the entire document for
   // each keystroke. A failed staging attempt invalidates only the mirror.
   let trial = new Y.Doc()
-  function receive(update) {
+  let rich=false
+  function preview(doc){
+    return rich ? JSON.stringify(readRich(doc)) : doc.getText(channel).toString()
+  }
+  function mirror(){
+    if(!trial){
+      trial=new Y.Doc()
+      Y.applyUpdate(trial,Y.encodeStateAsUpdate(state))
+    }
+    return trial
+  }
+  function receive(update,isRich,first=false) {
     active()
+    if(first && isRich) check(!after && sameBytes(Y.encodeStateAsUpdate(state),Uint8Array.of(0,0)))
+    else check(isRich===rich)
+    if(isRich){
+      try{
+        Y.applyUpdate(mirror(),update)
+        validateRichState(trial)
+      }catch(error){
+        trial?.destroy()
+        trial=null
+        throw error
+      }
+      rich=true
+    }else if(trial) Y.applyUpdate(trial,update)
     Y.applyUpdate(state,update)
-    if (trial) Y.applyUpdate(trial,update)
   }
   let seen = new Set(), snapshotVerifiedLocally=false, initialization, source=null
   function active() {
@@ -106,7 +142,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
 
   async function decrypt(message) {
     check(Object.entries(scope).every(([k,v]) => message[k] === v))
-    check((message.v===1 || (message.v===2 && message.seq===1)) && label(message.device) && positive(message.epoch) &&
+    check(([1,4].includes(message.v) || ([2,3].includes(message.v) && message.seq===1)) && label(message.device) && positive(message.epoch) &&
       message.epoch <= epoch && ring.has(message.epoch) &&
       typeof message.operation === 'string' && /^[a-f0-9]{64}$/.test(message.operation))
     check(typeof message.cipher === 'string' && message.cipher.length <= 900000)
@@ -118,6 +154,11 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     if (message.v===2) {
       try { return openInitial(update) } finally { update.fill(0) }
     }
+    if(message.v===3 || message.v===4){
+      checkRichUpdate(update)
+      if(message.v===3) check(sameBytes(update,richInitial()))
+      return {update,rich:true}
+    }
     const {structs,ds} = Y.decodeUpdate(update)
     // Insertions et suppressions de texte brut uniquement.
     check((ds.clients.size > 0 || structs.length > 0) && structs.every(item =>
@@ -125,7 +166,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     return {update}
   }
 
-  function initialize({name,format,revision,text}) {
+  function initialize({name,format,revision,text},structured=false) {
     const expectedEpoch=epoch
     function guard() {
       active()
@@ -135,10 +176,10 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       guard()
       requireWrite()
       check(sameBytes(Y.encodeStateAsUpdate(state),new Uint8Array([0,0])))
-      provenance(name,format,revision,text)
-      const body={...scope,device,epoch,operation:randomId(),v:2}
-      const update=base64(initialUpdate(text))
-      const bytes=new TextEncoder().encode(JSON.stringify({update,name,format,revision}))
+      if(!structured) provenance(name,format,revision,text)
+      const body={...scope,device,epoch,operation:randomId(),v:structured?3:2}
+      const bytes=structured ? richInitial() : new TextEncoder().encode(
+        JSON.stringify({update:base64(initialUpdate(text)),name,format,revision}))
       try {
         body.cipher=base64(await seal(ring.get(epoch),bytes,context(body)))
       } finally { bytes.fill(0) }
@@ -165,34 +206,38 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     })
   }
 
-  function replace(index,length,value) {
+  function replace(index,length,value,action) {
     return serialize(async () => {
       requireWrite()
-      check(!initialization)
-      const text = state.getText(channel)
-      check(Number.isSafeInteger(index) && index >= 0 && index <= text.length &&
-        Number.isSafeInteger(length) && length >= 0 && index+length <= text.length &&
-        typeof value === 'string' && (length > 0 || value.length > 0) && value.isWellFormed() &&
-        new TextEncoder().encode(value).length <= 640*1024)
-      check(!(index && index < text.length && /[\uDC00-\uDFFF]/.test(text.toString()[index])))
-      check(!(index+length < text.length && /[\uDC00-\uDFFF]/.test(text.toString()[index+length])))
-      const message = {...scope,device,epoch,operation:randomId(),v:1}
+      check(!initialization && rich===(action!==undefined))
+      if(!rich){
+        const text = state.getText(channel)
+        check(Number.isSafeInteger(index) && index >= 0 && index <= text.length &&
+          Number.isSafeInteger(length) && length >= 0 && index+length <= text.length &&
+          typeof value === 'string' && (length > 0 || value.length > 0) && value.isWellFormed() &&
+          new TextEncoder().encode(value).length <= 640*1024)
+        check(!(index && index < text.length && /[\uDC00-\uDFFF]/.test(text.toString()[index])))
+        check(!(index+length < text.length && /[\uDC00-\uDFFF]/.test(text.toString()[index+length])))
+      }
+      const message = {...scope,device,epoch,operation:randomId(),v:rich?4:1}
       // Préparer sur une copie pour ne pas afficher une opération dont
       // le chiffrement ou la mise en file aurait échoué.
       try {
-        if (!trial) {
-          trial = new Y.Doc()
-          Y.applyUpdate(trial,Y.encodeStateAsUpdate(state))
-        }
+        mirror()
         let update
         const collect = bytes => { update = bytes }
         trial.on('update',collect)
         try {
           trial.transact(()=>{
+            if(rich) return changeRich(trial,action)
             if (length) trial.getText(channel).delete(index,length)
             if (value) trial.getText(channel).insert(index,value)
           })
         } finally { trial.off('update',collect) }
+        if(rich){
+          checkRichUpdate(update)
+          validateRichState(trial)
+        }
         const cipher = await seal(ring.get(message.epoch),update,context(message))
         active()
         check(cipher.length <= 675000)
@@ -203,7 +248,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         active()
         Object.freeze(message)
         if (outbox.browser===true) {
-          await outbox.set(message.operation,message,trial.getText(channel).toString())
+          await outbox.set(message.operation,message,preview(trial))
           active()
         } else outbox.set(message.operation,message)
         Y.applyUpdate(state,update)
@@ -215,9 +260,37 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     })
   }
 
+  async function pull(){
+    for (;;) {
+      const {messages} = await request('pull',token,{...scope,device,epoch,after})
+      active()
+      check(Array.isArray(messages) && messages.length <= 128)
+      if(initialization) check(messages[0]?.signature===initialization)
+      for (const entry of messages) {
+        const message = {...entry}
+        const id = JSON.stringify([message.epoch,message.device,message.operation])
+        check(message.seq === after+1 && !seen.has(id))
+        const {update,origin,rich:isRich=false} = await decrypt(message)
+        active()
+        if (!canReceive()) return
+        receive(update,isRich,message.v===3)
+        if(origin) source=origin
+        initialization=undefined
+        seen.add(id)
+        after++
+        onReceive?.(preview(state))
+      }
+      if (messages.length < 128) break
+    }
+  }
+
   function sync() {
     return serialize(async () => {
-      if (outbox.browser===true && outbox.size) {
+      if(outbox.size && !after && [...outbox].some(([,message])=>message.v===4)){
+        await pull()
+        active()
+        if(!canReceive()) return
+      }else if (outbox.browser===true && outbox.size) {
         // Revalidate current access before sending any queued ciphertext. This
         // request only gates replay. The normal pull consumes verified messages.
         const {messages}=await request('pull',token,{...scope,device,epoch,after})
@@ -227,11 +300,11 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       }
       for (const [id,queued] of outbox) {
         const message = {...queued}
-        check(message.v===1 && id === message.operation && message.device === device)
-        const {update} = await decrypt(message)
+        check([1,4].includes(message.v) && id === message.operation && message.device === device)
+        const {update,rich:isRich=false} = await decrypt(message)
         active()
         if (outbox.browser===true && !canReceive()) return
-        receive(update)
+        receive(update,isRich)
         if (message.epoch !== epoch) throw new Error('Opération en attente d’une ancienne époque')
         const result = await request('append',token,{...message})
         active()
@@ -241,27 +314,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
           active()
         } else outbox.delete(id)
       }
-      for (;;) {
-        const {messages} = await request('pull',token,{...scope,device,epoch,after})
-        active()
-        check(Array.isArray(messages) && messages.length <= 128)
-        if(initialization) check(messages[0]?.signature===initialization)
-        for (const entry of messages) {
-          const message = {...entry}
-          const id = JSON.stringify([message.epoch,message.device,message.operation])
-          check(message.seq === after+1 && !seen.has(id))
-          const {update,origin} = await decrypt(message)
-          active()
-          if (!canReceive()) return
-          receive(update)
-          if(origin) source=origin
-          initialization=undefined
-          seen.add(id)
-          after++
-          onReceive?.(state.getText(channel).toString())
-        }
-        if (messages.length < 128) break
-      }
+      await pull()
     })
   }
 
@@ -318,13 +371,14 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
 
   function syncComments() {
     const expected=epoch
-    return serialize(()=>readComments(expected))
+    return serialize(()=>rich ? [] : readComments(expected))
   }
 
   function sendComment(parent,start,end,text) {
     const expected=epoch
     return serialize(async()=>{
       commentGuard(expected)
+      check(!rich)
       requireWrite(true)
       commentText(text)
       let payload
@@ -360,6 +414,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
 
   function comments() {
     active()
+    if(rich) return []
     const source=state.getText(channel)
     return [...threads.values()].map(({id,device,text,start,end,replies})=>{
       const a=Y.createAbsolutePositionFromRelativePosition(start,state)
@@ -460,7 +515,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   // comparing its canonical state before applying the snapshot to Yjs.
   async function verifyPrefix(frontier,expected,guard) {
     const replay = new Y.Doc(), identities = new Set()
-    let cursor = 0, source=null
+    let cursor = 0, source=null, structured=false
     try {
       while (cursor<frontier) {
         guard()
@@ -472,10 +527,13 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
           const message={...entry}
           const id=JSON.stringify([message.epoch,message.device,message.operation])
           check(message.seq===cursor+1 && !identities.has(id))
-          const {update,origin}=await decrypt(message)
+          const {update,origin,rich:isRich=false}=await decrypt(message)
+          if(!cursor) structured=message.v===3 && isRich
+          check(structured===isRich)
           if(origin) source=origin
           guard()
           Y.applyUpdate(replay,update)
+          if(structured) validateRichState(replay)
           identities.add(id)
           cursor++
         }
@@ -496,7 +554,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     const digest=await sha256(JSON.stringify(fields.map(field=>body[field])))
     guard()
     // Bump with the pinned dependency or any change to the prefix verifier.
-    return JSON.stringify(['GUUU-team-proof-v3','13.6.33',org,space,doc,generation,epoch,
+    return JSON.stringify(['GUUU-team-proof-v4','13.6.33',org,space,doc,generation,epoch,
       channel,device,role,directory,digest])
   }
 
@@ -621,11 +679,14 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         Y.applyUpdate(mirror,bytes)
         check(!candidate.store.pendingStructs && !candidate.store.pendingDs)
         check(sameBytes(Y.encodeStateAsUpdate(candidate),bytes))
+        const structured=!!readRich(candidate)
+        if(structured) validateRichState(candidate)
         if(!cached) await remember(binding,prefix,guard)
         guard()
         snapshotVerifiedLocally=!!cached
         state.destroy()
         trial?.destroy()
+        rich=structured
         state=candidate
         trial=mirror
         candidate=mirror=null
@@ -642,7 +703,10 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   }
 
   return {
-    insert:(index,value) => replace(index,0,value),replace,sync,initialize,saveSnapshot,restoreSnapshot,
+    initializeRich:()=>initialize({format:'rich'},true),
+    editRich:action=>replace(null,null,null,action),
+    get rich(){active();return rich ? readRich(state) : null},
+    insert:(index,value) => replace(index,0,value),replace:(i,n,v)=>replace(i,n,v),sync,initialize:input=>initialize(input),saveSnapshot,restoreSnapshot,
     presence:(start=null,end=null)=>exchangePresence(start,end),
     leave:()=>exchangePresence(null,null,true),
     comment:(start,end,text)=>sendComment(null,start,end,text),
@@ -650,7 +714,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     get comments() { return comments() },
     get source() { return source },
     get snapshotVerifiedLocally() { return snapshotVerifiedLocally },
-    get text() { active(); return state.getText(channel).toString() },
+    get text() { active(); return preview(state) },
     get pending() { return outbox.size },
     get after() { return after },
     setEpoch(next,key,commentKey,presenceKey) {
