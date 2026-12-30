@@ -1,5 +1,5 @@
 // Pilote personnel isolé. Seule une tête confirmée désigne la version courante.
-import {randomId} from '../crypto.js'
+import {randomId,sha256} from '../crypto.js'
 import {documentObjects} from './document-objects.js'
 import {documentHeads} from './document-heads.js'
 
@@ -60,6 +60,50 @@ export function openDocuments({key,space,store}) {
   async function create({name,folder='',format,bytes}) {
     guard()
     return publish(randomId(),null,{name,folder,format,bytes:snapshot(bytes)})
+  }
+
+  // The source revision is opaque. Neither a name nor a content hash is a
+  // stable identity: two intentionally identical Drive copies remain distinct.
+  async function importOnce({name,format,revision:source,bytes}) {
+    guard()
+    identifier(source)
+    if (!['txt','md'].includes(format) || !(bytes instanceof Uint8Array) || bytes.length>2*1024*1024)
+      throw new TypeError('Copie Drive invalide')
+    const data = snapshot(bytes)
+    try {
+      const derive = domain => sha256(JSON.stringify([domain,space,source]))
+      const [id,revision] = await Promise.all([
+        derive('GUUU-drive-import-document-v1'),derive('GUUU-drive-import-revision-v1')
+      ])
+      guard()
+      const current = await heads.get(id)
+      guard()
+      if (current?.deleted) throw new Error('Document supprimé, restauration explicite requise')
+      const root = 'documents/v1/'+space+'/'+id+'/'
+      if (current || await store.get(root+'revisions/'+revision)) {
+        guard()
+        const prior = await read(id,revision)
+        try {
+          if (prior.parent!==null || prior.deleted || prior.folder!=='' || prior.name!==name ||
+              prior.format!==format || prior.bytes.length!==data.length ||
+              !prior.bytes.every((value,i)=>value===data[i]))
+            throw new Error('Révision Drive incohérente')
+        } finally { prior.bytes.fill(0) }
+      } else {
+        guard()
+        // A nonempty interrupted copy can already own block zero.
+        if (!data.length && await store.get(root+'blocks/'+revision+'/0'))
+          throw new Error('Révision Drive incohérente')
+        guard()
+        await objects.write({id,revision,parent:null,name,folder:'',format,bytes:data,deleted:false})
+      }
+      guard()
+      const result = await heads.publish({id,revision,parent:null,deleted:false})
+      guard()
+      if (result.status!=='published' || result.head.deleted)
+        throw new Error('Import refusé, document modifié ou supprimé')
+      return {id,status:result.created?'published':'duplicate'}
+    } finally { data.fill(0) }
   }
 
   async function update(id,parent,changes) {
@@ -158,5 +202,5 @@ export function openDocuments({key,space,store}) {
   function lock() {
     objects = heads = key = store = null
   }
-  return {create,update,remove,restore,read,list,history,unpublished,exportBytes,lock}
+  return {create,importOnce,update,remove,restore,read,list,history,unpublished,exportBytes,lock}
 }
