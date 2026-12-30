@@ -53,6 +53,11 @@ try {
   await page.setInputFiles('#import',{name:'document.json',mimeType:'application/json',buffer:json})
   await page.locator('#blocks article').nth(3).waitFor()
   assert.deepEqual(JSON.parse(await download(page.locator('#json'))),model)
+  // Older Studio cannot edit v2. A refusal must leave the active v1 intact.
+  const v2={...model,v:2,blocks:[...model.blocks,{id:'site',type:'link',label:'Essai',url:'https://example.invalid/'}]}
+  await page.setInputFiles('#import',{name:'v2.guuu.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(v2))})
+  await page.locator('#status.error').waitFor()
+  assert.deepEqual(JSON.parse(await download(page.locator('#json'))),model)
   await page.click('#pdf-tab')
   const frame = page.frameLocator('#pdf-frame')
   const pdf = id=>frame.locator('#pdf-'+id)

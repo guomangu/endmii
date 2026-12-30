@@ -20,7 +20,7 @@ test('JSON UTF-8 strict, clés uniques, version et limite de deux Mio',()=>{
   const max=encode(json.padEnd(json.length+2*1024*1024-file.bytes.length))
   assert.deepEqual(decodeRich(max),sample)
   for(const bad of [Uint8Array.of(255),new Uint8Array(max.length+1),encode(json.replace('"v":1','"v":1,"v":1')),
-    encode(json.replace('"v":1','"v":2')),encode(json.replace('"blockId":"p"','"blockId":"absent"'))])
+    encode(json.replace('"v":1','"v":3')),encode(json.replace('"blockId":"p"','"blockId":"absent"'))])
     assert.throws(()=>decodeRich(bad))
   assert.throws(()=>encodeRich({...sample,title:'\ud800'}))
 })
