@@ -174,3 +174,7 @@ Le test synchronise les deux auteurs juste avant le remplacement conditionnel. U
 Lancer `node tests/browser/sync-lab.mjs` pour la [recette à deux fenêtres](../../portable/documents/README.md#comparer-deux-versions-dans-le-navigateur). Le premier navigateur crée une enveloppe chiffrée de 184 octets. Le [serveur local](sync-lab.mjs) accepte cette initialisation une seule fois et ne conserve aucun état sur disque. L’adresse et les données de test sont temporaires.
 
 Après installation de Playwright, lancer `node tests/browser/sync.mjs`. Le test contrôle deux profils dont un écran de 390 pixels, le refus d’une autre origine et d’un mot de passe incorrect, la comparaison périmée, la récupération après fermeture, la copie indépendante, la publication conditionnelle et le verrouillage pendant une lecture.
+
+### Hors ligne
+
+Lancer `node tests/browser/sync-offline.mjs` après préparation de Chromium. Le [test](sync-offline.mjs) coupe le réseau d’un profil, ferme la page après confirmation, modifie la note depuis un autre profil puis contrôle la comparaison à la réouverture. Il vérifie aussi les brouillons de nouvelles notes, le refus des onglets périmés, l’isolation des espaces et l’absence de marqueurs en clair. Une exception `QuotaExceededError` est injectée sur une écriture IndexedDB pour contrôler l’avertissement et relire le dernier brouillon confirmé.
