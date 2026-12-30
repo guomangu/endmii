@@ -41,7 +41,6 @@ npm ci --prefix tests/studio --ignore-scripts --no-audit
 npm run build --prefix tests/studio
 npm test --prefix tests/studio
 npm ci --prefix portable/team --ignore-scripts --no-audit
-npm ci --prefix tests/team --ignore-scripts --no-audit
 node --test tests/team/portable.test.mjs tests/team/demo.mjs tests/team/permissions.test.mjs tests/team/web-signatures.test.mjs tests/team/snapshot.test.mjs tests/team/initialize.test.mjs tests/team/comments.test.mjs tests/team/presence.test.mjs tests/team/browser-rotate.test.mjs tests/team/browser-backup.test.mjs tests/team/browser-history.test.mjs tests/team/browser-rescue.test.mjs
 node tests/browser/team.mjs
 node tests/browser/team-clients.mjs

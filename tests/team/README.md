@@ -4,7 +4,6 @@ Depuis la racine, avec Node 22.23.4 et npm, exécuter le scénario complet. Le m
 
 ```bash
 npm ci --prefix portable/team --ignore-scripts --no-audit
-npm ci --prefix tests/team --ignore-scripts --no-audit
 node --test tests/team/demo.mjs tests/team/permissions.test.mjs
 ```
 
