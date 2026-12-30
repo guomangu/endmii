@@ -3,7 +3,7 @@ import {spawn,execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {once} from 'node:events'
 import {mkdtemp,readFile,rm} from 'node:fs/promises'
-import {createServer} from 'node:net'
+import {testPort} from './test-port.mjs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -24,27 +24,11 @@ const draft='Brouillon local à conserver'
 const errors=[]
 let server,context
 
-async function pair(){
-  for(let i=0;i<20;i++){
-    const a=createServer(),b=createServer()
-    try{
-      a.listen(0,'127.0.0.1')
-      await once(a,'listening')
-      const port=a.address().port
-      if(port>=65535) continue
-      b.listen(port+1,'127.0.0.1')
-      await once(b,'listening')
-      return port
-    }catch(e){ if(e.code!=='EADDRINUSE') throw e }
-    finally{a.close(); b.close()}
-  }
-  throw Error('Deux ports libres nécessaires')
-}
-const port=await pair()
+const port=await testPort()
 const url='http://127.0.0.1:'+port
 const init=['--init',directory,String(port)]
 let oldPort
-do{oldPort=await pair()}while(oldPort===port || oldPort===port+1)
+do{oldPort=await testPort()}while(oldPort===port || oldPort===port+1)
 const oldUrl='http://127.0.0.1:'+oldPort
 const resume=['--resume',directory,'--team',relay]
 async function launch(args,entry=script,origin=url){
