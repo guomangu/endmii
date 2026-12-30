@@ -68,6 +68,7 @@ jobs:
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
           npm ci --prefix portable/team --ignore-scripts --no-audit
+          npm ci --prefix tests/studio --ignore-scripts --no-audit
           npm ci --prefix tests/browser --ignore-scripts --no-audit
           (cd tests/browser && ./node_modules/.bin/playwright install --with-deps chromium)
           bash collaboration/check.sh
