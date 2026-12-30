@@ -1,1 +1,1 @@
-{"name":"guuu-portable-team","private":true,"type":"module","dependencies":{"yjs":"13.6.33"}}
+{"name":"guuu-portable-team","private":true,"type":"module","dependencies":{"@js-temporal/polyfill":"0.5.1","ical.js":"2.2.1","yjs":"13.6.33"}}
